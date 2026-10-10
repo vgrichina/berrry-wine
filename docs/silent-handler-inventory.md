@@ -877,3 +877,10 @@ handlers (the two getters were fail-fast stubs). One straight-line handler
 leaves the inventory, 229 to 228. Pin:
 228/b049b2224db3dc645408455ea2f5b8d2e662e8e560e6ef70282c8e555344a044.
 Run `20261211T0240Z-gta3-tex`.
+
+## Direct3D adapter monitor (2026-12-19)
+
+`IDirect3D9_GetAdapterMonitor` returned NULL for every adapter. It and the
+D3D8 method now return the USER32 primary monitor for adapter zero and NULL for
+absent adapters. One straight-line handler leaves the inventory, 228 to 227.
+Pin: 227/ae5c634594b409b041ebc34cf7a9ead375d7f338c2593b5db5711e83604330bb.
