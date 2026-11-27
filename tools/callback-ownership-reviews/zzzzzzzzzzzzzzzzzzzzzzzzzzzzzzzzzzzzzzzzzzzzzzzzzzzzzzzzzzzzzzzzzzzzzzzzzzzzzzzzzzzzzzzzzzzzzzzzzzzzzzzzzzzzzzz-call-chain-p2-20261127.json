@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "e9b235b9a9a3ceb15fc5233f725e3a0a276e06e4b056b86edb30e6da4799143e",
+      "sha256": "4e0fac5fc7ff1b1623f469caafacb9ad7dd5144fd2cfa5eae055286dba15834f",
+      "reason": "Review 20261127 --uop-opt 0x100000 (default off): op 150 EXITI with nx 0 is a class-5 jmp r/m32 (FF /4) leaving to the dword its slot holds after ICHK; no return address was pushed, so pending_push is skipped. The EIP write is the same transfer a threaded jmp r/m makes; invocation identity, callback frames and the guest stack are unchanged."
+    }
+  ],
+  "additions": []
+}

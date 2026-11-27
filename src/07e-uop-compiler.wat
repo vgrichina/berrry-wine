@@ -1256,6 +1256,17 @@
                 (i32.store offset=16 (local.get $R) (i32.const 32))
                 (call $uc_fin (local.get $R) (i32.const 23) (local.get $e))
                 (return)))))
+        ;; --uop-opt 0x100000: push r/m32 (FF /6) is a kind-21 push whose
+        ;; value is read from O0 first (a deopt re-runs the whole push)
+        (if (i32.and (i32.and (i32.eq (global.get $uc_mr_reg) (i32.const 6)) (i32.eq (local.get $b) (i32.const 0xFF)))
+                     (i32.and (i32.eq (local.get $v) (i32.const 32))
+                              (i32.and (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x100000)) (i32.const 0))
+                                       (i32.eqz (global.get $uc_aggr)))))
+          (then
+            (call $uc_stack_slot (local.get $O1) (i32.const -4))
+            (i32.store offset=16 (local.get $R) (i32.const 32))
+            (call $uc_fin (local.get $R) (i32.const 21) (local.get $e))
+            (return)))
         ;; jmp dword [disp + r*4]: a switch table (kind 28). Its targets are
         ;; filled in by $uc_jt_targets, which needs the bound check before it.
         (if (i32.and (i32.and (i32.eq (local.get $b) (i32.const 0xFF))
@@ -1267,6 +1278,23 @@
                                                 (i32.and (i32.ge_s (i32.load offset=8 (local.get $O0)) (i32.const 0))
                                                          (i32.eq (i32.load offset=12 (local.get $O0)) (i32.const 2)))))))
           (then (call $uc_fin (local.get $R) (i32.const 28) (local.get $e)) (return)))
+        ;; --uop-opt 0x100000 (with 0x80000): any other jmp r/m32 (FF /4) is
+        ;; a class-5 kind-23 edge -- ICHK + EXITI with no push, chaining
+        ;; into the program at whatever the slot holds (a jmp [IAT] thunk to
+        ;; guest code, a tail call through a register). A slot holding an API
+        ;; thunk now stays unsupported, as for FF /2.
+        (if (i32.and (i32.and (i32.eq (global.get $uc_mr_reg) (i32.const 4)) (i32.eq (local.get $b) (i32.const 0xFF)))
+                     (i32.and (i32.eq (local.get $v) (i32.const 32))
+                              (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x100000)) (i32.const 0))))
+          (then
+            (if (call $uc_callx_site (local.get $O0))
+              (then
+                (memory.copy (i32.add (local.get $R) (i32.const 104)) (local.get $O0) (i32.const 24))
+                (i32.store offset=12 (local.get $R) (i32.const 5))
+                (i32.store offset=24 (local.get $R) (i32.const 0))
+                (i32.store offset=16 (local.get $R) (i32.const 32))
+                (call $uc_fin (local.get $R) (i32.const 23) (local.get $e))
+                (return)))))
         (call $uc_unsup (local.get $R)) (return)))
     ;; imul r, r/m, imm
     (if (i32.or (i32.eq (local.get $b) (i32.const 0x69)) (i32.eq (local.get $b) (i32.const 0x6B)))
@@ -2581,7 +2609,7 @@
         (br $kl)))
       (br $tl)))
     (if (i32.eqz (call $uc_flag (local.get $h) (i32.const 1))) (then (return (i32.const 4))))
-    (if (i32.lt_u (local.get $n) (global.get $uc_trace_min)) (then (return (i32.const 4))))
+    (if (i32.lt_u (local.get $n) (call $uc_trace_floor)) (then (return (i32.const 4))))
     ;; Head first, then address order from the head on, then the rest.
     (local.set $j (i32.const 0))
     (block $d8 (loop $l8
@@ -2625,6 +2653,30 @@
                     (call $uc_succ (local.get $R) (i32.const 0)) (i32.const 0) (i32.const 0))))
           (br $nl)))))
     (i32.const 0))
+
+  ;; The fewest instructions a trace is worth. --uop-opt 0x100000 (with
+  ;; 0x80000): a trace holding a RET or a class-3..5 call edge is entered
+  ;; and left by chains (EXITC/EXITI in, EXITR out) that cost no enter and
+  ;; no exit, so $UC_TRACE_MIN_CHAINED of them already pay; one entered
+  ;; from threaded code and doing nothing is still retired by
+  ;; $uop_poor_check.
+  (global $UC_TRACE_MIN_CHAINED i32 (i32.const 3))
+  (func $uc_trace_floor (result i32)
+    (local $k i32) (local $R i32)
+    (if (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x180000)) (i32.const 0x180000))
+      (then (return (global.get $uc_trace_min))))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $k) (global.get $uc_ninsn)))
+      (local.set $R (i32.add (global.get $UC_INSN) (i32.shl (local.get $k) (i32.const 8))))
+      (local.set $k (i32.add (local.get $k) (i32.const 1)))
+      (br_if $l (i32.eqz (call $uc_flag (local.get $R) (i32.const 1))))
+      (if (i32.or (i32.eq (call $uc_kind (local.get $R)) (i32.const 24))
+                  (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 23))
+                           (i32.ge_u (i32.load offset=12 (local.get $R)) (i32.const 3))))
+        (then (return (select (global.get $UC_TRACE_MIN_CHAINED) (global.get $uc_trace_min)
+                              (i32.lt_u (global.get $UC_TRACE_MIN_CHAINED) (global.get $uc_trace_min))))))
+      (br $l)))
+    (global.get $uc_trace_min))
 
   (func $uc_depth_p (param $R i32) (result i32)
     (i32.add (global.get $UC_DEPTH)
@@ -4315,7 +4367,10 @@
       (then
         (local.set $v (if (result i64) (i32.eq (i32.load (local.get $O0)) (i32.const 3))
                         (then (call $uc_aC (i32.load offset=16 (local.get $O0))))
-                        (else (call $uc_aR (i32.load offset=4 (local.get $O0))))))
+                        (else (if (result i64) (call $uc_is_mem (local.get $O0))
+                          ;; FF /6 (0x100000): the load first, before ESP moves
+                          (then (call $uc_rawof (call $uc_read (local.get $O0) (local.get $R) (i32.const 1))))
+                          (else (call $uc_aR (i32.load offset=4 (local.get $O0))))))))
         ;; elided (--aggressive-stack): the slot lives in temp (20, a)
         (if (i32.and (i32.load offset=252 (local.get $R)) (i32.const 1))
           (then (call $uc_o2 (i32.const 2) (call $uc_aT (i32.const 20) (local.get $a)) (local.get $v)))
@@ -5690,7 +5745,7 @@
     (if (i32.or (i32.eq (local.get $m) (global.get $UC_D)) (i32.eq (local.get $c) (global.get $UC_D)))
       (then
         (if (i32.eq (local.get $cls) (i32.const 4)) (then (return (i32.const 11))))
-        (if (i32.ne (local.get $cls) (i32.const 3)) (then (return (i32.const -1))))
+        (if (i32.lt_u (local.get $cls) (i32.const 3)) (then (return (i32.const -1))))
         (call $uc_o1 (i32.const 62) (call $uc_xstub))
         (return (i32.const 0))))
     ;; (class 4 is always the edge, even to a target the region holds -- its
@@ -5700,7 +5755,7 @@
         (if (global.get $uc_aggr) (then (return (i32.const -1))))
         (if (call $uc_in_loopc (local.get $tgt) (call $uc_sctx (local.get $R) (i32.const 0)))
           (then (return (i32.const -1))))))
-    (if (i32.eq (local.get $cls) (i32.const 3))
+    (if (i32.or (i32.eq (local.get $cls) (i32.const 3)) (i32.eq (local.get $cls) (i32.const 5)))
       (then
         (local.set $v (call $uc_rawof (call $uc_read (i32.add (local.get $R) (i32.const 104)) (local.get $R) (i32.const 1))))
         (call $uc_o2 (i32.const 149) (local.get $v) (call $uc_xstub)))
@@ -5713,9 +5768,12 @@
                   (call $uc_aN (i32.sub (local.get $cls) (i32.const 1)))
                   (call $uc_aN (i32.load (local.get $R)))
                   (call $uc_xstub) (i64.const 0) (i64.const 0))))))
-    (call $uc_store (i32.add (local.get $R) (i32.const 80)) (i32.const 32) (call $uc_aC (local.get $nx)))
-    (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 4)) (call $uc_aN (i32.const -4)))
-    (if (i32.ne (local.get $cls) (i32.const 3))
+    ;; class 5, a jmp: no return address, and EXITI's nx 0 skips the seam
+    (if (i32.eq (local.get $cls) (i32.const 5)) (then (local.set $nx (i32.const 0)))
+      (else
+        (call $uc_store (i32.add (local.get $R) (i32.const 80)) (i32.const 32) (call $uc_aC (local.get $nx)))
+        (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 4)) (call $uc_aN (i32.const -4)))))
+    (if (i32.lt_u (local.get $cls) (i32.const 3))
       (then (call $uc_o3 (i32.const 79) (call $uc_aN (local.get $tgt))
               (call $uc_aN (local.get $nx)) (call $uc_aR (i32.const 4)))))
     (local.set $err (call $uc_rec (local.get $m) (i32.or (local.get $md) (i32.const 16))
@@ -5725,7 +5783,7 @@
     (local.set $w (select (i32.add (i32.load (call $uc_depth_p (local.get $R))) (i32.const 1)) (i32.const 0)
                           (global.get $uc_is_trace)))
     (if (local.get $w) (then (call $uc_o1 (i32.const 84) (call $uc_aN (local.get $w)))))
-    (if (i32.eq (local.get $cls) (i32.const 3))
+    (if (i32.or (i32.eq (local.get $cls) (i32.const 3)) (i32.eq (local.get $cls) (i32.const 5)))
       (then
         (if (global.get $uop_census)
           (then (call $uc_o3 (i32.const 147) (call $uc_aN (i32.const 2)) (call $uc_aN (i32.const 1)) (local.get $v))))
