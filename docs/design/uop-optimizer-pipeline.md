@@ -840,6 +840,16 @@ refutes the stated mechanism.
    `$uop_fast`. One call in the wrong arm makes Ion spill `$pc` for the whole
    loop (toyvm E1, `callSafe`). That is why the disassembly check runs on
    every stage, not at the end.
+   Measured on V8 (2026-11-27, `scratch/runs/20261127-uop-tax`): the merged
+   opt arms with calls in them (SAHFI, RETX's `$pending_pop`, EXITR's
+   `$uop_ret_chain`, nine SSE-native arms on 06c helpers) moved the loop's
+   next-pc out of the register the dispatch reads. That added one `mov` to
+   every dispatch (13 → 14 insns on arm64, 8 → 9 on x86-64), costing
+   +1.4–2.9 % host instructions on 14 of 22 apps with every opt off. Those arms
+   are now service ops that `$uop_run` runs through `$uop_cold_op`, and EXITR
+   asks `$uop_run` (io kind 3) to make the chain call. **No arm of
+   `$uop_fast` may contain a `call`**: put the body in `$uop_cold_op` and
+   route the op to `$svc`.
 5. **Cross-instance invalidation of folded data** (§4.3, open item). If a
    Worker store does not kill another instance's program, F2 must stay
    `$LOCK_MODE == 0` only.

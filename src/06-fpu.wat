@@ -856,8 +856,14 @@
   ;; --no-fpu-direct: $fpu_exec_mem's direct-f64 memory forms off (A/B)
   (global $fpu_direct (mut i32) (i32.const 1))
   (func (export "set_fpu_direct") (param $on i32) (global.set $fpu_direct (i32.ne (local.get $on) (i32.const 0))))
-  (func $fpu_exec_mem (param $group i32) (param $reg i32) (param $addr i32)
-    (local $val f64) (local $raw i64) (local $p i32) (local $m i32) (local $a f64)
+  ;; The --fpu-direct forms, $fpu_exec_mem's first steps when they apply.
+  ;; A function of their own so that $fpu_exec_mem is main's body: with
+  ;; the forms inline it was 46% larger (V8 arm64), and V8 stopped inlining
+  ;; $phys80_materialize into $fpu_push / $fpu_set even with --no-fpu-direct
+  ;; (Heroes III +6% host instructions, scratch/runs/20261127-uop-tax).
+  ;; Every path returns; the caller has checked the conditions.
+  (func $fpu_exec_mem_direct (param $group i32) (param $reg i32) (param $addr i32)
+    (local $val f64) (local $p i32) (local $m i32) (local $a f64)
     ;; Group 0 (D8) / Group 4 (DC): arithmetic with float32/float64.
     ;; Direct f64: the operand loaded as $fpu_load_mem would, then ST(0),
     ;; the compare, the pop and the store written inline -- what $fpu_get /
@@ -927,6 +933,17 @@
         (call $phys80_invalidate (local.get $p))
         (call $phys80_materialize (local.get $p))
         (return)))
+    (unreachable))
+  (func $fpu_exec_mem (param $group i32) (param $reg i32) (param $addr i32)
+    (local $val f64) (local $raw i64)
+    ;; --fpu-direct: D8/DC m32/m64 arithmetic and compares, FLD m64/m32 and
+    ;; FILD m32 ($fpu_exec_mem_direct)
+    (if (i32.ne (global.get $fpu_direct) (i32.const 0))
+      (then (if (i32.or (i32.eqz (i32.and (local.get $group) (i32.const 3)))
+                        (i32.and (i32.eqz (local.get $reg))
+                                 (i32.or (i32.eq (local.get $group) (i32.const 5))
+                                         (i32.or (i32.eq (local.get $group) (i32.const 1)) (i32.eq (local.get $group) (i32.const 3))))))
+              (then (return_call $fpu_exec_mem_direct (local.get $group) (local.get $reg) (local.get $addr))))))
     ;; Group 0 (D8) / Group 4 (DC) with --no-fpu-direct
     (if (i32.or (i32.eq (local.get $group) (i32.const 0)) (i32.eq (local.get $group) (i32.const 4)))
       (then
