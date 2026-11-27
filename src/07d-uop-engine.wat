@@ -1501,6 +1501,37 @@
                                              (i32.eq (local.get $op) (i32.const 16)))
                       (then (i32.const 24)) (else (i32.const 20))))))))
           (br $L)))
+      ;; 147-149: the call-chain service ops (--uop-opt 0x80000, census)
+      (if (i32.lt_u (i32.sub (local.get $op) (i32.const 147)) (i32.const 4))
+        (then
+          (if (i32.eq (local.get $op) (i32.const 147))
+            (then (call $uop_xtag (local.get $pc))
+                  (local.set $pc (i32.add (local.get $pc) (i32.const 16))) (br $L)))
+          ;; 149 ICHK v x: a target threaded code would not simply jump to
+          ;; leaves at the call itself, before the push
+          (if (i32.eq (local.get $op) (i32.const 149))
+            (then
+              (local.set $pc
+                (if (result i32) (call $uop_icall_refused (i32.load (i32.load offset=4 (local.get $pc))))
+                  (then (i32.load offset=8 (local.get $pc)))
+                  (else (i32.add (local.get $pc) (i32.const 12)))))
+              (br $L)))
+          ;; 148 EXITC / 150 EXITI: the transfer EXITR makes for a RET, for
+          ;; a CALL (the push is done; EXITI runs the CALL seam itself)
+          (global.set $eip
+            (if (result i32) (i32.eq (local.get $op) (i32.const 148))
+              (then (i32.load offset=4 (local.get $pc)))
+              (else (i32.load (i32.load offset=4 (local.get $pc))))))
+          (if (i32.eq (local.get $op) (i32.const 150))
+            (then (call $pending_push (global.get $eip) (i32.load offset=8 (local.get $pc))
+                        (i32.load offset=16 (global.get $reg_base)))))
+          (global.set $uop_io_kind (i32.const 0))
+          (if (i32.le_s (local.get $budget) (i32.const 0))
+            (then (global.set $uop_bexit (i32.const 1)) (return (i32.const 0))))
+          (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
+          (local.set $op (call $uop_call_chain (local.get $pc)))
+          (if (local.get $op) (then (local.set $pc (local.get $op)) (br $L)))
+          (return (local.get $budget))))
       ;; 109 / 110 an SSE memory form whose window missed
       (if (i32.or (i32.lt_u (i32.sub (local.get $op) (i32.const 109)) (i32.const 2))
                   ;; 134-141 a native SSE memory form (109's layout)
@@ -1734,6 +1765,10 @@
                   $c0 $c0 $c0 $c0 $c0 $c0
                   ;; 120-142 native SSE (--uop-sse-native)
                   $n120 $n121 $n122 $n123 $n124 $n125 $n126 $n127 $n128 $n129 $n130 $n131 $n132 $n133 $n134 $n135 $n136 $n137 $n138 $n139 $n140 $n141 $n142
+                  ;; 143-146 not emitted here
+                  $c0 $c0 $c0 $c0
+                  ;; 147 XTAG, 148 EXITC, 149 ICHK, 150 EXITI: $uop_run's
+                  $svc $svc $svc $svc
                   $c0
                   (i32.load (local.get $pc))))
         ;; 0 EXIT eip
@@ -3587,6 +3622,128 @@
       (then (call $uop_windows_reset (local.get $run) (local.get $ep))))
     (global.set $uop_ret_chains (i32.add (global.get $uop_ret_chains) (i32.const 1)))
     (i32.add (local.get $run) (global.get $UOP_HDR)))
+
+  ;; ---- --uop-opt 0x80000: CALL-side chaining (docs/design/uop-optimizer-
+  ;; pipeline.md §10.11) ----
+  ;; 148 EXITC eip p / 150 EXITI v nx e0 p0 e1 p1 leave a program at a CALL
+  ;; whose callee the region does not hold, the push already done, one
+  ;; block charged as EXITR charges a RET's. With blocks left this continues
+  ;; into the program compiled at the callee, by the very tests
+  ;; $uop_ret_chain makes; the site remembers which program that was (EXITC
+  ;; its one callee, EXITI the last two targets the slot held), so a hit
+  ;; costs a compare and the liveness test instead of the map's hash. A
+  ;; remembered program is only ever a hint: it must still be live at the
+  ;; target (a kill, a flush, a code write or a poor retirement all clear
+  ;; its gen word) and start at that EIP, or the map is asked again.
+  (global $uop_call_chains (mut i32) (i32.const 0))
+  (global $uop_pic_hits (mut i32) (i32.const 0))
+  (global $uop_pic_fills (mut i32) (i32.const 0))
+  (global $uop_pic_miss (mut i32) (i32.const 0))
+  (global $uop_icall_refusals (mut i32) (i32.const 0))
+  (global $uop_call_exits (mut i32) (i32.const 0))
+  (func $uop_call_chain (param $pc i32) (result i32)
+    (local $eip i32) (local $op i32) (local $c i32) (local $n i32) (local $k i32)
+    (local $run i32) (local $ep i32)
+    (global.set $uop_call_exits (i32.add (global.get $uop_call_exits) (i32.const 1)))
+    (local.set $eip (global.get $eip))
+    (if (i32.or
+          (i32.or (i32.or (global.get $dbg_tier_guard) (global.get $code16))
+                  (i32.or (global.get $yield_flag) (global.get $yield_reason)))
+          (i32.or (i32.or (global.get $uop_census) (i32.or (global.get $dao_status) (global.get $pending_armed)))
+                  (i32.or (i32.eq (local.get $eip) (global.get $bp_addr))
+                          (i32.or (i32.eq (local.get $eip) (global.get $sbh_eip_a))
+                                  (i32.eq (local.get $eip) (global.get $sbh_eip_b))))))
+      (then (return (i32.const 0))))
+    ;; the site's entries {eip, program}: EXITC's one at +4, EXITI's two at +12
+    (if (i32.eq (i32.load (local.get $pc)) (i32.const 148))
+      (then (local.set $c (i32.add (local.get $pc) (i32.const 4))) (local.set $n (i32.const 1)))
+      (else (local.set $c (i32.add (local.get $pc) (i32.const 12))) (local.set $n (i32.const 2))))
+    (block $hit
+      (loop $l
+        (if (i32.eq (i32.load (i32.add (local.get $c) (i32.shl (local.get $k) (i32.const 3)))) (local.get $eip))
+          (then
+            (local.set $op (i32.load offset=4 (i32.add (local.get $c) (i32.shl (local.get $k) (i32.const 3)))))
+            (if (i32.ne (local.get $op) (i32.const 0))
+              (then (if (call $uop_live (local.get $op))
+                (then (if (i32.eq (i32.load offset=4 (local.get $op)) (local.get $eip))
+                  (then (global.set $uop_pic_hits (i32.add (global.get $uop_pic_hits) (i32.const 1)))
+                        (br $hit)))))))))
+        (local.set $k (i32.add (local.get $k) (i32.const 1)))
+        (br_if $l (i32.lt_u (local.get $k) (local.get $n))))
+      (local.set $op (call $uop_map_get (local.get $eip)))
+      (if (i32.eqz (local.get $op))
+        (then (global.set $uop_pic_miss (i32.add (global.get $uop_pic_miss) (i32.const 1)))
+              (return (i32.const 0))))
+      ;; $uop_ret_chain's eip test, for the same reason
+      (if (i32.ne (i32.load offset=4 (local.get $op)) (local.get $eip)) (then (return (i32.const 0))))
+      ;; newest first: EXITI's older entry moves down
+      (if (i32.eq (local.get $n) (i32.const 2))
+        (then (i64.store offset=8 (local.get $c) (i64.load (local.get $c)))))
+      (i32.store (local.get $c) (local.get $eip))
+      (i32.store offset=4 (local.get $c) (local.get $op))
+      (global.set $uop_pic_fills (i32.add (global.get $uop_pic_fills) (i32.const 1))))
+    (local.set $run (local.get $op))
+    (if (i32.lt_s (i32.load offset=8 (local.get $op)) (i32.const 0))
+      (then (if (call $uop_hdr_bad (local.get $op)) (then (return (i32.const 0))))
+            (if (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x200)) (i32.const 0))
+              (then (local.set $run (call $uop_s1_pick (local.get $op)))
+                    (if (i32.eqz (local.get $run)) (then (return (i32.const 0))))))))
+    (local.set $ep (i32.load (global.get $UOP_WIN_EPOCH)))
+    (if (i32.ne (i32.load offset=28 (local.get $run)) (local.get $ep))
+      (then (call $uop_windows_reset (local.get $run) (local.get $ep))))
+    (global.set $uop_call_chains (i32.add (global.get $uop_call_chains) (i32.const 1)))
+    (i32.add (local.get $run) (global.get $UOP_HDR)))
+
+  ;; 149 ICHK: a target the threaded CALL does more for than push and jump
+  ;; -- an API or COM thunk (win32_dispatch), NULL or a native-wndproc
+  ;; marker, or any target at all under the protected store step -- is left
+  ;; to it: the program exits at the call, before the push.
+  (func $uop_icall_refused (param $t i32) (result i32)
+    (if (i32.or (i32.or (i32.eqz (local.get $t)) (i32.ge_u (local.get $t) (i32.const 0xFFFE0000)))
+                (i32.or (global.get $rep_store_step) (thunk-contains (local.get $t))))
+      (then (global.set $uop_icall_refusals (i32.add (global.get $uop_icall_refusals) (i32.const 1)))
+            (return (i32.const 1))))
+    (i32.const 0))
+
+  ;; 147 XTAG k isptr a (--uop-census only): count an exit of class k (07e
+  ;; $uc_xclass) leaving to a (isptr: the temp a points at). An exit into
+  ;; [$uop_xr_lo, $uop_xr_hi) -- a pacing busy-wait, say -- counts at k+16
+  ;; instead, so a window can leave it out; an exit to an EIP that has a
+  ;; live program counts again at k+32 (what a chain could have reached).
+  ;; 64 counters in the windows area's free 0x2D00..0x2E00.
+  (global $uop_xr_lo (mut i32) (i32.const 0))
+  (global $uop_xr_hi (mut i32) (i32.const 0))
+  (func $uop_xcls_slot (param $k i32) (result i32)
+    (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off))
+             (i32.add (i32.const 0x2D00) (i32.shl (i32.and (local.get $k) (i32.const 63)) (i32.const 2)))))
+  (func $uop_xtag (param $pc i32)
+    (local $k i32) (local $e i32) (local $s i32)
+    (local.set $k (i32.load offset=4 (local.get $pc)))
+    (local.set $e (i32.load offset=12 (local.get $pc)))
+    (if (i32.load offset=8 (local.get $pc)) (then (local.set $e (i32.load (local.get $e)))))
+    (if (i32.lt_u (i32.sub (local.get $e) (global.get $uop_xr_lo))
+                  (i32.sub (global.get $uop_xr_hi) (global.get $uop_xr_lo)))
+      (then (local.set $k (i32.add (local.get $k) (i32.const 16))))
+      (else (if (call $uop_map_get (local.get $e))
+        (then (local.set $s (call $uop_xcls_slot (i32.add (local.get $k) (i32.const 32))))
+              (i32.store (local.get $s) (i32.add (i32.load (local.get $s)) (i32.const 1)))))))
+    (local.set $s (call $uop_xcls_slot (local.get $k)))
+    (i32.store (local.get $s) (i32.add (i32.load (local.get $s)) (i32.const 1))))
+  (func (export "uop_xcls") (param $k i32) (result i32)
+    (i32.load (call $uop_xcls_slot (local.get $k))))
+  (func (export "set_uop_xrange") (param $lo i32) (param $hi i32)
+    (global.set $uop_xr_lo (local.get $lo))
+    (global.set $uop_xr_hi (local.get $hi)))
+  ;; 0 call chains, 1 site-cache hits, 2 fills, 3 no program at the callee,
+  ;; 4 ICHK refusals, 5 EXITC/EXITI transfers
+  (func (export "uop_call_stat") (param $k i32) (result i32)
+    (if (i32.eqz (local.get $k)) (then (return (global.get $uop_call_chains))))
+    (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_pic_hits))))
+    (if (i32.eq (local.get $k) (i32.const 2)) (then (return (global.get $uop_pic_fills))))
+    (if (i32.eq (local.get $k) (i32.const 3)) (then (return (global.get $uop_pic_miss))))
+    (if (i32.eq (local.get $k) (i32.const 4)) (then (return (global.get $uop_icall_refusals))))
+    (if (i32.eq (local.get $k) (i32.const 5)) (then (return (global.get $uop_call_exits))))
+    (call $uc_call_stat (i32.sub (local.get $k) (i32.const 6))))
 
   ;; The enter for a program with an assumption block (header +8 top bit):
   ;; the same steps as $th_uop_enter, after the stamp check and the S1 pick.

@@ -146,6 +146,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // Hex (0x1ff) or decimal. Compile-time per instance, so inherited.
   const UOP_OPT = (() => { const v = getArg('uop-opt', null); return v === null || v === 'true' ? null : Number(v) >>> 0; })();
   const uopOptWanted = () => uopWanted() && UOP_OPT !== null;
+  // --uop-xrange=LO:HI (hex): --uop-census exits into [LO,HI) count apart
+  // (07d set_uop_xrange), e.g. a pacing busy-wait a window should leave out
+  const UOP_XRANGE = (() => { const v = getArg('uop-xrange', null); if (!v || v === 'true') return null;
+    const [lo, hi] = v.split(':').map(t => Number(t) >>> 0); return [lo, hi]; })();
   const UOP_RETRY_LADDER = hasFlag('no-uop-retry-ladder') ? 0
     : (() => { const v = getArg('uop-retry-ladder', null); return v === null ? null : v === 'true' ? 7 : Number(v) | 0; })();
   // --uop-census: log every head's verdict (installed / declined + reason),
@@ -494,6 +498,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (UOP_ICG_MEGA !== null && available('set_uop_icg_mega')) set('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
       if (UOP_RETRY_LADDER !== null && available('set_uop_retry_ladder')) set('set_uop_retry_ladder', UOP_RETRY_LADDER);
       if (uopOptWanted() && available('set_uop_opt')) set('set_uop_opt', UOP_OPT);
+      if (UOP_XRANGE && available('set_uop_xrange')) set('set_uop_xrange', UOP_XRANGE[0], UOP_XRANGE[1]);
       if (aggrWanted() && available('set_aggressive_stack')) set('set_aggressive_stack', 1);
       for (const [setter, wanted] of WIDEN) if (wanted() && available(setter)) set(setter, 1);
       if (available('set_uop_trace_heads')) set('set_uop_trace_heads', traceWanted() ? 1 : 0);
@@ -702,6 +707,25 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
           `variants=${os(11)} variant-hits=${os(13)} megamorphic=${os(12)} icg-megamorphic=${st(21)} lock-sites=${os(4)} sahf-sites=${os(5)} ret-exits=${os(6)} ` +
           `c2-copies=${os(14)} c2-programs=${os(15)} r2-contexts=${os(16)} r2-programs=${os(17)} ` +
           `sahf-jcc=${os(18)} m1-loads=${os(19)} ret-dyn=${os(20)} ret-chain=${os(21)} fs-programs=${os(9)} seams-skipped=${os(1)} decline-hits=${os(3)} stamp-drops=${os(0)}`);
+      }
+      // --uop-opt 0x80000 call chaining (07d uop_call_stat): sites placed,
+      // chains taken, the FF /2 site cache, ICHK refusals
+      if (x.uop_call_stat) {
+        const cl = (k) => x.uop_call_stat(k) >>> 0;
+        log(`uop call: exitc-sites=${cl(6)} exiti-sites=${cl(7)} chains=${cl(0)} call-exits=${cl(5)} ` +
+          `pic-hits=${cl(1)} pic-fills=${cl(2)} pic-miss=${cl(3)} ichk-refused=${cl(4)}`);
+      }
+      // --uop-census: program exits by class (07d XTAG, 07e $uc_xclass);
+      // +16 the exit lands inside --uop-xrange, +32 a program exists there
+      if (x.uop_xcls) {
+        const XN = ['side', 'exitc', 'exiti', 'call-tgt', 'at-E8', 'at-FF/2', 'at-RET', 'exitr', 'dfold',
+          'budget', 'at-FF/4', 'at-push', 'head', 'unsup', 'deopt', 'k15'];
+        const parts = [];
+        for (let k = 0; k < 16; k++) {
+          const a = x.uop_xcls(k) >>> 0, r = x.uop_xcls(k + 16) >>> 0, p = x.uop_xcls(k + 32) >>> 0;
+          if (a || r) parts.push(`${XN[k]}=${a}${r ? `/in-range=${r}` : ''}${p ? `/has-prog=${p}` : ''}`);
+        }
+        if (parts.length) log(`uop xcls: ${parts.join(' ')}`);
       }
       if (UOP_R2_WINDOW !== null && x.uop_r2_last_head) log(`uop r2 window: last head 0x${(x.uop_r2_last_head() >>> 0).toString(16)}`);
       if (x.get_uop_nobump_skips) log(`uop nobump: skips=${x.get_uop_nobump_skips() >>> 0}`);

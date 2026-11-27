@@ -1240,6 +1240,21 @@
                 (call $uc_stack_slot (local.get $O1) (i32.const -4))
                 (i32.store offset=16 (local.get $R) (i32.const 32))
                 (call $uc_fin (local.get $R) (i32.const 23) (local.get $e))
+                (return)))
+            ;; --uop-opt 0x80000: any other FF /2 is a call the region does
+            ;; not follow (class 3, no successor): the program pushes and
+            ;; leaves to whatever the slot holds then (07d ICHK + EXITI), and
+            ;; chains into a program there. Not through ESP (the push moves
+            ;; it), not under --aggressive-stack, and not an import slot that
+            ;; holds an API thunk now (ICHK would refuse it on every trip).
+            (if (call $uc_callx_site (local.get $O0))
+              (then
+                (i32.store offset=12 (local.get $R) (i32.const 3))
+                (i32.store offset=24 (local.get $R) (i32.const 0))
+                (call $uc_opi (local.get $O0) (local.get $e))
+                (call $uc_stack_slot (local.get $O1) (i32.const -4))
+                (i32.store offset=16 (local.get $R) (i32.const 32))
+                (call $uc_fin (local.get $R) (i32.const 23) (local.get $e))
                 (return)))))
         ;; jmp dword [disp + r*4]: a switch table (kind 28). Its targets are
         ;; filled in by $uc_jt_targets, which needs the bound check before it.
@@ -1478,6 +1493,50 @@
     (i32.store offset=16 (local.get $o) (local.get $disp))
     (i32.store offset=20 (local.get $o) (i32.const 32)))
 
+  ;; --uop-opt 0x80000: a call the region would cut (the nocall ladder, an
+  ;; R2 context it cannot open -- recursion, depth, a full table) is kept as
+  ;; the region's edge instead: an E8 becomes class 4 (EXITC to its constant
+  ;; target), an FF /2 class 3 (ICHK + EXITI), neither with a successor in
+  ;; the region. 0: left to be cut. Scan records are decoded afresh for each
+  ;; form, so the class does not outlive this attempt.
+  (func $uc_call_edge (param $R i32) (result i32)
+    (if (i32.eqz (i32.and (global.get $uop_opt) (i32.const 0x80000))) (then (return (i32.const 0))))
+    (if (global.get $uc_aggr) (then (return (i32.const 0))))
+    (if (i32.eqz (i32.load offset=12 (local.get $R)))
+      (then (if (i32.eq (call $uc_rd8 (i32.load (local.get $R))) (i32.const 0xE8))
+              (then (i32.store offset=12 (local.get $R) (i32.const 4)) (return (i32.const 1))))
+            (return (i32.const 0))))
+    (if (i32.lt_u (i32.load offset=12 (local.get $R)) (i32.const 3))
+      (then (if (call $uc_callx_site (i32.add (local.get $R) (i32.const 104)))
+              (then (i32.store offset=12 (local.get $R) (i32.const 3))
+                    (i32.store offset=24 (local.get $R) (i32.const 0))
+                    (return (i32.const 1))))))
+    (i32.const 0))
+
+  ;; --uop-opt 0x80000: may this FF /2 be a class-3 call (no successor; 07d
+  ;; ICHK + EXITI)? Not through ESP, not under --aggressive-stack (an elided
+  ;; push would have to be spilled first), not a call [abs] whose slot holds
+  ;; an API thunk now.
+  (func $uc_callx_site (param $o i32) (result i32)
+    (local $a i32) (local $t i32)
+    (if (i32.eqz (i32.and (global.get $uop_opt) (i32.const 0x80000))) (then (return (i32.const 0))))
+    (if (global.get $uc_aggr) (then (return (i32.const 0))))
+    (if (i32.eq (i32.load (local.get $o)) (i32.const 1))
+      (then (return (i32.ne (i32.load offset=4 (local.get $o)) (i32.const 4)))))
+    (if (i32.or (i32.eq (i32.load offset=4 (local.get $o)) (i32.const 4))
+                (i32.eq (i32.load offset=8 (local.get $o)) (i32.const 4)))
+      (then (return (i32.const 0))))
+    (if (i32.and (i32.lt_s (i32.load offset=4 (local.get $o)) (i32.const 0))
+                 (i32.lt_s (i32.load offset=8 (local.get $o)) (i32.const 0)))
+      (then
+        (local.set $a (i32.load offset=16 (local.get $o)))
+        (if (i32.eqz (call $guest_addr_mapped (local.get $a))) (then (return (i32.const 0))))
+        (local.set $t (call $gl32 (local.get $a)))
+        (if (i32.and (i32.ge_u (local.get $t) (global.get $thunk_guest_base))
+                     (i32.lt_u (local.get $t) (global.get $thunk_guest_end)))
+          (then (return (i32.const 0))))))
+    (i32.const 1))
+
   ;; An FF /2 r/m's inline-cache class: 1 call reg / call [reg...] (with
   ;; --uop-icall), 2 call [abs] through an import slot (with --uop-iat), 0 left
   ;; to the threaded code (the flag is off, or ESP is involved: the push moves
@@ -1535,6 +1594,9 @@
     (local.set $k (call $uc_kind (local.get $R)))
     (if (i32.eq (local.get $k) (i32.const 24)) (then (return (i32.load offset=240 (local.get $R)))))
     (if (i32.eq (local.get $k) (i32.const 28)) (then (return (i32.load offset=224 (local.get $R)))))
+    ;; a class-3/4 call (0x80000) leaves the region: no successor in it
+    (if (i32.and (i32.eq (local.get $k) (i32.const 23)) (i32.ge_u (i32.load offset=12 (local.get $R)) (i32.const 3)))
+      (then (return (i32.const 0))))
     (select (i32.const 2) (i32.const 1) (i32.eq (local.get $k) (i32.const 15))))
   ;; jcc: next, target; jmp, call: target; ret: its candidate return
   ;; addresses (+24, +236); table jump: its distinct targets (+160, count
@@ -1978,6 +2040,8 @@
       (local.set $C (i32.add (global.get $UC_INSN) (i32.shl (local.get $i) (i32.const 8))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $cl (i32.ne (call $uc_kind (local.get $C)) (i32.const 23)))
+      ;; a chaining edge (0x80000 class 3/4): its callee is not the region's
+      (br_if $cl (i32.ge_u (i32.load offset=12 (local.get $C)) (i32.const 3)))
       (local.set $stamp (local.get $i))
       (local.set $ra (i32.load offset=4 (local.get $C)))
       (i32.store (global.get $UC_BLK) (i32.load offset=24 (local.get $C)))
@@ -2223,14 +2287,17 @@
       ;; head's own, 3 every call
       (if (i32.eq (call $uc_kind (local.get $R)) (i32.const 23))
         (then
-          (if (i32.load offset=12 (local.get $R))
+          (if (i32.lt_u (i32.sub (i32.load offset=12 (local.get $R)) (i32.const 1)) (i32.const 2))
             (then (global.set $uc_nicall_seen (i32.add (global.get $uc_nicall_seen) (i32.const 1)))))
-          (if (i32.or (i32.eq (global.get $uc_nocall) (i32.const 3))
+          ;; (a class-3 call is an edge already: it adds no callee; under
+          ;; 0x80000 a cut call becomes a chaining edge, $uc_call_edge)
+          (if (i32.and (i32.lt_u (i32.load offset=12 (local.get $R)) (i32.const 3))
+                (i32.or (i32.eq (global.get $uc_nocall) (i32.const 3))
                       (i32.or (i32.and (i32.eq (global.get $uc_nocall) (i32.const 2))
                                        (i32.ne (local.get $a) (local.get $head)))
                               (i32.and (i32.eq (global.get $uc_nocall) (i32.const 1))
-                                       (i32.ne (i32.load offset=12 (local.get $R)) (i32.const 0)))))
-            (then (call $uc_unsup (local.get $R))))))
+                                       (i32.ne (i32.load offset=12 (local.get $R)) (i32.const 0))))))
+            (then (if (i32.eqz (call $uc_call_edge (local.get $R))) (then (call $uc_unsup (local.get $R))))))))
       ;; The app's game step must be entered as threaded code every time, so
       ;; its marker paces it (09a8 $th_logical_frame): never inside a program.
       ;; A head there is declined; a loop reaching it exits to it.
@@ -2251,16 +2318,18 @@
       ;; R2: a call opens its callee's context -- unless the table is full,
       ;; the chain is deep, or the callee is already on it (recursion); then
       ;; the call is the region's edge
-      (if (i32.and (global.get $uc_r2) (i32.eq (call $uc_kind (local.get $R)) (i32.const 23)))
+      (if (i32.and (global.get $uc_r2) (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 23))
+                                                (i32.lt_u (i32.load offset=12 (local.get $R)) (i32.const 3))))
         (then
           (local.set $x (call $uc_r2_open (local.get $c) (i32.load offset=24 (local.get $R))
                                           (i32.load offset=4 (local.get $R))))
           (if (i32.lt_s (local.get $x) (i32.const 0))
-            (then (call $uc_unsup (local.get $R)) (br $l)))
+            (then (if (i32.eqz (call $uc_call_edge (local.get $R))) (then (call $uc_unsup (local.get $R)))) (br $l)))
           (i32.store offset=232 (local.get $R) (local.get $x))))
       ;; a call: its callee is near code too, and the return address is
-      ;; where the callee's ret goes ($uc_ret_targets)
-      (if (i32.eq (call $uc_kind (local.get $R)) (i32.const 23))
+      ;; where the callee's ret goes ($uc_ret_targets); not an edge's (3, 4)
+      (if (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 23))
+                   (i32.lt_u (i32.load offset=12 (local.get $R)) (i32.const 3)))
         (then
           (local.set $x (i32.load (global.get $UC_CALLT)))
           (if (i32.lt_u (local.get $x) (i32.const 16))
@@ -3333,6 +3402,12 @@
   ;; RETs left to the popped address (0x800 RETX): stat 16
   (global $uc_n_retd (mut i32) (i32.const 0))
   (global $uc_t_retd (mut i32) (i32.const 0))
+  ;; 0x80000: calls lowered to EXITC (E8 / a guarded FF /2 whose callee the
+  ;; region does not hold) and to ICHK + EXITI (class 3)
+  (global $uc_n_callc (mut i32) (i32.const 0))
+  (global $uc_t_callc (mut i32) (i32.const 0))
+  (global $uc_n_calli (mut i32) (i32.const 0))
+  (global $uc_t_calli (mut i32) (i32.const 0))
   (global $uc_n_fold (mut i32) (i32.const 0))
   (global $uc_n_cfold (mut i32) (i32.const 0))
   (global $uc_t_lock (mut i32) (i32.const 0))
@@ -3342,6 +3417,11 @@
   (global $uc_t_cfold (mut i32) (i32.const 0))
   (global $uc_t_fs (mut i32) (i32.const 0))
   (global $uc_t_fdw (mut i32) (i32.const 0))
+  ;; 07d uop_call_stat 6+k: 0 EXITC sites placed, 1 EXITI sites placed
+  (func $uc_call_stat (param $k i32) (result i32)
+    (if (i32.eqz (local.get $k)) (then (return (global.get $uc_t_callc))))
+    (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uc_t_calli))))
+    (i32.const 0))
   ;; 07d uop_opt_stat 4+k: 0 LOCK/XCHG sites, 1 SAHF sites, 2 RET exits,
   ;; 3 loads folded, 4 Jcc folded, 5 FS-stamped programs, 6 dwords registered
   (func $uc_opt_stat (param $k i32) (result i32)
@@ -3391,6 +3471,8 @@
     (global.set $uc_sahf_next (i32.const 0))
     (global.set $uc_n_retx (i32.const 0))
     (global.set $uc_n_retd (i32.const 0))
+    (global.set $uc_n_callc (i32.const 0))
+    (global.set $uc_n_calli (i32.const 0))
     (global.set $uc_n_fold (i32.const 0))
     (global.set $uc_n_cfold (i32.const 0))
     (global.set $uc_lat_tab (global.get $UC_LAT))
@@ -5490,7 +5572,49 @@
     (if (local.get $err) (then (return (local.get $err))))
     (local.set $w (call $uc_exit_work (local.get $eip)))
     (if (local.get $w) (then (call $uc_o1 (i32.const 84) (call $uc_aN (local.get $w)))))
+    (if (global.get $uop_census) (then (call $uc_xtag (call $uc_xclass (local.get $eip)) (call $uc_aN (local.get $eip)) (i32.const 0))))
     (call $uc_o1 (i32.const 0) (call $uc_aN (local.get $eip)))
+    (i32.const 0))
+
+  ;; --uop-census only: 07d XTAG, the exit class of the op that follows.
+  (func $uc_xtag (param $k i32) (param $a i64) (param $isptr i32)
+    (call $uc_o3 (i32.const 147) (call $uc_aN (local.get $k)) (call $uc_aN (local.get $isptr)) (local.get $a)))
+  ;; The class of an ordinary exit (kind-0 stub) to eip, by what is there:
+  ;;  0 another side exit   3 the target of a call the region holds
+  ;;  4 at an E8   5 at an FF /2   6 at a RET   8 a Delphi fold entry
+  ;;  10 at an FF /4 jmp   11 at a push   12 the head   13 an unsupported
+  ;;  instruction the scan decoded   14 a supported one (a deopt re-runs it)
+  ;; (1 EXITC, 2 EXITI, 7 EXITR and 9 the budget are tagged where emitted.)
+  (func $uc_xclass (param $eip i32) (result i32)
+    (local $b i32) (local $g i32) (local $r i32) (local $k i32) (local $R i32)
+    (if (i32.eq (local.get $eip) (global.get $uc_head)) (then (return (i32.const 12))))
+    (if (call $dfold_at (local.get $eip)) (then (return (i32.const 8))))
+    (local.set $b (call $uc_rd8 (local.get $eip)))
+    (if (i32.eq (local.get $b) (i32.const 0xF3))
+      (then (if (i32.eq (call $uc_rd8 (i32.add (local.get $eip) (i32.const 1))) (i32.const 0xC3))
+              (then (return (i32.const 6))))))
+    (if (i32.eq (local.get $b) (i32.const 0xE8)) (then (return (i32.const 4))))
+    (if (i32.eq (local.get $b) (i32.const 0xFF))
+      (then
+        (local.set $g (i32.and (i32.shr_u (call $uc_rd8 (i32.add (local.get $eip) (i32.const 1))) (i32.const 3)) (i32.const 7)))
+        (if (i32.eq (local.get $g) (i32.const 2)) (then (return (i32.const 5))))
+        (if (i32.eq (local.get $g) (i32.const 4)) (then (return (i32.const 10))))
+        (if (i32.eq (local.get $g) (i32.const 6)) (then (return (i32.const 11))))))
+    (if (i32.or (i32.eq (local.get $b) (i32.const 0xC3)) (i32.eq (local.get $b) (i32.const 0xC2))) (then (return (i32.const 6))))
+    (if (i32.or (i32.lt_u (i32.sub (local.get $b) (i32.const 0x50)) (i32.const 8))
+                (i32.or (i32.eq (local.get $b) (i32.const 0x68)) (i32.eq (local.get $b) (i32.const 0x6A))))
+      (then (return (i32.const 11))))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $k) (global.get $uc_ninsn)))
+      (local.set $R (i32.add (global.get $UC_INSN) (i32.shl (local.get $k) (i32.const 8))))
+      (local.set $k (i32.add (local.get $k) (i32.const 1)))
+      (if (i32.and (i32.eq (call $uc_kind (local.get $R)) (i32.const 23))
+                   (i32.eq (i32.load offset=24 (local.get $R)) (local.get $eip)))
+        (then (return (i32.const 3))))
+      (br $l)))
+    (local.set $r (call $uc_insn_at (local.get $eip)))
+    (if (i32.ge_s (local.get $r) (i32.const 0))
+      (then (return (select (i32.const 13) (i32.const 14) (i32.eqz (call $uc_kind (local.get $r)))))))
     (i32.const 0))
 
   ;; Out of budget at a charged transfer: materialize the IN flags, take the
@@ -5516,6 +5640,10 @@
           (local.set $err (call $uc_rec (i32.load offset=16 (local.get $S)) (i32.load offset=20 (local.get $S))
                                         (i32.load offset=24 (local.get $S)) (i32.load offset=28 (local.get $S))))
           (if (local.get $err) (then (return (local.get $err))))
+          (if (global.get $uop_census)
+            (then (if (i32.eq (i32.load (local.get $S)) (i32.const 3))
+                    (then (call $uc_xtag (i32.const 7) (call $uc_aT (i32.const 13) (i32.load offset=4 (local.get $S))) (i32.const 1)))
+                    (else (call $uc_xtag (i32.const 9) (call $uc_aN (i32.load offset=4 (local.get $S))) (i32.const 0))))))
           (if (i32.eq (i32.load (local.get $S)) (i32.const 3))
             (then (call $uc_o1 (i32.const 113) (call $uc_aT (i32.const 13) (i32.load offset=4 (local.get $S))))))
           (if (i32.eq (i32.load (local.get $S)) (i32.const 1))
@@ -5539,6 +5667,77 @@
     (call $uc_o1 (i32.const 58)
       (call $uc_stub_get (local.get $kind) (local.get $f1) (local.get $f2) (local.get $f3)
         (global.get $uc_sm) (global.get $uc_smd) (global.get $uc_sc) (global.get $uc_scd)))
+    (i32.const 0))
+
+  ;; --uop-opt 0x80000 (docs/design/uop-optimizer-pipeline.md §10.11): a CALL
+  ;; whose callee the region does not hold leaves through 07d EXITC (E8, or a
+  ;; guarded FF /2: the target is a constant) or ICHK + EXITI (a class-3
+  ;; FF /2: whatever the slot holds), which charge the transfer's block and
+  ;; continue into the program compiled at the callee. The flags are
+  ;; materialized first, as at any exit; the push is the ordinary in-program
+  ;; store. -1: not this lowering (the region holds the callee, the mask bit
+  ;; is clear, the flags cannot be materialized), else 0 or a decline reason.
+  ;; A class-3 site whose flags are dead leaves at the call (its deopt stub).
+  (func $uc_emit_callx (param $R i32) (param $m i32) (param $md i32) (param $c i32) (param $cd i32)
+      (result i32)
+    (local $cls i32) (local $tgt i32) (local $nx i32) (local $v i64) (local $w i32) (local $err i32)
+    (if (i32.eqz (i32.and (global.get $uop_opt) (i32.const 0x80000))) (then (return (i32.const -1))))
+    (local.set $cls (i32.load offset=12 (local.get $R)))
+    (local.set $tgt (i32.load offset=24 (local.get $R)))
+    (local.set $nx (i32.load offset=4 (local.get $R)))
+    ;; dead flags cannot be materialized at the exit: a class-3 site leaves
+    ;; at the call (its deopt stub), a class-4 one declines as $uc_check would
+    (if (i32.or (i32.eq (local.get $m) (global.get $UC_D)) (i32.eq (local.get $c) (global.get $UC_D)))
+      (then
+        (if (i32.eq (local.get $cls) (i32.const 4)) (then (return (i32.const 11))))
+        (if (i32.ne (local.get $cls) (i32.const 3)) (then (return (i32.const -1))))
+        (call $uc_o1 (i32.const 62) (call $uc_xstub))
+        (return (i32.const 0))))
+    ;; (class 4 is always the edge, even to a target the region holds -- its
+    ;; own head, recursing -- since its callee's RET has no candidate here)
+    (if (i32.lt_u (local.get $cls) (i32.const 3))
+      (then
+        (if (global.get $uc_aggr) (then (return (i32.const -1))))
+        (if (call $uc_in_loopc (local.get $tgt) (call $uc_sctx (local.get $R) (i32.const 0)))
+          (then (return (i32.const -1))))))
+    (if (i32.eq (local.get $cls) (i32.const 3))
+      (then
+        (local.set $v (call $uc_rawof (call $uc_read (i32.add (local.get $R) (i32.const 104)) (local.get $R) (i32.const 1))))
+        (call $uc_o2 (i32.const 149) (local.get $v) (call $uc_xstub)))
+      (else
+        (if (i32.and (i32.ne (local.get $cls) (i32.const 0)) (i32.lt_u (local.get $cls) (i32.const 3)))
+          (then
+            (call $uc_emit (i32.const 71) (i32.const 5)
+                  (call $uc_rawof (call $uc_read (i32.add (local.get $R) (i32.const 104)) (local.get $R) (i32.const 1)))
+                  (call $uc_aN (local.get $tgt))
+                  (call $uc_aN (i32.sub (local.get $cls) (i32.const 1)))
+                  (call $uc_aN (i32.load (local.get $R)))
+                  (call $uc_xstub) (i64.const 0) (i64.const 0))))))
+    (call $uc_store (i32.add (local.get $R) (i32.const 80)) (i32.const 32) (call $uc_aC (local.get $nx)))
+    (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 4)) (call $uc_aN (i32.const -4)))
+    (if (i32.ne (local.get $cls) (i32.const 3))
+      (then (call $uc_o3 (i32.const 79) (call $uc_aN (local.get $tgt))
+              (call $uc_aN (local.get $nx)) (call $uc_aR (i32.const 4)))))
+    (local.set $err (call $uc_rec (local.get $m) (i32.or (local.get $md) (i32.const 16))
+                                  (local.get $c) (i32.or (local.get $cd) (i32.const 16))))
+    (if (local.get $err) (then (return (local.get $err))))
+    ;; a trace's work at this exit: the call's own depth, plus the call
+    (local.set $w (select (i32.add (i32.load (call $uc_depth_p (local.get $R))) (i32.const 1)) (i32.const 0)
+                          (global.get $uc_is_trace)))
+    (if (local.get $w) (then (call $uc_o1 (i32.const 84) (call $uc_aN (local.get $w)))))
+    (if (i32.eq (local.get $cls) (i32.const 3))
+      (then
+        (if (global.get $uop_census)
+          (then (call $uc_o3 (i32.const 147) (call $uc_aN (i32.const 2)) (call $uc_aN (i32.const 1)) (local.get $v))))
+        (call $uc_emit (i32.const 150) (i32.const 6) (local.get $v) (call $uc_aN (local.get $nx))
+              (call $uc_aN (i32.const 0)) (call $uc_aN (i32.const 0)) (call $uc_aN (i32.const 0)) (call $uc_aN (i32.const 0))
+              (i64.const 0))
+        (global.set $uc_n_calli (i32.add (global.get $uc_n_calli) (i32.const 1))))
+      (else
+        (if (global.get $uop_census)
+          (then (call $uc_o3 (i32.const 147) (call $uc_aN (i32.const 1)) (call $uc_aN (i32.const 0)) (call $uc_aN (local.get $tgt)))))
+        (call $uc_o2 (i32.const 148) (call $uc_aN (local.get $tgt)) (call $uc_aN (i32.const 0)))
+        (global.set $uc_n_callc (i32.add (global.get $uc_n_callc) (i32.const 1)))))
     (i32.const 0))
 
   ;; RET with its candidate return addresses (kind 24, $uc_ret_targets): pop
@@ -5755,6 +5954,13 @@
               ;; written
               (if (i32.eq (call $uc_kind (local.get $R)) (i32.const 23))
                 (then
+                  ;; --uop-opt 0x80000: a call that leaves the region
+                  (local.set $err (call $uc_emit_callx (local.get $R) (local.get $m) (local.get $md)
+                                                       (local.get $c) (local.get $cd)))
+                  (if (i32.ge_s (local.get $err) (i32.const 0))
+                    (then (if (local.get $err) (then (return (local.get $err))))
+                          (local.set $n (i32.add (local.get $n) (i32.const 1)))
+                          (br $iloop)))
                   ;; FF /2: the slot must still hold the target followed at
                   ;; compile time; anything else leaves at the call, with the
                   ;; entry flags, before the push
@@ -7011,6 +7217,8 @@
     (global.set $uc_t_m1 (i32.add (global.get $uc_t_m1) (global.get $uc_n_m1)))
     (global.set $uc_t_retx (i32.add (global.get $uc_t_retx) (global.get $uc_n_retx)))
     (global.set $uc_t_retd (i32.add (global.get $uc_t_retd) (global.get $uc_n_retd)))
+    (global.set $uc_t_callc (i32.add (global.get $uc_t_callc) (global.get $uc_n_callc)))
+    (global.set $uc_t_calli (i32.add (global.get $uc_t_calli) (global.get $uc_n_calli)))
     (global.set $uc_t_fold (i32.add (global.get $uc_t_fold) (global.get $uc_n_fold)))
     (global.set $uc_t_cfold (i32.add (global.get $uc_t_cfold) (global.get $uc_n_cfold)))
     (global.set $uc_t_fs (i32.add (global.get $uc_t_fs) (global.get $uc_st_fs)))
@@ -7167,7 +7375,7 @@
   ;; An unchanged mask changes nothing (set_uop_opt(0) on a fresh instance is
   ;; the tier as it was: test-uop-opt-identity.js).
   (func (export "set_uop_opt") (param $mask i32)
-    (local.set $mask (i32.and (local.get $mask) (i32.const 0xFFFF)))
+    (local.set $mask (i32.and (local.get $mask) (i32.const 0x3FFFFF)))
     (if (i32.eq (local.get $mask) (global.get $uop_opt)) (then (return)))
     (global.set $uop_opt (local.get $mask))
     (memory.fill (global.get $UOP_FOLD_WRITTEN) (i32.const 0) (i32.const 256))

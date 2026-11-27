@@ -749,6 +749,73 @@ CASES.push(
   },
 );
 
+// ---- --uop-opt 0x80000: CALL-side chaining (07d EXITC/ICHK/EXITI) ----
+// Every case runs on every arm and must match threaded code; under a mask
+// with 0x80000 the counters in optWant must move. A class-3 FF /2 (the
+// inline cache off) leaves the program after its push to whatever the slot
+// holds, continuing into the program there; the continuation is reached by
+// the callee's ret, so these are traces (trace heads on).
+// eight data ops on edx/ebx (no code addresses): a trace is >= 8 instructions
+const CC_F8 = [[0x83, 0xC2, 0x05], [0x31, 0xCA], [0x8D, 0x14, 0x52], [0x83, 0xF2, 0x5A], [0x01, 0xCA],
+  [0x29, 0xDA], [0x83, 0xC2, 0x07], [0x31, 0xD3]];
+const CC_CALLEE1 = [...CC_F8, [0x03, 0x1E], 0xC3];                     // ...; add ebx,[esi]; ret
+const CC_CALLEE2 = [[0x2B, 0x1E], ...CC_F8, 0xC3];                     // sub ebx,[esi]; ...; ret
+const CC_TAIL = [0x58, [0x31, 0xC0], [0x31, 0xED], [0x31, 0xFF], 0xC3];
+CASES.push(
+  { name: 'cc-icall-trace', regs: { ecx: N }, trace: true, head: 'l', dynamicEntry: true, hotOnly: true,
+    optWant: { mask: 0x80000, want: { ccExiti: '>0', ccExits: '>0', 'ccChains@1': '>0' } },
+    code: [CALL('s1'), ...CC_CALLEE1, L('s1'), [0x89, 0xE5],
+           L('l'), ...CC_F8, [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'), ...CC_TAIL] },
+  {
+    // two callees through one slot, alternating: the site cache holds both
+    name: 'cc-icall-poly', regs: { ecx: N }, trace: true, head: 'l', dynamicEntry: true, hotOnly: true,
+    optWant: { mask: 0x80000, want: { ccExiti: '>0', 'ccPicHit@1': '>0', 'ccChains@1': '>0' } },
+    code: [CALL('s1'), ...CC_CALLEE1, L('s1'), 0x58, CALL('s2'), ...CC_CALLEE2, L('s2'), 0x5F, 0x50, [0x89, 0xE5],
+           L('l'), 0x97, [0x89, 0x7D, 0x00], ...CC_F8, [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'),
+           [0x31, 0xC0], ...CC_TAIL] },
+  {
+    // an E8 to a callee past the scan limit on every 64th trip: the call is
+    // the loop's side exit (it reaches the head only through the callee)
+    name: 'cc-call-edge', regs: { ecx: N }, head: 'l',
+    code: [L('l'), [0x03, 0x06], [0x83, 0xC6, 0x04], [0xF6, 0xC1, 0x3F], J(cc.NZ, 's'), CALL('f'), L('s'), 0x49,
+           J(cc.NZ, 'l'), 0xC3, L('f'), new Array(620).fill(0x90), 0xC3] },
+  {
+    // recursion through a slot (class 3): f(eax) = eax ? f(eax-1) + [esi] : 0
+    // from a counted driver; f's program chains into itself, a guest frame
+    // per level
+    // (pre arm only: 300 trips can stay cold in the hot arm)
+    name: 'cc-recurse', regs: { ecx: 300 }, trace: true, head: 'f', dynamicEntry: true, modes: ['pre'],
+    optWant: { mask: 0x80000, want: { ccExiti: '>0', ccChains: '>0' } },
+    code: [CALL('s1'), L('f'), ...CC_F8, [0x85, 0xC0], J(cc.Z, 'z'), 0x48, 0x50, [0xFF, 0x55, 0x00], 0x5A, [0x03, 0x1E], 0xC3,
+           L('z'), 0xC3, L('s1'), [0x89, 0xE5],
+           L('m'), [0xB8, ...d32(6)], [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'),
+           [0x31, 0xD2], ...CC_TAIL] },
+  {
+    // a trace whose callee runs past the trace limit: the call is the
+    // trace's edge, EXITC (the bsr keeps the loop from compiling)
+    name: 'cc-e8-trace', regs: { ecx: N }, trace: true, head: 'main', dynamicEntry: true,
+    // (block clock: the branch clock's trace cut keeps the callee's head instead)
+    optWant: { mask: 0x80000, want: { 'ccExitc@0': '>0', 'ccExits@0': '>0' } },
+    code: [L('main'), ...CC_F8, CALL('f'), [0x0F, 0xBD, 0xD3], 0x49, J(cc.NZ, 'main'), 0xC3,
+           L('f'), new Array(200).fill(0x90), [0x03, 0x1E], 0xC3] },
+  {
+    // direct recursion (E8): with R2 (0x800) its context cannot open, and
+    // under 0x80000 the call is kept as a class-4 edge
+    name: 'cc-recurse-e8', regs: { ecx: 300 }, head: 'f', dynamicEntry: true,
+    code: [JMP('m'), L('f'), ...CC_F8, [0x85, 0xC0], J(cc.Z, 'z'), 0x48, 0x50, CALL('f'), 0x5A, [0x03, 0x1E], 0xC3,
+           L('z'), 0xC3,
+           L('m'), [0xB8, ...d32(6)], CALL('f'), ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'),
+           [0x31, 0xC0], [0x31, 0xD2], 0xC3] },
+  {
+    // SMC on a cached target: halfway through, the loop rewrites the
+    // callee's immediate; the callee's program dies with its page, the site
+    // cache entry fails its liveness check, and the new code runs
+    name: 'cc-smc-callee', regs: { ecx: N }, trace: true, head: 'l', dynamicEntry: true, hotOnly: true,
+    code: [CALL('s1'), [0x81, 0xC3, ...d32(0x1111)], ...CC_F8, 0xC3, L('s1'), [0x89, 0xE5], [0x8B, 0x7D, 0x00],
+           L('l'), [0x81, 0xF9, ...d32(N >> 1)], J(cc.NZ, 'k'), [0xC7, 0x47, 0x02, ...d32(0x2222)], L('k'),
+           ...CC_F8, [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'), ...CC_TAIL] },
+);
+
 // ---- --uop-trace-heads (07e $uc_form_trace) ----
 // A head with no back edge: the loop around it runs an instruction the tier
 // does not lower (bsr), so no head in it has a loop to compile, and without
@@ -1372,8 +1439,11 @@ function runCase(inst, c, a, codeAddr, mode) {
                 x87svc: 400,
                 // 07d uop_opt_stat (the --uop-opt ledger; 0 on a build without it)
                 optStamp: 500, optSeams: 501, optSvc: 502, optDecl: 503, optLock: 504, optSahf: 505,
-                optRetx: 506, optFold: 507, optJcc: 508, optFs: 509, optFdw: 510 };
-  const ctrOf = (i) => (i >= 500 ? (e.uop_opt_stat ? e.uop_opt_stat(i - 500) >>> 0 : 0)
+                optRetx: 506, optFold: 507, optJcc: 508, optFs: 509, optFdw: 510,
+                // 07d uop_call_stat (--uop-opt 0x80000; 0 on a build without it)
+                ccChains: 600, ccPicHit: 601, ccPicFill: 602, ccPicMiss: 603, ccRefused: 604, ccExits: 605,
+                ccExitc: 606, ccExiti: 607 };
+  const ctrOf = (i) => (i >= 600 ? (e.uop_call_stat ? e.uop_call_stat(i - 600) >>> 0 : 0) : i >= 500 ? (e.uop_opt_stat ? e.uop_opt_stat(i - 500) >>> 0 : 0)
     : i < 0 ? e.uop_cstat(-i) : i === 400 ? e.uop_x87_ops() >>> 0 : i >= 300 ? e.uop_mcopy_stats(i - 300)
     : i >= 200 ? e.uop_mcopy_cstat(i - 200) : i >= 100 ? e.uop_bulk_stats(i - 100) : e.uop_stats(i));
   const ctr0 = Object.fromEntries(Object.entries(CTR).map(([k, i]) => [k, ctrOf(i)]));

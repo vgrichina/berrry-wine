@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "4484748fce30f3b77950280edf30cda8513f2e6215e0b218dc89e2070d8a9708",
+      "sha256": "80c8227c9962d7039a96d219b14b316dd9091170bb47ba659b3d6e532e004875",
+      "reason": "Review 20261127 --uop-opt 0x80000 call chaining (default off): br_table only -- ops 143-146 are $c0 (not emitted here) and 147-150 (XTAG/EXITC/ICHK/EXITI) are $svc, handed to $uop_run. Its three EIP writes, callback frames, guest stack and invocation lifetimes are unchanged; callback ownership remains pending."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "if",
+          [
+            "result",
+            "i32"
+          ],
+          [
+            "i32.eq",
+            [
+              "local.get",
+              "$op"
+            ],
+            [
+              "i32.const",
+              "148"
+            ]
+          ],
+          [
+            "then",
+            [
+              "i32.load",
+              "offset=4",
+              [
+                "local.get",
+                "$pc"
+              ]
+            ]
+          ],
+          [
+            "else",
+            [
+              "i32.load",
+              [
+                "i32.load",
+                "offset=4",
+                [
+                  "local.get",
+                  "$pc"
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "sha256": "e9b235b9a9a3ceb15fc5233f725e3a0a276e06e4b056b86edb30e6da4799143e",
+      "kind": "guest-control",
+      "reason": "Review 20261127 --uop-opt 0x80000 call chaining (default off): op 148 EXITC / 150 EXITI set EIP to the callee of an x86 CALL the program already pushed the return address for (the inline E8 target, or the dword an FF /2 slot holds, after ICHK refused thunks, NULL, 0xFFFE0000+ markers and rep_store_step) and EXITI runs pending_push as th_call_ind does; with a block left it continues into the program at that address ($uop_call_chain, the same guards as $uop_ret_chain), else leaves as EXITB or an ordinary exit. An ordinary CALL transfer: invocation identity is the guest return address on the guest stack, unchanged. No callback frame, host entry or message delivery.",
+      "ownership": "pending"
+    }
+  ]
+}
