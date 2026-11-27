@@ -4300,8 +4300,12 @@
       ;; | DDCAPS2_CERTIFIED (0x1): a WHQL-certified display driver, as the
       ;; cards these games shipped for reported. Trespasser stops at a "Direct
       ;; Draw NOT certified -- OK to continue" box without it.
+      ;; | $dx_flip_caps: DDCAPS2_FLIPINTERVAL (0x200000) / DDCAPS2_FLIPNOVSYNC
+      ;; (0x400000), both off by default -- the Flip flags they announce are
+      ;; honoured exactly when they are reported (see $flip_frame_end).
       (if (i32.gt_u (local.get $sz) (i32.const 8))
-        (then (i32.store (i32.add (local.get $wa) (i32.const 8)) (i32.const 0xA0001))))
+        (then (i32.store (i32.add (local.get $wa) (i32.const 8))
+          (i32.or (i32.const 0xA0001) (global.get $dx_flip_caps)))))
       ;; DDSCAPS_ZBUFFER: real attached depth surfaces are implemented.
       ;; DX1-5 ddsCaps / DX6+ ddsOldCaps is at 132; DX6+ ddsCaps at 364.
       ;; SS2 reads the latter before attempting EnumZBufferFormats.
@@ -4415,11 +4419,16 @@
 
   ;; The next 1/60 s boundary at or after `now`, as a guest millisecond.
   (func $vblank_next_boundary (param $now i32) (result i32)
+    (call $vblank_nth_boundary (local.get $now) (i32.const 1)))
+
+  ;; The n-th boundary strictly ahead of the current period (n >= 1): where a
+  ;; DDFLIP_INTERVALn flip issued at `now` takes effect.
+  (func $vblank_nth_boundary (param $now i32) (param $n i32) (result i32)
     (local $period i64)
     (local.set $period (i64.add
       (i64.div_u (i64.mul (i64.extend_i32_u (local.get $now)) (i64.const 60))
                  (i64.const 1000))
-      (i64.const 1)))
+      (i64.extend_i32_u (local.get $n))))
     (i32.wrap_i64 (i64.div_u
       (i64.add (i64.mul (local.get $period) (i64.const 1000)) (i64.const 59))
       (i64.const 60))))
@@ -4427,6 +4436,11 @@
   ;; A 525-line VGA-style frame: 480 visible, the rest is the blanking
   ;; interval. That is where GetScanLine's value and GetVerticalBlankStatus's
   ;; ~8% duty cycle both come from, so the two can never disagree.
+  ;;
+  ;; The blank is the last ~8% of each period, so a period boundary -- where
+  ;; WaitForVerticalBlank and a pending flip ($flip_pending_done) end -- is
+  ;; the END of the blanking interval: the first visible line of the frame
+  ;; the flip put on screen. Every ms just before a boundary is in the blank.
   (func $vblank_scanline (param $now i32) (result i32)
     (i32.div_u (i32.mul (call $vblank_phase_1k (local.get $now)) (i32.const 525))
                (i32.const 1000)))
@@ -4474,6 +4488,138 @@
               (i32.add (global.get $vblank_deadline_ms) (i32.const 50)))
             (i32.const 0))))))
     (i32.ge_s (i32.sub (local.get $now) (global.get $vblank_deadline_ms)) (i32.const 0)))
+
+  ;; ---- vsync'd Flip: the pending flip (see $dx_flip_vsync) ---------------
+  ;;
+  ;; Win98 DirectDraw, as the DDK sample display drivers implement it (DdFlip,
+  ;; DdLock, DdBlt -> updateFlipStatus): a Flip programs the new front address
+  ;; and the CRTC latches it at the next vertical blank. Until then the flip
+  ;; is pending, and the driver answers DDERR_WASSTILLDRAWING to
+  ;;   * any further Flip (one flip in flight at a time), and
+  ;;   * Lock/Blt whose surface memory is the one being flipped AWAY from --
+  ;;     it is still on screen. In a double-buffered chain that is the new
+  ;;     back buffer; in a triple-buffered one the new back buffer is free.
+  ;; The DirectDraw runtime retries for the caller when it passed the WAIT
+  ;; flag (DDFLIP_WAIT/DDLOCK_WAIT/DDBLT_WAIT/DDBLTFAST_WAIT); on Surface7
+  ;; that is the default unless the DONOTWAIT flag is passed. Here "retry"
+  ;; is a park on yield 13 until the boundary, never a host-side block.
+  ;;
+  ;; The flip itself (DIB rotation and present) happens at Flip time: what a
+  ;; guest can observe is only the pending state, and that ends on the
+  ;; vblank grid. The deadline comes from $host_get_ticks, the guest clock,
+  ;; so headless runs stay deterministic.
+
+  ;; Has the pending flip reached its vertical blank? Clears it when it has.
+  ;; Host-driven (the browser main instance), the display tick that ends the
+  ;; park also completes it: the counter only moves while something is parked,
+  ;; so the guest-clock boundary is still what retires a flip nobody waits on.
+  (func $flip_pending_done (result i32)
+    (if (i32.eqz (global.get $flip_pending)) (then (return (i32.const 1))))
+    (if (i32.or
+          (i32.ge_s (i32.sub (call $host_get_ticks) (global.get $flip_pending_due_ms)) (i32.const 0))
+          (i32.and (i32.ne (global.get $vblank_host_driven) (i32.const 0))
+                   (i32.ge_s (i32.sub (global.get $vblank_counter) (global.get $flip_pending_counter))
+                             (i32.const 0))))
+      (then
+        (global.set $flip_pending (i32.const 0))
+        (return (i32.const 1))))
+    (i32.const 0))
+
+  ;; The gate every flip-sensitive call runs first, before any side effect
+  ;; (a parked call re-runs from the top). $dib = 0 asks "is any flip
+  ;; pending" (Flip itself); otherwise only the memory being flipped away
+  ;; from is busy. $wait is the caller's resolved WAIT flag, $pop its stdcall
+  ;; frame in bytes, $kind 4/5/6 picks the park census (Flip/Lock/Blt).
+  ;; Returns 1 when the caller must return now: parked on yield 13, or
+  ;; answered DDERR_WASSTILLDRAWING with its frame popped.
+  (func $flip_gate (param $dib i32) (param $wait i32) (param $pop i32) (param $kind i32) (result i32)
+    (local $site i32)
+    (if (i32.eqz (global.get $flip_pending)) (then (return (i32.const 0))))
+    (if (i32.and (i32.ne (local.get $dib) (i32.const 0))
+                 (i32.ne (local.get $dib) (global.get $flip_pending_from)))
+      (then (return (i32.const 0))))
+    (if (call $flip_pending_done) (then (return (i32.const 0))))
+    ;; A caller that did not ask to wait and comes straight back from the
+    ;; SAME call site for the SAME pending flip is spinning on
+    ;; DDERR_WASSTILLDRAWING: Re-Volt retries its Flip in a tight loop
+    ;; (revolt.exe 0x424463), gta2 its COLORFILL Blt to the old front (return
+    ;; 0x00adfccb, 376k refusals in a 4000-batch menu run). Nothing it can do
+    ;; before the blank changes that answer, so the second refusal parks to
+    ;; the blank instead, as $clock_spin_step does for clock reads. The first
+    ;; refusal at each site is always answered, so a caller that polls one
+    ;; call while doing work through another still sees it.
+    (local.set $site (call $gl32 (i32.load offset=16 (global.get $reg_base))))
+    (if (i32.and (i32.eqz (local.get $wait))
+                 (i32.or (i32.ne (global.get $flip_refused_site) (local.get $site))
+                         (i32.ne (global.get $flip_refused_due) (global.get $flip_pending_due_ms))))
+      (then
+        (global.set $flip_refused_site (local.get $site))
+        (global.set $flip_refused_due (global.get $flip_pending_due_ms))
+        (global.set $flip_stat_stilldrawing (i32.add (global.get $flip_stat_stilldrawing) (i32.const 1)))
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876021C)) ;; DDERR_WASSTILLDRAWING
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (local.get $pop)))
+        (return (i32.const 1))))
+    (if (i32.eqz (local.get $wait))
+      (then (global.set $flip_stat_spin_parks (i32.add (global.get $flip_stat_spin_parks) (i32.const 1)))))
+    (global.set $flip_stat_parks (i32.add (global.get $flip_stat_parks) (i32.const 1)))
+    (if (i32.eq (local.get $kind) (i32.const 4))
+      (then (global.set $flip_stat_flip_parks (i32.add (global.get $flip_stat_flip_parks) (i32.const 1)))))
+    (if (i32.eq (local.get $kind) (i32.const 5))
+      (then (global.set $flip_stat_lock_parks (i32.add (global.get $flip_stat_lock_parks) (i32.const 1)))))
+    (if (i32.eq (local.get $kind) (i32.const 6))
+      (then (global.set $flip_stat_blt_parks (i32.add (global.get $flip_stat_blt_parks) (i32.const 1)))))
+    ;; The host reads the deadline of a yield-13 park from here (run.js
+    ;; charges guest time up to it; a Worker thread sleeps to it).
+    (global.set $vblank_deadline_ms (global.get $flip_pending_due_ms))
+    (call $vblank_block)
+    (i32.const 1))
+
+  ;; Queue the flip just performed: pending until the INTERVALn'th vertical
+  ;; blank. $from is the DIB that was the front before it.
+  (func $flip_queue (param $from i32) (param $flags i32)
+    (local $n i32)
+    (local.set $n (i32.and (i32.shr_u (local.get $flags) (i32.const 24)) (i32.const 0xF)))
+    (if (i32.eqz (local.get $n)) (then (local.set $n (i32.const 1))))
+    (global.set $flip_pending (i32.const 1))
+    (global.set $flip_pending_from (local.get $from))
+    (global.set $flip_pending_due_ms
+      (call $vblank_nth_boundary (call $host_get_ticks) (local.get $n)))
+    (global.set $flip_pending_counter
+      (i32.add (global.get $vblank_counter) (local.get $n)))
+    (global.set $flip_stat_queued (i32.add (global.get $flip_stat_queued) (i32.const 1))))
+
+  ;; A completed Flip's frame end, for the CPU and GPU paths alike: queue the
+  ;; vsync'd flip (nothing for DDFLIP_NOVSYNC), then report the frame end
+  ;; with $flip_vsync_frame raised so the present cap knows the display paced it.
+  ;;
+  ;; DDFLIP_NOVSYNC (0x8) and DDFLIP_INTERVALn (n << 24) are requests to the
+  ;; display driver, which acts on them only if it implements them -- and says
+  ;; so with DDCAPS2_FLIPNOVSYNC / DDCAPS2_FLIPINTERVAL. A driver without the
+  ;; cap (every pre-DX6 driver; ours by default, $dx_flip_caps) flips at the
+  ;; next vertical blank as usual. Re-Volt passes NOVSYNC unconditionally
+  ;; (revolt.exe 0x424451) and gets a vsync'd flip from such a driver.
+  (func $flip_frame_end (param $from i32) (param $flags i32)
+    (if (global.get $dx_flip_vsync)
+      (then
+        (if (i32.and (local.get $flags) (i32.const 0x00000008)) ;; DDFLIP_NOVSYNC
+          (then (global.set $flip_stat_novsync (i32.add (global.get $flip_stat_novsync) (i32.const 1)))))
+        (if (i32.and (i32.ne (i32.and (local.get $flags) (i32.const 0x00000008)) (i32.const 0))
+                     (i32.ne (i32.and (global.get $dx_flip_caps) (i32.const 0x00400000)) (i32.const 0)))
+          (then (global.set $flip_stat_novsync_honoured (i32.add (global.get $flip_stat_novsync_honoured) (i32.const 1))))
+          (else
+            (call $flip_queue (local.get $from)
+              (select (local.get $flags) (i32.const 0)
+                (i32.ne (i32.and (global.get $dx_flip_caps) (i32.const 0x00200000)) (i32.const 0))))
+            (global.set $flip_vsync_frame (i32.const 1))))))
+    (call $present_frame_end)
+    (global.set $flip_vsync_frame (i32.const 0)))
+
+  ;; Surface7 waits by default; earlier interfaces only when asked.
+  (func $dx_surface_wait_flag (param $this i32) (param $wait_bit i32) (param $donotwait_bit i32) (result i32)
+    (if (i32.eq (call $gl32 (local.get $this)) (global.get $DX_VTBL_DDSURF7))
+      (then (return (i32.eqz (local.get $donotwait_bit)))))
+    (i32.ne (local.get $wait_bit) (i32.const 0)))
 
   ;; GetScanLine(this, lpdwScanLine) — sweeps 0..524 across each period.
   ;; Real DirectDraw answers DDERR_VERTICALBLANKINPROGRESS while the beam is
@@ -4708,6 +4854,16 @@
 
   (func $present_frame_end
     (global.set $present_frame_ends (i32.add (global.get $present_frame_ends) (i32.const 1)))
+    ;; A vsync'd Flip is already held to the refresh rate by the display
+    ;; ($flip_gate). A cap at or above that rate would only add its own
+    ;; sleep on top -- and a sleep that pushes the next Flip past a boundary
+    ;; costs a whole refresh -- so the display alone paces it. A cap below
+    ;; the refresh rate still applies.
+    (if (i32.and (i32.ne (global.get $flip_vsync_frame) (i32.const 0))
+                 (i32.ge_s (global.get $present_cap) (i32.const 60)))
+      (then
+        (global.set $flip_stat_uncapped (i32.add (global.get $flip_stat_uncapped) (i32.const 1)))
+        (return)))
     (global.set $present_frame_pending (i32.const 1))
     (if (global.get $present_pump_bounded) (then (return)))
     (if (call $logical_frame_owns) (then (return)))
@@ -5686,6 +5842,21 @@
     (local $clipper i32) (local $clip_entry i32) (local $clip_data i32)
     (local $scroll_viewport i32) (local $gps_fill i32) (local $gps_blt i32)
     (local.set $dst_entry (call $dx_from_this (local.get $arg0)))
+    ;; A destination still on screen behind a pending flip ($flip_gate):
+    ;; DDBLT_WAIT (0x01000000, the Surface7 default unless DDBLT_DONOTWAIT,
+    ;; bit 27) parks, otherwise DDERR_WASSTILLDRAWING. Internal callers
+    ;; (name_ptr 0) are not guest calls and cannot park.
+    (if (i32.and (i32.ne (global.get $flip_pending) (i32.const 0))
+                 (i32.ne (local.get $name_ptr) (i32.const 0)))
+      (then
+        (if (call $flip_gate (load.field DxObject misc1 (local.get $dst_entry))
+              (call $dx_surface_wait_flag (local.get $arg0)
+                (i32.and (local.get $arg4) (i32.const 0x01000000))
+                ;; DDBLT_DONOTWAIT is bit 27; a shift, because the census
+                ;; reads that literal as a region base.
+                (i32.and (i32.shr_u (local.get $arg4) (i32.const 27)) (i32.const 1)))
+              (i32.const 28) (i32.const 6))
+          (then (return)))))
     (call $host_dx_trace (i32.const 12) (call $dx_slot_of (local.get $dst_entry))
       (if (result i32) (local.get $arg2)
         (then (call $dx_slot_of (call $dx_from_this (local.get $arg2))))
@@ -6550,6 +6721,18 @@
     (local $bps i32) (local $row i32) (local $trans i32)
     (local $reverse i32) (local $copy_row i32) (local $gpu i32)
     (local.set $dst_entry (call $dx_from_this (local.get $arg0)))
+    ;; As Blt: DDBLTFAST_WAIT (0x10, the Surface7 default unless
+    ;; DDBLTFAST_DONOTWAIT 0x20) on a destination behind a pending flip.
+    (if (i32.and (i32.ne (global.get $flip_pending) (i32.const 0))
+                 (i32.ne (local.get $name_ptr) (i32.const 0)))
+      (then
+        (local.set $trans (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+        (if (call $flip_gate (load.field DxObject misc1 (local.get $dst_entry))
+              (call $dx_surface_wait_flag (local.get $arg0)
+                (i32.and (local.get $trans) (i32.const 0x10))
+                (i32.and (local.get $trans) (i32.const 0x20)))
+              (i32.const 28) (i32.const 6))
+          (then (return)))))
     ;; Either side may be a primary whose DIB holds a parked GPU frame.
     (call $d3dim_gpu_unpark (local.get $dst_entry))
     (if (local.get $arg3) (then (call $d3dim_gpu_unpark (call $dx_from_this (local.get $arg3)))))
@@ -6866,7 +7049,7 @@
     (local $entry i32) (local $back_guest i32) (local $back_entry i32)
     (local $tmp_dib i32) (local $cursor i32) (local $next i32)
     (local $count i32) (local $steps i32) (local $target i32) (local $found i32)
-    (local $hr i32) (local $source_observed i32)
+    (local $hr i32) (local $source_observed i32) (local $flip_from i32)
     (local.set $entry (call $ddraw_surface_entry_checked (local.get $arg0)))
     (block $validated
       (if (i32.eqz (local.get $entry))
@@ -6908,33 +7091,25 @@
         (i32.store offset=0 (global.get $reg_base) (local.get $hr))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
         (return)))
-    ;; Real hardware Flip blocks until the retrace unless DDFLIP_NOVSYNC
-    ;; (0x00000008) is set. Ours does not, by default: making every Flip wait
-    ;; changes the pacing of every Flip-presenting game in the corpus at once,
-    ;; and the acceptance case for vsync (DX-Ball) does not need it -- it takes
-    ;; its Flip path off the WaitForVerticalBlank calibration alone. So this is
-    ;; opt-in ($dx_flip_vsync, --flip-vsync) until each of those games has been
-    ;; measured with it on. The park has to happen BEFORE any of the work
-    ;; below, because the handler re-runs from the top on resume.
-    (if (i32.and (i32.ne (global.get $dx_flip_vsync) (i32.const 0))
-                 (i32.eqz (i32.and (local.get $arg2) (i32.const 0x00000008))))
+    ;; Vertical sync ($dx_flip_vsync, see $flip_gate). A flip still pending
+    ;; from the previous call holds this one off: park (DDFLIP_WAIT 0x1, or a
+    ;; Surface7 without DDFLIP_DONOTWAIT 0x20) or DDERR_WASSTILLDRAWING. This
+    ;; holds for DDFLIP_NOVSYNC (0x8) too -- the driver checks the flip in
+    ;; flight before it looks at the new flip's flags -- but a NOVSYNC flip
+    ;; takes effect at once and leaves nothing pending. The gate runs BEFORE
+    ;; any of the work below, because a parked handler re-runs from the top.
+    (if (global.get $dx_flip_vsync)
       (then
-        (if (i32.eqz (call $vblank_wait_elapsed))
-          (then
-            ;; DDFLIP_DONOTWAIT (0x00000020): the caller explicitly asked not
-            ;; to be blocked, so tell it the flip is still outstanding instead
-            ;; of parking. Its retry loop comes back and eventually finds the
-            ;; boundary passed.
-            (if (i32.and (local.get $arg2) (i32.const 0x00000020))
-              (then
-                (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876021C)) ;; DDERR_WASSTILLDRAWING
-                (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
-                (return)))
-            (call $vblank_block)
-            (return)))
-        (global.set $vblank_wait_active (i32.const 0))))
+        (if (call $flip_gate (i32.const 0)
+              (call $dx_surface_wait_flag (local.get $arg0)
+                (i32.and (local.get $arg2) (i32.const 0x00000001))
+                (i32.and (local.get $arg2) (i32.const 0x00000020)))
+              (i32.const 16) (i32.const 4))
+          (then (return)))))
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (local.set $back_guest (load.field DxObject misc0 (local.get $entry)))
+    ;; The memory leaving the screen, recorded before either path rotates it.
+    (local.set $flip_from (load.field DxObject misc1 (local.get $entry)))
     ;; With GPU draws outstanding, the GPU stream rotates the chain and
     ;; presents the new front from GPU memory (any chain length; a
     ;; TargetOverride that skips members keeps the CPU path).
@@ -6947,7 +7122,7 @@
               (call $dx_slot_of (local.get $back_entry))
               (load.field DxObject misc1 (local.get $back_entry))
               (load.field DxObject misc1 (local.get $entry)))
-            (call $present_frame_end)
+            (call $flip_frame_end (local.get $flip_from) (local.get $arg2))
             (i32.store offset=0 (global.get $reg_base) (i32.const 0))
             (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
             (return)))))
@@ -6988,7 +7163,7 @@
         (if (local.get $source_observed)
           (then (call $d3dim_synchronous_flip_present (local.get $entry) (local.get $back_entry)))
           (else (call $dx_present (local.get $entry))))
-        (call $present_frame_end)))
+        (call $flip_frame_end (local.get $flip_from) (local.get $arg2))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
@@ -7307,9 +7482,20 @@
       (else (i32.store offset=0 (global.get $reg_base) (i32.const 0x88760096)))) ;; DDERR_GENERIC
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
-  ;; GetFlipStatus — always DD_OK
+  ;; GetFlipStatus(this, dwFlags): DDGFS_CANFLIP (1) "could a Flip be issued
+  ;; now", DDGFS_ISFLIPDONE (2) "has the last Flip completed". Both are the
+  ;; same question of the pending flip ($flip_gate): DD_OK, or
+  ;; DDERR_WASSTILLDRAWING while it waits for its vertical blank. Never parks.
   (func $handle_IDirectDrawSurface_GetFlipStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+    (i32.store offset=0 (global.get $reg_base)
+      (if (result i32) (i32.or (i32.eqz (local.get $arg1))
+                               (i32.ne (i32.and (local.get $arg1) (i32.const -4)) (i32.const 0)))
+        (then (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS: exactly one flag is required
+        (else
+          (if (result i32) (i32.eq (local.get $arg1) (i32.const 3))
+            (then (i32.const 0x80070057))
+            (else
+              (select (i32.const 0) (i32.const 0x8876021C) (call $flip_pending_done)))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   (func $handle_IDirectDrawSurface_GetOverlayPosition (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -7518,6 +7704,19 @@
           (i32.store (global.get $reg_base) (i32.const 0x80070057))
           (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
           (return)))))))
+    ;; The old front buffer of a pending flip is still being scanned out
+    ;; ($flip_gate): DDLOCK_WAIT (0x1, the Surface7 default unless
+    ;; DDLOCK_DONOTWAIT 0x4000) parks, otherwise DDERR_WASSTILLDRAWING.
+    ;; Internal callers (name_ptr 0) are not guest calls and cannot park.
+    (if (i32.and (i32.ne (global.get $flip_pending) (i32.const 0))
+                 (i32.ne (local.get $name_ptr) (i32.const 0)))
+      (then
+        (if (call $flip_gate (load.field DxObject misc1 (local.get $entry))
+              (call $dx_surface_wait_flag (local.get $arg0)
+                (i32.and (local.get $arg3) (i32.const 0x00000001))
+                (i32.and (local.get $arg3) (i32.const 0x00004000)))
+              (i32.const 24) (i32.const 5))
+          (then (return)))))
     (call $host_dx_trace (i32.const 1) (call $dx_slot_of (local.get $entry))
       (load.field DxObject flags (local.get $entry))
       (load.field DxObject misc1 (local.get $entry))

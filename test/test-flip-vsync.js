@@ -1,0 +1,316 @@
+#!/usr/bin/env node
+'use strict';
+
+// IDirectDrawSurface::Flip takes effect at the next vertical blank
+// ($dx_flip_vsync, $flip_gate in src/09a8-handlers-directx.wat).
+//
+// WHY THIS EXISTS
+// Flip used to complete instantly, so a flip loop with no limiter of its own
+// ran as fast as the interpreter: Re-Volt's loader thread presented its
+// loading screen ~715 times a second in the browser and reached Demo Mode
+// seconds late. On Win98 a flip is pending until the CRTC latches it at the
+// blank, and the driver (DDK updateFlipStatus) answers DDERR_WASSTILLDRAWING
+// to a second Flip, and to Lock/Blt on the memory still being scanned out,
+// until then. The WAIT flags (the Surface7 default) make DirectDraw retry;
+// here that retry is a park on yield 13, never a host block.
+//
+// What is checked, through the real handlers on a real CreateSurface chain,
+// against a guest clock this file owns (so nothing depends on wall time):
+//   1. a Flip while one is pending: DDFLIP_WAIT parks with its frame intact;
+//      no WAIT answers DDERR_WASSTILLDRAWING once, then parks a retry spin;
+//   2. the pending flip ends exactly on the vblank grid, at the end of the
+//      blank that GetScanLine and GetVerticalBlankStatus report;
+//   3. Surface7 waits by default, DDFLIP_DONOTWAIT opts out;
+//   4. DDFLIP_NOVSYNC / DDFLIP_INTERVALn act only when GetCaps reports
+//      DDCAPS2_FLIPNOVSYNC / DDCAPS2_FLIPINTERVAL (off by default);
+//   5. Lock/Blt/BltFast are held only on the old front: in a triple buffer
+//      the new back buffer is free, in a double buffer it is not;
+//   6. GetFlipStatus(DDGFS_ISFLIPDONE / DDGFS_CANFLIP) follows the same flip;
+//   7. the host-driven (browser) display tick also completes it;
+//   8. set_flip_vsync(0) restores the unpaced Flip.
+
+const assert = require('assert');
+const { bootRenderHarness } = require('./render-helper');
+
+const ESP0 = 0x418000;           // a scratch guest stack inside the image
+const extraWat = String.raw`
+  (func (export "fv_seed")
+    (global.set $DX_VTBL_DDRAW (i32.const 0x51000000))
+    (global.set $DX_VTBL_DDSURF2 (i32.const 0x52000000))
+    (global.set $DX_VTBL_DDSURF7 (i32.const 0x57000000)))
+  (func (export "fv_ddraw") (result i32)
+    (call $dx_create_com_obj (i32.const 1) (global.get $DX_VTBL_DDRAW)))
+  (func (export "fv_esp") (param $esp i32) (i32.store offset=16 (global.get $reg_base) (local.get $esp)))
+  (func (export "fv_get_esp") (result i32) (i32.load offset=16 (global.get $reg_base)))
+  (func (export "fv_eax") (result i32) (i32.load offset=0 (global.get $reg_base)))
+  (func (export "fv_create") (param $ddraw i32) (param $desc i32) (param $out i32) (result i32)
+    (call $handle_IDirectDraw_CreateSurface (local.get $ddraw) (local.get $desc) (local.get $out)
+      (i32.const 0) (i32.const 0) (i32.const 0))
+    (i32.load offset=0 (global.get $reg_base)))
+  (func (export "fv_attached") (param $surface i32) (param $caps i32) (param $out i32) (result i32)
+    (call $handle_IDirectDrawSurface_GetAttachedSurface (local.get $surface) (local.get $caps)
+      (local.get $out) (i32.const 0) (i32.const 0) (i32.const 0))
+    (i32.load offset=0 (global.get $reg_base)))
+  (func (export "fv_caps") (param $driver i32)
+    (call $handle_IDirectDraw_GetCaps (i32.const 0) (local.get $driver) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0)))
+  ;; Every guest-call fixture passes a non-zero name_ptr: the Lock/Blt gates
+  ;; only apply to guest calls (internal callers pass 0).
+  (func (export "fv_flip") (param $surface i32) (param $flags i32)
+    (call $handle_IDirectDrawSurface_Flip (local.get $surface) (i32.const 0) (local.get $flags)
+      (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_lock") (param $surface i32) (param $desc i32) (param $flags i32)
+    (call $handle_IDirectDrawSurface_Lock (local.get $surface) (i32.const 0) (local.get $desc)
+      (local.get $flags) (i32.const 0) (i32.const 1)))
+  (func (export "fv_unlock") (param $surface i32)
+    (call $handle_IDirectDrawSurface_Unlock (local.get $surface) (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_blt") (param $dst i32) (param $src i32) (param $flags i32)
+    (call $handle_IDirectDrawSurface_Blt (local.get $dst) (i32.const 0) (local.get $src)
+      (i32.const 0) (local.get $flags) (i32.const 1)))
+  ;; BltFast's fifth argument (dwTrans) is read off the guest stack at ESP+24.
+  (func (export "fv_bltfast") (param $dst i32) (param $src i32) (param $trans i32)
+    (call $gs32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)) (local.get $trans))
+    (call $handle_IDirectDrawSurface_BltFast (local.get $dst) (i32.const 0) (i32.const 0)
+      (local.get $src) (i32.const 0) (i32.const 1)))
+  (func (export "fv_flip_status") (param $surface i32) (param $flags i32)
+    (call $handle_IDirectDrawSurface_GetFlipStatus (local.get $surface) (local.get $flags)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_scanline") (param $out i32)
+    (call $handle_IDirectDraw_GetScanLine (i32.const 0) (local.get $out)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_in_vb") (param $out i32)
+    (call $handle_IDirectDraw_GetVerticalBlankStatus (i32.const 0) (local.get $out)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_set_eip_flag") (result i32) (global.get $handler_set_eip))
+  (func (export "fv_clear_eip_flag") (global.set $handler_set_eip (i32.const 0)))
+  (func (export "fv_as7") (param $surface i32) (call $gs32 (local.get $surface) (global.get $DX_VTBL_DDSURF7)))
+  (func (export "fv_bits") (param $surface i32) (result i32)
+    (load.field DxObject misc1 (call $dx_from_this (local.get $surface))))
+`;
+
+const S_OK = 0, STILLDRAWING = 0x8876021C, INVALIDPARAMS = 0x80070057;
+const WAIT = 0x1, NOVSYNC = 0x8, DONOTWAIT = 0x20, INTERVAL2 = 2 << 24;
+
+let pass = 0;
+const ok = (name, cond, detail = '') => { assert(cond, `${name} ${detail}`); pass++; console.log(`  ok   ${name}`); };
+
+(async () => {
+  const clock = { now: 1000 };
+  const { exports: wat } = await bootRenderHarness({ fonts: 'none', extraWat,
+    extraHostOverrides: { get_ticks: () => clock.now & 0x7FFFFFFF } });
+  wat.fv_seed();
+  const ddraw = wat.fv_ddraw();
+  const desc = 0x410000, out = 0x410100, caps = 0x410200, got = 0x410300, lockDesc = 0x410400, word = 0x410600;
+  const r32 = a => wat.guest_read32(a) >>> 0;
+
+  // A call: fresh stack, run, report EAX / bytes popped / parked.
+  // [ESP] is the caller's return address: the call site the spin park keys
+  // on. A plain call() comes from a fresh site; callAt() names one.
+  let nextSite = 0x401000;
+  const callAt = (site, fn, ...args) => {
+    wat.clear_yield(); wat.fv_clear_eip_flag(); wat.fv_esp(ESP0);
+    wat.guest_write32(ESP0, site);
+    fn(...args);
+    const parked = wat.get_yield_reason() === 13;
+    return { eax: wat.fv_eax() >>> 0, popped: (wat.fv_get_esp() >>> 0) - ESP0, parked,
+      setEip: wat.fv_set_eip_flag() };
+  };
+  const call = (fn, ...args) => callAt(nextSite += 16, fn, ...args);
+  const chain = (backCount) => {
+    for (let i = 0; i < 108; i += 4) wat.guest_write32(desc + i, 0);
+    wat.guest_write32(desc, 108);
+    wat.guest_write32(desc + 4, 0x21);                  // DDSD_CAPS | DDSD_BACKBUFFERCOUNT
+    wat.guest_write32(desc + 20, backCount);
+    wat.guest_write32(desc + 104, 0x200 | 0x10 | 0x8);  // PRIMARY | FLIP | COMPLEX
+    wat.fv_esp(ESP0);
+    assert.strictEqual(wat.fv_create(ddraw, desc, out) >>> 0, 0, 'CreateSurface flip chain');
+    const front = r32(out);
+    wat.guest_write32(caps, 0x4); wat.fv_esp(ESP0);     // DDSCAPS_BACKBUFFER
+    assert.strictEqual(wat.fv_attached(front, caps, got) >>> 0, 0);
+    return { front, back: r32(got) };
+  };
+  const flipDone = () => { clock.now = (wat.test_flip_pending_due_ms() >>> 0); };
+
+  ok('vsync is on by default', wat.get_flip_vsync() === 1);
+  const { front, back } = chain(1);
+
+  // ---- 1. a Flip with one pending ----------------------------------------
+  let r = call(wat.fv_flip, front, WAIT);
+  ok('the first Flip completes at once', r.eax === S_OK && r.popped === 16 && !r.parked);
+  ok('and leaves a flip pending on the vblank grid', wat.test_flip_pending() === 1 &&
+    (wat.test_flip_pending_due_ms() >>> 0) === (wat.test_vblank_next_boundary(clock.now) >>> 0));
+  const due = wat.test_flip_pending_due_ms() >>> 0;
+  r = call(wat.fv_flip, front, WAIT);
+  ok('DDFLIP_WAIT on a pending flip parks on yield 13', r.parked && r.popped === 0 && r.setEip === 1,
+    JSON.stringify(r));
+  ok('the park names the flip\'s vblank as its deadline', (wat.get_vblank_deadline_ms() >>> 0) === due);
+  clock.now = due - 1;
+  r = call(wat.fv_flip, front, WAIT);
+  ok('it stays parked one ms short of the blank', r.parked);
+  const spin = 0x424468;               // Re-Volt's Flip return address
+  r = callAt(spin, wat.fv_flip, front, 0);
+  ok('no WAIT: DDERR_WASSTILLDRAWING with the frame popped', r.eax === STILLDRAWING && r.popped === 16 && !r.parked);
+  r = callAt(spin, wat.fv_flip, front, 0);
+  ok('the same call site straight back for the same flip is a spin: parked', r.parked && r.popped === 0);
+  r = call(wat.fv_flip, front, 0);
+  ok('another call site is still answered', r.eax === STILLDRAWING && !r.parked);
+
+  // ---- 2. the blank ends it, and the beam agrees ---------------------------
+  clock.now = due - 1;
+  call(wat.fv_scanline, word);
+  const line = r32(word);
+  call(wat.fv_in_vb, word);
+  ok('the ms before the flip\'s boundary the beam is in the blank', line >= 480 && r32(word) === 1, `line=${line}`);
+  clock.now = due;
+  call(wat.fv_scanline, word);
+  ok('at the boundary the new frame starts at the top', r32(word) < 32, `line=${r32(word)}`);
+  r = call(wat.fv_flip, front, WAIT);
+  ok('the parked Flip, re-run at the blank, completes', r.eax === S_OK && r.popped === 16 && !r.parked);
+  ok('and queues the next one', wat.test_flip_pending() === 1 && (wat.test_flip_pending_due_ms() >>> 0) > due);
+  let grid = true;
+  for (let ms = 0; ms < 3000; ms++) {
+    const b = wat.test_vblank_next_boundary(ms) >>> 0;
+    if (!(wat.test_vblank_in_blank(b - 1) && !wat.test_vblank_in_blank(b))) { grid = false; break; }
+  }
+  ok('every vblank boundary ends a blanking interval (wait, flip, scanline: one grid)', grid);
+
+  // A flip loop, every Flip with DDFLIP_WAIT, the guest clock 1 ms per call:
+  // it runs at the refresh rate, not the call rate.
+  flipDone();
+  const start = clock.now; let flips = 0;
+  while (clock.now < start + 1000) {
+    r = call(wat.fv_flip, front, WAIT);
+    if (!r.parked) flips++;
+    clock.now++;
+  }
+  ok('a WAIT flip loop runs at 60 flips per guest second', flips >= 59 && flips <= 61, `flips=${flips}`);
+
+  // ---- 3. Surface7 waits by default ----------------------------------------
+  wat.fv_as7(front);
+  flipDone(); call(wat.fv_flip, front, 0);
+  r = call(wat.fv_flip, front, 0);
+  ok('Surface7 without flags waits (parks)', r.parked);
+  r = call(wat.fv_flip, front, DONOTWAIT);
+  ok('Surface7 DDFLIP_DONOTWAIT answers WASSTILLDRAWING', r.eax === STILLDRAWING && r.popped === 16);
+  wat.guest_write32(front, 0x52000000);
+
+  // ---- 4. NOVSYNC / INTERVALn need the driver caps ---------------------------
+  for (let i = 0; i < 380; i += 4) wat.guest_write32(caps + i, 0);
+  wat.guest_write32(caps, 380); wat.fv_esp(ESP0); wat.fv_caps(caps);
+  ok('GetCaps reports neither DDCAPS2_FLIPNOVSYNC nor DDCAPS2_FLIPINTERVAL by default',
+    (r32(caps + 8) & 0x00600000) === 0);
+  flipDone(); call(wat.fv_flip, front, WAIT);
+  flipDone();
+  r = call(wat.fv_flip, front, NOVSYNC);
+  ok('without the cap NOVSYNC is ignored: the flip is still pending', r.eax === S_OK && wat.test_flip_pending() === 1);
+  flipDone();
+  const t0 = clock.now;
+  call(wat.fv_flip, front, WAIT | INTERVAL2);
+  ok('without the cap INTERVAL2 flips at the next blank',
+    (wat.test_flip_pending_due_ms() >>> 0) === (wat.test_vblank_next_boundary(t0) >>> 0));
+  wat.set_flip_caps(0x00600000);
+  wat.fv_esp(ESP0); wat.fv_caps(caps);
+  ok('with them, GetCaps reports both', (r32(caps + 8) & 0x00600000) === 0x00600000 && (r32(caps + 8) & 0xA0001) === 0xA0001);
+  flipDone();
+  const t1 = clock.now;
+  call(wat.fv_flip, front, WAIT | INTERVAL2);
+  ok('INTERVAL2 then waits for the second blank',
+    (wat.test_flip_pending_due_ms() >>> 0) === (wat.test_vblank_next_boundary(wat.test_vblank_next_boundary(t1)) >>> 0));
+  flipDone();
+  r = call(wat.fv_flip, front, NOVSYNC);
+  ok('NOVSYNC then leaves nothing pending', r.eax === S_OK && wat.test_flip_pending() === 0);
+  wat.set_flip_caps(0);
+
+  // ---- 5. Lock/Blt/BltFast: only the old front is busy ---------------------
+  const lock = (s, flags, site = nextSite += 16) => {
+    for (let i = 0; i < 108; i += 4) wat.guest_write32(lockDesc + i, 0);
+    wat.guest_write32(lockDesc, 108);
+    const res = callAt(site, wat.fv_lock, s, lockDesc, flags);
+    if (res.eax === S_OK && !res.parked) call(wat.fv_unlock, s);
+    return res;
+  };
+  // Double buffer: the back buffer IS the memory just flipped off screen.
+  flipDone(); call(wat.fv_flip, front, WAIT);
+  ok('double buffer: the new back buffer is the old front', (wat.fv_bits(back) >>> 0) === (wat.test_flip_pending_from() >>> 0));
+  r = lock(back, 0, 0x402000);
+  ok('Lock without DDLOCK_WAIT on it: WASSTILLDRAWING, 24 bytes popped', r.eax === STILLDRAWING && r.popped === 24);
+  r = lock(back, 0, 0x402000);
+  ok('the same Lock site straight back is a spin: parked', r.parked && r.popped === 0);
+  r = callAt(0x00adfccb, wat.fv_blt, back, 0, 0x400);
+  r = callAt(0x00adfccb, wat.fv_blt, back, 0, 0x400);
+  ok('gta2\'s COLORFILL Blt retry (same site, no WAIT) parks on its second refusal', r.parked);
+  r = lock(back, WAIT);
+  ok('DDLOCK_WAIT parks', r.parked && r.popped === 0);
+  r = lock(front, 0);
+  ok('the new front (not scanned out yet) locks at once', r.eax === S_OK && !r.parked);
+  r = call(wat.fv_blt, back, front, 0);
+  ok('Blt to the old front without DDBLT_WAIT: WASSTILLDRAWING, 28 bytes popped (6 args + ret, as the handler\'s own returns)', r.eax === STILLDRAWING && r.popped === 28);
+  r = call(wat.fv_blt, back, front, 0x01000000);
+  ok('DDBLT_WAIT parks', r.parked);
+  r = call(wat.fv_bltfast, back, front, 0);
+  ok('BltFast without DDBLTFAST_WAIT: WASSTILLDRAWING, 28 bytes popped', r.eax === STILLDRAWING && r.popped === 28);
+  r = call(wat.fv_bltfast, back, front, 0x10);
+  ok('DDBLTFAST_WAIT parks', r.parked);
+  wat.fv_as7(back);
+  r = call(wat.fv_bltfast, back, front, 0);
+  ok('Surface7 BltFast waits by default', r.parked);
+  r = call(wat.fv_bltfast, back, front, 0x20);
+  ok('Surface7 DDBLTFAST_DONOTWAIT answers', r.eax === STILLDRAWING);
+  r = call(wat.fv_blt, back, front, 1 << 27);
+  ok('Surface7 DDBLT_DONOTWAIT answers', r.eax === STILLDRAWING);
+  wat.guest_write32(back, 0x52000000);
+  flipDone();
+  r = lock(back, 0);
+  ok('after the blank the old front locks', r.eax === S_OK && !r.parked);
+
+  // Triple buffer: the new back buffer was not on screen, so it is free.
+  const tri = chain(2);
+  wat.guest_write32(caps, 0x4); wat.fv_esp(ESP0);
+  flipDone(); call(wat.fv_flip, tri.front, WAIT);
+  ok('triple buffer: the new back buffer is not the old front',
+    (wat.fv_bits(tri.back) >>> 0) !== (wat.test_flip_pending_from() >>> 0));
+  r = lock(tri.back, 0);
+  ok('so it locks while the flip is pending', r.eax === S_OK && !r.parked);
+  r = call(wat.fv_blt, tri.back, tri.front, 0);
+  ok('and Blt to it is not held', r.eax !== STILLDRAWING && !r.parked);
+  ok('a completed Blt pops the same 28 bytes its refusal does', r.popped === 28, `popped=${r.popped}`);
+  r = call(wat.fv_bltfast, tri.back, tri.front, 0);
+  ok('a completed BltFast pops the same 28 bytes its refusal does', !r.parked && r.popped === 28, `popped=${r.popped}`);
+  r = lock(tri.back, 0);
+  ok('a completed Lock pops the same 24 bytes its refusal does', r.popped === 24, `popped=${r.popped}`);
+
+  // ---- 6. GetFlipStatus ----------------------------------------------------
+  r = call(wat.fv_flip_status, tri.front, 2);
+  ok('ISFLIPDONE while pending: WASSTILLDRAWING', r.eax === STILLDRAWING && r.popped === 12);
+  r = call(wat.fv_flip_status, tri.front, 1);
+  ok('CANFLIP while pending: WASSTILLDRAWING', r.eax === STILLDRAWING);
+  r = call(wat.fv_flip_status, tri.front, 3);
+  ok('both flags: DDERR_INVALIDPARAMS', r.eax === INVALIDPARAMS);
+  flipDone();
+  r = call(wat.fv_flip_status, tri.front, 2);
+  ok('ISFLIPDONE at the blank: DD_OK', r.eax === S_OK);
+
+  // ---- 7. host-driven: the display tick completes it --------------------
+  // vblank_tick latches host-driven mode (the browser's rAF beat); the
+  // guest clock is held still, so only the tick can end the flip.
+  call(wat.fv_flip, tri.front, WAIT);
+  r = call(wat.fv_flip, tri.front, WAIT);
+  ok('parked before the display tick', r.parked);
+  wat.vblank_tick();
+  r = call(wat.fv_flip, tri.front, WAIT);
+  ok('a display tick ends it with the guest clock unmoved', r.eax === S_OK && !r.parked);
+  wat.test_vblank_reset();
+
+  // ---- 8. the A/B arm ------------------------------------------------------
+  wat.set_flip_vsync(0);
+  ok('set_flip_vsync(0) drops the pending flip', wat.test_flip_pending() === 0);
+  r = call(wat.fv_flip, tri.front, 0); const r2 = call(wat.fv_flip, tri.front, 0);
+  ok('and Flip completes back to back again', r.eax === S_OK && r2.eax === S_OK && wat.test_flip_pending() === 0);
+  wat.set_flip_vsync(1);
+
+  const st = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => wat.get_flip_vsync_stat(i) >>> 0);
+  ok('the census counted queued flips, parks of each kind and spin parks',
+    st[0] > 60 && st[4] > 0 && st[5] > 0 && st[6] > 0 && st[9] === 3 && st[8] === 1, JSON.stringify(st));
+  console.log(`PASS  ${pass} flip-vsync checks`);
+})().catch(e => { console.error(e); process.exit(1); });

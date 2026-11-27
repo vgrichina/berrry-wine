@@ -3426,15 +3426,67 @@
   ;;
   ;; $vblank_deadline_ms is meaningful in both: host-driven it is only the
   ;; no-rAF escape hatch (a hidden tab gets no callbacks at all).
+  ;;
+  ;; GetScanLine and GetVerticalBlankStatus read the phase of the same
+  ;; guest-clock grid in both hosts, and a pending Flip completes at a
+  ;; boundary of it (or, host-driven, on the display tick that ends its
+  ;; park, whichever is first) -- see $flip_pending_done.
   (global $vblank_counter (mut i32) (i32.const 0))      ;; bumped by the host's vblank_tick()
   (global $vblank_host_driven (mut i32) (i32.const 0))  ;; latched by the first vblank_tick()
   (global $vblank_wait_active (mut i32) (i32.const 0))  ;; a WaitForVerticalBlank/Flip is parked
   (global $vblank_wait_counter (mut i32) (i32.const 0)) ;; $vblank_counter when it parked
   (global $vblank_deadline_ms (mut i32) (i32.const 0))  ;; guest-ms boundary it parked for
-  ;; Off by default. A vsync'd Flip is what real hardware does, but it changes
-  ;; the pacing of every Flip-presenting game at once, so it is opt-in
-  ;; (test/run.js --flip-vsync) until each of them has been measured.
-  (global $dx_flip_vsync (mut i32) (i32.const 0))
+  ;; ---- vsync'd Flip (src/09a8-handlers-directx.wat $flip_gate) ----
+  ;;
+  ;; On by default: IDirectDrawSurface::Flip behaves as on a Win98 display
+  ;; driver. A Flip is QUEUED for the next vertical blank (DDFLIP_NOVSYNC and
+  ;; DDFLIP_INTERVALn only count when $dx_flip_caps reports the matching
+  ;; DDCAPS2 bit, as on a driver); until that blank the flip is
+  ;; "pending". A second Flip while one is pending waits (DDFLIP_WAIT, the
+  ;; Surface7 default) or returns DDERR_WASSTILLDRAWING, and so do Lock, Blt
+  ;; and BltFast on the memory the pending flip is moving AWAY from (the old
+  ;; front buffer, still being scanned out) -- the DDK sample driver's
+  ;; updateFlipStatus rule. So a flip loop runs at the refresh rate. The
+  ;; pending deadline is a boundary of the same guest-clock grid
+  ;; GetScanLine/GetVerticalBlankStatus/WaitForVerticalBlank use; a waiting
+  ;; call parks on yield 13 exactly like WaitForVerticalBlank.
+  ;;
+  ;; Per instance, so per guest thread: two threads flipping at once are
+  ;; paced independently (not observed in the corpus). 0 restores the old
+  ;; unpaced Flip (test/run.js --no-flip-vsync), the A/B arm.
+  (global $dx_flip_vsync (mut i32) (i32.const 1))
+  (global $flip_pending (mut i32) (i32.const 0))         ;; a vsync'd flip is queued
+  (global $flip_pending_from (mut i32) (i32.const 0))    ;; WASM addr of the DIB it flips away from
+  (global $flip_pending_due_ms (mut i32) (i32.const 0))  ;; guest ms of the blank it completes at
+  (global $flip_pending_counter (mut i32) (i32.const 0)) ;; host-driven: $vblank_counter it completes at
+  ;; DDCAPS2_FLIPINTERVAL (0x00200000) | DDCAPS2_FLIPNOVSYNC (0x00400000) as
+  ;; GetCaps reports them: the driver features that make DDFLIP_INTERVALn and
+  ;; DDFLIP_NOVSYNC mean anything. 0 by default (what GetCaps always said);
+  ;; test/run.js --flip-caps=interval,novsync emulates a DX6 driver with them.
+  (global $dx_flip_caps (mut i32) (i32.const 0))
+  ;; The pending flip's due ms when the gate last refused a non-waiting
+  ;; caller, and the guest return address it refused: a second refusal of
+  ;; the same flip at the same site is a spin and parks instead.
+  (global $flip_refused_due (mut i32) (i32.const 0))
+  (global $flip_refused_site (mut i32) (i32.const 0))
+  ;; Census (get_flip_vsync_stat): 0 vsync'd flips queued, 1 flips passing
+  ;; DDFLIP_NOVSYNC, 2 parks (any gated call), 3 DDERR_WASSTILLDRAWING
+  ;; answers, 4 Flip parks, 5 Lock parks, 6 Blt/BltFast parks, 7 frame ends
+  ;; left to the vsync (not also present-capped), 8 NOVSYNC flips honoured
+  ;; (cap reported), 9 parks of a non-waiting caller's repeated refusal.
+  (global $flip_stat_queued (mut i32) (i32.const 0))
+  (global $flip_stat_novsync (mut i32) (i32.const 0))
+  (global $flip_stat_parks (mut i32) (i32.const 0))
+  (global $flip_stat_stilldrawing (mut i32) (i32.const 0))
+  (global $flip_stat_flip_parks (mut i32) (i32.const 0))
+  (global $flip_stat_lock_parks (mut i32) (i32.const 0))
+  (global $flip_stat_blt_parks (mut i32) (i32.const 0))
+  (global $flip_stat_uncapped (mut i32) (i32.const 0))
+  (global $flip_stat_novsync_honoured (mut i32) (i32.const 0))
+  (global $flip_stat_spin_parks (mut i32) (i32.const 0))
+  ;; Set by a vsync'd Flip right before it reports its frame end, so the
+  ;; present cap does not pace a frame the display already paced.
+  (global $flip_vsync_frame (mut i32) (i32.const 0))
   ;; ---- spin parking (see $clock_spin_step in src/09a-handlers.wat) ----
   ;;
   ;; Eight of the twenty-two games in docs/frame-pacing-census.md hold their

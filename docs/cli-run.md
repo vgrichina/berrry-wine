@@ -128,6 +128,18 @@ queues/MSG memory, without instantiating the guest VM.
   interpreted) `main()` closure. Output is unchanged: same PNGs and API/batch
   counts (evidence `scratch/runs/20261125-cli-harness-overhead`).
 
+- **Vsync'd DirectDraw Flip** (`docs/frame-pacing-census.md`, "Vsync'd Flip"):
+  - It is on by default.
+  - `--no-flip-vsync` restores the instant, unpaced Flip, for A/B runs.
+  - `--flip-caps=interval,novsync` makes GetCaps report
+    DDCAPS2_FLIPINTERVAL / DDCAPS2_FLIPNOVSYNC, so DDFLIP_INTERVALn /
+    DDFLIP_NOVSYNC are honoured.
+  - At exit, the `[flip-vsync]` line reports:
+    - vsync'd flips, and flips that passed NOVSYNC (and how many were honoured);
+    - parks by kind (flip, lock, blt, spin);
+    - WASSTILLDRAWING answers;
+    - frame ends left to the vsync, with a per-thread breakdown.
+
 - **Prefer the CLI's own `--max-seconds=N` guard.** Controlled test harnesses
   should launch `run.js` directly and ask it to stop or quit over stdio; do not
   wrap normal runs in `timeout -s KILL`. The internal guard is checked between

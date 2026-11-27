@@ -89,6 +89,10 @@ const extraWat = String.raw`
 
 (async () => {
   const { exports: wat } = await bootRenderHarness({ extraWat });
+  // This file checks chain rotation, not pacing: back-to-back Flips with the
+  // guest clock held still would otherwise meet the previous flip still
+  // pending at its vertical blank (DDERR_WASSTILLDRAWING; test-flip-vsync.js).
+  wat.set_flip_vsync(0);
   const desc = 0x410000, out = 0x410100, caps = 0x410200, got = 0x410300;
   wat.test_cs_seed(0x51000000, 0x52000000);
   const ddraw = wat.test_cs_ddraw();

@@ -277,6 +277,18 @@ Without this, every new backend would have to reimplement the 846 lines of
   - Open:
     - The two items above, for when a corpus app needs them.
     - gta2's menu Blts could diff against the shadow instead of uploading whole rects, which would cut the extra upload bytes.
+- **R1 follow-up: vsync'd DirectDraw Flip (branch gps/flip-vsync).**
+  - Finding R1 (`scratch/runs/20261127-gps-regress`): Re-Volt's loader thread presented about 715 times a second in the browser.
+  - Fix: a Flip now completes at the next vertical blank, the Win98 driver model, instead of at once. A presentCap was not used.
+    - A second Flip, and a Lock or Blt on the old front, gets WASSTILLDRAWING or parks on yield 13.
+    - The logic is in WAT (`$flip_gate`, `$flip_frame_end`) and is shared by the CPU Flip path and `$d3dim_worker_try_flip`. The executors are untouched.
+  - Re-Volt passes DDFLIP_NOVSYNC on every Flip (`docs/re-notes/re-volt-demo.md`).
+    - We do not report DDCAPS2_FLIPNOVSYNC, so the flag is ignored, as a driver without that cap ignores it.
+    - Its retry loop is parked after one refusal per pending flip.
+  - D3D7 presents through the same Flip handler.
+  - D3D8/9 `Present` and PresentationInterval are not paced by this change. It is a separate path (09ac), and nothing in it shares the pending flip.
+  - Headless, each Re-Volt loading frame costs more than one 1/60 s period of service-clock time, so its loader thread never meets a pending flip. The browser is where this matters.
+  - Evidence: `scratch/runs/20261127-flip-vsync/`. See also `docs/frame-pacing-census.md`, section "Vsync'd Flip".
 
 **Risks:**
 
