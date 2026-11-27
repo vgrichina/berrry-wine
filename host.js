@@ -3108,6 +3108,10 @@ class WineAssembly {
           throw error;
         }
       };
+      // A constant import (host-window's unarmed check_input_token) writes
+      // nothing, so the observation above has nothing to see; keep its mark
+      // so a guest Worker can answer it without a round trip.
+      if (Number.isInteger(fn.constantResult)) h[name].constantResult = fn.constantResult;
     }
     return { host: h, gdi: base.gdi, __captureWin16FarFault: captureWin16FarFault };
   }
@@ -3449,6 +3453,11 @@ class WineAssembly {
     // ?uop-sse-native (with ?uop-sse): the hot XMM forms as native 07d ops.
     const uopSseNative = (uopSse && window.WineSuperops.uopSseNative === true) ? 1 : 0;
     if (uopSseNative && this.instance.exports.set_uop_sse_native) this.instance.exports.set_uop_sse_native(1);
+    // The budget clock (05-alu $branch_clock): one block of budget per executed
+    // x86 branch instead of per decoded block end. See index.html for why the
+    // browser wants it; ?block-clock is the A/B arm.
+    const branchClock = (window.WineSuperops && window.WineSuperops.branchClock === true) ? 1 : 0;
+    if (this.instance.exports.set_branch_clock) this.instance.exports.set_branch_clock(branchClock);
     const smcSameBlock = (this.smcSameBlock === true ||
       (window.WineSuperops && window.WineSuperops.smcSameBlock === true)) ? 1 : 0;
     if (this.instance.exports.set_smc_same_block) this.instance.exports.set_smc_same_block(smcSameBlock);
@@ -3560,6 +3569,9 @@ class WineAssembly {
       }
       if (uopSseNative && this.instance.exports.set_uop_sse_native) {
         await this.guestWorker.callExport('set_uop_sse_native', uopSseNative);
+      }
+      if (this.instance.exports.set_branch_clock) {
+        await this.guestWorker.callExport('set_branch_clock', branchClock);
       }
       if (this.instance.exports.set_smc_same_block) {
         await this.guestWorker.callExport('set_smc_same_block', smcSameBlock);
@@ -3757,6 +3769,7 @@ class WineAssembly {
     this.threadManager.recordInheritedWasmGlobal('set_uop_sse', uopSse);
     this.threadManager.recordInheritedWasmGlobal('set_uop_opt', uopOpt);
     this.threadManager.recordInheritedWasmGlobal('set_uop_sse_native', uopSseNative);
+    this.threadManager.recordInheritedWasmGlobal('set_branch_clock', branchClock);
     this.threadManager.recordInheritedWasmGlobal('set_smc_same_block', smcSameBlock);
     this.threadManager.recordInheritedWasmGlobal('set_delphi_fold', delphiFold);
     this.threadManager.recordInheritedWasmGlobal('set_uop_trace_heads', uopTraceHeads);

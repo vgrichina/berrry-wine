@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "468919078ffc9fd4408d85b625e4d7662b08a2b50b256b074c46c5cb17a87b89",
+      "sha256": "1e507f9736d361b8974df7f8ba299c062569d04ef681463e569522b7f358d08a",
+      "reason": "Review 20261127 browser dispatch: (1) host.js reads window.WineSuperops.branchClock and calls set_branch_clock on the main instance, the guest Worker (callExport) and the inherited thread setters, beside set_uop_sse_native -- a launch-time setting of the slice budget clock only. (2) The d3dim host-write observation wrapper copies a wrapped import's constantResult mark so the guest Worker can answer a constant import locally. No EIP write, callback frame, guest stack, HWND lifetime, hook or message delivery changed. General callback ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_pop_run_ret",
+      "baseSHA256": "9c78d03efa21a5c07e4ab2fe0862440b70bdd31004008e87affa963acafca76c",
+      "sha256": "52ff47ce8ab331a26c21cd0d5e912a0831ff2e3a126c2fddba62cecd54329e68",
+      "reason": "Review 20261127 browser dispatch: the RET's $pending_pop call is wrapped in (if (i32.or $dao_status $pending_armed)), the guard 07d already uses. $pending_pop acts only when one of those is set (dao_ret, then $pending_valid, which is 0 with no side effect while unarmed), so the guard is exactly equivalent. EIP, ESP, return-record, cs_pop and branch_end order unchanged. General callback ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret",
+      "baseSHA256": "ddc41ad9ebca138159c3e29a9c0394e1f9ebc740495e1b1805bc5e82600e4907",
+      "sha256": "c6ffefb7ea25b8b7c019719df38581eb732cb35ca40dc5965d527eb850371897",
+      "reason": "Review 20261127 browser dispatch: same exactly-equivalent $dao_status|$pending_armed guard around $pending_pop as $th_pop_run_ret. No EIP, stack or callback-frame change. General callback ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret_imm",
+      "baseSHA256": "fe31a6a144bba7c8e31e61b2d0f073054fa5dc9aa508d354fb193a5ab3acbe90",
+      "sha256": "de82c045399fbb856f6d608b9037d8d4a460d93fd565025538253d9618be824a",
+      "reason": "Review 20261127 browser dispatch: same exactly-equivalent $dao_status|$pending_armed guard around $pending_pop as $th_pop_run_ret. No EIP, stack or callback-frame change. General callback ownership remains pending."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "25e3d8fbcf51c39bfb0f170e99702fb64a958a6ed74b53b54647c95d862a85cf",
+      "sha256": "df4ee1250f07f2dd7a47ab7aa5173ce45f79ca46721ec35850f3707b6c42b4b9",
+      "reason": "Review 20261127 browser dispatch (guest-worker): the init message's constantImports map (names of page imports marked constantResult) is passed through to GuestRpc.createWorkerImports. Import transport only; no EIP write, callback frame, guest stack, HWND lifetime, hook or message delivery changed. General callback ownership remains pending."
+    },
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "95e2d0d0d0af71d809b01940b9e7859db727e87570ae90549a49a2bdb804c343",
+      "sha256": "8595eef18ecfba8079195bcf327471814a29cbd527f694bb210ee18584e68afa",
+      "reason": "Review 20261127 browser dispatch: GuestThreadHost collects {name: value} for host imports marked constantResult (single shared table only) and WorkerLink forwards it in the init message. Import transport only; no EIP write, callback frame, guest stack, HWND lifetime, hook or message delivery changed. General callback ownership remains pending."
+    }
+  ]
+}

@@ -2174,7 +2174,11 @@
 
   (func $branch_end_at (param $patch_at i32) (param $shift i32) (param $tag i32)
      (local $nx_fn i32) (local $nx_op i32) (local $t i32)
-    (call $pending_entry (global.get $eip) (i32.load offset=16 (global.get $reg_base)))
+    ;; $pending_entry returns at once, touching nothing, while unarmed; test
+    ;; the global here so the desk does not pay a call (and Chrome does not
+    ;; inline the whole observer into every desk trip) for an off observer.
+    (if (global.get $pending_armed)
+      (then (call $pending_entry (global.get $eip) (i32.load offset=16 (global.get $reg_base)))))
     (if (global.get $be_gate_on) (then (call $branch_end_diag)))
     ;; ROUND 19: how many desk trips came out of a block-executor tail. $ip is
     ;; still inside the stream the terminator was read from, so the descriptor

@@ -2713,6 +2713,14 @@ Resource-aware Win98 emulator
     }
     // ?uop-sse-native (with ?uop-sse): the hot XMM forms as native 07d ops.
     if (new URLSearchParams(location.search).has('uop-sse-native')) window.WineSuperops.uopSseNative = true;
+    // ?branch-clock / ?block-clock: which budget clock the guest runs on
+    // (05-alu $branch_clock; read at launch, host.js). Opt-in: ?uop-opt's
+    // trace cut exits, RET exit and seam accounting compile only under it
+    // (07e), but the per-app worker slice ceilings are in block-clock units,
+    // so on it the slices run ~5x shorter and present pacing gets worse
+    // (docs/browser-perf.md, "Guest Worker dispatch and RPC").
+    if (new URLSearchParams(location.search).has('branch-clock')) window.WineSuperops.branchClock = true;
+    if (new URLSearchParams(location.search).has('block-clock')) window.WineSuperops.branchClock = false;
     // ?smc-same-block: decoder checkpoints for a store that rewrites its own
     // running block (opt-in, decode-time; read at launch, host.js).
     if (new URLSearchParams(location.search).has('smc-same-block')) window.WineSuperops.smcSameBlock = true;
