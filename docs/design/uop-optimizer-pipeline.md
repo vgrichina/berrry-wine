@@ -1255,3 +1255,122 @@ Per-bit leave-one-out on `0xffff` (Spelunky, box A, n=4, band 4.1%; StarCraft pa
 - **Engines.** Node 24 (V8 13.6), with jsvu V8 16.0 and SpiderMonkey C162 on the box. Ion C155 and V8 15.4 on arm64.
 
 **Recommended default: `0xffff`** (every built bit plus A1). Direct f64 stays on, and lazy re-guard stays off: it wins on Spelunky and loses on StarCraft, so it is an app-policy candidate rather than a default. R2 (`0x800`) pays on Spelunky in both builds (+3.5–4.5% when removed). R1 is the one bit the leave-one-out resolves. The remaining bits are not shown to cost anything; none is shown to pay on its own at this noise. A quieter box should repeat the leave-one-out before any is dropped.
+
+### 10.11 Call chaining: CALL edges, call-target heads, KCALL (2026-11-27)
+
+Branch `opt/call-chain`. Three bits, all default off. Mask 0 builds and runs byte-identically: `test-uop-opt-identity` passes against the control module. Evidence is in `scratch/runs/20261127-call-chain/`.
+
+| Bit | Piece | What it does as built |
+|---|---|---|
+| `0x80000` | CALL chaining | A call the region does not follow becomes the region's edge rather than a cut. An E8 the nocall ladder or R2 would cut becomes class 4, which ends in 148 EXITC. Any other FF /2 that is not through ESP, not under `--aggressive-stack`, and not an import slot holding an API thunk becomes class 3, which ends in 149 ICHK then 150 EXITI. The push is the ordinary in-program store, and the transfer charges one block, exactly as EXITR does for a RET. If blocks remain, `$uop_call_chain` continues into the program compiled at the callee, using the same liveness and EIP test as `$uop_ret_chain`. The per-site cache (EXITC 1 entry, EXITI 2 entries, newest first) is only a hint: a kill, flush, code write or poor retirement clears the program's gen word, and a miss asks the map again. ICHK refuses NULL, API/COM thunks, native wndprocs and unmapped targets to threaded code before the push. Recursion is safe because class 4 is always an edge, even to the region's own head. |
+| `0x100000` | call-target heads | No-backedge function entries become heads. Push-led heads are no longer unsupported: FF /6 `push r/m32` (not through ESP) lowers as kind 21 with a pre-ESP load. FF /4 `jmp r/m32` outside a switch table is class 5: ICHK + EXITI with nx=0, so no push and no seam, and it follows `jmp [IAT]` thunks into whatever program is at the target (or exits cleanly to the thunk). A trace that holds a RET or a class 3–5 call gets a trace floor of 3 instead of `trace_min` (`$uc_trace_floor`), so short leaf functions compile. Needs `0x80000` for the edges. |
+| `0x200000` | KCALL | Reserved, **not built** (see below). |
+
+**Service ops** (`$uop_run` only; none in `$uop_fast`, which stays call-free). 147 XTAG is the census exit tag. 148 EXITC is `eip p`. 149 ICHK is `v x`. 150 EXITI is `v nx e0 p0 e1 p1`. `$uop_fast` hands them to `$uop_run` like any other service op.
+
+**`$uop_poor_check` needed no change.** Blocks run inside a chained-into program are charged to the program that was entered from threaded code, and a chained-into program never counts an enter. So a short head whose value comes only from chaining is never judged on a few charged blocks per enter.
+
+#### Census (branch clock, `--uop-census`, which disables chaining)
+
+Workloads are the box's fixed-work routes: Spelunky Classic 32700 batches, StarCraft mission 7000, Heroes II 1800, Heroes III, and Spelunky HD 237550. The table shows exits per run in millions. Spelunky's pacing wait (`--uop-xrange=0x49a5c0:0x49a710`, the idle spin at 0x49a64c) is counted separately and excluded from the class columns. An in-range exit is counted *instead of* its class.
+
+| Workload | `0` | `0xffff` | `0x8ffff` | `0x18ffff` |
+|---|---|---|---|---|
+| Spelunky Classic | 117.5 (+11.7 wait) | 216.6 (+33.5 wait) | 118.3 (+1.9 wait) | 253.9 (+33.7 wait) |
+| StarCraft | 14.5 | 18.2 | 20.1 | 18.3 |
+| Heroes II | 1.78 | 1.91 | 2.36 | 2.75 |
+| Spelunky HD | 65.0 | 58.0 | 62.2 | 62.4 |
+
+How the exits by guest opcode move on Spelunky Classic:
+
+- **`0xffff`.** at-push 31.5, at-FF/4 29.9, unsup 26.7, at-FF/2 17.7, dfold 14.0.
+- **`0x8ffff`.** at-FF/2 falls to 0.4 and at-push to 4.3. The calls become exitc 23.5 (12.6 with a program at the target) and exiti 15.6 (15.3).
+- **`0x18ffff`.** at-push falls to 0.01 and at-FF/4 to 0.6, and dfold falls 14.0 → 1.1. Exits rise to exitc 98.5 (41.0 with a program) and exiti 28.3 (27.2). These are now chaining opportunities: under timing they are chains, not returns to threaded code.
+
+There are 2462 EXITC and 1356 EXITI sites on Spelunky under `0x18ffff`. The FF/2 sites are close to monomorphic in practice. Across a whole StarCraft timing run, the per-site cache took 212 fills for 1.12M hits. Its 5.0M misses are a target with no program, not a site with too many targets. ICHK refused 0.69M on Spelunky and 4.3M on Heroes III; those refusals are API calls through a register. Full tables: `census/census-table.txt` and `census/census2-table.txt`, made by `census/xcls-table.js`.
+
+#### Exactness
+
+Every comparison below ran under `--branch-clock`. All A/B pairs are identical.
+
+- **Box timing lane.** Every arm of every workload produced the same API count, batch count and end-frame SHA:
+
+  | Workload | API calls | Batches | End-frame SHA |
+  |---|---|---|---|
+  | Spelunky Classic | 3440064 | 32700 | `6a4436d8e792d22f` |
+  | StarCraft | 1612304 | 7000 | `81ef8c8536c09d9f` |
+  | Heroes II | 1187408 | 1800 | `0149f985b3195806` |
+  | Spelunky HD | 2515923 | 237550 | `28aa1728c441e8b2` |
+
+  This holds across all 6 × 4 runs per workload.
+- **Census lane.** Mask 0 (Z) gives the same end frames as every other census arm, which makes mask 0 the reference.
+- **`exact/exact.js`** compares the full API histogram, batches and PNG MD5 for masks 0, `0xffff`, `0x80000`, `0x8ffff`, `0x180000` and `0x18ffff`. Both apps were identical in every mask:
+
+  | App | Batches | API calls | Histogram | PNG |
+  |---|---|---|---|---|
+  | Metrojd (GM7) | 30000 | 248378 | `bbd279df` | `d693cedc` |
+  | Inno Setup (a Delphi program whose fold does not fire) | 3000 | 182 | — | `3aba39f0` |
+
+- **Unit tests.**
+  - `test-uop-opt` passes on 28 arms × 2 clocks with 31 invalidation checks. These cover recursion, polymorphic FF/2 sites, SMC on a cached target, a budget cut mid-chain and fold decline.
+  - `test-uop-compiler` passes under masks 0, `0x80000`, `0x180000` and `0x18ffff`.
+  - `test-delphi-fold` and `test-dispatch-macro` pass.
+
+#### Timing (box fast-near-3tb-1, x86-64, Node at ~/wa-bench/node)
+
+Method:
+- Fixed work, measured as whole-run `/usr/bin/time` user CPU (the primary metric).
+- One lane on each of E-cores 25 and 27, pinned with `taskset`.
+- Arms interleaved round-major, rotated, and reversed on odd rounds; n = 6 per arm.
+- f1 and f2 are two copies of the `0xffff` reference. Control is mean(f1, f2) of the same round, and the null band is f2/f1.
+- The module is `3b2dd23b`. Results: `box/results.jsonl`, summarized by `timing-summary.js`.
+
+Whole-run user CPU against control, as median [range]:
+
+| Workload | null band f2/f1 | `0x8ffff` (fc) | `0x18ffff` (fch) |
+|---|---|---|---|
+| Spelunky Classic (32700 b) | −0.04% [−1.58..+0.26] | −2.35% [−2.65..−1.59] | **−3.89% [−4.59..−3.09]** |
+| StarCraft mission (7000 b) | +0.26% [−0.23..+2.44] | **+30.71% [+29.09..+51.26]** | −1.64% [−2.35..+17.65]¹ |
+| Heroes II (1800 b) | +0.45% [−0.45..+2.38] | +1.01% [−0.37..+2.35] | +0.22% [−1.02..+2.14] |
+| Spelunky HD (237550 b) | +0.01% [−0.48..+0.74] | −2.41% [−2.85..−1.33] | −0.00% [−0.66..+1.05] |
+
+¹ The +17.65% is one round, round 2; the other five fch rounds are −2.4% to −1.9%.
+
+The gameplay CPU windows show the same signs but smaller effects. On Spelunky the window (21000–29000 and 29600–32600) gives fch −0.76% and fc −0.43%, so most of the whole-run gain is in boot and level generation. On Spelunky HD the window gives fc −3.65%. On StarCraft it gives fc +19.9%.
+
+**`0x80000` alone regresses StarCraft by 30%.**
+- **Program counts.** On the full run, installs fall 13405 → 4638 and compiled instructions 479K → 247K. On a 1500-batch laptop reproduction (`sc-diag/`), installs fall 520 → 278.
+- **Where the time goes.** `$uop_fast` self time falls 17.6 s → 12.1 s, while threaded handlers rise (`$th_load32_rop` 0.38 → 1.36 s, `$th_store32_rop` 0.27 → 1.25 s, `$th_jcc_z` → 1.08 s, `$branch_end_at` 0.27 → 1.07 s). The code that is no longer compiled runs threaded instead.
+- **Cause.** A call that used to cut the region, so the head was retried or compiled smaller, is now a chaining edge. Its callee is not a loop head, so nothing compiles it.
+- **`0x100000` repairs it.** Under `0x18ffff`, StarCraft has 15337 installs and runs −1.6%; on the laptop reproduction batches 300–1500 take 11.0 s against 11.9 s.
+- **Rule.** Never enable `0x80000` without `0x100000`.
+
+**Chaining activity, StarCraft full run.**
+- **fc:** 0.43M chains with 0.43M site-cache hits, against 3.04M call exits.
+- **fch:** 1.12M chains against 6.16M call exits. Of those exits, 5.04M found no program at the target, and 3440 were ICHK refusals.
+
+**Native code**, arm64. `cc/nt-ctl` is 783c9620 (control) and `cc/nt-new` is 3b2dd23b. The captures are in `native/`, taken with `tools/wasm-native.js` as fixed in 74bed0a57. The engines are Node 24.21 / V8 at the turbofan tier and SpiderMonkey at the Ion tier.
+
+| Function | Engine | Control | New | Notes |
+|---|---|---|---|---|
+| `$uop_fast` | Ion | 3754 insns / 15016 B | 3770 / 15080 B | bl 16 and blr 4 unchanged |
+| `$uop_fast` | V8 | 4190 insns | 4198 | bl 38, blr 8 and spills 75/160 unchanged |
+| `$uop_run` | Ion | 401 insns | 484 | bl 17 → 21 |
+| `$uop_run` | V8 | 2372 insns | 2536 | bl 100 → 107, stack stores 284 → 299 |
+
+The dispatch head of `$uop_fast` is unchanged; the new ops only widen its jump table to the `$uop_run` hand-off. No x86-64 capture was taken for this pass.
+
+**Browser GM steps/s: not measured.** Two headful Threads attempts were made with `spel-browser-run.js` on dev-server `--isolate` :8812.
+- **First attempt.** It served no DLLs, because the worktree's `test/binaries/dlls` was empty.
+- **Second attempt.** The page stalled in the intro wait for 15 minutes, at laptop load averages of 42–81 (the methodology baseline was 7–11).
+- **Evidence:** `browser/`. This needs repeating on a quiet machine before any default change.
+
+**`0x200000` KCALL was not built.** The fold the census points at is Delphi's `$th_delphi_rtti` (op 395, `10-helpers-delphi-fold.wat`). It is a threaded handler that ends in `dispatch-next`/`branch_end`, and it owns its fallback, partial path, `d_charge` and `$gmf_run`. A KCALL service op would first need that handler split into a callable status function, with the exact charge and an effect summary returned. That is a refactor of the fold, not a uop pass.
+
+The census bounds what KCALL could save on Spelunky. Program exits at dfold are 14.0M under `0xffff`, 0.26M under `0x8ffff` and 1.14M under `0x18ffff`. Chaining already removes most of them: the fold's callers now leave through EXITC into the fold's own threaded entry.
+
+**Recommended default.**
+- **Keep `0x80000` and `0x100000` off for now.**
+- **`0x18ffff` is the candidate** for the next default. It is exact everywhere measured. It is a resolved win on Spelunky Classic (−3.9%) and StarCraft (−1.6%, 5 of 6 rounds), and inside the band on Heroes II and Spelunky HD.
+- **Before flipping it,** confirm GM steps/s in a quiet headful Threads browser run.
+- **`0x80000` without `0x100000` must never ship.**
