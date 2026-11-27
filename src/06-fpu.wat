@@ -934,16 +934,23 @@
         (call $phys80_materialize (local.get $p))
         (return)))
     (unreachable))
+  ;; --fpu-direct: D8/DC m32/m64 arithmetic and compares, FLD m64/m32 and
+  ;; FILD m32 ($fpu_exec_mem_direct). The test lives in this small entry,
+  ;; not in $fpu_exec_mem_plain: V8 inlines the direct body wherever the
+  ;; tail call to it sits, and inlined into the plain body it cost that
+  ;; body 154 instructions, 10 calls and 48 stack references, which made
+  ;; every x87 memory op slower with the forms off (Heroes III, GameMaker;
+  ;; scratch/runs/20261127-uop-tax).
   (func $fpu_exec_mem (param $group i32) (param $reg i32) (param $addr i32)
-    (local $val f64) (local $raw i64)
-    ;; --fpu-direct: D8/DC m32/m64 arithmetic and compares, FLD m64/m32 and
-    ;; FILD m32 ($fpu_exec_mem_direct)
-    (if (i32.ne (global.get $fpu_direct) (i32.const 0))
+    (if (global.get $fpu_direct)
       (then (if (i32.or (i32.eqz (i32.and (local.get $group) (i32.const 3)))
                         (i32.and (i32.eqz (local.get $reg))
                                  (i32.or (i32.eq (local.get $group) (i32.const 5))
                                          (i32.or (i32.eq (local.get $group) (i32.const 1)) (i32.eq (local.get $group) (i32.const 3))))))
               (then (return_call $fpu_exec_mem_direct (local.get $group) (local.get $reg) (local.get $addr))))))
+    (return_call $fpu_exec_mem_plain (local.get $group) (local.get $reg) (local.get $addr)))
+  (func $fpu_exec_mem_plain (param $group i32) (param $reg i32) (param $addr i32)
+    (local $val f64) (local $raw i64)
     ;; Group 0 (D8) / Group 4 (DC) with --no-fpu-direct
     (if (i32.or (i32.eq (local.get $group) (i32.const 0)) (i32.eq (local.get $group) (i32.const 4)))
       (then
