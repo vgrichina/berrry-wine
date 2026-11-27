@@ -1758,6 +1758,39 @@
                               (i32.and (i64.eq (local.get $y) (local.get $q)) (i32.eqz (local.get $xm)))))
         (if (local.get $xm) (then (local.set $y (i64.sub (i64.const 0) (local.get $y)))))))
     (local.get $c)))
+  ;; 03 $get_of written out, so the arms below stay call-free: OF of the
+  ;; current lazy record (uses $xe $xs $xm)
+  (defmacro (ux-of)
+    (if (result i32) (i32.or (i32.lt_u (i32.sub (global.get $flag_op) (i32.const 8)) (i32.const 2))
+                             (i32.eq (global.get $flag_op) (i32.const 6)))
+      (then (global.get $flag_b))
+      (else
+        (local.set $xe (i32.and (i32.shr_u (global.get $flag_a) (global.get $flag_sign_shift)) (i32.const 1)))
+        (local.set $xs (i32.and (i32.shr_u (global.get $flag_b) (global.get $flag_sign_shift)) (i32.const 1)))
+        (local.set $xm (i32.and (i32.shr_u (global.get $flag_res) (global.get $flag_sign_shift)) (i32.const 1)))
+        (if (result i32) (i32.or (i32.eq (global.get $flag_op) (i32.const 1)) (i32.eq (global.get $flag_op) (i32.const 4)))
+          (then (i32.and (i32.eq (local.get $xe) (local.get $xs)) (i32.ne (local.get $xe) (local.get $xm))))
+          (else (if (result i32) (i32.or (i32.eq (global.get $flag_op) (i32.const 2)) (i32.eq (global.get $flag_op) (i32.const 5)))
+            (then (i32.and (i32.ne (local.get $xe) (local.get $xs)) (i32.eq (local.get $xs) (local.get $xm))))
+            (else (i32.const 0))))))))
+  ;; 143 XSWSAHF's body (FNSTSW AX then SAHF), also run by X87CB's fused
+  ;; compare-branch: $load_eflags's raw record built from AH, OF kept
+  (defmacro (ux-swsahf)
+    (global.set $fpu_sw (i32.or (i32.and (global.get $fpu_sw) (i32.const 0xC7FF))
+                                (i32.shl (global.get $fpu_top) (i32.const 11))))
+    (i32.store16 (global.get $reg_base) (global.get $fpu_sw))
+    (local.set $v (i32.and (i32.shr_u (global.get $fpu_sw) (i32.const 8)) (i32.const 0xFF)))
+    (global.set $flag_b (ux-of))
+    (global.set $eflags_extra (i32.and (global.get $eflags_extra) (i32.const 0x003F7300)))
+    (global.set $flag_op (i32.const 9))
+    (global.set $flag_a (i32.or (i32.or (i32.and (local.get $v) (i32.const 1))
+                                        (i32.and (i32.shr_u (local.get $v) (i32.const 1)) (i32.const 2)))
+                                (i32.or (i32.and (i32.shr_u (local.get $v) (i32.const 2)) (i32.const 4))
+                                        (i32.and (i32.shr_u (local.get $v) (i32.const 4)) (i32.const 8)))))
+    (global.set $flag_res (select (i32.const 0)
+                                  (select (i32.const 0x80000001) (i32.const 1) (i32.and (local.get $v) (i32.const 0x80)))
+                                  (i32.and (local.get $v) (i32.const 0x40))))
+    (global.set $flag_sign_shift (i32.const 31)))
   ;; FIST's status, after the store: C1 replaced, PE (with ES when unmasked)
   (defmacro (ux-fist-sw)
     (global.set $fpu_sw (i32.or (i32.and (global.get $fpu_sw) (i32.const 0xFDFF))
@@ -2909,6 +2942,33 @@
                 (if (i32.eq (local.get $n) (i32.const 2)) (then (ux-npop)))))
         (local.set $pc (i32.add (local.get $pc)
                                 (select (i32.const 8) (i32.const 32) (i32.and (local.get $c) (i32.const 0x1000000)))))
+        ;; --uop-opt 0x100000 X87CB: a compare whose code word has bit 25
+        ;; (07e $uc_cb_hoist_rec / $uc_cond) is followed by 143 XSWSAHF,
+        ;; 58 CHK x, 9 ANDI t EAX m and 21 BNEZ / 22 BEQZ t: run their bodies
+        ;; here, in their order, with their writes (AX, SW, the flag record,
+        ;; t), CHK's exit and BNEZ's one-block charge, instead of four more
+        ;; dispatches. The ops are checked as they lie in the program, so
+        ;; any other sequence runs unfused. Call-free ($get_of is ux-of).
+        (if (i32.and (local.get $c) (i32.const 0x2000000))
+          (then
+            (if (i32.and
+                  (i32.and (i32.eq (i32.load (local.get $pc)) (i32.const 143))
+                           (i32.and (i32.eq (i32.load offset=4 (local.get $pc)) (i32.const 58))
+                                    (i32.eq (i32.load offset=12 (local.get $pc)) (i32.const 9))))
+                  (i32.and (i32.and (i32.eq (i32.load offset=20 (local.get $pc)) (global.get $reg_base))
+                                    (i32.lt_u (i32.sub (i32.load offset=28 (local.get $pc)) (i32.const 21)) (i32.const 2)))
+                           (i32.eq (i32.load offset=32 (local.get $pc)) (i32.load offset=16 (local.get $pc)))))
+              (then
+                (ux-swsahf)
+                (if (i32.le_s (local.get $budget) (i32.const 0))
+                  (then (local.set $pc (i32.load offset=8 (local.get $pc))) (br $L)))
+                (local.set $v (i32.and (i32.load (global.get $reg_base)) (i32.load offset=24 (local.get $pc))))
+                (i32.store (i32.load offset=16 (local.get $pc)) (local.get $v))
+                (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
+                (local.set $pc
+                  (select (i32.load offset=36 (local.get $pc)) (i32.add (local.get $pc) (i32.const 40))
+                          (i32.xor (i32.ne (local.get $v) (i32.const 0))
+                                   (i32.eq (i32.load offset=28 (local.get $pc)) (i32.const 22)))))))))
         (br $L))
         (br $svc))
         ;; 107 XFNSTSW code: FNSTSW AX
@@ -3079,21 +3139,7 @@
         ;; OF is the one flag SAHF keeps, read before the record changes;
         ;; DF and the other kept bits round-trip through $build_eflags /
         ;; $load_eflags unchanged, which leaves $eflags_extra masked as it.
-        (global.set $fpu_sw (i32.or (i32.and (global.get $fpu_sw) (i32.const 0xC7FF))
-                                    (i32.shl (global.get $fpu_top) (i32.const 11))))
-        (i32.store16 (global.get $reg_base) (global.get $fpu_sw))
-        (local.set $v (i32.and (i32.shr_u (global.get $fpu_sw) (i32.const 8)) (i32.const 0xFF)))
-        (global.set $flag_b (call $get_of))
-        (global.set $eflags_extra (i32.and (global.get $eflags_extra) (i32.const 0x003F7300)))
-        (global.set $flag_op (i32.const 9))
-        (global.set $flag_a (i32.or (i32.or (i32.and (local.get $v) (i32.const 1))
-                                            (i32.and (i32.shr_u (local.get $v) (i32.const 1)) (i32.const 2)))
-                                    (i32.or (i32.and (i32.shr_u (local.get $v) (i32.const 2)) (i32.const 4))
-                                            (i32.and (i32.shr_u (local.get $v) (i32.const 4)) (i32.const 8)))))
-        (global.set $flag_res (select (i32.const 0)
-                                      (select (i32.const 0x80000001) (i32.const 1) (i32.and (local.get $v) (i32.const 0x80)))
-                                      (i32.and (local.get $v) (i32.const 0x40))))
-        (global.set $flag_sign_shift (i32.const 31))
+        (ux-swsahf)
         (local.set $pc (i32.add (local.get $pc) (i32.const 4))) (br $L))
         ;; 144 RECSUB a b shift mask -- --uop-opt 0x20000 C3: REC 2 a b
         ;; ((a - b) & mask) shift, the SUB (and ANDI) it needed folded in

@@ -1297,6 +1297,29 @@ CASES.push({
     [0xD9, 0x06], [0xDC, 0xC1], [0xDD, 0x7F, 0x0C], [0xDD, 0xD8],            // fld; fadd st1,st0 (empty dest)
     [0xDB, 0xE2], ...V2C_TAIL],                                              // fnclex
 });
+// ---- --uop-opt 0x100000 X87CB: compare, FNSTSW AX, SAHF, Jcc as one ----
+// Each group re-runs the compare on the next pair of the 13-value cycle
+// and branches on one of the 16 conditions straight off the SAHF, so every
+// group is a candidate: the AH conditions (B..NP) fuse (07d $xar bit 25),
+// the OF and signed ones read the flag record (BCC) and stay apart. The
+// flags SAHF left are read again after the last group (SETcc, ADC).
+// Without 0x10 SAHF declines the head as on main.
+const X87CB_GROUP = (pre, cmp, post, c) => [...pre, cmp, [0xDF, 0xE0], 0x9E, J(c, 'b' + c),
+  [0x83, 0x47, 4 * c, 0x01], L('b' + c), ...post, [0x83, 0xC6, 0x04]];
+for (const [form, pre, cmp, post] of [
+  ['fcomp-m32', [[0xD9, 0x06]], [0xD8, 0x5E, 0x04], []],
+  ['fcom-m64', [[0xD9, 0x06]], [0xDC, 0x56, 0x04], [[0xDD, 0xD8]]],
+  ['fcom-st1', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xD8, 0xD1], [[0xDE, 0xD9]]],
+  ['fucompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDA, 0xE9], []],
+  ['fcompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDE, 0xD9], []],
+]) {
+  const groups = [];
+  for (let c = 0; c < 16; c++) groups.push(...X87CB_GROUP(pre, cmp, post, c));
+  CASES.push({ name: 'x87cb-' + form, regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10, dynamicEntry: true,
+    optWant: { mask: 0x194010, want: { optX87cb: '>0' } }, setup: v2cSetup,
+    code: [[0xDB, 0xE3], L('l'), ...groups, [0x0F, 0x92, 0x47, 0x40], [0x0F, 0x94, 0x47, 0x41], [0x83, 0x57, 0x44, 0x00],
+      [0x89, 0x47, 0x4C], [0x83, 0xEE, 0x3C], ...V2C_TAIL] });
+}
 // PUSHFD and LAHF straight after the fused pair: the tier leaves them to
 // threaded code (a side exit), which must see SAHF's flags with OF kept.
 CASES.push({ name: 'opt-v2c-pushf-lahf', regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10, dynamicEntry: true,
@@ -1502,7 +1525,9 @@ function runCase(inst, c, a, codeAddr, mode) {
                 optStamp: 500, optSeams: 501, optSvc: 502, optDecl: 503, optLock: 504, optSahf: 505,
                 optRetx: 506, optFold: 507, optJcc: 508, optFs: 509, optFdw: 510,
                 // 0x10000 V2c fused FNSTSW+SAHF, 0x40000 C3 edge-placed records, 0x20000 fused records
-                optV2c: 522, optC3e: 523, optC3r: 524 };
+                optV2c: 522, optC3e: 523, optC3r: 524,
+                // 0x100000 X87CB compare-branch sites marked
+                optX87cb: 525 };
   const ctrOf = (i) => (i >= 500 ? (e.uop_opt_stat ? e.uop_opt_stat(i - 500) >>> 0 : 0)
     : i < 0 ? e.uop_cstat(-i) : i === 400 ? e.uop_x87_ops() >>> 0 : i >= 300 ? e.uop_mcopy_stats(i - 300)
     : i >= 200 ? e.uop_mcopy_cstat(i - 200) : i >= 100 ? e.uop_bulk_stats(i - 100) : e.uop_stats(i));
