@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "ac1d7558e8404d7abb6bd5ed5924cecceb1691bb28656ba8d9cddf033288d9f2",
+      "sha256": "143f587a03db6a3197980c24ea74ab6ab6dc577ca95154b1bd43e4ade7b8b892",
+      "reason": "Review 20261127 --uop-opt 0x80000 X87N / 0x100000 X87CB (opt-in, off unless the mask bit is set): the native x87 arms 91-101, 105 and 107 are routed again and rewritten to leave 06's exact state (f64 slot, exact-integer shadow, tag, TOP, status word, 80-bit image), declining to $svc before any write; a compare-branch op fuses an x87 compare, FNSTSW AX, SAHF and the Jcc. Each arm reads and writes the per-thread FPU file, the image metadata, fpu globals, flag globals, the AX register slot and proved guest memory inside the op's window, and advances $pc (the fused op to its taken or fallthrough target, charging as BCC). None writes EIP, exits, calls back into the guest or touches a callback frame, guest stack, HWND, hook or message queue. Callback ownership remains pending."
+    }
+  ]
+}
