@@ -798,6 +798,18 @@ const TRACE_HOST = getArg('trace-host', null); // --trace-host=fn1,fn2: wrap arb
 // get drained. Default 1M keeps a healthy run nearly silent.
 const HOST_CENSUS = (hasFlag('host-census') || getArg('host-census', null) !== null)
   ? Number(getArg('host-census', 0)) || 1000000 : 0;
+// --crossing-census[=FILE]: count host<->wasm crossings both ways (imports and
+// JS->wasm export calls, each export attributed to the import it ran inside),
+// per batch and per present over --crossing-window=FROM:TO (default whole run).
+// --crossing-census-time adds inclusive wall ms per top-level import.
+const CROSSING_CENSUS = hasFlag('crossing-census') || getArg('crossing-census', null) !== null;
+const CROSSING_CENSUS_FILE = getArg('crossing-census', null);
+const crossingCensus = CROSSING_CENSUS ? (() => {
+  const [from, to] = String(getArg('crossing-window', '0:')).split(':');
+  return require('../lib/crossing-census').createCrossingCensus({
+    from: Number(from) || 0, to: to ? Number(to) : Infinity,
+    time: hasFlag('crossing-census-time') });
+})() : null;
 const PROFILE_HOST = getArg('profile-host', null); // --profile-host=fn1,fn2: print count + total time for host imports
 const TRACE_WAVE = hasFlag('trace-wave');     // --trace-wave: log wave_out_* calls + cumulative totals
 const TRACE_THREAD = hasFlag('trace-thread'); // --trace-thread: log per-thread state transitions
@@ -4276,7 +4288,9 @@ async function main() {
   const processCtl = (op, pid, arg) => {
     if (op === 9 || op === 10 || op === 12) return winexecReadiness.control(op, pid, arg);
     if (op === 11) {
-      processDesktop.publish();
+      // The first entry always publishes: a WinExec parent looks for this
+      // process's windows as soon as it hears it is ready.
+      if (startupNotified) processDesktop.publishShared(); else processDesktop.publish();
       if (!startupNotified) {
         startupNotified = true;
         if (process.send && process.connected) process.send({ t: 'process-input-ready' }, () => {});
@@ -5300,10 +5314,17 @@ async function main() {
     threads: () => threadManager,
   }) : null;
   if (cliObservation) cliObservation.wrapImports(imports);
-  const nativeInstance = cliObservation ? cliObservation.instantiate(wasmModule, imports)
+  if (crossingCensus) crossingCensus.wrapImports(imports.host);
+  const rawInstance = cliObservation ? cliObservation.instantiate(wasmModule, imports)
     : await WebAssembly.instantiate(wasmModule, imports);
+  const nativeInstance = crossingCensus && !cliObservation
+    ? crossingCensus.wrapInstance(rawInstance) : rawInstance;
   const instance = cliObservation ? nativeInstance
     : serviceClock ? batchClock.wrapInstance(nativeInstance) : nativeInstance;
+  if (crossingCensus) {
+    const prevFrame = ctx.onGuestFrame;
+    ctx.onGuestFrame = frame => { if (prevFrame) prevFrame(frame); crossingCensus.onPresent(frame); };
+  }
   // Keep slice execution behind its owner before migrating the remaining
   // startup/inspection/yield exports. Do not select a Worker here until those
   // paths also stop mutating the local instance's guest registers.
@@ -5808,6 +5829,7 @@ async function main() {
     processDesktop.attach(workerCtx, wh);
     const workerImports = { host: wh };
     if (serviceClock) batchClock.wrapImports(wh);
+    if (crossingCensus) crossingCensus.wrapImports(wh);
     workerImports.__setInstance = value => { workerInstance = value; };
     return workerImports;
   };
@@ -5987,8 +6009,11 @@ async function main() {
     instantiateCooperative: cliObservation ? (module, imports) => {
       cliObservation.wrapImports(imports);
       return cliObservation.instantiate(module, imports);
-    } : serviceClock ? (module, imports) =>
-      batchClock.wrapInstance(new WebAssembly.Instance(module, imports)) : undefined,
+    } : serviceClock ? (module, imports) => batchClock.wrapInstance(crossingCensus
+      ? crossingCensus.wrapInstance(new WebAssembly.Instance(module, imports))
+      : new WebAssembly.Instance(module, imports))
+      : crossingCensus ? (module, imports) =>
+        crossingCensus.wrapInstance(new WebAssembly.Instance(module, imports)) : undefined,
     hwndBase: () => processDesktop.hwndBase,
     threadSnapshotSystemComplete: () => !threadSnapshotSystemIncomplete,
     workerBackend: guestThreadHost,
@@ -8430,6 +8455,7 @@ async function main() {
   let diagnosticActionSequence = 0;
   const executionStartedAt = performance.now();
   for (let batch = 0; batch < MAX_BATCHES && !stopped; batch++) {
+    if (crossingCensus) crossingCensus.onBatch(batch);
     processDesktop.poll();
     // drain() is a no-op until a COM runtime exists. The fast path skips the
     // settled await but keeps one microtask turn per batch, here, where the
@@ -12619,6 +12645,18 @@ if (VERBOSE) {
     if (e) console.log(`[com-entry] clsid=${e.clsid} iid=${e.iid} ` +
       `factoryOnly=${e.classFactoryOnly ? 1 : 0} outer=${hex(e.outer)} ` +
       `context=${hex(e.context)} outPtr=${hex(e.outPtr)}`);
+  }
+
+  if (crossingCensus) {
+    const r = crossingCensus.report();
+    const w = r.window;
+    console.log(`\n[crossing-census] window ${w.from}..${w.to ?? 'end'}: ${w.batches} batches, ${w.presents} presents; `
+      + `imports ${r.imports.total} (${r.imports.perBatch}/batch, ${r.imports.perPresent}/present), `
+      + `exports ${r.exports.total} (${r.exports.perBatch}/batch, ${r.exports.perPresent}/present; `
+      + `${r.nestedExports.total} inside an import)`);
+    for (const [n, c] of r.topImports.slice(0, 12)) console.log(`  import ${String(c).padStart(10)}  ${n}`);
+    for (const [n, c] of r.topExportCallers.slice(0, 16)) console.log(`  export ${String(c).padStart(10)}  ${n}`);
+    if (CROSSING_CENSUS_FILE) require('fs').writeFileSync(CROSSING_CENSUS_FILE, JSON.stringify(r, null, 1));
   }
 
   if (HOST_CENSUS && globalThis.__hostCensusCounts) {
