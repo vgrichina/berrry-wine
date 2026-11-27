@@ -88,6 +88,12 @@
     (owner "01-header.wat:$OLE_STRINGS"))
   (region.declare $ENV_DEFAULTS (size 0x000000C0) (align 0x00000010)
     (owner "01-header.wat:$ENV_DEFAULTS"))
+  ;; The CLI service clock's shared ledger (lib/batch-clock.js
+  ;; createServiceClock): +0 i64 blocks retired by every instance, +8 i64
+  ;; paused ms, +16 i32 instances of the cooperative clock with an export on
+  ;; the stack. Placed in ENV_DEFAULTS' tail padding so no later base moves.
+  (region.declare $SERVICE_CLOCK (size 0x00000020) (align 0x00000020)
+    (owner "13-exports.wat:$service_clock_ticks"))
   (region.declare $WND_BG_BRUSH_TABLE (size 0x00000400) (align 0x00000100)
     (owner "09c0-window-table.wat:$wnd_bg_brush_reset_slot"))
   (region.declare $WND_CLASS_CURSOR_TABLE (size 0x00000400) (align 0x00000100)

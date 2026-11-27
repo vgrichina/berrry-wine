@@ -5314,6 +5314,17 @@ async function main() {
     threads: () => threadManager,
   }) : null;
   if (cliObservation) cliObservation.wrapImports(imports);
+  // The service clock's ledger lives in guest memory, so an instance that is
+  // the only one running answers GetTickCount/timeGetTime/QPC in WAT. Anything
+  // that observes or counts get_ticks calls keeps them on the host.
+  if (serviceClock && RegionMap.BASE.SERVICE_CLOCK &&
+      WebAssembly.Module.exports(wasmModule).some(e => e.name === 'svc_flush')) {
+    const traced = list => !!list && String(list).split(',').includes('get_ticks');
+    batchClock.bindMemory(memory.buffer, RegionMap.BASE.SERVICE_CLOCK, {
+      wat: !(TRACE_INPUT_DISPATCH || getArg('public-consumer-trace', '') || HOST_CENSUS ||
+        CLI_NATIVE_OBSERVATION || traced(TRACE_HOST) || traced(PROFILE_HOST) || hasFlag('no-wat-ticks')),
+    });
+  }
   if (crossingCensus) crossingCensus.wrapImports(imports.host);
   const rawInstance = cliObservation ? cliObservation.instantiate(wasmModule, imports)
     : await WebAssembly.instantiate(wasmModule, imports);
