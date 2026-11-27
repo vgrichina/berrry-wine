@@ -5340,7 +5340,32 @@ async function main() {
     });
   }
   if (crossingCensus) crossingCensus.wrapImports(imports.host);
-  const rawInstance = cliObservation ? cliObservation.instantiate(wasmModule, imports)
+  // --replay-record=FILE: log every host<->wasm crossing for tools/wasm-replay.js.
+  // Outermost on the imports, innermost on the exports, so it sees exactly
+  // what the engine sees (the service clock's own get_blocks_now calls too).
+  const replayRecorder = getArg('replay-record', null) ? require('../tools/wasm-replay/record.js').create({
+    file: getArg('replay-record', null), wasmBytes, memory,
+    sync: getArg('replay-sync', 'exports'),
+    writers: (getArg('replay-writers', '') || '').split(',').filter(Boolean),
+    heavy: (getArg('replay-heavy', '') || '').split(',').filter(Boolean),
+    syncExports: getArg('replay-sync-exports', null),
+    syncImports: getArg('replay-sync-imports', null),
+    pageHashes: hasFlag('replay-page-hashes'),
+    light: getArg('replay-light', null) ? new RegExp(getArg('replay-light', null)) : null,
+    // --replay-window=FROM:TO -- SNAP at batch FROM, END at batch TO (needs a
+    // tools/wasm-replay/gexport.js module via --wasm=)
+    from: +(getArg('replay-window', '0:0').split(':')[0]) || 0,
+    to: +(getArg('replay-window', '0:0').split(':')[1]) || 0,
+  }) : null;
+  if (replayRecorder) {
+    if (cliObservation || WORKER_THREADS) throw new Error('--replay-record needs the cooperative (non --threads) path');
+    process.on('exit', () => {
+      replayRecorder.finish();
+      fs.writeFileSync(getArg('replay-record', null) + '.json', JSON.stringify(replayRecorder.report(), null, 1));
+    });
+  }
+  const rawInstance = replayRecorder ? replayRecorder.instantiate(wasmModule, imports)
+    : cliObservation ? cliObservation.instantiate(wasmModule, imports)
     : await WebAssembly.instantiate(wasmModule, imports);
   const nativeInstance = crossingCensus && !cliObservation
     ? crossingCensus.wrapInstance(rawInstance) : rawInstance;
@@ -6032,7 +6057,10 @@ async function main() {
 
   threadManager = new ThreadManager(wasmModule, memory, instance, makeWorkerImports, {
     strictServiceTime: serviceClock,
-    instantiateCooperative: cliObservation ? (module, imports) => {
+    instantiateCooperative: replayRecorder ? (module, imports) => {
+      const recorded = replayRecorder.instantiate(module, imports);
+      return serviceClock ? batchClock.wrapInstance(recorded) : recorded;
+    } : cliObservation ? (module, imports) => {
       cliObservation.wrapImports(imports);
       return cliObservation.instantiate(module, imports);
     } : serviceClock ? (module, imports) => batchClock.wrapInstance(crossingCensus
@@ -8483,6 +8511,7 @@ async function main() {
   const executionStartedAt = performance.now();
   for (let batch = 0; batch < MAX_BATCHES && !stopped; batch++) {
     if (crossingCensus) crossingCensus.onBatch(batch);
+    if (replayRecorder) replayRecorder.mark(1, batch);
     processDesktop.poll();
     // drain() is a no-op until a COM runtime exists. The fast path skips the
     // settled await but keeps one microtask turn per batch, here, where the

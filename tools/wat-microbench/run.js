@@ -39,7 +39,7 @@
 //   jsc          jsc default (BBQ -> OMG)
 //   jsc-bbq      jsc --useOMGJIT=0
 //   jsc-ipint    jsc --useBBQJIT=0 --useOMGJIT=0             (in-place interpreter)
-//   wasm3, wasmi (wasmi_cli), wasmtime (Cranelift), wasmtime-pulley,
+//   wasm3, wasm-interp (wabt), wasmi (wasmi_cli), wasmtime (Cranelift), wasmtime-pulley,
 //   wasmer (Cranelift), wasmer-singlepass, wasm2c (WABT + cc -O2, native)
 // Binary locations: $D8 $SM $JSC $WASM3 $WASMI $WASMTIME $WASMER $WABT_DIR
 // (WABT_DIR holds bin/wasm2c and wasm2c/ runtime sources), $SIMDE_INC.
@@ -69,6 +69,8 @@ const BIN = {
   jsc: firstExisting('JSC', [path.join(HOME, '.jsvu/bin/jsc')]),
   node: process.execPath,
   wasm3: firstExisting('WASM3', [path.join(HOME, 'opt/wasm3/build/wasm3'), which('wasm3')]),
+  // wabt's reference interpreter: $WASM_INTERP, else $WABT_DIR/bin, else PATH
+  'wasm-interp': firstExisting('WASM_INTERP', [process.env.WABT_DIR && path.join(process.env.WABT_DIR, 'bin/wasm-interp'), which('wasm-interp')]),
   wasmi: firstExisting('WASMI', [path.join(HOME, '.cargo/bin/wasmi'), path.join(HOME, '.cargo/bin/wasmi_cli'), which('wasmi_cli')]),
   wasmtime: firstExisting('WASMTIME', [path.join(HOME, 'opt/wasmtime-v39.0.0-x86_64-linux/wasmtime'), which('wasmtime')]),
   wasmer: firstExisting('WASMER', [path.join(HOME, 'opt/wasmer/bin/wasmer'), which('wasmer')]),
@@ -96,6 +98,8 @@ const wtFlags = (m) => { const f = [...new Set(m.features.map((x) => WT_FEAT[x])
 const wrFlags = (m) => [...new Set(m.features.map((x) => WR_FEAT[x]))];
 const CLI_ENGINES = {
   wasm3: { bin: 'wasm3', argv: (w, n) => ['--func', 'run', w, String(n)] },
+  // prints "run(i32:N) => i32:R"; the last integer is R
+  'wasm-interp': { bin: 'wasm-interp', argv: (w, n) => ['--enable-all', w, '-r', 'run', '-a', 'i32:' + n] },
   wasmi: { bin: 'wasmi', argv: (w, n) => ['run', '--invoke', 'run', w, String(n)] },
   wasmtime: { bin: 'wasmtime', argv: (w, n, m) => ['run', ...wtFlags(m), '--invoke', 'run', w, String(n)] },
   'wasmtime-pulley': { bin: 'wasmtime', argv: (w, n, m) => ['run', '--target', 'pulley64', ...wtFlags(m), '--invoke', 'run', w, String(n)] },
@@ -122,6 +126,7 @@ function versionOf(e) {
       return 'jsc ' + (fs.existsSync(st) ? (JSON.parse(fs.readFileSync(st, 'utf8')).javascriptcore || '?') : '?');
     }
     if (e === 'wasm3') return tryRun(BIN.wasm3, ['--version']);
+    if (e === 'wasm-interp') return 'wabt ' + tryRun(BIN['wasm-interp'], ['--version']);
     if (e === 'wasmi') return tryRun(BIN.wasmi, ['--version']);
     if (e.startsWith('wasmtime')) return tryRun(BIN.wasmtime, ['--version']);
     if (e.startsWith('wasmer')) return tryRun(BIN.wasmer, ['--version']);
@@ -138,7 +143,13 @@ function cpurunPath(work) {
   return exe;
 }
 
-const W2C_FLAGS = { 'tail-call': '--enable-tail-call', simd: null, 'shared-memory': '--enable-threads', atomics: '--enable-threads', 'multi-memory': '--enable-multi-memory', memory64: '--enable-memory64' };
+// wabt >= 1.0.40 has tail calls on by default and no longer accepts the flag
+let w2cTail = null;
+const w2cHasTailFlag = () => {
+  if (w2cTail === null) w2cTail = !!BIN.wabt && /enable-tail-call/.test(spawnSync(path.join(BIN.wabt, 'bin/wasm2c'), ['--help'], { encoding: 'utf8' }).stdout || '');
+  return w2cTail;
+};
+const W2C_FLAGS = { get 'tail-call'() { return w2cHasTailFlag() ? '--enable-tail-call' : null; }, simd: null, 'shared-memory': '--enable-threads', atomics: '--enable-threads', 'multi-memory': '--enable-multi-memory', memory64: '--enable-memory64' };
 function buildWasm2c(mod, modsDir, work) {
   const dir = path.join(work, 'w2c');
   fs.mkdirSync(dir, { recursive: true });
