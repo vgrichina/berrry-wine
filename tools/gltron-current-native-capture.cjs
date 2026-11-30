@@ -11,6 +11,13 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 // first native GPU frame. Neither white/nonwhite pixels nor elapsed time
 // identifies that transition.
 function installInitializedObserver(root,getApps=()=>root.runningApps||[]) {
+  // Select the actual live graphics lifetime, never a constructed-but-unopened
+  // bridge, and refuse ambiguous owners. This witness performs no guest call.
+  const bridge=w=>{
+    const candidates=[w?.hostCtx.getGlGpsBridge?.(),w?.hostCtx.getD3dimBridge?.(),w?.hostCtx.glideBridge]
+      .filter(b=>b&&(b.device||b.endpoint||b.workerClosing||b.workerAsyncError));
+    return candidates.length===1?candidates[0]:null;
+  };
   const p=root.Win98Renderer.prototype;
   const transfer=p.observePresentationTransfer,publish=p.observePresentationPublication;
   const ids=new WeakMap();let next=0;
@@ -33,7 +40,7 @@ function installInitializedObserver(root,getApps=()=>root.runningApps||[]) {
   }
   p.observePresentationTransfer=function(source,destination,geometry){
     const result=transfer.apply(this,arguments);
-    const w=getApps().find(a=>a.wine?.renderer===this)?.wine,b=w?.hostCtx.getGlGpsBridge?.();
+    const w=getApps().find(a=>a.wine?.renderer===this)?.wine,b=bridge(w);
     if(b?.presenter.layer?.canvas===source&&b.presenter.win){
       state.transfers.push({renderer:this,source,destination,geometry:[...geometry],layer:b.presenter.layer,
         writeSeq:b.presenter.layer.writeSeq,stamp:b.presenter.stamp,endpoint:b.endpoint,epoch:b.workerEpoch});
@@ -43,10 +50,10 @@ function installInitializedObserver(root,getApps=()=>root.runningApps||[]) {
   };
   p.observePresentationPublication=function(display,sequence){
     const result=publish.apply(this,arguments);
-    const w=getApps().find(a=>a.wine?.renderer===this)?.wine,b=w?.hostCtx.getGlGpsBridge?.();
+    const w=getApps().find(a=>a.wine?.renderer===this)?.wine,b=bridge(w);
     const layer=b?.presenter.layer,win=b?.presenter.win;
     const t=state.transfers.findLast(t=>t.renderer===this&&t.destination===display.source&&t.layer===layer&&t.writeSeq===layer?.writeSeq);
-    if(t&&t.endpoint===b.endpoint&&t.epoch===b.workerEpoch&&b.api==='gl-gps'&&b.endpoint&&!b.endpoint.closed&&!b.workerAsyncError&&win?._dxFrameLayer===layer&&win.wasm===w.instance){
+    if(t&&t.endpoint===b.endpoint&&t.epoch===b.workerEpoch&&['gl-gps','d3dim-gps','glide'].includes(b.api)&&b.endpoint&&!b.endpoint.closed&&!b.workerAsyncError&&!b.workerClosing&&win?._dxFrameLayer===layer&&win.wasm===w.instance&&win.processId===w.processId){
       // Identity/sequence observation only, after the ordinary display call.
       const receipt={publication:sequence,at:Date.now(),api:b.api,endpoint:b.endpoint.id,endpointObject:token(b.endpoint),epoch:b.workerEpoch,
         window:win.hwnd,windowObject:token(win),instance:token(win.wasm),layer:token(layer),sourceCanvas:token(t.source),

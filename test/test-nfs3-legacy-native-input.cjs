@@ -1,14 +1,15 @@
 'use strict';
 const assert=require('node:assert/strict');
 const {createBrowserNativeInput}=require('../lib/browser-native-input.js');
-function fixture(){
+function fixture(api='d3dim-gps'){
  let wall=1000,mono=0;const instance={},memory={buffer:new ArrayBuffer(4096)},module={};
  const win={visible:true,wasm:instance,processId:7};
  const manager={options:{memory,module},worker:{},ports:new Map()};
- const endpoint={id:1,manager,options:{api:'d3dim-gps'},closed:false};manager.ports.set(1,endpoint);
- const bridge={api:'d3dim-gps',endpoint,device:{worker:true},workerEpoch:1,presenter:{win,layer:{canvas:{}}}};
+ const endpoint={id:1,manager,options:{api},closed:false};manager.ports.set(1,endpoint);
+ const bridge={api,endpoint,device:{worker:true},workerEpoch:1,presenter:{win,layer:{canvas:{}}}};
  const renderer={canvas:{},inputQueue:[],windows:{10:win},handleKeyDown(code){this.inputQueue.push({hwnd:10,msg:0x100,wParam:code,lParam:1});}};
  const wine={instance,memory,_wasmModule:module,_processObject:{},running:true,guestWorker:{link:{}},renderer,processId:7,_renderWorkerManager:manager,hostCtx:{d3dimBridge:bridge,getD3dimBridge:()=>bridge}};
+ if(api==='glide')wine.hostCtx={glideBridge:bridge};
  const guard=createBrowserNativeInput(wine,{now:()=>wall,monotonic:()=>mono,trusted:()=>true});
  const scene=[1,7,10,10,0,0,1,0,1,0],call=(name,fn)=>guard.withActor(0,name,fn);
  call('check_input',()=>guard.observe(scene));
@@ -49,6 +50,32 @@ for(const [wall,mono]of [[1500,500],[1000,500]]){
  assert.throws(()=>f.prepare(),/refused/,'15 second reviewed game freshness unchanged');
 }
 console.log('PASS legacy native USER return; actual manager/port/module/memory/window identity; ambiguity/replacement/fault and unchanged500ms/15s guards');
+
+// Exercise the public native receipt API on the original's Glide route.
+{
+ const f=fixture('glide');assert.equal(f.guard.snapshot().readiness.route,'graphics');
+ assert.equal(f.guard.snapshot().readiness.endpointPresent,true);assert.equal(f.guard.snapshot().ready,true);
+ f.prepare();const token=f.down();assert(token>0);
+ assert.equal(f.call('input_consumed',()=>f.guard.consumed(token,1,32,2,1,[...f.scene,32])),1);
+}
+const glideFaults={...faults,bridge:f=>f.wine.hostCtx.glideBridge={},
+ api:f=>f.bridge.api='d3dim-gps',legacy:f=>f.wine.hostCtx.getD3dimBridge=()=>({endpoint:{}}),
+ wrongOwner:f=>f.win.processId=8,wrongInstance:f=>f.win.wasm={},
+ stale:f=>f.clock(1500,500),focus:f=>f.call('check_input',()=>f.guard.observe([1,7,10,0,0,0,1,0,0,0]))};
+for(const [name,mutate]of Object.entries(glideFaults)){
+ const f=fixture('glide');f.prepare();const token=f.down();mutate(f);
+ assert.equal(f.call('input_consumed',()=>f.guard.consumed(token,1,32,2,1,[...f.scene,32])),0,'Glide '+name);
+ assert.equal(f.guard.status('legacy').consumed,false,'Glide '+name);
+}
+for(const name of ['closed','wrongOwner','wrongInstance','window','module','memory','port','legacy','ambiguous']){
+ const f=fixture('glide');glideFaults[name](f);assert.throws(()=>f.guard.bind(),/unavailable/,'Glide prebind '+name);
+}
+console.log('PASS Glide public native receipt and stale/focus/wrong-owner/closed-endpoint/epoch/ambiguity rejection');
+{
+ const f=fixture('glide');globalThis.document={hasFocus:()=>false,visibilityState:'visible'};
+ try{assert.equal(f.guard.snapshot().ready,false,'address-bar focus is not game focus');
+ assert.throws(()=>f.guard.bind(),/unavailable/);}finally{delete globalThis.document;}
+}
 
 // A D3DIM consumer can be open while DirectDraw presents its primary from
 // CPU memory (loading screens and software games). Exercise the real host

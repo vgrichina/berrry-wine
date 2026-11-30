@@ -69,11 +69,12 @@ const PAGE_READ = `(() => {
   return {isolated:crossOriginIsolated, apps:(typeof runningApps==='undefined'?[]:runningApps).map(a=>{
     const w=a.wine, g=w?.guestWorker, l=g?.link;
     const ports=[...(w?._renderWorkerManager?.ports?.values()||[])].filter(p=>!p.closed);
-    const owned=ports.filter(p=>['gl','gl-gps'].includes(p.options?.api));
+    const owned=ports.filter(p=>['gl','gl-gps','d3dim','d3dim-gps','glide'].includes(p.options?.api));
     if(owned.length>1)throw Error('ambiguous actual GL endpoints');
     const p=owned.length===1?owned[0]:null;
-    const gps=w?.hostCtx?.getGlGpsBridge?.();
-    if(p?.options.api==='gl-gps'&&(!gps||gps.endpoint!==p||gps.workerClosing||gps.workerAsyncError||!gps.device))throw Error('current GPS owner retired or mismatched');
+    const gps=p?.options.api==='glide'?w?.hostCtx?.glideBridge:p?.options.api==='d3dim-gps'?w?.hostCtx?.getD3dimBridge?.():w?.hostCtx?.getGlGpsBridge?.();
+    const streamed=['gl-gps','d3dim-gps','glide'].includes(p?.options.api);
+    if(streamed&&(!gps||gps.endpoint!==p||gps.workerClosing||gps.workerAsyncError||!gps.device))throw Error('current GPS owner retired or mismatched');
     const windows=Object.values(w?.renderer?.windows||{}).filter(v=>v.visible&&!v.isChild&&v.w>0&&v.h>0&&v.processId===w.processId&&v.wasm===w.instance);
     const win=windows.length===1?windows[0]:null;
     const output=w?.renderer&&(!w.renderer.presentationFilter||w.renderer._directPresentation?w.renderer.canvas:w.renderer.presentationCanvas||w.renderer.canvas);
@@ -84,7 +85,7 @@ const PAGE_READ = `(() => {
       outputCanvasObject:token(w?.renderer&&(!w.renderer.presentationFilter||w.renderer._directPresentation?w.renderer.canvas:w.renderer.presentationCanvas||w.renderer.canvas)),publication:w?.renderer?._immutablePublicationSequence||0,
       pageRendererObject:token(w?.renderer),canvasObject:token(document.getElementById('screen')),processId:w?.processId,processObject:token(w),endpoint:l?.endpointIdentity,endpointObject:token(l),
       renderEndpoint:p?.id??'none',renderEndpointObject:p?token(p):'none',
-      renderApi:p?.options.api??'none',renderBridgeObject:p?.options.api==='gl-gps'?token(gps):'none',renderGeneration:p?.options.api==='gl-gps'?gps.workerEpoch:'none',
+      renderApi:p?.options.api??'none',renderBridgeObject:streamed?token(gps):'none',renderGeneration:streamed?gps.workerEpoch:'none',
       renderWorkerObject:token(w?._renderWorkerManager?.worker)??'none',
       guestEndpoint:l?.endpointIdentity,slot:l?.slot,workerObject:token(l?.worker),
       moduleObject:token(l?.module),epoch:state.epoch,

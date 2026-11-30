@@ -37,3 +37,32 @@ test('opaque white cannot satisfy the independent authored literal scene',()=>{
   const bytes=Buffer.alloc(480*360*4,255),result=literalOracle(bytes,{width:480,height:360});
   assert.equal(result.qualified,false);assert(result.mismatches>160000);assert.equal(result.colors['255,255,255,255'],172800);
 });
+test('Glide binding retains actual endpoint and epoch; mismatched owners refuse',()=>{
+ const p=page();p.endpoint.options.api='glide';p.gps.api='glide';
+ p.wine.hostCtx={glideBridge:p.gps};
+ const a=p.read();assert.equal(a.renderApi,'glide');assert.equal(a.renderEndpoint,7);
+ assert.equal(a.renderGeneration,3);assert.notEqual(a.renderBridgeObject,'none');
+ p.gps.workerEpoch++;assert.notEqual(p.read().renderGeneration,a.renderGeneration);
+ p.gps.endpoint={};assert.throws(p.read,/GPS owner/);
+});
+test('Glide initialized publications join exact transfer/epoch/window and reject stale/closed/foreign owners',()=>{
+ for(const fault of [null,'epoch','closed','window','instance','layer','closing','error','ambiguous']){
+  class R {observePresentationTransfer(){}observePresentationPublication(){}}
+  const r=new R(),instance={},canvas={},layer={canvas,writeSeq:9};
+  const win={hwnd:10,wasm:instance,processId:7,_dxFrameLayer:layer};
+  const b={api:'glide',endpoint:{id:1,options:{api:'glide'}},workerEpoch:1,device:{worker:true},presenter:{layer,win,presents:1}};
+  const wine={renderer:r,instance,processId:7,hostCtx:{glideBridge:b}},root={Win98Renderer:R};
+  installInitializedObserver(root,()=>[{wine}]);const source={};
+  r.observePresentationTransfer(canvas,source,[0,0]);
+  if(fault==='epoch')b.workerEpoch++;
+  if(fault==='closed')b.endpoint.closed=true;
+  if(fault==='window')win.processId=8;
+  if(fault==='instance')win.wasm={};
+  if(fault==='layer')win._dxFrameLayer={};
+  if(fault==='closing')b.workerClosing={};
+  if(fault==='error')b.workerAsyncError=Error('fault');
+  if(fault==='ambiguous')wine.hostCtx.getGlGpsBridge=()=>({...b,api:'gl-gps'});
+  r.observePresentationPublication({source},1);
+  assert.equal(root.__nativeInitialized.receipts.length,fault?0:1,fault||'Glide initialized');
+ }
+});
