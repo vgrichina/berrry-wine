@@ -153,6 +153,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   const uopOptWanted = () => uopWanted() && UOP_OPT !== null;
   // --uop-xrange=LO:HI (hex): --uop-census exits into [LO,HI) count apart
   // (07d set_uop_xrange), e.g. a pacing busy-wait a window should leave out
+  // --uop-heads=LO:HI (hex): debug, main instance compiles only heads in
+  // [LO,HI) (07d set_uop_heads) -- bisect which program moves a batch stop.
+  const UOP_HEADS = (() => { const v = getArg('uop-heads', null); if (!v || v === 'true') return null;
+    const [lo, hi] = v.split(':').map(t => Number(t) >>> 0); return [lo, hi]; })();
   const UOP_XRANGE = (() => { const v = getArg('uop-xrange', null); if (!v || v === 'true') return null;
     const [lo, hi] = v.split(':').map(t => Number(t) >>> 0); return [lo, hi]; })();
   const UOP_RETRY_LADDER = hasFlag('no-uop-retry-ladder') ? 0
@@ -506,6 +510,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (UOP_RETRY_LADDER !== null && available('set_uop_retry_ladder')) set('set_uop_retry_ladder', UOP_RETRY_LADDER);
       if (uopOptWanted() && available('set_uop_opt')) set('set_uop_opt', UOP_OPT);
       if (UOP_XRANGE && available('set_uop_xrange')) set('set_uop_xrange', UOP_XRANGE[0], UOP_XRANGE[1]);
+      if (UOP_HEADS && available('set_uop_heads')) set('set_uop_heads', UOP_HEADS[0], UOP_HEADS[1]);
       if (aggrWanted() && available('set_aggressive_stack')) set('set_aggressive_stack', 1);
       for (const [setter, wanted] of WIDEN) if (wanted() && available(setter)) set(setter, 1);
       if (available('set_uop_trace_heads')) set('set_uop_trace_heads', traceWanted() ? 1 : 0);

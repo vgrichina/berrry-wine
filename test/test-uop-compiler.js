@@ -33,6 +33,12 @@ function asm(items) {
         pc += 5;
         continue;
       }
+      if (it.far && it.jmp) {
+        const r = t - (pc + 5);
+        out.push(0xE9, r & 0xFF, (r >>> 8) & 0xFF, (r >>> 16) & 0xFF, (r >>> 24) & 0xFF);
+        pc += 5;
+        continue;
+      }
       if (it.far) {
         const r = t - (pc + 6);
         out.push(0x0F, 0x80 | it.jcc, r & 0xFF, (r >>> 8) & 0xFF, (r >>> 16) & 0xFF, (r >>> 24) & 0xFF);
@@ -49,6 +55,7 @@ function asm(items) {
 const J = (cc, to) => ({ jcc: cc, to });
 const JMP = (to) => ({ jmp: true, to });
 const JFAR = (cc, to) => ({ jcc: cc, to, far: true });
+const JMPF = (to) => ({ jmp: true, to, far: true });
 const L = (label) => ({ label });
 const CALL = (to) => ({ call: true, to });
 const d32 = (v) => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
@@ -471,7 +478,43 @@ const CASES = [
     code: [L('l'), [0x8B, 0x06], CALL('f'), [0x43, 0x43], 0x47, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'), 0xC3,
            L('f'), [0xA8, 0x01], J(cc.Z, 'r'), [0x83, 0x04, 0x24, 0x02], L('r'), 0xC3],
   },
+  {
+    // Caesar III's RLE sprite row (c3.exe 0x40f715..0x40fa5c): a row loop
+    // (dec edx; jg) around a run loop whose head tests the pixels left and
+    // dispatches the run code through a compare chain; every run body jumps
+    // back to the run head. Stream from rleStream below. On the block clock
+    // threaded code folds each row into one RLE_RUN dispatch (07-decoder
+    // $try_emit_rle_run), so the head never gets hot there; on the branch
+    // clock the fold is off and every batch stop must match.
+    name: 'c3-rle-rows', regs: { edx: 24, ebp: 48, ebx: 16 }, head: 'row', mayStayCold: true,
+    setup: (mem, g2w, a) => rleStream(mem, g2w(a.buf), 24, 48),
+    code: [L('row'), [0x89, 0xE9],
+      L('h'), [0x83, 0xF9, 0x00], JFAR(cc.LE, 'eol'), [0x8A, 0x06], [0x3C, 0xFF], JFAR(cc.Z, 'skip'),
+      [0x3C, 0x01], JFAR(cc.Z, 'c1'), [0x3C, 0x02], JFAR(cc.Z, 'c2'), [0x3C, 0x03], JFAR(cc.Z, 'c2'),
+      [0x3C, 0x04], JFAR(cc.Z, 'c4'), [0x3C, 0x05], JFAR(cc.Z, 'c4'), JMPF('c4'),
+      L('c1'), [0x66, 0x8B, 0x46, 0x01], [0x66, 0x89, 0x07], [0x83, 0xC6, 0x03], [0x83, 0xC7, 0x02], [0x83, 0xE9, 0x01], JMPF('h'),
+      L('c2'), [0x8B, 0x46, 0x01], [0x89, 0x07], [0x83, 0xC6, 0x05], [0x83, 0xC7, 0x04], [0x83, 0xE9, 0x02], JMPF('h'),
+      L('skip'), [0x33, 0xC0], [0x8A, 0x46, 0x01], [0x03, 0xF8], [0x03, 0xF8], [0x83, 0xC6, 0x02], [0x2B, 0xC8], JMPF('h'),
+      L('c4'), [0x8B, 0x46, 0x01], [0x89, 0x07], [0x8B, 0x46, 0x05], [0x89, 0x47, 0x04], [0x83, 0xC6, 0x09], [0x83, 0xC7, 0x08],
+      [0x83, 0xE9, 0x04], JMPF('h'),
+      L('eol'), [0x03, 0xFB], 0x4A, JFAR(cc.G, 'row'), 0xC3],
+  },
 ];
+// The c3-rle-rows stream: per row, runs that add up to exactly W pixels --
+// 0xFF n (skip n), 1 (1 px), 2/3 (2 px), 4/5/other (4 px) -- from a fixed LCG.
+function rleStream(mem, at, rows, w) {
+  let x = 12345, p = at;
+  const rnd = (n) => { x = (x * 1103515245 + 12345) >>> 0; return (x >>> 16) % n; };
+  for (let r = 0; r < rows; r++) {
+    for (let left = w; left > 0;) {
+      const k = rnd(5);
+      if (k === 0) { const n = 1 + rnd(Math.min(5, left)); mem[p++] = 0xFF; mem[p++] = n; left -= n; }
+      else if (k === 1 || left < 2) { mem[p++] = 1; p += 2; left -= 1; }
+      else if (k === 2 || left < 4) { mem[p++] = 2 + rnd(2); p += 4; left -= 2; }
+      else { mem[p++] = 4 + rnd(3); p += 8; left -= 4; }
+    }
+  }
+}
 
 // ---- --uop-muldiv (07e kinds 25/26, 07d MULW/SETMULF/DIVW) ----
 // The flags a mul leaves are $set_flags_mul's record: CF=OF from the upper
@@ -1660,6 +1703,7 @@ function runCase(inst, c, a, codeAddr, mode) {
   e.set_esp(a.stackTop - (c.frame || 0));
   new DataView(e.memory.buffer).setUint32(g2w(a.stackTop), 0, true);
   e.set_eip(codeAddr);
+  if (process.env.UOP_STOPS && mode === 'off') console.log('labels', JSON.stringify([...bytes.labels].map(([k, v]) => [k, v.toString(16)])));
   const stops = [];
   let ok = false;
   for (let k = 0; k < 20000; k++) {

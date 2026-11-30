@@ -530,6 +530,17 @@
     (local $head i32) (local $lad i32) (local $dflt i32) (local $n i32)
     (local $i i32) (local $len i32) (local $tgt i32)
     (if (i32.eqz (global.get $rle_run_enabled)) (then (return (i32.const 0))))
+    ;; Not under the branch clock. A token is 2-3 executed branches plus one
+    ;; per ladder compare walked, and the unfolded row can run out of budget
+    ;; on any of them -- mid-ladder, with no instruction boundary the fold
+    ;; could stop at, and no unfolded copy of the nest in the thread to finish
+    ;; the token with. The fold billed a flat 3 a token and never stopped
+    ;; mid-row, so a batch's stop depended on whether the row ran here or in
+    ;; the uop tier (Caesar III 0x40f715: --no-uop vs uop left the trajectory
+    ;; at batch 787; the uop arena size moved it again). The uop tier runs
+    ;; this nest from the x86 with exact charges. test-uop-compiler
+    ;; c3-rle-rows.
+    (if (global.get $branch_clock) (then (return (i32.const 0))))
     (if (i32.or (global.get $code16) (global.get $d_addr16))
       (then (return (i32.const 0))))
     (if (global.get $d_seg) (then (return (i32.const 0))))

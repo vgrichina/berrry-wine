@@ -3450,9 +3450,21 @@
   ;; program address or 0; everything it wrote is data in $UOP_ARENA.
   ;; Answers 1 when the head's verdict is a settled "never" (a dead or poor
   ;; marker), which 07c turns into the page index's no-bump mark.
+  ;; --uop-heads=LO:HI (debug, main instance): compile only heads in
+  ;; [LO,HI); others stay threaded, asked again at each hot bump and never
+  ;; marked dead. Bisects "which program moves the branch clock". HI 0 = off.
+  (global $uop_dbg_lo (mut i32) (i32.const 0))
+  (global $uop_dbg_hi (mut i32) (i32.const 0))
+  (func (export "set_uop_heads") (param $lo i32) (param $hi i32)
+    (global.set $uop_dbg_lo (local.get $lo))
+    (global.set $uop_dbg_hi (local.get $hi)))
   (func $uop_try (param $eip i32) (result i32)
     (local $pc i32)
     (if (i32.ne (call $uop_map_get (local.get $eip)) (i32.const 0)) (then (return (i32.const 0))))
+    (if (global.get $uop_dbg_hi)
+      (then (if (i32.or (i32.lt_u (local.get $eip) (global.get $uop_dbg_lo))
+                        (i32.ge_u (local.get $eip) (global.get $uop_dbg_hi)))
+              (then (return (i32.const 1))))))
     (if (i32.ne (i32.and (global.get $uop_opt) (i32.const 1)) (i32.const 0))
       (then (if (i32.eq (i32.load (call $uop_decl_slot (local.get $eip))) (local.get $eip))
               (then (global.set $uop_opt_declhits (i32.add (global.get $uop_opt_declhits) (i32.const 1)))
