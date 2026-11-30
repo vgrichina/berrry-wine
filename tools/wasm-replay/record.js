@@ -51,6 +51,9 @@ const WasmSigs = require('./wasm-sigs.js');
 const L = require('./log-format.js');
 
 const CHUNK = 65536;
+const KNOWN_WRITERS = ['get_window_rect', 'fs_read_file_result', 'fs_seek_result', 'fs_create_file_result',
+  'fs_close_handle', 'wait_single', 'set_event', 'create_event', 'gpu_stream_kick'];
+const LIGHT = /^(get_|has_|wnd_lookup_|is_|svc_)/;
 
 function create(opts) {
   const { file, wasmBytes, memory } = opts;
@@ -59,9 +62,18 @@ function create(opts) {
   if (!PRESET[sync]) throw new Error(`wasm-replay: --replay-sync=${sync}?`);
   const syncExports = opts.syncExports || PRESET[sync][0];
   const syncImports = opts.syncImports || PRESET[sync][1];
-  const writers = new Set(opts.writers || []);
+  // KNOWN_WRITERS are always writers on top of opts.writers: the host imports
+  // calibrated (sync 'all') to write guest or emulator memory on gameplay
+  // routes. fs_close_handle clears a SYNC_TABLE slot (StarCraft), the event
+  // and wait imports update sync objects, gpu_stream_kick writes the GPS
+  // ring's consumer state (Spelunky Classic). Missing one fails the replay's
+  // final hash; naming an unused import costs nothing.
+  const writers = new Set([...KNOWN_WRITERS, ...(opts.writers || [])]);
   const heavy = new Set(opts.heavy || []);
-  const light = opts.light || /^(get_|has_|wnd_lookup_|is_)/;
+  // svc_ exports are the service-clock getters (svc_flush is called every
+  // block on some routes); scanning around each made recordings scan-bound
+  // (StarCraft: 165 scanned exports a batch, 24 s a batch).
+  const light = opts.light || LIGHT;
   const sigs = WasmSigs.parse(wasmBytes);
   const fd = fs.openSync(file, 'w');
   let buf = new Uint32Array(1 << 20), n = 0;

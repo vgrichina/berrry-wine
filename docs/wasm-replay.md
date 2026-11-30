@@ -64,7 +64,7 @@ scan is the whole cost of recording:
 |---|---|---|
 | `all` | every crossing | every crossing |
 | `exports` | all | `--replay-writers` only |
-| `heavy` (use this) | all except light getters (`--replay-light=REGEX`, default `^(get_\|has_\|wnd_lookup_\|is_)`) | `--replay-writers` only |
+| `heavy` (use this) | all except light getters (`--replay-light=REGEX`, default `^(get_\|has_\|wnd_lookup_\|is_\|svc_)`) | `--replay-writers` only |
 | `none` | – | – |
 
 `--replay-sync-exports=` and `--replay-sync-imports=` override either half.
@@ -73,6 +73,13 @@ scan is the whole cost of recording:
 `--replay-sync-imports=all`. Its `.json` lists `importsThatWrote`, and that list
 becomes `--replay-writers`. For Heroes II it is `get_window_rect`,
 `fs_read_file_result`, `fs_seek_result` and `fs_create_file_result`.
+
+The recorder always adds its known writers (`KNOWN_WRITERS` in
+`tools/wasm-replay/record.js`): those four plus `fs_close_handle`
+(CloseHandle clears a SYNC_TABLE slot; StarCraft), `wait_single`, `set_event`,
+`create_event`, and `gpu_stream_kick` (Spelunky Classic's GPS ring). The
+`svc_` getters are light by default: scanning around them made the StarCraft
+recording scan-bound (165 scanned exports a batch).
 
 Two failure modes were seen while building this, and both now fail loudly:
 
@@ -324,7 +331,8 @@ are counted in `looseMismatches` rather than failing the replay. This is
 safe because a replay feeds no export result into anything downstream.
 
 When the replay changes a setting or a build, the default list is
-`get_eip`, for this reason:
+`get_eip` (`get_eip,svc_flush` under `--cross-build`: the service-clock
+block ledger differs per build while the guest hash does not), for this reason:
 - While a thread is parked mid-block (msgwait), threaded code leaves `$eip`
   at the block entry, but the uop tier leaves it at the instruction itself.
 - A flush also re-runs every block cold.

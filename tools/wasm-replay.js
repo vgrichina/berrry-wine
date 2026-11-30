@@ -355,8 +355,10 @@ function settingsArg() {
 function replayOpts() {
   const set = settingsArg(), changed = set.length > 0 || flag('flush') || flag('cross-build');
   // --loose=a,b: exports whose results may differ (counted). Default, only
-  // when the replay changes a setting or build: get_eip (see replay-core.js).
-  const loose = (arg('loose', changed ? 'get_eip' : '') || '').split(',').filter(Boolean);
+  // when the replay changes a setting or build: get_eip (see replay-core.js);
+  // a --cross-build replay adds svc_flush, whose block ledger is per build
+  // (the guest hash still has to match).
+  const loose = (arg('loose', flag('cross-build') ? 'get_eip,svc_flush' : changed ? 'get_eip' : '') || '').split(',').filter(Boolean);
   return { set, flush: flag('flush'), hash: arg('hash', 'full'), crossBuild: flag('cross-build'), trailLen: +arg('trail', '16'), loose };
 }
 // cpurun (tools/wat-microbench/cpurun.c): process CPU of a shell or C replay
