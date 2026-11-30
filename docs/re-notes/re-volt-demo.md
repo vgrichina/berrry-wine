@@ -341,3 +341,27 @@ UNKNOWN gate also failed to stop 54 subsequent passive startup observations.
 Zero original input was sent. The scope is closed, with no runtime repair or
 original replay; authored D3DIM publication/discovery/closure controls are the
 next prerequisite, not another original based on this report alone.
+
+## Flip site and vsync (2026-11-27, branch gps/flip-vsync)
+
+- The present is at `0x42444c`–`0x424468`: `push 8` (DDFLIP_NOVSYNC), `push 0`,
+  `call [ecx+0x2c]` (IDirectDrawSurface::Flip). The byte at `[0x49457c]`
+  (fullscreen) gates the call.
+- If the result is `0x8876021C` (DDERR_WASSTILLDRAWING), the code jumps straight
+  back to the Flip. That is a busy retry with no DDFLIP_WAIT.
+- Both the main thread and the loader thread (T2, entry `0x444800`) flip through
+  this site. T2 presents the loading screen.
+- Re-Volt passes NOVSYNC on every Flip. Our driver does not report
+  DDCAPS2_FLIPNOVSYNC, so the flag is ignored and each flip waits for the next
+  vertical blank (`$flip_frame_end`).
+- The retry loop gets one WASSTILLDRAWING answer per pending flip. The next
+  retry of the same flip parks until the blank (`$flip_gate`, the spin park).
+- Headless on the service clock, T2 rarely meets a pending flip: each loading
+  frame costs more than one 1/60 s period of guest time. In a 55 s run, T2 made
+  10507 flips with 0 parks, and main made 167 spin parks.
+- The pacing applies in the browser, where the clock is real time. That case was
+  finding R1 in `docs/gpu-stream-v2-migration.md`: about 715 presents/s while
+  loading.
+- `--flip-caps=novsync` (run.js) reports the cap. NOVSYNC is then honoured and
+  the old unpaced behaviour returns. `--no-flip-vsync` turns the whole model
+  off.

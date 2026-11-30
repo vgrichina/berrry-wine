@@ -712,10 +712,19 @@ const VBLANK = {
   waits: 0,
   guestMsAdded: 0,
 };
-// --flip-vsync: make IDirectDrawSurface::Flip block to the next vblank the way
-// real hardware does, instead of returning immediately. Off by default — see
-// $dx_flip_vsync in src/01-header.wat.
-const FLIP_VSYNC = hasFlag('flip-vsync');
+// IDirectDrawSurface::Flip is vsync'd by default, as on Win98 hardware: a flip
+// is pending until the next vblank of the guest-clock grid, and a Flip, Lock or
+// Blt that has to wait for it parks on yield 13 (charged below like a
+// WaitForVerticalBlank) or gets DDERR_WASSTILLDRAWING -- see $dx_flip_vsync in
+// src/01-header.wat. --no-flip-vsync is the A/B arm: the old unpaced Flip.
+// --flip-vsync is accepted and is the default.
+const FLIP_VSYNC = hasFlag('no-flip-vsync') ? 0 : 1;
+// --flip-caps=interval,novsync: report DDCAPS2_FLIPINTERVAL / DDCAPS2_FLIPNOVSYNC
+// from GetCaps, and so honour DDFLIP_INTERVALn / DDFLIP_NOVSYNC, like a DX6
+// driver that implements them. Default none: the flags are ignored, as a driver
+// without those caps ignores them ($dx_flip_caps).
+const FLIP_CAPS = String(getArg('flip-caps', '')).split(',').reduce((m, w) =>
+  m | (w === 'interval' ? 0x00200000 : w === 'novsync' ? 0x00400000 : 0), 0);
 // --present-cap=N: pace explicit frame ends (Flip, full-surface blits to the
 // primary, D3D Present, SwapBuffers) to at most N per GUEST second -- the
 // browser's per-app presentCap, here on the batch clock. Off by default so a
@@ -6002,7 +6011,8 @@ async function main() {
   // A guest thread's API log feeds only --trace-api/--trace-api-counts, which
   // keep it on (apiLogOff), so a quiet run silences it on every instance.
   if (apiLogOff) inheritWasm('set_api_log', 0);
-  if (FLIP_VSYNC) inheritWasm('set_flip_vsync', 1);
+  if (!FLIP_VSYNC) inheritWasm('set_flip_vsync', 0);
+  if (FLIP_CAPS) inheritWasm('set_flip_caps', FLIP_CAPS);
   if (PRESENT_CAP) inheritWasm('set_present_cap', PRESENT_CAP);
   inheritWasm('set_present_pace_mode', PRESENT_PACE_MODE);
   // A { seg, off } step is a Win16 task's, and a Win16 task has no guest
@@ -7199,7 +7209,8 @@ async function main() {
   if (TRACE_WIN16) await mainOwner.optionalCall('set_win16_trace', 1);
   await experiments.applyMainOwned(mainOwner, { copySuperops: COPY_SUPEROPS, ctx });
   if (apiLogOff) await mainOwner.optionalCall('set_api_log', 0);
-  if (FLIP_VSYNC) await mainOwner.optionalCall('set_flip_vsync', 1);
+  if (!FLIP_VSYNC) await mainOwner.optionalCall('set_flip_vsync', 0);
+  if (FLIP_CAPS) await mainOwner.optionalCall('set_flip_caps', FLIP_CAPS);
   if (PRESENT_CAP) await mainOwner.optionalCall('set_present_cap', PRESENT_CAP);
   await mainOwner.optionalCall('set_present_pace_mode', PRESENT_PACE_MODE);
   // --trace-win16 prints where the loader placed each task segment, so a
@@ -12679,6 +12690,32 @@ if (VERBOSE) {
     }
   }
 
+  {
+    // The vsync'd Flip census (get_flip_vsync_stat): per instance, so the
+    // main instance plus every cooperative guest thread (not --threads Workers).
+    const ex = instance && instance.exports;
+    if (ex && ex.get_flip_vsync_stat) {
+      const read = e => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => e.get_flip_vsync_stat(i) >>> 0);
+      const st = read(ex);
+      const perThread = [];
+      if (threadManager && threadManager.threads) {
+        for (const [, t] of threadManager.threads) {
+          const te = t.instance && t.instance.exports;
+          if (!te || !te.get_flip_vsync_stat) continue;
+          const ts = read(te);
+          if (ts.some(Boolean)) perThread.push(`T${t.tid} flips=${ts[0]} novsync=${ts[1]} parks=${ts[2]} stilldrawing=${ts[3]} spin=${ts[9]}`);
+          ts.forEach((v, i) => { st[i] += v; });
+        }
+      }
+      if (st.some(Boolean) || !FLIP_VSYNC) {
+        console.log(`\n[flip-vsync] ${FLIP_VSYNC ? 'on' : 'OFF'}: ${st[0]} vsync'd flips, ${st[1]} passed NOVSYNC`
+          + ` (${st[8]} honoured), ${st[2]} parks (flip ${st[4]}, lock ${st[5]}, blt ${st[6]}, spin ${st[9]}),`
+          + ` ${st[3]} WASSTILLDRAWING,`
+          + ` ${st[7]} frame ends left uncapped`
+          + (perThread.length ? ` — ${perThread.join(', ')}` : ''));
+      }
+    }
+  }
   if (VBLANK.waits > 0) {
     console.log(`\n[vblank] ${VBLANK.waits} vertical-blank waits`
       + ` -> ${VBLANK.guestMsAdded}ms of guest time charged`

@@ -31,6 +31,16 @@ manual count 242 -> 241. The pixel-shader regression covers binding, invalid
 and deleted handles, captured state, constants, and final device cleanup;
 the WebGL test renders retained IR created through the D3D8 entry points.
 
+2026-11-27: `IDirectDrawSurface::GetFlipStatus` used to answer DD_OK to
+every call. It now reports the vsync'd flip's real pending state:
+
+- DDGFS_ISFLIPDONE (2) and DDGFS_CANFLIP (1) return DDERR_WASSTILLDRAWING until
+  the flip's vertical blank;
+- any other dwFlags returns DDERR_INVALIDPARAMS.
+
+The quiet inventory goes 230 -> 229; nothing was added. Test:
+`test/test-flip-vsync.js`.
+
 The build gate in `tools/check-silent-stubs.js` rejects additions or mutations
 to straight-line handlers that cannot delegate work, publish output, branch, or
 fail loudly. Its executable source intentionally contains only the classifier,

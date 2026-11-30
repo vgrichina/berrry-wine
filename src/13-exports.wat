@@ -2606,8 +2606,39 @@
     (call $present_set_pace_mode (local.get $mode)))
   (func (export "get_present_smooth_delay_us") (result i32)
     (global.get $present_smooth_delay_us))
+  ;; Vsync'd Flip ($dx_flip_vsync, on by default; 0 = the old unpaced Flip,
+  ;; the A/B arm). Per instance, so a host sets it on every thread instance.
+  ;; Turning it off also drops a flip still pending.
   (func (export "set_flip_vsync") (param $on i32)
-    (global.set $dx_flip_vsync (i32.ne (local.get $on) (i32.const 0))))
+    (global.set $dx_flip_vsync (i32.ne (local.get $on) (i32.const 0)))
+    (if (i32.eqz (local.get $on)) (then (global.set $flip_pending (i32.const 0)))))
+  (func (export "get_flip_vsync") (result i32) (global.get $dx_flip_vsync))
+  ;; DDCAPS2_FLIPINTERVAL (0x200000) / DDCAPS2_FLIPNOVSYNC (0x400000): what
+  ;; GetCaps reports and therefore which Flip flags are honoured.
+  (func (export "set_flip_caps") (param $caps i32)
+    (global.set $dx_flip_caps (i32.and (local.get $caps) (i32.const 0x00600000))))
+  ;; The census in src/01-header.wat ($flip_stat_*): 0 queued, 1 NOVSYNC
+  ;; passed, 2 parks, 3 DDERR_WASSTILLDRAWING, 4 Flip parks, 5 Lock parks,
+  ;; 6 Blt/BltFast parks, 7 frame ends the present cap left to the vsync,
+  ;; 8 NOVSYNC honoured, 9 spin parks.
+  (func (export "get_flip_vsync_stat") (param $i i32) (result i32)
+    (block $d (block $9 (block $8 (block $7 (block $6 (block $5 (block $4 (block $3 (block $2 (block $1 (block $0
+      (br_table $0 $1 $2 $3 $4 $5 $6 $7 $8 $9 $d (local.get $i)))
+      (return (global.get $flip_stat_queued)))
+      (return (global.get $flip_stat_novsync)))
+      (return (global.get $flip_stat_parks)))
+      (return (global.get $flip_stat_stilldrawing)))
+      (return (global.get $flip_stat_flip_parks)))
+      (return (global.get $flip_stat_lock_parks)))
+      (return (global.get $flip_stat_blt_parks)))
+      (return (global.get $flip_stat_uncapped)))
+      (return (global.get $flip_stat_novsync_honoured)))
+      (return (global.get $flip_stat_spin_parks)))
+    (i32.const 0))
+  ;; Test seams: is a flip pending (without retiring it), and its deadline.
+  (func (export "test_flip_pending") (result i32) (global.get $flip_pending))
+  (func (export "test_flip_pending_due_ms") (result i32) (global.get $flip_pending_due_ms))
+  (func (export "test_flip_pending_from") (result i32) (global.get $flip_pending_from))
   ;; Unit-test seams for the model itself: both are pure functions of a guest
   ;; millisecond, so they can be checked without running a guest at all.
   (func (export "test_vblank_next_boundary") (param $now i32) (result i32)
@@ -2617,6 +2648,7 @@
   (func (export "test_vblank_in_blank") (param $now i32) (result i32)
     (call $vblank_in_blank (local.get $now)))
   (func (export "test_vblank_reset")
+    (global.set $flip_pending (i32.const 0))
     (global.set $vblank_wait_active (i32.const 0))
     (global.set $vblank_host_driven (i32.const 0))
     (global.set $vblank_counter (i32.const 0))
