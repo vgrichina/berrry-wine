@@ -377,6 +377,15 @@
     (if (result i32) (local.get $v) (then (local.get $v)) (else (call $gdi_desktop_bpp))))
   (func $dx_display_mode_get (result i32)
     (i32.atomic.load offset=12 (global.get $DX_PROCESS_STATE)))
+  ;; Current geometry is distinct from the retained last explicit request.
+  ;; Exclusive cooperative level survives RestoreDisplayMode; it does not
+  ;; keep that request active. Read the host pair once to avoid mixed sizes
+  ;; if the desktop changes between separate width and height queries.
+  (func $dx_current_display_size (result i32)
+    (if (call $dx_display_mode_get)
+      (then (return (i32.or (call $dx_display_w_get)
+        (i32.shl (call $dx_display_h_get) (i32.const 16))))))
+    (call $host_get_screen_size))
   (func $dx_coop_hwnd_get (result i32)
     (i32.atomic.load offset=16 (global.get $DX_PROCESS_STATE)))
   (func $dx_exclusive_get (result i32)
@@ -2942,7 +2951,7 @@
     (local $back_obj i32) (local $back_entry i32) (local $vidmem_bytes i32)
     (local $back_count i32) (local $back_index i32) (local $prev_entry i32)
     (local $back_flags i32) (local $back_bytes i32) (local $chain_hr i32) (local $caps2 i32)
-    (local $keys i32) (local $key_mask i32)
+    (local $keys i32) (local $key_mask i32) (local $display_size i32)
     ;; Native v4/v7 descriptors must not silently discard extended caps.
     ;; Cube/storage semantics are a subsequent implementation slice.
     (if (i32.eq (call $dx_native_desc_size (local.get $arg0)) (i32.const 124)) (then
@@ -3031,18 +3040,9 @@
     ;; Determine surface dimensions
     (if (i32.and (local.get $caps) (i32.const 0x200)) ;; PRIMARY
       (then
-        (local.set $w (call $dx_display_w_get))
-        (local.set $h (call $dx_display_h_get))
-        ;; A windowed (non-exclusive) primary with no display mode selected
-        ;; is the desktop itself, so it is as large as the screen metrics say.
-        ;; Sized 640x480 on a larger desktop, a windowed D3D app's Blt to its
-        ;; client rect in screen coordinates was cut at x=640/y=480 (Deus Ex
-        ;; D3DDrv: grey strips along the right and bottom of the viewport).
-        (if (i32.and (i32.eqz (call $dx_display_mode_get))
-                     (i32.eqz (call $dx_exclusive_get)))
-          (then
-            (local.set $w (call $screen_metric_w))
-            (local.set $h (call $screen_metric_h))))
+        (local.set $display_size (call $dx_current_display_size))
+        (local.set $w (i32.and (local.get $display_size) (i32.const 0xFFFF)))
+        (local.set $h (i32.shr_u (local.get $display_size) (i32.const 16)))
         (local.set $bpp (call $gdi_display_bpp))
         (local.set $flags (i32.const 1))) ;; flag=primary
       (else
@@ -4472,7 +4472,7 @@
 
   ;; GetDisplayMode(this, lpDDSD) — return current display mode
   (func $handle_IDirectDraw_GetDisplayMode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $w i32) (local $h i32)
+    (local $wa i32) (local $w i32) (local $h i32) (local $display_size i32)
     (if (i32.eqz (call $dx_surface_desc_valid (local.get $arg0) (local.get $arg1))) (then
       (i32.store (global.get $reg_base) (i32.const 0x80070057))
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
@@ -4480,8 +4480,9 @@
     ;; Like GDI screen metrics and a windowed primary, this query describes
     ;; the active display, not the remembered last SetDisplayMode request.
     ;; RestoreDisplayMode retains that request for repeated-mode suppression.
-    (local.set $w (call $screen_metric_w))
-    (local.set $h (call $screen_metric_h))
+    (local.set $display_size (call $dx_current_display_size))
+    (local.set $w (i32.and (local.get $display_size) (i32.const 0xFFFF)))
+    (local.set $h (i32.shr_u (local.get $display_size) (i32.const 16)))
     (local.set $wa (call $g2w (local.get $arg1)))
     (call $zero_memory (local.get $wa) (call $dx_native_desc_size (local.get $arg0)))
     (i32.store (local.get $wa) (call $dx_native_desc_size (local.get $arg0)))
@@ -12381,9 +12382,12 @@
                                      (global.get $DIDEV_AXIS_ABSOLUTE)) (i32.const 0)))
     (local.set $ax (global.get $di_mouse_data_abs_x))
     (local.set $ay (global.get $di_mouse_data_abs_y))
+    ;; Reject unknown flags before collecting input: treating them as a read
+    ;; would remove records and acknowledge keyboard overflow on a failed call.
     (if (i32.or
-          (i32.eqz (local.get $arg3))
-          (i32.lt_u (local.get $arg1) (i32.const 16)))
+          (i32.ne (i32.and (local.get $arg4) (i32.const -2)) (i32.const 0))
+          (i32.or (i32.eqz (local.get $arg3))
+                  (i32.lt_u (local.get $arg1) (i32.const 16))))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x80070057)) ;; DIERR_INVALIDPARAM
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))

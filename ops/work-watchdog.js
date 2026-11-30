@@ -126,6 +126,36 @@ async function inboxNudges({root,config,terminals,state,save,request,dir,queue=q
     fs.appendFileSync(path.join(dir,'events.jsonl'),JSON.stringify({at:new Date(now).toISOString(),terminalId:terminal.id,telegramInbox:consumer.agent,...record})+'\n');
   }
 }
+// Box health alert. Telegram keeps receiving when tmux, the coordinator and workers are gone
+// (global OOM from /dev/shm 2026-11-21 and 2026-11-27; full disk 2026-11-14 and 2026-11-19),
+// so the owner only noticed by silence. Message the owner directly, once per cooldown.
+function healthProblems({rootFreeBytes,shmUsedPct,tmuxAlive},cfg={}){
+  const p=[];
+  if(rootFreeBytes<(cfg.minRootFreeGB??3)*2**30)p.push(`/ has ${(rootFreeBytes/2**30).toFixed(1)} GB free`);
+  if(shmUsedPct>(cfg.maxShmPct??60))p.push(`/dev/shm is ${shmUsedPct}% full (RAM tmpfs, OOM risk)`);
+  if(!tmuxAlive)p.push('coordinator tmux session is gone');
+  return p;
+}
+function healthDecision(problems,previous={},now=Date.now(),cooldownMs=3600000){
+  if(!problems.length)return {send:false,record:{}};
+  const send=!previous.lastAlertAt||now-previous.lastAlertAt>=cooldownMs;
+  return {send,record:{problems,lastAlertAt:send?now:previous.lastAlertAt}};
+}
+async function probeHealth(session){
+  const st=p=>{const s=fs.statfsSync(p);return {free:s.bavail*s.bsize,used:Math.round(100-100*s.bavail/s.blocks)};};
+  let tmuxAlive=true;
+  if(session)try{await execFile('tmux',['has-session','-t',session],{timeout:5000});}catch{tmuxAlive=false;}
+  return {rootFreeBytes:st('/').free,shmUsedPct:fs.existsSync('/dev/shm')?st('/dev/shm').used:0,tmuxAlive};
+}
+async function checkHealth({root,config,state}){
+  const cfg=config.healthAlert||{};if(cfg.enabled===false)return;
+  try{
+    const session=(JSON.parse(fs.readFileSync(path.join(root,'ops/terminals.json'),'utf8')).terminals||[]).find(t=>t.id===config.dispatcher)?.session;
+    // Record in memory before sending: state.json may not be writable on a full disk.
+    const h=healthDecision(healthProblems(await probeHealth(session),cfg),state.health,Date.now(),cfg.cooldownMs);state.health=h.record;
+    if(h.send)await execFile(process.execPath,[path.join(root,'ops/telegram-send.js'),'Boat health alert: '+h.record.problems.join('; ')+'. Agents may be stalled or dead.'],{cwd:root,timeout:45000});
+  }catch(e){state.health={...state.health,error:e.message};}
+}
 async function run({root=path.resolve(__dirname,'..'),base=process.env.OPS_URL||'http://127.0.0.1:8098'}={}) {
   const dir=path.join(root,'scratch/work-watchdog');fs.mkdirSync(dir,{recursive:true});
   const lock=path.join(dir,'lock');
@@ -144,6 +174,7 @@ async function run({root=path.resolve(__dirname,'..'),base=process.env.OPS_URL||
   try{while(!stopping){
     try{
       const config={...read(path.join(root,'ops/work-watchdog.json'),{enabled:false}),...read(path.join(dir,'control.json'),{})};
+      await checkHealth({root,config,state});
       const [snapshot,terminals]=await Promise.all([request('/api/state'),request('/api/work-status')]);
       if(!snapshot.generatedAt || Date.now()-Date.parse(snapshot.generatedAt)>120000)throw Error('Stale dashboard snapshot');
       const watched=terminals.filter(t=>(config.terminals||[]).includes(t.id));
@@ -185,4 +216,4 @@ async function run({root=path.resolve(__dirname,'..'),base=process.env.OPS_URL||
   }}finally{fs.rmSync(lock,{recursive:true,force:true});}
 }
 if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1;});
-module.exports={eligible,decide,message,unassigned,dispatch,dispatchMessage,inboxNudges,queueCodexInbox,goalStallDecision};
+module.exports={eligible,decide,message,unassigned,dispatch,dispatchMessage,inboxNudges,queueCodexInbox,goalStallDecision,healthProblems,healthDecision};

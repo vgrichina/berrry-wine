@@ -743,6 +743,110 @@
         (local.get $endx) (local.get $endy))))
     (i32.const 1))
 
+  ;; Ordinary radio masks in a bitmap memory DC. Reuse the checked coordinate
+  ;; mapping, without changing selected objects or DC drawing attributes.
+  (func $drawframecontrol_radio (param $hdc i32) (param $rc i32)
+        (param $checked i32) (result i32)
+    (local $dc i32) (local $desc i32) (local $left i32) (local $top i32)
+    (local $right i32) (local $bottom i32) (local $x0 i32) (local $y0 i32)
+    (local $x1 i32) (local $y1 i32) (local $swap i32) (local $x i32) (local $y i32)
+    (local $endx i32) (local $endy i32) (local $w i32) (local $h i32)
+    (local $gx i32) (local $gy i32) (local $radius2 i32) (local $black i32) (local $wrote i32)
+    (local $a i64) (local $b i64) (local $c i64) (local $d i64)
+    (if (i32.eqz (local.get $rc)) (then (return (i32.const 0))))
+    (local.set $dc (call $gdi_dc_state_entry (local.get $hdc) (i32.const 0)))
+    (if (i32.eqz (local.get $dc)) (then (return (i32.const 0))))
+    (if (i32.or (i32.ne (load.field.memarg GdiDcState window_binding (local.get $dc)) (i32.const 0))
+          (i32.eqz (call $gdi_dc_bitmap_record (local.get $hdc))))
+      (then (return (i32.const 0))))
+    (local.set $left (call $gl32 (local.get $rc)))
+    (local.set $top (call $gl32 (i32.add (local.get $rc) (i32.const 4))))
+    (local.set $right (call $gl32 (i32.add (local.get $rc) (i32.const 8))))
+    (local.set $bottom (call $gl32 (i32.add (local.get $rc) (i32.const 12))))
+    (if (i32.or (i32.ge_s (local.get $left) (local.get $right))
+          (i32.ge_s (local.get $top) (local.get $bottom)))
+      (then (return (i32.const 0))))
+    (local.set $desc (global.get $GDI_LINE_DESC))
+    (if (i32.eqz (call $gdi_surface_descriptor (local.get $hdc) (local.get $desc)))
+      (then (return (i32.const 0))))
+    ;; Use the bitmap validator, which includes monochrome mask storage.
+    (if (i32.eqz (call $gdi_raster_surface_valid (local.get $desc)))
+      (then (return (i32.const 0))))
+    (if (i32.or (i32.or (i32.eqz (i32.load offset=40 (local.get $desc)))
+                       (i32.eqz (i32.load offset=44 (local.get $desc))))
+          (i32.or (i32.eqz (i32.load offset=56 (local.get $desc)))
+                  (i32.eqz (i32.load offset=60 (local.get $desc)))))
+      (then (return (i32.const 0))))
+    (local.set $a (call $drawframecontrol_checkbox_coord (local.get $left)
+      (i32.load offset=32 (local.get $desc)) (i32.load offset=40 (local.get $desc))
+      (i32.load offset=48 (local.get $desc)) (i32.load offset=56 (local.get $desc))))
+    (local.set $b (call $drawframecontrol_checkbox_coord (local.get $top)
+      (i32.load offset=36 (local.get $desc)) (i32.load offset=44 (local.get $desc))
+      (i32.load offset=52 (local.get $desc)) (i32.load offset=60 (local.get $desc))))
+    (local.set $c (call $drawframecontrol_checkbox_coord (local.get $right)
+      (i32.load offset=32 (local.get $desc)) (i32.load offset=40 (local.get $desc))
+      (i32.load offset=48 (local.get $desc)) (i32.load offset=56 (local.get $desc))))
+    (local.set $d (call $drawframecontrol_checkbox_coord (local.get $bottom)
+      (i32.load offset=36 (local.get $desc)) (i32.load offset=44 (local.get $desc))
+      (i32.load offset=52 (local.get $desc)) (i32.load offset=60 (local.get $desc))))
+    (if (i32.or
+          (i32.or (i64.lt_s (local.get $a) (i64.const -2147483648)) (i64.gt_s (local.get $a) (i64.const 2147483647)))
+          (i32.or
+            (i32.or (i64.lt_s (local.get $b) (i64.const -2147483648)) (i64.gt_s (local.get $b) (i64.const 2147483647)))
+            (i32.or
+              (i32.or (i64.lt_s (local.get $c) (i64.const -2147483648)) (i64.gt_s (local.get $c) (i64.const 2147483647)))
+              (i32.or (i64.lt_s (local.get $d) (i64.const -2147483648)) (i64.gt_s (local.get $d) (i64.const 2147483647))))))
+      (then (return (i32.const 0))))
+    (local.set $x0 (i32.wrap_i64 (local.get $a))) (local.set $y0 (i32.wrap_i64 (local.get $b)))
+    (local.set $x1 (i32.wrap_i64 (local.get $c))) (local.set $y1 (i32.wrap_i64 (local.get $d)))
+    (if (i32.gt_s (local.get $x0) (local.get $x1))
+      (then (local.set $swap (local.get $x0)) (local.set $x0 (local.get $x1)) (local.set $x1 (local.get $swap))))
+    (if (i32.gt_s (local.get $y0) (local.get $y1))
+      (then (local.set $swap (local.get $y0)) (local.set $y0 (local.get $y1)) (local.set $y1 (local.get $swap))))
+    (local.set $w (i32.sub (local.get $x1) (local.get $x0)))
+    (local.set $h (i32.sub (local.get $y1) (local.get $y0)))
+    (if (i32.or (i32.lt_s (local.get $w) (i32.const 0)) (i32.lt_s (local.get $h) (i32.const 0)))
+      (then (return (i32.const 0))))
+    ;; Bound iteration to actual bitmap storage, even for enormous/offscreen RECTs.
+    (local.set $endx (select (local.get $x1) (i32.load offset=4 (local.get $desc))
+      (i32.lt_s (local.get $x1) (i32.load offset=4 (local.get $desc)))))
+    (local.set $endy (select (local.get $y1) (i32.load offset=8 (local.get $desc))
+      (i32.lt_s (local.get $y1) (i32.load offset=8 (local.get $desc)))))
+    (local.set $y (select (local.get $y0) (i32.const 0) (i32.gt_s (local.get $y0) (i32.const 0))))
+    (block $done (loop $rows
+      (br_if $done (i32.ge_s (local.get $y) (local.get $endy)))
+      (local.set $x (select (local.get $x0) (i32.const 0) (i32.gt_s (local.get $x0) (i32.const 0))))
+      (block $row_done (loop $pixels
+        (br_if $row_done (i32.ge_s (local.get $x) (local.get $endx)))
+        ;; Pixel centers in a bounded unit ellipse: no products of large RECT spans.
+        ;; The ring and centered dot deliberately approximate classic radio masks.
+        (local.set $gx (i32.sub (i32.wrap_i64 (i64.div_u
+          (i64.mul (i64.add (i64.mul (i64.extend_i32_u
+            (i32.sub (local.get $x) (local.get $x0))) (i64.const 2)) (i64.const 1)) (i64.const 1024))
+          (i64.extend_i32_u (local.get $w)))) (i32.const 1024)))
+        (local.set $gy (i32.sub (i32.wrap_i64 (i64.div_u
+          (i64.mul (i64.add (i64.mul (i64.extend_i32_u
+            (i32.sub (local.get $y) (local.get $y0))) (i64.const 2)) (i64.const 1)) (i64.const 1024))
+          (i64.extend_i32_u (local.get $h)))) (i32.const 1024)))
+        (local.set $radius2 (i32.add (i32.mul (local.get $gx) (local.get $gx))
+          (i32.mul (local.get $gy) (local.get $gy))))
+        (local.set $black (i32.or
+          (i32.and (i32.le_u (local.get $radius2) (i32.const 1048576))
+            (i32.ge_u (local.get $radius2) (i32.const 589824)))
+          (i32.and (i32.ne (local.get $checked) (i32.const 0))
+            (i32.le_u (local.get $radius2) (i32.const 147456)))))
+        (local.set $wrote (i32.or (local.get $wrote)
+          (call $gdi_shape_put_pixel (local.get $hdc) (local.get $desc)
+            (local.get $x) (local.get $y) (select (i32.const 0) (i32.const 0xFFFFFF) (local.get $black)) (i32.const 13))))
+        (local.set $x (i32.add (local.get $x) (i32.const 1))) (br $pixels)))
+      (local.set $y (i32.add (local.get $y) (i32.const 1))) (br $rows)))
+    (if (local.get $wrote)
+      (then (call $gdi_geometry_present (local.get $hdc) (local.get $desc)
+        (select (local.get $x0) (i32.const 0) (i32.gt_s (local.get $x0) (i32.const 0)))
+        (select (local.get $y0) (i32.const 0) (i32.gt_s (local.get $y0) (i32.const 0)))
+        (local.get $endx) (local.get $endy))))
+    (i32.const 1))
+
   ;; 950: DrawFrameControl(hdc, lprc, uType, uState) — 4 args stdcall
   (func $handle_DrawFrameControl (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $rc i32) (local $desc i32)
@@ -751,6 +855,13 @@
       (then
         (i32.store offset=0 (global.get $reg_base) (call $drawframecontrol_checkbox
           (local.get $arg0) (local.get $arg1) (local.get $arg3)))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))
+    (if (i32.and (i32.eq (local.get $arg2) (i32.const 4))
+          (i32.eq (i32.and (local.get $arg3) (i32.const -1025)) (i32.const 4)))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (call $drawframecontrol_radio
+          (local.get $arg0) (local.get $arg1) (i32.and (local.get $arg3) (i32.const 1024))))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (return)))
     ;; Preserve the existing raised-edge fallback for every other type/flag.
