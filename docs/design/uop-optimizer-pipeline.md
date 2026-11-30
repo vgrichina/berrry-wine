@@ -1560,3 +1560,112 @@ The census bounds what KCALL could save on Spelunky. Program exits at dfold are 
 - **`0x60ffff` is the candidate** for the next default. It is exact everywhere measured. It is a resolved win on Spelunky Classic (−3.9%) and StarCraft (−1.6%, 5 of 6 rounds), and inside the band on Heroes II and Spelunky HD.
 - **Before flipping it,** confirm GM steps/s in a quiet headful Threads browser run.
 - **`0x200000` without `0x400000` must never ship.**
+
+### 10.14 spel-compiler: M2 store forwarding and the inline TLB (branch `opt/spel-compiler`, 2026-11-30)
+
+Branch `opt/spel-compiler`, base `08df74b48` (bench/more-apps). Two new bits,
+both default off; `set_uop_opt` now takes `0x7FFFFFFF` (`0x800000` stays
+KCALL's). Mask 0 is byte-identical to the base (`test-uop-opt-identity`
+against the base module). Evidence: `scratch/runs/20261130-spel-compiler/`.
+
+| Bit | Piece | What it does |
+|---|---|---|
+| `0x1000000` | M2 | Extends M1 (`0x1000`). A 32-bit store of a full register leaves an M1 entry keyed by the bytes it wrote, so a later load of the same bytes is a MOV from that register (killed by the same rules: any aliasing store, a write to base, index or holder). And a block whose every in-region edge comes from one earlier block starts with that block's exit table instead of an empty one (`$uc_m1_carry`: a 16-slot snapshot ring in `$UOP_CSCRATCH`'s free tail; nothing is carried after a call, RET or table jump). |
+| `0x2000000` | TLB | `$uop_reguard_wide` records each 64 KB block it proves as `{base\|1, delta, rw, epoch}` in a 16-entry table per arena (windows area `+0x2E00`). On a window miss, `$uop_fast` looks the address up inline; on a hit with the current `$UOP_WIN_EPOCH` it installs `{block, 0x10000, delta}` in the access's window slot and retries the op, without leaving to `$uop_run`. Still call-free; skipped under the write census and for an access that would cross the block. |
+
+**Census** (Spelunky Classic, classic route, branch clock, `0x6ffdb7` vs
+`0x36ffdb7`, gameplay window 29600–31000):
+
+- Re-guards: whole run to 29600 **159.8M → 13.9M** (146.0M TLB hits);
+  in the window 1.65M → 0.45M (1.20M hits). `$uop_run` service calls
+  in the window 3.09M → 1.89M. Identical blocks (79,244,020) and API count.
+- M2: M1 sites 260 → 1162, 572 store forwards, 8295 block labels that
+  started with a carried table (static counts per compile).
+
+**Items not built, and why** (census numbers from the same route):
+
+- *IAT thunk folding.* A call to an API thunk always exits the program; in the
+  gameplay window `call [abs] → api` is 0.00% of block entries and
+  `jmp [abs] → api` 0.01% (`tools/call-form-weighted.js`). No ceiling.
+- *4-entry PIC.* The existing EXITC/EXITI site cache took 57.8M hits for
+  36.5K fills over the whole run; a miss still chains through the map.
+  Guest indirect calls are 0.48% of block entries (polymorphic `call ebx`
+  0.23%). A wider cache can save at most the 36.5K map lookups.
+- *KCALL.* Program exits at the Delphi fold are 0.24M per whole run under
+  call chaining (§10.12), and it still needs the fold split into a callable
+  status function.
+- *PUSHN/POPN.* In the window, push/pop are 27.9% of x86 instructions, 72%
+  of pushes and 91% of pops in runs ≥2 (`tools/stack-shape-census.js`), but
+  coalescing saves only the ESP adds (≤ ~10M simple ops per 1400 batches, an
+  estimated ≤0.5%), and a deopt inside a coalesced run would need the
+  pending ESP delta in every stub.
+- *Trace inlining / hot leaf functions.* `0x400000`'s trace floor of 3
+  already compiles RET-holding leaf traces. In the window there are 0.97M
+  call exits, 0.37M of them chained; the 0.61M without a program at the
+  callee are declined heads (head-unsupported 71 sites) or code that never
+  gets hot. A per-target census comes first.
+- *MCOPY16 / LStrAsg.* Delphi LStrAsg runs native 237 / fallback 337 times
+  per whole run. MCOPY run counts in the window were not censused; not built.
+- *Cross-block dead flags.* Already covered by C3 (`0x40000`, edge-placed
+  records): 65K fused records, 1.9K edge records.
+
+**Exactness** (branch clock, `--trace-api-counts` histogram digest, API
+count, batches, end-PNG sha). On the spc-bench boat box, the masks were
+base@0, branch@0, `0x6ffdb7` (base and branch), `0x1000000`, `0x2000000`, and
+XC plus `0x1000000`, `0x2000000` and `0x3000000`. All of them agree on
+spelunky_classic, Spelunky Classic HD and castle_gm5. Every timing arm
+also agreed on API/batches/PNG on fast-near (spelunky_classic, spelhd,
+metrojd_gm7, castle_gm5, red_alert_95_demo, caesar3_demo, h2g, g_h3,
+starcraft_shareware) and on the laptop `tools/uop-opt-exact.js` (h2, sc,
+sol at all seven masks).
+
+**Timing** (user CPU, paired per-round Δ vs N = branch @ `0x6ffdb7`, median
+of n=6 [min..max]; N2 is a second N arm, the null band. Each table comes from one box and
+must not be compared across boxes). The two items are the whole stack, so
+"alone on XC" is H1000000/H2000000, "cumulative" is M2 then +TLB
+(H1000000 → H3000000), and "leave-one-out" from the full stack is H2000000
+(full − M2) and H1000000 (full − TLB).
+
+| Box / app | +M2 (H1000000) | +TLB (H2000000) | full (H3000000) | null N2 |
+|---|---|---|---|---|
+| boat spc-bench, spelunky_classic whole | −0.19% [−5.2..+0.4] | **−7.95%** [−12.8..−6.3] | **−6.49%** [−12.4..−5.1] | −0.05% [−2.2..+0.8] |
+| fast-near E18, spelunky_classic whole | +0.27% [−8.7..+1.4] | **−7.68%** [−19.7..−3.2] | −5.10% [−21.3..+11.9] | +1.44% [−14.7..+7.1] |
+| boat, spelhd whole | +1.22% [−3.8..+7.5] | −1.61% [−4.1..+6.2] | −1.36% [−4.4..+0.5] | −0.39% [−1.9..+0.6] |
+| fast-near P, spelhd whole | +0.23% | +0.30% | −0.48% | +0.18% |
+| boat, castle_gm5 whole | −0.52% | −1.69% | −1.63% | −1.08% [−2.1..−0.8] |
+| fast-near P, castle_gm5 window | −0.31% | −2.27% [−8.8..−0.5] | **−4.95%** [−8.1..−1.3] | −0.06% [−2.8..+1.5] |
+| fast-near P, metrojd_gm7 / red_alert_95 / caesar3 whole | +0.45 / −0.94 / +0.29% | +0.36 / +0.86 / −0.05% | +0.34 / +0.69 / +0.26% | +0.54 / +0.29 / −0.39% |
+
+The Spelunky Classic gameplay window (1400 batches, 1.5–4 s) is too short to
+resolve; the whole-run gain is in the loading phase (146M re-guards to the
+window turned into TLB hits).
+| fast-near E16/20 (load ~30), h2g / g_h3 / starcraft whole | +4.52 / −2.82 / +2.80% | −0.53 / −1.86 / −2.91% | +0.86 / −3.28 / −1.91% | −0.48 / −5.06 / −2.06% |
+
+The fast-near rows for h2g/g_h3/starcraft ran at load ~30/32, and their
+null bands (to ±20% per pair) swallow every arm.
+
+**Native shape.** `$uop_fast` stays call-free. On arm64 and on x86-64,
+neither engine added a call to `$uop_fast`, and its code size went up by
+1.0–1.2%:
+
+| `$uop_fast` capture | control | tested | calls (control → tested) |
+|---|---|---|---|
+| arm64 Ion | 21240 B | 21440 B | `bl` 2, `blr` 4 → unchanged |
+| arm64 TurboFan | 4243 insns | 4291 insns | `bl` 16, `blr` 7 → unchanged |
+| x86-64 Ion (SM 140) | 20235 B | 20475 B | 7 → 7 |
+| x86-64 TurboFan (V8 13.6) | 21504 B | 21696 B | 23 → 22 |
+
+The fill lives in `$uop_reguard_wide`, off the op loop. That function grew
+on every capture: Ion 94 → 137 instructions (arm64) and 281 → 423 B
+(x86-64); TurboFan 425 → 800 instructions (arm64) and 1728 → 3584 B
+(x86-64). Captures are in `scratch/runs/20261130-spel-compiler/native/`.
+
+**Verdicts.**
+
+- **TLB `0x2000000`: keep (opt-in).** −7.7 to −8.0% whole-run CPU on Spelunky
+  Classic, outside the null band on both boxes. On every other app it is
+  inside the null band, and it is exact everywhere. It is a candidate for
+  the default stack once an n≥6 run on a quiet box confirms it.
+- **M2 `0x1000000`: keep off.** It is exact, but no app moved outside the
+  null band, alone or stacked. Leave-one-out from the full stack agrees:
+  dropping M2 (H2000000) is no worse than the full stack.
