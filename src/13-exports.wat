@@ -3663,6 +3663,16 @@
   (func (export "get_fpu_top") (result i32) (global.get $fpu_top))
   (func (export "get_fpu_sw") (result i32) (global.get $fpu_sw))
   (func (export "get_fpu_tags") (result i32) (global.get $fpu_tag))
+  ;; The rest of the x87 state a test compares whole (test-x87-native.js):
+  ;; the control word, the exact-integer shadow tags, and where the current
+  ;; thread's FPU file (f64 slots, shadows at +64), 80-bit image metadata
+  ;; (sign/exponent per slot, valid mask at +16) and MMX file (the image
+  ;; mantissas) are.
+  (func (export "get_fpu_cw") (result i32) (global.get $fpu_cw))
+  (func (export "get_fpu_raw_tags") (result i32) (global.get $fpu_raw_tag))
+  (func (export "get_fpu_file_addr") (result i32) (global.get $fpu_base))
+  (func (export "get_fpu_image_addr") (result i32) (global.get $fpu_image_base))
+  (func (export "get_mmx_file_addr") (result i32) (global.get $mmx_base))
   (func (export "get_bx_x87_native_uops") (result i64)
     (global.get $bx_x87_native_uops))
   (func (export "set_block_exec_carry") (param $flag i32)

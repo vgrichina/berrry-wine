@@ -1366,3 +1366,71 @@ Every arm runs with `--uop-sse --uop-sse-native`. The table gives the median and
 - C3 removes 4.6% of dispatched ops on Spelunky Classic and is the one resolved gain (−1.7%).
 - V2c costs nothing measurable and fixes a real handback for x87-compare code.
 - Like `0xffff` itself, it is not block-clock-exact against mask 0, so the timed default stays `--branch-clock`.
+
+### 10.11 Sixth pass: native exact x87 and compare-branch fusion (branch `opt/x87-native`, 2026-11-27)
+
+Evidence: `scratch/runs/20261127-x87-native/` (`census/`, `bench1/`, `bench2/`, `exact/`, `native/`, `suites/`, `t-*.txt`). Base: `439493fc3` (main `6f4de1c54` merged with `opt/uop-flags`). Two new bits. `set_uop_opt` now takes `0x1FFFFF`.
+
+| Bit | Pass | What it does as built |
+|---|---|---|
+| `0x80000` | X87N | `$uc_x87_native_op` routes the hot x87 forms to 07d's native ops again (91–101, 105, 107). These are FLD/FST(P) m32/m64, FILD m32/m64, FIST(P) m32 and FISTP m64, D8/DC memory arithmetic and compares, D8/DC/DE register arithmetic, FCOM/FUCOM(P)/FCOMPP/FUCOMPP, FLDCW/FNSTCW and FNSTSW AX. The arms are rewritten so they leave exactly 06's state, described below. They were turned off in `d1c84808` because they did not. |
+| `0x100000` | X87CB | Needs `0x10010` and `0x4000`. The chain native compare → 143 XSWSAHF → 58 CHK → 9 ANDI t,EAX,m → 21/22 BNEZ/BEQZ t (a Jcc on B..NP straight after `FNSTSW AX; SAHF`) runs in one dispatch. 07e marks the compare's code word with bit 25 when the five ops lie in order; `$uc_cb_hoist_rec` first moves SAHF's own flag record in front of the compare. 07d's `$xar` re-checks the four ops as they lie in the program and runs their bodies in order, with every write (AX, SW, the SAHF record, the scratch), CHK's exit and the branch's one-block charge. Any other sequence runs unfused. |
+
+**What "exact" means here.** Each native write does what `$fpu_set` does: it stores the f64, clears the exact-integer shadow bit, sets the tag, and re-derives the 80-bit image from the f64. That image is the mantissa in the MMX file plus sign/exponent and the valid bit. FILD m64 stores the raw shadow and derives the image from the integer, as `$fpu_raw_set` does. Compares run on the images, as `$phys80_compare` does. FIST(P) ports `$phys80_fist` (RC, C1, and PE with ES when unmasked).
+
+The arms decline to `$svc` before any write in every case where 06 would do something else:
+- a full push slot or an empty pop/operand (IE|SF);
+- a live FILD m64 shadow, or an image that is not valid;
+- a compare operand that is NaN, infinite, denormal or non-canonical;
+- a zero divisor in the ZE forms;
+- FMUL under PC24 (`$fpu_mul`);
+- an invalid FIST, or PE while `--fpu-trace` is on;
+- a window miss.
+
+m80 loads/stores, FLD ST(i)/FXCH/FCHS/FABS, the DC /2-3 compare aliases and transcendentals stay service ops. 143's `$get_of` is written out as `ux-of`, so the new arms and 143 are call-free.
+
+**Census** (gameplay windows, branch clock, `--uop-opt=0x7ffff --uop-sse --uop-sse-native`, throwaway census build):
+- StarCraft, Heroes II and Caesar III run **no** x87 in their gameplay windows.
+- **Spelunky Classic** (window 21000..32600), uop tier: 36.4M x87 ops through the service path.
+  - By form: f64 memory 39%, FNSTSW 13.6%, compares 13.6%, FILD 9.7%, f32 7.8%, control 7.6%, m80 3.6%.
+  - It has 4.94M compare→FNSTSW AX→SAHF chains. Threaded code runs another 32.6M x87 ops.
+- **spel30** (window 29600..47000) has fewer x87 ops per batch (28.9M in the uop tier over a longer window). That is consistent with the window being mostly GM8's pacing busy-wait at `0x49a64c`, so it is not a gameplay window to time x87 on.
+- **Quake 2 demo:** 0.63M uop-tier and 1.0M threaded x87 ops, mostly f32/FILD/FSTP and TEST AH compares, with no SAHF.
+
+**Exactness.**
+- **Case state.** `test-uop-compiler.js` now compares CW, the shadow tags and a hash of the FPU file, image metadata and MMX file, besides TOP/SW/tags.
+- **New cases.**
+  - `x87n-cmp-*` (7 compare forms over the 13-value 0/−0/±1/±inf/±NaN/denormal cycle, TEST AH C0/C2/C3 masks with both JZ and JNZ, then FNSTSW m16 and FSTP m80);
+  - `x87n-stack-edges`;
+  - `x87cb-*` (5 forms × 16 Jcc, flags read after).
+- **Existing cases.** `x87n-mem/-reg/-faults/-cw/-raw-mixed` now run native under `0x80000`.
+- **Masks.** Every case passes under 0, `0x80000`, `0x90010`, `0x194010`, `0xFFFFF` and `0x1FFFFF`.
+- **Mutations.** Mutating the image exponent fails `x87n-mem/-reg/-cmp`. Inverting the fused branch fails `x87cb-*`.
+- **Identity.** `test-uop-opt-identity` passes with the `439493fc3` control build: mask 0 is byte-identical.
+- **Suites.** `test-x87-*`/`test-sse-*` give the same failures as main: three sqrt tests that need data, and four SSE negative tests.
+- **Timing runs.** Every box timing run of each workload ends on the same PNG as its control.
+
+**Timing** (fast-near-3tb-1, odd E-cores 17/19/21/23, fixed batches under `--branch-clock`, whole-run user CPU, n=6, interleaved and rotated). Each figure is the median of per-round ratios against ctl (`0x7ffff`, same binary).
+
+| | null | base binary @0x7ffff | X87N `0xfffff` | X87CB `0x1fffff` |
+|---|---|---|---|---|
+| spel 32700 b (bench1) | −0.12% [−0.55, +0.38] | | **−4.84%** [−5.37, −4.47] | |
+| spel (bench2) | +0.01% [−1.01, +2.05] | −0.19% | **−3.34%** [−4.66, −0.88] | −2.90% [−7.94, −2.25] |
+| q2 9200 b | +0.15% | | +0.70% (noise) | |
+| h2 1800 b | +0.17% (range −7.6..+1.1) | +1.91% | +0.30% | −0.30% |
+
+- X87N is the resolved win.
+- X87CB is not distinguishable from X87N, which is unsurprising for about 3 dispatches × 5M chains in a 15G-op run.
+- The x87 arms add about 1400 V8 instructions to `$uop_fast`. The base binary against this binary at the same mask (the code-size tax on an app with no x87) does not resolve on spel or h2.
+
+**Native code** (arm64, V8 d8 15.4.49 TurboFan and SpiderMonkey C155 Ion; `$uop_fast` index 1597 from each build's `watx-facts.json`). Base `439493fc3` → `2cd9f4c37`:
+- **V8:** 4347 → 5746 instructions, `[sp` references 245 → 240, calls 47 → 46.
+- **Ion:** 3902 → 5572 instructions, `[sp` references 2 → 7, calls 21 → 20.
+
+No new calls; the one removed is 143's `$get_of`. Captures are in `native/`. x86-64 was not captured.
+
+**App exactness** (`tools/uop-opt-exact.js --apps=spel,h2,sc --arms=0,0x7ffff,0xfffff,0x1fffff --clocks=branch --no-gl --extra="--uop-sse --uop-sse-native"`, wasm `d200ab91…`): every arm is identical to mask 0 on all three apps, with the same API histogram, batches, presents and end PNG. Evidence is in `exact/`.
+
+**X87CB does not fire in Spelunky.** In that run spel reports `x87cb-sites=0` under `0x1fffff`, alongside `v2c-fused=211`. Its X87CB timing column is therefore X87N plus noise. The unit cases do mark fused sites (`optX87cb > 0`). The app's compare→FNSTSW→SAHF→Jcc chains fail one of the compile-time adjacency checks; which one has not been established.
+
+**Recommended:** `0xfffff` (X87N on, on top of `0x7ffff`). X87CB stays opt-in: it is exact, but it never marks a site in Spelunky, and the measurements show no gain over X87N. The coordinator's `$uop_fast` size restructuring (fix/uop-fast-tax) should take this pass's arms as call-free but not small. If the restructure moves big arms out of the loop, the x87 arms belong there as a block.

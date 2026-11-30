@@ -3375,6 +3375,8 @@
     (if (i32.eq (local.get $k) (i32.const 18)) (then (return (global.get $uc_t_v2c))))
     (if (i32.eq (local.get $k) (i32.const 19)) (then (return (global.get $uc_t_c3e))))
     (if (i32.eq (local.get $k) (i32.const 20)) (then (return (global.get $uc_t_c3r))))
+    ;; 21 X87CB compare-branch sites marked (0x100000)
+    (if (i32.eq (local.get $k) (i32.const 21)) (then (return (global.get $uc_t_x87cb))))
     (i32.const 0))
   ;; --uop-opt 0x002's RET exit, under the branch clock only. The exit
   ;; deopts to the RET mid-block on every entry, and threaded code resuming
@@ -3400,6 +3402,10 @@
     (global.set $uc_sahf_next (i32.const 0))
     (global.set $uc_n_v2c (i32.const 0))
     (global.set $uc_v2c_eip (i32.const 0))
+    (global.set $uc_cb_at (i32.const -1))
+    (global.set $uc_cb_sw (i32.const -1))
+    (global.set $uc_cb_143 (i32.const -1))
+    (global.set $uc_n_x87cb (i32.const 0))
     (global.set $uc_n_c3e (i32.const 0))
     (global.set $uc_n_c3r (i32.const 0))
     (global.set $uc_n_retx (i32.const 0))
@@ -4220,7 +4226,13 @@
                                     (global.get $uc_x_c) (global.get $uc_x_cd)))
         (if (local.get $n) (then (return (local.get $n))))
         (if (local.get $a)
-          (then (call $uc_emit (i32.const 143) (i32.const 0) (i64.const 0) (i64.const 0) (i64.const 0)
+          (then ;; X87CB: the compare the FNSTSW carried, if it still ends right here
+                (global.set $uc_cb_143 (i32.const -1))
+                (if (i32.ge_s (global.get $uc_cb_sw) (i32.const 0))
+                  (then (if (i32.eq (i32.add (global.get $uc_cb_sw) (call $uc_item_len (global.get $uc_cb_sw)))
+                                    (global.get $uc_v2c_at))
+                          (then (call $uc_cb_hoist_rec)))))
+                (call $uc_emit (i32.const 143) (i32.const 0) (i64.const 0) (i64.const 0) (i64.const 0)
                                (i64.const 0) (i64.const 0) (i64.const 0) (i64.const 0))
                 (global.set $uc_n_v2c (i32.add (global.get $uc_n_v2c) (i32.const 1)))
                 (global.set $uc_n_sahf (i32.add (global.get $uc_n_sahf) (i32.const 1)))
@@ -4677,7 +4689,90 @@
   ;; forms stay service ops.
   (func $uc_x87_native_op (param $code i32) (param $mem i32) (result i32)
     (local $g i32) (local $r i32) (local $rm i32) (local $a i32)
-    ;; Use the existing generic x87 service and its central image helpers.
+    ;; --uop-opt 0x80000 X87N only: without it every form is a service op
+    ;; (07d's arms are exact since 20261127; d1c84808 had turned them off)
+    (if (i32.eqz (i32.and (global.get $uop_opt) (i32.const 0x80000))) (then (return (i32.const 0))))
+    (local.set $g (i32.and (i32.shr_u (local.get $code) (i32.const 8)) (i32.const 7)))
+    (local.set $r (i32.and (i32.shr_u (local.get $code) (i32.const 4)) (i32.const 7)))
+    (local.set $rm (i32.and (local.get $code) (i32.const 7)))
+    ;; $fpu_arith's operation r (D8 / DC memory, D8 register): kind, swap
+    ;; for the reversed forms, ZE for the divides, a pop for FCOMP
+    (local.set $a
+      (if (result i32) (i32.lt_u (i32.sub (local.get $r) (i32.const 2)) (i32.const 2))
+        (then (i32.or (i32.const 0x40000) (i32.shl (i32.sub (local.get $r) (i32.const 2)) (i32.const 22))))
+        (else (i32.or (i32.or
+          (i32.shl (select (local.get $r)
+                           (i32.add (i32.const 2) (i32.shr_u (i32.sub (local.get $r) (i32.const 4)) (i32.const 1)))
+                           (i32.lt_u (local.get $r) (i32.const 2)))
+                   (i32.const 16))
+          (select (i32.const 0x80000) (i32.const 0) (i32.and (local.get $r) (i32.const 1))))
+          (select (i32.const 0x100000) (i32.const 0) (i32.ge_u (local.get $r) (i32.const 6)))))))
+    ;; r0 add / r1 mul carry no swap even though r is odd: r1's bit is the kind
+    (if (i32.eq (local.get $r) (i32.const 1)) (then (local.set $a (i32.const 0x10000))))
+    (if (local.get $mem)
+      (then
+        (if (i32.eqz (local.get $g)) (then (return (i32.or (i32.const 98) (local.get $a)))))
+        (if (i32.eq (local.get $g) (i32.const 4)) (then (return (i32.or (i32.const 99) (local.get $a)))))
+        (if (i32.eq (local.get $g) (i32.const 1))
+          (then
+            (if (i32.eqz (local.get $r)) (then (return (i32.const 91))))
+            (if (i32.eq (local.get $r) (i32.const 2)) (then (return (i32.const 94))))
+            (if (i32.eq (local.get $r) (i32.const 3)) (then (return (i32.const 0x1005E))))
+            (if (i32.eq (local.get $r) (i32.const 5)) (then (return (i32.const 100))))
+            (if (i32.eq (local.get $r) (i32.const 7)) (then (return (i32.const 101))))
+            (return (i32.const 0))))
+        (if (i32.eq (local.get $g) (i32.const 5))
+          (then
+            (if (i32.eqz (local.get $r)) (then (return (i32.const 92))))
+            (if (i32.eq (local.get $r) (i32.const 2)) (then (return (i32.const 95))))
+            (if (i32.eq (local.get $r) (i32.const 3)) (then (return (i32.const 0x1005F))))
+            (return (i32.const 0))))
+        (if (i32.eq (local.get $g) (i32.const 3))
+          (then
+            (if (i32.eqz (local.get $r)) (then (return (i32.const 93))))
+            (if (i32.eq (local.get $r) (i32.const 2)) (then (return (i32.const 96))))
+            (if (i32.eq (local.get $r) (i32.const 3)) (then (return (i32.const 0x10060))))
+            (return (i32.const 0))))
+        ;; DF /5 FILD m64 (93 bit 16), DF /7 FISTP m64
+        (if (i32.eq (local.get $g) (i32.const 7))
+          (then
+            (if (i32.eq (local.get $r) (i32.const 5)) (then (return (i32.const 0x1005D))))
+            (if (i32.eq (local.get $r) (i32.const 7)) (then (return (i32.const 97))))))
+        (return (i32.const 0))))
+    ;; register forms. 105's bit 24: the 8-byte layout
+    ;; D8: $fpu_arith on ST(0), ST(rm), as the memory forms
+    (if (i32.eqz (local.get $g)) (then (return (i32.or (i32.const 0x1000069) (local.get $a)))))
+    ;; DC / DE: ST(rm) = ST(0) op ST(rm) with no ZE; add and mul are
+    ;; v op ST(0) (swapped, as 06 writes them); DE pops. DC/2-3 (the FCOM /
+    ;; FCOMP aliases, 06's f64 $fpu_compare, not the image's) stay service
+    ;; ops; DE/3 rm 1 is FCOMPP.
+    (if (i32.or (i32.eq (local.get $g) (i32.const 4)) (i32.eq (local.get $g) (i32.const 6)))
+      (then
+        (if (i32.lt_u (i32.sub (local.get $r) (i32.const 2)) (i32.const 2))
+          (then
+            (if (i32.and (i32.eq (local.get $g) (i32.const 6))
+                         (i32.and (i32.eq (local.get $r) (i32.const 3)) (i32.eq (local.get $rm) (i32.const 1))))
+              (then (return (i32.const 0x1840069))))
+            (return (i32.const 0))))
+        (return (i32.or (i32.or (i32.const 0x1200069)
+                                (select (i32.const 0x400000) (i32.const 0) (i32.eq (local.get $g) (i32.const 6))))
+                        (i32.or (i32.and (local.get $a) (i32.const 0x70000))
+                                (select (i32.const 0x80000) (i32.const 0)
+                                        (i32.or (i32.lt_u (local.get $r) (i32.const 2))
+                                                (i32.and (local.get $r) (i32.const 1)))))))))
+    ;; DD /4-5 FUCOM / FUCOMP: the image compare (kind 1 answers as kind 0)
+    (if (i32.eq (local.get $g) (i32.const 5))
+      (then
+        (if (i32.eq (local.get $r) (i32.const 4)) (then (return (i32.const 0x1040069))))
+        (if (i32.eq (local.get $r) (i32.const 5)) (then (return (i32.const 0x1440069))))
+        (return (i32.const 0))))
+    ;; DA E9 FUCOMPP
+    (if (i32.and (i32.eq (local.get $g) (i32.const 2))
+                 (i32.and (i32.eq (local.get $r) (i32.const 5)) (i32.eq (local.get $rm) (i32.const 1))))
+      (then (return (i32.const 0x1840069))))
+    (if (i32.and (i32.eq (local.get $g) (i32.const 7))
+                 (i32.and (i32.eq (local.get $r) (i32.const 4)) (i32.eqz (local.get $rm))))
+      (then (return (i32.const 107))))
     (i32.const 0))
 
   (func $uc_x87_insn (param $R i32) (result i32)
@@ -4692,6 +4787,23 @@
     (if (local.get $nat)
       (then (local.set $code (i32.or (i32.and (local.get $code) (i32.const 0xFFFF))
                                      (i32.and (local.get $nat) (i32.const 0xFFFF0000))))))
+    ;; X87CB: a native compare (kind 4) remembered for the FNSTSW AX after
+    ;; it; an FNSTSW AX straight after (no item between, the next address)
+    ;; takes the compare over; anything else forgets it
+    (global.set $uc_cb_sw (i32.const -1))
+    (if (i32.and (i32.eq (local.get $nat) (i32.const 107))
+                 (i32.and (i32.ge_s (global.get $uc_cb_at) (i32.const 0))
+                          (i32.eq (global.get $uc_cb_eip) (i32.load (local.get $R)))))
+      (then (if (i32.eq (i32.add (global.get $uc_cb_at) (call $uc_item_len (global.get $uc_cb_at)))
+                        (global.get $uc_nitems))
+              (then (global.set $uc_cb_sw (global.get $uc_cb_at))))))
+    (global.set $uc_cb_at (i32.const -1))
+    (if (i32.and (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x100000)) (i32.const 0))
+                 (i32.and (i32.eq (i32.and (i32.shr_u (local.get $nat) (i32.const 16)) (i32.const 7)) (i32.const 4))
+                          (i32.or (i32.eq (i32.and (local.get $nat) (i32.const 0xFF)) (i32.const 105))
+                                  (i32.lt_u (i32.sub (i32.and (local.get $nat) (i32.const 0xFF)) (i32.const 98)) (i32.const 2)))))
+      (then (global.set $uc_cb_at (global.get $uc_nitems))
+            (global.set $uc_cb_eip (i32.load offset=4 (local.get $R)))))
     (if (i32.eqz (local.get $form))
       (then
         (if (i32.eq (local.get $nat) (i32.const 107))
@@ -5207,6 +5319,53 @@
   (global $uc_v2c_eip (mut i32) (i32.const 0))
   (global $uc_n_v2c (mut i32) (i32.const 0))
   (global $uc_t_v2c (mut i32) (i32.const 0))
+  ;; --uop-opt 0x100000 X87CB (07d $xar): the last native compare's item
+  ;; and the address after it; the compare an FNSTSW AX right behind it
+  ;; carries; the compare a V2c XSWSAHF right behind that carries and where
+  ;; the XSWSAHF item starts. -1 when there is none. A Jcc whose SAHFI test
+  ;; (ANDI + BNEZ/BEQZ) comes straight after marks the compare's code word
+  ;; (bit 25), and 07d runs the four as one when it finds them in order.
+  (global $uc_cb_at (mut i32) (i32.const -1))
+  (global $uc_cb_eip (mut i32) (i32.const 0))
+  (global $uc_cb_sw (mut i32) (i32.const -1))
+  (global $uc_cb_cmp (mut i32) (i32.const -1))
+  (global $uc_cb_143 (mut i32) (i32.const -1))
+  (global $uc_n_x87cb (mut i32) (i32.const 0))
+  (global $uc_t_x87cb (mut i32) (i32.const 0))
+  ;; the size of the item at offset i of the stream
+  (func $uc_item_len (param $i i32) (result i32)
+    (i32.add (i32.const 8) (i32.shl (i32.load offset=4 (i32.add (global.get $UC_ITEMS) (local.get $i))) (i32.const 3))))
+  ;; At a V2c SAHF whose FNSTSW carried compare $uc_cb_sw: the SAHF's own
+  ;; flag record (items $uc_v2c_at..$uc_nitems, the incoming state written
+  ;; out because SAHF keeps OF) moves in front of the compare, so the
+  ;; compare and the XSWSAHF about to be emitted are adjacent. The record
+  ;; reads only the flag producer's snapshotted operands and writes the flag
+  ;; globals and its own scratch; the compare reads and writes x87 state
+  ;; alone, and a compare that leaves (window miss: its stub) finds the
+  ;; record already written with the values the stub would write. Only
+  ;; plain ops move (a label or anything else keeps the order, no fusion).
+  (func $uc_cb_hoist_rec
+    (local $i i32) (local $L i32) (local $n i32) (local $b i32)
+    (local.set $L (call $uc_item_len (global.get $uc_cb_sw)))
+    (local.set $n (i32.sub (global.get $uc_nitems) (global.get $uc_v2c_at)))
+    (local.set $i (global.get $uc_v2c_at))
+    (block $no
+      (loop $l
+        (if (i32.lt_u (local.get $i) (global.get $uc_nitems))
+          (then
+            (br_if $no (i32.lt_s (i32.load (i32.add (global.get $UC_ITEMS) (local.get $i))) (i32.const 0)))
+            (local.set $i (i32.add (local.get $i) (call $uc_item_len (local.get $i))))
+            (br $l))))
+      (br_if $no (i32.gt_u (i32.add (global.get $uc_nitems) (local.get $L)) (global.get $UC_ITEMS_BYTES)))
+      (if (local.get $n)
+        (then
+          (local.set $b (global.get $UC_ITEMS))
+          (memory.copy (i32.add (local.get $b) (global.get $uc_nitems)) (i32.add (local.get $b) (global.get $uc_cb_sw)) (local.get $L))
+          (memory.copy (i32.add (local.get $b) (global.get $uc_cb_sw)) (i32.add (local.get $b) (global.get $uc_v2c_at)) (local.get $n))
+          (memory.copy (i32.add (i32.add (local.get $b) (global.get $uc_cb_sw)) (local.get $n))
+                       (i32.add (local.get $b) (global.get $uc_nitems)) (local.get $L))))
+      (global.set $uc_cb_cmp (i32.add (global.get $uc_cb_sw) (local.get $n)))
+      (global.set $uc_cb_143 (global.get $uc_nitems))))
   (global $uc_n_c3e (mut i32) (i32.const 0))
   (global $uc_t_c3e (mut i32) (i32.const 0))
   (global $uc_n_c3r (mut i32) (i32.const 0))
@@ -5243,6 +5402,23 @@
                  (i32.and (i32.eq (global.get $uc_sahf_next) (global.get $uc_x_eip))
                           (i32.lt_u (i32.sub (local.get $cc) (i32.const 2)) (i32.const 10))))
       (then
+        ;; X87CB: the XSWSAHF the compare carried is followed only by the
+        ;; Jcc's CHK (58, one argument), so the compare, XSWSAHF, CHK and the
+        ;; ANDI + Bcc below lie in order: mark it
+        (if (i32.and (i32.and (i32.ge_s (global.get $uc_cb_143) (i32.const 0))
+                              (i32.eq (i32.add (global.get $uc_cb_143) (i32.const 24)) (global.get $uc_nitems)))
+                     (i32.eq (i32.load (i32.add (global.get $UC_ITEMS) (i32.add (global.get $uc_cb_143) (i32.const 8))))
+                             (i32.const 58)))
+          (then
+            (local.set $w (i32.add (global.get $UC_ITEMS) (global.get $uc_cb_cmp)))
+            (if (i32.and (i32.eq (i32.and (i32.shr_u (i32.load offset=8 (local.get $w)) (i32.const 16)) (i32.const 7))
+                                 (i32.const 4))
+                         (i32.or (i32.eq (i32.load (local.get $w)) (i32.const 105))
+                                 (i32.lt_u (i32.sub (i32.load (local.get $w)) (i32.const 98)) (i32.const 2))))
+              (then
+                (i32.store offset=8 (local.get $w) (i32.or (i32.load offset=8 (local.get $w)) (i32.const 0x2000000)))
+                (global.set $uc_n_x87cb (i32.add (global.get $uc_n_x87cb) (i32.const 1)))))))
+        (global.set $uc_cb_143 (i32.const -1))
         (local.set $t (call $uc_scratch))
         (call $uc_o3 (i32.const 9) (local.get $t) (call $uc_aR (i32.const 0))
           (call $uc_aN (call $uc_ahmask (i32.shr_u (i32.sub (local.get $cc) (i32.const 2)) (i32.const 1)))))
@@ -7142,6 +7318,7 @@
     (global.set $uc_t_v2c (i32.add (global.get $uc_t_v2c) (global.get $uc_n_v2c)))
     (global.set $uc_t_c3e (i32.add (global.get $uc_t_c3e) (global.get $uc_n_c3e)))
     (global.set $uc_t_c3r (i32.add (global.get $uc_t_c3r) (global.get $uc_n_c3r)))
+    (global.set $uc_t_x87cb (i32.add (global.get $uc_t_x87cb) (global.get $uc_n_x87cb)))
     (global.set $uc_t_m1 (i32.add (global.get $uc_t_m1) (global.get $uc_n_m1)))
     (global.set $uc_t_retx (i32.add (global.get $uc_t_retx) (global.get $uc_n_retx)))
     (global.set $uc_t_retd (i32.add (global.get $uc_t_retd) (global.get $uc_n_retd)))
@@ -7301,7 +7478,7 @@
   ;; An unchanged mask changes nothing (set_uop_opt(0) on a fresh instance is
   ;; the tier as it was: test-uop-opt-identity.js).
   (func (export "set_uop_opt") (param $mask i32)
-    (local.set $mask (i32.and (local.get $mask) (i32.const 0x7FFFF)))
+    (local.set $mask (i32.and (local.get $mask) (i32.const 0x1FFFFF)))
     (if (i32.eq (local.get $mask) (global.get $uop_opt)) (then (return)))
     (global.set $uop_opt (local.get $mask))
     (memory.fill (global.get $UOP_FOLD_WRITTEN) (i32.const 0) (i32.const 256))

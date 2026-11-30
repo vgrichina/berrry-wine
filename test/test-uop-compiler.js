@@ -1249,19 +1249,88 @@ for (const [form, pre, cmp, post] of [
   ['ftst', [[0xD9, 0x06]], [0xD9, 0xE4], [[0xDD, 0xD8]]],
 ]) {
   CASES.push({ name: 'opt-v2c-' + form, regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10, dynamicEntry: true,
-    optWant: { mask: 0x10010, want: { optV2c: '>0' } }, setup: v2cSetup,
+    // V2c fuses native op 107, which since d1c84808 needs 0x80000 X87N
+    optWant: { mask: 0x90010, want: { optV2c: '>0' } }, setup: v2cSetup,
     code: [[0xDB, 0xE3], L('l'), ...pre, cmp, ...V2C_GROUPS, ...V2C_READ, ...post, ...V2C_TAIL] });
+}
+// ---- --uop-opt 0x80000 X87N: the native compares (07d $xar kind 4) ----
+// The same thirteen-value cycle and compare forms, read without SAHF (so
+// the head compiles under 0x80000 alone): FNSTSW AX then TEST AH with each
+// C0 / C2 / C3 mask and both JZ and JNZ, FNSTSW m16 (the status word read
+// back after the fast path), and an FSTP m80 of a value the native
+// arithmetic left (the 80-bit image a service op reads). fpuHash compares
+// the FPU file, shadows, image and CW besides TOP / SW / tags. 0x80000 must
+// leave fewer service ops than mask 0 (x87svc moves either way; the state
+// is what the run compares).
+const X87N_TESTS = [];
+for (const [m, k] of [[0x01, 0], [0x40, 1], [0x41, 2], [0x04, 3], [0x45, 4], [0x05, 5]]) {
+  X87N_TESTS.push([0xDF, 0xE0], [0xF6, 0xC4, m], J(cc.Z, 'z' + k), [0x83, 0x47, 4 * k, 0x01], L('z' + k),
+    [0xF6, 0xC4, m], J(cc.NZ, 'n' + k), [0x83, 0x47, 0x18 + 4 * k, 0x01], L('n' + k));
+}
+const X87N_READ = [[0xDD, 0x7F, 0x30], [0xD9, 0x46, 0x08], [0xD8, 0x46, 0x0C], [0xDC, 0xC8],  // fnstsw [edi+30h]; fld; fadd; fmul st0,st0
+  [0xDB, 0x7F, 0x34]];                                                                       // fstp tbyte [edi+34h]
+for (const [form, pre, cmp, post] of [
+  ['fcomp-m32', [[0xD9, 0x06]], [0xD8, 0x5E, 0x04], []],
+  ['fcom-m64', [[0xD9, 0x06]], [0xDC, 0x56, 0x04], [[0xDD, 0xD8]]],               // fcom qword: pairs of the cycle as f64
+  ['fcom-st1', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xD8, 0xD1], [[0xDE, 0xD9]]],
+  ['fucomp-st1', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDD, 0xE9], [[0xDD, 0xD8]]],
+  ['fucompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDA, 0xE9], []],
+  ['fcompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDE, 0xD9], []],
+  ['fcomp-st2', [[0xD9, 0x46, 0x04], [0xD9, 0xEE], [0xD9, 0x06]], [0xD8, 0xDA], [[0xDE, 0xD9]]], // fldz between; fcomp st2
+]) {
+  CASES.push({ name: 'x87n-cmp-' + form, regs: { ecx: 600 }, head: 'l', setup: v2cSetup,
+    code: [[0xDB, 0xE3], L('l'), ...pre, cmp, ...X87N_TESTS, ...post, ...X87N_READ, ...V2C_TAIL] });
+}
+// The stack edges natively: eight pushes then a ninth (IE|SF, the indefinite
+// into a full slot), pops to empty and one more (an empty pop declines to
+// 06), compares and arithmetic with an empty operand (06), FINCSTP-free TOP
+// wrap through every slot, all with FNSTSW m16 after each edge.
+CASES.push({
+  name: 'x87n-stack-edges', regs: { ecx: 600 }, head: 'l', setup: v2cSetup,
+  code: [[0xDB, 0xE3],
+    L('l'), ...[0, 4, 8, 12, 16, 20, 24, 28].map((o) => [0xD9, 0x46, o]),   // eight fld dword
+    [0xDD, 0x7F, 0x00], [0xD9, 0x46, 0x20], [0xDD, 0x7F, 0x02],              // fnstsw; the ninth push; fnstsw
+    [0xD8, 0x46, 0x24], [0xD9, 0x9F, ...d32(0x4000)],                        // fadd m32 into the indefinite; fstp
+    ...[1, 2, 3, 4, 5, 6, 7].map((k) => [0xD9, 0x9F, ...d32(0x4000 + 4 * k)]), // seven fstp dword: empty now
+    [0xDD, 0x7F, 0x04], [0xD9, 0x9F, ...d32(0x4020)], [0xDD, 0x7F, 0x06],    // the empty pop
+    [0xD8, 0x5E, 0x04], [0xDD, 0x7F, 0x08],                                  // fcomp m32 of empty ST0
+    [0xD9, 0x06], [0xD8, 0xD9], [0xDD, 0x7F, 0x0A], [0xDD, 0xD8],            // fld; fcomp st1 (empty); fstp st0
+    [0xD9, 0x06], [0xDC, 0xC1], [0xDD, 0x7F, 0x0C], [0xDD, 0xD8],            // fld; fadd st1,st0 (empty dest)
+    [0xDB, 0xE2], ...V2C_TAIL],                                              // fnclex
+});
+// ---- --uop-opt 0x100000 X87CB: compare, FNSTSW AX, SAHF, Jcc as one ----
+// Each group re-runs the compare on the next pair of the 13-value cycle
+// and branches on one of the 16 conditions straight off the SAHF, so every
+// group is a candidate: the AH conditions (B..NP) fuse (07d $xar bit 25),
+// the OF and signed ones read the flag record (BCC) and stay apart. The
+// flags SAHF left are read again after the last group (SETcc, ADC).
+// Without 0x10 SAHF declines the head as on main.
+const X87CB_GROUP = (pre, cmp, post, c) => [...pre, cmp, [0xDF, 0xE0], 0x9E, J(c, 'b' + c),
+  [0x83, 0x47, 4 * c, 0x01], L('b' + c), ...post, [0x83, 0xC6, 0x04]];
+for (const [form, pre, cmp, post] of [
+  ['fcomp-m32', [[0xD9, 0x06]], [0xD8, 0x5E, 0x04], []],
+  ['fcom-m64', [[0xD9, 0x06]], [0xDC, 0x56, 0x04], [[0xDD, 0xD8]]],
+  ['fcom-st1', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xD8, 0xD1], [[0xDE, 0xD9]]],
+  ['fucompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDA, 0xE9], []],
+  ['fcompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDE, 0xD9], []],
+]) {
+  const groups = [];
+  for (let c = 0; c < 16; c++) groups.push(...X87CB_GROUP(pre, cmp, post, c));
+  CASES.push({ name: 'x87cb-' + form, regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10, dynamicEntry: true,
+    optWant: { mask: 0x194010, want: { optX87cb: '>0' } }, setup: v2cSetup,
+    code: [[0xDB, 0xE3], L('l'), ...groups, [0x0F, 0x92, 0x47, 0x40], [0x0F, 0x94, 0x47, 0x41], [0x83, 0x57, 0x44, 0x00],
+      [0x89, 0x47, 0x4C], [0x83, 0xEE, 0x3C], ...V2C_TAIL] });
 }
 // PUSHFD and LAHF straight after the fused pair: the tier leaves them to
 // threaded code (a side exit), which must see SAHF's flags with OF kept.
 CASES.push({ name: 'opt-v2c-pushf-lahf', regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10, dynamicEntry: true,
-  optWant: { mask: 0x10010, want: { optV2c: '>0' } }, setup: v2cSetup,
+  optWant: { mask: 0x90010, want: { optV2c: '>0' } }, setup: v2cSetup,
   code: [[0xDB, 0xE3], L('l'), [0xD9, 0x06], [0xD8, 0x5E, 0x04], [0x83, 0xF9, 0x00], [0xDF, 0xE0], 0x9E,
     J(cc.A, 'a'), [0x83, 0x07, 0x01], L('a'), [0xF6, 0xC1, 0x07], J(cc.NZ, 'n'),
     [0xDF, 0xE0], 0x9E, 0x9C, [0x8F, 0x47, 0x04], [0xDF, 0xE0], 0x9E, 0x9F, [0x88, 0x67, 0x08], L('n'), ...V2C_TAIL] });
 // FNSTSW AX not followed by SAHF (a TEST AH between): no fusion, exact.
 CASES.push({ name: 'opt-v2c-nofuse', regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10,
-  optWant: { mask: 0x10010, want: { optV2c: 0, optSahf: '>0' } }, setup: v2cSetup,
+  optWant: { mask: 0x90010, want: { optV2c: 0, optSahf: '>0' } }, setup: v2cSetup,
   code: [[0xDB, 0xE3], L('l'), [0xD9, 0x06], [0xD8, 0x5E, 0x04], [0xDF, 0xE0], [0xF6, 0xC4, 0x41], 0x9E,
     J(cc.BE, 'n'), [0x83, 0x07, 0x01], L('n'), [0x0F, 0x92, 0x47, 0x04], [0x89, 0x47, 0x08], ...V2C_TAIL] });
 
@@ -1380,6 +1449,20 @@ function hash(mem, g2w, a) {
   return h >>> 0;
 }
 
+// The whole x87 state besides TOP / SW / tags: CW, the exact-integer shadow
+// tags, the FPU file (f64 slots and shadows), the 80-bit image metadata
+// (sign/exponent, valid mask) and the MMX file (image mantissas), hashed --
+// what --uop-opt 0x80000's native arms must leave exactly as 06 does.
+function fpuHash(e, mem) {
+  if (!e.get_fpu_file_addr) return '';
+  let h = 0x811C9DC5;
+  const span = (p, n) => { for (let k = 0; k < n; k++) h = Math.imul(h ^ mem[p + k], 16777619); };
+  span(e.get_fpu_file_addr() >>> 0, 128);
+  span(e.get_fpu_image_addr() >>> 0, 20);
+  span(e.get_mmx_file_addr() >>> 0, 64);
+  return [e.get_fpu_cw(), e.get_fpu_raw_tags(), (h >>> 0).toString(16)].join(',');
+}
+
 function runCase(inst, c, a, codeAddr, mode) {
   const { e, mem, g2w } = inst;
   seed(mem, g2w, a);
@@ -1443,7 +1526,9 @@ function runCase(inst, c, a, codeAddr, mode) {
                 optStamp: 500, optSeams: 501, optSvc: 502, optDecl: 503, optLock: 504, optSahf: 505,
                 optRetx: 506, optFold: 507, optJcc: 508, optFs: 509, optFdw: 510,
                 // 0x10000 V2c fused FNSTSW+SAHF, 0x40000 C3 edge-placed records, 0x20000 fused records
-                optV2c: 522, optC3e: 523, optC3r: 524 };
+                optV2c: 522, optC3e: 523, optC3r: 524,
+                // 0x100000 X87CB compare-branch sites marked
+                optX87cb: 525 };
   const ctrOf = (i) => (i >= 500 ? (e.uop_opt_stat ? e.uop_opt_stat(i - 500) >>> 0 : 0)
     : i < 0 ? e.uop_cstat(-i) : i === 400 ? e.uop_x87_ops() >>> 0 : i >= 300 ? e.uop_mcopy_stats(i - 300)
     : i >= 200 ? e.uop_mcopy_cstat(i - 200) : i >= 100 ? e.uop_bulk_stats(i - 100) : e.uop_stats(i));
@@ -1493,7 +1578,7 @@ function runCase(inst, c, a, codeAddr, mode) {
   const st = {
     ok, eip: e.get_eip() >>> 0, stops: stops.join(','), nstops: stops.length, flags: e.uop_flags(), mem: hash(mem, g2w, a),
     regs: REGS.map((r) => e['get_' + r]() >>> 0),
-    fpu: [e.get_fpu_top(), e.get_fpu_sw(), e.get_fpu_tags()].join(','),
+    fpu: [e.get_fpu_top(), e.get_fpu_sw(), e.get_fpu_tags(), fpuHash(e, mem)].join(','),
     mmx: e.get_mmx ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => BigInt.asUintN(64, e.get_mmx(k)).toString(16)).join(',') : '',
     installs: e.uop_stats(2) - before.installs, enters: e.uop_stats(4) - before.enters,
     blocks: e.uop_stats(5) - before.blocks, sp, lf: e.get_logical_frame_count() - lf0,
