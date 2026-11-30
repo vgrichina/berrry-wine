@@ -104,6 +104,22 @@
         (return (i32.const 0))))
     (local.set $dx (call $gdi_line_map_x (local.get $dst) (local.get $x)))
     (local.set $dy (call $gdi_line_map_y (local.get $dst) (local.get $y)))
+    ;; DrawIconEx dimensions are logical units too. Sample and present the
+    ;; mapped rectangle, using endpoint differences so origins cancel.
+    (local.set $cx (i32.sub
+      (call $gdi_line_map_x (local.get $dst)
+        (i32.add (local.get $x) (local.get $cx))) (local.get $dx)))
+    (local.set $cy (i32.sub
+      (call $gdi_line_map_y (local.get $dst)
+        (i32.add (local.get $y) (local.get $cy))) (local.get $dy)))
+    (if (i32.or
+          (i32.or (i32.le_s (local.get $cx) (i32.const 0))
+            (i32.gt_s (local.get $cx) (i32.const 4096)))
+          (i32.or (i32.le_s (local.get $cy) (i32.const 0))
+            (i32.gt_s (local.get $cy) (i32.const 4096))))
+      (then
+        (call $dib_free_wasm (local.get $pixels))
+        (return (i32.const 0))))
     (block $rows_done (loop $rows
       (br_if $rows_done (i32.ge_u (local.get $py) (local.get $cy)))
       (local.set $sy (i32.div_u (i32.mul (local.get $py) (local.get $src_h))
