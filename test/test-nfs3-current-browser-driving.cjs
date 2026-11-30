@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const {deliver, prepareDelivery} = require('../tools/nfs3-current-browser-driving.cjs');
 
-async function reviewedBoundary(oldOrder = false, fault = null) {
+async function reviewedBoundary(oldOrder = false, fault = null, code = 38) {
   // Run the public graphics/native guard with a deterministic wall/monotonic
   // clock. The image is reviewed at age14800ms; passive connection costs600ms.
   const {createBrowserNativeInput} = require('../lib/browser-native-input.js');
@@ -31,11 +31,11 @@ async function reviewedBoundary(oldOrder = false, fault = null) {
       if (fault==='stale') reviewedAt = clock-15001;
       if (fault==='producer') { clock+=251; mono+=251; }
       if (fault==='focus') g.withActor(0,'check_input',()=>g.observe([1,7,10,0,0,0,1,0,0,0]));
-      const ticket = g.prepare({owner,nonce:'boundary',code:38,reviewed:true,reviewedAt,imageSHA256:'a'.repeat(64),mode:'game'});
+      const ticket = g.prepare({owner,nonce:'boundary',code,reviewed:true,reviewedAt,imageSHA256:'a'.repeat(64),mode:'game'});
       assert.equal(ticket.state,'PREPARED'); down++;
-      renderer.handleKeyDown(38); const event=renderer.inputQueue.shift();
+      renderer.handleKeyDown(code); const event=renderer.inputQueue.shift();
       const token=g.withActor(0,'check_input',()=>g.dequeued(event)); assert(token>0);
-      const d=new DataView(memory.buffer); [10,0x100,38,1].forEach((n,i)=>d.setUint32(32+i*4,n,true));
+      const d=new DataView(memory.buffer); [10,0x100,code,1].forEach((n,i)=>d.setUint32(32+i*4,n,true));
       if (fault==='intent') { clock+=501; mono+=501; }
       assert.equal(g.withActor(0,'input_consumed',()=>g.consumed(token,1,32,2,1,[...scene,32])),1);
     }};
@@ -62,7 +62,7 @@ async function releaseProtocol() {
   for(const k of [...require('../tools/blood2-current-browser.cjs').CORE_FIELDS,'renderEndpoint','renderEndpointObject','renderWorkerObject','renderApi','renderBridgeObject','renderGeneration']) owner[k]='fixed-'+k;
   const server=http.createServer();server.listen(0,'127.0.0.1');
   await new Promise(r=>server.once('listening',r));
-  let up=0,liveOwner=owner;
+  let up=0,liveOwner=owner,lastUp;
   const sockets=new Set();
   server.on('upgrade',(req,socket)=>{
     sockets.add(socket);socket.on('close',()=>sockets.delete(socket));let buffer=Buffer.alloc(0);
@@ -78,17 +78,17 @@ async function releaseProtocol() {
       const v=JSON.parse(b);let result={};
     if(v.method==='Target.attachToTarget')result={sessionId:'fixed'};
     else if(v.method==='Runtime.evaluate')result={result:{value:v.params.expression.startsWith('runningApps[0].wine.renderer.peekKeyDownState(')?0:{apps:[{...liveOwner,running:true,stopped:false}]}}};
-    else if(v.method==='Input.dispatchKeyEvent'){assert.equal(v.params.type,'keyUp');up++;}
+    else if(v.method==='Input.dispatchKeyEvent'){assert.equal(v.params.type,'keyUp');lastUp=v.params;up++;}
       const payload=Buffer.from(JSON.stringify({id:v.id,result})),head=Buffer.alloc(payload.length<126?2:4);head[0]=0x81;
       if(payload.length<126)head[1]=payload.length;else{head[1]=126;head.writeUInt16BE(payload.length,2);}
       socket.write(Buffer.concat([head,payload]));
     }});
   });
   try {
-    for(const name of ['passive','scheduled','controller-loss','wrong-owner','lease-change']) {
+    for(const name of ['passive','scheduled','brake','controller-loss','wrong-owner','lease-change']) {
       const arm=name!=='passive',file=path.join(dir,name+'.json'),before=up;liveOwner=owner;
       const s=fs.readFileSync('/proc/'+process.pid+'/stat','utf8');
-      fs.writeFileSync(file,JSON.stringify({name,pid:process.pid,startToken:s.slice(s.lastIndexOf(')')+2).split(' ')[19],url:'ws://127.0.0.1:'+server.address().port,targetId:'fixed',owner,keys:['ArrowUp']}));
+      fs.writeFileSync(file,JSON.stringify({name,pid:process.pid,startToken:s.slice(s.lastIndexOf(')')+2).split(' ')[19],url:'ws://127.0.0.1:'+server.address().port,targetId:'fixed',owner,keys:[name==='brake'?'ArrowDown':'ArrowUp']}));
       const child=cp.spawn(process.execPath,[path.resolve(__dirname,'../tools/nfs3-independent-release.cjs'),dir,file],{stdio:['pipe','pipe','pipe']});
       let stdout='',stderr='',lines=[],waiting,closed=false;
       child.stdout.on('data',b=>{stdout+=b;let i;while((i=stdout.indexOf('\n'))>=0){lines.push(JSON.parse(stdout.slice(0,i)));stdout=stdout.slice(i+1);waiting?.();}});
@@ -105,6 +105,7 @@ async function releaseProtocol() {
       const refused=['wrong-owner','lease-change'].includes(name);
       const joined=await wait; clearTimeout(timer);assert.equal(joined.code,refused?1:0,stderr);assert(joined.stdoutEOF&&joined.stderrEOF);
       assert.equal(up-before,arm&&!refused?1:0);
+      if(name==='brake')assert.deepEqual(lastUp,{type:'keyUp',key:'ArrowDown',code:'ArrowDown',windowsVirtualKeyCode:40});
       if(arm&&!refused)assert(JSON.parse(fs.readFileSync(path.join(dir,name+'-up.json'))).physicalUpObserved);
       if(refused)assert(fs.existsSync(path.join(dir,name+'-release-error.json')));
     }
@@ -148,6 +149,8 @@ async function releaseProtocol() {
   const old=await reviewedBoundary(true),current=await reviewedBoundary();
   assert(old.error&&old.down===0&&old.finished===1,JSON.stringify(old));
   assert(!current.error&&current.down===1&&current.finished===1,JSON.stringify(current));
+  const brake=await reviewedBoundary(false,null,40);
+  assert(!brake.error&&brake.down===1&&brake.finished===1,JSON.stringify(brake));
   const negatives=[];
   for(const fault of ['stale','owner','lease','producer','focus','intent']) {
     const r=await reviewedBoundary(false,fault);negatives.push(r);
@@ -159,6 +162,6 @@ async function releaseProtocol() {
   await assert.rejects(passive.deliver({validate:async()=>{throw Error('wrong owner');},down:async()=>{}}),/wrong owner/);
   assert.equal(cancelled,1);
   await releaseProtocol();
-  console.log(JSON.stringify({oldFAIL:old,newPASS:current,negatives,passiveCancelActualWait:true,independentChildProtocol:true}));
+  console.log(JSON.stringify({oldFAIL:old,newPASS:current,brakeNativePASS:brake,negatives,passiveCancelActualWait:true,independentChildProtocol:true}));
   console.log('PASS observed old no-DOWN failure; validation before independent arm preserves 700ms hold; owner replacement, UNKNOWN release wait and finite refusal');
 })().catch(e=>{console.error(e);process.exitCode=1;});
