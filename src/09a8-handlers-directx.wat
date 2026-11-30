@@ -6860,13 +6860,21 @@
     (local $sx i32) (local $sy i32) (local $sw i32) (local $sh i32)
     (local $bps i32) (local $row i32) (local $trans i32)
     (local $reverse i32) (local $copy_row i32) (local $gpu i32)
+    ;; Reject unknown transfer bits before flip waits, GPU synchronization or
+    ;; write tracking can change either surface. BltFast has only key/wait bits.
+    (local.set $trans (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+    (if (i32.and (local.get $trans) (i32.const 0xffffffcc))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
+        (return)))
     (local.set $dst_entry (call $dx_from_this (local.get $arg0)))
     ;; As Blt: DDBLTFAST_WAIT (0x10, the Surface7 default unless
     ;; DDBLTFAST_DONOTWAIT 0x20) on a destination behind a pending flip.
     (if (i32.and (i32.ne (global.get $flip_pending) (i32.const 0))
                  (i32.ne (local.get $name_ptr) (i32.const 0)))
       (then
-        (local.set $trans (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
         (if (call $flip_gate (load.field DxObject misc1 (local.get $dst_entry))
               (call $dx_surface_wait_flag (local.get $arg0)
                 (i32.and (local.get $trans) (i32.const 0x10))
@@ -6905,7 +6913,6 @@
     (local.set $src_full_w (load.field DxObject width (local.get $src_entry)))
     (local.set $src_full_h (load.field DxObject height (local.get $src_entry)))
     (local.set $src_pitch (load.field DxObject pitch (local.get $src_entry)))
-    (local.set $trans (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))) ;; dwTrans (6th arg)
     (call $host_dx_trace (i32.const 14) (call $dx_slot_of (local.get $dst_entry))
       (call $dx_slot_of (local.get $src_entry))
       (local.get $arg1) (local.get $arg2))
