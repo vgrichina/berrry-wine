@@ -273,3 +273,51 @@ batch 476 vs 482: the GetMessage loop at 0x418727/0x418732). The API trace
 through batch 490 is identical; only the stop point moves. So on AoE the branch
 clock is not tier-exact, and this route is unusable for A/B timing. Logs:
 box `~/wa-bench/more/aoe1div/`.
+
+Root cause of the batch-1 split (fixed 2026-11-30, branch fix/merge-aoe1): the
+span-builder prologue at exe+0x49dd20 (called once per span row via
+0x43d0ac) is matched by H438 `$th_aoe_span_prefix`, which executes the whole
+0x6b-byte clip prefix -- seven interior Jccs plus the final `jnz` -- and used to
+charge the branch clock for none of the interior ones. The uop tier compiles
+the same entry from x86 and charges every Jcc, so the guest clock depended on
+which tier owned the head. Pinned at `--batch-size=1`: before the fix
+`--no-uop` ran 0x49dd20 -> 0x49dd8b in one batch (handler hist: one H438),
+mask 0 stopped at 0x49dd33, 0x49dd3c, 0x49dd56, 0x49dd61, 0x49dd6c, 0x49dd74,
+0x49dd7e, 0x49dd8b; `--no-aoe-span` reproduces mask 0. Now `$aoe_span_bc_jcc`
+charges each interior Jcc under `--branch-clock` and stops at its successor
+with that point's x86 state (pre-swap x0/x1, CMP flags) when the budget is
+gone; `test/test-aoe2-span-prefix.js` checks folded == ordinary for every
+budget 1..8 on AoE I and II. After it, `--no-uop` and mask 0 agree for 60000
+batches at `--batch-size=1` and for the route's first 481 batches.
+Evidence: `scratch/runs/20261130-merge-stack/aoe1/`.
+
+Still open: the route's next split is batch 482 (485 with the pinned file
+times below), mask 0 stopping at 0x418732
+(the `call [GetMessageA]` after four pushes, not a branch) where `--no-uop`
+does not -- a uop program exit at a non-branch point, the same place the 0x2
+bit moved before.
+
+Run-to-run nondeterminism (plain runs 1179415 vs 2026110 API calls; at
+`--uop-opt=0x6ffdb7` about one run in three stopping batch 11 at 0x0049a55b or
+0x0051b351 instead of 0x0049a4ff) was a host wall-clock leak through **file
+times**. `lib/filesystem.js` stamped every VFS entry that had no times with
+`Date.now()` when it was mounted, first enumerated or written. AoE's startup
+FindFirstFile/FindNextFile walk reaches `arial.ttf` in batch 1, and the
+WIN32_FIND_DATA written for it carried a FILETIME of whenever that run got
+there (two runs: 0x01dd80ff7de68ca0 vs 0x01dd80ff89bdb530, 19.9 s apart).
+`--trace-host` and `--crossing-census` could not see it: the import's
+arguments and return value (1) are identical, only the bytes it writes differ.
+Found with `tools/wasm-replay.js` recordings: the SNAP at batch 1 is
+byte-identical between a normal and a deviant run, a replay of the deviant log
+reproduces the deviant registers every time (4/4), and the first differing
+event between a normal and a deviant log is that `fs_find_next_file` MEM write
+(`scratch/runs/20261130-merge-stack/aoe1/scripts/warp-diff.js`, `snap-diff.js`).
+Fix: the VFS stamps from `vfs.fileClock`, which `createFilesystemImports`
+binds to the process's guest calendar (`ctx.calendarClock`: pinned origin plus
+guest time in the CLI, `Date.now()` plus any SetSystemTime offset in the
+browser); `test/test-vfs-file-clock.js`. The engine was never nondeterministic.
+The earlier note here (deviants with identical host returns, internal counters
+moving at batch 6) was this same leak. After the fix, 2000-batch route runs on
+the laptop: defaults 4/4 identical (1158163 API calls, eip-hash b8f59d460506),
+`--uop-opt=0x6ffdb7` 4/4 identical (1327267, 2cd1c58128ee); before it the
+0x6ffdb7 arm gave two eip-hashes in four runs and 2 of 6 short runs deviated.
