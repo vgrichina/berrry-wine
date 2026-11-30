@@ -45,7 +45,9 @@ for (const f of ['S.wasnap', 'S2.wasnap', 'A.json', 'C.json', 'A.parts.json', 'C
   fs.rmSync(path.join(out, f), { force: true });
 const md5 = f => fs.existsSync(f) ? crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex') : null;
 
-const base = ['--no-build', '--quiet-api', '--quiet-blocks', '--stuck-after=0', ...runArgs];
+// run.js stops at 200 batches by default; --snapshot-verify-at ends each run.
+const ceiling = runArgs.some(x => x.startsWith('--max-batches=')) ? [] : [`--max-batches=${at + k + 100000}`];
+const base = ['--no-build', '--quiet-api', '--quiet-blocks', '--stuck-after=0', ...ceiling, ...runArgs];
 const run = (name, extra) => {
   const log = path.join(out, `${name}.log`);
   const t0 = Date.now();
