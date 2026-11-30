@@ -58,4 +58,30 @@ async function prepareDelivery({prepare, now = Date.now}) {
   };
 }
 
-module.exports = {deliver, prepareDelivery};
+// Prepare the finite list before its first image. Each action then gets its
+// own capture and explicit review; an earlier review is never carried forward.
+async function reviewedSequence({steps, prepare, capture, review, act}) {
+  assert(Array.isArray(steps) && steps.length > 0 && steps.length <= 16);
+  const pending = [], seen = new Set(), results = [];
+  try {
+    for (const step of steps) pending.push(await prepare(step));
+    for (const step of steps) {
+      const prepared = pending[0];
+      const scene = await capture(step);
+      assert(scene && typeof scene.name === 'string' && !seen.has(scene.name), 'fresh capture for each action');
+      assert(Number.isFinite(scene.at) && scene.at >= prepared.preparedAt, 'capture follows preparation');
+      seen.add(scene.name);
+      const reviewed = await review(scene, step);
+      assert(reviewed?.review === scene.name && reviewed.observation?.trim(), 'review the current capture');
+      // act owns the delivery and its actual wait even when it fails.
+      pending.shift();
+      results.push(await act(step, prepared, scene, reviewed));
+    }
+    return results;
+  } finally {
+    // A failure ends the sequence. Only unused passive preparations are closed.
+    for (const prepared of pending) await prepared.finish();
+  }
+}
+
+module.exports = {deliver, prepareDelivery, reviewedSequence};

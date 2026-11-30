@@ -2,6 +2,38 @@
 const assert = require('node:assert/strict');
 const {deliver, prepareDelivery} = require('../tools/nfs3-current-browser-driving.cjs');
 
+async function sequenceProtocol() {
+  const {reviewedSequence} = require('../tools/nfs3-current-browser-driving.cjs');
+  const steps = ['accelerate','brake','pause','continue'];
+  let clock = 1000, calls = [], released = [];
+  const options = {
+    steps,
+    async prepare(step) { calls.push('prepare:'+step); clock+=600; return {
+      preparedAt:clock, async finish(){released.push(step);}
+    }; },
+    async capture(step) { calls.push('capture:'+step); return {name:step,at:clock}; },
+    async review(scene) { calls.push('review:'+scene.name); clock+=100; return {review:scene.name,observation:'current '+scene.name}; },
+    async act(step, prepared, scene, review) {
+      calls.push('act:'+step);assert.equal(scene.name,step);assert.equal(review.review,scene.name);
+      assert(clock-scene.at<15000);clock+=6000;await prepared.finish();return step;
+    }
+  };
+  assert.deepEqual(await reviewedSequence(options),steps);
+  assert.deepEqual(calls,[...steps.map(s=>'prepare:'+s),...steps.flatMap(s=>['capture:'+s,'review:'+s,'act:'+s])]);
+  assert.deepEqual(released,steps);
+  for(const fault of ['review','reuse','capture','action']) {
+    calls=[];released=[];clock=1000;
+    let captures=0;
+    await assert.rejects(reviewedSequence({...options,
+      async capture(step){captures++;if(fault==='capture')throw Error('capture failed');return {name:fault==='reuse'?'same':step,at:clock};},
+      async review(scene){if(fault==='review')return {review:'old',observation:'old intent'};return {review:scene.name,observation:'current'};},
+      async act(step,prepared){released.push(step);if(fault==='action')throw Error('UNKNOWN');clock+=6000;}
+    }));
+    assert.deepEqual(released,steps,'all prepared children finished exactly once');
+    assert(captures<steps.length,'first failure stops the sequence');
+  }
+}
+
 async function reviewedBoundary(oldOrder = false, fault = null, code = 38) {
   // Run the public graphics/native guard with a deterministic wall/monotonic
   // clock. The image is reviewed at age14800ms; passive connection costs600ms.
@@ -162,6 +194,8 @@ async function releaseProtocol() {
   await assert.rejects(passive.deliver({validate:async()=>{throw Error('wrong owner');},down:async()=>{}}),/wrong owner/);
   assert.equal(cancelled,1);
   await releaseProtocol();
+  await sequenceProtocol();
+  console.log('PASS independent current capture/review for all four gestures beyond one review lifetime; reused capture, wrong review, capture failure and UNKNOWN stop with all passive children finished');
   console.log(JSON.stringify({oldFAIL:old,newPASS:current,brakeNativePASS:brake,negatives,passiveCancelActualWait:true,independentChildProtocol:true}));
   console.log('PASS observed old no-DOWN failure; validation before independent arm preserves 700ms hold; owner replacement, UNKNOWN release wait and finite refusal');
 })().catch(e=>{console.error(e);process.exitCode=1;});
