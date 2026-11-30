@@ -10123,6 +10123,10 @@
           (then
             (if (i32.eqz (call $host_voice_is_playing (local.get $handle)))
               (then
+                ;; Freeze the completed cursor before clearing PLAYING: the
+                ;; shared cursor otherwise falls back to the snapshot origin.
+                (i32.store offset=12 (call $dx_surf_state_ptr (local.get $entry))
+                  (call $dsbuf_cursor (local.get $entry) (i32.const 0)))
                 ;; DSBSTATUS_PLAYING=0x1, DSBSTATUS_LOOPING=0x4.
                 (local.set $flags (i32.and (local.get $flags) (i32.const 0xFFFFFFFA)))
                 (store.field DxObject flags (local.get $entry) (local.get $flags))))))))
