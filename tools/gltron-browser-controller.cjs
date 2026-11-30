@@ -63,10 +63,14 @@ function connection(url) {
   const ready=new Promise((r,j)=>{ws.onopen=r;ws.onerror=j;});
   ws.addEventListener('close',()=>fail(Error('UNKNOWN CDP closed; never replay')));
   ws.addEventListener('error',()=>fail(Error('UNKNOWN CDP error; never replay')));
-  ws.onmessage=msg=>{const v=JSON.parse(msg.data);if(v.id){const p=pending.get(v.id);if(p){
+  // Transport callbacks are outside send()'s promise executor. Route parse and
+  // observer failures through the same terminal contract as socket failures;
+  // never let them escape as an uncaught exception or lose their first stack.
+  ws.onmessage=msg=>{if(terminal)return;try{const v=JSON.parse(msg.data);if(v.id){const p=pending.get(v.id);if(p){
     if(v.sessionId!==p.sessionId){fail(Error('UNKNOWN CDP response session changed; never replay'));return;}
     clearTimeout(p.timer);pending.delete(v.id);v.error?p.reject(Error(JSON.stringify(v.error))):p.resolve(v.result);
-  }}else api.event(v);};
+  }}else Promise.resolve(api.event(v)).catch(fail);
+  }catch(e){fail(e);}};
   const api={ws,ready,event:()=>{},get closed(){return !!terminal;},send(method,params={},sessionId){
     if(terminal)return Promise.reject(terminal);
     return new Promise((resolve,reject)=>{const n=++id,timer=setTimeout(()=>fail(Error('UNKNOWN '+method+'; never replay')),3000);pending.set(n,{resolve,reject,timer,sessionId});try{ws.send(JSON.stringify({id:n,method,params,...(sessionId?{sessionId}:{})}));}catch(e){fail(e);}});
