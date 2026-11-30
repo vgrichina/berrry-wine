@@ -11603,7 +11603,7 @@
     (local $objects_guest i32) (local $object i32) (local $map i32)
     (local $i i32) (local $n i32) (local $limit i32) (local $want i32) (local $guid i32)
     (local $ofs i32) (local $type_bits i32) (local $inst i32) (local $found i32)
-    (local $obj_type i32) (local $width i32)
+    (local $obj_type i32) (local $width i32) (local $other_ofs i32) (local $other_width i32)
     (if (i32.eqz (local.get $format_guest)) (then (return (i32.const -1))))
     (local.set $format (call $g2w_affine_span (local.get $format_guest) (i32.const 24)))
     (if (i32.eq (local.get $format) (global.get $NULL_SENTINEL))
@@ -11685,6 +11685,24 @@
                 (i32.and (i32.eq (local.get $width) (i32.const 4))
                          (i32.ne (i32.and (local.get $ofs) (i32.const 3)) (i32.const 0))))
             (then (call $heap_free (local.get $map)) (return (i32.const -1))))
+          ;; Distinct device objects must occupy disjoint packet bytes. Check
+          ;; the staged map before installation so a late overlap leaves the
+          ;; working format intact, just like an out-of-range descriptor.
+          (local.set $n (i32.const 0))
+          (block $disjoint (loop $occupied
+            (br_if $disjoint (i32.ge_u (local.get $n) (local.get $limit)))
+            (local.set $other_ofs (call $di_format_map_get (local.get $map) (local.get $n)))
+            (if (i32.ne (local.get $other_ofs) (i32.const -1))
+              (then
+                (local.set $other_width (select (i32.const 4) (i32.const 1)
+                  (i32.ne (i32.and (call $di_object_type (local.get $kind) (local.get $n))
+                                   (i32.const 3)) (i32.const 0))))
+                (if (i32.and
+                      (i32.lt_u (local.get $ofs) (i32.add (local.get $other_ofs) (local.get $other_width)))
+                      (i32.lt_u (local.get $other_ofs) (i32.add (local.get $ofs) (local.get $width))))
+                  (then (call $heap_free (local.get $map)) (return (i32.const -1))))))
+            (local.set $n (i32.add (local.get $n) (i32.const 1)))
+            (br $occupied)))
           (call $di_format_map_set (local.get $map) (local.get $found) (local.get $ofs))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $objects)))
