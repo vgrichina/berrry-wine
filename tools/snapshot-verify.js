@@ -41,7 +41,7 @@ if (!out || !Number.isInteger(at) || !Number.isInteger(k) || k <= 0) {
 fs.mkdirSync(out, { recursive: true });
 const snapFile = path.join(out, 'S.wasnap');
 // This tool's own outputs from an earlier run must not pass for this one's.
-for (const f of ['S.wasnap', 'S2.wasnap', 'A.json', 'C.json', 'A.png', 'C.png', 'A.xlog', 'C.xlog', 'verdict.json'])
+for (const f of ['S.wasnap', 'S2.wasnap', 'A.json', 'C.json', 'A.parts.json', 'C.parts.json', 'A.png', 'C.png', 'A.xlog', 'C.xlog', 'verdict.json'])
   fs.rmSync(path.join(out, f), { force: true });
 const md5 = f => fs.existsSync(f) ? crypto.createHash('md5').update(fs.readFileSync(f)).digest('hex') : null;
 
@@ -107,7 +107,14 @@ if (a.memHash.join() !== c.memHash.join()) diffs.push(`memory hash ${a.memHash.j
 if (a.crossings !== c.crossings) diffs.push(`crossings ${a.crossings} != ${c.crossings}`);
 if (a.crossingDigest.join() !== c.crossingDigest.join()) diffs.push('import-crossing digest differs');
 for (const id of new Set([...Object.keys(a.parts), ...Object.keys(c.parts)])) {
-  if (a.parts[id] !== c.parts[id]) diffs.push(`part ${id} digest differs`);
+  if (a.parts[id] === c.parts[id]) continue;
+  let where = '';
+  try {
+    const pa = JSON.parse(fs.readFileSync(path.join(out, 'A.parts.json'), 'utf8'))[id];
+    const pc = JSON.parse(fs.readFileSync(path.join(out, 'C.parts.json'), 'utf8'))[id];
+    where = ' at ' + require('../lib/snapshot/session').firstDiff(pa, pc, '$');
+  } catch (_) { /* no part dump */ }
+  diffs.push(`part ${id} digest differs${where}`);
 }
 if (!flag('no-png')) {
   const pa = md5(path.join(out, 'A.png')), pc = md5(path.join(out, 'C.png'));

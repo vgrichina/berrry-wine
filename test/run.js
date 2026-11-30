@@ -3010,6 +3010,7 @@ async function main() {
   const base = createHostImports(ctx);
   require('../lib/snapshot/host-parts').registerHostParts({
     registry: ctx.snapshot, ctx, host: base.host, gdi: base.gdi, renderer });
+  require('../lib/storage').registerSnapshot(ctx.snapshot, ctx);
   closeD3DRender = async () => {
     try { await ctx.closeGlide(); }
     finally {

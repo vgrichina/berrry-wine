@@ -1164,6 +1164,37 @@ first moves.
      `diag` and is excluded from VERIFY digests. Moving it is open question
      Q12.
    - HOT, PER-THREAD and WARM are not moved by this plan.
+4. **A sharing policy for every moved global** (approved 2026-11-30).
+   Moving a global into a STATE region turns a per-instance copy into one
+   cell every thread instance reads and writes. That is the point, and it is
+   also a semantics change, so each moved global carries a policy tag and
+   `globals-to-state.js` refuses a move unless every moved global has one.
+
+   *Write-pattern census* of the 3,061 COLD globals (static, on
+   `combined.wat`): never written 74 (36 f32); written only by host
+   accessors 126; read-modify-write (`global.set $g (op (global.get $g) ..)`)
+   at least 254 (245 i32, 9 i64; a lower bound, since a read into a local
+   followed by a set is missed); plain stores 2,607, of which 1,096 are
+   `$nuc_*` (64 i64, 22 f32). The census must be extended before the first
+   move to catch local-mediated RMW and to record which threads can reach
+   each writer: a writer reachable only from main-thread handlers is
+   different from one a worker-thread handler can reach.
+
+   | tag | which globals | moved as |
+   |---|---|---|
+   | `local` | read by no other thread | a plain shared field, or keep it per-thread |
+   | `per-thread` | per-thread or per-context in Win32: the 47 named Win32 per-thread globals, and **all `gl_*`/`glg_*`** state (the current context is per-thread through `wglMakeCurrent`) | stays a global; if anything, a per-context record, never one shared copy |
+   | `rmw` | read-modify-written by 2+ threads: counters and allocators (`$clipboard_fmt_counter`, `$dx_vidmem_used`, `$guest_span_cursor`, `$atexit_count`, `$heap_*` cursors, id generators) | `i32.atomic.rmw.*` / `i64.atomic.rmw.*` |
+   | `owner` | i64 owner/generation tags (`$*_owner`, `$nested_box_gen`, `$beep_owner`, ...) | `i64.atomic.load` / `store` / `rmw.cmpxchg`; a plain i64 store to shared memory may tear |
+   | `invariant` | multi-field invariants (help layout, dialog and modal state, ...) | the existing critical-section helpers, or keep per-thread |
+   | `f32` | f32 globals | bits stored as an i32 field, or keep as globals |
+
+   *This is a live bug today, not only a snapshot concern.* The `rmw`
+   class is already wrong under `--threads`: each thread instance owns a
+   private copy of every counter, so two guest threads can mint the same
+   clipboard format id or double-count video memory. Each `rmw` move comes
+   with a test that reproduces the duplicate under `--threads` before the
+   move and passes after it.
 
 *Benefits.*
 - **Memory covers it.** A moved global is in `MEMM` with no `GLOB` entry,
