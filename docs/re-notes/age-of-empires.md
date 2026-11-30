@@ -4,6 +4,45 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
+## Ordinary Clubman attack and durable animal damage verified (2026-11-30)
+
+The original `scratch/runs/20261130-aoe1-clubman-attack` was adopted in
+`scratch/runs/20261130-aoe1-attack-live-adopt` without starting another runtime.
+Exact five live argv, absent predecessor workers, no terminal artifacts or
+competing request writer, complete replies 1–12, and unchanged helper/input/
+media pins were checked before contact. The predecessor's exit 143 has an
+UNKNOWN sender. Twelve helpers and seven prerequisite source pins matched;
+the existing offline command-schema PASS was reused. The valid tick control
+was `{cmd:'tick-ms:50'}`.
+
+Ordinary training debited food 300 -> 250, completed production, and produced
+a selected Hatti Clubman 40/40 at (529,230), captures 20–23. Northwest movement,
+a brief west camera pan and nearby movement revealed Gazelle 8/8 with 150 food
+(27). Its ordinary pursuit did not establish damage; the Clubman was stopped
+and returned toward the nearby Elephant, without a new scenario or save.
+
+Full before frames show selected Elephant **45/45**, food 300 (35), and
+selected Clubman **40/40** (36). Ordinary right-click (398,239) orders the
+attack. Frame 37 shows the Clubman at 30/40 in combat. Selecting the Elephant
+then shows **36/45**, with the Clubman's corpse beside it (38, batch 21010).
+The Elephant survived; no animal death is claimed. Its selected panel remains
+36/45 in 39–41, including batches 21138, 21650 and 21906: **896 further
+batches** after the first observed damage, with no further attack orders.
+The corpse remains visible in 38–40 and has decayed by 41. The area becomes
+fogged after losing the Clubman's vision, so these final frames establish the
+retained selected HP panel and aftermath, not continuing visibility of all
+animal activity. No cheats, guest-memory writes, seeded state, imported saves,
+synthetic units or emulator repair were used.
+
+All 25 requests were claimed once; 1–24 replied and 25 was normal quit.
+Individual steps stayed <=32 with independent finite UP releases. The original
+run retains its tested Git, binary diffs, module/media/loaded-input hashes and
+command journal; the adoption retains full before/after captures and gates.
+Runtime exit/close 0, both EOFs, release 0, driver 0, actual supervisor wait 0,
+no leaks, all five PIDs absent and original TMP removed were verified. The
+launcher's own exit status remains UNKNOWN without its parent's wait. No code
+change or build was needed.
+
 ## Ordinary Barracks construction and Clubman production verified (2026-11-30)
 
 Northwest fog reveal is now verified in the original
