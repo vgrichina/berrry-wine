@@ -499,8 +499,9 @@
                      (i32.lt_s (local.get $h) (i32.const 32)))
           (then (local.set $h (i32.const 64)))) ;; minimum sensible dropdown
         ;; Listbox style: WS_CHILD(0x40000000) | WS_VSCROLL(0x00200000) | WS_BORDER(0x00800000)
+        ;; LBS_NOTIFY lets user selection reach the combo's WM_COMMAND handler;
         ;; + WS_VISIBLE(0x10000000) only for CBS_SIMPLE.
-        (local.set $style (i32.or (i32.const 0x40A00000)
+        (local.set $style (i32.or (i32.const 0x40A00001)
           (i32.and (call $cb_style (local.get $state_w)) (i32.const 0x00100000))))
         ;; CBS_SORT uses the backing list's sorted-add path (LBS_SORT).
         (if (i32.and (call $cb_style (local.get $state_w)) (i32.const 0x0100))
@@ -1263,8 +1264,8 @@
         (global.set $combo_kbd_nav_active (i32.const 1))
         (drop (call $wnd_send_message (local.get $lb) (local.get $msg)
           (local.get $wParam) (local.get $lParam)))
-        ;; The internal list has no LBS_NOTIFY. Relay a changed selection
-        ;; through the same text-sync and parent-notification path as arrows.
+        ;; Relay only if the list did not already synchronize the selection;
+        ;; its LBS_NOTIFY path normally delivers the notification synchronously.
         (if (i32.ne (call $cb_cur_sel (local.get $state_w))
               (call $wnd_send_message (local.get $lb) (i32.const 0x0188)
                 (i32.const 0) (i32.const 0)))
