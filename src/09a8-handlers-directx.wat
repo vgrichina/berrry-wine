@@ -6299,7 +6299,12 @@
                      (i32.eq (local.get $sh) (i32.const 32)))))
       (then (call $dx_cursor_save_background
         (local.get $dst_entry) (local.get $dx) (local.get $dy))))
-    (if (call $dx_blt_extended_keys (local.get $dst_entry) (local.get $src_entry) (local.get $drblt_flags))
+    ;; Stretch copies need the bounded coordinate sampler too: clipping must
+    ;; preserve the original source/destination ratio and skip surface padding.
+    (if (i32.or
+          (i32.or (i32.ne (local.get $dw) (local.get $sw))
+                  (i32.ne (local.get $dh) (local.get $sh)))
+          (call $dx_blt_extended_keys (local.get $dst_entry) (local.get $src_entry) (local.get $drblt_flags)))
       (then
         (local.set $col (call $dx_blt_range_copy
           (local.get $dst_entry) (local.get $src_entry) (local.get $src_dib) (local.get $src_pitch)
