@@ -925,6 +925,8 @@
     (global.set $blocks_running_outer (local.get $saved_running_outer))
     (global.set $api_handler_depth (local.get $saved_api_depth))
     (global.set $block_budget (local.get $saved_budget))
+    ;; Lazy x87 image (06 $phys80_stale): the host sees the eager bytes.
+    (call $phys80_sync)
     (global.set $pending_active (i32.const 0)))
 
   ;; Blocks retired since the instance started, including the running call's

@@ -155,15 +155,15 @@
       (local.get $v))
     (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
       (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $p)))))
-    (call $phys80_invalidate (i32.and (local.get $p) (i32.const 7)))
-    (call $phys80_materialize (i32.and (local.get $p) (i32.const 7))))
+    (call $phys80_stale (i32.and (local.get $p) (i32.const 7))))
 
   (func $fpu_get (param $i i32) (result f64)
     (f64.load (i32.add (global.get $fpu_base)
       (i32.shl (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7))
                (i32.const 3)))))
 
-  ;; Write ST(i): drop its exact-integer shadow and tag it valid.
+  ;; Write ST(i): drop its exact-integer shadow and tag it valid. The 80-bit
+  ;; image goes stale ($phys80_stale), derived only when something reads it.
   (func $fpu_set (param $i i32) (param $v f64)
     (local $p i32)
     (if (global.get $eip_redirected) (then (return)))
@@ -174,8 +174,7 @@
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p)))))
     (global.set $fpu_tag (i32.or (global.get $fpu_tag)
       (i32.shl (i32.const 1) (local.get $p))))
-    (call $phys80_invalidate (local.get $p))
-    (call $phys80_materialize (local.get $p)))
+    (call $phys80_stale (local.get $p)))
 
   (func $fpu_push (param $v f64)
     (local $p i32)
@@ -194,8 +193,7 @@
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p)))))
     (global.set $fpu_tag (i32.or (global.get $fpu_tag)
       (i32.shl (i32.const 1) (local.get $p))))
-    (call $phys80_invalidate (local.get $p))
-    (call $phys80_materialize (local.get $p)))
+    (call $phys80_stale (local.get $p)))
 
   (func $fpu_pop (result f64)
     (local $p i32) (local $m i32)
@@ -231,8 +229,7 @@
     (local $se i32) (local $exp i32)
     ;; Canonical normalized finite physical80 images can exceed the f64 range.
     (if (call $fpu_is_valid (i32.const 0))
-      (then (if (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-                  (i32.shl (i32.const 1) (global.get $fpu_top)))
+      (then (if (call $phys80_ready (global.get $fpu_top))
         (then
           (local.set $se (i32.load16_u (call $phys80_se_addr (global.get $fpu_top))))
           (local.set $exp (i32.and (local.get $se) (i32.const 32767)))
@@ -318,8 +315,7 @@
     (if (i32.and (call $fpu_is_valid (i32.const 0))
           (i32.eqz (call $fpu_is_valid (i32.const 7))))
       (then
-        (if (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-              (i32.shl (i32.const 1) (local.get $p)))
+        (if (call $phys80_ready (local.get $p))
           (then
             (local.set $mant (i64.load (call $phys80_mant_addr (local.get $p))))
             (local.set $se (i32.load16_u (call $phys80_se_addr (local.get $p))))
@@ -1169,8 +1165,7 @@
                 (if (i32.and (call $fpu_is_valid (i32.const 0))
                       (i32.eq (i32.and (global.get $fpu_cw) (i32.const 63)) (i32.const 63)))
                   (then
-                    (if (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-                          (i32.shl (i32.const 1) (global.get $fpu_top)))
+                    (if (call $phys80_ready (global.get $fpu_top))
                       (then
                         (local.set $raw0 (i64.load (call $phys80_mant_addr (global.get $fpu_top))))
                         (local.set $raw0_valid (i32.load16_u (call $phys80_se_addr (global.get $fpu_top))))
@@ -1462,7 +1457,56 @@
   (func $phys80_invalidate (param $p i32)
     (i32.store offset=16 (global.get $fpu_image_base)
       (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-        (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $p))))))
+        (i32.xor (i32.const -1) (i32.shl (i32.const 1) (local.get $p))))))
+  ;; ---- lazy image ----
+  ;; The valid mask's low byte says which slots' images are current; the
+  ;; byte above it (bits 8-15) marks images an f64 write left STALE: the
+  ;; f64 writers ($fpu_set, $fpu_push, $fpu_set_phys) store the value and
+  ;; call $phys80_stale instead of re-deriving the 80-bit image on every
+  ;; write ($phys80_materialize, 93 instructions and a second RMW of the
+  ;; mask). A slot's image "exists" -- what the eager writers' valid bit
+  ;; used to mean -- iff valid|stale, and a stale image is exactly what
+  ;; $phys80_materialize derives from the f64 (a stale slot's raw shadow
+  ;; bit is always clear: every raw_tag setter publishes first). So:
+  ;;   * a reader that needs the bytes materializes first (they all did);
+  ;;   * a reader that tests the valid bit asks $phys80_ready, which is
+  ;;     the old test answered exactly and materializes on yes;
+  ;;   * every return to the host ($run's epilogue) runs $phys80_sync,
+  ;;     which materializes the stale slots and clears the stale byte, so
+  ;;     linear memory between run() calls -- what tests, snapshots, the
+  ;;     win16 bridge copies and any host reader see -- holds exactly the
+  ;;     bytes the eager writers left. 07d's X87N arms still publish on
+  ;;     write and read the valid bit alone (a stale image sends them to
+  ;;     $svc, i.e. 06, which materializes).
+  (func $phys80_stale (param $p i32)
+    (i32.store offset=16 (global.get $fpu_image_base)
+      (i32.or
+        (i32.and (i32.load offset=16 (global.get $fpu_image_base))
+          (i32.xor (i32.const -1) (i32.shl (i32.const 1) (local.get $p))))
+        (i32.shl (i32.const 256) (local.get $p)))))
+  ;; Does slot p have an image (valid or stale)? Materializes a stale one.
+  (func $phys80_ready (param $p i32) (result i32)
+    (local $m i32)
+    (local.set $m (i32.load offset=16 (global.get $fpu_image_base)))
+    (if (i32.and (local.get $m) (i32.shl (i32.const 1) (local.get $p)))
+      (then (return (i32.const 1))))
+    (if (i32.eqz (i32.and (local.get $m) (i32.shl (i32.const 256) (local.get $p))))
+      (then (return (i32.const 0))))
+    (call $phys80_materialize (local.get $p))
+    (i32.const 1))
+  ;; Publish every stale image of this instance's thread; clear the stale byte.
+  (func $phys80_sync
+    (local $m i32)
+    (local.set $m (i32.and (i32.shr_u (i32.load offset=16 (global.get $fpu_image_base))
+                                      (i32.const 8)) (i32.const 255)))
+    (if (i32.eqz (local.get $m)) (then (return)))
+    (loop $each
+      (call $phys80_materialize (i32.ctz (local.get $m)))
+      (local.set $m (i32.and (local.get $m) (i32.sub (local.get $m) (i32.const 1))))
+      (br_if $each (local.get $m)))
+    (i32.store offset=16 (global.get $fpu_image_base)
+      (i32.and (i32.load offset=16 (global.get $fpu_image_base)) (i32.const 255))))
+  (func (export "fpu_sync_images") (call $phys80_sync))
   (func $phys80_publish (param $p i32) (param $mant i64) (param $se i32)
     (i64.store (call $phys80_mant_addr (local.get $p)) (local.get $mant))
     (i32.store16 (call $phys80_se_addr (local.get $p)) (local.get $se))
@@ -1554,8 +1598,7 @@
       (local.set $i (select (local.get $src) (i32.const 0) (local.get $n)))
       (if (i32.eqz (call $fpu_is_valid (local.get $i))) (then (return (i32.const 0))))
       (local.set $p (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)))
-      (if (i32.eqz (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-                      (i32.shl (i32.const 1) (local.get $p))))
+      (if (i32.eqz (call $phys80_ready (local.get $p)))
         (then (return (i32.const 0))))
       (local.set $exp (i32.and (i32.load16_u (call $phys80_se_addr (local.get $p))) (i32.const 32767)))
       (local.set $mant (i64.load (call $phys80_mant_addr (local.get $p))))
@@ -1733,8 +1776,7 @@
       (then (return (i32.const 0))))
     (if (i32.eqz (call $fpu_is_valid (i32.const 0))) (then (return (i32.const 0))))
     (local.set $p (global.get $fpu_top))
-    (if (i32.eqz (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-          (i32.shl (i32.const 1) (local.get $p)))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $phys80_ready (local.get $p))) (then (return (i32.const 0))))
     (local.set $s (i32.load16_u (call $phys80_se_addr (local.get $p))))
     (local.set $m (i64.load (call $phys80_mant_addr (local.get $p))))
     (if (i32.or (i32.ne (local.get $s) (i32.const 0))
@@ -1776,8 +1818,7 @@
     (if (i32.ne (i32.and (global.get $fpu_cw) (i32.const 63)) (i32.const 63)) (then (return (i32.const 0))))
     (if (i32.eqz (call $fpu_is_valid (i32.const 0))) (then (return (i32.const 0))))
     (local.set $p (global.get $fpu_top))
-    (if (i32.eqz (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-          (i32.shl (i32.const 1) (local.get $p)))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $phys80_ready (local.get $p))) (then (return (i32.const 0))))
     (local.set $s (i32.load16_u (call $phys80_se_addr (local.get $p))))
     (if (i32.eqz (i32.or (i32.or (i32.eq (local.get $s) (i32.const 1)) (i32.or (i32.eq (local.get $s) (i32.const 2)) (i32.or (i32.eq (local.get $s) (i32.const 15358)) (i32.or (i32.eq (local.get $s) (i32.const 15359)) (i32.or (i32.eq (local.get $s) (i32.const 16380)) (i32.or (i32.eq (local.get $s) (i32.const 16381)) (i32.or (i32.eq (local.get $s) (i32.const 16382)) (i32.or (i32.eq (local.get $s) (i32.const 16432)) (i32.or (i32.eq (local.get $s) (i32.const 17407)) (i32.or (i32.eq (local.get $s) (i32.const 17408)) (i32.or (i32.eq (local.get $s) (i32.const 32765)) (i32.eq (local.get $s) (i32.const 32766))))))))))))) (i32.or (i32.or (i32.eq (local.get $s) (i32.const 16383)) (i32.eq (local.get $s) (i32.const 16384)))
           (i32.or (i32.eq (local.get $s) (i32.const 16385)) (i32.eq (local.get $s) (i32.const 16431)))))) (then (return (i32.const 0))))
@@ -1841,8 +1882,7 @@
       (then (return (i32.const 0))))
     (if (i32.eqz (call $fpu_is_valid (i32.const 0))) (then (return (i32.const 0))))
     (local.set $p (global.get $fpu_top))
-    (if (i32.eqz (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-          (i32.shl (i32.const 1) (local.get $p)))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $phys80_ready (local.get $p))) (then (return (i32.const 0))))
     (local.set $s (i32.load16_u (call $phys80_se_addr (local.get $p))))
     (local.set $m (i64.load (call $phys80_mant_addr (local.get $p))))
     (if (i32.or (i32.or (i32.eqz (local.get $s)) (i32.ge_u (local.get $s) (i32.const 32767)))
@@ -2029,7 +2069,7 @@
       (i32.shl (i32.const 1) (local.get $q))))
     (if (i32.or
           (i32.ne (i32.and (global.get $fpu_tag) (local.get $mask)) (local.get $mask))
-          (i32.ne (i32.and (i32.load offset=16 (global.get $fpu_image_base)) (local.get $mask)) (local.get $mask)))
+          (i32.eqz (i32.and (call $phys80_ready (local.get $p)) (call $phys80_ready (local.get $q)))))
       (then (return (i32.const 0))))
     (local.set $m (i64.load (call $phys80_mant_addr (local.get $p))))
     (local.set $n (i64.load (call $phys80_mant_addr (local.get $q))))
