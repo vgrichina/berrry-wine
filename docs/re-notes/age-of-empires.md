@@ -4,7 +4,44 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
-## Status: ordinary villager food gathering/deposit verified (2026-11-30)
+## Ordinary villager house construction verified (2026-11-30)
+
+Registered original `aoe1`, explicit **Homelands**, one native-supervised
+process in `scratch/runs/20261130-aoe1-house-recovery`: selected **Hatti
+Villager 25/25** at (340,220), basic Build (130,405), enabled **Build House
+(T) (Wood: 30)**. Starting wood was **250**. Click the House icon at
+(130,405), then move to clear land at (440,235): capture 11 shows the house
+preview with wood still 250. Ordinary placement there debits **250 -> 220**,
+changes the selected unit to **Builder**, and leaves a foundation (captures
+12–13). By batch 16374 the completed house is visible; selecting it at
+(421,235) and advancing to batch 16504 shows **Hatti House 75/75**, with wood
+still 220 (capture 15, named `15-foundation-selected.png` before its contents
+were known). This proves persistence across 130 further batches and a new
+selection; no longer redraw/reload durability check was completed. No alternate
+scenario, guest-memory writes, cheats, seeded state or imported save was needed.
+
+Reuse the food run's explicit Homelands menu route below. Startup remained
+batch 10000 / tick 2000 / repaint 10, all individual steps <=32; the world
+transition used 3200 batches, then host `tick-ms:1` for 1600 batches to drain
+input, then `tick-ms:50`. That long transition exceeded the request client's
+65-second wait, although the original driver continued acknowledging bounded
+steps and eventually published its complete reply. No request was duplicated;
+later gameplay requests used smaller advances. Prefer smaller world-transition
+requests so each client's actual wait can finish.
+
+After the final selected-house capture, launcher and native supervisor received
+**SIGTERM at 20:04:37 UTC, sender UNKNOWN**. The intended additional 512-batch
+and menu-redraw check was refused locally before request publication because
+the scope was already closed. Runtime exit/close was 0 with both EOFs; release
+helper received SIGTERM; native driver exited 1, receipt says `supervisor
+SIGTERM`, no leaks. Actual launcher/supervisor waits, absent owned PIDs and
+removed task TMP are retained. Earlier unknown cancellations remain unknown.
+All 15 full captures were personally inspected. Offline atomic exactly-once
+publication, independent left/right/key UP with stalled driver, production
+input-state trace/exit gate and focused control-session checks passed before
+the single fresh original. No emulator defect or code change was established.
+
+## Ordinary villager food gathering/deposit verified (2026-11-30)
 
 Registered `aoe1`, original media, one native-supervised CLI process in
 `scratch/runs/20261130-aoe1-world-food-continuation`: ordinary campaign menus,
