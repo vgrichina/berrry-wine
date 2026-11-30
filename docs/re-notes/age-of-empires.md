@@ -4,6 +4,44 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
+## Ordinary Town Center villager production verified (2026-11-30)
+
+One fresh registered original `aoe1` process, explicit **Homelands**, in
+`scratch/runs/20261130-aoe1-training-recovery`: select the Town Center at
+(297,183), **Hatti Town Center 600/600**, hover (130,405): enabled
+**Create Villager (C) (Food: 50)**. Ordinary click queues one villager.
+Captures 29–32 and their command replies show food **300 -> 250**, production
+**0% -> 47% -> completed**, and three initial villagers becoming four.
+Select the new unit at (360,183): **Hatti Villager 25/25** (capture 33).
+Ordinary right-click (420,250) moves it southeast; captures 34–35 show it
+selected at about (407,224), durable across another 128 batches, with food 250.
+
+The small food digits were initially misread as 100, prompting ordinary
+Restart, a finer tick-1 observation, and ordinary Stop to cancel/refund that
+second attempt. No production prerequisite was disabled. The first attempt
+also completed and moved a new villager (captures 10–16). The final attempt
+is the complete debit/progress/population/move chain. Read-only host `eval`
+found a unique float resource signature; same-process guest address
+`0x08529420` held food 300 before the final click and 250 after it; wood at
+the next float stayed 250. Offset +44 changed **3 -> 4** only at completion,
+corroborating the visible unit count. These addresses are observations of
+this process, not reusable pointers. No guest-memory writes, cheats, seeded
+state, imported saves, or additional game process were used. Earlier food-run
+claims below remain their own recorded evidence; this run does not
+revalidate their resource digits. No emulator defect was established.
+
+Startup reused batch 10000 / tick 2000 / repaint 10, individual steps <=32.
+World transition was four sequential 800-batch requests, then tick-ms:1 for
+1600 batches, then tick-ms:50. Every client request completed; none was
+duplicated. Offline atomic exclusive-writer exactly-once publication,
+independent finite left/right/key UP under a stalled driver, production
+input-state trace/exit gate, and focused control-session checks passed.
+All 35 full captures were personally inspected. Detached finite launcher
+retained actual supervisor wait **0**; runtime exit/close **0**, both EOFs,
+release helper **0**, native driver **0**, no leaks, all recorded PIDs absent,
+task TMP removed. Earlier house 20:04:37 and training 20:12:21 SIGTERM senders
+remain **UNKNOWN**; no stale endpoints were contacted.
+
 ## Ordinary villager house construction verified (2026-11-30)
 
 Registered original `aoe1`, explicit **Homelands**, one native-supervised
