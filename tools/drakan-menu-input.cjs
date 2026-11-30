@@ -104,6 +104,12 @@ async function standby(run,url,name,standbyUntil){
  const closed=()=>['cancel-request.json','terminal-input-failure.json','native-wait.json',name+'-disarm.json'].some(n=>fs.existsSync(path.join(run,n)));
  const identity=()=>{assert(!closed(),'closed scope');assert(same(target,a.read('native-pid.json')),'native owner replaced');assert.equal(c.token(target.pid),target.startToken);const u=new URL(url);assert.equal(u.hostname,'127.0.0.1');assert.equal(u.pathname,'/ctl');assert(c.listenerOwnedBy(target.pid,Number(u.port)),'listener owner replaced');};
  identity();
+ // Passive document I/O belongs to finite startup, before READY. The parent
+ // still obtains a live lease in pulse before requesting the one-second arm.
+ const preparedOwner=a.read('input-owner.json'),preparedLease=a.read('lease-snapshot.json');
+ const verifyAt=c.now(),snapshot=await c.postJSON(url,{action:'snapshot'},Math.min(3,standbyUntil-c.now()));
+ assert(snapshot.ok&&same({nativeProcess:snapshot.value.nativeProcess,screen:snapshot.value.screen},preparedLease),'live document replaced');
+ identity();assert(same(preparedOwner,a.read('input-owner.json'))&&same(preparedLease,a.read('lease-snapshot.json')),'prepared authority replaced');
  process.stdout.write(JSON.stringify({state:'READY',armed:false,pid:process.pid,target,at:c.now(),standbyUntil})+'\n');
  let disconnected=false,cancelled=false,request;
  const onMessage=m=>{if(m?.cancel)cancelled=true;else if(m?.arm&&!request)request=m;else cancelled=true;};
@@ -117,8 +123,8 @@ async function standby(run,url,name,standbyUntil){
   assert(Number.isFinite(due)&&due>c.now()+confirmationMs/1000&&due<standbyUntil);
   identity();assert(same(owner,a.read('input-owner.json')),'guard owner replaced');
   assert(same(lease,a.read('lease-snapshot.json')),'document lease replaced');
-  const snapshot=await c.postJSON(url,{action:'snapshot'},Math.max(.001,armBy-c.now()));
-  assert(snapshot.ok&&same({nativeProcess:snapshot.value.nativeProcess,screen:snapshot.value.screen},lease),'live document replaced');
+  assert(same(owner,preparedOwner)&&same(lease,preparedLease),'prepared authority changed');
+  assert(c.now()-verifyAt<10,'prepared verification expired');
   identity();assert(same(owner,a.read('input-owner.json')),'guard owner replaced');
   assert(!cancelled&&!disconnected&&c.now()<armBy,'late/cancelled arm');
   process.stdout.write(JSON.stringify({state:'ARMED',armed:true,pid:process.pid,target,owner,due,confirmationMs,at:c.now()})+'\n');
@@ -193,7 +199,7 @@ async function pulse({name,key,pointer=null,scene='menu',ms=300,review,observati
    proof(receipt,{owner,nonce,deadline,key,pointer,sentAt,hwnd:Number(rr.snapshot.focus),threadId:rr.snapshot.focusWindow.threadId});assert((returnedAt-sentAt)*1000<=p.confirmationMs);
    a.save(name+'-receipt.json',receipt);assert(returnedAt<receipt.consumedAt/1000+ms/1000,'late receipt cannot authorize pulse renewal');
    a.save(name+'-release-at.json',{at:receipt.consumedAt/1000+ms/1000});
-  }catch(e){error=e;if(!fs.existsSync(path.join(a.R,name+'-dispatch.json')))a.save(name+'-disarm.json',{at:c.now()});}
+  }catch(e){error=e;if(!fs.existsSync(path.join(a.R,name+'-dispatch.json'))&&!fs.existsSync(path.join(a.R,name+'-disarm.json')))a.save(name+'-disarm.json',{at:c.now()});}
   finally{a.save(name+'-release-wait.json',await wait);}
   if(error)throw error;
   const up=a.read(name+'-up.json');assert(up.physicalUpACK);assert.equal(up.reply.value.owner,owner.owner);assert(up.at<end);assert((up.at-start)*1000<p.physicalUpMs);

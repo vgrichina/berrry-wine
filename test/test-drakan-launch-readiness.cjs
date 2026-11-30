@@ -34,4 +34,35 @@ async function main(out){
  }}finally{frozen.close();}
  c.save(out,'assertions.json',{pass:true,oldImmediateReceiptReadFails:true,delayedRealNativePEPasses:true,earlyExitRefused:true,timeoutRefused:true,endpointRequests:0,results});
 }
-main(process.argv[2]).catch(e=>{console.error(e);process.exitCode=1});
+// Exercise publication ordering without starting a guest or using a control
+// endpoint. The launcher publishes launch.json asynchronously during setup.
+async function publication(out){
+ out=path.resolve(out);fs.mkdirSync(out,{recursive:true});const results=[];
+ for(const mode of ['delayed-publication','no-publication','closed-before-publication','deadline-reserve']){
+  const run=path.join(out,mode);fs.mkdirSync(run);const at=c.now();let publisher;
+  try{
+   if(mode==='delayed-publication'){
+    publisher=setTimeout(()=>{
+     c.save(run,'launch.json',{at,deadline:at+30});
+     c.save(run,'durable-owner.json',{pid:process.pid,startToken:c.token(process.pid)});
+     c.save(run,'watchdog-armed.json',{pid:process.pid});
+     c.save(run,'native-pid.json',{pid:process.pid,startToken:c.token(process.pid),at:c.now()});
+    },150);
+    const ready=await admit.wait(run,{timeoutMs:1000});
+    assert(ready.at-at>=.15);assert(ready.start>=at&&ready.start<at+.1);
+    assert.equal(ready.end,ready.start+1);assert.equal(ready.endpointRequested,false);
+   }else if(mode==='closed-before-publication'){
+    c.save(run,'native-wait.json',{exit:7});
+    await assert.rejects(admit.wait(run,{timeoutMs:1000}),/launch closed/);
+   }else{
+    if(mode==='deadline-reserve')c.save(run,'launch.json',{at,deadline:at+2});
+    await assert.rejects(admit.wait(run,{timeoutMs:100}),/expired/);
+    assert(!fs.existsSync(run+'/launch-ready.json'));
+   }
+   results.push({mode,pass:true,elapsed:c.now()-at});
+  }finally{clearTimeout(publisher);}
+ }
+ c.save(out,'assertions.json',{pass:true,endpointRequests:0,inputs:0,results});
+ console.log('PASS asynchronous launch publication; fixed caller deadline, closed scope and reserve negatives');
+}
+(process.argv[2]==='--publication-only'?publication(process.argv[3]):main(process.argv[2])).catch(e=>{console.error(e);process.exitCode=1});

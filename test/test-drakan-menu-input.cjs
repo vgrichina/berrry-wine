@@ -134,4 +134,38 @@ async function unit(){
  for(const edit of [r=>r.state='UNKNOWN',r=>r.owner='foreign',r=>r.epoch++,r=>r.nonce='foreign',r=>r.deadline++,r=>r.consumedAt=2000,r=>r.receiptBoundary='host-handler',r=>r.nativeMessage.consumption='poll',r=>r.nativeMessage.hwnd++,r=>r.nativeMessage.threadId++,r=>r.nativeMessage.token=0,r=>r.nativeMessage.wParam=27,r=>r.nativeMessage.remove=false]){const q=structuredClone(r);edit(q);assert.throws(()=>h.proof(q,expected));}
  console.log('PASS finite policy and thirteen native receipt negatives');
 }
-module.exports={main,browser,unit};if(require.main===module)(process.argv[2]==='--unit'?unit():process.argv[2]==='--browser'?browser(process.argv[3]):main(process.argv[2],Number(process.argv[3]??800),Number(process.argv[4]??5000))).catch(e=>{console.error(e);process.exitCode=1;});
+async function preparation(out){
+ const http=require('node:http');out=path.resolve(out);fs.mkdirSync(out,{recursive:true});
+ const owner={owner:'public-preparation-test',epoch:1},lease={nativeProcess:{pid:process.pid,document:'original'},screen:{w:640,h:480}};
+ let document=lease;const requests=[],waits=[];
+ const server=http.createServer((req,res)=>{let body='';req.on('data',b=>body+=b);req.on('end',()=>{
+  const v=JSON.parse(body);requests.push(v);assert.equal(v.action,'snapshot');
+  setTimeout(()=>res.end(JSON.stringify({ok:true,value:document})),1100);
+ });});
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port+'/ctl';
+ async function prepare(name){const run=path.join(out,name);fs.mkdirSync(run);
+  c.save(run,'native-pid.json',{pid:process.pid,startToken:c.token(process.pid)});
+  c.save(run,'input-owner.json',owner);c.save(run,'lease-snapshot.json',lease);
+  return {run,h:await c.prepareReleaseHelper({run,url,name,standbyUntil:c.now()+15})};
+ }
+ async function retire(name,h){h.cancel();const w=await h.waited;assert(w.actualWait&&w.stdoutEOF&&w.stderrEOF);waits.push({name,...w});}
+ try{
+  const at=c.now(),good=await prepare('slow-snapshot');
+  try{const armAt=c.now(),r=await good.h.arm({owner,lease,due:c.now()+5.5,confirmationMs:4000});
+   assert(r.armed);assert(c.now()-armAt<1);assert(armAt-at>=1.1);
+   assert(!fs.existsSync(good.run+'/slow-snapshot-dispatch.json'));
+  }finally{await retire('slow-snapshot',good.h);}
+  document={...lease,screen:{w:1,h:1}};
+  await assert.rejects(prepare('changed-document'));document=lease;
+  for(const file of ['input-owner.json','lease-snapshot.json']){
+   const name=file==='input-owner.json'?'changed-owner':'changed-lease',p=await prepare(name);
+   try{fs.writeFileSync(p.run+'/'+file,JSON.stringify(file==='input-owner.json'?{...owner,epoch:2}:{...lease,screen:{w:1,h:1}}));
+    await assert.rejects(p.h.arm({owner,lease,due:c.now()+5.5,confirmationMs:4000}));
+    assert(!fs.existsSync(p.run+'/'+name+'-dispatch.json'));
+   }finally{await retire(name,p.h);}
+  }
+  c.save(out,'assertions.json',{pass:true,requests,waits,inputs:0,armDeadlineMs:1000,confirmationMs:4000,fallbackMs:5500});
+  console.log('PASS slow passive preparation before READY; unchanged one-second arm; document/owner/lease negatives; actual waits');
+ }finally{await new Promise(r=>server.close(r));}
+}
+module.exports={main,browser,unit,preparation};if(require.main===module)(process.argv[2]==='--preparation-only'?preparation(process.argv[3]):process.argv[2]==='--unit'?unit():process.argv[2]==='--browser'?browser(process.argv[3]):main(process.argv[2],Number(process.argv[3]??800),Number(process.argv[4]??5000))).catch(e=>{console.error(e);process.exitCode=1;});
