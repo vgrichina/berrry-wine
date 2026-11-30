@@ -1208,3 +1208,10 @@
   (region.declare $TME_THREAD_STATE (size 0x440) (align 0x10)
     (stride 0x40 (count 17))
     (owner "09a5-handlers-window.wat:$tme_addr"))
+
+  ;; S12 STATE region (tools/globals-to-state.js tools/state-moves/clipboard.json):
+  ;;   +0 clipboard_fmt_counter i32 (rmw)
+  ;;   +4 clipboard_rtf_format_id i32 (owner)
+  (region.declare $CLIPBOARD_STATE (size 16) (align 16)
+    (owner "10-helpers.wat:$clipboard_fmt_counter_fetch_add"))
+

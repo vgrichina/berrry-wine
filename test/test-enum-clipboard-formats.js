@@ -19,7 +19,7 @@ const extraWat = String.raw`
         (global.set $clipboard_binary_len (i32.const 4))))
     (if (i32.ne (i32.and (local.get $mask) (i32.const 2)) (i32.const 0))
       (then
-        (global.set $clipboard_rtf_format_id (i32.const 0xc123))
+        (i32.atomic.store offset=4 (global.get $CLIPBOARD_STATE) (i32.const 0xc123))
         (global.set $clipboard_rtf_present (i32.const 1)) (global.set $clipboard_rtf_len (i32.const 1))))
     (if (i32.ne (i32.and (local.get $mask) (i32.const 4)) (i32.const 0))
       (then (global.set $clipboard_text_present (i32.const 1)) (global.set $clipboard_len (i32.const 1)))))

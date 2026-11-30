@@ -7422,20 +7422,29 @@
       (br $scan)))
     (i32.const 0))
 
+  ;; The one writer of the process-wide format counter: returns the value
+  ;; before adding $n. Registered ids are 0xC000 + the counter after the add.
+  ;; Guest threads share it (S12 policy rmw: one atomic add).
+  (func $clipboard_fmt_counter_fetch_add (param $n i32) (result i32)
+    (i32.atomic.rmw.add (global.get $CLIPBOARD_STATE) (local.get $n)))
+
+  (func $clipfmt_next_id (result i32)
+    (i32.add (i32.const 0xC001) (call $clipboard_fmt_counter_fetch_add (i32.const 1))))
+
   (func $clipboard_get_rtf_format_id (result i32)
-    (if (i32.eqz (global.get $clipboard_rtf_format_id))
+    (if (i32.eqz (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)))
       (then
-        (global.set $clipboard_fmt_counter
-          (i32.add (global.get $clipboard_fmt_counter) (i32.const 1)))
-        (global.set $clipboard_rtf_format_id
-          (i32.add (i32.const 0xC000) (global.get $clipboard_fmt_counter)))))
-    (global.get $clipboard_rtf_format_id))
+        ;; Two threads may race here; the first id published wins (the
+        ;; loser's id is simply never handed out).
+        (drop (i32.atomic.rmw.cmpxchg offset=4 (global.get $CLIPBOARD_STATE)
+          (i32.const 0) (call $clipfmt_next_id)))))
+    (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)))
 
   ;; Intern one ANSI format name. Names are compared case-insensitively, as
   ;; RegisterClipboardFormat documents, and the id is stable for the life of the
   ;; process — registering is idempotent, there is no unregister.
   (func $clipfmt_intern (param $name_g i32) (result i32)
-    (local $i i32) (local $e i32) (local $copy i32)
+    (local $i i32) (local $e i32) (local $copy i32) (local $id i32)
     (if (i32.eqz (local.get $name_g)) (then (return (i32.const 0))))
     (if (i32.eqz (call $gl8 (local.get $name_g))) (then (return (i32.const 0))))
     (block $done (loop $scan
@@ -7451,18 +7460,13 @@
     ;; call. It cannot be shared with a later registration of the same name, but
     ;; a zero return means "invalid format" and would be worse.
     (if (i32.ge_u (local.get $i) (global.get $CLIPFORMAT_SLOTS))
-      (then
-        (global.set $clipboard_fmt_counter
-          (i32.add (global.get $clipboard_fmt_counter) (i32.const 1)))
-        (return (i32.add (i32.const 0xC000) (global.get $clipboard_fmt_counter)))))
+      (then (return (call $clipfmt_next_id))))
     (local.set $copy (call $guest_strdup (local.get $name_g)))
     (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
-    (global.set $clipboard_fmt_counter
-      (i32.add (global.get $clipboard_fmt_counter) (i32.const 1)))
+    (local.set $id (call $clipfmt_next_id))
     (i32.store (local.get $e) (local.get $copy))
-    (i32.store offset=4 (local.get $e)
-      (i32.add (i32.const 0xC000) (global.get $clipboard_fmt_counter)))
-    (i32.load offset=4 (local.get $e)))
+    (i32.store offset=4 (local.get $e) (local.get $id))
+    (local.get $id))
 
   ;; The name of a registered format, or 0. GetClipboardFormatName reads this.
   (func $clipfmt_name_of (param $id i32) (result i32)
@@ -7491,7 +7495,7 @@
     ;; global pointing at the interned value so both agree.
     (if (i32.and (i32.ne (local.get $id) (i32.const 0))
                  (call $guest_str_is_rich_text_format_a (local.get $ansi_g)))
-      (then (global.set $clipboard_rtf_format_id (local.get $id))))
+      (then (i32.atomic.store offset=4 (global.get $CLIPBOARD_STATE) (local.get $id))))
     (if (local.get $wide) (then (call $heap_free (local.get $ansi_g))))
     (local.get $id))
 
@@ -7714,9 +7718,9 @@
           (i32.ne (global.get $clipboard_binary_ptr) (i32.const 0)))
       (then (return (i32.const 1))))
     (if (i32.and
-          (i32.ne (global.get $clipboard_rtf_format_id) (i32.const 0))
+          (i32.ne (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)) (i32.const 0))
           (i32.and
-            (i32.eq (local.get $fmt) (global.get $clipboard_rtf_format_id))
+            (i32.eq (local.get $fmt) (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)))
             (i32.ne (global.get $clipboard_rtf_present) (i32.const 0))))
       (then (return (i32.const 1))))
     (i32.const 0))
@@ -7734,9 +7738,9 @@
         (call $heap_global_mark (global.get $clipboard_ptr))
         (return (global.get $clipboard_ptr))))
     (if (i32.and
-          (i32.ne (global.get $clipboard_rtf_format_id) (i32.const 0))
+          (i32.ne (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)) (i32.const 0))
           (i32.and
-            (i32.eq (local.get $fmt) (global.get $clipboard_rtf_format_id))
+            (i32.eq (local.get $fmt) (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)))
             (i32.ne (global.get $clipboard_rtf_present) (i32.const 0))))
       (then
         (call $heap_global_mark (global.get $clipboard_rtf_ptr))

@@ -3307,7 +3307,6 @@
   ;; Registered non-OLE "Rich Text Format" clipboard payload. This is separate
   ;; from embedded-object/OLE transfer; it stores a NUL-terminated RTF byte
   ;; string and uses a stable registered format id for the process.
-  (global $clipboard_rtf_format_id (mut i32) (i32.const 0))
   (global $clipboard_rtf_ptr (mut i32) (i32.const 0))
   (global $clipboard_rtf_cap (mut i32) (i32.const 0))
   (global $clipboard_rtf_len (mut i32) (i32.const 0))
@@ -4034,7 +4033,6 @@
   (global $hit0_f3 (mut i32) (i32.const 0))
   (global $hit0_f4 (mut i32) (i32.const 0))
 
-  (global $clipboard_fmt_counter (mut i32) (i32.const 0))
 
   ;; ---- Win16 / NE loader state (src/08c-ne-loader.wat) ----
   ;; WIN16_SEG_TABLE has one spare entry at WIN16_SEG_MAX, used as scratch by
@@ -4577,6 +4575,8 @@
 
   (global $FPU_IMAGE_META i32 (region.addr $FPU_IMAGE_META 0))
   (global $FPU_IMAGE_META_SIZE i32 (region.size $FPU_IMAGE_META))
+  (global $CLIPBOARD_STATE i32 (region.addr $CLIPBOARD_STATE 0))  ;; S12 STATE, tools/state-moves/clipboard.json
+  (global $CLIPBOARD_STATE_SIZE i32 (i32.const 16))
   (global $FPU_IMAGE_META_STRIDE i32 (i32.const 32))
   (global $fpu_image_base (mut i32) (region.addr $FPU_IMAGE_META 0))
   ;; Bridge header owns [0,1024); FPU/MMX/XMM occupy [512,896).

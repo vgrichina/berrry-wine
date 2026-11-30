@@ -4847,7 +4847,7 @@
   ;; namespaces must yield independent atoms and independent reference counts.
   ;; Non-OLE clipboard inspection/helpers for renderer shortcuts and tests.
   (func (export "clipboard_rtf_format_id") (result i32)
-    (global.get $clipboard_rtf_format_id))
+    (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)))
   (func (export "clipboard_get_rtf_format_id") (result i32)
     (call $clipboard_get_rtf_format_id))
   (func (export "clipboard_register_format_a") (param $name_g i32) (result i32)

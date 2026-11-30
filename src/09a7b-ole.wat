@@ -12330,11 +12330,11 @@
               (global.get $clipboard_ptr)
               (i32.add (global.get $clipboard_len) (i32.const 1))))
           (then (local.set $added (i32.const 1))))))
-    (if (i32.and (i32.ne (global.get $clipboard_rtf_format_id) (i32.const 0))
+    (if (i32.and (i32.ne (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)) (i32.const 0))
                  (i32.ne (global.get $clipboard_rtf_present) (i32.const 0)))
       (then
         (if (i32.eqz (call $ole_clipboard_wrap_format (local.get $obj)
-              (global.get $clipboard_rtf_format_id)
+              (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE))
               (global.get $clipboard_rtf_ptr)
               (i32.add (global.get $clipboard_rtf_len) (i32.const 1))))
           (then (local.set $added (i32.const 1))))))

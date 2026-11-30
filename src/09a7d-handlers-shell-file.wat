@@ -2868,7 +2868,7 @@
         (if (i32.eqz (global.get $shell_hook_message))
           (then
             (global.set $shell_hook_message
-              (i32.add (i32.const 0xC000) (global.get $clipboard_fmt_counter))))))
+              (i32.add (i32.const 0xC000) (i32.atomic.load (global.get $CLIPBOARD_STATE)))))))
       (else
         (if (i32.eq (local.get $arg0) (global.get $shell_hook_hwnd))
           (then

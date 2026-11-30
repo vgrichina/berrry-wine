@@ -3290,10 +3290,10 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
           (then (local.set $seen (i32.const 1))))))
 
     (if (i32.and
-          (i32.ne (global.get $clipboard_rtf_format_id) (i32.const 0))
+          (i32.ne (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)) (i32.const 0))
           (i32.ne (global.get $clipboard_rtf_present) (i32.const 0)))
       (then
-        (local.set $candidate (global.get $clipboard_rtf_format_id))
+        (local.set $candidate (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)))
         (if (local.get $seen) (then (return (local.get $candidate))))
         (if (i32.eq (local.get $current) (local.get $candidate))
           (then (local.set $seen (i32.const 1))))))
@@ -3396,8 +3396,8 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
     (if (i32.and
-          (i32.ne (global.get $clipboard_rtf_format_id) (i32.const 0))
-          (i32.eq (local.get $arg0) (global.get $clipboard_rtf_format_id)))
+          (i32.ne (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)) (i32.const 0))
+          (i32.eq (local.get $arg0) (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE))))
       (then
         (i32.store offset=0 (global.get $reg_base) (if (result i32) (call $clipboard_store_rtf_data (local.get $arg1))
             (then (local.get $arg1))
