@@ -93,7 +93,7 @@ function create(opts) {
   const shadowBuf = new SharedArrayBuffer(mem.length);
   const shadow = Buffer.from(shadowBuf);
   const stats = { diffs: 0, absorbs: 0, memRuns: 0, memBytes: 0, scanMs: 0,
-    icalls: 0, xcalls: 0, writersSeen: new Map(), importCounts: new Map(), exportCounts: new Map() };
+    icalls: 0, xcalls: 0, writersSeen: new Map(), writtenChunks: new Map(), importCounts: new Map(), exportCounts: new Map() };
 
   // Which 64 KB chunks differ. With opts.scanThreads > 0 the search runs on
   // that many worker threads (a 512 MB compare is ~70-100 ms on one core,
@@ -115,8 +115,24 @@ function create(opts) {
       workers.push(wk);
     }
   }
+  // opts.scanRanges ([[lo, hi), ...] bytes): every scan compares only the
+  // 64 KB chunks those ranges touch, on this thread. Take the ranges from a
+  // full-scan calibration's report().writtenChunks; a host write outside them
+  // is missed and the replay then fails its checks (loudly, as for any miss).
+  const onlyChunks = opts.scanRanges && opts.scanRanges.length ? (() => {
+    const s = new Set();
+    for (const [lo, hi] of opts.scanRanges) for (let c = Math.floor(lo / CHUNK); c * CHUNK < hi && c < nChunks; c++) s.add(c);
+    return [...s].sort((a, b) => a - b);
+  })() : null;
   const dirtyChunks = () => {
     const out = [];
+    if (onlyChunks) {
+      for (const c of onlyChunks) {
+        const off = c * CHUNK;
+        if (mem.compare(shadow, off, off + CHUNK, off, off + CHUNK) !== 0) out.push(c);
+      }
+      return out;
+    }
     if (!workers) {
       for (let c = 0; c < nChunks; c++) {
         const off = c * CHUNK;
@@ -157,6 +173,7 @@ function create(opts) {
     stats.scanMs += performance.now() - t0;
     if (emit) stats.diffs++; else stats.absorbs++;
     if (!emit || !runs.length) return runs.length;
+    for (const [a] of runs) { const c = Math.floor(a / CHUNK); stats.writtenChunks.set(c, (stats.writtenChunks.get(c) || 0) + 1); }
     w(L.T_MEM); w(runs.length);
     for (const [a, b] of runs) {
       const len = b - a;
@@ -340,6 +357,9 @@ function create(opts) {
     from, to, instances: instances.length, snapInstances: stats.snapInstances,
     snapPages: stats.snapPages, snapMs: stats.snapMs,
     importsThatWrote: Object.fromEntries(stats.writersSeen),
+    // 64 KB chunk -> MEM runs logged there: '--replay-scan-ranges=' input
+    writtenChunks: Object.fromEntries([...stats.writtenChunks].sort((a, b) => a[0] - b[0]).map(([c, n]) => [`0x${(c * CHUNK).toString(16)}`, n])),
+    scanRanges: onlyChunks ? onlyChunks.length : null,
     importCounts: Object.fromEntries([...stats.importCounts].sort((a, b) => b[1] - a[1])),
     exportCounts: Object.fromEntries([...stats.exportCounts].sort((a, b) => b[1] - a[1])),
   });

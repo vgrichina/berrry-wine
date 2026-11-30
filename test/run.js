@@ -5352,6 +5352,10 @@ async function main() {
     syncImports: getArg('replay-sync-imports', null),
     pageHashes: hasFlag('replay-page-hashes'),
     light: getArg('replay-light', null) ? new RegExp(getArg('replay-light', null)) : null,
+    // --replay-scan-ranges=0xLO-0xHI,...: scan only these bytes (from a
+    // calibration's writtenChunks; each chunk is 64 KB)
+    scanRanges: (getArg('replay-scan-ranges', '') || '').split(',').filter(Boolean)
+      .map(r => r.split('-').map(Number)),
     // --replay-window=FROM:TO -- SNAP at batch FROM, END at batch TO (needs a
     // tools/wasm-replay/gexport.js module via --wasm=)
     from: +(getArg('replay-window', '0:0').split(':')[0]) || 0,
