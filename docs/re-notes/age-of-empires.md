@@ -4,7 +4,41 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
-## Status: reaches the main menu
+## Status: ordinary villager food gathering/deposit verified (2026-11-30)
+
+Registered `aoe1`, original media, one native-supervised CLI process in
+`scratch/runs/20261130-aoe1-world-food-continuation`: ordinary campaign menus,
+explicit **Homelands** selection, selected **Hatti Villager 25/25**, western
+**Gazelle 8/8, food 150**, right-click hunting, selected **Hunter** carrying
+7 then 10 food, and global food **100 -> 110 -> 120**. Food 120 persists
+after returning the selected hunter to the Town Center and another 256 batches;
+the final selected-unit panel has no carried-food icon. No guest-memory writes,
+cheats, imported saves or seeded gameplay were used. Full captures 27–45 and
+the exact command/reply journal retain the ordinary route and targeting errors.
+
+The bounded startup used batch 10000, tick 2000 ms, repaint every 10, and
+individual control steps <=32. Do not treat the first WORLD frame as proof
+that mouse input has been consumed: with these clock settings the first
+selection remained queued while the world advanced to enemy attacks. The
+existing `tick-ms:1` host control let the queue drain; `tick-ms:50` was used
+for subsequent menus and the successful Homelands gameplay. These are host
+clock controls, not guest-state modifications. The process first visited
+Battle of Kadesh, used ordinary Restart, then Quit Game -> Yes -> Aftermath
+Close -> Summary Close -> Campaign. Click **Homelands (90,240)** explicitly
+before campaign OK (190,455); the earlier route without scenario selection
+had entered Battle of Kadesh. Briefing OK is (560,465). Identify the resource
+through its selection panel: the initial apparent animal in Kadesh was the
+cursor, and the red object at Homelands' center was part of the Town Center.
+
+The successful run used the default pure-JS raster canvas. The old Skia comment
+in `test/test-aoe-menu.js` is historical, not evidence of a current leak. Runtime
+and release helper closed 0, both runtime EOFs were retained, and the native
+receipt records driver 0 with no leaks. The outer launcher returned 143 with
+unknown sender and no supervisor-wait file; this limitation remains explicit.
+The earlier bounded-transition run's cancellation also remains unknown. No
+emulator defect was established and no emulator code was changed.
+
+### Earlier main-menu baseline
 
 ```sh
 node test/run.js --app=aoe1 --quiet-api --max-batches=60000 --max-seconds=90 \
