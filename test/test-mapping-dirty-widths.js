@@ -113,9 +113,9 @@ const extra = String.raw`
       source = source.replace(name, `(func $original_guest_${op} `);
     }
     if (file === '05b-string-ops.wat') for (const op of repOps) {
-      const name = `(func $rep_${op}_do\n`;
+      const name = `(func $rep_${op}_do `;
       assert(source.includes(name));
-      source = source.replace(name, `(func $original_rep_${op}_do\n`);
+      source = source.replace(name, `(func $original_rep_${op}_do `);
     }
     return file === '13-exports.wat' ? source + extra : source;
   });

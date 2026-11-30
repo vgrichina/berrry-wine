@@ -517,7 +517,11 @@
       (i32.wrap_i64 (i64.shr_u (local.get $val) (i64.const 32))))
     ;; LARGE_INTEGER is one 64-bit count: neither multiplication nor the
     ;; sub-millisecond adjustment may discard the carry into its high DWORD.
-    (i64.store (local.get $wa) (local.get $val))
+    (call $gs64
+      (if (result i32) (local.get $arg0)
+        (then (local.get $arg0))
+        (else (call $w2g (local.get $wa))))
+      (local.get $val))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))  ;; stdcall, 1 arg
   )
@@ -538,10 +542,13 @@
 
   ;; 742: QueryPerformanceFrequency(lpFrequency) — 1MHz
   (func $handle_QueryPerformanceFrequency (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32)
-    (local.set $wa (call $g2w (local.get $arg0)))
-    (i32.store (local.get $wa) (i32.const 1000000))
-    (i32.store (i32.add (local.get $wa) (i32.const 4)) (i32.const 0))
+    (local $out i32)
+    (local.set $out (local.get $arg0))
+    ;; Keep NULL's existing eight-byte sentinel output, using guest stores.
+    (if (i32.eqz (local.get $out))
+      (then (local.set $out (call $w2g (call $g2w (local.get $out))))))
+    (call $gs32 (local.get $out) (i32.const 1000000))
+    (call $gs32 (i32.add (local.get $out) (i32.const 4)) (i32.const 0))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))  ;; stdcall, 1 arg
   )
