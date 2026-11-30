@@ -396,3 +396,15 @@ gap). The present count is therefore screen updates, not a fixed-rate FPS.
 
 Trace with `--trace-from` only: a `--trace-to` also windows the present
 counting itself (RCT counted 80 of 36,866).
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+- Args: `--app=heroes3_demo --screen=800x600 --batch-size=200000
+  --thread-slices=1 --tick-ms-per-batch=100 --branch-clock`, b=6000, window
+  4790:6000 (adventure map). The `h3` entry of
+  `scratch/runs/20261130-bench-more-apps/scripts/routes-A.json` has the inputs.
+- Do not press Enter around 5300: it opens the hero screen. Scrolling at the
+  left map edge scrolls into the black void; the route pans other edges.
+- Frames: hero walking on the adventure map with edge pans in the window.
+- Box E-core: window about 21 s user, whole run about 147 s. Every arm gives
+  87813823 API calls, 6000 batches and the same end frame.

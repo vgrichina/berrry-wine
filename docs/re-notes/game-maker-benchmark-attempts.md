@@ -241,3 +241,24 @@ load fmod/jbfmod or Audiere with LoadLibrary.
   returned 1 without writing a pixel. The surface DC now reports the surface's
   w/h (`test/test-directdraw-gdi-clip.js`). A colour-keyed surface kept its
   single `Blt` colour fill, which is why those looked "filled".
+
+## Castle of Elite GM5 benchmark gameplay route (branch clock, 2026-11-30)
+
+Route-finder rtd (`scratch/runs/20261130-bench-more-apps/routes/rtd.json`).
+The old 320000-batch route at the default `--batch-size=1000` ends during
+loading. At `--batch-size=100000 --branch-clock` the game window appears at
+~3800, the title ("Enter to start, Esc to quit") at ~4000; Enter (4100) opens
+Select level; a click on Easy 1 at screen 160,122 (mousemove 4400, mousedown
+4402, mouseup 4406) enters "1-1: The basics" by 4450. Route: 5300 batches,
+window 4600:5300, cycles every 120 batches from 4500 to 5400 (so input runs
+to the end) of Right 40 (Up at +10), Left 40 (Up at +60), left click at 250,230
+(+95, places a brick while a brick symbol is held) and right click there
+(+107, destroys it).
+
+Frames: 4605 a freshly placed red brick, player at the left door, two brick
+symbols on the floor; 4950 player at the left wall, symbols taken; 5230
+player a step right of the door; end player mid-jump right of the door. Exact
+across D x2, `--uop-opt=0x6ffdb7 --no-fpu-direct`, `--uop-opt=0xffdb7`: Stats
+`10337917 API calls, 5300 batches`, window blocks 274819973, end sha256
+`322cf607eeb48a4a...`. Box (loaded) user: window 23.6-26.0 s, run wall
+67-74 s (loading is ~40 s of it).

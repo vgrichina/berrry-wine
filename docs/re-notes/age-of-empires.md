@@ -255,3 +255,21 @@ Enter earlier in the session (every reported route typed a name that way).
 - `docs/re-notes/aoe2-trial.md` — the sequel's trial, a separate binary.
 - `test/test-aoe-menu.js`, `test/test-aoe2-span-prefix.js`,
   `test/test-virtual-free-mapped-view.js`.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+Route `aoe1` in `scratch/runs/20261130-bench-more-apps/routes/rtb.json` (all inputs are there). Args: `--app=aoe1 --batch-size=200000 --tick-ms-per-batch=50` plus `--branch-clock --quiet-api --stuck-after=0 --no-close --max-batches=2000`, window 1400:2000.
+Inputs: menu clicks at 600/700, type "AOE" + Enter at 800-822, campaign OK 920 (190,455), briefing OK 1120 (560,465), drag-select 90,110 to 270,300 at 1300-1315, right-click moves at 1340 (560,200), 1600 (150,250), 1800 (450,150).
+Frames: 1405 selected Egyptian cavalry/infantry moving right on grass; 1700 marching left; 1940/end moving up-right; HUD visible throughout.
+Box CPU (i9-13900): window 32.2 s user, run ~49 s. Exact D vs D2 (2026110 API calls). **Not exact** under `--uop-opt=0xffdb7` or `0x6ffdb7 --no-fpu-direct`: they diverge during the campaign load/briefing between batches 1000 and 1050 (different within-batch stop point, different `timeGetTime` values). Avoid long keyboard scrolls into fog (168 s for 3000 batches).
+
+Follow-up (2026-11-30 sweep): the route is **not deterministic even at the defaults**.
+Over 4 rounds on the box, plain D ended with 1179415 API calls three times and
+2026110 once, and `--no-fpu-direct` once gave 8216990. Under `--branch-clock`,
+`--no-uop` and mask 0 already stop batch 1 at different instructions
+(0x0041d551 vs 0x0043c124), and single `--uop-opt` bits 0x2, 0x20, 0x800,
+0x8000, 0x20000 and 0x40000 each move a batch stop by batch 1100 (0x2 first, at
+batch 476 vs 482: the GetMessage loop at 0x418727/0x418732). The API trace
+through batch 490 is identical; only the stop point moves. So on AoE the branch
+clock is not tier-exact, and this route is unusable for A/B timing. Logs:
+box `~/wa-bench/more/aoe1div/`.

@@ -2117,3 +2117,29 @@ scheduler poll; the test counts actual dispatch entries rather than assuming
 every `run(1)` dispatches. Locked build and 28 focused tests passed. No box or
 original was launched. Next separately authorized observation must retain this
 response from the same bound recorder at first failure, preserving all gates.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+`--app=mw3 --copy-superops --batch-size=200000 --dx-slot=5 --no-threads`
+plus `--branch-clock --quiet-api --stuck-after=0 --no-close
+--max-batches=945`, window `890:945`. The old `tools/uop-game-ab.js` mw3 route
+does not work under `--branch-clock`: its first `wait-canvas-dark-pixels`
+matches on the main menu and its relative moves miss every button. Input from
+`scratch/runs/20261130-bench-more-apps/scripts/rta-gen-mw3.js 885 945` with
+`MW3_SX=1.27 MW3_SY=1.27 MW3_LAUNCH=600`: each click is
+`relmousemove:-2000:-2000` (MW3's cursor to its 9,9 clamp, Win32 cursor to
+0,0), 15 batches later an absolute `mousemove` to ((x-9)/1.27,(y-9)/1.27),
+then mousedown / 15 batches / mouseup. The slam and the move must land in
+different guest frames, or MW3 reads their sum and stays at the clamp.
+Clicks: 200 Instant Action (65,210); keys A, C, E; 370 Accept (423,320);
+470 Accept; 600 Launch (576,432) on the mission map (550 is too early: the
+map's icons are still fading in and the click is dropped). Cockpit by ~880.
+Gameplay from 885: `5` (50% throttle), then a 20-batch cycle of E (next
+enemy), Left 4, Space 2, Right 4, Space 2 (one batch is ~50 guest-ms here:
+the mission clock advances 3 s over the window).
+
+Frames (`verify/mw3/`): b895 cockpit, 0 km/h, target Clanner Zeta; b917
+28 km/h, Clanner Sigma targeted (red bracket); b939 34 km/h, heat up; end
+laser beam firing, waypoint 449 -> 441 m. Window ~34 s user; whole run
+~116 s, of which mission loading (645-880) is ~75 s. Stats `2007901 API calls,
+945 batches`, end sha `995ed51a...3813`, equal across D, D, XCN and X.

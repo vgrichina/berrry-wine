@@ -133,3 +133,22 @@ Evidence:
   while one is set) and to an active ClipCursor rect.
   `test/test-get-cursor-pos-screen-clamp.js`.
 - Evidence: `scratch/runs/20261124-ra-sharedheap`.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+- Why older benchmark windows showed only the title: they ran the default
+  200 ms/batch clock, where the mission needs roughly 640000 batches, so a
+  40000-80000 window is boot and menus. At `--tick-ms-per-batch=33` under
+  `--branch-clock` the Allied mission 1 is live at about batch 2400.
+- Args: `--app=red_alert_95_demo --tick-ms-per-batch=33 --batch-size=100000
+  --png-canvas --branch-clock`, b=4300, window 2800:4300. Inputs: menu clicks
+  1800/1850/1900, mission start 2310, then drag-selects and move/MCV orders
+  through the window (the full list is the `ra` entry of
+  `scratch/runs/20261130-bench-more-apps/scripts/routes-A.json`).
+- Frames: snow map, squad and MCV moving under orders throughout the window.
+- Box E-core: window about 35 s user, whole run about 100 s. All arms
+  (`--uop-opt` 0xffdb7/0x6ffdb7/0x6ffdb3, `--no-fpu-direct`) give the same
+  Stats (37909275 API calls, 4300 batches) and end frame.
+- `--uop-opt=0x4` (R3 alone) vs 0 to batch 3300: per-batch registers, Stats,
+  end frame and the guest-state hash (GHASH) at 3000 and 3300 are identical.
+  Only the full-memory hash differs (uop arena contents).

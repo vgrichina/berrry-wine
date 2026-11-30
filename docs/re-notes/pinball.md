@@ -142,3 +142,22 @@ its landing `0x415b17` (`--count=0x415b17`; `0x4151e2` agrees), not
 interpreter-bound: 253 vs 234 frames for the same 600 batches at a 5 and a
 10 ms tick (84 vs 39 per guest second), 186 with the ball in play. Evidence
 `scratch/runs/20261010T0705Z-pinball_plus95-control-frames-w6`.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+`--app=pinball --args=-quick --batch-size=50000 --tick-ms-per-batch=10`
+plus `--branch-clock --quiet-api --stuck-after=0 --no-close
+--max-batches=50000`, window `--cpu-window=6100:50000`. Input from
+`scratch/runs/20261130-bench-more-apps/scripts/rta-gen-pinball.js 1000 4 600 50000`:
+600-batch slots from 1000; each slot taps Enter (closes the game-over High
+Scores dialog, whose OK is default -- without it the first game over parks
+the run on that dialog), every 4th slot taps F2 (new game), then holds Space
+200 batches (plunger; redeploys a drained ball), then alternates Z / `/`
+taps every 40 batches. Route entry: `routes/rta.json` in that run folder.
+
+Frames (`verify/pinball/`): b6105 ball 1 just launched ("Hit Mission
+Targets"); b28050 ball 1 in play, 4250; b45610 "Re-Deploy", 17000; end ball 2
+after a drain ("Crash Bonus 10000"). Box (i9-13900): window 20.1 s user,
+whole run ~23 s. Stats `6322654 API calls, 50000 batches` and end-PNG sha
+`a04df0d8...f579` equal across two plain runs, `--uop-opt=0x6ffdb7
+--no-fpu-direct` and `--uop-opt=0xffdb7`.

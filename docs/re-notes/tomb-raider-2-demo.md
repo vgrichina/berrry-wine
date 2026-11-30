@@ -115,3 +115,23 @@ by the bit-exact contract tests). Same route, same 91 frames, same load:
 old 5.45 s CPU / 6.36 s wall, new 2.10 s / 2.05 s; `FullScreenBPP=32`
 (true colour) 2.03 s / 1.94 s. Frames look identical by eye.
 Evidence `scratch/runs/20261114-tr2-full-colour/` (hw16, hw32, old16 logs+PNGs).
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+`--app=tomb_raider_2_demo` (default batch, default 200 ms tick, WAT software
+D3D raster) plus `--branch-clock --quiet-api --stuck-after=0 --no-close
+--max-batches=6000`, window `1000:6000`. Under the branch clock Lara is
+already standing in the Venice alley by batch 300 and no options-sheet click
+is needed (the app's registry seed). Input from
+`scratch/runs/20261130-bench-more-apps/scripts/rta-gen-tr2.js 1000 6000 300 1000`:
+Left 300 batches (turns her round), Up 1000 (runs down the second alley),
+Right 300, Up 1000, Alt tap (jump), repeated, clipped at 6000. Turning is
+slow per batch: 150 batches of Left barely turns her.
+
+Frames (`verify/tomb_raider_2_demo/`): b1005 Lara in the start alley; b3500
+running in the second alley, the doberman approaching; b5500 the dog biting,
+health bar down; end the same fight, health ~quarter. Window 21.8 s user,
+whole run ~28 s. The raster dominates (the window counts only 1000 blocks
+per batch), so interpreter flags move it little. Stats `76062 API calls,
+6000 batches`, end sha `f345d0b7...c41b`, equal across D, D, XCN
+(`--uop-opt=0x6ffdb7 --no-fpu-direct`) and X (`--uop-opt=0xffdb7`).

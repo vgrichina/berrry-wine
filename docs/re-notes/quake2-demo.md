@@ -1910,3 +1910,37 @@ exited. Cleanup and publication records accompany the final run result.
 Local native box ID/state/expiry are **N/A**; explicitly delegated local
 shutdown is complete and ownership is handed back. The task stops with the
 new checkpoint preserved; further objective progress is untested.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+Route-finder rtd, bench/more-apps (`scratch/runs/20261130-bench-more-apps/routes/rtd.json`,
+generator `scripts/rtd-routes.js`). Args: `--app=quake2_demo
+"--args=+set vid_ref soft +map demo1" --batch-size=100000 --tick-ms-per-batch=20`
+plus the sweep's `--branch-clock --quiet-api --stuck-after=0 --no-close`, 4200
+batches, window 1200:4200.
+
+**Why the old routes sat at "Outer Base" / `loopback: client_connect`.** Without
+`--tick-ms-per-batch` the CLI uses the service clock (5000 blocks per guest
+second), and one ref_soft console frame costs enough blocks to be worth ~7-9
+guest seconds (`timeGetTime` steps 7002 and 9370 ms between consecutive
+frames in an API trace at batch 3000). With frames that long the connection
+handshake never completes: no emulator fault, the main loop keeps running
+(PeekMessage, DirectDraw Lock/BltFast/Unlock, DirectSound polling per frame),
+the console just never advances. Batch clock threshold, same args, 2500
+batches: 20 and 3000 ms/batch load the map (in game by batch 1000), 8000
+ms/batch stalls exactly like the service clock. The guest-side timer that
+gives up was not identified.
+
+Input (VK codes, keydown/keyup):
+- 1000-1048: `` ` `` (192), G, O, D, Enter, `` ` `` -- console `god`, so the
+  courtyard guard cannot kill the player (without it the player dies around
+  batch 2600 and Enter reloads the autosave inside the window).
+- From 1100, every 320 batches: W 90, Right 30, Enter (+attack) 20, S 60,
+  Left 30, A 40, Enter 10.
+
+Frames (sweep arm D): 1205 start room, the dead guard by the crate stairs,
+health 100; 2700 firing blaster into a rock wall (impact sparks); 3900 dark
+corner by a lit support, F1 icon in HUD; 4200 close against a rock wall,
+crosshair, health 100. Exact: Stats `164345 API calls, 4200 batches` and end
+sha256 `1e2f7e8e06af215d...` identical for D twice, `--uop-opt=0x6ffdb7
+--no-fpu-direct` and `--uop-opt=0xffdb7`. Box user: window ~33-37 s, run ~43-50 s.

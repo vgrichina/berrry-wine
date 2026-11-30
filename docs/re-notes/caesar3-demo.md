@@ -472,3 +472,22 @@ initial prebrowser box `bx_55fgj8cg` was also archived normally. Watchdog parent
 wait returned 0 with EOF. The local long launcher returned 143 and its
 manager-parent wait record is absent; that manager exit remains unknown,
 separately from the verified remote runtime parent/Chrome normal exits.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+- Args: `--app=caesar3_demo --screen=800x600 --batch-size=50000
+  --repaint-every=1000000 --branch-clock`, b=7000, window 3200:7000. Inputs are
+  the `c3` entry of `scratch/runs/20261130-bench-more-apps/scripts/routes-A.json`
+  (window part from `scripts/c3-tail.js`): house drags along the road, an
+  arrow-key scroll every 400 batches, and clicks on the message-window exit
+  arrows every 200 batches.
+- "First fire" and "Fire in the city" message windows pause the city. Right
+  click does not close them; (528,485) is the scroll arrow. The exit arrows
+  are (534,511) and, for the narrower second window, (496,511).
+- Frames: the city simulating, with walkers on the roads and the map scrolling.
+- Box E-core: window about 24 s user, whole run about 45 s.
+- **Not exact under `--uop-opt`.** D, D2 and `--no-fpu-direct` give 838874
+  API calls and one end frame; every arm with `--uop-opt` (0xffdb7, 0x6ffdb7,
+  0x6ffdb3, with or without `--no-fpu-direct`) gives 838618 and another frame.
+  Timings of those arms are not comparable on this route. The bit bisect is
+  in `scratch/runs/20261130-bench-more-apps/result.json`.

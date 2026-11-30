@@ -144,3 +144,24 @@ The builtin sheet is still wizard-style even for tabbed (non-`PSH_WIZARD`)
 headers; tabbed mode is not implemented. Regression test:
 `test/test-property-sheet-mfc-host.js`. Evidence:
 `scratch/runs/20261121-gta2-options/` (before, after, Next/Next/Back).
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+**The documented `--batch-size=1000` route dies under `--branch-clock`**:
+the DllMain of the module at `0xaf0000` (the one that cooperatively
+`Sleep(1)`s) returns `0x5e8560`, then `#DE` (`c0000094`) and
+"DLL initializer did not return". Same command without `--branch-clock`
+reaches Wild Demo. At `--batch-size=10000` (or 100000) the branch clock
+passes it -- a timing calibration dividing by a zero delta, presumably.
+
+`--app=gta2_demo --batch-size=10000 --dx-slot=7 --branch-clock --quiet-api
+--stuck-after=0 --no-close --max-batches=1200 --cpu-window=600:1200`.
+`300:di-keydown:13`/`310:di-keyup:13` starts Wild Demo (on foot by ~500).
+From 520 every 110 batches: `di-keydown:38` (walk) held 80, then Left or
+Right held 20.
+
+Frames: b605 start square under the FRUITBAT zone banner with the tutorial
+message; b900/b1140/end the player has walked to the stairs and building
+edge. In-game cost is high, ~47 ms per batch. Box: window 29.2 s user, run
+42.5 s; `Stats: 209799 API calls, 1200 batches`; end sha `5639e576...`,
+identical over two plain runs and both uop-opt arms.
