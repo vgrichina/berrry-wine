@@ -7640,7 +7640,20 @@
   ;; GetColorKey(this, dwFlags, lpDDColorKey)
   (func $handle_IDirectDrawSurface_GetColorKey (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $keys i32) (local $found i32) (local $low i32) (local $high i32)
-    (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (local.set $entry (call $ddraw_surface_entry_checked (local.get $arg0)))
+    (if (i32.eqz (local.get $entry)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x88760082)) ;; DDERR_INVALIDOBJECT
+      (i32.store offset=16 (global.get $reg_base)
+        (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+      (return)))
+    ;; Emulator safety policy: validate the entire DDCOLORKEY before either
+    ;; store, even when no key is set. gs32 handles noncontiguous mapped pages;
+    ;; partial, unmapped and wrapping outputs must not write or raise a fault.
+    (if (i32.eqz (call $vbdd_guest_span_mapped (local.get $arg2) (i32.const 8))) (then
+      (i32.store (global.get $reg_base) (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS
+      (i32.store offset=16 (global.get $reg_base)
+        (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+      (return)))
     (if (i32.or (i32.eqz (local.get $arg2))
           (i32.and (i32.ne (local.get $arg1) (i32.const 8)) (i32.ne (local.get $arg1) (i32.const 2))))
       (then
