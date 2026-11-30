@@ -416,6 +416,7 @@
   "lib/snapshot/session.js#refusedLogged": "wiring",
   "lib/snapshot/vfs-part.js#ENTRY_BACKING": "wiring",
   "lib/snapshot/vfs-part.js#entryPath": "wiring",
+  "lib/snapshot/vfs-part.js#fresh": "transient",
   "lib/snapshot/vfs-part.js#ids": "wiring",
   "lib/snapshot/vfs-part.js#keep": "wiring",
   "lib/storage.js#_classesContainers": "storage",
