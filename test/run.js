@@ -3018,7 +3018,7 @@ async function main() {
   require('../lib/storage').registerSnapshot(ctx.snapshot, ctx);
   if (ctx.vfs) require('../lib/snapshot/vfs-part').registerVfsPart(ctx.snapshot, ctx.vfs);
   require('../lib/snapshot/audio-part').registerAudioPart(ctx.snapshot, ctx);
-  require('../lib/snapshot/gps-part').registerGpsPart(ctx.snapshot, ctx);
+  require('../lib/snapshot/gps-part').registerGpsPart(ctx.snapshot, ctx, { journal: snap.active });
   ctx.snapshot.state('net', () => ctx.socketEventRecords || new Map(), {
     owner: 'lib/host-imports.js', stage: 'C', claims: ['socketEventRecords'],
     quiesce: () => ctx.vlanWire ? 'virtual LAN wire attached (the room peers are outside the snapshot)' : null,
@@ -6059,6 +6059,8 @@ async function main() {
     });
     await guestThreadHost.start();
     workerThreadHost = guestThreadHost;
+    // Snapshot S8: each guest-thread Worker is saved as one SNAP and rebuilt on restore.
+    if (snap.active) snap.setWorkers(guestThreadHost);
     console.log('[threads] guest threads will run in node worker_threads (--threads)');
   } else if (FORCE_COOPERATIVE_THREADS) {
     console.log('[threads] guest threads will use the cooperative scheduler (--no-threads)');

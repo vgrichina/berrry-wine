@@ -2,7 +2,7 @@
 // snapshot-corpus.js -- run the snapshot VERIFY gate over the app corpus.
 //
 //   tl;dr
-//   node tools/snapshot-corpus.js --out=DIR [--only=a,b] [--list]
+//   node tools/snapshot-corpus.js --out=DIR [--only=a,b] [--heavy] [--gl] [--list]
 //   for each corpus row: tools/snapshot-verify.js --out=DIR/<row> --at=N --k=K
 //     -- --app=<app> <args> --input=<route>
 //   then DIR/corpus.json + DIR/corpus.md: PASS / REFUSE (part: reason) /
@@ -11,6 +11,8 @@
 //   on the bench box, not a laptop (--heavy includes them, default skips).
 //   They save with B+ (slide to the first quiet batch): a gameplay route holds
 //   buttons and the hold timer is a wall-clock refusal.
+//   Rows with gl:true run the WebGL executor through --headless-gl (needs its
+//   native deps and an awake display); --gl includes them.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -62,20 +64,38 @@ const ROWS = [
       '1140:mousemove:545:393', '1145:mousedown:545:393', '1155:mouseup:545:393',
       '1540:mousemove:198:261', '1545:mousedown:198:261', '1555:mouseup:198:261'] },
   { id: 'red_alert_95_demo', app: 'red_alert_95_demo', at: 1500, k: 120, heavy: true, args: ['--batch-size=20000'] },
-  { id: 'gl-hexen2', app: 'hexen2_demo', at: 800, k: 60, heavy: true, class: 'GL', args: ['--gl-renderer=software', '--batch-size=20000'] },
+  // 50000-block batches, as docs/re-notes/hexen2-demo.md's route: at 20000 the
+  // demo is still behind its startup dialog at batch 860 (37 API calls).
+  { id: 'gl-hexen2', app: 'hexen2_demo', at: 800, k: 60, heavy: true, class: 'GL', args: ['--gl-renderer=software', '--batch-size=50000'] },
   { id: 'glide-nfs2se', app: 'nfs2se_glide_demo', at: 800, k: 60, heavy: true, class: 'Glide', args: ['--batch-size=20000'] },
   { id: 'audio-moorhuhn3', app: 'moorhuhn_3', at: 1750, k: 100, heavy: true, class: 'audio',
     args: ['--batch-size=200000'],
     input: ['1450:mousedown:320:240', '1453:mouseup:320:240', '1700:mousedown:320:240', '1703:mouseup:320:240',
       ...tap(320, 200, 1760)] },
   { id: 'threads-smoke', app: 'sol', at: 20, k: 30, args: ['--threads'], class: 'threads' },
+  // Live guest-thread Workers, adopted one SNAP each (S8). --threads-serial:
+  // parallel Workers interleave by wall clock, so only a serial schedule
+  // replays the same way twice.
+  { id: 'threads-winamp', app: 'winamp_mod', at: 60, k: 40, args: ['--threads', '--threads-serial'], class: 'threads' },
+  { id: 'threads-diablo', app: 'diablo_shareware', at: 2900, k: 120, heavy: true, class: 'threads',
+    args: ['--threads', '--threads-serial', '--batch-size=200000', '--tick-ms-per-batch=50', '--repaint-every=20'],
+    input: [...click(320, 213, 1000), ...click(420, 298, 1300), ...click(348, 446, 1600),
+      ...key(71, 103, 1900), ...key(65, 97, 1950), ...key(76, 108, 2000), ...click(348, 446, 2200),
+      ...click(450, 230, 2950)] },
+  // The WebGL executor (S10: journal keyframe + replay, no readback). gl:true
+  // rows need --headless-gl's native deps and an awake display (caffeinate
+  // -dimsu on a Mac); --gl selects them.
+  { id: 'glide-nfs2se-webgl', app: 'nfs2se_glide_demo', at: 800, k: 60, heavy: true, gl: true, class: 'Glide/WebGL',
+    args: ['--batch-size=20000', '--headless-gl'] },
+  { id: 'gl-hexen2-webgl', app: 'hexen2_demo', at: 800, k: 60, heavy: true, gl: true, class: 'GL/WebGL',
+    args: ['--gl-renderer=software', '--batch-size=50000', '--headless-gl'] },
 ];
 
 if (flag('list')) { for (const r of ROWS) console.log(r.id, r.app, r.at, r.k, r.heavy ? 'heavy' : ''); process.exit(0); }
 const out = arg('out', null);
-if (!out) { console.error('usage: snapshot-corpus.js --out=DIR [--only=a,b] [--heavy]'); process.exit(3); }
+if (!out) { console.error('usage: snapshot-corpus.js --out=DIR [--only=a,b] [--heavy] [--gl]'); process.exit(3); }
 const only = arg('only', null) && new Set(arg('only').split(','));
-const rows = ROWS.filter(r => only ? only.has(r.id) : (!r.heavy || flag('heavy')));
+const rows = ROWS.filter(r => only ? only.has(r.id) : (!r.heavy || flag('heavy')) && (!r.gl || flag('gl')));
 fs.mkdirSync(out, { recursive: true });
 const results = [];
 for (const r of rows) {
