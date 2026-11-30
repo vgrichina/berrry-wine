@@ -7672,8 +7672,22 @@
   ;; HDC = 0x200000 + slot_index (unique range, doesn't conflict with hwnd-based DCs)
   (func $handle_IDirectDrawSurface_GetDC (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $slot i32) (local $hdc i32) (local $state i32) (local $record i32)
+    (local.set $entry (call $ddraw_surface_entry_checked (local.get $arg0)))
+    (if (i32.eqz (local.get $entry)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x88760082)) ;; DDERR_INVALIDOBJECT
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
+    ;; Validate the complete HDC output before allocating a lock or changing
+    ;; GPU/GDI ownership. gs32 supports mapped split pages, but a missing page
+    ;; must fail without a guest access fault or a partially written handle.
+    (if (i32.or
+          (i32.or (i32.eqz (local.get $arg1)) (i32.gt_u (local.get $arg1) (i32.const -4)))
+          (i32.or (i32.eqz (call $guest_addr_mapped (local.get $arg1)))
+            (i32.eqz (call $guest_addr_mapped (i32.add (local.get $arg1) (i32.const 3)))))) (then
+      (i32.store (global.get $reg_base) (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
     ;; GDI reads and writes the surface bits directly.
-    (local.set $entry (call $dx_from_this (local.get $arg0)))
     ;; GetDC's internal whole-surface lock is shared by every COM view.
     ;; Refuse repeated acquisition before touching GPU/GDI ownership.
     (if (call $dx_surface_dc_record (local.get $entry)) (then
