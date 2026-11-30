@@ -630,6 +630,10 @@ if (process.send) {
 }
 const TIME_SCALE = parseFloat(getArg('time-scale', '1')) || 1;  // --time-scale=10: guest clock runs 10x
 const REAL_TICKS = hasFlag('real-ticks'); // --real-ticks: GetTickCount from the wall clock, not the batch counter
+// --entropy-seed=N: host entropy (entropy_u32, the shared heap's handle tag)
+// from a seeded generator, so two boots match byte for byte (snapshot Q6).
+const ENTROPY_SEED = getArg('entropy-seed', null);
+if (ENTROPY_SEED !== null) process.env.WINE_ENTROPY_SEED = String(parseInt(ENTROPY_SEED, 0) >>> 0);
 // --wall-clock-ms=N: pin the ORIGIN of the CALENDAR clock (GetLocalTime/
 // GetSystemTime/GetSystemTimeAsFileTime, i.e. the `wall_clock` import) to a
 // fixed epoch millisecond. The elapsed-time clock is already batch-driven and
@@ -2947,6 +2951,7 @@ async function main() {
     // One counter for the whole process: guest threads write the same file.
     _audioOutCount: AUDIO_OUT ? { max: AUDIO_OUT_MAX, bytes: 0 } : undefined,
     sharedAudio: {},  // shared waveOut state across threads
+    entropySeed: ENTROPY_SEED === null ? null : parseInt(ENTROPY_SEED, 0) >>> 0,
     callbackLifecycleTrace,
     audioTap: () => (videoRecorder && videoRecorder.active ? videoRecorder : null),
     registerAudioTapPump: fn => { if (typeof fn === 'function') audioTapPumps.add(fn); },
