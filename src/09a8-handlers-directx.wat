@@ -10209,6 +10209,14 @@
   (func $handle_IDirectSoundBuffer_Play (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $handle i32) (local $dib_wa i32) (local $buf_size i32)
     (local $state i32) (local $loop i32) (local $start i32)
+    ;; Reject undefined DSBPLAY bits before opening a voice or changing live
+    ;; playback. Keep all six defined bits, including Buffer8 voice management.
+    (if (i32.ne (i32.and (local.get $arg3) (i32.const 0xFFFFFFC0)) (i32.const 0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0x80070057)) ;; DSERR_INVALIDPARAM
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (local.set $state (call $dx_surf_state_ptr (local.get $entry)))
     (local.set $dib_wa (load.field DxObject misc1 (local.get $entry)))
