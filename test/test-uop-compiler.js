@@ -1396,17 +1396,20 @@ CASES.push({
 // the OF and signed ones read the flag record (BCC) and stay apart. The
 // flags SAHF left are read again after the last group (SETcc, ADC).
 // Without 0x10 SAHF declines the head as on main.
-const X87CB_GROUP = (pre, cmp, post, c) => [...pre, cmp, [0xDF, 0xE0], 0x9E, J(c, 'b' + c),
+// FSTSW AX (FWAIT, then FNSTSW AX: Delphi's and GameMaker's form) fuses too.
+const X87CB_GROUP = (pre, cmp, post, c, wait) => [...pre, cmp, ...(wait ? [0x9B] : []), [0xDF, 0xE0], 0x9E, J(c, 'b' + c),
   [0x83, 0x47, 4 * c, 0x01], L('b' + c), ...post, [0x83, 0xC6, 0x04]];
-for (const [form, pre, cmp, post] of [
+for (const [form, pre, cmp, post, wait] of [
   ['fcomp-m32', [[0xD9, 0x06]], [0xD8, 0x5E, 0x04], []],
   ['fcom-m64', [[0xD9, 0x06]], [0xDC, 0x56, 0x04], [[0xDD, 0xD8]]],
   ['fcom-st1', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xD8, 0xD1], [[0xDE, 0xD9]]],
   ['fucompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDA, 0xE9], []],
   ['fcompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDE, 0xD9], []],
+  ['fcomp-m32-fwait', [[0xD9, 0x06]], [0xD8, 0x5E, 0x04], [], true],
+  ['fcompp-fwait', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDE, 0xD9], [], true],
 ]) {
   const groups = [];
-  for (let c = 0; c < 16; c++) groups.push(...X87CB_GROUP(pre, cmp, post, c));
+  for (let c = 0; c < 16; c++) groups.push(...X87CB_GROUP(pre, cmp, post, c, wait));
   CASES.push({ name: 'x87cb-' + form, regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10, dynamicEntry: true,
     optWant: { mask: 0x194010, want: { optX87cb: '>0' } }, setup: v2cSetup,
     code: [[0xDB, 0xE3], L('l'), ...groups, [0x0F, 0x92, 0x47, 0x40], [0x0F, 0x94, 0x47, 0x41], [0x83, 0x57, 0x44, 0x00],

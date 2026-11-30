@@ -4323,7 +4323,16 @@
     (local.set $O0 (i32.add (local.get $R) (i32.const 56)))
     (local.set $O1 (i32.add (local.get $R) (i32.const 80)))
     (local.set $O2 (i32.add (local.get $R) (i32.const 104)))
-    (if (i32.eq (local.get $k) (i32.const 7)) (then (return (i32.const 0))))
+    ;; FWAIT emits nothing. X87CB: an FWAIT straight after the remembered
+    ;; compare moves the address its FNSTSW must start at past itself, so
+    ;; FSTSW AX (9B DF E0: every Delphi / GameMaker compare) still fuses --
+    ;; the program's ops are the same with or without it.
+    (if (i32.eq (local.get $k) (i32.const 7))
+      (then
+        (if (i32.and (i32.ge_s (global.get $uc_cb_at) (i32.const 0))
+                     (i32.eq (global.get $uc_cb_eip) (i32.load (local.get $R))))
+          (then (global.set $uc_cb_eip (i32.load offset=4 (local.get $R)))))
+        (return (i32.const 0))))
     ;; --uop-opt 0x008: a LOCK / memory-XCHG form lowered as plain RMW. The
     ;; shared heap (0x80000000 up, $shared_heap_address) is the host's
     ;; serialised CAS in threaded code: any address with the top bit set
