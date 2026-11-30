@@ -63,9 +63,11 @@ async function deliver({validate, arm, down, holdMs = 120, now = Date.now}) {
     assert(Number.isFinite(release.fallback), 'finite prearmed fallback');
     assert(now() + holdMs + 50 < release.fallback, 'NOT_SENT: insufficient prearmed hold window');
     downAt = now();
+    // The independent child must own the fixed UP boundary before DOWN or
+    // any capture/ACK/assertion work can delay or reject this callback.
+    await release.schedule(Math.min(release.fallback, downAt + holdMs));
     await down();
     acknowledgementAt = now();
-    release.schedule(Math.min(release.fallback, downAt + holdMs));
   } catch (e) {
     error = e;
   } finally {

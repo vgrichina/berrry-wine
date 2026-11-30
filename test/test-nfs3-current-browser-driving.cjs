@@ -158,7 +158,7 @@ async function cleanupProtocol(api = require('../tools/nfs3-current-browser-driv
   assert.equal(error.cleanupErrors.length,1);
   const actionError=Error('primary UNKNOWN DOWN'),finishError=Error('release exit1');
   await assert.rejects(api.deliver({validate:async()=>{},
-    arm:async()=>({fallback:Date.now()+5000,finish:async()=>{throw finishError;}}),
+    arm:async()=>({fallback:Date.now()+5000,schedule:async()=>{},finish:async()=>{throw finishError;}}),
     down:async()=>{throw actionError;}}),e=>e===actionError&&e.cleanupErrors[0]===finishError);
   console.log('PASS unchanged 45s per-action passive lifetime across 64s sequence; injected finish failure preserves primary error and joins every real child with actual wait/EOF');
 }
@@ -292,7 +292,7 @@ async function releaseProtocol() {
     async validate() { calls.push('validate'); clock += 1600; },
     async arm() { calls.push('arm'); return release(); },
     async down() { calls.push('down'); down++; clock += 20; }});
-  assert.deepEqual(calls, ['validate', 'arm', 'down', 'schedule', 'wait']);
+  assert.deepEqual(calls, ['validate', 'arm', 'schedule', 'down', 'wait']);
   assert.equal(result.downAt, 1600); assert.equal(scheduled, 2300);
   assert.equal(result.fallback, 3350); assert.equal(down, 1); assert.equal(finished, 1);
 
@@ -300,6 +300,23 @@ async function releaseProtocol() {
   await assert.rejects(deliver({async validate() { throw Error('owner replaced'); },
     async arm() { armed++; }, async down() { down++; }}), /owner replaced/);
   assert.equal(armed, 0); assert.equal(down, 1);
+
+  // Asynchronous deadline acceptance precedes all DOWN work. Capture failure
+  // cannot skip scheduling, and a failed child join preserves that cause.
+  const captureError = Error('capture failed'), joinError = Error('UP join failed');
+  let accepted = false, joined = false;
+  await assert.rejects(deliver({holdMs:1200,validate:async()=>{},
+    arm:async()=>({fallback:Date.now()+5000,
+      async schedule(at) { await new Promise(r=>setImmediate(r)); assert(at>Date.now()); accepted=true; },
+      async finish() { joined=true; throw joinError; }}),
+    async down() { assert(accepted); throw captureError; }}),
+    e=>e===captureError&&e.cleanupErrors[0]===joinError);
+  assert(joined);
+  let refusedDown = false;
+  await assert.rejects(deliver({validate:async()=>{},
+    arm:async()=>({fallback:Date.now()+5000,schedule:async()=>{throw Error('schedule refused');},finish:async()=>{}}),
+    down:async()=>{refusedDown=true;}}),/schedule refused/);
+  assert.equal(refusedDown,false);
 
   await assert.rejects(deliver({now:()=>clock, validate:async()=>{}, arm:async()=>release(),
     down:async()=>{throw Error('UNKNOWN transport; caller closes scope');}}), /UNKNOWN transport/);
