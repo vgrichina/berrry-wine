@@ -10,23 +10,26 @@ function installReleaseWitness(intent) {
   if(!w?.running||!w.renderer||!w.memory||!w.instance)throw Error('release owner missing');
   const renderer=w.renderer,memory=w.memory,module=w._wasmModule,instance=w.instance,pid=w.processId;
   const armed=Date.now();
+  const mouse=intent.kind==='mouse'||intent.kind==='motion',type=mouse?'mouseup':'keyup';
   function up(event){
-    if(!event.isTrusted||event.keyCode!==intent.code||event.code!==intent.domCode)return;
-    window.removeEventListener('keyup',up,true);
+    if(!event.isTrusted||(mouse?event.button!==intent.button:event.keyCode!==intent.code||event.code!==intent.domCode))return;
+    window.removeEventListener(type,up,true);
     // Existing browser-input handlers finish before this read. Only observe.
     queueMicrotask(()=>{
       const stable=w.renderer===renderer&&w.memory===memory&&w._wasmModule===module&&w.instance===instance&&w.processId===pid;
       const held=!!renderer.peekKeyDownState(intent.code);
-      const receipt={nonce:intent.nonce,code:intent.code,domCode:intent.domCode,kind:'key',at:Date.now(),armed,trusted:event.isTrusted,down:held,stable,processId:pid,
+      const receipt={nonce:intent.nonce,code:intent.code,domCode:intent.domCode,button:intent.button,kind:mouse?intent.kind:'key',at:Date.now(),armed,trusted:event.isTrusted,down:held,stable,processId:pid,
         boundary:'trusted-dom-up-renderer-unheld',nativeGuardReceipt:false};
       console.info('MDK2_RELEASE_SCOPE_ACK',JSON.stringify(receipt));
     });
   }
-  window.addEventListener('keyup',up,true);
+  window.addEventListener(type,up,true);
   return {nonce:intent.nonce,armed,processId:pid,boundary:'preinstalled-trusted-dom-up'};
 }
 function validateACK(a,r){
-  return !!r&&r.nonce===a.nonce&&r.code===a.code&&r.domCode===a.domCode&&r.kind==='key'&&
+  const kind=a.kind||'key',mouse=kind==='mouse'||kind==='motion';
+  return !!r&&r.nonce===a.nonce&&r.code===a.code&&r.kind===kind&&
+    (mouse?r.button===a.button:r.domCode===a.domCode)&&
     r.trusted===true&&r.down===false&&r.stable===true&&r.at>=a.armed&&r.at<=a.fallback&&
     r.boundary==='trusted-dom-up-renderer-unheld'&&r.nativeGuardReceipt===false;
 }
@@ -54,7 +57,8 @@ async function participant(out,cfg){
         try{while((i=buffer.indexOf('\n'))>=0){const v=JSON.parse(buffer.slice(0,i));buffer=buffer.slice(i+1);
           if(v.command==='arm'){
             assert(!active&&!task&&!seen.has(v.nonce)&&/^action-\d+$/.test(v.name));
-            assert(v.kind==='key'&&Number.isInteger(v.code)&&v.code>0&&v.code<255&&typeof v.key==='string'&&typeof v.domCode==='string');
+            assert(v.kind==='key'?Number.isInteger(v.code)&&v.code>0&&v.code<255&&typeof v.key==='string'&&typeof v.domCode==='string':
+              ['mouse','motion'].includes(v.kind)&&((v.button===0&&v.code===1)||(v.kind==='mouse'&&v.button===2&&v.code===2))&&Number.isFinite(v.x)&&Number.isFinite(v.y));
             identity(cfg);seen.add(v.nonce);const armed=Date.now(),a=active={...v,armed,fallback:armed+1750,due:armed+1500,releaseACK:null,guardReceipt:null};
             clearTimeout(hard);hard=setTimeout(()=>{c.ws.close();process.exit(1);},5000);
             task=(async()=>{
@@ -65,7 +69,9 @@ async function participant(out,cfg){
               emit({event:'armed',nonce:a.nonce,at:armed,fallback:a.fallback,releaseDue:a.due,pid:process.pid,witness:a.witness});
               while(!a.cancelNoDown&&Date.now()<a.due)await sleep(Math.max(1,Math.min(5,a.due-Date.now())));
               try{if(!a.cancelNoDown){identity(cfg);a.fired=Date.now();
-                await bounded(()=>c.send('Input.dispatchKeyEvent',{type:'keyUp',key:a.key,code:a.domCode,windowsVirtualKeyCode:a.code,nativeVirtualKeyCode:a.code},session),250);
+                await bounded(()=>a.kind==='key'?
+                  c.send('Input.dispatchKeyEvent',{type:'keyUp',key:a.key,code:a.domCode,windowsVirtualKeyCode:a.code,nativeVirtualKeyCode:a.code},session):
+                  c.send('Input.dispatchMouseEvent',{type:'mouseReleased',button:a.button===2?'right':'left',buttons:0,x:a.x,y:a.y,clickCount:1},session),250);
                 a.transportACKAt=Date.now();
                 while(!a.releaseACK&&Date.now()<a.fallback+500)await sleep(5);
               }}finally{fs.writeFileSync(out+'/'+a.name+'-up.json',JSON.stringify({...a,independent:true})+'\n',{flag:'wx'});}
