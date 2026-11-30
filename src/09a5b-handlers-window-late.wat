@@ -2644,7 +2644,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
 
   ;; 663: MapDialogRect(hDlg, lpRect) — convert dialog units to pixels.
   (func $handle_MapDialogRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32) (local $base_x i32) (local $base_y i32)
+    (local $base_x i32) (local $base_y i32)
     (local $index i32) (local $offset i32)
     (local $product i64) (local $divisor i64) (local $rounded i64)
     (if (i32.eqz (local.get $arg1))
@@ -2652,7 +2652,6 @@ GetTopWindow(hWnd) — 1 arg stdcall
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
-    (local.set $p (call $g2w (local.get $arg1)))
     ;; The units of THIS dialog: a DS_SETFONT template's own font, else stock.
     (local.set $base_x
       (i32.and (call $dialog_base_units (local.get $arg0)) (i32.const 0xFFFF)))
@@ -2669,7 +2668,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
       (local.set $divisor
         (select (i64.const 4) (i64.const 8) (i32.lt_u (local.get $index) (i32.const 2))))
       (local.set $product
-        (i64.mul (i64.extend_i32_s (load.field.memarg Rect left (i32.add (local.get $p) (local.get $offset))))
+        (i64.mul (i64.extend_i32_s (call $gl32 (i32.add (local.get $arg1) (local.get $offset))))
           (i64.extend_i32_u
             (select (local.get $base_x) (local.get $base_y)
               (i32.lt_u (local.get $index) (i32.const 2))))))
@@ -2681,7 +2680,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
               (i64.div_u (local.get $divisor) (i64.const 2))
               (i64.lt_s (local.get $product) (i64.const 0))))
           (local.get $divisor)))
-      (store.field.memarg Rect left (i32.add (local.get $p) (local.get $offset))
+      (call $gs32 (i32.add (local.get $arg1) (local.get $offset))
         (select (i32.const -1) (i32.wrap_i64 (local.get $rounded))
           (i32.or (i64.lt_s (local.get $rounded) (i64.const -2147483648))
             (i64.gt_s (local.get $rounded) (i64.const 2147483647)))))

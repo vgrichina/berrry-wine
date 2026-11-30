@@ -36,8 +36,9 @@ const r = spawnSync(process.execPath, [
   path.join(ROOT, 'test', 'run.js'), '--no-build', '--app=simcity2000_demo',
   '--screen=1024x768', '--tick-ms-per-batch=10', '--max-batches=8100',
   '--no-close', '--quiet-api', '--max-seconds=90',
-  // Dismiss the demo notice, then "Start New City" on the launcher.
-  '--input=40:dlg-cmd:1,2040:click:215:124',
+  // Dismiss the demo notice, then the launcher's "Start New City" (112).
+  // Use its command ID: the launcher is centered for the selected screen.
+  '--input=40:dlg-cmd:1,2040:dlg-cmd:112',
 ], { cwd: ROOT, encoding: 'utf8', timeout: 150000, maxBuffer: 256 << 20 });
 const out = (r.stdout || '') + (r.stderr || '');
 
