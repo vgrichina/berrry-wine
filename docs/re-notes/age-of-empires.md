@@ -4,6 +4,53 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
+## Ordinary woodcutting and automatic Town Center deposit verified (2026-11-30)
+
+One original `aoe1` Homelands process in
+`scratch/runs/20261130-aoe1-lumber-recovery`, adopted without restart by
+`scratch/runs/20261130-aoe1-live-lumber`. Select the eastern tree at (550,180):
+**Tree Forest**, 40 wood (capture 10). Select the initial villager at
+(340,220), **Hatti Villager 25/25**, then ordinary right-click (550,180).
+It becomes **Woodcutter**, walks east, chops and carries **1 -> 7 -> 10**
+wood (captures 12–15). With no further orders, stock increases
+**250 -> 260**, and the worker returns to gather again (captures 16–17).
+The filename `16-return-carry10.png` was chosen before observation; its
+actual contents show the first deposit already completed, with empty load.
+
+The second cycle captures 9 then 10 carried wood (18–19), the selected worker
+carrying 10 beside the Town Center (20, batch 16342), then empty load and
+global wood **270** (21, batch 16374). Stock remains **270** after another
+256 batches (22), and after selecting **Hatti Town Center 600/600** and
+advancing to batch 16760 (23): **386 batches** after the second deposit.
+Read-only inspection found one resource signature at this process's WASM
+offset 163025952: food 300, wood 250 before deposit, then wood 260 and 270;
+food stayed 300 and population 3. This is a process-specific observation,
+not a reusable address. No guest-memory writes, cheats, seeded state,
+imported saves, manual deposit order or second runtime were used.
+No emulator defect was established.
+
+Before adoption, predecessor worker PIDs were absent and the registry recorded
+outer wait 143, unknown sender, empty final and no result. Exact native argv
+matched launch/ready; actual-wait, completion and native receipt were absent.
+Its surviving serial client was still advancing requests 5–8. The adopter
+waited for all eight complete replies and that client's exit before publishing
+request 9. Nothing was duplicated. Startup used batch 10000 / tick 2000 /
+repaint 10, four sequential world advances of 800, then tick 1 for 1600 batches
+to drain input, then tick 50. Individual steps stayed <=32. Atomic publication,
+exactly-once claims, independent finite left/right/key release under a stalled
+driver, production trace diagnostics and focused control-session checks had
+passed; unchanged helpers matched their pinned hashes at adoption.
+
+All 23 full captures were personally inspected. Quit was request 16, after
+15 complete request replies. Runtime exit/close 0, both EOFs, release helper 0,
+native driver 0 with no leaks; launcher retained actual supervisor wait 0,
+task TMP was removed and all five PIDs were absent. The launcher's own exit
+status has no retained parent wait and remains unknown. Tested Git, binary
+diffs, loaded-input/module/media hashes, original request/reply journal and
+recovery recipe remain in the adopted run; adoption gates, selected new
+captures and reconciliation are in the live-lumber run. Earlier food, house
+and training evidence remains separate.
+
 ## Ordinary Town Center villager production verified (2026-11-30)
 
 One fresh registered original `aoe1` process, explicit **Homelands**, in
