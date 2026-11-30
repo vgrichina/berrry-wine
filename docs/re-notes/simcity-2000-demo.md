@@ -506,3 +506,30 @@ and $966,996 funds. `05-road-persists-after-redraw.png` shows it after the
 full view redraws. Palette animation alone cannot explain this stored tile
 change. The running city also changes unrelated developed tiles at month
 boundaries; those are recorded separately from the one new road tile.
+
+## Ordinary residential zoning, power and development (2026-11-30)
+
+Fresh scoped evidence: `scratch/runs/20261130-simcity-zone-finish/`, using the
+same retained mouse-load module. No additional emulator change was needed.
+After loading DEMOCITY, center with (25,135), then (35,110), and select Dense
+Residential at (98,176). Zoning needs a drag, not a stationary click. With
+this view, drag (256,166) to (258,167): tile (68,73) changes XZON 0 -> 2.
+The immediately adjacent September captures (`17-connected-before.png` and
+`18-connected-zoned.png`) show funds $966,956 -> $966,946, exactly $10.
+Earlier calibration rezoned existing residential tiles and placed another
+tile; those costs are separate and are not attributed to this action.
+
+Before placement the target has XBLD/XZON/XBIT/XTER all zero. Road (69,73)
+has XBLD 0x2b, and developed building (68,72) has XBLD 0x9c, XBIT 0xf0.
+Read-only layer analysis finds a continuous four-neighbor path of 27 powered
+tiles from that building to plant tile (72,90); the exact route is retained
+in `power-route-before.json`. No guest memory was written.
+
+After pointer withdrawal, rotate left at (110,262), wait 500 batches, rotate
+right at (145,262), and wait another 500. By December the new zone has
+developed: (68,73) has XBLD 0x74, XZON 0xf2 (residential low nibble retained),
+and XBIT 0xf0 (including powered 0x40). Funds remain $966,946, and
+`19-connected-persists.png` shows the resulting city. This proves in-session
+zoning persistence and development, not save/reload persistence. The earlier
+zone-power predecessor ended under SIGTERM; its scope was closed before this
+fresh run, with a no-leak receipt and no endpoint reuse.
