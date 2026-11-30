@@ -7608,13 +7608,19 @@
   ;; reference to the surface's current clipper.
   (func $handle_IDirectDrawSurface_GetClipper (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $clipper i32)
-    (local.set $entry (call $dx_from_this (local.get $arg0)))
-    (if (i32.ne (load.field DxObject type (local.get $entry)) (i32.const 2))
+    (local.set $entry (call $ddraw_surface_entry_checked (local.get $arg0)))
+    (if (i32.eqz (local.get $entry))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x88760082)) ;; DDERR_INVALIDOBJECT
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
-    (if (i32.eqz (local.get $arg1))
+    ;; Validate all four output bytes before clearing the pointer or retaining
+    ;; the clipper. Mapped split pages remain supported by gs32. Malformed
+    ;; guest spans fail atomically without raising an unmapped access fault.
+    (if (i32.or
+          (i32.or (i32.eqz (local.get $arg1)) (i32.gt_u (local.get $arg1) (i32.const -4)))
+          (i32.or (i32.eqz (call $guest_addr_mapped (local.get $arg1)))
+            (i32.eqz (call $guest_addr_mapped (i32.add (local.get $arg1) (i32.const 3))))))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
