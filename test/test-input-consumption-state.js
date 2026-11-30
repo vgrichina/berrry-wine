@@ -23,9 +23,16 @@ function fixture(enabled = true, factory = createInputConsumptionTrace, controlC
     get_focus_hwnd: () => 0x10001, get_main_hwnd: () => 0x10001,
     get_sleep_yielded: fail, run: fail, post_message_q: fail };
   const renderer = { windows: {}, canvas: { width: 800, height: 600 },
+    _mapExclusiveInputPoint: fail, _applyCursorClip: fail,
     inputQueue: [], _asyncKeys: {32: true}, _physicalKeys: {32: false},
     _asyncPressedKeys: {32: true}, checkInput: fail, getAsyncKeyState: fail };
   const c = vm.createContext({ require, mainSchedulerObserver: null, createInputConsumptionTrace: factory, inputEventHwnd,
+    // Ordinary CLI mode has no observation lease or retired launcher guest.
+    // Keep these production admission bindings explicit; executing the full
+    // control region must still exercise its real input-state branch.
+    cliObservation: null, stopped: false, childObservation: { begun: false },
+    memory: { buffer: new ArrayBuffer(128) }, ctx: {}, guardedInput: null,
+    process: { pid: 1 }, EXE_PROCESS_GUEST_PATH: 'c:\\fixture.exe', EXE_PATH: null,
     TRACE_INPUT_DISPATCH: enabled, logs: [], h: {}, renderer,
     instance: { exports }, threadManager: { backend: 'cooperative', threads: new Map(),
       _mainThreadState: { state: 'active', suspendCount: 0 }, _mainSleepUntil: 150,
