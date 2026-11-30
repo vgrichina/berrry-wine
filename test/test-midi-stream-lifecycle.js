@@ -115,6 +115,7 @@ const names = ['midiStreamOpen', 'midiStreamOut', 'midiStreamPause',
   'midiOutOpen', 'midiOutClose', 'midiOutShortMsg', 'midiOutLongMsg'];
 const bodies = names.map(n => fn(audioFile, 'handle_' + n));
 bodies.push(fn(audioFile, 'midi_stream_service'));
+bodies.push(fn('src/13-exports.wat', 'host_get_ticks'));
 for (const n of ['fire_midi_out_callback_bound', 'fire_wave_out_callback_bound',
   'fire_audio_callback_bound', 'wave_callback_restore_wait',
   // The callback-context feed recorder runs on every admission; unarmed it

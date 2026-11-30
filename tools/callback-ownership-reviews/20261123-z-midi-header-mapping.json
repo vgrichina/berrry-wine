@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "e822baa6bcf7fa0d0d3e55ef2a36968099dce63e5b95cfa27520256e8040afc8",
+      "sha256": "d22cb91da6dc3ac6ab8488b8e7820d7b9cf5d6b535adb67b415b9d434c43872f",
+      "reason": "Reviewed owner Telegram250 completion of exact Nov23 MIDI header WIP; provenance scratch/runs/20261123-midi-header-pipeline-root and fresh scratch/runs/20261130-older-midi-header. Tagged internal operations carry image_base and translate each MIDIHDR field byte through the current shared guest map. Completion resolves remapped headers; physical owner/pending keys, contiguous payload ABI, queue and existing callback ownership remain unchanged. Identity extracted-WAT compatibility remains explicit. No new callback producer, shadow VM reentry, scheduler or ownership assertion; broader ownership remains pending. Historical wave-first ordering is replaced by current-main ancestry; this step follows committed waveIn and precedes the independent resume/CLI changes. Full public WINMM PE/export/thunk/x86 mapping and production host, real worker callbacks and original lifecycle tested."
+    }
+  ]
+}

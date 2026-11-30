@@ -3474,11 +3474,10 @@
     (if (local.get $arg1)
       (then
         (local.set $hdr (call $g2w (local.get $arg1)))
-        (if (i32.load (local.get $hdr))
-          (then (local.set $data (call $g2w (i32.load (local.get $hdr))))))))
+        (local.set $data (global.get $image_base))))
     (i32.store (global.get $reg_base)
       (call $host_midi_header (local.get $arg0) (local.get $hdr)
-        (local.get $arg1) (local.get $data) (local.get $arg2) (i32.const 3)))
+        (local.get $arg1) (local.get $data) (local.get $arg2) (i32.const 259)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
 
@@ -3552,36 +3551,37 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
   (func $handle_midiOutPrepareHeader (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $hdr i32) (local $data i32)
+    ;; Internal operation bit 0x100 supplies image_base in the data slot. The host
+    ;; resolves header fields through the shared guest map,
+    ;; including later completion; payloads are still translated once and
+    ;; consumed contiguously, rather than gathered as a header field span.
     (if (local.get $arg1)
       (then
         (local.set $hdr (call $g2w (local.get $arg1)))
-        (if (i32.load (local.get $hdr))
-          (then (local.set $data (call $g2w (i32.load (local.get $hdr))))))))
+        (local.set $data (global.get $image_base))))
     (i32.store (global.get $reg_base)
       (call $host_midi_header (local.get $arg0) (local.get $hdr)
-        (local.get $arg1) (local.get $data) (local.get $arg2) (i32.const 0)))
+        (local.get $arg1) (local.get $data) (local.get $arg2) (i32.const 256)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
   (func $handle_midiOutUnprepareHeader (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $hdr i32) (local $data i32)
     (if (local.get $arg1)
       (then
         (local.set $hdr (call $g2w (local.get $arg1)))
-        (if (i32.load (local.get $hdr))
-          (then (local.set $data (call $g2w (i32.load (local.get $hdr))))))))
+        (local.set $data (global.get $image_base))))
     (i32.store (global.get $reg_base)
       (call $host_midi_header (local.get $arg0) (local.get $hdr)
-        (local.get $arg1) (local.get $data) (local.get $arg2) (i32.const 1)))
+        (local.get $arg1) (local.get $data) (local.get $arg2) (i32.const 257)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
   (func $handle_midiStreamOut (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $hdr i32) (local $data i32)
     (if (local.get $arg1)
       (then
         (local.set $hdr (call $g2w (local.get $arg1)))
-        (if (i32.load (local.get $hdr))
-          (then (local.set $data (call $g2w (i32.load (local.get $hdr))))))))
+        (local.set $data (global.get $image_base))))
     (i32.store (global.get $reg_base)
       (call $host_midi_header (local.get $arg0) (local.get $hdr)
-        (local.get $arg1) (local.get $data) (local.get $arg2) (i32.const 2)))
+        (local.get $arg1) (local.get $data) (local.get $arg2) (i32.const 258)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   ;; joyGetPos(uJoyID, lpInfo) — Win98 accepts IDs 0..15 and requires an

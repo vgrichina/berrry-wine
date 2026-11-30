@@ -14,7 +14,8 @@ const sigs = require('../lib/host-import-sigs.generated.json').sigs;
 const hostSource = process.env.MIDI_OWNER_GATE_BASELINE
   ? require('child_process').execFileSync('git',['show',process.env.MIDI_OWNER_GATE_BASELINE+':host.js'],{encoding:'utf8'})
   : fs.readFileSync(path.join(__dirname, '../host.js'), 'utf8');
-const sandbox = {console, setTimeout, clearTimeout};
+const sandbox = {console, setTimeout, clearTimeout,
+  require: require('node:module').createRequire(path.join(__dirname, '../host.js'))};
 vm.runInNewContext(hostSource + '\n;globalThis.WineAssembly=WineAssembly;', sandbox);
 const offerStart = hostSource.indexOf('offerMidiCallback:item=>');
 const offerEnd = hostSource.indexOf('\n      wakeWaveCallback:', offerStart);

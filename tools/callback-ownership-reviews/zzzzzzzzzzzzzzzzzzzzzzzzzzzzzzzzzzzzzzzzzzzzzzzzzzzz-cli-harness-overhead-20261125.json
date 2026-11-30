@@ -4,8 +4,8 @@
     {
       "file": "lib/host-audio.js",
       "name": "host-file",
-      "baseSHA256": "d09b08e9bbaa978ecc8c05a812aa105fe10af1847846749e3c1deee871d286d9",
-      "sha256": "f2816a965f630807c33c22b3b2321f82feb8a648adcd90249884431e4a49bdf1",
+      "baseSHA256": "436be5b008e342f4bbdcf914318bb99fe46eddbd3f11c409038ccc887773e6ee",
+      "sha256": "b131227769bf0debc0a2c1639cc0bf53195be0b955fe7877df4475b7f1645d47",
       "reason": "Review 20261125 CLI harness overhead: thread-manager gains synchronous local-owner twins noteMainSleepLocal/checkMainMessageWaitLocal (same owner calls in the same order as the async versions, used only by test/run.js's local-owner batch fast path); host-audio exposes waveCallbacksIdle(), a read-only predicate over the wave/MIDI callback queues, and host-imports forwards it on ctx. No EIP write, callback frame, guest stack, HWND lifetime or message delivery changed; callback ownership remains pending."
     },
     {

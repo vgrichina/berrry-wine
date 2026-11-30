@@ -4,8 +4,8 @@
     {
       "file": "lib/host-audio.js",
       "name": "host-file",
-      "baseSHA256": "eb480c01e2e2a678fe9b2045b761ccb59415e19037b0dcba4866f5b2d49897fb",
-      "sha256": "bbe9be7c581fdaa9e52a366074757ff2ae82f7e5d3122028033e3a1d1446b9aa",
+      "baseSHA256": "24c8950be84a09dbea4c7ef101c080e3dfc19af6c96a90fea482b6587bcdafeb",
+      "sha256": "ede98b9cfdf498f23bb4173a24d1519c2f0d8d12c7f325ff453ed9f6e5e54da7",
       "reason": "Reviewed 20261127 midiOut TinySynth output gain only: initial setAudioContext routes to the existing per-output master; after reset or pooled reuse, reconnect only the actual synth compressor when its destination differs from the current master. Fixed synth master gain, voice/channel state, timer initialization, MCI sequence bus, oscillator fallback and desktop mixer buses retained. Public createHostImports regression uses bundled TinySynth and the existing richer FakeAudioContext for node identities/parameters, with zero-before-note, later volume changes, separate handles/device/MAPPER defaults, reset and close/pool reuse. No callback producer, guest reentry, notification, scheduling or memory-transport change; existing callback ownership remains pending. No measured sound or Windows stereo balance claim. Run 20261127-midi-output-gain-repair-root."
     }
   ]
