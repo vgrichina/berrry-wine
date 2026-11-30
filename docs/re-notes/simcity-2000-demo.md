@@ -577,3 +577,42 @@ SIGTERM: its receipt reports `leaked: false`, and the supervisor, watchdog,
 drive, tracked runtime child and board watcher are absent. No stale endpoint
 was contacted and no box was created. Original captures, requests, replies,
 module and provenance remain in their original run directories.
+
+## Demo save restriction and ordinary road demolition (2026-11-30)
+
+Fresh finite native evidence: `scratch/runs/20261130-simcity-save-load/`.
+The original demo intentionally disables saving. Opening File with ordinary
+mouse input shows only Exit (`02-file-menu.png`). Ordinary Ctrl+S displays
+the game's own dialog: "Loading and Saving have been disabled."
+`03-save-shortcut.png` was inspected directly; the same text is present in
+the original executable. No Save/Save As filename dialog was available, no
+save file was created, and save/reload persistence is **not established**.
+An optional Ctrl+L attempt produced no modal and supplies no additional proof.
+
+The authorized fallback proved a new complete gameplay action without an
+emulator change. Load original DEMOCITY using the ordinary launcher button,
+dismiss the save restriction with its OK button, select Road at (98,146),
+and click (230,187). Tile (66,106) changes XBLD 0 -> 0x1d; funds decrease
+exactly $10, from $967,006 to $966,996 (`05-road-built.png`). Select
+Demolish/Clear at (98,86), whose status bar shows $1. Clicking the road once
+changes XBLD 0x1d -> 4 (visible rubble) for exactly $1, leaving $966,995
+(`07-road-bulldozed.png`). Clicking it again clears the rubble, XBLD 4 -> 0,
+for another $1, leaving $966,994.
+
+Withdraw the pointer and rotate left, wait 500 batches, rotate right, and
+wait 500 more. `09-terrain-after-redraw.png` shows empty terrain in October
+1982 with $966,994. Read-only XBLD/XZON/XBIT/XUND/XTER values at (66,106)
+are all zero, identical to the original tile; the entire XTER and XUND
+layers also match. Unrelated developed tiles change during simulation.
+The retained initial extra whole-map XZON equality audit fails on those
+unrelated changes; it remains unchanged beside the passing focused target,
+cost, redraw, and terrain checks. No guest memory or save data was written.
+
+This uses the retained mouse-load module SHA-256
+`cc9708a297a590cb418ce1fd0b56516f5ad22106f5435b29dfee1369458211ee`
+and Node v24.18.1. The native runtime and supervisor exited 0 with
+`leaked: false`. The outer launcher returned SIGTERM/143 after the runtime
+completed, before writing its helper-wait callback receipt; the actual wait
+and this limitation are recorded. Independent process inspection confirms
+the supervisor, runtime, driver, watchdog, and board watcher are absent.
+All temporary defaults were disk-backed, and no browser or box was created.
