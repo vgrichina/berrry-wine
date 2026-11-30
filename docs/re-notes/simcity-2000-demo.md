@@ -748,3 +748,73 @@ TMP removed. Full screenshots were personally inspected. Exact inputs, source
 diffs, loaded-helper/media hashes, selected captures, validation, recovery and
 closure receipts remain in the run. No guest writes, cheats, seeded saves,
 Wine reference, worker, box, deployment, media copies or source archives.
+
+## Connected railway construction; incomplete final checks (2026-11-30)
+
+`scratch/runs/20261130-simcity-railway-preflight-ready/` proves ordinary
+connected track construction, released input, an exact pre-budget debit, and
+persistence through one actual left rotation. The scope was interrupted before
+restoration, a post-build Query, or the planned train observation. Those checks
+remain **unproved**; this is not full railway-task completion.
+
+One fresh original used only accepted module SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`
+from `20261130-directdraw-caps-output/baseline.wasm`, published `6a22dc4d449`
+provenance. **The module differs from current uncommitted source.** The rejected
+GetCaps WIP remained frozen, without compilation, testing or execution of it.
+The earlier railway-connection run failed on the worker's malformed
+`{action:"mousemove:550:60"}` envelope. Its command-sequence successor passed
+offline but was terminated before construction. Both earlier scopes were
+closed; neither was adopted or contacted by this task.
+
+Load and center DEMOCITY as above, scroll left twice, select the actual Rail
+fly-out item32858 at (161,161), then center the map through the right-click
+menu at (610,305)/(615,316). Full screenshot08 displays **Rail $25**.
+Right-click (310,248), Query Tile (355,280): screenshot12 says **Railway**,
+50 feet, and the original call frame identifies endpoint (74,84), origin
+(128,-1007). The calibrated flat-ground mapping is
+`sx=150+16*(y-x), sy=-1016+8*(x+y)`. Existing track runs along y84 from
+x74 to84, including crossing IDs71 at x75 and78. Query (326,256)/(367,288)
+reports Clear terrain at (74,85). Read-only layers establish all three target
+tiles (74,85..87) have XBLD/XZON/XTER0, altitude4; XBIT48 and XUND0/0/16
+are retained explicitly rather than calling every layer empty.
+
+Close Query and reselect Rail. The first held drag from (310,248) through
+(326,256), (342,264), to (358,272) produces only a blue preview: screenshot17
+and layers retain $967,006 and no new track. Repeat the ordinary drag with
+twenty visited/repeated positions and independent 2800ms UP; exact events are
+in claimed13. Three new tiles become XBLD45 (`0x2d`), and the starting
+endpoint changes44 ->51 (`0x33`), forming the connecting corner. Funds fall
+**$967,006 -> $966,906**, exactly **$100** for the four-tile drag, including
+the existing starting tile. This is September1982, outside the annual budget.
+The complete pre/post layers retain unrelated city development separately.
+
+Use the validated `{cmd:"mousemove:550:60"}` envelope, then advance60.
+Screenshots19/20 show completed track with the pointer withdrawn; physical
+mouse mask0 and no held keys are recorded. Rotate left at (110,262), advance500:
+screenshot21 shows the changed view in November1982 with funds still$966,906.
+The stored track transforms under `(x,y)->(127-y,x)`: new tiles become
+(42,74), (41,74), (40,74), each ID44, and the corner becomes (43,74), ID50.
+Orientation-dependent IDs change with the view; this is actual stored track,
+not the earlier cursor preview. No train using the extension was established.
+
+Before launch the exact production parser/evaluator, renderer.canvas binding
+and diagnostic schemas passed offline, as did eight atomic slow requests with
+exactly-once claims, duplicate rejection and independent physical UP while the
+parent stalled. The entire29-request/473-command plan passed. The first left
+rotation succeeded before January, so the anticipated budget-dismiss/second-left
+branch was unnecessary; its revised27-request/443-command sequence also passed
+offline, but no further live request was made before termination was observed.
+
+The launcher stayed in tool session62223, which yielded and was polled with
+write_stdin. It received SIGTERM at23:55:32.621Z, approximately120.1seconds
+after launch, with sender **UNKNOWN**; the actual outer tool wait returned1.
+No emulator fault is established, and the unknown sender was not investigated.
+Runtime exited0 with both streams at EOF; release helper receivedSIGTERM,
+driver and actual supervisor wait returned1. The supervisor reports no leak;
+all seven recorded PIDs are absent and owned disk TMP was removed. No endpoint
+was contacted after terminal closure, and no second original was launched.
+All115 loaded helper pins and48 media files match; all21 complete screenshots
+were personally inspected. Exact inputs, module reference, source diffs,
+helper hashes, gameplay checks and closure receipts remain in the run.
+No guest writes, cheats, seeded saves, Wine, worker, box or deployment was used.
