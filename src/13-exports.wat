@@ -936,6 +936,48 @@
 
   ;; Blocks the last run() call retired, and the halt reason behind it (see the
   ;; $last_run_halt comment in 01-header.wat for the codes).
+  ;; ---- CLI service clock (lib/batch-clock.js createServiceClock) ----
+  ;; Guest time there is (blocks every instance retired) * 1000 / bps + paused
+  ;; ms. The host used to work that out on every GetTickCount / timeGetTime /
+  ;; QueryPerformanceCounter: one import, plus a get_blocks_now export back in
+  ;; for each instance on the stack. When this instance is the clock's only
+  ;; one on the stack, the same arithmetic over the same ledger is done here,
+  ;; and nothing crosses. Any other case (a nested instance, a host that
+  ;; observes get_ticks, real time, the batch clock) still asks the host.
+  ;;
+  ;; Add this instance's blocks since its last flush to the shared total. The
+  ;; host flushes through svc_flush, never by reading get_blocks_now, so the
+  ;; two sides cannot both count the same blocks.
+  (func $svc_flush_self (result i32)
+    (local $now i32)
+    (local.set $now (call $blocks_now))
+    (drop (i64.atomic.rmw.add (global.get $SERVICE_CLOCK)
+      (i64.extend_i32_u (i32.sub (local.get $now) (global.get $svc_last)))))
+    (global.set $svc_last (local.get $now))
+    (local.get $now))
+  (func (export "svc_flush") (result i32) (call $svc_flush_self))
+  ;; Join the ledger now: later flushes count from here. bps 0 leaves every
+  ;; time read to the host.
+  (func (export "svc_attach") (param $bps i32) (result i32)
+    (global.set $svc_bps (local.get $bps))
+    (global.set $svc_last (call $blocks_now))
+    (global.get $svc_last))
+  (func $service_clock_ticks (result i32)
+    (drop (call $svc_flush_self))
+    (i32.and
+      (i32.wrap_i64 (i64.add
+        (i64.div_u
+          (i64.mul (i64.atomic.load (global.get $SERVICE_CLOCK)) (i64.const 1000))
+          (i64.extend_i32_u (global.get $svc_bps)))
+        (i64.atomic.load offset=8 (global.get $SERVICE_CLOCK))))
+      (i32.const 0x7FFFFFFF)))
+  (func $host_get_ticks (result i32)
+    (if (result i32)
+        (i32.and (i32.ne (global.get $svc_bps) (i32.const 0))
+                 (i32.eq (i32.atomic.load offset=16 (global.get $SERVICE_CLOCK)) (i32.const 1)))
+      (then (call $service_clock_ticks))
+      (else (call $host_get_ticks_import))))
+
   (func (export "get_last_run_blocks") (result i32) (global.get $last_run_blocks))
   (func (export "get_last_run_halt")   (result i32) (global.get $last_run_halt))
   (func (export "get_block_budget")    (result i32) (global.get $block_budget))

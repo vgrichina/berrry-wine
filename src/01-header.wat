@@ -32,7 +32,9 @@
   (import "host" "read_file" (func $host_read_file (param i32 i32 i32) (result i32)))
   (import "host" "shell_extract_icon_resource" (func $host_shell_extract_icon_resource
     (param i32 i32 i32 i32 i32 i32) (result i32)))
-  (import "host" "get_ticks" (func $host_get_ticks (result i32)))
+  ;; Every WAT reader calls $host_get_ticks (13-exports.wat), which answers
+  ;; the CLI service clock without crossing and calls this otherwise.
+  (import "host" "get_ticks" (func $host_get_ticks_import (result i32)))
   ;; Wall clock, as against the guest clock above, which a harness may
   ;; synthesise — test/run.js derives get_ticks from the batch counter. Use
   ;; this only to bound a wait on something outside this instance.
@@ -1163,6 +1165,12 @@
   ;; into the guest heap and then appends LAUNCH_ENV_OVERRIDES over its final
   ;; NUL, so the two together are the environment an app is handed.
   (global $ENV_DEFAULTS i32 (region.addr $ENV_DEFAULTS 0))
+  (global $SERVICE_CLOCK i32 (region.addr $SERVICE_CLOCK 0))
+  (global $SERVICE_CLOCK_SIZE i32 (region.size $SERVICE_CLOCK))
+  ;; Service clock, per instance: blocks_now at this instance's last flush
+  ;; into $SERVICE_CLOCK, and the clock's blocks/second (0 = ask the host).
+  (global $svc_last (mut i32) (i32.const 0))
+  (global $svc_bps (mut i32) (i32.const 0))
   (global $ENV_DEFAULTS_SIZE i32 (region.size $ENV_DEFAULTS))
   ;; ENV_DEFAULTS — the process environment a freshly booted Win98 hands an
   ;; app, as one "NAME=VALUE\0"... run ending in a second NUL. Copied into the
