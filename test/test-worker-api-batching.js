@@ -176,6 +176,98 @@ assert.deepStrictEqual(orderMessages.map(m => m.t), ['calls', 'rpc'],
   assert.strictEqual(rpcs.length, 4, 'a publish (GEN) drops the cache');
 }
 
+// A page import marked `constantResult` (host-window's unarmed
+// check_input_token) is answered in the Worker; input_pump_idle rides the
+// async batch, consecutive duplicates collapse, and a blocking call flushes
+// it first so the page sees it before anything that could read its flags.
+{
+  const sigs2 = {
+    check_input_token: { params: [], results: ['i32'] },
+    input_pump_idle: { params: ['i32'], results: [] },
+    check_input_hwnd: { params: ['i32'], results: ['i32'] },
+  };
+  const messages = [];
+  const w = RPC.createWorkerImports(memory, sigs2, message => {
+    messages.push(message);
+    if (message.t === 'rpc') {
+      const c = RPC.views(memory, 0);
+      c.i32[RPC.SLOT.RESULT] = 0;
+      Atomics.store(c.i32, RPC.SLOT.STATUS, RPC.STATUS_RESP);
+    }
+  }, { slot: 0, constantImports: { check_input_token: 0 } });
+  const host = w.imports.host;
+  assert.strictEqual(host.check_input_token(), 0);
+  host.input_pump_idle(1);
+  host.input_pump_idle(1);
+  host.input_pump_idle(1);
+  host.input_pump_idle(2);
+  assert.strictEqual(messages.length, 0, 'neither import posts or parks the thread');
+  host.check_input_hwnd(0);
+  assert.deepStrictEqual(messages.map(m => m.t), ['calls', 'rpc'], 'the batch goes ahead of the blocking call');
+  const pump = w.names.indexOf('input_pump_idle');
+  assert.deepStrictEqual(messages[0].list, [pump, [1], pump, [2]], 'duplicates collapse, order kept');
+  const unmarked = RPC.createWorkerImports(memory, sigs2, message => {
+    if (message.t === 'rpc') Atomics.store(RPC.views(memory, 0).i32, RPC.SLOT.STATUS, RPC.STATUS_RESP);
+    messages.push(message);
+  }, { slot: 0 });
+  messages.length = 0;
+  unmarked.imports.host.check_input_token();
+  assert.deepStrictEqual(messages.map(m => m.t), ['rpc'], 'without the mark it still asks the page');
+  assert.strictEqual(createWindowHost({ getMemory: () => memory.buffer }, { readStr: () => '', readStrW: () => '' })
+    .imports.check_input_token.constantResult, 0,
+    'host-window marks its unarmed token import');
+  assert.deepStrictEqual(new GuestThreadHost({ memory, sigs: sigs2,
+    hostImports: { check_input_token: Object.assign(() => 0, { constantResult: 0 }), check_input_hwnd: () => 0 } })
+    .constantImports, { check_input_token: 0 }, 'GuestThreadHost forwards only marked imports');
+}
+
+// get_window_client_size / get_screen_size share that cache and rule. A live
+// window's WAT-recorded client rect is read locally and never cached, since
+// WAT rewrites that shared table itself with no host call.
+{
+  const geoSigs = {
+    get_window_client_size: { params: ['i32'], results: ['i32'] },
+    get_screen_size: { params: [], results: ['i32'] },
+    get_window_rect: { params: ['i32', 'i32'], results: [] },
+    move_window: { params: ['i32', 'i32'], results: [] },
+  };
+  const rpcs = [];
+  let answer = 0x01E00280;
+  const recorded = new Map();
+  const exportsStub = {
+    wnd_lookup_live: h => (recorded.has(h >>> 0) ? 1 : 0),
+    get_client_rect_wh: h => recorded.get(h >>> 0) || 0,
+  };
+  const w = RPC.createWorkerImports(memory, geoSigs, message => {
+    if (message.t !== 'rpc') return;
+    const c = RPC.views(memory, 0);
+    rpcs.push(w.names[c.i32[RPC.SLOT.FN]]);
+    c.i32[RPC.SLOT.RESULT] = answer;
+    Atomics.store(c.i32, RPC.SLOT.STATUS, RPC.STATUS_RESP);
+  }, { slot: 0, getExports: () => exportsStub });
+  const host = w.imports.host;
+  assert.strictEqual(host.get_screen_size(), 0x01E00280);
+  assert.strictEqual(host.get_window_client_size(0x10002), 0x01E00280);
+  answer = 0x12345678;
+  assert.strictEqual(host.get_screen_size(), 0x01E00280, 'screen size repeats from the cache');
+  assert.strictEqual(host.get_window_client_size(0x10002), 0x01E00280, 'client size repeats from the cache');
+  host.get_window_rect(0x10002, 0x100000);
+  assert.deepStrictEqual(rpcs, ['get_screen_size', 'get_window_client_size', 'get_window_rect'],
+    'geometry reads neither round-trip again nor drop each other');
+  assert.strictEqual(host.get_window_client_size(0x10003), 0x12345678, 'keyed by hwnd');
+  host.move_window(0x10002, 0);
+  assert.strictEqual(host.get_screen_size(), 0x12345678, 'another blocking call drops the cache');
+  Atomics.add(RPC.views(memory, 0).pub, RPC.SLOT.GEN, 1);
+  answer = 7;
+  assert.strictEqual(host.get_window_client_size(0x10003), 7, 'a publish (GEN) drops the cache');
+  const before = rpcs.length;
+  recorded.set(0x10004, 0x00640032);
+  assert.strictEqual(host.get_window_client_size(0x10004), 0x00640032, 'recorded client rect read locally');
+  recorded.set(0x10004, 0x00C80096);
+  assert.strictEqual(host.get_window_client_size(0x10004), 0x00C80096, 'and never cached');
+  assert.strictEqual(rpcs.length, before, 'without a round trip');
+}
+
 // Served in order on the main side, one served count per call.
 const servedOrder = [];
 const batchMain = RPC.createMainBroker(memory, {
