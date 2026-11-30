@@ -21,11 +21,9 @@ const extraWat=String.raw`
  (local.set $hr (i32.load (global.get $reg_base)))
  (i32.store offset=16 (global.get $reg_base) (local.get $esp)) (i32.store (global.get $reg_base) (local.get $eax)) (local.get $hr))
 
-;; This fixture's pixel checks are 16 bpp (2-byte pixels), and an unset depth
-;; now reports the 32-bpp desktop, so the display depth is pinned to 16 for
-;; the whole run. A nonzero size is a selected mode, as SetDisplayMode records
-;; it: since 4ed42731f a windowed primary with no mode in effect is the
-;; desktop (screen metrics). vb_mode(0,0) clears the size and the mode flag.
+;; A nonzero size selects a 16-bpp mode. Clearing it restores the desktop;
+;; the remembered depth alone does not select a mode. Pixel tests below
+;; keep a 16-bpp mode active after testing this distinction.
 (func (export "vb_mode") (param $w i32) (param $h i32) (call $dx_display_w_set (local.get $w)) (call $dx_display_h_set (local.get $h))
  (call $dx_display_mode_set (i32.ne (local.get $w) (i32.const 0)))
  (call $dx_display_bpp_set (i32.const 16)))
@@ -33,6 +31,7 @@ const extraWat=String.raw`
 (func (export "vb_factory") (param $out i32) (call $handle_IDirectX7_DirectDrawCreate (i32.const 0) (i32.const 0) (local.get $out) (i32.const 0) (i32.const 0) (i32.const 0)))
 (func (export "vb_bits") (param $obj i32) (result i32) (load.field DxObject misc1 (call $dx_from_this (local.get $obj))))
 (func (export "vb_pitch") (param $obj i32) (result i32) (load.field DxObject pitch (call $dx_from_this (local.get $obj))))
+(func (export "vb_bpp") (param $obj i32) (result i32) (load.field DxObject bpp (call $dx_from_this (local.get $obj))))
 (func (export "vb_refs") (param $obj i32) (result i32) (load.field DxObject refcount (call $dx_from_this (local.get $obj))))
 (func (export "vb_vidmem") (result i32) (global.get $dx_vidmem_used))
 (func (export "vb_native") (param $owner i32) (param $desc i32) (param $out i32) (call $handle_IDirectDraw_CreateSurface (local.get $owner) (local.get $desc) (local.get $out) (i32.const 0) (i32.const 0) (i32.const 0)))
@@ -46,6 +45,32 @@ async function run(h,apis,notepad,fixture){
  e.vb_factory(out);const owner=r(out);assert(owner);
  const descriptor=(width=128,height=128)=>{zero(desc,240);w(desc,0xaabbccdd);w(desc+236,0xddccbbaa);const d=desc+4;w(d,124);w(d+4,7);w(d+8,height);w(d+12,width);w(d+200,0x840);return d};
  const d=descriptor();let dest;
+ e.set_desktop_color_depth(32);
+ check('VB and native offscreen defaults follow active mode then desktop; explicit and existing formats persist',()=>{
+  const nativeDesc=a(124),held=[];
+  const create=(native,explicit=0)=>{
+   descriptor(9,7);
+   if(explicit){w(d+4,0x1007);w(d+76,0x40);w(d+104,16);w(d+128,0xf800);w(d+148,0x7e0);w(d+164,0x1f)}
+   if(native){zero(nativeDesc,124);w(nativeDesc,124);w(nativeDesc+4,explicit?0x1007:7);w(nativeDesc+8,7);w(nativeDesc+12,9);w(nativeDesc+104,0x840);
+    if(explicit){w(nativeDesc+72,32);w(nativeDesc+76,0x40);w(nativeDesc+84,16);w(nativeDesc+88,0xf800);w(nativeDesc+92,0x7e0);w(nativeDesc+96,0x1f)}
+    e.vb_native(owner,nativeDesc,out);assert.equal(e.get_eax()>>>0,0);
+   }else assert.equal(call(owner,7,d,out),0);
+   const obj=r(out);assert(obj);held.push([obj,native]);return obj;
+  };
+  const format=(obj,native,bpp)=>{
+   assert.equal(e.vb_bpp(obj),bpp);assert.equal(e.vb_pitch(obj),(9*bpp/8+3)&~3);
+   if(!native){assert.equal(call(obj,40,d),0);assert.equal(r(d+104),bpp);assert.equal(r(d+128),bpp===16?0xf800:0xff0000);assert.equal(r(d+148),bpp===16?0x7e0:0xff00);assert.equal(r(d+164),bpp===16?0x1f:0xff)}
+  };
+  e.vb_mode(37,29);const selected=[create(false),create(true)];
+  selected.forEach((obj,i)=>format(obj,!!i,16));
+  e.vb_mode(0,0);assert.equal(e.get_display_mode_active(),0);assert.equal(e.test_dx_get_process_state(2),16,'last request retained');
+  for(const native of[false,true]){format(create(native),native,32);format(create(native,16),native,16)}
+  selected.forEach((obj,i)=>format(obj,!!i,16));
+  for(const[obj]of held)assert.equal(call(obj,2),0);
+  descriptor();
+ });
+ // The drawing oracle uses RGB565; the ordinary desktop supports 8/32 only.
+ e.vb_mode(640,480);
  check('startup primary flags1/caps200 uses current native display dimensions',()=>{
   e.vb_mode(37,29);zero(d,232);w(d+4,1);w(d+200,0x200);
   assert.equal(call(owner,7,d,out),0,'startup primary request must remain supported');const primary=r(out);assert(primary);
@@ -56,7 +81,7 @@ async function run(h,apis,notepad,fixture){
   const fake=a(8);w(fake,r(clipper));w(fake+4,r(clipper+4));assert.equal(call(primary,46,fake),0x88760082);assert.equal(e.vb_clipper(primary)>>>0,clipper);assert.equal(e.vb_refs(clipper),2);
   assert.equal(call(primary,46,0),0);assert.equal(e.vb_refs(clipper),1);assert.equal(e.vb_clipper(primary),0);
   assert.equal(call(primary,46,clipper),0);assert.equal(call(primary,2),0);assert.equal(e.vb_refs(clipper),1);assert.equal(call(clipper,2),0);
-  e.vb_mode(0,0);descriptor();
+  e.vb_mode(640,480);descriptor();
  });
  check('CreateSurface publishes exact 71-slot VB ABI, not native47 mix',()=>{assert.equal(call(owner,7,d,out),0);dest=r(out);assert(dest);for(let i=0;i<71;i++){const api=apis[r(r(r(dest)+i*4)+4)];assert(api);assert(api.name.startsWith('IVBImageSurface7_'),i+': '+api.name);}assert.equal(apis[r(r(r(dest)+24)+4)].name,'IVBImageSurface7_Blt');assert.equal(e.vb_refs(dest),1);assert.equal(r(desc),0xaabbccdd);assert.equal(r(desc+236),0xddccbbaa);assert.equal(r(d+200),0x840)});
  const table=r(dest),iid=a(16);[0x9f76fde8,0x11d18e92,0xc0000888,0x02c6c24f].forEach((x,i)=>w(iid+i*4,x));
@@ -80,7 +105,7 @@ async function run(h,apis,notepad,fixture){
   assert.equal(r(key),0xface1234);assert.equal(r(key+4),0x12345678);assert.equal(r(key+8),0xdeadbeef);assert.equal(r(key+12),0xcafeabcd);
  });
  check('SetColorKey primary and32bit surface identity/packed value preserved',()=>{
-  e.vb_mode(37,29);zero(d,232);w(d+4,1);w(d+200,0x200);assert.equal(call(owner,7,d,out),0);let o=r(out),vt=r(o),flags=e.vb_flags(o)>>>0;assert.equal(call(o,47,8,key+4),0);assert.equal(e.vb_key(o)>>>0,0x5678);assert.equal(call(o,47,8,0),0);assert.equal(e.vb_flags(o)>>>0,flags);assert.equal(r(o),vt);assert.equal(call(o,2),0);e.vb_mode(0,0);
+  e.vb_mode(37,29);zero(d,232);w(d+4,1);w(d+200,0x200);assert.equal(call(owner,7,d,out),0);let o=r(out),vt=r(o),flags=e.vb_flags(o)>>>0;assert.equal(call(o,47,8,key+4),0);assert.equal(e.vb_key(o)>>>0,0x5678);assert.equal(call(o,47,8,0),0);assert.equal(e.vb_flags(o)>>>0,flags);assert.equal(r(o),vt);assert.equal(call(o,2),0);e.vb_mode(640,480);
   descriptor(3,2);w(d+4,0x1007);w(d+76,0x40);w(d+104,32);w(d+128,0xff0000);w(d+148,0xff00);w(d+164,0xff);assert.equal(call(owner,7,d,out),0);o=r(out);assert.equal(call(o,47,8,key+4),0);assert.equal(e.vb_key(o)>>>0,0x12345678);assert.equal(call(o,47,8,0),0);assert.equal(e.vb_flags(o)&0x100,0);assert.equal(call(o,2),0);
  });
  check('SetColorKey sparse8byte input and bounds preserve adjacent backing',()=>{
@@ -179,7 +204,7 @@ async function runMissingFonts(h,apis,notepad){
  const e=h.exports,u8=new Uint8Array(h.memory.buffer);u8.set(notepad,e.get_staging());assert(e.load_pe(notepad.length)>0);e.init_dx_com_thunks();
  const a=n=>e.guest_alloc(n)>>>0,w=(p,x)=>e.guest_write32(p,x),r=p=>e.guest_read32(p)>>>0,stack=a(64),out=a(4),d=a(232),text=a(20);for(let i=0;i<232;i++)e.guest_write8(d+i,0);w(d+4,7);w(d+8,32);w(d+12,128);w(d+200,0x840);w(text,14);for(let i=0;i<7;i++)e.guest_write16(text+4+i*2,'Preview'.charCodeAt(i));
  const call=(o,slot,...args)=>{const thunk=r(r(o)+slot*4),api=apis[r(thunk+4)];assert.equal(api.nargs,args.length+1);w(stack,0);[o,...args].forEach((x,i)=>w(stack+4+i*4,x));e.set_esp(stack);e.set_eip(thunk);e.run(1);assert.equal(e.get_eip(),0);assert.equal(e.get_esp()>>>0,stack+(api.nargs+1)*4);return e.get_eax()>>>0};
- e.vb_factory(out);const owner=r(out);assert.equal(call(owner,7,d,out),0);const obj=r(out),bits=e.vb_bits(obj)>>>0,n=e.vb_pitch(obj)*32;u8.fill(0,bits,bits+n);assert.equal(call(obj,54,0xffffff),0);assert.equal(call(obj,18,0,0,text+4,0),0);assert(u8.slice(bits,bits+n).every(x=>x===0),'missing real fonts cannot fabricate pixels');assert.equal(e.draw_dc_alive(obj),0);assert.equal(call(obj,2),0);console.log('PASS native ignored raster BOOL with missing font is not pixel qualification');return {cases:1,missingFontsPixels:false};
+ e.vb_mode(640,480);e.vb_factory(out);const owner=r(out);assert.equal(call(owner,7,d,out),0);const obj=r(out),bits=e.vb_bits(obj)>>>0,n=e.vb_pitch(obj)*32;u8.fill(0,bits,bits+n);assert.equal(call(obj,54,0xffffff),0);assert.equal(call(obj,18,0,0,text+4,0),0);assert(u8.slice(bits,bits+n).every(x=>x===0),'missing real fonts cannot fabricate pixels');assert.equal(e.draw_dc_alive(obj),0);assert.equal(call(obj,2),0);console.log('PASS native ignored raster BOOL with missing font is not pixel qualification');return {cases:1,missingFontsPixels:false};
 }
 
 const {bootRenderHarness}=require('./render-helper');
