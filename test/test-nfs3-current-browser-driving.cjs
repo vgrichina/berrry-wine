@@ -2,6 +2,28 @@
 const assert = require('node:assert/strict');
 const {deliver, prepareDelivery} = require('../tools/nfs3-current-browser-driving.cjs');
 
+async function startupProtocol() {
+  const {observeStartup,reviewedSequence}=require('../tools/nfs3-current-browser-driving.cjs');
+  let clock=0, calls=[], reviews=0;
+  const gate={deadline:30000,maxObservations:3,now:()=>clock,
+    capture:async i=>{calls.push('observe:'+i);return {name:'startup-'+i};},
+    inspect:async(scene,i)=>({scene:scene.name,state:i<2?'loading':'drivable',observation:i<2?'Corvette loading':'cockpit road and MPH HUD'}),
+    wait:async()=>{clock+=8000;}};
+  const sequence={steps:['accelerate'],prepare:async()=>{calls.push('prepare');return {preparedAt:clock,finish:async()=>{}};},
+    capture:async()=>({name:'action',at:clock}),review:async scene=>{reviews++;assert(clock===16000,'loading must finish before review');return {review:scene.name,observation:'current drivable HUD'};},act:async()=>calls.push('down')};
+  await assert.rejects(reviewedSequence(sequence),/loading must finish/);
+  assert.equal(reviews,1);calls=[];reviews=0;
+  await reviewedSequence({...sequence,startup:()=>observeStartup(gate)});
+  assert.deepEqual(calls,['observe:0','observe:1','observe:2','prepare','down']);assert.equal(reviews,1);
+  for(const state of ['unknown','loading','wrong-image','late']){
+    clock=0;let captures=0;
+    await assert.rejects(observeStartup({...gate,maxObservations:2,capture:async i=>{captures++;return {name:'s'+i};},
+      inspect:async scene=>{if(state==='late')clock=30001;return {scene:state==='wrong-image'?'old':scene.name,state:state==='late'?'drivable':state,observation:'explicit observation'};}}));
+    assert.equal(captures,state==='loading'?2:1);
+  }
+  console.log('PASS old backend-only sequence FAIL before race; read-only loading observations precede all preparation/review/DOWN; UNKNOWN, exhaustion, wrong image and deadline close');
+}
+
 async function sequenceProtocol() {
   const {reviewedSequence} = require('../tools/nfs3-current-browser-driving.cjs');
   const steps = ['accelerate','brake','pause','continue'];
@@ -194,6 +216,7 @@ async function releaseProtocol() {
   await assert.rejects(passive.deliver({validate:async()=>{throw Error('wrong owner');},down:async()=>{}}),/wrong owner/);
   assert.equal(cancelled,1);
   await releaseProtocol();
+  await startupProtocol();
   await sequenceProtocol();
   console.log('PASS independent current capture/review for all four gestures beyond one review lifetime; reused capture, wrong review, capture failure and UNKNOWN stop with all passive children finished');
   console.log(JSON.stringify({oldFAIL:old,newPASS:current,brakeNativePASS:brake,negatives,passiveCancelActualWait:true,independentChildProtocol:true}));

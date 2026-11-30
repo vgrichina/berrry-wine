@@ -60,10 +60,13 @@ async function prepareDelivery({prepare, now = Date.now}) {
 
 // Prepare the finite list before its first image. Each action then gets its
 // own capture and explicit review; an earlier review is never carried forward.
-async function reviewedSequence({steps, prepare, capture, review, act}) {
+async function reviewedSequence({steps, startup, prepare, capture, review, act}) {
   assert(Array.isArray(steps) && steps.length > 0 && steps.length <= 16);
   const pending = [], seen = new Set(), results = [];
   try {
+    // Backend publication can still be a loading image. Finish the read-only
+    // startup observation before preparing children or starting action reviews.
+    if (startup) await startup();
     for (const step of steps) pending.push(await prepare(step));
     for (const step of steps) {
       const prepared = pending[0];
@@ -84,4 +87,20 @@ async function reviewedSequence({steps, prepare, capture, review, act}) {
   }
 }
 
-module.exports = {deliver, prepareDelivery, reviewedSequence};
+async function observeStartup({capture, inspect, wait, deadline, maxObservations, now = Date.now}) {
+  assert(Number.isFinite(deadline) && deadline > now(), 'finite startup deadline');
+  assert(Number.isInteger(maxObservations) && maxObservations > 0 && maxObservations <= 16);
+  for (let index = 0; index < maxObservations; index++) {
+    assert(now() < deadline, 'startup observation deadline');
+    const scene = await capture(index);
+    const observation = await inspect(scene, index);
+    assert(now() < deadline, 'startup observation deadline');
+    assert(observation?.scene === scene.name && observation.observation?.trim(), 'inspect current startup image');
+    if (observation.state === 'drivable') return scene;
+    assert.equal(observation.state, 'loading', 'UNKNOWN startup scene closes scope');
+    if (index + 1 < maxObservations) await wait();
+  }
+  throw Error('finite startup observations exhausted');
+}
+
+module.exports = {deliver, prepareDelivery, reviewedSequence, observeStartup};
