@@ -69,7 +69,7 @@ for (const g of m.globals || []) {
 }
 const regionSize = Math.max(16, Math.ceil(offset / 16) * 16);
 
-const declRe = g => new RegExp(`^[ \\t]*\\(global ${esc(g.name)} \\(mut ${g.type}\\) \\(${g.type}\\.const ([^)]+)\\)\\)[^\\n]*\\n`, 'm');
+const declRe = g => new RegExp(`^[ \\t]*\\(global ${esc(g.name)}[ \\t]+\\(mut ${g.type}\\)[ \\t]+\\(${g.type}\\.const ([^)]+)\\)\\)[^\\n]*\\n`, 'm');
 // Function spans (for the rmw writer rule).
 const funcAt = (src, idx) => {
   const starts = [...src.matchAll(/\(func (\$[\w.]+|\(export "[^"]+"\))/g)];

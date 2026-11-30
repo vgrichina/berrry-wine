@@ -1221,7 +1221,7 @@
     (if (result i32) (global.get $help_cur_topic)
       (then (i32.sub (global.get $help_cur_topic) (i32.const 1)))
       (else (i32.const -1))))
-  (func (export "get_help_view_back_count") (result i32) (global.get $help_back_count))
+  (func (export "get_help_view_back_count") (result i32) (i32.atomic.load offset=4 (global.get $HELP_STATE)))
   (func (export "test_help_view_go_back") (call $help_go_back))
 
   (func (export "get_sync_msg_depth") (result i32) (global.get $sync_msg_depth))

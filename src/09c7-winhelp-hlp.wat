@@ -1402,12 +1402,10 @@
   ;; retired, not renumbered: HC's collation is not byte order, and the check
   ;; refused Empires.hlp over a keyword real WinHelp reads fine.
   (global $help_kw_fail_code (mut i32) (i32.const 0))
-  (global $help_kw_fail_a (mut i32) (i32.const 0))
-  (global $help_kw_fail_b (mut i32) (i32.const 0))
 
   (func (export "get_help_kw_fail_code") (result i32) (global.get $help_kw_fail_code))
-  (func (export "get_help_kw_fail_a") (result i32) (global.get $help_kw_fail_a))
-  (func (export "get_help_kw_fail_b") (result i32) (global.get $help_kw_fail_b))
+  (func (export "get_help_kw_fail_a") (result i32) (i32.load offset=40 (global.get $HELP_STATE)))
+  (func (export "get_help_kw_fail_b") (result i32) (i32.load offset=44 (global.get $HELP_STATE)))
 
   (func $help_kw_fail (param $code i32) (param $offset i32)
     (global.set $help_kw_fail_code (local.get $code))
@@ -4876,8 +4874,6 @@
   (global $help_vfs_temp (mut i32) (i32.const 0))
   (global $help_vfs_read (mut i32) (i32.const 0))
   (global $help_vfs_size (mut i32) (i32.const 0))
-  (global $help_vfs_root (mut i64) (i64.const 0))
-  (global $help_vfs_token (mut i64) (i64.const 0))
   (global $help_vfs_esp (mut i32) (i32.const 0))
   (global $help_vfs_thunk (mut i32) (i32.const 0))
 
@@ -4904,7 +4900,7 @@
     (if (i32.eqz (global.get $help_vfs_phase)) (then (return)))
     ;; Reject retired instances before touching their heap, host handle or CPU.
     (call $invocation_validate)
-    (if (i64.ne (global.get $help_vfs_root) (global.get $invocation_root))
+    (if (i64.ne (i64.atomic.load offset=16 (global.get $HELP_STATE)) (global.get $invocation_root))
       (then
         ;; An explicit process/thread replacement in THIS instance owns the
         ;; old heap. Closing its host handle is safe; freeing old GAs is not.
@@ -4914,7 +4910,7 @@
         (return)))
     (if (i32.eq (global.get $yield_reason) (i32.const 2))
       (then (call $help_document_vfs_release) (return)))
-    (if (i64.ne (global.get $help_vfs_token) (call $invocation_current))
+    (if (i64.ne (i64.atomic.load offset=24 (global.get $HELP_STATE)) (call $invocation_current))
       (then (unreachable)))
     (if (i32.or
           (i32.ne (global.get $help_vfs_esp) (i32.load offset=16 (global.get $reg_base)))
@@ -5040,8 +5036,8 @@
         (call $invocation_ensure)
         (global.set $help_last_error (i32.const 0))
         (global.set $help_last_error_offset (i32.const 0))
-        (global.set $help_vfs_root (global.get $invocation_root))
-        (global.set $help_vfs_token (call $invocation_current))
+        (i64.atomic.store offset=16 (global.get $HELP_STATE) (global.get $invocation_root))
+        (i64.atomic.store offset=24 (global.get $HELP_STATE) (call $invocation_current))
         (global.set $help_vfs_esp (i32.load offset=16 (global.get $reg_base)))
         (global.set $help_vfs_thunk (global.get $current_thunk_eip))
         (global.set $help_vfs_phase (i32.const 1))

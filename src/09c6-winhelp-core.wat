@@ -76,7 +76,6 @@
 
   ;; One canonical viewer session. Modes are 0=idle, 1=topic, 2=popup,
   ;; 3=Topics dialog, and 4=Index dialog with an optional prefix selection.
-  (global $help_session_owner (mut i32) (i32.const 0))
   (global $help_session_topic_ref (mut i32) (i32.const -1))
   (global $help_session_topic_index (mut i32) (i32.const -1))
   (global $help_session_contents_override (mut i32) (i32.const -1))
@@ -541,7 +540,7 @@
     (global.set $help_doc_window_count (i32.const 0)))
 
   (func $help_session_reset
-    (global.set $help_session_owner (i32.const 0))
+    (i32.atomic.store offset=8 (global.get $HELP_STATE) (i32.const 0))
     (global.set $help_session_topic_ref (i32.const -1))
     (global.set $help_session_topic_index (i32.const -1))
     (global.set $help_session_contents_override (i32.const -1))
@@ -681,7 +680,7 @@
     (i32.store offset=256 (local.get $p) (global.get $help_doc_contents_ref))
     (i32.store offset=260 (local.get $p) (global.get $help_doc_cnt_off))
     (i32.store offset=264 (local.get $p) (global.get $help_doc_cnt_len))
-    (i32.store offset=268 (local.get $p) (global.get $help_session_owner))
+    (i32.store offset=268 (local.get $p) (i32.atomic.load offset=8 (global.get $HELP_STATE)))
     (i32.store offset=272 (local.get $p) (global.get $help_session_topic_ref))
     (i32.store offset=276 (local.get $p) (global.get $help_session_topic_index))
     (i32.store offset=280 (local.get $p) (global.get $help_session_contents_override))
@@ -693,8 +692,8 @@
     (i32.store offset=304 (local.get $p) (global.get $help_topics_first_visible))
     (i32.store offset=308 (local.get $p) (global.get $help_topics_return_mode))
     (i32.store offset=312 (local.get $p) (global.get $help_cur_topic))
-    (i32.store offset=316 (local.get $p) (global.get $help_scroll_y))
-    (i32.store offset=320 (local.get $p) (global.get $help_back_count))
+    (i32.store offset=316 (local.get $p) (i32.atomic.load (global.get $HELP_STATE)))
+    (i32.store offset=320 (local.get $p) (i32.atomic.load offset=4 (global.get $HELP_STATE)))
     (i32.store offset=324 (local.get $p) (global.get $help_session_window_index))
     (i32.store offset=328 (local.get $p) (global.get $help_last_error))
     (i32.store offset=332 (local.get $p) (global.get $help_last_error_offset))
@@ -816,7 +815,7 @@
     (global.set $help_doc_contents_ref (i32.load offset=256 (local.get $p)))
     (global.set $help_doc_cnt_off (i32.load offset=260 (local.get $p)))
     (global.set $help_doc_cnt_len (i32.load offset=264 (local.get $p)))
-    (global.set $help_session_owner (i32.load offset=268 (local.get $p)))
+    (i32.atomic.store offset=8 (global.get $HELP_STATE) (i32.load offset=268 (local.get $p)))
     (global.set $help_session_topic_ref (i32.load offset=272 (local.get $p)))
     (global.set $help_session_topic_index (i32.load offset=276 (local.get $p)))
     (global.set $help_session_contents_override (i32.load offset=280 (local.get $p)))
@@ -828,8 +827,8 @@
     (global.set $help_topics_first_visible (i32.load offset=304 (local.get $p)))
     (global.set $help_topics_return_mode (i32.load offset=308 (local.get $p)))
     (global.set $help_cur_topic (i32.load offset=312 (local.get $p)))
-    (global.set $help_scroll_y (i32.load offset=316 (local.get $p)))
-    (global.set $help_back_count (i32.load offset=320 (local.get $p)))
+    (call $help_set_scroll_y (i32.load offset=316 (local.get $p)))
+    (call $help_set_back_count (i32.load offset=320 (local.get $p)))
     (global.set $help_session_window_index (i32.load offset=324 (local.get $p)))
     (global.set $help_last_error (i32.load offset=328 (local.get $p)))
     (global.set $help_last_error_offset (i32.load offset=332 (local.get $p)))
@@ -871,8 +870,8 @@
     ;; A new document cannot inherit UI history/index state from the prior
     ;; file. View buffers may be reused by the window bridge after a new load.
     (global.set $help_cur_topic (i32.const 0))
-    (global.set $help_scroll_y (i32.const 0))
-    (global.set $help_back_count (i32.const 0))
+    (call $help_set_scroll_y (i32.const 0))
+    (call $help_set_back_count (i32.const 0))
     (global.set $help_last_error (i32.const 0))
     (global.set $help_last_error_offset (i32.const 0)))
 
@@ -1331,8 +1330,8 @@
 
   (func $help_session_owner_matches (param $caller i32) (result i32)
     (i32.or
-      (i32.eqz (global.get $help_session_owner))
-      (i32.eq (global.get $help_session_owner) (local.get $caller))))
+      (i32.eqz (i32.atomic.load offset=8 (global.get $HELP_STATE)))
+      (i32.eq (i32.atomic.load offset=8 (global.get $HELP_STATE)) (local.get $caller))))
 
   ;; Resolve completely before publishing state. A failed request cannot
   ;; clobber the visible topic or transfer ownership to another caller.
@@ -1347,8 +1346,8 @@
       (then
         (global.set $help_session_status (global.get $HELP_DISPATCH_UNRESOLVED))
         (return (i32.const 0))))
-    (if (i32.eqz (global.get $help_session_owner))
-      (then (global.set $help_session_owner (local.get $caller))))
+    (if (i32.eqz (i32.atomic.load offset=8 (global.get $HELP_STATE)))
+      (then (i32.atomic.store offset=8 (global.get $HELP_STATE) (local.get $caller))))
     (global.set $help_session_topic_ref (local.get $topic_ref))
     (global.set $help_session_topic_index (local.get $topic_index))
     (global.set $help_session_mode (local.get $mode))
@@ -1371,8 +1370,8 @@
             (then (global.get $help_session_mode))
             (else (select (i32.const 1) (i32.const 0)
               (i32.ge_s (global.get $help_session_topic_ref) (i32.const 0))))))))
-    (if (i32.eqz (global.get $help_session_owner))
-      (then (global.set $help_session_owner (local.get $caller))))
+    (if (i32.eqz (i32.atomic.load offset=8 (global.get $HELP_STATE)))
+      (then (i32.atomic.store offset=8 (global.get $HELP_STATE) (local.get $caller))))
     (global.set $help_session_mode (local.get $mode))
     (global.set $help_session_keyword_index (local.get $keyword_index))
     (global.set $help_topics_first_visible (i32.const 0))
@@ -1525,8 +1524,8 @@
           (then
             (global.set $help_session_status (global.get $HELP_DISPATCH_UNRESOLVED))
             (return (i32.const 0))))
-        (if (i32.eqz (global.get $help_session_owner))
-          (then (global.set $help_session_owner (local.get $caller))))
+        (if (i32.eqz (i32.atomic.load offset=8 (global.get $HELP_STATE)))
+          (then (i32.atomic.store offset=8 (global.get $HELP_STATE) (local.get $caller))))
         (global.set $help_session_contents_override (local.get $topic_ref))
         (global.set $help_session_status (global.get $HELP_DISPATCH_ACCEPTED))
         (return (i32.const 1))))
@@ -1735,7 +1734,7 @@
     (call $help_dispatch_loaded
       (local.get $caller) (local.get $command) (local.get $data)))
   (func (export "get_help_session_owner") (result i32)
-    (global.get $help_session_owner))
+    (i32.atomic.load offset=8 (global.get $HELP_STATE)))
   (func (export "get_help_session_topic_ref") (result i32)
     (global.get $help_session_topic_ref))
   (func (export "get_help_session_topic_index") (result i32)

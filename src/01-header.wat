@@ -3898,9 +3898,7 @@
   (global $help_title_len   (mut i32) (i32.const 0))  ;; Length of help title
   (global $help_topic_count (mut i32) (i32.const 0))  ;; Total topics from HLP
   (global $help_cur_topic   (mut i32) (i32.const 0))  ;; Current topic (0=Contents)
-  (global $help_scroll_y    (mut i32) (i32.const 0))  ;; Scroll offset pixels
   (global $help_back_stack  (mut i32) (i32.const 0))  ;; WASM addr of back-stack
-  (global $help_back_count  (mut i32) (i32.const 0))  ;; Back stack size
 
   ;; Watchpoint: break when [watch_addr] changes (0=disabled)
   ;; $watch_size: 1/2/4 bytes (default 4 = dword); 0 also treated as 4
@@ -4577,6 +4575,8 @@
   (global $FPU_IMAGE_META_SIZE i32 (region.size $FPU_IMAGE_META))
   (global $CLIPBOARD_STATE i32 (region.addr $CLIPBOARD_STATE 0))  ;; S12 STATE, tools/state-moves/clipboard.json
   (global $CLIPBOARD_STATE_SIZE i32 (i32.const 16))
+  (global $HELP_STATE i32 (region.addr $HELP_STATE 0))  ;; S12 STATE, tools/state-moves/help.json
+  (global $HELP_STATE_SIZE i32 (i32.const 48))
   (global $FPU_IMAGE_META_STRIDE i32 (i32.const 32))
   (global $fpu_image_base (mut i32) (region.addr $FPU_IMAGE_META 0))
   ;; Bridge header owns [0,1024); FPU/MMX/XMM occupy [512,896).

@@ -1209,8 +1209,8 @@
     (global.set $help_popup_saved_command (global.get $help_session_last_command))
     (global.set $help_popup_saved_status (global.get $help_session_status))
     (global.set $help_popup_saved_cur_topic (global.get $help_cur_topic))
-    (global.set $help_popup_saved_scroll_y (global.get $help_scroll_y))
-    (global.set $help_popup_saved_back_count (global.get $help_back_count))
+    (global.set $help_popup_saved_scroll_y (i32.atomic.load (global.get $HELP_STATE)))
+    (global.set $help_popup_saved_back_count (i32.atomic.load offset=4 (global.get $HELP_STATE)))
     (global.set $help_popup_saved_session_valid (i32.const 1)))
 
   ;; Move every owned arena/resource root into the popup return slot, then
@@ -1237,8 +1237,8 @@
         (global.set $help_popup_saved_command (i32.const 0))
         (global.set $help_popup_saved_status (global.get $HELP_DISPATCH_ACCEPTED))
         (global.set $help_popup_saved_cur_topic (global.get $help_cur_topic))
-        (global.set $help_popup_saved_scroll_y (global.get $help_scroll_y))
-        (global.set $help_popup_saved_back_count (global.get $help_back_count))
+        (global.set $help_popup_saved_scroll_y (i32.atomic.load (global.get $HELP_STATE)))
+        (global.set $help_popup_saved_back_count (i32.atomic.load offset=4 (global.get $HELP_STATE)))
         (global.set $help_popup_saved_session_valid (i32.const 1))))
     (global.set $help_popup_saved_topic_wa (global.get $help_topic_wa))
     (global.set $help_popup_saved_topic_len (global.get $help_topic_len))
@@ -1317,7 +1317,7 @@
     (global.set $help_view_font_materialized_count (global.get $help_popup_saved_font_count))
     (global.set $help_view_font_hdc (global.get $help_popup_saved_font_hdc))
     (global.set $help_cur_topic (global.get $help_popup_saved_cur_topic))
-    (global.set $help_scroll_y (global.get $help_popup_saved_scroll_y))
+    (call $help_set_scroll_y (global.get $help_popup_saved_scroll_y))
     (global.set $help_popup_saved_topic_wa (i32.const 0))
     (global.set $help_popup_saved_topic_len (i32.const 0))
     (global.set $help_popup_saved_tokens_ga (i32.const 0))
@@ -1541,7 +1541,7 @@
         (i32.mul (local.get $i) (global.get $HELP_LAYOUT_RUN_SIZE))))
       (local.set $kind (i32.load (local.get $run)))
       (local.set $y (i32.sub (i32.load offset=8 (local.get $run))
-        (global.get $help_scroll_y)))
+        (i32.atomic.load (global.get $HELP_STATE))))
       (local.set $height (i32.load offset=16 (local.get $run)))
       (if (i32.and (i32.eq (local.get $kind) (global.get $HELP_LAYOUT_TEXT))
             (i32.and (i32.gt_s (i32.add (local.get $y) (local.get $height)) (i32.const 0))
@@ -1642,7 +1642,7 @@
         (then
           (local.set $left (i32.load offset=4 (local.get $run)))
           (local.set $top (i32.sub (i32.load offset=8 (local.get $run))
-            (global.get $help_scroll_y)))
+            (i32.atomic.load (global.get $HELP_STATE))))
           (local.set $right (i32.add (local.get $left)
             (i32.load offset=12 (local.get $run))))
           (local.set $bottom (i32.add (local.get $top)
@@ -2085,7 +2085,6 @@
   ;; No decoded stream pointer is retained.
   (global $help_macro_frames (mut i32) (i32.const 0))
   (global $help_macro_public_entry (mut i32) (i32.const 0))
-  (global $help_macro_owner_root (mut i64) (i64.const 0))
   (func $help_macro_frame_check (param $wa i32)
     (if (i64.ne (i64.load offset=16 (local.get $wa)) (call $invocation_current))
       (then (unreachable)))
@@ -2144,7 +2143,7 @@
     (i32.store offset=208 (local.get $wa) (global.get $eflags_extra))
     (i32.store offset=212 (local.get $wa) (global.get $invocation_depth))
     (global.set $help_macro_frames (local.get $frame))
-    (global.set $help_macro_owner_root (global.get $invocation_root))
+    (i64.atomic.store offset=32 (global.get $HELP_STATE) (global.get $invocation_root))
     (global.set $help_macro_public_entry (i32.const 0))
     (local.get $frame))
   (func $help_macro_free_args (param $args i32)
@@ -2182,7 +2181,7 @@
     (if (i32.eqz (global.get $help_macro_frames)) (then (return)))
     ;; Even terminal cleanup must not free a frame in a replacement process.
     (call $invocation_validate)
-    (if (i64.ne (global.get $help_macro_owner_root) (global.get $invocation_root))
+    (if (i64.ne (i64.atomic.load offset=32 (global.get $HELP_STATE)) (global.get $invocation_root))
       (then
         ;; Explicit load/init_thread installed a new, validated root in this
         ;; instance. Its heap owns retirement; never dereference/free the old
@@ -3000,7 +2999,7 @@
   (func (export "get_help_client_height") (result i32)
     (global.get $help_client_height))
   (func (export "get_help_scroll_y") (result i32)
-    (global.get $help_scroll_y))
+    (i32.atomic.load (global.get $HELP_STATE)))
   (func (export "get_help_view_bitmap_slot_count") (result i32)
     (global.get $help_view_bitmap_slot_count))
   (func (export "get_help_view_bitmap_count") (result i32)
@@ -3365,14 +3364,14 @@
     ;; gives this window a caption, a border, a close box and - through
     ;; $dialog_route_mouse - mouse delivery to its child controls.
     (call $host_register_dialog_frame
-      (local.get $hwnd) (global.get $help_session_owner)
+      (local.get $hwnd) (i32.atomic.load offset=8 (global.get $HELP_STATE))
       (global.get $help_topics_labels_wa)
       (i32.const 400) (i32.const 300)
       (i32.const 1))
     (call $wnd_table_set (local.get $hwnd) (global.get $WNDPROC_WAT_NATIVE))
     (call $title_table_set (local.get $hwnd)
       (global.get $help_topics_labels_wa) (i32.const 11))
-    (call $wnd_set_owner (local.get $hwnd) (global.get $help_session_owner))
+    (call $wnd_set_owner (local.get $hwnd) (i32.atomic.load offset=8 (global.get $HELP_STATE)))
     (drop (call $wnd_set_style (local.get $hwnd) (i32.const 0x90C80000)))
     (global.set $help_topics_hwnd (local.get $hwnd))
     (call $defwndproc_do_nccalcsize (local.get $hwnd))
@@ -3425,7 +3424,7 @@
 
   (func $help_topics_present_activation (param $hwnd i32)
     (local $result i32)
-    (local.set $result (call $help_topics_activate (global.get $help_session_owner)))
+    (local.set $result (call $help_topics_activate (i32.atomic.load offset=8 (global.get $HELP_STATE))))
     (if (i32.eq (local.get $result) (i32.const 1))
       (then
         (call $help_topics_destroy_window)
