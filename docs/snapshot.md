@@ -228,20 +228,29 @@ threads-smoke all PASS.
 
 Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
 
-| row | verdict | reason |
-|---|---|---|
-| spelunky_classic | PASS | |
-| starcraft_shareware | PASS | |
-| red_alert_95_demo | PASS | |
-| heroes2_demo | REFUSE | touch button hold timer pending |
-| heroes3_demo | REFUSE | touch button hold timer pending |
-| glide-nfs2se | REFUSE | DirectDraw frame layer attached to a window (stage C) |
-| diablo | FAIL | restored renderer digest: a window's `_parentSnapshot` canvas comes back with alpha 0 where it saved 255 |
-| gl-hexen2 | FAIL | crossings 0 != 2 after load (undiagnosed) |
-| audio-moorhuhn3 | FAIL | vfs handle `c:\debug.txt` pos 3328 != 45 (a closed handle; undiagnosed) |
+| row | verdict | time | note |
+|---|---|---|---|
+| spelunky_classic | PASS | 3s | |
+| heroes2_demo | PASS | 6s | the button hold is guest-clock data |
+| heroes3_demo | PASS | 59s | software DirectDraw frame layer saved |
+| diablo | PASS | 329s | canvas tokens as base64 RGBA; mixer peak on the guest clock |
+| starcraft_shareware | PASS | 7s | |
+| red_alert_95_demo | PASS | 6s | |
+| gl-hexen2 | PASS | 2s | host-initiated export calls no longer count as crossings |
+| audio-moorhuhn3 | PASS | 21s | a closed VFS handle keeps its provider-backed data |
+| glide-nfs2se | REFUSE | 12s | GPU frame layer on a window (S10) |
 
-Allowing a save under the hold timer was tried: heroes2 then diverged by two
-import crossings, so the timer stays a refusal.
+The guest-caused crossing filter first captured a JS stack per import call.
+That cost about 0.4 ms per call and made Moorhuhn 3's and Diablo's VERIFY
+runs take hours. `$snap_run_depth` replaced it, with identical counts.
+
+Replay recording also works from a snapshot. Steps:
+1. Save with `--snapshot-save` on the gexport'd module.
+2. Record `--replay-record` with `--snapshot-load` over the window.
+3. Replay with `tools/wasm-replay.js replay`.
+
+On heroes2_demo, saving at 1700 and recording 1700..1705 gave a replay end
+hash equal to the recorded one.
 
 ## Gaps
 
