@@ -891,7 +891,7 @@ the SSE census and A/B (`20261125-uop-sse/census`, `remote/`).
 ## 10. As built: branch `uop-opt` (2026-11-25)
 
 Stages 0–4 landed first, then S1 and the cross-instance F2 (§10.7), behind `--uop-opt=MASK` (browser
-`?uop-opt=MASK`), default 0, inherited by every Worker and cooperative
+`?uop-opt=MASK`), default 0 until 2026-11-30 and `0x26ffdb7` since (§10.15), inherited by every Worker and cooperative
 instance through `set_uop_opt`. Stages 5–8 and the stage-1/4 parts listed
 under "Cut" were not built. No threaded handler was added: everything lives
 in `src/07d-uop-engine.wat` and `src/07e-uop-compiler.wat`, plus two kill
@@ -1669,3 +1669,64 @@ on every capture: Ion 94 → 137 instructions (arm64) and 281 → 423 B
 - **M2 `0x1000000`: keep off.** It is exact, but no app moved outside the
   null band, alone or stacked. Leave-one-out from the full stack agrees:
   dropping M2 (H2000000) is no worse than the full stack.
+
+### 10.15 The default mask: `0x26ffdb7` (branch `opt/merge-stack`, 2026-11-30)
+
+`opt/merge-stack` stacks tier-stack (`7dcb058f7`), x87-lazy, the TLB/M2
+bits, the bench routes and the replay-tool fixes on main, plus four
+exactness fixes found while measuring it:
+
+- **RLE_RUN fold off under `--branch-clock`** (Caesar III). The H424 fold
+  ran a sprite row in one step at a flat charge with no mid-row stop, while
+  the tier charges every executed branch, so the batch stop point depended
+  on which code was compiled (mask 0 vs `--no-uop` from batch 787; the A1
+  arena swap moved it again at batch 1465). The fold cannot stop mid-row, so
+  the branch clock does not emit it. Test: `c3-rle-rows` in
+  `test-uop-compiler.js`.
+- **H438 AoE span prefix charges its interior Jccs under the branch clock**
+  (`test-aoe2-span-prefix.js`).
+- **VFS file times from the guest calendar** (`lib/filesystem.js`
+  `fileClock`): AoE I's FindFirstFile walk wrote `Date.now()` into
+  WIN32_FIND_DATA, so runs diverged at random — the "nondeterminism at the
+  defaults" and at `0x6ffdb7` (`test-vfs-file-clock.js`).
+- **Spin-park needs an unchanged stack window** (civ2_mge false park) and
+  **every DLL initializer gets the guest-clock hook** (gta2_demo DllMain #DE).
+
+**Sweep.** 12 apps, two quiet 4-vCPU boat boxes (each app's arms all on one
+box), `--branch-clock`, n=6 interleaved and rotated, one run per CPU,
+gameplay-window user CPU paired per round against mask 0 (Z), null arm Z2 =
+the same build under a second name. Arms: X `0xffdb7`, XC `0x6ffdb7`, XC4
+`0x6ffdb3`, each with and without TLB (T = `|0x2000000`), XCTM = XCT + M2
+`0x1000000`, M = main. Median paired Δ % vs mask 0 (XCT/XCTM from the second
+round on the tree with the c3 fix; c3 only in that round):
+
+| app | null band | X | XT | XC | **XCT** | XC4 | XC4T | XCTM |
+|---|---|---|---|---|---|---|---|---|
+| g_h3 | ±3.5 | -7.6 | -8.0 | -9.8 | **-5.5** | -9.0 | -10.4 | -5.9 |
+| ra | ±1.3 | -5.3 | -4.9 | -6.0 | **-9.2** | -6.4 | -8.5 | -8.7 |
+| total_annihilation_demo | ±2.4 | -1.2 | -2.5 | -1.8 | **-4.0** | -2.6 | -4.0 | -5.1 |
+| castle_gm5 | ±1.2 | -5.7 | -4.5 | -5.9 | **-7.4** | -6.4 | -5.7 | -7.9 |
+| spelunky_classic | ±1.5 | -18.5 | -19.9 | -20.9 | **-21.2** | -22.2 | -16.8 | -21.1 |
+| caesar3_demo | ±0.8 | -2.0 | -3.3 | -8.7 | **-9.9** | -7.7 | -8.3 | -9.5 |
+| h2g | ±0.4 | -1.2 | -1.2 | -3.2 | **-2.4** | -2.3 | -2.8 | -3.4 |
+| starcraft_shareware | ±0.7 | +0.1 | -2.4 | +1.5 | **-1.9** | +1.6 | -0.6 | -1.5 |
+| moorhuhn | ±2.3 | -4.5 | -6.0 | -5.0 | **-5.2** | -3.9 | -4.8 | -6.4 |
+| jazz2_demo | ±0.8 | -1.4 | -2.2 | -1.4 | **-2.7** | -2.2 | -2.9 | -1.5 |
+| pinball | ±0.9 | -1.3 | -2.1 | -4.7 | **-5.4** | -4.5 | -4.7 | -4.9 |
+| simcity2000_demo | ±1.0 | -1.7 | -3.9 | -8.2 | **-10.8** | -6.1 | -9.6 | -10.3 |
+
+XCT is the only stack faster than mask 0 on every app with nothing above
+its null band + 0.5% (XC and XC4 sit at +1.5% on StarCraft without the TLB).
+XCTM against XCT directly is within ±2% both ways, so M2 stays off.
+
+**Exactness.** Every arm of every app gave the same API count, batches and
+end PNG within the sweep; a separate n=1 pass with `--trace-api-counts`
+gave one API histogram, count, batch count and end PNG per app across
+`--no-uop`, `--uop-opt=0`, the unset default and `--uop-opt=0x26ffdb7`.
+
+**Default.** 07d's `$uop_opt` initializer is `0x26ffdb7`; the main
+instance's init already picks A1's big arena from it. `--uop-opt=0` /
+`?uop-opt=0` is the tier as it was: `test-uop-opt-identity` checks unset ==
+`set_uop_opt(0x26ffdb7)` and mask 0 == the pre-default build (both clocks)
+and == main (block clock; on the branch clock main still has the RLE fold).
+Evidence: `scratch/runs/20261130-merge-stack/`.
