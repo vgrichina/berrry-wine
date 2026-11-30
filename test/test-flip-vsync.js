@@ -101,6 +101,24 @@ const extraWat = String.raw`
   (func (export "fv_release") (param $surface i32)
     (call $handle_IDirectDrawSurface_Release (local.get $surface) (i32.const 0) (i32.const 0)
       (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_qi") (param $surface i32) (param $iid i32) (param $out i32)
+    (call $handle_IDirectDrawSurface_QueryInterface (local.get $surface) (local.get $iid) (local.get $out)
+      (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_copy") (param $dst i32) (param $src i32) (param $rect i32)
+      (param $fast i32) (param $flags i32) (param $guest i32)
+    (call $gs32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)) (local.get $flags))
+    (if (local.get $fast)
+      (then (call $handle_IDirectDrawSurface_BltFast (local.get $dst) (i32.const 0) (i32.const 0)
+        (local.get $src) (local.get $rect) (local.get $guest)))
+      (else (call $handle_IDirectDrawSurface_Blt (local.get $dst) (i32.const 0) (local.get $src)
+        (local.get $rect) (local.get $flags) (local.get $guest)))))
+  ;; Test-only inspection of backing bytes, without taking another guest lock.
+  (func (export "fv_pixel") (param $surface i32) (param $x i32) (param $y i32) (result i32)
+    (local $entry i32)
+    (local.set $entry (call $dx_from_this (local.get $surface)))
+    (i32.load (i32.add (load.field DxObject misc1 (local.get $entry))
+      (i32.add (i32.mul (local.get $y) (load.field DxObject pitch (local.get $entry)))
+        (i32.mul (local.get $x) (i32.const 4))))))
   ;; Consume never-used slots with ordinary COM allocations so the next real
   ;; CreateSurface exercises the allocator's recycle tier, without forging slots.
   (func (export "fv_fill_slots")
@@ -429,6 +447,114 @@ const ok = (name, cond, detail = '') => { assert(cond, `${name} ${detail}`); pas
   const failedLock = call(wat.fv_lock_rect, held.back, 0, lockDesc);
   assert.equal(failedLock.eax, INVALIDPARAMS); assert.equal(failedLock.popped, 24);
   ok('a rejected Lock creates no exclusion', call(wat.fv_flip, held.front, 0).eax === S_OK);
+
+  // Lock's documented exclusion is regional, shared across interface views:
+  // https://learn.microsoft.com/en-us/windows/win32/api/ddraw/nf-ddraw-idirectdrawsurface7-lock
+  // Use ordinary offscreen surfaces, not forged entries or flip side effects.
+  const surface = () => {
+    for (let i = 0; i < 124; i += 4) wat.guest_write32(desc + i, 0);
+    for (const [offset, value] of [[0, 108], [4, 0x1007], [8, 16], [12, 16],
+      [72, 32], [76, 0x40], [84, 32], [88, 0xff0000], [92, 0xff00], [96, 0xff], [104, 0x40]])
+      wat.guest_write32(desc + offset, value);
+    wat.fv_esp(ESP0);
+    assert.equal(wat.fv_create(ddraw, desc, out) >>> 0, S_OK);
+    return r32(out);
+  };
+  const source = surface(), destination = surface();
+  const sourceValue = 0x12345678, sentinel = 0x23456789;
+  const paint = (s, value) => {
+    const p = heldLock(s), pitch = r32(lockDesc + 16);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) wat.guest_write32(p + y * pitch + x * 4, value);
+    pair(s);
+  };
+  const allPixels = s => Array.from({ length: 256 }, (_, i) => wat.fv_pixel(s, i % 16, i >> 4) >>> 0);
+  paint(source, sourceValue);
+  const area = 0x411100, area2 = area + 16, copyRect = area + 32, iid = area + 48;
+  const setRect = (p, values) => values.forEach((v, i) => wat.guest_write32(p + i * 4, v));
+  setRect(area, [2, 2, 6, 6]); setRect(area2, [10, 10, 14, 14]);
+  [0x06675a80, 0x11d23b9b, 0x60002fb9, 0x5bea9797].forEach((v, i) => wat.guest_write32(iid + i * 4, v));
+  assert.equal(call(wat.fv_qi, source, iid, out).eax, S_OK);
+  const source7 = r32(out);
+  assert.notEqual(source7, source, 'QueryInterface supplies a distinct Surface7 view');
+  assert.equal(wat.fv_bits(source7), wat.fv_bits(source), 'views share backing');
+  const failures = [];
+  const verifyCopy = (fast, label, src, region, blocked, flags = 0, guest = 1) => {
+    paint(destination, sentinel);
+    const before = allPixels(destination), sourceBefore = allPixels(source), callsBefore = hostCalls;
+    const r = call(wat.fv_copy, destination, src, region, fast, flags, guest);
+    const after = allPixels(destination);
+    const expected = blocked ? BUSY : S_OK;
+    const valid = r.eax === expected && r.popped === 28 && !r.parked && !r.setEip &&
+      (blocked ? after.every((v, i) => v === before[i]) && hostCalls === callsBefore
+        : after[0] === sourceValue) && allPixels(source).every((v, i) => v === sourceBefore[i]);
+    const name = `${fast ? 'BltFast' : 'Blt'} ${label}`;
+    console.log(`  ${valid ? 'ok  ' : 'FAIL'} ${name} ${JSON.stringify({ ...r, pixel: after[0], hostEffects: hostCalls - callsBefore })}`);
+    if (valid) pass++; else failures.push(name);
+  };
+  for (const fast of [0, 1]) {
+    verifyCopy(fast, 'unlocked control copies pixels', source, 0, false);
+    heldLock(source);
+    verifyCopy(fast, 'whole source Lock rejects without effects', source, 0, true);
+    verifyCopy(fast, 'whole source Lock also excludes a subrectangle', source7, area, true);
+    // Internal callers retain their established behavior and cannot park.
+    verifyCopy(fast, 'internal copy bypasses guest exclusion', source, 0, false, 0, 0);
+    pair(source);
+    verifyCopy(fast, 'matching whole Unlock restores copy', source, 0, false);
+    const p = heldLock(source, area);
+    verifyCopy(fast, 'rectangle lock excludes whole-source copy through Surface7', source7, 0, true);
+    for (const coords of [[2, 2, 6, 6], [5, 5, 8, 8], [0, 0, 3, 3], [3, 3, 4, 4], [0, 0, 8, 8]]) {
+      setRect(copyRect, coords);
+      verifyCopy(fast, `rectangle intersection ${coords}`, source, copyRect, true);
+    }
+    for (const coords of [[6, 2, 8, 6], [0, 2, 2, 6], [2, 6, 6, 8], [2, 0, 6, 2], [10, 10, 14, 14]]) {
+      setRect(copyRect, coords);
+      verifyCopy(fast, `disjoint or touching rectangle ${coords}`, source, copyRect, false);
+    }
+    heldLock(source7, area2, 124);
+    assert.equal(unlockArg(source, p + 1).eax, INVALIDPARAMS);
+    verifyCopy(fast, 'unmatched Unlock keeps first lock', source, area, true);
+    pair(source, p);
+    verifyCopy(fast, 'released region copies while other lock remains', source, area, false);
+    verifyCopy(fast, 'second lock still rejects through legacy interface', source, area2, true);
+    pair(source7, area2);
+    verifyCopy(fast, 'final matching rectangle Unlock restores copy', source, area2, false);
+    assert.equal(unlockArg(source7, area2).eax, 0x88760248);
+    setRect(copyRect, [4, 4, 4, 8]);
+    const emptyPointer = heldLock(source, copyRect);
+    verifyCopy(fast, 'empty rectangle lock excludes no pixels', source, 0, false);
+    pair(source, emptyPointer);
+  }
+  assert.deepStrictEqual(failures, [], 'locked-source handler regressions');
+
+  heldLock(source);
+  // Blt fills do not read their supplied source. The sixth argument is FX,
+  // independent of BltFast's transfer flags at the same stack offset.
+  wat.guest_write32(lockDesc + 80, sentinel);
+  wat.guest_write32(ESP0 + 24, lockDesc);
+  r = call(wat.fv_blt, destination, source, 0x400);
+  ok('Blt COLORFILL ignores locked source', r.eax === S_OK && r.popped === 28 &&
+    allPixels(destination).every(v => v === sentinel));
+  wat.set_flip_vsync(1);
+  assert.equal(call(wat.fv_flip, unrelated.front, WAIT).eax, S_OK);
+  for (const fast of [0, 1]) {
+    const before = wat.test_flip_pending_due_ms();
+    r = call(wat.fv_copy, unrelated.back, source, 0, fast, fast ? 0x10 : 0x01000000, 1);
+    ok(`${fast ? 'BltFast' : 'Blt'} pending flip WAIT precedes source-lock refusal`,
+      r.parked && r.popped === 0 && r.setEip === 1);
+    r = call(wat.fv_copy, unrelated.back, source, 0, fast, 0, 1);
+    ok(`${fast ? 'BltFast' : 'Blt'} pending flip no-WAIT keeps WASSTILLDRAWING priority`,
+      r.eax === STILLDRAWING && r.popped === 28 && !r.parked);
+    assert.equal(wat.test_flip_pending_due_ms(), before);
+  }
+  const callsBeforeInvalid = hostCalls;
+  r = call(wat.fv_copy, unrelated.back, source, 0, 1, 0x40, 1);
+  ok('BltFast invalid flags precede both flip WAIT and source-lock refusal',
+    r.eax === INVALIDPARAMS && r.popped === 28 && !r.parked && hostCalls === callsBeforeInvalid);
+  flipDone();
+  r = call(wat.fv_copy, destination, source, 0, 0, 0, 1);
+  ok('after vblank a held source still rejects Blt', r.eax === BUSY && r.popped === 28 && !r.parked);
+  pair(source);
+  wat.set_flip_vsync(0);
 
   // Retirement frees all pairing records. Exhaust fresh slots, retire a
   // locked chain, then create another chain through the real public handler.

@@ -5970,6 +5970,19 @@
                 (i32.and (i32.shr_u (local.get $arg4) (i32.const 27)) (i32.const 1)))
               (i32.const 28) (i32.const 6))
           (then (return)))))
+    ;; Lock excludes reads from the locked source region (Microsoft Lock
+    ;; contract). Keep the flip gate's priority, but reject before presenting,
+    ;; fencing or recording any write. Fills do not read a source.
+    (if (i32.and (i32.ne (local.get $name_ptr) (i32.const 0))
+          (i32.and (i32.ne (local.get $arg2) (i32.const 0))
+            (i32.eqz (i32.and (local.get $arg4) (i32.const 0x02000400)))))
+      (then
+        (if (call $dx_surface_source_locked (call $dx_from_this (local.get $arg2)) (local.get $arg3))
+          (then
+            (i32.store (global.get $reg_base) (i32.const 0x887601AE)) ;; DDERR_SURFACEBUSY
+            (i32.store offset=16 (global.get $reg_base)
+              (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
+            (return)))))
     (call $host_dx_trace (i32.const 12) (call $dx_slot_of (local.get $dst_entry))
       (if (result i32) (local.get $arg2)
         (then (call $dx_slot_of (call $dx_from_this (local.get $arg2))))
@@ -6886,6 +6899,17 @@
                 (i32.and (local.get $trans) (i32.const 0x20)))
               (i32.const 28) (i32.const 6))
           (then (return)))))
+    ;; As Blt, preserve flag/flip priorities and internal calls, but exclude
+    ;; locked source reads before GPU unpark, fences or destination writes.
+    (if (i32.and (i32.ne (local.get $name_ptr) (i32.const 0))
+                 (i32.ne (local.get $arg3) (i32.const 0)))
+      (then
+        (if (call $dx_surface_source_locked (call $dx_from_this (local.get $arg3)) (local.get $arg4))
+          (then
+            (i32.store (global.get $reg_base) (i32.const 0x887601AE)) ;; DDERR_SURFACEBUSY
+            (i32.store offset=16 (global.get $reg_base)
+              (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
+            (return)))))
     ;; Either side may be a primary whose DIB holds a parked GPU frame.
     (call $d3dim_gpu_unpark (local.get $dst_entry))
     (if (local.get $arg3) (then (call $d3dim_gpu_unpark (call $dx_from_this (local.get $arg3)))))
@@ -17622,6 +17646,44 @@
  (local.set $state (call $vbdd_draw_state_ptr (local.get $entry)))
  (if (result i32) (local.get $state)
    (then (i32.load offset=32 (local.get $state))) (else (i32.const 0))))
+
+;; Microsoft Lock: blitting FROM a locked region returns SURFACEBUSY or
+;; LOCKEDSURFACES. Locks belong to the object, across all COM views. RECT
+;; endpoints are exclusive: disjoint and edge-touching reads remain usable.
+;; Compare endpoints directly (no overflowing coordinate subtraction).
+(func $dx_surface_source_locked (param $entry i32) (param $rect i32) (result i32)
+ (local $record i32) (local $wa i32)
+ (local $left i32) (local $top i32) (local $right i32) (local $bottom i32)
+ (if (i32.eqz (local.get $entry)) (then (return (i32.const 0))))
+ (local.set $record (call $dx_surface_locks (local.get $entry)))
+ (if (i32.eqz (local.get $record)) (then (return (i32.const 0))))
+ (local.set $right (load.field DxObject width (local.get $entry)))
+ (local.set $bottom (load.field DxObject height (local.get $entry)))
+ (if (local.get $rect) (then
+   (local.set $left (call $gl32 (local.get $rect)))
+   (local.set $top (call $gl32 (i32.add (local.get $rect) (i32.const 4))))
+   (local.set $right (call $gl32 (i32.add (local.get $rect) (i32.const 8))))
+   (local.set $bottom (call $gl32 (i32.add (local.get $rect) (i32.const 12))))))
+ (if (i32.or (i32.ge_s (local.get $left) (local.get $right))
+             (i32.ge_s (local.get $top) (local.get $bottom)))
+   (then (return (i32.const 0))))
+ (block $done (loop $scan
+   (br_if $done (i32.eqz (local.get $record)))
+   (local.set $wa (call $g2w (local.get $record)))
+   (if (i32.load offset=8 (local.get $wa)) (then (return (i32.const 1))))
+   (if (i32.and
+         ;; A successful empty rectangle Lock protects no source pixels.
+         (i32.and (i32.lt_s (i32.load offset=12 (local.get $wa)) (i32.load offset=20 (local.get $wa)))
+                  (i32.lt_s (i32.load offset=16 (local.get $wa)) (i32.load offset=24 (local.get $wa))))
+         (i32.and
+           (i32.and (i32.lt_s (local.get $left) (i32.load offset=20 (local.get $wa)))
+                    (i32.gt_s (local.get $right) (i32.load offset=12 (local.get $wa))))
+           (i32.and (i32.lt_s (local.get $top) (i32.load offset=24 (local.get $wa)))
+                    (i32.gt_s (local.get $bottom) (i32.load offset=16 (local.get $wa))))))
+     (then (return (i32.const 1))))
+   (local.set $record (i32.load (local.get $wa)))
+   (br $scan)))
+ (i32.const 0))
 
 (func $dx_surface_unlock_pair (param $entry i32) (param $this i32) (param $arg i32) (result i32)
  (local $record i32) (local $prev i32) (local $match i32) (local $wa i32)
