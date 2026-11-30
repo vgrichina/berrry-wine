@@ -18,8 +18,8 @@ vm.runInNewContext(fs.readFileSync(require.resolve('../host.js'), 'utf8') +
   '\n;globalThis.WineAssembly = WineAssembly;', context);
 const wasm = new WebAssembly.Module(fs.readFileSync(require.resolve('../build/wine-assembly.wasm')));
 const renderer = new Win98Renderer(createCanvas(320, 200));
-function processHost(base) {
-  const host = new context.WineAssembly();
+function processHost(base, suppliedHost) {
+  const host = suppliedHost || new context.WineAssembly();
   host.memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
   host.renderer = renderer;
   host._multiApp = true;
@@ -48,6 +48,49 @@ function windowFor(p, hwnd, imports = p.h, instance = p.host.instance) {
 function activate(win) {
   renderer._foregroundWindow = win;
   renderer._setKeyboardInputOwner(win);
+}
+
+// A launcher publishes hProcess before boot. Exercise its production spawn
+// callback and the shell's actual construction expression at the PE boundary:
+// imports and windows exist before beforeRun attaches the pending child.
+{
+  const source = fs.readFileSync(require.resolve('../host.js'), 'utf8');
+  const begin = source.indexOf('    h.process_spawn =');
+  const end = source.indexOf('    // E4:', begin);
+  const shellSource = fs.readFileSync(require.resolve('../lib/browser-shell'), 'utf8');
+  const construction = shellSource.match(/wine = new WineAssembly\([^;]*\);/)[0];
+  const construct = new Function('WineAssembly', 'launchOpts',
+    `let wine; ${construction} return wine;`);
+  const { parseShellLaunchCommand, resolveShellLaunchPath } = require('../host');
+  let child, attachment, published;
+  const parent = { memory: new WebAssembly.Memory({ initial: 1 }),
+    readString: () => 'C:\\client.exe', spawnProcesses: true };
+  const h = {};
+  vm.runInNewContext(source.slice(begin, end), {
+    h, self: parent, WineAssembly: {}, DataView, Map, console: { log() {} },
+    parseShellLaunchCommand, resolveShellLaunchPath,
+    window: { wineShell: { launchVfsExe(file, caller, dir, args, options) {
+      published = parent._children.get(0x4004).object;
+      child = processHost(0x40000, construct(context.WineAssembly, options));
+      activate(windowFor(child, 0x40001));
+      attachment = options.beforeRun(child.host);
+      return true;
+    } } },
+  });
+  const pid = h.process_spawn(1, 0, 0, 0, 0, 0, 1);
+  assert.equal(pid, 0x4004);
+  assert.equal(child.host._processObject, published, 'hProcess keeps its published identity');
+  renderer.handleKeyDown(13, { code: 'Enter' });
+  assert.notEqual(child.h.check_input(), 0,
+    'spawned child must consume Enter through imports created before attachment');
+  assert.equal(child.h.check_input_wparam(), 13);
+  renderer.handleKeyUp(13, { code: 'Enter' });
+  assert.notEqual(child.h.check_input(), 0, 'spawned child consumes the matching release');
+  assert.equal(renderer.peekKeyDownState(13), 0);
+  child.host.stop({ repaint: false });
+  assert.equal(published.exited, true, 'stopping the child retires the published hProcess');
+  assert.equal(child.h.check_input(), 0, 'retained imports stay retired');
+  attachment.catch(error => { console.error(error); process.exitCode = 1; });
 }
 
 // A delayed poll through a retired host's imports must leave the next process's

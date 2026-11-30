@@ -1213,7 +1213,7 @@ class WineAssembly {
     );
   }
 
-  constructor() {
+  constructor(processObject) {
     // Conservative page-wide scope: even pending/replaced instances taint
     // completeness until reload. A per-manager list cannot describe siblings.
     if (WineAssembly._threadSnapshotProcessSeen) WineAssembly._threadSnapshotSystemIncomplete = true;
@@ -1229,7 +1229,9 @@ class WineAssembly {
     // created by ThreadManager are threads of this process and share its PID
     // through the process's SharedArrayBuffer-backed memory.
     this.processId = WineAssembly._nextProcessId++;
-    this._processObject = { wine: this, exited: false, exitCode: 259 };
+    // A tracked CreateProcess already published this identity with hProcess.
+    // Imports capture it during init, before the shell's beforeRun callback.
+    this._processObject = processObject || { wine: this, exited: false, exitCode: 259 };
     this._processAliases = new Map();
     this._nextProcessAlias = 1;
     this.instance = null;
@@ -2654,6 +2656,7 @@ class WineAssembly {
       let ok;
       try {
         ok = shell.launchVfsExe(file, self, dir, parsed.params.trim(), {
+          processObject: rec.object,
           ...(pipes ? { lanLink: { wire: childWire, address: ipText, local: true } } : {}),
           bypassSingleApp: true, hidden: pipes || showCmd === 0, showCmd, beforeRun, onExit,
         });

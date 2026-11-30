@@ -136,3 +136,29 @@ Evidence: `scratch/runs/20261011T1030Z-shogo_demo-gameplay-w5`.
 - The launcher route: why the spawned child stays on the splash.
 - Ctrl firing is now reviewed in the browser run above; mouse look remains untested.
 - Wall time is high: about 2400 batches take 10+ minutes in the CLI.
+
+## Launcher child input identity repair (2026-11-30)
+
+Run `scratch/runs/20261130-shogo-mission-progress/` launched the ordinary
+PC Gamer launcher once from immutable main `e19235aff`, with verified media
+and Client.exe added to the served manifest. Play Demo / Medium Detail reached
+the child main menu; the historical splash stall did not reproduce. Personally
+reviewed captures show Single Player remaining selected after balanced Enter
+input. Passive inspection retained child-owned key messages queued at the
+active child window.
+
+`process_spawn` published a pending hProcess object, but `beforeRun` replaced
+the child's constructor-created process object after `getImports` had captured
+it. The input import's incarnation check then rejected the live child. The
+repair passes the published object through the browser shell into construction,
+so imports, window publications and hProcess retain one identity. The public
+`test-keyboard-process-retirement.js` regression uses the production spawn
+callback, shell construction expression, host imports and renderer: before the
+repair Enter returned zero and stayed queued; after it, down/up are consumed
+and stopping the child retires its published process object.
+
+The original supervisor received SIGTERM from an unknown sender and closed
+the runtime before mission gameplay or ordinary Quit could be established.
+No endpoint was contacted after closure and no second original was launched.
+The public reproduction qualifies the identity repair, not repaired Shogo
+mission gameplay, movement or firing.

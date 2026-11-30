@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "e9163bc985709a852f3357bb193f82ad502b2200699d28e8e2cbd0377bce7e93",
+      "sha256": "0ed7f5409ca761b0912cf99f9e29c0c247498182a979db8eca5a9d49c68c98c4",
+      "reason": "Review 20261130 Shogo child identity: pass the already published pending hProcess object through shell launch options into WineAssembly construction before getImports captures windowLookupLifetime. beforeRun attaches that same object. This restores existing incarnation checks for live child input and keeps retired imports rejected; no guest callback admission, EIP, stack, context restoration or input guard is changed. Production spawn/constructor/import/renderer regression fails on baseline Enter dequeue and passes down/up plus retirement after repair; unchanged lifetime and launch originals cover surrounding behavior. General callback ownership remains pending."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "46fe01a34b346d026dc6f7902872637622770c5781242b5fe271983155d2c627",
+      "sha256": "5a0ea70718836d38f4568bbf8738b9cd443afa20db0db8efd2aef960fb858fbe",
+      "reason": "Review 20261130 Shogo child identity: pass the already published pending hProcess object through shell launch options into WineAssembly construction before getImports captures windowLookupLifetime. beforeRun attaches that same object. This restores existing incarnation checks for live child input and keeps retired imports rejected; no guest callback admission, EIP, stack, context restoration or input guard is changed. Production spawn/constructor/import/renderer regression fails on baseline Enter dequeue and passes down/up plus retirement after repair; unchanged lifetime and launch originals cover surrounding behavior. General callback ownership remains pending."
+    }
+  ]
+}
