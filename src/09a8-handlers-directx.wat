@@ -10452,6 +10452,7 @@
   ;; play cursor. Host loop mode 2 is internal and distinct from DSBPLAY_LOOPING.
   (func $handle_IDirectSoundBuffer_Unlock (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $handle i32) (local $dib_wa i32) (local $buf_size i32)
+    (local $offset i32)
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (local.set $handle (load.field DxObject misc0 (local.get $entry)))
     (local.set $dib_wa (load.field DxObject misc1 (local.get $entry)))
@@ -10463,10 +10464,29 @@
             (i32.and (i32.ne (local.get $dib_wa) (i32.const 0))
               (i32.ne (local.get $buf_size) (i32.const 0)))))
       (then
-        (drop (call $host_voice_refresh_ring
-          (local.get $handle) (local.get $dib_wa) (local.get $buf_size)
-          (i32.sub (call $g2w (local.get $arg1)) (local.get $dib_wa))
-          (i32.add (local.get $arg2) (local.get $arg4))))))
+        (local.set $offset
+          (i32.sub (call $g2w (local.get $arg1)) (local.get $dib_wa)))
+        ;; Unlock may commit fewer bytes than Lock returned in EACH part.
+        ;; If the first written prefix stops before the ring end, the second
+        ;; prefix is separate: summing lengths would publish the unwritten gap
+        ;; and omit bytes written at the head. Keep contiguous wraps batched.
+        (if (i32.and (i32.ne (local.get $arg4) (i32.const 0))
+              (i32.ne (i32.add (local.get $offset) (local.get $arg2))
+                (local.get $buf_size)))
+          (then
+            (if (local.get $arg2) (then
+              (drop (call $host_voice_refresh_ring
+                (local.get $handle) (local.get $dib_wa) (local.get $buf_size)
+                (local.get $offset) (local.get $arg2)))))
+            (drop (call $host_voice_refresh_ring
+              (local.get $handle) (local.get $dib_wa) (local.get $buf_size)
+              (i32.sub (call $g2w (local.get $arg3)) (local.get $dib_wa))
+              (local.get $arg4))))
+          (else
+            (drop (call $host_voice_refresh_ring
+              (local.get $handle) (local.get $dib_wa) (local.get $buf_size)
+              (local.get $offset)
+              (i32.add (local.get $arg2) (local.get $arg4))))))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
 
