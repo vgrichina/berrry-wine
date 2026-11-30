@@ -12022,6 +12022,22 @@
                 (else (i32.const 0x8007000E)))) ;; DIERR_OUTOFMEMORY
             (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
             (return)))))
+    (if (i32.eq (load.field DxObject misc0 (local.get $entry)) (i32.const 2))
+      (then
+        ;; A fresh acquisition must not replay motion queued before or during
+        ;; Unacquire. Keep the producer's monotonic tail: later input belongs
+        ;; to this acquisition. Immediate and buffered feeds are independent.
+        (i32.atomic.store offset=8 (global.get $DI_MOUSE_INPUT_STATE)
+          (i32.atomic.load offset=12 (global.get $DI_MOUSE_INPUT_STATE)))
+        (drop (call $di_mouse_delta_take_x))
+        (drop (call $di_mouse_delta_take_y))
+        (drop (call $di_mouse_wheel_take))
+        (drop (i32.atomic.rmw.xchg offset=272 (global.get $DI_MOUSE_INPUT_STATE) (i32.const 0)))
+        (drop (i32.atomic.rmw.xchg offset=276 (global.get $DI_MOUSE_INPUT_STATE) (i32.const 0)))
+        (drop (i32.atomic.rmw.xchg offset=280 (global.get $DI_MOUSE_INPUT_STATE) (i32.const 0)))
+        ;; The next read samples held buttons without inventing an edge from
+        ;; the preceding acquisition's button history.
+        (global.set $di_mouse_data_initialized (i32.const 0))))
     (store.field DxObject flags (local.get $entry)
       (i32.or (local.get $flags) (global.get $DIDEV_ACQUIRED)))
     (drop (call $host_di_mouse_receipt (local.get $entry)
