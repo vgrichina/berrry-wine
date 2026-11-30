@@ -4,6 +4,50 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
+## Ordinary Barracks construction and Clubman production verified (2026-11-30)
+
+One fresh original `aoe1` Homelands process in
+`scratch/runs/20261130-aoe1-barracks-training`: select the initial villager at
+(340,220), basic Build (130,405), then hover (175,405). The enabled tooltip
+is **Build Barracks (B) (Wood: 125)** in the Stone Age; no prerequisite
+building or age advancement was needed. Ordinary placement at (440,235)
+debits wood **250 -> 125**, with food 300 unchanged (captures 13, 15–17).
+The villager becomes Builder and constructs the foundation. Selecting the
+completed building at (445,233) shows **Hatti Barracks 350/350** by batch
+16632, still complete at 17144 (captures 18–19).
+
+Hover its unit icon (130,405): enabled **Train Clubman (B) (Food: 50)**
+(capture 20). One ordinary click debits food **300 -> 250**, wood remains
+125; production is visibly **13% -> 45% -> complete** (21–23). Population
+changes **3 -> 4** only at completion. Select the new unit at (499,252):
+**Hatti Clubman 40/40** (24). Ordinary right-click (365,283) moves it to a
+distinct southwest position, approximately (387,277); it remains selected
+there at batches 18142 and 18270 (25–26), food 250 and wood 125 unchanged.
+A read-only scan found a unique resource signature at this process's WASM
+offset 163025952; its float values corroborate both debits and population.
+That offset is an observation, not a reusable address. No cheats, guest-memory
+writes, seeded state, imported saves or synthetic units were used.
+
+Startup used batch 10000 / tick 2000 / repaint 10, four sequential world
+advances of 800, then tick 1 for 1600 batches to drain queued input, then
+tick 50. All individual steps stayed <=32. Before launch, unchanged gated
+helpers passed offline atomic exactly-once publication, independent finite
+left/right/key UP including a stalled driver, production trace diagnostics
+and focused control-session tests. All 26 full captures were personally
+inspected. Eighteen serialized requests include seventeen complete replies
+and quit; no request was duplicated. Two outer client wrappers returned 143,
+sender **UNKNOWN**; the first had request 5 already claimed, which completed
+before request 6, and the second had already retained replies 7–8. Exact
+runtime argv and absence of terminal/failure artifacts were checked before
+continuing the same healthy original; no closed endpoint was contacted.
+
+Runtime exit/close 0, both EOFs, release helper 0, native driver 0, no leaks,
+actual supervisor wait 0, task TMP removed and all five PIDs absent. The
+detached launcher's own exit status has no parent wait and remains unknown.
+The native run lasted 7m14s within its 20-minute bound. Tested Git, exact
+binary diffs, module/media/loaded-input hashes, command journal and recovery
+recipe are retained in the run. No emulator defect or code change was needed.
+
 ## Ordinary woodcutting and automatic Town Center deposit verified (2026-11-30)
 
 One original `aoe1` Homelands process in
