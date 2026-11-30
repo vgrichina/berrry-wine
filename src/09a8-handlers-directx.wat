@@ -6045,6 +6045,32 @@
     ;; DDBLT_DEPTHFILL before each frame.
     (if (i32.and (local.get $drblt_flags) (i32.const 0x02000400))
       (then
+        ;; Fill has no source rectangle to trim, but must still intersect the
+        ;; surface bounds. Clamp endpoints before subtraction so signed RECT
+        ;; coordinates cannot wrap or write into pitch padding/adjacent rows.
+        ;; Retain the existing full-clear fast path only for an original full
+        ;; rectangle: clipping a fill must not newly clear its row padding.
+        (local.set $reverse
+          (i32.and
+            (i32.and (i32.eqz (local.get $dx)) (i32.eqz (local.get $dy)))
+            (i32.and (i32.eq (local.get $dw) (local.get $dst_w))
+                     (i32.eq (local.get $dh) (local.get $dst_h)))))
+        (local.set $clip (local.get $dst_w))
+        (local.set $col (local.get $dst_h))
+        (if (local.get $arg1)
+          (then
+            (local.set $clip (call $gl32 (i32.add (local.get $arg1) (i32.const 8))))
+            (local.set $col (call $gl32 (i32.add (local.get $arg1) (i32.const 12))))))
+        (if (i32.lt_s (local.get $dx) (i32.const 0)) (then (local.set $dx (i32.const 0))))
+        (if (i32.lt_s (local.get $dy) (i32.const 0)) (then (local.set $dy (i32.const 0))))
+        (if (i32.gt_s (local.get $dx) (local.get $dst_w)) (then (local.set $dx (local.get $dst_w))))
+        (if (i32.gt_s (local.get $dy) (local.get $dst_h)) (then (local.set $dy (local.get $dst_h))))
+        (if (i32.gt_s (local.get $clip) (local.get $dst_w)) (then (local.set $clip (local.get $dst_w))))
+        (if (i32.gt_s (local.get $col) (local.get $dst_h)) (then (local.set $col (local.get $dst_h))))
+        (if (i32.lt_s (local.get $clip) (local.get $dx)) (then (local.set $clip (local.get $dx))))
+        (if (i32.lt_s (local.get $col) (local.get $dy)) (then (local.set $col (local.get $dy))))
+        (local.set $dw (i32.sub (local.get $clip) (local.get $dx)))
+        (local.set $dh (i32.sub (local.get $col) (local.get $dy)))
         (call $dx_surf_clear_copy (local.get $dst_entry))
         (local.set $row (call $gl32 (i32.add
           (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))) ;; lpDDBltFx arg6
@@ -6057,7 +6083,7 @@
         (if (i32.and
               (i32.and
                 (i32.ne (local.get $dst_dib) (i32.const 0))
-                (i32.eqz (local.get $clip_entry)))
+                (i32.and (i32.eqz (local.get $clip_entry)) (local.get $reverse)))
               (i32.and
                 (i32.and (i32.eqz (local.get $row)) (i32.eqz (local.get $dx)))
                 (i32.and
