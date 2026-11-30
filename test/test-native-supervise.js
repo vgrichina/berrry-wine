@@ -30,6 +30,81 @@ else{process.on('SIGTERM',()=>{});setInterval(()=>{},1000);}
 `);
 const waitFile = async f => { for (let i = 0; i < 200 && !fs.existsSync(f); i++) await new Promise(r => setTimeout(r, 20)); return Number(fs.readFileSync(f, 'utf8')); };
 
+// Deterministically replay kernel PID/group reuse; forcing real PID reuse would
+// require changing host settings or churning unrelated processes. Only the
+// process table is synthetic. Signals go to real, isolated children created
+// here, through a strict allowlist; nothing can signal a host worker or group.
+async function reusedGroup() {
+  const vm = require('node:vm'), {EventEmitter} = require('node:events');
+  const sentinel = cp.spawn(process.execPath, ['-e', 'setInterval(()=>{},1000)'],
+    {detached: true, stdio: ['ignore', 'pipe', 'pipe']});
+  const join = child => new Promise(resolve => child.once('close', (code, signal) => resolve({
+    code, signal, stdoutEOF: child.stdout.readableEnded, stderrEOF: child.stderr.readableEnded,
+  })));
+  sentinel.stdout.resume(); sentinel.stderr.resume();
+  const sentinelWait = join(sentinel);
+  let child, childWait, reused = false, originalToken;
+  const delivered = [];
+  const watchdog = setTimeout(() => {
+    sentinel.kill('SIGKILL');
+    if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+  }, 5000);
+  const row = (pid, ppid, pgid, token) => `${pid} (fixture) S ${ppid} ${pgid} 0 ` +
+    Array(15).fill('0').join(' ') + ` ${token} 0\n`;
+  const fakeFs = Object.create(fs);
+  fakeFs.readdirSync = dir => dir === '/proc' ?
+    [String(child.pid), ...(reused ? [String(sentinel.pid)] : [])] : fs.readdirSync(dir);
+  fakeFs.readFileSync = (file, ...args) => {
+    if (file === `/proc/${child?.pid}/stat`)
+      return row(child.pid, 1, child.pid, reused ? 'reused-token' : originalToken);
+    if (file === `/proc/${sentinel.pid}/stat`)
+      return row(sentinel.pid, 1, child.pid, 'sentinel-token');
+    return fs.readFileSync(file, ...args);
+  };
+  const fakeCp = Object.create(cp);
+  fakeCp.spawn = (...args) => {
+    child = cp.spawn(...args); child.stdout.resume(); child.stderr.resume();
+    originalToken = require('../tools/native-proc.cjs').token(child.pid);
+    child.once('exit', () => { reused = true; }); childWait = join(child);
+    return child;
+  };
+  const fakeProcess = Object.assign(new EventEmitter(), {
+    pid: process.pid, platform: 'linux', env: {},
+    kill(pid, signal) {
+      assert(reused, 'fixture only signals after original group exits');
+      assert([-child.pid, child.pid, sentinel.pid].includes(pid), 'signal allowlist');
+      delivered.push({pid, signal});
+      // A reused group/leader or its new member maps only to our sentinel.
+      return sentinel.kill(signal);
+    },
+  });
+  const filename = path.resolve(__dirname, '../tools/native-supervise.cjs');
+  const mod = {exports: {}};
+  const fixtureRequire = name => name === 'node:fs' ? fakeFs : name === 'node:child_process' ? fakeCp :
+    name === './native-proc.cjs' ? {linux: true, token: pid => {
+      assert.equal(pid, child.pid); return reused ? 'reused-token' : originalToken;
+    }} : require(name);
+  try {
+    vm.runInNewContext('(function(require,module,exports,process){' + fs.readFileSync(filename, 'utf8').replace(/^#![^\n]*/, '') + '\n})',
+      {setTimeout, clearTimeout, console}, {filename})(fixtureRequire, mod, mod.exports, fakeProcess);
+    const receipt = await mod.exports.supervise(path.join(tmp, 'reused-group'),
+      [process.execPath, '-e', 'setTimeout(()=>process.exit(0),150)'],
+      {deadline: now() + 2, cleanup_deadline: now() + 3, grace: 0, level: 'pgid',
+        pollMs: 10, stdio: ['ignore', 'pipe', 'pipe']});
+    assert.equal(receipt.exit, 0); assert.equal(receipt.leaked, false);
+    assert.deepEqual(delivered, [], 'reused group received a real signal');
+    assert(!receipt.tracked.includes(sentinel.pid), 'new group member was adopted');
+    assert.equal(sentinel.exitCode, null); assert.equal(sentinel.signalCode, null);
+  } finally {
+    sentinel.kill('SIGTERM');
+    if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+    const waits = await Promise.all([childWait, sentinelWait]);
+    clearTimeout(watchdog);
+    console.log('PID-reuse replay: ' + JSON.stringify({delivered, waits}));
+    for (const wait of waits.filter(Boolean)) assert(wait.stdoutEOF && wait.stderrEOF, 'actual child close and both EOFs');
+  }
+}
+
 async function main() {
   let checks = 0;
   const quiet = {stdio: 'ignore'};
@@ -90,6 +165,7 @@ async function main() {
     checks++;
   }
 
+  if (process.platform === 'linux') { await reusedGroup(); checks++; }
   fs.rmSync(tmp, {recursive: true, force: true});
   console.log(`PASS test-native-supervise (${checks} groups)`);
 }

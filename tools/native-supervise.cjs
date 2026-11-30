@@ -11,7 +11,7 @@
 //        |       namespace: when its init dies the kernel kills every member,
 //        |       including daemons that setsid() out of the process group
 //        +-- poll the process table; remember every descendant (pid + start
-//        |   token), so a setsid() escapee is still signalled at pgid level
+//        |   token), so a setsid() escapee is still signalled by identity
 //        +-- runtime deadline: TERM the group + known descendants, KILL after
 //        |   `grace` seconds; also sweeps leftovers after a normal exit
 //        +-- cleanup deadline: anything still alive is a hard failure
@@ -114,11 +114,18 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
 
   // Descendant tracking: pid -> start token, seeded with the group leader.
   const known = new Map();
+  if (pgid) try { known.set(pgid, proc.token(pgid)); } catch {}
   const remember = rows => {
-    if (pgid && !known.has(pgid) && rows.has(pgid)) known.set(pgid, rows.get(pgid).token);
+    // A numeric group ID can be reused after its last member exits, while a
+    // remembered setsid escapee is still being cleaned up. Discover group
+    // members only while an already pinned identity still anchors that group.
+    const ownedGroup = [...known].some(([pid, token]) => {
+      const row = rows.get(pid);
+      return row && row.token === token && row.pgid === pgid;
+    });
     for (const [pid, row] of rows) {
       if (pid === process.pid || known.has(pid)) continue;
-      if (row.pgid === pgid) { known.set(pid, row.token); continue; }
+      if (ownedGroup && row.pgid === pgid) { known.set(pid, row.token); continue; }
       for (let p = row.ppid, hops = 0; p > 1 && hops < 64; hops++) {
         const up = rows.get(p);
         if (known.has(p) && up && up.token === known.get(p)) { known.set(pid, row.token); break; }
@@ -130,13 +137,15 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     const rows = table(); remember(rows);
     const left = [];
     for (const [pid, token] of known) { const row = rows.get(pid); if (!dead(row) && row.token === token) left.push(pid); }
-    if (pgid) for (const [pid, row] of rows) if (row.pgid === pgid && !dead(row) && !left.includes(pid) && pid !== process.pid) left.push(pid);
     return left.sort((a, b) => a - b);
   };
   const signalTree = sig => {
     const targets = survivors();
-    if (pgid) try { process.kill(-pgid, sig); } catch {}
-    for (const pid of targets) try { process.kill(pid, sig); } catch {}
+    // Never signal a bare numeric group: it may now belong to another scope.
+    // Recheck each pinned identity immediately before signalling it.
+    for (const pid of targets) try {
+      if (proc.token(pid) === known.get(pid)) process.kill(pid, sig);
+    } catch {}
     note('signal', {signal: sig, targets});
     return targets;
   };
