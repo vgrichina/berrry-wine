@@ -5824,6 +5824,8 @@
     (local $source_background i32) (local $mono_key i32)
     (local $source_index i32) (local $dest_index i32)
     (local $copy32 i32) (local $copy_index i32) (local $dp i32) (local $sp i32)
+    (local $x0 i32) (local $y0 i32) (local $x1 i32) (local $y1 i32)
+    (local $lo i64) (local $hi i64) (local $origin i64)
     (if (i32.or (i32.eqz (call $gdi_raster_surface_valid (local.get $dst)))
           (i32.or (i32.le_s (local.get $w) (i32.const 0)) (i32.le_s (local.get $h) (i32.const 0))))
       (then (return (i32.const 0))))
@@ -5871,15 +5873,36 @@
           (local.get $hdc) (i32.const 8) (i32.const 0x30010)))
         (if (i32.eqz (call $gdi_brush_valid (local.get $brush)))
           (then (return (i32.const 0))))))
+    ;; Intersect iteration offsets with the destination in signed wide
+    ;; arithmetic. Keep the original origins: source alignment and overlap
+    ;; traversal must not change when an invisible prefix is skipped.
+    (local.set $origin (i64.extend_i32_s (local.get $dx)))
+    (local.set $lo (select (i64.sub (i64.const 0) (local.get $origin))
+      (i64.const 0) (i64.lt_s (local.get $origin) (i64.const 0))))
+    (local.set $hi (i64.sub (i64.extend_i32_s (i32.load offset=4 (local.get $dst))) (local.get $origin)))
+    (if (i64.gt_s (local.get $hi) (i64.extend_i32_s (local.get $w)))
+      (then (local.set $hi (i64.extend_i32_s (local.get $w)))))
+    (if (i64.ge_s (local.get $lo) (local.get $hi)) (then (return (i32.const 1))))
+    (local.set $x0 (i32.wrap_i64 (local.get $lo)))
+    (local.set $x1 (i32.wrap_i64 (local.get $hi)))
+    (local.set $origin (i64.extend_i32_s (local.get $dy)))
+    (local.set $lo (select (i64.sub (i64.const 0) (local.get $origin))
+      (i64.const 0) (i64.lt_s (local.get $origin) (i64.const 0))))
+    (local.set $hi (i64.sub (i64.extend_i32_s (i32.load offset=8 (local.get $dst))) (local.get $origin)))
+    (if (i64.gt_s (local.get $hi) (i64.extend_i32_s (local.get $h)))
+      (then (local.set $hi (i64.extend_i32_s (local.get $h)))))
+    (if (i64.ge_s (local.get $lo) (local.get $hi)) (then (return (i32.const 1))))
+    (local.set $y0 (i32.wrap_i64 (local.get $lo)))
+    (local.set $y1 (i32.wrap_i64 (local.get $hi)))
     ;; This extent-bearing entry covers both the direct 32-bit path and the
     ;; generic row cache. A locked destination succeeds without touching it.
     (if (call $window_update_damage_hdc_rect
           (local.get $hdc)
-          (i32.sub (local.get $dx) (i32.load offset=72 (local.get $dst)))
-          (i32.sub (local.get $dy) (i32.load offset=76 (local.get $dst)))
-          (i32.sub (i32.add (local.get $dx) (local.get $w))
+          (i32.sub (i32.add (local.get $dx) (local.get $x0)) (i32.load offset=72 (local.get $dst)))
+          (i32.sub (i32.add (local.get $dy) (local.get $y0)) (i32.load offset=76 (local.get $dst)))
+          (i32.sub (i32.add (local.get $dx) (local.get $x1))
             (i32.load offset=72 (local.get $dst)))
-          (i32.sub (i32.add (local.get $dy) (local.get $h))
+          (i32.sub (i32.add (local.get $dy) (local.get $y1))
             (i32.load offset=76 (local.get $dst))))
       (then (return (i32.const 1))))
     (local.set $fast (call $gdi_raster_bitblt_fast32
@@ -5894,23 +5917,33 @@
           (local.get $w) (local.get $h) (local.get $src) (local.get $sx) (local.get $sy)))
         (if (i32.ge_s (local.get $fast) (i32.const 0)) (then (return (local.get $fast))))))
     ;; Priced after both fast paths: the single-rectangle decline histogram
-    ;; also includes blits rescued by the band path. Only this fallback still
-    ;; scans the requested extent pixel by pixel. The
-    ;; product wraps for an absurd extent; this is a diagnostic counter, and a
-    ;; blit that large has already been refused on its own merits upstream.
+    ;; also includes blits rescued by the band path. This fallback scans only
+    ;; destination pixels, even for valid INT_MAX extents. The
+    ;; diagnostic counter retains its modulo-32-bit accumulation.
     (global.set $gdi_bitblt_decline_px (i32.add (global.get $gdi_bitblt_decline_px)
-      (i32.mul (local.get $w) (local.get $h))))
-    (local.set $y (select (i32.sub (local.get $h) (i32.const 1)) (i32.const 0) (local.get $start)))
+      (i32.mul (i32.sub (local.get $x1) (local.get $x0)) (i32.sub (local.get $y1) (local.get $y0)))))
+    (local.set $y (select (i32.sub (local.get $y1) (i32.const 1)) (local.get $y0) (local.get $start)))
     ;; Per-row clip span; see the note in $gdi_raster_stretch_blt for why the
     ;; reset belongs here and why one blit is a safe scope for the cache.
     (call $gdi_clip_row_reset)
     (block $rows_done (loop $rows
-      (br_if $rows_done (i32.or (i32.lt_s (local.get $y) (i32.const 0))
-        (i32.ge_s (local.get $y) (local.get $h))))
-      (local.set $x (select (i32.sub (local.get $w) (i32.const 1)) (i32.const 0) (local.get $start)))
+      (br_if $rows_done (i32.or (i32.lt_s (local.get $y) (local.get $y0))
+        (i32.ge_s (local.get $y) (local.get $y1))))
+      (local.set $x (select (i32.sub (local.get $x1) (i32.const 1)) (local.get $x0) (local.get $start)))
       (block $cols_done (loop $cols
-        (br_if $cols_done (i32.or (i32.lt_s (local.get $x) (i32.const 0))
-          (i32.ge_s (local.get $x) (local.get $w))))
+        (br_if $cols_done (i32.or (i32.lt_s (local.get $x) (local.get $x0))
+          (i32.ge_s (local.get $x) (local.get $x1))))
+        ;; A signed source origin plus a retained offset can exceed INT_MAX.
+        ;; Test the mathematical coordinates before any i32 address addition;
+        ;; an out-of-bitmap source is skipped, never wrapped onto valid pixels.
+        (if (local.get $src)
+          (then
+            (if (i32.or
+                  (i64.ge_u (i64.add (i64.extend_i32_s (local.get $sx)) (i64.extend_i32_s (local.get $x)))
+                    (i64.extend_i32_s (i32.load offset=4 (local.get $src))))
+                  (i64.ge_u (i64.add (i64.extend_i32_s (local.get $sy)) (i64.extend_i32_s (local.get $y)))
+                    (i64.extend_i32_s (i32.load offset=8 (local.get $src)))))
+              (then (local.set $x (i32.add (local.get $x) (local.get $step))) (br $cols)))))
         (if (i32.and
               (i32.ne (local.tee $dp (call $gdi_raster_pixel_ptr (local.get $dst)
                 (i32.add (local.get $dx) (local.get $x))
