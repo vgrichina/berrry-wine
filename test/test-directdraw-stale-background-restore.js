@@ -56,6 +56,12 @@ const extraWat = String.raw`
       (local.get $surface) (i32.const 0) (i32.const 0)
       (i32.const 0) (i32.const 0) (i32.const 0))
     (i32.load offset=0 (global.get $reg_base)))
+  (func (export "test_dx_surface_lock") (param $surface i32) (param $desc i32) (result i32)
+    (call $gs32 (local.get $desc) (i32.const 108))
+    (i32.store offset=16 (global.get $reg_base) (i32.const 0x30000))
+    (call $handle_IDirectDrawSurface_Lock (local.get $surface) (i32.const 0) (local.get $desc)
+      (i32.const 0) (i32.const 0) (i32.const 1))
+    (i32.load (global.get $reg_base)))
 `;
 
 function writeRect(wat, address, left, top, right, bottom) {
@@ -80,6 +86,7 @@ function writeRect(wat, address, left, top, right, bottom) {
   wat.test_dx_surface_set(large, 10, 12, 7);
   assert.strictEqual(wat.test_dx_surface_blt(saved, savedRect, large, largeRect) >>> 0, 0);
   assert.strictEqual(wat.test_dx_surface_get(saved, 0, 0), 7);
+  assert.strictEqual(wat.test_dx_surface_lock(large, 0x410080) >>> 0, 0);
   wat.test_dx_surface_set(large, 10, 12, 9);
   assert.strictEqual(wat.test_dx_surface_unlock(large) >>> 0, 0);
   assert.strictEqual(wat.test_dx_surface_blt(large, largeRect, saved, savedRect) >>> 0, 0);
@@ -101,6 +108,7 @@ function writeRect(wat, address, left, top, right, bottom) {
   writeRect(wat, largeRect, 40, 10, 48, 18);
   wat.test_dx_surface_set(large, 40, 10, 11);
   assert.strictEqual(wat.test_dx_surface_blt(saved, savedRect, large, largeRect) >>> 0, 0);
+  assert.strictEqual(wat.test_dx_surface_lock(large, 0x410080) >>> 0, 0);
   wat.test_dx_surface_set(large, 41, 10, 13);
   assert.strictEqual(wat.test_dx_surface_unlock(large) >>> 0, 0);
   writeRect(wat, largeRect, 41, 10, 49, 18);
@@ -122,6 +130,7 @@ function writeRect(wat, address, left, top, right, bottom) {
   writeRect(wat, panelRect, 16, 24, 48, 56);
   wat.test_dx_surface_set(frame, 500, 300, 21);
   assert.strictEqual(wat.test_dx_surface_blt(panel, panelRect, frame, framePanelRect) >>> 0, 0);
+  assert.strictEqual(wat.test_dx_surface_lock(frame, 0x410080) >>> 0, 0);
   wat.test_dx_surface_set(frame, 500, 300, 23);
   assert.strictEqual(wat.test_dx_surface_unlock(frame) >>> 0, 0);
   assert.strictEqual(wat.test_dx_surface_blt(frame, framePanelRect, panel, panelRect) >>> 0, 0);
@@ -132,6 +141,7 @@ function writeRect(wat, address, left, top, right, bottom) {
   writeRect(wat, panelRect, 0, 0, 280, 140);
   wat.test_dx_surface_set(frame, 100, 80, 17);
   assert.strictEqual(wat.test_dx_surface_blt(panel, panelRect, frame, framePanelRect) >>> 0, 0);
+  assert.strictEqual(wat.test_dx_surface_lock(frame, 0x410080) >>> 0, 0);
   wat.test_dx_surface_set(frame, 100, 80, 19);
   assert.strictEqual(wat.test_dx_surface_unlock(frame) >>> 0, 0);
   assert.strictEqual(wat.test_dx_surface_blt(frame, framePanelRect, panel, panelRect) >>> 0, 0);

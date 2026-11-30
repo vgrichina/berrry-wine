@@ -31,7 +31,8 @@ const extraWat = `
       (i32.const 4) (i32.const 0) (i32.const 4) (i32.const 4)
       (i32.const 0x50000000) (i32.const 0)))
     (drop (call $gdi_window_surface_record (local.get $p) (i32.const 1)))
-    (local.set $entry (call $dx_alloc (i32.const 2)))
+    (local.set $wrapper (call $dx_create_com_obj (i32.const 2) (i32.const 0x52000000)))
+    (local.set $entry (call $dx_from_this (local.get $wrapper)))
     (store.field DxObject flags (local.get $entry) (i32.const 1))
     (store.field DxObject width (local.get $entry) (i32.const 8))
     (store.field DxObject height (local.get $entry) (i32.const 8))
@@ -39,9 +40,6 @@ const extraWat = `
     (store.field DxObject pitch (local.get $entry) (i32.const 32))
     (store.field DxObject misc1 (local.get $entry) (call $g2w (call $dib_alloc (i32.const 256))))
     (global.set $dx_primary_wa (local.get $entry))
-    (local.set $wrapper (call $heap_alloc (i32.const 8)))
-    (call $gs32 (local.get $wrapper) (i32.const 0))
-    (call $gs32 (i32.add (local.get $wrapper) (i32.const 4)) (call $dx_slot_of (local.get $entry)))
     (call $update_clear_hwnd (local.get $p))
     (call $paint_flag_clear_hwnd (local.get $p))
     (call $update_clear_hwnd (local.get $c))
@@ -76,10 +74,15 @@ const u32 = v => [v, v >>> 8, v >>> 16, v >>> 24].map(b => b & 255);
   const calls = e.guest_alloc(4);
   const validate = e.test_present_thunk(apiTable.find(a => a.name === 'ValidateRect').id);
   const unlock = e.test_present_thunk(apiTable.find(a => a.name === 'IDirectDrawSurface_Unlock').id);
+  const lock = e.test_present_thunk(apiTable.find(a => a.name === 'IDirectDrawSurface_Lock').id);
+  const desc = e.guest_alloc(108); e.guest_write32(desc, 108);
+  const results = e.guest_alloc(8);
   // Real stdcall guest callback: record invocation, validate, present, return.
   const code = [0xff, 0x05, ...u32(calls),
     0x6a, 0, 0x68, ...u32(child), 0xb8, ...u32(validate), 0xff, 0xd0,
-    0x6a, 0, 0x68, ...u32(wrapper), 0xb8, ...u32(unlock), 0xff, 0xd0,
+    0x6a, 0, 0x6a, 0, 0x68, ...u32(desc), 0x6a, 0, 0x68, ...u32(wrapper),
+    0xb8, ...u32(lock), 0xff, 0xd0, 0xa3, ...u32(results),
+    0x6a, 0, 0x68, ...u32(wrapper), 0xb8, ...u32(unlock), 0xff, 0xd0, 0xa3, ...u32(results + 4),
     0x33, 0xc0, 0xc2, 16, 0];
   const proc = e.guest_alloc(code.length);
   code.forEach((b, i) => e.guest_write8(proc + i, b));
@@ -87,6 +90,8 @@ const u32 = v => [v, v >>> 8, v >>> 16, v >>> 24].map(b => b & 255);
   e.test_present_invalidate(child);
   const sp = e.get_esp();
   e.test_present_update();
+  assert.equal(e.guest_read32(results), 0, 'guest Lock succeeds before drawing completion');
+  assert.equal(e.guest_read32(results + 4), 0, 'guest Unlock closes its successful Lock');
   assert.equal(e.get_esp(), sp, 'nested guest validation/Unlock restores the caller stack');
   assert.equal(e.guest_read32(calls), 1, 'one real WM_PAINT callback runs');
   assert.equal(e.test_present_damage(child), 0, 'exclusive primary Unlock must not renew validated child damage');
@@ -105,6 +110,8 @@ const u32 = v => [v, v >>> 8, v >>> 16, v >>> 24].map(b => b & 255);
   e.test_present_invalidate(child);
   e.test_present_update();
   assert.equal(e.test_present_damage(child), 1, 'windowed shared presentation still exposes its child');
+  assert.equal(e.guest_read32(results), 0, 'windowed guest Lock succeeds');
+  assert.equal(e.guest_read32(results + 4), 0, 'windowed guest Unlock succeeds');
   assert.equal(e.test_present_damage(native), 1, 'windowed presentation still repaints native siblings');
   assert.equal(e.paint_flag_test(native), 1);
   console.log('PASS exclusive primary Unlock drains validated child paint; later damage and windowed child exposure survive');

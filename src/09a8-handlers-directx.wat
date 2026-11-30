@@ -7201,7 +7201,7 @@
     (local $entry i32) (local $back_guest i32) (local $back_entry i32)
     (local $tmp_dib i32) (local $cursor i32) (local $next i32)
     (local $count i32) (local $steps i32) (local $target i32) (local $found i32)
-    (local $hr i32) (local $source_observed i32) (local $flip_from i32)
+    (local $hr i32) (local $source_observed i32) (local $flip_from i32) (local $locked i32)
     (local.set $entry (call $ddraw_surface_entry_checked (local.get $arg0)))
     (block $validated
       (if (i32.eqz (local.get $entry))
@@ -7218,6 +7218,8 @@
       ;; Validate the entire chain and target before changing any association.
       (local.set $cursor (local.get $entry))
       (block $chain_done (loop $chain
+        (if (call $dx_surface_locks (local.get $cursor))
+          (then (local.set $locked (i32.const 1))))
         (if (i32.eq (local.get $cursor) (local.get $target))
           (then (local.set $found (i32.const 1)) (local.set $steps (local.get $count))))
         (local.set $count (i32.add (local.get $count) (i32.const 1)))
@@ -7237,7 +7239,12 @@
       (if (i32.lt_u (local.get $count) (i32.const 2))
         (then (local.set $hr (i32.const 0x88760246)) (br $validated)))
       (if (i32.and (i32.ne (local.get $arg1) (i32.const 0)) (i32.eqz (local.get $found)))
-        (then (local.set $hr (i32.const 0x80070057)))))
+        (then (local.set $hr (i32.const 0x80070057)) (br $validated)))
+      ;; Every member's backing moves, including with a TargetOverride.
+      ;; Refuse before the vblank gate, fences, GPU queue or presentation.
+      ;; WAIT retries WASSTILLDRAWING, not a held application Lock.
+      (if (local.get $locked)
+        (then (local.set $hr (i32.const 0x887601AE))))) ;; DDERR_SURFACEBUSY
     (if (local.get $hr)
       (then
         (i32.store offset=0 (global.get $reg_base) (local.get $hr))
@@ -7854,7 +7861,7 @@
   (func $handle_IDirectDrawSurface_Lock (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $wa i32) (local $dib_wa i32) (local $dib_guest i32)
     (local $left i32) (local $top i32) (local $bpp i32)
-    (local $right i32) (local $bottom i32)
+    (local $right i32) (local $bottom i32) (local $record i32) (local $state i32)
     (if (i32.eqz (call $dx_surface_desc_valid (local.get $arg0) (local.get $arg2))) (then
       (i32.store (global.get $reg_base) (i32.const 0x80070057))
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
@@ -7894,6 +7901,14 @@
                 (i32.and (local.get $arg3) (i32.const 0x00004000)))
               (i32.const 24) (i32.const 5))
           (then (return)))))
+    ;; Allocate the pairing record before any fence or descriptor write.
+    ;; Multiple successful rectangle locks remain independently held.
+    (local.set $state (call $vbdd_draw_state_ensure (local.get $entry)))
+    (if (local.get $state) (then (local.set $record (call $heap_alloc (i32.const 28)))))
+    (if (i32.eqz (local.get $record)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x8007000E))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+      (return)))
     (call $host_dx_trace (i32.const 1) (call $dx_slot_of (local.get $entry))
       (load.field DxObject flags (local.get $entry))
       (load.field DxObject misc1 (local.get $entry))
@@ -7925,6 +7940,15 @@
               (i32.div_u (i32.mul (local.get $left) (local.get $bpp))
                          (i32.const 8)))))))
     (i32.store (i32.add (local.get $wa) (i32.const 36)) (local.get $dib_guest))
+    (call $gs32 (local.get $record) (i32.load offset=32 (local.get $state)))
+    (call $gs32 (i32.add (local.get $record) (i32.const 4)) (local.get $dib_guest))
+    (call $gs32 (i32.add (local.get $record) (i32.const 8)) (i32.eqz (local.get $arg1)))
+    (if (local.get $arg1) (then
+      (call $gs32 (i32.add (local.get $record) (i32.const 12)) (call $gl32 (local.get $arg1)))
+      (call $gs32 (i32.add (local.get $record) (i32.const 16)) (call $gl32 (i32.add (local.get $arg1) (i32.const 4))))
+      (call $gs32 (i32.add (local.get $record) (i32.const 20)) (call $gl32 (i32.add (local.get $arg1) (i32.const 8))))
+      (call $gs32 (i32.add (local.get $record) (i32.const 24)) (call $gl32 (i32.add (local.get $arg1) (i32.const 12))))))
+    (i32.store offset=32 (local.get $state) (local.get $record))
     (global.set $present_lock_whole
       (select (local.get $entry) (i32.const 0)
         (i32.and (i32.eqz (local.get $arg1))
@@ -8138,8 +8162,13 @@
 
   ;; Unlock(this, lpRect)
   (func $handle_IDirectDrawSurface_Unlock (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $entry i32)
+    (local $entry i32) (local $hr i32)
     (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (local.set $hr (call $dx_surface_unlock_pair (local.get $entry) (local.get $arg0) (local.get $arg1)))
+    (if (local.get $hr) (then
+      (i32.store (global.get $reg_base) (local.get $hr))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
     (call $host_dx_trace (i32.const 2) (call $dx_slot_of (local.get $entry))
       (load.field DxObject flags (local.get $entry))
       (load.field DxObject misc1 (local.get $entry))
@@ -17536,8 +17565,10 @@
 ;; defaults PS_SOLID=0, width=1, foreground=0. Style/width setters remain
 ;; E_NOTIMPL; no unsupported state can silently alter these defaults.
 ;; The previously unused +12 word in declared16-byte DX_SURF_META owns an
-;; 32-byte heap state: {raw COLORREF,pen,texture caps2,priority}, then
-;; {source key high,destination key low/high,key presence}. No global layout grows.
+;; 36-byte heap state: {raw COLORREF,pen,texture caps2,priority}, then
+;; {source key high,destination key low/high,key presence,Lock list head}.
+;; No global layout grows. Lock records are independently allocated, so legal
+;; multiple rectangle locks are not limited by a fixed per-surface array.
 ;; Native creation already zeros all16bytes before publication. State is
 ;; shared by every interface view and freed on final surface retirement.
 (func $vbdd_draw_state_ptr (param $entry i32) (result i32)
@@ -17548,10 +17579,10 @@
  (local $state i32) (local $guest i32)
  (local.set $state (call $vbdd_draw_state_ptr (local.get $entry)))
  (if (local.get $state) (then (return (local.get $state))))
- (local.set $guest (call $heap_alloc (i32.const 32)))
+ (local.set $guest (call $heap_alloc (i32.const 36)))
  (if (i32.eqz (local.get $guest)) (then (return (i32.const 0))))
  (local.set $state (call $g2w (local.get $guest)))
- (call $zero_memory (local.get $state) (i32.const 32))
+ (call $zero_memory (local.get $state) (i32.const 36))
  (i32.store offset=12 (call $dx_surf_meta_ptr (local.get $entry)) (local.get $guest))
  (local.get $state))
 (func $dx_surface_caps2_get (param $entry i32) (result i32)
@@ -17566,14 +17597,64 @@
  (i32.store offset=8 (local.get $state) (local.get $caps))
  (i32.const 1))
 (func $vbdd_draw_state_reset (param $entry i32)
- (local $state i32) (local $pen i32) (local $guest i32)
+ (local $state i32) (local $pen i32) (local $guest i32) (local $record i32) (local $next i32)
+ (if (i32.eq (global.get $present_lock_whole) (local.get $entry))
+   (then (global.set $present_lock_whole (i32.const 0))))
  (local.set $guest (i32.load offset=12 (call $dx_surf_meta_ptr (local.get $entry))))
  (if (i32.eqz (local.get $guest)) (then (return)))
  (i32.store offset=12 (call $dx_surf_meta_ptr (local.get $entry)) (i32.const 0))
  (local.set $state (call $g2w (local.get $guest)))
+ (local.set $record (i32.load offset=32 (local.get $state)))
+ (block $done (loop $locks
+   (br_if $done (i32.eqz (local.get $record)))
+   (local.set $next (call $gl32 (local.get $record)))
+   (call $heap_free (local.get $record))
+   (local.set $record (local.get $next))
+   (br $locks)))
  (local.set $pen (i32.load offset=4 (local.get $state)))
  (if (local.get $pen) (then (drop (call $gdi_object_delete_full (local.get $pen)))))
  (call $heap_free (local.get $guest)))
+
+;; Lock list: guest {next,pixel pointer,whole,left,top,right,bottom}.
+;; The list belongs to the surface object, shared by all its interface views.
+(func $dx_surface_locks (param $entry i32) (result i32)
+ (local $state i32)
+ (local.set $state (call $vbdd_draw_state_ptr (local.get $entry)))
+ (if (result i32) (local.get $state)
+   (then (i32.load offset=32 (local.get $state))) (else (i32.const 0))))
+
+(func $dx_surface_unlock_pair (param $entry i32) (param $this i32) (param $arg i32) (result i32)
+ (local $record i32) (local $prev i32) (local $match i32) (local $wa i32)
+ (local.set $record (call $dx_surface_locks (local.get $entry)))
+ (if (i32.eqz (local.get $record)) (then (return (i32.const 0x88760248)))) ;; NOTLOCKED
+ (block $missing (loop $scan
+   (br_if $missing (i32.eqz (local.get $record)))
+   (local.set $wa (call $g2w (local.get $record)))
+   (local.set $match (i32.and (i32.eqz (local.get $arg)) (i32.ne (i32.load offset=8 (local.get $wa)) (i32.const 0))))
+   (if (local.get $arg) (then
+     ;; Surface1/2/3 Unlock takes the returned pixel pointer. Surface4/7
+     ;; takes the locked RECT (compare values, not the caller's address).
+     (if (i32.eq (call $dx_native_desc_size (local.get $this)) (i32.const 108))
+       (then (local.set $match (i32.eq (local.get $arg) (i32.load offset=4 (local.get $wa)))))
+       (else
+         (if (i32.eqz (i32.load offset=8 (local.get $wa))) (then
+           (local.set $match (i32.and
+             (i32.and
+               (i32.eq (i32.load offset=12 (local.get $wa)) (call $gl32 (local.get $arg)))
+               (i32.eq (i32.load offset=16 (local.get $wa)) (call $gl32 (i32.add (local.get $arg) (i32.const 4)))))
+             (i32.and
+               (i32.eq (i32.load offset=20 (local.get $wa)) (call $gl32 (i32.add (local.get $arg) (i32.const 8))))
+               (i32.eq (i32.load offset=24 (local.get $wa)) (call $gl32 (i32.add (local.get $arg) (i32.const 12)))))))))))))
+   (if (local.get $match) (then
+     (if (local.get $prev)
+       (then (call $gs32 (local.get $prev) (i32.load (local.get $wa))))
+       (else (i32.store offset=32 (call $vbdd_draw_state_ptr (local.get $entry)) (i32.load (local.get $wa)))))
+     (call $heap_free (local.get $record))
+     (return (i32.const 0))))
+   (local.set $prev (local.get $record))
+   (local.set $record (i32.load (local.get $wa)))
+   (br $scan)))
+ (i32.const 0x80070057)) ;; unmatched argument leaves every lock held
 (func $vbdd_set_fore_color (param $obj i32) (param $color i32) (result i32)
  (local $entry i32) (local $state i32) (local $old i32) (local $pen i32)
  (local.set $entry (call $vbdd_surface_entry (local.get $obj)))

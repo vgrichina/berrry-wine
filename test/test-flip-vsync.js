@@ -87,6 +87,26 @@ const extraWat = String.raw`
   (func (export "fv_as7") (param $surface i32) (call $gs32 (local.get $surface) (global.get $DX_VTBL_DDSURF7)))
   (func (export "fv_bits") (param $surface i32) (result i32)
     (load.field DxObject misc1 (call $dx_from_this (local.get $surface))))
+  (func (export "fv_lock_rect") (param $surface i32) (param $rect i32) (param $desc i32)
+    (call $handle_IDirectDrawSurface_Lock (local.get $surface) (local.get $rect) (local.get $desc)
+      (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_unlock_arg") (param $surface i32) (param $arg i32)
+    (call $handle_IDirectDrawSurface_Unlock (local.get $surface) (local.get $arg) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_flip_target") (param $surface i32) (param $target i32) (param $flags i32)
+    (call $handle_IDirectDrawSurface_Flip (local.get $surface) (local.get $target) (local.get $flags)
+      (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_next") (param $surface i32) (result i32)
+    (load.field DxObject misc0 (call $dx_from_this (local.get $surface))))
+  (func (export "fv_release") (param $surface i32)
+    (call $handle_IDirectDrawSurface_Release (local.get $surface) (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 1)))
+  ;; Consume never-used slots with ordinary COM allocations so the next real
+  ;; CreateSurface exercises the allocator's recycle tier, without forging slots.
+  (func (export "fv_fill_slots")
+    (block $done (loop $allocate
+      (br_if $done (i32.eqz (call $dx_create_com_obj (i32.const 1) (global.get $DX_VTBL_DDRAW))))
+      (br $allocate))))
 `;
 
 const S_OK = 0, STILLDRAWING = 0x8876021C, INVALIDPARAMS = 0x80070057;
@@ -97,8 +117,16 @@ const ok = (name, cond, detail = '') => { assert(cond, `${name} ${detail}`); pas
 
 (async () => {
   const clock = { now: 1000 };
+  let hostCalls = 0;
   const { exports: wat } = await bootRenderHarness({ fonts: 'none', extraWat,
-    extraHostOverrides: { get_ticks: () => clock.now & 0x7FFFFFFF } });
+    extraHostOverrides: { get_ticks: () => clock.now & 0x7FFFFFFF },
+    beforeInstantiate: (_ctx, host) => {
+      for (const name of ['dx_trace', 'gpu_gl_call', 'gpu_stream_kick', 'flush', 'blit']) {
+        if (typeof host[name] !== 'function') continue;
+        const original = host[name];
+        host[name] = (...args) => { hostCalls++; return original(...args); };
+      }
+    } });
   wat.fv_seed();
   const ddraw = wat.fv_ddraw();
   const desc = 0x410000, out = 0x410100, caps = 0x410200, got = 0x410300, lockDesc = 0x410400, word = 0x410600;
@@ -312,5 +340,105 @@ const ok = (name, cond, detail = '') => { assert(cond, `${name} ${detail}`); pas
   const st = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => wat.get_flip_vsync_stat(i) >>> 0);
   ok('the census counted queued flips, parks of each kind and spin parks',
     st[0] > 60 && st[4] > 0 && st[5] > 0 && st[6] > 0 && st[9] === 3 && st[8] === 1, JSON.stringify(st));
+
+  // Held application locks are separate from pending scanout. Microsoft:
+  // https://learn.microsoft.com/en-us/previous-versions/ms785076(v=vs.85)
+  // https://learn.microsoft.com/en-us/previous-versions/ms785098(v=vs.85)
+  // https://learn.microsoft.com/en-us/windows/win32/api/ddraw/nf-ddraw-idirectdrawsurface7-unlock
+  wat.set_flip_vsync(0);
+  const held = chain(2), tail = wat.fv_next(held.back) >>> 0;
+  const members = [held.front, held.back, tail];
+  const BUSY = 0x887601AE;
+  const rect = 0x411000, rect2 = rect + 16;
+  [0, 0, 4, 4, 8, 8, 12, 12].forEach((v, i) => wat.guest_write32(rect + i * 4, v));
+  const heldLock = (s, area = 0, size = 108) => {
+    wat.guest_write32(lockDesc, size);
+    const r = call(wat.fv_lock_rect, s, area, lockDesc);
+    assert.deepStrictEqual([r.eax, r.popped, r.parked], [S_OK, 24, false]);
+    return r32(lockDesc + 36);
+  };
+  const unlockArg = (s, arg = 0) => call(wat.fv_unlock_arg, s, arg);
+  const pair = (s, arg = 0) => {
+    const r = unlockArg(s, arg);
+    assert.deepStrictEqual([r.eax, r.popped, r.parked], [S_OK, 12, false]);
+  };
+  const identities = () => members.map(s => wat.fv_bits(s) >>> 0);
+  const pixels = () => members.map(s => {
+    const p = heldLock(s); const value = r32(p); pair(s); return value;
+  });
+  members.forEach((s, i) => { const p = heldLock(s); wat.guest_write32(p, 0x11223300 + i); pair(s); });
+  for (const s of members) {
+    const p = heldLock(s), before = identities(), values = members.map((_, i) => 0x11223300 + i);
+    for (const target of [0, tail]) for (const flags of [0, WAIT, DONOTWAIT]) {
+      const census = Array.from({ length: 10 }, (_, i) => wat.get_flip_vsync_stat(i));
+      const callsBefore = hostCalls;
+      const r = call(wat.fv_flip_target, held.front, target, flags);
+      ok('held chain member refuses Flip with normal return/stack',
+        r.eax === BUSY && r.popped === 16 && !r.parked && !r.setEip, JSON.stringify(r));
+      assert.deepStrictEqual(identities(), before, 'busy Flip preserves every backing identity');
+      assert.equal(hostCalls, callsBefore, 'busy Flip performs no fence, GPU, trace or presentation import');
+      assert.deepStrictEqual(Array.from({ length: 10 }, (_, i) => wat.get_flip_vsync_stat(i)), census,
+        'busy Flip does not touch vblank bookkeeping');
+      assert.equal(r32(p), values[members.indexOf(s)], 'held pointer still reads its own pixels');
+    }
+    pair(s);
+    assert.deepStrictEqual(pixels(), values, 'busy Flip preserves all pixels');
+  }
+  let rHeld = call(wat.fv_flip_target, held.front, tail, 0);
+  ok('unlocked target Flip succeeds', rHeld.eax === S_OK && rHeld.popped === 16 && !rHeld.parked);
+  assert.deepStrictEqual(pixels(), [0x11223302, 0x11223300, 0x11223301], 'target rotates identities and pixels twice');
+
+  // Multiple disjoint locks: neither a mismatched Unlock nor releasing just
+  // one lock permits a Flip. Legacy Unlock pairs by pixel pointer.
+  const p1 = heldLock(held.back, rect), p2 = heldLock(held.back, rect2);
+  rHeld = unlockArg(held.back, p1 + 1);
+  ok('unmatched Unlock fails with its normal stack return', rHeld.eax === INVALIDPARAMS && rHeld.popped === 12);
+  pair(held.back, p1);
+  ok('one rectangle remains held', call(wat.fv_flip, held.front, WAIT).eax === BUSY);
+  pair(held.back, p2);
+  assert.equal(unlockArg(held.back, p2).eax, 0x88760248, 'duplicate Unlock reports NOTLOCKED');
+  ok('all rectangle pairs released allow Flip', call(wat.fv_flip, held.front, WAIT).eax === S_OK);
+  // Surface7's RECT argument and default WAIT must preserve the same exclusion.
+  wat.fv_as7(held.back); heldLock(held.back, rect, 124); heldLock(held.back, rect2, 124);
+  assert.equal(unlockArg(held.back).eax, INVALIDPARAMS, 'NULL does not release a rectangle lock');
+  pair(held.back, rect2);
+  wat.fv_as7(held.front);
+  ok('Surface7 default WAIT still returns SURFACEBUSY for a held lock', call(wat.fv_flip, held.front, 0).eax === BUSY);
+  pair(held.back, rect);
+  ok('Surface7 succeeds after its final valid Unlock', call(wat.fv_flip, held.front, 0).eax === S_OK);
+  wat.guest_write32(held.back, 0x52000000); wat.guest_write32(held.front, 0x52000000);
+
+  // A held front can coexist with pending scanout. Refusal must leave the
+  // pending flip untouched; unlocking restores the existing WAIT gate.
+  wat.set_flip_vsync(1); call(wat.fv_flip, held.front, WAIT);
+  heldLock(held.front);
+  const pendingDue = wat.test_flip_pending_due_ms(), pendingFrom = wat.test_flip_pending_from();
+  rHeld = call(wat.fv_flip, held.front, WAIT);
+  ok('held lock refusal precedes pending WAIT parking', rHeld.eax === BUSY && rHeld.popped === 16 && !rHeld.parked);
+  assert.equal(wat.test_flip_pending_due_ms(), pendingDue); assert.equal(wat.test_flip_pending_from(), pendingFrom);
+  pair(held.front);
+  ok('after Unlock the pending-vblank gate still parks', call(wat.fv_flip, held.front, WAIT).parked);
+  flipDone(); ok('after vblank unlocked Flip succeeds', call(wat.fv_flip, held.front, WAIT).eax === S_OK);
+  wat.set_flip_vsync(0);
+
+  const unrelated = chain(1);
+  heldLock(unrelated.back);
+  ok('a lock in another chain does not exclude this Flip', call(wat.fv_flip, held.front, 0).eax === S_OK);
+  pair(unrelated.back);
+  wat.guest_write32(lockDesc, 0);
+  const failedLock = call(wat.fv_lock_rect, held.back, 0, lockDesc);
+  assert.equal(failedLock.eax, INVALIDPARAMS); assert.equal(failedLock.popped, 24);
+  ok('a rejected Lock creates no exclusion', call(wat.fv_flip, held.front, 0).eax === S_OK);
+
+  // Retirement frees all pairing records. Exhaust fresh slots, retire a
+  // locked chain, then create another chain through the real public handler.
+  heldLock(held.back, rect); heldLock(tail);
+  wat.fv_fill_slots();
+  call(wat.fv_release, held.back); call(wat.fv_release, held.front);
+  const reused = chain(1);
+  ok('CreateSurface recycles the retired root slot', reused.front === held.front);
+  ok('recycled surface has no stale lock exclusion', call(wat.fv_flip, reused.front, 0).eax === S_OK);
+  heldLock(reused.back); pair(reused.back);
+  ok('recycled surface supports a new valid Lock/Unlock/Flip', call(wat.fv_flip, reused.front, 0).eax === S_OK);
   console.log(`PASS  ${pass} flip-vsync checks`);
 })().catch(e => { console.error(e); process.exit(1); });
