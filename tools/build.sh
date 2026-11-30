@@ -198,6 +198,11 @@ step silent-stubs -- node tools/check-silent-stubs.js
 # reads the destination before the batch is submitted and sees what was there
 # before. Warcraft III's whole scene drew untextured for exactly this reason.
 step gl-barriers -- node tools/check-gl-barriers.js
+# Snapshot coverage (docs/snapshot.md): every host state holder the CLI host
+# loads is either saved by a snapshot part or classified (wiring, derived,
+# transient). A new Map/Set/ctx field fails here until it is classified; the
+# pre-gate "unclassified" inventory is a ratchet that may only shrink.
+step snapshot-coverage -- node tools/check-snapshot-coverage.js
 # Adding a host import to 01-header.wat without regenerating the signature table
 # does not break the build or the normal page — it breaks WORKER mode only, and
 # it breaks it QUIETLY: the worker's broker builds its import object from this
