@@ -7932,14 +7932,31 @@
 
   ;; GetSurfaceDesc(this, lpDDSD)
   (func $handle_IDirectDrawSurface_GetSurfaceDesc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $entry i32) (local $wa i32)
-    (if (i32.eqz (call $dx_surface_desc_valid (local.get $arg0) (local.get $arg1))) (then
+    (local $entry i32) (local $wa i32) (local $size i32)
+    ;; Resolve only registered live surface wrappers before reading this or
+    ;; selecting its native ABI (Surface1/2/3: 108; Surface4/7: 124).
+    (local.set $entry (call $ddraw_surface_entry_checked (local.get $arg0)))
+    (if (i32.eqz (local.get $entry)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x88760082)) ;; DDERR_INVALIDOBJECT
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
+    (local.set $size (call $dx_native_desc_size (local.get $arg0)))
+    ;; Validate the entire output before reading dwSize or writing any byte.
+    ;; The span check rejects NULL, partial mappings and address wrap without
+    ;; invoking a faulting guest load, even with strict translation enabled.
+    (if (i32.eqz (call $vbdd_guest_span_mapped (local.get $arg1) (local.get $size))) (then
       (i32.store (global.get $reg_base) (i32.const 0x80070057))
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
       (return)))
-    (local.set $entry (call $dx_from_this (local.get $arg0)))
-    (local.set $wa (call $g2w (local.get $arg1)))
-    (call $dx_fill_surface_desc_native (local.get $wa) (local.get $entry) (call $dx_native_desc_size (local.get $arg0)))
+    (if (i32.ne (call $gl32 (local.get $arg1)) (local.get $size)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x80070057))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
+    ;; Adjacent guest pages can have separate physical backing. Gather/scatter
+    ;; through the same balanced scratch path used by GetPixelFormat.
+    (local.set $wa (call $guest_span_in (local.get $arg1) (local.get $size)))
+    (call $dx_fill_surface_desc_native (local.get $wa) (local.get $entry) (local.get $size))
+    (call $guest_span_writeback (local.get $arg1) (local.get $wa) (local.get $size))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
