@@ -4,6 +4,53 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
+## Four-Clubman group movement and Elephant death verified (2026-11-30)
+
+Original `scratch/runs/20261130-aoe1-group-combat` was continued only in
+`scratch/runs/20261130-aoe1-group-live-adopt`. The five original argv matched;
+predecessors 3963028/3963038 were absent (exit 143, sender UNKNOWN), no terminal
+receipt or competing writer existed, and claim 3 already had its successful
+reply. It was never replayed. Startup continued with original requests 4–8.
+Twelve unchanged helpers, seven prerequisite pins and the existing offline
+schema PASS were reused. This tested **GetDC build 46c95fc3ffb221719814497606d5c5bacbb6875c8d974c059150b547f932dadb**,
+Git `0dc4a608c3d151f65b25096c0c72b20306e88cc1` plus retained original dirty
+patch. It differs from the earlier attack's `eaef88a2` module. Later GetPalette
+and GetPixelFormat commits changed checkout WAT/test files during the run;
+all 108 actually loaded runtime inputs matched the original frozen pins and
+all 129 media pins remained unchanged. The current build was not tested here.
+
+Ordinary construction produced Barracks 350/350 (original 18) and a house
+(adoption 24, wood 125 -> 95). Four separate Clubman productions debited food
+300 -> 250 -> 200 -> 150 -> 100, with completed units visible in original 23
+and adoption 25–27. Double-click selected only one unit (28); it did not prove
+group selection. A normal drag over (380,195)–(565,280) selected four Clubmen:
+four rings and full health bars in 29. The representative panel reads 40/40;
+its red command buttons are not unit-count icons. Ctrl+1 assigned the group.
+One shared right-click (140,60) moved all four northwest, visible underway in
+30 and at the destination in 31. Subsequent camera/minimap navigation and one
+shared ground order brought the same group to the nearby Elephant (34).
+
+Full-size 35 shows selected Elephant **45/45**, food 300, batch 21616.
+Group recall (36) and ordinary right-click (398,239) initiated combat (37).
+Selected target HP fell to **18/45** (38, batch 21842), then **12/45**
+(39, 21874). By 40 (21970) the Elephant had fallen and its selection panel
+cleared. Frame 42's corpse click also has an empty panel: no selected 0/45
+reading is claimed. Two surviving Clubmen recalled and moved away together
+(43, 22418), separating them from the Elephant and fallen Clubmen. The bodies
+remain, then decay to skeletal remains in 44 (22930), **960 batches after
+the first dead-Elephant frame**, while the two survivors retain vision.
+This establishes animal death and durable visible aftermath, not harvesting.
+
+Held clicks/keys used the unchanged independent finite UP helper (33 ACKs).
+The drag and Ctrl+1 chord were synchronous ordinary renderer input edges,
+each including its UP in the same eval; they were not separately held gestures.
+No guest-memory writes, cheats, seeded state, imported saves or synthetic units
+were used. All 24 requests were claimed once; 1–23 replied and 24 was quit.
+All 1045 individual steps were <=32. Runtime exit/close 0, both EOFs, release
+0, driver 0, actual supervisor wait 0, no leaks, all five PIDs absent, watcher
+stopped and original TMP removed were verified. Launcher own exit remains
+UNKNOWN without a parent wait. No emulator fault or code change was needed.
+
 ## Ordinary Clubman attack and durable animal damage verified (2026-11-30)
 
 The original `scratch/runs/20261130-aoe1-clubman-attack` was adopted in
