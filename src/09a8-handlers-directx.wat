@@ -7878,15 +7878,36 @@
 
   ;; GetPixelFormat(this, lpDDPixelFormat)
   (func $handle_IDirectDrawSurface_GetPixelFormat (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $entry i32) (local $bpp i32)
-    (local.set $entry (call $dx_from_this (local.get $arg0)))
-    (local.set $bpp (call $dx_display_bpp_get))
-    (if (local.get $entry)
-      (then (local.set $bpp (i32.and (i32.load (i32.add (local.get $entry) (i32.const 16))) (i32.const 0xFFFF)))))
-    (if (i32.eqz (local.get $bpp)) (then (local.set $bpp (i32.const 16))))
-    (if (local.get $entry)
-      (then (call $dx_fill_surface_pixel_format (call $g2w (local.get $arg1)) (local.get $entry)))
-      (else (call $dx_fill_pixel_format (call $g2w (local.get $arg1)) (local.get $bpp))))
+    (local $entry i32) (local $wa i32) (local $fmt i32)
+    (local.set $entry (call $ddraw_surface_entry_checked (local.get $arg0)))
+    (if (i32.eqz (local.get $entry)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x88760082)) ;; DDERR_INVALIDOBJECT
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
+    ;; DDPIXELFORMAT.dwSize is caller-initialized to sizeof(DDPIXELFORMAT).
+    ;; Validate every byte before even reading it: short, unmapped and wrapping
+    ;; buffers must fail without a partial write or a strict translation fault.
+    (if (i32.eqz (call $vbdd_guest_span_mapped (local.get $arg1) (i32.const 32))) (then
+      (i32.store (global.get $reg_base) (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
+    (if (i32.ne (call $gl32 (local.get $arg1)) (i32.const 32)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x80070057))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
+    ;; Adjacent guest pages need not have adjacent physical backing. Gather a
+    ;; split struct and scatter it back through guest stores, balancing scratch.
+    (local.set $wa (call $guest_span_in (local.get $arg1) (i32.const 32)))
+    (call $dx_fill_surface_pixel_format (local.get $wa) (local.get $entry))
+    ;; Match the FOURCC representation already used by GetSurfaceDesc/Lock.
+    (local.set $fmt (call $dx_surf_fmt_get (local.get $entry)))
+    (if (call $dx_fmt_is_dxt (local.get $fmt)) (then
+      (call $zero_memory (i32.add (local.get $wa) (i32.const 4)) (i32.const 28))
+      (i32.store offset=4 (local.get $wa) (i32.const 4)) ;; DDPF_FOURCC
+      (i32.store offset=8 (local.get $wa)
+        (i32.add (i32.const 0x31545844)
+          (i32.shl (i32.sub (local.get $fmt) (i32.const 7)) (i32.const 24))))))
+    (call $guest_span_writeback (local.get $arg1) (local.get $wa) (i32.const 32))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 

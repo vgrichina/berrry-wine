@@ -113,6 +113,7 @@ const createSurface = (wat, desc, out, bpp, caps) => {
 
   // --- 8bpp offscreen: palettized, no masks -------------------------------
   const surf8 = createSurface(wat, desc, out, 8, 0x40); // OFFSCREENPLAIN
+  wat.guest_write32(pf, 32); // caller initializes DDPIXELFORMAT.dwSize
   assert.strictEqual(wat.test_ddpf_get_pixel_format(surf8, pf) >>> 0, 0);
   assert.strictEqual(wat.guest_read32(pf + 12) >>> 0, 8, '8bpp surface reports 8 bits');
   const flags8 = wat.guest_read32(pf + 4) >>> 0;
