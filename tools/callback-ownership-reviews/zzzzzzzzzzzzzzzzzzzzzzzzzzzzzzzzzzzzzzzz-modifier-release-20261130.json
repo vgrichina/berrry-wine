@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "fa2c07aa87c34da7b23b46c2b39388ce79d43351ab0283400825d84e54bcdf6a",
+      "sha256": "db9b3bc2d63a05766ce417a23a3176a7087b5aceefd2db6dd146871c2de8e919",
+      "reason": "20261130 mixed keyboard-owner release: pokeKeyDownState retains a numeric owner release beside physical-side releases when numeric keyup resets both. Synchronous edge construction only; existing _recordDirectInputKey admission, weak device ownership, bounds, acquisition, focus loss, callback entry and context lifetime are unchanged. Public factory/COM direct and synchronous RPC baseline demonstrates missing release with immediate state already clear; standard/custom left/right/both selections and physical-only omission controls in test-directinput-modifier-mixed-release.js. Nonlocal invocation ownership remains pending."
+    }
+  ]
+}
