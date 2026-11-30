@@ -716,7 +716,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
           `loads-deleted=${os(7)} stores-deleted=0 folds=${os(7)} fold-dwords=${os(10)} jcc-folded=${os(8)} ` +
           `variants=${os(11)} variant-hits=${os(13)} megamorphic=${os(12)} icg-megamorphic=${st(21)} lock-sites=${os(4)} sahf-sites=${os(5)} ret-exits=${os(6)} ` +
           `c2-copies=${os(14)} c2-programs=${os(15)} r2-contexts=${os(16)} r2-programs=${os(17)} ` +
-          `sahf-jcc=${os(18)} m1-loads=${os(19)} ret-dyn=${os(20)} ret-chain=${os(21)} v2c-fused=${os(22)} c3-edge-recs=${os(23)} c3-fused-recs=${os(24)} x87cb-sites=${os(25)} fs-programs=${os(9)} seams-skipped=${os(1)} decline-hits=${os(3)} stamp-drops=${os(0)}`);
+          `sahf-jcc=${os(18)} m1-loads=${os(19)} ret-dyn=${os(20)} ret-chain=${os(21)} v2c-fused=${os(22)} c3-edge-recs=${os(23)} c3-fused-recs=${os(24)} x87cb-sites=${os(25)} m2-fwd=${os(26)} m2-carry=${os(27)} fs-programs=${os(9)} seams-skipped=${os(1)} decline-hits=${os(3)} stamp-drops=${os(0)}`);
       }
       // --uop-opt 0x200000 call chaining (07d uop_call_stat): sites placed,
       // chains taken, the FF /2 site cache, ICHK refusals
@@ -725,6 +725,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
         log(`uop call: exitc-sites=${cl(6)} exiti-sites=${cl(7)} chains=${cl(0)} call-exits=${cl(5)} ` +
           `pic-hits=${cl(1)} pic-fills=${cl(2)} pic-miss=${cl(3)} ichk-refused=${cl(4)}`);
       }
+      // --uop-opt 0x2000000 TLB (07d uop_tlb_stat): 64KB blocks remembered by
+      // re-guards, window misses served from them inline, re-guards left
+      if (x.uop_tlb_stat) log(`uop tlb: fills=${x.uop_tlb_stat(0) >>> 0} hits=${x.uop_tlb_stat(1) >>> 0} reguards=${x.uop_tlb_stat(2) >>> 0}`);
       // --uop-census: program exits by class (07d XTAG, 07e $uc_xclass);
       // +16 the exit lands inside --uop-xrange, +32 a program exists there
       if (x.uop_xcls) {

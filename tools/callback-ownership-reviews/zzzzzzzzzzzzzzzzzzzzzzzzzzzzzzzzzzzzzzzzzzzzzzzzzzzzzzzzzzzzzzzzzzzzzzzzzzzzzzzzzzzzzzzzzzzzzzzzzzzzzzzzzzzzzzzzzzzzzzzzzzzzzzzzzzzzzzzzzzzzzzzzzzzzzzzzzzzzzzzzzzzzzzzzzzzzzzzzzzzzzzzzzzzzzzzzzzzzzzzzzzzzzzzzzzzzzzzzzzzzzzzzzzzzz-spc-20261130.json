@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "4e46e99bab17b4aa6ec34a49232144f02b6064727ba4bb5ab9bca54578cb2e81",
+      "sha256": "e135751d576bc51bf922c1f619f425c6b26928b3c75ad59cc4a01e4e51acb6bd",
+      "reason": "Review 20261130 opt/spel-compiler on bench/more-apps 08df74b48: every pass opt-in, off unless its --uop-opt bit is set. $uop_fast: 0x2000000 TLB adds, at the window-miss exit only, a direct-mapped lookup of 64KB blocks a re-guard proved under the current $UOP_WIN_EPOCH; a hit stores the block into the op's own window slot and re-runs the op (br $L), otherwise the existing io_kind 2 service exit. It writes only the window slot and a counter, calls nothing, writes no EIP, guest stack, HWND, hook or message queue and touches no callback frame. Callback ownership remains pending."
+    }
+  ]
+}

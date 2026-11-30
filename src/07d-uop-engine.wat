@@ -880,11 +880,32 @@
               (i32.eq (i32.add (local.get $pg) (i32.const 0x1000)) (local.get $lo)))))
   (func (export "set_uop_reguard_lazy") (param $on i32) (global.set $uop_rg_lazy (local.get $on)))
   (func (export "uop_rg_lazy_one") (result i32) (global.get $uop_rg_lazy_one))
+  ;; ---- --uop-opt 0x2000000 TLB: proved 64KB blocks, reused inline ----
+  ;; A re-guard that proved a whole 64KB block (the common case on
+  ;; Spelunky: 16.0 pages per re-guard, docs/design/uop-optimizer-pipeline.md
+  ;; 10.8) leaves {block|1, delta, rw, epoch} in a 16-entry direct-mapped
+  ;; table in this arena's windows area (+0x2E00, block bits 16-19). A later
+  ;; window miss in $uop_fast whose block is there, proved under the current
+  ;; $UOP_WIN_EPOCH and for writes if the slot writes, installs that window
+  ;; and re-runs the op without leaving $uop_fast. The proof is the one
+  ;; $uop_reguard_wide would make again: everything it read bumps the epoch.
+  (global $uop_tlb_fills (mut i32) (i32.const 0))
+  (global $uop_tlb_hits (mut i32) (i32.const 0))
+  (func $uop_tlb_slot (param $ga i32) (result i32)
+    (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off))
+             (i32.add (i32.const 0x2E00) (i32.and (i32.shr_u (local.get $ga) (i32.const 12)) (i32.const 0xF0)))))
+  (func (export "uop_tlb_stat") (param $k i32) (result i32)
+    (if (i32.eqz (local.get $k)) (then (return (global.get $uop_tlb_fills))))
+    (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_tlb_hits))))
+    (global.get $uop_reguards))
   (global $uop_rg_pages (mut i32) (i32.const 0))   ;; pages proved by wide re-guards
   (global $uop_rg_nonadj (mut i32) (i32.const 0))  ;; growth stopped at a non-adjacent backing page
   (func $uop_reguard_wide (param $w i32) (param $pg i32) (result i32)
     (local $rw i32) (local $wa i32) (local $lo i32) (local $hi i32)
-    (local $blo i32) (local $bhi i32)
+    (local $blo i32) (local $bhi i32) (local $ep i32) (local $t i32)
+    ;; the epoch the proof below is made under (read first: a bump racing it
+    ;; leaves an older stamp on the TLB entry, which then never hits)
+    (local.set $ep (i32.load (global.get $UOP_WIN_EPOCH)))
     (local.set $rw (i32.load offset=12 (local.get $w)))
     (if (i32.eqz (call $uop_window_set (local.get $w) (local.get $pg) (i32.const 0x1000)
                    (local.get $rw)))
@@ -902,7 +923,17 @@
           (local.get $rw))
       (then
         (local.set $lo (local.get $blo))
-        (local.set $hi (local.get $bhi)))
+        (local.set $hi (local.get $bhi))
+        ;; --uop-opt 0x2000000 TLB: remember the proved 64KB block
+        (if (i32.and (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x2000000)) (i32.const 0))
+                     (i32.eq (global.get $uop_rg_mask) (i32.const 0xFFFF0000)))
+          (then
+            (local.set $t (call $uop_tlb_slot (local.get $blo)))
+            (i32.store offset=4 (local.get $t) (i32.load offset=8 (local.get $w)))
+            (i32.store offset=8 (local.get $t) (i32.ne (local.get $rw) (i32.const 0)))
+            (i32.store offset=12 (local.get $t) (local.get $ep))
+            (i32.store (local.get $t) (i32.or (local.get $blo) (i32.const 1)))
+            (global.set $uop_tlb_fills (i32.add (global.get $uop_tlb_fills) (i32.const 1))))))
       (else (call $uop_rg_grow (local.get $pg) (local.get $wa) (local.get $blo)
                 (local.get $bhi) (local.get $rw))
         (local.set $lo (global.get $uop_rg_lo))
@@ -3183,6 +3214,29 @@
                                        (i32.load (i32.load offset=8 (local.get $pc)))))
         (global.set $flag_sign_shift (i32.load offset=12 (local.get $pc)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 16))) (br $L))
+      ;; --uop-opt 0x2000000 TLB: the block is proved already ($uop_tlb_slot);
+      ;; install it and run the op again. Every access that reaches $miss is
+      ;; at most 8 bytes, so one starting at or below block+0xFFF8 is inside
+      ;; the installed window and cannot miss again; one straddling the
+      ;; block's end takes the service. Not under the win census, which
+      ;; follows every window change.
+      (if (i32.and (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x2000000)) (i32.const 0))
+                   (i32.and (i32.le_u (i32.and (local.get $ga) (i32.const 0xFFFF)) (i32.const 0xFFF8))
+                            (i32.eqz (global.get $uwc_on))))
+        (then
+          (local.set $t (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off))
+            (i32.add (i32.const 0x2E00) (i32.and (i32.shr_u (local.get $ga) (i32.const 12)) (i32.const 0xF0)))))
+          (if (i32.and
+                (i32.and (i32.eq (i32.load (local.get $t)) (i32.or (i32.and (local.get $ga) (i32.const 0xFFFF0000)) (i32.const 1)))
+                         (i32.eq (i32.load offset=12 (local.get $t)) (i32.load (global.get $UOP_WIN_EPOCH))))
+                (i32.ge_u (i32.load offset=8 (local.get $t)) (i32.ne (i32.load offset=12 (local.get $w)) (i32.const 0))))
+            (then
+              ;; lo and delta first, the span last ($uop_reguard_wide's order)
+              (i32.store (local.get $w) (i32.and (local.get $ga) (i32.const 0xFFFF0000)))
+              (i32.store offset=8 (local.get $w) (i32.load offset=4 (local.get $t)))
+              (i32.store offset=4 (local.get $w) (i32.const 0x10000))
+              (global.set $uop_tlb_hits (i32.add (global.get $uop_tlb_hits) (i32.const 1)))
+              (br $L)))))
       ;; A memory access left its window: $uop_run re-guards (a call).
       (global.set $uop_io_ga (local.get $ga))
       (global.set $uop_io_w (local.get $w))
@@ -3765,6 +3819,8 @@
     (memory.fill (call $uop_icg_slot (i32.const 0)) (i32.const 0) (i32.const 2048))
     (memory.fill (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off)) (i32.const 0x3C00))
                  (i32.const 0) (i32.const 1024))
+    (memory.fill (i32.add (i32.add (global.get $uop_arena) (global.get $uop_wins_off)) (i32.const 0x2E00))
+                 (i32.const 0) (i32.const 256))
     (global.set $uop_icg_retire (i32.const 0)))
 
   ;; Cut-exit landings (docs/uop-tier-design.md section 21.6). A trace's

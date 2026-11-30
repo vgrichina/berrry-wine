@@ -3514,6 +3514,10 @@
     (if (i32.eq (local.get $k) (i32.const 20)) (then (return (global.get $uc_t_c3r))))
     ;; 21 X87CB compare-branch sites marked (0x100000)
     (if (i32.eq (local.get $k) (i32.const 21)) (then (return (global.get $uc_t_x87cb))))
+    ;; 22 of the M1 MOVs, those forwarded from a store (M2, 0x1000000)
+    (if (i32.eq (local.get $k) (i32.const 22)) (then (return (global.get $uc_t_m2))))
+    ;; 23 block labels M2 carried M1's table across
+    (if (i32.eq (local.get $k) (i32.const 23)) (then (return (global.get $uc_t_m2c))))
     (i32.const 0))
   ;; --uop-opt 0x002's RET exit, under the branch clock only. The exit
   ;; deopts to the RET mid-block on every entry, and threaded code resuming
@@ -3535,6 +3539,8 @@
     (global.set $uc_n_lock (i32.const 0))
     (global.set $uc_n_sahf (i32.const 0))
     (global.set $uc_n_m1 (i32.const 0))
+    (global.set $uc_n_m2 (i32.const 0))
+    (global.set $uc_n_m2c (i32.const 0))
     (global.set $uc_n_ahcc (i32.const 0))
     (global.set $uc_sahf_next (i32.const 0))
     (global.set $uc_n_v2c (i32.const 0))
@@ -4123,7 +4129,85 @@
   (global $uc_m1_on (mut i32) (i32.const 0))
   (global $uc_n_m1 (mut i32) (i32.const 0))
   (global $uc_t_m1 (mut i32) (i32.const 0))
-  (func $uc_m1_reset (global.set $uc_m1_n (i32.const 0)) (global.set $uc_m1_p (i32.const 0)))
+  (func $uc_m1_reset (global.set $uc_m1_n (i32.const 0)) (global.set $uc_m1_p (i32.const 0))
+    (global.set $uc_m2_r (i32.const -1)))
+  ;; ==== --uop-opt 0x1000000 M2: store->load forwarding (mem2reg) ====
+  ;; On top of M1's table: a `mov [m], r32` whose value is a full register
+  ;; leaves an entry {m -> r} exactly like a load into r would, so a later
+  ;; 32-bit load of the same key (spill/reload of a Delphi/MSVC stack slot,
+  ;; a field written then read back) is a MOV from r. The same kill rules
+  ;; hold: r, base or index written, or any store that can reach the bytes.
+  ;; The store itself is kept (every exit observes memory); only the reload
+  ;; goes. Program order is the x86 order, so the value is the one the load
+  ;; would read: the store's own window check runs first and exits on a miss
+  ;; before the reload is reached. Entry +28 marks M2 entries for the ledger.
+  (global $uc_m2_r (mut i32) (i32.const -1))
+  (global $uc_m2_o (mut i32) (i32.const 0))
+  (global $uc_n_m2 (mut i32) (i32.const 0))
+  (global $uc_t_m2 (mut i32) (i32.const 0))
+  (global $uc_m1_last (mut i32) (i32.const 0))
+  (global $uc_n_m2c (mut i32) (i32.const 0))
+  (global $uc_t_m2c (mut i32) (i32.const 0))
+  ;; M2 snapshot ring: at label k the live table is block k-1's exit table
+  ;; (taken after its last modelled instruction, or before its closing
+  ;; Jcc/JMP, which write no register or memory and skip $uc_m1_after). It
+  ;; is saved in slot (k-1)&15: +0 owner block (-1 none) +4 count +32 eight
+  ;; 32-byte entries. Block k starts with its predecessor p's exit table when
+  ;; every in-region edge into k comes from p, p was emitted before k in this
+  ;; copy and its slot still holds it. Nothing else reaches a block label:
+  ;; programs are entered only at the head (block 0, never carried), and a
+  ;; service op either resumes at the next op or leaves the program (the
+  ;; block record's flag 1 is the branch-clock charge mark, not an outside
+  ;; entry, so a Jcc's successor still carries). A block ending in a call, RET or table
+  ;; jump saves nothing: a call that lands in the region (call $+5) wrote ESP
+  ;; and the stack without $uc_m1_after. In $UOP_CSCRATCH's free tail after
+  ;; $UC_LAT (401 x 36 ends at 0x064864; $UC_CONST starts at 0x068000).
+  (global $UC_M1_RING i32 (region.addr $UOP_CSCRATCH 0x065000)) ;; 16 x 0x120
+  (func $uc_m1_carry (param $k i32) (result i32)
+    (local $B i32) (local $j i32) (local $n i32) (local $p i32) (local $s i32)
+    (if (i32.or (i32.eqz (i32.and (global.get $uop_opt) (i32.const 0x1000000)))
+                (i32.or (global.get $pending_armed) (global.get $uc_aggr)))
+      (then (return (i32.const 0))))
+    (if (i32.eqz (local.get $k))
+      (then
+        (block $cd (loop $cl
+          (br_if $cd (i32.ge_u (local.get $j) (i32.const 16)))
+          (i32.store (i32.add (global.get $UC_M1_RING) (i32.mul (local.get $j) (i32.const 0x120))) (i32.const -1))
+          (local.set $j (i32.add (local.get $j) (i32.const 1)))
+          (br $cl)))
+        (return (i32.const 0))))
+    ;; save k-1's exit table
+    (local.set $p (i32.sub (local.get $k) (i32.const 1)))
+    (local.set $s (i32.add (global.get $UC_M1_RING) (i32.mul (i32.and (local.get $p) (i32.const 15)) (i32.const 0x120))))
+    (local.set $j (call $uc_kind (call $uc_blk_last (call $uc_blk (local.get $p)))))
+    (i32.store (local.get $s)
+      (select (i32.const -1) (local.get $p)
+              (i32.or (i32.eq (local.get $j) (i32.const 23))
+                      (i32.or (i32.eq (local.get $j) (i32.const 24)) (i32.eq (local.get $j) (i32.const 28))))))
+    (i32.store offset=4 (local.get $s) (global.get $uc_m1_n))
+    (memory.copy (i32.add (local.get $s) (i32.const 32)) (global.get $UC_M1) (i32.shl (global.get $uc_m1_n) (i32.const 5)))
+    ;; k's predecessors: all one block p < k
+    (local.set $B (call $uc_blk (local.get $k)))
+    (local.set $n (i32.load offset=12 (local.get $B)))
+    (if (i32.eqz (local.get $n)) (then (return (i32.const 0))))
+    (local.set $p (call $uc_pred (local.get $B) (i32.const 0)))
+    (if (i32.ge_u (local.get $p) (local.get $k)) (then (return (i32.const 0))))
+    (local.set $j (i32.const 1))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $j) (local.get $n)))
+      (if (i32.ne (call $uc_pred (local.get $B) (local.get $j)) (local.get $p))
+        (then (return (i32.const 0))))
+      (local.set $j (i32.add (local.get $j) (i32.const 1)))
+      (br $l)))
+    (local.set $s (i32.add (global.get $UC_M1_RING) (i32.mul (i32.and (local.get $p) (i32.const 15)) (i32.const 0x120))))
+    (if (i32.ne (i32.load (local.get $s)) (local.get $p)) (then (return (i32.const 0))))
+    (if (i32.eqz (i32.load offset=4 (local.get $s))) (then (return (i32.const 0))))
+    (global.set $uc_m1_n (i32.load offset=4 (local.get $s)))
+    (memory.copy (global.get $UC_M1) (i32.add (local.get $s) (i32.const 32)) (i32.shl (global.get $uc_m1_n) (i32.const 5)))
+    (global.set $uc_n_m2c (i32.add (global.get $uc_n_m2c) (i32.const 1)))
+    (global.set $uc_m1_p (i32.const 0))
+    (global.set $uc_m2_r (i32.const -1))
+    (i32.const 1))
   ;; does R's kind take part (lookups and entries)? alu, inc, dec, test, mov,
   ;; lea, cwde, cdq, shift, not, neg, imul, movx, shift-by-cl, setcc, adc/sbb, pop
   (func $uc_m1_kind (param $R i32) (result i32)
@@ -4149,7 +4233,8 @@
       (br_if $d (i32.ge_u (local.get $i) (global.get $uc_m1_n)))
       (local.set $e (i32.add (global.get $UC_M1) (i32.shl (local.get $i) (i32.const 5))))
       (if (call $uc_m1_eq (local.get $e) (local.get $o) (local.get $w) (local.get $sg))
-        (then (return (i32.load offset=24 (local.get $e)))))
+        (then (global.set $uc_m1_last (local.get $e))
+              (return (i32.load offset=24 (local.get $e)))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $l)))
     (i32.const -1))
@@ -4164,6 +4249,7 @@
     (i32.store offset=16 (local.get $e) (local.get $w))
     (i32.store offset=20 (local.get $e) (local.get $sg))
     (i32.store offset=24 (local.get $e) (local.get $r))
+    (i32.store offset=28 (local.get $e) (i32.const 0))
     (global.set $uc_m1_p (i32.add (global.get $uc_m1_p) (i32.const 1))))
   ;; is entry e's base or index register, or (unless pending) its holder, in defs?
   (func $uc_m1_hit (param $e i32) (param $defs i32) (param $own i32) (result i32)
@@ -4223,7 +4309,23 @@
               (global.set $uc_m1_n (i32.add (global.get $uc_m1_n) (i32.const 1)))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $l2)))
-    (global.set $uc_m1_p (i32.const 0)))
+    (global.set $uc_m1_p (i32.const 0))
+    ;; M2: the register this instruction stored, keyed by the bytes it wrote
+    (if (i32.and (i32.ge_s (global.get $uc_m2_r) (i32.const 0))
+                 (i32.lt_u (global.get $uc_m1_n) (i32.const 8)))
+      (then
+        (local.set $e (i32.add (global.get $UC_M1) (i32.shl (global.get $uc_m1_n) (i32.const 5))))
+        (i32.store (local.get $e) (i32.load offset=4 (global.get $uc_m2_o)))
+        (i32.store offset=4 (local.get $e) (i32.load offset=8 (global.get $uc_m2_o)))
+        (i32.store offset=8 (local.get $e) (i32.load offset=12 (global.get $uc_m2_o)))
+        (i32.store offset=12 (local.get $e) (i32.load offset=16 (global.get $uc_m2_o)))
+        (i32.store offset=16 (local.get $e) (i32.const 32))
+        (i32.store offset=20 (local.get $e) (i32.const 0))
+        (i32.store offset=24 (local.get $e) (global.get $uc_m2_r))
+        (i32.store offset=28 (local.get $e) (i32.const 1))
+        (if (i32.eqz (call $uc_m1_hit (local.get $e) (local.get $defs) (i32.const 0)))
+          (then (global.set $uc_m1_n (i32.add (global.get $uc_m1_n) (i32.const 1)))))))
+    (global.set $uc_m2_r (i32.const -1)))
 
   (func $uc_load (param $o i32) (param $w i32) (param $sg i32) (param $dst i64)
     (local $code i32) (local $wa i64) (local $a i32)
@@ -4244,6 +4346,8 @@
         (if (i32.ge_s (local.get $a) (i32.const 0))
           (then
             (global.set $uc_n_m1 (i32.add (global.get $uc_n_m1) (i32.const 1)))
+            (if (i32.load offset=28 (global.get $uc_m1_last))
+              (then (global.set $uc_n_m2 (i32.add (global.get $uc_n_m2) (i32.const 1)))))
             (if (i64.ne (local.get $dst) (call $uc_aR (local.get $a)))
               (then (call $uc_o2 (i32.const 2) (local.get $dst) (call $uc_aR (local.get $a)))))
             (return)))
@@ -4268,6 +4372,13 @@
       (then (if (i32.ne (local.get $w) (i32.const 32)) (then (call $uc_fail (i32.const 22)) (return)))
             (call $uc_o2 (i32.const 2) (call $uc_aT (i32.const 20) (global.get $uc_fwd_a)) (local.get $v))
             (return)))
+    ;; M2 (0x1000000): a full 32-bit register stored enters M1's table
+    (if (i32.and (i32.and (global.get $uc_m1_on)
+                          (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x1000000)) (i32.const 0)))
+                 (i32.and (i32.eq (local.get $w) (i32.const 32))
+                          (i64.lt_u (i64.sub (local.get $v) (i64.const 0x0200000000000000)) (i64.const 8))))
+      (then (global.set $uc_m2_o (local.get $o))
+            (global.set $uc_m2_r (i32.wrap_i64 (i64.sub (local.get $v) (i64.const 0x0200000000000000))))))
     (local.set $code (select (i32.const 38) (select (i32.const 39) (i32.const 40) (i32.eq (local.get $w) (i32.const 16)))
                              (i32.eq (local.get $w) (i32.const 32))))
     (local.set $wa (call $uc_win (local.get $o) (i32.const 1)))
@@ -6240,7 +6351,9 @@
           (then (local.set $next (call $uc_aLc (local.get $pfx) (i32.load (call $uc_blk (i32.add (local.get $k) (i32.const 1))))
                                                (i32.load offset=20 (call $uc_blk (i32.add (local.get $k) (i32.const 1))))))))
         (call $uc_label (call $uc_aLc (local.get $pfx) (i32.load (local.get $B)) (i32.load offset=20 (local.get $B))))
-        (call $uc_m1_reset)
+        ;; M2 (0x1000000) starts a block whose every in-region edge comes from
+        ;; one earlier block with that block's exit table ($uc_m1_carry)
+        (if (i32.eqz (call $uc_m1_carry (local.get $k))) (then (call $uc_m1_reset)))
         (if (global.get $pending_armed) (then
           (call $uc_o2 (i32.const 87) (call $uc_aN (i32.load (local.get $B))) (call $uc_aR (i32.const 4)))))
         (local.set $rae (i32.load (i32.add (i32.add (local.get $F) (i32.const 0x5000)) (i32.shl (local.get $k) (i32.const 2)))))
@@ -7598,6 +7711,8 @@
     (global.set $uc_t_c3r (i32.add (global.get $uc_t_c3r) (global.get $uc_n_c3r)))
     (global.set $uc_t_x87cb (i32.add (global.get $uc_t_x87cb) (global.get $uc_n_x87cb)))
     (global.set $uc_t_m1 (i32.add (global.get $uc_t_m1) (global.get $uc_n_m1)))
+    (global.set $uc_t_m2 (i32.add (global.get $uc_t_m2) (global.get $uc_n_m2)))
+    (global.set $uc_t_m2c (i32.add (global.get $uc_t_m2c) (global.get $uc_n_m2c)))
     (global.set $uc_t_retx (i32.add (global.get $uc_t_retx) (global.get $uc_n_retx)))
     (global.set $uc_t_retd (i32.add (global.get $uc_t_retd) (global.get $uc_n_retd)))
     (global.set $uc_t_callc (i32.add (global.get $uc_t_callc) (global.get $uc_n_callc)))
@@ -7758,7 +7873,9 @@
   ;; An unchanged mask changes nothing (set_uop_opt(0) on a fresh instance is
   ;; the tier as it was: test-uop-opt-identity.js).
   (func (export "set_uop_opt") (param $mask i32)
-    (local.set $mask (i32.and (local.get $mask) (i32.const 0x7FFFFF)))
+    ;; 0x800000 is KCALL's (reserved); 0x1000000 up are the spel-compiler
+    ;; passes (M2 0x1000000, ...); the sign bit stays clear
+    (local.set $mask (i32.and (local.get $mask) (i32.const 0x7FFFFFFF)))
     (if (i32.eq (local.get $mask) (global.get $uop_opt)) (then (return)))
     (global.set $uop_opt (local.get $mask))
     (memory.fill (global.get $UOP_FOLD_WRITTEN) (i32.const 0) (i32.const 256))

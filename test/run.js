@@ -2097,6 +2097,11 @@ async function main() {
         // B:dump-mem:0xADDR[:LEN] — hexdump guest memory at that batch.
         scheduledInput.push({ batch, action: 'dump-mem',
           arg: parts[2], arg2: parts[3] });
+      } else if (kind === 'uop-report') {
+        // B:uop-report — print the uop tier ledger (the lines the run's end
+        // prints) at that batch, so a window's counts are the difference of
+        // two reports instead of a whole run including boot.
+        scheduledInput.push({ batch, action: 'uop-report' });
       } else if (kind === 'heap-walk') {
         // B:heap-walk:0xPTR — why GlobalLock/GlobalFree accept or refuse PTR.
         scheduledInput.push({ batch, action: 'heap-walk', arg: parts[2] });
@@ -8783,6 +8788,10 @@ async function main() {
         logs.push(`[input] dump-mem at batch ${batch}`);
         flushLogs();
         hexdump(at, len);
+      } else if (ev.action === 'uop-report') {
+        logs.push(`[input] uop-report at batch ${batch}`);
+        flushLogs();
+        experiments.report(instance, threadManager, VERBOSE);
       } else if (ev.action === 'heap-walk') {
         // Replays the exact-boundary walk GlobalLock does from the arena base,
         // and names the header it stopped at when it refuses the pointer.
