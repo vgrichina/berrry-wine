@@ -1,6 +1,115 @@
 'use strict';
 const assert = require('node:assert/strict');
-const {deliver} = require('../tools/nfs3-current-browser-driving.cjs');
+const {deliver, prepareDelivery} = require('../tools/nfs3-current-browser-driving.cjs');
+
+async function reviewedBoundary(oldOrder = false, fault = null) {
+  // Run the public graphics/native guard with a deterministic wall/monotonic
+  // clock. The image is reviewed at age14800ms; passive connection costs600ms.
+  const {createBrowserNativeInput} = require('../lib/browser-native-input.js');
+  let clock = 1000, mono = 0, reviewedAt, down = 0, finished = 0, arms = 0;
+  const instance = {}, memory = {buffer:new ArrayBuffer(4096)}, module = {};
+  const win = {visible:true,wasm:instance,processId:7};
+  const manager = {options:{memory,module},worker:{},ports:new Map()};
+  const endpoint = {id:1,manager,options:{api:'glide'},closed:false}; manager.ports.set(1,endpoint);
+  const bridge = {api:'glide',endpoint,device:{worker:true},workerEpoch:1,presenter:{win,layer:{canvas:{}}}};
+  const renderer = {canvas:{},windows:{10:win},inputQueue:[],handleKeyDown(code) { this.inputQueue.push({hwnd:10,msg:0x100,wParam:code,lParam:1}); }};
+  const wine = {instance,memory,_wasmModule:module,_processObject:{},running:true,guestWorker:{link:{}},renderer,processId:7,_renderWorkerManager:manager,hostCtx:{glideBridge:bridge}};
+  const g = createBrowserNativeInput(wine,{now:()=>clock,monotonic:()=>mono,trusted:()=>true});
+  const scene = [1,7,10,10,0,0,1,0,1,0];
+  const observe = () => g.withActor(0,'check_input',()=>g.observe(scene)); observe();
+  const owner = g.bind().owner;
+  const finish = async () => { finished++; return {actualWait:true}; };
+  const prepare = async () => { clock += 600; mono += 600; return {
+    async arm() { arms++; return {fallback:clock+5000,schedule(){},finish}; }, finish
+  }; };
+  const options = {now:()=>clock,holdMs:1200,
+    async validate() { assert(clock-reviewedAt<15000); },
+    async down() {
+      observe();
+      if (fault==='owner') win.processId++;
+      if (fault==='lease') bridge.workerEpoch++;
+      if (fault==='stale') reviewedAt = clock-15001;
+      if (fault==='producer') { clock+=251; mono+=251; }
+      if (fault==='focus') g.withActor(0,'check_input',()=>g.observe([1,7,10,0,0,0,1,0,0,0]));
+      const ticket = g.prepare({owner,nonce:'boundary',code:38,reviewed:true,reviewedAt,imageSHA256:'a'.repeat(64),mode:'game'});
+      assert.equal(ticket.state,'PREPARED'); down++;
+      renderer.handleKeyDown(38); const event=renderer.inputQueue.shift();
+      const token=g.withActor(0,'check_input',()=>g.dequeued(event)); assert(token>0);
+      const d=new DataView(memory.buffer); [10,0x100,38,1].forEach((n,i)=>d.setUint32(32+i*4,n,true));
+      if (fault==='intent') { clock+=501; mono+=501; }
+      assert.equal(g.withActor(0,'input_consumed',()=>g.consumed(token,1,32,2,1,[...scene,32])),1);
+    }};
+  let error;
+  try {
+    if (oldOrder) {
+      reviewedAt=clock; clock+=14800; mono+=14800;
+      await deliver({...options,arm:async()=> (await prepare()).arm()});
+    } else {
+      const delivery=await prepareDelivery({prepare,now:()=>clock});
+      reviewedAt=clock; clock+=14800; mono+=14800;
+      await delivery.deliver(options);
+      await assert.rejects(delivery.deliver(options), /already used/);
+    }
+  } catch(e) { error=String(e); }
+  return {oldOrder,fault,error,down,finished,arms};
+}
+
+async function releaseProtocol() {
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process');
+  const http=require('node:http'),crypto=require('node:crypto');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'n3-release-'));
+  const owner={name:'nfs3_demo'};
+  for(const k of [...require('../tools/blood2-current-browser.cjs').CORE_FIELDS,'renderEndpoint','renderEndpointObject','renderWorkerObject','renderApi','renderBridgeObject','renderGeneration']) owner[k]='fixed-'+k;
+  const server=http.createServer();server.listen(0,'127.0.0.1');
+  await new Promise(r=>server.once('listening',r));
+  let up=0,liveOwner=owner;
+  const sockets=new Set();
+  server.on('upgrade',(req,socket)=>{
+    sockets.add(socket);socket.on('close',()=>sockets.delete(socket));let buffer=Buffer.alloc(0);
+    const accept=crypto.createHash('sha1').update(req.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: '+accept+'\r\n\r\n');
+    socket.on('data',chunk=>{buffer=Buffer.concat([buffer,chunk]);while(buffer.length>=2){
+      const opcode=buffer[0]&15;let size=buffer[1]&127,offset=2;
+      if(size===126){if(buffer.length<4)return;size=buffer.readUInt16BE(2);offset=4;}
+      assert(size<65536);if(buffer.length<offset+4+size)return;
+      const mask=buffer.subarray(offset,offset+4);offset+=4;const b=Buffer.from(buffer.subarray(offset,offset+size));
+      for(let i=0;i<b.length;i++)b[i]^=mask[i%4];buffer=buffer.subarray(offset+size);
+      if(opcode===8){socket.end(Buffer.from([0x88,0]));continue;}
+      const v=JSON.parse(b);let result={};
+    if(v.method==='Target.attachToTarget')result={sessionId:'fixed'};
+    else if(v.method==='Runtime.evaluate')result={result:{value:v.params.expression.startsWith('runningApps[0].wine.renderer.peekKeyDownState(')?0:{apps:[{...liveOwner,running:true,stopped:false}]}}};
+    else if(v.method==='Input.dispatchKeyEvent'){assert.equal(v.params.type,'keyUp');up++;}
+      const payload=Buffer.from(JSON.stringify({id:v.id,result})),head=Buffer.alloc(payload.length<126?2:4);head[0]=0x81;
+      if(payload.length<126)head[1]=payload.length;else{head[1]=126;head.writeUInt16BE(payload.length,2);}
+      socket.write(Buffer.concat([head,payload]));
+    }});
+  });
+  try {
+    for(const name of ['passive','scheduled','controller-loss','wrong-owner','lease-change']) {
+      const arm=name!=='passive',file=path.join(dir,name+'.json'),before=up;liveOwner=owner;
+      const s=fs.readFileSync('/proc/'+process.pid+'/stat','utf8');
+      fs.writeFileSync(file,JSON.stringify({name,pid:process.pid,startToken:s.slice(s.lastIndexOf(')')+2).split(' ')[19],url:'ws://127.0.0.1:'+server.address().port,targetId:'fixed',owner,keys:['ArrowUp']}));
+      const child=cp.spawn(process.execPath,[path.resolve(__dirname,'../tools/nfs3-independent-release.cjs'),dir,file],{stdio:['pipe','pipe','pipe']});
+      let stdout='',stderr='',lines=[],waiting,closed=false;
+      child.stdout.on('data',b=>{stdout+=b;let i;while((i=stdout.indexOf('\n'))>=0){lines.push(JSON.parse(stdout.slice(0,i)));stdout=stdout.slice(i+1);waiting?.();}});
+      child.stderr.on('data',b=>stderr+=b);
+      const timer=setTimeout(()=>child.kill('SIGKILL'),6000);
+      const wait=new Promise(r=>child.once('close',(code,signal)=>{closed=true;waiting?.();r({code,signal,stdoutEOF:child.stdout.readableEnded,stderrEOF:child.stderr.readableEnded});}));
+      const next=async()=>{while(!lines.length){assert(!closed,'release child closed: '+stderr);await new Promise(r=>waiting=r);}waiting=null;return lines.shift();};
+      assert((await next()).prepared); assert.equal(up,before,'passive preparation sends no input');
+      if(arm){child.stdin.write('{"arm":true}\n');const receipt=await next();assert(receipt.armed);
+        if(name==='wrong-owner')liveOwner={...owner,processObject:'replaced'};
+        if(name==='lease-change')liveOwner={...owner,renderGeneration:'replaced'};
+        if(name==='controller-loss')child.stdin.end();else child.stdin.write(JSON.stringify({at:receipt.at+100})+'\n');}
+      else child.stdin.write('{"finish":true}\n');
+      const refused=['wrong-owner','lease-change'].includes(name);
+      const joined=await wait; clearTimeout(timer);assert.equal(joined.code,refused?1:0,stderr);assert(joined.stdoutEOF&&joined.stderrEOF);
+      assert.equal(up-before,arm&&!refused?1:0);
+      if(arm&&!refused)assert(JSON.parse(fs.readFileSync(path.join(dir,name+'-up.json'))).physicalUpObserved);
+      if(refused)assert(fs.existsSync(path.join(dir,name+'-release-error.json')));
+    }
+  } finally { for(const s of sockets)s.destroy();await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true}); }
+}
 
 (async () => {
   // The observed old ordering armed a 1750ms UP, then spent >1250ms reading
@@ -36,5 +145,20 @@ const {deliver} = require('../tools/nfs3-current-browser-driving.cjs');
     arm:async()=>({...release(),fallback:clock+100}), down:async()=>{down++;}}), /NOT_SENT/);
   assert.equal(down, 1); assert.equal(finished, 3);
   for (const holdMs of [0,49,1201,NaN,100.5]) await assert.rejects(deliver({holdMs}));
+  const old=await reviewedBoundary(true),current=await reviewedBoundary();
+  assert(old.error&&old.down===0&&old.finished===1,JSON.stringify(old));
+  assert(!current.error&&current.down===1&&current.finished===1,JSON.stringify(current));
+  const negatives=[];
+  for(const fault of ['stale','owner','lease','producer','focus','intent']) {
+    const r=await reviewedBoundary(false,fault);negatives.push(r);
+    assert(r.error&&r.finished===1,JSON.stringify(r));
+    assert.equal(r.down,fault==='intent'?1:0,JSON.stringify(r));
+  }
+  let cancelled=0;
+  const passive=await prepareDelivery({prepare:async()=>({arm(){throw Error('must not arm');},finish:async()=>cancelled++})});
+  await assert.rejects(passive.deliver({validate:async()=>{throw Error('wrong owner');},down:async()=>{}}),/wrong owner/);
+  assert.equal(cancelled,1);
+  await releaseProtocol();
+  console.log(JSON.stringify({oldFAIL:old,newPASS:current,negatives,passiveCancelActualWait:true,independentChildProtocol:true}));
   console.log('PASS observed old no-DOWN failure; validation before independent arm preserves 700ms hold; owner replacement, UNKNOWN release wait and finite refusal');
 })().catch(e=>{console.error(e);process.exitCode=1;});
