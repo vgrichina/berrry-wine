@@ -119,13 +119,13 @@ the run ends reports the last reason.
 | child process live; other processes on the desktop; cross-process COM or messages | a process tree is out of scope |
 | WebGL GPU stream executor | the S10 texture re-upload is not built |
 | render-Worker GPU route; GPU stream dump tee | a live Worker or file |
-| a live AudioContext; DirectSound notify pump; MCI timers | browser audio nodes and wall timers |
+| a live AudioContext; DirectSound notify pump; an MCI wall timer | browser audio nodes and wall timers. Headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump) and hold no timer |
 | a parked lazy file read (IO_WAIT); a resumable read; a directory change notification | an async host read |
 | virtual LAN wire attached | the room peers are outside the snapshot |
 | `--real-ticks` | the clock is wall time |
 | guarded input ticket pending | it has a wall deadline |
 | `--control` session | snapshot through `--snapshot-save` only |
-| DrawAnimatedRects animation, touch hold timer, DirectDraw frame layer | wall-clock timers or live layers |
+| DrawAnimatedRects animation; a GPU frame layer on a window | a wall-clock animation; GPU-resident pixels (S10). A software DirectDraw frame layer is saved as pixels, and a button/hover hold is guest-clock data (a headless host arms no wake timer for it) |
 
 ## VERIFY
 
@@ -142,6 +142,12 @@ It compares these between A and C:
 - the final PNG.
 
 It also requires `save(load(S)) == S` chunk for chunk.
+
+Only guest-caused import crossings count: those with the guest `run` export
+on the JS stack. The host also calls exports on its own schedule (the
+compositor reads window origins, input maps points, the desktop publishes
+rows), and a restored run repaints on its own schedule; those crossings are
+host presentation. Memory and part digests still cover what they write.
 
 The compare point N+k need not be quiet, only encodable. When a part cannot
 be digested there (heroes3 attaches a DirectDraw frame layer between N and
@@ -204,6 +210,15 @@ There are two tools:
 The first move is `tools/state-moves/clipboard.json`. It fixed duplicate
 `RegisterClipboardFormat` ids across threads; the regression test is
 `test/test-threads-shared-counter.js`.
+
+The second is `tools/state-moves/help.json` (`$HELP_STATE`, 48 bytes).
+`$help_scroll_y`, `$help_back_count` and `$help_client_width` first got one
+writer each (`$help_set_*`, 29 sites). The move takes the help globals whose
+policy is settled: scroll_y, back_count, session_owner, vfs_root, vfs_token
+and macro_owner_root as `owner` (atomic load/store), kw_fail_a/b as `local`.
+`$help_client_width` stays a global because its initializer is 400. The other
+~285 help globals are tagged `review` by the census (reachable from guest
+threads through the dispatch table) and stay globals until each is tagged.
 
 ## Corpus results (2026-11-30)
 
