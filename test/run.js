@@ -798,6 +798,10 @@ const SPIN_WORK_MAX = parseInt(getArg('spin-work-max', ''), 10);
 // requires unchanged between reads (bit0 EBX, bit1 EBP, bit2 ESI, bit3 EDI;
 // default 15). 0 drops the per-object false-positive guard (the A/B arm).
 const SPIN_REGS_CHECK = parseInt(getArg('spin-regs-check', ''), 10);
+// --peek-spin-stack-bytes=N: how many bytes above ESP an empty PeekMessage
+// requires unchanged since the previous one to count toward a park (default
+// 256; 0 drops the check, the A/B arm -- see $peek_spin_stack_bytes).
+const PEEK_SPIN_STACK_BYTES = parseInt(getArg('peek-spin-stack-bytes', ''), 10);
 // --virtual-alloc-top=0xADDR: start of the top-down VirtualAlloc arena (an
 // app's virtualAllocTop; see lib/process-boot.js applyVirtualAllocTop).
 const VIRTUAL_ALLOC_TOP_ARG = getArg('virtual-alloc-top', null);
@@ -6181,6 +6185,7 @@ async function main() {
   if (CS_STEAL_AFTER) await mainOwner.optionalCall('set_cs_steal_after', CS_STEAL_AFTER);
   if (Number.isFinite(SPIN_WORK_MAX)) inheritWasm('set_spin_work_max', SPIN_WORK_MAX);
   if (Number.isFinite(SPIN_REGS_CHECK)) inheritWasm('set_spin_regs_check', SPIN_REGS_CHECK);
+  if (Number.isFinite(PEEK_SPIN_STACK_BYTES)) inheritWasm('set_peek_spin_stack_bytes', PEEK_SPIN_STACK_BYTES);
   applyExeCompatibilityPatches(path.basename(EXE_PATH), instance.exports, memory.buffer);
   // Screen-size-driven defaults from the same table (lib/app-profiles.js
   // LAUNCH_PREFS) — the CLI's screen is whatever --screen= asked for, so a
@@ -7290,6 +7295,7 @@ async function main() {
   else if (Number.isFinite(SPIN_PARK_K)) await mainOwner.optionalCall('set_spin_park_k', SPIN_PARK_K);
   if (Number.isFinite(SPIN_WORK_MAX)) await mainOwner.optionalCall('set_spin_work_max', SPIN_WORK_MAX);
   if (Number.isFinite(SPIN_REGS_CHECK)) await mainOwner.optionalCall('set_spin_regs_check', SPIN_REGS_CHECK);
+  if (Number.isFinite(PEEK_SPIN_STACK_BYTES)) await mainOwner.optionalCall('set_peek_spin_stack_bytes', PEEK_SPIN_STACK_BYTES);
   if (TRACE_FPU) await mainOwner.optionalCall('set_fpu_trace', 1);
   if (TRACE_CODE_WRITES) await mainOwner.optionalCall('set_code_write_trace', TRACE_CODE_WRITES_ALL ? 2 : 1);
   const dumpCallstack = (label, e) => {

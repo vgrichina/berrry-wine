@@ -321,6 +321,71 @@ async function main() {
   check('no peek trips in a pump that does work',
     (e.get_peek_spin_parks() >>> 0) === 0, `${e.get_peek_spin_parks() >>> 0} trips`);
 
+  // Guest work between two empty peeks with no API call in it. Civilization II
+  // MGE's "Building World" calls a helper that peeks only for MM_WOM_DONE
+  // (PeekMessageA(0, 957, 957, PM_REMOVE), return 0x55b6c7) between chunks
+  // of world generation; nothing else crosses the API boundary, so before the
+  // work check every 8th peek parked and the world was never built.
+  e.test_spin_reset();
+  let peekParkedWithWork = false;
+  for (let i = 0; i < K * 4; i++) {
+    if ((e.test_peek_spin_once(MSG) >>> 0) & PARKED) peekParkedWithWork = true;
+    e.test_spin_retire_blocks(WORK_MAX + 1);
+  }
+  check('guest work above the threshold between empty peeks never parks', !peekParkedWithWork);
+  check('no peek trips when the guest retires blocks between peeks',
+    (e.get_peek_spin_parks() >>> 0) === 0, `${e.get_peek_spin_parks() >>> 0} trips`);
+  e.test_spin_reset();
+  let peekParkedSmallBody = -1;
+  for (let i = 1; i <= K; i++) {
+    e.test_spin_retire_blocks(WORK_MAX);
+    if ((e.test_peek_spin_once(MSG) >>> 0) & PARKED) { peekParkedSmallBody = i; break; }
+  }
+  check(`a peek loop body of ${WORK_MAX} blocks still parks at the ${K}th peek`,
+    peekParkedSmallBody === K, `parked at ${peekParkedSmallBody}`);
+
+  // The Civ II loop itself is SHORT: ~a dozen blocks per pump, inside the
+  // work threshold. What gives it away is its frame: it advances two
+  // pointers in its locals ([ebp-0x24], [ebp-0x34], ~0xC0 above the peek's
+  // ESP) before every pump. A loop that only waits for the message does not.
+  const STACK_BYTES = e.get_peek_spin_stack_bytes() >>> 0;
+  check('the peek stack check is on by default', STACK_BYTES >= 0x100, `bytes=${STACK_BYTES}`);
+  // The harness thread starts with ESP 0; put the peek frame on the real
+  // guest stack (the ESP Civ II peeks from) so its callers' frames are memory.
+  const savedEsp = e.get_esp() >>> 0;
+  e.set_esp(0x074fe650);
+  const local = (e.get_esp() >>> 0) + 0xC0;
+  const savedLocal = e.guest_read32(local) >>> 0;
+  e.test_spin_reset();
+  let peekParkedWithLocals = false;
+  for (let i = 0; i < K * 4; i++) {
+    e.guest_write32(local, 0x1000 + 6 * i);
+    if ((e.test_peek_spin_once(MSG) >>> 0) & PARKED) peekParkedWithLocals = true;
+  }
+  check('the frame local is real guest memory', (e.guest_read32(local) >>> 0) === 0x1000 + 6 * (K * 4 - 1));
+  check('a pump whose caller advances its locals between peeks never parks', !peekParkedWithLocals);
+  e.test_spin_reset();
+  let peekParkedStillLocals = -1;
+  for (let i = 1; i <= K; i++) {
+    e.guest_write32(local, 0x1234);
+    if ((e.test_peek_spin_once(MSG) >>> 0) & PARKED) { peekParkedStillLocals = i; break; }
+  }
+  check(`rewriting the same local value still parks at the ${K}th peek`,
+    peekParkedStillLocals === K, `parked at ${peekParkedStillLocals}`);
+  e.set_peek_spin_stack_bytes(0);
+  e.test_spin_reset();
+  let peekParkedCheckOff = -1;
+  for (let i = 1; i <= K; i++) {
+    e.guest_write32(local, 0x2000 + i);
+    if ((e.test_peek_spin_once(MSG) >>> 0) & PARKED) { peekParkedCheckOff = i; break; }
+  }
+  check('stack bytes 0 removes the stack check', peekParkedCheckOff === K,
+    `parked at ${peekParkedCheckOff}`);
+  e.set_peek_spin_stack_bytes(STACK_BYTES);
+  e.guest_write32(local, savedLocal);
+  e.set_esp(savedEsp);
+  e.test_spin_reset();
+
   e.test_spin_reset();
   e.set_spin_park_k(0);
   let peekParkedWhenOff = false;

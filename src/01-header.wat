@@ -3601,6 +3601,16 @@
   (global $peek_spin_seq (mut i32) (i32.const 0))
   (global $peek_spin_ret (mut i32) (i32.const 0))
   (global $peek_spin_esp (mut i32) (i32.const 0))
+  ;; $blocks_now at the previous empty peek: the work condition of the clock
+  ;; detector ($spin_work_max), applied to the peek twin as well.
+  (global $peek_spin_blk (mut i32) (i32.const 0))
+  ;; Fingerprint of the guest stack above the peek's frame at the previous
+  ;; empty peek ($peek_spin_stack_hash). A loop that only waits for a message
+  ;; leaves its frames alone; a loop that pumps between units of real work
+  ;; advances locals there. $peek_spin_stack_bytes is how much is hashed;
+  ;; 0 disables the check.
+  (global $peek_spin_stack (mut i32) (i32.const 0))
+  (global $peek_spin_stack_bytes (mut i32) (i32.const 256))
   (global $peek_spin_parks (mut i32) (i32.const 0))
   ;; Parameters published when SendMessage parks on an HWND owned by another
   ;; guest thread.  They are per-instance because only that sender consumes

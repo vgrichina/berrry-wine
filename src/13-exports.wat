@@ -2735,6 +2735,11 @@
   (func (export "set_spin_work_max") (param $n i32)
     (global.set $spin_work_max (local.get $n)))
   (func (export "get_spin_work_max") (result i32) (global.get $spin_work_max))
+  ;; Bytes of guest stack the empty-peek detector requires unchanged between
+  ;; two peeks (see $peek_spin_stack_bytes in 01-header.wat); 0 = no check.
+  (func (export "set_peek_spin_stack_bytes") (param $n i32)
+    (global.set $peek_spin_stack_bytes (local.get $n)))
+  (func (export "get_peek_spin_stack_bytes") (result i32) (global.get $peek_spin_stack_bytes))
   ;; Mask of callee-saved registers that must match between two reads of one
   ;; context (see $spin_regs_check in 01-header.wat): bit0 EBX, bit1 EBP,
   ;; bit2 ESI, bit3 EDI; 15 is the default and 0 the A/B arm without it.
@@ -2793,6 +2798,8 @@
     (global.set $clock_spin_parks (i32.const 0))
     (global.set $peek_spin_count (i32.const 0))
     (global.set $peek_spin_seq (i32.const 0))
+    (global.set $peek_spin_blk (call $blocks_now))
+    (global.set $peek_spin_stack (call $peek_spin_stack_hash))
     (global.set $peek_spin_ret (i32.const 0))
     (global.set $peek_spin_esp (i32.const 0))
     (global.set $peek_spin_parks (i32.const 0)))

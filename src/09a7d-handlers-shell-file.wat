@@ -627,12 +627,38 @@
   ;; is API calls. Only a pump with nothing at all between two empty peeks
   ;; debounces. A successful peek does not call this, and leaves the sequence
   ;; number two behind, so it resets the run on its own.
+  ;;
+  ;; Adjacency is not enough on its own: guest work with no API call in it is
+  ;; invisible to it. Civilization II MGE builds its world in a loop that
+  ;; calls PeekMessageA(0, 957, 957, PM_REMOVE) between chunks of generation
+  ;; (it only drains MM_WOM_DONE), so every 8th peek parked and "Building
+  ;; World" never finished. Two conditions separate that from a wait:
+  ;;   * the clock detector's work condition: at most $spin_work_max blocks
+  ;;     ran since the previous peek (0 = no check);
+  ;;   * the guest stack above the frame is unchanged since the previous peek
+  ;;     ($peek_spin_stack_hash). Civ II's per-element loop (0x48a5ff) runs
+  ;;     only ~a dozen blocks per pump, inside any sane block threshold, but
+  ;;     it advances two pointers in its frame ([ebp-0x24], [ebp-0x34]) every
+  ;;     time. A loop that only waits for a message writes nothing there.
   (func $peek_spin_step (result i32)
-    (local $ret i32)
+    (local $ret i32) (local $blk i32) (local $idle i32) (local $stk i32)
     (local.set $ret (call $spin_call_site))
+    (local.set $blk (call $blocks_now))
+    (local.set $idle
+      (i32.or (i32.eqz (global.get $spin_work_max))
+        (i32.le_u (i32.sub (local.get $blk) (global.get $peek_spin_blk))
+                  (global.get $spin_work_max))))
+    (global.set $peek_spin_blk (local.get $blk))
+    (local.set $stk (call $peek_spin_stack_hash))
+    (local.set $idle (i32.and (local.get $idle)
+      (i32.or (i32.eqz (global.get $peek_spin_stack_bytes))
+        (i32.eq (local.get $stk) (global.get $peek_spin_stack)))))
+    (global.set $peek_spin_stack (local.get $stk))
     (if (i32.and
-          (i32.eq (global.get $spin_dispatch_seq)
-                  (i32.add (global.get $peek_spin_seq) (i32.const 1)))
+          (i32.and
+            (i32.eq (global.get $spin_dispatch_seq)
+                    (i32.add (global.get $peek_spin_seq) (i32.const 1)))
+            (local.get $idle))
           (i32.and
             (i32.eq (local.get $ret) (global.get $peek_spin_ret))
             (i32.eq (i32.load offset=16 (global.get $reg_base)) (global.get $peek_spin_esp))))
@@ -647,6 +673,24 @@
         (i32.ne (global.get $spin_park_k) (i32.const 0))
         (i32.ge_u (global.get $peek_spin_count) (global.get $spin_park_k)))
       (call $spin_park_reaches_host)))
+
+  ;; FNV-1a over the dwords at [ESP, ESP + $peek_spin_stack_bytes): the
+  ;; peek's own frame (return address and the five arguments) and the
+  ;; frames of its callers. Reads go through $gl32, so a span that runs off
+  ;; the mapped stack reads the NULL sentinel rather than trapping.
+  (func $peek_spin_stack_hash (result i32)
+    (local $p i32) (local $end i32) (local $h i32)
+    (local.set $p (i32.load offset=16 (global.get $reg_base)))
+    (local.set $end (i32.add (local.get $p) (global.get $peek_spin_stack_bytes)))
+    (local.set $h (i32.const 0x811c9dc5))
+    (block $done
+      (loop $next
+        (br_if $done (i32.ge_u (local.get $p) (local.get $end)))
+        (local.set $h (i32.mul (i32.xor (local.get $h) (call $gl32 (local.get $p)))
+                               (i32.const 0x01000193)))
+        (local.set $p (i32.add (local.get $p) (i32.const 4)))
+        (br $next)))
+    (local.get $h))
 
   (func $peek_spin_arm
     (global.set $peek_spin_parks (i32.add (global.get $peek_spin_parks) (i32.const 1)))
