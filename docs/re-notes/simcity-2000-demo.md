@@ -471,3 +471,20 @@ recorded at the default 32px zoom instead of the whole-map view.
 Before run: scratch/runs/20261009T0010Z-simcity-truecolor-before. Final run: scratch/runs/20261009T0048Z-simcity-indexed-desktop. Original fixture, fresh Chrome151 on isolated bx_jhtwtuhf, ordinary Load Demo City and centering click; no guest memory writes. Warning absent, simulation advances and viewport responds. Over34.55seconds,31 physical palette entries changed and4116/20000 water-crop pixels changed. All seven live windows use8-bit backing. Reviewed launcher, city and budget-dialog screenshots are in the run.
 
 Canonical build and indexed-desktop, palette and window-surface regressions pass. Tested module SHA256: 7c0734dbc1670ea141e8e90f0fc5422be061848cd434c84f03d281b609a26b9e. Source pins and original fixture are preserved with the captures. Browser exited cleanly and boat stopped. FPS/audio were not measured; foreground/background palette arbitration and depth-only ChangeDisplaySettings remain outside this change.
+
+## Load menu mouse capture (2026-11-30)
+
+Ordinary Load Demo City presses were blocked by stale capture on the disabled
+main window (`0x10001`), before renderer hit testing could reach the menu.
+Mouse-move and mouse-up still arrived at the owner, while Enter loaded the city.
+This was USER behavior, not CLI scheduling: EnableWindow(FALSE) omitted
+WM_CANCELMODE, and DefWindowProc omitted that message's capture release. Both
+are now implemented; sending the notification alone left the failure intact.
+
+Evidence: `scratch/runs/20261130-simcity-mouse-load/`. The strengthened original
+`test/test-simcity2000-gameplay.js` fails against the pre-fix USER code with
+capture still on the main window. On the fix it observes the native Load Demo
+City button pressed by DOWN and released by UP, loads DEMOCITY, and rotates
+37.4% of the map's palette indices (animation alone changes no indices).
+`test/test-enable-window.js` covers synchronous cancellation before WM_ENABLE,
+repeated disable, and default capture release without releasing another window.

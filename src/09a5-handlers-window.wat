@@ -7499,6 +7499,16 @@
   ;; 78: DefWindowProcA
   (func $handle_DefWindowProcA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $text_wa i32) (local $text_len i32)
+    ;; WM_CANCELMODE releases this window's capture. Do not release capture
+    ;; transferred to another window by an application callback.
+    (if (i32.eq (local.get $arg1) (i32.const 0x001F))
+      (then
+        (if (i32.eq (call $capture_current_thread) (local.get $arg0))
+          (then (drop (call $capture_replace (i32.const 0)))))
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))
     ;; WM_NOTIFYFORMAT NF_QUERY: the Windows95 SDK specifies NFR_ANSI for
     ;; an ANSI parent. Keep native controls, Unicode windows and NF_REQUERY
     ;; on their existing paths (DefDlgProcW also reaches this handler).

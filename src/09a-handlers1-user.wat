@@ -1489,6 +1489,13 @@
       (i32.ne
         (i32.and (local.get $style) (i32.const 0x08000000))
         (i32.const 0)))
+    ;; Disabling cancels the target's modal input state before WM_ENABLE.
+    ;; MFC's modeless modal loops depend on this to release owner capture;
+    ;; otherwise every press remains aimed at the now-disabled owner.
+    (if (i32.eqz (local.get $arg1))
+      (then
+        (drop (call $wnd_send_message
+          (local.get $arg0) (i32.const 0x001F) (i32.const 0) (i32.const 0)))))
     (if (local.get $arg1)
       (then
         (local.set $new_style

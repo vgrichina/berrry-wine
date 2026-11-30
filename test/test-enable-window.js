@@ -6,9 +6,21 @@
 // corresponding re-enable. DestroyWindow itself must not guess from ownership.
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { bootRenderHarness } = require('./render-helper');
 
 const extraWat = String.raw`
+  (func (export "test_capture") (param $h i32)
+    (drop (call $capture_replace (local.get $h))))
+  (func (export "test_proc") (param $h i32) (param $proc i32)
+    (call $wnd_table_set (local.get $h) (local.get $proc)))
+  (func (export "test_cancel_default") (param $h i32)
+    (local $esp i32)
+    (local.set $esp (i32.load offset=16 (global.get $reg_base)))
+    (call $handle_DefWindowProcA (local.get $h) (i32.const 0x1f)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base) (local.get $esp)))
   (func (export "test_clear_damage") (param $h i32)
     (call $update_clear_hwnd (local.get $h))
     (call $paint_flag_clear_hwnd (local.get $h)))
@@ -45,7 +57,7 @@ const extraWat = String.raw`
 `;
 
 (async () => {
-  const { exports: e } = await bootRenderHarness({ extraWat, fonts: 'none' });
+  const { exports: e, memory } = await bootRenderHarness({ extraWat, fonts: 'none' });
   const owner = e.test_create_dialog(0) >>> 0;
 
   assert.strictEqual(e.test_call_EnableWindow(owner, 0), 0,
@@ -79,6 +91,42 @@ const extraWat = String.raw`
     'owned modeless dialog is destroyed');
   assert(e.wnd_get_style_export(owner) & 0x08000000,
     'destroying an owned dialog does not override an application-disabled owner');
+
+  // Record real synchronous guest callbacks, including repeated disables.
+  const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
+  new Uint8Array(memory.buffer).set(fixture, e.get_staging());
+  assert(e.load_pe(fixture.length));
+  e.init_dx_com_thunks();
+  const wa = p => (p - e.get_image_base() + e.get_guest_base()) >>> 0;
+  const log = e.guest_alloc(256) >>> 0, proc = e.guest_alloc(128) >>> 0;
+  const u32 = v => [v, v >>> 8, v >>> 16, v >>> 24].map(b => b & 255);
+  // mov ecx,[count]; mov eax,[esp+8]; mov [log+4+ecx*4],eax;
+  // inc ecx; mov [count],ecx; xor eax,eax; ret 16
+  new Uint8Array(memory.buffer).set(Uint8Array.from([
+    0x8b, 0x0d, ...u32(log), 0x8b, 0x44, 0x24, 8,
+    0x89, 0x04, 0x8d, ...u32(log + 4), 0x41,
+    0x89, 0x0d, ...u32(log), 0x31, 0xc0, 0xc2, 16, 0,
+  ]), wa(proc));
+  const target = e.test_create_dialog(0) >>> 0;
+  e.test_proc(target, proc);
+  const view = new DataView(memory.buffer);
+  const messages = () => Array.from({length: view.getUint32(wa(log), true)},
+    (_, i) => view.getUint32(wa(log + 4 + i * 4), true));
+  e.test_call_EnableWindow(target, 0);
+  assert.deepStrictEqual(messages(), [0x1f, 0x0a], 'cancel precedes disable notification');
+  e.test_call_EnableWindow(target, 0);
+  assert.deepStrictEqual(messages(), [0x1f, 0x0a, 0x1f], 'repeated disable still cancels modes');
+  e.test_call_EnableWindow(target, 1);
+  assert.deepStrictEqual(messages(), [0x1f, 0x0a, 0x1f, 0x0a], 'enable does not cancel modes');
+
+  e.test_capture(target);
+  e.test_cancel_default(owner);
+  assert.strictEqual(e.get_authoritative_capture_hwnd() >>> 0, target,
+    'default cancel on another window preserves capture');
+  e.test_cancel_default(target);
+  assert.strictEqual(e.get_authoritative_capture_hwnd(), 0,
+    'default cancel releases target capture synchronously');
+  assert.strictEqual(messages().at(-1), 0x215, 'release notifies the old capture owner');
 
   console.log('PASS  EnableWindow reports prior disabled state without owner heuristics');
 })().catch(error => {

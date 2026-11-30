@@ -68,7 +68,25 @@ const indexProbe = save => `(() => {
   { cwd: ROOT, idPrefix: 'sc2k-' });
   let anim, rotate, ticksAtFrom, ticksAtTo;
   try {
-    await s.step(1900);
+    await s.step(701); // scheduled DOWN has run; UP remains at batch 720
+    const down = await s.send({ action: 'eval', code: `(() => {
+      const h = exports.get_authoritative_capture_hwnd() >>> 0;
+      globalThis.__sc2kLoadButton = h;
+      return { hwnd: h, controlClass: exports.ctrl_get_class(h),
+        pressed: !!(exports.button_get_flags(h) & 1),
+        city: Object.values(renderer.windows).some(w => /<DEMOCITY>/.test(w.title || '')) };
+    })()` });
+    assert(down.hwnd && down.controlClass === 1 && down.pressed && !down.city,
+      `Load Demo City did not receive its mouse DOWN: ${JSON.stringify(down)}`);
+    await s.step(20); // scheduled UP has run
+    const up = await s.send({ action: 'eval', code: `({
+      capture: exports.get_authoritative_capture_hwnd() >>> 0,
+      pressed: !!(exports.button_get_flags(globalThis.__sc2kLoadButton) & 1)
+    })` });
+    assert(!up.pressed && up.capture !== down.hwnd,
+      `Load Demo City did not release on mouse UP: ${JSON.stringify(up)}`);
+    console.log(`PASS  ordinary mouse DOWN presses Load Demo City (hwnd=0x${down.hwnd.toString(16)}); UP releases it`);
+    await s.step(1179);
     const first = await s.send({ action: 'eval', code: indexProbe(true) });
     assert(first && first.saved, `the demo city never loaded: ${JSON.stringify(first)}`);
     await s.send({ action: 'png', path: shot('city-a') });
