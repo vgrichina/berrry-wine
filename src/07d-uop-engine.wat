@@ -1458,7 +1458,10 @@
     (call $uop_sse_mem (i32.load offset=4 (local.get $pc)) (i32.shr_u (local.get $sc) (i32.const 8)) (local.get $ga))
     (i32.add (local.get $pc) (i32.const 32)))
 
-  (global $uop_io_kind   (mut i32) (i32.const 0)) ;; 0 exited, 1 service op at pc, 2 window miss
+  ;; bit (op - 111) set: a service op $uop_cold_op runs (111 112 122-126
+  ;; 128 129 132 141)
+  (defmacro (uop-cold-ops) (i32.const 0x4026F803))
+  (global $uop_io_kind   (mut i32) (i32.const 0)) ;; 0 exited, 1 service op at pc, 2 window miss, 3 EXITR's chain
   (global $uop_io_budget (mut i32) (i32.const 0))
   (global $uop_io_ga     (mut i32) (i32.const 0))
   (global $uop_io_w      (mut i32) (i32.const 0))
@@ -1469,8 +1472,23 @@
       (local.set $pc (call $uop_fast (local.get $pc) (local.get $budget)))
       (local.set $budget (global.get $uop_io_budget))
       (if (i32.eqz (global.get $uop_io_kind)) (then (return (local.get $budget))))
-      (global.set $uop_opt_svc (i32.add (global.get $uop_opt_svc) (i32.const 1)))
+      ;; 3: 113 EXITR left with $eip set and a block charged; the program
+      ;; compiled there that its enter op would run ($uop_ret_chain), or out.
+      (if (i32.eq (global.get $uop_io_kind) (i32.const 3))
+        (then
+          (global.set $uop_io_kind (i32.const 0))
+          (local.set $pc (call $uop_ret_chain (global.get $eip)))
+          (if (local.get $pc) (then (br $L)))
+          (return (local.get $budget))))
       (local.set $op (i32.load (local.get $pc)))
+      ;; A $uop_fast arm moved out for its call ($uop_cold_op): not a
+      ;; service exit, so not counted as one.
+      (if (i32.and (i32.eq (global.get $uop_io_kind) (i32.const 1))
+                   (i32.lt_u (i32.sub (local.get $op) (i32.const 111)) (i32.const 31)))
+        (then
+          (if (i32.and (i32.shr_u (uop-cold-ops) (i32.sub (local.get $op) (i32.const 111))) (i32.const 1))
+            (then (local.set $pc (call $uop_cold_op (local.get $pc))) (br $L)))))
+      (global.set $uop_opt_svc (i32.add (global.get $uop_opt_svc) (i32.const 1)))
       (if (i32.eq (global.get $uop_io_kind) (i32.const 2))
         (then
           (if (call $uop_reguard (global.get $uop_io_w) (global.get $uop_io_ga)
@@ -1688,8 +1706,8 @@
     (loop $L
       (block $svc
       (block $miss
-      (block $n142 (block $n141 (block $n140 (block $n139 (block $n138 (block $n137 (block $n136 (block $n135 (block $n134 (block $n133 (block $n132 (block $n131 (block $n130 (block $n129 (block $n128 (block $n127 (block $n126 (block $n125 (block $n124 (block $n123 (block $n122 (block $n121 (block $n120
-      (block $c113 (block $c112 (block $c111 (block $c109 (block $c108
+      (block $n142 (block $n140 (block $n139 (block $n138 (block $n137 (block $n136 (block $n135 (block $n134 (block $n133 (block $n131 (block $n130 (block $n127 (block $n121 (block $n120
+      (block $c113 (block $c112 (block $c109 (block $c108
       (block $c107 (block $c106 (block $xar (block $c105 (block $c104 (block $c103 (block $c102
       (block $c101 (block $c100 (block $c99 (block $c98 (block $c97 (block $c96 (block $c95
       (block $c94 (block $c93 (block $c92 (block $c91
@@ -1726,14 +1744,17 @@
                   $svc $svc $svc $svc $svc $svc
                   ;; 108 SSER, 109 SSEM / 110 SSEMS (one arm)
                   $c108 $c109 $c109
-                  ;; 111 SAHFI
-                  $c111
-                  ;; 112 RETX 113 EXITR
+                  ;; 111 SAHFI: a service op ($uop_run's $uop_cold_op)
+                  $svc
+                  ;; 112 RETX (a service op only while a pending observer
+                  ;; is armed), 113 EXITR
                   $c112 $c113
                   ;; 114-119 not emitted here
                   $c0 $c0 $c0 $c0 $c0 $c0
-                  ;; 120-142 native SSE (--uop-sse-native)
-                  $n120 $n121 $n122 $n123 $n124 $n125 $n126 $n127 $n128 $n129 $n130 $n131 $n132 $n133 $n134 $n135 $n136 $n137 $n138 $n139 $n140 $n141 $n142
+                  ;; 120-142 native SSE (--uop-sse-native). The forms that
+                  ;; need a call (122-126, 128, 129, 132, 141) are service
+                  ;; ops: $uop_run's $uop_cold_op runs the same arm.
+                  $n120 $n121 $svc $svc $svc $svc $svc $n127 $svc $svc $n130 $n131 $svc $n133 $n134 $n135 $n136 $n137 $n138 $n139 $n140 $svc $n142
                   $c0
                   (i32.load (local.get $pc))))
         ;; 0 EXIT eip
@@ -2797,12 +2818,6 @@
         (call $uop_sse_mem (i32.load offset=4 (local.get $pc))
           (i32.shr_u (i32.load offset=16 (local.get $pc)) (i32.const 8)) (local.get $ga))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
-        ;; 111 SAHFI: --uop-opt 0x4000, $th_sahf (handler 212) inline -- SF ZF
-        ;; AF PF CF from AH, every other flag as it was
-        (call $load_eflags (i32.or
-          (i32.and (call $build_eflags) (i32.const 0xFFFFFF2A))
-          (i32.and (i32.shr_u (i32.load (global.get $reg_base)) (i32.const 8)) (i32.const 0xD5))))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 4))) (br $L))
         ;; 112 RETX a imm x s -- --uop-opt 0x800: a RET whose address (a, read
         ;; from [esp]) no call in the program named. What $th_ret does
         ;; besides the pop goes to threaded code at the RET (x, ESP untouched):
@@ -2815,8 +2830,9 @@
                             (i32.or (i32.ne (global.get $cs_enabled) (i32.const 0))
                                     (i32.ne (global.get $callback_feed_enabled) (i32.const 0)))))
           (then (local.set $pc (i32.load offset=12 (local.get $pc))) (br $L)))
-        (if (i32.or (global.get $dao_status) (global.get $pending_armed))
-          (then (call $pending_pop (local.get $v) (i32.load offset=16 (global.get $reg_base)))))
+        ;; an armed pending observer needs $pending_pop (a call): the whole
+        ;; arm runs again in $uop_cold_op, nothing written yet
+        (br_if $svc (i32.or (global.get $dao_status) (global.get $pending_armed)))
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.add (i32.const 4) (i32.load offset=8 (local.get $pc)))))
         (local.set $pc (i32.load offset=16 (local.get $pc)))
@@ -2824,17 +2840,16 @@
         ;; 113 EXITR a -- leave to the address in a as the RET's transfer:
         ;; one block spent, as $branch_end would; none left, and threaded
         ;; code would stop the batch at that address (EXITB's form). With
-        ;; blocks left and a program compiled at that address that its enter
-        ;; op would run ($uop_ret_chain), run it here instead: the same
-        ;; charge, without the round trip through $branch_end and the enter.
+        ;; blocks left, $uop_run (io kind 3) continues in the program
+        ;; compiled at that address that its enter op would run
+        ;; ($uop_ret_chain, a call): the same charge, without the round trip
+        ;; through $branch_end and the enter.
         (global.set $eip (i32.load (i32.load offset=4 (local.get $pc))))
-        (global.set $uop_io_kind (i32.const 0))
         (if (i32.gt_s (local.get $budget) (i32.const 0))
-          (then (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
-                (local.set $t (call $uop_ret_chain (global.get $eip)))
-                (if (local.get $t) (then (local.set $pc (local.get $t)) (br $L)))
-                (global.set $uop_io_budget (local.get $budget)))
-          (else (global.set $uop_bexit (i32.const 1))
+          (then (global.set $uop_io_kind (i32.const 3))
+                (global.set $uop_io_budget (i32.sub (local.get $budget) (i32.const 1))))
+          (else (global.set $uop_io_kind (i32.const 0))
+                (global.set $uop_bexit (i32.const 1))
                 (global.set $uop_io_budget (i32.const 0))))
         (return (local.get $pc)))
         ;; ---- native SSE (07e $uc_ssen_op, --uop-sse-native) ----
@@ -2849,46 +2864,15 @@
         ;; 121 XMOVSS d s: lane 0, the upper 96 bits kept
         (i32.store (ux-xd) (i32.load (ux-xs)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
-        ;; 122 XCVTSS2SD d s: the low qword, the upper kept
-        (i64.store (ux-xd) (call $sse_promote_bits (i32.load (ux-xs))))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
-        ;; 123 XCVTPS2PD d s
-        (v128.store (ux-xd) (call $sse_promote_pair (v128.load (ux-xs))))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
-        ;; 124 XCVTSD2SS d s: lane 0, the upper kept
-        (i32.store (ux-xd) (call $sse_demote_bits (i64.load (ux-xs))))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
-        ;; 125 XCVTPD2PS d s: both lanes read before the write, upper zeroed
-        (local.set $n (i32.load offset=8 (local.get $pc)))
-        (local.set $x (i64.extend_i32_u (call $sse_demote_bits
-          (i64.load (i32.add (global.get $xmm_base) (local.get $n))))))
-        (local.set $x (i64.or (local.get $x) (i64.shl (i64.extend_i32_u (call $sse_demote_bits
-          (i64.load offset=8 (i32.add (global.get $xmm_base) (local.get $n))))) (i64.const 32))))
-        (local.set $n (ux-xd))
-        (i64.store (local.get $n) (local.get $x))
-        (i64.store offset=8 (local.get $n) (i64.const 0))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
-        ;; 126 XSDAR d s k: ADDSD 40 / MULSD 41 / SUBSD 42
-        (call $sse_sd_arith (i32.sub (i32.load offset=12 (local.get $pc)) (i32.const 40)) (ux-xd) (ux-xs))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 16))) (br $L))
         ;; 127 XSSAR d s k: ADDSS 10 / MULSS 11 / DIVSS 13 / SUBSS 14, lane 0
         (local.set $n (ux-xd))
         (ux-ss-arith (i32.load offset=12 (local.get $pc)) (f32.load (ux-xs)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 16))) (br $L))
-        ;; 128 XCOMISS d s: (U)COMISS
-        (call $sse_compare_flags (f32.load (ux-xd)) (f32.load (ux-xs)))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
-        ;; 129 XCOMISD d s: (U)COMISD
-        (call $sse_compare_flags_f64 (f64.load (ux-xd)) (f64.load (ux-xs)))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
         ;; 130 XCVTSI2SS d r: lane 0 from the general register's slot
         (f32.store (ux-xd) (f32.convert_i32_s (i32.load (i32.load offset=8 (local.get $pc)))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
         ;; 131 XCVTSI2SD d r: the low qword
         (f64.store (ux-xd) (f64.convert_i32_s (i32.load (i32.load offset=8 (local.get $pc)))))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
-        ;; 132 XCVTTSS2SI r s: d is the general register's slot
-        (i32.store (i32.load offset=4 (local.get $pc)) (call $sse_cvtt_f32_i32 (f32.load (ux-xs))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
         ;; 133 XLOGIC d s k: XORPS 1 / ANDPS 22 / ANDNPS 23 / ORPS 24
         (local.set $k (i32.load offset=12 (local.get $pc)))
@@ -2939,10 +2923,6 @@
         (ux-ss-arith (i32.and (i32.shr_u (i32.load offset=4 (local.get $pc)) (i32.const 8)) (i32.const 0xFF))
                      (f32.load (ux-wa)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
-        ;; 141 XCVTSS2SDM: CVTSS2SD xmm, m32, the upper qword kept
-        (br_if $svc (ux-ea-miss (i32.const 4)))
-        (i64.store (ux-xm) (call $sse_promote_bits (i32.load (ux-wa))))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 142 XMOVSD d s (sub 37 between registers): the low qword
         (i64.store (ux-xd) (i64.load (ux-xs)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
@@ -2971,6 +2951,88 @@
       (global.set $uop_io_budget (local.get $budget))
       (return (local.get $pc)))
     (unreachable))
+
+  ;; The service ops that are $uop_fast arms in all but the call: 111 SAHFI,
+  ;; 112 RETX with a pending observer armed, and the native SSE forms built
+  ;; on a 06c helper (122-126, 128, 129, 132, 141). $uop_fast is a loop
+  ;; whose every arm is call-free (docs/design/uop-optimizer-pipeline.md
+  ;; §5.4): an arm with a call clobbers the registers the engine keeps its
+  ;; loop state in, and V8 then spends a move on every dispatch of every op
+  ;; (measured: 13 -> 14 insns per dispatch on arm64, +1.4-2.9% host
+  ;; instructions with every opt off). Each arm here is the one that left
+  ;; $uop_fast, unchanged, so the result is the same bit for bit; $uop_run
+  ;; calls it without counting a service exit, as the arm was not one.
+  ;; Returns the next pc. (113 EXITR is $uop_run's, it changes the budget.)
+  (func $uop_cold_op (param $pc i32) (result i32)
+    (local $ga i32) (local $w i32) (local $v i32) (local $n i32) (local $x i64) (local $op i32)
+    (local.set $op (i32.load (local.get $pc)))
+    ;; 111 SAHFI: --uop-opt 0x4000, $th_sahf (handler 212) inline -- SF ZF
+    ;; AF PF CF from AH, every other flag as it was
+    (if (i32.eq (local.get $op) (i32.const 111)) (then
+      (call $load_eflags (i32.or
+        (i32.and (call $build_eflags) (i32.const 0xFFFFFF2A))
+        (i32.and (i32.shr_u (i32.load (global.get $reg_base)) (i32.const 8)) (i32.const 0xD5))))
+      (return (i32.add (local.get $pc) (i32.const 4)))))
+    ;; 112 RETX a imm x s: $uop_fast's arm, with the pending seam
+    (if (i32.eq (local.get $op) (i32.const 112)) (then
+      (local.set $v (i32.load (i32.load offset=4 (local.get $pc))))
+      (if (i32.or (i32.or (i32.eqz (local.get $v)) (i32.ne (global.get $thread_return_slot) (i32.const 0)))
+                  (i32.or (i32.ne (global.get $null_transfer_on) (i32.const 0))
+                          (i32.or (i32.ne (global.get $cs_enabled) (i32.const 0))
+                                  (i32.ne (global.get $callback_feed_enabled) (i32.const 0)))))
+        (then (return (i32.load offset=12 (local.get $pc)))))
+      (if (i32.or (global.get $dao_status) (global.get $pending_armed))
+        (then (call $pending_pop (local.get $v) (i32.load offset=16 (global.get $reg_base)))))
+      (i32.store offset=16 (global.get $reg_base)
+        (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.add (i32.const 4) (i32.load offset=8 (local.get $pc)))))
+      (return (i32.load offset=16 (local.get $pc)))))
+    ;; 122 XCVTSS2SD d s: the low qword, the upper kept
+    (if (i32.eq (local.get $op) (i32.const 122)) (then
+      (i64.store (ux-xd) (call $sse_promote_bits (i32.load (ux-xs))))
+      (return (i32.add (local.get $pc) (i32.const 12)))))
+    ;; 123 XCVTPS2PD d s
+    (if (i32.eq (local.get $op) (i32.const 123)) (then
+      (v128.store (ux-xd) (call $sse_promote_pair (v128.load (ux-xs))))
+      (return (i32.add (local.get $pc) (i32.const 12)))))
+    ;; 124 XCVTSD2SS d s: lane 0, the upper kept
+    (if (i32.eq (local.get $op) (i32.const 124)) (then
+      (i32.store (ux-xd) (call $sse_demote_bits (i64.load (ux-xs))))
+      (return (i32.add (local.get $pc) (i32.const 12)))))
+    ;; 125 XCVTPD2PS d s: both lanes read before the write, upper zeroed
+    (if (i32.eq (local.get $op) (i32.const 125)) (then
+      (local.set $n (i32.load offset=8 (local.get $pc)))
+      (local.set $x (i64.extend_i32_u (call $sse_demote_bits
+        (i64.load (i32.add (global.get $xmm_base) (local.get $n))))))
+      (local.set $x (i64.or (local.get $x) (i64.shl (i64.extend_i32_u (call $sse_demote_bits
+        (i64.load offset=8 (i32.add (global.get $xmm_base) (local.get $n))))) (i64.const 32))))
+      (local.set $n (ux-xd))
+      (i64.store (local.get $n) (local.get $x))
+      (i64.store offset=8 (local.get $n) (i64.const 0))
+      (return (i32.add (local.get $pc) (i32.const 12)))))
+    ;; 126 XSDAR d s k: ADDSD 40 / MULSD 41 / SUBSD 42
+    (if (i32.eq (local.get $op) (i32.const 126)) (then
+      (call $sse_sd_arith (i32.sub (i32.load offset=12 (local.get $pc)) (i32.const 40)) (ux-xd) (ux-xs))
+      (return (i32.add (local.get $pc) (i32.const 16)))))
+    ;; 128 XCOMISS d s: (U)COMISS
+    (if (i32.eq (local.get $op) (i32.const 128)) (then
+      (call $sse_compare_flags (f32.load (ux-xd)) (f32.load (ux-xs)))
+      (return (i32.add (local.get $pc) (i32.const 12)))))
+    ;; 129 XCOMISD d s: (U)COMISD
+    (if (i32.eq (local.get $op) (i32.const 129)) (then
+      (call $sse_compare_flags_f64 (f64.load (ux-xd)) (f64.load (ux-xs)))
+      (return (i32.add (local.get $pc) (i32.const 12)))))
+    ;; 132 XCVTTSS2SI r s: d is the general register's slot
+    (if (i32.eq (local.get $op) (i32.const 132)) (then
+      (i32.store (i32.load offset=4 (local.get $pc)) (call $sse_cvtt_f32_i32 (f32.load (ux-xs))))
+      (return (i32.add (local.get $pc) (i32.const 12)))))
+    ;; 141 XCVTSS2SDM: CVTSS2SD xmm, m32, the upper qword kept. Outside its
+    ;; window it is the service exit its fast arm took: counted, and 109's
+    ;; service op re-guards or runs the handler.
+    (if (ux-ea-miss (i32.const 4)) (then
+      (global.set $uop_opt_svc (i32.add (global.get $uop_opt_svc) (i32.const 1)))
+      (return (call $uop_sse_svc (local.get $pc)))))
+    (i64.store (ux-xm) (call $sse_promote_bits (i32.load (ux-wa))))
+    (i32.add (local.get $pc) (i32.const 32)))
 
   ;; ===================================================================
   ;; Installation. A program header, $UOP_HDR (48) bytes, precedes its code:

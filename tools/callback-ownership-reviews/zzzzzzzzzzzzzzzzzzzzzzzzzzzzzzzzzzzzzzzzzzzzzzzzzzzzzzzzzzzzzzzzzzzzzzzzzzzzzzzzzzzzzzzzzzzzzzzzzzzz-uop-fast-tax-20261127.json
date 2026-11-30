@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "4484748fce30f3b77950280edf30cda8513f2e6215e0b218dc89e2070d8a9708",
+      "sha256": "e2319b8a00c879eebaa7b1c5ff84b52b70e595cac2704df105e8dd032184c1ff",
+      "reason": "Review 20261127 uop-fast-tax (codegen only, no semantic change): the call-bearing arms leave $uop_fast so every arm is call-free again. 111 SAHFI, the native SSE forms 122-126/128/129/132/141 and RETX's armed-pending case ($pending_pop) become service exits; $uop_run's new $uop_cold_op runs the same arm text unchanged and no guest EIP is written there. 113 EXITR keeps its unchanged EIP write ($eip from the popped address) in $uop_fast with the same EXIT/EXITB budget semantics; with blocks left it returns io kind 3 and $uop_run makes the $uop_ret_chain call and continues in the program it names, exactly where the arm used to continue. No EIP target, guest stack, callback frame or invocation lifetime changes; callback ownership remains pending."
+    }
+  ]
+}

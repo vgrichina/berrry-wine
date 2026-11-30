@@ -816,6 +816,55 @@ signal; and the wall turn stayed within 0.36s. There was no practical gain past
 16 and no reason to make the whole corpus absorb a 64-call cadence. Stride four
 takes most of the cheap win with the smallest timing change.
 
+## Vsync'd Flip (2026-11-27)
+
+`IDirectDrawSurface::Flip` now behaves like the Win98 DDK sample drivers
+(`DdFlip` and `updateFlipStatus`):
+
+- A flip stays pending until the next vertical blank of the 60 Hz grid. The
+  same grid drives `WaitForVerticalBlank`, `GetScanLine` and
+  `GetVerticalBlankStatus`. A boundary is the end of a blanking interval (the
+  blank is the last ~8% of each period), so a flip is complete when the new
+  frame starts at the top of the screen. Hardware latches the flip about
+  1.4 ms earlier, at the start of the blank. The phase stays where existing
+  tests and Glide's `grSstVRetraceOn` already expect it.
+- While a flip is pending, these calls get `DDERR_WASSTILLDRAWING`, or park on
+  yield 13 when the caller passed WAIT:
+  - another `Flip`;
+  - a `Lock`, `Blt` or `BltFast` whose surface memory is the old front,
+    which is still being scanned out. In a triple buffer the new back buffer is
+    free.
+- The WAIT flags are `DDFLIP_WAIT`, `DDLOCK_WAIT`, `DDBLT_WAIT` and
+  `DDBLTFAST_WAIT`. On Surface7, WAIT is the default unless the call passes
+  DONOTWAIT.
+- A non-waiting call that comes straight back from the same call site (the
+  guest return address) for the same pending flip parks on its second
+  refusal. This is the spin park. It catches Re-Volt's Flip retry loop and
+  gta2's COLORFILL Blt retry, which made 376k refusals in a 4000-batch menu
+  run. Within one pending flip, each call site's first refusal is always
+  answered.
+- `DDFLIP_NOVSYNC` and `DDFLIP_INTERVALn` take effect only when GetCaps reports
+  `DDCAPS2_FLIPNOVSYNC` or `DDCAPS2_FLIPINTERVAL`. We report neither by
+  default, as a driver without them ignores the flags. Use `--flip-caps` to
+  report them.
+- `GetFlipStatus` answers from the same pending state.
+
+This is not a second present cap:
+
+- A frame end that the flip has already paced is not also slept by a
+  `presentCap` of 60 or more (`$present_frame_end`, census
+  "frame ends left uncapped").
+- A lower cap still applies.
+
+Implementation:
+
+- The logic lives in WAT (`$flip_gate`, `$flip_frame_end`), shared by the CPU
+  and GPU Flip paths.
+- The deadline comes from the guest clock, so headless runs stay deterministic.
+- A Worker guest thread sleeps until the deadline (`vblankOwedMs`).
+
+Evidence: `scratch/runs/20261127-flip-vsync/`. Test: `test/test-flip-vsync.js`.
+
 ## Unresolved
 
 These did not reach a classifiable state headlessly and are recorded as

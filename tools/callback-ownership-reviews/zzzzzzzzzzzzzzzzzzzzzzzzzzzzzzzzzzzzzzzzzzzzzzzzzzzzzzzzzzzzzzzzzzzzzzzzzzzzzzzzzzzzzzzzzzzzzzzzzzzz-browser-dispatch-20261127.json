@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_pop_run_ret",
+      "baseSHA256": "9c78d03efa21a5c07e4ab2fe0862440b70bdd31004008e87affa963acafca76c",
+      "sha256": "52ff47ce8ab331a26c21cd0d5e912a0831ff2e3a126c2fddba62cecd54329e68",
+      "reason": "Review 20261127 browser dispatch: the RET's $pending_pop call is wrapped in (if (i32.or $dao_status $pending_armed)), the guard 07d already uses. $pending_pop acts only when one of those is set (dao_ret, then $pending_valid, which is 0 with no side effect while unarmed), so the guard is exactly equivalent. EIP, ESP, return-record, cs_pop and branch_end order unchanged. General callback ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret",
+      "baseSHA256": "ddc41ad9ebca138159c3e29a9c0394e1f9ebc740495e1b1805bc5e82600e4907",
+      "sha256": "c6ffefb7ea25b8b7c019719df38581eb732cb35ca40dc5965d527eb850371897",
+      "reason": "Review 20261127 browser dispatch: same exactly-equivalent $dao_status|$pending_armed guard around $pending_pop as $th_pop_run_ret. No EIP, stack or callback-frame change. General callback ownership remains pending."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret_imm",
+      "baseSHA256": "fe31a6a144bba7c8e31e61b2d0f073054fa5dc9aa508d354fb193a5ab3acbe90",
+      "sha256": "de82c045399fbb856f6d608b9037d8d4a460d93fd565025538253d9618be824a",
+      "reason": "Review 20261127 browser dispatch: same exactly-equivalent $dao_status|$pending_armed guard around $pending_pop as $th_pop_run_ret. No EIP, stack or callback-frame change. General callback ownership remains pending."
+    },
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "95e2d0d0d0af71d809b01940b9e7859db727e87570ae90549a49a2bdb804c343",
+      "sha256": "8595eef18ecfba8079195bcf327471814a29cbd527f694bb210ee18584e68afa",
+      "reason": "Review 20261127 browser dispatch: GuestThreadHost collects {name: value} for host imports marked constantResult (single shared table only) and WorkerLink forwards it in the init message. Import transport only; no EIP write, callback frame, guest stack, HWND lifetime, hook or message delivery changed. General callback ownership remains pending."
+    }
+  ]
+}

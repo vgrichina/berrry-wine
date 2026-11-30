@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "879b66400268e55c35fd65dc95777f82cba713f734217abd5bdaba2f27a405e8",
+      "sha256": "dce554798f4be9db12fbe584ffd1496c4b1e0b7b1f3b8eb2999b8609a5bd61f3",
+      "reason": "Review 20261127 vsync'd Flip: a Worker guest thread parked on yield 13 outside strict service time now sleeps to the park's deadline (bounded by CLOCK_PARK_MAX_MS) before its yield is cleared and the parked thunk re-entered, as a clock park does. Same clear_yield/re-entry contract; no new callback frame or lifetime. Ownership remains pending; no nonlocal API enabled."
+    }
+  ]
+}

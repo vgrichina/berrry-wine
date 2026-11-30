@@ -51,6 +51,49 @@ node tools/profile-web-frames.js --app=blobby_volley --seconds=20 --query='?debu
 
 **Rule:** before adding a `console.log` to source, check that none of the above already covers it. If tracing a new primitive that isn't wrapped yet, add a `wrap(...)` entry to the `gdi` block (or the appropriate one) — that investment pays off on every future session. Source stays clean between sessions; tracing is a runtime flag, not an edit.
 
+### Guest Worker dispatch and RPC (Threads)
+
+In Threads mode the guest runs in a Worker and every *synchronous* host import
+is a `postMessage` plus an `Atomics.wait` until the page answers
+(`waitForResponse` in a Worker profile). Load `?rpc-census` and read
+`wine.guestWorker.broker.stats().calls` for the per-import counts; divide by
+presents (D3D) or seconds (DirectDraw/GDI) before comparing arms.
+
+What the 2026-11-27 investigation (`scratch/runs/20261127-browser-dispatch`)
+found and changed:
+
+- **Geometry reads are cached in the Worker.** `get_screen_size` and
+  `get_window_client_size` share `get_window_rect`'s cache in
+  `lib/guest-rpc.js` (valid until `SLOT.GEN` moves or the thread makes any
+  other blocking call). A live window's WAT-recorded client rect is read
+  locally and never cached, because WAT rewrites it with no host call.
+  Spelunky Classic: 10.4 → 2.7 synchronous RPCs per present.
+- **Constant imports never leave the Worker.** A page import marked
+  `constantResult` (host-window's unarmed `check_input_token`, asked after
+  every PeekMessage poll) is answered locally; `GuestThreadHost` forwards the
+  marks only for a single shared import table. **`input_pump_idle` is async**
+  and collapses consecutive duplicates: the page reads its flags only when it
+  dequeues input, inside a `check_input` round trip, which flushes the batch
+  first. An idle Heroes II map made ~4,700 of *each* per second and spent
+  about half of its Worker time in `waitForResponse` (7.8-9.0 s of a 15.6 s
+  profile); after, 0.13 s, and the guest's PeekMessage loop runs ~2-3x as
+  many blocks a second at the same (game-paced) ~10 presents/s.
+- **`$pending_entry` / `$pending_pop` are gated at the call site** on
+  `$pending_armed` (with `$dao_status` for pop), exactly as 07d already did.
+  Chrome inlines `$pending_entry` into `$branch_end_at`, Node does not, which
+  is part of why `$branch_end_at`'s browser self time (~9%) looked so much
+  larger than the CLI's (~1.6%): the same desk work is attributed differently.
+  The other part is the window itself -- the CLI window was ~82% of a GM8
+  pacing spin inside one uop program, so desk trips were a small share.
+- **`?branch-clock` / `?block-clock`** select the budget clock in the browser
+  (it could not be set at all before). `?uop-opt`'s trace cut exits, RET exit
+  and seam accounting compile only under the branch clock (07e), and with it
+  Spelunky makes 13% fewer desk trips and ~10% less Worker CPU per GM step.
+  **It is not the default**: per-app worker slice ceilings (`runSlice`) are
+  in block-clock units, so on the branch clock Spelunky's slices ran ~5x
+  shorter (p50 1.3 vs 6.4 ms), with 3-5x more >50 ms present gaps and no
+  GM-steps/s gain. Make the ceiling clock-aware before flipping it.
+
 ## Debugging a real iPhone (`tools/ios-selftest-server.js`, `tools/ios-eval.js`, `tools/ios-lab/`)
 
 **Chrome device emulation is not iOS and cannot reproduce the phone-only bugs.** It has no

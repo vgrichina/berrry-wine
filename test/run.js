@@ -712,10 +712,19 @@ const VBLANK = {
   waits: 0,
   guestMsAdded: 0,
 };
-// --flip-vsync: make IDirectDrawSurface::Flip block to the next vblank the way
-// real hardware does, instead of returning immediately. Off by default — see
-// $dx_flip_vsync in src/01-header.wat.
-const FLIP_VSYNC = hasFlag('flip-vsync');
+// IDirectDrawSurface::Flip is vsync'd by default, as on Win98 hardware: a flip
+// is pending until the next vblank of the guest-clock grid, and a Flip, Lock or
+// Blt that has to wait for it parks on yield 13 (charged below like a
+// WaitForVerticalBlank) or gets DDERR_WASSTILLDRAWING -- see $dx_flip_vsync in
+// src/01-header.wat. --no-flip-vsync is the A/B arm: the old unpaced Flip.
+// --flip-vsync is accepted and is the default.
+const FLIP_VSYNC = hasFlag('no-flip-vsync') ? 0 : 1;
+// --flip-caps=interval,novsync: report DDCAPS2_FLIPINTERVAL / DDCAPS2_FLIPNOVSYNC
+// from GetCaps, and so honour DDFLIP_INTERVALn / DDFLIP_NOVSYNC, like a DX6
+// driver that implements them. Default none: the flags are ignored, as a driver
+// without those caps ignores them ($dx_flip_caps).
+const FLIP_CAPS = String(getArg('flip-caps', '')).split(',').reduce((m, w) =>
+  m | (w === 'interval' ? 0x00200000 : w === 'novsync' ? 0x00400000 : 0), 0);
 // --present-cap=N: pace explicit frame ends (Flip, full-surface blits to the
 // primary, D3D Present, SwapBuffers) to at most N per GUEST second -- the
 // browser's per-app presentCap, here on the batch clock. Off by default so a
@@ -798,6 +807,18 @@ const TRACE_HOST = getArg('trace-host', null); // --trace-host=fn1,fn2: wrap arb
 // get drained. Default 1M keeps a healthy run nearly silent.
 const HOST_CENSUS = (hasFlag('host-census') || getArg('host-census', null) !== null)
   ? Number(getArg('host-census', 0)) || 1000000 : 0;
+// --crossing-census[=FILE]: count host<->wasm crossings both ways (imports and
+// JS->wasm export calls, each export attributed to the import it ran inside),
+// per batch and per present over --crossing-window=FROM:TO (default whole run).
+// --crossing-census-time adds inclusive wall ms per top-level import.
+const CROSSING_CENSUS = hasFlag('crossing-census') || getArg('crossing-census', null) !== null;
+const CROSSING_CENSUS_FILE = getArg('crossing-census', null);
+const crossingCensus = CROSSING_CENSUS ? (() => {
+  const [from, to] = String(getArg('crossing-window', '0:')).split(':');
+  return require('../lib/crossing-census').createCrossingCensus({
+    from: Number(from) || 0, to: to ? Number(to) : Infinity,
+    time: hasFlag('crossing-census-time') });
+})() : null;
 const PROFILE_HOST = getArg('profile-host', null); // --profile-host=fn1,fn2: print count + total time for host imports
 const TRACE_WAVE = hasFlag('trace-wave');     // --trace-wave: log wave_out_* calls + cumulative totals
 const TRACE_THREAD = hasFlag('trace-thread'); // --trace-thread: log per-thread state transitions
@@ -4276,7 +4297,9 @@ async function main() {
   const processCtl = (op, pid, arg) => {
     if (op === 9 || op === 10 || op === 12) return winexecReadiness.control(op, pid, arg);
     if (op === 11) {
-      processDesktop.publish();
+      // The first entry always publishes: a WinExec parent looks for this
+      // process's windows as soon as it hears it is ready.
+      if (startupNotified) processDesktop.publishShared(); else processDesktop.publish();
       if (!startupNotified) {
         startupNotified = true;
         if (process.send && process.connected) process.send({ t: 'process-input-ready' }, () => {});
@@ -5300,10 +5323,28 @@ async function main() {
     threads: () => threadManager,
   }) : null;
   if (cliObservation) cliObservation.wrapImports(imports);
-  const nativeInstance = cliObservation ? cliObservation.instantiate(wasmModule, imports)
+  // The service clock's ledger lives in guest memory, so an instance that is
+  // the only one running answers GetTickCount/timeGetTime/QPC in WAT. Anything
+  // that observes or counts get_ticks calls keeps them on the host.
+  if (serviceClock && RegionMap.BASE.SERVICE_CLOCK &&
+      WebAssembly.Module.exports(wasmModule).some(e => e.name === 'svc_flush')) {
+    const traced = list => !!list && String(list).split(',').includes('get_ticks');
+    batchClock.bindMemory(memory.buffer, RegionMap.BASE.SERVICE_CLOCK, {
+      wat: !(TRACE_INPUT_DISPATCH || getArg('public-consumer-trace', '') || HOST_CENSUS ||
+        CLI_NATIVE_OBSERVATION || traced(TRACE_HOST) || traced(PROFILE_HOST) || hasFlag('no-wat-ticks')),
+    });
+  }
+  if (crossingCensus) crossingCensus.wrapImports(imports.host);
+  const rawInstance = cliObservation ? cliObservation.instantiate(wasmModule, imports)
     : await WebAssembly.instantiate(wasmModule, imports);
+  const nativeInstance = crossingCensus && !cliObservation
+    ? crossingCensus.wrapInstance(rawInstance) : rawInstance;
   const instance = cliObservation ? nativeInstance
     : serviceClock ? batchClock.wrapInstance(nativeInstance) : nativeInstance;
+  if (crossingCensus) {
+    const prevFrame = ctx.onGuestFrame;
+    ctx.onGuestFrame = frame => { if (prevFrame) prevFrame(frame); crossingCensus.onPresent(frame); };
+  }
   // Keep slice execution behind its owner before migrating the remaining
   // startup/inspection/yield exports. Do not select a Worker here until those
   // paths also stop mutating the local instance's guest registers.
@@ -5808,6 +5849,7 @@ async function main() {
     processDesktop.attach(workerCtx, wh);
     const workerImports = { host: wh };
     if (serviceClock) batchClock.wrapImports(wh);
+    if (crossingCensus) crossingCensus.wrapImports(wh);
     workerImports.__setInstance = value => { workerInstance = value; };
     return workerImports;
   };
@@ -5969,7 +6011,8 @@ async function main() {
   // A guest thread's API log feeds only --trace-api/--trace-api-counts, which
   // keep it on (apiLogOff), so a quiet run silences it on every instance.
   if (apiLogOff) inheritWasm('set_api_log', 0);
-  if (FLIP_VSYNC) inheritWasm('set_flip_vsync', 1);
+  if (!FLIP_VSYNC) inheritWasm('set_flip_vsync', 0);
+  if (FLIP_CAPS) inheritWasm('set_flip_caps', FLIP_CAPS);
   if (PRESENT_CAP) inheritWasm('set_present_cap', PRESENT_CAP);
   inheritWasm('set_present_pace_mode', PRESENT_PACE_MODE);
   // A { seg, off } step is a Win16 task's, and a Win16 task has no guest
@@ -5987,8 +6030,11 @@ async function main() {
     instantiateCooperative: cliObservation ? (module, imports) => {
       cliObservation.wrapImports(imports);
       return cliObservation.instantiate(module, imports);
-    } : serviceClock ? (module, imports) =>
-      batchClock.wrapInstance(new WebAssembly.Instance(module, imports)) : undefined,
+    } : serviceClock ? (module, imports) => batchClock.wrapInstance(crossingCensus
+      ? crossingCensus.wrapInstance(new WebAssembly.Instance(module, imports))
+      : new WebAssembly.Instance(module, imports))
+      : crossingCensus ? (module, imports) =>
+        crossingCensus.wrapInstance(new WebAssembly.Instance(module, imports)) : undefined,
     hwndBase: () => processDesktop.hwndBase,
     threadSnapshotSystemComplete: () => !threadSnapshotSystemIncomplete,
     workerBackend: guestThreadHost,
@@ -7163,7 +7209,8 @@ async function main() {
   if (TRACE_WIN16) await mainOwner.optionalCall('set_win16_trace', 1);
   await experiments.applyMainOwned(mainOwner, { copySuperops: COPY_SUPEROPS, ctx });
   if (apiLogOff) await mainOwner.optionalCall('set_api_log', 0);
-  if (FLIP_VSYNC) await mainOwner.optionalCall('set_flip_vsync', 1);
+  if (!FLIP_VSYNC) await mainOwner.optionalCall('set_flip_vsync', 0);
+  if (FLIP_CAPS) await mainOwner.optionalCall('set_flip_caps', FLIP_CAPS);
   if (PRESENT_CAP) await mainOwner.optionalCall('set_present_cap', PRESENT_CAP);
   await mainOwner.optionalCall('set_present_pace_mode', PRESENT_PACE_MODE);
   // --trace-win16 prints where the loader placed each task segment, so a
@@ -8430,6 +8477,7 @@ async function main() {
   let diagnosticActionSequence = 0;
   const executionStartedAt = performance.now();
   for (let batch = 0; batch < MAX_BATCHES && !stopped; batch++) {
+    if (crossingCensus) crossingCensus.onBatch(batch);
     processDesktop.poll();
     // drain() is a no-op until a COM runtime exists. The fast path skips the
     // settled await but keeps one microtask turn per batch, here, where the
@@ -12621,6 +12669,18 @@ if (VERBOSE) {
       `context=${hex(e.context)} outPtr=${hex(e.outPtr)}`);
   }
 
+  if (crossingCensus) {
+    const r = crossingCensus.report();
+    const w = r.window;
+    console.log(`\n[crossing-census] window ${w.from}..${w.to ?? 'end'}: ${w.batches} batches, ${w.presents} presents; `
+      + `imports ${r.imports.total} (${r.imports.perBatch}/batch, ${r.imports.perPresent}/present), `
+      + `exports ${r.exports.total} (${r.exports.perBatch}/batch, ${r.exports.perPresent}/present; `
+      + `${r.nestedExports.total} inside an import)`);
+    for (const [n, c] of r.topImports.slice(0, 12)) console.log(`  import ${String(c).padStart(10)}  ${n}`);
+    for (const [n, c] of r.topExportCallers.slice(0, 16)) console.log(`  export ${String(c).padStart(10)}  ${n}`);
+    if (CROSSING_CENSUS_FILE) require('fs').writeFileSync(CROSSING_CENSUS_FILE, JSON.stringify(r, null, 1));
+  }
+
   if (HOST_CENSUS && globalThis.__hostCensusCounts) {
     const total = globalThis.__hostCensusTotal ? globalThis.__hostCensusTotal() : 0;
     const top = [...globalThis.__hostCensusCounts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 20);
@@ -12630,6 +12690,32 @@ if (VERBOSE) {
     }
   }
 
+  {
+    // The vsync'd Flip census (get_flip_vsync_stat): per instance, so the
+    // main instance plus every cooperative guest thread (not --threads Workers).
+    const ex = instance && instance.exports;
+    if (ex && ex.get_flip_vsync_stat) {
+      const read = e => [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => e.get_flip_vsync_stat(i) >>> 0);
+      const st = read(ex);
+      const perThread = [];
+      if (threadManager && threadManager.threads) {
+        for (const [, t] of threadManager.threads) {
+          const te = t.instance && t.instance.exports;
+          if (!te || !te.get_flip_vsync_stat) continue;
+          const ts = read(te);
+          if (ts.some(Boolean)) perThread.push(`T${t.tid} flips=${ts[0]} novsync=${ts[1]} parks=${ts[2]} stilldrawing=${ts[3]} spin=${ts[9]}`);
+          ts.forEach((v, i) => { st[i] += v; });
+        }
+      }
+      if (st.some(Boolean) || !FLIP_VSYNC) {
+        console.log(`\n[flip-vsync] ${FLIP_VSYNC ? 'on' : 'OFF'}: ${st[0]} vsync'd flips, ${st[1]} passed NOVSYNC`
+          + ` (${st[8]} honoured), ${st[2]} parks (flip ${st[4]}, lock ${st[5]}, blt ${st[6]}, spin ${st[9]}),`
+          + ` ${st[3]} WASSTILLDRAWING,`
+          + ` ${st[7]} frame ends left uncapped`
+          + (perThread.length ? ` — ${perThread.join(', ')}` : ''));
+      }
+    }
+  }
   if (VBLANK.waits > 0) {
     console.log(`\n[vblank] ${VBLANK.waits} vertical-blank waits`
       + ` -> ${VBLANK.guestMsAdded}ms of guest time charged`
