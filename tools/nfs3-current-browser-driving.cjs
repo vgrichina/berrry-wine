@@ -112,23 +112,41 @@ async function prepareDelivery({prepare, now = Date.now}) {
 
 // Prepare each action immediately before its own image. Each action gets its
 // own capture and explicit review; an earlier review is never carried forward.
-async function reviewedSequence({steps, startup, prepare, capture, review, act}) {
+async function reviewedSequence({steps, startup, prepare, capture, review, act, prepareAhead = false, now = Date.now}) {
   assert(Array.isArray(steps) && steps.length > 0 && steps.length <= 16);
   const pending = [], seen = new Set(), results = [];
+  const preparedSteps = new Map();
+  async function get(index) {
+    if (!preparedSteps.has(index)) {
+      const prepared = await prepare(steps[index]);
+      pending.push(prepared);
+      preparedSteps.set(index, prepared);
+    }
+    return preparedSteps.get(index);
+  }
+  function live(prepared) {
+    // The child starts its unchanged 45s lease before announcing readiness.
+    // Callers opting into lookahead must supply that actual timestamp.
+    if (prepareAhead) assert(Number.isFinite(prepared.passiveAt) &&
+      now() >= prepared.passiveAt && now() < prepared.passiveAt + 45000,
+    'passive release lease expired; close without reprepare');
+  }
   let error;
   try {
     // Backend publication can still be a loading image. Finish the read-only
     // startup observation before preparing children or starting action reviews.
     if (startup) await startup();
-    for (const step of steps) {
-      const prepared = await prepare(step);
-      pending.push(prepared);
+    for (let index = 0; index < steps.length; index++) {
+      const step = steps[index], prepared = await get(index);
+      if (prepareAhead && index + 1 < steps.length) await get(index + 1);
+      live(prepared);
       const scene = await capture(step);
       assert(scene && typeof scene.name === 'string' && !seen.has(scene.name), 'fresh capture for each action');
       assert(Number.isFinite(scene.at) && scene.at >= prepared.preparedAt, 'capture follows preparation');
       seen.add(scene.name);
       const reviewed = await review(scene, step);
       assert(reviewed?.review === scene.name && reviewed.observation?.trim(), 'review the current capture');
+      live(prepared);
       results.push(await act(step, prepared, scene, reviewed));
     }
   } catch (e) { error = e; }

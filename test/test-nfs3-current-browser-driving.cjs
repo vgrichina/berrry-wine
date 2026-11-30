@@ -58,6 +58,30 @@ async function startupProtocol() {
   console.log('PASS old backend-only sequence FAIL before race; read-only loading observations precede all preparation/review/DOWN; UNKNOWN, exhaustion, wrong image and deadline close');
 }
 
+async function prove(api){
+ let clock=0,order=[],joins=[];
+ const options={steps:['accelerate','brake'],prepareAhead:true,now:()=>clock,
+  prepare:async s=>{order.push('prepare:'+s);clock+=3800;return {preparedAt:clock,passiveAt:clock,finish:async()=>{if(!joins.includes(s))joins.push(s);}};},
+  capture:async s=>{order.push('capture:'+s);return {name:s,at:clock};},
+  review:async s=>{order.push('review:'+s.name);clock+=1000;return {review:s.name,observation:'fresh HUD'};},
+  act:async s=>{order.push('DOWN:'+s);clock+=1400;}};
+ await api.reviewedSequence(options);
+ assert(order.indexOf('prepare:brake')<order.indexOf('DOWN:accelerate'),'brake preparation must precede accelerator DOWN');
+ assert.deepEqual(order,['prepare:accelerate','prepare:brake','capture:accelerate','review:accelerate','DOWN:accelerate','capture:brake','review:brake','DOWN:brake']);
+ assert.deepEqual(joins,['accelerate','brake']);
+ for(const fault of ['expired','wrong-review','UNKNOWN','capture','prepare']){
+  clock=0;order=[];joins=[];
+  await assert.rejects(api.reviewedSequence({...options,
+   prepare:async s=>{if(fault==='prepare'&&s==='brake')throw Error('prepare failed');return options.prepare(s);},
+   capture:async s=>{if(fault==='capture')throw Error('capture failed');return options.capture(s);},
+   review:async s=>{const r=await options.review(s);if(fault==='expired')clock+=45000;if(fault==='wrong-review')r.review='stale';return r;},
+   act:async s=>{if(fault==='UNKNOWN')throw Error('UNKNOWN');return options.act(s);}
+  }));
+  assert(!order.includes('DOWN:brake'));assert.deepEqual(joins,fault==='prepare'?['accelerate']:['accelerate','brake']);
+ }
+ return {passed:true,oldFAILnewPASS:true,lease45000:true,closedFailures:5};
+}
+
 async function sequenceProtocol() {
   const {reviewedSequence} = require('../tools/nfs3-current-browser-driving.cjs');
   const steps = ['accelerate','brake','pause','continue'];
@@ -304,6 +328,7 @@ async function releaseProtocol() {
   await observerProtocol();
   await startupProtocol();
   await sequenceProtocol();
+  await prove(require('../tools/nfs3-current-browser-driving.cjs'));
   await lifetimeAndCleanup();
   await cleanupProtocol();
   console.log('PASS independent current capture/review for all four gestures beyond one review lifetime; reused capture, wrong review, capture failure and UNKNOWN stop with all passive children finished');
