@@ -64,6 +64,12 @@ gexport twin at load time: one `__wrg` export reads and writes every mutable
 global by index (`lib/snapshot/wasm-state.js`). The WATX compiler is not
 changed. A run without the flag compiles the normal module.
 
+The twin also carries the run-depth count VERIFY needs (see VERIFY):
+`addRunDepth` appends a global and a wrapper function, points the `run`
+export at the wrapper (depth+1, call the original `run`, depth-1), and
+exports the global as `__snap_run_depth`. No existing index moves. The
+shipped module has no counter at all.
+
 **Format.** WASNAP is a chunked file holding these chunks:
 - META: fingerprint, batch, instances, schema hash;
 - MEM: zero pages are skipped;
@@ -101,7 +107,8 @@ and the save refuses (or slides, with `B+`).
 | renderer | windows, z-order, titles, menus, cursors, presentation state |
 | di-keyboard | DirectInput keyboard buffers |
 | audio | shared audio state, voices, MCI and MIDI state (the headless audio clock is the guest clock) |
-| gps | software GPU stream executor tables (their data is already in wasm memory) and bridge stats, for Glide, D3D IM, GL and D3D9 |
+| gps | GPU stream executors and bridge stats, for Glide, D3D IM, GL and D3D9: software executor tables (their data is already in wasm memory); a WebGL executor as a journal (see below) |
+| workers | under `--threads`, one SNAP per guest-thread Worker plus its descriptor (see below) |
 | net | socket event records |
 
 ## Refusals
@@ -114,10 +121,9 @@ the run ends reports the last reason.
 |---|---|
 | main yield 3/4/5 (COM DLL, help, LoadLibrary load) or 10/17 (cross-thread SendMessage) | the resumption is a JS continuation |
 | cross-thread SendMessage continuation in flight; thread spawn pending | the same, on the thread side |
-| a guest thread runs in a Worker | stage B adopt is not built (see Gaps) |
+| a Worker thread is starting, retiring, in a cross-thread send or wait, or holds a wave/MIDI registration, D3D command port, COM interface, pending DLL lookup or writer session | live JS or GPU state in the Worker |
 | a named-event wait is pending, or the event is shared with another process | the waiter or the peer is outside the snapshot |
 | child process live; other processes on the desktop; cross-process COM or messages | a process tree is out of scope |
-| WebGL GPU stream executor | the S10 texture re-upload is not built |
 | render-Worker GPU route; GPU stream dump tee | a live Worker or file |
 | a live AudioContext; DirectSound notify pump; an MCI wall timer | browser audio nodes and wall timers. Headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump) and hold no timer |
 | a parked lazy file read (IO_WAIT); a resumable read; a directory change notification | an async host read |
@@ -125,7 +131,65 @@ the run ends reports the last reason.
 | `--real-ticks` | the clock is wall time |
 | guarded input ticket pending | it has a wall deadline |
 | `--control` session | snapshot through `--snapshot-save` only |
-| DrawAnimatedRects animation; a GPU frame layer on a window | a wall-clock animation; GPU-resident pixels (S10). A software DirectDraw frame layer is saved as pixels, and a button/hover hold is guest-clock data (a headless host arms no wake timer for it) |
+| DrawAnimatedRects animation; a GPU frame layer no GPU stream bridge owns | a wall-clock animation; GPU-resident pixels with no journal behind them. A bridge-owned layer is rebuilt by the gps part, a software DirectDraw frame layer is saved as pixels, and a button/hover hold is guest-clock data (a headless host arms no wake timer for it) |
+
+## GPU executors: the journal (S10)
+
+The common path for every GPU API is the GPU stream (`lib/gpu-stream.js`):
+Glide, D3D IM, GL and D3D9 bridges all drain records into one executor. In a
+snapshot session `gpu-stream-host` wraps a non-software executor in a
+`GpsJournal` (`lib/snapshot/gps-journal.js`) before the first record, through
+the `wrapExecutor` hook `host-imports` passes to all four bridges. Nothing
+is per API.
+
+The journal keeps a CPU **keyframe** and a **tail**:
+- the keyframe is a `Tracker`: every live resource with its guest-side
+  texture and buffer bytes (copied from the record's arena when it uploads),
+  shaders, layouts, samplers, render targets, clear colours, and the viewport,
+  raster, clip, bind and constant state;
+- the tail is every record since the last keyframe.
+
+At each PRESENT the keyframe moves to the latest record boundary at which no
+target or texture held GPU-derived content (drawn into, or a COPY
+destination); in most engines that is the frame-opening full CLEAR, so the
+tail is about one frame (an **exact** rebase). An engine that never clears in
+full (Quake's `gl_ztrick`, so Hexen II) has no such boundary; when the tail
+passes its byte cap or frame count, the keyframe moves to the start of the
+last whole frame anyway (a **lossy** rebase) and marks the targets whose
+content only the GPU produced.
+
+Restore opens a fresh executor and replays keyframe then tail: textures and
+buffers upload from the saved guest bytes, targets are created and re-cleared,
+and the current frame is drawn again. **There is no GPU readback anywhere**;
+the stats lines report `readbacks=0`. GPU-derived content at a lossy keyframe
+is restored as created, and the save log names its ids. A game that redraws
+its frame every PRESENT (every corpus row) is unaffected; render-to-texture
+that survives many frames without a clear would lose it.
+
+The gps part relinks the presenter to the frame layer the renderer part
+restored, so the presented GPU surface is the restored executor's.
+
+`test/test-snapshot-gps-journal.js` (unit tier) drives a CPU model executor
+through the journal: keyframe + tail (also through the codec) rebuilds the
+live state exactly, and a capped never-cleared stream names the lost targets.
+
+## Worker threads (S8)
+
+Under `--threads` each guest thread runs its own instance in a Worker. A save
+asks each Worker for a SNAP: its instance's mutable globals (the Worker runs
+the gexport twin too) and its worker-local JS scalars. A Worker refuses while
+it holds anything live (see Refusals), and a `B+` save slides. META.workers
+holds one descriptor per Worker (slot, thread id, start state, stack); each
+SNAP is a WRKR chunk. Memory is shared, so it is in MEM already.
+
+Restore creates the Workers from the descriptors before memory is written
+(only `start()`, no guest code), then adopts each SNAP after memory and the
+main globals. The thread table re-attaches each restored link by slot.
+Snapshot commands do not bump the slot's RPC MAIL word, because that word is
+in guest-visible shared memory the save carries.
+
+Two Workers interleave by wall clock, so a `--threads` run is deterministic,
+and VERIFY can compare it, only with `--threads-serial`.
 
 ## VERIFY
 
@@ -144,7 +208,7 @@ It compares these between A and C:
 It also requires `save(load(S)) == S` chunk for chunk.
 
 Only guest-caused import crossings count: those with the guest `run` export
-on the JS stack. The host also calls exports on its own schedule (the
+on the JS stack (the twin's `__snap_run_depth` is nonzero). The host also calls exports on its own schedule (the
 compositor reads window origins, input maps points, the desktop publishes
 rows), and a restored run repaints on its own schedule; those crossings are
 host presentation. Memory and part digests still cover what they write.
@@ -223,8 +287,13 @@ threads through the dispatch table) and stay globals until each is tagged.
 ## Corpus results (2026-11-30)
 
 Light rows, laptop: sol, notepad, mspaint, skifree, taipei, win16-sol,
-win16-winmine, d3d-boids, d3d-twist, ddraw-donuts, audio-winamp-mod and
-threads-smoke all PASS.
+win16-winmine, d3d-boids, d3d-twist, ddraw-donuts, audio-winamp-mod,
+threads-smoke and threads-winamp (two Worker threads, `--threads-serial`)
+all PASS.
+
+WebGL rows, laptop (`--gl`; they need `--headless-gl`'s native deps and an
+awake display, so they do not run on the bench box): glide-nfs2se-webgl PASS
+and gl-hexen2-webgl PASS, both with `readbacks=0`.
 
 Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
 
@@ -238,11 +307,16 @@ Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
 | red_alert_95_demo | PASS | 6s | |
 | gl-hexen2 | PASS | 2s | host-initiated export calls no longer count as crossings |
 | audio-moorhuhn3 | PASS | 21s | a closed VFS handle keeps its provider-backed data |
-| glide-nfs2se | REFUSE | 12s | GPU frame layer on a window (S10) |
+| glide-nfs2se | PASS | 20s | software executor; the WebGL row passes on the laptop |
 
 The guest-caused crossing filter first captured a JS stack per import call.
 That cost about 0.4 ms per call and made Moorhuhn 3's and Diablo's VERIFY
-runs take hours. `$snap_run_depth` replaced it, with identical counts.
+runs take hours. A run-depth count replaced it, with identical counts. It
+first lived in the shipped `$run` (two global writes per batch) and measured
++0.3..0.8% Spelunky gameplay CPU on the bench box, above the ±0.15% layout
+band of placebo builds, and a wrapper function in the shipped module cost the
+same. It now exists only in the snapshot twin (`addRunDepth`), so the shipped
+`$run` is main's.
 
 Replay recording also works from a snapshot. Steps:
 1. Save with `--snapshot-save` on the gexport'd module.
@@ -254,14 +328,12 @@ hash equal to the recorded one.
 
 ## Gaps
 
-- **Stage B Worker adopt (S8).** `--threads` saves only while no guest
-  thread runs in a Worker. Adopting a Worker thread's instance from its SNAP
-  plus a descriptor is not built.
-- **WebGL executor and GPU frame layer (S10).** Both refuse: Glide/GL texture
-  and render state live in the executor, and the presented frame is a GPU
-  surface. The plan is to re-upload textures from guest-side copies on
-  restore, with no GPU readback. The software executors and a software
-  DirectDraw frame layer are saved.
+- **Workers (S8).** A Worker that holds a live resource (a wave or MIDI
+  registration, a D3D command port, a COM interface) refuses; parallel
+  `--threads` runs are not deterministic, so VERIFY needs `--threads-serial`.
+- **GPU journal (S10).** Content only the GPU produced is not reproduced past a
+  lossy keyframe (see the journal section). The render-Worker GPU route still
+  refuses.
 - **DirectSound notify pump** still refuses while its interval runs.
 - **S12 help.** Eight help globals moved (see above); about 285 remain
   tagged `review`, and `$help_client_width` has a non-zero initializer.
