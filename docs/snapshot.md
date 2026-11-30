@@ -245,16 +245,15 @@ import crossings, so the timer stays a refusal.
 
 ## Gaps
 
-- **Stage B Worker adopt.** `--threads` saves only while no guest thread
-  runs in a Worker. A Worker thread's instance would be adopted from its
-  SNAP plus a descriptor (design S8), which is not built yet.
-- **WebGL executor and texture re-upload (S10).** This case refuses. The
-  software executors are covered.
-- **MCI and MIDI wall timers** refuse while they run. They are not yet on
-  the guest clock.
-- **S12 beyond clipboard.** The help subsystem is next. The census marks
-  most help globals `review` because the help window procedure is reachable
-  from guest threads through the dispatch table. They need hand tags, and
-  `$help_scroll_y`, `$help_back_count` and `$help_client_width` need one
-  writer each before they can move as `rmw`.
+- **Stage B Worker adopt (S8).** `--threads` saves only while no guest
+  thread runs in a Worker. Adopting a Worker thread's instance from its SNAP
+  plus a descriptor is not built.
+- **WebGL executor and GPU frame layer (S10).** Both refuse: Glide/GL texture
+  and render state live in the executor, and the presented frame is a GPU
+  surface. The plan is to re-upload textures from guest-side copies on
+  restore, with no GPU readback. The software executors and a software
+  DirectDraw frame layer are saved.
+- **DirectSound notify pump** still refuses while its interval runs.
+- **S12 help.** Eight help globals moved (see above); about 285 remain
+  tagged `review`, and `$help_client_width` has a non-zero initializer.
 - The browser host (stage D) is out of scope.
