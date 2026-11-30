@@ -4282,13 +4282,14 @@
   (func $handle_IDirectDraw_EnumSurfaces (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $ret i32) (local $frame i32) (local $frame_wa i32)
     (local $search i32) (local $match i32)
+    (local $size i32) (local $desc_wa i32)
     (local $create_result i32) (local $temp i32) (local $saved_primary i32)
     (local.set $ret (call $gl32 (i32.load offset=16 (global.get $reg_base))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
-    (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (local.set $entry (call $ddraw_entry_checked (local.get $arg0)))
     (local.set $search (i32.and (local.get $arg1) (i32.const 0x18)))
     (local.set $match (i32.and (local.get $arg1) (i32.const 0x7)))
-    (if (i32.ne (load.field DxObject type (local.get $entry)) (i32.const 1))
+    (if (i32.eqz (local.get $entry))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0x88760082)) (return))) ;; DDERR_INVALIDOBJECT
     (if (i32.eqz (local.get $arg4))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0x80070057)) (return))) ;; DDERR_INVALIDPARAMS
@@ -4309,9 +4310,15 @@
     (if (i32.and (i32.ne (local.get $match) (i32.const 0x1))
                  (i32.eqz (local.get $arg2)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0x80070057)) (return)))
-    (if (i32.and (i32.ne (local.get $arg2) (i32.const 0))
-          (i32.lt_u (call $gl32 (local.get $arg2)) (call $dx_native_desc_size (local.get $arg0))))
-      (then (i32.store offset=0 (global.get $reg_base) (i32.const 0x80070057)) (return)))
+    (local.set $size (call $dx_native_desc_size (local.get $arg0)))
+    ;; ALL allows NULL. WAT's i32.and eagerly evaluates both operands, so
+    ;; guard optional input with control flow before any guest load. Validate
+    ;; the whole native descriptor, including sparse pages, before dwSize.
+    (if (local.get $arg2) (then
+      (if (i32.eqz (call $vbdd_guest_span_mapped (local.get $arg2) (local.get $size)))
+        (then (i32.store (global.get $reg_base) (i32.const 0x80070057)) (return)))
+      (if (i32.lt_u (call $gl32 (local.get $arg2)) (local.get $size))
+        (then (i32.store (global.get $reg_base) (i32.const 0x80070057)) (return)))))
     (local.set $frame (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 288)))
     (i32.store offset=16 (global.get $reg_base) (local.get $frame))
     (local.set $frame_wa (call $g2w (local.get $frame)))
@@ -4323,11 +4330,16 @@
     (i32.store offset=16 (local.get $frame_wa)
       (i32.add (call $dx_slot_of (local.get $entry)) (i32.const 1)))
     (i32.store offset=20 (local.get $frame_wa) (local.get $arg1))
-    (i32.store offset=28 (local.get $frame_wa) (call $dx_native_desc_size (local.get $arg0)))
+    (i32.store offset=28 (local.get $frame_wa) (local.get $size))
     (i32.store offset=284 (local.get $frame_wa) (call $dx_surface_vtbl_for_dd (local.get $arg0)))
     (if (local.get $arg2)
-      (then (call $memcpy (i32.add (local.get $frame_wa) (i32.const 32))
-        (call $g2w (local.get $arg2)) (call $dx_native_desc_size (local.get $arg0)))))
+      (then
+        ;; Snapshot the read-only filter into its invocation-owned frame and
+        ;; release the gather before creation or guest callbacks can nest.
+        (local.set $desc_wa (call $guest_span_in (local.get $arg2) (local.get $size)))
+        (call $memcpy (i32.add (local.get $frame_wa) (i32.const 32))
+          (local.get $desc_wa) (local.get $size))
+        (call $guest_span_release (local.get $desc_wa) (local.get $size))))
     (if (i32.eq (local.get $search) (i32.const 0x8))
       (then
         ;; Microsoft's contract describes a temporary creation attempt. Use
