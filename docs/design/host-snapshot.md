@@ -1,8 +1,10 @@
 # Design: full-state snapshot / restore (host + wasm)
 
-**Status:** design only, 2026-11-29. Nothing here is implemented. Branch
-`design/host-snapshot`; implementation waits for sign-off on the open
-questions in section 17.
+**Status:** stages A and C, and the cooperative half of B, are implemented on
+`feat/host-snapshot` (2026-11-30). For usage, see [../snapshot.md](../snapshot.md).
+For what each simplification became, see section 14.4. The design text below
+is the 2026-11-29 plan, kept as written. Where the build differs, 14.4 says
+so.
 
 ```
  tl;dr ----------------------------------------------------------------------
@@ -1321,6 +1323,52 @@ The simplifications cost ~4-6 weeks if all of them are done. About half of
 that (S1, S3, S6, S8, S10) replaces work the stages would otherwise do, so
 the **net added cost is ~2-3 weeks**. In exchange, part code is smaller and
 there are fewer places for a new field to hide.
+
+### 14.4 Implementation record (2026-11-30)
+
+The rule throughout was the user's: **less code and less state.** That means
+moving state into memory, recomputing what is derived, refusing rare live
+cases loudly, and keeping one registry, one format and one verify tool.
+Before a refactor, the build first asked whether the state could be saved
+*as data* by a one-line `registry.state(...)`. Usually it could, and then
+the refactor was skipped.
+
+| item | outcome |
+|---|---|
+| S1 one state object per subsystem | **Through the registry, not by refactor.** 13 parts, most of them one `state(id, obj, opts)` line over the existing objects. `assignInPlace` refills live containers in place, so closures keep their captures. The `host-imports.js` closure `let`s did not move, because the regex gate (Q4) covers them instead. |
+| S2 GDI binding into the DC record | **Not needed.** The `gdi` part saves the binding table and region bands as data, and restore rebuilds regions through the existing `gdi_set_region_bands` import. |
+| S3 clock/PIT/CMOS into memory | **Saved as data** (the `clock` part, about 10 fields). The memory move was not needed for stage A. |
+| S4 one sync-object implementation | **Not done.** The named event authority is its own part (`named-events`), restored through its own create/open API and read through a new read-only `peek` op. |
+| S5 titles/menus/cursors into WAT | **Not needed.** The `renderer` part holds them as data. |
+| S6 deterministic host ids | **`--entropy-seed=N`** (Q6). Without it, sol already boots byte-identical. |
+| S7 VFS handles as records | **Done as a diff against the boot baseline.** Handles are `{file: path}` tokens re-bound on restore. A parked lazy read refuses. |
+| S8 Worker = SNAP + descriptor | **Not built** (the stage B gap). `--threads` saves while no guest thread is in a Worker, and the threads smoke row passes. |
+| S9 continuations as data | **Not needed: refused instead** (Q5). A main yield 3/4/5/10/17, a cross-thread send or a pending spawn refuses, and `B+` slides. |
+| S10 textures from guest memory | **The software executors already keep their data in wasm memory**, so their JS tables are plain data and `gps` saves them. The WebGL executor refuses (re-upload not built). |
+| S11 audio on the guest clock | **Already true headless** (`audioClockMs` is the guest clock). Queues are saved as data in the `audio` part. An AudioContext, the DirectSound notify pump and MCI timers refuse. |
+| S12 hybrid globals | **Gexport rewrite for GLOB** (Q1). The first STATE move is `$CLIPBOARD_STATE` (`tools/globals-to-state.js`), which fixed duplicate `RegisterClipboardFormat` ids under `--threads`. `tools/globals-census.js` adds local-mediated RMW and guest-thread reachability to the census. The help move is next, and it needs hand tags (see snapshot.md, Gaps). |
+
+**JS state inventory, before and after.**
+- *Before:* the 2026-11-29 survey found ~254 rows, of which ~25 were
+  JS-authoritative and guest-visible. Nothing was saved and nothing was
+  gated.
+- *After:* the coverage gate's regex census finds **535 holders** in 132
+  files of the CLI host closure.
+  - **174 are classified:**
+    - 124 are claimed by a part: renderer 33, threads 23, vfs 20, gps 16,
+      audio 14, desktop 10, storage 8 (the other six parts save state
+      that the regex does not match);
+    - 20 are wiring;
+    - 20 are derived;
+    - 10 are transient.
+  - **361 are unclassified.** They are a ratchet that can only shrink. Many
+    of them are holders that VERIFY shows are not reached by the corpus.
+  - Every one of the ~25 JS-authoritative items is now in a part.
+  - No subsystem had to change shape to be saved, apart from three host
+    additions:
+    - a read-only `peek` on the named event authority;
+    - the lazy GPU bridge accessors on `ctx`;
+    - `ctx.diKeyboardBuffers`.
 
 ## 15. Effort per stage
 

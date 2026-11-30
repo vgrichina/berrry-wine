@@ -8609,11 +8609,20 @@ async function main() {
   // A restored run given a DIFFERENT --input script gets that script from
   // batch N on instead of the saved queue.
   const snapInputArg = getArg('input', null);
+  // A main yield whose resumption is a JS continuation (an async DLL, COM DLL
+  // or help-file load, a cross-thread SendMessage either way) is live host
+  // state, not data: refuse it and let --snapshot-save=B+ slide (design Q5).
+  const SNAP_HOST_YIELDS = { 3: 'COM DLL load', 4: 'help file load', 5: 'LoadLibrary load', 10: 'cross-thread SendMessage', 17: 'incoming cross-thread send' };
+  const snapHostYield = ex => {
+    const y = ex.get_yield_reason ? ex.get_yield_reason() | 0 : 0;
+    return SNAP_HOST_YIELDS[y] ? `main yield ${y} (${SNAP_HOST_YIELDS[y]}) has a JS continuation` : null;
+  };
   ctx.snapshot.register({
     id: 'run-loop', version: 1, owner: 'test/run.js', after: ['clock'],
     quiesce: () => scheduledInput.some(ev => ev.guardedTicket) ? 'guarded input ticket pending (wall deadline)'
       : ctx.hasLiveChildren && ctx.hasLiveChildren() ? 'child process live (a process tree is out of scope)'
-      : control ? '--control session: snapshot at a loop top via --snapshot-save only' : null,
+      : control ? '--control session: snapshot at a loop top via --snapshot-save only'
+      : snapHostYield(instance.exports),
     save: () => require('../lib/snapshot/codec').encode({
       inputArg: snapInputArg, scheduledInput, inputEvent, inputQueue, crossThreadMsgs, lastInputEvent,
       batchesRun, apiCount, netWaits, goPending, BATCH_SIZE, diagnosticActionSequence,
