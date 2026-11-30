@@ -115,18 +115,20 @@ function create(opts) {
       workers.push(wk);
     }
   }
-  // opts.scanRanges ([[lo, hi), ...] bytes): every scan compares only the
-  // 64 KB chunks those ranges touch, on this thread. Take the ranges from a
-  // full-scan calibration's report().writtenChunks; a host write outside them
-  // is missed and the replay then fails its checks (loudly, as for any miss).
+  // opts.scanRanges ([[lo, hi), ...] bytes): the scans around WRITER IMPORTS
+  // compare only the 64 KB chunks those ranges touch, on this thread; export
+  // scans stay full (their absorb after the call catches the shadow up). Take
+  // the ranges from a calibration's report().writtenChunks; a writer-import
+  // write outside them is missed and the replay then fails its checks
+  // (loudly, as for any miss).
   const onlyChunks = opts.scanRanges && opts.scanRanges.length ? (() => {
     const s = new Set();
     for (const [lo, hi] of opts.scanRanges) for (let c = Math.floor(lo / CHUNK); c * CHUNK < hi && c < nChunks; c++) s.add(c);
     return [...s].sort((a, b) => a - b);
   })() : null;
-  const dirtyChunks = () => {
+  const dirtyChunks = only => {
     const out = [];
-    if (onlyChunks) {
+    if (only && onlyChunks) {
       for (const c of onlyChunks) {
         const off = c * CHUNK;
         if (mem.compare(shadow, off, off + CHUNK, off, off + CHUNK) !== 0) out.push(c);
@@ -153,10 +155,10 @@ function create(opts) {
   };
 
   // Compare memory with the shadow. emit=true logs changed runs as one MEM.
-  const scan = emit => {
+  const scan = (emit, only) => {
     const t0 = performance.now();
     const runs = [];
-    for (const c of dirtyChunks()) {
+    for (const c of dirtyChunks(only)) {
       const off = c * CHUNK;
       const end = off + CHUNK;
       let i = off;
@@ -209,6 +211,8 @@ function create(opts) {
       const fn = host[imp.name];
       if (typeof fn !== 'function') return; // instantiate will complain, not us
       const writes = syncImports === 'all' || (syncImports === 'writers' && writers.has(imp.name));
+      // opts.scanWriters: only these writer imports use the scan ranges
+      const ranged = !opts.scanWriters || !opts.scanWriters.length || opts.scanWriters.includes(imp.name);
       host[imp.name] = function (...args) {
         // inHost: a host function calling another instance's (wrapped) host
         // function directly is not a wasm crossing -- a thread's host object
@@ -216,15 +220,15 @@ function create(opts) {
         if (!live() || inHost) return fn.apply(this, args);
         stats.icalls++;
         stats.importCounts.set(imp.name, (stats.importCounts.get(imp.name) || 0) + 1);
-        if (writes) scan(false);
+        if (writes) scan(false, ranged);
         w(L.T_ICALL); w(id); w(inst);
         for (let i = 0; i < imp.params.length; i++) val(imp.params[i], args[i]);
         let r;
         inHost = true;
-        try { r = fn.apply(this, args); } catch (e) { inHost = false; if (writes) scan(true); if (live()) w(L.T_ITHROW); throw e; }
+        try { r = fn.apply(this, args); } catch (e) { inHost = false; if (writes) scan(true, ranged); if (live()) w(L.T_ITHROW); throw e; }
         inHost = false;
         if (!live()) return r; // finish() ran inside the call
-        if (writes && scan(true)) {
+        if (writes && scan(true, ranged)) {
           stats.writersSeen.set(imp.name, (stats.writersSeen.get(imp.name) || 0) + 1);
         }
         w(L.T_IRET);

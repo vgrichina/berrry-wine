@@ -5356,6 +5356,9 @@ async function main() {
     // calibration's writtenChunks; each chunk is 64 KB)
     scanRanges: (getArg('replay-scan-ranges', '') || '').split(',').filter(Boolean)
       .map(r => r.split('-').map(Number)),
+    // --replay-scan-writers=imp,...: only these writers use the ranges; the
+    // other writers (e.g. fs reads into any buffer) keep full scans
+    scanWriters: (getArg('replay-scan-writers', '') || '').split(',').filter(Boolean),
     // --replay-window=FROM:TO -- SNAP at batch FROM, END at batch TO (needs a
     // tools/wasm-replay/gexport.js module via --wasm=)
     from: +(getArg('replay-window', '0:0').split(':')[0]) || 0,
