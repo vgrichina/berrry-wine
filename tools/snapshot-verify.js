@@ -77,8 +77,9 @@ verdict.runs.A = { status: A.status, ms: A.ms };
 const refused = /\[snapshot\] refused at batch (\d+): (.*)/.exec(A.text) ||
   /\[snapshot\] batch \d+ not quiet \((.*)\); sliding/.exec(A.text) && !fs.existsSync(snapFile) &&
   [null, null, /\[snapshot\] batch \d+ not quiet \((.*)\); sliding/.exec(A.text)[1]];
+// A compare point (N+k) that is not quiet refuses too, after a good save.
+if (refused && (!fs.existsSync(snapFile) || / \(VERIFY compare point\)/.test(A.text))) finish('REFUSE', { reason: refused[2] });
 if (!fs.existsSync(snapFile)) {
-  if (refused) finish('REFUSE', { reason: refused[2] });
   const err = /Error[^\n]*/.exec(A.text);
   finish('ERROR', { reason: `run A saved nothing (exit ${A.status}${A.signal ? ' ' + A.signal : ''})` +
     (err ? ': ' + err[0] : '') + `; log ${A.log}` });

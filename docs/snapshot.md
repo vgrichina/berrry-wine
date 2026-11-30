@@ -143,6 +143,10 @@ It compares these between A and C:
 
 It also requires `save(load(S)) == S` chunk for chunk.
 
+The compare point N+k need not be quiet, only encodable. When a part cannot
+be digested there (heroes3 attaches a DirectDraw frame layer between N and
+N+k), the row is REFUSE with the quiesce reason and "(VERIFY compare point)".
+
 `tools/snapshot-corpus.js --out=DIR [--only=..] [--heavy]` runs VERIFY over
 the corpus rows and writes `corpus.json` and `corpus.md`. The verdicts are:
 - PASS;
@@ -200,6 +204,29 @@ There are two tools:
 The first move is `tools/state-moves/clipboard.json`. It fixed duplicate
 `RegisterClipboardFormat` ids across threads; the regression test is
 `test/test-threads-shared-counter.js`.
+
+## Corpus results (2026-11-30)
+
+Light rows, laptop: sol, notepad, mspaint, skifree, taipei, win16-sol,
+win16-winmine, d3d-boids, d3d-twist, ddraw-donuts, audio-winamp-mod and
+threads-smoke all PASS.
+
+Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
+
+| row | verdict | reason |
+|---|---|---|
+| spelunky_classic | PASS | |
+| starcraft_shareware | PASS | |
+| red_alert_95_demo | PASS | |
+| heroes2_demo | REFUSE | touch button hold timer pending |
+| heroes3_demo | REFUSE | touch button hold timer pending |
+| glide-nfs2se | REFUSE | DirectDraw frame layer attached to a window (stage C) |
+| diablo | FAIL | restored renderer digest: a window's `_parentSnapshot` canvas comes back with alpha 0 where it saved 255 |
+| gl-hexen2 | FAIL | crossings 0 != 2 after load (undiagnosed) |
+| audio-moorhuhn3 | FAIL | vfs handle `c:\debug.txt` pos 3328 != 45 (a closed handle; undiagnosed) |
+
+Allowing a save under the hold timer was tried: heroes2 then diverged by two
+import crossings, so the timer stays a refusal.
 
 ## Gaps
 
