@@ -123,6 +123,7 @@ const { APPS, resolveCopySuperops } = require('../lib/apps');
 const { CliVideoRecorder } = require('../lib/cli-recorder');
 const { renderTinySynthNotes } = require('../lib/tinysynth-offline');
 const { createBatchClock, createServiceClock } = require('../lib/batch-clock');
+const { cooperative: snapCooperative } = require('../lib/snapshot/session.js');
 const { createGuestClockSource } = require('../lib/guest-clock');
 const { createInputConsumptionTrace } = require('./input-consumption-trace');
 const { createStartupClock } = require('../lib/startup-clock');
@@ -1797,6 +1798,12 @@ async function main() {
   const verifiedBytesByPath = new Map(verifiedAssetFiles
     ? [...verifiedAssetFiles.verifiedMedia.byUrl].map(([url, bytes]) => [canonicalPath(appAsset(url)), bytes]) : []);
   const readAssetBytes = hostPath => verifiedBytesByPath.get(canonicalPath(hostPath)) || fs.readFileSync(hostPath);
+  // --snapshot-*: full-state snapshot/restore (lib/snapshot/session.js,
+  // docs/snapshot.md). Inactive without a flag: no gexport, no wrappers.
+  const snap = require('../lib/snapshot/session.js').createSnapshotSession({
+    getArg, hasFlag, fingerprint: require('../lib/snapshot/session.js').runFingerprint(args),
+    meta: { app: APP_ID, exe: EXE_PATH },
+  });
   let wasmBytes;
   // A PIN THAT CANNOT BE HONOURED IS FATAL. This used to fall through to the
   // `else` and compile from src/, so `--wasm=/typo/path.wasm` (or a stale
@@ -2860,8 +2867,14 @@ async function main() {
 
   const apiTable = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'api_table.json'), 'utf8'));
   const apiByName = new Map(apiTable.map(e => [e.name, e]));
+  let pitGuestMs = () => 0;
   const ctx = {
     getMemory: () => ctx._memory ? ctx._memory.buffer : null,
+    snapshot: snap.registry,
+    // The PIT counts guest milliseconds (the selected guest clock, bound once
+    // it exists; 0 before, which is where that clock starts), not host
+    // performance.now(): two runs of one input script read the same counts.
+    pitNowMs: REAL_TICKS ? undefined : () => pitGuestMs(),
     glideBackend: GLIDE_RENDERER,
     glGpsBackend: GL_GPS_BACKEND,
     // D3DIM's GPU stream executor: WebGL under --headless-gl, else software.
@@ -2995,6 +3008,8 @@ async function main() {
   });
   ctx.offerWaveCallback = waveCallbackRouting.offer;
   const base = createHostImports(ctx);
+  require('../lib/snapshot/host-parts').registerHostParts({
+    registry: ctx.snapshot, ctx, host: base.host, gdi: base.gdi, renderer });
   closeD3DRender = async () => {
     try { await ctx.closeGlide(); }
     finally {
@@ -3121,6 +3136,7 @@ async function main() {
   const processDesktop = new ProcessDesktop({ preparation: desktopPreparation });
   ctx.processDesktop = processDesktop;
   ctx.processId = processDesktop.processId;
+  processDesktop.registerSnapshot(ctx.snapshot);
   // Guest Workers authenticate their own connection and execute their own
   // callbacks. Never broker a Worker COM callback through this local CPU.
   process.env.WINE_PROCESS_DESKTOP = JSON.stringify(processDesktop.endpoint);
@@ -4924,6 +4940,27 @@ async function main() {
   // started, so the calendar moves at the rate the guest believes time moves
   // and two runs of one --input script still see the identical calendar.
   if (CALENDAR_ORIGIN_MS) ctx.wallNowMs = () => CALENDAR_ORIGIN_MS + batchClock.batchTicks();
+  pitGuestMs = () => guestClock.publish();
+  // Snapshot part `clock`: every guest-visible clock's state is a plain object
+  // (S3): batch/service tick state, batch epoch, service readers' run ends,
+  // PIT, CMOS, calendar offset, startup dilation. --real-ticks rebases on the
+  // wall clock and is refused (not bit-identical).
+  ctx.snapshot.state('clock', () => ({
+    tick: tickState, epoch: batchClock.epoch || null,
+    readers: batchClock.snapshotReaders ? batchClock.snapshotReaders() : null,
+    pit: ctx.pitTimer.state, cmos: ctx.cmosRtc.state,
+    calendar: { offsetMs: ctx.calendarClock.offsetMs }, startup: startupClock.state,
+  }), {
+    owner: 'test/run.js',
+    quiesce: () => REAL_TICKS ? '--real-ticks clock is wall time'
+      : batchClock.readersIdle && !batchClock.readersIdle() ? 'service clock reader inside an export' : null,
+    apply: (saved, live) => {
+      for (const k of ['tick', 'pit', 'cmos', 'startup']) require('../lib/snapshot/codec').assignInPlace(live[k], saved[k]);
+      if (live.epoch) Object.assign(batchClock.epoch, saved.epoch);
+      if (batchClock.restoreReaders) batchClock.restoreReaders(saved.readers);
+      ctx.calendarClock.offsetMs = saved.calendar.offsetMs;
+    },
+  });
 
   // --- Override input for test injection ---
   let lastInputEvent = null;
@@ -5099,6 +5136,7 @@ async function main() {
   const memory = new WebAssembly.Memory({ initial: memoryPages, maximum: memoryPages, shared: true });
   ctx._memory = memory;
   h.memory = memory;
+  snap.bindMemory(memory);
 
   // ThreadManager setup (lazy — created after instance)
   const { ThreadManager } = require('../lib/thread-manager');
@@ -5282,7 +5320,7 @@ async function main() {
   // works. Fail loudly, before any of that machinery exists to be cleaned up.
   let wasmModule;
   try {
-    wasmModule = await WebAssembly.compile(wasmBytes);
+    wasmModule = await WebAssembly.compile(snap.prepareBytes(wasmBytes));
   } catch (e) {
     if (!WASM_PINNED) throw e;
     console.error(`run.js: pinned wasm artifact failed to compile: ${WASM_PATH}`);
@@ -5358,11 +5396,13 @@ async function main() {
     });
   }
   if (crossingCensus) crossingCensus.wrapImports(imports.host);
+  snap.wrapImports(imports.host, 0);
   // --replay-record=FILE: log every host<->wasm crossing for tools/wasm-replay.js.
   // Outermost on the imports, innermost on the exports, so it sees exactly
   // what the engine sees (the service clock's own get_blocks_now calls too).
   const replayRecorder = getArg('replay-record', null) ? require('../tools/wasm-replay/record.js').create({
-    file: getArg('replay-record', null), wasmBytes, memory,
+    // A snapshot run compiles the gexport twin; the log names that module.
+    file: getArg('replay-record', null), wasmBytes: snap.active ? snap.compiledBytes() : wasmBytes, memory,
     sync: getArg('replay-sync', 'exports'),
     writers: (getArg('replay-writers', '') || '').split(',').filter(Boolean),
     heavy: (getArg('replay-heavy', '') || '').split(',').filter(Boolean),
@@ -5401,6 +5441,7 @@ async function main() {
   const rawInstance = replayRecorder ? replayRecorder.instantiate(wasmModule, imports)
     : cliObservation ? cliObservation.instantiate(wasmModule, imports)
     : await WebAssembly.instantiate(wasmModule, imports);
+  snap.addInstance(rawInstance.exports, 'main', 0);
   const nativeInstance = crossingCensus && !cliObservation
     ? crossingCensus.wrapInstance(rawInstance) : rawInstance;
   const instance = cliObservation ? nativeInstance
@@ -5915,6 +5956,7 @@ async function main() {
     if (serviceClock) batchClock.wrapImports(wh);
     if (crossingCensus) crossingCensus.wrapImports(wh);
     workerImports.__setInstance = value => { workerInstance = value; };
+    workerImports.__tid = tid;
     return workerImports;
   };
 
@@ -6092,7 +6134,7 @@ async function main() {
 
   threadManager = new ThreadManager(wasmModule, memory, instance, makeWorkerImports, {
     strictServiceTime: serviceClock,
-    instantiateCooperative: replayRecorder ? (module, imports) => {
+    instantiateCooperative: snapCooperative(snap, replayRecorder ? (module, imports) => {
       const recorded = replayRecorder.instantiate(module, imports);
       return serviceClock ? batchClock.wrapInstance(recorded) : recorded;
     } : cliObservation ? (module, imports) => {
@@ -6102,7 +6144,7 @@ async function main() {
       ? crossingCensus.wrapInstance(new WebAssembly.Instance(module, imports))
       : new WebAssembly.Instance(module, imports))
       : crossingCensus ? (module, imports) =>
-        crossingCensus.wrapInstance(new WebAssembly.Instance(module, imports)) : undefined,
+        crossingCensus.wrapInstance(new WebAssembly.Instance(module, imports)) : undefined),
     hwndBase: () => processDesktop.hwndBase,
     threadSnapshotSystemComplete: () => !threadSnapshotSystemIncomplete,
     workerBackend: guestThreadHost,
@@ -6150,6 +6192,7 @@ async function main() {
   // Waits on a child process's handle (src/09d7-pipes.wat) ask the host
   // that started it.
   threadManager.processCtl = (op, pid, arg) => (ctx.processCtl ? ctx.processCtl(op, pid, arg) : -1);
+  threadManager.registerSnapshot(ctx.snapshot);
   if (d3dimExecutionOwner) threadManager.isExternallyParked = tid => d3dimExecutionOwner.isParked(tid);
   ctx.closeSyncHandle = handle => threadManager.closeSyncHandle(handle);
 
@@ -8547,7 +8590,49 @@ async function main() {
   }
   let diagnosticActionSequence = 0;
   const executionStartedAt = performance.now();
-  for (let batch = 0; batch < MAX_BATCHES && !stopped; batch++) {
+  // Snapshot part `run-loop`: the loop's own state between batches -- the
+  // input schedule and queues, the counters that decide when a run stops
+  // (stuck detector, net waits), batch size. Diagnostic tallies are not here.
+  // A restored run given a DIFFERENT --input script gets that script from
+  // batch N on instead of the saved queue.
+  const snapInputArg = getArg('input', null);
+  ctx.snapshot.register({
+    id: 'run-loop', version: 1, owner: 'test/run.js', after: ['clock'],
+    quiesce: () => scheduledInput.some(ev => ev.guardedTicket) ? 'guarded input ticket pending (wall deadline)'
+      : ctx.hasLiveChildren && ctx.hasLiveChildren() ? 'child process live (a process tree is out of scope)'
+      : control ? '--control session: snapshot at a loop top via --snapshot-save only' : null,
+    save: () => require('../lib/snapshot/codec').encode({
+      inputArg: snapInputArg, scheduledInput, inputEvent, inputQueue, crossThreadMsgs, lastInputEvent,
+      batchesRun, apiCount, netWaits, goPending, BATCH_SIZE, diagnosticActionSequence,
+      stuck: [prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp, prevWin16Calls,
+        prevWorkerFp, workerStepsTotal, prevWorkerSteps],
+    }),
+    restore: ({ json, blobs }, rctx) => {
+      const s = require('../lib/snapshot/codec').decode(json, blobs);
+      if (s.inputArg === snapInputArg) {
+        scheduledInput.length = 0; scheduledInput.push(...s.scheduledInput);
+      } else {
+        const keep = scheduledInput.filter(ev => ev.batch >= rctx.batch);
+        console.log(`[snapshot] --input differs from the saved run: ${scheduledInput.length - keep.length} ` +
+          `event(s) before batch ${rctx.batch} dropped`);
+        scheduledInput.length = 0; scheduledInput.push(...keep);
+      }
+      inputEvent = s.inputEvent; inputQueue = s.inputQueue;
+      crossThreadMsgs = s.crossThreadMsgs; lastInputEvent = s.lastInputEvent;
+      batchesRun = s.batchesRun; apiCount = s.apiCount; netWaits = s.netWaits; goPending = s.goPending;
+      BATCH_SIZE = s.BATCH_SIZE; diagnosticActionSequence = s.diagnosticActionSequence;
+      [prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp, prevWin16Calls,
+        prevWorkerFp, workerStepsTotal, prevWorkerSteps] = s.stuck;
+    },
+    digest: () => '',
+  });
+  // --snapshot-load: restore over the booted process at the loop top (memory,
+  // every instance's globals, every registered host part) and continue at N.
+  const snapStartBatch = await snap.restoreAtStart({
+    beforeMemory: meta => threadManager.snapshotCreateInstances(meta.instances),
+  });
+  for (let batch = snapStartBatch; batch < MAX_BATCHES && !stopped; batch++) {
+    if (snap.active && await snap.atLoopTop(batch) === 'stop') break;
     if (crossingCensus) crossingCensus.onBatch(batch);
     if (replayRecorder) replayRecorder.mark(1, batch);
     processDesktop.poll();
@@ -12292,6 +12377,7 @@ if (VERBOSE) {
     }
   }
   traceGateBatch = -1; // back outside the loop: the exit summary is never windowed
+  snap.finish();
   const executionElapsedSeconds = Math.max(0, (performance.now() - executionStartedAt) / 1000);
   // A window whose stop is --max-batches (or past a crash/stop) is never
   // closed inside the loop; report it as ending at run end, not silently.
