@@ -187,12 +187,21 @@
         (return (i32.const 1))))
 
     ;; TTM_GETTOOLINFOA / TTM_ENUMTOOLSA / TTM_GETCURRENTTOOLA
+    ;; TOOLINFOA V1 (comctl32 4.0) is 40 bytes, V2 (4.70) is 44,
+    ;; V3 (6.0) is 48. cbSize describes the caller's output version, not
+    ;; the version originally added. Keep it and copy only that version.
     (if (i32.or (i32.eq (local.get $msg) (i32.const 0x0408))
                 (i32.or (i32.eq (local.get $msg) (i32.const 0x040E))
                         (i32.eq (local.get $msg) (i32.const 0x040F))))
       (then
         (if (i32.eqz (local.get $lParam)) (then (return (i32.const 0))))
         (local.set $dst (call $g2w (local.get $lParam)))
+        (local.set $len (i32.load (local.get $dst)))
+        (if (i32.eqz
+              (i32.or (i32.eq (local.get $len) (i32.const 40))
+                (i32.or (i32.eq (local.get $len) (i32.const 44))
+                        (i32.eq (local.get $len) (i32.const 48)))))
+          (then (return (i32.const 0))))
         (if (i32.eq (local.get $msg) (i32.const 0x040E))
           (then (local.set $idx (local.get $wParam)))
           (else
@@ -204,7 +213,9 @@
         (if (i32.or (i32.lt_s (local.get $idx) (i32.const 0))
                     (i32.ge_u (local.get $idx) (load.field.memarg TooltipState count (local.get $sw))))
           (then (return (i32.const 0))))
-        (call $memcpy (local.get $dst) (call $tooltip_item_ptr (local.get $sw) (local.get $idx)) (i32.const 48))
+        (call $memcpy (i32.add (local.get $dst) (i32.const 4))
+          (i32.add (call $tooltip_item_ptr (local.get $sw) (local.get $idx)) (i32.const 4))
+          (i32.sub (local.get $len) (i32.const 4)))
         (return (i32.const 1))))
 
     ;; TTM_GETTEXTA

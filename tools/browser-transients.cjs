@@ -1,5 +1,5 @@
 'use strict';
-// Disposable browser state belongs on the existing tmpfs, never in evidence.
+// Isolated disposable browser state, removed after child waits and retention.
 const fs = require('node:fs');
 const path = require('node:path');
 const cp = require('node:child_process');
@@ -8,9 +8,12 @@ const assert = require('node:assert/strict');
 const {finished} = require('node:stream/promises');
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 
-function create() {
-  assert.equal(fs.statfsSync('/dev/shm').type, 0x01021994, '/dev/shm must be tmpfs; no disk fallback');
-  const root = fs.mkdtempSync('/dev/shm/wine-browser-');
+function create({directory = null} = {}) {
+  // Callers with a disk-backed workspace requirement select it explicitly.
+  // Keep the existing default rather than silently falling back on disk.
+  if (directory === null)
+    assert.equal(fs.statfsSync('/dev/shm').type, 0x01021994, '/dev/shm must be tmpfs; no disk fallback');
+  const root = fs.mkdtempSync(path.join(directory === null ? '/dev/shm' : path.resolve(directory), 'wine-browser-'));
   fs.chmodSync(root, 0o700);
   const identity = fs.lstatSync(root), children = [];
   let cleaned = false, cleanupTask;
