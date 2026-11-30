@@ -13,7 +13,7 @@ questions in section 17.
   SAVE     WASNAP = header{fmt ver, module sha256, gexport ver, host-schema
            hash, app+manifest sha, run-config fingerprint, N}
            MEMM page bitmap + nonzero 4KB pages, zstd   (H2: 19MB raw ~5MB)
-           GLOB 3784 mutable globals x instance . INST instance table
+           GLOB 4130 mutable globals x instance . INST instance table
            HOST/<part> vfs (written files by sha, handles=path+pos, maps)
              registry/com . sync . gdi-surface table . renderer records
              titles/menus/cursors . clocks/PIT/CMOS . input schedule
@@ -40,8 +40,12 @@ questions in section 17.
            S9 send/DllMain closures -> data (only on evidence)    [B]
            S10 textures re-uploaded from $gtc + guest memory      [C]
            S11 wave/MIDI queues in a region, guest-clock pumps    [C]
+           S12 hybrid globals: keep 147 hot + 639 per-thread (+283
+               GL/D3D warm until measured); 3061 cold -> per-subsystem
+               STATE regions, help first -> GLOB 4130 -> ~1070, no
+               spawn copies for moved state                      [B,D]
            => A ~25 -> ~12 JS-authoritative items; B no Worker part;
-              C no CPU-shadow ledger. Net cost +2-3 wk
+              C no CPU-shadow ledger. Net cost +2-3 wk (S12 off-path)
   STAGES   A 2D/1-thread/CLI ~4.5-7 wk . B threads ~2-3 wk
            C GPU/audio/net ~4-5 wk . D browser save-states: later
   REFUSE   loudly, never "close enough": live child process, vlan link,
@@ -383,7 +387,7 @@ Chunks:
 |---|---|
 | `META` | JSON: app id, `lib/apps.js` entry hash, the resolved file manifest `[guestPath, hostPath, sha256, size]`, the **run-config fingerprint** (section 5.2), stage set, wall time of capture (informational only), host (node version, platform), `git rev-parse HEAD` and dirty flag |
 | `MEMM` | memory: `u32 pages` (=`memory.size`), page bitmap (1 bit per 4 KB page: 131072 bits = 16 KB at 512 MB), then the set pages in order. zstd level 3, 8 MB frames so restore can stream-decompress |
-| `GLOB` | per instance: `u32 instanceId`, `u32 tid`, then `(globalIndex, type, value)` for every mutable global, in index order. 3784 mutable globals in `src/` today, ~30 KB per instance raw |
+| `GLOB` | per instance: `u32 instanceId`, `u32 tid`, then `(globalIndex, type, value)` for every mutable global, in index order. 4,130 mutable globals in the compiled module today (17 KB of values, ~30-50 KB with index/type framing per instance); ~1,070 after S12 |
 | `INST` | instance table: creation order, guest tid, kind (`main`/`coop`/`worker`), the slot in `$THREAD_RPC`, and which globals were propagated at spawn (for the stage B Worker respawn) |
 | `HOST` | one per registered part, `partId` = `vfs`, `registry`, `renderer`, ...; payload = the part's `{ json, blobs[] }` encoded as section 5.1 |
 | `FILE` | content-addressed blob store for VFS bytes: `sha256 -> bytes`, written once, referenced from the `vfs` part. Manifest files that are **unchanged** are *not* stored, only referenced by guest path + sha256 (the evidence-storage rule: never copy game media) |
@@ -986,6 +990,282 @@ pumped on the guest clock.**
 - *Prerequisite:* not required for C-soft, but it lets C VERIFY include
   MCI/MIDI apps.
 
+**S12. Hybrid globals: hot and per-thread state stays in wasm globals;
+cold process-wide state moves into allocator-placed `STATE` regions, one
+subsystem at a time.** (Approved direction, 2026-11-30. Design only.)
+
+*Why it is listed separately.* S1-S11 shrink the **JS** inventory. S12
+shrinks the **wasm global** inventory, which today is the second half of
+`GLOB` and the source of a recurring threads bug class. It is not on any
+stage's critical path: Q1(a) captures every global whatever S12 does. It
+makes B cheaper and less fragile, and it makes Q1(b) small enough to be
+attractive for stage D.
+
+*Census.* Recomputed from `build/watx-facts.json` of a canonical compile of
+`origin/main` at `ace590f08` (worktree build: `concat-wat.js` +
+`build-compile-wat.js`, no gates, no app runs). Static `global.get/set`
+counts come from the `src/` fragments in `main.watx` include order, with
+`;;` comments stripped. Each site is attributed to its fragment, and sites
+inside `(func (export ...))` host accessors are counted separately.
+The script is a one-off and is not committed. Its rules are in the
+classification paragraph below, so the census can be rebuilt.
+
+| | count |
+|---|---:|
+| globals in the compiled module | 5,911 |
+| immutable (region bases/sizes, constants) | 1,781 |
+| **mutable, non-imported** | **4,130** (i32 3,917 . i64 136 . f32 77) |
+| ... initialised from `region.addr` (movable bases: `$reg_base`, `$THREAD_BASE`, `$uop_arena`, `$PAGE_DIR` ...) | 30 |
+| ... declared in a `*.generated.wat` fragment | 0 |
+| raw payload of one instance's mutable globals | 17,064 bytes |
+
+Every one of the 4,130 has a hand-written `(global $x (mut ...))` in `src/`.
+The earlier estimate (~2,467 in `src`, ~3.8K in the module) is out of date,
+so do not reuse it.
+- The "gap" it explained by generated files does not exist.
+- Only 30 mutable globals are region-initialised; the other 1,751 of the
+  1,781 extra module globals are immutable region bases and sizes, not state.
+- 1,100 of the growth is a single block: the native USER causal ring.
+  `$nuc_*` is 12 control words plus 64 records x 17 fields, added in
+  `e01f1f66a` (2026-11-20) in `09a5-handlers-window.wat`.
+- This document's own earlier "3784" was a single-line grep and is
+  superseded too.
+
+By prefix (top of the table; HOT / PER-THREAD / WARM / COLD as defined below):
+
+| prefix | n | HOT | PT | WARM | COLD | static reads | core reads |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `nuc` | 1100 | 0 | 0 | 0 | 1100 | 1549 | 0 |
+| `help` | 294 | 0 | 0 | 0 | 294 | 1266 | 0 |
+| `gl` | 183 | 0 | 0 | 83 | 100 | 1369 | 0 |
+| UPPER_CASE (mutable bases/cursors) | 131 | 2 | 11 | 1 | 117 | 745 | 47 |
+| `uc` (uop compiler) | 128 | 22 | 105 | 0 | 1 | 475 | 441 |
+| `win16` | 104 | 2 | 0 | 0 | 102 | 438 | 2 |
+| `bx` (block-exec) | 96 | 6 | 86 | 0 | 4 | 240 | 184 |
+| `d3dim` | 96 | 0 | 0 | 3 | 93 | 229 | 0 |
+| `glg` | 86 | 0 | 0 | 82 | 4 | 320 | 0 |
+| `uop` | 76 | 8 | 68 | 0 | 0 | 301 | 235 |
+| `pending` | 63 | 9 | 43 | 0 | 11 | 351 | 69 |
+| `tth` (TrueType hinter) | 60 | 0 | 0 | 0 | 60 | 390 | 0 |
+| `cf` | 60 | 0 | 0 | 0 | 60 | 60 | 0 |
+| `gdi` | 52 | 0 | 0 | 2 | 50 | 135 | 0 |
+| `heap` | 46 | 0 | 7 | 0 | 39 | 102 | 0 |
+| `d9g` | 43 | 0 | 0 | 43 | 0 | 284 | 0 |
+| `native` | 42 | 0 | 24 | 0 | 18 | 143 | 84 |
+| `dfold` | 39 | 1 | 0 | 0 | 38 | 69 | 1 |
+| `page` | 37 | 1 | 36 | 0 | 0 | 91 | 63 |
+| `rast` | 33 | 0 | 0 | 16 | 17 | 125 | 0 |
+| `gmf` / `user` / `clock` | 32 / 30 / 30 | 0 | 0 | 0 | all | 69 / 57 / 57 | 0 |
+| `clipboard` / `enum` | 23 / 23 | 0 | 0 | 0 | all | 156 / 51 | 0 |
+
+Compared with the figures the request quoted: help 294 (not 285), gl 183
+(181), d3dim 96 (97), win16 104 (90), glg 86 (81), pending 63 (60), cf 60,
+gdi 52 (51), heap 46, d9g 43 (45), clock 30, clipboard 23.
+
+*Classification* (static, and conservative: a global is kept as a global
+on any of these signals):
+- **PER-THREAD** if any of these holds:
+  - it is set by `init_thread` (45 globals);
+  - it is set by a per-thread spawn setter (`set_esp/eip/e?x/fs_base/hwnd_base/yield_state/steps/...`);
+  - it is declared in `03-registers.wat`;
+  - it is **written** inside the CPU core (`02`-`07e`) outside an export
+    accessor. That last rule catches decoder, uop-compiler and block-exec
+    working state, which is per instance because each instance compiles
+    into its own cache partition.
+- **HOT** if it is not per-thread and is **read** inside the core.
+  - *exec* when a read is in the execute path (`02`-`06c`, `07c`, `07d`:
+    dispatch, handlers, block-exec, uop engine).
+  - *decode* when every core read is in `07`, `07b` or `07e`, which run
+    once per block, not per instruction.
+- **WARM** if it is not one of the above and is read in a per-vertex,
+  per-pixel or per-command fragment: the GL encoder/raster/GPS, the D3D
+  GPS, shader VM, software rasteriser, Glide or the GPU stream. These are
+  cold for the interpreter but not for a GL/D3D frame, so they move only
+  after measurement on a GL/D3D app.
+- **COLD** otherwise.
+
+| class | count | notes |
+|---|---:|---|
+| HOT | **147** | 94 exec (`$code16`, `$seg_base_*`, `$sreg_*`, `$WIN16_THUNK_SEL`, `$current_thunk_eip`, `$branch_clock`, `$bp_addr`, `$fault_unmapped`, `$pending_armed`, ...), 53 decode-only switches (`$uc_*`, `$block_exec_*`, `$loop_*_emit_enabled`, fusion switches) |
+| PER-THREAD | **639** | 558 core-written. 391 of them are read on the execute path (`$reg_base` 21,504 static reads, `$mr_*` modrm temporaries, `$d_pc`, `$eip`, `$yield_*`); 248 are decode/compile scratch |
+| WARM | **283** | almost all GL/D3D GPS + GL encoder/raster: `09a8gt` 82, `09akg` 80, `09a8c` 45, `09a8g` 41 |
+| COLD | **3,061** | 1,100 `$nuc_*` diagnostic ring + **1,961 other**, 12,556 of the 17,064 payload bytes |
+
+So the **keep set is 786 (HOT + PER-THREAD), not the ~50-100 first
+guessed**. Most of the difference is JIT/decoder working state (`uc`, `bx`,
+`uop`, `page`, `loop`, `tree`, `dao`, `x87` prefixes), which is genuinely
+per instance. Add the 283 WARM globals until they are measured, and about
+**1,070 remain globals**. About 3,060 can move.
+
+Static census limits:
+- A macro body (`dispatch-next`, 419 expansions) is counted once. That does
+  not change any class: its globals are core reads either way.
+- `--handler-hist` and the native profiles (`tools/wasm-native.js`) were
+  **not** re-run for this design (laptop rule; nothing heavy). They become
+  the per-move gate below instead.
+- The static census already shows that no `help` global is read outside
+  the 9 help/UI fragments and their export accessors. Every function that
+  touches one is a WinHelp/UI path that runs per user action.
+
+*COLD is not automatically process-wide.* At least 47 COLD globals are
+**thread-scoped by Win32 semantics**: `$focus_hwnd`, `$active_hwnd`,
+`$capture_hwnd`, `$modal_*`, `$send_*` / `$send_reply_*`, `$pending_input_*`,
+`$last_error`, `$tls_slots`, `$sync_msg_ret_thunk` and others, found by name
+pattern, so 47 is a lower bound. Focus, capture, active window and
+last-error are per thread (per input queue) in Win32. The per-instance
+global is *accidentally right* for them under `--threads`. Moving one into a
+single shared cell would be a behaviour change. Each subsystem move therefore
+carries a reviewed **keep list**. Those globals either stay or go into a
+per-thread record (`THREAD_STATE` indexed by `$current_thread_id`), which is
+also memory-covered. The per-thread record is a later option, not part of the
+first moves.
+
+*Plan.*
+1. **One `STATE` region per subsystem**, e.g. `$HELP_STATE`. Each is a
+   `region.declare` in `00-regions.wat` with `(owner ...)`, allocator-placed
+   like every other region. The base is never written as hex anywhere, and
+   the existing `--js-copies` / region-census gates already enforce that.
+   - The fields are a WATX `(layout HelpState (field doc_file_wa i32) ...)`.
+     The region size is the layout size.
+   - Accesses lower through the existing `(load.field HelpState f (global.get $HELP_STATE))`
+     / `(store.field ...)`.
+   - No new language feature is needed: layouts, `load.field`/`store.field`
+     and `region.declare` all exist (`docs/watx-layout-migration-design.md`,
+     VSock wave).
+   - Per-subsystem regions, rather than one big `STATE`, keep a move
+     reviewable and reversible. They also let one owner's region change size
+     without shifting another's offsets. Bases move anyway, which is fine.
+   - i64 fields come first in each layout, because layouts insert no
+     padding, so they are 8-aligned.
+2. **A rewrite tool, `tools/globals-to-state.js --prefix help [--keep list]`.**
+   It is mechanical and idempotent, like `tools/regarray-transform.js` and
+   `tools/layout-migrate.js`:
+   - turns the `(global $help_x (mut T) (T.const K))` lines into layout fields;
+   - rewrites `global.get $help_x` to `load.field` and `global.set $help_x v`
+     to `store.field`;
+   - emits `$help_state_init`, which stores the non-zero initial values.
+     For `help` that is 18 of 294. It is called once at **process** init on
+     the main instance, never from `init_thread`; a worker must see the main
+     instance's values, which is the point.
+   - `--gate` mode fails the build if a moved name reappears as a global.
+3. **Order of moves.**
+   - `help` first: 294 globals (291 i32, 3 i64), all COLD, 1,266 reads and
+     981 writes, in 9 fragments (`09c-help`, `09c6`-`09c9` winhelp, plus
+     call sites in `09c3-controls`, `09a-handlers1-user`, `09a-handlers4-late`
+     and `13-exports` accessors).
+   - Then the pure-COLD prefixes, smallest risk first: `tth`, `cf`, `gmf`,
+     `clipboard`, `enum`, `clock`, `user`, `d3dim`, `win16`, `gdi`, `dfold`,
+     `msvcrt`, `console`, `dlg`, `propsheet`.
+   - Then the COLD remainder of mixed prefixes (`gl` 100, `heap` 39, ...)
+     with keep lists.
+   - The `$nuc_*` ring (1,100) is **not** moved without its owner. Its
+     header says "Per-instance globals; no shared region or guest scratch" on
+     purpose (a causal record per instance). For snapshots it is class
+     `diag` and is excluded from VERIFY digests. Moving it is open question
+     Q12.
+   - HOT, PER-THREAD and WARM are not moved by this plan.
+
+*Benefits.*
+- **Memory covers it.** A moved global is in `MEMM` with no `GLOB` entry,
+  no gexport index, and no Q1 dependence.
+  - `GLOB` drops from 4,130 to ~1,070 per instance, ~17 KB to ~5 KB raw.
+  - The size gain is small next to MB of pages. The real gain is that
+    restore of a moved subsystem cannot desync between instances.
+- **One copy across threads removes the stale-per-instance-copy bug
+  class.** The memories `feedback_per_instance_globals` and
+  `feedback_thread_bp_propagation` record four multi-hour bugs of this
+  shape: `dll_count`, `vsock_local_ip`, the thread-cache partition, and
+  worker breakpoints. In each, a worker instance started with the module's
+  initial value. The code that papers over it today:
+  - `lib/worker-imports.js` `INHERITED_WASM_GLOBALS`: **86 setters touching
+    98 globals**, re-applied at every spawn (`applyInheritedWasmGlobals`).
+    By class: 69 HOT, 9 PER-THREAD, 1 WARM, and **19 COLD**: `$winver`,
+    `$bp_first_caller`, `$watch_size/val/addr`, `$cs_steal_after`,
+    `$spin_work_max`, `$spin_regs_check`, `$spin_park_k`,
+    `$trace_eip_flag/lo/hi`, `$hit_count_n`, `$mmx_fill64_enabled`,
+    `$x87_fuse_dbg_mask/lo/hi`, `$delphi_fold`, `$gm_fold`, `$api_log_on`.
+  - `lib/thread-manager.js` spawn path, hand-copied main → worker:
+    `set_vlan_local_ip` (`$vsock_local_ip`), `set_vlan_nagle_ms`
+    (`$vsock_nagle_ms`), `set_ansi_code_page` (`$ansi_code_page`),
+    `set_tls_next_index`, legacy `set_dll_count`, and `init_thread`'s
+    image/code/thunk/rsrc arguments.
+  - `publishWorkerGlobals` / `adoptMainGlobals`: worker → main and back for
+    `heap_ptr`, `free_list`, `heap_sparse_ptr/end`, `virtual_alloc_top`, the
+    thunk cursor and `dll_count`.
+  - The heap cursors were *already* moved to a shared-memory cursor
+    (`$heap_low_reserve`, `$virtual_reserve_down`; see the comment at
+    thread-manager.js ~3518). That is the precedent for S12.
+  - **Prime candidates** are those 19 COLD inherited globals plus
+    `$vsock_local_ip`, `$vsock_nagle_ms`, `$ansi_code_page` and
+    `$tls_next_index`. Each move deletes an entry from a list somebody must
+    remember to extend.
+  - The 69 HOT inherited switches stay globals and stay on the list. Most
+    are decode-time switches, so a later option is to make them
+    instantiation-time imports. That is not part of S12.
+- **Stage B gets cheaper.** The Worker "adopt" descriptor (section 8.3)
+  carries ~1,070 globals instead of 4,130, with no process state among them
+  for moved subsystems. A restored worker cannot disagree with main about a
+  moved value, because there is one copy.
+
+*Perf rule and gate.*
+- **Move only what the census shows has no core read**, i.e. class COLD,
+  minus the keep list. HOT, PER-THREAD and WARM are out of scope until a
+  profile says otherwise.
+- **Measure every subsystem move**: fixed work, user CPU, null band, per
+  `feedback_fixed_work_cpu_time`. Use the apps that exercise that
+  subsystem: help → notepad/calc with WinHelp open and paged; `tth` → a
+  TrueType-heavy dialog app; `d3dim` → a D3DIM app's fixed-work window;
+  `win16` → a Win16 corpus app.
+  - Run on the quiet bench box, not the laptop.
+  - Record a `--handler-hist` / native profile before and after for any
+    subsystem that has a WARM neighbour.
+  - Per the repo's optimization rule, inspect V8 + SpiderMonkey disassembly
+    of the hottest moved accessor.
+- **Expected cost.** Per access, a `global.get` (2-4 bytes) becomes
+  `global.get $BASE` + `i32.load offset=` (~6-8 bytes). For help that is
+  ~2,250 sites, about +9 KB of wasm; ~3,000 moved globals overall come to
+  ~+40-60 KB.
+  - Runtime cost on cold paths is noise.
+  - Immutable region-base globals are already read this way across the
+    tree (`$SERVICE_CLOCK`, `$VSOCK_TABLE`, ...).
+- **Precedent: register file in memory, −7.3%.** Moving the guest
+  registers from globals to a memory array was a **win** on StarCraft
+  (−7.31% laptop, −7.28%/−9.81% x86 box) and Heroes II
+  (`project_regfile_in_memory_neutral`).
+  - That win came from deleting a `br_table`, not from memory being faster.
+  - What it shows here is that memory cells are not intrinsically slower
+    than globals under V8/SM. It is not a reason to expect a speedup from
+    S12.
+- **Alias risk, the real one.** The engine knows a `global.set` cannot
+  change linear memory, and a store to memory cannot change a global. After
+  the move, a `store.field` to a STATE cell and a guest-memory store may
+  alias as far as the JIT knows. Values the JIT used to keep in a register
+  across such a store are then reloaded.
+  - For COLD code that is a few extra loads.
+  - It is exactly why HOT and PER-THREAD stay globals: the dispatch loop's
+    `$reg_base`/`$eip`/`$mr_*` must not be reloaded around every guest
+    store.
+- **Concurrency.** Under `--threads`, a moved cell is now really shared
+  between concurrently running Workers, where before each Worker had a
+  private stale copy.
+  - That is the intent.
+  - A field written by two threads must use the existing atomics, which
+    i64 needs anyway for tear-free access.
+  - The rewrite tool flags every moved field with writes in more than one
+    `$current_thread_id`-reachable path, for review.
+
+*Effort:*
+- rewrite tool + gate: 3-4 days;
+- `help`: 2-3 days, including measurement;
+- each further pure-COLD prefix: 0.5-1 day;
+- mixed prefixes with keep lists: 1-2 days each.
+
+The whole COLD set is about 3-5 weeks spread over time; nothing waits on it.
+*Prerequisite:* none for A-C. Q1(a) stays the mechanism for whatever
+remains global. S12 shrinks what Q1 has to cover and makes Q1(b), a
+generated save/restore export over ~1,070 globals, a reasonable stage D
+choice.
+
 ### 14.2 Rejected (they would cost performance or memory)
 
 | idea | why not |
@@ -994,6 +1274,7 @@ pumped on the guest clock.**
 | An always-on GPU resource ledger with CPU shadows of every upload | a hot path for streaming textures (video, LFB, dynamic textures). It is armed only when a snapshot is requested, and S10 replaces it for most textures |
 | Reading WebGL render targets back every frame so that memory is always authoritative | the GL deferred-readback design (`docs/js-libraries.md`) exists to avoid exactly this per-frame copy |
 | Moving VFS file bytes into wasm memory | it would spend the 512 MB budget. Written files are stored once in content-addressed `FILE` blobs instead |
+| Moving HOT or PER-THREAD wasm globals (`$reg_base`, `$eip`, `$mr_*`, segment bases, decoder/JIT scratch) into a STATE region | alias reloads around every guest store on the dispatch path; per-instance is also their correct semantics. S12 moves COLD only |
 | Making back-canvas pixels authoritative or saving canvases | they are already derived from memory, except cosmetic parent-under-child pixels |
 
 ### 14.3 What it buys
@@ -1003,6 +1284,7 @@ pumped on the guest clock.**
 | A | ~25 JS-authoritative items; a parser-based gate; 8-12 days of part code | ~12 items, mostly plain records (VFS, registry, renderer flags, input); a lint over `snapshot.state` declarations; ~4-6 days of part code |
 | B | thread-manager, guest-thread-host *and* Worker-side parts | main-side records plus the `adopt` descriptor; the Worker side has no part |
 | C | CPU-shadow ledger (2x texture memory), audio queues in JS, MCI/MIDI excluded from VERIFY | restore-only re-upload, RT readback at save only, audio in a region, MCI/MIDI in VERIFY |
+| B, D (S12) | 4,130 globals per instance in `GLOB`/adopt; 98 inherited + ~10 hand-copied globals kept in sync by spawn code | ~1,070 globals; moved subsystems live once in memory; Q1(b) becomes a small generated export for D |
 
 The simplifications cost ~4-6 weeks if all of them are done. About half of
 that (S1, S3, S6, S8, S10) replaces work the stages would otherwise do, so
@@ -1055,6 +1337,9 @@ from, because the WARP log captures every crossing that follows.
   - (a) gexport at load time when a snapshot flag is set (proposed for A-C), or
   - (b) a compiler-generated `snapshot_globals_save/restore` export from now
     on. (b) is a generated fragment plus a region; it needs WATX sign-off.
+  - S12 does not replace either: (a) stays for whatever remains global
+    (~1,070 after the COLD moves, 4,130 before). S12 only shrinks what Q1
+    covers, which makes (b) cheaper for stage D.
 - **Q2. Land the replay tools on main first?** Stage A wants `gexport.js`,
   `log-format.js` and the crossing wrapper from `bench/engines` (1010af194),
   which is not on main. OK to cherry-pick those three files as stage A0?
@@ -1093,12 +1378,24 @@ from, because the WARP log captures every crossing that follows.
   - S4 and S5 during A;
   - S8 before B;
   - S10 and S11 before C;
-  - S9 only on evidence.
+  - S9 only on evidence;
+  - S12 continuously, off the critical path: the tool, then `help`, then
+    one pure-COLD prefix at a time, each measured.
 
   S1 touches ~25 files that other agents edit constantly, so it needs a
   board-coordinated, file-by-file rollout. Also confirm that S4 may delete
   the `host-imports.js` sync fallback (is any host still running without a
   `ThreadManager`?).
+- **Q12. S12 scope decisions.**
+  - (i) May the `$nuc_*` causal ring (1,100 globals, deliberately
+    per-instance) be moved to a per-thread region, or does it stay global as
+    class `diag`? Its owner should decide.
+  - (ii) Thread-scoped COLD globals (focus/capture/active/modal/send/
+    last-error, at least 47): leave them as globals in the keep lists, or
+    give them a `THREAD_STATE` record per tid as a separate step?
+  - (iii) The 69 HOT inherited switches: keep them on
+    `INHERITED_WASM_GLOBALS`, or turn them into instantiation-time imports
+    later?
 
 ## 18. Test plan
 
