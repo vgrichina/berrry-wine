@@ -6,6 +6,41 @@ what `tools/disasm_fn.js` prints for the file on disk.
 
 ## Ordinary Barracks construction and Clubman production verified (2026-11-30)
 
+Northwest fog reveal is now verified in the original
+`scratch/runs/20261130-aoe1-clubman-fog-reveal`, continued in
+`scratch/runs/20261130-aoe1-fog-live-adopt`. Adoption checked the exact five
+live argv, absent predecessor workers, no terminal artifacts or competing
+route writer, replies 1–6, and unchanged helper/input/module/media pins.
+No second runtime was launched. Earlier worker exit 143 has an UNKNOWN sender.
+
+Ordinary Homelands construction again debited wood 250 -> 125 and produced
+selected Barracks 350/350 (18–19). Clubman production debited food 300 -> 250,
+advanced 13% -> 45% -> complete (21–23), and added a fourth unit to the three
+initial villagers. The new unit actually appeared at (529,230), rather than
+the previous run's (499,252). Selecting its observed position proves Hatti
+Clubman 40/40 in adoption frame 24, before movement. A unique read-only float
+signature corroborates food 250, wood 125 and population 4; population 3
+before training is established visually by the three initial villagers,
+not by a pre-training memory sample in this run.
+
+From adoption frame 25, ordinary right-click (140,60) moved the selected
+Clubman northwest from beside the Barracks to approximately (165,50), exposing
+previously black ground along the northern and northwestern frontier. Full
+frames 26–28 show the selected Clubman 40/40 at that destination at batches
+18270, 18782 and 19038: persistent across 768 further batches, with food 250
+and wood 125 unchanged. No cheats, guest-memory writes, seeded state, imported
+saves or synthetic units were used; no emulator defect was established.
+
+All 20 requests were claimed once; 1–19 replied and 20 was normal quit.
+Individual steps stayed <=32 with independent finite UP acknowledgments.
+The seven unchanged prerequisite checks and offline command-schema PASS were
+reused. Runtime exit/close 0, both EOFs, release 0, driver 0, actual supervisor
+wait 0, no leaks, all five PIDs absent and original TMP removed are retained.
+Launcher own exit remains UNKNOWN without a parent wait. Original Git/diffs,
+module, media pins, loaded-input hashes, journals and recovery recipe remain
+in the original run; adoption gates and full destination frames are in the
+continuation. No code change or build was needed.
+
 Later frontier attempt correction: the original
 `scratch/runs/20261130-aoe1-clubman-frontier` and its
 `20261130-aoe1-frontier-live-adopt` continuation do **not** establish trained
