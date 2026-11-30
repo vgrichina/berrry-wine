@@ -749,6 +749,97 @@ CASES.push(
   },
 );
 
+// ---- --uop-opt 0x200000: CALL-side chaining (07d EXITC/ICHK/EXITI) ----
+// Every case runs on every arm and must match threaded code; under a mask
+// with 0x200000 the counters in optWant must move. A class-3 FF /2 (the
+// inline cache off) leaves the program after its push to whatever the slot
+// holds, continuing into the program there; the continuation is reached by
+// the callee's ret, so these are traces (trace heads on).
+// eight data ops on edx/ebx (no code addresses): a trace is >= 8 instructions
+const CC_F8 = [[0x83, 0xC2, 0x05], [0x31, 0xCA], [0x8D, 0x14, 0x52], [0x83, 0xF2, 0x5A], [0x01, 0xCA],
+  [0x29, 0xDA], [0x83, 0xC2, 0x07], [0x31, 0xD3]];
+const CC_CALLEE1 = [...CC_F8, [0x03, 0x1E], 0xC3];                     // ...; add ebx,[esi]; ret
+const CC_CALLEE2 = [[0x2B, 0x1E], ...CC_F8, 0xC3];                     // sub ebx,[esi]; ...; ret
+const CC_TAIL = [0x58, [0x31, 0xC0], [0x31, 0xED], [0x31, 0xFF], 0xC3];
+CASES.push(
+  { name: 'cc-icall-trace', regs: { ecx: N }, trace: true, head: 'l', dynamicEntry: true, hotOnly: true,
+    optWant: { mask: 0x200000, want: { ccExiti: '>0', ccExits: '>0', 'ccChains@1': '>0' } },
+    code: [CALL('s1'), ...CC_CALLEE1, L('s1'), [0x89, 0xE5],
+           L('l'), ...CC_F8, [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'), ...CC_TAIL] },
+  {
+    // two callees through one slot, alternating: the site cache holds both
+    name: 'cc-icall-poly', regs: { ecx: N }, trace: true, head: 'l', dynamicEntry: true, hotOnly: true,
+    optWant: { mask: 0x200000, want: { ccExiti: '>0', 'ccPicHit@1': '>0', 'ccChains@1': '>0' } },
+    code: [CALL('s1'), ...CC_CALLEE1, L('s1'), 0x58, CALL('s2'), ...CC_CALLEE2, L('s2'), 0x5F, 0x50, [0x89, 0xE5],
+           L('l'), 0x97, [0x89, 0x7D, 0x00], ...CC_F8, [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'),
+           [0x31, 0xC0], ...CC_TAIL] },
+  {
+    // an E8 to a callee past the scan limit on every 64th trip: the call is
+    // the loop's side exit (it reaches the head only through the callee)
+    name: 'cc-call-edge', regs: { ecx: N }, head: 'l',
+    code: [L('l'), [0x03, 0x06], [0x83, 0xC6, 0x04], [0xF6, 0xC1, 0x3F], J(cc.NZ, 's'), CALL('f'), L('s'), 0x49,
+           J(cc.NZ, 'l'), 0xC3, L('f'), new Array(620).fill(0x90), 0xC3] },
+  {
+    // recursion through a slot (class 3): f(eax) = eax ? f(eax-1) + [esi] : 0
+    // from a counted driver; f's program chains into itself, a guest frame
+    // per level
+    // (pre arm only: 300 trips can stay cold in the hot arm)
+    name: 'cc-recurse', regs: { ecx: 300 }, trace: true, head: 'f', dynamicEntry: true, modes: ['pre'],
+    optWant: { mask: 0x200000, want: { ccExiti: '>0', ccChains: '>0' } },
+    code: [CALL('s1'), L('f'), ...CC_F8, [0x85, 0xC0], J(cc.Z, 'z'), 0x48, 0x50, [0xFF, 0x55, 0x00], 0x5A, [0x03, 0x1E], 0xC3,
+           L('z'), 0xC3, L('s1'), [0x89, 0xE5],
+           L('m'), [0xB8, ...d32(6)], [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'),
+           [0x31, 0xD2], ...CC_TAIL] },
+  {
+    // a trace whose callee runs past the trace limit: the call is the
+    // trace's edge, EXITC (the bsr keeps the loop from compiling)
+    name: 'cc-e8-trace', regs: { ecx: N }, trace: true, head: 'main', dynamicEntry: true,
+    // (block clock: the branch clock's trace cut keeps the callee's head instead)
+    optWant: { mask: 0x200000, want: { 'ccExitc@0': '>0', 'ccExits@0': '>0' } },
+    code: [L('main'), ...CC_F8, CALL('f'), [0x0F, 0xBD, 0xD3], 0x49, J(cc.NZ, 'main'), 0xC3,
+           L('f'), new Array(200).fill(0x90), [0x03, 0x1E], 0xC3] },
+  {
+    // direct recursion (E8): with R2 (0x800) its context cannot open, and
+    // under 0x200000 the call is kept as a class-4 edge
+    name: 'cc-recurse-e8', regs: { ecx: 300 }, head: 'f', dynamicEntry: true,
+    code: [JMP('m'), L('f'), ...CC_F8, [0x85, 0xC0], J(cc.Z, 'z'), 0x48, 0x50, CALL('f'), 0x5A, [0x03, 0x1E], 0xC3,
+           L('z'), 0xC3,
+           L('m'), [0xB8, ...d32(6)], CALL('f'), ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'),
+           [0x31, 0xC0], [0x31, 0xD2], 0xC3] },
+  {
+    // SMC on a cached target: halfway through, the loop rewrites the
+    // callee's immediate; the callee's program dies with its page, the site
+    // cache entry fails its liveness check, and the new code runs
+    name: 'cc-smc-callee', regs: { ecx: N }, trace: true, head: 'l', dynamicEntry: true, hotOnly: true,
+    code: [CALL('s1'), [0x81, 0xC3, ...d32(0x1111)], ...CC_F8, 0xC3, L('s1'), [0x89, 0xE5], [0x8B, 0x7D, 0x00],
+           L('l'), [0x81, 0xF9, ...d32(N >> 1)], J(cc.NZ, 'k'), [0xC7, 0x47, 0x02, ...d32(0x2222)], L('k'),
+           ...CC_F8, [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'), ...CC_TAIL] },
+  // --uop-opt 0x400000 (stacked on 0x200000): push-led heads, jmp r/m edges,
+  // short RET-ending traces.
+  // a loop led by push dword [esi] (FF /6): head-unsupported without the bit
+  { name: 'cc-push-head', regs: { ecx: N }, head: 'l', declines: true, optCompiles: 0x400000,
+    code: [L('l'), [0xFF, 0x36], 0x5A, [0x01, 0xD3], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'), [0x31, 0xD2], 0xC3] },
+  {
+    // a push [esp+4] in a loop: the address is ESP before the push moves it
+    name: 'cc-push-esp', regs: { ecx: N }, head: 'l', declines: true, optCompiles: 0x400000,
+    code: [0x50, L('l'), [0xFF, 0x74, 0x24, 0x00], 0x5A, [0x01, 0xD3], [0x89, 0x0C, 0x24], [0x83, 0xC6, 0x04], 0x49,
+           J(cc.NZ, 'l'), 0x58, [0x31, 0xD2], 0xC3] },
+  {
+    // a tail jump through a slot (jmp [ebp], FF /4): class 5, ICHK + EXITI
+    // with no push; the callee's ret returns to the driver loop's call
+    name: 'cc-jmp-slot', onlyOpt: 0x600000, regs: { ecx: N }, trace: true, head: 't', dynamicEntry: true, hotOnly: true,
+    optWant: { mask: 0x600000, want: { ccExiti: '>0', ccExits: '>0' } },
+    code: [CALL('s1'), ...CC_CALLEE1, L('s1'), [0x89, 0xE5], JMP('m'),
+           L('t'), ...CC_F8, [0xFF, 0x65, 0x00],
+           L('m'), CALL('t'), [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'), ...CC_TAIL] },
+  {
+    // a 4-instruction leaf called from a loop: under 0x600000 a trace (floor
+    // 3, it ends in a RET), below the default floor of 8 otherwise
+    name: 'cc-short-leaf', onlyOpt: 0x600800, regs: { ecx: N }, trace: 'branch', head: 'f', dynamicEntry: true,
+    code: [JMP('m'), L('f'), [0x03, 0x1E], [0x83, 0xC2, 0x05], [0x31, 0xCA], 0xC3,
+           L('m'), CALL('f'), ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'), [0x31, 0xD2], 0xC3] },
+);
+
 // ---- --uop-trace-heads (07e $uc_form_trace) ----
 // A head with no back edge: the loop around it runs an instruction the tier
 // does not lower (bsr), so no head in it has a loop to compile, and without
@@ -1528,8 +1619,11 @@ function runCase(inst, c, a, codeAddr, mode) {
                 // 0x10000 V2c fused FNSTSW+SAHF, 0x40000 C3 edge-placed records, 0x20000 fused records
                 optV2c: 522, optC3e: 523, optC3r: 524,
                 // 0x100000 X87CB compare-branch sites marked
-                optX87cb: 525 };
-  const ctrOf = (i) => (i >= 500 ? (e.uop_opt_stat ? e.uop_opt_stat(i - 500) >>> 0 : 0)
+                optX87cb: 525,
+                // 07d uop_call_stat (--uop-opt 0x200000; 0 on a build without it)
+                ccChains: 600, ccPicHit: 601, ccPicFill: 602, ccPicMiss: 603, ccRefused: 604, ccExits: 605,
+                ccExitc: 606, ccExiti: 607 };
+  const ctrOf = (i) => (i >= 600 ? (e.uop_call_stat ? e.uop_call_stat(i - 600) >>> 0 : 0) : i >= 500 ? (e.uop_opt_stat ? e.uop_opt_stat(i - 500) >>> 0 : 0)
     : i < 0 ? e.uop_cstat(-i) : i === 400 ? e.uop_x87_ops() >>> 0 : i >= 300 ? e.uop_mcopy_stats(i - 300)
     : i >= 200 ? e.uop_mcopy_cstat(i - 200) : i >= 100 ? e.uop_bulk_stats(i - 100) : e.uop_stats(i));
   const ctr0 = Object.fromEntries(Object.entries(CTR).map(([k, i]) => [k, ctrOf(i)]));
@@ -1958,13 +2052,16 @@ function traceLimitsCase(inst, a, nextCode) {
     mem.set(asm([...new Array(k).fill([0x01, 0xD3]), JMP('x'), L('x'), 0xC3]), g2w(at));
     return at;
   };
+  // --uop-opt 0x600000: a trace ending in a RET has a floor of 3, not min
+  // (and with 0x800 the RET with no candidate leaves by RETX instead of declining)
+  const floor3 = ((Number(process.env.UOP_OPT || 0) >>> 0) & 0x600800) === 0x600800;
   const tries = [
     // [min, max, K, compiles?]
     [8, 160, 200, false],   // the default cap cuts the run with no branch to keep
     [8, 320, 200, true],
     [8, 1000, 390, true],   // clamped to 400, still room
     [8, 1000, 450, false],  // clamped to 400: 450 does not fit
-    [8, 160, 5, false],     // under the minimum
+    [8, 160, 5, floor3],    // under the minimum
     [4, 160, 5, true],
   ];
   // With straight-line cut exits (§21.3, the default) the same runs compile:
@@ -1972,7 +2069,7 @@ function traceLimitsCase(inst, a, nextCode) {
   const cutTries = [
     [8, 160, 200, true],
     [8, 1000, 450, true],
-    [8, 160, 5, false],
+    [8, 160, 5, floor3],
     [4, 160, 5, true],
   ];
   e.set_uop(1);
@@ -2507,6 +2604,8 @@ async function main() {
   for (const c0 of CASES) {
     if (only && c0.name !== only) continue;
     const optMask = Number(process.env.UOP_OPT || 0) >>> 0;
+    // onlyOpt: a case that only means anything with all of these bits set
+    if (c0.onlyOpt && (optMask & c0.onlyOpt) !== c0.onlyOpt) continue;
     let c = (c0.optCompiles & optMask) ? { ...c0, declines: false } : c0;
     if (c0.optWant && (optMask & c0.optWant.mask) === c0.optWant.mask) {
       const want = { ...(c.want || {}) };
@@ -2544,7 +2643,7 @@ async function main() {
     // compiled, which a pre-compile (before the prologue has run) cannot see.
     for (const mode of c.modes || (c.hotOnly ? ['hot'] : ['hot', 'pre'])) {
       const st = runCase(inst, c, a, at(), mode);
-      if (st.err && c.declines) { results.push(`${mode}: ok (${st.err})`); continue; }
+      if (st.err && (c.declines || (c.trace === 'branch' && !clock))) { results.push(`${mode}: ok (${st.err})`); continue; }
       if (st.err) { results.push(`${mode}: ${st.err}`); fails++; continue; }
       if (c.declines && st.enters) { results.push(`${mode}: FAIL entered a case that must decline`); fails++; continue; }
       const diffs = [];
@@ -2553,7 +2652,8 @@ async function main() {
         if (process.env.UOP_SP) console.log(c.name, JSON.stringify(st.sp));
       }
       if (!st.ok) diffs.push('did not return');
-      if (c.trace && !st.traces) diffs.push('no trace was formed');
+      // trace: 'branch' -- only the branch clock's cut exits keep this trace
+      if (c.trace && !(c.trace === 'branch' && !clock) && !st.traces) diffs.push('no trace was formed');
       if (c.lf && (st.lf !== off.lf || !off.lf || (c.lfEvery && off.lf !== N))) diffs.push(`logical frames ${st.lf} vs ${off.lf}`);
       if (st.eip !== off.eip) diffs.push(`eip ${st.eip.toString(16)} vs ${off.eip.toString(16)}`);
       if (st.flags !== off.flags) diffs.push(`flags ${st.flags.toString(2)} vs ${off.flags.toString(2)}`);
