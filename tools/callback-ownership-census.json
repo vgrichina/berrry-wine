@@ -2025,6 +2025,23 @@
     },
     {
       "file": "src/07b-loop-match.wat",
+      "name": "$aoe_span_bc_jcc",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "local.get",
+          "$next"
+        ]
+      ],
+      "sha256": "859e6f56d8d1a24803f90f9ed9fa2a9114298d969463662f69f17594f4463cc9",
+      "kind": "guest-control",
+      "reason": "Interpreter instruction transfer or fused guest execution; ordinary CALL/RET must preserve invocation identity.",
+      "ownership": "pending"
+    },
+    {
+      "file": "src/07b-loop-match.wat",
       "name": "$th_aoe_grid_fill",
       "writes": 1,
       "boundaryCalls": [],
@@ -2158,7 +2175,7 @@
           ]
         ]
       ],
-      "sha256": "0c65914bb01438c5d5eab6b27063da0794fa4a6f1bf696e0ba8da05a1713cead",
+      "sha256": "2b72240941f1d88e1704d8b61d6034bd7bc6a321d89b299038d067ddd2016813",
       "kind": "guest-control",
       "reason": "Interpreter instruction transfer or fused guest execution; ordinary CALL/RET must preserve invocation identity.",
       "ownership": "pending"

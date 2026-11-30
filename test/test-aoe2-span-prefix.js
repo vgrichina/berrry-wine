@@ -226,6 +226,51 @@ function pePrefix(file, entry, length) {
     assertOrdinaryEquivalent('AoE I empty', aoe1Config, snapshot(), aoe1Code);
   }
 
+  // --branch-clock: a block of the guest clock is one executed x86 branch, so
+  // run(b) must stop the folded prefix exactly where the ordinary decoder (and
+  // the uop tier, which compiles the same Jccs) stops it. H438 used to run all
+  // seven interior Jccs on one block: AoE I's --no-uop and --uop-opt mask-0
+  // runs then left batch 1 at different EIPs. The ordinary arm is the oracle.
+  {
+    const cases = [
+      ['AoE II nonempty', code, { rowHead: 0x6000 }, 8],
+      ['AoE II swap+clip', code, { x0: 120, x1: 4, rowHead: 0 }, 8],
+      ['AoE II reject', code, { row: 20, minRow: 0, maxRow: 10 }, 2],
+    ];
+    if (aoe1Prefix) {
+      cases.push(['AoE I nonempty', code + 0x800, { rowHead: 0x6000 }, 8]);
+      cases.push(['AoE I swap+clip', code + 0x800, { x0: 120, x1: 4, rowHead: 0 }, 8]);
+    }
+    const runBudget = (at, config, budget, emit) => {
+      e.set_loop_aoe_span_emit(emit);
+      prepare(config);
+      e.set_eip(at);
+      e.run(budget);
+      return snapshot();
+    };
+    e.set_branch_clock(1);
+    try {
+      for (const [name, at, config, maxBudget] of cases) {
+        const stops = [];
+        for (let budget = 1; budget <= maxBudget; budget++) {
+          const runs = e.get_loop_aoe_span_runs();
+          const folded = runBudget(at, config, budget, 1);
+          assert.strictEqual(e.get_loop_aoe_span_runs(), runs + 1,
+            `${name} budget ${budget}: the folded arm ran H438`);
+          const ordinary = runBudget(at, config, budget, 0);
+          assert.deepStrictEqual(folded, ordinary,
+            `${name} budget ${budget}: folded and ordinary stop at the same state`);
+          stops.push(`+0x${(folded.eip - at).toString(16)}`);
+        }
+        assert.strictEqual(new Set(stops).size, stops.length,
+          `${name}: every budget stops somewhere new (${stops.join(' ')})`);
+      }
+    } finally {
+      e.set_branch_clock(0);
+      e.set_loop_aoe_span_emit(1);
+    }
+  }
+
   if (process.argv.includes('--bench')) {
     const iterations = 200000;
     const stub = [];

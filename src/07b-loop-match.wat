@@ -5191,10 +5191,35 @@
         (i32.lt_s (i32.load offset=0 (global.get $reg_base)) (local.get $end))))
     (return_call $branch_end))
 
+  ;; --branch-clock: one interior Jcc of the H438 prefix that falls through to
+  ;; more of the prefix. Unfolded, every such Jcc is a block transfer -- the
+  ;; jcc-finish fast path spends one block, or stops the batch at its successor
+  ;; when the budget is gone -- and so is every Jcc of the uop program the tier
+  ;; compiles for the same entry. Without this the fold ran the whole prefix
+  ;; (seven interior Jccs) on one block, so the guest clock depended on whether
+  ;; H438 or a uop program owned exe+0x49dd20: AoE I's --no-uop and --uop-opt
+  ;; mask 0 runs stopped batch 1 at different EIPs. Returns 1 when the batch
+  ;; stops here, with $eip = $next and the instructions so far settled; the
+  ;; caller then writes the x86 state of that point and returns to $run. The
+  ;; final Jcc is still $branch_end's and a reject is still $run's, as before.
+  ;; Inert off the clock, like $bc_fold_charge.
+  (func $aoe_span_bc_jcc (param $cost i32) (param $next i32) (result i32)
+    (if (i32.eqz (global.get $branch_clock)) (then (return (i32.const 0))))
+    (if (i32.gt_s (global.get $block_budget) (i32.const 0))
+      (then
+        (global.set $block_budget (i32.sub (global.get $block_budget) (i32.const 1)))
+        (return (i32.const 0))))
+    (global.set $steps
+      (i32.sub (global.get $steps) (i32.sub (local.get $cost) (i32.const 1))))
+    (global.set $eip (local.get $next))
+    (i32.const 1))
+
   ;; 438: one span-prefix executor for both AoE builds. `op` selects only the
   ;; compiler register allocation: 1 = AoE I, 2 = AoE II. The clipping and
   ;; row-table algorithm, structure offsets, stack layout, and safety boundary
-  ;; are shared.
+  ;; are shared. Interior Jcc successors (entry-relative, AoE I / AoE II):
+  ;; +0x13, +0x1c, jle +0x36|+0x28, +0x41, +0x4c, jge +0x54/+0x56|+0x50,
+  ;; jle +0x5e/+0x60|+0x58/+0x5a (taken|not taken).
   (func $th_aoe_span_prefix (param $op i32)
     (local $tp i32) (local $start i32) (local $reject_off i32)
     (local $old_esp i32) (local $esp_wa i32)
@@ -5239,6 +5264,12 @@
           (i32.sub (global.get $steps) (i32.sub (local.get $cost) (i32.const 1))))
         (global.set $eip (i32.add (local.get $start) (local.get $reject_off)))
         (return)))
+    (if (call $aoe_span_bc_jcc (local.get $cost) (i32.add (local.get $start) (i32.const 0x13)))
+      (then
+        (call $set_flags_sub
+          (local.get $row) (local.get $min_row)
+          (i32.sub (local.get $row) (local.get $min_row)))
+        (return)))
 
     (local.set $cost (i32.add (local.get $cost) (i32.const 2)))
     (local.set $max_row (i32.load offset=0x64 (local.get $this_wa)))
@@ -5251,10 +5282,31 @@
           (i32.sub (global.get $steps) (i32.sub (local.get $cost) (i32.const 1))))
         (global.set $eip (i32.add (local.get $start) (local.get $reject_off)))
         (return)))
+    (if (call $aoe_span_bc_jcc (local.get $cost) (i32.add (local.get $start) (i32.const 0x1c)))
+      (then
+        (call $set_flags_sub
+          (local.get $row) (local.get $max_row)
+          (i32.sub (local.get $row) (local.get $max_row)))
+        (return)))
 
     (local.set $cost (i32.add (local.get $cost) (i32.const 4)))
     (local.set $x0 (i32.load offset=20 (local.get $esp_wa)))
     (local.set $x1 (i32.load offset=24 (local.get $esp_wa)))
+    ;; Stopping at the JLE's successor: x86 has loaded both ends and not yet
+    ;; swapped them, in either register layout.
+    (if (call $aoe_span_bc_jcc (local.get $cost)
+          (i32.add (local.get $start)
+            (select (i32.const 0x28) (i32.const 0x36)
+              (i32.gt_s (local.get $x0) (local.get $x1)))))
+      (then
+        (i32.store offset=20 (global.get $reg_base) (local.get $x1))
+        (if (i32.eq (local.get $op) (i32.const 1))
+          (then (i32.store offset=0 (global.get $reg_base) (local.get $x0)))
+          (else (i32.store offset=12 (global.get $reg_base) (local.get $x0))))
+        (call $set_flags_sub
+          (local.get $x0) (local.get $x1)
+          (i32.sub (local.get $x0) (local.get $x1)))
+        (return)))
     (if (i32.gt_s (local.get $x0) (local.get $x1))
       (then
         (local.set $cost (i32.add (local.get $cost) (i32.const 4)))
@@ -5287,6 +5339,12 @@
           (i32.sub (global.get $steps) (i32.sub (local.get $cost) (i32.const 1))))
         (global.set $eip (i32.add (local.get $start) (local.get $reject_off)))
         (return)))
+    (if (call $aoe_span_bc_jcc (local.get $cost) (i32.add (local.get $start) (i32.const 0x41)))
+      (then
+        (call $set_flags_sub
+          (local.get $x1) (local.get $min_x)
+          (i32.sub (local.get $x1) (local.get $min_x)))
+        (return)))
 
     (local.set $cost (i32.add (local.get $cost) (i32.const 3)))
     (local.set $max_x (i32.load offset=0x5c (local.get $this_wa)))
@@ -5302,8 +5360,26 @@
           (i32.sub (global.get $steps) (i32.sub (local.get $cost) (i32.const 1))))
         (global.set $eip (i32.add (local.get $start) (local.get $reject_off)))
         (return)))
+    (if (call $aoe_span_bc_jcc (local.get $cost) (i32.add (local.get $start) (i32.const 0x4c)))
+      (then
+        (call $set_flags_sub
+          (local.get $x0) (local.get $max_x)
+          (i32.sub (local.get $x0) (local.get $max_x)))
+        (return)))
 
     (local.set $cost (i32.add (local.get $cost) (i32.const 2)))
+    ;; JGE: taken +0x54 (AoE I) / +0x56 (AoE II), not taken +0x50.
+    (if (call $aoe_span_bc_jcc (local.get $cost)
+          (i32.add (local.get $start)
+            (if (result i32) (i32.lt_s (local.get $x0) (local.get $min_x))
+              (then (i32.const 0x50))
+              (else (select (i32.const 0x54) (i32.const 0x56)
+                      (i32.eq (local.get $op) (i32.const 1)))))))
+      (then
+        (call $set_flags_sub
+          (local.get $x0) (local.get $min_x)
+          (i32.sub (local.get $x0) (local.get $min_x)))
+        (return)))
     (if (i32.lt_s (local.get $x0) (local.get $min_x))
       (then
         (i32.store offset=20 (local.get $esp_wa) (local.get $min_x))
@@ -5317,6 +5393,19 @@
             (local.set $cost (i32.add (local.get $cost) (i32.const 1)))))))
 
     (local.set $cost (i32.add (local.get $cost) (i32.const 2)))
+    ;; JLE: taken +0x5e / +0x60, not taken +0x58 / +0x5a (AoE I / AoE II).
+    (if (call $aoe_span_bc_jcc (local.get $cost)
+          (i32.add (local.get $start)
+            (i32.add
+              (select (i32.const 0x58) (i32.const 0x5e)
+                (i32.gt_s (local.get $x1) (local.get $max_x)))
+              (select (i32.const 0) (i32.const 2)
+                (i32.eq (local.get $op) (i32.const 1))))))
+      (then
+        (call $set_flags_sub
+          (local.get $x1) (local.get $max_x)
+          (i32.sub (local.get $x1) (local.get $max_x)))
+        (return)))
     (if (i32.gt_s (local.get $x1) (local.get $max_x))
       (then
         (local.set $cost (i32.add (local.get $cost) (i32.const 2)))
