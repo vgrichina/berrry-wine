@@ -79,7 +79,8 @@ async function runArm(enabled) {
       e.get_ebx(), e.get_ebp(), e.get_esi(), e.get_edi()],
     lazyFlags: [e.get_flag_res(), e.get_flag_op(), e.get_flag_a(),
       e.get_flag_b(), e.get_flag_sign_shift()],
-    scalarStores: hist[348] >>> 0,
+    // The scalar decoder packs these base+disp stores into handler 468.
+    scalarStores: hist[468] >>> 0,
     fusedSpans: hist[448] >>> 0,
     runCalls: calls,
   };

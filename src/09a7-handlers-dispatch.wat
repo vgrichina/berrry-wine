@@ -5988,18 +5988,34 @@
   ;; GetSystemInfo(lpSystemInfo) — fill SYSTEM_INFO struct (36 bytes)
   (func $handle_GetSystemInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $wa i32)
-    (local.set $wa (call $g2w (local.get $arg0)))
-    (call $zero_memory (local.get $wa) (i32.const 36))
-    ;; wProcessorArchitecture=0 (x86), wReserved=0 → already zero
-    (i32.store offset=4  (local.get $wa) (i32.const 4096))        ;; dwPageSize
-    (i32.store offset=8  (local.get $wa) (i32.const 0x00010000))  ;; lpMinimumApplicationAddress
-    (i32.store offset=12 (local.get $wa) (i32.const 0x7FFEFFFF))  ;; lpMaximumApplicationAddress
-    (i32.store offset=16 (local.get $wa) (i32.const 1))           ;; dwActiveProcessorMask
-    (i32.store offset=20 (local.get $wa) (i32.const 1))           ;; dwNumberOfProcessors
-    (i32.store offset=24 (local.get $wa) (i32.const 586))         ;; dwProcessorType (PROCESSOR_INTEL_PENTIUM)
-    (i32.store offset=28 (local.get $wa) (i32.const 0x10000))     ;; dwAllocationGranularity = 64K
-    (i32.store16 offset=32 (local.get $wa) (i32.const 6))         ;; wProcessorLevel
-    ;; wProcessorRevision=0 → already zero
+    (if (i32.eqz (local.get $arg0))
+      (then
+        ;; Preserve the original NULL sentinel writes, including reserved bytes.
+        (local.set $wa (call $g2w (local.get $arg0)))
+        (call $zero_memory (local.get $wa) (i32.const 36))
+        ;; wProcessorArchitecture=0 (x86), wReserved=0 → already zero
+        (i32.store offset=4  (local.get $wa) (i32.const 4096))        ;; dwPageSize
+        (i32.store offset=8  (local.get $wa) (i32.const 0x00010000))  ;; lpMinimumApplicationAddress
+        (i32.store offset=12 (local.get $wa) (i32.const 0x7FFEFFFF))  ;; lpMaximumApplicationAddress
+        (i32.store offset=16 (local.get $wa) (i32.const 1))           ;; dwActiveProcessorMask
+        (i32.store offset=20 (local.get $wa) (i32.const 1))           ;; dwNumberOfProcessors
+        (i32.store offset=24 (local.get $wa) (i32.const 586))         ;; dwProcessorType (PROCESSOR_INTEL_PENTIUM)
+        (i32.store offset=28 (local.get $wa) (i32.const 0x10000))     ;; dwAllocationGranularity = 64K
+        (i32.store16 offset=32 (local.get $wa) (i32.const 6))         ;; wProcessorLevel
+        ;; wProcessorRevision=0 → already zero
+      )
+      (else
+        ;; Guest fields can cross pages with nonadjacent physical backing.
+        (call $gs32 (local.get $arg0) (i32.const 0))
+        (call $gs32 (i32.add (local.get $arg0) (i32.const 4)) (i32.const 4096))
+        (call $gs32 (i32.add (local.get $arg0) (i32.const 8)) (i32.const 0x00010000))
+        (call $gs32 (i32.add (local.get $arg0) (i32.const 12)) (i32.const 0x7FFEFFFF))
+        (call $gs32 (i32.add (local.get $arg0) (i32.const 16)) (i32.const 1))
+        (call $gs32 (i32.add (local.get $arg0) (i32.const 20)) (i32.const 1))
+        (call $gs32 (i32.add (local.get $arg0) (i32.const 24)) (i32.const 586))
+        (call $gs32 (i32.add (local.get $arg0) (i32.const 28)) (i32.const 0x10000))
+        (call $gs32 (i32.add (local.get $arg0) (i32.const 32)) (i32.const 6))
+      ))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   ;; GetNativeSystemInfo returns the installed OS's architecture. Our native
@@ -6035,33 +6051,30 @@
   ;; insufficient-buffer failure. A/W differ only in the destination width.
   (func $get_user_name (param $buf_g i32) (param $size_g i32)
         (param $wide i32) (result i32)
-    (local $buf_wa i32) (local $size_wa i32)
     (if (i32.eqz (local.get $size_g))
       (then
         (global.set $last_error (i32.const 87)) ;; ERROR_INVALID_PARAMETER
         (return (i32.const 0))))
-    (local.set $size_wa (call $g2w (local.get $size_g)))
     (if (i32.or (i32.eqz (local.get $buf_g))
-                (i32.lt_u (i32.load (local.get $size_wa)) (i32.const 5)))
+                (i32.lt_u (call $gl32 (local.get $size_g)) (i32.const 5)))
       (then
-        (i32.store (local.get $size_wa) (i32.const 5))
+        (call $gs32 (local.get $size_g) (i32.const 5))
         (global.set $last_error (i32.const 122)) ;; ERROR_INSUFFICIENT_BUFFER
         (return (i32.const 0))))
-    (local.set $buf_wa (call $g2w (local.get $buf_g)))
     (if (local.get $wide)
       (then
-        (i32.store16 offset=0 (local.get $buf_wa) (i32.const 117)) ;; 'u'
-        (i32.store16 offset=2 (local.get $buf_wa) (i32.const 115)) ;; 's'
-        (i32.store16 offset=4 (local.get $buf_wa) (i32.const 101)) ;; 'e'
-        (i32.store16 offset=6 (local.get $buf_wa) (i32.const 114)) ;; 'r'
-        (i32.store16 offset=8 (local.get $buf_wa) (i32.const 0)))
+        (call $gs16 (local.get $buf_g) (i32.const 117)) ;; 'u'
+        (call $gs16 (i32.add (local.get $buf_g) (i32.const 2)) (i32.const 115)) ;; 's'
+        (call $gs16 (i32.add (local.get $buf_g) (i32.const 4)) (i32.const 101)) ;; 'e'
+        (call $gs16 (i32.add (local.get $buf_g) (i32.const 6)) (i32.const 114)) ;; 'r'
+        (call $gs16 (i32.add (local.get $buf_g) (i32.const 8)) (i32.const 0)))
       (else
-        (i32.store8 offset=0 (local.get $buf_wa) (i32.const 117)) ;; 'u'
-        (i32.store8 offset=1 (local.get $buf_wa) (i32.const 115)) ;; 's'
-        (i32.store8 offset=2 (local.get $buf_wa) (i32.const 101)) ;; 'e'
-        (i32.store8 offset=3 (local.get $buf_wa) (i32.const 114)) ;; 'r'
-        (i32.store8 offset=4 (local.get $buf_wa) (i32.const 0))))
-    (i32.store (local.get $size_wa) (i32.const 5))
+        (call $gs8 (local.get $buf_g) (i32.const 117)) ;; 'u'
+        (call $gs8 (i32.add (local.get $buf_g) (i32.const 1)) (i32.const 115)) ;; 's'
+        (call $gs8 (i32.add (local.get $buf_g) (i32.const 2)) (i32.const 101)) ;; 'e'
+        (call $gs8 (i32.add (local.get $buf_g) (i32.const 3)) (i32.const 114)) ;; 'r'
+        (call $gs8 (i32.add (local.get $buf_g) (i32.const 4)) (i32.const 0))))
+    (call $gs32 (local.get $size_g) (i32.const 5))
     (global.set $last_error (i32.const 0))
     (i32.const 1))
 
@@ -6077,29 +6090,26 @@
   ;; but the copied character count excluding NUL on success.
   (func $get_computer_name (param $buf_g i32) (param $size_g i32)
         (param $wide i32) (result i32)
-    (local $buf_wa i32) (local $size_wa i32)
     (if (i32.eqz (local.get $size_g))
       (then
         (global.set $last_error (i32.const 87)) ;; ERROR_INVALID_PARAMETER
         (return (i32.const 0))))
-    (local.set $size_wa (call $g2w (local.get $size_g)))
     (if (i32.or (i32.eqz (local.get $buf_g))
-                (i32.lt_u (i32.load (local.get $size_wa)) (i32.const 3)))
+                (i32.lt_u (call $gl32 (local.get $size_g)) (i32.const 3)))
       (then
-        (i32.store (local.get $size_wa) (i32.const 3))
+        (call $gs32 (local.get $size_g) (i32.const 3))
         (global.set $last_error (i32.const 111)) ;; ERROR_BUFFER_OVERFLOW
         (return (i32.const 0))))
-    (local.set $buf_wa (call $g2w (local.get $buf_g)))
     (if (local.get $wide)
       (then
-        (i32.store16 offset=0 (local.get $buf_wa) (i32.const 80)) ;; 'P'
-        (i32.store16 offset=2 (local.get $buf_wa) (i32.const 67)) ;; 'C'
-        (i32.store16 offset=4 (local.get $buf_wa) (i32.const 0)))
+        (call $gs16 (local.get $buf_g) (i32.const 80)) ;; 'P'
+        (call $gs16 (i32.add (local.get $buf_g) (i32.const 2)) (i32.const 67)) ;; 'C'
+        (call $gs16 (i32.add (local.get $buf_g) (i32.const 4)) (i32.const 0)))
       (else
-        (i32.store8 offset=0 (local.get $buf_wa) (i32.const 80)) ;; 'P'
-        (i32.store8 offset=1 (local.get $buf_wa) (i32.const 67)) ;; 'C'
-        (i32.store8 offset=2 (local.get $buf_wa) (i32.const 0))))
-    (i32.store (local.get $size_wa) (i32.const 2))
+        (call $gs8 (local.get $buf_g) (i32.const 80)) ;; 'P'
+        (call $gs8 (i32.add (local.get $buf_g) (i32.const 1)) (i32.const 67)) ;; 'C'
+        (call $gs8 (i32.add (local.get $buf_g) (i32.const 2)) (i32.const 0))))
+    (call $gs32 (local.get $size_g) (i32.const 2))
     (global.set $last_error (i32.const 0))
     (i32.const 1))
 
