@@ -12809,6 +12809,13 @@
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
         (return)))
     (local.set $entry (call $dx_from_this (local.get $arg0)))
+    ;; Keep a live acquisition's native settings and host binding together.
+    ;; Synchronize sticky focus loss before deciding whether it is still live.
+    (if (call $di_device_is_acquired (local.get $entry))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0x800700AA)) ;; DIERR_ACQUIRED
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     (local.set $flags (load.field DxObject flags (local.get $entry)))
     (store.field DxObject misc2 (local.get $entry) (local.get $arg1))
     (store.field DxObject flags (local.get $entry)
