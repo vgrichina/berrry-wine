@@ -6475,14 +6475,6 @@
           (i32.gt_s (local.get $sx) (i32.const 1048576))) (then (return (i32.const 0))))
     (if (i32.or (i32.lt_s (local.get $sy) (i32.const -1048576))
           (i32.gt_s (local.get $sy) (i32.const 1048576))) (then (return (i32.const 0))))
-    (if (i32.or (i32.lt_s (local.get $dw) (i32.const -1048576))
-          (i32.gt_s (local.get $dw) (i32.const 1048576))) (then (return (i32.const 0))))
-    (if (i32.or (i32.lt_s (local.get $dh) (i32.const -1048576))
-          (i32.gt_s (local.get $dh) (i32.const 1048576))) (then (return (i32.const 0))))
-    (if (i32.or (i32.lt_s (local.get $sw) (i32.const -1048576))
-          (i32.gt_s (local.get $sw) (i32.const 1048576))) (then (return (i32.const 0))))
-    (if (i32.or (i32.lt_s (local.get $sh) (i32.const -1048576))
-          (i32.gt_s (local.get $sh) (i32.const 1048576))) (then (return (i32.const 0))))
     (local.set $dst (global.get $GDI_BLIT_DST_DESC))
     (local.set $src (global.get $GDI_BLIT_SRC_DESC))
     (if (i32.or
@@ -6510,14 +6502,10 @@
       (call $gdi_line_map_y (local.get $src) (i32.add (local.get $sy) (local.get $sh)))
       (call $gdi_line_map_y (local.get $src) (local.get $sy))))
     (local.set $sy (call $gdi_line_map_y (local.get $src) (local.get $sy)))
-    (if (i32.or (i32.le_s (local.get $dw) (i32.const 0))
-          (i32.gt_s (local.get $dw) (i32.const 1048576))) (then (return (i32.const 0))))
-    (if (i32.or (i32.le_s (local.get $dh) (i32.const 0))
-          (i32.gt_s (local.get $dh) (i32.const 1048576))) (then (return (i32.const 0))))
-    (if (i32.or (i32.le_s (local.get $sw) (i32.const 0))
-          (i32.gt_s (local.get $sw) (i32.const 1048576))) (then (return (i32.const 0))))
-    (if (i32.or (i32.le_s (local.get $sh) (i32.const 0))
-          (i32.gt_s (local.get $sh) (i32.const 1048576))) (then (return (i32.const 0))))
+    (if (i32.le_s (local.get $dw) (i32.const 0)) (then (return (i32.const 0))))
+    (if (i32.le_s (local.get $dh) (i32.const 0)) (then (return (i32.const 0))))
+    (if (i32.le_s (local.get $sw) (i32.const 0)) (then (return (i32.const 0))))
+    (if (i32.le_s (local.get $sh) (i32.const 0)) (then (return (i32.const 0))))
     (if (i32.or (i32.lt_s (local.get $dx) (i32.const -1048576))
           (i32.gt_s (local.get $dx) (i32.const 1048576))) (then (return (i32.const 0))))
     (if (i32.or (i32.lt_s (local.get $dy) (i32.const -1048576))
@@ -6536,12 +6524,15 @@
       (then (return (i32.const 0))))
     (if (i32.or (i32.lt_s (local.get $sx) (i32.const 0))
           (i32.or (i32.lt_s (local.get $sy) (i32.const 0))
-            (i32.or (i32.gt_s (i32.add (local.get $sx) (local.get $sw)) (i32.load offset=4 (local.get $src)))
-              (i32.gt_s (i32.add (local.get $sy) (local.get $sh)) (i32.load offset=8 (local.get $src))))))
+            (i32.or (i64.gt_s (i64.add (i64.extend_i32_s (local.get $sx)) (i64.extend_i32_u (local.get $sw)))
+                (i64.extend_i32_u (i32.load offset=4 (local.get $src))))
+              (i64.gt_s (i64.add (i64.extend_i32_s (local.get $sy)) (i64.extend_i32_u (local.get $sh)))
+                (i64.extend_i32_u (i32.load offset=8 (local.get $src)))))))
       (then (return (i32.const 0))))
     (local.set $key (call $gdi_raster_swap_rb (i32.and (local.get $key) (i32.const 0xFFFFFF))))
-    ;; Bound iteration to the surface, but keep x/y relative to the ORIGINAL
-    ;; destination rectangle so left/top and region clips retain source phase.
+    ;; Extents are limited by representability and source bounds, not an
+    ;; arbitrary scaling cap. Keep x/y relative to the ORIGINAL destination
+    ;; rectangle so surface and region clips retain source phase.
     (local.set $left (select (i32.sub (i32.const 0) (local.get $dx)) (i32.const 0)
       (i32.lt_s (local.get $dx) (i32.const 0))))
     (local.set $y (select (i32.sub (i32.const 0) (local.get $dy)) (i32.const 0)
@@ -6550,6 +6541,8 @@
       (i32.lt_s (local.get $dw) (i32.sub (i32.load offset=4 (local.get $dst)) (local.get $dx)))))
     (local.set $bottom (select (local.get $dh) (i32.sub (i32.load offset=8 (local.get $dst)) (local.get $dy))
       (i32.lt_s (local.get $dh) (i32.sub (i32.load offset=8 (local.get $dst)) (local.get $dy)))))
+    (if (i32.or (i32.ge_s (local.get $left) (local.get $right))
+          (i32.ge_s (local.get $y) (local.get $bottom))) (then (return (i32.const 1))))
     (block $rows_done (loop $rows
       (br_if $rows_done (i32.ge_s (local.get $y) (local.get $bottom)))
       (local.set $x (local.get $left))
@@ -6581,7 +6574,9 @@
       (local.set $y (i32.add (local.get $y) (i32.const 1)))
       (br $rows)))
     (call $gdi_geometry_present (local.get $dst_hdc) (local.get $dst)
-      (local.get $dx) (local.get $dy) (i32.add (local.get $dx) (local.get $dw)) (i32.add (local.get $dy) (local.get $dh)))
+      (i32.add (local.get $dx) (local.get $left))
+      (select (i32.const 0) (local.get $dy) (i32.lt_s (local.get $dy) (i32.const 0)))
+      (i32.add (local.get $dx) (local.get $right)) (i32.add (local.get $dy) (local.get $bottom)))
     (i32.const 1))
 
   (func $gdi_hdc_transparent_blt
