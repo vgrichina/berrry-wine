@@ -2101,7 +2101,7 @@ function traceLimitsCase(inst, a, nextCode) {
   };
   // --uop-opt 0x600000: a trace ending in a RET has a floor of 3, not min
   // (and with 0x800 the RET with no candidate leaves by RETX instead of declining)
-  const floor3 = ((Number(process.env.UOP_OPT || 0) >>> 0) & 0x600800) === 0x600800;
+  const floor3 = ((e.get_uop_opt() >>> 0) & 0x600800) === 0x600800;
   const tries = [
     // [min, max, K, compiles?]
     [8, 160, 200, false],   // the default cap cuts the run with no branch to keep
@@ -2641,6 +2641,17 @@ async function main() {
   // UOP_OPT=MASK: every case again with the --uop-opt passes on (07d $uop_opt);
   // each must still match threaded code exactly. test-uop-opt.js runs it.
   if (process.env.UOP_OPT) e.set_uop_opt(Number(process.env.UOP_OPT) >>> 0);
+  // Every program's first word is the generation it was compiled in, so the
+  // arena digest depends on how many flushes ran before the first case.
+  // set_uop_opt(0) on a fresh instance of a build whose default mask has A1
+  // (0x8000) switches arenas, which flushes once more than a build whose
+  // default is 0. UOP_GEN_START=N: flush until the generation is N, so
+  // test-uop-opt-identity.js can line the control up with this build.
+  if (process.env.UOP_DIGEST) {
+    const want = Number(process.env.UOP_GEN_START || 0) >>> 0;
+    while ((e.uop_gen() >>> 0) < want) e.uop_flush();
+    console.log(`uop-gen-start ${e.uop_gen() >>> 0}`);
+  }
   let slot = 0;
   let fails = 0;
   const only = process.env.UOP_CASE;
@@ -2650,7 +2661,8 @@ async function main() {
   console.log(clock ? '-- branch clock (a block = an executed x86 branch)' : '-- block clock (threaded cuts charge)');
   for (const c0 of CASES) {
     if (only && c0.name !== only) continue;
-    const optMask = Number(process.env.UOP_OPT || 0) >>> 0;
+    // the effective mask: unset UOP_OPT leaves 07d's default, which is not 0
+    const optMask = e.get_uop_opt() >>> 0;
     // onlyOpt: a case that only means anything with all of these bits set
     if (c0.onlyOpt && (optMask & c0.onlyOpt) !== c0.onlyOpt) continue;
     let c = (c0.optCompiles & optMask) ? { ...c0, declines: false } : c0;

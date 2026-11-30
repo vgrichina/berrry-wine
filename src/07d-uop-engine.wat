@@ -342,7 +342,11 @@
   ;;         compare forms run native in $uop_fast (91-101, 105), leaving
   ;;         06's exact state; any case 06 would treat specially goes to
   ;;         $svc before a write (section 10.11)
-  (global $uop_opt (mut i32) (i32.const 0))
+  ;; The default mask (2026-11-30 merge-stack sweep, 12 apps, two quiet
+  ;; boxes, n=6 paired; scratch/runs/20261130-merge-stack): 0x26ffdb7 =
+  ;; 0xffdb7 + the call pair 0x600000 + TLB 0x2000000. M2 (0x1000000) stays
+  ;; off. --uop-opt=0 / ?uop-opt=0 is still the tier as it was.
+  (global $uop_opt (mut i32) (i32.const 0x26ffdb7))
   ;; The ledger (run.js prints it, $uop_opt_stat): enters falling through on
   ;; a stale stamp, seams stepped over, service exits taken, declines the
   ;; table answered.
