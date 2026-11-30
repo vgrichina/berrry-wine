@@ -616,3 +616,64 @@ completed, before writing its helper-wait callback receipt; the actual wait
 and this limitation are recorded. Independent process inspection confirms
 the supervisor, runtime, driver, watchdog, and board watcher are absent.
 All temporary defaults were disk-backed, and no browser or box was created.
+
+## Ordinary School construction (2026-11-30)
+
+Proved in one fresh finite native run:
+`scratch/runs/20261130-simcity-school-construction/`. The explicitly selected
+accepted baseline module is SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`,
+retained from `20261130-directdraw-caps-output/baseline.wasm`, with published
+`6a22dc4d449` provenance. **This module differs from current uncommitted
+source.** The rejected GetCaps source WIP remained frozen: no compilation,
+source fix, or execution of that WIP occurred. No guest writes, seeded save,
+cheat, Wine reference, or media copy was used.
+
+Load DEMOCITY at (315,148), center with (25,135), then (35,110), and click
+the horizontal left scroll arrow (15,442) twice. Full screenshots confirm the
+same road/rail landmarks as the earlier calibrated fire run. Right-click
+(358,386), then choose Query Tile at (400,417): the normal dialog reports
+Clear terrain, 50 feet. Read-only inspection of its original call frame
+confirms tile (87,81), origin (432,-949), and the calibrated flat-ground model
+`sx=454+16*(y-x), sy=-958+8*(x+y)`. Before construction, all nine tiles at
+x86..88/y80..82 have XBLD/XZON/XBIT/XUND/XTER=0 and altitude4.
+
+After closing the query, hold the education palette's graduation cap
+(98,206) while advancing the guest. The full fly-out lists School, College,
+Library, Museum; choose its first row at (145,221). The status bar explicitly
+shows **School $250**, with funds $967,006. The initial brief holds did not
+show the fly-out; screenshot07 still showed Centering Tool, while08/09 showed
+School $250. Request8's longer hold exposed the actual menu, not a guessed
+service offset. Screenshot10 and `school-menu.json` retain its labels/IDs.
+
+The first short drag (358,386)->(360,387) produced only a blue preview and no
+debit; this failed action is retained. Request11 holds within that same tile,
+alternating those two points twenty times, with an independent physical UP
+after 2800ms. It constructs exactly one 3x3 School: nine tiles become XBLD
+0xd6, and the total School tile count increases by nine. Funds change from
+$967,006 to $966,756, exactly the displayed **$250**, before January's budget.
+Full screenshots14/15 show the completed building while held and released.
+
+January's budget interrupts the first attempted rotation (screenshots16/17);
+those captures do not prove rotation. Dismiss Done at (461,59), withdraw the
+pointer to (550,60), then rotate left at (110,262) and advance500 batches.
+Screenshot19 shows the School at the right edge; its nine stored tiles have
+rotated under `(x,y)->(127-y,x)`. Rotate right at (145,262), advance500, and
+withdraw the pointer again. Screenshot20 and read-only layers confirm the
+original footprint. Ordinary right-click (358,386), Query Tile (400,417),
+opens the normal building dialog named **School** (screenshot22), with the
+original query frame identifying the same tile. Close OK (415,330); the
+School remains visible through June1983 in screenshot23. Later funds
+$967,029 include the annual budget and are not the construction debit.
+This establishes in-session durability; saving remains disabled by the demo.
+
+All intended diagnostic expressions were checked against the exact production
+evaluator before launch, including renderer.canvas and schema fixtures. The
+actual atomic writer/reader passed eight slow requests, unique claims and
+duplicate rejection; independent finite UP releases passed with a stalled
+parent and key input. Every live step is at most32 batches. Native runtime,
+release helper, driver and actual supervisor wait all returned0; both runtime
+streams reached EOF, supervisor reported no leak, all recorded PIDs are absent,
+and the short disk-backed TMP was removed. No box was created. Exact source
+diffs, helper/media hashes, requests, selected full screenshots, recovery recipe,
+gameplay validation and closure receipts are retained in the run.
