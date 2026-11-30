@@ -3139,7 +3139,8 @@ async function main() {
     serviceYield: async ({ reason }) => {
       const options = { exports: ctx.exports, memoryBuffer: memory.buffer,
         exeBytes: new Uint8Array(exeBytes), resourceHost: ctx, log: console.log,
-        findDll: findRuntimeDllBytes, findDllSync: findRuntimeDllBytes, onDllCallbackGateWait };
+        findDll: findRuntimeDllBytes, findDllSync: findRuntimeDllBytes, onDllCallbackGateWait,
+        advanceGuestTime: ctx.advanceGuestTime };
       if (reason === 3) { await handleComDllYield(options); return true; }
       if (reason === 5 || reason === 18) { await handleLoadLibraryYield(options); return true; }
       return false;
@@ -4833,6 +4834,19 @@ async function main() {
   // as guest threads. Binding the raw batch clock here made --real-ticks audio
   // race ahead at host publication speed while GetTickCount used wall time.
   ctx.sharedAudio.audioClockMs = () => guestClock.publish();
+  // A Sleep inside a DLL initializer is continued in place by callDllMain
+  // (lib/dll-loader.js), which asks the host to move guest time by the
+  // requested interval first -- d3ddll.dll (GTA2) reads GetTickCount around
+  // Sleep(500) and divides its RDTSC delta by the difference. The browser's
+  // guest worker always passed this hook; the CLI passed it nowhere, so the
+  // difference was whatever the service clock's block count happened to
+  // cross (0 or 1 ms), and a 0 was #DE in _alldiv. --real-ticks reads the
+  // wall clock, which pausedMs does not move; it keeps no hook.
+  ctx.advanceGuestTime = REAL_TICKS ? null : ms => {
+    if (!(ms > 0)) return;
+    if (serviceClock) batchClock.advanceIdle(ms);
+    else tickState.pausedMs += ms;
+  };
   if (startupClock.active && REAL_TICKS) {
     ctx.startupClockRawNow = () => (Date.now() - CLOCK_ORIGIN) * TIME_SCALE;
   }
@@ -6027,6 +6041,7 @@ async function main() {
           log: console.log,
           findDll: findRuntimeDllBytes,
           findDllSync: findRuntimeDllBytes,
+          advanceGuestTime: ctx.advanceGuestTime,
         });
       }
       return true;
@@ -6319,7 +6334,7 @@ async function main() {
   }
   const onLoadLibraryYield = ex => serviceLoadLibraryYieldSync({
     exports: ex, memoryBuffer: memory.buffer, resourceHost: ctx, log: console.log,
-    findDllSync: findRuntimeDllBytes, onLoadLibraryYield,
+    findDllSync: findRuntimeDllBytes, onLoadLibraryYield, advanceGuestTime: ctx.advanceGuestTime,
   });
   ctx.serviceLoadLibrary = () => onLoadLibraryYield(instance.exports);
   threadManager._serviceDllYield = onLoadLibraryYield;
@@ -6927,6 +6942,7 @@ async function main() {
     }
     const dllResults = await mainOwner.loadDlls(exeBytes, dlls, console.log, {
       onLoadLibraryYield,
+      advanceGuestTime: ctx.advanceGuestTime,
       exeName: path.basename(EXE_PATH),
       extraArgs: EXTRA_ARGS || '',
       registerDllResources: (dllConfigs, results) => {
@@ -6946,7 +6962,7 @@ async function main() {
     });
     if (dllResults) {
       threadManager.setLoadedDlls(dllResults, (ex, base, entry, log, options) =>
-        callDllMain(ex, base, entry, log, { ...options, onLoadLibraryYield }));
+        callDllMain(ex, base, entry, log, { advanceGuestTime: ctx.advanceGuestTime, ...options, onLoadLibraryYield }));
       for (const r of dllResults) {
         const key = r.name.toLowerCase().replace(/\.[^.]+$/, '');
         moduleBases[key] = { loadAddr: r.loadAddr, origBase: r.origBase };
@@ -11829,6 +11845,7 @@ async function main() {
         trace: TRACE_YIELD ? console.log : null,
         findDll: findRuntimeDllBytes,
         findDllSync: findRuntimeDllBytes,
+        advanceGuestTime: ctx.advanceGuestTime,
         // CLI-only bookkeeping: `module+0xVA` probes need this module's base
         // before the app can reach any code in it, so the breakpoint and
         // counter slots are re-armed here rather than at the next batch.
@@ -12005,6 +12022,7 @@ async function main() {
           trace: TRACE_YIELD ? console.log : null,
           findDll: findRuntimeDllBytes,
           findDllSync: findRuntimeDllBytes,
+          advanceGuestTime: ctx.advanceGuestTime,
         });
         threadManager.publishWorkerGlobals(e);
       }
