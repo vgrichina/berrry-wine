@@ -12183,9 +12183,12 @@
                                      (global.get $DIDEV_AXIS_ABSOLUTE)) (i32.const 0)))
     (local.set $ax (global.get $di_mouse_data_abs_x))
     (local.set $ay (global.get $di_mouse_data_abs_y))
+    ;; Reject unknown flags before collecting input: treating them as a read
+    ;; would remove records and acknowledge keyboard overflow on a failed call.
     (if (i32.or
-          (i32.eqz (local.get $arg3))
-          (i32.lt_u (local.get $arg1) (i32.const 16)))
+          (i32.ne (i32.and (local.get $arg4) (i32.const -2)) (i32.const 0))
+          (i32.or (i32.eqz (local.get $arg3))
+                  (i32.lt_u (local.get $arg1) (i32.const 16))))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x80070057)) ;; DIERR_INVALIDPARAM
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
