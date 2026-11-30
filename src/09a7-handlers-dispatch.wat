@@ -1073,7 +1073,11 @@
     (if (local.get $result)
       (then
         ;; Store the opened key handle in *phkResult
-        (i32.store (call $g2w (local.get $arg4)) (local.get $result))
+        (call $gs32
+          (if (result i32) (i32.eq (call $g2w (local.get $arg4)) (global.get $NULL_SENTINEL))
+            (then (call $w2g (global.get $NULL_SENTINEL)))
+            (else (local.get $arg4)))
+          (local.get $result))
         (i32.store offset=0 (global.get $reg_base) (i32.const 0)))  ;; ERROR_SUCCESS
       (else
         (i32.store offset=0 (global.get $reg_base) (i32.const 2))))  ;; ERROR_FILE_NOT_FOUND
