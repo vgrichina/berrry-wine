@@ -4,6 +4,63 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
+## Coastal Dock, Fishing Boat and automatic food delivery verified (2026-11-30)
+
+One fresh finite native Homelands run in
+`scratch/runs/20261130-aoe1-dock-fishing`; every prior process remained closed
+and untouched. Select villager (340,220), basic Build (130,405), hover
+(305,405): enabled **Build Dock (D) (Wood: 100)** (11). The first preview at
+the western fog edge was red, so cancel and move the villager to (66,184).
+One left-arrow gesture pans the revealed shore into view. Reopen Build/Dock
+and preview (459,200): valid coastal placement (16). Ordinary placement
+debits wood **250 -> 150**, leaves a foundation and changes the villager to
+Builder (17–18). Selecting the completed building at (460,198) shows
+**Hatti Dock 350/350** by batch 17274 (19).
+
+Hover the Dock's first icon (130,405): enabled **Build Fishing Boat (F)
+(Wood: 50)** (20). One click debits wood **150 -> 100**, with training
+**13% -> 45% -> complete** (22–24). Select the new boat at (380,210):
+**Hatti Fishing Boat 45/45**, carrying zero food (25). Ordinary right-click
+(390,262) moves it south on the lake (26–27); another water move reaches
+the western lake (29). The small green water target at (433,262) is real
+**Fish - Shore**, selected with **300 food** in 28, despite its tiny sprite.
+No alternate scenario was needed.
+
+From the selected boat, right-click that actual fish. Without further orders,
+the carried-food panel shows **3 -> 8 -> 13 -> 14**, while global food stays
+**300** (30–33). Capture 34 (batch 19624) shows **315 food and empty load**
+after automatic Dock delivery. The boat resumes gathering, carrying 2 then 5
+(35–36), then 12 (37). The next automatic delivery raises global food to
+**330** by batch 20264 (38), with 2 food already gathered into its next load.
+
+The attempted S key did not halt gathering: 40's filename is not evidence
+that it stopped. Fish selection 41 shows 261 remaining. The subsequent ordinary
+water move separates the boat from the fish (42); final selection shows
+**12 carried**, and final fish selection shows **258 remaining** (44–45).
+Thus 42 removed = 30 delivered + 12 aboard. The completed Dock remains
+350/350 (43); global food stays **330** through final batch **21954**,
+**1690 batches after the second-delivery frame**, with wood 100. Starting
+food, bird/water animation and carried goods were not counted as deliveries.
+Full captures plus enlarged final selection panels were personally inspected.
+
+The tested module is
+`a2ed9d3a3a82c7080d1e28336e5a67b1162fc1b9e03dfcaba8b30198ce319099`,
+Git `3710afd9b983500b03c4aeae47dd2795c5e477d0` plus retained dirty binary
+diff. Inputs were frozen before launch: 6108 input pins and 129 media pins;
+all 108 actually loaded inputs match, media unchanged. Twelve unchanged
+helpers and seven prerequisite pins matched the accepted group-run checks;
+their passed offline publication/release/schema checks were reused. Later
+GetClipper/current checkout builds were not the tested module.
+
+All 24 requests were claimed once; 23 complete replies then quit. There were
+683 individual steps, maximum 32, and 31 independently prearmed finite UP
+ACKs. The run lasted 8m38s within its original 20-minute deadline. Runtime
+exit/close 0, both EOFs, release 0, driver 0, actual supervisor wait 0, no leaks,
+all five PIDs absent, watcher stopped and task TMP removed. Detached launcher
+own exit status remains UNKNOWN without parent wait. No emulator fault,
+code fix, guest writes, cheats, seeded/imported saves, second runtime, workers,
+Wine, Python, SHM, boxes or deployment. Endpoints are closed and never reused.
+
 ## Four-Clubman group movement and Elephant death verified (2026-11-30)
 
 Original `scratch/runs/20261130-aoe1-group-combat` was continued only in
