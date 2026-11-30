@@ -207,6 +207,27 @@ function genC(wasmBytes, header, prefix, logWasmBytes) {
   return out.join('\n') + '\n';
 }
 
+// wasm2c (1.0.42, c-writer.cc ReturnCall) bug: a `return_call` to a
+// tail-calling function, made from a function that is NOT itself running as a
+// tail callee, opens a trampoline with
+//     void *instance_ptr_storage;
+//     void **instance_ptr = &instance_ptr_storage;
+// and never stores the instance into it -- only the import and
+// return_call_indirect paths assign *instance_ptr. The callee then runs with
+// whatever the stack slot held. Usually that is the instance by luck; when it
+// is not, the callee faults (clang/macOS: OOB trap, gcc/Linux: UNALIGNED,
+// whichever check the garbage pointer trips first), while every JS engine
+// replays the same log exactly. Seed the slot with the caller's instance: it is
+// the right value for a direct call, and the paths that do assign it overwrite it.
+function fixTailCallInstance(file) {
+  const src = fs.readFileSync(file, 'utf8');
+  const decl = 'void *instance_ptr_storage;';
+  const n = src.split(decl).length - 1;
+  if (!n) return 0;
+  fs.writeFileSync(file, src.split(decl).join('void *instance_ptr_storage = instance;'));
+  return n;
+}
+
 function genCCommand() {
   const wasm = path.resolve(arg('wasm', path.join(ROOT, 'build', 'wine-assembly.gexp.wasm')));
   const out = path.resolve(arg('out', path.join(ROOT, 'build', 'wasm-replay-c')));
@@ -228,7 +249,11 @@ function genCCommand() {
   const t0 = Date.now();
   // --reuse: keep wa.c / wa.o from an earlier gen-c of the same module
   const reuse = process.argv.includes('--reuse') && fs.existsSync(path.join(out, 'wa.o'));
-  if (!reuse) execFileSync(wasm2c, ['--enable-threads', wasm, '-n', 'wa', '-o', path.join(out, 'wa.c')], { stdio: 'inherit' });
+  let tailCallFixes = null;
+  if (!reuse) {
+    execFileSync(wasm2c, ['--enable-threads', wasm, '-n', 'wa', '-o', path.join(out, 'wa.c')], { stdio: 'inherit' });
+    tailCallFixes = fixTailCallInstance(path.join(out, 'wa.c'));
+  }
   const header = fs.readFileSync(path.join(out, 'wa.h'), 'utf8');
   fs.writeFileSync(path.join(out, 'warp-gen.c'), genC(bytes, header, 'w2c_wa', logWasm));
   fs.copyFileSync(path.join(HERE, 'replay-host.c'), path.join(out, 'replay-host.c'));
@@ -257,7 +282,7 @@ function genCCommand() {
   execFileSync(cc, [opt, ...objs, '-lm', '-o', path.join(out, 'replay')], { stdio: 'inherit' });
   const t2 = Date.now();
   const info = { wasm, wasmBytes: bytes.length, shared, cc: execFileSync(cc, ['--version']).toString().split('\n')[0],
-    opt, wasm2c: execFileSync(wasm2c, ['--version']).toString().trim(), wasm2cMs: t1 - t0, ccMs: t2 - t1 };
+    opt, wasm2c: execFileSync(wasm2c, ['--version']).toString().trim(), wasm2cMs: t1 - t0, ccMs: t2 - t1, tailCallFixes };
   fs.writeFileSync(path.join(out, 'build.json'), JSON.stringify(info, null, 1));
   console.log(JSON.stringify(info));
 }
