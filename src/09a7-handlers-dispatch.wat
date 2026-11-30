@@ -5829,20 +5829,19 @@
   ;; 814: PathFindFileNameA(lpszPath) → pointer to filename component
   ;; Walks backwards from end of path string, returns pointer after last '\' or '/'
   (func $handle_PathFindFileNameA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $base i32) (local $ptr i32) (local $last i32) (local $ch i32)
-    (local.set $base (call $g2w (local.get $arg0)))
-    (local.set $ptr (local.get $base))
+    (local $ptr i32) (local $last i32) (local $ch i32)
+    ;; Keep cursors in guest space: consecutive pages may have unrelated backing.
+    (local.set $ptr (local.get $arg0))
     (local.set $last (local.get $ptr))
     (block $done (loop $scan
-      (local.set $ch (i32.load8_u (local.get $ptr)))
+      (local.set $ch (call $gl8 (local.get $ptr)))
       (br_if $done (i32.eqz (local.get $ch)))
       (if (i32.or (i32.eq (local.get $ch) (i32.const 0x5C))    ;; backslash
                   (i32.eq (local.get $ch) (i32.const 0x2F)))    ;; forward slash
         (then (local.set $last (i32.add (local.get $ptr) (i32.const 1)))))
       (local.set $ptr (i32.add (local.get $ptr) (i32.const 1)))
       (br $scan)))
-    ;; Convert WASM pointer back to guest address
-    (i32.store offset=0 (global.get $reg_base) (i32.add (i32.sub (local.get $last) (local.get $base)) (local.get $arg0)))
+    (i32.store offset=0 (global.get $reg_base) (local.get $last))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
   ;; 815: StrStrIA(lpFirst, lpSrch) → pointer to match or NULL
