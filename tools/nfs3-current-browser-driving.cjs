@@ -5,6 +5,12 @@
 // No guest call, native ACK, input poll or runtime state write is introduced.
 const assert = require('node:assert/strict');
 
+function cleanupError(primary, error) {
+  if (!primary) return error;
+  (primary.cleanupErrors ??= []).push(error);
+  return primary;
+}
+
 async function deliver({validate, arm, down, holdMs = 120, now = Date.now}) {
   assert(Number.isInteger(holdMs) && holdMs >= 50 && holdMs <= 1200, 'finite ordinary hold');
   const startedAt = now();
@@ -22,7 +28,8 @@ async function deliver({validate, arm, down, holdMs = 120, now = Date.now}) {
   } catch (e) {
     error = e;
   } finally {
-    wait = await release.finish();
+    try { wait = await release.finish(); }
+    catch (e) { error = cleanupError(error, e); }
   }
   if (error) throw error;
   return {startedAt, validatedAt, downAt, acknowledgementAt, fallback: release.fallback, wait,
@@ -33,58 +40,67 @@ async function prepareDelivery({prepare, now = Date.now}) {
   const startedAt = now(), passive = await prepare(), preparedAt = now();
   assert.equal(typeof passive.arm, 'function');
   assert.equal(typeof passive.finish, 'function');
-  let used = false;
+  let used = false, joined;
+  const finish = () => joined ??= Promise.resolve().then(() => passive.finish());
   return {
     startedAt, preparedAt,
     async finish() {
-      assert(!used, 'prepared delivery already used'); used = true;
-      return passive.finish();
+      used = true;
+      return finish();
     },
     async deliver(options) {
       assert(!used, 'prepared delivery already used'); used = true;
-      let finished = false;
-      const finish = async () => { finished = true; return passive.finish(); };
+      let result, error;
       try {
-        return await deliver({...options, now, arm: async () => {
+        result = await deliver({...options, now, arm: async () => {
           const armed = await passive.arm();
           return {...armed, finish};
         }});
-      } finally {
+      } catch (e) { error = e; }
+      finally {
         // Validation/arming failure also closes and actually waits for the
         // already connected child. No fresh image, replay or rebind is made.
-        if (!finished) await finish();
+        try { await finish(); }
+        catch (e) { if (error !== e) error = cleanupError(error, e); }
       }
+      if (error) throw error;
+      return result;
     }
   };
 }
 
-// Prepare the finite list before its first image. Each action then gets its
+// Prepare each action immediately before its own image. Each action gets its
 // own capture and explicit review; an earlier review is never carried forward.
 async function reviewedSequence({steps, startup, prepare, capture, review, act}) {
   assert(Array.isArray(steps) && steps.length > 0 && steps.length <= 16);
   const pending = [], seen = new Set(), results = [];
+  let error;
   try {
     // Backend publication can still be a loading image. Finish the read-only
     // startup observation before preparing children or starting action reviews.
     if (startup) await startup();
-    for (const step of steps) pending.push(await prepare(step));
     for (const step of steps) {
-      const prepared = pending[0];
+      const prepared = await prepare(step);
+      pending.push(prepared);
       const scene = await capture(step);
       assert(scene && typeof scene.name === 'string' && !seen.has(scene.name), 'fresh capture for each action');
       assert(Number.isFinite(scene.at) && scene.at >= prepared.preparedAt, 'capture follows preparation');
       seen.add(scene.name);
       const reviewed = await review(scene, step);
       assert(reviewed?.review === scene.name && reviewed.observation?.trim(), 'review the current capture');
-      // act owns the delivery and its actual wait even when it fails.
-      pending.shift();
       results.push(await act(step, prepared, scene, reviewed));
     }
-    return results;
-  } finally {
-    // A failure ends the sequence. Only unused passive preparations are closed.
-    for (const prepared of pending) await prepared.finish();
+  } catch (e) { error = e; }
+  finally {
+    // Join EVERY started child, including consumed preparations. finish is
+    // idempotent; a failed join never skips another child or masks the cause.
+    for (const prepared of pending) {
+      try { await prepared.finish(); }
+      catch (e) { if (error !== e) error = cleanupError(error, e); }
+    }
   }
+  if (error) throw error;
+  return results;
 }
 
 async function observeStartup({capture, inspect, wait, deadline, maxObservations, now = Date.now}) {

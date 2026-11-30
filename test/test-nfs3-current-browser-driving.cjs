@@ -31,7 +31,7 @@ async function sequenceProtocol() {
   const options = {
     steps,
     async prepare(step) { calls.push('prepare:'+step); clock+=600; return {
-      preparedAt:clock, async finish(){released.push(step);}
+      preparedAt:clock, async finish(){if(!released.includes(step))released.push(step);}
     }; },
     async capture(step) { calls.push('capture:'+step); return {name:step,at:clock}; },
     async review(scene) { calls.push('review:'+scene.name); clock+=100; return {review:scene.name,observation:'current '+scene.name}; },
@@ -41,7 +41,7 @@ async function sequenceProtocol() {
     }
   };
   assert.deepEqual(await reviewedSequence(options),steps);
-  assert.deepEqual(calls,[...steps.map(s=>'prepare:'+s),...steps.flatMap(s=>['capture:'+s,'review:'+s,'act:'+s])]);
+  assert.deepEqual(calls,steps.flatMap(s=>['prepare:'+s,'capture:'+s,'review:'+s,'act:'+s]));
   assert.deepEqual(released,steps);
   for(const fault of ['review','reuse','capture','action']) {
     calls=[];released=[];clock=1000;
@@ -49,12 +49,63 @@ async function sequenceProtocol() {
     await assert.rejects(reviewedSequence({...options,
       async capture(step){captures++;if(fault==='capture')throw Error('capture failed');return {name:fault==='reuse'?'same':step,at:clock};},
       async review(scene){if(fault==='review')return {review:'old',observation:'old intent'};return {review:scene.name,observation:'current'};},
-      async act(step,prepared){released.push(step);if(fault==='action')throw Error('UNKNOWN');clock+=6000;}
+      async act(step,prepared){await prepared.finish();if(fault==='action')throw Error('UNKNOWN');clock+=6000;}
     }));
-    assert.deepEqual(released,steps,'all prepared children finished exactly once');
+    assert.deepEqual(released,steps.slice(0,captures),'every started child finished; later actions never prepared');
     assert(captures<steps.length,'first failure stops the sequence');
   }
 }
+
+async function lifetimeAndCleanup(api = require('../tools/nfs3-current-browser-driving.cjs')) {
+  let clock=0, order=[];
+  const steps=['accelerate','brake','pause','continue'];
+  await api.reviewedSequence({steps,
+    async prepare(step) { const born=clock;order.push('prepare:'+step);return {preparedAt:born,finish:async()=>{}}; },
+    async capture(step) { order.push('capture:'+step);return {name:step,at:clock}; },
+    async review(scene) { clock+=14000;return {review:scene.name,observation:'current HUD'}; },
+    async act(step,p) { assert(clock-p.preparedAt<45000,'passive child expired at unchanged 45s');clock+=2000; }
+  });
+  assert.equal(clock,64000);
+  assert.deepEqual(order,steps.flatMap(s=>['prepare:'+s,'capture:'+s]));
+
+}
+
+async function cleanupProtocol(api = require('../tools/nfs3-current-browser-driving.cjs')) {
+  // Failure injection uses real processes and close (both pipe EOFs), even
+  // when the first child's nonzero status makes its finish reject.
+  const cp=require('node:child_process');
+  const waits=[],children=[],joins=[],primary=Error('primary review failure');
+  const make=async fail=>api.prepareDelivery({prepare:async()=>{
+    const child=cp.spawn(process.execPath,['-e','process.stdin.resume();process.stdin.on("end",()=>process.exit('+Number(fail)+'));'],{stdio:['pipe','pipe','pipe']});children.push(child);
+    child.stdout.resume();child.stderr.resume();
+    const joined=new Promise(r=>child.once('close',(code,signal)=>r({code,signal,actualWait:true,stdoutEOF:child.stdout.readableEnded,stderrEOF:child.stderr.readableEnded})));
+    joins.push(joined);
+    return {arm:async()=>{throw Error('must not arm');},async finish(){child.stdin.end();const w=await joined;waits.push(w);assert.equal(w.code,0,'injected finish failure');return w;}};
+  }});
+  const timer=setTimeout(()=>children.forEach(c=>c.kill('SIGKILL')),5000);
+  let error;
+  try {
+    await api.reviewedSequence({steps:[0,1],prepare:step=>make(step===0),
+      capture:async step=>({name:String(step),at:Date.now()}),
+      review:async scene=>{if(scene.name==='1')throw primary;return {review:scene.name,observation:'current'};},act:async()=>{}});
+  } catch(e) {error=e;}
+  finally {for(const c of children)c.stdin.end();}
+  // Ensure the failing implementation's abandoned child is also reaped by
+  // this test harness, without claiming it was joined by reviewedSequence.
+  const harnessWaits=await Promise.all(joins);clearTimeout(timer);
+  assert(harnessWaits.every(w=>w.stdoutEOF&&w.stderrEOF));
+  assert.equal(error,primary,'cleanup preserves primary review error');
+  assert.equal(waits.length,2,'every started release joined despite earlier failure');
+  assert(waits.every(w=>w.actualWait&&w.stdoutEOF&&w.stderrEOF));
+  assert.equal(error.cleanupErrors.length,1);
+  const actionError=Error('primary UNKNOWN DOWN'),finishError=Error('release exit1');
+  await assert.rejects(api.deliver({validate:async()=>{},
+    arm:async()=>({fallback:Date.now()+5000,finish:async()=>{throw finishError;}}),
+    down:async()=>{throw actionError;}}),e=>e===actionError&&e.cleanupErrors[0]===finishError);
+  console.log('PASS unchanged 45s per-action passive lifetime across 64s sequence; injected finish failure preserves primary error and joins every real child with actual wait/EOF');
+}
+
+module.exports = {lifetimeAndCleanup, cleanupProtocol};
 
 async function reviewedBoundary(oldOrder = false, fault = null, code = 38) {
   // Run the public graphics/native guard with a deterministic wall/monotonic
@@ -218,6 +269,8 @@ async function releaseProtocol() {
   await releaseProtocol();
   await startupProtocol();
   await sequenceProtocol();
+  await lifetimeAndCleanup();
+  await cleanupProtocol();
   console.log('PASS independent current capture/review for all four gestures beyond one review lifetime; reused capture, wrong review, capture failure and UNKNOWN stop with all passive children finished');
   console.log(JSON.stringify({oldFAIL:old,newPASS:current,brakeNativePASS:brake,negatives,passiveCancelActualWait:true,independentChildProtocol:true}));
   console.log('PASS observed old no-DOWN failure; validation before independent arm preserves 700ms hold; owner replacement, UNKNOWN release wait and finite refusal');
