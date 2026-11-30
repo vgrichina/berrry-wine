@@ -4,6 +4,53 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
+## Storage Pit complete; stone mining and deposit unverified (2026-11-30)
+
+Original `scratch/runs/20261130-aoe1-stone-mining` was adopted in
+`scratch/runs/20261130-aoe1-stone-live-adopt` without another runtime.
+Before contact, all five original PID identities, parent/process-group custody,
+6112 input pins, 129 media pins and module hash matched; requests 1–8 each
+had a complete reply, with no pending request or competing writer. Adoption
+was acknowledged on the board before request 9. Original worker exit 143 has
+UNKNOWN sender, absent launcher result and empty final. The native session
+retained its original deadline **2026-11-30 22:54:56.271 UTC**.
+
+From the selected villager in original 09, ordinary Build (130,405), hover
+(260,405) showed enabled **Build Storage Pit (S) (Wood: 120)** in adoption
+11. Valid preview (440,235), then ordinary placement, debited wood
+**250 -> 130** and made the villager a Builder beside the foundation (13).
+Selecting the completed building at batch **16312** shows **Hatti Storage
+Pit 350/350** (14). Final selection at batch **30618** still shows 350/350
+(44), **14306 batches later**.
+
+The requested stone-mining goal was **not achieved**. Ordinary villager moves
+and minimap navigation explored northwest/north/east ridges and west/south
+shoreline. The tan rock clicked in 19 produced no resource selection panel;
+it was not accepted as a stone target. Eastward orders hit trees, producing
+a Woodcutter and actual wood deliveries (wood 140 in 24, 150 in 29,
+eventually 230 in 44). A separate idle Builder then explored south, west and
+north. All personally inspected adoption captures 10–44 show global stone
+**0**. No selected stone resource, stone carry growth, automatic stone deposit
+delta or durable stone increase was established. The explored routes do not
+prove that this scenario lacks stone. No emulator fault was established.
+
+Tested module SHA-256 is
+`4b1c6fea31b2a007676c3c24a869479562b91c444f733ac38ebf517e46d7d498`,
+Git `d5f7cfcbd4bdcd12f3fa60306898e61d3549e1a0` plus retained original dirty
+binary patch. Twelve unchanged helpers, seven prerequisite pins and retained
+offline command-schema/publication/independent-release gates were reused.
+All actually loaded runtime inputs match the frozen pins; later checkout
+changes are disclosed by postflight and are not the tested runtime.
+
+Requests 1–42 replied once; request 43 was normal quit. All individual steps
+were <=32, with 59 independently prearmed finite UP ACKs. Runtime exit/close
+0, both EOFs, release 0, driver 0, actual supervisor wait 0, no leaks, all
+five original PIDs absent and original TMP removed were verified. Scope closed
+at **22:53:04 UTC**, before its unchanged deadline. The noninherited launcher's
+own wait status is UNKNOWN; supervisor wait is retained separately. No restart,
+guest writes, cheats, imported saves, workers, Python, Wine, SHM, boxes or
+deployment. No code change or build was needed. These endpoints are closed.
+
 ## Coastal Dock, Fishing Boat and automatic food delivery verified (2026-11-30)
 
 One fresh finite native Homelands run in
