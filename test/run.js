@@ -3011,6 +3011,7 @@ async function main() {
   require('../lib/snapshot/host-parts').registerHostParts({
     registry: ctx.snapshot, ctx, host: base.host, gdi: base.gdi, renderer });
   require('../lib/storage').registerSnapshot(ctx.snapshot, ctx);
+  if (ctx.vfs) require('../lib/snapshot/vfs-part').registerVfsPart(ctx.snapshot, ctx.vfs);
   closeD3DRender = async () => {
     try { await ctx.closeGlide(); }
     finally {
