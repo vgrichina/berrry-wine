@@ -2,6 +2,40 @@
 const assert = require('node:assert/strict');
 const {deliver, prepareDelivery} = require('../tools/nfs3-current-browser-driving.cjs');
 
+async function observerProtocol() {
+  const {observedScope}=require('../tools/nfs3-current-browser-driving.cjs');
+  const cp=require('node:child_process'),fs=require('node:fs');
+  const stat=pid=>{try {const s=fs.readFileSync('/proc/'+pid+'/stat','utf8').split(') ').at(-1).split(' ');return {state:s[0],token:s[19]};}catch{return null;}};
+  for(const fault of ['deadline','exit','identity','failure']) {
+    const child=cp.spawn(process.execPath,['-e','process.stdin.resume()'],{stdio:['pipe','pipe','pipe']});
+    child.stdout.resume();child.stderr.resume();
+    const joined=new Promise(r=>child.once('close',(code,signal)=>r({code,signal,actualWait:true,stdoutEOF:child.stdout.readableEnded,stderrEOF:child.stderr.readableEnded})));
+    const token=stat(child.pid).token;
+    let clock=0,external=null,cancels=0,contacts=0,approvals=0,down=0;
+    const row={pid:child.pid,startToken:token,deadline:60000};
+    const scope=observedScope({now:()=>clock,failure:()=>external,observer:()=>row,
+      alive:r=>{const s=stat(r.pid);return s&&s.token===r.startToken&&!['Z','X'].includes(s.state);},
+      cancel:()=>{cancels++;child.stdin.end();}});
+    let release;const lateACK=new Promise(r=>release=r);
+    const pending=scope.run(async()=>{contacts++;return lateACK;});
+    const outcome=pending.then(value=>({value}),error=>({error}));
+    await Promise.resolve();
+    if(fault==='deadline')clock=60000;
+    if(fault==='exit'){child.stdin.end();await joined;}
+    if(fault==='identity')row.startToken='wrong';
+    if(fault==='failure')external=Error('primary observer exit1');
+    const {error:first}=await outcome;
+    assert(first);release('late ACK');
+    external=Error('later cleanup failure');
+    for(const action of [()=>approvals++,()=>down++,()=>contacts++])
+      await assert.rejects(scope.run(action),e=>e===first);
+    assert.equal(cancels,1);assert.equal(contacts,1);assert.equal(approvals,0);assert.equal(down,0);
+    child.stdin.end();const wait=await joined;
+    assert(wait.actualWait&&wait.stdoutEOF&&wait.stderrEOF);
+  }
+  console.log('PASS observer deadline/actual exit/wrong PID identity/first failure closes while ACK pending; late ACK cannot approve, DOWN or contact; all real children actual wait and both EOFs');
+}
+
 async function startupProtocol() {
   const {observeStartup,reviewedSequence}=require('../tools/nfs3-current-browser-driving.cjs');
   let clock=0, calls=[], reviews=0;
@@ -267,6 +301,7 @@ async function releaseProtocol() {
   await assert.rejects(passive.deliver({validate:async()=>{throw Error('wrong owner');},down:async()=>{}}),/wrong owner/);
   assert.equal(cancelled,1);
   await releaseProtocol();
+  await observerProtocol();
   await startupProtocol();
   await sequenceProtocol();
   await lifetimeAndCleanup();

@@ -5,6 +5,47 @@
 // No guest call, native ACK, input poll or runtime state write is introduced.
 const assert = require('node:assert/strict');
 
+// A receipt observer is part of the action's lifetime. Check its exact process
+// identity and deadline at every boundary, including after asynchronous work:
+// a late ACK must never revive a failed scope. cancel is local teardown only.
+function observedScope({failure, observer, alive, cancel, now = Date.now, pollMs = 10}) {
+  assert(Number.isInteger(pollMs) && pollMs > 0 && pollMs <= 50);
+  let first;
+  function close(error) {
+    if (!first) {
+      first = error instanceof Error ? error : Error(String(error));
+      try { cancel(first); } catch (e) { cleanupError(first, e); }
+    }
+    return first;
+  }
+  function check() {
+    if (first) throw first;
+    try {
+      const error = failure();
+      if (error) throw error;
+      const current = observer();
+      if (current) {
+        assert(Number.isFinite(current.deadline) && now() < current.deadline,
+          'UNKNOWN command observer deadline; scope closed');
+        assert(alive(current), 'UNKNOWN command observer lost; scope closed');
+      }
+    } catch (e) { throw close(e); }
+  }
+  return {check, close, get error() { return first; }, async run(operation) {
+    check();
+    let timer;
+    try {
+      const lost = new Promise((_, reject) => {
+        timer = setInterval(() => { try { check(); } catch (e) { reject(e); } }, pollMs);
+      });
+      const result = await Promise.race([Promise.resolve().then(() => { check(); return operation(); }), lost]);
+      check(); return result;
+    }
+    catch (e) { throw close(e); }
+    finally { clearInterval(timer); }
+  }};
+}
+
 function cleanupError(primary, error) {
   if (!primary) return error;
   (primary.cleanupErrors ??= []).push(error);
@@ -119,4 +160,4 @@ async function observeStartup({capture, inspect, wait, deadline, maxObservations
   throw Error('finite startup observations exhausted');
 }
 
-module.exports = {deliver, prepareDelivery, reviewedSequence, observeStartup};
+module.exports = {deliver, prepareDelivery, reviewedSequence, observeStartup, observedScope};
