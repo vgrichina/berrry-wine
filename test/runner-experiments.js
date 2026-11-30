@@ -127,6 +127,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // --no-uop-mcopy: runs of dword mov pairs stay one LD/ST per instruction
   // instead of one MCOPY (07e $uc_mcopy_on; docs/uop-tier-design.md §21.4).
   const NO_UOP_MCOPY = hasFlag('no-uop-mcopy');
+  // --no-uop-volatile: 07d's volatile-code table off -- programs lower code
+  // the guest keeps patching again (A/B; $uop_vol_note).
+  const NO_UOP_VOLATILE = hasFlag('no-uop-volatile');
   // --no-uop-hot-sticky: a foreign head resets a hot-table slot on sight again
   // instead of wearing its count down (07c $bx_hot_sticky; §21.5).
   const NO_UOP_HOT_STICKY = hasFlag('no-uop-hot-sticky');
@@ -446,6 +449,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (UOP_POOR_WORK !== null) inheritWasm('set_uop_poor_work', Number(UOP_POOR_WORK) | 0);
     if (NO_UOP_TRACE_CUT) inheritWasm('set_uop_trace_cut', 0);
     if (NO_UOP_MCOPY) inheritWasm('set_uop_mcopy', 0);
+    if (NO_UOP_VOLATILE) inheritWasm('set_uop_volatile', 0);
     if (NO_UOP_HOT_STICKY) inheritWasm('set_uop_hot_sticky', 0);
     if (UOP_HOT_AGE !== null) inheritWasm('set_uop_hot_age', Number(UOP_HOT_AGE) | 0);
     if (UOP_ICG_MEGA !== null) inheritWasm('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
@@ -489,6 +493,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (UOP_POOR_WORK !== null && available('set_uop_poor_work')) set('set_uop_poor_work', Number(UOP_POOR_WORK) | 0);
       if (NO_UOP_TRACE_CUT && available('set_uop_trace_cut')) set('set_uop_trace_cut', 0);
       if (NO_UOP_MCOPY && available('set_uop_mcopy')) set('set_uop_mcopy', 0);
+      if (NO_UOP_VOLATILE && available('set_uop_volatile')) set('set_uop_volatile', 0);
       if (NO_UOP_HOT_STICKY && available('set_uop_hot_sticky')) set('set_uop_hot_sticky', 0);
       if (UOP_HOT_AGE !== null && available('set_uop_hot_age')) set('set_uop_hot_age', Number(UOP_HOT_AGE) | 0);
       if (UOP_ICG_MEGA !== null && available('set_uop_icg_mega')) set('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
@@ -704,6 +709,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
           `sahf-jcc=${os(18)} m1-loads=${os(19)} ret-dyn=${os(20)} ret-chain=${os(21)} fs-programs=${os(9)} seams-skipped=${os(1)} decline-hits=${os(3)} stamp-drops=${os(0)}`);
       }
       if (UOP_R2_WINDOW !== null && x.uop_r2_last_head) log(`uop r2 window: last head 0x${(x.uop_r2_last_head() >>> 0).toString(16)}`);
+      if (x.get_uop_volatile_stats) log(`uop volatile: dwords=${x.get_uop_volatile_stats(0) >>> 0} cut-insns=${x.get_uop_volatile_stats(1) >>> 0}`);
       if (x.get_uop_nobump_skips) log(`uop nobump: skips=${x.get_uop_nobump_skips() >>> 0}`);
       if (x.uop_hot_decays) log(`uop hot: decays=${x.uop_hot_decays() >>> 0}` +
         (x.uop_hot_halvings ? ` halvings=${x.uop_hot_halvings() >>> 0}` : ''));
