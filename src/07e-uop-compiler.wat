@@ -2307,6 +2307,11 @@
       (if (i32.ge_u (global.get $uc_ninsn) (global.get $UC_MAX_SCAN)) (then (return (i32.const 1))))
       (local.set $R (i32.add (global.get $UC_INSN) (i32.shl (global.get $uc_ninsn) (i32.const 8))))
       (call $uc_decode (local.get $a) (local.get $R))
+      ;; bytes the guest keeps patching (07d $uop_vol_note): the region's edge
+      (if (i32.ne (call $uc_kind (local.get $R)) (i32.const 0))
+        (then (if (call $uop_vol_hit (local.get $a) (i32.load offset=4 (local.get $R)))
+                (then (call $uc_unsup (local.get $R))
+                      (global.set $uop_vol_cuts (i32.add (global.get $uop_vol_cuts) (i32.const 1)))))))
       (i32.store offset=228 (local.get $R) (local.get $c))
       (call $uc_hm_put (global.get $UC_HM_INSN) (call $uc_key (local.get $a) (local.get $c)) (local.get $R))
       (global.set $uc_ninsn (i32.add (global.get $uc_ninsn) (i32.const 1)))

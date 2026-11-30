@@ -3606,12 +3606,85 @@
     (call $uop_code_write_scan (local.get $ga) (local.get $end))
     (if (i32.ne (global.get $uop_nranges) (local.get $n0))
       ;; A kill: its ranges' bits are now stale.
-      (then (global.set $uop_cw_stale (i32.const 1)))
+      (then (global.set $uop_cw_stale (i32.const 1))
+            (if (i32.le_u (local.get $len) (i32.const 8))
+              (then (call $uop_vol_note (local.get $ga) (local.get $end)))))
       ;; A false "maybe". If ranges have gone since the last rebuild, their
       ;; leftover bits may be the reason, and a rebuild (one pass, the cost of
       ;; one scan) stops the same write paying for them again. Otherwise it
       ;; is two pages sharing a word, and rebuilding would change nothing.
       (else (if (global.get $uop_cw_stale) (then (call $uop_cw_rebuild))))))
+
+  ;; ---- volatile code bytes ---------------------------------------------
+  ;; Operand patching: a program keeps rewriting an immediate or a rel32 of
+  ;; code it runs. Storm (Diablo) patches the closing `jmp rel32` of its
+  ;; generated blit rows on every blit whose width changed, and every patch
+  ;; killed the programs lowered over that jmp, which then recompiled within
+  ;; a frame: 613K compiles / 597K kills on the Diablo menu, almost all of
+  ;; them traces dying a few hundred entries after their compile.
+  ;;
+  ;; A small write (<= 8 bytes) that killed a program counts against each
+  ;; dword it covers; a dword killed through twice is volatile, and the
+  ;; compiler's scan ($uc_form_loop) treats an instruction overlapping one as
+  ;; unsupported, so a program exits to threaded code in front of it instead
+  ;; of lowering it. Its ranges then never cover those bytes and the next
+  ;; patch leaves it alive; threaded code re-decodes the one block.
+  ;;
+  ;; Exactness: this only removes instructions from what is compiled; the
+  ;; ranges still cover every byte that is, so any write to them still
+  ;; kills. The table is process-wide (any instance's kills, any instance's
+  ;; compiles) and unsynchronised: a lost or torn entry is a hint missed or
+  ;; an instruction left to threaded code, never a wrong program.
+  ;; 128 direct-mapped entries {dword index + 1, kills} in the free
+  ;; 0x139400..0x139800 of $UOP_CSCRATCH's last page (see $UOP_FOLD_PAGES).
+  (global $UOP_VOLATILE i32 (region.addr $UOP_CSCRATCH 0x139400))
+  (global $uop_vol_on (mut i32) (i32.const 1))
+  (global $uop_vol_marks (mut i32) (i32.const 0)) ;; dwords that became volatile
+  (global $uop_vol_cuts (mut i32) (i32.const 0))  ;; scan instructions left out
+  (func (export "set_uop_volatile") (param $on i32)
+    (global.set $uop_vol_on (i32.ne (local.get $on) (i32.const 0))))
+  (func (export "get_uop_volatile_stats") (param $k i32) (result i32)
+    (select (global.get $uop_vol_marks) (global.get $uop_vol_cuts) (i32.eqz (local.get $k))))
+  (func $uop_vol_slot (param $g i32) (result i32)
+    (i32.add (global.get $UOP_VOLATILE)
+      (i32.shl (i32.shr_u (i32.mul (local.get $g) (i32.const 0x9E3779B1)) (i32.const 25))
+               (i32.const 3))))
+  (func $uop_vol_note (param $ga i32) (param $end i32)
+    (local $g i32) (local $last i32) (local $s i32) (local $n i32)
+    (if (i32.eqz (global.get $uop_vol_on)) (then (return)))
+    (local.set $g (i32.shr_u (local.get $ga) (i32.const 2)))
+    (local.set $last (i32.shr_u (i32.sub (local.get $end) (i32.const 1)) (i32.const 2)))
+    (block $d (loop $l
+      (local.set $s (call $uop_vol_slot (local.get $g)))
+      (if (i32.eq (i32.load (local.get $s)) (i32.add (local.get $g) (i32.const 1)))
+        (then
+          (local.set $n (i32.load offset=4 (local.get $s)))
+          (if (i32.lt_u (local.get $n) (i32.const 255))
+            (then (i32.store offset=4 (local.get $s) (i32.add (local.get $n) (i32.const 1)))
+                  (if (i32.eq (local.get $n) (i32.const 1))
+                    (then (global.set $uop_vol_marks (i32.add (global.get $uop_vol_marks) (i32.const 1))))))))
+        (else
+          (i32.store (local.get $s) (i32.add (local.get $g) (i32.const 1)))
+          (i32.store offset=4 (local.get $s) (i32.const 1))))
+      (br_if $d (i32.ge_u (local.get $g) (local.get $last)))
+      (local.set $g (i32.add (local.get $g) (i32.const 1)))
+      (br $l))))
+  ;; Does [a, end) overlap a volatile dword?
+  (func $uop_vol_hit (param $a i32) (param $end i32) (result i32)
+    (local $g i32) (local $last i32) (local $s i32)
+    (if (i32.eqz (global.get $uop_vol_on)) (then (return (i32.const 0))))
+    (if (i32.le_u (local.get $end) (local.get $a)) (then (return (i32.const 0))))
+    (local.set $g (i32.shr_u (local.get $a) (i32.const 2)))
+    (local.set $last (i32.shr_u (i32.sub (local.get $end) (i32.const 1)) (i32.const 2)))
+    (block $d (loop $l
+      (local.set $s (call $uop_vol_slot (local.get $g)))
+      (if (i32.and (i32.eq (i32.load (local.get $s)) (i32.add (local.get $g) (i32.const 1)))
+                   (i32.ge_u (i32.load offset=4 (local.get $s)) (i32.const 2)))
+        (then (return (i32.const 1))))
+      (br_if $d (i32.ge_u (local.get $g) (local.get $last)))
+      (local.set $g (i32.add (local.get $g) (i32.const 1)))
+      (br $l)))
+    (i32.const 0))
 
   (func $uop_code_write_scan (param $ga i32) (param $end i32)
     (local $i i32) (local $e i32) (local $last i32)
