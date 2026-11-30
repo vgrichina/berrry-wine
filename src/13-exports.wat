@@ -512,7 +512,6 @@
     (local $saved_budget i32) (local $saved_start i32) (local $shared_cache_generation i32)
     (local $saved_running_outer i32)
     (local $saved_api_depth i32)
-    (global.set $snap_run_depth (i32.add (global.get $snap_run_depth) (i32.const 1)))
     (if (i32.atomic.load offset=4 (global.get $WRITER_SESSION)) (then
       (drop (call $writer_check))
       (if (i32.or (global.get $help_macro_frames) (global.get $help_vfs_phase))
@@ -931,12 +930,7 @@
     (global.set $block_budget (local.get $saved_budget))
     ;; Lazy x87 image (06 $phys80_stale): the host sees the eager bytes.
     (call $phys80_sync)
-    (global.set $snap_run_depth (i32.sub (global.get $snap_run_depth) (i32.const 1)))
     (global.set $pending_active (i32.const 0)))
-
-  ;; Non-zero while $run is on this instance's stack (see the global).
-  (func $snap_run_depth (export "snap_run_depth") (result i32)
-    (global.get $snap_run_depth))
 
   ;; Blocks retired since the instance started, including the running call's
   ;; progress so far. Wraps; only ever used as a difference.

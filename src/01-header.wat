@@ -2806,10 +2806,6 @@
   (global $pending_callback_returns (mut i32) (i32.const 0))
   (global $pending_loader_serial (mut i32) (i32.const 0))
   (global $pending_active (mut i32) (i32.const 0))
-  ;; Nesting depth of $run on this instance (13-exports). Snapshot VERIFY
-  ;; reads it through $snap_run_depth to count only guest-caused import
-  ;; crossings; per instance, never inherited by a spawned thread.
-  (global $snap_run_depth (mut i32) (i32.const 0))
   (global $pending_process_epoch (mut i64) (i64.const 0))
   (global $pending_root (mut i64) (i64.const 0))
   (global $pending_compiled_pc (mut i32) (i32.const 0))
