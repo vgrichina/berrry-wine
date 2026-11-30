@@ -371,7 +371,11 @@ function runEngine(engine, wasmPath, logPath, extra) {
         console.error(`page ${hex}: ${diffs.join('  ')}`);
       }
     };
-    return WarpReplay.run({ wasm, log, now: () => performance.now(), WasmSigs, WarpLog, pages, onBadPages, logWasm: logWasmFor(wasm), ...replayOpts() });
+    const res = WarpReplay.run({ wasm, log, now: () => performance.now(), WasmSigs, WarpLog, pages, onBadPages, logWasm: logWasmFor(wasm), ...replayOpts() });
+    // whole-process CPU since start, like cpurun gives the shells and C (includes
+    // module compile and V8's background tier-up threads)
+    const cu = process.cpuUsage();
+    return Object.assign(res, { procUserMs: cu.user / 1000, procSysMs: cu.system / 1000 });
   }
   if (engine.startsWith('wasm2c')) {
     const dir = engine.includes(':') ? engine.slice(engine.indexOf(':') + 1) : path.join(ROOT, 'build', 'wasm-replay-c');
