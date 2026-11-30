@@ -7,6 +7,15 @@
   (func $lb_caret_supported (param $hwnd i32) (result i32)
     (i32.eqz (i32.and (call $wnd_get_style (local.get $hwnd)) (i32.const 0x6230))))
 
+  ;; Microsoft WIN32.HLP (1992-1994), List Box Styles: a retained vertical
+  ;; bar is disabled when the items fit. Visibility is handled by the shared
+  ;; scrollbar mask; keep owner-draw/multicolumn/no-data/NOSEL on their route.
+  (func $lb_vscroll_fit_disabled (param $hwnd i32) (param $max i32) (result i32)
+    (i32.and (i32.eqz (local.get $max))
+      (i32.and (call $lb_caret_supported (local.get $hwnd))
+        (i32.ne (i32.and (call $wnd_get_style (local.get $hwnd))
+          (i32.const 0x1000)) (i32.const 0)))))
+
   (func $lb_caret_visible_rows (param $hwnd i32) (param $sw i32)
                               (param $partial i32) (result i32)
     (local $h i32) (local $row_h i32)
@@ -155,6 +164,7 @@
     (local $simple_multi i32)
     (local $notify_single i32)
     (local $vkey_generation i64)
+    (local $extended_ctrl i32)
 
     (local.set $state (call $wnd_get_state_ptr (local.get $hwnd)))
     ;; WIN32.HLP (1992-1994), LBN_SELCHANGE: LBS_NOTIFY is required.
@@ -954,6 +964,10 @@
                 (local.set $max (i32.sub (local.get $count) (local.get $visible)))
                 (if (i32.lt_s (local.get $max) (i32.const 0))
                   (then (local.set $max (i32.const 0))))
+                ;; The disabled strip owns arrows and track without pressing,
+                ;; capturing, paging, or selecting an item underneath it.
+                (if (call $lb_vscroll_fit_disabled (local.get $hwnd) (local.get $max))
+                  (then (return (i32.const 0))))
                 ;; A disabled arrow still owns its rectangle; consume the
                 ;; click without turning it into a page hit or a row select.
                 (if (i32.and
@@ -1258,6 +1272,22 @@
           (call $lb_caret_supported (local.get $hwnd))
           (i32.eq (i32.and (call $wnd_get_style (local.get $hwnd))
                     (i32.const 0x0C08)) (i32.const 0x0008))))
+        ;; Microsoft Windows 98 Keyboard Guide, Dialog Boxes: Ctrl with
+        ;; Up/Down, Home/End or Page Up/Down moves without selecting.
+        ;; Keep combined modifiers and unsupported styles on their old route.
+        (local.set $extended_ctrl (i32.and
+          (call $lb_caret_supported (local.get $hwnd))
+          (i32.and
+            (i32.eq (i32.and (call $wnd_get_style (local.get $hwnd))
+                      (i32.const 0x0C00)) (i32.const 0x0800))
+            (i32.and
+              (i32.ne (i32.and (call $host_get_async_key_state (i32.const 0x11))
+                        (i32.const 0x8000)) (i32.const 0))
+              (i32.and
+                (i32.eqz (i32.and (call $host_get_async_key_state (i32.const 0x10))
+                          (i32.const 0x8000)))
+                (i32.eqz (i32.and (call $host_get_async_key_state (i32.const 0x12))
+                          (i32.const 0x8000))))))))
         ;; Compute visible rows for PGUP/PGDN
         (local.set $sz (call $ctrl_get_wh_packed (local.get $hwnd)))
         (local.set $h (call $listbox_content_h (local.get $hwnd) (local.get $sw)))
@@ -1315,7 +1345,7 @@
                 (local.set $p (i32.add
                   (call $g2w (call $lb_sel_ptr (local.get $sw))) (local.get $row)))
                 (i32.store8 (local.get $p) (i32.eqz (i32.load8_u (local.get $p)))))))
-          (else
+          (else (if (i32.eqz (local.get $extended_ctrl)) (then
             (local.set $i (i32.const 0))
             (block $key_sel_done (loop $key_sel
               (br_if $key_sel_done (i32.ge_u (local.get $i) (local.get $count)))
@@ -1323,7 +1353,7 @@
                 (i32.add (call $g2w (call $lb_sel_ptr (local.get $sw))) (local.get $i))
                 (i32.eq (local.get $i) (local.get $row)))
               (local.set $i (i32.add (local.get $i) (i32.const 1)))
-              (br $key_sel)))))
+              (br $key_sel)))))))
         ;; Adjust top_index so $row stays visible.
         (local.set $top (call $lb_top_index (local.get $sw)))
         (if (i32.lt_s (local.get $row) (local.get $top))
@@ -1334,7 +1364,8 @@
                       (i32.add (i32.sub (local.get $row) (local.get $visible)) (i32.const 1)))))))
         (local.set $parent (call $wnd_get_parent (local.get $hwnd)))
         (if (i32.and (i32.ne (local.get $parent) (i32.const 0))
-              (i32.or (i32.eqz (i32.or (local.get $simple_multi) (local.get $notify_single)))
+              (i32.or (i32.eqz (i32.or (local.get $notify_single)
+                (i32.or (local.get $simple_multi) (local.get $extended_ctrl))))
                 (i32.ne (i32.and (call $wnd_get_style (local.get $hwnd))
                           (i32.const 1)) (i32.const 0))))
           (then (drop (call $wnd_send_message (local.get $parent) (i32.const 0x0111)
@@ -1774,7 +1805,8 @@
               (call $lb_top_index (local.get $sw)) (local.get $max)
               (select (global.get $sb_pressed_part) (i32.const 0)
                       (i32.eq (global.get $sb_pressed_hwnd) (local.get $hwnd)))
-              (call $scroll_arrow_mask (local.get $hwnd) (i32.const 1)))))
+              (select (i32.const 3) (call $scroll_arrow_mask (local.get $hwnd) (i32.const 1))
+                (call $lb_vscroll_fit_disabled (local.get $hwnd) (local.get $max))))))
         (call $host_paint_end (local.get $hwnd))
         (return (i32.const 0))))
 
