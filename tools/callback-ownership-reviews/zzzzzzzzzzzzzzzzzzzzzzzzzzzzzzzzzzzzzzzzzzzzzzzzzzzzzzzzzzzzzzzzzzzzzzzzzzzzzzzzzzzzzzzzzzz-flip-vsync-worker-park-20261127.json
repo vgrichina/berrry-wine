@@ -2,13 +2,6 @@
   "version": 1,
   "revisions": [
     {
-      "file": "lib/guest-worker.js",
-      "name": "host-file",
-      "baseSHA256": "25e3d8fbcf51c39bfb0f170e99702fb64a958a6ed74b53b54647c95d862a85cf",
-      "sha256": "8cf5d0f105fe0935bf0733679b65c39276ba990b732077156ec083bcdc9ebd86",
-      "reason": "Review 20261127 vsync'd Flip: the slice result gains vblankOwedMs (vblank deadline minus this instance's tick count, read only when the slice yielded 13). A read of two exported globals; no callback frame, EIP write or lifetime change. Ownership remains pending; no nonlocal API enabled."
-    },
-    {
       "file": "lib/thread-manager.js",
       "name": "host-file",
       "baseSHA256": "879b66400268e55c35fd65dc95777f82cba713f734217abd5bdaba2f27a405e8",

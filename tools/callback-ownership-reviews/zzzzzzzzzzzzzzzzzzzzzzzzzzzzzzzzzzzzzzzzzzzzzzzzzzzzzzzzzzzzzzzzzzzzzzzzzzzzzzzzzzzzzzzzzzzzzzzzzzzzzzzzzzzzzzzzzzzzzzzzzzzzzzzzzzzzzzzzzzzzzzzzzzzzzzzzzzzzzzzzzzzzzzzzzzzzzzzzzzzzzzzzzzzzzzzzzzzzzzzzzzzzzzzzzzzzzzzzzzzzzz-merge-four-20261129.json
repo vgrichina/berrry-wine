@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "cd89f1e2a1f7ba17f0f011696448059852ab6d5817154a16344899c431073a48",
+      "sha256": "e9163bc985709a852f3357bb193f82ad502b2200699d28e8e2cbd0377bce7e93",
+      "reason": "merge/four (uop-fast-tax + host-crossings + browser-dispatch + flip-vsync) combines the branch edits: Review 20261127 browser dispatch: (1) host.js reads window.WineSuperops.branchClock and calls set_branch_clock on the main instance, the guest Worker (callExport) and the inherited thread setters, beside set_uop_sse_native -- a launch-time setting of the slice budget clock only. (2) The d3dim host-write observation wrapper copies a wrapped import's constantResult mark so the guest Worker can answer a constant import locally. No EIP write, callback frame, guest stack, HWND lifetime, hook or message delivery changed. General callback ownership remains pending."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "4029bd20d670df4e935d5160c474d16283d83bfb175ce1d417c742e19cda6883",
+      "sha256": "f5a4cecd9ab8a7147454b47e0b392e283986210ac2e095cc81ebe6033a882f98",
+      "reason": "merge/four (uop-fast-tax + host-crossings + browser-dispatch + flip-vsync) combines the branch edits: Review 20261127 vsync'd Flip: the slice result gains vblankOwedMs (vblank deadline minus this instance's tick count, read only when the slice yielded 13). A read of two exported globals; no callback frame, EIP write or lifetime change. Ownership remains pending; no nonlocal API enabled. Review 20261127 browser dispatch (guest-worker): the init message's constantImports map (names of page imports marked constantResult) is passed through to GuestRpc.createWorkerImports. Import transport only; no EIP write, callback frame, guest stack, HWND lifetime, hook or message delivery changed. General callback ownership remains pending. Review 20261127 host-crossings: the CLI Worker service clock passes msg.cpuService.byteOffset to createServiceClock so it joins the same retired-block ledger as the main clock, which now lives in guest memory ($SERVICE_CLOCK) instead of a separate SharedArrayBuffer. Data only: no guest callback, invocation, context restoration, export admission, scheduling or retirement change; Worker clocks never answer time in WAT (svc_attach(0))."
+    }
+  ]
+}
