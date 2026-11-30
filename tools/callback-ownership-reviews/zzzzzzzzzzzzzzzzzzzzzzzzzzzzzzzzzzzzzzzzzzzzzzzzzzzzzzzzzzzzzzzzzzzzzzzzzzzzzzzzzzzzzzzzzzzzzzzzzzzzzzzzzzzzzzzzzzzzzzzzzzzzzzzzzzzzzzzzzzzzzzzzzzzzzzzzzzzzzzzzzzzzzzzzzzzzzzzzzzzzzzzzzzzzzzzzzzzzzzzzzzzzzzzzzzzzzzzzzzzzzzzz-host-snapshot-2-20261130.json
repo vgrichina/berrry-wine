@@ -44,11 +44,42 @@
       "reason": "Review 20261130 host snapshot follow-up (feat/host-snapshot): no callback lifetime change. host-audio.js: MCI cdaudio/waveaudio end timers armed only off a pumped guest clock (the completion pump ends them otherwise). renderer-input.js: the button-hold wall wake moved into _armHoldWake and is not armed when the host has a guest clock. The help functions only had global.get/set of moved S12 help globals rewritten to atomic loads/stores of $HELP_STATE (tools/state-moves/help.json); control flow and continuations are unchanged."
     },
     {
-      "file": "src/13-exports.wat",
-      "name": "$run",
-      "baseSHA256": "93148cf96007e6c23072e9447aa907a83e59c193673feb298a4e39a3447a489e",
-      "sha256": "2ed7b33c3e4fdecb34ceb2f9e4c94e60ab5d58ed58868204afd84dbef8b3ecec",
-      "reason": "\\$run counts its nesting depth in \\$snap_run_depth (+1 at entry, -1 at its single exit); no callback, budget or lifetime change. Snapshot VERIFY reads it to count only guest-caused crossings."
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "8595eef18ecfba8079195bcf327471814a29cbd527f694bb210ee18584e68afa",
+      "sha256": "52388e836036ee06e4992bc313e4c2ef019c5bdd50581e08414ade62c5bc9858",
+      "reason": "Review 20261130 host snapshot pass 3 (feat/host-snapshot): no callback lifetime change. host-imports.js passes the snapshot session's executor wrapper (GPU journal) to the four GPU stream bridges; the executor still runs on the same drain calls. guest-thread-host.js/guest-worker.js add snapshotSave/snapshotAdopt worker commands (reply-only, no MAIL bump, refused while any send, wait, spawn, retire or resource is live) and Worker creation for restore through the same _newLink/start path spawnThread uses. thread-manager.js re-attaches restored WorkerLinks by slot and quiesces through the Worker host. wasm-state.js only rewrites module bytes for the snapshot twin: the run export names a wrapper that increments a depth global, calls the original run with the same arguments, and decrements it; nothing is invoked from it. $run itself is main's again (the in-body counter is gone)."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "f5a4cecd9ab8a7147454b47e0b392e283986210ac2e095cc81ebe6033a882f98",
+      "sha256": "617973d6a11652ac200eba87603856162b25ed3f7a2b55c7feb90fe39e038dc6",
+      "reason": "Review 20261130 host snapshot pass 3 (feat/host-snapshot): no callback lifetime change. host-imports.js passes the snapshot session's executor wrapper (GPU journal) to the four GPU stream bridges; the executor still runs on the same drain calls. guest-thread-host.js/guest-worker.js add snapshotSave/snapshotAdopt worker commands (reply-only, no MAIL bump, refused while any send, wait, spawn, retire or resource is live) and Worker creation for restore through the same _newLink/start path spawnThread uses. thread-manager.js re-attaches restored WorkerLinks by slot and quiesces through the Worker host. wasm-state.js only rewrites module bytes for the snapshot twin: the run export names a wrapper that increments a depth global, calls the original run with the same arguments, and decrements it; nothing is invoked from it. $run itself is main's again (the in-body counter is gone)."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "3ed727bc375ca83cd6c2dcd87f928fb580506370908529550b2e23889ba3610e",
+      "sha256": "bb16dd6761923882e843da2080636ccd9194c6f350c4257628efd8bd417ee94e",
+      "reason": "Review 20261130 host snapshot pass 3 (feat/host-snapshot): no callback lifetime change. host-imports.js passes the snapshot session's executor wrapper (GPU journal) to the four GPU stream bridges; the executor still runs on the same drain calls. guest-thread-host.js/guest-worker.js add snapshotSave/snapshotAdopt worker commands (reply-only, no MAIL bump, refused while any send, wait, spawn, retire or resource is live) and Worker creation for restore through the same _newLink/start path spawnThread uses. thread-manager.js re-attaches restored WorkerLinks by slot and quiesces through the Worker host. wasm-state.js only rewrites module bytes for the snapshot twin: the run export names a wrapper that increments a depth global, calls the original run with the same arguments, and decrements it; nothing is invoked from it. $run itself is main's again (the in-body counter is gone)."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "f6e5758ff996a6860bff2b14ee61a64d2339533ccefc377df329fb8d6cd24be0",
+      "sha256": "b70661a407a81c7c540f76cac78a2f884d7c3874978e40f8c275fdcfe0790c99",
+      "reason": "Review 20261130 host snapshot pass 3 (feat/host-snapshot): no callback lifetime change. host-imports.js passes the snapshot session's executor wrapper (GPU journal) to the four GPU stream bridges; the executor still runs on the same drain calls. guest-thread-host.js/guest-worker.js add snapshotSave/snapshotAdopt worker commands (reply-only, no MAIL bump, refused while any send, wait, spawn, retire or resource is live) and Worker creation for restore through the same _newLink/start path spawnThread uses. thread-manager.js re-attaches restored WorkerLinks by slot and quiesces through the Worker host. wasm-state.js only rewrites module bytes for the snapshot twin: the run export names a wrapper that increments a depth global, calls the original run with the same arguments, and decrements it; nothing is invoked from it. $run itself is main's again (the in-body counter is gone)."
+    }
+  ],
+  "additions": [
+    {
+      "file": "lib/snapshot/wasm-state.js",
+      "name": "host-file",
+      "sha256": "2719973ad5ee3bba0afd1009f3b45930143f2e04a65736774be8cfe2456f3710",
+      "kind": "host-entry",
+      "reason": "Review 20261130 host snapshot pass 3 (feat/host-snapshot): no callback lifetime change. host-imports.js passes the snapshot session's executor wrapper (GPU journal) to the four GPU stream bridges; the executor still runs on the same drain calls. guest-thread-host.js/guest-worker.js add snapshotSave/snapshotAdopt worker commands (reply-only, no MAIL bump, refused while any send, wait, spawn, retire or resource is live) and Worker creation for restore through the same _newLink/start path spawnThread uses. thread-manager.js re-attaches restored WorkerLinks by slot and quiesces through the Worker host. wasm-state.js only rewrites module bytes for the snapshot twin: the run export names a wrapper that increments a depth global, calls the original run with the same arguments, and decrements it; nothing is invoked from it. $run itself is main's again (the in-body counter is gone).",
+      "ownership": "pending"
     }
   ]
 }
