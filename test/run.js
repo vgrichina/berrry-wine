@@ -3013,6 +3013,11 @@ async function main() {
   require('../lib/storage').registerSnapshot(ctx.snapshot, ctx);
   if (ctx.vfs) require('../lib/snapshot/vfs-part').registerVfsPart(ctx.snapshot, ctx.vfs);
   require('../lib/snapshot/audio-part').registerAudioPart(ctx.snapshot, ctx);
+  require('../lib/snapshot/gps-part').registerGpsPart(ctx.snapshot, ctx);
+  ctx.snapshot.state('net', () => ctx.socketEventRecords || new Map(), {
+    owner: 'lib/host-imports.js', stage: 'C', claims: ['socketEventRecords'],
+    quiesce: () => ctx.vlanWire ? 'virtual LAN wire attached (the room peers are outside the snapshot)' : null,
+  });
   closeD3DRender = async () => {
     try { await ctx.closeGlide(); }
     finally {
