@@ -1085,6 +1085,17 @@
                   (local.set $i (i32.add (local.get $i) (i32.const 1)))
                   (br $click_single)))))))
         (call $lb_set_cur_sel (local.get $sw) (local.get $row))
+        ;; Ordinary single-selection lists track a held mouse across rows.
+        ;; Part 7 is row tracking, separate from the scrollbar press parts.
+        ;; Combo backing lists retain their existing accept-on-click route.
+        (if (i32.and (local.get $notify_single)
+              (i32.and (i32.eq (local.get $msg) (i32.const 0x0201))
+                (i32.ne (call $ctrl_table_get_class (call $wnd_get_parent (local.get $hwnd)))
+                  (i32.const 5))))
+          (then
+            (call $capture_store (local.get $hwnd))
+            (global.set $sb_pressed_hwnd (local.get $hwnd))
+            (global.set $sb_pressed_part (i32.const 7))))
         ;; Post WM_COMMAND to parent: HIWORD = notification, LOWORD = ctrl_id.
         (local.set $notif (i32.const 1))  ;; LBN_SELCHANGE
         (if (i32.eq (local.get $msg) (i32.const 0x0203))
@@ -1126,6 +1137,28 @@
     ;; the same arrow=16 / track=h-32 geometry as $paint_vscrollbar_rect.
     (if (i32.eq (local.get $msg) (i32.const 0x0200))
       (then
+        ;; Microsoft default LISTBOX processing tracks WM_MOUSEMOVE during
+        ;; a press. Reuse the ordinary row selection/notification path only
+        ;; for a different populated row inside the client content area.
+        (if (i32.and (local.get $notify_single)
+              (i32.and (i32.eq (global.get $sb_pressed_hwnd) (local.get $hwnd))
+                (i32.and (i32.eq (global.get $sb_pressed_part) (i32.const 7))
+                  (i32.and (i32.eq (call $capture_live) (local.get $hwnd))
+                    (i32.ne (i32.and (local.get $wParam) (i32.const 1)) (i32.const 0))))))
+          (then
+            (local.set $x (i32.extend16_s (local.get $lParam)))
+            (local.set $row_y (i32.shr_s (local.get $lParam) (i32.const 16)))
+            (if (i32.and
+                  (i32.lt_u (local.get $x) (call $listbox_content_w (local.get $hwnd) (local.get $sw)))
+                  (i32.lt_u (local.get $row_y) (call $listbox_content_h (local.get $hwnd) (local.get $sw))))
+              (then
+                (local.set $row (i32.add (call $lb_top_index (local.get $sw))
+                  (i32.div_u (local.get $row_y) (call $lb_row_height (local.get $sw)))))
+                (if (i32.and (i32.lt_u (local.get $row) (call $lb_count (local.get $sw)))
+                      (i32.ne (local.get $row) (call $lb_cur_sel (local.get $sw))))
+                  (then (drop (call $listbox_wndproc (local.get $hwnd)
+                    (i32.const 0x0201) (local.get $wParam) (local.get $lParam)))))))
+            (return (i32.const 0))))
         (if (i32.and (i32.eq (global.get $sb_pressed_hwnd) (local.get $hwnd))
                      (i32.eq (global.get $sb_pressed_part) (i32.const 6)))
           (then
