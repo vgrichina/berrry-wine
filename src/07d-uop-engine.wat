@@ -1459,8 +1459,8 @@
     (i32.add (local.get $pc) (i32.const 32)))
 
   ;; bit (op - 111) set: a service op $uop_cold_op runs (111 112 122-126
-  ;; 128 129 132 141)
-  (defmacro (uop-cold-ops) (i32.const 0x4026F803))
+  ;; 128 129 132 141 143)
+  (defmacro (uop-cold-ops) (i64.const 0x14026F803))
   (global $uop_io_kind   (mut i32) (i32.const 0)) ;; 0 exited, 1 service op at pc, 2 window miss, 3 EXITR's chain
   (global $uop_io_budget (mut i32) (i32.const 0))
   (global $uop_io_ga     (mut i32) (i32.const 0))
@@ -1484,9 +1484,10 @@
       ;; A $uop_fast arm moved out for its call ($uop_cold_op): not a
       ;; service exit, so not counted as one.
       (if (i32.and (i32.eq (global.get $uop_io_kind) (i32.const 1))
-                   (i32.lt_u (i32.sub (local.get $op) (i32.const 111)) (i32.const 31)))
+                   (i32.lt_u (i32.sub (local.get $op) (i32.const 111)) (i32.const 64)))
         (then
-          (if (i32.and (i32.shr_u (uop-cold-ops) (i32.sub (local.get $op) (i32.const 111))) (i32.const 1))
+          (if (i64.ne (i64.and (i64.shr_u (uop-cold-ops) (i64.extend_i32_u (i32.sub (local.get $op) (i32.const 111))))
+                               (i64.const 1)) (i64.const 0))
             (then (local.set $pc (call $uop_cold_op (local.get $pc))) (br $L)))))
       (global.set $uop_opt_svc (i32.add (global.get $uop_opt_svc) (i32.const 1)))
       (if (i32.eq (global.get $uop_io_kind) (i32.const 2))
@@ -1706,6 +1707,7 @@
     (loop $L
       (block $svc
       (block $miss
+      (block $c146 (block $c145 (block $c144
       (block $n142 (block $n140 (block $n139 (block $n138 (block $n137 (block $n136 (block $n135 (block $n134 (block $n133 (block $n131 (block $n130 (block $n127 (block $n121 (block $n120
       (block $c113 (block $c112 (block $c109 (block $c108
       (block $c107 (block $c106 (block $xar (block $c105 (block $c104 (block $c103 (block $c102
@@ -1755,6 +1757,9 @@
                   ;; need a call (122-126, 128, 129, 132, 141) are service
                   ;; ops: $uop_run's $uop_cold_op runs the same arm.
                   $n120 $n121 $svc $svc $svc $svc $svc $n127 $svc $svc $n130 $n131 $svc $n133 $n134 $n135 $n136 $n137 $n138 $n139 $n140 $svc $n142
+                  ;; 143 XSWSAHF (--uop-opt 0x10000; a call: $uop_cold_op),
+                  ;; 144-146 fused flag records (0x20000)
+                  $svc $c144 $c145 $c146
                   $c0
                   (i32.load (local.get $pc))))
         ;; 0 EXIT eip
@@ -2926,6 +2931,33 @@
         ;; 142 XMOVSD d s (sub 37 between registers): the low qword
         (i64.store (ux-xd) (i64.load (ux-xs)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
+        ;; 144 RECSUB a b shift mask -- --uop-opt 0x20000 C3: REC 2 a b
+        ;; ((a - b) & mask) shift, the SUB (and ANDI) it needed folded in
+        (local.set $v (i32.load (i32.load offset=4 (local.get $pc))))
+        (local.set $w (i32.load (i32.load offset=8 (local.get $pc))))
+        (global.set $flag_op (i32.const 2))
+        (global.set $flag_a (local.get $v))
+        (global.set $flag_b (local.get $w))
+        (global.set $flag_res (i32.and (i32.sub (local.get $v) (local.get $w)) (i32.load offset=16 (local.get $pc))))
+        (global.set $flag_sign_shift (i32.load offset=12 (local.get $pc)))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 20))) (br $L))
+        ;; 145 RECADD r b shift mask: REC 1 ((r - b) & mask) b r shift
+        (local.set $v (i32.load (i32.load offset=4 (local.get $pc))))
+        (local.set $w (i32.load (i32.load offset=8 (local.get $pc))))
+        (global.set $flag_op (i32.const 1))
+        (global.set $flag_a (i32.and (i32.sub (local.get $v) (local.get $w)) (i32.load offset=16 (local.get $pc))))
+        (global.set $flag_b (local.get $w))
+        (global.set $flag_res (local.get $v))
+        (global.set $flag_sign_shift (i32.load offset=12 (local.get $pc)))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 20))) (br $L))
+        ;; 146 RECAND x y shift: REC 3 0 0 (x & y) shift
+        (global.set $flag_op (i32.const 3))
+        (global.set $flag_a (i32.const 0))
+        (global.set $flag_b (i32.const 0))
+        (global.set $flag_res (i32.and (i32.load (i32.load offset=4 (local.get $pc)))
+                                       (i32.load (i32.load offset=8 (local.get $pc)))))
+        (global.set $flag_sign_shift (i32.load offset=12 (local.get $pc)))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 16))) (br $L))
       ;; A memory access left its window: $uop_run re-guards (a call).
       (global.set $uop_io_ga (local.get $ga))
       (global.set $uop_io_w (local.get $w))
@@ -2966,6 +2998,28 @@
   (func $uop_cold_op (param $pc i32) (result i32)
     (local $ga i32) (local $w i32) (local $v i32) (local $n i32) (local $x i64) (local $op i32)
     (local.set $op (i32.load (local.get $pc)))
+    ;; 143 XSWSAHF -- --uop-opt 0x10000 V2c: FNSTSW AX (107) then SAHF
+    ;; (111) in one op, $load_eflags's raw record built from AH directly.
+    ;; OF is the one flag SAHF keeps, read before the record changes;
+    ;; DF and the other kept bits round-trip through $build_eflags /
+    ;; $load_eflags unchanged, which leaves $eflags_extra masked as it.
+    (if (i32.eq (local.get $op) (i32.const 143)) (then
+      (global.set $fpu_sw (i32.or (i32.and (global.get $fpu_sw) (i32.const 0xC7FF))
+                                  (i32.shl (global.get $fpu_top) (i32.const 11))))
+      (i32.store16 (global.get $reg_base) (global.get $fpu_sw))
+      (local.set $v (i32.and (i32.shr_u (global.get $fpu_sw) (i32.const 8)) (i32.const 0xFF)))
+      (global.set $flag_b (call $get_of))
+      (global.set $eflags_extra (i32.and (global.get $eflags_extra) (i32.const 0x003F7300)))
+      (global.set $flag_op (i32.const 9))
+      (global.set $flag_a (i32.or (i32.or (i32.and (local.get $v) (i32.const 1))
+                                          (i32.and (i32.shr_u (local.get $v) (i32.const 1)) (i32.const 2)))
+                                  (i32.or (i32.and (i32.shr_u (local.get $v) (i32.const 2)) (i32.const 4))
+                                          (i32.and (i32.shr_u (local.get $v) (i32.const 4)) (i32.const 8)))))
+      (global.set $flag_res (select (i32.const 0)
+                                    (select (i32.const 0x80000001) (i32.const 1) (i32.and (local.get $v) (i32.const 0x80)))
+                                    (i32.and (local.get $v) (i32.const 0x40))))
+      (global.set $flag_sign_shift (i32.const 31))
+      (return (i32.add (local.get $pc) (i32.const 4)))))
     ;; 111 SAHFI: --uop-opt 0x4000, $th_sahf (handler 212) inline -- SF ZF
     ;; AF PF CF from AH, every other flag as it was
     (if (i32.eq (local.get $op) (i32.const 111)) (then

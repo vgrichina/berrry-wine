@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "e2319b8a00c879eebaa7b1c5ff84b52b70e595cac2704df105e8dd032184c1ff",
+      "sha256": "d28a7fe69e00f17142e1477dac4147bb2204f1043f9c93bb2af4888a622ffbc9",
+      "reason": "Review 20261129 opt/tier-stack (uop-flags + x87-native + call-chain stacked on main): --uop-opt 0x10000 V2c / 0x20000 C3 (opt-in, off unless the mask bit is set) add native ops 144-146 RECSUB/RECADD/RECAND to the uop engine's br_table (flag records derived in the op) and route 143 XSWSAHF (FNSTSW AX + SAHF in one op) to $svc, run by $uop_cold_op. Each writes flag globals, fpu_sw or the AX register slot and advances $pc; none writes EIP, exits, calls back into the guest or touches a callback frame, guest stack, HWND, hook or message queue. Callback ownership remains pending."
+    }
+  ]
+}
