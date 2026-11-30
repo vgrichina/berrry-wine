@@ -916,9 +916,17 @@ fold-epoch hook in `$invalidate_code_range` (04). Run evidence:
 | `0x400` | C2 | Iteration copies (§10.8). F1 is a fixed-point pass per table. When the loop redefines a seeded register, up to `--uop-c2` copies (default 4, copies × loop insns ≤ 1200) are emitted, each with its own F1 table and flag flow. Copy *i* is entered only from copy *i−1*, with the facts its back edges agree on, and the last copy's back edges enter the steady copy. C1 in a copy never decides on flags its head inherited. A failed or oversize attempt compiles again without C2. |
 | `0x800` | R2 | Per-call-site contexts (§10.8). Records are keyed (address, context): a call opens a callee context (depth 4, 48 per program, no recursion), and the context's RET has its one return address. Producers, temps and flag recipes are named by pid (`$uc_pid`), so every clone owns its flags. The contexts are kept only when some callee is reached in two of them (`$uc_r2_shared`); otherwise the program is scanned again without. No stack-slot facts. `--aggressive-stack` is off in a program with contexts. |
 | `0x1000` | M1 | Redundant loads (§10.8). Within a straight-line run, a load whose {base, index, scale, disp, width, extension} a full register already holds becomes a MOV from that register. |
-| `0x2000` | C3 | Reserved; nothing built (§10.8). |
+| `0x2000` | — | Unused. C3 was built on `0x20000`/`0x40000` instead (§10.10). |
 | `0x4000` | V2b | `sahf` is inline op 111 SAHFI (`$th_sahf`'s body in `$uop_fast`), and a Jcc straight after it (B/AE, E/NE, BE/A, S/NS, P/NP) tests EAX's bits with ANDI + BNEZ/BEQZ. OF-reading conditions stay on BCC. |
 | `0x8000` | A1 | The main instance's uop arena is `$UOP_ARENA_BIG` (3 MB, code area 0x2CE000, 8192 ranges, start bitmap size/128) instead of `$UOP_ARENA` (1 MB). Workers keep their 256 KB slots, and the per-program cap stays the 1 MB arena's. Flipping the bit swaps arenas (`$uop_arena_pick`), which starts an empty generation. §10.9. |
+| `0x10000` | V2c | x87 compare + `fnstsw ax` + `sahf` fuse into op 143 XSWSAHF: it writes `fpu_sw` and AX and makes SAHF's exact flag record (OF kept). Needs `0x010`, and on main since d1c84808 also `0x80000` (FNSTSW is native op 107 only under X87N; without it V2c finds nothing to fuse). §10.10. |
+| `0x20000` | C3r | A derived flag record (SUB/AND [+ANDI] + REC) becomes one op: 144 RECSUB, 145 RECADD or 146 RECAND, exit stubs included. §10.10. |
+| `0x40000` | C3e | A Jcc block-end merge record goes only on the edge whose successor does not first run a full flag producer, and the branch is inverted when only the taken edge needs it. §10.10. |
+| `0x80000` | X87N | Exact native x87 arms in `$uop_fast` (91–101, 105, 107), call-free, declining to `$svc` before any write. §10.11. |
+| `0x100000` | X87CB | x87 compare → FNSTSW AX → SAHF → Jcc as one compare-branch. Needs `0x80000`, `0x10010`, `0x4000`. §10.11. |
+| `0x200000` | CC | CALL chaining: EXITC / ICHK / EXITI service ops in `$uop_run`. Built as `0x80000` on `opt/call-chain`. **Never without `0x400000`** (StarCraft +30%). §10.12. |
+| `0x400000` | CT | Call-target heads (push r/m32, jmp r/m32 edges, short RET traces). Needs `0x200000`. Built as `0x100000`. §10.12. |
+| `0x800000` | KCALL | Reserved, not built. §10.12. |
 
 Assumption block. It sits after the program's window slots, flagged by header nwin's top bit (`$uop_stamp_at`); it was at header +36 first, which `--uop-census` already owns, and the census's exit counters made every program look stale -- 123K flushes in a 23500-batch census run, not a real limit.
 - **Stamp bits:** 1 = `LOCK_MODE` 0, 2 = `fs_base` (+4), 4 = fold epoch (+8), 8 = branch clock.
@@ -1265,3 +1273,290 @@ Per-bit leave-one-out on `0xffff` (Spelunky, box A, n=4, band 4.1%; StarCraft pa
 - **Engines.** Node 24 (V8 13.6), with jsvu V8 16.0 and SpiderMonkey C162 on the box. Ion C155 and V8 15.4 on arm64.
 
 **Recommended default: `0xffff`** (every built bit plus A1). Direct f64 stays on, and lazy re-guard stays off: it wins on Spelunky and loses on StarCraft, so it is an app-policy candidate rather than a default. R2 (`0x800`) pays on Spelunky in both builds (+3.5–4.5% when removed). R1 is the one bit the leave-one-out resolves. The remaining bits are not shown to cost anything; none is shown to pay on its own at this noise. A quieter box should repeat the leave-one-out before any is dropped.
+
+### 10.10 Fifth pass: V2c and C3, flags (branch `opt/uop-flags`, 2026-11-27)
+
+Evidence: `scratch/runs/20261127-uop-flags/` (`box/{fa,fb,fb2x}/`, `exact-a/`, `exact-b/`, `census/`, `native-arm64/`, `native-x64/`). Base: `dfde581b4` (uop-opt `a0e5e0314` merged with `opt/uop-sse`). Tested: `d235007cb` (code) and `59303d7d0` (one more test, `uop-opt-exact --no-gl`). Three new bits. `set_uop_opt` now takes `0x7FFFF`. The new engine ops are 143–146.
+
+| Bit | Pass | What it does as built |
+|---|---|---|
+| `0x10000` | V2c | `FNSTSW AX` straight after an x87 compare, followed by `SAHF`, becomes one op: 143 XSWSAHF (`$uc_x87_insn` notes the FNSTSW item; the SAHF lowering truncates it and emits 143). The op writes `fpu_sw` with TOP and stores AX. It then writes SAHF's raw flag record: `flag_op` 9, CF/PF/AF/SF packed into `flag_a`, ZF/SF into `flag_res`, `eflags_extra` masked, and OF kept by reading `$get_of` first. The compare stays the native x87 op. Later readers (Jcc, SETcc, ADC/SBB, side exits, a following PUSHFD/LAHF in threaded code) see the threaded state exactly. Needs `0x010`. |
+| `0x20000` | C3 (fused records) | A flag record whose value is derived (SUB [+ANDI] + REC 28, or AND/ANDI + REC) becomes one op: 144 RECSUB a b shift mask, 145 RECADD r b shift mask, or 146 RECAND x y shift. This applies to every `$uc_rec` site, exit stubs included. |
+| `0x40000` | C3 (edge placement) | At a Jcc block end that records for a merge successor (the `rae` materialisation, §10.6 census site 11), the record goes only on the edge into the successor whose first instruction does not start with a full flag producer (`$uc_c3_dead_in`). A full producer is a kind-4 producer, or a kind-1 one that is not ADC/SBB, with no exit or memory access before it. If only the taken edge needs the record, the branch is inverted to the fallthrough and the taken edge records, then GOTOs. If neither edge needs it, no record is made. The other edge's entry state is never observed, so flow and charging do not change. |
+
+`0x2000` stays unused: C3 took bits above `0xffff` so that `0xffff` stays the previous default.
+
+**Why these two.** The §10.6 census on Spelunky Classic found 643M REC (op 28) and 522M SUB in 11.36G ops. 534M of the RECs are Jcc block-end merge materialisations (Delphi `LStrCmp`, which returns in FLAGS into a `pop; ret` merge). FNSTSW/SAHFI ran only 48,572 times there, so V2c is a correctness-complete fusion that matters to x87-compare-heavy code, not to Spelunky.
+
+**Not built:** tail duplication of a merge block such as `LStrCmp`'s `0x405de2`, which would remove the remaining merge records; dead-flag elimination inside a block (the producer writes stay).
+
+**Exactness.**
+- **Unit tests.** `test-uop-compiler.js` has 13 new cases:
+  - `opt-v2c-*` × 7 compare forms (fcomp/fcom m32, fcom/fucomp st1, fucompp, fcompp, ftst). Each runs sixteen FNSTSW/SAHF/Jcc groups (all 16 conditions; the OF ones read the OF an ADD left), then SETcc/ADC/SBB/AX. The operands cycle 0, −0, ±1, ±inf, ±qNaN, a denormal and 2, which covers equal, ordered and unordered both ways.
+  - `opt-v2c-pushf-lahf`: PUSHFD/LAHF after the fused pair, which are side exits.
+  - `opt-v2c-nofuse`: no fusion when TEST AH sits between the FNSTSW and the SAHF.
+  - `opt-c3-*` × 4: merges fed by 32/16/8-bit cmp, test imm8 and add.
+
+  Every case runs under both clocks with 37-block batch cuts, and the ledger must move. The V2c cases are `dynamicEntry` because their block-clock hot stops differ with `0x10` alone, the same as `opt-c1-fold`.
+- **Other unit suites.** `test-uop-opt.js` passes 31 arms × 2 clocks, 7 of them new (`0x10010 0x1ffff 0x20000 0x40000 0x60000 0x6ffff 0x7ffff`). Its `0x4000` FNSTSW/SAHF/Jcc case also runs under V2c (30 fusions). `test-uop-opt-identity` passes: mask unset = mask 0 = the control build `dfde581b4`.
+- **Apps (`tools/uop-opt-exact.js --no-gl`, box, `--uop-sse --uop-sse-native`).** Under the branch clock, every arm (`0xffff 0x1ffff 0x6ffff 0x7ffff`) is identical to mask 0 in API histogram, presents and end frame:
+  - spel 2245487 calls;
+  - spelhd 2332941;
+  - sc 353869;
+  - h2 1520029.
+
+  Under the block clock, `0xffff` already differs from mask 0 (§10.3), and V2c is identical to `0xffff` on all four apps. C3 differs from `0xffff` under the block clock, as any coverage-changing pass does (§10.3). Its smaller programs change what compiles: sc installs 11116 → 8920 with more instructions covered, and spelhd 1427 → 1417.
+- **Timing runs.** All 156 box timing runs use the branch clock and agree per workload on end frame, API count and batches.
+
+**Ledger** (compile-time sites, rep 0 of the timing runs):
+
+| | v2c-fused | c3-edge-recs | c3-fused-recs | uops at 0xffff → 0x7ffff |
+|---|---|---|---|---|
+| spel | 256 | 1818 | 65726 | 350268 → 324090 (−7.5%) |
+| spelhd | 20 | 1689 | 76861 | 369084 → 330127 (−10.6%) |
+| sc | 0 | 2726 | 266729 | 1417224 → 1383522 (−2.4%, with 15% more insns compiled) |
+| h2 | 0 | — | — | 25866 → 23338 (−9.8%) |
+
+**Dynamic ops, Spelunky Classic, 32700 batches, branch clock** (throwaway census build on the box, `census/ophist.tsv`):
+
+| mask | ops dispatched | REC 28 | REC in stubs | SUB | 143 | 144 | 145 | 146 |
+|---|---|---|---|---|---|---|---|---|
+| `0xffff` | 15.518G | 857.6M | 81.1M | 665.3M | 0 | 0 | 0 | 0 |
+| `0x1ffff` | 15.505G | 857.6M | 81.1M | 665.3M | 13.0M | 0 | 0 | 0 |
+| `0x7ffff` | 14.803G (−4.6%) | 271.4M | 60.8M | 100.6M | 13.0M | 401.6M | 44.5M | 13.3M |
+
+**Box timing.** There were two boatbox x86-64 EPYC boxes, one lane each. Each run is fixed work, measured as whole-run `/usr/bin/time` user CPU, with arms interleaved and rotated, n=6. The arms:
+- n1/n2: the control build `dfde581b4` at `0xffff`;
+- c: the tested build at `0xffff`;
+- v: `0x1ffff`;
+- c3: `0x6ffff`;
+- all: `0x7ffff`.
+
+Every arm runs with `--uop-sse --uop-sse-native`. The table gives the median and, in brackets, min-of-n.
+
+| Workload | null band | c vs n1 | v vs c | c3 vs c | all vs c |
+|---|---|---|---|---|---|
+| spel (32700 b) | 1.62% (0.91%) | +1.66% (+0.78%) | 0.00% (−0.68%) | −1.47% (−0.97%) | **−1.73% (−1.41%)** |
+| spelhd (237550 b) | 0.19% (0.21%) | −0.60% (−0.23%) | −0.41% (−0.30%) | +0.13% (+0.22%) | −0.07% (−0.31%) |
+| h2 (1800 b, ~6 s) | 2.06% (2.58%) | +4.75% (+0.99%) | −0.38% (+1.57%) | −2.42% (−1.18%) | −3.63% (−0.59%) |
+| sc (7000 b), box B, n=12 pooled for n1/n2/c/all | 1.24% (1.29%) | −2.28% (−1.23%) | −1.51% (+9.82%), n=6 | +2.17% (+8.31%), n=6 | −5.94% (+2.59%) |
+
+- **Spelunky Classic:** `0x7ffff` is the one result at the edge of the band, and min-of-n is outside it. This agrees with the 4.6% fewer dispatched ops.
+- **spelhd:** flat. Its time is in SSE-native and the audio mixer, not in flag records.
+- **h2:** too short and too noisy to resolve.
+- **StarCraft:** unresolved. Box B's per-arm spread was 20–39% in both passes, though the null medians agree. The `all` median is lower but its min is higher.
+- **V2c:** no workload resolves it, as expected from 13M fused ops in 15.5G.
+
+**Native code.** Tested `d235007cb` against control `dfde581b4`. Indices come from each build's `build/watx-facts.json` (`$uop_fast` #1565, `$uop_run` #1564, `$th_uop_enter` #1596, `$th_uop_enter_opt` #1598). Piece counts are from `scripts/arm-pieces.js`.
+- **Dispatch head.** The `$uop_fast` head is the same shape in all four captures: the interrupt-byte test, the op load, `cmp 0x93` (was 0x8f), and a jump table (V8 `adr`/`ldrsw`/`br` on arm64 and `jmp *(%r10,%rbx,8)` on x86-64; Ion a literal-pool table). The back edges go from 126 to 130.
+- **`$uop_fast` size.**
+
+  | | V8 arm64 | Ion arm64 | V8 x86-64 | Ion x86-64 |
+  |---|---|---|---|---|
+  | instructions | 4918 → 5056 | 4741 → 4889 | 5554 → 6052 | 4545 → 4850 |
+  | back-edge pieces with a stack slot | 28 → 29 | | 41 → 42 | |
+  | stack refs | | | 291 → 305 | |
+
+  Ion keeps `$pc` in a stack slot in every arm, in both builds.
+- **The new arms.**
+  - **RECSUB/RECADD:** 24 V8 arm64 instructions, 17–18 V8 x86-64, with no stack reference.
+  - **XSWSAHF:** the one spilling arm. It calls `$get_of`, which no engine inlines, and spills around the call: V8 arm64 62 instructions / 10 stack refs, V8 x86-64 52 / 14, Ion arm64 63 / 4, Ion x86-64 53 / 10. It runs 13M times per Spelunky run, so it was left as is. Inlining OF for the common `flag_op` values is the fix if an x87-compare-heavy app needs it.
+- **Other functions.** `$uop_run`, `$th_uop_enter` and `$th_uop_enter_opt` are unchanged in size in all four captures.
+- **Engines.**
+  - arm64: SpiderMonkey C155 and V8 15.4.49 shells, node 24.21.
+  - x86-64 box: jsvu SpiderMonkey C162 and V8 16.0.133, node 24.22 (V8 13.6).
+
+**Recommended mask: `0x7ffff`.**
+- Both passes are exact under the branch clock on four apps and in the unit suites, and mask 0 is byte-identical.
+- C3 removes 4.6% of dispatched ops on Spelunky Classic and is the one resolved gain (−1.7%).
+- V2c costs nothing measurable and fixes a real handback for x87-compare code.
+- Like `0xffff` itself, it is not block-clock-exact against mask 0, so the timed default stays `--branch-clock`.
+
+### 10.11 Sixth pass: native exact x87 and compare-branch fusion (branch `opt/x87-native`, 2026-11-27)
+
+Evidence: `scratch/runs/20261127-x87-native/` (`census/`, `bench1/`, `bench2/`, `exact/`, `native/`, `suites/`, `t-*.txt`). Base: `439493fc3` (main `6f4de1c54` merged with `opt/uop-flags`). Two new bits. `set_uop_opt` now takes `0x1FFFFF`.
+
+| Bit | Pass | What it does as built |
+|---|---|---|
+| `0x80000` | X87N | `$uc_x87_native_op` routes the hot x87 forms to 07d's native ops again (91–101, 105, 107). These are FLD/FST(P) m32/m64, FILD m32/m64, FIST(P) m32 and FISTP m64, D8/DC memory arithmetic and compares, D8/DC/DE register arithmetic, FCOM/FUCOM(P)/FCOMPP/FUCOMPP, FLDCW/FNSTCW and FNSTSW AX. The arms are rewritten so they leave exactly 06's state, described below. They were turned off in `d1c84808` because they did not. |
+| `0x100000` | X87CB | Needs `0x10010` and `0x4000`. The chain native compare → 143 XSWSAHF → 58 CHK → 9 ANDI t,EAX,m → 21/22 BNEZ/BEQZ t (a Jcc on B..NP straight after `FNSTSW AX; SAHF`) runs in one dispatch. 07e marks the compare's code word with bit 25 when the five ops lie in order; `$uc_cb_hoist_rec` first moves SAHF's own flag record in front of the compare. 07d's `$xar` re-checks the four ops as they lie in the program and runs their bodies in order, with every write (AX, SW, the SAHF record, the scratch), CHK's exit and the branch's one-block charge. Any other sequence runs unfused. |
+
+**What "exact" means here.** Each native write does what `$fpu_set` does: it stores the f64, clears the exact-integer shadow bit, sets the tag, and re-derives the 80-bit image from the f64. That image is the mantissa in the MMX file plus sign/exponent and the valid bit. FILD m64 stores the raw shadow and derives the image from the integer, as `$fpu_raw_set` does. Compares run on the images, as `$phys80_compare` does. FIST(P) ports `$phys80_fist` (RC, C1, and PE with ES when unmasked).
+
+The arms decline to `$svc` before any write in every case where 06 would do something else:
+- a full push slot or an empty pop/operand (IE|SF);
+- a live FILD m64 shadow, or an image that is not valid;
+- a compare operand that is NaN, infinite, denormal or non-canonical;
+- a zero divisor in the ZE forms;
+- FMUL under PC24 (`$fpu_mul`);
+- an invalid FIST, or PE while `--fpu-trace` is on;
+- a window miss.
+
+m80 loads/stores, FLD ST(i)/FXCH/FCHS/FABS, the DC /2-3 compare aliases and transcendentals stay service ops. 143's `$get_of` is written out as `ux-of`, so the new arms and 143 are call-free.
+
+**Census** (gameplay windows, branch clock, `--uop-opt=0x7ffff --uop-sse --uop-sse-native`, throwaway census build):
+- StarCraft, Heroes II and Caesar III run **no** x87 in their gameplay windows.
+- **Spelunky Classic** (window 21000..32600), uop tier: 36.4M x87 ops through the service path.
+  - By form: f64 memory 39%, FNSTSW 13.6%, compares 13.6%, FILD 9.7%, f32 7.8%, control 7.6%, m80 3.6%.
+  - It has 4.94M compare→FNSTSW AX→SAHF chains. Threaded code runs another 32.6M x87 ops.
+- **spel30** (window 29600..47000) has fewer x87 ops per batch (28.9M in the uop tier over a longer window). That is consistent with the window being mostly GM8's pacing busy-wait at `0x49a64c`, so it is not a gameplay window to time x87 on.
+- **Quake 2 demo:** 0.63M uop-tier and 1.0M threaded x87 ops, mostly f32/FILD/FSTP and TEST AH compares, with no SAHF.
+
+**Exactness.**
+- **Case state.** `test-uop-compiler.js` now compares CW, the shadow tags and a hash of the FPU file, image metadata and MMX file, besides TOP/SW/tags.
+- **New cases.**
+  - `x87n-cmp-*` (7 compare forms over the 13-value 0/−0/±1/±inf/±NaN/denormal cycle, TEST AH C0/C2/C3 masks with both JZ and JNZ, then FNSTSW m16 and FSTP m80);
+  - `x87n-stack-edges`;
+  - `x87cb-*` (5 forms × 16 Jcc, flags read after).
+- **Existing cases.** `x87n-mem/-reg/-faults/-cw/-raw-mixed` now run native under `0x80000`.
+- **Masks.** Every case passes under 0, `0x80000`, `0x90010`, `0x194010`, `0xFFFFF` and `0x1FFFFF`.
+- **Mutations.** Mutating the image exponent fails `x87n-mem/-reg/-cmp`. Inverting the fused branch fails `x87cb-*`.
+- **Identity.** `test-uop-opt-identity` passes with the `439493fc3` control build: mask 0 is byte-identical.
+- **Suites.** `test-x87-*`/`test-sse-*` give the same failures as main: three sqrt tests that need data, and four SSE negative tests.
+- **Timing runs.** Every box timing run of each workload ends on the same PNG as its control.
+
+**Timing** (fast-near-3tb-1, odd E-cores 17/19/21/23, fixed batches under `--branch-clock`, whole-run user CPU, n=6, interleaved and rotated). Each figure is the median of per-round ratios against ctl (`0x7ffff`, same binary).
+
+| | null | base binary @0x7ffff | X87N `0xfffff` | X87CB `0x1fffff` |
+|---|---|---|---|---|
+| spel 32700 b (bench1) | −0.12% [−0.55, +0.38] | | **−4.84%** [−5.37, −4.47] | |
+| spel (bench2) | +0.01% [−1.01, +2.05] | −0.19% | **−3.34%** [−4.66, −0.88] | −2.90% [−7.94, −2.25] |
+| q2 9200 b | +0.15% | | +0.70% (noise) | |
+| h2 1800 b | +0.17% (range −7.6..+1.1) | +1.91% | +0.30% | −0.30% |
+
+- X87N is the resolved win.
+- X87CB is not distinguishable from X87N, which is unsurprising for about 3 dispatches × 5M chains in a 15G-op run.
+- The x87 arms add about 1400 V8 instructions to `$uop_fast`. The base binary against this binary at the same mask (the code-size tax on an app with no x87) does not resolve on spel or h2.
+
+**Native code** (arm64, V8 d8 15.4.49 TurboFan and SpiderMonkey C155 Ion; `$uop_fast` index 1597 from each build's `watx-facts.json`). Base `439493fc3` → `2cd9f4c37`:
+- **V8:** 4347 → 5746 instructions, `[sp` references 245 → 240, calls 47 → 46.
+- **Ion:** 3902 → 5572 instructions, `[sp` references 2 → 7, calls 21 → 20.
+
+No new calls; the one removed is 143's `$get_of`. Captures are in `native/`. x86-64 was not captured.
+
+**App exactness** (`tools/uop-opt-exact.js --apps=spel,h2,sc --arms=0,0x7ffff,0xfffff,0x1fffff --clocks=branch --no-gl --extra="--uop-sse --uop-sse-native"`, wasm `d200ab91…`): every arm is identical to mask 0 on all three apps, with the same API histogram, batches, presents and end PNG. Evidence is in `exact/`.
+
+**X87CB does not fire in Spelunky.** In that run spel reports `x87cb-sites=0` under `0x1fffff`, alongside `v2c-fused=211`. Its X87CB timing column is therefore X87N plus noise. The unit cases do mark fused sites (`optX87cb > 0`). The app's compare→FNSTSW→SAHF→Jcc chains fail one of the compile-time adjacency checks; which one has not been established.
+*Found on `opt/tier-stack` (2026-11-29):* all 871 `fnstsw ax; sahf` in Spelunky.exe are `fstsw ax` (`9B DF E0`), Delphi's form. The FWAIT emits no op, but the FNSTSW starts one byte after the address the compare remembered (`$uc_cb_eip`), so the hand-off never happened. An FWAIT straight after the remembered compare now moves `$uc_cb_eip` past itself (`$uc_insn` kind 7). The program's ops are unchanged, so the fusion stays exact. The new `x87cb-fcomp-m32-fwait` and `x87cb-fcompp-fwait` cases fuse (70 and 80 sites) and are exact. Spelunky's route now fuses 206 sites (run `20261129-tier-stack`).
+
+*Native cost of the stack (laptop arm64, run `20261129-tier-stack/native`):* `$uop_fast` is still call-free once all three branches are merged. The V8 dispatch block is still 13 instructions and the SpiderMonkey one is still 10, the same as main. The 151-entry table makes the V8 code grow from 11136 to 16992 bytes, and the SpiderMonkey code from 13912 to 21240 bytes. The x87 arms were left inside `$uop_fast`, because they cost the other arms nothing: 129 of main's 143 V8 arm paths are instruction-for-instruction the same.
+
+**Recommended:** `0xfffff` (X87N on, on top of `0x7ffff`). X87CB stays opt-in: it is exact, but it never marks a site in Spelunky, and the measurements show no gain over X87N. The coordinator's `$uop_fast` size restructuring (fix/uop-fast-tax) should take this pass's arms as call-free but not small. If the restructure moves big arms out of the loop, the x87 arms belong there as a block.
+### 10.12 Call chaining: CALL edges, call-target heads, KCALL (2026-11-27)
+
+Branch `opt/call-chain`. Three bits, all default off. **Renumbered on `opt/tier-stack` (§10.13):** the branch built and measured them as `0x80000` / `0x100000` (KCALL reserved `0x200000`), which collide with §10.11's X87N / X87CB; every mask in this section is written in the new numbering (`0x200000` / `0x400000`, KCALL `0x800000`; the branch's `0x8ffff` / `0x18ffff` are `0x20ffff` / `0x60ffff` here). Mask 0 builds and runs byte-identically: `test-uop-opt-identity` passes against the control module. Evidence is in `scratch/runs/20261127-call-chain/`.
+
+| Bit | Piece | What it does as built |
+|---|---|---|
+| `0x200000` | CALL chaining | A call the region does not follow becomes the region's edge rather than a cut. An E8 the nocall ladder or R2 would cut becomes class 4, which ends in 148 EXITC. Any other FF /2 that is not through ESP, not under `--aggressive-stack`, and not an import slot holding an API thunk becomes class 3, which ends in 149 ICHK then 150 EXITI. The push is the ordinary in-program store, and the transfer charges one block, exactly as EXITR does for a RET. If blocks remain, `$uop_call_chain` continues into the program compiled at the callee, using the same liveness and EIP test as `$uop_ret_chain`. The per-site cache (EXITC 1 entry, EXITI 2 entries, newest first) is only a hint: a kill, flush, code write or poor retirement clears the program's gen word, and a miss asks the map again. ICHK refuses NULL, API/COM thunks, native wndprocs and unmapped targets to threaded code before the push. Recursion is safe because class 4 is always an edge, even to the region's own head. |
+| `0x400000` | call-target heads | No-backedge function entries become heads. Push-led heads are no longer unsupported: FF /6 `push r/m32` (not through ESP) lowers as kind 21 with a pre-ESP load. FF /4 `jmp r/m32` outside a switch table is class 5: ICHK + EXITI with nx=0, so no push and no seam, and it follows `jmp [IAT]` thunks into whatever program is at the target (or exits cleanly to the thunk). A trace that holds a RET or a class 3–5 call gets a trace floor of 3 instead of `trace_min` (`$uc_trace_floor`), so short leaf functions compile. Needs `0x200000` for the edges. |
+| `0x800000` | KCALL | Reserved, **not built** (see below). |
+
+**Service ops** (`$uop_run` only; none in `$uop_fast`, which stays call-free). 147 XTAG is the census exit tag. 148 EXITC is `eip p`. 149 ICHK is `v x`. 150 EXITI is `v nx e0 p0 e1 p1`. `$uop_fast` hands them to `$uop_run` like any other service op.
+
+**`$uop_poor_check` needed no change.** Blocks run inside a chained-into program are charged to the program that was entered from threaded code, and a chained-into program never counts an enter. So a short head whose value comes only from chaining is never judged on a few charged blocks per enter.
+
+#### Census (branch clock, `--uop-census`, which disables chaining)
+
+Workloads are the box's fixed-work routes: Spelunky Classic 32700 batches, StarCraft mission 7000, Heroes II 1800, Heroes III, and Spelunky HD 237550. The table shows exits per run in millions. Spelunky's pacing wait (`--uop-xrange=0x49a5c0:0x49a710`, the idle spin at 0x49a64c) is counted separately and excluded from the class columns. An in-range exit is counted *instead of* its class.
+
+| Workload | `0` | `0xffff` | `0x20ffff` | `0x60ffff` |
+|---|---|---|---|---|
+| Spelunky Classic | 117.5 (+11.7 wait) | 216.6 (+33.5 wait) | 118.3 (+1.9 wait) | 253.9 (+33.7 wait) |
+| StarCraft | 14.5 | 18.2 | 20.1 | 18.3 |
+| Heroes II | 1.78 | 1.91 | 2.36 | 2.75 |
+| Spelunky HD | 65.0 | 58.0 | 62.2 | 62.4 |
+
+How the exits by guest opcode move on Spelunky Classic:
+
+- **`0xffff`.** at-push 31.5, at-FF/4 29.9, unsup 26.7, at-FF/2 17.7, dfold 14.0.
+- **`0x20ffff`.** at-FF/2 falls to 0.4 and at-push to 4.3. The calls become exitc 23.5 (12.6 with a program at the target) and exiti 15.6 (15.3).
+- **`0x60ffff`.** at-push falls to 0.01 and at-FF/4 to 0.6, and dfold falls 14.0 → 1.1. Exits rise to exitc 98.5 (41.0 with a program) and exiti 28.3 (27.2). These are now chaining opportunities: under timing they are chains, not returns to threaded code.
+
+There are 2462 EXITC and 1356 EXITI sites on Spelunky under `0x60ffff`. The FF/2 sites are close to monomorphic in practice. Across a whole StarCraft timing run, the per-site cache took 212 fills for 1.12M hits. Its 5.0M misses are a target with no program, not a site with too many targets. ICHK refused 0.69M on Spelunky and 4.3M on Heroes III; those refusals are API calls through a register. Full tables: `census/census-table.txt` and `census/census2-table.txt`, made by `census/xcls-table.js`.
+
+#### Exactness
+
+Every comparison below ran under `--branch-clock`. All A/B pairs are identical.
+
+- **Box timing lane.** Every arm of every workload produced the same API count, batch count and end-frame SHA:
+
+  | Workload | API calls | Batches | End-frame SHA |
+  |---|---|---|---|
+  | Spelunky Classic | 3440064 | 32700 | `6a4436d8e792d22f` |
+  | StarCraft | 1612304 | 7000 | `81ef8c8536c09d9f` |
+  | Heroes II | 1187408 | 1800 | `0149f985b3195806` |
+  | Spelunky HD | 2515923 | 237550 | `28aa1728c441e8b2` |
+
+  This holds across all 6 × 4 runs per workload.
+- **Census lane.** Mask 0 (Z) gives the same end frames as every other census arm, which makes mask 0 the reference.
+- **`exact/exact.js`** compares the full API histogram, batches and PNG MD5 for masks 0, `0xffff`, `0x200000`, `0x20ffff`, `0x600000` and `0x60ffff`. Both apps were identical in every mask:
+
+  | App | Batches | API calls | Histogram | PNG |
+  |---|---|---|---|---|
+  | Metrojd (GM7) | 30000 | 248378 | `bbd279df` | `d693cedc` |
+  | Inno Setup (a Delphi program whose fold does not fire) | 3000 | 182 | — | `3aba39f0` |
+
+- **Unit tests.**
+  - `test-uop-opt` passes on 28 arms × 2 clocks with 31 invalidation checks. These cover recursion, polymorphic FF/2 sites, SMC on a cached target, a budget cut mid-chain and fold decline.
+  - `test-uop-compiler` passes under masks 0, `0x200000`, `0x600000` and `0x60ffff`.
+  - `test-delphi-fold` and `test-dispatch-macro` pass.
+
+#### Timing (box fast-near-3tb-1, x86-64, Node at ~/wa-bench/node)
+
+Method:
+- Fixed work, measured as whole-run `/usr/bin/time` user CPU (the primary metric).
+- One lane on each of E-cores 25 and 27, pinned with `taskset`.
+- Arms interleaved round-major, rotated, and reversed on odd rounds; n = 6 per arm.
+- f1 and f2 are two copies of the `0xffff` reference. Control is mean(f1, f2) of the same round, and the null band is f2/f1.
+- The module is `3b2dd23b`. Results: `box/results.jsonl`, summarized by `timing-summary.js`.
+
+Whole-run user CPU against control, as median [range]:
+
+| Workload | null band f2/f1 | `0x20ffff` (fc) | `0x60ffff` (fch) |
+|---|---|---|---|
+| Spelunky Classic (32700 b) | −0.04% [−1.58..+0.26] | −2.35% [−2.65..−1.59] | **−3.89% [−4.59..−3.09]** |
+| StarCraft mission (7000 b) | +0.26% [−0.23..+2.44] | **+30.71% [+29.09..+51.26]** | −1.64% [−2.35..+17.65]¹ |
+| Heroes II (1800 b) | +0.45% [−0.45..+2.38] | +1.01% [−0.37..+2.35] | +0.22% [−1.02..+2.14] |
+| Spelunky HD (237550 b) | +0.01% [−0.48..+0.74] | −2.41% [−2.85..−1.33] | −0.00% [−0.66..+1.05] |
+
+¹ The +17.65% is one round, round 2; the other five fch rounds are −2.4% to −1.9%.
+
+The gameplay CPU windows show the same signs but smaller effects. On Spelunky the window (21000–29000 and 29600–32600) gives fch −0.76% and fc −0.43%, so most of the whole-run gain is in boot and level generation. On Spelunky HD the window gives fc −3.65%. On StarCraft it gives fc +19.9%.
+
+**`0x200000` alone regresses StarCraft by 30%.**
+- **Program counts.** On the full run, installs fall 13405 → 4638 and compiled instructions 479K → 247K. On a 1500-batch laptop reproduction (`sc-diag/`), installs fall 520 → 278.
+- **Where the time goes.** `$uop_fast` self time falls 17.6 s → 12.1 s, while threaded handlers rise (`$th_load32_rop` 0.38 → 1.36 s, `$th_store32_rop` 0.27 → 1.25 s, `$th_jcc_z` → 1.08 s, `$branch_end_at` 0.27 → 1.07 s). The code that is no longer compiled runs threaded instead.
+- **Cause.** A call that used to cut the region, so the head was retried or compiled smaller, is now a chaining edge. Its callee is not a loop head, so nothing compiles it.
+- **`0x400000` repairs it.** Under `0x60ffff`, StarCraft has 15337 installs and runs −1.6%; on the laptop reproduction batches 300–1500 take 11.0 s against 11.9 s.
+- **Rule.** Never enable `0x200000` without `0x400000`.
+
+**Chaining activity, StarCraft full run.**
+- **fc:** 0.43M chains with 0.43M site-cache hits, against 3.04M call exits.
+- **fch:** 1.12M chains against 6.16M call exits. Of those exits, 5.04M found no program at the target, and 3440 were ICHK refusals.
+
+**Native code**, arm64. `cc/nt-ctl` is 783c9620 (control) and `cc/nt-new` is 3b2dd23b. The captures are in `native/`, taken with `tools/wasm-native.js` as fixed in 74bed0a57. The engines are Node 24.21 / V8 at the turbofan tier and SpiderMonkey at the Ion tier.
+
+| Function | Engine | Control | New | Notes |
+|---|---|---|---|---|
+| `$uop_fast` | Ion | 3754 insns / 15016 B | 3770 / 15080 B | bl 16 and blr 4 unchanged |
+| `$uop_fast` | V8 | 4190 insns | 4198 | bl 38, blr 8 and spills 75/160 unchanged |
+| `$uop_run` | Ion | 401 insns | 484 | bl 17 → 21 |
+| `$uop_run` | V8 | 2372 insns | 2536 | bl 100 → 107, stack stores 284 → 299 |
+
+The dispatch head of `$uop_fast` is unchanged; the new ops only widen its jump table to the `$uop_run` hand-off. No x86-64 capture was taken for this pass.
+
+**Browser GM steps/s: not measured.** Two headful Threads attempts were made with `spel-browser-run.js` on dev-server `--isolate` :8812.
+- **First attempt.** It served no DLLs, because the worktree's `test/binaries/dlls` was empty.
+- **Second attempt.** The page stalled in the intro wait for 15 minutes, at laptop load averages of 42–81 (the methodology baseline was 7–11).
+- **Evidence:** `browser/`. This needs repeating on a quiet machine before any default change.
+
+**`0x800000` KCALL was not built.** The fold the census points at is Delphi's `$th_delphi_rtti` (op 395, `10-helpers-delphi-fold.wat`). It is a threaded handler that ends in `dispatch-next`/`branch_end`, and it owns its fallback, partial path, `d_charge` and `$gmf_run`. A KCALL service op would first need that handler split into a callable status function, with the exact charge and an effect summary returned. That is a refactor of the fold, not a uop pass.
+
+The census bounds what KCALL could save on Spelunky. Program exits at dfold are 14.0M under `0xffff`, 0.26M under `0x20ffff` and 1.14M under `0x60ffff`. Chaining already removes most of them: the fold's callers now leave through EXITC into the fold's own threaded entry.
+
+**Recommended default.**
+- **Keep `0x200000` and `0x400000` off for now.**
+- **`0x60ffff` is the candidate** for the next default. It is exact everywhere measured. It is a resolved win on Spelunky Classic (−3.9%) and StarCraft (−1.6%, 5 of 6 rounds), and inside the band on Heroes II and Spelunky HD.
+- **Before flipping it,** confirm GM steps/s in a quiet headful Threads browser run.
+- **`0x200000` without `0x400000` must never ship.**

@@ -127,6 +127,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // --no-uop-mcopy: runs of dword mov pairs stay one LD/ST per instruction
   // instead of one MCOPY (07e $uc_mcopy_on; docs/uop-tier-design.md §21.4).
   const NO_UOP_MCOPY = hasFlag('no-uop-mcopy');
+  // --no-uop-volatile: 07d's volatile-code table off -- programs lower code
+  // the guest keeps patching again (A/B; $uop_vol_note).
+  const NO_UOP_VOLATILE = hasFlag('no-uop-volatile');
   // --no-uop-hot-sticky: a foreign head resets a hot-table slot on sight again
   // instead of wearing its count down (07c $bx_hot_sticky; §21.5).
   const NO_UOP_HOT_STICKY = hasFlag('no-uop-hot-sticky');
@@ -142,10 +145,16 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // icall sites, 2 halve the span first, 4 keep a call head's own call in
   // the nocall retry; 0 the pre-section-24 order). docs/uop-tier-design.md §24.
   // --uop-opt=MASK: the stacked optimizer passes (07d $uop_opt; bits in
-  // docs/design/uop-optimizer-pipeline.md), each its own bit, default 0.
+  // docs/design/uop-optimizer-pipeline.md §10.1), each its own bit, default 0.
+  // High bits: 0x10000 V2c, 0x20000/0x40000 C3r/C3e, 0x80000 X87N, 0x100000
+  // X87CB, 0x200000 call chaining (never without 0x400000 call-target heads).
   // Hex (0x1ff) or decimal. Compile-time per instance, so inherited.
   const UOP_OPT = (() => { const v = getArg('uop-opt', null); return v === null || v === 'true' ? null : Number(v) >>> 0; })();
   const uopOptWanted = () => uopWanted() && UOP_OPT !== null;
+  // --uop-xrange=LO:HI (hex): --uop-census exits into [LO,HI) count apart
+  // (07d set_uop_xrange), e.g. a pacing busy-wait a window should leave out
+  const UOP_XRANGE = (() => { const v = getArg('uop-xrange', null); if (!v || v === 'true') return null;
+    const [lo, hi] = v.split(':').map(t => Number(t) >>> 0); return [lo, hi]; })();
   const UOP_RETRY_LADDER = hasFlag('no-uop-retry-ladder') ? 0
     : (() => { const v = getArg('uop-retry-ladder', null); return v === null ? null : v === 'true' ? 7 : Number(v) | 0; })();
   // --uop-census: log every head's verdict (installed / declined + reason),
@@ -446,6 +455,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (UOP_POOR_WORK !== null) inheritWasm('set_uop_poor_work', Number(UOP_POOR_WORK) | 0);
     if (NO_UOP_TRACE_CUT) inheritWasm('set_uop_trace_cut', 0);
     if (NO_UOP_MCOPY) inheritWasm('set_uop_mcopy', 0);
+    if (NO_UOP_VOLATILE) inheritWasm('set_uop_volatile', 0);
     if (NO_UOP_HOT_STICKY) inheritWasm('set_uop_hot_sticky', 0);
     if (UOP_HOT_AGE !== null) inheritWasm('set_uop_hot_age', Number(UOP_HOT_AGE) | 0);
     if (UOP_ICG_MEGA !== null) inheritWasm('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
@@ -489,11 +499,13 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (UOP_POOR_WORK !== null && available('set_uop_poor_work')) set('set_uop_poor_work', Number(UOP_POOR_WORK) | 0);
       if (NO_UOP_TRACE_CUT && available('set_uop_trace_cut')) set('set_uop_trace_cut', 0);
       if (NO_UOP_MCOPY && available('set_uop_mcopy')) set('set_uop_mcopy', 0);
+      if (NO_UOP_VOLATILE && available('set_uop_volatile')) set('set_uop_volatile', 0);
       if (NO_UOP_HOT_STICKY && available('set_uop_hot_sticky')) set('set_uop_hot_sticky', 0);
       if (UOP_HOT_AGE !== null && available('set_uop_hot_age')) set('set_uop_hot_age', Number(UOP_HOT_AGE) | 0);
       if (UOP_ICG_MEGA !== null && available('set_uop_icg_mega')) set('set_uop_icg_mega', Number(UOP_ICG_MEGA) | 0);
       if (UOP_RETRY_LADDER !== null && available('set_uop_retry_ladder')) set('set_uop_retry_ladder', UOP_RETRY_LADDER);
       if (uopOptWanted() && available('set_uop_opt')) set('set_uop_opt', UOP_OPT);
+      if (UOP_XRANGE && available('set_uop_xrange')) set('set_uop_xrange', UOP_XRANGE[0], UOP_XRANGE[1]);
       if (aggrWanted() && available('set_aggressive_stack')) set('set_aggressive_stack', 1);
       for (const [setter, wanted] of WIDEN) if (wanted() && available(setter)) set(setter, 1);
       if (available('set_uop_trace_heads')) set('set_uop_trace_heads', traceWanted() ? 1 : 0);
@@ -694,6 +706,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       // variant-hits / megamorphic are S1's (0x200); c2-copies / c2-programs
       // C2's (0x400): peeled iterations, programs that have any; r2-contexts /
       // r2-programs R2's (0x800): call-site contexts, programs that kept any.
+      // v2c-fused: FNSTSW AX + SAHF pairs lowered as one XSWSAHF (0x10000);
+      // c3-edge-recs: Jcc block-end records moved onto one edge or dropped
+      // (0x40000); c3-fused-recs: records whose SUB/AND went into the op (0x20000).
       if (x.uop_opt_stat) {
         const os = (k) => x.uop_opt_stat(k) >>> 0;
         log(`uop opt: mask=0x${(x.get_uop_opt ? x.get_uop_opt() >>> 0 : 0).toString(16)} enters=${st(4)} ` +
@@ -701,9 +716,29 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
           `loads-deleted=${os(7)} stores-deleted=0 folds=${os(7)} fold-dwords=${os(10)} jcc-folded=${os(8)} ` +
           `variants=${os(11)} variant-hits=${os(13)} megamorphic=${os(12)} icg-megamorphic=${st(21)} lock-sites=${os(4)} sahf-sites=${os(5)} ret-exits=${os(6)} ` +
           `c2-copies=${os(14)} c2-programs=${os(15)} r2-contexts=${os(16)} r2-programs=${os(17)} ` +
-          `sahf-jcc=${os(18)} m1-loads=${os(19)} ret-dyn=${os(20)} ret-chain=${os(21)} fs-programs=${os(9)} seams-skipped=${os(1)} decline-hits=${os(3)} stamp-drops=${os(0)}`);
+          `sahf-jcc=${os(18)} m1-loads=${os(19)} ret-dyn=${os(20)} ret-chain=${os(21)} v2c-fused=${os(22)} c3-edge-recs=${os(23)} c3-fused-recs=${os(24)} x87cb-sites=${os(25)} fs-programs=${os(9)} seams-skipped=${os(1)} decline-hits=${os(3)} stamp-drops=${os(0)}`);
+      }
+      // --uop-opt 0x200000 call chaining (07d uop_call_stat): sites placed,
+      // chains taken, the FF /2 site cache, ICHK refusals
+      if (x.uop_call_stat) {
+        const cl = (k) => x.uop_call_stat(k) >>> 0;
+        log(`uop call: exitc-sites=${cl(6)} exiti-sites=${cl(7)} chains=${cl(0)} call-exits=${cl(5)} ` +
+          `pic-hits=${cl(1)} pic-fills=${cl(2)} pic-miss=${cl(3)} ichk-refused=${cl(4)}`);
+      }
+      // --uop-census: program exits by class (07d XTAG, 07e $uc_xclass);
+      // +16 the exit lands inside --uop-xrange, +32 a program exists there
+      if (x.uop_xcls) {
+        const XN = ['side', 'exitc', 'exiti', 'call-tgt', 'at-E8', 'at-FF/2', 'at-RET', 'exitr', 'dfold',
+          'budget', 'at-FF/4', 'at-push', 'head', 'unsup', 'deopt', 'k15'];
+        const parts = [];
+        for (let k = 0; k < 16; k++) {
+          const a = x.uop_xcls(k) >>> 0, r = x.uop_xcls(k + 16) >>> 0, p = x.uop_xcls(k + 32) >>> 0;
+          if (a || r) parts.push(`${XN[k]}=${a}${r ? `/in-range=${r}` : ''}${p ? `/has-prog=${p}` : ''}`);
+        }
+        if (parts.length) log(`uop xcls: ${parts.join(' ')}`);
       }
       if (UOP_R2_WINDOW !== null && x.uop_r2_last_head) log(`uop r2 window: last head 0x${(x.uop_r2_last_head() >>> 0).toString(16)}`);
+      if (x.get_uop_volatile_stats) log(`uop volatile: dwords=${x.get_uop_volatile_stats(0) >>> 0} cut-insns=${x.get_uop_volatile_stats(1) >>> 0}`);
       if (x.get_uop_nobump_skips) log(`uop nobump: skips=${x.get_uop_nobump_skips() >>> 0}`);
       if (x.uop_hot_decays) log(`uop hot: decays=${x.uop_hot_decays() >>> 0}` +
         (x.uop_hot_halvings ? ` halvings=${x.uop_hot_halvings() >>> 0}` : ''));

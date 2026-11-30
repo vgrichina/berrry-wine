@@ -749,6 +749,97 @@ CASES.push(
   },
 );
 
+// ---- --uop-opt 0x200000: CALL-side chaining (07d EXITC/ICHK/EXITI) ----
+// Every case runs on every arm and must match threaded code; under a mask
+// with 0x200000 the counters in optWant must move. A class-3 FF /2 (the
+// inline cache off) leaves the program after its push to whatever the slot
+// holds, continuing into the program there; the continuation is reached by
+// the callee's ret, so these are traces (trace heads on).
+// eight data ops on edx/ebx (no code addresses): a trace is >= 8 instructions
+const CC_F8 = [[0x83, 0xC2, 0x05], [0x31, 0xCA], [0x8D, 0x14, 0x52], [0x83, 0xF2, 0x5A], [0x01, 0xCA],
+  [0x29, 0xDA], [0x83, 0xC2, 0x07], [0x31, 0xD3]];
+const CC_CALLEE1 = [...CC_F8, [0x03, 0x1E], 0xC3];                     // ...; add ebx,[esi]; ret
+const CC_CALLEE2 = [[0x2B, 0x1E], ...CC_F8, 0xC3];                     // sub ebx,[esi]; ...; ret
+const CC_TAIL = [0x58, [0x31, 0xC0], [0x31, 0xED], [0x31, 0xFF], 0xC3];
+CASES.push(
+  { name: 'cc-icall-trace', regs: { ecx: N }, trace: true, head: 'l', dynamicEntry: true, hotOnly: true,
+    optWant: { mask: 0x200000, want: { ccExiti: '>0', ccExits: '>0', 'ccChains@1': '>0' } },
+    code: [CALL('s1'), ...CC_CALLEE1, L('s1'), [0x89, 0xE5],
+           L('l'), ...CC_F8, [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'), ...CC_TAIL] },
+  {
+    // two callees through one slot, alternating: the site cache holds both
+    name: 'cc-icall-poly', regs: { ecx: N }, trace: true, head: 'l', dynamicEntry: true, hotOnly: true,
+    optWant: { mask: 0x200000, want: { ccExiti: '>0', 'ccPicHit@1': '>0', 'ccChains@1': '>0' } },
+    code: [CALL('s1'), ...CC_CALLEE1, L('s1'), 0x58, CALL('s2'), ...CC_CALLEE2, L('s2'), 0x5F, 0x50, [0x89, 0xE5],
+           L('l'), 0x97, [0x89, 0x7D, 0x00], ...CC_F8, [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'),
+           [0x31, 0xC0], ...CC_TAIL] },
+  {
+    // an E8 to a callee past the scan limit on every 64th trip: the call is
+    // the loop's side exit (it reaches the head only through the callee)
+    name: 'cc-call-edge', regs: { ecx: N }, head: 'l',
+    code: [L('l'), [0x03, 0x06], [0x83, 0xC6, 0x04], [0xF6, 0xC1, 0x3F], J(cc.NZ, 's'), CALL('f'), L('s'), 0x49,
+           J(cc.NZ, 'l'), 0xC3, L('f'), new Array(620).fill(0x90), 0xC3] },
+  {
+    // recursion through a slot (class 3): f(eax) = eax ? f(eax-1) + [esi] : 0
+    // from a counted driver; f's program chains into itself, a guest frame
+    // per level
+    // (pre arm only: 300 trips can stay cold in the hot arm)
+    name: 'cc-recurse', regs: { ecx: 300 }, trace: true, head: 'f', dynamicEntry: true, modes: ['pre'],
+    optWant: { mask: 0x200000, want: { ccExiti: '>0', ccChains: '>0' } },
+    code: [CALL('s1'), L('f'), ...CC_F8, [0x85, 0xC0], J(cc.Z, 'z'), 0x48, 0x50, [0xFF, 0x55, 0x00], 0x5A, [0x03, 0x1E], 0xC3,
+           L('z'), 0xC3, L('s1'), [0x89, 0xE5],
+           L('m'), [0xB8, ...d32(6)], [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'),
+           [0x31, 0xD2], ...CC_TAIL] },
+  {
+    // a trace whose callee runs past the trace limit: the call is the
+    // trace's edge, EXITC (the bsr keeps the loop from compiling)
+    name: 'cc-e8-trace', regs: { ecx: N }, trace: true, head: 'main', dynamicEntry: true,
+    // (block clock: the branch clock's trace cut keeps the callee's head instead)
+    optWant: { mask: 0x200000, want: { 'ccExitc@0': '>0', 'ccExits@0': '>0' } },
+    code: [L('main'), ...CC_F8, CALL('f'), [0x0F, 0xBD, 0xD3], 0x49, J(cc.NZ, 'main'), 0xC3,
+           L('f'), new Array(200).fill(0x90), [0x03, 0x1E], 0xC3] },
+  {
+    // direct recursion (E8): with R2 (0x800) its context cannot open, and
+    // under 0x200000 the call is kept as a class-4 edge
+    name: 'cc-recurse-e8', regs: { ecx: 300 }, head: 'f', dynamicEntry: true,
+    code: [JMP('m'), L('f'), ...CC_F8, [0x85, 0xC0], J(cc.Z, 'z'), 0x48, 0x50, CALL('f'), 0x5A, [0x03, 0x1E], 0xC3,
+           L('z'), 0xC3,
+           L('m'), [0xB8, ...d32(6)], CALL('f'), ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'),
+           [0x31, 0xC0], [0x31, 0xD2], 0xC3] },
+  {
+    // SMC on a cached target: halfway through, the loop rewrites the
+    // callee's immediate; the callee's program dies with its page, the site
+    // cache entry fails its liveness check, and the new code runs
+    name: 'cc-smc-callee', regs: { ecx: N }, trace: true, head: 'l', dynamicEntry: true, hotOnly: true,
+    code: [CALL('s1'), [0x81, 0xC3, ...d32(0x1111)], ...CC_F8, 0xC3, L('s1'), [0x89, 0xE5], [0x8B, 0x7D, 0x00],
+           L('l'), [0x81, 0xF9, ...d32(N >> 1)], J(cc.NZ, 'k'), [0xC7, 0x47, 0x02, ...d32(0x2222)], L('k'),
+           ...CC_F8, [0xFF, 0x55, 0x00], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'), ...CC_TAIL] },
+  // --uop-opt 0x400000 (stacked on 0x200000): push-led heads, jmp r/m edges,
+  // short RET-ending traces.
+  // a loop led by push dword [esi] (FF /6): head-unsupported without the bit
+  { name: 'cc-push-head', regs: { ecx: N }, head: 'l', declines: true, optCompiles: 0x400000,
+    code: [L('l'), [0xFF, 0x36], 0x5A, [0x01, 0xD3], ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'l'), [0x31, 0xD2], 0xC3] },
+  {
+    // a push [esp+4] in a loop: the address is ESP before the push moves it
+    name: 'cc-push-esp', regs: { ecx: N }, head: 'l', declines: true, optCompiles: 0x400000,
+    code: [0x50, L('l'), [0xFF, 0x74, 0x24, 0x00], 0x5A, [0x01, 0xD3], [0x89, 0x0C, 0x24], [0x83, 0xC6, 0x04], 0x49,
+           J(cc.NZ, 'l'), 0x58, [0x31, 0xD2], 0xC3] },
+  {
+    // a tail jump through a slot (jmp [ebp], FF /4): class 5, ICHK + EXITI
+    // with no push; the callee's ret returns to the driver loop's call
+    name: 'cc-jmp-slot', onlyOpt: 0x600000, regs: { ecx: N }, trace: true, head: 't', dynamicEntry: true, hotOnly: true,
+    optWant: { mask: 0x600000, want: { ccExiti: '>0', ccExits: '>0' } },
+    code: [CALL('s1'), ...CC_CALLEE1, L('s1'), [0x89, 0xE5], JMP('m'),
+           L('t'), ...CC_F8, [0xFF, 0x65, 0x00],
+           L('m'), CALL('t'), [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'), ...CC_TAIL] },
+  {
+    // a 4-instruction leaf called from a loop: under 0x600000 a trace (floor
+    // 3, it ends in a RET), below the default floor of 8 otherwise
+    name: 'cc-short-leaf', onlyOpt: 0x600800, regs: { ecx: N }, trace: 'branch', head: 'f', dynamicEntry: true,
+    code: [JMP('m'), L('f'), [0x03, 0x1E], [0x83, 0xC2, 0x05], [0x31, 0xCA], 0xC3,
+           L('m'), CALL('f'), ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'), [0x31, 0xD2], 0xC3] },
+);
+
 // ---- --uop-trace-heads (07e $uc_form_trace) ----
 // A head with no back edge: the loop around it runs an instruction the tier
 // does not lower (bsr), so no head in it has a loop to compile, and without
@@ -1218,6 +1309,147 @@ CASES.push({
     [0xD9, 0x46, 0x0C], [0xD8, 0x46, 0x10], [0xD9, 0x9F, ...d32(0x4010)], // native again
     ...X87_TAIL],
 });
+// ---- --uop-opt 0x10000 V2c: FNSTSW AX + SAHF as one op (07d 143) ----
+// Each x87 compare form, then sixteen FNSTSW AX / SAHF / Jcc groups, one per
+// condition (the OF ones read the OF the skipped ADD left, which SAHF keeps),
+// then SETcc / ADC / SBB / the AX FNSTSW wrote, all off the last SAHF. The
+// floats cycle 0, -0, 1, -1, +inf, -inf, qNaN, -qNaN, 1, 2, a denormal, -2,
+// 1 (13 values: consecutive pairs hit equal, ordered and unordered both
+// ways). Without 0x10 SAHF declines the head as on main.
+// dynamicEntry: each Jcc target is an in-loop entry threaded code splits at
+// later, so under the block clock the hot run's stops differ with 0x10 alone
+// (opt-c1-fold's reason); the branch clock checks every stop.
+const V2C_F32 = [0, 0x80000000, 0x3F800000, 0xBF800000, 0x7F800000, 0xFF800000, 0x7FC00000, 0xFFC00001,
+  0x3F800000, 0x40000000, 0x00000001, 0xC0000000, 0x3F800000];
+const v2cSetup = (mem, g2w, a) => {
+  const dv = new DataView(mem.buffer);
+  for (let k = 0; k < 700; k++) dv.setUint32(g2w(a.buf + 4 * k), V2C_F32[k % 13], true);
+};
+const V2C_GROUPS = [];
+for (let c = 0; c < 16; c++) V2C_GROUPS.push([0xDF, 0xE0], 0x9E, J(c, 'v' + c), [0x83, 0x47, 4 * c, 0x01], L('v' + c));
+const V2C_READ = [[0xDF, 0xE0], 0x9E, [0x0F, 0x92, 0x47, 0x40], [0x0F, 0x94, 0x47, 0x41], [0x0F, 0x9A, 0x47, 0x42],
+  [0x0F, 0x96, 0x47, 0x43], [0x0F, 0x9C, 0x47, 0x47], [0x83, 0x57, 0x44, 0x00], [0x83, 0x5F, 0x48, 0x00], [0x89, 0x47, 0x4C]];
+const V2C_TAIL = [[0x83, 0xC6, 0x04], [0x83, 0xC7, 0x50], 0x49, JFAR(cc.NZ, 'l'), 0xC3];
+for (const [form, pre, cmp, post] of [
+  ['fcomp-m32', [[0xD9, 0x06]], [0xD8, 0x5E, 0x04], []],                          // fld; fcomp dword [esi+4]
+  ['fcom-m32', [[0xD9, 0x06]], [0xD8, 0x56, 0x04], [[0xDD, 0xD8]]],               // fcom dword; fstp st0 after
+  ['fcom-st1', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xD8, 0xD1], [[0xDE, 0xD9]]], // fcom st1; fcompp after
+  ['fucomp-st1', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDD, 0xE9], [[0xDD, 0xD8]]],
+  ['fucompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDA, 0xE9], []],
+  ['fcompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDE, 0xD9], []],
+  ['ftst', [[0xD9, 0x06]], [0xD9, 0xE4], [[0xDD, 0xD8]]],
+]) {
+  CASES.push({ name: 'opt-v2c-' + form, regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10, dynamicEntry: true,
+    // V2c fuses native op 107, which since d1c84808 needs 0x80000 X87N
+    optWant: { mask: 0x90010, want: { optV2c: '>0' } }, setup: v2cSetup,
+    code: [[0xDB, 0xE3], L('l'), ...pre, cmp, ...V2C_GROUPS, ...V2C_READ, ...post, ...V2C_TAIL] });
+}
+// ---- --uop-opt 0x80000 X87N: the native compares (07d $xar kind 4) ----
+// The same thirteen-value cycle and compare forms, read without SAHF (so
+// the head compiles under 0x80000 alone): FNSTSW AX then TEST AH with each
+// C0 / C2 / C3 mask and both JZ and JNZ, FNSTSW m16 (the status word read
+// back after the fast path), and an FSTP m80 of a value the native
+// arithmetic left (the 80-bit image a service op reads). fpuHash compares
+// the FPU file, shadows, image and CW besides TOP / SW / tags. 0x80000 must
+// leave fewer service ops than mask 0 (x87svc moves either way; the state
+// is what the run compares).
+const X87N_TESTS = [];
+for (const [m, k] of [[0x01, 0], [0x40, 1], [0x41, 2], [0x04, 3], [0x45, 4], [0x05, 5]]) {
+  X87N_TESTS.push([0xDF, 0xE0], [0xF6, 0xC4, m], J(cc.Z, 'z' + k), [0x83, 0x47, 4 * k, 0x01], L('z' + k),
+    [0xF6, 0xC4, m], J(cc.NZ, 'n' + k), [0x83, 0x47, 0x18 + 4 * k, 0x01], L('n' + k));
+}
+const X87N_READ = [[0xDD, 0x7F, 0x30], [0xD9, 0x46, 0x08], [0xD8, 0x46, 0x0C], [0xDC, 0xC8],  // fnstsw [edi+30h]; fld; fadd; fmul st0,st0
+  [0xDB, 0x7F, 0x34]];                                                                       // fstp tbyte [edi+34h]
+for (const [form, pre, cmp, post] of [
+  ['fcomp-m32', [[0xD9, 0x06]], [0xD8, 0x5E, 0x04], []],
+  ['fcom-m64', [[0xD9, 0x06]], [0xDC, 0x56, 0x04], [[0xDD, 0xD8]]],               // fcom qword: pairs of the cycle as f64
+  ['fcom-st1', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xD8, 0xD1], [[0xDE, 0xD9]]],
+  ['fucomp-st1', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDD, 0xE9], [[0xDD, 0xD8]]],
+  ['fucompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDA, 0xE9], []],
+  ['fcompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDE, 0xD9], []],
+  ['fcomp-st2', [[0xD9, 0x46, 0x04], [0xD9, 0xEE], [0xD9, 0x06]], [0xD8, 0xDA], [[0xDE, 0xD9]]], // fldz between; fcomp st2
+]) {
+  CASES.push({ name: 'x87n-cmp-' + form, regs: { ecx: 600 }, head: 'l', setup: v2cSetup,
+    code: [[0xDB, 0xE3], L('l'), ...pre, cmp, ...X87N_TESTS, ...post, ...X87N_READ, ...V2C_TAIL] });
+}
+// The stack edges natively: eight pushes then a ninth (IE|SF, the indefinite
+// into a full slot), pops to empty and one more (an empty pop declines to
+// 06), compares and arithmetic with an empty operand (06), FINCSTP-free TOP
+// wrap through every slot, all with FNSTSW m16 after each edge.
+CASES.push({
+  name: 'x87n-stack-edges', regs: { ecx: 600 }, head: 'l', setup: v2cSetup,
+  code: [[0xDB, 0xE3],
+    L('l'), ...[0, 4, 8, 12, 16, 20, 24, 28].map((o) => [0xD9, 0x46, o]),   // eight fld dword
+    [0xDD, 0x7F, 0x00], [0xD9, 0x46, 0x20], [0xDD, 0x7F, 0x02],              // fnstsw; the ninth push; fnstsw
+    [0xD8, 0x46, 0x24], [0xD9, 0x9F, ...d32(0x4000)],                        // fadd m32 into the indefinite; fstp
+    ...[1, 2, 3, 4, 5, 6, 7].map((k) => [0xD9, 0x9F, ...d32(0x4000 + 4 * k)]), // seven fstp dword: empty now
+    [0xDD, 0x7F, 0x04], [0xD9, 0x9F, ...d32(0x4020)], [0xDD, 0x7F, 0x06],    // the empty pop
+    [0xD8, 0x5E, 0x04], [0xDD, 0x7F, 0x08],                                  // fcomp m32 of empty ST0
+    [0xD9, 0x06], [0xD8, 0xD9], [0xDD, 0x7F, 0x0A], [0xDD, 0xD8],            // fld; fcomp st1 (empty); fstp st0
+    [0xD9, 0x06], [0xDC, 0xC1], [0xDD, 0x7F, 0x0C], [0xDD, 0xD8],            // fld; fadd st1,st0 (empty dest)
+    [0xDB, 0xE2], ...V2C_TAIL],                                              // fnclex
+});
+// ---- --uop-opt 0x100000 X87CB: compare, FNSTSW AX, SAHF, Jcc as one ----
+// Each group re-runs the compare on the next pair of the 13-value cycle
+// and branches on one of the 16 conditions straight off the SAHF, so every
+// group is a candidate: the AH conditions (B..NP) fuse (07d $xar bit 25),
+// the OF and signed ones read the flag record (BCC) and stay apart. The
+// flags SAHF left are read again after the last group (SETcc, ADC).
+// Without 0x10 SAHF declines the head as on main.
+// FSTSW AX (FWAIT, then FNSTSW AX: Delphi's and GameMaker's form) fuses too.
+const X87CB_GROUP = (pre, cmp, post, c, wait) => [...pre, cmp, ...(wait ? [0x9B] : []), [0xDF, 0xE0], 0x9E, J(c, 'b' + c),
+  [0x83, 0x47, 4 * c, 0x01], L('b' + c), ...post, [0x83, 0xC6, 0x04]];
+for (const [form, pre, cmp, post, wait] of [
+  ['fcomp-m32', [[0xD9, 0x06]], [0xD8, 0x5E, 0x04], []],
+  ['fcom-m64', [[0xD9, 0x06]], [0xDC, 0x56, 0x04], [[0xDD, 0xD8]]],
+  ['fcom-st1', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xD8, 0xD1], [[0xDE, 0xD9]]],
+  ['fucompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDA, 0xE9], []],
+  ['fcompp', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDE, 0xD9], []],
+  ['fcomp-m32-fwait', [[0xD9, 0x06]], [0xD8, 0x5E, 0x04], [], true],
+  ['fcompp-fwait', [[0xD9, 0x46, 0x04], [0xD9, 0x06]], [0xDE, 0xD9], [], true],
+]) {
+  const groups = [];
+  for (let c = 0; c < 16; c++) groups.push(...X87CB_GROUP(pre, cmp, post, c, wait));
+  CASES.push({ name: 'x87cb-' + form, regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10, dynamicEntry: true,
+    optWant: { mask: 0x194010, want: { optX87cb: '>0' } }, setup: v2cSetup,
+    code: [[0xDB, 0xE3], L('l'), ...groups, [0x0F, 0x92, 0x47, 0x40], [0x0F, 0x94, 0x47, 0x41], [0x83, 0x57, 0x44, 0x00],
+      [0x89, 0x47, 0x4C], [0x83, 0xEE, 0x3C], ...V2C_TAIL] });
+}
+// PUSHFD and LAHF straight after the fused pair: the tier leaves them to
+// threaded code (a side exit), which must see SAHF's flags with OF kept.
+CASES.push({ name: 'opt-v2c-pushf-lahf', regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10, dynamicEntry: true,
+  optWant: { mask: 0x90010, want: { optV2c: '>0' } }, setup: v2cSetup,
+  code: [[0xDB, 0xE3], L('l'), [0xD9, 0x06], [0xD8, 0x5E, 0x04], [0x83, 0xF9, 0x00], [0xDF, 0xE0], 0x9E,
+    J(cc.A, 'a'), [0x83, 0x07, 0x01], L('a'), [0xF6, 0xC1, 0x07], J(cc.NZ, 'n'),
+    [0xDF, 0xE0], 0x9E, 0x9C, [0x8F, 0x47, 0x04], [0xDF, 0xE0], 0x9E, 0x9F, [0x88, 0x67, 0x08], L('n'), ...V2C_TAIL] });
+// FNSTSW AX not followed by SAHF (a TEST AH between): no fusion, exact.
+CASES.push({ name: 'opt-v2c-nofuse', regs: { ecx: 600 }, head: 'l', declines: true, optCompiles: 0x10,
+  optWant: { mask: 0x90010, want: { optV2c: 0, optSahf: '>0' } }, setup: v2cSetup,
+  code: [[0xDB, 0xE3], L('l'), [0xD9, 0x06], [0xD8, 0x5E, 0x04], [0xDF, 0xE0], [0xF6, 0xC4, 0x41], 0x9E,
+    J(cc.BE, 'n'), [0x83, 0x07, 0x01], L('n'), [0x0F, 0x92, 0x47, 0x04], [0x89, 0x47, 0x08], ...V2C_TAIL] });
+
+// ---- --uop-opt 0x20000 / 0x40000 C3: flag records ----
+// A merge M whose two predecessors leave different flags and which reads
+// them (SETcc, ADC): each predecessor's Jcc records at its block end. With
+// 0x40000 the record goes on the one edge into M; the other successor (K, T)
+// starts with a full flag producer, so its entry flags are never seen. Jb M
+// needs only its taken edge (the branch is inverted), Jl K only its
+// fallthrough. 0x20000 makes each record one op (RECSUB / RECADD / RECAND).
+// 32-bit cmp, narrow cmp with test imm8, add with test r,r.
+const c3Merge = (p1, p2) => [L('l'), [0x8B, 0x06], [0x8B, 0x56, 0x04], ...p1, J(cc.B, 'M'), ...p2, J(cc.L, 'K'),
+  L('M'), [0x0F, 0x92, 0x07], [0x0F, 0x9F, 0x47, 0x01], [0x83, 0xD3, 0x00], JMP('T'),
+  L('K'), [0x85, 0xD2], [0x0F, 0x94, 0x47, 0x02],
+  L('T'), [0x01, 0x5F, 0x04], [0x83, 0xC6, 0x04], [0x83, 0xC7, 0x08], 0x49, J(cc.NZ, 'l'), 0xC3];
+for (const [form, p1, p2] of [
+  ['cmp32', [[0x39, 0xD0]], [[0x3D, ...d32(0x40000000)]]],     // cmp eax,edx; cmp eax,imm32
+  ['cmp8-test', [[0x38, 0xD0]], [[0xA8, 0x0F]]],              // cmp al,dl; test al,0Fh
+  ['add-test', [[0x01, 0xD0]], [[0x85, 0xC2]]],               // add eax,edx; test edx,eax
+  ['cmp16', [[0x66, 0x39, 0xD0]], [[0x66, 0x85, 0xC2]]],      // cmp ax,dx; test dx,ax
+]) {
+  CASES.push({ name: 'opt-c3-' + form, regs: { ecx: N }, head: 'l',
+    optWant: { mask: 0x60000, want: { optC3e: '>0', optC3r: '>0' } }, code: c3Merge(p1, p2) });
+}
+
 // LEAVE alone: an EBP frame around a load and a store, the frame torn down
 // with LEAVE; --no-uop-leave declines the same loop.
 const leaveLoop = [L('l'), CALL('f'), 0x49, J(cc.NZ, 'l'), 0xC3,
@@ -1311,6 +1543,20 @@ function hash(mem, g2w, a) {
   return h >>> 0;
 }
 
+// The whole x87 state besides TOP / SW / tags: CW, the exact-integer shadow
+// tags, the FPU file (f64 slots and shadows), the 80-bit image metadata
+// (sign/exponent, valid mask) and the MMX file (image mantissas), hashed --
+// what --uop-opt 0x80000's native arms must leave exactly as 06 does.
+function fpuHash(e, mem) {
+  if (!e.get_fpu_file_addr) return '';
+  let h = 0x811C9DC5;
+  const span = (p, n) => { for (let k = 0; k < n; k++) h = Math.imul(h ^ mem[p + k], 16777619); };
+  span(e.get_fpu_file_addr() >>> 0, 128);
+  span(e.get_fpu_image_addr() >>> 0, 20);
+  span(e.get_mmx_file_addr() >>> 0, 64);
+  return [e.get_fpu_cw(), e.get_fpu_raw_tags(), (h >>> 0).toString(16)].join(',');
+}
+
 function runCase(inst, c, a, codeAddr, mode) {
   const { e, mem, g2w } = inst;
   seed(mem, g2w, a);
@@ -1372,8 +1618,15 @@ function runCase(inst, c, a, codeAddr, mode) {
                 x87svc: 400,
                 // 07d uop_opt_stat (the --uop-opt ledger; 0 on a build without it)
                 optStamp: 500, optSeams: 501, optSvc: 502, optDecl: 503, optLock: 504, optSahf: 505,
-                optRetx: 506, optFold: 507, optJcc: 508, optFs: 509, optFdw: 510 };
-  const ctrOf = (i) => (i >= 500 ? (e.uop_opt_stat ? e.uop_opt_stat(i - 500) >>> 0 : 0)
+                optRetx: 506, optFold: 507, optJcc: 508, optFs: 509, optFdw: 510,
+                // 0x10000 V2c fused FNSTSW+SAHF, 0x40000 C3 edge-placed records, 0x20000 fused records
+                optV2c: 522, optC3e: 523, optC3r: 524,
+                // 0x100000 X87CB compare-branch sites marked
+                optX87cb: 525,
+                // 07d uop_call_stat (--uop-opt 0x200000; 0 on a build without it)
+                ccChains: 600, ccPicHit: 601, ccPicFill: 602, ccPicMiss: 603, ccRefused: 604, ccExits: 605,
+                ccExitc: 606, ccExiti: 607 };
+  const ctrOf = (i) => (i >= 600 ? (e.uop_call_stat ? e.uop_call_stat(i - 600) >>> 0 : 0) : i >= 500 ? (e.uop_opt_stat ? e.uop_opt_stat(i - 500) >>> 0 : 0)
     : i < 0 ? e.uop_cstat(-i) : i === 400 ? e.uop_x87_ops() >>> 0 : i >= 300 ? e.uop_mcopy_stats(i - 300)
     : i >= 200 ? e.uop_mcopy_cstat(i - 200) : i >= 100 ? e.uop_bulk_stats(i - 100) : e.uop_stats(i));
   const ctr0 = Object.fromEntries(Object.entries(CTR).map(([k, i]) => [k, ctrOf(i)]));
@@ -1422,7 +1675,7 @@ function runCase(inst, c, a, codeAddr, mode) {
   const st = {
     ok, eip: e.get_eip() >>> 0, stops: stops.join(','), nstops: stops.length, flags: e.uop_flags(), mem: hash(mem, g2w, a),
     regs: REGS.map((r) => e['get_' + r]() >>> 0),
-    fpu: [e.get_fpu_top(), e.get_fpu_sw(), e.get_fpu_tags()].join(','),
+    fpu: [e.get_fpu_top(), e.get_fpu_sw(), e.get_fpu_tags(), fpuHash(e, mem)].join(','),
     mmx: e.get_mmx ? [0, 1, 2, 3, 4, 5, 6, 7].map((k) => BigInt.asUintN(64, e.get_mmx(k)).toString(16)).join(',') : '',
     installs: e.uop_stats(2) - before.installs, enters: e.uop_stats(4) - before.enters,
     blocks: e.uop_stats(5) - before.blocks, sp, lf: e.get_logical_frame_count() - lf0,
@@ -1802,13 +2055,16 @@ function traceLimitsCase(inst, a, nextCode) {
     mem.set(asm([...new Array(k).fill([0x01, 0xD3]), JMP('x'), L('x'), 0xC3]), g2w(at));
     return at;
   };
+  // --uop-opt 0x600000: a trace ending in a RET has a floor of 3, not min
+  // (and with 0x800 the RET with no candidate leaves by RETX instead of declining)
+  const floor3 = ((Number(process.env.UOP_OPT || 0) >>> 0) & 0x600800) === 0x600800;
   const tries = [
     // [min, max, K, compiles?]
     [8, 160, 200, false],   // the default cap cuts the run with no branch to keep
     [8, 320, 200, true],
     [8, 1000, 390, true],   // clamped to 400, still room
     [8, 1000, 450, false],  // clamped to 400: 450 does not fit
-    [8, 160, 5, false],     // under the minimum
+    [8, 160, 5, floor3],    // under the minimum
     [4, 160, 5, true],
   ];
   // With straight-line cut exits (§21.3, the default) the same runs compile:
@@ -1816,7 +2072,7 @@ function traceLimitsCase(inst, a, nextCode) {
   const cutTries = [
     [8, 160, 200, true],
     [8, 1000, 450, true],
-    [8, 160, 5, false],
+    [8, 160, 5, floor3],
     [4, 160, 5, true],
   ];
   e.set_uop(1);
@@ -2351,6 +2607,8 @@ async function main() {
   for (const c0 of CASES) {
     if (only && c0.name !== only) continue;
     const optMask = Number(process.env.UOP_OPT || 0) >>> 0;
+    // onlyOpt: a case that only means anything with all of these bits set
+    if (c0.onlyOpt && (optMask & c0.onlyOpt) !== c0.onlyOpt) continue;
     let c = (c0.optCompiles & optMask) ? { ...c0, declines: false } : c0;
     if (c0.optWant && (optMask & c0.optWant.mask) === c0.optWant.mask) {
       const want = { ...(c.want || {}) };
@@ -2388,7 +2646,7 @@ async function main() {
     // compiled, which a pre-compile (before the prologue has run) cannot see.
     for (const mode of c.modes || (c.hotOnly ? ['hot'] : ['hot', 'pre'])) {
       const st = runCase(inst, c, a, at(), mode);
-      if (st.err && c.declines) { results.push(`${mode}: ok (${st.err})`); continue; }
+      if (st.err && (c.declines || (c.trace === 'branch' && !clock))) { results.push(`${mode}: ok (${st.err})`); continue; }
       if (st.err) { results.push(`${mode}: ${st.err}`); fails++; continue; }
       if (c.declines && st.enters) { results.push(`${mode}: FAIL entered a case that must decline`); fails++; continue; }
       const diffs = [];
@@ -2397,7 +2655,8 @@ async function main() {
         if (process.env.UOP_SP) console.log(c.name, JSON.stringify(st.sp));
       }
       if (!st.ok) diffs.push('did not return');
-      if (c.trace && !st.traces) diffs.push('no trace was formed');
+      // trace: 'branch' -- only the branch clock's cut exits keep this trace
+      if (c.trace && !(c.trace === 'branch' && !clock) && !st.traces) diffs.push('no trace was formed');
       if (c.lf && (st.lf !== off.lf || !off.lf || (c.lfEvery && off.lf !== N))) diffs.push(`logical frames ${st.lf} vs ${off.lf}`);
       if (st.eip !== off.eip) diffs.push(`eip ${st.eip.toString(16)} vs ${off.eip.toString(16)}`);
       if (st.flags !== off.flags) diffs.push(`flags ${st.flags.toString(2)} vs ${off.flags.toString(2)}`);
