@@ -65,6 +65,12 @@ const extraWat = String.raw`
   (func (export "fv_unlock") (param $surface i32)
     (call $handle_IDirectDrawSurface_Unlock (local.get $surface) (i32.const 0) (i32.const 0)
       (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_getdc") (param $surface i32) (param $out i32)
+    (call $handle_IDirectDrawSurface_GetDC (local.get $surface) (local.get $out) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 1)))
+  (func (export "fv_releasedc") (param $surface i32) (param $hdc i32)
+    (call $handle_IDirectDrawSurface_ReleaseDC (local.get $surface) (local.get $hdc) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 1)))
   (func (export "fv_blt") (param $dst i32) (param $src i32) (param $flags i32)
     (call $handle_IDirectDrawSurface_Blt (local.get $dst) (i32.const 0) (local.get $src)
       (i32.const 0) (local.get $flags) (i32.const 1)))
@@ -139,7 +145,8 @@ const ok = (name, cond, detail = '') => { assert(cond, `${name} ${detail}`); pas
   const { exports: wat } = await bootRenderHarness({ fonts: 'none', extraWat,
     extraHostOverrides: { get_ticks: () => clock.now & 0x7FFFFFFF },
     beforeInstantiate: (_ctx, host) => {
-      for (const name of ['dx_trace', 'gpu_gl_call', 'gpu_stream_kick', 'flush', 'blit']) {
+      for (const name of ['dx_trace', 'gpu_gl_call', 'gpu_stream_kick', 'flush', 'blit',
+        'gdi_surface_create', 'gdi_surface_upload', 'gdi_surface_delete', 'gdi_surface_attach']) {
         if (typeof host[name] !== 'function') continue;
         const original = host[name];
         host[name] = (...args) => { hostCalls++; return original(...args); };
@@ -556,14 +563,124 @@ const ok = (name, cond, detail = '') => { assert(cond, `${name} ${detail}`); pas
   pair(source);
   wat.set_flip_vsync(0);
 
+  // GetDC is an internal whole-surface lock until matching ReleaseDC:
+  // https://learn.microsoft.com/en-us/windows/win32/api/ddraw/nf-ddraw-idirectdrawsurface7-getdc
+  // Keep the DC record distinct from public Lock pairs: Unlock cannot release it.
+  const dcFailures = [];
+  const dcCheck = (name, valid, detail = {}) => {
+    console.log(`  ${valid ? 'ok  ' : 'FAIL'} GetDC ${name} ${JSON.stringify(detail)}`);
+    if (valid) pass++; else dcFailures.push(name);
+  };
+  const acquireDC = s => {
+    const r = call(wat.fv_getdc, s, word);
+    assert.deepStrictEqual([r.eax, r.popped, r.parked], [S_OK, 12, false]);
+    return r32(word);
+  };
+  const pendingState = () => [wat.test_flip_pending(), wat.test_flip_pending_due_ms(), wat.test_flip_pending_from(),
+    ...Array.from({ length: 10 }, (_, i) => wat.get_flip_vsync_stat(i))];
+  for (const member of [0, 1, 2]) {
+    const dcChain = chain(2), ss = [dcChain.front, dcChain.back, wat.fv_next(dcChain.back) >>> 0];
+    const s = ss[member];
+    assert.equal(call(wat.fv_qi, s, iid, out).eax, S_OK);
+    const view = r32(out), hdc = acquireDC(s);
+    dcCheck('held DC permits GDI SetPixel', wat.test_call_SetPixel(hdc, 1, 1, 0xff) === 0xff &&
+      (wat.fv_pixel(s, 1, 1) & 0xffffff) === 0xff0000);
+    for (const target of [0, ss[2]]) for (const flags of [0, WAIT, DONOTWAIT]) {
+      const before = ss.map(x => [wat.fv_bits(x), wat.fv_pixel(x, 1, 1)]);
+      const pending = pendingState(), effects = hostCalls;
+      const r = call(wat.fv_flip_target, dcChain.front, target, flags);
+      dcCheck(`member ${member} Flip target ${target} flags ${flags} refuses without effects`,
+        r.eax === BUSY && r.popped === 16 && !r.parked && !r.setEip && effects === hostCalls &&
+        JSON.stringify(before) === JSON.stringify(ss.map(x => [wat.fv_bits(x), wat.fv_pixel(x, 1, 1)])) &&
+        JSON.stringify(pending) === JSON.stringify(pendingState()), { ...r, before,
+          after: ss.map(x => [wat.fv_bits(x), wat.fv_pixel(x, 1, 1)]), hostEffects: hostCalls - effects });
+    }
+    const effects = hostCalls;
+    wat.guest_write32(word, sentinel);
+    const repeat = call(wat.fv_getdc, view, word);
+    dcCheck('repeat across interface view is DCALREADYCREATED without effects',
+      repeat.eax === 0x8876026c && repeat.popped === 12 && !repeat.parked && hostCalls === effects && r32(word) === sentinel, repeat);
+    call(wat.fv_unlock, view); // Do not assume a native error priority for this misuse.
+    dcCheck('unrelated Unlock cannot release DC exclusion', call(wat.fv_flip, dcChain.front, 0).eax === BUSY);
+    const released = call(wat.fv_releasedc, view, hdc);
+    dcCheck('matching ReleaseDC via another view succeeds', released.eax === S_OK && released.popped === 12);
+    dcCheck('matching ReleaseDC restores Flip', call(wat.fv_flip, dcChain.front, 0).eax === S_OK);
+  }
+  for (const fast of [0, 1]) {
+    paint(source, sourceValue);
+    const hdc = acquireDC(source7);
+    for (const region of [0, area, area2]) {
+      paint(destination, sentinel);
+      const before = allPixels(destination), srcBefore = allPixels(source), bits = wat.fv_bits(source);
+      const pending = pendingState(), effects = hostCalls;
+      const r = call(wat.fv_copy, destination, source, region, fast, 0, 1);
+      dcCheck(`${fast ? 'BltFast' : 'Blt'} source region ${region} refuses without effects`,
+        r.eax === BUSY && r.popped === 28 && !r.parked && !r.setEip && hostCalls === effects &&
+        JSON.stringify(before) === JSON.stringify(allPixels(destination)) &&
+        JSON.stringify(srcBefore) === JSON.stringify(allPixels(source)) && bits === wat.fv_bits(source) &&
+        JSON.stringify(pending) === JSON.stringify(pendingState()), { ...r, beforePixel: before[0],
+          afterPixel: allPixels(destination)[0], hostEffects: hostCalls - effects });
+    }
+    const otherDC = acquireDC(destination), effects = hostCalls;
+    const wrong = call(wat.fv_releasedc, source, otherDC);
+    dcCheck('unrelated HDC rejected before host effects', wrong.eax === INVALIDPARAMS && wrong.popped === 12 && hostCalls === effects, wrong);
+    call(wat.fv_unlock, source);
+    call(wat.fv_unlock_arg, source, hdc);
+    dcCheck('unmatched ReleaseDC/Unlock leave source excluded', call(wat.fv_copy, destination, source7, 0, fast, 0, 1).eax === BUSY);
+    dcCheck('unrelated DC remains usable', wat.test_call_SetPixel(otherDC, 1, 1, 0xff) === 0xff);
+    assert.equal(call(wat.fv_releasedc, destination, otherDC).eax, S_OK);
+    assert.equal(call(wat.fv_releasedc, source, hdc).eax, S_OK);
+    dcCheck('matching ReleaseDC restores source copies', call(wat.fv_copy, destination, source7, 0, fast, 0, 1).eax === S_OK);
+  }
+  // Preserve the existing permissive Lock/GetDC coexistence policy; this is
+  // pairing isolation, not a claim about native overlapping-lock admission.
+  const publicPointer = heldLock(source, area), coexistDC = acquireDC(source);
+  pair(source, publicPointer);
+  dcCheck('public Unlock leaves coexisting DC held', call(wat.fv_copy, destination, source, 0, 0, 0, 1).eax === BUSY);
+  const remainingPointer = heldLock(source, area);
+  assert.equal(call(wat.fv_releasedc, source, coexistDC).eax, S_OK);
+  dcCheck('ReleaseDC leaves coexisting public region held', call(wat.fv_copy, destination, source, area, 0, 0, 1).eax === BUSY);
+  pair(source, remainingPointer);
+  dcCheck('all pairs released restore normal copies', call(wat.fv_copy, destination, source, 0, 0, 0, 1).eax === S_OK);
+  const noDCeffects = hostCalls;
+  const noDC = call(wat.fv_releasedc, source, 0);
+  dcCheck('no-DC ReleaseDC rejected without effects', noDC.eax === INVALIDPARAMS && noDC.popped === 12 && hostCalls === noDCeffects, noDC);
+  dcCheck('no-DC operation creates no exclusion', call(wat.fv_copy, destination, source, 0, 0, 0, 1).eax === S_OK);
+  // Keep the established priorities: Flip's held-lock check precedes its
+  // pending gate, while Blt/BltFast's pending gate precedes source exclusion.
+  const pendingDCChain = chain(1);
+  wat.set_flip_vsync(1);
+  assert.equal(call(wat.fv_flip, pendingDCChain.front, WAIT).eax, S_OK);
+  const pendingDC = acquireDC(pendingDCChain.front), pendingBefore = pendingState(), pendingEffects = hostCalls;
+  const pendingFlip = call(wat.fv_flip, pendingDCChain.front, WAIT);
+  dcCheck('held Flip preserves pending ownership without parking', pendingFlip.eax === BUSY &&
+    pendingFlip.popped === 16 && !pendingFlip.parked && hostCalls === pendingEffects &&
+    JSON.stringify(pendingBefore) === JSON.stringify(pendingState()), pendingFlip);
+  for (const fast of [0, 1]) {
+    const r = call(wat.fv_copy, pendingDCChain.back, pendingDCChain.front, 0, fast, fast ? 0x10 : 0x01000000, 1);
+    dcCheck(`${fast ? 'BltFast' : 'Blt'} pending WAIT still parks before DC source exclusion`,
+      r.parked && r.popped === 0 && r.setEip === 1, r);
+    const noWait = call(wat.fv_copy, pendingDCChain.back, pendingDCChain.front, 0, fast, 0, 1);
+    dcCheck(`${fast ? 'BltFast' : 'Blt'} pending no-WAIT keeps WASSTILLDRAWING`,
+      noWait.eax === STILLDRAWING && noWait.popped === 28 && !noWait.parked, noWait);
+  }
+  assert.equal(call(wat.fv_releasedc, pendingDCChain.front, pendingDC).eax, S_OK);
+  dcCheck('matching ReleaseDC leaves pending Flip WAIT active', call(wat.fv_flip, pendingDCChain.front, WAIT).parked);
+  flipDone();
+  dcCheck('matching ReleaseDC and vblank restore Flip', call(wat.fv_flip, pendingDCChain.front, WAIT).eax === S_OK);
+  wat.set_flip_vsync(0);
+  assert.deepStrictEqual(dcFailures, [], 'held-GetDC public handler regressions');
+
   // Retirement frees all pairing records. Exhaust fresh slots, retire a
   // locked chain, then create another chain through the real public handler.
-  heldLock(held.back, rect); heldLock(tail);
+  heldLock(held.back, rect); heldLock(tail); acquireDC(held.front);
   wat.fv_fill_slots();
   call(wat.fv_release, held.back); call(wat.fv_release, held.front);
   const reused = chain(1);
   ok('CreateSurface recycles the retired root slot', reused.front === held.front);
   ok('recycled surface has no stale lock exclusion', call(wat.fv_flip, reused.front, 0).eax === S_OK);
+  const reusedDC = acquireDC(reused.front);
+  ok('recycled surface supports a fresh GetDC/ReleaseDC pair', call(wat.fv_releasedc, reused.front, reusedDC).eax === S_OK);
   heldLock(reused.back); pair(reused.back);
   ok('recycled surface supports a new valid Lock/Unlock/Flip', call(wat.fv_flip, reused.front, 0).eax === S_OK);
   console.log(`PASS  ${pass} flip-vsync checks`);

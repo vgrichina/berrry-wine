@@ -7671,9 +7671,21 @@
   ;; GetDC(this, lphDC) — return a synthetic HDC for GDI operations on the surface
   ;; HDC = 0x200000 + slot_index (unique range, doesn't conflict with hwnd-based DCs)
   (func $handle_IDirectDrawSurface_GetDC (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $entry i32) (local $slot i32) (local $hdc i32)
+    (local $entry i32) (local $slot i32) (local $hdc i32) (local $state i32) (local $record i32)
     ;; GDI reads and writes the surface bits directly.
     (local.set $entry (call $dx_from_this (local.get $arg0)))
+    ;; GetDC's internal whole-surface lock is shared by every COM view.
+    ;; Refuse repeated acquisition before touching GPU/GDI ownership.
+    (if (call $dx_surface_dc_record (local.get $entry)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x8876026C)) ;; DCALREADYCREATED
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
+    (local.set $state (call $vbdd_draw_state_ensure (local.get $entry)))
+    (if (local.get $state) (then (local.set $record (call $heap_alloc (i32.const 28)))))
+    (if (i32.eqz (local.get $record)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x88760096)) ;; GENERIC
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
     ;; A GPU target is opened deferred when it can be: GDI's own accesses
     ;; then decide whether its GPU-only pixels are read back at all.
     (if (i32.eqz (call $d3dim_gps_getdc_defer (local.get $entry)))
@@ -7685,9 +7697,15 @@
     (local.set $hdc (i32.add (i32.const 0x200000) (local.get $slot)))
     (if (call $gdi_dx_dc_bind (local.get $hdc))
       (then
+        (call $gs32 (local.get $record) (i32.load offset=32 (local.get $state)))
+        (call $gs32 (i32.add (local.get $record) (i32.const 4)) (local.get $hdc))
+        (call $gs32 (i32.add (local.get $record) (i32.const 8)) (i32.const 2)) ;; DC whole lock
+        (i32.store offset=32 (local.get $state) (local.get $record))
         (call $gs32 (local.get $arg1) (local.get $hdc))
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))) ;; DD_OK
-      (else (i32.store offset=0 (global.get $reg_base) (i32.const 0x88760096)))) ;; DDERR_GENERIC
+      (else
+        (call $heap_free (local.get $record))
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0x88760096)))) ;; DDERR_GENERIC
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; GetFlipStatus(this, dwFlags): DDGFS_CANFLIP (1) "could a Flip be issued
@@ -7984,15 +8002,26 @@
   ;; WAT has already written
   ;; GDI output directly into the surface's native DIB.
   (func $handle_IDirectDrawSurface_ReleaseDC (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $entry i32) (local $slot i32)
-    (call $d3dim_gpu_barrier)
+    (local $entry i32) (local $slot i32) (local $record i32)
     (local.set $entry (call $dx_from_this (local.get $arg0)))
+    (local.set $record (call $dx_surface_dc_record (local.get $entry)))
+    ;; A foreign HDC must not release another surface's GDI state or lock.
+    (if (i32.eqz (local.get $record)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x80070057))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
+    (if (i32.ne (call $gl32 (i32.add (local.get $record) (i32.const 4))) (local.get $arg1)) (then
+      (i32.store (global.get $reg_base) (i32.const 0x80070057))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
+    (call $d3dim_gpu_barrier)
     (local.set $slot (call $dx_slot_of (local.get $entry)))
     ;; A deferred DC uploads what GDI wrote; the frame stays GPU-owned, so a
     ;; following Flip can still be a GPU Flip.
     (if (call $d3dim_gps_releasedc (local.get $entry))
       (then (global.set $d3dim_worker_pending (i32.const 1))))
     (call $gdi_dx_dc_release (local.get $arg1))
+    (drop (call $dx_surface_unlock_pair (local.get $entry) (local.get $arg0) (local.get $arg1) (i32.const 1)))
     ;; If primary, present on ReleaseDC (mirrors Unlock). Apps like ddex2
     ;; draw via GetDC/StretchBlt/ReleaseDC without ever calling Lock/Unlock,
     ;; so without this the DIB update never reaches the screen.
@@ -8188,7 +8217,7 @@
   (func $handle_IDirectDrawSurface_Unlock (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $hr i32)
     (local.set $entry (call $dx_from_this (local.get $arg0)))
-    (local.set $hr (call $dx_surface_unlock_pair (local.get $entry) (local.get $arg0) (local.get $arg1)))
+    (local.set $hr (call $dx_surface_unlock_pair (local.get $entry) (local.get $arg0) (local.get $arg1) (i32.const 0)))
     (if (local.get $hr) (then
       (i32.store (global.get $reg_base) (local.get $hr))
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
@@ -17639,13 +17668,25 @@
  (if (local.get $pen) (then (drop (call $gdi_object_delete_full (local.get $pen)))))
  (call $heap_free (local.get $guest)))
 
-;; Lock list: guest {next,pixel pointer,whole,left,top,right,bottom}.
+;; Lock list: guest {next,pixel pointer or HDC,kind,left,top,right,bottom}.
+;; kind 0 = public rectangle, 1 = public whole, 2 = GetDC whole.
 ;; The list belongs to the surface object, shared by all its interface views.
 (func $dx_surface_locks (param $entry i32) (result i32)
  (local $state i32)
  (local.set $state (call $vbdd_draw_state_ptr (local.get $entry)))
  (if (result i32) (local.get $state)
    (then (i32.load offset=32 (local.get $state))) (else (i32.const 0))))
+
+(func $dx_surface_dc_record (param $entry i32) (result i32)
+ (local $record i32)
+ (local.set $record (call $dx_surface_locks (local.get $entry)))
+ (block $done (loop $scan
+   (br_if $done (i32.eqz (local.get $record)))
+   (if (i32.eq (call $gl32 (i32.add (local.get $record) (i32.const 8))) (i32.const 2))
+     (then (return (local.get $record))))
+   (local.set $record (call $gl32 (local.get $record)))
+   (br $scan)))
+ (i32.const 0))
 
 ;; Microsoft Lock: blitting FROM a locked region returns SURFACEBUSY or
 ;; LOCKEDSURFACES. Locks belong to the object, across all COM views. RECT
@@ -17685,13 +17726,21 @@
    (br $scan)))
  (i32.const 0))
 
-(func $dx_surface_unlock_pair (param $entry i32) (param $this i32) (param $arg i32) (result i32)
+(func $dx_surface_unlock_pair (param $entry i32) (param $this i32) (param $arg i32) (param $dc i32) (result i32)
  (local $record i32) (local $prev i32) (local $match i32) (local $wa i32)
  (local.set $record (call $dx_surface_locks (local.get $entry)))
  (if (i32.eqz (local.get $record)) (then (return (i32.const 0x88760248)))) ;; NOTLOCKED
  (block $missing (loop $scan
    (br_if $missing (i32.eqz (local.get $record)))
    (local.set $wa (call $g2w (local.get $record)))
+   (local.set $match (i32.const 0))
+   (block $tested
+    (if (local.get $dc) (then
+     (local.set $match (i32.and
+      (i32.eq (i32.load offset=8 (local.get $wa)) (i32.const 2))
+      (i32.eq (i32.load offset=4 (local.get $wa)) (local.get $arg))))
+     (br $tested)))
+    (br_if $tested (i32.eq (i32.load offset=8 (local.get $wa)) (i32.const 2)))
    (local.set $match (i32.and (i32.eqz (local.get $arg)) (i32.ne (i32.load offset=8 (local.get $wa)) (i32.const 0))))
    (if (local.get $arg) (then
      ;; Surface1/2/3 Unlock takes the returned pixel pointer. Surface4/7
@@ -17706,7 +17755,7 @@
                (i32.eq (i32.load offset=16 (local.get $wa)) (call $gl32 (i32.add (local.get $arg) (i32.const 4)))))
              (i32.and
                (i32.eq (i32.load offset=20 (local.get $wa)) (call $gl32 (i32.add (local.get $arg) (i32.const 8))))
-               (i32.eq (i32.load offset=24 (local.get $wa)) (call $gl32 (i32.add (local.get $arg) (i32.const 12)))))))))))))
+               (i32.eq (i32.load offset=24 (local.get $wa)) (call $gl32 (i32.add (local.get $arg) (i32.const 12))))))))))))))
    (if (local.get $match) (then
      (if (local.get $prev)
        (then (call $gs32 (local.get $prev) (i32.load (local.get $wa))))
