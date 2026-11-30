@@ -1867,10 +1867,52 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 52))))
 
   (func $handle_AnimatePalette (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $gdi_palette_animate
-      (local.get $arg0) (local.get $arg1) (local.get $arg2)
-      (if (result i32) (local.get $arg3)
-        (then (call $g2w (local.get $arg3))) (else (i32.const 0)))))
+    (local $src i32) (local $record i32) (local $total i32) (local $entries i32)
+    (local $i i32) (local $offset i32) (local $copy_g i32) (local $copy i32) (local $ok i32)
+    (if (local.get $arg3) (then (local.set $src (call $g2w (local.get $arg3)))))
+    (block $done
+      ;; The helper rejects these ranges before consuming any entries. Only
+      ;; a validated palette range (at most 256 DWORDs) may need a copy.
+      (local.set $record (call $gdi_palette_record (local.get $arg0)))
+      (if (i32.and (i32.ne (local.get $record) (i32.const 0))
+            (i32.and (i32.ne (local.get $arg3) (i32.const 0))
+              (i32.ne (local.get $arg2) (i32.const 0))))
+        (then
+          (local.set $total (i32.load offset=8 (local.get $record)))
+          (if (i32.and (i32.le_u (local.get $arg1) (local.get $total))
+                (i32.le_u (local.get $arg2) (i32.sub (local.get $total) (local.get $arg1))))
+            (then
+              (if (i32.eq (call $g2w_affine_span (local.get $arg3)
+                    (i32.shl (local.get $arg2) (i32.const 2))) (global.get $NULL_SENTINEL))
+                (then
+                  (local.set $entries (i32.load offset=24 (local.get $record)))
+                  (block $gathered (loop $gather
+                    (br_if $gathered (i32.ge_u (local.get $i) (local.get $arg2)))
+                    (local.set $offset (i32.shl (local.get $i) (i32.const 2)))
+                    ;; Match the helper's read set: nonreserved old entries
+                    ;; do not consume their corresponding input DWORD.
+                    (if (i32.ne (i32.and (i32.load8_u offset=3
+                          (i32.add (local.get $entries)
+                            (i32.shl (i32.add (local.get $arg1) (local.get $i)) (i32.const 2))))
+                          (i32.const 1)) (i32.const 0))
+                      (then
+                        (if (i32.eqz (local.get $copy_g))
+                          (then
+                            (local.set $copy_g (call $heap_alloc
+                              (i32.shl (local.get $arg2) (i32.const 2))))
+                            (br_if $done (i32.eqz (local.get $copy_g)))
+                            (local.set $copy (call $g2w_affine_span (local.get $copy_g)
+                              (i32.shl (local.get $arg2) (i32.const 2))))
+                            (br_if $done (i32.eq (local.get $copy) (global.get $NULL_SENTINEL)))))
+                        (i32.store (i32.add (local.get $copy) (local.get $offset))
+                          (call $gl32 (i32.add (local.get $arg3) (local.get $offset))))))
+                    (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                    (br $gather)))
+                  (if (local.get $copy_g) (then (local.set $src (local.get $copy))))))))))
+      (local.set $ok (call $gdi_palette_animate
+        (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $src))))
+    (if (local.get $copy_g) (then (call $heap_free (local.get $copy_g))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $ok))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
 
   (func $handle_GetGraphicsMode (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
