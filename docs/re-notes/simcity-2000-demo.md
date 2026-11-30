@@ -533,3 +533,47 @@ and XBIT 0xf0 (including powered 0x40). Funds remain $966,946, and
 zoning persistence and development, not save/reload persistence. The earlier
 zone-power predecessor ended under SIGTERM; its scope was closed before this
 fresh run, with a no-leak receipt and no endpoint reuse.
+
+## Ordinary pipe placement and working water service (2026-11-30)
+
+Successful gameplay is retained in `scratch/runs/20261130-simcity-water-service/`;
+completion analysis and cleanup are in `scratch/runs/20261130-simcity-water-complete/`.
+This uses the mouse-load module SHA-256
+`cc9708a297a590cb418ce1fd0b56516f5ad22106f5435b29dfee1369458211ee`,
+Node v24.18.1, and the original demo. No additional production change or
+gameplay replay was needed. Requests contain ordinary mouse events and
+read-only layer inspection; no guest memory was written.
+
+Load and center DEMOCITY as above. Hold the water palette button at (125,116)
+to open its tools, release, then select Pipes at (161,130). The underground
+view shows `Pipes $3`. A calibration click at (288,158) places a separate
+pipe at (66,74), costing $3 ($967,006 -> $967,003). Next drag from (320,126)
+through (304,134), (288,142), (272,150), (256,158) to (240,166), stepping
+between events. This connects existing pipe (63,73) through (64..68,73),
+costing $18 ($967,003 -> $966,985), including the starting tile. Read-only
+XUND differences record the five new tiles and junction changes.
+
+Click (224,158) to extend into existing residential tile (68,72): XUND
+changes 0 -> 0x11 and funds $966,985 -> $966,982, exactly $3.
+`08-residential-pipe.png` and replies 6/7 retain this isolated placement.
+The adjacent pipe at (68,73) becomes junction 0x19. Select Dense Residential
+at (98,176) to return to the surface, then drag (256,166) to (258,167).
+Tile (68,73) changes XZON 0 -> 2 for $10 ($966,982 -> $966,972).
+
+Withdraw the pointer, rotate left at (110,262), wait 500 batches, rotate
+right at (145,262), and wait 500 more. In December, reply 10 records unchanged
+XUND for the whole map, including this route; (68,73) has developed to
+XBLD 0x89, XZON 0xf2, XBIT 0xf0. Funds remain $966,972.
+Right-click (256,166), then choose Query Tile at (301,198).
+`13-watered-query.png`, inspected directly, shows Residential high-density
+Construction with **Powered: Yes** and **Watered: Yes**, December 1982 and
+$966,972. This proves working water service and persistence through rotation,
+redraw and simulation development within the session; save/reload was not tested.
+
+The successful water-service runtime exited 0 with `leaked: false`. Its agent
+was later terminated, and the water-finish successor was also interrupted.
+Completion closed the successor's exact inherited supervisor identity with
+SIGTERM: its receipt reports `leaked: false`, and the supervisor, watchdog,
+drive, tracked runtime child and board watcher are absent. No stale endpoint
+was contacted and no box was created. Original captures, requests, replies,
+module and provenance remain in their original run directories.
