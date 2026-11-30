@@ -59,6 +59,11 @@ const APPS = {
       '990:mousemove:320:240', '995:mousedown:320:240', '1005:mouseup:320:240',
       '1140:mousemove:545:393', '1145:mousedown:545:393', '1155:mouseup:545:393',
       '1540:mousemove:198:261', '1545:mousedown:198:261', '1555:mouseup:198:261'] },
+  // bench-generic's heroes3_demo route (scratch/runs/20261127-generic-opts)
+  h3: { app: 'heroes3_demo', args: ['--max-batches=44000'] },
+  // Solitaire: deal, then turn the deck a few times
+  sol: { app: 'sol', args: ['--max-batches=3000'],
+    input: ['300:click:40:60', '500:click:40:60', '700:click:40:60', '900:click:40:60'] },
 };
 
 if (process.argv.includes('--list')) {
@@ -143,6 +148,7 @@ for (const key of apps) {
       if (gl && unusable(r)) bad.push('GL unusable (display asleep)');
       if (control && row !== control) {
         if (row.apiSha !== control.apiSha) bad.push(`api ${row.apiCalls} vs ${control.apiCalls}`);
+        if (row.batches !== control.batches) bad.push(`batches ${row.batches} vs ${control.batches}`);
         if (row.presSha !== control.presSha) bad.push('presents');
         if (row.pngSha !== control.pngSha) bad.push('frame');
         shotShas.forEach(([b, h], k) => { if (h !== (control.shotShas[k] || [])[1]) bad.push(`frame@${b}`); });
