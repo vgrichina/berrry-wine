@@ -6208,7 +6208,7 @@
       (br_if $emit (local.get $n))))
 
   ;; 42: GetCPInfo
-  (func $handle_GetCPInfo(param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+  (func $handle_GetCPInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $cp i32) (local $info i32)
     ;; CPINFO struct: MaxCharSize(4), DefaultChar[2](2), LeadByte[12](12)
     (local.set $cp (call $resolve_code_page (local.get $arg0)))
@@ -6242,9 +6242,8 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
-    (local.set $info (call $g2w (local.get $arg1)))
-    (call $zero_memory (local.get $info) (i32.const 18))
-    (i32.store8 offset=4 (local.get $info) (i32.const 0x3F)) ;; DefaultChar = "?"
+    (call $guest_memset (local.get $arg1) (i32.const 0) (i32.const 18))
+    (call $gs8 (i32.add (local.get $arg1) (i32.const 4)) (i32.const 0x3F)) ;; DefaultChar = "?"
     (if (call $is_dbcs_code_page (local.get $cp))
       (then
         (call $gs32 (local.get $arg1) (i32.const 2)) ;; MaxCharSize = 2
@@ -6253,30 +6252,30 @@
         ;; $is_dbcs_lead_byte_for_cp and the decoder read.
         (if (i32.eq (local.get $cp) (i32.const 950))
           (then
-            (i32.store8 offset=4 (local.get $info) (global.get $BIG5_DEFAULT_CHAR))
-            (i32.store8 offset=6 (local.get $info) (global.get $BIG5_LEAD_FIRST))
-            (i32.store8 offset=7 (local.get $info) (global.get $BIG5_LEAD_LAST))
+            (call $gs8 (i32.add (local.get $arg1) (i32.const 4)) (global.get $BIG5_DEFAULT_CHAR))
+            (call $gs8 (i32.add (local.get $arg1) (i32.const 6)) (global.get $BIG5_LEAD_FIRST))
+            (call $gs8 (i32.add (local.get $arg1) (i32.const 7)) (global.get $BIG5_LEAD_LAST))
             (i32.store offset=0 (global.get $reg_base) (i32.const 1))
             (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
             (return)))
         (if (i32.eq (local.get $cp) (i32.const 932))
           (then
-            (i32.store8 offset=6 (local.get $info) (i32.const 0x81))
-            (i32.store8 offset=7 (local.get $info) (i32.const 0x9F))
-            (i32.store8 offset=8 (local.get $info) (i32.const 0xE0))
-            (i32.store8 offset=9 (local.get $info) (i32.const 0xFC)))
+            (call $gs8 (i32.add (local.get $arg1) (i32.const 6)) (i32.const 0x81))
+            (call $gs8 (i32.add (local.get $arg1) (i32.const 7)) (i32.const 0x9F))
+            (call $gs8 (i32.add (local.get $arg1) (i32.const 8)) (i32.const 0xE0))
+            (call $gs8 (i32.add (local.get $arg1) (i32.const 9)) (i32.const 0xFC)))
           (else
             (if (i32.eq (local.get $cp) (i32.const 1361))
               (then
-                (i32.store8 offset=6 (local.get $info) (i32.const 0x84))
-                (i32.store8 offset=7 (local.get $info) (i32.const 0xD3))
-                (i32.store8 offset=8 (local.get $info) (i32.const 0xD8))
-                (i32.store8 offset=9 (local.get $info) (i32.const 0xDE))
-                (i32.store8 offset=10 (local.get $info) (i32.const 0xE0))
-                (i32.store8 offset=11 (local.get $info) (i32.const 0xF9)))
+                (call $gs8 (i32.add (local.get $arg1) (i32.const 6)) (i32.const 0x84))
+                (call $gs8 (i32.add (local.get $arg1) (i32.const 7)) (i32.const 0xD3))
+                (call $gs8 (i32.add (local.get $arg1) (i32.const 8)) (i32.const 0xD8))
+                (call $gs8 (i32.add (local.get $arg1) (i32.const 9)) (i32.const 0xDE))
+                (call $gs8 (i32.add (local.get $arg1) (i32.const 10)) (i32.const 0xE0))
+                (call $gs8 (i32.add (local.get $arg1) (i32.const 11)) (i32.const 0xF9)))
               (else
-                (i32.store8 offset=6 (local.get $info) (i32.const 0x81))
-                (i32.store8 offset=7 (local.get $info) (i32.const 0xFE)))))))
+                (call $gs8 (i32.add (local.get $arg1) (i32.const 6)) (i32.const 0x81))
+                (call $gs8 (i32.add (local.get $arg1) (i32.const 7)) (i32.const 0xFE)))))))
       (else
         (call $gs32 (local.get $arg1) (i32.const 1)))) ;; MaxCharSize = 1
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))

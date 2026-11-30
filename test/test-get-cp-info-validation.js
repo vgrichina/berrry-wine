@@ -21,7 +21,7 @@ const extraWat = String.raw`
   const { exports: e } = await bootRenderHarness({ extraWat, fonts: 'none' });
   e.init_thread(1, 0x00400000, 0, 0, 0, 0, 0);
   e.heap_init(0x00420000);
-  const info = e.guest_alloc(18) >>> 0;
+  const info = e.guest_alloc(24) >>> 0;
 
   const read = () => Array.from({ length: 18 }, (_, i) => e.guest_read8(info + i));
   const fill = value => {
@@ -46,7 +46,23 @@ const extraWat = String.raw`
     'CP1361 reports all three lead-byte ranges and a terminator');
   assert.strictEqual(e.get_esp() >>> 0, 0x0030000c, 'GetCPInfo pops two arguments');
 
-  for (const cp of [2, 42, 65001, 99999]) {
+  // UTF7/UTF8 support was added in 7407f3386. Verify their complete padded
+  // structures and surrounding guards instead of classifying UTF8 as invalid.
+  for (const [cp, maxSize] of [[65000, 5], [65001, 4]]) {
+    for (let i = 0; i < 24; i++) e.guest_write8(info + i, 0xa5);
+    e.set_error(0x1234);
+    assert.strictEqual(e.test_get_cp_info(cp, info), 1, `UTF page ${cp} succeeds`);
+    assert.deepStrictEqual(Array.from({ length: 24 }, (_, i) => e.guest_read8(info + i)),
+      [maxSize,0,0,0,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0xa5,0xa5,0xa5,0xa5],
+      `UTF page ${cp} has exact CPINFO bytes and leaves guards untouched`);
+    assert.strictEqual(e.get_error(), 0x1234, 'UTF success preserves lastError');
+    assert.strictEqual(e.get_esp() >>> 0, 0x0030000c, 'UTF GetCPInfo pops two arguments');
+    e.set_error(0x1234);
+    assert.strictEqual(e.test_get_cp_info(cp, 0), 0, `UTF page ${cp} rejects NULL`);
+    assert.strictEqual(e.get_error(), ERROR_INVALID_PARAMETER, 'UTF NULL reports invalid parameter');
+  }
+
+  for (const cp of [2, 42, 99999]) {
     fill(0xa5);
     e.set_error(0x1234);
     assert.strictEqual(e.test_get_cp_info(cp, info), 0,
