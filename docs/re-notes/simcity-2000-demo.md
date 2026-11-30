@@ -677,3 +677,74 @@ streams reached EOF, supervisor reported no leak, all recorded PIDs are absent,
 and the short disk-backed TMP was removed. No box was created. Exact source
 diffs, helper/media hashes, requests, selected full screenshots, recovery recipe,
 gameplay validation and closure receipts are retained in the run.
+
+## Ordinary Hospital construction and service budget (2026-11-30)
+
+Successful placement, persistence, ordinary query and budget inspection are
+retained in `scratch/runs/20261130-simcity-hospital-service/`. One fresh original
+DEMOCITY run used only accepted module SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`
+from `20261130-directdraw-caps-output/baseline.wasm`, published `6a22dc4d449`
+provenance. **The module differs from current uncommitted source.** Rejected
+GetCaps WIP stayed frozen; no source changes, compilation or execution of that
+WIP occurred.
+
+The original city visibly reports **Hospitals Demanded** (full screenshot02).
+Center and scroll as above, reviewing the current full screenshots first.
+Ordinary right-click (358,386), Query Tile (400,417), reports Clear terrain,
+50 feet. Its original call frame independently identifies tile (87,81), origin
+(432,-949), giving `sx=454+16*(y-x), sy=-958+8*(x+y)`. All nine tiles at
+x86..88/y80..82 initially have XBLD/XZON/XBIT/XUND/XTER=0 and altitude4;
+`footprint-prerequisite.json` retains the complete footprint.
+
+Close the query at (315,325). Hold the service badge (126,206), advancing
+the guest with twenty same-position moves under an independent 2800ms UP.
+The visible fly-out lists Police, Fire Station, **Hospital**, Prison
+(screenshot07, `service-menu.json`). Select Hospital, command32877, at
+(171,261). Screenshot08 explicitly shows **Hospital $500**, funds $967,006,
+and Hospitals Demanded. This is actual selection, not an inferred tool offset.
+
+The first extended hold at the footprint still produces only a blue preview
+(screenshots09/10), with unchanged funds and no Hospital tiles added. Retain
+this failed action; unrelated city development continues. Repeating the
+ordinary same-tile hold, alternating (358,386)/(360,387) twenty times, builds
+exactly one Hospital (screenshots11/12). Nine tiles become XBLD0xd1; total
+Hospital tiles increase from0 to9. Funds fall **$967,006 -> $966,506**, exactly
+the displayed **$500**, by December1982, before the annual budget. Withdraw
+the pointer to (550,60); screenshot13 retains the completed building.
+
+Ordinary right-click/Query Tile on the same tile opens the normal editable
+name **Hospital** (screenshot15, original frame tile87,81). The dialog exposes
+no health statistics. Close OK (415,330); January1983's annual Budget opens.
+The visible **Health & Welfare** row shows **100%**, **-4** under
+`1983 Year End Expense`, and **-50** under `1984 Estimate` (screenshot16).
+Open its book at (442,284): the ledger lists January-November0 hospitals and
+December1 hospital, funding100%, cost-4, total-4 (screenshot17). Funding was
+inspected without adjustment. No population-health improvement, coverage,
+capacity, or causal demand change is established by placement or this ledger.
+
+The budget forecasts end-of-year funds **$966,767**, but closing its detail
+OK (315,370) and Done (461,59) leaves actual funds **$966,771**. This **$4
+discrepancy is unresolved**; preserve both observations, without claiming
+annual budget reconciliation or attributing a source defect. Later funds
+must not be used to calculate the construction debit.
+
+After the budget, withdraw the pointer and rotate left (110,262), advance500
+batches, then withdraw again. Screenshot20 shows the Hospital at the right
+edge; all nine tiles follow `(x,y)->(127-y,x)`. Rotate right (145,262),
+advance500 and withdraw: screenshot21 restores the original footprint.
+Ordinary Query Tile again identifies **Hospital** at87,81 (screenshot23).
+After closing it the Hospital persists into June1983 (screenshot24).
+This proves in-session durability; no save/reload was attempted.
+
+Before launch, the exact production evaluator and every intended diagnostic
+passed offline schema/binding checks, including renderer.canvas. Eight slow
+atomic requests passed sequential exactly-once claims and duplicate rejection;
+independent finite physical UP passed with a stalled parent and key input.
+Every live step was at most32 batches. The one finite native-supervise run
+closed normally: runtime0, both streams EOF, release0, driver0, actual
+supervisor wait0, no leak, all seven launch/runtime PIDs absent and owned disk
+TMP removed. Full screenshots were personally inspected. Exact inputs, source
+diffs, loaded-helper/media hashes, selected captures, validation, recovery and
+closure receipts remain in the run. No guest writes, cheats, seeded saves,
+Wine reference, worker, box, deployment, media copies or source archives.
