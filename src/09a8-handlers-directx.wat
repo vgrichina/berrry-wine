@@ -7864,13 +7864,10 @@
     (call $d3dim_lock_fence (local.get $entry))
     (global.set $d3dim_fence_site (i32.const 0))
     (local.set $wa (call $g2w (local.get $arg2)))
-    ;; Fill DDSURFACEDESC
-    (call $zero_memory (local.get $wa) (call $dx_native_desc_size (local.get $arg0)))
-    (i32.store (local.get $wa) (call $dx_native_desc_size (local.get $arg0)))
-    (i32.store (i32.add (local.get $wa) (i32.const 4)) (i32.const 0x100F))
-    (i32.store (i32.add (local.get $wa) (i32.const 8)) (load.field DxObject height (local.get $entry)))
-    (i32.store (i32.add (local.get $wa) (i32.const 12)) (load.field DxObject width (local.get $entry)))
-    (i32.store (i32.add (local.get $wa) (i32.const 16)) (load.field DxObject pitch (local.get $entry)))
+    ;; Describe the same surface as GetSurfaceDesc, including the front's
+    ;; back-buffer count. Only the locked pixel pointer is Lock-specific.
+    (call $dx_fill_surface_desc_native (local.get $wa) (local.get $entry)
+      (call $dx_native_desc_size (local.get $arg0)))
     ;; lpSurface points at the upper-left pixel of lpDestRect, while lPitch
     ;; remains the full surface stride. Callers can therefore treat (0,0) as
     ;; the requested rectangle's origin without losing the parent pitch.
@@ -7890,9 +7887,6 @@
               (i32.div_u (i32.mul (local.get $left) (local.get $bpp))
                          (i32.const 8)))))))
     (i32.store (i32.add (local.get $wa) (i32.const 36)) (local.get $dib_guest))
-    (call $dx_fill_surface_pixel_format (i32.add (local.get $wa) (i32.const 72)) (local.get $entry))
-    (i32.store offset=104 (local.get $wa) (i32.load (call $dx_surf_meta_ptr (local.get $entry))))
-    (call $dx_dxt_fix_desc (local.get $wa) (local.get $entry))
     (global.set $present_lock_whole
       (select (local.get $entry) (i32.const 0)
         (i32.and (i32.eqz (local.get $arg1))
