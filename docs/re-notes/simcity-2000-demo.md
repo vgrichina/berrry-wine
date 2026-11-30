@@ -488,3 +488,21 @@ City button pressed by DOWN and released by UP, loads DEMOCITY, and rotates
 37.4% of the map's palette indices (animation alone changes no indices).
 `test/test-enable-window.js` covers synchronous cancellation before WM_ENABLE,
 repeated disable, and default capture release without releasing another window.
+
+## Ordinary mouse road placement (2026-11-30)
+
+Verified with the retained exact module from the mouse-load fix, in a fresh
+finite native scope: `scratch/runs/20261130-simcity-city-building/`. No further
+emulator defect or source change was needed. Load DEMOCITY with the ordinary
+button at (315,148), then press/release the Road palette button at (98,146).
+After 150 batches the status bar says `Road $10`. Press/release at (230,187)
+on the empty peninsula east of the palette: XBLD tile (66,106) changes from
+0 to 0x1d (road), and the title funds decrease from $967,006 to $966,996.
+The new grey road tile is visible in `04-road-built.png`.
+
+Moving the pointer away, rotating left at (110,262), rotating right at
+(145,262), and waiting through September preserves both the tile value 0x1d
+and $966,996 funds. `05-road-persists-after-redraw.png` shows it after the
+full view redraws. Palette animation alone cannot explain this stored tile
+change. The running city also changes unrelated developed tiles at month
+boundaries; those are recorded separately from the one new road tile.
