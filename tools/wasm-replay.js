@@ -12,6 +12,12 @@
 //   3. node tools/wasm-replay.js replay --log=R.warp --wasm=build/wine-assembly.gexp.wasm \
 //        --engine=node|d8|sm|jsc|wasm2c[:DIR] [--engine-args='...'] [--reps=N]
 //        [--wasm=X.gexp.unshared.wasm --log-wasm=X.gexp.wasm]   (unshared twin)
+//        [--hash=full|guest] [--set=export:value,...] [--flush]
+//        [--cross-build --log-wasm=Y.gexp.wasm]  (another build, same shape)
+//        --set: each setter called on every instance right after SNAP, then
+//        every decoded/compiled block flushed; needs --hash=guest, which
+//        checks the log's GHASH (memory minus emulator-private regions, plus
+//        guest registers, flags, FPU) instead of the full-memory HASH.
 //        -> one JSON line per rep: {engine, ok, windowMs, pureMs, runImportMs,
 //           procUserMs, hash, counts}
 //   4. node tools/wasm-replay.js gen-c --wasm=build/X.gexp.unshared.wasm \
@@ -257,7 +263,7 @@ function genCCommand() {
 }
 
 // ---- JS engines ---------------------------------------------------------------
-function shellScript(wasmPath, logPath, engine, logWasmPath) {
+function shellScript(wasmPath, logPath, engine, logWasmPath, ro) {
   const lib = ['wasm-sigs.js', 'log-format.js', 'replay-core.js']
     .map(f => fs.readFileSync(path.join(HERE, f), 'utf8').replace(/^if \(typeof module.*$/m, ''))
     .join('\n');
@@ -275,19 +281,58 @@ var __logb = ${reader(logPath)};
 var __log = new Uint32Array(__logb.buffer, __logb.byteOffset, __logb.byteLength >>> 2);
 var __res;
 var __logWasm = ${logWasmPath ? reader(logWasmPath) : 'null'};
-try { __res = WarpReplay.run({ wasm: __wasm, log: __log, now: ${now}, logWasm: __logWasm }); }
+var __ro = ${JSON.stringify(ro || {})};
+try { __res = WarpReplay.run({ wasm: __wasm, log: __log, now: ${now}, logWasm: __logWasm,
+  set: __ro.set, flush: __ro.flush, hash: __ro.hash, crossBuild: __ro.crossBuild, trailLen: __ro.trailLen, loose: __ro.loose }); }
 catch (e) { print('WARP-ERROR ' + (e && e.message) + '\\n' + (e && e.stack)); throw e; }
 print('WARP-RESULT ' + JSON.stringify(__res));
 `;
 }
 
 // --log-wasm=M: the log was recorded with M, and --wasm is M's unshared twin
+// (or, with --cross-build, another build whose shape maps 1:1 onto M's)
 function logWasmFor(bytes) {
   const p = arg('log-wasm', null);
   if (!p) return null;
   const m = fs.readFileSync(p);
+  if (flag('cross-build')) { checkSameShape(m, bytes); return m; }
   if (Buffer.compare(unshare(m), Buffer.from(bytes)) !== 0) throw new Error('--log-wasm is not the shared twin of --wasm');
   return m;
+}
+// --cross-build: a log recorded with build A replayed on build B only when
+// every crossing and every snapshot slot means the same thing in both:
+// imports and exports equal name for name and type for type, in order, and
+// every global the same type, mutability and init (a region base that moved
+// changes an init). The memory import may differ only in its shared flag.
+function checkSameShape(aBytes, bBytes) {
+  const a = WasmSigs.parse(aBytes), b = WasmSigs.parse(bBytes);
+  const sig = x => `${x.module || ''}.${x.name}:${x.kind}:${(x.params || []).join(',')}>${(x.results || []).join(',')}`;
+  const bad = [];
+  const cmp = (what, xs, ys, f) => {
+    if (xs.length !== ys.length) { bad.push(`${what}: ${xs.length} vs ${ys.length}`); return; }
+    for (let i = 0; i < xs.length; i++) if (f(xs[i]) !== f(ys[i])) { bad.push(`${what} ${i}: ${f(xs[i])} vs ${f(ys[i])}`); if (bad.length > 8) return; }
+  };
+  cmp('import', a.imports.filter(x => x.kind !== 'memory'), b.imports.filter(x => x.kind !== 'memory'), sig);
+  cmp('export', a.exports, b.exports, x => `${x.name}:${x.kind}:${(x.params || []).join(',')}>${(x.results || []).join(',')}`);
+  cmp('global', a.globals, b.globals, x => `${x.type}:${x.mutable}:${x.init}`);
+  if (bad.length) throw new Error('--cross-build: the builds do not map 1:1 (record this build instead):\n  ' + bad.join('\n  '));
+}
+// --set=a:1,b:0x7fdb7 -> [{name, value}]
+function settingsArg() {
+  return (arg('set', '') || '').split(',').filter(Boolean).map(kv => {
+    const k = kv.lastIndexOf(':');
+    if (k <= 0) throw new Error(`--set: ${kv} is not export:value`);
+    const v = Number(kv.slice(k + 1));
+    if (!Number.isFinite(v)) throw new Error(`--set: ${kv}: value?`);
+    return { name: kv.slice(0, k), value: v | 0 };
+  });
+}
+function replayOpts() {
+  const set = settingsArg(), changed = set.length > 0 || flag('flush') || flag('cross-build');
+  // --loose=a,b: exports whose results may differ (counted). Default, only
+  // when the replay changes a setting or build: get_eip (see replay-core.js).
+  const loose = (arg('loose', changed ? 'get_eip' : '') || '').split(',').filter(Boolean);
+  return { set, flush: flag('flush'), hash: arg('hash', 'full'), crossBuild: flag('cross-build'), trailLen: +arg('trail', '16'), loose };
 }
 // cpurun (tools/wat-microbench/cpurun.c): process CPU of a shell or C replay
 function cpurunPath() {
@@ -326,18 +371,32 @@ function runEngine(engine, wasmPath, logPath, extra) {
         console.error(`page ${hex}: ${diffs.join('  ')}`);
       }
     };
-    return WarpReplay.run({ wasm, log, now: () => performance.now(), WasmSigs, WarpLog, pages, onBadPages, logWasm: logWasmFor(wasm) });
+    return WarpReplay.run({ wasm, log, now: () => performance.now(), WasmSigs, WarpLog, pages, onBadPages, logWasm: logWasmFor(wasm), ...replayOpts() });
   }
   if (engine.startsWith('wasm2c')) {
     const dir = engine.includes(':') ? engine.slice(engine.indexOf(':') + 1) : path.join(ROOT, 'build', 'wasm-replay-c');
-    const r = spawnSync(cpurunPath(), [path.join(dir, 'replay'), logPath], { encoding: 'utf8', maxBuffer: 1 << 26 });
+    // the C host takes the same options with export names resolved to
+    // indices: --set=IDX:VAL ... --flush=IDX,IDX --hash=guest
+    const ro = replayOpts();
+    const cargs = [path.join(dir, 'replay'), logPath];
+    if (ro.hash === 'guest') cargs.push('--hash=guest');
+    if (ro.set.length || ro.flush || ro.crossBuild) {
+      if (ro.hash !== 'guest') throw new Error('--set / --flush / --cross-build: use --hash=guest');
+      const w = WasmSigs.parse(fs.readFileSync(wasmPath));
+      const idx = n => w.exports.findIndex(e => e.kind === 'func' && e.name === n);
+      for (const x of ro.set) { if (idx(x.name) < 0) throw new Error(`--set: no export ${x.name}`); cargs.push(`--set=${idx(x.name)}:${x.value}`); }
+      cargs.push(`--flush=${['test_arena_flush', 'uop_flush'].map(idx).filter(i => i >= 0).join(',')}`);
+      if (ro.loose.length) cargs.push(`--loose=${ro.loose.map(idx).filter(i => i >= 0).join(',')}`);
+      if (ro.crossBuild) { logWasmFor(fs.readFileSync(wasmPath)); cargs.push('--cross-build'); }
+    }
+    const r = spawnSync(cpurunPath(), cargs, { encoding: 'utf8', maxBuffer: 1 << 26 });
     if (r.status !== 0) throw new Error(`wasm2c replay exit ${r.status}: ${r.stderr.slice(-2000)}`);
     return { ...JSON.parse(r.stdout.trim().split('\n').pop()), ...cpuOf(r.stderr) };
   }
   logWasmFor(fs.readFileSync(wasmPath)); // refuses a --log-wasm that is not the twin
   const shell = shellPath(engine);
   const tmp = path.join(os.tmpdir(), `warp-${engine}-${process.pid}.js`);
-  fs.writeFileSync(tmp, shellScript(path.resolve(wasmPath), path.resolve(logPath), engine, arg('log-wasm', null) && path.resolve(arg('log-wasm', null))));
+  fs.writeFileSync(tmp, shellScript(path.resolve(wasmPath), path.resolve(logPath), engine, arg('log-wasm', null) && path.resolve(arg('log-wasm', null)), replayOpts()));
   const args = [...extra];
   if (engine === 'jsc') args.push('--useWebAssemblyTailCalls=true');
   if (engine === 'd8') args.push('--experimental-wasm-return-call');

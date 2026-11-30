@@ -44,6 +44,7 @@ nFuncImports nExports wasmLen wasmFnv`. These are its records:
 | MEM | a host write to guest memory, applied at that point |
 | MARK | batch boundary; the first and last MARK bound the timed window |
 | HASH | at batch TO: a hash of all of memory |
+| GHASH | (v2) at batch TO: the guest-state hash — memory outside the emulator-private regions, plus each instance's guest registers/flags/FPU getters and named globals (see "Replaying under another setting") |
 
 `prep` exports every mutable global as `__wrg<idx>` (`tools/wasm-replay/gexport.js`).
 That is how the snapshot can restore them. The `.gexp` module is otherwise
@@ -263,6 +264,111 @@ Each item gives its expected effect:
    - This only matters for wasm2c and the interpreters.
    - It is ~−10% on the wasm2c laptop build (`-nfr` 619 vs 692 ms) and
      makes no difference with gcc on the box (450 vs 444 ms).
+
+## Replaying under another setting
+
+Record a gameplay window once, at default settings. Then replay that one log
+under every setting, or under another build with the same shape, and check
+that the guest did exactly the same thing:
+
+```sh
+node tools/wasm-replay.js replay --log=R.warp --wasm=build/wine-assembly.gexp.wasm --engine=d8 \
+  --hash=guest --set=set_uop_opt:0
+node tools/wasm-replay.js replay ... --hash=guest --set=set_fpu_direct:0
+node tools/wasm-replay.js replay --log=R.warp --wasm=ARM.gexp.wasm --log-wasm=BASE.gexp.wasm \
+  --cross-build --hash=guest            # an experiment build, the same shape as BASE
+```
+
+**`--set=export:value[,...]`** applies settings right after SNAP, on every
+instance:
+
+- Each named `(i32)` setter export is called with its value.
+- Then `test_arena_flush` and `uop_flush` run, so that no block decoded or
+  compiled under the recorded setting survives. These are the existing flush
+  exports. `invalidate_code_range` is deliberately not used, because it also
+  arms the guest-visible page write-watch.
+- A recorded XCALL of the same setter is replayed with the new value. This
+  covers a thread spawn re-applying the launch flags.
+- A setter or flush that calls an import is a divergence, because that call
+  cannot be replayed.
+
+`--flush` alone runs only the flush. Every engine takes these options. The C
+host takes them with export names resolved to indices.
+
+**`--hash=guest`** checks the log's GHASH instead of HASH. `--set`, `--flush`
+and `--cross-build` require it. GHASH covers:
+
+- All of linear memory **except** the emulator-private regions listed in
+  `tools/wasm-replay/guest-state.js`: the decoded-code page directory and
+  index, the thread cache and spill, the uop program stores and compiler
+  scratch, the block-executor regions, and the census/histogram tables.
+  - They are resolved by name from the recording build's `watx-facts.json`
+    (`--replay-facts=`), or from the region map.
+  - No address is written down.
+- Per instance, the `get_eip`, `get_eflags`, `get_fpu_sw`, `get_fpu_top` and
+  `get_fpu_tags` results, plus `$fpu_cw`.
+  - `get_eflags` is `$build_eflags`. Two lazy-flag encodings of the same
+    flags therefore compare equal.
+- The guest registers are already covered, because they live in REGFILE,
+  which is memory.
+
+The recorder writes GHASH by default. `--replay-no-guest-hash` turns it off,
+and `--replay-guest-private=A,B` overrides the region list. A v1 log has no
+GHASH and is refused under `--hash=guest`.
+
+**What makes a setting exact:** every crossing still matches crossing for
+crossing (import arguments, export results), and the GHASH matches.
+
+**`--loose=a,b`** names exports whose results may differ. Mismatches on them
+are counted in `looseMismatches` rather than failing the replay. This is
+safe because a replay feeds no export result into anything downstream.
+
+When the replay changes a setting or a build, the default list is
+`get_eip`, for this reason:
+- While a thread is parked mid-block (msgwait), threaded code leaves `$eip`
+  at the block entry, but the uop tier leaves it at the instruction itself.
+- A flush also re-runs every block cold.
+- So on Heroes II, `--set=set_uop:0` returns a different `get_eip` 59 times
+  in 100 batches, and every other setting does so 3 times.
+- At a batch end both tiers are exact, and GHASH includes `get_eip` there.
+  The real `--no-uop` and `--uop-opt=0x7fdb3` runs end every batch on the
+  same EIP as the default run.
+
+`--loose=` (empty) turns the default list off. `--trail=N` prints more than
+16 crossings on a divergence.
+
+**What a failure prints:**
+- A setting that changes something the host sees fails at that crossing. It
+  prints the last 16 crossings, with the `S` setter calls among them.
+- A setting that changes only guest memory fails at GHASH. With
+  `--replay-page-hashes`, it also names the differing hashed pages.
+
+**`--cross-build`** accepts a log recorded with another build. The two builds
+must map 1:1:
+
+- equal imports, apart from the memory's shared flag;
+- equal exports, name for name and type for type, in order;
+- every global equal in type, mutability and init.
+
+A moved region base changes an init and is refused. An arm that adds a global
+or an export has to be recorded on its own build.
+
+Validated on 2026-11-29, against a Heroes II log recorded at the defaults
+(batches 2030:2130). Evidence: `scratch/runs/20261129-branch-pred/settings/`.
+- These replays all pass with the recorded GHASH:
+  - `set_uop_opt` at `0`, `0x7fdb3`, `0x7fdb7` and `0x4007fdb3` (R3c);
+  - `set_fpu_direct:0`;
+  - `set_uop:0`.
+- They pass on node, d8, sm and jsc.
+- A build with `$eval_cc`'s Z and NZ arms swapped fails under
+  `--cross-build` at event 47 (`svc_flush` returned a different value),
+  with the trail.
+
+`test/test-wasm-replay-settings.js` covers all of this on a small module:
+- a setting that changes only private memory passes;
+- a setting that changes a crossing fails with the trail;
+- a setting that changes only guest memory fails on GHASH;
+- a log without GHASH is refused.
 
 ## Not covered
 

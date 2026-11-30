@@ -7,7 +7,11 @@
 //     thread spawn    --------->  [MEM diff] ; INST n ; instantiate ; [absorb]
 //     batch FROM      --------->  SNAP (memory pages + every instance's globals)
 //     batch loop      --------->  MARK batch n
-//     batch TO / exit --------->  MEM diff ; HASH(memory) ; END
+//     batch TO / exit --------->  MEM diff ; HASH(memory) ; [GHASH] ; END
+//   opts.guest = { exclude: [[lo, hi)..], globals: [idx..], getters: [name..] }
+//   adds GHASH: memory outside `exclude` (the emulator-private regions) plus
+//   each instance's getter results and global values -- the hash a replay
+//   under another setting or build is checked against (replay --hash=guest).
 //   The log is engine-neutral: tools/wasm-replay.js replays it under node,
 //   d8, sm, jsc (replay-core.js) or a wasm2c build (replay-host.c), asserting
 //   every import's arguments and every export's results along the way.
@@ -330,6 +334,31 @@ function create(opts) {
     const u32 = new Uint32Array(memory.buffer);
     const [h1, h2] = L.hashWords(u32, 0, u32.length);
     w(L.T_HASH); w(h1); w(h2);
+    if (opts.guest) {
+      const g = opts.guest;
+      const spans = L.spansOutside(mem.length, g.exclude || []);
+      const glob = (g.globals || []).map(idx => {
+        const d = sigs.globals.find(x => x.index === idx && x.mutable);
+        if (!d) throw new Error(`wasm-replay: guest global ${idx} is not a mutable global`);
+        return d;
+      });
+      const getters = (g.getters || []).map(nm => ({ nm, id: sigs.exports.findIndex(e => e.kind === 'func' && e.name === nm) }))
+        .filter(x => x.id >= 0 && sigs.exports[x.id].params.length === 0 && sigs.exports[x.id].results.length === 1 &&
+          sigs.exports[x.id].results[0] === 0x7f);
+      const extra = [];
+      for (const native of instances) {
+        for (const x of getters) extra.push(native[x.nm]() | 0);
+        for (const d of glob) extra.push(...L.valueWords(d.type, native['__wrg' + d.index].value));
+      }
+      const [g1, g2] = L.hashSpans(u32, spans, extra);
+      w(L.T_GHASH); w(spans.length / 2);
+      for (const v of spans) w(v);
+      w(glob.length); for (const d of glob) { w(d.index); w(d.type); }
+      w(getters.length); for (const x of getters) w(x.id);
+      w(g1); w(g2);
+      stats.ghash = { hash: [g1, g2], spans: spans.length / 2, hashedBytes: spans.reduce((a, v, k) => a + (k & 1 ? v : -v), 0),
+        globals: glob.map(d => d.index), getters: getters.map(x => x.nm), excludedRegions: g.names || null };
+    }
     if (opts.pageHashes) {
       // debugging aid: one hash per 4 KB page, for `replay --pages=` to
       // name the pages a replay got wrong
@@ -357,7 +386,7 @@ function create(opts) {
   const report = () => ({
     sync, syncExports, syncImports, writers: [...writers], heavy: [...heavy], diffs: stats.diffs, absorbs: stats.absorbs,
     scanMs: Math.round(stats.scanMs), memRuns: stats.memRuns, memBytes: stats.memBytes,
-    icalls: stats.icalls, xcalls: stats.xcalls, hash: stats.hash, error: stats.error,
+    icalls: stats.icalls, xcalls: stats.xcalls, hash: stats.hash, ghash: stats.ghash || null, error: stats.error,
     from, to, instances: instances.length, snapInstances: stats.snapInstances,
     snapPages: stats.snapPages, snapMs: stats.snapMs,
     importsThatWrote: Object.fromEntries(stats.writersSeen),

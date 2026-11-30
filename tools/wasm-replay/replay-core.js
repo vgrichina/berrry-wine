@@ -12,6 +12,16 @@
 //                    instance and args; nested events run; IRET's value is returned
 //     MARK        -> timestamp (window = first MARK .. last MARK)
 //     HASH        -> hash all of memory, must equal the recorded hash
+//     GHASH       -> (opts.hash 'guest') hash memory outside the private
+//                    regions + guest registers/flags/FPU, must match
+//   Settings (opts.set = [{name, value}]): right after SNAP every instance
+//   calls each setter export with its value, then (opts.flush, implied by
+//   set) test_arena_flush + uop_flush throw away all decoded and compiled
+//   code; a recorded XCALL of the same setter (a thread spawn re-applying the
+//   launch flags) is replayed with the new value. A setting is exact iff
+//   every crossing still matches and the GHASH does. opts.crossBuild: the
+//   module is another build of the same shape (the tool checked imports,
+//   exports and globals map 1:1), so the byte fingerprint is not compared.
 //   Any mismatch throws ReplayDivergence with the event index: fail fast, never
 //   resynchronise. Returns { windowMs, marks, hash, ok, counts }.
 //
@@ -28,12 +38,35 @@ var WarpReplay = (function () {
     var log = opts.log, pos = 0;
     var sigs = Sigs.parse(opts.wasm);
     if (log[0] !== L.MAGIC) throw new Error('not a WARP log');
-    if (log[1] !== L.VERSION) throw new Error('WARP version ' + log[1] + ', replayer ' + L.VERSION);
+    if (log[1] > L.VERSION || log[1] < L.MIN_VERSION) throw new Error('WARP version ' + log[1] + ', replayer ' + L.VERSION);
+    var hashMode = opts.hash || 'full';
+    if (hashMode !== 'full' && hashMode !== 'guest') throw new Error('hash mode ' + hashMode + '?');
+    var settings = opts.set || [], setBy = {};
+    // opts.loose: exports whose RESULT may differ under a setting (counted,
+    // not a divergence). Only for values the guest cannot observe: the replay
+    // feeds no export result anywhere, so a differing one changes nothing
+    // downstream. get_eip is the case: mid-block, while a thread is parked
+    // (msgwait), threaded code leaves $eip at the block entry and the uop tier
+    // at the instruction; at every batch end both are exact (GHASH has it).
+    var loose = {}, looseCounts = {};
+    (opts.loose || []).forEach(function (n) { loose[n] = true; });
+    settings.forEach(function (x) { setBy[x.name] = x.value; });
+    var flushAll = !!(opts.flush || settings.length || opts.crossBuild);
+    if ((settings.length || opts.crossBuild || opts.flush) && hashMode !== 'guest')
+      throw new Error('--set / --flush / --cross-build change emulator-private memory: use --hash=guest');
     // opts.logWasm: the module the log was recorded with, when replaying its
     // unshared twin (tools/wasm-replay.js prep); the caller checks they match
     var fpw = opts.logWasm || opts.wasm;
-    if (log[4] !== sigs.funcImports.length || log[5] !== sigs.exports.length || log[6] !== fpw.length ||
-        log[7] !== L.fnvBytes(fpw)) throw new Error('log was recorded with a different wasm module');
+    if (log[4] !== sigs.funcImports.length || log[5] !== sigs.exports.length ||
+        (!opts.crossBuild && (log[6] !== fpw.length || log[7] !== L.fnvBytes(fpw))))
+      throw new Error('log was recorded with a different wasm module');
+    var exportIdx = {};
+    sigs.exports.forEach(function (e, k) { if (e.kind === 'func') exportIdx[e.name] = k; });
+    settings.forEach(function (x) {
+      var e = sigs.exports[exportIdx[x.name]];
+      if (!e) throw new Error('--set: no export ' + x.name);
+      if (e.params.length !== 1 || e.params[0] !== 0x7f) throw new Error('--set: ' + x.name + ' is not an (i32) setter');
+    });
     var pages = log[2], maxPages = log[3];
     pos = L.HEADER_WORDS;
     var memImp = sigs.imports.filter(function (i) { return i.kind === 'memory'; })[0];
@@ -44,19 +77,21 @@ var WarpReplay = (function () {
     var f32 = new Float32Array(1), f32w = new Uint32Array(f32.buffer);
     var f64 = new Float64Array(1), f64w = new Uint32Array(f64.buffer);
     var counts = { xcalls: 0, icalls: 0, mem: 0, memBytes: 0, insts: 0 };
-    var marks = [], hashResult = null, eventIndex = 0;
+    var marks = [], hashResult = null, ghashResult = null, eventIndex = 0, inSetup = false;
     // Time inside the "run" export (the emulator proper) and, within it, time
     // spent back in the host (import callbacks, i.e. replay bookkeeping and
     // the nested crossings it pumps): pure = runMs - runImportMs.
     var timed = opts.timeExport || 'run', inRun = 0, runMs = 0, runImportMs = 0, runCalls = 0;
 
     // last 16 crossings, printed with a divergence
+    var TL = opts.trailLen > 0 ? opts.trailLen | 0 : 16;
     var trail = [], trailAt = 0;
-    function note(s) { trail[trailAt++ & 15] = s; }
+    function note(s) { trail[trailAt++ % TL] = s; }
     function fail(msg) {
       var t = [];
-      for (var i = 0; i < 16; i++) { var s = trail[(trailAt + i) & 15]; if (s) t.push(s); }
-      throw new ReplayDivergence('event ' + eventIndex + ' (word ' + pos + '): ' + msg + '\n  recent: ' + t.join('\n          '));
+      for (var i = 0; i < TL; i++) { var s = trail[(trailAt + i) % TL]; if (s) t.push(s); }
+      var lm = marks.length ? marks[marks.length - 1] : null;
+      throw new ReplayDivergence('event ' + eventIndex + ' (word ' + pos + (lm ? ', after batch ' + lm[1] : '') + '): ' + msg + '\n  recent: ' + t.join('\n          '));
     }
     function readVal(t) {
       switch (t) {
@@ -116,6 +151,7 @@ var WarpReplay = (function () {
             if (!target) fail('XCALL on unknown instance ' + xinst);
             var args = [];
             for (var a = 0; a < ex.params.length; a++) args.push(readVal(ex.params[a]));
+            if (setBy.hasOwnProperty(ex.name)) args[0] = setBy[ex.name];
             counts.xcalls++;
             if (opts.trail !== false) note('X' + xinst + ' ' + ex.name + '(' + args.join(',') + ')');
             var res, threw = false, err = null;
@@ -133,7 +169,8 @@ var WarpReplay = (function () {
             if (t2 !== L.T_XRET) fail('export ' + ex.name + ' returned but the recording has tag ' + t2);
             if (ex.results.length === 1) {
               var want = readVal(ex.results[0]);
-              if (!same(ex.results[0], res, want)) fail('export ' + ex.name + ' returned ' + show(ex.results[0], res) + ', recorded ' + show(ex.results[0], want));
+              if (!same(ex.results[0], res, want) && loose[ex.name]) looseCounts[ex.name] = (looseCounts[ex.name] || 0) + 1;
+              else if (!same(ex.results[0], res, want)) fail('export ' + ex.name + ' returned ' + show(ex.results[0], res) + ', recorded ' + show(ex.results[0], want));
             } else if (ex.results.length > 1) {
               for (var k = 0; k < ex.results.length; k++) {
                 var wk = readVal(ex.results[k]);
@@ -143,10 +180,11 @@ var WarpReplay = (function () {
             break;
           }
           case L.T_INST: { var want2 = log[pos++]; if (want2 !== instances.length) fail('INST ' + want2 + ' out of order'); instantiate(); break; }
-          case L.T_SNAP: snap(); break;
+          case L.T_SNAP: snap(); applySettings(); break;
           case L.T_MARK: { var kind = log[pos++], value = log[pos++]; marks.push([kind, value, now()]); break; }
           case L.T_HASH: {
             var h1 = log[pos++], h2 = log[pos++];
+            if (hashMode === 'guest') { hashResult = { recorded: [h1, h2], skipped: true }; break; }
             var got = L.hashWords(u32, 0, u32.length);
             hashResult = { recorded: [h1, h2], replayed: got, ok: got[0] === h1 && got[1] === h2 };
             if (!hashResult.ok && opts.pages) {
@@ -161,6 +199,41 @@ var WarpReplay = (function () {
             }
             if (!hashResult.ok) fail('memory hash ' + got[0].toString(16) + '/' + got[1].toString(16) +
               ' != recorded ' + h1.toString(16) + '/' + h2.toString(16));
+            break;
+          }
+          case L.T_GHASH: {
+            var ns = log[pos++], spans = [];
+            for (var sp = 0; sp < ns * 2; sp++) spans.push(log[pos++]);
+            var ng = log[pos++], gl = [];
+            for (var gi = 0; gi < ng; gi++) { gl.push([log[pos], log[pos + 1]]); pos += 2; }
+            var nget = log[pos++], getters = [];
+            for (var ge = 0; ge < nget; ge++) getters.push(sigs.exports[log[pos++]].name);
+            var g1 = log[pos++], g2 = log[pos++];
+            if (hashMode !== 'guest') break;
+            var extra = [];
+            for (var ii = 0; ii < instances.length; ii++) {
+              for (var gk = 0; gk < getters.length; gk++) extra.push(instances[ii][getters[gk]]() | 0);
+              for (var gv = 0; gv < gl.length; gv++) {
+                var wv = L.valueWords(gl[gv][1], instances[ii]['__wrg' + gl[gv][0]].value);
+                for (var q = 0; q < wv.length; q++) extra.push(wv[q]);
+              }
+            }
+            var gg = L.hashSpans(u32, spans, extra);
+            ghashResult = { recorded: [g1, g2], replayed: gg, ok: gg[0] === g1 && gg[1] === g2, spans: ns, getters: getters };
+            if (!ghashResult.ok) {
+              var why = '';
+              if (opts.pages) {
+                // name the differing hashed pages (the recorder's --replay-page-hashes)
+                var PW3 = L.PAGE / 4, badg = [];
+                for (var sp2 = 0; sp2 < spans.length; sp2 += 2)
+                  for (var pa = spans[sp2] >>> 12; pa < (spans[sp2 + 1] + 4095) >>> 12; pa++)
+                    if (L.hashWords(u32, pa * PW3, pa * PW3 + PW3)[0] !== opts.pages[pa]) badg.push('0x' + (pa * L.PAGE).toString(16));
+                why = ' (' + badg.length + ' hashed pages differ: ' + badg.slice(0, 40).join(' ') + ')';
+                if (opts.onBadPages) opts.onBadPages(badg, u8);
+              }
+              fail('guest-state hash ' + gg[0].toString(16) + '/' + gg[1].toString(16) + ' != recorded ' +
+                g1.toString(16) + '/' + g2.toString(16) + why);
+            }
             break;
           }
           case L.T_IRET: case L.T_ITHROW:
@@ -182,6 +255,7 @@ var WarpReplay = (function () {
     function onImport(id, inst, imp, args) {
       eventIndex++;
       var tag = log[pos++];
+      if (inSetup) fail('setting/flush export called import ' + imp.name + ' after SNAP; it cannot be replayed');
       if (tag !== L.T_ICALL) fail('wasm called import ' + imp.name + ' (instance ' + inst + '), recording has tag ' + tag);
       var rid = log[pos++], rinst = log[pos++];
       if (rid !== id || rinst !== inst) fail('wasm called import ' + imp.name + ' on instance ' + inst + ', recording has ' +
@@ -202,6 +276,20 @@ var WarpReplay = (function () {
       return undefined;
     }
 
+    // --set= then the flush, on every instance (after the globals are back)
+    function applySettings() {
+      if (!flushAll) return;
+      inSetup = true;
+      for (var i = 0; i < instances.length; i++) {
+        for (var k = 0; k < settings.length; k++) {
+          note('S' + i + ' ' + settings[k].name + '(' + settings[k].value + ')');
+          instances[i][settings[k].name](settings[k].value);
+        }
+        if (instances[i].test_arena_flush) instances[i].test_arena_flush();
+        if (instances[i].uop_flush) instances[i].uop_flush();
+      }
+      inSetup = false;
+    }
     function snap() {
       var nInst = log[pos++], nGl = log[pos++];
       while (instances.length < nInst) instantiate();
@@ -229,10 +317,12 @@ var WarpReplay = (function () {
     var t0 = now();
     pump(false);
     var t1 = now();
+    if (hashMode === 'guest' && !ghashResult) throw new ReplayDivergence('--hash=guest: the log has no GHASH (a v1 log, or recorded with --replay-no-guest-hash); re-record it');
+    if (hashMode === 'guest') hashResult = ghashResult;
     var windowMs = marks.length >= 2 ? marks[marks.length - 1][2] - marks[0][2] : t1 - t0;
     return { ok: !!(hashResult && hashResult.ok), hash: hashResult, windowMs: windowMs, totalMs: t1 - t0,
       marks: marks.length, firstMark: marks.length ? marks[0][1] : null, lastMark: marks.length ? marks[marks.length - 1][1] : null,
-      counts: counts, runMs: runMs, runImportMs: runImportMs, pureMs: runMs - runImportMs, runCalls: runCalls };
+      counts: counts, hashMode: hashMode, looseMismatches: looseCounts, settings: settings, flushed: flushAll, runMs: runMs, runImportMs: runImportMs, pureMs: runMs - runImportMs, runCalls: runCalls };
   }
   return { run: run, ReplayDivergence: ReplayDivergence };
 })();

@@ -62,7 +62,7 @@ var WasmSigs = (function () {
       } else if (id === 6) {
         var n6 = u32();
         for (var g = 0; g < n6; g++) {
-          var gt = bytes[p++], gm = bytes[p++];
+          var gt = bytes[p++], gm = bytes[p++], i0 = p;
           // constant expression: skip to its `end` (0x0b), honouring immediates
           for (;;) {
             var op = bytes[p++];
@@ -74,7 +74,12 @@ var WasmSigs = (function () {
             else if (op === 0xfd) { u32(); p += 16; }
             else throw new Error('wasm-sigs: unsupported init op 0x' + op.toString(16));
           }
-          globals.push({ type: gt, mutable: gm === 1, index: importGlobalCount + g });
+          // init: the constant expression's bytes, as a hex string, so two
+          // builds can be compared global for global (a moved region base
+          // shows up here)
+          var ih = '';
+          for (var ib = i0; ib < p; ib++) ih += (bytes[ib] < 16 ? '0' : '') + bytes[ib].toString(16);
+          globals.push({ type: gt, mutable: gm === 1, index: importGlobalCount + g, init: ih });
         }
       } else if (id === 7) {
         var n7 = u32();

@@ -5363,6 +5363,15 @@ async function main() {
     // tools/wasm-replay/gexport.js module via --wasm=)
     from: +(getArg('replay-window', '0:0').split(':')[0]) || 0,
     to: +(getArg('replay-window', '0:0').split(':')[1]) || 0,
+    // the GHASH that `replay --hash=guest` checks (--set= / --cross-build
+    // replays): memory minus the emulator-private regions of THIS build's
+    // layout (--replay-facts=its watx-facts.json, default build/'s), plus
+    // guest registers, flags and FPU state (tools/wasm-replay/guest-state.js)
+    guest: hasFlag('replay-no-guest-hash') ? null : require('../tools/wasm-replay/guest-state.js').guestOpts({
+      facts: getArg('replay-facts', path.join(__dirname, '..', 'build', 'watx-facts.json')),
+      regionMap: RegionMap,
+      privateNames: getArg('replay-guest-private', null) ? getArg('replay-guest-private', null).split(',') : null,
+    }),
   }) : null;
   if (replayRecorder) {
     if (cliObservation || WORKER_THREADS) throw new Error('--replay-record needs the cooperative (non --threads) path');

@@ -1026,6 +1026,10 @@
   ;; DEBUG EXPORTS
   ;; ============================================================
   (func (export "get_eip") (result i32) (global.get $eip))
+  ;; EFLAGS as pushfd would push it, from the lazy flag state. Read-only. The
+  ;; replay guest-state hash (tools/wasm-replay/guest-state.js) uses it so two
+  ;; runs whose lazy encodings differ but whose flags agree compare equal.
+  (func (export "get_eflags") (result i32) (call $build_eflags))
   (func (export "get_dbg_prev_eip") (result i32) (global.get $dbg_prev_eip))
   ;; The block before that one. When a thread jumps into blank memory, prev_eip
   ;; is already inside the blank memory — the useful address is the block that
