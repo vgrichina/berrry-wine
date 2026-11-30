@@ -7751,6 +7751,16 @@
       (i32.store (global.get $reg_base) (i32.const 0x80070057))
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
       (return)))
+    ;; GetPalette documents DDERR_INVALIDPARAMS. Validate all four output
+    ;; bytes before AddRef or fallback allocation; gs32 handles mapped split
+    ;; pages without requiring contiguous physical backing.
+    (if (i32.or
+          (i32.or (i32.eqz (local.get $arg1)) (i32.gt_u (local.get $arg1) (i32.const -4)))
+          (i32.or (i32.eqz (call $guest_addr_mapped (local.get $arg1)))
+            (i32.eqz (call $guest_addr_mapped (i32.add (local.get $arg1) (i32.const 3)))))) (then
+      (i32.store (global.get $reg_base) (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
     (local.set $obj_guest (call $dx_surf_pal_object (call $dx_from_this (local.get $arg0))))
     (if (local.get $obj_guest) (then
       (store.field DxObject refcount (call $dx_from_this (local.get $obj_guest))
