@@ -6,6 +6,28 @@ what `tools/disasm_fn.js` prints for the file on disk.
 
 ## Ordinary Barracks construction and Clubman production verified (2026-11-30)
 
+Later frontier attempt correction: the original
+`scratch/runs/20261130-aoe1-clubman-frontier` and its
+`20261130-aoe1-frontier-live-adopt` continuation do **not** establish trained
+Clubman selection or exploration. Personally inspected full frames 15, 17–22:
+Barracks 350/350 and food debit 300 -> 250 are visible, but training still
+reads 17% in 18–19, and 20–22 have an empty selection panel. Their filenames
+(`19-trained`, `20-clubman-selected`, `22-north-destination`) overstate the
+evidence. The earlier completed Barracks-training run described below remains
+separate evidence.
+
+The adoption in `scratch/runs/20261130-aoe1-frontier-onward` verified the exact
+original five live processes, absent prior workers, unchanged pins and replies
+1–13 before contact. Its first new request (14) incorrectly sent
+`{action:'cmd', command:'tick-ms:50'}`. The control protocol rejected that
+format; use the existing string `tick-ms:50` or `{cmd:'tick-ms:50'}` when a
+future scope is explicitly authorized. The driver closed on this operator
+error before the requested advance, selection or capture. No emulator defect
+was established, no exploration was achieved, and no new runtime was started.
+Runtime exit/close 0 with both EOFs, release 0, driver/supervisor 1, no leaks,
+all five PIDs absent and original TMP removed are retained. The closed scope
+was never contacted again. Prior worker exits 143 retain unknown senders.
+
 One fresh original `aoe1` Homelands process in
 `scratch/runs/20261130-aoe1-barracks-training`: select the initial villager at
 (340,220), basic Build (130,405), then hover (175,405). The enabled tooltip
