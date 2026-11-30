@@ -4,6 +4,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { compileSrcWasm } = require('./compile-src');
 const { createHostImports } = require('../lib/host-imports');
 
@@ -14,7 +15,35 @@ const { createHostImports } = require('../lib/host-imports');
 const fields = ['saved_cf', 'mm_callback_depth', 'mm_timer_resume_yield',
   'wave_callback_saved', 'wait_handle', 'wait_handles_ptr', 'wait_all',
   'wait_timeout', 'wait_stack_bytes'];
+const glFields = ['gl_immediate_mode', 'gl_current_context', 'gl_immediate_floats',
+  'gl_immediate_has_source', 'gl_stream_used_bytes', 'gl_stream_command_count',
+  'gl_wat_stat_calls', 'gl_wat_stat_spans', 'gl_wat_stat_vertices', 'gl_wat_stat_flushes',
+  'gl_color_r', 'gl_color_g', 'gl_color_b', 'gl_color_a', 'gl_object_lock_depth'];
+const dispatchFields = ['api_calls', 'spin_dispatch_seq', 'spin_nonpoll_seq',
+  'current_thunk_eip', 'apc_alert_sleep', 'wait_alertable', 'rsrc_api_scope',
+  'api_handler_depth', 'handler_set_eip', 'steps'];
 const extraWat = `
+  ${[...glFields, ...dispatchFields].map(n => `(func (export "probe_${n}")
+    (result ${n.startsWith('gl_wat_stat_') ? 'i64' : n.startsWith('gl_color_') ? 'f32' : 'i32'})
+    (global.get $${n}))`).join('\n')}
+  (func (export "test_gl_arm")
+    (global.set $gl_current_context (i32.const 1))
+    (global.set $gl_immediate_mode (i32.const 4))
+    (drop (call $gl_list_context)))
+  (func (export "test_meta") (param $i i32) (result i32)
+    (call $thunk_metadata_addr (local.get $i)))
+  (func (export "test_gl_dispatch") (param $i i32) (result i32)
+    (call $gl_imm_dispatch (local.get $i)))
+  (func (export "test_outer_dispatch") (param $i i32)
+    (call $win32_dispatch (local.get $i)))
+  (func (export "test_finish") (call $mm_callback_finish))
+  (func (export "test_thread_begin") (result i32)
+    (local $thunk i32)
+    (local.set $thunk (call $com_cont_thunk (i32.const 0xCACA003B)))
+    (i32.store offset=8 (global.get $MM_TIMER_THREAD) (local.get $thunk))
+    (i32.store offset=12 (global.get $MM_TIMER_THREAD) (i32.const 0))
+    (call $mm_timer_thread_step)
+    (local.get $thunk))
   ${fields.map(n => `(func (export "test_${n}") (result i32) (global.get $${n}))`).join('\n')}
   (func (export "test_context") (result i64) (call $invocation_current))
   (func (export "test_audio_yield_flag") (result i32)
@@ -68,6 +97,23 @@ const extraWat = `
     return p;
   };
   const stack = alloc(8192) + 4096, msg = alloc(32), count = alloc(4);
+  // Keep the fast path eligible, rather than letting no-context/no-Begin hide
+  // a CACA routing error. Poison the id word with a real routable setter:
+  // continuation metadata has no meaningful GL id and must ignore this word.
+  e.test_gl_arm();
+  const glSnapshot = () => glFields.map(n => e['probe_' + n]());
+  const snapshot = () => ({
+    memory: createHash('sha256').update(new Uint8Array(memory.buffer)).digest('hex'),
+    gl: glSnapshot(), dispatch: dispatchFields.map(n => e['probe_' + n]()),
+    context: e.test_context(), cpu: cpu(),
+    wait: fields.map(n => e['test_' + n]())
+  });
+  const meta = e.test_meta(0), md = new DataView(memory.buffer);
+  const savedMeta = md.getBigUint64(meta, true);
+  const colorId = require('../src/api_table.json').find(a => a.name === 'glColor4f').id;
+  e.set_esp(stack); write(stack, 0);
+  [0.125, 0.25, 0.5, 0.75].forEach((v, i) =>
+    md.setFloat32(e.guest_to_wasm(stack + 4 + i * 4), v, true));
   // A real interrupted callee frame: PUSH EBP; MOV EBP,ESP; STC; MOV EAX,-1;
   // INC EAX; JMP body. INC keeps carry lazily in saved_cf. Its epilogue will
   // still have to find the original saved EBP and return address after delivery.
@@ -90,6 +136,30 @@ const extraWat = `
     'flag_op', 'flag_a', 'flag_b', 'flag_res', 'flag_sign_shift'];
   const cpu = () => Object.fromEntries(names.map(n => [n, e['get_' + n]() >>> 0])
     .concat([['saved_cf', e.test_saved_cf() >>> 0]]));
+  md.setUint32(meta, 1, true); md.setUint32(meta + 4, colorId, true);
+  const calls = e.probe_gl_wat_stat_calls();
+  assert.equal(e.test_gl_dispatch(0), 1, 'positive control actually takes the GL fast path');
+  assert.equal(e.probe_gl_wat_stat_calls(), calls + 1n);
+  assert.deepEqual(['r', 'g', 'b', 'a'].map(c => e['probe_gl_color_' + c]()),
+    [0.125, 0.25, 0.5, 0.75], 'positive control changes current GL color');
+  assert.equal(e.get_esp(), stack + 20, 'positive GL stdcall cleanup');
+  // A has not executed RET 20, so its ESP is invalid. B must reject while
+  // this cooperative frame is live; B is otherwise a legal timer-loop entry.
+  e.set_esp(stack); e.test_timer(callback, 1);
+  assert.equal(e.fire_mm_timer(), 1);
+  const callbackEsp = e.get_esp();
+  for (const continuation of [0xcaca000a, 0xcaca003b]) {
+    md.setUint32(meta, continuation, true);
+    const before = snapshot();
+    assert.equal(e.test_gl_dispatch(0), 0, 'CACA declines despite eligible GL id');
+    assert.deepEqual(snapshot(), before, 'GL decline changes no memory, CPU, context or watched globals');
+    assert.throws(() => e.test_outer_dispatch(0), WebAssembly.RuntimeError,
+      'unauthenticated continuation still reaches callback preflight');
+    assert.deepEqual(snapshot(), before, 'preflight rejection has no dispatch or GL effects');
+  }
+  md.setBigUint64(meta, savedMeta, true);
+  e.set_esp(callbackEsp + 24); e.test_finish();
+  const armedGl = glSnapshot();
   const words = (p, n) => Array.from({ length: n }, (_, i) => read(p + i * 4));
   const stopAt = (pc, halt = 5) => {
     e.set_bp(pc); e.test_bp_reset(); e.run(1000);
@@ -152,6 +222,7 @@ const extraWat = `
     assert.equal(restored[4], before.eip); assert.equal(restored[5], before.esp);
     assert.deepEqual(cpu(), before, 'all registers and lazy flags restored');
     assert.equal(e.test_context(), parent, 'parent invocation restored');
+    assert.deepEqual(glSnapshot(), armedGl, 'real callback RET/continuation has no GL effects');
   };
 
   for (const route of ['timer', 'timer-wait', 'dispatch', 'nested-timer', 'nested-wave']) {
@@ -225,6 +296,20 @@ const extraWat = `
   assert.equal(e.fire_mm_timer(), 0); drain([1, 5]);
   assert.deepEqual(cpu(), idle); assert.equal(e.test_context(), parent);
   assert.deepEqual(words(idle.esp, 2), frame); assert.equal(e.test_mm_callback_depth(), 0);
+  e.callback_feed_close(); e.clear_yield(); e.set_esp(stack);
+  e.test_timer(callback, 1);
+  const threadParent = e.test_context(), oldCount = read(count);
+  const threadThunk = e.test_thread_begin() >>> 0;
+  assert.equal(e.get_eip() >>> 0, callback);
+  assert.deepEqual(words(e.get_esp(), 6), [threadThunk, 7, 0, 123, 0, 0]);
+  e.set_yield_state(0, 0); stopAt(threadThunk); // Actual callback body and RET 20.
+  assert.equal(read(count), oldCount + 1); assert.equal(e.get_esp(), stack);
+  e.run(1000); // Actual CACA003B dispatch, then idle with the one-shot retired.
+  assert.equal(e.get_eip() >>> 0, threadThunk);
+  assert.equal(e.get_last_run_halt(), 3); assert.equal(e.get_esp(), stack);
+  assert.equal(e.test_context(), threadParent, 'dedicated timer keeps its thread invocation');
+  assert.equal(e.test_mm_callback_depth(), 0);
+  assert.deepEqual(glSnapshot(), armedGl, 'CACA003B return has no GL effects');
   assert.deepEqual(exits, []);
   console.log('PASS multimedia context: native entry/RET/restoration, lazy carry, nested DispatchMessage, interrupted stack, audio wait and no-due cancellation');
 })().catch(error => { console.error(error.stack || error); process.exitCode = 1; });

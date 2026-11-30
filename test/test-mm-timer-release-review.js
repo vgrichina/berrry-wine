@@ -9,6 +9,12 @@ const Module = require('node:module');
 const assert = require('node:assert/strict');
 const filename = require.resolve('./test-mm-timer-ownership.js');
 let fixture = fs.readFileSync(filename, 'utf8').split('// Baseline is a concrete')[0];
+// This is an isolated source-slice module with synthetic addresses and global
+// read/write exports, not the include-only runtime protected by compileClosure.
+// Compile it directly like the other isolated WAT fixtures; the full runtime
+// callback/context test exercises the protected runtime entry wrappers.
+fixture = fixture.replace("const {compileClosure} = require('../tools/watx-closure');",
+  "const {compile} = require('../tools/watx'); const compileClosure = c => compile(c.source, c.vfs, {mode:'production', standardWat:true, runtimeBuiltins:false, tailCalls:false, strictDeclarations:true});");
 const additions = `
 const alu = read('src/05-alu.wat');
 for (const n of ['th_ret_imm','th_ret_guard16','cs_pop']) bodies.push(form(alu, '(func $'+n));
@@ -25,8 +31,16 @@ bodies.push('(export "ret20" (func $th_ret_imm))');
 bodies.push('(export "fullDispatch" (func $win32_dispatch))');
 bodies.push('(global $event_calls (mut i32) (i32.const 0)) (export "event_calls" (global $event_calls))');
 bodies.push('(func $branch_end) (func $host_log_i32 (param i32))');
+bodies.push('(func $thread_return_record (param i32 i32 i32))');
+bodies.push('(func $null_transfer_record (param i32 i32 i32 i32 i32 i32 i32))');
+bodies.push('(func $pending_pop (param i32 i32) (unreachable))');
 bodies.push('(defmacro (thunk-contains $target) (i32.and (i32.ge_u $target (i32.const 0x500000)) (i32.lt_u $target (i32.const 0x500200))))');
 bodies.push('(func $thunk_patch_changed (param i32) (result i32) (i32.const 0))');
+bodies.push('(func $gl_imm_dispatch (param i32) (result i32) (i32.const 0))');
+bodies.push('(func $writer_invalidate (param i32) (unreachable))');
+bodies.push('(func $api_stdcall_stack_bytes (param i32) (result i32) (i32.const -1))');
+bodies.push('(func $pending_dispatch_io_retry (param i32 i32 i32 i32 i32))');
+bodies.push('(func $pending_dispatch_callback (param i32 i32 i32))');
 bodies.push('(func $dx_sync_thread_vtables_if_needed) (func $edge_hist_record (param i32 i32))');
 bodies.push('(func $spin_is_clock_read (param i32) (result i32) (i32.const 0))');
 bodies.push('(func $pop_rsrc_ctx) (func $rsrc_release_api_pins) (func $dll_unload_yield (param i32 i32 i32))');
