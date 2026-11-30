@@ -9,6 +9,8 @@
 //   FAIL (first difference) / ERROR per row.
 //   Rows with heavy:true are gameplay routes (minutes of CPU each); run them
 //   on the bench box, not a laptop (--heavy includes them, default skips).
+//   They save with B+ (slide to the first quiet batch): a gameplay route holds
+//   buttons and the hold timer is a wall-clock refusal.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -81,7 +83,7 @@ for (const r of rows) {
   const runArgs = [`--app=${r.app}`, ...(r.args || []), ...(r.input && r.input.length ? [`--input=${r.input.join(',')}`] : [])];
   const t0 = Date.now();
   const p = spawnSync(process.execPath, [path.join(__dirname, 'snapshot-verify.js'), `--out=${dir}`,
-    `--at=${r.at}`, `--k=${r.k}`, '--xlog', `--timeout=${arg('timeout', '1800')}`, '--', ...runArgs],
+    `--at=${r.at}`, `--k=${r.k}`, '--xlog', ...(r.heavy ? ['--slide'] : []), `--timeout=${arg('timeout', '1800')}`, '--', ...runArgs],
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
   let v = {};
   try { v = JSON.parse(fs.readFileSync(path.join(dir, 'verdict.json'), 'utf8')); } catch (_) { v = { status: 'ERROR', reason: (p.stderr || p.stdout || '').slice(-400) }; }
