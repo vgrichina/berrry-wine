@@ -447,3 +447,72 @@ Recovery and exact identities/hashes are in `recovery.json`, `pins-before.json`,
 `postflight.json`, `closure.json`, `REPORT.md`, and last-published `result.json`.
 No guest-state writes, cheats, workers, Python, Wine, SHM, boxes or deployment;
 box ID/expiry/stop receipt are null, state `NOT_CREATED`.
+
+## Bounded requests; exact £460 carousel debit (2026-12-01)
+
+`scratch/runs/20261201-rct-bounded-access-operation/` corrects both helper
+defects above before one fresh native original. Publication now computes one
+immutable 75-second expiry, shared by driver and caller. The channel rejects
+aggregate explicit advances above 32 per complete request, including the
+independent UP advance: a click uses 8 movement + 8 held + 16 release batches;
+a key uses 8 held + 16 release batches. Disposable fixtures refused 32+32=64
+before creating any publication files, checked duplicate claim/reply rejection,
+and checked identical deadline/publication/claim records. All 46 live requests
+replied, shared matching expiries and stayed within aggregate 32; 11 independent
+physical-UP acknowledgments occurred.
+
+The exact saved caller was fixture-tested through extensionless `ready` JSON
+parsing, publication/ACK, capture and diagnostics, terminal refusal and cleanup.
+The saved driver also proved independent finite release during parent stalls.
+An initial fixture caught a helper-path error; it was corrected and the final
+caller passed before the original. Relative launcher invocation was refused
+before spawn; the corrected absolute invocation passed harmless-exit and
+injected-first-spawn-failure cleanup fixtures. Fixture/live directories were
+disjoint and the live namespace pristine before spawn. The final awaited
+production parser/handler/evaluator validator covered exact startup, every
+intended diagnostic export, real `renderer.canvas`, PNG encoding and schema;
+the same validator checked every live command and request. Unchanged passing
+prior fixture receipts were retained by exact path/hash.
+
+All 16 complete 640×480 captures were personally inspected; eight selected
+checkpoints remain. Ordinary title/scenario/objective controls reached Forest
+Frontiers. New Rides `(410,15)` → Gentle `(58,65)` → carousel `(188,138)` →
+Build `(377,369)` identified Merry-Go-Round with approximate cost £460. The
+fresh clear-ground preview at `(320,170)` showed **£10,000.00**. Clicking there
+built the solid carousel/platform, with independent UP acknowledged at batch
+1312. After pointer withdrawal to `(180,40)`, direct state showed mouse mask
+zero and no held physical keys; `11-carousel-built.png` shows **£9,540.00**.
+This interval's exact **£460** difference matches the selection quote; it is
+distinct from the earlier run's £541.10 interval. The solid carousel remained
+at batch 1504, **192 batches later**, with £9,540 unchanged.
+
+Entrance-tool attempts `(44,409)` and nearby terrain/path clicks did not produce
+a visible entrance building or further debit. Their exact UI selection/placement
+effect was not established. **Entrance, exit, connected ride paths, ordinary
+Open status, identified queue/rider, ride movement and later durable use remain
+unproved.** The short later construction capture does not establish operation.
+
+Supervisor SIGTERM at **02:30:07.484Z**, sender **unknown**, closed this scope
+after **176.633 seconds** inside its immutable 20-minute envelope including
+closure. The launcher also recorded SIGTERM. Subsequent requests were refused
+locally before publication; no stale endpoint contact, restart, adoption,
+extension, second original or signal-sender investigation occurred. Runtime
+exited 0 with both EOFs; release ended SIGTERM, driver/supervisor/actual outer
+tool wait exited 1, watcher exited 0, and supervisor reported `leaked:false`.
+All six original PIDs and all 64 recorded runtime/client/fixture PIDs were
+absent; `/tmp/rctbound-4192046` was removed. Graceful requested quit was not
+completed.
+
+Only accepted existing `scratch/runs/20261130-directdraw-caps-output/baseline.wasm`,
+SHA-256 `855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`,
+published provenance `6a22dc4d449`, ran with `--no-build`. Current source
+diverges; frozen rejected GetCaps WIP was not fixed, built, tested, executed,
+committed or continued. The absolute Node v24.18.1 path/hash above was used
+throughout; mismatch refusal preceded spawn. Memory was fixed 512 MiB,
+200,000-block batches, 200 ms/batch, repaint every batch. Input/media pins and
+98 observed pinned CommonJS loads matched after closure. Recovery and exact
+identities are in `recovery.json`, `pins-before.json`, `closure.json`,
+`request-audit.json`, `capture-review.json`, `REPORT.md` and last-published
+`result.json`. No acquisition, media copies, guest-state writes, seeded saves,
+workers, Python, Wine, SHM, RAM gate, boxes or deployment; box ID/expiry/stop
+receipt are null, state `NOT_CREATED`.
