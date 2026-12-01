@@ -22,6 +22,7 @@
 //              the diff: a new "unclassified" line is what the gate exists to
 //              stop), auto-classifying names a part lists in `claims`.
 //   --stats    print the class counts.
+//   The build runs it inside the wat-js-constants step (one node process).
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -76,6 +77,7 @@ function partIds(files) {
   return ids;
 }
 
+function run(argv = []) {
 const files = closure(path.join(ROOT, 'test/run.js'));
 const scanned = files.filter(f => f.startsWith('lib/') || f === 'test/run.js');
 const found = census(scanned);
@@ -84,7 +86,7 @@ const claimOwner = new Map();
 for (const [id, claims] of ids) for (const c of claims) claimOwner.set(c, id);
 const list = fs.existsSync(LIST) ? JSON.parse(fs.readFileSync(LIST, 'utf8')) : { holders: {} };
 
-if (process.argv.includes('--write')) {
+if (argv.includes('--write')) {
   const next = {};
   for (const k of [...found].sort()) {
     const name = k.split('#')[1];
@@ -104,12 +106,14 @@ const counts = {};
 for (const cls of Object.values(list.holders)) counts[cls] = (counts[cls] || 0) + 1;
 if (list.maxUnclassified !== undefined && (counts.unclassified || 0) > list.maxUnclassified)
   errors.push(`unclassified holders ${counts.unclassified} > ratchet ${list.maxUnclassified}`);
-if (process.argv.includes('--stats') || errors.length) {
+if (argv.includes('--stats') || errors.length) {
   console.log(`snapshot coverage: ${found.size} holders in ${scanned.length} files; ` +
     Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([c, n]) => `${c} ${n}`).join(', '));
 }
-if (errors.length) {
-  for (const e of errors.slice(0, 40)) console.error('FAIL ' + e);
-  if (errors.length > 40) console.error(`... ${errors.length - 40} more`);
-  process.exit(1);
+for (const e of errors.slice(0, 40)) console.error('FAIL ' + e);
+if (errors.length > 40) console.error(`... ${errors.length - 40} more`);
+return { errors, holders: found.size, counts };
 }
+
+module.exports = { run };
+if (require.main === module && run(process.argv).errors.length) process.exit(1);

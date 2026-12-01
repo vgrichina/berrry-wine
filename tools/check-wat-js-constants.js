@@ -216,5 +216,10 @@ assert(shellPrefix, 'cannot find the loopback segment address in lib/browser-she
 assert.strictEqual(shellPrefix[1], seatOctets.join('.'),
   'lib/browser-shell.js loopback seats must use the same prefix as the lobby');
 
+// Host JS state <-> snapshot parts (tools/check-snapshot-coverage.js), run
+// here so the build does not pay another node process.
+const snapshotCoverage = require('./check-snapshot-coverage').run();
+if (snapshotCoverage.errors.length) process.exit(1);
+
 console.log(`check-wat-js-constants: OK (${dxSlots} DX slots, ${gpuWords.length} GPU opcodes, ` +
-  `vlan room ${seatOctets.join('.')}.0/24)`);
+  `vlan room ${seatOctets.join('.')}.0/24; snapshot coverage ${snapshotCoverage.holders} host state holders)`);

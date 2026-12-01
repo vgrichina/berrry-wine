@@ -140,6 +140,10 @@ step region-shake -- node tools/region-alloc.js --shake-all
 # Constants copied across the WAT/JS boundary form an ABI even though both
 # languages compile independently. Check the guest base, fixed-table bases and
 # strides, Win16 module ids, process-handle tag, and GPU opcode word counts.
+# The same process runs the snapshot coverage census (docs/snapshot.md): every
+# host state holder the CLI host loads is saved by a snapshot part or
+# classified (wiring, derived, transient); a new Map/Set/ctx field fails until
+# it is classified, and the pre-gate "unclassified" inventory may only shrink.
 step wat-js-constants -- node tools/check-wat-js-constants.js
 # A test that is not named in a run-all tier never executes. Keep suite
 # membership complete as a cheap build gate, before spending time compiling.
@@ -198,11 +202,6 @@ step silent-stubs -- node tools/check-silent-stubs.js
 # reads the destination before the batch is submitted and sees what was there
 # before. Warcraft III's whole scene drew untextured for exactly this reason.
 step gl-barriers -- node tools/check-gl-barriers.js
-# Snapshot coverage (docs/snapshot.md): every host state holder the CLI host
-# loads is either saved by a snapshot part or classified (wiring, derived,
-# transient). A new Map/Set/ctx field fails here until it is classified; the
-# pre-gate "unclassified" inventory is a ratchet that may only shrink.
-step snapshot-coverage -- node tools/check-snapshot-coverage.js
 # Adding a host import to 01-header.wat without regenerating the signature table
 # does not break the build or the normal page — it breaks WORKER mode only, and
 # it breaks it QUIETLY: the worker's broker builds its import object from this
