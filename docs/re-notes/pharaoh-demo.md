@@ -89,3 +89,92 @@ block get built, and huts fill (Pop 50 after 60 s). The earlier report that it
 built nothing came from a probe pressing (659,283), which is not the Roads
 button at 800x600. With that point neither the CLI nor the browser shows a
 preview. Evidence: `scratch/runs/20261011T1225Z-pharaoh-drag-800-w4`.
+
+## Nubt: ordinary Well enables housing development (2026-12-01)
+
+One fresh **Play Demo → Predynastic Period → default name → Nubt** original,
+800×600 guest coordinates. Full captures personally reviewed in
+`scratch/runs/20261201-pharaoh-water-service/`; selected captures and exact
+inputs, receipts, hashes and recovery instructions are retained there. No save
+was loaded, and no guest/resource/time/population writes or cheats were used.
+
+The actual available control was **Health and Sanitation Structures** at
+**(741,305)**, confirmed by hover (`17`, recorded in capture review). Its menu
+offered **Well — 5 Db** (`18`, `35`). A separate Water Supply building was not
+offered in that menu at this mission checkpoint. The findings below establish
+primitive Well access, not clean-water delivery by a Water Supply worker.
+
+| Checkpoint / retained full capture | Actual UI observation |
+|---|---|
+| `10-fresh-nubt.png` | January 3500 BC, population 0, treasury 13,500. |
+| `11-roads-tooltip.png`, `13-housing-tooltip.png` | Roads (625,350) and Housing (625,305), confirmed by hover. Roads were built before the original housing block. |
+| `20-occupied-house-baseline.png` | February: original dry-area house at (208,293), **Small hut, 5 occupants**. It cannot evolve because it lacks access to even the most primitive water source. Displayed goods are all 0. |
+| `23-well-placement-response.png` | Attempt at dry (239,280) rejected: **“Wells and Water Supplies require a nearby fresh water supply”** (banner clips the final edge). Treasury remains 13,328. A red preview was not counted as construction. |
+| `26-well-fertile-preview.png` | Greenery at (239,135) produces a valid Well preview. This alone did not establish construction or service. |
+| `29-north-road-released.png`, `31-northern-road-access.png` | Northern road access was added before the successful occupation baseline. Two earlier exploratory drags made no debit; the subsequent road placement and extensions did debit funds and persist. |
+| `34-northern-occupied-before-water.png` | March: northern house at **(208,165)**, **Small hut, 5 occupants**, same explicit missing-primitive-water requirement, goods all 0; treasury **13,256**, city population 53. |
+| `35-actual-well-menu.png`, `36-well-valid-site.png`, `37-well-built-released.png` | Select Well, place at **(239,135)**, await independent physical UP, cancel construction with right-click and withdraw pointer. Actual Well persists; exact treasury **13,256 → 13,251**, a **5-deben debit**. |
+| `38-well-inspection.png` | Right-click the constructed Well. Its panel says citizens without clean-water deliveries can draw water from wells, and well-water neighborhoods are less desirable places to live. No employment or material-stock fields are displayed; no water carrier is claimed. |
+| `39-after-well-progress.png`, `40-house-after-water.png` | After closing the Well panel and **512 further batches**, query the **same (208,165) house**: **Large hut, 5 occupants, extra room for 2**. Its next requirement is now **food from a local bazaar**. Goods remain 0. City population is still **53**: evolution was observed directly, not inferred from population growth. |
+| `41-later-water-world.png`, `42-later-same-house.png` | After another **2,048 batches** of ordinary progress, **April 3500 BC**: Well persists, treasury **13,251**, city population 60. Same house remains **Large hut, 5 occupants, extra room for 2**, still requiring bazaar food. |
+
+The Well and the changed same-house query establish useful primitive water
+access and one housing evolution. Food delivery, shanty development, mission
+completion, clean-water workers and the Well's exact range were not established.
+Only this one Well was successfully placed. There was no second original.
+
+### Runtime, closure and recovery
+
+Used only accepted `scratch/runs/20261130-directdraw-caps-output/baseline.wasm`,
+2,603,515 bytes, SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`,
+published provenance `6a22dc4d449`. **Current source diverges from this module**;
+the frozen rejected GetCaps WIP was not fixed, built, tested, executed or committed.
+No tracked code was edited or compiled for this investigation.
+
+Preparation, production parser/evaluator/schema checks, fixtures and the
+original all used absolute Node
+`/home/user/.nvm/versions/node/v24.18.1/bin/node`, **v24.18.1**, SHA-256
+`f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a`.
+The mismatched `/usr/bin/node` was refused before spawn. Atomic request claims,
+duplicate rejection, independent finite physical UP under a stalled parent,
+absolute entrypoint identities, harmless exit 0, fault after first spawn and
+supervisor cleanup fixtures passed, with actual waits, EOF and PID absence.
+Known setup envelopes were checked before the original against the production
+parser/evaluator, including `renderer.canvas`, and every later request was
+checked before publication.
+
+The one native-supervise scope had an immutable 20-minute limit including
+closure; actual lifetime **812.439 seconds**. Batch size was 100,000, each step
+request ≤32, fixed memory **536,870,912 bytes**, batch clock 5 ms, repaint every
+batch, cooperative threads. A measured 32-batch interval advanced guest tick
+**76,569 → 76,729 ms** and frame-end counter **9,418 → 9,421**; full captures
+`31`/`32` visibly differ. This is measured clock/render activity, not certified
+displayed or logical gameplay FPS.
+
+**Closure limitation:** after the final April house capture, the driver hit
+its **110-second next-request deadline at 01:41:57.361 UTC**. This harness
+failure ended the scope; it is not an emulator-fault claim. Runtime exit **0**,
+both stdout/stderr EOF, release helper exit **0**, driver **1**, actual supervisor
+wait **1**, actual outer tool wait **1**, watcher **0**, `leaked:false`.
+All six original PIDs and all 56 recorded fixture/request/original PIDs were
+absent, and owned disk TMP was removed. A later attempted final request was
+refused by the terminal guard **before publication or endpoint contact**.
+Planned captures 43–45 do not exist. Last gesture 50 has an independent physical
+UP/step acknowledgement before capture 42; the planned final direct mask/key
+sample was not obtained. There was no restart, adoption or post-terminal contact.
+
+Recover tested source from Git **73c20402018239dd13484d08ecca8c025dac3629**
+plus `relevant-before.patch`; retain `relevant-after.patch` to disclose later
+source divergence. `owned-new-files.patch` recovers the exact run helpers,
+and `pins-before.json` pins 6,122 inputs and 306 media entries at their original
+paths; all matched postflight, including 110 observed CommonJS loads. It does
+not attest unobserved/native dependencies. Retain the accepted module at its
+recorded path; do not rebuild it from current source. Existing local EXE:
+`test/binaries/candidates/pharaoh-demo/installed/PharaohDemo.exe`, 1,589,248
+bytes, SHA-256
+`4159e2e8b7aee3e682b01d8f9cc27a75d8b752305b298887e96e48337427e5ee`.
+Media manifest SHA-256:
+`8cad6bf68a5e01e47c6eb1d20718d1c852ad94bcc87a5392072e4f4a68e35382`.
+No downloads, media copies/archives, Wine, Python, SHM, workers, boxes or public
+deployment. Box ID/expiry/stop receipt: **null**; state **NOT_CREATED**.
