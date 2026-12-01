@@ -769,6 +769,50 @@ State and append-only events are plain JSON/JSONL in `scratch/work-watchdog/`;
 `ops/hosting/wine-work-watchdog.service` on the box. It survives disconnects and
 reboots independently of Telegram, which remains responsible for message delivery.
 
+#### Old Codex sessions are gzipped (search with zgrep)
+
+Codex session transcripts (`~/.codex/sessions/YYYY/MM/DD/rollout-*.jsonl`) grow
+about 85 MB per worker-hour and are the box's main disk sink. Every 10 minutes the
+work watchdog gzips each rollout that has been untouched for 2 hours and that no
+process has open: `rollout-X.jsonl` becomes `rollout-X.jsonl.gz` with the same
+mtime and identical content. Live sessions are never touched. Tune or disable it
+with `rolloutGzip` in `ops/work-watchdog.json` (`enabled`, `idleMs`, `everyMs`,
+`dir`); the last pass is recorded as `rolloutGzip` in
+`scratch/work-watchdog/state.json`.
+
+Searching old sessions — use the z-tools, which read `.gz` and plain files alike:
+
+```sh
+zgrep -l 'needle' ~/.codex/sessions/2026/11/*/rollout-*.jsonl*      # which sessions mention it
+zgrep -h 'needle' ~/.codex/sessions/2026/11/30/rollout-*01a22a97*   # matching lines
+zcat -f ~/.codex/sessions/2026/11/30/rollout-X.jsonl.gz | jq -c 'select(.type=="event_msg")' | head
+find ~/.codex/sessions -name 'rollout-*01a22a97*'                   # locate by thread id
+```
+
+Node scripts: `zlib.gunzipSync(fs.readFileSync(p))` for `.gz`, or stream through
+`zlib.createGunzip()`; handle both extensions. To **resume** a gzipped thread,
+first `gunzip ~/.codex/sessions/.../rollout-X.jsonl.gz` (restores the original
+file in place), then `codex resume <thread-id>`. Bulk gzips done by hand are
+listed in `scratch/boat-cleanup-20261130/rollouts-gzip-*.txt`.
+
+#### scratch/runs is pruned daily (keep the last day + useful artifacts)
+
+`scratch/runs` grows about 1 GB a day. Once a day the work watchdog runs
+`ops/prune-runs.js scratch/runs` in the background with the owner's policy
+(2026-12-01): everything from the **last day** stays. In older runs it keeps
+`result.json`, the screenshots it names in `screenshot` / `gameplayScreenshots`,
+the run's newest image, `.sav` saves, `.wasm` / `.iso`, small text notes,
+git-tracked files, and any file read again in the last 3 days (`relatime`
+atime). The rest of the frame lists (`screenshots`), unread `.gz` / `.br`
+bundles, logs and receipts are deleted. So **a frame you need later belongs in
+`screenshot` or `gameplayScreenshots`**, or in a git commit.
+
+Dry run by hand: `node ops/prune-runs.js scratch/runs <args>` (no `--apply`);
+the args are `RUN_PRUNE_ARGS` in `ops/work-watchdog.js`. Tune or disable with
+`runPrune` in `ops/work-watchdog.json` (`enabled`, `everyMs`, `args`,
+`timeoutMs`); the last pass is recorded as `runPrune` in
+`scratch/work-watchdog/state.json`.
+
 ### Game release readiness
 
 EXE corpus has independent release filters: **Unreleased games**, **Ready for

@@ -3,6 +3,7 @@
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const inbox=require('./telegram-inbox');
 const execFile=require('node:util').promisify(require('node:child_process').execFile);
+const zlib=require('node:zlib'),{pipeline}=require('node:stream/promises'),os=require('node:os');
 async function queueCodexInbox({root,thread,message,consumer,command=process.env.CODEX_BIN||'codex',exec=execFile}){
   if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(thread)||!inbox.NUDGE_RE.test(message))throw Error('Invalid inbox queue target or message');
   inbox.cursorPath('.',consumer); // Validate before including the consumer in instructions.
@@ -137,7 +138,8 @@ function healthProblems({rootFreeBytes,shmUsedPct,tmuxAlive},cfg={}){
   return p;
 }
 function healthDecision(problems,previous={},now=Date.now(),cooldownMs=3600000){
-  if(!problems.length)return {send:false,record:{}};
+  // Keep lastAlertAt across healthy probes: a value flapping around a threshold must not re-alert every dip.
+  if(!problems.length)return {send:false,record:previous.lastAlertAt?{lastAlertAt:previous.lastAlertAt}:{}};
   const send=!previous.lastAlertAt||now-previous.lastAlertAt>=cooldownMs;
   return {send,record:{problems,lastAlertAt:send?now:previous.lastAlertAt}};
 }
@@ -155,6 +157,54 @@ async function checkHealth({root,config,state}){
     const h=healthDecision(healthProblems(await probeHealth(session),cfg),state.health,Date.now(),cfg.cooldownMs);state.health=h.record;
     if(h.send)await execFile(process.execPath,[path.join(root,'ops/telegram-send.js'),'Boat health alert: '+h.record.problems.join('; ')+'. Agents may be stalled or dead.'],{cwd:root,timeout:45000});
   }catch(e){state.health={...state.health,error:e.message};}
+}
+// Codex rollouts (~/.codex/sessions) grow ~85 MB per worker-hour and pushed / under 3 GB on 2026-11-30.
+// Gzip each one untouched for idleMs that no process has open. Search with zgrep; gunzip before `codex resume`.
+function idleRollouts(files,open,now,idleMs){return files.filter(f=>f.path.endsWith('.jsonl')&&!open.has(f.path)&&now-f.mtimeMs>=idleMs);}
+function listRollouts(dir){
+  const out=[];const walk=d=>{for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);
+    if(e.isDirectory())walk(p);else if(e.isFile()&&e.name.endsWith('.jsonl'))out.push({path:p,mtimeMs:fs.statSync(p).mtimeMs});}};
+  try{walk(dir);}catch(e){if(e.code!=='ENOENT')throw e;}return out;
+}
+function openFiles(){
+  const s=new Set();let pids=[];try{pids=fs.readdirSync('/proc').filter(p=>/^\d+$/.test(p));}catch{return s;}
+  for(const p of pids){let fds;try{fds=fs.readdirSync(`/proc/${p}/fd`);}catch{continue;}for(const fd of fds){try{s.add(fs.readlinkSync(`/proc/${p}/fd/${fd}`));}catch{}}}
+  return s;
+}
+async function gzipIdleRollouts({config,state}){
+  const cfg=config.rolloutGzip||{};if(cfg.enabled===false)return;
+  const now=Date.now();if(state.rolloutGzip?.lastRunAt&&now-state.rolloutGzip.lastRunAt<(cfg.everyMs??600000))return;
+  const todo=idleRollouts(listRollouts(cfg.dir||path.join(os.homedir(),'.codex/sessions')),openFiles(),now,cfg.idleMs??7200000);
+  let gzipped=0,savedBytes=0;
+  for(const f of todo){
+    const gz=f.path+'.gz',tmp=gz+'.tmp';
+    try{
+      if(fs.existsSync(gz))continue;
+      const before=fs.statSync(f.path);
+      await pipeline(fs.createReadStream(f.path),zlib.createGzip({level:6}),fs.createWriteStream(tmp));
+      if(fs.statSync(f.path).mtimeMs!==before.mtimeMs){fs.rmSync(tmp,{force:true});continue;} // written meanwhile: keep it
+      fs.utimesSync(tmp,before.atime,before.mtime);fs.renameSync(tmp,gz);fs.unlinkSync(f.path);
+      gzipped++;savedBytes+=before.size-fs.statSync(gz).size;
+    }catch(e){fs.rmSync(tmp,{force:true});}
+  }
+  state.rolloutGzip={lastRunAt:now,gzipped,savedBytes};
+}
+// scratch/runs grows ~1 GB/day. Owner policy (2026-12-01): keep the last day in full; older runs keep
+// result.json, headline screenshots, the newest image, saves, .wasm/.iso, small notes, git-tracked files and
+// anything read in the last 3 days. Runs ops/prune-runs.js in the background at most once per everyMs.
+const RUN_PRUNE_ARGS=['--keep-ext=.wasm,.iso','--min-age-days=1','--keep-latest-images=1','--old-keep-fields=screenshot,gameplayScreenshots','--keep-read-days=3','--prune-text-ext=.json,.jsonl,.ndjson,.log'];
+function runPruneDue(cfg,last,now){return cfg.enabled!==false&&(!last||now-last>=(cfg.everyMs??86400000));}
+let runPruneActive=null;
+function pruneRuns({root,config,state}){
+  const cfg=config.runPrune||{},now=Date.now();
+  if(runPruneActive||!runPruneDue(cfg,state.runPrune?.lastRunAt,now))return runPruneActive;
+  state.runPrune={...(state.runPrune||{}),lastRunAt:now,running:true};
+  runPruneActive=execFile(process.execPath,[path.join(root,'ops/prune-runs.js'),path.join(root,'scratch/runs'),...(cfg.args||RUN_PRUNE_ARGS),'--apply'],
+    {cwd:root,timeout:cfg.timeoutMs??1800000,maxBuffer:64<<20})
+    .then(({stdout})=>{const m=/DELETED (\d+) files, (\d+)M/.exec(stdout);state.runPrune={lastRunAt:now,deleted:m?+m[1]:null,freedMB:m?+m[2]:null};})
+    .catch(e=>{state.runPrune={lastRunAt:now,error:String(e.message||e).slice(0,300)};})
+    .finally(()=>{runPruneActive=null;});
+  return runPruneActive;
 }
 async function run({root=path.resolve(__dirname,'..'),base=process.env.OPS_URL||'http://127.0.0.1:8098'}={}) {
   const dir=path.join(root,'scratch/work-watchdog');fs.mkdirSync(dir,{recursive:true});
@@ -175,6 +225,8 @@ async function run({root=path.resolve(__dirname,'..'),base=process.env.OPS_URL||
     try{
       const config={...read(path.join(root,'ops/work-watchdog.json'),{enabled:false}),...read(path.join(dir,'control.json'),{})};
       await checkHealth({root,config,state});
+      await gzipIdleRollouts({config,state});
+      pruneRuns({root,config,state});
       const [snapshot,terminals]=await Promise.all([request('/api/state'),request('/api/work-status')]);
       if(!snapshot.generatedAt || Date.now()-Date.parse(snapshot.generatedAt)>120000)throw Error('Stale dashboard snapshot');
       const watched=terminals.filter(t=>(config.terminals||[]).includes(t.id));
@@ -216,4 +268,4 @@ async function run({root=path.resolve(__dirname,'..'),base=process.env.OPS_URL||
   }}finally{fs.rmSync(lock,{recursive:true,force:true});}
 }
 if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1;});
-module.exports={eligible,decide,message,unassigned,dispatch,dispatchMessage,inboxNudges,queueCodexInbox,goalStallDecision,healthProblems,healthDecision};
+module.exports={eligible,decide,message,unassigned,dispatch,dispatchMessage,inboxNudges,queueCodexInbox,goalStallDecision,healthProblems,healthDecision,idleRollouts,gzipIdleRollouts,RUN_PRUNE_ARGS,runPruneDue,pruneRuns};
