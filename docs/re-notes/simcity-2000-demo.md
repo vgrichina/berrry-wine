@@ -818,3 +818,79 @@ All115 loaded helper pins and48 media files match; all21 complete screenshots
 were personally inspected. Exact inputs, module reference, source diffs,
 helper hashes, gameplay checks and closure receipts remain in the run.
 No guest writes, cheats, seeded saves, Wine, worker, box or deployment was used.
+
+## Ordinary Police station construction and service budget (2026-12-01)
+
+Completed in one fresh original DEMOCITY run:
+`scratch/runs/20261201-simcity-police-visible-construction/`. Only accepted
+module SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`
+from `20261130-directdraw-caps-output/baseline.wasm` was executed, with
+published `6a22dc4d449` provenance. **This module differs from current
+uncommitted source.** Rejected GetCaps WIP remained frozen, without source
+fixes, compilation, tests or execution of that WIP. The earlier bound-snapshot
+run reached the Police flyout but closed before construction; it was neither
+adopted nor contacted. Its corrected `windows` eval route was reused; the
+unbound snapshot branch was not tested.
+
+Load DEMOCITY, center and scroll as in the School/Hospital routes above.
+Fresh full captures and ordinary right-click (358,386), Query Tile (400,417),
+show Clear terrain, 50 feet. The original query frame identifies (87,81),
+origin (432,-949), independently confirming
+`sx=454+16*(y-x), sy=-958+8*(x+y)`. All nine footprint tiles at
+x86..88/y80..82 initially have XBLD/XZON/XBIT/XUND/XTER0 and altitude4.
+
+Close Query (315,325), hold the service badge (126,206) with twenty
+same-position moves and independent 2800ms physical UP. Screenshot07 shows
+the actual Police/Fire Station/Hospital/Prison flyout, IDs32875..32878.
+Select Police at (171,221): screenshot08 displays **Police $500** and
+funds$967,006. The first held same-tile drag yields only a blue preview,
+unchanged funds and an empty footprint (screenshots09/10); this failed action
+is retained. Repeat the ordinary hold, alternating (358,386)/(360,387)
+twenty times with independent 2800ms UP. Exactly one Police station is built:
+the nine footprint tiles become **XBLD0xd2**, total Police tiles rise27 ->36,
+and funds fall **$967,006 -> $966,506**, exactly the displayed **$500**.
+Screenshots11/12 show construction in November and the released building in
+December1982, before the annual budget transition.
+
+Withdraw to (550,60), advance40: screenshot13 and stored layers retain the
+completed station. Physical mouse mask0 and no held keys are recorded.
+Ordinary right-click/Query Tile identifies **Police Station** at87,81
+(screenshot15). The dialog exposes an editable name, without staffing or crime
+statistics; its name was not changed.
+
+Close Query (415,330); January1983's Budget shows Police funding **70%**,
+year-end expense **-215**, next estimate **-280** (screenshots16/17).
+The saved plan's Police-book coordinate (442,206) is above the actual book;
+the corrected (442,219) branch passed the complete actual controller/parser/
+evaluator offline before live use. Screenshot18's Police ledger lists
+**3 stations January-November, 4 in December**, funding70% throughout,
+December cost-23 and total-215. Funding was inspected without adjustment.
+No staffing, service coverage or crime reduction is established.
+
+The budget predicts funds$966,765, but closing detail OK (315,370) and Done
+(461,59) leaves actual$966,770. This **$5 discrepancy is unresolved**;
+neither later funds nor that forecast is used for the construction debit.
+Rotate left (110,262), advance500 and withdraw: screenshot21 shows the
+station at the right edge in March1983; all nine tiles follow
+`(x,y)->(127-y,x)`. Rotate right (145,262), advance500 and withdraw:
+screenshot22 restores the original footprint in May. A second ordinary Query
+again says Police Station (screenshot24). Close it and advance200:
+screenshot25 retains the completed building in June1983. This establishes
+in-session durability only, without save/reload.
+
+All25 named full captures were personally inspected. Fresh eight-request
+atomic exactly-once/duplicate tests, independent UP with a stalled parent and
+key input, evaluator/schema checks, the complete19-request/467-command plan,
+the corrected budget branch, and exception/timeout closure passed offline.
+The absolute Node and absolute launcher identity were checked before spawn;
+a shell `node` argv0 mismatch was rejected before spawning, then the correct
+absolute invocation and setup-fault cleanup passed. Live:20 claims including
+quit,19 replies,23 independent UP acknowledgments,303 steps, maximum32.
+All115 loaded helper pins,6117 input pins and48 media files match.
+Native runtime, release helper, driver, actual supervisor wait and outer tool
+wait returned0; both runtime streams reached EOF, no leak was reported,
+all seven recorded PIDs are absent and owned disk TMP was removed.
+Exact hashes, source diff, helpers, requests, validation and recovery records
+remain in the run. No guest/resource/time/population writes, seeded save,
+Wine, worker, box, deployment, media copies or source archives were used.
