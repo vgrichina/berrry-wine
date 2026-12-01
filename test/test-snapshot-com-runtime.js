@@ -68,8 +68,10 @@ const runtime = desktop => new ComInterfaceRuntime({ getExports: () => ex, getMe
     b.runtime.c.frames.push({});
     assert.match(b.snapshotState().reason, /guest callback frame/);
     b.runtime.c.frames.pop();
-    b.runtime.automation.objects.set(1, {});
-    assert.match(b.snapshotState().reason, /automation/);
+    // A native automation object (its host type table) is data too.
+    b.runtime.automation.objects.set(1, { kind: 'factory', address: 1, table: 2, code: 3, refs: 1 });
+    assert.equal(b.snapshotState().reason, undefined);
+    assert.equal(b.snapshotState().state.automation.rows.length, 1);
     b.runtime.automation.objects.clear();
     console.log('test-snapshot-com-runtime: ok');
   } finally { for (const d of desktops) await d.close(); }

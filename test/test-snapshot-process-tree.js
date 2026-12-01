@@ -11,7 +11,14 @@
 //      claimed by a child, the whole namespace (rows, queued cross-process
 //      posts, foreground) saved by the owner's part `desktop` and restored
 //      into a fresh authority, where the re-forked child claims its session
-//      back and reads the message it had not read.
+//      back and reads the message it had not read;
+//   4. a turn: a child blocked mid-batch on the rest of the tree has its
+//      parent run its own service and step the child's siblings, in order;
+//   5. cross-process SendMessage through the authority: queued for the
+//      receiver, delivered at its message point by ThreadManager's
+//      cooperative send records, a parked delivery held as data and
+//      carried across a namespace save/restore, the reply collected by the
+//      stateless sender; a retired receiver fails the send.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -39,6 +46,8 @@ if (process.env.TREE_TEST_ROLE === 'child') {
         arm: () => { armed = true; },
       });
       if (t.released) break;
+      // TREE_TEST_TURN: this "batch" waits once on the rest of the tree.
+      if (process.env.TREE_TEST_TURN) await t.turn();
       batch++;
     }
     process.disconnect();
@@ -188,10 +197,101 @@ async function desktop() {
   }
 }
 
+async function turns() {
+  const parent = tree.createProcessTree({ active: true, getArg: () => null, log: () => {} });
+  let served = 0;
+  parent.setTurnHook(async () => { served++; });
+  const a = forkChild(parent.childArgs({ verifying: true, armed: false }), { TREE_TEST_TURN: '1' });
+  parent.adopt(a, 'a', () => ({ desc: { kind: 'test', tag: 'a' }, files: null }));
+  const b = forkChild(parent.childArgs({ verifying: true, armed: false }));
+  parent.adopt(b, 'b', () => ({ desc: { kind: 'test', tag: 'b' }, files: null }));
+  await parent.step(); await parent.step();
+  // Each step: a's batch takes one turn (parent service + b one batch), then b's own batch.
+  assert.equal(served, 2);
+  assert.deepEqual(await parent.verifyReports(), { a: { batch: 2, armed: false }, b: { batch: 4, armed: false } });
+  assert.equal(await parent.turn(), false, 'a root has no parent to turn');
+  const exited = [a, b].map(x => new Promise(r => x.once('exit', r)));
+  parent.release();
+  await Promise.all(exited);
+}
+
+async function sends() {
+  const { ProcessDesktop } = require('../lib/process-desktop');
+  const open = [];
+  const prior = process.env.WINE_PROCESS_SENDS;
+  process.env.WINE_PROCESS_SENDS = '1';
+  try {
+    const root = new ProcessDesktop(); open.push(root);
+    const other = new ProcessDesktop({ endpoint: root.endpoint }); open.push(other);
+    const hwnd = root.hwndBase + 4;
+    root.call({ op: 'publish', rows: [{ hwnd, generation: '3', z: 0, parent: 0, title: 'Owner' }] });
+    other.lookup = h => (h === hwnd ? { generation: '3' } : null);
+    // The receiver's thread manager, reduced to its cooperative send API.
+    const delivered = [];
+    let atPoint = false, park = 0, pendingFlag = 0, cleared = 0;
+    const target = { get_yield_reason: () => 17, clear_yield: () => { cleared++; },
+      set_incoming_send_pending: v => { pendingFlag = v; } };
+    const tm = { backend: 'cooperative', _renderSendTargets: new Set(),
+      _cooperativeTargetExports: tid => (tid === 1 ? target : null),
+      _sendTargetAtMessagePoint: () => atPoint,
+      _isCooperativeSendRecord: r => !!(r && r.phase),
+      _dispatchCooperativeSend: (t, req) => { delivered.push(req); return park ? { phase: 'parked', n: park } : req.msg + req.wparam; },
+      _driveCooperativeSend: rec => (--park > 0 ? { phase: 'parked', n: park } : 0x77) };
+    root.contexts = [{ ctx: { exports: { get_window_thread: () => 1 } } }];
+    const req = { tid: 2, hwnd, msg: 0x401, wparam: 5, lparam: 9 };
+    assert.deepEqual(other.sendStep(req), { pending: true }, 'queued on the receiver');
+    assert.deepEqual(other.sendStep(req), { pending: true }, 'a second ask does not queue it again');
+    root.serviceSends(tm);
+    assert.equal(pendingFlag, 1, 'not at a message point: the target is told a send is waiting');
+    assert.equal(delivered.length, 0);
+    atPoint = true; root.serviceSends(tm);
+    assert.deepEqual(delivered, [{ hwnd, msg: 0x401, wparam: 5, lparam: 9, postKind: 0 }]);
+    assert.equal(cleared, 1);
+    assert.deepEqual(other.sendStep(req), { done: true, result: 0x406, lastError: 0 });
+    // A delivery whose WndProc parks is held as data across a save/restore.
+    park = 2;
+    other.sendStep({ ...req, msg: 0x402 });
+    root.serviceSends(tm);
+    assert.equal(root.incoming.rec.phase, 'parked');
+    const partOf = d => { let part; d.registerSnapshot({ register: p => { part = p; } }); return part; };
+    const saved = partOf(root).save();
+    const ns = require('../lib/snapshot/codec').decode(saved.json, saved.blobs);
+    assert.deepEqual(ns.incoming, root.incoming);
+    assert.deepEqual(ns.namespace.sends.map(x => [x.from, x.to, x.msg, x.state]), [[2, 1, 0x402, 'taken']]);
+    await other.close(); await root.close(); open.length = 0;
+    const root2 = new ProcessDesktop(); open.push(root2);
+    partOf(root2).restore(saved);
+    root2.contexts = root.contexts;
+    process.env.WINE_PROCESS_DESKTOP_CLAIM = '2';
+    let other2;
+    try { other2 = new ProcessDesktop({ endpoint: root2.endpoint }); } finally { delete process.env.WINE_PROCESS_DESKTOP_CLAIM; }
+    open.push(other2);
+    other2.lookup = other.lookup;
+    assert.deepEqual(other2.sendStep({ ...req, msg: 0x402 }), { pending: true });
+    root2.serviceSends(tm);
+    assert.equal(root2.incoming.rec.n, 1, 'driven again after the restore, still parked');
+    root2.serviceSends(tm);
+    assert.equal(root2.incoming, null, 'the restored delivery ran to its reply');
+    assert.deepEqual(other2.sendStep({ ...req, msg: 0x402 }), { done: true, result: 0x77, lastError: 0 });
+    // A receiver that retires fails a send still queued on it.
+    other2.sendStep({ ...req, msg: 0x403 });
+    root2.call({ op: 'retire' });
+    assert.deepEqual(other2.sendStep({ ...req, msg: 0x403 }), { done: true, result: 0, lastError: 1400 });
+    // Without the flag (and outside a tree), a foreign window refuses sends.
+    delete process.env.WINE_PROCESS_SENDS;
+    assert.equal(other2.processSends(), false);
+  } finally {
+    if (prior === undefined) delete process.env.WINE_PROCESS_SENDS; else process.env.WINE_PROCESS_SENDS = prior;
+    for (const d of open) await d.close();
+  }
+}
+
 (async () => {
   files();
   await protocol();
   await desktop();
+  await turns();
+  await sends();
   console.log('PASS test-snapshot-process-tree');
 })().catch(e => {
   console.error(e);

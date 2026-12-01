@@ -108,6 +108,22 @@ const ROWS = [
   // OXID live on both sides, between remote QueryInterface round trips.
   { id: 'tree-comserver-harness', fixture: 'comserver', at: 60, k: 60, exact: true, tree: 1,
     args: ['--tick-ms-per-batch=10'], class: 'process tree (cross-process COM)', live: 'proxy identit' },
+  // The same client and server started by a launcher: the server is the
+  // client's sibling, so every COM wait of the client (activation, remote
+  // QueryInterface) runs the tree by turns on the virtual COM clock.
+  // The COM state is the children's (the launcher holds none): the row
+  // checks both children are live at the save, not a root live note.
+  // At batch 20 the server holds an export and its class registration, the
+  // client its proxy; both are in guest-clock waits.
+  { id: 'tree-comsibling-harness', fixture: 'comsibling', at: 20, k: 15, exact: true, tree: 2,
+    args: ['--tick-ms-per-batch=10'], class: 'process tree (sibling COM server)' },
+  // Cross-process SendMessage: at batch 8 the child's send to the parent's
+  // window is answered in the desktop authority's send table and the child
+  // is still parked in SendMessage (yield 10); after the restore it collects
+  // the reply from there. Both exit codes (21, 56) need every send; the
+  // tree exits at batch 14.
+  { id: 'tree-xsend-harness', fixture: 'xsend', at: 8, k: 5, exact: true, tree: 1,
+    args: ['--tick-ms-per-batch=10'], class: 'process tree (cross-process send)', live: 'cross-process send' },
   // Live guest-thread Workers, adopted one SNAP each (S8). --threads-serial:
   // parallel Workers interleave by wall clock, so only a serial schedule
   // replays the same way twice.

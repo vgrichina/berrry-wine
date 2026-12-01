@@ -14,10 +14,13 @@
 //   3. lib/com-interface-runtime.js: an owner's exports, proxy/channel rows
 //      (shared links kept shared), leases, registrations and a completed
 //      result round-trip through JSON; a restore never registers its owner
-//      again; an open guest frame, an operation being serviced and a native
-//      automation object are reasons;
-//   4. lib/snapshot/com-part.js: in a process tree a COM wait steps the
-//      children; without children (or released) it sleeps as before.
+//      again; an unserviced operation, a parked Worker activation (its
+//      activation record) and native automation objects with their type
+//      tables and descriptor leases are data; settle() finishes a running
+//      service; an open frame after it is an invariant break;
+//   4. lib/snapshot/com-part.js: in a process tree a COM wait is a turn --
+//      it steps the children and asks the parent's tree for a turn -- on a
+//      virtual clock; without a tree to run it sleeps as before.
 const assert = require('node:assert/strict');
 const ids = require('../lib/com-ids');
 const { OwnedComAuthority } = require('../lib/com-owned-channel');
@@ -151,15 +154,76 @@ function runtime(desktopCalls) {
   assert.equal(back.result(4096, 1), 0, 'a completed result is still consumable');
   assert.throws(() => back.restoreState(saved.state), /already live/);
 
-  // Reasons.
+  // Only an invariant break is a reason: settle() finishes a running service
+  // (the only place a guest callback frame is open) before a save looks.
   r.c.frames.push({});
-  assert.match(live.snapshotState().reason, /guest callback frame/); r.c.frames.pop();
-  r.automation.objects.set(1, {});
-  assert.match(live.snapshotState().reason, /automation/); r.automation.objects.delete(1);
+  assert.match(live.snapshotState().reason, /guest callback frame.*invariant/); r.c.frames.pop();
+  live.active = 1;
+  assert.match(live.snapshotState().reason, /still running/);
+  let settled = false;
+  live.settle().then(() => { settled = true; });
+  live.active = 0; live.idle.splice(0).forEach(f => f());
+  // An operation raised but not yet serviced is data: the next batch serves it.
   live.pending.set('1:8192', { operation: 20, frame: 8192, thread: 1, stamp: '1:1:7', complete: false });
-  assert.match(live.snapshotState().reason, /being serviced/);
-  live.pending.get('1:8192').activation = {};
-  assert.match(live.snapshotState().reason, /activation is parked/);
+  assert.equal(live.snapshotState().reason, undefined);
+  assert.equal(json(live.snapshotState()).state.pending.length, 2);
+  live.pending.delete('1:8192');
+  assert.equal(live.settle(), null, 'an idle runtime settles at once');
+  Promise.resolve().then(() => assert.ok(settled, 'settle resolves when the service ends'));
+
+  // 3c. A parked Worker activation is its activation record (plain data);
+  // the restored runtime re-enters the same poll loop from it.
+  {
+    const st = { kind: 'object', args: [1, 2], classId: 'c'.repeat(32), ticket: 't'.repeat(32), launched: ['x'],
+      consumed: false, delivered: false, deadline: 1234 };
+    const rec = { operation: 21, frame: 12288, thread: 1, stamp: '1:1:7', complete: false,
+      activation: (function* () { yield; })(), activationToken: 99n };
+    Object.defineProperty(rec, 'activationState', { get: () => st, enumerable: true, configurable: true });
+    live.pending.set('1:12288', rec);
+    const s1 = json(live.snapshotState());
+    const a = s1.state.pending.find(([k]) => k === '1:12288')[1];
+    assert.deepEqual(a.activation, st, 'the parked activation saves as its record');
+    assert.equal(a.activationToken, '99');
+    const back2 = runtime([]);
+    let resumed = null;
+    back2.guardActivation = (o) => { o.validateActivation = () => true; };
+    const realInit = back2.initialize.bind(back2);
+    back2.initialize = (...x) => { const rr = realInit(...x); rr.localServer.activationResume = s => { resumed = s; return (function* () {})(); }; return rr; };
+    back2.restoreState(s1.state);
+    const o = back2.pending.get('1:12288');
+    assert.deepEqual(resumed, st, 'restore re-enters the loop from the record');
+    assert.equal(o.activationToken, 99n);
+    assert.equal(typeof o.activation.next, 'function');
+    live.pending.delete('1:12288');
+  }
+
+  // 3d. Native automation: rows + type tables (meta) + descriptor leases.
+  {
+    const A = r.automation;
+    const meta = { iid: 'i'.repeat(32), slots: 9, methods: new Map([[7, { name: 'Add', params: [3, 3], ret: 3 }]]) };
+    const typed = { kind: 'typed', address: 0x600000, table: 0x601000, code: 0x602000, refs: 1, meta, outer: 0, channel: null };
+    const info = { kind: 'typeinfo', address: 0x610000, table: 0x611000, code: 0x612000, refs: 2, ti: 5, meta, typed };
+    A.objects.set(typed.address, typed); A.objects.set(info.address, info);
+    const { AutomationScope } = require('../lib/com-automation-types');
+    const scope = new AutomationScope(A.contracts.v); scope.tag(['free', 0x620000]); scope.tag(['clearSlot', 0x630000], true);
+    A.contracts.leases.set(0x620000, { row: info, name: 'TYPEATTR', scope });
+    const s2 = json(live.snapshotState());
+    assert.equal(s2.state.automation.rows.length, 2);
+    const back3 = runtime([]);
+    back3.restoreState(s2.state);
+    const B = back3.runtime.automation;
+    const info2 = B.objects.get(0x610000);
+    assert.equal(info2.typed, B.objects.get(0x600000), 'rows keep their links');
+    assert.ok(info2.meta.methods instanceof Map); assert.deepEqual(info2.meta.methods.get(7).params, [3, 3]);
+    const lease = B.contracts.leases.get(0x620000);
+    assert.equal(lease.row, info2);
+    assert.deepEqual(lease.scope.data(), scope.data(), 'a lease cleanup graph rebuilds from its tags');
+    assert.deepEqual(json(back3.snapshotState()).state.automation, s2.state.automation, 'automation restore -> save is the identity');
+    const untagged = new AutomationScope(A.contracts.v); untagged.defer(() => {});
+    A.contracts.leases.set(0x640000, { row: info, name: 'X', scope: untagged });
+    assert.throws(() => live.snapshotState(), /untagged/);
+    A.contracts.leases.clear(); A.objects.clear();
+  }
 
   // An idle runtime saved without an owner (an older save) initializes anew.
   const calls3 = [], idle = runtime(calls3);
@@ -170,16 +234,27 @@ function runtime(desktopCalls) {
 
 // ---- 4. lockstep turn ----
 (async () => {
-  let steps = 0, children = true, released = false;
-  const tree = { hasChildren: () => children, step: async () => { steps++; }, get released() { return released; } };
+  let steps = 0, turns = 0, children = true, released = false, isChild = false, hook = null;
+  const tree = { hasChildren: () => children, step: async () => { steps++; }, get released() { return released; },
+    turn: async () => { if (!isChild || released) return false; turns++; return true; }, setTurnHook: f => { hook = f; } };
   const rt = runtime([]);
-  registerComPart(createSnapshotRegistry(), rt, { tree });
+  const reg = createSnapshotRegistry();
+  registerComPart(reg, rt, { tree, tickMs: 50 });
   const r = rt.initialize({}, owner(1));
+  assert.equal(typeof hook, 'function', 'the part serves its children\'s turns');
+  assert.equal(r.m.now(), 0, 'COM waits run on the virtual clock');
+  assert.equal(r.m.virtual, true);
   await r.m.turn(); await r.m.turn();
   assert.equal(steps, 2, 'a COM wait steps the children');
-  children = false; await r.m.turn();
+  assert.equal(r.m.now(), 100, 'one batch of guest time per turn');
+  isChild = true; children = false; await r.m.turn();
+  assert.equal(turns, 1, 'a child without children asks its parent\'s tree for a turn');
+  isChild = false; await r.m.turn();
   released = true; children = true; await r.m.turn();
-  assert.equal(steps, 2, 'no children / released: a timed wait');
+  assert.equal(steps, 2, 'no tree to run / released: a timed wait');
+  let drained = 0; r.localServer.drain = async () => { drained++; }; r.m.drain = async () => { drained++; };
+  await hook();
+  assert.equal(drained, 2, 'a child\'s turn services this process\'s COM');
   const plain = runtime([]).initialize({}, owner(1));
   assert.equal(typeof plain.m.turn, 'function');
   console.log('ok 4 lockstep turn');

@@ -3146,6 +3146,12 @@ async function main() {
   processDesktop.registerSnapshot(ctx.snapshot);
   // A snapshot tree child (lib/snapshot/process-tree.js) polls in lockstep.
   if (snap.active && snap.tree.isChild) processDesktop.lockstep = true;
+  // A session's namespace owner: no wall-clock COM activation deadline in
+  // the authority (the com part bounds waits on its virtual clock).
+  if (snap.active && processDesktop.authority) processDesktop.call({ op: 'lockstep' });
+  // --process-sends: cross-process SendMessage outside a snapshot tree too
+  // (lib/process-desktop.js processSends); children inherit it.
+  if (hasFlag('process-sends')) process.env.WINE_PROCESS_SENDS = '1';
   // Guest Workers authenticate their own connection and execute their own
   // callbacks. Never broker a Worker COM callback through this local CPU.
   process.env.WINE_PROCESS_DESKTOP = JSON.stringify(processDesktop.endpoint);
@@ -3172,7 +3178,8 @@ async function main() {
     },
   });
   onFailure(() => processDesktop.close());
-  require('../lib/snapshot/com-part').registerComPart(ctx.snapshot, ctx.comInterfaces, { tree: snap.active ? snap.tree : null });
+  require('../lib/snapshot/com-part').registerComPart(ctx.snapshot, ctx.comInterfaces,
+    { tree: snap.active ? snap.tree : null, tickMs: TICK_MS_PER_BATCH });
   // --latency-stats: how long an injected event takes to reach pixels. The
   // blit is the moment GDI hands a dirty rect to the presentation surface,
   // so wrap that import and close out whatever input is still outstanding.
@@ -6296,6 +6303,9 @@ async function main() {
   // Waits on a child process's handle (src/09d7-pipes.wat) ask the host
   // that started it.
   threadManager.processCtl = (op, pid, arg) => (ctx.processCtl ? ctx.processCtl(op, pid, arg) : -1);
+  // A SendMessage to another process's window (lib/process-desktop.js).
+  threadManager.processSendRoute = request => processDesktop.sendStep(request);
+  threadManager.processSendDeliver = () => processDesktop.serviceSends(threadManager);
   threadManager.registerSnapshot(ctx.snapshot);
   if (snap.active) threadManager.snapshotTree = snap.tree;
   if (d3dimExecutionOwner) threadManager.isExternallyParked = tid => d3dimExecutionOwner.isParked(tid);
@@ -8745,6 +8755,7 @@ async function main() {
     if (crossingCensus) crossingCensus.onBatch(batch);
     if (replayRecorder) replayRecorder.mark(1, batch);
     processDesktop.poll();
+    processDesktop.serviceSends(threadManager);
     // drain() is a no-op until a COM runtime exists. The fast path skips the
     // settled await but keeps one microtask turn per batch, here, where the
     // first of the old settled awaits gave it: promise continuations a host

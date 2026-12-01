@@ -107,6 +107,18 @@ const variantClearId = apiTable.find(r => r.name === 'VariantClear').id;
     const again = await b.snapshotSave();
     assert.equal(again.reason, null);
     assert.deepEqual(again.snap.js.com.api, api, 'the adopted runtime holds the saved bridge words');
+    // A Worker on a PRIVATE desktop (no WINE_PROCESS_DESKTOP) holding an
+    // owner saves that desktop's whole authority namespace in its SNAP, and
+    // the adopter restores it into its fresh private authority: the same
+    // owner, sessions and COM tables come back out.
+    console.log(`worker com: owner=${!!snap.js.com.owner} namespace=${!!snap.js.com.namespace}`);
+    if (snap.js.com.owner) {
+      assert(snap.js.com.namespace && Array.isArray(snap.js.com.namespace.sessions), 'a private desktop saves its namespace');
+      assert.deepEqual(again.snap.js.com.owner, snap.js.com.owner, 'the adopter holds the saved owner');
+      const strip = ns => JSON.parse(JSON.stringify({ ...ns, sessions: ns.sessions.map(s => ({ ...s, bound: undefined })) }));
+      assert.deepEqual(strip(again.snap.js.com.namespace).com, strip(snap.js.com.namespace).com,
+        'the restored private authority holds the saved COM tables');
+    }
 
     assert.equal(await runClear(b), 0, 'VariantClear on the adopting Worker returned S_OK');
     assert.equal(await read(releases), 2, 'Release ran on the adopting Worker');

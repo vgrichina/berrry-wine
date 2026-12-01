@@ -132,13 +132,11 @@ the run ends reports the last reason.
 | main yield 3/4/5 (COM DLL, help, LoadLibrary load) | a host fetch in flight (main yields 10/17, a cross-thread send, are data: see Cross-thread SendMessage) |
 | a DLL lookup in flight inside a cross-thread send callback | a host fetch in flight |
 | a cross-thread SendMessage step that did not reach its park point within the settle bound | the drive loop is still inside one Worker command |
-| a cross-process send or a process-send root wait | the process tree's |
 | a Worker thread has a DLL lookup in flight | a host fetch in flight. A spawning, starting or retiring Worker, a command reply in flight and a cooperative read fill (`t.ioFill`) are settled at the save point; open cross-thread send frames, wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
-| a Worker COM activation parked mid-flight; a Worker COM runtime holding proxies, exports or registrations on a private desktop | a host generator frame; a private desktop's authority is no part's (on the shared process desktop the namespace owner saves it, below) |
 | a Worker draw observer or native user-causal observer armed; a Worker writer observation session enrolled | **wall-clock deadline: not hermetic** (each expires, or admits, by `performance.now`) |
 | a Worker D3D command port or synchronous Flip observation | browser stage D (the browser's render Worker) |
 | a named-event wait registered in the named-event authority; a named event held by another process | only outside a process tree: the peer process, and the authority's hrtime deadline, are outside the snapshot. In a session a finite wait on a named event only this process holds, or one shared with the members of its process tree, is timed on the guest clock and saved (below, and Process trees) |
-| a COM guest callback frame open, or a COM operation being serviced; a native automation object | a JS continuation; host type tables. Cross-process COM itself -- OXIDs, IPIDs, exports, proxy leases, queued and unpolled calls, class registrations, activations -- is saved (Process trees) |
+| a COM service still running after settle, or a guest callback frame open outside one | an invariant break, never a reachable state: part `com`'s settle finishes a service before any save point looks, and a frame only exists inside a service. Everything else COM holds is data (Process trees: cross-process COM) |
 | the browser's render-Worker GPU route (stage D); a GPU stream dump to a sink function, or a dump tee on the render owner | a live Worker or a callback. The CLI render owner (`--d3dim-render-owner`) is saved by its journal (S10) |
 | a live AudioContext; DirectSound notify pump; an MCI wall timer | browser audio nodes and wall timers. Headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump) and hold no timer |
 | virtual LAN wire attached (a room, not a child's pipe) | the room peers are outside the snapshot |
@@ -254,17 +252,63 @@ identities:
   consumed. Every address in it is guest memory. Restore rebuilds the
   runtime without registering its owner again (the restored authority holds
   it).
+  Also data in it: an operation the guest raised (yield 23) that the
+  next batch services; a Worker's parked activation, as its activation
+  record (`{kind, args, classId, ticket, launched, consumed, delivered,
+  deadline}`, `lib/com-owned-localserver.js activationLoop`), which restore
+  re-enters with `activationResume` -- the poll loop is a function of that
+  record, never a saved generator frame; and every native automation object
+  (`lib/com-automation-native.js`): factory, typeinfo, typed and proxy rows
+  with their type tables (the method lists read from the guest's type
+  library or the built-in contract table) as JSON, rows naming each other by
+  index, and each descriptor lease the guest holds with its cleanup scope as
+  data-tagged actions (`AutomationScope.data`/`fromData`).
 A COM wait for another process (an activation, a remote QueryInterface or
-call) steps this process's tree children one batch per turn instead of
-sleeping 2 ms, so a local server it launched runs a counted number of
-batches per wait. At a loop top no such wait is open (the batch awaits it),
-so the in-flight part of a call is the authority's request row and the
-guest memory of both sides. A Worker's runtime on the shared desktop is
-saved the same way; its adopt reclaims the desktop session it was saved on.
-Not covered: a process that waits on a COM server that is not its
-descendant (a sibling, or its parent) still waits on the wall: the server
-is parked until the waiter's batch ends, and the call fails DISCONNECTED
-after 30 s.
+call) is a **turn** of the tree instead of a 2 ms sleep: this process steps
+its own children one batch, then, when it is itself a child, sends its
+parent `tree-turn`. The parent -- still inside that child's step -- runs
+its own COM service (local-server and marshaler drain), steps every other
+child that is not mid-step, passes the turn on to its own parent, and
+answers `tree-turned`. So a server anywhere in the tree (a sibling, the
+parent, a cousin) runs a counted number of batches per wait, in spawn
+order. The waits' deadlines (30 s per call or QueryInterface, 60 s per
+activation, 30 s per guest callback) run on a virtual clock that each turn
+advances by one batch of guest time (`--tick-ms-per-batch`), saved with
+part `com`; the authority's own activation deadline is off in a session
+(op `lockstep`). At a loop top no such wait is open (part `com`'s settle
+lets a running service finish), so the in-flight part of a call is the
+authority's request row and the guest memory of both sides. A Worker's
+runtime on the shared desktop is saved the same way; its adopt reclaims the
+desktop session it was saved on.
+
+A session passes its `--tick-ms-per-batch` down the tree: a child on the
+CPU service clock retires no blocks while it waits, so a finite wait on a
+local event never came due in a child that only waits.
+
+**Cross-process SendMessage** (a scalar message >= WM_USER to another tree
+process's window, as the browser's ProcessSendBroker carries it) is data
+too, built on the cross-thread send records (Cross-thread SendMessage). On
+in a session tree, or with `--process-sends` (env `WINE_PROCESS_SENDS=1`,
+inherited by children); otherwise such a send fails ERROR_NOT_SUPPORTED as
+before. The desktop authority keeps one row per sender thread (`send`,
+`send-take`, `send-reply`): `{id, from, fromTid, to, hwnd, generation,
+msg, wParam, lParam, state: queued | taken | done, result, lastError}`. The
+sender, parked at yield 10, re-asks once per scheduling pass
+(`ThreadManager.processSendRoute`) and holds no host state. The receiver
+(`ProcessDesktop.serviceSends`, each batch after the desktop poll, and at
+the yield-17 message point) delivers at a message point through
+`_dispatchCooperativeSend`; a delivery whose WndProc parks is held as
+`incoming = {id, tid, rec}` (the cooperative send record) and driven again
+next batch. The authority rows are saved by the owner's part `desktop`,
+`incoming` by the receiver's. A retired receiver fails a send queued on it
+(ERROR_INVALID_WINDOW_HANDLE). Not covered: a cross-process send made from
+inside a WndProc that is itself serving a send (a nested cross-process
+send) -- it returns 0, as before; and Worker-backend threads (`--threads`):
+there the CLI has no process-send resolver, so such a send, from or to a
+Worker thread, fails ERROR_NOT_SUPPORTED with nothing in flight. The
+"cross-process SendMessage in flight" / "process-send root wait" refusals in
+`lib/guest-thread-host.js` and `lib/guest-worker.js` belong to the
+browser's ProcessSendBroker and are unreachable from a CLI session.
 
 Still refused: a wire to a real room, `--real-ticks`.
 
@@ -273,11 +317,18 @@ protocol against a forked child (step, save, verify, arm, re-fork on load, a
 child that dies before restoring, release), the TFIL file trees and the
 fingerprint normalization, and the desktop authority (reserve and claim,
 whole-namespace save, restore into a fresh authority, an unread
-cross-process post read by the re-forked child).
+cross-process post read by the re-forked child), a turn (a child blocked
+mid-batch has its parent serve itself and step its sibling), and
+cross-process SendMessage (queued, delivered at a message point, a parked
+delivery saved and driven to its reply after a namespace restore, a retired
+receiver). `test/test-snapshot-com.js` covers settle, a parked activation
+record, automation rows and leases, and the virtual clock and turns;
+`test/test-snapshot-worker-com.js` a real Worker's private-desktop
+namespace through adopt.
 
 Corpus rows (`tools/snapshot-corpus.js`, `exact: true` so the save never
 slides off the batch, `tree: 1` so the row FAILs unless that save held a
-live child), laptop, 2026-12-01, both PASS:
+live child), laptop, 2026-12-01, all PASS:
 
 | row | save@ | +k | time | what is live at the save |
 |---|---:|---:|---|---|
@@ -285,6 +336,8 @@ live child), laptop, 2026-12-01, both PASS:
 | tree-inno427-spawn | 25000 | 3000 | 15s | Inno Setup 4.2.7's `--spawn-processes` child with its own C:\ copy (TFIL, 7.8 MB snapshot) showing Select Setup Language: a second session on the desktop |
 | tree-sharedwait-harness | 20 | 60 | 10s | parent and child both in a guest-clock wait on the named events they share (`--live`: `named-events: 1 guest-clock named-event wait(s)` in each) |
 | tree-comserver-harness | 60 | 60 | 15s | a client holding an owned proxy (lease, OXID, a 300 ms wait) between remote QueryInterface round trips, and the local server its CoCreateInstance launched holding the export and its class registration |
+| tree-comsibling-harness | 20 | 15 | 14s | the same client and server started by a launcher (`tree: 2`): the server is the client's sibling, so the client's activation and QueryInterfaces ran by tree turns; the server holds the export and registration, the client the proxy. Run on, both the original and the restored tree exit 260 / 1576717 / 0 |
+| tree-xsend-harness | 8 | 5 | 11s | a child's SendMessage(WM_USER+1) to the parent's window answered in the authority's send table, the child still parked at yield 10 (`desktop: 1 cross-process send(s) in flight`); original and restored trees exit 21 / 56 |
 
 The Inno row's end PNG is the root loader's empty desktop (the dialog is
 the child's); the child's end state is compared through part `tree` (its
@@ -450,10 +503,13 @@ it is what the first `com_interface_operation` makes. Its SNAP carries its
 twelve bridge words and its owner state. On the shared process desktop
 (`WINE_PROCESS_DESKTOP`) adopt reclaims the saved desktop session and
 `restoreState`s the runtime under its restored authority owner; on a
-private desktop adopt builds it with `initialize(savedApi)` (no guest
-allocation) and a fresh owner, so there proxies, exports or registrations
-refuse. A parked activation (a host generator), an open guest callback
-frame or a native automation object refuses.
+private desktop (no `WINE_PROCESS_DESKTOP`) the Worker is its desktop's
+only client, so its SNAP also carries that desktop's whole authority
+namespace (`snapshot-all`: sessions, COM tables, sends); adopt restores it
+into the fresh private authority (`snapshot-restore-all`), then the
+identity stream, then `restoreState`s the runtime under the restored
+owner. Proxies, exports, registrations, a parked activation (its record)
+and automation objects are data on either desktop.
 `test/test-snapshot-com-runtime.js`, `test/test-snapshot-com.js`;
 `test/test-snapshot-worker-com.js` initializes it in a real Worker through
 guest code (a bridged VariantClear), saves, adopts into a fresh Worker and
