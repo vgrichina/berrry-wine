@@ -270,8 +270,15 @@ threads-smoke and threads-winamp (two Worker threads, `--threads-serial`)
 all PASS.
 
 WebGL rows, laptop (`--gl`; they need `--headless-gl`'s native deps and an
-awake display, so they do not run on the bench box): glide-nfs2se-webgl PASS
-and gl-hexen2-webgl PASS, both with `readbacks=0`.
+awake display, so they do not run on the bench box): glide-nfs2se-webgl,
+gl-hexen2-webgl, d3dim-flip3dtl-webgl, d3d9-pawn-webgl (surface uploads, no
+draws) and d3d9-spelunkyhd-webgl (shaders, ~1100 draws) all PASS. A gl row
+also FAILs unless runs A and C each print a `[gps]` stats line (the WebGL
+executor ran) and every one reports `readbacks=0`, so a restore that reads
+pixels back fails even when its frames match. `test-snapshot-gps-journal`
+asserts a replay never issues a READBACK, lossy keyframes included. The one
+readback in these runs is the CLI's exit PNG (`[d3d9-gps] capture:` line in
+`test/run.js`), outside the guest's frames.
 
 Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
 

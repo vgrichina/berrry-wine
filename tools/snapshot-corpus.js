@@ -89,6 +89,14 @@ const ROWS = [
     args: ['--batch-size=20000', '--headless-gl'] },
   { id: 'gl-hexen2-webgl', app: 'hexen2_demo', at: 800, k: 60, heavy: true, gl: true, class: 'GL/WebGL',
     args: ['--gl-renderer=software', '--batch-size=50000', '--headless-gl'] },
+  // D3D IM and D3D9 on the same journal. Pawn shows its board by surface
+  // uploads (draws=0); Spelunky Classic HD draws (shaders, ~1100 draws by
+  // batch 53600, its first Present is near batch 51000).
+  { id: 'd3dim-flip3dtl-webgl', app: 'dx_flip3dtl', at: 60, k: 30, gl: true, class: 'D3DIM/WebGL', args: ['--headless-gl'] },
+  { id: 'd3d9-pawn-webgl', app: 'pawn', at: 8000, k: 300, heavy: true, gl: true, class: 'D3D9/WebGL',
+    args: ['--headless-gl', '--d3d9-programmable'] },
+  { id: 'd3d9-spelunkyhd-webgl', app: 'spelunky_classic_hd', at: 53000, k: 600, heavy: true, gl: true, class: 'D3D9/WebGL',
+    args: ['--screen=1024x768', '--tick-ms-per-batch=5', '--stuck-after=0', '--headless-gl'] },
 ];
 
 if (flag('list')) { for (const r of ROWS) console.log(r.id, r.app, r.at, r.k, r.heavy ? 'heavy' : ''); process.exit(0); }
@@ -111,6 +119,18 @@ for (const r of rows) {
     detail: v.reason || (v.diffs || []).join('; ') || '', savedAt: v.savedAt, bytes: v.snapshotBytes,
     firstDivergence: v.firstDivergence ? v.firstDivergence.A[3] + ' | ' + v.firstDivergence.C[3] : undefined,
     seconds: Math.round((Date.now() - t0) / 1000) };
+  // gl rows: the WebGL executor must have run (a [gps] stats line in both A
+  // and C) and must report readbacks=0 -- a restore that reads pixels back
+  // from the GPU fails the row even when the frames match.
+  if (r.gl && row.status === 'PASS') {
+    for (const run of ['A', 'C']) {
+      let log = '';
+      try { log = fs.readFileSync(path.join(dir, `${run}.log`), 'utf8'); } catch (_) {}
+      const counts = [...log.matchAll(/^\[gps\] .*\breadbacks=(\d+)/gm)].map(m => Number(m[1]));
+      if (!counts.length) { row.status = 'FAIL'; row.detail = `${run}: no [gps] stats line (WebGL executor not used)`; break; }
+      if (counts.some(n => n > 0)) { row.status = 'FAIL'; row.detail = `${run}: GPU readbacks=${Math.max(...counts)}`; break; }
+    }
+  }
   results.push(row);
   console.log(`${row.id.padEnd(22)} ${String(row.status).padEnd(7)} ${row.seconds}s ${row.detail.slice(0, 200)}`);
   fs.writeFileSync(path.join(out, 'corpus.json'), JSON.stringify(results, null, 1));

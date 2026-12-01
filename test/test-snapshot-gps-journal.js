@@ -120,9 +120,14 @@ function stream({ clearEveryFrame, frames, journalOptions }) {
   return { model, journal };
 }
 
+// A restore rebuilds from saved guest bytes only: it must never ask the GPU
+// for pixels, not even for content it has to give up (the lossy case loses
+// it and names it rather than reading it back).
 function restoreInto(journal) {
   const m = new Model();
-  const r = journal.replayInto(m);
+  const ops = [];
+  const r = journal.replayInto({ execute(rec) { ops.push(rec.op); m.execute(rec); } });
+  assert.ok(!ops.includes(OP.READBACK), 'restore issues no READBACK');
   return { model: m, lost: r.lost };
 }
 
