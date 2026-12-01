@@ -130,9 +130,9 @@ the run ends reports the last reason.
 | reason | why it is not data |
 |---|---|
 | main yield 3/4/5 (COM DLL, help, LoadLibrary load) | a host fetch in flight (main yields 10/17, a cross-thread send, are data: see Cross-thread SendMessage) |
-| a DLL lookup in flight inside a cross-thread send callback | a host fetch in flight |
-| a cross-thread SendMessage step that did not reach its park point within the settle bound | the drive loop is still inside one Worker command |
-| a Worker thread has a DLL lookup in flight | a host fetch in flight. A spawning, starting or retiring Worker, a command reply in flight and a cooperative read fill (`t.ioFill`) are settled at the save point; open cross-thread send frames, wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
+| a DLL lookup/load or read fill inside a cross-thread send callback, or a send step, not finished within the 10 s settle bound | safety net: both are settled first (see Cross-thread SendMessage) |
+| a cross-thread send callback in a network wait (yield 8) | **not hermetic** |
+| a Worker DLL lookup still in flight after settle | safety net: a Worker's lookup runs inside a command, and settle waits for command replies. A spawning, starting or retiring Worker, a command reply in flight and a cooperative read fill (`t.ioFill`) are settled at the save point; open cross-thread send frames, wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
 | a Worker draw observer or native user-causal observer armed; a Worker writer observation session enrolled | **wall-clock deadline: not hermetic** (each expires, or admits, by `performance.now`) |
 | a Worker D3D command port or synchronous Flip observation | browser stage D (the browser's render Worker) |
 | a named-event wait registered in the named-event authority; a named event held by another process | only outside a process tree: the peer process, and the authority's hrtime deadline, are outside the snapshot. In a session a finite wait on a named event only this process holds, or one shared with the members of its process tree, is timed on the guest clock and saved (below, and Process trees) |
@@ -438,6 +438,18 @@ clock); the backend's waits out Workers starting or retiring (Node's
 Each would finish a few batches later anyway; at the save it finishes first,
 in the saving run's own timeline, so the state saved has the Worker or none.
 A cross-thread send in flight is parked at its next step boundary (below).
+In free-run (the browser's scheduler arm f, which dispatches Worker slices
+without awaiting them) settle holds new slices at the slice boundary (the
+writer-observation boundary's mechanism), waits for the in-flight ones,
+including a slice servicing a DLL or read yield, and the registry `release`
+dispatches the held threads (`test/test-snapshot-freerun-hold.js`). The CLI
+has no free-run arm: its parallel `--threads` awaits every slice inside its
+batch. `test/test-cli-snapshot-freerun.js` saves parallel runs of
+`freerun-spin.exe` (two spinning Worker threads, one looping on a missing-DLL
+lookup) at several batches, none refused, and continues each load with
+`--threads-serial` to exit; `--threads-serial` is not part of the run
+fingerprint, since it picks one schedule a parallel run may take. A slice
+still running at the bound refuses as "did not reach its slice boundary".
 A cooperative thread's lazy-read fill (`t.ioFill`, yield 12) is awaited, so
 the thread saves with `ioFillDone` and its next slice re-runs the ReadFile on
 the cache hit (`test/test-snapshot-io-fill.js`).
@@ -457,7 +469,11 @@ re-enters the step function.
   send is `thread.sendRoot` (`{request, toMain, sliceSize, child}`) in the
   'threads' part. Settle sets `_sendPark`; each drive loop stops at
   `_sendParkPoint` between steps; quiesce accepts the parked records; the
-  registry's `release` (after the save attempt) lets them run on. The Worker
+  registry's `release` (after the save attempt) lets them run on. A loop
+  whose callback is inside a DLL lookup, its DllMain and publication, or a
+  read fill (yield 3/5/12: local VFS/provider data) does not park until that
+  is finished (`_sendCallbackBusy`), so no loader transaction is ever part
+  of the saved state (`test/test-snapshot-send-dll-lookup.js`). The Worker
   descriptor carries `sendDrivers`, `threadSendDepth`,
   `threadSendWaitResults` (without promises) and `nextThreadSendFrameToken`
   (a restored host would otherwise re-issue tokens the Worker has seen); the

@@ -101,6 +101,7 @@ class MiniPe {
   incMem(name) { this._b(0xff, 0x05); this._d(this._ref(name)); }
   decEcx() { this._b(0x49); }
   testEax() { this._b(0x85, 0xc0); }
+  cmpEax(imm) { this._b(0x3d); this._d(imm >>> 0); }                 // cmp eax, imm32
   cmpArg(disp, imm) { this._b(0x81, 0x7c, 0x24, disp); this._d(imm >>> 0); } // cmp dword [esp+disp], imm32
   pushEax() { this._b(0x50); }
   movEcxFromEaxPtr() { this._b(0x8b, 0x08); }                  // mov ecx, [eax]

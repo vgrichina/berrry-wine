@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "e5d61f4aaba3bc7e0551cee16279c88047fed8d2a766775929f884721d24e7c5",
+      "sha256": "fa27bbae0c4f775fa3766c8ecb0d64da20d874fb3c2ab0d9f50de82c3892e2ef",
+      "reason": "snapshot S8: a send drive loop does not park while its callback's DLL lookup/load or read fill is unfinished (_sendCallbackBusy); refusal texts only in guest-worker. Callback lifetimes unchanged."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "25282140debf01edd39ed4fc5a050ad4948177837dc7439258edab09f9bdfa2d",
+      "sha256": "34571a0136576fbacda7a6e6ff6846ca5b64fd74a93998edb3c0c6b030851c30",
+      "reason": "snapshot S8: a send drive loop does not park while its callback's DLL lookup/load or read fill is unfinished (_sendCallbackBusy); refusal texts only in guest-worker. Callback lifetimes unchanged."
+    }
+  ]
+}

@@ -127,6 +127,9 @@ const ROWS = [
   // Live guest-thread Workers, adopted one SNAP each (S8). --threads-serial:
   // parallel Workers interleave by wall clock, so only a serial schedule
   // replays the same way twice.
+  // Parallel saves cannot be VERIFY'd; test/test-cli-snapshot-freerun.js saves
+  // a parallel run at several batches (never refused) and continues each load
+  // with --threads-serial to exit.
   // A fixture, not an app (test/helpers/xthread-send-pe.js): main's SendMessage
   // to thread B's window is parked at batch 10 inside B's WndProc on a
   // vertical blank, before B's nested send back to main; the restored run
