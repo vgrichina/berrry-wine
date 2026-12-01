@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "13b100d13f8bcf57e671686f40273af9411069b08c399e9aef8d922629a97864",
+      "sha256": "a386d18ce9a4661cb26b4e848f5dbe4444eba1df08db8c6e7ad447cafafe6dae",
+      "reason": "Review 20261201 snapref-audio: no callback lifetime change. In a snapshot session (notifyOnGuestClock, called once by the audio snapshot part) the DirectSound notify pump arms no 10 ms wall interval; it runs from the existing per-batch completion pump and the guest's own DirectSound calls, signalling the same events through the same set_event path. Runs without a snapshot flag keep the interval. waveOut/waveIn submissions keep their guest-memory authority as data ({exports} of the submitting instance, or {g2w}) instead of two closures over the same exports/g2w; _guestRead32/_guestWrite32 resolve the same guest_read32/guest_write32 (by descriptor, never invoking a proxy getter) or ctx.g2w at WHDR_DONE / MM_WIM_DATA. No callback registration, admission, queue, EIP write, continuation or retained invocation is added; ownership remains pending."
+    }
+  ]
+}

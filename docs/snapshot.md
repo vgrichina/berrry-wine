@@ -131,7 +131,7 @@ the run ends reports the last reason.
 | a named-event wait is pending, or the event is shared with another process | the waiter or the peer is outside the snapshot |
 | child process live; other processes on the desktop; cross-process COM or messages | a process tree is out of scope |
 | render-Worker GPU route; GPU stream dump tee | a live Worker or file |
-| a live AudioContext; DirectSound notify pump; an MCI wall timer | browser audio nodes and wall timers. Headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump) and hold no timer |
+| a live AudioContext; an MCI wall timer; the DirectSound notify pump's 10 ms interval | **browser only / no snapshot flag only.** node has no AudioContext, so the CLI never builds one, and an MCI wall timer exists only on a host whose MCI clock is an AudioContext: headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump). In a snapshot session the notify pump has no interval (`notifyOnGuestClock`, `lib/host-audio.js`): positions are signalled by the per-batch pump and the guest's own DirectSound calls, so the notify state (positions, last byte, rate segments, the live set) is saved as data; only a run without a snapshot flag arms the interval. A browser stage can still save the mixer and voice data around its nodes: `liveAudioToken` turns AudioContext/AudioNode/AudioParam/AudioBuffer/MediaStream into tokens that restore as null |
 | a parked lazy file read (IO_WAIT); a resumable read; a directory change notification | an async host read |
 | virtual LAN wire attached | the room peers are outside the snapshot |
 | `--real-ticks` | the clock is wall time |
@@ -281,6 +281,17 @@ asserts a replay never issues a READBACK, lossy keyframes included. The one
 readback in these runs is the CLI's exit PNG (`[d3d9-gps] capture:` line in
 `test/run.js`), outside the guest's frames.
 
+Audio rows that save while the state is live (2026-12-01, laptop): a row
+with `live:` decodes the saved `audio` part and FAILs unless that state is in
+it, and `exact:` FAILs a save that is not at the row's batch (no slide).
+audio-aoe1-mci (open.mid playing through MCI sequencer with MCI_NOTIFY, saved
+at 3500) and audio-lmarbles-waveout (SDL's CALLBACK_FUNCTION waveOut with a
+WAVEHDR due on the guest clock, saved at 1000) PASS; so does the heavy
+audio-slavezero-dsnotify (wDSound's intro stream with an active
+CTRLPOSITIONNOTIFY voice at 620; this save refused before). A queued header's guest
+memory authority is data (`{exports}` or `{g2w}`, resolved at WHDR_DONE); it
+was a pair of closures, which the save dropped.
+
 Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
 
 | row | verdict | time | note |
@@ -364,5 +375,9 @@ hash equal to the recorded one.
 - **GPU journal (S10).** Content only the GPU produced is not reproduced past a
   lossy keyframe (see the journal section). The render-Worker GPU route still
   refuses.
-- **DirectSound notify pump** still refuses while its interval runs.
+- **DirectSound notify on a real app** has one short window: of 85
+  registered apps carrying IID_IDirectSoundNotify, only Slave Zero set
+  positions in a 30 s headless run (run 20261201-snapref-audio), and its
+  intro streams end in the pre-existing "AudBuffer error in lock" box a few
+  batches later. audio-slavezero-dsnotify saves inside that window.
 - The browser host (stage D) is out of scope.
