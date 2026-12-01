@@ -85,6 +85,12 @@ const slot = 3;
     const wave = await read(ph);
     assert(a.midiRegistrations.get(midi) && a.waveRegistrations.get(wave), 'both registrations published');
 
+    // A callback observation (a diagnostic session with no deadline) is data
+    // too: armed here, re-armed by adopt.
+    const observe = (link, action) => link._ask({ t: 'callbackObservation', action, limit: 16 });
+    const armed = (await observe(a, 'start')).observation;
+    assert.equal(armed.closed, false);
+
     // Saved, not refused.
     const probe = await a.snapshotSave(true);
     assert.equal(probe.reason, null, 'a live wave/MIDI registration is no refusal');
@@ -113,6 +119,10 @@ const slot = 3;
     assert.equal(m.root, oldMidi.root); assert.equal(m.invocation, oldMidi.invocation);
     assert.equal(m.generation, oldMidi.generation);
     assert.equal(w.callback, cb); assert.equal(w.instance, 0x98765);
+    const re = (await observe(b, 'status')).observation;
+    assert.equal(re.session, armed.session, 'callback observation re-armed on the adopting Worker');
+    assert.equal(re.closed, false); assert.equal(re.invalid, null);
+    assert.equal(re.endpointIdentity, b.endpointIdentity);
 
     // The restored registration delivers: the callback runs on the new Worker.
     await b.callExport('set_esp', stack); await b.callExport('test_wait');

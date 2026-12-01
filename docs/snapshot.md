@@ -126,7 +126,10 @@ the run ends reports the last reason.
 |---|---|
 | main yield 3/4/5 (COM DLL, help, LoadLibrary load) or 10/17 (cross-thread SendMessage) | the resumption is a JS continuation |
 | cross-thread SendMessage continuation in flight | the same, on the thread side |
-| a Worker thread is in a cross-thread send or wait, has a pending or initialized COM runtime, a D3D command port (browser only), an armed diagnostic observer or writer session (browser/test tools only), or a DLL lookup in flight | live JS or GPU state in the Worker. A spawning, starting or retiring Worker and a command reply in flight are settled at the save point (S8); wave/MIDI registrations are saved |
+| a Worker thread is in a cross-thread send or wait, or has a DLL lookup in flight | live JS continuations in the Worker and on the host (S8, Gaps). A spawning, starting or retiring Worker and a command reply in flight are settled at the save point; wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
+| a Worker COM operation pending; a Worker COM runtime holding an owned proxy, export, local-server registration or automation object, or registered on the shared process desktop | cross-process COM: the process tree's (snapref-procs) |
+| a Worker draw observer or native user-causal observer armed; a Worker writer observation session enrolled | **wall-clock deadline: not hermetic** (each expires, or admits, by `performance.now`) |
+| a Worker D3D command port or synchronous Flip observation | browser stage D (the browser's render Worker) |
 | a named-event wait is pending, or the event is shared with another process | the waiter or the peer is outside the snapshot |
 | child process live; other processes on the desktop; cross-process COM or messages | a process tree is out of scope |
 | the browser's render-Worker GPU route (stage D); GPU stream dump tee | a live Worker or file. The CLI render owner (`--d3dim-render-owner`) is saved by its journal (S10) |
@@ -173,6 +176,23 @@ that survives many frames without a clear would lose it.
 
 The gps part relinks the presenter to the frame layer the renderer part
 restored, so the presented GPU surface is the restored executor's.
+
+**The `--d3d-worker` render Worker.** The CLI's software-OpenGL record
+stream (`lib/d3d-command-stream.js` Encoder into `lib/d3d-render-worker.js`)
+is part `d3d-worker` (`lib/snapshot/d3d-worker-part.js`). The Worker draws
+into the shared memory; its own state is a second instance's globals (its
+heap arena taken from the shared cursor, GL scratch, counters). `settle`
+drains (every queued record replays; it counts no guest fence, or a
+load-then-save would differ) and asks the Worker for those globals
+through the gexport twin; quiesce refuses a failed Worker, records queued but
+not submitted, or a batch not yet replayed. Restore has the run's own fresh
+Encoder adopt the producer's slot sequences and control words and the
+Worker's globals, so its next batch reuses the saved arena instead of taking
+a second one. Batch boundaries race the consumer, so the digest holds the
+Worker's globals and the guest-determined counts only.
+`test/test-snapshot-d3d-worker.js` saves a Worker that replayed a batch and
+adopts it into a fresh one; corpus row `gl-quake2-d3d-worker`. (CLI GL is
+always GPU stream, `$glg_on`, so in an app the Worker is attached and idle.)
 
 **The CLI render owner.** `--d3dim-render-owner` executes the D3D IM stream
 in a Node Worker (`lib/gpu-stream-node-worker.js`) whose software device lives
@@ -232,6 +252,24 @@ binds the restored link by slot on the next offer
 saves a real Worker holding both, adopts the SNAP into a fresh Worker and
 delivers a wave callback through it. (A MIDI callback from a Worker thread is
 browser-only: the CLI's MIDI route is cooperative.)
+
+**COM runtime.** A Worker's `ComInterfaceRuntime` with no operation pending is
+data. Never initialized, it is what the first `com_interface_operation`
+makes. Initialized with in-process interfaces only (no owned proxy, export,
+local-server registration, automation object or suspended frame), its SNAP
+carries its twelve bridge words; adopt builds the runtime with
+`initialize(savedApi)` (no guest allocation) on a fresh private desktop.
+Anything held, or a runtime on the shared process desktop
+(`WINE_PROCESS_DESKTOP`), is cross-process COM and refuses (process tree).
+`test/test-snapshot-com-runtime.js`.
+
+**Diagnostic sessions.** A callback observation (no deadline) rides in the
+SNAP with this Worker's endpoint written as `self`, and adopt re-arms it
+(`test-snapshot-worker-wave-registration.js`). A draw observer and the native
+user-causal observer expire by wall clock, and a writer session admits by
+one: these refuse as "wall-clock deadline: not hermetic". The D3D command
+port and the synchronous Flip producer are the browser render Worker's
+(stage D).
 
 Two Workers interleave by wall clock, so a `--threads` run is deterministic,
 and VERIFY can compare it, only with `--threads-serial`.
@@ -398,15 +436,16 @@ hash equal to the recorded one.
 ## Gaps
 
 - **Workers (S8).** Still refused in a Worker: an open cross-thread
-  SendMessage frame or continuation (no corpus app holds one at a loop top in
-  a serial census), an initialized COM runtime (owned proxies on the desktop
-  transport), and the browser-only states (D3D command port, diagnostic
-  observers with wall deadlines, writer session). Parallel `--threads` runs
-  are not deterministic, so VERIFY needs `--threads-serial`.
+  SendMessage frame or continuation. Its state is not only the Worker's
+  frame stack (`threadSendFrames`, `ThreadSendWaits`) but suspended host
+  async functions: `GuestThreadHost._driveThreadSendToLink` (its poll loop,
+  nested sends, `sendDrivers`), `resolveThreadSend` awaited inside the
+  sender's `ThreadManager._runWorkerThread`, and the per-frame wait records
+  (`threadSendWaitResults`, each with an in-flight promise). Saving it means
+  re-expressing that driver as a resumable state machine; not done. Parallel
+  `--threads` runs are not deterministic, so VERIFY needs `--threads-serial`.
 - **GPU journal (S10).** Content only the GPU produced is not reproduced past a
   lossy keyframe (see the journal section). The browser's render-Worker GPU
   route (stage D) still refuses.
-- **`--d3d-worker`** (the legacy software-GL record stream into
-  `lib/d3d-render-worker.js`) is neither refused nor saved.
 - **DirectSound notify pump** still refuses while its interval runs.
 - The browser host (stage D) is out of scope.

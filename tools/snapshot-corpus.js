@@ -102,6 +102,12 @@ const ROWS = [
   // memory): its journal is fetched at the save and replayed into a fresh
   // owner on load. The route is live from batch 16; the save is exact.
   { id: 'd3dim-flip3dtl-owner', app: 'dx_flip3dtl', at: 60, k: 30, class: 'D3DIM/render owner', args: ['--d3dim-render-owner'] },
+  // The --d3d-worker software-OpenGL render Worker (S10, d3d-worker part):
+  // saved and adopted by a fresh Worker. GL is always GPU stream on the CLI
+  // ($glg_on), so in an app the Worker is attached and idle; the loaded-
+  // Worker case is test/test-snapshot-d3d-worker.js.
+  { id: 'gl-quake2-d3d-worker', app: 'quake2_demo', at: 60, k: 30, class: 'GL/d3d-worker',
+    args: ['--d3d-worker', '--gl-renderer=software', '--args=+set vid_ref gl +map demo1', '--batch-size=100000'] },
   { id: 'd3d9-pawn-webgl', app: 'pawn', at: 8000, k: 300, heavy: true, gl: true, class: 'D3D9/WebGL',
     args: ['--headless-gl', '--d3d9-programmable'] },
   { id: 'd3d9-spelunkyhd-webgl', app: 'spelunky_classic_hd', at: 53000, k: 600, heavy: true, gl: true, class: 'D3D9/WebGL',

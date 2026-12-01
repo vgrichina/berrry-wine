@@ -1,5 +1,5 @@
 {
- "maxUnclassified": 357,
+ "maxUnclassified": 356,
  "note": "tools/check-snapshot-coverage.js: classify every host state holder; unclassified may only shrink",
  "holders": {
   "lib/api-thread-census.js#GFX": "transient",
@@ -89,6 +89,7 @@
   "lib/crossing-census.js#exportsBy": "unclassified",
   "lib/crossing-census.js#importMs": "unclassified",
   "lib/crossing-census.js#imports": "unclassified",
+  "lib/d3d-command-stream.js#_asks": "transient",
   "lib/d3d-geometry-batches.js#map": "unclassified",
   "lib/d3d-shader-ir.js#entries": "unclassified",
   "lib/d3d9-software-backend.js#ancestors": "gps",
@@ -521,7 +522,7 @@
   "test/run.js#colors": "unclassified",
   "test/run.js#comInterfaces": "unclassified",
   "test/run.js#createD3dimNodeOwner": "unclassified",
-  "test/run.js#d3dCommands": "unclassified",
+  "test/run.js#d3dCommands": "d3d-worker",
   "test/run.js#dllResources": "unclassified",
   "test/run.js#exports": "unclassified",
   "test/run.js#filter": "unclassified",
