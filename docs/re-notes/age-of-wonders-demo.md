@@ -126,6 +126,71 @@ Evidence, hashes and recovery details are in the run's `REPORT.md` and
 `result.json`. No guest-state/resource/time writes, cheats, seeded save, Wine,
 workers, SHM, boxes or deployment were used.
 
+## AI FAILURE: static cause boundary (2026-12-01)
+
+Static investigation `scratch/runs/20261201-aow-ai-failure-cause/` used only
+the retained recruitment run and the registered installed EXE/19 DPLs. All
+20 PE SHA-256 hashes still match that run. It did not execute a module, start
+an original, contact the closed original, build code or touch the frozen WIP.
+
+The exact ASCII string occurs once across those PEs: **aowepack.dpl**, file
+offset `0x36c4c`, original VA `0x5573784c` (Delphi string length 10). Package
+SHA-256 is `8599cd12092f471836d5295845b628bad081d742da2781f7ecead45c8952d2fd`;
+EXE SHA-256 is `e318e9d1211e04d9fd3fe75c469158f7e61c907006acd1be4c1d5743872937a0`.
+Exports and on-disk OFT-less imports identify the actual path:
+
+- `AoWE.TAoWHSMap.NewFrame` calls `AoWE.TAIExecuter.Process` at original
+  `0x55788569`; Process entry is `0x557373e4` (export 3349).
+- Process installs an inner `fs:[0]` exception frame at `0x5573746a–75`,
+  targeting `0x55737797`. That target jumps through `0x557010e8` / IAT
+  `0x5593a680` to VCL30 `System.@HandleAnyException`.
+- The catch body at `0x5573779c` loads the string; `0x557377a1` calls
+  `Dialogs.ShowMessage` through `0x55701b6c` / IAT `0x5593aab4`.
+  `0x557377a6` then calls `System.@DoneExcept`. Normal execution unlinks
+  the inner frame at `0x5573778d–92` and jumps **over** the message body.
+  VCL30's actual handler at `0x41303d3c` transfers to the registered
+  handler address plus five, confirming this catch-body convention.
+
+Thus the immediate guest condition is **an exception handled inside the AI
+executor's protected work**, rather than a dedicated "AI limit reached"
+message. Normal process-time exhaustion and token-cycle limits have separate
+loop-exit/`TokenCyclesCaptured` paths; neither directly displays this string.
+The protected region includes `TAIPlayerControl.Process`, virtual action
+calls, checked integer arithmetic, BOUND checks and debug-output formatting.
+The string therefore does not select a particular AI action or exception.
+An exception in a limit calculation would also be caught; static analysis
+does not rule that out. GNU objdump resolves BOUND instructions that the
+repository's small disassembler prints as `db 0x62`; its raw xref scanner
+also mislabels the string-reference instruction as `0x55737799`. The actual
+instruction boundary is `0x5573779c`.
+
+Retained load base is `0x01716000`, original base `0x55700000`:
+`runtimeVA = originalVA - 0x55700000 + 0x01716000`. Consequently Process is
+`0x0174d3e4`, its exception handler `0x0174d797`, catch body `0x0174d79c`,
+and message call `0x0174d7a1`. The final sampled EIP `0x00715514` maps into
+VCL30 at `0x41309514`; it is a modal-time sample, **not the throwing EIP**.
+
+Retained input/diagnostic logs contain no exception record, class, message,
+throwing address, stack or AI object/action state. The original used
+`--quiet-api` with input tracing, not an API/exception trace. Its ole32/shell32
+missing-PE warnings have no recorded causal link to this catch. Therefore
+guest AI defect/exception, an unmet prerequisite and emulator semantics
+remain unresolved. Recruitment completion remains unproved. No repair is
+justified by this evidence alone, and no Windows/Wine reference claim is made.
+
+The smallest next test, **requiring separate runtime authorization**, is to
+stop on this Process exception handler before it discards the exception:
+at original `0x55737797` (recompute runtime VA from the actual module base),
+retain registers, stack and the exception record pointed to by `[esp+4]`.
+VCL30 reads code at record `+0`, exception address at `+0x0c`, and Delphi
+exception parameters at `+0x14/+0x18`. Also retain the active exception
+object/class/message and AI executor/player/action state before `DoneExcept`.
+This distinguishes a range/overflow/assertion/OS exception and identifies
+the guest throw path without a broad trace. Only then choose a focused
+emulator semantic test or prerequisite repair. If that still requires real
+Windows behavior, the coordinator must obtain an owner Windows VM reference;
+do not infer it or use Wine.
+
 ## Open
 
 Audio (Galaxy Sound System, `galaxy.dll`; it imports ole32 which falls to
