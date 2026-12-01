@@ -35,7 +35,9 @@ then holds the left button over the small pirate to open the verb coin.
 Both captures were visually inspected. Region-specific brown chest and
 gold coin pixel thresholds assert those controls appeared. The separate
 2026-12-01 run below verifies ordinary mouth-verb selection and a durable
-conversation branch; completing the demo's puzzle remains unverified.
+conversation branch. The later run below additionally verifies a dialogue
+consequence and ordinary plastic-hook pickup; completing the demo remains
+unverified.
 
 ### Ordinary verb selection and conversation (2026-12-01)
 
@@ -77,6 +79,87 @@ batch 689: runtime, release helper, supervisor and watcher exited zero,
 both runtime and supervisor output streams reached EOF, all recorded PIDs
 were absent, and the owned temporary directory was removed. No unexpected
 failure, retry, guest write, cheat, seeded save or media acquisition occurred.
+
+### Dialogue consequence and plastic-hook pickup (2026-12-01)
+
+Evidence: `scratch/runs/20261201-comi-gun-dialogue-consequence/`. One fresh
+registered original reused the exact tested caller, mid-hold coin capture,
+startup and dependencies from the preceding run. It used the same accepted
+`855f046c…14f5` prebuilt module, published provenance `6a22dc4d449`, divergent
+current source, `--no-build`, absolute Node 24.18.1, fixed 512 MiB and the
+same COMI batch/tick settings. No tracked code or current module was changed,
+built or executed.
+
+All targets came from current full 640x480 captures. After the ordinary
+mouth/introduction route, capture `11-gun-offered.png`, batch 645, shows
+**“Can I borrow your cannon for a second?”** at `(200,444)`. Selecting it
+removed that line by batch 805, but did not visibly transfer the weapon.
+“You sound pretty tough.” became “How tough are you again?”; selecting the
+latter returned the same branch and is not counted as new progress.
+The fake-beard question at `(170,379)` enabled “Ya scurvy sea dog!” at the
+same displayed row; selecting that insult removed it. The then-visible
+“Is that hook for real?” at `(170,379)` eventually opened a sales branch
+with seminar, lecture, audio-book and literature choices (batch 2373,
+`29-hook-later.png`). These are observed dialogue transitions, not a
+prescribed hidden solution.
+
+Selecting “Do you have any literature I could look at?” at `(240,423)`
+removed that offer. Selecting the remaining “I'm not in the mood for sales
+hype.” at the same row opened a new branch addressing **Wally**, including
+“You're a failure as a pirate.” at `(170,445)`. That line opened a challenge
+branch with “Just go ahead and shoot.” at `(170,445)`. Selecting this actual
+offered line produced the tangible consequence: by batch 3301,
+`38-shoot-consequence.png`, Wally is kneeling with his face in his hands,
+no longer holding the weapon, and a small object lies to his right. The
+state persists through another 64 idle batches with physical buttons up.
+Spoken response wording was not captured.
+
+The object at `(397,360)` was inspected with the tested mid-hold gesture.
+`41-dropped-object-coin.png` explicitly labels it **plastic hook**; its
+observed hand icon is at `(354,327)`. An ordinary held-left gesture from
+the object to that hand icon, followed by independent physical UP, removed
+the hook from the floor. After 64 idle batches, `44-hook-pickup-settled.png`
+shows the floor clear. Ordinary right-click opened the inventory at batch
+3523: `45-inventory-after-pickup.png` shows balloons, brochures and one
+hook. The hook and brochures remain visible at batch 3560 after release
+and another 32 idle batches (`47-inventory-durable.png`). There was no
+same-run inventory capture before the literature request, so the brochures'
+presence is established, while their exact grant moment is unproved. The
+hook pickup has the stronger observed floor-to-inventory evidence. No cost
+or numeric resource debit was displayed. Gun acquisition, using the hook,
+scene transition and demo completion remain unverified.
+
+Closing inventory and idling another 64 batches reached batch 3656:
+`48-world-after-pickup-idle.png` still shows Wally kneeling and the floor
+hook absent. Before a planned inventory reopen, the supervisor received
+an unexpected SIGTERM at 05:08:54.923Z; its sender and cause are unknown.
+The scope ended after 397.433 seconds. Runtime exited zero with both EOFs;
+release received SIGTERM, driver/supervisor exited one, watcher exited zero,
+all recorded PIDs are absent and the owned disk TMP was removed. Actual
+outer wait exited one. This was failure closure, not an ordinary quit.
+
+A prepared shell command subsequently invoked the caller twice: first it
+refused `TERMINAL actual-wait.json`, then the next newline-separated command
+refused `TERMINAL caller-first-failure.json`. Both stopped before request
+publication or endpoint contact; neither planned reopen capture exists.
+The second invocation was an orchestration deviation from stopping at the
+first failure and overwrote the first caller-failure file. No runtime was
+restarted, adopted, extended or contacted after closure. The retained
+inventory durability evidence predates this boundary; reopen durability
+is not claimed.
+
+All 162 completed requests matched their exact ordered wire, each at most
+32 aggregate batches including 19 independent physical UP acknowledgments.
+Immutable expiries matched and every ACK preceded expiry. The last capture
+reports physical mask zero and keys released; guest post-queue state is
+unknown. The changed consequence-plan template passed production parser,
+renderer-canvas PNG and schema checks before the original; coordinates
+learned from actual images were separately validated before publication.
+Unchanged preparation and fixtures were reused by hash, not rerun. All
+6095 pinned inputs, 13 media pins and 85 retained loaded-file entries matched
+postflight; the loaded-file list is not a complete media-read census.
+Focused evidence checks and evidence-tool tests passed. No second original,
+guest write, cheat, seeded save, media acquisition or media copy occurred.
 
 ## Launcher artwork investigation
 
