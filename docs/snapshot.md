@@ -238,6 +238,18 @@ clock); the backend's waits out Workers starting or retiring (Node's
 Each would finish a few batches later anyway; at the save it finishes first,
 in the saving run's own timeline, so the state saved has the Worker or none.
 A cross-thread send in flight is parked at its next step boundary (below).
+In free-run (the browser's scheduler arm f, which dispatches Worker slices
+without awaiting them) settle holds new slices at the slice boundary (the
+writer-observation boundary's mechanism), waits for the in-flight ones,
+including a slice servicing a DLL or read yield, and the registry `release`
+dispatches the held threads (`test/test-snapshot-freerun-hold.js`). The CLI
+has no free-run arm: its parallel `--threads` awaits every slice inside its
+batch. `test/test-cli-snapshot-freerun.js` saves parallel runs of
+`freerun-spin.exe` (two spinning Worker threads, one looping on a missing-DLL
+lookup) at several batches, none refused, and continues each load with
+`--threads-serial` to exit; `--threads-serial` is not part of the run
+fingerprint, since it picks one schedule a parallel run may take. A slice
+still running at the bound refuses as "did not reach its slice boundary".
 A cooperative thread's lazy-read fill (`t.ioFill`, yield 12) is awaited, so
 the thread saves with `ioFillDone` and its next slice re-runs the ReadFile on
 the cache hit (`test/test-snapshot-io-fill.js`).
