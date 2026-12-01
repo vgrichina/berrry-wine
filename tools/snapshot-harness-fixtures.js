@@ -28,8 +28,11 @@ const path = require('path');
 
 const BASE = 0x400000;
 
-// A one-section PE (.text RWX at RVA 0x1000) importing from kernel32.dll.
+// A one-section PE (.text RWX at RVA 0x1000) importing from kernel32.dll
+// (api: names), or from several DLLs (api: { 'dll': [names] }, in order;
+// each DLL's IAT follows the previous one's null slot -- iatOf() below).
 function makePe(api, code, data) {
+  const dlls = Array.isArray(api) ? [['kernel32.dll', api]] : Object.entries(api);
   const b = Buffer.alloc(0x3200), p = 0x80, o = p + 24, s = o + 0xe0;
   const raw = rva => rva - 0x1000 + 0x200;
   b.writeUInt16LE(0x5a4d, 0); b.writeUInt32LE(p, 0x3c);
@@ -45,14 +48,29 @@ function makePe(api, code, data) {
   b.writeUInt32LE(0x3000, s + 16); b.writeUInt32LE(0x200, s + 20); b.writeUInt32LE(0xe0000060, s + 36);
   // Imports: descriptor @0x1800, INT @0x1840, IAT @0x1900, names @0x1a00.
   b.writeUInt32LE(0x1800, o + 104); b.writeUInt32LE(40, o + 108);
-  b.writeUInt32LE(0x1900, o + 96 + 12 * 8); b.writeUInt32LE(api.length * 4 + 4, o + 96 + 12 * 8 + 4);
-  b.writeUInt32LE(0x1840, raw(0x1800)); b.writeUInt32LE(0x19f0, raw(0x180c)); b.writeUInt32LE(0x1900, raw(0x1810));
-  b.write('kernel32.dll\0', raw(0x19f0));
-  let cursor = 0x1a00;
-  api.forEach((name, i) => {
-    b.writeUInt32LE(cursor, raw(0x1840 + i * 4)); b.writeUInt32LE(cursor, raw(0x1900 + i * 4));
-    b.write(name + '\0', raw(cursor + 2)); cursor += (name.length + 4) & ~1;
+  const slots = dlls.reduce((n, [, names]) => n + names.length + 1, 0);
+  // INT after the descriptors: 0x1840 for up to two DLLs (the original
+  // layout), 0x1860 for three.
+  const int = dlls.length > 2 ? 0x1860 : 0x1840;
+  if (dlls.length > 3 || slots > (0x1900 - int) / 4) throw new Error('makePe: import tables overflow');
+  b.writeUInt32LE(0x1900, o + 96 + 12 * 8); b.writeUInt32LE(slots * 4, o + 96 + 12 * 8 + 4);
+  let cursor = 0x1a00, slot = 0;
+  dlls.forEach(([dll, names], d) => {
+    const desc = 0x1800 + d * 20;
+    // The first DLL's name sits at 0x19f0 (as it always has); others follow the hint names.
+    const nameAt = d === 0 ? 0x19f0 : 0;
+    b.writeUInt32LE(int + slot * 4, raw(desc)); b.writeUInt32LE(0x1900 + slot * 4, raw(desc + 16));
+    if (nameAt) { b.writeUInt32LE(nameAt, raw(desc + 12)); b.write(dll + '\0', raw(nameAt)); }
+    names.forEach(name => {
+      b.writeUInt32LE(cursor, raw(int + slot * 4)); b.writeUInt32LE(cursor, raw(0x1900 + slot * 4));
+      b.write(name + '\0', raw(cursor + 2)); cursor += (name.length + 4) & ~1; slot++;
+    });
+    slot++;
   });
+  dlls.slice(1).forEach(([dll], i) => {
+    b.writeUInt32LE(cursor, raw(0x1800 + (i + 1) * 20 + 12)); b.write(dll + '\0', raw(cursor)); cursor += (dll.length + 2) & ~1;
+  });
+  if (cursor > 0x2000) throw new Error('makePe: import names overflow');
   code.copy(b, raw(0x2000));
   for (const [rva, bytes] of data) Buffer.from(bytes).copy(b, raw(rva));
   return b;
@@ -81,6 +99,15 @@ function assemble(parts) {
   return buf;
 }
 const le = v => [v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff];
+// The IAT slot of dll!name in a makePe({ dll: [names] }) image.
+function iatOf(dlls, dll, name) {
+  let slot = 0;
+  for (const [d, names] of Object.entries(dlls)) {
+    if (d === dll) { const i = names.indexOf(name); if (i < 0) break; return BASE + 0x1900 + (slot + i) * 4; }
+    slot += names.length + 1;
+  }
+  throw new Error(`no import ${dll}!${name}`);
+}
 
 function mappingFixture(dir) {
   const API = ['CreateFileA', 'CreateFileMappingA', 'MapViewOfFile', 'UnmapViewOfFile', 'Sleep', 'CloseHandle', 'ExitProcess'];
@@ -194,12 +221,102 @@ function sharedWaitFixture(dir) {
   return [`--exe=${p}`, `--vfs-mount=${c}=c:\\sharedchild.exe`, '--spawn-processes'];
 }
 
-const FIXTURES = { mapping: mappingFixture, namedwait: namedWaitFixture, sharedwait: sharedWaitFixture };
+// comserver: cross-process COM through a real local server. The client
+// (advapi32 RegSetValueA, so the run needs no registry import) registers HKCR\CLSID\{5A17C0DE-...}\LocalServer32 = c:\comserver.exe,
+// creates the named manual-reset event "snapref-com-done", and
+// CoCreateInstance(CLSCTX_LOCAL_SERVER, IID_IUnknown): the COM runtime
+// launches the server (a --spawn-processes child), which
+// CoRegisterClassObject's a static factory and waits on the event in
+// 100 ms slices; the client gets an owned proxy. Then six times: a remote
+// QueryInterface(IID_IClassFactory) on the proxy (a request row the server
+// drains, answered with the HRESULT its marshaler reaches) and a 300 ms
+// wait with the proxy held. Release (the server's export retires), SetEvent,
+// a 500 ms wait, CoUninitialize, ExitProcess(sum of every result). The
+// server revokes its class and exits with its sum plus its live refcount.
+// Save points in the waits hold a proxy lease, an export, a class
+// registration and an OXID on both sides; a restore that lost any of them,
+// or drew a different identity afterwards, ends in a different exit or memory.
+function comServerFixture(dir) {
+  const CLIENT = { 'kernel32.dll': ['CreateEventA', 'SetEvent', 'WaitForSingleObject', 'ExitProcess'],
+    'ole32.dll': ['CoInitialize', 'CoCreateInstance', 'CoUninitialize'], 'advapi32.dll': ['RegSetValueA'] };
+  const SERVER = { 'kernel32.dll': ['CreateEventA', 'WaitForSingleObject', 'ExitProcess'],
+    'ole32.dll': ['CoInitialize', 'CoRegisterClassObject', 'CoRevokeClassObject'] };
+  const at = n => BASE + n;
+  // Shared data layout (both images).
+  const CLSID = at(0x2c00), IID_UNK = at(0x2c10), IID_CF = at(0x2c20), DONE = at(0x2c40), KEY = at(0x2c60),
+    CMD = at(0x2ca0), SUM = at(0x2d00), PROXY = at(0x2d04), OUT = at(0x2d08), COOKIE = at(0x2d0c), REFS = at(0x2d10),
+    FACTORY = at(0x2d20), OBJ = at(0x2d24), FV = at(0x2d40), OV = at(0x2d60),
+    QI = at(0x2800), ADDREF = at(0x2840), RELEASE = at(0x2860), CREATE = at(0x2880), LOCK = at(0x28c0);
+  const clsid = Buffer.from([0xde, 0xc0, 0x17, 0x5a, 0, 0, 0, 0x40, 0x80, 0, 0, 0, 0, 0, 0xc0, 0xde]);
+  const iid = d1 => Buffer.from([d1, 0, 0, 0, 0, 0, 0, 0, 0xc0, 0, 0, 0, 0, 0, 0, 0x46]);
+  const common = [[CLSID - BASE, clsid], [IID_UNK - BASE, iid(0)], [IID_CF - BASE, iid(1)],
+    [DONE - BASE, Buffer.from('snapref-com-done\0')]];
+  const addSum = [0x01, 0x05, ...le(SUM)];
+  // Client.
+  let call = n => [0xff, 0x15, ...le(iatOf(CLIENT, Object.keys(CLIENT).find(d => CLIENT[d].includes(n)), n))];
+  const cwait = ms => [[0x68, ...le(ms), 0x57], call('WaitForSingleObject'), addSum];
+  const client = assemble([
+    [0xc7, 0x05, ...le(SUM), 0, 0, 0, 0],
+    [0x6a, 0x00], call('CoInitialize'), addSum,
+    // RegSetValueA(HKEY_CLASSES_ROOT, KEY, REG_SZ, "c:\\comserver.exe", 16)
+    [0x6a, 0x10, 0x68, ...le(CMD), 0x6a, 0x01, 0x68, ...le(KEY), 0x68, ...le(0x80000000)], call('RegSetValueA'), addSum,
+    [0x68, ...le(DONE), 0x6a, 0x00, 0x6a, 0x01, 0x6a, 0x00], call('CreateEventA'), [0x89, 0xc7],   // edi = done
+    [0x68, ...le(PROXY), 0x68, ...le(IID_UNK), 0x6a, 0x04, 0x6a, 0x00, 0x68, ...le(CLSID)], call('CoCreateInstance'), addSum,
+    [0x8b, 0x35, ...le(PROXY)],                                                                   // esi = proxy
+    [0x31, 0xdb],
+    'loop',
+    [0x68, ...le(OUT), 0x68, ...le(IID_CF), 0x56, 0x8b, 0x06, 0xff, 0x10], addSum,                // proxy->QI(IID_IClassFactory)
+    ...cwait(300),
+    [0x43, 0x83, 0xfb, 0x06], ['jb8', 'loop'],
+    [0x56, 0x8b, 0x06, 0xff, 0x50, 0x08], addSum,                                                 // proxy->Release()
+    [0x57], call('SetEvent'), addSum,
+    [0x6a, 0x00, 0x6a, 0x00, 0x6a, 0x01, 0x6a, 0x00], call('CreateEventA'), [0x89, 0xc7],         // edi = private, never set
+    ...cwait(500),
+    call('CoUninitialize'),
+    [0xff, 0x35, ...le(SUM)], call('ExitProcess'),
+  ]);
+  // The registration the COM runtime reads for LocalServer32.
+  const keyText = 'CLSID\\{5A17C0DE-0000-4000-8000-00000000C0DE}\\LocalServer32\0';
+  // Server: QI accepts IUnknown (0) and IClassFactory (1) only, so the
+  // marshaler's IMarshal probe takes the standard path.
+  const fn = {
+    [QI]: [0x8b, 0x44, 0x24, 0x08, 0x8b, 0x00, 0x83, 0xf8, 0x01, 0x77, 0x15,
+      0x8b, 0x44, 0x24, 0x0c, 0x8b, 0x4c, 0x24, 0x04, 0x89, 0x08, 0xff, 0x05, ...le(REFS), 0x31, 0xc0, 0xc2, 0x0c, 0x00,
+      0x8b, 0x44, 0x24, 0x0c, 0xc7, 0x00, 0, 0, 0, 0, 0xb8, ...le(0x80004002), 0xc2, 0x0c, 0x00],
+    [ADDREF]: [0xff, 0x05, ...le(REFS), 0xa1, ...le(REFS), 0xc2, 0x04, 0x00],
+    [RELEASE]: [0xff, 0x0d, ...le(REFS), 0xa1, ...le(REFS), 0xc2, 0x04, 0x00],
+    [CREATE]: [0x8b, 0x44, 0x24, 0x10, 0xc7, 0x00, ...le(OBJ), 0xff, 0x05, ...le(REFS), 0x31, 0xc0, 0xc2, 0x10, 0x00],
+    [LOCK]: [0x31, 0xc0, 0xc2, 0x08, 0x00],
+  };
+  call = n => [0xff, 0x15, ...le(iatOf(SERVER, Object.keys(SERVER).find(d => SERVER[d].includes(n)), n))];
+  const server = assemble([
+    [0xc7, 0x05, ...le(SUM), 0, 0, 0, 0],
+    [0x6a, 0x00], call('CoInitialize'), addSum,
+    [0x68, ...le(DONE), 0x6a, 0x00, 0x6a, 0x01, 0x6a, 0x00], call('CreateEventA'), [0x89, 0xc7],
+    [0x68, ...le(COOKIE), 0x6a, 0x01, 0x6a, 0x04, 0x68, ...le(FACTORY), 0x68, ...le(CLSID)], call('CoRegisterClassObject'), addSum,
+    'top', [0x6a, 0x64, 0x57], call('WaitForSingleObject'),
+    [0x83, 0xf8, 0x01], ['jb8', 'done'], [0xf9], ['jb8', 'top'],
+    'done', [0xff, 0x35, ...le(COOKIE)], call('CoRevokeClassObject'), addSum,
+    [0xa1, ...le(REFS), 0x01, 0x05, ...le(SUM)],
+    [0xff, 0x35, ...le(SUM)], call('ExitProcess'),
+  ]);
+  const vt = (...f) => Buffer.from(f.flatMap(le));
+  const serverData = [...common, ...Object.entries(fn).map(([a, bytes]) => [Number(a) - BASE, Buffer.from(bytes)]),
+    [FACTORY - BASE, vt(FV)], [OBJ - BASE, vt(OV)], [FV - BASE, vt(QI, ADDREF, RELEASE, CREATE, LOCK)], [OV - BASE, vt(QI, ADDREF, RELEASE)]];
+  fs.mkdirSync(dir, { recursive: true });
+  const c = path.join(dir, 'comclient.exe'), srv = path.join(dir, 'comserver.exe');
+  fs.writeFileSync(c, makePe(CLIENT, client, [...common, [KEY - BASE, Buffer.from(keyText)],
+    [CMD - BASE, Buffer.from('c:\\comserver.exe\0')]]));
+  fs.writeFileSync(srv, makePe(SERVER, server, serverData));
+  return [`--exe=${c}`, `--vfs-mount=${srv}=c:\\comserver.exe`, '--spawn-processes'];
+}
+
+const FIXTURES = { mapping: mappingFixture, namedwait: namedWaitFixture, sharedwait: sharedWaitFixture, comserver: comServerFixture };
 function make(name, dir) {
   if (!FIXTURES[name]) throw new Error(`no harness fixture ${name}`);
   return FIXTURES[name](dir);
 }
-module.exports = { make, makePe, assemble, FIXTURES };
+module.exports = { make, makePe, assemble, iatOf, FIXTURES };
 
 if (require.main === module) {
   const [name, dir] = process.argv.slice(2);

@@ -131,11 +131,11 @@ the run ends reports the last reason.
 |---|---|
 | cross-thread SendMessage continuation in flight | the same, on the thread side |
 | a Worker thread is in a cross-thread send or wait, or has a DLL lookup in flight | live JS continuations in the Worker and on the host (S8, Gaps). A spawning, starting or retiring Worker and a command reply in flight are settled at the save point; wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
-| a Worker COM operation pending; a Worker COM runtime holding an owned proxy, export, local-server registration or automation object, or registered on the shared process desktop | cross-process COM: the process tree's (snapref-procs) |
+| a Worker COM activation parked mid-flight; a Worker COM runtime holding proxies, exports or registrations on a private desktop | a host generator frame; a private desktop's authority is no part's (on the shared process desktop the namespace owner saves it, below) |
 | a Worker draw observer or native user-causal observer armed; a Worker writer observation session enrolled | **wall-clock deadline: not hermetic** (each expires, or admits, by `performance.now`) |
 | a Worker D3D command port or synchronous Flip observation | browser stage D (the browser's render Worker) |
 | a named-event wait registered in the named-event authority; a named event held by another process | only outside a process tree: the peer process, and the authority's hrtime deadline, are outside the snapshot. In a session a finite wait on a named event only this process holds, or one shared with the members of its process tree, is timed on the guest clock and saved (below, and Process trees) |
-| cross-process COM live | OXIDs/IPIDs are random and live in two processes' memory; child processes, desktop peers, cross-process messages and shared named events are saved (see Process trees) |
+| a COM guest callback frame open, or a COM operation being serviced; a native automation object | a JS continuation; host type tables. Cross-process COM itself -- OXIDs, IPIDs, exports, proxy leases, queued and unpolled calls, class registrations, activations -- is saved (Process trees) |
 | the browser's render-Worker GPU route (stage D); a GPU stream dump to a sink function, or a dump tee on the render owner | a live Worker or a callback. The CLI render owner (`--d3dim-render-owner`) is saved by its journal (S10) |
 | a live AudioContext; DirectSound notify pump; an MCI wall timer | browser audio nodes and wall timers. Headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump) and hold no timer |
 | virtual LAN wire attached (a room, not a child's pipe) | the room peers are outside the snapshot |
@@ -231,8 +231,39 @@ snapshot flag such a wait still goes to the authority, whose hrtime clock
 check is Linux-only: on other hosts it fails fast with ECLOCKSCOPE, as
 before.)
 
-Still refused: cross-process COM (random OXIDs and IPIDs in guest memory),
-a wire to a real room, `--real-ticks`.
+**Cross-process COM** is data. Its identities (OXIDs, OIDs, IPIDs, call
+tickets, lease tokens, object keys) are random only until a snapshot asks
+for them: `lib/com-ids.js` then switches that thread to a counter stream
+and saves its position, so every identity drawn after the save point is the
+same in the run that continues and in a restored tree; those drawn before
+it are saved as data with everything else. Two halves, naming the same
+identities:
+- the authority (namespace owner, part `desktop`):
+  `OwnedComAuthority.snapshotState` -- every session's OXID, owners and
+  generations, every export with its proxy leases, every request row
+  (queued, executing, or a reply the caller has not polled) and the
+  activation tables (class registrations, waiting jobs, launch claims;
+  a deadline is saved as the time it had left);
+- each process (part `com`, `lib/snapshot/com-part.js`):
+  `ComInterfaceRuntime.snapshotState` -- marshaled exports and object
+  keys, owned proxy and channel objects with their leases and buffers,
+  reference lists, local-server registrations and completed results not yet
+  consumed. Every address in it is guest memory. Restore rebuilds the
+  runtime without registering its owner again (the restored authority holds
+  it).
+A COM wait for another process (an activation, a remote QueryInterface or
+call) steps this process's tree children one batch per turn instead of
+sleeping 2 ms, so a local server it launched runs a counted number of
+batches per wait. At a loop top no such wait is open (the batch awaits it),
+so the in-flight part of a call is the authority's request row and the
+guest memory of both sides. A Worker's runtime on the shared desktop is
+saved the same way; its adopt reclaims the desktop session it was saved on.
+Not covered: a process that waits on a COM server that is not its
+descendant (a sibling, or its parent) still waits on the wall: the server
+is parked until the waiter's batch ends, and the call fails DISCONNECTED
+after 30 s.
+
+Still refused: a wire to a real room, `--real-ticks`.
 
 `test/test-snapshot-process-tree.js` (unit tier) drives the lockstep
 protocol against a forked child (step, save, verify, arm, re-fork on load, a
@@ -249,6 +280,8 @@ live child), laptop, 2026-12-01, both PASS:
 |---|---:|---:|---|---|
 | tree-winboard-pipes | 13050 | 10000 | 35s | GNUChess on pipes: WinBoard has written e2e4, the bytes sit unread in the child's wire inbox; the restored GNUChess answers 1...c6 |
 | tree-inno427-spawn | 25000 | 3000 | 15s | Inno Setup 4.2.7's `--spawn-processes` child with its own C:\ copy (TFIL, 7.8 MB snapshot) showing Select Setup Language: a second session on the desktop |
+| tree-sharedwait-harness | 20 | 60 | 10s | parent and child both in a guest-clock wait on the named events they share (`--live`: `named-events: 1 guest-clock named-event wait(s)` in each) |
+| tree-comserver-harness | 60 | 60 | 15s | a client holding an owned proxy (lease, OXID, a 300 ms wait) between remote QueryInterface round trips, and the local server its CoCreateInstance launched holding the export and its class registration |
 
 The Inno row's end PNG is the root loader's empty desktop (the dialog is
 the child's); the child's end state is compared through part `tree` (its
@@ -366,15 +399,17 @@ saves a real Worker holding both, adopts the SNAP into a fresh Worker and
 delivers a wave callback through it. (A MIDI callback from a Worker thread is
 browser-only: the CLI's MIDI route is cooperative.)
 
-**COM runtime.** A Worker's `ComInterfaceRuntime` with no operation pending is
-data. Never initialized, it is what the first `com_interface_operation`
-makes. Initialized with in-process interfaces only (no owned proxy, export,
-local-server registration, automation object or suspended frame), its SNAP
-carries its twelve bridge words; adopt builds the runtime with
-`initialize(savedApi)` (no guest allocation) on a fresh private desktop.
-Anything held, or a runtime on the shared process desktop
-(`WINE_PROCESS_DESKTOP`), is cross-process COM and refuses (process tree).
-`test/test-snapshot-com-runtime.js`.
+**COM runtime.** A Worker's `ComInterfaceRuntime` is data
+(`snapshotState`, see Process trees: cross-process COM). Never initialized,
+it is what the first `com_interface_operation` makes. Its SNAP carries its
+twelve bridge words and its owner state. On the shared process desktop
+(`WINE_PROCESS_DESKTOP`) adopt reclaims the saved desktop session and
+`restoreState`s the runtime under its restored authority owner; on a
+private desktop adopt builds it with `initialize(savedApi)` (no guest
+allocation) and a fresh owner, so there proxies, exports or registrations
+refuse. A parked activation (a host generator), an open guest callback
+frame or a native automation object refuses.
+`test/test-snapshot-com-runtime.js`, `test/test-snapshot-com.js`.
 
 **Diagnostic sessions.** A callback observation (no deadline) rides in the
 SNAP with this Worker's endpoint written as `self`, and adopt re-arms it

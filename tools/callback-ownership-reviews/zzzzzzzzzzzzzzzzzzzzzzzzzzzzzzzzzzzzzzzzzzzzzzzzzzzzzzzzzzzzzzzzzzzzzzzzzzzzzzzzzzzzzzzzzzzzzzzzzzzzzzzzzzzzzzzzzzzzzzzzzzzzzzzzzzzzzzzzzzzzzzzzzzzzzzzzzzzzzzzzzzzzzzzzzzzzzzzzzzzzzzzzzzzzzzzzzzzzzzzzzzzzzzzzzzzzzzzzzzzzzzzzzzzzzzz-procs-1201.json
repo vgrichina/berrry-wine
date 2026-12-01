@@ -7,6 +7,27 @@
       "baseSHA256": "e5a30eb2173affc789b9bd49711d27b2719420de9786a6da93ec46fad87b2db8",
       "sha256": "15d59b4e2d0f9fac12900f5b7ecea76c431f172a4aedfe76b9627c457fab7abb",
       "reason": "Review 20261201 snapshot process trees (snapref/procs): snapshot part `named-events` quiesce returns null inside a snapshot process tree (every other holder of a named event is a tree member saved in the same .wasnap), and a tree child's restore opens an event its parent already recreated instead of refusing; `snapshotTree` joins the threads part's wiring keys. Read-only/loop-top snapshot state only: no guest callback, invocation, continuation, scheduling or context restoration change, and runs without a snapshot flag never register the parts. Ownership remains pending. Merged on snapref/host's guest-clock named waits: in a snapshot process tree a finite wait on an event shared with tree members is also polled with acquire and timed on the guest wait clock (no registerWait), since the other holders run in lockstep between this process's batches."
+    },
+    {
+      "file": "lib/com-interface-runtime.js",
+      "name": "host-file",
+      "baseSHA256": "5e628883b07eee8d26e7a785389cc4297d7186307d29c12216cede70aa407b83",
+      "sha256": "32205dedd85b5433a83be90c893d5ab96f6e32e734c5a367dd2816c102449d73",
+      "reason": "Review 20261201 cross-process COM snapshots (snapref/procs): the COM runtime gains snapshotState/restoreState (plain JSON of its export, proxy/channel, lease, registration and completed-result tables; restore rebuilds the transport for an owner the restored authority already holds, without registering it again), and its cross-process poll loops wait through marshaler.turn(), which outside a snapshot session is the same 2 ms timer and in a session's process tree steps this process's children one batch. A Worker's runtime on the shared desktop is saved instead of refused and its ProcessDesktop reclaims the saved session on adopt. No guest callback, invocation, continuation frame, scheduling or context restoration changes; runs without a snapshot flag take the same paths. Ownership remains pending."
+    },
+    {
+      "file": "lib/com-owned-proxy.js",
+      "name": "host-file",
+      "baseSHA256": "400a7687b2037f349b0050ed471f9fea6ceadd2a88766e535e0a962a07bb3bfc",
+      "sha256": "baa64e6fd202baa8abb7ecc70e1efb8e44b27d7e1e30cda6e175a0f0f707c7a6",
+      "reason": "Review 20261201 cross-process COM snapshots (snapref/procs): the COM runtime gains snapshotState/restoreState (plain JSON of its export, proxy/channel, lease, registration and completed-result tables; restore rebuilds the transport for an owner the restored authority already holds, without registering it again), and its cross-process poll loops wait through marshaler.turn(), which outside a snapshot session is the same 2 ms timer and in a session's process tree steps this process's children one batch. A Worker's runtime on the shared desktop is saved instead of refused and its ProcessDesktop reclaims the saved session on adopt. No guest callback, invocation, continuation frame, scheduling or context restoration changes; runs without a snapshot flag take the same paths. Ownership remains pending."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "d8aa334c682939541918eeb5ac3aa99b4c9e1280867db0cd5d1e36c8d620f45d",
+      "sha256": "d1bbf440ff78489da26f456b6ed2dc7f7c601f1d0b92bcb0d16b306103dbb840",
+      "reason": "Review 20261201 cross-process COM snapshots (snapref/procs): the COM runtime gains snapshotState/restoreState (plain JSON of its export, proxy/channel, lease, registration and completed-result tables; restore rebuilds the transport for an owner the restored authority already holds, without registering it again), and its cross-process poll loops wait through marshaler.turn(), which outside a snapshot session is the same 2 ms timer and in a session's process tree steps this process's children one batch. A Worker's runtime on the shared desktop is saved instead of refused and its ProcessDesktop reclaims the saved session on adopt. No guest callback, invocation, continuation frame, scheduling or context restoration changes; runs without a snapshot flag take the same paths. Ownership remains pending."
     }
   ]
 }

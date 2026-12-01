@@ -103,6 +103,11 @@ const ROWS = [
   // clocks), then they ping-pong six times; the child exits by batch 70.
   { id: 'tree-sharedwait-harness', fixture: 'sharedwait', at: 20, k: 60, exact: true, tree: 1,
     args: ['--tick-ms-per-batch=10'], class: 'process tree (shared event)', live: 'guest-clock named-event wait' },
+  // Cross-process COM: a client and the local server its CoCreateInstance
+  // launched, saved with the proxy lease, export, class registration and
+  // OXID live on both sides, between remote QueryInterface round trips.
+  { id: 'tree-comserver-harness', fixture: 'comserver', at: 60, k: 60, exact: true, tree: 1,
+    args: ['--tick-ms-per-batch=10'], class: 'process tree (cross-process COM)', live: 'proxy identit' },
   // Live guest-thread Workers, adopted one SNAP each (S8). --threads-serial:
   // parallel Workers interleave by wall clock, so only a serial schedule
   // replays the same way twice.

@@ -9,9 +9,9 @@
 //   com_interface_operation would. snapshotState() must give its bridge words
 //   (no reason). A second runtime on a fresh desktop, as a Worker's adopt
 //   builds it, initialize(savedApi)s to the same words WITHOUT allocating in
-//   the guest heap, and registers its owner on the new desktop. A runtime
-//   that holds an owned proxy or a suspended frame names that as its reason
-//   (cross-process COM is the process tree's).
+//   the guest heap, and registers its owner on the new desktop. Owned
+//   proxies are data (test/test-snapshot-com.js round-trips them); an open
+//   guest callback frame or a native automation object is a reason.
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -56,16 +56,21 @@ const runtime = desktop => new ComInterfaceRuntime({ getExports: () => ex, getMe
     const probeAfter = ex.guest_alloc(16) >>> 0; ex.guest_free(probeAfter);
     assert.equal(probeAfter, probeBefore, 'adopt allocated nothing in the guest heap');
     if (ex.get_heap_ptr) assert.equal(ex.get_heap_ptr(), heapBefore[0]);
-    assert.deepEqual(b.snapshotState(), { state: { api } });
+    assert.deepEqual(b.snapshotState().state.api, api);
+    assert.deepEqual(b.snapshotState().state.owner, { ...b.runtime.transport.owner });
     assert(b.runtime.transport.owner.thread === a.runtime.transport.owner.thread);
 
-    // Held cross-process state is a reason, not data.
-    b.runtime.proxy.objects.set(1, {});
-    assert.match(b.snapshotState().reason, /owned proxy .*process tree/);
+    // Held cross-process state is data; a JS frame or host type table is not.
+    b.runtime.proxy.objects.set(1, { address: 1, kind: 'unknown', refs: 1 });
+    assert.equal(b.snapshotState().reason, undefined);
+    assert.equal(b.snapshotState().state.rows.length, 1);
     b.runtime.proxy.objects.clear();
     b.runtime.c.frames.push({});
-    assert.match(b.snapshotState().reason, /suspended frame/);
+    assert.match(b.snapshotState().reason, /guest callback frame/);
     b.runtime.c.frames.pop();
+    b.runtime.automation.objects.set(1, {});
+    assert.match(b.snapshotState().reason, /automation/);
+    b.runtime.automation.objects.clear();
     console.log('test-snapshot-com-runtime: ok');
   } finally { for (const d of desktops) await d.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

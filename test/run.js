@@ -3172,6 +3172,7 @@ async function main() {
     },
   });
   onFailure(() => processDesktop.close());
+  require('../lib/snapshot/com-part').registerComPart(ctx.snapshot, ctx.comInterfaces, { tree: snap.active ? snap.tree : null });
   // --latency-stats: how long an injected event takes to reach pixels. The
   // blit is the moment GDI hands a dirty rect to the presentation surface,
   // so wrap that import and close out whatever input is still outstanding.
