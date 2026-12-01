@@ -229,3 +229,16 @@ it is not evidence of a lazy-sync regression. Investigate the static-DLL
 version chain covered by `test/test-static-dx-version.js` before retrying.
 The new browser helper's post-EULA route is unverified. Artifacts and limits:
 [lazy-sync-game-results.md](../lazy-sync-game-results.md).
+
+## 2026-12-01: DirectX check fails on the perf route; H437 fold live again
+
+- At 5f3979a32 and at fix/branch-clock-exact, the `test-aoe2-gameplay` input
+  route stops at AoE II's DirectX-version error on the CLI.
+  - The perf sweep worked around it with a bench-only `lib/process-boot.js`
+    entry, `'DPLAYX.DLL': [4, 6, 3, 518]` (DX6.1a). That entry was never
+    committed: `scratch/runs/20261201-branch-clock-exact/bench-patch/`.
+  - The fix belongs in the static-DLL version chain
+    (`test/test-static-dx-version.js`), not in a bench copy.
+- The H437 grid fill fold fires again: its matcher now accepts H467. On the
+  route, the handler-437 count is 542 at head and 0 at base. Perf is in
+  `age-of-empires.md` ("Branch-clock-exact perf").
