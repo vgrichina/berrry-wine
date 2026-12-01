@@ -307,7 +307,8 @@ Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
 | red_alert_95_demo | PASS | 6s | |
 | gl-hexen2 | PASS | 2s | host-initiated export calls no longer count as crossings |
 | audio-moorhuhn3 | PASS | 21s | a closed VFS handle keeps its provider-backed data |
-| glide-nfs2se | PASS | 20s | software executor; the WebGL row passes on the laptop |
+| glide-nfs2se | PASS | 14s | software executor; the WebGL row passes on the laptop |
+| threads-diablo | PASS | 89s | `--threads --threads-serial`: two guest-thread Workers adopted |
 
 The guest-caused crossing filter first captured a JS stack per import call.
 That cost about 0.4 ms per call and made Moorhuhn 3's and Diablo's VERIFY
@@ -317,6 +318,16 @@ first lived in the shipped `$run` (two global writes per batch) and measured
 band of placebo builds, and a wrapper function in the shipped module cost the
 same. It now exists only in the snapshot twin (`addRunDepth`), so the shipped
 `$run` is main's.
+
+What the branch still costs a run with no snapshot flag (bench box, Spelunky
+gameplay CPU, n=6..8, null band about ±0.15%): +0.5..1.0% in total. Swapping
+halves puts about +0.7% in the wasm and +0.3% in the JS. The wasm difference
+is now only the S12 HELP/CLIPBOARD state moves; SpiderMonkey Ion and V8
+TurboFan (x64) give every hot handler the same native size as on main, and
+`$run` differs only in one HELP_STATE atomic load per call. Putting back as
+many unused mutable globals as the moves removed (same instance offsets for
+every later global) did not recover it (+0.89% against +0.99%), so it is not
+global layout either. It is not attributed further.
 
 Replay recording also works from a snapshot. Steps:
 1. Save with `--snapshot-save` on the gexport'd module.
