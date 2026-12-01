@@ -161,6 +161,78 @@ postflight; the loaded-file list is not a complete media-read census.
 Focused evidence checks and evidence-tool tests passed. No second original,
 guest write, cheat, seeded save, media acquisition or media copy occurred.
 
+### Ordinary plastic-hook use on the ramrod (2026-12-01)
+
+Evidence: `scratch/runs/20261201-comi-hook-use-consequence/`. ONE fresh
+registered original establishes a new puzzle consequence beyond hook pickup.
+It reused the byte-identical tested COMI helpers, mid-hold capture and corrected
+Stronghold expiry-safe caller, with the accepted `855f046c…14f5` prebuilt only,
+`--no-build`, absolute Node 24.18.1, fixed 512 MiB and the same batch/tick settings.
+Published module provenance remains `6a22dc4d449`; current source diverges.
+The preceding process scope was closed and never adopted or contacted.
+
+The ordinary current-capture dialogue route returned to kneeling Wally and
+the dropped **plastic hook**, whose label was inspected again. Hook pickup
+was setup. Inventory at batch 3402 (`21-inventory-before-use.png`) shows
+balloons, brochures and one separate hook. Left selection gives a hook-shaped
+cursor; right-click cancels that selection, while clicking outside the chest
+at the observed `(15,220)` closes inventory and retains the selected hook.
+The wall rod visible in the current full capture was inspected with the
+mid-hold coin: `31-wall-rod-coin.png` explicitly labels it **ramrod**, with
+hand, eye and mouth icons. No hidden target coordinates or solution were used.
+
+After reselecting the inventory hook at `(325,235)` and closing the chest,
+one ordinary left click on the observed ramrod at `(365,204)` was released
+independently. `36-hook-used-on-ramrod.png`, batch 3754, shows the approach
+with the hook cursor highlighting the target. After 128 idle batches,
+`37-hook-ramrod-after-idle.png`, batch 3882, shows the wall ramrod absent
+and the ordinary cursor restored. Inventory at 3914
+(`38-inventory-after-hook-use.png`) now contains a long hooked tool where
+the separate plastic hook had been. Its in-game name was not observed.
+This is an ordinary hook-use/object-combination consequence, not another
+floor-to-inventory hook pickup.
+
+The new tool persists at batch 3978 after 64 idle batches with physical
+buttons up and keys released; the inventory PNG is byte-identical. Closing
+inventory at 4010 confirms the wall rod remains absent. Another 64 idle
+batches followed by inventory reopen reaches 4106; the inventory PNG is
+again byte-identical. Balloons and brochures remain. No numeric cost or
+resource debit was displayed. Later use of the combined tool, scene transition,
+gun acquisition and demo completion remain unproved.
+
+The author's tool transcript records one dependent caller at a time and
+successful completion before the next submission. All 167 requests comprise 166 exact
+ordered replies/ACKs and the ordinary quit; every request is at most 32
+aggregate batches including independent physical UP. Matching immutable
+75-second expiries were checked before reply read and before ACK. Changed
+inventory/coin/scene-use plans passed the production parser/evaluator,
+renderer-canvas PNG/schema and aggregate-33 negatives before original;
+actual coordinates were learned from current full captures and validated
+before publication. Unchanged preparation was reused by exact hash.
+
+Normal quit 167 closed the single native scope in 465.175 seconds, including
+closure (05:15:30.245Z–05:23:15.420Z). Actual outer wait **5861** exited zero
+(final chunk `062f64`); runtime, release helper, driver, supervisor and
+watcher exited zero; output streams reached both EOFs, all recorded PIDs
+were absent and the owned disk TMP was removed. No unexpected game failure,
+post-terminal caller, restart, extension or stale contact occurred. No
+tracked code change/build, guest write, cheat, seeded save, media copy,
+Wine, worker spawn, SHM, box or deployment occurred.
+
+The worker launcher was subsequently cancelled by SIGTERM and left an empty
+`final.txt`, after the game closure, substantive draft and passing evidence
+checks had been recorded. This interruption is not a game failure. A fresh
+worker finished the same task offline: personally inspected all 18 retained
+full captures, checked existing ordered inputs/replies and closure identities
+without signaling remembered PIDs, and reused the exact original test receipts
+without replay. The author's 41-image review remains historical; only the
+18 retained images were available for the finishing review. The inventory
+identity after idle and reopen was verified by SHA-256. All 6096 input pins,
+13 media pins and 85 retained loaded-file entries matched the author's
+postflight; the latter is not a complete media-read census. Guest post-queue
+state remains unknown. Evidence, helper patches and recovery hashes are in
+the same run; no new original or endpoint contact was needed to finish it.
+
 ## Launcher artwork investigation
 
 The blank panel is not evidence of an absent bitmap resource. `CURSE.EXE`
