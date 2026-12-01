@@ -101,6 +101,7 @@ and the save refuses (or slides, with `B+`).
 | wasm (session) | memory, globals of every instance |
 | clock | batch clock epoch, tick/PIT/CMOS/startup state, service-clock readers |
 | run-loop | scheduled input, queues, counters, stuck-detector state |
+| dx-pacing | live DirectDraw present limiter: pending flag, last present time (guest clock in a session) |
 | threads | cooperative thread table, per-thread instances (created before memory), spawn and queue state |
 | named-events | named event authority (`[handle, name, manual, signaled, refs]` through a read-only `peek`) |
 | storage | registry/INI store, registry handles, COM class registrations |
@@ -278,7 +279,7 @@ Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
 |---|---|---|---|
 | spelunky_classic | PASS | 3s | |
 | heroes2_demo | PASS | 6s | the button hold is guest-clock data |
-| heroes3_demo | PASS | 59s | software DirectDraw frame layer saved; the fallback presenter's signatures are the `dx-present` part (see below) |
+| heroes3_demo | PASS | 59s | software DirectDraw frame layer saved; live presents paced on the guest clock (`dx-pacing`, see below) |
 | diablo | PASS | 329s | canvas tokens as base64 RGBA; mixer peak on the guest clock |
 | starcraft_shareware | PASS | 7s | |
 | red_alert_95_demo | PASS | 6s | |
@@ -291,13 +292,18 @@ heroes3 failed from origin/main 3759b01f1 on. Memory, crossings and PNG
 agreed, but at batch 4200 the restored run held a `_dxFrameLayer` and the
 straight run did not. Bisecting the four DirectDraw commits since 14ec8ff7b
 put it on 704c1f139 (GetSurfaceDesc split outputs): from then on Heroes III
-goes through the host's fallback presenter. That presenter re-presents a
-primary only when its signature changes, and the signatures lived in
-host-imports closures the snapshot did not save (they were "unclassified" in
-the coverage list). The straight run dropped the layer at the next surface
-upload and the frame never changed again, so it stayed dropped. The restored
-run started with no signatures, re-presented the unchanged primary and so
-rebuilt the layer. The `dx-present` part saves that bookkeeping as plain data.
+goes through the live DirectDraw present path (`presentDxIfDirty`, armed by
+`--repaint-every`). run.js rate-limits those presents to one per
+`--dx-present-min-ms`, and it measured that on host wall time, so whether a
+pending present had run by N+k depended on how fast the run went; a restored
+run is far faster than the straight one. A snapshot session now paces them
+on the guest clock (a pure read), and part `dx-pacing` carries the pending
+flag and the last present time; a run without a snapshot flag keeps the wall
+clock. The fallback presenter's own bookkeeping (it re-presents a primary
+only when its signature changes; live slots, explicit primary, generations)
+lived in host-imports closures the coverage list had as "unclassified"; it
+is part `dx-present` now. Saving that alone did not fix the row -- the
+pacing did. No readback in either.
 
 The guest-caused crossing filter first captured a JS stack per import call.
 That cost about 0.4 ms per call and made Moorhuhn 3's and Diablo's VERIFY
@@ -321,9 +327,16 @@ fixed work, n=6, gameplay-window user CPU against two origin/main arms):
   armed: +0.39% Spelunky. The loop now builds the part's state object only
   when a session is active and applies a restore inline, and no closure
   names a loop local. Two runs after that measured Spelunky at +0.15% and
-  +0.40% (null band 0.06%); heroes2_demo is in the band. The rest is still
-  in run.js and is not attributed: no hook it adds runs per import call
-  (Spelunky makes no PIT/CMOS access; the wrappers install only when armed).
+  +0.40% (null band 0.06%); heroes2_demo is in the band.
+- Pass 5 moved every snapshot closure out of `main()` into
+  `lib/snapshot/run-wiring.js` (main() gains `snap` and `snapLoop`, which no
+  closure names). On the old base that measured the same as before (+0.33%),
+  so the remaining number was not main()'s locals. Placebo arms of main's
+  run.js with five extra `ctx` keys, or five extra main() locals, measured
+  -0.33% and -0.19%: with this function size, a few tenths of a percent on
+  Spelunky is code layout, either way.
+- On opt/merge-stack 8fcd9f3cf (n=6): Spelunky +0.15% (the two main arms
+  span -0.09..+0.05%), heroes2_demo +0.08% (main arms -0.12..+0.44%).
   **Keep it that way:** a closure in `main()` must not name a local that
   the batch loop reads or writes.
 
