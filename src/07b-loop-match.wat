@@ -5018,12 +5018,21 @@
     (if (i32.ne (global.get $op_index_n) (i32.const 6))
       (then (return (i32.const 0))))
 
+    ;; mov edi,[esi+0x408] in either spelling: H467 packs the displacement
+    ;; into the operand (disp<<8 | dst<<4 | base), which the decoder emits
+    ;; since cb04ff94f; H345 is the older ESI-base form with the displacement
+    ;; in the next word. Accepting only H345 left this fold dead for AoE II.
     (local.set $p (call $loop_op_at (i32.const 0)))
-    (if (i32.or
-          (i32.ne (load.field LoopOp handler (local.get $p)) (i32.const 345))
+    (if (i32.eqz
           (i32.or
-            (i32.ne (load.field.memarg LoopOp operand (local.get $p)) (i32.const 7))
-            (i32.ne (i32.load offset=8 (local.get $p)) (i32.const 0x408))))
+            (i32.and
+              (i32.eq (load.field LoopOp handler (local.get $p)) (i32.const 467))
+              (i32.eq (load.field.memarg LoopOp operand (local.get $p)) (i32.const 0x40876)))
+            (i32.and
+              (i32.eq (load.field LoopOp handler (local.get $p)) (i32.const 345))
+              (i32.and
+                (i32.eq (load.field.memarg LoopOp operand (local.get $p)) (i32.const 7))
+                (i32.eq (i32.load offset=8 (local.get $p)) (i32.const 0x408))))))
       (then (return (i32.const 0))))
 
     (local.set $p (call $loop_op_at (i32.const 1)))

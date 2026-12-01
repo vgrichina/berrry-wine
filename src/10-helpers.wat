@@ -348,54 +348,82 @@
       (i32.and (i32.eq (i32.load16_u offset=36 (local.get $wa)) (i32.const 0xc9f8))
                (i32.eq (i32.load8_u offset=38 (local.get $wa)) (i32.const 0xc3)))))
 
+  ;; The scan is billed exactly as the unfolded loop is. Its three blocks are
+  ;; A (the head: mov/cmp/jl), B (+0x06: cmp/jbe) and C (+0x21: add/add/
+  ;; cmp/jb), and every block entry after the first costs one unit of
+  ;; $block_budget, which is what the threaded terminator making that transfer
+  ;; would have charged. $run has already billed A. A transfer the budget cannot
+  ;; pay for stops the scan at that block's entry, in the state the threaded
+  ;; code leaves there: EAX holds the last descriptor loaded and the lazy flags
+  ;; are the last compare. So the next batch resumes at an ordinary block entry,
+  ;; and --no-uop and the micro-op program stop at the same place for the same
+  ;; budget. The two exits (allocate at +0x0B, loop done at +0x2E) leave the
+  ;; same way, and $run bills the entry there.
+  ;;
+  ;; Before 2026-12-01 the scan billed nothing. Under --branch-clock, a batch
+  ;; that reached it walked however many descriptors the heap held for free and
+  ;; stopped somewhere other than where the micro-op program stopped at the same
+  ;; budget (AoE, batch 820 of the exactness route;
+  ;; test/test-sbh-scan-branch-clock.js). The loop-done exit also left EAX
+  ;; stale, where x86 leaves the last descriptor in it.
   (func $fast_msvc_sbh_scan (result i32)
-    (local $wa i32) (local $scan i32) (local $scan_wa i32) (local $page i32)
-    (local $first i32) (local $mode i32) (local $match i32)
-    (local.set $wa (call $g2w (global.get $eip)))
-    (local.set $mode (call $sbh_match_mode (local.get $wa)))
+    (local $head i32) (local $mode i32) (local $scan i32) (local $page i32)
+    (local $scan_wa i32) (local $first i32) (local $ebx i32) (local $ebp i32)
+    (local $ca i32) (local $cb i32) (local $at i32)
+    (local.set $head (global.get $eip))
+    (local.set $mode (call $sbh_match_mode (call $g2w (local.get $head))))
+    (if (i32.eqz (local.get $mode)) (then (return (i32.const 0))))
     (if (i32.eq (local.get $mode) (i32.const 1))
       (then
         (local.set $scan (i32.load offset=24 (global.get $reg_base)))
-        (local.set $page (i32.load offset=28 (global.get $reg_base)))))
-    (if (i32.eq (local.get $mode) (i32.const 2))
-      (then
+        (local.set $page (i32.load offset=28 (global.get $reg_base))))
+      (else
         (local.set $scan (i32.load offset=28 (global.get $reg_base)))
         (local.set $page (i32.load offset=24 (global.get $reg_base)))))
-
-    (if (i32.eqz (local.get $mode)) (then (return (i32.const 0))))
-
-    (block $done (loop $scan_loop
-      (if (i32.ge_u (local.get $scan) (i32.load offset=20 (global.get $reg_base)))
+    (local.set $ebx (i32.load offset=12 (global.get $reg_base)))
+    (local.set $ebp (i32.load offset=20 (global.get $reg_base)))
+    (block $out (loop $a
+      ;; A: mov eax,[scan] / cmp eax,ebx / jl C
+      (local.set $scan_wa (call $g2w (local.get $scan)))
+      (local.set $first (i32.load (local.get $scan_wa)))
+      (local.set $ca (local.get $first))
+      (local.set $cb (local.get $ebx))
+      (if (i32.ge_s (local.get $first) (local.get $ebx))
         (then
-          (if (i32.eq (local.get $mode) (i32.const 1))
-            (then
-              (i32.store offset=24 (global.get $reg_base) (local.get $scan))
-              (i32.store offset=28 (global.get $reg_base) (local.get $page)))
-            (else
-              (i32.store offset=28 (global.get $reg_base) (local.get $scan))
-              (i32.store offset=24 (global.get $reg_base) (local.get $page))))
-          (global.set $eip (i32.add (global.get $eip) (i32.const 0x2E)))
-          (return (i32.const 1))))
-
-      (local.set $scan_wa (call $g2w (local.get $scan))) (local.set $first (i32.load (local.get $scan_wa)))
-      (if (i32.and
-            (i32.ge_s (local.get $first) (i32.load offset=12 (global.get $reg_base)))
-            (i32.gt_u (i32.load offset=4 (local.get $scan_wa)) (i32.load offset=12 (global.get $reg_base))))
-        (then
-          (i32.store offset=0 (global.get $reg_base) (local.get $first))
-          (if (i32.eq (local.get $mode) (i32.const 1))
-            (then
-              (i32.store offset=24 (global.get $reg_base) (local.get $scan))
-              (i32.store offset=28 (global.get $reg_base) (local.get $page)))
-            (else
-              (i32.store offset=28 (global.get $reg_base) (local.get $scan))
-              (i32.store offset=24 (global.get $reg_base) (local.get $page))))
-          (global.set $eip (i32.add (global.get $eip) (i32.const 0x0B)))
-          (return (i32.const 1))))
-
+          ;; jl not taken: enter B
+          (if (i32.le_s (global.get $block_budget) (i32.const 0))
+            (then (local.set $at (i32.const 0x06)) (br $out)))
+          (global.set $block_budget (i32.sub (global.get $block_budget) (i32.const 1)))
+          ;; B: cmp [scan+4],ebx / jbe C; falling through allocates
+          (local.set $ca (i32.load offset=4 (local.get $scan_wa)))
+          (if (i32.gt_u (local.get $ca) (local.get $ebx))
+            (then (local.set $at (i32.const 0x0B)) (br $out)))))
+      ;; jl or jbe taken: enter C
+      (if (i32.le_s (global.get $block_budget) (i32.const 0))
+        (then (local.set $at (i32.const 0x21)) (br $out)))
+      (global.set $block_budget (i32.sub (global.get $block_budget) (i32.const 1)))
+      ;; C: add scan,8 / add page,0x1000 / cmp scan,ebp / jb A
       (local.set $scan (i32.add (local.get $scan) (i32.const 8)))
       (local.set $page (i32.add (local.get $page) (i32.const 0x1000)))
-      (br $scan_loop)))
+      (local.set $ca (local.get $scan))
+      (local.set $cb (local.get $ebp))
+      (if (i32.ge_u (local.get $scan) (local.get $ebp))
+        (then (local.set $at (i32.const 0x2E)) (br $out)))
+      ;; jb taken: enter A
+      (if (i32.le_s (global.get $block_budget) (i32.const 0))
+        (then (local.set $at (i32.const 0)) (br $out)))
+      (global.set $block_budget (i32.sub (global.get $block_budget) (i32.const 1)))
+      (br $a)))
+    (i32.store offset=0 (global.get $reg_base) (local.get $first))
+    (if (i32.eq (local.get $mode) (i32.const 1))
+      (then
+        (i32.store offset=24 (global.get $reg_base) (local.get $scan))
+        (i32.store offset=28 (global.get $reg_base) (local.get $page)))
+      (else
+        (i32.store offset=28 (global.get $reg_base) (local.get $scan))
+        (i32.store offset=24 (global.get $reg_base) (local.get $page))))
+    (drop (call $do_alu32 (i32.const 7) (local.get $ca) (local.get $cb)))
+    (global.set $eip (i32.add (local.get $head) (local.get $at)))
     (i32.const 1))
 
   ;; ---- Cross-instance mutex -------------------------------------------------

@@ -810,3 +810,47 @@ moving at batch 6) was this same leak. After the fix, 2000-batch route runs on
 the laptop: defaults 4/4 identical (1158163 API calls, eip-hash b8f59d460506),
 `--uop-opt=0x6ffdb7` 4/4 identical (1327267, 2cd1c58128ee); before it the
 0x6ffdb7 arm gave two eip-hashes in four runs and 2 of 6 short runs deviated.
+
+### Branch-clock exactness closed (2026-12-01, branch fix/branch-clock-exact)
+
+The route is now tier-exact under `--branch-clock`. On the laptop, the full
+2000-batch route gives identical results for `--no-uop`, `--uop-opt=0` and the
+default mask: 1921699 API calls, API histogram sha 21293a7f9b6a, end PNG
+7253057be332, and every per-batch EIP line the same. `--no-aoe-fill` with uop
+on and with `--no-uop` gives the same numbers. Evidence is in
+`scratch/runs/20261201-branch-clock-exact/` (`i1/route2000-fix.txt`,
+`i2/route2000-nofill.txt`).
+
+Two splits were fixed:
+
+- **Batch 482/485, mask 0 at 0x418732.** GetMessageA parked (yield 7) with EIP
+  untouched. That EIP is the first instruction of whichever block made the call:
+  the `call [GetMessageA]` itself after a uop program's ICHK exit, the loop head
+  0x418727 in threaded code. `$win32_dispatch` now parks a newly started message
+  wait on its thunk, as the other parked handlers do. Test:
+  `test/test-getmessage-park-eip.js`.
+- **Batch 820 (mask 0) and 931 (default): the CRT small-block-heap scan at
+  0x51e48b.** `mov eax,[edi] / cmp eax,ebx / jl / cmp [edi+4],ebx / jbe ... /
+  add edi,8 / add esi,0x1000 / cmp edi,ebp / jb`. `$run` recognises it
+  (`$sbh_eip_a/b`), and `$fast_msvc_sbh_scan` walks every descriptor natively.
+  The scan billed no blocks at all, so `--no-uop` ran a whole walk on one unit,
+  while the uop program (which owns the head once it is hot) charged every
+  branch.
+  - Found with per-unit stop points from the batch-984 state (`kstep.js`; note
+    that `B:set-batch-size:k` applies to batch B itself). At k=36, `--no-uop`
+    stopped at 0x51e496 (allocate) and mask 0 at 0x51e491. The x86 truth is
+    0x51e491: the jl at 0x51e48f is the 36th branch.
+  - The scan now bills each block entry after the first and stops at A/B/C
+    entries (+0/+0x06/+0x21) in the threaded state: EAX holds the last
+    descriptor and the flags are the last CMP. It also writes EAX on the
+    loop-done exit, where it used to leave it stale.
+  - Test: `test/test-sbh-scan-branch-clock.js` (native vs a 39 D8 spelling the
+    matcher rejects, plus a JS unit model, both clocks).
+
+`--no-aoe-fill` had no effect on AoE I. Its split was AoE II's H437 fold, which
+had been dead since cb04ff94f because the decoder emits H467 for `mov
+edi,[esi+0x408]` and the matcher accepted only H345. The matcher now accepts
+both. Two things were checked with this live again:
+`test/test-aoe-grid-fill-branch-clock.js` compares folded and ordinary for
+every budget, and `test/test-aoe-grid-fill-run.js` was fixed to read the
+sparse-window row through `guest_read8`.
