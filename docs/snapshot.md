@@ -251,38 +251,11 @@ holders and drops stale ones; `--stats` prints the counts.
 
 ## Wasm globals that are process state (S12)
 
-Wasm globals are per instance, so under `--threads` every guest thread has
-its own copy. A process-wide global therefore needs one of two treatments:
-- it lives in a STATE memory region;
-- it is on the per-thread keep list.
-
-There are two tools:
-- `tools/globals-census.js [--json OUT] [--only=PREFIX]` reports, per
-  mutable global:
-  - its writers;
-  - direct or local-mediated read-modify-write;
-  - whether a writer is reachable from a guest-thread export;
-  - a suggested sharing-policy tag.
-- `tools/globals-to-state.js tools/state-moves/NAME.json [--write|--check]`
-  moves the globals a manifest lists into an allocator-placed region. It
-  refuses a global in each of these cases:
-  - it has no policy tag (`local|rmw|owner|invariant|f32`);
-  - it is `per-thread`, `$nuc_*`, `$gl_*` or `$glg_*`;
-  - it has a non-zero initializer;
-  - it is an rmw global written outside its single `$<g>_fetch_add` writer.
-
-The first move is `tools/state-moves/clipboard.json`. It fixed duplicate
-`RegisterClipboardFormat` ids across threads; the regression test is
-`test/test-threads-shared-counter.js`.
-
-The second is `tools/state-moves/help.json` (`$HELP_STATE`, 48 bytes).
-`$help_scroll_y`, `$help_back_count` and `$help_client_width` first got one
-writer each (`$help_set_*`, 29 sites). The move takes the help globals whose
-policy is settled: scroll_y, back_count, session_owner, vfs_root, vfs_token
-and macro_owner_root as `owner` (atomic load/store), kw_fail_a/b as `local`.
-`$help_client_width` stays a global because its initializer is 400. The other
-~285 help globals are tagged `review` by the census (reachable from guest
-threads through the dispatch table) and stay globals until each is tagged.
+Moving process-wide wasm globals into STATE memory regions is not on this
+branch. It is `fix/s12-help-state`: the clipboard format counter and eight
+help globals, with `tools/globals-census.js` and `tools/globals-to-state.js`.
+A snapshot saves every mutable global of every instance either way (GLOB), so
+nothing here depends on it.
 
 ## Corpus results (2026-11-30)
 
@@ -301,7 +274,7 @@ Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
 |---|---|---|---|
 | spelunky_classic | PASS | 3s | |
 | heroes2_demo | PASS | 6s | the button hold is guest-clock data |
-| heroes3_demo | PASS | 59s | software DirectDraw frame layer saved |
+| heroes3_demo | PASS, then FAIL | 59s | software DirectDraw frame layer saved. FAILs from origin/main 3759b01f1 on (pass 4; the pass-3 tree fails there too): memory, crossings and PNG agree, but at batch 4200 the straight run holds a `_dxFrameLayer` and the restored run has none. The DirectDraw commits since 14ec8ff7b changed the guest's present path, which exposes host present state the renderer part does not save |
 | diablo | PASS | 329s | canvas tokens as base64 RGBA; mixer peak on the guest clock |
 | starcraft_shareware | PASS | 7s | |
 | red_alert_95_demo | PASS | 6s | |
@@ -319,15 +292,24 @@ band of placebo builds, and a wrapper function in the shipped module cost the
 same. It now exists only in the snapshot twin (`addRunDepth`), so the shipped
 `$run` is main's.
 
-What the branch still costs a run with no snapshot flag (bench box, Spelunky
-gameplay CPU, n=6..8, null band about ±0.15%): +0.5..1.0% in total. Swapping
-halves puts about +0.7% in the wasm and +0.3% in the JS. The wasm difference
-is now only the S12 HELP/CLIPBOARD state moves; SpiderMonkey Ion and V8
-TurboFan (x64) give every hot handler the same native size as on main, and
-`$run` differs only in one HELP_STATE atomic load per call. Putting back as
-many unused mutable globals as the moves removed (same instance offsets for
-every later global) did not recover it (+0.89% against +0.99%), so it is not
-global layout either. It is not attributed further.
+What the branch costs a run with no snapshot flag (bench box, cores 4,6,
+fixed work, n=6, gameplay-window user CPU against two origin/main arms):
+
+- The shipped wasm is byte-identical to origin/main's. The earlier wasm
+  difference was the S12 moves, now on their own branch.
+- The JS cost was all in `test/run.js`; main's run.js with this branch's
+  lib/ measured +0.06%. The `run-loop` part's save/restore closures named
+  about twenty locals the batch loop touches every batch (stuck detector,
+  counters, input queues). A local a closure names lives in `main()`'s
+  context instead of a register, so the loop paid for it with no snapshot
+  armed: +0.39% Spelunky. The loop now builds the part's state object only
+  when a session is active and applies a restore inline, and no closure
+  names a loop local. Two runs after that measured Spelunky at +0.15% and
+  +0.40% (null band 0.06%); heroes2_demo is in the band. The rest is still
+  in run.js and is not attributed: no hook it adds runs per import call
+  (Spelunky makes no PIT/CMOS access; the wrappers install only when armed).
+  **Keep it that way:** a closure in `main()` must not name a local that
+  the batch loop reads or writes.
 
 Replay recording also works from a snapshot. Steps:
 1. Save with `--snapshot-save` on the gexport'd module.
@@ -346,6 +328,4 @@ hash equal to the recorded one.
   lossy keyframe (see the journal section). The render-Worker GPU route still
   refuses.
 - **DirectSound notify pump** still refuses while its interval runs.
-- **S12 help.** Eight help globals moved (see above); about 285 remain
-  tagged `review`, and `$help_client_width` has a non-zero initializer.
 - The browser host (stage D) is out of scope.
