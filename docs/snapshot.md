@@ -29,7 +29,10 @@ differ between the save and the load. These include `--png`, tracing,
 Without a `--snapshot-*` flag, a snapshot run costs nothing at runtime:
 - no gexport twin is compiled;
 - no imports are wrapped;
-- the batch loop runs one `snap.active` test per batch.
+- the batch loop runs one `snapLoop !== null` test per batch.
+
+The wiring lives in `lib/snapshot/run-wiring.js`, not in `test/run.js`'s
+`main()`; see the cost notes below for why.
 
 The parts are registered at boot, which is cheap.
 
@@ -105,6 +108,7 @@ and the save refuses (or slides, with `B+`).
 | desktop | process desktop session |
 | gdi | surface bindings and region presentations (rebuilt through `gdi_set_region_bands`) |
 | renderer | windows, z-order, titles, menus, cursors, presentation state |
+| dx-present | the DirectDraw fallback presenter: polled slots, last-presented signature per slot (hashed from guest memory), explicit-primary pin, allocation generations |
 | di-keyboard | DirectInput keyboard buffers |
 | audio | shared audio state, voices, MCI and MIDI state (the headless audio clock is the guest clock) |
 | gps | GPU stream executors and bridge stats, for Glide, D3D IM, GL and D3D9: software executor tables (their data is already in wasm memory); a WebGL executor as a journal (see below) |
@@ -274,7 +278,7 @@ Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
 |---|---|---|---|
 | spelunky_classic | PASS | 3s | |
 | heroes2_demo | PASS | 6s | the button hold is guest-clock data |
-| heroes3_demo | PASS, then FAIL | 59s | software DirectDraw frame layer saved. FAILs from origin/main 3759b01f1 on (pass 4; the pass-3 tree fails there too): memory, crossings and PNG agree, but at batch 4200 the straight run holds a `_dxFrameLayer` and the restored run has none. The DirectDraw commits since 14ec8ff7b changed the guest's present path, which exposes host present state the renderer part does not save |
+| heroes3_demo | PASS | 59s | software DirectDraw frame layer saved; the fallback presenter's signatures are the `dx-present` part (see below) |
 | diablo | PASS | 329s | canvas tokens as base64 RGBA; mixer peak on the guest clock |
 | starcraft_shareware | PASS | 7s | |
 | red_alert_95_demo | PASS | 6s | |
@@ -282,6 +286,18 @@ Heavy rows, bench box (`--heavy`, saves slide to the first quiet batch):
 | audio-moorhuhn3 | PASS | 21s | a closed VFS handle keeps its provider-backed data |
 | glide-nfs2se | PASS | 14s | software executor; the WebGL row passes on the laptop |
 | threads-diablo | PASS | 89s | `--threads --threads-serial`: two guest-thread Workers adopted |
+
+heroes3 failed from origin/main 3759b01f1 on. Memory, crossings and PNG
+agreed, but at batch 4200 the restored run held a `_dxFrameLayer` and the
+straight run did not. Bisecting the four DirectDraw commits since 14ec8ff7b
+put it on 704c1f139 (GetSurfaceDesc split outputs): from then on Heroes III
+goes through the host's fallback presenter. That presenter re-presents a
+primary only when its signature changes, and the signatures lived in
+host-imports closures the snapshot did not save (they were "unclassified" in
+the coverage list). The straight run dropped the layer at the next surface
+upload and the frame never changed again, so it stayed dropped. The restored
+run started with no signatures, re-presented the unchanged primary and so
+rebuilt the layer. The `dx-present` part saves that bookkeeping as plain data.
 
 The guest-caused crossing filter first captured a JS stack per import call.
 That cost about 0.4 ms per call and made Moorhuhn 3's and Diablo's VERIFY

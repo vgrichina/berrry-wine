@@ -2871,14 +2871,12 @@ async function main() {
 
   const apiTable = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'api_table.json'), 'utf8'));
   const apiByName = new Map(apiTable.map(e => [e.name, e]));
-  let pitGuestMs = () => 0;
   const ctx = {
     getMemory: () => ctx._memory ? ctx._memory.buffer : null,
     snapshot: snap.registry,
-    // The PIT counts guest milliseconds (the selected guest clock, bound once
-    // it exists; 0 before, which is where that clock starts), not host
-    // performance.now(): two runs of one input script read the same counts.
-    pitNowMs: REAL_TICKS ? undefined : () => pitGuestMs(),
+    // The PIT counts guest milliseconds, not host performance.now(): 0 until
+    // the guest clock exists (where it starts), then wireClocks binds it.
+    pitNowMs: REAL_TICKS ? undefined : () => 0,
     glideBackend: GLIDE_RENDERER,
     glGpsBackend: GL_GPS_BACKEND,
     // D3DIM's GPU stream executor: WebGL under --headless-gl, else software.
@@ -3013,16 +3011,7 @@ async function main() {
   });
   ctx.offerWaveCallback = waveCallbackRouting.offer;
   const base = createHostImports(ctx);
-  require('../lib/snapshot/host-parts').registerHostParts({
-    registry: ctx.snapshot, ctx, host: base.host, gdi: base.gdi, renderer });
-  require('../lib/storage').registerSnapshot(ctx.snapshot, ctx);
-  if (ctx.vfs) require('../lib/snapshot/vfs-part').registerVfsPart(ctx.snapshot, ctx.vfs);
-  require('../lib/snapshot/audio-part').registerAudioPart(ctx.snapshot, ctx);
-  require('../lib/snapshot/gps-part').registerGpsPart(ctx.snapshot, ctx, { journal: snap.active });
-  ctx.snapshot.state('net', () => ctx.socketEventRecords || new Map(), {
-    owner: 'lib/host-imports.js', stage: 'C', claims: ['socketEventRecords'],
-    quiesce: () => ctx.vlanWire ? 'virtual LAN wire attached (the room peers are outside the snapshot)' : null,
-  });
+  require('../lib/snapshot/run-wiring').registerHostSnapshotParts({ snap, ctx, base, renderer });
   closeD3DRender = async () => {
     try { await ctx.closeGlide(); }
     finally {
@@ -3373,11 +3362,13 @@ async function main() {
   // 23.3s. Nothing watches a headless canvas between captures and the
   // canvasToPng hook forces an upload at every capture, so the rate limit costs
   // no evidence -- a --png still shows the frame the guest just finished.
-  const dxPresent = { dirty: false, lastAt: 0n };
+  // `now` is the pacing clock in ns: host wall time, or the guest clock in a
+  // snapshot session (lib/snapshot/run-wiring.js wireClocks, part `dx-pacing`).
+  const dxPresent = { dirty: false, lastAt: 0n, now: () => process.hrtime.bigint() };
   const presentDxIfDirty = (minMs) => {
     if (!dxPresent.dirty || !base.gdi || !base.gdi.presentBestDxOffscreen) return;
     if (minMs > 0) {
-      const now = process.hrtime.bigint();
+      const now = dxPresent.now();
       if (dxPresent.lastAt !== 0n && Number(now - dxPresent.lastAt) / 1e6 < minMs) return;
       dxPresent.lastAt = now;
     }
@@ -4953,27 +4944,10 @@ async function main() {
   // started, so the calendar moves at the rate the guest believes time moves
   // and two runs of one --input script still see the identical calendar.
   if (CALENDAR_ORIGIN_MS) ctx.wallNowMs = () => CALENDAR_ORIGIN_MS + batchClock.batchTicks();
-  pitGuestMs = () => guestClock.publish();
-  // Snapshot part `clock`: every guest-visible clock's state is a plain object
-  // (S3): batch/service tick state, batch epoch, service readers' run ends,
-  // PIT, CMOS, calendar offset, startup dilation. --real-ticks rebases on the
-  // wall clock and is refused (not bit-identical).
-  ctx.snapshot.state('clock', () => ({
-    tick: tickState, epoch: batchClock.epoch || null,
-    readers: batchClock.snapshotReaders ? batchClock.snapshotReaders() : null,
-    pit: ctx.pitTimer.state, cmos: ctx.cmosRtc.state,
-    calendar: { offsetMs: ctx.calendarClock.offsetMs }, startup: startupClock.state,
-  }), {
-    owner: 'test/run.js',
-    quiesce: () => REAL_TICKS ? '--real-ticks clock is wall time'
-      : batchClock.readersIdle && !batchClock.readersIdle() ? 'service clock reader inside an export' : null,
-    apply: (saved, live) => {
-      for (const k of ['tick', 'pit', 'cmos', 'startup']) require('../lib/snapshot/codec').assignInPlace(live[k], saved[k]);
-      if (live.epoch) Object.assign(batchClock.epoch, saved.epoch);
-      if (batchClock.restoreReaders) batchClock.restoreReaders(saved.readers);
-      ctx.calendarClock.offsetMs = saved.calendar.offsetMs;
-    },
-  });
+  // The PIT on guest time, DirectDraw present pacing in a session, snapshot
+  // part `clock` (lib/snapshot/run-wiring.js: no closure in main() for these).
+  require('../lib/snapshot/run-wiring').wireClocks({
+    ctx, realTicks: REAL_TICKS, guestClock, tickState, batchClock, startupClock, snap, dxPresent });
 
   // --- Override input for test injection ---
   let lastInputEvent = null;
@@ -8605,78 +8579,25 @@ async function main() {
   }
   let diagnosticActionSequence = 0;
   const executionStartedAt = performance.now();
-  // Snapshot part `run-loop`: the loop's own state between batches -- the
-  // input schedule and queues, the counters that decide when a run stops
-  // (stuck detector, net waits), batch size. Diagnostic tallies are not here.
-  // A restored run given a DIFFERENT --input script gets that script from
-  // batch N on instead of the saved queue.
-  const snapInputArg = getArg('input', null);
-  // A main yield whose resumption is a JS continuation (an async DLL, COM DLL
-  // or help-file load, a cross-thread SendMessage either way) is live host
-  // state, not data: refuse it and let --snapshot-save=B+ slide (design Q5).
-  const SNAP_HOST_YIELDS = { 3: 'COM DLL load', 4: 'help file load', 5: 'LoadLibrary load', 10: 'cross-thread SendMessage', 17: 'incoming cross-thread send' };
-  const snapHostYield = ex => {
-    const y = ex.get_yield_reason ? ex.get_yield_reason() | 0 : 0;
-    return SNAP_HOST_YIELDS[y] ? `main yield ${y} (${SNAP_HOST_YIELDS[y]}) has a JS continuation` : null;
-  };
-  // No closure here may name a loop local: a captured local moves from a
-  // register of main() into its context, and the loop then pays a context
-  // load/store on every touch, snapshot or not (+0.4% Spelunky gameplay CPU,
-  // bench box). The loop hands its state over as `snapLoop.live` (built only
-  // when a session is active) and applies a restore inline below.
-  const snapLoop = { live: null, restored: null };
-  ctx.snapshot.register({
-    id: 'run-loop', version: 1, owner: 'test/run.js', after: ['clock'],
-    quiesce: () => {
-      const l = snapLoop.live;
-      return l.scheduledInput.some(ev => ev.guardedTicket) ? 'guarded input ticket pending (wall deadline)'
-        : ctx.hasLiveChildren && ctx.hasLiveChildren() ? 'child process live (a process tree is out of scope)'
-        : l.control ? '--control session: snapshot at a loop top via --snapshot-save only'
-        : snapHostYield(l.exports);
-    },
-    save: () => {
-      const { control: _c, exports: _e, ...state } = snapLoop.live;
-      return require('../lib/snapshot/codec').encode(state);
-    },
-    restore: ({ json, blobs }, rctx) => {
-      snapLoop.restored = { s: require('../lib/snapshot/codec').decode(json, blobs), batch: rctx.batch };
-    },
-    digest: () => '',
-  });
-  // --snapshot-load: restore over the booted process at the loop top (memory,
-  // every instance's globals, every registered host part) and continue at N.
-  const snapStartBatch = await snap.restoreAtStart({
-    beforeMemory: meta => threadManager.snapshotCreateInstances(meta.instances),
-  });
-  if (snapLoop.restored) {
-    const { s, batch: rb } = snapLoop.restored;
-    snapLoop.restored = null;
-    if (s.inputArg === snapInputArg) {
-      scheduledInput.length = 0; scheduledInput.push(...s.scheduledInput);
-    } else {
-      const keep = scheduledInput.filter(ev => ev.batch >= rb);
-      console.log(`[snapshot] --input differs from the saved run: ${scheduledInput.length - keep.length} ` +
-        `event(s) before batch ${rb} dropped`);
-      scheduledInput.length = 0; scheduledInput.push(...keep);
-    }
-    inputEvent = s.inputEvent; inputQueue = s.inputQueue;
-    crossThreadMsgs = s.crossThreadMsgs; lastInputEvent = s.lastInputEvent;
-    batchesRun = s.batchesRun; apiCount = s.apiCount; netWaits = s.netWaits; goPending = s.goPending;
-    BATCH_SIZE = s.BATCH_SIZE; diagnosticActionSequence = s.diagnosticActionSequence;
-    [prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp, prevWin16Calls,
-      prevWorkerFp, workerStepsTotal, prevWorkerSteps] = s.stuck;
-  }
-  for (let batch = snapStartBatch; batch < MAX_BATCHES && !stopped; batch++) {
-    if (snap.active) {
-      snapLoop.live = {
-        inputArg: snapInputArg, scheduledInput, inputEvent, inputQueue, crossThreadMsgs, lastInputEvent,
-        batchesRun, apiCount, netWaits, goPending, BATCH_SIZE, diagnosticActionSequence,
-        stuck: [prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp, prevWin16Calls,
-          prevWorkerFp, workerStepsTotal, prevWorkerSteps],
-        control, exports: instance.exports,
-      };
-      if (await snap.atLoopTop(batch) === 'stop') break;
-    }
+  // --snapshot-*: the run-loop part, restore over the booted process (memory,
+  // every instance's globals, every registered host part) and the loop-top
+  // save/verify hook -- null without a snapshot flag. It lives in
+  // lib/snapshot/run-wiring.js, not here: a closure in main() naming a loop
+  // local moves it from a register into main()'s context, and the loop then
+  // pays for that on every batch, snapshot or not. The loop hands its locals
+  // over by value at each top, and a restore comes back as values assigned here.
+  const snapLoop = await require('../lib/snapshot/run-wiring').armRunLoop({
+    snap, ctx, threadManager, inputArg: getArg('input', null), scheduledInput });
+  if (snapLoop !== null && snapLoop.restored !== null) ({
+    inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
+    BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
+    prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.restored);
+  for (let batch = snapLoop !== null ? snapLoop.start : 0; batch < MAX_BATCHES && !stopped; batch++) {
+    if (snapLoop !== null && await snapLoop.top(batch, {
+      inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
+      BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
+      prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps, control, exports: instance.exports,
+    }) === 'stop') break;
     if (crossingCensus) crossingCensus.onBatch(batch);
     if (replayRecorder) replayRecorder.mark(1, batch);
     processDesktop.poll();
