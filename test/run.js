@@ -8619,34 +8619,27 @@ async function main() {
     const y = ex.get_yield_reason ? ex.get_yield_reason() | 0 : 0;
     return SNAP_HOST_YIELDS[y] ? `main yield ${y} (${SNAP_HOST_YIELDS[y]}) has a JS continuation` : null;
   };
+  // No closure here may name a loop local: a captured local moves from a
+  // register of main() into its context, and the loop then pays a context
+  // load/store on every touch, snapshot or not (+0.4% Spelunky gameplay CPU,
+  // bench box). The loop hands its state over as `snapLoop.live` (built only
+  // when a session is active) and applies a restore inline below.
+  const snapLoop = { live: null, restored: null };
   ctx.snapshot.register({
     id: 'run-loop', version: 1, owner: 'test/run.js', after: ['clock'],
-    quiesce: () => scheduledInput.some(ev => ev.guardedTicket) ? 'guarded input ticket pending (wall deadline)'
-      : ctx.hasLiveChildren && ctx.hasLiveChildren() ? 'child process live (a process tree is out of scope)'
-      : control ? '--control session: snapshot at a loop top via --snapshot-save only'
-      : snapHostYield(instance.exports),
-    save: () => require('../lib/snapshot/codec').encode({
-      inputArg: snapInputArg, scheduledInput, inputEvent, inputQueue, crossThreadMsgs, lastInputEvent,
-      batchesRun, apiCount, netWaits, goPending, BATCH_SIZE, diagnosticActionSequence,
-      stuck: [prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp, prevWin16Calls,
-        prevWorkerFp, workerStepsTotal, prevWorkerSteps],
-    }),
+    quiesce: () => {
+      const l = snapLoop.live;
+      return l.scheduledInput.some(ev => ev.guardedTicket) ? 'guarded input ticket pending (wall deadline)'
+        : ctx.hasLiveChildren && ctx.hasLiveChildren() ? 'child process live (a process tree is out of scope)'
+        : l.control ? '--control session: snapshot at a loop top via --snapshot-save only'
+        : snapHostYield(l.exports);
+    },
+    save: () => {
+      const { control: _c, exports: _e, ...state } = snapLoop.live;
+      return require('../lib/snapshot/codec').encode(state);
+    },
     restore: ({ json, blobs }, rctx) => {
-      const s = require('../lib/snapshot/codec').decode(json, blobs);
-      if (s.inputArg === snapInputArg) {
-        scheduledInput.length = 0; scheduledInput.push(...s.scheduledInput);
-      } else {
-        const keep = scheduledInput.filter(ev => ev.batch >= rctx.batch);
-        console.log(`[snapshot] --input differs from the saved run: ${scheduledInput.length - keep.length} ` +
-          `event(s) before batch ${rctx.batch} dropped`);
-        scheduledInput.length = 0; scheduledInput.push(...keep);
-      }
-      inputEvent = s.inputEvent; inputQueue = s.inputQueue;
-      crossThreadMsgs = s.crossThreadMsgs; lastInputEvent = s.lastInputEvent;
-      batchesRun = s.batchesRun; apiCount = s.apiCount; netWaits = s.netWaits; goPending = s.goPending;
-      BATCH_SIZE = s.BATCH_SIZE; diagnosticActionSequence = s.diagnosticActionSequence;
-      [prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp, prevWin16Calls,
-        prevWorkerFp, workerStepsTotal, prevWorkerSteps] = s.stuck;
+      snapLoop.restored = { s: require('../lib/snapshot/codec').decode(json, blobs), batch: rctx.batch };
     },
     digest: () => '',
   });
@@ -8655,8 +8648,35 @@ async function main() {
   const snapStartBatch = await snap.restoreAtStart({
     beforeMemory: meta => threadManager.snapshotCreateInstances(meta.instances),
   });
+  if (snapLoop.restored) {
+    const { s, batch: rb } = snapLoop.restored;
+    snapLoop.restored = null;
+    if (s.inputArg === snapInputArg) {
+      scheduledInput.length = 0; scheduledInput.push(...s.scheduledInput);
+    } else {
+      const keep = scheduledInput.filter(ev => ev.batch >= rb);
+      console.log(`[snapshot] --input differs from the saved run: ${scheduledInput.length - keep.length} ` +
+        `event(s) before batch ${rb} dropped`);
+      scheduledInput.length = 0; scheduledInput.push(...keep);
+    }
+    inputEvent = s.inputEvent; inputQueue = s.inputQueue;
+    crossThreadMsgs = s.crossThreadMsgs; lastInputEvent = s.lastInputEvent;
+    batchesRun = s.batchesRun; apiCount = s.apiCount; netWaits = s.netWaits; goPending = s.goPending;
+    BATCH_SIZE = s.BATCH_SIZE; diagnosticActionSequence = s.diagnosticActionSequence;
+    [prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp, prevWin16Calls,
+      prevWorkerFp, workerStepsTotal, prevWorkerSteps] = s.stuck;
+  }
   for (let batch = snapStartBatch; batch < MAX_BATCHES && !stopped; batch++) {
-    if (snap.active && await snap.atLoopTop(batch) === 'stop') break;
+    if (snap.active) {
+      snapLoop.live = {
+        inputArg: snapInputArg, scheduledInput, inputEvent, inputQueue, crossThreadMsgs, lastInputEvent,
+        batchesRun, apiCount, netWaits, goPending, BATCH_SIZE, diagnosticActionSequence,
+        stuck: [prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp, prevWin16Calls,
+          prevWorkerFp, workerStepsTotal, prevWorkerSteps],
+        control, exports: instance.exports,
+      };
+      if (await snap.atLoopTop(batch) === 'stop') break;
+    }
     if (crossingCensus) crossingCensus.onBatch(batch);
     if (replayRecorder) replayRecorder.mark(1, batch);
     processDesktop.poll();
