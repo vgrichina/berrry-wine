@@ -12,6 +12,9 @@
 //     fs_file_size_result(ptr) -- the RA case: writes through ptr
 //     new_writer(ptr)          -- an import no list names: writes through ptr
 //     get_ticks(ptr)           -- on the PURE list, but this host writes too
+//     get_mouse_position()     -- pure; its host calls the light export
+//                                 svc_flush, which stores (StarCraft): those
+//                                 are wasm stores, not a reason to promote it
 //   then passes what it reads back to `tick`, so a missed write fails a
 //   crossing at once.
 //     default policy           -> replays to the end hash on node (+ d8/sm/jsc
@@ -40,11 +43,14 @@ const SRC = `
 (import "host" "new_writer" (func $nw (param i32)))
 (import "host" "get_ticks" (func $ticks (param i32) (result i32)))
 (import "host" "tick" (func $tick (param i32) (result i32)))
+(import "host" "get_mouse_position" (func $mouse (result i32)))
 (global $acc (mut i32) (i32.const 0))
+(func (export "svc_flush") (effects) (i32.store (i32.const 0x400) (i32.add (i32.load (i32.const 0x400)) (i32.const 1))))
 (func (export "run") (param $k i32) (effects) (local $s i32)
   (drop (call $size (i32.const 0x100)))
   (call $nw (i32.const 0x200))
   (drop (call $ticks (i32.const 0x300)))
+  (drop (call $mouse))
   (local.set $s (i32.add (i32.load (i32.const 0x100))
     (i32.add (i32.load (i32.const 0x200)) (i32.load (i32.const 0x300)))))
   (global.set $acc (i32.add (global.get $acc) (call $tick (local.get $s)))))
@@ -59,7 +65,7 @@ const TO = 40;
 function record(file, opts) {
   const memory = new WebAssembly.Memory({ initial: 16, maximum: 16, shared: true });
   const u32 = new Uint32Array(memory.buffer);
-  const rec = Recorder.create({ file, wasmBytes: wasm, memory, sync: 'exports', scanThreads: 0, maxPages: 16,
+  const rec = Recorder.create({ file, wasmBytes: wasm, memory, sync: 'heavy', scanThreads: 0, maxPages: 16,
     from: 2, to: TO, ...opts });
   let n = 0;
   const host = {
@@ -68,8 +74,10 @@ function record(file, opts) {
     new_writer: p => { u32[p >>> 2] = n * 17; },
     get_ticks: p => { u32[p >>> 2] = n * 5; return n; },
     tick: v => (v & 0xff) + (n++),
+    get_mouse_position: () => { inst.exports.svc_flush(); return n; },
   };
-  const inst = rec.instantiate(new WebAssembly.Module(wasm), { host });
+  let inst;
+  inst = rec.instantiate(new WebAssembly.Module(wasm), { host });
   for (let b = 0; b <= TO; b++) { rec.mark(1, b); if (b < TO) inst.exports.run(b); }
   rec.finish();
   const rep = rec.report();
@@ -101,6 +109,8 @@ ok(repA.importsThatWrote.fs_file_size_result === TO - 2 && repA.importsThatWrote
   'fs_file_size_result and the unlisted new_writer are scanned on every call');
 ok(repA.promotedWriters.get_ticks === 1 && repA.importsThatWrote.get_ticks === TO - 2,
   'a writing import on the pure list is caught by its first probe and scanned from then on');
+ok(!('get_mouse_position' in repA.promotedWriters),
+  'a pure import whose host calls a storing light export (svc_flush) is not promoted: the export\'s stores are its own');
 for (const e of engines) {
   const x = replay(logA, e);
   ok(x.status === 0 && x.res && x.res.ok === true && x.res.hash.recorded.join() === repA.hash.join(),

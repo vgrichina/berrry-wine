@@ -137,6 +137,18 @@ scanned, so take the import out of `PURE_IMPORTS` and record again.
 `--replay-pure=a,b` adds imports to the pure list; `--replay-writers=` removes
 them from it; `--replay-no-probe` turns the probes off.
 
+A probe scans around every export the probed import calls, light ones included.
+Without that, StarCraft's host polls (`get_mouse_position`, `check_input`,
+`voice_get_pos`, `dx_trace`) were promoted on their first call: their host
+functions call the light `svc_flush`, whose wasm stores the probe took for the
+import's own. The replay was still exact, but the extra scans cost 35% of
+recording time (11171 s against 8249 s for 800 batches).
+
+StarCraft's reported late divergence (around batch 4993) did not reproduce.
+Window 4800–5600 was recorded twice on the same build, once with the old
+writer list and once with this policy. Both logs replay to the recorded end hash
+on node, d8 and sm, and the new one also on jsc.
+
 `KNOWN_WRITERS` (`get_window_rect`, the `fs_*_result` file imports,
 `fs_close_handle`, which clears a StarCraft SYNC_TABLE slot, `wait_single`,
 `set_event`, `create_event`, `gpu_stream_kick` for Spelunky Classic's GPS ring,
@@ -145,7 +157,8 @@ be on the pure list. The `svc_` getters are light by default: scanning around
 them made the StarCraft recording scan-bound (165 scanned exports a batch).
 
 `test/test-wasm-replay-writers.js` records three writing imports: one known
-writer, one unlisted, and one wrongly on the pure list. The default policy must
+writer, one unlisted, and one wrongly on the pure list. It also records a pure
+import whose host calls a storing light export, which must not be promoted. The default policy must
 replay to the end hash, and the old `writers` policy must fail.
 
 Two failure modes were seen while building this, and both now fail loudly:

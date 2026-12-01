@@ -292,6 +292,11 @@ function create(opts) {
 
   let depth = 0; // wasm frames active, all instances
   let inHost = false; // inside a recorded import's host function
+  // the probe in progress ({wrote}) while a probed pure import's host function
+  // runs, else null. Exports it calls are scanned around even when light, so
+  // their wasm stores (svc_flush from inside a host poll, StarCraft) are not
+  // taken for the import's own writes and do not promote it.
+  let probeCtx = null;
   let finished = false;
   // Window mode (opts.from > 0): nothing is logged or scanned until run.js's
   // batch `from` starts; there a SNAP carries memory + every mutable global
@@ -329,10 +334,14 @@ function create(opts) {
         for (let i = 0; i < imp.params.length; i++) val(imp.params[i], args[i]);
         let r;
         inHost = true;
-        try { r = fn.apply(this, args); } catch (e) { inHost = false; if (writes) scan(true, ranged); if (live()) tag(L.T_ITHROW); throw e; }
+        const outerProbe = probeCtx;
+        const ctx = probing ? { wrote: false } : null;
+        probeCtx = ctx;
+        try { r = fn.apply(this, args); } catch (e) { inHost = false; probeCtx = outerProbe; if (writes) scan(true, ranged); if (live()) tag(L.T_ITHROW); throw e; }
         inHost = false;
+        probeCtx = outerProbe;
         if (!live()) return r; // finish() ran inside the call
-        if (writes && scan(true, ranged)) {
+        if (writes && (scan(true, ranged) || (ctx && ctx.wrote))) {
           stats.writersSeen.set(imp.name, (stats.writersSeen.get(imp.name) || 0) + 1);
           if (isPure && !promoted.has(imp.name)) promoted.set(imp.name, nth);
         }
@@ -356,7 +365,12 @@ function create(opts) {
         if (!live()) return fn.apply(this, args);
         stats.xcalls++;
         stats.exportCounts.set(ex.name, (stats.exportCounts.get(ex.name) || 0) + 1);
-        if (scans) scan(true);
+        // called from a probed import: host writes so far belong to it, and
+        // this export's own stores are absorbed after it
+        const probed = probeCtx;
+        const sc = scans || !!probed;
+        if (sc && scan(true) && probed) probed.wrote = true;
+        probeCtx = null;
         tag(L.T_XCALL); w(id); w(inst);
         const conv = ex.params.map((t, i) => coerce(t, args[i]));
         for (let i = 0; i < ex.params.length; i++) val(ex.params[i], conv[i]);
@@ -364,11 +378,12 @@ function create(opts) {
         const wasHost = inHost;
         inHost = false;
         let r;
-        try { r = fn.apply(this, conv); } catch (e) { depth--; inHost = wasHost; if (live()) { if (scans) scan(false); tag(L.T_XTHROW); } throw e; }
+        try { r = fn.apply(this, conv); } catch (e) { depth--; inHost = wasHost; probeCtx = probed; if (live()) { if (sc) scan(false); tag(L.T_XTHROW); } throw e; }
         depth--;
         inHost = wasHost;
+        probeCtx = probed;
         if (!live()) return r;
-        if (scans) scan(false);
+        if (sc) scan(false);
         tag(L.T_XRET);
         if (ex.results.length === 1) val(ex.results[0], r);
         else if (ex.results.length > 1) ex.results.forEach((t, i) => val(t, r[i]));
