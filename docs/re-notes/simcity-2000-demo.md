@@ -894,3 +894,88 @@ all seven recorded PIDs are absent and owned disk TMP was removed.
 Exact hashes, source diff, helpers, requests, validation and recovery records
 remain in the run. No guest/resource/time/population writes, seeded save,
 Wine, worker, box, deployment, media copies or source archives were used.
+
+## Ordinary Prison construction through a queued menu command (2026-12-01)
+
+Completed selection, construction, exact debit, released durability, Query and
+budget inspection in `scratch/runs/20261201-simcity-prison-command-selection/`.
+One fresh original DEMOCITY used only accepted already-built baseline SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`
+from `20261130-directdraw-caps-output/baseline.wasm`, published `6a22dc4d449`
+provenance. **This module differs from current uncommitted source.** Rejected
+GetCaps WIP remained frozen, without source fixes, compilation, tests or
+execution of that WIP. Earlier closed Prison scopes were never contacted.
+
+The changed selection route avoids holding a service flyout across tool latency.
+Inspect the retained actual Police-run service menu first: Prison is command
+**32878**. Production `post-cmd` selects the visible top-level window with a
+menu bar, then queues `WM_COMMAND` through `post_message_q`. Its exact parser
+and dispatch branch passed a harmless fixture, including target selection,
+fallback and full-queue rejection, before this original. After loading, centering,
+scrolling and closing the fresh terrain Query, read-only inspection independently
+identified the actual game frame **hwnd65537** as that target. Deliver ordinary
+`post-cmd:32878` and advance200. Full screenshot08 explicitly shows
+**Prison $3,000**, funds$967,006, before any placement input.
+
+Fresh Query at (358,386), Query Tile at (400,417), reports Clear terrain,
+50 feet; its original frame identifies tile(87,81), origin(432,-949).
+The mapping remains `sx=454+16*(y-x), sy=-958+8*(x+y)`. A fresh read-only
+49-tile audit retains the nearby road/rail rather than calling the whole area
+empty. All sixteen eventual footprint tiles **x86..89/y80..83** initially have
+XBLD/XZON/XBIT/XUND/XTER0 and altitude4.
+
+The first same-tile hold is preview-only: screenshots09/10, unchanged funds
+and no stored Prison tiles are retained. Repeat the ordinary hold, alternating
+(358,386)/(360,387) twenty times with an independent finite2800ms physical UP.
+Exactly one **4x4 Prison** is built: all sixteen tiles become **XBLD0xd8**,
+and the whole-map Prison tile count rises0 ->16. Funds fall
+**$967,006 -> $964,006**, exactly the displayed **$3,000**. Screenshot11 shows
+the building in November; released screenshot12 is December1982, before the
+annual budget. Withdraw to (550,60), advance40: screenshot13 and stored layers
+retain the completed building. Physical mouse mask0 and no held keys are recorded.
+
+Ordinary Query names it **Prison** in December (screenshot15); its editable
+name is left unchanged. This dialog exposes no prisoner or crime statistics.
+January's budget has no separate Prison row. Inspect its actual Police book
+at (442,219): the ledger shows **3 stations every month**, funding**70%**,
+December cost**-18**, total**-210**; the summary's Police estimate is**-210**.
+Screenshot18's inherited filename `18-prison-budget-detail.png` contains this
+**Police** ledger, not a Prison-specific expense table. Funding was not changed.
+No Prison staffing, capacity, prisoner count, crime reduction or other service
+effect was measured. Annual forecasts are excluded from the construction debit;
+forecast reconciliation is outside this investigation.
+
+Close the ledger and budget, withdraw, rotate left at (110,262), advance500
+and withdraw again. Screenshot21 shows the Prison at the right edge in
+March1983; all sixteen stored tiles follow `(x,y)->(127-y,x)`. Rotate right
+at (145,262), advance500 and withdraw: screenshot22 restores the footprint
+in May. A second ordinary Query again says Prison (screenshot24), at87,81.
+After closing it, screenshot25 shows June1983. The final extra request applies
+the pointer withdrawal, advances40 and captures screenshot26 with all scheduled
+input consumed, mouse mask0 and no held keys. All sixteen tiles persist.
+This establishes in-session durability; saving remains disabled by the demo.
+
+All26 full captures were personally inspected. Exact production evaluator,
+renderer.canvas/schema, complete19-request sequence, atomic8 exactly-once and
+duplicate rejection, independent finite UP under a stalled parent and key input,
+exception/timeout cleanup, absolute Node/absolute launcher identity, harmless0,
+and fault-after-first-spawn cleanup passed offline. The final withdrawal request
+also passed the actual parser/evaluator fixture before live delivery. Managed
+launch/runtime/release callbacks were installed before spawning; identities were
+persisted before assertions. Live:20 claims and20 replies,21 independent UP
+acknowledgments,281 steps, maximum32. All115 loaded helper pins,6122 input pins
+and48 media files matched; no pinned input drift was found.
+
+The original scope received **SIGTERM at01:00:56.033Z**, sender **UNKNOWN**,
+after242.559seconds and after the final gameplay reply. The driver records
+`scope closed` at01:00:56.116Z. The later quit attempt was rejected by the
+terminal guard before publication; no closed endpoint was contacted. No sender
+hunt, emulator-fault attribution, restart, adoption, extension or second original
+followed. Runtime returned0 with both streams EOF; release receivedSIGTERM,
+driver1, actual supervisor wait1 and actual outer tool wait1. The supervisor
+reports no leak; all seven original PIDs are absent and owned disk TMP was
+removed. This interrupted normal quit, after the gameplay checks were complete.
+All fixture children were awaited and absent. Hashes, requests/replies, source
+diffs, helper patches, recovery recipe and closure receipts remain in the run.
+No guest/resource/time/population writes, cheats, seeded save, Python, Wine,
+SHM, worker, box, deployment, media copies or source archives were used.
