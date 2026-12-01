@@ -4900,7 +4900,7 @@
     (if (i32.eqz (global.get $help_vfs_phase)) (then (return)))
     ;; Reject retired instances before touching their heap, host handle or CPU.
     (call $invocation_validate)
-    (if (i64.ne (i64.atomic.load offset=16 (global.get $HELP_STATE)) (global.get $invocation_root))
+    (if (i64.ne (i64.load offset=16 (global.get $HELP_STATE)) (global.get $invocation_root))
       (then
         ;; An explicit process/thread replacement in THIS instance owns the
         ;; old heap. Closing its host handle is safe; freeing old GAs is not.
@@ -4910,7 +4910,7 @@
         (return)))
     (if (i32.eq (global.get $yield_reason) (i32.const 2))
       (then (call $help_document_vfs_release) (return)))
-    (if (i64.ne (i64.atomic.load offset=24 (global.get $HELP_STATE)) (call $invocation_current))
+    (if (i64.ne (i64.load offset=24 (global.get $HELP_STATE)) (call $invocation_current))
       (then (unreachable)))
     (if (i32.or
           (i32.ne (global.get $help_vfs_esp) (i32.load offset=16 (global.get $reg_base)))
@@ -5036,8 +5036,8 @@
         (call $invocation_ensure)
         (global.set $help_last_error (i32.const 0))
         (global.set $help_last_error_offset (i32.const 0))
-        (i64.atomic.store offset=16 (global.get $HELP_STATE) (global.get $invocation_root))
-        (i64.atomic.store offset=24 (global.get $HELP_STATE) (call $invocation_current))
+        (i64.store offset=16 (global.get $HELP_STATE) (global.get $invocation_root))
+        (i64.store offset=24 (global.get $HELP_STATE) (call $invocation_current))
         (global.set $help_vfs_esp (i32.load offset=16 (global.get $reg_base)))
         (global.set $help_vfs_thunk (global.get $current_thunk_eip))
         (global.set $help_vfs_phase (i32.const 1))

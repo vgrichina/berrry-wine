@@ -523,8 +523,11 @@
                 (i32.or (global.get $anim_live_count)
                   (i32.eq (global.get $eip) (global.get $WIN16_TASK_ENTRY))))))
         (then (call $writer_invalidate (i32.const 3))))))
-    (call $help_macro_resume_check)
-    (call $help_document_vfs_resume_check)
+    ;; Both checks return at once unless their phase global is set; testing it
+    ;; here keeps their HELP_STATE reads out of $run when V8 inlines them
+    ;; (an inlined atomic load cost about 0.5% Spelunky gameplay CPU).
+    (if (global.get $help_macro_frames) (then (call $help_macro_resume_check)))
+    (if (global.get $help_vfs_phase) (then (call $help_document_vfs_resume_check)))
     (if (global.get $pending_active) (then (call $pending_gap)))
     (global.set $pending_active (i32.const 1))
     (global.set $pending_seen (i32.const 1))
@@ -1221,7 +1224,7 @@
     (if (result i32) (global.get $help_cur_topic)
       (then (i32.sub (global.get $help_cur_topic) (i32.const 1)))
       (else (i32.const -1))))
-  (func (export "get_help_view_back_count") (result i32) (i32.atomic.load offset=4 (global.get $HELP_STATE)))
+  (func (export "get_help_view_back_count") (result i32) (i32.load offset=4 (global.get $HELP_STATE)))
   (func (export "test_help_view_go_back") (call $help_go_back))
 
   (func (export "get_sync_msg_depth") (result i32) (global.get $sync_msg_depth))

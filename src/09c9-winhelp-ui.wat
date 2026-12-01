@@ -1209,8 +1209,8 @@
     (global.set $help_popup_saved_command (global.get $help_session_last_command))
     (global.set $help_popup_saved_status (global.get $help_session_status))
     (global.set $help_popup_saved_cur_topic (global.get $help_cur_topic))
-    (global.set $help_popup_saved_scroll_y (i32.atomic.load (global.get $HELP_STATE)))
-    (global.set $help_popup_saved_back_count (i32.atomic.load offset=4 (global.get $HELP_STATE)))
+    (global.set $help_popup_saved_scroll_y (i32.load (global.get $HELP_STATE)))
+    (global.set $help_popup_saved_back_count (i32.load offset=4 (global.get $HELP_STATE)))
     (global.set $help_popup_saved_session_valid (i32.const 1)))
 
   ;; Move every owned arena/resource root into the popup return slot, then
@@ -1237,8 +1237,8 @@
         (global.set $help_popup_saved_command (i32.const 0))
         (global.set $help_popup_saved_status (global.get $HELP_DISPATCH_ACCEPTED))
         (global.set $help_popup_saved_cur_topic (global.get $help_cur_topic))
-        (global.set $help_popup_saved_scroll_y (i32.atomic.load (global.get $HELP_STATE)))
-        (global.set $help_popup_saved_back_count (i32.atomic.load offset=4 (global.get $HELP_STATE)))
+        (global.set $help_popup_saved_scroll_y (i32.load (global.get $HELP_STATE)))
+        (global.set $help_popup_saved_back_count (i32.load offset=4 (global.get $HELP_STATE)))
         (global.set $help_popup_saved_session_valid (i32.const 1))))
     (global.set $help_popup_saved_topic_wa (global.get $help_topic_wa))
     (global.set $help_popup_saved_topic_len (global.get $help_topic_len))
@@ -1541,7 +1541,7 @@
         (i32.mul (local.get $i) (global.get $HELP_LAYOUT_RUN_SIZE))))
       (local.set $kind (i32.load (local.get $run)))
       (local.set $y (i32.sub (i32.load offset=8 (local.get $run))
-        (i32.atomic.load (global.get $HELP_STATE))))
+        (i32.load (global.get $HELP_STATE))))
       (local.set $height (i32.load offset=16 (local.get $run)))
       (if (i32.and (i32.eq (local.get $kind) (global.get $HELP_LAYOUT_TEXT))
             (i32.and (i32.gt_s (i32.add (local.get $y) (local.get $height)) (i32.const 0))
@@ -1642,7 +1642,7 @@
         (then
           (local.set $left (i32.load offset=4 (local.get $run)))
           (local.set $top (i32.sub (i32.load offset=8 (local.get $run))
-            (i32.atomic.load (global.get $HELP_STATE))))
+            (i32.load (global.get $HELP_STATE))))
           (local.set $right (i32.add (local.get $left)
             (i32.load offset=12 (local.get $run))))
           (local.set $bottom (i32.add (local.get $top)
@@ -2143,7 +2143,7 @@
     (i32.store offset=208 (local.get $wa) (global.get $eflags_extra))
     (i32.store offset=212 (local.get $wa) (global.get $invocation_depth))
     (global.set $help_macro_frames (local.get $frame))
-    (i64.atomic.store offset=32 (global.get $HELP_STATE) (global.get $invocation_root))
+    (i64.store offset=32 (global.get $HELP_STATE) (global.get $invocation_root))
     (global.set $help_macro_public_entry (i32.const 0))
     (local.get $frame))
   (func $help_macro_free_args (param $args i32)
@@ -2181,7 +2181,7 @@
     (if (i32.eqz (global.get $help_macro_frames)) (then (return)))
     ;; Even terminal cleanup must not free a frame in a replacement process.
     (call $invocation_validate)
-    (if (i64.ne (i64.atomic.load offset=32 (global.get $HELP_STATE)) (global.get $invocation_root))
+    (if (i64.ne (i64.load offset=32 (global.get $HELP_STATE)) (global.get $invocation_root))
       (then
         ;; Explicit load/init_thread installed a new, validated root in this
         ;; instance. Its heap owns retirement; never dereference/free the old
@@ -2999,7 +2999,7 @@
   (func (export "get_help_client_height") (result i32)
     (global.get $help_client_height))
   (func (export "get_help_scroll_y") (result i32)
-    (i32.atomic.load (global.get $HELP_STATE)))
+    (i32.load (global.get $HELP_STATE)))
   (func (export "get_help_view_bitmap_slot_count") (result i32)
     (global.get $help_view_bitmap_slot_count))
   (func (export "get_help_view_bitmap_count") (result i32)

@@ -2,12 +2,12 @@
   "region": "$HELP_STATE",
   "owner": "09c-help.wat:$help_set_scroll_y",
   "globals": [
-    { "name": "$help_scroll_y", "type": "i32", "policy": "owner" },
-    { "name": "$help_back_count", "type": "i32", "policy": "owner" },
+    { "name": "$help_scroll_y", "type": "i32", "policy": "local" },
+    { "name": "$help_back_count", "type": "i32", "policy": "local" },
     { "name": "$help_session_owner", "type": "i32", "policy": "owner" },
-    { "name": "$help_vfs_root", "type": "i64", "policy": "owner" },
-    { "name": "$help_vfs_token", "type": "i64", "policy": "owner" },
-    { "name": "$help_macro_owner_root", "type": "i64", "policy": "owner" },
+    { "name": "$help_vfs_root", "type": "i64", "policy": "local" },
+    { "name": "$help_vfs_token", "type": "i64", "policy": "local" },
+    { "name": "$help_macro_owner_root", "type": "i64", "policy": "local" },
     { "name": "$help_kw_fail_a", "type": "i32", "policy": "local" },
     { "name": "$help_kw_fail_b", "type": "i32", "policy": "local" }
   ]

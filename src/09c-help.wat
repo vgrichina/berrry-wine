@@ -385,13 +385,13 @@
                 (i32.ge_s (local.get $old_index) (i32.const 0))
                 (i32.ne (local.get $old_index) (global.get $help_session_topic_index)))
               (i32.and (i32.ne (global.get $help_back_stack) (i32.const 0))
-                (i32.lt_u (i32.atomic.load offset=4 (global.get $HELP_STATE)) (i32.const 16))))
+                (i32.lt_u (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 16))))
           (then
             (local.set $stack_ptr (i32.add (global.get $help_back_stack)
-              (i32.shl (i32.atomic.load offset=4 (global.get $HELP_STATE)) (i32.const 2))))
+              (i32.shl (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 2))))
             (i32.store (local.get $stack_ptr) (local.get $old_index))
             (call $help_set_back_count
-              (i32.add (i32.atomic.load offset=4 (global.get $HELP_STATE)) (i32.const 1)))))
+              (i32.add (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 1)))))
         (if (call $help_prepare_wat_view)
           (then
             (if (i32.eqz (global.get $help_hwnd))
@@ -410,8 +410,8 @@
 
   ;; The one writer of each of these (S12: help state is process-wide, so a
   ;; value has a single place that stores it; snapshot.md).
-  (func $help_set_scroll_y (param $v i32) (i32.atomic.store (global.get $HELP_STATE) (local.get $v)))
-  (func $help_set_back_count (param $v i32) (i32.atomic.store offset=4 (global.get $HELP_STATE) (local.get $v)))
+  (func $help_set_scroll_y (param $v i32) (i32.store (global.get $HELP_STATE) (local.get $v)))
+  (func $help_set_back_count (param $v i32) (i32.store offset=4 (global.get $HELP_STATE) (local.get $v)))
   (func $help_set_client_width (param $v i32) (global.set $help_client_width (local.get $v)))
 
   (func $help_primary_viewport_height (result i32)
@@ -446,19 +446,19 @@
     (local.set $page (call $help_primary_viewport_height))
     (local.set $extent (global.get $help_view_extent_height))
     (local.set $maximum (call $help_scroll_maximum))
-    (if (i32.lt_s (i32.atomic.load (global.get $HELP_STATE)) (i32.const 0))
+    (if (i32.lt_s (i32.load (global.get $HELP_STATE)) (i32.const 0))
       (then (call $help_set_scroll_y (i32.const 0))))
-    (if (i32.gt_s (i32.atomic.load (global.get $HELP_STATE)) (local.get $maximum))
+    (if (i32.gt_s (i32.load (global.get $HELP_STATE)) (local.get $maximum))
       (then (call $help_set_scroll_y (local.get $maximum))))
     (local.set $base (call $scroll_bar_addr (local.get $slot) (i32.const 1)))
     (local.set $aux (call $scroll_aux_bar_addr (local.get $slot) (i32.const 1)))
-    (i32.store (local.get $base) (i32.atomic.load (global.get $HELP_STATE)))
+    (i32.store (local.get $base) (i32.load (global.get $HELP_STATE)))
     (i32.store offset=4 (local.get $base) (i32.const 0))
     (i32.store offset=8 (local.get $base)
       (select (i32.sub (local.get $extent) (i32.const 1)) (i32.const 0)
         (i32.gt_s (local.get $extent) (i32.const 0))))
     (i32.store (local.get $aux) (local.get $page))
-    (i32.store offset=4 (local.get $aux) (i32.atomic.load (global.get $HELP_STATE)))
+    (i32.store offset=4 (local.get $aux) (i32.load (global.get $HELP_STATE)))
     (local.set $show (i32.and
       (i32.gt_s (local.get $page) (i32.const 0))
       (i32.gt_s (local.get $extent) (local.get $page))))
@@ -496,7 +496,7 @@
     (if (i32.or (i32.eqz (local.get $hwnd))
                 (i32.eqz (global.get $help_topic_wa)))
       (then (return)))
-    (local.set $saved_scroll (i32.atomic.load (global.get $HELP_STATE)))
+    (local.set $saved_scroll (i32.load (global.get $HELP_STATE)))
     (local.set $width (call $help_primary_layout_width))
     (if (i32.ne (local.get $width) (global.get $help_view_layout_width))
       (then
@@ -515,7 +515,7 @@
 
   ;; Scroll help window by delta pixels (positive = down, negative = up), clamp to 0
   (func $help_scroll_by (param $hwnd i32) (param $delta i32)
-    (call $help_set_scroll_y (i32.add (i32.atomic.load (global.get $HELP_STATE)) (local.get $delta)))
+    (call $help_set_scroll_y (i32.add (i32.load (global.get $HELP_STATE)) (local.get $delta)))
     (call $help_publish_scroll_state (local.get $hwnd))
     (call $invalidate_hwnd (local.get $hwnd)))
 
@@ -814,13 +814,13 @@
   (func $help_go_back
     (local $prev i32) (local $stack_ptr i32) (local $record i32)
     (local $restored_scroll i32)
-    (if (i32.eqz (i32.atomic.load offset=4 (global.get $HELP_STATE)))
+    (if (i32.eqz (i32.load offset=4 (global.get $HELP_STATE)))
       (then
         (if (i32.eqz (global.get $help_document_snapshot_count))
           (then (return)))
         (if (i32.eqz (call $help_document_snapshot_restore_top))
           (then (return)))
-        (local.set $restored_scroll (i32.atomic.load (global.get $HELP_STATE)))
+        (local.set $restored_scroll (i32.load (global.get $HELP_STATE)))
         (if (call $help_prepare_wat_view)
           (then
             (call $help_set_scroll_y (local.get $restored_scroll))
@@ -828,9 +828,9 @@
             (call $invalidate_hwnd (global.get $help_hwnd))))
         (return)))
     ;; Pop from back stack
-    (call $help_set_back_count (i32.sub (i32.atomic.load offset=4 (global.get $HELP_STATE)) (i32.const 1)))
+    (call $help_set_back_count (i32.sub (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 1)))
     (local.set $stack_ptr (i32.add (global.get $help_back_stack)
-      (i32.shl (i32.atomic.load offset=4 (global.get $HELP_STATE)) (i32.const 2))))
+      (i32.shl (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 2))))
     (local.set $prev (i32.load (local.get $stack_ptr)))
     (if (i32.ge_u (local.get $prev) (global.get $help_doc_topic_count))
       (then (return)))

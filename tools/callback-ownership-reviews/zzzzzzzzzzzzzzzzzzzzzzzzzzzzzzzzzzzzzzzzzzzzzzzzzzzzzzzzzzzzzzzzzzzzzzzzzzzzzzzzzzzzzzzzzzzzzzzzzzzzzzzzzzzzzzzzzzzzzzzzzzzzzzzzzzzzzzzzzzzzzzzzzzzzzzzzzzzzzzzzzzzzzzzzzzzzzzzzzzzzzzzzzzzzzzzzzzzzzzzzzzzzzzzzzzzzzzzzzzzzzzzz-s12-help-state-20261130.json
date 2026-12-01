@@ -5,29 +5,36 @@
       "file": "src/09c7-winhelp-hlp.wat",
       "name": "$help_document_load_vfs_mode",
       "baseSHA256": "97ea856d9e3805e775b8bd7d683019d213723fe4e8c7b2da3d38e7eaefc96fe1",
-      "sha256": "ccc02acd3fb5c47264d2a0b7f220ebdc990e64a635d0cde131bb6bd1f6aeda71",
-      "reason": "Review 20261130 S12 help state (fix/s12-help-state): no callback lifetime change. The help globals read by these functions moved into $HELP_STATE (tools/state-moves/help.json); macro-frame and VFS-resume continuations keep the same owner and the same resume points."
+      "sha256": "1e699e7b87b45b33ffcbb8bad3d04df2469ef516070824cabad6b8147378888f",
+      "reason": "Review 20261130 S12 help state (fix/s12-help-state): no callback lifetime change. The help globals these functions read moved into $HELP_STATE (tools/state-moves/help.json); fields only the help-session thread touches are plain loads/stores. $run now tests $help_macro_frames/$help_vfs_phase before calling the two resume checks (each returned at once on a zero phase), so continuations keep the same owner and resume points."
     },
     {
       "file": "src/09c7-winhelp-hlp.wat",
       "name": "$help_document_vfs_resume_check",
       "baseSHA256": "5718c7961ee95f899ded154069c46ac09292a91a6dbd7976936072d13f7f7e10",
-      "sha256": "933ddbc288c0d1f87ac46529cf89014d120dcdea82ecc07985a2a2fdb353c6c6",
-      "reason": "Review 20261130 S12 help state (fix/s12-help-state): no callback lifetime change. The help globals read by these functions moved into $HELP_STATE (tools/state-moves/help.json); macro-frame and VFS-resume continuations keep the same owner and the same resume points."
+      "sha256": "571bbe2bdd4f11077c3b9fb18b8046e55fb3ac2468e7595e6064c5fb7208bc3c",
+      "reason": "Review 20261130 S12 help state (fix/s12-help-state): no callback lifetime change. The help globals these functions read moved into $HELP_STATE (tools/state-moves/help.json); fields only the help-session thread touches are plain loads/stores. $run now tests $help_macro_frames/$help_vfs_phase before calling the two resume checks (each returned at once on a zero phase), so continuations keep the same owner and resume points."
     },
     {
       "file": "src/09c9-winhelp-ui.wat",
       "name": "$help_macro_frame_save",
       "baseSHA256": "c15aa284e32fb779b727165de2be46bee05dd43705eaaf19246d8f918194e150",
-      "sha256": "0098fd00989b128dd237830f9872a2fcd476b9d6c71045e6d5f568c0653db981",
-      "reason": "Review 20261130 S12 help state (fix/s12-help-state): no callback lifetime change. The help globals read by these functions moved into $HELP_STATE (tools/state-moves/help.json); macro-frame and VFS-resume continuations keep the same owner and the same resume points."
+      "sha256": "44aee3bc65769721ff5d8b77b1a7230215f478a5a9edfcf75b2f9d8dcf1786c4",
+      "reason": "Review 20261130 S12 help state (fix/s12-help-state): no callback lifetime change. The help globals these functions read moved into $HELP_STATE (tools/state-moves/help.json); fields only the help-session thread touches are plain loads/stores. $run now tests $help_macro_frames/$help_vfs_phase before calling the two resume checks (each returned at once on a zero phase), so continuations keep the same owner and resume points."
     },
     {
       "file": "src/09c9-winhelp-ui.wat",
       "name": "$help_macro_resume_check",
       "baseSHA256": "d953b0a67e01b85e07f493bff20e71205d8ccb02a669d0791d15c299dddbbb33",
-      "sha256": "173503d893a4766c4e77e62427903901b61451b1e710737e6dd4b6bb007a1b3f",
-      "reason": "Review 20261130 S12 help state (fix/s12-help-state): no callback lifetime change. The help globals read by these functions moved into $HELP_STATE (tools/state-moves/help.json); macro-frame and VFS-resume continuations keep the same owner and the same resume points."
+      "sha256": "a78c8c6614ad718317ca2ecb1091a1f21a2748fc0c3236604a0a7184d3cebba7",
+      "reason": "Review 20261130 S12 help state (fix/s12-help-state): no callback lifetime change. The help globals these functions read moved into $HELP_STATE (tools/state-moves/help.json); fields only the help-session thread touches are plain loads/stores. $run now tests $help_macro_frames/$help_vfs_phase before calling the two resume checks (each returned at once on a zero phase), so continuations keep the same owner and resume points."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "$run",
+      "baseSHA256": "93148cf96007e6c23072e9447aa907a83e59c193673feb298a4e39a3447a489e",
+      "sha256": "e7f61ccaafc46e15d3f9883c36fb406f02aee45f1385719391168531cdf64508",
+      "reason": "Review 20261130 S12 help state (fix/s12-help-state): no callback lifetime change. The help globals these functions read moved into $HELP_STATE (tools/state-moves/help.json); fields only the help-session thread touches are plain loads/stores. $run now tests $help_macro_frames/$help_vfs_phase before calling the two resume checks (each returned at once on a zero phase), so continuations keep the same owner and resume points."
     }
   ]
 }
