@@ -13,6 +13,8 @@
 //   A refusal at N ("[snapshot] refused ...") is reported as REFUSE with the
 //   part and reason; --slide makes the save B+ (first quiet batch >= N);
 //   --slide=M slides at most M batches (B+M).
+//   --expect-live=REGEX: ERROR unless the save's live notes (host state saved
+//   as data, registry.live) match -- the row saves WHILE that state is live.
 //   Writes DIR/verdict.json; exit 0 pass, 1 fail, 2 refuse, 3 error.
 'use strict';
 const fs = require('fs');
@@ -88,6 +90,16 @@ if (!fs.existsSync(snapFile)) {
 }
 const savedAt = +/^\[snapshot\] saved batch (\d+)/m.exec(A.text)[1];
 verdict.savedAt = savedAt;
+// --expect-live=REGEX: the row exists to save WHILE some host state is live
+// (a pending host request, a parked read, a watch); the save's live notes
+// ("[snapshot] saved live: ...") must name it, or the row proves nothing.
+const expectLive = opt('expect-live', null);
+if (expectLive) {
+  const m = /\[snapshot\] saved live: (.*)/.exec(A.text);
+  verdict.live = m ? m[1] : '';
+  if (!m || !new RegExp(expectLive).test(m[1]))
+    finish('ERROR', { reason: `save at ${savedAt} was not taken while /${expectLive}/ was live (live: ${verdict.live || 'none'})` });
+}
 if (!fs.existsSync(path.join(out, 'A.json')))
   finish('ERROR', { reason: `run A never reached batch ${at + k}; log ${A.log}` });
 

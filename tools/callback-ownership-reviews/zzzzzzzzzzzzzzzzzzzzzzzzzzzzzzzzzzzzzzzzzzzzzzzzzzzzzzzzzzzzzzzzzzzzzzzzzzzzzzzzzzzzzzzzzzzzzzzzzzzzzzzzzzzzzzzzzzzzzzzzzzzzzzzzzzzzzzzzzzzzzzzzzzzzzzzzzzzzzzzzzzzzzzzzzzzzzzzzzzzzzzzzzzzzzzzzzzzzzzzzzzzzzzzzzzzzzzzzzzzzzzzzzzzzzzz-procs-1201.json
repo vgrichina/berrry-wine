@@ -4,9 +4,9 @@
     {
       "file": "lib/thread-manager.js",
       "name": "host-file",
-      "baseSHA256": "2841702b08b183136cb64265cef75396dc46d0d7399aaed9c890d30ebae4ee69",
-      "sha256": "cb8740cd09d1d385a9b9f6faeb965b0394396c7a4867f68bc941d5f9fce546ee",
-      "reason": "Review 20261201 snapshot process trees (snapref/procs): snapshot part `named-events` quiesce returns null inside a snapshot process tree (every other holder of a named event is a tree member saved in the same .wasnap), and a tree child's restore opens an event its parent already recreated instead of refusing; `snapshotTree` joins the threads part's wiring keys. Read-only/loop-top snapshot state only: no guest callback, invocation, continuation, scheduling or context restoration change, and runs without a snapshot flag never register the parts. Ownership remains pending."
+      "baseSHA256": "e5a30eb2173affc789b9bd49711d27b2719420de9786a6da93ec46fad87b2db8",
+      "sha256": "15d59b4e2d0f9fac12900f5b7ecea76c431f172a4aedfe76b9627c457fab7abb",
+      "reason": "Review 20261201 snapshot process trees (snapref/procs): snapshot part `named-events` quiesce returns null inside a snapshot process tree (every other holder of a named event is a tree member saved in the same .wasnap), and a tree child's restore opens an event its parent already recreated instead of refusing; `snapshotTree` joins the threads part's wiring keys. Read-only/loop-top snapshot state only: no guest callback, invocation, continuation, scheduling or context restoration change, and runs without a snapshot flag never register the parts. Ownership remains pending. Merged on snapref/host's guest-clock named waits: in a snapshot process tree a finite wait on an event shared with tree members is also polled with acquire and timed on the guest wait clock (no registerWait), since the other holders run in lockstep between this process's batches."
     }
   ]
 }

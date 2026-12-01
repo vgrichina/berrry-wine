@@ -18,7 +18,10 @@ use snapshots and what they cover today.
 | `--snapshot-load=PATH` | boot, restore at the loop top, continue at the saved batch |
 | `--snapshot-verify-at=M:OUT.json` | at the top of batch M, write the memory hash, the import-crossing digest and per-part digests, then stop |
 | `--snapshot-crossing-log=FILE` | write the crossings themselves, to find the first divergent one |
-| `--snapshot-info=PATH` | print the chunk table and META, then exit || `--entropy-seed=N` | host entropy (`entropy_u32`, the shared-heap generation) comes from a seeded xorshift, so two boots match byte for byte |
+| `--snapshot-info=PATH` | print the chunk table and META, then exit |
+| `--snapshot-census=FILE` | one line per loop top: the refusal (or `-`) and the live host state the parts would save as data; `tools/snapshot-census.js` runs it per app and summarizes first/last batch per state |
+| `--snapshot-control` | arm a session with no path, for the `--control`/`--control-stdin` commands `snapshot-save`, `snapshot-load` and `snapshot-status` ([cli-run.md](cli-run.md)) |
+| `--entropy-seed=N` | host entropy (`entropy_u32`, the shared-heap generation) comes from a seeded xorshift, so two boots match byte for byte |
 
 A load must use the same app, the same execution flags and the same wasm.
 The fingerprint in META covers these. Flags that do not change execution may
@@ -126,22 +129,44 @@ the run ends reports the last reason.
 
 | reason | why it is not data |
 |---|---|
-| main yield 3/4/5 (COM DLL, help, LoadLibrary load) or 10/17 (cross-thread SendMessage) | the resumption is a JS continuation |
 | cross-thread SendMessage continuation in flight | the same, on the thread side |
 | a Worker thread is in a cross-thread send or wait, or has a DLL lookup in flight | live JS continuations in the Worker and on the host (S8, Gaps). A spawning, starting or retiring Worker and a command reply in flight are settled at the save point; wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
 | a Worker COM operation pending; a Worker COM runtime holding an owned proxy, export, local-server registration or automation object, or registered on the shared process desktop | cross-process COM: the process tree's (snapref-procs) |
 | a Worker draw observer or native user-causal observer armed; a Worker writer observation session enrolled | **wall-clock deadline: not hermetic** (each expires, or admits, by `performance.now`) |
 | a Worker D3D command port or synchronous Flip observation | browser stage D (the browser's render Worker) |
-| a named-event wait is pending, or the event is shared with another process | the waiter or the peer is outside the snapshot |
+| a named-event wait registered in the named-event authority (the event is also held by another process, or the wait is a Worker thread's); a named event held by another process | the peer process, and the authority's hrtime deadline, are outside the snapshot. A finite wait on a named event only this process holds is timed on the guest clock in a session and saved (below) |
 | cross-process COM live | OXIDs/IPIDs are random and live in two processes' memory; child processes, desktop peers, cross-process messages and shared named events are saved (see Process trees) |
-| the browser's render-Worker GPU route (stage D); GPU stream dump tee | a live Worker or file. The CLI render owner (`--d3dim-render-owner`) is saved by its journal (S10) |
+| the browser's render-Worker GPU route (stage D); a GPU stream dump to a sink function, or a dump tee on the render owner | a live Worker or a callback. The CLI render owner (`--d3dim-render-owner`) is saved by its journal (S10) |
 | a live AudioContext; DirectSound notify pump; an MCI wall timer | browser audio nodes and wall timers. Headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump) and hold no timer |
-| a parked lazy file read (IO_WAIT); a resumable read; a directory change notification | an async host read |
 | virtual LAN wire attached (a room, not a child's pipe) | the room peers are outside the snapshot |
 | `--real-ticks` | the clock is wall time |
-| guarded input ticket pending | it has a wall deadline |
-| `--control` session | snapshot through `--snapshot-save` only |
-| DrawAnimatedRects animation; a GPU frame layer no GPU stream bridge owns | a wall-clock animation; GPU-resident pixels with no journal behind them. A bridge-owned layer is rebuilt by the gps part, a software DirectDraw frame layer is saved as pixels, and a button/hover hold is guest-clock data (a headless host arms no wake timer for it) |
+| guarded input ticket pending: external control client lease / wall deadline: not hermetic | the ticket belongs to an external control client: an absolute wall deadline it chose, bound to its live reviewed-scene lease (see Gaps) |
+| a GPU frame layer no GPU stream bridge owns | GPU-resident pixels with no journal behind them. A bridge-owned layer is rebuilt by the gps part, a software DirectDraw frame layer is saved as pixels, and a button/hover hold is guest-clock data (a headless host arms no wake timer for it) |
+
+## Live host state saved as data
+
+These used to refuse. Each is a request or plain data at a loop top, saved
+with its part and re-issued by the restored host. A save that catches one
+logs `[snapshot] saved live: part: note` (the part's `live` hook), and
+`tools/snapshot-verify.js --expect-live=REGEX` errors unless the save
+logged a matching note, so a corpus row proves it saved WHILE the state was
+live (`live` rows in `tools/snapshot-corpus.js`).
+
+| state | saved as | restored by | evidence |
+|---|---|---|---|
+| main yield 3/4/5/10/17 at a loop top (COM DLL, help, LoadLibrary, cross-thread send) | nothing extra: the batch loop awaits every host service inside the batch that sees it, so a yield set at a loop top was raised by a later main slice and is only a request in wasm globals and guest memory | the restored batch meeting it at the same point and issuing the same service | `live-yield5-winamp` (yield 5 at batch 164) |
+| parked lazy read (IO_WAIT) | the request by open handle: path, position, offset, length, attempts | the restored host's next IO_WAIT service, which fills it from the same provider | `live-iowait-moorhuhn` (`--lazy-ranges`, batch 71) |
+| resumable read | its progress by handle (buffer, count, start, bytes moved) and the fill-attempt latch | the identical retried ReadFile | `live-resumable-moorhuhn2` (batch 129); moorhuhn_2 at 426 holds both |
+| lazy chunk-cache residency | per provider: resident and pinned chunk indices in LRU order, sequential state, fetched/used sets, stats; a session turns background prefetch off (it lands on the wall clock) | re-reading those chunks from the provider | the two rows above |
+| lazy MapViewOfFile fill; RTF open / profile (INI) read parked on a whole-file materialize | `settle` (before quiesce) finishes the fill the IO_WAIT service would await -- the guest is stopped -- so the save holds the settled operation: its key, result (address or error), shared-view token or allocation, and whether the guest is still parked on it | a rebuilt operation whose fill is already done; the guest's identical retry takes its result | `live-mapview-harness` (batch 20), `test/test-snapshot-vfs-settle.js` (legacy and shared-section paths, RTF open) |
+| file mappings | section handles, mapping records (file by path, or pagefile bytes), published views with their tokens, the handle and allocation cursors -- aliases kept by the codec | the same tables; guest memory comes back with the memory part | `live-mapview-harness-exit` (save at 39, both CloseHandles before 78) |
+| lazy chunk fetch in flight | `settle` awaits it; it is then residency (above) | as residency | `test/test-snapshot-vfs-settle.js` (no CLI route leaves one at a loop top: main fills are awaited in the batch, a session has no prefetch, a cooperative thread's fill is the threads part's) |
+| read parked or resumed on a closed handle | the request naming the handle's tombstone (closeHandle keeps it) | the restored IO_WAIT service finds it stale and drops it, as the saving run does | `test/test-snapshot-vfs-settle.js` (closeHandle clears a parked read, so no guest reaches it) |
+| finite wait on a named event only this process holds | the CLI routes every named event through the named-event authority; in a session such a wait is instead polled with `acquire` and timed on the guest wait clock. Saved per thread: handle, timeout, deadline, result | the same wait record over the re-created event | `live-namedwait-harness` (batch 3), `live-namedwait-harness-late` (batch 10, after SetEvent) |
+| directory change notification | per handle: directory, subtree, filter, armed, pending | re-registering with the host's callbacks (`vfs.changeNotificationCallbacks`) | `live-dirwatch-far` (Far Manager, two watches, F7 make-folder after the load) |
+| `--gpu-stream-dump` tee | path, byte length, record count; the gps part reads the executor under the tee | cutting the same file back to that length and appending | `test/test-snapshot-gps-dump-resume.js`: save+load dump == straight dump |
+| DrawAnimatedRects outline | plain renderer data (a headless renderer never retains one) | a browser renderer re-animates it from its start | renderer part |
+| `--control` session | save and load are control commands (`--snapshot-control`) | load restores over boot while parked `--frozen` | `test/test-snapshot-control.js` |
 
 ## Process trees
 
@@ -529,3 +554,17 @@ hash equal to the recorded one.
   route (stage D) still refuses.
 - **DirectSound notify pump** still refuses while its interval runs.
 - The browser host (stage D) is out of scope.
+- **Guarded input tickets** refuse, by design: external control client lease
+  / wall deadline: not hermetic. A ticket belongs to an external control
+  client: its deadline is an absolute wall time that client chose, and it is
+  bound to the client's reviewed-scene lease (references to live renderer
+  and window objects, a nonce whose receipts promise no replay). A restored
+  process has no client to hold the lease.
+- **Named-event authority waits** refuse only when they are truly
+  cross-process: the event is held by another process (the process tree is
+  snapref-procs' part), or the wait comes from a Worker thread. The
+  authority times a registered wait on the caller's hrtime clock domain
+  (Linux only; elsewhere ECLOCKSCOPE), so its outcome is wall time and the
+  wait is a registration in that process. A wait on an event only this
+  process holds goes through the authority only because the CLI routes every
+  named event there; in a session it is a guest-clock wait (above).

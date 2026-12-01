@@ -18,6 +18,9 @@ const EXPECTED = {
   'win16-sol': 'PASS', 'win16-winmine': 'PASS',
   'd3d-boids': 'PASS', 'd3d-twist': 'PASS', 'ddraw-donuts': 'PASS',
   'audio-winamp-mod': 'PASS', 'threads-smoke': 'PASS',
+  'live-yield5-winamp': 'PASS', 'live-iowait-moorhuhn': 'PASS', 'live-resumable-moorhuhn2': 'PASS',
+  'live-dirwatch-far': 'PASS', 'live-mapview-harness': 'PASS', 'live-mapview-harness-exit': 'PASS',
+  'live-namedwait-harness': 'PASS', 'live-namedwait-harness-late': 'PASS',
 };
 
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-snapshot-corpus-'));

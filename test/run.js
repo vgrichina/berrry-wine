@@ -1063,6 +1063,11 @@ const GUEST_CWD = getArg('cwd', null); // --cwd=C:\DIR: initial guest process wo
 // visualizer kept in binaries/plugins/candidates has to be seen at
 // c:\plugins\vis_avs.dll before Winamp will enumerate it at all.
 const VFS_MOUNT = getArgs('vfs-mount');
+// --vfs-stream=HOSTPATH=GUESTPATH: the same, but provider-backed like a
+// streamed browser file (async range reads, --lazy-ranges=MS latency, the
+// page's chunk cache): a reader parks on IO_WAIT for every chunk it misses.
+// For harness EXEs that are not registered apps (tools/snapshot-harness-fixtures.js).
+const VFS_STREAM = getArgs('vfs-stream');
 // --win16-lib=PATH (repeatable, a .DLL or a directory of them): shared 16-bit
 // runtimes that belong in the guest's system directory rather than beside the
 // exe. Their installer put them there and some of them check: CTL3D's LibMain
@@ -6442,8 +6447,24 @@ async function main() {
   // the service_load_library import), which cannot return to this loop either.
   // Explicit system/runtime inputs must exist before a PE initializer can
   // request them. Keep their final override pass below for manifest precedence.
+  const streamCaches = new Map(); // spec -> cache, so the second pass re-mounts the same one
   const mountExplicitVfsFiles = () => {
     if (!ctx.vfs) return;
+    for (const spec of VFS_STREAM) {
+      const eq = spec.lastIndexOf('=');
+      if (eq <= 0) throw new Error(`--vfs-stream needs HOSTPATH=GUESTPATH, got: ${spec}`);
+      let guestPath = spec.slice(eq + 1).trim().toLowerCase().replace(/\//g, '\\');
+      if (!/^[a-z]:/.test(guestPath)) guestPath = 'c:\\' + guestPath.replace(/^\\+/, '');
+      if (!streamCaches.has(spec)) {
+        const bp = require('../lib/byte-provider');
+        // A snapshot session reads ahead only inside the awaited fill (see the manifest mounts below).
+        const opts = snap.active ? Object.assign({}, LAZY_CACHE_OPTS, { prefetch: 0 }) : LAZY_CACHE_OPTS;
+        streamCaches.set(spec, bp.cached(new bp.NodeFileProvider(appAsset(spec.slice(0, eq).trim()),
+          { sync: false, latencyMs: LAZY_RANGES_MS }), opts));
+      }
+      ctx.vfs.ensureParentDirs(guestPath);
+      ctx.vfs.setProviderFile(guestPath, { provider: streamCaches.get(spec) });
+    }
     for (const spec of VFS_MOUNT) {
       const eq = spec.lastIndexOf('=');
       if (eq <= 0) throw new Error(`--vfs-mount needs HOSTPATH=GUESTPATH, got: ${spec}`);
@@ -6591,10 +6612,14 @@ async function main() {
         // httpRange entry is one unless loadMode says required.
         const sizedLazy = typeof item === 'object' && item &&
           (item.loadMode === 'lazy' || item.loadMode === 'background');
+        // A snapshot session reads ahead only inside the awaited fill: a
+        // background prefetch lands on the wall clock, and which chunks are
+        // resident decides whether the guest parks (lib/snapshot/vfs-part.js).
+        const lazyCacheOpts = snap.active ? Object.assign({}, LAZY_CACHE_OPTS, { prefetch: 0 }) : LAZY_CACHE_OPTS;
         if (LAZY_RANGES && sizedLazy) {
           const bp = require('../lib/byte-provider');
           const cache = bp.cached(new bp.NodeFileProvider(hostPath, { sync: false, latencyMs: LAZY_RANGES_MS }),
-            LAZY_CACHE_OPTS);
+            lazyCacheOpts);
           for (const p of paths) {
             let vfsPath = String(p).toLowerCase().replace(/\//g, '\\');
             if (!/^[a-z]:/.test(vfsPath)) vfsPath = 'c:\\' + vfsPath.replace(/^\\+/, '');
@@ -6624,7 +6649,7 @@ async function main() {
         if (LAZY_RANGES && typeof item === 'object' && item.httpRange && item.loadMode !== 'required') {
           const bp = require('../lib/byte-provider');
           const cache = bp.cached(new bp.NodeFileProvider(hostPath, { sync: false, latencyMs: LAZY_RANGES_MS }),
-            LAZY_CACHE_OPTS);
+            lazyCacheOpts);
           let preloaded = 'no preload ranges';
           if (item.preloadRanges && !NO_PRELOAD_RANGES) {
             const r = await cache.preload(bp.preloadRangesFor(item.preloadRanges, cache.size));
@@ -8434,6 +8459,14 @@ async function main() {
       }
       return controlFrozen ? guardedInput.receipt(ticket) : guardedInput.wait(ticket);
     }
+    // --snapshot-control (lib/snapshot/run-wiring.js): save at the next quiet
+    // loop top, load over boot while parked --frozen, status of the saves.
+    if (/^snapshot-(save|load|status)$/.test(cmd.action || '')) {
+      if (!ctx.snapshotControl) throw new Error(`${cmd.action} needs a run started with --snapshot-control`);
+      if (cmd.action === 'snapshot-save') return ctx.snapshotControl.save(cmd.path);
+      if (cmd.action === 'snapshot-load') return ctx.snapshotControl.load(cmd.path);
+      return ctx.snapshotControl.status();
+    }
     if (cmd.action === 'ping') {
       return {
         pong: true,
@@ -8804,6 +8837,16 @@ async function main() {
       liveLogsStart = logs.length;
       await waitForControlBatch();
       if (stopped) break;
+      // A control snapshot-load restored over boot while the loop was parked
+      // here: take its loop locals and run from the saved batch's top.
+      if (snapLoop !== null && snapLoop.reload !== null) {
+        ({ inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
+          BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
+          prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.reload.restored);
+        batch = snapLoop.reload.start - 1;
+        snapLoop.reload = null;
+        continue;
+      }
       if (cliObservation) cliObservation.enterBatch();
     }
     batchesRun = batch + 1;
