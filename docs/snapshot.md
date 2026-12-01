@@ -134,7 +134,7 @@ the run ends reports the last reason.
 | a Worker COM operation pending; a Worker COM runtime holding an owned proxy, export, local-server registration or automation object, or registered on the shared process desktop | cross-process COM: the process tree's (snapref-procs) |
 | a Worker draw observer or native user-causal observer armed; a Worker writer observation session enrolled | **wall-clock deadline: not hermetic** (each expires, or admits, by `performance.now`) |
 | a Worker D3D command port or synchronous Flip observation | browser stage D (the browser's render Worker) |
-| a named-event wait registered in the named-event authority (the event is also held by another process, or the wait is a Worker thread's); a named event held by another process | the peer process, and the authority's hrtime deadline, are outside the snapshot. A finite wait on a named event only this process holds is timed on the guest clock in a session and saved (below) |
+| a named-event wait registered in the named-event authority; a named event held by another process | only outside a process tree: the peer process, and the authority's hrtime deadline, are outside the snapshot. In a session a finite wait on a named event only this process holds, or one shared with the members of its process tree, is timed on the guest clock and saved (below, and Process trees) |
 | cross-process COM live | OXIDs/IPIDs are random and live in two processes' memory; child processes, desktop peers, cross-process messages and shared named events are saved (see Process trees) |
 | the browser's render-Worker GPU route (stage D); a GPU stream dump to a sink function, or a dump tee on the render owner | a live Worker or a callback. The CLI render owner (`--d3dim-render-owner`) is saved by its journal (S10) |
 | a live AudioContext; DirectSound notify pump; an MCI wall timer | browser audio nodes and wall timers. Headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump) and hold no timer |
@@ -221,7 +221,15 @@ change signals arrive on another thread at wall-clock times.
 
 **Named events** shared inside a tree are saved: the per-process "also held
 by another process" refusal does not apply to a tree member, and a child
-restored after its parent opens the event its parent recreated.
+restored after its parent opens the event its parent recreated. A finite
+wait on a shared event is a guest-clock wait like a private one (polled with
+`acquire`, timed on the waiter's guest wait clock, saved in part
+`named-events`), never a `registerWait` with the authority: the other
+holders are tree members stepped in lockstep between this process's batches,
+so the poll sees their SetEvent at the same batch in every run. (Without a
+snapshot flag such a wait still goes to the authority, whose hrtime clock
+check is Linux-only: on other hosts it fails fast with ECLOCKSCOPE, as
+before.)
 
 Still refused: cross-process COM (random OXIDs and IPIDs in guest memory),
 a wire to a real room, `--real-ticks`.

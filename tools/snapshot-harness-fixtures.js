@@ -19,6 +19,8 @@
 //            (operation ready, retry pending) and the Sleeps (view live).
 //   namedwait  finite waits on a named event no other process holds (see
 //            namedWaitFixture); needs no file.
+//   sharedwait a parent and its --spawn-processes child waiting on two named
+//            events they share (see sharedWaitFixture).
 //
 // Deterministic bytes; generating a fixture does not run the emulator.
 const fs = require('fs');
@@ -142,7 +144,57 @@ function namedWaitFixture(dir) {
   return [`--exe=${exePath}`];
 }
 
-const FIXTURES = { mapping: mappingFixture, namedwait: namedWaitFixture };
+// sharedwait: a process tree on two shared auto-reset events. The parent
+// creates "snapref-ping" and "snapref-pong", starts c:\sharedchild.exe and
+// waits on pong twice (300 ms, both time out: nobody has signaled it); then six times SetEvent(ping) + WaitForSingleObject(pong,
+// 2000), one last wait on pong that times out (200), ExitProcess(sum). The
+// child opens both events and loops WaitForSingleObject(ping, 100): a
+// timeout (the parent is still in its first waits) adds 0x102 and waits again, a signal
+// answers SetEvent(pong); after six it exits with its sum. Each side's waits
+// are finite waits on an event the other process holds -- the authority
+// waits a process tree times on the guest clock.
+function sharedWaitFixture(dir) {
+  const PAPI = ['CreateEventA', 'CreateProcessA', 'SetEvent', 'WaitForSingleObject', 'ExitProcess'];
+  const CAPI = ['CreateEventA', 'WaitForSingleObject', 'SetEvent', 'ExitProcess'];
+  const caller = api => n => [0xff, 0x15, ...le(BASE + 0x1900 + api.indexOf(n) * 4)];
+  const PING = BASE + 0x2800, PONG = BASE + 0x2820, CMD = BASE + 0x2840, SUM = BASE + 0x2900;
+  const SI = BASE + 0x2a00, PI = BASE + 0x2a80;
+  const event = (name, call) => [[0x68, ...le(name), 0x6a, 0x00, 0x6a, 0x00, 0x6a, 0x00], call('CreateEventA')];
+  const wait = (h, ms, call) => [[0x68, ...le(ms), h], call('WaitForSingleObject'), [0x01, 0x05, ...le(SUM)]];
+  let call = caller(PAPI);
+  const parent = assemble([
+    [0xc7, 0x05, ...le(SUM), 0, 0, 0, 0],
+    ...event(PING, call), [0x89, 0xc6], ...event(PONG, call), [0x89, 0xc7],   // esi = ping, edi = pong
+    [0x68, ...le(PI), 0x68, ...le(SI), 0x6a, 0x00, 0x6a, 0x00, 0x6a, 0x00, 0x6a, 0x00, 0x6a, 0x00, 0x6a, 0x00,
+      0x68, ...le(CMD), 0x6a, 0x00], call('CreateProcessA'), [0x01, 0x05, ...le(SUM)],
+    ...wait(0x57, 300, call), ...wait(0x57, 300, call),
+    [0x31, 0xdb],
+    'loop', [0x56], call('SetEvent'), ...wait(0x57, 2000, call), [0x43, 0x83, 0xfb, 0x06], ['jb8', 'loop'],
+    ...wait(0x57, 200, call),
+    [0xff, 0x35, ...le(SUM)], call('ExitProcess'),
+  ]);
+  const si = Buffer.alloc(68); si.writeUInt32LE(68, 0);
+  const names = [[PING - BASE, Buffer.from('snapref-ping\0')], [PONG - BASE, Buffer.from('snapref-pong\0')]];
+  const parentExe = makePe(PAPI, parent, [...names, [CMD - BASE, Buffer.from('c:\\sharedchild.exe\0')], [SI - BASE, si]]);
+  call = caller(CAPI);
+  const child = assemble([
+    [0xc7, 0x05, ...le(SUM), 0, 0, 0, 0],
+    ...event(PING, call), [0x89, 0xc6], ...event(PONG, call), [0x89, 0xc7],
+    [0x31, 0xdb],
+    'top', ...wait(0x56, 100, call),
+    [0x83, 0xf8, 0x01], ['jb8', 'signaled'],          // eax == 0: signaled
+    [0xf9], ['jb8', 'top'],                           // stc; jb = jmp
+    'signaled', [0x57], call('SetEvent'), [0x43, 0x83, 0xfb, 0x06], ['jb8', 'top'],
+    [0xff, 0x35, ...le(SUM)], call('ExitProcess'),
+  ]);
+  const childExe = makePe(CAPI, child, names);
+  fs.mkdirSync(dir, { recursive: true });
+  const p = path.join(dir, 'sharedwait.exe'), c = path.join(dir, 'sharedchild.exe');
+  fs.writeFileSync(p, parentExe); fs.writeFileSync(c, childExe);
+  return [`--exe=${p}`, `--vfs-mount=${c}=c:\\sharedchild.exe`, '--spawn-processes'];
+}
+
+const FIXTURES = { mapping: mappingFixture, namedwait: namedWaitFixture, sharedwait: sharedWaitFixture };
 function make(name, dir) {
   if (!FIXTURES[name]) throw new Error(`no harness fixture ${name}`);
   return FIXTURES[name](dir);

@@ -98,6 +98,11 @@ const ROWS = [
   // timed on the guest clock in a session (parked at 1, 3, 5, 7 and 10).
   { id: 'live-namedwait-harness', fixture: 'namedwait', at: 3, k: 6, class: 'live', live: 'guest-clock named-event wait' },
   { id: 'live-namedwait-harness-late', fixture: 'namedwait', at: 10, k: 1, class: 'live', live: 'guest-clock named-event wait' },
+  // A process tree waiting on events the other process holds: at batch 20 the
+  // parent waits on pong and the child on ping (both time out on their guest
+  // clocks), then they ping-pong six times; the child exits by batch 70.
+  { id: 'tree-sharedwait-harness', fixture: 'sharedwait', at: 20, k: 60, exact: true, tree: 1,
+    args: ['--tick-ms-per-batch=10'], class: 'process tree (shared event)', live: 'guest-clock named-event wait' },
   // Live guest-thread Workers, adopted one SNAP each (S8). --threads-serial:
   // parallel Workers interleave by wall clock, so only a serial schedule
   // replays the same way twice.
