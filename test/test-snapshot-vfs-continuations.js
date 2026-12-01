@@ -6,8 +6,8 @@
 // digests equal, the parked request names the restored handle and provider,
 // the cache holds the same chunks in the same LRU order, the watch is armed
 // with the host's callbacks, and the identical retried read returns the
-// file's bytes after the restored host fills it. Refusals that stay: a fetch
-// in flight, a parked read whose handle was closed.
+// file's bytes after the restored host fills it. A fetch in flight is
+// awaited by settle() (test-snapshot-vfs-settle.js has the rest).
 //   node test/test-snapshot-vfs-continuations.js
 'use strict';
 const assert = require('assert');
@@ -77,18 +77,12 @@ const read = (vfs, h, len) => { const buf = new Uint8Array(len); return { r: vfs
   assert.ok(again.r.ok && again.r.bytesRead === 100, 'retried read completes');
   assert.deepStrictEqual(again.buf, bytes.subarray(2 * CHUNK + 5, 2 * CHUNK + 105));
 
-  // Still refused.
+  // A fetch in flight is not refused: settle() awaits it.
   const C = boot();
-  const hc = C.vfs.createFile('c:\\game\\data.bin', 0x80000000, 3);
-  const pc = read(C.vfs, hc, 8).r;
-  C.vfs.getIoState(1).pendingRead = pc.pending;
-  C.vfs.closeHandle ? C.vfs.closeHandle(hc) : C.vfs.handles.delete(hc);
-  C.vfs.getIoState(1).pendingRead = pc.pending; // a close normally clears it; a stale one must refuse
-  assert.match(C.reg.quiesce({ batch: 1 }) || '', /parked on a closed handle/);
-  C.vfs.getIoState(1).pendingRead = null;
-  const fill = C.cache.fill(5 * CHUNK, 8);
-  if (C.cache._inflight.size) assert.match(C.reg.quiesce({ batch: 1 }) || '', /chunk fetch is in flight/);
-  await fill;
+  C.cache.fill(5 * CHUNK, 8);
+  assert.ok(C.cache._inflight.size);
+  await C.reg.settle({ batch: 1 });
   assert.strictEqual(C.reg.quiesce({ batch: 1 }), null);
+  assert.ok(C.cache._chunks.has(5));
   console.log('PASS test-snapshot-vfs-continuations');
 })().catch(e => { console.error(e); process.exit(1); });

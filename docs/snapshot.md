@@ -129,14 +129,13 @@ the run ends reports the last reason.
 |---|---|
 | cross-thread SendMessage continuation in flight | the same, on the thread side |
 | a Worker thread is in a cross-thread send or wait, has a pending or initialized COM runtime, a D3D command port (browser only), an armed diagnostic observer or writer session (browser/test tools only), or a DLL lookup in flight | live JS or GPU state in the Worker. A spawning, starting or retiring Worker and a command reply in flight are settled at the save point (S8); wave/MIDI registrations are saved |
-| a named-event wait is pending, or the event is shared with another process | the waiter or the peer is outside the snapshot |
+| a named-event wait registered in the named-event authority (the event is also held by another process, or the wait is a Worker thread's); a named event held by another process | the peer process, and the authority's hrtime deadline, are outside the snapshot. A finite wait on a named event only this process holds is timed on the guest clock in a session and saved (below) |
 | child process live; other processes on the desktop; cross-process COM or messages | a process tree is out of scope |
 | the browser's render-Worker GPU route (stage D); a GPU stream dump to a sink function, or a dump tee on the render owner | a live Worker or a callback. The CLI render owner (`--d3dim-render-owner`) is saved by its journal (S10) |
 | a live AudioContext; DirectSound notify pump; an MCI wall timer | browser audio nodes and wall timers. Headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump) and hold no timer |
-| a lazy file-mapping fill; a lazy read parked on a closed handle; a lazy chunk fetch in flight | a fill holding a shared-view token, or a request with no open file to re-issue on |
 | virtual LAN wire attached | the room peers are outside the snapshot |
 | `--real-ticks` | the clock is wall time |
-| guarded input ticket pending | a wall deadline the control client set, bound to that client's live scene lease (see Gaps) |
+| guarded input ticket pending: external control client lease / wall deadline: not hermetic | the ticket belongs to an external control client: an absolute wall deadline it chose, bound to its live reviewed-scene lease (see Gaps) |
 | a GPU frame layer no GPU stream bridge owns | GPU-resident pixels with no journal behind them. A bridge-owned layer is rebuilt by the gps part, a software DirectDraw frame layer is saved as pixels, and a button/hover hold is guest-clock data (a headless host arms no wake timer for it) |
 
 ## Live host state saved as data
@@ -154,6 +153,11 @@ live (`live` rows in `tools/snapshot-corpus.js`).
 | parked lazy read (IO_WAIT) | the request by open handle: path, position, offset, length, attempts | the restored host's next IO_WAIT service, which fills it from the same provider | `live-iowait-moorhuhn` (`--lazy-ranges`, batch 71) |
 | resumable read | its progress by handle (buffer, count, start, bytes moved) and the fill-attempt latch | the identical retried ReadFile | `live-resumable-moorhuhn2` (batch 129); moorhuhn_2 at 426 holds both |
 | lazy chunk-cache residency | per provider: resident and pinned chunk indices in LRU order, sequential state, fetched/used sets, stats; a session turns background prefetch off (it lands on the wall clock) | re-reading those chunks from the provider | the two rows above |
+| lazy MapViewOfFile fill; RTF open / profile (INI) read parked on a whole-file materialize | `settle` (before quiesce) finishes the fill the IO_WAIT service would await -- the guest is stopped -- so the save holds the settled operation: its key, result (address or error), shared-view token or allocation, and whether the guest is still parked on it | a rebuilt operation whose fill is already done; the guest's identical retry takes its result | `live-mapview-harness` (batch 20), `test/test-snapshot-vfs-settle.js` (legacy and shared-section paths, RTF open) |
+| file mappings | section handles, mapping records (file by path, or pagefile bytes), published views with their tokens, the handle and allocation cursors -- aliases kept by the codec | the same tables; guest memory comes back with the memory part | `live-mapview-harness-exit` (save at 39, both CloseHandles before 78) |
+| lazy chunk fetch in flight | `settle` awaits it; it is then residency (above) | as residency | `test/test-snapshot-vfs-settle.js` (no CLI route leaves one at a loop top: main fills are awaited in the batch, a session has no prefetch, a cooperative thread's fill is the threads part's) |
+| read parked or resumed on a closed handle | the request naming the handle's tombstone (closeHandle keeps it) | the restored IO_WAIT service finds it stale and drops it, as the saving run does | `test/test-snapshot-vfs-settle.js` (closeHandle clears a parked read, so no guest reaches it) |
+| finite wait on a named event only this process holds | the CLI routes every named event through the named-event authority; in a session such a wait is instead polled with `acquire` and timed on the guest wait clock. Saved per thread: handle, timeout, deadline, result | the same wait record over the re-created event | `live-namedwait-harness` (batch 3), `live-namedwait-harness-late` (batch 10, after SetEvent) |
 | directory change notification | per handle: directory, subtree, filter, armed, pending | re-registering with the host's callbacks (`vfs.changeNotificationCallbacks`) | `live-dirwatch-far` (Far Manager, two watches, F7 make-folder after the load) |
 | `--gpu-stream-dump` tee | path, byte length, record count; the gps part reads the executor under the tee | cutting the same file back to that length and appending | `test/test-snapshot-gps-dump-resume.js`: save+load dump == straight dump |
 | DrawAnimatedRects outline | plain renderer data (a headless renderer never retains one) | a browser renderer re-animates it from its start | renderer part |
@@ -431,13 +435,17 @@ hash equal to the recorded one.
   `lib/d3d-render-worker.js`) is neither refused nor saved.
 - **DirectSound notify pump** still refuses while its interval runs.
 - The browser host (stage D) is out of scope.
-- **Guarded input tickets** still refuse. A ticket's deadline is an absolute
-  wall time the control client chose, and it is bound to that client's
-  reviewed-scene lease (references to live renderer and window objects, a
-  nonce whose receipts promise no replay). Moving the deadline to the guest
-  clock is easy; saving the lease is not, and a restored process has no
-  client to hold it.
-- **Named-event authority waits** still refuse. The authority is another
-  process that times the wait on the caller's hrtime clock domain (Linux
-  only; other hosts get ECLOCKSCOPE), so the outcome is wall time and the
-  wait is a registration in that process, not data here.
+- **Guarded input tickets** refuse, by design: external control client lease
+  / wall deadline: not hermetic. A ticket belongs to an external control
+  client: its deadline is an absolute wall time that client chose, and it is
+  bound to the client's reviewed-scene lease (references to live renderer
+  and window objects, a nonce whose receipts promise no replay). A restored
+  process has no client to hold the lease.
+- **Named-event authority waits** refuse only when they are truly
+  cross-process: the event is held by another process (the process tree is
+  snapref-procs' part), or the wait comes from a Worker thread. The
+  authority times a registered wait on the caller's hrtime clock domain
+  (Linux only; elsewhere ECLOCKSCOPE), so its outcome is wall time and the
+  wait is a registration in that process. A wait on an event only this
+  process holds goes through the authority only because the CLI routes every
+  named event there; in a session it is a guest-clock wait (above).

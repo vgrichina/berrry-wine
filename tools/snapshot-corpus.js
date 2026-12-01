@@ -83,6 +83,18 @@ const ROWS = [
   { id: 'live-resumable-moorhuhn2', app: 'moorhuhn_2', at: 129, k: 60, args: ['--lazy-ranges'], class: 'live', live: 'resumable read' },
   { id: 'live-dirwatch-far', app: 'far_manager_170', at: 900, k: 150, class: 'live', live: 'directory change notification',
     input: ['905:keydown:118', '907:keyup:118', '915:keydown:88', '917:keyup:88', '930:keydown:13', '932:keyup:13'] },
+  // Harness guests (tools/snapshot-harness-fixtures.js) for host state no
+  // registered app reaches on a short route. mapping: a streamed file's
+  // MapViewOfFile parks at 1, 20, 39, 58 (saved right after the fill, the
+  // retry pending); between them a view is live during Sleep. The second
+  // row compares at 78, past both CloseHandles (the guest exits at 79: an
+  // idle Sleep fast-forwards the clock).
+  { id: 'live-mapview-harness', fixture: 'mapping', at: 20, k: 30, args: ['--lazy-ranges'], class: 'live', live: 'parked MapViewOfFile' },
+  { id: 'live-mapview-harness-exit', fixture: 'mapping', at: 39, k: 39, args: ['--lazy-ranges'], class: 'live', live: 'parked MapViewOfFile' },
+  // namedwait: finite waits on a named event this process alone holds,
+  // timed on the guest clock in a session (parked at 1, 3, 5, 7 and 10).
+  { id: 'live-namedwait-harness', fixture: 'namedwait', at: 3, k: 6, class: 'live', live: 'guest-clock named-event wait' },
+  { id: 'live-namedwait-harness-late', fixture: 'namedwait', at: 10, k: 1, class: 'live', live: 'guest-clock named-event wait' },
   // Live guest-thread Workers, adopted one SNAP each (S8). --threads-serial:
   // parallel Workers interleave by wall clock, so only a serial schedule
   // replays the same way twice.
@@ -118,7 +130,7 @@ const ROWS = [
     args: ['--screen=1024x768', '--tick-ms-per-batch=5', '--stuck-after=0', '--headless-gl'] },
 ];
 
-if (flag('list')) { for (const r of ROWS) console.log(r.id, r.app, r.at, r.k, r.heavy ? 'heavy' : ''); process.exit(0); }
+if (flag('list')) { for (const r of ROWS) console.log(r.id, r.app || `fixture:${r.fixture}`, r.at, r.k, r.heavy ? 'heavy' : ''); process.exit(0); }
 const out = arg('out', null);
 if (!out) { console.error('usage: snapshot-corpus.js --out=DIR [--only=a,b] [--heavy] [--gl]'); process.exit(3); }
 const only = arg('only', null) && new Set(arg('only').split(','));
@@ -127,14 +139,15 @@ fs.mkdirSync(out, { recursive: true });
 const results = [];
 for (const r of rows) {
   const dir = path.join(out, r.id);
-  const runArgs = [`--app=${r.app}`, ...(r.args || []), ...(r.input && r.input.length ? [`--input=${r.input.join(',')}`] : [])];
+  const target = r.fixture ? require('./snapshot-harness-fixtures').make(r.fixture, path.join(dir, 'fixture')) : [`--app=${r.app}`];
+  const runArgs = [...target, ...(r.args || []), ...(r.input && r.input.length ? [`--input=${r.input.join(',')}`] : [])];
   const t0 = Date.now();
   const p = spawnSync(process.execPath, [path.join(__dirname, 'snapshot-verify.js'), `--out=${dir}`,
     `--at=${r.at}`, `--k=${r.k}`, '--xlog', ...(r.heavy ? ['--slide'] : []), ...(r.live ? [`--expect-live=${r.live}`] : []), `--timeout=${arg('timeout', '1800')}`, '--', ...runArgs],
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
   let v = {};
   try { v = JSON.parse(fs.readFileSync(path.join(dir, 'verdict.json'), 'utf8')); } catch (_) { v = { status: 'ERROR', reason: (p.stderr || p.stdout || '').slice(-400) }; }
-  const row = { id: r.id, app: r.app, class: r.class || '2D', at: r.at, k: r.k, status: v.status,
+  const row = { id: r.id, app: r.app || `fixture:${r.fixture}`, class: r.class || '2D', at: r.at, k: r.k, status: v.status,
     detail: v.reason || (v.diffs || []).join('; ') || '', savedAt: v.savedAt, bytes: v.snapshotBytes,
     firstDivergence: v.firstDivergence ? v.firstDivergence.A[3] + ' | ' + v.firstDivergence.C[3] : undefined,
     seconds: Math.round((Date.now() - t0) / 1000) };

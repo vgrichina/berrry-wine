@@ -548,6 +548,7 @@
   "test/run.js#startupClock": "unclassified",
   "test/run.js#startupClockEvent": "unclassified",
   "test/run.js#startupClockRawNow": "unclassified",
+  "test/run.js#streamCaches": "vfs",
   "test/run.js#traceCategories": "unclassified",
   "test/run.js#verifiedBytesByPath": "unclassified",
   "test/run.js#vlanWire": "unclassified",
