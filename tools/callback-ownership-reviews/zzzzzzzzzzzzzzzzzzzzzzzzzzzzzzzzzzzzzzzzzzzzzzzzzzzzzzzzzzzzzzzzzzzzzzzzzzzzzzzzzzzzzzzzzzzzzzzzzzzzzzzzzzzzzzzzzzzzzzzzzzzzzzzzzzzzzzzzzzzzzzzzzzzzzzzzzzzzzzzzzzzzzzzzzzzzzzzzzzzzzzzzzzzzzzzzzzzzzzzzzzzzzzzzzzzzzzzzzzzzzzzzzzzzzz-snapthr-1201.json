@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "617973d6a11652ac200eba87603856162b25ed3f7a2b55c7feb90fe39e038dc6",
+      "sha256": "5e6ac49a43d32d36f93fa7350300ad71341934b74481165c7c0d9dc3f40e1962",
+      "reason": "Review 20261201 snapshot threads (snapref/threads): no guest callback admission, EIP write, stack or context restoration is changed. guest-worker.js: snapshotSave carries the Worker's live waveOut/MIDI registrations as plain descriptions instead of refusing, and refuses COM only while an operation is pending or the runtime is initialized; snapshotAdopt re-creates those registrations (MIDI under the adopting Worker's endpoint identity and slot, its root/invocation taken from the adopted instance globals) and re-announces them with the existing waveRegistered/midiRegistered messages; offer validation is unchanged. guest-thread-host.js: the snapshot descriptor carries the link's _waveToken; snapshotSettle only waits (bounded) for starting/retiring Workers and in-flight command replies. thread-manager.js: snapshotSettle starts the existing pending-thread spawn pass at a save point and awaits it. host-imports.js passes journalNodeOwner to the D3D IM bridge so the CLI render owner journals in a snapshot session; the executor runs on the same drains."
+    },
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "319196bcd835f0cc412351293621292142c384055803593d318c921a5f303257",
+      "sha256": "1a29405c594b725b2f4101dd75e77fd543d50d3743ca725f9d843ce73e2d28bf",
+      "reason": "Review 20261201 snapshot threads (snapref/threads): no guest callback admission, EIP write, stack or context restoration is changed. guest-worker.js: snapshotSave carries the Worker's live waveOut/MIDI registrations as plain descriptions instead of refusing, and refuses COM only while an operation is pending or the runtime is initialized; snapshotAdopt re-creates those registrations (MIDI under the adopting Worker's endpoint identity and slot, its root/invocation taken from the adopted instance globals) and re-announces them with the existing waveRegistered/midiRegistered messages; offer validation is unchanged. guest-thread-host.js: the snapshot descriptor carries the link's _waveToken; snapshotSettle only waits (bounded) for starting/retiring Workers and in-flight command replies. thread-manager.js: snapshotSettle starts the existing pending-thread spawn pass at a save point and awaits it. host-imports.js passes journalNodeOwner to the D3D IM bridge so the CLI render owner journals in a snapshot session; the executor runs on the same drains."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "2841702b08b183136cb64265cef75396dc46d0d7399aaed9c890d30ebae4ee69",
+      "sha256": "ca7894f90061518dbf2b92411621cc9b4d193e560e7f55132effc8bf53605852",
+      "reason": "Review 20261201 snapshot threads (snapref/threads): no guest callback admission, EIP write, stack or context restoration is changed. guest-worker.js: snapshotSave carries the Worker's live waveOut/MIDI registrations as plain descriptions instead of refusing, and refuses COM only while an operation is pending or the runtime is initialized; snapshotAdopt re-creates those registrations (MIDI under the adopting Worker's endpoint identity and slot, its root/invocation taken from the adopted instance globals) and re-announces them with the existing waveRegistered/midiRegistered messages; offer validation is unchanged. guest-thread-host.js: the snapshot descriptor carries the link's _waveToken; snapshotSettle only waits (bounded) for starting/retiring Workers and in-flight command replies. thread-manager.js: snapshotSettle starts the existing pending-thread spawn pass at a save point and awaits it. host-imports.js passes journalNodeOwner to the D3D IM bridge so the CLI render owner journals in a snapshot session; the executor runs on the same drains."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "c9415158e588f0c8cbb62cb81b79593526023cb7092e05d9376c9ae96bbc6fb0",
+      "sha256": "a6679aa67ee95fa2b7797e63aef45c287cbebe9d65cc316224ad3d1c40f81c6c",
+      "reason": "Review 20261201 snapshot threads (snapref/threads): no guest callback admission, EIP write, stack or context restoration is changed. guest-worker.js: snapshotSave carries the Worker's live waveOut/MIDI registrations as plain descriptions instead of refusing, and refuses COM only while an operation is pending or the runtime is initialized; snapshotAdopt re-creates those registrations (MIDI under the adopting Worker's endpoint identity and slot, its root/invocation taken from the adopted instance globals) and re-announces them with the existing waveRegistered/midiRegistered messages; offer validation is unchanged. guest-thread-host.js: the snapshot descriptor carries the link's _waveToken; snapshotSettle only waits (bounded) for starting/retiring Workers and in-flight command replies. thread-manager.js: snapshotSettle starts the existing pending-thread spawn pass at a save point and awaits it. host-imports.js passes journalNodeOwner to the D3D IM bridge so the CLI render owner journals in a snapshot session; the executor runs on the same drains."
+    }
+  ]
+}

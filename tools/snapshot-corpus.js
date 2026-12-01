@@ -80,6 +80,11 @@ const ROWS = [
   // parallel Workers interleave by wall clock, so only a serial schedule
   // replays the same way twice.
   { id: 'threads-winamp', app: 'winamp_mod', at: 60, k: 40, args: ['--threads', '--threads-serial'], class: 'threads' },
+  // Saved while a guest-thread Worker retires (its thread exited at batch 2,
+  // Node's terminate() is still settling through batch 14 by wall clock):
+  // the save point settles it (registry settle) instead of refusing.
+  { id: 'threads-sndrec32-retiring', app: 'sndrec32_98', at: 5, k: 30, class: 'threads',
+    args: ['--threads', '--threads-serial', '--stuck-after=0'] },
   { id: 'threads-diablo', app: 'diablo_shareware', at: 2900, k: 120, heavy: true, class: 'threads',
     args: ['--threads', '--threads-serial', '--batch-size=200000', '--tick-ms-per-batch=50', '--repaint-every=20'],
     input: [...click(320, 213, 1000), ...click(420, 298, 1300), ...click(348, 446, 1600),
@@ -96,6 +101,16 @@ const ROWS = [
   // uploads (draws=0); Spelunky Classic HD draws (shaders, ~1100 draws by
   // batch 53600, its first Present is near batch 51000).
   { id: 'd3dim-flip3dtl-webgl', app: 'dx_flip3dtl', at: 60, k: 30, gl: true, class: 'D3DIM/WebGL', args: ['--headless-gl'] },
+  // The CLI render owner (a Node Worker executing the stream in its own
+  // memory): its journal is fetched at the save and replayed into a fresh
+  // owner on load. The route is live from batch 16; the save is exact.
+  { id: 'd3dim-flip3dtl-owner', app: 'dx_flip3dtl', at: 60, k: 30, class: 'D3DIM/render owner', args: ['--d3dim-render-owner'] },
+  // The --d3d-worker software-OpenGL render Worker (S10, d3d-worker part):
+  // saved and adopted by a fresh Worker. GL is always GPU stream on the CLI
+  // ($glg_on), so in an app the Worker is attached and idle; the loaded-
+  // Worker case is test/test-snapshot-d3d-worker.js.
+  { id: 'gl-quake2-d3d-worker', app: 'quake2_demo', at: 60, k: 30, class: 'GL/d3d-worker',
+    args: ['--d3d-worker', '--gl-renderer=software', '--args=+set vid_ref gl +map demo1', '--batch-size=100000'] },
   { id: 'd3d9-pawn-webgl', app: 'pawn', at: 8000, k: 300, heavy: true, gl: true, class: 'D3D9/WebGL',
     args: ['--headless-gl', '--d3d9-programmable'] },
   { id: 'd3d9-spelunkyhd-webgl', app: 'spelunky_classic_hd', at: 53000, k: 600, heavy: true, gl: true, class: 'D3D9/WebGL',
