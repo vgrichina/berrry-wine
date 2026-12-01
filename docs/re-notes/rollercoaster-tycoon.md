@@ -375,3 +375,75 @@ existing accepted module, and original media path/hash manifest; no source or
 media archive was made. See `REPORT.md`, `result.json`, `closure.json`,
 `gameplay-findings.json`, and `recovery.json` in the run. No box was created
 (ID/expiry/stop receipt null), and no deployment occurred.
+
+## Ordinary carousel construction; access and use unproved (2026-12-01)
+
+`scratch/runs/20261201-rct-visible-ride-access/` adds a fresh ordinary-control
+carousel purchase to the footpath evidence above. All 11 complete 640×480
+captures were personally inspected; eight selected checkpoints remain. The
+registered local app is `rct`, using the existing
+`test/binaries/shareware/rct/English/RCT.exe`; no acquisition or media copy was
+needed. Title at batch 1024, scenario selection `(198,430)` → `(310,166)`, and
+objective close `(428,157)` reached the entrance-path camera directly.
+
+New Rides `(410,15)` → Gentle Rides `(58,65)` → carousel thumbnail `(188,138)`
+identified **Merry-Go-Round**, with **Approximate Cost: £460**. **Build this…**
+`(377,369)` entered construction. A preview and click at `(350,180)` left a
+white footprint and unchanged £10,000; it did not build the ride. Moving to
+clear ground `(320,170)` and clicking there produced the solid yellow-roofed
+carousel and platform in `11-after-carousel-purchase.png`, batch 1874.
+Cash changed from **£10,000.00 to £9,458.90**, a **£541.10 observed interval
+difference**. The approximate £460 selection price does not explain that entire
+difference; scenery and simulation charges were not separately isolated.
+
+The build click's independent physical UP and 30-batch step acknowledged at
+batch 1842. The pointer was then withdrawn to `(180,40)` and another 32 batches
+acknowledged before the full capture. A direct physical-state sample after the
+earlier unsuccessful placement, batch 1744, showed mouse mask zero and no held
+physical keys. No direct physical-state sample followed the successful build.
+This establishes visible construction after withdrawal and a short 32-batch
+interval after release, not sustained ride operation. **No real entrance or exit,
+connected ride access, ordinary Open status, identified queue/rider, ride
+movement, or later durable use was established.** The next entrance-tool request
+was refused locally before publication because the process scope had closed.
+
+Preparation repaired the previous fixture/live deadline-file collision:
+offline deadlines live under `fixtures/`, and a separate publication fixture
+proved clean request 1, byte-identical immutable deadline/request/claim records,
+and duplicate claim/reply rejection. The actual live namespace was asserted
+empty before spawn; all 37 live requests published and replied. Previously
+passing channel, closure and identity fixtures were reused with their hashes.
+The final awaited validator exercised the exact startup sequence, every used
+diagnostic export (including missing-export negatives against the accepted
+module's export inventory), intended input envelopes, real `renderer.canvas`,
+production PNG encoding and schema. The same validator ran before every live
+driver command and request publication. Advances were acknowledged in chunks
+of at most 32 batches; nine independently timed UP/step acknowledgments occurred.
+Two requested protocol constraints were missed: the inherited driver and caller
+expiries were respectively 75 and 90 seconds, and the final request contained
+two explicit 32-batch advances (64 total). The namespace and evaluator checks
+passed, but do not establish full compliance with the requested request bounds
+and matching-expiry policy. These helpers must not be reused unchanged.
+
+The supervisor received SIGTERM at **02:17:36.073Z**, sender **unknown**, after
+138.520 seconds inside its immutable 20-minute envelope including closure.
+No endpoint was contacted after terminal detection; no restart, adoption,
+extension, second original or signal-sender investigation occurred. Runtime
+exited 0 with both EOFs; release ended SIGTERM, driver/supervisor/actual outer
+wait exited 1, watcher exited 0, supervisor reported `leaked:false`, all recorded
+original PIDs were absent, and `/tmp/rctaccess-4181792` was removed. Graceful
+user-requested quit was not completed.
+
+Only accepted `scratch/runs/20261130-directdraw-caps-output/baseline.wasm`,
+SHA-256 `855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`,
+published provenance `6a22dc4d449`, ran with `--no-build`. Current source
+diverges; the frozen rejected GetCaps WIP was not fixed, built, tested, executed
+or committed. Preparation, validation and original used absolute Node
+`/home/user/.nvm/versions/node/v24.18.1/bin/node`, v24.18.1, SHA-256
+`f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a`.
+Memory stayed configured at fixed 512 MiB, 200,000-block batches, 200 ms/batch,
+repaint every batch; these settings and captures do not establish FPS.
+Recovery and exact identities/hashes are in `recovery.json`, `pins-before.json`,
+`postflight.json`, `closure.json`, `REPORT.md`, and last-published `result.json`.
+No guest-state writes, cheats, workers, Python, Wine, SHM, boxes or deployment;
+box ID/expiry/stop receipt are null, state `NOT_CREATED`.
