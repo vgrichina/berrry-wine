@@ -1275,6 +1275,63 @@ downloaded fixture, audio/FPS/full-game or wider-corpus claim follows from this
 run. Further combat work requires a separate assignment; this engagement ends
 with verified firing and an unproved defense outcome.
 
+## 2026-12-01: absolute launch with accepted module and generic PIT mode 4
+
+Run `scratch/runs/20261201-battlezone-absolute-launch-mode4/` reaches the
+ordinary Stars and Stripes mission and constructs a selectable Scavenger.
+The preceding PIT worker ran **zero originals**: its launcher rejected relative
+argv[0] `node` before spawning any child. This run first validates the corrected
+absolute executable and entrypoint in an authored JS fixture, including actual
+waits, child identities, native supervision, EOFs and process absence.
+
+ONE fresh registered `battlezone_demo` original uses absolute Node24.18.1,
+`--no-build`, fixed512MiB and ONLY accepted module
+`scratch/runs/20261130-directdraw-caps-output/baseline.wasm`, SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`,
+published provenance `6a22dc4d449`. It also uses the independently tested,
+**uncommitted generic PIT binary-mode-4 host-JS change**, unchanged from
+`20261201-pit-binary-mode4-battlezone`. Runtime `lib/host-imports.js` SHA-256 is
+`00d9509038f2ecf23798f6abba1e5fb81ec871f31a7f2f06bae366646d41451c`;
+the exact PIT/test patch is retained as `reused-pit-source.patch`.
+Current source **DIVERGES** from accepted module provenance. No source edit,
+build or PIT commit occurs; frozen rejected GetCaps WIP/current module and
+the AoW lane remain untouched. Existing isolated PIT tests and exact corrected
+Stronghold expiry-caller/object-input receipts are reused by hash, without
+rerunning unchanged preparation. Relocated production PNG validation passes.
+
+Personally reviewed full captures show the main menu at batch320, faction
+selection352, Luna briefing384 and opening lunar sequence1184–3744. The player
+HUD appears by4768: scrap **05/30**, pilots **02/03**, Plasma Rifle/Sniper Rifle.
+Ordinary **5** opens Recycler at5816, offering **1 Scavenger, 04 scrap**.
+Ordinary **1** at5840 changes scrap **05/30 → 01/30** and pilots temporarily
+**02/03 → 01/02**. After512 neutral batches and **3**, Utility at6376 lists
+**1 Scavenger**, with pilots **01/03**. Selecting **1** at6400 opens that unit's
+Follow Me / Go To Nav / Scavenge / Pick Me Up orders. This proves construction,
+cost and a selectable unit, an ordinary consequence toward the briefing's
+Recycler/Scavenger objective.
+
+Ordinary **3 Scavenge** at6424 closes the unit menu. Neutral captures7448 and
+8216 retain scrap **01/30**: no harvesting delivery, inventory gain, vehicle
+entry, hostile hit/damage/kill or mission completion is established. Menu
+closure alone is not delivery evidence. No save is loaded or written.
+
+All20 full captures are personally inspected; selected named checkpoints and
+the ordered control journal are retained. The final capture has physical-key
+aggregate false, mouse mask0, and empty known scheduled/pending/cross-thread/
+renderer queues; guest post queue and SDL consumption remain unknown.
+There are276 completed exact ordered request equalities/ACKs, maximum32 steps
+including9 independent physical-UP releases, plus ordinary quit request277.
+Immutable expiry checks pass. The original, release helper, driver, native
+supervisor and watcher exit0 with both runtime EOFs; actual outer session59810
+waits0, final chunk42350f. The native scope lasts450.198s, all29 recorded
+identity rows are absent and `/tmp/shsword-109097` is removed. All5225 input
+and157 retained media pins match postflight. The unchanged shared load-census
+filename is incomplete across threads; frozen bytes and postflight hashes,
+not an exhaustive actual-load claim, identify execution. No unexpected failure,
+restart, adoption, extension, stale contact, workers, Wine, SHM or boxes occur.
+Box ID/expiry/stop receipt are null, state NOT_CREATED. Only these substantive
+gameplay notes are published; the PIT source remains released WIP.
+
 ## Not checked
 
 Ad screen visibility (black headless), audio, the AVIs, multiplayer, the
