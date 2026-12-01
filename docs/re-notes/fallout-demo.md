@@ -187,9 +187,55 @@ node test/run.js --app=fallout_demo --no-threads --quiet-api --no-close \
 It prints one `[present-frames]` line and a verdict. An `UNSAFE` verdict would
 mean the cap slept more than once per game frame.
 
+## Ordinary NPC Response (2026-12-01; Partial)
+
+Run `20261201-fallout-npc-conversation` used the registered `fallout_demo`
+EXE and DAT, both preflighted before the single native original. Only the
+accepted `scratch/runs/20261130-directdraw-caps-output/baseline.wasm`, SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`
+(published provenance `6a22dc4d449`), was executed with `--no-build`.
+Current source diverges; rejected GetCaps WIP was untouched and was not built,
+tested, executed or committed. Node was the pinned absolute Node 24.18.1
+binary; memory was fixed at 512 MiB, with 100000-block batches and 10 ms ticks.
+
+Ordinary N, T and Enter reached the outdoor map at batch 3240. A first
+absolute move to (320,240) established the host baseline; right-click there
+selected the arrow/interact cursor. Relative DI motion (-67,-69), then
+(0,-15), placed the actual game cursor over the nearby green-clothed NPC
+at (253,156). The HUD identified him as **“You see a man.”** A left click
+opened the conversation; batch 3688 showed:
+
+> Welcome to Scrapheap, son. Don't be a fool, and you will do ok.
+
+The two offered responses were “Thanks, what is this place?” and “Who's in
+charge here?” Relative motion (0,190) visibly highlighted the first response
+at (253,346). Clicking it produced a different NPC reply at batch 3752:
+
+> Scrapheap is the armpit of the desert. No better place to raise children,
+> in my opinion. [Chuckles] This place makes Junktown look like a living city
+> of the ancients.
+
+Full captures `10-npc-torso-hover.png`, `12-dialogue-offer.png`,
+`13-offered-response-pointer.png` and `14-response-selected.png` were
+personally inspected. This proves an offered response was selected and
+answered, beyond ambient floating text or opening a dialog alone.
+
+The supervisor received SIGTERM at `2026-12-01T03:13:30.676Z`, about 174 seconds
+into its immutable 20-minute scope. The sender and cause are unknown. The
+planned Escape/return-to-map input was refused locally before publication;
+the shell sequence also invoked a second caller, likewise refused locally,
+without contacting the closed endpoint. No second original or retry ran.
+Return to map and a later conversation/state consequence remain **unproved**.
+The final inspected capture predates termination; it is not a closure sample.
+Runtime exited 0 with both EOFs; release received SIGTERM, driver and actual
+supervisor wait exited 1. All recorded original PIDs were absent and the owned
+TMP directory was removed. Evidence, exact identities, fixture results,
+closure receipts and recovery instructions are retained in the run folder.
+
 ## Still To Verify
 
-- Conversation and a complete enemy turn/continued combat sequence.
+- Return to map after an answered conversation and a later visible consequence;
+  a complete enemy turn/continued combat sequence.
 - Worker-backend and mobile input acceptance.
 - The lower-screen destination behavior described above.
 - Native audio and the built-in F12 BMP screenshot path.
