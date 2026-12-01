@@ -6481,10 +6481,14 @@ async function main() {
         // httpRange entry is one unless loadMode says required.
         const sizedLazy = typeof item === 'object' && item &&
           (item.loadMode === 'lazy' || item.loadMode === 'background');
+        // A snapshot session reads ahead only inside the awaited fill: a
+        // background prefetch lands on the wall clock, and which chunks are
+        // resident decides whether the guest parks (lib/snapshot/vfs-part.js).
+        const lazyCacheOpts = snap.active ? Object.assign({}, LAZY_CACHE_OPTS, { prefetch: 0 }) : LAZY_CACHE_OPTS;
         if (LAZY_RANGES && sizedLazy) {
           const bp = require('../lib/byte-provider');
           const cache = bp.cached(new bp.NodeFileProvider(hostPath, { sync: false, latencyMs: LAZY_RANGES_MS }),
-            LAZY_CACHE_OPTS);
+            lazyCacheOpts);
           for (const p of paths) {
             let vfsPath = String(p).toLowerCase().replace(/\//g, '\\');
             if (!/^[a-z]:/.test(vfsPath)) vfsPath = 'c:\\' + vfsPath.replace(/^\\+/, '');
@@ -6514,7 +6518,7 @@ async function main() {
         if (LAZY_RANGES && typeof item === 'object' && item.httpRange && item.loadMode !== 'required') {
           const bp = require('../lib/byte-provider');
           const cache = bp.cached(new bp.NodeFileProvider(hostPath, { sync: false, latencyMs: LAZY_RANGES_MS }),
-            LAZY_CACHE_OPTS);
+            lazyCacheOpts);
           let preloaded = 'no preload ranges';
           if (item.preloadRanges && !NO_PRELOAD_RANGES) {
             const r = await cache.preload(bp.preloadRangesFor(item.preloadRanges, cache.size));
@@ -8324,6 +8328,14 @@ async function main() {
       }
       return controlFrozen ? guardedInput.receipt(ticket) : guardedInput.wait(ticket);
     }
+    // --snapshot-control (lib/snapshot/run-wiring.js): save at the next quiet
+    // loop top, load over boot while parked --frozen, status of the saves.
+    if (/^snapshot-(save|load|status)$/.test(cmd.action || '')) {
+      if (!ctx.snapshotControl) throw new Error(`${cmd.action} needs a run started with --snapshot-control`);
+      if (cmd.action === 'snapshot-save') return ctx.snapshotControl.save(cmd.path);
+      if (cmd.action === 'snapshot-load') return ctx.snapshotControl.load(cmd.path);
+      return ctx.snapshotControl.status();
+    }
     if (cmd.action === 'ping') {
       return {
         pong: true,
@@ -8694,6 +8706,16 @@ async function main() {
       liveLogsStart = logs.length;
       await waitForControlBatch();
       if (stopped) break;
+      // A control snapshot-load restored over boot while the loop was parked
+      // here: take its loop locals and run from the saved batch's top.
+      if (snapLoop !== null && snapLoop.reload !== null) {
+        ({ inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
+          BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
+          prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.reload.restored);
+        batch = snapLoop.reload.start - 1;
+        snapLoop.reload = null;
+        continue;
+      }
       if (cliObservation) cliObservation.enterBatch();
     }
     batchesRun = batch + 1;

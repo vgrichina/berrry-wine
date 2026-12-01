@@ -13,6 +13,9 @@
 //   buttons and the hold timer is a wall-clock refusal.
 //   Rows with gl:true run the WebGL executor through --headless-gl (needs its
 //   native deps and an awake display); --gl includes them.
+//   Rows with live:REGEX save WHILE a host continuation the parts carry as
+//   data is pending (tools/snapshot-census.js finds the batch); verify gets
+//   --expect-live=REGEX and errors unless the save logged that live state.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -73,6 +76,13 @@ const ROWS = [
     input: ['1450:mousedown:320:240', '1453:mouseup:320:240', '1700:mousedown:320:240', '1703:mouseup:320:240',
       ...tap(320, 200, 1760)] },
   { id: 'threads-smoke', app: 'sol', at: 20, k: 30, args: ['--threads'], class: 'threads' },
+  // Host continuations saved as data, each saved at a batch where it is live
+  // (docs/snapshot.md "Live host state saved as data").
+  { id: 'live-yield5-winamp', app: 'winamp_mod', at: 164, k: 30, class: 'live', live: 'main yield 5' },
+  { id: 'live-iowait-moorhuhn', app: 'moorhuhn', at: 71, k: 60, args: ['--lazy-ranges'], class: 'live', live: 'lazy read parked' },
+  { id: 'live-resumable-moorhuhn2', app: 'moorhuhn_2', at: 129, k: 60, args: ['--lazy-ranges'], class: 'live', live: 'resumable read' },
+  { id: 'live-dirwatch-far', app: 'far_manager_170', at: 900, k: 150, class: 'live', live: 'directory change notification',
+    input: ['905:keydown:118', '907:keyup:118', '915:keydown:88', '917:keyup:88', '930:keydown:13', '932:keyup:13'] },
   // Live guest-thread Workers, adopted one SNAP each (S8). --threads-serial:
   // parallel Workers interleave by wall clock, so only a serial schedule
   // replays the same way twice.
@@ -111,7 +121,7 @@ for (const r of rows) {
   const runArgs = [`--app=${r.app}`, ...(r.args || []), ...(r.input && r.input.length ? [`--input=${r.input.join(',')}`] : [])];
   const t0 = Date.now();
   const p = spawnSync(process.execPath, [path.join(__dirname, 'snapshot-verify.js'), `--out=${dir}`,
-    `--at=${r.at}`, `--k=${r.k}`, '--xlog', ...(r.heavy ? ['--slide'] : []), `--timeout=${arg('timeout', '1800')}`, '--', ...runArgs],
+    `--at=${r.at}`, `--k=${r.k}`, '--xlog', ...(r.heavy ? ['--slide'] : []), ...(r.live ? [`--expect-live=${r.live}`] : []), `--timeout=${arg('timeout', '1800')}`, '--', ...runArgs],
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
   let v = {};
   try { v = JSON.parse(fs.readFileSync(path.join(dir, 'verdict.json'), 'utf8')); } catch (_) { v = { status: 'ERROR', reason: (p.stderr || p.stdout || '').slice(-400) }; }
