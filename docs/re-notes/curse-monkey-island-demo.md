@@ -33,8 +33,205 @@ its palette assertion is specific to that demo and scene.
 The regression also right-clicks to open the inventory chest, closes it,
 then holds the left button over the small pirate to open the verb coin.
 Both captures were visually inspected. Region-specific brown chest and
-gold coin pixel thresholds assert those controls appeared; selecting a
-verb and completing the demo's puzzle remain unverified.
+gold coin pixel thresholds assert those controls appeared. The separate
+2026-12-01 run below verifies ordinary mouth-verb selection and a durable
+conversation branch. The later run below additionally verifies a dialogue
+consequence and ordinary plastic-hook pickup; completing the demo remains
+unverified.
+
+### Ordinary verb selection and conversation (2026-12-01)
+
+Evidence: `scratch/runs/20261201-comi-verb-puzzle-consequence/`. One fresh
+registered original ran with the accepted prebuilt module SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`
+(published provenance `6a22dc4d449`, current source **diverges**), `--no-build`,
+`--no-threads`, fixed 512 MiB, 100000-block batches and 200 ms ticks. No
+current-module execution or build was performed. The legacy gameplay test
+was read for its route, not executed.
+
+After Escape and the floor click, holding left at `(275,300)` displayed
+the actual label **Small Pirate** and hand, eye and mouth icons. Capture
+`06-actual-coin.png` was inspected before selecting an icon. A second
+ordinary held-left gesture from `(275,300)` to the observed mouth icon at
+`(310,268)`, followed by independent physical release, opened conversation.
+At batch 433, `10-mouth-idle.png` shows six dialogue choices, including
+“I'm Guybrush Threepwood, who are you?” This is new interaction evidence
+beyond walking, inventory opening or the coin itself.
+
+Selecting that visible first line at `(200,356)` removed the choice list
+and began the exchange. After idle, batch 657's `13-dialogue-return.png`
+shows a changed branch offering “You sound pretty tough.” and questions
+about a fake beard, hook, eyepatch and borrowing the gun. At batch 689,
+`14-dialogue-durable.png` is byte-identical after another 32 idle batches;
+physical buttons are up and keys released. This proves an ordinary verb
+selection and a durable dialogue-state change. Spoken response wording,
+item pickup, inventory changes, puzzle completion and scene transition
+were not established.
+
+The scratch caller reuses the corrected expiry-safe caller and unchanged
+dependencies, with a separately tested game-specific mid-hold capture
+option. The COMI startup and input plans passed production parser,
+renderer-canvas PNG and schema checks before the original; the observed
+mouth and dialogue coordinates were additionally validated before their
+publication. Every live request stayed at or below 32 aggregate batches,
+including independent UP. The single native scope quit normally after
+batch 689: runtime, release helper, supervisor and watcher exited zero,
+both runtime and supervisor output streams reached EOF, all recorded PIDs
+were absent, and the owned temporary directory was removed. No unexpected
+failure, retry, guest write, cheat, seeded save or media acquisition occurred.
+
+### Dialogue consequence and plastic-hook pickup (2026-12-01)
+
+Evidence: `scratch/runs/20261201-comi-gun-dialogue-consequence/`. One fresh
+registered original reused the exact tested caller, mid-hold coin capture,
+startup and dependencies from the preceding run. It used the same accepted
+`855f046c…14f5` prebuilt module, published provenance `6a22dc4d449`, divergent
+current source, `--no-build`, absolute Node 24.18.1, fixed 512 MiB and the
+same COMI batch/tick settings. No tracked code or current module was changed,
+built or executed.
+
+All targets came from current full 640x480 captures. After the ordinary
+mouth/introduction route, capture `11-gun-offered.png`, batch 645, shows
+**“Can I borrow your cannon for a second?”** at `(200,444)`. Selecting it
+removed that line by batch 805, but did not visibly transfer the weapon.
+“You sound pretty tough.” became “How tough are you again?”; selecting the
+latter returned the same branch and is not counted as new progress.
+The fake-beard question at `(170,379)` enabled “Ya scurvy sea dog!” at the
+same displayed row; selecting that insult removed it. The then-visible
+“Is that hook for real?” at `(170,379)` eventually opened a sales branch
+with seminar, lecture, audio-book and literature choices (batch 2373,
+`29-hook-later.png`). These are observed dialogue transitions, not a
+prescribed hidden solution.
+
+Selecting “Do you have any literature I could look at?” at `(240,423)`
+removed that offer. Selecting the remaining “I'm not in the mood for sales
+hype.” at the same row opened a new branch addressing **Wally**, including
+“You're a failure as a pirate.” at `(170,445)`. That line opened a challenge
+branch with “Just go ahead and shoot.” at `(170,445)`. Selecting this actual
+offered line produced the tangible consequence: by batch 3301,
+`38-shoot-consequence.png`, Wally is kneeling with his face in his hands,
+no longer holding the weapon, and a small object lies to his right. The
+state persists through another 64 idle batches with physical buttons up.
+Spoken response wording was not captured.
+
+The object at `(397,360)` was inspected with the tested mid-hold gesture.
+`41-dropped-object-coin.png` explicitly labels it **plastic hook**; its
+observed hand icon is at `(354,327)`. An ordinary held-left gesture from
+the object to that hand icon, followed by independent physical UP, removed
+the hook from the floor. After 64 idle batches, `44-hook-pickup-settled.png`
+shows the floor clear. Ordinary right-click opened the inventory at batch
+3523: `45-inventory-after-pickup.png` shows balloons, brochures and one
+hook. The hook and brochures remain visible at batch 3560 after release
+and another 32 idle batches (`47-inventory-durable.png`). There was no
+same-run inventory capture before the literature request, so the brochures'
+presence is established, while their exact grant moment is unproved. The
+hook pickup has the stronger observed floor-to-inventory evidence. No cost
+or numeric resource debit was displayed. Gun acquisition, using the hook,
+scene transition and demo completion remain unverified.
+
+Closing inventory and idling another 64 batches reached batch 3656:
+`48-world-after-pickup-idle.png` still shows Wally kneeling and the floor
+hook absent. Before a planned inventory reopen, the supervisor received
+an unexpected SIGTERM at 05:08:54.923Z; its sender and cause are unknown.
+The scope ended after 397.433 seconds. Runtime exited zero with both EOFs;
+release received SIGTERM, driver/supervisor exited one, watcher exited zero,
+all recorded PIDs are absent and the owned disk TMP was removed. Actual
+outer wait exited one. This was failure closure, not an ordinary quit.
+
+A prepared shell command subsequently invoked the caller twice: first it
+refused `TERMINAL actual-wait.json`, then the next newline-separated command
+refused `TERMINAL caller-first-failure.json`. Both stopped before request
+publication or endpoint contact; neither planned reopen capture exists.
+The second invocation was an orchestration deviation from stopping at the
+first failure and overwrote the first caller-failure file. No runtime was
+restarted, adopted, extended or contacted after closure. The retained
+inventory durability evidence predates this boundary; reopen durability
+is not claimed.
+
+All 162 completed requests matched their exact ordered wire, each at most
+32 aggregate batches including 19 independent physical UP acknowledgments.
+Immutable expiries matched and every ACK preceded expiry. The last capture
+reports physical mask zero and keys released; guest post-queue state is
+unknown. The changed consequence-plan template passed production parser,
+renderer-canvas PNG and schema checks before the original; coordinates
+learned from actual images were separately validated before publication.
+Unchanged preparation and fixtures were reused by hash, not rerun. All
+6095 pinned inputs, 13 media pins and 85 retained loaded-file entries matched
+postflight; the loaded-file list is not a complete media-read census.
+Focused evidence checks and evidence-tool tests passed. No second original,
+guest write, cheat, seeded save, media acquisition or media copy occurred.
+
+### Ordinary plastic-hook use on the ramrod (2026-12-01)
+
+Evidence: `scratch/runs/20261201-comi-hook-use-consequence/`. ONE fresh
+registered original establishes a new puzzle consequence beyond hook pickup.
+It reused the byte-identical tested COMI helpers, mid-hold capture and corrected
+Stronghold expiry-safe caller, with the accepted `855f046c…14f5` prebuilt only,
+`--no-build`, absolute Node 24.18.1, fixed 512 MiB and the same batch/tick settings.
+Published module provenance remains `6a22dc4d449`; current source diverges.
+The preceding process scope was closed and never adopted or contacted.
+
+The ordinary current-capture dialogue route returned to kneeling Wally and
+the dropped **plastic hook**, whose label was inspected again. Hook pickup
+was setup. Inventory at batch 3402 (`21-inventory-before-use.png`) shows
+balloons, brochures and one separate hook. Left selection gives a hook-shaped
+cursor; right-click cancels that selection, while clicking outside the chest
+at the observed `(15,220)` closes inventory and retains the selected hook.
+The wall rod visible in the current full capture was inspected with the
+mid-hold coin: `31-wall-rod-coin.png` explicitly labels it **ramrod**, with
+hand, eye and mouth icons. No hidden target coordinates or solution were used.
+
+After reselecting the inventory hook at `(325,235)` and closing the chest,
+one ordinary left click on the observed ramrod at `(365,204)` was released
+independently. `36-hook-used-on-ramrod.png`, batch 3754, shows the approach
+with the hook cursor highlighting the target. After 128 idle batches,
+`37-hook-ramrod-after-idle.png`, batch 3882, shows the wall ramrod absent
+and the ordinary cursor restored. Inventory at 3914
+(`38-inventory-after-hook-use.png`) now contains a long hooked tool where
+the separate plastic hook had been. Its in-game name was not observed.
+This is an ordinary hook-use/object-combination consequence, not another
+floor-to-inventory hook pickup.
+
+The new tool persists at batch 3978 after 64 idle batches with physical
+buttons up and keys released; the inventory PNG is byte-identical. Closing
+inventory at 4010 confirms the wall rod remains absent. Another 64 idle
+batches followed by inventory reopen reaches 4106; the inventory PNG is
+again byte-identical. Balloons and brochures remain. No numeric cost or
+resource debit was displayed. Later use of the combined tool, scene transition,
+gun acquisition and demo completion remain unproved.
+
+The author's tool transcript records one dependent caller at a time and
+successful completion before the next submission. All 167 requests comprise 166 exact
+ordered replies/ACKs and the ordinary quit; every request is at most 32
+aggregate batches including independent physical UP. Matching immutable
+75-second expiries were checked before reply read and before ACK. Changed
+inventory/coin/scene-use plans passed the production parser/evaluator,
+renderer-canvas PNG/schema and aggregate-33 negatives before original;
+actual coordinates were learned from current full captures and validated
+before publication. Unchanged preparation was reused by exact hash.
+
+Normal quit 167 closed the single native scope in 465.175 seconds, including
+closure (05:15:30.245Z–05:23:15.420Z). Actual outer wait **5861** exited zero
+(final chunk `062f64`); runtime, release helper, driver, supervisor and
+watcher exited zero; output streams reached both EOFs, all recorded PIDs
+were absent and the owned disk TMP was removed. No unexpected game failure,
+post-terminal caller, restart, extension or stale contact occurred. No
+tracked code change/build, guest write, cheat, seeded save, media copy,
+Wine, worker spawn, SHM, box or deployment occurred.
+
+The worker launcher was subsequently cancelled by SIGTERM and left an empty
+`final.txt`, after the game closure, substantive draft and passing evidence
+checks had been recorded. This interruption is not a game failure. A fresh
+worker finished the same task offline: personally inspected all 18 retained
+full captures, checked existing ordered inputs/replies and closure identities
+without signaling remembered PIDs, and reused the exact original test receipts
+without replay. The author's 41-image review remains historical; only the
+18 retained images were available for the finishing review. The inventory
+identity after idle and reopen was verified by SHA-256. All 6096 input pins,
+13 media pins and 85 retained loaded-file entries matched the author's
+postflight; the latter is not a complete media-read census. Guest post-queue
+state remains unknown. Evidence, helper patches and recovery hashes are in
+the same run; no new original or endpoint contact was needed to finish it.
 
 ## Launcher artwork investigation
 

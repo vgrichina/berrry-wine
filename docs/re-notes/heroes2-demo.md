@@ -1,5 +1,49 @@
 # Heroes of Might and Magic II (demo)
 
+## First-menu geometry with the host layer correction (2026-12-01)
+
+One fresh registered `heroes2_demo` `/R0` original measured the actual first
+menu with the uncommitted software frame-layer extent correction
+(`lib/renderer.js` SHA-256
+`560d827da5b7c56cc4f9f6391b98011a248d99d2d6d996be49812fd2a89bd9d5`).
+Evidence: `scratch/runs/20261201-heroes2-png-contract-menu/REPORT.md`;
+`live-startup-results.json`, `live-channel/reply-13.json` and
+`live-channel/reply-14.json` retain the measurements before input.
+
+At batches32 and416, native window/client and host window/client are
+640×480 at(0,0). The selected fallback copy is primary slot1,640×480×8,
+pitch640,307200bytes, with640×480 destination and copy-layer canvas.
+The current GDI backing is also640×480; the window's current `_dxFrameLayer`
+is null. Copy-layer dimensions describe the observed copy callback, not a
+persisting window layer. The exclusive transform is identity:
+source(0,0,640,480) to destination(0,0,640,480), viewport null.
+The PNG captures the logical canvas at(0,0),640×480. The observer's
+unsupported `wnd_screen_x/y` getters are explicitly null; the separately
+queried real `wnd_window_screen_x/y` getters both return0.
+
+All three full captures were personally inspected and decoded from their
+actual PNG bytes. Nonblack bounds end at(479,362), matching the earlier
+menu-boundary investigation; this is not proof of a uniform0.75 transform.
+The unequal backing/layer extent condition from the independent renderer
+regression was not observed here. These measurements do not establish that
+Heroes II used that failing lifecycle or that the correction fixes this menu.
+
+One offered NEW GAME click at visible logical(390,170), mapped unchanged by
+the measured transform, dispatched DOWN/UP to hwnd65537. At batch448 the
+menu remained visible, physical buttons were released, and no alternative
+input followed. Dispatch does not prove guest hit-test consumption. Standard,
+Broken Alliance, town access and recruitment remain unproved. The original
+closed normally, all recorded PIDs are absent and its disk TMP was removed.
+
+Only accepted historical module SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`
+(published provenance `6a22dc4d449`) ran with `--no-build`, fixed512MiB and
+absolute Node24.18.1. Current source diverges. The renderer correction and
+existing PIT host work remain uncommitted; this finding changes no production
+code. The predecessor's failed PNG assertion was corrected only in the new
+task-owned offline test: production returns batch/frozen/path/bytes, and image
+dimensions are verified by decoding the encoded bytes against the real canvas.
+
 ## Movement-triggered camera scroll: transient map-only frame (2026-09-16)
 
 Frozen CLI gameplay reproduces the user's momentary "stretched" image when a
