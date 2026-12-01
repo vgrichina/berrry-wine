@@ -8,7 +8,7 @@ const {binding, CORE_FIELDS, keyEvent} = require('./blood2-current-browser.cjs')
 async function run(out, file) {
   const cfg = JSON.parse(fs.readFileSync(file));
   assert(/^[a-z0-9-]+$/.test(cfg.name));
-  assert(cfg.keys.length === 1 && ['ArrowUp','ArrowLeft','ArrowRight','Escape','Enter'].includes(cfg.keys[0]));
+  assert(cfg.keys.length === 1 && ['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','Enter'].includes(cfg.keys[0]));
   const save = (suffix, value) => fs.writeFileSync(path.join(out, cfg.name + suffix), JSON.stringify(value, null, 2), {flag:'wx'});
   let ws, session, id = 0, armed = false, done = false, timer, fallback, armedAt;
   const pending = new Map();

@@ -56,7 +56,10 @@ test('independent physical keyboard contract and actual host closure',()=>{
       g.r.pokeKeyDownState(vk,true,{code:right});g.r.pokeKeyDownState(vk,false,{code:right});eq(g.words(1),[word(vk,rd,true)],'full drop new');eq(g.op(1,7),1,'sticky overflow');g.op(1,6,0);eq(g.op(1,7),0,'consume0 clears overflow');g.op(1,6,9);
       g.stage(1,12,[vk],[ld,rd]);g.r.pokeKeyDownState(vk,true,{code:'KeyQ',location:2});g.r.pokeKeyDownState(vk,true,{code:right});g.r.pokeKeyDownState(vk,false,{code:right});eq(g.r.peekKeyDownState(vk),32768,'unknown owner retained');
       g.r.pokeKeyDownState(vk,true,{code:left});g.r.pokeKeyDownState(vk,true,{code:right});g.op(1,6,99);g.time(777);g.r.pokeKeyDownState(vk,false);
-      eq(g.words(1),[word(vk,ld,false),word(vk,rd,false)],'reset ordered exact only');eq(g.op(1,4,0),777,'reset stamp');eq(g.op(1,4,1),777,'shared reset stamp');eq(g.op(1,5,1),g.op(1,5,0)+1,'reset sequences');
+      // Unknown/numeric DOWN owns a separate selected representative. Reset
+      // releases it before the two exact physical owners; see the public COM
+      // custom-format regression in test-directinput-modifier-mixed-release.js.
+      eq(g.words(1),[vk,word(vk,ld,false),word(vk,rd,false)],'reset numeric and exact owners');eq([0,1,2].map(i=>g.op(1,4,i)),[777,777,777],'shared reset stamp');eq([1,2].map(i=>g.op(1,5,i)-g.op(1,5,i-1)),[1,1],'reset sequences');
       g.op(1,6,99);g.r.pokeKeyDownState(vk,true,{code:left});g.r._physicalKeys=Object.create(null);g.r._asyncKeys={[vk]:true};g.r.pokeKeyDownState(vk,false,{code:left});eq(g.words(1),[word(vk,ld,true)],'stale known release barred');
       releaseFaultInput({renderer:g.r,inputQueue:[],scheduledInput:[],crossThreadMsgs:[]});eq(g.words(1),[],'fault clears FIFO');g.r.pokeKeyDownState(vk,true,{code:left});eq(g.words(1),[word(vk,ld,true)],'fault forgets owners');
     }

@@ -4,7 +4,454 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
-## Status: reaches the main menu
+## Storage Pit complete; stone mining and deposit unverified (2026-11-30)
+
+Original `scratch/runs/20261130-aoe1-stone-mining` was adopted in
+`scratch/runs/20261130-aoe1-stone-live-adopt` without another runtime.
+Before contact, all five original PID identities, parent/process-group custody,
+6112 input pins, 129 media pins and module hash matched; requests 1–8 each
+had a complete reply, with no pending request or competing writer. Adoption
+was acknowledged on the board before request 9. Original worker exit 143 has
+UNKNOWN sender, absent launcher result and empty final. The native session
+retained its original deadline **2026-11-30 22:54:56.271 UTC**.
+
+From the selected villager in original 09, ordinary Build (130,405), hover
+(260,405) showed enabled **Build Storage Pit (S) (Wood: 120)** in adoption
+11. Valid preview (440,235), then ordinary placement, debited wood
+**250 -> 130** and made the villager a Builder beside the foundation (13).
+Selecting the completed building at batch **16312** shows **Hatti Storage
+Pit 350/350** (14). Final selection at batch **30618** still shows 350/350
+(44), **14306 batches later**.
+
+The requested stone-mining goal was **not achieved**. Ordinary villager moves
+and minimap navigation explored northwest/north/east ridges and west/south
+shoreline. The tan rock clicked in 19 produced no resource selection panel;
+it was not accepted as a stone target. Eastward orders hit trees, producing
+a Woodcutter and actual wood deliveries (wood 140 in 24, 150 in 29,
+eventually 230 in 44). A separate idle Builder then explored south, west and
+north. All personally inspected adoption captures 10–44 show global stone
+**0**. No selected stone resource, stone carry growth, automatic stone deposit
+delta or durable stone increase was established. The explored routes do not
+prove that this scenario lacks stone. No emulator fault was established.
+
+Tested module SHA-256 is
+`4b1c6fea31b2a007676c3c24a869479562b91c444f733ac38ebf517e46d7d498`,
+Git `d5f7cfcbd4bdcd12f3fa60306898e61d3549e1a0` plus retained original dirty
+binary patch. Twelve unchanged helpers, seven prerequisite pins and retained
+offline command-schema/publication/independent-release gates were reused.
+All actually loaded runtime inputs match the frozen pins; later checkout
+changes are disclosed by postflight and are not the tested runtime.
+
+Requests 1–42 replied once; request 43 was normal quit. All individual steps
+were <=32, with 59 independently prearmed finite UP ACKs. Runtime exit/close
+0, both EOFs, release 0, driver 0, actual supervisor wait 0, no leaks, all
+five original PIDs absent and original TMP removed were verified. Scope closed
+at **22:53:04 UTC**, before its unchanged deadline. The noninherited launcher's
+own wait status is UNKNOWN; supervisor wait is retained separately. No restart,
+guest writes, cheats, imported saves, workers, Python, Wine, SHM, boxes or
+deployment. No code change or build was needed. These endpoints are closed.
+
+## Coastal Dock, Fishing Boat and automatic food delivery verified (2026-11-30)
+
+One fresh finite native Homelands run in
+`scratch/runs/20261130-aoe1-dock-fishing`; every prior process remained closed
+and untouched. Select villager (340,220), basic Build (130,405), hover
+(305,405): enabled **Build Dock (D) (Wood: 100)** (11). The first preview at
+the western fog edge was red, so cancel and move the villager to (66,184).
+One left-arrow gesture pans the revealed shore into view. Reopen Build/Dock
+and preview (459,200): valid coastal placement (16). Ordinary placement
+debits wood **250 -> 150**, leaves a foundation and changes the villager to
+Builder (17–18). Selecting the completed building at (460,198) shows
+**Hatti Dock 350/350** by batch 17274 (19).
+
+Hover the Dock's first icon (130,405): enabled **Build Fishing Boat (F)
+(Wood: 50)** (20). One click debits wood **150 -> 100**, with training
+**13% -> 45% -> complete** (22–24). Select the new boat at (380,210):
+**Hatti Fishing Boat 45/45**, carrying zero food (25). Ordinary right-click
+(390,262) moves it south on the lake (26–27); another water move reaches
+the western lake (29). The small green water target at (433,262) is real
+**Fish - Shore**, selected with **300 food** in 28, despite its tiny sprite.
+No alternate scenario was needed.
+
+From the selected boat, right-click that actual fish. Without further orders,
+the carried-food panel shows **3 -> 8 -> 13 -> 14**, while global food stays
+**300** (30–33). Capture 34 (batch 19624) shows **315 food and empty load**
+after automatic Dock delivery. The boat resumes gathering, carrying 2 then 5
+(35–36), then 12 (37). The next automatic delivery raises global food to
+**330** by batch 20264 (38), with 2 food already gathered into its next load.
+
+The attempted S key did not halt gathering: 40's filename is not evidence
+that it stopped. Fish selection 41 shows 261 remaining. The subsequent ordinary
+water move separates the boat from the fish (42); final selection shows
+**12 carried**, and final fish selection shows **258 remaining** (44–45).
+Thus 42 removed = 30 delivered + 12 aboard. The completed Dock remains
+350/350 (43); global food stays **330** through final batch **21954**,
+**1690 batches after the second-delivery frame**, with wood 100. Starting
+food, bird/water animation and carried goods were not counted as deliveries.
+Full captures plus enlarged final selection panels were personally inspected.
+
+The tested module is
+`a2ed9d3a3a82c7080d1e28336e5a67b1162fc1b9e03dfcaba8b30198ce319099`,
+Git `3710afd9b983500b03c4aeae47dd2795c5e477d0` plus retained dirty binary
+diff. Inputs were frozen before launch: 6108 input pins and 129 media pins;
+all 108 actually loaded inputs match, media unchanged. Twelve unchanged
+helpers and seven prerequisite pins matched the accepted group-run checks;
+their passed offline publication/release/schema checks were reused. Later
+GetClipper/current checkout builds were not the tested module.
+
+All 24 requests were claimed once; 23 complete replies then quit. There were
+683 individual steps, maximum 32, and 31 independently prearmed finite UP
+ACKs. The run lasted 8m38s within its original 20-minute deadline. Runtime
+exit/close 0, both EOFs, release 0, driver 0, actual supervisor wait 0, no leaks,
+all five PIDs absent, watcher stopped and task TMP removed. Detached launcher
+own exit status remains UNKNOWN without parent wait. No emulator fault,
+code fix, guest writes, cheats, seeded/imported saves, second runtime, workers,
+Wine, Python, SHM, boxes or deployment. Endpoints are closed and never reused.
+
+## Four-Clubman group movement and Elephant death verified (2026-11-30)
+
+Original `scratch/runs/20261130-aoe1-group-combat` was continued only in
+`scratch/runs/20261130-aoe1-group-live-adopt`. The five original argv matched;
+predecessors 3963028/3963038 were absent (exit 143, sender UNKNOWN), no terminal
+receipt or competing writer existed, and claim 3 already had its successful
+reply. It was never replayed. Startup continued with original requests 4–8.
+Twelve unchanged helpers, seven prerequisite pins and the existing offline
+schema PASS were reused. This tested **GetDC build 46c95fc3ffb221719814497606d5c5bacbb6875c8d974c059150b547f932dadb**,
+Git `0dc4a608c3d151f65b25096c0c72b20306e88cc1` plus retained original dirty
+patch. It differs from the earlier attack's `eaef88a2` module. Later GetPalette
+and GetPixelFormat commits changed checkout WAT/test files during the run;
+all 108 actually loaded runtime inputs matched the original frozen pins and
+all 129 media pins remained unchanged. The current build was not tested here.
+
+Ordinary construction produced Barracks 350/350 (original 18) and a house
+(adoption 24, wood 125 -> 95). Four separate Clubman productions debited food
+300 -> 250 -> 200 -> 150 -> 100, with completed units visible in original 23
+and adoption 25–27. Double-click selected only one unit (28); it did not prove
+group selection. A normal drag over (380,195)–(565,280) selected four Clubmen:
+four rings and full health bars in 29. The representative panel reads 40/40;
+its red command buttons are not unit-count icons. Ctrl+1 assigned the group.
+One shared right-click (140,60) moved all four northwest, visible underway in
+30 and at the destination in 31. Subsequent camera/minimap navigation and one
+shared ground order brought the same group to the nearby Elephant (34).
+
+Full-size 35 shows selected Elephant **45/45**, food 300, batch 21616.
+Group recall (36) and ordinary right-click (398,239) initiated combat (37).
+Selected target HP fell to **18/45** (38, batch 21842), then **12/45**
+(39, 21874). By 40 (21970) the Elephant had fallen and its selection panel
+cleared. Frame 42's corpse click also has an empty panel: no selected 0/45
+reading is claimed. Two surviving Clubmen recalled and moved away together
+(43, 22418), separating them from the Elephant and fallen Clubmen. The bodies
+remain, then decay to skeletal remains in 44 (22930), **960 batches after
+the first dead-Elephant frame**, while the two survivors retain vision.
+This establishes animal death and durable visible aftermath, not harvesting.
+
+Held clicks/keys used the unchanged independent finite UP helper (33 ACKs).
+The drag and Ctrl+1 chord were synchronous ordinary renderer input edges,
+each including its UP in the same eval; they were not separately held gestures.
+No guest-memory writes, cheats, seeded state, imported saves or synthetic units
+were used. All 24 requests were claimed once; 1–23 replied and 24 was quit.
+All 1045 individual steps were <=32. Runtime exit/close 0, both EOFs, release
+0, driver 0, actual supervisor wait 0, no leaks, all five PIDs absent, watcher
+stopped and original TMP removed were verified. Launcher own exit remains
+UNKNOWN without a parent wait. No emulator fault or code change was needed.
+
+## Ordinary Clubman attack and durable animal damage verified (2026-11-30)
+
+The original `scratch/runs/20261130-aoe1-clubman-attack` was adopted in
+`scratch/runs/20261130-aoe1-attack-live-adopt` without starting another runtime.
+Exact five live argv, absent predecessor workers, no terminal artifacts or
+competing request writer, complete replies 1–12, and unchanged helper/input/
+media pins were checked before contact. The predecessor's exit 143 has an
+UNKNOWN sender. Twelve helpers and seven prerequisite source pins matched;
+the existing offline command-schema PASS was reused. The valid tick control
+was `{cmd:'tick-ms:50'}`.
+
+Ordinary training debited food 300 -> 250, completed production, and produced
+a selected Hatti Clubman 40/40 at (529,230), captures 20–23. Northwest movement,
+a brief west camera pan and nearby movement revealed Gazelle 8/8 with 150 food
+(27). Its ordinary pursuit did not establish damage; the Clubman was stopped
+and returned toward the nearby Elephant, without a new scenario or save.
+
+Full before frames show selected Elephant **45/45**, food 300 (35), and
+selected Clubman **40/40** (36). Ordinary right-click (398,239) orders the
+attack. Frame 37 shows the Clubman at 30/40 in combat. Selecting the Elephant
+then shows **36/45**, with the Clubman's corpse beside it (38, batch 21010).
+The Elephant survived; no animal death is claimed. Its selected panel remains
+36/45 in 39–41, including batches 21138, 21650 and 21906: **896 further
+batches** after the first observed damage, with no further attack orders.
+The corpse remains visible in 38–40 and has decayed by 41. The area becomes
+fogged after losing the Clubman's vision, so these final frames establish the
+retained selected HP panel and aftermath, not continuing visibility of all
+animal activity. No cheats, guest-memory writes, seeded state, imported saves,
+synthetic units or emulator repair were used.
+
+All 25 requests were claimed once; 1–24 replied and 25 was normal quit.
+Individual steps stayed <=32 with independent finite UP releases. The original
+run retains its tested Git, binary diffs, module/media/loaded-input hashes and
+command journal; the adoption retains full before/after captures and gates.
+Runtime exit/close 0, both EOFs, release 0, driver 0, actual supervisor wait 0,
+no leaks, all five PIDs absent and original TMP removed were verified. The
+launcher's own exit status remains UNKNOWN without its parent's wait. No code
+change or build was needed.
+
+## Ordinary Barracks construction and Clubman production verified (2026-11-30)
+
+Northwest fog reveal is now verified in the original
+`scratch/runs/20261130-aoe1-clubman-fog-reveal`, continued in
+`scratch/runs/20261130-aoe1-fog-live-adopt`. Adoption checked the exact five
+live argv, absent predecessor workers, no terminal artifacts or competing
+route writer, replies 1–6, and unchanged helper/input/module/media pins.
+No second runtime was launched. Earlier worker exit 143 has an UNKNOWN sender.
+
+Ordinary Homelands construction again debited wood 250 -> 125 and produced
+selected Barracks 350/350 (18–19). Clubman production debited food 300 -> 250,
+advanced 13% -> 45% -> complete (21–23), and added a fourth unit to the three
+initial villagers. The new unit actually appeared at (529,230), rather than
+the previous run's (499,252). Selecting its observed position proves Hatti
+Clubman 40/40 in adoption frame 24, before movement. A unique read-only float
+signature corroborates food 250, wood 125 and population 4; population 3
+before training is established visually by the three initial villagers,
+not by a pre-training memory sample in this run.
+
+From adoption frame 25, ordinary right-click (140,60) moved the selected
+Clubman northwest from beside the Barracks to approximately (165,50), exposing
+previously black ground along the northern and northwestern frontier. Full
+frames 26–28 show the selected Clubman 40/40 at that destination at batches
+18270, 18782 and 19038: persistent across 768 further batches, with food 250
+and wood 125 unchanged. No cheats, guest-memory writes, seeded state, imported
+saves or synthetic units were used; no emulator defect was established.
+
+All 20 requests were claimed once; 1–19 replied and 20 was normal quit.
+Individual steps stayed <=32 with independent finite UP acknowledgments.
+The seven unchanged prerequisite checks and offline command-schema PASS were
+reused. Runtime exit/close 0, both EOFs, release 0, driver 0, actual supervisor
+wait 0, no leaks, all five PIDs absent and original TMP removed are retained.
+Launcher own exit remains UNKNOWN without a parent wait. Original Git/diffs,
+module, media pins, loaded-input hashes, journals and recovery recipe remain
+in the original run; adoption gates and full destination frames are in the
+continuation. No code change or build was needed.
+
+Later frontier attempt correction: the original
+`scratch/runs/20261130-aoe1-clubman-frontier` and its
+`20261130-aoe1-frontier-live-adopt` continuation do **not** establish trained
+Clubman selection or exploration. Personally inspected full frames 15, 17–22:
+Barracks 350/350 and food debit 300 -> 250 are visible, but training still
+reads 17% in 18–19, and 20–22 have an empty selection panel. Their filenames
+(`19-trained`, `20-clubman-selected`, `22-north-destination`) overstate the
+evidence. The earlier completed Barracks-training run described below remains
+separate evidence.
+
+The adoption in `scratch/runs/20261130-aoe1-frontier-onward` verified the exact
+original five live processes, absent prior workers, unchanged pins and replies
+1–13 before contact. Its first new request (14) incorrectly sent
+`{action:'cmd', command:'tick-ms:50'}`. The control protocol rejected that
+format; use the existing string `tick-ms:50` or `{cmd:'tick-ms:50'}` when a
+future scope is explicitly authorized. The driver closed on this operator
+error before the requested advance, selection or capture. No emulator defect
+was established, no exploration was achieved, and no new runtime was started.
+Runtime exit/close 0 with both EOFs, release 0, driver/supervisor 1, no leaks,
+all five PIDs absent and original TMP removed are retained. The closed scope
+was never contacted again. Prior worker exits 143 retain unknown senders.
+
+One fresh original `aoe1` Homelands process in
+`scratch/runs/20261130-aoe1-barracks-training`: select the initial villager at
+(340,220), basic Build (130,405), then hover (175,405). The enabled tooltip
+is **Build Barracks (B) (Wood: 125)** in the Stone Age; no prerequisite
+building or age advancement was needed. Ordinary placement at (440,235)
+debits wood **250 -> 125**, with food 300 unchanged (captures 13, 15–17).
+The villager becomes Builder and constructs the foundation. Selecting the
+completed building at (445,233) shows **Hatti Barracks 350/350** by batch
+16632, still complete at 17144 (captures 18–19).
+
+Hover its unit icon (130,405): enabled **Train Clubman (B) (Food: 50)**
+(capture 20). One ordinary click debits food **300 -> 250**, wood remains
+125; production is visibly **13% -> 45% -> complete** (21–23). Population
+changes **3 -> 4** only at completion. Select the new unit at (499,252):
+**Hatti Clubman 40/40** (24). Ordinary right-click (365,283) moves it to a
+distinct southwest position, approximately (387,277); it remains selected
+there at batches 18142 and 18270 (25–26), food 250 and wood 125 unchanged.
+A read-only scan found a unique resource signature at this process's WASM
+offset 163025952; its float values corroborate both debits and population.
+That offset is an observation, not a reusable address. No cheats, guest-memory
+writes, seeded state, imported saves or synthetic units were used.
+
+Startup used batch 10000 / tick 2000 / repaint 10, four sequential world
+advances of 800, then tick 1 for 1600 batches to drain queued input, then
+tick 50. All individual steps stayed <=32. Before launch, unchanged gated
+helpers passed offline atomic exactly-once publication, independent finite
+left/right/key UP including a stalled driver, production trace diagnostics
+and focused control-session tests. All 26 full captures were personally
+inspected. Eighteen serialized requests include seventeen complete replies
+and quit; no request was duplicated. Two outer client wrappers returned 143,
+sender **UNKNOWN**; the first had request 5 already claimed, which completed
+before request 6, and the second had already retained replies 7–8. Exact
+runtime argv and absence of terminal/failure artifacts were checked before
+continuing the same healthy original; no closed endpoint was contacted.
+
+Runtime exit/close 0, both EOFs, release helper 0, native driver 0, no leaks,
+actual supervisor wait 0, task TMP removed and all five PIDs absent. The
+detached launcher's own exit status has no parent wait and remains unknown.
+The native run lasted 7m14s within its 20-minute bound. Tested Git, exact
+binary diffs, module/media/loaded-input hashes, command journal and recovery
+recipe are retained in the run. No emulator defect or code change was needed.
+
+## Ordinary woodcutting and automatic Town Center deposit verified (2026-11-30)
+
+One original `aoe1` Homelands process in
+`scratch/runs/20261130-aoe1-lumber-recovery`, adopted without restart by
+`scratch/runs/20261130-aoe1-live-lumber`. Select the eastern tree at (550,180):
+**Tree Forest**, 40 wood (capture 10). Select the initial villager at
+(340,220), **Hatti Villager 25/25**, then ordinary right-click (550,180).
+It becomes **Woodcutter**, walks east, chops and carries **1 -> 7 -> 10**
+wood (captures 12–15). With no further orders, stock increases
+**250 -> 260**, and the worker returns to gather again (captures 16–17).
+The filename `16-return-carry10.png` was chosen before observation; its
+actual contents show the first deposit already completed, with empty load.
+
+The second cycle captures 9 then 10 carried wood (18–19), the selected worker
+carrying 10 beside the Town Center (20, batch 16342), then empty load and
+global wood **270** (21, batch 16374). Stock remains **270** after another
+256 batches (22), and after selecting **Hatti Town Center 600/600** and
+advancing to batch 16760 (23): **386 batches** after the second deposit.
+Read-only inspection found one resource signature at this process's WASM
+offset 163025952: food 300, wood 250 before deposit, then wood 260 and 270;
+food stayed 300 and population 3. This is a process-specific observation,
+not a reusable address. No guest-memory writes, cheats, seeded state,
+imported saves, manual deposit order or second runtime were used.
+No emulator defect was established.
+
+Before adoption, predecessor worker PIDs were absent and the registry recorded
+outer wait 143, unknown sender, empty final and no result. Exact native argv
+matched launch/ready; actual-wait, completion and native receipt were absent.
+Its surviving serial client was still advancing requests 5–8. The adopter
+waited for all eight complete replies and that client's exit before publishing
+request 9. Nothing was duplicated. Startup used batch 10000 / tick 2000 /
+repaint 10, four sequential world advances of 800, then tick 1 for 1600 batches
+to drain input, then tick 50. Individual steps stayed <=32. Atomic publication,
+exactly-once claims, independent finite left/right/key release under a stalled
+driver, production trace diagnostics and focused control-session checks had
+passed; unchanged helpers matched their pinned hashes at adoption.
+
+All 23 full captures were personally inspected. Quit was request 16, after
+15 complete request replies. Runtime exit/close 0, both EOFs, release helper 0,
+native driver 0 with no leaks; launcher retained actual supervisor wait 0,
+task TMP was removed and all five PIDs were absent. The launcher's own exit
+status has no retained parent wait and remains unknown. Tested Git, binary
+diffs, loaded-input/module/media hashes, original request/reply journal and
+recovery recipe remain in the adopted run; adoption gates, selected new
+captures and reconciliation are in the live-lumber run. Earlier food, house
+and training evidence remains separate.
+
+## Ordinary Town Center villager production verified (2026-11-30)
+
+One fresh registered original `aoe1` process, explicit **Homelands**, in
+`scratch/runs/20261130-aoe1-training-recovery`: select the Town Center at
+(297,183), **Hatti Town Center 600/600**, hover (130,405): enabled
+**Create Villager (C) (Food: 50)**. Ordinary click queues one villager.
+Captures 29–32 and their command replies show food **300 -> 250**, production
+**0% -> 47% -> completed**, and three initial villagers becoming four.
+Select the new unit at (360,183): **Hatti Villager 25/25** (capture 33).
+Ordinary right-click (420,250) moves it southeast; captures 34–35 show it
+selected at about (407,224), durable across another 128 batches, with food 250.
+
+The small food digits were initially misread as 100, prompting ordinary
+Restart, a finer tick-1 observation, and ordinary Stop to cancel/refund that
+second attempt. No production prerequisite was disabled. The first attempt
+also completed and moved a new villager (captures 10–16). The final attempt
+is the complete debit/progress/population/move chain. Read-only host `eval`
+found a unique float resource signature; same-process guest address
+`0x08529420` held food 300 before the final click and 250 after it; wood at
+the next float stayed 250. Offset +44 changed **3 -> 4** only at completion,
+corroborating the visible unit count. These addresses are observations of
+this process, not reusable pointers. No guest-memory writes, cheats, seeded
+state, imported saves, or additional game process were used. Earlier food-run
+claims below remain their own recorded evidence; this run does not
+revalidate their resource digits. No emulator defect was established.
+
+Startup reused batch 10000 / tick 2000 / repaint 10, individual steps <=32.
+World transition was four sequential 800-batch requests, then tick-ms:1 for
+1600 batches, then tick-ms:50. Every client request completed; none was
+duplicated. Offline atomic exclusive-writer exactly-once publication,
+independent finite left/right/key UP under a stalled driver, production
+input-state trace/exit gate, and focused control-session checks passed.
+All 35 full captures were personally inspected. Detached finite launcher
+retained actual supervisor wait **0**; runtime exit/close **0**, both EOFs,
+release helper **0**, native driver **0**, no leaks, all recorded PIDs absent,
+task TMP removed. Earlier house 20:04:37 and training 20:12:21 SIGTERM senders
+remain **UNKNOWN**; no stale endpoints were contacted.
+
+## Ordinary villager house construction verified (2026-11-30)
+
+Registered original `aoe1`, explicit **Homelands**, one native-supervised
+process in `scratch/runs/20261130-aoe1-house-recovery`: selected **Hatti
+Villager 25/25** at (340,220), basic Build (130,405), enabled **Build House
+(T) (Wood: 30)**. Starting wood was **250**. Click the House icon at
+(130,405), then move to clear land at (440,235): capture 11 shows the house
+preview with wood still 250. Ordinary placement there debits **250 -> 220**,
+changes the selected unit to **Builder**, and leaves a foundation (captures
+12–13). By batch 16374 the completed house is visible; selecting it at
+(421,235) and advancing to batch 16504 shows **Hatti House 75/75**, with wood
+still 220 (capture 15, named `15-foundation-selected.png` before its contents
+were known). This proves persistence across 130 further batches and a new
+selection; no longer redraw/reload durability check was completed. No alternate
+scenario, guest-memory writes, cheats, seeded state or imported save was needed.
+
+Reuse the food run's explicit Homelands menu route below. Startup remained
+batch 10000 / tick 2000 / repaint 10, all individual steps <=32; the world
+transition used 3200 batches, then host `tick-ms:1` for 1600 batches to drain
+input, then `tick-ms:50`. That long transition exceeded the request client's
+65-second wait, although the original driver continued acknowledging bounded
+steps and eventually published its complete reply. No request was duplicated;
+later gameplay requests used smaller advances. Prefer smaller world-transition
+requests so each client's actual wait can finish.
+
+After the final selected-house capture, launcher and native supervisor received
+**SIGTERM at 20:04:37 UTC, sender UNKNOWN**. The intended additional 512-batch
+and menu-redraw check was refused locally before request publication because
+the scope was already closed. Runtime exit/close was 0 with both EOFs; release
+helper received SIGTERM; native driver exited 1, receipt says `supervisor
+SIGTERM`, no leaks. Actual launcher/supervisor waits, absent owned PIDs and
+removed task TMP are retained. Earlier unknown cancellations remain unknown.
+All 15 full captures were personally inspected. Offline atomic exactly-once
+publication, independent left/right/key UP with stalled driver, production
+input-state trace/exit gate and focused control-session checks passed before
+the single fresh original. No emulator defect or code change was established.
+
+## Ordinary villager food gathering/deposit verified (2026-11-30)
+
+Registered `aoe1`, original media, one native-supervised CLI process in
+`scratch/runs/20261130-aoe1-world-food-continuation`: ordinary campaign menus,
+explicit **Homelands** selection, selected **Hatti Villager 25/25**, western
+**Gazelle 8/8, food 150**, right-click hunting, selected **Hunter** carrying
+7 then 10 food, and global food **100 -> 110 -> 120**. Food 120 persists
+after returning the selected hunter to the Town Center and another 256 batches;
+the final selected-unit panel has no carried-food icon. No guest-memory writes,
+cheats, imported saves or seeded gameplay were used. Full captures 27–45 and
+the exact command/reply journal retain the ordinary route and targeting errors.
+
+The bounded startup used batch 10000, tick 2000 ms, repaint every 10, and
+individual control steps <=32. Do not treat the first WORLD frame as proof
+that mouse input has been consumed: with these clock settings the first
+selection remained queued while the world advanced to enemy attacks. The
+existing `tick-ms:1` host control let the queue drain; `tick-ms:50` was used
+for subsequent menus and the successful Homelands gameplay. These are host
+clock controls, not guest-state modifications. The process first visited
+Battle of Kadesh, used ordinary Restart, then Quit Game -> Yes -> Aftermath
+Close -> Summary Close -> Campaign. Click **Homelands (90,240)** explicitly
+before campaign OK (190,455); the earlier route without scenario selection
+had entered Battle of Kadesh. Briefing OK is (560,465). Identify the resource
+through its selection panel: the initial apparent animal in Kadesh was the
+cursor, and the red object at Homelands' center was part of the Town Center.
+
+The successful run used the default pure-JS raster canvas. The old Skia comment
+in `test/test-aoe-menu.js` is historical, not evidence of a current leak. Runtime
+and release helper closed 0, both runtime EOFs were retained, and the native
+receipt records driver 0 with no leaks. The outer launcher returned 143 with
+unknown sender and no supervisor-wait file; this limitation remains explicit.
+The earlier bounded-transition run's cancellation also remains unknown. No
+emulator defect was established and no emulator code was changed.
+
+### Earlier main-menu baseline
 
 ```sh
 node test/run.js --app=aoe1 --quiet-api --max-batches=60000 --max-seconds=90 \

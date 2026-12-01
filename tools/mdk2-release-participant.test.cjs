@@ -6,6 +6,17 @@ test('terminal release ACK requires exact trusted physical edge and unheld owner
   assert(validateACK(a,r));
   for(const change of [{nonce:'other'},{code:14},{domCode:'Space'},{trusted:false},{down:true},{stable:false},{at:9},{at:1761},{nativeGuardReceipt:true},{boundary:'transport-only'}])assert(!validateACK(a,{...r,...change}));
 });
+test('motion release witness requires exact trusted left UP and preserves typed ACK',()=>{
+ let listener;const jobs=[],outputs=[];
+ const wine={running:true,renderer:{peekKeyDownState:()=>0},memory:{},instance:{},_wasmModule:{},processId:7};
+ const context={window:{fixtureWine:wine,addEventListener:(type,fn)=>{assert.equal(type,'mouseup');listener=fn;},removeEventListener(){}},
+  queueMicrotask:f=>jobs.push(f),Date,console:{info:(...v)=>outputs.push(v)}};
+ const a={nonce:'motion',code:1,button:0,kind:'motion',armed:Date.now()-1,fallback:Date.now()+1750};
+ vm.runInNewContext('('+installReleaseWitness+')('+JSON.stringify(a)+')',context);
+ listener({isTrusted:false,button:0});listener({isTrusted:true,button:2});assert.equal(jobs.length,0);
+ listener({isTrusted:true,button:0});jobs[0]();const r=JSON.parse(outputs[0][1]);assert(validateACK(a,r));
+ for(const change of [{button:2},{kind:'mouse'},{kind:'key'},{trusted:false},{down:true}])assert(!validateACK(a,{...r,...change}));
+});
 test('prearmed witness ignores synthetic and wrong edge, observes no input or guard query',()=>{
   let listener,removed=0;const outputs=[],jobs=[];
   const wine={running:true,renderer:{peekKeyDownState:()=>0},memory:{},instance:{},_wasmModule:{},processId:1000};

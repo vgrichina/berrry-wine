@@ -3,9 +3,10 @@
 // Allocation faults are test-only wrappers around the real allocator.
 const assert=require('assert/strict'),fs=require('fs'),path=require('path');
 const extraWat=String.raw`
-;; The image checks below are 16 bpp; an unset depth now reports the 32-bpp
-;; desktop, and a surface loaded without a pixel format takes the display's.
-(func (export "vb_display16") (call $dx_display_bpp_set (i32.const 16)))
+;; RGB565 pixel checks require an active mode, not only a remembered request.
+(func (export "vb_display16")
+ (call $dx_display_w_set (i32.const 640)) (call $dx_display_h_set (i32.const 480))
+ (call $dx_display_bpp_set (i32.const 16)) (call $dx_display_mode_set (i32.const 1)))
 (func (export "vb_factory") (param $out i32)
  (call $handle_IDirectX7_DirectDrawCreate (i32.const 0) (i32.const 0) (local.get $out) (i32.const 0) (i32.const 0) (i32.const 0)))
 (func (export "vb_sync") (result i32)
@@ -64,7 +65,12 @@ async function run(h,apis){
  return {cases,limits:['no image draw/gameplay claim','auxiliary serialized descriptor access only; no parallel refcount stress claim']};
 }
 const faults=require('./fixtures/vbdd-image-helpers/allocation-fault-hooks');
-const compiler=require('./compile-src'),originalCompile=compiler.compileSrcWasm;
-compiler.compileSrcWasm=(transform,options)=>originalCompile((file,source)=>faults.transform(file,transform?transform(file,source):source),options);
+const {compileSrcWasm}=require('./compile-src');
 const {bootRenderHarness}=require('./render-helper');
-(async()=>{const h=await bootRenderHarness({extraWat:extraWat+'\n'+faults.extraWat,fonts:'none'});const result=await run(h,require('../src/api_table.json'));console.log(JSON.stringify({status:'PASS',...result}));})().catch(error=>{console.error(error);process.exitCode=1;});
+(async()=>{
+ // The render harness owns a private compiler graph. Compile the fault hooks
+ // explicitly so allocator definitions and their wrappers are one module.
+ const bytes=compileSrcWasm((file,source)=>faults.transform(file,source)+(file==='13-exports.wat'?'\n'+extraWat+'\n'+faults.extraWat:''),{tailCalls:true});
+ const h=await bootRenderHarness({prebuiltModule:await WebAssembly.compile(bytes),fonts:'none'});
+ const result=await run(h,require('../src/api_table.json'));console.log(JSON.stringify({status:'PASS',...result}));
+})().catch(error=>{console.error(error);process.exitCode=1;});

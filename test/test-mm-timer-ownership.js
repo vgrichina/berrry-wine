@@ -50,16 +50,18 @@ const timerArm = form(window.slice(window.indexOf(';; MM_TIMER (0x7FF0):')), '(i
 bodies.push(`(func (export "dispatchTimer") (param $arg0 i32) (local $tmp i32) ${timerArm})`);
 let finish = form(read('src/09b-dispatch.wat'), '(if (i32.eq (local.get $name_rva) (i32.const 0xCACA000A))');
 bodies.push(`(func (export "finish") (param $name_rva i32) ${finish})`);
-// Actual outer-dispatch preflight, before its first effectful operation. The
-// unrelated dispatcher body is excluded; finish above is its real return arm.
+// Actual outer-dispatch preflight. The GL fast path may precede it: the full
+// allocated-callback context test checks that CACA names decline that path
+// without effects, including with a live Begin/End and a routable GL API id.
+// The unrelated dispatcher body is excluded; finish is its real return arm.
 const dispatcher = read('src/09b-dispatch.wat');
 if (dispatcher.includes(';; Reject an unauthenticated CACA000A')) {
   const preflight = form(dispatcher.slice(dispatcher.indexOf(';; Reject an unauthenticated CACA000A')), '(if ');
   const wrapper = form(dispatcher, '(func $win32_dispatch ');
   const prior=wrapper.slice(0,wrapper.indexOf(preflight));
-  // The REP debugger rejection was added before this callback preflight.
-  // It is also effect-free; neither guard may follow a dispatch mutation.
-  assert(!/\((?:global\.set|i32\.store|call \$(?!mm_callback_check|mm_timer_thread_check))/.test(prior),
+  // Keep rejecting other operations here; GL's conditional decline is covered
+  // behaviorally by test-mm-timer-context.js rather than call-text ordering.
+  assert(!/\((?:global\.set|i32\.store|call \$(?!mm_callback_check|mm_timer_thread_check|gl_imm_dispatch\b))/.test(prior),
     'preflight precedes dispatch effects');
   bodies.push(`(func (export "preflight") (param $thunk_idx i32) ${preflight})`);
 }

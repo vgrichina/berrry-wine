@@ -18,9 +18,18 @@ const { bootGpsDevice } = require('./helpers/d3dim-gps-device');
 
 const WAT = String.raw`
 (func (export "go_getdc") (param $s i32) (result i32)
- (call $d3dim_gps_getdc_defer (call $dx_from_this (local.get $s))))
+ (local $out i32) (local $ok i32)
+ (local.set $out (call $heap_alloc (i32.const 4)))
+ (call $handle_IDirectDrawSurface_GetDC (local.get $s) (local.get $out)
+   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1))
+ (local.set $ok (i32.eqz (i32.load (global.get $reg_base))))
+ (call $heap_free (local.get $out))
+ (local.get $ok))
 (func (export "go_releasedc") (param $s i32) (result i32)
- (call $d3dim_gps_releasedc (call $dx_from_this (local.get $s))))
+ (call $handle_IDirectDrawSurface_ReleaseDC (local.get $s)
+   (i32.add (i32.const 0x200000) (call $dx_slot_of (call $dx_from_this (local.get $s))))
+   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1))
+ (i32.eqz (i32.load (global.get $reg_base))))
 (func (export "go_hdc") (param $s i32) (result i32) (local $hdc i32)
  (local.set $hdc (i32.add (i32.const 0x200000) (call $dx_slot_of (call $dx_from_this (local.get $s)))))
  (drop (call $gdi_dx_dc_bind (local.get $hdc)))
@@ -71,6 +80,8 @@ const WAT = String.raw`
   draw(0xffff0000, [[0, 0], [40, 0], [0, 40]]);
   assert.strictEqual(e.go_getdc(rt), 1, 'GetDC deferred');
   let rb = g.stat(2);
+  assert.strictEqual(e.go_getdc(rt), 0, 'public repeat GetDC refuses the held DC');
+  assert.strictEqual(g.stat(2), rb, 'repeat GetDC does not read back the deferred target');
   assert.strictEqual(blt(0, 0, W, H, 0, 0, SRCCOPY), 1);
   assert.strictEqual(g.stat(2), rb, 'no readback for an opaque whole-surface BitBlt');
   assert.strictEqual(g.stat(50), 1, 'counted as kept on the GPU');

@@ -1,5 +1,6 @@
 'use strict';
-// Proposed focused host-state checks only. Native/DOM/RPC checks are separate.
+// Host FIFO ownership checks. Public COM consumer coverage lives in
+// test-directinput-modifier-mixed-release.js (standard/custom, direct/RPC).
 const test = require('node:test');
 const assert = require('node:assert/strict');
 assert.ok(!process.env.WINE_REGION_MAP, 'run against the checked-in region map');
@@ -81,9 +82,19 @@ for (const [vk, left, right, ld, rd] of pairs) {
     r.pokeKeyDownState(vk,true,{code:left});
     r.pokeKeyDownState(vk,true,{code:right});
     op(1,6,op(1,2));
-    r.pokeKeyDownState(vk,false); // Known releases only; no extra numeric up.
-    assert.deepEqual(words(1),[word(vk,ld,false),word(vk,rd,false)]);
+    // Numeric DOWN was admitted independently of the physical sides. Its UP
+    // resets that owner too; the native consumer maps it to its lowest selected
+    // DIK. Omitting it strands a numeric DOWN in a left-only format when only
+    // the right physical owner was held. Keep numeric, left, right reset order.
+    r.pokeKeyDownState(vk,false);
+    assert.deepEqual(words(1),[vk,word(vk,ld,false),word(vk,rd,false)]);
+    assert.deepEqual([0,1,2].map(i=>op(1,4,i)),[123,123,123]);
+    assert.deepEqual([1,2].map(i=>op(1,5,i)-op(1,5,i-1)),[1,1]);
     assert.equal(r.getAsyncKeyState(vk) & 0x8000,0);
+    r.pokeKeyDownState(vk,false);
+    r.pokeKeyDownState(vk,false,{code:left});
+    r.pokeKeyDownState(vk,false,{code:right});
+    assert.deepEqual(words(1),[vk,word(vk,ld,false),word(vk,rd,false)]);
     releaseFaultInput({renderer:r, inputQueue:[], scheduledInput:[], crossThreadMsgs:[]});
     assert.deepEqual(words(1),[]);
     r.pokeKeyDownState(vk,true,{code:left});
@@ -91,5 +102,28 @@ for (const [vk, left, right, ld, rd] of pairs) {
     r._physicalKeys = Object.create(null);
     r.pokeKeyDownState(vk,true,{code:left});
     assert.deepEqual(words(1),[word(vk,ld,true),word(vk,ld,true)]);
+  });
+  test('numeric owner survives omitted physical side VK ' + vk, () => {
+    const {r, op, stage, words} = fixture();
+    stage(1,12,vk,[ld]); // Right physical edges are excluded before capacity.
+    stage(2,8,vk,[]);
+    r.pokeKeyDownState(vk,true);
+    r.pokeKeyDownState(vk,true); // Numeric repeat owns once.
+    r.pokeKeyDownState(vk,true,{code:right});
+    r.pokeKeyDownState(vk,true,{code:right,repeat:true});
+    assert.deepEqual(words(1),[vk | 0x100]);
+    op(1,6,1);
+    r.pokeKeyDownState(vk,false);
+    assert.deepEqual(words(1),[vk], 'release the admitted numeric representative');
+    assert.deepEqual(words(2),[vk | 0x100,vk], 'legacy aggregate changes once');
+    assert.equal(op(1,14,ld),0);
+    assert.equal(op(1,14,rd),0);
+    op(1,6,1);
+    // A physical-only reset has no numeric owner to release.
+    r.pokeKeyDownState(vk,true,{code:left});
+    r.pokeKeyDownState(vk,true,{code:right});
+    op(1,6,op(1,2));
+    r.pokeKeyDownState(vk,false);
+    assert.deepEqual(words(1),[word(vk,ld,false)]);
   });
 }

@@ -107,7 +107,8 @@ const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
     [size[0] - 1, size[1] - 1, size[0], size[1]].forEach((v, i) => w(rect + i * 4, v));
     w(query, 108); assert.equal(com(obj, 25, [rect, query, 0, 0]), 0, 'last pixel Lock');
     assert.equal(r(query + 36), last, 'last pixel address uses actual pitch');
-    assert.equal(com(obj, 32, [0]), 0);
+    // This legacy interface's Unlock takes Lock's returned pixel pointer.
+    assert.equal(com(obj, 32, [last]), 0);
     // Existing primary/texture Lock semantics are permissive. The strict
     // rectangle-rejection contract belongs to offscreen plain surfaces.
     if (offscreen) {

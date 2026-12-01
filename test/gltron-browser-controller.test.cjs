@@ -60,6 +60,8 @@ for(const [key,vk] of Object.entries(controller.KEYS)){
 }
 async function main(){
  const root=process.env.GLTRON_TEST_OUT;assert(root&&path.isAbsolute(root),'unique run-local GLTRON_TEST_OUT required');fs.mkdirSync(root,{recursive:true});
+ await eventFailureControls(root);
+ if(process.env.GLTRON_EVENT_ONLY==='1')return;
  const server=http.createServer(),sockets=new Set(),events=[];let failUp=false,lateCapture=false,wrongSession=false,closeRequest=false,attachDelay=0;
  server.on('upgrade',(req,socket)=>{
   sockets.add(socket);socket.on('close',()=>sockets.delete(socket));let buffer=Buffer.alloc(0);
@@ -150,6 +152,45 @@ async function main(){
   const {FIELDS,same}=require('../'+controller.HELPER),identity=Object.fromEntries(FIELDS.map(k=>[k,'original:'+k]));same(identity,{...identity});for(const k of FIELDS)assert.throws(()=>same(identity,{...identity,[k]:'replacement'}));
   console.log('PASS reserve/irreversible Quit/finite keys, permanent identity replacement, independent actual child scheduled/EOF/pair UP; no game or renderer proof');
  } finally {for(const socket of sockets)socket.destroy();await new Promise(r=>server.close(r));}
+}
+// A callback runs outside the caller's async try/catch. Exercise the public
+// connection in a finite process so an escaping exception is an observable FAIL.
+async function eventFailureControls(root){
+ for(const mode of ['throw','reject','malformed','idle']){
+  const source=`
+   const assert=require('node:assert/strict'),fs=require('node:fs');
+   const original=Error('first event failure');let sends=0,caught=false;
+   global.WebSocket=class extends EventTarget {
+    constructor(){super();queueMicrotask(()=>this.onopen());}
+    send(){sends++;}
+    close(){this.dispatchEvent(new Event('close'));}
+   };
+   const c=require(${JSON.stringify(path.resolve(__dirname,'../tools/gltron-browser-controller.cjs'))}).connection('offline');
+   const mode=${JSON.stringify(mode)};
+   (async()=>{await c.ready;
+    c.event=()=>{if(mode==='reject')return Promise.reject(original);throw original;};
+    const work=mode==='idle'?null:c.send('finite pending');
+    const second=work?c.send('second pending').catch(e=>e):null;
+    setTimeout(()=>c.ws.onmessage({data:mode==='malformed'?'{broken':JSON.stringify({method:'fixture.event'})}),5);
+    try{await (work||new Promise(r=>setTimeout(r,25)).then(()=>c.send('after idle')));assert.fail('must reject');}
+    catch(e){caught=true;assert(c.closed);if(mode==='malformed')assert(e instanceof SyntaxError);else assert.equal(e,original);
+     if(second)assert.equal(await second,e);
+     c.ws.close();await assert.rejects(c.send('no replay'),x=>x===e);
+     assert.equal(sends,mode==='idle'?0:2);
+     fs.writeSync(1,JSON.stringify({error:e.stack,beforeCleanup:true,noReplay:true})+'\\n');process.exitCode=7;
+    }finally{c.ws.close();}
+   })().catch(e=>{console.error(e);process.exitCode=1;});
+  `;
+  const child=cp.spawn(process.execPath,['-e',source],{stdio:['ignore','pipe','pipe']});
+  const token=fs.readFileSync('/proc/'+child.pid+'/stat','utf8').slice(fs.readFileSync('/proc/'+child.pid+'/stat','utf8').lastIndexOf(')')+2).split(' ')[19];
+  let stdout='',stderr='';child.stdout.on('data',b=>stdout+=b);child.stderr.on('data',b=>stderr+=b);
+  const timer=setTimeout(()=>child.kill('SIGKILL'),5000);
+  const receipt=await new Promise(r=>child.once('close',(code,signal)=>r({pid:child.pid,startToken:token,code,signal,actualWait:true,stdoutEOF:child.stdout.readableEnded,stderrEOF:child.stderr.readableEnded,stdout,stderr})));
+  clearTimeout(timer);fs.writeFileSync(root+'/event-'+mode+'-wait.json',JSON.stringify(receipt,null,2));
+  assert.equal(receipt.code,7,mode+': original failure must reach async caller before cleanup: '+stderr);
+  assert(receipt.stdoutEOF&&receipt.stderrEOF);assert.equal(stderr,'');assert(JSON.parse(stdout).beforeCleanup);
+ }
+ console.log('PASS finite event throw/rejection/malformed/idle terminal errors preserve first cause, failure record and status without replay');
 }
 (process.env.GLTRON_BROWSER_CAPTURE==='1'?browserCaptureControls():main()).catch(e=>{console.error(e);process.exitCode=1;});
 

@@ -43,6 +43,11 @@ const extraWat = String.raw`
       (local.get $surface) (i32.const 0) (i32.const 0) (i32.const 0)
       (i32.const 0) (i32.const 0))
     (i32.load offset=0 (global.get $reg_base)))
+  (func (export "test_dx_surface_unlock") (param $surface i32) (param $pixels i32) (result i32)
+    (i32.store offset=16 (global.get $reg_base) (i32.const 0x30000))
+    (call $handle_IDirectDrawSurface_Unlock (local.get $surface) (local.get $pixels)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 1))
+    (i32.load (global.get $reg_base)))
 `;
 
 (async () => {
@@ -58,6 +63,8 @@ const extraWat = String.raw`
   // The concrete vtable values only need to be non-zero for this direct
   // handler test; dx_from_this resolves objects through their wrapper slot.
   wat.test_dx_backbuffer_seed(0x51000000, 0x52000000);
+  wat.guest_write32(lockDesc, 108);
+  wat.guest_write32(queryDesc, 108);
   wat.guest_write32(createDesc, 108);
   wat.guest_write32(createDesc + 4, 0x21); // DDSD_CAPS|BACKBUFFERCOUNT
   wat.guest_write32(createDesc + 20, 1);
@@ -76,6 +83,7 @@ const extraWat = String.raw`
   const primaryBytesPerPixel = (wat.guest_read32(lockDesc + 84) >>> 0) / 8;
   assert(lockedGuest >= 0x50000000 && lockedGuest < 0x54000000,
     `Lock must return the DIB guest mapping, got 0x${lockedGuest.toString(16)}`);
+  assert.strictEqual(wat.test_dx_surface_unlock(primary, lockedGuest) >>> 0, 0);
 
   wat.guest_write32(lockRect, 37);
   wat.guest_write32(lockRect + 4, 29);
@@ -87,6 +95,7 @@ const extraWat = String.raw`
     'locking a subrectangle must return its upper-left pixel, not the surface base');
   assert.strictEqual(wat.guest_read32(lockDesc + 16) >>> 0, primaryPitch,
     'a subrectangle lock must retain the full-surface pitch');
+  assert.strictEqual(wat.test_dx_surface_unlock(primary, wat.guest_read32(lockDesc + 36)) >>> 0, 0);
 
   assert.strictEqual(wat.test_dx_backbuffer_desc(primary, queryDesc) >>> 0, 0);
   assert(wat.guest_read32(queryDesc + 4) & 0x20,
@@ -95,8 +104,8 @@ const extraWat = String.raw`
     'GetSurfaceDesc should retain the created back-buffer count');
   // No memory flag was requested, so DirectDraw placed it in local video
   // memory and says so: LOCALVIDMEM|VIDEOMEMORY join the requested caps.
-  assert.strictEqual(wat.guest_read32(queryDesc + 104) >>> 0, 0x10004218,
-    'primary description should retain PRIMARY|FLIP|COMPLEX caps and report its placement');
+  assert.strictEqual(wat.guest_read32(queryDesc + 104) >>> 0, 0x10004238,
+    'primary description should report PRIMARY|FRONTBUFFER|FLIP|COMPLEX and its placement');
 
   wat.guest_write32(caps, 0x4); // DDSCAPS_BACKBUFFER
   assert.strictEqual(wat.test_dx_backbuffer_get(primary, caps, attachedOut) >>> 0, 0);
@@ -110,9 +119,12 @@ const extraWat = String.raw`
   wat.guest_write32(backPixels, 0x12345678);
   // Diablo's dialogs draw two rows below the visible display. Preserve that
   // aperture without making every offscreen texture pay for extra rows.
+  assert.strictEqual(wat.test_dx_surface_lock(primary, 0, lockDesc) >>> 0, 0);
   wat.guest_write32(lockedGuest + 481 * primaryPitch, 0xabcdef01);
   assert.strictEqual(wat.guest_read32(backPixels) >>> 0, 0x12345678,
     'primary overscan must not overwrite its back buffer');
+  assert.strictEqual(wat.test_dx_surface_unlock(primary, lockedGuest) >>> 0, 0);
+  assert.strictEqual(wat.test_dx_surface_unlock(attached, backPixels) >>> 0, 0);
 
   const usedBeforeRelease = wat.gdi_dib_arena_stat(0) >>> 0;
   assert.strictEqual(wat.test_dx_surface_release(primary) >>> 0, 0);
@@ -143,6 +155,7 @@ const extraWat = String.raw`
     const pixels = wat.guest_read32(lockDesc + 36) >>> 0;
     wat.guest_write32(pixels, i + 1);
     wat.guest_write32(pixels + 256 * 256 * 4 - 4, i + 1000);
+    assert.strictEqual(wat.test_dx_surface_unlock(surface, pixels) >>> 0, 0);
     textures.push({ surface, pixels, i });
   }
   assert.strictEqual(wat.gdi_dib_arena_stat(0) >>> 0, usedBeforeTextures,
@@ -179,6 +192,7 @@ const extraWat = String.raw`
     mipRefs.push(mip);
     assert.strictEqual(wat.test_dx_surface_lock(mip, 0, lockDesc) >>> 0, 0);
     wat.guest_write32(wat.guest_read32(lockDesc + 36) >>> 0, size);
+    assert.strictEqual(wat.test_dx_surface_unlock(mip, wat.guest_read32(lockDesc + 36)) >>> 0, 0);
   }
   assert.strictEqual(wat.gdi_dib_arena_stat(0) >>> 0, usedBeforeTextures);
   assert.strictEqual(wat.test_dx_video_used() >>> 0, videoBeforeTextures);

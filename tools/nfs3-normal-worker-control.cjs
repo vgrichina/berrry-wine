@@ -23,8 +23,8 @@ function validateReport(report){
 }
 async function guardedKey({page,browser,out,key,code,review,holdMs=250}){
   const fs=require('node:fs'),cp=require('node:child_process'),crypto=require('node:crypto'),assert=require('node:assert/strict');
-  assert(['ArrowUp','ArrowLeft','ArrowRight','Escape','Enter'].includes(key));
-  assert.equal(code,({ArrowUp:38,ArrowLeft:37,ArrowRight:39,Escape:27,Enter:13})[key]);
+  assert(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Escape','Enter'].includes(key));
+  assert.equal(code,({ArrowUp:38,ArrowDown:40,ArrowLeft:37,ArrowRight:39,Escape:27,Enter:13})[key]);
   assert(Number.isInteger(holdMs)&&holdMs>=100&&holdMs<=500);
   assert(review&&Date.now()-review.at>=0&&Date.now()-review.at<15000&&/^[a-f0-9]{64}$/.test(review.sha256)&&review.text?.trim());
   const nonce=crypto.randomUUID(),pid=browser.process().pid;
