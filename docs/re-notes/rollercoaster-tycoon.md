@@ -286,3 +286,92 @@ Also ruled out for the black park view, before the camera was found
 - The empty-PeekMessage yield made RCT retire *less* work: over 1500 batches,
   980 frames / 784 updates without it vs 777 / 0 with it, so "the clock is
   starved" is contradicted.
+
+## Ordinary connected footpath construction (2026-12-01)
+
+`scratch/runs/20261201-rct-footpath-construction/` establishes construction,
+treasury debit, and persistence beyond the older panel-opening gate. One fresh
+native original used the existing `rct` app and original EXE, without downloads,
+media copies, guest-state writes, cheats, or seeded saves. All 22 full captures
+were personally inspected; 13 selected named captures remain.
+
+At 640×480, the title was already visible at batch 1024. Ordinary clicks
+`(198,430)` → `(310,166)` reached Forest Frontiers; `(428,157)` closed the
+objective. This original's initial camera already showed the entrance path,
+so Map recentering was unnecessary. The starting display was £10,000.00.
+Toolbar `(382,15)` opened Path Construction. Hovering `(62,77)` explicitly
+identified **Tarmac Footpath**, then that material was selected.
+
+The directional construction mode `(83,411)` was anchored on the existing
+path at `(306,246)`. Direction `(34,162)` offered a flat adjoining tile on its
+northwest side. Capture `10-flat-extension-quote.png` shows **Cost: £12** and
+**£9,945.90**. Clicking the ordinary **Add this…** control `(58,309)` constructed
+it: `11-after-first-extension.png` shows **£9,933.90**, an exact **£12** debit.
+Choosing direction `(82,162)` then quoted another **£12**
+(`12-second-tile-quote.png`). A second Add this click produced **£9,921.90**
+(`13-second-tile-debit.png`): another exact **£12**, **£24 total**. The two
+ground-level tarmac tiles form a short branch joining the existing path at both
+ends. Neither a ghost preview nor changed-pixel counts are used as construction
+proof.
+
+Each input had an independently timed physical UP through a separate process,
+followed by an acknowledged 30-batch advance. The pointer was withdrawn to
+`(150,40)` and the observed mouse mask was zero before the after-captures.
+Closing Path Construction `(111,39)` removed its next-tile preview; the finished
+branch remained (`14-completed-with-panel-closed.png`, batch 2136). It remained
+after another 512 batches (`15-later-simulation.png`, batch 2648), then after
+the ordinary toolbar rotation `(178,15)` (`16-rotated.png`, batch 2746), and in
+the last capture at batch 3552. Read-only diagnostics at batch 2648 recorded
+9,231 game updates, 9,226 frame-function hits, pause byte zero, and fixed
+536,870,912-byte memory. The configured clock was 200 ms/batch with repaint
+every batch; these counters are not `dx_present` FPS.
+
+Cash also changed during non-construction simulation: £10,000 had already
+become £9,945.90 before the first purchase, and later captures show further
+£54.10 decrements. Their cause was not inspected independently. Only the two
+adjacent, quoted £12 before/after differences above are attributed to building.
+Park Information explicitly showed Park Closed; its ordinary green control
+`(212,102)` opened it (`19-park-open.png`). Four guests appeared in the final
+captures. No identified guest was followed across the new tiles, so guest
+traversal/access is **not established** by this run.
+
+Preparation and original used the same pinned absolute Node executable
+`/home/user/.nvm/versions/node/v24.18.1/bin/node`, v24.18.1,
+SHA-256 `f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a`;
+the guard rejected path/version mismatches before spawn. Offline fixtures
+exercised the actual production input parser/evaluator, `renderer.canvas`,
+request schema, eight atomic exactly-once requests and duplicate rejection,
+independent finite mouse/key release during parent stalls, slow-reply closure,
+absolute entrypoint identity, harmless exit, first-spawn fault, and cleanup.
+Live requests used advances of at most 32 batches with visible replies,
+15-second individual command, 75-second driver-request, and 90-second caller
+limits. The supervisor's immutable 20-minute envelope included closure.
+All 79 published requests replied; all 110 driver step commands were ≤32,
+and 16 independent UP/step acknowledgments were recorded. One unsupported
+mousemove request was rejected by the local schema before publication; its
+supported evaluator equivalent was checked before sending.
+
+The original closed after its last successful capture: supervisor SIGTERM at
+01:41:18.985Z, sender **unknown**, after about 312 seconds. No sender hunt,
+restart, adoption, deadline extension, or second original occurred. The later
+guest-selection attempt was refused locally by the terminal guard before
+publication. First runtime failure was `scope closed`; runtime exit was 0 with
+both stdout/stderr EOF, release ended SIGTERM, and actual supervisor/outer-tool
+waits were 1. The supervisor reported `leaked:false`; all six original PIDs
+were absent and owned disk TMP was removed. Thus ordinary construction and
+observed persistence passed, while graceful user-requested quit and identified
+guest traversal were not completed.
+
+Only the accepted already-built module was executed:
+`scratch/runs/20261130-directdraw-caps-output/baseline.wasm`, SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`,
+published provenance `6a22dc4d449`. Current source **diverges** from that module;
+the frozen rejected GetCaps WIP was not built, tested, executed, edited, or
+committed. Before/after pins matched for 6,104 inputs and 76 media files;
+86 observed pinned CommonJS loads matched. The inherited loader logs pinned
+loads, so this is not an attestation of every unpinned/native dependency.
+Recovery uses the recorded Git SHA, relevant binary diffs, owned helper patch,
+existing accepted module, and original media path/hash manifest; no source or
+media archive was made. See `REPORT.md`, `result.json`, `closure.json`,
+`gameplay-findings.json`, and `recovery.json` in the run. No box was created
+(ID/expiry/stop receipt null), and no deployment occurred.
