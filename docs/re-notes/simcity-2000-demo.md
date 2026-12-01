@@ -979,3 +979,89 @@ All fixture children were awaited and absent. Hashes, requests/replies, source
 diffs, helper patches, recovery recipe and closure receipts remain in the run.
 No guest/resource/time/population writes, cheats, seeded save, Python, Wine,
 SHM, worker, box, deployment, media copies or source archives were used.
+
+## Stadium construction and Query; second Query interrupted (2026-12-01)
+
+`scratch/runs/20261201-simcity-stadium-construction/` establishes ordinary
+Stadium construction, exact debit, actual Query, rotation/restoration and
+in-session persistence through May1983. A second Query after rotation and
+normal quit were interrupted and remain **unproved**.
+
+One fresh original DEMOCITY used only accepted already-built baseline
+SHA-256 `855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`
+from `20261130-directdraw-caps-output/baseline.wasm`, published `6a22dc4d449`
+provenance. **The module differs from current uncommitted source.** Rejected
+GetCaps WIP remained frozen, without fixes, compilation, tests or execution.
+
+Parse the retained `installed/simdemo.exe` resources with `tools/parse-rsrc.js`:
+RT_MENU136, REC lists Small Park32879, Big Park32880, Zoo32881,
+**Stadium32882**, Marina32883. `resource-mapping.json` records this mapping
+and executable/parser hashes. The proven production `post-cmd` parser and
+queued WM_COMMAND dispatch passed target/fallback/full-queue fixtures with
+this actual command before launch. Fresh read-only target inspection identifies
+frame65537; no hwnd was supplied to selection. `post-cmd:32882`, advance200,
+produces full screenshot08: **Stadium $5,000**, funds **$967,006**.
+
+The accepted load/center/scroll sequence passed actual setup checks and full
+capture hashes. Fresh ordinary terrain Query at (358,386)/(400,417) reports
+Clear terrain, 50 feet, tile(87,81), origin(432,-949), independently confirming
+`sx=454+16*(y-x), sy=-958+8*(x+y)`. A fresh289-tile read-only neighborhood
+audit and all map layers are retained. The footprint was derived from new
+stored tiles after construction, rather than inherited from Prison.
+
+The first same-tile hold is preview-only (screenshots09/10), with unchanged
+funds and no new Stadium tiles. Repeat the ordinary alternating
+(358,386)/(360,387) hold, twenty moves with independent finite2800ms UP.
+Sixteen new tiles become **XBLD0xd7**, x86..89/y80..83: a **4x4 Stadium**.
+All sixteen initially have five layers zero and altitude4. Whole-map Stadium
+tiles rise **16 ->32**, since DEMOCITY already contains another Stadium.
+Funds fall **$967,006 -> $962,006**, exactly **$5,000**, in November1982,
+outside the annual budget transition. A first offline analysis assertion
+mistakenly expected only16 whole-map tiles; the retained correction accounts
+for the existing16 and independently checks the new16.
+
+Construction opens **Pick a Team and Name It**. Screenshots11..15 retain this
+modal, not a finished rendered building or successful Query. The inherited
+context/Query inputs had no effect behind it. Pressing Done (321,294) with
+blank sport opens the actual error: select a valid sport even without a team
+name (screenshot27). Close OK (317,277), open sport (410,232), choose visible
+**Football** (310,254), then Done (321,294). Leave the team name blank.
+Each revised request passed the actual parser/evaluator fixture before use.
+Withdraw to (550,60), advance40: screenshot30 shows the finished Stadium in
+December1982, with scheduled queue0, physical mouse mask0 and no held keys.
+
+Ordinary right-click/Query Tile then opens the editable name **Stadium**
+(screenshot32), original frame tile87,81. No attendance, team performance or
+recreation statistics are exposed; Rename was not used. Close OK (415,330),
+advance500: January1983's actual Budget (screenshot33) has no separate Stadium
+or Recreation row. Funding was not adjusted; no popularity, service coverage,
+capacity, revenue or causal effects are established. Annual forecast amounts
+are excluded from the construction debit.
+
+Close Budget (461,59), rotate left (110,262), advance500, withdraw and advance40:
+screenshot34 shows March1983; all sixteen stored tiles transform by
+`(x,y)->(127-y,x)`. Rotate right (145,262), advance500, withdraw and advance40:
+screenshot35 shows the restored Stadium in May1983. Both rotations have
+independent physical UP acknowledgments. The acknowledged layer evaluations
+survive in `live.ndjson` and `request17-partial-layer-acks.json`; request17
+did not finish, so there is no invented complete reply. No save/reload occurred.
+
+The launcher received **SIGTERM at01:12:19.859Z**, sender **UNKNOWN**, after
+about188seconds, just after the restored capture/layers and before the next
+Query. The requester stopped on UNKNOWN identity; no further endpoint contact,
+sender hunt, restart, adoption, extension or second original followed. Runtime0,
+both streams EOF; releaseSIGTERM, driver1, actual supervisor wait1 and actual
+outer tool wait1. No leak; all seven original PIDs absent; owned disk TMP removed.
+
+All24 full captures were personally inspected. Production evaluator/canvas/schema,
+complete19-request fixture sequence, eight atomic exactly-once/duplicate checks,
+independent finite UP under parent stall and key input, harmless/fault-first-spawn,
+exception/timeout and awaited setup/mismatch cleanup passed offline, with fixture
+children awaited and absent. Live17claims/16complete replies,23UP,280steps,max32.
+All115loaded helpers,6123input pins and48media match; no input drift. One limitation:
+offline preparation used Node24.18.1, while the absolute original invocation used
+`/usr/bin/node`20.20.2. Absolute launch/runtime identities were persisted, but this
+was not same-engine preflight; the actual Node hash was recorded after closure.
+Exact hashes, source diffs, owned helper patches, recovery and closure receipts
+remain in the run. No guest/resource/time/population writes, cheats, seeded save,
+Python, Wine, SHM, workers, boxes, deployment, media copies or source archives.
