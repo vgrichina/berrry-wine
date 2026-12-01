@@ -11,6 +11,9 @@
 //   on the bench box, not a laptop (--heavy includes them, default skips).
 //   They save with B+ (slide to the first quiet batch): a gameplay route holds
 //   buttons and the hold timer is a wall-clock refusal.
+//   Rows with exact:true never slide (the save must land on `at`); rows with
+//   tree:N also FAIL unless that save held N live child processes (process
+//   trees, docs/snapshot.md).
 //   Rows with gl:true run the WebGL executor through --headless-gl (needs its
 //   native deps and an awake display); --gl includes them.
 'use strict';
@@ -97,6 +100,18 @@ const ROWS = [
     args: ['--headless-gl', '--d3d9-programmable'] },
   { id: 'd3d9-spelunkyhd-webgl', app: 'spelunky_classic_hd', at: 53000, k: 600, heavy: true, gl: true, class: 'D3D9/WebGL',
     args: ['--screen=1024x768', '--tick-ms-per-batch=5', '--stuck-after=0', '--headless-gl'] },
+  // Process trees (docs/snapshot.md "Process trees"): the save lands on a
+  // batch where the child is live, never slides past it. WinBoard + GNUChess
+  // over pipes: at 13050 WinBoard has written the move e2e4 and GNUChess has
+  // not read it (the bytes are in its wire inbox); by 23050 the restored
+  // GNUChess has answered 1...c6. Inno Setup 4.2.7: the loader's
+  // --spawn-processes child (its own C:\ copy) shows Select Setup Language,
+  // a second process's windows on the desktop.
+  { id: 'tree-winboard-pipes', app: 'winboard', at: 13050, k: 10000, heavy: true, exact: true, tree: 1,
+    class: 'process tree (pipes)', args: ['--tick-ms-per-batch=20'],
+    input: ['12000:mousedown:241:410', '12100:mouseup:241:410', '13000:mousedown:241:316', '13100:mouseup:241:316'] },
+  { id: 'tree-inno427-spawn', app: 'inno_setup_427_installer', at: 25000, k: 3000, heavy: true, exact: true, tree: 1,
+    class: 'process tree (spawn)' },
 ];
 
 if (flag('list')) { for (const r of ROWS) console.log(r.id, r.app, r.at, r.k, r.heavy ? 'heavy' : ''); process.exit(0); }
@@ -111,7 +126,7 @@ for (const r of rows) {
   const runArgs = [`--app=${r.app}`, ...(r.args || []), ...(r.input && r.input.length ? [`--input=${r.input.join(',')}`] : [])];
   const t0 = Date.now();
   const p = spawnSync(process.execPath, [path.join(__dirname, 'snapshot-verify.js'), `--out=${dir}`,
-    `--at=${r.at}`, `--k=${r.k}`, '--xlog', ...(r.heavy ? ['--slide'] : []), `--timeout=${arg('timeout', '1800')}`, '--', ...runArgs],
+    `--at=${r.at}`, `--k=${r.k}`, '--xlog', ...(r.heavy && !r.exact ? ['--slide'] : []), `--timeout=${arg('timeout', '1800')}`, '--', ...runArgs],
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
   let v = {};
   try { v = JSON.parse(fs.readFileSync(path.join(dir, 'verdict.json'), 'utf8')); } catch (_) { v = { status: 'ERROR', reason: (p.stderr || p.stdout || '').slice(-400) }; }
@@ -129,6 +144,16 @@ for (const r of rows) {
       const counts = [...log.matchAll(/^\[gps\] .*\breadbacks=(\d+)/gm)].map(m => Number(m[1]));
       if (!counts.length) { row.status = 'FAIL'; row.detail = `${run}: no [gps] stats line (WebGL executor not used)`; break; }
       if (counts.some(n => n > 0)) { row.status = 'FAIL'; row.detail = `${run}: GPU readbacks=${Math.max(...counts)}`; break; }
+    }
+  }
+  if (r.tree && row.status === 'PASS') {
+    let log = '';
+    try { log = fs.readFileSync(path.join(dir, 'A.log'), 'utf8'); } catch (_) {}
+    const m = /^\[snapshot\] saved batch (\d+) .*\b(\d+) child process\(es\)/m.exec(log);
+    const live = m ? Number(m[2]) : 0;
+    if (!m || Number(m[1]) !== r.at || live < r.tree) {
+      row.status = 'FAIL';
+      row.detail = `the save held ${live} live child process(es) at batch ${m ? m[1] : '?'}; the row needs ${r.tree} at ${r.at}`;
     }
   }
   results.push(row);

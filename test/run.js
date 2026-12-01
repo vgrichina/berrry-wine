@@ -3139,6 +3139,8 @@ async function main() {
   ctx.processDesktop = processDesktop;
   ctx.processId = processDesktop.processId;
   processDesktop.registerSnapshot(ctx.snapshot);
+  // A snapshot tree child (lib/snapshot/process-tree.js) polls in lockstep.
+  if (snap.active && snap.tree.isChild) processDesktop.lockstep = true;
   // Guest Workers authenticate their own connection and execute their own
   // callbacks. Never broker a Worker COM callback through this local CPU.
   process.env.WINE_PROCESS_DESKTOP = JSON.stringify(processDesktop.endpoint);
@@ -4498,21 +4500,42 @@ async function main() {
         for(let i=args.length-1;i>=0;i--)if(args[i].startsWith('--native-child-envelope='))args.splice(i,1);
         args.push('--native-child-envelope='+JSON.stringify(observation));
       }
+      return forkVfsChild({ args, inMemory, token, snapshot, memoryImage, guestExe, cwd, cmd, memoryBase,
+        before, outDir, regOut, completion, tmp, removeTemporary, observation }, null);
+    } catch (e) {
+      removeTemporary();
+      throw e;
+    }
+  };
+  // The fork and wiring of a --spawn-processes child: CreateProcess above,
+  // or a snapshot load re-forking a saved one (resume = { desc, loadFile },
+  // its files already back in s.tmp). In a snapshot session it is a tree
+  // child (lib/snapshot/process-tree.js), as forkPipeChild says.
+  const forkVfsChild = (s, resume) => {
+    const { args, inMemory, token, snapshot, memoryImage, guestExe, cwd, cmd, memoryBase,
+      before, outDir, regOut, completion, tmp, removeTemporary, observation } = s;
+    const vfs = ctx.vfs, storage = require('../lib/storage');
+    const tree = snap.active ? snap.tree : null;
+    const env = processDesktop.environment(ThreadManager.namedEventEnvironment());
+    const claim = tree ? (resume ? resume.desc.claim : processDesktop.reserve()) : null;
+    if (claim) { env.WINE_PROCESS_DESKTOP_CLAIM = String(claim); processDesktop.lockstep = true; }
+    {
       const { fork } = require('child_process');
-      const child = fork(__filename, args, { serialization: inMemory ? 'advanced' : 'json',
-        stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: processDesktop.environment(ThreadManager.namedEventEnvironment()) });
+      const child = fork(__filename, tree ? [...args, ...snap.treeChildArgs(),
+        ...(tmp ? [`--snapshot-tree-root=${tmp}`] : []), ...(resume ? [`--snapshot-load=${resume.loadFile}`] : [])] : args,
+      { serialization: inMemory ? 'advanced' : 'json', stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env });
       const memoryOutput = inMemory ? memoryChild.receive(child, token, 'completion', (MAX_SECONDS || 600) * 1000 + 60000) : null;
       let memorySendError = null;
       if (inMemory) {
         memoryChild.send(child, token, 'launch', { snapshot, image: memoryImage, guestExe, cwd, command: cmd })
           .catch(error => { memorySendError = error; child.kill(); });
       }
-      const pid = nextChildPid();
+      const pid = resume ? resume.desc.pid : nextChildPid();
       childObservation.forked(child,observation,pid);
       relayChild(child, `[child ${pid.toString(16)} ${path.win32.basename(guestExe)}]`);
       pipeChildren.push(child);
       pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
-      const rec = { child, ready: false, exited: false, exitCode: 259 };
+      const rec = { child, ready: !!(resume && resume.desc.ready), exited: false, exitCode: 259 };
       // Optional run observability records real OS-child waits, not a signal
       // request or a guest ExitProcess message. It also covers grandchildren.
       const waitDirectory = process.env.WINE_COM_PROTOCOL_DIR;
@@ -4539,7 +4562,7 @@ async function main() {
       child.stderr.once('end', () => { childWait.stderrEOF = true; saveChildWait(); });
       saveChildWait();
       livePipeChildren.add(rec);
-      pipeChildByPid.set(pid, rec);
+      if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
       let guestCode = null;
       child.on('message', msg => {
         if (msg && msg.t === 'process-input-ready') rec.ready = true;
@@ -4572,12 +4595,17 @@ async function main() {
         rec.exited = true;
         livePipeChildren.delete(rec);
       });
-      if (pipeChildren.length === 1) process.on('exit', () => { for (const c of pipeChildren) c.kill(); });
-      console.log(`[spawn] CreateProcess "${cmd}" -> ${guestExe} (pid ${pid.toString(16)}, cwd ${cwd})`);
+      armChildKill();
+      // A saved child needs its boot inputs back: the exported C:\ and
+      // registry under tmp, or a memory child's launch payload.
+      if (tree) tree.adopt(child, pid.toString(16), () => ({
+        desc: { kind: 'vfs', tag: pid.toString(16), pid, args, inMemory, token, guestExe, cwd, cmd, tmp,
+          open: pipeChildByPid.has(pid), ready: rec.ready,
+          before: before ? [...before] : null, claim },
+        files: inMemory ? [['launch.v8', require('v8').serialize({ snapshot, image: memoryImage })]] : tmp,
+      }), resume && resume.loadFile);
+      if (!resume) console.log(`[spawn] CreateProcess "${cmd}" -> ${guestExe} (pid ${pid.toString(16)}, cwd ${cwd})`);
       return pid;
-    } catch (e) {
-      removeTemporary();
-      throw e;
     }
   };
   h.process_spawn = (cmdWa, dirWa, childIp, specWa, count, forceSpawn, showCmd) => {
@@ -4626,8 +4654,22 @@ async function main() {
       ...PIPE_CHILD_ARGS,
       ...startupShowArgs(showCmd),
     ];
+    const pid = forkPipeChild(args, ip, ipText, hostExe, null);
+    console.log(`[pipe] CreateProcess "${cmd}" -> ${hostExe} at ${ipText}, std ${spec.join(' ')}`);
+    return pid;
+  };
+  // The fork and wiring of a pipe child: CreateProcess above, or a snapshot
+  // load re-forking a saved one (resume = { desc, loadFile }). In a snapshot
+  // session the child is a tree child (lib/snapshot/process-tree.js): it runs
+  // in lockstep with this process and is saved and restored with it.
+  const forkPipeChild = (args, ip, ipText, hostExe, resume) => {
+    const tree = snap.active ? snap.tree : null;
+    const env = processDesktop.environment(ThreadManager.namedEventEnvironment());
+    const claim = tree ? (resume ? resume.desc.claim : processDesktop.reserve()) : null;
+    if (claim) { env.WINE_PROCESS_DESKTOP_CLAIM = String(claim); processDesktop.lockstep = true; }
     const { fork } = require('child_process');
-    const child = fork(__filename, args, { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: processDesktop.environment(ThreadManager.namedEventEnvironment()) });
+    const child = fork(__filename, tree ? [...args, ...snap.treeChildArgs(),
+      ...(resume ? [`--snapshot-load=${resume.loadFile}`] : [])] : args, { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env });
     const tag = `[child ${ipText} ${hostExe}]`;
     for (const stream of [child.stdout, child.stderr]) {
       let pending = '';
@@ -4638,20 +4680,14 @@ async function main() {
         for (const line of lines) console.log(`${tag} ${line}`);
       });
     }
-    if (!ctx.vlanWire) {
-      ctx.vlanWire = new ParentHub();
-      if (TRACE_NET) {
-        const { describeFrame } = require('../lib/vlan-wire');
-        ctx.vlanWire.onDeliver = bytes => console.log(`[net] .. arrived ${describeFrame(bytes)}`);
-      }
-    }
+    ensureParentHub();
     ctx.vlanWire.addChild(child, ip);
     pipeChildren.push(child);
     pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
-    const pid = (0x4000 + pipeChildren.length * 4) & 0xFFFF;
+    const pid = resume ? resume.desc.pid : (0x4000 + pipeChildren.length * 4) & 0xFFFF;
     const rec = { child, exited: false, exitCode: 259 };
     livePipeChildren.add(rec);
-    pipeChildByPid.set(pid, rec);
+    if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
     let guestCode = null;
     child.on('message', msg => {
       if (msg && msg.t === 'child-exit') guestCode = msg.code >>> 0;
@@ -4664,10 +4700,81 @@ async function main() {
       rec.exited = true;
       livePipeChildren.delete(rec);
     });
-    if (pipeChildren.length === 1) process.on('exit', () => { for (const c of pipeChildren) c.kill(); });
-    console.log(`[pipe] CreateProcess "${cmd}" -> ${hostExe} at ${ipText}, std ${spec.join(' ')}`);
+    armChildKill();
+    if (tree) tree.adopt(child, pid.toString(16), () => ({ files: null,
+      desc: { kind: 'pipe', tag: pid.toString(16), pid, ip, ipText, hostExe, args, claim, open: pipeChildByPid.has(pid) } }),
+      resume && resume.loadFile);
     return pid;
   };
+  // The ParentHub this process is for its pipe children (not a room: the
+  // snapshot `net` part saves through it, lib/snapshot/run-wiring.js).
+  const ensureParentHub = () => {
+    if (ctx.vlanWire) return;
+    const { ParentHub } = require('../lib/vlan-wire');
+    ctx.vlanWire = new ParentHub();
+    ctx.vlanWire.treeInternal = true;
+    if (TRACE_NET) {
+      const { describeFrame } = require('../lib/vlan-wire');
+      ctx.vlanWire.onDeliver = bytes => console.log(`[net] .. arrived ${describeFrame(bytes)}`);
+    }
+  };
+  let childKillArmed = false;
+  const armChildKill = () => {
+    if (childKillArmed) return;
+    childKillArmed = true;
+    process.on('exit', () => { for (const c of pipeChildren) c.kill(); });
+  };
+  // Snapshot sessions: this process's side of its process tree
+  // (lib/snapshot/process-tree.js, docs/snapshot.md "Process trees"). Part
+  // `process-tree` holds what a live child's descriptor does not: exited
+  // children (their exit codes stay readable while a handle is open), the
+  // pid counter, and frames on the tree's own wire that the guest has not
+  // read yet (a ParentHub, or a pipe child's ProcessWire). Live children are
+  // re-forked after the parts are restored.
+  if (snap.active) {
+    const { ParentHub } = require('../lib/vlan-wire');
+    const codec = require('../lib/snapshot/codec');
+    const state = () => ({ count: pipeChildren.length, live: livePipeChildren.size, startupNotified,
+      exited: [...pipeChildByPid].filter(([, r]) => r.exited).map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0]),
+      hub: ctx.vlanWire instanceof ParentHub,
+      inbox: ctx.vlanWire && ctx.vlanWire.treeInternal ? ctx.vlanWire.inbox : null });
+    ctx.snapshot.register({
+      id: 'process-tree', version: 1, owner: 'test/run.js',
+      save: () => codec.encode(state()),
+      digest: () => codec.digest(state()),
+      restore: ({ json, blobs }) => {
+        const s = codec.decode(json, blobs);
+        for (let i = s.live; i < s.count; i++) pipeChildren.push({ kill: () => false, exitedBeforeLoad: true });
+        for (const [pid, exitCode, ready] of s.exited) {
+          pipeChildByPid.set(pid, { child: { kill: () => false }, exited: true, exitCode, ready: !!ready });
+        }
+        startupNotified = s.startupNotified;
+        if (s.hub) ensureParentHub();
+        if (s.inbox) { ctx.vlanWire.inbox.length = 0; ctx.vlanWire.inbox.push(...s.inbox); }
+      },
+    });
+    snap.tree.setRespawn((desc, loadFile, filesDir) => {
+      const resume = { desc, loadFile };
+      if (desc.kind === 'pipe') return forkPipeChild(desc.args, desc.ip, desc.ipText, desc.hostExe, resume);
+      const tmp = desc.inMemory ? null : filesDir;
+      const rewrite = v => tmp ? String(v).split(desc.tmp).join(tmp) : v;
+      let launch = null;
+      if (desc.inMemory) {
+        launch = require('v8').deserialize(fs.readFileSync(path.join(filesDir, 'launch.v8')));
+        fs.rmSync(filesDir, { recursive: true, force: true });
+      }
+      return forkVfsChild({
+        args: desc.args.map(rewrite), inMemory: desc.inMemory, token: desc.token,
+        snapshot: launch && launch.snapshot, memoryImage: launch && Buffer.from(launch.image),
+        guestExe: desc.guestExe, cwd: desc.cwd, cmd: desc.cmd,
+        memoryBase: launch && memoryChild.baseline(launch.snapshot),
+        before: desc.before && new Map(desc.before.map(([g, o]) => [g, rewrite(o)])),
+        outDir: tmp && path.join(tmp, 'out'), regOut: tmp && path.join(tmp, 'reg-out.json'),
+        completion: tmp && path.join(tmp, 'complete.json'), tmp,
+        removeTemporary: () => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); }, observation: null,
+      }, resume);
+    });
+  }
 
   // --- Override set_dlg_item_text to log ---
   h.set_dlg_item_text = (hwnd, ctrlId, textPtr) => {
@@ -5711,6 +5818,8 @@ async function main() {
     // The parent queues this child's frames until now: its std handles exist
     // to receive them.
     if (process.send) process.send({ t: 'child-ready' });
+    // This wire is the pipe to the parent, not a room (snapshot part `net`).
+    if (ctx.vlanWire) ctx.vlanWire.treeInternal = true;
   }
   // A frame that reaches this process but that no guest ever peeks is
   // indistinguishable, in the send/peek trace alone, from one that was never
@@ -6182,6 +6291,7 @@ async function main() {
   // that started it.
   threadManager.processCtl = (op, pid, arg) => (ctx.processCtl ? ctx.processCtl(op, pid, arg) : -1);
   threadManager.registerSnapshot(ctx.snapshot);
+  if (snap.active) threadManager.snapshotTree = snap.tree;
   if (d3dimExecutionOwner) threadManager.isExternallyParked = tid => d3dimExecutionOwner.isParked(tid);
   ctx.closeSyncHandle = handle => threadManager.closeSyncHandle(handle);
 
@@ -13927,7 +14037,9 @@ if (VERBOSE) {
 
 main().catch(async e => {
   memoryInput?.dispose();
-  if (CHILD_MEMORY && process.connected) process.disconnect();
+  // A forked child's IPC channel keeps node alive: hang up, so the parent
+  // sees it exit (a snapshot tree parent waits on it otherwise).
+  if ((CHILD_MEMORY || VLAN_WIRE || SPAWNED_CHILD) && process.connected) process.disconnect();
   childObservation?.fail('runner error: '+e.message);
   recordNativeExit.cancel('runner error');
   process.exitCode = process.exitCode || 1;

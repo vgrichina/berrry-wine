@@ -77,8 +77,8 @@ const A = run('A', [`--snapshot-save=${at}${slide}:${snapFile}`,
   `--snapshot-verify-at=${at + k}:${path.join(out, 'A.json')}`, ...pngArgs('A'), ...xlog('A')]);
 verdict.runs.A = { status: A.status, ms: A.ms };
 const refused = /\[snapshot\] refused at batch (\d+): (.*)/.exec(A.text) ||
-  /\[snapshot\] batch \d+ not quiet \((.*)\); sliding/.exec(A.text) && !fs.existsSync(snapFile) &&
-  [null, null, /\[snapshot\] batch \d+ not quiet \((.*)\); sliding/.exec(A.text)[1]];
+  /^\[snapshot\] batch \d+ not quiet \((.*)\); sliding/m.exec(A.text) && !fs.existsSync(snapFile) &&
+  [null, null, /^\[snapshot\] batch \d+ not quiet \((.*)\); sliding/m.exec(A.text)[1]];
 // A compare point (N+k) that is not quiet refuses too, after a good save.
 if (refused && (!fs.existsSync(snapFile) || / \(VERIFY compare point\)/.test(A.text))) finish('REFUSE', { reason: refused[2] });
 if (!fs.existsSync(snapFile)) {
@@ -86,7 +86,7 @@ if (!fs.existsSync(snapFile)) {
   finish('ERROR', { reason: `run A saved nothing (exit ${A.status}${A.signal ? ' ' + A.signal : ''})` +
     (err ? ': ' + err[0] : '') + `; log ${A.log}` });
 }
-const savedAt = +/\[snapshot\] saved batch (\d+)/.exec(A.text)[1];
+const savedAt = +/^\[snapshot\] saved batch (\d+)/m.exec(A.text)[1];
 verdict.savedAt = savedAt;
 if (!fs.existsSync(path.join(out, 'A.json')))
   finish('ERROR', { reason: `run A never reached batch ${at + k}; log ${A.log}` });

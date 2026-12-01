@@ -319,6 +319,8 @@
   "lib/process-boot.js#known": "unclassified",
   "lib/process-boot.js#queued": "unclassified",
   "lib/process-boot.js#seen": "unclassified",
+  "lib/process-desktop.js#byId": "transient",
+  "lib/process-desktop.js#bySerial": "transient",
   "lib/process-desktop.js#contexts": "desktop",
   "lib/process-desktop.js#next": "desktop",
   "lib/process-desktop.js#pending": "desktop",

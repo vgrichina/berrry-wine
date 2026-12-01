@@ -107,7 +107,9 @@ and the save refuses (or slides, with `B+`).
 | named-events | named event authority (`[handle, name, manual, signaled, refs]` through a read-only `peek`) |
 | storage | registry/INI store, registry handles, COM class registrations |
 | vfs | a diff against the boot baseline: handles (as `{file: path}` tokens), counters, written files |
-| desktop | process desktop session |
+| desktop | the desktop namespace (owner): every process's session by serial, its published rows and order stamps, queued cross-process posts and activations, the foreground; a child: its own client state |
+| process-tree | this process's side of its process tree: exited children and their exit codes, the child count, unread frames on the tree's own pipe wire |
+| tree (TREE, TFIL chunks) | each live child process's own whole snapshot, the descriptor that re-forks it (META.tree) and the files it boots from |
 | gdi | surface bindings and region presentations (rebuilt through `gdi_set_region_bands`) |
 | renderer | windows, z-order, titles, menus, cursors, presentation state |
 | dx-present | the DirectDraw fallback presenter: polled slots, last-presented signature per slot (hashed from guest memory), explicit-primary pin, allocation generations |
@@ -115,7 +117,7 @@ and the save refuses (or slides, with `B+`).
 | audio | shared audio state, voices, MCI and MIDI state (the headless audio clock is the guest clock) |
 | gps | GPU stream executors and bridge stats, for Glide, D3D IM, GL and D3D9: software executor tables (their data is already in wasm memory); a WebGL executor as a journal (see below) |
 | workers | under `--threads`, one SNAP per guest-thread Worker plus its descriptor (see below) |
-| net | socket event records |
+| net | socket event records (refuses only a wire to a real room) |
 
 ## Refusals
 
@@ -129,15 +131,93 @@ the run ends reports the last reason.
 | cross-thread SendMessage continuation in flight; thread spawn pending | the same, on the thread side |
 | a Worker thread is starting, retiring, in a cross-thread send or wait, or holds a wave/MIDI registration, D3D command port, COM interface, pending DLL lookup or writer session | live JS or GPU state in the Worker |
 | a named-event wait is pending, or the event is shared with another process | the waiter or the peer is outside the snapshot |
-| child process live; other processes on the desktop; cross-process COM or messages | a process tree is out of scope |
+| cross-process COM live | OXIDs/IPIDs are random and live in two processes' memory; child processes, desktop peers, cross-process messages and shared named events are saved (see Process trees) |
 | render-Worker GPU route; GPU stream dump tee | a live Worker or file |
 | a live AudioContext; DirectSound notify pump; an MCI wall timer | browser audio nodes and wall timers. Headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump) and hold no timer |
 | a parked lazy file read (IO_WAIT); a resumable read; a directory change notification | an async host read |
-| virtual LAN wire attached | the room peers are outside the snapshot |
+| virtual LAN wire attached (a room, not a child's pipe) | the room peers are outside the snapshot |
 | `--real-ticks` | the clock is wall time |
 | guarded input ticket pending | it has a wall deadline |
 | `--control` session | snapshot through `--snapshot-save` only |
 | DrawAnimatedRects animation; a GPU frame layer no GPU stream bridge owns | a wall-clock animation; GPU-resident pixels with no journal behind them. A bridge-owned layer is rebuilt by the gps part, a software DirectDraw frame layer is saved as pixels, and a button/hover hold is guest-clock data (a headless host arms no wake timer for it) |
+
+## Process trees
+
+A guest `CreateProcess` under `test/run.js` forks a real child emulator:
+a pipe child (redirected std handles; its bytes ride the virtual LAN wire to
+a `ParentHub` in the parent, which is not a room) or a `--spawn-processes`
+child (a copy of C:\ and the registry in a temp dir, merged back at its
+exit). Without a snapshot flag children run free on the wall clock, as
+before. In a snapshot session (`lib/snapshot/process-tree.js`) each child
+is forked with `--snapshot-tree-child=MODE`, which makes it a session too,
+and the tree runs in **lockstep**: a child parks at its loop top until its
+parent says `step`, runs one batch and parks again. A parent steps its live
+children one at a time, in spawn order, at the top of each of its own
+batches, after its own save or verify. Every pipe byte, desktop row and exit
+then lands at the same batch in every run, and at a parent's loop top the
+whole tree is parked, which is the save point. The IPC messages ride the
+fork channel the wire frames use, so a frame sent before `step` is in the
+child's inbox when it runs.
+
+- **save**: the parent asks each live child to save itself to a temp file
+  (a child saves its own subtree the same way, recursively). The bytes are a
+  TREE chunk per child (id = guest pid), the descriptor that re-forks it is
+  in META.tree, and the files it boots from (a `--spawn-processes` child's
+  exported C:\ and registry, or a memory child's launch payload) are a TFIL
+  chunk. Part `process-tree` holds what no live child carries: exited
+  children with their exit codes, the child count, and frames on the tree's
+  pipe wire the guest has not read yet.
+- **load**: after memory, globals and parts, each child is re-forked from its
+  descriptor with `--snapshot-load=<its TREE chunk>`; it boots and restores
+  over its own boot. A re-forked child that dies before its first loop top
+  fails the load.
+- **verify**: each child's VERIFY report (memory hash, crossings, part
+  digests, its own children's) is folded into its parent's as part `tree`.
+  A tree child's META has no `savedAt`, so `save(load(S)) == S` holds for
+  the nested bytes too.
+- **fingerprint**: a child's temp root (`--snapshot-tree-root=DIR`) is
+  normalized to `<tree-root>`, so a re-forked child in a new temp dir
+  matches its saved fingerprint.
+
+**The desktop.** The root of a tree owns the desktop authority. In a tree the
+parent reserves a session for each child before forking it (authority op
+`reserve`) and the child claims it (`WINE_PROCESS_DESKTOP_CLAIM`), so a
+child's process id and HWND range follow spawn order, not the order its
+hello reaches the authority. Session ids are `session-<serial>`, not random.
+The owner's part `desktop` saves the whole namespace: every live session
+by serial with its rows and order stamps, its queued cross-process posts and
+activations, the serial and order counters and the foreground. Restore
+recreates the other sessions unbound, and each re-forked child claims its
+own back and reads what it had not read. A child's part keeps only its client
+state. In a tree, desktop clients publish and poll every batch, since the
+change signals arrive on another thread at wall-clock times.
+
+**Named events** shared inside a tree are saved: the per-process "also held
+by another process" refusal does not apply to a tree member, and a child
+restored after its parent opens the event its parent recreated.
+
+Still refused: cross-process COM (random OXIDs and IPIDs in guest memory),
+a wire to a real room, `--real-ticks`.
+
+`test/test-snapshot-process-tree.js` (unit tier) drives the lockstep
+protocol against a forked child (step, save, verify, arm, re-fork on load, a
+child that dies before restoring, release), the TFIL file trees and the
+fingerprint normalization, and the desktop authority (reserve and claim,
+whole-namespace save, restore into a fresh authority, an unread
+cross-process post read by the re-forked child).
+
+Corpus rows (`tools/snapshot-corpus.js`, `exact: true` so the save never
+slides off the batch, `tree: 1` so the row FAILs unless that save held a
+live child), laptop, 2026-12-01, both PASS:
+
+| row | save@ | +k | time | what is live at the save |
+|---|---:|---:|---|---|
+| tree-winboard-pipes | 13050 | 10000 | 35s | GNUChess on pipes: WinBoard has written e2e4, the bytes sit unread in the child's wire inbox; the restored GNUChess answers 1...c6 |
+| tree-inno427-spawn | 25000 | 3000 | 15s | Inno Setup 4.2.7's `--spawn-processes` child with its own C:\ copy (TFIL, 7.8 MB snapshot) showing Select Setup Language: a second session on the desktop |
+
+The Inno row's end PNG is the root loader's empty desktop (the dialog is
+the child's); the child's end state is compared through part `tree` (its
+memory hash, crossings and part digests).
 
 ## GPU executors: the journal (S10)
 
