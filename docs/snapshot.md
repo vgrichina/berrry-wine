@@ -125,10 +125,10 @@ the run ends reports the last reason.
 | reason | why it is not data |
 |---|---|
 | main yield 3/4/5 (COM DLL, help, LoadLibrary load) | a host fetch in flight (main yields 10/17, a cross-thread send, are data: see Cross-thread SendMessage) |
-| a DLL lookup in flight inside a cross-thread send callback | a host fetch in flight |
-| a cross-thread SendMessage step that did not reach its park point within the settle bound | the drive loop is still inside one Worker command |
+| a DLL lookup/load or read fill inside a cross-thread send callback, or a send step, not finished within the 10 s settle bound | safety net: both are settled first (see Cross-thread SendMessage) |
+| a cross-thread send callback in a network wait (yield 8) | **not hermetic** |
 | a cross-process send or a process-send root wait | the process tree's |
-| a Worker thread has a DLL lookup in flight | a host fetch in flight. A spawning, starting or retiring Worker, a command reply in flight and a cooperative read fill (`t.ioFill`) are settled at the save point; open cross-thread send frames, wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
+| a Worker DLL lookup still in flight after settle | safety net: a Worker's lookup runs inside a command, and settle waits for command replies. A spawning, starting or retiring Worker, a command reply in flight and a cooperative read fill (`t.ioFill`) are settled at the save point; open cross-thread send frames, wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
 | a Worker COM operation pending; a Worker COM runtime holding an owned proxy, export, local-server registration or automation object, or registered on the shared process desktop | cross-process COM: the process tree's (snapref-procs) |
 | a Worker draw observer or native user-causal observer armed; a Worker writer observation session enrolled | **wall-clock deadline: not hermetic** (each expires, or admits, by `performance.now`) |
 | a Worker D3D command port or synchronous Flip observation | browser stage D (the browser's render Worker) |
@@ -257,7 +257,11 @@ re-enters the step function.
   send is `thread.sendRoot` (`{request, toMain, sliceSize, child}`) in the
   'threads' part. Settle sets `_sendPark`; each drive loop stops at
   `_sendParkPoint` between steps; quiesce accepts the parked records; the
-  registry's `release` (after the save attempt) lets them run on. The Worker
+  registry's `release` (after the save attempt) lets them run on. A loop
+  whose callback is inside a DLL lookup, its DllMain and publication, or a
+  read fill (yield 3/5/12: local VFS/provider data) does not park until that
+  is finished (`_sendCallbackBusy`), so no loader transaction is ever part
+  of the saved state (`test/test-snapshot-send-dll-lookup.js`). The Worker
   descriptor carries `sendDrivers`, `threadSendDepth`,
   `threadSendWaitResults` (without promises) and `nextThreadSendFrameToken`
   (a restored host would otherwise re-issue tokens the Worker has seen); the
