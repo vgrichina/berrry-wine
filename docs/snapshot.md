@@ -13,6 +13,7 @@ use snapshots and what they cover today.
 |---|---|
 | `--snapshot-save=B:PATH[,B2:PATH2]` | save at the top of batch B |
 | `--snapshot-save=B+:PATH` | save at the first quiet batch at or after B (a refusal slides) |
+| `--snapshot-save=B+N:PATH` | the same, but slide at most N batches: past B+N the run stops with the last refusal reason instead of running on unsaved |
 | `--snapshot-save-exit` | stop after the last save |
 | `--snapshot-load=PATH` | boot, restore at the loop top, continue at the saved batch |
 | `--snapshot-verify-at=M:OUT.json` | at the top of batch M, write the memory hash, the import-crossing digest and per-part digests, then stop |
