@@ -76,6 +76,18 @@ const ROWS = [
   // Live guest-thread Workers, adopted one SNAP each (S8). --threads-serial:
   // parallel Workers interleave by wall clock, so only a serial schedule
   // replays the same way twice.
+  // A fixture, not an app (test/helpers/xthread-send-pe.js): main's SendMessage
+  // to thread B's window is parked at batch 10 inside B's WndProc on a
+  // vertical blank, before B's nested send back to main; the restored run
+  // makes that nested send from the saved 'thread-sends' record.
+  { id: 'threads-xthread-send', app: 'xthread-send', exe: 'test/binaries/snapshot/xthread-send.exe', at: 10, k: 30,
+    args: ['--stuck-after=0'], class: 'threads' },
+  // The same sends between two guest-thread Workers (sender thread C, receiver
+  // B, nested send back to C). On a serial schedule the send drive loop ends
+  // inside the batch; the parked-frame case is test-snapshot-send-driver.js.
+  { id: 'threads-xthread-send-workers', app: 'xthread-send-workers',
+    exe: 'test/binaries/snapshot/xthread-send-workers.exe', at: 10, k: 30, class: 'threads',
+    args: ['--threads', '--threads-serial', '--stuck-after=0'] },
   { id: 'threads-winamp', app: 'winamp_mod', at: 60, k: 40, args: ['--threads', '--threads-serial'], class: 'threads' },
   // Saved while a guest-thread Worker retires (its thread exited at batch 2,
   // Node's terminate() is still settling through batch 14 by wall clock):
@@ -123,7 +135,7 @@ fs.mkdirSync(out, { recursive: true });
 const results = [];
 for (const r of rows) {
   const dir = path.join(out, r.id);
-  const runArgs = [`--app=${r.app}`, ...(r.args || []), ...(r.input && r.input.length ? [`--input=${r.input.join(',')}`] : [])];
+  const runArgs = [r.exe ? `--exe=${r.exe}` : `--app=${r.app}`, ...(r.args || []), ...(r.input && r.input.length ? [`--input=${r.input.join(',')}`] : [])];
   const t0 = Date.now();
   const p = spawnSync(process.execPath, [path.join(__dirname, 'snapshot-verify.js'), `--out=${dir}`,
     `--at=${r.at}`, `--k=${r.k}`, '--xlog', ...(r.heavy ? ['--slide'] : []), `--timeout=${arg('timeout', '1800')}`, '--', ...runArgs],
