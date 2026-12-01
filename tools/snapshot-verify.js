@@ -11,7 +11,8 @@
 //   PASS iff  memory hash, import-crossing digest + count, every part digest
 //             and the end PNG of A and C are equal, and the round trip holds.
 //   A refusal at N ("[snapshot] refused ...") is reported as REFUSE with the
-//   part and reason; --slide makes the save B+ (first quiet batch >= N).
+//   part and reason; --slide makes the save B+ (first quiet batch >= N);
+//   --slide=M slides at most M batches (B+M).
 //   Writes DIR/verdict.json; exit 0 pass, 1 fail, 2 refuse, 3 error.
 'use strict';
 const fs = require('fs');
@@ -35,7 +36,7 @@ const at = +opt('at', 'NaN');
 const k = +opt('k', '20');
 const timeoutS = +opt('timeout', '300');
 if (!out || !Number.isInteger(at) || !Number.isInteger(k) || k <= 0) {
-  console.error('usage: snapshot-verify.js --out=DIR --at=N [--k=K] [--slide] [--no-png] -- <run.js args>');
+  console.error('usage: snapshot-verify.js --out=DIR --at=N [--k=K] [--slide[=M]] [--no-png] -- <run.js args>');
   process.exit(3);
 }
 fs.mkdirSync(out, { recursive: true });
@@ -71,7 +72,8 @@ const finish = (status, detail) => {
 };
 
 // A
-const A = run('A', [`--snapshot-save=${at}${flag('slide') ? '+' : ''}:${snapFile}`,
+const slide = flag('slide') ? '+' : opt('slide', null) !== null ? `+${opt('slide')}` : '';
+const A = run('A', [`--snapshot-save=${at}${slide}:${snapFile}`,
   `--snapshot-verify-at=${at + k}:${path.join(out, 'A.json')}`, ...pngArgs('A'), ...xlog('A')]);
 verdict.runs.A = { status: A.status, ms: A.ms };
 const refused = /\[snapshot\] refused at batch (\d+): (.*)/.exec(A.text) ||

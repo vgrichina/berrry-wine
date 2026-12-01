@@ -171,6 +171,7 @@ Open `index.html`, select an app and click Launch; CLI: `node test/run.js --app=
 
 - `--quiet-api`: suppress unconditional API lines; explicit tracing remains available.
 - `--max-seconds=N`: bound wall time; `--max-batches=N` bounds batches.
+- `--snapshot-save=B+N:F.wasnap --snapshot-save-exit` (first quiet batch in B..B+N, else stop with the reason) once, then `--snapshot-load=F.wasnap`: resume a long route (menus, loading, a level) in seconds instead of replaying it every run; `tools/snapshot-verify.js` proves a save restores exactly. Refusals and limits: [docs/snapshot.md](docs/snapshot.md).
 - `--batch-size=N`: block budget; raise it before diagnosing frozen timed animation.
 - `--tick-ms-per-batch=N`: headless guest clock; calendar and zone default to pinned date / UTC.
 - `--trace-api[=Names]`, `--trace-from=N --trace-to=N`: bounded API investigation.
@@ -189,6 +190,7 @@ Open `index.html`, select an app and click Launch; CLI: `node test/run.js --app=
 
 - [CLI run instructions](docs/cli-run.md): manifests, clocks, calendar/time zone, block budgets, threads and child processes.
 - [Tracing](docs/tracing.md): full flag table and how to extend runtime categories.
+- [Snapshots](docs/snapshot.md): save/load/verify a CLI run (all GPU APIs, threads with `--threads-serial`), refusals, corpus.
 - [Browser performance and iPhone diagnostics](docs/browser-perf.md): HUD metrics, streaming, evidence limits and real-device tools.
 - [Source Parts](docs/source-parts.md): WAT include-order table.
 - [JS libraries and rendering surfaces](docs/js-libraries.md): library table and required single back-canvas routing.
