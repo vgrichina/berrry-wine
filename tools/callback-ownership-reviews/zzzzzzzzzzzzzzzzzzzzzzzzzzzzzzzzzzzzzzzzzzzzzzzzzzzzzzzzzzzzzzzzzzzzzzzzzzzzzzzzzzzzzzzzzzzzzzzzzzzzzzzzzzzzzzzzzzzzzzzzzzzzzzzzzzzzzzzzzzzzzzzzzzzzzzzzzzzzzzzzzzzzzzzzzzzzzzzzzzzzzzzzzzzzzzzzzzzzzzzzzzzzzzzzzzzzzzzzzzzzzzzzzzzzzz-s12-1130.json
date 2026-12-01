@@ -32,8 +32,8 @@
     {
       "file": "src/13-exports.wat",
       "name": "$run",
-      "baseSHA256": "93148cf96007e6c23072e9447aa907a83e59c193673feb298a4e39a3447a489e",
-      "sha256": "e7f61ccaafc46e15d3f9883c36fb406f02aee45f1385719391168531cdf64508",
+      "baseSHA256": "15bb16bcb6c8428e2e34603573ecd3312aa6f1954cb4c26f013ef77713248258",
+      "sha256": "58827c688ae72b412d0bccf65fe2e4f3445d2174a0ff5bf5d96ce17dfd3425ff",
       "reason": "Review 20261130 S12 help state (fix/s12-help-state): no callback lifetime change. The help globals these functions read moved into $HELP_STATE (tools/state-moves/help.json); fields only the help-session thread touches are plain loads/stores. $run now tests $help_macro_frames/$help_vfs_phase before calling the two resume checks (each returned at once on a zero phase), so continuations keep the same owner and resume points."
     }
   ]
