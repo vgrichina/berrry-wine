@@ -508,6 +508,7 @@
   "test/run.js#_audioOutFd": "unclassified",
   "test/run.js#_controlText": "unclassified",
   "test/run.js#_memory": "unclassified",
+  "test/run.js#advanceGuestTime": "wiring",
   "test/run.js#apiByName": "unclassified",
   "test/run.js#apiNameCache": "unclassified",
   "test/run.js#appFileByName": "unclassified",
