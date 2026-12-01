@@ -33,8 +33,50 @@ its palette assertion is specific to that demo and scene.
 The regression also right-clicks to open the inventory chest, closes it,
 then holds the left button over the small pirate to open the verb coin.
 Both captures were visually inspected. Region-specific brown chest and
-gold coin pixel thresholds assert those controls appeared; selecting a
-verb and completing the demo's puzzle remain unverified.
+gold coin pixel thresholds assert those controls appeared. The separate
+2026-12-01 run below verifies ordinary mouth-verb selection and a durable
+conversation branch; completing the demo's puzzle remains unverified.
+
+### Ordinary verb selection and conversation (2026-12-01)
+
+Evidence: `scratch/runs/20261201-comi-verb-puzzle-consequence/`. One fresh
+registered original ran with the accepted prebuilt module SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`
+(published provenance `6a22dc4d449`, current source **diverges**), `--no-build`,
+`--no-threads`, fixed 512 MiB, 100000-block batches and 200 ms ticks. No
+current-module execution or build was performed. The legacy gameplay test
+was read for its route, not executed.
+
+After Escape and the floor click, holding left at `(275,300)` displayed
+the actual label **Small Pirate** and hand, eye and mouth icons. Capture
+`06-actual-coin.png` was inspected before selecting an icon. A second
+ordinary held-left gesture from `(275,300)` to the observed mouth icon at
+`(310,268)`, followed by independent physical release, opened conversation.
+At batch 433, `10-mouth-idle.png` shows six dialogue choices, including
+“I'm Guybrush Threepwood, who are you?” This is new interaction evidence
+beyond walking, inventory opening or the coin itself.
+
+Selecting that visible first line at `(200,356)` removed the choice list
+and began the exchange. After idle, batch 657's `13-dialogue-return.png`
+shows a changed branch offering “You sound pretty tough.” and questions
+about a fake beard, hook, eyepatch and borrowing the gun. At batch 689,
+`14-dialogue-durable.png` is byte-identical after another 32 idle batches;
+physical buttons are up and keys released. This proves an ordinary verb
+selection and a durable dialogue-state change. Spoken response wording,
+item pickup, inventory changes, puzzle completion and scene transition
+were not established.
+
+The scratch caller reuses the corrected expiry-safe caller and unchanged
+dependencies, with a separately tested game-specific mid-hold capture
+option. The COMI startup and input plans passed production parser,
+renderer-canvas PNG and schema checks before the original; the observed
+mouth and dialogue coordinates were additionally validated before their
+publication. Every live request stayed at or below 32 aggregate batches,
+including independent UP. The single native scope quit normally after
+batch 689: runtime, release helper, supervisor and watcher exited zero,
+both runtime and supervisor output streams reached EOF, all recorded PIDs
+were absent, and the owned temporary directory was removed. No unexpected
+failure, retry, guest write, cheat, seeded save or media acquisition occurred.
 
 ## Launcher artwork investigation
 
