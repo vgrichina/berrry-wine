@@ -129,8 +129,11 @@ the run ends reports the last reason.
 
 | reason | why it is not data |
 |---|---|
-| cross-thread SendMessage continuation in flight | the same, on the thread side |
-| a Worker thread is in a cross-thread send or wait, or has a DLL lookup in flight | live JS continuations in the Worker and on the host (S8, Gaps). A spawning, starting or retiring Worker and a command reply in flight are settled at the save point; wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
+| main yield 3/4/5 (COM DLL, help, LoadLibrary load) | a host fetch in flight (main yields 10/17, a cross-thread send, are data: see Cross-thread SendMessage) |
+| a DLL lookup in flight inside a cross-thread send callback | a host fetch in flight |
+| a cross-thread SendMessage step that did not reach its park point within the settle bound | the drive loop is still inside one Worker command |
+| a cross-process send or a process-send root wait | the process tree's |
+| a Worker thread has a DLL lookup in flight | a host fetch in flight. A spawning, starting or retiring Worker, a command reply in flight and a cooperative read fill (`t.ioFill`) are settled at the save point; open cross-thread send frames, wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
 | a Worker COM activation parked mid-flight; a Worker COM runtime holding proxies, exports or registrations on a private desktop | a host generator frame; a private desktop's authority is no part's (on the shared process desktop the namespace owner saves it, below) |
 | a Worker draw observer or native user-causal observer armed; a Worker writer observation session enrolled | **wall-clock deadline: not hermetic** (each expires, or admits, by `performance.now`) |
 | a Worker D3D command port or synchronous Flip observation | browser stage D (the browser's render Worker) |
@@ -381,10 +384,52 @@ clock); the backend's waits out Workers starting or retiring (Node's
 `terminate()` is a promise) and command replies in flight, bounded at 10 s.
 Each would finish a few batches later anyway; at the save it finishes first,
 in the saving run's own timeline, so the state saved has the Worker or none.
-A Worker inside a cross-thread send is live state and is not waited for.
+A cross-thread send in flight is parked at its next step boundary (below).
+A cooperative thread's lazy-read fill (`t.ioFill`, yield 12) is awaited, so
+the thread saves with `ioFillDone` and its next slice re-runs the ReadFile on
+the cache hit (`test/test-snapshot-io-fill.js`).
 `test/test-snapshot-thread-settle.js`; corpus row `threads-sndrec32-retiring`
 saves at batch 5, inside the batch 2..14 window in which Sound Recorder's
 exited thread's Worker is retiring.
+
+**Cross-thread SendMessage.** Every open send frame is a plain record, driven
+by one step function, so a save is the records and a load rebuilds them and
+re-enters the step function.
+
+- Worker backend (`GuestThreadHost`): one record per receiver frame on
+  `link.sendDrivers` (`{slot, frameToken, depth, args, phase, r, polls,
+  yieldState, nested, child}`; phase `dispatch`, `response`, `nested` or
+  `resume`), driven by `_threadSendStep` from `_driveThreadSendToLink`. A
+  nested send is a child record named by `{slot, frameToken}`. The sender's
+  send is `thread.sendRoot` (`{request, toMain, sliceSize, child}`) in the
+  'threads' part. Settle sets `_sendPark`; each drive loop stops at
+  `_sendParkPoint` between steps; quiesce accepts the parked records; the
+  registry's `release` (after the save attempt) lets them run on. The Worker
+  descriptor carries `sendDrivers`, `threadSendDepth`,
+  `threadSendWaitResults` (without promises) and `nextThreadSendFrameToken`
+  (a restored host would otherwise re-issue tokens the Worker has seen); the
+  Worker SNAP carries `threadSendFrames` and the `ThreadSendWaits` epoch and
+  resumes; META `workers.local` carries the in-process main adapter's. After a
+  restore `ThreadManager._resumeRestoredSendRoots` re-enters each root
+  (`resumeThreadSend`) and completes the sender as the yield-10 branch would.
+  Under `--threads-serial` the drive loop ends inside its batch, so a frame is
+  open at a loop top only in free-run, which VERIFY cannot replay;
+  `test/test-snapshot-send-driver.js` saves a parked nested send and replays
+  it from the records command for command.
+- Cooperative backend: `_renderSendContinuations` holds one record per
+  sender (`{targetTid, request, depth, phase, saved, vblankPark, nested}`)
+  driven by `_driveCooperativeSend`, saved by the 'thread-sends' part. A
+  frame parked on a vertical blank (yield 13) or a nested send crosses batch
+  boundaries, so this case is VERIFY'd: corpus row `threads-xthread-send`
+  (fixture `test/helpers/xthread-send-pe.js`) saves at batch 10 with the
+  frame parked before its nested send.
+- Main yields 10/17 are data, not a host continuation.
+
+Corpus row `threads-xthread-send-workers` runs the same fixture with both
+ends on Workers. Found while building the fixture, not fixed: on the
+cooperative backend, a main thread whose nested WndProc (A -> B -> A) parks
+on a vertical blank never resumes its own send; this hang exists before this
+work.
 
 **Wave/MIDI registrations.** A Worker's live waveOut and MIDI
 CALLBACK_FUNCTION/WINDOW registrations ride in its SNAP as descriptions (MIDI
@@ -409,7 +454,10 @@ private desktop adopt builds it with `initialize(savedApi)` (no guest
 allocation) and a fresh owner, so there proxies, exports or registrations
 refuse. A parked activation (a host generator), an open guest callback
 frame or a native automation object refuses.
-`test/test-snapshot-com-runtime.js`, `test/test-snapshot-com.js`.
+`test/test-snapshot-com-runtime.js`, `test/test-snapshot-com.js`;
+`test/test-snapshot-worker-com.js` initializes it in a real Worker through
+guest code (a bridged VariantClear), saves, adopts into a fresh Worker and
+runs the next bridged call there.
 
 **Diagnostic sessions.** A callback observation (no deadline) rides in the
 SNAP with this Worker's endpoint written as `self`, and adopt re-arms it
@@ -583,15 +631,9 @@ hash equal to the recorded one.
 
 ## Gaps
 
-- **Workers (S8).** Still refused in a Worker: an open cross-thread
-  SendMessage frame or continuation. Its state is not only the Worker's
-  frame stack (`threadSendFrames`, `ThreadSendWaits`) but suspended host
-  async functions: `GuestThreadHost._driveThreadSendToLink` (its poll loop,
-  nested sends, `sendDrivers`), `resolveThreadSend` awaited inside the
-  sender's `ThreadManager._runWorkerThread`, and the per-frame wait records
-  (`threadSendWaitResults`, each with an in-flight promise). Saving it means
-  re-expressing that driver as a resumable state machine; not done. Parallel
-  `--threads` runs are not deterministic, so VERIFY needs `--threads-serial`.
+- **Workers (S8).** Parallel `--threads` runs are not deterministic, so
+  VERIFY needs `--threads-serial`, and a Worker send frame open at a loop
+  top (free-run only) is covered by a unit test, not VERIFY.
 - **GPU journal (S10).** Content only the GPU produced is not reproduced past a
   lossy keyframe (see the journal section). The browser's render-Worker GPU
   route (stage D) still refuses.
