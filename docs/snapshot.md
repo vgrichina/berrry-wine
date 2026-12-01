@@ -18,8 +18,7 @@ use snapshots and what they cover today.
 | `--snapshot-load=PATH` | boot, restore at the loop top, continue at the saved batch |
 | `--snapshot-verify-at=M:OUT.json` | at the top of batch M, write the memory hash, the import-crossing digest and per-part digests, then stop |
 | `--snapshot-crossing-log=FILE` | write the crossings themselves, to find the first divergent one |
-| `--snapshot-info=PATH` | print the chunk table and META, then exit |
-| `--entropy-seed=N` | host entropy (`entropy_u32`, the shared-heap generation) comes from a seeded xorshift, so two boots match byte for byte |
+| `--snapshot-info=PATH` | print the chunk table and META, then exit || `--entropy-seed=N` | host entropy (`entropy_u32`, the shared-heap generation) comes from a seeded xorshift, so two boots match byte for byte |
 
 A load must use the same app, the same execution flags and the same wasm.
 The fingerprint in META covers these. Flags that do not change execution may
@@ -126,11 +125,11 @@ the run ends reports the last reason.
 | reason | why it is not data |
 |---|---|
 | main yield 3/4/5 (COM DLL, help, LoadLibrary load) or 10/17 (cross-thread SendMessage) | the resumption is a JS continuation |
-| cross-thread SendMessage continuation in flight; thread spawn pending | the same, on the thread side |
-| a Worker thread is starting, retiring, in a cross-thread send or wait, or holds a wave/MIDI registration, D3D command port, COM interface, pending DLL lookup or writer session | live JS or GPU state in the Worker |
+| cross-thread SendMessage continuation in flight | the same, on the thread side |
+| a Worker thread is in a cross-thread send or wait, has a pending or initialized COM runtime, a D3D command port (browser only), an armed diagnostic observer or writer session (browser/test tools only), or a DLL lookup in flight | live JS or GPU state in the Worker. A spawning, starting or retiring Worker and a command reply in flight are settled at the save point (S8); wave/MIDI registrations are saved |
 | a named-event wait is pending, or the event is shared with another process | the waiter or the peer is outside the snapshot |
 | child process live; other processes on the desktop; cross-process COM or messages | a process tree is out of scope |
-| render-Worker GPU route; GPU stream dump tee | a live Worker or file |
+| the browser's render-Worker GPU route (stage D); GPU stream dump tee | a live Worker or file. The CLI render owner (`--d3dim-render-owner`) is saved by its journal (S10) |
 | a live AudioContext; DirectSound notify pump; an MCI wall timer | browser audio nodes and wall timers. Headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump) and hold no timer |
 | a parked lazy file read (IO_WAIT); a resumable read; a directory change notification | an async host read |
 | virtual LAN wire attached | the room peers are outside the snapshot |
@@ -175,6 +174,21 @@ that survives many frames without a clear would lose it.
 The gps part relinks the presenter to the frame layer the renderer part
 restored, so the presented GPU surface is the restored executor's.
 
+**The CLI render owner.** `--d3dim-render-owner` executes the D3D IM stream
+in a Node Worker (`lib/gpu-stream-node-worker.js`) whose software device lives
+in that Worker's own memory, out of the snapshot's reach. In a snapshot
+session the bridge opens it with the journal on (`journalNodeOwner`), so the
+Worker drives its executor through a `GpsJournal` too. The part's async
+`settle` (run before quiesce at a save or VERIFY point) asks the owner for its
+journal (`{op:'journal'}`, answered after every kick posted before it) and
+keeps it against the bridge's kick count; save and digest refuse to use a
+journal not settled at that count. Restore opens a fresh owner on the saved
+ring and replays the journal into it (`{op:'replay'}`); the replayed PRESENTs
+post no frames, the renderer part already restored the layer.
+`test/test-snapshot-render-owner-journal.js` checks a replayed owner reads
+back and presents what the original does; corpus row `d3dim-flip3dtl-owner`
+saves at batch 60 with the route live since batch 16.
+
 `test/test-snapshot-gps-journal.js` (unit tier) drives a CPU model executor
 through the journal: keyframe + tail (also through the codec) rebuilds the
 live state exactly, and a capped never-cleared stream names the lost targets.
@@ -193,6 +207,31 @@ Restore creates the Workers from the descriptors before memory is written
 main globals. The thread table re-attaches each restored link by slot.
 Snapshot commands do not bump the slot's RPC MAIL word, because that word is
 in guest-visible shared memory the save carries.
+
+**Settle.** Before quiesce at a save or VERIFY point the registry awaits
+each part's `settle`. The thread table's starts the pending-thread spawn pass
+and waits for it (a Worker boot, by wall clock, while the page holds the guest
+clock); the backend's waits out Workers starting or retiring (Node's
+`terminate()` is a promise) and command replies in flight, bounded at 10 s.
+Each would finish a few batches later anyway; at the save it finishes first,
+in the saving run's own timeline, so the state saved has the Worker or none.
+A Worker inside a cross-thread send is live state and is not waited for.
+`test/test-snapshot-thread-settle.js`; corpus row `threads-sndrec32-retiring`
+saves at batch 5, inside the batch 2..14 window in which Sound Recorder's
+exited thread's Worker is retiring.
+
+**Wave/MIDI registrations.** A Worker's live waveOut and MIDI
+CALLBACK_FUNCTION/WINDOW registrations ride in its SNAP as descriptions (MIDI
+invocation roots as strings), with its accepted-offer token; the link's
+`_waveToken` rides in the descriptor. Adopt re-creates them in the new
+Worker, MIDI under the new endpoint identity, and re-announces each
+(`waveRegistered`/`midiRegistered`) so the main-side link knows them again.
+The CLI's audio owner for a Worker registration is `{kind, slot}` as data; it
+binds the restored link by slot on the next offer
+(`test/cli-wave-callback-owner.js`). `test/test-snapshot-worker-wave-registration.js`
+saves a real Worker holding both, adopts the SNAP into a fresh Worker and
+delivers a wave callback through it. (A MIDI callback from a Worker thread is
+browser-only: the CLI's MIDI route is cooperative.)
 
 Two Workers interleave by wall clock, so a `--threads` run is deterministic,
 and VERIFY can compare it, only with `--threads-serial`.
@@ -358,11 +397,16 @@ hash equal to the recorded one.
 
 ## Gaps
 
-- **Workers (S8).** A Worker that holds a live resource (a wave or MIDI
-  registration, a D3D command port, a COM interface) refuses; parallel
-  `--threads` runs are not deterministic, so VERIFY needs `--threads-serial`.
+- **Workers (S8).** Still refused in a Worker: an open cross-thread
+  SendMessage frame or continuation (no corpus app holds one at a loop top in
+  a serial census), an initialized COM runtime (owned proxies on the desktop
+  transport), and the browser-only states (D3D command port, diagnostic
+  observers with wall deadlines, writer session). Parallel `--threads` runs
+  are not deterministic, so VERIFY needs `--threads-serial`.
 - **GPU journal (S10).** Content only the GPU produced is not reproduced past a
-  lossy keyframe (see the journal section). The render-Worker GPU route still
-  refuses.
+  lossy keyframe (see the journal section). The browser's render-Worker GPU
+  route (stage D) still refuses.
+- **`--d3d-worker`** (the legacy software-GL record stream into
+  `lib/d3d-render-worker.js`) is neither refused nor saved.
 - **DirectSound notify pump** still refuses while its interval runs.
 - The browser host (stage D) is out of scope.

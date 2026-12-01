@@ -4,10 +4,19 @@
 // registration to the execution context that opened it, never to a shadow VM.
 function createCliWaveCallbackRouting({ getMainExports, getThreadManager, getBackend }) {
   let mainWaitSaved = null;
+  // A Worker owner is {kind, slot} as data; the backend, link and stream it
+  // binds are live objects, kept non-enumerable so the snapshot audio part
+  // saves the registration as a description. After a restore they are
+  // unset and offer() binds the restored Worker in that slot afresh.
+  const wiring = (o, values) => {
+    for (const [k, v] of Object.entries(values))
+      Object.defineProperty(o, k, { value: v, writable: true, configurable: true, enumerable: false });
+    return o;
+  };
   function owner(exports, tid = 0, rpc = false) {
     if (rpc) {
       const backend = getBackend(), slot = backend?.audioRpcSlot;
-      return Number.isInteger(slot) ? { kind: 'worker', backend, slot, link: null } : null;
+      return Number.isInteger(slot) ? wiring({ kind: 'worker', slot }, { backend, link: null, stream: undefined }) : null;
     }
     return exports ? { kind: 'cooperative', exports, tid } : null;
   }
@@ -15,6 +24,7 @@ function createCliWaveCallbackRouting({ getMainExports, getThreadManager, getBac
     const r = item.registration, o = r?.owner, tm = getThreadManager();
     if (!o || (r.retired && !o.link?._waveOffer)) return { status: 'retired' };
     if (o.kind === 'worker') {
+      if (o.backend === undefined) wiring(o, { backend: getBackend(), link: null, stream: undefined });   // restored
       if (o.backend !== getBackend()) return { status: 'retired' };
       const link = o.backend.threadLinks.get(o.slot);
       if (!o.link) o.link = link || null;
