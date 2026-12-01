@@ -4,6 +4,48 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
+## Tool Age offering and ordinary prerequisite construction (2026-12-01)
+
+One fresh registered Homelands run,
+`scratch/runs/20261201-aoe1-tool-age-research`, selected the Town Center at
+(297,183), showing **Hatti Town Center 600/600**, Stone Age. Hovering its
+lower command at (130,450) displays **Advance to Tool Age: Requires 2 Stone
+Age buildings (Food: 500)** (11–12). Starting stocks are food 300, wood 250.
+No age-research debit, progress, completion, changed age label or newly enabled
+command was established.
+
+The selected villager's basic Build menu offers **Granary (G), Wood: 120**
+(15). Its ordinary valid preview at (440,235), then placement, debits wood
+**250 -> 130** and changes the villager to Builder beside the foundation
+(16–17). By batch 6416 the completed Granary sprite is visible (18), still
+present at batch 7120 (23); it was not selected for an HP reading. The same
+menu offers **Storage Pit (S), Wood: 120** (19). Ordinary preview/placement
+at (180,250) debits **130 -> 10** (20–21); its completed sprite is visible
+in 23. The research tooltip was not checked again after these buildings, so
+their satisfaction of the two-building prerequisite remains unverified.
+Food stays 300. Another villager received one northwest ground order; no new
+food target, gathering or delivery was established before closure.
+
+Only accepted prebuilt `20261130-directdraw-caps-output/baseline.wasm`, SHA-256
+`855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`,
+published provenance `6a22dc4d449`, ran with `--no-build`; source DIVERGES.
+The corrected expiry-safe caller and dependencies were reused byte-identically
+with exact passing receipts; changed AoE arguments and input plans passed the
+production parser/evaluator, renderer.canvas PNG/schema checks before launch.
+Adaptive observed coordinates were additionally validated before publication.
+Node was the same absolute pinned 24.18.1 throughout; memory fixed 512 MiB.
+Frozen rejected GetCaps/current-module work and the AoW lane were untouched.
+
+At 04:35:25.780 UTC the supervisor received SIGTERM, sender **UNKNOWN**.
+The caller refused further work when the watcher disappeared; the pending
+advance never completed. No restart, adoption, extension, sender hunt or stale
+endpoint contact followed. Actual outer wait exited 1; runtime exit 0 with
+both EOFs, release SIGTERM, driver/supervisor 1, watcher 0, leaked false,
+all recorded PIDs absent and task TMP removed. This is failure closure,
+not an ordinary successful quit. All 23 full captures were personally
+inspected. No code change/build, guest writes, cheats, seeded saves, media
+copies/acquisition, workers, Wine, Python, SHM, boxes or deployment occurred.
+
 ## Storage Pit complete; stone mining and deposit unverified (2026-11-30)
 
 Original `scratch/runs/20261130-aoe1-stone-mining` was adopted in
