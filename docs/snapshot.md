@@ -127,22 +127,38 @@ A refusal is reported as `part: reason`. With `B+` the save slides to the
 next batch where every part is quiet. A save that never becomes quiet before
 the run ends reports the last reason.
 
-| reason | why it is not data |
-|---|---|
-| main yield 3/4/5 (COM DLL, help, LoadLibrary load) | a host fetch in flight (main yields 10/17, a cross-thread send, are data: see Cross-thread SendMessage) |
-| a DLL lookup/load or read fill inside a cross-thread send callback, or a send step, not finished within the 10 s settle bound | safety net: both are settled first (see Cross-thread SendMessage) |
-| a cross-thread send callback in a network wait (yield 8) | **not hermetic** |
-| a Worker DLL lookup still in flight after settle | safety net: a Worker's lookup runs inside a command, and settle waits for command replies. A spawning, starting or retiring Worker, a command reply in flight and a cooperative read fill (`t.ioFill`) are settled at the save point; open cross-thread send frames, wave/MIDI registrations, a callback observation and an in-process COM runtime are saved |
-| a Worker draw observer or native user-causal observer armed; a Worker writer observation session enrolled | **wall-clock deadline: not hermetic** (each expires, or admits, by `performance.now`) |
-| a Worker D3D command port or synchronous Flip observation | browser stage D (the browser's render Worker) |
-| a named-event wait registered in the named-event authority; a named event held by another process | only outside a process tree: the peer process, and the authority's hrtime deadline, are outside the snapshot. In a session a finite wait on a named event only this process holds, or one shared with the members of its process tree, is timed on the guest clock and saved (below, and Process trees) |
-| a COM service still running after settle, or a guest callback frame open outside one | an invariant break, never a reachable state: part `com`'s settle finishes a service before any save point looks, and a frame only exists inside a service. Everything else COM holds is data (Process trees: cross-process COM) |
-| the browser's render-Worker GPU route (stage D); a GPU stream dump to a sink function, or a dump tee on the render owner | a live Worker or a callback. The CLI render owner (`--d3dim-render-owner`) is saved by its journal (S10) |
-| a live AudioContext; an MCI wall timer; the DirectSound notify pump's 10 ms interval | **browser only / no snapshot flag only.** node has no AudioContext, so the CLI never builds one, and an MCI wall timer exists only on a host whose MCI clock is an AudioContext: headless, MCI sequencer, waveaudio and CD plays end on the guest clock (the per-batch completion pump). In a snapshot session the notify pump has no interval (`notifyOnGuestClock`, `lib/host-audio.js`): positions are signalled by the per-batch pump and the guest's own DirectSound calls, so the notify state (positions, last byte, rate segments, the live set) is saved as data; only a run without a snapshot flag arms the interval. A browser stage can still save the mixer and voice data around its nodes: `liveAudioToken` turns AudioContext/AudioNode/AudioParam/AudioBuffer/MediaStream into tokens that restore as null |
-| virtual LAN wire attached (a room, not a child's pipe) | the room peers are outside the snapshot |
-| `--real-ticks` | the clock is wall time |
-| guarded input ticket pending: external control client lease / wall deadline: not hermetic | the ticket belongs to an external control client: an absolute wall deadline it chose, bound to its live reviewed-scene lease (see Gaps) |
-| a GPU frame layer no GPU stream bridge owns | GPU-resident pixels with no journal behind them. A bridge-owned layer is rebuilt by the gps part, a software DirectDraw frame layer is saved as pixels, and a button/hover hold is guest-clock data (a headless host arms no wake timer for it) |
+Every refusal string a CLI session can still report, by class (audit on
+snapref/all, 2026-12-01). **Not hermetic**: state outside the process tree or
+on wall time. **Browser only**: unreachable in the CLI. **Safety net**: a
+bound or invariant behind a settle; reaching one is a bug or a fault, not a
+hermetic save point. There is no hermetic state that still refuses.
+
+| part: reason | class | why it is not data |
+|---|---|---|
+| `net`: virtual LAN wire attached (the room peers are outside the snapshot) | not hermetic | a room's peers; a tree's own pipe wire is part `process-tree` |
+| `clock`: --real-ticks clock is wall time | not hermetic | the clock is wall time |
+| `run-loop`: guarded input ticket pending: external control client lease / wall deadline | not hermetic | an absolute wall deadline an external control client chose, bound to its live reviewed-scene lease (see Gaps) |
+| `named-events`: a named-event wait is registered in the authority; named event X is also held by another process | not hermetic | only for an event shared with a process outside the tree. In a session a finite wait on an event only this process, or its tree, holds is timed on the guest clock and saved (Process trees) |
+| `threads`: a cross-thread send callback is in a network wait | not hermetic | network yield 8 |
+| `threads` (Worker): a draw observer / native user-causal observer is armed; a writer observation session is enrolled | not hermetic | diagnostic observers a browser controller arms; each expires, or admits, by `performance.now` |
+| `threads`: a cross-process SendMessage is in flight; a process-send root wait is open; Worker slot N is inside a cross-process send | browser only | the browser's Worker process-send route (no `processSendResolver` in the CLI). The CLI's cross-process send is data (Process trees) |
+| `threads` (Worker): a render-Worker command stream is open; a synchronous Flip observation is armed | browser only | stage D |
+| `gps`: GPU stream browser render-Worker route; dump tee to a sink function | browser only | stage D; no CLI flag makes a sink function |
+| `audio`: a live AudioContext; MCI device X has a wall-clock playback timer | browser only | node has no AudioContext, and the MCI wall timer exists only on a host whose MCI clock is one |
+| `renderer`: a GPU frame layer no GPU stream bridge owns | browser only | the CLI's GPU layers are all bridge-owned (gps part); a software frame layer is pixels |
+| `threads`: thread N slice did not reach its slice boundary within the settle bound; thread spawn pending; worker spawn in flight; Worker slot N has a command in flight; a guest-thread Worker is still starting / retiring; a cross-thread SendMessage step is still running | safety net | settle (10 s) waits for each |
+| `threads`: a DLL lookup/load or read fill inside a cross-thread send callback did not finish within the settle bound; thread N read fill still in flight after settle; (Worker) a callback DLL load is still running after settle; a DLL lookup or retirement is still in flight after settle | safety net | settle finishes each first (Cross-thread SendMessage) |
+| `threads`: Worker slot N is inside a wave callback | safety net | an offer stays open only after a Worker fault or its 1 s wall reply timeout (`ambiguous`); an answered offer clears |
+| `threads`: guest thread host stopped; main is pumping guest threads inside a nested synchronous wait; a guest thread runs in a Worker this backend cannot adopt; (Worker) module is not the snapshot gexport twin | safety net | invariants at a loop top |
+| `com` (and a Worker's COM runtime): a COM service is still running after settle; a COM guest callback frame is open outside a service | safety net | settle finishes a service; a frame only exists inside one. Everything else COM holds is data |
+| `clock`: service clock reader inside an export | safety net | never at a loop top |
+| `vfs`: a lazy file mapping fill / lazy chunk fetch did not settle | safety net | settle finishes both |
+| `gdi`: presentation N has no surface; region presentation N is a T | safety net | invariants (every presentation is built with its surface; every region is `region`) |
+| `gps`: render owner opened without the snapshot journal; executor opened without the snapshot journal; dump tee attached to the render owner; dump open but not teeing this executor; pending executor error | safety net | a session journals every executor and owner; the owner path never tees; an executor error is a fault |
+| `d3d-worker`: --d3d-worker: the render Worker is not ready or failed / an explicit-fence render Worker / records queued but not submitted / a submitted batch has not replayed / state not settled at this point | safety net | settle drains and fences; explicit fence is the Worker-thread encoder only |
+| `audio`: DirectSound notify pump on a wall-clock interval | safety net | only a run without a snapshot flag arms it; a session pumps notify on the guest clock |
+| `desktop`: desktop session retired | safety net | only after the process's own teardown |
+| `tree`: child T exited while saving; child T: (any reason above) | safety net / as bubbled | a child's own refusal, or a child dying mid-save |
 
 ## Live host state saved as data
 
