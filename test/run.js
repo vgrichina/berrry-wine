@@ -5393,6 +5393,10 @@ async function main() {
     sync: getArg('replay-sync', 'exports'),
     writers: (getArg('replay-writers', '') || '').split(',').filter(Boolean),
     heavy: (getArg('replay-heavy', '') || '').split(',').filter(Boolean),
+    // --replay-pure=imp,...: more imports trusted not to write guest memory
+    // (only probed; record.js PURE_IMPORTS); every other import is scanned
+    pure: (getArg('replay-pure', '') || '').split(',').filter(Boolean),
+    probe: !hasFlag('replay-no-probe'),
     syncExports: getArg('replay-sync-exports', null),
     syncImports: getArg('replay-sync-imports', null),
     pageHashes: hasFlag('replay-page-hashes'),
@@ -5408,6 +5412,9 @@ async function main() {
     // tools/wasm-replay/gexport.js module via --wasm=)
     from: +(getArg('replay-window', '0:0').split(':')[0]) || 0,
     to: +(getArg('replay-window', '0:0').split(':')[1]) || 0,
+    // --replay-segment-mb=N: start a new log file (FILE.s1, ...) every N MB
+    // (default 256; 0 = one file, which d8 cannot read past 1 GiB)
+    segmentBytes: getArg('replay-segment-mb', null) === null ? undefined : Math.round(+getArg('replay-segment-mb', null) * 1048576),
     // the GHASH that `replay --hash=guest` checks (--set= / --cross-build
     // replays): memory minus the emulator-private regions of THIS build's
     // layout (--replay-facts=its watx-facts.json, default build/'s), plus

@@ -25,6 +25,9 @@
 //        --simde=DIR [--opt=-O2] [--reuse]   wasm2c + cc -> DIR/replay
 //   5. node tools/wasm-replay/bench.js --logs=.. --arms=name=engine[@wasm[@logwasm]],..
 //        interleaved matrix -> rows.jsonl + summary.json
+//   6. node tools/wasm-replay.js split --log=R.warp --wasm=M.gexp.wasm [--segment-mb=256] [--out=..]
+//        a one-file (v1/v2) log -> a v3 segment chain R.warp, R.warp.s1, ...
+//        (the recorder writes chains itself: --replay-segment-mb=N, default 256)
 //
 //   record (node, run.js)               replay (any engine)
 //   host import call  ----ICALL/IRET--> args asserted, result returned
@@ -292,22 +295,26 @@ function shellScript(wasmPath, logPath, engine, logWasmPath, ro) {
   const lib = ['wasm-sigs.js', 'log-format.js', 'replay-core.js']
     .map(f => fs.readFileSync(path.join(HERE, f), 'utf8').replace(/^if \(typeof module.*$/m, ''))
     .join('\n');
-  const reader = {
-    d8: p => `new Uint8Array(readbuffer(${JSON.stringify(p)}))`,
-    sm: p => `os.file.readFile(${JSON.stringify(p)}, 'binary')`,
-    jsc: p => `new Uint8Array(readFile(${JSON.stringify(p)}, 'binary'))`,
+  const readFn = {
+    d8: 'function (p) { return new Uint8Array(readbuffer(p)); }',
+    sm: 'function (p) { return os.file.readFile(p, \'binary\'); }',
+    jsc: 'function (p) { return new Uint8Array(readFile(p, \'binary\')); }',
   }[engine];
+  const reader = p => `__read(${JSON.stringify(p)})`;
   const now = engine === 'jsc'
     ? `(typeof performance !== 'undefined' ? function () { return performance.now(); } : function () { return preciseTime() * 1000; })`
     : `function () { return performance.now(); }`;
   return `${lib}
+var __read = ${readFn};
+function __words(p) { var b = __read(p); return new Uint32Array(b.buffer, b.byteOffset, b.byteLength >>> 2); }
 var __wasm = ${reader(wasmPath)};
-var __logb = ${reader(logPath)};
-var __log = new Uint32Array(__logb.buffer, __logb.byteOffset, __logb.byteLength >>> 2);
+var __log = __words(${JSON.stringify(logPath)});
+// segment n of the log: LOG.s<n> (log-format.js); one is held at a time
+function __segment(n) { return __words(WarpLog.segmentPath(${JSON.stringify(logPath)}, n)); }
 var __res;
 var __logWasm = ${logWasmPath ? reader(logWasmPath) : 'null'};
 var __ro = ${JSON.stringify(ro || {})};
-try { __res = WarpReplay.run({ wasm: __wasm, log: __log, now: ${now}, logWasm: __logWasm,
+try { __res = WarpReplay.run({ wasm: __wasm, log: __log, segment: __segment, now: ${now}, logWasm: __logWasm,
   set: __ro.set, flush: __ro.flush, hash: __ro.hash, crossBuild: __ro.crossBuild, trailLen: __ro.trailLen, loose: __ro.loose }); }
 catch (e) { print('WARP-ERROR ' + (e && e.message) + '\\n' + (e && e.stack)); throw e; }
 print('WARP-RESULT ' + JSON.stringify(__res));
@@ -376,8 +383,9 @@ function runEngine(engine, wasmPath, logPath, extra) {
   if (engine === 'node') {
     const WarpReplay = require('./wasm-replay/replay-core.js');
     const wasm = fs.readFileSync(wasmPath);
-    const logb = fs.readFileSync(logPath);
-    const log = new Uint32Array(logb.buffer, logb.byteOffset, logb.byteLength >>> 2);
+    const words = p => { const b = fs.readFileSync(p); return new Uint32Array(b.buffer, b.byteOffset, b.byteLength >>> 2); };
+    const log = words(logPath);
+    const segment = n => words(WarpLog.segmentPath(logPath, n));
     let pages = null;
     if (fs.existsSync(logPath + '.pages')) {
       const pb = fs.readFileSync(logPath + '.pages');
@@ -398,7 +406,7 @@ function runEngine(engine, wasmPath, logPath, extra) {
         console.error(`page ${hex}: ${diffs.join('  ')}`);
       }
     };
-    const res = WarpReplay.run({ wasm, log, now: () => performance.now(), WasmSigs, WarpLog, pages, onBadPages, logWasm: logWasmFor(wasm), ...replayOpts() });
+    const res = WarpReplay.run({ wasm, log, segment, now: () => performance.now(), WasmSigs, WarpLog, pages, onBadPages, logWasm: logWasmFor(wasm), ...replayOpts() });
     // whole-process CPU since start, like cpurun gives the shells and C (includes
     // module compile and V8's background tier-up threads)
     const cu = process.cpuUsage();
@@ -438,6 +446,29 @@ function runEngine(engine, wasmPath, logPath, extra) {
   return { ...JSON.parse(line.slice('WARP-RESULT '.length)), ...cpuOf(r.stderr) };
 }
 
+// A one-file log too big for the engine's whole-file read (d8 16's
+// readbuffer traps at 1 GiB, node's readFileSync stops at 2 GiB): say how to
+// convert it instead of letting the shell crash.
+const READ_LIMIT = { d8: 2 ** 30, node: 2 ** 31 - 1 };
+function checkReadable(engine, logPath) {
+  const lim = READ_LIMIT[engine];
+  if (!lim) return;
+  for (let k = 0, p = logPath; fs.existsSync(p); p = WarpLog.segmentPath(logPath, ++k)) {
+    const sz = fs.statSync(p).size;
+    if (sz >= lim) throw new Error(`${p} is ${(sz / 2 ** 30).toFixed(2)} GiB in one file; ${engine} cannot read a file over ` +
+      `${(lim / 2 ** 30).toFixed(0)} GiB. Convert it once: node tools/wasm-replay.js split --log=${logPath} --wasm=<the module it was recorded with>`);
+  }
+}
+
+function splitCommand() {
+  const { splitLog } = require('./wasm-replay/segment.js');
+  const logPath = arg('log');
+  if (!logPath || !arg('wasm', null)) { console.error('split: --log=FILE --wasm=MODULE required'); process.exit(2); }
+  const res = splitLog({ log: logPath, wasm: fs.readFileSync(arg('wasm')), out: arg('out', null),
+    segmentBytes: arg('segment-mb', null) ? Math.round(+arg('segment-mb') * 1048576) : undefined });
+  console.log(JSON.stringify(res));
+}
+
 function replayCommand() {
   const logPath = arg('log');
   const wasmPath = arg('wasm', path.join(ROOT, 'build', 'wine-assembly.gexp.wasm'));
@@ -445,6 +476,7 @@ function replayCommand() {
   const extra = (arg('engine-args', '') || '').split(' ').filter(Boolean);
   const reps = +arg('reps', '1');
   if (!logPath) { console.error('replay: --log=FILE required'); process.exit(2); }
+  checkReadable(engine, logPath);
   for (let i = 0; i < reps; i++) {
     const r = runEngine(engine, wasmPath, logPath, extra);
     console.log(JSON.stringify({ engine, engineArgs: extra.join(' '), rep: i, ...r }));
@@ -455,7 +487,8 @@ function replayCommand() {
 if (cmd === 'prep') prep();
 else if (cmd === 'gen-c') genCCommand();
 else if (cmd === 'replay') replayCommand();
+else if (cmd === 'split') splitCommand();
 else {
-  console.error('usage: wasm-replay.js prep|gen-c|replay  (see the header of this file)');
+  console.error('usage: wasm-replay.js prep|gen-c|replay|split  (see the header of this file)');
   process.exit(2);
 }
