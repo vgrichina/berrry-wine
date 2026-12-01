@@ -56,6 +56,76 @@ Click the party on the town (222,205) to select it (leader + 3 archers,
 
 Evidence: `scratch/runs/20261006-aow-demo-move`.
 
+## Ordinary town production (2026-12-01; completion not established)
+
+Run `scratch/runs/20261201-aow-town-recruitment/` used one ordinary Single
+Computer / The First Conflict start, default human Elves and three CPU
+opponents. All 781 registered manifest entries, the EXE (2,128,384 bytes),
+manifest and explicit 19 DPL seeds existed and matched their declared sizes
+before launch; hashes are in `media-preflight.json`. The registered seed order,
+working directory, required-files policy and `virtualAllocTop: 0x10000000`
+were preserved. No installation, extraction, download or media copying.
+
+Personally inspected full captures establish more than leader movement:
+
+- The scenario briefing and Research Spell book worked. Haste was selected
+  through the offered book. The world began on Day 1 with 275 gold and a
+  four-unit party (leader and three archers).
+- Clicking the starting town `(222,205)` selected the party; another click
+  selected the structure **Thungail**, an Elf town producing Merchandise.
+  Enter `(500,413)` opened the town. Its queue was empty, with repeat off.
+- Change `(551,367)`, then the first unit `(42,195)`, offered **Elf Archer**,
+  **17 gold**, **2 turns** (`25-affordable-unit.png`). Produce `(550,369)`
+  actually changed the queue to `1. Produce Elf Archer`, `2 turns left`,
+  with repeat still off. Gold changed **275 → 258**, exactly the quoted 17
+  (`27-production-started.png`). Merchandise income 21 became base income
+  17; this income change is separate from the purchase debit.
+- Exit `(550,409)` returned to the world with the production status visible.
+  The rightmost bottom button `(617,459)` finished the Elves' turn; the
+  adjacent `(582,459)` selects a party, not End Turn. After the CPU turns,
+  Day 2 appeared. The party still had four units, gold was 263, and the town
+  showed **Elf Archer, 1 turn left** (`35-day-two-production.png`).
+- The second ordinary End Turn reached an **“AI FAILURE”** modal at batch
+  7168 (`37-completion-check.png`), while the town still displayed one turn
+  left. This is the first gameplay failure observed. The attempt stopped
+  there, without dismissing the modal or retrying. No completed Archer,
+  five-unit party, post-completion withdrawal/persistence, or combat is
+  established. The modal alone does not identify an emulator defect.
+
+These batch numbers use 100,000-block batches, 16 ms guest clock per batch,
+repaint every batch, 160 ms DirectDraw present floor, and fixed 512 MiB memory.
+They are not interchangeable with the historical default-batch route above;
+navigation followed fresh full captures. Each request advanced at most 32
+batches in aggregate, including independent physical UP advancement. Final
+capture diagnostics showed mouse mask 0, no physical keys held, and empty
+scheduled/pending/renderer queues. This is release evidence at failure, not
+post-recruitment durability.
+
+Only the accepted existing `20261130-directdraw-caps-output/baseline.wasm`
+SHA-256 `855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`
+(published provenance `6a22dc4d449`) ran with `--no-build`. Current source
+diverges. The frozen rejected GetCaps WIP was not fixed, built, tested,
+executed or committed. Saved caller/driver/shared startup were fixture-tested
+before launch using the pinned absolute Node 24.18.1 binary (SHA-256
+`f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a`):
+production parser/evaluator, real `renderer.canvas` PNG encoder, intended
+diagnostic exports and missing-export negatives, schema/aggregate-64 rejection,
+eight chunked atomic publications and duplicate claim/reply rejection,
+independent finite key/button/drag release during driver stalls, extensionless
+ready JSON parsing, malformed-ready delegated cleanup, and a reply delayed
+over 60 seconds. Fixture/live namespaces were disjoint and live was pristine.
+The saved caller, with matching immutable 75-second request expiry, was reused
+unchanged in live operation; no inline caller or live helper edits.
+
+Ordinary harness quit closed the single `tools/native-supervise.cjs` native
+scope in about seven minutes, inside its immutable 20-minute envelope including
+closure. Runtime, release process, driver, supervisor and watcher returned 0;
+runtime and supervisor stdout/stderr EOF and the actual outer tool wait were
+verified. All recorded PIDs were absent and the owned disk TMP was removed.
+Evidence, hashes and recovery details are in the run's `REPORT.md` and
+`result.json`. No guest-state/resource/time writes, cheats, seeded save, Wine,
+workers, SHM, boxes or deployment were used.
+
 ## Open
 
 Audio (Galaxy Sound System, `galaxy.dll`; it imports ole32 which falls to
