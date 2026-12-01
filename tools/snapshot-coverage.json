@@ -407,6 +407,7 @@
   "lib/shared-heap.js#free": "unclassified",
   "lib/shared-heap.js#live": "unclassified",
   "lib/shared-heap.js#sections": "unclassified",
+  "lib/snapshot/audio-part.js#ANY_SKIP": "wiring",
   "lib/snapshot/audio-part.js#SHARED_SKIP": "wiring",
   "lib/snapshot/audio-part.js#VOICE_SKIP": "wiring",
   "lib/snapshot/audio-part.js#done": "wiring",

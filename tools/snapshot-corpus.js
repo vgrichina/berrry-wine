@@ -46,6 +46,21 @@ const ROWS = [
   { id: 'd3d-twist', app: 'dx_twist', at: 60, k: 30, class: 'D3D' },
   { id: 'ddraw-donuts', app: 'dx_donuts', at: 60, k: 30, class: 'DirectDraw' },
   { id: 'audio-winamp-mod', app: 'winamp_mod', at: 60, k: 40, class: 'audio' },
+  // SDL's waveOut stream (CALLBACK_FUNCTION): saved with a WAVEHDR queued on
+  // the guest clock, so its WHDR_DONE and callback land after the restore.
+  // wDSound streams the intro through DSBCAPS_CTRLPOSITIONNOTIFY buffers (three
+  // positions each, a guest refill thread waiting on the events). At 620 one
+  // voice's notify is active; the "AudBuffer error in lock" box (re-notes,
+  // pre-existing, also without snapshot flags) follows near 622, and 635 is a
+  // LoadLibrary yield, so the compare point stays at 630.
+  { id: 'audio-slavezero-dsnotify', app: 'slave_zero_demo', at: 620, k: 10, heavy: true, class: 'audio',
+    live: 'dsnotify', exact: true, args: ['--batch-size=200000'] },
+  { id: 'audio-lmarbles-waveout', app: 'lmarbles_108', at: 1000, k: 200, class: 'audio', live: 'waveout', exact: true },
+  // Saved mid-track: AoE's menu plays open.mid through MCI sequencer with
+  // MCI_NOTIFY (play near batch ~2900 at these settings); `live` checks the
+  // saved device is 'playing', `exact` that the save did not slide.
+  { id: 'audio-aoe1-mci', app: 'aoe1', at: 3500, k: 300, class: 'audio', live: 'mci', exact: true,
+    args: ['--batch-size=64000', '--tick-ms-per-batch=16'] },
   { id: 'spelunky_classic', app: 'spelunky_classic', at: 300, k: 60, args: ['--batch-size=20000'], heavy: true },
   { id: 'heroes2_demo', app: 'heroes2_demo', at: 1700, k: 120, heavy: true,
     args: ['--batch-size=20000', '--repaint-every=50'],
@@ -192,6 +207,43 @@ const ROWS = [
     class: 'process tree (spawn)' },
 ];
 
+// A row with `live` must save WHILE that state is live: the saved `audio`
+// part is decoded and searched, so a row whose save point drifted to a quiet
+// batch (or whose route stopped reaching the state) FAILs instead of passing
+// on nothing. A row with `exact` never slides, heavy or not.
+//   dsnotify  a DirectSound voice with active notify positions
+//   mci       an MCI device in state 'playing' (sequencer, waveaudio, cdaudio)
+//   waveout   a waveOut header queued on the guest clock (WHDR_DONE not yet due)
+const LIVE = {
+  dsnotify: o => !!(o.notify && o.notify.active === true && Array.isArray(o.notify.entries) && o.notify.entries.length),
+  mci: o => o.state === 'playing' && typeof o.type === 'string',
+  waveout: o => Array.isArray(o.waveDoneQueue) && o.waveDoneQueue.length > 0 &&
+    o.waveScheduledHeaders instanceof Map && o.waveScheduledHeaders.size > 0,
+};
+function liveInSnapshot(file, kind) {
+  const format = require('../lib/snapshot/format');
+  const codec = require('../lib/snapshot/codec');
+  const ch = format.readSnapshot(file).find(c => c.tag === 'HOST' && c.id === 'audio');
+  if (!ch) return 'no audio part in the snapshot';
+  // HOST chunk = '{"v":N}' NUL encodeHost(...) (lib/snapshot/session.js splitHost)
+  const { json, blobs } = format.decodeHost(ch.data.subarray(ch.data.indexOf(0) + 1));
+  // Views of guest memory decode over a stand-in buffer (lazily zero-filled,
+  // never read here): only the host-side state is searched.
+  const root = codec.decode(json, blobs, { memory: new ArrayBuffer(2 ** 32), revive: t => t });
+  const seen = new Set(), test = LIVE[kind];
+  let hits = 0;
+  const walk = v => {
+    if (!v || typeof v !== 'object' || seen.has(v) || ArrayBuffer.isView(v) || v instanceof ArrayBuffer) return;
+    seen.add(v);
+    if (test(v)) hits++;
+    if (v instanceof Map) for (const [a, b] of v) { walk(a); walk(b); }
+    else if (v instanceof Set || Array.isArray(v)) for (const x of v) walk(x);
+    else for (const k of Object.keys(v)) walk(v[k]);
+  };
+  walk(root);
+  return hits ? null : `nothing ${kind} live in the saved audio part`;
+}
+
 if (flag('list')) { for (const r of ROWS) console.log(r.id, r.app || `fixture:${r.fixture}`, r.at, r.k, r.heavy ? 'heavy' : ''); process.exit(0); }
 const out = arg('out', null);
 if (!out) { console.error('usage: snapshot-corpus.js --out=DIR [--only=a,b] [--heavy] [--gl]'); process.exit(3); }
@@ -205,7 +257,7 @@ for (const r of rows) {
   const runArgs = [...target, ...(r.args || []), ...(r.input && r.input.length ? [`--input=${r.input.join(',')}`] : [])];
   const t0 = Date.now();
   const p = spawnSync(process.execPath, [path.join(__dirname, 'snapshot-verify.js'), `--out=${dir}`,
-    `--at=${r.at}`, `--k=${r.k}`, '--xlog', ...(r.heavy && !r.exact ? ['--slide'] : []), ...(r.live ? [`--expect-live=${r.live}`] : []), `--timeout=${arg('timeout', '1800')}`, '--', ...runArgs],
+    `--at=${r.at}`, `--k=${r.k}`, '--xlog', ...(r.heavy && !r.exact ? ['--slide'] : []), ...(r.live && !LIVE[r.live] ? [`--expect-live=${r.live}`] : []), `--timeout=${arg('timeout', '1800')}`, '--', ...runArgs],
     { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
   let v = {};
   try { v = JSON.parse(fs.readFileSync(path.join(dir, 'verdict.json'), 'utf8')); } catch (_) { v = { status: 'ERROR', reason: (p.stderr || p.stdout || '').slice(-400) }; }
@@ -234,6 +286,14 @@ for (const r of rows) {
       row.status = 'FAIL';
       row.detail = `the save held ${live} live child process(es) at batch ${m ? m[1] : '?'}; the row needs ${r.tree} at ${r.at}`;
     }
+  }
+  if (r.live && LIVE[r.live] && row.status === 'PASS') {
+    let why;
+    try { why = liveInSnapshot(path.join(dir, 'S.wasnap'), r.live); } catch (e) { why = `live check: ${e.message}`; }
+    if (why) { row.status = 'FAIL'; row.detail = why; } else row.detail = `${r.live} live at the save`;
+  }
+  if (r.exact && row.status === 'PASS' && row.savedAt !== r.at) {
+    row.status = 'FAIL'; row.detail = `saved at ${row.savedAt}, not the exact batch ${r.at}`;
   }
   results.push(row);
   console.log(`${row.id.padEnd(22)} ${String(row.status).padEnd(7)} ${row.seconds}s ${row.detail.slice(0, 200)}`);
