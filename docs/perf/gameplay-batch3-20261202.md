@@ -1,5 +1,8 @@
 # Quiet gameplay benchmark batch 3 — 2026-12-02
 
+> **Provenance correction, 2026-12-02:** Elasto Mania, Little Fighter 2, Baldur's Gate II and Heroes III timing rows are withdrawn. Cave Story rows are withheld pending actual compiler-input provenance. Actual compiler-input evidence links the withdrawn modules to the retired, rejected GetCaps source patch. These historical results must not support release gates, current performance claims or optimization priorities. Original tables and run artifacts remain preserved below. Proof: `scratch/runs/20261202-published-perf-provenance-correction/` and `scratch/runs/20261202-historical-c343-provenance/`. Fresh clean recordings require new measurements.
+
+
 Completed 50/50 accepted native replays on one quiet box: five repetitions per game under actual native V8 and SpiderMonkey. Evidence: `scratch/runs/20261202-bench-gameplay-batch3/`. Each accepted sample, raw output, independent custody receipt and progress row was retained before the next sample. No gameplay runs, workers, tool changes or optimization variants were introduced.
 
 | Game | Engine | Actual guest ms | Presentations | Median pure ms | Speed (×) | Replay FPS ceiling | Native CPU ms / guest s | Native CPU ms / presented frame | Accepted |

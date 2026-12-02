@@ -1,5 +1,8 @@
 # Quiet gameplay benchmark batch 2 — 2026-12-02
 
+> **Provenance correction, 2026-12-02:** Captain Claw, Heroes III and Caesar III timing rows are withdrawn. Deus Ex rows are withheld pending actual compiler-input provenance. Actual compiler-input evidence links the withdrawn modules to the retired, rejected GetCaps source patch. These historical results must not support release gates, current performance claims or optimization priorities. Original tables and run artifacts remain preserved below. Proof: `scratch/runs/20261202-published-perf-provenance-correction/` and `scratch/runs/20261202-historical-c343-provenance/`. Fresh clean recordings require new measurements.
+
+
 Completed 40/40 accepted native replays on one quiet box. Each selected game was scheduled for five repetitions under actual native V8 and SpiderMonkey. Evidence: `scratch/runs/20261202-bench-gameplay-batch2/`; individual accepted records, raw stdout/stderr and independent custody/termination receipts remain there even if another sample or cleanup fails. No gameplay runs or workers were launched for this task.
 
 | Game | Engine | Actual guest ms | Presentations | Median pure ms | Speed (×) | Replay FPS ceiling | Native CPU ms / guest s | Native CPU ms / presented frame | Accepted |

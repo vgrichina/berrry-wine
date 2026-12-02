@@ -1,5 +1,8 @@
 # Four-game native CPU census — 2026-12-02
 
+> **Provenance correction, 2026-12-02:** All four games' CPU census results and derived optimization rankings are withdrawn. Actual compiler-input evidence links the withdrawn modules to the retired, rejected GetCaps source patch. These historical results must not support release gates, current performance claims or optimization priorities. Original tables and run artifacts remain preserved below. Proof: `scratch/runs/20261202-published-perf-provenance-correction/` and `scratch/runs/20261202-historical-c343-provenance/`. Fresh clean recordings require new measurements.
+
+
 T-cdda2617 measures actual Linux CPU samples over four already qualified,
 immutable nonpublic gameplay capsules: Elasto Mania, Little Fighter 2,
 Baldur's Gate II demo and Heroes III demo. This is a fixed-window replay

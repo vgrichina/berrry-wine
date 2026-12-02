@@ -1,5 +1,8 @@
 # Supported quiet gameplay batch 4 — 2026-12-02
 
+> **Provenance correction, 2026-12-02:** Disciples II, Captain Claw and Caesar III timing rows are withdrawn. Civilization II MGE rows are withheld pending actual compiler-input provenance. Actual compiler-input evidence links the withdrawn modules to the retired, rejected GetCaps source patch. These historical results must not support release gates, current performance claims or optimization priorities. Original tables and run artifacts remain preserved below. Proof: `scratch/runs/20261202-published-perf-provenance-correction/` and `scratch/runs/20261202-historical-c343-provenance/`. Fresh clean recordings require new measurements.
+
+
 Evidence: `scratch/runs/20261202-bench-gameplay-batch4-supported/`.
 The maintained four-game minimum remains unchanged. This batch uses the immutable
 Disciples II and MGE qualifications (`8cf312126`, `8a482a753`), corrected Claw

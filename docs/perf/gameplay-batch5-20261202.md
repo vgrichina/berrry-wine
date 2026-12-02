@@ -1,5 +1,8 @@
 # Quiet gameplay benchmark batch 5 — 2026-12-02
 
+> **Provenance correction, 2026-12-02:** Total Annihilation, Pharaoh and Disciples II timing rows are withdrawn. Deus Ex rows are withheld pending actual compiler-input provenance. Actual compiler-input evidence links the withdrawn modules to the retired, rejected GetCaps source patch. These historical results must not support release gates, current performance claims or optimization priorities. Original tables and run artifacts remain preserved below. Proof: `scratch/runs/20261202-published-perf-provenance-correction/` and `scratch/runs/20261202-historical-c343-provenance/`. Fresh clean recordings require new measurements.
+
+
 Completed **40/40** accepted native repetitions on one quiet box: five per game under both V8 and SpiderMonkey. Evidence: `scratch/runs/20261202-bench-gameplay-batch5/`. New nonpublic gameplay capsules are Total Annihilation and Pharaoh. Disciples II and Deus Ex are explicitly retained nonpublic controls to reach the required four games.
 
 Selection is frozen at dispatch, 2026-12-02T11:26:05.821Z. Actual canonical recipes and producer result.json were inspected. Thief II released gameplay/ACR evidence but its WARP was incomplete and unqualified. Commandos qualified on the board at 11:27:49Z, after dispatch; System Shock 2 and MDK2 had not released completed strict-qualified capsules at dispatch. None of their live files was changed or timed. Preparation-only entries and incomplete/failed producer trials are excluded; their historical UNKNOWN and rejected trials remain with their authors.
