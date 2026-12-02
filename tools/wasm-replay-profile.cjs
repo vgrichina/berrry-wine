@@ -45,7 +45,11 @@ async function runBounded(command, args, { output, prefix, timeoutMs = 30000, ma
   return receipt;
 }
 
-async function postProcess({ output, enginePid, map, timeoutMs = 30000 }) {
+async function postProcess({ output, enginePid, map, timeoutMs = 30000, nativeMap = null }) {
+  if (nativeMap === null) {
+    const file = path.join(output, 'native-ranges.json');
+    nativeMap = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).map(r => ({ ...r, begin: BigInt(r.begin), end: BigInt(r.end) })) : [];
+  }
   const injected = path.join(output, 'perf.jitted.data');
   // collect() has already made perf.data readable. Inject as the owning user
   // so its entire process group can be killed without a root helper.
@@ -55,7 +59,7 @@ async function postProcess({ output, enginePid, map, timeoutMs = 30000 }) {
   check(script.ok, 'perf script failed; see script.json');
   fs.renameSync(path.join(output, 'script.stdout'), path.join(output, 'samples.txt'));
   script.stdout.file = 'samples.txt'; write(path.join(output, 'script.json'), script);
-  const summary = decodeSamples(fs.readFileSync(path.join(output, 'samples.txt'), 'utf8'), map, enginePid);
+  const summary = decodeSamples(fs.readFileSync(path.join(output, 'samples.txt'), 'utf8'), map, enginePid, nativeMap);
   write(path.join(output, 'summary.json'), summary);
   return summary;
 }
@@ -82,17 +86,74 @@ function moduleMap(bytes) {
   for (let i = 0; i < n; i++) { const size = leb(), begin = at; at += size; check(at <= section.end, 'invalid code body'); functions.push({ index: sigs.funcImports.length + i, imported: false, names: [], begin, end: at }); }
   check(at === section.end, 'code section trailing bytes');
   for (const e of sigs.exports.filter(e => e.kind === 'func')) { check(functions[e.index], 'invalid export'); functions[e.index].names.push(e.name); }
-  return { moduleSha256: sha(bytes), functions, imports: sigs.funcImports, exports: sigs.exports, internalNames: 'unknown unless exported; stripped binary, no current source map substituted' };
+  // Decode only the supplied binary's function-name subsection. Never consult
+  // the checkout's source map: original capsules can carry different layouts.
+  for (const custom of sigs.sections.filter(s => s.id === 0)) {
+    let p = custom.bodyStart, limit = custom.end;
+    function u32() { let n = 0, shift = 0, b; do { check(p < limit && shift < 35, 'invalid name LEB'); b = bytes[p++]; n += (b & 127) * 2 ** shift; shift += 7; } while (b & 128); return n; }
+    function name() { const n = u32(); check(p + n <= limit, 'invalid name length'); const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes.subarray(p,p+n)); p += n; return text; }
+    if (name() !== 'name') continue;
+    while (p < custom.end) {
+      limit = custom.end; const id = bytes[p++], size = u32(), end = p + size;
+      check(end <= custom.end, 'invalid name subsection'); limit = end;
+      if (id === 1) {
+        const count = u32(); let previous = -1;
+        for (let i = 0; i < count; i++) {
+          const index = u32(), text = name(); check(index > previous && functions[index] && !Object.hasOwn(functions[index], 'declaredName'), 'ambiguous function name'); previous = index;
+          functions[index].declaredName = text;
+          if (!functions[index].names.includes(text)) functions[index].names.push(text);
+        }
+        check(p === end, 'function names trailing bytes');
+      }
+      p = end;
+    }
+  }
+  return { moduleSha256: sha(bytes), functions, imports: sigs.funcImports, exports: sigs.exports, internalNames: 'exact supplied binary name section where present; otherwise unknown unless exported' };
 }
 
-function shellSource({ engine, wasm, log, start, end }, libraries) {
+// Runs synchronously at each MARK against the actual replay allocations. No
+// guest export is called; numeric values are compared as raw typed words.
+function observeEndpoint(memory, instances, sigs, L, expected, counts) {
+  function insist(v, m) { if (!v) throw Error('endpoint: ' + m); }
+  insist(expected && expected.memory && Array.isArray(expected.globals), 'missing expectation');
+  var words = new Uint32Array(memory.buffer), hash = L.hashWords(words, 0, words.length);
+  insist(expected.memory.bytes === memory.buffer.byteLength, 'memory length');
+  insist(JSON.stringify(hash) === JSON.stringify(expected.memory.hash), 'full memory hash');
+  insist(expected.globals.length === instances.length && counts.insts === instances.length, 'all actual instances');
+  var globals = sigs.globals.filter(function(g) { return g.mutable; });
+  insist(!sigs.imports.some(function(i) { return i.kind === 'global'; }), 'imported globals unsupported');
+  var exportNames = {}; sigs.exports.forEach(function(e) { if(e.kind === 'global') exportNames[e.index] = e.name; });
+  var raw = instances.map(function(instance, ii) {
+    insist(expected.globals[ii].length === globals.length, 'all mutable globals');
+    return globals.map(function(g, gi) {
+      var name = exportNames[g.index];
+      insist(name && instance.exports[name] instanceof WebAssembly.Global, 'missing actual global');
+      var row = { index: g.index, type: g.type, words: L.valueWords(g.type, instance.exports[name].value) };
+      insist(JSON.stringify(row) === JSON.stringify(expected.globals[ii][gi]), 'global ' + ii + '/' + g.index);
+      return row;
+    });
+  });
+  insist(expected.counts && Object.keys(counts).every(function(k) { return counts[k] === expected.counts[k]; }) && Object.keys(expected.counts).length === Object.keys(counts).length, 'crossing counts');
+  return { memory: { bytes: memory.buffer.byteLength, hash: hash }, globals: raw, counts: counts };
+}
+
+function shellSource({ engine, wasm, log, start, end, endpoints, engineVersion }, libraries) {
   check(['v8', 'sm'].includes(engine), 'engine must be v8 or sm');
   check(Number.isSafeInteger(start) && Number.isSafeInteger(end) && end > start, 'invalid window');
   const read = engine === 'v8' ? 'function(p){return new Uint8Array(readbuffer(p));}' : "function(p){return os.file.readFile(p,'binary');}";
-  return libraries + `
+  return `(function(__native){
+var __instances=[], __memory;
+var WebAssembly={Module:__native.Module,Global:__native.Global,
+ Memory:function(d){__memory=new __native.Memory(d);return __memory;},
+ Instance:function(m,i){var x=new __native.Instance(m,i);__instances.push(x);return x;}};
+` + libraries + `
+var __observe=${observeEndpoint.toString()}, __expected=${JSON.stringify(endpoints || null)};
+var __version=typeof version==='function'?version():null;
+if(${JSON.stringify(engine === 'v8' ? engineVersion?.replace(/^V8 version /, '') || null : null)} && __version!==${JSON.stringify(engineVersion?.replace(/^V8 version /, '') || null)})throw Error('engine version mismatch');
+print('WARP-ENGINE '+JSON.stringify({version:__version}));
 var __read=${read};
 function __words(p){var b=__read(p);return new Uint32Array(b.buffer,b.byteOffset,b.byteLength>>>2);}
-var __state=0, __last=-1;
+var __state=0, __last=-1, __sigs=WasmSigs.parse(__read(${JSON.stringify(wasm)}));
 var __result=WarpReplay.run({wasm:__read(${JSON.stringify(wasm)}),log:__words(${JSON.stringify(log)}),
 segment:function(n){return __words(WarpLog.segmentPath(${JSON.stringify(log)},n));},
 now:function(){return 0;}, hash:'full',
@@ -100,37 +161,64 @@ onMark:function(kind,value,counts){
  if(__last>=0 && value!==__last+1)throw Error('noncontiguous marks');__last=value;
  if(value===${start} || value===${end}){
   if((value===${start} && __state!==0)||(value===${end} && __state!==1))throw Error('boundary order');
-  print('WARP-PROFILE-MARK '+JSON.stringify({kind:kind,value:value,counts:counts}));
+  if(__expected){
+   print('WARP-PROFILE-READY '+JSON.stringify({kind:kind,value:value,counts:counts}));
+   if(readline()!=='observe')throw Error('observer handshake failed');
+  }
+  var observed=__expected?__observe(__memory,__instances,__sigs,WarpLog,__expected[__state],counts):null;
+  print('WARP-PROFILE-MARK '+JSON.stringify({kind:kind,value:value,counts:counts,observer:observed}));
   if(readline()!=='continue')throw Error('profiler handshake failed');
   __state++;
  }
 }});
 if(__state!==2 || __last!==${end} || !__result.ok)throw Error('incomplete profile window');
 print('WARP-RESULT '+JSON.stringify(__result));
+})(WebAssembly);
 `;
+}
+
+// sudo normally resets profiling variables. Install the explicit engine
+// environment after dropping privilege, before the wait4 counter execs it.
+function sampledCommand({ ctl, ack, output, counter, executable, engineFlags, frequency, engineEnvironment }) {
+  const assignments = Object.entries(engineEnvironment).map(([key,value]) => {
+    check(/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && typeof value === 'string' && !value.includes('\0'), 'invalid engine environment');
+    return key + '=' + value;
+  });
+  return ['-n', 'perf', 'record', '-e', 'cpu-clock:u', '-F', String(frequency), '--clockid', 'mono', '--call-graph', 'fp', '--delay=-1', '--control=fifo:' + ctl + ',' + ack, '-o', path.join(output, 'perf.data'), '--', 'setpriv', '--reuid=' + process.getuid(), '--regid=' + process.getgid(), '--init-groups', 'env', ...assignments, counter, executable, ...engineFlags, path.join(output, 'replay.js')];
 }
 
 async function collect(config) {
   const { engine, executable, flags = [], environment = {}, wasm, log, start, end, output, counter, mode = 'sampled', frequency = 997 } = config;
   check(['plain', 'maps', 'sampled'].includes(mode), 'invalid mode');
   check(Number.isInteger(frequency) && frequency > 0 && frequency <= 4000, 'invalid frequency');
+  check(config.endpoints?.length === 2 && config.expected && config.executableSha256 && config.engineVersion && config.moduleSha256 && config.logSha256 && Array.isArray(config.segmentSha256), 'both endpoint expectations, final counts and pinned engine required');
   fs.mkdirSync(output, { recursive: false });
   const executableSha256 = sha(fs.readFileSync(executable)), moduleSha256 = sha(fs.readFileSync(wasm)), logSha256 = sha(fs.readFileSync(log));
+  check(executableSha256 === config.executableSha256, 'engine identity mismatch');
+  const versionReceipt = cp.spawnSync(executable, ['--version'], { env: { ...process.env, ...environment }, encoding: 'utf8', timeout: 5000, maxBuffer: 65536 });
+  write(path.join(output, 'engine-version.json'), { status: versionReceipt.status, signal: versionReceipt.signal, error: versionReceipt.error ? { code: versionReceipt.error.code, message: versionReceipt.error.message } : null, stdout: versionReceipt.stdout, stderr: versionReceipt.stderr });
+  check(versionReceipt.status === 0 && !versionReceipt.signal && !versionReceipt.error && versionReceipt.stdout.trim() === config.engineVersion, 'engine version mismatch');
   if (config.moduleSha256) check(moduleSha256 === config.moduleSha256, 'module identity mismatch');
   if (config.logSha256) check(logSha256 === config.logSha256, 'WARP identity mismatch');
+  const segmentIdentities = config.segmentSha256.map((expected, i) => { const file = log + '.s' + (i + 1), actual = sha(fs.readFileSync(file)); check(actual === expected, 'WARP segment identity mismatch'); return { file, sha256: actual }; });
+  check(!fs.existsSync(log + '.s' + (segmentIdentities.length + 1)), 'unpinned WARP segment');
+  const finalLog = fs.readFileSync(segmentIdentities.length ? segmentIdentities.at(-1).file : log);
+  check(finalLog.length % 4 === 0 && finalLog.readUInt32LE(finalLog.length - 4) === 10, 'complete END required');
   const libraries = ['wasm-sigs.js', 'log-format.js', 'replay-core.js'].map(n => fs.readFileSync(path.join(__dirname, 'wasm-replay', n), 'utf8').replace(/^if \(typeof module.*$/m, '')).join('\n');
   const script = path.join(output, 'replay.js');
   fs.writeFileSync(script, shellSource(config, libraries));
   write(path.join(output, 'module-map.json'), moduleMap(fs.readFileSync(wasm)));
   const engineFlags = [...flags, ...(mode !== 'plain' && engine === 'v8' ? ['--perf-prof'] : [])];
   const env = { ...process.env, ...environment, ...(mode !== 'plain' && engine === 'sm' ? { IONPERF: 'func', PERF_SPEW_DIR: output } : {}) };
+  if (mode === 'plain' && engine === 'sm') { delete env.IONPERF; delete env.PERF_SPEW_DIR; }
   const ctl = path.join(output, 'control'), ack = path.join(output, 'ack');
   let ctlfd, ackfd;
   if (mode === 'sampled') {
     cp.execFileSync('mkfifo', [ctl, ack]); ctlfd = fs.openSync(ctl, 'r+'); ackfd = fs.openSync(ack, fs.constants.O_RDWR | fs.constants.O_NONBLOCK);
   }
   const command = mode === 'sampled' ? 'sudo' : counter;
-  const args = mode === 'sampled' ? ['-n', 'perf', 'record', '-e', 'cpu-clock:u', '-F', String(frequency), '--clockid', 'mono', '--call-graph', 'fp', '--delay=-1', '--control=fifo:' + ctl + ',' + ack, '-o', path.join(output, 'perf.data'), '--', 'setpriv', '--reuid=' + process.getuid(), '--regid=' + process.getgid(), '--init-groups', counter, executable, ...engineFlags, script] : [executable, ...engineFlags, script];
+  const engineEnvironment = { ...environment, ...(engine === 'sm' ? { IONPERF: 'func', PERF_SPEW_DIR: output } : {}) };
+  const args = mode === 'sampled' ? sampledCommand({ ctl, ack, output, counter, executable, engineFlags, frequency, engineEnvironment }) : [executable, ...engineFlags, script];
   const child = cp.spawn(command, args, { cwd: output, env, detached: true, stdio: ['pipe', 'pipe', 'pipe'] });
   const boundaries = [], custody = []; let stdout = '', stderr = '', pending = '', failure = null, enginePid = null;
   const terminate = () => { try { cp.spawnSync('sudo', ['-n', 'kill', '-KILL', '--', '-' + child.pid], { timeout: 5000 }); } catch {} };
@@ -153,8 +241,22 @@ async function collect(config) {
     custody.push({ pid: enginePid, startToken: token, executableSha256: sha(fs.readFileSync('/proc/' + enginePid + '/exe')), threads: fs.readdirSync('/proc/' + enginePid + '/task').map(Number), descendants: kids });
     check(custody.every(r => r.startToken === token && r.executableSha256 === executableSha256), 'engine identity changed');
   }
-  async function boundary(row) {
+  let ready = null;
+  async function prepareBoundary(row) {
+    check(row.kind === 1 && !ready && boundaries.length < 2 && row.value === (boundaries.length ? end : start), 'wrong ready boundary');
     identify();
+    // Stop sampling before the end observer scans memory and globals.
+    const before = process.hrtime.bigint().toString();
+    if (boundaries.length && mode === 'sampled') {
+      fs.writeSync(ctlfd, 'disable\n');
+      await readPerfAck((b,a,n) => fs.readSync(ackfd,b,a,n,null), { interrupted: () => !!failure });
+    }
+    ready = { ...row, disableControl: boundaries.length ? { beforeMonotonicNs: before, afterMonotonicNs: process.hrtime.bigint().toString() } : null }; child.stdin.write('observe\n');
+  }
+  async function boundary(row) {
+    check(ready && ready.value === row.value, 'missing ready boundary'); const prepared = ready; ready = null;
+    identify();
+    check(row.observer && JSON.stringify(row.observer) === JSON.stringify({ ...config.endpoints[boundaries.length], counts: row.counts }), 'endpoint observer mismatch');
     check(boundaries.length < 2 && row.value === (boundaries.length ? end : start), 'wrong boundary');
     // SM's release shell removes its /tmp/perf-PID.map at exit. Retain the
     // live maps while the engine is paused, never infer them from a new run.
@@ -163,29 +265,33 @@ async function collect(config) {
       fs.writeFileSync(path.join(output, label + '.proc-maps'), fs.readFileSync('/proc/' + enginePid + '/maps'));
       const perfMap = '/tmp/perf-' + enginePid + '.map';
       if (fs.existsSync(perfMap)) fs.copyFileSync(perfMap, path.join(output, label + '.perf-map'));
+      const dump = path.join(output, 'jit-' + enginePid + '.dump');
+      if (fs.existsSync(dump)) fs.copyFileSync(dump, path.join(output, label + '.jitdump'));
     }
     if (!boundaries.length) retainMaps();
     const action = boundaries.length ? 'disable' : 'enable';
     const before = process.hrtime.bigint().toString();
-    if (mode === 'sampled') {
+    if (mode === 'sampled' && !boundaries.length) {
       fs.writeSync(ctlfd, action + '\n');
       // perf 6.8 sends the terminating NUL too. Consume it before the next
       // command, and handle short pipe reads without confusing the two ACKs.
       await readPerfAck((bytes, at, n) => fs.readSync(ackfd, bytes, at, n, null), { interrupted: () => !!failure });
     }
-    boundaries.push({ ...row, action, beforeMonotonicNs: before, afterMonotonicNs: process.hrtime.bigint().toString() });
+    boundaries.push({ ...row, action, beforeMonotonicNs: prepared.disableControl?.beforeMonotonicNs || before, afterMonotonicNs: prepared.disableControl?.afterMonotonicNs || process.hrtime.bigint().toString() });
     if (boundaries.length === 2) retainMaps();
     child.stdin.write('continue\n');
   }
   let chain = Promise.resolve();
   child.stdout.on('data', b => {
     stdout += b; pending += b;
-    if (stdout.length + stderr.length > 4 * 1024 * 1024) { failure = 'output limit'; terminate(); return; }
+    if (stdout.length + stderr.length > 32 * 1024 * 1024) { failure = 'output limit'; terminate(); return; }
     for (;;) { const at = pending.indexOf('\n'); if (at < 0) break; const line = pending.slice(0, at); pending = pending.slice(at + 1);
+      if (line.startsWith('WARP-PROFILE-READY ')) chain = chain.then(() => prepareBoundary(JSON.parse(line.slice(19)))).catch(e => { failure = e.message; terminate(); });
       if (line.startsWith('WARP-PROFILE-MARK ')) chain = chain.then(() => boundary(JSON.parse(line.slice(18)))).catch(e => { failure = e.message; terminate(); });
     }
   });
-  child.stderr.on('data', b => { stderr += b; });
+  child.stderr.on('data', b => { stderr += b; if (stdout.length + stderr.length > 32 * 1024 * 1024) { failure = 'output limit'; terminate(); } });
+  child.stdin.on('error', e => { failure ||= 'engine input: ' + e.code; terminate(); });
   child.on('error', e => { failure = e.message; });
   const termination = await new Promise(resolve => child.once('close', (status, signal) => resolve({ status, signal })));
   clearTimeout(timer); await chain;
@@ -197,15 +303,83 @@ async function collect(config) {
   check(!fs.existsSync('/proc/' + enginePid), 'engine still alive after close');
   const results = stdout.split('\n').filter(l => l.startsWith('WARP-RESULT ')); check(results.length === 1, 'missing replay verdict');
   const replay = JSON.parse(results[0].slice(12)); check(replay.ok && replay.hash?.ok && replay.hashMode === 'full' && replay.firstMark === start && replay.lastMark === end && replay.counts.insts === config.instances, 'replay/window failed');
+  check(replay.flushed === false && Array.isArray(replay.settings) && replay.settings.length === 0 && Object.keys(replay.looseMismatches || {}).length === 0, 'changed replay settings');
+  for (const key of ['counts', 'runCalls', 'marks', 'firstMark', 'lastMark']) check(JSON.stringify(replay[key]) === JSON.stringify(config.expected[key]), 'final replay ' + key + ' mismatch');
+  check(JSON.stringify(replay.hash.replayed) === JSON.stringify(config.endpoints[1].memory.hash), 'END hash differs from endpoint');
+  let nativeRanges = [];
+  if (engine === 'sm' && mode !== 'plain') {
+    check(flags.includes('--wasm-compiler=ion'), 'SM optimized tier must be pinned');
+    const map = moduleMap(fs.readFileSync(wasm)), source = fs.readFileSync(script, 'utf8');
+    const lines = source.split('\n'), sites = lines.map((line, i) => line.includes('new WebAssembly.Module(opts.wasm)') ? i + 1 : null).filter(Boolean);
+    check(sites.length === 1, 'ambiguous module creation site');
+    const binding = { engine, tier: 'optimized', pid: enginePid, moduleSha256, executableSha256, observedExecutableSha256: custody[0].executableSha256, creationSite: script + ' line ' + sites[0] + ' > WebAssembly.Module' };
+    const endpointRanges = ['start','end'].map(label => {
+      const file = path.join(output, label + '.jitdump');
+      check(fs.existsSync(file), 'missing live ' + label + ' jitdump (buffering is not absence of support)');
+      const dump = parseJitdump(fs.readFileSync(file), { allowPartial: true });
+      const ranges = bindSmRanges(dump, map, binding, fs.readFileSync(path.join(output, label + '.proc-maps'), 'utf8'));
+      write(path.join(output, label + '.jitdump-parse.json'), { header: dump.header, parsedBytes: dump.parsedBytes, trailingBytes: dump.trailingBytes, boundRanges: ranges.length });
+      check(ranges.length > 0, 'no complete live ' + label + ' module ranges; no artificial compile padding permitted in replay');
+      return ranges;
+    });
+    const rangeKey = r => [r.begin, r.end, r.codeIndex, r.codeSha256].join(':');
+    const finalKeys = new Set(endpointRanges[1].map(rangeKey));
+    nativeRanges = endpointRanges[0].filter(r => finalKeys.has(rangeKey(r)));
+    check(nativeRanges.length > 0, 'no stable both-endpoint native ranges');
+    write(path.join(output, 'native-binding.json'), binding);
+    write(path.join(output, 'native-ranges.json'), nativeRanges.map(r => ({ ...r, begin: '0x' + r.begin.toString(16), end: '0x' + r.end.toString(16) })));
+  }
   const cpu = /^CPURUN (\d+) (\d+) 0$/m.exec(stderr); check(cpu, 'missing whole-process wait4 receipt');
   if (mode === 'sampled') cp.execFileSync('sudo', ['-n', 'chmod', 'a+r', path.join(output, 'perf.data')]);
-  const result = { config, executableSha256, moduleSha256, logSha256, scriptSha256: sha(fs.readFileSync(script)), collectorSha256: sha(fs.readFileSync(__filename)), flags: engineFlags, profilerEnvironment: mode !== 'plain' && engine === 'sm' ? { IONPERF: 'func', PERF_SPEW_DIR: output } : {}, enginePid, boundaries, custody, replay, cpu: { source: 'wait4 engine child all threads', userMicroseconds: +cpu[1], systemMicroseconds: +cpu[2], scope: 'whole-process including compile restore verification; not fixed-window normalization' }, samplingScope: 'cpu-clock:u all inherited engine threads; first-to-last MARK, handshake tails included; kernel CPU excluded', termination };
+  const result = { config, segmentIdentities, completeEnd: true, executableSha256, moduleSha256, logSha256, scriptSha256: sha(fs.readFileSync(script)), collectorSha256: sha(fs.readFileSync(__filename)), flags: engineFlags, nativeRangeCount: nativeRanges.length, engineVersion: config.engineVersion, endpointObserver: 'both full memory hashes and raw words of all mutable globals in every actual instance; outside sampled interval', profilerEnvironment: mode !== 'plain' && engine === 'sm' ? { IONPERF: 'func', PERF_SPEW_DIR: output } : {}, enginePid, boundaries, custody, replay, cpu: { source: 'wait4 engine child all threads', userMicroseconds: +cpu[1], systemMicroseconds: +cpu[2], scope: 'whole-process including compile restore verification; not fixed-window normalization' }, pureDiagnostics: 'disabled (now returns zero); runMs/importMs/pureMs are not CPU measurements', samplingScope: 'cpu-clock:u all inherited engine threads; first-to-last MARK, handshake tails included; kernel CPU excluded', termination };
   write(path.join(output, 'receipt.json'), result); return result;
 }
 
 // Decode perf script's one-line records with the exact field format below.
 // The raw callchains remain in samples.txt; this summary uses leaf IP only,
 // weights by period, and makes no uop/guest-PC inference or inclusive sums.
+// Linux x86-64 jitdump v1. A live stdio buffer may end inside a record;
+// only complete records are returned, with the excluded tail length explicit.
+function parseJitdump(bytes, { allowPartial = false } = {}) {
+  check(bytes.length >= 40 && bytes.readUInt32LE(0) === 0x4a695444 && bytes.readUInt32LE(4) === 1 && bytes.readUInt32LE(12) === 62, 'unsupported jitdump header');
+  const header = { pid: bytes.readUInt32LE(20), size: bytes.readUInt32LE(8), machine: 62 };
+  check(header.size >= 40 && header.size <= bytes.length, 'invalid jitdump header size');
+  const records = []; let at = header.size;
+  while (at + 16 <= bytes.length) {
+    const id = bytes.readUInt32LE(at), size = bytes.readUInt32LE(at + 4);
+    check(size >= 16, 'invalid jitdump record size');
+    if (at + size > bytes.length) { check(allowPartial, 'truncated jitdump record'); break; }
+    if (id === 0) {
+      check(size >= 57, 'short code load');
+      const zero = bytes.indexOf(0, at + 56), begin = bytes.readBigUInt64LE(at + 32), length = bytes.readBigUInt64LE(at + 40);
+      check(zero >= at + 56 && zero < at + size && BigInt(at + size - zero - 1) === length && length > 0n, 'invalid jitdump code payload');
+      check(bytes.readUInt32LE(at + 16) === header.pid, 'jitdump PID mismatch');
+      records.push({ begin, end: begin + length, pid: header.pid, symbol: bytes.toString('utf8', at + 56, zero), codeIndex: bytes.readBigUInt64LE(at + 48).toString(), codeSha256: sha(bytes.subarray(zero + 1, at + size)) });
+    } else check(id !== 1, 'code moves require lifetime-aware decoder');
+    at += size;
+  }
+  check(allowPartial || at === bytes.length, 'jitdump trailing bytes');
+  return { header, records, parsedBytes: at, trailingBytes: bytes.length - at };
+}
+
+// Creation site and engine/module identities are required, not inferred from a
+// generic WASM index. Trampolines and other modules remain residual.
+function bindSmRanges(dump, map, binding, executableMaps) {
+  check(binding.engine === 'sm' && binding.tier === 'optimized' && binding.moduleSha256 === map.moduleSha256 && binding.executableSha256 === binding.observedExecutableSha256 && /^[a-f0-9]{64}$/.test(binding.executableSha256), 'native engine/module identity mismatch');
+  check(dump.header.pid === binding.pid && typeof binding.creationSite === 'string' && binding.creationSite.length > 0, 'native PID/site mismatch');
+  const executable = executableMaps.trim().split('\n').map(line => /^([0-9a-f]+)-([0-9a-f]+)\s+([-rwxps]+)\s/.exec(line)).filter(m => m && m[3].includes('x')).map(m => [BigInt('0x' + m[1]), BigInt('0x' + m[2])]);
+  return dump.records.flatMap(r => {
+    const prefix = 'Wasm: ' + binding.creationSite + ': Function ';
+    if (!r.symbol.startsWith(prefix)) return [];
+    const label = /^(.*?) \[optimized\] \(WASM:(\d+)\)$/.exec(r.symbol.slice(prefix.length));
+    if (!label) return [];
+    const f = map.functions[+label[2]];
+    check(f && !f.imported && executable.some(([a,b]) => a <= r.begin && r.end <= b), 'native function/range mismatch');
+    if (f.declaredName) check(label[1] === f.declaredName || label[1].endsWith('.' + f.declaredName), 'native function name mismatch');
+    return [{ ...r, functionIndex: f.index, moduleSha256: map.moduleSha256, executableSha256: binding.executableSha256, tier: 'optimized' }];
+  });
+}
+
 function parsePerfMap(text) {
   return text.trim().split('\n').filter(Boolean).map(line => {
     const m = /^([0-9a-f]+)\s+([0-9a-f]+)\s+(.+)$/i.exec(line); check(m, 'invalid perf map');
@@ -222,9 +396,11 @@ function decodeSamples(text, map, enginePid, nativeMap = []) {
     check(leaf, 'sample has no parseable leaf');
     if (+m[2] !== enginePid) { foreignSamples++; continue; }
     const ip = BigInt('0x' + leaf[1]), matches = nativeMap.filter(r => r.begin <= ip && ip < r.end);
-    const symbol = leaf[2] === '[unknown]' && matches.length === 1 ? matches[0].symbol : leaf[2];
+    const symbol = leaf[2] === '[unknown]' && matches.length === 1 && (!matches[0].moduleSha256 || matches[0].moduleSha256 === map.moduleSha256) ? matches[0].symbol : leaf[2];
     const wasm = /wasm-function\[(\d+)\]/.exec(symbol) || /wasm-function\[?(\d+)\]?/.exec(symbol);
     let f = wasm && map.functions[+wasm[1]];
+    const bound = matches.length === 1 && matches[0];
+    if (!f && bound && bound.moduleSha256 === map.moduleSha256 && bound.tier === 'optimized' && bound.symbol === symbol && Number.isInteger(bound.functionIndex)) f = map.functions[bound.functionIndex];
     // V8's perf-injected named Wasm labels omit "wasm-function":
     // JS:source_name-INDEX-turbofan. Bind BOTH the index and exact name to the
     // supplied module map; never infer Wasm ownership from a JS: prefix alone.
@@ -235,7 +411,7 @@ function decodeSamples(text, map, enginePid, nativeMap = []) {
       if (candidate && !candidate.imported && candidate.names.some(name => name.replace(/^\$/, '') === named[1])) f = candidate;
     }
     const name = f ? (f.names.length ? f.names.join('|') : 'wasm-function[' + f.index + '] (name unknown)') : symbol;
-    const category = f ? 'wasm' : symbol === '[unknown]' ? 'unattributed' : named ? 'native-or-js-residual' : /GC|Garbage|Scavenge|Sweep|MarkCompact/i.test(symbol) ? 'gc' : /Compile|Compiler|Liftoff|TurboFan|IonCompile|Optimize/i.test(symbol) ? 'jit' : /replay|onImport|pump|readVal|same|note/i.test(symbol) ? 'replay-host' : 'native-or-js-residual';
+    const category = f ? 'wasm' : symbol === '[unknown]' ? 'unattributed' : /\(WASM:\d+\)/.test(symbol) ? 'native-or-js-residual' : named ? 'native-or-js-residual' : /GC|Garbage|Scavenge|Sweep|MarkCompact/i.test(symbol) ? 'gc' : /Compile|Compiler|Liftoff|TurboFan|IonCompile|Optimize/i.test(symbol) ? 'jit' : /replay|onImport|pump|readVal|same|note/i.test(symbol) ? 'replay-host' : 'native-or-js-residual';
     const key = category + ':' + name, row = rows.get(key) || { name, category, symbol, samples: 0, period: 0 };
     row.samples++; row.period += +m[5]; rows.set(key, row); samples++; periods += +m[5];
   }
@@ -251,4 +427,4 @@ if (require.main === module) {
   else if (command === 'decode') { const report = decodeSamples(fs.readFileSync(file, 'utf8'), JSON.parse(fs.readFileSync(out, 'utf8')), Number(pid)); console.log(JSON.stringify(report, null, 2)); }
   else { console.error('collect CONFIG.json | decode samples.txt module-map.json ENGINE_PID'); process.exitCode = 2; }
 }
-module.exports = { moduleMap, shellSource, collect, readPerfAck, parsePerfMap, decodeSamples, runBounded, postProcess };
+module.exports = { sampledCommand, observeEndpoint, parseJitdump, bindSmRanges, moduleMap, shellSource, collect, readPerfAck, parsePerfMap, decodeSamples, runBounded, postProcess };
