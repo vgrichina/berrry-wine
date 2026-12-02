@@ -927,6 +927,10 @@ fold-epoch hook in `$invalidate_code_range` (04). Run evidence:
 | `0x200000` | CC | CALL chaining: EXITC / ICHK / EXITI service ops in `$uop_run`. Built as `0x80000` on `opt/call-chain`. **Never without `0x400000`** (StarCraft +30%). §10.12. |
 | `0x400000` | CT | Call-target heads (push r/m32, jmp r/m32 edges, short RET traces). Needs `0x200000`. Built as `0x100000`. §10.12. |
 | `0x800000` | KCALL | Reserved, not built. §10.12. |
+| `0x4000000` | A | `$uc_form_loop`'s address sort is a bottom-up merge sort (`$uc_sort_ms`, scratch `$UC_SORT_TMP`) instead of the insertion sort. Keys are unique, so the order and every program are byte-identical; only compile work changes. §10.16. |
+| `0x8000000` | B | `$uc_post_b`, a zero-upper lattice per straight-line run over the lowered items: `xor r,r` → MOVI 0; LDX8U/LDX16U t + MERGE8L/16L r,r,t → a direct zero-extending load into r when r's upper bits are known zero; ANDI t,r,0xFF/0xFFFF + MERGE r,r,t → nothing. t must have no other use. §10.16. |
+| `0x10000000` | C | `$uc_post_c`: CHK x; (temp-only ALU / flag records)…; JMP/BNEZ/BEQZ/BLTU/BEQ → the records, then one CB op (07d 115–119) that goes to x when the budget is spent. Exact on both clocks. §10.16. |
+| `0x20000000` | D | `$uc_post_d`: adjacent LDX8U/LDX16U d,m + LDX32/LDX16U/LDX8U e,[b+d<<s+k] → op 114 LUT, both window checks before either write, falling back to the plain pair on a miss. Runs after B. §10.16. |
 
 Assumption block. It sits after the program's window slots, flagged by header nwin's top bit (`$uop_stamp_at`); it was at header +36 first, which `--uop-census` already owns, and the census's exit counters made every program look stale -- 123K flushes in a 23500-batch census run, not a real limit.
 - **Stamp bits:** 1 = `LOCK_MODE` 0, 2 = `fs_base` (+4), 4 = fold epoch (+8), 8 = branch clock.
@@ -1730,3 +1734,45 @@ instance's init already picks A1's big arena from it. `--uop-opt=0` /
 `set_uop_opt(0x26ffdb7)` and mask 0 == the pre-default build (both clocks)
 and == main (block clock; on the branch clock main still has the RLE fold).
 Evidence: `scratch/runs/20261130-merge-stack/`.
+
+### 10.16 Loop opts: compile work, zero-upper rewrites, fused CHK, LUT (branch `uop-loop-opts`, 2026-12-02)
+
+Four opt-in bits, none on by default (the default stays `0x26ffdb7`; all four on the default is `0x3e6ffdb7`). Nothing keys on an app or an address. Evidence: `scratch/runs/20261202-uop-loop-opts/`.
+
+**A `0x4000000`: compile waste.** The census now has compile-cost records (kind 20, `tools/uop-census.js` prints them) and `runner-experiments` prints `uop ccost:`. On Heroes III boot to batch 1500 (counts, not time) there were 491 compiles of 450 heads, 1432 attempts, 1932 scans, 626,974 decoded instructions, **8,757,379 insertion-sort steps** and 282,279 reach visits. The address sort in `$uc_form_loop` is O(n²), and it runs on every rung of the retry ladder and every R2/C2 rescan; the worst heads took 13 attempts and up to 454K steps per compile. It is replaced by a merge sort that gives the same order. Programs are byte-identical: the test-uop-compiler arena digest matches the origin/main control build at both `0x26ffdb7` and `0x66ffdb7`. Decode is not cached across attempts, because `$uc_decode` has side effects (`uc_st_lock`/`uc_st_fs`) and the records are mutated after it; that cost remains.
+
+**B `0x8000000`: zero-upper rewrites.** Rewritten on the H3 walk: 686 (`uop post: zx-rewrites`). Two items in the design were **not built**, for exactness:
+- Sinking dead flag records to the loop exit. A window miss in the next iteration exits to threaded code mid-loop, and that exit observes the previous iteration's flags.
+- LICM of invariant loads. In every H3 hot loop, a candidate load shares the loop with a store (for example `STX16 [ebp-2]`) that cannot be proved disjoint.
+
+**C `0x10000000`: CHK folded into the branch it guards.** This is not "charge once per N iterations": the budget is still checked at every iteration's back edge, but by the branch op itself.
+- **Why it is exact.** The budget is only spent by branches, so it is the same at the branch as at the CHK. With no budget left, the fused op goes to the CHK's own stub. The ops moved ahead of it write only temps that nothing else names, or flag records, which hold the branch's flags. Both clocks are exact (test cases `opt-c-chk-*`, and both clocks' batch stops).
+- **Hits:** H3 walk 718.
+
+**D `0x20000000`: LUT.** On the H3 walk alone it found **0** pairs, because x86 puts `add`/`inc`/`dec` between the index load and the table load, and reordering them would change what a miss exit sees. After B it finds 13. Hits elsewhere: Heroes II 2, StarCraft 1.
+
+**H3 hero walk** (snapshot at 4292, click 400:340 at 4300, window 4305–4375, `--branch-clock`, `--batch-size=200000`). Counts, not time, from `--handler-hist-thread=all`:
+
+| arm | mask | uop blocks | uop visits | visits/block | Δ visits |
+|---|---|---|---|---|---|
+| control | 0x26ffdb7 | 17,287,675 | 205,373,001 | 11.88 | — |
+| A | 0x66ffdb7 | 17,287,675 | 205,373,001 | 11.88 | 0 |
+| B | 0xa6ffdb7 | 17,231,448 | 181,869,644 | 10.55 | −11.4% |
+| C | 0x126ffdb7 | 17,231,448 | 194,918,372 | 11.31 | −5.1% |
+| D | 0x226ffdb7 | 17,287,675 | 205,373,001 | 11.88 | 0 |
+| all | 0x3e6ffdb7 | 17,222,016 | 171,762,449 | 9.97 | −16.4% |
+
+- **Spin share.** The clock-wait loop is `exe+0xd2280`, which calls timeGetTime; it is declined head-unsupported, so it runs threaded only. It accounts for 5,129 threaded blocks, 0.03% of the window's blocks and 0 uop visits. So the reductions are the same with or without the spin.
+- **Where the uop blocks are.** Of the blocks run in live programs, 86% are in the renderer heads (`0x470000`–`0x472fff`) and 12% in the map loops (`0x40e000`–`0x411fff`).
+- **Why B and C shift some blocks to threaded code.** They move about 56K uop blocks to threaded code. Smaller programs change when the arena flushes (from batch 4298 to 4297), so a different set of heads gets compiled afterwards. Guest results do not change.
+
+**Exactness.**
+- **H3 walk, all six arms, census-free snapshot.** Each arm restores the same snapshot and its mask is set with `--snapshot-set`. At batch 4379 the arms agree on all of the following:
+  - the frame md5;
+  - the per-API counts;
+  - the crossing digest over all 2,712,956 host-import crossings;
+  - every host-part digest.
+  The whole-memory hash differs between arms, but it also covers emulator-private compile scratch and arenas.
+- **Heroes II, Caesar III and StarCraft** (800 batches, `--branch-clock`, control against all four bits): frame md5, API totals and every part digest except `desktop` match. `desktop` also differs between two control runs.
+
+**`--snapshot-set=EXPORT:VALUE[,…]`** (in `lib/snapshot/run-wiring.js`). After `--snapshot-load`, it calls each setter on every restored instance, then `test_arena_flush` and `uop_flush`. It is outside the run fingerprint, so A/B arms can resume one saved state. Use `set_uop_opt:0,set_uop_opt:MASK` so that every arm, the control included, takes the same `flush_all`.

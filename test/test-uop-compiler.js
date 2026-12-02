@@ -196,6 +196,19 @@ const CASES = [
          [0x0F,0x92,0xC0],0xC3]},
   {name:'opt-c-chk-jmp',regs:{ecx:N},head:'l',optWant:{mask:1<<28,want:{optChkf:'>0'}},
    code:[L('l'),[0x8B,0x06],[0x01,0x07],[0x83,0xC6,0x04],[0x83,0xC7,0x04],0x49,J(cc.Z,'x'),[0xEB,0x00],J(cc.NZ,'l'),L('x'),0xC3]},
+  // 0x20000000 (D): a byte index then a table read through it (dword, word,
+  // byte tables). EBX is the table; the window checks of both loads run
+  // before either writes.
+  {name:'opt-d-lut32',regs:{ecx:N},head:'l',init:a=>({ebx:a.buf+0x8000}),optWant:{mask:1<<29,want:{optLut:'>0'}},
+   code:[L('l'),[0x0F,0xB6,0x06],[0x8B,0x04,0x83],[0x01,0x07],[0x83,0xC6,0x01],[0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
+  {name:'opt-d-lut16',regs:{ecx:N},head:'l',init:a=>({ebx:a.buf+0x8000}),optWant:{mask:1<<29,want:{optLut:'>0'}},
+   code:[L('l'),[0x0F,0xB6,0x06],[0x0F,0xB7,0x14,0x43],[0x01,0x17],[0x83,0xC6,0x01],[0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
+  {name:'opt-d-lut8-idx16',regs:{ecx:N},head:'l',init:a=>({ebx:a.buf+0x8000}),optWant:{mask:1<<29,want:{optLut:'>0'}},
+   code:[L('l'),[0x0F,0xB7,0x06],[0x0F,0xB6,0x14,0x03],[0x01,0x17],[0x83,0xC6,0x01],[0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
+  // the table read runs off the end of the window part-way through the
+  // loop (EBX near the top of the buffer): LUT must fall back to the pair.
+  {name:'opt-d-lut-miss',regs:{ecx:N},head:'l',init:a=>({ebx:a.buf+0x1FF00}),
+   code:[L('l'),[0x0F,0xB6,0x06],[0x8B,0x04,0x83],[0x01,0x07],[0x83,0xC6,0x01],[0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
   // 0x140: F1 lattice + C1 Jcc fold. The cmp's flags stay live into SETG
   // after the folded JG, so a budget cut at the JG (BATCH-sized batches)
   // must materialise them exactly. dynamicEntry: the never-taken arm's
@@ -1698,8 +1711,8 @@ function runCase(inst, c, a, codeAddr, mode) {
                 optV2c: 522, optC3e: 523, optC3r: 524,
                 // 0x100000 X87CB compare-branch sites marked
                 optX87cb: 525,
-                // 07e $uc_post: B zero-upper rewrites, C CHK-fused branches; A's sort steps
-                optZx: 535, optChkf: 536, optSort: 532,
+                // 07e $uc_post: B zero-upper rewrites, C CHK-fused branches, D LUTs; A's sort steps
+                optZx: 535, optChkf: 536, optLut: 537, optSort: 532,
                 // 07d uop_call_stat (--uop-opt 0x200000; 0 on a build without it)
                 ccChains: 600, ccPicHit: 601, ccPicFill: 602, ccPicMiss: 603, ccRefused: 604, ccExits: 605,
                 ccExitc: 606, ccExiti: 607 };

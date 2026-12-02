@@ -3593,9 +3593,10 @@
     (if (i32.eq (local.get $k) (i32.const 28)) (then (return (global.get $uc_c_sort))))
     (if (i32.eq (local.get $k) (i32.const 29)) (then (return (global.get $uc_c_reach))))
     (if (i32.eq (local.get $k) (i32.const 30)) (then (return (global.get $uc_c_round))))
-    ;; 31 B rewrites (0x8000000), 32 C fused CHKs (0x10000000)
+    ;; 31 B rewrites (0x8000000), 32 C fused CHKs (0x10000000), 33 D LUTs (0x20000000)
     (if (i32.eq (local.get $k) (i32.const 31)) (then (return (global.get $uc_t_zx))))
     (if (i32.eq (local.get $k) (i32.const 32)) (then (return (global.get $uc_t_chkf))))
+    (if (i32.eq (local.get $k) (i32.const 33)) (then (return (global.get $uc_t_lut))))
     (i32.const 0))
   ;; --uop-opt 0x002's RET exit, under the branch clock only. The exit
   ;; deopts to the RET mid-block on every entry, and threaded code resuming
@@ -3621,6 +3622,7 @@
     (global.set $uc_n_m2c (i32.const 0))
     (global.set $uc_n_zx (i32.const 0))
     (global.set $uc_n_chkf (i32.const 0))
+    (global.set $uc_n_lut (i32.const 0))
     (global.set $uc_n_ahcc (i32.const 0))
     (global.set $uc_sahf_next (i32.const 0))
     (global.set $uc_n_v2c (i32.const 0))
@@ -7353,6 +7355,8 @@
   (global $uc_t_zx (mut i32) (i32.const 0))
   (global $uc_n_chkf (mut i32) (i32.const 0))
   (global $uc_t_chkf (mut i32) (i32.const 0))
+  (global $uc_n_lut (mut i32) (i32.const 0))
+  (global $uc_t_lut (mut i32) (i32.const 0))
   (func $uc_it_next (param $p i32) (result i32)
     (i32.add (local.get $p) (i32.add (i32.const 8) (i32.shl (i32.load offset=4 (local.get $p)) (i32.const 3)))))
   (func $uc_it_arg (param $p i32) (param $j i32) (result i64)
@@ -7605,6 +7609,38 @@
       (br $l)))
     (local.get $q))
 
+  (func $uc_post_d (param $in i32) (param $end i32) (param $q i32) (result i32)
+    (local $p i32) (local $nx i32) (local $c i32) (local $c2 i32) (local $j i32)
+    (local.set $p (local.get $in))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $p) (local.get $end)))
+      (local.set $c (i32.load (local.get $p)))
+      (local.set $nx (call $uc_it_next (local.get $p)))
+      (local.set $c2 (select (i32.load (local.get $nx)) (i32.const -1) (i32.lt_u (local.get $nx) (local.get $end))))
+      (if (i32.and (i32.or (i32.eq (local.get $c) (i32.const 34)) (i32.eq (local.get $c) (i32.const 36)))
+                   (i32.and (i32.or (i32.eq (local.get $c2) (i32.const 33))
+                                    (i32.or (i32.eq (local.get $c2) (i32.const 34)) (i32.eq (local.get $c2) (i32.const 36))))
+                            (i32.and (i32.eq (i32.load offset=4 (local.get $p)) (i32.const 7))
+                                     (i32.eq (i32.load offset=4 (local.get $nx)) (i32.const 7)))))
+        (then
+          (if (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 2)) (call $uc_it_arg (local.get $p) (i32.const 0)))
+            (then
+              ;; 114 LUT: [c] a1..a7 [c2] b1..b7, 16 arguments
+              (i32.store (local.get $q) (i32.const 114))
+              (i32.store offset=4 (local.get $q) (i32.const 16))
+              (i64.store offset=8 (local.get $q) (call $uc_aN (local.get $c)))
+              (memory.copy (i32.add (local.get $q) (i32.const 16)) (i32.add (local.get $p) (i32.const 8)) (i32.const 56))
+              (i64.store offset=72 (local.get $q) (call $uc_aN (local.get $c2)))
+              (memory.copy (i32.add (local.get $q) (i32.const 80)) (i32.add (local.get $nx) (i32.const 8)) (i32.const 56))
+              (local.set $q (i32.add (local.get $q) (i32.const 136)))
+              (global.set $uc_n_lut (i32.add (global.get $uc_n_lut) (i32.const 1)))
+              (local.set $p (call $uc_it_next (local.get $nx)))
+              (br $l)))))
+      (local.set $q (call $uc_it_copy (local.get $q) (local.get $p)))
+      (local.set $p (local.get $nx))
+      (br $l)))
+    (local.get $q))
+
   ;; The three passes, each copying the stream to the space after it and
   ;; back. A stream past half the item area is left as it is (D's LUT is 8
   ;; bytes longer than the pair it replaces, so the copy may grow).
@@ -7613,7 +7649,7 @@
     (if (i32.eqz (i32.and (global.get $uop_opt) (i32.const 0x38000000))) (then (return)))
     (local.set $k (i32.const 0))
     (block $d (loop $l
-      (br_if $d (i32.ge_u (local.get $k) (i32.const 2)))
+      (br_if $d (i32.ge_u (local.get $k) (i32.const 3)))
       ;; bits 27 (B), 28 (C), 29 (D)
       (local.set $bit (i32.shl (i32.const 1) (i32.add (i32.const 27) (local.get $k))))
       (if (i32.ne (i32.and (global.get $uop_opt) (local.get $bit)) (i32.const 0))
@@ -7626,7 +7662,9 @@
           (local.set $q
             (if (result i32) (i32.eqz (local.get $k))
               (then (call $uc_post_b (local.get $in) (local.get $end) (local.get $out)))
-              (else (call $uc_post_c (local.get $in) (local.get $end) (local.get $out)))))
+              (else (if (result i32) (i32.eq (local.get $k) (i32.const 1))
+                (then (call $uc_post_c (local.get $in) (local.get $end) (local.get $out)))
+                (else (call $uc_post_d (local.get $in) (local.get $end) (local.get $out)))))))
           (global.set $uc_nitems (i32.sub (local.get $q) (local.get $out)))
           (memory.copy (local.get $in) (local.get $out) (global.get $uc_nitems))))
       (local.set $k (i32.add (local.get $k) (i32.const 1)))
@@ -8147,6 +8185,7 @@
     (global.set $uc_t_m2c (i32.add (global.get $uc_t_m2c) (global.get $uc_n_m2c)))
     (global.set $uc_t_zx (i32.add (global.get $uc_t_zx) (global.get $uc_n_zx)))
     (global.set $uc_t_chkf (i32.add (global.get $uc_t_chkf) (global.get $uc_n_chkf)))
+    (global.set $uc_t_lut (i32.add (global.get $uc_t_lut) (global.get $uc_n_lut)))
     (global.set $uc_t_retx (i32.add (global.get $uc_t_retx) (global.get $uc_n_retx)))
     (global.set $uc_t_retd (i32.add (global.get $uc_t_retd) (global.get $uc_n_retd)))
     (global.set $uc_t_callc (i32.add (global.get $uc_t_callc) (global.get $uc_n_callc)))

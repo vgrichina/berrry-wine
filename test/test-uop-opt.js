@@ -38,7 +38,12 @@ const ARMS = [0, 0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80, 0xC0, 0x140, 0x1FF,
   // store->load forwarding (0x1000000, needs M1), alone and on the stack
   0x1000000, 0x1001000, 0x16FFDB7,
   // TLB inline proved-block windows (0x2000000), alone, on the stack, both
-  0x2000000, 0x26FFDB7, 0x36FFDB7];
+  0x2000000, 0x26FFDB7, 0x36FFDB7,
+  // loop opts (10.16): A merge-sort form_loop (0x4000000), B zero-upper
+  // rewrites (0x8000000), C CHK-fused branches (0x10000000), D LUT
+  // (0x20000000), each alone, each on the default stack, and all four
+  1 << 26, 1 << 27, 1 << 28, 1 << 29, 0x3C000000,
+  0x66FFDB7, 0xA6FFDB7, 0x126FFDB7, 0x226FFDB7, 0x3E6FFDB7];
 
 const extraWat = String.raw`
   (func (export "test_vprotect")
