@@ -722,6 +722,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
           `variants=${os(11)} variant-hits=${os(13)} megamorphic=${os(12)} icg-megamorphic=${st(21)} lock-sites=${os(4)} sahf-sites=${os(5)} ret-exits=${os(6)} ` +
           `c2-copies=${os(14)} c2-programs=${os(15)} r2-contexts=${os(16)} r2-programs=${os(17)} ` +
           `sahf-jcc=${os(18)} m1-loads=${os(19)} ret-dyn=${os(20)} ret-chain=${os(21)} v2c-fused=${os(22)} c3-edge-recs=${os(23)} c3-fused-recs=${os(24)} x87cb-sites=${os(25)} m2-fwd=${os(26)} m2-carry=${os(27)} fs-programs=${os(9)} seams-skipped=${os(1)} decline-hits=${os(3)} stamp-drops=${os(0)}`);
+        // compile cost (07e $uop_compile, uc_opt_stat 24..30): counts, not time
+        log(`uop ccost: compiles=${os(28)} attempts=${os(29)} scans=${os(30)} decoded=${os(31)} ` +
+          `sort-steps=${os(32)} reach-visits=${os(33)} emit-rounds=${os(34)}`);
       }
       // --uop-opt 0x200000 call chaining (07d uop_call_stat): sites placed,
       // chains taken, the FF /2 site cache, ICHK refusals

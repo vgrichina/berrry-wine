@@ -129,7 +129,7 @@ for (let i = 0; i + 4 < vals.length; i++) {
   if ((vals[i] & 0xFFFF0000) >>> 0 !== 0xC5E50000) continue;
   const k = vals[i] & 0xFFFF;
   // 10-18 (program lifetimes, exits, shape, retries) are read by tools/uop-census-diff.js
-  if (k < 1 || k > 19) continue;
+  if (k < 1 || k > 20) continue;
   recs.push({ k, a: vals[i + 1], b: vals[i + 2], c: vals[i + 3], d: vals[i + 4] });
   i += 4;
 }
@@ -149,6 +149,9 @@ const head = eip => {
 let flushes = 0, flushAll = 0;
 // --uop-opt S1 (0x200): every variant compiled, {head, reg, value, folds, jcc}
 const variants = [];
+// 07e $uop_compile census 20: what each compile cost, {head, attempts, scans,
+// rounds, variant, decoded, work (sort steps + reach visits)}
+const costs = [];
 // what each flush found: the arena bytes in use (b) and the range count (c)
 const flushAt = [];
 let hotTable = null;
@@ -165,6 +168,9 @@ for (const r of recs) {
     head(r.a).last = 'poor';
   } else if (r.k === 3) {
     head(r.a).writes++;
+  } else if (r.k === 20) {
+    costs.push({ head: r.a, att: r.b & 0xFF, scans: (r.b >>> 8) & 0xFF, rounds: (r.b >>> 16) & 0xFF,
+      variant: (r.b >>> 24) & 1, decoded: r.c, work: r.d });
   } else if (r.k === 19) {
     variants.push({ head: r.a, reg: r.b, value: r.c, folds: r.d & 0xFFFF, jcc: r.d >>> 16 });
   } else if (r.k === 4) {
@@ -254,6 +260,15 @@ if (variants.length) {
   say(`S1 variants: ${variants.length} compiles, ${rows.length} distinct (head, register, value) over ${new Set(rows.map(v => v.head)).size} heads`);
   for (const v of rows.slice(0, Number(flag('variants', 40)))) {
     say(`  0x${v.head.toString(16)}  ${REG[v.reg & 7]}=0x${(v.value >>> 0).toString(16)}  folds=${v.folds} jcc=${v.jcc}  compiles=${v.n}`);
+  }
+}
+if (costs.length) {
+  // counts, not time: attempts / scans / decoded instructions / scan work per compile
+  const t = f => sum(costs, f);
+  say(`compile cost: ${costs.length} compiles (${t(c => c.variant)} S1 variants), attempts ${t(c => c.att)}, scans ${t(c => c.scans)}, ` +
+    `emit rounds ${t(c => c.rounds)}, decoded ${t(c => c.decoded)}, sort+reach work ${t(c => c.work)}`);
+  for (const c of costs.slice().sort((x, y) => y.work - x.work).slice(0, Number(flag('costs', 12)))) {
+    say(`  0x${c.head.toString(16)}${c.variant ? ' (variant)' : ''}  attempts=${c.att} scans=${c.scans} rounds=${c.rounds} decoded=${c.decoded} work=${c.work}`);
   }
 }
 if (flushAt.length) {

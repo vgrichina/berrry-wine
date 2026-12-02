@@ -675,6 +675,10 @@
   ;;                retry ladder; mode 0 calls followed at a halved span,
   ;;                1 only the icall sites cut, 2 nocall keeping the head's
   ;;                own call, 3 nocall)
+  ;;  19 variant    head, register, value, folds | jcc<<16  (S1, 0x200)
+  ;;  20 cost       head, attempts | scans<<8 | emit rounds<<16 | variant<<24,
+  ;;                instructions decoded, sort steps + reach visits (07e
+  ;;                $uop_compile, after every compile, any verdict)
   (global $uop_census (mut i32) (i32.const 0))
   (func $uop_census_ev (param $k i32) (param $a i32) (param $b i32) (param $c i32) (param $d i32)
     (call $host_log_i32 (i32.or (i32.const 0xC5E50000) (local.get $k)))

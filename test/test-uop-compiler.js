@@ -1666,6 +1666,8 @@ function runCase(inst, c, a, codeAddr, mode) {
                 optV2c: 522, optC3e: 523, optC3r: 524,
                 // 0x100000 X87CB compare-branch sites marked
                 optX87cb: 525,
+                // 07e $uop_compile: A's sort steps
+                optSort: 532,
                 // 07d uop_call_stat (--uop-opt 0x200000; 0 on a build without it)
                 ccChains: 600, ccPicHit: 601, ccPicFill: 602, ccPicMiss: 603, ccRefused: 604, ccExits: 605,
                 ccExitc: 606, ccExiti: 607 };

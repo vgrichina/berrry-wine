@@ -2280,11 +2280,71 @@
   (global $uc_nocall (mut i32) (i32.const 0))
   ;; FF /2 inline-cache sites (kind 23, +12 != 0) the last scan decoded
   (global $uc_nicall_seen (mut i32) (i32.const 0))
+  ;; --uop-opt 0x4000000 (A): the scan's address sort as a bottom-up merge
+  ;; sort, O(n log n) for the insertion sort's O(n^2) -- the compile census
+  ;; (kind 20, `uop ccost:`) measured the insertion sort's steps at 14x the
+  ;; instructions decoded, every attempt of the retry ladder sorting again.
+  ;; The scratch run is in $UOP_CSCRATCH's free tail after $UC_M1_RING
+  ;; (ends 0x066200; MAX_SCAN x 4 = 0x960 bytes from 0x066800).
+  (global $UC_SORT_TMP i32 (region.addr $UOP_CSCRATCH 0x066800))
+  (func $uc_skey (param $R i32) (result i64)
+    (call $uc_key (i32.load (local.get $R)) (call $uc_ctx (local.get $R))))
+  (func $uc_sort_ms
+    (local $n i32) (local $w i32) (local $lo i32) (local $mid i32) (local $hi i32)
+    (local $i i32) (local $j i32) (local $o i32) (local $src i32) (local $dst i32) (local $t i32)
+    (local $x i32) (local $y i32)
+    (local.set $n (global.get $uc_ninsn))
+    (block $fd (loop $fl
+      (br_if $fd (i32.ge_u (local.get $i) (local.get $n)))
+      (i32.store (i32.add (global.get $UC_SORT) (i32.shl (local.get $i) (i32.const 2)))
+                 (i32.add (global.get $UC_INSN) (i32.shl (local.get $i) (i32.const 8))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $fl)))
+    (local.set $src (global.get $UC_SORT))
+    (local.set $dst (global.get $UC_SORT_TMP))
+    (local.set $w (i32.const 1))
+    (block $wd (loop $wl
+      (br_if $wd (i32.ge_u (local.get $w) (local.get $n)))
+      (local.set $lo (i32.const 0))
+      (block $ld (loop $ll
+        (br_if $ld (i32.ge_u (local.get $lo) (local.get $n)))
+        (local.set $mid (i32.add (local.get $lo) (local.get $w)))
+        (if (i32.gt_u (local.get $mid) (local.get $n)) (then (local.set $mid (local.get $n))))
+        (local.set $hi (i32.add (local.get $mid) (local.get $w)))
+        (if (i32.gt_u (local.get $hi) (local.get $n)) (then (local.set $hi (local.get $n))))
+        (local.set $i (local.get $lo)) (local.set $j (local.get $mid)) (local.set $o (local.get $lo))
+        (block $md (loop $ml
+          (br_if $md (i32.ge_u (local.get $o) (local.get $hi)))
+          (global.set $uc_c_sort (i32.add (global.get $uc_c_sort) (i32.const 1)))
+          (if (i32.ge_u (local.get $i) (local.get $mid))
+            (then (local.set $t (i32.load (i32.add (local.get $src) (i32.shl (local.get $j) (i32.const 2)))))
+                  (local.set $j (i32.add (local.get $j) (i32.const 1))))
+            (else
+              (if (i32.ge_u (local.get $j) (local.get $hi))
+                (then (local.set $t (i32.load (i32.add (local.get $src) (i32.shl (local.get $i) (i32.const 2)))))
+                      (local.set $i (i32.add (local.get $i) (i32.const 1))))
+                (else
+                  (local.set $x (i32.load (i32.add (local.get $src) (i32.shl (local.get $i) (i32.const 2)))))
+                  (local.set $y (i32.load (i32.add (local.get $src) (i32.shl (local.get $j) (i32.const 2)))))
+                  (if (i64.le_u (call $uc_skey (local.get $x)) (call $uc_skey (local.get $y)))
+                    (then (local.set $t (local.get $x)) (local.set $i (i32.add (local.get $i) (i32.const 1))))
+                    (else (local.set $t (local.get $y)) (local.set $j (i32.add (local.get $j) (i32.const 1)))))))))
+          (i32.store (i32.add (local.get $dst) (i32.shl (local.get $o) (i32.const 2))) (local.get $t))
+          (local.set $o (i32.add (local.get $o) (i32.const 1)))
+          (br $ml)))
+        (local.set $lo (local.get $hi))
+        (br $ll)))
+      (local.set $t (local.get $src)) (local.set $src (local.get $dst)) (local.set $dst (local.get $t))
+      (local.set $w (i32.shl (local.get $w) (i32.const 1)))
+      (br $wl)))
+    (if (i32.ne (local.get $src) (global.get $UC_SORT))
+      (then (memory.copy (global.get $UC_SORT) (local.get $src) (i32.shl (local.get $n) (i32.const 2))))))
   (func $uc_form_loop (param $head i32) (result i32)
     (local $sp i32) (local $a i32) (local $R i32) (local $k i32) (local $j i32)
     (local $s i32) (local $n i32) (local $x i32) (local $changed i32) (local $S i32)
     (local $h i32) (local $pos i32) (local $d i64) (local $c i32) (local $kx i64) (local $kr i64)
     (call $uc_hm_clear (global.get $UC_HM_INSN))
+    (global.set $uc_c_scan (i32.add (global.get $uc_c_scan) (i32.const 1)))
     (global.set $uc_ninsn (i32.const 0))
     (global.set $uc_is_trace (i32.const 0))
     (global.set $uc_nicall_seen (i32.const 0))
@@ -2307,6 +2367,7 @@
       (if (i32.ge_u (global.get $uc_ninsn) (global.get $UC_MAX_SCAN)) (then (return (i32.const 1))))
       (local.set $R (i32.add (global.get $UC_INSN) (i32.shl (global.get $uc_ninsn) (i32.const 8))))
       (call $uc_decode (local.get $a) (local.get $R))
+      (global.set $uc_c_ins (i32.add (global.get $uc_c_ins) (i32.const 1)))
       ;; bytes the guest keeps patching (07d $uop_vol_note): the region's edge
       (if (i32.ne (call $uc_kind (local.get $R)) (i32.const 0))
         (then (if (call $uop_vol_hit (local.get $a) (i32.load offset=4 (local.get $R)))
@@ -2393,8 +2454,12 @@
     (if (global.get $uc_err) (then (return (global.get $uc_err))))
     (call $uc_ret_targets)
     ;; Address order (insertion sort; at most MAX_SCAN records); R2: context
-    ;; order first, so each clone is laid out together.
+    ;; order first, so each clone is laid out together. --uop-opt 0x4000000
+    ;; (A) sorts the same keys by merge sort ($uc_sort_ms): every key is
+    ;; unique (the scan decodes a key once), so the order is the same.
     (local.set $k (i32.const 0))
+    (if (i32.ne (i32.and (global.get $uop_opt) (i32.const 0x4000000)) (i32.const 0))
+      (then (call $uc_sort_ms) (local.set $k (global.get $uc_ninsn))))
     (block $d1 (loop $l1
       (br_if $d1 (i32.ge_u (local.get $k) (global.get $uc_ninsn)))
       (local.set $R (i32.add (global.get $UC_INSN) (i32.shl (local.get $k) (i32.const 8))))
@@ -2405,6 +2470,7 @@
         (local.set $x (i32.load (i32.add (global.get $UC_SORT)
                                          (i32.shl (i32.sub (local.get $j) (i32.const 1)) (i32.const 2)))))
         (local.set $kx (call $uc_key (i32.load (local.get $x)) (call $uc_ctx (local.get $x))))
+        (global.set $uc_c_sort (i32.add (global.get $uc_c_sort) (i32.const 1)))
         (br_if $d2 (i64.le_u (local.get $kx) (local.get $kr)))
         (i32.store (i32.add (global.get $UC_SORT) (i32.shl (local.get $j) (i32.const 2))) (local.get $x))
         (local.set $j (i32.sub (local.get $j) (i32.const 1)))
@@ -2438,6 +2504,7 @@
         (br_if $d5 (i32.eqz (local.get $k)))
         (local.set $k (i32.sub (local.get $k) (i32.const 1)))
         (local.set $R (i32.load (i32.add (global.get $UC_SORT) (i32.shl (local.get $k) (i32.const 2)))))
+        (global.set $uc_c_reach (i32.add (global.get $uc_c_reach) (i32.const 1)))
         (br_if $l5 (i32.eqz (call $uc_kind (local.get $R))))
         (br_if $l5 (call $uc_flag (local.get $R) (i32.const 32)))
         (local.set $n (call $uc_nsucc (local.get $R)))
@@ -3518,6 +3585,14 @@
     (if (i32.eq (local.get $k) (i32.const 22)) (then (return (global.get $uc_t_m2))))
     ;; 23 block labels M2 carried M1's table across
     (if (i32.eq (local.get $k) (i32.const 23)) (then (return (global.get $uc_t_m2c))))
+    ;; 24..30 compile cost (see $uop_compile)
+    (if (i32.eq (local.get $k) (i32.const 24)) (then (return (global.get $uc_c_comp))))
+    (if (i32.eq (local.get $k) (i32.const 25)) (then (return (global.get $uc_c_att))))
+    (if (i32.eq (local.get $k) (i32.const 26)) (then (return (global.get $uc_c_scan))))
+    (if (i32.eq (local.get $k) (i32.const 27)) (then (return (global.get $uc_c_ins))))
+    (if (i32.eq (local.get $k) (i32.const 28)) (then (return (global.get $uc_c_sort))))
+    (if (i32.eq (local.get $k) (i32.const 29)) (then (return (global.get $uc_c_reach))))
+    (if (i32.eq (local.get $k) (i32.const 30)) (then (return (global.get $uc_c_round))))
     (i32.const 0))
   ;; --uop-opt 0x002's RET exit, under the branch clock only. The exit
   ;; deopts to the RET mid-block on every entry, and threaded code resuming
@@ -7092,6 +7167,7 @@
       (call $uc_hm_clear (global.get $UC_HM_TEMP))
       ;; spills are counted by the round that is kept
       (i32.store offset=76 (i32.add (global.get $UC_MISC) (i32.const 0xE80)) (i32.const 0))
+      (global.set $uc_c_round (i32.add (global.get $uc_c_round) (i32.const 1)))
       (local.set $err (call $uc_emit_program))
       (if (i32.eqz (local.get $err)) (then (local.set $err (global.get $uc_err))))
       (if (local.get $err) (then (return (local.get $err))))
@@ -7253,6 +7329,7 @@
     (local.get $err))
   (func $uc_attempt1 (param $eip i32) (param $mode i32) (result i32)
     (local $err i32)
+    (global.set $uc_c_att (i32.add (global.get $uc_c_att) (i32.const 1)))
     (global.set $uc_err (i32.const 0))
     (call $uc_opt_reset)
     (global.set $uc_nocall (local.get $mode))
@@ -7437,11 +7514,40 @@
   ;; Guest threads are instances over one memory, and in worker mode they run
   ;; at once, so the shared scratch is taken with a try-lock -- a compile is
   ;; rare enough that skipping one beats waiting for it.
+  ;; Compile cost (--uop-opt 0x4000000's census; uop opt: line, uc_opt_stat
+  ;; 24..30): what the compiles so far did -- compiles, attempts (the retry
+  ;; ladder and the C2/R2 fallback each run one), scans ($uc_form_loop and
+  ;; $uc_form_trace entries, R2's re-scan included), instructions decoded,
+  ;; address-sort steps, reach-fixpoint record visits, emission rounds.
+  (global $uc_c_comp (mut i32) (i32.const 0))
+  (global $uc_c_att (mut i32) (i32.const 0))
+  (global $uc_c_scan (mut i32) (i32.const 0))
+  (global $uc_c_ins (mut i32) (i32.const 0))
+  (global $uc_c_sort (mut i32) (i32.const 0))
+  (global $uc_c_reach (mut i32) (i32.const 0))
+  (global $uc_c_round (mut i32) (i32.const 0))
+  (func $uc_sat8 (param $v i32) (result i32)
+    (select (i32.const 255) (local.get $v) (i32.gt_u (local.get $v) (i32.const 255))))
   (func $uop_compile (param $eip i32) (result i32)
-    (local $pc i32)
+    (local $pc i32) (local $a0 i32) (local $s0 i32) (local $i0 i32) (local $o0 i32) (local $r0 i32) (local $w0 i32)
     (if (i32.atomic.rmw.cmpxchg (global.get $UC_LOCK) (i32.const 0) (i32.const 1))
       (then (return (i32.const 1))))
+    (global.set $uc_c_comp (i32.add (global.get $uc_c_comp) (i32.const 1)))
+    (local.set $a0 (global.get $uc_c_att)) (local.set $s0 (global.get $uc_c_scan))
+    (local.set $i0 (global.get $uc_c_ins)) (local.set $o0 (global.get $uc_c_sort))
+    (local.set $r0 (global.get $uc_c_reach)) (local.set $w0 (global.get $uc_c_round))
     (local.set $pc (call $uc_compile_locked (local.get $eip)))
+    ;; census 20: head, attempts | scans<<8 | rounds<<16 | variant<<24,
+    ;; instructions decoded, sort steps + reach visits (the scan's own work)
+    (if (global.get $uop_census)
+      (then (call $uop_census_ev (i32.const 20) (local.get $eip)
+              (i32.or (i32.or (call $uc_sat8 (i32.sub (global.get $uc_c_att) (local.get $a0)))
+                              (i32.shl (call $uc_sat8 (i32.sub (global.get $uc_c_scan) (local.get $s0))) (i32.const 8)))
+                      (i32.or (i32.shl (call $uc_sat8 (i32.sub (global.get $uc_c_round) (local.get $w0))) (i32.const 16))
+                              (i32.shl (i32.ge_s (global.get $uc_seed_r) (i32.const 0)) (i32.const 24))))
+              (i32.sub (global.get $uc_c_ins) (local.get $i0))
+              (i32.add (i32.sub (global.get $uc_c_sort) (local.get $o0))
+                       (i32.sub (global.get $uc_c_reach) (local.get $r0))))))
     (if (i32.and (global.get $uop_census) (i32.eqz (local.get $pc)))
       (then (call $uc_census_unsup (local.get $eip))))
     (i32.atomic.store (global.get $UC_LOCK) (i32.const 0))
@@ -7875,6 +7981,7 @@
   (func (export "set_uop_opt") (param $mask i32)
     ;; 0x800000 is KCALL's (reserved); 0x1000000 up are the spel-compiler
     ;; passes (M2 0x1000000, ...); the sign bit stays clear
+    ;; 0x4000000 A merge-sort form_loop (design doc 10.16)
     (local.set $mask (i32.and (local.get $mask) (i32.const 0x7FFFFFFF)))
     (if (i32.eq (local.get $mask) (global.get $uop_opt)) (then (return)))
     (global.set $uop_opt (local.get $mask))
