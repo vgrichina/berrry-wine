@@ -4,7 +4,7 @@
 // --suite accepts a live directory or a frozen v1 corpus-suite-inventory JSON.
 // Capture selected small metadata: inventory --suite=DIR --out=INVENTORY.json.
 // Required CLI paths: --suite --analysis --plan --map --binding --manifest
-// --verification --out; optional repeatable --counts=PATH/manifest.json.
+// --verification --out; optional --archives=DESCRIPTOR.json and repeatable --counts=PATH/manifest.json.
 // Native analysis schema is analyze.cjs's real-native-cpu-samples v1 contract.
 // Count inputs use perf-census.cjs's fixed-window-count-source contract, NEVER
 // its CPU-weighted count proxy. See the generated report for scope and recipes.
@@ -12,7 +12,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const assert = require('node:assert/strict');
-const { decodeSamples } = require('./wasm-replay-profile.cjs');
+const zlib = require('node:zlib');
+const { StringDecoder } = require('node:string_decoder');
+const { decodeSamples, verifyRetainedEvidence } = require('./wasm-replay-profile.cjs');
 const { loadProfiles, decodeSources } = require('./perf-census.cjs');
 const check = (v, s) => { if (!v) throw Error(s); };
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
@@ -149,6 +151,103 @@ function rankShared(reports) {
     return { name, perGame, affected, mean: perGame.reduce((n, g) => n + g.share, 0) / games.length };
   }).filter(r => r.affected.length >= 2).sort((a, b) => b.mean - a.mean || compare(a.name, b.name)).slice(0, 15);
 }
+// Explicit local descriptor: no fetching, extraction, retention or trial admission.
+// Logical paths are manifest-relative; member names are exact opaque archive IDs.
+function archiveInputs(descriptor, entries, record) {
+  const members = new Map();
+  if (!descriptor) return members;
+  check(fs.statSync(descriptor).size <= 8 * 1024 * 1024, 'archive descriptor limit');
+  const spec = readJson(descriptor); record(descriptor);
+  check(spec.schemaVersion === 1 && spec.kind === 'corpus-closed-evidence' &&
+    Array.isArray(spec.archives) && spec.archives.length <= 100, 'invalid corpus archive descriptor');
+  for (const a of spec.archives) {
+    check(digest(a.sha256) && int(a.bytes, true) && Array.isArray(a.members) &&
+      a.members.length > 0 && a.members.length <= 10000, 'invalid corpus archive input');
+    const file = contained(path.dirname(descriptor), a.path);
+    const verified = verifyRetainedEvidence(file, { expectedSha256: a.sha256, expectedBytes: a.bytes });
+    record(file, verified.sha256);
+    const rows = new Map(verified.manifest.files.map(r => [r.path, r]));
+    const objects = new Map();
+    let offset;
+    // Use the physical header length, including any valid JSON whitespace.
+    const fd = fs.openSync(file, 'r');
+    try { const h = Buffer.alloc(12); check(fs.readSync(fd, h, 0, 12, 0) === 12, 'truncated retention header'); offset = 12 + h.readUInt32LE(8); }
+    finally { fs.closeSync(fd); }
+    for (const o of verified.manifest.objects) { objects.set(o.sha256, { ...o, offset }); offset += o.gzipBytes; }
+    for (const m of a.members) {
+      check(typeof m.path === 'string' && m.path && !path.posix.isAbsolute(m.path) &&
+        !m.path.includes('\\') && path.posix.normalize(m.path) === m.path &&
+        !m.path.split('/').includes('..'), 'unsafe archive logical path');
+      const entry = entries.get(m.path), row = rows.get(m.member);
+      check(entry && row && row.bytes === entry.size && row.sha256 === entry.sha256,
+        'archive required membership/identity mismatch ' + m.path);
+      check(!members.has(m.path), 'duplicate archive logical path ' + m.path);
+      members.set(m.path, { file, row, objects });
+    }
+  }
+  return members;
+}
+function* archivedChunks(source) {
+  const { file, row, objects } = source, fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  const hash = crypto.createHash('sha256'), due = Date.now() + 120000; let size = 0;
+  try {
+    for (const id of row.chunks) {
+      check(Date.now() < due, 'archive member deadline');
+      const o = objects.get(id), packed = Buffer.alloc(o.gzipBytes); let at = 0;
+      while (at < packed.length) {
+        const n = fs.readSync(fd, packed, at, packed.length - at, o.offset + at);
+        check(n > 0, 'truncated retention object'); at += n;
+      }
+      check(sha(packed) === o.gzipSha256, 'retention compressed object mismatch');
+      const raw = zlib.gunzipSync(packed, { maxOutputLength: 256 * 1024 });
+      check(raw.length === o.bytes && sha(raw) === o.sha256, 'retention raw object mismatch');
+      hash.update(raw); size += raw.length; yield raw;
+    }
+    check(size === row.bytes && hash.digest('hex') === row.sha256, 'retention member mismatch');
+  } finally { fs.closeSync(fd); }
+}
+function* sampleLines(chunks) {
+  const decoder = new StringDecoder('utf8'); let pending = '';
+  for (const chunk of chunks) {
+    pending += decoder.write(chunk); let end;
+    while ((end = pending.indexOf('\n')) >= 0) {
+      check(end <= 1024 * 1024, 'sample line limit');
+      yield pending.slice(0, end); pending = pending.slice(end + 1);
+    }
+    check(pending.length <= 1024 * 1024, 'sample line limit');
+  }
+  yield pending + decoder.end();
+}
+// Feed the maintained decoder one leaf plus its optional next-line IP. Keep
+// all periods/UNKNOWN, foreign samples and edge counts; never infer attribution.
+function streamedSamples(chunks, map, receipt) {
+  const begin = BigInt(receipt.boundaries[0].afterMonotonicNs), end = BigInt(receipt.boundaries[1].beforeMonotonicNs);
+  check(begin < end, 'invalid monotonic boundaries');
+  const totals = () => ({ samples: 0, period: 0, foreignSamples: 0, rows: new Map() });
+  const all = totals(), inside = totals();
+  function consume(line, next) {
+    const m = /^\s*(.*?)\s+(\d+)\/(\d+)\s+(\d+)(?:\.(\d{1,9}))?:\s+(\d+)\s+cpu-clock:u:/.exec(line);
+    if (!m) { check(!line.includes('cpu-clock:u:'), 'unparsed sample header'); return; }
+    const text = line + (/cpu-clock:u:\s*$/.test(line) ? '\n' + next : '');
+    const d = decodeSamples(text, map, +m[2]);
+    const ns = BigInt(m[4]) * 1000000000n + BigInt((m[5] || '').padEnd(9, '0'));
+    for (const t of ns >= begin && ns <= end ? [all, inside] : [all]) {
+      if (+m[2] !== receipt.enginePid) { t.foreignSamples++; continue; }
+      t.samples += d.samples; t.period += d.period;
+      check(int(t.samples) && int(t.period), 'CPU totals exceed safe integer range');
+      for (const r of d.rows) {
+        const k = key(r), old = t.rows.get(k) || { name: r.name, category: r.category, samples: 0, period: 0 };
+        old.samples += r.samples; old.period += r.period; t.rows.set(k, old);
+      }
+      check(t.rows.size <= 100000, 'sample leaf limit');
+    }
+  }
+  let previous;
+  for (const line of sampleLines(chunks)) { if (previous !== undefined) consume(previous, line); previous = line; }
+  if (previous !== undefined) consume(previous, '');
+  check(inside.samples > 0 && all.samples > 0, 'no parseable engine samples');
+  return { decoded: { ...inside, rows: [...inside.rows.values()] }, all };
+}
 function load(options) {
   const refs = [], record = (file, hash = fileHash(file)) => {
     if (!refs.some(r => r.path === file)) refs.push({ path: file, sha256: hash });
@@ -159,8 +258,15 @@ function load(options) {
     check(typeof e.path === 'string' && digest(e.sha256) && int(e.size) && !entries.has(e.path), 'invalid/duplicate evidence manifest entry');
     entries.set(e.path, e);
   }
+  const archives = archiveInputs(options.archives, entries, record);
   function sealed(file, json = true) {
-    const rel = path.relative(root, file).split(path.sep).join('/'), f = contained(root, rel), entry = entries.get(rel);
+    const rel = path.relative(root, file).split(path.sep).join('/'), entry = entries.get(rel);
+    if (archives.has(rel)) {
+      check(entry.size <= 16 * 1024 * 1024, 'archive metadata limit');
+      const bytes = Buffer.concat([...archivedChunks(archives.get(rel))]);
+      return json ? JSON.parse(bytes) : bytes.toString('utf8');
+    }
+    const f = contained(root, rel);
     check(entry && fs.statSync(f).size === entry.size, 'unsealed/size mismatch ' + rel);
     const bytes = fs.readFileSync(f); check(sha(bytes) === entry.sha256, 'evidence SHA-256 mismatch ' + rel);
     record(file, entry.sha256); return json ? JSON.parse(bytes) : bytes.toString('utf8');
@@ -169,13 +275,13 @@ function load(options) {
     binding = sealed(options.binding), verification = sealed(options.verification);
   check(analysis.schemaVersion === 1 && analysis.kind === 'real-native-cpu-samples' &&
     analysis.synthetic === false && analysis.countWeighting === false && Array.isArray(analysis.reports), 'invalid native CPU analysis schema');
-  check(binding.status === 'PASS' && binding.nameMapSha256 === fileHash(options.map) &&
+  check(binding.status === 'PASS' && binding.nameMapSha256 === entries.get(path.relative(root, options.map).split(path.sep).join('/'))?.sha256 &&
     digest(binding.baseSha256) && digest(binding.moduleSha256) && binding.moduleSha256 === map.moduleSha256 && /^[a-f0-9]{40}$/.test(binding.sourceCommit || '') &&
     digest(binding.sourcePatchSha256) && digest(binding.compilerSha256) && digest(binding.factsSha256) &&
     int(binding.allSourceInputsMatch, true) && int(binding.allOriginalCodeBodiesIdentical, true), 'invalid function mapping/provenance');
   assert.deepEqual(plan.binding, binding, 'plan/map binding mismatch');
   const facts = sealed(path.join(root, 'compiler-facts.json'));
-  check(fileHash(path.join(root, 'compiler-facts.json')) === binding.factsSha256 &&
+  check(entries.get('compiler-facts.json')?.sha256 === binding.factsSha256 &&
     facts.compiler === binding.compilerSha256 && Object.keys(facts.inputs || {}).length === binding.allSourceInputsMatch,
   'compiler facts provenance mismatch');
   check(facts.module.functions.length === binding.allOriginalCodeBodiesIdentical, 'compiler body count mismatch');
@@ -215,10 +321,14 @@ function load(options) {
         p.end === receipt.boundaries[1].beforeMonotonicNs, 'analysis/receipt boundary mismatch');
       const observation = [receipt.enginePid, p.begin, p.end].join('/');
       check(!observations.has(observation), 'duplicate profile observation'); observations.add(observation);
-      const text = sealed(path.join(root, p.raw), false);
-      const decoded = decodeSamples(interior(text, receipt), map, receipt.enginePid);
+      let decoded, all;
+      if (archives.has(p.raw)) ({ decoded, all } = streamedSamples(archivedChunks(archives.get(p.raw)), map, receipt));
+      else {
+        const text = sealed(path.join(root, p.raw), false);
+        decoded = decodeSamples(interior(text, receipt), map, receipt.enginePid);
+        all = decodeSamples(text, map, receipt.enginePid);
+      }
       check(decoded.samples === p.samples && decoded.period === p.period && decoded.foreignSamples === 0, 'raw sample totals mismatch');
-      const all = decodeSamples(text, map, receipt.enginePid);
       check(all.foreignSamples === 0 && p.edgeSamples === all.samples - decoded.samples, 'foreign/edge sample mismatch');
       const rows = normalize(p.rows, p.samples, p.period);
       assert.deepEqual(rowSignature(rows), rowSignature(decoded.rows), 'raw sample attribution mismatch');
@@ -351,7 +461,7 @@ function render(d, command) {
   line('```sh\nnode test/run.js --app=APP --snapshot-load=MATCHING.wasnap [EXACT_RECIPE_ARGUMENTS] \\\n  --handler-hist-thread=all --handler-hist-start=A --handler-hist-stop=B \\\n  --hist-json=NEW_RUN/histogram.json --hist-json-blocks=0 --trace-api-counts \\\n  --max-batches=AFTER_B --max-seconds=FINITE\n```\n');
   line('Use the embedded API window deltas, not the invocation-wide top-N console section. Require complete=true, all instances, no block drops/errors, and complete internal-uop attribution; preserve handler-table and source/module identities. If internal-uop attribution is unknown, retain UNKNOWN and report the incomplete dimension instead of estimating CPU. Optional loop classification uses `node tools/loop-class-share.js NEW_RUN/histogram.json --exe=PINNED_EXE --pe=NAME=PINNED_DLL --max-span=160 --json` with matching load bases and media hashes (emulator compatibility analysis only). Bind outputs, snapshot, replay and module identity in the count-only manifest contract used by `tools/perf-census.cjs.loadProfiles/decodeSources`, then add `--counts=NEW_RUN/manifest.json` to this command. See [counter contracts](../re-notes/census-counters-20261202.md) and [the retained Claw recipe](../re-notes/claw-census-uops-20261202.md). No collection was performed by this generator.\n');
   line('## Input references and reproducibility\n');
-  line('The manifest, plan, mapping binding and compiler facts are retained inputs. Raw profiles are verified in place; none is committed. Missing files, invalid schemas, ambiguous names, broken hashes, duplicate games or incomplete planned engine/profile coverage fail closed. Unprofiled suite entries remain visible. Exact hashes below pin the inputs read by this generation. Live-directory mode can change coverage or refuse a measured recipe mismatch. Frozen-inventory mode verifies the explicitly supplied inventory instead; raw recipe hashes are captured identities, not fresh file checks.\n');
+  line('The manifest, plan, mapping binding and compiler facts are retained inputs. Raw profiles are verified in place or streamed from explicitly mapped, fully verified closed-evidence archives; none is extracted or committed. Missing files, invalid schemas, ambiguous names, broken hashes, duplicate games or incomplete planned engine/profile coverage fail closed. Unprofiled suite entries remain visible. Exact hashes below pin the inputs read by this generation. Live-directory mode can change coverage or refuse a measured recipe mismatch. Frozen-inventory mode verifies the explicitly supplied inventory instead; raw recipe hashes are captured identities, not fresh file checks.\n');
   line('Suite metadata inventory SHA-256: ' + code(sha(JSON.stringify(d.suite.map(({ app, kind, recipeSha256 }) => ({ app, kind, recipeSha256 }))))) + '.\n');
   line('Mapping source Git ' + code(d.binding.sourceCommit) + '; source patch ' + code(d.binding.sourcePatchSha256) + '; verified original function bodies ' + d.binding.allOriginalCodeBodiesIdentical + '; compiler inputs ' + d.binding.allSourceInputsMatch + '. This is the predecessor’s historical binding, not a mapping inferred from the current source tree.\n');
   table(['Input path', 'SHA-256'], d.refs.map(r => [code(r.path), code(r.sha256)]));
@@ -361,7 +471,7 @@ function main(args = process.argv.slice(2)) {
   const capture = args[0] === 'inventory'; if (capture) args = args.slice(1);
   const options = { counts: [] }, allowed = ['suite', 'analysis', 'plan', 'map', 'binding', 'manifest', 'verification', 'out'];
   for (const arg of args) {
-    const m = /^--([a-z]+)=(.+)$/.exec(arg); check(m && [...allowed, 'counts'].includes(m[1]), 'expected explicit --name=PATH arguments');
+    const m = /^--([a-z]+)=(.+)$/.exec(arg); check(m && [...allowed, 'counts', 'archives'].includes(m[1]), 'expected explicit --name=PATH arguments');
     if (m[1] === 'counts') options.counts.push(m[2]);
     else { check(options[m[1]] === undefined, 'duplicate CLI option'); options[m[1]] = m[2]; }
   }

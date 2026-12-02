@@ -192,3 +192,96 @@ test('frozen explicit inventory regenerates independently of later live suite ch
   fs.writeFileSync(inventory, JSON.stringify(x));
   assert.throws(() => C.load(f.options), /duplicate\/invalid inventory game/);
 });
+
+// Exercise the real packer/verifier contract, with opaque remote member names.
+function archiveFixture(f, select = p => p.endsWith('/samples.txt')) {
+  const { packClosedEvidence } = require('../tools/wasm-replay-profile.cjs');
+  const rows = f.read('manifest.json').filter(e => select(e.path));
+  const files = rows.map(e => ({ file: path.join(f.dir, e.path), path: '/closed/trial/' + e.path,
+    bytes: e.size, sha256: e.sha256 }));
+  const output = path.join(f.dir, 'closed.warpce');
+  const v = packClosedEvidence({ files, output, maxBytes: 100000, guardBytes: 1500000000 });
+  const spec = { schemaVersion: 1, kind: 'corpus-closed-evidence', archives: [{ path: 'closed.warpce',
+    bytes: v.bytes, sha256: v.sha256, members: rows.map(e => ({ path: e.path, member: '/closed/trial/' + e.path })) }] };
+  f.write('archives.json', spec); f.options.archives = path.join(f.dir, 'archives.json');
+  for (const e of rows) fs.unlinkSync(path.join(f.dir, e.path));
+  return { spec, output, save: () => f.write('archives.json', spec) };
+}
+test('archive-only samples: old disk-only path fails; streaming path preserves exact CPU and UNKNOWN', t => {
+  const f = fixture(t), before = C.load(f.options), a = archiveFixture(f);
+  assert.throws(() => C.load({ ...f.options, archives: undefined }), /ENOENT/);
+  const originalRead = fs.readFileSync;
+  let after;
+  try {
+    fs.readFileSync = function(file, ...args) {
+      assert.notEqual(file, a.output, 'archive must use bounded reads');
+      assert.ok(!String(file).endsWith('/samples.txt'), 'raw samples must stay absent');
+      return originalRead.call(this, file, ...args);
+    };
+    after = C.load(f.options);
+  } finally { fs.readFileSync = originalRead; }
+  for (const k of ['reports', 'candidates', 'strictTrials', 'suite', 'frequencies']) assert.deepEqual(after[k], before[k]);
+  assert.equal(after.reports.find(r => r.engine === 'sm').rows[0].share, 1);
+  assert.ok(after.refs.some(r => r.path === a.output && r.sha256 === a.spec.archives[0].sha256));
+  assert.equal(fs.existsSync(path.join(f.dir, 'profiles/alpha-v8-sampled-0/samples.txt')), false);
+  const args = Object.entries(f.options).filter(([k]) => k !== 'counts').map(([k, v]) => '--' + k + '=' + v);
+  const run = out => cp.spawnSync(process.execPath, ['tools/corpus-hotpaths.cjs', ...args.filter(x => !x.startsWith('--out=')), '--out=' + out],
+    { cwd: root, encoding: 'utf8', timeout: 10000 });
+  assert.equal(run(f.options.out).status, 0);
+  assert.match(fs.readFileSync(f.options.out, 'utf8'), /closed.warpce/);
+  const bytes = fs.readFileSync(a.output);
+  assert.match(run(a.output).stderr, /overlaps input/);
+  assert.deepEqual(fs.readFileSync(a.output), bytes);
+});
+test('archive metadata members retain binding and facts identity without extracted files', t => {
+  const f = fixture(t), before = C.load(f.options);
+  archiveFixture(f, () => true);
+  assert.deepEqual(C.load(f.options).reports, before.reports);
+});
+for (const mode of ['missing archive', 'truncated', 'corrupt', 'outer hash', 'outer size', 'missing member', 'wrong member', 'missing mapping', 'duplicate', 'unsafe path', 'logical size', 'logical SHA']) {
+  test('archive input rejects ' + mode, t => {
+    const f = fixture(t), a = archiveFixture(f), row = a.spec.archives[0];
+    if (mode === 'missing archive') fs.unlinkSync(a.output);
+    if (mode === 'truncated') fs.truncateSync(a.output, row.bytes - 1);
+    if (mode === 'corrupt') { const b = fs.readFileSync(a.output); b[b.length - 1] ^= 1; fs.writeFileSync(a.output, b); row.sha256 = C.sha(b); }
+    if (mode === 'outer hash') row.sha256 = h;
+    if (mode === 'outer size') row.bytes++;
+    if (mode === 'missing member') row.members[0].member = '/absent';
+    if (mode === 'wrong member') row.members[0].member = row.members[1].member;
+    if (mode === 'missing mapping') row.members.shift();
+    if (mode === 'duplicate') row.members.push(row.members[0]);
+    if (mode === 'unsafe path') row.members[0].path = '../analysis.json';
+    if (mode === 'logical size' || mode === 'logical SHA') {
+      const m = f.read('manifest.json'); m.find(e => e.path === row.members[0].path)[mode === 'logical size' ? 'size' : 'sha256'] = mode === 'logical size' ? 1 : h;
+      f.write('manifest.json', m);
+    }
+    a.save(); assert.throws(() => C.load(f.options), /ENOENT|retention|archive/);
+  });
+}
+for (const [label, file, mutate, pattern] of [
+  ['incomplete repetitions', 'plan.json', x => { x.repeats = 5; }, /missing profile repetitions/],
+  ['missing engine', 'analysis.json', x => { x.reports.pop(); }, /missing game\/engine/],
+  ['failed trial', 'profiles/alpha-v8-sampled-0/receipt.json', x => { x.termination.status = 1; }, /failed profile process/],
+  ['UNKNOWN trial exit', 'profiles/alpha-v8-sampled-0/receipt.json', x => { x.termination.status = null; }, /failed profile process/],
+  ['UNKNOWN omission', 'analysis.json', x => { x.reports[0].rows.pop(); }, /UNKNOWN/],
+  ['false attribution', 'analysis.json', x => { x.reports[0].profiles[0].rows[0].name = '$invented'; }, /raw sample attribution/],
+  ['foreign PID', 'profiles/alpha-v8-sampled-0/samples.txt', null, /raw sample totals/]
+]) test('archive verification cannot promote ' + label, t => {
+  const f = fixture(t);
+  if (mutate) change(f, file, mutate);
+  else { f.seal(file, fs.readFileSync(path.join(f.dir, file), 'utf8').replace('100/100', '999/999')); f.manifest(); }
+  archiveFixture(f, p => p.endsWith('/samples.txt') || p.endsWith('/receipt.json'));
+  assert.throws(() => C.load(f.options), pattern);
+});
+test('streaming handles split UTF-8/chunks, next-line leaves, edges and final line without newline', t => {
+  const f = fixture(t), p = 'profiles/alpha-v8-sampled-0/samples.txt';
+  const old = fs.readFileSync(path.join(f.dir, p), 'utf8');
+  // Padding places a multibyte character over the 256KiB archive boundary.
+  const padding = '\n'.repeat(256 * 1024 - 1) + 'é\n';
+  const text = padding + 'engine 100/100 0.500000: 7 cpu-clock:u: aabb [unknown] (jit)\n' +
+    old.replace('cpu-clock:u: aabb wasm', 'cpu-clock:u:\n aabb wasm') +
+    'engine 100/100 2.500000: 9 cpu-clock:u: aabb [unknown] (jit)';
+  f.seal(p, text); change(f, 'analysis.json', x => { x.reports[0].profiles[0].edgeSamples = 2; });
+  const before = C.load(f.options); archiveFixture(f);
+  assert.deepEqual(C.load(f.options).reports, before.reports);
+});
