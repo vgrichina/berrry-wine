@@ -1,5 +1,7 @@
 # Corpus hot paths
 
+> **Provenance correction, 2026-12-02:** The four-game CPU census and all optimization rankings derived from it are withdrawn. Actual compiler-input evidence links those modules to the retired, rejected GetCaps source patch. The historical rankings below must not support release gates, current performance claims or optimization priorities. Fresh clean recordings require new CPU samples and a new census. See [the underlying census correction](multigame-cpu-census-20261202.md); proof is retained in `scratch/runs/20261202-published-perf-provenance-correction/` and `scratch/runs/20261202-historical-c343-provenance/`. Regenerating from the historical inputs below does not restore their validity; retain this notice until those inputs are replaced.
+
 Generated retained-evidence view for T-cdda2617. Coverage is partial: 4 of 35 suite directories in the supplied metadata have native CPU samples. Count histograms cover 1 suite entries. This does not complete the all-suite Dashboard census.
 
 Regenerate from the repository root (no collection or timing):
