@@ -11,6 +11,29 @@ mismatch`; its metadata was not rewritten or its checks bypassed. No rejected
 DirectX `e5fa6a0d` or historical `c343bec4`, `08c54b76`, `c7d901`, `57a92`
 module/capsule was executed or requalified. Route history was not executed.
 
+The subsequent loader repair `b7063cdad` (evidence
+`scratch/runs/20261202-heroes3-capture-path-fix/`) compares resolved replay
+identities using recipe-relative and capture-relative bases and verifies
+producer SHA-256 and optional size metadata against actual files. Its synthetic
+regression fails on the previous loader; 109 focused checks and the full locked
+build pass. No recorder, host, WAT or producer evidence was edited.
+
+Post-publication validation of the unchanged Heroes III recipe
+`cd02cd4c9cb5a6e95ecbb855fe8ea948531272ca10801b71341c07ec40347150`
+passes `loadRecipe` and the corrected replay identity check: both paths name
+the same 97,882,120-byte file, SHA-256
+`865df54478ca780bf96e831383ecdc8786eb9fd87c4e33eb36443ca24272dd27`.
+`projectCapture` then refuses **`unique pinned producer receipt required:
+correctness.json`**; the released pinned filename is `window-correctness.json`.
+This separate receipt-name incompatibility remains unresolved. Every admission
+gate remains active; later FULL/count/END/boundary checks were not reached in
+this validation. All 112 capsule files have identical before/after hashes.
+Heroes III is **not admitted or queued**. Its declared 4700–4800 window is
+10,000 guest ms, 299 run calls and nine presentations of edge-pan only; it
+does not establish hero walking. No guest or replay engine ran, no CPU timing
+was taken and no benchmark box was created for this repair. The completed
+three-game batch below is unchanged.
+
 | Capture | WARP batch window | Actual guest ms | All-instance presentations | Guest run calls | MARKs |
 |---|---|---:|---:|---:|---:|
 | Caesar III city simulation/housing | 7400–7450 | 10,000 | 41 | 242 | 51 |
