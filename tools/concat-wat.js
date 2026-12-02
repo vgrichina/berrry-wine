@@ -22,16 +22,62 @@ const { WAT_FILES } = require('../lib/wat-manifest');
 const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'build', 'combined.wat');
 
-fs.mkdirSync(path.dirname(OUT), { recursive: true });
-const out = fs.openSync(OUT, 'w');
-try {
-  fs.writeSync(out, '(module\n');
+// Reuse bounded buffers; never retain source snapshots or a temporary output.
+async function* chunks() {
+  yield Buffer.from('(module\n');
   for (const file of WAT_FILES) {
-    fs.writeSync(out, fs.readFileSync(path.join(ROOT, 'src', file)));
+    // Streams keep these reads visible to build-read-counter.js as well.
+    yield* fs.createReadStream(path.join(ROOT, 'src', file), { highWaterMark: 64 * 1024 });
   }
-  fs.writeSync(out, ')\n');
-} finally {
-  fs.closeSync(out);
+  yield Buffer.from(')\n');
 }
-console.log(`Wrote ${path.relative(ROOT, OUT)} from ${WAT_FILES.length} parts ` +
-  `(src/main.watx include order, (module ...) wrapper added here)`);
+
+// Refuse symlinks (including dangling ones) and nonregular outputs. NONBLOCK
+// lets fstat reject a FIFO without waiting for its other end. Never truncate
+// before checking the opened descriptor; never follow a foreign target.
+function openOutput(flags) {
+  const fd = fs.openSync(OUT, flags | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  if (!fs.fstatSync(fd).isFile()) {
+    fs.closeSync(fd);
+    throw new Error('combined.wat output must be a regular file');
+  }
+  return fd;
+}
+
+async function identical() {
+  let fd;
+  try { fd = openOutput(fs.constants.O_RDONLY); }
+  catch (e) { if (e.code === 'ENOENT') return false; throw e; }
+  try {
+    const buffer = Buffer.allocUnsafe(64 * 1024);
+    for await (const chunk of chunks()) {
+      let offset = 0;
+      while (offset < chunk.length) {
+        const n = fs.readSync(fd, buffer, offset, chunk.length - offset, null);
+        if (!n) return false;
+        offset += n;
+      }
+      if (!chunk.equals(buffer.subarray(0, chunk.length))) return false;
+    }
+    return fs.readSync(fd, buffer, 0, 1, null) === 0;
+  } finally { fs.closeSync(fd); }
+}
+
+async function main() {
+  fs.mkdirSync(path.dirname(OUT), { recursive: true });
+  const same = await identical();
+  if (!same) {
+    const out = openOutput(fs.constants.O_WRONLY | fs.constants.O_CREAT);
+    try {
+      fs.ftruncateSync(out, 0);
+      for await (const chunk of chunks()) {
+        let offset = 0;
+        while (offset < chunk.length)
+          offset += fs.writeSync(out, chunk, offset, chunk.length - offset);
+      }
+    } finally { fs.closeSync(out); }
+  }
+  console.log(`${same ? 'Unchanged' : 'Wrote'} ${path.relative(ROOT, OUT)} from ${WAT_FILES.length} parts ` +
+    `(src/main.watx include order, (module ...) wrapper added here)`);
+}
+main();
