@@ -4662,3 +4662,66 @@
     (global.set $fpu_sw (i32.and (local.get $sw) (i32.const 0x7F00)))
     (i32.store offset=0 (global.get $reg_base) (local.get $status))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
+  ;; x86 FLOAT.H abstract control word. Exception order differs from x87;
+  ;; RC is shifted, IC is shifted, and PC is an enumeration, not a shift.
+  ;; Microsoft: /cpp/c-runtime-library/reference/control87-controlfp-control87-2
+  (func $crt_control_from_x87 (param $cw i32) (result i32)
+    (i32.or (i32.or (i32.or (i32.or (i32.or (i32.or (i32.or (i32.or (i32.or (i32.shl (i32.and (local.get $cw) (i32.const 0x1)) (i32.const 4))
+      (i32.shl (i32.and (local.get $cw) (i32.const 0x2)) (i32.const 18)))
+      (i32.shl (i32.and (local.get $cw) (i32.const 0x4)) (i32.const 1)))
+      (i32.shr_u (i32.and (local.get $cw) (i32.const 0x8)) (i32.const 1)))
+      (i32.shr_u (i32.and (local.get $cw) (i32.const 0x10)) (i32.const 3)))
+      (i32.shr_u (i32.and (local.get $cw) (i32.const 0x20)) (i32.const 5)))
+      (i32.shr_u (i32.and (local.get $cw) (i32.const 0x400)) (i32.const 2)))
+      (i32.shr_u (i32.and (local.get $cw) (i32.const 0x800)) (i32.const 2)))
+      (i32.shl (i32.and (local.get $cw) (i32.const 0x1000)) (i32.const 6)))
+      (if (result i32) (i32.eqz (i32.and (local.get $cw) (i32.const 0x300)))
+        (then (i32.const 0x20000)) ;; _PC_24
+        (else (if (result i32) (i32.eq (i32.and (local.get $cw) (i32.const 0x300)) (i32.const 0x200))
+          (then (i32.const 0x10000)) (else (i32.const 0))))))) ;; _PC_53 / _PC_64
+
+  ;; _control87(new, mask): merge in the abstract CRT domain, then write the
+  ;; calling thread's x87 CW. On Win98/x86 this controls x87, with no SSE/DN
+  ;; flush mode. Unknown mask bits have no hardware representation.
+  (func $handle__control87 (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $cw i32) (local $value i32) (local $mask i32) (local $raw_mask i32) (local $bits i32)
+    (local.set $cw (global.get $fpu_cw))
+    (local.set $mask (i32.and (local.get $arg1) (i32.const 0xF031F)))
+    (local.set $value (i32.or
+      (i32.and (call $crt_control_from_x87 (local.get $cw)) (i32.xor (local.get $mask) (i32.const -1)))
+      (i32.and (local.get $arg0) (local.get $mask))))
+    (local.set $raw_mask (i32.or (i32.or (i32.or (i32.or (i32.or (i32.or (i32.or (i32.or (i32.shr_u (i32.and (local.get $mask) (i32.const 0x10)) (i32.const 4))
+      (i32.shr_u (i32.and (local.get $mask) (i32.const 0x80000)) (i32.const 18)))
+      (i32.shr_u (i32.and (local.get $mask) (i32.const 0x8)) (i32.const 1)))
+      (i32.shl (i32.and (local.get $mask) (i32.const 0x4)) (i32.const 1)))
+      (i32.shl (i32.and (local.get $mask) (i32.const 0x2)) (i32.const 3)))
+      (i32.shl (i32.and (local.get $mask) (i32.const 0x1)) (i32.const 5)))
+      (i32.shl (i32.and (local.get $mask) (i32.const 0x100)) (i32.const 2)))
+      (i32.shl (i32.and (local.get $mask) (i32.const 0x200)) (i32.const 2)))
+      (i32.shr_u (i32.and (local.get $mask) (i32.const 0x40000)) (i32.const 6))))
+    (local.set $bits (i32.or (i32.or (i32.or (i32.or (i32.or (i32.or (i32.or (i32.or (i32.shr_u (i32.and (local.get $value) (i32.const 0x10)) (i32.const 4))
+      (i32.shr_u (i32.and (local.get $value) (i32.const 0x80000)) (i32.const 18)))
+      (i32.shr_u (i32.and (local.get $value) (i32.const 0x8)) (i32.const 1)))
+      (i32.shl (i32.and (local.get $value) (i32.const 0x4)) (i32.const 1)))
+      (i32.shl (i32.and (local.get $value) (i32.const 0x2)) (i32.const 3)))
+      (i32.shl (i32.and (local.get $value) (i32.const 0x1)) (i32.const 5)))
+      (i32.shl (i32.and (local.get $value) (i32.const 0x100)) (i32.const 2)))
+      (i32.shl (i32.and (local.get $value) (i32.const 0x200)) (i32.const 2)))
+      (i32.shr_u (i32.and (local.get $value) (i32.const 0x40000)) (i32.const 6))))
+    ;; Preserve all other x87 bits, including reserved bits. A query leaves
+    ;; even an unrecognized hardware precision encoding untouched.
+    (if (i32.ne (i32.and (local.get $mask) (i32.const 0x30000)) (i32.const 0))
+      (then
+        (local.set $raw_mask (i32.or (local.get $raw_mask) (i32.const 0x300)))
+        (local.set $bits (i32.or (local.get $bits)
+          (if (result i32) (i32.eq (i32.and (local.get $value) (i32.const 0x30000)) (i32.const 0x20000))
+            (then (i32.const 0))
+            (else (if (result i32) (i32.eq (i32.and (local.get $value) (i32.const 0x30000)) (i32.const 0x10000))
+              (then (i32.const 0x200)) (else (i32.const 0x300)))))))))
+    (global.set $fpu_cw (i32.or
+      (i32.and (local.get $cw) (i32.xor (local.get $raw_mask) (i32.const -1)))
+      (i32.and (local.get $bits) (local.get $raw_mask))))
+    (i32.store offset=0 (global.get $reg_base) (call $crt_control_from_x87 (global.get $fpu_cw)))
+    ;; cdecl: caller owns both arguments.
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))

@@ -42516,5 +42516,12 @@
     "nargs": 0,
     "convention": "cdecl",
     "hash": 1685360017
+  },
+  {
+    "id": 5005,
+    "name": "_control87",
+    "nargs": 2,
+    "convention": "cdecl",
+    "hash": 1235328578
   }
 ]
