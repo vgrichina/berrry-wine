@@ -108,6 +108,42 @@ for (const [cpu, status] of [[1030000, 'passed'], [1030001, 'regression']]) {
     for (const line of r.boardLines) { assert.ok(line.includes(`${A}..${B}`)); assert.match(line, />3%/); }
   });
 }
+for (const [systemMicroseconds, status] of [[1030000, 'passed'], [1030001, 'regression']]) {
+  test(`TEST ONLY system-only CPU boundary ${systemMicroseconds} uses actual presentations`, t => {
+    const f = fixture(t);
+    for (const [prefix, total] of [['baseline', 1000000], ['candidate', systemMicroseconds]]) {
+      for (const engine of perf.ENGINES) {
+        const file = path.join(f.options[`${prefix}Records`], `test-only-0.${engine}.json`);
+        const r = JSON.parse(fs.readFileSync(file));
+        // A valid wait4 receipt may have no user CPU. Neither a positive user
+        // counter nor an elapsed replay diagnostic can replace user + system.
+        r.cpu.userMicroseconds = 0;
+        r.cpu.systemMicroseconds = total;
+        r.pureMs = 1;
+        r.marks = 9999; // Deliberately differs from 200 actual presentations.
+        fs.writeFileSync(file, JSON.stringify(r));
+      }
+      const suite = perf.loadSuite(f.options[`${prefix}Suite`]);
+      const records = perf.readRecords(f.options[`${prefix}Records`], suite);
+      const metrics = perf.aggregate(suite, records);
+      for (const row of metrics.rows) {
+        assert.equal(row.cpuMilliseconds, total / 1000);
+        assert.equal(row.presentedFrames, 200);
+        assert.equal(row.cpuMsPerPresentedFrame, total / 1000 / 200);
+      }
+    }
+    const { comparison, ...inputs } = f.options;
+    fs.writeFileSync(comparison, JSON.stringify(compare.compareRetained(inputs)));
+    const result = gate.gateRetained(f.request, f.options);
+    assert.equal(result.status, status);
+    assert.equal(result.boardLines.length, status === 'regression' ? 2 : 0);
+    for (const row of result.entries[0].performance.engines) {
+      assert.equal(row.cpuMsPerPresentedFrame.baseline, 5);
+      assert.equal(row.cpuMsPerPresentedFrame.candidate, systemMicroseconds / 1000 / 200);
+      assert.equal(row.regression, status === 'regression');
+    }
+  });
+}
 test('TEST ONLY synthetic full corpus cannot pass or impersonate retained evidence', t => {
   const f = fixture(t, 25), sides = ['baseline', 'candidate'].map(prefix => {
     const suite = perf.loadSuite(f.options[`${prefix}Suite`]);
