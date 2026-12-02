@@ -1,3 +1,21 @@
+## 2026-12-02 — complete opt-in declaration identity maps
+
+`nameSection` now emits global-name subsection 7 alongside function subsection
+1, directly from the resolved `globalIndexMap` and `funcIndexMap` used by code
+and export emission. Imports, optional runtime builtins/globals and generated
+anonymous declaration identities retain their actual indices. Both maps must
+be complete, contiguous, nonempty per identity and unique; overwritten function
+names fail this opt-in path rather than silently publishing partial identities.
+No names are reconstructed from historical modules. Default emission is untouched.
+
+`test/watx-compiler-identities.test.js` checks interleaved imports, builtin
+offsets, imported/runtime/anonymous globals, engine-visible reads, deterministic
+emission, default equality and named general-body structural qualification.
+Runtime builtin bodies' pre-existing fixed global operands with imported
+globals are outside this naming change; that test does not execute builtins.
+
+Manifest-sha256: 62d10d4602d647939b1dd762c4962321a08f2df9d6cb35231c112f6172a19ab0
+
 ## 2026-11-21 — opt-in pass-1 facts (`compile(..., { facts: true })`)
 
 `compile()` takes a new option, `facts`, and when it is set returns

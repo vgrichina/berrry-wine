@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/snapshot/wasm-state.js",
+      "name": "host-file",
+      "baseSHA256": "2719973ad5ee3bba0afd1009f3b45930143f2e04a65736774be8cfe2456f3710",
+      "sha256": "2e163314177a3a845d36575169843f701837a13d7ac9e87f87396b495d3c0512",
+      "reason": "Reviewed synchronous module-byte construction only: for complete incoming compiler function/global identity maps, append names for the exact run-depth wrapper/global this transform creates. No original index, instruction, local, import, export, initializer, memory, callback owner, lease, invocation, cancellation or error-settlement behavior changes; unnamed/partial maps retain old transform bytes. Parsing/name collision checks hold only temporary local data and invoke no guest or asynchronous work. Focused compiler/snapshot identity tests and full supervised fresh synthetic named-body qualification pass; actual project non-name sections and unnamed snapshot twin are byte-identical. Broader callback invocation ownership remains pending."
+    }
+  ]
+}

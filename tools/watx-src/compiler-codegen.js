@@ -6136,22 +6136,29 @@ function* generateWasmSteps(forms, loweredForms, checkResult, options = {}) {
       nameBytes(sub, typeof options.nameSection === 'string' ? options.nameSection : 'wine-assembly');
       appendSection(content, 0, sub);
     }
-    // Subsection 1: the function-name map. The spec requires it sorted by index
-    // and free of duplicates, so it is built from the map's entries and sorted —
-    // never assumed to come out in order.
-    {
+    // Both declaration index spaces come directly from the resolved maps used
+    // by instruction/export emission. Include imports and compiler builtins;
+    // never reconstruct identities from signatures or a second source walk.
+    const identityMap = (kind, map, count, label) => {
       const entries = [];
-      for (const [name, idx] of funcIndexMap) {
-        if (typeof idx !== 'number') continue;
+      for (const [name, idx] of map) {
         // Strip the leading '$'; a wasm name is the identifier, not its sigil.
         entries.push([idx, name.startsWith('$') ? name.slice(1) : name]);
       }
       entries.sort((a, b) => a[0] - b[0]);
+      if (entries.length !== count || new Set(entries.map(e => e[1])).size !== count ||
+          entries.some(([index, name], i) => index !== i || !name)) {
+        throw new Error(`Incomplete or ambiguous ${label} identity map`);
+      }
       const sub = new BinaryWriter(1024 * 64);
       sub.uleb(entries.length);
       for (const [idx, name] of entries) { sub.uleb(idx); nameBytes(sub, name); }
-      appendSection(content, 1, sub);
-    }
+      appendSection(content, kind, sub);
+    };
+    identityMap(1, funcIndexMap, importDecls.length + (runtimeBuiltins ? 3 : 0) + funcDecls.length, 'function');
+    // Subsection 7 includes imported, runtime and explicitly declared globals,
+    // including an explicit empty map when there are no globals.
+    identityMap(7, globalIndexMap, globalImportDecls.length + globalDecls.length, 'global');
     // Local names are deliberately skipped: they multiply the section's size for
     // a payoff a stack trace does not need, and the question this exists to
     // answer is "which function is #3849".

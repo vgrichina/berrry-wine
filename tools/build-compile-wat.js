@@ -207,8 +207,9 @@ function compileWatx(replicatedDispatch) {
     }
     out[key] = appendSection(Buffer.from(r.wasmBinary), stamp);
   }
-  // A THIRD, optional artifact: the same module with a wasm `name` custom
-  // section. Opt in with WINE_WAT_NAMES=1 or --names.
+  // A THIRD, optional artifact: the same module with complete function/global
+  // identities in its wasm `name` section, emitted from the compiler's resolved
+  // maps. Opt in with WINE_WAT_NAMES=1 or --names.
   //
   // Why it is a separate file and not a flag on the canonical one: an
   // instantiation failure or a trap reports a function INDEX and nothing else

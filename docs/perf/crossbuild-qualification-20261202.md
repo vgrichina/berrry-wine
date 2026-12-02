@@ -92,6 +92,79 @@ possible gameplay.
 
 ## Usage
 
+### Compiler-emitted identities for new baselines
+
+Build new named artifacts with:
+
+```sh
+WINE_WAT_NAMES=1 flock /tmp/wine-build.lock bash tools/build.sh
+```
+
+`build/wine-assembly.named.wasm` has complete function and global identity maps
+emitted by the maintained compiler from its resolved index spaces. The default
+tail-call and compatibility artifacts retain their original bytes. Retain the
+named sibling and exact build/source provenance in the new run directory;
+ordinary builds remove a stale named sibling. See [build.md](../build.md#opt-in-declaration-identities).
+
+Snapshot preparation preserves those compiler identities and names only its
+new run-depth wrapper function and counter global, at the exact appended
+indices. It does this only if both incoming maps are complete and unique.
+Unnamed and partial-name inputs gain no inferred identities; their transform
+bytes remain unchanged. The qualifier contract is unchanged.
+
+For a **new independently admitted** gameplay route, retain the named base
+before saving. For example, after choosing the app, route, batch and flags:
+
+```sh
+run_dir=scratch/runs/NEW_ID
+mkdir -p "$run_dir"
+cp build/wine-assembly.named.wasm "$run_dir/base.named.wasm"
+node test/run.js --no-build --wasm="$run_dir/base.named.wasm" --app=APP_ID \
+  --snapshot-save=1700+200:"$run_dir/s.wasnap" --snapshot-save-exit
+# Use the actual saved batch as START, and the same execution flags on load:
+node test/run.js --no-build --wasm="$run_dir/base.named.wasm" --app=APP_ID \
+  --snapshot-load="$run_dir/s.wasnap" --max-batches=END \
+  --replay-record="$run_dir/window.warp" --replay-window=START:END --replay-sync=heavy
+node tools/wasm-replay.js prep --snapshot --wasm="$run_dir/base.named.wasm"
+```
+
+These are command templates: substitute route-specific values and include its
+input/clock settings in both runs. Run each execution under the common weighted
+slot locks and a finite native supervisor. Verify the retained twin is exactly
+the module actually compiled by the snapshot session and fingerprinted in WARP.
+Require an actual END, strict FULL replay, original full-memory hash, source and
+host manifests, reviewed gameplay and positive guest-time/presentation
+denominators before publishing a measurement recipe. Retain the immutable named
+base, snapshot twin, snapshot, WARP chain, recipe and source/compiler pins.
+No new gameplay capture or CPU result is established by this compiler change.
+
+This changes no historical measurement module or capsule. Names are necessary
+for general edits, but all source-provenance, non-code-section, local-layout,
+host/schema, snapshot and strict replay requirements above still apply.
+
+Validation for this prerequisite is retained in
+`scratch/runs/20261202-perf-identity-names/`. The actual maintained project
+build has 18,092 function and 6,110 global identities, checked against every
+resolved compiler fact. All 152 input hashes match the pre-change compile;
+its DirectX input is `cce23b527eb14a692fd322163c06cfb367982dcd5108d8052bca1f065940d0f7`.
+The default tail module remains `cc0f27bdfabb54c4ef6a5f0a7612720045ca74d75e4e73436e5c306eb90fde04`
+and compatibility module remains `8f9eff7e50f0a9da6f11ad36879caa16a96694fae6f15ed3006b1239be03aab5`.
+The named base is `9ff1e81a2f7c973649231fb434ee916dcdb46fc025e743e12e57b5c8b4838b8d`,
+and its complete named snapshot twin is `390fa221b88ef47d25adeded291eff01ab3758ddf1f28270f45db5187e157625`.
+The unnamed twin remains exactly `3ff7836cf01143549aa6620d36899355de7ead20a030101a5326eebd5864b36e`.
+These modules include the shared tree's retained foreign WIP; exact input and
+Git/patch provenance is retained, with no clean-source gameplay claim.
+
+The actual named project twin passes the unchanged structural qualifier for
+an inserted `i32.const 0; drop` in `get_eip`; it is never executed here.
+A fresh **synthetic** compiler-generated capsule additionally passes the full
+supervised qualifier for changing a constant 100 to `40 + 60`, with unchanged
+layout/locals, strict original replay and equal full-state observations at all
+crossings (80 calls, 8,000 guest milliseconds, 80 synthetic presentations).
+Missing, duplicate and changed names still refuse. Existing function-only
+legacy and unnamed behavior is preserved. No historical capsule, actual
+gameplay qualification, optimization candidate or CPU result is produced.
+
 Start with a genuine measurement recipe and its retained original base module.
 A descriptor has this shape (replace placeholders with exact identities):
 

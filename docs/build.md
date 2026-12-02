@@ -6,6 +6,33 @@ bash tools/build.sh
 
 Compiles the `(include ...)` closure rooted at **`src/main.watx`** with the vendored WATX compiler (`tools/build-compile-wat.js`) into `build/wine-assembly.wasm` — **`wat2wasm` is not used**. `build/combined.wat` is written from the same include list for grep/`check-parens`/`func-index` and is not itself compiled.
 
+## Opt-in declaration identities
+
+```sh
+WINE_WAT_NAMES=1 flock /tmp/wine-build.lock bash tools/build.sh
+# Compiler-only equivalent (does not run the full build gates):
+node tools/build-compile-wat.js --names
+```
+
+This also writes `build/wine-assembly.named.wasm`. The canonical tail-call and
+compatibility artifacts remain byte-identical to builds without this option.
+An ordinary build removes a stale named sibling, so retain an admitted named
+module in the new run directory before another worker builds.
+
+The named sibling carries complete unique function (name subsection 1) and
+global (subsection 7) identities directly from the compiler's resolved maps.
+These include imports and, when enabled by a compiler caller, runtime builtin
+functions/globals. Anonymous declarations retain compiler-generated names.
+Incomplete or ambiguous maps fail the opt-in compile. An empty index space
+still has an explicit empty map. Local names are omitted.
+
+Retain the exact source commit and binary diff, actual compiler-input hashes
+(`build/watx-facts.json`), compiler/provenance hashes and the named module's
+SHA-256. Names identify declarations; they do not prove source provenance or
+admit gameplay. Use a fresh named baseline and same-layout named candidate for
+[general code-only qualification](perf/crossbuild-qualification-20261202.md).
+Never add names to an existing historical capsule or relabel its source.
+
 ## Include order
 
 **`src/main.watx` is the build, and it is the only place the source order is written down.** To add or reorder a part, edit its `(include "NN-name.wat")` list — nothing else. `lib/wat-manifest.js` parses that list, and every Node consumer (including `WAT_FILES` re-exported from `lib/compile-wat.js`, which is now a getter, not an array) reads it from there; the browser's `lib/watx-launcher.js` fetches `main.watx` and parses it itself. There is no second list to mirror. The per-part table is [source-parts.md](source-parts.md).

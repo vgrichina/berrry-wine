@@ -25,11 +25,11 @@ function base(named=true){
 function changeBody(bytes,index,edit){const m=S.parse(bytes),bs=Q.bodies(bytes);bs[index-m.funcImports.length]=edit(bs[index-m.funcImports.length]);return Buffer.concat([bytes.subarray(0,8),...Q.parts(bytes).map(s=>s.id===10?section(10,[...u(bs.length),...bs.flatMap(b=>[...u(b.length),...b])]):section(s.id,s.body))]);}
 function changeSection(bytes,id,edit){return Buffer.concat([bytes.subarray(0,8),...Q.parts(bytes).map(s=>section(s.id,s.id===id?edit(Buffer.from(s.body)):s.body))]);}
 const nop=b=>Buffer.concat([b.subarray(0,1),Buffer.from([1]),b.subarray(1)]);
-function fixture(dir,app='TEST_ONLY'){
+function fixture(dir,app='TEST_ONLY',original=base()){
  const d=path.join(dir,'source',app);fs.mkdirSync(d,{recursive:true});
  const put=(n,b)=>{const f=path.join(d,n);fs.writeFileSync(f,b);return Q.pin(f);};
  const json=(n,v)=>put(n,JSON.stringify(v));
- const original=base(), twin=W.prepareModuleBytes(original), m=S.parse(twin);
+ const twin=W.prepareModuleBytes(original), m=S.parse(twin);
  const sourceBase=put('base.wasm',original), wasm=put('module.wasm',twin);
  const candidate=put('candidate.wasm',changeBody(twin,1,nop));
  const memory=new WebAssembly.Memory({initial:1,maximum:1}),saved=W.saveMemory(memory).data;
@@ -54,6 +54,40 @@ function fixture(dir,app='TEST_ONLY'){
  return {descriptor,descriptorFile,twin,original,dir:d,expected,work,replay:replay.path,candidate:candidate.path};
 }
 async function temp(fn){const d=fs.mkdtempSync(path.join(os.tmpdir(),'perf-crossbuild-test-'));try{return await fn(d);}finally{fs.rmSync(d,{recursive:true,force:true});}}
+
+test('fresh compiler-emitted identities survive snapshot preparation and full general-body qualification',()=>temp(async d=>{
+ const {compile}=require('../tools/watx.js');
+ const source=`(import "host" "emit" (func $emit (param i32) (result i32)))
+ (import "host" "memory" (memory 1 1))
+ (global $clock (mut i32) (i32.const 0))
+ (global $presents (mut i32) (i32.const 0))
+ (func $run (export "run")
+   (global.set $clock (i32.add (global.get $clock) STEP))
+   (global.set $presents (i32.add (global.get $presents) (i32.const 1)))
+   (i32.store (i32.const 0) (global.get $clock))
+   (drop (call $emit (global.get $clock))))
+ (func $clock_read (export "get_tick_count") (result i32) (global.get $clock))
+ (func $presents_read (export "get_present_frame_ends") (result i32) (global.get $presents))`;
+ const build=step=>{
+   const r=compile(source.replace('STEP',step),new Map(),{mode:'production',standardWat:true,runtimeBuiltins:false,tailCalls:false,nameSection:true});
+   assert(r.success,r.error);
+   return require('../tools/region-layout-hash.js').appendSection(Buffer.from(r.wasmBinary),'TEST FIXED LAYOUT');
+ };
+ const f=fixture(d,'TEST_ONLY',build('(i32.const 100)'));
+ const variant=W.prepareModuleBytes(build('(i32.add (i32.const 40) (i32.const 60))'));
+ fs.writeFileSync(f.candidate,variant);f.descriptor.candidate.wasm=Q.pin(f.candidate);fs.writeFileSync(f.descriptorFile,JSON.stringify(f.descriptor));
+ assert.equal(Q.compatible(f.twin,variant).kind,'named-code-only');
+ const originals=['recipe.json','s.wasnap','window.warp','base.wasm','module.wasm'].map(n=>[n,Q.pin(path.join(f.dir,n)).sha256]);
+ const out=path.join(d,'compiler-proof','qualification.json'),q=await Q.qualify(f.descriptorFile,out);
+ assert.equal(q.status,'complete');Q.validateQualification(Q.pin(out));
+ for(const side of ['baseline','candidate']){
+   const observation=JSON.parse(fs.readFileSync(q.runs[side].observation.path));
+   assert.equal(observation.boundaryProof.mode,'all-crossings-full-state');
+   assert.equal(observation.guestMilliseconds,8000);assert.equal(observation.presentedFrames,80);
+   const receipt=JSON.parse(fs.readFileSync(q.runs[side].receipt.path));assert.equal(receipt.exit,0);assert.equal(receipt.leaked,false);
+ }
+ for(const [n,hash] of originals)assert.equal(Q.pin(path.join(f.dir,n)).sha256,hash);
+}));
 
 test('structural proof rejects ABI, table identities, globals, data/layout and name-only changes',()=>{
  const s=W.prepareModuleBytes(base());
