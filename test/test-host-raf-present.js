@@ -28,7 +28,8 @@ const { createRequire } = require('module');
 const { PresentationFilter } = require('../lib/presentation-filter');
 const { createCanvas } = require('../lib/raster-canvas');
 
-const hostSource = fs.readFileSync(path.join(__dirname, '..', 'host.js'), 'utf8');
+const hostPath = path.join(__dirname, '..', 'host.js');
+const hostSource = fs.readFileSync(hostPath, 'utf8');
 
 function makeHost({ withRaf, actualRenderer = false }) {
   const rafQueue = new Map();
@@ -39,7 +40,12 @@ function makeHost({ withRaf, actualRenderer = false }) {
     performance: { now: () => 100 },
     window: { WinePerf: { enabled: true, stepBegin() {}, stepEnd() {}, mark() {}, countBlocks() {},
       frameUpload: (ms, uploaded) => metrics.push(uploaded) } } };
-  if (!actualRenderer) delete context.window;
+  if (!actualRenderer) {
+    delete context.window;
+    // The non-DOM host loads its real dependencies through CommonJS, with
+    // relative imports resolved from host.js rather than this test file.
+    context.require = createRequire(hostPath);
+  }
   if (withRaf) {
     context.requestAnimationFrame = cb => { rafQueue.set(++rafSeq, cb); return rafSeq; };
     context.cancelAnimationFrame = id => { rafQueue.delete(id); };
