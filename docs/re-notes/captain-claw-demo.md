@@ -129,3 +129,61 @@ launch; the tested module SHA-256 is
 The run retains selected before/after screenshots, the module and exact
 timestamped production-input/reply logs. These adaptive inputs are evidence
 of this encounter, not a reusable frozen route or a no-damage traversal.
+
+## Fresh current-source gameplay and capture blocker (2026-12-02)
+
+Run `20261202-claw-current-exec` used the registered `captain_claw_demo`
+route and authentic local installer output; all three payload hashes matched
+the gameplay test pins. Guest execution and DirectInput are compatibility
+tests inside the Windows 98 emulator. No guest patch or emulator repair was
+needed. Older missing run `evidence20261202-captain-claw-tier-a` is LOST local
+evidence, not a regression.
+
+The original frozen test failed: batch 1000 still showed La Roca loading,
+and its movement capture at 1200 was black. A separate fresh ordinary
+diagnostic reached the level at 1500, then held Right at 4500..4680 and
+released it before capture at 4700. Personally reviewed `pre-right.png` and
+`movement.png` show the camera scrolling to the Officer corridor and health
+100→70. This is responding gameplay, not proof of enemy defeat or completion.
+
+The one route correction extends post-click settling from 500 to 1000
+batches, placing the before capture at 1500. A fresh focused original-game
+test then PASSed: 640×480, 172069 visible pixels, 4677 gold, 14127 blue,
+**283268 changed pixels** after Right. Its final image shows Claw dying near
+the barrels; this is input response, not a safe traversal. The diagnostic
+and corrected test exited 0 with supervisor `leaked:false` (9.782 s and
+3.872 s respectively). The initial failing test exited 1 with no leaks.
+All game runs held `/tmp/wine-goal12-emulator.lock`.
+
+The retained 2607590-byte module SHA-256 is
+`c343bec435d201d9c9864b593bfa3aba1a316bf5ccddc3b8080f96efdae68644`.
+Initial full build failed the shared callback census before compilation;
+after the coordinator repaired that metadata, the author's full
+`flock /tmp/wine-build.lock bash tools/build.sh` PASSed and reproduced the
+same module. Exact commits, dirty tracked/new-runtime patches, source/media
+hashes, commands, selected captures and native supervisor receipts are in
+the run folder. No run artifacts are committed.
+
+### Filed task: CLAW-CAPTURE-20261202
+
+Remaining blocker for T-c2cdfca7/T-797f7d86 is **host snapshot/WARP capture
+integration**, not missing media or engines. Reproduce the missing parser
+with `rg -n 'snapshot-save|snapshot-load|replay-record|replay-window' test/run.js`:
+there are no matches in the tested runner. Passing these ignored flags would
+not establish a save, restore or replay. Perf-live independently confirmed
+that recovering standalone WARP helpers does not restore the host wiring.
+
+Done: integrate snapshot state across the current host, renderer/input,
+virtual clock, storage and threads without overwriting shared WIP; save a
+bounded representative La Roca `.wasnap`; prove exact restore; record about
+10000 virtual guest milliseconds and actual presentation events; retain
+verified fixed-work replay/engine-exit/CPU receipts and a measurement recipe
+under `scratch/perf-suite/captain_claw_demo/`. Use explicit local wrappers
+`/home/user/.jsvu/bin/v8` and `/home/user/.jsvu/bin/sm`; both actual engine
+binaries and required support files exist (not on PATH).
+
+The suite directory currently contains an explicitly incomplete inventory
+and the precise `blocker.json`; **no snapshot, WARP or CPU measurement**.
+CPU ms/guest-second and CPU/presented-frame remain unmeasured for both engines.
+No release gates or promotion changed; no public deployment or test box was
+created (box ID/state/expiry/stop receipt all null).
