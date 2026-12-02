@@ -30,6 +30,12 @@
 // CLI: node tools/native-supervise.cjs RUN DEADLINE CLEANUP_DEADLINE [--grace=S] -- cmd [args...]
 // Exit status: the command's exit code, 128+signal when it was signalled,
 // 1 when anything leaked or the supervisor failed, 2 on bad usage.
+// Optional disk guard: --disk-path=/home --disk-min-free=1560000000
+// [--disk-poll-ms=250]. API: disk: {path, minFreeBytes, pollMs, readFree}.
+// readFree is a synchronous sampling seam for tests. The monitor lives in this
+// supervisor, owns no helper process, and closes with the native scope. Its
+// minimum is sampled, not a claim about space between samples. Catchable exits
+// publish disk status in the fsynced terminal receipt; SIGKILL/host loss cannot.
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), os = require('node:os');
 const proc = require('./native-proc.cjs');
 
@@ -85,12 +91,25 @@ function validCommand(command) {
   return Array.isArray(command) && command.length > 0 && command.every(a => typeof a === 'string');
 }
 
-async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, level, stdio = 'inherit', env, cwd, pollMs} = {}) {
+async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, level, stdio = 'inherit', env, cwd, pollMs, disk} = {}) {
   if (!validCommand(command)) throw Error('literal command vector required');
   const startedSec = Date.now() / 1000;
   if (!(Number.isFinite(deadline) && Number.isFinite(cleanup_deadline) && startedSec < deadline && deadline < cleanup_deadline))
     throw Error('expired or invalid deadlines (epoch seconds; now < deadline < cleanup_deadline)');
   if (!(Number.isFinite(grace) && grace >= 0)) throw Error('grace must be a non-negative number of seconds');
+  let diskState = null, diskTimer = null, diskStopped = false;
+  if (disk) {
+    if (typeof disk.path !== 'string' || !disk.path || !Number.isSafeInteger(disk.minFreeBytes) || disk.minFreeBytes < 0 ||
+        !Number.isSafeInteger(disk.pollMs ?? 250) || (disk.pollMs ?? 250) < 1 || (disk.pollMs ?? 250) > 2 ** 31 - 1 ||
+        (disk.readFree !== undefined && typeof disk.readFree !== 'function')) throw Error('invalid disk monitor options');
+    diskState = {path: disk.path, minFreeBytes: disk.minFreeBytes, pollMs: disk.pollMs ?? 250,
+      samples: 0, sampledMinimum: null, lastSample: null, trigger: null, failure: null, stoppedAt: null, terminationReason: null};
+  }
+  const stopDisk = why => {
+    if (!diskState || diskStopped) return;
+    diskStopped = true; clearInterval(diskTimer);
+    diskState.stoppedAt = new Date().toISOString(); diskState.terminationReason = why;
+  };
   run = path.resolve(run); fs.mkdirSync(run, {recursive: true});
   const receiptPath = path.join(run, 'receipt.json');
   if (fs.existsSync(receiptPath)) throw Error('receipt already exists: ' + receiptPath);
@@ -108,8 +127,8 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   const note = (kind, extra = {}) => events.push({at: Date.now() / 1000, kind, ...extra});
   let status = null, spawnError = null;
   const exited = new Promise(resolve => {
-    child.once('error', e => { spawnError = String(e && e.message || e); resolve(); });
-    child.once('exit', (code, signal) => { status = {exit: code, signal}; resolve(); });
+    child.once('error', e => { spawnError = String(e && e.message || e); stopDisk('child spawn error'); resolve(); });
+    child.once('exit', (code, signal) => { status = {exit: code, signal}; stopDisk('child exit'); resolve(); });
   });
 
   // Descendant tracking: pid -> start token, seeded with the group leader.
@@ -144,7 +163,10 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     // Never signal a bare numeric group: it may now belong to another scope.
     // Recheck each pinned identity immediately before signalling it.
     for (const pid of targets) try {
-      if (proc.token(pid) === known.get(pid)) process.kill(pid, sig);
+      if (proc.token(pid) !== known.get(pid)) continue;
+      if (pid === pgid) {
+        if (child.exitCode === null && child.signalCode === null && !spawnError) child.kill(sig);
+      } else process.kill(pid, sig);
     } catch {}
     note('signal', {signal: sig, targets});
     return targets;
@@ -157,6 +179,7 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   let escalation = null;
   const terminate = why => {
     if (reason) return; reason = why; note('terminate', {reason: why});
+    stopDisk(why);
     signalTree('SIGTERM');
     const killAt = Math.min(Date.now() + grace * 1000, cleanup_deadline * 1000);
     escalation = setTimeout(() => signalTree('SIGKILL'), Math.max(0, killAt - Date.now()));
@@ -165,6 +188,29 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   const onSignal = sig => terminate('supervisor ' + sig);
   const sigs = ['SIGTERM', 'SIGINT', 'SIGHUP'];
   for (const s of sigs) process.on(s, onSignal);
+
+  if (diskState) {
+    const sample = () => {
+      if (diskStopped) return;
+      try {
+        const st = disk.readFree ? null : fs.statfsSync(disk.path);
+        const free = disk.readFree ? disk.readFree() : Number(st.bavail) * Number(st.bsize);
+        if (!Number.isSafeInteger(free) || free < 0) throw Error('invalid statfs observation');
+        const observation = {at: new Date().toISOString(), free};
+        diskState.samples++; diskState.lastSample = observation;
+        diskState.sampledMinimum = Math.min(diskState.sampledMinimum ?? free, free);
+        if (free <= disk.minFreeBytes) {
+          diskState.trigger = observation; note('disk-trigger', observation);
+          terminate('disk low space');
+        }
+      } catch (e) {
+        diskState.failure = {at: new Date().toISOString(), message: String(e.message || e), code: e.code ?? null};
+        note('disk-monitor-failure', diskState.failure); terminate('disk monitor failure');
+      }
+    };
+    diskTimer = setInterval(sample, diskState.pollMs);
+    sample();
+  }
 
   let cleanupTimer;
   const cleanupReached = new Promise(r => { cleanupTimer = setTimeout(r, Math.min(2 ** 31 - 1, cleanup_deadline * 1000 - Date.now())); });
@@ -185,6 +231,7 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     }
     leaked = left;
   } finally {
+    stopDisk('cleanup deadline');
     polling = false; clearTimeout(deadlineTimer); clearTimeout(escalation); clearTimeout(cleanupTimer);
     for (const s of sigs) process.removeListener(s, onSignal);
     await poller;
@@ -198,8 +245,15 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     pid: pgid ?? null, exit: status ? status.exit : null, signal: status ? status.signal : null,
     spawnError, terminated: reason, tracked: [...known.keys()].sort((a, b) => a - b),
     leaked: leaked.length ? leaked : false, pollError, events, platform: process.platform,
+    disk: diskState,
   };
-  fs.writeFileSync(receiptPath, JSON.stringify(receipt, null, 2) + '\n', {flag: 'wx'});
+  const pendingReceipt = receiptPath + '.pending';
+  const receiptFd = fs.openSync(pendingReceipt, 'wx');
+  try { fs.writeFileSync(receiptFd, JSON.stringify(receipt, null, 2) + '\n'); fs.fsyncSync(receiptFd); }
+  finally { fs.closeSync(receiptFd); }
+  fs.renameSync(pendingReceipt, receiptPath);
+  const directoryFd = fs.openSync(run, 'r');
+  try { fs.fsyncSync(directoryFd); } finally { fs.closeSync(directoryFd); }
   if (leaked.length) { const e = Error('processes survived the cleanup deadline: ' + leaked.join(',')); e.receipt = receipt; throw e; }
   if (spawnError) { const e = Error('spawn failed: ' + spawnError); e.receipt = receipt; throw e; }
   return receipt;
@@ -207,7 +261,7 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
 
 const SIGNUM = os.constants.signals;
 function exitStatus(receipt) {
-  if (receipt.leaked || receipt.spawnError) return 1;
+  if (receipt.leaked || receipt.spawnError || receipt.disk?.trigger || receipt.disk?.failure) return 1;
   if (receipt.signal) return 128 + (SIGNUM[receipt.signal] || 0);
   return receipt.exit ?? 1;
 }
@@ -223,6 +277,9 @@ async function main(argv) {
   for (const a of head) {
     if (a.startsWith('--grace=')) opts.grace = Number(a.slice(8));
     else if (a.startsWith('--level=')) opts.level = a.slice(8);
+    else if (a.startsWith('--disk-path=')) (opts.disk ??= {}).path = a.slice(12);
+    else if (a.startsWith('--disk-min-free=')) (opts.disk ??= {}).minFreeBytes = Number(a.slice(16));
+    else if (a.startsWith('--disk-poll-ms=')) (opts.disk ??= {}).pollMs = Number(a.slice(15));
     else pos.push(a);
   }
   if (pos.length !== 3) { console.error('RUN DEADLINE CLEANUP_DEADLINE required'); return 2; }
