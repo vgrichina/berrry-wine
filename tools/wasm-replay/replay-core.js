@@ -204,7 +204,14 @@ var WarpReplay = (function () {
           }
           case L.T_INST: { var want2 = log[pos++]; if (want2 !== instances.length) fail('INST ' + want2 + ' out of order'); instantiate(); break; }
           case L.T_SNAP: snap(); applySettings(); break;
-          case L.T_MARK: { var kind = log[pos++], value = log[pos++]; marks.push([kind, value, now()]); break; }
+          case L.T_MARK: {
+            var kind = log[pos++], value = log[pos++]; marks.push([kind, value, now()]);
+            // Optional synchronous profiler boundary. Restore precedes the first
+            // mark; final verification follows the last. Never catch hook errors
+            // as guest traps. The observer must not call guest exports.
+            if (opts.onMark) opts.onMark(kind, value, counts);
+            break;
+          }
           case L.T_HASH: {
             var h1 = log[pos++], h2 = log[pos++];
             if (hashMode === 'guest') { hashResult = { recorded: [h1, h2], skipped: true }; break; }
