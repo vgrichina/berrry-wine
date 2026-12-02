@@ -193,6 +193,88 @@ function loadRecipe(directory, { allowPreparations = false } = {}) {
   return { directory: path.resolve(directory), recipe, recipeSha256: sha256(bytes), artifacts };
 }
 
+// Read-only projection of the two published capture producers. This does not
+// repair recipes or fill absent assertions: alternate-schema values must agree
+// with hash-pinned original correctness, grammar audit and boundary receipts.
+function projectCapture(loaded) {
+  const {recipe:r, artifacts} = loaded, e = readJSON(artifacts.evidence);
+  const base = loaded.captureDirectory || loaded.directory;
+  const equal = (a,b,m) => check(require('node:util').isDeepStrictEqual(a,b), m);
+  const log = suffix => {
+    const matches = e.logs.filter(a => a.path.endsWith('/'+suffix));
+    check(matches.length === 1, 'unique pinned producer receipt required: '+suffix);
+    return readJSON(verifyArtifact(base, matches[0]));
+  };
+  const alternate = ['expectedFullMemoryHash','expectedCounts','segments'].some(k => Object.hasOwn(e,k));
+  let expected=e.replayWindow, segments=e.replaySegments;
+  if (alternate) {
+    check(!Object.hasOwn(e,'replayWindow') && !Object.hasOwn(e,'replaySegments'), 'conflicting producer schemas');
+    check(Array.isArray(e.segments) && e.segments.length>0, 'producer segments missing');
+    equal(e.segments[0],r.replay,'producer first segment mismatch');
+    expected={firstMark:r.work.startBatch,lastMark:r.work.endBatch,runCalls:r.work.replayCalls,
+      hash:e.expectedFullMemoryHash,counts:e.expectedCounts};
+    segments=e.segments.slice(1);
+    const correctness=log('correctness.json'), audit=log('audit.json');
+    check(correctness.ok===true && correctness.hashMode==='full' && correctness.hash?.ok===true &&
+      correctness.flushed===false && Array.isArray(correctness.settings) && correctness.settings.length===0 &&
+      correctness.looseMismatches && Object.keys(correctness.looseMismatches).length===0, 'strict producer correctness required');
+    equal(correctness.hash.recorded,expected.hash,'producer recorded hash conflict');
+    equal(correctness.hash.replayed,expected.hash,'producer replay hash conflict');
+    check(audit.complete===true && audit.error===null && Array.isArray(audit.openStack) && audit.openStack.length===0 &&
+      audit.tail?.at(-1)?.tag===10, 'complete producer END audit required');
+    for (const key of ['hash','counts','firstMark','lastMark']) equal(audit[key],expected[key],'producer audit '+key+' conflict');
+    for (const key of ['counts','firstMark','lastMark','runCalls']) equal(correctness[key],expected[key],'producer correctness '+key+' conflict');
+    check(audit.exports?.run===expected.runCalls && audit.snapshot?.instances===expected.counts?.insts &&
+      audit.marks===expected.lastMark-expected.firstMark+1 && correctness.marks===audit.marks,'producer audit work conflict');
+    check(audit.segments?.length===e.segments.length,'producer audit segment count conflict');
+    for (const [i,s] of e.segments.entries()) {
+      const actual=verifyArtifact(base,s), receipt=audit.segments[i];
+      check(path.basename(receipt.path)===path.basename(s.path) && receipt.sha256===s.sha256 &&
+        receipt.bytes===fs.statSync(actual).size,'producer audit segment identity conflict');
+    }
+    const b=log('boundaries.json'), [start,end]=b.boundaries||[];
+    check(b.boundaries?.length===2 && start.batch===expected.firstMark && end.batch===expected.lastMark &&
+      end.guestMilliseconds-start.guestMilliseconds===r.work.guestMilliseconds && b.actualGuestMilliseconds===r.work.guestMilliseconds,
+    'producer actual guest clock conflict');
+    const all=b.allFiveSnapshotInstances;
+    check(all?.start?.length===expected.counts.insts && all?.end?.length===expected.counts.insts,'producer instance denominator missing');
+    let presents=0;
+    for (let i=0;i<all.start.length;i++) {
+      const a=all.start[i], z=all.end[i];
+      check(a.instance===i && z.instance===i && a.kind===z.kind && a.tid===z.tid &&
+        Number.isSafeInteger(a.frameEnds) && a.frameEnds>=0 && Number.isSafeInteger(z.frameEnds) && z.frameEnds>=a.frameEnds,
+      'producer instance counter conflict');
+      presents+=z.frameEnds-a.frameEnds;
+    }
+    check(presents===r.work.presentedFrames && b.presentedFrames===presents,'producer presentation count conflict');
+  }
+  check(expected && Array.isArray(expected.hash) && expected.hash.length===2 &&
+    expected.hash.every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff), r.app+': missing full replay hash');
+  check(expected.counts && ['xcalls','icalls','mem','memBytes','insts'].every(k=>Number.isSafeInteger(expected.counts[k])&&expected.counts[k]>=0), 'complete crossing counts required');
+  check(expected.firstMark===r.work.startBatch && expected.lastMark===r.work.endBatch && expected.runCalls===r.work.replayCalls,'producer work mismatch');
+  check(Array.isArray(segments),'explicit replay segment list required');
+  for (const [i,s] of segments.entries()) check(s.path===r.replay.path+'.s'+(i+1),'noncontiguous replay segment chain');
+  let presentationDenominator={source:alternate?'per-instance DirectX present_pace / get_present_frame_ends':r.work.presentSource,
+    presentations:r.work.presentedFrames,logicalGameFrames:null};
+  if (Object.hasOwn(e,'presentationDenominator')) {
+    const d=e.presentationDenominator, [start,end]=e.boundaries||[];
+    check(d?.source==='gdi-only-changed-display-publications-v1' && d.logicalFrames===null && d.logicalGameFrames===null &&
+      d.mixed===0 && d.gdiDisplayChanges===r.work.presentedFrames,'unsupported/conflicting presentation denominator');
+    check(e.boundaries?.length===2 && start.batch===expected.firstMark && end.batch===expected.lastMark &&
+      end.guestMilliseconds-start.guestMilliseconds===r.work.guestMilliseconds,'GDI actual boundary conflict');
+    const dx={};
+    equal(Object.keys(start.presentation.rows),Object.keys(end.presentation.rows),'GDI instance set conflict');
+    for (const [id,row] of Object.entries(start.presentation.rows)) {
+      check(row.frameEnds===0 && end.presentation.rows[id].frameEnds===0,'GDI mixed DirectX counters');dx[id]=0;
+    }
+    equal(d.dxByThread,dx,'GDI DirectX denominator conflict');
+    const audited=require('../lib/gdi-display-audit.js').audit(log('display-ledger.json'),start.presentation.gdiDisplay,end.presentation.gdiDisplay);
+    check(audited.gdiDisplayChanges===d.gdiDisplayChanges && audited.publications===d.publications && audited.mixed===0,'GDI ledger denominator conflict');
+    presentationDenominator={...d,presentations:d.gdiDisplayChanges};
+  }
+  return {expected,segments,presentationDenominator};
+}
+
 function loadSuite(directory, options = {}) {
   check(fs.existsSync(directory), `suite unavailable: ${directory}; no authentic captures collected`);
   const entries = fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
@@ -231,6 +313,12 @@ function validateRecord(record, loaded, engine, { synthetic = false } = {}) {
     record.engineTermination.source === 'wait4-child-receipt',
   'verified engine-child termination receipt required; outer replay CLI exit is insufficient');
   check(sameWork(record.work, r.work), 'engine fixed work mismatch');
+  const capture = synthetic ? null : readJSON(loaded.artifacts.evidence);
+  if (capture && (Object.hasOwn(capture,'presentationDenominator') || Object.hasOwn(capture,'expectedFullMemoryHash'))) {
+    const denominator = capture.presentationDenominator ? {...capture.presentationDenominator,presentations:r.work.presentedFrames} :
+      {source:'per-instance DirectX present_pace / get_present_frame_ends',presentations:r.work.presentedFrames,logicalGameFrames:null};
+    check(require('node:util').isDeepStrictEqual(record.presentationDenominator,denominator),'record presentation provenance mismatch');
+  }
   const cpu = record.cpu;
   check(cpu && cpu.source === 'process-user-system' && cpu.scope === 'whole-process' &&
     cpu.allThreads === true && cpu.descendants === 'none', 'CPU provenance must be whole-process user+system, all threads, no descendants (includes compile/restore/tier-up/verification)');
@@ -437,6 +525,6 @@ async function main(argv = process.argv.slice(2)) {
   const report = options.records ? aggregate(suite, readRecords(options.records, suite), options) : await orchestrate(suite, options);
   console.log(JSON.stringify(report, null, 2));
 }
-module.exports = { RECIPE_SCHEMA, PREPARATION_SCHEMA, ENGINES, sha256, validateRecipe, loadRecipe, loadSuite,
+module.exports = { RECIPE_SCHEMA, PREPARATION_SCHEMA, ENGINES, sha256, validateRecipe, loadRecipe, projectCapture, loadSuite,
   validateRecord, aggregate, coverage, readRecords, parseArgs, main };
 if (require.main === module) main().catch(error => { console.error(`perf-suite: ${error.message}`); process.exitCode = 1; });

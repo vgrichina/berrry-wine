@@ -142,7 +142,7 @@ async function plan(manifest) {
   const suite=require('./perf-suite.js'), files=[], games=[];
   for(const directory of manifest.recipes) {
     const l=suite.loadRecipe(path.resolve(directory));
-    const e=json(l.artifacts.evidence), r=l.recipe, w=e.replayWindow;
+    const e=suite.projectCapture(l), r=l.recipe, w=e.expected;
     const captureDirectory=l.captureDirectory||l.directory;
     if(l.qualification) addFile(files,l.qualification.sourceWasm,'/home/user/bench/'+r.app+'/recording-module.wasm',l.qualification.sourceWasmSha256);
     check(w && Array.isArray(w.hash) && w.hash.length===2 && w.hash.every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff), r.app+': missing full replay hash');
@@ -152,15 +152,15 @@ async function plan(manifest) {
     addFile(files,l.artifacts.wasm,remote+'/module.wasm',r.wasm.sha256);
     addFile(files,l.artifacts.snapshot,remote+'/game.wasnap',r.snapshot.sha256);
     addFile(files,l.artifacts.replay,remote+'/window.warp',r.replay.sha256);
-    check(Array.isArray(e.replaySegments),'explicit replay segment list required');
-    for(const [i,s] of e.replaySegments.entries()){
+    check(Array.isArray(e.segments),'explicit replay segment list required');
+    for(const [i,s] of e.segments.entries()){
       check(s.path===r.replay.path+'.s'+(i+1),'noncontiguous replay segment chain');
       const segment=fs.realpathSync(path.join(captureDirectory,s.path));
       check(segment.startsWith(fs.realpathSync(captureDirectory)+path.sep) && /^[a-f0-9]{64}$/.test(s.sha256) && await fileHash(segment)===s.sha256,'segment identity mismatch');
       addFile(files,segment,remote+'/window.warp.s'+(i+1),s.sha256);
     }
-    check(!fs.existsSync(l.artifacts.replay+'.s'+(e.replaySegments.length+1)), 'unpinned replay segment present');
-    games.push({directory:l.directory,...(l.qualification?{qualification:l.qualification.artifact,sourceModuleSha256:l.qualification.sourceWasmSha256}:{}),app:r.app,commit:r.commit,recipeSha256:l.recipeSha256,work:r.work,expected:w,moduleSha256:r.wasm.sha256,recordingSha256:r.replay.sha256,segmentSha256:e.replaySegments.map(s=>s.sha256)});
+    check(!fs.existsSync(l.artifacts.replay+'.s'+(e.segments.length+1)), 'unpinned replay segment present');
+    games.push({directory:l.directory,...(l.qualification?{qualification:l.qualification.artifact,sourceModuleSha256:l.qualification.sourceWasmSha256}:{}),app:r.app,commit:r.commit,recipeSha256:l.recipeSha256,work:r.work,presentationDenominator:e.presentationDenominator,expected:w,moduleSha256:r.wasm.sha256,recordingSha256:r.replay.sha256,segmentSha256:e.segments.map(s=>s.sha256)});
   }
   check(new Set(games.map(g=>g.app)).size===games.length,'duplicate game in batch');
   // Only standalone WARP JS dependencies are needed; no C compiler helper,
@@ -311,17 +311,18 @@ async function stopOwned(boat,lease,out){
   write(path.join(out,'stop-receipt.json'),lease.stopReceipt);
 }
 function assembleRecord(game,engine,sample,environment,runnerSha256,logs){
-  const perf=require('./perf-suite.js'),loaded=perf.loadRecipe(game.directory),r=loaded.recipe;
+  const perf=require('./perf-suite.js'),loaded=perf.loadRecipe(game.directory),r=loaded.recipe,projection=perf.projectCapture(loaded);
   check(loaded.recipeSha256===game.recipeSha256,'capture changed after planning');
   check(require('node:util').isDeepStrictEqual(game.qualification,loaded.qualification?.artifact),'qualification changed after planning');
-  check(require('node:util').isDeepStrictEqual(game.work,r.work) && require('node:util').isDeepStrictEqual(game.expected,json(loaded.artifacts.evidence).replayWindow),'planned work changed');
+  check(require('node:util').isDeepStrictEqual(game.work,r.work) && require('node:util').isDeepStrictEqual(game.expected,projection.expected),'planned work changed');
+  check(require('node:util').isDeepStrictEqual(game.presentationDenominator,projection.presentationDenominator),'presentation provenance changed');
   check(/^[a-f0-9]{64}$/.test(runnerSha256),'runner identity missing');
   const identity=environment.engines[engine],name=engine==='v8'?'d8':'spidermonkey';
   const record={schemaVersion:1,kind:'game-measurement',synthetic:false,app:r.app,commit:r.commit,recipeSha256:loaded.recipeSha256,
     ...Object.fromEntries(['input','wasm','snapshot','replay'].map(k=>[k+'Sha256',r[k].sha256])),sourcePatchSha256:r.sourcePatch&&r.sourcePatch.sha256,
     runnerSha256,engine:{name,version:identity.version,tier:'default mixed tiering (compile/restore/tier-up included)',architecture:environment.architecture,host:environment.host,executableSha256:identity.sha256},
     status:'complete',exitCode:0,signal:null,replayVerified:true,snapshotRestored:true,work:r.work,cpu:sample.cpu,
-    engineTermination:{status:'verified',source:'wait4-child-receipt',exitCode:0,signal:null},correctness:sample.replay,logs};
+    engineTermination:{status:'verified',source:'wait4-child-receipt',exitCode:0,signal:null},correctness:sample.replay,presentationDenominator:projection.presentationDenominator,logs};
   perf.validateRecord(record,loaded,name);return record;
 }
 function retainSample(batch,out,g,engine,rep,environment){
@@ -346,7 +347,7 @@ function progressRows(batch,completed){
     const samples=observations.map(s=>s.cpuMilliseconds),pure=observations.map(s=>s.legacyPureMilliseconds);
     const cpuMs=complete?median(samples):null;
     const pureMs=complete&&pure.every(n=>Number.isFinite(n)&&n>0)?median(pure):null;
-    rows.push({app:g.app,engine,complete,sampleCount:observations.length,requestedSamples:batch.repeats,moduleSha256:g.moduleSha256,recordingSha256:g.recordingSha256,segmentSha256:g.segmentSha256,samples,observations,
+    rows.push({app:g.app,engine,complete,sampleCount:observations.length,requestedSamples:batch.repeats,presentationDenominator:g.presentationDenominator,moduleSha256:g.moduleSha256,recordingSha256:g.recordingSha256,segmentSha256:g.segmentSha256,samples,observations,
       medianCpuMilliseconds:cpuMs,medianLegacyPureMilliseconds:pureMs,
       cpuMsPerGuestSecond:cpuMs===null?null:cpuMs*1000/g.work.guestMilliseconds,
       cpuMsPerPresentedFrame:cpuMs===null?null:cpuMs/g.work.presentedFrames,

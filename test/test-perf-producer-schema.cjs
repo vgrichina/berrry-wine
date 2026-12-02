@@ -1,0 +1,43 @@
+'use strict';
+// Authored producer receipts only; no retained-run dependencies or game timing.
+const a=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),p=require('node:path'),c=require('node:crypto');
+const {projectCapture}=require('../tools/perf-suite.js');
+const dir=fs.mkdtempSync(p.join(os.tmpdir(),'wine-producer-schema-'));
+const hash=b=>c.createHash('sha256').update(b).digest('hex');
+const save=(name,value)=>{const bytes=Buffer.from(JSON.stringify(value));fs.mkdirSync(p.dirname(p.join(dir,name)),{recursive:true});fs.writeFileSync(p.join(dir,name),bytes);return {path:name,sha256:hash(bytes)};};
+const copy=x=>JSON.parse(JSON.stringify(x));
+try {
+  const segments=Array.from({length:7},(_,i)=>save('window.warp'+(i?'.s'+i:''),{segment:i}));
+  const work={startBatch:1,endBatch:3,replayCalls:4,guestMilliseconds:10000,presentedFrames:300,guestClock:'virtual',presentSource:'presentation-events'};
+  const expected={firstMark:1,lastMark:3,runCalls:4,hash:[12,34],counts:{xcalls:8,icalls:7,mem:6,memBytes:5,insts:5}};
+  const correctness={...expected,ok:true,hashMode:'full',hash:{recorded:expected.hash,replayed:expected.hash,ok:true},marks:3,settings:[],looseMismatches:{},flushed:false};
+  const audit={...expected,complete:true,error:null,openStack:[],tail:[{tag:10}],exports:{run:4},snapshot:{instances:5},marks:3,
+    segments:segments.map(s=>({...s,bytes:fs.statSync(p.join(dir,s.path)).size}))};
+  const instances=Array.from({length:5},(_,i)=>({instance:i,kind:i?'coop':'main',tid:i,frameEnds:0}));
+  const boundaries={boundaries:[{batch:1,guestMilliseconds:500},{batch:3,guestMilliseconds:10500}],actualGuestMilliseconds:10000,presentedFrames:300,
+    allFiveSnapshotInstances:{start:instances,end:instances.map((s,i)=>({...s,frameEnds:i?0:300}))}};
+  const e={expectedFullMemoryHash:expected.hash,expectedCounts:expected.counts,segments,logs:[]};
+  const setLogs=(au=audit,co=correctness,bo=boundaries)=>{e.logs=[save('logs/audit.json',au),save('logs/correctness.json',co),save('logs/boundaries.json',bo)];};
+  const loaded={directory:dir,recipe:{app:'test',replay:segments[0],work},artifacts:{evidence:p.join(dir,'capture.json')}};
+  const run=(evidence=e)=>{save('capture.json',evidence);return projectCapture(loaded);};
+  setLogs();a.deepEqual(run().expected,expected);a.equal(run().segments.length,6);a.equal(run().presentationDenominator.presentations,300);
+  for(const mutate of [x=>delete x.expectedCounts,x=>delete x.expectedFullMemoryHash,x=>x.replayWindow=expected,x=>x.replaySegments=[],x=>x.segments=x.segments.slice(1),x=>x.segments=x.segments.slice(0,6),x=>x.logs=[],x=>x.logs.push(x.logs[0]),x=>x.segments[1].sha256='0'.repeat(64)]){const x=copy(e);mutate(x);a.throws(()=>run(x));}
+  for(const mutate of [x=>x.complete=false,x=>x.hash[0]++,x=>x.counts.insts++,x=>x.exports.run++,x=>x.tail[0].tag=9,x=>x.segments[6].bytes++,x=>x.segments[6].sha256='0'.repeat(64),x=>x.marks++]){const x=copy(audit);mutate(x);setLogs(x);a.throws(()=>run());}
+  for(const mutate of [x=>delete x.looseMismatches,x=>x.hashMode='guest',x=>x.hash.replayed[0]++,x=>x.runCalls++,x=>x.settings.push({}),x=>x.flushed=true,x=>x.counts.icalls++]){const x=copy(correctness);mutate(x);setLogs(audit,x);a.throws(()=>run());}
+  for(const mutate of [x=>x.boundaries[1].guestMilliseconds++,x=>x.presentedFrames++,x=>x.allFiveSnapshotInstances.end.pop(),x=>x.allFiveSnapshotInstances.end[4].frameEnds++,x=>x.allFiveSnapshotInstances.end[0].tid++]){const x=copy(boundaries);mutate(x);setLogs(audit,correctness,x);a.throws(()=>run());}
+  setLogs();const original=fs.readFileSync(p.join(dir,segments[6].path));fs.appendFileSync(p.join(dir,segments[6].path),'changed');a.throws(()=>run());fs.writeFileSync(p.join(dir,segments[6].path),original);
+  // A real hash-chained authored GDI publication, with 99 uploads explicitly
+  // unrelated to its single completed display change.
+  const gdi=require('../lib/gdi-display-audit.js'),from={...gdi.INITIAL};
+  const ev={source:gdi.SOURCE,publication:1,rendererSequence:1,previous:from.chain,width:1,height:1,pixelsHash:'a'.repeat(64),changed:true,dx:false,gpu:false,sources:[{id:1,hwnd:1,directDraw:false}],kind:'gdi-change'};
+  const event={...ev,chain:hash(JSON.stringify(ev))};
+  const to={...from,publications:1,changes:1,gdiChanges:1,chain:event.chain,width:1,height:1,pixelsHash:ev.pixelsHash};
+  const ge={replayWindow:expected,replaySegments:[],logs:[save('logs/display-ledger.json',[event])],boundaries:[{batch:1,guestMilliseconds:500,presentation:{gdiDisplay:from,rows:{main:{frameEnds:0}}}},{batch:3,guestMilliseconds:10500,presentation:{gdiDisplay:to,rows:{main:{frameEnds:0}}}}],presentationDenominator:{source:gdi.SOURCE,gdiDisplayChanges:1,publications:1,mixed:0,logicalFrames:null,logicalGameFrames:null,rawUploads:99,dxByThread:{main:0}}};
+  loaded.recipe.work={...work,presentedFrames:1};
+  a.equal(run(ge).presentationDenominator.source,gdi.SOURCE);a.equal(run(ge).presentationDenominator.presentations,1);
+  for(const mutate of [x=>x.presentationDenominator.source='uploads',x=>x.presentationDenominator.gdiDisplayChanges=99,x=>x.presentationDenominator.mixed=1,x=>delete x.presentationDenominator.logicalGameFrames,x=>x.boundaries[1].guestMilliseconds++,x=>x.boundaries[1].presentation.rows.main.frameEnds++,x=>x.boundaries[1].presentation.gdiDisplay.gdiChanges++,x=>x.logs=[]]){const x=copy(ge);mutate(x);a.throws(()=>run(x));}
+  const rows=require('../tools/bench-box.js').progressRows({repeats:5,games:[{app:'test',work:loaded.recipe.work,presentationDenominator:ge.presentationDenominator}]},Array.from({length:5},(_,i)=>({app:'test',engine:'sm',cpuMilliseconds:50,legacyPureMilliseconds:25})));
+  a.equal(rows[0].presentationDenominator.source,gdi.SOURCE);a.equal(rows[0].medianPureMs,25);a.equal(rows[0].fpsCeiling,40);a.equal(rows[0].cpuMsPerPresentedFrame,50);
+  ge.logs=[save('logs/display-ledger.json',[])];a.throws(()=>run(ge));
+  console.log('producer schema: seven pinned segments, strict correctness/audit/boundary conflicts and GDI source/ledger rejection PASS');
+} finally {fs.rmSync(dir,{recursive:true,force:true});}

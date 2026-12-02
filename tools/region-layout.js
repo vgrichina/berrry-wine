@@ -76,6 +76,10 @@ function lawGlobals(source) {
     while ((h = g.exec(txt))) {
       if (wanted.has(h[1]) && !found.has(h[1])) found.set(h[1], h[2]);
     }
+    // Later files cannot replace a value already found. Revisit this sorted
+    // prefix on every call, but do not reread the remaining source tree once
+    // every law operand is resolved.
+    if (found.size === wanted.size) break;
   }
   const missing = [...wanted].filter(n => !found.has(n));
   if (missing.length) {
