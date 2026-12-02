@@ -12,6 +12,54 @@ const check = (v, m) => { if (!v) throw Error(m); };
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const write = (p, v) => fs.writeFileSync(p, JSON.stringify(v, null, 2) + '\n');
 
+// Postprocessors are separate closed scopes. Retain the actual close result
+// even on spawn error, signal, deadline or output overflow; never infer OOM.
+async function runBounded(command, args, { output, prefix, timeoutMs = 30000, maxBytes = 32 * 1024 * 1024 } = {}) {
+  check(Number.isInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 120000, 'invalid postprocessor deadline');
+  check(Number.isInteger(maxBytes) && maxBytes > 0 && maxBytes <= 64 * 1024 * 1024, 'invalid postprocessor output bound');
+  check(/^[a-z-]+$/.test(prefix), 'invalid postprocessor receipt prefix');
+  const startedAt = new Date().toISOString(), chunks = { stdout: [], stderr: [] };
+  let bytes = 0, timedOut = false, outputLimit = false, error = null, kill = null;
+  const child = cp.spawn(command, args, { cwd: output, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const stop = () => {
+    if (!child.pid || kill) return;
+    try { process.kill(-child.pid, 'SIGKILL'); kill = { status: 0 }; }
+    catch (e) { kill = { error: e.code }; }
+  };
+  const timer = setTimeout(() => { timedOut = true; stop(); }, timeoutMs);
+  for (const stream of ['stdout', 'stderr']) child[stream].on('data', b => {
+    const remaining = Math.max(0, maxBytes - bytes); bytes += b.length;
+    if (remaining) chunks[stream].push(b.subarray(0, remaining));
+    if (bytes > maxBytes) { outputLimit = true; stop(); }
+  });
+  child.on('error', e => { error = { name: e.name, message: e.message, code: e.code || null, errno: e.errno ?? null, syscall: e.syscall || null }; });
+  const termination = await new Promise(resolve => child.once('close', (status, signal) => resolve({ status, signal })));
+  clearTimeout(timer);
+  const receipt = { command, args, pid: child.pid || null, startedAt, closedAt: new Date().toISOString(), timeoutMs, maxBytes, ...termination, error, timedOut, outputLimit, kill, observedBytes: bytes };
+  for (const stream of ['stdout', 'stderr']) {
+    const b = Buffer.concat(chunks[stream]); fs.writeFileSync(path.join(output, prefix + '.' + stream), b);
+    receipt[stream] = { file: prefix + '.' + stream, bytes: b.length, sha256: sha(b) };
+  }
+  receipt.ok = receipt.status === 0 && !receipt.signal && !error && !timedOut && !outputLimit;
+  write(path.join(output, prefix + '.json'), receipt);
+  return receipt;
+}
+
+async function postProcess({ output, enginePid, map, timeoutMs = 30000 }) {
+  const injected = path.join(output, 'perf.jitted.data');
+  // collect() has already made perf.data readable. Inject as the owning user
+  // so its entire process group can be killed without a root helper.
+  const inject = await runBounded('perf', ['inject', '--jit', '-i', path.join(output, 'perf.data'), '-o', injected], { output, prefix: 'inject', timeoutMs });
+  check(inject.ok, 'perf inject failed; see inject.json');
+  const script = await runBounded('perf', ['script', '-i', injected, '-F', 'comm,pid,tid,time,period,event,ip,sym,dso'], { output, prefix: 'script', timeoutMs });
+  check(script.ok, 'perf script failed; see script.json');
+  fs.renameSync(path.join(output, 'script.stdout'), path.join(output, 'samples.txt'));
+  script.stdout.file = 'samples.txt'; write(path.join(output, 'script.json'), script);
+  const summary = decodeSamples(fs.readFileSync(path.join(output, 'samples.txt'), 'utf8'), map, enginePid);
+  write(path.join(output, 'summary.json'), summary);
+  return summary;
+}
+
 async function readPerfAck(readChunk, { deadlineMs = 5000, interrupted = () => false } = {}) {
   const bytes = Buffer.alloc(5); let used = 0; const due = Date.now() + deadlineMs;
   while (used < bytes.length) {
@@ -200,4 +248,4 @@ if (require.main === module) {
   else if (command === 'decode') { const report = decodeSamples(fs.readFileSync(file, 'utf8'), JSON.parse(fs.readFileSync(out, 'utf8')), Number(pid)); console.log(JSON.stringify(report, null, 2)); }
   else { console.error('collect CONFIG.json | decode samples.txt module-map.json ENGINE_PID'); process.exitCode = 2; }
 }
-module.exports = { moduleMap, shellSource, collect, readPerfAck, parsePerfMap, decodeSamples };
+module.exports = { moduleMap, shellSource, collect, readPerfAck, parsePerfMap, decodeSamples, runBounded, postProcess };
