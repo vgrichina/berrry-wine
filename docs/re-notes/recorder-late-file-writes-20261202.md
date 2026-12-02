@@ -55,7 +55,70 @@ in the synthetic count address was corrected by moving that fixture-only
 address, without changing production region rules or gate baselines.
 
 The full locked `flock /tmp/wine-build.lock bash tools/build.sh` passes.
-Fresh Fallout qualification follows publication of this tested repair.
-No timing is measured
-on this box and no benchmark box has been created; box ID, state, expiry and
-stop receipt are null.
+Repair commit `45dedc59d6158e194f310582c45fc1dfc3406e9e` was immediately
+published with strict pull/push. The repaired recorder SHA-256 is
+`f1574a7d28786d8f4098e0055946650c73c931b705b093cc13d012766b1b1382`.
+
+## Fresh original Fallout
+
+After publication, a new original run demonstrated the ordinary balanced
+left click and I-key inventory. `map-before.png`, `walk-after.png` and
+`inventory.png` were personally inspected: the blue player sprite moved from
+x=414.384 to x=318.126, and Max Stone's inventory shows 37/37 HP, weapons and
+ammunition, with empty equipment slots. The native scope closed normally,
+without leaks, drifted actual reads, or a control endpoint.
+
+The module was compiled afresh in this task, with all 152 compiler inputs
+verified before, during and after compilation. The retained fresh base/twin
+bytes happen to match the preceding author's modules; they were produced by
+this compile, not copied from the old run. The accepted DirectX source was
+checked; the retired GetCaps source/modules were never executed. Compiler
+commit, binary diffs, actual-read pins, names/facts and recovery recipes are
+retained. Later foreign source edits do not relabel this frozen module.
+
+New scripted S=3131 and E=4131 preserve the identical ordinary input schedule
+across original and restored runs. A/C agree on all memory
+`46d26d6d:c710089c`, 473135 crossings and digest, every host part and end PNG.
+S=A=R matches every non-META snapshot chunk, and the uninterrupted original
+endpoint matches the restored endpoint. All 4322 production mutable globals
+and all 4323 twin globals for the actual instance match at both endpoints.
+
+Both new short calibrations pass strict FULL replay: batches 3131–3133,
+20 guest milliseconds, 15 actual presentation events, complete END, every
+crossing, all memory and all mutable globals.
+
+The new full capture and strict FULL replay pass batches 3131–4131:
+10000 guest milliseconds, 1000 run calls, 1001 MARKs, 67769 exports,
+473151 imports, and 289 file-read-result writers. The complete END closes
+every crossing; full memory is `46d26d6d:c710089c`, matching the original
+and restored runs. All 4323 actual-instance mutable globals match independent
+observations at both endpoints. Its 1273 genuine presentation events include
+partial DirectDraw updates; they are not a logical-game-frame count.
+There are no writer promotions or verification/settings/flush relaxations.
+
+The immutable producer capsule is admitted by the actual maintained recipe
+loader and queued at `scratch/perf-suite/fallout_demo/recipe.json`, SHA-256
+`36ea04325b9bf4e19307dd9ee0bbec03a33b57a5228dc529673df0be2100aff9`.
+Its new WARP SHA-256 is
+`b533718a6e0b51f60af9b9942d0f9a4892e038cc3ec9b4cfe515fef630d6935b`.
+Failed preceding artifacts and their actual producer identities remain intact.
+
+All twelve independently supervised native scopes exited 0 without leaks.
+The outer launch shell nevertheless reported 143 after the terminal pipeline
+PASS receipt; its cause is unknown. `launch-envelope.json` preserves that
+separate result and the successful native receipts. No scope or endpoint was
+resumed or retried to replace it.
+The independent disk-guard launch session also returned 143 with its process
+absent and no normal closure receipt; that unknown termination is preserved.
+The board watch's orphaned timeout/tail were identified by their output file
+and explicitly stopped during cleanup. No guest process remained active.
+
+Test-only publication `6a60f64c076dcf206b3cb8ece85a466d3d22b3b6` corrects
+the nested-store assertion to parse hexadecimal report keys. Its nine FULL
+replays and locked full build pass. The exact original fixture, SHA-256
+`8634c0793e3659d591634da3fe5275d8fc7e05097c9443dde6bd42a4a7b5ae09`,
+also passes with the repaired recorder, establishing identical-fixture
+oldFAIL/newPASS despite the later fixture-only count-address adjustment.
+
+No timing is measured on this box and no benchmark box has been created;
+box ID, state, expiry and stop receipt are null.
