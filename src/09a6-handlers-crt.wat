@@ -4639,3 +4639,26 @@
     (call $fpu_reset (i32.const 0x027F))
     ;; void cdecl: preserve EAX; consume only the return address.
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
+  ;; _clearfp(void): return FLOAT.H's abstract exception bits, then FCLEX.
+  ;; Unlike _fpreset, preserve CW, TOP, condition codes, tags and stack data.
+  ;; x87 IE/DE/ZE/OE/UE/PE -> CRT INVALID/DENORMAL/ZERODIVIDE/OVERFLOW/
+  ;; UNDERFLOW/INEXACT. SF/ES/busy and condition codes are not CRT flags.
+  (func $handle__clearfp (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $sw i32) (local $status i32)
+    (local.set $sw (global.get $fpu_sw))
+    (local.set $status (i32.or
+      (i32.shl (i32.and (local.get $sw) (i32.const 1)) (i32.const 4))
+      (i32.shl (i32.and (local.get $sw) (i32.const 2)) (i32.const 18))))
+    (local.set $status (i32.or (local.get $status)
+      (i32.shl (i32.and (local.get $sw) (i32.const 4)) (i32.const 1))))
+    (local.set $status (i32.or (local.get $status)
+      (i32.shr_u (i32.and (local.get $sw) (i32.const 8)) (i32.const 1))))
+    (local.set $status (i32.or (local.get $status)
+      (i32.shr_u (i32.and (local.get $sw) (i32.const 16)) (i32.const 3))))
+    (local.set $status (i32.or (local.get $status)
+      (i32.shr_u (i32.and (local.get $sw) (i32.const 32)) (i32.const 5))))
+    (call $fpu_trace_exc (i32.and (local.get $sw) (i32.const 0xFF)) (i32.const 0))
+    (global.set $fpu_sw (i32.and (local.get $sw) (i32.const 0x7F00)))
+    (i32.store offset=0 (global.get $reg_base) (local.get $status))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))

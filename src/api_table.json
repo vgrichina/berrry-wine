@@ -42509,5 +42509,12 @@
         "type": "HWND"
       }
     ]
+  },
+  {
+    "id": 5004,
+    "name": "_clearfp",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 1685360017
   }
 ]
