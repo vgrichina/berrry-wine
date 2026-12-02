@@ -1,0 +1,8 @@
+{
+  "region": "$CLIPBOARD_STATE",
+  "owner": "10-helpers.wat:$clipboard_fmt_counter_fetch_add",
+  "globals": [
+    { "name": "$clipboard_fmt_counter", "type": "i32", "policy": "rmw" },
+    { "name": "$clipboard_rtf_format_id", "type": "i32", "policy": "owner" }
+  ]
+}

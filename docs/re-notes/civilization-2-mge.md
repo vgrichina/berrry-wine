@@ -327,3 +327,34 @@ see which dialog it is really in. Stale-entry stack scans misled here.
   `CIV2_VLAN_{HOST,GUEST}_EXTRA` adds run.js flags. Batch numbers are not
   stable between runs (3K-4K batches/s, varies with flags), so do not aim a
   `--trace-from` window at the lobby; dump over the control channel instead.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+Route `civ2_mge` in `scratch/runs/20261130-bench-more-apps/routes/rtb.json` (marginal). Args: `--app=civ2_mge --batch-size=100000 --tick-ms-per-batch=20 --no-spin-park`, max-batches 3400, window 3150:3400.
+Without `--no-spin-park` the game never leaves "Building World": after menuend.wav finishes it polls `PeekMessageA(hwnd=0, 957, 957, PM_REMOVE)` (ret 0x0055b6c7) and the spin-park parks that loop for good (no progress to batch 6000, with or without the branch clock). With `--no-spin-park` the "In the Beginning" screen appears and Enter continues to the map.
+Inputs: Heralds OK 700/720 (320,328); Enter every 100 batches 1400-2500 through setup; from 3000 a 25-batch cycle of Enter, 'b' (build city), Enter, numpad move, Space.
+Frames: 3155 Roman map still drawing, settlers in the unit panel; 3275 Rome founded under the "Your First City" tutorial; 3375/end Rome on the map with the end-of-turn prompt. Little visible motion; PeekMessage-dominated.
+Box CPU: window 42.7 s user, run ~119 s. Exact across D, D2, `0x6ffdb7 --no-fpu-direct`, `0xffdb7` (21047147 API calls).
+
+### Why the peek park stalled "Building World" (fixed 2026-11-30, fix/merge-small)
+
+It was not a wait. The world builder's per-element loop at `0x48a4d7..0x48a616`
+(entry `0x48a314`) copies one byte per element (`[ebp-0x24]` source, +2;
+`[ebp-0x34]` destination, +6) and then calls `0x4028ec` -> `0x402120` ->
+`0x55b6fe`, which drains `PeekMessageA(0, 0x3BD, 0x3BD, PM_REMOVE)` from
+`0x55b6a6` (return `0x55b6c7`). Each pump is the same call site, same ESP,
+no other Win32 call in between, and only about a dozen blocks of work -- so
+all four conditions of the empty-PeekMessage detector held, including the
+work bound, and every K=8 elements cost a whole park. Guest stack at batch
+2600: `0x55b6c7` @ESP, `0x55b709`, `0x40212b`, `0x4028f7`, `0x48a616`.
+
+The detector now also hashes the 256 bytes above ESP at each empty peek
+(`$peek_spin_stack_hash`, `$peek_spin_stack_bytes`) and only extends a run
+when they are unchanged: this loop advances two locals in its frame every
+pump, a loop that only waits for a message does not. `--peek-spin-stack-bytes=0`
+restores the old detector for an A/B. With the default the route works
+without `--no-spin-park` (`--app=civ2_mge --batch-size=100000
+--tick-ms-per-batch=20`, same inputs): Roman map with Settlers at batch 3400,
+260 empty-peek parks still taken elsewhere. Evidence:
+`scratch/runs/20261130-merge-stack/small/` (`civ2-fix2-3400.txt`,
+`civ2-fix2-end.png`, `civ2-park-stack2600.txt`).

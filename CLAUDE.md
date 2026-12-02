@@ -46,7 +46,7 @@ This file is the index. Rules are one line each; the detail lives in the linked 
 - `--trace-api[=Names]` with `--trace-from=N --trace-to=N`; `--trace-ctrl` (wrong pixels), `--trace-input` (swallowed clicks), `--trace-sched` / `--trace-thread` (hangs: read held critical sections first), `--trace-host=Names` (wrap imports no category covers).
 - `--break=ADDR`, `--break-api=Name`, `--watch=ADDR`, `--count=ADDR`.
 - `--input=B:ACTION:ARGS,...`: keydown/keyup/click/png/`dump-mem:0xADDR[:LEN]`, the last for memory *at that batch* rather than `--dump=` at exit.
-- `--snapshot-save=B+N` / `--snapshot-load=FILE`: start at gameplay instead of booting. → [docs/snapshot.md](docs/snapshot.md)
+- `--snapshot-save=B+N:F.wasnap --snapshot-save-exit` once (first quiet batch in B..B+N, else it stops and names the reason), then `--snapshot-load=F.wasnap`: start at gameplay in seconds instead of booting every run. `tools/snapshot-verify.js` proves a save restores exactly. → [docs/snapshot.md](docs/snapshot.md)
 - `node tools/region-layout.js` · `node tools/disasm_fn.js EXE ADDR` · `node tools/xrefs.js EXE ADDR` · `node tools/func-index.js N` · `node tools/dump2png.js LOG --width=N`
 
 Keep this file an index, under 8 KB (`tools/check-claude-size.js` fails the build above that). New detail goes into a doc in `docs/` with a one-line pointer here.

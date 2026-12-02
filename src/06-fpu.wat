@@ -155,15 +155,15 @@
       (local.get $v))
     (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
       (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $p)))))
-    (call $phys80_invalidate (i32.and (local.get $p) (i32.const 7)))
-    (call $phys80_materialize (i32.and (local.get $p) (i32.const 7))))
+    (call $phys80_stale (i32.and (local.get $p) (i32.const 7))))
 
   (func $fpu_get (param $i i32) (result f64)
     (f64.load (i32.add (global.get $fpu_base)
       (i32.shl (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7))
                (i32.const 3)))))
 
-  ;; Write ST(i): drop its exact-integer shadow and tag it valid.
+  ;; Write ST(i): drop its exact-integer shadow and tag it valid. The 80-bit
+  ;; image goes stale ($phys80_stale), derived only when something reads it.
   (func $fpu_set (param $i i32) (param $v f64)
     (local $p i32)
     (if (global.get $eip_redirected) (then (return)))
@@ -174,8 +174,7 @@
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p)))))
     (global.set $fpu_tag (i32.or (global.get $fpu_tag)
       (i32.shl (i32.const 1) (local.get $p))))
-    (call $phys80_invalidate (local.get $p))
-    (call $phys80_materialize (local.get $p)))
+    (call $phys80_stale (local.get $p)))
 
   (func $fpu_push (param $v f64)
     (local $p i32)
@@ -194,8 +193,7 @@
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p)))))
     (global.set $fpu_tag (i32.or (global.get $fpu_tag)
       (i32.shl (i32.const 1) (local.get $p))))
-    (call $phys80_invalidate (local.get $p))
-    (call $phys80_materialize (local.get $p)))
+    (call $phys80_stale (local.get $p)))
 
   (func $fpu_pop (result f64)
     (local $p i32) (local $m i32)
@@ -231,8 +229,7 @@
     (local $se i32) (local $exp i32)
     ;; Canonical normalized finite physical80 images can exceed the f64 range.
     (if (call $fpu_is_valid (i32.const 0))
-      (then (if (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-                  (i32.shl (i32.const 1) (global.get $fpu_top)))
+      (then (if (call $phys80_ready (global.get $fpu_top))
         (then
           (local.set $se (i32.load16_u (call $phys80_se_addr (global.get $fpu_top))))
           (local.set $exp (i32.and (local.get $se) (i32.const 32767)))
@@ -318,8 +315,7 @@
     (if (i32.and (call $fpu_is_valid (i32.const 0))
           (i32.eqz (call $fpu_is_valid (i32.const 7))))
       (then
-        (if (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-              (i32.shl (i32.const 1) (local.get $p)))
+        (if (call $phys80_ready (local.get $p))
           (then
             (local.set $mant (i64.load (call $phys80_mant_addr (local.get $p))))
             (local.set $se (i32.load16_u (call $phys80_se_addr (local.get $p))))
@@ -856,98 +852,78 @@
   ;; --no-fpu-direct: $fpu_exec_mem's direct-f64 memory forms off (A/B)
   (global $fpu_direct (mut i32) (i32.const 1))
   (func (export "set_fpu_direct") (param $on i32) (global.set $fpu_direct (i32.ne (local.get $on) (i32.const 0))))
-  ;; The --fpu-direct forms, $fpu_exec_mem's first steps when they apply.
-  ;; A function of their own so that $fpu_exec_mem is main's body: with
-  ;; the forms inline it was 46% larger (V8 arm64), and V8 stopped inlining
-  ;; $phys80_materialize into $fpu_push / $fpu_set even with --no-fpu-direct
-  ;; (Heroes III +6% host instructions, scratch/runs/20261127-uop-tax).
-  ;; Every path returns; the caller has checked the conditions.
-  (func $fpu_exec_mem_direct (param $group i32) (param $reg i32) (param $addr i32)
-    (local $val f64) (local $p i32) (local $m i32) (local $a f64)
-    ;; Group 0 (D8) / Group 4 (DC): arithmetic with float32/float64.
-    ;; Direct f64: the operand loaded as $fpu_load_mem would, then ST(0),
-    ;; the compare, the pop and the store written inline -- what $fpu_get /
-    ;; $fpu_compare / $fpu_pop / $fpu_set do, in the same order, with their
-    ;; exception paths ($fpu_set_exc) kept as calls. --no-fpu-direct
-    ;; ($fpu_direct 0) runs the original calls below instead, for the A/B.
-    (if (i32.and (i32.ne (global.get $fpu_direct) (i32.const 0))
-                 (i32.eqz (i32.and (local.get $group) (i32.const 3))))
+  ;; The --fpu-direct forms, $fpu_exec_mem's first steps when they apply:
+  ;; one small function per form, each the same calls the plain path makes
+  ;; less its operand-size and opcode dispatch. They used to be one function
+  ;; ($fpu_exec_mem_direct) that also kept the compare, the multiply and the
+  ;; divides; V8 inlined $fpu_arith and $fpu_image_compare into it, so every
+  ;; FLD / FADD paid for a 336-byte frame and the spills of the slow paths --
+  ;; 6.6 KB of x86-64 code, 394 stack references, and Heroes III +3.4% user
+  ;; CPU on x86-64 against --no-fpu-direct (scratch/runs/20261129-slowdowns).
+  ;; Split, each form is the plain path's tail with its arguments known; the
+  ;; multiply and divides ($fpu_arith's precision control and ZE checks) run
+  ;; $fpu_exec_mem_plain, whose result they always matched.
+  ;; FLD m64 (DD /0), FLD m32 (D9 /0), FILD m32 (DB /0)
+  (func $fpu_direct_fld (param $group i32) (param $addr i32)
+    (return_call $fpu_push
+      (if (result f64) (i32.eq (local.get $group) (i32.const 5))
+        (then (f64.reinterpret_i64 (call $gl64 (local.get $addr))))
+        (else (if (result f64) (i32.eq (local.get $group) (i32.const 1))
+          (then (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $addr)))))
+          (else (f64.convert_i32_s (call $gl32 (local.get $addr)))))))))
+  ;; FADD / FSUB / FSUBR m32 (D8) and m64 (DC): ST(0) op= operand
+  (func $fpu_direct_arith (param $group i32) (param $reg i32) (param $addr i32)
+    (local $val f64) (local $a f64)
+    (local.set $val
+      (if (result f64) (i32.eqz (local.get $group))
+        (then (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $addr)))))
+        (else (f64.reinterpret_i64 (call $gl64 (local.get $addr))))))
+    (local.set $a (call $fpu_get (i32.const 0)))
+    (return_call $fpu_set (i32.const 0)
+      (if (result f64) (i32.eqz (local.get $reg)) (then (f64.add (local.get $a) (local.get $val)))
+        (else (if (result f64) (i32.eq (local.get $reg) (i32.const 4)) (then (f64.sub (local.get $a) (local.get $val)))
+          (else (f64.sub (local.get $val) (local.get $a))))))))
+  ;; FCOM / FCOMP m32 (D8) and m64 (DC): main's exact compare, the physical
+  ;; image first, f64 otherwise; FCOMP then pops
+  (func $fpu_direct_cmp (param $group i32) (param $reg i32) (param $addr i32)
+    (local $val f64) (local $p i32) (local $m i32)
+    (local.set $val
+      (if (result f64) (i32.eqz (local.get $group))
+        (then (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $addr)))))
+        (else (f64.reinterpret_i64 (call $gl64 (local.get $addr))))))
+    (local.set $p (global.get $fpu_top))
+    (call $fpu_image_compare
+      (f64.load (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3))))
+      (local.get $val) (i32.const -1) (i32.const 0))
+    (if (i32.eq (local.get $reg) (i32.const 3))
       (then
-        (local.set $val
-          (if (result f64) (i32.eqz (local.get $group))
-            (then (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $addr)))))
-            (else (f64.reinterpret_i64 (call $gl64 (local.get $addr))))))
-        (local.set $p (global.get $fpu_top))
-        (local.set $a (f64.load (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3)))))
-        (if (i32.lt_u (i32.sub (local.get $reg) (i32.const 2)) (i32.const 2))
-          (then
-            ;; main's exact compare: the physical image first, f64 otherwise
-            (call $fpu_image_compare (local.get $a) (local.get $val) (i32.const -1) (i32.const 0))
-            (if (i32.eq (local.get $reg) (i32.const 3))
-              (then
-                (if (i32.eqz (i32.and (i32.shr_u (global.get $fpu_tag) (local.get $p)) (i32.const 1)))
-                  (then (call $fpu_set_exc (i32.const 0x41))))
-                (local.set $m (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p))))
-                (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag) (local.get $m)))
-                (global.set $fpu_tag (i32.and (global.get $fpu_tag) (local.get $m)))
-                (global.set $fpu_top (i32.and (i32.add (local.get $p) (i32.const 1)) (i32.const 7)))))
-            (return)))
-        ;; add / sub / subr inline; mul and the divides keep $fpu_arith
-        ;; ($fpu_mul's precision control, the ZE checks)
-        (local.set $a
-          (if (result f64) (i32.eqz (local.get $reg)) (then (f64.add (local.get $a) (local.get $val)))
-            (else (if (result f64) (i32.eq (local.get $reg) (i32.const 4)) (then (f64.sub (local.get $a) (local.get $val)))
-              (else (if (result f64) (i32.eq (local.get $reg) (i32.const 5)) (then (f64.sub (local.get $val) (local.get $a)))
-                (else (call $fpu_arith (local.get $a) (local.get $val) (local.get $reg)))))))))
-        ;; $fpu_set 0: TOP re-read, as the original's argument order leaves it
-        (if (global.get $eip_redirected) (then (return)))
-        (local.set $p (global.get $fpu_top))
-        (f64.store (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3))) (local.get $a))
-        (local.set $m (i32.shl (i32.const 1) (local.get $p)))
-        (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag) (i32.xor (i32.const 0xFF) (local.get $m))))
-        (global.set $fpu_tag (i32.or (global.get $fpu_tag) (local.get $m)))
-        (call $phys80_invalidate (local.get $p))
-        (call $phys80_materialize (local.get $p))
-        (return)))
-    ;; FLD m64 (DD /0), FLD m32 (D9 /0), FILD m32 (DB /0): the operand
-    ;; loaded first, then $fpu_push inline
-    (if (i32.and (i32.and (i32.ne (global.get $fpu_direct) (i32.const 0)) (i32.eqz (local.get $reg)))
-                 (i32.or (i32.eq (local.get $group) (i32.const 5))
-                         (i32.or (i32.eq (local.get $group) (i32.const 1)) (i32.eq (local.get $group) (i32.const 3)))))
-      (then
-        (local.set $val
-          (if (result f64) (i32.eq (local.get $group) (i32.const 5))
-            (then (f64.reinterpret_i64 (call $gl64 (local.get $addr))))
-            (else (if (result f64) (i32.eq (local.get $group) (i32.const 1))
-              (then (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $addr)))))
-              (else (f64.convert_i32_s (call $gl32 (local.get $addr))))))))
-        (if (global.get $eip_redirected) (then (return)))
-        (local.set $p (i32.and (i32.sub (global.get $fpu_top) (i32.const 1)) (i32.const 7)))
-        (global.set $fpu_top (local.get $p))
-        (local.set $m (i32.shl (i32.const 1) (local.get $p)))
-        (if (i32.ne (i32.and (global.get $fpu_tag) (local.get $m)) (i32.const 0))
+        (if (i32.eqz (i32.and (i32.shr_u (global.get $fpu_tag) (local.get $p)) (i32.const 1)))
           (then (call $fpu_set_exc (i32.const 0x41))))
-        (f64.store (i32.add (global.get $fpu_base) (i32.shl (local.get $p) (i32.const 3))) (local.get $val))
-        (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag) (i32.xor (i32.const 0xFF) (local.get $m))))
-        (global.set $fpu_tag (i32.or (global.get $fpu_tag) (local.get $m)))
-        (call $phys80_invalidate (local.get $p))
-        (call $phys80_materialize (local.get $p))
-        (return)))
-    (unreachable))
-  ;; --fpu-direct: D8/DC m32/m64 arithmetic and compares, FLD m64/m32 and
-  ;; FILD m32 ($fpu_exec_mem_direct). The test lives in this small entry,
-  ;; not in $fpu_exec_mem_plain: V8 inlines the direct body wherever the
-  ;; tail call to it sits, and inlined into the plain body it cost that
-  ;; body 154 instructions, 10 calls and 48 stack references, which made
-  ;; every x87 memory op slower with the forms off (Heroes III, GameMaker;
-  ;; scratch/runs/20261127-uop-tax).
+        (local.set $m (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p))))
+        (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag) (local.get $m)))
+        (global.set $fpu_tag (i32.and (global.get $fpu_tag) (local.get $m)))
+        (global.set $fpu_top (i32.and (i32.add (local.get $p) (i32.const 1)) (i32.const 7))))))
+  ;; --fpu-direct: the forms above. The test lives in this small entry, not
+  ;; in $fpu_exec_mem_plain: V8 inlines a body wherever the tail call to it
+  ;; sits, and inlined into the plain body the old single direct function
+  ;; cost that body 154 instructions, 10 calls and 48 stack references, which
+  ;; made every x87 memory op slower with the forms off (Heroes III,
+  ;; GameMaker; scratch/runs/20261127-uop-tax).
   (func $fpu_exec_mem (param $group i32) (param $reg i32) (param $addr i32)
     (if (global.get $fpu_direct)
-      (then (if (i32.or (i32.eqz (i32.and (local.get $group) (i32.const 3)))
-                        (i32.and (i32.eqz (local.get $reg))
-                                 (i32.or (i32.eq (local.get $group) (i32.const 5))
-                                         (i32.or (i32.eq (local.get $group) (i32.const 1)) (i32.eq (local.get $group) (i32.const 3))))))
-              (then (return_call $fpu_exec_mem_direct (local.get $group) (local.get $reg) (local.get $addr))))))
+      (then
+        (if (i32.eqz (i32.and (local.get $group) (i32.const 3)))
+          (then
+            ;; reg 0 add, 4 sub, 5 subr
+            (if (i32.eqz (i32.and (i32.shr_u (i32.const 0xCE) (local.get $reg)) (i32.const 1)))
+              (then (return_call $fpu_direct_arith (local.get $group) (local.get $reg) (local.get $addr))))
+            ;; reg 2 com, 3 comp
+            (if (i32.lt_u (i32.sub (local.get $reg) (i32.const 2)) (i32.const 2))
+              (then (return_call $fpu_direct_cmp (local.get $group) (local.get $reg) (local.get $addr))))))
+        (if (i32.eqz (local.get $reg))
+          (then (if (i32.or (i32.eq (local.get $group) (i32.const 5))
+                            (i32.or (i32.eq (local.get $group) (i32.const 1)) (i32.eq (local.get $group) (i32.const 3))))
+                  (then (return_call $fpu_direct_fld (local.get $group) (local.get $addr))))))))
     (return_call $fpu_exec_mem_plain (local.get $group) (local.get $reg) (local.get $addr)))
   (func $fpu_exec_mem_plain (param $group i32) (param $reg i32) (param $addr i32)
     (local $val f64) (local $raw i64)
@@ -1189,8 +1165,7 @@
                 (if (i32.and (call $fpu_is_valid (i32.const 0))
                       (i32.eq (i32.and (global.get $fpu_cw) (i32.const 63)) (i32.const 63)))
                   (then
-                    (if (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-                          (i32.shl (i32.const 1) (global.get $fpu_top)))
+                    (if (call $phys80_ready (global.get $fpu_top))
                       (then
                         (local.set $raw0 (i64.load (call $phys80_mant_addr (global.get $fpu_top))))
                         (local.set $raw0_valid (i32.load16_u (call $phys80_se_addr (global.get $fpu_top))))
@@ -1482,7 +1457,56 @@
   (func $phys80_invalidate (param $p i32)
     (i32.store offset=16 (global.get $fpu_image_base)
       (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-        (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $p))))))
+        (i32.xor (i32.const -1) (i32.shl (i32.const 1) (local.get $p))))))
+  ;; ---- lazy image ----
+  ;; The valid mask's low byte says which slots' images are current; the
+  ;; byte above it (bits 8-15) marks images an f64 write left STALE: the
+  ;; f64 writers ($fpu_set, $fpu_push, $fpu_set_phys) store the value and
+  ;; call $phys80_stale instead of re-deriving the 80-bit image on every
+  ;; write ($phys80_materialize, 93 instructions and a second RMW of the
+  ;; mask). A slot's image "exists" -- what the eager writers' valid bit
+  ;; used to mean -- iff valid|stale, and a stale image is exactly what
+  ;; $phys80_materialize derives from the f64 (a stale slot's raw shadow
+  ;; bit is always clear: every raw_tag setter publishes first). So:
+  ;;   * a reader that needs the bytes materializes first (they all did);
+  ;;   * a reader that tests the valid bit asks $phys80_ready, which is
+  ;;     the old test answered exactly and materializes on yes;
+  ;;   * every return to the host ($run's epilogue) runs $phys80_sync,
+  ;;     which materializes the stale slots and clears the stale byte, so
+  ;;     linear memory between run() calls -- what tests, snapshots, the
+  ;;     win16 bridge copies and any host reader see -- holds exactly the
+  ;;     bytes the eager writers left. 07d's X87N arms still publish on
+  ;;     write and read the valid bit alone (a stale image sends them to
+  ;;     $svc, i.e. 06, which materializes).
+  (func $phys80_stale (param $p i32)
+    (i32.store offset=16 (global.get $fpu_image_base)
+      (i32.or
+        (i32.and (i32.load offset=16 (global.get $fpu_image_base))
+          (i32.xor (i32.const -1) (i32.shl (i32.const 1) (local.get $p))))
+        (i32.shl (i32.const 256) (local.get $p)))))
+  ;; Does slot p have an image (valid or stale)? Materializes a stale one.
+  (func $phys80_ready (param $p i32) (result i32)
+    (local $m i32)
+    (local.set $m (i32.load offset=16 (global.get $fpu_image_base)))
+    (if (i32.and (local.get $m) (i32.shl (i32.const 1) (local.get $p)))
+      (then (return (i32.const 1))))
+    (if (i32.eqz (i32.and (local.get $m) (i32.shl (i32.const 256) (local.get $p))))
+      (then (return (i32.const 0))))
+    (call $phys80_materialize (local.get $p))
+    (i32.const 1))
+  ;; Publish every stale image of this instance's thread; clear the stale byte.
+  (func $phys80_sync
+    (local $m i32)
+    (local.set $m (i32.and (i32.shr_u (i32.load offset=16 (global.get $fpu_image_base))
+                                      (i32.const 8)) (i32.const 255)))
+    (if (i32.eqz (local.get $m)) (then (return)))
+    (loop $each
+      (call $phys80_materialize (i32.ctz (local.get $m)))
+      (local.set $m (i32.and (local.get $m) (i32.sub (local.get $m) (i32.const 1))))
+      (br_if $each (local.get $m)))
+    (i32.store offset=16 (global.get $fpu_image_base)
+      (i32.and (i32.load offset=16 (global.get $fpu_image_base)) (i32.const 255))))
+  (func (export "fpu_sync_images") (call $phys80_sync))
   (func $phys80_publish (param $p i32) (param $mant i64) (param $se i32)
     (i64.store (call $phys80_mant_addr (local.get $p)) (local.get $mant))
     (i32.store16 (call $phys80_se_addr (local.get $p)) (local.get $se))
@@ -1574,8 +1598,7 @@
       (local.set $i (select (local.get $src) (i32.const 0) (local.get $n)))
       (if (i32.eqz (call $fpu_is_valid (local.get $i))) (then (return (i32.const 0))))
       (local.set $p (i32.and (i32.add (global.get $fpu_top) (local.get $i)) (i32.const 7)))
-      (if (i32.eqz (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-                      (i32.shl (i32.const 1) (local.get $p))))
+      (if (i32.eqz (call $phys80_ready (local.get $p)))
         (then (return (i32.const 0))))
       (local.set $exp (i32.and (i32.load16_u (call $phys80_se_addr (local.get $p))) (i32.const 32767)))
       (local.set $mant (i64.load (call $phys80_mant_addr (local.get $p))))
@@ -1753,8 +1776,7 @@
       (then (return (i32.const 0))))
     (if (i32.eqz (call $fpu_is_valid (i32.const 0))) (then (return (i32.const 0))))
     (local.set $p (global.get $fpu_top))
-    (if (i32.eqz (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-          (i32.shl (i32.const 1) (local.get $p)))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $phys80_ready (local.get $p))) (then (return (i32.const 0))))
     (local.set $s (i32.load16_u (call $phys80_se_addr (local.get $p))))
     (local.set $m (i64.load (call $phys80_mant_addr (local.get $p))))
     (if (i32.or (i32.ne (local.get $s) (i32.const 0))
@@ -1796,8 +1818,7 @@
     (if (i32.ne (i32.and (global.get $fpu_cw) (i32.const 63)) (i32.const 63)) (then (return (i32.const 0))))
     (if (i32.eqz (call $fpu_is_valid (i32.const 0))) (then (return (i32.const 0))))
     (local.set $p (global.get $fpu_top))
-    (if (i32.eqz (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-          (i32.shl (i32.const 1) (local.get $p)))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $phys80_ready (local.get $p))) (then (return (i32.const 0))))
     (local.set $s (i32.load16_u (call $phys80_se_addr (local.get $p))))
     (if (i32.eqz (i32.or (i32.or (i32.eq (local.get $s) (i32.const 1)) (i32.or (i32.eq (local.get $s) (i32.const 2)) (i32.or (i32.eq (local.get $s) (i32.const 15358)) (i32.or (i32.eq (local.get $s) (i32.const 15359)) (i32.or (i32.eq (local.get $s) (i32.const 16380)) (i32.or (i32.eq (local.get $s) (i32.const 16381)) (i32.or (i32.eq (local.get $s) (i32.const 16382)) (i32.or (i32.eq (local.get $s) (i32.const 16432)) (i32.or (i32.eq (local.get $s) (i32.const 17407)) (i32.or (i32.eq (local.get $s) (i32.const 17408)) (i32.or (i32.eq (local.get $s) (i32.const 32765)) (i32.eq (local.get $s) (i32.const 32766))))))))))))) (i32.or (i32.or (i32.eq (local.get $s) (i32.const 16383)) (i32.eq (local.get $s) (i32.const 16384)))
           (i32.or (i32.eq (local.get $s) (i32.const 16385)) (i32.eq (local.get $s) (i32.const 16431)))))) (then (return (i32.const 0))))
@@ -1861,8 +1882,7 @@
       (then (return (i32.const 0))))
     (if (i32.eqz (call $fpu_is_valid (i32.const 0))) (then (return (i32.const 0))))
     (local.set $p (global.get $fpu_top))
-    (if (i32.eqz (i32.and (i32.load offset=16 (global.get $fpu_image_base))
-          (i32.shl (i32.const 1) (local.get $p)))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $phys80_ready (local.get $p))) (then (return (i32.const 0))))
     (local.set $s (i32.load16_u (call $phys80_se_addr (local.get $p))))
     (local.set $m (i64.load (call $phys80_mant_addr (local.get $p))))
     (if (i32.or (i32.or (i32.eqz (local.get $s)) (i32.ge_u (local.get $s) (i32.const 32767)))
@@ -2049,7 +2069,7 @@
       (i32.shl (i32.const 1) (local.get $q))))
     (if (i32.or
           (i32.ne (i32.and (global.get $fpu_tag) (local.get $mask)) (local.get $mask))
-          (i32.ne (i32.and (i32.load offset=16 (global.get $fpu_image_base)) (local.get $mask)) (local.get $mask)))
+          (i32.eqz (i32.and (call $phys80_ready (local.get $p)) (call $phys80_ready (local.get $q)))))
       (then (return (i32.const 0))))
     (local.set $m (i64.load (call $phys80_mant_addr (local.get $p))))
     (local.set $n (i64.load (call $phys80_mant_addr (local.get $q))))

@@ -523,8 +523,11 @@
                 (i32.or (global.get $anim_live_count)
                   (i32.eq (global.get $eip) (global.get $WIN16_TASK_ENTRY))))))
         (then (call $writer_invalidate (i32.const 3))))))
-    (call $help_macro_resume_check)
-    (call $help_document_vfs_resume_check)
+    ;; Both checks return at once unless their phase global is set; testing it
+    ;; here keeps their HELP_STATE reads out of $run when V8 inlines them
+    ;; (an inlined atomic load cost about 0.5% Spelunky gameplay CPU).
+    (if (global.get $help_macro_frames) (then (call $help_macro_resume_check)))
+    (if (global.get $help_vfs_phase) (then (call $help_document_vfs_resume_check)))
     (if (global.get $pending_active) (then (call $pending_gap)))
     (global.set $pending_active (i32.const 1))
     (global.set $pending_seen (i32.const 1))
@@ -925,6 +928,8 @@
     (global.set $blocks_running_outer (local.get $saved_running_outer))
     (global.set $api_handler_depth (local.get $saved_api_depth))
     (global.set $block_budget (local.get $saved_budget))
+    ;; Lazy x87 image (06 $phys80_stale): the host sees the eager bytes.
+    (call $phys80_sync)
     (global.set $pending_active (i32.const 0)))
 
   ;; Blocks retired since the instance started, including the running call's
@@ -1024,6 +1029,10 @@
   ;; DEBUG EXPORTS
   ;; ============================================================
   (func (export "get_eip") (result i32) (global.get $eip))
+  ;; EFLAGS as pushfd would push it, from the lazy flag state. Read-only. The
+  ;; replay guest-state hash (tools/wasm-replay/guest-state.js) uses it so two
+  ;; runs whose lazy encodings differ but whose flags agree compare equal.
+  (func (export "get_eflags") (result i32) (call $build_eflags))
   (func (export "get_dbg_prev_eip") (result i32) (global.get $dbg_prev_eip))
   ;; The block before that one. When a thread jumps into blank memory, prev_eip
   ;; is already inside the blank memory — the useful address is the block that
@@ -1215,7 +1224,7 @@
     (if (result i32) (global.get $help_cur_topic)
       (then (i32.sub (global.get $help_cur_topic) (i32.const 1)))
       (else (i32.const -1))))
-  (func (export "get_help_view_back_count") (result i32) (global.get $help_back_count))
+  (func (export "get_help_view_back_count") (result i32) (i32.load offset=4 (global.get $HELP_STATE)))
   (func (export "test_help_view_go_back") (call $help_go_back))
 
   (func (export "get_sync_msg_depth") (result i32) (global.get $sync_msg_depth))
@@ -2729,6 +2738,11 @@
   (func (export "set_spin_work_max") (param $n i32)
     (global.set $spin_work_max (local.get $n)))
   (func (export "get_spin_work_max") (result i32) (global.get $spin_work_max))
+  ;; Bytes of guest stack the empty-peek detector requires unchanged between
+  ;; two peeks (see $peek_spin_stack_bytes in 01-header.wat); 0 = no check.
+  (func (export "set_peek_spin_stack_bytes") (param $n i32)
+    (global.set $peek_spin_stack_bytes (local.get $n)))
+  (func (export "get_peek_spin_stack_bytes") (result i32) (global.get $peek_spin_stack_bytes))
   ;; Mask of callee-saved registers that must match between two reads of one
   ;; context (see $spin_regs_check in 01-header.wat): bit0 EBX, bit1 EBP,
   ;; bit2 ESI, bit3 EDI; 15 is the default and 0 the A/B arm without it.
@@ -2787,6 +2801,8 @@
     (global.set $clock_spin_parks (i32.const 0))
     (global.set $peek_spin_count (i32.const 0))
     (global.set $peek_spin_seq (i32.const 0))
+    (global.set $peek_spin_blk (call $blocks_now))
+    (global.set $peek_spin_stack (call $peek_spin_stack_hash))
     (global.set $peek_spin_ret (i32.const 0))
     (global.set $peek_spin_esp (i32.const 0))
     (global.set $peek_spin_parks (i32.const 0)))
@@ -3663,6 +3679,16 @@
   (func (export "get_fpu_top") (result i32) (global.get $fpu_top))
   (func (export "get_fpu_sw") (result i32) (global.get $fpu_sw))
   (func (export "get_fpu_tags") (result i32) (global.get $fpu_tag))
+  ;; The rest of the x87 state a test compares whole (test-x87-native.js):
+  ;; the control word, the exact-integer shadow tags, and where the current
+  ;; thread's FPU file (f64 slots, shadows at +64), 80-bit image metadata
+  ;; (sign/exponent per slot, valid mask at +16) and MMX file (the image
+  ;; mantissas) are.
+  (func (export "get_fpu_cw") (result i32) (global.get $fpu_cw))
+  (func (export "get_fpu_raw_tags") (result i32) (global.get $fpu_raw_tag))
+  (func (export "get_fpu_file_addr") (result i32) (global.get $fpu_base))
+  (func (export "get_fpu_image_addr") (result i32) (global.get $fpu_image_base))
+  (func (export "get_mmx_file_addr") (result i32) (global.get $mmx_base))
   (func (export "get_bx_x87_native_uops") (result i64)
     (global.get $bx_x87_native_uops))
   (func (export "set_block_exec_carry") (param $flag i32)
@@ -4824,7 +4850,7 @@
   ;; namespaces must yield independent atoms and independent reference counts.
   ;; Non-OLE clipboard inspection/helpers for renderer shortcuts and tests.
   (func (export "clipboard_rtf_format_id") (result i32)
-    (global.get $clipboard_rtf_format_id))
+    (i32.atomic.load offset=4 (global.get $CLIPBOARD_STATE)))
   (func (export "clipboard_get_rtf_format_id") (result i32)
     (call $clipboard_get_rtf_format_id))
   (func (export "clipboard_register_format_a") (param $name_g i32) (result i32)

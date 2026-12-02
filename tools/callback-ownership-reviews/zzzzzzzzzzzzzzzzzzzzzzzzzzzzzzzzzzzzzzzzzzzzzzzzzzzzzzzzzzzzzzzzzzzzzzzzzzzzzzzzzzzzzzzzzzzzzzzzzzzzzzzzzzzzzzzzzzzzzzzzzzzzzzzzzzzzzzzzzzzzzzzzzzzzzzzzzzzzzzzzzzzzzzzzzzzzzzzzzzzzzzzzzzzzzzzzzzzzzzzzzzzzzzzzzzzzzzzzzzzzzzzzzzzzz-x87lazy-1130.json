@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/13-exports.wat",
+      "name": "$run",
+      "baseSHA256": "93148cf96007e6c23072e9447aa907a83e59c193673feb298a4e39a3447a489e",
+      "sha256": "15bb16bcb6c8428e2e34603573ecd3312aa6f1954cb4c26f013ef77713248258",
+      "reason": "Review 20261130 opt/x87-lazy: $run's epilogue now calls 06 $phys80_sync, which re-derives stale x87 80-bit images of the current thread's FPU slice (FPU_FILE f64 -> MMX_FILE mantissa + FPU_IMAGE_META sign/exponent/valid mask) before returning to the host. It reads and writes only this thread's FPU/MMX/image slice; no guest code, callback frame, EIP, stack, HWND, hook or message queue is touched. Callback ownership unchanged."
+    }
+  ]
+}

@@ -31,6 +31,25 @@ Every tile links to that app on the live site. All screenshots are the emulator'
 
 The smoke matrix tracks 114 binaries. Its latest recorded complete run reported 81 PASS, 29 WARN/known-limited, 4 expected 16-bit skips, and no unexpected crashes. Focused tests go much deeper than that startup gate for the apps above.
 
+## Beyond the browser: native and bare metal
+
+The same WAT module also runs outside the browser. [wasm2c](https://github.com/WebAssembly/wabt/tree/main/wasm2c) turns it into C, which is linked natively into Berrry OS, a small canvas-based OS that runs as an app on macOS, iPad, Android and Kindle. It also boots on bare 32-bit x86 with no host operating system underneath: a Pentium-class kernel (no SSE) that starts in QEMU and in DOSBox-X.
+
+| | | | |
+|:-:|:-:|:-:|:-:|
+| ![Solitaire on the bare-metal kernel in QEMU, after a click dealt three cards](screenshots/readme/baremetal-qemu-sol.png) | ![Minesweeper on the bare-metal kernel in QEMU, after one click opened a region](screenshots/readme/baremetal-qemu-winmine.png) | ![Notepad on the bare-metal kernel in QEMU, three typed lines](screenshots/readme/baremetal-qemu-notepad.png) | ![Solitaire on the bare-metal kernel in DOSBox-X](screenshots/readme/baremetal-dosbox-sol.png) |
+| Solitaire, QEMU | Minesweeper, QEMU | Notepad, QEMU | Solitaire, DOSBox-X |
+
+On the bare-metal kernel:
+
+| | QEMU (TCG, no KVM) | DOSBox-X (dynamic core) |
+|---|---|---|
+| App loaded, then first frame | 1.5-1.7 s, then 0.9-1.2 s | 14-16 s, then 2.6-7 s |
+| Idle frame (guest code) | 46-61 ms (0.5-0.9 ms) | 59-172 ms (12 ms) |
+| Memory | 1.5 GB VM | 1 GB VM |
+
+The guest is linked into a 10.8 MB kernel image with bounds-checked memory, because a 32-bit kernel cannot reserve the 4 GB guard region wasm2c normally uses. Single-threaded GDI programs run on it today (Solitaire, Minesweeper, Notepad). Guest threads run as cooperative fibers, but threaded programs such as Pinball and Moorhuhn don't reach a playable screen yet. The kernel's Sound Blaster 16 and AC'97 drivers work, but the Windows programs' own sound is still silent.
+
 ## How it is different from v86, 98.js, Webamp and js-dos
 
 | Project | What it does | Berrry Wine |

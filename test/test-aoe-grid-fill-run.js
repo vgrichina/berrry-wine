@@ -46,6 +46,10 @@ const LOOP = Uint8Array.from([
   const stack = (arena + 0x70000) >>> 0;
   const rowIndex = 3;
   const end = 384;
+  // The arena can land in the sparse window, where guest - imageBase +
+  // guestBase is not its backing, so the row goes through the guest exports.
+  const fillRow = n => { for (let i = 0; i < n; i++) e.guest_write8(row + i, 0x31); };
+  const readRow = n => Array.from({ length: n }, (_, i) => e.guest_read8(row + i) & 0xff);
 
   function install(offset, code = LOOP) {
     const ga = (codeBase + offset) >>> 0;
@@ -54,7 +58,7 @@ const LOOP = Uint8Array.from([
   }
 
   function run(code, enabled) {
-    bytes.fill(0x31, wa(row), wa(row) + end + 8);
+    fillRow(end + 8);
     e.guest_write32(object + 0x408, table);
     e.guest_write32(table + rowIndex * 4, row);
     e.guest_write32(stack, 0);
@@ -65,7 +69,7 @@ const LOOP = Uint8Array.from([
     e.run(100000);
     assert.strictEqual(e.get_eip() >>> 0, 0, 'isolated fill returns');
     return {
-      bytes: Array.from(bytes.subarray(wa(row), wa(row) + end + 8)),
+      bytes: readRow(end + 8),
       state: {
         eax: e.get_eax() >>> 0, ecx: e.get_ecx() >>> 0,
         edx: e.get_edx() >>> 0, ebx: e.get_ebx() >>> 0,
@@ -106,12 +110,12 @@ const LOOP = Uint8Array.from([
   e.run(1000);
   assert.strictEqual(e.get_loop_aoe_fill_matches(), nearMatches,
     'different fill immediate remains ordinary x86');
-  assert.strictEqual(bytes[wa(row)], 0xfe, 'near miss executes its original immediate');
+  assert.strictEqual(e.guest_read8(row) & 0xff, 0xfe, 'near miss executes its original immediate');
 
   if (process.argv.includes('--bench')) {
     const benchEnd = 300000;
     const bench = enabled => {
-      bytes.fill(0x31, wa(row), wa(row) + benchEnd + 8);
+      fillRow(benchEnd + 8);
       e.guest_write32(object + 0x408, table);
       e.guest_write32(table + rowIndex * 4, row);
       e.guest_write32(stack, 0);

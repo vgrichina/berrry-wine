@@ -23,7 +23,22 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 
 const ROOT = path.join(__dirname, '..');
-const ARMS = [0, 0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80, 0xC0, 0x140, 0x1FF, 0x240, 0x3FF, 0x640, 0x7FF, 0x840, 0xFFF, 0x1000, 0x1040, 0x4010, 0x7FFF, 0x8000, 0xFFFF];
+const ARMS = [0, 0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80, 0xC0, 0x140, 0x1FF, 0x240, 0x3FF, 0x640, 0x7FF, 0x840, 0xFFF, 0x1000, 0x1040, 0x4010, 0x7FFF, 0x8000, 0xFFFF,
+  // 0x10000 V2c, 0x20000 / 0x40000 C3 (docs/design/uop-optimizer-pipeline.md 10.10)
+  0x10010, 0x1FFFF, 0x20000, 0x40000, 0x60000, 0x6FFFF, 0x7FFFF,
+  // 0x80000 X87N native x87 (10.11)
+  0x80000, 0x90010, 0x8FFFF, 0xFFFFF,
+  // 0x100000 X87CB compare-branch fusion (10.11)
+  0x194010, 0x1FFFFF,
+  // call chaining (0x200000), call-target heads (0x400000), over 0xFFFF and over everything
+  0x200000, 0x600000, 0x20FFFF, 0x60FFFF, 0x7FFFFF,
+  // the stacked candidates: 0x7fdb7 (all of 0x7ffff but S1/F1/V1) + X87N, + X87CB, + the call pair
+  0xFFDB7, 0x1FFDB7, 0x6FFDB7, 0x7FFDB7,
+  // spel-compiler passes (docs/design/uop-optimizer-pipeline.md 10.13): M2
+  // store->load forwarding (0x1000000, needs M1), alone and on the stack
+  0x1000000, 0x1001000, 0x16FFDB7,
+  // TLB inline proved-block windows (0x2000000), alone, on the stack, both
+  0x2000000, 0x26FFDB7, 0x36FFDB7];
 
 const extraWat = String.raw`
   (func (export "test_vprotect")
@@ -445,7 +460,7 @@ async function invalidation() {
   // supply, over random floats (NaNs included: C3=C2=C0=1), against threaded
   // code; SAHF inline and the Jcc off AH
   {
-    let fused = 0;
+    let fused = 0, v2c = 0;
     for (let cc = 2; cc <= 11; cc++) {
       const body = Uint8Array.from([0xD9, 0x06, 0xD8, 0x5E, 0x04, 0xDF, 0xE0, 0x9E, 0x0F, 0x80 | cc, ...d32(3),
         0x83, 0x07, 0x01, 0x83, 0xC6, 0x04, 0x83, 0xC7, 0x04, 0x49, 0x75, 0xE6 - 0x100 + 0x100 - 0x0, 0xC3]);
@@ -454,15 +469,18 @@ async function invalidation() {
       const RR = { eax: 0, ebx: 0, ecx: 300, edx: 0, ebp: 0, esi: a.buf, edi: a.buf + 0x10000 };
       e.set_uop(0); fill(); const want = run(fresh(body), RR);
       e.set_uop(1);
-      for (const mask of [0x10, 0x4010, 0x7FFF]) {
+      for (const mask of [0x10, 0x4010, 0x7FFF, 0x10010, 0x14010, 0x7FFFF, 0x90010, 0x94010, 0xFFFFF]) {
         e.set_uop_opt(mask);
-        const f0 = st(18);
+        const f0 = st(18), v0 = st(22);
         const { at } = compiled(body);
         if (mask & 0x4000) { assert(st(18) > f0, `cc ${cc}: the Jcc read AH`); fused += st(18) - f0; }
+        // 0x10000: FNSTSW AX + SAHF become one op whatever reads the flags --
+        // when FNSTSW is native op 107, which since d1c84808 needs 0x80000 X87N
+        if ((mask & 0x90000) === 0x90000) { assert(st(22) > v0, `cc ${cc}: V2c fused`); v2c += st(22) - v0; } else assert.strictEqual(st(22), v0);
         fill(); assert.strictEqual(run(at, RR), want, `fnstsw/sahf/j${cc} mask 0x${mask.toString(16)}`);
       }
     }
-    ok(`0x4000 fnstsw/sahf/jcc: cc 2-11 exact over 300 random float compares (${fused} Jcc read off AH)`);
+    ok(`0x4000 fnstsw/sahf/jcc: cc 2-11 exact over 300 random float compares (${fused} Jcc read off AH, ${v2c} V2c fusions)`);
   }
   // 0x1000 M1: repeated loads within a block become register MOVs; a store
   // to the same bytes, through another base (aliased here: EDI == ESI + 4 in
@@ -490,28 +508,77 @@ async function invalidation() {
       // xchg and a lock'd add kill the table
       'xchg-lock': lp([[0x8B, 0x06], [0x87, 0x1E], [0x8B, 0x0E], [0x01, 0xCB], [0x8B, 0x06], [0xF0, 0x01, 0x06], [0x8B, 0x16],
                        [0x01, 0xD3], [0x83, 0xC6, 0x04]]),
+      // M2 (0x1000000): a stored register forwarded to the reload; the
+      // holder written in between (inc eax) makes the next reload read memory
+      'm2-fwd': lp([[0x89, 0x5E, 0x04], [0x8B, 0x46, 0x04], [0x01, 0xC3], [0x89, 0x46, 0x08], [0x8B, 0x4E, 0x08], [0x40],
+                    [0x8B, 0x56, 0x08], [0x01, 0xCB], [0x01, 0xD3], [0x83, 0xC6, 0x04]]),
+      // M2 killed by an aliasing store through EDI, a byte store into the
+      // dword, and a write to the base
+      'm2-kill': lp([[0x89, 0x1E], [0x89, 0x0F], [0x8B, 0x06], [0x01, 0xC3], [0x89, 0x5E, 0x04], [0x88, 0x4E, 0x05],
+                     [0x8B, 0x56, 0x04], [0x01, 0xD3], [0x89, 0x56, 0x08], [0x83, 0xC6, 0x04], [0x8B, 0x46, 0x04],
+                     [0x01, 0xC3], [0x41], [0x83, 0xC7, 0x04]]),
+      // M2 carry: A loads [esi+4], jz C; B (A's fallthrough, its only pred)
+      // reloads it from EAX, then stores; C joins A and B and must read
+      // memory, since on the B path the dword is B's store
+      'm2-carry': lp([[0x8B, 0x46, 0x04], [0x01, 0xC3], [0x85, 0xDB], [0x7A, 0x08],
+                      [0x8B, 0x4E, 0x04], [0x01, 0xCB], [0x89, 0x5E, 0x04],
+                      [0x8B, 0x56, 0x04], [0x01, 0xD3], [0x83, 0xC6, 0x04]]),
     };
-    let hits = 0;
+    let hits = 0, m2 = 0, carry = 0;
     for (const [name, body] of Object.entries(bodies)) {
       for (const alias of [0x10000, 4]) {
         const RR = { eax: 0, ebx: 0, ecx: 0, edx: 0, ebp: 200, esi: a.buf, edi: a.buf + alias };
         e.set_uop(0); fill(); const want = run(fresh(body), RR);
         e.set_uop(1);
-        for (const mask of [0x1000, 0x1040, 0x7FFF]) {
+        for (const mask of [0x1000, 0x1040, 0x7FFF, 0x1001000, 0x1007FFF, 0x16FFDB7]) {
           e.set_uop_opt(mask);
-          const m0 = st(19);
+          const m0 = st(19), f0 = st(26), c0 = st(27);
           const at = fresh(body);
           const pc = e.uop_compile(at) >>> 0;
           // xchg / lock compile only with V1 (0x008)
           if (!pc) { assert(name === 'xchg-lock' && !(mask & 8), `M1 ${name} compiles at 0x${mask.toString(16)}`); continue; }
           e.uop_install(at, pc);
           hits += st(19) - m0;
+          if (!(mask & 0x1000000)) assert.strictEqual(st(26), f0, `no M2 forwards without 0x1000000 (${name})`);
+          m2 += st(26) - f0;
+          if (!(mask & 0x1000000)) assert.strictEqual(st(27), c0, `no M2 carries without 0x1000000 (${name})`);
+          carry += st(27) - c0;
           fill(); assert.strictEqual(run(at, RR), want, `M1 ${name} alias ${alias} mask 0x${mask.toString(16)}`);
         }
       }
     }
     assert(hits > 0, 'M1 replaced loads');
-    ok(`0x1000 M1: 5 shapes x 2 aliasings exact (${hits} loads replaced)`);
+    assert(m2 > 0, 'M2 forwarded stores');
+    assert(carry > 0, 'M2 carried the table into a sole-pred block');
+    ok(`0x1000 M1 / 0x1000000 M2: ${Object.keys(bodies).length} shapes x 2 aliasings exact (${hits} loads replaced, ${m2} from stores, ${carry} block carries)`);
+  }
+  // 0x2000000 TLB: one load and one store op ping-ponging between two 64KB
+  // blocks (ESI ^= EBX = 0x10000 each trip). Without the TLB every trip
+  // re-guards; with it the blocks proved once are installed inline. Exact
+  // against threaded code; a VirtualProtect (an epoch bump) in between
+  // must not let a stale block hit.
+  {
+    // L: mov eax,[esi]; add eax,ecx; mov [esi+8],eax; add [edi],eax;
+    //    xor esi,ebx; dec ebp; jnz L; ret
+    const body = Uint8Array.from([0x8B, 0x06, 0x01, 0xC8, 0x89, 0x46, 0x08, 0x01, 0x07, 0x31, 0xDE, 0x4D, 0x75, 0xF2, 0xC3]);
+    const RR = { eax: 0, ebx: 0x10000, ecx: 5, edx: 0, ebp: 300, esi: a.buf + 0x40, edi: a.buf + 0x8000 };
+    e.set_uop(0); fill(); const want = run(fresh(body), RR); e.set_uop(1);
+    const tl = (k) => e.uop_tlb_stat(k) >>> 0;
+    const arms = {};
+    for (const mask of [0x6FFDB7, 0x26FFDB7, 0x2000000, 0x37FFDB7]) {
+      e.set_uop_opt(mask);
+      const h0 = tl(1), r0 = tl(2);
+      const { at } = compiled(body);
+      fill(); assert.strictEqual(run(at, RR), want, `TLB ping-pong mask 0x${mask.toString(16)}`);
+      // an epoch bump between runs: the entries must not hit stale
+      e.test_vprotect(DATA, 0x1000, 0x04, a.buf);
+      fill(); assert.strictEqual(run(at, RR), want, `TLB ping-pong after a bump, mask 0x${mask.toString(16)}`);
+      arms[mask] = { hits: tl(1) - h0, rg: tl(2) - r0 };
+      if (!(mask & 0x2000000)) assert.strictEqual(arms[mask].hits, 0, 'no TLB hits without 0x2000000');
+    }
+    assert(arms[0x26FFDB7].hits > 100, `TLB hits on the ping-pong (${arms[0x26FFDB7].hits})`);
+    assert(arms[0x26FFDB7].rg < arms[0x6FFDB7].rg / 4, `TLB removes most re-guards (${arms[0x6FFDB7].rg} -> ${arms[0x26FFDB7].rg})`);
+    ok(`0x2000000 TLB: load+store ping-pong across two 64KB blocks exact, re-guards ${arms[0x6FFDB7].rg} -> ${arms[0x26FFDB7].rg} (${arms[0x26FFDB7].hits} inline hits), and none stale after an epoch bump`);
   }
   // 0x800 dynamic RET (07d RETX/EXITR, branch clock, as R1): a function head
   // compiled on its own as a trace, called 24 times from threaded code. Its

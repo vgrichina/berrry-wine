@@ -198,7 +198,7 @@ const hostReviewMutations = [
   ['lib/browser-shell.js', 'launchOpts = launchOpts ?? {};', 'launchOpts = {};'],
   ['lib/browser-shell.js', 'showCmd: launchOpts.showCmd,', 'showCmd: launchOpts.showCmd || 1,'],
   ['lib/browser-shell.js', 'options: launchOpts || {}, intent: null', 'options: {}, intent: null'],
-  ['lib/browser-shell.js', 'finally { notifyLaunchExit(w); }', 'finally {}'],
+  ['lib/browser-shell.js', 'finally { launchOpts.onExit(w); }', 'finally {}'],
   ['lib/browser-shell.js', 'await Promise.resolve(launchOpts.beforeRun(wine))',
     'await Promise.resolve()'],
   ['host.js', "new TextDecoder('utf-8', { fatal: true })", 'new TextDecoder()'],

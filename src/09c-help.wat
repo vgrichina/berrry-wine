@@ -175,7 +175,7 @@
     (global.set $help_topic_count (global.get $help_doc_topic_count))
     (global.set $help_cur_topic
       (i32.add (global.get $help_session_topic_index) (i32.const 1)))
-    (global.set $help_scroll_y (i32.const 0))
+    (call $help_set_scroll_y (i32.const 0))
     (i32.const 1))
 
   (func $help_prepare_wat_view (result i32)
@@ -247,8 +247,8 @@
         (global.set $help_session_last_command (global.get $help_popup_saved_command))
         (global.set $help_session_status (global.get $help_popup_saved_status))
         (global.set $help_cur_topic (global.get $help_popup_saved_cur_topic))
-        (global.set $help_scroll_y (global.get $help_popup_saved_scroll_y))
-        (global.set $help_back_count (global.get $help_popup_saved_back_count))))
+        (call $help_set_scroll_y (global.get $help_popup_saved_scroll_y))
+        (call $help_set_back_count (global.get $help_popup_saved_back_count))))
     (global.set $help_popup_saved_session_valid (i32.const 0))
     (if (global.get $help_hwnd)
       (then (call $invalidate_hwnd (global.get $help_hwnd)))))
@@ -265,7 +265,7 @@
     (if (i32.eqz (local.get $same_document))
       (then
         (global.set $help_cur_topic (i32.const 0))
-        (global.set $help_scroll_y (i32.const 0))))
+        (call $help_set_scroll_y (i32.const 0))))
     (global.set $help_popup_external_snapshot_base (i32.const -1))
     (global.set $help_popup_saved_session_valid (i32.const 0)))
 
@@ -304,7 +304,7 @@
         (return)))
     (call $help_popup_measure)
     (local.set $owner
-      (select (global.get $help_hwnd) (global.get $help_session_owner)
+      (select (global.get $help_hwnd) (i32.atomic.load offset=8 (global.get $HELP_STATE))
         (i32.ne (global.get $help_hwnd) (i32.const 0))))
     (call $wnd_set_owner (global.get $help_popup_hwnd) (local.get $owner))
     (call $wnd_set_owner (global.get $help_popup_shadow_hwnd) (local.get $owner))
@@ -385,13 +385,13 @@
                 (i32.ge_s (local.get $old_index) (i32.const 0))
                 (i32.ne (local.get $old_index) (global.get $help_session_topic_index)))
               (i32.and (i32.ne (global.get $help_back_stack) (i32.const 0))
-                (i32.lt_u (global.get $help_back_count) (i32.const 16))))
+                (i32.lt_u (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 16))))
           (then
             (local.set $stack_ptr (i32.add (global.get $help_back_stack)
-              (i32.shl (global.get $help_back_count) (i32.const 2))))
+              (i32.shl (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 2))))
             (i32.store (local.get $stack_ptr) (local.get $old_index))
-            (global.set $help_back_count
-              (i32.add (global.get $help_back_count) (i32.const 1)))))
+            (call $help_set_back_count
+              (i32.add (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 1)))))
         (if (call $help_prepare_wat_view)
           (then
             (if (i32.eqz (global.get $help_hwnd))
@@ -407,6 +407,12 @@
   (global $help_client_height (mut i32) (i32.const 300))
   (global $help_hover_hand (mut i32) (i32.const 0))
   (global $HELP_NAV_HEIGHT i32 (i32.const 28))
+
+  ;; The one writer of each of these (S12: help state is process-wide, so a
+  ;; value has a single place that stores it; snapshot.md).
+  (func $help_set_scroll_y (param $v i32) (i32.store (global.get $HELP_STATE) (local.get $v)))
+  (func $help_set_back_count (param $v i32) (i32.store offset=4 (global.get $HELP_STATE) (local.get $v)))
+  (func $help_set_client_width (param $v i32) (global.set $help_client_width (local.get $v)))
 
   (func $help_primary_viewport_height (result i32)
     (local $height i32)
@@ -440,19 +446,19 @@
     (local.set $page (call $help_primary_viewport_height))
     (local.set $extent (global.get $help_view_extent_height))
     (local.set $maximum (call $help_scroll_maximum))
-    (if (i32.lt_s (global.get $help_scroll_y) (i32.const 0))
-      (then (global.set $help_scroll_y (i32.const 0))))
-    (if (i32.gt_s (global.get $help_scroll_y) (local.get $maximum))
-      (then (global.set $help_scroll_y (local.get $maximum))))
+    (if (i32.lt_s (i32.load (global.get $HELP_STATE)) (i32.const 0))
+      (then (call $help_set_scroll_y (i32.const 0))))
+    (if (i32.gt_s (i32.load (global.get $HELP_STATE)) (local.get $maximum))
+      (then (call $help_set_scroll_y (local.get $maximum))))
     (local.set $base (call $scroll_bar_addr (local.get $slot) (i32.const 1)))
     (local.set $aux (call $scroll_aux_bar_addr (local.get $slot) (i32.const 1)))
-    (i32.store (local.get $base) (global.get $help_scroll_y))
+    (i32.store (local.get $base) (i32.load (global.get $HELP_STATE)))
     (i32.store offset=4 (local.get $base) (i32.const 0))
     (i32.store offset=8 (local.get $base)
       (select (i32.sub (local.get $extent) (i32.const 1)) (i32.const 0)
         (i32.gt_s (local.get $extent) (i32.const 0))))
     (i32.store (local.get $aux) (local.get $page))
-    (i32.store offset=4 (local.get $aux) (global.get $help_scroll_y))
+    (i32.store offset=4 (local.get $aux) (i32.load (global.get $HELP_STATE)))
     (local.set $show (i32.and
       (i32.gt_s (local.get $page) (i32.const 0))
       (i32.gt_s (local.get $extent) (local.get $page))))
@@ -467,12 +473,12 @@
         ;; it. Keep our immediate layout width coherent while NCCALCSIZE applies
         ;; the corresponding 16px non-client strip.
         (if (local.get $show)
-          (then (global.set $help_client_width
+          (then (call $help_set_client_width
             (i32.sub (global.get $help_client_width) (i32.const 16))))
-          (else (global.set $help_client_width
+          (else (call $help_set_client_width
             (i32.add (global.get $help_client_width) (i32.const 16)))))
         (if (i32.lt_s (global.get $help_client_width) (i32.const 0))
-          (then (global.set $help_client_width (i32.const 0))))
+          (then (call $help_set_client_width (i32.const 0))))
         (drop (call $wnd_set_style (local.get $hwnd) (local.get $new_style)))
         (call $defwndproc_do_nccalcsize (local.get $hwnd))
         (call $host_sync_window_client
@@ -490,26 +496,26 @@
     (if (i32.or (i32.eqz (local.get $hwnd))
                 (i32.eqz (global.get $help_topic_wa)))
       (then (return)))
-    (local.set $saved_scroll (global.get $help_scroll_y))
+    (local.set $saved_scroll (i32.load (global.get $HELP_STATE)))
     (local.set $width (call $help_primary_layout_width))
     (if (i32.ne (local.get $width) (global.get $help_view_layout_width))
       (then
         (if (call $help_replace_typed_view
               (global.get $help_session_topic_index) (local.get $width) (local.get $hwnd))
-          (then (global.set $help_scroll_y (local.get $saved_scroll))))))
+          (then (call $help_set_scroll_y (local.get $saved_scroll))))))
     (call $help_publish_scroll_state (local.get $hwnd))
     (local.set $width (call $help_primary_layout_width))
     (if (i32.ne (local.get $width) (global.get $help_view_layout_width))
       (then
         (if (call $help_replace_typed_view
               (global.get $help_session_topic_index) (local.get $width) (local.get $hwnd))
-          (then (global.set $help_scroll_y (local.get $saved_scroll))))))
+          (then (call $help_set_scroll_y (local.get $saved_scroll))))))
     (call $help_publish_scroll_state (local.get $hwnd))
     (call $invalidate_hwnd (local.get $hwnd)))
 
   ;; Scroll help window by delta pixels (positive = down, negative = up), clamp to 0
   (func $help_scroll_by (param $hwnd i32) (param $delta i32)
-    (global.set $help_scroll_y (i32.add (global.get $help_scroll_y) (local.get $delta)))
+    (call $help_set_scroll_y (i32.add (i32.load (global.get $HELP_STATE)) (local.get $delta)))
     (call $help_publish_scroll_state (local.get $hwnd))
     (call $invalidate_hwnd (local.get $hwnd)))
 
@@ -600,7 +606,7 @@
           (i32.eq (local.get $msg) (i32.const 0x0005))
           (i32.eq (local.get $hwnd) (global.get $help_hwnd)))
       (then
-        (global.set $help_client_width
+        (call $help_set_client_width
           (i32.and (local.get $lParam) (i32.const 0xFFFF)))
         (global.set $help_client_height
           (i32.shr_u (local.get $lParam) (i32.const 16)))
@@ -661,7 +667,7 @@
         (if (i32.eq (local.get $hwnd) (global.get $help_popup_hwnd))
           (then
             (if (call $help_activate_hotspot_at
-                  (global.get $help_session_owner)
+                  (i32.atomic.load offset=8 (global.get $HELP_STATE))
                   (local.get $click_x) (local.get $click_y))
               (then (call $help_present_dispatch
                 (i32.const 1) (global.get $help_session_last_command)))
@@ -677,7 +683,7 @@
                          (i32.lt_u (local.get $click_x) (i32.const 90)))
               (then
                 (local.set $click_line (call $help_dispatch_loaded
-                  (global.get $help_session_owner)
+                  (i32.atomic.load offset=8 (global.get $HELP_STATE))
                   (global.get $HELP_COMMAND_CONTENTS) (i32.const 0)))
                 (call $help_present_dispatch
                   (local.get $click_line) (global.get $HELP_COMMAND_CONTENTS)))
@@ -688,7 +694,7 @@
             (return (i32.const 0))))
         (local.set $click_line (i32.and (local.get $lParam) (i32.const 0xFFFF)))
         (if (call $help_activate_hotspot_at
-              (global.get $help_session_owner) (local.get $click_line) (local.get $click_y))
+              (i32.atomic.load offset=8 (global.get $HELP_STATE)) (local.get $click_line) (local.get $click_y))
           (then (call $help_present_dispatch
             (i32.const 1) (global.get $help_session_last_command))))
         (return (i32.const 0))))
@@ -712,20 +718,20 @@
         (if (i32.or (i32.eq (local.get $scroll_code) (i32.const 4))
                     (i32.eq (local.get $scroll_code) (i32.const 5)))
           (then
-            (global.set $help_scroll_y
+            (call $help_set_scroll_y
               (i32.and (i32.shr_u (local.get $wParam) (i32.const 16)) (i32.const 0xFFFF)))
             (call $help_publish_scroll_state (local.get $hwnd))
             (call $invalidate_hwnd (local.get $hwnd))
             (return (i32.const 0))))
         (if (i32.eq (local.get $scroll_code) (i32.const 6))
           (then
-            (global.set $help_scroll_y (i32.const 0))
+            (call $help_set_scroll_y (i32.const 0))
             (call $help_publish_scroll_state (local.get $hwnd))
             (call $invalidate_hwnd (local.get $hwnd))
             (return (i32.const 0))))
         (if (i32.eq (local.get $scroll_code) (i32.const 7))
           (then
-            (global.set $help_scroll_y (call $help_scroll_maximum))
+            (call $help_set_scroll_y (call $help_scroll_maximum))
             (call $help_publish_scroll_state (local.get $hwnd))
             (call $invalidate_hwnd (local.get $hwnd))
             (return (i32.const 0))))
@@ -808,30 +814,30 @@
   (func $help_go_back
     (local $prev i32) (local $stack_ptr i32) (local $record i32)
     (local $restored_scroll i32)
-    (if (i32.eqz (global.get $help_back_count))
+    (if (i32.eqz (i32.load offset=4 (global.get $HELP_STATE)))
       (then
         (if (i32.eqz (global.get $help_document_snapshot_count))
           (then (return)))
         (if (i32.eqz (call $help_document_snapshot_restore_top))
           (then (return)))
-        (local.set $restored_scroll (global.get $help_scroll_y))
+        (local.set $restored_scroll (i32.load (global.get $HELP_STATE)))
         (if (call $help_prepare_wat_view)
           (then
-            (global.set $help_scroll_y (local.get $restored_scroll))
+            (call $help_set_scroll_y (local.get $restored_scroll))
             (call $help_apply_window_presentation)
             (call $invalidate_hwnd (global.get $help_hwnd))))
         (return)))
     ;; Pop from back stack
-    (global.set $help_back_count (i32.sub (global.get $help_back_count) (i32.const 1)))
+    (call $help_set_back_count (i32.sub (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 1)))
     (local.set $stack_ptr (i32.add (global.get $help_back_stack)
-      (i32.shl (global.get $help_back_count) (i32.const 2))))
+      (i32.shl (i32.load offset=4 (global.get $HELP_STATE)) (i32.const 2))))
     (local.set $prev (i32.load (local.get $stack_ptr)))
     (if (i32.ge_u (local.get $prev) (global.get $help_doc_topic_count))
       (then (return)))
     (local.set $record (i32.add (global.get $help_doc_topics_wa)
       (i32.mul (local.get $prev) (global.get $HELP_TOPIC_SIZE))))
     (if (call $help_session_commit_topic
-          (global.get $help_session_owner) (i32.const 0)
+          (i32.atomic.load offset=8 (global.get $HELP_STATE)) (i32.const 0)
           (i32.load (local.get $record)) (i32.const 1))
       (then
         (if (call $help_prepare_wat_view)
@@ -956,7 +962,7 @@
       (call $help_window_present_metric (i32.const 3))
       (i32.const 1))
     (call $defwndproc_do_nccalcsize (global.get $help_hwnd))
-    (global.set $help_client_width
+    (call $help_set_client_width
       (i32.sub (call $client_rect_get_r (global.get $help_hwnd))
                (call $client_rect_get_l (global.get $help_hwnd))))
     (global.set $help_client_height
@@ -1003,7 +1009,7 @@
       (call $help_window_present_caption)
       (call $strlen (call $help_window_present_caption)))
     (call $defwndproc_do_nccalcsize (local.get $hwnd))
-    (global.set $help_client_width
+    (call $help_set_client_width
       (i32.sub (call $client_rect_get_r (local.get $hwnd))
                (call $client_rect_get_l (local.get $hwnd))))
     (global.set $help_client_height
@@ -1041,14 +1047,14 @@
     (global.set $help_window_caption_ga (i32.const 0))
     (global.set $help_window_caption_wa (i32.const 0))
     (global.set $help_window_applied_index (i32.const -1))
-    (global.set $help_client_width (i32.const 400))
+    (call $help_set_client_width (i32.const 400))
     (global.set $help_client_height (i32.const 300))
     (global.set $help_hover_hand (i32.const 0))
     (global.set $help_title_wa (i32.const 0))
     (global.set $help_title_len (i32.const 0))
     (global.set $help_topic_count (i32.const 0))
     (global.set $help_cur_topic (i32.const 0))
-    (global.set $help_scroll_y (i32.const 0))
+    (call $help_set_scroll_y (i32.const 0))
     (global.set $help_back_stack (i32.const 0))
-    (global.set $help_back_count (i32.const 0))
+    (call $help_set_back_count (i32.const 0))
   )

@@ -616,6 +616,31 @@ completed, before writing its helper-wait callback receipt; the actual wait
 and this limitation are recorded. Independent process inspection confirms
 the supervisor, runtime, driver, watchdog, and board watcher are absent.
 All temporary defaults were disk-backed, and no browser or box was created.
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+`--app=simcity2000_demo --batch-size=20000 --tick-ms-per-batch=16
+--branch-clock --quiet-api --stuck-after=0 --no-close --max-batches=7000
+--cpu-window=2800:7000`.
+
+**The documented launcher click no longer worked on the CLI** when this
+route was recorded (block clock too): `700:mousedown:315:148` arrived at the
+frame hwnd `0x10001`, and later clicks on the map (Centering Tool) did
+nothing either. That was the stale capture fixed in "Load menu mouse
+capture" above; the route keeps the keyboard path so its numbers stay
+comparable. Keyboard works:
+
+| batch | input | effect |
+|---|---|---|
+| 25 | `dlg-cmd:1` | Video Warning |
+| 1600/1605 | keydown/keyup 13 | Load Demo City (default button); city live by ~2500 |
+| 3000 + 400k | arrow held 100 batches (L,U,L,D,R,U,L,D,R,U) | scrolls the map |
+| 3000 + 400k + 160 / +280 | Enter tap | dismisses the January budget window (pauses the sim) |
+
+Frames: b2805 May 1982 coast and water; b4900 Nov 1982 scrolled to land
+with a lake and a power plant; b6580 May 1983 (budget window already
+dismissed); end Jun 1983, another scrolled view. Box: window 33.0 s user,
+run 48.8 s; `Stats: 43902163 API calls, 7000 batches` (PeekMessage-bound);
+end sha `b88cb76e...`, identical over two plain runs and both uop-opt arms.
 
 ## Ordinary School construction (2026-11-30)
 

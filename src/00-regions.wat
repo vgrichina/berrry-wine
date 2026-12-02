@@ -1208,3 +1208,25 @@
   (region.declare $TME_THREAD_STATE (size 0x440) (align 0x10)
     (stride 0x40 (count 17))
     (owner "09a5-handlers-window.wat:$tme_addr"))
+
+  ;; S12 STATE region (tools/globals-to-state.js tools/state-moves/clipboard.json):
+  ;;   +0 clipboard_fmt_counter i32 (rmw)
+  ;;   +4 clipboard_rtf_format_id i32 (owner)
+  (region.declare $CLIPBOARD_STATE (size 16) (align 16)
+    (owner "10-helpers.wat:$clipboard_fmt_counter_fetch_add"))
+
+  ;; S12 STATE region (tools/globals-to-state.js tools/state-moves/help.json):
+  ;;   +0 help_scroll_y i32 (local)
+  ;;   +4 help_back_count i32 (local)
+  ;;   +8 help_session_owner i32 (owner)
+  ;;   +16 help_vfs_root i64 (local)
+  ;;   +24 help_vfs_token i64 (local)
+  ;;   +32 help_macro_owner_root i64 (local)
+  ;;   +40 help_kw_fail_a i32 (local)
+  ;;   +44 help_kw_fail_b i32 (local)
+  ;; `local` fields are touched only by the thread holding the help session
+  ;; (plain load/store); only the session owner tag is read across threads.
+  (region.declare $HELP_STATE (size 48) (align 16)
+    (owner "09c-help.wat:$help_set_scroll_y"))
+
+

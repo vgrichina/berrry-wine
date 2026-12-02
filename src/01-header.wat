@@ -3307,7 +3307,6 @@
   ;; Registered non-OLE "Rich Text Format" clipboard payload. This is separate
   ;; from embedded-object/OLE transfer; it stores a NUL-terminated RTF byte
   ;; string and uses a stable registered format id for the process.
-  (global $clipboard_rtf_format_id (mut i32) (i32.const 0))
   (global $clipboard_rtf_ptr (mut i32) (i32.const 0))
   (global $clipboard_rtf_cap (mut i32) (i32.const 0))
   (global $clipboard_rtf_len (mut i32) (i32.const 0))
@@ -3601,6 +3600,16 @@
   (global $peek_spin_seq (mut i32) (i32.const 0))
   (global $peek_spin_ret (mut i32) (i32.const 0))
   (global $peek_spin_esp (mut i32) (i32.const 0))
+  ;; $blocks_now at the previous empty peek: the work condition of the clock
+  ;; detector ($spin_work_max), applied to the peek twin as well.
+  (global $peek_spin_blk (mut i32) (i32.const 0))
+  ;; Fingerprint of the guest stack above the peek's frame at the previous
+  ;; empty peek ($peek_spin_stack_hash). A loop that only waits for a message
+  ;; leaves its frames alone; a loop that pumps between units of real work
+  ;; advances locals there. $peek_spin_stack_bytes is how much is hashed;
+  ;; 0 disables the check.
+  (global $peek_spin_stack (mut i32) (i32.const 0))
+  (global $peek_spin_stack_bytes (mut i32) (i32.const 256))
   (global $peek_spin_parks (mut i32) (i32.const 0))
   ;; Parameters published when SendMessage parks on an HWND owned by another
   ;; guest thread.  They are per-instance because only that sender consumes
@@ -3889,9 +3898,7 @@
   (global $help_title_len   (mut i32) (i32.const 0))  ;; Length of help title
   (global $help_topic_count (mut i32) (i32.const 0))  ;; Total topics from HLP
   (global $help_cur_topic   (mut i32) (i32.const 0))  ;; Current topic (0=Contents)
-  (global $help_scroll_y    (mut i32) (i32.const 0))  ;; Scroll offset pixels
   (global $help_back_stack  (mut i32) (i32.const 0))  ;; WASM addr of back-stack
-  (global $help_back_count  (mut i32) (i32.const 0))  ;; Back stack size
 
   ;; Watchpoint: break when [watch_addr] changes (0=disabled)
   ;; $watch_size: 1/2/4 bytes (default 4 = dword); 0 also treated as 4
@@ -4024,7 +4031,6 @@
   (global $hit0_f3 (mut i32) (i32.const 0))
   (global $hit0_f4 (mut i32) (i32.const 0))
 
-  (global $clipboard_fmt_counter (mut i32) (i32.const 0))
 
   ;; ---- Win16 / NE loader state (src/08c-ne-loader.wat) ----
   ;; WIN16_SEG_TABLE has one spare entry at WIN16_SEG_MAX, used as scratch by
@@ -4567,6 +4573,10 @@
 
   (global $FPU_IMAGE_META i32 (region.addr $FPU_IMAGE_META 0))
   (global $FPU_IMAGE_META_SIZE i32 (region.size $FPU_IMAGE_META))
+  (global $CLIPBOARD_STATE i32 (region.addr $CLIPBOARD_STATE 0))  ;; S12 STATE, tools/state-moves/clipboard.json
+  (global $CLIPBOARD_STATE_SIZE i32 (i32.const 16))
+  (global $HELP_STATE i32 (region.addr $HELP_STATE 0))  ;; S12 STATE, tools/state-moves/help.json
+  (global $HELP_STATE_SIZE i32 (i32.const 48))
   (global $FPU_IMAGE_META_STRIDE i32 (i32.const 32))
   (global $fpu_image_base (mut i32) (region.addr $FPU_IMAGE_META 0))
   ;; Bridge header owns [0,1024); FPU/MMX/XMM occupy [512,896).

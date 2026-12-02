@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "1a29405c594b725b2f4101dd75e77fd543d50d3743ca725f9d843ce73e2d28bf",
+      "sha256": "e5d61f4aaba3bc7e0551cee16279c88047fed8d2a766775929f884721d24e7c5",
+      "reason": "snapshot S8: cross-thread send driver as resumable records (sendDrivers/step function, park point at step boundaries, release); cooperative send continuations as plain records; Worker SNAP carries threadSendFrames/threadSendWaits; read-fill settle. Callback lifetimes unchanged: every frame still completes or aborts through the same Worker commands; a restore re-enters the saved records."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "d8aa334c682939541918eeb5ac3aa99b4c9e1280867db0cd5d1e36c8d620f45d",
+      "sha256": "25282140debf01edd39ed4fc5a050ad4948177837dc7439258edab09f9bdfa2d",
+      "reason": "snapshot S8: cross-thread send driver as resumable records (sendDrivers/step function, park point at step boundaries, release); cooperative send continuations as plain records; Worker SNAP carries threadSendFrames/threadSendWaits; read-fill settle. Callback lifetimes unchanged: every frame still completes or aborts through the same Worker commands; a restore re-enters the saved records."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "ca7894f90061518dbf2b92411621cc9b4d193e560e7f55132effc8bf53605852",
+      "sha256": "d8a30cfd855907a8204af77da495a637fcfcddccdf9e6748d5d805122b3fc7de",
+      "reason": "snapshot S8: cross-thread send driver as resumable records (sendDrivers/step function, park point at step boundaries, release); cooperative send continuations as plain records; Worker SNAP carries threadSendFrames/threadSendWaits; read-fill settle. Callback lifetimes unchanged: every frame still completes or aborts through the same Worker commands; a restore re-enters the saved records."
+    }
+  ]
+}

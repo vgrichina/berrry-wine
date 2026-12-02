@@ -303,6 +303,29 @@ one line; existing board bytes are preserved. No automatic sends, task edits, or
 process signals occur. On an uncertain network result, inspect Activity before
 retrying to avoid posting twice.
 
+## Storage tiers
+
+Boat snapshots read `.boatignore`, never `.gitignore`. On 2026-12-01 a stray
+`.oneignore` silently kept `scratch/` and every `*.png` out of every snapshot, and a
+billing stop lost them. Each path belongs to exactly one tier:
+
+| Tier | What | Survives |
+|---|---|---|
+| **Git** (pushed) | source, tests, docs, `ops/`, tracked screenshots, reviewed run evidence committed with its `result.json` | anything, on any machine |
+| **Boat snapshot** (not git) | `scratch/` (runs until pruned, `usage-watch`, `telegram` state, `telegram-token.txt`, `work-watchdog`), `messageboard.txt`, `.env`, live `ops/terminals.json`, `~/.codex` (sessions, sqlite), `~/.config/wine-ops` | a stop and resume of this box; not a lost box |
+| **Discardable** (in `.boatignore`) | `build/`, `test/binaries/` (fetch a game on demand), `test/output/`, `*-opcodes.log`, `apps/*.log`, `.cache/` | nothing; rebuilt or re-fetched |
+
+Automatic cleanup (work watchdog, daily): `ops/prune-runs.js` drops heavy
+unreferenced files from `scratch/runs` (runs younger than 3 days are kept), and
+idle Codex rollouts are gzipped. Boat itself never saves `/tmp`, `/var/tmp`,
+`~/.cache` or running processes. Before adding a new ignore line, ask whether a
+billing stop that loses it would cost anything: if so it does not belong there.
+Check what a snapshot actually holds with `GET /snapshots/{id}/tree`
+(`node scratch/boat-snapshot-tree.js ID OUT [PREFIX...]` on the laptop).
+Incremental snapshots pick up files by **mtime**: after removing an ignore line,
+`touch -m` the newly included files, or they stay out of every snapshot until
+they next change (an atime/ctime-only touch is not enough).
+
 ## Runs: one folder per execution
 
 Create a folder such as `scratch/runs/R-0085/` with a `result.json` and its

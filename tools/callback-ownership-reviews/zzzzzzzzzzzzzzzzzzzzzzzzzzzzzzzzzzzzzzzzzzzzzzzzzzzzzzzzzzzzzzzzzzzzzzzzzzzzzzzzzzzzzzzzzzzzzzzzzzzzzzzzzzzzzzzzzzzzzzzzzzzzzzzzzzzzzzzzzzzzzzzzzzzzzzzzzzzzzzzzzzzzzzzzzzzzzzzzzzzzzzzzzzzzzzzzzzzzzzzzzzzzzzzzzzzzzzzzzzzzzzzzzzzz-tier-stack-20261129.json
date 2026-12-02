@@ -1,0 +1,70 @@
+{
+  "version": 1,
+  "additions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "if",
+          [
+            "result",
+            "i32"
+          ],
+          [
+            "i32.eq",
+            [
+              "local.get",
+              "$op"
+            ],
+            [
+              "i32.const",
+              "148"
+            ]
+          ],
+          [
+            "then",
+            [
+              "i32.load",
+              "offset=4",
+              [
+                "local.get",
+                "$pc"
+              ]
+            ]
+          ],
+          [
+            "else",
+            [
+              "i32.load",
+              [
+                "i32.load",
+                "offset=4",
+                [
+                  "local.get",
+                  "$pc"
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "sha256": "485b2ab55cf426715ab2536fe4d71a5102fcc0306a90ea686ba22081e7595b58",
+      "kind": "guest-control",
+      "reason": "Review 20261129 opt/tier-stack, --uop-opt 0x200000 call chaining (built as 0x80000 on opt/call-chain; default off): op 148 EXITC / 150 EXITI set EIP to the callee of an x86 CALL the program already pushed the return address for (the inline E8 target, or the dword an FF /2 slot holds, after ICHK refused thunks, NULL, 0xFFFE0000+ markers and rep_store_step) and EXITI runs pending_push as th_call_ind does; with a block left it continues into the program at that address ($uop_call_chain, the same guards as $uop_ret_chain), else leaves as EXITB or an ordinary exit. 0x400000 call-target heads (built as 0x100000): op 150 EXITI with nx 0 is a class-5 jmp r/m32 (FF /4) leaving to the dword its slot holds after ICHK; no return address was pushed, so pending_push is skipped. An ordinary CALL / jmp r/m transfer: invocation identity is the guest return address on the guest stack, unchanged. No callback frame, host entry or message delivery.",
+      "ownership": "pending"
+    }
+  ],
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "e2319b8a00c879eebaa7b1c5ff84b52b70e595cac2704df105e8dd032184c1ff",
+      "sha256": "4e46e99bab17b4aa6ec34a49232144f02b6064727ba4bb5ab9bca54578cb2e81",
+      "reason": "Review 20261129 opt/tier-stack (opt/uop-flags + opt/x87-native + opt/call-chain stacked on main 52127ef39), every pass opt-in and off unless its --uop-opt mask bit is set. uop-flags 0x10000 V2c / 0x20000 C3: native ops 143 XSWSAHF (FNSTSW AX + SAHF in one op, $get_of written out as a macro so the arm is call-free) and 144-146 RECSUB/RECADD/RECAND (flag records derived in the op); each writes flag globals, fpu_sw or the AX register slot and advances $pc. x87-native 0x80000 X87N / 0x100000 X87CB: the native x87 arms 91-101, 105 and 107 are routed again and leave 06 exact state (f64 slot, exact-integer shadow, tag, TOP, status word, 80-bit image), declining to $svc before any write; a compare-branch op fuses an x87 compare, FNSTSW AX, SAHF and the Jcc, advancing $pc to its taken or fallthrough target and charging as BCC. None writes EIP, exits, calls back into the guest or touches a callback frame, guest stack, HWND, hook or message queue. call-chain 0x200000 / 0x400000 (built as 0x80000 / 0x100000 on opt/call-chain, renumbered here): $uop_fast br_table only, 147-150 (XTAG/EXITC/ICHK/EXITI) are $svc handed to $uop_run. Callback ownership remains pending."
+    }
+  ]
+}

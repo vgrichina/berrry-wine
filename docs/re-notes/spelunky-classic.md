@@ -1086,3 +1086,33 @@ the handler applies its result.
 - The post-init exit is not a crash, a failed Present, or input: no keyboard
   read occurs between config load and the end path; the Enter keyup from the
   sound box was consumed by the form before scripts ran.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+Route-finder rtd (`scratch/runs/20261130-bench-more-apps/routes/rtd.json`,
+generator `scripts/rtd-routes.js`). Args `--d3d9-gps=null --screen=1024x768
+--batch-size=100000 --branch-clock`, 28900 batches, window 28500:28900.
+
+- Under `--branch-clock` the old Left hold (25040-27440) walks past START.
+  Release Left at 27200; the player stops in front of START (27140-27320 all
+  work).
+- **Input-poll gap in the title room:** about every 375 batches the guest
+  sits ~158 batches in the GM8 pacing wait (0x4081c0 / spin 0x49a6bf,
+  EAX=0x102 WAIT_TIMEOUT) without polling messages. An Up of 27560-27620 fell
+  inside one (27505-27663): keydown and keyup arrived in the same poll at
+  27664 and the door ignored it. Up 27560-27800 spans a poll and enters.
+- 27900:28300 is the load (16 presents); the tutorial cave ("WELCOME TO THE
+  TUTORIAL CAVE!", HUD 4/0/2/$0) is up by ~28300. In the level a batch is
+  ~75 ms user and ~0.43 presents, so short holds land. Window inputs: 100-batch
+  cycles of Right 40 + Z jump + X whip, Left 40 + Z + X, from 28300.
+- **Pacing wait share in gameplay** (separate value-probe run, 29800:30600):
+  0x49a64c called 157 times for 314 presents, 134 with 0 us (frame already
+  late), 23 with 8235 us; the spin loop head 0x49a6bf ran 23 times (parked).
+  About 0.19 s of 60.7 s window guest time, ~0.3%: the window is CPU-bound,
+  no extra args needed.
+- Exact across D x2, `--uop-opt=0x6ffdb7 --no-fpu-direct`, `--uop-opt=0xffdb7`:
+  Stats `3410500 API calls, 28900 batches`, window blocks 152094121. A
+  `--d3d9-gps=software` run gives the same Stats and blocks; its frames: 28505
+  and 28700 player at the entrance door whipping, 28860 mid-jump right with the
+  whip out ("PRESS Z TO JUMP."), end on the ledge whipping left. Loaded box:
+  window user 22.4-31.1 s, run wall 133-169 s (loading ~110-135 s).

@@ -126,3 +126,10 @@ cursor from guest memory, send small `handleRelativeMouseMove(dx, dy,
 release at the renderer's current point. Debug recipe: page snippets reading
 `sharedRenderer.wasm.exports.guest_read32(0x761378)`, and a `--before-launch`
 wrap of `ThreadManager.prototype.waitSingle` counting results per thread.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+Route `dungeon_keeper_demo` in `scratch/runs/20261130-bench-more-apps/routes/rtb.json`. Args: `--app=dungeon_keeper_demo --batch-size=200000 --tick-ms-per-batch=100 --repaint-every=1 --screen=640x480`, max-batches 650, window 400:650.
+Inputs: Esc (Win32 + DirectInput) every 10 batches 20-100; `130:mousemove:172:116` then relmousemove -10,-10 x20 and 0,-10 x5 to hover Start New Game; `160:mousedown:190:66` / `163:mouseup` (the host point must equal the renderer's resulting mouse position so the Win32 click has zero delta; `di-mousedown` alone does not press the button). In the dungeon: relmousemove sweeps at 360-429 and short edge scrolls (+-300/400 px, held 3 batches) at 450/500/550/600 -- long dwell scrolls into darkness.
+Frames: 405 dungeon heart pulsing with keeper hand; 525 camera panned, "Claimed area" tooltip; 625 wall corridor, "Wall" tooltip; end same corridor, gold-seam tooltip. Tutorial text panel and 5000 gold throughout; no creatures seen.
+Box CPU: window 39.0 s user, run ~72 s; 28.5M API calls in 650 batches (very call-heavy). Exact across D, D2, `0x6ffdb7 --no-fpu-direct`, `0xffdb7`.

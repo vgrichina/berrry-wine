@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "5e6ac49a43d32d36f93fa7350300ad71341934b74481165c7c0d9dc3f40e1962",
+      "sha256": "d8aa334c682939541918eeb5ac3aa99b4c9e1280867db0cd5d1e36c8d620f45d",
+      "reason": "snapref-threads pass 2: Worker SNAP carries callback observation + in-process COM runtime (initialize(savedApi), snapshotState); observer refusal labels; no callback route change"
+    },
+    {
+      "file": "lib/com-interface-runtime.js",
+      "name": "host-file",
+      "baseSHA256": "f2d8b5d1ad35be27399be52503b1f6637294953a1f17ec649f07b9ca8164f826",
+      "sha256": "5e628883b07eee8d26e7a785389cc4297d7186307d29c12216cede70aa407b83",
+      "reason": "snapref-threads pass 2: Worker SNAP carries callback observation + in-process COM runtime (initialize(savedApi), snapshotState); observer refusal labels; no callback route change"
+    }
+  ]
+}

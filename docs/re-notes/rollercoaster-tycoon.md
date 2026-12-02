@@ -287,6 +287,29 @@ Also ruled out for the black park view, before the camera was found
   980 frames / 784 updates without it vs 777 / 0 with it, so "the clock is
   starved" is contradicted.
 
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+`--app=rct --batch-size=200000 --branch-clock --quiet-api --stuck-after=0
+--no-close --max-batches=2500 --cpu-window=1600:2500`. Each click is
+mousemove at N, mousedown N+1, mouseup N+4.
+
+| batch | click | effect |
+|---|---|---|
+| 1000 | (198,430) | title is up by 1000; opens Select Scenario |
+| 1200 | (310,166) | Forest Frontiers; loaded by ~1250 with its objective window |
+| 1300 | (222,180) | objective window's first tab: entrance view, "Park Closed" |
+| 1360 | (417,218) | green light: **Open Park** |
+| 1400 | (428,157) | close the window |
+| 1651, 1801, ... 2401 | (182,15) | toolbar rotate view, every 150 batches |
+
+Frames: b1605 March Y1, 7 guests walking up the entrance path; b2050 April
+Y1, rotated view in rain, 11 guests; b2410 May Y1, 19 guests along the path;
+end May Y1, 18 guests. Box (i9-13900): window 33.7 s user, run 69.7 s;
+`Stats: 349440 API calls, 2500 batches`; end sha `6c738d5a...` identical
+over two plain runs and with `--uop-opt=0xffdb7` and
+`--uop-opt=0x6ffdb7 --no-fpu-direct`. Route source:
+`scratch/runs/20261130-bench-more-apps/routes/rtc.json`.
+
 ## Ordinary connected footpath construction (2026-12-01)
 
 `scratch/runs/20261201-rct-footpath-construction/` establishes construction,

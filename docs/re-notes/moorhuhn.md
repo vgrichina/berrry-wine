@@ -405,3 +405,24 @@ eligibility was not the cause: that executor was disabled. Split-evaluator
 parity and final pixels matched; CPU −0.31% versus baseline and −1.23%
 versus the original prototype remained within variation. See
 [mixed-island-census.md](../mixed-island-census.md).
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+**The mh1 route (`tools/uop-game-ab.js`) no longer shows a round** at the
+default 200 ms tick, block or branch clock: the guest clock advances ~80 s
+per batch (`guest-ms` in the png log lines; Sleep-deadline jumps), so the
+90 s round is over within ~2 batches and the frames go title -> field
+flash -> title. At `--tick-ms-per-batch=1` a batch is one 16.7 ms frame and
+the round plays normally.
+
+`--app=moorhuhn --batch-size=100000 --tick-ms-per-batch=1 --branch-clock
+--quiet-api --stuck-after=0 --no-close --max-batches=5900
+--cpu-window=800:5900`. Space down 400 / up 430 (name band), keypress A B C
+at 460-470, Enter 490-520; the round starts ~700. A shot (mousemove,
+mousedown +2, mouseup +4) every 80 batches from 760, `rclick:320:240`
+(reload) every 320 from 1080.
+
+Frames: b805 timer 1:28, score -25; b3350 0:45, score 5; b5390 0:11; end
+0:03. Box: window only ~7.4 s user (the round is 90 guest-s at ~1.4 ms per
+frame), run 10.4 s; `Stats: 58969 API calls, 5900 batches`; end sha
+`c7b6426d...`, identical over two plain runs and both uop-opt arms.

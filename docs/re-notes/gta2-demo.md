@@ -144,3 +144,46 @@ The builtin sheet is still wizard-style even for tabbed (non-`PSH_WIZARD`)
 headers; tabbed mode is not implemented. Regression test:
 `test/test-property-sheet-mfc-host.js`. Evidence:
 `scratch/runs/20261121-gta2-options/` (before, after, Next/Next/Back).
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+**The documented `--batch-size=1000` route dies under `--branch-clock`**:
+the DllMain of the module at `0xaf0000` (the one that cooperatively
+`Sleep(1)`s) returns `0x5e8560`, then `#DE` (`c0000094`) and
+"DLL initializer did not return". Same command without `--branch-clock`
+reaches Wild Demo. At `--batch-size=10000` (or 100000) the branch clock
+passes it -- a timing calibration dividing by a zero delta, presumably.
+
+`--app=gta2_demo --batch-size=10000 --dx-slot=7 --branch-clock --quiet-api
+--stuck-after=0 --no-close --max-batches=1200 --cpu-window=600:1200`.
+`300:di-keydown:13`/`310:di-keyup:13` starts Wild Demo (on foot by ~500).
+From 520 every 110 batches: `di-keydown:38` (walk) held 80, then Left or
+Right held 20.
+
+Frames: b605 start square under the FRUITBAT zone banner with the tutorial
+message; b900/b1140/end the player has walked to the stairs and building
+edge. In-game cost is high, ~47 ms per batch. Box: window 29.2 s user, run
+42.5 s; `Stats: 209799 API calls, 1200 batches`; end sha `5639e576...`,
+identical over two plain runs and both uop-opt arms.
+
+### The branch-clock `#DE` was ours (fixed 2026-11-30, fix/merge-small)
+
+The module at `0xaf0000` is `d3ddll.dll` (preferred base `0xe00000`). Its
+calibration at `0xe05700` does `t0 = GetTickCount; rdtsc; Sleep(500);
+t1 = GetTickCount; rdtsc` and then `_alldiv(tsc delta, t1 - t0)` (`0xe06900`;
+the fault block `0xaf6941` is its `div ecx`). `callDllMain` continues a Sleep
+inside an initializer in place and asks the host to advance guest time by
+the interval, but `test/run.js` passed that hook (`advanceGuestTime`) to none
+of its loader calls. Under the service clock the difference was then the
+milliseconds the few intervening blocks happened to cross (5 blocks per ms):
+0 or 1 depending on run history, which is why batch size and the branch
+clock moved it. Traced before: `GetTickCount => 0x9b9d`, `Sleep(0x1f4)`,
+`GetTickCount => 0x9b9d`. After (`ctx.advanceGuestTime` in run.js, service
+clock `advanceIdle`, batch clock `pausedMs`): `0x9b9d` -> `0x9d91`, +500.
+The browser guest worker always passed the hook.
+
+`--app=gta2_demo --batch-size=1000 --branch-clock --dx-slot=7` now loads
+every DLL; the documented 4500-batch reproduction above with `--branch-clock`
+added reaches the Wild Demo playfield. Regression test:
+`test/test-cli-gta2-dllmain-sleep-clock.js`. Evidence:
+`scratch/runs/20261130-merge-stack/small/gta2-bs1000-bc-*.txt`.

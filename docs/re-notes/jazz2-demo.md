@@ -497,3 +497,21 @@ still apply. The browser PID disappeared before explicit shutdown for an
 unknown reason; the subsequent explicit quit returned controller exit zero.
 Cleanup verified the browser absent, three ports closed and private profile
 removed. No Boat was used. `recovery.txt` and `actions.jsonl` retain the route.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+The 2026-10-10 menu route works unchanged under `--branch-clock`:
+`--app=jazz2_demo --no-threads --batch-size=10000 --tick-ms-per-batch=10
+--repaint-every=10 --wall-clock-ms=1790673326000 --png-canvas --branch-clock
+--quiet-api --stuck-after=0 --no-close --max-batches=40000
+--cpu-window=14500:40000`. Escape at 1800/2800/5500/7500; Up x5 at 9000..9200;
+Enter at 9250/9570/9890/10210/10530 (each held 20). The level is up by 14000
+(13000 is still the "Loading... Darn Ratz" card). Gameplay inputs every 500
+batches from 14100: Right held 400 (every 4th cycle Left), Control (jump) at
++20 and +220 held 60, Space (fire) at +120 and +320.
+
+Frames: b14505 level start, score 0, five hearts, 3 lives; b27250 score
+5520; b37450 score 7100, 2 lives; end score 7700. Gameplay is cheap here
+(~0.9 ms per 10000-branch batch), so the window is long in batches. Box:
+window 23.5 s user, run 75.0 s; `Stats: 800117 API calls, 40000 batches`;
+end sha `13ae8f86...`, identical over two plain runs and both uop-opt arms.

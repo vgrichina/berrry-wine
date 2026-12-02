@@ -1,0 +1,64 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "13137ace6bec97cb295622b96fd1fd34ae0e47164b83ac7e4c71311bd49bbb5f",
+      "sha256": "c9415158e588f0c8cbb62cb81b79593526023cb7092e05d9376c9ae96bbc6fb0",
+      "reason": "Review 20261130 host snapshot (feat/host-snapshot): additive snapshot hooks only. host-imports.js exposes the lazy GPU-stream bridges to the snapshot gps part (getD3d9GpsBridge/ensure*GpsBridge) and seeds entropy_u32 under --entropy-seed; storage.js registers a storage snapshot part; thread-manager.js registers threads/named-events snapshot parts and their quiesce refusals. No guest callback admission, EIP write, stack, context restoration or input guard is changed; callback ownership remains pending. Review 20261130 host snapshot pass 3 (feat/host-snapshot): no callback lifetime change. host-imports.js passes the snapshot session's executor wrapper (GPU journal) to the four GPU stream bridges; the executor still runs on the same drain calls. guest-thread-host.js/guest-worker.js add snapshotSave/snapshotAdopt worker commands (reply-only, no MAIL bump, refused while any send, wait, spawn, retire or resource is live) and Worker creation for restore through the same _newLink/start path spawnThread uses. thread-manager.js re-attaches restored WorkerLinks by slot and quiesces through the Worker host. wasm-state.js only rewrites module bytes for the snapshot twin: the run export names a wrapper that increments a depth global, calls the original run with the same arguments, and decrements it; nothing is invoked from it. $run itself is main's again (the in-body counter is gone). Pass 5: gdi.dxPresentState exposes the DirectDraw fallback presenter's bookkeeping (signatures, live slots, explicit primary, generations) as plain data for snapshot part dx-present; no callback is created, stored or invoked."
+    },
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "df79acd708a83f6e10b6fd4be33c8ab74d4bdaedb5b959ca284bf6615226117d",
+      "sha256": "075362c014fee93eeef37fb2518f2e292f80b6b63bd8b6af8b9b13d2b31eef99",
+      "reason": "Review 20261130 host snapshot (feat/host-snapshot): additive snapshot hooks only. host-imports.js exposes the lazy GPU-stream bridges to the snapshot gps part (getD3d9GpsBridge/ensure*GpsBridge) and seeds entropy_u32 under --entropy-seed; storage.js registers a storage snapshot part; thread-manager.js registers threads/named-events snapshot parts and their quiesce refusals. No guest callback admission, EIP write, stack, context restoration or input guard is changed; callback ownership remains pending."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "dce554798f4be9db12fbe584ffd1496c4b1e0b7b1f3b8eb2999b8609a5bd61f3",
+      "sha256": "2841702b08b183136cb64265cef75396dc46d0d7399aaed9c890d30ebae4ee69",
+      "reason": "Review 20261130 host snapshot (feat/host-snapshot): additive snapshot hooks only. host-imports.js exposes the lazy GPU-stream bridges to the snapshot gps part (getD3d9GpsBridge/ensure*GpsBridge) and seeds entropy_u32 under --entropy-seed; storage.js registers a storage snapshot part; thread-manager.js registers threads/named-events snapshot parts and their quiesce refusals. No guest callback admission, EIP write, stack, context restoration or input guard is changed; callback ownership remains pending. Review 20261130 host snapshot pass 3 (feat/host-snapshot): no callback lifetime change. host-imports.js passes the snapshot session's executor wrapper (GPU journal) to the four GPU stream bridges; the executor still runs on the same drain calls. guest-thread-host.js/guest-worker.js add snapshotSave/snapshotAdopt worker commands (reply-only, no MAIL bump, refused while any send, wait, spawn, retire or resource is live) and Worker creation for restore through the same _newLink/start path spawnThread uses. thread-manager.js re-attaches restored WorkerLinks by slot and quiesces through the Worker host. wasm-state.js only rewrites module bytes for the snapshot twin: the run export names a wrapper that increments a depth global, calls the original run with the same arguments, and decrements it; nothing is invoked from it. $run itself is main's again (the in-body counter is gone)."
+    },
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "012bd8b3e0088cb0718f8f11306b63e2ce516bff5c671faf58ec1f1efb7e2f3e",
+      "sha256": "13b100d13f8bcf57e671686f40273af9411069b08c399e9aef8d922629a97864",
+      "reason": "Review 20261130 host snapshot follow-up (feat/host-snapshot): no callback lifetime change. host-audio.js: MCI cdaudio/waveaudio end timers armed only off a pumped guest clock (the completion pump ends them otherwise). renderer-input.js: the button-hold wall wake moved into _armHoldWake and is not armed when the host has a guest clock. The help functions only had global.get/set of moved S12 help globals rewritten to atomic loads/stores of $HELP_STATE (tools/state-moves/help.json); control flow and continuations are unchanged."
+    },
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "db9b3bc2d63a05766ce417a23a3176a7087b5aceefd2db6dd146871c2de8e919",
+      "sha256": "7051576fb60243b19f4b081290d5dce12a8cfca44303e966a9ccb6df8f6d8261",
+      "reason": "Review 20261130 host snapshot follow-up (feat/host-snapshot): no callback lifetime change. host-audio.js: MCI cdaudio/waveaudio end timers armed only off a pumped guest clock (the completion pump ends them otherwise). renderer-input.js: the button-hold wall wake moved into _armHoldWake and is not armed when the host has a guest clock. The help functions only had global.get/set of moved S12 help globals rewritten to atomic loads/stores of $HELP_STATE (tools/state-moves/help.json); control flow and continuations are unchanged."
+    },
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "8595eef18ecfba8079195bcf327471814a29cbd527f694bb210ee18584e68afa",
+      "sha256": "319196bcd835f0cc412351293621292142c384055803593d318c921a5f303257",
+      "reason": "Review 20261130 host snapshot pass 3 (feat/host-snapshot): no callback lifetime change. host-imports.js passes the snapshot session's executor wrapper (GPU journal) to the four GPU stream bridges; the executor still runs on the same drain calls. guest-thread-host.js/guest-worker.js add snapshotSave/snapshotAdopt worker commands (reply-only, no MAIL bump, refused while any send, wait, spawn, retire or resource is live) and Worker creation for restore through the same _newLink/start path spawnThread uses. thread-manager.js re-attaches restored WorkerLinks by slot and quiesces through the Worker host. wasm-state.js only rewrites module bytes for the snapshot twin: the run export names a wrapper that increments a depth global, calls the original run with the same arguments, and decrements it; nothing is invoked from it. $run itself is main's again (the in-body counter is gone). Snapshot commands use their own negative RPC sequence and the descriptor carries the link's _seq."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "f5a4cecd9ab8a7147454b47e0b392e283986210ac2e095cc81ebe6033a882f98",
+      "sha256": "617973d6a11652ac200eba87603856162b25ed3f7a2b55c7feb90fe39e038dc6",
+      "reason": "Review 20261130 host snapshot pass 3 (feat/host-snapshot): no callback lifetime change. host-imports.js passes the snapshot session's executor wrapper (GPU journal) to the four GPU stream bridges; the executor still runs on the same drain calls. guest-thread-host.js/guest-worker.js add snapshotSave/snapshotAdopt worker commands (reply-only, no MAIL bump, refused while any send, wait, spawn, retire or resource is live) and Worker creation for restore through the same _newLink/start path spawnThread uses. thread-manager.js re-attaches restored WorkerLinks by slot and quiesces through the Worker host. wasm-state.js only rewrites module bytes for the snapshot twin: the run export names a wrapper that increments a depth global, calls the original run with the same arguments, and decrements it; nothing is invoked from it. $run itself is main's again (the in-body counter is gone)."
+    }
+  ],
+  "additions": [
+    {
+      "file": "lib/snapshot/wasm-state.js",
+      "name": "host-file",
+      "sha256": "2719973ad5ee3bba0afd1009f3b45930143f2e04a65736774be8cfe2456f3710",
+      "kind": "host-entry",
+      "reason": "Review 20261130 host snapshot pass 3 (feat/host-snapshot): no callback lifetime change. host-imports.js passes the snapshot session's executor wrapper (GPU journal) to the four GPU stream bridges; the executor still runs on the same drain calls. guest-thread-host.js/guest-worker.js add snapshotSave/snapshotAdopt worker commands (reply-only, no MAIL bump, refused while any send, wait, spawn, retire or resource is live) and Worker creation for restore through the same _newLink/start path spawnThread uses. thread-manager.js re-attaches restored WorkerLinks by slot and quiesces through the Worker host. wasm-state.js only rewrites module bytes for the snapshot twin: the run export names a wrapper that increments a depth global, calls the original run with the same arguments, and decrements it; nothing is invoked from it. $run itself is main's again (the in-body counter is gone).",
+      "ownership": "pending"
+    }
+  ]
+}

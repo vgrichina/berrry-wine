@@ -1,0 +1,470 @@
+# wasm-replay: one recorded run, every engine
+
+`tools/wasm-replay.js` records a window of a real app run under node and replays
+it, crossing for crossing, under d8 (V8), SpiderMonkey, JSC, node and a
+**wasm2c** native build. The replay has no host: every import returns its
+recorded result, every export the host made is re-issued, and every host write
+into guest memory is re-applied at the same point. At the end of the window, all
+512 MB are hashed, and the hash must match the recording. Any argument, result
+or call-order mismatch fails at once and names the last 16 crossings.
+
+It exists to answer "is this the engine or the code shape?" with the same
+guest work on every engine. It is **not** a substitute for an app run: it
+times the emulator with the host deleted.
+
+## Quick start
+
+```sh
+node tools/wasm-replay.js prep                       # build/wine-assembly.gexp{,.unshared}.wasm
+node test/run.js --app=heroes2_demo --wasm=build/wine-assembly.gexp.wasm --no-build \
+  --quiet-api --branch-clock --batch-size=20000 --max-batches=2131 --input=... \
+  --replay-record=R.warp --replay-window=2030:2130 --replay-sync=heavy
+node tools/wasm-replay.js replay --log=R.warp --wasm=build/wine-assembly.gexp.wasm --engine=d8
+node tools/wasm-replay.js gen-c --wasm=build/wine-assembly.gexp.unshared.wasm \
+  --log-wasm=build/wine-assembly.gexp.wasm --out=build/wr-c --wasm2c=... --wasm2c-rt=... --simde=...
+node tools/wasm-replay/bench.js --logs=R.warp --reps=5 --out=DIR \
+  --arms=d8=d8@build/wine-assembly.gexp.wasm,sm=sm@build/wine-assembly.gexp.wasm,w2c=wasm2c:build/wr-c
+```
+
+Shell paths come from `$WARP_D8`, `$WARP_SM` and `$WARP_JSC`, falling back to
+jsvu's `~/.jsvu/bin`. `--taskset=N` pins every replay child (Linux only).
+
+## The log (WARP)
+
+The log is a u32 stream with the header `MAGIC VERSION pagesInit pagesMax
+nFuncImports nExports wasmLen wasmFnv`, split across files from v3 (below).
+These are its records:
+
+| tag | meaning |
+|---|---|
+| SNAP | at batch FROM: the non-zero memory pages, plus every instance's mutable globals |
+| INST | a guest thread's instance was created (each thread is its own instance) |
+| XCALL / XRET / XTHROW | the host called an export; replay calls it and asserts the result |
+| ICALL / IRET / ITHROW | wasm called an import; replay asserts the arguments and returns the result |
+| MEM | a host write to guest memory, applied at that point |
+| MARK | batch boundary; the first and last MARK bound the timed window |
+| HASH | at batch TO: a hash of all of memory |
+| GHASH | (v2) at batch TO: the guest-state hash — memory outside the emulator-private regions, plus each instance's guest registers/flags/FPU getters and named globals (see "Replaying under another setting") |
+| PAGES | (v3) SNAP's pages in chunks of 4096 (16 MB); a SNAP whose page count is `0xffffffff` is followed by PAGES events up to an empty one |
+| SEG | (v3) this file ends here; the log continues in segment file `LOG.s<n>` |
+
+### Long logs: segments (v3)
+
+A v3 log is a chain of files: `R.warp` (header and events), then `R.warp.s1`,
+`R.warp.s2`, and so on. Each continuation file starts with `WSEG n wasmFnv`.
+
+- **Why.** Every shell reads a file whole, and the shells have limits:
+  - d8 16.0's `readbuffer()` traps (SIGTRAP, core dump) at exactly 1 GiB. 1023 MiB
+    reads; 1024 MiB does not. d8 15.4 on the laptop reads 1.1 GB, so this is a
+    16.x limit.
+  - node's `readFileSync` stops at 2 GiB.
+  - Gameplay recordings reach 1.7–24 GB (Spelunky Classic, StarCraft).
+- **How.** The recorder starts a new file at the next event boundary once the
+  current file holds `--replay-segment-mb` (default 256; 0 writes one file).
+  No event is large: a host write longer than 16 MB is cut into several MEM
+  events, and SNAP's pages go out as 16 MB PAGES chunks. So no file is larger
+  than the segment size plus 16 MB.
+  - Every replayer (replay-core.js in node/d8/sm/jsc, replay-host.c) follows
+    SEG into the next file and drops the previous one. A replay holds one
+    segment in memory, not the whole log.
+  - A missing segment file, or a file from another log, fails the replay and
+    names the segment.
+- **Old logs.** A v1/v2 log is one file. It still replays where the engine can
+  read it. `replay` refuses a one-file log of 1 GiB or more on d8 (2 GiB on node)
+  before starting the shell, and prints the command that converts it:
+
+  ```sh
+  node tools/wasm-replay.js split --log=R.warp --wasm=<the .gexp.wasm it was recorded with> [--segment-mb=256]
+  ```
+
+  `split` rewrites the log in place as a v3 chain. It reads through a small
+  window, so a 10 GB log converts in node. It copies every event as is, except
+  that it chunks SNAP pages and cuts MEM events over 16 MB, and the end hash is
+  unchanged. `--out=` writes to another path.
+- `test/test-wasm-replay-segments.js` covers this:
+  - a recorded chain;
+  - a chain cut before every event (inside imports, between XCALL and XRET,
+    among PAGES);
+  - a v2 log, then `split`, with the same hash;
+  - a missing segment and a foreign segment.
+
+  It runs on every shell present. `--big` repeats it with 1.2 GB logs (about
+  3.6 GB of tmp).
+
+`prep` exports every mutable global as `__wrg<idx>` (`tools/wasm-replay/gexport.js`).
+That is how the snapshot can restore them. The `.gexp` module is otherwise
+byte-identical code. The `.unshared` twin flips only the memory import's shared
+flag. A log recorded with one is accepted for the other via
+`--log-wasm=<the module it was recorded with>`.
+
+## Finding host memory writes (sync policy)
+
+The host writes into guest memory inside imports (file reads, rects) and
+between exports. The recorder finds those writes by comparing memory against a
+SharedArrayBuffer shadow, using 4 worker threads (`scan-worker.js`) over 64 KB
+chunks and then byte runs. A full 512 MB compare costs 20–50 ms, so where to
+scan is the whole cost of recording:
+
+| `--replay-sync=` | exports scanned | imports scanned |
+|---|---|---|
+| `all` | every crossing | every crossing |
+| `exports` | all | every import except the pure list (`impure`) |
+| `heavy` (use this) | all except light getters (`--replay-light=REGEX`, default `^(get_\|has_\|wnd_lookup_\|is_\|svc_)`) | every import except the pure list (`impure`) |
+| `none` | – | – |
+
+`--replay-sync-exports=` and `--replay-sync-imports=` override either half.
+`--replay-sync-imports=writers` is the old opt-in policy: only `KNOWN_WRITERS`
+plus `--replay-writers` are scanned.
+
+**Imports are scanned unless known pure (since 2026-12-01).** The old default
+scanned only a list of known writers, so an import nobody had listed lost its
+writes silently. That is what broke Red Alert's replay after batch 3144:
+`fs_file_size_result` stores GetFileSize's result through a pointer
+(`lib/filesystem.js`), was not listed, and the replay read a stale size and
+took another path (`voice_get_pos` where the recording had `fs_seek_result`).
+Now the recorder scans every import except `PURE_IMPORTS` in
+`tools/wasm-replay/record.js`. That list holds the imports called thousands of
+times a batch on the gameplay routes (math, clocks, input polls, `voice_get_pos`,
+`dx_trace`, GDI surface uploads, logging); each was read in `lib/` and only
+returns a value. An import missing from it costs recording time, never a wrong
+replay.
+
+The pure list is still checked on every recording: each pure import is scanned
+on its first 4 calls and on every power-of-two call. A probe that sees a write
+makes the import a writer for the rest of the recording, and the `.json` names
+it under `promotedWriters` with the call number. Calls before that call were not
+scanned, so take the import out of `PURE_IMPORTS` and record again.
+`--replay-pure=a,b` adds imports to the pure list; `--replay-writers=` removes
+them from it; `--replay-no-probe` turns the probes off.
+
+A probe scans around every export the probed import calls, light ones included.
+Without that, StarCraft's host polls (`get_mouse_position`, `check_input`,
+`voice_get_pos`, `dx_trace`) were promoted on their first call: their host
+functions call the light `svc_flush`, whose wasm stores the probe took for the
+import's own. The replay was still exact, but the extra scans cost 35% of
+recording time (11171 s against 8249 s for 800 batches).
+
+StarCraft's reported late divergence (around batch 4993) did not reproduce.
+Window 4800–5600 was recorded twice on the same build, once with the old
+writer list and once with this policy. Both logs replay to the recorded end hash
+on node, d8 and sm, and the new one also on jsc.
+
+`KNOWN_WRITERS` (`get_window_rect`, the `fs_*_result` file imports,
+`fs_close_handle`, which clears a StarCraft SYNC_TABLE slot, `wait_single`,
+`set_event`, `create_event`, `gpu_stream_kick` for Spelunky Classic's GPS ring,
+`fs_file_size_result` and `midi_stream_service`, which sets MHDR_DONE) can never
+be on the pure list. The `svc_` getters are light by default: scanning around
+them made the StarCraft recording scan-bound (165 scanned exports a batch).
+
+`test/test-wasm-replay-writers.js` records three writing imports: one known
+writer, one unlisted, and one wrongly on the pure list. It also records a pure
+import whose host calls a storing light export, which must not be promoted. The default policy must
+replay to the end hash, and the old `writers` policy must fail.
+
+Two failure modes were seen while building this, and both now fail loudly:
+
+- **Scanning only `run`** missed a host write (the DirectInput mouse state)
+  that a later non-`run` export read. The replay then diverged at the end hash,
+  and `--replay-page-hashes` (`.pages`/`.final` files) named the page.
+- **Thread instances.** A guest thread's host functions delegate to main's
+  wrapped ones, so they were recorded twice. Imports called while already in a
+  host function are now pass-throughs.
+
+## Timing fields
+
+- `windowMs`: wall time from the first to the last MARK.
+- `runMs`: time inside top-level `run` exports.
+- `runImportMs`: the part of `runMs` spent back in the host: import returns and
+  nested export calls. In a replay this is pure crossing cost plus log reading.
+- **`pureMs = runMs − runImportMs`**: the emulator proper. Quote this number.
+- `procUserMs`: user CPU of the whole replay process, via `tools/wat-microbench/cpurun.c`.
+  This includes compile and tier-up.
+
+JIT engines still tier up inside the window. A short window (h2-w20 below)
+therefore partly measures warm-up.
+
+## wasm2c build notes
+
+- wabt 1.0.42 needs two local patches (`scratch/runs/20261127-engine-compare/wabt-1.0.42-local.patch`):
+  - `memory.atomic.wait/notify` are emitted as host calls; the replay is
+    single-threaded, so they never block.
+  - A tail-callee locals bug in `WriteTailCallee` is fixed: the stack-vars
+    section was taken before `WriteLocals`.
+- wasm2c with **shared memory plus SIMD** lacks
+  `v128_load/store_shared_default32`. The C build therefore uses the unshared
+  twin. JS engines show no difference between shared and unshared (below).
+- On macOS, wasm2c's `wasm_rt_impl_try` is `sigsetjmp(buf, 1)`, which costs one
+  `sigprocmask` syscall per export call (~0.4 µs; 5.4 s of a 6.1 s replay).
+  `replay-host.c` uses a mask-free `sigsetjmp(…, 0)` and unblocks the trap
+  signals itself when a trap fires.
+- wasm2c reads the generated code shape directly:
+  - A `return_call_indirect` becomes a **trampoline**. Each handler is
+    `wasm_tailcall_…(void **inst, void *tail_call_stack, wasm_rt_tailcallee_t *next)`.
+    It copies its arguments through `tail_call_stack`, sets `next->fn` and
+    *returns* to a `while (next->fn)` loop.
+  - The memory base is reloaded after every load, because of `FORCE_READ_INT`
+    under guard pages. `-DWASM_RT_NONCONFORMING_ALLOW_OOB_READ_ELIMINATION=1`
+    removes that reload (variant `-nfr` below).
+
+## Results, 2026-11-27 (Heroes II demo)
+
+The evidence is in `scratch/runs/20261127-engine-compare/` (see its `result.json`).
+
+- **Build:** base commit `3d634fa06` plus the bench/engines tools. `build/wine-assembly.wasm`
+  sha256 is `c8b038c9…`.
+- **Windows:**
+  - `h2-g`: gameplay, batches 2030:2130, `--batch-size=20000 --branch-clock`.
+    It has 13.4 M export calls (10.8 M `get_blocks_now`, 2.4 M `wnd_lookup_slot`),
+    209 k import calls (129 k `get_ticks`) and no host memory writes.
+  - `h2-w20`: a loading screen, batches 1200:1220, with 2638 host write runs
+    (2.8 MB, file reads).
+- **Arms:**
+  - `-nouop` was recorded with `--no-uop`.
+  - `-nofold` was recorded with `--no-fold=rle-run,aoe-fill,aoe-span,mmx-fill,mmx-copy64,colorkey8,xlat-stosb`.
+  - Branch-clock makes the guest work identical, and the crossing counts are
+    equal across arms.
+  - Each replay matched its recording's hash on every engine:
+
+    | log | hash |
+    |---|---|
+    | h2-g | `[3445375549, 2563642296]` |
+    | h2-g-nofold | `[3445375549, 2563642296]` |
+    | h2-g-nouop | `[945404239, 2106792314]` (the uop tier's own state lives in memory) |
+    | h2-w20 | `[3641507184, 2651354477]` |
+
+### Box: i9-13900, Gracemont E-core 31, load ~19–21, 5 reps, medians
+
+These are the quotable numbers. Times are `pureMs`; the window is in brackets.
+
+| arm | h2-g (uop on) | h2-g-nouop | h2-g-nofold | uop on/off |
+|---|---:|---:|---:|---:|
+| d8 16.0.133 (TurboFan) | 704 [2369] | 875 [2535] | 705 | 0.80 |
+| d8, unshared memory | 707 | 858 | 704 | – |
+| sm 162.0b2 (Ion) | 933 [2782] | 1235 [3083] | 940 | 0.76 |
+| jsc 327663 | 885 [4642] | 1060 [4803] | 938 | 0.83 |
+| wasm2c + gcc 11.4 -O2 | **433** [866] | 715 [1154] | 441 | 0.61 |
+| wasm2c + gcc -O3 | 445 [811] | 658 [1031] | 460 | 0.68 |
+| wasm2c + gcc -O2 -nfr (3 reps) | 450 | 720 | – | – |
+
+A separate 3-rep run of the loading window `h2-w20` gave d8 361, wasm2c-O2 120
+and -nfr 122. That window is too short for V8 to finish tier-up.
+
+### Laptop: M1, load 15–22, 3 reps (shape only, not quotable)
+
+| arm | h2-g | h2-g-nouop | h2-w20 |
+|---|---:|---:|---:|
+| d8 15.4.49 | 529 | 886 | 182 |
+| sm C155 | 1285 (1100–2076) | 1858 | 269 |
+| jsc 305473 | 1013 | 1445 | 366 |
+| wasm2c + clang 16 -O2 | 692 | 1239 | 184 |
+| wasm2c + clang -O3 | 727 | 1237 | 162 |
+| wasm2c + clang -O2 -nfr | 619 | 1200 | 164 |
+
+### What the numbers say
+
+- **AOT is a ceiling only on x86 with gcc.** There, wasm2c's pure time is
+  0.61× V8. With clang on arm64 it is 1.2–1.3× V8, because the trampoline
+  costs more than V8's real tail call.
+  - **V8 is ~1.6× the gcc number.** SM and JSC are 1.26–1.33× V8.
+  - Folds are neutral in this window: nofold equals default within noise and
+    has the same end hash.
+  - The uop tier wins on every engine (×0.76–0.83 on JITs). It wins *most*
+    under wasm2c (×0.61): a br_table loop compiles well everywhere, and the
+    trampoline is paid less often.
+- **The window is crossing-dominated, not emulator-dominated.** On V8,
+  `runImportMs` is 1.6 s against 0.7 s pure. On JSC it is 3.6 s, so JSC's
+  wasm→JS→wasm round trip is ~2.2× V8's. wasm2c's crossings (a C function call
+  plus log reading) cost 0.4 s.
+  - `get_blocks_now` is called ~84 times per `get_ticks`, and is the single
+    largest cost in the window that is not guest work.
+- **Shared and unshared memory perform the same** on all three JS engines.
+- **Native code** (`native/`; arm64 only, from `tools/wasm-native.js --index` and clang `-S`):
+
+  | | `$th_add_r_r` (index 580) | `$uop_fast` (index 1597) |
+  |---|---|---|
+  | V8 TurboFan | 2272 bytes. Inlines `$set_flags_add`. The dispatch tail is ~45 instructions: a steps check, an op-pair load, a table bound, a hook check and a signature check, then `br x17`. | 4190 instructions, 46 calls |
+  | SM Ion | 624 bytes. Does **not** inline `$set_flags_add` (a `bl`), and spills the op words to the stack. | 3754 instructions, 20 calls |
+  | clang | 193 lines. The flag stores are inline. There are 3 reloads of the memory base for one `add`, because of `FORCE_READ`. It returns to the trampoline. | 2455 instructions, 14 calls, 1424 `FORCE_READ` barriers |
+
+  The x86-64 native captures on the box were not taken.
+- **Name drift (another tool's bug).** `tools/func-index.js` and
+  `tools/wasm-native.js` map names via `combined.wat` order, and that order no
+  longer matches the compiled module. Generated `protected_impl_*` functions
+  shift the indices, so both tools call index 580 `$th_store16_ro`. Use
+  `--index` with indices from a `build-compile-wat.js --names` build.
+
+### Interpreters (kernels only: `tools/wat-microbench`, `--vs=v8-tf`)
+
+This table is the geomean of ns/op relative to V8 TurboFan on the same module
+(`mb/*/report.md` has every module):
+
+| family | JSC IPInt (M1 / box) | wasm3 (0.5.0 M1 / 0.9.2 box) | wabt interp (M1) | wasm2c clang (M1) | SM Ion (M1 / box) |
+|---|---:|---:|---:|---:|---:|
+| regs | 21 / 53 | 11.9 / 12.6 | 236 | 0.89 | 1.19 / 1.18 |
+| flags | 45 / 71 | 19.3 / 22.7 | 353 | 0.48 | 1.58 / 1.75 |
+| dispatch | 25 / 33 | n/a | 178 | 0.97 | 0.89 / 0.87 |
+| memacc | 68 / 58 | 22.6 / 14.7 | 359 | 1.18 | 1.77 / 1.55 |
+| encoding | 31 / 35 | 13.2 / 11.3 | 215 | 1.10 | 1.06 / 1.00 |
+| clock | 20 / 39 | 8.0 / 8.2 | 168 | 0.48 | 0.87 / 1.27 |
+
+- **Dispatch under an interpreter.**
+  - On JSC IPInt (M1), the threaded `return_call_indirect` form costs 148 ns
+    per op, the `loop` + `br_table` form 90 ns, `region-brtable` 20 ns and
+    `region-direct` 14 ns.
+  - The wabt interpreter gives 844, 610 and 136 ns for threaded, br_table and
+    region-direct.
+  - **wasm3 cannot run the threaded form at all.** It has no real tail calls,
+    so the stack overflows. Its whole dispatch program was skipped, because
+    that program's control is the threaded form.
+  - So on any no-JIT engine (iOS Lockdown Mode), the uop/br_table tier is not
+    an optimisation. **It is the only form that runs everywhere**, and the
+    region forms (fewer dispatches) are where the interpreter wins are.
+- **Lazy flags and called accessors cost interpreters 2–4× more than the rest.**
+  - `flags.alu.lazy-dce` is 148× V8 on IPInt, while `flags.alu.eager` is 39×.
+  - `memacc.call-g2w` is 127×, against 60× for `inline`.
+  - An interpreter pays per wasm instruction and per call. Lazy-flag recompute
+    and helper calls are cheap only under an optimiser.
+- **SM Ion's pathology is not inlining small helpers.** It is 3.6–3.8× V8 on
+  `call-g2w` and `lazy-dce`, and the same miss shows on `th_add_r_r` (the
+  `bl $set_flags_add`).
+- **`v8-liftoff` reads within 1.0× of TurboFan on every module.** The d8 builds
+  probably do not honour `--no-wasm-tier-up` any more. Treat those columns as
+  unverified.
+
+### Recommendations (WAT shape)
+
+Each item gives its expected effect:
+
+1. **Cut `get_blocks_now` / `wnd_lookup_slot` crossings.** One option is to
+   batch them per `run`. Another is to have the host read a shared counter
+   rather than call an export.
+   - Expected effect: up to −1.6 s of a 2.4 s V8 window and −3.6 s on JSC.
+   - This is larger than every code-shape change combined.
+2. **Keep the uop/br_table tier the default, and make it the no-JIT path.**
+   It is −20% on JITs and −39% under AOT. Threaded dispatch does not run at
+   all on wasm3.
+3. **Inline `set_flags_add`-style helpers in the WAT handlers** rather than
+   relying on the engine.
+   - Expected effect: SM Ion's 1.3× gap to V8 on handlers.
+   - It is neutral on V8, which already inlines them.
+4. **Fewer `global.get` of the memory base per handler** (the `-gbase` kernels).
+   - This only matters for wasm2c and the interpreters.
+   - It is ~−10% on the wasm2c laptop build (`-nfr` 619 vs 692 ms) and
+     makes no difference with gcc on the box (450 vs 444 ms).
+
+## Replaying under another setting
+
+Record a gameplay window once, at default settings. Then replay that one log
+under every setting, or under another build with the same shape, and check
+that the guest did exactly the same thing:
+
+```sh
+node tools/wasm-replay.js replay --log=R.warp --wasm=build/wine-assembly.gexp.wasm --engine=d8 \
+  --hash=guest --set=set_uop_opt:0
+node tools/wasm-replay.js replay ... --hash=guest --set=set_fpu_direct:0
+node tools/wasm-replay.js replay --log=R.warp --wasm=ARM.gexp.wasm --log-wasm=BASE.gexp.wasm \
+  --cross-build --hash=guest            # an experiment build, the same shape as BASE
+```
+
+**`--set=export:value[,...]`** applies settings right after SNAP, on every
+instance:
+
+- Each named `(i32)` setter export is called with its value.
+- Then `test_arena_flush` and `uop_flush` run, so that no block decoded or
+  compiled under the recorded setting survives. These are the existing flush
+  exports. `invalidate_code_range` is deliberately not used, because it also
+  arms the guest-visible page write-watch.
+- A recorded XCALL of the same setter is replayed with the new value. This
+  covers a thread spawn re-applying the launch flags.
+- A setter or flush that calls an import is a divergence, because that call
+  cannot be replayed.
+
+`--flush` alone runs only the flush. Every engine takes these options. The C
+host takes them with export names resolved to indices.
+
+**`--hash=guest`** checks the log's GHASH instead of HASH. `--set`, `--flush`
+and `--cross-build` require it. GHASH covers:
+
+- All of linear memory **except** the emulator-private regions listed in
+  `tools/wasm-replay/guest-state.js`: the decoded-code page directory and
+  index, the thread cache and spill, the uop program stores and compiler
+  scratch, the block-executor regions, and the census/histogram tables.
+  - They are resolved by name from the recording build's `watx-facts.json`
+    (`--replay-facts=`), or from the region map.
+  - No address is written down.
+- Per instance, the `get_eip`, `get_eflags`, `get_fpu_sw`, `get_fpu_top` and
+  `get_fpu_tags` results, plus `$fpu_cw`.
+  - `get_eflags` is `$build_eflags`. Two lazy-flag encodings of the same
+    flags therefore compare equal.
+- The guest registers are already covered, because they live in REGFILE,
+  which is memory.
+
+The recorder writes GHASH by default. `--replay-no-guest-hash` turns it off,
+and `--replay-guest-private=A,B` overrides the region list. A v1 log has no
+GHASH and is refused under `--hash=guest`.
+
+**What makes a setting exact:** every crossing still matches crossing for
+crossing (import arguments, export results), and the GHASH matches.
+
+**`--loose=a,b`** names exports whose results may differ. Mismatches on them
+are counted in `looseMismatches` rather than failing the replay. This is
+safe because a replay feeds no export result into anything downstream.
+
+When the replay changes a setting or a build, the default list is
+`get_eip` (`get_eip,svc_flush` under `--cross-build`: the service-clock
+block ledger differs per build while the guest hash does not), for this reason:
+- While a thread is parked mid-block (msgwait), threaded code leaves `$eip`
+  at the block entry, but the uop tier leaves it at the instruction itself.
+- A flush also re-runs every block cold.
+- So on Heroes II, `--set=set_uop:0` returns a different `get_eip` 59 times
+  in 100 batches, and every other setting does so 3 times.
+- At a batch end both tiers are exact, and GHASH includes `get_eip` there.
+  The real `--no-uop` and `--uop-opt=0x7fdb3` runs end every batch on the
+  same EIP as the default run.
+
+`--loose=` (empty) turns the default list off. `--trail=N` prints more than
+16 crossings on a divergence.
+
+**What a failure prints:**
+- A setting that changes something the host sees fails at that crossing. It
+  prints the last 16 crossings, with the `S` setter calls among them.
+- A setting that changes only guest memory fails at GHASH. With
+  `--replay-page-hashes`, it also names the differing hashed pages.
+
+**`--cross-build`** accepts a log recorded with another build. The two builds
+must map 1:1:
+
+- equal imports, apart from the memory's shared flag;
+- equal exports, name for name and type for type, in order;
+- every global equal in type, mutability and init.
+
+A moved region base changes an init and is refused. An arm that adds a global
+or an export has to be recorded on its own build.
+
+Validated on 2026-11-29, against a Heroes II log recorded at the defaults
+(batches 2030:2130). Evidence: `scratch/runs/20261129-branch-pred/settings/`.
+- These replays all pass with the recorded GHASH:
+  - `set_uop_opt` at `0`, `0x7fdb3`, `0x7fdb7` and `0x4007fdb3` (R3c);
+  - `set_fpu_direct:0`;
+  - `set_uop:0`.
+- They pass on node, d8, sm and jsc.
+- A build with `$eval_cc`'s Z and NZ arms swapped fails under
+  `--cross-build` at event 47 (`svc_flush` returned a different value),
+  with the trail.
+
+`test/test-wasm-replay-settings.js` covers all of this on a small module:
+- a setting that changes only private memory passes;
+- a setting that changes a crossing fails with the trail;
+- a setting that changes only guest memory fails on GHASH;
+- a log without GHASH is refused.
+
+## Not covered
+
+- Full-app replay under wasm3 or wabt interp. These were scoped out: wasm3
+  cannot run threaded dispatch, and wabt interp is ~200× slower.
+- V8 DrumBrake: it is not compiled into the jsvu d8.
+- Threads that actually run concurrently. Replay is one OS thread with
+  instances interleaved in recorded order.
+- Audio, GL and the renderer: these are host work and are deleted by design.
+- x86-64 native disassembly. Some windows are only a few hundred ms, so their
+  numbers carry tier-up time.

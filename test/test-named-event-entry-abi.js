@@ -13,7 +13,7 @@ const occupied = new Set([...Array(28).keys(), 32, 33, ...Array.from({ length: 1
 for (const word of allocated) { assert(word >= 0 && word < 64); assert(!occupied.has(word)); }
 assert.deepEqual(allocated, [28, 29, 30, 31, 34, 35, 36, 37, 53, 54, 55, 56]);
 const host = fs.readFileSync(path.join(__dirname, '../lib/guest-thread-host.js'), 'utf8');
-assert(host.includes('this.slot : msg.slot, msg.waitEntry)'));
+assert(host.includes('this.slot : msg.slot, msg.waitEntry, msg.inputWitness, this.endpointIdentity)'));
 assert(host.includes("this._ask({ t: 'completeWait', result, waitStackBytes, waitToken, namedWaitSequence })"));
 const worker = fs.readFileSync(path.join(__dirname, '../lib/guest-worker.js'), 'utf8');
 assert(worker.includes('namedWaitSequence: namedWaitTransport?.getNamedWaitSequence() || 0'));

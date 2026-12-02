@@ -43,5 +43,10 @@
     "test": "test/test-diablo2-demo-gameplay.js",
     "seconds": 480,
     "reason": "Diablo II's Direct3D route to character creation and the Act I load costs 49 seconds of user CPU and about 55 seconds of wall clock on an idle box; its 420-second guest guard is sized for this machine at load 50, where the same work gets a fraction of a core, plus 60 seconds for loading and cleanup."
+  },
+  {
+    "test": "test/test-snapshot-corpus-gameplay.js",
+    "seconds": 600,
+    "reason": "Twelve snapshot VERIFY rows, each three short app runs (save, load, re-save); measured about two and a half minutes on a laptop."
   }
 ]

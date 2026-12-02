@@ -472,3 +472,62 @@ initial prebrowser box `bx_55fgj8cg` was also archived normally. Watchdog parent
 wait returned 0 with EOF. The local long launcher returned 143 and its
 manager-parent wait record is absent; that manager exit remains unknown,
 separately from the verified remote runtime parent/Chrome normal exits.
+
+## Benchmark gameplay route (branch clock, 2026-11-30)
+
+- Args: `--app=caesar3_demo --screen=800x600 --batch-size=50000
+  --repaint-every=1000000 --branch-clock`, b=7000, window 3200:7000. Inputs are
+  the `c3` entry of `scratch/runs/20261130-bench-more-apps/scripts/routes-A.json`
+  (window part from `scripts/c3-tail.js`): house drags along the road, an
+  arrow-key scroll every 400 batches, and clicks on the message-window exit
+  arrows every 200 batches.
+- "First fire" and "Fire in the city" message windows pause the city. Right
+  click does not close them; (528,485) is the scroll arrow. The exit arrows
+  are (534,511) and, for the narrower second window, (496,511).
+- Frames: the city simulating, with walkers on the roads and the map scrolling.
+- Box E-core: window about 24 s user, whole run about 45 s.
+- **Not exact under `--uop-opt`.** D, D2 and `--no-fpu-direct` give 838874
+  API calls and one end frame; every arm with `--uop-opt` (0xffdb7, 0x6ffdb7,
+  0x6ffdb3, with or without `--no-fpu-direct`) gives 838618 and another frame.
+  Timings of those arms are not comparable on this route. The bit bisect is
+  in `scratch/runs/20261130-bench-more-apps/result.json`.
+
+### Run-to-run check at `--scale=50` (2026-12-01): no leak reproduces
+
+The merge note (20261130-merge-stack/c3) reported that fine-cut runs flip at
+batch 39394 (0x40f76b vs 0x4a0110). At `--scale=50` that is
+`--batch-size=1000 --tick-ms-per-batch=4` with input batch numbers times 50.
+It did not reproduce, either on this branch or on the merge-era commit
+4f121a5c0 (its own worktree and host). Every run was identical in API count,
+per-batch EIP lines and end PNG:
+
+- **This branch:** 2 runs to 40000 batches, then 6 runs to 80000 (nouop and
+  mask 0, both sequential and 3 at a time), then 2 concurrent runs of the whole
+  scaled route (350000 batches, 765412 API calls, PNG e1e2b72b1b5f).
+- **HEAD wasm:** 4 runs.
+- **4f121a5c0:** 12 runs to 45000, up to 4 at a time.
+
+Two `tools/wasm-replay.js` recordings of the window 39000:39400
+(`--replay-sync=heavy`, default mask, `i3/rec/r2.warp` and `r3.warp`) are
+**byte-identical**. That covers the SNAP at 39000 (memory plus every global),
+all 35033 export and 102 import crossings with their results, the 148 host MEM
+writes (688818 bytes), and HASH/GHASH. So no host value that differs between
+runs reaches the guest in that window. The likeliest cause of the original
+flip is one of the wall-clock dependencies that main has since moved onto the
+guest clock. The VFS `Date.now()` file times are the AoE leak described in
+age-of-empires.md, fixed by the `vfs.fileClock` change; MCI play end is
+ca565d424; mixer peak and input hold are also fixed. 4f121a5c0 has neither
+the file-clock fix nor ca565d424, yet it was stable in 12 laptop runs. So the
+flip did not reproduce at all, and I cannot name the leak from evidence.
+
+Two things to know about these runs:
+
+- The CLI's c3 time sources are `timeGetTime` (83565 calls to batch 40000),
+  `GetLocalTime` and `GetSystemTime` (pinned calendar), and DirectSound
+  `GetCurrentPosition`/`GetStatus`, which are WAT-side cursors. None of them
+  differed between recordings.
+- A recorder killed before exit leaves a truncated `.warp` with no `.json`.
+  `r1.warp` was such a log (an outer `timeout` killed the driver). It was still
+  a byte-for-byte prefix of r2.
+
+Evidence: `scratch/runs/20261201-branch-clock-exact/i3/`.
