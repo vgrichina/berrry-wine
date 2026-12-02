@@ -1740,6 +1740,35 @@
       }
     },
     {
+      "id": "caesar-3-demo",
+      "name": "Caesar III Demo",
+      "kind": "game",
+      "version": "1998 Windows demo (Impressions Games / Sierra On-Line)",
+      "executables": [
+        "installed/c3.exe"
+      ],
+      "sourcePage": "https://archive.org/details/CaesarIiiDemo",
+      "license": "Proprietary Sierra demo; no redistribution permission established. Local compatibility fixture only, not a deployment input.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Use the existing original caesar3.exe ZipMagic wrapper -> Win16 setup.exe -> InstallShield _ins5176._mp -> installed/ payload documented in sources.md (2026-08-22 Caesar III demo) and docs/re-notes/caesar3-demo.md. Wrapper: 25035493 bytes, SHA-1 0f342a7722a0819bcfb225d51148ceb3c8f309d5. Preserve the complete installed tree and bundled SMACKW32.DLL; the completed Wavs/rome1.wav comes from the same original cabinet, replacing the interrupted installer write. Launch the existing registered app caesar3_demo for its full manifest and compatibility profile. No automatic acquisition/extraction recipe is added.",
+      "browser": {
+        "fileRoot": "installed",
+        "exe": "installed/c3.exe"
+      },
+      "cli": {
+        "exeGuestPath": "C:\\c3.exe",
+        "cwd": "C:\\",
+        "dlls": [
+          "installed/SMACKW32.DLL"
+        ],
+        "vfsInclude": [
+          "**/*"
+        ]
+      },
+      "notes": "Registration only: existing caesar3_demo route declares 114 files (EXE, bundled DLL, 112 data/audio files). sources.md pins installed/c3.exe at 1343488 bytes, SHA-256 d7c73f21d3837b1fc465a6035f4fea6ab5a7eddf62907c72c4dd076a5193d236, and Wavs/rome1.wav at 5544566 bytes, SHA-256 0be017cae367622e1e5e15548b383f58f4abd8a7af6fd2fd1130f7d207aece1a. Historical title/Assignment 1/city observations do not qualify current main. docs/re-notes/caesar3-well-footprint-20261202.md reports static media checks only after disk admission refused; no game launched there, and a functioning well, service consequence and population 150 remain unproved. Current gameplay/browser/audio readiness and gameplay gates are unqualified by this registration; no promotion or current performance claim, and no historical timing inherited."
+    },
+    {
       "id": "pharaoh-demo",
       "name": "Pharaoh Demo",
       "kind": "game",
