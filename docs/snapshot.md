@@ -8,10 +8,28 @@ recorder. Host parts, clocks, input queues, storage, cooperative threads,
 Worker state and GPU journals are restored over boot. Recovery was applied
 incrementally, preserving the shared checkout's existing host changes.
 
-Snapshot compression is optional. Hosts without native Node zstd support
-(including Node 20) write the container's existing raw codec, which all hosts
-can read. Reading a zstd-compressed snapshot requires a Node version with
-native zstd support; an older host reports that requirement explicitly.
+Snapshot compression is optional per chunk. Compression requests use native
+Node zstd when available, or portable zlib-wrapped DEFLATE on hosts without
+zstd (including maintained Node 20). Uncompressed chunks remain raw; META
+and DIGS remain raw in session saves. No caller selection change is needed.
+
+WASNAP container version 1 now defines codec tags `0` (raw), `1` (zstd), and
+`2` (zlib-wrapped DEFLATE, RFC 1950/1951; neither raw DEFLATE nor gzip).
+Lengths describe the original and stored bytes; chunk SHA-256 and the trailer
+digest retain their existing meaning. Decompression and exact length checks
+precede chunk hash verification. Restore fingerprints, host schema checks,
+per-part digests and non-hermetic refusal rules are unchanged.
+
+Updated readers accept legacy raw files on Node 20 and newer, and legacy
+zstd files on a host with native zstd support. Node 20 still explicitly
+refuses zstd input; this fallback does not transcode retained recordings.
+Readers predating codec `2` reject these new compressed chunks with
+`unknown codec 2`; update the reader or write all chunks with `compress: false`
+through the format API when legacy-reader compatibility is required. The CLI
+has no raw-output override. No existing codec tag is reinterpreted and the
+container framing/version is unchanged. The perf-gate metadata reader only
+reads the session's raw META chunk; engine-shell replay readers consume WARP,
+not WASNAP, so neither needs a new decompressor.
 
 The isolated replay helpers are available. For a genuine existing WARP,
 use its exact recorded module (including the snapshot run-depth wrapper):
