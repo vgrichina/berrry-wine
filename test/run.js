@@ -428,6 +428,11 @@ const TRACE_EIP_RANGE = getArg('trace-eip-range', null); // --trace-eip-range=LO
 const TRACE_EIP_FROM = parseInt(getArg('trace-eip-from', '0'), 10) || 0; // --trace-eip-from=BATCH: arm --trace-eip-range at that batch instead of 0 (trace one late window without paying for the whole boot)
 const TRACE_EIP_DETAIL = hasFlag('trace-eip-detail'); // --trace-eip-detail: include regs/flags/memory with --trace-eip-range
 const TRACE_EIP_STREAM = hasFlag('trace-eip-stream'); // --trace-eip-stream: write EIP lines immediately instead of buffering to the next batch boundary
+const TRACE_EIP_ENTRY = hasFlag('trace-eip-entry');
+const { createEntryObserver, setEntryRange } = require('../lib/eip-entry-observer');
+const entryActionSpec = getArg('trace-eip-entry-action', null);
+if (TRACE_EIP_ENTRY && (!TRACE_EIP_DETAIL || TRACE_EIP_RANGE === null)) throw new Error('--trace-eip-entry requires --trace-eip-detail and --trace-eip-range');
+const eipEntryObserver = TRACE_EIP_ENTRY ? createEntryObserver(entryActionSpec === null ? null : Number(entryActionSpec)) : null;
 const TRACE_EIP_DUMP = getArg('trace-eip-dump', null); // --trace-eip-dump=0xADDR:LEN[,..]: compact dump on each detailed EIP hit
 const experiments = require('./runner-experiments').createRunnerExperiments({ hasFlag, getArg,
   appPolicy: () => APP_ENTRY });
@@ -1716,15 +1721,16 @@ if (TRACE_ESP !== null) {
 let traceEipLo = 0, traceEipHi = 0, traceEipOn = false, traceEipArmed = false;
 const traceEipModuleRel = TRACE_EIP_RANGE && /\+/.test(TRACE_EIP_RANGE);
 function parseTraceEipRange(spec) {
-  if (!spec) return;
+  traceEipArmed = false;
+  if (!spec) { traceEipArmed = true; return; }
   const dash = spec.lastIndexOf('-');
   const loSpec = dash > 0 ? spec.slice(0, dash) : spec;
   const hiSpec = dash > 0 ? spec.slice(dash + 1) : '';
   traceEipLo = resolveAddr(loSpec) >>> 0;
   traceEipHi = hiSpec ? (resolveAddr(hiSpec) >>> 0) : 0;
-  // Resolution succeeded if either bound is non-zero, OR no module prefix at all
-  // (caller passed bare hex / empty for match-all).
-  if (!/\+/.test(spec) || traceEipLo !== 0 || traceEipHi !== 0) traceEipArmed = true;
+  // Every module-relative bound must resolve; a partially resolved range
+  // must not accidentally become open-ended or match-all.
+  if ((!/\+/.test(loSpec) || traceEipLo !== 0) && (!hiSpec || !/\+/.test(hiSpec) || traceEipHi !== 0)) traceEipArmed = true;
 }
 if (TRACE_EIP_RANGE !== null) {
   traceEipOn = true;
@@ -4158,6 +4164,10 @@ async function main() {
 
   if (traceEipOn) {
     h.log_eip = (eip) => {
+      if (eipEntryObserver) {
+        if (traceWindowOpen()) eipEntryObserver.capture('main', eip, instance && instance.exports, memory);
+        return;
+      }
       let line = `[EIP] ${hex(eip >>> 0)}`;
       if (TRACE_EIP_DETAIL && instance && instance.exports) {
         line += ` ${regs()}`;
@@ -6065,6 +6075,10 @@ async function main() {
     }
     if (traceEipOn) {
       wh.log_eip = (eip) => {
+        if (eipEntryObserver) {
+          if (traceWindowOpen()) eipEntryObserver.capture(`coop:${tid}`, eip, workerExports(), memory);
+          return;
+        }
         let line = `[EIP T${tid}] ${hex(eip >>> 0)}`;
         const e = workerExports();
         if (TRACE_EIP_DETAIL && e) {
@@ -6298,7 +6312,7 @@ async function main() {
     breakThreadFilter: breakThreadFilter,
     traceCallstack: TRACE_CALLSTACK,
     traceCallstackDepth: TRACE_CALLSTACK_DEPTH,
-    traceEipRange: (traceEipOn && traceEipArmed) ? { lo: traceEipLo, hi: traceEipHi } : null,
+    traceEipRange: null, // Arm below at the requested batch, then inherit via setWasmGlobalAll.
     countAddrs: countAddrs,
     faultUnmapped: FAULT_NULL_MODE,
     inheritedWasmGlobals,
@@ -11688,8 +11702,11 @@ async function main() {
     }
     // --trace-eip-range: arm only when resolution succeeded (skip at batch=0 if
     // module-relative range hasn't resolved yet — late LoadLibrary path re-arms).
-    if (traceEipOn && traceEipArmed && batch === TRACE_EIP_FROM && instance.exports.set_trace_eip_range) {
-      instance.exports.set_trace_eip_range(1, traceEipLo, traceEipHi);
+    if (traceEipOn && batch === TRACE_EIP_FROM) {
+      setEntryRange(instance.exports, threadManager, traceEipArmed && (TRACE_TO < 0 || batch <= TRACE_TO), traceEipLo, traceEipHi);
+    }
+    if (traceEipOn && TRACE_TO >= 0 && batch === TRACE_TO + 1) {
+      setEntryRange(instance.exports, threadManager, false, traceEipLo, traceEipHi);
     }
     // Hit counters: arm any slot whose address is known and not armed yet. A
     // module-relative slot stays unresolved until its DLL loads, so this cannot
@@ -12156,8 +12173,8 @@ async function main() {
             else if (traceAtAddr) instance.exports.set_bp(traceAtAddr);
           }
           armCounts();
-          if (traceEipOn && traceEipArmed && batch >= TRACE_EIP_FROM && instance.exports.set_trace_eip_range) {
-            instance.exports.set_trace_eip_range(1, traceEipLo, traceEipHi);
+          if (traceEipOn && batch >= TRACE_EIP_FROM) {
+            setEntryRange(instance.exports, threadManager, traceEipArmed && (TRACE_TO < 0 || batch <= TRACE_TO), traceEipLo, traceEipHi);
           }
         },
       });
@@ -12588,6 +12605,8 @@ if (VERBOSE) {
     }
   }
   traceGateBatch = -1; // back outside the loop: the exit summary is never windowed
+  if (traceEipOn) setEntryRange(instance.exports, threadManager, false, traceEipLo, traceEipHi);
+  if (eipEntryObserver) console.log('[eip-entry] ' + JSON.stringify(eipEntryObserver.snapshot()));
   snap.finish();
   const executionElapsedSeconds = Math.max(0, (performance.now() - executionStartedAt) / 1000);
   // A window whose stop is --max-batches (or past a crash/stop) is never

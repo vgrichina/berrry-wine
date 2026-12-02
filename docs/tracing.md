@@ -2,6 +2,44 @@
 
 Ad-hoc `console.log` / `DBG_*` env vars rot. Use the built-in flags first; extend them when they fall short.
 
+For synchronous copied entry arguments in the CLI cooperative runner, use
+`--trace-eip-range=LO-HI --trace-eip-detail --trace-eip-entry`
+and optionally `--trace-eip-entry-action=0xea8`. Use `LO=HI` for an exact
+resolved callable block entry; a single address leaves the upper bound open.
+This observes emulated guest calls for emulator compatibility diagnostics.
+It does not capture real-user input or invoke guest calls.
+
+The normal exit summary emits one `[eip-entry]` JSON object with at most four
+records **total**, across `main` and `coop:N`, plus `suppressed` for subsequent
+in-window callbacks. Each record copies EIP, ECX, ESP, the pointer at ESP+4,
+and at most 256 UTF-16 code units during that instance's `log_eip` import.
+`status` is `nul`, `truncated` (no NUL in those 256 units), or `read-error`;
+partial text/units and the error remain available. Optional action reads one
+DWORD at ECX+offset (offset 0..0xffff), with its own value/error. Each byte
+uses the instance's `guest_to_wasm`, rejecting null guest addresses, wrapping
+ranges, the unmapped sentinel and out-of-buffer translations. This validates
+mapped translation, not Win32 page protections or allocation/object identity.
+No broad memory dump is added. Copied-entry mode replaces the ordinary EIP
+lines for that run; `--trace-eip-stream` does not stream these records.
+
+`--trace-eip-from=B` arms main and existing/future cooperative instances at B;
+module-relative unresolved bounds stay disabled until LoadLibrary resolution.
+Rearms and `--trace-to=B` disarming propagate through
+`ThreadManager.setWasmGlobalAll`, and normal loop exit disarms all instances.
+The usual trace window also gates copies. The four-record cap is process-wide
+and does not reset on rearm. Existing EIP detail output is unchanged unless
+`--trace-eip-entry` is supplied. Real Workers (`--threads`), child processes,
+interior instructions, abnormal exits before the summary, and gameplay
+coverage are unqualified. Missing samples cannot establish zero execution,
+guest readiness, or an action's gameplay effect.
+
+`node test/test-eip-entry-observer.js` exercises the actual CLI callback and
+arm/rearm wiring with distinct instance banks, transient entries and same-batch
+text mutation, negative controls and inherited arm/disarm. Its optional
+`--real-wasm` control uses the built module and a tiny authored x86 CALL/RET
+fixture; run it under normal emulator slot locking and finite native
+supervision. It covers ordinary/interleaved cold/warm emission, not a game route.
+
 For the main CLI host, `--trace-api` records the return at `log_api_exit`,
 reading EAX before the caller resumes. When an entry has no `ret` metadata
 (including an unknown API name), the line is `=> 0x887600ff (raw EAX; ApiName)`.
