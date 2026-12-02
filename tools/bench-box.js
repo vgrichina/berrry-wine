@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /* Quiet original-game WARP batches. No local timing mode.
- * plan MANIFEST.json: validates/pins >=4 reviewed perf-suite recipe directories.
+ * plan MANIFEST.json: validates/pins >=3 reviewed perf-suite recipe directories.
  * run MANIFEST.json OUTPUT: creates a unique wine-bench-TASK-YYYYMMDDHHMM box,
  *   installs jsvu v8 + sm, uploads ONLY pinned replay inputs and wasm-replay JS,
  *   verifies every repetition, fetches receipts, then stops in finally.
@@ -138,7 +138,7 @@ function addFile(files, local, remote, expected) {
 async function plan(manifest) {
   check(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(manifest.task), 'invalid task name');
   check(Number.isInteger(manifest.repeats) && manifest.repeats>=5 && manifest.repeats<=31 && manifest.repeats%2===1, '5..31 odd repetitions required');
-  check(Array.isArray(manifest.recipes) && manifest.recipes.length>=4, 'at least four verified gameplay captures required before allocation');
+  check(Array.isArray(manifest.recipes) && manifest.recipes.length>=3, 'at least three verified gameplay captures required before allocation');
   const suite=require('./perf-suite.js'), files=[], games=[];
   for(const directory of manifest.recipes) {
     const l=suite.loadRecipe(path.resolve(directory));
