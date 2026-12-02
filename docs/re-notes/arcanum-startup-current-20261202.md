@@ -1,0 +1,45 @@
+# Arcanum demo: menu loop and retained Surface7 locks (2026-12-02)
+
+Task `ARCANUM-STARTUP-20261202`; evidence: `scratch/runs/20261202-arcanum-startup-current/`.
+This investigates original guest-game compatibility in the Windows 98 WebAssembly emulator. Guest disassembly, tracing and ordinary mouse input are used only to establish what the emulator must implement. No guest media/code was patched and no Wine reference was used.
+
+The black screen is reproducible after initialization has reached the menu loop. It is not evidence that the sampled art-name comparison or Miles timer is stuck. There is a concrete rendering blocker: the guest uses Surface7 `Lock(NULL)` followed by `Unlock(lpSurface)`. The emulator rejects that unlock with `0x80070057`, retains the lock, and subsequent source blits fail with `0x887601ae` (`DDERR_SURFACEBUSY`). Whether Windows accepts this guest's legacy unlock argument through a Surface7 interface still needs a real Windows reference. No compatibility exception or other speculative fix was made.
+
+## Exact execution
+
+Read together with `arcanum-demo.md`, `arcanum-current-gameplay-20261202.md` and `arcanum-heap-20261202.md`. All 37 local original-media paths matched the preceding task's SHA-256 manifest; no fetch was needed. Original EXE SHA-256: `7a08deec1e919ffcf2293df4ca218876e3ea84a93554ae49ddc764423057bad9`.
+
+The existing released `arcanum_demo.bigMemory` registry WIP selected 2 GiB; the foreign Caesar registry hunk and callback review were preserved. The exact executed module is retained as `tested.wasm`, SHA-256 `c343bec435d201d9c9864b593bfa3aba1a316bf5ccddc3b8080f96efdae68644`. It was copied from the existing build and run with `--no-build`; it was not rebuilt from the changing shared tree. `head.txt` records the launcher checkout (`965cbf6426e5de301ec2a8da47ee7be2ac66ec74`); `working.patch` and `new-source.patch` retain launch-time relevant host/source differences. The inherited module's earlier build provenance is in the heap task; checkout HEAD alone is not its build identity.
+
+Admission and independent finite supervision:
+
+```sh
+node scratch/usage-watch/emu-slots.cjs --slots=2 --wait-ms=1800000 -- node scratch/runs/20261202-arcanum-startup-current/launch.cjs
+```
+
+`command.json` and `supervision/receipt.json` contain the exact child arguments. The important flags are `--app=arcanum_demo --no-build --wasm=.../tested.wasm --batch-size=50000 --max-batches=42000 --max-seconds=1100 --control-stdin --frozen --no-close --trace-api --trace-api-paused --trace-api-dedup --trace-api-counts`. The child additionally had an independent 1160-second supervision deadline and 1180-second cleanup deadline. Limits are custody bounds, not performance samples.
+
+After boot, send `{"action":"step","n":16090}` on stdin, then replay `commands-1.ndjson` through `commands-7.ndjson` in order. Counter arming/evaluations only inspect guest execution and emulator diagnostics; they do not modify guest code or media. The ordinary input is `relmousemove:0:-117` at 16211, then `relmousemove:0:20` at 16232. Batch numbers describe this exact configuration, not a general gameplay recipe. Quit with `{"action":"quit"}`. The launcher writes evidence and therefore must use a fresh owned output directory for another execution.
+
+## Bounded progress evidence
+
+* Batch 16090→16091: a 900-call interval (`output-18.txt`, endpoints 684791..685690) shows completed DirectInput reads, timer dispatch, mutex activity and repeated successful `IsLost`. The retained response has a tool truncation notice, so this is not a complete call census. No asset open/read appears in its retained portion. The separate guest counters below establish progress without relying on the omitted lines.
+* Batch 16091→16111: art-cache lookup entry `0x50f270` executes 3,263 times, its non-cache-hit continuation `0x50f314` executes 3,262 times; menu input helper `0x51f8d9` executes 1,631 times. Cache count stays 219. The sampled filename comparison is revisited, rather than established as an infinite compare.
+* Batch 16111→16211: 8,096 menu-loop iterations at `0x540214`/`0x54027c`; redraw helper `0x5116a0` executes 16,192 times. Dirty-head `0x5f59e4` is zero, dirty branch `0x5116dc` and EndScene helper `0x513920` have zero visits. Initialized flag `0x5f59dc=1`, menu-active `0x610e6c=1`, menu index `0x610ecc=2`. This is a running menu path, not demonstrated ongoing asset/audio initialization.
+* Ordinary mouse movement followed by 20 batches makes the dirty branch and EndScene execute three times and the `0x513bcc` BltFast branch 16 times. Renderer write sequence changes 38→44. Input therefore reaches guest redraw work, but usable menu/gameplay input is not established.
+* The next one-batch traced mouse redraw (`output-25.txt`, batch 16232→16233) contains successful whole locks and failed unlocks. At guest return `0x51949b`, `Lock(0x082221a0,NULL,0x08bf272c,0x801,NULL)` returns zero. At return `0x5194d5`, `Unlock(0x082221a0,0x4b580004)` returns `0x80070057`. `BltFast` from `0x082221a0` and `0x08222100` returns `0x887601ae`; a blit from unlocked `0x082220f8` returns zero. Original guest disassembly `lock-unlock-disassembly.txt` shows the 124-byte descriptor and passing its returned pixel pointer to vtable slot 32.
+* Live passive census (`output-26.txt`) compares each object's vtable with the restored interface registry: all four sampled wrappers are Surface7, not Surface1. Source slot 52 retains 211 whole-lock records with pixel pointer `0x4b580004`; source slot 32 retains six whole-lock records. Traversal was bounded at 4,096 and completed for both. The primary and slot 31 have zero records. Region bases used by this diagnostic are specific to the retained module and inherited generated region map; do not copy them into another build.
+
+Selected screenshots `b16091.png` and `b16231-mouse.png` were personally viewed and are entirely black. A passive pixel census (`output-24.txt`) finds zero nonblack RGB pixels in the main canvas, renderer surface, window back canvas and DirectX frame canvas. It is not merely an unpainted outer composition canvas in this observation. Producer counters report 260 D3DIM draws, zero presents. The JS bridge reports one kick/two layout records, zero presents; 260 producer draws must not be described as 260 executed/displayed frames. Full exit counters are in `output-27-close.txt`.
+
+Large responses including `output-16.txt` and `output-18.txt` were truncated by tool output limits. The decisive short redraw API window 25, counter samples, live lock census and normal closure are retained without a truncation notice. This is bounded evidence, not a claim to have retained every boot call. `analysis.json` counts only parsed completed raw-HRESULT pairs (it omits pretty-printed TRUE/FALSE returns and any omitted text).
+
+## Remaining task: Windows unlock compatibility
+
+Exact blocker task `ARCANUM-SURFACE7-UNLOCK-REFERENCE`: on real Windows 98 with DirectX7, create/query an `IDirectDrawSurface7` offscreen surface matching this demo (800×600, 16 bpp), call `Lock(NULL,&DDSURFACEDESC2,0x801,NULL)`, then `Unlock(desc.lpSurface)`, and record both HRESULTs and whether a subsequent source `BltFast` succeeds. Also test the documented `Unlock(NULL)` control, with independent freshly locked surfaces. Record OS/DirectX version, interface IID, dimensions/pixel format/caps, exact arguments and returned pointer; an original-demo API trace at guest helpers `0x519470`/`0x5194c0` would be stronger still. Do not use Wine as the reference. This request was sent to the owner; no reference result was available during this task.
+
+The [Microsoft Surface7 Unlock contract](https://learn.microsoft.com/en-us/windows/win32/api/ddraw/nf-ddraw-idirectdrawsurface7-unlock) describes the corresponding RECT argument, with NULL for a whole-surface lock. The [legacy Surface Unlock contract](https://learn.microsoft.com/en-us/previous-versions/ms785098(v=vs.85)) uses the pixel pointer. The [Lock contract](https://learn.microsoft.com/en-us/windows/win32/api/ddraw/nf-ddraw-idirectdrawsurface7-lock) permits source-lock blit failures. The implementation's `dx_surface_unlock_pair` in `src/09a8-handlers-directx.wat` distinguishes these interface contracts; its nonmatching unlock retains records. A real Windows result is needed before changing that behavior. Even successful unlock compatibility would require retesting actual original rendering and input; this task does not prove it is the only defect.
+
+No source or registry changes, no gameplay snapshot, no WARP, no Node replay correctness capsule and no CPU/performance claims. `scratch/perf-suite/arcanum_demo/startup-current-20261202.json` is a new preparation entry only; the existing recipe is preserved. No benchmark box was created (box ID/state/expiry/stop receipt all null).
+
+The original exited normally, native PID 607570, exit 0, `leaked:false`; the two slots were released at 08:36:11Z. All later work is evidence preparation only; no closed endpoint was contacted. Foreign WIP was preserved. See final `result.json` for publication and artifact identities.
