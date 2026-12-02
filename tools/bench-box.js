@@ -135,6 +135,67 @@ function addFile(files, local, remote, expected) {
   check(/\.(wasm|wasnap|warp)(\.s[1-9]\d*)?$/.test(local) || local.startsWith(path.join(ROOT,'tools','wasm-replay')), 'non replay input rejected');
   files.push({local:fs.realpathSync(local),remote,sha256:expected});
 }
+function globalProof(loaded) {
+  const S=require('./wasm-replay/wasm-sigs.js'),L=require('./wasm-replay/log-format.js');
+  const r=loaded.recipe,base=loaded.captureDirectory||loaded.directory;
+  check(!loaded.qualification,'all-global endpoints require original module');
+  const e=json(loaded.artifacts.evidence),matches=e.logs.filter(x=>/(?:^|\/)(?:boundary-globals|window\.warp\.globals)\.jsonl$/.test(x.path));
+  check(matches.length===1,'unique pinned raw global endpoints required');
+  const entry=matches[0],file=fs.realpathSync(path.resolve(base,entry.path));
+  check(file.startsWith(fs.realpathSync(base)+path.sep) && sha(fs.readFileSync(file))===entry.sha256,'raw global endpoint identity mismatch');
+  const raw=fs.readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line));
+  const globals=S.parse(fs.readFileSync(loaded.artifacts.wasm)).globals.filter(g=>g.mutable);
+  check(globals.length>0 && raw.length===2,'both all-global endpoints required');
+  const boundaries=raw.map((b,k)=>{
+    check(b.batch===(k?r.work.endBatch:r.work.startBatch),'raw global batch mismatch');
+    const rows=b.rows||b.instances;
+    check(Array.isArray(rows) && rows.length===e.replayWindow?.counts?.insts,'raw global instance mismatch');
+    return {batch:b.batch,instances:rows.map((row,i)=>{
+      check(row.instance===i,'raw global instance order mismatch');
+      const words=[];
+      if(Array.isArray(row.globals)) {
+        check(row.globals.length===globals.length,'raw global count mismatch');
+        globals.forEach((g,j)=>{
+          const v=row.globals[j];check(v.name==='__wrg'+g.index && Array.isArray(v.words) && v.words.length===S.words(g.type) && v.words.every(n=>Number.isInteger(n)&&n>=-0x80000000&&n<=0x7fffffff),'raw global words mismatch');
+          words.push(g.index,g.type,...v.words);
+        });
+      } else {
+        check(row.globals && Object.keys(row.globals).length===globals.length,'raw global count mismatch');
+        globals.forEach(g=>{
+          const name='__wrg'+g.index;check(Object.hasOwn(row.globals,name),'missing raw global');
+          let v=row.globals[name];if(g.type===0x7e){check(v&&typeof v.bigint==='string','raw i64 global required');v=BigInt(v.bigint);check(BigInt.asIntN(64,v)===v,'raw i64 global out of range');}else {
+            check(typeof v==='number' && Number.isFinite(v),'raw numeric global required');
+            if(g.type===0x7f)check(Number.isInteger(v)&&v>=-0x80000000&&v<=0x7fffffff,'raw i32 global out of range');
+          }
+          words.push(g.index,g.type,...L.valueWords(g.type,v));
+        });
+      }
+      return L.hashWords(words,0,words.length);
+    })};
+  });
+  return {sourceSha256:entry.sha256,globalsPerInstance:globals.length,boundaries};
+}
+// Serialized into each engine shell. Read every mutable global in every
+// actual instance at BOTH MARK endpoints; never write a guest/global value.
+function globalObserver(proof,globals,instances,hashWords,valueWords) {
+  const observed=[];
+  return {
+    mark(kind,batch) {
+      const expected=proof.boundaries.find(b=>b.batch===batch);if(!expected)return;
+      if(kind!==1 || globals.length!==proof.globalsPerInstance || instances.length!==expected.instances.length || observed.some(b=>b.batch===batch))throw Error('all-global endpoint shape mismatch');
+      const actual={batch,instances:instances.map(instance=>{
+        const words=[];for(const g of globals)words.push(g.index,g.type,...valueWords(g.type,instance.exports['__wrg'+g.index].value));
+        return hashWords(words,0,words.length);
+      })};
+      if(JSON.stringify(actual)!==JSON.stringify(expected))throw Error('all-global endpoint mismatch');
+      observed.push(actual);
+    },
+    finish() {
+      if(JSON.stringify(observed)!==JSON.stringify(proof.boundaries))throw Error('both all-global endpoints not observed');
+      return {sourceSha256:proof.sourceSha256,globalsPerInstance:proof.globalsPerInstance,boundaries:observed};
+    }
+  };
+}
 async function plan(manifest) {
   check(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(manifest.task), 'invalid task name');
   check(Number.isInteger(manifest.repeats) && manifest.repeats>=5 && manifest.repeats<=31 && manifest.repeats%2===1, '5..31 odd repetitions required');
@@ -144,6 +205,7 @@ async function plan(manifest) {
     const l=suite.loadRecipe(path.resolve(directory));
     const e=suite.projectCapture(l), r=l.recipe, w=e.expected;
     const captureDirectory=l.captureDirectory||l.directory;
+    if(manifest.requireAllGlobals===true)w.globalBoundaries=globalProof(l);
     if(l.qualification) addFile(files,l.qualification.sourceWasm,'/home/user/bench/'+r.app+'/recording-module.wasm',l.qualification.sourceWasmSha256);
     check(w && Array.isArray(w.hash) && w.hash.length===2 && w.hash.every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff), r.app+': missing full replay hash');
     check(w.firstMark===r.work.startBatch && w.lastMark===r.work.endBatch && w.runCalls===r.work.replayCalls, r.app+': replay call/mark mismatch');
@@ -180,13 +242,19 @@ function validateReplay(row, expected) {
   for(const k of ['firstMark','lastMark','runCalls']) check(row[k]===expected[k],'replay '+k+' mismatch');
   check(row.marks===expected.lastMark-expected.firstMark+1 && row.flushed===false && Array.isArray(row.settings) && row.settings.length===0 && Object.keys(row.looseMismatches||{}).length===0,'changed replay rejected');
   check(Object.keys(row.counts||{}).length===Object.keys(expected.counts).length && Object.keys(expected.counts).every(k=>row.counts[k]===expected.counts[k]),'exact replay counts mismatch');
+  if(expected.globalBoundaries)check(require('node:util').isDeepStrictEqual(row.globalBoundaries,expected.globalBoundaries),'all-global endpoint receipt mismatch');
   return row;
 }
 function shellSource(game,engine) {
   const dir='/home/user/bench/'+game.app;
+  const proof=game.expected?.globalBoundaries;
+  const observer=proof?`var __native=WebAssembly.Instance,__instances=[],__globals=WasmSigs.parse(__wasm).globals.filter(function(g){return g.mutable;});
+WebAssembly.Instance=new Proxy(__native,{construct:function(t,args){var i=Reflect.construct(t,args,t);__instances.push(i);return i;}});
+var __observer=(${globalObserver.toString()})(${JSON.stringify(proof)},__globals,__instances,WarpLog.hashWords,WarpLog.valueWords);` : '';
   return `var __read=${engine==='v8'?'function(p){return new Uint8Array(readbuffer(p));}':"function(p){return os.file.readFile(p,'binary');}"};\n`+
     `var __base=${JSON.stringify(dir)};function __words(p){var b=__read(p);return new Uint32Array(b.buffer,b.byteOffset,b.byteLength>>>2);}\n`+
-    `var __r=WarpReplay.run({wasm:__read(__base+'/module.wasm'),log:__words(__base+'/window.warp'),segment:function(n){return __words(WarpLog.segmentPath(__base+'/window.warp',n));},now:function(){return performance.now();},logWasm:${game.qualification?"__read(__base+'/recording-module.wasm')":'null'},hash:'full'});print('WARP-RESULT '+JSON.stringify(__r));`;
+    `var __wasm=__read(__base+'/module.wasm');${observer}\n`+
+    `var __r;try{__r=WarpReplay.run({wasm:__wasm,log:__words(__base+'/window.warp'),segment:function(n){return __words(WarpLog.segmentPath(__base+'/window.warp',n));},now:function(){return performance.now();},logWasm:${game.qualification?"__read(__base+'/recording-module.wasm')":'null'},hash:'full'${proof?',onMark:__observer.mark':''}});${proof?'__r.globalBoundaries=__observer.finish();':''}}finally{${proof?'WebAssembly.Instance=__native;':''}}print('WARP-RESULT '+JSON.stringify(__r));`;
 }
 // These functions are also serialized into remote orchestration commands.
 // /proc custody follows the native-supervise process-group/polling model,
@@ -312,6 +380,7 @@ async function stopOwned(boat,lease,out){
 }
 function assembleRecord(game,engine,sample,environment,runnerSha256,logs){
   const perf=require('./perf-suite.js'),loaded=perf.loadRecipe(game.directory),r=loaded.recipe,projection=perf.projectCapture(loaded);
+  if(game.expected.globalBoundaries)projection.expected.globalBoundaries=globalProof(loaded);
   check(loaded.recipeSha256===game.recipeSha256,'capture changed after planning');
   check(require('node:util').isDeepStrictEqual(game.qualification,loaded.qualification?.artifact),'qualification changed after planning');
   check(require('node:util').isDeepStrictEqual(game.work,r.work) && require('node:util').isDeepStrictEqual(game.expected,projection.expected),'planned work changed');
@@ -500,5 +569,5 @@ async function cleanupExisting(out,{boat=api(),lock=LOCK,registry=REGISTRY}={}){
     check(lease.deletedAt||lease.stopReceipt,'owned box stop not verified');
   },lock);
 }
-module.exports={owned,capacity,withLock,Boat,plan,validateReplay,acceptSample,median,nativeIdentity,nativeReplay,environmentCommand,remoteReplay,retainSample,progressRows,cleanup,cleanupExisting,fetchResults,run,watchdog,summarize,NAME,CAP};
+module.exports={globalProof,globalObserver,shellSource,owned,capacity,withLock,Boat,plan,validateReplay,acceptSample,median,nativeIdentity,nativeReplay,environmentCommand,remoteReplay,retainSample,progressRows,cleanup,cleanupExisting,fetchResults,run,watchdog,summarize,NAME,CAP};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
