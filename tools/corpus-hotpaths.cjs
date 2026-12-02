@@ -139,17 +139,26 @@ function validateReceipt(r, g, engine, plan) {
     c.pid === r.enginePid && c.executableSha256 === r.executableSha256 &&
     c.startToken === r.custody[0].startToken && c.descendants?.length === 0), 'profile engine identity mismatch');
 }
-function rankShared(reports) {
+function sharedPopulation(reports) {
   const games = reports.filter(r => r.engine === 'v8' && r.mappingSupported).sort((a, b) => compare(a.app, b.app));
+  const period = games.reduce((n, g) => {
+    check(int(g.period, true) && int(n + g.period, true), 'invalid shared CPU denominator');
+    return n + g.period;
+  }, 0);
+  return { games, period };
+}
+function rankShared(reports) {
+  const { games, period: wholePeriod } = sharedPopulation(reports);
   const names = new Set(games.flatMap(r => r.rows.filter(f => f.category === 'wasm').map(f => f.name)));
   return [...names].map(name => {
     const perGame = games.map(g => {
       const r = g.rows.find(f => f.category === 'wasm' && f.name === name);
-      return { app: g.app, share: r?.share || 0, observed: r?.observed || 0, repetitions: g.profiles.length };
+      return { app: g.app, period: r?.period || 0, share: r?.share || 0, observed: r?.observed || 0, repetitions: g.profiles.length };
     });
     const affected = perGame.filter(g => g.observed >= Math.ceil(g.repetitions * 0.8));
-    return { name, perGame, affected, mean: perGame.reduce((n, g) => n + g.share, 0) / games.length };
-  }).filter(r => r.affected.length >= 2).sort((a, b) => b.mean - a.mean || compare(a.name, b.name)).slice(0, 15);
+    const period = perGame.reduce((n, g) => n + g.period, 0);
+    return { name, perGame, affected, period, wholePeriod, score: period / wholePeriod };
+  }).filter(r => r.affected.length >= 2).sort((a, b) => b.score - a.score || compare(a.name, b.name)).slice(0, 15);
 }
 // Explicit local descriptor: no fetching, extraction, retention or trial admission.
 // Logical paths are manifest-relative; member names are exact opaque archive IDs.
@@ -429,10 +438,13 @@ function render(d, command) {
     [code(r.app), r.engine, r.samples, r.period, ...categories.map(c => pct(r.rows.filter(f => f.category === c).reduce((n, f) => n + f.share, 0)))]));
   line('SpiderMonkey function attribution is UNSUPPORTED in captures without usable Wasm mappings; its UNKNOWN samples remain in the denominator. Zero named samples, rounded 0.00%, or no observed leaf do not prove zero work. V8 names and frequencies never substitute for SpiderMonkey CPU shares.\n');
   line('## Top shared V8 candidates\n');
-  line('Score = arithmetic mean of per-game shares over ALL supplied, function-mapped V8 games with equal game weight, including unobserved leaves as sample-zero. This is not pooled-sample weighting, whole-suite averaging or absolute CPU saved. Eligibility requires observations in at least 80% of repetitions in at least two games (' + Math.ceil(d.repeats * 0.8) + '/' + d.repeats + ' here). “Games affected” means that sampling criterion, not a proven benefit. Ranking uses unrounded values, ties by exact name.\n');
-  const games = d.reports.filter(r => r.engine === 'v8' && r.mappingSupported).map(r => r.app);
-  table(['Function [index]', 'Equal-game mean', ...games, 'Games affected (robustly observed)', 'Concrete candidate'], d.candidates.map(c =>
-    [code(c.name) + ' [' + d.names.get(c.name) + ']', pct(c.mean), ...games.map(app => pct(c.perGame.find(g => g.app === app).share)),
+  line('Score = sum of actual leaf CPU periods / sum of eligible whole CPU periods, pooled over every supplied function-mapped V8 report and all its captures. Whole periods retain UNKNOWN, native/JS residual, JIT, GC and replay-host work; unobserved leaves contribute zero numerator. The denominator includes eligible games even when a leaf fails persistence there. This is a conditional mapped-V8 score, not whole-suite coverage or absolute CPU saved. Eligibility requires observations in at least 80% of repetitions in at least two games (' + Math.ceil(d.repeats * 0.8) + '/' + d.repeats + ' here). “Games affected” means that sampling criterion, not a proven benefit. Ranking uses unrounded values, ties by exact name.\n');
+  const population = sharedPopulation(d.reports), games = population.games.map(r => r.app);
+  line('Eligible shared-score population: ' + games.length + ' mapped V8 reports; ' + population.games.reduce((n, r) => n + r.profiles.length, 0) + ' captures; ' + population.period + ' whole period ns. Apps: ' + (games.map(code).join(', ') || 'none') + '. All SpiderMonkey reports and unsupported V8 reports are excluded from this score; their whole periods and UNKNOWN remain disclosed above. Unprofiled suite entries have missing coverage and no invented denominator.\n');
+  const unsupported = d.reports.filter(r => r.engine === 'v8' && !r.mappingSupported);
+  line('Unsupported V8 reports excluded from the shared denominator: ' + (unsupported.map(r => code(r.app) + ' (' + r.period + ' whole period ns)').join(', ') || 'none') + '.\n');
+  table(['Function [index]', 'Pooled CPU share', 'Leaf / eligible whole period ns', ...games.map(app => app + ' CPU share'), 'Games affected (robustly observed)', 'Concrete candidate'], d.candidates.map(c =>
+    [code(c.name) + ' [' + d.names.get(c.name) + ']', pct(c.score), c.period + ' / ' + c.wholePeriod, ...games.map(app => pct(c.perGame.find(g => g.app === app).share)),
       c.affected.map(g => g.app + ' (' + g.observed + '/' + g.repetitions + ')').join(', '), direction(c.name)]));
   line('Only ' + d.candidates.length + ' eligible candidates are shown (maximum 15). These are investigation hypotheses, not validated speedups. `$uop_fast` is an enclosing function; its CPU cannot be divided among internal operation IDs using visit counts. Every future optimization requires isolated fixed-work A/B measurements and native disassembly on both engines under [the perf method](../perf-method.md).\n');
   line('## Per-game leading V8 leaves\n');

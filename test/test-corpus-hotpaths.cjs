@@ -38,7 +38,7 @@ function fixture(t) {
     for (const engine of ['v8', 'sm']) {
       const label = app + '-' + engine + '-sampled-0', enginePid = 100 + reports.length;
       // Alpha has two samples with differing periods: 25% Wasm, 75% UNKNOWN.
-      // Beta has 100 samples: 90% Wasm. Equal game mean must be 57.5%.
+      // Beta has 100 samples: 90% Wasm. Pooled share must be 100/140.
       const wasm = engine === 'v8' ? (app === 'alpha' ? [10] : Array(90).fill(1)) : [];
       const unknown = engine === 'sm' ? [30] : app === 'alpha' ? [30] : Array(10).fill(1);
       const rows = [];
@@ -82,10 +82,12 @@ test('period normalization retains UNKNOWN and uses periods rather than sample c
   assert.throws(() => C.normalize([{ ...rows[0], share: 1 }, rows[1]], 4, 40), /share/);
   assert.throws(() => C.normalize([{ ...rows[0], share: 0.5 }, { ...rows[0], share: 0.5 }], 2, 60), /duplicate/);
 });
-test('raw native profiles, equal-game weighting, unsupported SM and missing suite coverage', t => {
+test('raw native profiles, pooled periods, unsupported SM and missing suite coverage', t => {
   const f = fixture(t), d = C.load(f.options), report = C.render(d, 'COMMAND');
   assert.equal(d.candidates.length, 1);
-  assert.equal(d.candidates[0].mean, (0.25 + 0.9) / 2);
+  assert.equal(d.candidates[0].score, 100 / 140);
+  assert.equal(d.candidates[0].period, 100);
+  assert.equal(d.candidates[0].wholePeriod, 140);
   assert.equal(d.candidates[0].affected.length, 2);
   assert.equal(d.reports.filter(r => r.engine === 'sm').every(r => !r.mappingSupported && r.rows[0].share === 1), true);
   assert.equal(d.suite.length, 4);
@@ -93,16 +95,79 @@ test('raw native profiles, equal-game weighting, unsupported SM and missing suit
   assert.match(report, /`missing` \| missing recipe/);
   assert.match(report, /`prepared` \| game-preparation.*missing/);
   assert.match(report, /UNKNOWN/);
-  assert.match(report, /57.50%/);
+  assert.match(report, /71.43%/);
+  assert.match(report, /2 mapped V8 reports; 2 captures; 140 whole period ns/);
+  assert.match(report, /All SpiderMonkey reports and unsupported V8 reports are excluded/);
   assert.match(report, /All supplied frequency dimensions are missing/);
 });
-test('equal-game mean includes unobserved leaves as sample-zero, excludes unsupported engines', () => {
+test('pooled score includes unobserved leaves as zero and excludes unsupported engines', () => {
   const report = (app, share, observed) => ({ app, engine: 'v8', mappingSupported: true,
-    profiles: Array(5).fill({}), rows: observed ? [{ name: '$f', category: 'wasm', share, observed }] : [] });
+    period: 500, profiles: Array(5).fill({}), rows: observed ? [{ name: '$f', category: 'wasm', period: share * 500, share, observed }] : [] });
   const r = C.rankShared([report('a', 0.6, 5), report('b', 0.3, 4), report('c', 0, 0),
     { ...report('d', 1, 5), mappingSupported: false }, { ...report('a', 1, 5), engine: 'sm' }]);
-  assert.equal(r.length, 1); assert.ok(Math.abs(r[0].mean - 0.3) < 1e-12); assert.equal(r[0].perGame.length, 3);
+  assert.equal(r.length, 1); assert.equal(r[0].score, 0.3); assert.equal(r[0].wholePeriod, 1500);
+  assert.equal(r[0].perGame.length, 3); assert.equal(r[0].perGame[2].period, 0);
   assert.equal(C.rankShared([report('a', 0.6, 5), report('b', 0.3, 3)]).length, 0);
+});
+
+// Authored periods, not measurements. Five captures per game with equal sample
+// counts expose the priority reversal hidden by equal-game averaging.
+function pooledReports() {
+  return [['short', 8, 1, 1], ['long', 10, 70, 20]].map(([app, f, g, unknown]) => {
+    const whole = f + g + unknown;
+    const rows = [['$f', 'wasm', f], ['$g', 'wasm', g], ['[unknown]', 'unattributed', unknown]]
+      .map(([name, category, period]) => ({ name, category, period, samples: 1 }));
+    return { app, engine: 'v8', mappingSupported: true, period: whole * 5, samples: 15,
+      profiles: Array.from({ length: 5 }, () => ({ period: whole, samples: 3, rows })),
+      rows: C.normalize(rows.map(r => ({ ...r, period: r.period * 5, samples: 5 })), 15, whole * 5)
+        .map(r => ({ ...r, observed: 5 })) };
+  });
+}
+test('unequal whole periods rank g71/110 above f18/110 across five captures', () => {
+  const reports = pooledReports(), candidates = C.rankShared(reports);
+  assert.deepEqual(candidates.map(c => c.name), ['$g', '$f']);
+  assert.deepEqual(candidates.map(c => c.score), [71 / 110, 18 / 110]);
+  assert.deepEqual(candidates.map(c => [c.period, c.wholePeriod]), [[355, 550], [90, 550]]);
+  assert.ok((0.8 + 0.1) / 2 > (0.1 + 0.7) / 2, 'old equal-game priority is reversed');
+  assert.equal(reports.reduce((n, r) => n + r.rows.find(f => f.category === 'unattributed').period, 0), 105);
+  assert.deepEqual(C.rankShared([...reports].reverse()), candidates);
+  assert.deepEqual(C.rankShared(reports.map(r => ({ ...r, samples: 15000,
+    rows: r.rows.map(f => ({ ...f, samples: f.samples * 1000 })) }))), candidates);
+  const d = { suite: reports.map(r => ({ app: r.app, kind: 'game-measurement' })), reports, candidates,
+    frequencies: [], repeats: 5, strictTrials: 60, names: new Map([['$f', 0], ['$g', 1]]),
+    binding: {}, refs: [] };
+  const rendered = C.render(d, 'SYNTHETIC');
+  assert.match(rendered, /2 mapped V8 reports; 10 captures; 550 whole period ns/);
+  assert.match(rendered, /64.55% \| 355 \/ 550/);
+  assert.match(rendered, /16.36% \| 90 \/ 550/);
+  assert.doesNotMatch(rendered, /Equal-game mean|Score = arithmetic mean/);
+});
+test('persistence gates candidates without changing the common denominator; ties use exact name', () => {
+  const reports = pooledReports();
+  reports[0].rows.find(r => r.name === '$f').observed = 3;
+  assert.deepEqual(C.rankShared(reports).map(c => c.name), ['$g']);
+  reports[0].rows.find(r => r.name === '$f').observed = 4;
+  assert.equal(C.rankShared(reports).length, 2);
+  reports[0].rows.find(r => r.name === '$g').period = 8 * 5;
+  reports[1].rows.find(r => r.name === '$g').period = 10 * 5;
+  assert.deepEqual(C.rankShared(reports).map(c => c.name), ['$f', '$g']);
+  assert.deepEqual(C.rankShared([]), []);
+});
+test('unsupported V8 whole UNKNOWN is disclosed but never silently pooled', t => {
+  const f = fixture(t);
+  change(f, 'analysis.json', a => {
+    const r = a.reports[0], row = { name: '[unknown]', category: 'unattributed', samples: 2, period: 40 };
+    r.rows = [row]; r.profiles[0].rows = [row];
+  });
+  f.seal('profiles/alpha-v8-sampled-0/samples.txt', [10, 30].map(n =>
+    `engine 100/100 1.500000: ${n} cpu-clock:u: aabb [unknown] (jit)`).join('\n') + '\n');
+  f.manifest();
+  const d = C.load(f.options), rendered = C.render(d, 'SYNTHETIC');
+  assert.equal(d.reports.find(r => r.app === 'alpha' && r.engine === 'v8').rows[0].share, 1);
+  assert.equal(d.candidates.length, 0, 'only one mapped game cannot pass persistence');
+  assert.match(rendered, /1 mapped V8 reports; 1 captures; 100 whole period ns/);
+  assert.match(rendered, /Unsupported V8 reports excluded from the shared denominator: `alpha` \(40 whole period ns\)/);
+  assert.match(rendered, /Unprofiled suite entries have missing coverage and no invented denominator/);
 });
 test('rejects analysis and raw evidence hash tampering', t => {
   const f = fixture(t); fs.appendFileSync(f.options.analysis, ' ');
@@ -123,6 +188,7 @@ for (const [label, file, mutate, pattern] of [
   ['missing engine', 'analysis.json', a => { a.reports.pop(); }, /missing game\/engine/],
   ['duplicate engine', 'analysis.json', a => { a.reports.push(a.reports[0]); }, /duplicate game\/engine/],
   ['duplicate plan', 'plan.json', a => { a.games.push(a.games[0]); }, /duplicate planned game/],
+  ['duplicate capture label', 'analysis.json', a => { a.reports[1].profiles[0].label = a.reports[0].profiles[0].label; }, /duplicate profile label/],
   ['unknown game', 'analysis.json', a => { a.reports[0].app = 'unknown'; }, /unknown report/],
   ['module mismatch', 'profiles/alpha-v8-sampled-0/receipt.json', a => { a.moduleSha256 = h; }, /provenance mismatch/],
   ['non-full hash', 'profiles/alpha-v8-sampled-0/receipt.json', a => { a.replay.hashMode = 'quick'; }, /non-strict/],
@@ -135,6 +201,12 @@ for (const [label, file, mutate, pattern] of [
   ['changed measured recipe', 'plan.json', a => { a.games[0].recipeSha256 = h; }, /measured suite recipe/]
 ]) test('rejects ' + label, t => {
   const f = fixture(t); change(f, file, mutate); assert.throws(() => C.load(f.options), pattern);
+});
+test('rejects the same PID and boundary observation under a different capture label', t => {
+  const f = fixture(t), p = 'profiles/alpha-sm-sampled-0/receipt.json';
+  change(f, p, r => { r.enginePid = 100; r.custody.forEach(c => { c.pid = 100; }); });
+  change(f, 'analysis.json', a => { a.reports[1].profiles[0].enginePid = 100; });
+  assert.throws(() => C.load(f.options), /duplicate profile observation/);
 });
 test('rejects missing measured recipe and duplicate/app-mismatched suite games', t => {
   const f = fixture(t); fs.unlinkSync(path.join(f.dir, 'suite/alpha/recipe.json'));
