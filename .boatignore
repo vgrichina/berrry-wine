@@ -1,0 +1,19 @@
+# boat.dev snapshot exclusions. Boat reads THIS file, never .gitignore, and it
+# wins over the legacy .oneignore/.boxignore. Same syntax as .gitignore.
+# Policy: ops/README.md "Storage tiers". List only what is cheap to rebuild or
+# re-download: everything else here (scratch/, screenshots, messageboard.txt,
+# .env, test/binaries/SOURCES.md is in git) survives a stop and resume.
+#
+# 2026-12-01 a stray .oneignore (scratch/, *.png, *.wav, binaries) made a
+# billing stop drop scratch/runs, scratch/usage-watch, the Telegram token and
+# every tracked screenshot; those were never in any snapshot.
+
+# Rebuilt by `bash tools/build.sh`
+build/
+# Re-fetched on demand per game; SOURCES.md files are tracked in git
+test/binaries/
+# Regenerated test output and logs
+test/output/
+*-opcodes.log
+apps/*.log
+.cache/
