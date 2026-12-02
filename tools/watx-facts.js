@@ -38,8 +38,32 @@ const DEFAULT_PATH = path.join(ROOT, 'build', 'watx-facts.json');
 const SCHEMA = 'watx-facts';
 const VERSION = 1;
 const COMPILER_FILES = ['compiler-parser.js', 'compiler-stages.js', 'compiler-codegen.js', 'compiler.js'];
+// The byte-producing build path, including the code selecting compile/stamp
+// configuration. Keep separate from the historical declaration-cache compiler
+// fingerprint: legacy facts may still serve that cache, never strict preflight.
+// The compat overlay is included conservatively: the driver prepares both
+// artifacts together. Output paths, names/reuse opt-ins and build gates do not
+// otherwise change the canonical tail-call bytes.
+const BUILD_FILES = Object.freeze([
+  'tools/build-compile-wat.js',
+  'tools/watx-closure.js',
+  'tools/protected-writer-entries.js',
+  'tools/watx.js',
+  'tools/region-layout-hash.js',
+  'lib/dispatch-trampoline.js',
+  'tools/watx-facts.js',
+]);
 
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+
+function buildFingerprint(root = ROOT) {
+  const h = crypto.createHash('sha256').update('wine-build-provenance-v1\0');
+  for (const file of BUILD_FILES) {
+    h.update(file + '\0');
+    h.update(sha256(fs.readFileSync(path.join(root, file))) + '\0');
+  }
+  return { version: 1, sha256: h.digest('hex') };
+}
 
 function compilerFingerprint(root = ROOT) {
   const h = crypto.createHash('sha256');
@@ -73,6 +97,7 @@ function buildFactsDocument(compilerFacts, closure, shake) {
     canonical: !shake,
     regionShake: shake ? shake.value : null,
     compiler: compilerFingerprint(),
+    build: buildFingerprint(),
     inputs,
     module: compilerFacts,
   };
@@ -101,6 +126,14 @@ function loadFacts(options = {}) {
   let now;
   try {
     if (doc.compiler !== compilerFingerprint(root)) return { facts: null, reason: 'compiler sources changed since the facts were written' };
+    // Absent ONLY is the explicit legacy declaration-cache policy. A present
+    // but stale/invalid build identity must never be treated as legacy.
+    if (Object.hasOwn(doc, 'build')) {
+      if (!doc.build || doc.build.version !== 1 || !/^[a-f0-9]{64}$/.test(doc.build.sha256))
+        return { facts: null, reason: 'build transformation/configuration fingerprint invalid; rebuild with tools/build.sh' };
+      if (doc.build.sha256 !== buildFingerprint(root).sha256)
+        return { facts: null, reason: 'build transformation/configuration sources changed since the facts were written' };
+    }
     const src = options.srcDir ? path.resolve(root, options.srcDir) : path.join(root, 'src');
     if (!doc.inputs || !Object.keys(doc.inputs).length) return { facts: null, reason: 'compiler inputs missing from facts' };
     now = Object.fromEntries(fs.readdirSync(src).filter(f => /\.(wat|watx)$/.test(f)).map(f => [f, null]));
@@ -134,6 +167,8 @@ function moduleFingerprint(bytes) { return { bytes: bytes.length, sha256: sha256
 function verifyBuildProvenance(options = {}) {
   const { facts, reason } = loadFacts(options);
   if (!facts) throw new Error(`build provenance: ${reason}`);
+  if (!Object.hasOwn(facts, 'build'))
+    throw new Error('build provenance: build transformation/configuration fingerprint missing; rebuild with tools/build.sh');
   const expected = facts.artifact;
   if (!expected || !Number.isSafeInteger(expected.bytes) || expected.bytes <= 0 || !/^[a-f0-9]{64}$/.test(expected.sha256))
     throw new Error('build provenance: module fingerprint missing/invalid; rebuild with tools/build.sh');
@@ -168,7 +203,7 @@ function loweredDeclarations(doc) {
 module.exports = {
   DEFAULT_PATH, SCHEMA, VERSION,
   buildFactsDocument, writeFacts, loadFacts, loadFreshFacts, loweredDeclarations, compilerFingerprint, sourceHashes,
-  moduleFingerprint, verifyBuildProvenance,
+  moduleFingerprint, verifyBuildProvenance, BUILD_FILES, buildFingerprint,
 };
 
 if (require.main === module) {

@@ -35,6 +35,7 @@ exactly as correct as it was — only slower.
   "canonical": true,            // false for a WINE_REGION_SHAKE build — readers reject it
   "regionShake": null,
   "compiler": "<sha256>",       // over tools/watx-src/compiler-{parser,stages,codegen}.js + compiler.js
+  "build": { "version": 1, "sha256": "<sha256 of build helpers/configuration>" },
   "inputs": { "01-header.wat": "<sha256 of the bytes compiled>", ... },  // every src/*.wat(x)
   "artifact": { "bytes": 1234, "sha256": "<sha256 of final tail-call wasm>" },
   "module": { ...compiler facts, below... }
@@ -45,21 +46,39 @@ A reader accepts the document only when `schema`/`version` match, it is
 `canonical`, `entry` is `src/main.watx`, `compiler` equals the hash of the
 compiler sources on disk, and `inputs` equals the SHA-256 of every
 `src/*.wat`/`src/*.watx` file on disk (same names, same bytes, nothing added or
-removed).
+removed). When `build` is present, its version/shape must be valid and its
+fingerprint must match the current build helpers too. Only an absent `build`
+retains the explicit legacy declaration-cache policy.
 
 ## Current-build preparation preflight
 
-`node tools/watx-facts.js --verify-build` checks current compiler inputs and
-the final stamped tail-call module's size and SHA-256. Optional
+`node tools/watx-facts.js --verify-build` checks current compiler inputs,
+build transformations/configuration, and the final stamped tail-call module's
+size and SHA-256. Optional
 `--facts=records/facts.json --module=build/wine-assembly.wasm` paths resolve
 from the repository root, even when called from another directory. Input
 keys are compiler VFS basenames: `00-regions.wat` resolves to
 `<repository>/src/00-regions.wat`, never `<cwd>/00-regions.wat`.
 `verifyBuildProvenance({file, moduleFile})` exposes the same strict check to
 Node callers. Missing/changed inputs or compiler sources, a module mismatch,
-and older facts without `artifact` fail with a diagnostic. Rebuild older facts;
-do not infer the missing module identity. Cache readers still accept older
+and older facts without `build` or `artifact` fail with a diagnostic. Rebuild
+older facts; do not infer missing provenance. Cache readers still accept older
 facts for their existing declaration-only use.
+
+`build.sha256` binds the named, content-hashed helper set in
+`tools/watx-facts.js` (`BUILD_FILES`): the build driver, closure reader and
+compile-option selection, protected-writer wrapper generator, compiler loader,
+region-layout hash/custom-section encoder, compatibility trampoline overlay,
+and facts writer. Hashing these sources also binds their compile/stamp
+configuration, including the canonical tail-call selection and absent name
+section. The vendored compiler and original WAT bytes retain their separate
+hashes. The compatibility overlay is bound conservatively because the driver
+prepares both artifacts together. Output filenames, the optional named sibling,
+and frontend-cache reuse do not otherwise alter the primary canonical bytes;
+region-shaken facts remain ineligible. Build gates and diagnostic concatenation
+do not transform the compiled closure. Any future byte-producing helper must
+join this set. A changed helper invalidates even an otherwise pinned old
+module/facts pair; strict preparation validation uses the same check.
 
 Perf-suite `game-preparation` recipes may optionally add `buildProvenance`:
 
