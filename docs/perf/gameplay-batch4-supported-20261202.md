@@ -54,3 +54,38 @@ browser FPS. Native whole-process CPU is separately measured with wait4 user plu
 system over all engine threads and includes compile, restore, tier-up and full
 verification. Independent native executable/no-descendant receipts are required.
 Each accepted sample is durable before the next process and before cleanup.
+
+## Quiet result
+
+Status: **complete**. 40/40 accepted native process repetitions. Host: AMD EPYC, 4 cores, x64. V8: V8 version 16.1.11; SpiderMonkey: JavaScript-C162.0. Native ELF hashes, exact flags, environment, counter binary/source hashes and full lscpu output are retained in `quiet/remote/environment.json`.
+
+| Game | Engine | guest ms | Presents | Median pure ms | Speed | Diagnostic FPS ceiling | Native CPU ms / guest s | Native CPU ms / presentation | Accepted |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| disciples2_demo | V8 | 10000 | 300 | 17788.641 | 0.56216 | 16.86469 | 2452.7722 | 81.75907 | 5/5 |
+| disciples2_demo | SpiderMonkey | 10000 | 300 | 17234.70264 | 0.58022 | 17.40674 | 2110.592 | 70.35307 | 5/5 |
+| civ2_mge | V8 | 9820 | 36 | 1283.197 | 7.65276 | 28.05493 | 530.5945 | 144.73439 | 5/5 |
+| civ2_mge | SpiderMonkey | 9820 | 36 | 1662.23438 | 5.90771 | 21.6576 | 487.05754 | 132.85847 | 5/5 |
+| captain_claw_demo | V8 | 10000 | 100 | 192.747 | 51.88148 | 518.81482 | 118.8079 | 11.88079 | 5/5 |
+| captain_claw_demo | SpiderMonkey | 10000 | 100 | 226.79712 | 44.09227 | 440.92271 | 79.8127 | 7.98127 | 5/5 |
+| caesar3_demo | V8 | 10000 | 41 | 469.612 | 21.29417 | 87.30612 | 158.15 | 38.57317 | 5/5 |
+| caesar3_demo | SpiderMonkey | 10000 | 41 | 448.1853 | 22.3122 | 91.48002 | 108.2989 | 26.41437 | 5/5 |
+
+The presentation sources are those in the immutable-work table above. Native CPU columns use the median of five whole-process CPU totals, separately from the median pure replay time. Ceilings describe replay compute capacity for these fixed windows; they are not measured browser FPS or logical game-frame rates. These are control capsules at their retained source/module identities, not an optimization A/B or a comparison of current build performance.
+
+Box `bx_aj4t43te`, created 2026-12-02T10:49:27.475Z, server expiry 2026-12-02T13:39:27.475Z. Unique result files were fetched before STOP; the independently verified final state is **archived**. STOP operation `stop_f04a80bc58d401c1`, stopped at 2026-12-02T10:58:01.302Z, verified at 2026-12-02T10:58:01.695Z. A separate final API GET is retained in `independent-box-state.json`. No DELETE was attempted. Archived is complete cleanup.
+
+The runner persisted each accepted record and raw stdout/stderr/termination/custody receipt before the next process and before cleanup. The independent custody mechanism is the maintained /proc task-children poll with executable/start-token checks; it is not a kernel fork journal. Every accepted replay has the exact full hash, crossing counts, marks, run calls, no loose changes/settings/flush, normal exit and no observed descendants/leak. `final-verification.json` rechecks retained native receipts and all canonical hashes after measurement.
+
+Validation: 202 fresh canonical capsule checks before allocation, four exact
+base/twin/mirror pairs and four complete stream grammar/hash/count/END audits;
+214 canonical/pair hash checks and all 40 native receipts pass after the batch.
+All canonical bytes remain unchanged. The published adapter passed focused
+producer conflict tests, 70 suite tests, benchmark lifecycle/partial-result tests,
+crossbuild tests and region freshness/shake checks; the final locked full build
+passes. The earlier failed build and corrected authored-fixture failures are
+recorded in `verification-status.json`.
+
+The allocation response reports creation at 10:49:27.475Z; the independent final
+GET reports 10:49:27.088Z. Both original values are retained rather than reconciled.
+The name and box ID match, STOP timestamps agree, and no elapsed-time performance
+quantity uses either creation timestamp.
