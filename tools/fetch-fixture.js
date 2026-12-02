@@ -33,6 +33,19 @@ const CLAW = {
     { name: 'mss32.dll', size: 159232, sha256: 'cc7e8d381b21049175ff25f2f628347718df7c8070661dfb31ec4c71fc47ab85' },
   ],
 };
+// Original installer pins are independent of the installed executable pin.
+// The remaining installed files have no complete authentic pinset: manual only.
+const LF2 = {
+  destination: 'test/binaries/candidates/little-fighter-2-installer',
+  sourcePage: 'https://archive.org/details/lf2_v19',
+  package: {
+    url: 'https://archive.org/download/lf2_v19/lf2_v19.exe',
+    size: 12669116, sha1: '708c6be6dc4a195c1011fde480157862c60fbdee',
+    sha256: '1e4e93510fc47ac636c918cdde97c645e02bcac611ec9d3181f4ecaf9733b819',
+    format: 'original-win32-installer',
+  },
+  executableSHA256: '41ee2d29f41eb8e6975d14b42922fe40481d40c6b11eb7a2c6b239fbc578f251',
+};
 
 function fail(message) { throw new Error(message); }
 function safeRelative(value) {
@@ -73,21 +86,23 @@ function loadInputs(root = ROOT) {
     manifest: JSON.parse(fs.readFileSync(path.join(root, 'test/candidate-corpus/manifest.json'), 'utf8')),
     sources: fs.readFileSync(path.join(root, 'test/binaries/SOURCES.md'), 'utf8'),
     originalSources: fs.readFileSync(path.join(root, 'sources.md'), 'utf8'),
+    lf2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/little-fighter-2.md'), 'utf8'),
   };
 }
 function pinnedLocal(root, relative, pin, algorithm) {
   const filename = noLinks(root, relative), info = stat(filename);
   if (!info) return 'absent';
-  if (!info.isFile() || info.size !== pin.size) return 'invalid';
+  if (!info.isFile() || (pin.size != null && info.size !== pin.size)) return 'invalid';
+  const size = pin.size ?? info.size; // Hash-only records do not invent size pins.
   const hash = crypto.createHash(algorithm), buffer = Buffer.alloc(65536);
   const fd = fs.openSync(filename, 'r');
   try {
     let total = 0, count;
-    while ((count = fs.readSync(fd, buffer, 0, Math.min(buffer.length, pin.size + 1 - total), null))) {
+    while ((count = fs.readSync(fd, buffer, 0, Math.min(buffer.length, size + 1 - total), null))) {
       total += count; hash.update(buffer.subarray(0, count));
-      if (total > pin.size) return 'invalid';
+      if (total > size) return 'invalid';
     }
-    return total === pin.size && hash.digest('hex') === pin[algorithm] ? 'verified' : 'invalid';
+    return total === size && hash.digest('hex') === pin[algorithm] ? 'verified' : 'invalid';
   } finally { fs.closeSync(fd); }
 }
 function clawPlan(inputs, candidate, result) {
@@ -140,6 +155,67 @@ function clawPlan(inputs, candidate, result) {
     'Original acquisition is recorded, not never-acquired. Installed files are absent or invalid; preserve partial sync. Package acquisition and unsupported InstallShield extraction are separate prerequisites; sync original installed payloads using recovery.steps.';
   return result;
 }
+function lf2Plan(inputs, candidate, result) {
+  const { root, apps, sources, originalSources = '', lf2Notes = '' } = inputs;
+  const game = apps.little_fighter_2, installer = apps.little_fighter_2_installer;
+  const destination = LF2.destination, installed = destination + '/installed';
+  const packagePath = destination + '/lf2_v19.exe', exe = installed + '/lf2.exe';
+  const pkg = candidate?.packages?.[0];
+  if (candidate?.id !== 'little-fighter-2-installer' || candidate.kind !== 'installer' ||
+      candidate.version !== '1.9' || candidate.sourcePage !== LF2.sourcePage ||
+      (candidate.fixture || candidate.id) !== 'little-fighter-2-installer' ||
+      candidate.executables?.length !== 1 || candidate.executables[0] !== 'lf2_v19.exe' ||
+      candidate.packages?.length !== 1 || pkg.url !== LF2.package.url || pkg.sha1 !== LF2.package.sha1 ||
+      pkg.type !== 'file' || pkg.destination !== 'lf2_v19.exe' ||
+      Object.keys(pkg).some(k => !['url', 'sha1', 'type', 'destination'].includes(k)) ||
+      candidate.browser || candidate.postExtract?.length || candidate.files?.length ||
+      Object.keys(candidate.cli || {}).some(k => !['maxBatches', 'batchSize'].includes(k)) ||
+      inputs.manifest.assetRoot !== 'test/binaries/candidates' ||
+      game?.exe !== exe || game.files?.length !== 0 || game.dlls?.length ||
+      game.localFileManifest !== installed + '/.wine-assembly-browser.json' || !game.requiredFiles ||
+      installer?.exe !== packagePath || installer.files?.length || installer.dlls?.length || installer.localFileManifest ||
+      !sources.includes('test/candidate-corpus/manifest.json') ||
+      !originalSources.includes(LF2.sourcePage) || !originalSources.includes('12,669,116') ||
+      !originalSources.includes(LF2.package.sha1) ||
+      !lf2Notes.includes(LF2.package.sha256) || !lf2Notes.includes(LF2.executableSHA256)) {
+    result.status = 'missing-provenance'; result.local.complete = false;
+    result.reason = 'LF2 recovery requires the exact recorded original installer, installed executable pin and registered dependencies; no replacement, acquisition or extraction authorized.';
+    return result;
+  }
+  const packageStates = Object.fromEntries(['sha1', 'sha256'].map(a => [a, pinnedLocal(root, packagePath, LF2.package, a)]));
+  const packageState = Object.values(packageStates).every(s => s === 'verified') ? 'verified' : packageStates.sha1 === 'absent' ? 'absent' : 'invalid';
+  const executable = { destination: exe, size: null, sha256: LF2.executableSHA256,
+    localState: pinnedLocal(root, exe, { sha256: LF2.executableSHA256 }, 'sha256') };
+  result.recovery = {
+    kind: 'manual-original-installation', automaticExtraction: false,
+    historicalAcquisition: 'original-installer-and-installed-game-recorded',
+    availability: packageState === 'absent' ? 'missing-after-loss' : packageState === 'invalid' ? 'invalid-local-original' : 'verified-local-original-installer',
+    extraction: 'unsupported-original-win32-installer',
+    records: ['test/candidate-corpus/manifest.json', 'sources.md (Little Fighter 2 v1.9 freeware)', 'docs/re-notes/little-fighter-2.md'],
+    package: { ...LF2.package, destination: packagePath, localState: packageState, verifiedAlgorithms: packageState === 'verified' ? ['sha1', 'sha256'] : [] },
+    installed: { executable, completePayloadPins: false, gameplayReady: false,
+      availability: stat(noLinks(root, installed)) ? 'partial-or-unverified-local' : 'missing-after-loss',
+      verification: 'Only installed lf2.exe has an independent recorded SHA-256; local manifest entries and review inventory hashes do not prove all installer output.' },
+    steps: [
+      'Preserve partial installed/ sync. Recover only the recorded original lf2_v19.exe from a retained copy or the recorded URL, then verify its size, SHA-1 and SHA-256. Missing-after-loss is not never-acquired.',
+      'Original installation is required; this tool neither downloads nor executes/extracts this Win32 installer. The documented wizard is Welcome -> Directory (default) -> Confirmation -> End; stop at the successfully installed End page and export its VFS.',
+      'Follow docs/re-notes/little-fighter-2.md and test/test-little-fighter-2-candidate.js for manual preparation: validate original installed lf2.exe SHA-256, readme and background, preserve the complete installed tree and generate installed/.wine-assembly-browser.json. The maintained preparation replaces data/data.txt with its reduced compatibility index; it is not the stock roster.',
+      'Sync the retained original installation and its manifest to the registered installed/ paths. Recheck with node tools/fetch-fixture.js little_fighter_2 --plan; installer presence or a verified executable alone cannot verify all installed payloads or restored gameplay. No repack, replacement or substitute DLL is accepted.',
+    ],
+  };
+  if (result.appId === 'little_fighter_2_installer') {
+    result.local = { complete: packageState === 'verified', verification: 'recorded-installer-size-sha1-and-sha256-only',
+      missingManifest: false, missing: packageState === 'absent' ? [packagePath] : [], invalid: packageState === 'invalid' ? [packagePath] : [] };
+    result.status = result.local.complete ? 'local-complete' : packageState === 'absent' ? 'unsupported' : 'local-partial-sync';
+  } else {
+    result.local.complete = false;
+    result.local.verification = 'incomplete-installed-payload-pinset';
+    result.local.invalid = executable.localState === 'invalid' ? [exe] : [];
+    result.status = stat(noLinks(root, installed)) ? 'local-partial-sync' : 'unsupported';
+  }
+  result.reason = 'Original acquisition is recorded. Installer verification is separate from installed payload verification; extraction is unsupported and the full installed payload pinset is unavailable. Restored gameplay is unverified; use recovery.steps.';
+  return result;
+}
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
   const app = apps[appId];
@@ -174,6 +250,7 @@ function plan(appId, inputs) {
     reason: null, recipe: null,
   };
   if (appId === 'captain_claw_demo') return clawPlan(inputs, candidate, result);
+  if (['little_fighter_2', 'little_fighter_2_installer'].includes(appId)) return lf2Plan(inputs, candidate, result);
   if (result.local.complete) { result.status = 'local-complete'; return result; }
   if (!candidate) { result.status = 'missing-provenance'; result.reason = 'No candidate package mapping for registered paths; SOURCES.md may require a manual recipe.'; return result; }
   if (!candidate.sourcePage || !/^https:\/\//.test(candidate.sourcePage) || !sources.includes('test/candidate-corpus/manifest.json')) {
@@ -351,7 +428,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
-    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. Other recorded packages report precise unsupported/missing provenance.');
+    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. Other recorded packages report precise unsupported/missing provenance.');
     return;
   }
   if (!argv[0] || argv[0].startsWith('-') || argv.length > 2 || (argv[1] && !['--plan', '--status'].includes(argv[1]))) fail('usage: node tools/fetch-fixture.js <appId> [--plan|--status]');

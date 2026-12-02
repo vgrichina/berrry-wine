@@ -70,6 +70,142 @@ async function main() {
   }
   const clawRoot = 'test/binaries/candidates/captain-claw-demo';
   const clawTarget = (inputs, relative) => path.join(inputs.root, clawRoot, relative);
+  const lf2Root = 'test/binaries/candidates/little-fighter-2-installer';
+  function lf2() { return { ...claw(), lf2Notes: real.lf2Notes }; }
+  function lf2Write(inputs, relative, bytes) {
+    const filename = path.join(inputs.root, lf2Root, relative);
+    fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, bytes);
+    return filename;
+  }
+  await check('LF2 both app IDs retain authentic separate installer and executable pins after loss', async () => {
+    const inputs = lf2(), before = fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates'));
+    for (const id of ['little_fighter_2', 'little_fighter_2_installer']) {
+      const p = await fetchFixture(id, inputs, { transport: never });
+      assert.equal(p.status, 'unsupported'); assert.equal(p.recipe, null); assert.equal(p.local.complete, false);
+      assert.equal(p.recovery.automaticExtraction, false);
+      assert.equal(p.recovery.availability, 'missing-after-loss');
+      assert.match(p.recovery.historicalAcquisition, /installed-game-recorded/);
+      assert.equal(p.recovery.extraction, 'unsupported-original-win32-installer');
+      assert.deepEqual(p.recovery.package, {
+        url: 'https://archive.org/download/lf2_v19/lf2_v19.exe', size: 12669116,
+        sha1: '708c6be6dc4a195c1011fde480157862c60fbdee',
+        sha256: '1e4e93510fc47ac636c918cdde97c645e02bcac611ec9d3181f4ecaf9733b819',
+        format: 'original-win32-installer', destination: lf2Root + '/lf2_v19.exe', localState: 'absent', verifiedAlgorithms: [],
+      });
+      assert.equal(p.recovery.installed.executable.sha256, '41ee2d29f41eb8e6975d14b42922fe40481d40c6b11eb7a2c6b239fbc578f251');
+      assert.equal(p.recovery.installed.executable.size, null);
+      assert.equal(p.recovery.installed.completePayloadPins, false); assert.equal(p.recovery.installed.gameplayReady, false);
+      assert.equal(p.recovery.installed.availability, 'missing-after-loss');
+      assert.match(p.recovery.steps.join(' '), /Welcome -> Directory.*Confirmation -> End/);
+      assert.match(p.recovery.steps.join(' '), /reduced compatibility index/);
+    }
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), before);
+  });
+  await check('LF2 partial sync is preserved and wrong executable hash cannot pass presence checks', async () => {
+    const inputs = lf2();
+    const exe = lf2Write(inputs, 'installed/lf2.exe', 'synthetic wrong executable');
+    lf2Write(inputs, 'installed/.wine-assembly-browser.json', JSON.stringify({ schemaVersion: 1, files: [
+      { url: 'lf2.exe' }, { url: 'bg/sys/thv/bg.dat' },
+    ] }));
+    const p = await fetchFixture('little_fighter_2', inputs, { transport: never });
+    assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.complete, false);
+    assert.deepEqual(p.local.invalid, [lf2Root + '/installed/lf2.exe']);
+    assert.deepEqual(p.local.missing, [lf2Root + '/installed/bg/sys/thv/bg.dat']);
+    assert.equal(fs.readFileSync(exe, 'utf8'), 'synthetic wrong executable');
+  });
+  await check('LF2 exact-size corrupt installer fails both recorded hash checks', async () => {
+    const inputs = lf2(), filename = lf2Write(inputs, 'lf2_v19.exe', 'synthetic');
+    fs.truncateSync(filename, 12669116); // sparse, no media or expansion
+    const p = await fetchFixture('little_fighter_2_installer', inputs, { transport: never });
+    assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.complete, false);
+    assert.equal(p.recovery.package.localState, 'invalid');
+    assert.equal(p.recovery.availability, 'invalid-local-original');
+    assert.deepEqual(p.local.invalid, [lf2Root + '/lf2_v19.exe']);
+  });
+  await check('LF2 verified installer or executable plus complete-looking manifest never verifies game payload', async () => {
+    const inputs = lf2();
+    const packageFile = lf2Write(inputs, 'lf2_v19.exe', 'installer'); fs.truncateSync(packageFile, 12669116);
+    lf2Write(inputs, 'installed/lf2.exe', 'executable');
+    lf2Write(inputs, 'installed/data/data.txt', 'synthetic unpinned index');
+    lf2Write(inputs, 'installed/.wine-assembly-browser.json', JSON.stringify({ schemaVersion: 1, files: [{ url: 'data/data.txt' }] }));
+    // Explicit synthetic hash seam, never authentic guest bytes. Real corrupt
+    // hashes are exercised separately; here verify algorithm and byte routing.
+    const originalHash = crypto.createHash, calls = [];
+    crypto.createHash = algorithm => {
+      let first, total = 0;
+      return { update(bytes) { first ??= bytes.subarray(0, 10).toString(); total += bytes.length; return this; },
+        digest(format) {
+          calls.push([first, algorithm, total]); assert.equal(format, 'hex');
+          if (first.startsWith('installer')) {
+            assert.equal(total, 12669116);
+            return algorithm === 'sha1' ? '708c6be6dc4a195c1011fde480157862c60fbdee' : '1e4e93510fc47ac636c918cdde97c645e02bcac611ec9d3181f4ecaf9733b819';
+          }
+          assert.equal(first, 'executable'); assert.equal(algorithm, 'sha256'); assert.equal(total, 10);
+          return '41ee2d29f41eb8e6975d14b42922fe40481d40c6b11eb7a2c6b239fbc578f251';
+        } };
+    };
+    try {
+      const installer = await fetchFixture('little_fighter_2_installer', inputs, { transport: never });
+      assert.equal(installer.status, 'local-complete'); assert.equal(installer.recovery.installed.gameplayReady, false);
+      const game = await fetchFixture('little_fighter_2', inputs, { transport: never });
+      assert.equal(game.status, 'local-partial-sync'); assert.equal(game.local.complete, false);
+      assert.equal(game.local.missing.length, 0); assert.equal(game.local.invalid.length, 0);
+      assert.equal(game.recovery.installed.executable.localState, 'verified');
+      assert.equal(game.recovery.installed.completePayloadPins, false);
+      assert.deepEqual(calls.map(c => c[1]), ['sha1', 'sha256', 'sha256', 'sha1', 'sha256', 'sha256']);
+      fs.unlinkSync(packageFile);
+      const installedOnly = await fetchFixture('little_fighter_2', inputs, { transport: never });
+      assert.equal(installedOnly.status, 'local-partial-sync');
+      assert.equal(installedOnly.recovery.package.localState, 'absent');
+    } finally { crypto.createHash = originalHash; }
+  });
+  await check('LF2 installer requires agreement with both recorded hashes', () => {
+    const inputs = lf2(), filename = lf2Write(inputs, 'lf2_v19.exe', 'synthetic'); fs.truncateSync(filename, 12669116);
+    const originalHash = crypto.createHash;
+    try {
+      for (const bad of ['sha1', 'sha256']) {
+        crypto.createHash = algorithm => ({ update() { return this; }, digest() {
+          return algorithm === bad ? '0'.repeat(algorithm === 'sha1' ? 40 : 64) : algorithm === 'sha1' ?
+            '708c6be6dc4a195c1011fde480157862c60fbdee' : '1e4e93510fc47ac636c918cdde97c645e02bcac611ec9d3181f4ecaf9733b819';
+        } });
+        const p = plan('little_fighter_2_installer', inputs);
+        assert.equal(p.local.complete, false); assert.equal(p.recovery.package.localState, 'invalid');
+      }
+    } finally { crypto.createHash = originalHash; }
+  });
+  await check('LF2 altered provenance, extra dependencies and replacement packages fail closed for both IDs', async () => {
+    for (const mutate of [
+      i => { i.originalSources = ''; }, i => { i.lf2Notes = ''; }, i => { i.sources = ''; },
+      i => { i.manifest.candidates = i.manifest.candidates.filter(c => c.id !== 'little-fighter-2-installer'); },
+      i => { i.manifest.candidates.find(c => c.id === 'little-fighter-2-installer').packages[0].sha1 = 'a'.repeat(40); },
+      i => { i.manifest.candidates.find(c => c.id === 'little-fighter-2-installer').packages[0].url = 'https://example.invalid/repack'; },
+      i => { i.manifest.candidates.find(c => c.id === 'little-fighter-2-installer').packages.push({}); },
+      i => { i.manifest.candidates.find(c => c.id === 'little-fighter-2-installer').cli.dlls = ['extra.dll']; },
+      i => { i.manifest.candidates.find(c => c.id === 'little-fighter-2-installer').postExtract = ['command']; },
+      ...['little_fighter_2', 'little_fighter_2_installer'].flatMap(id => [
+        i => { i.apps = { ...i.apps, [id]: { ...i.apps[id], dlls: ['test/binaries/extra.dll'] } }; },
+        i => { i.apps = { ...i.apps, [id]: { ...i.apps[id], files: ['test/binaries/extra.dat'] } }; },
+        i => { i.apps = { ...i.apps, [id]: { ...i.apps[id], localFileManifest: 'test/binaries/extra.json' } }; },
+      ]),
+    ]) {
+      const inputs = lf2(); mutate(inputs);
+      for (const id of ['little_fighter_2', 'little_fighter_2_installer']) {
+        const p = await fetchFixture(id, inputs, { transport: never });
+        assert.equal(p.status, 'missing-provenance'); assert.equal(p.local.complete, false);
+        assert.equal(p.recipe, null); assert.equal(p.recovery, undefined);
+      }
+    }
+  });
+  await check('LF2 symlink originals and unsafe local manifest paths fail before read', () => {
+    for (const relative of ['lf2_v19.exe', 'installed']) {
+      const inputs = lf2(); fs.mkdirSync(path.join(inputs.root, lf2Root), { recursive: true });
+      fs.symlinkSync(temp, path.join(inputs.root, lf2Root, relative));
+      assert.throws(() => plan('little_fighter_2', inputs), /symlink/);
+    }
+    const inputs = lf2();
+    lf2Write(inputs, 'installed/.wine-assembly-browser.json', JSON.stringify({ schemaVersion: 1, files: ['../escape'] }));
+    assert.throws(() => plan('little_fighter_2', inputs), /unsafe relative/);
+  });
   await check('Claw production plan retains exact original package and all installed pins when absent', async () => {
     const inputs = claw(), before = fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates'));
     const p = await fetchFixture('captain_claw_demo', inputs, { transport: never });
