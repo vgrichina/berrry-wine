@@ -144,12 +144,16 @@ function globalProof(loaded) {
   const entry=matches[0],file=fs.realpathSync(path.resolve(base,entry.path));
   check(file.startsWith(fs.realpathSync(base)+path.sep) && sha(fs.readFileSync(file))===entry.sha256,'raw global endpoint identity mismatch');
   const raw=fs.readFileSync(file,'utf8').trim().split('\n').map(line=>JSON.parse(line));
+  // Original window producers carry expectedCounts instead of replayWindow.
+  // Obtain those counts through the strict pinned-receipt projection, which
+  // checks END, hashes, crossings and both boundaries before admitting them.
+  const counts=e.replayWindow?.counts || require('./perf-suite.js').projectCapture(loaded).expected.counts;
   const globals=S.parse(fs.readFileSync(loaded.artifacts.wasm)).globals.filter(g=>g.mutable);
   check(globals.length>0 && raw.length===2,'both all-global endpoints required');
   const boundaries=raw.map((b,k)=>{
     check(b.batch===(k?r.work.endBatch:r.work.startBatch),'raw global batch mismatch');
     const rows=b.rows||b.instances;
-    check(Array.isArray(rows) && rows.length===e.replayWindow?.counts?.insts,'raw global instance mismatch');
+    check(Array.isArray(rows) && rows.length===counts.insts,'raw global instance mismatch');
     return {batch:b.batch,instances:rows.map((row,i)=>{
       check(row.instance===i,'raw global instance order mismatch');
       const words=[];

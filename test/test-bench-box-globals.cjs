@@ -21,6 +21,28 @@ test('all-global proof binds both raw schemas, identity, every instance and endp
   for(const mutate of [x=>x.pop(),x=>x[1].batch++,x=>x[1].rows.pop(),x=>x[0].rows[1].instance=0,x=>x[1].rows[1].globals.pop(),x=>x[1].rows[0].globals[0].name='foreign']){const rows=structuredClone(boundaries);mutate(rows);saveRaw(rows);a.throws(()=>b.globalProof(loaded));}
  }finally{fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('all-global proof uses strict producer projection for original window receipts',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wine-global-producer-'));
+ try {
+  const save=(name,value)=>{const file=path.join(dir,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,JSON.stringify(value));return {path:name,sha256:hash(file)};};
+  const module=path.join(dir,'module.wasm'),raw=path.join(dir,'window.warp.globals.jsonl');fs.writeFileSync(module,wasm);
+  const boundaries=[10,20].map(batch=>({batch,rows:[0,1].map(instance=>({instance,globals:[{name:'__wrg0',words:[3]},{name:'__wrg1',words:[4,0]}]}))}));
+  fs.writeFileSync(raw,boundaries.map(x=>JSON.stringify(x)).join('\n')+'\n');
+  const segment=save('window.warp',{authored:true}),counts={xcalls:10,icalls:0,mem:0,memBytes:0,insts:2};
+  const expected={firstMark:10,lastMark:20,runCalls:10,hash:[12,34],counts};
+  const correctness={...expected,ok:true,hashMode:'full',hash:{recorded:expected.hash,replayed:expected.hash,ok:true},marks:11,settings:[],looseMismatches:{},flushed:false};
+  const audit={...expected,complete:true,error:null,openStack:[],tail:[{tag:10}],exports:{run:10},snapshot:{instances:2},marks:11,segments:[{...segment,bytes:fs.statSync(path.join(dir,segment.path)).size}]};
+  const instances=[0,1].map(instance=>({instance,kind:instance?'coop':'main',tid:instance,frameEnds:0}));
+  const clock={boundaries:[{batch:10,guestMilliseconds:0},{batch:20,guestMilliseconds:10000}],actualGuestMilliseconds:10000,presentedFrames:3,allFiveSnapshotInstances:{start:instances,end:instances.map((s,i)=>({...s,frameEnds:i?0:3}))}};
+  const evidence={expectedFullMemoryHash:expected.hash,expectedCounts:counts,segments:[segment],logs:[save('logs/audit.json',audit),save('logs/correctness.json',correctness),save('logs/boundaries.json',clock),{path:'window.warp.globals.jsonl',sha256:hash(raw)}]};
+  const loaded={directory:dir,recipe:{replay:segment,work:{startBatch:10,endBatch:20,replayCalls:10,guestMilliseconds:10000,presentedFrames:3}},artifacts:{wasm:module,evidence:path.join(dir,'capture.json')}};
+  save('capture.json',evidence);
+  const proof=b.globalProof(loaded);a.equal(proof.globalsPerInstance,2);a.equal(proof.boundaries.length,2);a.equal(proof.boundaries[0].instances.length,2);
+  // Counts cannot be accepted independently of the complete pinned producer.
+  evidence.expectedCounts={...counts,insts:3};save('capture.json',evidence);a.throws(()=>b.globalProof(loaded),/count/);
+  evidence.expectedCounts=counts;evidence.logs=evidence.logs.filter(x=>!x.path.endsWith('/audit.json'));save('capture.json',evidence);a.throws(()=>b.globalProof(loaded),/audit/);
+ } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});
 test('generated timed shell checks real wasm globals at both endpoints and rejects mutation/missing boundary',()=>{
  const globals=S.parse(wasm).globals.filter(g=>g.mutable),wordHash=(x,y)=>L.hashWords([0,127,x,1,126,y,0],0,7);
  const proof={sourceSha256:'a'.repeat(64),globalsPerInstance:2,boundaries:[{batch:10,instances:[wordHash(3,4),wordHash(3,4)]},{batch:20,instances:[wordHash(7,8),wordHash(7,8)]}]};
