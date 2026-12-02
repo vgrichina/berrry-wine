@@ -123,6 +123,7 @@ const { APPS, resolveCopySuperops } = require('../lib/apps');
 const { CliVideoRecorder } = require('../lib/cli-recorder');
 const { renderTinySynthNotes } = require('../lib/tinysynth-offline');
 const { createBatchClock, createServiceClock } = require('../lib/batch-clock');
+const { cooperative: snapCooperative } = require('../lib/snapshot/session.js');
 const { createGuestClockSource } = require('../lib/guest-clock');
 const { createInputConsumptionTrace } = require('./input-consumption-trace');
 const { createStartupClock } = require('../lib/startup-clock');
@@ -629,6 +630,10 @@ if (process.send) {
 }
 const TIME_SCALE = parseFloat(getArg('time-scale', '1')) || 1;  // --time-scale=10: guest clock runs 10x
 const REAL_TICKS = hasFlag('real-ticks'); // --real-ticks: GetTickCount from the wall clock, not the batch counter
+// --entropy-seed=N: host entropy (entropy_u32, the shared heap's handle tag)
+// from a seeded generator, so two boots match byte for byte (snapshot Q6).
+const ENTROPY_SEED = getArg('entropy-seed', null);
+if (ENTROPY_SEED !== null) process.env.WINE_ENTROPY_SEED = String(parseInt(ENTROPY_SEED, 0) >>> 0);
 // --wall-clock-ms=N: pin the ORIGIN of the CALENDAR clock (GetLocalTime/
 // GetSystemTime/GetSystemTimeAsFileTime, i.e. the `wall_clock` import) to a
 // fixed epoch millisecond. The elapsed-time clock is already batch-driven and
@@ -798,6 +803,10 @@ const SPIN_WORK_MAX = parseInt(getArg('spin-work-max', ''), 10);
 // requires unchanged between reads (bit0 EBX, bit1 EBP, bit2 ESI, bit3 EDI;
 // default 15). 0 drops the per-object false-positive guard (the A/B arm).
 const SPIN_REGS_CHECK = parseInt(getArg('spin-regs-check', ''), 10);
+// --peek-spin-stack-bytes=N: how many bytes above ESP an empty PeekMessage
+// requires unchanged since the previous one to count toward a park (default
+// 256; 0 drops the check, the A/B arm -- see $peek_spin_stack_bytes).
+const PEEK_SPIN_STACK_BYTES = parseInt(getArg('peek-spin-stack-bytes', ''), 10);
 // --virtual-alloc-top=0xADDR: start of the top-down VirtualAlloc arena (an
 // app's virtualAllocTop; see lib/process-boot.js applyVirtualAllocTop).
 const VIRTUAL_ALLOC_TOP_ARG = getArg('virtual-alloc-top', null);
@@ -1054,6 +1063,11 @@ const GUEST_CWD = getArg('cwd', null); // --cwd=C:\DIR: initial guest process wo
 // visualizer kept in binaries/plugins/candidates has to be seen at
 // c:\plugins\vis_avs.dll before Winamp will enumerate it at all.
 const VFS_MOUNT = getArgs('vfs-mount');
+// --vfs-stream=HOSTPATH=GUESTPATH: the same, but provider-backed like a
+// streamed browser file (async range reads, --lazy-ranges=MS latency, the
+// page's chunk cache): a reader parks on IO_WAIT for every chunk it misses.
+// For harness EXEs that are not registered apps (tools/snapshot-harness-fixtures.js).
+const VFS_STREAM = getArgs('vfs-stream');
 // --win16-lib=PATH (repeatable, a .DLL or a directory of them): shared 16-bit
 // runtimes that belong in the guest's system directory rather than beside the
 // exe. Their installer put them there and some of them check: CTL3D's LibMain
@@ -1793,6 +1807,12 @@ async function main() {
   const verifiedBytesByPath = new Map(verifiedAssetFiles
     ? [...verifiedAssetFiles.verifiedMedia.byUrl].map(([url, bytes]) => [canonicalPath(appAsset(url)), bytes]) : []);
   const readAssetBytes = hostPath => verifiedBytesByPath.get(canonicalPath(hostPath)) || fs.readFileSync(hostPath);
+  // --snapshot-*: full-state snapshot/restore (lib/snapshot/session.js,
+  // docs/snapshot.md). Inactive without a flag: no gexport, no wrappers.
+  const snap = require('../lib/snapshot/session.js').createSnapshotSession({
+    getArg, hasFlag, fingerprint: require('../lib/snapshot/session.js').runFingerprint(args),
+    meta: { app: APP_ID, exe: EXE_PATH },
+  });
   let wasmBytes;
   // A PIN THAT CANNOT BE HONOURED IS FATAL. This used to fall through to the
   // `else` and compile from src/, so `--wasm=/typo/path.wasm` (or a stale
@@ -2097,6 +2117,11 @@ async function main() {
         // B:dump-mem:0xADDR[:LEN] — hexdump guest memory at that batch.
         scheduledInput.push({ batch, action: 'dump-mem',
           arg: parts[2], arg2: parts[3] });
+      } else if (kind === 'uop-report') {
+        // B:uop-report — print the uop tier ledger (the lines the run's end
+        // prints) at that batch, so a window's counts are the difference of
+        // two reports instead of a whole run including boot.
+        scheduledInput.push({ batch, action: 'uop-report' });
       } else if (kind === 'heap-walk') {
         // B:heap-walk:0xPTR — why GlobalLock/GlobalFree accept or refuse PTR.
         scheduledInput.push({ batch, action: 'heap-walk', arg: parts[2] });
@@ -2853,6 +2878,10 @@ async function main() {
   const apiByName = new Map(apiTable.map(e => [e.name, e]));
   const ctx = {
     getMemory: () => ctx._memory ? ctx._memory.buffer : null,
+    snapshot: snap.registry,
+    // The PIT counts guest milliseconds, not host performance.now(): 0 until
+    // the guest clock exists (where it starts), then wireClocks binds it.
+    pitNowMs: REAL_TICKS ? undefined : () => 0,
     glideBackend: GLIDE_RENDERER,
     glGpsBackend: GL_GPS_BACKEND,
     // D3DIM's GPU stream executor: WebGL under --headless-gl, else software.
@@ -2925,6 +2954,7 @@ async function main() {
     // One counter for the whole process: guest threads write the same file.
     _audioOutCount: AUDIO_OUT ? { max: AUDIO_OUT_MAX, bytes: 0 } : undefined,
     sharedAudio: {},  // shared waveOut state across threads
+    entropySeed: ENTROPY_SEED === null ? null : parseInt(ENTROPY_SEED, 0) >>> 0,
     callbackLifecycleTrace,
     audioTap: () => (videoRecorder && videoRecorder.active ? videoRecorder : null),
     registerAudioTapPump: fn => { if (typeof fn === 'function') audioTapPumps.add(fn); },
@@ -2986,6 +3016,7 @@ async function main() {
   });
   ctx.offerWaveCallback = waveCallbackRouting.offer;
   const base = createHostImports(ctx);
+  require('../lib/snapshot/run-wiring').registerHostSnapshotParts({ snap, ctx, base, renderer });
   closeD3DRender = async () => {
     try { await ctx.closeGlide(); }
     finally {
@@ -3112,6 +3143,15 @@ async function main() {
   const processDesktop = new ProcessDesktop({ preparation: desktopPreparation });
   ctx.processDesktop = processDesktop;
   ctx.processId = processDesktop.processId;
+  processDesktop.registerSnapshot(ctx.snapshot);
+  // A snapshot tree child (lib/snapshot/process-tree.js) polls in lockstep.
+  if (snap.active && snap.tree.isChild) processDesktop.lockstep = true;
+  // A session's namespace owner: no wall-clock COM activation deadline in
+  // the authority (the com part bounds waits on its virtual clock).
+  if (snap.active && processDesktop.authority) processDesktop.call({ op: 'lockstep' });
+  // --process-sends: cross-process SendMessage outside a snapshot tree too
+  // (lib/process-desktop.js processSends); children inherit it.
+  if (hasFlag('process-sends')) process.env.WINE_PROCESS_SENDS = '1';
   // Guest Workers authenticate their own connection and execute their own
   // callbacks. Never broker a Worker COM callback through this local CPU.
   process.env.WINE_PROCESS_DESKTOP = JSON.stringify(processDesktop.endpoint);
@@ -3130,13 +3170,16 @@ async function main() {
     serviceYield: async ({ reason }) => {
       const options = { exports: ctx.exports, memoryBuffer: memory.buffer,
         exeBytes: new Uint8Array(exeBytes), resourceHost: ctx, log: console.log,
-        findDll: findRuntimeDllBytes, findDllSync: findRuntimeDllBytes, onDllCallbackGateWait };
+        findDll: findRuntimeDllBytes, findDllSync: findRuntimeDllBytes, onDllCallbackGateWait,
+        advanceGuestTime: ctx.advanceGuestTime };
       if (reason === 3) { await handleComDllYield(options); return true; }
       if (reason === 5 || reason === 18) { await handleLoadLibraryYield(options); return true; }
       return false;
     },
   });
   onFailure(() => processDesktop.close());
+  require('../lib/snapshot/com-part').registerComPart(ctx.snapshot, ctx.comInterfaces,
+    { tree: snap.active ? snap.tree : null, tickMs: TICK_MS_PER_BATCH });
   // --latency-stats: how long an injected event takes to reach pixels. The
   // blit is the moment GDI hands a dirty rect to the presentation surface,
   // so wrap that import and close out whatever input is still outstanding.
@@ -3334,11 +3377,13 @@ async function main() {
   // 23.3s. Nothing watches a headless canvas between captures and the
   // canvasToPng hook forces an upload at every capture, so the rate limit costs
   // no evidence -- a --png still shows the frame the guest just finished.
-  const dxPresent = { dirty: false, lastAt: 0n };
+  // `now` is the pacing clock in ns: host wall time, or the guest clock in a
+  // snapshot session (lib/snapshot/run-wiring.js wireClocks, part `dx-pacing`).
+  const dxPresent = { dirty: false, lastAt: 0n, now: () => process.hrtime.bigint() };
   const presentDxIfDirty = (minMs) => {
     if (!dxPresent.dirty || !base.gdi || !base.gdi.presentBestDxOffscreen) return;
     if (minMs > 0) {
-      const now = process.hrtime.bigint();
+      const now = dxPresent.now();
       if (dxPresent.lastAt !== 0n && Number(now - dxPresent.lastAt) / 1e6 < minMs) return;
       dxPresent.lastAt = now;
     }
@@ -4468,21 +4513,42 @@ async function main() {
         for(let i=args.length-1;i>=0;i--)if(args[i].startsWith('--native-child-envelope='))args.splice(i,1);
         args.push('--native-child-envelope='+JSON.stringify(observation));
       }
+      return forkVfsChild({ args, inMemory, token, snapshot, memoryImage, guestExe, cwd, cmd, memoryBase,
+        before, outDir, regOut, completion, tmp, removeTemporary, observation }, null);
+    } catch (e) {
+      removeTemporary();
+      throw e;
+    }
+  };
+  // The fork and wiring of a --spawn-processes child: CreateProcess above,
+  // or a snapshot load re-forking a saved one (resume = { desc, loadFile },
+  // its files already back in s.tmp). In a snapshot session it is a tree
+  // child (lib/snapshot/process-tree.js), as forkPipeChild says.
+  const forkVfsChild = (s, resume) => {
+    const { args, inMemory, token, snapshot, memoryImage, guestExe, cwd, cmd, memoryBase,
+      before, outDir, regOut, completion, tmp, removeTemporary, observation } = s;
+    const vfs = ctx.vfs, storage = require('../lib/storage');
+    const tree = snap.active ? snap.tree : null;
+    const env = processDesktop.environment(ThreadManager.namedEventEnvironment());
+    const claim = tree ? (resume ? resume.desc.claim : processDesktop.reserve()) : null;
+    if (claim) { env.WINE_PROCESS_DESKTOP_CLAIM = String(claim); processDesktop.lockstep = true; }
+    {
       const { fork } = require('child_process');
-      const child = fork(__filename, args, { serialization: inMemory ? 'advanced' : 'json',
-        stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: processDesktop.environment(ThreadManager.namedEventEnvironment()) });
+      const child = fork(__filename, tree ? [...args, ...snap.treeChildArgs(),
+        ...(tmp ? [`--snapshot-tree-root=${tmp}`] : []), ...(resume ? [`--snapshot-load=${resume.loadFile}`] : [])] : args,
+      { serialization: inMemory ? 'advanced' : 'json', stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env });
       const memoryOutput = inMemory ? memoryChild.receive(child, token, 'completion', (MAX_SECONDS || 600) * 1000 + 60000) : null;
       let memorySendError = null;
       if (inMemory) {
         memoryChild.send(child, token, 'launch', { snapshot, image: memoryImage, guestExe, cwd, command: cmd })
           .catch(error => { memorySendError = error; child.kill(); });
       }
-      const pid = nextChildPid();
+      const pid = resume ? resume.desc.pid : nextChildPid();
       childObservation.forked(child,observation,pid);
       relayChild(child, `[child ${pid.toString(16)} ${path.win32.basename(guestExe)}]`);
       pipeChildren.push(child);
       pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
-      const rec = { child, ready: false, exited: false, exitCode: 259 };
+      const rec = { child, ready: !!(resume && resume.desc.ready), exited: false, exitCode: 259 };
       // Optional run observability records real OS-child waits, not a signal
       // request or a guest ExitProcess message. It also covers grandchildren.
       const waitDirectory = process.env.WINE_COM_PROTOCOL_DIR;
@@ -4509,7 +4575,7 @@ async function main() {
       child.stderr.once('end', () => { childWait.stderrEOF = true; saveChildWait(); });
       saveChildWait();
       livePipeChildren.add(rec);
-      pipeChildByPid.set(pid, rec);
+      if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
       let guestCode = null;
       child.on('message', msg => {
         if (msg && msg.t === 'process-input-ready') rec.ready = true;
@@ -4542,12 +4608,17 @@ async function main() {
         rec.exited = true;
         livePipeChildren.delete(rec);
       });
-      if (pipeChildren.length === 1) process.on('exit', () => { for (const c of pipeChildren) c.kill(); });
-      console.log(`[spawn] CreateProcess "${cmd}" -> ${guestExe} (pid ${pid.toString(16)}, cwd ${cwd})`);
+      armChildKill();
+      // A saved child needs its boot inputs back: the exported C:\ and
+      // registry under tmp, or a memory child's launch payload.
+      if (tree) tree.adopt(child, pid.toString(16), () => ({
+        desc: { kind: 'vfs', tag: pid.toString(16), pid, args, inMemory, token, guestExe, cwd, cmd, tmp,
+          open: pipeChildByPid.has(pid), ready: rec.ready,
+          before: before ? [...before] : null, claim },
+        files: inMemory ? [['launch.v8', require('v8').serialize({ snapshot, image: memoryImage })]] : tmp,
+      }), resume && resume.loadFile);
+      if (!resume) console.log(`[spawn] CreateProcess "${cmd}" -> ${guestExe} (pid ${pid.toString(16)}, cwd ${cwd})`);
       return pid;
-    } catch (e) {
-      removeTemporary();
-      throw e;
     }
   };
   h.process_spawn = (cmdWa, dirWa, childIp, specWa, count, forceSpawn, showCmd) => {
@@ -4596,8 +4667,22 @@ async function main() {
       ...PIPE_CHILD_ARGS,
       ...startupShowArgs(showCmd),
     ];
+    const pid = forkPipeChild(args, ip, ipText, hostExe, null);
+    console.log(`[pipe] CreateProcess "${cmd}" -> ${hostExe} at ${ipText}, std ${spec.join(' ')}`);
+    return pid;
+  };
+  // The fork and wiring of a pipe child: CreateProcess above, or a snapshot
+  // load re-forking a saved one (resume = { desc, loadFile }). In a snapshot
+  // session the child is a tree child (lib/snapshot/process-tree.js): it runs
+  // in lockstep with this process and is saved and restored with it.
+  const forkPipeChild = (args, ip, ipText, hostExe, resume) => {
+    const tree = snap.active ? snap.tree : null;
+    const env = processDesktop.environment(ThreadManager.namedEventEnvironment());
+    const claim = tree ? (resume ? resume.desc.claim : processDesktop.reserve()) : null;
+    if (claim) { env.WINE_PROCESS_DESKTOP_CLAIM = String(claim); processDesktop.lockstep = true; }
     const { fork } = require('child_process');
-    const child = fork(__filename, args, { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env: processDesktop.environment(ThreadManager.namedEventEnvironment()) });
+    const child = fork(__filename, tree ? [...args, ...snap.treeChildArgs(),
+      ...(resume ? [`--snapshot-load=${resume.loadFile}`] : [])] : args, { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], env });
     const tag = `[child ${ipText} ${hostExe}]`;
     for (const stream of [child.stdout, child.stderr]) {
       let pending = '';
@@ -4608,20 +4693,14 @@ async function main() {
         for (const line of lines) console.log(`${tag} ${line}`);
       });
     }
-    if (!ctx.vlanWire) {
-      ctx.vlanWire = new ParentHub();
-      if (TRACE_NET) {
-        const { describeFrame } = require('../lib/vlan-wire');
-        ctx.vlanWire.onDeliver = bytes => console.log(`[net] .. arrived ${describeFrame(bytes)}`);
-      }
-    }
+    ensureParentHub();
     ctx.vlanWire.addChild(child, ip);
     pipeChildren.push(child);
     pipeChildClosures.push(new Promise(resolve => child.once('close', resolve)));
-    const pid = (0x4000 + pipeChildren.length * 4) & 0xFFFF;
+    const pid = resume ? resume.desc.pid : (0x4000 + pipeChildren.length * 4) & 0xFFFF;
     const rec = { child, exited: false, exitCode: 259 };
     livePipeChildren.add(rec);
-    pipeChildByPid.set(pid, rec);
+    if (!resume || resume.desc.open) pipeChildByPid.set(pid, rec);
     let guestCode = null;
     child.on('message', msg => {
       if (msg && msg.t === 'child-exit') guestCode = msg.code >>> 0;
@@ -4634,10 +4713,81 @@ async function main() {
       rec.exited = true;
       livePipeChildren.delete(rec);
     });
-    if (pipeChildren.length === 1) process.on('exit', () => { for (const c of pipeChildren) c.kill(); });
-    console.log(`[pipe] CreateProcess "${cmd}" -> ${hostExe} at ${ipText}, std ${spec.join(' ')}`);
+    armChildKill();
+    if (tree) tree.adopt(child, pid.toString(16), () => ({ files: null,
+      desc: { kind: 'pipe', tag: pid.toString(16), pid, ip, ipText, hostExe, args, claim, open: pipeChildByPid.has(pid) } }),
+      resume && resume.loadFile);
     return pid;
   };
+  // The ParentHub this process is for its pipe children (not a room: the
+  // snapshot `net` part saves through it, lib/snapshot/run-wiring.js).
+  const ensureParentHub = () => {
+    if (ctx.vlanWire) return;
+    const { ParentHub } = require('../lib/vlan-wire');
+    ctx.vlanWire = new ParentHub();
+    ctx.vlanWire.treeInternal = true;
+    if (TRACE_NET) {
+      const { describeFrame } = require('../lib/vlan-wire');
+      ctx.vlanWire.onDeliver = bytes => console.log(`[net] .. arrived ${describeFrame(bytes)}`);
+    }
+  };
+  let childKillArmed = false;
+  const armChildKill = () => {
+    if (childKillArmed) return;
+    childKillArmed = true;
+    process.on('exit', () => { for (const c of pipeChildren) c.kill(); });
+  };
+  // Snapshot sessions: this process's side of its process tree
+  // (lib/snapshot/process-tree.js, docs/snapshot.md "Process trees"). Part
+  // `process-tree` holds what a live child's descriptor does not: exited
+  // children (their exit codes stay readable while a handle is open), the
+  // pid counter, and frames on the tree's own wire that the guest has not
+  // read yet (a ParentHub, or a pipe child's ProcessWire). Live children are
+  // re-forked after the parts are restored.
+  if (snap.active) {
+    const { ParentHub } = require('../lib/vlan-wire');
+    const codec = require('../lib/snapshot/codec');
+    const state = () => ({ count: pipeChildren.length, live: livePipeChildren.size, startupNotified,
+      exited: [...pipeChildByPid].filter(([, r]) => r.exited).map(([pid, r]) => [pid, r.exitCode >>> 0, r.ready ? 1 : 0]),
+      hub: ctx.vlanWire instanceof ParentHub,
+      inbox: ctx.vlanWire && ctx.vlanWire.treeInternal ? ctx.vlanWire.inbox : null });
+    ctx.snapshot.register({
+      id: 'process-tree', version: 1, owner: 'test/run.js',
+      save: () => codec.encode(state()),
+      digest: () => codec.digest(state()),
+      restore: ({ json, blobs }) => {
+        const s = codec.decode(json, blobs);
+        for (let i = s.live; i < s.count; i++) pipeChildren.push({ kill: () => false, exitedBeforeLoad: true });
+        for (const [pid, exitCode, ready] of s.exited) {
+          pipeChildByPid.set(pid, { child: { kill: () => false }, exited: true, exitCode, ready: !!ready });
+        }
+        startupNotified = s.startupNotified;
+        if (s.hub) ensureParentHub();
+        if (s.inbox) { ctx.vlanWire.inbox.length = 0; ctx.vlanWire.inbox.push(...s.inbox); }
+      },
+    });
+    snap.tree.setRespawn((desc, loadFile, filesDir) => {
+      const resume = { desc, loadFile };
+      if (desc.kind === 'pipe') return forkPipeChild(desc.args, desc.ip, desc.ipText, desc.hostExe, resume);
+      const tmp = desc.inMemory ? null : filesDir;
+      const rewrite = v => tmp ? String(v).split(desc.tmp).join(tmp) : v;
+      let launch = null;
+      if (desc.inMemory) {
+        launch = require('v8').deserialize(fs.readFileSync(path.join(filesDir, 'launch.v8')));
+        fs.rmSync(filesDir, { recursive: true, force: true });
+      }
+      return forkVfsChild({
+        args: desc.args.map(rewrite), inMemory: desc.inMemory, token: desc.token,
+        snapshot: launch && launch.snapshot, memoryImage: launch && Buffer.from(launch.image),
+        guestExe: desc.guestExe, cwd: desc.cwd, cmd: desc.cmd,
+        memoryBase: launch && memoryChild.baseline(launch.snapshot),
+        before: desc.before && new Map(desc.before.map(([g, o]) => [g, rewrite(o)])),
+        outDir: tmp && path.join(tmp, 'out'), regOut: tmp && path.join(tmp, 'reg-out.json'),
+        completion: tmp && path.join(tmp, 'complete.json'), tmp,
+        removeTemporary: () => { if (tmp) fs.rmSync(tmp, { recursive: true, force: true }); }, observation: null,
+      }, resume);
+    });
+  }
 
   // --- Override set_dlg_item_text to log ---
   h.set_dlg_item_text = (hwnd, ctrlId, textPtr) => {
@@ -4824,6 +4974,19 @@ async function main() {
   // as guest threads. Binding the raw batch clock here made --real-ticks audio
   // race ahead at host publication speed while GetTickCount used wall time.
   ctx.sharedAudio.audioClockMs = () => guestClock.publish();
+  // A Sleep inside a DLL initializer is continued in place by callDllMain
+  // (lib/dll-loader.js), which asks the host to move guest time by the
+  // requested interval first -- d3ddll.dll (GTA2) reads GetTickCount around
+  // Sleep(500) and divides its RDTSC delta by the difference. The browser's
+  // guest worker always passed this hook; the CLI passed it nowhere, so the
+  // difference was whatever the service clock's block count happened to
+  // cross (0 or 1 ms), and a 0 was #DE in _alldiv. --real-ticks reads the
+  // wall clock, which pausedMs does not move; it keeps no hook.
+  ctx.advanceGuestTime = REAL_TICKS ? null : ms => {
+    if (!(ms > 0)) return;
+    if (serviceClock) batchClock.advanceIdle(ms);
+    else tickState.pausedMs += ms;
+  };
   if (startupClock.active && REAL_TICKS) {
     ctx.startupClockRawNow = () => (Date.now() - CLOCK_ORIGIN) * TIME_SCALE;
   }
@@ -4901,6 +5064,10 @@ async function main() {
   // started, so the calendar moves at the rate the guest believes time moves
   // and two runs of one --input script still see the identical calendar.
   if (CALENDAR_ORIGIN_MS) ctx.wallNowMs = () => CALENDAR_ORIGIN_MS + batchClock.batchTicks();
+  // The PIT on guest time, DirectDraw present pacing in a session, snapshot
+  // part `clock` (lib/snapshot/run-wiring.js: no closure in main() for these).
+  require('../lib/snapshot/run-wiring').wireClocks({
+    ctx, realTicks: REAL_TICKS, guestClock, tickState, batchClock, startupClock, snap, dxPresent });
 
   // --- Override input for test injection ---
   let lastInputEvent = null;
@@ -5076,6 +5243,7 @@ async function main() {
   const memory = new WebAssembly.Memory({ initial: memoryPages, maximum: memoryPages, shared: true });
   ctx._memory = memory;
   h.memory = memory;
+  snap.bindMemory(memory);
 
   // ThreadManager setup (lazy — created after instance)
   const { ThreadManager } = require('../lib/thread-manager');
@@ -5259,7 +5427,7 @@ async function main() {
   // works. Fail loudly, before any of that machinery exists to be cleaned up.
   let wasmModule;
   try {
-    wasmModule = await WebAssembly.compile(wasmBytes);
+    wasmModule = await WebAssembly.compile(snap.prepareBytes(wasmBytes));
   } catch (e) {
     if (!WASM_PINNED) throw e;
     console.error(`run.js: pinned wasm artifact failed to compile: ${WASM_PATH}`);
@@ -5335,8 +5503,59 @@ async function main() {
     });
   }
   if (crossingCensus) crossingCensus.wrapImports(imports.host);
-  const rawInstance = cliObservation ? cliObservation.instantiate(wasmModule, imports)
+  snap.wrapImports(imports.host, 0);
+  // --replay-record=FILE: log every host<->wasm crossing for tools/wasm-replay.js.
+  // Outermost on the imports, innermost on the exports, so it sees exactly
+  // what the engine sees (the service clock's own get_blocks_now calls too).
+  const replayRecorder = getArg('replay-record', null) ? require('../tools/wasm-replay/record.js').create({
+    // A snapshot run compiles the gexport twin; the log names that module.
+    file: getArg('replay-record', null), wasmBytes: snap.active ? snap.compiledBytes() : wasmBytes, memory,
+    sync: getArg('replay-sync', 'exports'),
+    writers: (getArg('replay-writers', '') || '').split(',').filter(Boolean),
+    heavy: (getArg('replay-heavy', '') || '').split(',').filter(Boolean),
+    // --replay-pure=imp,...: more imports trusted not to write guest memory
+    // (only probed; record.js PURE_IMPORTS); every other import is scanned
+    pure: (getArg('replay-pure', '') || '').split(',').filter(Boolean),
+    probe: !hasFlag('replay-no-probe'),
+    syncExports: getArg('replay-sync-exports', null),
+    syncImports: getArg('replay-sync-imports', null),
+    pageHashes: hasFlag('replay-page-hashes'),
+    light: getArg('replay-light', null) ? new RegExp(getArg('replay-light', null)) : null,
+    // --replay-scan-ranges=0xLO-0xHI,...: scan only these bytes (from a
+    // calibration's writtenChunks; each chunk is 64 KB)
+    scanRanges: (getArg('replay-scan-ranges', '') || '').split(',').filter(Boolean)
+      .map(r => r.split('-').map(Number)),
+    // --replay-scan-writers=imp,...: only these writers use the ranges; the
+    // other writers (e.g. fs reads into any buffer) keep full scans
+    scanWriters: (getArg('replay-scan-writers', '') || '').split(',').filter(Boolean),
+    // --replay-window=FROM:TO -- SNAP at batch FROM, END at batch TO (needs a
+    // tools/wasm-replay/gexport.js module via --wasm=)
+    from: +(getArg('replay-window', '0:0').split(':')[0]) || 0,
+    to: +(getArg('replay-window', '0:0').split(':')[1]) || 0,
+    // --replay-segment-mb=N: start a new log file (FILE.s1, ...) every N MB
+    // (default 256; 0 = one file, which d8 cannot read past 1 GiB)
+    segmentBytes: getArg('replay-segment-mb', null) === null ? undefined : Math.round(+getArg('replay-segment-mb', null) * 1048576),
+    // the GHASH that `replay --hash=guest` checks (--set= / --cross-build
+    // replays): memory minus the emulator-private regions of THIS build's
+    // layout (--replay-facts=its watx-facts.json, default build/'s), plus
+    // guest registers, flags and FPU state (tools/wasm-replay/guest-state.js)
+    guest: hasFlag('replay-no-guest-hash') ? null : require('../tools/wasm-replay/guest-state.js').guestOpts({
+      facts: getArg('replay-facts', path.join(__dirname, '..', 'build', 'watx-facts.json')),
+      regionMap: RegionMap,
+      privateNames: getArg('replay-guest-private', null) ? getArg('replay-guest-private', null).split(',') : null,
+    }),
+  }) : null;
+  if (replayRecorder) {
+    if (cliObservation || WORKER_THREADS) throw new Error('--replay-record needs the cooperative (non --threads) path');
+    process.on('exit', () => {
+      replayRecorder.finish();
+      fs.writeFileSync(getArg('replay-record', null) + '.json', JSON.stringify(replayRecorder.report(), null, 1));
+    });
+  }
+  const rawInstance = replayRecorder ? replayRecorder.instantiate(wasmModule, imports)
+    : cliObservation ? cliObservation.instantiate(wasmModule, imports)
     : await WebAssembly.instantiate(wasmModule, imports);
+  snap.addInstance(rawInstance.exports, 'main', 0);
   const nativeInstance = crossingCensus && !cliObservation
     ? crossingCensus.wrapInstance(rawInstance) : rawInstance;
   const instance = cliObservation ? nativeInstance
@@ -5619,6 +5838,8 @@ async function main() {
     // The parent queues this child's frames until now: its std handles exist
     // to receive them.
     if (process.send) process.send({ t: 'child-ready' });
+    // This wire is the pipe to the parent, not a room (snapshot part `net`).
+    if (ctx.vlanWire) ctx.vlanWire.treeInternal = true;
   }
   // A frame that reaches this process but that no guest ever peeks is
   // indistinguishable, in the send/peek trace alone, from one that was never
@@ -5851,6 +6072,7 @@ async function main() {
     if (serviceClock) batchClock.wrapImports(wh);
     if (crossingCensus) crossingCensus.wrapImports(wh);
     workerImports.__setInstance = value => { workerInstance = value; };
+    workerImports.__tid = tid;
     return workerImports;
   };
 
@@ -5940,6 +6162,8 @@ async function main() {
     });
     await guestThreadHost.start();
     workerThreadHost = guestThreadHost;
+    // Snapshot S8: each guest-thread Worker is saved as one SNAP and rebuilt on restore.
+    if (snap.active) snap.setWorkers(guestThreadHost);
     console.log('[threads] guest threads will run in node worker_threads (--threads)');
   } else if (FORCE_COOPERATIVE_THREADS) {
     console.log('[threads] guest threads will use the cooperative scheduler (--no-threads)');
@@ -5977,6 +6201,7 @@ async function main() {
           log: console.log,
           findDll: findRuntimeDllBytes,
           findDllSync: findRuntimeDllBytes,
+          advanceGuestTime: ctx.advanceGuestTime,
         });
       }
       return true;
@@ -6027,14 +6252,17 @@ async function main() {
 
   threadManager = new ThreadManager(wasmModule, memory, instance, makeWorkerImports, {
     strictServiceTime: serviceClock,
-    instantiateCooperative: cliObservation ? (module, imports) => {
+    instantiateCooperative: snapCooperative(snap, replayRecorder ? (module, imports) => {
+      const recorded = replayRecorder.instantiate(module, imports);
+      return serviceClock ? batchClock.wrapInstance(recorded) : recorded;
+    } : cliObservation ? (module, imports) => {
       cliObservation.wrapImports(imports);
       return cliObservation.instantiate(module, imports);
     } : serviceClock ? (module, imports) => batchClock.wrapInstance(crossingCensus
       ? crossingCensus.wrapInstance(new WebAssembly.Instance(module, imports))
       : new WebAssembly.Instance(module, imports))
       : crossingCensus ? (module, imports) =>
-        crossingCensus.wrapInstance(new WebAssembly.Instance(module, imports)) : undefined,
+        crossingCensus.wrapInstance(new WebAssembly.Instance(module, imports)) : undefined),
     hwndBase: () => processDesktop.hwndBase,
     threadSnapshotSystemComplete: () => !threadSnapshotSystemIncomplete,
     workerBackend: guestThreadHost,
@@ -6082,6 +6310,11 @@ async function main() {
   // Waits on a child process's handle (src/09d7-pipes.wat) ask the host
   // that started it.
   threadManager.processCtl = (op, pid, arg) => (ctx.processCtl ? ctx.processCtl(op, pid, arg) : -1);
+  // A SendMessage to another process's window (lib/process-desktop.js).
+  threadManager.processSendRoute = request => processDesktop.sendStep(request);
+  threadManager.processSendDeliver = () => processDesktop.serviceSends(threadManager);
+  threadManager.registerSnapshot(ctx.snapshot);
+  if (snap.active) threadManager.snapshotTree = snap.tree;
   if (d3dimExecutionOwner) threadManager.isExternallyParked = tid => d3dimExecutionOwner.isParked(tid);
   ctx.closeSyncHandle = handle => threadManager.closeSyncHandle(handle);
 
@@ -6132,6 +6365,7 @@ async function main() {
   if (CS_STEAL_AFTER) await mainOwner.optionalCall('set_cs_steal_after', CS_STEAL_AFTER);
   if (Number.isFinite(SPIN_WORK_MAX)) inheritWasm('set_spin_work_max', SPIN_WORK_MAX);
   if (Number.isFinite(SPIN_REGS_CHECK)) inheritWasm('set_spin_regs_check', SPIN_REGS_CHECK);
+  if (Number.isFinite(PEEK_SPIN_STACK_BYTES)) inheritWasm('set_peek_spin_stack_bytes', PEEK_SPIN_STACK_BYTES);
   applyExeCompatibilityPatches(path.basename(EXE_PATH), instance.exports, memory.buffer);
   // Screen-size-driven defaults from the same table (lib/app-profiles.js
   // LAUNCH_PREFS) — the CLI's screen is whatever --screen= asked for, so a
@@ -6231,8 +6465,24 @@ async function main() {
   // the service_load_library import), which cannot return to this loop either.
   // Explicit system/runtime inputs must exist before a PE initializer can
   // request them. Keep their final override pass below for manifest precedence.
+  const streamCaches = new Map(); // spec -> cache, so the second pass re-mounts the same one
   const mountExplicitVfsFiles = () => {
     if (!ctx.vfs) return;
+    for (const spec of VFS_STREAM) {
+      const eq = spec.lastIndexOf('=');
+      if (eq <= 0) throw new Error(`--vfs-stream needs HOSTPATH=GUESTPATH, got: ${spec}`);
+      let guestPath = spec.slice(eq + 1).trim().toLowerCase().replace(/\//g, '\\');
+      if (!/^[a-z]:/.test(guestPath)) guestPath = 'c:\\' + guestPath.replace(/^\\+/, '');
+      if (!streamCaches.has(spec)) {
+        const bp = require('../lib/byte-provider');
+        // A snapshot session reads ahead only inside the awaited fill (see the manifest mounts below).
+        const opts = snap.active ? Object.assign({}, LAZY_CACHE_OPTS, { prefetch: 0 }) : LAZY_CACHE_OPTS;
+        streamCaches.set(spec, bp.cached(new bp.NodeFileProvider(appAsset(spec.slice(0, eq).trim()),
+          { sync: false, latencyMs: LAZY_RANGES_MS }), opts));
+      }
+      ctx.vfs.ensureParentDirs(guestPath);
+      ctx.vfs.setProviderFile(guestPath, { provider: streamCaches.get(spec) });
+    }
     for (const spec of VFS_MOUNT) {
       const eq = spec.lastIndexOf('=');
       if (eq <= 0) throw new Error(`--vfs-mount needs HOSTPATH=GUESTPATH, got: ${spec}`);
@@ -6265,7 +6515,7 @@ async function main() {
   }
   const onLoadLibraryYield = ex => serviceLoadLibraryYieldSync({
     exports: ex, memoryBuffer: memory.buffer, resourceHost: ctx, log: console.log,
-    findDllSync: findRuntimeDllBytes, onLoadLibraryYield,
+    findDllSync: findRuntimeDllBytes, onLoadLibraryYield, advanceGuestTime: ctx.advanceGuestTime,
   });
   ctx.serviceLoadLibrary = () => onLoadLibraryYield(instance.exports);
   threadManager._serviceDllYield = onLoadLibraryYield;
@@ -6380,10 +6630,14 @@ async function main() {
         // httpRange entry is one unless loadMode says required.
         const sizedLazy = typeof item === 'object' && item &&
           (item.loadMode === 'lazy' || item.loadMode === 'background');
+        // A snapshot session reads ahead only inside the awaited fill: a
+        // background prefetch lands on the wall clock, and which chunks are
+        // resident decides whether the guest parks (lib/snapshot/vfs-part.js).
+        const lazyCacheOpts = snap.active ? Object.assign({}, LAZY_CACHE_OPTS, { prefetch: 0 }) : LAZY_CACHE_OPTS;
         if (LAZY_RANGES && sizedLazy) {
           const bp = require('../lib/byte-provider');
           const cache = bp.cached(new bp.NodeFileProvider(hostPath, { sync: false, latencyMs: LAZY_RANGES_MS }),
-            LAZY_CACHE_OPTS);
+            lazyCacheOpts);
           for (const p of paths) {
             let vfsPath = String(p).toLowerCase().replace(/\//g, '\\');
             if (!/^[a-z]:/.test(vfsPath)) vfsPath = 'c:\\' + vfsPath.replace(/^\\+/, '');
@@ -6413,7 +6667,7 @@ async function main() {
         if (LAZY_RANGES && typeof item === 'object' && item.httpRange && item.loadMode !== 'required') {
           const bp = require('../lib/byte-provider');
           const cache = bp.cached(new bp.NodeFileProvider(hostPath, { sync: false, latencyMs: LAZY_RANGES_MS }),
-            LAZY_CACHE_OPTS);
+            lazyCacheOpts);
           let preloaded = 'no preload ranges';
           if (item.preloadRanges && !NO_PRELOAD_RANGES) {
             const r = await cache.preload(bp.preloadRangesFor(item.preloadRanges, cache.size));
@@ -6873,6 +7127,7 @@ async function main() {
     }
     const dllResults = await mainOwner.loadDlls(exeBytes, dlls, console.log, {
       onLoadLibraryYield,
+      advanceGuestTime: ctx.advanceGuestTime,
       exeName: path.basename(EXE_PATH),
       extraArgs: EXTRA_ARGS || '',
       registerDllResources: (dllConfigs, results) => {
@@ -6892,7 +7147,7 @@ async function main() {
     });
     if (dllResults) {
       threadManager.setLoadedDlls(dllResults, (ex, base, entry, log, options) =>
-        callDllMain(ex, base, entry, log, { ...options, onLoadLibraryYield }));
+        callDllMain(ex, base, entry, log, { advanceGuestTime: ctx.advanceGuestTime, ...options, onLoadLibraryYield }));
       for (const r of dllResults) {
         const key = r.name.toLowerCase().replace(/\.[^.]+$/, '');
         moduleBases[key] = { loadAddr: r.loadAddr, origBase: r.origBase };
@@ -7241,6 +7496,7 @@ async function main() {
   else if (Number.isFinite(SPIN_PARK_K)) await mainOwner.optionalCall('set_spin_park_k', SPIN_PARK_K);
   if (Number.isFinite(SPIN_WORK_MAX)) await mainOwner.optionalCall('set_spin_work_max', SPIN_WORK_MAX);
   if (Number.isFinite(SPIN_REGS_CHECK)) await mainOwner.optionalCall('set_spin_regs_check', SPIN_REGS_CHECK);
+  if (Number.isFinite(PEEK_SPIN_STACK_BYTES)) await mainOwner.optionalCall('set_peek_spin_stack_bytes', PEEK_SPIN_STACK_BYTES);
   if (TRACE_FPU) await mainOwner.optionalCall('set_fpu_trace', 1);
   if (TRACE_CODE_WRITES) await mainOwner.optionalCall('set_code_write_trace', TRACE_CODE_WRITES_ALL ? 2 : 1);
   const dumpCallstack = (label, e) => {
@@ -8221,6 +8477,14 @@ async function main() {
       }
       return controlFrozen ? guardedInput.receipt(ticket) : guardedInput.wait(ticket);
     }
+    // --snapshot-control (lib/snapshot/run-wiring.js): save at the next quiet
+    // loop top, load over boot while parked --frozen, status of the saves.
+    if (/^snapshot-(save|load|status)$/.test(cmd.action || '')) {
+      if (!ctx.snapshotControl) throw new Error(`${cmd.action} needs a run started with --snapshot-control`);
+      if (cmd.action === 'snapshot-save') return ctx.snapshotControl.save(cmd.path);
+      if (cmd.action === 'snapshot-load') return ctx.snapshotControl.load(cmd.path);
+      return ctx.snapshotControl.status();
+    }
     if (cmd.action === 'ping') {
       return {
         pong: true,
@@ -8476,9 +8740,38 @@ async function main() {
   }
   let diagnosticActionSequence = 0;
   const executionStartedAt = performance.now();
-  for (let batch = 0; batch < MAX_BATCHES && !stopped; batch++) {
+  // --snapshot-*: the run-loop part, restore over the booted process (memory,
+  // every instance's globals, every registered host part) and the loop-top
+  // save/verify hook -- null without a snapshot flag. It lives in
+  // lib/snapshot/run-wiring.js, not here: a closure in main() naming a loop
+  // local moves it from a register into main()'s context, and the loop then
+  // pays for that on every batch, snapshot or not. The loop hands its locals
+  // over by value at each top, and a restore comes back as values assigned here.
+  const snapLoop = await require('../lib/snapshot/run-wiring').armRunLoop({
+    snap, ctx, threadManager, inputArg: getArg('input', null), scheduledInput });
+  if (snapLoop !== null && snapLoop.restored !== null) ({
+    inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
+    BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
+    prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.restored);
+  for (let batch = snapLoop !== null ? snapLoop.start : 0; batch < MAX_BATCHES && !stopped; batch++) {
+    if (snapLoop !== null && await snapLoop.top(batch, {
+      inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
+      BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
+      prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps, control, exports: instance.exports,
+    }) === 'stop') break;
     if (crossingCensus) crossingCensus.onBatch(batch);
+    if (replayRecorder) {
+      // Capture denominators at the SAME loop tops as WARP's SNAP/END.
+      // These are original guest clock and presentation events, independent
+      // of the later replay engine's process CPU counters.
+      if (getArg('replay-window', '0:0').split(':').map(Number).includes(batch)) {
+        console.log('[replay-boundary] ' + JSON.stringify({ batch,
+          guestMilliseconds: guestClock.publish(), presentation: presentFramesSnapshot() }));
+      }
+      replayRecorder.mark(1, batch);
+    }
     processDesktop.poll();
+    processDesktop.serviceSends(threadManager);
     // drain() is a no-op until a COM runtime exists. The fast path skips the
     // settled await but keeps one microtask turn per batch, here, where the
     // first of the old settled awaits gave it: promise continuations a host
@@ -8572,6 +8865,16 @@ async function main() {
       liveLogsStart = logs.length;
       await waitForControlBatch();
       if (stopped) break;
+      // A control snapshot-load restored over boot while the loop was parked
+      // here: take its loop locals and run from the saved batch's top.
+      if (snapLoop !== null && snapLoop.reload !== null) {
+        ({ inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
+          BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
+          prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.reload.restored);
+        batch = snapLoop.reload.start - 1;
+        snapLoop.reload = null;
+        continue;
+      }
       if (cliObservation) cliObservation.enterBatch();
     }
     batchesRun = batch + 1;
@@ -8783,6 +9086,10 @@ async function main() {
         logs.push(`[input] dump-mem at batch ${batch}`);
         flushLogs();
         hexdump(at, len);
+      } else if (ev.action === 'uop-report') {
+        logs.push(`[input] uop-report at batch ${batch}`);
+        flushLogs();
+        experiments.report(instance, threadManager, VERBOSE);
       } else if (ev.action === 'heap-walk') {
         // Replays the exact-boundary walk GlobalLock does from the arena base,
         // and names the header it stopped at when it refuses the pointer.
@@ -11769,6 +12076,7 @@ async function main() {
         trace: TRACE_YIELD ? console.log : null,
         findDll: findRuntimeDllBytes,
         findDllSync: findRuntimeDllBytes,
+        advanceGuestTime: ctx.advanceGuestTime,
         // CLI-only bookkeeping: `module+0xVA` probes need this module's base
         // before the app can reach any code in it, so the breakpoint and
         // counter slots are re-armed here rather than at the next batch.
@@ -11945,6 +12253,7 @@ async function main() {
           trace: TRACE_YIELD ? console.log : null,
           findDll: findRuntimeDllBytes,
           findDllSync: findRuntimeDllBytes,
+          advanceGuestTime: ctx.advanceGuestTime,
         });
         threadManager.publishWorkerGlobals(e);
       }
@@ -12214,6 +12523,7 @@ if (VERBOSE) {
     }
   }
   traceGateBatch = -1; // back outside the loop: the exit summary is never windowed
+  snap.finish();
   const executionElapsedSeconds = Math.max(0, (performance.now() - executionStartedAt) / 1000);
   // A window whose stop is --max-batches (or past a crash/stop) is never
   // closed inside the loop; report it as ending at run end, not silently.
@@ -13798,7 +14108,9 @@ if (VERBOSE) {
 
 main().catch(async e => {
   memoryInput?.dispose();
-  if (CHILD_MEMORY && process.connected) process.disconnect();
+  // A forked child's IPC channel keeps node alive: hang up, so the parent
+  // sees it exit (a snapshot tree parent waits on it otherwise).
+  if ((CHILD_MEMORY || VLAN_WIRE || SPAWNED_CHILD) && process.connected) process.disconnect();
   childObservation?.fail('runner error: '+e.message);
   recordNativeExit.cancel('runner error');
   process.exitCode = process.exitCode || 1;

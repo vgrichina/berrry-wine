@@ -3,10 +3,15 @@
 ## Current shared checkout integration (2026-12-02)
 
 This document was recovered from upstream `536063c4c7763a527f94efee03efd1102995e6ce`.
-The host integration described below is **not yet present in this checkout**:
-`test/run.js` has neither snapshot flags nor WARP recording. Passing these
-flags currently does not capture anything. No game snapshot or performance
-record has been established by the tooling recovery.
+The current CLI now wires these flags to the snapshot session and WARP
+recorder. Host parts, clocks, input queues, storage, cooperative threads,
+Worker state and GPU journals are restored over boot. Recovery was applied
+incrementally, preserving the shared checkout's existing host changes.
+
+Snapshot compression is optional. Hosts without native Node zstd support
+(including Node 20) write the container's existing raw codec, which all hosts
+can read. Reading a zstd-compressed snapshot requires a Node version with
+native zstd support; an older host reports that requirement explicitly.
 
 The isolated replay helpers are available. For a genuine existing WARP,
 use its exact recorded module (including the snapshot run-depth wrapper):
@@ -36,11 +41,12 @@ Ordinary `prep` creates a different `base.gexp.wasm`; it must never be
 substituted for the snapshot twin when replaying a snapshot-derived WARP.
 Prefer the retained exact module over regenerating it.
 
-Current blocker: snapshot runtime wiring requires coordinated integration of
-the remaining upstream snapshot library and host/clock/thread/storage changes.
-The initial full-build callback census failure was repaired by its coordinator;
-the normal locked full build then passed. A compiler-only diagnostic module
-does not independently establish a passing full build.
+The recorder prints `[replay-boundary]` JSON at its exact SNAP/END loop tops.
+Subtract the original `guestMilliseconds` and presentation `frameEnds` counters
+there to obtain the window's denominators. These guest observations are
+separate from the replay engine's whole-process user+system CPU counters.
+The full locked build and focused snapshot tests are required when changing
+this integration; compiling a module alone does not establish a passing build.
 
 Full-state snapshot and restore of a CLI (`test/run.js`) process. You save
 at the top of batch N and load later to continue from N. The continuation

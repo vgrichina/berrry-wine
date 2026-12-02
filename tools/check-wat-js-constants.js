@@ -216,5 +216,16 @@ assert(shellPrefix, 'cannot find the loopback segment address in lib/browser-she
 assert.strictEqual(shellPrefix[1], seatOctets.join('.'),
   'lib/browser-shell.js loopback seats must use the same prefix as the lobby');
 
+// Host JS state <-> snapshot parts (tools/check-snapshot-coverage.js), run
+// here so the build does not pay another node process.
+const snapshotCoverage = require('./check-snapshot-coverage').run();
+if (snapshotCoverage.errors.length) process.exit(1);
+// A snapshot save may refuse only for a non-hermetic state (docs/snapshot.md
+// Refusals): every refusal string a part, quiesce hook, Worker reply or tree
+// save can return must be a nonHermetic(key) from lib/snapshot/refusals.js.
+const refusalGate = require('../test/test-snapshot-refusal-allowlist.js').run({ verbose: false });
+if (!refusalGate) process.exit(1);
+console.log(refusalGate);
+
 console.log(`check-wat-js-constants: OK (${dxSlots} DX slots, ${gpuWords.length} GPU opcodes, ` +
-  `vlan room ${seatOctets.join('.')}.0/24)`);
+  `vlan room ${seatOctets.join('.')}.0/24; snapshot coverage ${snapshotCoverage.holders} host state holders)`);
