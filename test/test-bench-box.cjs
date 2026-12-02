@@ -61,7 +61,8 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   const manifest={task:'unit',repeats:5,recipes};
   const batch=await b.plan(manifest);assert.equal(batch.games.length,5);assert.equal(batch.files.length,18);
   assert(batch.files.every(f=>/\.(wasm|wasnap|warp|js)$/.test(f.remote)));
-  await assert.rejects(b.plan({...manifest,recipes:recipes.slice(0,4)}),/five/);
+  assert.equal((await b.plan({...manifest,recipes:recipes.slice(0,4)})).games.length,4);
+  await assert.rejects(b.plan({...manifest,recipes:recipes.slice(0,3)}),/four/);
   await assert.rejects(b.plan({...manifest,repeats:4}),/odd/);
   await assert.rejects(b.plan({...manifest,recipes:[...recipes.slice(0,4),recipes[0]]}),/duplicate/);
   const segmented=recipes[4],capturePath=path.join(segmented,'capture.json'),recipePath=path.join(segmented,'recipe.json');
