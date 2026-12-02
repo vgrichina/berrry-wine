@@ -90,7 +90,8 @@ function consume(input) {
     if (out.missingPrerequisites.length) return out;
     const seen = new Set(), groups = new Map(), previous = new Map();
     for (const s of input.samples) {
-      check(object(s) && ENGINES.includes(s.engine) && WORKLOADS.includes(s.workload) && Object.hasOwn(ARMS, s.arm), 'unknown sample engine/workload/arm');
+      check(object(s) && ENGINES.includes(s.engine) && WORKLOADS.includes(s.workload) &&
+        typeof s.arm === 'string' && Object.hasOwn(ARMS, s.arm), 'unknown sample engine/workload/arm');
       const label = `${s.engine}/${s.workload}/${s.arm}/${s.repeat}`;
       check(positive(s.repeat) && s.repeat <= input.repeats && !seen.has(label), `${label}: invalid/duplicate repeat`);
       seen.add(label);

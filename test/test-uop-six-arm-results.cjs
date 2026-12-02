@@ -129,6 +129,45 @@ function runTests() {
     const f = fixture(); mutate(f); const r = consume(f);
     assert.equal(r.status, 'incomplete'); assert.ok(r.missingPrerequisites.length); assert.equal(r.rows.length, 0); assert.equal(r.recommendation, null);
   });
+  for (const kind of ['valid string control', 'single array arm', 'adjacent distinct array controls']) test(`${kind}: library and CLI schema/order validation`, () => {
+    const f = fixture(), valid = kind === 'valid string control';
+    assert.equal(f.samples[0].arm, 'control');
+    if (kind === 'adjacent distinct array controls') {
+      const i = f.samples.findIndex(s => s.engine === 'v8' && s.workload === 'H3walk' && s.arm === 'control' && s.repeat === 2);
+      assert.ok(i > 1);
+      f.samples.splice(1, 0, f.samples.splice(i, 1)[0]);
+      f.samples[1].arm = ['control'];
+    }
+    if (!valid) f.samples[0].arm = ['control'];
+    if (kind === 'adjacent distinct array controls') {
+      assert.notStrictEqual(f.samples[0].arm, f.samples[1].arm);
+      assert.deepEqual(f.samples[0].arm, f.samples[1].arm);
+      assert.equal(f.samples[0].engine, f.samples[1].engine);
+      assert.equal(f.samples[0].workload, f.samples[1].workload);
+      assert.notEqual(f.samples[0].repeat, f.samples[1].repeat);
+    }
+    const verify = r => {
+      assert.equal(r.status, valid ? 'synthetic' : 'invalid');
+      assert.equal(r.rows.length, valid ? 48 : 0);
+      assert.equal(r.samples.length, valid ? 144 : 0);
+      if (valid) {
+        assert.deepEqual(r.errors, []);
+        assert.equal(r.samples[0].arm, 'control');
+        assert.deepEqual(r.samples[0].settings, settings('control'));
+      } else assert.deepEqual(r.errors, ['unknown sample engine/workload/arm']);
+    };
+    verify(consume(f));
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uop-six-arm-schema-'));
+    try {
+      const file = path.join(dir, 'input.json');
+      fs.writeFileSync(file, JSON.stringify(f));
+      const r = spawnSync(process.execPath, [path.resolve(__dirname, '../tools/uop-six-arm-results.cjs'), file],
+        { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+      assert.ifError(r.error); assert.equal(r.signal, null);
+      assert.equal(r.status, valid ? 0 : 1, r.stderr);
+      verify(JSON.parse(r.stdout));
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
   test('CLI JSON/table and exit statuses using temporary authored input', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'uop-six-arm-'));
     try {
