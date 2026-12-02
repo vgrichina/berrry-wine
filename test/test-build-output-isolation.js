@@ -15,11 +15,15 @@ try {
   fs.copyFileSync(path.join(__dirname, '../tools/build-compile-wat.js'), path.join(root, 'tools/build-compile-wat.js'));
   fs.writeFileSync(path.join(root, 'tools/watx-closure.js'), `
     exports.watxSourceClosure = () => ({ entry: 'fixture' });
+    exports.prepareClosure = closure => closure;
+    exports.overlayClosure = closure => closure;
     exports.compileClosure = () => ({ success: true,
       wasmBinary: Buffer.from([0,97,115,109,1,0,0,0]) });
   `);
   fs.writeFileSync(path.join(root, 'tools/region-layout-hash.js'),
     'exports.appendSection = bytes => bytes; exports.layoutHash = () => "fixture";');
+  fs.writeFileSync(path.join(root, 'tools/watx-facts.js'),
+    'exports.buildFactsDocument = () => { throw Error("fixture emits no facts"); };');
   fs.mkdirSync(path.join(root, 'lib'));
   fs.writeFileSync(path.join(root, 'lib/dispatch-trampoline.js'), 'exports.applyToVfs = vfs => vfs;');
   const shared = ['wine-assembly.wasm', 'wine-assembly.compat.wasm', 'wine-assembly.named.wasm'];
@@ -79,7 +83,44 @@ try {
     assert.strictEqual(fs.statSync(output).mode & 0o777, 0o600);
   }
   assert(!fs.readdirSync(path.join(root, 'linked')).some(name => name.startsWith('.wine-build-')));
+  // A repeat build must not allocate a temporary artifact for identical bytes.
+  // Fail temporary-directory creation to model no workspace for a redundant
+  // publication, without filling a disk or weakening validation/compile gates.
+  const preload = path.join(root, 'deny-publication.cjs');
+  fs.writeFileSync(preload, `
+    const fs = require('fs');
+    fs.promises.mkdtemp = async () => { throw Error('redundant publication workspace'); };
+  `);
+  const before = linked.map(name => fs.statSync(path.join(root, 'linked', name)));
+  for (const name of linked)
+    fs.linkSync(path.join(root, 'linked', name), path.join(root, 'retained', `identical-${name}`));
+  // Use NODE_OPTIONS only for this invocation; normal changed-byte cases above
+  // still exercise the actual temporary-file/rename path.
+  const previousOptions = process.env.NODE_OPTIONS;
+  process.env.NODE_OPTIONS = `${previousOptions || ''} --require=${preload}`;
+  try { run(['--out=linked/module.wasm', '--names']); }
+  finally {
+    if (previousOptions === undefined) delete process.env.NODE_OPTIONS;
+    else process.env.NODE_OPTIONS = previousOptions;
+  }
+  linked.forEach((name, i) => {
+    const after = fs.statSync(path.join(root, 'linked', name));
+    assert.strictEqual(after.ino, before[i].ino, 'identical publication keeps its inode');
+    assert.strictEqual(after.mtimeMs, before[i].mtimeMs, 'identical publication performs no write');
+    assert.strictEqual(after.mode & 0o777, 0o600);
+    emitted(`retained/identical-${name}`);
+  });
   unchanged();
+  fs.mkdirSync(path.join(root, 'same-size'));
+  fs.writeFileSync(path.join(root, 'same-size', 'module.wasm'), 'abcdefgh');
+  fs.linkSync(path.join(root, 'same-size', 'module.wasm'), path.join(root, 'same-size', 'retained'));
+  run(['--out=same-size/module.wasm']);
+  emitted('same-size/module.wasm');
+  assert.strictEqual(fs.readFileSync(path.join(root, 'same-size', 'retained'), 'utf8'), 'abcdefgh');
+  fs.symlinkSync('retained/identical-module.wasm', path.join(root, 'symbolic.wasm'));
+  run(['--out=symbolic.wasm']);
+  assert(fs.lstatSync(path.join(root, 'symbolic.wasm')).isFile(), 'replace even an identical symlink');
+  emitted('symbolic.wasm');
   fs.mkdirSync(path.join(root, 'failed', 'module.wasm'), { recursive: true });
   run(['--out=failed/module.wasm'], false);
   assert(fs.statSync(path.join(root, 'failed', 'module.wasm')).isDirectory());

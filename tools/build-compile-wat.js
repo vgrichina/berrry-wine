@@ -239,6 +239,13 @@ async function publishArtifact(output, bytes) {
   let mode;
   try {
     mode = (await fs.promises.stat(output)).mode & 0o777;
+    // Compilation and validation still run in full. Repeated builds often
+    // produce identical bytes; avoid allocating another complete module just
+    // to rename it over the same artifact. Compare bytes, not timestamps or
+    // provenance, and only reuse regular entries (a symlink must be replaced).
+    const entry = await fs.promises.lstat(output);
+    if (entry.isFile() && entry.size === bytes.length &&
+        (await fs.promises.readFile(output)).equals(bytes)) return;
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
   }
