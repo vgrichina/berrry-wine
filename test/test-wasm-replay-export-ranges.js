@@ -87,5 +87,55 @@ try {
       syncExports: 'ranges', exportScanRanges: ranges }), /replay-export-scan-ranges/);
   }
   ok(true, 'empty, reversed, negative, out-of-memory and malformed ranges refuse');
+
+  // An uncovered allocation contains old nonzero snapshot bytes. The guest
+  // allocator zeros them, then the host restores the SAME bytes. Also write
+  // before allocation and between endpoint maps: neither may be absorbed as
+  // an allocator store. Compare ordinary FULL scans with the bounded contract.
+  function allocationRestoration(full) {
+    const memory = new WebAssembly.Memory({ initial: 16, maximum: 16, shared: true });
+    const words = new Uint32Array(memory.buffer);
+    words[0x20010 / 4] = 0x53484452;
+    words[0x20014 / 4] = 7;
+    const file = path.join(dir, 'allocation-restoration-' + full + '.warp');
+    const rec = Recorder.create({ file, memory, wasmBytes: wasm, maxPages: 16, scanThreads: 0,
+      syncExports: full ? 'all' : 'ranges', syncImports: 'impure', from: 1, to: 2,
+      exportScanRanges: [[0, 65536]],
+      exportAllocationMap: full ? null : { allocators: ['guest_alloc'], map: 'guest_to_wasm' } });
+    let inst;
+    inst = rec.instantiate(new WebAssembly.Module(wasm), { host: { memory,
+      gpu_stream_kick() {
+        words[0x40000 / 4] = 0x12345678; // pending host write before allocator
+        const p = inst.exports.guest_alloc(16);
+        assert.strictEqual(words[p / 4], 0, 'allocator really zeros uncovered snapshot bytes');
+        const wa = inst.exports.guest_to_wasm(p);
+        words[wa / 4] = 0x53484452; // restore before the second endpoint
+        words[(wa + 4) / 4] = 7;
+        assert.strictEqual(inst.exports.guest_to_wasm(p + 15), wa + 15);
+        return inst.exports.d3d_shader_vm_compile(wa);
+      },
+    } });
+    rec.mark(1, 1);
+    inst.exports.run(7);
+    rec.mark(1, 2);
+    rec.finish();
+    const report = rec.report();
+    assert.ifError(report.error);
+    const b = fs.readFileSync(file);
+    const result = require('../tools/wasm-replay/replay-core').run({
+      WasmSigs: require('../tools/wasm-replay/wasm-sigs'),
+      WarpLog: require('../tools/wasm-replay/log-format'), wasm,
+      log: new Uint32Array(b.buffer, b.byteOffset, b.byteLength / 4),
+      hash: 'full', now: () => 0, set: [], loose: [], flush: false });
+    assert.strictEqual(result.ok, true);
+    assert.strictEqual(result.hash.ok, true);
+    return report;
+  }
+  const restored = allocationRestoration(false), restoredFull = allocationRestoration(true);
+  assert.strictEqual(restored.mappedAllocations, 1);
+  assert.deepStrictEqual(restored.hash, restoredFull.hash);
+  assert.deepStrictEqual(restored.exportCounts, restoredFull.exportCounts);
+  assert.deepStrictEqual(restored.importCounts, restoredFull.importCounts);
+  ok(true, 'uncovered allocator stores and host restoration pass strict FULL with all crossings intact');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 console.log(`test-wasm-replay-export-ranges: ${checks} checks passed`);

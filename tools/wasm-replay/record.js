@@ -142,6 +142,7 @@ function create(opts) {
   const allocationChunks = new Set(exportChunks || []);
   const pendingAllocations = new Map(), allocationEndpoints = new Map();
   let mappedAllocations = 0;
+  const unbaselinedChunks = new Set();
   const forgetAllocation = block => {
     pendingAllocations.delete(block.guest);
     for (const ptr of new Set([block.guest, block.guest + block.bytes - 1])) {
@@ -173,11 +174,13 @@ function create(opts) {
         throw new Error('wasm-replay: observed allocation is not contiguous in memory');
       let added = false;
       for (let k = Math.floor(block.lo / CHUNK); k * CHUNK < block.lo + block.bytes; k++) {
-        if (!allocationChunks.has(k)) { allocationChunks.add(k); added = true; }
+        if (!allocationChunks.has(k)) { allocationChunks.add(k); unbaselinedChunks.add(k); added = true; }
       }
-      // Called AFTER absorbing the mapping export with the old chunk list.
-      // New chunks keep their old shadow until the NEXT pre-export diff, so
-      // adding coverage cannot silently absorb an already pending host write.
+      // The allocator may have stored outside the previous coverage. Neither
+      // its old shadow nor current bytes are a valid diff baseline: the host
+      // may already have restored bytes equal to that stale shadow. Emit the
+      // complete newly proven chunks at the next host-to-Wasm boundary. Do not
+      // absorb here, which would discard pending host writes between maps.
       if (added) exportChunks = [...allocationChunks].sort((a, b) => a - b);
       mappedAllocations++;
       forgetAllocation(block);
@@ -320,9 +323,19 @@ function create(opts) {
   const scan = (emit, only) => {
     const t0 = performance.now();
     const runs = [];
-    for (const c of dirtyChunks(only)) {
+    const dirty = dirtyChunks(only);
+    // These chunks have no synchronized allocator baseline. A complete MEM
+    // write preserves all current bytes, even equal-old-shadow restorations.
+    // Absorbs never clear this obligation: only an emitted MEM establishes it.
+    if (emit) for (const c of unbaselinedChunks) if (!dirty.includes(c)) dirty.push(c);
+    for (const c of dirty) {
       const off = c * CHUNK;
       const end = off + CHUNK;
+      if (emit && unbaselinedChunks.delete(c)) {
+        runs.push([off, end]);
+        mem.copy(shadow, off, off, end);
+        continue;
+      }
       let i = off;
       while (i < end) {
         if (mem[i] === shadow[i]) { i++; continue; }
