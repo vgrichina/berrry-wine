@@ -91,6 +91,9 @@ const PREPARATION_SCHEMA = {
     limitations: { type: 'array', minItems: 1, items: string },
   }),
 };
+// Optional current-tree preflight. Existing inventory notes stay valid; when
+// supplied, these repository-relative pins require no per-task module copy.
+PREPARATION_SCHEMA.properties.buildProvenance = object({ facts: artifactSchema, module: artifactSchema });
 
 function check(ok, message) { if (!ok) throw new Error(message); }
 function validateShape(value, schema, at = 'recipe') {
@@ -156,7 +159,7 @@ function sameWork(a, b) {
   return Object.keys(workSchema.properties).every(key => a[key] === b[key]);
 }
 
-function loadRecipe(directory, { allowPreparations = false } = {}) {
+function loadRecipe(directory, { allowPreparations = false, repositoryRoot = ROOT } = {}) {
   if (!fs.existsSync(path.join(directory, 'recipe.json')) && fs.existsSync(path.join(directory, 'qualified-replay.json'))) {
     return require('./perf-crossbuild-qualify.cjs').loadProjection(directory);
   }
@@ -167,6 +170,12 @@ function loadRecipe(directory, { allowPreparations = false } = {}) {
   if (recipe.kind === 'game-preparation') {
     validateShape(recipe, PREPARATION_SCHEMA, 'preparation');
     check(allowPreparations, `${recipe.app}: preparation only; authentic snapshot/replay/CPU evidence unavailable`);
+    if (recipe.buildProvenance) {
+      const p = recipe.buildProvenance;
+      const file = verifyArtifact(repositoryRoot, p.facts);
+      const moduleFile = verifyArtifact(repositoryRoot, p.module);
+      require('./watx-facts.js').verifyBuildProvenance({ root: repositoryRoot, file, moduleFile });
+    }
     return { directory: path.resolve(directory), recipe, preparation: true, recipeSha256: sha256(bytes) };
   }
   validateRecipe(recipe);

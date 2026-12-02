@@ -288,6 +288,9 @@ async function publishArtifact(output, bytes) {
   // Written only after both artifacts validated and published, so a fresh
   // facts file never describes a build that failed.
   if (facts) {
+    // Bind the final stamped tail-call bytes, not the pre-custom-section
+    // compiler buffer. A later/partial build cannot pass strict preflight.
+    facts.artifact = require(path.join(__dirname, 'watx-facts.js')).moduleFingerprint(bytes);
     require(path.join(__dirname, 'watx-facts.js')).writeFacts(facts, FACTS_OUT);
     console.log(`Facts: ${path.relative(ROOT, FACTS_OUT)}`);
   }

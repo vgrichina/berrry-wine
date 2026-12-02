@@ -36,6 +36,7 @@ exactly as correct as it was — only slower.
   "regionShake": null,
   "compiler": "<sha256>",       // over tools/watx-src/compiler-{parser,stages,codegen}.js + compiler.js
   "inputs": { "01-header.wat": "<sha256 of the bytes compiled>", ... },  // every src/*.wat(x)
+  "artifact": { "bytes": 1234, "sha256": "<sha256 of final tail-call wasm>" },
   "module": { ...compiler facts, below... }
 }
 ```
@@ -45,6 +46,38 @@ A reader accepts the document only when `schema`/`version` match, it is
 compiler sources on disk, and `inputs` equals the SHA-256 of every
 `src/*.wat`/`src/*.watx` file on disk (same names, same bytes, nothing added or
 removed).
+
+## Current-build preparation preflight
+
+`node tools/watx-facts.js --verify-build` checks current compiler inputs and
+the final stamped tail-call module's size and SHA-256. Optional
+`--facts=records/facts.json --module=build/wine-assembly.wasm` paths resolve
+from the repository root, even when called from another directory. Input
+keys are compiler VFS basenames: `00-regions.wat` resolves to
+`<repository>/src/00-regions.wat`, never `<cwd>/00-regions.wat`.
+`verifyBuildProvenance({file, moduleFile})` exposes the same strict check to
+Node callers. Missing/changed inputs or compiler sources, a module mismatch,
+and older facts without `artifact` fail with a diagnostic. Rebuild older facts;
+do not infer the missing module identity. Cache readers still accept older
+facts for their existing declaration-only use.
+
+Perf-suite `game-preparation` recipes may optionally add `buildProvenance`:
+
+```json
+{
+  "facts": { "path": "build/watx-facts.json", "sha256": "<facts SHA-256>" },
+  "module": { "path": "build/wine-assembly.wasm", "sha256": "<module SHA-256>" }
+}
+```
+
+These paths are repository-relative and confined to the repository, including
+symlinks. `perf-suite validate` verifies both pins and calls the maintained
+strict preflight. This opt-in check describes the current tree; it intentionally
+fails after pinned files change. Historical preparation notes without the
+field keep their inventory semantics. A module copy per task is unnecessary.
+Passing preflight establishes source/module identity, not gameplay, snapshot
+compatibility, replay qualification or CPU evidence; preparations remain
+ineligible for measurements.
 
 The facts describe the **tail-call artifact as compiled** — i.e. after
 `tools/protected-writer-entries.js` wrapped the exports, so `exports[].target`

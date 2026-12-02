@@ -26,6 +26,7 @@
 // CLI:
 //   node tools/watx-facts.js            # fresh? and a one-line summary
 //   node tools/watx-facts.js --json     # print the document if fresh
+//   node tools/watx-facts.js --verify-build [--facts=FILE] [--module=FILE]
 
 const fs = require('fs');
 const path = require('path');
@@ -40,11 +41,11 @@ const COMPILER_FILES = ['compiler-parser.js', 'compiler-stages.js', 'compiler-co
 
 const sha256 = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 
-function compilerFingerprint() {
+function compilerFingerprint(root = ROOT) {
   const h = crypto.createHash('sha256');
   for (const f of COMPILER_FILES) {
     h.update(f + '\0');
-    h.update(fs.readFileSync(path.join(__dirname, 'watx-src', f)));
+    h.update(fs.readFileSync(path.join(root, 'tools', 'watx-src', f)));
     h.update('\0');
   }
   return h.digest('hex');
@@ -88,7 +89,8 @@ function writeFacts(doc, file = DEFAULT_PATH) {
 // Returns { facts, reason } — facts null with a reason when not usable.
 function loadFacts(options = {}) {
   if (process.env.WINE_WATX_FACTS === '0') return { facts: null, reason: 'disabled by WINE_WATX_FACTS=0' };
-  const file = options.file || DEFAULT_PATH;
+  const root = path.resolve(options.root || ROOT);
+  const file = path.resolve(root, options.file || 'build/watx-facts.json');
   let doc;
   try { doc = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) {
     return { facts: null, reason: `${path.relative(ROOT, file)} unreadable (${e.code || e.message})` };
@@ -96,8 +98,25 @@ function loadFacts(options = {}) {
   if (!doc || doc.schema !== SCHEMA || doc.version !== VERSION) return { facts: null, reason: 'schema/version mismatch' };
   if (!doc.canonical) return { facts: null, reason: 'facts are from a shaken (non-canonical) build' };
   if (doc.entry !== 'src/main.watx') return { facts: null, reason: `facts are for entry ${doc.entry}` };
-  if (doc.compiler !== compilerFingerprint()) return { facts: null, reason: 'compiler sources changed since the facts were written' };
-  const now = sourceHashes(options.srcDir);
+  let now;
+  try {
+    if (doc.compiler !== compilerFingerprint(root)) return { facts: null, reason: 'compiler sources changed since the facts were written' };
+    const src = options.srcDir ? path.resolve(root, options.srcDir) : path.join(root, 'src');
+    if (!doc.inputs || !Object.keys(doc.inputs).length) return { facts: null, reason: 'compiler inputs missing from facts' };
+    now = Object.fromEntries(fs.readdirSync(src).filter(f => /\.(wat|watx)$/.test(f)).map(f => [f, null]));
+    // Input keys are VFS basenames, NOT repository-relative paths. Never
+    // resolve them against cwd (or against the facts file's directory).
+    for (const [name, hash] of Object.entries(doc.inputs)) {
+      if (path.basename(name) !== name || !/^[^\\/]+\.(wat|watx)$/.test(name) || !/^[a-f0-9]{64}$/.test(hash))
+        return { facts: null, reason: `invalid compiler input: ${name}` };
+      const actual = sha256(fs.readFileSync(path.join(src, name)));
+      if (actual !== hash)
+        return { facts: null, reason: `compiler input changed: src/${name}` };
+      now[name] = actual;
+    }
+  } catch (e) {
+    return { facts: null, reason: `compiler input/provenance unreadable (${e.code || e.message}): ${e.path || ''}` };
+  }
   const a = Object.keys(now), b = Object.keys(doc.inputs || {});
   if (a.length !== b.length || a.some(k => doc.inputs[k] !== now[k])) {
     return { facts: null, reason: 'src/ changed since the facts were written' };
@@ -106,6 +125,27 @@ function loadFacts(options = {}) {
 }
 
 function loadFreshFacts(options) { return loadFacts(options).facts; }
+
+function moduleFingerprint(bytes) { return { bytes: bytes.length, sha256: sha256(bytes) }; }
+
+// Strict preflight for a current gameplay preparation. Unlike the build-gate
+// cache reader, missing provenance is an error, never a request to fall back.
+// Both relative paths are rooted at the repository, independent of caller cwd.
+function verifyBuildProvenance(options = {}) {
+  const { facts, reason } = loadFacts(options);
+  if (!facts) throw new Error(`build provenance: ${reason}`);
+  const expected = facts.artifact;
+  if (!expected || !Number.isSafeInteger(expected.bytes) || expected.bytes <= 0 || !/^[a-f0-9]{64}$/.test(expected.sha256))
+    throw new Error('build provenance: module fingerprint missing/invalid; rebuild with tools/build.sh');
+  const root = path.resolve(options.root || ROOT);
+  const moduleFile = path.resolve(root, options.moduleFile || 'build/wine-assembly.wasm');
+  let actual;
+  try { actual = moduleFingerprint(fs.readFileSync(moduleFile)); }
+  catch (e) { throw new Error(`build provenance: module unreadable (${e.code || e.message}): ${moduleFile}`); }
+  if (actual.bytes !== expected.bytes || actual.sha256 !== expected.sha256)
+    throw new Error(`build provenance: module fingerprint mismatch: ${moduleFile}`);
+  return { facts, moduleFile, ...actual, inputCount: Object.keys(facts.inputs).length };
+}
 
 // Lowered declarations in the exact shape lowerIR returns them (Maps rebuilt),
 // so a consumer that used to call lowerIR({layoutsOnly:true}) can switch to the
@@ -128,21 +168,30 @@ function loweredDeclarations(doc) {
 module.exports = {
   DEFAULT_PATH, SCHEMA, VERSION,
   buildFactsDocument, writeFacts, loadFacts, loadFreshFacts, loweredDeclarations, compilerFingerprint, sourceHashes,
+  moduleFingerprint, verifyBuildProvenance,
 };
 
 if (require.main === module) {
-  const { facts, reason } = loadFacts();
-  if (process.argv.includes('--json')) {
-    if (!facts) { console.error(`watx-facts: not fresh: ${reason}`); process.exit(1); }
-    process.stdout.write(JSON.stringify(facts, null, 2) + '\n');
-  } else if (!facts) {
-    console.log(`watx-facts: not fresh: ${reason}`);
-    process.exit(1);
+  if (process.argv.includes('--verify-build')) {
+    const arg = name => process.argv.find(a => a.startsWith(`--${name}=`))?.slice(name.length + 3);
+    try {
+      const verified = verifyBuildProvenance({ file: arg('facts'), moduleFile: arg('module') });
+      console.log(`watx-facts: build verified — ${verified.inputCount} inputs, ${verified.bytes} bytes, SHA-256 ${verified.sha256}`);
+    } catch (e) { console.error(e.message); process.exitCode = 1; }
   } else {
-    const m = facts.module;
-    console.log(`watx-facts: fresh — ${Object.keys(facts.inputs).length} inputs, ` +
-      `${m.declarations.filter(d => d.type === 'layout-lowered').length} layouts, ` +
-      `${m.regions ? m.regions.regions.length : 0} regions, ${m.functions.length} functions, ` +
-      `${m.exports.length} exports, ${m.globals.length} globals, ${m.data.length} data segments`);
+    const { facts, reason } = loadFacts();
+    if (process.argv.includes('--json')) {
+      if (!facts) { console.error(`watx-facts: not fresh: ${reason}`); process.exit(1); }
+      process.stdout.write(JSON.stringify(facts, null, 2) + '\n');
+    } else if (!facts) {
+      console.log(`watx-facts: not fresh: ${reason}`);
+      process.exit(1);
+    } else {
+      const m = facts.module;
+      console.log(`watx-facts: fresh — ${Object.keys(facts.inputs).length} inputs, ` +
+        `${m.declarations.filter(d => d.type === 'layout-lowered').length} layouts, ` +
+        `${m.regions ? m.regions.regions.length : 0} regions, ${m.functions.length} functions, ` +
+        `${m.exports.length} exports, ${m.globals.length} globals, ${m.data.length} data segments`);
+    }
   }
 }
