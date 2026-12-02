@@ -392,8 +392,18 @@ function decodeSamples(text, map, enginePid, nativeMap = []) {
   for (let i = 0; i < lines.length; i++) {
     const m = /^\s*(.*?)\s+(\d+)\/(\d+)\s+([\d.]+):\s+(\d+)\s+cpu-clock:u:\s*(.*)$/.exec(lines[i]);
     if (!m) { check(!lines[i].includes('cpu-clock:u:'), 'unparsed sample header'); continue; }
-    const leaf = /^\s*([0-9a-f]+)\s+(.*?)\s+\((.*)\)\s*$/.exec(m[6] || lines[i + 1] || '');
-    check(leaf, 'sample has no parseable leaf');
+    const leaf = /^\s*([0-9a-f]+)\s+(.+?)\s*$/.exec(m[6] || lines[i + 1] || '');
+    check(leaf && leaf[2].endsWith(')'), 'sample has no parseable leaf');
+    // The final balanced parenthesized field is the DSO. Earlier pairs belong
+    // to the symbol, including SM's (WASM:index) and C++ argument lists.
+    // DSO paths may themselves contain balanced parentheses and spaces.
+    let depth = 0, dsoAt = -1;
+    for (let at = leaf[2].length - 1; at >= 0; at--) {
+      if (leaf[2][at] === ')') depth++;
+      else if (leaf[2][at] === '(' && --depth === 0) { dsoAt = at; break; }
+    }
+    check(dsoAt > 0 && /\s/.test(leaf[2][dsoAt - 1]), 'sample has no parseable DSO');
+    leaf[2] = leaf[2].slice(0, dsoAt).trimEnd();
     if (+m[2] !== enginePid) { foreignSamples++; continue; }
     const ip = BigInt('0x' + leaf[1]), matches = nativeMap.filter(r => r.begin <= ip && ip < r.end);
     const symbol = leaf[2] === '[unknown]' && matches.length === 1 && (!matches[0].moduleSha256 || matches[0].moduleSha256 === map.moduleSha256) ? matches[0].symbol : leaf[2];

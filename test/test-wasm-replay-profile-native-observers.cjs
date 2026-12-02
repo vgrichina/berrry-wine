@@ -87,6 +87,20 @@ try {
   assert.equal(ranges.length, 1);
   const sample = ip => `js 17/17 1.0: 40 cpu-clock:u: ${ip} [unknown] ([unknown])`;
   assert.equal(P.decodeSamples(sample('1001'), map, 17, ranges).rows[0].category, 'wasm');
+  // perf script separates a parenthesized DSO from symbols which can themselves
+  // contain parentheses (SM's exact WASM index, or C++ function arguments).
+  const namedSample = (label, dso = '/fixture/jitted-17-1.so') => `js 17/17 1.0: 40 cpu-clock:u: 1001 ${label} (${dso})`;
+  for (const dso of ['/fixture/jitted-17-1.so', '/fixture/lib (copy).so (deleted)']) {
+    const decoded = P.decodeSamples(namedSample(symbol, dso), map, 17, ranges);
+    assert.equal(decoded.rows[0].category, 'wasm');
+    assert.equal(decoded.rows[0].symbol, symbol);
+    assert.equal(decoded.rows[0].period, 40);
+  }
+  const cpp = 'js::wasm::Instance::memFillShared_m32(js::wasm::Instance*, unsigned int)';
+  assert.equal(P.decodeSamples(namedSample(cpp), map, 17, ranges).rows[0].symbol, cpp);
+  // Preserving the label must not admit unbound or contradictory symbols.
+  assert.notEqual(P.decodeSamples(namedSample(symbol), map, 17, []).rows[0].category, 'wasm');
+  assert.notEqual(P.decodeSamples(namedSample(symbol.replace('(WASM:', '(WASM:9')), map, 17, ranges).rows[0].category, 'wasm');
   for (const bad of [[], [...ranges, ...ranges], [{ ...ranges[0], moduleSha256: 'wrong' }], [{ ...ranges[0], end: 0x1001n }]]) assert.equal(P.decodeSamples(sample('1001'), map, 17, bad).rows[0].category, 'unattributed');
   assert.notEqual(P.decodeSamples(`js 17/17 1.0: 40 cpu-clock:u: 1001 ${symbol} (jit.so)`, map, 17).rows[0].category, 'wasm');
   for (const change of [{ engine: 'v8' }, { tier: 'baseline' }, { moduleSha256: 'wrong' }, { observedExecutableSha256: 'wrong' }, { pid: 99 }]) assert.throws(() => P.bindSmRanges(parsed, map, { ...binding, ...change }, '1000-2000 r-xp 0 00:00 0'), /identity|PID/);
