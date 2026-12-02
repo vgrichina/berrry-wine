@@ -62,7 +62,11 @@ const L = require('./log-format.js');
 
 const CHUNK = 65536;
 const MEM_CHUNK = 16 << 20; // bytes of host writes per MEM event
-const KNOWN_WRITERS = ['get_window_rect', 'fs_read_file_result', 'fs_seek_result', 'fs_create_file_result',
+// ReadFile destinations can change after calibration. Its buffer and count
+// pointers are guest addresses, potentially sparse, not linear-memory offsets.
+// Scan the whole memory even for partial/error/pending reads and their aliases.
+const FILE_READ_WRITERS = ['fs_read_file_result', 'fs_read_file', 'fs_read_file_at'];
+const KNOWN_WRITERS = ['get_window_rect', ...FILE_READ_WRITERS, 'fs_seek_result', 'fs_create_file_result',
   'fs_close_handle', 'wait_single', 'set_event', 'create_event', 'gpu_stream_kick', 'fs_file_size_result',
   'midi_stream_service'];
 // Imports called thousands of times a batch on gameplay routes (the
@@ -281,8 +285,8 @@ function create(opts) {
   }
   // opts.scanRanges ([[lo, hi), ...] bytes): the scans around WRITER IMPORTS
   // compare only the 64 KB chunks those ranges touch, on this thread; export
-  // scans stay full (their absorb after the call catches the shadow up). Take
-  // the ranges from a calibration's report().writtenChunks; a writer-import
+  // scans have their own policy. File-read writers always retain full scans.
+  // Take the ranges from a calibration's report().writtenChunks; another writer-import
   // write outside them is missed and the replay then fails its checks
   // (loudly, as for any miss).
   const onlyChunks = opts.scanRanges && opts.scanRanges.length ? (() => {
@@ -381,8 +385,8 @@ function create(opts) {
 
   let depth = 0; // wasm frames active, all instances
   let inHost = false; // inside a recorded import's host function
-  // the probe in progress ({wrote}) while a probed pure import's host function
-  // runs, else null. Exports it calls are scanned around even when light, so
+  // A full-scanned file read or pure-import probe in progress ({wrote}), else
+  // null. Exports it calls are scanned fully even when light or bounded, so
   // their wasm stores (svc_flush from inside a host poll, StarCraft) are not
   // taken for the import's own writes and do not promote it.
   let probeCtx = null;
@@ -403,8 +407,10 @@ function create(opts) {
       const isPure = syncImports === 'impure' && pure.has(imp.name);
       const always = syncImports === 'all' || (syncImports === 'writers' && writers.has(imp.name)) ||
         (syncImports === 'impure' && !isPure);
-      // opts.scanWriters: only these writer imports use the scan ranges
-      const ranged0 = !opts.scanWriters || !opts.scanWriters.length || opts.scanWriters.includes(imp.name);
+      // Calibration cannot bound future file buffers or byte-count outputs.
+      const fullRead = FILE_READ_WRITERS.includes(imp.name);
+      // opts.scanWriters: only these other writer imports use the scan ranges
+      const ranged0 = !fullRead && (!opts.scanWriters || !opts.scanWriters.length || opts.scanWriters.includes(imp.name));
       host[imp.name] = function (...args) {
         // inHost: a host function calling another instance's (wrapped) host
         // function directly is not a wasm crossing -- a thread's host object
@@ -424,7 +430,7 @@ function create(opts) {
         let r;
         inHost = true;
         const outerProbe = probeCtx;
-        const ctx = probing ? { wrote: false } : null;
+        const ctx = probing || (fullRead && writes) ? { wrote: false } : null;
         probeCtx = ctx;
         try { r = fn.apply(this, args); } catch (e) { inHost = false; probeCtx = outerProbe; if (writes) scan(true, ranged); if (live()) tag(L.T_ITHROW); throw e; }
         inHost = false;
@@ -454,11 +460,12 @@ function create(opts) {
         if (!live()) return fn.apply(this, args);
         stats.xcalls++;
         stats.exportCounts.set(ex.name, (stats.exportCounts.get(ex.name) || 0) + 1);
-        // called from a probed import: host writes so far belong to it, and
+        // Called from a full-scanned read or probe: pending host writes belong
+        // to that import (and must reach nested consumers before entry), and
         // this export's own stores are absorbed after it
         const probed = probeCtx;
         const sc = scans || !!probed;
-        // Probes retain their full scans. Otherwise the bounded mode emits
+        // Full-scanned imports retain full nested scans. Otherwise bounded mode emits
         // host writes BEFORE entry and absorbs this export's stores on exit,
         // including throw paths, without changing any crossing in the log.
         const range = !probed && syncExports === 'ranges' ? exportChunks : null;
