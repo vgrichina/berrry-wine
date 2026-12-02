@@ -1,7 +1,8 @@
 # Original-game census storage admission — 2026-12-02
 
 T-cdda2617: **no box allocated; zero new census trials.** A complete matched
-Pharaoh cohort could not be admitted within the current local storage guard.
+Pharaoh cohort could not be admitted within the 60-MB evidence cap and local
+storage guard, including a recheck after concurrent disk recovery.
 Heroes III was not admitted. No CPU ranking, observer overhead, five-repetition
 median or whole-corpus result is established. Evidence is retained in
 `scratch/runs/20261202-census-bounded-launch/`; the earlier failed request and
@@ -77,8 +78,32 @@ extrapolations, not measured cohort totals. No full 30-trial fit is established.
 The bounded plan reserves at most **60,000,000 new local bytes**, requiring
 at least 1,620,000,000 free bytes to reserve that allowance above the guard;
 even this reserve would not itself prove a full cohort fits the cap. The
-current headroom cannot admit that plan. No other owner's evidence or
-dependencies were removed. The 1.5-GB hard floor was preserved.
+initial headroom could not admit that plan. Concurrent recovery by another
+worker subsequently raised free space to about 1.648 GB during publication.
+That removed the reserve/headroom objection, so admission was rechecked
+against the unchanged 60-MB retention cap using the retained original V8
+sampled profile. No other owner's evidence or dependencies were removed by
+this worker. The 1.5-GB hard floor was preserved.
+
+The original V8 archive is 51,072,944 bytes, SHA-256
+`7989004dd239f007d83d453a319ed526a4a552d2e73537c69b2b6c2bc00ca6a3`.
+`measure-v8.cjs` removes identical regular members and excludes regenerable
+perf-inject ELF/data products before aggregate compression. Its xz subprocess
+hit its **60,000-ms bound** (`ETIMEDOUT`, SIGTERM, PID 2021579 subsequently
+absent) after emitting **9,560,064 bytes**. The stream is incomplete; no final
+compressed size or hash is claimed. No duplicate extraction, partial archive
+or raw derivative was retained. The immutable source archive remains intact;
+this failed derivative compression was not retried.
+
+Five V8 sampled profiles conservatively projected from that incomplete prefix,
+plus five SM sampled profiles at the measured aggregate size, total
+**64,091,980 bytes**, before maps, bare trials or independent receipts. This
+is a planning extrapolation, not an actual cohort size or proof that every
+possible compressor/cross-trial arrangement exceeds the cap. The prefix is a
+size lower bound only for that particular uncompleted compression stream.
+There is still **no established full-cohort fit within 60,000,000 bytes**;
+allocation therefore remains refused despite recovered free space. The failed
+compression receipt and the earlier admission measurements are all preserved.
 
 If storage later admits the complete cohort, the intended retention scheme
 is SHA-addressed unique closed raw members and a recoverable path/hash
@@ -121,8 +146,9 @@ node scratch/runs/20261202-census-bounded-launch/check-originals.cjs
 node scratch/runs/20261202-census-bounded-launch/verify.cjs
 ```
 
-The compression scripts can reproduce the measurements without retaining
-duplicates. This is a documentation-only publication; no maintained code
+The SM compression scripts reproduce the completed measurements without
+retaining duplicates; the V8 script records an unqualified bounded attempt,
+not a completed measurement. This is a documentation-only publication; no maintained code
 changed and no emulator build was required. Git, source identities, the owned
 document patch, verification receipts and the final artifact manifest preserve
 the investigation. `result.json` is written last.
