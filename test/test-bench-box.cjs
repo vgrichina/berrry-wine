@@ -9,6 +9,9 @@ const crypto=require('node:crypto');
 const vm=require('node:vm');
 const {spawn,execFileSync}=require('node:child_process');
 const b=require('../tools/bench-box.js');
+const syntheticOnly=process.argv.includes('--synthetic-only');
+// An accidental uninjected request must fail before network I/O.
+globalThis.fetch=async()=>{throw Error('test network access forbidden');};
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'wine-bench-test-'));
 const save=(p,v)=>fs.writeFileSync(p,JSON.stringify(v));
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
@@ -29,7 +32,7 @@ function fixture(app){
   for(const k of ['input','snapshot','wasm','replay'])e[k+'Sha256']=r[k].sha256;
   save(path.join(dir,'capture.json'),e);r.evidence=artifact('capture.json');save(path.join(dir,'recipe.json'),r);return dir;
 }
-function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=false){
+function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=false,counters=()=>[1000001,20002]){
   let box,deleted=false,started;
   const remote=new Map();
   const transport=async(url,opt)=>{
@@ -46,7 +49,7 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
       assert(!deleted);started={success:true,type:'command.started',command:body.command,startedAt:new Date().toISOString(),processId:42};
       if(body.command.includes("const source="))remote.set('environment.json',badEnvironment?'{':JSON.stringify(environment()));
       const m=/results\/([a-z0-9_]+\.(?:v8|sm)\.\d+)/.exec(body.command);
-      if(m){for(const [suffix,content] of Object.entries({stdout:'WARP-RESULT '+JSON.stringify(replay()),stderr:'CPURUN 1000001 20002 0\n','custody.json':JSON.stringify(custody()),'termination.json':JSON.stringify(termination)}))remote.set(m[1]+'.'+suffix,content);}
+      if(m){for(const [suffix,content] of Object.entries({stdout:'WARP-RESULT '+JSON.stringify(replay()),stderr:'CPURUN '+counters(Number(m[1].split('.').pop())).join(' ')+' 0\n','custody.json':JSON.stringify(custody()),'termination.json':JSON.stringify(termination)}))remote.set(m[1]+'.'+suffix,content);}
       return response(started);
     }
     if(route.endsWith('/commands/42'))return response({...started,known:true,status:'exited',exitCode:(typeof failCommand==='function'?failCommand(started.command):failCommand)?1:0,stdoutTruncated:false,stderrTruncated:false,stdout:'',signal:null});
@@ -98,7 +101,12 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   assert.equal(invalidRequests,0,'supported duration still obeys the lifetime guard');
   const recipes=Array.from({length:5},(_,i)=>fixture('game_'+i));
   const manifest={task:'unit',repeats:5,recipes};
-  const batch=await b.plan(manifest);assert.equal(batch.games.length,5);assert.equal(batch.files.length,18);
+  const batch=await b.plan(manifest);assert.equal(batch.cpuMetric,'user+system');
+  for(const cpuMetric of ['USER','combined','',null,0,{}])await assert.rejects(b.plan({...manifest,cpuMetric}),/cpuMetric/);
+  assert.equal((await b.plan({...manifest,cpuMetric:'user'})).cpuMetric,'user');
+  assert.equal((await b.plan({...manifest,cpuMetric:'user+system'})).cpuMetric,'user+system');
+  const manifestPath=path.join(root,'manifest.json');save(manifestPath,{...manifest,cpuMetric:'user'});
+  assert.equal(JSON.parse(execFileSync(process.execPath,[path.join(__dirname,'../tools/bench-box.js'),'plan',manifestPath],{encoding:'utf8'})).cpuMetric,'user');assert.equal(batch.games.length,5);assert.equal(batch.files.length,18);
   assert(batch.files.every(f=>/\.(wasm|wasnap|warp|js)$/.test(f.remote)));
   assert.equal((await b.plan({...manifest,recipes:recipes.slice(0,4)})).games.length,4);
   assert.equal((await b.plan({...manifest,recipes:recipes.slice(0,3)})).games.length,3);
@@ -140,6 +148,7 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   new vm.Script(b.environmentCommand(batch).slice(9,-1).replace(/'\\''/g,"'"));
   // Real wait4/custody integration with a tiny authored JS program, never a
   // game, emulator, WARP or gameplay benchmark. CPU values are parser controls.
+  if(!syntheticOnly){
   const counter=path.join(root,'cpurun');execFileSync('cc',['-O2','-o',counter,path.join(__dirname,'../tools/wat-microbench/cpurun.c')]);
   const native=b.nativeIdentity(process.execPath),nativeCounterHash=hash(counter);
   const script=path.join(root,'authored.js');
@@ -155,6 +164,7 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   assert.equal(JSON.parse(fs.readFileSync(path.join(root,'timeout.termination.json'))).timedOut,true);
   await assert.rejects(b.nativeReplay({output:path.join(root,'changed'),identity:{...native,sha256:'0'.repeat(64)},counter,counterSha256:nativeCounterHash,script}),/identity changed/);
   const wrapper=path.join(root,'wrapper');fs.writeFileSync(wrapper,'#!/bin/sh\nexec true\n');assert.throws(()=>b.nativeIdentity(wrapper),/ELF/);
+  }
   // Pagination is checked on every page, including hidden active boxes.
   let page=0;const paged=new b.Boat('TEST',async(url)=>{page++;assert(page===1||url.includes('cursor=next'));return new Response(JSON.stringify({sandboxes:[{id:'bx_'+page,name:'wine-bench-'+page}],pageInfo:{hasMore:page===1,nextCursor:'next'}}));});
   assert.equal((await paged.list()).length,2);
@@ -184,6 +194,63 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
     }
     if(fail)assert.equal(events.filter(e=>e.route?.endsWith('/commands')&&e.method==='POST').length,1,'failed command never retried');
   }
+  // Exercise plan -> injected run -> retained raw receipts -> progress/final rows.
+  // USER ordering 1,2,3,4,5 differs from combined 2,4,5,1,3.
+  const pairs=[[1000,9000],[2000,1000],[3000,17000],[4000,1000],[5000,1000]];
+  const smallManifest={...manifest,recipes:recipes.slice(0,3)};
+  const reports={};
+  for(const mode of ['user','user+system','legacy','user-sys-change','combined-sys-change']){
+    const metric=mode.startsWith('user-')?'user':mode==='combined-sys-change'?'user+system':mode;
+    const planned=await b.plan({...smallManifest,...(metric==='legacy'?{}:{cpuMetric:metric})});
+    if(mode==='legacy')delete planned.cpuMetric; // old compatible plan
+    const out=path.join(root,'metric-'+mode),change=mode.endsWith('sys-change');
+    const counters=i=>[pairs[i][0],pairs[i][1]+(change?100000:0)];
+    reports[mode]=await b.run(planned,out,{boat:fakeBoat([],false,false,false,counters),lock:path.join(root,'metric-lock'),registry:path.join(root,'registry-'+mode),startWatchdog:()=>{}});
+    const report=reports[mode],selected=metric==='legacy'?'user+system':metric;
+    assert.equal(report.cpuMetric,selected);assert(report.cpuScope.includes('wait4 '+selected+';'));
+    const progress=JSON.parse(fs.readFileSync(path.join(out,'progress.json')));
+    assert.equal(progress.cpuMetric,selected);assert.deepEqual(progress.rows,report.rows);
+    assert.equal(report.boxState,'archived');assert.equal(report.status,'complete');
+    for(const row of report.rows){
+      assert.equal(row.cpuMetric,selected);assert.equal(row.medianRepetition,selected==='user'?2:4);
+      assert.equal(row.userCpuMilliseconds,selected==='user'?3:5);
+      assert.equal(row.systemCpuMilliseconds,(selected==='user'?17:1)+(change?100:0));
+      const ms=selected==='user'?3:6+(change?100:0);
+      assert.equal(row.medianCpuMilliseconds,ms);
+      assert.equal(row.cpuMsPerPresentedFrame,ms/100);assert.equal(row.cpuMsPerGuestSecond,ms/10);
+      assert.equal(row.cpuGuestSpeedRatio,10000/ms);assert.equal(row.cpuPresentationFpsCeiling,100000/ms);
+      assert.equal(row.medianLegacyPureMilliseconds,25);assert.equal(row.fpsCeiling,4000);
+      assert(row.diagnosticScope.includes('not suite CPU or achieved FPS'));
+      assert.equal(row.observations[0].userCpuMilliseconds,1);assert.equal(row.observations[0].systemCpuMilliseconds,9+(change?100:0));
+    }
+    console.log(JSON.stringify({control:mode,cpuMetric:report.cpuMetric,medianRepetition:report.rows[0].medianRepetition,cpuMilliseconds:report.rows[0].medianCpuMilliseconds,userCpuMilliseconds:report.rows[0].userCpuMilliseconds,systemCpuMilliseconds:report.rows[0].systemCpuMilliseconds,cpuMsPerPresentedFrame:report.rows[0].cpuMsPerPresentedFrame,cpuMsPerGuestSecond:report.rows[0].cpuMsPerGuestSecond,boxState:report.boxState}));
+    const record=JSON.parse(fs.readFileSync(path.join(out,'records/rep-2/game_0.d8.json')));
+    assert.equal(record.cpu.userMicroseconds,3000);assert.equal(record.cpu.systemMicroseconds,17000+(change?100000:0));
+  }
+  assert.deepEqual(reports.legacy.rows,reports['user+system'].rows);
+  assert.equal(reports.user.rows[0].medianCpuMilliseconds,reports['user-sys-change'].rows[0].medianCpuMilliseconds);
+  assert.notEqual(reports['user+system'].rows[0].medianCpuMilliseconds,reports['combined-sys-change'].rows[0].medianCpuMilliseconds);
+  const oldObservation={...reports.legacy.rows[0].observations[0]};delete oldObservation.cpuMetric;delete oldObservation.userCpuMilliseconds;delete oldObservation.systemCpuMilliseconds;
+  assert.equal(b.progressRows(batch,[oldObservation])[0].observations[0].cpuMilliseconds,10);
+  assert.throws(()=>b.acceptSample('', '',termination,expected,custody(),identity,counterSha256,{cpuMetric:'bad'}),/cpuMetric/);
+  const userBatch=await b.plan({...smallManifest,cpuMetric:'user'});
+  const one=reports.user.rows[0].observations[0];
+  assert.throws(()=>b.progressRows(userBatch,[{...one,cpuMetric:'user+system'}]),/metric mismatch/);
+  assert.throws(()=>b.progressRows(userBatch,[{...one,cpuMilliseconds:10}]),/arithmetic mismatch/);
+  assert.throws(()=>b.progressRows({...userBatch,cpuMetric:'bad'},[]),/cpuMetric/);
+  for(const cpu of [{userMicroseconds:0,systemMicroseconds:1},{userMicroseconds:-1,systemMicroseconds:1},{userMicroseconds:'1',systemMicroseconds:1},{userMicroseconds:NaN,systemMicroseconds:1},{userMicroseconds:1,systemMicroseconds:-1},{userMicroseconds:1,systemMicroseconds:0.5}])
+    assert.throws(()=>b.progressRows(userBatch,[{...one,cpu}]),/CPU/);
+  for(const stderr of ['CPURUN 0 1 0','CPURUN nope 1 0','CPURUN 1.5 1 0','CPURUN -1 1 0'])
+    assert.throws(()=>b.acceptSample('WARP-RESULT '+JSON.stringify(replay()),stderr,termination,expected,custody(),identity,counterSha256,{cpuMetric:'user'}),/CPU/);
+  assert.equal(accept(undefined,'CPURUN 0 1 0').cpuMilliseconds,0.001);
+  // Even an off-median zero USER rejects; prior samples stay durably labeled.
+  const zeroOut=path.join(root,'zero-user');
+  await assert.rejects(b.run(userBatch,zeroOut,{boat:fakeBoat([],false,false,false,i=>i===1?[0,1000]:pairs[i]),lock:path.join(root,'zero-lock'),registry:path.join(root,'zero-registry'),startWatchdog:()=>{}}),/selected CPU/);
+  const zero=JSON.parse(fs.readFileSync(path.join(zeroOut,'result.json')));
+  assert.equal(zero.status,'failed');assert.equal(zero.boxState,'archived');assert.equal(zero.completedSamples,2);
+  assert.equal(zero.cpuMetric,'user');assert.equal(zero.rows[0].medianCpuMilliseconds,null);
+  assert.equal(zero.rows[0].observations[0].cpuMetric,'user');
+  console.log('bench-box: synthetic metric planning/retention/median ordering/SYS-only/denominators/invalid USER/backward controls PASS');
   // Completed native records and actual-denominator rows survive both a later
   // replay failure and a cleanup failure. No partial group gets a full median.
   const partialOut=path.join(root,'partial-native');
@@ -235,13 +302,13 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   const wd=path.join(root,'watchdog');fs.mkdirSync(wd);const owner=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
   save(path.join(wd,'lease.json'),{...lease,parentPid:owner.pid,results:['unique.json']});
   const durableRow={app:'TEST ONLY',work:{guestMilliseconds:10000,presentedFrames:2},observations:[{cpuMilliseconds:1.234,legacyPureMilliseconds:0.25}]};
-  save(path.join(wd,'progress.json'),{completedSamples:1,rows:[durableRow]});
+  save(path.join(wd,'progress.json'),{cpuMetric:'user',cpuScope:'whole native engine process wait4 user',completedSamples:1,rows:[durableRow]});
   const tool=path.resolve(__dirname,'../tools/bench-box.js');
   const guardCode=`const fs=require('fs');const b=require(${JSON.stringify(tool)});let gone=false;const log=x=>fs.appendFileSync(${JSON.stringify(path.join(wd,'events'))},x+'\\n');b.watchdog(${JSON.stringify(wd)},{lock:${JSON.stringify(path.join(root,'wd-lock'))},registry:${JSON.stringify(path.join(root,'wd-registry'))},pollMs:10,boat:{verify:async()=>gone?({state:'archived'}):({state:'running'}),download:async()=>{log('fetch');return Buffer.from('unique evidence')},call:async()=>{log('stop');gone=true;return {success:true}}}}).catch(e=>{console.error(e);process.exitCode=1;});`;
   const guard=spawn(process.execPath,['-e',guardCode],{stdio:['ignore','ignore','pipe']});let err='';guard.stderr.on('data',c=>err+=c);
   owner.kill('SIGKILL');await new Promise(r=>owner.once('exit',r));const code=await new Promise(r=>guard.once('exit',r));assert.equal(code,0,err);
   assert.equal(fs.readFileSync(path.join(wd,'events'),'utf8'),'fetch\nstop\n');assert.equal(fs.readFileSync(path.join(wd,'remote','unique.json'),'utf8'),'unique evidence');
-  const interrupted=JSON.parse(fs.readFileSync(path.join(wd,'result.json')));assert.equal(interrupted.status,'interrupted');assert.equal(interrupted.benchmarkVerified,false);assert.equal(interrupted.completedSamples,1);assert.deepEqual(interrupted.rows,[durableRow]);assert.equal(interrupted.boxState,'archived');
+  const interrupted=JSON.parse(fs.readFileSync(path.join(wd,'result.json')));assert.equal(interrupted.cpuMetric,'user');assert.equal(interrupted.cpuScope,'whole native engine process wait4 user');assert.equal(interrupted.status,'interrupted');assert.equal(interrupted.benchmarkVerified,false);assert.equal(interrupted.completedSamples,1);assert.deepEqual(interrupted.rows,[durableRow]);assert.equal(interrupted.boxState,'archived');
   // Deadline triggers the same independent cleanup while owner is still live.
   const expired=path.join(root,'expired');fs.mkdirSync(expired);save(path.join(expired,'lease.json'),{...lease,deadline:Date.now()+1000,results:[]});let deleted=false;
   await b.watchdog(expired,{boat:{verify:async()=>deleted?({state:'archived'}):({state:'running'}),call:async()=>{deleted=true;return {}}},lock:path.join(root,'expiry-lock'),registry:path.join(root,'expiry-registry')});assert(deleted);
