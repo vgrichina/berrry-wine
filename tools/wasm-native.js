@@ -156,29 +156,46 @@ function extractV8(d8Path, wasmPath, outBin) {
     const dump = fs.readdirSync(dir).find(f => /^jit-\d+\.dump$/.test(f));
     if (!dump) { console.error('d8 wrote no jitdump (--perf-prof)'); process.exit(1); }
     const b = fs.readFileSync(path.join(dir, dump));
-    const parts = [], segs = [];
-    let at = b.readUInt32LE(8), out = 0;
-    while (at + 16 <= b.length) {
-      const id = b.readUInt32LE(at), size = b.readUInt32LE(at + 4);
-      if (size < 16) break;
-      if (id === 0) {
-        const codeSize = Number(b.readBigUInt64LE(at + 16 + 8 + 16));
-        const nameAt = at + 16 + 40;
-        const nul = b.indexOf(0, nameAt);
-        const m = /^JS:wasm-function\[(\d+)\]/.exec(b.toString('latin1', nameAt, nul));
-        if (m) {
-          parts.push(b.subarray(nul + 1, nul + 1 + codeSize));
-          segs.push([Number(m[1]), out, out + codeSize]);
-          out += codeSize;
-        }
-      }
-      at += size;
-    }
-    fs.writeFileSync(outBin, Buffer.concat(parts));
-    return segs;
+    const parsed = parseV8Jitdump(b);
+    fs.writeFileSync(outBin, parsed.code);
+    return parsed.segments;
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+}
+
+// V8 uses the declaration name when a name section is present, for example
+// JS:uop_fast-1618-turbofan. The trailing index remains the module index;
+// declaration names can themselves contain hyphens and numbers.
+function parseV8Jitdump(b) {
+  const check = (v, m) => { if (!v) throw Error('V8 jitdump: ' + m); };
+  check(b.length >= 40 && b.readUInt32LE(0) === 0x4a695444, 'invalid header');
+  let at = b.readUInt32LE(8), out = 0;
+  check(at >= 40 && at <= b.length, 'invalid header size');
+  const chunks = [], segments = [], seen = new Set();
+  while (at < b.length) {
+    check(at + 16 <= b.length, 'truncated record header');
+    const id = b.readUInt32LE(at), size = b.readUInt32LE(at + 4), end = at + size;
+    check(size >= 16 && end <= b.length, 'truncated/invalid record');
+    if (id === 0) {
+      check(size >= 57, 'truncated code record');
+      const codeSize = Number(b.readBigUInt64LE(at + 40)), nameAt = at + 56;
+      const nul = b.indexOf(0, nameAt);
+      check(nul >= nameAt && nul < end && Number.isSafeInteger(codeSize) && nul + 1 + codeSize === end, 'invalid code/name extent');
+      const name = b.toString('latin1', nameAt, nul);
+      const plain = /^JS:wasm-function\[(\d+)\](?:-(\d+)-(?:turbofan|liftoff))?$/.exec(name);
+      const named = !name.startsWith('JS:wasm-function[') && /^JS:.+-(\d+)-(?:turbofan|liftoff)$/.exec(name);
+      if (plain || named) {
+        check(!plain || plain[2] === undefined || plain[1] === plain[2], 'conflicting function indices');
+        const index = Number((plain || named)[1]);
+        check(Number.isSafeInteger(index) && index >= 0 && !seen.has(index), 'invalid/duplicate function index');
+        seen.add(index); chunks.push(b.subarray(nul + 1, end));
+        segments.push([index, out, out + codeSize]); out += codeSize;
+      }
+    }
+    at = end;
+  }
+  return { code: Buffer.concat(chunks), segments };
 }
 
 function disassemble(objdump, bin, begin, end) {
@@ -300,6 +317,6 @@ function main() {
 // Importable, so a second tool can disassemble MANY functions from ONE
 // SpiderMonkey run instead of paying its ~4s startup per name. Used by
 // tools/indirect-census.js.
-module.exports = { findTool, nameTable, extract, extractV8, disassemble, DEFAULT_WASM, COMBINED };
+module.exports = { findTool, nameTable, extract, extractV8, parseV8Jitdump, disassemble, DEFAULT_WASM, COMBINED };
 
 if (require.main === module) main();
