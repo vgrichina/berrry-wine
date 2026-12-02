@@ -205,7 +205,17 @@ function projectCapture(loaded) {
     check(matches.length === 1, 'unique pinned producer receipt required: '+suffix);
     return readJSON(verifyArtifact(base, matches[0]));
   };
-  const alternate = ['expectedFullMemoryHash','expectedCounts','segments'].some(k => Object.hasOwn(e,k));
+  const canonical = Object.hasOwn(e,'replayWindow') || Object.hasOwn(e,'replaySegments');
+  if (canonical) {
+    check(Object.hasOwn(e,'replayWindow') && Object.hasOwn(e,'replaySegments') && !Object.hasOwn(e,'segments'), 'conflicting producer schemas');
+    // Some published canonical captures also retain redundant producer hash/count
+    // assertions. Accept only the complete pair with exactly identical values.
+    if (Object.hasOwn(e,'expectedFullMemoryHash') || Object.hasOwn(e,'expectedCounts')) {
+      equal(e.expectedFullMemoryHash,e.replayWindow?.hash,'redundant producer hash conflict');
+      equal(e.expectedCounts,e.replayWindow?.counts,'redundant producer counts conflict');
+    }
+  }
+  const alternate = !canonical && ['expectedFullMemoryHash','expectedCounts','segments'].some(k => Object.hasOwn(e,k));
   let expected=e.replayWindow, segments=e.replaySegments;
   if (alternate) {
     check(!Object.hasOwn(e,'replayWindow') && !Object.hasOwn(e,'replaySegments'), 'conflicting producer schemas');
@@ -316,7 +326,7 @@ function validateRecord(record, loaded, engine, { synthetic = false } = {}) {
   const capture = synthetic ? null : readJSON(loaded.artifacts.evidence);
   if (capture && (Object.hasOwn(capture,'presentationDenominator') || Object.hasOwn(capture,'expectedFullMemoryHash'))) {
     const denominator = capture.presentationDenominator ? {...capture.presentationDenominator,presentations:r.work.presentedFrames} :
-      {source:'per-instance DirectX present_pace / get_present_frame_ends',presentations:r.work.presentedFrames,logicalGameFrames:null};
+      {source:Object.hasOwn(capture,'replayWindow')?r.work.presentSource:'per-instance DirectX present_pace / get_present_frame_ends',presentations:r.work.presentedFrames,logicalGameFrames:null};
     check(require('node:util').isDeepStrictEqual(record.presentationDenominator,denominator),'record presentation provenance mismatch');
   }
   const cpu = record.cpu;

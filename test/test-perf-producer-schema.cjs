@@ -21,6 +21,22 @@ try {
   const loaded={directory:dir,recipe:{app:'test',replay:segments[0],work},artifacts:{evidence:p.join(dir,'capture.json')}};
   const run=(evidence=e)=>{save('capture.json',evidence);return projectCapture(loaded);};
   setLogs();a.deepEqual(run().expected,expected);a.equal(run().segments.length,6);a.equal(run().presentationDenominator.presentations,300);
+  const canonical={replayWindow:expected,replaySegments:segments.slice(1),logs:[]};
+  const redundant={...copy(canonical),expectedFullMemoryHash:copy(expected.hash),expectedCounts:copy(expected.counts)};
+  a.deepEqual(run(redundant),run(canonical),'identical redundant assertions preserve canonical projection');
+  const recipe=loaded.recipe;recipe.kind='game-measurement';recipe.commit='a'.repeat(40);recipe.sourcePatch=null;
+  loaded.recipeSha256=hash('authored recipe');
+  for(const key of ['input','snapshot','wasm'])recipe[key]={sha256:hash(key)};
+  const record={schemaVersion:1,kind:'game-measurement',synthetic:false,app:recipe.app,commit:recipe.commit,recipeSha256:loaded.recipeSha256,
+    ...Object.fromEntries(['input','snapshot','wasm','replay'].map(k=>[k+'Sha256',recipe[k].sha256])),sourcePatchSha256:null,
+    engine:{name:'d8',version:'authored',tier:'authored',architecture:'authored',host:'authored',executableSha256:hash('engine')},runnerSha256:hash('runner'),
+    status:'complete',exitCode:0,signal:null,replayVerified:true,snapshotRestored:true,work,
+    engineTermination:{status:'verified',exitCode:0,signal:null,source:'wait4-child-receipt'},
+    cpu:{source:'process-user-system',scope:'whole-process',allThreads:true,descendants:'none',counterApi:'wait4(child).ru_utime+ru_stime',target:'engine-process',userMicroseconds:1,systemMicroseconds:0},
+    presentationDenominator:run(redundant).presentationDenominator};
+  require('../tools/perf-suite.js').validateRecord(record,loaded,'d8');
+  a.throws(()=>require('../tools/perf-suite.js').validateRecord({...record,presentationDenominator:{...record.presentationDenominator,source:'wrong'}},loaded,'d8'),/presentation provenance/);
+  for(const mutate of [x=>x.expectedFullMemoryHash[0]++,x=>x.expectedCounts.icalls++,x=>delete x.expectedFullMemoryHash,x=>delete x.expectedCounts,x=>delete x.replayWindow,x=>delete x.replaySegments,x=>x.segments=segments]){const x=copy(redundant);mutate(x);a.throws(()=>run(x));}
   for(const mutate of [x=>delete x.expectedCounts,x=>delete x.expectedFullMemoryHash,x=>x.replayWindow=expected,x=>x.replaySegments=[],x=>x.segments=x.segments.slice(1),x=>x.segments=x.segments.slice(0,6),x=>x.logs=[],x=>x.logs.push(x.logs[0]),x=>x.segments[1].sha256='0'.repeat(64)]){const x=copy(e);mutate(x);a.throws(()=>run(x));}
   for(const mutate of [x=>x.complete=false,x=>x.hash[0]++,x=>x.counts.insts++,x=>x.exports.run++,x=>x.tail[0].tag=9,x=>x.segments[6].bytes++,x=>x.segments[6].sha256='0'.repeat(64),x=>x.marks++]){const x=copy(audit);mutate(x);setLogs(x);a.throws(()=>run());}
   for(const mutate of [x=>delete x.looseMismatches,x=>x.hashMode='guest',x=>x.hash.replayed[0]++,x=>x.runCalls++,x=>x.settings.push({}),x=>x.flushed=true,x=>x.counts.icalls++]){const x=copy(correctness);mutate(x);setLogs(audit,x);a.throws(()=>run());}
