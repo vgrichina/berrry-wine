@@ -1,0 +1,103 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "0ed7f5409ca761b0912cf99f9e29c0c247498182a979db8eca5a9d49c68c98c4",
+      "sha256": "86ff68e6c646a160470dda56ee86101b582d927a44704055cd22bf6b769a0cc3",
+      "reason": "Review 20261202 recovery build: Retained asset integrity failure now discards the failed URL and reports its identity; no guest entry or continuation changes. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "8defca8da686b10b93f813b323e385452a134828c04730ea542dd281d1afc186",
+      "sha256": "c30e819774f755639e74cd7bf5f34058b3e867330d9725d0889f8fe0c010d183",
+      "reason": "Review 20261202 recovery build: Caesar III pause route uses Space instead of P; registry data only, no entry or retained lifetime change. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "5a0ea70718836d38f4568bbf8738b9cd443afa20db0db8efd2aef960fb858fbe",
+      "sha256": "c27c8aa4967d7275bccb106ac93e70062197c8a7cce1295927e82be751af2a21",
+      "reason": "Review 20261202 recovery build: Launch failure shares once-only child exit notification, stops orphan host and detaches overlay before clearing references. Failure sets retirement before callbacks; existing guest entry shape is unchanged. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "012bd8b3e0088cb0718f8f11306b63e2ce516bff5c671faf58ec1f1efb7e2f3e",
+      "sha256": "d18f5f629e56a6a78378908f5cd9a322c3178c9a5042c52df7bf36b474d41f67",
+      "reason": "Review 20261202 recovery build: Pending stream restarts retain exact voice, context and restart identity, remove listeners on cancel/stop/pause and recheck all identities before resuming. PlaySound decode completion and rejection require the current decode identity; stop retires that token. Ring interruption retires scheduled spans. These are host async retirement checks, not proof of guest invocation ownership. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "13137ace6bec97cb295622b96fd1fd34ae0e47164b83ac7e4c71311bd49bbb5f",
+      "sha256": "00d9509038f2ecf23798f6abba1e5fb81ec871f31a7f2f06bae366646d41451c",
+      "reason": "Review 20261202 recovery build: Polled PIT adds mode 4 counter/strobe state; no guest callback entry, dispatch, or retained continuation changes. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "lib/renderer-input.js",
+      "name": "host-file",
+      "baseSHA256": "db9b3bc2d63a05766ce417a23a3176a7087b5aceefd2db6dd146871c2de8e919",
+      "sha256": "8ec94e65246214f94144896e7af28da731c466cd2766cf1869ff8bf9bcaf08c0",
+      "reason": "Review 20261202 recovery build: Relative coordinate accumulators reset on owner transitions and refresh presentation before mapping. Existing synchronous dispatch and retained input ownership checks remain; no new entry export. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "lib/renderer.js",
+      "name": "host-file",
+      "baseSHA256": "2222610d17498c925e693eea8901839a4c61fe0f757dea004e085aae2607bb85",
+      "sha256": "4f6465190f872bf34ce89b2d16b6e19d826cc7213ea6e00d84334a3ec93d5b5b",
+      "reason": "Review 20261202 recovery build: Native parent traversal checks visibility, retirement, cycles and child ordering while composing surfaces; no guest callback entry or continuation changes. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "src/09a-handlers1-user.wat",
+      "name": "$handle_DestroyWindow",
+      "baseSHA256": "f3dd83325a72d5f8b2e1b34973484d664912777d6452d20ee94ef9a2c8f46cf1",
+      "sha256": "1447051e99718e9e09f865ff4864c6362b33046c7692ee1eaa734d8eee32a695",
+      "reason": "Review 20261202 recovery build: Public API rejects nonexistent windows and foreign creator threads before focus/teardown; existing destruction redirect and continuation targets unchanged. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_CreateWindowExA",
+      "baseSHA256": "7ad42959e1719e40b03acbb7083220bc04357e0698b1ba7ad6fa261fdb903c71",
+      "sha256": "2a88444fe8684ddc0e94599c349d6a113c1efa2eadca0826790eaa44f524411d",
+      "reason": "Review 20261202 recovery build: Mirrors child BOTTOM insertion to host after parent installation; guest callback targets, admission and restoration unchanged. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_DispatchMessageA",
+      "baseSHA256": "78e47f0e39a6ab8d877d9445c9022644bbb2dcc5cca13fc4bd3b4920663c9b14",
+      "sha256": "125d290d4baefb8c9d3b99abde13e62eadc64577ef73fa696c15f1d9c8a61b20",
+      "reason": "Review 20261202 recovery build: Removes WM_NULL early return so a valid window receives that message through the existing dispatch path. Existing callback targets, continuation stack and invocation boundaries unchanged; does not establish retained ownership. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "7280d76439c01a272b0a80d20169c1a7dd4cb663cf76a2667707c360d1cb6a59",
+      "sha256": "4d2f41d2933d718369d22cbcaab52f2bbd285dd5deb1c93a8c1d2e619abdddcf",
+      "reason": "Review 20261202 recovery build: Quit carries exit code and bypasses range; pending size, frame work and timers match HWND/range before consumption. Existing hook and callback entry shape unchanged. This inventory review does not execute or retry a rejected input-filter action. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_TranslateAcceleratorA",
+      "baseSHA256": "e4f4b3c417fbf65567986deca2cd7b4ac427893cd5575b5550ffd71b7789319e",
+      "sha256": "2c6785a3bf04738ba10856e45e5c56f0286621d9f51916661bf8fce6f3b9e191",
+      "reason": "Review 20261202 recovery build: Uses retrieved-thread Shift/Ctrl state and marks accelerator origin in command high word, retaining existing synchronous wnd_send_message path and callback target. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_child_dispatch",
+      "baseSHA256": "a76153ee94b314653c0c86946b8d9994664652a00d08ba41217dfa18337711a0",
+      "sha256": "db91f2a61e680b78ad73f41ea13a9e8e8cb98ada8ddf1d79266bb45ddf201106",
+      "reason": "Review 20261202 recovery build: Existing record walk selects creator-thread nonchild windows in mode 2, otherwise legacy descendants. Callback target and guest stack remain unchanged; outer depth still prevents nested walks, and general retained ownership is unresolved. Inventory only; ownership remains pending."
+    },
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_child_finish",
+      "baseSHA256": "517671e623608d05147681786b01beebbdcf0e1de9693a6982c258f6d0a03253",
+      "sha256": "d7962763a39ecba8761a2da201551f6ae9a7eb3a36eadfeb764165aa09ff3dea",
+      "reason": "Review 20261202 recovery build: Returns callback BOOL for thread/top-level modes, preserves historical child TRUE, then clears active depth. Saved return target and stack pop unchanged; retained-context ownership remains unresolved. Inventory only; ownership remains pending."
+    }
+  ]
+}

@@ -3968,7 +3968,7 @@
     },
     {
       "file": "src/09a5b-handlers-window-late.wat",
-      "name": "$enum_window_walk_begin",
+      "name": "$enum_window_walk_begin_mode",
       "writes": 1,
       "boundaryCalls": [],
       "exports": [],
@@ -3978,9 +3978,9 @@
           "$ret"
         ]
       ],
-      "sha256": "10eea6fe8546fb48775a294018c57d8dae3e4af546e4fc32d670bf628f0b0283",
+      "sha256": "814694a53c724be011f9a7ee230fc7dbc999c688cfa0b6106897ccd864bbe2cb",
       "kind": "mixed-dispatch",
-      "reason": "Potential callback entry, completion, redirect or park; each listed EIP target remains pending retained-context ownership review.",
+      "reason": "Review 20261202: direct EIP return moved from enum_window_walk_begin to enum_window_walk_begin_mode; old function delegates synchronously. Mode selects legacy children, creator-thread windows or top-level BOOL result; same saved return target and depth guard refuse nested overwrite. Singleton retained enumeration state is not invocation-owned; ownership remains pending.",
       "ownership": "pending"
     },
     {
