@@ -13,7 +13,7 @@ const root=fs.mkdtempSync(path.join(os.tmpdir(),'wine-bench-test-'));
 const save=(p,v)=>fs.writeFileSync(p,JSON.stringify(v));
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const expected={firstMark:10,lastMark:60,runCalls:50,hash:[123,456],counts:{xcalls:70,icalls:20,mem:5,memBytes:16,insts:1}};
-const replay=()=>({ok:true,hashMode:'full',hash:{ok:true,recorded:[123,456],replayed:[123,456]},firstMark:10,lastMark:60,runCalls:50,marks:51,flushed:false,settings:[],looseMismatches:{},counts:{...expected.counts}});
+const replay=()=>({ok:true,hashMode:'full',hash:{ok:true,recorded:[123,456],replayed:[123,456]},firstMark:10,lastMark:60,runCalls:50,marks:51,flushed:false,settings:[],looseMismatches:{},counts:{...expected.counts},pureMs:25,windowMs:30});
 const termination={status:0,signal:null,error:false,timedOut:false,overflow:false};
 const identity={realpath:'/native/test-engine',sha256:'e'.repeat(64),format:'ELF',version:'TEST ONLY',flags:[],environment:{}};
 const counterSha256='f'.repeat(64);
@@ -49,7 +49,7 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
       if(m){for(const [suffix,content] of Object.entries({stdout:'WARP-RESULT '+JSON.stringify(replay()),stderr:'CPURUN 1000001 20002 0\n','custody.json':JSON.stringify(custody()),'termination.json':JSON.stringify(termination)}))remote.set(m[1]+'.'+suffix,content);}
       return response(started);
     }
-    if(route.endsWith('/commands/42'))return response({...started,known:true,status:'exited',exitCode:failCommand?1:0,stdoutTruncated:false,stderrTruncated:false,stdout:'',signal:null});
+    if(route.endsWith('/commands/42'))return response({...started,known:true,status:'exited',exitCode:(typeof failCommand==='function'?failCommand(started.command):failCommand)?1:0,stdoutTruncated:false,stderrTruncated:false,stdout:'',signal:null});
     if(route.endsWith('/files/download-url')){const name=path.basename(body.path);return remote.has(name)?response({url:'https://unit.invalid/'+name}):response({},404);}
     if(u.hostname==='unit.invalid')return new Response(remote.get(path.basename(u.pathname)));
     throw Error('unexpected fake API operation');
@@ -136,11 +136,24 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
     const result=JSON.parse(fs.readFileSync(path.join(out,'result.json')));assert.equal(result.boxState,'archived');assert.equal(result.deletionReceipt,null);assert(result.stopReceipt);assert.equal(result.rows.length,fail?0:10);
     const del=events.findIndex(e=>e.route?.endsWith('/stop'));assert(del>0);assert(!events.some(e=>e.method==='DELETE'));
     if(!fail){assert(events.slice(0,del).some(e=>e.route?.endsWith('/files/download-url')));assert.equal(result.rows[0].medianCpuMilliseconds,1020.003);assert.equal(result.records.length,5);
+      assert.equal(result.rows[0].medianLegacyPureMilliseconds,25);assert.equal(result.rows[0].legacyPureGuestSpeedRatio,400);assert.equal(result.rows[0].legacyPurePresentationFpsCeiling,4000);assert.equal(result.rows[0].work.presentedFrames,100,'marks51 and runCalls50 are never substituted for presentations100');
+      assert.equal(result.rows[0].medianPureMs,25);assert.equal(result.rows[0].replaySpeed,400);assert.equal(result.rows[0].presents,100);assert.equal(result.rows[0].fpsCeiling,4000);assert.notEqual(result.rows[0].cpuPresentationFpsCeiling,result.rows[0].fpsCeiling,'legacy pure diagnostic never replaces native whole-process CPU');
       const perf=require('../tools/perf-suite.js'),suite=batch.games.map(g=>perf.loadRecipe(g.directory));
       for(const directory of result.records){const records=perf.readRecords(path.join(out,directory),suite);assert.equal(perf.aggregate(suite,records).rows.length,10);assert.equal(records[0].cpu.userMicroseconds,1000001);assert.equal(records[0].work.guestMilliseconds,10000);assert.equal(records[0].work.presentedFrames,100);}
     }
     if(fail)assert.equal(events.filter(e=>e.route?.endsWith('/commands')&&e.method==='POST').length,1,'failed command never retried');
   }
+  // Completed native records and actual-denominator rows survive both a later
+  // replay failure and a cleanup failure. No partial group gets a full median.
+  const partialOut=path.join(root,'partial-native');
+  await assert.rejects(b.run(batch,partialOut,{boat:fakeBoat([],cmd=>cmd.includes('results/game_0.sm.1')),lock:path.join(root,'partial-lock'),registry:path.join(root,'partial-registry'),startWatchdog:()=>{}}),/failed/);
+  const partial=JSON.parse(fs.readFileSync(path.join(partialOut,'result.json'))),partialProgress=JSON.parse(fs.readFileSync(path.join(partialOut,'progress.json')));
+  assert.equal(partial.completedSamples,3);assert.equal(partial.rows.length,2);assert.equal(partialProgress.completedSamples,3);assert.equal(partial.rows[0].medianCpuMilliseconds,null);assert.equal(partial.rows[0].observations[0].cpu.userMicroseconds,1000001);assert.equal(partial.benchmarkVerified,false);
+  assert(fs.existsSync(path.join(partialOut,'records/rep-0/game_0.d8.json')));assert(fs.existsSync(path.join(partialOut,'records/rep-1/game_0.d8.json')));
+  const cleanupOut=path.join(root,'cleanup-failure'),cleanupBoat=fakeBoat();const originalCall=cleanupBoat.call.bind(cleanupBoat);
+  cleanupBoat.call=async(method,route,...args)=>{if(method==='POST'&&route.endsWith('/stop')){const checkpoint=JSON.parse(fs.readFileSync(path.join(cleanupOut,'progress.json')));assert.equal(checkpoint.completedSamples,50,'rows durable BEFORE cleanup starts');assert.equal(checkpoint.rows.length,10);throw Error('authored cleanup failure');}return originalCall(method,route,...args);};
+  await assert.rejects(b.run(batch,cleanupOut,{boat:cleanupBoat,lock:path.join(root,'cleanup-lock'),registry:path.join(root,'cleanup-registry'),startWatchdog:()=>{}}),/authored cleanup failure/);
+  const cleanupResult=JSON.parse(fs.readFileSync(path.join(cleanupOut,'result.json')));assert.equal(cleanupResult.status,'cleanup-required');assert.equal(cleanupResult.rows.length,10);assert.equal(cleanupResult.rows[0].medianLegacyPureMilliseconds,25);assert.equal(cleanupResult.completedSamples,50);
   // Capacity refusal occurs before POST and reports no allocated resource.
   const blockedOut=path.join(root,'capacity-refusal');let attempted=0;
   await assert.rejects(b.run(batch,blockedOut,{boat:{list:async()=>[{name:'wine-bench-a'},{name:'wine-bench-b'}],call:async()=>{attempted++;assert.fail('capacity mutation');}},lock:path.join(root,'capacity-lock'),registry:path.join(root,'capacity-registry'),startWatchdog:()=>{}}),/limit/);
@@ -180,11 +193,14 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   // before STOP. Injection is programmatic only, no CLI safety bypass.
   const wd=path.join(root,'watchdog');fs.mkdirSync(wd);const owner=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
   save(path.join(wd,'lease.json'),{...lease,parentPid:owner.pid,results:['unique.json']});
+  const durableRow={app:'TEST ONLY',work:{guestMilliseconds:10000,presentedFrames:2},observations:[{cpuMilliseconds:1.234,legacyPureMilliseconds:0.25}]};
+  save(path.join(wd,'progress.json'),{completedSamples:1,rows:[durableRow]});
   const tool=path.resolve(__dirname,'../tools/bench-box.js');
   const guardCode=`const fs=require('fs');const b=require(${JSON.stringify(tool)});let gone=false;const log=x=>fs.appendFileSync(${JSON.stringify(path.join(wd,'events'))},x+'\\n');b.watchdog(${JSON.stringify(wd)},{lock:${JSON.stringify(path.join(root,'wd-lock'))},registry:${JSON.stringify(path.join(root,'wd-registry'))},pollMs:10,boat:{verify:async()=>gone?({state:'archived'}):({state:'running'}),download:async()=>{log('fetch');return Buffer.from('unique evidence')},call:async()=>{log('stop');gone=true;return {success:true}}}}).catch(e=>{console.error(e);process.exitCode=1;});`;
   const guard=spawn(process.execPath,['-e',guardCode],{stdio:['ignore','ignore','pipe']});let err='';guard.stderr.on('data',c=>err+=c);
   owner.kill('SIGKILL');await new Promise(r=>owner.once('exit',r));const code=await new Promise(r=>guard.once('exit',r));assert.equal(code,0,err);
   assert.equal(fs.readFileSync(path.join(wd,'events'),'utf8'),'fetch\nstop\n');assert.equal(fs.readFileSync(path.join(wd,'remote','unique.json'),'utf8'),'unique evidence');
+  const interrupted=JSON.parse(fs.readFileSync(path.join(wd,'result.json')));assert.equal(interrupted.status,'interrupted');assert.equal(interrupted.benchmarkVerified,false);assert.equal(interrupted.completedSamples,1);assert.deepEqual(interrupted.rows,[durableRow]);assert.equal(interrupted.boxState,'archived');
   // Deadline triggers the same independent cleanup while owner is still live.
   const expired=path.join(root,'expired');fs.mkdirSync(expired);save(path.join(expired,'lease.json'),{...lease,deadline:Date.now()+1000,results:[]});let deleted=false;
   await b.watchdog(expired,{boat:{verify:async()=>deleted?({state:'archived'}):({state:'running'}),call:async()=>{deleted=true;return {}}},lock:path.join(root,'expiry-lock'),registry:path.join(root,'expiry-registry')});assert(deleted);

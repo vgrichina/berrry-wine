@@ -321,30 +321,65 @@ function assembleRecord(game,engine,sample,environment,runnerSha256,logs){
     engineTermination:{status:'verified',source:'wait4-child-receipt',exitCode:0,signal:null},correctness:sample.replay,logs};
   perf.validateRecord(record,loaded,name);return record;
 }
+function retainSample(batch,out,g,engine,rep,environment){
+  check(sha(fs.readFileSync(__filename))===batch.runnerSha256,'runner changed since planning');
+  const directory=path.join(out,'records','rep-'+rep),label=g.app+'.'+engine+'.'+rep,p=path.join(out,'remote',label+'.');
+  const stdout=fs.readFileSync(p+'stdout','utf8'),stderr=fs.readFileSync(p+'stderr','utf8'),termination=json(p+'termination.json'),custody=json(p+'custody.json');
+  const sample=acceptSample(stdout,stderr,termination,g.expected,custody,environment.engines[engine],environment.counterSha256);
+  const raw=JSON.stringify({stdout,stderr,termination,custody,environment,runnerSha256:batch.runnerSha256});
+  fs.mkdirSync(path.join(directory,'logs'),{recursive:true});
+  const log='logs/'+label+'.log';fs.writeFileSync(path.join(directory,log),raw);
+  const record=assembleRecord(g,engine,sample,environment,batch.runnerSha256,[{path:log,sha256:sha(raw)}]);
+  write(path.join(directory,g.app+'.'+record.engine.name+'.json'),record);
+  return {app:g.app,engine,repetition:rep,cpu:sample.cpu,cpuMilliseconds:sample.cpuMilliseconds,
+    legacyPureMilliseconds:sample.replay.pureMs??null,windowMilliseconds:sample.replay.windowMs??null};
+}
+function progressRows(batch,completed){
+  const rows=[];
+  for(const g of batch.games)for(const engine of ['v8','sm']){
+    const observations=completed.filter(s=>s.app===g.app&&s.engine===engine);
+    if(!observations.length)continue;
+    const complete=observations.length===batch.repeats;
+    const samples=observations.map(s=>s.cpuMilliseconds),pure=observations.map(s=>s.legacyPureMilliseconds);
+    const cpuMs=complete?median(samples):null;
+    const pureMs=complete&&pure.every(n=>Number.isFinite(n)&&n>0)?median(pure):null;
+    rows.push({app:g.app,engine,complete,sampleCount:observations.length,requestedSamples:batch.repeats,moduleSha256:g.moduleSha256,recordingSha256:g.recordingSha256,segmentSha256:g.segmentSha256,samples,observations,
+      medianCpuMilliseconds:cpuMs,medianLegacyPureMilliseconds:pureMs,
+      cpuMsPerGuestSecond:cpuMs===null?null:cpuMs*1000/g.work.guestMilliseconds,
+      cpuMsPerPresentedFrame:cpuMs===null?null:cpuMs/g.work.presentedFrames,
+      cpuGuestSpeedRatio:cpuMs===null?null:g.work.guestMilliseconds/cpuMs,
+      cpuPresentationFpsCeiling:cpuMs===null?null:g.work.presentedFrames*1000/cpuMs,
+      legacyPureGuestSpeedRatio:pureMs===null?null:g.work.guestMilliseconds/pureMs,
+      legacyPurePresentationFpsCeiling:pureMs===null?null:g.work.presentedFrames*1000/pureMs,
+      medianPureMs:pureMs,replaySpeed:pureMs===null?null:g.work.guestMilliseconds/pureMs,
+      presents:g.work.presentedFrames,fpsCeiling:pureMs===null?null:g.work.presentedFrames*1000/pureMs,
+      diagnosticScope:'medianPureMs/replaySpeed/fpsCeiling exclude host imports and startup; diagnostics, not suite CPU or achieved FPS',
+      work:g.work,windowReview:g.app==='captain_claw_demo'&&g.work.replayCalls===8&&g.work.presentedFrames===2?'SUSPECT: representative gameplay window still needs verification':'reviewed canonical capture; no steady-state FPS claim'});
+  }
+  return rows;
+}
+function checkpoint(batch,out,completed){
+  // Written before the next engine starts, independently of final cleanup.
+  // Individual records/logs are already durable when this index is committed.
+  const progress={schemaVersion:1,completedSamples:completed.length,requestedSamples:batch.games.length*2*batch.repeats,rows:progressRows(batch,completed),
+    cpuScope:'whole native engine process wait4 user+system; startup/compile/restore/tier-up/verification included',
+    legacyPureScope:'diagnostic run export time minus host imports; excludes startup/compile/restore; never suite CPU',
+    fpsScope:'ceilings from actual recorded presentation counts, not marks/runCalls or achieved browser FPS'};
+  write(path.join(out,'progress.json'),progress);return progress;
+}
 function summarize(batch,out,environment){
   const perf=require('./perf-suite.js'),all=[];
   check(sha(fs.readFileSync(__filename))===batch.runnerSha256,'runner changed since planning');
   for(let rep=0;rep<batch.repeats;rep++){
     const directory=path.join(out,'records','rep-'+rep);fs.mkdirSync(path.join(directory,'logs'),{recursive:true});
     for(const g of batch.games)for(const engine of ['v8','sm']){
-      const label=g.app+'.'+engine+'.'+rep,p=path.join(out,'remote',label+'.');
-      const stdout=fs.readFileSync(p+'stdout','utf8'),stderr=fs.readFileSync(p+'stderr','utf8'),termination=json(p+'termination.json'),custody=json(p+'custody.json');
-      const sample=acceptSample(stdout,stderr,termination,g.expected,custody,environment.engines[engine],environment.counterSha256);
-      const raw=JSON.stringify({stdout,stderr,termination,custody,environment,runnerSha256:batch.runnerSha256});
-      const log='logs/'+label+'.log';fs.writeFileSync(path.join(directory,log),raw);
-      const record=assembleRecord(g,engine,sample,environment,batch.runnerSha256,[{path:log,sha256:sha(raw)}]);
-      write(path.join(directory,g.app+'.'+record.engine.name+'.json'),record);all.push({app:g.app,engine,rep,sample});
+      all.push(retainSample(batch,out,g,engine,rep,environment));
     }
     const suite=batch.games.map(g=>perf.loadRecipe(g.directory));
     // Exercise the same retained-artifact reader and aggregate gate consumers use.
     perf.aggregate(suite,perf.readRecords(directory,suite));
   }
-  const rows=[];
-  for(const g of batch.games)for(const engine of ['v8','sm']){
-    const samples=all.filter(s=>s.app===g.app&&s.engine===engine).map(s=>s.sample.cpuMilliseconds);
-    const cpuMs=median(samples);rows.push({app:g.app,engine,moduleSha256:g.moduleSha256,recordingSha256:g.recordingSha256,segmentSha256:g.segmentSha256,samples,medianCpuMilliseconds:cpuMs,cpuMsPerGuestSecond:cpuMs*1000/g.work.guestMilliseconds,cpuMsPerPresentedFrame:cpuMs/g.work.presentedFrames,work:g.work});
-  }
-  return rows;
+  return progressRows(batch,all);
 }
 function api(){return new Boat(fs.readFileSync(path.join(os.homedir(),'.config/wine-ops/boat-key'),'utf8').trim());}
 async function discover(boat,lease) {
@@ -367,11 +402,11 @@ async function watchdog(out,{boat=api(),lock=LOCK,registry=REGISTRY,alive=parent
           else write(path.join(out,'allocation-unknown.json'),{name:lease.name,id:null,unresolved:true});
           if(lease.deletedAt || lease.stopReceipt){
             const rs=fs.existsSync(registry)?json(registry):[];write(registry,rs.map(r=>r.name===lease.name?lease:r));
-            const result=path.join(out,'result.json');
-            if(fs.existsSync(result)){
-              const previous=json(result);
-              write(result,{...previous,status:previous.benchmarkVerified?'complete':previous.status,error:previous.benchmarkVerified?null:previous.error,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt.verifiedState,createdAt:lease.createdAt||null,deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,missingResults:lease.missingResults||[]});
-            }
+            const result=path.join(out,'result.json'),progressFile=path.join(out,'progress.json');
+            const progress=fs.existsSync(progressFile)?json(progressFile):null;
+            let environment=null;try{environment=json(path.join(out,'remote','environment.json'));}catch{}
+            const previous=fs.existsSync(result)?json(result):{status:'interrupted',benchmarkVerified:false,error:'owner process terminated or deadline reached; scopes closed',rows:progress?.rows||[],completedSamples:progress?.completedSamples||0,environment,cpuScope:progress?.cpuScope||null,legacyPureScope:progress?.legacyPureScope||null,fpsScope:progress?.fpsScope||null,recordsDirectory:'records',recordSetsMayBePartial:true};
+            write(result,{...previous,status:previous.benchmarkVerified?'complete':previous.status,error:previous.benchmarkVerified?null:previous.error,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt.verifiedState,createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:new Date(lease.deadline).toISOString(),deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,missingResults:lease.missingResults||[]});
           }
         },lock);
         if(lease.deletedAt || lease.noAllocation || lease.stopReceipt)return;
@@ -393,7 +428,8 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
   const lease={name:'wine-bench-'+batch.task+'-'+stamp,id:null,startedAt,deadline:startedAt+CAP,parentPid:process.pid,results:[],deletedAt:null};
   const file=path.join(out,'lease.json');write(file,lease);
   startWatchdog(out);
-  let failure=null, summaries=[],environment=null;
+  let failure=null, summaries=[],environment=null,completed=[];
+  checkpoint(batch,out,completed);
   try {
     await withLock(async()=>{
       const boxes=await boat.list(),reservations=fs.existsSync(registry)?json(registry):[];capacity(boxes,reservations);
@@ -423,8 +459,8 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
       for(const suffix of ['stdout','stderr','custody.json','termination.json'])lease.results.push(label+'.'+suffix);write(file,lease);
       await boat.exec(lease,remoteReplay(g,engine,label),240000);
       await fetchResults(boat,{...lease,results:lease.results.filter(n=>n.startsWith(label+'.'))},out);
-      const read=s=>fs.readFileSync(path.join(out,'remote',label+'.'+s),'utf8');
-      acceptSample(read('stdout'),read('stderr'),JSON.parse(read('termination.json')),g.expected,JSON.parse(read('custody.json')),environment.engines[engine],environment.counterSha256);
+      completed.push(retainSample(batch,out,g,engine,rep,environment));
+      checkpoint(batch,out,completed);
     }
     // Only form accepted medians after EVERY exact replay and exit has passed.
     summaries=summarize(batch,out,environment);
@@ -433,8 +469,8 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
     try{await withLock(async()=>{if(!lease.allocationAttempted){lease.noAllocation=true;write(file,lease);}else await discover(boat,lease);if(lease.id){await cleanup(boat,lease,out);write(file,lease);}const rs=fs.existsSync(registry)?json(registry):[];write(registry,rs.map(r=>r.name===lease.name?lease:r));},lock);}
     catch(e){failure ||= e.message;write(path.join(out,'cleanup-error.json'),{error:e.message,watchdogDeadline:lease.deadline});}
   }
-  const benchmarkVerified=summaries.length===batch.games.length*2;
-  const result={status:failure?(benchmarkVerified?'cleanup-required':'failed'):'complete',benchmarkVerified,error:failure,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt?.verifiedState|| (lease.id?'unknown':lease.allocationAttempted?'unknown-allocation':null),createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:lease.allocationAttempted?new Date(lease.deadline).toISOString():null,deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,deletionDenied:lease.deletionDenied||null,missingResults:lease.missingResults||[],environment,cpuScope:'whole native engine process user+system; startup, compile, restore, tier-up and verification included; wait4 integer microseconds',records:benchmarkVerified?Array.from({length:batch.repeats},(_,i)=>'records/rep-'+i):[],rows:benchmarkVerified?summaries:[]};
+  const benchmarkVerified=summaries.length===batch.games.length*2 && summaries.every(r=>r.complete);
+  const result={status:failure?(benchmarkVerified?'cleanup-required':'failed'):'complete',benchmarkVerified,error:failure,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt?.verifiedState|| (lease.id?'unknown':lease.allocationAttempted?'unknown-allocation':null),createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:lease.allocationAttempted?new Date(lease.deadline).toISOString():null,deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,deletionDenied:lease.deletionDenied||null,missingResults:lease.missingResults||[],environment,cpuScope:'whole native engine process user+system; startup, compile, restore, tier-up and verification included; wait4 integer microseconds',records:benchmarkVerified?Array.from({length:batch.repeats},(_,i)=>'records/rep-'+i):[],completedSamples:completed.length,rows:progressRows(batch,completed)};
   write(path.join(out,'result.json'),result);check(!failure,failure);return result;
 }
 async function main(){
@@ -460,5 +496,5 @@ async function cleanupExisting(out,{boat=api(),lock=LOCK,registry=REGISTRY}={}){
     check(lease.deletedAt||lease.stopReceipt,'owned box stop not verified');
   },lock);
 }
-module.exports={owned,capacity,withLock,Boat,plan,validateReplay,acceptSample,median,nativeIdentity,nativeReplay,environmentCommand,remoteReplay,assembleRecord,cleanup,cleanupExisting,fetchResults,run,watchdog,summarize,NAME,CAP};
+module.exports={owned,capacity,withLock,Boat,plan,validateReplay,acceptSample,median,nativeIdentity,nativeReplay,environmentCommand,remoteReplay,retainSample,progressRows,cleanup,cleanupExisting,fetchResults,run,watchdog,summarize,NAME,CAP};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
