@@ -90,7 +90,22 @@ function create(opts) {
   if (!PRESET[sync]) throw new Error(`wasm-replay: --replay-sync=${sync}?`);
   const syncExports = opts.syncExports || PRESET[sync][0];
   const syncImports = opts.syncImports || PRESET[sync][1];
+  if (!['all', 'heavy', 'ranges', 'none'].includes(syncExports)) throw new Error(`wasm-replay: --replay-sync-exports=${syncExports}?`);
   if (!['all', 'impure', 'writers', 'none'].includes(syncImports)) throw new Error(`wasm-replay: --replay-sync-imports=${syncImports}?`);
+  // Explicit bounded export synchronization, including exports nested inside
+  // imports. Round outward to the same 64 KB chunks used by import scans.
+  // Reject malformed/empty bounds rather than silently recording no writes.
+  const exportChunks = opts.exportScanRanges && opts.exportScanRanges.length ? (() => {
+    const chunks = new Set();
+    for (const range of opts.exportScanRanges) {
+      if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger) ||
+          range[0] < 0 || range[1] <= range[0] || range[1] > memory.buffer.byteLength)
+        throw new Error('wasm-replay: invalid --replay-export-scan-ranges (expected in-memory LO-HI byte ranges)');
+      for (let c = Math.floor(range[0] / CHUNK); c * CHUNK < range[1]; c++) chunks.add(c);
+    }
+    return [...chunks].sort((a, b) => a - b);
+  })() : null;
+  if (syncExports === 'ranges' && !exportChunks) throw new Error('wasm-replay: --replay-sync-exports=ranges requires --replay-export-scan-ranges');
   // KNOWN_WRITERS are always writers on top of opts.writers: the host imports
   // calibrated (sync 'all') to write guest or emulator memory on gameplay
   // routes. fs_close_handle clears a SYNC_TABLE slot (StarCraft), the event
@@ -214,8 +229,9 @@ function create(opts) {
   })() : null;
   const dirtyChunks = only => {
     const out = [];
-    if (only && onlyChunks) {
-      for (const c of onlyChunks) {
+    const chunks = Array.isArray(only) ? only : only ? onlyChunks : null;
+    if (chunks) {
+      for (const c of chunks) {
         const off = c * CHUNK;
         if (mem.compare(shadow, off, off + CHUNK, off, off + CHUNK) !== 0) out.push(c);
       }
@@ -360,7 +376,7 @@ function create(opts) {
       const fn = native[ex.name];
       if (ex.kind !== 'func') { exports[ex.name] = fn; return; }
       if (ex.params.some(t => t === 0x7b) || ex.results.some(t => t === 0x7b)) { exports[ex.name] = fn; return; }
-      const scans = syncExports === 'all' || (syncExports === 'heavy' && (heavy.has(ex.name) || !light.test(ex.name)));
+      const scans = syncExports === 'all' || syncExports === 'ranges' || (syncExports === 'heavy' && (heavy.has(ex.name) || !light.test(ex.name)));
       exports[ex.name] = function (...args) {
         if (!live()) return fn.apply(this, args);
         stats.xcalls++;
@@ -369,7 +385,11 @@ function create(opts) {
         // this export's own stores are absorbed after it
         const probed = probeCtx;
         const sc = scans || !!probed;
-        if (sc && scan(true) && probed) probed.wrote = true;
+        // Probes retain their full scans. Otherwise the bounded mode emits
+        // host writes BEFORE entry and absorbs this export's stores on exit,
+        // including throw paths, without changing any crossing in the log.
+        const range = !probed && syncExports === 'ranges' ? exportChunks : null;
+        if (sc && scan(true, range) && probed) probed.wrote = true;
         probeCtx = null;
         tag(L.T_XCALL); w(id); w(inst);
         const conv = ex.params.map((t, i) => coerce(t, args[i]));
@@ -378,12 +398,12 @@ function create(opts) {
         const wasHost = inHost;
         inHost = false;
         let r;
-        try { r = fn.apply(this, conv); } catch (e) { depth--; inHost = wasHost; probeCtx = probed; if (live()) { if (sc) scan(false); tag(L.T_XTHROW); } throw e; }
+        try { r = fn.apply(this, conv); } catch (e) { depth--; inHost = wasHost; probeCtx = probed; if (live()) { if (sc) scan(false, range); tag(L.T_XTHROW); } throw e; }
         depth--;
         inHost = wasHost;
         probeCtx = probed;
         if (!live()) return r;
-        if (sc) scan(false);
+        if (sc) scan(false, range);
         tag(L.T_XRET);
         if (ex.results.length === 1) val(ex.results[0], r);
         else if (ex.results.length > 1) ex.results.forEach((t, i) => val(t, r[i]));
@@ -521,6 +541,7 @@ function create(opts) {
     // 64 KB chunk -> MEM runs logged there: '--replay-scan-ranges=' input
     writtenChunks: Object.fromEntries([...stats.writtenChunks].sort((a, b) => a[0] - b[0]).map(([c, n]) => [`0x${(c * CHUNK).toString(16)}`, n])),
     scanRanges: onlyChunks ? onlyChunks.length : null,
+    exportScanRanges: exportChunks ? exportChunks.map(c => [c * CHUNK, (c + 1) * CHUNK]) : null,
     // the log is `segments` files (FILE, FILE.s1, ...) and logBytes in all
     segments: segment + 1, segmentBytes, logBytes: totalBytes,
     importCounts: Object.fromEntries([...stats.importCounts].sort((a, b) => b[1] - a[1])),

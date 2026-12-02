@@ -116,6 +116,21 @@ scan is the whole cost of recording:
 `--replay-sync-imports=writers` is the old opt-in policy: only `KNOWN_WRITERS`
 plus `--replay-writers` are scanned.
 
+`--replay-sync-exports=ranges --replay-export-scan-ranges=0xLO-0xHI,...`
+scans the named byte ranges before **every** export and absorbs its stores
+after return or throw. Bounds are half-open, validated against memory, and
+rounded outward to 64 KB chunks; the recorder report lists the effective
+chunks. This also captures direct host copies before exports nested inside a
+host import, such as a software shader compiler invoked by `gpu_stream_kick`.
+An after-import writer scan alone arrives too late for that compiler.
+`--replay-scan-ranges` still controls only import scans. Probed pure imports
+retain full export scans. Choose export bounds from the host writers' actual
+destinations and require strict full replay of a calibration and final log:
+a missing range remains a verification failure. Every export/import is logged
+in every scan mode, and the final full-memory hash remains mandatory for full
+replay. `test/test-wasm-replay-export-ranges.js` covers the nested copy with
+writer-only and missing-range negative controls.
+
 **Imports are scanned unless known pure (since 2026-12-01).** The old default
 scanned only a list of known writers, so an import nobody had listed lost its
 writes silently. That is what broke Red Alert's replay after batch 3144:

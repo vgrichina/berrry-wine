@@ -5524,6 +5524,11 @@ async function main() {
     probe: !hasFlag('replay-no-probe'),
     syncExports: getArg('replay-sync-exports', null),
     syncImports: getArg('replay-sync-imports', null),
+    // --replay-sync-exports=ranges --replay-export-scan-ranges=LO-HI,...:
+    // capture host writes before nested exports, absorb their stores after;
+    // bounds round outward to 64 KB. Import scan ranges remain independent.
+    exportScanRanges: (getArg('replay-export-scan-ranges', '') || '').split(',').filter(Boolean)
+      .map(r => r.split('-').map(Number)),
     pageHashes: hasFlag('replay-page-hashes'),
     light: getArg('replay-light', null) ? new RegExp(getArg('replay-light', null)) : null,
     // --replay-scan-ranges=0xLO-0xHI,...: scan only these bytes (from a
