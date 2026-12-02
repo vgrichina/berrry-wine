@@ -1,0 +1,194 @@
+'use strict';
+// All fixtures are tiny synthetic files in an owned disk-backed OS temp dir.
+// This tracked test never consumes retained runtime evidence.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+const C = require('../tools/corpus-hotpaths.cjs');
+const root = path.resolve(__dirname, '..');
+const h = 'a'.repeat(64), moduleHash = 'b'.repeat(64);
+function fixture(t) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wine-corpus-hotpaths-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const write = (p, x) => { fs.mkdirSync(path.dirname(path.join(dir, p)), { recursive: true }); fs.writeFileSync(path.join(dir, p), typeof x === 'string' ? x : JSON.stringify(x)); };
+  const read = p => JSON.parse(fs.readFileSync(path.join(dir, p)));
+  const files = new Set();
+  const seal = (p, x) => { write(p, x); files.add(p); };
+  const manifest = () => write('manifest.json', [...files].map(p => {
+    const bytes = fs.readFileSync(path.join(dir, p)); return { path: p, size: bytes.length, sha256: C.sha(bytes) };
+  }));
+  const map = { moduleSha256: moduleHash, functions: [{ index: 0, imported: false, names: ['$uop_fast'], sourceName: '$uop_fast' }] };
+  seal('map.json', map);
+  const facts = { compiler: h, inputs: { 'main.watx': h }, module: { functions: [{ index: 0, name: '$uop_fast' }] } };
+  seal('compiler-facts.json', facts);
+  const binding = { status: 'PASS', moduleSha256: moduleHash, baseSha256: h, nameMapSha256: C.sha(JSON.stringify(map)),
+    factsSha256: C.sha(JSON.stringify(facts)), sourceCommit: 'c'.repeat(40), sourcePatchSha256: h,
+    compilerSha256: h, allSourceInputsMatch: 1, allOriginalCodeBodiesIdentical: 1 };
+  seal('binding.json', binding);
+  const plan = { repeats: 1, binding, files: [{ local: '/retained/wasm-replay-profile.cjs', sha256: h }], games: [] };
+  const reports = [];
+  for (const app of ['alpha', 'beta']) {
+    const recipe = { schemaVersion: 1, kind: 'game-measurement', app, work: { startBatch: 1, endBatch: 2 } };
+    write('suite/' + app + '/recipe.json', recipe);
+    const expected = { firstMark: 1, lastMark: 2, runCalls: 1, hash: [1, 2], counts: { xcalls: 2, icalls: 3, mem: 0, memBytes: 0, insts: 1 } };
+    plan.games.push({ app, recipeSha256: C.sha(JSON.stringify(recipe)), moduleSha256: moduleHash, recordingSha256: h, snapshotSha256: h, work: recipe.work, expected });
+    for (const engine of ['v8', 'sm']) {
+      const label = app + '-' + engine + '-sampled-0', enginePid = 100 + reports.length;
+      // Alpha has two samples with differing periods: 25% Wasm, 75% UNKNOWN.
+      // Beta has 100 samples: 90% Wasm. Equal game mean must be 57.5%.
+      const wasm = engine === 'v8' ? (app === 'alpha' ? [10] : Array(90).fill(1)) : [];
+      const unknown = engine === 'sm' ? [30] : app === 'alpha' ? [30] : Array(10).fill(1);
+      const rows = [];
+      if (wasm.length) rows.push({ name: '$uop_fast', category: 'wasm', samples: wasm.length, period: wasm.reduce((a, b) => a + b, 0) });
+      rows.push({ name: '[unknown]', category: 'unattributed', samples: unknown.length, period: unknown.reduce((a, b) => a + b, 0) });
+      const samples = wasm.length + unknown.length, period = rows.reduce((n, r) => n + r.period, 0);
+      const raw = 'profiles/' + label + '/samples.txt';
+      seal(raw, [...wasm.map(n => [n, 'wasm-function[0]']), ...unknown.map(n => [n, '[unknown]'])].map(([n, name]) =>
+        `engine ${enginePid}/${enginePid} 1.500000: ${n} cpu-clock:u: aabb ${name} (jit)`).join('\n') + '\n');
+      const receipt = { config: { engine, mode: 'sampled', start: 1, end: 2, instances: 1 }, moduleSha256: moduleHash,
+        logSha256: h, collectorSha256: h, enginePid, executableSha256: h,
+        boundaries: [{ value: 1, action: 'enable', afterMonotonicNs: '1000000000' }, { value: 2, action: 'disable', beforeMonotonicNs: '2000000000' }],
+        custody: Array.from({ length: 2 }, () => ({ pid: enginePid, executableSha256: h, startToken: '42', descendants: [] })),
+        termination: { status: 0, signal: null }, replay: { ok: true, hash: { ok: true, recorded: [1, 2], replayed: [1, 2] }, hashMode: 'full',
+          settings: [], looseMismatches: {}, flushed: false, ...expected } };
+      // The replay hash contract is an object; expected.hash is the two-word plan value.
+      receipt.replay.hash = { ok: true, recorded: [1, 2], replayed: [1, 2] };
+      seal('profiles/' + label + '/receipt.json', receipt);
+      reports.push({ app, engine, samples, period, rows, profiles: [{ label, enginePid, begin: '1000000000', end: '2000000000', edgeSamples: 0, samples, period, rows, raw }] });
+    }
+  }
+  write('suite/prepared/recipe.json', { schemaVersion: 1, kind: 'game-preparation', app: 'prepared' });
+  fs.mkdirSync(path.join(dir, 'suite/missing'), { recursive: true });
+  seal('plan.json', plan);
+  seal('analysis.json', { schemaVersion: 1, kind: 'real-native-cpu-samples', synthetic: false, countWeighting: false, reports });
+  seal('verification.json', { status: 'PASS', profileReports: 4, strictTrials: 12 });
+  manifest();
+  const options = Object.fromEntries(['suite', 'analysis', 'plan', 'map', 'binding', 'manifest', 'verification', 'out'].map(k =>
+    [k, path.join(dir, k === 'suite' ? 'suite' : k === 'out' ? 'report.md' : k + '.json')]));
+  options.counts = [];
+  return { dir, options, read, write, seal, manifest };
+}
+function change(f, p, mutate) { const x = f.read(p); mutate(x); f.seal(p, x); f.manifest(); }
+
+test('period normalization retains UNKNOWN and uses periods rather than sample counts', () => {
+  const rows = C.normalize([{ category: 'wasm', name: '$f', samples: 3, period: 10 },
+    { category: 'unattributed', name: '[unknown]', samples: 1, period: 30 }], 4, 40);
+  assert.equal(rows.find(r => r.name === '$f').share, 0.25);
+  assert.equal(rows.find(r => r.category === 'unattributed').share, 0.75);
+  assert.throws(() => C.normalize(rows.filter(r => r.category !== 'unattributed'), 4, 40), /UNKNOWN/);
+  assert.throws(() => C.normalize([{ ...rows[0], share: 1 }, rows[1]], 4, 40), /share/);
+  assert.throws(() => C.normalize([{ ...rows[0], share: 0.5 }, { ...rows[0], share: 0.5 }], 2, 60), /duplicate/);
+});
+test('raw native profiles, equal-game weighting, unsupported SM and missing suite coverage', t => {
+  const f = fixture(t), d = C.load(f.options), report = C.render(d, 'COMMAND');
+  assert.equal(d.candidates.length, 1);
+  assert.equal(d.candidates[0].mean, (0.25 + 0.9) / 2);
+  assert.equal(d.candidates[0].affected.length, 2);
+  assert.equal(d.reports.filter(r => r.engine === 'sm').every(r => !r.mappingSupported && r.rows[0].share === 1), true);
+  assert.equal(d.suite.length, 4);
+  assert.match(report, /2 of 4/);
+  assert.match(report, /`missing` \| missing recipe/);
+  assert.match(report, /`prepared` \| game-preparation.*missing/);
+  assert.match(report, /UNKNOWN/);
+  assert.match(report, /57.50%/);
+  assert.match(report, /All supplied frequency dimensions are missing/);
+});
+test('equal-game mean includes unobserved leaves as sample-zero, excludes unsupported engines', () => {
+  const report = (app, share, observed) => ({ app, engine: 'v8', mappingSupported: true,
+    profiles: Array(5).fill({}), rows: observed ? [{ name: '$f', category: 'wasm', share, observed }] : [] });
+  const r = C.rankShared([report('a', 0.6, 5), report('b', 0.3, 4), report('c', 0, 0),
+    { ...report('d', 1, 5), mappingSupported: false }, { ...report('a', 1, 5), engine: 'sm' }]);
+  assert.equal(r.length, 1); assert.ok(Math.abs(r[0].mean - 0.3) < 1e-12); assert.equal(r[0].perGame.length, 3);
+  assert.equal(C.rankShared([report('a', 0.6, 5), report('b', 0.3, 3)]).length, 0);
+});
+test('rejects analysis and raw evidence hash tampering', t => {
+  const f = fixture(t); fs.appendFileSync(f.options.analysis, ' ');
+  assert.throws(() => C.load(f.options), /unsealed\/size mismatch/);
+  f.manifest();
+  fs.appendFileSync(path.join(f.dir, 'profiles/alpha-v8-sampled-0/samples.txt'), 'x');
+  assert.throws(() => C.load(f.options), /unsealed\/size mismatch/);
+});
+test('rejects wrong names even when manifest and binding hashes are updated', t => {
+  const f = fixture(t), map = f.read('map.json'); map.functions[0].names = ['$wrong']; f.seal('map.json', map);
+  const binding = f.read('binding.json'); binding.nameMapSha256 = C.sha(JSON.stringify(map)); f.seal('binding.json', binding);
+  const plan = f.read('plan.json'); plan.binding = binding; f.seal('plan.json', plan); f.manifest();
+  assert.throws(() => C.load(f.options), /compiler function name mismatch/);
+});
+for (const [label, file, mutate, pattern] of [
+  ['synthetic source', 'analysis.json', a => { a.synthetic = true; }, /analysis schema/],
+  ['count-weighted source', 'analysis.json', a => { a.countWeighting = true; }, /analysis schema/],
+  ['missing engine', 'analysis.json', a => { a.reports.pop(); }, /missing game\/engine/],
+  ['duplicate engine', 'analysis.json', a => { a.reports.push(a.reports[0]); }, /duplicate game\/engine/],
+  ['duplicate plan', 'plan.json', a => { a.games.push(a.games[0]); }, /duplicate planned game/],
+  ['unknown game', 'analysis.json', a => { a.reports[0].app = 'unknown'; }, /unknown report/],
+  ['module mismatch', 'profiles/alpha-v8-sampled-0/receipt.json', a => { a.moduleSha256 = h; }, /provenance mismatch/],
+  ['non-full hash', 'profiles/alpha-v8-sampled-0/receipt.json', a => { a.replay.hashMode = 'quick'; }, /non-strict/],
+  ['wrong hash', 'profiles/alpha-v8-sampled-0/receipt.json', a => { a.replay.hash.replayed = [1, 3]; }, /hash mismatch/],
+  ['wrong window', 'profiles/alpha-v8-sampled-0/receipt.json', a => { a.config.end = 3; }, /window mismatch/],
+  ['wrong engine identity', 'profiles/alpha-v8-sampled-0/receipt.json', a => { a.custody[1].startToken = '43'; }, /identity mismatch/],
+  ['missing UNKNOWN', 'analysis.json', a => { a.reports[0].rows.pop(); }, /UNKNOWN/],
+  ['unsafe profile path', 'analysis.json', a => { a.reports[0].profiles[0].raw = '../escape'; }, /raw path mismatch/],
+  ['wrong raw attribution', 'analysis.json', a => { a.reports[0].profiles[0].rows[0].name = '$wrong'; }, /raw sample attribution/],
+  ['changed measured recipe', 'plan.json', a => { a.games[0].recipeSha256 = h; }, /measured suite recipe/]
+]) test('rejects ' + label, t => {
+  const f = fixture(t); change(f, file, mutate); assert.throws(() => C.load(f.options), pattern);
+});
+test('rejects missing measured recipe and duplicate/app-mismatched suite games', t => {
+  const f = fixture(t); fs.unlinkSync(path.join(f.dir, 'suite/alpha/recipe.json'));
+  assert.throws(() => C.load(f.options), /measured suite recipe/);
+  f.write('suite/z/recipe.json', { schemaVersion: 1, kind: 'game-preparation', app: 'beta' });
+  assert.throws(() => C.suiteEntries(f.options.suite), /duplicate suite game/);
+});
+test('retains independently bound frequency views without affecting CPU ranking', t => {
+  const f = fixture(t), before = C.load(f.options).candidates;
+  const hist = { window: { start: 1, stop: 2 }, thread: 'all', collection: { complete: true, allThreads: true,
+    execution: 'cooperative', errors: [], window: { start: 1, stop: 2 }, instances: [0] }, blockDrops: 0,
+    ops: 2, handlers: [[0, 2]], blockHits: 2, blocks: [['1000', 2]], distinct: 1,
+    api: { window: { start: 1, stop: 2 }, total: 3, counterTotal: 3, rows: [['ExampleApi', 3]] },
+    uop: { attribution: 'unknown', blocks: 0, enters: 0, byInstance: [{ tid: 0, blocks: 0, enters: 0, blockDrops: 0, apiCalls: 3 }] } };
+  f.write('counts/histogram.json', hist); f.write('counts/handlers.wat', '$th_example ;; 0\n');
+  f.write('counts/snapshot', 'synthetic snapshot bytes'); f.write('counts/replay', 'synthetic replay bytes');
+  const ref = p => ({ path: p, sha256: C.sha(fs.readFileSync(path.join(f.dir, 'counts', p))) });
+  const binding = { schemaVersion: 1, kind: 'fixed-window-count-source', synthetic: false, app: 'alpha', reviewedBy: 'synthetic test',
+    actualCpuAttribution: null, cpuReceipt: null, identity: { snapshotTwin: h },
+    scope: { allThreads: true, execution: 'cooperative', overlap: 'disjoint', startBatch: 1, endBatch: 2 },
+    snapshot: ref('snapshot'), replay: ref('replay'), sources: { histogram: ref('histogram.json'), handlerTable: ref('handlers.wat'), loopClasses: null, apiLog: null } };
+  f.write('counts/manifest.json', { schemaVersion: 1, profiles: [binding] }); f.options.counts = [path.join(f.dir, 'counts/manifest.json')];
+  const d = C.load(f.options); assert.deepEqual(d.candidates, before);
+  assert.equal(d.frequencies[0].views.api.denominator, 3);
+  assert.equal(d.frequencies[0].views.block.rows[0][0], 'alpha:0x1000');
+  assert.match(C.render(d, 'COMMAND'), /ExampleApi/);
+  f.options.counts.push(f.options.counts[0]); assert.throws(() => C.load(f.options), /duplicate frequency game/);
+  f.options.counts.pop(); binding.sources.histogram.sha256 = h;
+  f.write('counts/manifest.json', { schemaVersion: 1, profiles: [binding] });
+  assert.throws(() => C.load(f.options), /SHA-256 mismatch/);
+});
+test('deterministic CLI regeneration, explicit paths and input overwrite protection', t => {
+  const f = fixture(t), args = Object.entries(f.options).filter(([k]) => k !== 'counts').map(([k, v]) => '--' + k + '=' + v);
+  const run = a => cp.spawnSync(process.execPath, ['tools/corpus-hotpaths.cjs', ...a], { cwd: root, encoding: 'utf8', timeout: 10000 });
+  const a = run(args); assert.equal(a.status, 0, a.stderr); const first = fs.readFileSync(f.options.out);
+  const b = run(args); assert.equal(b.status, 0, b.stderr); assert.deepEqual(fs.readFileSync(f.options.out), first);
+  assert.equal(a.stdout, b.stdout);
+  const initial = fs.readFileSync(f.options.analysis);
+  const c = run(args.map(s => s.startsWith('--out=') ? '--out=' + f.options.analysis : s));
+  assert.equal(c.status, 1); assert.match(c.stderr, /overlaps input/); assert.deepEqual(fs.readFileSync(f.options.analysis), initial);
+  assert.equal(run(args.filter(s => !s.startsWith('--plan='))).status, 1);
+});
+
+test('frozen explicit inventory regenerates independently of later live suite changes', t => {
+  const f = fixture(t), inventory = path.join(f.dir, 'inventory.json');
+  C.captureInventory(f.options.suite, inventory);
+  f.options.suite = inventory;
+  const initial = C.render(C.load(f.options), 'COMMAND');
+  f.write('suite/later/recipe.json', { schemaVersion: 1, kind: 'game-preparation', app: 'later' });
+  f.write('suite/alpha/recipe.json', { schemaVersion: 1, kind: 'game-preparation', app: 'alpha' });
+  assert.equal(C.render(C.load(f.options), 'COMMAND'), initial);
+  assert.match(initial, /Frozen metadata captured/);
+  assert.equal(C.load(f.options).suite.length, 4);
+  const x = JSON.parse(fs.readFileSync(inventory)); x.entries.push(x.entries[0]);
+  fs.writeFileSync(inventory, JSON.stringify(x));
+  assert.throws(() => C.load(f.options), /duplicate\/invalid inventory game/);
+});
