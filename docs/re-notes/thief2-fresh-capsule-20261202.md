@@ -39,7 +39,7 @@ loot, opening a door and mission completion are not. This does not identify a
 specific emulator input defect, so no input or game repair was made.
 
 Fresh `verify3` S/A/C/R passed 4800..4850: all 512 MB hash
-`ae305966:4a41c43d`, 1,225,792 guest crossings and their digest, all 19 host parts,
+`ae305966:4a41c43d`, 1,628,808 guest crossings and their digest, all 19 host parts,
 equal endpoint pixels, and all 22 non-META snapshot chunks. Independent raw
 observations matched all 4,322 base mutable globals plus the synthetic depth
 global of each of the three actual instances at both endpoints. Future ordinary
