@@ -810,3 +810,102 @@ moving at batch 6) was this same leak. After the fix, 2000-batch route runs on
 the laptop: defaults 4/4 identical (1158163 API calls, eip-hash b8f59d460506),
 `--uop-opt=0x6ffdb7` 4/4 identical (1327267, 2cd1c58128ee); before it the
 0x6ffdb7 arm gave two eip-hashes in four runs and 2 of 6 short runs deviated.
+
+### Branch-clock exactness closed (2026-12-01, branch fix/branch-clock-exact)
+
+The route is now tier-exact under `--branch-clock`. On the laptop, the full
+2000-batch route gives identical results for `--no-uop`, `--uop-opt=0` and the
+default mask: 1921699 API calls, API histogram sha 21293a7f9b6a, end PNG
+7253057be332, and every per-batch EIP line the same. `--no-aoe-fill` with uop
+on and with `--no-uop` gives the same numbers. Evidence is in
+`scratch/runs/20261201-branch-clock-exact/` (`i1/route2000-fix.txt`,
+`i2/route2000-nofill.txt`).
+
+Two splits were fixed:
+
+- **Batch 482/485, mask 0 at 0x418732.** GetMessageA parked (yield 7) with EIP
+  untouched. That EIP is the first instruction of whichever block made the call:
+  the `call [GetMessageA]` itself after a uop program's ICHK exit, the loop head
+  0x418727 in threaded code. `$win32_dispatch` now parks a newly started message
+  wait on its thunk, as the other parked handlers do. Test:
+  `test/test-getmessage-park-eip.js`.
+- **Batch 820 (mask 0) and 931 (default): the CRT small-block-heap scan at
+  0x51e48b.** `mov eax,[edi] / cmp eax,ebx / jl / cmp [edi+4],ebx / jbe ... /
+  add edi,8 / add esi,0x1000 / cmp edi,ebp / jb`. `$run` recognises it
+  (`$sbh_eip_a/b`), and `$fast_msvc_sbh_scan` walks every descriptor natively.
+  The scan billed no blocks at all, so `--no-uop` ran a whole walk on one unit,
+  while the uop program (which owns the head once it is hot) charged every
+  branch.
+  - Found with per-unit stop points from the batch-984 state (`kstep.js`; note
+    that `B:set-batch-size:k` applies to batch B itself). At k=36, `--no-uop`
+    stopped at 0x51e496 (allocate) and mask 0 at 0x51e491. The x86 truth is
+    0x51e491: the jl at 0x51e48f is the 36th branch.
+  - The scan now bills each block entry after the first and stops at A/B/C
+    entries (+0/+0x06/+0x21) in the threaded state: EAX holds the last
+    descriptor and the flags are the last CMP. It also writes EAX on the
+    loop-done exit, where it used to leave it stale.
+  - Test: `test/test-sbh-scan-branch-clock.js` (native vs a 39 D8 spelling the
+    matcher rejects, plus a JS unit model, both clocks).
+
+`--no-aoe-fill` had no effect on AoE I. Its split was AoE II's H437 fold, which
+had been dead since cb04ff94f because the decoder emits H467 for `mov
+edi,[esi+0x408]` and the matcher accepted only H345. The matcher now accepts
+both. Two things were checked with this live again:
+`test/test-aoe-grid-fill-branch-clock.js` compares folded and ordinary for
+every budget, and `test/test-aoe-grid-fill-run.js` was fixed to read the
+sparse-window row through `guest_read8`.
+
+### Branch-clock-exact perf (2026-12-01, box fast-near-3tb-1)
+
+Measured base 5f3979a32 against dd81647df. Setup: fixed batches, user CPU of
+the gameplay `--cpu-window`, n=6, interleaved and rotated, one run per pinned
+CPU. B2 (base again) is the null arm. Evidence is in
+`scratch/runs/20261201-branch-clock-exact/perf/box-out/`: `sweep*-paired.json`
+plus the results.jsonl in each sweep directory.
+
+| route | `--branch-clock` Δ (null) | block clock Δ (null) |
+|---|---|---|
+| StarCraft (merge-stack) | +0.19% (±0.51), exact | -0.29% (±1.89), exact |
+| AoE II (H437 fold fires) | +0.04% (±0.38), exact | +1.20% (±0.45), different work |
+| AoE I (merge-stack) | +30.5% (±0.29), different work | +318% (±2.07), different work |
+
+On "different work": the guest does different work in the head arm, so these
+rows are not timings of the same work.
+
+- **AoE I's increase is not slower code. It is the corrected scan clock.**
+  - Variants isolate it to the SBH billing: base plus only that hunk reproduces
+    head. Base plus head's EAX/flags exit stores, without the billing,
+    reproduces base exactly.
+  - With the native scan disabled (BX/HX: ordinary x86 for the loop), base and
+    head both produce head's output: branch-clock png 7253057b, block-clock API
+    count 7971750. So head is what x86 does, and base's free scan was the
+    deviation.
+  - At equal work, HX is +4.7% slower than head, so the native scan still pays.
+  - Fixed-work SBH microbench, x64: 1.99 ns/descriptor (base) vs 1.86 (head).
+  - What changes is the phase the window measures.
+    - On the block clock, head calls `timeSetEvent(50,10,0x43edf0)`, the start
+      of the game timer, inside the 2000-batch route. Base gets there only at
+      API #1723292, which is past its route total of 1399995.
+    - So head's window is in-game polling and frames: about 6x timeGetTime,
+      PeekMessage and GetAsyncKeyState, 514.7M blocks against 233.6M.
+  - The merge-stack aoe1 numbers before this branch were measured on the free
+    scan. Re-baseline aoe1 at this head.
+- **AoE II block clock +1.2%** has the same cause class. API calls are +1.07%
+  (745871 vs 737990) and the end frame is the same.
+  - `--no-aoe-fill` puts it back to base exactly: +0.04%.
+  - With `--no-uop`, base, head and head without the fold are identical
+    (777445 API). So the fold matches threaded x86. The difference is that the
+    uop program, which owns the loop when the fold is dead, spends the block
+    clock differently.
+  - A scratch probe of `test/test-aoe-grid-fill-branch-clock.js` at
+    branch_clock 0 (33 budgets, end up to 400) also found folded == ordinary.
+  - The block clock is not tier-exact by design; the branch clock is.
+- Native code, from `tools/wasm-native.js`, V8 16.0.140 / SM 162 on x64 and
+  V8 15.4.49 / SM 155 on arm64, captures in
+  `scratch/runs/20261201-branch-clock-exact/native/`.
+  - `$win32_dispatch` adds the park check: one branch and about 16-20
+    instructions, a cmp/ccmp chain on V8 and setcc+and on SM, with no new
+    spills. SM grows +119 B (x64) / +132 B (arm64). V8 grows ~700 B with 11
+    more calls in the function; that was not traced to a source line.
+  - `$fast_msvc_sbh_scan` grows +64-94 B (SM) and ~+512-576 B (V8) for the
+    per-entry budget check. The microbench above shows no slowdown from it.
