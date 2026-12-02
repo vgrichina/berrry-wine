@@ -1,5 +1,19 @@
 # Age of Empires II Trial
 
+## 2026-12-02: emulator DirectPlay identity and current gameplay
+
+The shared boot helper now provisions the existing bounded DirectPlay2/3/4 A/W
+implementation with an explicitly Wine Assembly component identity. Its
+DirectPlay4 compatibility file version and separate emulator product revision
+pass the original post-EULA startup check through the real VERSION APIs.
+Installed files remain authoritative; no guest patch or Microsoft runtime
+installation is used. The maintained route reaches Trial Coastal Map, H selects
+the Town Center, and C spends food and trains a villager. Corrected 100-batch
+A/C/R passes memory, crossings, 19 parts, PNG and all non-META chunks. Mouse
+selection/movement and perf-suite qualification remain separate requirements.
+Current details, evidence and limitations:
+[DirectPlay provisioning](aoe2-directplay-provision-20261202.md).
+
 ## Verified state (2026-08-26)
 
 `binaries/shareware/aoe2/aoe2_ex/EMPIRES2.EXE` now reaches live Random Map

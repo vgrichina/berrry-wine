@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/process-boot.js",
+      "name": "host-file",
+      "baseSHA256": "0dd4b7d3a67d5e43aeea307015cde31b9dbc21d870f18fccdf0a968149341d57",
+      "sha256": "b416c7013b1bcd39e4e299795d73111943c4bccc68361f527b7750fc70974990",
+      "reason": "DirectPlay component provisioning: synchronous boot-time VFS resource construction only. Generated staticModule files retain loader exclusion and installed files remain authoritative. Identity separates compatibility FileVersion from emulator ProductVersion, with Wine Assembly strings and SPECIALBUILD. No new callback, guest entry, asynchronous boundary or mutable runtime closure; existing mount/restore ownership remains unchanged. Focused A/W version and real DirectPlay4W behavior tests cover the contract."
+    }
+  ]
+}

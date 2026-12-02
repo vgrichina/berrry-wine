@@ -1,5 +1,11 @@
 # AoE II trial: current DirectX startup blocker, 2026-12-02
 
+**Superseded startup result:** the emulator component provisioning repair now
+passes this exact check and reaches Trial Coastal Map gameplay. See
+[DirectPlay provisioning and current input qualification](aoe2-directplay-provision-20261202.md).
+The original observations below describe the preceding unversioned placeholder.
+They remain evidence of that failure, not the current startup outcome.
+
 Task `T-5c9f3a19-89da-446c-be49-50d369ae1a83`, app **`aoe2`**.
 Current original-game execution stops after the EULA with **“Age of Empires II
 requires DirectX 6.1a or higher.”** Gameplay, responsive units, snapshots and

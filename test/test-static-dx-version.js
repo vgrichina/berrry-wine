@@ -17,7 +17,13 @@ const STATIC_SYS_DLL_HANDLE_BASE = 0x5D110000;
 
 async function main() {
   const wasmPath = process.env.WA_TEST_WASM;
-  const wasmBytes = wasmPath ? fs.readFileSync(wasmPath) : compileSrcWasm();
+  const wasmBytes = wasmPath ? fs.readFileSync(wasmPath) : compileSrcWasm((file, source) =>
+    file === '13-exports.wat' ? source + `
+      (func (export "test_call_VerQueryValueW") (param $block i32) (param $path i32)
+          (param $out i32) (param $length i32) (result i32)
+        (call $version_query (local.get $block) (local.get $path)
+          (local.get $out) (local.get $length) (i32.const 1)))
+    ` : source);
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
   const ctx = { getMemory: () => memory.buffer, renderer: null, resourceJson: {} };
   const base = createHostImports(ctx);
@@ -76,6 +82,36 @@ async function main() {
 
   check('static handle/path without a file has no version',
     e.test_call_GetFileVersionInfoSizeA(buf, 0) === 0);
+  const boot = require('../lib/process-boot');
+  boot.mountDirectXSystemModules(ctx.vfs);
+  const componentSize = e.test_call_GetFileVersionInfoSizeA(buf, 0) >>> 0;
+  check('shared boot provisions the emulator DirectPlay component resource', componentSize > 92);
+  const componentBlock = e.guest_alloc(componentSize), componentPtr = e.guest_alloc(4), componentLen = e.guest_alloc(4);
+  const wideName = e.guest_alloc((filename.length + 1) * 2);
+  for (let i = 0; i <= filename.length; i++) dv.setUint16(wa(wideName) + i * 2, filename.charCodeAt(i) || 0, true);
+  for (const wide of [false, true]) {
+    const suffix = wide ? 'W' : 'A', name = wide ? wideName : buf;
+    check(`provisioned DirectPlay ${suffix} size agrees`, e['test_call_GetFileVersionInfoSize' + suffix](name, 0) === componentSize);
+    check(`provisioned DirectPlay ${suffix} resource reads`, e['test_call_GetFileVersionInfo' + suffix](name, 0, componentSize, componentBlock) === 1);
+    check(`provisioned DirectPlay ${suffix} root reads`, e.test_call_VerQueryValueA(componentBlock, writeAscii('\\'), componentPtr, componentLen) === 1);
+    const fixed = wa(dv.getUint32(wa(componentPtr), true));
+    check('file compatibility target is DirectPlay4 / DX6.1a', dv.getUint32(fixed + 8, true) === 0x00040006 && dv.getUint32(fixed + 12, true) === 0x00030206);
+    check('product version identifies emulator contract revision', dv.getUint32(fixed + 16, true) === 0x00010000 && dv.getUint32(fixed + 20, true) === 0);
+    check('emulator component marks its special build identity', dv.getUint32(fixed + 28, true) === 0x20);
+    for (const [key, expected] of Object.entries(boot.DIRECTPLAY_COMPONENT.strings)) {
+      const query = '\\StringFileInfo\\040904b0\\' + key;
+      const q = e.guest_alloc((query.length + 1) * (wide ? 2 : 1));
+      for (let i = 0; i <= query.length; i++) {
+        if (wide) dv.setUint16(wa(q) + 2 * i, query.charCodeAt(i) || 0, true);
+        else u8[wa(q) + i] = query.charCodeAt(i) || 0;
+      }
+      const found = e['test_call_VerQueryValue' + suffix](componentBlock, q, componentPtr, componentLen);
+      let actual = '', p = wa(dv.getUint32(wa(componentPtr), true));
+      if (found) for (let i = 0; i < expected.length; i++) actual += String.fromCharCode(wide ? dv.getUint16(p + 2 * i, true) : u8[p + i]);
+      check(`DirectPlay ${suffix} identity ${key}`, found === 1 && actual === expected);
+    }
+  }
+  check('version file remains excluded from the native PE loader', boot.findVfsDllBytes(ctx.vfs, 'dplayx.dll', filename) === null);
   const actual = buildVersionBlob([0xFEEF04BD, 0x10000, 0x00050006, 0x00070008]);
   ctx.vfs.files.set(filename.toLowerCase(), {data: buildVersionPe(actual), attrs: 0x20});
   const size = e.test_call_GetFileVersionInfoSizeA(buf, 0) >>> 0;
@@ -103,6 +139,21 @@ async function main() {
   check('the reported version is exactly the file resource, with no minimum policy',
     version.join('.') === '5.6.7.8',
     version.join('.'));
+  const installedEntry = ctx.vfs.files.get(filename.toLowerCase());
+  boot.mountDirectXSystemModules(ctx.vfs);
+  check('boot preserves installed file metadata independently of emulator capability',
+    ctx.vfs.files.get(filename.toLowerCase()) === installedEntry);
+  ctx.vfs.files.set(filename.toLowerCase(), {data: buildVersionPe(buildVersionBlob([
+    0xFEEF04BD, 0x10000, 0x00040005, 0])), attrs: 0x20});
+  boot.mountDirectXSystemModules(ctx.vfs);
+  const belowSize = e.test_call_GetFileVersionInfoSizeA(buf, 0) >>> 0;
+  check('installed older component reads without compatibility-version promotion',
+    belowSize === 92 && e.test_call_GetFileVersionInfoA(buf, 0, belowSize, block) === 1 &&
+    e.test_call_VerQueryValueA(block, writeAscii('\\'), outPtr, outLen) === 1 &&
+    dv.getUint32(wa(dv.getUint32(wa(outPtr), true)) + 8, true) === 0x00040005);
+  ctx.vfs.files.set(filename.toLowerCase(), {data: boot.directXModuleStub('DDRAW.DLL'), attrs: 0x20});
+  boot.mountDirectXSystemModules(ctx.vfs);
+  check('installed unversioned DPLAYX never inherits emulator identity', e.test_call_GetFileVersionInfoSizeA(buf, 0) === 0);
 
   // An absent unrelated named file also has no version resource.
   check('a non-DirectX filename does not get the DirectX block',

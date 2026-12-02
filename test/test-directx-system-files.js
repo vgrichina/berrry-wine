@@ -35,6 +35,20 @@ async function main() {
   assert.notStrictEqual(retained.files.get('c:\\windows\\system\\ddraw.dll'), oldPlaceholder,
     'known synthetic snapshot placeholder is refreshed');
   assert.strictEqual(boot.mountDirectXSystemModules(retained), 0, 'mount remains idempotent');
+  const installed = {data: buildVersionPe(buildVersionBlob([
+    0xFEEF04BD, 0x10000, 0x00010002, 0x00030004])), attrs: 0x20};
+  const dplayPath = 'c:\\windows\\system\\dplayx.dll';
+  const installedVfs = {files: new Map([[dplayPath, installed]])};
+  boot.mountDirectXSystemModules(installedVfs);
+  assert.strictEqual(installedVfs.files.get(dplayPath), installed,
+    'an installed DirectPlay file keeps its own version, even below compatibility target');
+  const oldDplay = {data: new Uint8Array(1024), attrs: 0x20, staticModule: true};
+  const refreshed = {files: new Map([[dplayPath, oldDplay]])};
+  boot.mountDirectXSystemModules(refreshed);
+  assert.notStrictEqual(refreshed.files.get(dplayPath), oldDplay);
+  assert.strictEqual(boot.mountDirectXSystemModules(refreshed), 0);
+  for (const file of ['dpnet.dll', 'dplay8.dll']) assert(!refreshed.files.has('c:\\windows\\system\\' + file),
+    'legacy DirectPlay provisioning must not advertise DirectPlay8');
 
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
   const ctx = { getMemory: () => memory.buffer, renderer: null, resourceJson: {} };

@@ -15,6 +15,10 @@ const extraWat=String.raw`
 (func (export "test_registry_di7") (result i32) (global.get $DX_VTBL_DIDEV7))
 (func (export "test_registry_ds8") (result i32) (global.get $DX_VTBL_DSOUND8))
 (func (export "test_dp_object") (result i32) (call $dx_create_com_obj (i32.const 26) (global.get $DX_VTBL_DPLAY3)))
+(func (export "test_dp_create") (param $out i32) (param $sp i32) (result i32)
+ (i32.store offset=16 (global.get $reg_base) (local.get $sp))
+ (call $handle_DirectPlayCreate (i32.const 0) (local.get $out) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+ (i32.load offset=0 (global.get $reg_base)))
 (func (export "test_dp_refs") (param $p i32) (result i32) (load.field DxObject refcount (call $dx_from_this (local.get $p))))
 (func (export "test_dp_factory") (param $clsid i32) (param $iid i32) (param $out i32) (param $sp i32) (result i32)
  (i32.store offset=16 (global.get $reg_base) (local.get $sp))
@@ -76,7 +80,9 @@ const extraWat=String.raw`
  const guid=words=>{const p=alloc(16);words.forEach((v,i)=>write(p+i*4,v));return p;};
  const iidW=guid([0x0ab1c530,0x11d14745,0x0000a1a7,0xfcab03f8]),iidA=guid([0x0ab1c531,0x11d14745,0x0000a1a7,0xfcab03f8]),iidBad=guid([0x0ab1c530,0,0,0]),iidU=guid([0,0,0xc0,0x46000000]);
  const call=(object,slot,...args)=>{const thunk=read(read(object)+slot*4),api=apis[read(thunk+4)];assert.equal(read(thunk),0xcaca0010);assert.equal(api.nargs,args.length+1);write(stack,0);[object,...args].forEach((v,i)=>write(stack+(i+1)*4,v));e.set_esp(stack);e.set_eip(thunk);e.run(1);assert.equal(e.get_eip(),0);assert.equal(e.get_esp()>>>0,stack+(api.nargs+1)*4);return e.get_eax()>>>0;};
- const a=e.test_dp_object()>>>0,originalTable=read(a);write(out,0xfeedface);
+ assert.equal(e.test_dp_create(out,stack),0,'legacy entry point creates the provisioned component');
+ assert.equal(e.get_esp()>>>0,stack+16,'DirectPlayCreate stdcall cleanup');
+ const a=read(out),originalTable=read(a);assert(a);write(out,0xfeedface);
  assert.equal(call(a,0,iidW,0),0x80004003);assert.equal(e.test_dp_refs(a),1);
  const exhausted=e.test_aux_fill();assert.equal(call(a,0,iidW,out),0x8007000e);assert.equal(read(out),0);assert.equal(read(a),originalTable);assert.equal(e.test_dp_refs(a),1);e.test_aux_restore(exhausted);
  assert.equal(call(a,0,iidW,out),0);const w=read(out);assert(w);assert.notEqual(w,a,'ANSI and W pointers cannot share mutable string semantics');assert.equal(read(a),originalTable);assert.equal(e.test_dp_refs(a),2);
@@ -86,6 +92,19 @@ const extraWat=String.raw`
  assert.equal(call(w,0,iidU,out),0);assert.equal(read(out),a,'canonical IUnknown');assert.equal(call(a,2),2);
  write(out,0xfeedface);assert.equal(call(w,0,iidBad,out),0x80004002);assert.equal(read(out),0);assert.equal(e.test_dp_refs(a),2);
  assert.equal(call(w,0,iidA,out),0);assert.equal(read(out),a);assert.equal(call(a,2),2);
+ const component=require('../lib/process-boot').DIRECTPLAY_COMPONENT;
+ const advertised={IDirectPlay2A:[0x9d460580,0x11cfa822,0x80000c96,0x824e53c7],
+  IDirectPlay3A:[0x133efe41,0x11d032dc,0xa000fb9c,0xcb430ac9],
+  IDirectPlay4A:[0x0ab1c531,0x11d14745,0x0000a1a7,0xfcab03f8],
+  IDirectPlay2:[0x2b74f7c0,0x11cf9154,0xaa00cda9,0xe3866800],
+  IDirectPlay3:[0x133efe40,0x11d032dc,0xa000fb9c,0xcb430ac9],
+  IDirectPlay4:[0x0ab1c530,0x11d14745,0x0000a1a7,0xfcab03f8]};
+ assert.deepEqual(component.interfaces,Object.keys(advertised));
+ for(const [name,words] of Object.entries(advertised)){
+  assert.equal(call(a,0,guid(words),out),0,name+' advertised QI');
+  assert.equal(read(out),name.endsWith('A')?a:w,name+' canonical interface identity');
+  assert.equal(call(read(out),2),2,name+' reference balances');
+ }
 
  const iidBase=0x3a000000,iidNeighbor=iidBase+0x10000;for(const p of [iidBase,iidNeighbor,iidBase+4096])e.test_virtual_map_commit(p,4096);assert.notEqual(e.guest_to_wasm(iidBase+4096),e.guest_to_wasm(iidBase)+4096);const splitIid=iidBase+4091;for(let i=0;i<128;i++)e.guest_write8(iidNeighbor+i,0xa7);
  for(let i=0;i<16;i++)e.guest_write8(splitIid+i,e.guest_read8(iidW+i));assert.equal(call(a,0,splitIid,out),0);assert.equal(read(out),w);assert.equal(call(w,2),2);assert.equal(e.guest_span_cursor_bytes(),0);
@@ -128,6 +147,7 @@ const extraWat=String.raw`
  // Initialize now drive the virtual-LAN provider (Age of Empires II hosts and
  // joins only through IDirectPlay4W); test-aoe2-vlan-gameplay.js covers them.
  const unsupportedMethods=['GetPlayerAddress','SetSessionDesc','GetGroupConnectionSettings','SecureOpen','SendChatMessage','SetGroupConnectionSettings','GetPlayerAccount'];
+ assert.deepEqual(component.unsupportedWideMethods,unsupportedMethods,'provisioning declares the tested unsupported W operations');
  for(const method of unsupportedMethods){
   const api=apis.find(a=>a.name==='IDirectPlay4W_'+method),first=apis.find(a=>a.name==='IDirectPlay4W_QueryInterface').id;
   assert.deepEqual(api.stub,{pop:4*(api.nargs+1),ret:0x80004001});
