@@ -149,7 +149,9 @@ const extraWat = `
     }
     const churnBase = guest;
     for (let i = 0; i < 12; i++) {
-      const g = churnBase + i * 128 * MB;
+      // Reuse released user ranges. Monotone addresses put iteration 11 at
+      // 0x80000000, where guest_read/write correctly reject kernel pointers.
+      const g = churnBase + (i % 2) * 128 * MB;
       assert(e.test_ext_commit(g, 100 * MB), `churn ${i}: 100MB refused`);
       stamp(e, g, 100 * MB, 0xc0de0000 | i);
       check(e, g, 100 * MB, 0xc0de0000 | i, `churn ${i}`);
