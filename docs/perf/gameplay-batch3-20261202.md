@@ -1,0 +1,40 @@
+# Quiet gameplay benchmark batch 3 — 2026-12-02
+
+Completed 50/50 accepted native replays on one quiet box: five repetitions per game under actual native V8 and SpiderMonkey. Evidence: `scratch/runs/20261202-bench-gameplay-batch3/`. Each accepted sample, raw output, independent custody receipt and progress row was retained before the next sample. No gameplay runs, workers, tool changes or optimization variants were introduced.
+
+| Game | Engine | Actual guest ms | Presentations | Median pure ms | Speed (×) | Replay FPS ceiling | Native CPU ms / guest s | Native CPU ms / presented frame | Accepted |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| cave_story | V8 | 10000 | 500 | 1121.600 | 8.916 | 445.792 | 196.586 | 3.932 | 5/5 |
+| cave_story | SpiderMonkey | 10000 | 500 | 855.343 | 11.691 | 584.561 | 131.462 | 2.629 | 5/5 |
+| elasto_mania | V8 | 8189 | 239 | 745.944 | 10.978 | 320.399 | 207.143 | 7.097 | 5/5 |
+| elasto_mania | SpiderMonkey | 8189 | 239 | 759.006 | 10.789 | 314.886 | 150.965 | 5.173 | 5/5 |
+| little_fighter_2 | V8 | 10000 | 164 | 1138.635 | 8.782 | 144.032 | 264.060 | 16.101 | 5/5 |
+| little_fighter_2 | SpiderMonkey | 10000 | 164 | 973.519 | 10.272 | 168.461 | 171.171 | 10.437 | 5/5 |
+| baldurs_gate2_demo | V8 | 10013 | 30 | 1801.905 | 5.557 | 16.649 | 332.702 | 111.045 | 5/5 |
+| baldurs_gate2_demo | SpiderMonkey | 10013 | 30 | 2508.299 | 3.992 | 11.960 | 384.788 | 128.429 | 5/5 |
+| heroes3_demo | V8 | 10000 | 9 | 824.676 | 12.126 | 10.913 | 198.602 | 220.668 | 5/5 |
+| heroes3_demo | SpiderMonkey | 10000 | 9 | 867.375 | 11.529 | 10.376 | 187.640 | 208.489 | 5/5 |
+
+Pure replay ms is the WARP run-export interval minus host import time. Speed = actual guest ms / median pure ms; ceiling = actual presentations × 1000 / median pure ms. These are replay diagnostics, not measured browser FPS. Native CPU is separately measured by `wait4(child).ru_utime+ru_stime`, all engine threads, including startup, compilation, restore, tier-up and verification. The native columns use the median whole-process CPU, rather than pure ms. Actual original boundary counters supply the denominators: Elasto is 8,189ms, BG2 is 10,013ms. No nominal-duration replacement or WARP mark-to-frame substitution is used. No ops-box performance timing enters this table.
+
+LF2 uses the **reduced three-fighter compatibility index**, HK_Coliseum fight, with observed P3 displacement and attack pose. The full stock roster remains unproved. Cave Story records sustained Right/Left movement and balanced jumps through First Cave, HP3, ending alive in water; 624 run calls and 501 marks are not its 500 presentations. Elasto records ordinary Up input moving the bike off the cliff, airborne/inverted with terrain/minimap scrolling; documented sync=none was qualified against strict full memory and crossing counts, with one recorded MEM event. BG2 uses the reviewed original dungeon/Imoen route and saved explicit tick-ms:200 clock state; no completion claim. Heroes III is an adventure-map edge-pan window with only nine dirty-screen presentations; no combat or hero-movement claim. These short scenes and different per-game builds do not establish browser/support qualification or a same-module cross-game ranking.
+
+All five canonical qualifications were loaded and artifact hashes checked before allocating. Exact recipe identities, inputs, source patches, capture evidence, snapshot, paired base/replayed mirror modules, WARP and every segment, full hash/counts, actual boundaries and original-byte inventories are pinned in `qualification.json` and `batch/plan.json`. Base-to-snapshot transforms reproduced byte-for-byte through `prepareModuleBytes`; no current rebuilt module was substituted. Separate retained stream audits decoded one SNAP and a complete END with matching full hash, counts, run calls, marks and segment count for every selected WARP. Incomplete/one-frame/oldClaw capsules were rejected; Claw was not selected. All 201 original canonical files remain byte-exact.
+
+| Game | Recipe SHA-256 | Base wasm SHA-256 | Replayed mirror SHA-256 |
+|---|---|---|---|
+| cave_story | `e7b20708d696fb02597cf56cd8a030c844168f4919cfd1c432ea877ce5fbc61e` | `bd5fdae30574bf25601511ca416b7a7eb5970973a664521be460ed3bd5e1795e` | `ed3b7e4becb32a34bdded45679c4dd3d5fac59c982268208fd671920bbe125ea` |
+| elasto_mania | `f804e277d24b6ca28d9417ffa08dd3aee317e5df36943720bde6884980c63c34` | `c343bec435d201d9c9864b593bfa3aba1a316bf5ccddc3b8080f96efdae68644` | `08c54b7678067b060f07db85992516226b0d1a16b17dc7d049a6267de1210cb8` |
+| little_fighter_2 | `60679b0b18ff2d4e22198e2ed6ca90c5ac0db36c79206411114bb7b4e2262584` | `c343bec435d201d9c9864b593bfa3aba1a316bf5ccddc3b8080f96efdae68644` | `08c54b7678067b060f07db85992516226b0d1a16b17dc7d049a6267de1210cb8` |
+| baldurs_gate2_demo | `46d8dc1e2449352c622c2e208ee83260112d0b1edb10e00b30903f6c145f8d84` | `c343bec435d201d9c9864b593bfa3aba1a316bf5ccddc3b8080f96efdae68644` | `08c54b7678067b060f07db85992516226b0d1a16b17dc7d049a6267de1210cb8` |
+| heroes3_demo | `aefc58c3b028a965d37cf6e53f6346b362ff699c06152f990bffce4256951ba2` | `c343bec435d201d9c9864b593bfa3aba1a316bf5ccddc3b8080f96efdae68644` | `08c54b7678067b060f07db85992516226b0d1a16b17dc7d049a6267de1210cb8` |
+
+Every accepted native replay matched the exact full hash, first/last marks, run calls and all crossing counts, without flush, settings overrides or loose mismatches. `validated-receipts.json` retains all 50 exact independent no-descendant custody receipts and termination/CPU observations. The independent 1ms /proc observer checks actual ELF path/hash, PID/start token, observations, no observed descendants, no surviving process group and unchanged executable/counter identities. It is polling, not a kernel fork/exit journal. Individual records were revalidated with perf-suite and all five complete repetition sets passed aggregation.
+
+Box `wine-bench-gameplay-batch3-202612020948` (`bx_k5px9jd4`), AMD EPYC, 4 logical cores, x64. Created 2026-12-02T09:48:18.169Z; expiry 2026-12-02T12:38:18.169Z; hard cap 2026-12-02T12:48:05.269Z. Unique results were fetched before STOP. Server stoppedAt 2026-12-02T09:51:53.172Z; **archived** verified 2026-12-02T09:51:54.019Z; operation `stop_4566c40a518e0a2a`. Exact receipt: `batch/stop-receipt.json`; a separate GET in `independent-stop.json` confirms final state. The independent GET at 09:52:04.082Z also confirms archived and reports creation at 09:48:17.895Z, 274ms earlier than the allocation response; both original observations are retained, and ID/name/stoppedAt match. No DELETE was attempted. Only this owned wine-bench box was operated on. Paginated listing/global reservations enforce at most two running bench boxes; detached finite watchdog and 10,200-second server TTL were armed, with cleanup starting before the three-hour cap.
+
+- V8: V8 version 16.1.9; native ELF `/home/user/.jsvu/engines/v8/v8`, SHA-256 `0f06ec7cea437609c447c91cfb1d786f0894752c0bbd58143a6811fb225b628f`; flags `--snapshot_blob=/home/user/.jsvu/engines/v8/snapshot_blob.bin --experimental-wasm-return-call`. Full environment retained in `batch/remote/environment.json`.
+- SpiderMonkey: JavaScript-C162.0; native ELF `/home/user/.jsvu/engines/spidermonkey/spidermonkey`, SHA-256 `c0da70d59f492cf481f44d423a7a13217375b91ade7901744f208903b3ea9198`; no additional flags. Full environment retained in `batch/remote/environment.json`.
+- Counter source SHA-256 `6cbbcbc2b271d346ad0529694424aa6707e28d2c86199c96bc2135296959e3c5`; compiled counter SHA-256 `7961fd6cfae16a6d43dfb54f9ea4da9b82b28ae87f3942ee7ad312fceb648c17`.
+
+Published durable/native-custody runner `a09e76698` or newer (current runner SHA-256 `975f97ecedb9611eeb6703124c030bc5cebb94c058d2ad95faa2cac5ce7ee43e`) was used unchanged. Only pinned wasm/WASNAP/WARP files and three standalone WARP JS dependencies were uploaded; no game binaries or repository copy. Engine installation and counter compilation completed before measurements. Documentation only is published; no source build is claimed for this task. Final evidence `result.json` is sealed last after verification and publication.
