@@ -3593,6 +3593,8 @@
     (if (i32.eq (local.get $k) (i32.const 28)) (then (return (global.get $uc_c_sort))))
     (if (i32.eq (local.get $k) (i32.const 29)) (then (return (global.get $uc_c_reach))))
     (if (i32.eq (local.get $k) (i32.const 30)) (then (return (global.get $uc_c_round))))
+    ;; 31 B rewrites (0x8000000)
+    (if (i32.eq (local.get $k) (i32.const 31)) (then (return (global.get $uc_t_zx))))
     (i32.const 0))
   ;; --uop-opt 0x002's RET exit, under the branch clock only. The exit
   ;; deopts to the RET mid-block on every entry, and threaded code resuming
@@ -3616,6 +3618,7 @@
     (global.set $uc_n_m1 (i32.const 0))
     (global.set $uc_n_m2 (i32.const 0))
     (global.set $uc_n_m2c (i32.const 0))
+    (global.set $uc_n_zx (i32.const 0))
     (global.set $uc_n_ahcc (i32.const 0))
     (global.set $uc_sahf_next (i32.const 0))
     (global.set $uc_n_v2c (i32.const 0))
@@ -7307,6 +7310,247 @@
 
   ;; ------------------------------------------------------------ compile --
 
+  ;; ==== --uop-opt 0x8000000 B / 0x10000000 C / 0x20000000 D: item passes ====
+  ;; After the lowering ($uc_lower) and before encoding, three rewrites of
+  ;; the finished item stream, each a stream copy from UC_ITEMS into the free
+  ;; space after it and back. None reads an EIP: they match op shapes only.
+  ;;
+  ;; B (0x8000000), the zero-upper lattice. In one straight-line run (reset
+  ;; at every label, and at any op that may write a register other than its
+  ;; first operand), each guest register is known to have its upper 24 bits
+  ;; zero (2), its upper 16 (1) or nothing (0). Then
+  ;;   XOR d a a / MOV t x; XOR x x t      -> MOVI d 0 (the MOV goes when t
+  ;;                                          has no other use)
+  ;;   LDX8U t m; MERGE8L r r t  (r: 2)    -> LDX8U r m
+  ;;   LDX16U t m; MERGE16L r r t (r: >=1) -> LDX16U r m
+  ;;   ANDI t r 0xFFFF; MERGE16L r r t     -> nothing (r = r), likewise 0xFF
+  ;;                                          and MERGE8L
+  ;; t a temp used nowhere else. A load's miss leaves before it writes, as
+  ;; the pair did before its MERGE, so every exit sees the same registers.
+  ;; Dead flag records at back edges and LICM of invariant loads (the
+  ;; design's B(b), B(c)) are not done: a window miss in the next iteration
+  ;; exits to threaded code mid-loop and observes both the flags and the
+  ;; reloaded register, so neither is exact without per-exit materialization.
+  ;;
+  ;; C (0x10000000), CHK into the branch. CHK x; P...; B where P only writes
+  ;; temps no other op names (ALU ops) or records flags (REC / RECF /
+  ;; RECSUB / RECADD / RECAND, the architectural flags at the branch: every
+  ;; instruction before it has retired) and B is JMP / BNEZ / BEQZ / BLTU /
+  ;; BEQ becomes P...; CB x (07d 115-119). The budget is only ever spent by
+  ;; a branch, so it is the same at CB as it was at CHK; with none left CB
+  ;; goes to x, whose stub lowers the branch itself exactly as before (the
+  ;; P it ran first wrote nothing the stub or threaded code reads but the
+  ;; flag records, which hold the branch's own flags). The clock is exact:
+  ;; the same ops spend the same blocks and exit at the same transfer.
+  ;;
+  ;; D (0x20000000), the table lookup. LDX8U/LDX16U d m; LDX32/LDX16U/LDX8U
+  ;; e [b + d<<s + k] (adjacent, the second indexed by the first's
+  ;; destination) becomes 07d's LUT: both words of both ops kept, so a miss
+  ;; runs them as they were.
+  (global $uc_n_zx (mut i32) (i32.const 0))
+  (global $uc_t_zx (mut i32) (i32.const 0))
+  (func $uc_it_next (param $p i32) (result i32)
+    (i32.add (local.get $p) (i32.add (i32.const 8) (i32.shl (i32.load offset=4 (local.get $p)) (i32.const 3)))))
+  (func $uc_it_arg (param $p i32) (param $j i32) (result i64)
+    (i64.load offset=8 (i32.add (local.get $p) (i32.shl (local.get $j) (i32.const 3)))))
+  (func $uc_it_copy (param $q i32) (param $p i32) (result i32)
+    (local $n i32)
+    (local.set $n (i32.sub (call $uc_it_next (local.get $p)) (local.get $p)))
+    (memory.copy (local.get $q) (local.get $p) (local.get $n))
+    (i32.add (local.get $q) (local.get $n)))
+  ;; occurrences of argument a in items [p, end)
+  (func $uc_it_uses (param $p i32) (param $end i32) (param $a i64) (result i32)
+    (local $j i32) (local $n i32) (local $c i32)
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $p) (local.get $end)))
+      (if (i32.ge_s (i32.load (local.get $p)) (i32.const 0))
+        (then
+          (local.set $j (i32.const 0))
+          (local.set $n (i32.load offset=4 (local.get $p)))
+          (block $ad (loop $al
+            (br_if $ad (i32.ge_u (local.get $j) (local.get $n)))
+            (if (i64.eq (call $uc_it_arg (local.get $p) (local.get $j)) (local.get $a))
+              (then (local.set $c (i32.add (local.get $c) (i32.const 1)))))
+            (local.set $j (i32.add (local.get $j) (i32.const 1)))
+            (br $al)))))
+      (local.set $p (call $uc_it_next (local.get $p)))
+      (br $l)))
+    (local.get $c))
+  (func $uc_it_is_temp (param $a i64) (result i32)
+    (i32.eq (call $uc_atype (local.get $a)) (i32.const 3)))
+  ;; a guest register 0-7, else -1
+  (func $uc_it_greg (param $a i64) (result i32)
+    (if (i32.and (i32.eq (call $uc_atype (local.get $a)) (i32.const 2))
+                 (i64.lt_u (i64.and (local.get $a) (i64.const 0xFFFFFFFF)) (i64.const 8)))
+      (then (return (i32.wrap_i64 (local.get $a)))))
+    (i32.const -1))
+  ;; ops whose only write is their first operand
+  (func $uc_it_wr0 (param $c i32) (result i32)
+    (i32.or (i32.or (i32.lt_u (i32.sub (local.get $c) (i32.const 1)) (i32.const 16))
+                    (i32.or (i32.eq (local.get $c) (i32.const 20)) (i32.eq (local.get $c) (i32.const 29))))
+            (i32.or (i32.or (i32.lt_u (i32.sub (local.get $c) (i32.const 32)) (i32.const 6))
+                            (i32.lt_u (i32.sub (local.get $c) (i32.const 41)) (i32.const 10)))
+                    (i32.or (i32.eq (local.get $c) (i32.const 54))
+                            (i32.lt_u (i32.sub (local.get $c) (i32.const 59)) (i32.const 3))))))
+  ;; ops that write no register: stores, transfers, exits, records, CHK
+  (func $uc_it_wrnone (param $c i32) (result i32)
+    (i32.or (i32.or (i32.or (i32.eqz (local.get $c)) (i32.lt_u (i32.sub (local.get $c) (i32.const 17)) (i32.const 3)))
+                    (i32.or (i32.lt_u (i32.sub (local.get $c) (i32.const 21)) (i32.const 5))
+                            (i32.or (i32.lt_u (i32.sub (local.get $c) (i32.const 27)) (i32.const 2))
+                                    (i32.eq (local.get $c) (i32.const 30)))))
+            (i32.or (i32.or (i32.lt_u (i32.sub (local.get $c) (i32.const 38)) (i32.const 3))
+                            (i32.lt_u (i32.sub (local.get $c) (i32.const 51)) (i32.const 3)))
+                    (i32.or (i32.or (i32.eq (local.get $c) (i32.const 56)) (i32.eq (local.get $c) (i32.const 58)))
+                            (i32.or (i32.lt_u (i32.sub (local.get $c) (i32.const 62)) (i32.const 4))
+                                    (i32.lt_u (i32.sub (local.get $c) (i32.const 144)) (i32.const 3)))))))
+  ;; the lattice value an immediate gives: <= 0xFF 2, <= 0xFFFF 1, else 0
+  (func $uc_it_zimm (param $a i64) (result i32)
+    (if (i32.ne (call $uc_atype (local.get $a)) (i32.const 1)) (then (return (i32.const 0))))
+    (if (i64.le_u (i64.and (local.get $a) (i64.const 0xFFFFFFFF)) (i64.const 0xFF)) (then (return (i32.const 2))))
+    (if (i64.le_u (i64.and (local.get $a) (i64.const 0xFFFFFFFF)) (i64.const 0xFFFF)) (then (return (i32.const 1))))
+    (i32.const 0))
+  (func $uc_zu_get (param $z i32) (param $r i32) (result i32)
+    (if (i32.lt_s (local.get $r) (i32.const 0)) (then (return (i32.const 0))))
+    (i32.and (i32.shr_u (local.get $z) (i32.shl (local.get $r) (i32.const 1))) (i32.const 3)))
+  (func $uc_zu_set (param $z i32) (param $r i32) (param $v i32) (result i32)
+    (if (i32.lt_s (local.get $r) (i32.const 0)) (then (return (local.get $z))))
+    (i32.or (i32.and (local.get $z) (i32.xor (i32.shl (i32.const 3) (i32.shl (local.get $r) (i32.const 1))) (i32.const -1)))
+            (i32.shl (local.get $v) (i32.shl (local.get $r) (i32.const 1)))))
+  ;; emit MOVI d 0 at q
+  (func $uc_it_movi0 (param $q i32) (param $d i64) (result i32)
+    (i32.store (local.get $q) (i32.const 1))
+    (i32.store offset=4 (local.get $q) (i32.const 2))
+    (i64.store offset=8 (local.get $q) (local.get $d))
+    (i64.store offset=16 (local.get $q) (call $uc_aN (i32.const 0)))
+    (i32.add (local.get $q) (i32.const 24)))
+
+  (func $uc_post_b (param $in i32) (param $end i32) (param $q i32) (result i32)
+    (local $p i32) (local $nx i32) (local $c i32) (local $c2 i32) (local $z i32) (local $r i32) (local $v i32)
+    (local $t i64) (local $x i64)
+    (local.set $p (local.get $in))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $p) (local.get $end)))
+      (local.set $c (i32.load (local.get $p)))
+      (local.set $nx (call $uc_it_next (local.get $p)))
+      (local.set $c2 (select (i32.load (local.get $nx)) (i32.const -1) (i32.lt_u (local.get $nx) (local.get $end))))
+      (if (i32.lt_s (local.get $c) (i32.const 0))
+        (then (local.set $z (i32.const 0))
+              (local.set $q (call $uc_it_copy (local.get $q) (local.get $p)))
+              (local.set $p (local.get $nx)) (br $l)))
+      ;; MOV t x; XOR x x t (or XOR x t x)
+      (if (i32.and (i32.eq (local.get $c) (i32.const 2)) (i32.eq (local.get $c2) (i32.const 7)))
+        (then
+          (local.set $t (call $uc_it_arg (local.get $p) (i32.const 0)))
+          (local.set $x (call $uc_it_arg (local.get $p) (i32.const 1)))
+          (if (i32.and (i32.and (call $uc_it_is_temp (local.get $t))
+                                (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 0)) (local.get $x)))
+                       (i32.or (i32.and (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 1)) (local.get $x))
+                                        (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 2)) (local.get $t)))
+                               (i32.and (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 1)) (local.get $t))
+                                        (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 2)) (local.get $x)))))
+            (then
+              (if (i32.ne (call $uc_it_uses (local.get $in) (local.get $end) (local.get $t)) (i32.const 2))
+                (then (local.set $q (call $uc_it_copy (local.get $q) (local.get $p)))))
+              (local.set $q (call $uc_it_movi0 (local.get $q) (local.get $x)))
+              (local.set $z (call $uc_zu_set (local.get $z) (call $uc_it_greg (local.get $x)) (i32.const 2)))
+              (global.set $uc_n_zx (i32.add (global.get $uc_n_zx) (i32.const 1)))
+              (local.set $p (call $uc_it_next (local.get $nx))) (br $l)))))
+      ;; XOR d a a
+      (if (i32.and (i32.eq (local.get $c) (i32.const 7))
+                   (i64.eq (call $uc_it_arg (local.get $p) (i32.const 1)) (call $uc_it_arg (local.get $p) (i32.const 2))))
+        (then
+          (local.set $x (call $uc_it_arg (local.get $p) (i32.const 0)))
+          (local.set $q (call $uc_it_movi0 (local.get $q) (local.get $x)))
+          (local.set $z (call $uc_zu_set (local.get $z) (call $uc_it_greg (local.get $x)) (i32.const 2)))
+          (global.set $uc_n_zx (i32.add (global.get $uc_n_zx) (i32.const 1)))
+          (local.set $p (local.get $nx)) (br $l)))
+      ;; LDX8U t m; MERGE8L r r t  /  LDX16U t m; MERGE16L r r t
+      (if (i32.or (i32.and (i32.eq (local.get $c) (i32.const 36)) (i32.eq (local.get $c2) (i32.const 20)))
+                  (i32.and (i32.eq (local.get $c) (i32.const 34)) (i32.eq (local.get $c2) (i32.const 49))))
+        (then
+          (local.set $t (call $uc_it_arg (local.get $p) (i32.const 0)))
+          (local.set $x (call $uc_it_arg (local.get $nx) (i32.const 0)))
+          (local.set $r (call $uc_it_greg (local.get $x)))
+          (local.set $v (select (i32.const 2) (i32.const 1) (i32.eq (local.get $c) (i32.const 36))))
+          (if (i32.and (i32.and (call $uc_it_is_temp (local.get $t))
+                                (i32.and (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 1)) (local.get $x))
+                                         (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 2)) (local.get $t))))
+                       (i32.and (i32.ge_s (local.get $r) (i32.const 0))
+                                (i32.ge_u (call $uc_zu_get (local.get $z) (local.get $r)) (local.get $v))))
+            (then
+              (if (i32.eq (call $uc_it_uses (local.get $in) (local.get $end) (local.get $t)) (i32.const 2))
+                (then
+                  (drop (call $uc_it_copy (local.get $q) (local.get $p)))
+                  (i64.store offset=8 (local.get $q) (local.get $x))
+                  (local.set $q (call $uc_it_next (local.get $q)))
+                  (local.set $z (call $uc_zu_set (local.get $z) (local.get $r) (local.get $v)))
+                  (global.set $uc_n_zx (i32.add (global.get $uc_n_zx) (i32.const 1)))
+                  (local.set $p (call $uc_it_next (local.get $nx))) (br $l)))))))
+      ;; ANDI t r 0xFFFF; MERGE16L r r t  /  ANDI t r 0xFF; MERGE8L r r t
+      (if (i32.and (i32.eq (local.get $c) (i32.const 9))
+                   (i32.or (i32.eq (local.get $c2) (i32.const 49)) (i32.eq (local.get $c2) (i32.const 20))))
+        (then
+          (local.set $t (call $uc_it_arg (local.get $p) (i32.const 0)))
+          (local.set $x (call $uc_it_arg (local.get $p) (i32.const 1)))
+          (local.set $v (i32.wrap_i64 (call $uc_it_arg (local.get $p) (i32.const 2))))
+          (if (i32.and (i32.and (call $uc_it_is_temp (local.get $t))
+                                (i32.eq (call $uc_atype (call $uc_it_arg (local.get $p) (i32.const 2))) (i32.const 1)))
+                       (i32.and (i32.and (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 0)) (local.get $x))
+                                         (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 1)) (local.get $x)))
+                                (i32.and (i64.eq (call $uc_it_arg (local.get $nx) (i32.const 2)) (local.get $t))
+                                         (i32.eq (i32.and (local.get $v) (select (i32.const 0xFFFF) (i32.const 0xFF) (i32.eq (local.get $c2) (i32.const 49))))
+                                                 (select (i32.const 0xFFFF) (i32.const 0xFF) (i32.eq (local.get $c2) (i32.const 49)))))))
+            (then
+              (if (i32.eq (call $uc_it_uses (local.get $in) (local.get $end) (local.get $t)) (i32.const 2))
+                (then
+                  (global.set $uc_n_zx (i32.add (global.get $uc_n_zx) (i32.const 1)))
+                  (local.set $p (call $uc_it_next (local.get $nx))) (br $l)))))))
+      ;; the lattice through this op, then the op as it was
+      (if (call $uc_it_wr0 (local.get $c))
+        (then
+          (local.set $r (call $uc_it_greg (call $uc_it_arg (local.get $p) (i32.const 0))))
+          (local.set $v (i32.const 0))
+          (if (i32.eq (local.get $c) (i32.const 1)) (then (local.set $v (call $uc_it_zimm (call $uc_it_arg (local.get $p) (i32.const 1))))))
+          (if (i32.eq (local.get $c) (i32.const 9)) (then (local.set $v (call $uc_it_zimm (call $uc_it_arg (local.get $p) (i32.const 2))))))
+          (if (i32.or (i32.eq (local.get $c) (i32.const 14)) (i32.eq (local.get $c) (i32.const 36))) (then (local.set $v (i32.const 2))))
+          (if (i32.or (i32.eq (local.get $c) (i32.const 29)) (i32.eq (local.get $c) (i32.const 34))) (then (local.set $v (i32.const 1))))
+          (if (i32.eq (local.get $c) (i32.const 20))
+            (then (local.set $v (call $uc_zu_get (local.get $z) (call $uc_it_greg (call $uc_it_arg (local.get $p) (i32.const 1)))))))
+          (if (i32.eq (local.get $c) (i32.const 49))
+            (then (local.set $v (select (i32.const 1) (i32.const 0)
+                    (i32.ne (call $uc_zu_get (local.get $z) (call $uc_it_greg (call $uc_it_arg (local.get $p) (i32.const 1)))) (i32.const 0))))))
+          (local.set $z (call $uc_zu_set (local.get $z) (local.get $r) (local.get $v))))
+        (else (if (i32.eqz (call $uc_it_wrnone (local.get $c))) (then (local.set $z (i32.const 0))))))
+      (local.set $q (call $uc_it_copy (local.get $q) (local.get $p)))
+      (local.set $p (local.get $nx))
+      (br $l)))
+    (local.get $q))
+
+  ;; The three passes, each copying the stream to the space after it and
+  ;; back. A stream past half the item area is left as it is (D's LUT is 8
+  ;; bytes longer than the pair it replaces, so the copy may grow).
+  (func $uc_post
+    (local $in i32) (local $end i32) (local $out i32) (local $q i32) (local $k i32) (local $bit i32)
+    (if (i32.eqz (i32.and (global.get $uop_opt) (i32.const 0x38000000))) (then (return)))
+    (local.set $k (i32.const 0))
+    (block $d (loop $l
+      (br_if $d (i32.ge_u (local.get $k) (i32.const 1)))
+      ;; bits 27 (B), 28 (C), 29 (D)
+      (local.set $bit (i32.shl (i32.const 1) (i32.add (i32.const 27) (local.get $k))))
+      (if (i32.ne (i32.and (global.get $uop_opt) (local.get $bit)) (i32.const 0))
+        (then
+          (local.set $in (global.get $UC_ITEMS))
+          (local.set $end (i32.add (local.get $in) (global.get $uc_nitems)))
+          (local.set $out (local.get $end))
+          (br_if $d (i32.gt_u (i32.add (i32.shl (global.get $uc_nitems) (i32.const 1)) (i32.const 0x1000))
+                              (global.get $UC_ITEMS_BYTES)))
+          (local.set $q
+            (call $uc_post_b (local.get $in) (local.get $end) (local.get $out)))
+          (global.set $uc_nitems (i32.sub (local.get $q) (local.get $out)))
+          (memory.copy (local.get $in) (local.get $out) (global.get $uc_nitems))))
+      (local.set $k (i32.add (local.get $k) (i32.const 1)))
+      (br $l))))
+
   ;; One compile attempt at the current $uc_span with $mode as $uc_nocall
   ;; (which calls are the region's edge): 0, or a decline reason.
   (func $uc_attempt (param $eip i32) (param $mode i32) (result i32)
@@ -7339,6 +7583,7 @@
                                 (i32.ne (global.get $uc_nocall) (i32.const 3))))
     (local.set $err (call $uc_form_loop (local.get $eip)))
     (if (i32.eqz (local.get $err)) (then (local.set $err (call $uc_lower))))
+    (if (i32.eqz (local.get $err)) (then (call $uc_post)))
     (if (i32.eqz (local.get $err)) (then (local.set $err (call $uc_encode_prepare))))
     (local.get $err))
 
@@ -7819,6 +8064,7 @@
     (global.set $uc_t_m1 (i32.add (global.get $uc_t_m1) (global.get $uc_n_m1)))
     (global.set $uc_t_m2 (i32.add (global.get $uc_t_m2) (global.get $uc_n_m2)))
     (global.set $uc_t_m2c (i32.add (global.get $uc_t_m2c) (global.get $uc_n_m2c)))
+    (global.set $uc_t_zx (i32.add (global.get $uc_t_zx) (global.get $uc_n_zx)))
     (global.set $uc_t_retx (i32.add (global.get $uc_t_retx) (global.get $uc_n_retx)))
     (global.set $uc_t_retd (i32.add (global.get $uc_t_retd) (global.get $uc_n_retd)))
     (global.set $uc_t_callc (i32.add (global.get $uc_t_callc) (global.get $uc_n_callc)))
@@ -7981,7 +8227,8 @@
   (func (export "set_uop_opt") (param $mask i32)
     ;; 0x800000 is KCALL's (reserved); 0x1000000 up are the spel-compiler
     ;; passes (M2 0x1000000, ...); the sign bit stays clear
-    ;; 0x4000000 A merge-sort form_loop (design doc 10.16)
+    ;; 0x4000000 A merge-sort form_loop, 0x8000000 B / 0x10000000 C /
+    ;; 0x20000000 D the $uc_post item passes (design doc 10.16)
     (local.set $mask (i32.and (local.get $mask) (i32.const 0x7FFFFFFF)))
     (if (i32.eq (local.get $mask) (global.get $uop_opt)) (then (return)))
     (global.set $uop_opt (local.get $mask))

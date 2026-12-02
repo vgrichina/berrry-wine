@@ -164,6 +164,28 @@ const CASES = [
   // 0x010: SAHF, CF/ZF/SF/PF/AF from AH, consumed by ADC and SETcc
   {name:'opt-sahf',regs:{ecx:N},head:'l',declines:true,optCompiles:0x10,optWant:{mask:0x10,want:{optSahf:'>0'}},
    code:[L('l'),[0x8B,0x06],0x9E,[0x83,0xD2,0x00],[0x0F,0x94,0xC3],[0x00,0x1F],[0x83,0xC6,0x04],[0x83,0xC7,0x01],0x49,J(cc.NZ,'l'),0xC3]},
+  // 0x8000000 (07e $uc_post B): zero-upper lattice. XOR r,r becomes MOVI 0
+  // (its ZF/SF/PF still read by SETZ after the byte load), a byte/word load
+  // into a register known zero above becomes one zero-extending load, and
+  // the partial registers must come out exactly as threaded code leaves them.
+  {name:'opt-b-xor-ld8',regs:{ecx:N},head:'l',optWant:{mask:1<<27,want:{optZx:'>0'}},
+   code:[L('l'),[0x31,0xC0],[0x8A,0x06],[0x0F,0x94,0xC3],[0x01,0x07],[0x00,0x5F,0x04],
+         [0x83,0xC6,0x01],[0x83,0xC7,0x08],0x49,J(cc.NZ,'l'),0xC3]},
+  {name:'opt-b-xor-ld16',regs:{ecx:N},head:'l',optWant:{mask:1<<27,want:{optZx:'>0'}},
+   code:[L('l'),[0x31,0xD2],[0x66,0x8B,0x16],[0x01,0x17],[0x83,0xC6,0x02],[0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
+  // the upper bits are NOT known zero (EDX = a dword load): the merge stays
+  {name:'opt-b-ld8-nz',regs:{ecx:N},head:'l',
+   code:[L('l'),[0x8B,0x16],[0x8A,0x56,0x01],[0x01,0x17],[0x83,0xC6,0x01],[0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
+  // AND DX,0xFFFF / AND AL,0xFF: identity writes; their flags are overwritten
+  // by the ADD before anything reads them, and live at the loop exit.
+  {name:'opt-b-andi-merge',regs:{ecx:N},head:'l',
+   code:[L('l'),[0x8B,0x16],[0x66,0x81,0xE2,0xFF,0xFF],[0x8B,0x46,0x04],[0x24,0xFF],[0x01,0xC2],[0x01,0x17],
+         [0x83,0xC6,0x01],[0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
+  // A load and a store to the same dword each trip (EBX = EDI - 4): an
+  // invariant-looking load that may not be hoisted (no pass hoists loads).
+  {name:'opt-b-alias',regs:{ecx:N},head:'l',init:a=>({ebx:a.buf+0x10000-4}),
+   code:[L('l'),[0x8B,0x03],[0x31,0xD2],[0x8A,0x16],[0x01,0xD0],[0x89,0x07],[0x83,0xC3,0x04],
+         [0x83,0xC6,0x01],[0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
   // 0x140: F1 lattice + C1 Jcc fold. The cmp's flags stay live into SETG
   // after the folded JG, so a budget cut at the JG (BATCH-sized batches)
   // must materialise them exactly. dynamicEntry: the never-taken arm's
@@ -1666,8 +1688,8 @@ function runCase(inst, c, a, codeAddr, mode) {
                 optV2c: 522, optC3e: 523, optC3r: 524,
                 // 0x100000 X87CB compare-branch sites marked
                 optX87cb: 525,
-                // 07e $uop_compile: A's sort steps
-                optSort: 532,
+                // 07e $uc_post: B zero-upper rewrites; A's sort steps
+                optZx: 535, optSort: 532,
                 // 07d uop_call_stat (--uop-opt 0x200000; 0 on a build without it)
                 ccChains: 600, ccPicHit: 601, ccPicFill: 602, ccPicMiss: 603, ccRefused: 604, ccExits: 605,
                 ccExitc: 606, ccExiti: 607 };

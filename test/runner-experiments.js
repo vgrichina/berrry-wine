@@ -725,6 +725,8 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
         // compile cost (07e $uop_compile, uc_opt_stat 24..30): counts, not time
         log(`uop ccost: compiles=${os(28)} attempts=${os(29)} scans=${os(30)} decoded=${os(31)} ` +
           `sort-steps=${os(32)} reach-visits=${os(33)} emit-rounds=${os(34)}`);
+        // --uop-opt 0x8000000 / 0x10000000 / 0x20000000 (07e $uc_post): rewrites kept
+        log(`uop post: zx-rewrites=${os(35)} chk-fused=${os(36)} lut-fused=${os(37)}`);
       }
       // --uop-opt 0x200000 call chaining (07d uop_call_stat): sites placed,
       // chains taken, the FF /2 site cache, ICHK refusals
