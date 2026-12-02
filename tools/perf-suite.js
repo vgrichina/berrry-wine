@@ -17,7 +17,7 @@
  * stderr. Jobs are sequential, d8 then SpiderMonkey for each recipe. The job
  * includes absolute verified artifact paths, recipeSha256, engine executable
  * and its hash. WARP restores its embedded SNAP; the .wasnap is capture
- * provenance, not another replay input. CPU is whole engine-process user+system
+ * provenance, not another replay input. CPU defaults to whole engine-process user+system
  * time, all threads, including compile, restore, tier-up and verification.
  * This matches upstream procUserMs/procSysMs, not its elapsed pureMs/windowMs.
  * Engine descendants are unsupported. The counter must target the engine,
@@ -525,7 +525,17 @@ function loadSuite(directory, options = {}) {
   return suite;
 }
 
-function validateRecord(record, loaded, engine, { synthetic = false } = {}) {
+function cpuMetric(value = 'user+system') {
+  check(['user', 'user+system'].includes(value), 'cpuMetric must be user or user+system');
+  return value;
+}
+// Receipts always retain both counters; selection affects derived metrics only.
+function selectedCpuMicroseconds(cpu, metric) {
+  return cpuMetric(metric) === 'user' ? cpu.userMicroseconds : cpu.userMicroseconds + cpu.systemMicroseconds;
+}
+
+function validateRecord(record, loaded, engine, { synthetic = false, cpuMetric: metric } = {}) {
+  metric = cpuMetric(metric);
   const r = loaded.recipe;
   check(!loaded.preparation && r.kind === 'game-measurement', 'preparation is not a game measurement');
   check(ENGINES.includes(engine), 'unsupported engine');
@@ -567,7 +577,11 @@ function validateRecord(record, loaded, engine, { synthetic = false } = {}) {
   }
   const total = cpu.userMicroseconds + cpu.systemMicroseconds;
   check(Number.isSafeInteger(total) && total > 0, 'CPU total must be positive');
-  return { cpuScope: cpu.scope, cpuMilliseconds: total / 1000, guestMilliseconds: r.work.guestMilliseconds,
+  const selected = selectedCpuMicroseconds(cpu, metric);
+  check(selected > 0, 'selected CPU must be positive');
+  return { cpuScope: cpu.scope, cpuMetric: metric, cpuMilliseconds: selected / 1000,
+    userCpuMilliseconds: cpu.userMicroseconds / 1000, systemCpuMilliseconds: cpu.systemMicroseconds / 1000,
+    guestMilliseconds: r.work.guestMilliseconds,
     presentedFrames: r.work.presentedFrames };
 }
 
@@ -582,6 +596,7 @@ function coverage(apps, requiredApps, synthetic = false) {
 }
 
 function aggregate(suite, records, options = {}) {
+  const metric = cpuMetric(options.cpuMetric);
   check(Array.isArray(suite) && suite.length > 0, 'cannot aggregate an empty suite');
   check(Array.isArray(records) && records.length === suite.length * ENGINES.length,
     'expected exactly one receipt per app and engine');
@@ -613,11 +628,13 @@ function aggregate(suite, records, options = {}) {
     const cpuMilliseconds = group.reduce((n, row) => n + row.cpuMilliseconds, 0);
     const guestMilliseconds = group.reduce((n, row) => n + row.guestMilliseconds, 0);
     const presentedFrames = group.reduce((n, row) => n + row.presentedFrames, 0);
-    return { engine, cpuScope: 'whole-process', cpuMilliseconds, guestMilliseconds, presentedFrames,
+    return { engine, cpuScope: 'whole-process', cpuMetric: metric, cpuMilliseconds,
+      userCpuMilliseconds: group.reduce((n, row) => n + row.userCpuMilliseconds, 0),
+      systemCpuMilliseconds: group.reduce((n, row) => n + row.systemCpuMilliseconds, 0), guestMilliseconds, presentedFrames,
       cpuMsPerGuestSecond: cpuMilliseconds * 1000 / guestMilliseconds,
       cpuMsPerPresentedFrame: cpuMilliseconds / presentedFrames };
   });
-  return { kind: options.synthetic ? 'synthetic-test-only' : 'retained-game-measurements',
+  return { kind: options.synthetic ? 'synthetic-test-only' : 'retained-game-measurements', cpuMetric: metric,
     games: suite.length, ...coverage(suite.map(x => x.recipe.app), options.requiredApps, options.synthetic), rows, totals };
 }
 
@@ -707,7 +724,7 @@ async function orchestrate(suite, options) {
     const record = JSON.parse(output.stdout);
     check(record.runnerSha256 === runnerSha256 &&
       record.engine?.executableSha256 === engines[engine].executableSha256, 'adapter/engine executable hash mismatch');
-    validateRecord(record, loaded, engine);
+    validateRecord(record, loaded, engine, options);
     // Detect changed inputs/runner/engines before accepting the next job.
     check(sha256(fs.readFileSync(runner)) === runnerSha256 &&
       sha256(fs.readFileSync(engines[engine].executable)) === engines[engine].executableSha256,
@@ -725,6 +742,11 @@ function parseArgs(argv) {
   check(['help', 'schema', 'preparation-schema', 'validate', 'run'].includes(command), 'unknown command');
   const options = {};
   for (const arg of args) {
+    if (arg.startsWith('--cpu-metric=')) {
+      check(!Object.hasOwn(options, 'cpuMetric'), 'duplicate cpu metric');
+      options.cpuMetric = cpuMetric(arg.slice('--cpu-metric='.length));
+      continue;
+    }
     const match = /^--(suite|records|runner|d8|sm|output|required-apps)=(.+)$/.exec(arg);
     check(match && !Object.hasOwn(options, match[1]), `invalid/duplicate option: ${arg}`);
     if (match[1] === 'required-apps') {
@@ -748,6 +770,7 @@ async function main(argv = process.argv.slice(2)) {
       'Live: run --runner=ADAPTER.cjs --d8=PATH --sm=PATH --output=NEW_DIR [--suite=DIR]\n' +
       'Bundled runner: perf-warp-runner.cjs; supply native engine binaries and reviewed captures.\n' +
       'Coverage: --required-apps=APP1,APP2,...; unspecified coverage cannot pass a corpus gate.\n' +
+      'CPU: run --cpu-metric=user|user+system (default user+system); both counters retained.\n' +
       'See the source header for recipe, capture evidence and adapter contracts.');
     return;
   }
@@ -763,6 +786,6 @@ async function main(argv = process.argv.slice(2)) {
   const report = options.records ? aggregate(suite, readRecords(options.records, suite), options) : await orchestrate(suite, options);
   console.log(JSON.stringify(report, null, 2));
 }
-module.exports = { RECIPE_SCHEMA, PREPARATION_SCHEMA, ENGINES, sha256, validateRecipe, loadRecipe, projectCapture, loadSuite,
+module.exports = { RECIPE_SCHEMA, PREPARATION_SCHEMA, ENGINES, sha256, cpuMetric, selectedCpuMicroseconds, validateRecipe, loadRecipe, projectCapture, loadSuite,
   validateRecord, aggregate, coverage, readRecords, parseArgs, main };
 if (require.main === module) main().catch(error => { console.error(`perf-suite: ${error.message}`); process.exitCode = 1; });

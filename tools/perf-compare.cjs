@@ -16,7 +16,7 @@ function identity(loaded, record) {
     wasmSha256: r.wasm.sha256, runnerSha256: record.runnerSha256,
     recipeSha256: loaded.recipeSha256, captureEvidenceSha256: r.evidence.sha256 };
 }
-function validateSide(side, commit, synthetic) {
+function validateSide(side, commit, synthetic, cpuMetric) {
   check(side && Array.isArray(side.suite) && Array.isArray(side.records), 'suite and records arrays required');
   const apps = new Set();
   for (const loaded of side.suite) {
@@ -30,7 +30,7 @@ function validateSide(side, commit, synthetic) {
     check(!side.records.length, 'receipts without games');
     return null;
   }
-  return perf.aggregate(side.suite, side.records, { synthetic });
+  return perf.aggregate(side.suite, side.records, { synthetic, cpuMetric });
 }
 
 // Pure core for already loaded evidence. Use compareRetained for disk evidence:
@@ -38,17 +38,24 @@ function validateSide(side, commit, synthetic) {
 // synthetic=true is exclusively for tests; it can never return a passing gate.
 function compareMeasurements(baseline, candidate, options = {}) {
   const { baselineCommit, candidateCommit, synthetic = false } = options;
+  // Median producers attach an explicit metric to BOTH sides. The gate's
+  // loaded-evidence API preserves those sides without forwarding options.
+  const declared = [baseline?.cpuMetric, candidate?.cpuMetric];
+  check(declared.every(x => x === undefined) ||
+    (declared.every(x => x !== undefined) && declared[0] === declared[1]), 'comparison side CPU metric mismatch');
+  const cpuMetric = perf.cpuMetric(options.cpuMetric === undefined ? declared[0] : options.cpuMetric);
+  check(declared[0] === undefined || declared[0] === cpuMetric, 'selected/median CPU metric mismatch');
   check(typeof synthetic === 'boolean', 'synthetic must be boolean');
   for (const commit of [baselineCommit, candidateCommit]) {
     check(typeof commit === 'string' && /^[a-f0-9]{40}$/.test(commit), 'explicit full commit range required');
   }
-  const b = validateSide(baseline, baselineCommit, synthetic);
-  const c = validateSide(candidate, candidateCommit, synthetic);
+  const b = validateSide(baseline, baselineCommit, synthetic, cpuMetric);
+  const c = validateSide(candidate, candidateCommit, synthetic, cpuMetric);
   const report = { schemaVersion: 1,
     kind: synthetic ? 'synthetic-test-only' : 'retained-game-comparison',
     synthetic, commitRange: { baseline: baselineCommit, candidate: candidateCommit,
       range: `${baselineCommit}..${candidateCommit}` },
-    cpuScope: 'whole-process', regressionThresholdPercent: 3,
+    cpuScope: 'whole-process', cpuMetric, regressionThresholdPercent: 3,
     ...perf.coverage([], options.requiredApps, synthetic),
     games: 0, status: 'no-measurements', comparisonStatus: 'not-measured', rows: [] };
   if (!b || !c) {
@@ -78,13 +85,17 @@ function compareMeasurements(baseline, candidate, options = {}) {
       delta: next[key] - row[key], deltaPercent: (next[key] / row[key] - 1) * 100 });
     // Integer microseconds and equal frame denominators make the strict >3%
     // boundary exact; floating-point ratios must not turn exactly 3% into a flag.
-    const cpu = r => BigInt(r.cpu.userMicroseconds) + BigInt(r.cpu.systemMicroseconds);
+    const cpu = r => BigInt(perf.selectedCpuMicroseconds(r.cpu, cpuMetric));
     const regression = cpu(cr) * 100n > cpu(br) * 103n;
-    report.rows.push({ app, engine, environment: { ...br.engine }, work: { ...before.recipe.work },
+    report.rows.push({ app, engine, cpuMetric, environment: { ...br.engine }, work: { ...before.recipe.work },
       originalCapture: Object.fromEntries(['input', 'snapshot', 'replay'].map(k => [`${k}Sha256`, before.recipe[k].sha256])),
       identities: { baseline: identity(before, br), candidate: identity(after, cr) },
       cpuMsPerPresentedFrame: delta('cpuMsPerPresentedFrame'),
       cpuMsPerGuestSecond: delta('cpuMsPerGuestSecond'), regression });
+    // Components can legitimately be zero, so retain figures without ratios.
+    for (const key of ['userCpuMilliseconds', 'systemCpuMilliseconds']) {
+      report.rows.at(-1)[key] = { baseline: row[key], candidate: next[key] };
+    }
   }
   report.games = b.games;
   Object.assign(report, perf.coverage(apps(baseline), options.requiredApps, synthetic));
@@ -112,6 +123,11 @@ function compareRetained(options) {
 function parseArgs(argv) {
   const options = {};
   for (const arg of argv) {
+    if (arg.startsWith('--cpu-metric=')) {
+      check(!Object.hasOwn(options, 'cpuMetric'), 'duplicate cpu metric');
+      options.cpuMetric = perf.cpuMetric(arg.slice('--cpu-metric='.length));
+      continue;
+    }
     if (arg.startsWith('--required-apps=')) {
       check(!Object.hasOwn(options, 'requiredApps'), 'duplicate required apps');
       options.requiredApps = arg.slice('--required-apps='.length).split(',');

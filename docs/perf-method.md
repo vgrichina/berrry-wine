@@ -20,6 +20,41 @@ structure; use profiles to establish where time is spent. Explicitly report
 missing captures or engine/tier mismatches; do not treat an older variant's
 disassembly as evidence for a new one.
 
+## Explicit CPU metric selection
+
+`perf-suite.js run` and `perf-compare.cjs` accept
+`--cpu-metric=user` or `--cpu-metric=user+system`. The default remains
+**user+system**. Their JavaScript APIs accept `{cpuMetric:'user'}` in the
+existing options object. Reports label `cpuMetric`; `cpuMilliseconds`,
+`cpuMsPerPresentedFrame` and `cpuMsPerGuestSecond` use that selection, while
+`userCpuMilliseconds` and `systemCpuMilliseconds` retain the separate figures
+(baseline/candidate figures in comparison rows). CPU still covers the entire
+engine process and all threads, including compilation, restore, tier-up and
+verification. USER is neither replay `pureMs` nor fixed-window-only CPU.
+Both counters must be valid nonnegative safe integers; selected CPU must be
+positive. USER zero rejects even when SYS is positive.
+
+For `perf-gate-job.cjs prepare/consume`, set `"cpuMetric":"user"` in the
+submission JSON alongside the existing suite/batch paths. Omission retains
+combined CPU. `observe` accepts `--cpu-metric=user`. The native batch protocol
+does not change: every repetition retains both counters. Every sample is
+validated using the selected metric, then the actual middle receipt per app
+and engine is selected by that metric (at least five odd repetitions). No
+independent medians of USER and SYS are combined. `nativeMedians(dir,suite,
+{cpuMetric:'user'})` returns `cpuMetric` on the side and provenance; both
+loaded sides carry the same explicit metric through the gate API to the
+comparator. One missing or conflicting side declaration, or a conflicting
+explicit comparator option, rejects. Undeclared sides retain the legacy default.
+Direct comparator use still requires upstream repeated-sample selection;
+it does not establish quiet-host provenance or prove medians itself.
+
+The general regression threshold remains strict **>3%**, for both engines and
+the same declared presentation-event denominator. Marks and replay timing do
+not replace presentations; logical game frames and physical FPS are not
+inferred. The separate optimization requirement of no game more than 1%
+slower remains distinct; a general gate result does not authorize an optimization.
+This option adds no measurements or performance improvement claim.
+
 ## More
 
 - Measurement policies and every perf tool: [tools.md](tools.md).

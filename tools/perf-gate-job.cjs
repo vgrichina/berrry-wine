@@ -184,7 +184,8 @@ function loadQualifiedPair(root, job, submission) {
 
 // Independently reconstruct every sample from its original native stdout,
 // stderr, wait4 termination and /proc custody, rather than trusting summary CPU.
-function nativeMedians(directory, suite) {
+function nativeMedians(directory, suite, {cpuMetric: metric} = {}) {
+  metric=perf.cpuMetric(metric);
   const batch=read(path.join(directory,'plan.json'));
   const result=read(path.join(directory,'result.json'));
   const lease=read(path.join(directory,'lease.json'));
@@ -220,7 +221,7 @@ function nativeMedians(directory, suite) {
   const byKey=new Map(), sampleScopes=new Set();
   for(let rep=0;rep<batch.repeats;rep++) {
     const records=perf.readRecords(path.join(directory,'records','rep-'+rep),suite);
-    perf.aggregate(suite,records);
+    perf.aggregate(suite,records,{cpuMetric:metric});
     for(const r of records) {
       const l=suite.find(l=>l.recipe.app===r.app), g=batch.games.find(g=>g.app===r.app);
       check(g.recipeSha256===l.recipeSha256 && g.moduleSha256===l.recipe.wasm.sha256 && equal(g.work,l.recipe.work),'planned recipe drift');
@@ -242,10 +243,10 @@ function nativeMedians(directory, suite) {
     }
   }
   // Choose the actual middle observation; never synthesize user/system totals.
-  const total=r=>r.cpu.userMicroseconds+r.cpu.systemMicroseconds;
+  const total=r=>perf.selectedCpuMicroseconds(r.cpu,metric);
   const records=[...byKey.values()].map(rs=>rs.sort((a,b)=>total(a)-total(b))[batch.repeats>>1]);
-  perf.aggregate(suite,records);
-  return {suite,records,provenance:{boxId:result.boxId,stopReceipt:result.stopReceipt,repeats:batch.repeats,
+  perf.aggregate(suite,records,{cpuMetric:metric});
+  return {suite,records,cpuMetric:metric,provenance:{cpuMetric:metric,boxId:result.boxId,stopReceipt:result.stopReceipt,repeats:batch.repeats,
     resultSha256:digest(path.join(directory,'result.json')),planSha256:digest(path.join(directory,'plan.json'))}};
 }
 
@@ -258,14 +259,16 @@ function appendAlerts(root, job, report) {
   const board=path.join(root,'messageboard.txt');
   let prior=fs.existsSync(board)?fs.readFileSync(board,'utf8'):'';
   for(const entry of report.entries)for(const row of entry.performance.engines.filter(r=>r.regression)) {
-    const key=sha(JSON.stringify([report.commitRange,row.app,row.engine,row.identities]));
+    const metric=perf.cpuMetric(row.cpuMetric);
+    const key=sha(JSON.stringify([report.commitRange,row.app,row.engine,row.identities,...(metric==='user'?['user']:[])]));
     const token='[perf-alert:'+key+']';
     if(prior.includes(token))continue;
-    const line=`${new Date().toISOString()} perf-gate PERF REGRESSION ${row.app}/${row.engine} ${report.commitRange.range}: native median CPU/frame ${row.cpuMsPerPresentedFrame.baseline} -> ${row.cpuMsPerPresentedFrame.candidate} ms (${row.cpuMsPerPresentedFrame.deltaPercent.toFixed(6)}%; >3%) ${token}\n`;
+    const line=`${new Date().toISOString()} perf-gate PERF REGRESSION ${row.app}/${row.engine} ${report.commitRange.range}: native median ${metric} CPU/frame ${row.cpuMsPerPresentedFrame.baseline} -> ${row.cpuMsPerPresentedFrame.candidate} ms (${row.cpuMsPerPresentedFrame.deltaPercent.toFixed(6)}%; >3%) ${token}\n`;
     fs.appendFileSync(board,line); prior+=line;
   }
 }
 async function prepare({root=ROOT,id,submission}) {
+  perf.cpuMetric(submission?.cpuMetric);
   return locked(root,async()=>{
     const file=jobFile(root,id), job=read(file);
     check(read(path.join(home(root),'state.json')).latest===id,'superseded job');
@@ -287,6 +290,7 @@ async function prepare({root=ROOT,id,submission}) {
   });
 }
 async function consume({root=ROOT,id,submission}) {
+  const cpuMetric=perf.cpuMetric(submission?.cpuMetric);
   return locked(root,async()=>{
     const file=jobFile(root,id), job=read(file);
     const state=read(path.join(home(root),'state.json'));
@@ -296,7 +300,7 @@ async function consume({root=ROOT,id,submission}) {
       const sides=loadQualifiedPair(root,job,submission);
       for(const side of ['baseline','candidate']) {
         check(typeof submission[side+'Batch']==='string','retained native batch required');
-        sides[side]=nativeMedians(path.resolve(root,submission[side+'Batch']),sides[side].suite);
+        sides[side]=nativeMedians(path.resolve(root,submission[side+'Batch']),sides[side].suite,{cpuMetric});
         job.observations.push({side,...sides[side].provenance}); write(file,job);
       }
       const request={apps:job.identity.inventory.map(x=>x.app),baselineCommit:job.baselineCommit,currentCommit:job.identity.commit,
@@ -321,17 +325,18 @@ async function consume({root=ROOT,id,submission}) {
     }
   });
 }
-async function observe({root=ROOT,id,batch:directory}) {
+async function observe({root=ROOT,id,batch:directory,cpuMetric}) {
+  cpuMetric=perf.cpuMetric(cpuMetric);
   return locked(root,async()=>{
     const file=jobFile(root,id), job=read(file);
     const batch=read(path.join(directory,'plan.json'));
     const suite=batch.games.map(g=>perf.loadRecipe(g.directory));
-    const validated=nativeMedians(directory,suite);
-    const rows=perf.aggregate(validated.suite,validated.records).rows;
+    const validated=nativeMedians(directory,suite,{cpuMetric});
+    const rows=perf.aggregate(validated.suite,validated.records,{cpuMetric}).rows;
     const observation={kind:'historical-native-medians',...validated.provenance,rows,
       identities:suite.map(l=>({app:l.recipe.app,commit:l.recipe.commit,sourcePatchSha256:l.recipe.sourcePatch?.sha256??null,recipeSha256:l.recipeSha256,moduleSha256:l.recipe.wasm.sha256})),
       qualification:'Historical observed work only; never current-build comparison or a passing gate.'};
-    if(!job.observations.some(o=>o.resultSha256===observation.resultSha256 && o.kind===observation.kind))job.observations.push(observation);
+    if(!job.observations.some(o=>o.resultSha256===observation.resultSha256 && o.kind===observation.kind && perf.cpuMetric(o.cpuMetric)===cpuMetric))job.observations.push(observation);
     write(file,job);
     return {status:job.status,jobId:id,observation};
   });
@@ -356,7 +361,13 @@ function build({root=ROOT}={}) {
 }
 async function main(argv=process.argv.slice(2)) {
   const [command,...args]=argv, options={};
-  for(const a of args) { const m=/^--(root|id|submission|batch)=(.+)$/.exec(a); check(m && !Object.hasOwn(options,m[1]),'invalid/duplicate option'); options[m[1]]=m[2]; }
+  for(const a of args) {
+    if(a.startsWith('--cpu-metric=')) {
+      check(command==='observe' && !Object.hasOwn(options,'cpuMetric'),'cpu metric option only for observe; consume/prepare use submission.cpuMetric');
+      options.cpuMetric=perf.cpuMetric(a.slice('--cpu-metric='.length)); continue;
+    }
+    const m=/^--(root|id|submission|batch)=(.+)$/.exec(a); check(m && !Object.hasOwn(options,m[1]),'invalid/duplicate option'); options[m[1]]=m[2];
+  }
   if(options.submission)options.submission=read(options.submission);
   const result=command==='tick'?await tick(options):command==='consume'?await consume(options):command==='prepare'?await prepare(options):command==='observe'?await observe(options):command==='build'?build(options):null;
   check(result,'use tick, build, observe --id=ID --batch=DIR, or prepare/consume --id=ID --submission=FILE'); console.log(JSON.stringify(result,null,2));

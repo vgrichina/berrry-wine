@@ -113,6 +113,23 @@ test('normal game aggregation always refuses synthetic records', () => {
   assert.throws(() => perf.aggregate([a], perf.ENGINES.map(engine => record(a, engine))), /synthetic/);
 });
 
+test('USER aggregation retains separate counters and pooled fixed denominators for both engines',()=>{
+  const a=loaded('synthetic-a'), b=loaded('synthetic-b');
+  b.recipe.work.presentedFrames=7;
+  const records=[a,b].flatMap(l=>perf.ENGINES.map(e=>record(l,e,1000000,400000)));
+  const report=perf.aggregate([a,b],records,{...synthetic,cpuMetric:'user'});
+  assert.equal(report.cpuMetric,'user');assert.equal(report.rows.length,4);
+  for(const row of report.rows) {
+    assert.equal(row.cpuMilliseconds,1000);assert.equal(row.userCpuMilliseconds,1000);assert.equal(row.systemCpuMilliseconds,400);
+    assert.equal(row.cpuMsPerPresentedFrame,1000/row.presentedFrames);
+  }
+  for(const total of report.totals) {
+    assert.equal(total.cpuMetric,'user');assert.equal(total.cpuMilliseconds,2000);
+    assert.equal(total.userCpuMilliseconds,2000);assert.equal(total.systemCpuMilliseconds,800);
+    assert.equal(total.cpuMsPerPresentedFrame,2000/(a.recipe.work.presentedFrames+7));
+  }
+});
+
 for (const [name, change] of [
   ['commit drift', r => { r.commit = 'b'.repeat(40); }],
   ['recipe drift', r => { r.recipeSha256 = hash('drift'); }],

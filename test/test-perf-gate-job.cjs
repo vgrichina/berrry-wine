@@ -143,9 +143,14 @@ test('append-only regression alert dedup survives lost job checkpoint; synthetic
   job.appendAlerts(root,{},report);job.appendAlerts(root,{},report);
   const lines=fs.readFileSync(board,'utf8').trim().split('\n');assert.equal(lines.length,2);assert.equal(lines[0],'TEST ONLY existing owner line');
   assert(lines[1].includes(report.commitRange.range));assert(lines[1].includes('[perf-alert:'));
+  assert(lines[1].includes('user+system CPU/frame'));
+  report.entries[0].performance.engines[0].cpuMetric='user';
+  job.appendAlerts(root,{},report);job.appendAlerts(root,{},report);
+  const updated=fs.readFileSync(board,'utf8').trim().split('\n');
+  assert.equal(updated.length,3);assert(updated[2].includes('user CPU/frame'));
 });
 
-function nativeFixture(t) {
+function nativeFixture(t, users=[500,100,300,200,400], systems=[1,1,1,1,1]) {
   const root=fs.mkdtempSync('/tmp/perf-native-TEST-ONLY-');t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
   const app='test_only',dir=path.join(root,app);fs.mkdirSync(dir);
   const artifact=(file,bytes)=>{fs.writeFileSync(path.join(dir,file),bytes);return {path:file,sha256:SHA(bytes)};};
@@ -178,7 +183,7 @@ function nativeFixture(t) {
     replay.hash={ok:true,recorded:expected.hash,replayed:expected.hash};
     const termination={status:0,signal:null,error:false,timedOut:false,overflow:false};
     const custody={schemaVersion:1,source:'independent-proc-task-children-poll',target:'engine-process',counterPid:1,enginePid:2,startToken:String(100+rep*2+perf.ENGINES.indexOf(engine)),observations:1,descendants:[],leaked:false,custodyError:null,identityUnchanged:true,identity:native,counterSha256:environment.counterSha256};
-    const raw={stdout:'WARP-RESULT '+JSON.stringify(replay)+'\n',stderr:`CPURUN ${[500,100,300,200,400][rep]} 1 0\n`,termination,custody,environment,runnerSha256};
+    const raw={stdout:'WARP-RESULT '+JSON.stringify(replay)+'\n',stderr:`CPURUN ${users[rep]} ${systems[rep]} 0\n`,termination,custody,environment,runnerSha256};
     const accepted=bench.acceptSample(raw.stdout,raw.stderr,termination,expected,custody,native,environment.counterSha256);
     const log='logs/'+app+'.'+engine+'.json';save(path.join(out,log),raw);
     const record={schemaVersion:1,kind:'game-measurement',synthetic:false,app,commit:recipe.commit,recipeSha256:loaded.recipeSha256,sourcePatchSha256:null,runnerSha256,
@@ -190,6 +195,37 @@ function nativeFixture(t) {
   }
   return {root,suite};
 }
+test('TEST ONLY USER and combined choose different actual median receipts through gate comparator',t=>{
+  const {root,suite}=nativeFixture(t,undefined,[1,1000,900,2,3]);
+  const user=job.nativeMedians(root,suite,{cpuMetric:'user'}), combined=job.nativeMedians(root,suite);
+  assert.equal(user.cpuMetric,'user'); assert.equal(user.provenance.cpuMetric,'user');
+  assert.equal(combined.cpuMetric,'user+system');
+  for(const name of perf.ENGINES) {
+    const u=user.records.find(r=>r.engine.name===name), c=combined.records.find(r=>r.engine.name===name);
+    assert.deepEqual(u,read(path.join(root,'records/rep-2',`test_only.${name}.json`)));
+    assert.deepEqual(c,read(path.join(root,'records/rep-0',`test_only.${name}.json`)));
+    assert.equal(u.cpu.userMicroseconds,300);assert.equal(u.cpu.systemMicroseconds,900);
+    assert.equal(c.cpu.userMicroseconds,500);assert.equal(c.cpu.systemMicroseconds,1);
+  }
+  const gate=require('../tools/perf-gate.cjs'), commit=suite[0].recipe.commit;
+  const request={apps:['test_only'],baselineCommit:commit,currentCommit:commit,currentSourcePatchSha256:null,activeEmulatorRuns:null,lastMeasuredCommit:null};
+  for(const side of [user,combined]) {
+    const report=gate.evaluateMeasurements(side,side,request);
+    assert.equal(report.status,'passed');
+    assert.equal(report.entries[0].performance.engines.length,2);
+    for(const row of report.entries[0].performance.engines) {
+      assert.equal(row.cpuMetric,side.cpuMetric);
+      assert.equal(row.cpuMsPerPresentedFrame.baseline,(side===user?0.3:0.501)/suite[0].recipe.work.presentedFrames);
+    }
+  }
+  assert.throws(()=>gate.evaluateMeasurements(user,combined,request),/metric mismatch/);
+  assert.throws(()=>job.nativeMedians(root,suite,{cpuMetric:'system'}),/cpuMetric/);
+});
+test('TEST ONLY USER rejects a zero non-median observation with positive SYS',t=>{
+  const {root,suite}=nativeFixture(t,[0,100,300,200,400]);
+  assert.equal(job.nativeMedians(root,suite).records.length,2);
+  assert.throws(()=>job.nativeMedians(root,suite,{cpuMetric:'user'}),/selected CPU must be positive/);
+});
 test('TEST ONLY retained native controls select median actual sample, reject forged CPU/missing engine/unknown cleanup',t=>{
   const {root,suite}=nativeFixture(t);
   const measured=job.nativeMedians(root,suite);assert.equal(measured.records.length,2);

@@ -55,6 +55,66 @@ function syncRecipe(s, app = 0) {
   }
 }
 
+test('TEST ONLY USER verdict ignores SYS delta and exposes USER regression despite SYS drop', () => {
+  const [b, c] = pair();
+  for (const s of [b, c]) {
+    s.suite[0].recipe.work.presentedFrames = 7; syncRecipe(s);
+    for (const r of s.records) { r.cpu.userMicroseconds = 1000000; r.cpu.systemMicroseconds = 0; r.pureMs = 0.001; }
+  }
+  for (const r of c.records) r.cpu.systemMicroseconds = 40000;
+  const user = () => compare.compareMeasurements(b, c, {...options, cpuMetric:'user'});
+  assert.equal(user().cpuMetric, 'user');
+  assert.equal(user().rows.length, 2);
+  for (const row of user().rows) {
+    assert.equal(row.regression, false);
+    assert.equal(row.cpuMetric, 'user');
+    assert.equal(row.cpuMsPerPresentedFrame.candidate, 1000/7);
+    assert.deepEqual(row.systemCpuMilliseconds, {baseline:0,candidate:40});
+    assert.deepEqual(row.userCpuMilliseconds, {baseline:1000,candidate:1000});
+  }
+  assert(run(b,c).rows.every(r=>r.regression));
+  assert.deepEqual(run(b,c),compare.compareMeasurements(b,c,{...options,cpuMetric:'user+system'}));
+  for (const r of b.records) r.cpu.systemMicroseconds=100000;
+  for (const r of c.records) { r.cpu.userMicroseconds=1040000; r.cpu.systemMicroseconds=0; }
+  assert(user().rows.every(r=>r.regression));
+  assert(run(b,c).rows.every(r=>!r.regression));
+  for (const r of c.records) r.cpu.userMicroseconds=1030000;
+  assert(user().rows.every(r=>!r.regression));
+  c.records[0].cpu.userMicroseconds++;
+  assert(user().rows[0].regression);
+});
+
+test('TEST ONLY explicit median-side contract survives gate API and rejects mismatched selection', () => {
+  const [b,c]=pair(); b.cpuMetric=c.cpuMetric='user';
+  const gate=require('../tools/perf-gate.cjs');
+  const report=gate.evaluateMeasurements(b,c,{apps:[b.suite[0].recipe.app],baselineCommit:options.baselineCommit,
+    currentCommit:options.candidateCommit,currentSourcePatchSha256:null,activeEmulatorRuns:null,lastMeasuredCommit:null},{synthetic:true});
+  assert(report.entries[0].performance.engines.every(r=>r.cpuMetric==='user'));
+  assert.throws(()=>compare.compareMeasurements(b,c,{...options,cpuMetric:'user+system'}),/median CPU metric mismatch/);
+  c.cpuMetric='user+system'; assert.throws(()=>run(b,c),/side CPU metric mismatch/);
+  delete c.cpuMetric; assert.throws(()=>run(b,c),/side CPU metric mismatch/);
+});
+
+for (const value of [0,-1,NaN,Infinity,1.5,'100',null,undefined]) {
+  test(`TEST ONLY USER rejects invalid selected counter ${String(value)} with positive SYS`,()=>{
+    const [b,c]=pair(); c.records[0].cpu.userMicroseconds=value; c.records[0].cpu.systemMicroseconds=1000000;
+    assert.throws(()=>compare.compareMeasurements(b,c,{...options,cpuMetric:'user'}),/CPU/);
+    if(value===0) assert.equal(run(b,c).cpuMetric,'user+system');
+  });
+}
+
+test('TEST ONLY metric options validate even without measurements',()=>{
+  const empty={suite:[],records:[]};
+  for(const cpuMetric of ['',null,'USER','system','pureMs']) {
+    assert.throws(()=>compare.compareMeasurements(empty,empty,{...options,cpuMetric}),/cpuMetric/);
+    assert.throws(()=>perf.parseArgs(['run','--cpu-metric='+cpuMetric]),/cpuMetric/);
+  }
+  assert.equal(perf.parseArgs(['run','--cpu-metric=user']).options.cpuMetric,'user');
+  assert.throws(()=>perf.parseArgs(['run','--cpu-metric=user','--cpu-metric=user']),/duplicate/);
+  assert.throws(()=>compare.parseArgs(['--cpu-metric=user','--cpu-metric=user']),/duplicate/);
+  assert.throws(()=>compare.parseArgs(['--cpu-metric=USER']),/cpuMetric/);
+});
+
 test('TEST ONLY: CPU ratios, deltas and explicit compared identities', () => {
   const [b, c] = pair(2, 900000);
   c.suite[0].recipe.sourcePatch = { path: 'test-only.patch', sha256: hash('TEST ONLY patch') };
@@ -222,6 +282,15 @@ test('TEST ONLY: retained API and actual Node CLI read both independently valida
     ...args, '--required-apps=test-only-0'], { encoding: 'utf8' });
   assert.equal(declared.status, 0, declared.stderr);
   assert.deepEqual(JSON.parse(declared.stdout).requiredApps, ['test-only-0']);
+  const selected = spawnSync(process.execPath, [path.resolve(__dirname, '../tools/perf-compare.cjs'),
+    ...args, '--required-apps=test-only-0', '--cpu-metric=user'], { encoding:'utf8' });
+  assert.equal(selected.status,0,selected.stderr);
+  assert.equal(JSON.parse(selected.stdout).cpuMetric,'user');
+  assert.equal(JSON.parse(selected.stdout).rows[0].cpuMsPerPresentedFrame.baseline,999.9/200);
+  const suiteCli=spawnSync(process.execPath,[path.resolve(__dirname,'../tools/perf-suite.js'),'run',
+    '--suite='+opts.baselineSuite,'--records='+opts.baselineRecords,'--cpu-metric=user'],{encoding:'utf8'});
+  assert.equal(suiteCli.status,0,suiteCli.stderr);
+  assert.equal(JSON.parse(suiteCli.stdout).rows[0].cpuMilliseconds,999.9);
   assert.throws(() => compare.parseArgs([...args, '--required-apps=x,x']), /required app identities/);
   assert.throws(() => compare.compareRetained({ ...opts, synthetic: true }), /cannot enable/);
   assert.throws(() => compare.parseArgs([...args, '--runner=forbidden']), /invalid option/);
