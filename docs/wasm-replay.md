@@ -131,6 +131,24 @@ in every scan mode, and the final full-memory hash remains mandatory for full
 replay. `test/test-wasm-replay-export-ranges.js` covers the nested copy with
 writer-only and missing-range negative controls.
 
+For host buffers allocated after calibration, add
+`--replay-export-scan-allocations` alongside the bounded export options.
+The CLI supplies the allocator contract `guest_alloc` / `guest_map_alloc`
+and `guest_to_wasm`; the recorder itself accepts an `exportAllocationMap`
+with allocator/map export names, each `(i32)->i32`. It observes successful
+allocation sizes and **both** mapping endpoints, verifies their contiguous
+in-memory span, and adds its chunks before the next export entry. It makes
+no extra guest calls. New chunks are not absorbed with the mapping export's
+old bounds, so adding coverage cannot erase pending host bytes. The seed
+ranges still cover buffers already present in the starting snapshot; chunks
+remain covered after release/reuse. The report names the contract, number
+of mapped allocations, and final effective ranges. A one-endpoint mapping
+does not establish coverage. Require strict FULL replay of the entire final
+window; two-batch calibration alone cannot qualify later allocations.
+`test/test-wasm-replay-retained-input.js` covers a third-batch allocation
+outside the seed, nested consumption, a missing-input failure, both allocator
+names, missing-endpoint failure, and identical full-scan counts/end memory.
+
 **Imports are scanned unless known pure (since 2026-12-01).** The old default
 scanned only a list of known writers, so an import nobody had listed lost its
 writes silently. That is what broke Red Alert's replay after batch 3144:

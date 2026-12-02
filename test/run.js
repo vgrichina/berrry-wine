@@ -5529,6 +5529,10 @@ async function main() {
     // bounds round outward to 64 KB. Import scan ranges remain independent.
     exportScanRanges: (getArg('replay-export-scan-ranges', '') || '').split(',').filter(Boolean)
       .map(r => r.split('-').map(Number)),
+    // Follow successful host allocations as their two contiguous mapping
+    // endpoints are observed; later host copies need coverage beyond a seed.
+    exportAllocationMap: hasFlag('replay-export-scan-allocations') ?
+      { allocators: ['guest_alloc', 'guest_map_alloc'], map: 'guest_to_wasm' } : null,
     pageHashes: hasFlag('replay-page-hashes'),
     light: getArg('replay-light', null) ? new RegExp(getArg('replay-light', null)) : null,
     // --replay-scan-ranges=0xLO-0xHI,...: scan only these bytes (from a

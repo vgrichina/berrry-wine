@@ -95,7 +95,7 @@ function create(opts) {
   // Explicit bounded export synchronization, including exports nested inside
   // imports. Round outward to the same 64 KB chunks used by import scans.
   // Reject malformed/empty bounds rather than silently recording no writes.
-  const exportChunks = opts.exportScanRanges && opts.exportScanRanges.length ? (() => {
+  let exportChunks = opts.exportScanRanges && opts.exportScanRanges.length ? (() => {
     const chunks = new Set();
     for (const range of opts.exportScanRanges) {
       if (!Array.isArray(range) || range.length !== 2 || !range.every(Number.isSafeInteger) ||
@@ -123,6 +123,66 @@ function create(opts) {
   // (StarCraft: 165 scanned exports a batch, 24 s a batch).
   const light = opts.light || LIGHT;
   const sigs = WasmSigs.parse(wasmBytes);
+  // Optional allocator contract: alloc(size)->guest pointer, map(pointer)->
+  // linear-memory byte offset. Follow BOTH observed mapping endpoints before
+  // extending the bounded scan. No guest calls or guessed address arithmetic.
+  const allocationMap = opts.exportAllocationMap;
+  if (allocationMap) {
+    const names = allocationMap.allocators;
+    if (syncExports !== 'ranges' || !Array.isArray(names) || !names.length ||
+        names.some(n => typeof n !== 'string') || typeof allocationMap.map !== 'string')
+      throw new Error('wasm-replay: invalid export allocation map (requires ranges and allocator/map names)');
+    for (const name of [...names, allocationMap.map]) {
+      const ex = sigs.exports.find(e => e.kind === 'func' && e.name === name);
+      if (!ex || ex.params.length !== 1 || ex.params[0] !== 0x7f || ex.results.length !== 1 || ex.results[0] !== 0x7f)
+        throw new Error('wasm-replay: export allocation map requires (i32)->i32 export ' + name);
+    }
+    if (names.includes(allocationMap.map)) throw new Error('wasm-replay: allocation and map exports must differ');
+  }
+  const allocationChunks = new Set(exportChunks || []);
+  const pendingAllocations = new Map(), allocationEndpoints = new Map();
+  let mappedAllocations = 0;
+  const forgetAllocation = block => {
+    pendingAllocations.delete(block.guest);
+    for (const ptr of new Set([block.guest, block.guest + block.bytes - 1])) {
+      const blocks = allocationEndpoints.get(ptr);
+      if (blocks) { blocks.delete(block); if (!blocks.size) allocationEndpoints.delete(ptr); }
+    }
+  };
+  const observeAllocation = (name, args, result) => {
+    if (!allocationMap) return;
+    if (allocationMap.allocators.includes(name) && (result >>> 0)) {
+      const guest = result >>> 0, bytes = args[0] >>> 0;
+      if (!bytes || bytes > mem.length || guest + bytes - 1 > 0xffffffff)
+        throw new Error('wasm-replay: invalid observed allocation size');
+      if (pendingAllocations.has(guest)) forgetAllocation(pendingAllocations.get(guest));
+      const block = { guest, bytes };
+      pendingAllocations.set(guest, block);
+      for (const ptr of new Set([guest, guest + bytes - 1])) {
+        if (!allocationEndpoints.has(ptr)) allocationEndpoints.set(ptr, new Set());
+        allocationEndpoints.get(ptr).add(block);
+      }
+    }
+    if (name !== allocationMap.map) return;
+    const ptr = args[0] >>> 0;
+    for (const block of [...(allocationEndpoints.get(ptr) || [])]) {
+      if (ptr === block.guest) block.lo = result >>> 0;
+      if (ptr === block.guest + block.bytes - 1) block.last = result >>> 0;
+      if (block.lo === undefined || block.last === undefined) continue;
+      if (!block.lo || block.lo + block.bytes > mem.length || block.last !== block.lo + block.bytes - 1)
+        throw new Error('wasm-replay: observed allocation is not contiguous in memory');
+      let added = false;
+      for (let k = Math.floor(block.lo / CHUNK); k * CHUNK < block.lo + block.bytes; k++) {
+        if (!allocationChunks.has(k)) { allocationChunks.add(k); added = true; }
+      }
+      // Called AFTER absorbing the mapping export with the old chunk list.
+      // New chunks keep their old shadow until the NEXT pre-export diff, so
+      // adding coverage cannot silently absorb an already pending host write.
+      if (added) exportChunks = [...allocationChunks].sort((a, b) => a - b);
+      mappedAllocations++;
+      forgetAllocation(block);
+    }
+  };
   // Segments (log-format.js): FILE, then FILE.s1, FILE.s2, ... A new one
   // starts at the next event once this one holds segmentBytes; 0 = one file.
   // opts.version 2: the one-file v2 layout (inline SNAP pages, unbounded MEM
@@ -404,6 +464,7 @@ function create(opts) {
         probeCtx = probed;
         if (!live()) return r;
         if (sc) scan(false, range);
+        observeAllocation(ex.name, conv, r);
         tag(L.T_XRET);
         if (ex.results.length === 1) val(ex.results[0], r);
         else if (ex.results.length > 1) ex.results.forEach((t, i) => val(t, r[i]));
@@ -542,6 +603,7 @@ function create(opts) {
     writtenChunks: Object.fromEntries([...stats.writtenChunks].sort((a, b) => a[0] - b[0]).map(([c, n]) => [`0x${(c * CHUNK).toString(16)}`, n])),
     scanRanges: onlyChunks ? onlyChunks.length : null,
     exportScanRanges: exportChunks ? exportChunks.map(c => [c * CHUNK, (c + 1) * CHUNK]) : null,
+    exportAllocationMap: allocationMap || null, mappedAllocations,
     // the log is `segments` files (FILE, FILE.s1, ...) and logBytes in all
     segments: segment + 1, segmentBytes, logBytes: totalBytes,
     importCounts: Object.fromEntries([...stats.importCounts].sort((a, b) => b[1] - a[1])),
