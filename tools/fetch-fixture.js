@@ -46,6 +46,29 @@ const LF2 = {
   },
   executableSHA256: '41ee2d29f41eb8e6975d14b42922fe40481d40c6b11eb7a2c6b239fbc578f251',
 };
+// Only the outer distribution has a recorded hash. Extracted setup files and
+// installed game files are separate, unpinned payloads, even when present.
+const HEROES3 = {
+  destination: 'test/binaries/candidates/heroes-3-demo-installer',
+  sourcePage: 'https://archive.org/details/HeroesOfMightAndMagicIiiTheRestorationOfErathia',
+  package: {
+    url: 'https://archive.org/download/HeroesOfMightAndMagicIiiTheRestorationOfErathia/h3demo.exe',
+    sha1: '8d44f794a3fe80bea524f90b38fed3325ca3d1cb',
+    size: null, sha256: null, format: 'original-installshield-wrapper',
+  },
+  gameRoot: 'installed-extracted/Program_Files/',
+  gameFiles: [
+    'BINKW32.DLL', 'MP3DEC.ASI', 'MSS32.DLL', 'SMACKW32.DLL',
+    'Data/H3BITMAP.LOD', 'Data/H3SPRITE.LOD', 'Data/HEROES3.SND', 'Data/VIDEO.VID', 'Maps/H3demo.h3m',
+    ...['StrongHold.mp3', 'Surrender Battle.mp3', 'WATER.MP3', 'Win Scenario.mp3',
+      'Retreat Battle.mp3', 'UltimateLose.mp3', 'LoseCombat.mp3', 'Defend Castle.mp3',
+      'Win Battle.mp3', 'LoseCastle.mp3', 'MAINMENU.MP3', 'DIRT.MP3', 'COMBAT01.MP3',
+      'AITHEME0.MP3'].map(name => 'MP3/' + name),
+  ],
+  diskFiles: ['_INST32I.EX_', 'Setup.exe', 'lang.dat', 'DATA.TAG', '_sys1.hdr',
+    'setup.ins', '_user1.hdr', 'SETUP.INI', 'setup.lid', 'data1.cab', '_Setup.dll',
+    '_sys1.cab', '_ISDel.exe', '_user1.cab', 'data1.hdr', 'layout.bin', 'os.dat'],
+};
 
 function fail(message) { throw new Error(message); }
 function safeRelative(value) {
@@ -87,6 +110,7 @@ function loadInputs(root = ROOT) {
     sources: fs.readFileSync(path.join(root, 'test/binaries/SOURCES.md'), 'utf8'),
     originalSources: fs.readFileSync(path.join(root, 'sources.md'), 'utf8'),
     lf2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/little-fighter-2.md'), 'utf8'),
+    heroes3Notes: fs.readFileSync(path.join(root, 'docs/re-notes/heroes3-demo.md'), 'utf8'),
   };
 }
 function pinnedLocal(root, relative, pin, algorithm) {
@@ -216,6 +240,72 @@ function lf2Plan(inputs, candidate, result) {
   result.reason = 'Original acquisition is recorded. Installer verification is separate from installed payload verification; extraction is unsupported and the full installed payload pinset is unavailable. Restored gameplay is unverified; use recovery.steps.';
   return result;
 }
+function heroes3Plan(inputs, candidate, result) {
+  const { root, apps, sources, heroes3Notes = '' } = inputs;
+  const base = HEROES3.destination, gameRoot = base + '/' + HEROES3.gameRoot;
+  const game = apps.heroes3_demo, setup = apps.heroes3_demo_installer;
+  const engine = ['_ins5576._mp', 'zdatai51.dll', '_wutl951.dll'].map(n => base + '/installer-engine/' + n);
+  const gameFiles = HEROES3.gameFiles.map(n => gameRoot + n);
+  const setupFiles = HEROES3.diskFiles.map(n => base + '/installer-files/Disk1/' + n).concat(engine.slice(1));
+  const urls = items => (items || []).map(f => typeof f === 'string' ? f : f.url);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const pkg = candidate?.packages?.[0];
+  if (candidate?.id !== 'heroes-3-demo-installer' || candidate.kind !== 'installer' ||
+      candidate.version !== '1999 Restoration of Erathia demo' || candidate.sourcePage !== HEROES3.sourcePage ||
+      (candidate.fixture || candidate.id) !== 'heroes-3-demo-installer' ||
+      !same(candidate.executables, ['h3demo.exe']) || candidate.packages?.length !== 1 ||
+      pkg.url !== HEROES3.package.url || pkg.sha1 !== HEROES3.package.sha1 ||
+      pkg.type !== 'file' || pkg.destination !== 'h3demo.exe' ||
+      Object.keys(pkg).some(k => !['url', 'sha1', 'type', 'destination'].includes(k)) ||
+      candidate.browser || candidate.postExtract?.length || candidate.files?.length ||
+      Object.keys(candidate.cli || {}).some(k => !['maxBatches', 'batchSize'].includes(k)) ||
+      inputs.manifest.assetRoot !== 'test/binaries/candidates' ||
+      game?.exe !== gameRoot + 'h3demo.exe' || !same(urls(game.files), gameFiles) ||
+      !same(game.dlls, ['BINKW32.DLL', 'MSS32.DLL', 'SMACKW32.DLL'].map(n => gameRoot + n)) ||
+      game.localFileManifest || !game.requiredFiles || setup?.exe !== engine[0] ||
+      !same(urls(setup.files), setupFiles) || !same(setup.dlls, engine.slice(1)) ||
+      setup.localFileManifest || !setup.requiredFiles ||
+      !sources.includes('test/candidate-corpus/manifest.json') ||
+      !heroes3Notes.includes('outer InstallShield wrapper') ||
+      !heroes3Notes.includes('copies the complete game payload')) {
+    result.status = 'missing-provenance'; result.local.complete = false;
+    result.reason = 'Heroes III manual recovery requires the recorded original wrapper, installation history and exact registered game/setup dependencies; no acquisition or extraction authorized.';
+    return result;
+  }
+  const packagePath = base + '/h3demo.exe';
+  const packageState = pinnedLocal(root, packagePath, HEROES3.package, 'sha1');
+  const inventory = paths => paths.map(destination => ({ destination, size: null, sha256: null,
+    localState: localFile(root, destination) ? 'present-unverified' : 'absent-or-empty' }));
+  const installed = inventory([game.exe, ...gameFiles]);
+  const extractedSetup = inventory([engine[0], ...setupFiles]);
+  const selected = result.appId === 'heroes3_demo' ? installed : extractedSetup;
+  result.recovery = {
+    kind: 'manual-original-installation', automaticExtraction: false,
+    historicalAcquisition: 'original-wrapper-and-extracted-setup-and-installed-game-recorded',
+    availability: packageState === 'absent' ? 'missing-after-loss' : packageState === 'invalid' ? 'invalid-local-original' : 'verified-local-original-wrapper-sha1-only',
+    extraction: 'unsupported-installshield-wrapper-and-cabinets',
+    records: ['test/candidate-corpus/manifest.json', 'test/binaries/SOURCES.md (candidate manifest authority)',
+      'docs/re-notes/heroes3-demo.md (Local payload and completed installer)', 'lib/apps.js (registered destinations)'],
+    package: { ...HEROES3.package, destination: packagePath, localState: packageState,
+      verifiedAlgorithms: packageState === 'verified' ? ['sha1'] : [] },
+    installed: { completePayloadPins: false, gameplayReady: false, files: installed,
+      availability: stat(noLinks(root, base + '/installed-extracted')) ? 'partial-or-unverified-local' : 'missing-after-loss' },
+    extractedSetup: { completePayloadPins: false, installerReady: false, files: extractedSetup,
+      availability: stat(noLinks(root, base + '/installer-engine')) || stat(noLinks(root, base + '/installer-files')) ? 'partial-or-unverified-local' : 'missing-after-loss' },
+    steps: [
+      'Preserve every existing partial laptop sync. Recover only the recorded original outer h3demo.exe from a retained copy or the listed URL to package.destination; verify its recorded SHA-1. No recorded package size or SHA-256 pin is available; current inventory hashes are observations, not distribution provenance.',
+      'Sync the unchanged retained game tree to installed.files destinations, including h3demo.exe, all four middleware files, Data, Maps and fourteen MP3s. The outer h3demo.exe is the installer, not the installed game executable of the same name.',
+      'For the separate installer app, sync installer-engine/_ins5576._mp and both native DLLs plus every installer-files/Disk1 file listed in extractedSetup.files. A verified outer wrapper alone cannot restore this app.',
+      'If only the original wrapper survives, manual InstallShield preparation is required: outer wrapper -> Disk1 Setup.exe -> installer-engine/_ins5576._mp; the documented wizard accepts Welcome, License, System Requirements and default C:\\Program Files\\3DO\\Heroes III Demo, then copies the game and reaches the final shortcut/readme page. See docs/re-notes/heroes3-demo.md. This tool neither downloads nor extracts nor executes installers; its ZIP reader does not support this chain.',
+      'Recheck node tools/fetch-fixture.js heroes3_demo --plan (or heroes3_demo_installer). The complete installed and setup SHA-256 pinsets are unavailable, so presence cannot verify recovery or gameplay. Missing-after-loss is not never-acquired. Do not substitute repacks, DLLs or modified guest files.',
+    ],
+  };
+  result.local = { complete: false, verification: 'incomplete-installed-and-setup-payload-pinsets', missingManifest: false,
+    missing: selected.filter(p => p.localState === 'absent-or-empty').map(p => p.destination), invalid: [] };
+  result.status = stat(noLinks(root, base)) ? 'local-partial-sync' : 'unsupported';
+  result.reason = 'Original acquisition and installation are recorded; missing-after-loss is distinct from never-acquired. Only the outer wrapper has a recorded SHA-1. Setup and installed payloads lack complete SHA-256 provenance, and InstallShield extraction is unsupported. Use recovery.steps; presence alone never verifies readiness.';
+  return result;
+}
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
   const app = apps[appId];
@@ -250,6 +340,7 @@ function plan(appId, inputs) {
     reason: null, recipe: null,
   };
   if (appId === 'captain_claw_demo') return clawPlan(inputs, candidate, result);
+  if (['heroes3_demo', 'heroes3_demo_installer'].includes(appId)) return heroes3Plan(inputs, candidate, result);
   if (['little_fighter_2', 'little_fighter_2_installer'].includes(appId)) return lf2Plan(inputs, candidate, result);
   if (result.local.complete) { result.status = 'local-complete'; return result; }
   if (!candidate) { result.status = 'missing-provenance'; result.reason = 'No candidate package mapping for registered paths; SOURCES.md may require a manual recipe.'; return result; }
@@ -428,7 +519,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
-    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. Other recorded packages report precise unsupported/missing provenance.');
+    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. Other recorded packages report precise unsupported/missing provenance.');
     return;
   }
   if (!argv[0] || argv[0].startsWith('-') || argv.length > 2 || (argv[1] && !['--plan', '--status'].includes(argv[1]))) fail('usage: node tools/fetch-fixture.js <appId> [--plan|--status]');

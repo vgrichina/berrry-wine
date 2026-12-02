@@ -62,6 +62,119 @@ function target(inputs, suffix = '') { return path.join(inputs.root, 'test/binar
 async function check(name, run) { await run(); passed++; console.log(`PASS ${name}`); }
 const never = async () => { throw new Error('unexpected network request'); };
 async function main() {
+  const h3Root = 'test/binaries/candidates/heroes-3-demo-installer';
+  function heroes3() {
+    return { ...setup(), manifest: structuredClone(real.manifest), heroes3Notes: real.heroes3Notes };
+  }
+  function h3Write(inputs, relative, bytes = 'synthetic text; never executed') {
+    const filename = path.join(inputs.root, h3Root, relative);
+    fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, bytes);
+    return filename;
+  }
+  await check('Heroes III both IDs distinguish lost original wrapper, setup and installed game without fetching', async () => {
+    const inputs = heroes3();
+    for (const id of ['heroes3_demo', 'heroes3_demo_installer']) {
+      const p = await fetchFixture(id, inputs, { transport: never });
+      assert.equal(p.status, 'unsupported'); assert.equal(p.recipe, null); assert.equal(p.local.complete, false);
+      const r = p.recovery;
+      assert.equal(r.availability, 'missing-after-loss'); assert.equal(r.automaticExtraction, false);
+      assert.match(r.historicalAcquisition, /installed-game-recorded/);
+      assert.equal(r.package.url, 'https://archive.org/download/HeroesOfMightAndMagicIiiTheRestorationOfErathia/h3demo.exe');
+      assert.equal(r.package.destination, h3Root + '/h3demo.exe');
+      assert.equal(r.package.sha1, '8d44f794a3fe80bea524f90b38fed3325ca3d1cb');
+      assert.equal(r.package.sha256, null); assert.equal(r.package.size, null);
+      assert.equal(r.installed.completePayloadPins, false); assert.equal(r.installed.gameplayReady, false);
+      assert.equal(r.extractedSetup.installerReady, false);
+      assert.equal(r.installed.availability, 'missing-after-loss');
+      assert.equal(r.extractedSetup.availability, 'missing-after-loss');
+      assert.equal(r.installed.files.length, 24); assert.equal(r.extractedSetup.files.length, 20);
+      assert.equal(r.installed.files[0].destination, h3Root + '/installed-extracted/Program_Files/h3demo.exe');
+      assert.equal(r.extractedSetup.files[0].destination, h3Root + '/installer-engine/_ins5576._mp');
+      assert(r.installed.files.concat(r.extractedSetup.files).every(f => f.sha256 === null && f.size === null));
+      assert.match(r.steps.join(' '), /four middleware.*fourteen MP3s/);
+      assert.match(r.steps.join(' '), /final shortcut\/readme page/);
+      assert.match(r.extraction, /unsupported-installshield/);
+    }
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), []);
+  });
+  await check('Heroes III complete-looking synthetic sync cannot masquerade as verified recovery', async () => {
+    const inputs = heroes3(), initial = plan('heroes3_demo', inputs);
+    for (const file of initial.recovery.installed.files.concat(initial.recovery.extractedSetup.files)) {
+      h3Write(inputs, file.destination.slice(h3Root.length + 1));
+    }
+    h3Write(inputs, 'h3demo.exe');
+    for (const id of ['heroes3_demo', 'heroes3_demo_installer']) {
+      const p = await fetchFixture(id, inputs, { transport: never });
+      assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.complete, false);
+      assert.deepEqual(p.local.missing, []);
+      assert.equal(p.recovery.package.localState, 'invalid');
+      assert.equal(p.recovery.availability, 'invalid-local-original');
+      assert(p.recovery.installed.files.every(f => f.localState === 'present-unverified'));
+      assert(p.recovery.extractedSetup.files.every(f => f.localState === 'present-unverified'));
+      assert.equal(p.recovery.installed.gameplayReady, false);
+    }
+    assert.equal(fs.readFileSync(path.join(inputs.root, h3Root, 'h3demo.exe'), 'utf8'), 'synthetic text; never executed');
+  });
+  await check('Heroes III partial laptop sync retains files and reports exact missing destinations including empty DLL', async () => {
+    const inputs = heroes3();
+    h3Write(inputs, 'installed-extracted/Program_Files/h3demo.exe', 'retain game sync');
+    h3Write(inputs, 'installed-extracted/Program_Files/MSS32.DLL', '');
+    h3Write(inputs, 'owner-file', 'retain unrelated sync');
+    const p = await fetchFixture('heroes3_demo', inputs, { transport: never });
+    assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.missing.length, 23);
+    assert(p.local.missing.includes(h3Root + '/installed-extracted/Program_Files/MSS32.DLL'));
+    assert.equal(p.recovery.installed.availability, 'partial-or-unverified-local');
+    assert.equal(p.recovery.package.localState, 'absent');
+    assert.equal(fs.readFileSync(path.join(inputs.root, h3Root, 'owner-file'), 'utf8'), 'retain unrelated sync');
+    assert.equal(fs.readFileSync(path.join(inputs.root, h3Root, 'installed-extracted/Program_Files/h3demo.exe'), 'utf8'), 'retain game sync');
+  });
+  await check('Heroes III verified wrapper SHA-1 never verifies either registered executable or manufactures SHA-256 pins', async () => {
+    const inputs = heroes3(); h3Write(inputs, 'h3demo.exe', 'synthetic-wrapper');
+    const originalHash = crypto.createHash, calls = [];
+    // Test-only success seam for small text, not an authentic distribution.
+    crypto.createHash = algorithm => ({ update(bytes) { calls.push([algorithm, bytes.toString()]); return this; },
+      digest() { return '8d44f794a3fe80bea524f90b38fed3325ca3d1cb'; } });
+    try {
+      for (const id of ['heroes3_demo', 'heroes3_demo_installer']) {
+        const p = await fetchFixture(id, inputs, { transport: never });
+        assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.complete, false);
+        assert.equal(p.recovery.availability, 'verified-local-original-wrapper-sha1-only');
+        assert.deepEqual(p.recovery.package.verifiedAlgorithms, ['sha1']);
+        assert.equal(p.recovery.package.sha256, null);
+        assert.equal(p.recovery.installed.gameplayReady, false); assert.equal(p.recovery.extractedSetup.installerReady, false);
+      }
+      assert.deepEqual(calls, [['sha1', 'synthetic-wrapper'], ['sha1', 'synthetic-wrapper']]);
+    } finally { crypto.createHash = originalHash; }
+  });
+  await check('Heroes III missing or altered provenance and added dependencies fail closed for both app IDs', async () => {
+    for (const mutate of [
+      i => { i.heroes3Notes = ''; }, i => { i.sources = ''; },
+      i => { i.manifest.candidates = i.manifest.candidates.filter(c => c.id !== 'heroes-3-demo-installer'); },
+      ...['sha1', 'url', 'type', 'destination', 'sha256'].map(key => i => {
+        i.manifest.candidates.find(c => c.id === 'heroes-3-demo-installer').packages[0][key] = 'replacement';
+      }),
+      ...['heroes3_demo', 'heroes3_demo_installer'].flatMap(id => [
+        i => { i.apps = { ...i.apps, [id]: { ...i.apps[id], exe: h3Root + '/h3demo.exe' } }; },
+        i => { i.apps = { ...i.apps, [id]: { ...i.apps[id], dlls: [] } }; },
+        i => { i.apps = { ...i.apps, [id]: { ...i.apps[id], files: [...i.apps[id].files, h3Root + '/extra.dat'] } }; },
+        i => { i.apps = { ...i.apps, [id]: { ...i.apps[id], localFileManifest: h3Root + '/untrusted.json' } }; },
+      ]),
+    ]) {
+      const inputs = heroes3(); mutate(inputs);
+      for (const id of ['heroes3_demo', 'heroes3_demo_installer']) {
+        const p = await fetchFixture(id, inputs, { transport: never });
+        assert.equal(p.status, 'missing-provenance'); assert.equal(p.local.complete, false);
+        assert.equal(p.recovery, undefined); assert.equal(p.recipe, null);
+      }
+    }
+  });
+  await check('Heroes III symlink wrapper, engine and game tree are refused without writes', () => {
+    for (const relative of ['h3demo.exe', 'installer-engine', 'installed-extracted']) {
+      const inputs = heroes3(); fs.mkdirSync(path.join(inputs.root, h3Root), { recursive: true });
+      fs.symlinkSync(temp, path.join(inputs.root, h3Root, relative));
+      assert.throws(() => plan('heroes3_demo', inputs), /symlink/);
+    }
+  });
   function claw() {
     const inputs = setup();
     inputs.manifest = structuredClone(real.manifest);
