@@ -12,7 +12,8 @@
 //   restore's) adopts the SNAP and must hold the same Worker globals, the same
 //   slot sequences and control words, and must NOT allocate a second arena
 //   on its next batch (the shared cursor stays where the save left it).
-//   An Encoder with a batch in flight or records queued refuses.
+//   A batch in flight is waited for by settle (nothing refuses); a save of
+//   state settle has not seen throws a snapshot invariant.
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -58,16 +59,12 @@ const heapCursor = () => ex.guest_alloc(16) >>> 0;
   const a = ctx.d3dCommands;
   assert(a.ready());
 
-  // In flight: refused until it has replayed.
+  // In flight: settle waits until it has replayed (never refuses).
   const seq = emptyBatch(a);
-  a.lastSubmitted = seq + 1;
-  assert.match(reg.quiesce({}) || '', /d3d-worker: a submitted batch has not replayed/);
-  a.lastSubmitted = seq;
-  assert(a._waitFor(seq));
-  const before = heapCursor();
-  // Settled: saved.
   await reg.settle({});
+  assert.equal(Atomics.load(a.control, CTRL.COMPLETED), seq, 'settle waited for the batch to replay');
   assert.equal(reg.quiesce({}), null);
+  const before = heapCursor();
   const chunks = reg.save({});
   const digest = reg.digests({})['d3d-worker'];
   const savedWorker = JSON.parse(JSON.stringify((await a.snapshotWorker())));
@@ -89,10 +86,11 @@ const heapCursor = () => ex.guest_alloc(16) >>> 0;
   assert.equal(heapCursor() - after, after - before, 'no new Worker arena taken from the shared heap');
   assert.equal((await b.snapshotWorker()).verticesGuest, savedWorker.verticesGuest);
 
-  // Queued-not-submitted refuses.
-  b.buffers[b.current].used = 64; b.buffers[b.current].seq = 0;
-  assert.match(reg.quiesce({}) || '', /records are queued but not submitted/);
-  b.buffers[b.current].used = 0;
+  // Unsettled state is an invariant break, never a refusal.
+  emptyBatch(b);
+  assert.throws(() => reg.save({}), /snapshot invariant: d3d-worker: render Worker state not settled/);
+  await reg.settle({});
+  assert.equal(reg.quiesce({}), null);
   b.stop();
   console.log('test-snapshot-d3d-worker: ok');
 })().catch(error => { console.error(error); process.exitCode = 1; });

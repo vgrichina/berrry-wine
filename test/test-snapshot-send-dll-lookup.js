@@ -13,8 +13,9 @@
 //     quiesce is null and the saved record holds no loader state;
 //   - a restore rebuilt from the records replays exactly A's commands after
 //     the park point and returns the same LRESULT;
-//   - a lookup that never finishes is refused after the settle bound, and a
-//     network wait in a callback (yield 8) is refused as not hermetic.
+//   - a lookup that has not finished keeps settle waiting (no bound: a
+//     hermetic lookup always finishes) and a quiesce meanwhile is an invariant
+//     break; a network wait in a callback (yield 8) is refused as not hermetic.
 const assert = require('node:assert/strict');
 const { GuestThreadHost } = require('../lib/guest-thread-host');
 
@@ -84,7 +85,7 @@ const request = { targetTid: 3, hwnd: 5, msg: 0x401, wparam: 0, lparam: 0, postK
     const reply = await origDispatch(args);
     setTimeout(async () => {
       assert.ok(logA.includes('lookup start') && !logA.includes('lookup done'), 'settle starts inside the lookup');
-      await hostA.snapshotSettle(Date.now() + 3000);
+      await hostA.snapshotSettle();
       assert.equal(hostA.snapshotQuiesce(), null, 'no refusal once the load finished');
       assert.ok(logA.includes('load published'), 'the loop parked only after the load was published');
       parkAt = logA.length;
@@ -109,14 +110,17 @@ const request = { targetTid: 3, hwnd: 5, msg: 0x401, wparam: 0, lparam: 0, postK
   assert.equal(await hostR.resumeThreadSend(S2, saved.root), resultA, 'same LRESULT');
   assert.deepEqual(logR, tailA, 'the restored driver replays A after the park point');
 
-  // --- a lookup that never finishes: refused after the bound ---------------
+  // --- a lookup still running: settle waits, never refuses -----------------
   const logS = [];
   const S3 = makeLink(1, 'S', [], logS), B3 = makeLink(2, 'B', scriptB, logS);
   const hostS = makeHost([S3, B3], makeResolver(logS, Infinity));
   hostS.resolveThreadSend(S3, request, { request, child: null });
   while (!logS.includes('lookup start')) await new Promise(resolve => setTimeout(resolve, 1));
-  await hostS.snapshotSettle(Date.now() + 50);
-  assert.match(hostS.snapshotQuiesce(), /DLL lookup\/load or read fill inside a cross-thread send callback did not finish/);
+  let settledS = false;
+  hostS.snapshotSettle().then(() => { settledS = true; });
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(settledS, false, 'settle waits for the lookup');
+  assert.throws(() => hostS.snapshotQuiesce(), /snapshot invariant: a DLL lookup\/load or read fill inside a cross-thread send callback is still running after settle/);
   hostS.snapshotReleaseSends();
 
   // --- a network wait in a callback: not hermetic --------------------------
@@ -124,7 +128,7 @@ const request = { targetTid: 3, hwnd: 5, msg: 0x401, wparam: 0, lparam: 0, postK
   const hostN = makeHost([], null);
   hostN._sendLoops = new Set([net]);
   hostN._sendPark = { parked: new Set([net]), released: Promise.resolve(), release() {}, processSend: false };
-  assert.match(hostN.snapshotQuiesce(), /network wait \(not hermetic\)/);
+  assert.match(hostN.snapshotQuiesce(), /^not hermetic \(network-wait\): /);
   console.log('PASS a DLL lookup inside a send callback settles, then the frame parks and round-trips');
   process.exit(0);
 })().catch(error => { console.error(error); process.exit(1); });

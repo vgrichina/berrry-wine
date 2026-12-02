@@ -67,7 +67,7 @@ async function mappingCase(shared) {
   assert.ok(section, `${label}: section created`);
   const off = 65536;
   assert.strictEqual(A.host.fs_map_view_of_file_result(section, 4, 0, off, 2 * CHUNK, 64, 1), 997, `${label}: parks on the lazy fill`);
-  assert.match(A.reg.quiesce({ batch: 1 }) || '', /mapping fill did not settle/, `${label}: unsettled is caught`);
+  assert.throws(() => A.reg.quiesce({ batch: 1 }), /snapshot invariant: a lazy file mapping fill did not settle/, `${label}: unsettled without settle is an invariant break`);
   const B = await roundTrip(A, { shared });
   // The restored host's IO_WAIT service, then the identical retry.
   const bio = B.vfs.getIoState(1);
@@ -92,7 +92,7 @@ async function mappingCase(shared) {
     const A = boot({});
     const fill = A.cache.fill(7 * CHUNK, 8);
     assert.ok(A.cache._inflight.size, 'fetch in flight');
-    assert.match(A.reg.quiesce({ batch: 1 }) || '', /chunk fetch did not settle/);
+    assert.throws(() => A.reg.quiesce({ batch: 1 }), /snapshot invariant: a lazy chunk fetch did not settle/);
     const B = await roundTrip(A, {});
     await fill;
     assert.ok(B.cache._chunks.has(7), 'the fetched chunk is resident after restore');

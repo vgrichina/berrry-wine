@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "fa27bbae0c4f775fa3766c8ecb0d64da20d874fb3c2ab0d9f50de82c3892e2ef",
+      "sha256": "86bada0e6c53a0d55cf5469c85ca6dbd9d5cee1d7922e42b906c3aa92c3faf2c",
+      "reason": "Review 20261201 snapshot refusal allowlist (snapref/all round 2): snapshot settle/quiesce/save code only -- settle waits unbounded with a periodic log, invariant breaks throw, browser-only states (wave callback offer, render-Worker command stream and GPU journal route, synchronous Flip producer, live AudioContext graph and MCI wall timers re-armed from remaining time, process-send table) saved as data and adopted on restore. Callbacks keep their owners: restored wave offers re-attach to the re-announced registration handle, audio/MCI timers re-arm through the same arming helpers a live run uses, a process-send row re-polls through the existing send park point. A run with no snapshot flag takes the same paths as before."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "9c6348511336b80a27ed60209adab9a9f63905ae6208b077527eaeec49e60b4a",
+      "sha256": "5ed91b4a6a12e3ba7aae87ae9b0d06ba27f4e6f19c8ff893efa1fcd641fc0c14",
+      "reason": "Review 20261201 snapshot refusal allowlist (snapref/all round 2): snapshot settle/quiesce/save code only -- settle waits unbounded with a periodic log, invariant breaks throw, browser-only states (wave callback offer, render-Worker command stream and GPU journal route, synchronous Flip producer, live AudioContext graph and MCI wall timers re-armed from remaining time, process-send table) saved as data and adopted on restore. Callbacks keep their owners: restored wave offers re-attach to the re-announced registration handle, audio/MCI timers re-arm through the same arming helpers a live run uses, a process-send row re-polls through the existing send park point. A run with no snapshot flag takes the same paths as before."
+    },
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "a386d18ce9a4661cb26b4e848f5dbe4444eba1df08db8c6e7ad447cafafe6dae",
+      "sha256": "69050d2ec2c03013789f9074211feaaf01ebda41ff4c8415b7dfa850f6e85366",
+      "reason": "Review 20261201 snapshot refusal allowlist (snapref/all round 2): snapshot settle/quiesce/save code only -- settle waits unbounded with a periodic log, invariant breaks throw, browser-only states (wave callback offer, render-Worker command stream and GPU journal route, synchronous Flip producer, live AudioContext graph and MCI wall timers re-armed from remaining time, process-send table) saved as data and adopted on restore. Callbacks keep their owners: restored wave offers re-attach to the re-announced registration handle, audio/MCI timers re-arm through the same arming helpers a live run uses, a process-send row re-polls through the existing send park point. A run with no snapshot flag takes the same paths as before."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "a6679aa67ee95fa2b7797e63aef45c287cbebe9d65cc316224ad3d1c40f81c6c",
+      "sha256": "ba074089cb13178d6511e1ab1a8b05d18ba3f364c06736b41e5b292d110d3fb3",
+      "reason": "Review 20261201 snapshot refusal allowlist (snapref/all round 2): snapshot settle/quiesce/save code only -- settle waits unbounded with a periodic log, invariant breaks throw, browser-only states (wave callback offer, render-Worker command stream and GPU journal route, synchronous Flip producer, live AudioContext graph and MCI wall timers re-armed from remaining time, process-send table) saved as data and adopted on restore. Callbacks keep their owners: restored wave offers re-attach to the re-announced registration handle, audio/MCI timers re-arm through the same arming helpers a live run uses, a process-send row re-polls through the existing send park point. A run with no snapshot flag takes the same paths as before."
+    },
+    {
+      "file": "lib/render-worker.js",
+      "name": "host-file",
+      "baseSHA256": "1fd9863bde4ebcfe23dc120114d23a6ac417dcb2c0c54e7a7441b616f68ee153",
+      "sha256": "0b0a94b71aeef2c797f06800a7cf60a921c4883b6746ba29020f600e6999be4a",
+      "reason": "Review 20261201 snapshot refusal allowlist (snapref/all round 2): snapshot settle/quiesce/save code only -- settle waits unbounded with a periodic log, invariant breaks throw, browser-only states (wave callback offer, render-Worker command stream and GPU journal route, synchronous Flip producer, live AudioContext graph and MCI wall timers re-armed from remaining time, process-send table) saved as data and adopted on restore. Callbacks keep their owners: restored wave offers re-attach to the re-announced registration handle, audio/MCI timers re-arm through the same arming helpers a live run uses, a process-send row re-polls through the existing send park point. A run with no snapshot flag takes the same paths as before."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "d03bf93a52afded7485ef7a20e0e2a18f65328855f3f14ce576a54824895ac30",
+      "sha256": "b268364f6a961a0168905419a74a55113d925c27c85e1305df26bed0b9d82c3d",
+      "reason": "Review 20261201 snapshot refusal allowlist (snapref/all round 2): snapshot settle/quiesce/save code only -- settle waits unbounded with a periodic log, invariant breaks throw, browser-only states (wave callback offer, render-Worker command stream and GPU journal route, synchronous Flip producer, live AudioContext graph and MCI wall timers re-armed from remaining time, process-send table) saved as data and adopted on restore. Callbacks keep their owners: restored wave offers re-attach to the re-announced registration handle, audio/MCI timers re-arm through the same arming helpers a live run uses, a process-send row re-polls through the existing send park point. A run with no snapshot flag takes the same paths as before."
+    },
+    {
+      "file": "lib/thread-send-waits.js",
+      "name": "host-file",
+      "baseSHA256": "cb9b33489ff6dfdedd7088a39883420fa1ca81cce5cfbefbc30354a1749b9995",
+      "sha256": "920cda402339923710990ccc36021ede751171b4e2d1098c815d0d56ded9e24a",
+      "reason": "Review 20261201 snapshot refusal allowlist (snapref/all round 2): snapshot settle/quiesce/save code only -- settle waits unbounded with a periodic log, invariant breaks throw, browser-only states (wave callback offer, render-Worker command stream and GPU journal route, synchronous Flip producer, live AudioContext graph and MCI wall timers re-armed from remaining time, process-send table) saved as data and adopted on restore. Callbacks keep their owners: restored wave offers re-attach to the re-announced registration handle, audio/MCI timers re-arm through the same arming helpers a live run uses, a process-send row re-polls through the existing send park point. A run with no snapshot flag takes the same paths as before."
+    }
+  ]
+}

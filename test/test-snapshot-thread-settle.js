@@ -28,7 +28,7 @@ const link = fields => Object.assign({ _pending: new Map(), threadSendDepth: 0, 
   // Retiring Worker: Node's terminate() resolves later, by wall clock.
   const retiring = link({});
   const h1 = host({ _retirementLinks: new Set([retiring]) });
-  assert.match(h1.snapshotQuiesce(), /retiring/);
+  assert.throws(() => h1.snapshotQuiesce(), /snapshot invariant: .*retiring/);
   setTimeout(() => h1._retirementLinks.delete(retiring), 30);
   await h1.snapshotSettle();
   assert.equal(h1.snapshotQuiesce(), null, 'retirement finished during settle');
@@ -55,19 +55,28 @@ const link = fields => Object.assign({ _pending: new Map(), threadSendDepth: 0, 
   h3.snapshotReleaseSends();
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.ok(resumed, 'release lets the drive loop run on');
-  // A step that never reaches its park point is refused, bounded.
+  // No bound: a step that has not reached its park point is waited for
+  // (a hermetic step always does); quiesce before that is an invariant break.
   const stuck = { phase: 'resume', yieldState: {}, child: null };
   const h3b = host({ _sendLoops: new Set([stuck]), _localSendWaits: { rootSend: null } });
-  await h3b.snapshotSettle(Date.now() + 40);
-  assert.match(h3b.snapshotQuiesce(), /cross-thread SendMessage step is still running/);
+  let parkedLate = false;
+  const s3b = h3b.snapshotSettle().then(() => { parkedLate = true; });
+  await new Promise(resolve => setTimeout(resolve, 40));
+  assert.equal(parkedLate, false, 'settle still waits for the step');
+  assert.throws(() => h3b.snapshotQuiesce(), /snapshot invariant: a cross-thread SendMessage step is still running after settle/);
+  h3b._sendPark.parked.add(stuck);
+  await s3b;
+  assert.equal(h3b.snapshotQuiesce(), null, 'parked: data');
   h3b.snapshotReleaseSends();
 
-  // Bounded: a retirement that never completes is left to quiesce to refuse.
-  const h4 = host({ _retirementLinks: new Set([link({})]) });
+  // No bound: a retirement is waited for however long it takes.
+  const late = link({});
+  const h4 = host({ _retirementLinks: new Set([late]) });
   const t1 = Date.now();
-  await h4.snapshotSettle(Date.now() + 60);
+  setTimeout(() => h4._retirementLinks.delete(late), 60);
+  await h4.snapshotSettle();
   assert.ok(Date.now() - t1 >= 50);
-  assert.match(h4.snapshotQuiesce(), /retiring/);
+  assert.equal(h4.snapshotQuiesce(), null);
 
   // ThreadManager: a pending thread's spawn completes at the save point.
   const tm = Object.create(ThreadManager.prototype);
@@ -81,7 +90,7 @@ const link = fields => Object.assign({ _pending: new Map(), threadSendDepth: 0, 
       this._pendingThreads.shift(); spawned++;
     },
   });
-  assert.equal(tm.snapshotQuiesce(), 'thread spawn pending');
+  assert.throws(() => tm.snapshotQuiesce(), /snapshot invariant: thread spawn pending after settle/);
   await tm.snapshotSettle();
   assert.equal(spawned, 1);
   assert.equal(tm.snapshotQuiesce(), null, 'spawned before the save');

@@ -19,7 +19,7 @@ function busySession(spec) {
   const s = createSnapshotSession({
     getArg: n => (n === 'snapshot-save' ? spec : null), hasFlag: () => false, log: m => logs.push(m),
   });
-  s.registry.register({ id: 'busy', version: 1, quiesce: () => 'held', save: () => ({ json: null, blobs: [] }), restore: () => {} });
+  s.registry.register({ id: 'busy', version: 1, quiesce: () => require('../lib/snapshot/refusals').nonHermetic('control-lease', 'held'), save: () => ({ json: null, blobs: [] }), restore: () => {} });
   return { s, logs };
 }
 
@@ -27,8 +27,8 @@ function busySession(spec) {
   {
     const { s, logs } = busySession('10+3:never.wasnap');
     for (let batch = 9; batch <= 13; batch++) assert.strictEqual(await s.atLoopTop(batch), null, `batch ${batch} slides`);
-    await assert.rejects(s.atLoopTop(14), /no quiet batch in 10\.\.13 for never\.wasnap; last refusal: busy: held/);
-    assert.ok(logs.some(l => /batch 10 not quiet \(busy: held\); sliding/.test(l)));
+    await assert.rejects(s.atLoopTop(14), /no quiet batch in 10\.\.13 for never\.wasnap; last refusal: busy: not hermetic \(control-lease\): held/);
+    assert.ok(logs.some(l => /batch 10 not quiet \(busy: not hermetic \(control-lease\): held\); sliding/.test(l)));
   }
   {
     const { s } = busySession('10+:never.wasnap');

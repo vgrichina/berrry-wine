@@ -144,6 +144,9 @@ step region-shake -- node tools/region-alloc.js --shake-all
 # host state holder the CLI host loads is saved by a snapshot part or
 # classified (wiring, derived, transient); a new Map/Set/ctx field fails until
 # it is classified, and the pre-gate "unclassified" inventory may only shrink.
+# It also runs the snapshot refusal-allowlist gate
+# (test/test-snapshot-refusal-allowlist.js): a save may refuse only for a
+# non-hermetic state named in lib/snapshot/refusals.js.
 step wat-js-constants -- node tools/check-wat-js-constants.js
 # A test that is not named in a run-all tier never executes. Keep suite
 # membership complete as a cheap build gate, before spending time compiling.

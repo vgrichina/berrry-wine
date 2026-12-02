@@ -33,7 +33,14 @@ const rec = n => ({ size: 8, raw: new Uint8Array(8).fill(n + 1), refs: [{ input:
   write(w, 3, 6); w.close();
   assert.deepStrictEqual(fs.readFileSync(resumed), fs.readFileSync(straight), 'resumed dump == straight dump');
   assert.throws(() => new GS.DumpWriter(path.join(dir, 'missing.gpsd'), saved), /cannot resume .* gone/);
-  assert.throws(() => new GS.DumpWriter(() => {}, saved), /only a file dump/);
+  // A sink resumes too: no second header, the counts go on.
+  const sunk = [];
+  const s = new GS.DumpWriter(b => sunk.push(b.slice()), saved);
+  assert.deepStrictEqual([s.bytes, s.records], [saved.bytes, 3]);
+  write(s, 3, 6);
+  const straightBytes = fs.readFileSync(straight);
+  assert.deepStrictEqual(Buffer.concat(sunk), straightBytes.subarray(saved.bytes), 'a resumed sink gets the records after the save');
+  assert.strictEqual(s.bytes, straightBytes.length);
 }
 
 // App: save inside the stream, load, finish.

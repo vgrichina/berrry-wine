@@ -116,7 +116,7 @@ and the save refuses (or slides, with `B+`).
 | renderer | windows, z-order, titles, menus, cursors, presentation state |
 | dx-present | the DirectDraw fallback presenter: polled slots, last-presented signature per slot (hashed from guest memory), explicit-primary pin, allocation generations |
 | di-keyboard | DirectInput keyboard buffers |
-| audio | shared audio state, voices, MCI and MIDI state (the headless audio clock is the guest clock) |
+| audio | shared audio state, voices, MCI and MIDI state (the headless audio clock is the guest clock); with a live AudioContext or MCI wall timers, a `graph` (ring offsets, stream cursors and queued PCM, notify clocks, remaining MCI/beep time) rebuilt on restore through `audioContextFactory` and re-armed with the time left (`test/test-snapshot-audio-graph.js`); a DirectSound notify pump on a wall interval in a session is an invariant error |
 | gps | GPU stream executors and bridge stats, for Glide, D3D IM, GL and D3D9: software executor tables (their data is already in wasm memory); a WebGL executor as a journal (see below) |
 | workers | under `--threads`, one SNAP per guest-thread Worker plus its descriptor (see below) |
 | net | socket event records (refuses only a wire to a real room) |
@@ -127,38 +127,42 @@ A refusal is reported as `part: reason`. With `B+` the save slides to the
 next batch where every part is quiet. A save that never becomes quiet before
 the run ends reports the last reason.
 
-Every refusal string a CLI session can still report, by class (audit on
-snapref/all, 2026-12-01). **Not hermetic**: state outside the process tree or
-on wall time. **Browser only**: unreachable in the CLI. **Safety net**: a
-bound or invariant behind a settle; reaching one is a bug or a fault, not a
-hermetic save point. There is no hermetic state that still refuses.
+A save refuses only for a state that is **not hermetic**: one that lives
+outside the saved process tree or runs on wall time. The allowlist is
+`lib/snapshot/refusals.js`; a part builds its refusal with
+`nonHermetic(key, detail)`, and `registry.quiesce`, the tree and the session
+throw on any other reason. `test/test-snapshot-refusal-allowlist.js` (unit
+tier and build step `refusal-allowlist`) checks statically that no quiesce
+hook, `snapshotQuiesce`, Worker `snapshotSaved` reply or tree save returns
+anything else.
 
-| part: reason | class | why it is not data |
+| key | part: reason | why it is not data |
 |---|---|---|
-| `net`: virtual LAN wire attached (the room peers are outside the snapshot) | not hermetic | a room's peers; a tree's own pipe wire is part `process-tree` |
-| `clock`: --real-ticks clock is wall time | not hermetic | the clock is wall time |
-| `run-loop`: guarded input ticket pending: external control client lease / wall deadline | not hermetic | an absolute wall deadline an external control client chose, bound to its live reviewed-scene lease (see Gaps) |
-| `named-events`: a named-event wait is registered in the authority; named event X is also held by another process | not hermetic | only for an event shared with a process outside the tree. In a session a finite wait on an event only this process, or its tree, holds is timed on the guest clock and saved (Process trees) |
-| `threads`: a cross-thread send callback is in a network wait | not hermetic | network yield 8 |
-| `threads` (Worker): a draw observer / native user-causal observer is armed; a writer observation session is enrolled | not hermetic | diagnostic observers a browser controller arms; each expires, or admits, by `performance.now` |
-| `threads`: a cross-process SendMessage is in flight; a process-send root wait is open; Worker slot N is inside a cross-process send | browser only | the browser's Worker process-send route (no `processSendResolver` in the CLI). The CLI's cross-process send is data (Process trees) |
-| `threads` (Worker): a render-Worker command stream is open; a synchronous Flip observation is armed | browser only | stage D |
-| `gps`: GPU stream browser render-Worker route; dump tee to a sink function | browser only | stage D; no CLI flag makes a sink function |
-| `audio`: a live AudioContext; MCI device X has a wall-clock playback timer | browser only | node has no AudioContext, and the MCI wall timer exists only on a host whose MCI clock is one |
-| `renderer`: a GPU frame layer no GPU stream bridge owns | browser only | the CLI's GPU layers are all bridge-owned (gps part); a software frame layer is pixels |
-| `threads`: thread N slice did not reach its slice boundary within the settle bound; thread spawn pending; worker spawn in flight; Worker slot N has a command in flight; a guest-thread Worker is still starting / retiring; a cross-thread SendMessage step is still running | safety net | settle (10 s) waits for each |
-| `threads`: a DLL lookup/load or read fill inside a cross-thread send callback did not finish within the settle bound; thread N read fill still in flight after settle; (Worker) a callback DLL load is still running after settle; a DLL lookup or retirement is still in flight after settle | safety net | settle finishes each first (Cross-thread SendMessage) |
-| `threads`: Worker slot N is inside a wave callback | safety net | an offer stays open only after a Worker fault or its 1 s wall reply timeout (`ambiguous`); an answered offer clears |
-| `threads`: guest thread host stopped; main is pumping guest threads inside a nested synchronous wait; a guest thread runs in a Worker this backend cannot adopt; (Worker) module is not the snapshot gexport twin | safety net | invariants at a loop top |
-| `com` (and a Worker's COM runtime): a COM service is still running after settle; a COM guest callback frame is open outside a service | safety net | settle finishes a service; a frame only exists inside one. Everything else COM holds is data |
-| `clock`: service clock reader inside an export | safety net | never at a loop top |
-| `vfs`: a lazy file mapping fill / lazy chunk fetch did not settle | safety net | settle finishes both |
-| `gdi`: presentation N has no surface; region presentation N is a T | safety net | invariants (every presentation is built with its surface; every region is `region`) |
-| `gps`: render owner opened without the snapshot journal; executor opened without the snapshot journal; dump tee attached to the render owner; dump open but not teeing this executor; pending executor error | safety net | a session journals every executor and owner; the owner path never tees; an executor error is a fault |
-| `d3d-worker`: --d3d-worker: the render Worker is not ready or failed / an explicit-fence render Worker / records queued but not submitted / a submitted batch has not replayed / state not settled at this point | safety net | settle drains and fences; explicit fence is the Worker-thread encoder only |
-| `audio`: DirectSound notify pump on a wall-clock interval | safety net | only a run without a snapshot flag arms it; a session pumps notify on the guest clock |
-| `desktop`: desktop session retired | safety net | only after the process's own teardown |
-| `tree`: child T exited while saving; child T: (any reason above) | safety net / as bubbled | a child's own refusal, or a child dying mid-save |
+| `vlan-room` | `net`: virtual LAN wire attached | the room peers are outside the snapshot (a tree's own pipe wire is part `process-tree`) |
+| `real-ticks` | `clock`: --real-ticks clock is wall time | the clock is wall time |
+| `control-lease` | `run-loop`: guarded input ticket pending | an external control client's lease and the absolute wall deadline it chose (see Gaps) |
+| `named-event-peer` | `named-events`: a wait registered in the authority; named event X also held by another process | the event is shared with a process outside the saved tree. In a session a wait on an event only this process, or its tree, holds is timed on the guest clock and saved |
+| `network-wait` | `threads`: a cross-thread send callback is in a network wait | yield 8: the peer is outside the snapshot |
+| `wall-clock-observer` | `threads` (Worker): a draw observer / native user-causal observer armed; a writer observation session enrolled | diagnostic observers a controller arms; each expires, or admits, by `performance.now` |
+
+Everything else is data, settled, or a bug:
+
+- **Settled, with no time bound.** A part's `settle` waits for a hermetic
+  operation however long it takes (a Worker starting or retiring, a command
+  reply, a slice reaching its boundary, a thread spawn, a DLL lookup or read
+  fill inside a send callback, a cross-thread send reaching its park point, a
+  wave callback offer's reply, a COM service, lazy mapping fills and chunk
+  fetches, the render Worker's queued and submitted batches). A wait longer
+  than 10 s logs `[snapshot] settle still waiting on X after Ns` every 10 s,
+  so a real hang is visible; it never becomes a refusal.
+- **Invariant breaks throw** (`snapshot invariant: ...`): anything settle
+  finished still being in flight at quiesce, a host stopped or pumping a
+  nested wait at a loop top, a backend that cannot adopt its Workers, a
+  Worker module that is not the gexport twin, a COM service or callback frame
+  outside settle, a service clock reader inside an export, a GDI presentation
+  without a surface or a region presentation that is not a region, a GPU
+  executor or render owner without the snapshot journal, a pending executor
+  error, a retired desktop session, a tree child exiting mid-save.
 
 ## Live host state saved as data
 
@@ -321,10 +325,20 @@ next batch. The authority rows are saved by the owner's part `desktop`,
 inside a WndProc that is itself serving a send (a nested cross-process
 send) -- it returns 0, as before; and Worker-backend threads (`--threads`):
 there the CLI has no process-send resolver, so such a send, from or to a
-Worker thread, fails ERROR_NOT_SUPPORTED with nothing in flight. The
-"cross-process SendMessage in flight" / "process-send root wait" refusals in
-`lib/guest-thread-host.js` and `lib/guest-worker.js` belong to the
-browser's ProcessSendBroker and are unreachable from a CLI session.
+Worker thread, fails ERROR_NOT_SUPPORTED with nothing in flight.
+
+The browser's Worker-backend process send (`processSendResolver`, the
+ProcessSendBroker) is data too, by the same send-table design: a stepped
+resolver (`processSendStep`, idempotent per {slot, tid, frame}) is polled
+once per turn and parks between polls at the send park point; in a session a
+promise resolver is adapted through a saved `ProcessSendTable`
+(`lib/thread-send-waits.js`). A save holds the root wait token (Worker SNAP
+`sendWaits.rootSend`, main's `local.rootSend`), the request and the table
+rows; a restore re-enters through `_resumeSendRoot` and polls the same row
+(`test/test-snapshot-process-send-browser.js`). A row whose reply never
+arrived is issued again on restore: the live broker request is not saved, and
+restoring the receiving side of a broker delivery is not covered (the browser
+has no snapshot entry point yet).
 
 Still refused: a wire to a real room, `--real-ticks`.
 
@@ -402,8 +416,10 @@ into the shared memory; its own state is a second instance's globals (its
 heap arena taken from the shared cursor, GL scratch, counters). `settle`
 drains (every queued record replays; it counts no guest fence, or a
 load-then-save would differ) and asks the Worker for those globals
-through the gexport twin; quiesce refuses a failed Worker, records queued but
-not submitted, or a batch not yet replayed. Restore has the run's own fresh
+through the gexport twin. `settle` (`Encoder.snapshotSettle`) waits, with no
+time bound, for readiness, submits queued records and waits for every
+submitted batch to replay; a failed Worker, or saving state settle did not
+see, throws. Restore has the run's own fresh
 Encoder adopt the producer's slot sequences and control words and the
 Worker's globals, so its next batch reuses the saved arena instead of taking
 a second one. Batch boundaries race the consumer, so the digest holds the
@@ -419,7 +435,7 @@ session the bridge opens it with the journal on (`journalNodeOwner`), so the
 Worker drives its executor through a `GpsJournal` too. The part's async
 `settle` (run before quiesce at a save or VERIFY point) asks the owner for its
 journal (`{op:'journal'}`, answered after every kick posted before it) and
-keeps it against the bridge's kick count; save and digest refuse to use a
+keeps it against the bridge's kick count; save and digest throw on a
 journal not settled at that count. Restore opens a fresh owner on the saved
 ring and replays the journal into it (`{op:'replay'}`); the replayed PRESENTs
 post no frames, the renderer part already restored the layer.
@@ -435,8 +451,9 @@ live state exactly, and a capped never-cleared stream names the lost targets.
 
 Under `--threads` each guest thread runs its own instance in a Worker. A save
 asks each Worker for a SNAP: its instance's mutable globals (the Worker runs
-the gexport twin too) and its worker-local JS scalars. A Worker refuses while
-it holds anything live (see Refusals), and a `B+` save slides. META.workers
+the gexport twin too) and its worker-local JS scalars. A Worker refuses only
+while a wall-clock diagnostic observer is armed (see Refusals), and a `B+`
+save slides; anything else it holds is data or settled. META.workers
 holds one descriptor per Worker (slot, thread id, start state, stack); each
 SNAP is a WRKR chunk. Memory is shared, so it is in MEM already.
 
@@ -464,8 +481,9 @@ batch. `test/test-cli-snapshot-freerun.js` saves parallel runs of
 `freerun-spin.exe` (two spinning Worker threads, one looping on a missing-DLL
 lookup) at several batches, none refused, and continues each load with
 `--threads-serial` to exit; `--threads-serial` is not part of the run
-fingerprint, since it picks one schedule a parallel run may take. A slice
-still running at the bound refuses as "did not reach its slice boundary".
+fingerprint, since it picks one schedule a parallel run may take. Settle
+waits for a running slice with no bound (a 10 s log line names it); a
+quiesce that finds one still running throws.
 A cooperative thread's lazy-read fill (`t.ioFill`, yield 12) is awaited, so
 the thread saves with `ioFillDone` and its next slice re-runs the ReadFile on
 the cache hit (`test/test-snapshot-io-fill.js`).
@@ -551,9 +569,15 @@ runs the next bridged call there.
 SNAP with this Worker's endpoint written as `self`, and adopt re-arms it
 (`test-snapshot-worker-wave-registration.js`). A draw observer and the native
 user-causal observer expire by wall clock, and a writer session admits by
-one: these refuse as "wall-clock deadline: not hermetic". The D3D command
-port and the synchronous Flip producer are the browser render Worker's
-(stage D).
+one: these refuse as `not hermetic (wall-clock-observer)`. A render-Worker
+command stream (the shared render Worker's explicit-fence port, or a Worker
+of its own) is drained and saved in the SNAP as the producer's state plus the
+render Worker's globals (`Encoder.snapshotSettle/State/Worker/Adopt`), and a
+synchronous Flip observation as its producer's counters, leases and journal
+bytes (`SynchronousFlipProducer.snapshotState/fromSnapshot`), both adopted
+on restore (`test/test-snapshot-render-command-stream.js`). An open wave
+callback offer is waited for, then saved by registration handle and token
+(`test/test-snapshot-wave-offer.js`).
 
 Two Workers interleave by wall clock, so a `--threads` run is deterministic,
 and VERIFY can compare it, only with `--threads-serial`.
@@ -735,13 +759,19 @@ hash equal to the recorded one.
   top (free-run only) is covered by a unit test, not VERIFY.
 - **GPU journal (S10).** Content only the GPU produced is not reproduced past a
   lossy keyframe (see the journal section). The browser's render-Worker GPU
-  route (stage D) still refuses.
+  route is saved by the same journal (`{journal:true}` endpoint, replayed into
+  a fresh endpoint; `test/test-snapshot-gps-browser-routes.js`).
 - **DirectSound notify on a real app** has one short window: of 85
   registered apps carrying IID_IDirectSoundNotify, only Slave Zero set
   positions in a 30 s headless run (run 20261201-snapref-audio), and its
   intro streams end in the pre-existing "AudBuffer error in lock" box a few
   batches later. audio-slavezero-dsnotify saves inside that window.
-- The browser host (stage D) is out of scope.
+- The browser host has no snapshot entry point yet. Its live state (the
+  render-Worker GPU route, a live AudioContext, MCI wall timers, the Worker
+  D3D command stream, a synchronous Flip observation, the process-send
+  broker, a dump to a sink function, an unowned GPU frame layer) is saveable
+  in the shared code and covered by unit tests with fakes, not by a browser
+  run.
 - **Guarded input tickets** refuse, by design: external control client lease
   / wall deadline: not hermetic. A ticket belongs to an external control
   client: its deadline is an absolute wall time that client chose, and it is

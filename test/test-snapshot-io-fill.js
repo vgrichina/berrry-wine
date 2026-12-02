@@ -56,7 +56,7 @@ const parkedInstance = log => {
 
   const reg = createSnapshotRegistry();
   tm.registerSnapshot(reg);
-  assert.match(reg.quiesce(), /threads: thread 1 read fill still in flight/);
+  assert.throws(() => reg.quiesce(), /snapshot invariant: thread 1 read fill still in flight/);
   await reg.settle();
   assert.equal(fills, 1, 'settle waited for the fill');
   assert.equal(t.ioFill, null);

@@ -50,7 +50,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   const reg = hooks(tm);
   for (const [h, t] of tm.threads) tm._freeRunDispatch(h, t, 1000, {});
   await sleep(5);
-  assert.match(reg.quiesce(), /threads: thread \d slice did not reach its slice boundary/);
+  assert.throws(() => reg.quiesce(), /snapshot invariant: thread \d slice still running after settle/, 'a quiesce without settle is an invariant break');
   await reg.settle();
   assert.equal(reg.quiesce(), null, 'no slice in flight after settle');
   assert.ok(tm.finished.includes(2), 'the slice servicing a DLL yield ran to its end');
@@ -64,11 +64,16 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
   assert.equal(tm._snapshotSliceHold, null);
   await sleep(30);
 
-  // A slice that never ends: refused after the bound, naming the thread.
+  // A slice that never ends: settle has no bound (a hermetic slice always
+  // ends), so it is still waiting; a quiesce without a finished settle is an
+  // invariant break naming the thread, never a refusal.
   const stuck = manager(t => t.tid === 2 ? Infinity : 15);
   for (const [h, t] of stuck.threads) stuck._freeRunDispatch(h, t, 1000, {});
-  await stuck.snapshotSettle(60);
-  assert.match(stuck.snapshotQuiesce(), /thread 2 slice did not reach its slice boundary within the settle bound/);
+  let settledStuck = false;
+  stuck.snapshotSettle().then(() => { settledStuck = true; });
+  await sleep(60);
+  assert.equal(settledStuck, false, 'settle keeps waiting for the slice');
+  assert.throws(() => stuck.snapshotQuiesce(), /snapshot invariant: thread 2 slice still running after settle/);
   stuck._snapshotSliceHold();
   stuck.workerFreeRun = false;
   tm.workerFreeRun = false;

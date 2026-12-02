@@ -8,11 +8,12 @@
 //   signalled / posted at the same batches and the part digests must agree.
 //     1. DirectSound notify positions on a looping and a one-shot buffer: in a
 //        session there is no wall-clock interval (the run without a snapshot
-//        flag keeps it, and the part refuses it there).
+//        flag keeps it; met in a save it is an invariant error, not a refusal).
 //     2. MCI sequencer play with MCI_NOTIFY: no wall timer, saved mid-track,
 //        MM_MCINOTIFY posted at the same batch after restore.
-//     3. A live AudioContext (browser only): refused, but the voice data around
-//        the nodes still encodes (node fields come back null).
+//     3. A live AudioContext (browser only): saved, the voice data around the
+//        nodes encodes and the graph rides as data (test-snapshot-audio-graph.js
+//        rebuilds it).
 //     4. --audio-out's byte count survives a restore (--audio-exit-bytes).
 const assert = require('assert');
 const { createAudioHost } = require('../lib/host-audio');
@@ -111,18 +112,18 @@ function verifyRound(name, setup, script, at, end) {
 }
 
 (async () => {
-  // 0. Without a snapshot flag the pump keeps its 10 ms interval, and the part
-  //    refuses it (only such a run can hold one).
+  // 0. Without a snapshot flag the pump keeps its 10 ms interval; the part
+  //    treats it as an invariant violation (only such a run can hold one).
   {
     const P = boot({ session: false });
     const id = P.host.voice_open(1000, 1, 8);
     assert.strictEqual(P.notify(id, [[25, 10], [0xffffffff, 11]], 100), 0);
     P.host.voice_play_ring(id, PCM, 100, 0, 1);
     assert.notStrictEqual(P.ctx._voices._notifyTimer, null, 'no-snapshot run keeps the wall-clock interval');
-    assert.strictEqual(P.registry.quiesce(), 'audio: DirectSound notify pump on a wall-clock interval');
+    assert.throws(() => P.registry.quiesce(), /snapshot invariant: DirectSound notify pump/);
     P.host.voice_stop(id);
     assert.strictEqual(P.ctx._voices._notifyTimer, null);
-    console.log('PASS no snapshot flag: notify pump keeps its wall-clock interval (refused)');
+    console.log('PASS no snapshot flag: notify pump keeps its wall-clock interval (invariant error in a save)');
   }
 
   // 1. DirectSound notify, saved while two buffers stream through positions.
@@ -194,7 +195,8 @@ function verifyRound(name, setup, script, at, end) {
     assert.strictEqual(new DataView(r2b.C.mem.buffer).getUint32(HDR + b * 32 + 16, true) & 0x11, 1, `header ${b} WHDR_DONE`);
   console.log(`PASS waveOut saved with headers queued at batch ${r2b.at}: ${doneAfter} WHDR_DONE events after restore identical`);
 
-  // 3. A live AudioContext (browser only). Refused; the data still encodes.
+  // 3. A live AudioContext (browser only). Saved: the data encodes, the graph
+  //    is data, node fields come back null or are left to the rebuild.
   {
     class Node { connect(n) { return n; } disconnect() {} }
     class AC {
@@ -212,7 +214,7 @@ function verifyRound(name, setup, script, at, end) {
     B.ctx._voices._ac = new AC();
     const id = B.host.voice_open(1000, 1, 8);
     B.host.voice_play_ring(id, PCM, 100, 0, 1);
-    assert.strictEqual(B.registry.quiesce(), 'audio: a live AudioContext (browser audio nodes are not data)');
+    assert.strictEqual(B.registry.quiesce(), null, 'a live AudioContext is not refused');
     const [chunk] = B.registry.save();
     const live = B.ctx._voices._map[id];
     const s = codec.decode(chunk.json, chunk.blobs,
@@ -221,13 +223,17 @@ function verifyRound(name, setup, script, at, end) {
     let nodes = 0;
     for (const k of Object.keys(live)) {
       const v = live[k];
-      if (v && typeof v === 'object' && typeof v.connect === 'function') { assert.strictEqual(saved[k], null, k); nodes++; }
-      else if (typeof v !== 'function' && (v === null || typeof v !== 'object'))
+      if (v && typeof v === 'object' && typeof v.connect === 'function') {
+        assert(saved[k] === null || !(k in saved), `node field ${k} not saved`); nodes++;
+      }
+      else if (k in saved && typeof v !== 'function' && (v === null || typeof v !== 'object'))
         assert.deepStrictEqual(saved[k], v, `voice field ${k} saved as data`);
     }
     assert(nodes > 0, 'the voice held browser nodes');
+    const g = s.graph.voices.find(x => x.id === id);
+    assert(g && g.ringSec === 0, 'the ring position is saved in the graph');
     B.ctx._voices._ac = null;
-    console.log(`PASS live AudioContext refused; voice data saved around ${nodes} node field(s)`);
+    console.log(`PASS live AudioContext saved; voice data around ${nodes} node field(s), ring position in the graph`);
   }
 
   // 4. --audio-out byte count.
