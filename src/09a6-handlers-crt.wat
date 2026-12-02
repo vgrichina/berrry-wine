@@ -494,18 +494,17 @@
   ;; strncmp(s1, s2, count) — cdecl. Compare bytes as unsigned characters,
   ;; stopping at the first difference, a shared NUL, or count bytes.
   (func $handle_strncmp (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa1 i32) (local $wa2 i32) (local $i i32)
+    (local $i i32)
     (local $c1 i32) (local $c2 i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (if (i32.eqz (local.get $arg2))
       (then
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
         (return)))
-    (local.set $wa1 (call $g2w (local.get $arg0)))
-    (local.set $wa2 (call $g2w (local.get $arg1)))
     (block $done (loop $compare
-      (local.set $c1 (i32.load8_u (i32.add (local.get $wa1) (local.get $i))))
-      (local.set $c2 (i32.load8_u (i32.add (local.get $wa2) (local.get $i))))
+      ;; Adjacent guest pages may have unrelated physical backing pages.
+      (local.set $c1 (call $gl8 (i32.add (local.get $arg0) (local.get $i))))
+      (local.set $c2 (call $gl8 (i32.add (local.get $arg1) (local.get $i))))
       (if (i32.ne (local.get $c1) (local.get $c2))
         (then
           (i32.store offset=0 (global.get $reg_base) (i32.sub (local.get $c1) (local.get $c2)))
