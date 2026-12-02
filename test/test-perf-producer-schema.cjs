@@ -1,8 +1,8 @@
 'use strict';
 // Authored producer receipts only; no retained-run dependencies or game timing.
-const a=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),p=require('node:path'),c=require('node:crypto');
+const a=require('node:assert/strict'),fs=require('node:fs'),p=require('node:path'),c=require('node:crypto');
 const {projectCapture}=require('../tools/perf-suite.js');
-const dir=fs.mkdtempSync(p.join(os.tmpdir(),'wine-producer-schema-'));
+const dir=fs.mkdtempSync(p.join('/tmp','wine-producer-schema-'));
 const hash=b=>c.createHash('sha256').update(b).digest('hex');
 const save=(name,value)=>{const bytes=Buffer.from(JSON.stringify(value));fs.mkdirSync(p.dirname(p.join(dir,name)),{recursive:true});fs.writeFileSync(p.join(dir,name),bytes);return {path:name,sha256:hash(bytes)};};
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -21,6 +21,36 @@ try {
   const loaded={directory:dir,recipe:{app:'test',replay:segments[0],work},artifacts:{evidence:p.join(dir,'capture.json')}};
   const run=(evidence=e)=>{save('capture.json',evidence);return projectCapture(loaded);};
   setLogs();a.deepEqual(run().expected,expected);a.equal(run().segments.length,6);a.equal(run().presentationDenominator.presentations,300);
+  // Distinct recipe/producer relative spellings and optional producer sizes
+  // must identify the same actual files, including every continuation.
+  const nested=segments.map(s=>{
+    const bytes=fs.readFileSync(p.join(dir,s.path));
+    fs.mkdirSync(p.join(dir,'capture'),{recursive:true});
+    fs.writeFileSync(p.join(dir,'capture',s.path),bytes);
+    return {...s,size:bytes.length};
+  });
+  const oldEvidence=loaded.artifacts.evidence,oldReplay=loaded.recipe.replay;
+  loaded.artifacts.evidence=p.join(dir,'capture','capture.json');
+  loaded.recipe.replay={path:'capture/window.warp',sha256:nested[0].sha256};
+  const nestedRun=(value={...e,segments:nested})=>{save('capture/capture.json',value);return projectCapture(loaded);};
+  a.deepEqual(nestedRun().expected,expected);
+  a.deepEqual(nestedRun().segments,segments.slice(1).map(s=>({...s,path:'capture/'+s.path})));
+  const different=copy(nested);different[0].path='other.warp';
+  fs.copyFileSync(p.join(dir,'capture','window.warp'),p.join(dir,'capture','other.warp'));
+  a.throws(()=>nestedRun({...e,segments:different}),/first segment mismatch/,'identical bytes at a different target are rejected');
+  for(const mutate of [x=>x[0].sha256='0'.repeat(64),x=>x[0].size++,x=>x[0].size=-1,x=>x[1].size++,x=>x[0].extra=true,x=>x[0].path='../window.warp']) {
+    const x=copy(nested);mutate(x);a.throws(()=>nestedRun({...e,segments:x}));
+  }
+  fs.symlinkSync(p.join(dir,'window.warp'),p.join(dir,'capture','escape.warp'));
+  const escaped=copy(nested);escaped[0].path='escape.warp';
+  a.throws(()=>nestedRun({...e,segments:escaped}),/escapes/);
+  for(const mutate of [x=>x.replayWindow=expected,x=>x.replaySegments=[]]) {
+    const x={...copy(e),segments:copy(nested)};mutate(x);a.throws(()=>nestedRun(x),/conflicting producer schemas/);
+  }
+  // Actual bytes, not just mutually agreeing declarations, remain authoritative.
+  fs.appendFileSync(p.join(dir,'capture','window.warp'),'changed');
+  a.throws(()=>nestedRun(),/SHA-256 mismatch/);
+  loaded.artifacts.evidence=oldEvidence;loaded.recipe.replay=oldReplay;
   const canonical={replayWindow:expected,replaySegments:segments.slice(1),logs:[]};
   const redundant={...copy(canonical),expectedFullMemoryHash:copy(expected.hash),expectedCounts:copy(expected.counts)};
   a.deepEqual(run(redundant),run(canonical),'identical redundant assertions preserve canonical projection');

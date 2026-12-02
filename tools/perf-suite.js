@@ -220,10 +220,27 @@ function projectCapture(loaded) {
   if (alternate) {
     check(!Object.hasOwn(e,'replayWindow') && !Object.hasOwn(e,'replaySegments'), 'conflicting producer schemas');
     check(Array.isArray(e.segments) && e.segments.length>0, 'producer segments missing');
-    equal(e.segments[0],r.replay,'producer first segment mismatch');
+    // Producer segment paths are local to capture.json; recipe artifacts and
+    // pinned log paths are local to the recipe/projection directory.
+    const producerBase=path.dirname(artifacts.evidence);
+    const producerFiles=e.segments.map(s=>{
+      check(s && typeof s==='object' && !Array.isArray(s), 'invalid producer segment');
+      check(Object.keys(s).every(k=>['path','sha256','size'].includes(k)), 'unknown producer segment field');
+      const actual=verifyArtifact(producerBase,{path:s.path,sha256:s.sha256});
+      if (Object.hasOwn(s,'size')) check(Number.isSafeInteger(s.size) && s.size>0 &&
+        s.size===fs.statSync(actual).size, 'producer segment size mismatch');
+      return actual;
+    });
+    const recipeReplay=verifyArtifact(base,r.replay);
+    check(producerFiles[0]===recipeReplay && e.segments[0].sha256===r.replay.sha256,
+      'producer first segment mismatch');
     expected={firstMark:r.work.startBatch,lastMark:r.work.endBatch,runCalls:r.work.replayCalls,
       hash:e.expectedFullMemoryHash,counts:e.expectedCounts};
-    segments=e.segments.slice(1);
+    segments=e.segments.slice(1).map((s,i)=>{
+      const relative=r.replay.path+'.s'+(i+1);
+      check(containedFile(base,relative)===producerFiles[i+1], 'noncontiguous replay segment chain');
+      return {path:relative,sha256:s.sha256};
+    });
     const correctness=log('correctness.json'), audit=log('audit.json');
     check(correctness.ok===true && correctness.hashMode==='full' && correctness.hash?.ok===true &&
       correctness.flushed===false && Array.isArray(correctness.settings) && correctness.settings.length===0 &&
@@ -238,7 +255,7 @@ function projectCapture(loaded) {
       audit.marks===expected.lastMark-expected.firstMark+1 && correctness.marks===audit.marks,'producer audit work conflict');
     check(audit.segments?.length===e.segments.length,'producer audit segment count conflict');
     for (const [i,s] of e.segments.entries()) {
-      const actual=verifyArtifact(base,s), receipt=audit.segments[i];
+      const actual=producerFiles[i], receipt=audit.segments[i];
       check(path.basename(receipt.path)===path.basename(s.path) && receipt.sha256===s.sha256 &&
         receipt.bytes===fs.statSync(actual).size,'producer audit segment identity conflict');
     }
