@@ -8760,7 +8760,16 @@ async function main() {
       prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps, control, exports: instance.exports,
     }) === 'stop') break;
     if (crossingCensus) crossingCensus.onBatch(batch);
-    if (replayRecorder) replayRecorder.mark(1, batch);
+    if (replayRecorder) {
+      // Capture denominators at the SAME loop tops as WARP's SNAP/END.
+      // These are original guest clock and presentation events, independent
+      // of the later replay engine's process CPU counters.
+      if (getArg('replay-window', '0:0').split(':').map(Number).includes(batch)) {
+        console.log('[replay-boundary] ' + JSON.stringify({ batch,
+          guestMilliseconds: guestClock.publish(), presentation: presentFramesSnapshot() }));
+      }
+      replayRecorder.mark(1, batch);
+    }
     processDesktop.poll();
     processDesktop.serviceSends(threadManager);
     // drain() is a no-op until a COM runtime exists. The fast path skips the

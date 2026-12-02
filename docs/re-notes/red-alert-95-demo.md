@@ -7,6 +7,62 @@ and the `THIPX16/32.DLL` IPX thunk pair beside it. No installer run needed.
 Registry id `red_alert_95_demo` (localhost-only), manifest written by
 `tools/gen-win98-games-a-d-manifests.js`.
 
+## Accepted-module ore delivery (2026-12-01)
+
+Run `20261201-red-alert-ore-delivery` established ordinary refinery delivery
+in a fresh Normal/Allies mission: **3700 → 4400 credits (+700)** after a
+selected harvester collected ore, returned with five green cargo pips, and
+left the refinery with empty pips. Another 256 batches with no game input
+left cash at 4400. No purchases, sales or new orders occurred during that
+collection/return/unload interval. This is this run's economy consequence;
+the historical mission win below is separate evidence.
+
+The scenario's MCV arrived and deployed by its scripted order, without a
+player deployment click. Fresh full 640×480 images supplied every pointer
+coordinate; use the mapped displayed position, with no y-minus-40 rule.
+
+| Batch | Personally inspected checkpoint |
+|---|---|
+| 2048 / 2304 / 2560 | MCV arriving, traveling south, then deployed Construction Yard; cash 6000 |
+| 2592 | Power Plant tooltip **$300**, sidebar `(532,245)` |
+| 3392 | Power Plant READY, cash **5700** |
+| 3456 / 3488 / 3648 | White footprint preview at `(320,280)`, accepted placement, completed plant and green power meter |
+| 3680 | Ore Refinery tooltip **$2000**, sidebar `(532,342)` |
+| 8064 | Refinery READY, cash **3700** |
+| 8128 / 8160 / 8416 | White preview at `(380,300)`, accepted placement, completed refinery and harvester |
+| 8448 / 8960 | Selected harvester leaving with empty cargo pips, then traveling north; cash 3700 |
+| 9472–10624 | Ore-field collection, progressively filling green cargo pips |
+| 11008 / 11264 | Returning loaded harvester with five green pips; cash 3700 |
+| 11392–11840 | Dock approach and alignment at refinery; cash still 3700 |
+| 12096 | Harvester departed with empty pips; cash **4400** |
+| 12352 | Further 256 no-input batches; cash remains **4400** |
+
+Only accepted `scratch/runs/20261130-directdraw-caps-output/baseline.wasm`
+(SHA-256 `855f046c7a81f7a59fcb2db9a0742c3fda5366f712c0f7db2362512e4ac714f5`,
+published provenance `6a22dc4d449`) ran, with `--no-build`, fixed 512 MiB,
+`--tick-ms-per-batch=33` from launch and batch size 100000. Current source
+diverges; this is not current-build qualification. Absolute Node 24.18.1
+and the owned absolute `launch.cjs` entrypoint were used. All eight manifest
+references passed preflight, with no media acquisition or copies.
+
+The byte-identical expiry-safe Stronghold caller/release dependencies and
+their passing receipts were reused; changed game arguments/plans passed
+production parser/evaluator, real renderer.canvas PNG and schema checks.
+Each request advanced at most 32 batches including independent physical UP;
+one gesture per request. Matching immutable expiry was checked before reply
+read and before ACK. All 426 non-quit requests had ordered equality and ACKs.
+Ordinary game inputs alone produced the delivery; no resource/state writes,
+cheats, seeded saves or external peers were used.
+
+The single native scope closed normally through the control harness after
+the settled checkpoint, in 595.764 seconds including closure. This was
+**harness quit**, not a demonstrated native menu Quit. Actual outer wait,
+runtime, driver, release, supervisor and watcher exited 0; runtime and outer
+supervisor/watcher pipes reached EOF. All recorded PIDs were absent and the
+owned disk TMP was removed. No runtime failure, restart or retry occurred.
+See the run's `REPORT.md`, ordered journals, selected full PNGs and closure
+receipts for evidence and the incomplete actual-load-census limitation.
+
 ## Route to winning Allied mission 1 (frozen control, 33 ms/batch)
 
 Run `20261124-red-alert-win` won this mission. It was played frame by frame,

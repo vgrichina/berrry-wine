@@ -87,7 +87,11 @@ if (!isMainThread) {
         order.push(['consumed']); return 1;
       },
       gpu_gl_call: () => { graphics = true; return 123; },
-    }, sigs);
+    }, sigs, {
+      // serveCalls catches import failures; rethrow so the message handler
+      // rejects the test even when an asynchronous metadata assertion fails.
+      onError: (_name, error) => { throw error; },
+    });
     const w = new Worker(__filename, { workerData: { memory, publication: q.buffer, mode } });
     let regression;
     const timeout = setTimeout(() => {

@@ -36,11 +36,38 @@ class FakeAnalyser extends FakeNode {
   getFloatTimeDomainData(samples) { samples.fill(0); }
 }
 
+class FakeAudioBuffer {
+  constructor(channels, length, sampleRate) {
+    this.numberOfChannels = channels;
+    this.length = length;
+    this.sampleRate = sampleRate;
+    this.duration = length / sampleRate;
+    this.channels = Array.from({ length: channels }, () => new Float32Array(length));
+  }
+  getChannelData(channel) { return this.channels[channel]; }
+}
+
+class FakeBufferSource extends FakeNode {
+  constructor(owner) {
+    super();
+    this.owner = owner;
+    this.playbackRate = new FakeAudioParam(1);
+    this.starts = [];
+    this.stops = [];
+  }
+  start(when = 0, offset = 0) {
+    this.starts.push({ when, offset });
+    this.owner.started.push(this);
+  }
+  stop(when = 0) { this.stops.push(when); }
+}
+
 class FakeAudioContext {
   constructor() {
     this.currentTime = 0;
     this.state = 'running';
     this.destination = new FakeNode();
+    this.started = [];
   }
   createGain() {
     const node = new FakeNode();
@@ -54,6 +81,10 @@ class FakeAudioContext {
   }
   createAnalyser() { return new FakeAnalyser(); }
   createOscillator() { return new FakeOscillator(); }
+  createBuffer(channels, length, sampleRate) {
+    return new FakeAudioBuffer(channels, length, sampleRate);
+  }
+  createBufferSource() { return new FakeBufferSource(this); }
   resume() {}
 }
 
@@ -93,6 +124,23 @@ try {
   const pcm = new Int16Array(memory, 0x1000, 4);
   pcm.set([0, 32767, -32768, 0]);
   h.wave_out_write(waveHandle, 0x1000, pcm.byteLength);
+  // Peaks are marked before decoding, so they cannot prove PCM was scheduled.
+  assert.strictEqual(ac.started.length, 1, 'PCM write should start one buffer source');
+  const source = ac.started[0];
+  assert.strictEqual(source.buffer.numberOfChannels, 2);
+  assert.strictEqual(source.buffer.length, 2, 'four interleaved samples make two stereo frames');
+  assert.strictEqual(source.buffer.sampleRate, 22050);
+  assert.strictEqual(source.buffer.duration, 2 / 22050);
+  assert.deepStrictEqual(Array.from(source.buffer.getChannelData(0)), [0, -1],
+    'scheduled left channel should contain decoded signed PCM');
+  assert.deepStrictEqual(Array.from(source.buffer.getChannelData(1)), [0.999969482421875, 0],
+    'scheduled right channel should contain decoded signed PCM');
+  assert.deepStrictEqual(source.starts, [{ when: ac.currentTime, offset: 0 }]);
+  const waveVoice = ctx._voices._map[waveHandle];
+  assert.strictEqual(source.connections[0], waveVoice.gain, 'scheduled PCM should enter the voice gain');
+  assert.strictEqual(waveVoice.gain.connections[0], waveVoice.pan);
+  assert.strictEqual(waveVoice.pan.connections[0], ac._wineWaveBus,
+    'scheduled PCM should reach the Wave mixer bus');
   const wavePeak = h.audio_mixer_get_peak(1);
   const masterBefore = h.audio_mixer_get_peak(0);
   assert(wavePeak > 8000 && wavePeak < 8300, 'Wave peak should include the Wave bus gain');

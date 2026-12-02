@@ -1,10 +1,43 @@
 # Memory Map — wine-assembly vs Windows 98
 
+## Size, regions, and the addresses that are safe to quote
+
+512 MB WASM linear memory — `(import "host" "memory" (memory 8192 32768 shared))`, and the **region map** runs to `0x20000000` exactly, with nothing above it.
+
+The import's maximum is 32768 pages, but **nothing grows at runtime**: `host.js` creates the memory with `initial === maximum`, so it is a fixed size chosen once at launch. Every app gets 8192 pages (512 MB); an app that has been *measured* to exhaust the 288 MB sparse backing pool may set `bigMemory: true` in `lib/apps.js` to be created larger instead, and everything above `0x20000000` becomes `$VIRTUAL_BACKING_EXT`, the second sparse backing window. **32768 is the last safe maximum**, not an arbitrary one: `$virtual_backing_ext_end` is `(i32.shl (memory.size) 16)`, which reads correctly at 2 GB and 3 GB because every comparison it feeds is unsigned, and wraps to 0 — silently reporting "no extension window" — at exactly 65536 pages. That window is deliberately **not** a region — a region has to fit inside the import's initial memory, and this one only exists on a host that chose the larger size — which is why `region-layout.js` still reports the map ending at `0x20000000`. Code asks `memory.size`, never the declaration, before touching a byte up there. A handful of apps opt in (five on 2026-12-02: kkrieger, the Arcanum demo, Pirates! 2004, Morrowind and the Black & White 2 demo; grep `bigMemory` in `lib/apps.js` for the current list); a device that cannot spare the pages falls back to 512 MB with a warning rather than failing to launch.
+
+So "512 MB" is still the right number for nearly every app, and the ceiling is a per-app launch decision, not something a long-running app drifts into. To check what a browser run actually holds, and whether it is growing, use `tools/memory-series.js` — it reports the wasm size and the JS heap as separate series precisely so guest-arena size is never mistaken for a JS leak.
+
+**Most region bases are the ALLOCATOR's output and are not written down anywhere.** `src/00-regions.wat` declares about 300 regions, nearly all of them `region.declare`, which states a *size* and lets the compiler place it. So a base moves whenever any earlier region changes size or a new one is added, and a hex address copied into a note, a comment or a JS file is wrong at the next edit with nothing to say so — `tools/region-census.js --js-copies` is a hard build gate for exactly that. **Do not read a base out of this file. Run `node tools/region-layout.js`**, which asks the compiler where things actually landed, or read `lib/region-map.generated.js`, the one mirror every host loads.
+
+What *is* durable is the handful of addresses that are an ABI rather than a placement — these are the ones pinned in the declarations and the only ones safe to quote (checked against `region-layout.js` on 2026-12-02):
+
+| Base | Region | Why it cannot move |
+|---|---|---|
+| `0x00012000` | GUEST_BASE (60 MB) | what every `g2w` resolves through |
+| `0x03D12000` | GUEST_HEAP_BASE (~3.9 MB) | derived, `g2w 0x04100000` |
+| `0x07012000` | GUEST_STACK (1 MB) | derived, `g2w 0x07400000` |
+| `0x07112000` | THUNK_BASE (256 KB) | derived, `g2w 0x07500000` |
+| `0x08000000` | VIRTUAL_BACKING_BASE (288 MB) | sparse `VirtualAlloc` backing window |
+| `0x1A000000` | THREAD_CACHE_BASE (~26 MB) | decoded-code cache, carved from the pool's tail to free the direct window |
+| `0x1BC00000` | GUEST_PAGE_TABLE (4 MB) | one packed PTE per 4KB guest page |
+| `0x1C000000` | DIB_BACKING_BASE (63 MB) | backing window |
+| `0x1FF00000` | THREAD_RPC (1 MB) | backing window |
+
+Plus one span, `$DIRECT_WINDOW` `0x0`–`0x08000000`: a transparent named limit, not a region, and the range `$g2w`'s fast path covers. Inside it, four derived `$GUEST_FIXED_POOL_*` holes at `g2w 0x04000000/0x05000000/0x06000000/0x08000000` are guest memory a program may reserve at exactly those addresses (Crusaders of Might and Magic's level files point into them); they are why the thread cache moved out.
+
+The PE loads at its preferred `image_base` (typically `0x400000`). `g2w(guest) = guest - image_base + GUEST_BASE` is now the **direct-window case only** — when that result falls outside `$DIRECT_WINDOW`, `$g2w` tries the DIB range (guest `0x50000000`, backed by DIB_BACKING_BASE) and then the selected sparse translator: the experimental flat page table or the record-walked affine map backed by VIRTUAL_BACKING_BASE. A miss returns the NULL sentinel at `0xF0`; packed-mode misses are authoritative and never fall through to the record walk.
+
+Two things that used to be in this list and are gone: **CACHE_INDEX no longer exists as a region at all**, and the threaded-code cache is `$THREAD_CACHE_BASE`, pinned above the direct window (main's 15 MB plus fifteen worker partitions) — `$THREAD_BASE` survives only as a per-thread cursor global, so the cache size is a partition limit, never a separate region.
+
+Why the map is allocated rather than hand-placed: [watx-region-safety-design.md](watx-region-safety-design.md).
+
 ## WASM Linear Memory Layout (512 MB)
 
 The shared memory is fixed at 8192 WebAssembly pages. This diagram shows the
-current major regions; the memory-map comment and sized globals in
-`src/01-header.wat` are authoritative for the smaller WAT-private tables.
+major regions. Only the pinned bases in the table above are exact; any other
+address in the diagram is illustrative and has probably moved, so ask
+`node tools/region-layout.js`.
 
 ```
 0x20000000 ┌────────────────────────┐  End of shared linear memory
@@ -33,8 +66,9 @@ current major regions; the memory-map comment and sized globals in
 0x07112000 ├────────────────────────┤
            │  Main stack (1MB)      │  Guest ESP starts at 0x07112000
 0x07012000 ├────────────────────────┤
-           │  Thread cache (30MB)   │  8 x 3.75MB decoded-thread arenas
-           ├────────────────────────┤  Allocator-owned base; query region-layout.js
+           │  Allocator-placed WAT  │  uop thread arenas, message queues, GDI
+           │  regions               │  caches, ... (the thread cache moved to
+           ├────────────────────────┤  0x1A000000); query region-layout.js
            │  Heap (1MB initial)    │  Reusing HeapAlloc/malloc arena
 0x03D12000 ├────────────────────────┤
            │  Guest address space   │  PE sections and large image data

@@ -103,13 +103,19 @@ function unshare(bytes) {
 function prep() {
   const src = path.resolve(arg('wasm', path.join(ROOT, 'build', 'wine-assembly.wasm')));
   const base = src.replace(/\.wasm$/, '');
-  const g = gexport(fs.readFileSync(src));
+  // Snapshot sessions add a run-depth wrapper BEFORE exporting globals. A
+  // plain gexport module is not that twin and cannot identify its WARP log.
+  const snapshot = flag('snapshot');
+  const g = snapshot
+    ? { bytes: require('../lib/snapshot/wasm-state.js').prepareModuleBytes(fs.readFileSync(src)) }
+    : gexport(fs.readFileSync(src));
+  const output = snapshot ? `${base}.snapshot` : `${base}.gexp`;
   new WebAssembly.Module(g.bytes);
-  fs.writeFileSync(`${base}.gexp.wasm`, g.bytes);
+  fs.writeFileSync(`${output}.wasm`, g.bytes);
   const u = unshare(g.bytes);
   new WebAssembly.Module(u);
-  fs.writeFileSync(`${base}.gexp.unshared.wasm`, u);
-  console.log(`prep: ${base}.gexp.wasm (+${g.added} global exports), ${base}.gexp.unshared.wasm`);
+  fs.writeFileSync(`${output}.unshared.wasm`, u);
+  console.log(`prep: ${output}.wasm, ${output}.unshared.wasm`);
 }
 
 // ---- C generation for wasm2c -------------------------------------------------
@@ -369,14 +375,34 @@ function replayOpts() {
   return { set, flush: flag('flush'), hash: arg('hash', 'full'), crossBuild: flag('cross-build'), trailLen: +arg('trail', '16'), loose };
 }
 // cpurun (tools/wat-microbench/cpurun.c): process CPU of a shell or C replay
+let cpuExecutable;
 function cpurunPath() {
-  const exe = path.join(os.tmpdir(), 'warp-cpurun');
-  if (!fs.existsSync(exe)) execFileSync('cc', ['-O2', '-o', exe, path.join(HERE, '..', 'wat-microbench', 'cpurun.c')]);
-  return exe;
+  if (cpuExecutable) return cpuExecutable;
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'warp-cpurun-'));
+  process.once('exit', () => fs.rmSync(directory, { recursive: true, force: true }));
+  const exe = path.join(directory, 'cpurun');
+  execFileSync('cc', ['-O2', '-o', exe, path.join(HERE, '..', 'wat-microbench', 'cpurun.c')]);
+  cpuExecutable = exe;
+  return cpuExecutable;
 }
 function cpuOf(stderr) {
-  const m = /CPURUN (\d+) (\d+) (-?\d+)/.exec(stderr || '');
-  return m ? { procUserMs: +m[1] / 1000, procSysMs: +m[2] / 1000 } : {};
+  const lines = (stderr || '').split(/\r?\n/).filter(s => s.startsWith('CPURUN'));
+  const m = lines.length === 1 && /^CPURUN (\d+) (\d+) (\d+)$/.exec(lines[0]);
+  if (!m || ![m[1], m[2], m[3]].every(n => Number.isSafeInteger(Number(n))) || Number(m[3]) !== 0)
+    throw new Error('missing, ambiguous or unsuccessful nested CPURUN receipt');
+  return { procUserMs: +m[1] / 1000, procSysMs: +m[2] / 1000 };
+}
+
+function shellResult(r, engine) {
+  // A shell may print a valid WARP-RESULT and then fail. Neither that line
+  // nor the outer Node exit alone establishes successful engine termination.
+  if (r.error || r.status !== 0 || r.signal !== null)
+    throw new Error(`${engine} replay failed (exit ${r.status}, signal ${r.signal}): ${r.error?.message || ''}\nstdout:\n${r.stdout || ''}\nstderr:\n${r.stderr || ''}`);
+  const cpu = cpuOf(r.stderr);
+  const lines = (r.stdout || '').split(/\r?\n/).filter(l => l.startsWith('WARP-RESULT '));
+  if (lines.length !== 1) throw new Error(`${engine}: expected exactly one WARP-RESULT`);
+  return { ...JSON.parse(lines[0].slice('WARP-RESULT '.length)), ...cpu,
+    engineTermination: { source: 'wait4-child-receipt', status: 'verified', exitCode: 0, signal: null } };
 }
 
 function runEngine(engine, wasmPath, logPath, extra) {
@@ -429,7 +455,7 @@ function runEngine(engine, wasmPath, logPath, extra) {
       if (ro.crossBuild) { logWasmFor(fs.readFileSync(wasmPath)); cargs.push('--cross-build'); }
     }
     const r = spawnSync(cpurunPath(), cargs, { encoding: 'utf8', maxBuffer: 1 << 26 });
-    if (r.status !== 0) throw new Error(`wasm2c replay exit ${r.status}: ${r.stderr.slice(-2000)}`);
+    if (r.error || r.status !== 0 || r.signal !== null) throw new Error(`wasm2c replay exit ${r.status}: ${r.stderr.slice(-2000)}`);
     return { ...JSON.parse(r.stdout.trim().split('\n').pop()), ...cpuOf(r.stderr) };
   }
   logWasmFor(fs.readFileSync(wasmPath)); // refuses a --log-wasm that is not the twin
@@ -439,11 +465,14 @@ function runEngine(engine, wasmPath, logPath, extra) {
   const args = [...extra];
   if (engine === 'jsc') args.push('--useWebAssemblyTailCalls=true');
   if (engine === 'd8') args.push('--experimental-wasm-return-call');
-  const r = spawnSync(cpurunPath(), [shell, ...args, tmp], { encoding: 'utf8', maxBuffer: 1 << 26 });
-  fs.unlinkSync(tmp);
-  const line = (r.stdout || '').split('\n').find(l => l.startsWith('WARP-RESULT '));
-  if (!line) throw new Error(`${engine} replay failed (exit ${r.status}): ${(r.stdout || '').slice(-1500)}\n${(r.stderr || '').slice(-1500)}`);
-  return { ...JSON.parse(line.slice('WARP-RESULT '.length)), ...cpuOf(r.stderr) };
+  let r;
+  try { r = spawnSync(cpurunPath(), [shell, ...args, tmp], { encoding: 'utf8', maxBuffer: 1 << 26 }); }
+  finally { fs.unlinkSync(tmp); }
+  const receipt = arg('process-receipt', null);
+  if (receipt) fs.writeFileSync(receipt, JSON.stringify({ engine, executable: shell,
+    status: r.status, signal: r.signal, error: r.error?.message || null,
+    stdout: r.stdout, stderr: r.stderr }, null, 2) + '\n');
+  return shellResult(r, engine);
 }
 
 // A one-file log too big for the engine's whole-file read (d8 16's
@@ -475,6 +504,9 @@ function replayCommand() {
   const engine = arg('engine', 'node');
   const extra = (arg('engine-args', '') || '').split(' ').filter(Boolean);
   const reps = +arg('reps', '1');
+  if (!Number.isSafeInteger(reps) || reps < 1) throw new Error('--reps must be a positive integer');
+  if (arg('process-receipt', null) && reps !== 1)
+    throw new Error('--process-receipt requires --reps=1; retain each process separately');
   if (!logPath) { console.error('replay: --log=FILE required'); process.exit(2); }
   checkReadable(engine, logPath);
   for (let i = 0; i < reps; i++) {
@@ -484,6 +516,7 @@ function replayCommand() {
   }
 }
 
+function main() {
 if (cmd === 'prep') prep();
 else if (cmd === 'gen-c') genCCommand();
 else if (cmd === 'replay') replayCommand();
@@ -492,3 +525,6 @@ else {
   console.error('usage: wasm-replay.js prep|gen-c|replay|split  (see the header of this file)');
   process.exit(2);
 }
+}
+module.exports = { unshare, shellResult, cpuOf, checkSameShape };
+if (require.main === module) main();

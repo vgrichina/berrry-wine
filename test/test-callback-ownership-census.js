@@ -205,7 +205,7 @@ const hostReviewMutations = [
   ['lib/renderer-input.js',
     'P.handleKeyDown = function(vkCode, keyInfo) {\n    if (this._exited) return;\n    this._restoreKeyboardInputOwner();',
     'P.handleKeyDown = function(vkCode, keyInfo) {\n    if (this._exited) return;\n    void this;'],
-  ['lib/renderer-input.js', 'this._modifierPhysicalMap !== this._physicalKeys', 'false'],
+  ['lib/renderer-input.js', 'if (this._modifierPhysicalMap !== this._physicalKeys) {', 'if (false) {'],
 ];
 for (const [file, before, after] of hostReviewMutations) {
   const original = fs.readFileSync(path.join(root, file), 'utf8');

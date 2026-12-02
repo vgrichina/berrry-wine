@@ -5,6 +5,8 @@
 const assert = require('assert');
 const { createHostImports } = require('../lib/host-imports');
 const { Win98Renderer } = require('../lib/renderer');
+const { Manager } = require('../lib/render-worker');
+const G = require('../lib/gpu-stream.generated');
 // A small drawable mock keeps this accounting test independent of native
 // rendering and PNG dependencies. Production owns every canonical operation.
 class TestCanvas {
@@ -21,7 +23,7 @@ class TestCanvas {
 }
 const createCanvas = (w, h) => new TestCanvas(w, h);
 
-const memory = new ArrayBuffer(128 * 1024 * 1024);
+const memory = new SharedArrayBuffer(128 * 1024 * 1024);
 const frames = [];
 const oldPerf = globalThis.WinePerf;
 const oldCanvas = globalThis.OffscreenCanvas;
@@ -62,10 +64,30 @@ globalThis.WinePerf = { guestFrame: () => frames.push('frame') };
   assert.strictEqual(frames.length, 2,
     'surface-cache flushes stay suppressed after DirectDraw presentation starts');
 
-  // Exercise the real GL worker-frame listener and canonical renderer merge.
+  // Exercise the GL-GPS Bridge through the production Manager frame transport
+  // and canonical renderer merge. No physical Worker is needed.
   // Only the transport and drawable are headless; neither presentation
   // callback nor the canonical write/flush path is replaced with a counter.
-  let listener, seq = 0, canonical;
+  let endpoint, seq = 0, canonical;
+  const handlers = new Map();
+  const emit = message => handlers.get('message')(message);
+  const manager = new Manager({ workerFactory: () => ({
+    on(type, callback) { handlers.set(type, callback); },
+    postMessage(message) {
+      if (message.t === 'render-open') emit({ t: 'render-event', endpointId: message.endpointId,
+        message: { t: 'ready' } });
+      if (message.t === 'render-message') {
+        emit({ t: 'render-event', endpointId: message.endpointId,
+          message: { t: 'render-response', requestId: message.message.requestId,
+            value: { result: 1, stats: {} } } });
+        emit({ t: 'render-done', transportId: message.transportId });
+      }
+      if (message.t === 'render-close') emit({ t: 'render-closed', endpointId: message.endpointId });
+      if (message.t === 'render-stop') emit({ t: 'render-stopped', heapHead: 0 });
+    },
+    terminate: async () => {},
+  }) });
+  emit({ t: 'render-ready' });
   const kinds = [], startup = [];
   const renderer = {
     windows: { 7: { hwnd: 7 }, 8: { hwnd: 8 } },
@@ -79,12 +101,7 @@ globalThis.WinePerf = { guestFrame: () => frames.push('frame') };
     sharedRenderWorkerEnabled: true,
     onGuestFrame: frame => kinds.push(frame.kind),
     startupClockEvent: event => startup.push(event),
-    createRenderEndpoint: () => ({
-      ready: Promise.resolve(),
-      addEventListener: (type, callback) => { listener = callback; },
-      request: async () => ({ value: 1, contexts: 1 }),
-      terminate: async () => {},
-    }),
+    createRenderEndpoint: async options => (endpoint = manager.createEndpoint(options)),
   };
   const gl = createHostImports(context);
   for (const id of [7, 8]) {
@@ -92,10 +109,18 @@ globalThis.WinePerf = { guestFrame: () => frames.push('frame') };
       0x3000 + id * 64, 16, 1, 0, 0, 0), 1);
   }
   canonical = gl.gdi.surfacePresentations.get(7);
-  await gl.host.gpu_gl_batch({ memoryOffset: 0, bytes: 0 });
-  const present = () => listener({ data: { t: 'frame', frame: {
-    hwnd: 7, width: 4, height: 4, pixels: new Uint8Array(64),
-  } } });
+  const ring = 256;
+  const apiOffset = G.LAYOUTS.GpsRing.fields.find(field => field.name === 'api').offset;
+  new DataView(memory).setUint32(ring + apiOffset, G.CONST.API_GL, true);
+  await gl.host.gpu_stream_kick(ring, G.CONST.KICK_SYNC);
+  assert.strictEqual(endpoint.options.api, 'gl-gps');
+  const present = () => {
+    emit({ t: 'render-event', endpointId: endpoint.id, message: { t: 'frame', frame: {
+      hwnd: 7, width: 4, height: 4, pixels: new Uint8Array(64),
+    } } });
+    // GL-GPS leaves the layer on the GPU until a canonical readback is needed.
+    assert.strictEqual(renderer.mergeGpuLayerIntoBackCanvas(7), true);
+  };
   const flush = id => assert.strictEqual(gl.gdi.flushSurfacePresentation(id), 1);
   const upload = id => assert.strictEqual(gl.host.gdi_surface_upload(id, 0, 0, 4, 4), 1);
   const before = frames.length;
@@ -126,7 +151,8 @@ globalThis.WinePerf = { guestFrame: () => frames.push('frame') };
   assert.strictEqual(kinds.length, count + 2, 'successful retry retains exactly one pending GDI frame');
   assert.strictEqual(kinds.at(-1), 'gdi');
   assert.deepStrictEqual(startup.slice(64), kinds.slice(64).map(kind => 'firstPresent:' + kind));
-  await context.closeGLRender();
+  await context.getGlGpsBridge().close();
+  await manager.stop();
   console.log('PASS perf HUD counts GL and DirectDraw presents without canonical-readback duplicates');
 } finally {
   globalThis.WinePerf = oldPerf;

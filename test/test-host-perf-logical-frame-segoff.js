@@ -11,10 +11,13 @@ const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { createRequire } = require('module');
 
 const ROOT = path.join(__dirname, '..');
-const context = { console, setTimeout, URLSearchParams, Uint8Array };
-vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'host.js'), 'utf8')
+const hostPath = path.join(ROOT, 'host.js');
+const context = { console, setTimeout, URLSearchParams, Uint8Array,
+  require: createRequire(hostPath) };
+vm.runInNewContext(fs.readFileSync(hostPath, 'utf8')
   + '\n;globalThis.WineAssembly = WineAssembly;', context);
 const P = context.WineAssembly.prototype;
 

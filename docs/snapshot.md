@@ -1,5 +1,53 @@
 # Snapshots: save, load, verify
 
+## Current shared checkout integration (2026-12-02)
+
+This document was recovered from upstream `536063c4c7763a527f94efee03efd1102995e6ce`.
+The current CLI now wires these flags to the snapshot session and WARP
+recorder. Host parts, clocks, input queues, storage, cooperative threads,
+Worker state and GPU journals are restored over boot. Recovery was applied
+incrementally, preserving the shared checkout's existing host changes.
+
+Snapshot compression is optional. Hosts without native Node zstd support
+(including Node 20) write the container's existing raw codec, which all hosts
+can read. Reading a zstd-compressed snapshot requires a Node version with
+native zstd support; an older host reports that requirement explicitly.
+
+The isolated replay helpers are available. For a genuine existing WARP,
+use its exact recorded module (including the snapshot run-depth wrapper):
+
+```sh
+flock /tmp/wine-goal12-emulator.lock node tools/wasm-replay.js replay \
+  --log=/absolute/window.warp --wasm=/absolute/recorded.snapshot.wasm \
+  --engine=d8 --process-receipt=/absolute/d8-process.json
+```
+
+Set `WARP_D8` or `WARP_SM` to the actual shell executable; `--engine=sm`
+selects SpiderMonkey. Bound the command with the normal supervisor/watchdog.
+`--process-receipt` retains the raw child stdout/stderr, status and signal,
+including CPURUN's whole-process user+system counters. The replay fails if
+the nested process fails, is signaled, or lacks an unambiguous successful
+CPU receipt. This output is an observation, not a perf-suite game receipt:
+original guest time, presented frames, capture provenance and engine metadata
+still require their original evidence and the existing receipt assembly.
+Use the engine binary directly for an engine-process measurement. A shell
+wrapper that starts a descendant cannot establish the suite's `descendants:
+none` scope. The counters include compilation, restoration, tier-up and final
+verification; replay `pureMs`/`windowMs` are not replacements for them.
+
+`node tools/wasm-replay.js prep --snapshot --wasm=/absolute/base.wasm`
+creates the actual snapshot twin, `base.snapshot.wasm`, and its unshared twin.
+Ordinary `prep` creates a different `base.gexp.wasm`; it must never be
+substituted for the snapshot twin when replaying a snapshot-derived WARP.
+Prefer the retained exact module over regenerating it.
+
+The recorder prints `[replay-boundary]` JSON at its exact SNAP/END loop tops.
+Subtract the original `guestMilliseconds` and presentation `frameEnds` counters
+there to obtain the window's denominators. These guest observations are
+separate from the replay engine's whole-process user+system CPU counters.
+The full locked build and focused snapshot tests are required when changing
+this integration; compiling a module alone does not establish a passing build.
+
 Full-state snapshot and restore of a CLI (`test/run.js`) process. You save
 at the top of batch N and load later to continue from N. The continuation
 is identical to the run that never stopped, and VERIFY proves this for every

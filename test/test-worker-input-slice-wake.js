@@ -12,10 +12,10 @@ const path = require('path');
 const vm = require('vm');
 const RPC = require('../lib/guest-rpc');
 const { installInputHandlers } = require('../lib/renderer-input');
-const { bootRenderHarness } = require('./render-helper');
 const { createRequire } = require('module');
 const { createHostImports } = require('../lib/host-imports');
 const { inputEventHwnd } = require('../lib/host-window');
+const jsOnly = process.argv.includes('--js-only');
 
 // Await named protocol events, never a number of event-loop turns. The timer
 // below only diagnoses a missing event; it cannot advance a passing test.
@@ -28,13 +28,15 @@ function mailbox() {
   };
 }
 
-const hostSource = fs.readFileSync(path.join(__dirname, '..', 'host.js'), 'utf8');
+const hostPath = path.join(__dirname, '..', 'host.js');
+const hostSource = fs.readFileSync(hostPath, 'utf8');
 function driveHost(memory, configured = 100000) {
   const pumps = mailbox(), slices = mailbox(), schedules = mailbox();
   const tasks = [], timers = new Map(), frames = new Map();
   const calls = [], publications = [], displays = [], stepRuns = [];
   let seq = 0, active = 0, ticks = 0, completions = 0;
   const context = { URLSearchParams, console, createHostImports, inputEventHwnd,
+    require: createRequire(hostPath),
     performance: { now: () => 100 },
     setTimeout(fn, ms) { const id = ++seq; timers.set(id, { fn, ms }); return id; },
     clearTimeout(id) { timers.delete(id); },
@@ -176,33 +178,43 @@ const watchdog = setTimeout(() => { console.error('FAIL missing protocol event')
   assert.deepStrictEqual(published[published.length - 1], { depth: 2, wake: false },
     'dequeue republishes depth without creating another wake pulse');
 
-  const { exports: e, memory } = await bootRenderHarness({ fonts: 'none' });
-  const code = 0x00030000;
-  e.guest_write8(code, 0xeb); // jmp $-2: one stable block per dispatch
-  e.guest_write8(code + 1, 0xfe);
-  e.set_eip(code);
+  let memory;
+  if (jsOnly) {
+    // Keep every host-loop assertion below, without loading the compiled harness.
+    memory = publishedMemory;
+    console.log('SKIP compiled guest input-wake assertions (--js-only)');
+  } else {
+    const { bootRenderHarness } = require('./render-helper');
+    const { exports: e, memory: guestMemory } = await bootRenderHarness({ fonts: 'none' });
+    memory = guestMemory;
+    const code = 0x00030000;
+    e.guest_write8(code, 0xeb); // jmp $-2: one stable block per dispatch
+    e.guest_write8(code + 1, 0xfe);
+    e.set_eip(code);
+    const rpc = new Int32Array(memory.buffer, RPC.RPC_BASE, RPC.CTRL_INTS);
+
+    e.set_current_thread_id(2);
+    Atomics.store(rpc, RPC.SLOT.INPUT_WAKE, 1);
+    e.run(5);
+    assert.strictEqual(e.get_last_run_blocks(), 5,
+      'a guest-created thread keeps its slice budget');
+    assert.strictEqual(Atomics.load(rpc, RPC.SLOT.INPUT_WAKE), 1,
+      'a guest-created thread cannot consume slot 0 input wake');
+
+    e.set_current_thread_id(1);
+    e.run(100000);
+    assert.strictEqual(e.get_last_run_blocks(), 0,
+      'guest main returns before starting another block after the wake');
+    assert.strictEqual(e.get_last_run_halt(), 3,
+      'input wake reports an ordinary cooperative boundary');
+    assert.strictEqual(Atomics.load(rpc, RPC.SLOT.INPUT_WAKE), 0,
+      'input wake is consumed once so the next slice runs normally');
+
+    e.run(5);
+    assert.strictEqual(e.get_last_run_blocks(), 5,
+      'the slice after the one-shot wake receives its normal budget');
+  }
   const rpc = new Int32Array(memory.buffer, RPC.RPC_BASE, RPC.CTRL_INTS);
-
-  e.set_current_thread_id(2);
-  Atomics.store(rpc, RPC.SLOT.INPUT_WAKE, 1);
-  e.run(5);
-  assert.strictEqual(e.get_last_run_blocks(), 5,
-    'a guest-created thread keeps its slice budget');
-  assert.strictEqual(Atomics.load(rpc, RPC.SLOT.INPUT_WAKE), 1,
-    'a guest-created thread cannot consume slot 0 input wake');
-
-  e.set_current_thread_id(1);
-  e.run(100000);
-  assert.strictEqual(e.get_last_run_blocks(), 0,
-    'guest main returns before starting another block after the wake');
-  assert.strictEqual(e.get_last_run_halt(), 3,
-    'input wake reports an ordinary cooperative boundary');
-  assert.strictEqual(Atomics.load(rpc, RPC.SLOT.INPUT_WAKE), 0,
-    'input wake is consumed once so the next slice runs normally');
-
-  e.run(5);
-  assert.strictEqual(e.get_last_run_blocks(), 5,
-    'the slice after the one-shot wake receives its normal budget');
 
   // Ending the slice that was already running is only half the latency fix.
   // The following slice dequeues and paints the key; if it receives the normal
@@ -399,7 +411,9 @@ const watchdog = setTimeout(() => { console.error('FAIL missing protocol event')
   await unowned.schedules.next();
   await unowned.stopAtPump();
 
-  console.log('PASS Worker keyboard input creates complete-block and short presentation boundaries');
+  console.log(jsOnly
+    ? 'PASS JS-only input publication and host-loop assertions (compiled guest assertions skipped)'
+    : 'PASS Worker keyboard input creates complete-block and short presentation boundaries');
 })().then(() => clearTimeout(watchdog)).catch(error => {
   console.error(error && error.stack || error);
   process.exit(1);

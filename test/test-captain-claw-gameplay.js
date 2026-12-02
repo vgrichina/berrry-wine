@@ -70,7 +70,9 @@ async function main() {
     await send({ action: 'ping' });
     await step(500);
     await send('click:320:233'); // Single Player
-    await step(500);
+    // At total batch 1000 the current route is still on the La Roca load
+    // screen. Batch 1500 has the level; start movement after that boundary.
+    await step(1000);
     await send(`png:${beforePath}`);
     await send('di-keydown:39');
     await step(180);
