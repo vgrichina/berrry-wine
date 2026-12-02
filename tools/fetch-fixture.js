@@ -69,6 +69,21 @@ const HEROES3 = {
     'setup.ins', '_user1.hdr', 'SETUP.INI', 'setup.lid', 'data1.cab', '_Setup.dll',
     '_sys1.cab', '_ISDel.exe', '_user1.cab', 'data1.hdr', 'layout.bin', 'os.dat'],
 };
+// Original source SHA-1 and historical local observations are separate records.
+// Seal the historical record itself; do not promote today's surviving bytes to
+// provenance or quietly accept an edited pinset. This is manual recovery only.
+const DIABLO2 = {
+  destination: 'test/binaries/candidates/diablo-2-demo-installer',
+  sourcePage: 'https://archive.org/details/DiabloIiDemo',
+  url: 'https://archive.org/download/DiabloIiDemo/DiabloIIDemo.exe',
+  sha1: 'f7aa7f76b9f4c7584d4980cb32a7de97394a3f05',
+  record: 'docs/re-notes/diablo2-fixtures-20261019.json',
+  recordSHA256: 'd477deb786be87aa1c051d78778ed37c6c8c2ed8c9fae6aa168fac5eb9bbbd4a',
+  dlls: ['d2cmp.dll', 'd2lang.dll', 'd2net.dll', 'd2sound.dll', 'd2win.dll',
+    'd2gfx.dll', 'd2ddraw.dll', 'binkw32.dll', 'smackw32.dll', 'ijl11.dll', 'storm.dll', 'fog.dll'],
+  files: ['d2.lng', 'd2direct3d.dll', 'd2gdi.dll', 'd2glide.dll', 'd2char.mpq',
+    'd2data.mpq', 'd2music.mpq', 'd2sfx.mpq', 'd2speech.mpq', 'patch_d2.mpq', 'd2readme.htm', 'license.txt'],
+};
 
 function fail(message) { throw new Error(message); }
 function safeRelative(value) {
@@ -111,6 +126,8 @@ function loadInputs(root = ROOT) {
     originalSources: fs.readFileSync(path.join(root, 'sources.md'), 'utf8'),
     lf2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/little-fighter-2.md'), 'utf8'),
     heroes3Notes: fs.readFileSync(path.join(root, 'docs/re-notes/heroes3-demo.md'), 'utf8'),
+    diablo2Record: fs.readFileSync(path.join(root, DIABLO2.record), 'utf8'),
+    diablo2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/diablo2-demo.md'), 'utf8'),
   };
 }
 function pinnedLocal(root, relative, pin, algorithm) {
@@ -306,6 +323,78 @@ function heroes3Plan(inputs, candidate, result) {
   result.reason = 'Original acquisition and installation are recorded; missing-after-loss is distinct from never-acquired. Only the outer wrapper has a recorded SHA-1. Setup and installed payloads lack complete SHA-256 provenance, and InstallShield extraction is unsupported. Use recovery.steps; presence alone never verifies readiness.';
   return result;
 }
+function diablo2Plan(inputs, candidate, result) {
+  const { root, apps, sources, diablo2Record = '', diablo2Notes = '' } = inputs;
+  const base = DIABLO2.destination, installed = base + '/installed-extracted';
+  const game = apps.diablo2_demo, setup = apps.diablo2_demo_installer;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const pkg = candidate?.packages?.[0];
+  // Exact dependency sets include dynamically loaded renderers as files and
+  // every preloaded native DLL. Optional on-disk metadata is not a dependency.
+  const record = digest(diablo2Record, 'sha256') === DIABLO2.recordSHA256 ? JSON.parse(diablo2Record) : null;
+  if (candidate?.id !== 'diablo-2-demo-installer' || candidate.kind !== 'installer' ||
+      candidate.version !== '2000 Barbarian demo' || candidate.sourcePage !== DIABLO2.sourcePage ||
+      (candidate.fixture || candidate.id) !== 'diablo-2-demo-installer' ||
+      !same(candidate.executables, ['DiabloIIDemo.exe']) || candidate.packages?.length !== 1 ||
+      pkg.url !== DIABLO2.url || pkg.sha1 !== DIABLO2.sha1 || pkg.type !== 'file' ||
+      pkg.destination !== 'DiabloIIDemo.exe' ||
+      Object.keys(pkg).some(k => !['url', 'sha1', 'type', 'destination'].includes(k)) ||
+      candidate.browser || candidate.postExtract?.length || candidate.files?.length ||
+      Object.keys(candidate.cli || {}).some(k => !['maxBatches', 'batchSize'].includes(k)) ||
+      inputs.manifest.assetRoot !== 'test/binaries/candidates' ||
+      game?.exe !== installed + '/diablo ii.exe' || !game.requiredFiles || game.localFileManifest ||
+      !same(game.dlls, DIABLO2.dlls.map(n => installed + '/' + n)) ||
+      !same(game.files, DIABLO2.files.map(n => ({ url: installed + '/' + n,
+        size: record?.files.find(p => p.path === 'installed-extracted/' + n)?.bytes }))) ||
+      setup?.exe !== base + '/DiabloIIDemo.exe' || setup.dlls?.length || setup.files?.length || setup.localFileManifest ||
+      !sources.includes('test/candidate-corpus/manifest.json') ||
+      !diablo2Notes.includes('89352716523e474514553e2092a1ae9349c5c7ff9e79c7861dd65fe19be88b61') ||
+      !diablo2Notes.includes('installer-produced payload') ||
+      !record) {
+    result.status = 'missing-provenance'; result.local.complete = false;
+    result.reason = 'Diablo II manual recovery requires its unchanged historical identity record, original source and exact registered EXE/MPQ/native DLL dependencies.';
+    return result;
+  }
+  const packagePin = record.files.find(p => p.path === 'DiabloIIDemo.exe');
+  const packagePath = base + '/DiabloIIDemo.exe';
+  const pin = { size: packagePin.bytes, sha256: packagePin.sha256, sha1: DIABLO2.sha1 };
+  const states = ['sha1', 'sha256'].map(a => pinnedLocal(root, packagePath, pin, a));
+  const packageState = states.every(s => s === 'verified') ? 'verified' : states.every(s => s === 'absent') ? 'absent' : 'invalid';
+  const files = record.files.filter(p => p.path.startsWith('installed-extracted/')).map(p => ({
+    destination: base + '/' + p.path, size: p.bytes, sha256: p.sha256,
+    localState: pinnedLocal(root, base + '/' + p.path, { size: p.bytes, sha256: p.sha256 }, 'sha256'),
+  }));
+  const complete = files.every(p => p.localState === 'verified');
+  result.recovery = {
+    kind: 'manual-original-installation', automaticExtraction: false,
+    extraction: 'unsupported-original-launcher-installshield-chain',
+    historicalAcquisition: 'original-package-and-installer-produced-payload-recorded',
+    availability: packageState === 'absent' ? 'missing-after-loss' : packageState === 'invalid' ? 'invalid-local-original' : 'verified-local-original-package',
+    records: ['test/candidate-corpus/manifest.json', DIABLO2.record, 'docs/re-notes/diablo2-demo.md', 'lib/apps.js'],
+    package: { destination: packagePath, url: DIABLO2.url, size: pin.size, sha1: pin.sha1, sha256: pin.sha256,
+      sourceRecordPin: 'candidate-package-sha1', sha256Provenance: 'historical-local-observation', localState: packageState },
+    installed: { files, completePayloadPins: true, identitiesVerified: complete, gameplayReady: false,
+      pinProvenance: 'historical-local-observations-20261019-not-publisher-authentication',
+      recordSHA256: DIABLO2.recordSHA256, sourceCommit: record.sourceCommit,
+      availability: complete ? 'verified-historical-identities' : stat(noLinks(root, installed)) ? 'partial-or-invalid-local' : 'missing-after-loss' },
+    optionalMetadataRequired: false,
+    steps: [
+      'Preserve every partial laptop sync. Prefer syncing the unchanged retained original installed files to all 25 exact installed.files destinations, including every EXE, MPQ and native DLL. Verify every historical size/SHA-256; do not omit preloaded DLLs or alternate renderers. No local metadata manifest is registered or required.',
+      'If installed files are unavailable, recover the original DiabloIIDemo.exe from a retained copy or the listed URL to package.destination. Verify source-recorded SHA-1 plus historical size/SHA-256 separately. These local October observations are not publisher signatures or newly established source pins; package verification alone cannot verify installed payloads.',
+      'Manual original installation: follow test/test-diablo2-demo-installer.js and docs/re-notes/diablo2-demo.md. In Wine Assembly open Diablo II Shareware Setup, choose Install, follow the real InstallShield controls with the default path, and allow the 127 MiB copy. The recorded outer window remained on Adding shortcuts to the start menu..; export the VFS and verify the complete installed payload rather than treating that window as proof of completion. This tool never downloads, executes or extracts this launcher/InstallShield chain; supported ZIP extraction is unavailable.',
+      'Sync only the unchanged original installed payload into installed-extracted/ at the listed destinations, preserving existing sync files. Recheck node tools/fetch-fixture.js diablo2_demo --plan; use diablo2_demo_installer --plan for the separate package identity. A missing recovery installer does not invalidate a fully matching installed set. Missing-after-loss is not never-acquired. Restored gameplay requires a separate ordinary emulator run and remains unverified here; no repack, replacement DLL or guest patch is accepted.',
+    ],
+  };
+  const selected = result.appId === 'diablo2_demo_installer'
+    ? [{ destination: packagePath, localState: packageState }] : files;
+  result.local = { complete: selected.every(p => p.localState === 'verified'),
+    verification: result.appId === 'diablo2_demo_installer' ? 'source-sha1-and-historical-package-size-sha256' : 'all-25-historical-installed-size-sha256-identities',
+    missingManifest: false, missing: selected.filter(p => p.localState === 'absent').map(p => p.destination),
+    invalid: selected.filter(p => p.localState === 'invalid').map(p => p.destination) };
+  result.status = result.local.complete ? 'local-complete' : stat(noLinks(root, base)) ? 'local-partial-sync' : 'unsupported';
+  result.reason = 'Original acquisition is recorded. Source package SHA-1, historical installed identities and current bytes are distinct; manual recovery only, no supported ZIP extraction. Matching identities do not establish restored gameplay.';
+  return result;
+}
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
   const app = apps[appId];
@@ -340,6 +429,7 @@ function plan(appId, inputs) {
     reason: null, recipe: null,
   };
   if (appId === 'captain_claw_demo') return clawPlan(inputs, candidate, result);
+  if (['diablo2_demo', 'diablo2_demo_installer'].includes(appId)) return diablo2Plan(inputs, candidate, result);
   if (['heroes3_demo', 'heroes3_demo_installer'].includes(appId)) return heroes3Plan(inputs, candidate, result);
   if (['little_fighter_2', 'little_fighter_2_installer'].includes(appId)) return lf2Plan(inputs, candidate, result);
   if (result.local.complete) { result.status = 'local-complete'; return result; }
@@ -519,7 +609,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
-    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. Other recorded packages report precise unsupported/missing provenance.');
+    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. Other recorded packages report precise unsupported/missing provenance.');
     return;
   }
   if (!argv[0] || argv[0].startsWith('-') || argv.length > 2 || (argv[1] && !['--plan', '--status'].includes(argv[1]))) fail('usage: node tools/fetch-fixture.js <appId> [--plan|--status]');

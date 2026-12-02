@@ -62,6 +62,117 @@ function target(inputs, suffix = '') { return path.join(inputs.root, 'test/binar
 async function check(name, run) { await run(); passed++; console.log(`PASS ${name}`); }
 const never = async () => { throw new Error('unexpected network request'); };
 async function main() {
+  const d2Root = 'test/binaries/candidates/diablo-2-demo-installer';
+  const d2Record = fs.readFileSync(path.join(__dirname, '../docs/re-notes/diablo2-fixtures-20261019.json'), 'utf8');
+  const d2Pins = JSON.parse(d2Record).files;
+  function diablo2() { return { ...setup(), manifest: structuredClone(real.manifest),
+    diablo2Record: d2Record, diablo2Notes: real.diablo2Notes }; }
+  function d2Write(inputs, pin) {
+    const filename = path.join(inputs.root, d2Root, pin.path);
+    fs.mkdirSync(path.dirname(filename), { recursive: true });
+    const fd = fs.openSync(filename, 'w');
+    fs.writeSync(fd, Buffer.from('fixture-pin:' + pin.path + '\n'));
+    fs.ftruncateSync(fd, pin.bytes); fs.closeSync(fd);
+    return filename;
+  }
+  async function d2Synthetic(run) {
+    // Sparse text fixtures exercise the production stream/size/path checks.
+    // Only their digest is mocked; no synthetic bytes are called authentic.
+    const originalHash = crypto.createHash;
+    crypto.createHash = algorithm => {
+      const actual = originalHash(algorithm); let first, total = 0;
+      return { update(bytes) { bytes = Buffer.from(bytes); first ??= bytes.subarray(0, 256).toString(); total += bytes.length;
+        actual.update(bytes); return this; }, digest(format) {
+        if (!first?.startsWith('fixture-pin:')) return actual.digest(format);
+        const pin = d2Pins.find(p => p.path === first.split('\n')[0].slice(12));
+        assert(pin); assert.equal(total, pin.bytes); assert.equal(format, 'hex');
+        return algorithm === 'sha1' ? 'f7aa7f76b9f4c7584d4980cb32a7de97394a3f05' : pin.sha256;
+      } };
+    };
+    try { await run(); } finally { crypto.createHash = originalHash; }
+  }
+  await check('Diablo II missing after loss has one manual original recipe and all 25 exact payload destinations', async () => {
+    const inputs = diablo2();
+    for (const id of ['diablo2_demo', 'diablo2_demo_installer']) {
+      const p = await fetchFixture(id, inputs, { transport: never });
+      assert.equal(p.status, 'unsupported'); assert.equal(p.recipe, null); assert.equal(p.local.complete, false);
+      assert.equal(p.recovery.automaticExtraction, false);
+      assert.equal(p.recovery.availability, 'missing-after-loss');
+      assert.equal(p.recovery.package.size, 138309685);
+      assert.equal(p.recovery.package.sha1, 'f7aa7f76b9f4c7584d4980cb32a7de97394a3f05');
+      assert.equal(p.recovery.package.sha256, d2Pins[0].sha256);
+      assert.equal(p.recovery.installed.files.length, 25);
+      assert.deepEqual(p.recovery.installed.files.map(p => p.destination).sort(),
+        d2Pins.slice(1).map(p => d2Root + '/' + p.path).sort());
+      assert.equal(p.recovery.installed.gameplayReady, false);
+      assert.match(p.recovery.installed.pinProvenance, /historical-local-observations/);
+      assert.match(p.recovery.steps.join(' '), /Adding shortcuts/);
+      assert.equal(p.recovery.optionalMetadataRequired, false);
+    }
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), []);
+  });
+  await check('Diablo II all installed identities do not require wrapper or optional metadata and never prove gameplay', () => d2Synthetic(async () => {
+    const inputs = diablo2(); d2Pins.slice(1).forEach(p => d2Write(inputs, p));
+    const p = await fetchFixture('diablo2_demo', inputs, { transport: never });
+    assert.equal(p.status, 'local-complete'); assert.equal(p.local.complete, true);
+    assert.equal(p.recovery.package.localState, 'absent');
+    assert.equal(p.recovery.installed.gameplayReady, false);
+    assert(p.recovery.installed.files.every(f => f.localState === 'verified'));
+    assert.equal(plan('diablo2_demo_installer', inputs).local.complete, false);
+    d2Write(inputs, d2Pins[0]);
+    assert.equal(plan('diablo2_demo_installer', inputs).status, 'local-complete');
+  }));
+  await check('Diablo II missing native DLLs, MPQ and EXE each refuse despite other verified files', () => d2Synthetic(async () => {
+    const inputs = diablo2(); d2Pins.forEach(p => d2Write(inputs, p));
+    for (const pin of d2Pins.slice(1)) {
+      const filename = path.join(inputs.root, d2Root, pin.path); fs.unlinkSync(filename);
+      const p = await fetchFixture('diablo2_demo', inputs, { transport: never });
+      assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.complete, false);
+      assert.deepEqual(p.local.missing, [d2Root + '/' + pin.path]);
+      d2Write(inputs, pin);
+    }
+  }));
+  await check('Diablo II same-size tampered native DLL and wrapper fail real hashes and partial sync stays unchanged', async () => {
+    const inputs = diablo2(); const pins = [d2Pins[0], d2Pins.find(p => p.path.endsWith('/storm.dll'))];
+    const names = pins.map(p => d2Write(inputs, p));
+    const before = names.map(n => fs.statSync(n));
+    const p = await fetchFixture('diablo2_demo', inputs, { transport: never });
+    assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.complete, false);
+    assert.equal(p.recovery.package.localState, 'invalid');
+    assert.deepEqual(p.local.invalid, [d2Root + '/' + pins[1].path]);
+    names.forEach((n, i) => { const after = fs.statSync(n);
+      assert.equal(after.size, before[i].size); assert.equal(after.mtimeMs, before[i].mtimeMs);
+      assert.equal(after.ino, before[i].ino); });
+  });
+  await check('Diablo II changed provenance, omitted/extra dependencies and exact path drift fail closed', async () => {
+    const game = real.apps.diablo2_demo;
+    for (const mutate of [
+      i => { i.diablo2Record = ''; },
+      i => { i.diablo2Record = i.diablo2Record.replace(d2Pins[1].sha256, '0'.repeat(64)); },
+      i => { i.diablo2Notes = ''; }, i => { i.sources = ''; },
+      i => { i.manifest.candidates.find(c => c.id === 'diablo-2-demo-installer').packages[0].sha1 = '0'.repeat(40); },
+      i => { i.manifest.candidates.find(c => c.id === 'diablo-2-demo-installer').sourcePage = 'https://example.invalid/repack'; },
+      ...[
+        { dlls: game.dlls.slice(1) }, { dlls: [...game.dlls, d2Root + '/extra.dll'] },
+        { files: game.files.slice(1) }, { files: [...game.files, d2Root + '/extra.mpq'] },
+        { exe: game.exe.replace('installed-extracted/', 'installed-extracted-extra/') },
+        { dlls: [d2Root + '/installed-extracted/../storm.dll', ...game.dlls.slice(1)] },
+        { localFileManifest: d2Root + '/metadata.json' },
+      ].map(change => i => { i.apps = { ...i.apps, diablo2_demo: { ...game, ...change } }; }),
+    ]) {
+      const inputs = diablo2(); mutate(inputs);
+      const p = await fetchFixture('diablo2_demo', inputs, { transport: never });
+      assert.equal(p.status, 'missing-provenance'); assert.equal(p.local.complete, false);
+      assert.equal(p.recovery, undefined);
+    }
+  });
+  await check('Diablo II exact package/payload containment rejects ancestor and native DLL symlinks', () => {
+    for (const relative of ['', '/installed-extracted', '/installed-extracted/storm.dll', '/DiabloIIDemo.exe']) {
+      const inputs = diablo2(), filename = path.join(inputs.root, d2Root + relative);
+      fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.symlinkSync(temp, filename);
+      assert.throws(() => plan('diablo2_demo', inputs), /symlink/);
+    }
+  });
   const h3Root = 'test/binaries/candidates/heroes-3-demo-installer';
   function heroes3() {
     return { ...setup(), manifest: structuredClone(real.manifest), heroes3Notes: real.heroes3Notes };
