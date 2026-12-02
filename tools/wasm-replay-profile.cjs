@@ -244,7 +244,10 @@ function decodeSamples(text, map, enginePid, nativeMap = []) {
 }
 if (require.main === module) {
   const [command, file, out, pid] = process.argv.slice(2);
-  if (command === 'collect') collect(JSON.parse(fs.readFileSync(file, 'utf8'))).then(r => console.log(JSON.stringify({ ok: true, enginePid: r.enginePid, cpu: r.cpu }))).catch(e => { console.error(e.message); process.exitCode = 1; });
+  if (command === 'collect') collect(JSON.parse(fs.readFileSync(file, 'utf8'))).then(async r => {
+    if ((r.config.mode || 'sampled') === 'sampled') await postProcess({ output: r.config.output, enginePid: r.enginePid, map: moduleMap(fs.readFileSync(r.config.wasm)) });
+    console.log(JSON.stringify({ ok: true, enginePid: r.enginePid, cpu: r.cpu }));
+  }).catch(e => { console.error(e.message); process.exitCode = 1; });
   else if (command === 'decode') { const report = decodeSamples(fs.readFileSync(file, 'utf8'), JSON.parse(fs.readFileSync(out, 'utf8')), Number(pid)); console.log(JSON.stringify(report, null, 2)); }
   else { console.error('collect CONFIG.json | decode samples.txt module-map.json ENGINE_PID'); process.exitCode = 2; }
 }
