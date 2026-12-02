@@ -24,6 +24,10 @@
 //   exports and globals map 1:1), so the byte fingerprint is not compared.
 //   Any mismatch throws ReplayDivergence with the event index: fail fast, never
 //   resynchronise. Returns { windowMs, marks, hash, ok, counts }.
+//   Segments (v3, log-format.js): opts.log is the first file; at a SEG event
+//   opts.segment(n) must return segment n's words (the caller reads
+//   LOG.s<n>), which replace the current ones -- one segment in memory at a
+//   time, so a log of any length replays in every shell.
 //
 // Plain ES5-ish with no require/Buffer/console: node, d8, sm and jsc load the
 // same text (see tools/wasm-replay.js, which bundles it for the shells).
@@ -91,7 +95,26 @@ var WarpReplay = (function () {
       var t = [];
       for (var i = 0; i < TL; i++) { var s = trail[(trailAt + i) % TL]; if (s) t.push(s); }
       var lm = marks.length ? marks[marks.length - 1] : null;
-      throw new ReplayDivergence('event ' + eventIndex + ' (word ' + pos + (lm ? ', after batch ' + lm[1] : '') + '): ' + msg + '\n  recent: ' + t.join('\n          '));
+      throw new ReplayDivergence('event ' + eventIndex + ' (' + (segNo ? 'segment ' + segNo + ' ' : '') + 'word ' + pos + (lm ? ', after batch ' + lm[1] : '') + '): ' + msg + '\n  recent: ' + t.join('\n          '));
+    }
+    // The tag of the next event, following SEG into the next segment file.
+    var segNo = 0, logFnv = log[7];
+    function nextTag() {
+      var t = log[pos++];
+      while (t === L.T_SEG) {
+        var n = log[pos++];
+        if (n !== segNo + 1) fail('SEG ' + n + ' after segment ' + segNo);
+        if (!opts.segment) fail('the log continues in segment ' + n + ', and no segment reader was given');
+        log = null; // let the finished segment go before reading the next
+        // a read error must surface as a divergence: a plain Error thrown
+        // under an import would look like the export trapping
+        try { log = opts.segment(n); } catch (e) { fail('cannot read segment ' + n + ': ' + (e && e.message)); }
+        segNo = n; pos = 0;
+        if (!log || log[0] !== L.SEG_MAGIC || log[1] !== n || log[2] !== logFnv) fail('segment file ' + n + ' is not segment ' + n + ' of this log');
+        pos = L.SEG_HEADER_WORDS;
+        t = log[pos++];
+      }
+      return t;
     }
     function readVal(t) {
       switch (t) {
@@ -131,7 +154,7 @@ var WarpReplay = (function () {
     function pump(inImport) {
       for (;;) {
         eventIndex++;
-        var tag = log[pos++];
+        var tag = nextTag();
         switch (tag) {
           case L.T_MEM: {
             var nr = log[pos++];
@@ -161,7 +184,7 @@ var WarpReplay = (function () {
             catch (e) { if (isRun) inRun = 0; if (e instanceof ReplayDivergence) throw e; threw = true; err = e; }
             if (isRun) { runMs += now() - tr0; inRun = 0; }
             eventIndex++;
-            var t2 = log[pos++];
+            var t2 = nextTag();
             if (threw) {
               if (t2 !== L.T_XTHROW) fail('export ' + ex.name + ' threw (' + err + ') but the recording returned');
               break;
@@ -254,7 +277,7 @@ var WarpReplay = (function () {
 
     function onImport(id, inst, imp, args) {
       eventIndex++;
-      var tag = log[pos++];
+      var tag = nextTag();
       if (inSetup) fail('setting/flush export called import ' + imp.name + ' after SNAP; it cannot be replayed');
       if (tag !== L.T_ICALL) fail('wasm called import ' + imp.name + ' (instance ' + inst + '), recording has tag ' + tag);
       var rid = log[pos++], rinst = log[pos++];
@@ -301,11 +324,23 @@ var WarpReplay = (function () {
         }
       }
       u32.fill(0);
-      var np = log[pos++], PW = L.PAGE / 4;
-      for (var p = 0; p < np; p++) {
-        var pg = log[pos++];
-        u32.set(log.subarray(pos, pos + PW), pg * PW);
-        pos += PW;
+      var np = log[pos++], PW = L.PAGE / 4, chunked = np === L.SNAP_PAGES_FOLLOW;
+      // v3: the pages come as PAGES events (possibly across segments) up to
+      // an empty one
+      for (;;) {
+        if (chunked) {
+          eventIndex++;
+          var pt = nextTag();
+          if (pt !== L.T_PAGES) fail('SNAP: expected PAGES, recording has tag ' + pt);
+          np = log[pos++];
+          if (!np) break;
+        }
+        for (var p = 0; p < np; p++) {
+          var pg = log[pos++];
+          u32.set(log.subarray(pos, pos + PW), pg * PW);
+          pos += PW;
+        }
+        if (!chunked) break;
       }
       for (var j = 0; j < gvals.length; j++) {
         var gobj = instances[gvals[j][0]]['__wrg' + gvals[j][1]];

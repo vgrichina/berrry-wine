@@ -18,8 +18,7 @@ times the emulator with the host deleted.
 node tools/wasm-replay.js prep                       # build/wine-assembly.gexp{,.unshared}.wasm
 node test/run.js --app=heroes2_demo --wasm=build/wine-assembly.gexp.wasm --no-build \
   --quiet-api --branch-clock --batch-size=20000 --max-batches=2131 --input=... \
-  --replay-record=R.warp --replay-window=2030:2130 --replay-sync=heavy \
-  --replay-writers=get_window_rect,fs_read_file_result,fs_seek_result,fs_create_file_result
+  --replay-record=R.warp --replay-window=2030:2130 --replay-sync=heavy
 node tools/wasm-replay.js replay --log=R.warp --wasm=build/wine-assembly.gexp.wasm --engine=d8
 node tools/wasm-replay.js gen-c --wasm=build/wine-assembly.gexp.unshared.wasm \
   --log-wasm=build/wine-assembly.gexp.wasm --out=build/wr-c --wasm2c=... --wasm2c-rt=... --simde=...
@@ -33,7 +32,8 @@ jsvu's `~/.jsvu/bin`. `--taskset=N` pins every replay child (Linux only).
 ## The log (WARP)
 
 The log is a u32 stream with the header `MAGIC VERSION pagesInit pagesMax
-nFuncImports nExports wasmLen wasmFnv`. These are its records:
+nFuncImports nExports wasmLen wasmFnv`, split across files from v3 (below).
+These are its records:
 
 | tag | meaning |
 |---|---|
@@ -45,6 +45,51 @@ nFuncImports nExports wasmLen wasmFnv`. These are its records:
 | MARK | batch boundary; the first and last MARK bound the timed window |
 | HASH | at batch TO: a hash of all of memory |
 | GHASH | (v2) at batch TO: the guest-state hash — memory outside the emulator-private regions, plus each instance's guest registers/flags/FPU getters and named globals (see "Replaying under another setting") |
+| PAGES | (v3) SNAP's pages in chunks of 4096 (16 MB); a SNAP whose page count is `0xffffffff` is followed by PAGES events up to an empty one |
+| SEG | (v3) this file ends here; the log continues in segment file `LOG.s<n>` |
+
+### Long logs: segments (v3)
+
+A v3 log is a chain of files: `R.warp` (header and events), then `R.warp.s1`,
+`R.warp.s2`, and so on. Each continuation file starts with `WSEG n wasmFnv`.
+
+- **Why.** Every shell reads a file whole, and the shells have limits:
+  - d8 16.0's `readbuffer()` traps (SIGTRAP, core dump) at exactly 1 GiB. 1023 MiB
+    reads; 1024 MiB does not. d8 15.4 on the laptop reads 1.1 GB, so this is a
+    16.x limit.
+  - node's `readFileSync` stops at 2 GiB.
+  - Gameplay recordings reach 1.7–24 GB (Spelunky Classic, StarCraft).
+- **How.** The recorder starts a new file at the next event boundary once the
+  current file holds `--replay-segment-mb` (default 256; 0 writes one file).
+  No event is large: a host write longer than 16 MB is cut into several MEM
+  events, and SNAP's pages go out as 16 MB PAGES chunks. So no file is larger
+  than the segment size plus 16 MB.
+  - Every replayer (replay-core.js in node/d8/sm/jsc, replay-host.c) follows
+    SEG into the next file and drops the previous one. A replay holds one
+    segment in memory, not the whole log.
+  - A missing segment file, or a file from another log, fails the replay and
+    names the segment.
+- **Old logs.** A v1/v2 log is one file. It still replays where the engine can
+  read it. `replay` refuses a one-file log of 1 GiB or more on d8 (2 GiB on node)
+  before starting the shell, and prints the command that converts it:
+
+  ```sh
+  node tools/wasm-replay.js split --log=R.warp --wasm=<the .gexp.wasm it was recorded with> [--segment-mb=256]
+  ```
+
+  `split` rewrites the log in place as a v3 chain. It reads through a small
+  window, so a 10 GB log converts in node. It copies every event as is, except
+  that it chunks SNAP pages and cuts MEM events over 16 MB, and the end hash is
+  unchanged. `--out=` writes to another path.
+- `test/test-wasm-replay-segments.js` covers this:
+  - a recorded chain;
+  - a chain cut before every event (inside imports, between XCALL and XRET,
+    among PAGES);
+  - a v2 log, then `split`, with the same hash;
+  - a missing segment and a foreign segment.
+
+  It runs on every shell present. `--big` repeats it with 1.2 GB logs (about
+  3.6 GB of tmp).
 
 `prep` exports every mutable global as `__wrg<idx>` (`tools/wasm-replay/gexport.js`).
 That is how the snapshot can restore them. The `.gexp` module is otherwise
@@ -63,23 +108,58 @@ scan is the whole cost of recording:
 | `--replay-sync=` | exports scanned | imports scanned |
 |---|---|---|
 | `all` | every crossing | every crossing |
-| `exports` | all | `--replay-writers` only |
-| `heavy` (use this) | all except light getters (`--replay-light=REGEX`, default `^(get_\|has_\|wnd_lookup_\|is_\|svc_)`) | `--replay-writers` only |
+| `exports` | all | every import except the pure list (`impure`) |
+| `heavy` (use this) | all except light getters (`--replay-light=REGEX`, default `^(get_\|has_\|wnd_lookup_\|is_\|svc_)`) | every import except the pure list (`impure`) |
 | `none` | – | – |
 
 `--replay-sync-exports=` and `--replay-sync-imports=` override either half.
+`--replay-sync-imports=writers` is the old opt-in policy: only `KNOWN_WRITERS`
+plus `--replay-writers` are scanned.
 
-**Calibrate before trusting `heavy`.** Record a short window once with
-`--replay-sync-imports=all`. Its `.json` lists `importsThatWrote`, and that list
-becomes `--replay-writers`. For Heroes II it is `get_window_rect`,
-`fs_read_file_result`, `fs_seek_result` and `fs_create_file_result`.
+**Imports are scanned unless known pure (since 2026-12-01).** The old default
+scanned only a list of known writers, so an import nobody had listed lost its
+writes silently. That is what broke Red Alert's replay after batch 3144:
+`fs_file_size_result` stores GetFileSize's result through a pointer
+(`lib/filesystem.js`), was not listed, and the replay read a stale size and
+took another path (`voice_get_pos` where the recording had `fs_seek_result`).
+Now the recorder scans every import except `PURE_IMPORTS` in
+`tools/wasm-replay/record.js`. That list holds the imports called thousands of
+times a batch on the gameplay routes (math, clocks, input polls, `voice_get_pos`,
+`dx_trace`, GDI surface uploads, logging); each was read in `lib/` and only
+returns a value. An import missing from it costs recording time, never a wrong
+replay.
 
-The recorder always adds its known writers (`KNOWN_WRITERS` in
-`tools/wasm-replay/record.js`): those four plus `fs_close_handle`
-(CloseHandle clears a SYNC_TABLE slot; StarCraft), `wait_single`, `set_event`,
-`create_event`, and `gpu_stream_kick` (Spelunky Classic's GPS ring). The
-`svc_` getters are light by default: scanning around them made the StarCraft
-recording scan-bound (165 scanned exports a batch).
+The pure list is still checked on every recording: each pure import is scanned
+on its first 4 calls and on every power-of-two call. A probe that sees a write
+makes the import a writer for the rest of the recording, and the `.json` names
+it under `promotedWriters` with the call number. Calls before that call were not
+scanned, so take the import out of `PURE_IMPORTS` and record again.
+`--replay-pure=a,b` adds imports to the pure list; `--replay-writers=` removes
+them from it; `--replay-no-probe` turns the probes off.
+
+A probe scans around every export the probed import calls, light ones included.
+Without that, StarCraft's host polls (`get_mouse_position`, `check_input`,
+`voice_get_pos`, `dx_trace`) were promoted on their first call: their host
+functions call the light `svc_flush`, whose wasm stores the probe took for the
+import's own. The replay was still exact, but the extra scans cost 35% of
+recording time (11171 s against 8249 s for 800 batches).
+
+StarCraft's reported late divergence (around batch 4993) did not reproduce.
+Window 4800–5600 was recorded twice on the same build, once with the old
+writer list and once with this policy. Both logs replay to the recorded end hash
+on node, d8 and sm, and the new one also on jsc.
+
+`KNOWN_WRITERS` (`get_window_rect`, the `fs_*_result` file imports,
+`fs_close_handle`, which clears a StarCraft SYNC_TABLE slot, `wait_single`,
+`set_event`, `create_event`, `gpu_stream_kick` for Spelunky Classic's GPS ring,
+`fs_file_size_result` and `midi_stream_service`, which sets MHDR_DONE) can never
+be on the pure list. The `svc_` getters are light by default: scanning around
+them made the StarCraft recording scan-bound (165 scanned exports a batch).
+
+`test/test-wasm-replay-writers.js` records three writing imports: one known
+writer, one unlisted, and one wrongly on the pure list. It also records a pure
+import whose host calls a storing light export, which must not be promoted. The default policy must
+replay to the end hash, and the old `writers` policy must fail.
 
 Two failure modes were seen while building this, and both now fail loudly:
 

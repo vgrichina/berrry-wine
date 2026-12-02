@@ -13,7 +13,7 @@
 //           ITHROW                               ...which threw
 //           MARK  kind value                     kind 1 = run.js batch start
 //           SNAP  nInst nGlobals ({idx type value..}*nGlobals)*nInst
-//                 nPages {pageIdx 1024 words}*
+//                 nPages {pageIdx 1024 words}*   (v3: nPages = SNAP_PAGES_FOLLOW)
 //                 start state for a mid-run window: instantiate nInst
 //                 instances, zero memory, write the nonzero 4 KB pages, set
 //                 each instance's exported mutable globals (__wrg<idx>,
@@ -27,17 +27,41 @@
 //                 `replay --hash=guest` checks this one instead of HASH,
 //                 which is what lets a replay run under a different setting
 //                 (--set=) or build (--cross-build) and still be checked.
+//           SEG   n                              (v3) this file ends here; the log
+//                 continues in segment file n (segmentPath(log, n)), which
+//                 starts with SEG_MAGIC n wasmFnv and then the next event
+//           PAGES nPages {pageIdx 1024 words}*   (v3) SNAP's pages, in chunks:
+//                 a SNAP whose nPages is SNAP_PAGES_FOLLOW is followed by
+//                 PAGES events up to one with nPages 0; then the globals are
+//                 set, as for an inline SNAP
 //           END
 // Values: i32/f32 one word (f32 as bits), i64/f64 two words lo,hi, v128 four.
+//
+// Segments (v3). A log is a chain of files: LOG (header + events), then
+// LOG.s1, LOG.s2, ... The recorder starts a new file at an event boundary once
+// the current one passes its segment size (default 256 MB), so no file is
+// larger than that plus one event, and no event is larger than a PAGES chunk
+// or one MEM -- every shell reads every file whole: d8 16's readbuffer() traps
+// at 1 GiB, node's readFileSync stops at 2 GiB, and a replay holds one segment
+// in memory instead of the whole log. A v1/v2 log is one file; `wasm-replay.js
+// split` converts it in place.
 // Keep this file and replay-host.c's #defines in step (WARP_VERSION).
 var WarpLog = {
   MAGIC: 0x50524157, // 'WARP'
-  VERSION: 2,
+  SEG_MAGIC: 0x47455357, // 'WSEG': first word of a continuation segment
+  VERSION: 3,
   // v1 logs (no GHASH) still replay; --hash=guest then refuses them
   MIN_VERSION: 1,
   HEADER_WORDS: 8,
+  SEG_HEADER_WORDS: 3,
   T_MEM: 1, T_XCALL: 2, T_XRET: 3, T_XTHROW: 4,
   T_ICALL: 5, T_IRET: 6, T_ITHROW: 7, T_MARK: 8, T_HASH: 9, T_END: 10, T_SNAP: 11, T_INST: 12, T_GHASH: 13,
+  T_SEG: 14, T_PAGES: 15,
+  SNAP_PAGES_FOLLOW: 0xffffffff,
+  PAGES_PER_CHUNK: 4096, // 16 MB of page data per PAGES event
+  DEFAULT_SEGMENT_BYTES: 256 * 1024 * 1024,
+  // segment n (n >= 1) of the log at path p
+  segmentPath: function (p, n) { return p + '.s' + n; },
   PAGE: 4096,
   MARK_BATCH: 1,
   // FNV-1a over 32-bit words plus a position-weighted sum; both mod 2^32.
