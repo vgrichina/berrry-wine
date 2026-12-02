@@ -100,7 +100,20 @@ globalThis.AudioContext = FakeAudioContext;
   const ptr = 0x1000;
   // 8-bit mono at 8000Hz: 800 bytes is exactly 100ms of audio per submit.
   const CHUNK = 800;
-  pcm.fill(200, ptr, ptr + CHUNK);
+  const writePattern = pattern => {
+    for (let i = 0; i < CHUNK; i++) pcm[ptr + i] = pattern[i % pattern.length];
+  };
+  const assertScheduledPcm = (source, expected, label) => {
+    const buffer = source.buffer;
+    assert.deepStrictEqual(
+      [buffer.numberOfChannels, buffer.length, buffer.sampleRate, buffer.duration],
+      [1, 800, 8000, 0.1], `${label}: exact mono buffer format`);
+    assert.deepStrictEqual(Array.from(buffer.getChannelData(0)),
+      Array.from({ length: 800 }, (_, i) => expected[i % expected.length]),
+      `${label}: every decoded unsigned 8-bit PCM sample`);
+    ok(true, `${label}: exact format and literal decoded PCM`);
+  };
+  writePattern([200, 160, 96, 32, 224, 64, 144, 112]);
 
   const ctx = { getMemory: () => memory };
   const { host } = createHostImports(ctx);
@@ -111,6 +124,8 @@ globalThis.AudioContext = FakeAudioContext;
   const ac = voices._ac;
   ok(!!ac && ac.state === 'running', 'the first submit creates a running context');
   ok(ac.started.length === 1, 'and schedules that buffer');
+  assertScheduledPcm(ac.started[0].source,
+    [0.5625, 0.25, -0.25, -0.75, 0.75, -0.5, 0.125, -0.125], 'pre-suspend');
 
   // Advance the clock the way a real running context does, then stop it.
   ac.currentTime += 0.1;
@@ -119,7 +134,11 @@ globalThis.AudioContext = FakeAudioContext;
   const frozenNow = ac.currentTime;
 
   // Two seconds of guest audio submitted into a stopped clock.
-  for (let i = 0; i < 20; i++) host.voice_write_stream(voice, ptr, CHUNK);
+  for (let i = 0; i < 20; i++) {
+    // Every suspended chunk differs from the live chunks and its neighbours.
+    writePattern([16 + i, 48 + i, 80 + i, 112 + i, 144 + i, 176 + i, 208 + i, 240 - i]);
+    host.voice_write_stream(voice, ptr, CHUNK);
+  }
 
   ok(ac.currentTime === frozenNow, 'a suspended context really does freeze currentTime');
   ok(ac.started.length === startedWhileDown,
@@ -142,10 +161,15 @@ globalThis.AudioContext = FakeAudioContext;
   // check that stale source is dropped rather than played.
   const preResume = ac.started[0].source;
   ok(!preResume.stopped, 'the pre-suspend source is still live going in');
+  assertScheduledPcm(preResume,
+    [0.5625, 0.25, -0.25, -0.75, 0.75, -0.5, 0.125, -0.125],
+    'pre-suspend buffer survives guest memory reuse');
 
   ac.currentTime += 5;            // five seconds of wall clock spent suspended
   await ac.resume();
   voices._resyncAfterResume();
+  ok(ac.started.length === startedWhileDown,
+    'resume starts no source from the distinctive suspended PCM backlog');
 
   ok(preResume.stopped,
     'resuming stops the source that was scheduled before the suspend -- ' +
@@ -157,10 +181,18 @@ globalThis.AudioContext = FakeAudioContext;
 
   // ---- and audio after the resume is live ------------------------------
   const afterResume = ac.started.length;
+  writePattern([192, 80, 240, 16, 176, 48, 208, 104]);
   host.voice_write_stream(voice, ptr, CHUNK);
   ok(ac.started.length === afterResume + 1, 'the next submit schedules normally again');
   ok(ac.started[afterResume].time >= ac.currentTime - 1e-9,
     'at the current time, not behind it -- the first thing heard is the newest audio');
+  const freshSource = ac.started[afterResume].source;
+  ok(freshSource !== preResume && !freshSource.stopped,
+    'fresh resumed audio uses a new live source');
+  assertScheduledPcm(freshSource,
+    [0.5, -0.375, 0.875, -0.875, 0.375, -0.625, 0.625, -0.1875], 'fresh resumed');
+  ok(v.streamChunks.length === 1 && v.streamChunks[0].source === freshSource,
+    'only the fresh PCM chunk remains queued after resume');
 
   console.log(`\nPASS  ${checks}/${checks} checks passed`);
 })().catch(error => {
