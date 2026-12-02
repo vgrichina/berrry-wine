@@ -476,16 +476,14 @@
 
   ;; 726: strcmp(s1, s2) — cdecl
   (func $handle_strcmp (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa1 i32) (local $wa2 i32) (local $c1 i32) (local $c2 i32)
-    (local.set $wa1 (call $g2w (local.get $arg0)))
-    (local.set $wa2 (call $g2w (local.get $arg1)))
+    (local $i i32) (local $c1 i32) (local $c2 i32)
     (block $d (loop $l
-      (local.set $c1 (i32.load8_u (local.get $wa1)))
-      (local.set $c2 (i32.load8_u (local.get $wa2)))
+      ;; Adjacent guest pages may have unrelated physical backing pages.
+      (local.set $c1 (call $gl8 (i32.add (local.get $arg0) (local.get $i))))
+      (local.set $c2 (call $gl8 (i32.add (local.get $arg1) (local.get $i))))
       (br_if $d (i32.ne (local.get $c1) (local.get $c2)))
       (br_if $d (i32.eqz (local.get $c1)))
-      (local.set $wa1 (i32.add (local.get $wa1) (i32.const 1)))
-      (local.set $wa2 (i32.add (local.get $wa2) (i32.const 1)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $l)))
     (i32.store offset=0 (global.get $reg_base) (i32.sub (local.get $c1) (local.get $c2)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
