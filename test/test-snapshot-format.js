@@ -38,6 +38,31 @@ try {
   assert.equal(fs.readFileSync(file)[firstLens], 2, 'compression without zstd uses explicit portable codec 2');
   roundtrip();
   const portable = fs.readFileSync(file);
+  // Author a tiny codec2 chunk. Preserve its decoded length and both hashes
+  // while adding unread bytes *inside* the declared compressed payload.
+  const suffixFile = path.join(dir, 'suffix.wasnap');
+  const tinyData = Buffer.from(Array.from({ length: 256 }, (_, i) => i));
+  format.writeSnapshot(suffixFile, [{ tag: 'DATA', data: tinyData, compress: true }]);
+  const tiny = fs.readFileSync(suffixFile);
+  const storedLen = tiny.readUInt32LE(firstLens + 12);
+  const payloadEnd = firstPayload + storedLen;
+  for (const opts of [undefined, { verify: false }]) {
+    assert.deepEqual(format.readSnapshot(suffixFile, opts)[0].data, tinyData);
+  }
+  for (const [name, suffix] of [
+    ['one unread byte', Buffer.from([0x7f])],
+    ['second zlib stream', zlib.deflateSync(Buffer.from('second'))],
+  ]) {
+    const corrupt = Buffer.concat([tiny.subarray(0, payloadEnd), suffix, tiny.subarray(payloadEnd)]);
+    corrupt.writeUInt32LE(storedLen + suffix.length, firstLens + 12);
+    // The old inflate-only reader sees the original bytes and valid hashes.
+    assert.deepEqual(zlib.inflateSync(corrupt.subarray(firstPayload, payloadEnd + suffix.length)), tinyData);
+    fs.writeFileSync(suffixFile, corrupt);
+    for (const opts of [undefined, { verify: false }]) {
+      assert.throws(() => format.readSnapshot(suffixFile, opts), /chunk DATA\/ compressed length mismatch/,
+        `${name}, verify=${opts?.verify !== false}`);
+    }
+  }
   const reject = (mutate, pattern, opts) => {
     const corrupt = Buffer.from(portable); mutate(corrupt); fs.writeFileSync(file, corrupt);
     assert.throws(() => format.readSnapshot(file, opts), pattern);
