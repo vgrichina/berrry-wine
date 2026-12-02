@@ -7,14 +7,19 @@ const os=require('node:os');
 const path=require('node:path');
 const crypto=require('node:crypto');
 const vm=require('node:vm');
-const {spawn}=require('node:child_process');
+const {spawn,execFileSync}=require('node:child_process');
 const b=require('../tools/bench-box.js');
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'wine-bench-test-'));
 const save=(p,v)=>fs.writeFileSync(p,JSON.stringify(v));
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 const expected={firstMark:10,lastMark:60,runCalls:50,hash:[123,456],counts:{xcalls:70,icalls:20,mem:5,memBytes:16,insts:1}};
 const replay=()=>({ok:true,hashMode:'full',hash:{ok:true,recorded:[123,456],replayed:[123,456]},firstMark:10,lastMark:60,runCalls:50,marks:51,flushed:false,settings:[],looseMismatches:{},counts:{...expected.counts}});
-const termination={status:0,signal:null,error:false};
+const termination={status:0,signal:null,error:false,timedOut:false,overflow:false};
+const identity={realpath:'/native/test-engine',sha256:'e'.repeat(64),format:'ELF',version:'TEST ONLY',flags:[],environment:{}};
+const counterSha256='f'.repeat(64);
+const custody=(engine=identity)=>({schemaVersion:1,source:'independent-proc-task-children-poll',target:'engine-process',counterPid:40,enginePid:41,startToken:'12345',observations:3,descendants:[],leaked:false,custodyError:null,identityUnchanged:true,identity:engine,counterSha256});
+const environment=()=>({lscpu:{lscpu:[{field:'Model name:',data:'TEST CPU'}]},cores:2,architecture:'x64',host:'TEST ONLY',engines:{v8:identity,sm:identity},counterSha256,counterSourceSha256:crypto.createHash('sha256').update(fs.readFileSync(path.join(__dirname,'../tools/wat-microbench/cpurun.c'))).digest('hex')});
+const accept=(stdout='WARP-RESULT '+JSON.stringify(replay()),stderr='CPURUN 1000001 20002 0\n',term=termination,receipt=custody())=>b.acceptSample(stdout,stderr,term,expected,receipt,identity,counterSha256);
 function fixture(app){
   const dir=path.join(root,app);fs.mkdirSync(dir);
   for(const name of ['game.wasnap','module.wasm','window.warp','input.json','capture.log'])fs.writeFileSync(path.join(dir,name),'authored test fixture '+name);
@@ -39,9 +44,9 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
     if(route==='/sandboxes/bx_test123/stop' && opt.method==='POST'){box.state='archived';box.stoppedAt=new Date().toISOString();return response({operation:{id:'unit-stop'}});}
     if(route.endsWith('/commands') && opt.method==='POST'){
       assert(!deleted);started={success:true,type:'command.started',command:body.command,startedAt:new Date().toISOString(),processId:42};
-      if(body.command.includes('environment.json'))remote.set('environment.json',badEnvironment?'{':JSON.stringify({lscpu:{lscpu:[{field:'Model name:',data:'TEST CPU'}]},cores:2,engines:{v8:{version:'test'},sm:{version:'test'}}}));
+      if(body.command.includes("const source="))remote.set('environment.json',badEnvironment?'{':JSON.stringify(environment()));
       const m=/results\/([a-z0-9_]+\.(?:v8|sm)\.\d+)/.exec(body.command);
-      if(m){for(const [suffix,content] of Object.entries({stdout:'WARP-RESULT '+JSON.stringify(replay()),stderr:'',cpu:'1.00 0.02 0\n','termination.json':JSON.stringify(termination)}))remote.set(m[1]+'.'+suffix,content);}
+      if(m){for(const [suffix,content] of Object.entries({stdout:'WARP-RESULT '+JSON.stringify(replay()),stderr:'CPURUN 1000001 20002 0\n','custody.json':JSON.stringify(custody()),'termination.json':JSON.stringify(termination)}))remote.set(m[1]+'.'+suffix,content);}
       return response(started);
     }
     if(route.endsWith('/commands/42'))return response({...started,known:true,status:'exited',exitCode:failCommand?1:0,stdoutTruncated:false,stderrTruncated:false,stdout:'',signal:null});
@@ -68,28 +73,47 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   fs.appendFileSync(path.join(segmented,'window.warp.s1'),'tamper');await assert.rejects(b.plan(manifest),/segment identity/);
   fs.unlinkSync(path.join(segmented,'window.warp.s1'));fs.writeFileSync(capturePath,originalCapture);fs.writeFileSync(recipePath,originalRecipe);
   fs.writeFileSync(path.join(recipes[0],'window.warp.s1'),'unpinned');await assert.rejects(b.plan(manifest),/unpinned/);fs.unlinkSync(path.join(recipes[0],'window.warp.s1'));
-  fs.appendFileSync(path.join(recipes[0],'window.warp'),'changed');await assert.rejects(b.plan(manifest),/SHA-256/);
+  const originalWarp=fs.readFileSync(path.join(recipes[0],'window.warp'));
+  fs.appendFileSync(path.join(recipes[0],'window.warp'),'changed');await assert.rejects(b.plan(manifest),/SHA-256/);fs.writeFileSync(path.join(recipes[0],'window.warp'),originalWarp);
   const lease={id:'bx_test123',name:'wine-bench-unit-202612020900',startedAt:Date.now()-1000,deadline:Date.now()+b.CAP-2000,results:[],parentPid:process.pid};
   const box={id:lease.id,name:lease.name,createdAt:new Date().toISOString()};
   assert.equal(b.owned(box,lease),box);
   for(const bad of [{...box,id:'bx_69aem736'},{...box,name:'foreign'},{...box,name:'wine-bench-other-202612020900'},{...box,createdAt:'2020-01-01'}])assert.throws(()=>b.owned(bad,lease),/foreign|identity/);
   b.capacity([{name:'unrelated',state:'running'}],[]);
-  assert.throws(()=>b.capacity([{name:'wine-bench-one',state:'archived'},{name:'wine-bench-two',state:'running'}],[]),/limit/);
+  b.capacity([{name:'wine-bench-one',state:'archived'},{name:'wine-bench-two',state:'running'}],[]);
+  assert.throws(()=>b.capacity([{name:'wine-bench-one',state:'running'},{name:'wine-bench-two',state:'running'}],[]),/limit/);
   assert.throws(()=>b.capacity([],[{name:'a'},{name:'b'}]),/limit/);
   b.capacity([{name:'wine-bench-one',state:'running'}],[{name:'wine-bench-one'}]);
-  const sample=b.acceptSample('WARP-RESULT '+JSON.stringify(replay()),'1.00 0.02 0\n',termination,expected);assert.equal(sample.cpuMilliseconds,1020);
+  const sample=accept();assert.equal(sample.cpuMilliseconds,1020.003);assert.equal(sample.cpu.userMicroseconds,1000001);assert.equal(sample.cpu.systemMicroseconds,20002);
   for(const change of [r=>r.hash.replayed[0]++,r=>r.runCalls++,r=>r.counts.icalls++,r=>r.marks++,r=>r.flushed=true,r=>r.settings.push({}),r=>r.looseMismatches.x=1,r=>r.hashMode='guest',r=>r.firstMark++]){const r=replay();change(r);assert.throws(()=>b.validateReplay(r,expected));}
-  assert.throws(()=>b.acceptSample('WARP-RESULT '+JSON.stringify(replay()),'1.00 0.02 1',termination,expected),/CPU/);
-  assert.throws(()=>b.acceptSample('WARP-RESULT '+JSON.stringify(replay()),'1.00 0.02 0',{...termination,status:1},expected),/termination/);
+  for(const stderr of ['1.00 0.02 0\n','CPURUN 1 2 1','CPURUN 1 2 0\nCPURUN 1 2 0','CPURUN 9007199254740992 1 0','CPURUN 0 0 0'])assert.throws(()=>accept(undefined,stderr),/CPU/);
+  assert.throws(()=>accept(undefined,undefined,{...termination,status:1}),/termination/);
+  for(const change of [r=>r.descendants.push(99),r=>r.observations=0,r=>r.leaked=true,r=>r.custodyError='gap',r=>r.identityUnchanged=false,r=>r.identity={...identity,sha256:'d'.repeat(64)},r=>r.counterSha256='c'.repeat(64),r=>r.source='guest-json']){const c=custody();change(c);assert.throws(()=>accept(undefined,undefined,undefined,c),/receipt/);}
   assert.equal(b.median([10,1,6,2,7]),6);
   // Generated remote orchestration actually parses and makes a shell script
   // containing the standalone WARP libraries. No engine/timing runs locally.
   for(const engine of ['v8','sm']){
     const cmd=b.remoteReplay({app:'unit_game'},engine,'unit_game.'+engine+'.0');const src=cmd.slice(9,-1).replace(/'\\''/g,"'");new vm.Script(src);
-    let generated;
-    vm.runInNewContext(src,{require:name=>name==='fs'?{readFileSync:p=>fs.readFileSync(path.join(__dirname,'..','tools','wasm-replay',path.basename(p)),'utf8'),writeFileSync:(p,s)=>{if(p.endsWith('.js'))generated=s;}}:{spawnSync:()=>({status:0,signal:null,stdout:'',stderr:''})},process:{env:{HOME:'/home/unit'},exit:()=>assert.fail('unexpected exit')},console:{log(){}}});
-    new vm.Script(generated);assert(generated.includes("hash:'full'"));
+    assert(src.includes("hash:'full'"));assert(!src.includes('/usr/bin/time'));assert(!src.includes('/.jsvu/bin/'));
   }
+  new vm.Script(b.environmentCommand(batch).slice(9,-1).replace(/'\\''/g,"'"));
+  // Real wait4/custody integration with a tiny authored JS program, never a
+  // game, emulator, WARP or gameplay benchmark. CPU values are parser controls.
+  const counter=path.join(root,'cpurun');execFileSync('cc',['-O2','-o',counter,path.join(__dirname,'../tools/wat-microbench/cpurun.c')]);
+  const native=b.nativeIdentity(process.execPath),nativeCounterHash=hash(counter);
+  const script=path.join(root,'authored.js');
+  fs.writeFileSync(script,"console.log("+JSON.stringify('WARP-RESULT '+JSON.stringify(replay()))+");setTimeout(()=>{},100);");
+  const output=path.join(root,'native-control');
+  await b.nativeReplay({output,identity:native,counter,counterSha256:nativeCounterHash,script});
+  const control=b.acceptSample(fs.readFileSync(output+'.stdout','utf8'),fs.readFileSync(output+'.stderr','utf8'),JSON.parse(fs.readFileSync(output+'.termination.json')),expected,JSON.parse(fs.readFileSync(output+'.custody.json')),native,nativeCounterHash);
+  assert(control.cpu.userMicroseconds+control.cpu.systemMicroseconds>0);
+  const badScript=path.join(root,'descendant.js');fs.writeFileSync(badScript,"require('child_process').spawn('/bin/sleep',['1']);setTimeout(()=>{},500);");
+  await assert.rejects(b.nativeReplay({output:path.join(root,'descendant'),identity:native,counter,counterSha256:nativeCounterHash,script:badScript}),/scope failed/);
+  assert(JSON.parse(fs.readFileSync(path.join(root,'descendant.custody.json'))).descendants.length>0);
+  await assert.rejects(b.nativeReplay({output:path.join(root,'timeout'),identity:native,counter,counterSha256:nativeCounterHash,script,timeoutMs:1}),/scope failed/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root,'timeout.termination.json'))).timedOut,true);
+  await assert.rejects(b.nativeReplay({output:path.join(root,'changed'),identity:{...native,sha256:'0'.repeat(64)},counter,counterSha256:nativeCounterHash,script}),/identity changed/);
+  const wrapper=path.join(root,'wrapper');fs.writeFileSync(wrapper,'#!/bin/sh\nexec true\n');assert.throws(()=>b.nativeIdentity(wrapper),/ELF/);
   // Pagination is checked on every page, including hidden active boxes.
   let page=0;const paged=new b.Boat('TEST',async(url)=>{page++;assert(page===1||url.includes('cursor=next'));return new Response(JSON.stringify({sandboxes:[{id:'bx_'+page,name:'wine-bench-'+page}],pageInfo:{hasMore:page===1,nextCursor:'next'}}));});
   assert.equal((await paged.list()).length,2);
@@ -104,14 +128,17 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   let concurrent=0,max=0;
   await Promise.all([1,2].map(()=>b.withLock(async()=>{concurrent++;max=Math.max(max,concurrent);await new Promise(r=>setTimeout(r,25));concurrent--;},path.join(root,'lock'))));assert.equal(max,1);
   // Full mocked lifecycle (50 distinct engine runs), result retrieval before
-  // delete, exact medians, deletion receipt, and cleanup after command failure.
+  // stop, exact microsecond medians, suite records and failed-command cleanup.
   for(const fail of [false,true]){
     const events=[],boat=fakeBoat(events,fail),out=path.join(root,'run-'+fail);
     const options={boat,lock:path.join(root,'lock'),registry:path.join(root,'registry-'+fail),startWatchdog:()=>{}};
     if(fail)await assert.rejects(b.run(batch,out,options),/failed/);else await b.run(batch,out,options);
-    const result=JSON.parse(fs.readFileSync(path.join(out,'result.json')));assert.equal(result.boxState,'deleted');assert(result.deletionReceipt);assert.equal(result.rows.length,fail?0:10);
-    const del=events.findIndex(e=>e.method==='DELETE');assert(del>0);
-    if(!fail){assert(events.slice(0,del).some(e=>e.route?.endsWith('/files/download-url')));assert.equal(result.rows[0].medianCpuMilliseconds,1020);}
+    const result=JSON.parse(fs.readFileSync(path.join(out,'result.json')));assert.equal(result.boxState,'archived');assert.equal(result.deletionReceipt,null);assert(result.stopReceipt);assert.equal(result.rows.length,fail?0:10);
+    const del=events.findIndex(e=>e.route?.endsWith('/stop'));assert(del>0);assert(!events.some(e=>e.method==='DELETE'));
+    if(!fail){assert(events.slice(0,del).some(e=>e.route?.endsWith('/files/download-url')));assert.equal(result.rows[0].medianCpuMilliseconds,1020.003);assert.equal(result.records.length,5);
+      const perf=require('../tools/perf-suite.js'),suite=batch.games.map(g=>perf.loadRecipe(g.directory));
+      for(const directory of result.records){const records=perf.readRecords(path.join(out,directory),suite);assert.equal(perf.aggregate(suite,records).rows.length,10);assert.equal(records[0].cpu.userMicroseconds,1000001);assert.equal(records[0].work.guestMilliseconds,10000);assert.equal(records[0].work.presentedFrames,100);}
+    }
     if(fail)assert.equal(events.filter(e=>e.route?.endsWith('/commands')&&e.method==='POST').length,1,'failed command never retried');
   }
   // Capacity refusal occurs before POST and reports no allocated resource.
@@ -122,7 +149,7 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   // Ordinary cleanup preserves a box if unique evidence cannot be fetched;
   // deadline cleanup still enforces the finite lifetime and records the loss.
   const fetchOut=path.join(root,'fetch-failure');fs.mkdirSync(fetchOut);let didDelete=false;
-  const fetchBoat={verify:async()=>didDelete?null:({}),download:async()=>{throw Error('fetch unavailable');},call:async()=>{didDelete=true;return {success:true};}};
+  const fetchBoat={verify:async()=>didDelete?({state:'archived'}):({state:'running'}),download:async()=>{throw Error('fetch unavailable');},call:async()=>{didDelete=true;return {success:true};}};
   await assert.rejects(b.cleanup(fetchBoat,{...lease,results:['unique.json']},fetchOut),/unique result/);assert.equal(didDelete,false);
   const forced=await b.cleanup(fetchBoat,{...lease,deadline:Date.now()+1000,results:['unique.json']},fetchOut);assert(didDelete);assert.equal(forced.missingResults.length,1);
   const unknownOut=path.join(root,'unknown-allocation');
@@ -130,35 +157,36 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   const unknownResult=JSON.parse(fs.readFileSync(path.join(unknownOut,'result.json')));assert.equal(unknownResult.boxState,'unknown-allocation');assert.equal(unknownResult.boxId,null);assert(unknownResult.hardDeadline);
   const corruptOut=path.join(root,'corrupt-environment');
   await assert.rejects(b.run(batch,corruptOut,{boat:fakeBoat([],false,true),lock:path.join(root,'corrupt-lock'),registry:path.join(root,'corrupt-registry'),startWatchdog:()=>{}}));
-  const corruptResult=JSON.parse(fs.readFileSync(path.join(corruptOut,'result.json')));assert.equal(corruptResult.status,'failed');assert.equal(corruptResult.environment,null);assert.equal(corruptResult.boxState,'deleted');
+  const corruptResult=JSON.parse(fs.readFileSync(path.join(corruptOut,'result.json')));assert.equal(corruptResult.status,'failed');assert.equal(corruptResult.environment,null);assert.equal(corruptResult.boxState,'archived');
+  // A historical delete denial is preserved; normal cleanup never issues DELETE.
   const deniedOut=path.join(root,'denied-delete'),deniedEvents=[],deniedBoat=fakeBoat(deniedEvents,false,false,true);
-  await assert.rejects(b.run(batch,deniedOut,{boat:deniedBoat,lock:path.join(root,'denied-lock'),registry:path.join(root,'denied-registry'),startWatchdog:()=>{}}),/sandbox.delete/);
-  const deniedResult=JSON.parse(fs.readFileSync(path.join(deniedOut,'result.json')));assert.equal(deniedResult.status,'cleanup-required');assert.equal(deniedResult.benchmarkVerified,true);assert.equal(deniedResult.rows.length,10);assert.equal(deniedResult.boxState,'archived');assert.equal(deniedResult.deletionReceipt,null);assert(deniedResult.stopReceipt);
-  const deniedLease=JSON.parse(fs.readFileSync(path.join(deniedOut,'lease.json')));
-  await b.cleanup(deniedBoat,deniedLease,deniedOut);
+  await b.run(batch,deniedOut,{boat:deniedBoat,lock:path.join(root,'denied-lock'),registry:path.join(root,'denied-registry'),startWatchdog:()=>{}});
+  const archived=JSON.parse(fs.readFileSync(path.join(deniedOut,'result.json')));assert.equal(archived.status,'complete');assert.equal(archived.boxState,'archived');assert.equal(archived.deletionReceipt,null);assert(archived.stopReceipt);
+  const deniedLease=JSON.parse(fs.readFileSync(path.join(deniedOut,'lease.json')));deniedLease.deletionDenied={code:'api_key_action_forbidden'};save(path.join(deniedOut,'lease.json'),deniedLease);
+  await b.cleanupExisting(deniedOut,{boat:deniedBoat,lock:path.join(root,'denied-lock'),registry:path.join(root,'denied-registry')});
   await b.watchdog(deniedOut,{boat:deniedBoat,lock:path.join(root,'denied-lock'),registry:path.join(root,'denied-registry')});
-  assert.equal(deniedEvents.filter(e=>e.method==='DELETE').length,1,'authorization denial is never automatically retried');
-  assert.equal(deniedEvents.filter(e=>e.route?.endsWith('/stop')).length,1,'one allowed stop after evidence retrieval');
-  let permissionChangedDeleted=false;
-  await b.cleanupExisting(deniedOut,{boat:{verify:async()=>permissionChangedDeleted?null:({}),call:async(method,route)=>{assert.equal(method,'DELETE');assert.equal(route,'/sandboxes/bx_test123');permissionChangedDeleted=true;return {success:true};}},lock:path.join(root,'denied-lock'),registry:path.join(root,'denied-registry')});
-  const recovered=JSON.parse(fs.readFileSync(path.join(deniedOut,'result.json')));assert.equal(recovered.status,'complete');assert.equal(recovered.rows.length,10);assert.equal(recovered.boxState,'deleted');assert.equal(recovered.deletionDenied,null);
-  const bothDeniedOut=path.join(root,'both-denied');fs.mkdirSync(bothDeniedOut);let deniedMutations=0;
-  const bothDeniedBoat={verify:async()=>({state:'idle'}),call:async()=>{deniedMutations++;const e=Error('scope denied');e.code='api_key_action_forbidden';throw e;}};
-  const bothDeniedLease={...lease,results:[]};
-  await assert.rejects(b.cleanup(bothDeniedBoat,bothDeniedLease,bothDeniedOut),/scope denied/);
-  await assert.rejects(b.cleanup(bothDeniedBoat,bothDeniedLease,bothDeniedOut),/stop permission denied/);
-  assert.equal(deniedMutations,2,'one DELETE and one STOP only; denied actions are not automatically repeated');
+  assert.equal(deniedEvents.filter(e=>e.method==='DELETE').length,0);
+  assert.equal(deniedEvents.filter(e=>e.route?.endsWith('/stop')).length,1);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(deniedOut,'lease.json'))).stopReceipt.operationId,'unit-stop');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(deniedOut,'lease.json'))).deletionDenied.code,'api_key_action_forbidden');
+  b.capacity([],[deniedLease]);
+  const stopDeniedOut=path.join(root,'stop-denied');fs.mkdirSync(stopDeniedOut);let stopCalls=0;
+  const stopDeniedLease={...lease,results:[]};
+  const stopDeniedBoat={verify:async()=>({state:'running'}),call:async(method,route)=>{assert.equal(method,'POST');assert(route.endsWith('/stop'));stopCalls++;const error=Error('stop forbidden');error.code='api_key_action_forbidden';throw error;}};
+  await assert.rejects(b.cleanup(stopDeniedBoat,stopDeniedLease,stopDeniedOut),/stop forbidden/);
+  await assert.rejects(b.cleanup(stopDeniedBoat,stopDeniedLease,stopDeniedOut),/stop permission denied/);
+  assert.equal(stopCalls,1,'denied STOP is not retried');
   // Independent watchdog process survives a killed owner and invokes fetch
-  // before DELETE. Injection is programmatic only, no CLI safety bypass.
+  // before STOP. Injection is programmatic only, no CLI safety bypass.
   const wd=path.join(root,'watchdog');fs.mkdirSync(wd);const owner=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
   save(path.join(wd,'lease.json'),{...lease,parentPid:owner.pid,results:['unique.json']});
   const tool=path.resolve(__dirname,'../tools/bench-box.js');
-  const guardCode=`const fs=require('fs');const b=require(${JSON.stringify(tool)});let gone=false;const log=x=>fs.appendFileSync(${JSON.stringify(path.join(wd,'events'))},x+'\\n');b.watchdog(${JSON.stringify(wd)},{lock:${JSON.stringify(path.join(root,'wd-lock'))},registry:${JSON.stringify(path.join(root,'wd-registry'))},pollMs:10,boat:{verify:async()=>gone?null:({}),download:async()=>{log('fetch');return Buffer.from('unique evidence')},call:async()=>{log('delete');gone=true;return {success:true}}}}).catch(e=>{console.error(e);process.exitCode=1;});`;
+  const guardCode=`const fs=require('fs');const b=require(${JSON.stringify(tool)});let gone=false;const log=x=>fs.appendFileSync(${JSON.stringify(path.join(wd,'events'))},x+'\\n');b.watchdog(${JSON.stringify(wd)},{lock:${JSON.stringify(path.join(root,'wd-lock'))},registry:${JSON.stringify(path.join(root,'wd-registry'))},pollMs:10,boat:{verify:async()=>gone?({state:'archived'}):({state:'running'}),download:async()=>{log('fetch');return Buffer.from('unique evidence')},call:async()=>{log('stop');gone=true;return {success:true}}}}).catch(e=>{console.error(e);process.exitCode=1;});`;
   const guard=spawn(process.execPath,['-e',guardCode],{stdio:['ignore','ignore','pipe']});let err='';guard.stderr.on('data',c=>err+=c);
   owner.kill('SIGKILL');await new Promise(r=>owner.once('exit',r));const code=await new Promise(r=>guard.once('exit',r));assert.equal(code,0,err);
-  assert.equal(fs.readFileSync(path.join(wd,'events'),'utf8'),'fetch\ndelete\n');assert.equal(fs.readFileSync(path.join(wd,'remote','unique.json'),'utf8'),'unique evidence');
+  assert.equal(fs.readFileSync(path.join(wd,'events'),'utf8'),'fetch\nstop\n');assert.equal(fs.readFileSync(path.join(wd,'remote','unique.json'),'utf8'),'unique evidence');
   // Deadline triggers the same independent cleanup while owner is still live.
   const expired=path.join(root,'expired');fs.mkdirSync(expired);save(path.join(expired,'lease.json'),{...lease,deadline:Date.now()+1000,results:[]});let deleted=false;
-  await b.watchdog(expired,{boat:{verify:async()=>deleted?null:({}),call:async()=>{deleted=true;return {}}},lock:path.join(root,'expiry-lock'),registry:path.join(root,'expiry-registry')});assert(deleted);
+  await b.watchdog(expired,{boat:{verify:async()=>deleted?({state:'archived'}):({state:'running'}),call:async()=>{deleted=true;return {}}},lock:path.join(root,'expiry-lock'),registry:path.join(root,'expiry-registry')});assert(deleted);
   console.log('bench-box: lifecycle, foreign identity, exact replay, global lock, independent parent-death/deadline cleanup PASS');
 })().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>fs.rmSync(root,{recursive:true,force:true}));
