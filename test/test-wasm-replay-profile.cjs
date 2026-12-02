@@ -59,6 +59,24 @@ sh 19/19 10.003: 50 cpu-clock:u: aaee helper (libc.so)
   assert.equal(decoded.rows.find(r => r.category === 'unattributed').periodShare, 0.25);
   assert.equal(decoded.rows.find(r => r.category === 'jit').periodShare, 0.25);
   assert.equal(decoded.internalUopShares, null); assert.equal(decoded.guestPcShares, null);
+  const namedMap = { ...map, functions: map.functions.map(f => f.index === run.index ? { ...f, names: ['$source_name-with-hyphen'] } : f) };
+  const namedSamples = `js 17/17 10.001: 30 cpu-clock:u: aabb JS:source_name-with-hyphen-${run.index}-turbofan (jit.so)
+js 17/18 10.002: 20 cpu-clock:u: aacc JS:source_name-with-hyphen-${run.index}-liftoff+0x8 (jit.so)
+js 17/17 10.003: 50 cpu-clock:u: aadd [unknown] ([unknown])
+`;
+  const namedDecoded = P.decodeSamples(namedSamples, namedMap, 17);
+  assert.equal(namedDecoded.rows.find(r => r.name === '$source_name-with-hyphen').periodShare, 0.5);
+  assert.equal(namedDecoded.rows.find(r => r.category === 'unattributed').periodShare, 0.5);
+  assert.equal(namedDecoded.samples, 3); assert.equal(namedDecoded.period, 100);
+  for (const symbol of [`JS:wrong_name-${run.index}-turbofan`, `JS:source_name-with-hyphen-999999-turbofan`,
+    `source_name-with-hyphen-${run.index}-turbofan`, `JS:source_name-with-hyphen-${run.index}-other-tier`]) {
+    assert.notEqual(P.decodeSamples(`js 17/17 10.001: 50 cpu-clock:u: aabb ${symbol} (jit.so)`, namedMap, 17).rows[0].category, 'wasm');
+  }
+  const unboundMap = { ...namedMap, functions: namedMap.functions.map(f => ({ ...f, names: [] })) };
+  assert.equal(P.decodeSamples(namedSamples, unboundMap, 17).rows.some(r => r.category === 'wasm'), false);
+  assert.equal(P.decodeSamples(namedSamples, unboundMap, 17).rows.find(r => r.symbol.includes('turbofan')).category, 'native-or-js-residual');
+  const importMap = { ...namedMap, functions: namedMap.functions.map(f => ({ ...f, imported: true })) };
+  assert.equal(P.decodeSamples(namedSamples, importMap, 17).rows.some(r => r.category === 'wasm'), false);
   assert.throws(() => P.decodeSamples('', map, 17), /no parseable/);
   const multiline = P.decodeSamples(`js 17/18 10.002: 50 cpu-clock:u: \n\t aacc [unknown] ([unknown])\n\t aabb CompileTask (js)\n\n`, map, 17);
   assert.equal(multiline.samples, 1); assert.equal(multiline.rows[0].category, 'unattributed');

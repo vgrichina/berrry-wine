@@ -176,9 +176,18 @@ function decodeSamples(text, map, enginePid, nativeMap = []) {
     const ip = BigInt('0x' + leaf[1]), matches = nativeMap.filter(r => r.begin <= ip && ip < r.end);
     const symbol = leaf[2] === '[unknown]' && matches.length === 1 ? matches[0].symbol : leaf[2];
     const wasm = /wasm-function\[(\d+)\]/.exec(symbol) || /wasm-function\[?(\d+)\]?/.exec(symbol);
-    const f = wasm && map.functions[+wasm[1]];
+    let f = wasm && map.functions[+wasm[1]];
+    // V8's perf-injected named Wasm labels omit "wasm-function":
+    // JS:source_name-INDEX-turbofan. Bind BOTH the index and exact name to the
+    // supplied module map; never infer Wasm ownership from a JS: prefix alone.
+    // A stripped/unbound map or a mismatched name remains native/JS residual.
+    const named = /^JS:(.+)-(\d+)-(?:turbofan|liftoff)(?:\+0x[0-9a-f]+)?$/i.exec(symbol);
+    if (!f) {
+      const candidate = named && map.functions[+named[2]];
+      if (candidate && !candidate.imported && candidate.names.some(name => name.replace(/^\$/, '') === named[1])) f = candidate;
+    }
     const name = f ? (f.names.length ? f.names.join('|') : 'wasm-function[' + f.index + '] (name unknown)') : symbol;
-    const category = f ? 'wasm' : symbol === '[unknown]' ? 'unattributed' : /GC|Garbage|Scavenge|Sweep|MarkCompact/i.test(symbol) ? 'gc' : /Compile|Compiler|Liftoff|TurboFan|IonCompile|Optimize/i.test(symbol) ? 'jit' : /replay|onImport|pump|readVal|same|note/i.test(symbol) ? 'replay-host' : 'native-or-js-residual';
+    const category = f ? 'wasm' : symbol === '[unknown]' ? 'unattributed' : named ? 'native-or-js-residual' : /GC|Garbage|Scavenge|Sweep|MarkCompact/i.test(symbol) ? 'gc' : /Compile|Compiler|Liftoff|TurboFan|IonCompile|Optimize/i.test(symbol) ? 'jit' : /replay|onImport|pump|readVal|same|note/i.test(symbol) ? 'replay-host' : 'native-or-js-residual';
     const key = category + ':' + name, row = rows.get(key) || { name, category, symbol, samples: 0, period: 0 };
     row.samples++; row.period += +m[5]; rows.set(key, row); samples++; periods += +m[5];
   }
