@@ -24,7 +24,7 @@ function fixture(app){
   for(const k of ['input','snapshot','wasm','replay'])e[k+'Sha256']=r[k].sha256;
   save(path.join(dir,'capture.json'),e);r.evidence=artifact('capture.json');save(path.join(dir,'recipe.json'),r);return dir;
 }
-function fakeBoat(events=[],failCommand=false,badEnvironment=false){
+function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=false){
   let box,deleted=false,started;
   const remote=new Map();
   const transport=async(url,opt)=>{
@@ -35,7 +35,8 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false){
       assert(body.ttlSeconds<=10800);box={id:'bx_test123',name:body.name,createdAt:new Date().toISOString(),state:'running',ttlSeconds:body.ttlSeconds};return response({sandbox:box});
     }
     if(route==='/sandboxes/bx_test123' && opt.method==='GET')return deleted?response({},404):response({sandbox:box});
-    if(route==='/sandboxes/bx_test123' && opt.method==='DELETE'){assert.equal(opt.headers['X-Ascii-Confirm-Delete'],'bx_test123');deleted=true;return response({success:true,type:'deleted'});}
+    if(route==='/sandboxes/bx_test123' && opt.method==='DELETE'){if(denyDelete)return response({code:'api_key_action_forbidden'},403);assert.equal(opt.headers['X-Ascii-Confirm-Delete'],'bx_test123');deleted=true;return response({success:true,type:'deleted'});}
+    if(route==='/sandboxes/bx_test123/stop' && opt.method==='POST'){box.state='archived';box.stoppedAt=new Date().toISOString();return response({operation:{id:'unit-stop'}});}
     if(route.endsWith('/commands') && opt.method==='POST'){
       assert(!deleted);started={success:true,type:'command.started',command:body.command,startedAt:new Date().toISOString(),processId:42};
       if(body.command.includes('environment.json'))remote.set('environment.json',badEnvironment?'{':JSON.stringify({lscpu:{lscpu:[{field:'Model name:',data:'TEST CPU'}]},cores:2,engines:{v8:{version:'test'},sm:{version:'test'}}}));
@@ -130,6 +131,23 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false){
   const corruptOut=path.join(root,'corrupt-environment');
   await assert.rejects(b.run(batch,corruptOut,{boat:fakeBoat([],false,true),lock:path.join(root,'corrupt-lock'),registry:path.join(root,'corrupt-registry'),startWatchdog:()=>{}}));
   const corruptResult=JSON.parse(fs.readFileSync(path.join(corruptOut,'result.json')));assert.equal(corruptResult.status,'failed');assert.equal(corruptResult.environment,null);assert.equal(corruptResult.boxState,'deleted');
+  const deniedOut=path.join(root,'denied-delete'),deniedEvents=[],deniedBoat=fakeBoat(deniedEvents,false,false,true);
+  await assert.rejects(b.run(batch,deniedOut,{boat:deniedBoat,lock:path.join(root,'denied-lock'),registry:path.join(root,'denied-registry'),startWatchdog:()=>{}}),/sandbox.delete/);
+  const deniedResult=JSON.parse(fs.readFileSync(path.join(deniedOut,'result.json')));assert.equal(deniedResult.status,'cleanup-required');assert.equal(deniedResult.benchmarkVerified,true);assert.equal(deniedResult.rows.length,10);assert.equal(deniedResult.boxState,'archived');assert.equal(deniedResult.deletionReceipt,null);assert(deniedResult.stopReceipt);
+  const deniedLease=JSON.parse(fs.readFileSync(path.join(deniedOut,'lease.json')));
+  await b.cleanup(deniedBoat,deniedLease,deniedOut);
+  await b.watchdog(deniedOut,{boat:deniedBoat,lock:path.join(root,'denied-lock'),registry:path.join(root,'denied-registry')});
+  assert.equal(deniedEvents.filter(e=>e.method==='DELETE').length,1,'authorization denial is never automatically retried');
+  assert.equal(deniedEvents.filter(e=>e.route?.endsWith('/stop')).length,1,'one allowed stop after evidence retrieval');
+  let permissionChangedDeleted=false;
+  await b.cleanupExisting(deniedOut,{boat:{verify:async()=>permissionChangedDeleted?null:({}),call:async(method,route)=>{assert.equal(method,'DELETE');assert.equal(route,'/sandboxes/bx_test123');permissionChangedDeleted=true;return {success:true};}},lock:path.join(root,'denied-lock'),registry:path.join(root,'denied-registry')});
+  const recovered=JSON.parse(fs.readFileSync(path.join(deniedOut,'result.json')));assert.equal(recovered.status,'complete');assert.equal(recovered.rows.length,10);assert.equal(recovered.boxState,'deleted');assert.equal(recovered.deletionDenied,null);
+  const bothDeniedOut=path.join(root,'both-denied');fs.mkdirSync(bothDeniedOut);let deniedMutations=0;
+  const bothDeniedBoat={verify:async()=>({state:'idle'}),call:async()=>{deniedMutations++;const e=Error('scope denied');e.code='api_key_action_forbidden';throw e;}};
+  const bothDeniedLease={...lease,results:[]};
+  await assert.rejects(b.cleanup(bothDeniedBoat,bothDeniedLease,bothDeniedOut),/scope denied/);
+  await assert.rejects(b.cleanup(bothDeniedBoat,bothDeniedLease,bothDeniedOut),/stop permission denied/);
+  assert.equal(deniedMutations,2,'one DELETE and one STOP only; denied actions are not automatically repeated');
   // Independent watchdog process survives a killed owner and invokes fetch
   // before DELETE. Injection is programmatic only, no CLI safety bypass.
   const wd=path.join(root,'watchdog');fs.mkdirSync(wd);const owner=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});

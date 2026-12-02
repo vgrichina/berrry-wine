@@ -5,9 +5,10 @@
  * run MANIFEST.json OUTPUT: creates a unique wine-bench-TASK-YYYYMMDDHHMM box,
  *   installs jsvu v8 + sm, uploads ONLY pinned replay inputs and wasm-replay JS,
  *   verifies every repetition, fetches receipts, then deletes in finally.
+ * cleanup OUTPUT: explicitly retry owned-box deletion after permissions change.
  * Manifest: {task, recipes:[directory,...], repeats:5} (5..31 odd repeats).
  * All CPU is whole engine process (startup/compile/restore/hash included),
- * measured by GNU time wait4 user+system. No elapsed-time performance claims.
+ * measured by GNU time child user+system. No elapsed-time performance claims.
  * A detached watchdog starts BEFORE allocation; on parent death or its deadline
  * it fetches known unique results before deleting. Server TTL is also <=3h.
  * Locks/reservations are shared across invocations on this ops host. Listing
@@ -63,7 +64,12 @@ class Boat {
     let r; try { r = await this.transport(API+route, {method, signal:AbortSignal.timeout(60000), headers:{Authorization:'Bearer '+this.key,'Content-Type':'application/json',...(method==='DELETE'?{'X-Ascii-Confirm-Delete':route.split('/').pop()}: {})},body:body===undefined?undefined:JSON.stringify(body)}); }
     catch { throw Error('Boat transport failed: '+method+' '+route.split('?')[0]); }
     if (allow404 && r.status===404) return null;
-    check(r.ok, 'Boat HTTP '+r.status+' '+method+' '+route.split('?')[0]);
+    if(!r.ok){
+      const error=Error('Boat HTTP '+r.status+' '+method+' '+route.split('?')[0]);
+      // Retain only the known permission code, never a response body or URL.
+      try{const j=await r.json();if(j.code==='api_key_action_forbidden')error.code=j.code;}catch{}
+      throw error;
+    }
     if (r.status===204) return {};
     try {return await r.json();} catch {throw Error('Boat response is not JSON');}
   }
@@ -191,7 +197,7 @@ function acceptSample(stdout,cpu,termination,expected) {
   const lines=stdout.split(/\r?\n/).filter(l=>l.startsWith('WARP-RESULT '));check(lines.length===1,'ambiguous replay result');
   const replay=validateReplay(JSON.parse(lines[0].slice(12)),expected);
   const m=/^(\d+\.\d+) (\d+\.\d+) 0\s*$/.exec(cpu);check(m,'missing/failed engine CPU receipt');
-  const cpuMilliseconds=(Number(m[1])+Number(m[2]))*1000;check(cpuMilliseconds>0,'empty CPU sample');
+  const cpuMilliseconds=Math.round((Number(m[1])+Number(m[2]))*1000);check(cpuMilliseconds>0,'empty CPU sample');
   return {replay,cpuMilliseconds};
 }
 function median(xs){const a=[...xs].sort((a,b)=>a-b);check(a.length>0 && a.length%2===1,'odd samples required');return a[a.length>>1];}
@@ -216,10 +222,44 @@ async function cleanup(boat,lease,out) {
   const missing=retrieval.filter(r=>r.error && !r.error.includes('HTTP 404'));
   check(missing.length===0 || Date.now()>=lease.deadline-CLEANUP_MARGIN,'unique result retrieval incomplete; independent deadline cleanup remains armed');
   lease.missingResults=retrieval.filter(r=>r.error);
-  const receipt=await boat.call('DELETE','/sandboxes/'+lease.id);
+  if(lease.deletionDenied){await stopOwned(boat,lease,out);return lease;}
+  let receipt;
+  try{receipt=await boat.call('DELETE','/sandboxes/'+lease.id);}
+  catch(error){
+    if(error.code!=='api_key_action_forbidden')throw error;
+    lease.deletionDenied={code:error.code,action:'sandbox.delete',at:new Date().toISOString()};
+    write(path.join(out,'deletion-denied.json'),{boxId:lease.id,...lease.deletionDenied});
+    write(path.join(out,'lease.json'),lease);
+    await stopOwned(boat,lease,out);return lease;
+  }
   const gone=await boat.verify(lease,true);check(gone===null || gone.state==='deleted','deletion not verified');
   lease.deletedAt=new Date().toISOString();lease.deletionReceipt={status:'deleted',response:{type:receipt.type||null,success:receipt.success??null},verifiedState:gone?.state||'absent'};
   write(path.join(out,'deletion-receipt.json'),{boxId:lease.id,deletedAt:lease.deletedAt,...lease.deletionReceipt});return lease;
+}
+async function stopOwned(boat,lease,out){
+  let box=await boat.verify(lease),operation=null;
+  if(!['archived','stopped'].includes(box.state)){
+    check(!lease.stopDenied,'stop permission denied; confirmed server TTL remains armed');
+    try{operation=await boat.call('POST','/sandboxes/'+lease.id+'/stop',{});}
+    catch(error){if(error.code==='api_key_action_forbidden'){lease.stopDenied=true;write(path.join(out,'lease.json'),lease);}throw error;}
+    const until=Date.now()+60000;
+    while(Date.now()<until){box=await boat.verify(lease);if(['archived','stopped'].includes(box.state))break;await new Promise(r=>setTimeout(r,500));}
+  }
+  check(['archived','stopped'].includes(box.state),'stop not verified; server TTL remains armed');
+  lease.stopReceipt={boxId:lease.id,verifiedState:box.state,stoppedAt:box.stoppedAt||null,verifiedAt:new Date().toISOString(),operationId:operation?.operation?.id||null};
+  write(path.join(out,'stop-receipt.json'),lease.stopReceipt);
+}
+function summarize(batch,out){
+  const rows=[];
+  for(const g of batch.games)for(const engine of ['v8','sm']){
+    const samples=[];
+    for(let rep=0;rep<batch.repeats;rep++){
+      const p=path.join(out,'remote',g.app+'.'+engine+'.'+rep+'.');
+      samples.push(acceptSample(fs.readFileSync(p+'stdout','utf8'),fs.readFileSync(p+'cpu','utf8'),json(p+'termination.json'),g.expected).cpuMilliseconds);
+    }
+    const cpuMs=median(samples);rows.push({app:g.app,engine,moduleSha256:g.moduleSha256,recordingSha256:g.recordingSha256,segmentSha256:g.segmentSha256,samples,medianCpuMilliseconds:cpuMs,cpuMsPerGuestSecond:cpuMs*1000/g.work.guestMilliseconds,cpuMsPerPresentedFrame:cpuMs/g.work.presentedFrames,work:g.work});
+  }
+  return rows;
 }
 function api(){return new Boat(fs.readFileSync(path.join(os.homedir(),'.config/wine-ops/boat-key'),'utf8').trim());}
 async function discover(boat,lease) {
@@ -231,7 +271,7 @@ function parentAlive(pid){try{process.kill(pid,0);return true;}catch{return fals
 async function watchdog(out,{boat=api(),lock=LOCK,registry=REGISTRY,alive=parentAlive,pollMs=1000}={}) {
   const file=path.join(out,'lease.json');
   for(;;){
-    let lease=json(file);if(lease.deletedAt || lease.noAllocation)return;
+    let lease=json(file);if(lease.deletedAt || lease.noAllocation || lease.deletionDenied&&lease.stopReceipt)return;
     if(!alive(lease.parentPid) || Date.now()>=lease.deadline-CLEANUP_MARGIN){
       try {
         await withLock(async()=>{
@@ -240,13 +280,13 @@ async function watchdog(out,{boat=api(),lock=LOCK,registry=REGISTRY,alive=parent
           if(lease.id){await cleanup(boat,lease,out);write(file,lease);}
           else if(!lease.allocationAttempted){lease.noAllocation=true;write(file,lease);}
           else write(path.join(out,'allocation-unknown.json'),{name:lease.name,id:null,unresolved:true});
-          if(lease.deletedAt){
+          if(lease.deletedAt || lease.deletionDenied&&lease.stopReceipt){
             const rs=fs.existsSync(registry)?json(registry):[];write(registry,rs.map(r=>r.name===lease.name?lease:r));
             const result=path.join(out,'result.json');
-            if(fs.existsSync(result))write(result,{...json(result),boxId:lease.id,boxState:'deleted',createdAt:lease.createdAt||null,deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt,missingResults:lease.missingResults||[]});
+            if(fs.existsSync(result))write(result,{...json(result),boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt.verifiedState,createdAt:lease.createdAt||null,deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,missingResults:lease.missingResults||[]});
           }
         },lock);
-        if(lease.deletedAt || lease.noAllocation)return;
+        if(lease.deletedAt || lease.noAllocation || lease.deletionDenied&&lease.stopReceipt)return;
       } catch(e){write(path.join(out,'watchdog-error.json'),{error:e.message,at:new Date().toISOString(),deadline:lease.deadline});}
       if(Date.now()>=lease.deadline){write(path.join(out,'watchdog-unresolved.json'),{id:lease.id,name:lease.name,deadline:lease.deadline,serverTtlSeconds:10200});return;}
       await new Promise(r=>setTimeout(r,Math.min(pollMs*10,10000)));
@@ -298,29 +338,41 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
       acceptSample(read('stdout'),read('cpu'),JSON.parse(read('termination.json')),g.expected);
     }
     // Only form accepted medians after EVERY exact replay and exit has passed.
-    for(const g of batch.games)for(const engine of ['v8','sm']){
-      const samples=[];
-      for(let rep=0;rep<batch.repeats;rep++){
-        const p=path.join(out,'remote',g.app+'.'+engine+'.'+rep+'.');
-        samples.push(acceptSample(fs.readFileSync(p+'stdout','utf8'),fs.readFileSync(p+'cpu','utf8'),json(p+'termination.json'),g.expected).cpuMilliseconds);
-      }
-      const cpuMs=median(samples);summaries.push({app:g.app,engine,moduleSha256:g.moduleSha256,recordingSha256:g.recordingSha256,samples,medianCpuMilliseconds:cpuMs,cpuMsPerGuestSecond:cpuMs*1000/g.work.guestMilliseconds,cpuMsPerPresentedFrame:cpuMs/g.work.presentedFrames,work:g.work});
-    }
+    summaries=summarize(batch,out);
   }catch(e){failure=e.message;}
   finally {
     try{await withLock(async()=>{if(!lease.allocationAttempted){lease.noAllocation=true;write(file,lease);}else await discover(boat,lease);if(lease.id){await cleanup(boat,lease,out);write(file,lease);}const rs=fs.existsSync(registry)?json(registry):[];write(registry,rs.map(r=>r.name===lease.name?lease:r));},lock);}
     catch(e){failure ||= e.message;write(path.join(out,'cleanup-error.json'),{error:e.message,watchdogDeadline:lease.deadline});}
   }
-  const result={status:failure?'failed':'complete',error:failure,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.id?'unknown':lease.allocationAttempted?'unknown-allocation':null,createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:lease.allocationAttempted?new Date(lease.deadline).toISOString():null,deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,missingResults:lease.missingResults||[],environment,cpuScope:'whole engine process user+system; startup, compile, restore, tier-up and verification included; GNU time 10ms resolution',rows:failure?[]:summaries};
+  if(lease.deletionDenied)failure||='Boat key cannot perform sandbox.delete; owned box stopped; owner deletion required';
+  const benchmarkVerified=summaries.length===batch.games.length*2;
+  const result={status:failure?(benchmarkVerified?'cleanup-required':'failed'):'complete',benchmarkVerified,error:failure,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt?.verifiedState|| (lease.id?'unknown':lease.allocationAttempted?'unknown-allocation':null),createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:lease.allocationAttempted?new Date(lease.deadline).toISOString():null,deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,deletionDenied:lease.deletionDenied||null,missingResults:lease.missingResults||[],environment,cpuScope:'whole engine process user+system; startup, compile, restore, tier-up and verification included; GNU time 10ms resolution',rows:benchmarkVerified?summaries:[]};
   write(path.join(out,'result.json'),result);check(!failure,failure);return result;
 }
 async function main(){
   const [cmd,a,b]=process.argv.slice(2);
   if(cmd==='_watchdog'){await watchdog(path.resolve(a));return;}
+  if(cmd==='cleanup'){check(a,'owned output directory required');await cleanupExisting(path.resolve(a));return;}
   check(['plan','run'].includes(cmd)&&a,'usage: bench-box.js plan MANIFEST | run MANIFEST NEW_OUTPUT');
   const batch=await plan(json(a));
   if(cmd==='plan')console.log(JSON.stringify(batch,null,2));
   else{check(b,'new output directory required');const r=await run(batch,path.resolve(b));console.log(JSON.stringify({status:r.status,boxId:r.boxId,boxState:r.boxState}));}
 }
-module.exports={owned,capacity,withLock,Boat,plan,validateReplay,acceptSample,median,remoteReplay,cleanup,fetchResults,run,watchdog,NAME,CAP};
+async function cleanupExisting(out,{boat=api(),lock=LOCK,registry=REGISTRY}={}){
+  await withLock(async()=>{
+    const lease=json(path.join(out,'lease.json'));
+    // This explicit command is for a changed permission state; the watchdog
+    // never clears a denial or retries a forbidden deletion by itself.
+    delete lease.deletionDenied;
+    await cleanup(boat,lease,out);write(path.join(out,'lease.json'),lease);
+    const rs=fs.existsSync(registry)?json(registry):[];write(registry,rs.map(r=>r.name===lease.name?lease:r));
+    const result=path.join(out,'result.json');
+    if(fs.existsSync(result)){
+      const previous=json(result);
+      write(result,{...previous,status:lease.deletedAt&&previous.benchmarkVerified?'complete':previous.status,error:lease.deletedAt&&previous.benchmarkVerified?null:previous.error,boxState:lease.deletedAt?'deleted':lease.stopReceipt?.verifiedState||'unknown',deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,deletionDenied:lease.deletionDenied||null});
+    }
+    check(lease.deletedAt,'sandbox.delete permission still unavailable; owned box stopped');
+  },lock);
+}
+module.exports={owned,capacity,withLock,Boat,plan,validateReplay,acceptSample,median,remoteReplay,cleanup,cleanupExisting,fetchResults,run,watchdog,summarize,NAME,CAP};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
