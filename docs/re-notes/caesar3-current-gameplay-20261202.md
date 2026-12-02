@@ -62,3 +62,64 @@ entry. No readiness promotion, audio/touch/browser qualification, assignment
 completion or public deployment is claimed. Historical missing run folders are
 lost evidence, not new regressions. No remote box was created; box ID, state,
 expiry and stop receipt are null.
+
+## Snapshot/WARP capture resolved, 2026-12-02
+
+Follow-up evidence: `scratch/runs/20261202-caesar3-record-quietqueue/`, with
+the accepted capture under `batch-clock-pinned/`. The historical runner-wiring
+blocker above is resolved: the current runner implements snapshot save/load,
+verification and WARP recording. No emulator implementation change was needed.
+
+The retained construction input route again reached the original demo's live
+city. Personally inspected fresh captures show occupied tents along the road,
+population **10**, treasury **1980**, and **April 500 BC**. The snapshot saved
+at actual batch **7400**, requested as `7400+20`, without a refusal or slide.
+`tools/snapshot-verify.js` proved continuation through 7450: identical memory,
+**1,156** guest-caused import crossings and digest, all **19** host parts,
+byte-identical end PNGs, and an exact non-META snapshot round trip.
+
+The accepted WARP records 7400..7450 with explicit `--clock=batch
+--tick-ms-per-batch=200`. Its original boundary observations are **1,479,800**
+and **1,489,800** guest milliseconds: **10,000 ms**, with **41** presentation
+events and **242** `run` calls. These are capture observations, not a duration
+inferred from batch count or a headless FPS measurement. Node replay used a
+disabled clock (`now: () => 0`) and matched the full memory hash
+**3188948670:3601648261**. Exact metadata checks passed for 5,337 export calls,
+1,093 import calls, two instances, 344,064 patched bytes, call-count sums,
+window endpoints, and total log bytes. There is one complete WARP file and
+no continuation segments. The recorder exit PNG is at 7451; the verified
+continuation PNG is at 7450.
+
+The first recording was rejected because the current default retired-block
+service clock reported **2,002,551 guest ms** for the same batch range. Its
+snapshot verification passed, but that recording is excluded and was never
+replayed or promoted. The next fresh batch-clock attempt stopped before guest
+execution when a shared checkout sync changed the JS region mirror. A fresh
+scope used the documented `WINE_REGION_MAP` pairing: Git `6ab6a34d` supplies
+the exact mirror whose SHA-256 matches the first verified capture's source
+inventory. No layout or snapshot validation was bypassed; no failed endpoint
+was reused. Both failed scopes closed without leaked processes.
+
+The accepted base module remains the previously full-build-matched
+`c343bec435d201d9c9864b593bfa3aba1a316bf5ccddc3b8080f96efdae68644`.
+Its source commit and binary WIP patches are inherited explicitly; accepted
+runtime host commit `d37a802b408ded99811ad58337397909734f9f38`, working patches,
+source hashes, mirror recovery and module identities are retained separately.
+Runtime source hashes were unchanged across the accepted capture. All 114
+original media hashes matched again; no media was copied.
+
+The validated canonical capsule is `scratch/perf-suite/caesar3_demo/recipe.json`:
+
+- recipe SHA-256: `0908c18b955383b3b43ad26a5162170982511fd0c43cf36db3d7663bbd4bca19`;
+- snapshot: `064fd00493c62cdd963c5c698036a7ea95e829e52ef9919dc002f0d04a62ff09`;
+- snapshot twin: `08c54b7678067b060f07db85992516226b0d1a16b17dc7d049a6267de1210cb8`;
+- WARP: `3efda180a64036e35a257321252e11b6da27d2130f7c091d7c973be9a3bf4184`.
+
+The original preparation recipe is preserved byte for byte as
+`preparation-recipe-20261202.json`. The completed capsule was queued on the
+board for the sole quiet benchmark worker. That worker created its first box
+while Caesar III waited for admission, so Caesar III was not in that batch.
+V8/SpiderMonkey CPU measurements remain pending; no local CPU/performance rate,
+readiness promotion, assignment completion or public deployment is claimed.
+The successful capture supervisor closed with exit 0 and no leaked processes.
+This worker created no box: ID, state, expiry and stop receipt are null.
