@@ -94,10 +94,15 @@ class Boat {
     return owned(j.sandbox || j,lease);
   }
   async exec(lease, command, timeoutMs=120000) {
+    // Validate before verification/network I/O; never shorten a command's deadline.
+    const timeoutError='command timeoutMs must be a finite positive number converting to 1..600 timeoutSeconds';
+    check(Number.isFinite(timeoutMs) && timeoutMs>0, timeoutError);
+    const timeoutSeconds=Math.ceil(timeoutMs/1000);
+    check(timeoutSeconds>=1 && timeoutSeconds<=600, timeoutError);
     check(Date.now()+timeoutMs < lease.deadline-CLEANUP_MARGIN, 'insufficient box lifetime');
     await this.verify(lease);
     const route='/sandboxes/'+lease.id+'/commands', due=Date.now()+timeoutMs;
-    const j=await this.call('POST',route,{command,detached:true,timeoutSeconds:Math.ceil(timeoutMs/1000)});
+    const j=await this.call('POST',route,{command,detached:true,timeoutSeconds});
     check(j.success===true && j.type==='command.started' && j.command===command && typeof j.startedAt==='string' && Number.isSafeInteger(j.processId) && j.processId>0,'remote command start UNKNOWN; scope closed');
     const identity={processId:j.processId,command:j.command,startedAt:j.startedAt};
     while(Date.now()<due){

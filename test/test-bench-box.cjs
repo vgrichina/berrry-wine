@@ -57,6 +57,45 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   const boat=new b.Boat('TEST_SECRET_NEVER_LOG',transport);boat.upload=async()=>events.push({upload:true});return boat;
 }
 (async()=>{
+  // Invalid durations must fail before even the lease-verification GET. Error
+  // text is fixed: never echo the command, credentials or caller-supplied value.
+  const command='printf '+"'TEST_COMMAND_SECRET https://signed.invalid/private'";
+  const commandLease={id:'bx_test123',name:'wine-bench-unit-202612020900',startedAt:Date.now()-1000,deadline:Date.now()+b.CAP-2000};
+  let invalidRequests=0;
+  const invalidBoat=new b.Boat('TEST_KEY_SECRET',async()=>{invalidRequests++;throw Error('unexpected network request');});
+  for(const timeoutMs of [600001,1200000,NaN,-1,0,Infinity,-Infinity,Number.MAX_VALUE,'600000',null,{toString(){throw Error('must not coerce');}}]){
+    await assert.rejects(invalidBoat.exec(commandLease,command,timeoutMs),e=>{
+      assert.match(e.message,/command timeoutMs must be a finite positive number converting to 1\.\.600 timeoutSeconds/);
+      assert(!/TEST_COMMAND_SECRET|TEST_KEY_SECRET|signed\.invalid/.test(e.message));
+      return true;
+    });
+    assert.equal(invalidRequests,0,'invalid duration sends zero requests, including verification');
+  }
+  for(const timeoutMs of [0.1,1,999,1000,599999,600000]){
+    const calls=[];
+    const started={success:true,type:'command.started',command,startedAt:new Date().toISOString(),processId:42};
+    const boat=new b.Boat('TEST',async(url,opt)=>{
+      calls.push({url,method:opt.method,body:opt.body&&JSON.parse(opt.body)});
+      const body=calls.length===1?{sandbox:{id:commandLease.id,name:commandLease.name,createdAt:new Date(commandLease.startedAt).toISOString()}}:
+        opt.method==='POST'?started:{...started,known:true,status:'exited',exitCode:0,stdoutTruncated:false,stderrTruncated:false,stdout:'exact command output',signal:null};
+      return new Response(JSON.stringify(body));
+    });
+    // Keep this test about admission rather than a sub-millisecond poll deadline.
+    // The POST callback observes the unchanged identity and completes immediately.
+    if(timeoutMs<1000){
+      boat.call=async(method,route,body)=>{
+        calls.push({method,route,body});
+        if(method==='POST')throw Error('admitted bounded request');
+        return {sandbox:{id:commandLease.id,name:commandLease.name,createdAt:new Date(commandLease.startedAt).toISOString()}};
+      };
+      await assert.rejects(boat.exec(commandLease,command,timeoutMs),/admitted bounded request/);
+    }else assert.equal(await boat.exec(commandLease,command,timeoutMs),'exact command output');
+    assert.equal(calls[0].method,'GET');
+    assert.deepEqual(calls[1].body,{command,detached:true,timeoutSeconds:Math.ceil(timeoutMs/1000)});
+    assert.equal(calls.filter(c=>c.method==='POST').length,1);
+  }
+  await assert.rejects(invalidBoat.exec({...commandLease,deadline:Date.now()+600000},command,600000),/insufficient box lifetime/);
+  assert.equal(invalidRequests,0,'supported duration still obeys the lifetime guard');
   const recipes=Array.from({length:5},(_,i)=>fixture('game_'+i));
   const manifest={task:'unit',repeats:5,recipes};
   const batch=await b.plan(manifest);assert.equal(batch.games.length,5);assert.equal(batch.files.length,18);
