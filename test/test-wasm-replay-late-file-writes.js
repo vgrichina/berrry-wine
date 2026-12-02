@@ -102,7 +102,7 @@ try {
     assert.deepEqual(bounded.report.exportCounts, full.report.exportCounts);
     assert.deepEqual(bounded.report.importCounts, full.report.importCounts);
     assert.deepEqual(bounded.report.promotedWriters, {});
-    assert.equal(bounded.report.writtenChunks[0x90000], undefined,
+    assert(!Object.keys(bounded.report.writtenChunks).map(Number).includes(0x90000),
       'nested export stores are absorbed as Wasm stores, not recorded as file output');
     assert.equal(bounded.report.importCounts[name], 6);
     console.log('PASS ' + name + ': changing sparse destinations/counts, partial/error/pending reads, nested stores, FULL memory and all globals');
