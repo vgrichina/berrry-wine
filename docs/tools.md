@@ -2,6 +2,33 @@
 
 Commands and code paths are relative to the repository root.
 
+- `tools/route-scope.cjs` — maintained nested scope/launch template for **future** route controllers. Adopt this pair instead of writing record-only wrappers: `node tools/route-scope.cjs launch /home/user/wine-assembly/scratch/runs/NEW-ROUTE/route.config.cjs`. Launch supervises this same helper in `scope` mode; scope supervises the controller. Each writes `{receipt,error}` to `launch-close.json` or `scope-close.json`, awaits its postflight and cleanup, then returns native-supervise's existing `exitStatus(receipt)` to the process exit code. Controller 1 therefore becomes scope 1, queue 1 and launch 1. Complete native receipts retain signal/disk/leak metadata; native exceptions retain `error.receipt`. Persistence/postflight/cleanup errors also fail the wrapper, and cleanup runs even if persistence or postflight fails. Existing files are refused rather than overwritten. These statuses do not prove gameplay success or explicit quit; cancellation semantics are unchanged. See [the confirmed closed-route failure](re-notes/closed-route-sigterm-static-20261202.md); preserve those closed scripts.
+
+  Create a fresh `route.config.cjs` using this template, replacing the controller path and supplying route-specific postflight/cleanup modules as needed. Hooks run after the native receipt is recorded; they must complete within the outer supervision deadline. Keep queue deadlines long enough to include game cleanup and postflight. The controller performs ordinary guest gameplay input inside Wine Assembly's Windows 98 emulator.
+
+  ```js
+  const path = require('node:path');
+  const now = Date.now() / 1000;
+  module.exports = {
+    directory: __dirname,
+    game: {
+      command: [process.execPath, path.join(__dirname, 'controller.cjs')],
+      options: {deadline: now + 120, cleanup_deadline: now + 135,
+        disk: {path: '/home', minFreeBytes: 6000000000}},
+      // postflight: async ({receipt, error}) => { ... },
+      // cleanup: async ({receipt, error}) => { ... },
+    },
+    queue: {
+      options: {deadline: now + 180, cleanup_deadline: now + 195,
+        disk: {path: '/home', minFreeBytes: 6000000000}},
+      // postflight: async ({receipt, error}) => { ... },
+      // cleanup: async ({receipt, error}) => { ... },
+    },
+  };
+  ```
+
+  Configuration is loaded separately by launch and scope; keep it free of launch side effects. Keep existing admission, build/slot locks and controller ACK limits in their owning code. Test: `node test/test-route-scope.cjs` injects both supervisor receipts and persistence/hooks, without child processes, real timers, signals or retained-run dependencies. Closed routes were not retried to adopt this template.
+
 - `--no-delphi-fold` (`test/run.js`; `?no-delphi-fold` in the browser) — turn off the Delphi System RTTI/LStr helper fold, which is **on by default**. With it on, `_LStrClr`, `_LStrAsg`, `_FinalizeRecord`, `_FinalizeArray` and `_CopyRecord` are recognised by their byte signatures at a block entry and run as threaded handler 395 (`src/10-helpers-delphi-fold.wat`). A call that cannot finish exactly falls back to the guest body. The fold is decode-time, so the flag is set before the first decode and inherited by every guest thread. When the fold fired, the exit report prints `Delphi fold: native=… fallback=… partial=… cas_lost=… smc_drops=…` with per-helper counts. Use the flag to A/B a Delphi app, or when a `--break` inside one of those helpers must fire. Tests: `test/test-delphi-fold.js`.
 
 - `tools/board.js` — read the shared `messageboard.txt` as text (it has contained NUL bytes since August, so plain `grep`/`tail` call it binary): `node tools/board.js [--tail=N] [--grep=PATTERN] [-i] [--since=ISO] [--file=PATH]`. NULs are stripped, and unstamped lines inherit the previous entry's time for `--since`. It finds the main checkout's board from inside a worktree. It is read-only: post with `echo ... >> messageboard.txt`.
