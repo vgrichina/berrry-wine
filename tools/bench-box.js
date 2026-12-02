@@ -143,6 +143,8 @@ async function plan(manifest) {
   for(const directory of manifest.recipes) {
     const l=suite.loadRecipe(path.resolve(directory));
     const e=json(l.artifacts.evidence), r=l.recipe, w=e.replayWindow;
+    const captureDirectory=l.captureDirectory||l.directory;
+    if(l.qualification) addFile(files,l.qualification.sourceWasm,'/home/user/bench/'+r.app+'/recording-module.wasm',l.qualification.sourceWasmSha256);
     check(w && Array.isArray(w.hash) && w.hash.length===2 && w.hash.every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff), r.app+': missing full replay hash');
     check(w.firstMark===r.work.startBatch && w.lastMark===r.work.endBatch && w.runCalls===r.work.replayCalls, r.app+': replay call/mark mismatch');
     check(w.counts && ['xcalls','icalls','mem','memBytes','insts'].every(k=>Number.isSafeInteger(w.counts[k])&&w.counts[k]>=0), 'complete crossing counts required');
@@ -153,12 +155,12 @@ async function plan(manifest) {
     check(Array.isArray(e.replaySegments),'explicit replay segment list required');
     for(const [i,s] of e.replaySegments.entries()){
       check(s.path===r.replay.path+'.s'+(i+1),'noncontiguous replay segment chain');
-      const segment=fs.realpathSync(path.join(l.directory,s.path));
-      check(segment.startsWith(fs.realpathSync(l.directory)+path.sep) && /^[a-f0-9]{64}$/.test(s.sha256) && await fileHash(segment)===s.sha256,'segment identity mismatch');
+      const segment=fs.realpathSync(path.join(captureDirectory,s.path));
+      check(segment.startsWith(fs.realpathSync(captureDirectory)+path.sep) && /^[a-f0-9]{64}$/.test(s.sha256) && await fileHash(segment)===s.sha256,'segment identity mismatch');
       addFile(files,segment,remote+'/window.warp.s'+(i+1),s.sha256);
     }
     check(!fs.existsSync(l.artifacts.replay+'.s'+(e.replaySegments.length+1)), 'unpinned replay segment present');
-    games.push({directory:l.directory,app:r.app,commit:r.commit,recipeSha256:l.recipeSha256,work:r.work,expected:w,moduleSha256:r.wasm.sha256,recordingSha256:r.replay.sha256,segmentSha256:e.replaySegments.map(s=>s.sha256)});
+    games.push({directory:l.directory,...(l.qualification?{qualification:l.qualification.artifact,sourceModuleSha256:l.qualification.sourceWasmSha256}:{}),app:r.app,commit:r.commit,recipeSha256:l.recipeSha256,work:r.work,expected:w,moduleSha256:r.wasm.sha256,recordingSha256:r.replay.sha256,segmentSha256:e.replaySegments.map(s=>s.sha256)});
   }
   check(new Set(games.map(g=>g.app)).size===games.length,'duplicate game in batch');
   // Only standalone WARP JS dependencies are needed; no C compiler helper,
@@ -184,7 +186,7 @@ function shellSource(game,engine) {
   const dir='/home/user/bench/'+game.app;
   return `var __read=${engine==='v8'?'function(p){return new Uint8Array(readbuffer(p));}':"function(p){return os.file.readFile(p,'binary');}"};\n`+
     `var __base=${JSON.stringify(dir)};function __words(p){var b=__read(p);return new Uint32Array(b.buffer,b.byteOffset,b.byteLength>>>2);}\n`+
-    `var __r=WarpReplay.run({wasm:__read(__base+'/module.wasm'),log:__words(__base+'/window.warp'),segment:function(n){return __words(WarpLog.segmentPath(__base+'/window.warp',n));},now:function(){return performance.now();},hash:'full'});print('WARP-RESULT '+JSON.stringify(__r));`;
+    `var __r=WarpReplay.run({wasm:__read(__base+'/module.wasm'),log:__words(__base+'/window.warp'),segment:function(n){return __words(WarpLog.segmentPath(__base+'/window.warp',n));},now:function(){return performance.now();},logWasm:${game.qualification?"__read(__base+'/recording-module.wasm')":'null'},hash:'full'});print('WARP-RESULT '+JSON.stringify(__r));`;
 }
 // These functions are also serialized into remote orchestration commands.
 // /proc custody follows the native-supervise process-group/polling model,
@@ -311,6 +313,7 @@ async function stopOwned(boat,lease,out){
 function assembleRecord(game,engine,sample,environment,runnerSha256,logs){
   const perf=require('./perf-suite.js'),loaded=perf.loadRecipe(game.directory),r=loaded.recipe;
   check(loaded.recipeSha256===game.recipeSha256,'capture changed after planning');
+  check(require('node:util').isDeepStrictEqual(game.qualification,loaded.qualification?.artifact),'qualification changed after planning');
   check(require('node:util').isDeepStrictEqual(game.work,r.work) && require('node:util').isDeepStrictEqual(game.expected,json(loaded.artifacts.evidence).replayWindow),'planned work changed');
   check(/^[a-f0-9]{64}$/.test(runnerSha256),'runner identity missing');
   const identity=environment.engines[engine],name=engine==='v8'?'d8':'spidermonkey';

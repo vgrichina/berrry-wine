@@ -1,0 +1,309 @@
+#!/usr/bin/env node
+'use strict';
+// Fixed-work qualification, never a CPU measurement. Canonical capture bytes
+// and expected results are immutable. See docs/perf/crossbuild-qualification-20261202.md.
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const vm = require('node:vm');
+const { isDeepStrictEqual: equal } = require('node:util');
+const S = require('./wasm-replay/wasm-sigs.js');
+const L = require('./wasm-replay/log-format.js');
+const F = require('../lib/snapshot/format.js');
+const check = (v, m) => { if (!v) throw Error('crossbuild: ' + m); };
+const sha = b => crypto.createHash('sha256').update(b).digest('hex');
+const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
+const pin = f => ({ path: fs.realpathSync(f), sha256: sha(fs.readFileSync(f)) });
+function verified(a) { check(a && path.isAbsolute(a.path) && pin(a.path).sha256 === a.sha256, 'artifact hash drift'); return a.path; }
+const producer = () => [__filename,'perf-suite.js','bench-box.js','wasm-abi-diff.js','native-supervise.cjs','native-proc.cjs', ...['wasm-sigs.js','log-format.js','replay-core.js','gexport.js'].map(n => path.join(__dirname,'wasm-replay',n)), '../lib/snapshot/format.js','../lib/snapshot/wasm-state.js'].map(f => pin(path.resolve(__dirname,f)));
+function uint(b, state) {
+  let n=0, shift=0, v;
+  do { check(state.p < b.length && shift < 35, 'invalid u32'); v=b[state.p++]; n+=(v&127)*2**shift; shift+=7; } while(v&128);
+  check(n<=0xffffffff, 'u32 overflow'); return n;
+}
+function parts(b) {
+  check(b.subarray(0,8).equals(Buffer.from('0061736d01000000','hex')), 'invalid wasm header');
+  const out=[], state={p:8};
+  while(state.p<b.length) { const id=b[state.p++], n=uint(b,state), p=state.p; state.p+=n; check(state.p<=b.length,'truncated wasm section'); out.push({id,body:b.subarray(p,state.p)}); }
+  check(out.filter(s=>s.id===10).length===1, 'one code section required'); return out;
+}
+function bodies(b) {
+  const sec=parts(b).find(s=>s.id===10).body, state={p:0}, n=uint(sec,state), out=[];
+  for(let i=0;i<n;i++) { const len=uint(sec,state), p=state.p; state.p+=len; check(state.p<=sec.length,'truncated body'); out.push(sec.subarray(p,state.p)); }
+  check(state.p===sec.length,'trailing code bytes'); return out;
+}
+function localEnd(body) { const s={p:0}, n=uint(body,s); for(let i=0;i<n;i++){uint(body,s);s.p++;} check(s.p<body.length,'invalid locals'); return s.p; }
+function names(b, kind) {
+  const nameSection=parts(b).find(s=>s.id===0 && s.body[0]===4 && s.body.subarray(1,5).toString()==='name');
+  if(!nameSection)return null;
+  const b0=nameSection.body, s={p:5};
+  while(s.p<b0.length){ const id=b0[s.p++], len=uint(b0,s), end=s.p+len; check(end<=b0.length,'invalid names');
+    if(id===kind){ const count=uint(b0,s), map=new Map(); for(let i=0;i<count;i++){const index=uint(b0,s), n=uint(b0,s), value=b0.subarray(s.p,s.p+n).toString('utf8');s.p+=n;check(!map.has(index)&&value.length,'duplicate/empty index name');map.set(index,value);} check(s.p===end,'name trailing bytes');return map; } s.p=end;
+  } return null;
+}
+function compatible(source, candidate) {
+  check(WebAssembly.validate(source)&&WebAssembly.validate(candidate),'invalid/unsupported wasm');
+  const a=parts(source), b=parts(candidate);
+  check(equal(a.map(s=>s.id),b.map(s=>s.id)), 'section order/set mismatch');
+  for(let i=0;i<a.length;i++) if(a[i].id!==10) check(a[i].body.equals(b[i].body), 'ABI/table/layout/global/custom section mismatch: '+a[i].id);
+  const aa=bodies(source), bb=bodies(candidate), changed=[];
+  check(aa.length===bb.length, 'function count mismatch');
+  let control=true;
+  for(let i=0;i<aa.length;i++) {
+    if(aa[i].equals(bb[i]))continue;
+    changed.push(i);
+    const x=localEnd(aa[i]), y=localEnd(bb[i]);
+    check(aa[i].subarray(0,x).equals(bb[i].subarray(0,y)), 'local layout mismatch '+i);
+    const delta=bb[i].length-aa[i].length;
+    if(!(delta>0 && bb[i].subarray(y,y+delta).every(op=>op===1) && aa[i].subarray(x).equals(bb[i].subarray(y+delta))))control=false;
+  }
+  check(changed.length>0, 'distinct code bodies required');
+  const m=S.parse(source);
+  if(!control) {
+    // Complete declaration identities, never a guessed correspondence of equal
+    // types or table slots. Unnamed production builds support only the proven
+    // identity transform above. No foreign compiler facts are trusted.
+    const fn=names(source,1), gn=names(source,7);
+    check(fn && gn, 'general body edits require complete function/global identity names');
+    check(fn.size===m.funcImports.length+aa.length && new Set(fn.values()).size===fn.size &&
+      Array.from({length:fn.size},(_,i)=>fn.has(i)).every(Boolean), 'incomplete function identities');
+    check(gn.size===m.globals.length && new Set(gn.values()).size===gn.size && m.globals.every(g=>gn.has(g.index)), 'incomplete global identities');
+    check(m.imports.every(i=>i.kind==='func'||i.kind==='memory'), 'unsupported imported table/global');
+    for(const body of [...aa,...bb]) immutableInstanceState(body);
+  }
+  check(!a.some(s=>s.id===8), 'start functions unsupported');
+  check(a.some(s=>s.id===0 && s.body.includes(Buffer.from('wine-region-layout'))), 'region layout identity missing');
+  return { kind: control?'entry-nop-control':'named-code-only', changedFunctions:changed.map(i=>i+m.funcImports.length), nonCodeSha256:sha(Buffer.concat(a.filter(s=>s.id!==10).flatMap(s=>[Buffer.from([s.id]),s.body]))) };
+}
+function immutableInstanceState(body) {
+  // Use the maintained instruction walker, not a byte search (immediates may
+  // contain opcode bytes). Tables/passive segments/grown memories are absent
+  // from snapshot state; no general edit may mutate those hidden resources.
+  let misc=false;
+  const r={buf:body,pos:localEnd(body),byte(){const b=body[this.pos++];check(b!==0x26&&b!==0x40,'mutable table/memory layout unsupported');if(b===0xfc)misc=true;return b;},
+    u32(){const s={p:this.pos},n=uint(body,s);this.pos=s.p;if(misc){misc=false;check(n<8||n===10||n===11||n===16,'passive segment/table mutation unsupported');}return n;},
+    skipLeb(){let count=0,v;do{check(this.pos<body.length&&count++<10,'invalid signed LEB');v=body[this.pos++];}while(v&128);},bytes(n){check(this.pos+n<=body.length,'truncated instruction');this.pos+=n;}};
+  require('./wasm-abi-diff.js').walkCode(r,body.length,[],0);
+  check(r.pos===body.length,'trailing function instructions');
+}
+// Deliberately only pure getters: wrappers of a global.get, with no imported
+// calls, loads, arithmetic or instrumentation. Read the exported saved global
+// directly so qualification cannot change the run it observes.
+function getterGlobal(bytes, name) {
+  const m=S.parse(bytes), bs=bodies(bytes), ex=m.exports.find(e=>e.name===name);
+  check(ex && ex.kind==='func' && ex.params.length===0 && equal(ex.results,[0x7f]), 'missing counter '+name);
+  let index=ex.index; const seen=new Set();
+  for(;;) {
+    check(!seen.has(index) && index>=m.funcImports.length,'impure/cyclic counter '+name);seen.add(index);
+    const b=bs[index-m.funcImports.length], s={p:0}; check(uint(b,s)===0,'counter locals unsupported');
+    const op=b[s.p++], idx=uint(b,s); check(b[s.p++]===11 && s.p===b.length,'impure counter '+name);
+    if(op===0x10){index=idx;continue;}
+    check(op===0x23 && m.globals.some(g=>g.index===idx&&g.type===0x7f),'counter must read i32 global');
+    check(m.exports.some(e=>e.name==='__wrg'+idx && e.kind==='global'&&e.index===idx),'counter global not exported'); return idx;
+  }
+}
+function words(file) { const b=fs.readFileSync(file); check(b.length%4===0,'unaligned WARP'); return new Uint32Array(b.buffer,b.byteOffset,b.length/4); }
+// Independent bounded grammar walk: END must be at EOF, nested calls balanced,
+// no unconsumed segment or trailing events, full hashes only, one initial SNAP.
+function audit(logFile, wasm, segmentPins) {
+  const m=S.parse(wasm), logs=[pin(logFile),...segmentPins], counts={xcalls:0,icalls:0,mem:0,memBytes:0,insts:0};
+  let w=words(logFile), p=8, segment=0, snaps=0, hashes=0, lastTag=null, expectedHash=null, marks=[], stack=[];
+  check(w[0]===L.MAGIC && w[1]>=1 && w[1]<=3 && w[4]===m.funcImports.length && w[5]===m.exports.length && w[6]===wasm.length && w[7]===L.fnvBytes(wasm),'original WARP/module fingerprint mismatch');
+  const fnv=w[7], pages=w[2];
+  const take=()=>{check(p<w.length,'truncated WARP');return w[p++];};
+  const skip=n=>{check(Number.isSafeInteger(n)&&n>=0&&p+n<=w.length,'truncated WARP payload');p+=n;};
+  for(;;){ const t=take();
+    if(t===L.T_SEG){check(take()===++segment && segment<logs.length && p===w.length,'segment chain mismatch');w=words(verified(logs[segment]));p=3;check(w[0]===L.SEG_MAGIC&&w[1]===segment&&w[2]===fnv,'segment header mismatch');continue;}
+    if(t===L.T_SNAP){check(++snaps===1 && !marks.length && !counts.xcalls,'SNAP must precede fixed work');const ni=take(),ng=take();counts.insts=ni;for(let i=0;i<ni*ng;i++){take();const ty=take();skip(S.words(ty));}const np=take();if(np!==L.SNAP_PAGES_FOLLOW)skip(np*1025);}
+    else if(t===L.T_PAGES)skip(take()*1025);
+    else if(t===L.T_MEM){counts.mem++;const nr=take();for(let i=0;i<nr;i++){take();const n=take();counts.memBytes+=n;skip(Math.ceil(n/4));}}
+    else if(t===L.T_XCALL||t===L.T_ICALL){const id=take();take();const f=t===L.T_XCALL?m.exports[id]:m.funcImports[id];check(f&&f.params,'invalid crossing');stack.push({tag:t,results:f.results});skip(f.params.reduce((n,ty)=>n+S.words(ty),0));counts[t===L.T_XCALL?'xcalls':'icalls']++;}
+    else if([L.T_XRET,L.T_IRET,L.T_XTHROW,L.T_ITHROW].includes(t)){const f=stack.pop();check(f&&(f.tag===L.T_XCALL)===(t===L.T_XRET||t===L.T_XTHROW),'unbalanced crossing');if(t===L.T_XRET||t===L.T_IRET)skip(f.results.reduce((n,ty)=>n+S.words(ty),0));}
+    else if(t===L.T_INST){check(take()===counts.insts++,'instance index mismatch');}
+    else if(t===L.T_MARK){check(take()===L.MARK_BATCH&&!stack.length,'invalid batch mark');marks.push(take());}
+    else if(t===L.T_HASH){check(!stack.length,'hash inside import');hashes++;expectedHash=[take(),take()];}
+    else if(t===L.T_GHASH){skip(take()*2);skip(take()*2);skip(take());skip(2);}
+    else if(t===L.T_END){check(snaps===1&&hashes===1&&!stack.length&&p===w.length&&segment===logs.length-1,'incomplete/trailing WARP');break;}
+    else throw Error('crossbuild: unknown WARP event '+t);
+    lastTag=t;
+  }
+  check(lastTag===L.T_HASH||lastTag===L.T_GHASH,'END must follow final hash');
+  check(marks.length>=2&&marks.every((v,i)=>!i||v===marks[i-1]+1),'noncontiguous batch marks');
+  return {counts,hash:expectedHash,firstMark:marks[0],lastMark:marks.at(-1),marks:marks.length,pages};
+}
+function memoryDigest(data) {
+  const n=data.readUInt32LE(0), bitmap=data.subarray(8,8+Math.ceil(n/8)), h=crypto.createHash('sha256'), zero=Buffer.alloc(4096);
+  let p=8+bitmap.length, used=0;
+  for(let i=0;i<n;i++){if(bitmap[i>>3]&(1<<(i&7))){h.update(data.subarray(p,p+4096));p+=4096;used++;}else h.update(zero);}
+  check(p===data.length&&used===data.readUInt32LE(4),'invalid WASNAP memory');return h.digest('hex');
+}
+function snapshot(file, source) {
+  const chunks=F.readSnapshot(file), metas=chunks.filter(c=>c.tag==='META');check(metas.length===1,'one META required');const meta=JSON.parse(metas[0].data);
+  check(meta.moduleSha===sha(source)&&meta.gexport===1&&typeof meta.schema==='string'&&meta.schema.length&&Array.isArray(meta.parts),'snapshot source/schema mismatch');
+  check(!meta.tree&&!meta.workers,'process trees/parallel workers unsupported');
+  const mem=chunks.filter(c=>c.tag==='MEMM'), glob=chunks.filter(c=>c.tag==='GLOB');check(mem.length===1&&glob.length===1,'snapshot memory/global chunks');
+  const host=chunks.filter(c=>c.tag==='HOST').map(c=>c.id);check(equal(host.slice().sort(),meta.parts.slice().sort()),'host-part set mismatch');
+  return {meta, memorySha256:memoryDigest(mem[0].data),globals:JSON.parse(glob[0].data)};
+}
+function observe({wasm,log,segments,snapshotState}) {
+  const bytes=fs.readFileSync(wasm), source=fs.readFileSync(snapshotState.sourceWasm), instances=[], memories=[];
+  const counters={clock:getterGlobal(bytes,'get_tick_count'),present:getterGlobal(bytes,'get_present_frame_ends')};
+  const gl=S.parse(bytes).globals.filter(g=>g.mutable);
+  const values=()=>instances.map(ex=>gl.map(g=>{const v=ex['__wrg'+g.index].value;return typeof v==='bigint'?v.toString():Object.is(v,-0)?'-0':Number.isNaN(v)?'NaN':v;}));
+  const deep=snapshotState.boundaryMode==='all-crossings-full-state', trace=crypto.createHash('sha256');let traceEvents=0;
+  const crossing=(kind,name,instance,fn,args)=>{
+    function record(phase,value){
+      traceEvents++;
+      trace.update(JSON.stringify([kind,name,instance,phase,value],(_,v)=>typeof v==='bigint'?v.toString():Object.is(v,-0)?'-0':Number.isNaN(v)?'NaN':v));
+      if(deep){trace.update(Buffer.from(memories[0].buffer));trace.update(JSON.stringify(values()));}
+    }
+    record('call',Array.from(args));let result;
+    try { result=fn(...args); }
+    catch(e){record('throw',[e.name,e.message]);throw e;}
+    record('return',result);return result;
+  };
+  // Read the maintained replayer unchanged. Intercept only instance creation
+  // and memory allocation; no wrappers of guest imports/exports or state writes.
+  const context={WasmSigs:S,WarpLog:L,WebAssembly:{Module:WebAssembly.Module,
+    Memory:function(o){const m=new WebAssembly.Memory(o);memories.push(m);return m;},
+    Instance:function(m,i){
+      const index=instances.length, host={};
+      for(const [name,value] of Object.entries(i.host))host[name]=typeof value==='function'?function(...args){return crossing('import',name,index,value,args);}:value;
+      const x=new WebAssembly.Instance(m,{host}), exports={};instances.push(x.exports);
+      for(const [name,value] of Object.entries(x.exports))exports[name]=typeof value==='function'?function(...args){return crossing('export',name,index,value,args);}:value;
+      return {exports};
+    }}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'wasm-replay/replay-core.js'),'utf8'),context);
+  const marks=[];let initial;
+  const result=context.WarpReplay.run({wasm:bytes,log:words(log),segment:n=>words(verified(segments[n-1])),WasmSigs:S,WarpLog:L,logWasm:source,now:()=>0,hash:'full',onMark:(kind,batch)=>{
+    if(!marks.length)initial={memorySha256:sha(Buffer.from(memories[0].buffer)),globals:values()};
+    marks.push({batch,clock:instances[0]['__wrg'+counters.clock].value>>>0,present:instances.map(ex=>ex['__wrg'+counters.present].value>>>0)});
+  }});
+  const savedGlobals=initial.globals.map(row=>snapshotState.globalIndices.map(index=>row[gl.findIndex(g=>g.index===index)]));
+  check(initial.memorySha256===snapshotState.memorySha256&&equal(savedGlobals,snapshotState.globals),'WARP SNAP differs from original WASNAP');
+  const end={memorySha256:sha(Buffer.from(memories[0].buffer)),globalsSha256:sha(Buffer.from(JSON.stringify(values())))};
+  const first=marks[0],last=marks.at(-1);check(last.present.length===first.present.length,'window instance set changed');
+  return JSON.parse(JSON.stringify({result,boundaryProof:{mode:snapshotState.boundaryMode,events:traceEvents,sha256:trace.digest('hex')},initial:{memorySha256:initial.memorySha256,globalsSha256:sha(Buffer.from(JSON.stringify(initial.globals)))},end,
+    boundaries:[first,last],guestMilliseconds:(last.clock-first.clock)>>>0,presentedFrames:last.present.reduce((n,v,i)=>n+((v-first.present[i])>>>0),0)}));
+}
+function validateObservation(o, expected, work) {
+  require('./bench-box.js').validateReplay(o.result,expected);
+  check(o.guestMilliseconds===work.guestMilliseconds&&o.presentedFrames===work.presentedFrames,'actual guest clock/presentation denominator mismatch');
+  check(o.result.totalMs===0&&o.result.windowMs===0&&o.result.pureMs===0,'qualification must not collect CPU/timings');
+}
+function loadInputs(descriptor) {
+  const perf=require('./perf-suite.js'), l=perf.loadRecipe(descriptor.recipeDirectory);
+  check(!l.qualification,'qualification cannot chain');
+  const capture=read(l.artifacts.evidence), source=fs.readFileSync(l.artifacts.wasm);
+  const originalBase=verified(descriptor.sourceBase), baseBytes=fs.readFileSync(originalBase);
+  check(require('../lib/snapshot/wasm-state.js').prepareModuleBytes(baseBytes).equals(source),'source snapshot twin is not derived from exact original base');
+  const state=snapshot(l.artifacts.snapshot,baseBytes);
+  state.sourceWasm=l.artifacts.wasm;
+  state.globalIndices=S.parse(baseBytes).globals.filter(g=>g.mutable).map(g=>g.index);
+  check(state.meta.batch===l.recipe.work.startBatch,'snapshot batch mismatch');
+  const sourceManifest=verified(descriptor.sourceManifest);
+  check(capture.logs.some(a=>a.sha256===descriptor.sourceManifest.sha256&&fs.realpathSync(path.join(l.directory,a.path))===sourceManifest),'source manifest must be an original capture artifact');
+  const host=read(sourceManifest).filter(a=>a.path==='host.js'||a.path==='test/run.js'||a.path.startsWith('lib/'));
+  check(host.some(a=>a.path==='host.js')&&host.some(a=>a.path==='test/run.js')&&host.some(a=>a.path==='lib/snapshot/session.js')&&new Set(host.map(a=>a.path)).size===host.length,'complete original host manifest required');
+  check(Array.isArray(capture.replaySegments),'explicit segment manifest required');
+  const segments=capture.replaySegments.map((a,index)=>{
+    check(a.path===l.recipe.replay.path+'.s'+(index+1),'noncontiguous segment manifest');
+    const file=fs.realpathSync(path.join(l.directory,a.path));
+    check(file.startsWith(fs.realpathSync(l.directory)+path.sep),'segment escapes capsule');
+    verified({path:file,sha256:a.sha256});return pin(file);
+  });
+  check(!fs.existsSync(l.artifacts.replay+'.s'+(segments.length+1)),'unmanifested replay segment');
+  const parsed=audit(l.artifacts.replay,source,segments), expected=capture.replayWindow;
+  check(expected&&equal(parsed.counts,expected.counts)&&equal(parsed.hash,expected.hash)&&parsed.firstMark===expected.firstMark&&parsed.lastMark===expected.lastMark,'original independent WARP audit mismatch');
+  const variants={};
+  for(const side of ['baseline','candidate']) {
+    const v=descriptor[side];
+    check(v&&/^[a-f0-9]{40}$/.test(v.commit)&& (v.sourcePatchSha256===null||/^[a-f0-9]{64}$/.test(v.sourcePatchSha256)),'explicit exact source identity required');
+    const wasm=verified(v.wasm), bytes=fs.readFileSync(wasm);
+    if(v.sourcePatchSha256!==null) check(v.sourcePatch && pin(verified(v.sourcePatch)).sha256===v.sourcePatchSha256,'exact retained source patch required');
+    check(equal(read(verified(v.hostManifest)).filter(a=>a.path==='host.js'||a.path==='test/run.js'||a.path.startsWith('lib/')),host),'host source/schema changes unsupported');
+    const compatibility=bytes.equals(source)?{kind:'identity',changedFunctions:[]}:compatible(source,bytes);
+    check(getterGlobal(bytes,'get_tick_count')===getterGlobal(source,'get_tick_count')&&getterGlobal(bytes,'get_present_frame_ends')===getterGlobal(source,'get_present_frame_ends'),'counter meaning mismatch');
+    variants[side]={...v,compatibility};
+  }
+  check(descriptor.baseline.wasm.sha256===l.recipe.wasm.sha256 && descriptor.baseline.commit===l.recipe.commit && descriptor.baseline.sourcePatchSha256===(l.recipe.sourcePatch?.sha256||null),'baseline must be exact original recorded source identity');
+  check(descriptor.baseline.wasm.sha256!==descriptor.candidate.wasm.sha256,'baseline/candidate must have distinct code bodies');
+  state.boundaryMode=variants.candidate.compatibility.kind==='entry-nop-control'?'formal-entry-nop':'all-crossings-full-state';
+  return {l,capture,state,segments,parsed,expected,variants,host};
+}
+function receiptValid(r,command) {
+  check(equal(r.command,command)&&r.exit===0&&r.signal===null&&r.leaked===false&&!r.spawnError&&!r.pollError,'qualification child scope failed');
+  check(Number.isFinite(r.deadline)&&r.cleanupDeadline>r.deadline&&r.cleanupDeadline-Date.parse(r.startedAt)/1000<=330,'finite qualification supervision required');
+}
+async function qualify(descriptorFile, output) {
+  check(!fs.existsSync(output),'output exists; use a fresh qualification directory');
+  const d=read(descriptorFile);check(d.schemaVersion===1,'descriptor version');
+  const inputs=loadInputs(d), dir=path.dirname(path.resolve(output));fs.mkdirSync(dir,{recursive:true});
+  const tooling=producer(), runs={};
+  for(const side of ['baseline','candidate']) {
+    const job=path.join(dir,side+'.job.json'), observation=path.join(dir,side+'.observation.json'), scope=path.join(dir,side+'-scope');
+    const payload={wasm:d[side].wasm.path,log:inputs.l.artifacts.replay,segments:inputs.segments,snapshotState:inputs.state};
+    fs.writeFileSync(job,JSON.stringify(payload),{flag:'wx'});
+    const command=[process.execPath,__filename,'observe',job,observation], now=Date.now()/1000;
+    const r=await require('./native-supervise.cjs').supervise(scope,command,{deadline:now+300,cleanup_deadline:now+315,grace:2,stdio:'inherit'});
+    receiptValid(r,command);
+    const o=read(observation);validateObservation(o,inputs.expected,inputs.l.recipe.work);
+    runs[side]={job:pin(job),observation:pin(observation),receipt:pin(path.join(scope,'receipt.json'))};
+  }
+  check(equal(read(runs.baseline.observation.path),read(runs.candidate.observation.path)),'baseline/candidate final memory/globals/output/import/exit semantics differ');
+  check(equal(producer(),tooling),'qualification tooling changed during proof');
+  const again=loadInputs(d);check(equal(again.variants,inputs.variants),'input changed during proof');
+  const artifact={schemaVersion:1,kind:'crossbuild-fixed-work-qualification',status:'complete',timing:false,
+    descriptor:pin(descriptorFile),producer:tooling,engine:pin(process.execPath),nodeVersion:process.version,
+    recipeDirectory:inputs.l.directory,recipeSha256:inputs.l.recipeSha256,originalArtifacts:Object.fromEntries(Object.entries(inputs.l.artifacts).map(([k,f])=>[k,pin(f)])),
+    sourceBase:d.sourceBase,sourceManifest:d.sourceManifest,hostSources:inputs.host,
+    snapshotSchema:{schema:inputs.state.meta.schema,parts:inputs.state.meta.parts,fingerprint:inputs.state.meta.fingerprint},
+    expected:inputs.expected,work:inputs.l.recipe.work,variants:inputs.variants,segments:inputs.segments,runs};
+  const pending=output+'.pending';
+  fs.writeFileSync(pending,JSON.stringify(artifact,null,2)+'\n',{flag:'wx'});
+  try { validateQualification(pin(pending)); fs.renameSync(pending,output); }
+  finally { if(fs.existsSync(pending))fs.unlinkSync(pending); }
+  return artifact;
+}
+// Consumers revalidate every immutable input, structural proof and retained
+// supervised observation. They do not execute guest code during queue polling.
+function validateQualification(artifact) {
+  const q=read(verified(artifact));
+  check(q.schemaVersion===1&&q.kind==='crossbuild-fixed-work-qualification'&&q.status==='complete'&&q.timing===false,'incomplete qualification');
+  check(equal(q.producer,producer()),'qualification producer drift; requalify');verified(q.engine);
+  const d=read(verified(q.descriptor)), i=loadInputs(d);
+  check(equal(q.variants,i.variants)&&q.recipeSha256===i.l.recipeSha256&&q.recipeDirectory===i.l.directory&&equal(q.expected,i.expected)&&equal(q.work,i.l.recipe.work)&&equal(q.segments,i.segments)&&equal(q.hostSources,i.host),'qualification inputs/proof drift');
+  check(equal(q.snapshotSchema,{schema:i.state.meta.schema,parts:i.state.meta.parts,fingerprint:i.state.meta.fingerprint}),'host-part schema drift');
+  check(equal(q.originalArtifacts,Object.fromEntries(Object.entries(i.l.artifacts).map(([k,f])=>[k,pin(f)]))),'original artifact drift');
+  const observations=[];
+  for(const side of ['baseline','candidate']) {
+    const r=q.runs[side], job=read(verified(r.job)),o=read(verified(r.observation)),receipt=read(verified(r.receipt));
+    check(equal(job,{wasm:d[side].wasm.path,log:i.l.artifacts.replay,segments:i.segments,snapshotState:i.state}),'qualification child job drift');
+    receiptValid(receipt,[q.engine.path,__filename,'observe',r.job.path,r.observation.path]);
+    validateObservation(o,i.expected,i.l.recipe.work);observations.push(o);
+  }
+  check(equal(observations[0],observations[1]),'semantic proof mismatch');
+  return {q,loaded:i.l};
+}
+function loadProjection(directory) {
+  const f=path.join(directory,'qualified-replay.json'), p=read(f);
+  check(p.schemaVersion===1&&p.kind==='qualified-crossbuild-projection'&&['baseline','candidate'].includes(p.side),'invalid projection');
+  const {q,loaded}=validateQualification(p.qualification),v=q.variants[p.side];
+  check(path.basename(path.resolve(directory))===loaded.recipe.app,'projection app directory mismatch');
+  // Virtual recipe identity binds the original recipe, explicit side and proof.
+  // Neither recipe.json nor capture.json is rewritten or copied.
+  const recipe={...loaded.recipe,commit:v.commit,wasm:{path:v.wasm.path,sha256:v.wasm.sha256},sourcePatch:v.sourcePatchSha256===null?null:v.sourcePatch};
+  const artifacts={...loaded.artifacts,wasm:verified(v.wasm)};
+  delete artifacts.sourcePatch;if(v.sourcePatchSha256!==null)artifacts.sourcePatch=verified(v.sourcePatch);
+  return {...loaded,directory:path.resolve(directory),recipe,recipeSha256:sha(Buffer.concat([fs.readFileSync(f),Buffer.from(q.recipeSha256)])),
+    artifacts,captureDirectory:loaded.directory,
+    qualification:{artifact:p.qualification,side:p.side,sourceWasm:loaded.artifacts.wasm,sourceWasmSha256:loaded.recipe.wasm.sha256,originalRecipeSha256:loaded.recipeSha256,hostSources:q.hostSources,compatibility:v.compatibility}};
+}
+module.exports={sha,pin,parts,bodies,compatible,getterGlobal,audit,memoryDigest,snapshot,observe,loadInputs,qualify,validateQualification,loadProjection,validateObservation};
+if(require.main===module) (async()=>{
+  const [operation,input,output]=process.argv.slice(2);
+  if(operation==='observe'){const result=observe(read(input));fs.writeFileSync(output,JSON.stringify(result,null,2)+'\n',{flag:'wx'});}
+  else if(operation==='qualify'){const q=await qualify(path.resolve(input),path.resolve(output));console.log(JSON.stringify({status:q.status,recipe:q.recipeSha256,variants:q.variants,timing:false}));}
+  else if(operation==='verify'){validateQualification(pin(input));console.log('crossbuild qualification verified');}
+  else throw Error('usage: perf-crossbuild-qualify.cjs qualify DESCRIPTOR OUTPUT | verify ARTIFACT');
+})().catch(e=>{console.error(e.stack);process.exitCode=1;});

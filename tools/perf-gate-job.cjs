@@ -51,9 +51,13 @@ function identity(root = ROOT, suiteRoot = 'scratch/perf-suite') {
   if (fs.existsSync(base)) for (const dir of fs.readdirSync(base, {withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))) {
     if (!dir.isDirectory()) continue;
     const file = path.join(base,dir.name,'recipe.json');
-    let recipe = null, error = null;
-    try { recipe = read(file); } catch (e) { error = e.code || 'invalid-json'; }
-    inventory.push({app:dir.name, directory:path.join(base,dir.name), recipeSha256:fs.existsSync(file)?digest(file):null,
+    let recipe = null, error = null, recipeSha256=null;
+    try {
+      if(!fs.existsSync(file) && fs.existsSync(path.join(base,dir.name,'qualified-replay.json'))) {
+        const loaded=perf.loadRecipe(path.join(base,dir.name)); recipe=loaded.recipe;recipeSha256=loaded.recipeSha256;
+      } else { recipe = read(file);recipeSha256=digest(file); }
+    } catch (e) { error = e.code || 'invalid-json'; }
+    inventory.push({app:dir.name, directory:path.join(base,dir.name), recipeSha256,
       kind:recipe?.kind ?? null, commit:recipe?.commit ?? null, sourcePatchSha256:recipe?.sourcePatch?.sha256 ?? null,
       moduleSha256:recipe?.wasm?.sha256 ?? null, work:recipe?.work ?? null, error});
   }
@@ -146,18 +150,32 @@ function loadQualifiedPair(root, job, submission) {
       check(l.recipe.commit===(side==='baseline'?job.baselineCommit:job.identity.commit),'exact source commit range required');
       check(l.recipe.sourcePatch===null,'sourcePatch measurements cannot qualify');
       const meta=snapshotMeta(l.artifacts.snapshot);
-      check(meta.moduleSha===l.recipe.wasm.sha256,'snapshot/module mismatch; arbitrary wasm replacement refused');
+      if(l.qualification) {
+        // loadRecipe independently validates the separate immutable proof and
+        // both supervised full-state observations. No snapshot hash rewriting.
+        check(l.qualification.side===side,'qualification side mismatch');
+        const hostPaths=git(root,['ls-files','-z','--cached','--others','--exclude-standard','--','host.js','test/run.js','lib'])
+          .toString().split('\0').filter(f=>f && fs.existsSync(path.join(root,f)));
+        check(equal([...new Set(hostPaths)].sort(),l.qualification.hostSources.map(a=>a.path).sort()),'current host source set differs from qualified frozen host');
+        for(const a of l.qualification.hostSources) check(digest(path.join(root,a.path))===a.sha256,'current host/schema differs from qualified frozen host: '+a.path);
+      } else check(meta.moduleSha===l.recipe.wasm.sha256,'snapshot/module mismatch; arbitrary wasm replacement refused');
       if(side==='candidate') check(l.recipeSha256===job.identity.inventory.find(x=>x.app===l.recipe.app).recipeSha256,'candidate recipe drift');
     }
     sides[side]={suite};
   }
-  // The existing strict comparator supports the original identical snapshot and
-  // replay only. Never weaken its full hash into a fabricated cross-build hash.
+  // Both paths retain the identical snapshot, replay and full expected hashes.
+  // Distinct code bodies additionally require the complete separate proof.
   const twin=sha(require('../lib/snapshot/wasm-state.js').prepareModuleBytes(fs.readFileSync(path.join(root,'build/wine-assembly.wasm'))));
   for (const before of sides.baseline.suite) {
     const after=sides.candidate.suite.find(l=>l.recipe.app===before.recipe.app);
-    for(const key of ['input','snapshot','replay','wasm']) check(before.recipe[key].sha256===after.recipe[key].sha256,
+    for(const key of ['input','snapshot','replay']) check(before.recipe[key].sha256===after.recipe[key].sha256,
       `${before.recipe.app}: pending cross-build qualification: ${key} drift (no supported semantic transformation)`);
+    if(before.recipe.wasm.sha256!==after.recipe.wasm.sha256) {
+      check(before.qualification && after.qualification &&
+        equal(before.qualification.artifact,after.qualification.artifact) &&
+        before.qualification.originalRecipeSha256===after.qualification.originalRecipeSha256,
+        'distinct code requires the same complete crossbuild qualification');
+    }
     check(after.recipe.wasm.sha256===job.identity.moduleSha256 || after.recipe.wasm.sha256===twin,'candidate module is not the exact current build or supported snapshot twin');
     check(equal(before.recipe.work,after.recipe.work) && equal(before.recipe.batch,after.recipe.batch),'fixed work/window drift');
   }
@@ -206,6 +224,7 @@ function nativeMedians(directory, suite) {
     for(const r of records) {
       const l=suite.find(l=>l.recipe.app===r.app), g=batch.games.find(g=>g.app===r.app);
       check(g.recipeSha256===l.recipeSha256 && g.moduleSha256===l.recipe.wasm.sha256 && equal(g.work,l.recipe.work),'planned recipe drift');
+      check(equal(g.qualification,l.qualification?.artifact),'planned crossbuild qualification drift');
       check(equal(g.expected,read(l.artifacts.evidence).replayWindow),'planned replay drift');
       check(r.runnerSha256===batch.runnerSha256 && r.logs.length===1,'unqualified native producer/logs');
       const raw=read(path.join(directory,'records','rep-'+rep,r.logs[0].path));

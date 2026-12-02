@@ -157,6 +157,9 @@ function sameWork(a, b) {
 }
 
 function loadRecipe(directory, { allowPreparations = false } = {}) {
+  if (!fs.existsSync(path.join(directory, 'recipe.json')) && fs.existsSync(path.join(directory, 'qualified-replay.json'))) {
+    return require('./perf-crossbuild-qualify.cjs').loadProjection(directory);
+  }
   const file = containedFile(directory, 'recipe.json');
   const bytes = fs.readFileSync(file);
   const recipe = JSON.parse(bytes);
