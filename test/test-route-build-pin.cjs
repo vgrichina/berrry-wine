@@ -27,6 +27,7 @@ function fixture(t) {
   for (const name of P.SOURCE_PATHS.filter(name => !['src', 'tools', 'lib', 'node_modules'].includes(name))) put(name, '{}');
   put('src/main.watx', '(include "fixture.wat")');
   put('src/fixture.wat', ';; synthetic');
+  put('src/api_table.json', '[]');
   const regions = [{ name: 'SYNTHETIC', base: 0, size: 16 }];
   put('lib/region-map.generated.js', `const LAYOUT_HASH = '${L.layoutHash(regions)}';`);
   put('lib/runtime.js', '// synthetic runtime');
@@ -132,7 +133,7 @@ for (const [label, mutate] of [
   ['installed dependency', f => f.put('node_modules/synthetic/index.js', 'drift')],
   ['map', f => f.put('lib/region-map.generated.js', 'drift')],
   ['new source', f => f.put('lib/new.js', 'drift')],
-  ['manifest', f => f.put('api_table.json', 'drift')],
+  ['manifest', f => f.put('src/api_table.json', 'drift')],
   ['agreement', f => f.put('agreement.json', '{}')],
   ['pinned facts', f => f.publish('pin/facts.json', Buffer.from('{}'))],
   ['pinned module', f => f.publish('pin/module.wasm', Buffer.from('drift'))],

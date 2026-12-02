@@ -29,7 +29,7 @@ and consenting owners. For example (replace the illustrative names/reference):
     "test/runner-experiments.js", "test/runner-experiment-report.js",
     "test/runner-win-census.js", "test/cli-wave-callback-owner.js",
     "test/public-consumer-observer.js", "test/main-scheduler-observer.js",
-    "api_table.json", "package.json", "package-lock.json",
+    "package.json", "package-lock.json",
     "scratch/controllers/future-controller.cjs"]
 }
 ```

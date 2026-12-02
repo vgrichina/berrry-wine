@@ -14,7 +14,7 @@ const SOURCE_PATHS = Object.freeze(['src', 'lib', 'tools', 'node_modules', 'host
   'test/main-timing-waits.js', 'test/input-consumption-trace.js', 'test/runner-experiments.js',
   'test/runner-experiment-report.js', 'test/runner-win-census.js', 'test/cli-wave-callback-owner.js',
   'test/public-consumer-observer.js', 'test/main-scheduler-observer.js',
-  'api_table.json', 'package.json', 'package-lock.json']);
+  'package.json', 'package-lock.json']);
 const digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
 function identity(file) {
   if (!fs.lstatSync(file).isFile()) throw Error(`regular file required: ${file}`);
