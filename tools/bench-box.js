@@ -17,6 +17,14 @@
  * every API page counts running wine-bench-* boxes globally. Verified stopped
  * reservations are released. Unknown allocation keeps its reservation.
  * Credentials and signed transfer URLs are never stored in receipts/errors.
+ * Native-profile callers use closeNativeProfiles AFTER collection/postprocess
+ * close, with {root, closed:true, requiredPaths:[EVERY required logical file],
+ * output:REMOTE_ARCHIVE_OUTSIDE_ROOT, maxBytes, guardBytes, timeoutMs}.
+ * The existing lease/watchdog/cleanup path then retains the complete directory
+ * inventory via packClosedEvidence and verifies it via verifyRetainedEvidence.
+ * requiredPaths must come from the complete trial plan, including failed trials;
+ * directory discovery adds unexpected evidence but cannot prove planned coverage.
+ * Transfer identity is a storage gate, never native/runtime/cohort qualification.
  */
 const fs = require('node:fs');
 const path = require('node:path');
@@ -132,6 +140,140 @@ class Boat {
     check(r.ok,'result fetch failed');
     const chunks=[];let n=0; for await(const b of r.body){n+=b.length;check(n<=4*1024*1024,'result too large');chunks.push(b);}return Buffer.concat(chunks);
   }
+  async downloadTo(lease, remote, destination, {expectedBytes, timeoutMs, guardBytes}) {
+    check(Number.isInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=120000,'invalid transfer deadline');
+    const due=Date.now()+timeoutMs;
+    const remaining=()=>{check(Date.now()<due,'retained transfer deadline');return due-Date.now();};
+    await this.verify(lease);
+    remaining();
+    const j=await this.call('POST','/sandboxes/'+lease.id+'/files/download-url',{path:remote,ttlSeconds:300});
+    check(typeof j.url==='string' && j.url.startsWith('https://'),'invalid download capability');
+    let response;
+    const left=remaining();
+    try {response=await this.transport(j.url,{signal:AbortSignal.timeout(left)});}
+    catch {throw Error('retained download transport failed');}
+    check(response.ok,'retained download failed');
+    await receiveRetained(response.body,destination,{expectedBytes,timeoutMs:remaining(),guardBytes});
+  }
+}
+
+// Executed only after ALL collector/postprocessor scopes have closed. Walk
+// every file, including failed trials, PID/index/address/module bindings,
+// observers, samples and unanticipated diagnostics. No suffix exclusions.
+function enumerateClosedProfiles({root, requiredPaths, closed, timeoutMs=120000}) {
+  check(closed===true && Array.isArray(requiredPaths) && requiredPaths.length>0,'explicit closed required-file enumeration required');
+  const safe=p=>typeof p==='string' && p.length>0 && !path.isAbsolute(p) && !p.includes('\\') && p.split('/').every(s=>s && s!=='.' && s!=='..');
+  check(requiredPaths.every(safe) && new Set(requiredPaths).size===requiredPaths.length,'invalid required-file enumeration');
+  check(fs.lstatSync(root).isDirectory() && !fs.lstatSync(root).isSymbolicLink(),'regular evidence root required');
+  check(Number.isInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=120000,'invalid enumeration deadline');
+  const due=Date.now()+timeoutMs,files=[],closedPipes=[];
+  const tick=()=>check(Date.now()<due,'native enumeration deadline');
+  function walk(dir,base='') {
+    for(const entry of fs.readdirSync(dir).sort()) {
+      tick();
+      const relative=base+entry,file=path.join(dir,entry),st=fs.lstatSync(file);
+      check(!st.isSymbolicLink(),'evidence symlink refused');
+      if(st.isDirectory())walk(file,relative+'/');
+      // collect leaves these closed control FIFOs behind. They have no file
+      // contents; record their names/types, never open a FIFO or drop data files.
+      else if(st.isFIFO() && ['control','ack'].includes(entry))closedPipes.push({path:relative,type:'fifo'});
+      else {
+        check(st.isFile() && safe(relative) && files.length<10000,'regular bounded evidence required');
+        const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW),h=crypto.createHash('sha256'),buf=Buffer.alloc(262144);
+        try {let n;while((n=fs.readSync(fd,buf,0,buf.length,null))){tick();h.update(buf.subarray(0,n));}}
+        finally {fs.closeSync(fd);}
+        check(fs.statSync(file).size===st.size,'closed evidence changed');
+        files.push({path:relative,file,bytes:st.size,sha256:h.digest('hex')});
+      }
+    }
+  }
+  walk(root);
+  const names=new Set(files.map(f=>f.path));
+  return {files,closedPipes,missing:requiredPaths.filter(p=>!names.has(p))};
+}
+// Existing lifecycle caller: persist retrieval intent BEFORE the one packaging
+// command. On command failure cleanup uses file capabilities only, never exec.
+async function closeNativeProfiles(boat,lease,out,config) {
+  check(!lease.nativeEvidence,'native evidence already closed/attempted');
+  check(config.closed===true && Array.isArray(config.requiredPaths) && config.requiredPaths.length>0,'explicit closed required-file enumeration required');
+  check(path.isAbsolute(config.root) && path.isAbsolute(config.output) && !config.output.startsWith(config.root+'/'),'archive must be outside evidence root');
+  const maxBytes=config.maxBytes,guardBytes=config.guardBytes??1560000000,timeoutMs=config.timeoutMs??120000;
+  check(Number.isSafeInteger(maxBytes)&&maxBytes>0&&maxBytes<=100000000,'invalid transfer cap');
+  check(Number.isSafeInteger(guardBytes)&&guardBytes>=1500000000,'invalid transfer disk guard');
+  check(Number.isInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=120000,'invalid transfer deadline');
+  lease.nativeEvidence={inventory:config.output+'.json',archive:config.output,requiredPaths:config.requiredPaths,maxBytes,guardBytes,timeoutMs};
+  write(path.join(out,'lease.json'),lease);
+  const source=`const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const check=${check.toString()},enumerateClosedProfiles=${enumerateClosedProfiles.toString()};
+const c=${JSON.stringify({...config,guardBytes,timeoutMs})};
+const inventory=enumerateClosedProfiles(c);const save=()=>fs.writeFileSync(c.output+'.json',JSON.stringify(inventory));save();
+if(inventory.missing.length)throw Error('required native evidence missing');
+const {packClosedEvidence}=require('/home/user/bench/tools/wasm-replay-profile.cjs');
+const report=packClosedEvidence({files:inventory.files,output:c.output,maxBytes:c.maxBytes,guardBytes:c.guardBytes,timeoutMs:c.timeoutMs});
+if(JSON.stringify(enumerateClosedProfiles(c))!==JSON.stringify(inventory))throw Error('closed enumeration changed');
+inventory.archive={bytes:report.bytes,sha256:report.sha256};save();`;
+  try {await boat.exec(lease,nodeCommand(source),timeoutMs);}
+  catch(e) {
+    lease.nativeEvidenceCommandFailure=e.message;
+    write(path.join(out,'native-close-error.json'),{error:e.message,scopeClosed:true});
+    write(path.join(out,'lease.json'),lease);throw e;
+  }
+  const fetched=await fetchNativeEvidence(boat,lease,out);
+  check(lease.nativeEvidenceVerified,'native evidence transfer failed');return fetched;
+}
+async function receiveRetained(body,destination,{expectedBytes,timeoutMs,guardBytes}) {
+  check(Number.isSafeInteger(expectedBytes)&&expectedBytes>0&&expectedBytes<=100000000,'invalid archive size');
+  check(Number.isInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=120000,'invalid transfer deadline');
+  check(Number.isSafeInteger(guardBytes)&&guardBytes>=1500000000,'invalid transfer disk guard');
+  const due=Date.now()+timeoutMs,parent=path.dirname(destination);
+  const tick=reserve=>{const s=fs.statfsSync(parent);check(Date.now()<due,'retained transfer deadline');check(s.bavail*s.bsize-reserve>=guardBytes,'retained transfer disk guard');};
+  tick(expectedBytes+4096);
+  const fd=fs.openSync(destination,'wx',0o600);let bytes=0,timer;
+  const iterator=body[Symbol.asyncIterator]();
+  try {
+    for(;;) {
+      const next=await Promise.race([iterator.next(),new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('retained transfer deadline')),Math.max(1,due-Date.now()));})]);
+      clearTimeout(timer);if(next.done)break;
+      const b=Buffer.from(next.value);bytes+=b.length;check(bytes<=expectedBytes,'retained transfer overflow');tick(b.length+4096);
+      let at=0;while(at<b.length)at+=fs.writeSync(fd,b,at,b.length-at);
+    }
+    check(bytes===expectedBytes,'retained transfer truncated');tick(4096);fs.fsyncSync(fd);
+  } finally {clearTimeout(timer);fs.closeSync(fd);Promise.resolve(iterator.return?.()).catch(()=>{});/* Partial bytes are diagnostics, never qualification. */}
+}
+async function fetchNativeEvidence(boat,lease,out) {
+  const c=lease.nativeEvidence,target=path.join(out,'native-evidence.wce'),partial=target+'.partial';
+  lease.nativeEvidenceVerified=false;
+  try {
+    check(Number.isSafeInteger(c.maxBytes)&&c.maxBytes>0&&c.maxBytes<=100000000&&Number.isSafeInteger(c.guardBytes)&&c.guardBytes>=1500000000,'invalid retained transfer bounds');
+    // Always re-read the independently enumerated closed-file identities.
+    const raw=await boat.download(lease,c.inventory);
+    const disk=fs.statfsSync(out);
+    check(raw.length<=4*1024*1024&&disk.bavail*disk.bsize-raw.length-4096>=c.guardBytes,'retained transfer disk guard');
+    fs.writeFileSync(path.join(out,'native-inventory.json'),raw,{mode:0o600});
+    const inventory=JSON.parse(raw),files=inventory.files;
+    check(Array.isArray(files)&&files.length>0&&files.length<=10000&&Array.isArray(inventory.missing)&&inventory.missing.length===0,'incomplete native enumeration');
+    const names=new Set(files.map(f=>f.path));
+    check(names.size===files.length&&c.requiredPaths.every(p=>names.has(p)),'required unique native file missing');
+    check(files.every(f=>typeof f.path==='string'&&Number.isSafeInteger(f.bytes)&&f.bytes>=0&&/^[a-f0-9]{64}$/.test(f.sha256)),'invalid native file identity');
+    const a=inventory.archive;
+    check(a&&Number.isSafeInteger(a.bytes)&&a.bytes>0&&a.bytes<=c.maxBytes&&/^[a-f0-9]{64}$/.test(a.sha256),'missing archive identity');
+    if(!fs.existsSync(target)) {
+      check(!fs.existsSync(partial),'previous retained transfer failed; diagnostics preserved');
+      await boat.downloadTo(lease,c.archive,partial,{expectedBytes:a.bytes,timeoutMs:c.timeoutMs,guardBytes:c.guardBytes});
+    }
+    const report=require('./wasm-replay-profile.cjs').verifyRetainedEvidence(fs.existsSync(target)?target:partial,{expectedBytes:a.bytes,expectedSha256:a.sha256,timeoutMs:c.timeoutMs});
+    const actual=new Map(report.manifest.files.map(f=>[f.path,f]));
+    check(actual.size===files.length&&files.every(f=>actual.get(f.path)?.bytes===f.bytes&&actual.get(f.path)?.sha256===f.sha256),'every logical native file must match enumeration');
+    if(!fs.existsSync(target)){fs.linkSync(partial,target);fs.unlinkSync(partial);}
+    check(!lease.nativeEvidenceCommandFailure,'native packaging scope failed; verified archive retained as diagnostics');
+    lease.nativeEvidenceVerified=true;lease.nativeEvidenceReceipt={bytes:report.bytes,sha256:report.sha256,files:files.map(({path,bytes,sha256})=>({path,bytes,sha256}))};
+    write(path.join(out,'native-transfer.json'),{verified:true,...lease.nativeEvidenceReceipt});
+    return [{name:'native-evidence.wce',sha256:report.sha256}];
+  } catch(e) {
+    lease.nativeEvidenceFailure=e.message;
+    write(path.join(out,'native-transfer.json'),{verified:false,error:e.message,diagnosticsPreserved:true});
+    return [{name:'native-evidence.wce',error:e.message}];
+  } finally {write(path.join(out,'lease.json'),lease);}
 }
 const quote = s => "'"+s.replace(/'/g,"'\\''")+"'";
 const nodeCommand = source => 'node -e '+quote(source);
@@ -353,12 +495,12 @@ fs.writeFileSync('/home/user/bench/results/environment.json',JSON.stringify({lsc
 }
 async function fetchResults(boat,lease,out, budgetMs=120000) {
   const until=Date.now()+budgetMs;
-  const fetched=[];
+  const fetched=lease.nativeEvidence?await fetchNativeEvidence(boat,lease,out):[];
   for(const name of lease.results) {
     if(Date.now()>=until){fetched.push({name,error:'retrieval deadline'});continue;}
     const target=path.join(out,'remote',name);fs.mkdirSync(path.dirname(target),{recursive:true});
     if(fs.existsSync(target)){fetched.push({name,sha256:await fileHash(target)});continue;}
-    try {const bytes=await boat.download(lease,'/home/user/bench/results/'+name);fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});fetched.push({name,sha256:sha(bytes)});}
+    try {const bytes=await boat.download(lease,'/home/user/bench/results/'+name);if(lease.nativeEvidence){const s=fs.statfsSync(out);check(s.bavail*s.bsize-bytes.length-4096>=lease.nativeEvidence.guardBytes,'retained transfer disk guard');}fs.writeFileSync(target,bytes,{flag:'wx',mode:0o600});fetched.push({name,sha256:sha(bytes)});}
     catch(e){fetched.push({name,error:e.message});}
   }
   write(path.join(out,'fetch-'+process.pid+'.json'),fetched);return fetched;
@@ -369,9 +511,10 @@ async function cleanup(boat,lease,out) {
   const box=await boat.verify(lease,true);
   if(box===null){lease.deletedAt=new Date().toISOString();lease.deletionReceipt={status:'already-absent',verified404:true};return lease;}
   const retrieval=await fetchResults(boat,lease,out);
-  const missing=retrieval.filter(r=>r.error && !r.error.includes('HTTP 404'));
-  check(missing.length===0 || Date.now()>=lease.deadline-CLEANUP_MARGIN,'unique result retrieval incomplete; independent deadline cleanup remains armed');
+  const missing=retrieval.filter(r=>r.error && (lease.nativeEvidence || !r.error.includes('HTTP 404')));
   lease.missingResults=retrieval.filter(r=>r.error);
+  write(path.join(out,'lease.json'),lease);
+  check(missing.length===0 || Date.now()>=lease.deadline-CLEANUP_MARGIN,'unique result retrieval incomplete; independent deadline cleanup remains armed');
   await stopOwned(boat,lease,out);return lease;
 }
 async function stopOwned(boat,lease,out){
@@ -488,7 +631,8 @@ async function watchdog(out,{boat=api(),lock=LOCK,registry=REGISTRY,alive=parent
             const progress=fs.existsSync(progressFile)?json(progressFile):null;
             let environment=null;try{environment=json(path.join(out,'remote','environment.json'));}catch{}
             const previous=fs.existsSync(result)?json(result):{status:'interrupted',benchmarkVerified:false,error:'owner process terminated or deadline reached; scopes closed',rows:progress?.rows||[],completedSamples:progress?.completedSamples||0,environment,cpuScope:progress?.cpuScope||null,legacyPureScope:progress?.legacyPureScope||null,fpsScope:progress?.fpsScope||null,recordsDirectory:'records',recordSetsMayBePartial:true};
-            write(result,{...previous,status:previous.benchmarkVerified?'complete':previous.status,error:previous.benchmarkVerified?null:previous.error,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt.verifiedState,createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:new Date(lease.deadline).toISOString(),deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,missingResults:lease.missingResults||[]});
+            const qualified=previous.benchmarkVerified && (!lease.nativeEvidence || lease.nativeEvidenceVerified===true);
+            write(result,{...previous,benchmarkVerified:qualified,status:qualified?'complete':lease.nativeEvidenceFailure?'failed':previous.status,error:qualified?null:lease.nativeEvidenceFailure||previous.error,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt.verifiedState,createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:new Date(lease.deadline).toISOString(),deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,missingResults:lease.missingResults||[]});
           }
         },lock);
         if(lease.deletedAt || lease.noAllocation || lease.stopReceipt)return;
@@ -551,7 +695,8 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
     try{await withLock(async()=>{if(!lease.allocationAttempted){lease.noAllocation=true;write(file,lease);}else await discover(boat,lease);if(lease.id){await cleanup(boat,lease,out);write(file,lease);}const rs=fs.existsSync(registry)?json(registry):[];write(registry,rs.map(r=>r.name===lease.name?lease:r));},lock);}
     catch(e){failure ||= e.message;write(path.join(out,'cleanup-error.json'),{error:e.message,watchdogDeadline:lease.deadline});}
   }
-  const benchmarkVerified=summaries.length===batch.games.length*2 && summaries.every(r=>r.complete);
+  if(lease.nativeEvidence && lease.nativeEvidenceVerified!==true)failure ||= lease.nativeEvidenceFailure||'native evidence unverified';
+  const benchmarkVerified=summaries.length===batch.games.length*2 && summaries.every(r=>r.complete) && (!lease.nativeEvidence || lease.nativeEvidenceVerified===true);
   const result={status:failure?(benchmarkVerified?'cleanup-required':'failed'):'complete',benchmarkVerified,error:failure,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt?.verifiedState|| (lease.id?'unknown':lease.allocationAttempted?'unknown-allocation':null),createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:lease.allocationAttempted?new Date(lease.deadline).toISOString():null,deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,deletionDenied:lease.deletionDenied||null,missingResults:lease.missingResults||[],environment,cpuScope:'whole native engine process user+system; startup, compile, restore, tier-up and verification included; wait4 integer microseconds',records:benchmarkVerified?Array.from({length:batch.repeats},(_,i)=>'records/rep-'+i):[],completedSamples:completed.length,rows:progressRows(batch,completed)};
   write(path.join(out,'result.json'),result);check(!failure,failure);return result;
 }
@@ -573,10 +718,11 @@ async function cleanupExisting(out,{boat=api(),lock=LOCK,registry=REGISTRY}={}){
     const result=path.join(out,'result.json');
     if(fs.existsSync(result)){
       const previous=json(result);
-      write(result,{...previous,status:(lease.deletedAt||lease.stopReceipt)&&previous.benchmarkVerified?'complete':previous.status,error:(lease.deletedAt||lease.stopReceipt)&&previous.benchmarkVerified?null:previous.error,boxState:lease.deletedAt?'deleted':lease.stopReceipt?.verifiedState||'unknown',deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,deletionDenied:lease.deletionDenied||null});
+      const qualified=previous.benchmarkVerified && (!lease.nativeEvidence || lease.nativeEvidenceVerified===true);
+      write(result,{...previous,benchmarkVerified:qualified,status:(lease.deletedAt||lease.stopReceipt)&&qualified?'complete':lease.nativeEvidenceFailure?'failed':previous.status,error:qualified?null:lease.nativeEvidenceFailure||previous.error,boxState:lease.deletedAt?'deleted':lease.stopReceipt?.verifiedState||'unknown',deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,deletionDenied:lease.deletionDenied||null});
     }
     check(lease.deletedAt||lease.stopReceipt,'owned box stop not verified');
   },lock);
 }
-module.exports={globalProof,globalObserver,shellSource,owned,capacity,withLock,Boat,plan,validateReplay,acceptSample,median,nativeIdentity,nativeReplay,environmentCommand,remoteReplay,retainSample,progressRows,cleanup,cleanupExisting,fetchResults,run,watchdog,summarize,NAME,CAP};
+module.exports={enumerateClosedProfiles,closeNativeProfiles,receiveRetained,globalProof,globalObserver,shellSource,owned,capacity,withLock,Boat,plan,validateReplay,acceptSample,median,nativeIdentity,nativeReplay,environmentCommand,remoteReplay,retainSample,progressRows,cleanup,cleanupExisting,fetchResults,run,watchdog,summarize,NAME,CAP};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
