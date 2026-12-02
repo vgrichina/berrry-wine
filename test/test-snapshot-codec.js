@@ -90,9 +90,14 @@ class Point { constructor() { this.x = 0; this.y = 0; } norm() { return Math.hyp
     assert.notEqual(reg2.schemaHash(), reg.schemaHash(), 'the schema hash names the part set');
 
     const reg3 = createSnapshotRegistry();
-    reg3.state('a', a, { quiesce: () => 'busy' });
-    reg3.refuse('vlan', 'wire attached');
-    assert.equal(reg3.quiesce(), 'a: busy', 'quiesce names the refusing part');
+    const { nonHermetic } = require('../lib/snapshot/refusals');
+    reg3.state('a', a, { quiesce: () => nonHermetic('vlan-room', 'wire attached') });
+    assert.equal(reg3.quiesce(), 'a: not hermetic (vlan-room): wire attached', 'quiesce names the refusing part');
+    const reg4 = createSnapshotRegistry();
+    reg4.state('a', a, { quiesce: () => 'busy' });
+    assert.throws(() => reg4.quiesce(), /snapshot invariant: part a refused for a reason that is not an allowlisted/,
+      'a reason outside the non-hermetic allowlist is a bug, thrown');
+    assert.throws(() => nonHermetic('busy', 'x'), /not an allowlisted refusal/);
     assert.throws(() => reg3.register({ id: 'a', version: 1 }), /registered twice/);
     console.log('PASS snapshot codec/registry');
   })().catch(error => { console.error(error); process.exitCode = 1; });

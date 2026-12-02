@@ -220,6 +220,12 @@ assert.strictEqual(shellPrefix[1], seatOctets.join('.'),
 // here so the build does not pay another node process.
 const snapshotCoverage = require('./check-snapshot-coverage').run();
 if (snapshotCoverage.errors.length) process.exit(1);
+// A snapshot save may refuse only for a non-hermetic state (docs/snapshot.md
+// Refusals): every refusal string a part, quiesce hook, Worker reply or tree
+// save can return must be a nonHermetic(key) from lib/snapshot/refusals.js.
+const refusalGate = require('../test/test-snapshot-refusal-allowlist.js').run({ verbose: false });
+if (!refusalGate) process.exit(1);
+console.log(refusalGate);
 
 console.log(`check-wat-js-constants: OK (${dxSlots} DX slots, ${gpuWords.length} GPU opcodes, ` +
   `vlan room ${seatOctets.join('.')}.0/24; snapshot coverage ${snapshotCoverage.holders} host state holders)`);

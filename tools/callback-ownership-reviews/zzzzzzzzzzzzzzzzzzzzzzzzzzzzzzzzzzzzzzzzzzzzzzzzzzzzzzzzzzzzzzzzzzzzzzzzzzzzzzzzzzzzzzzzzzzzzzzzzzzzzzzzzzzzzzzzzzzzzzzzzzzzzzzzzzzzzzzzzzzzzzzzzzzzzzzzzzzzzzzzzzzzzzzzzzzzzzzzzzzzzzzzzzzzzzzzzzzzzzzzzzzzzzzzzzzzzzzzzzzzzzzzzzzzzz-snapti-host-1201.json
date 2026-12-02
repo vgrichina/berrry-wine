@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "339073dc5d6bf7271002b8975e7f09fadee9e7a442444cb461241cb19887df73",
+      "sha256": "e5a30eb2173affc789b9bd49711d27b2719420de9786a6da93ec46fad87b2db8",
+      "reason": "Review 20261201 snapshot host (snapref/host): no guest callback admission, EIP write, stack or context restoration is changed. Only in a snapshot session (_guestClockNamedWaits, set by lib/snapshot/run-wiring.js): a finite wait on a named event no other process holds is polled with the authority client's existing acquire and timed on the existing guest wait clock instead of registerWait; it completes through the same _resolveAuthorityWait/_completeWait path with 0 or WAIT_TIMEOUT, and cancel/close yield the existing 0xFFFFFFFF. serviceIdleDelay lets the idle clock run to that deadline. The named-events snapshot state saves those waits as data and re-adds restored handles to _issuedAuthorityEvents; the threads part no longer encodes _authorityWaits. Runs without a snapshot flag are unchanged. (rechained onto snapthu by the snapref-procs merge of 5c6fc4a3d: same hunks) (snapref/all integration: rechained after snapref-threads snapthw.)"
+    }
+  ]
+}

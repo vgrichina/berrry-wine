@@ -13,6 +13,8 @@
 //   A refusal at N ("[snapshot] refused ...") is reported as REFUSE with the
 //   part and reason; --slide makes the save B+ (first quiet batch >= N);
 //   --slide=M slides at most M batches (B+M).
+//   --expect-live=REGEX: ERROR unless the save's live notes (host state saved
+//   as data, registry.live) match -- the row saves WHILE that state is live.
 //   Writes DIR/verdict.json; exit 0 pass, 1 fail, 2 refuse, 3 error.
 'use strict';
 const fs = require('fs');
@@ -77,8 +79,8 @@ const A = run('A', [`--snapshot-save=${at}${slide}:${snapFile}`,
   `--snapshot-verify-at=${at + k}:${path.join(out, 'A.json')}`, ...pngArgs('A'), ...xlog('A')]);
 verdict.runs.A = { status: A.status, ms: A.ms };
 const refused = /\[snapshot\] refused at batch (\d+): (.*)/.exec(A.text) ||
-  /\[snapshot\] batch \d+ not quiet \((.*)\); sliding/.exec(A.text) && !fs.existsSync(snapFile) &&
-  [null, null, /\[snapshot\] batch \d+ not quiet \((.*)\); sliding/.exec(A.text)[1]];
+  /^\[snapshot\] batch \d+ not quiet \((.*)\); sliding/m.exec(A.text) && !fs.existsSync(snapFile) &&
+  [null, null, /^\[snapshot\] batch \d+ not quiet \((.*)\); sliding/m.exec(A.text)[1]];
 // A compare point (N+k) that is not quiet refuses too, after a good save.
 if (refused && (!fs.existsSync(snapFile) || / \(VERIFY compare point\)/.test(A.text))) finish('REFUSE', { reason: refused[2] });
 if (!fs.existsSync(snapFile)) {
@@ -86,8 +88,18 @@ if (!fs.existsSync(snapFile)) {
   finish('ERROR', { reason: `run A saved nothing (exit ${A.status}${A.signal ? ' ' + A.signal : ''})` +
     (err ? ': ' + err[0] : '') + `; log ${A.log}` });
 }
-const savedAt = +/\[snapshot\] saved batch (\d+)/.exec(A.text)[1];
+const savedAt = +/^\[snapshot\] saved batch (\d+)/m.exec(A.text)[1];
 verdict.savedAt = savedAt;
+// --expect-live=REGEX: the row exists to save WHILE some host state is live
+// (a pending host request, a parked read, a watch); the save's live notes
+// ("[snapshot] saved live: ...") must name it, or the row proves nothing.
+const expectLive = opt('expect-live', null);
+if (expectLive) {
+  const m = /\[snapshot\] saved live: (.*)/.exec(A.text);
+  verdict.live = m ? m[1] : '';
+  if (!m || !new RegExp(expectLive).test(m[1]))
+    finish('ERROR', { reason: `save at ${savedAt} was not taken while /${expectLive}/ was live (live: ${verdict.live || 'none'})` });
+}
 if (!fs.existsSync(path.join(out, 'A.json')))
   finish('ERROR', { reason: `run A never reached batch ${at + k}; log ${A.log}` });
 

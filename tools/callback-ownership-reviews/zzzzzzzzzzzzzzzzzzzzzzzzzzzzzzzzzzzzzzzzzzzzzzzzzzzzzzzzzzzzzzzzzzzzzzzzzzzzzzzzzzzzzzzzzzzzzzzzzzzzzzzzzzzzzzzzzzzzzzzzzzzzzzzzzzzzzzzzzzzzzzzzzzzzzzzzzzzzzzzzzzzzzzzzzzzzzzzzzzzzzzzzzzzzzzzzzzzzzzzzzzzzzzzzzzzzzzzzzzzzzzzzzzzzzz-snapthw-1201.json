@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "d8a30cfd855907a8204af77da495a637fcfcddccdf9e6748d5d805122b3fc7de",
+      "sha256": "339073dc5d6bf7271002b8975e7f09fadee9e7a442444cb461241cb19887df73",
+      "reason": "snapshot S8: free-run save point holds new Worker slices at the slice boundary (holdWriterObservationBoundary), awaits in-flight slices, release dispatches the held threads. Callback lifetimes unchanged."
+    }
+  ]
+}
