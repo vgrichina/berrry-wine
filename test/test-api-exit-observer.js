@@ -20,9 +20,13 @@ function span(start, end) {
 }
 function hash(s) { return crypto.createHash('sha256').update(s).digest('hex'); }
 const spans = [
+  // Keep the production mutable binding: callbacks must observe later control
+  // updates, not a harness-supplied snapshot of the initial flag.
+  span('  let traceApiOn = TRACE_API && !TRACE_API_PAUSED;', '  const apiTotal ='),
   span('  let lastApiName = null;', '  let inputEvent = null;'),
   span('  const apiNameCache = new Map();', '  // --- Override exit to also log ---'),
 ];
+const controlSpan = span("    if (cmd.action === 'trace-api') {", "    if (cmd.action === 'eval')");
 const wiring = spans.map(s => s.bytes).join('\n');
 const apiTable = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/api_table.json')));
 const known = apiTable.find(e => e.name === 'IDirectDrawSurface_GetAttachedSurface');
@@ -30,7 +34,8 @@ assert(known && !known.ret, 'causal entry really has no return metadata');
 function host({ trace = true, filter = null, espDelta = false, quiet = false, paused = false, entries = [] } = {}, runner = wiring) {
   const memory = { buffer: new ArrayBuffer(8192) };
   const logs = [], reads = { eax: 0, esp: 0, image: 0, translate: 0 };
-  const state = { eax: 0, esp: 512 };
+  const state = { eax: 0, esp: 512, watCalls: 0 };
+  const logSwitches = [], inherited = [];
   const h = { log_api_exit() {} };
   const originalExit = h.log_api_exit;
   const sandbox = {};
@@ -39,6 +44,11 @@ function host({ trace = true, filter = null, espDelta = false, quiet = false, pa
   Object.assign(sandbox, { h, memory, logs, TRACE_API: trace, TRACE_API_FILTER: filter,
     TRACE_API_MEM: [], TRACE_API_PAUSED: paused, QUIET_API: quiet, ESP_DELTA: espDelta, breakApis: [],
     apiCount: 671, apiCounts: null, apiLogOff: false, criticalTracePending: null,
+    apiThreadCensus: null, morrowindNameObserver: null,
+    HANDLER_HIST_ALL: false, API_THREAD_CENSUS: false,
+    getArg: (_name, fallback) => fallback, hasFlag: () => false,
+    tickState: { batch: 7 }, threadManager: null,
+    inheritWasm: (...args) => inherited.push(args),
     traceEspOn: false, traceEipOn: false, STRING_APIS: [],
     apiTable, apiByName: new Map([...apiTable, ...entries].map(e => [e.name, e])),
     hex: v => '0x' + (v >>> 0).toString(16).padStart(8, '0'),
@@ -49,9 +59,12 @@ function host({ trace = true, filter = null, espDelta = false, quiet = false, pa
       get_eax: () => { reads.eax++; return state.eax; },
       get_esp: () => { reads.esp++; return state.esp; },
       get_image_base: () => { reads.image++; return 0; },
+      get_api_calls: () => state.watCalls,
+      set_api_log: on => logSwitches.push(on),
     } },
   });
-  vm.runInNewContext(runner, sandbox, { filename: sourcePath, timeout: 1000 });
+  vm.runInNewContext(runner + '\ncontrol = cmd => {\n' + controlSpan.bytes + '\n};',
+    sandbox, { filename: sourcePath, timeout: 1000 });
   let next = 32;
   function enter(name, com = false) {
     const ptr = next; next += 128;
@@ -60,7 +73,8 @@ function host({ trace = true, filter = null, espDelta = false, quiet = false, pa
     if (com) h.log_i32(0xc0de0000 | known.id);
     h.log(ptr, text.length);
   }
-  return { h, logs, reads, state, memory, enter, originalExit, apiLogOff: sandbox.apiLogOff };
+  return { h, logs, reads, state, memory, enter, originalExit, apiLogOff: sandbox.apiLogOff,
+    control: sandbox.control, logSwitches, inherited };
 }
 function repro(runner = wiring) {
   const f = host({}, runner);
@@ -73,7 +87,7 @@ function repro(runner = wiring) {
   assert(f.logs[0].includes('[API #672] ' + known.name + '('));
   assert.equal(f.reads.eax, 1);
 }
-console.log(JSON.stringify({ sourcePath, sourceSHA256: hash(source), spans: spans.map(({ bytes, ...s }) => ({ ...s, byteCount: Buffer.byteLength(bytes) })) }));
+console.log(JSON.stringify({ sourcePath, sourceSHA256: hash(source), spans: [...spans, controlSpan].map(({ bytes, ...s }) => ({ ...s, byteCount: Buffer.byteLength(bytes) })) }));
 const fromGroup = Number((process.argv.find(a => a.startsWith('--from-group=')) || '=0').split('=')[1]);
 if (!fromGroup) repro(); // FIRST behavioral checkpoint, including --repro-only against unchanged base
 if (process.argv.includes('--repro-only')) process.exit(0);
@@ -203,7 +217,7 @@ check('meaningful production-boundary omission/mutation controls', () => {
   reject('omit raw fallback', '`=> ${hex(eax)} (raw EAX; ${lastApiName})`', "''", repro);
   reject('stale/non-EAX register substituted', 'const eax = instance.exports.get_eax();', 'const eax = instance.exports.get_esp();', repro);
   reject('integer clears correlation before exit', "logs.push('[i32] ' + hex(val));\n      }", "logs.push('[i32] ' + hex(val)); lastApiName = null;\n      }", r => untypedCase(known.name, -1, 123, r));
-  reject('unknown entry omitted', 'if (TRACE_API && lastApiTraced) {\n        const dv', 'if (TRACE_API && lastApiTraced && lastApiEntry) {\n        const dv', r => untypedCase('UnknownUntypedApi', -1, undefined, r));
+  reject('unknown entry omitted', 'if (traceApiOn && lastApiTraced) {\n        const dv', 'if (traceApiOn && lastApiTraced && lastApiEntry) {\n        const dv', r => untypedCase('UnknownUntypedApi', -1, undefined, r));
   reject('typed return duplicated', 'if (typedRet) logs.push(`  ${typedRet.trim()}`);', 'if (typedRet) { logs.push(`  ${typedRet.trim()}`); logs.push(`  ${typedRet.trim()}`); }', typedCase);
   reject('wrong call identity', '`=> ${hex(eax)} (raw EAX; ${lastApiName})`', '`=> ${hex(eax)} (raw EAX; WrongApi)`', r => untypedCase(known.name, -1, undefined, r));
 });
@@ -227,5 +241,33 @@ check('affected legacy integer protocols, ESP-only and quiet/paused production g
   assert.equal(host({ trace: false, quiet: true }).apiLogOff, true);
   assert.equal(host({ trace: true, quiet: true, paused: true }).apiLogOff, true);
   assert.equal(host({ trace: true, quiet: true, paused: false }).apiLogOff, false);
+});
+check('installed exit callback follows delayed pause/rearm and filter state', () => {
+  const f = host({ paused: true, quiet: true, filter: new Set([known.name]) });
+  const exit = f.h.log_api_exit;
+  f.enter(known.name); exit();
+  assert.equal(f.logs.length, 0);
+  assert.equal(f.reads.eax, 0);
+  f.state.watCalls = 3;
+  f.control({ action: 'trace-api', on: true });
+  f.enter(known.name); f.state.eax = 42; exit();
+  assert.equal(returns(f).length, 1);
+  assert(f.logs.some(l => l.startsWith('[API #676] ' + known.name)));
+  f.enter(known.name); // Pausing between entry and exit clears correlation.
+  f.control({ action: 'trace-api', on: false });
+  exit(); f.h.log_i32(123);
+  assert.equal(returns(f).length, 1);
+  assert.equal(f.reads.eax, 1);
+  f.control({ action: 'trace-api', on: true });
+  exit(); // Rearming must not resurrect the paused call.
+  assert.equal(returns(f).length, 1);
+  f.enter('NotSelected'); exit();
+  assert.equal(returns(f).length, 1);
+  f.enter(known.name); f.state.eax = -1; exit();
+  assert.equal(returns(f).length, 2);
+  assert.equal(f.reads.eax, 2);
+  assert.equal(f.h.log_api_exit, exit, 'same closure observes mutable binding');
+  assert.deepEqual(f.logSwitches, [1, 0, 1]);
+  assert.deepEqual(f.inherited, [['set_api_log', 1], ['set_api_log', 0], ['set_api_log', 1]]);
 });
 console.log(`PASS ${checks} focused production callback groups; source-only, guest exports stubbed`);
