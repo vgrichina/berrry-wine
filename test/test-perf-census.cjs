@@ -62,6 +62,30 @@ function fixture() {
 }
 const aggregate = f => census.aggregateCensus(f.suite, f.records, f.profiles, f.receiptHashes, synthetic);
 
+test('simultaneous window validates every instance and embedded API denominator', () => {
+  const f = fixture(), p = f.profiles[0], h = p.histogram;
+  h.thread = 'all';
+  h.collection = { complete: true, allThreads: true, execution: 'cooperative',
+    errors: [], window: clone(h.window), instances: [0, 1] };
+  h.uop.byInstance = [0, 1].map(tid => ({ tid, blocks: 0, enters: 0, blockDrops: 0, apiCalls: 2 }));
+  h.uop.attribution = 'unknown'; h.blockDrops = 0;
+  h.api = { window: clone(h.window), total: 4, counterTotal: 4, rows: [['GetLastError', 4]] };
+  p.apiLog = null;
+  const decode = () => census.decodeSources(p, f.suite[0]);
+  assert.equal(decode().api.denominator, 4);
+  h.collection.complete = false;
+  assert.throws(decode, /incomplete all-instance/); h.collection.complete = true;
+  h.api.window.start++;
+  assert.throws(decode, /API window mismatch/); h.api.window.start--;
+  h.api.counterTotal--;
+  assert.throws(decode, /API names\/counter/); h.api.counterTotal++;
+  h.uop.byInstance.pop();
+  assert.throws(decode, /missing per-instance/);
+  h.uop.byInstance.push({ tid: 1, blocks: 0, enters: 0, blockDrops: 0, apiCalls: 2 });
+  h.uop.byInstance[1].blocks = 1; h.uop.blocks = 1;
+  assert.throws(decode, /unattributed uop work/);
+});
+
 test('CPU weights reverse equal-game handler rank; engines and denominators stay separate', () => {
   const f = fixture(), r = aggregate(f);
   assert.equal(r.kind, 'synthetic-test-only'); assert.equal(r.status, 'complete-count-proxies');

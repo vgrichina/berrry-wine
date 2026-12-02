@@ -969,7 +969,10 @@ const COUNT_SPEC = getArg('count', null);        // --count=0xADDR[,0xADDR,...]:
 // evenly and profiles one instance at a time because the counters live in the
 // shared linear memory. Profiling is off by default.
 const HANDLER_HIST_THREAD_SPEC = getArg('handler-hist-thread', '-1');
-const HANDLER_HIST_THREADS = HANDLER_HIST_THREAD_SPEC.split(',')
+// `all` is one simultaneous cooperative window over the shared histogram.
+// Numeric lists retain the historical sequential diagnostic behavior.
+const HANDLER_HIST_ALL = HANDLER_HIST_THREAD_SPEC === 'all';
+const HANDLER_HIST_THREADS = (HANDLER_HIST_ALL ? '0' : HANDLER_HIST_THREAD_SPEC).split(',')
   .map(v => parseInt(v, 10))
   .filter(v => Number.isInteger(v) && v >= 0);
 const HANDLER_HIST_THREAD = HANDLER_HIST_THREADS.length ? HANDLER_HIST_THREADS[0] : -1;
@@ -1505,6 +1508,7 @@ const AUDIO_OUT_MAX = parseInt(getArg('audio-out-max', '0'), 10) || 0;
 const AUDIO_EXIT_BYTES = parseInt(getArg('audio-exit-bytes', '0'), 10) || 0; // --audio-exit-bytes=N: stop once captured PCM reaches N bytes
 const THREAD_SLICES = parseInt(getArg('thread-slices', '4')); // --thread-slices=N: worker slices per main batch (default 4; raise for compute-heavy audio decode)
 const WORKER_THREADS = hasFlag('threads'); // --threads: run each guest thread in a real OS thread (node worker_threads) instead of the cooperative scheduler
+if (HANDLER_HIST_ALL && WORKER_THREADS) throw new Error('all-instance counters require cooperative instances (no --threads)');
 const FORCE_COOPERATIVE_THREADS = hasFlag('no-threads'); // --no-threads: explicitly select the default cooperative scheduler for A/B commands
 if (WORKER_THREADS && FORCE_COOPERATIVE_THREADS) {
   console.error('error: --threads and --no-threads are mutually exclusive');
@@ -1935,7 +1939,8 @@ async function main() {
   let apiWatSeen = 0;
   const apiTotal = () => (apiLogOff && instance && instance.exports.get_api_calls)
     ? apiCount + ((instance.exports.get_api_calls() >>> 0) - apiWatSeen) : apiCount;
-  const apiCounts = TRACE_API_COUNTS ? new Map() : null;
+  const apiCounts = TRACE_API_COUNTS || HANDLER_HIST_ALL ? new Map() : null;
+  let fixedWindowCounters = null;
   const apiThreadCensus = API_THREAD_CENSUS
     ? require('../lib/api-thread-census').createApiThreadCensus({ threadName }) : null;
   const censusRecord = (exportsOf, fallbackTid, name) => {
@@ -3555,7 +3560,7 @@ async function main() {
   // The list is every reader of an API name or exit below, plus --esp-audit,
   // which wraps a worker's log. --quiet-api-fast is now an alias of this.
   const apiLogRequired = traceOn => !QUIET_API || traceOn || !!getArg('public-consumer-trace', '') ||
-    TRACE_API_COUNTS || API_THREAD_CENSUS || TRACE_CRITICAL || TRACE_INPUT_DISPATCH || ESP_DELTA ||
+    TRACE_API_COUNTS || HANDLER_HIST_ALL || API_THREAD_CENSUS || TRACE_CRITICAL || TRACE_INPUT_DISPATCH || ESP_DELTA ||
     ESP_AUDIT || breakApis.length || hasFlag('observe-morrowind-name') ||
     // Memory dumps accompany a paused API trace; they must not force its
     // dispatch logger on before the explicit trace-api control command.
@@ -5552,6 +5557,8 @@ async function main() {
       fs.writeFileSync(getArg('replay-record', null) + '.json', JSON.stringify(replayRecorder.report(), null, 1));
     });
   }
+  if (HANDLER_HIST_ALL && cliObservation)
+    throw new Error('all-instance counters require an in-process cooperative main instance');
   const rawInstance = replayRecorder ? replayRecorder.instantiate(wasmModule, imports)
     : cliObservation ? cliObservation.instantiate(wasmModule, imports)
     : await WebAssembly.instantiate(wasmModule, imports);
@@ -6306,6 +6313,10 @@ async function main() {
       profileThreadExit(path.basename(EXE_PATH), info, instance.exports, memory.buffer,
         { log: (m) => console.log(m) });
     },
+    onThreadEvent: HANDLER_HIST_ALL ? event => {
+      if (fixedWindowCounters?.state === 'armed' && ['create', 'spawn'].includes(event.type))
+        fixedWindowCounters.errors.add('thread lifecycle changed inside window');
+    } : undefined,
   });
   // Waits on a child process's handle (src/09d7-pipes.wat) ask the host
   // that started it.
@@ -7763,6 +7774,13 @@ async function main() {
   let handlerHistArmed = false;
   let handlerHistDone = false;
   let handlerHistUopAtArm = null;
+  let handlerHistCollection = null;
+  if (HANDLER_HIST_ALL) fixedWindowCounters = new (require('../tools/fixed-window-counters.cjs').FixedWindowCounters)({
+    start: HANDLER_HIST_START, stop: HANDLER_HIST_STOP, apiCounts, edge: EDGE_HIST,
+    instances: () => [[0, instance.exports], ...[...threadManager.threads.values()]
+      .filter(t => t.instance).map(t => [t.tid | 0, t.instance.exports])],
+    inherit: (setter, ...args) => threadManager.recordInheritedWasmGlobal(setter, ...args),
+  });
   const selectHandlerHistWindow = () => {
     if (handlerHistThreadIndex >= HANDLER_HIST_THREADS.length) {
       handlerHistDone = true;
@@ -7786,6 +7804,12 @@ async function main() {
     return null;
   };
   const armHandlerHistogram = (batch) => {
+    if (fixedWindowCounters) {
+      handlerHistExports = fixedWindowCounters.arm(batch);
+      handlerHistArmed = true;
+      console.log(`[handler-hist] armed all cooperative instances at batch ${batch}`);
+      return;
+    }
     handlerHistExports = findHandlerHistExports();
     if (!handlerHistExports || !handlerHistExports.reset_handler_hist ||
         !handlerHistExports.set_handler_hist_enabled) return;
@@ -7821,7 +7845,7 @@ async function main() {
       if (hits) handlers.push({ id, hits });
     }
     handlers.sort((a, b) => b.hits - a.hits);
-    console.log(`[handler-hist] T${handlerHistThread} batches=${handlerHistWindowStart}..${batch} total=${total}`);
+    console.log(`[handler-hist] ${HANDLER_HIST_ALL ? 'all' : 'T' + handlerHistThread} batches=${handlerHistWindowStart}..${batch} total=${total}`);
     for (const row of handlers.slice(0, HANDLER_HIST_TOP)) {
       const pct = total ? (row.hits * 100 / total).toFixed(2) : '0.00';
       console.log(`  H${row.id} ${handlerNames[row.id] || '$handler_' + row.id} ${row.hits} (${pct}%)`);
@@ -7914,6 +7938,7 @@ async function main() {
           uop = { blocks: ((e.uop_stats(5) >>> 0) - handlerHistUopAtArm.blocks) >>> 0,
             enters: ((e.uop_stats(4) >>> 0) - handlerHistUopAtArm.enters) >>> 0 };
         }
+        if (handlerHistCollection) uop = handlerHistCollection.uop;
         let edges;
         if (EDGE_HIST && e.get_edge_hist_base) {
           const eb = (e.get_edge_hist_base() >>> 2) >>> 0;
@@ -7941,12 +7966,13 @@ async function main() {
           }
         }
         fs.writeFileSync(jsonPath, JSON.stringify({
-          source: 'run.js', thread: handlerHistThread,
+          source: 'run.js', thread: HANDLER_HIST_ALL ? 'all' : handlerHistThread,
           window: { start: handlerHistWindowStart, stop: batch },
-          ops: total, handlers: handlers.slice(0, 30).map(r => [r.id, r.hits]),
+          ops: total, handlers: handlers.map(r => [r.id, r.hits]),
           blockHits: blockTotal, distinct: blocks.length,
           blocks: (HIST_JSON_BLOCKS ? blocks.slice(0, HIST_JSON_BLOCKS) : blocks).map(r => [r.addr.toString(16), r.hits]),
-          mods, ...(uop ? { uop } : {}), ...(edges ? { edges, edgeDrops: e.get_edge_hist_collisions() >>> 0, ...(edges.thunks ? { thunks: edges.thunks } : {}) } : {}),
+          mods, ...(uop ? { uop } : {}), ...(handlerHistCollection || {}),
+          ...(edges ? { edges, edgeDrops: e.get_edge_hist_collisions() >>> 0, ...(edges.thunks ? { thunks: edges.thunks } : {}) } : {}),
         }));
         console.log(`  wrote histogram JSON to ${jsonPath}`);
       }
@@ -8753,12 +8779,29 @@ async function main() {
     inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
     BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
     prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.restored);
+  // Saved globals include api_log_on. The current diagnostic request wins.
+  if (apiCounts) {
+    await mainOwner.optionalCall('set_api_log', 1);
+    threadManager.setWasmGlobalAll('set_api_log', 1);
+  }
   for (let batch = snapLoop !== null ? snapLoop.start : 0; batch < MAX_BATCHES && !stopped; batch++) {
     if (snapLoop !== null && await snapLoop.top(batch, {
       inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
       BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
       prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps, control, exports: instance.exports,
     }) === 'stop') break;
+    // All-instance counters share WARP's loop-top boundaries, before desktop,
+    // callback or message servicing can execute any guest work for this batch.
+    if (fixedWindowCounters && !handlerHistDone) {
+      if (!handlerHistArmed && batch >= HANDLER_HIST_START) armHandlerHistogram(batch);
+      if (handlerHistArmed && batch >= HANDLER_HIST_STOP) {
+        handlerHistCollection = fixedWindowCounters.finish(batch);
+        printHandlerHistogram(batch);
+        handlerHistArmed = false;
+        handlerHistDone = true;
+      }
+      if (fixedWindowCounters.state === 'armed') fixedWindowCounters.observe();
+    }
     if (crossingCensus) crossingCensus.onBatch(batch);
     if (replayRecorder) {
       // Capture denominators at the SAME loop tops as WARP's SNAP/END.
@@ -8812,7 +8855,7 @@ async function main() {
           (checkpoint.failed ? `, ${checkpoint.failed} failed` : ''));
       }
     }
-    if (HANDLER_HIST_THREADS.length && !handlerHistDone) {
+    if (!HANDLER_HIST_ALL && HANDLER_HIST_THREADS.length && !handlerHistDone) {
       if (!handlerHistArmed && batch >= handlerHistWindowStart) {
         armHandlerHistogram(batch);
       }
@@ -8868,11 +8911,17 @@ async function main() {
       // A control snapshot-load restored over boot while the loop was parked
       // here: take its loop locals and run from the saved batch's top.
       if (snapLoop !== null && snapLoop.reload !== null) {
+        if (fixedWindowCounters?.state === 'armed')
+          fixedWindowCounters.errors.add('snapshot restored inside counter window');
         ({ inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
           BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
           prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.reload.restored);
         batch = snapLoop.reload.start - 1;
         snapLoop.reload = null;
+        if (apiCounts) {
+          await mainOwner.optionalCall('set_api_log', 1);
+          threadManager.setWasmGlobalAll('set_api_log', 1);
+        }
         continue;
       }
       if (cliObservation) cliObservation.enterBatch();
@@ -12594,8 +12643,14 @@ if (VERBOSE) {
   }
 
   if (handlerHistArmed && handlerHistExports) {
+    if (fixedWindowCounters) {
+      // batchesRun advances before entering the guest. An interruption inside
+      // the last batch is not evidence that the stop loop-top was reached.
+      fixedWindowCounters.errors.add('run ended before stop boundary observed');
+      handlerHistCollection = fixedWindowCounters.finish(batchesRun);
+    }
     handlerHistExports.set_handler_hist_enabled(0);
-    printHandlerHistogram(MAX_BATCHES);
+    printHandlerHistogram(batchesRun);
     handlerHistArmed = false;
     handlerHistDone = true;
   }

@@ -82,7 +82,37 @@ function decodeSources(profile, loaded) {
   if (h) {
     check(h.window?.start === loaded.recipe.work.startBatch && h.window?.stop === loaded.recipe.work.endBatch,
       'histogram window/work mismatch');
-    check(h.thread === 0, 'single worker/head attribution unsupported; require reviewed all-thread cooperative collection');
+    if (h.thread === 'all') {
+      check(apiLog === null || apiLog === undefined, 'unbounded API log cannot replace window API counters');
+      const c = h.collection;
+      check(c?.complete === true && c.allThreads === true && c.execution === 'cooperative' &&
+        Array.isArray(c.errors) && c.errors.length === 0, 'incomplete all-instance collection');
+      check(equal(c.window, h.window), 'collection window mismatch');
+      check(Array.isArray(c.instances) && c.instances.includes(0) &&
+        new Set(c.instances).size === c.instances.length, 'invalid instance coverage');
+      for (const tid of c.instances) nonnegative(tid, 'instance id');
+      check(h.blockDrops === 0, 'dropped/unknown block entries');
+      check(Array.isArray(h.uop?.byInstance) && h.uop.byInstance.length === c.instances.length,
+        'missing per-instance uop counters');
+      check(h.uop.attribution === 'unknown', 'unsupported internal uop attribution');
+      check(equal(h.uop.byInstance.map(r => r.tid), c.instances), 'uop instance coverage mismatch');
+      for (const row of h.uop.byInstance) {
+        nonnegative(row.blocks, 'instance uop blocks'); nonnegative(row.enters, 'instance uop enters');
+        check(row.blockDrops === 0, 'instance dropped block entries');
+        nonnegative(row.apiCalls, 'instance API calls');
+      }
+      for (const key of ['blocks', 'enters']) check(h.uop[key] ===
+        h.uop.byInstance.reduce((n, r) => n + r[key], 0), 'incomplete uop total');
+      check(h.handlers?.reduce((n, r) => n + r[1], 0) === h.ops, 'incomplete handler total');
+      check(h.blocks?.reduce((n, r) => n + r[1], 0) === h.blockHits, 'incomplete block total');
+      check(equal(h.api?.window, h.window), 'API window mismatch');
+      nonnegative(h.api.total, 'window API total');
+      check(h.api.total > 0 || h.api.rows?.length === 0, 'invalid empty API window');
+      check(h.api.rows?.reduce((n, r) => n + r[1], 0) === h.api.total, 'incomplete API total');
+      check(h.api.total === h.api.counterTotal && h.api.total ===
+        h.uop.byInstance.reduce((n, r) => n + r.apiCalls, 0), 'API names/counter total mismatch');
+      if (h.api.total) views.api = { ...pairs(h.api.rows, h.api.total, 'window API'), unit: 'api-calls' };
+    } else check(h.thread === 0, 'single worker/head attribution unsupported; require reviewed all-thread cooperative collection');
     check(!h.err, 'histogram collection error');
     if (h.uop) {
       nonnegative(h.uop.blocks, 'uop blocks'); nonnegative(h.uop.enters, 'uop enters');
