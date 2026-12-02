@@ -1,0 +1,374 @@
+#!/usr/bin/env node
+'use strict';
+
+// Compile-free, no game media. Real registry/recipe metadata is read as source;
+// test-only package pins bind synthetic text ZIPs, never pretend guest bytes.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const http = require('node:http');
+const zlib = require('node:zlib');
+const crypto = require('node:crypto');
+const { plan, loadInputs, fetchFixture, unzip, crc32, digest, download } = require('../tools/fetch-fixture.js');
+const real = loadInputs();
+const original = real.manifest.candidates.find(c => c.id === 'cave-story');
+const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-fetch-fixture-test-'));
+let serial = 0, passed = 0;
+function zip(entries, deflate = false) {
+  const locals = [], centrals = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name), data = Buffer.from(entry.data || '');
+    const packed = deflate ? zlib.deflateRawSync(data) : data;
+    const local = Buffer.alloc(30), central = Buffer.alloc(46);
+    local.writeUInt32LE(0x04034b50); local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(deflate ? 8 : 0, 8);
+    local.writeUInt32LE(crc32(data), 14); local.writeUInt32LE(packed.length, 18);
+    local.writeUInt32LE(data.length, 22); local.writeUInt16LE(name.length, 26);
+    central.writeUInt32LE(0x02014b50); central.writeUInt16LE(0x314, 4);
+    central.writeUInt16LE(20, 6); central.writeUInt16LE(deflate ? 8 : 0, 10);
+    central.writeUInt32LE(crc32(data), 16); central.writeUInt32LE(packed.length, 20);
+    central.writeUInt32LE(data.length, 24); central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(entry.attrs === undefined ? 0x81a40000 : entry.attrs, 38);
+    central.writeUInt32LE(offset, 42);
+    locals.push(local, name, packed); centrals.push(central, name);
+    offset += local.length + name.length + packed.length;
+  }
+  const directory = Buffer.concat(centrals), end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50); end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(directory.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, directory, end]);
+}
+const payload = [
+  { name: 'doukutsu/Doukutsu.exe', data: 'synthetic text only; never executed' },
+  { name: 'doukutsu/data/Stage/test.txt', data: 'synthetic asset' },
+  { name: 'doukutsu/data/empty.txt', data: '' },
+];
+const archive = zip(payload, true);
+function setup(bytes = archive, id = 'cave_story') {
+  const root = path.join(temp, String(++serial));
+  fs.mkdirSync(path.join(root, 'test/binaries/candidates'), { recursive: true });
+  const manifest = JSON.parse(JSON.stringify(real.manifest));
+  const candidate = manifest.candidates.find(c => c.id === (id === 'cave_story' ? 'cave-story' : 'elasto-mania'));
+  // Only test-local metadata changes. Transport receives the real recorded URL;
+  // it maps that URL to a localhost synthetic server, never the public network.
+  candidate.packages[0].sha1 = digest(bytes, 'sha1');
+  candidate.packages[0].sha256 = digest(bytes, 'sha256');
+  return { root, manifest, sources: real.sources, apps: real.apps };
+}
+function target(inputs, suffix = '') { return path.join(inputs.root, 'test/binaries/candidates/cave-story', suffix); }
+async function check(name, run) { await run(); passed++; console.log(`PASS ${name}`); }
+const never = async () => { throw new Error('unexpected network request'); };
+async function main() {
+  function claw() {
+    const inputs = setup();
+    inputs.manifest = structuredClone(real.manifest);
+    inputs.originalSources = real.originalSources;
+    return inputs;
+  }
+  const clawRoot = 'test/binaries/candidates/captain-claw-demo';
+  const clawTarget = (inputs, relative) => path.join(inputs.root, clawRoot, relative);
+  await check('Claw production plan retains exact original package and all installed pins when absent', async () => {
+    const inputs = claw(), before = fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates'));
+    const p = await fetchFixture('captain_claw_demo', inputs, { transport: never });
+    assert.equal(p.status, 'unsupported');
+    assert.equal(p.recipe, null);
+    assert.equal(p.recovery.automaticExtraction, false);
+    assert.match(p.recovery.historicalAcquisition, /original-package/);
+    assert.equal(p.recovery.package.url, 'https://archive.org/download/CaptainClaw/claw_demo.exe');
+    assert.equal(p.recovery.package.size, 11275313);
+    assert.equal(p.recovery.package.sha1, '140c8526420de9b7f4d60f8d000f27dd7258964f');
+    assert.equal(p.recovery.package.recordedSHA256, null);
+    assert.equal(p.recovery.package.source, 'original');
+    assert.equal(p.recovery.originalArchive.record, p.recovery.package.metadata);
+    assert.match(p.recovery.originalArchive.meaning, /not a pin for the installed payloads/);
+    assert.equal(p.recovery.package.localState, 'absent');
+    assert.deepEqual(p.recovery.payloads.map(f => [f.destination, f.size, f.sha256]), [
+      [clawRoot + '/installed/clawdemo.exe', 1227776, '16021c5b6c5566650af364edd6468f1384e19de5d0941346858d564c7a361376'],
+      [clawRoot + '/installed/clawdemo.rez', 16414408, '7e9da15bfbeca783f638e2162d2f1184046d6ef0d9c2546f811f3c65089af97c'],
+      [clawRoot + '/installed/mss32.dll', 159232, 'cc7e8d381b21049175ff25f2f628347718df7c8070661dfb31ec4c71fc47ab85'],
+    ]);
+    assert.deepEqual(p.local.missing, p.recovery.payloads.map(f => f.destination));
+    assert.match(p.recovery.steps.join(' '), /Win16 bootstrap.*32-bit setup engine/);
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), before);
+  });
+  await check('Claw partial and invalid installed sync is preserved without download', async () => {
+    const inputs = claw(); fs.mkdirSync(clawTarget(inputs, 'installed'), { recursive: true });
+    fs.writeFileSync(clawTarget(inputs, 'installed/mss32.dll'), 'retain original sync WIP');
+    const p = await fetchFixture('captain_claw_demo', inputs, { transport: never });
+    assert.equal(p.status, 'local-partial-sync');
+    assert.deepEqual(p.local.invalid, [clawRoot + '/installed/mss32.dll']);
+    assert.equal(p.local.missing.length, 2);
+    assert.equal(fs.readFileSync(clawTarget(inputs, 'installed/mss32.dll'), 'utf8'), 'retain original sync WIP');
+  });
+  await check('Claw exact-size corrupt payload and corrupt package fail real hashing', () => {
+    const inputs = claw(); fs.mkdirSync(clawTarget(inputs, 'installed'), { recursive: true });
+    for (const [name, size] of [['installed/clawdemo.exe', 1227776], ['claw_demo.exe', 11275313]]) {
+      const fd = fs.openSync(clawTarget(inputs, name), 'wx'); fs.ftruncateSync(fd, size); fs.closeSync(fd);
+    }
+    const p = plan('captain_claw_demo', inputs);
+    assert.equal(p.local.complete, false);
+    assert.deepEqual(p.local.invalid, [clawRoot + '/installed/clawdemo.exe']);
+    assert.equal(p.recovery.package.localState, 'invalid');
+  });
+  await check('Claw acquired package remains unsupported; complete plan requires all three verified payloads', async () => {
+    const inputs = claw(), initial = plan('captain_claw_demo', inputs);
+    fs.mkdirSync(clawTarget(inputs, 'installed'), { recursive: true });
+    const pins = [...initial.recovery.payloads, { ...initial.recovery.package, name: 'claw_demo.exe' }];
+    // Synthetic sparse text fixtures and explicit hash mock: exercise the real
+    // production planner/stream/size/path branch without storing game media or
+    // inventing authentic bytes. Corrupt real-hash behavior is checked above.
+    const expected = new Map();
+    for (const pin of pins) {
+      const relative = pin.name === 'claw_demo.exe' ? pin.name : 'installed/' + pin.name;
+      const filename = clawTarget(inputs, relative), marker = Buffer.from(pin.name);
+      const fd = fs.openSync(filename, 'wx'); fs.writeSync(fd, marker); fs.ftruncateSync(fd, pin.size); fs.closeSync(fd);
+      expected.set(pin.name, pin);
+    }
+    const originalHash = crypto.createHash;
+    let hashes = 0;
+    crypto.createHash = algorithm => {
+      let first, total = 0;
+      return { update(bytes) { first ??= bytes.subarray(0, 32).toString().split('\0')[0]; total += bytes.length; return this; },
+        digest(format) { const pin = expected.get(first); assert(pin); assert.equal(total, pin.size); assert.equal(format, 'hex');
+          assert.equal(algorithm, first === 'claw_demo.exe' ? 'sha1' : 'sha256'); hashes++; return pin[algorithm]; } };
+    };
+    try {
+      const p = await fetchFixture('captain_claw_demo', inputs, { transport: never });
+      assert.equal(p.status, 'local-complete'); assert.equal(hashes, 4);
+      assert.equal(p.recovery.package.localState, 'verified');
+      assert(p.recovery.payloads.every(f => f.localState === 'verified'));
+      fs.unlinkSync(clawTarget(inputs, 'claw_demo.exe'));
+      const installedOnly = await fetchFixture('captain_claw_demo', inputs, { transport: never });
+      assert.equal(installedOnly.status, 'local-complete');
+      assert.equal(installedOnly.recovery.package.localState, 'absent');
+      // Package retention is independent of installed fixture completeness.
+      const packagePin = pins.at(-1), fd = fs.openSync(clawTarget(inputs, 'claw_demo.exe'), 'wx');
+      fs.writeSync(fd, Buffer.from(packagePin.name)); fs.ftruncateSync(fd, packagePin.size); fs.closeSync(fd);
+      fs.unlinkSync(clawTarget(inputs, 'installed/mss32.dll'));
+      assert.equal(plan('captain_claw_demo', inputs).status, 'local-partial-sync');
+      for (const pin of initial.recovery.payloads.slice(0, 2)) fs.unlinkSync(clawTarget(inputs, 'installed/' + pin.name));
+      fs.rmdirSync(clawTarget(inputs, 'installed'));
+      const packageOnly = await fetchFixture('captain_claw_demo', inputs, { transport: never });
+      assert.equal(packageOnly.status, 'unsupported');
+      assert.equal(packageOnly.recovery.package.localState, 'verified');
+      assert.equal(packageOnly.local.missing.length, 3);
+    } finally { crypto.createHash = originalHash; }
+  });
+  await check('Claw invalid or missing provenance and changed registered paths fail closed even with files', async () => {
+    for (const mutate of [
+      i => { i.originalSources = ''; },
+      i => { i.originalSources = i.originalSources.replaceAll('cc7e8d381b21049175ff25f2f628347718df7c8070661dfb31ec4c71fc47ab85', 'wrong'); },
+      i => { i.manifest.candidates = i.manifest.candidates.filter(c => c.id !== 'captain-claw-demo'); },
+      i => { i.manifest.candidates.find(c => c.id === 'captain-claw-demo').sourcePage = 'https://example.invalid/repack'; },
+      i => { i.sources = ''; },
+      i => { i.apps = { ...i.apps, captain_claw_demo: { ...i.apps.captain_claw_demo, dlls: [] } }; },
+      i => { i.apps = { ...i.apps, captain_claw_demo: { ...i.apps.captain_claw_demo, dlls: [...i.apps.captain_claw_demo.dlls, 'test/binaries/unpinned.dll'] } }; },
+      i => { i.apps = { ...i.apps, captain_claw_demo: { ...i.apps.captain_claw_demo, files: [...i.apps.captain_claw_demo.files, 'test/binaries/unpinned.dat'] } }; },
+      i => { i.apps = { ...i.apps, captain_claw_demo: { ...i.apps.captain_claw_demo, localFileManifest: 'test/binaries/unpinned.json' } }; },
+      i => { i.manifest.candidates.find(c => c.id === 'captain-claw-demo').cli.dlls.push('installed/unpinned.dll'); },
+      i => { i.manifest.candidates.find(c => c.id === 'captain-claw-demo').browser.fileRoot = 'repack'; },
+      i => { i.manifest.candidates.find(c => c.id === 'captain-claw-demo').packages = [{ url: 'https://example.invalid/repack.zip', sha256: 'a'.repeat(64) }]; },
+    ]) {
+      const inputs = claw(); mutate(inputs);
+      const p = await fetchFixture('captain_claw_demo', inputs, { transport: never });
+      assert.equal(p.status, 'missing-provenance'); assert.equal(p.recipe, null); assert.equal(p.recovery, undefined);
+    }
+  });
+  await check('Claw installed and package symlinks are refused before reading', () => {
+    for (const relative of ['installed', 'claw_demo.exe']) {
+      const inputs = claw(); fs.mkdirSync(clawTarget(inputs, ''), { recursive: true });
+      fs.symlinkSync(temp, clawTarget(inputs, relative));
+      assert.throws(() => plan('captain_claw_demo', inputs), /symlink/);
+    }
+  });
+  await check('real Tier A Cave Story metadata and recorded hash preserved', () => {
+    assert.equal(original.sourcePage, 'https://archive.org/details/CaveStory');
+    assert.equal(original.packages[0].url, 'https://archive.org/download/CaveStory/dou_1006.zip');
+    assert.equal(original.packages[0].sha1, '6e0da3450bebba2e82169c926632622ac2e503b3');
+    const inputs = setup();
+    inputs.manifest = real.manifest;
+    const p = plan('cave_story', inputs);
+    assert.equal(p.status, 'files-not-local-known-recipe');
+    assert.equal(p.recipe.exe, 'doukutsu/Doukutsu.exe');
+    assert.equal(p.recipe.hashes.sha1, original.packages[0].sha1);
+    assert.equal(p.provenance.recordedSHA256, null);
+  });
+  await check('plan/status never fetch or write', async () => {
+    const inputs = setup(), before = fs.readdirSync(path.dirname(target(inputs)));
+    assert.equal((await fetchFixture('cave_story', inputs, { planOnly: true, transport: never })).status, 'files-not-local-known-recipe');
+    assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), before);
+  });
+  await check('full registered Cave Story path recipe via synthetic HTTP and deflated ZIP', async () => {
+    const inputs = setup();
+    let requests = 0;
+    const server = http.createServer((req, res) => {
+      requests++;
+      if (req.url === '/redirect') { res.writeHead(302, { Location: '/fixture.zip' }); res.end(); }
+      else { res.writeHead(200); res.end(archive); }
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const result = await fetchFixture('cave_story', inputs, { transport: url => {
+        assert.equal(url, original.packages[0].url);
+        return download(`http://127.0.0.1:${server.address().port}/redirect`);
+      } });
+      assert.equal(result.status, 'fetched');
+      assert.equal(result.local.complete, true);
+      assert.equal(result.archive.sha256, digest(archive, 'sha256'));
+      assert.equal(requests, 2);
+      for (const entry of payload) assert.equal(fs.readFileSync(target(inputs, entry.name), 'utf8'), entry.data);
+      const local = JSON.parse(fs.readFileSync(target(inputs, '.wine-assembly-browser.json')));
+      assert.deepEqual(local.files, [
+        { url: payload[1].name, vfsPath: 'c:\\data\\Stage\\test.txt', size: Buffer.byteLength(payload[1].data) },
+        { url: payload[2].name, vfsPath: 'c:\\data\\empty.txt', size: 0 },
+      ]);
+      assert.equal((await fetchFixture('cave_story', inputs, { transport: never })).status, 'local-complete');
+      assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), ['cave-story']);
+    } finally { await new Promise(resolve => server.close(resolve)); }
+  });
+  await check('second Tier A recorded direct ZIP recipe: Elasto Mania', async () => {
+    const bytes = zip([{ name: 'Elma/Elma.exe', data: 'synthetic Elasto fixture' }, { name: 'Elma/Elma.res', data: 'resource' }]);
+    const inputs = setup(bytes, 'elasto_mania');
+    assert.equal(plan('elasto_mania', inputs).recipe.url, 'https://archive.org/download/elmav10/Elmav10.zip');
+    assert.equal((await fetchFixture('elasto_mania', inputs, { transport: async () => bytes })).status, 'fetched');
+    assert.equal((await fetchFixture('elasto_mania', inputs, { transport: never })).status, 'local-complete');
+  });
+  await check('SHA-1-only historical provenance accepted honestly; SHA-256 computed only', async () => {
+    const inputs = setup();
+    delete inputs.manifest.candidates.find(c => c.id === 'cave-story').packages[0].sha256;
+    const result = await fetchFixture('cave_story', inputs, { transport: async () => archive });
+    assert.equal(result.status, 'fetched');
+    assert.deepEqual(Object.keys(result.archive.verifiedRecordedHashes), ['sha1']);
+    assert.equal(result.archive.sha256, digest(archive, 'sha256'));
+  });
+  await check('local complete fixture requires no provenance or network', async () => {
+    const inputs = setup(); inputs.apps = { inline: { exe: 'binaries/demo.exe', files: ['binaries/data.txt'] } }; inputs.manifest.candidates = [];
+    fs.writeFileSync(path.join(inputs.root, 'test/binaries/demo.exe'), 'synthetic');
+    fs.writeFileSync(path.join(inputs.root, 'test/binaries/data.txt'), 'data');
+    assert.equal((await fetchFixture('inline', inputs, { transport: never })).status, 'local-complete');
+  });
+  await check('missing exact hash/source and never-acquired are distinct from known recipe', async () => {
+    for (const mutation of [c => { c.packages = []; }, c => { delete c.packages[0].sha1; delete c.packages[0].sha256; }, c => { delete c.sourcePage; }, c => { c.packages[0].url = 'https://example.invalid/page'; c.packages[0].sha1 = 'guessed'; delete c.packages[0].sha256; }]) {
+      const inputs = setup(); mutation(inputs.manifest.candidates.find(c => c.id === 'cave-story'));
+      assert.equal((await fetchFixture('cave_story', inputs, { transport: never })).status, 'missing-provenance');
+      assert(!statTarget(inputs));
+    }
+    const inputs = setup(); inputs.manifest.candidates = [];
+    assert.equal(plan('cave_story', inputs).status, 'missing-provenance');
+  });
+  await check('recorded installers remain explicitly unsupported', async () => {
+    const inputs = setup();
+    const result = await fetchFixture('warcraft3_demo', inputs, { transport: never });
+    assert.equal(result.status, 'unsupported');
+    assert.match(result.reason, /installer\/SFX/);
+  });
+  await check('existing incomplete laptop sync is untouched; no duplicate download', async () => {
+    const inputs = setup(); fs.mkdirSync(target(inputs)); fs.writeFileSync(target(inputs, 'owner-file'), 'sync');
+    const result = await fetchFixture('cave_story', inputs, { transport: never });
+    assert.equal(result.status, 'local-partial-sync');
+    assert.equal(fs.readFileSync(target(inputs, 'owner-file'), 'utf8'), 'sync');
+    assert.deepEqual(fs.readdirSync(target(inputs)), ['owner-file']);
+  });
+  await check('sync appearing during download wins; owned staging removed', async () => {
+    const inputs = setup();
+    const result = await fetchFixture('cave_story', inputs, { transport: async () => {
+      fs.mkdirSync(target(inputs)); fs.writeFileSync(target(inputs, 'sync-file'), 'retain'); return archive;
+    } });
+    assert.equal(result.status, 'local-partial-sync');
+    assert.deepEqual(fs.readdirSync(target(inputs)), ['sync-file']);
+    assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), ['cave-story']);
+  });
+  await check('lock prevents concurrent duplicate fetch; foreign lock preserved', async () => {
+    const inputs = setup(), lock = path.join(path.dirname(target(inputs)), '.cave-story.fetch-lock');
+    fs.mkdirSync(lock); fs.writeFileSync(path.join(lock, 'foreign'), 'retain');
+    assert.equal((await fetchFixture('cave_story', inputs, { transport: never })).status, 'fetch-in-progress');
+    assert.equal(fs.readFileSync(path.join(lock, 'foreign'), 'utf8'), 'retain');
+  });
+  await check('publication collision never overwrites a concurrent sync file', async () => {
+    const inputs = setup(), link = fs.linkSync;
+    let injected = false;
+    fs.linkSync = (source, destination) => {
+      if (!injected) { injected = true; fs.writeFileSync(destination, 'concurrent sync owns this'); }
+      return link(source, destination);
+    };
+    try {
+      await assert.rejects(fetchFixture('cave_story', inputs, { transport: async () => archive }), { code: 'EEXIST' });
+      assert.equal(fs.readFileSync(target(inputs, payload[0].name), 'utf8'), 'concurrent sync owns this');
+      assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), ['cave-story']);
+      assert.equal(plan('cave_story', inputs).status, 'local-partial-sync');
+    } finally { fs.linkSync = link; }
+  });
+  await check('local manifest paths are checked before filesystem access', () => {
+    const inputs = setup(); fs.mkdirSync(target(inputs));
+    fs.writeFileSync(target(inputs, '.wine-assembly-browser.json'), JSON.stringify({ schemaVersion: 1, files: [{ url: '../escape' }] }));
+    assert.throws(() => plan('cave_story', inputs), /unsafe relative/);
+  });
+  await check('archive hash and size checked BEFORE malformed ZIP parsing/extraction', async () => {
+    const inputs = setup();
+    await assert.rejects(fetchFixture('cave_story', inputs, { transport: async () => Buffer.from('not a zip') }), /archive sha256 mismatch/);
+    assert(!statTarget(inputs)); assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), []);
+    const sized = setup(); sized.manifest.candidates.find(c => c.id === 'cave-story').packages[0].size = archive.length + 1;
+    await assert.rejects(fetchFixture('cave_story', sized, { transport: async () => archive }), /archive size mismatch/);
+  });
+  await check('pinned ZIP traversal and symlink rejected without publication', async () => {
+    for (const bad of [zip([{ name: '../escape', data: 'no' }]), zip([{ name: 'doukutsu/link', data: 'target', attrs: 0xa1ff0000 }])]) {
+      const inputs = setup(bad);
+      await assert.rejects(fetchFixture('cave_story', inputs, { transport: async () => bad }), /unsafe relative|symlink\/special/);
+      assert(!statTarget(inputs)); assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), []);
+    }
+  });
+  await check('preexisting symlink destination/ancestor refused and target preserved', async () => {
+    for (const ancestor of [false, true]) {
+      const inputs = setup(), outside = path.join(inputs.root, 'outside'); fs.mkdirSync(outside);
+      fs.writeFileSync(path.join(outside, 'marker'), 'keep');
+      const link = ancestor ? path.dirname(target(inputs)) : target(inputs);
+      if (ancestor) fs.rmdirSync(link);
+      fs.symlinkSync(outside, link);
+      await assert.rejects(fetchFixture('cave_story', inputs, { transport: never }), /symlink/);
+      assert.deepEqual(fs.readdirSync(outside), ['marker']);
+    }
+  });
+  await check('ZIP bounds/CRC, collisions, absolute/Windows paths and SFX rejected', () => {
+    assert.equal(crc32(Buffer.from('123456789')), 0xcbf43926);
+    assert.equal(unzip(zip(payload)).size, 3);
+    for (const name of ['/absolute', 'C:/absolute', 'a\\..\\evil', 'a/../evil', 'a//b', 'a./b', 'a/', 'NUL.txt']) {
+      assert.throws(() => unzip(zip([{ name, data: 'x' }])));
+    }
+    assert.throws(() => unzip(zip([{ name: 'A', data: 'x' }, { name: 'a', data: 'y' }])), /duplicate/);
+    assert.throws(() => unzip(zip([{ name: 'a', data: 'x' }, { name: 'a/b', data: 'y' }])), /collision/);
+    assert.throws(() => unzip(zip([{ name: 'A', data: 'x' }, { name: 'a/b', data: 'y' }])), /collision/);
+    const corrupt = zip(payload); corrupt[30 + Buffer.byteLength(payload[0].name)] ^= 1;
+    assert.throws(() => unzip(corrupt), /CRC/);
+    assert.throws(() => unzip(archive, 20), /limit/);
+    assert.throws(() => unzip(Buffer.concat([Buffer.from('MZ'), archive])));
+  });
+  await check('unexpected archive layout is unsupported rather than partial install', async () => {
+    for (const entries of [[{ name: 'other/game.exe', data: 'text' }], [...payload, { name: '.candidate-source.json', data: 'spoof' }]]) {
+      const bytes = zip(entries), inputs = setup(bytes);
+      await assert.rejects(fetchFixture('cave_story', inputs, { transport: async () => bytes }), /missing registered executable|outside recorded fileRoot/);
+      assert(!statTarget(inputs));
+    }
+  });
+  await check('bounded HTTP non-200, redirect limit, byte cap and fixed deadline', async () => {
+    const server = http.createServer((req, res) => {
+      if (req.url === '/loop') { res.writeHead(302, { Location: '/loop' }); res.end(); }
+      else if (req.url === '/big') res.end(Buffer.alloc(1024));
+      else if (req.url === '/wait') { res.writeHead(200); res.write('pending'); }
+      else { res.writeHead(404); res.end(); }
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      await assert.rejects(download(base + '/missing'), /HTTP 404/);
+      await assert.rejects(download(base + '/loop'), /redirect/);
+      await assert.rejects(download(base + '/big', { limit: 10 }), /byte limit/);
+      await assert.rejects(download(base + '/wait', { timeoutMs: 40 }), /deadline/);
+    } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+  });
+  console.log(`${passed} compile-free pureJS fixture recovery checks passed; no guest/runtime/compiler/media downloads.`);
+}
+function statTarget(inputs) { return fs.existsSync(target(inputs)); }
+main().catch(error => { console.error(error); process.exitCode = 1; }).finally(() => fs.rmSync(temp, { recursive: true, force: true }));
