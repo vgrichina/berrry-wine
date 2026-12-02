@@ -25,10 +25,39 @@ the same 97,882,120-byte file, SHA-256
 `865df54478ca780bf96e831383ecdc8786eb9fd87c4e33eb36443ca24272dd27`.
 `projectCapture` then refuses **`unique pinned producer receipt required:
 correctness.json`**; the released pinned filename is `window-correctness.json`.
-This separate receipt-name incompatibility remains unresolved. Every admission
-gate remains active; later FULL/count/END/boundary checks were not reached in
-this validation. All 112 capsule files have identical before/after hashes.
-Heroes III is **not admitted or queued**. Its declared 4700–4800 window is
+That validation stopped before the FULL/count/END/boundary checks. The later
+strict window-producer projection is recorded in
+`scratch/runs/20261202-heroes3-receipt-projection/`. It recognizes one complete
+`window-*` receipt family and rejects mixed or duplicate receipt families.
+It statically walks the exact recorded module's typed WARP crossings to derive
+stack closure, SNAP instance/global identities, per-instance counts/getter
+returns, run calls, contiguous MARKs, FULL hash and END at exact segment EOF.
+The compact audit must match those derived values and every segment identity.
+No module is instantiated by the projection.
+
+Boundary projection additionally requires hash-pinned raw global records for
+every actual instance at both boundaries, the original strict all-global
+comparison receipt, snapshot instance identities, the original CLI boundary
+lines and mutually agreeing clock/presentation ledgers. Missing, unknown or
+conflicting values are refused. Synthetic one- and two-segment positives and
+negative grammar/global/receipt/clock/presentation fixtures pass, alongside
+109 focused test entries and the full locked build.
+
+The unchanged Heroes III capture passes the new static raw WARP/audit checks,
+then refuses **`unique pinned producer receipt required:
+window.warp.globals.jsonl`**. The file exists (2,316,033 bytes, SHA-256
+`43dc5926836ea3bf5f90b72e1f49a477892134ecc58b18e087ca5234dbcdcbb5`)
+and the original run's external `artifact-manifest.json` binds it. However,
+the immutable recipe/capture log chain does not reference that raw file or
+the external manifest. Its pinned `window-all-globals.json` contains only
+PASS, boundary batches, instance counts and global counts, without the raw
+values or a raw-file digest. A count-only receipt cannot supply the absent
+binding. The loader does not infer a path outside its artifact confinement or
+adopt an adjacent unpinned file. No receipt was renamed, repinned or rewritten;
+all 112 capsule files retain their original SHA-256 identities. The remaining
+boundary/global admission gates were not reached for this original capture.
+
+Heroes III remains **not admitted or queued**. Its declared 4700–4800 window is
 10,000 guest ms, 299 run calls and nine presentations of edge-pan only; it
 does not establish hero walking. No guest or replay engine ran, no CPU timing
 was taken and no benchmark box was created for this repair. The completed

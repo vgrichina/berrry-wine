@@ -85,5 +85,126 @@ try {
   const rows=require('../tools/bench-box.js').progressRows({repeats:5,games:[{app:'test',work:loaded.recipe.work,presentationDenominator:ge.presentationDenominator}]},Array.from({length:5},(_,i)=>({app:'test',engine:'sm',cpuMilliseconds:50,legacyPureMilliseconds:25})));
   a.equal(rows[0].presentationDenominator.source,gdi.SOURCE);a.equal(rows[0].medianPureMs,25);a.equal(rows[0].fpsCeiling,40);a.equal(rows[0].cpuMsPerPresentedFrame,50);
   ge.logs=[save('logs/display-ledger.json',[])];a.throws(()=>run(ge));
-  console.log('producer schema: seven pinned segments, strict correctness/audit/boundary conflicts and GDI source/ledger rejection PASS');
+  {
+  // Compact window-* producer: real typed WARP bytes and raw all-instance
+  // globals, composed here. No guest or replay is executed by this test.
+  const L=require('../tools/wasm-replay/log-format.js'),S=require('../tools/wasm-replay/wasm-sigs.js');
+  const compiled=require('../tools/watx.js').compile(`
+    (import "host" "emit" (func $emit (param i32) (result i32)))
+    (global $clock (mut i32) (i32.const 0))
+    (global $present (mut i32) (i32.const 0))
+    (global $extra (mut f64) (f64.const 0))
+    (export "__wrg0" (global $clock))
+    (export "__wrg1" (global $present))
+    (export "__wrg2" (global $extra))
+    (func $run (export "run"))
+    (func $present_read (export "get_present_frame_ends") (result i32) (global.get $present))`,
+    new Map(),{mode:'production',standardWat:true,runtimeBuiltins:false,tailCalls:false});
+  a.equal(compiled.success,true,compiled.error);
+  const wasm=Buffer.from(compiled.wasmBinary),m=S.parse(wasm),gl=m.globals.filter(g=>g.mutable);
+  const wsave=(n,v)=>save('compact/'+n,v);
+  const wbytes=(n,bytes)=>{fs.mkdirSync(p.dirname(p.join(dir,'compact',n)),{recursive:true});fs.writeFileSync(p.join(dir,'compact',n),bytes);return {path:'compact/'+n,sha256:hash(bytes)};};
+  const wm=wbytes('module.wasm',wasm),ex=n=>m.exports.findIndex(x=>x.name===n);
+  const rows=main=>[main,0].map((value,instance)=>({instance,globals:gl.map(g=>({name:'__wrg'+g.index,words:g.index===1?[value]:g.type===0x7c?[0,0]:[0]}))}));
+  const raw=[{batch:1,rows:rows(5)},{batch:3,rows:rows(7)}];
+  const events=[L.T_SNAP,2,gl.length];
+  for(const row of raw[0].rows)for(const [i,g] of gl.entries())events.push(g.index,g.type,...row.globals[i].words);
+  events.push(L.SNAP_PAGES_FOLLOW,L.T_PAGES,0,L.T_MARK,1,1);
+  const getter=(inst,value)=>events.push(L.T_XCALL,ex('get_present_frame_ends'),inst,L.T_XRET,value);
+  const call=()=>events.push(L.T_XCALL,ex('run'),0,L.T_ICALL,0,0,1,L.T_IRET,1,L.T_XRET);
+  getter(0,5);getter(1,0);call();events.push(L.T_MARK,1,2);call();events.push(L.T_MARK,1,3);getter(0,7);getter(1,0);
+  const splitPoint=events.length;
+  events.push(L.T_MEM,1,0,3,0x030201,L.T_HASH,12,34,L.T_GHASH,0,1,0,0x7f,1,ex('get_present_frame_ends'),56,78,L.T_END);
+  const header=[L.MAGIC,3,1,1,m.funcImports.length,m.exports.length,wasm.length,L.fnvBytes(wasm)];
+  const encode=words=>Buffer.from(new Uint32Array(words).buffer);
+  const replayBytes=encode([...header,...events]);
+  const wx={firstMark:1,lastMark:3,runCalls:2,hash:[12,34],counts:{xcalls:6,icalls:2,mem:1,memBytes:3,insts:2}};
+  const wa={completeEnd:true,segments:[],perInstance:{0:{xcalls:4,icalls:2,runCalls:2,presentReads:[5,7]},1:{xcalls:2,icalls:0,runCalls:0,presentReads:[0,0]}},...wx,marks:3};
+  const wb={boundaries:[1,3].map((batch,i)=>({batch,guestMilliseconds:500+i*10000,presentation:{guestMs:500+i*10000,logical:null,rows:{main:{frameEnds:i?7:5},T1:{frameEnds:0}}}})),
+    ledger:[0,1].map(i=>({instance:i,kind:i?'coop':'main',tid:i,start:i?0:5,end:i?0:7,presentations:i?0:2,liveCounterRead:true,source:'SYNTHETIC raw all-global proof'})),
+    guestMilliseconds:10000,presentations:2,logicalGameFrames:null,source:'SYNTHETIC CLI clock plus raw all-instance globals'};
+  const wc={...copy(correctness),...wx,hash:{ok:true,recorded:wx.hash,replayed:wx.hash}};
+  const wg={status:'PASS',observed:raw.map(b=>({batch:b.batch,instances:2,globalsPerInstance:[3,3]})),globalOnlyNegativeControl:'PASS; one changed global word is refused'};
+  const F=require('../lib/snapshot/format.js'),snapshotFile=p.join(dir,'compact/s.wasnap');
+  F.writeSnapshot(snapshotFile,[{tag:'META',data:Buffer.from(JSON.stringify({instances:[{kind:'main',tid:0},{kind:'coop',tid:1}]}))}]);
+  const ws={path:'compact/s.wasnap',sha256:hash(fs.readFileSync(snapshotFile))};
+  const wl={directory:dir,recipe:{app:'SYNTHETIC',replay:null,wasm:wm,snapshot:ws,work:{...work,replayCalls:2,presentedFrames:2}},artifacts:{evidence:p.join(dir,'compact/capture.json')}};
+  function compact(edit=()=>{}) {
+    const f={audit:copy(wa),boundaries:copy(wb),correctness:copy(wc),globals:copy(raw),proof:copy(wg),events:[...events],extraLogs:[],omit:null,split:false};
+    edit(f);
+    const split=splitPoint; // final MEM/HASH/GHASH/END start at an event boundary
+    const first=f.split?encode([...header,...f.events.slice(0,split),L.T_SEG,1]):encode([...header,...f.events]);
+    wl.recipe.replay=wbytes('window.warp',first);
+    const pins=[{path:'window.warp',sha256:wl.recipe.replay.sha256,size:first.length}];
+    if(f.split){const bytes=encode([L.SEG_MAGIC,1,L.fnvBytes(wasm),...f.events.slice(split)]);const pin=wbytes('window.warp.s1',bytes);pins.push({path:'window.warp.s1',sha256:pin.sha256,size:bytes.length});}
+    f.audit.segments=pins.map(s=>({...s}));
+    const logs=[['window-audit.json',f.audit],['window-correctness.json',f.correctness],['window-boundaries.json',f.boundaries],['window-all-globals.json',f.proof]].filter(([n])=>n!==f.omit).map(([n,v])=>wsave('logs/'+n,v));
+    if(f.omit!=='window.warp.globals.jsonl')logs.push(wbytes('logs/window.warp.globals.jsonl',Buffer.from(f.globals.map(b=>JSON.stringify(b)).join('\n')+'\n')));
+    logs.push(wbytes('record/stdout.log',Buffer.from(wb.boundaries.map(b=>'[replay-boundary] '+JSON.stringify(b)).join('\n')+'\n')));
+    logs.push(...f.extraLogs);
+    const evidence={expectedFullMemoryHash:wx.hash,expectedCounts:wx.counts,segments:pins,allInstancePresentationLedger:f.boundaries.ledger,logs};
+    if(f.evidenceEdit)f.evidenceEdit(evidence);
+    wsave('capture.json',evidence);
+    return projectCapture(wl);
+  }
+  a.deepEqual(compact().expected,wx);
+  a.equal(compact().presentationDenominator.presentations,2);
+  a.deepEqual(compact(f=>{f.split=true;}).expected,wx,'complete END across two segments');
+  for(const name of ['window-audit.json','window-correctness.json','window-boundaries.json','window-all-globals.json','window.warp.globals.jsonl'])
+    a.throws(()=>compact(f=>{f.omit=name;}),/unique pinned producer receipt required/);
+  a.throws(()=>compact(f=>{f.extraLogs=[wsave('other/window-audit.json',wa)];}),/unique pinned/);
+  a.throws(()=>compact(f=>{f.extraLogs=[wsave('other/audit.json',audit)];}),/conflicting producer receipt schemas/);
+  for(const edit of [
+    f=>f.audit.completeEnd=false,
+    f=>f.audit.counts.icalls++,
+    f=>f.audit.hash[0]++,
+    f=>f.audit.perInstance[0].runCalls++,
+    f=>f.audit.perInstance[0].presentReads[1]++,
+    f=>f.audit.error=null,
+    f=>f.correctness.hashMode='guest',
+    f=>f.correctness.hash.replayed[0]++,
+    f=>f.correctness.settings.push({}),
+    f=>f.correctness.flushed=true,
+    f=>f.correctness.looseMismatches={emit:1},
+    f=>f.proof.status='UNKNOWN',
+    f=>f.proof.hash=[12,35],
+    f=>f.proof.observed[1].globalsPerInstance.pop(),
+    f=>f.globals.pop(),
+    f=>f.globals[1].rows.pop(),
+    f=>f.globals[0].rows[0].globals[0].words[0]++,
+    f=>f.globals[1].rows[1].globals.pop(),
+    f=>f.globals[1].rows[1].globals[2].words.pop(),
+    f=>f.globals[1].rows[1].globals[0].name='__wrg9999',
+    f=>f.globals[1].rows[1].globals[0].words[0]=0xffffffff,
+    f=>f.globals[1].batch++,
+    f=>f.boundaries.boundaries[1].guestMilliseconds++,
+    f=>f.boundaries.boundaries[1].presentation.guestMs++,
+    f=>f.boundaries.boundaries[1].presentation.rows.main.frameEnds++,
+    f=>f.boundaries.boundaries[1].presentation.rows.T2={frameEnds:0},
+    f=>f.boundaries.ledger.pop(),
+    f=>f.boundaries.ledger[1].instance=0,
+    f=>f.boundaries.ledger[1].tid=2,
+    f=>f.boundaries.ledger[1].liveCounterRead=false,
+    f=>f.boundaries.ledger[0].end++,
+    f=>f.boundaries.guestMilliseconds++,
+    f=>f.boundaries.presentations++,
+    f=>f.boundaries.actualGuestMilliseconds=9999,
+    f=>f.boundaries.allFiveSnapshotInstances={start:[],end:[]},
+    f=>f.evidenceEdit=x=>{x.allInstancePresentationLedger=[];},
+    f=>f.evidenceEdit=x=>{x.logs.find(a=>a.path.endsWith('/window.warp.globals.jsonl')).sha256='0'.repeat(64);},
+    f=>f.events.pop(), // missing END
+    f=>f.events.push(L.T_MARK,1,4), // trailing data after END
+    f=>f.events.splice(-1,0,L.T_XCALL,ex('run'),0), // open stack/work after hash
+    f=>f.events.splice(-4), // truncated FULL hash
+    f=>f.events.splice(0,1,0x1234), // unknown event
+    f=>f.events.splice(3,1,9999), // unknown SNAP global
+    f=>f.events[f.events.length-7]=9999, // unknown GHASH global
+    f=>f.events[f.events.length-4]=9999, // unknown GHASH getter
+    f=>f.events.splice(-1,0,L.T_INST,2), // ambiguous instance set
+  ])a.throws(()=>compact(edit));
+  // A raw file next to the WARP is insufficient when capture.logs omits it.
+  a.throws(()=>compact(f=>{f.omit='window.warp.globals.jsonl';}),/unique pinned producer receipt required: window.warp.globals.jsonl/);
+  a.deepEqual(compact().expected,wx,'all negative mutations remain isolated');
+  }
+  console.log('producer schema: canonical/seven segments, compact typed WARP/END/all-globals, strict receipt/clock/presentation conflicts and GDI ledger rejection PASS');
 } finally {fs.rmSync(dir,{recursive:true,force:true});}

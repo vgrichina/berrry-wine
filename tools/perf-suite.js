@@ -193,18 +193,178 @@ function loadRecipe(directory, { allowPreparations = false } = {}) {
   return { directory: path.resolve(directory), recipe, recipeSha256: sha256(bytes), artifacts };
 }
 
-// Read-only projection of the two published capture producers. This does not
+// The window-* producer's compact audit omits the stack/tail/SNAP assertions.
+// Reconstruct those only by walking the immutable WARP, never from defaults.
+// This is a static reader: no module instantiation or guest/replay execution.
+function projectWindowProducer({loaded, e, files, receipt, rawReceipt, expected, equal}) {
+  const L=require('./wasm-replay/log-format.js'), S=require('./wasm-replay/wasm-sigs.js');
+  const base=loaded.captureDirectory||loaded.directory, r=loaded.recipe;
+  check(!loaded.qualification, 'window producer requires original module');
+  const wasm=fs.readFileSync(verifyArtifact(base,r.wasm)), m=S.parse(wasm);
+  const globals=m.globals.filter(g=>g.mutable);
+  check(globals.length>0 && m.imports.every(g=>g.kind!=='global'), 'unsupported producer globals');
+  check(globals.every(g=>m.exports.some(x=>x.kind==='global' && x.index===g.index && x.name==='__wrg'+g.index)),
+    'producer mutable global export missing');
+  const widths=t=>{check([0x7f,0x7e,0x7d,0x7c,0x7b].includes(t),'unknown producer global/value type');return S.words(t);};
+  const words=file=>{
+    const b=fs.readFileSync(file);check(b.length%4===0,'unaligned producer WARP');
+    return new Uint32Array(b.buffer,b.byteOffset,b.length/4);
+  };
+  let w=words(files[0]), at=8, segment=0, snap=null, hash=null, pagesOpen=false, lastTag=null;
+  const stack=[], marks=[], perInstance={}, counts={xcalls:0,icalls:0,mem:0,memBytes:0,insts:0};
+  let runs=0;
+  check(w[0]===L.MAGIC && w[1]===3 && w[4]===m.funcImports.length && w[5]===m.exports.length &&
+    w[6]===wasm.length && w[7]===L.fnvBytes(wasm),'producer WARP/module fingerprint conflict');
+  const take=()=>{check(at<w.length,'truncated producer WARP');return w[at++];};
+  const skip=n=>{check(Number.isSafeInteger(n)&&n>=0&&at+n<=w.length,'truncated producer payload');at+=n;};
+  for(;;) {
+    const tag=take();
+    if(tag===L.T_SEG) {
+      check(take()===++segment && segment<files.length && at===w.length,'producer segment chain conflict');
+      w=words(files[segment]);at=3;
+      check(w[0]===L.SEG_MAGIC && w[1]===segment && w[2]===L.fnvBytes(wasm),'producer segment header conflict');continue;
+    }
+    check(!pagesOpen||tag===L.T_PAGES,'incomplete producer SNAP pages');
+    if(tag===L.T_SNAP) {
+      check(!snap && !marks.length && !counts.xcalls && !stack.length,'unique initial producer SNAP required');
+      const ni=take(),ng=take();check(ni>0 && ng===globals.length,'producer SNAP global/instance count conflict');
+      snap=[];counts.insts=ni;
+      for(let i=0;i<ni;i++) {
+        const row=[];
+        for(const g of globals) {
+          check(take()===g.index && take()===g.type,'unknown/missing producer SNAP global');
+          const value=[];for(let j=0;j<widths(g.type);j++)value.push(take()|0);
+          row.push({name:'__wrg'+g.index,words:value});
+        }
+        snap.push({instance:i,globals:row});
+      }
+      const np=take();pagesOpen=np===L.SNAP_PAGES_FOLLOW;if(!pagesOpen)skip(np*1025);
+    } else if(tag===L.T_PAGES) {
+      check(pagesOpen,'unexpected producer pages');const n=take();skip(n*1025);if(n===0)pagesOpen=false;
+    } else if(tag===L.T_MEM) {
+      counts.mem++;const n=take();for(let i=0;i<n;i++){take();const bytes=take();counts.memBytes+=bytes;skip(Math.ceil(bytes/4));}
+    } else if(tag===L.T_XCALL||tag===L.T_ICALL) {
+      const id=take(),inst=take(),f=tag===L.T_XCALL?m.exports[id]:m.funcImports[id];
+      check(snap && inst<counts.insts && f?.kind==='func','invalid producer crossing');
+      skip(f.params.reduce((n,t)=>n+widths(t),0));stack.push({tag,f,inst});
+      const pi=perInstance[inst]||(perInstance[inst]={xcalls:0,icalls:0,runCalls:0,presentReads:[]});
+      const key=tag===L.T_XCALL?'xcalls':'icalls';counts[key]++;pi[key]++;
+      if(tag===L.T_XCALL && f.name==='run'){runs++;pi.runCalls++;}
+    } else if([L.T_XRET,L.T_IRET,L.T_XTHROW,L.T_ITHROW].includes(tag)) {
+      const call=stack.pop();check(call && call.tag===([L.T_XRET,L.T_XTHROW].includes(tag)?L.T_XCALL:L.T_ICALL),'producer open/unbalanced stack');
+      check(tag!==L.T_XTHROW && tag!==L.T_ITHROW,'producer throwing crossing');
+      if(call.tag===L.T_XCALL && call.f.name==='get_present_frame_ends')perInstance[call.inst].presentReads.push(w[at]);
+      skip(call.f.results.reduce((n,t)=>n+widths(t),0));
+    } else if(tag===L.T_INST) {
+      // This schema's all-boundary receipts describe the same instance set.
+      throw Error('window producer instance creation after SNAP unsupported');
+    } else if(tag===L.T_MARK) {
+      check(take()===L.MARK_BATCH && snap && !stack.length,'invalid producer batch boundary');marks.push(take());
+    } else if(tag===L.T_HASH) {
+      check(!hash && !stack.length,'unique final producer FULL hash required');hash=[take(),take()];
+    } else if(tag===L.T_GHASH) {
+      skip(take()*2);
+      const ng=take(),seen=new Set();
+      for(let i=0;i<ng;i++) {
+        const index=take(),type=take();
+        check(!seen.has(index) && globals.some(g=>g.index===index&&g.type===type),'unknown producer GHASH global');seen.add(index);
+      }
+      const nf=take();
+      for(let i=0;i<nf;i++) {
+        const f=m.exports[take()];check(f?.kind==='func' && f.params.length===0 &&
+          f.results.length===1 && f.results[0]===0x7f,'unknown producer GHASH getter');
+      }
+      skip(2);
+    } else if(tag===L.T_END) {
+      check(snap && hash && !pagesOpen && !stack.length && at===w.length && segment===files.length-1 &&
+        [L.T_HASH,L.T_GHASH].includes(lastTag),'complete producer END/EOF required');break;
+    } else throw Error('unknown producer WARP tag '+tag);
+    check(!hash || [L.T_HASH,L.T_GHASH].includes(tag),'producer work after FULL hash');lastTag=tag;
+  }
+  check(marks.length>=2 && marks.every((v,i)=>!i||v===marks[i-1]+1),'producer MARK sequence conflict');
+  const audit=receipt('window-audit.json');
+  check(audit.completeEnd===true,'complete producer END audit required');
+  // Mixed compact/canonical audit fields are ambiguous even if one copy agrees.
+  equal(Object.keys(audit).sort(),['completeEnd','segments','perInstance','counts','runCalls','firstMark','lastMark','marks','hash'].sort(),'unsupported window audit fields');
+  const actual={counts,runCalls:runs,firstMark:marks[0],lastMark:marks.at(-1),marks:marks.length,hash,perInstance};
+  for(const key of Object.keys(actual))equal(audit[key],actual[key],'raw producer audit '+key+' conflict');
+  equal(audit.segments,e.segments.map((s,i)=>({path:path.basename(s.path),size:fs.statSync(files[i]).size,sha256:s.sha256})),'raw producer segment conflict');
+  for(const key of ['counts','hash','runCalls','firstMark','lastMark'])equal(actual[key],expected[key],'raw producer '+key+' conflict');
+
+  // Both the raw values and the original full comparison receipt must be
+  // hash-pinned by capture.logs. An adjacent unpinned file or a count-only
+  // PASS assertion cannot bind the boundary values to this capture.
+  const raw=rawReceipt('window.warp.globals.jsonl').trim().split('\n').map(line=>JSON.parse(line));
+  check(raw.length===2 && raw[0].batch===marks[0] && raw[1].batch===marks.at(-1),'producer raw global boundaries conflict');
+  for(const boundary of raw) {
+    check(boundary.rows?.length===counts.insts,'producer raw instance set conflict');
+    for(let i=0;i<counts.insts;i++) {
+      const row=boundary.rows[i];check(row.instance===i && row.globals?.length===globals.length,'producer raw globals missing');
+      for(const [j,g] of globals.entries()) {
+        const v=row.globals[j];check(v.name==='__wrg'+g.index && Array.isArray(v.words) && v.words.length===widths(g.type) &&
+          v.words.every(n=>Number.isInteger(n)&&n>=-0x80000000&&n<=0x7fffffff),'unknown/invalid producer raw global');
+      }
+    }
+  }
+  equal(raw[0].rows,snap,'producer raw globals/SNAP conflict');
+  const proof=receipt('window-all-globals.json');
+  equal(Object.keys(proof).sort(),['status','observed','globalOnlyNegativeControl'].sort(),'unsupported all-global proof fields');
+  check(proof.status==='PASS' && proof.globalOnlyNegativeControl==='PASS; one changed global word is refused','strict all-global comparison receipt required');
+  equal(proof.observed,raw.map(b=>({batch:b.batch,instances:counts.insts,globalsPerInstance:b.rows.map(row=>row.globals.length)})),'producer all-global proof conflict');
+  const counter=require('./perf-crossbuild-qualify.cjs').getterGlobal(wasm,'get_present_frame_ends');
+  const gi=globals.findIndex(g=>g.index===counter);check(gi>=0,'producer counter global missing');
+  const b=receipt('window-boundaries.json');
+  equal(Object.keys(b).sort(),['boundaries','ledger','guestMilliseconds','presentations','logicalGameFrames','source'].sort(),'unsupported window boundary fields');
+  check(b.boundaries?.length===2 && b.ledger?.length===counts.insts && b.logicalGameFrames===null &&
+    typeof b.source==='string' && b.source.length>0,'complete producer boundary ledger required');
+  equal(e.allInstancePresentationLedger,b.ledger,'capture presentation ledger conflict');
+  const chunks=require('../lib/snapshot/format.js').readSnapshot(verifyArtifact(base,r.snapshot));
+  const metas=chunks.filter(c=>c.tag==='META');check(metas.length===1,'unique producer snapshot META required');
+  const meta=JSON.parse(metas[0].data);
+  equal(meta.instances,b.ledger.map(({kind,tid})=>({kind,tid})),'producer snapshot instance identity conflict');
+  const cli=rawReceipt('record/stdout.log').split('\n').filter(line=>line.startsWith('[replay-boundary] '))
+    .map(line=>JSON.parse(line.slice('[replay-boundary] '.length)));
+  equal(cli,b.boundaries,'producer original CLI boundary conflict');
+  const all={start:[],end:[]}, live=new Set();let presentations=0;
+  for(let i=0;i<counts.insts;i++) {
+    const row=b.ledger[i], start=raw[0].rows[i].globals[gi].words[0]>>>0, end=raw[1].rows[i].globals[gi].words[0]>>>0;
+    check(row.instance===i && row.kind===(i?'coop':'main') && Number.isSafeInteger(row.tid) && row.tid>=0 &&
+      (i!==0||row.tid===0) && row.start===start && row.end===end && end>=start && row.presentations===end-start &&
+      typeof row.source==='string' && row.source.length>0,'producer raw presentation ledger conflict');
+    presentations+=end-start;
+    for(const side of ['start','end'])all[side].push({instance:i,kind:row.kind,tid:row.tid,frameEnds:side==='start'?start:end});
+    const reads=perInstance[i]?.presentReads||[];
+    check(row.liveCounterRead===(reads.length>0),'producer live counter conflict');
+    if(reads.length) {
+      equal(reads,[start,end],'producer getter boundary conflict');const key=i?'T'+row.tid:'main';
+      check(!live.has(key),'ambiguous producer live thread');live.add(key);
+      for(let j=0;j<2;j++)check(b.boundaries[j].presentation?.rows?.[key]?.frameEnds===(j?end:start),'producer CLI counter conflict');
+    }
+  }
+  for(const [i,boundary] of b.boundaries.entries()) {
+    check(boundary.batch===raw[i].batch && Number.isSafeInteger(boundary.guestMilliseconds) && boundary.guestMilliseconds>=0 &&
+      boundary.presentation?.guestMs===boundary.guestMilliseconds && boundary.presentation.logical===null,'producer CLI clock conflict');
+    equal(Object.keys(boundary.presentation.rows).sort(),[...live].sort(),'producer CLI instance set conflict');
+  }
+  check(b.guestMilliseconds===r.work.guestMilliseconds && b.presentations===presentations,'producer clock/presentation ledger conflict');
+  return {audit:{...actual,complete:true,error:null,openStack:[],tail:[{tag:L.T_END}],exports:{run:runs},snapshot:{instances:counts.insts},
+    segments:audit.segments.map(s=>({path:s.path,sha256:s.sha256,bytes:s.size}))},
+    boundaries:{boundaries:b.boundaries,actualGuestMilliseconds:b.guestMilliseconds,presentedFrames:presentations,allFiveSnapshotInstances:all}};
+}
+
+// Read-only projection of the published capture producers. This does not
 // repair recipes or fill absent assertions: alternate-schema values must agree
 // with hash-pinned original correctness, grammar audit and boundary receipts.
 function projectCapture(loaded) {
   const {recipe:r, artifacts} = loaded, e = readJSON(artifacts.evidence);
   const base = loaded.captureDirectory || loaded.directory;
   const equal = (a,b,m) => check(require('node:util').isDeepStrictEqual(a,b), m);
-  const log = suffix => {
+  const rawLog = suffix => {
     const matches = e.logs.filter(a => a.path.endsWith('/'+suffix));
     check(matches.length === 1, 'unique pinned producer receipt required: '+suffix);
-    return readJSON(verifyArtifact(base, matches[0]));
+    return fs.readFileSync(verifyArtifact(base, matches[0]),'utf8');
   };
+  const log=suffix=>JSON.parse(rawLog(suffix));
   const canonical = Object.hasOwn(e,'replayWindow') || Object.hasOwn(e,'replaySegments');
   if (canonical) {
     check(Object.hasOwn(e,'replayWindow') && Object.hasOwn(e,'replaySegments') && !Object.hasOwn(e,'segments'), 'conflicting producer schemas');
@@ -241,7 +401,11 @@ function projectCapture(loaded) {
       check(containedFile(base,relative)===producerFiles[i+1], 'noncontiguous replay segment chain');
       return {path:relative,sha256:s.sha256};
     });
-    const correctness=log('correctness.json'), audit=log('audit.json');
+    const windowNames=['window-correctness.json','window-audit.json','window-boundaries.json','window-all-globals.json','window.warp.globals.jsonl'];
+    const windowProducer=e.logs.some(a=>windowNames.some(n=>a.path.endsWith('/'+n)));
+    if(windowProducer)check(!e.logs.some(a=>['correctness.json','audit.json','boundaries.json'].some(n=>a.path.endsWith('/'+n))),'conflicting producer receipt schemas');
+    const projection=windowProducer?projectWindowProducer({loaded,e,files:producerFiles,receipt:log,rawReceipt:rawLog,expected,equal}):null;
+    const correctness=log(windowProducer?'window-correctness.json':'correctness.json'), audit=projection?.audit||log('audit.json');
     check(correctness.ok===true && correctness.hashMode==='full' && correctness.hash?.ok===true &&
       correctness.flushed===false && Array.isArray(correctness.settings) && correctness.settings.length===0 &&
       correctness.looseMismatches && Object.keys(correctness.looseMismatches).length===0, 'strict producer correctness required');
@@ -259,7 +423,7 @@ function projectCapture(loaded) {
       check(path.basename(receipt.path)===path.basename(s.path) && receipt.sha256===s.sha256 &&
         receipt.bytes===fs.statSync(actual).size,'producer audit segment identity conflict');
     }
-    const b=log('boundaries.json'), [start,end]=b.boundaries||[];
+    const b=projection?.boundaries||log('boundaries.json'), [start,end]=b.boundaries||[];
     check(b.boundaries?.length===2 && start.batch===expected.firstMark && end.batch===expected.lastMark &&
       end.guestMilliseconds-start.guestMilliseconds===r.work.guestMilliseconds && b.actualGuestMilliseconds===r.work.guestMilliseconds,
     'producer actual guest clock conflict');
