@@ -543,11 +543,28 @@ function create(opts) {
     stats.snapInstances = instances.length;
     stats.snapMs = Math.round(performance.now() - t0);
   };
-  const mark = (kind, value) => {
+  // The observer runs after SNAP/first MARK and before END. Its real export
+  // calls therefore belong to the log at BOTH endpoints. Raw globals come
+  // directly from every native instance, including retired guest threads.
+  if (opts.boundaryGlobals) fs.writeFileSync(opts.boundaryGlobals, '');
+  const mark = (kind, value, observeBoundary) => {
     if (finished) return;
     if (!active && kind === L.MARK_BATCH && value === from) { active = true; snapshot(); }
     if (!active) return;
     tag(L.T_MARK); w(kind); w(value);
+    if (kind === L.MARK_BATCH && (value === from || value === to)) {
+      if (opts.boundaryGlobals) {
+        const gl = sigs.globals.filter(g => g.mutable);
+        const rows = instances.map((native, instance) => ({ instance,
+          globals: gl.map(g => ({ name: '__wrg' + g.index,
+            words: L.valueWords(g.type, native['__wrg' + g.index].value) })) }));
+        const u32 = new Uint32Array(memory.buffer);
+        fs.appendFileSync(opts.boundaryGlobals, JSON.stringify({ schemaVersion: 1,
+          batch: value, memoryBytes: memory.buffer.byteLength,
+          memoryHash: L.hashWords(u32, 0, u32.length), rows }) + '\n');
+      }
+      if (observeBoundary) observeBoundary();
+    }
     if (to && kind === L.MARK_BATCH && value === to) finish();
   };
   const finish = () => {

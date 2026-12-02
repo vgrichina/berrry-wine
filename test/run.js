@@ -5515,6 +5515,7 @@ async function main() {
   const replayRecorder = getArg('replay-record', null) ? require('../tools/wasm-replay/record.js').create({
     // A snapshot run compiles the gexport twin; the log names that module.
     file: getArg('replay-record', null), wasmBytes: snap.active ? snap.compiledBytes() : wasmBytes, memory,
+    boundaryGlobals: getArg('replay-record', null) + '.globals.jsonl',
     sync: getArg('replay-sync', 'exports'),
     writers: (getArg('replay-writers', '') || '').split(',').filter(Boolean),
     heavy: (getArg('replay-heavy', '') || '').split(',').filter(Boolean),
@@ -8823,11 +8824,10 @@ async function main() {
       // Capture denominators at the SAME loop tops as WARP's SNAP/END.
       // These are original guest clock and presentation events, independent
       // of the later replay engine's process CPU counters.
-      if (getArg('replay-window', '0:0').split(':').map(Number).includes(batch)) {
+      replayRecorder.mark(1, batch, () => {
         console.log('[replay-boundary] ' + JSON.stringify({ batch,
           guestMilliseconds: guestClock.publish(), presentation: presentFramesSnapshot() }));
-      }
-      replayRecorder.mark(1, batch);
+      });
     }
     processDesktop.poll();
     processDesktop.serviceSends(threadManager);

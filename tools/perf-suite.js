@@ -199,6 +199,28 @@ function loadRecipe(directory, { allowPreparations = false } = {}) {
 function projectWindowProducer({loaded, e, files, receipt, rawReceipt, expected, equal}) {
   const L=require('./wasm-replay/log-format.js'), S=require('./wasm-replay/wasm-sigs.js');
   const base=loaded.captureDirectory||loaded.directory, r=loaded.recipe;
+  // New captures name the actual producer artifacts. Legacy captures keep
+  // their original compact contract; this does not repair old missing calls.
+  const producer = e.producer;
+  const pinned = artifact => {
+    check(e.logs.filter(a=>a.path===artifact.path && a.sha256===artifact.sha256).length===1,
+      'unique original producer artifact pin required');
+    return fs.readFileSync(verifyArtifact(base,artifact),'utf8');
+  };
+  if (producer !== undefined) validateShape(producer, object({
+    schemaVersion: {const:1}, kind: {const:'warp-loop-boundaries'},
+    stdout: artifactSchema, globals: artifactSchema,
+    stderr: object({path:string,sha256:hashSchema,bytes:integer(0)}),
+  }), 'producer');
+  if (producer) {
+    // Quiet successful stderr may be empty. It is an explicitly sized stream,
+    // separate from the existing nonempty evidence-log artifact contract.
+    const bytes=fs.readFileSync(containedFile(base,producer.stderr.path));
+    check(bytes.length===producer.stderr.bytes && sha256(bytes)===producer.stderr.sha256,
+      'producer stderr size/hash conflict');
+    check(producer.stderr.path!==producer.stdout.path && producer.stderr.path!==producer.globals.path,
+      'producer stderr stream identity conflict');
+  }
   check(!loaded.qualification, 'window producer requires original module');
   const wasm=fs.readFileSync(verifyArtifact(base,r.wasm)), m=S.parse(wasm);
   const globals=m.globals.filter(g=>g.mutable);
@@ -211,6 +233,7 @@ function projectWindowProducer({loaded, e, files, receipt, rawReceipt, expected,
     return new Uint32Array(b.buffer,b.byteOffset,b.length/4);
   };
   let w=words(files[0]), at=8, segment=0, snap=null, hash=null, pagesOpen=false, lastTag=null;
+  const memoryBytes=w[2]*65536;
   const stack=[], marks=[], perInstance={}, counts={xcalls:0,icalls:0,mem:0,memBytes:0,insts:0};
   let runs=0;
   check(w[0]===L.MAGIC && w[1]===3 && w[4]===m.funcImports.length && w[5]===m.exports.length &&
@@ -294,9 +317,17 @@ function projectWindowProducer({loaded, e, files, receipt, rawReceipt, expected,
   // Both the raw values and the original full comparison receipt must be
   // hash-pinned by capture.logs. An adjacent unpinned file or a count-only
   // PASS assertion cannot bind the boundary values to this capture.
-  const raw=rawReceipt('window.warp.globals.jsonl').trim().split('\n').map(line=>JSON.parse(line));
+  const raw=(producer ? pinned(producer.globals) : rawReceipt('window.warp.globals.jsonl'))
+    .trim().split('\n').map(line=>JSON.parse(line));
   check(raw.length===2 && raw[0].batch===marks[0] && raw[1].batch===marks.at(-1),'producer raw global boundaries conflict');
   for(const boundary of raw) {
+    if (producer) {
+      equal(Object.keys(boundary).sort(),['schemaVersion','batch','memoryBytes','memoryHash','rows'].sort(),
+        'unsupported original boundary fields');
+      check(boundary.schemaVersion===1 && boundary.memoryBytes===memoryBytes && memoryBytes>0 &&
+        Array.isArray(boundary.memoryHash) && boundary.memoryHash.length===2 &&
+        boundary.memoryHash.every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff), 'invalid original boundary memory');
+    }
     check(boundary.rows?.length===counts.insts,'producer raw instance set conflict');
     for(let i=0;i<counts.insts;i++) {
       const row=boundary.rows[i];check(row.instance===i && row.globals?.length===globals.length,'producer raw globals missing');
@@ -310,7 +341,13 @@ function projectWindowProducer({loaded, e, files, receipt, rawReceipt, expected,
   const proof=receipt('window-all-globals.json');
   equal(Object.keys(proof).sort(),['status','observed','globalOnlyNegativeControl'].sort(),'unsupported all-global proof fields');
   check(proof.status==='PASS' && proof.globalOnlyNegativeControl==='PASS; one changed global word is refused','strict all-global comparison receipt required');
-  equal(proof.observed,raw.map(b=>({batch:b.batch,instances:counts.insts,globalsPerInstance:b.rows.map(row=>row.globals.length)})),'producer all-global proof conflict');
+  equal(proof.observed,raw.map(b=>({batch:b.batch,
+    ...(producer ? {memoryBytes:b.memoryBytes,memoryHash:b.memoryHash} : {}),
+    instances:counts.insts,globalsPerInstance:b.rows.map(row=>row.globals.length)})),'producer all-global proof conflict');
+  if (producer) {
+    check(raw[0].memoryBytes===raw[1].memoryBytes, 'producer boundary memory size conflict');
+    equal(raw[1].memoryHash,expected.hash,'producer raw FULL memory conflict');
+  }
   const counter=require('./perf-crossbuild-qualify.cjs').getterGlobal(wasm,'get_present_frame_ends');
   const gi=globals.findIndex(g=>g.index===counter);check(gi>=0,'producer counter global missing');
   const b=receipt('window-boundaries.json');
@@ -322,7 +359,7 @@ function projectWindowProducer({loaded, e, files, receipt, rawReceipt, expected,
   const metas=chunks.filter(c=>c.tag==='META');check(metas.length===1,'unique producer snapshot META required');
   const meta=JSON.parse(metas[0].data);
   equal(meta.instances,b.ledger.map(({kind,tid})=>({kind,tid})),'producer snapshot instance identity conflict');
-  const cli=rawReceipt('record/stdout.log').split('\n').filter(line=>line.startsWith('[replay-boundary] '))
+  const cli=(producer ? pinned(producer.stdout) : rawReceipt('record/stdout.log')).split('\n').filter(line=>line.startsWith('[replay-boundary] '))
     .map(line=>JSON.parse(line.slice('[replay-boundary] '.length)));
   equal(cli,b.boundaries,'producer original CLI boundary conflict');
   const all={start:[],end:[]}, live=new Set();let presentations=0;
@@ -376,6 +413,7 @@ function projectCapture(loaded) {
     }
   }
   const alternate = !canonical && ['expectedFullMemoryHash','expectedCounts','segments'].some(k => Object.hasOwn(e,k));
+  if (Object.hasOwn(e,'producer')) check(alternate,'explicit producer requires original window schema');
   let expected=e.replayWindow, segments=e.replaySegments;
   if (alternate) {
     check(!Object.hasOwn(e,'replayWindow') && !Object.hasOwn(e,'replaySegments'), 'conflicting producer schemas');
@@ -402,7 +440,7 @@ function projectCapture(loaded) {
       return {path:relative,sha256:s.sha256};
     });
     const windowNames=['window-correctness.json','window-audit.json','window-boundaries.json','window-all-globals.json','window.warp.globals.jsonl'];
-    const windowProducer=e.logs.some(a=>windowNames.some(n=>a.path.endsWith('/'+n)));
+    const windowProducer=Object.hasOwn(e,'producer') || e.logs.some(a=>windowNames.some(n=>a.path.endsWith('/'+n)));
     if(windowProducer)check(!e.logs.some(a=>['correctness.json','audit.json','boundaries.json'].some(n=>a.path.endsWith('/'+n))),'conflicting producer receipt schemas');
     const projection=windowProducer?projectWindowProducer({loaded,e,files:producerFiles,receipt:log,rawReceipt:rawLog,expected,equal}):null;
     const correctness=log(windowProducer?'window-correctness.json':'correctness.json'), audit=projection?.audit||log('audit.json');

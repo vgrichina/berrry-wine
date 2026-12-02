@@ -129,8 +129,12 @@ try {
   F.writeSnapshot(snapshotFile,[{tag:'META',data:Buffer.from(JSON.stringify({instances:[{kind:'main',tid:0},{kind:'coop',tid:1}]}))}]);
   const ws={path:'compact/s.wasnap',sha256:hash(fs.readFileSync(snapshotFile))};
   const wl={directory:dir,recipe:{app:'SYNTHETIC',replay:null,wasm:wm,snapshot:ws,work:{...work,replayCalls:2,presentedFrames:2}},artifacts:{evidence:p.join(dir,'compact/capture.json')}};
-  function compact(edit=()=>{}) {
+  function compact(edit=()=>{}, versioned=false) {
     const f={audit:copy(wa),boundaries:copy(wb),correctness:copy(wc),globals:copy(raw),proof:copy(wg),events:[...events],extraLogs:[],omit:null,split:false};
+    if(versioned) {
+      f.globals=f.globals.map((b,i)=>({...b,schemaVersion:1,memoryBytes:65536,memoryHash:i?[...wx.hash]:[1,2]}));
+      f.proof.observed=f.proof.observed.map((b,i)=>({...b,memoryBytes:65536,memoryHash:i?[...wx.hash]:[1,2]}));
+    }
     edit(f);
     const split=splitPoint; // final MEM/HASH/GHASH/END start at an event boundary
     const first=f.split?encode([...header,...f.events.slice(0,split),L.T_SEG,1]):encode([...header,...f.events]);
@@ -140,9 +144,13 @@ try {
     f.audit.segments=pins.map(s=>({...s}));
     const logs=[['window-audit.json',f.audit],['window-correctness.json',f.correctness],['window-boundaries.json',f.boundaries],['window-all-globals.json',f.proof]].filter(([n])=>n!==f.omit).map(([n,v])=>wsave('logs/'+n,v));
     if(f.omit!=='window.warp.globals.jsonl')logs.push(wbytes('logs/window.warp.globals.jsonl',Buffer.from(f.globals.map(b=>JSON.stringify(b)).join('\n')+'\n')));
-    logs.push(wbytes('record/stdout.log',Buffer.from(wb.boundaries.map(b=>'[replay-boundary] '+JSON.stringify(b)).join('\n')+'\n')));
+    const stdout=wbytes((versioned?'successful-record2':'record')+'/stdout.log',Buffer.from(wb.boundaries.map(b=>'[replay-boundary] '+JSON.stringify(b)).join('\n')+'\n'));
+    logs.push(stdout);
     logs.push(...f.extraLogs);
-    const evidence={expectedFullMemoryHash:wx.hash,expectedCounts:wx.counts,segments:pins,allInstancePresentationLedger:f.boundaries.ledger,logs};
+    const evidence={expectedFullMemoryHash:copy(wx.hash),expectedCounts:copy(wx.counts),segments:pins,allInstancePresentationLedger:f.boundaries.ledger,logs};
+    if(versioned)evidence.producer={schemaVersion:1,kind:'warp-loop-boundaries',stdout,
+      globals:logs.find(a=>a.path.endsWith('/window.warp.globals.jsonl')),
+      stderr:{...wbytes('successful-record2/stderr.log',Buffer.alloc(0)),bytes:0}};
     if(f.evidenceEdit)f.evidenceEdit(evidence);
     wsave('capture.json',evidence);
     return projectCapture(wl);
@@ -205,6 +213,41 @@ try {
   // A raw file next to the WARP is insufficient when capture.logs omits it.
   a.throws(()=>compact(f=>{f.omit='window.warp.globals.jsonl';}),/unique pinned producer receipt required: window.warp.globals.jsonl/);
   a.deepEqual(compact().expected,wx,'all negative mutations remain isolated');
+  a.deepEqual(compact(()=>{},true).expected,wx,'explicit rich original boundary schema, actual successful stdout path');
+  for(const edit of [
+    f=>f.globals[0].schemaVersion=2,
+    f=>f.globals[0].extra=true,
+    f=>f.globals[1].memoryBytes++,
+    f=>f.globals[1].memoryHash[0]++,
+    f=>f.proof.observed[0].memoryHash[0]++,
+    f=>f.proof.observed[0].memoryBytes++,
+    f=>f.proof.observed[0].globalsPerInstance.pop(),
+    f=>f.globals[1].rows.pop(),
+    f=>f.globals[0].rows[0].globals[0].words[0]++,
+    f=>f.evidenceEdit=x=>x.producer.schemaVersion=2,
+    f=>f.evidenceEdit=x=>x.producer.extra=true,
+    f=>f.evidenceEdit=x=>delete x.producer.stderr,
+    f=>f.evidenceEdit=x=>x.producer.stderr.bytes=1,
+    f=>f.evidenceEdit=x=>x.producer.stderr.sha256='0'.repeat(64),
+    f=>f.evidenceEdit=x=>x.producer.stderr.extra=true,
+    f=>f.evidenceEdit=x=>x.producer.stderr.path='../escape.log',
+    f=>f.evidenceEdit=x=>x.producer.stdout.sha256='0'.repeat(64),
+    f=>f.evidenceEdit=x=>x.logs=x.logs.filter(a=>a!==x.producer.stdout),
+    f=>f.evidenceEdit=x=>x.logs.push(x.producer.globals),
+    f=>f.events.splice(-1,1),
+    f=>f.correctness.settings.push({}),
+    f=>f.correctness.hashMode='guest',
+    f=>f.correctness.flushed=true,
+    f=>f.correctness.looseMismatches={emit:1},
+  ])a.throws(()=>compact(edit,true));
+  // Every count and raw global still agrees. Only the missing actual call
+  // fails, proving endpoint metadata cannot manufacture getter history.
+  a.throws(()=>compact(f=>{
+    f.events.splice(3+2*gl.reduce((n,g)=>n+2+S.words(g.type),0)+3+3,5);
+    f.audit.perInstance[0].presentReads.shift();f.audit.perInstance[0].xcalls--;f.audit.counts.xcalls--;
+    f.correctness.counts.xcalls--;f.evidenceEdit=x=>x.expectedCounts.xcalls--;
+  },true),/producer getter boundary conflict/);
+  a.deepEqual(compact(()=>{},true).expected,wx);
   }
   console.log('producer schema: canonical/seven segments, compact typed WARP/END/all-globals, strict receipt/clock/presentation conflicts and GDI ledger rejection PASS');
 } finally {fs.rmSync(dir,{recursive:true,force:true});}
