@@ -24,7 +24,7 @@ function fixture(app){
   for(const k of ['input','snapshot','wasm','replay'])e[k+'Sha256']=r[k].sha256;
   save(path.join(dir,'capture.json'),e);r.evidence=artifact('capture.json');save(path.join(dir,'recipe.json'),r);return dir;
 }
-function fakeBoat(events=[],failCommand=false){
+function fakeBoat(events=[],failCommand=false,badEnvironment=false){
   let box,deleted=false,started;
   const remote=new Map();
   const transport=async(url,opt)=>{
@@ -38,7 +38,7 @@ function fakeBoat(events=[],failCommand=false){
     if(route==='/sandboxes/bx_test123' && opt.method==='DELETE'){assert.equal(opt.headers['X-Ascii-Confirm-Delete'],'bx_test123');deleted=true;return response({success:true,type:'deleted'});}
     if(route.endsWith('/commands') && opt.method==='POST'){
       assert(!deleted);started={success:true,type:'command.started',command:body.command,startedAt:new Date().toISOString(),processId:42};
-      if(body.command.includes('environment.json'))remote.set('environment.json',JSON.stringify({lscpu:{lscpu:[{field:'Model name:',data:'TEST CPU'}]},cores:2,engines:{v8:{version:'test'},sm:{version:'test'}}}));
+      if(body.command.includes('environment.json'))remote.set('environment.json',badEnvironment?'{':JSON.stringify({lscpu:{lscpu:[{field:'Model name:',data:'TEST CPU'}]},cores:2,engines:{v8:{version:'test'},sm:{version:'test'}}}));
       const m=/results\/([a-z0-9_]+\.(?:v8|sm)\.\d+)/.exec(body.command);
       if(m){for(const [suffix,content] of Object.entries({stdout:'WARP-RESULT '+JSON.stringify(replay()),stderr:'',cpu:'1.00 0.02 0\n','termination.json':JSON.stringify(termination)}))remote.set(m[1]+'.'+suffix,content);}
       return response(started);
@@ -124,6 +124,12 @@ function fakeBoat(events=[],failCommand=false){
   const fetchBoat={verify:async()=>didDelete?null:({}),download:async()=>{throw Error('fetch unavailable');},call:async()=>{didDelete=true;return {success:true};}};
   await assert.rejects(b.cleanup(fetchBoat,{...lease,results:['unique.json']},fetchOut),/unique result/);assert.equal(didDelete,false);
   const forced=await b.cleanup(fetchBoat,{...lease,deadline:Date.now()+1000,results:['unique.json']},fetchOut);assert(didDelete);assert.equal(forced.missingResults.length,1);
+  const unknownOut=path.join(root,'unknown-allocation');
+  await assert.rejects(b.run(batch,unknownOut,{boat:{list:async()=>[],call:async()=>{throw Error('allocation UNKNOWN');}},lock:path.join(root,'unknown-lock'),registry:path.join(root,'unknown-registry'),startWatchdog:()=>{}}),/UNKNOWN/);
+  const unknownResult=JSON.parse(fs.readFileSync(path.join(unknownOut,'result.json')));assert.equal(unknownResult.boxState,'unknown-allocation');assert.equal(unknownResult.boxId,null);assert(unknownResult.hardDeadline);
+  const corruptOut=path.join(root,'corrupt-environment');
+  await assert.rejects(b.run(batch,corruptOut,{boat:fakeBoat([],false,true),lock:path.join(root,'corrupt-lock'),registry:path.join(root,'corrupt-registry'),startWatchdog:()=>{}}));
+  const corruptResult=JSON.parse(fs.readFileSync(path.join(corruptOut,'result.json')));assert.equal(corruptResult.status,'failed');assert.equal(corruptResult.environment,null);assert.equal(corruptResult.boxState,'deleted');
   // Independent watchdog process survives a killed owner and invokes fetch
   // before DELETE. Injection is programmatic only, no CLI safety bypass.
   const wd=path.join(root,'watchdog');fs.mkdirSync(wd);const owner=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});

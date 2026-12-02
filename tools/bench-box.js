@@ -265,7 +265,7 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
   const lease={name:'wine-bench-'+batch.task+'-'+stamp,id:null,startedAt,deadline:startedAt+CAP,parentPid:process.pid,results:[],deletedAt:null};
   const file=path.join(out,'lease.json');write(file,lease);
   startWatchdog(out);
-  let failure=null, summaries=[];
+  let failure=null, summaries=[],environment=null;
   try {
     await withLock(async()=>{
       const boxes=await boat.list(),reservations=fs.existsSync(registry)?json(registry):[];capacity(boxes,reservations);
@@ -286,7 +286,7 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
     lease.results.push('environment.json');write(file,lease);
     await boat.exec(lease,nodeCommand(`const fs=require('fs'),cp=require('child_process'),c=require('crypto');const run=(p,a)=>cp.execFileSync(p,a,{encoding:'utf8'}).trim();const engines={};for(const e of ['v8','sm']){const p=process.env.HOME+'/.jsvu/bin/'+e;engines[e]={version:run(p,['--version']),wrapperSha256:c.createHash('sha256').update(fs.readFileSync(p)).digest('hex')};}fs.writeFileSync('/home/user/bench/results/environment.json',JSON.stringify({lscpu:JSON.parse(run('lscpu',['-J'])),cores:osCores(),engines}));function osCores(){return require('os').cpus().length;}`));
     await fetchResults(boat,{...lease,results:['environment.json']},out);
-    const environment=json(path.join(out,'remote','environment.json'));
+    environment=json(path.join(out,'remote','environment.json'));
     check(Number.isSafeInteger(environment.cores) && environment.cores>0 && Array.isArray(environment.lscpu?.lscpu) && environment.lscpu.lscpu.some(r=>r.field==='Model name:' && typeof r.data==='string' && r.data.trim()),'CPU model/core metadata missing');
     check(['v8','sm'].every(e=>typeof environment.engines?.[e]?.version==='string' && environment.engines[e].version.trim()),'engine versions missing');
     for(const g of batch.games)for(let rep=0;rep<batch.repeats;rep++)for(const engine of ['v8','sm']) {
@@ -311,8 +311,7 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
     try{await withLock(async()=>{if(!lease.allocationAttempted){lease.noAllocation=true;write(file,lease);}else await discover(boat,lease);if(lease.id){await cleanup(boat,lease,out);write(file,lease);}const rs=fs.existsSync(registry)?json(registry):[];write(registry,rs.map(r=>r.name===lease.name?lease:r));},lock);}
     catch(e){failure ||= e.message;write(path.join(out,'cleanup-error.json'),{error:e.message,watchdogDeadline:lease.deadline});}
   }
-  const envFile=path.join(out,'remote','environment.json');
-  const result={status:failure?'failed':'complete',error:failure,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.id?'unknown':null,createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:lease.id?new Date(lease.deadline).toISOString():null,deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,missingResults:lease.missingResults||[],environment:fs.existsSync(envFile)?json(envFile):null,cpuScope:'whole engine process user+system; startup, compile, restore, tier-up and verification included; GNU time 10ms resolution',rows:failure?[]:summaries};
+  const result={status:failure?'failed':'complete',error:failure,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.id?'unknown':lease.allocationAttempted?'unknown-allocation':null,createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:lease.allocationAttempted?new Date(lease.deadline).toISOString():null,deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,missingResults:lease.missingResults||[],environment,cpuScope:'whole engine process user+system; startup, compile, restore, tier-up and verification included; GNU time 10ms resolution',rows:failure?[]:summaries};
   write(path.join(out,'result.json'),result);check(!failure,failure);return result;
 }
 async function main(){
