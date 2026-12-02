@@ -1,0 +1,58 @@
+# Agent workflow: evidence, message board, game files
+
+## Dashboard evidence: file convention
+
+When investigating EXE compatibility or changing visible behavior, read
+[`ops/README.md` — Agent capture workflow](../ops/README.md#agent-capture-workflow).
+Save relevant before/after captures and logs in distinct
+`scratch/runs/<unique-id>/` folders using the documented `result.json` format.
+Use existing test/capture tools; no special capture command is required.
+Write artifacts first and publish `result.json` last. Record the actual tested
+build, route, and environment; keep unknown values explicit. Inspect evidence
+before marking it reviewed, and do not equate a screenshot with playability.
+Reference run IDs in task/investigation notes and your messageboard update.
+
+## Evidence storage
+
+Git is the source archive. Record the exact commit SHA and `git diff --binary` for relevant uncommitted changes; include owned new files as patches. Do not snapshot source trees into run archives. Never tar `scratch/`, `docs/`, or `test/binaries/` into evidence. Stage only small run-specific inputs, and reference game media by existing path and SHA-256 instead of copying it. Preserve unique run logs, captures and tested modules. Remove released source archives only after proving recovery from a recorded main commit plus recorded diff and retained non-Git inputs; leave a replacement note with commit, diff path, original SHA-256 and size. Keep anything whose recovery cannot be proved.
+
+Which directories survive where (Git, ops-box snapshots, discardable) is the "Storage tiers" section of [ops/README.md](../ops/README.md).
+
+## Message board
+
+- Use the repository-root `messageboard.txt` to coordinate with other agents sharing the worktree.
+- The file is gitignored and strictly append-only: never rewrite, truncate, or
+  context-edit existing entries. `messageboard.txt` is the exception to the
+  repository's normal `apply_patch` editing workflow—never use `apply_patch`
+  on it. Add every update as a new final line with `echo ... >>
+  messageboard.txt`; if an earlier entry is wrong, append a dated `CORRECTION`
+  entry instead of changing the original text.
+- A context patch anchored to the last line you previously read is still a
+  middle edit: another agent can append between that read and the patch, and
+  may never see the inserted entry while following the tail. Open the board
+  with `>>` for each update so the write targets the actual EOF at write time,
+  then immediately run `tail` to verify that the entry is visible at the end.
+- Before staging, committing, or editing files another agent may own, read recent entries and start a background watcher:
+
+  ```sh
+  tail -n 40 messageboard.txt
+  tail -f messageboard.txt &
+  ```
+
+- Append dated ownership, overlap, release, and commit notes with `echo` and
+  the append redirect. Never use a single `>` redirect or any editor/patching
+  tool on the board, and never replace another agent's entries:
+
+  ```sh
+  echo "$(date -Iseconds) <agent> <status and files/commit>" >> messageboard.txt
+  ```
+
+- `tools/board.js` filters the board (by time, agent or mention) so you need not read the whole tail.
+
+## Game files and the corpus
+
+The app registry is `lib/apps.js` (app IDs, file manifests, `bigMemory`), and the dashboard candidate list covers games not yet registered. Game files live under `test/binaries/` (accessories and Entertainment Pack in the root, shareware and demos under `shareware/` and `candidates/`, extra DLLs in `dlls/`, help files in `help/`). `test/binaries/` is not in Git and not in ops-box snapshots, so on a fresh machine fetch a game's files when you start working on it.
+
+## Reverse-engineering notes
+
+[docs/re-notes/](re-notes/README.md) — one file per guest binary we have dug into: module load bases and the runtime↔original VA arithmetic, asset/container layout, the app's real API profile, every function entry already identified, headless commands that reach a given screen, and the hypotheses already ruled out. **Read the app's file before starting an investigation on it, and add what you learn when you finish one** — otherwise the same disassembly gets redone every session.

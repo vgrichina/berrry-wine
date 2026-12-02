@@ -82,21 +82,23 @@ node test/run.js --app=freecell --no-close --png=out.png               # render 
 
 A fresh clone carries the freely redistributable binaries only; registry apps whose files are not in the repository (Pinball, the demos) need their files placed under `test/binaries/` first.
 
-Key flags: `--trace-api` logs every Win32 call, `--trace-gdi` every drawing primitive, `--break=0xADDR` and `--break-api=Name` pause the emulator, `--input=BATCH:ACTION:ARGS` injects keys and clicks, `--threads` gives each guest thread a real worker. [CLAUDE.md](CLAUDE.md) documents the full tracing and debugging toolkit.
+Key flags: `--trace-api` logs every Win32 call, `--trace-gdi` every drawing primitive, `--break=0xADDR` and `--break-api=Name` pause the emulator, `--input=BATCH:ACTION:ARGS` injects keys and clicks, `--threads` gives each guest thread a real worker. [docs/tracing.md](docs/tracing.md) documents the full tracing and debugging toolkit, and [docs/cli-run.md](docs/cli-run.md) the runner.
 
 ## Building
 
-Requires Node.js. The project uses its own WAT compiler (`tools/build-compile-wat.js`) rather than `wat2wasm`, and writes both a tail-call build and a compatibility build:
+Requires Node.js. The source is written in WATX, WebAssembly Text extended with includes and macros, which you can try in the browser at the [WATX Playground](https://watx.berrry.app). The project builds with its own vendored WATX compiler (`tools/build-compile-wat.js`) rather than `wat2wasm`, and writes both a tail-call build and a compatibility build:
 
 ```bash
 bash tools/build.sh
 ```
 
-The build runs the gates listed in [CLAUDE.md](CLAUDE.md), concatenates `src/*.wat` in the order `src/main.watx` names, and compiles `build/wine-assembly.wasm` and `build/wine-assembly.compat.wasm`, about 1 MB each.
+The build runs the gates listed in [docs/build.md](docs/build.md), then compiles the include closure rooted at `src/main.watx` into `build/wine-assembly.wasm` and `build/wine-assembly.compat.wasm`, about 2.6 MB each.
+
+The public site, [berrry.wine](https://berrry.wine), is published on [Berrry](https://berrry.app), a platform for hosted web apps. Agents that publish or update Berrry apps follow [berrry.app/skill.md](https://berrry.app/skill.md).
 
 ## Architecture
 
-Everything that is the emulator is WAT: x86 decoding, memory management, PE, DLL and NE loading, the Win32 API, COM/OLE, DirectX, structured exception handling, window and control logic, menus, dialogs, fonts and the software rasterizer. That is about 210,000 lines across 61 source parts. The host, in JavaScript for the browser and Node.js, provides canvas presentation, file and network I/O, audio output, input and timers, and about 270,000 lines of tests and tooling.
+Everything that is the emulator is WAT: x86 decoding, memory management, PE, DLL and NE loading, the Win32 API, COM/OLE, DirectX, structured exception handling, window and control logic, menus, dialogs, fonts and the software rasterizer. That is about 420,000 lines across 152 source parts. The host, in JavaScript for the browser and Node.js, provides canvas presentation, file and network I/O, audio output, input and timers, and about 270,000 lines of tests and tooling.
 
 ```
 src/                WAT source; src/main.watx lists the compile order

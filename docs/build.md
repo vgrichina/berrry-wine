@@ -1,0 +1,27 @@
+# Build
+
+```bash
+bash tools/build.sh
+```
+
+Compiles the `(include ...)` closure rooted at **`src/main.watx`** with the vendored WATX compiler (`tools/build-compile-wat.js`) into `build/wine-assembly.wasm` — **`wat2wasm` is not used**. `build/combined.wat` is written from the same include list for grep/`check-parens`/`func-index` and is not itself compiled.
+
+## Include order
+
+**`src/main.watx` is the build, and it is the only place the source order is written down.** To add or reorder a part, edit its `(include "NN-name.wat")` list — nothing else. `lib/wat-manifest.js` parses that list, and every Node consumer (including `WAT_FILES` re-exported from `lib/compile-wat.js`, which is now a getter, not an array) reads it from there; the browser's `lib/watx-launcher.js` fetches `main.watx` and parses it itself. There is no second list to mirror. The per-part table is [source-parts.md](source-parts.md).
+
+An `(include ...)` naming a file that does not exist is a **hard compile error** from the include resolver. The reverse is the case a compiler cannot see — a `src/*.wat` that no `(include ...)` names is simply not part of the program, so it lands in `combined.wat` and is silently absent from the shipped wasm. That, plus filename (`LC_ALL=C`) order, is what `tools/check-wat-manifest.js` (run first in the build) still exists to catch.
+
+## Dispatch macro
+
+**Dispatch is a macro, and every handler ends in `(dispatch-next)`, never `(return_call $next)`.** `src/04-cache.wat` defines `(defmacro (dispatch-next) …)` holding the dispatch step, and `$next` is that macro under a name for the non-tail callers. Every expansion site (539 on 2026-12-02) gets its own copy, so each handler owns a `return_call_indirect` — +32 KB of wasm when measured, **−4.86% gameplay CPU** on StarCraft (null band 1.13%) and −4.37% on Heroes II (band 3.06%) on the quiet box; the branch-miss rate did not move, the win is the deleted call, frame setup and stack check per dispatch. A function that expands the macro must declare `(local $nx_fn i32) (local $nx_op i32)`; the compiler refuses an undeclared local, and `test/test-dispatch-macro.js` refuses a stray `(return_call $next)`. The macro body is several forms with no wrapper: the vendored compiler used to emit **nothing** for a multi-form macro expanded inside a function body (the module validated and ran zero ops), fixed and sealed 2026-09-19 with `test/watx-compiler-macro-body.test.js`, which *calls* such a module rather than only building it. To A/B against the old shape, make the macro body `(return_call $next)` and give `$next` the body back.
+
+## Handler table
+
+When adding new handler opcodes to `02-thread-table.wat`, increase `(table $handlers N funcref)` to match the total entry count (0-based index + 1). `tools/check-handler-count.js` fails the build when they disagree.
+
+## Gates
+
+The authoritative list is `tools/build-run-steps.js`; the gates run concurrently and report in this order: manifest ↔ glob equality, per-fragment paren balance, region declarations vs the globals the code reads, the raw-address-literal ratchet, JS region-map mirror freshness, no JS copy of an allocated base, no bare address in a JS-embedded WAT fragment, every shake mode still places, WAT↔JS shared-constant consistency, complete test-tier membership, `api_table.json` (id == index, append-only), generated dispatch table freshness, API hash table, ordinal data-string offsets, handler-table count, handler ESP cleanup, logical-`i32.and` operands, silent-success stubs, Worker import signatures, browser cache-version graph agreement, toy-VM browser-bundle reproducibility, generated stdcall epilogues, vendored-compiler provenance (SHA-256 + sealed CHANGELOG), nine struct-layout migration gates plus the `GdiObject` variant gate and the FROZEN layout-offset freeze, the CLAUDE.md size limit, the WATX compile, and compiled data-segment overlaps. Region overlap is the **compiler's** check over a map it allocates — see [memory-map.md](memory-map.md) — and the five region gates exist because a moved base is silent in JS.
+
+**Build budget:** `tools/check-build-budget.js` holds node-process count, compiler peak RSS, `src/` bytes read and compile CPU (calibration units) to `tools/build-budget.json`. New checks are compiler lint rules or read compiler facts; no source text rewrite before compile; over budget = fix, don't raise.
