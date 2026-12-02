@@ -320,7 +320,11 @@ unreferenced files from `scratch/runs` (runs younger than 3 days are kept), and
 idle Codex rollouts are gzipped. Boat itself never saves `/tmp`, `/var/tmp`,
 `~/.cache` or running processes. Before adding a new ignore line, ask whether a
 billing stop that loses it would cost anything: if so it does not belong there.
-Check what a snapshot actually holds with `GET /snapshots/{id}/tree`.
+Check what a snapshot actually holds with `GET /snapshots/{id}/tree`
+(`node scratch/boat-snapshot-tree.js ID OUT [PREFIX...]` on the laptop).
+Incremental snapshots pick up files by **mtime**: after removing an ignore line,
+`touch -m` the newly included files, or they stay out of every snapshot until
+they next change (an atime/ctime-only touch is not enough).
 
 ## Runs: one folder per execution
 
