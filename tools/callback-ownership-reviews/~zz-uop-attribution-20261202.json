@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "e135751d576bc51bf922c1f619f425c6b26928b3c75ad59cc4a01e4e51acb6bd",
+      "sha256": "a7949ac4a118a25837b16a232f9756d043bf8529937ff981027e159ad78a681c",
+      "reason": "Review 20261202 actual uop attribution: one opt-in diagnostic call at the dispatch-loop head increments only instance-private i64 histogram globals. It reads the current encoded op without changing pc, budget, windows, registers, EIP, guest memory, pending observations or callback state. Disabled by default; enabled only across the cooperative fixed-window collector. Existing service/memory/return/exit targets and invocation lifetime are unchanged; callback ownership remains pending."
+    }
+  ]
+}

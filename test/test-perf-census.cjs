@@ -313,3 +313,45 @@ test('retained measurement reader and census reject synthetic receipts after art
   fs.writeFileSync(path.join(recordsDir, records[0].logs[0].path), 'TAMPERED');
   assert.throws(() => census.censusRetained({ suite: suiteDir, records: recordsDir, profiles: profilesDir }), /SHA-256/);
 });
+
+test('executed uops have a separate, reconciled count proxy without claiming CPU attribution', () => {
+  const f = fixture();
+  for (const p of f.profiles) {
+    const h = p.histogram;
+    h.thread = 'all';
+    h.collection = { complete: true, allThreads: true, execution: 'cooperative',
+      errors: [], window: clone(h.window), instances: [0, 1] };
+    const internal = { unit: 'uop-dispatch-visits', complete: true, invalid: 0,
+      blocks: 10, enters: 1, total: 25, rows: [[0, 1], [1, 24]] };
+    h.uop = { blocks: 20, enters: 2, attribution: 'dispatch-visits-v1',
+      byInstance: [0, 1].map(tid => ({ tid, blocks: 10, enters: 1, blockDrops: 0,
+        apiCalls: 2, internal: clone(internal) })),
+      internal: { ...clone(internal), blocks: 20, enters: 2, total: 50, rows: [[0, 2], [1, 48]] } };
+    h.blockDrops = 0;
+    h.api = { window: clone(h.window), total: 4, counterTotal: 4, rows: [['GetLastError', 4]] };
+    p.apiLog = null;
+  }
+  const r = aggregate(f);
+  assert.equal(r.status, 'complete-count-proxies');
+  assert.equal(r.actualCpuAttribution, null);
+  assert(r.attribution.filter(a => a.view === 'uop').every(a => a.countDenominator === 50 &&
+    a.countUnit === 'uop-dispatch-visits' && a.actualAttributedCpuMilliseconds === null));
+  assert(r.rankings.filter(a => a.view === 'uop').every(a => a.actualCpuSharePercent === null));
+  const original = clone(f.profiles[0].histogram);
+  const negative = (mutate, pattern) => {
+    f.profiles[0].histogram = clone(original);
+    mutate(f.profiles[0].histogram.uop);
+    assert.throws(() => aggregate(f), pattern);
+  };
+  negative(u => { u.internal.rows.pop(); }, /truncated/);
+  negative(u => { u.internal.rows.push([0, 1]); }, /duplicate/);
+  negative(u => { u.internal.rows[0][0] = 151; }, /invalid/);
+  negative(u => { u.internal.total = Number.MAX_SAFE_INTEGER + 1; }, /overflow/);
+  negative(u => { u.byInstance[0].internal.blocks--; }, /unmatched/);
+  negative(u => { u.byInstance[0].internal.total--; }, /truncated/);
+  // Every row reconciles locally, yet the aggregate disagrees with instances.
+  negative(u => { u.internal.rows = [[0, 3], [1, 47]]; }, /instance histogram mismatch/);
+  negative(u => { u.byInstance[0].internal = null; }, /missing/);
+  negative(u => { u.internal.invalid = 1; }, /incomplete/);
+  negative(u => { u.attribution = 'unknown'; }, /unattributed/);
+});

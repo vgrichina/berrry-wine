@@ -1885,6 +1885,960 @@
       (then (global.set $fpu_sw (i32.or (global.get $fpu_sw)
               (select (i32.const 0xA0) (i32.const 0x20) (i32.eqz (i32.and (global.get $fpu_cw) (i32.const 0x20)))))))))
 
+  ;; Fixed-window diagnostic counters are INSTANCE PRIVATE mutable globals.
+  ;; Snapshot's gexport saves/restores them without allocating guest memory.
+  ;; A unit is one visit to uop_fast's dispatch, BEFORE its arm runs. Services
+  ;; continue that visit, memory retries visit again, exits count too. These
+  ;; are attempts, not retired x86 instructions or attributed CPU time.
+  (global $uop_hist_on (mut i32) (i32.const 0))
+  (global $uop_hist_total (mut i64) (i64.const 0))
+  (global $uop_hist_blocks (mut i64) (i64.const 0))
+  (global $uop_hist_enters (mut i64) (i64.const 0))
+  (global $uop_hist_0 (mut i64) (i64.const 0))
+  (global $uop_hist_1 (mut i64) (i64.const 0))
+  (global $uop_hist_2 (mut i64) (i64.const 0))
+  (global $uop_hist_3 (mut i64) (i64.const 0))
+  (global $uop_hist_4 (mut i64) (i64.const 0))
+  (global $uop_hist_5 (mut i64) (i64.const 0))
+  (global $uop_hist_6 (mut i64) (i64.const 0))
+  (global $uop_hist_7 (mut i64) (i64.const 0))
+  (global $uop_hist_8 (mut i64) (i64.const 0))
+  (global $uop_hist_9 (mut i64) (i64.const 0))
+  (global $uop_hist_10 (mut i64) (i64.const 0))
+  (global $uop_hist_11 (mut i64) (i64.const 0))
+  (global $uop_hist_12 (mut i64) (i64.const 0))
+  (global $uop_hist_13 (mut i64) (i64.const 0))
+  (global $uop_hist_14 (mut i64) (i64.const 0))
+  (global $uop_hist_15 (mut i64) (i64.const 0))
+  (global $uop_hist_16 (mut i64) (i64.const 0))
+  (global $uop_hist_17 (mut i64) (i64.const 0))
+  (global $uop_hist_18 (mut i64) (i64.const 0))
+  (global $uop_hist_19 (mut i64) (i64.const 0))
+  (global $uop_hist_20 (mut i64) (i64.const 0))
+  (global $uop_hist_21 (mut i64) (i64.const 0))
+  (global $uop_hist_22 (mut i64) (i64.const 0))
+  (global $uop_hist_23 (mut i64) (i64.const 0))
+  (global $uop_hist_24 (mut i64) (i64.const 0))
+  (global $uop_hist_25 (mut i64) (i64.const 0))
+  (global $uop_hist_26 (mut i64) (i64.const 0))
+  (global $uop_hist_27 (mut i64) (i64.const 0))
+  (global $uop_hist_28 (mut i64) (i64.const 0))
+  (global $uop_hist_29 (mut i64) (i64.const 0))
+  (global $uop_hist_30 (mut i64) (i64.const 0))
+  (global $uop_hist_31 (mut i64) (i64.const 0))
+  (global $uop_hist_32 (mut i64) (i64.const 0))
+  (global $uop_hist_33 (mut i64) (i64.const 0))
+  (global $uop_hist_34 (mut i64) (i64.const 0))
+  (global $uop_hist_35 (mut i64) (i64.const 0))
+  (global $uop_hist_36 (mut i64) (i64.const 0))
+  (global $uop_hist_37 (mut i64) (i64.const 0))
+  (global $uop_hist_38 (mut i64) (i64.const 0))
+  (global $uop_hist_39 (mut i64) (i64.const 0))
+  (global $uop_hist_40 (mut i64) (i64.const 0))
+  (global $uop_hist_41 (mut i64) (i64.const 0))
+  (global $uop_hist_42 (mut i64) (i64.const 0))
+  (global $uop_hist_43 (mut i64) (i64.const 0))
+  (global $uop_hist_44 (mut i64) (i64.const 0))
+  (global $uop_hist_45 (mut i64) (i64.const 0))
+  (global $uop_hist_46 (mut i64) (i64.const 0))
+  (global $uop_hist_47 (mut i64) (i64.const 0))
+  (global $uop_hist_48 (mut i64) (i64.const 0))
+  (global $uop_hist_49 (mut i64) (i64.const 0))
+  (global $uop_hist_50 (mut i64) (i64.const 0))
+  (global $uop_hist_51 (mut i64) (i64.const 0))
+  (global $uop_hist_52 (mut i64) (i64.const 0))
+  (global $uop_hist_53 (mut i64) (i64.const 0))
+  (global $uop_hist_54 (mut i64) (i64.const 0))
+  (global $uop_hist_55 (mut i64) (i64.const 0))
+  (global $uop_hist_56 (mut i64) (i64.const 0))
+  (global $uop_hist_57 (mut i64) (i64.const 0))
+  (global $uop_hist_58 (mut i64) (i64.const 0))
+  (global $uop_hist_59 (mut i64) (i64.const 0))
+  (global $uop_hist_60 (mut i64) (i64.const 0))
+  (global $uop_hist_61 (mut i64) (i64.const 0))
+  (global $uop_hist_62 (mut i64) (i64.const 0))
+  (global $uop_hist_63 (mut i64) (i64.const 0))
+  (global $uop_hist_64 (mut i64) (i64.const 0))
+  (global $uop_hist_65 (mut i64) (i64.const 0))
+  (global $uop_hist_66 (mut i64) (i64.const 0))
+  (global $uop_hist_67 (mut i64) (i64.const 0))
+  (global $uop_hist_68 (mut i64) (i64.const 0))
+  (global $uop_hist_69 (mut i64) (i64.const 0))
+  (global $uop_hist_70 (mut i64) (i64.const 0))
+  (global $uop_hist_71 (mut i64) (i64.const 0))
+  (global $uop_hist_72 (mut i64) (i64.const 0))
+  (global $uop_hist_73 (mut i64) (i64.const 0))
+  (global $uop_hist_74 (mut i64) (i64.const 0))
+  (global $uop_hist_75 (mut i64) (i64.const 0))
+  (global $uop_hist_76 (mut i64) (i64.const 0))
+  (global $uop_hist_77 (mut i64) (i64.const 0))
+  (global $uop_hist_78 (mut i64) (i64.const 0))
+  (global $uop_hist_79 (mut i64) (i64.const 0))
+  (global $uop_hist_80 (mut i64) (i64.const 0))
+  (global $uop_hist_81 (mut i64) (i64.const 0))
+  (global $uop_hist_82 (mut i64) (i64.const 0))
+  (global $uop_hist_83 (mut i64) (i64.const 0))
+  (global $uop_hist_84 (mut i64) (i64.const 0))
+  (global $uop_hist_85 (mut i64) (i64.const 0))
+  (global $uop_hist_86 (mut i64) (i64.const 0))
+  (global $uop_hist_87 (mut i64) (i64.const 0))
+  (global $uop_hist_88 (mut i64) (i64.const 0))
+  (global $uop_hist_89 (mut i64) (i64.const 0))
+  (global $uop_hist_90 (mut i64) (i64.const 0))
+  (global $uop_hist_91 (mut i64) (i64.const 0))
+  (global $uop_hist_92 (mut i64) (i64.const 0))
+  (global $uop_hist_93 (mut i64) (i64.const 0))
+  (global $uop_hist_94 (mut i64) (i64.const 0))
+  (global $uop_hist_95 (mut i64) (i64.const 0))
+  (global $uop_hist_96 (mut i64) (i64.const 0))
+  (global $uop_hist_97 (mut i64) (i64.const 0))
+  (global $uop_hist_98 (mut i64) (i64.const 0))
+  (global $uop_hist_99 (mut i64) (i64.const 0))
+  (global $uop_hist_100 (mut i64) (i64.const 0))
+  (global $uop_hist_101 (mut i64) (i64.const 0))
+  (global $uop_hist_102 (mut i64) (i64.const 0))
+  (global $uop_hist_103 (mut i64) (i64.const 0))
+  (global $uop_hist_104 (mut i64) (i64.const 0))
+  (global $uop_hist_105 (mut i64) (i64.const 0))
+  (global $uop_hist_106 (mut i64) (i64.const 0))
+  (global $uop_hist_107 (mut i64) (i64.const 0))
+  (global $uop_hist_108 (mut i64) (i64.const 0))
+  (global $uop_hist_109 (mut i64) (i64.const 0))
+  (global $uop_hist_110 (mut i64) (i64.const 0))
+  (global $uop_hist_111 (mut i64) (i64.const 0))
+  (global $uop_hist_112 (mut i64) (i64.const 0))
+  (global $uop_hist_113 (mut i64) (i64.const 0))
+  (global $uop_hist_114 (mut i64) (i64.const 0))
+  (global $uop_hist_115 (mut i64) (i64.const 0))
+  (global $uop_hist_116 (mut i64) (i64.const 0))
+  (global $uop_hist_117 (mut i64) (i64.const 0))
+  (global $uop_hist_118 (mut i64) (i64.const 0))
+  (global $uop_hist_119 (mut i64) (i64.const 0))
+  (global $uop_hist_120 (mut i64) (i64.const 0))
+  (global $uop_hist_121 (mut i64) (i64.const 0))
+  (global $uop_hist_122 (mut i64) (i64.const 0))
+  (global $uop_hist_123 (mut i64) (i64.const 0))
+  (global $uop_hist_124 (mut i64) (i64.const 0))
+  (global $uop_hist_125 (mut i64) (i64.const 0))
+  (global $uop_hist_126 (mut i64) (i64.const 0))
+  (global $uop_hist_127 (mut i64) (i64.const 0))
+  (global $uop_hist_128 (mut i64) (i64.const 0))
+  (global $uop_hist_129 (mut i64) (i64.const 0))
+  (global $uop_hist_130 (mut i64) (i64.const 0))
+  (global $uop_hist_131 (mut i64) (i64.const 0))
+  (global $uop_hist_132 (mut i64) (i64.const 0))
+  (global $uop_hist_133 (mut i64) (i64.const 0))
+  (global $uop_hist_134 (mut i64) (i64.const 0))
+  (global $uop_hist_135 (mut i64) (i64.const 0))
+  (global $uop_hist_136 (mut i64) (i64.const 0))
+  (global $uop_hist_137 (mut i64) (i64.const 0))
+  (global $uop_hist_138 (mut i64) (i64.const 0))
+  (global $uop_hist_139 (mut i64) (i64.const 0))
+  (global $uop_hist_140 (mut i64) (i64.const 0))
+  (global $uop_hist_141 (mut i64) (i64.const 0))
+  (global $uop_hist_142 (mut i64) (i64.const 0))
+  (global $uop_hist_143 (mut i64) (i64.const 0))
+  (global $uop_hist_144 (mut i64) (i64.const 0))
+  (global $uop_hist_145 (mut i64) (i64.const 0))
+  (global $uop_hist_146 (mut i64) (i64.const 0))
+  (global $uop_hist_147 (mut i64) (i64.const 0))
+  (global $uop_hist_148 (mut i64) (i64.const 0))
+  (global $uop_hist_149 (mut i64) (i64.const 0))
+  (global $uop_hist_150 (mut i64) (i64.const 0))
+  (global $uop_hist_151 (mut i64) (i64.const 0))
+  ;; Saturation at the first non-JSON-safe integer is explicit overflow.
+  (func $uop_hist_inc (param $v i64) (result i64)
+    (if (result i64) (i64.lt_u (local.get $v) (i64.const 0x20000000000000))
+      (then (i64.add (local.get $v) (i64.const 1))) (else (local.get $v))))
+  ;; Keep budget charges bounded too: even an enormous window cannot wrap
+  ;; the independent i64 charge counter back into a plausible i32 delta.
+  (func $uop_hist_charge (param $spent i32)
+    (local $sum i64)
+    (local.set $sum (i64.add (global.get $uop_hist_blocks)
+      (i64.extend_i32_u (local.get $spent))))
+    (global.set $uop_hist_blocks
+      (if (result i64) (i32.or (i32.lt_s (local.get $spent) (i32.const 0))
+                              (i64.gt_u (local.get $sum) (i64.const 0x20000000000000)))
+        (then (i64.const 0x20000000000000)) (else (local.get $sum)))))
+  (func (export "set_uop_hist_enabled") (param $on i32)
+    (global.set $uop_hist_on (i32.ne (local.get $on) (i32.const 0))))
+  (func (export "reset_uop_hist")
+    (global.set $uop_hist_total (i64.const 0))
+    (global.set $uop_hist_blocks (i64.const 0))
+    (global.set $uop_hist_enters (i64.const 0))
+    (global.set $uop_hist_0 (i64.const 0))
+    (global.set $uop_hist_1 (i64.const 0))
+    (global.set $uop_hist_2 (i64.const 0))
+    (global.set $uop_hist_3 (i64.const 0))
+    (global.set $uop_hist_4 (i64.const 0))
+    (global.set $uop_hist_5 (i64.const 0))
+    (global.set $uop_hist_6 (i64.const 0))
+    (global.set $uop_hist_7 (i64.const 0))
+    (global.set $uop_hist_8 (i64.const 0))
+    (global.set $uop_hist_9 (i64.const 0))
+    (global.set $uop_hist_10 (i64.const 0))
+    (global.set $uop_hist_11 (i64.const 0))
+    (global.set $uop_hist_12 (i64.const 0))
+    (global.set $uop_hist_13 (i64.const 0))
+    (global.set $uop_hist_14 (i64.const 0))
+    (global.set $uop_hist_15 (i64.const 0))
+    (global.set $uop_hist_16 (i64.const 0))
+    (global.set $uop_hist_17 (i64.const 0))
+    (global.set $uop_hist_18 (i64.const 0))
+    (global.set $uop_hist_19 (i64.const 0))
+    (global.set $uop_hist_20 (i64.const 0))
+    (global.set $uop_hist_21 (i64.const 0))
+    (global.set $uop_hist_22 (i64.const 0))
+    (global.set $uop_hist_23 (i64.const 0))
+    (global.set $uop_hist_24 (i64.const 0))
+    (global.set $uop_hist_25 (i64.const 0))
+    (global.set $uop_hist_26 (i64.const 0))
+    (global.set $uop_hist_27 (i64.const 0))
+    (global.set $uop_hist_28 (i64.const 0))
+    (global.set $uop_hist_29 (i64.const 0))
+    (global.set $uop_hist_30 (i64.const 0))
+    (global.set $uop_hist_31 (i64.const 0))
+    (global.set $uop_hist_32 (i64.const 0))
+    (global.set $uop_hist_33 (i64.const 0))
+    (global.set $uop_hist_34 (i64.const 0))
+    (global.set $uop_hist_35 (i64.const 0))
+    (global.set $uop_hist_36 (i64.const 0))
+    (global.set $uop_hist_37 (i64.const 0))
+    (global.set $uop_hist_38 (i64.const 0))
+    (global.set $uop_hist_39 (i64.const 0))
+    (global.set $uop_hist_40 (i64.const 0))
+    (global.set $uop_hist_41 (i64.const 0))
+    (global.set $uop_hist_42 (i64.const 0))
+    (global.set $uop_hist_43 (i64.const 0))
+    (global.set $uop_hist_44 (i64.const 0))
+    (global.set $uop_hist_45 (i64.const 0))
+    (global.set $uop_hist_46 (i64.const 0))
+    (global.set $uop_hist_47 (i64.const 0))
+    (global.set $uop_hist_48 (i64.const 0))
+    (global.set $uop_hist_49 (i64.const 0))
+    (global.set $uop_hist_50 (i64.const 0))
+    (global.set $uop_hist_51 (i64.const 0))
+    (global.set $uop_hist_52 (i64.const 0))
+    (global.set $uop_hist_53 (i64.const 0))
+    (global.set $uop_hist_54 (i64.const 0))
+    (global.set $uop_hist_55 (i64.const 0))
+    (global.set $uop_hist_56 (i64.const 0))
+    (global.set $uop_hist_57 (i64.const 0))
+    (global.set $uop_hist_58 (i64.const 0))
+    (global.set $uop_hist_59 (i64.const 0))
+    (global.set $uop_hist_60 (i64.const 0))
+    (global.set $uop_hist_61 (i64.const 0))
+    (global.set $uop_hist_62 (i64.const 0))
+    (global.set $uop_hist_63 (i64.const 0))
+    (global.set $uop_hist_64 (i64.const 0))
+    (global.set $uop_hist_65 (i64.const 0))
+    (global.set $uop_hist_66 (i64.const 0))
+    (global.set $uop_hist_67 (i64.const 0))
+    (global.set $uop_hist_68 (i64.const 0))
+    (global.set $uop_hist_69 (i64.const 0))
+    (global.set $uop_hist_70 (i64.const 0))
+    (global.set $uop_hist_71 (i64.const 0))
+    (global.set $uop_hist_72 (i64.const 0))
+    (global.set $uop_hist_73 (i64.const 0))
+    (global.set $uop_hist_74 (i64.const 0))
+    (global.set $uop_hist_75 (i64.const 0))
+    (global.set $uop_hist_76 (i64.const 0))
+    (global.set $uop_hist_77 (i64.const 0))
+    (global.set $uop_hist_78 (i64.const 0))
+    (global.set $uop_hist_79 (i64.const 0))
+    (global.set $uop_hist_80 (i64.const 0))
+    (global.set $uop_hist_81 (i64.const 0))
+    (global.set $uop_hist_82 (i64.const 0))
+    (global.set $uop_hist_83 (i64.const 0))
+    (global.set $uop_hist_84 (i64.const 0))
+    (global.set $uop_hist_85 (i64.const 0))
+    (global.set $uop_hist_86 (i64.const 0))
+    (global.set $uop_hist_87 (i64.const 0))
+    (global.set $uop_hist_88 (i64.const 0))
+    (global.set $uop_hist_89 (i64.const 0))
+    (global.set $uop_hist_90 (i64.const 0))
+    (global.set $uop_hist_91 (i64.const 0))
+    (global.set $uop_hist_92 (i64.const 0))
+    (global.set $uop_hist_93 (i64.const 0))
+    (global.set $uop_hist_94 (i64.const 0))
+    (global.set $uop_hist_95 (i64.const 0))
+    (global.set $uop_hist_96 (i64.const 0))
+    (global.set $uop_hist_97 (i64.const 0))
+    (global.set $uop_hist_98 (i64.const 0))
+    (global.set $uop_hist_99 (i64.const 0))
+    (global.set $uop_hist_100 (i64.const 0))
+    (global.set $uop_hist_101 (i64.const 0))
+    (global.set $uop_hist_102 (i64.const 0))
+    (global.set $uop_hist_103 (i64.const 0))
+    (global.set $uop_hist_104 (i64.const 0))
+    (global.set $uop_hist_105 (i64.const 0))
+    (global.set $uop_hist_106 (i64.const 0))
+    (global.set $uop_hist_107 (i64.const 0))
+    (global.set $uop_hist_108 (i64.const 0))
+    (global.set $uop_hist_109 (i64.const 0))
+    (global.set $uop_hist_110 (i64.const 0))
+    (global.set $uop_hist_111 (i64.const 0))
+    (global.set $uop_hist_112 (i64.const 0))
+    (global.set $uop_hist_113 (i64.const 0))
+    (global.set $uop_hist_114 (i64.const 0))
+    (global.set $uop_hist_115 (i64.const 0))
+    (global.set $uop_hist_116 (i64.const 0))
+    (global.set $uop_hist_117 (i64.const 0))
+    (global.set $uop_hist_118 (i64.const 0))
+    (global.set $uop_hist_119 (i64.const 0))
+    (global.set $uop_hist_120 (i64.const 0))
+    (global.set $uop_hist_121 (i64.const 0))
+    (global.set $uop_hist_122 (i64.const 0))
+    (global.set $uop_hist_123 (i64.const 0))
+    (global.set $uop_hist_124 (i64.const 0))
+    (global.set $uop_hist_125 (i64.const 0))
+    (global.set $uop_hist_126 (i64.const 0))
+    (global.set $uop_hist_127 (i64.const 0))
+    (global.set $uop_hist_128 (i64.const 0))
+    (global.set $uop_hist_129 (i64.const 0))
+    (global.set $uop_hist_130 (i64.const 0))
+    (global.set $uop_hist_131 (i64.const 0))
+    (global.set $uop_hist_132 (i64.const 0))
+    (global.set $uop_hist_133 (i64.const 0))
+    (global.set $uop_hist_134 (i64.const 0))
+    (global.set $uop_hist_135 (i64.const 0))
+    (global.set $uop_hist_136 (i64.const 0))
+    (global.set $uop_hist_137 (i64.const 0))
+    (global.set $uop_hist_138 (i64.const 0))
+    (global.set $uop_hist_139 (i64.const 0))
+    (global.set $uop_hist_140 (i64.const 0))
+    (global.set $uop_hist_141 (i64.const 0))
+    (global.set $uop_hist_142 (i64.const 0))
+    (global.set $uop_hist_143 (i64.const 0))
+    (global.set $uop_hist_144 (i64.const 0))
+    (global.set $uop_hist_145 (i64.const 0))
+    (global.set $uop_hist_146 (i64.const 0))
+    (global.set $uop_hist_147 (i64.const 0))
+    (global.set $uop_hist_148 (i64.const 0))
+    (global.set $uop_hist_149 (i64.const 0))
+    (global.set $uop_hist_150 (i64.const 0))
+    (global.set $uop_hist_151 (i64.const 0))
+  )
+  (func $uop_hist_note (param $op i32)
+    (global.set $uop_hist_total (call $uop_hist_inc (global.get $uop_hist_total)))
+    (block $h151
+    (block $h150
+    (block $h149
+    (block $h148
+    (block $h147
+    (block $h146
+    (block $h145
+    (block $h144
+    (block $h143
+    (block $h142
+    (block $h141
+    (block $h140
+    (block $h139
+    (block $h138
+    (block $h137
+    (block $h136
+    (block $h135
+    (block $h134
+    (block $h133
+    (block $h132
+    (block $h131
+    (block $h130
+    (block $h129
+    (block $h128
+    (block $h127
+    (block $h126
+    (block $h125
+    (block $h124
+    (block $h123
+    (block $h122
+    (block $h121
+    (block $h120
+    (block $h119
+    (block $h118
+    (block $h117
+    (block $h116
+    (block $h115
+    (block $h114
+    (block $h113
+    (block $h112
+    (block $h111
+    (block $h110
+    (block $h109
+    (block $h108
+    (block $h107
+    (block $h106
+    (block $h105
+    (block $h104
+    (block $h103
+    (block $h102
+    (block $h101
+    (block $h100
+    (block $h99
+    (block $h98
+    (block $h97
+    (block $h96
+    (block $h95
+    (block $h94
+    (block $h93
+    (block $h92
+    (block $h91
+    (block $h90
+    (block $h89
+    (block $h88
+    (block $h87
+    (block $h86
+    (block $h85
+    (block $h84
+    (block $h83
+    (block $h82
+    (block $h81
+    (block $h80
+    (block $h79
+    (block $h78
+    (block $h77
+    (block $h76
+    (block $h75
+    (block $h74
+    (block $h73
+    (block $h72
+    (block $h71
+    (block $h70
+    (block $h69
+    (block $h68
+    (block $h67
+    (block $h66
+    (block $h65
+    (block $h64
+    (block $h63
+    (block $h62
+    (block $h61
+    (block $h60
+    (block $h59
+    (block $h58
+    (block $h57
+    (block $h56
+    (block $h55
+    (block $h54
+    (block $h53
+    (block $h52
+    (block $h51
+    (block $h50
+    (block $h49
+    (block $h48
+    (block $h47
+    (block $h46
+    (block $h45
+    (block $h44
+    (block $h43
+    (block $h42
+    (block $h41
+    (block $h40
+    (block $h39
+    (block $h38
+    (block $h37
+    (block $h36
+    (block $h35
+    (block $h34
+    (block $h33
+    (block $h32
+    (block $h31
+    (block $h30
+    (block $h29
+    (block $h28
+    (block $h27
+    (block $h26
+    (block $h25
+    (block $h24
+    (block $h23
+    (block $h22
+    (block $h21
+    (block $h20
+    (block $h19
+    (block $h18
+    (block $h17
+    (block $h16
+    (block $h15
+    (block $h14
+    (block $h13
+    (block $h12
+    (block $h11
+    (block $h10
+    (block $h9
+    (block $h8
+    (block $h7
+    (block $h6
+    (block $h5
+    (block $h4
+    (block $h3
+    (block $h2
+    (block $h1
+    (block $h0
+      (br_table $h0 $h1 $h2 $h3 $h4 $h5 $h6 $h7 $h8 $h9 $h10 $h11 $h12 $h13 $h14 $h15 $h16 $h17 $h18 $h19 $h20 $h21 $h22 $h23 $h24 $h25 $h26 $h27 $h28 $h29 $h30 $h31 $h32 $h33 $h34 $h35 $h36 $h37 $h38 $h39 $h40 $h41 $h42 $h43 $h44 $h45 $h46 $h47 $h48 $h49 $h50 $h51 $h52 $h53 $h54 $h55 $h56 $h57 $h58 $h59 $h60 $h61 $h62 $h63 $h64 $h65 $h66 $h67 $h68 $h69 $h70 $h71 $h72 $h73 $h74 $h75 $h76 $h77 $h78 $h79 $h80 $h81 $h82 $h83 $h84 $h85 $h86 $h87 $h88 $h89 $h90 $h91 $h92 $h93 $h94 $h95 $h96 $h97 $h98 $h99 $h100 $h101 $h102 $h103 $h104 $h105 $h106 $h107 $h108 $h109 $h110 $h111 $h112 $h113 $h114 $h115 $h116 $h117 $h118 $h119 $h120 $h121 $h122 $h123 $h124 $h125 $h126 $h127 $h128 $h129 $h130 $h131 $h132 $h133 $h134 $h135 $h136 $h137 $h138 $h139 $h140 $h141 $h142 $h143 $h144 $h145 $h146 $h147 $h148 $h149 $h150 $h151 $h151 (local.get $op))
+    ) (global.set $uop_hist_0 (call $uop_hist_inc (global.get $uop_hist_0))) (return)
+    ) (global.set $uop_hist_1 (call $uop_hist_inc (global.get $uop_hist_1))) (return)
+    ) (global.set $uop_hist_2 (call $uop_hist_inc (global.get $uop_hist_2))) (return)
+    ) (global.set $uop_hist_3 (call $uop_hist_inc (global.get $uop_hist_3))) (return)
+    ) (global.set $uop_hist_4 (call $uop_hist_inc (global.get $uop_hist_4))) (return)
+    ) (global.set $uop_hist_5 (call $uop_hist_inc (global.get $uop_hist_5))) (return)
+    ) (global.set $uop_hist_6 (call $uop_hist_inc (global.get $uop_hist_6))) (return)
+    ) (global.set $uop_hist_7 (call $uop_hist_inc (global.get $uop_hist_7))) (return)
+    ) (global.set $uop_hist_8 (call $uop_hist_inc (global.get $uop_hist_8))) (return)
+    ) (global.set $uop_hist_9 (call $uop_hist_inc (global.get $uop_hist_9))) (return)
+    ) (global.set $uop_hist_10 (call $uop_hist_inc (global.get $uop_hist_10))) (return)
+    ) (global.set $uop_hist_11 (call $uop_hist_inc (global.get $uop_hist_11))) (return)
+    ) (global.set $uop_hist_12 (call $uop_hist_inc (global.get $uop_hist_12))) (return)
+    ) (global.set $uop_hist_13 (call $uop_hist_inc (global.get $uop_hist_13))) (return)
+    ) (global.set $uop_hist_14 (call $uop_hist_inc (global.get $uop_hist_14))) (return)
+    ) (global.set $uop_hist_15 (call $uop_hist_inc (global.get $uop_hist_15))) (return)
+    ) (global.set $uop_hist_16 (call $uop_hist_inc (global.get $uop_hist_16))) (return)
+    ) (global.set $uop_hist_17 (call $uop_hist_inc (global.get $uop_hist_17))) (return)
+    ) (global.set $uop_hist_18 (call $uop_hist_inc (global.get $uop_hist_18))) (return)
+    ) (global.set $uop_hist_19 (call $uop_hist_inc (global.get $uop_hist_19))) (return)
+    ) (global.set $uop_hist_20 (call $uop_hist_inc (global.get $uop_hist_20))) (return)
+    ) (global.set $uop_hist_21 (call $uop_hist_inc (global.get $uop_hist_21))) (return)
+    ) (global.set $uop_hist_22 (call $uop_hist_inc (global.get $uop_hist_22))) (return)
+    ) (global.set $uop_hist_23 (call $uop_hist_inc (global.get $uop_hist_23))) (return)
+    ) (global.set $uop_hist_24 (call $uop_hist_inc (global.get $uop_hist_24))) (return)
+    ) (global.set $uop_hist_25 (call $uop_hist_inc (global.get $uop_hist_25))) (return)
+    ) (global.set $uop_hist_26 (call $uop_hist_inc (global.get $uop_hist_26))) (return)
+    ) (global.set $uop_hist_27 (call $uop_hist_inc (global.get $uop_hist_27))) (return)
+    ) (global.set $uop_hist_28 (call $uop_hist_inc (global.get $uop_hist_28))) (return)
+    ) (global.set $uop_hist_29 (call $uop_hist_inc (global.get $uop_hist_29))) (return)
+    ) (global.set $uop_hist_30 (call $uop_hist_inc (global.get $uop_hist_30))) (return)
+    ) (global.set $uop_hist_31 (call $uop_hist_inc (global.get $uop_hist_31))) (return)
+    ) (global.set $uop_hist_32 (call $uop_hist_inc (global.get $uop_hist_32))) (return)
+    ) (global.set $uop_hist_33 (call $uop_hist_inc (global.get $uop_hist_33))) (return)
+    ) (global.set $uop_hist_34 (call $uop_hist_inc (global.get $uop_hist_34))) (return)
+    ) (global.set $uop_hist_35 (call $uop_hist_inc (global.get $uop_hist_35))) (return)
+    ) (global.set $uop_hist_36 (call $uop_hist_inc (global.get $uop_hist_36))) (return)
+    ) (global.set $uop_hist_37 (call $uop_hist_inc (global.get $uop_hist_37))) (return)
+    ) (global.set $uop_hist_38 (call $uop_hist_inc (global.get $uop_hist_38))) (return)
+    ) (global.set $uop_hist_39 (call $uop_hist_inc (global.get $uop_hist_39))) (return)
+    ) (global.set $uop_hist_40 (call $uop_hist_inc (global.get $uop_hist_40))) (return)
+    ) (global.set $uop_hist_41 (call $uop_hist_inc (global.get $uop_hist_41))) (return)
+    ) (global.set $uop_hist_42 (call $uop_hist_inc (global.get $uop_hist_42))) (return)
+    ) (global.set $uop_hist_43 (call $uop_hist_inc (global.get $uop_hist_43))) (return)
+    ) (global.set $uop_hist_44 (call $uop_hist_inc (global.get $uop_hist_44))) (return)
+    ) (global.set $uop_hist_45 (call $uop_hist_inc (global.get $uop_hist_45))) (return)
+    ) (global.set $uop_hist_46 (call $uop_hist_inc (global.get $uop_hist_46))) (return)
+    ) (global.set $uop_hist_47 (call $uop_hist_inc (global.get $uop_hist_47))) (return)
+    ) (global.set $uop_hist_48 (call $uop_hist_inc (global.get $uop_hist_48))) (return)
+    ) (global.set $uop_hist_49 (call $uop_hist_inc (global.get $uop_hist_49))) (return)
+    ) (global.set $uop_hist_50 (call $uop_hist_inc (global.get $uop_hist_50))) (return)
+    ) (global.set $uop_hist_51 (call $uop_hist_inc (global.get $uop_hist_51))) (return)
+    ) (global.set $uop_hist_52 (call $uop_hist_inc (global.get $uop_hist_52))) (return)
+    ) (global.set $uop_hist_53 (call $uop_hist_inc (global.get $uop_hist_53))) (return)
+    ) (global.set $uop_hist_54 (call $uop_hist_inc (global.get $uop_hist_54))) (return)
+    ) (global.set $uop_hist_55 (call $uop_hist_inc (global.get $uop_hist_55))) (return)
+    ) (global.set $uop_hist_56 (call $uop_hist_inc (global.get $uop_hist_56))) (return)
+    ) (global.set $uop_hist_57 (call $uop_hist_inc (global.get $uop_hist_57))) (return)
+    ) (global.set $uop_hist_58 (call $uop_hist_inc (global.get $uop_hist_58))) (return)
+    ) (global.set $uop_hist_59 (call $uop_hist_inc (global.get $uop_hist_59))) (return)
+    ) (global.set $uop_hist_60 (call $uop_hist_inc (global.get $uop_hist_60))) (return)
+    ) (global.set $uop_hist_61 (call $uop_hist_inc (global.get $uop_hist_61))) (return)
+    ) (global.set $uop_hist_62 (call $uop_hist_inc (global.get $uop_hist_62))) (return)
+    ) (global.set $uop_hist_63 (call $uop_hist_inc (global.get $uop_hist_63))) (return)
+    ) (global.set $uop_hist_64 (call $uop_hist_inc (global.get $uop_hist_64))) (return)
+    ) (global.set $uop_hist_65 (call $uop_hist_inc (global.get $uop_hist_65))) (return)
+    ) (global.set $uop_hist_66 (call $uop_hist_inc (global.get $uop_hist_66))) (return)
+    ) (global.set $uop_hist_67 (call $uop_hist_inc (global.get $uop_hist_67))) (return)
+    ) (global.set $uop_hist_68 (call $uop_hist_inc (global.get $uop_hist_68))) (return)
+    ) (global.set $uop_hist_69 (call $uop_hist_inc (global.get $uop_hist_69))) (return)
+    ) (global.set $uop_hist_70 (call $uop_hist_inc (global.get $uop_hist_70))) (return)
+    ) (global.set $uop_hist_71 (call $uop_hist_inc (global.get $uop_hist_71))) (return)
+    ) (global.set $uop_hist_72 (call $uop_hist_inc (global.get $uop_hist_72))) (return)
+    ) (global.set $uop_hist_73 (call $uop_hist_inc (global.get $uop_hist_73))) (return)
+    ) (global.set $uop_hist_74 (call $uop_hist_inc (global.get $uop_hist_74))) (return)
+    ) (global.set $uop_hist_75 (call $uop_hist_inc (global.get $uop_hist_75))) (return)
+    ) (global.set $uop_hist_76 (call $uop_hist_inc (global.get $uop_hist_76))) (return)
+    ) (global.set $uop_hist_77 (call $uop_hist_inc (global.get $uop_hist_77))) (return)
+    ) (global.set $uop_hist_78 (call $uop_hist_inc (global.get $uop_hist_78))) (return)
+    ) (global.set $uop_hist_79 (call $uop_hist_inc (global.get $uop_hist_79))) (return)
+    ) (global.set $uop_hist_80 (call $uop_hist_inc (global.get $uop_hist_80))) (return)
+    ) (global.set $uop_hist_81 (call $uop_hist_inc (global.get $uop_hist_81))) (return)
+    ) (global.set $uop_hist_82 (call $uop_hist_inc (global.get $uop_hist_82))) (return)
+    ) (global.set $uop_hist_83 (call $uop_hist_inc (global.get $uop_hist_83))) (return)
+    ) (global.set $uop_hist_84 (call $uop_hist_inc (global.get $uop_hist_84))) (return)
+    ) (global.set $uop_hist_85 (call $uop_hist_inc (global.get $uop_hist_85))) (return)
+    ) (global.set $uop_hist_86 (call $uop_hist_inc (global.get $uop_hist_86))) (return)
+    ) (global.set $uop_hist_87 (call $uop_hist_inc (global.get $uop_hist_87))) (return)
+    ) (global.set $uop_hist_88 (call $uop_hist_inc (global.get $uop_hist_88))) (return)
+    ) (global.set $uop_hist_89 (call $uop_hist_inc (global.get $uop_hist_89))) (return)
+    ) (global.set $uop_hist_90 (call $uop_hist_inc (global.get $uop_hist_90))) (return)
+    ) (global.set $uop_hist_91 (call $uop_hist_inc (global.get $uop_hist_91))) (return)
+    ) (global.set $uop_hist_92 (call $uop_hist_inc (global.get $uop_hist_92))) (return)
+    ) (global.set $uop_hist_93 (call $uop_hist_inc (global.get $uop_hist_93))) (return)
+    ) (global.set $uop_hist_94 (call $uop_hist_inc (global.get $uop_hist_94))) (return)
+    ) (global.set $uop_hist_95 (call $uop_hist_inc (global.get $uop_hist_95))) (return)
+    ) (global.set $uop_hist_96 (call $uop_hist_inc (global.get $uop_hist_96))) (return)
+    ) (global.set $uop_hist_97 (call $uop_hist_inc (global.get $uop_hist_97))) (return)
+    ) (global.set $uop_hist_98 (call $uop_hist_inc (global.get $uop_hist_98))) (return)
+    ) (global.set $uop_hist_99 (call $uop_hist_inc (global.get $uop_hist_99))) (return)
+    ) (global.set $uop_hist_100 (call $uop_hist_inc (global.get $uop_hist_100))) (return)
+    ) (global.set $uop_hist_101 (call $uop_hist_inc (global.get $uop_hist_101))) (return)
+    ) (global.set $uop_hist_102 (call $uop_hist_inc (global.get $uop_hist_102))) (return)
+    ) (global.set $uop_hist_103 (call $uop_hist_inc (global.get $uop_hist_103))) (return)
+    ) (global.set $uop_hist_104 (call $uop_hist_inc (global.get $uop_hist_104))) (return)
+    ) (global.set $uop_hist_105 (call $uop_hist_inc (global.get $uop_hist_105))) (return)
+    ) (global.set $uop_hist_106 (call $uop_hist_inc (global.get $uop_hist_106))) (return)
+    ) (global.set $uop_hist_107 (call $uop_hist_inc (global.get $uop_hist_107))) (return)
+    ) (global.set $uop_hist_108 (call $uop_hist_inc (global.get $uop_hist_108))) (return)
+    ) (global.set $uop_hist_109 (call $uop_hist_inc (global.get $uop_hist_109))) (return)
+    ) (global.set $uop_hist_110 (call $uop_hist_inc (global.get $uop_hist_110))) (return)
+    ) (global.set $uop_hist_111 (call $uop_hist_inc (global.get $uop_hist_111))) (return)
+    ) (global.set $uop_hist_112 (call $uop_hist_inc (global.get $uop_hist_112))) (return)
+    ) (global.set $uop_hist_113 (call $uop_hist_inc (global.get $uop_hist_113))) (return)
+    ) (global.set $uop_hist_114 (call $uop_hist_inc (global.get $uop_hist_114))) (return)
+    ) (global.set $uop_hist_115 (call $uop_hist_inc (global.get $uop_hist_115))) (return)
+    ) (global.set $uop_hist_116 (call $uop_hist_inc (global.get $uop_hist_116))) (return)
+    ) (global.set $uop_hist_117 (call $uop_hist_inc (global.get $uop_hist_117))) (return)
+    ) (global.set $uop_hist_118 (call $uop_hist_inc (global.get $uop_hist_118))) (return)
+    ) (global.set $uop_hist_119 (call $uop_hist_inc (global.get $uop_hist_119))) (return)
+    ) (global.set $uop_hist_120 (call $uop_hist_inc (global.get $uop_hist_120))) (return)
+    ) (global.set $uop_hist_121 (call $uop_hist_inc (global.get $uop_hist_121))) (return)
+    ) (global.set $uop_hist_122 (call $uop_hist_inc (global.get $uop_hist_122))) (return)
+    ) (global.set $uop_hist_123 (call $uop_hist_inc (global.get $uop_hist_123))) (return)
+    ) (global.set $uop_hist_124 (call $uop_hist_inc (global.get $uop_hist_124))) (return)
+    ) (global.set $uop_hist_125 (call $uop_hist_inc (global.get $uop_hist_125))) (return)
+    ) (global.set $uop_hist_126 (call $uop_hist_inc (global.get $uop_hist_126))) (return)
+    ) (global.set $uop_hist_127 (call $uop_hist_inc (global.get $uop_hist_127))) (return)
+    ) (global.set $uop_hist_128 (call $uop_hist_inc (global.get $uop_hist_128))) (return)
+    ) (global.set $uop_hist_129 (call $uop_hist_inc (global.get $uop_hist_129))) (return)
+    ) (global.set $uop_hist_130 (call $uop_hist_inc (global.get $uop_hist_130))) (return)
+    ) (global.set $uop_hist_131 (call $uop_hist_inc (global.get $uop_hist_131))) (return)
+    ) (global.set $uop_hist_132 (call $uop_hist_inc (global.get $uop_hist_132))) (return)
+    ) (global.set $uop_hist_133 (call $uop_hist_inc (global.get $uop_hist_133))) (return)
+    ) (global.set $uop_hist_134 (call $uop_hist_inc (global.get $uop_hist_134))) (return)
+    ) (global.set $uop_hist_135 (call $uop_hist_inc (global.get $uop_hist_135))) (return)
+    ) (global.set $uop_hist_136 (call $uop_hist_inc (global.get $uop_hist_136))) (return)
+    ) (global.set $uop_hist_137 (call $uop_hist_inc (global.get $uop_hist_137))) (return)
+    ) (global.set $uop_hist_138 (call $uop_hist_inc (global.get $uop_hist_138))) (return)
+    ) (global.set $uop_hist_139 (call $uop_hist_inc (global.get $uop_hist_139))) (return)
+    ) (global.set $uop_hist_140 (call $uop_hist_inc (global.get $uop_hist_140))) (return)
+    ) (global.set $uop_hist_141 (call $uop_hist_inc (global.get $uop_hist_141))) (return)
+    ) (global.set $uop_hist_142 (call $uop_hist_inc (global.get $uop_hist_142))) (return)
+    ) (global.set $uop_hist_143 (call $uop_hist_inc (global.get $uop_hist_143))) (return)
+    ) (global.set $uop_hist_144 (call $uop_hist_inc (global.get $uop_hist_144))) (return)
+    ) (global.set $uop_hist_145 (call $uop_hist_inc (global.get $uop_hist_145))) (return)
+    ) (global.set $uop_hist_146 (call $uop_hist_inc (global.get $uop_hist_146))) (return)
+    ) (global.set $uop_hist_147 (call $uop_hist_inc (global.get $uop_hist_147))) (return)
+    ) (global.set $uop_hist_148 (call $uop_hist_inc (global.get $uop_hist_148))) (return)
+    ) (global.set $uop_hist_149 (call $uop_hist_inc (global.get $uop_hist_149))) (return)
+    ) (global.set $uop_hist_150 (call $uop_hist_inc (global.get $uop_hist_150))) (return)
+    ) (global.set $uop_hist_151 (call $uop_hist_inc (global.get $uop_hist_151))) (return)
+  )
+  (func (export "uop_hist_count") (param $op i32) (result i64)
+    (block $h151
+    (block $h150
+    (block $h149
+    (block $h148
+    (block $h147
+    (block $h146
+    (block $h145
+    (block $h144
+    (block $h143
+    (block $h142
+    (block $h141
+    (block $h140
+    (block $h139
+    (block $h138
+    (block $h137
+    (block $h136
+    (block $h135
+    (block $h134
+    (block $h133
+    (block $h132
+    (block $h131
+    (block $h130
+    (block $h129
+    (block $h128
+    (block $h127
+    (block $h126
+    (block $h125
+    (block $h124
+    (block $h123
+    (block $h122
+    (block $h121
+    (block $h120
+    (block $h119
+    (block $h118
+    (block $h117
+    (block $h116
+    (block $h115
+    (block $h114
+    (block $h113
+    (block $h112
+    (block $h111
+    (block $h110
+    (block $h109
+    (block $h108
+    (block $h107
+    (block $h106
+    (block $h105
+    (block $h104
+    (block $h103
+    (block $h102
+    (block $h101
+    (block $h100
+    (block $h99
+    (block $h98
+    (block $h97
+    (block $h96
+    (block $h95
+    (block $h94
+    (block $h93
+    (block $h92
+    (block $h91
+    (block $h90
+    (block $h89
+    (block $h88
+    (block $h87
+    (block $h86
+    (block $h85
+    (block $h84
+    (block $h83
+    (block $h82
+    (block $h81
+    (block $h80
+    (block $h79
+    (block $h78
+    (block $h77
+    (block $h76
+    (block $h75
+    (block $h74
+    (block $h73
+    (block $h72
+    (block $h71
+    (block $h70
+    (block $h69
+    (block $h68
+    (block $h67
+    (block $h66
+    (block $h65
+    (block $h64
+    (block $h63
+    (block $h62
+    (block $h61
+    (block $h60
+    (block $h59
+    (block $h58
+    (block $h57
+    (block $h56
+    (block $h55
+    (block $h54
+    (block $h53
+    (block $h52
+    (block $h51
+    (block $h50
+    (block $h49
+    (block $h48
+    (block $h47
+    (block $h46
+    (block $h45
+    (block $h44
+    (block $h43
+    (block $h42
+    (block $h41
+    (block $h40
+    (block $h39
+    (block $h38
+    (block $h37
+    (block $h36
+    (block $h35
+    (block $h34
+    (block $h33
+    (block $h32
+    (block $h31
+    (block $h30
+    (block $h29
+    (block $h28
+    (block $h27
+    (block $h26
+    (block $h25
+    (block $h24
+    (block $h23
+    (block $h22
+    (block $h21
+    (block $h20
+    (block $h19
+    (block $h18
+    (block $h17
+    (block $h16
+    (block $h15
+    (block $h14
+    (block $h13
+    (block $h12
+    (block $h11
+    (block $h10
+    (block $h9
+    (block $h8
+    (block $h7
+    (block $h6
+    (block $h5
+    (block $h4
+    (block $h3
+    (block $h2
+    (block $h1
+    (block $h0
+      (br_table $h0 $h1 $h2 $h3 $h4 $h5 $h6 $h7 $h8 $h9 $h10 $h11 $h12 $h13 $h14 $h15 $h16 $h17 $h18 $h19 $h20 $h21 $h22 $h23 $h24 $h25 $h26 $h27 $h28 $h29 $h30 $h31 $h32 $h33 $h34 $h35 $h36 $h37 $h38 $h39 $h40 $h41 $h42 $h43 $h44 $h45 $h46 $h47 $h48 $h49 $h50 $h51 $h52 $h53 $h54 $h55 $h56 $h57 $h58 $h59 $h60 $h61 $h62 $h63 $h64 $h65 $h66 $h67 $h68 $h69 $h70 $h71 $h72 $h73 $h74 $h75 $h76 $h77 $h78 $h79 $h80 $h81 $h82 $h83 $h84 $h85 $h86 $h87 $h88 $h89 $h90 $h91 $h92 $h93 $h94 $h95 $h96 $h97 $h98 $h99 $h100 $h101 $h102 $h103 $h104 $h105 $h106 $h107 $h108 $h109 $h110 $h111 $h112 $h113 $h114 $h115 $h116 $h117 $h118 $h119 $h120 $h121 $h122 $h123 $h124 $h125 $h126 $h127 $h128 $h129 $h130 $h131 $h132 $h133 $h134 $h135 $h136 $h137 $h138 $h139 $h140 $h141 $h142 $h143 $h144 $h145 $h146 $h147 $h148 $h149 $h150 $h151 $h151 (local.get $op))
+    ) (return (global.get $uop_hist_0))
+    ) (return (global.get $uop_hist_1))
+    ) (return (global.get $uop_hist_2))
+    ) (return (global.get $uop_hist_3))
+    ) (return (global.get $uop_hist_4))
+    ) (return (global.get $uop_hist_5))
+    ) (return (global.get $uop_hist_6))
+    ) (return (global.get $uop_hist_7))
+    ) (return (global.get $uop_hist_8))
+    ) (return (global.get $uop_hist_9))
+    ) (return (global.get $uop_hist_10))
+    ) (return (global.get $uop_hist_11))
+    ) (return (global.get $uop_hist_12))
+    ) (return (global.get $uop_hist_13))
+    ) (return (global.get $uop_hist_14))
+    ) (return (global.get $uop_hist_15))
+    ) (return (global.get $uop_hist_16))
+    ) (return (global.get $uop_hist_17))
+    ) (return (global.get $uop_hist_18))
+    ) (return (global.get $uop_hist_19))
+    ) (return (global.get $uop_hist_20))
+    ) (return (global.get $uop_hist_21))
+    ) (return (global.get $uop_hist_22))
+    ) (return (global.get $uop_hist_23))
+    ) (return (global.get $uop_hist_24))
+    ) (return (global.get $uop_hist_25))
+    ) (return (global.get $uop_hist_26))
+    ) (return (global.get $uop_hist_27))
+    ) (return (global.get $uop_hist_28))
+    ) (return (global.get $uop_hist_29))
+    ) (return (global.get $uop_hist_30))
+    ) (return (global.get $uop_hist_31))
+    ) (return (global.get $uop_hist_32))
+    ) (return (global.get $uop_hist_33))
+    ) (return (global.get $uop_hist_34))
+    ) (return (global.get $uop_hist_35))
+    ) (return (global.get $uop_hist_36))
+    ) (return (global.get $uop_hist_37))
+    ) (return (global.get $uop_hist_38))
+    ) (return (global.get $uop_hist_39))
+    ) (return (global.get $uop_hist_40))
+    ) (return (global.get $uop_hist_41))
+    ) (return (global.get $uop_hist_42))
+    ) (return (global.get $uop_hist_43))
+    ) (return (global.get $uop_hist_44))
+    ) (return (global.get $uop_hist_45))
+    ) (return (global.get $uop_hist_46))
+    ) (return (global.get $uop_hist_47))
+    ) (return (global.get $uop_hist_48))
+    ) (return (global.get $uop_hist_49))
+    ) (return (global.get $uop_hist_50))
+    ) (return (global.get $uop_hist_51))
+    ) (return (global.get $uop_hist_52))
+    ) (return (global.get $uop_hist_53))
+    ) (return (global.get $uop_hist_54))
+    ) (return (global.get $uop_hist_55))
+    ) (return (global.get $uop_hist_56))
+    ) (return (global.get $uop_hist_57))
+    ) (return (global.get $uop_hist_58))
+    ) (return (global.get $uop_hist_59))
+    ) (return (global.get $uop_hist_60))
+    ) (return (global.get $uop_hist_61))
+    ) (return (global.get $uop_hist_62))
+    ) (return (global.get $uop_hist_63))
+    ) (return (global.get $uop_hist_64))
+    ) (return (global.get $uop_hist_65))
+    ) (return (global.get $uop_hist_66))
+    ) (return (global.get $uop_hist_67))
+    ) (return (global.get $uop_hist_68))
+    ) (return (global.get $uop_hist_69))
+    ) (return (global.get $uop_hist_70))
+    ) (return (global.get $uop_hist_71))
+    ) (return (global.get $uop_hist_72))
+    ) (return (global.get $uop_hist_73))
+    ) (return (global.get $uop_hist_74))
+    ) (return (global.get $uop_hist_75))
+    ) (return (global.get $uop_hist_76))
+    ) (return (global.get $uop_hist_77))
+    ) (return (global.get $uop_hist_78))
+    ) (return (global.get $uop_hist_79))
+    ) (return (global.get $uop_hist_80))
+    ) (return (global.get $uop_hist_81))
+    ) (return (global.get $uop_hist_82))
+    ) (return (global.get $uop_hist_83))
+    ) (return (global.get $uop_hist_84))
+    ) (return (global.get $uop_hist_85))
+    ) (return (global.get $uop_hist_86))
+    ) (return (global.get $uop_hist_87))
+    ) (return (global.get $uop_hist_88))
+    ) (return (global.get $uop_hist_89))
+    ) (return (global.get $uop_hist_90))
+    ) (return (global.get $uop_hist_91))
+    ) (return (global.get $uop_hist_92))
+    ) (return (global.get $uop_hist_93))
+    ) (return (global.get $uop_hist_94))
+    ) (return (global.get $uop_hist_95))
+    ) (return (global.get $uop_hist_96))
+    ) (return (global.get $uop_hist_97))
+    ) (return (global.get $uop_hist_98))
+    ) (return (global.get $uop_hist_99))
+    ) (return (global.get $uop_hist_100))
+    ) (return (global.get $uop_hist_101))
+    ) (return (global.get $uop_hist_102))
+    ) (return (global.get $uop_hist_103))
+    ) (return (global.get $uop_hist_104))
+    ) (return (global.get $uop_hist_105))
+    ) (return (global.get $uop_hist_106))
+    ) (return (global.get $uop_hist_107))
+    ) (return (global.get $uop_hist_108))
+    ) (return (global.get $uop_hist_109))
+    ) (return (global.get $uop_hist_110))
+    ) (return (global.get $uop_hist_111))
+    ) (return (global.get $uop_hist_112))
+    ) (return (global.get $uop_hist_113))
+    ) (return (global.get $uop_hist_114))
+    ) (return (global.get $uop_hist_115))
+    ) (return (global.get $uop_hist_116))
+    ) (return (global.get $uop_hist_117))
+    ) (return (global.get $uop_hist_118))
+    ) (return (global.get $uop_hist_119))
+    ) (return (global.get $uop_hist_120))
+    ) (return (global.get $uop_hist_121))
+    ) (return (global.get $uop_hist_122))
+    ) (return (global.get $uop_hist_123))
+    ) (return (global.get $uop_hist_124))
+    ) (return (global.get $uop_hist_125))
+    ) (return (global.get $uop_hist_126))
+    ) (return (global.get $uop_hist_127))
+    ) (return (global.get $uop_hist_128))
+    ) (return (global.get $uop_hist_129))
+    ) (return (global.get $uop_hist_130))
+    ) (return (global.get $uop_hist_131))
+    ) (return (global.get $uop_hist_132))
+    ) (return (global.get $uop_hist_133))
+    ) (return (global.get $uop_hist_134))
+    ) (return (global.get $uop_hist_135))
+    ) (return (global.get $uop_hist_136))
+    ) (return (global.get $uop_hist_137))
+    ) (return (global.get $uop_hist_138))
+    ) (return (global.get $uop_hist_139))
+    ) (return (global.get $uop_hist_140))
+    ) (return (global.get $uop_hist_141))
+    ) (return (global.get $uop_hist_142))
+    ) (return (global.get $uop_hist_143))
+    ) (return (global.get $uop_hist_144))
+    ) (return (global.get $uop_hist_145))
+    ) (return (global.get $uop_hist_146))
+    ) (return (global.get $uop_hist_147))
+    ) (return (global.get $uop_hist_148))
+    ) (return (global.get $uop_hist_149))
+    ) (return (global.get $uop_hist_150))
+    ) (return (global.get $uop_hist_151))
+    (unreachable))
+  (func (export "uop_hist_stat") (param $k i32) (result i64)
+    (if (i32.eqz (local.get $k)) (then (return (global.get $uop_hist_total))))
+    (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_hist_blocks))))
+    (global.get $uop_hist_enters))
+
   (func $uop_fast (param $pc i32) (param $budget i32) (result i32)
     (local $ga i32) (local $w i32) (local $v i32) (local $x i64) (local $y i64) (local $q i64)
     (local $n i32) (local $bw i32) (local $dw i32) (local $sw i32)
@@ -1892,6 +2846,8 @@
     (local $fs f32)
     (local $xe i32) (local $xs i32) (local $xm i32) (local $xr i32) (local $xu i64) (local $xz i64) (local $xh i64)
     (loop $L
+      (if (global.get $uop_hist_on)
+        (then (call $uop_hist_note (i32.load (local.get $pc)))))
       (block $svc
       (block $miss
       (block $c146 (block $c145 (block $c144 (block $c143
@@ -3953,6 +4909,9 @@
         (local.set $spent (i32.sub (local.get $b0) (local.get $b1)))
         (global.set $uop_blocks (i64.add (global.get $uop_blocks)
           (i64.extend_i32_s (local.get $spent))))
+        (if (global.get $uop_hist_on) (then
+          (global.set $uop_hist_enters (call $uop_hist_inc (global.get $uop_hist_enters)))
+          (call $uop_hist_charge (local.get $spent))))
         ;; Per-program enters/blocks, kept in locals for the poor test below:
         ;; $spent becomes the running block total.
         (local.set $n (i32.add (i32.load offset=16 (local.get $op)) (i32.const 1)))
@@ -4224,6 +5183,9 @@
         (local.set $spent (i32.sub (local.get $b0) (local.get $b1)))
         (global.set $uop_blocks (i64.add (global.get $uop_blocks)
           (i64.extend_i32_s (local.get $spent))))
+        (if (global.get $uop_hist_on) (then
+          (global.set $uop_hist_enters (call $uop_hist_inc (global.get $uop_hist_enters)))
+          (call $uop_hist_charge (local.get $spent))))
         ;; Per-program enters/blocks, kept in locals for the poor test below:
         ;; $spent becomes the running block total.
         (local.set $n (i32.add (i32.load offset=16 (local.get $op)) (i32.const 1)))

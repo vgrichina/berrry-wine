@@ -31,6 +31,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { isDeepStrictEqual: equal } = require('node:util');
 const perf = require('./perf-suite.js');
+const { validateUopAttribution } = require('./uop-window-attribution.cjs');
 const check = (ok, message) => { if (!ok) throw new Error(message); };
 const hash = perf.sha256;
 const workHash = work => hash(JSON.stringify(work));
@@ -94,7 +95,7 @@ function decodeSources(profile, loaded) {
       check(h.blockDrops === 0, 'dropped/unknown block entries');
       check(Array.isArray(h.uop?.byInstance) && h.uop.byInstance.length === c.instances.length,
         'missing per-instance uop counters');
-      check(h.uop.attribution === 'unknown', 'unsupported internal uop attribution');
+      check(['unknown', 'dispatch-visits-v1'].includes(h.uop.attribution), 'unsupported internal uop attribution');
       check(equal(h.uop.byInstance.map(r => r.tid), c.instances), 'uop instance coverage mismatch');
       for (const row of h.uop.byInstance) {
         nonnegative(row.blocks, 'instance uop blocks'); nonnegative(row.enters, 'instance uop enters');
@@ -103,6 +104,19 @@ function decodeSources(profile, loaded) {
       }
       for (const key of ['blocks', 'enters']) check(h.uop[key] ===
         h.uop.byInstance.reduce((n, r) => n + r[key], 0), 'incomplete uop total');
+      if (h.uop.attribution === 'dispatch-visits-v1') {
+        const a = validateUopAttribution(h.uop.internal, h.uop.blocks, h.uop.enters);
+        const sums = new Map();
+        for (const row of h.uop.byInstance) {
+          validateUopAttribution(row.internal, row.blocks, row.enters);
+          for (const [id, count] of row.internal.rows) sums.set(id, (sums.get(id) || 0) + count);
+        }
+        check(equal([...sums].sort((a, b) => a[0] - b[0]), a.rows), 'uop instance histogram mismatch');
+        check(a.total === h.uop.byInstance.reduce((n, r) => n + r.internal.total, 0), 'uop instance dispatch total mismatch');
+        // Separate denominator: visits cannot be combined with handler counts.
+        views.uop = { rows: a.rows.map(([id, n]) => [`uop:${id}`, n]),
+          denominator: a.total, unknownCount: 0, unit: a.unit };
+      }
       check(h.handlers?.reduce((n, r) => n + r[1], 0) === h.ops, 'incomplete handler total');
       check(h.blocks?.reduce((n, r) => n + r[1], 0) === h.blockHits, 'incomplete block total');
       check(equal(h.api?.window, h.window), 'API window mismatch');
@@ -116,7 +130,8 @@ function decodeSources(profile, loaded) {
     check(!h.err, 'histogram collection error');
     if (h.uop) {
       nonnegative(h.uop.blocks, 'uop blocks'); nonnegative(h.uop.enters, 'uop enters');
-      check(h.uop.blocks === 0 && h.uop.enters === 0, 'unattributed uop work; histogram excludes executed work');
+      check((h.thread === 'all' && h.uop.attribution === 'dispatch-visits-v1') ||
+        (h.uop.blocks === 0 && h.uop.enters === 0), 'unattributed uop work; histogram excludes executed work');
     }
     // Validate the counters even when names are unavailable.
     const handlers = pairs(h.handlers, h.ops, 'handler');
@@ -212,7 +227,7 @@ function aggregateCensus(suite, records, profiles, receiptHashes, { synthetic = 
       'incomplete/overlapping attribution scope');
       views = decodeSources(p, l);
     }
-    for (const view of VIEWS) {
+    for (const view of [...VIEWS, ...(views.uop?.denominator > 0 ? ['uop'] : [])]) {
       const v = views[view];
       report.attribution.push({ app: m.app, engine: m.engine, view, measurementCpuMilliseconds: m.cpuMilliseconds,
         countUnit: v?.unit ?? null, countDenominator: v?.denominator ?? null,
