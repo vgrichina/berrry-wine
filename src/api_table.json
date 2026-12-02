@@ -42523,5 +42523,12 @@
     "nargs": 2,
     "convention": "cdecl",
     "hash": 1235328578
+  },
+  {
+    "id": 5006,
+    "name": "_ismbcspace",
+    "nargs": 1,
+    "convention": "cdecl",
+    "hash": 1370401508
   }
 ]

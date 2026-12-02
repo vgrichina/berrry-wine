@@ -2705,6 +2705,41 @@
     (call $crt_ctype_return (call $crt_is_space (i32.and (local.get $arg0) (i32.const 0xff))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
 
+  ;; _ismbcspace(unsigned int c), legacy MSVCRT, cdecl. Single bytes use
+  ;; LC_CTYPE (the native CRT supports only C); packed characters use the
+  ;; multibyte page, initially the process ACP, like the existing _mbs* APIs.
+  ;; _setmbcp is not implemented. A real CRT export is not overridden here
+  ;; and therefore retains its own locale / _setmbcp machinery.
+  ;; Microsoft CRT 5.00.7022's packed path takes the low two bytes in lead/trail
+  ;; order, even when c > 0xffff. Never truncate c before the unsigned <=255
+  ;; branch. Microsoft WindowsBestFit tables map exactly one DBCS whitespace
+  ;; (U+3000) in each supported DBCS page; no other packed character is space.
+  ;; See docs/re-notes/warcraft3-ismbcspace-20261202.md for primary sources.
+  (func $handle__ismbcspace (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $space i32) (local $c i32) (local $cp i32)
+    (if (call $crt_locale_changed)
+      (then
+        (if (call $crt_fallback) (then (return)))
+        (call $crash_unimplemented (local.get $name_ptr))))
+    (if (i32.le_u (local.get $arg0) (i32.const 255))
+      (then
+        ;; _SPACE is 8; callers may rely only on zero versus nonzero.
+        (local.set $space (i32.shl (call $crt_is_space (local.get $arg0)) (i32.const 3))))
+      (else
+        (local.set $c (i32.and (local.get $arg0) (i32.const 0xffff)))
+        (local.set $cp (global.get $ansi_code_page))
+        (if (i32.eq (local.get $cp) (i32.const 932))
+          (then (local.set $space (i32.eq (local.get $c) (i32.const 0x8140)))))
+        (if (i32.or (i32.eq (local.get $cp) (i32.const 936))
+                    (i32.eq (local.get $cp) (i32.const 949)))
+          (then (local.set $space (i32.eq (local.get $c) (i32.const 0xa1a1)))))
+        (if (i32.eq (local.get $cp) (i32.const 950))
+          (then (local.set $space (i32.eq (local.get $c) (i32.const 0xa140)))))
+        (if (i32.eq (local.get $cp) (i32.const 1361))
+          (then (local.set $space (i32.eq (local.get $c) (i32.const 0xd931)))))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $space))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
   (func $handle_iscntrl (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (call $crt_ctype_return
       (i32.or
