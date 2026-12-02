@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "a7949ac4a118a25837b16a232f9756d043bf8529937ff981027e159ad78a681c",
+      "sha256": "fe2355e396460aa8f2c9571fc2bf625e2034be54c9c36348494be588673171f8",
+      "reason": "Review 20261202 uop loop opts: arms 114 LUT (--uop-opt 0x20000000) and 115-119 CHK-fused branches (--uop-opt 0x10000000) in the previously unused br_table slots. LUT performs two window-checked guest loads and writes two operand slots, or writes nothing and continues at pc+4 into the plain LDX pair; the fused branches are CHK followed by an existing JMP/BNEZ/BEQZ/BLTU/BEQ arm. No new calls, no EIP/exit/service target changes, no callback or invocation state touched; emitted only when the opt-in bits are set. Callback ownership remains pending."
+    }
+  ]
+}

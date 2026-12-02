@@ -189,6 +189,18 @@
   ;;                                          proved in w, then $uop_sse_mem
   ;;                                          runs h at ga; a miss is a
   ;;                                          service op ($uop_sse_svc)
+  ;;  114 LUT [LDX a][LDX b]                 --uop-opt 0x20000000 D: two
+  ;;                                          adjacent loads, b indexed by a's
+  ;;                                          destination, as one op: the two
+  ;;                                          LDX ops' own 8 words each follow
+  ;;                                          the code word, and when either
+  ;;                                          access leaves its window nothing
+  ;;                                          is written and they run from
+  ;;                                          pc+4 as the plain pair
+  ;;  115 CJMP t x / 116 CBNEZ a t x /        --uop-opt 0x10000000 C: CHK x
+  ;;      117 CBEQZ a t x / 118 CBLTU a b t x /  folded into the charged
+  ;;      119 CBEQ a b t x                    branch after it: no budget left
+  ;;                                          goes to x, else the branch
   ;;  120-133, 142 native SSE register forms  (--uop-sse-native, 07e
   ;;          d s [k]                         $uc_ssen_op) 06c's arm for the
   ;;                                          subop, inline on the XMM file
@@ -2856,6 +2868,7 @@
       (block $miss
       (block $c146 (block $c145 (block $c144 (block $c143
       (block $n142 (block $n140 (block $n139 (block $n138 (block $n137 (block $n136 (block $n135 (block $n134 (block $n133 (block $n131 (block $n130 (block $n127 (block $n121 (block $n120
+      (block $c119 (block $c118 (block $c117 (block $c116 (block $c115 (block $c114
       (block $c113 (block $c112 (block $c109 (block $c108
       (block $c107 (block $c106 (block $xar (block $c105 (block $c104 (block $c103 (block $c102
       (block $c101 (block $c100 (block $c99 (block $c98 (block $c97 (block $c96 (block $c95
@@ -2898,8 +2911,9 @@
                   ;; 112 RETX (a service op only while a pending observer
                   ;; is armed), 113 EXITR
                   $c112 $c113
-                  ;; 114-119 not emitted here
-                  $c0 $c0 $c0 $c0 $c0 $c0
+                  ;; 114 LUT (--uop-opt 0x20000000), 115-119 CHK-fused
+                  ;; branches (--uop-opt 0x10000000)
+                  $c114 $c115 $c116 $c117 $c118 $c119
                   ;; 120-142 native SSE (--uop-sse-native). The forms that
                   ;; need a call (122-126, 128, 129, 132, 141) are service
                   ;; ops: $uop_run's $uop_cold_op runs the same arm.
@@ -4070,6 +4084,90 @@
                 (global.set $uop_bexit (i32.const 1))
                 (global.set $uop_io_budget (i32.const 0))))
         (return (local.get $pc)))
+        ;; 114 LUT [LDX a: op d base idx sc disp w x][LDX b] (07e $uc_post_lut):
+        ;; a is LDX16U / LDX8U, b LDX32 / LDX16U / LDX8U. Both addresses
+        ;; and windows first (b's base / index read as a's destination would
+        ;; hold after a), then both writes in order; any miss writes nothing
+        ;; and runs the pair from pc+4 (the miss, re-guard or exit is theirs).
+        (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=12 (local.get $pc)))
+                                         (i32.shl (i32.load (i32.load offset=16 (local.get $pc)))
+                                                  (i32.load offset=20 (local.get $pc))))
+                                (i32.load offset=24 (local.get $pc))))
+        (local.set $w (i32.load offset=28 (local.get $pc)))
+        (local.set $k (i32.load offset=4 (local.get $pc)))
+        (local.set $n (select (i32.const 2) (i32.const 1) (i32.eq (local.get $k) (i32.const 34))))
+        (if (select (i32.ge_u (i32.sub (local.get $ga) (i32.load (local.get $w))) (i32.load offset=4 (local.get $w)))
+                    (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
+                              (i32.sub (i32.load offset=4 (local.get $w)) (local.get $n)))
+                    (i32.eq (local.get $n) (i32.const 1)))
+          (then (local.set $pc (i32.add (local.get $pc) (i32.const 4))) (br $L)))
+        (local.set $ga (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
+        (local.set $v (select (i32.load16_u (local.get $ga)) (i32.load8_u (local.get $ga))
+                              (i32.eq (local.get $k) (i32.const 34))))
+        (local.set $p (i32.load offset=8 (local.get $pc)))
+        (local.set $t (i32.load offset=44 (local.get $pc)))
+        (local.set $c (i32.load offset=48 (local.get $pc)))
+        (local.set $ga (i32.add (i32.add (select (local.get $v) (i32.load (local.get $t)) (i32.eq (local.get $t) (local.get $p)))
+                                         (i32.shl (select (local.get $v) (i32.load (local.get $c)) (i32.eq (local.get $c) (local.get $p)))
+                                                  (i32.load offset=52 (local.get $pc))))
+                                (i32.load offset=56 (local.get $pc))))
+        (local.set $w (i32.load offset=60 (local.get $pc)))
+        (local.set $k (i32.load offset=36 (local.get $pc)))
+        (local.set $n (select (i32.const 4) (select (i32.const 2) (i32.const 1) (i32.eq (local.get $k) (i32.const 34)))
+                              (i32.eq (local.get $k) (i32.const 33))))
+        (if (select (i32.ge_u (i32.sub (local.get $ga) (i32.load (local.get $w))) (i32.load offset=4 (local.get $w)))
+                    (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
+                              (i32.sub (i32.load offset=4 (local.get $w)) (local.get $n)))
+                    (i32.eq (local.get $n) (i32.const 1)))
+          (then (local.set $pc (i32.add (local.get $pc) (i32.const 4))) (br $L)))
+        (local.set $ga (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
+        (i32.store (local.get $p) (local.get $v))
+        (i32.store (i32.load offset=40 (local.get $pc))
+          (if (result i32) (i32.eq (local.get $k) (i32.const 33))
+            (then (i32.load (local.get $ga)))
+            (else (select (i32.load16_u (local.get $ga)) (i32.load8_u (local.get $ga))
+                          (i32.eq (local.get $k) (i32.const 34))))))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 68))) (br $L))
+        ;; 115 CJMP t x -- CHK x then JMP t
+        (if (i32.le_s (local.get $budget) (i32.const 0))
+          (then (local.set $pc (i32.load offset=8 (local.get $pc))) (br $L)))
+        (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
+        (local.set $pc (i32.load offset=4 (local.get $pc)))
+        (br $L))
+        ;; 116 CBNEZ a t x
+        (if (i32.le_s (local.get $budget) (i32.const 0))
+          (then (local.set $pc (i32.load offset=12 (local.get $pc))) (br $L)))
+        (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
+        (local.set $pc
+          (select (i32.load offset=8 (local.get $pc)) (i32.add (local.get $pc) (i32.const 16))
+                  (i32.load (i32.load offset=4 (local.get $pc)))))
+        (br $L))
+        ;; 117 CBEQZ a t x
+        (if (i32.le_s (local.get $budget) (i32.const 0))
+          (then (local.set $pc (i32.load offset=12 (local.get $pc))) (br $L)))
+        (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
+        (local.set $pc
+          (select (i32.add (local.get $pc) (i32.const 16)) (i32.load offset=8 (local.get $pc))
+                  (i32.load (i32.load offset=4 (local.get $pc)))))
+        (br $L))
+        ;; 118 CBLTU a b t x
+        (if (i32.le_s (local.get $budget) (i32.const 0))
+          (then (local.set $pc (i32.load offset=16 (local.get $pc))) (br $L)))
+        (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
+        (local.set $pc
+          (select (i32.load offset=12 (local.get $pc)) (i32.add (local.get $pc) (i32.const 20))
+                  (i32.lt_u (i32.load (i32.load offset=4 (local.get $pc)))
+                            (i32.load (i32.load offset=8 (local.get $pc))))))
+        (br $L))
+        ;; 119 CBEQ a b t x
+        (if (i32.le_s (local.get $budget) (i32.const 0))
+          (then (local.set $pc (i32.load offset=16 (local.get $pc))) (br $L)))
+        (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
+        (local.set $pc
+          (select (i32.load offset=12 (local.get $pc)) (i32.add (local.get $pc) (i32.const 20))
+                  (i32.eq (i32.load (i32.load offset=4 (local.get $pc)))
+                          (i32.load (i32.load offset=8 (local.get $pc))))))
+        (br $L))
         ;; ---- native SSE (07e $uc_ssen_op, --uop-sse-native) ----
         ;; Each arm is the 06c handler's arm for that subop on the XMM file,
         ;; the same helpers in the same order (see 06c $th_sse_rr / the

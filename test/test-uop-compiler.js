@@ -186,6 +186,16 @@ const CASES = [
   {name:'opt-b-alias',regs:{ecx:N},head:'l',init:a=>({ebx:a.buf+0x10000-4}),
    code:[L('l'),[0x8B,0x03],[0x31,0xD2],[0x8A,0x16],[0x01,0xD0],[0x89,0x07],[0x83,0xC3,0x04],
          [0x83,0xC6,0x01],[0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
+  // 0x10000000 (C): CHK folded into the back-edge branch. Both clocks stop
+  // BATCH-sized batches at every iteration boundary; the flags of the
+  // CMP/DEC feeding the branch are live at the stop.
+  {name:'opt-c-chk-jnz',regs:{ecx:N},head:'l',optWant:{mask:1<<28,want:{optChkf:'>0'}},
+   code:[L('l'),[0x8B,0x06],[0x01,0x07],[0x83,0xC6,0x04],[0x83,0xC7,0x04],0x49,J(cc.NZ,'l'),0xC3]},
+  {name:'opt-c-chk-jb',regs:{ecx:N},head:'l',init:a=>({edx:a.buf+4*N}),optWant:{mask:1<<28,want:{optChkf:'>0'}},
+   code:[L('l'),[0x8B,0x06],[0x01,0x07],[0x83,0xC6,0x04],[0x83,0xC7,0x04],[0x39,0xD6],J(cc.B,'l'),
+         [0x0F,0x92,0xC0],0xC3]},
+  {name:'opt-c-chk-jmp',regs:{ecx:N},head:'l',optWant:{mask:1<<28,want:{optChkf:'>0'}},
+   code:[L('l'),[0x8B,0x06],[0x01,0x07],[0x83,0xC6,0x04],[0x83,0xC7,0x04],0x49,J(cc.Z,'x'),[0xEB,0x00],J(cc.NZ,'l'),L('x'),0xC3]},
   // 0x140: F1 lattice + C1 Jcc fold. The cmp's flags stay live into SETG
   // after the folded JG, so a budget cut at the JG (BATCH-sized batches)
   // must materialise them exactly. dynamicEntry: the never-taken arm's
@@ -1688,8 +1698,8 @@ function runCase(inst, c, a, codeAddr, mode) {
                 optV2c: 522, optC3e: 523, optC3r: 524,
                 // 0x100000 X87CB compare-branch sites marked
                 optX87cb: 525,
-                // 07e $uc_post: B zero-upper rewrites; A's sort steps
-                optZx: 535, optSort: 532,
+                // 07e $uc_post: B zero-upper rewrites, C CHK-fused branches; A's sort steps
+                optZx: 535, optChkf: 536, optSort: 532,
                 // 07d uop_call_stat (--uop-opt 0x200000; 0 on a build without it)
                 ccChains: 600, ccPicHit: 601, ccPicFill: 602, ccPicMiss: 603, ccRefused: 604, ccExits: 605,
                 ccExitc: 606, ccExiti: 607 };
