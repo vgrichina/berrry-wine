@@ -29,6 +29,17 @@ for (const bad of [{ status: 7 }, { status: null, signal: 'SIGTERM' }, { error: 
   test('success text cannot hide ' + JSON.stringify(bad), () => assert.throws(() => shellResult({ ...child, ...bad }, 'sm')));
 }
 test('CPU precision is not rounded to wall time', () => assert.deepEqual(cpuOf('CPURUN 1 2 0'), { procUserMs: 0.001, procSysMs: 0.002 }));
+test('failed shell preserves stdout diagnostics without accepting success text', () => {
+  assert.throws(() => shellResult({ ...child, status: 1,
+    stdout: child.stdout + 'Error: snapshot twin module SHA mismatch\n',
+    stderr: 'CPURUN 1234 567 1\n' }, 'd8'), error => {
+    assert.match(error.message, /replay failed \(exit 1/);
+    assert.match(error.message, /stdout:\nWARP-RESULT/);
+    assert.match(error.message, /snapshot twin module SHA mismatch/);
+    assert.match(error.message, /stderr:\nCPURUN 1234 567 1/);
+    return true;
+  });
+});
 if (process.argv.includes('--pure')) {
   console.log(`${checks} parser controls passed; no engine execution`);
   process.exit(0);

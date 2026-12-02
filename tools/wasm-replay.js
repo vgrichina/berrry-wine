@@ -397,7 +397,7 @@ function shellResult(r, engine) {
   // A shell may print a valid WARP-RESULT and then fail. Neither that line
   // nor the outer Node exit alone establishes successful engine termination.
   if (r.error || r.status !== 0 || r.signal !== null)
-    throw new Error(`${engine} replay failed (exit ${r.status}, signal ${r.signal}): ${r.error?.message || ''}\n${r.stderr || ''}`);
+    throw new Error(`${engine} replay failed (exit ${r.status}, signal ${r.signal}): ${r.error?.message || ''}\nstdout:\n${r.stdout || ''}\nstderr:\n${r.stderr || ''}`);
   const cpu = cpuOf(r.stderr);
   const lines = (r.stdout || '').split(/\r?\n/).filter(l => l.startsWith('WARP-RESULT '));
   if (lines.length !== 1) throw new Error(`${engine}: expected exactly one WARP-RESULT`);
