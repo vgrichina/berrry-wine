@@ -8786,11 +8786,19 @@ async function main() {
     inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
     BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
     prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.restored);
-  // Saved globals include api_log_on. The current diagnostic request wins.
-  if (apiCounts) {
-    await mainOwner.optionalCall('set_api_log', 1);
-    threadManager.setWasmGlobalAll('set_api_log', 1);
+  // Saved globals include api_log_on. The current diagnostic request wins:
+  // a snapshot saved by a --quiet-api run used to bring the log back off, so
+  // --trace-api after --snapshot-load printed no calls at all.
+  if (apiCounts || (snapLoop !== null && snapLoop.restored !== null)) {
+    const logOn = apiCounts || !apiLogOff ? 1 : 0;
+    await mainOwner.optionalCall('set_api_log', logOn);
+    threadManager.setWasmGlobalAll('set_api_log', logOn);
   }
+  // The first batch this run executes. One-shot arming below (--count,
+  // --break, --trace-esp, --value-probe, ...) keys on it, never on batch 0: a
+  // --snapshot-load run starts at the saved batch, and a `batch === 0` gate
+  // there silently never armed (--count reported 0 for every address).
+  const firstBatch = snapLoop !== null ? snapLoop.start : 0;
   for (let batch = snapLoop !== null ? snapLoop.start : 0; batch < MAX_BATCHES && !stopped; batch++) {
     if (snapLoop !== null && await snapLoop.top(batch, {
       inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
@@ -8892,7 +8900,7 @@ async function main() {
     }
     const serviceAtBatchStart = serviceClock ? batchClock.retiredBlocks() : null;
     tickState.batch = batch;
-    if (gameplayBench && batch === 0) gameplayBench.init(instance.exports, memory);
+    if (gameplayBench && batch === firstBatch) gameplayBench.init(instance.exports, memory);
     tickStateRef.batch = batch;
     tickState.callsInBatch = 0;
     waveCallbackRouting.restoreMainWait();
@@ -11652,15 +11660,15 @@ async function main() {
       continue;
     }
 
-    if (GPS_TEX_DIAG && batch === 0 && instance.exports.gps_tex_diag) instance.exports.gps_tex_diag(1);
+    if (GPS_TEX_DIAG && batch === firstBatch && instance.exports.gps_tex_diag) instance.exports.gps_tex_diag(1);
     // WASM-level breakpoint: set once
-    if (breakAddrs.length === 1 && batch === 0 && instance.exports.set_bp) {
+    if (breakAddrs.length === 1 && batch === firstBatch && instance.exports.set_bp) {
       instance.exports.set_bp(breakAddrs[0]);
     }
     // --trace-at: arm set_bp once (mutually exclusive with --break; --break wins).
     // If --trace-at-start-batch is set, delay arming too; otherwise early
     // breakpoints can perturb hot generated-code paths before we need data.
-    if (traceAtAddr && !breakAddrs.length && batch === TRACE_AT_START_BATCH && instance.exports.set_bp) {
+    if (traceAtAddr && !breakAddrs.length && batch === Math.max(TRACE_AT_START_BATCH, firstBatch) && instance.exports.set_bp) {
       instance.exports.set_bp(traceAtAddr);
       // Cooperative threads own separate WASM instances.  They inherit the
       // main instance's breakpoint globals when spawned, but a delayed
@@ -11674,19 +11682,19 @@ async function main() {
       }
     }
     // --trace-esp: arm range once
-    if (traceEspOn && batch === 0 && instance.exports.set_trace_esp) {
+    if (traceEspOn && batch === firstBatch && instance.exports.set_trace_esp) {
       instance.exports.set_trace_esp(1, traceEspLo, traceEspHi);
     }
     // --trace-eip-range: arm only when resolution succeeded (skip at batch=0 if
     // module-relative range hasn't resolved yet — late LoadLibrary path re-arms).
-    if (traceEipOn && traceEipArmed && batch === TRACE_EIP_FROM && instance.exports.set_trace_eip_range) {
+    if (traceEipOn && traceEipArmed && batch === Math.max(TRACE_EIP_FROM, firstBatch) && instance.exports.set_trace_eip_range) {
       instance.exports.set_trace_eip_range(1, traceEipLo, traceEipHi);
     }
     // Hit counters: arm any slot whose address is known and not armed yet. A
     // module-relative slot stays unresolved until its DLL loads, so this cannot
     // be a batch-0-only job.
-    if (batch === 0) armCounts();
-    if (VALUE_PROBE_ON && batch === 0 && !valueProbeImpl) {
+    if (batch === firstBatch) armCounts();
+    if (VALUE_PROBE_ON && batch === firstBatch && !valueProbeImpl) {
       const { ValueProbe } = require('../lib/value-probe');
       valueProbeImpl = new ValueProbe({ exports: instance.exports, g2w, memory, firstSlot: countAddrs.length });
       globalThis.valueProbe = valueProbeImpl;
