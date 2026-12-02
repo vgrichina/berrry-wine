@@ -10,6 +10,7 @@ const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const http = require('node:http');
 const https = require('node:https');
+const { validateLocalManifestSync } = require('../lib/app-files');
 const ROOT = path.resolve(__dirname, '..');
 const LIMIT = 256 * 1024 * 1024;
 const RECIPES = Object.freeze({
@@ -403,6 +404,7 @@ function plan(appId, inputs) {
   const required = [{ url: exe }];
   for (const item of app.files || []) required.push(typeof item === 'string' ? { url: item } : item);
   let manifestMissing = false;
+  let verification = 'presence-and-recorded-sizes-only';
   if (app.localFileManifest) {
     const relative = physical(safeRelative(app.localFileManifest));
     const filename = noLinks(root, relative);
@@ -414,9 +416,20 @@ function plan(appId, inputs) {
         const url = typeof item === 'string' ? item : item.url;
         required.push({ ...(typeof item === 'object' ? item : {}), url: path.posix.dirname(relative) + '/' + safeRelative(url) });
       }
+      if (app.localManifestIntegrity) {
+        // Use the ordinary hosts' opt-in contract, including the inventory pin,
+        // exact companion mappings and every payload identity. Keep path/link
+        // checks on all reads, including the registry-nominated inventory.
+        validateLocalManifestSync(app, local, {
+          resolve: url => path.posix.dirname(relative) + '/' + safeRelative(url),
+          read: url => fs.readFileSync(noLinks(root, physical(safeRelative(url)))),
+          sha256: bytes => digest(bytes, 'sha256'),
+        });
+        verification = 'registered-inventory-size-and-sha256';
+      }
     }
   }
-  const missing = required.filter(item => !localFile(root, item.url, item.size)).map(item => item.url);
+  const missing = required.filter(item => !localFile(root, item.url, item.size) && !item.optional).map(item => item.url);
   const candidates = manifest.candidates || [];
   const spec = RECIPES[appId];
   const candidate = candidates.find(c => c.id === spec?.candidate) || candidates.find(c => {
@@ -424,7 +437,7 @@ function plan(appId, inputs) {
     return exe.startsWith(prefix);
   });
   const result = {
-    appId, status: 'unsupported', local: { complete: !manifestMissing && missing.length === 0, verification: 'presence-and-recorded-sizes-only', missingManifest: manifestMissing, missing },
+    appId, status: 'unsupported', local: { complete: !manifestMissing && missing.length === 0, verification, missingManifest: manifestMissing, missing },
     provenance: { record: 'test/candidate-corpus/manifest.json', sourcesRecord: 'test/binaries/SOURCES.md', sourcePage: candidate?.sourcePage || null },
     reason: null, recipe: null,
   };
@@ -432,6 +445,10 @@ function plan(appId, inputs) {
   if (['diablo2_demo', 'diablo2_demo_installer'].includes(appId)) return diablo2Plan(inputs, candidate, result);
   if (['heroes3_demo', 'heroes3_demo_installer'].includes(appId)) return heroes3Plan(inputs, candidate, result);
   if (['little_fighter_2', 'little_fighter_2_installer'].includes(appId)) return lf2Plan(inputs, candidate, result);
+  // Manual recovery planners above own their exact DLL registrations and pins.
+  // For every other app, DLL seeds are required just as in the ordinary host.
+  result.local.missing.push(...(app.dlls || []).filter(url => !localFile(root, url)));
+  result.local.complete = !manifestMissing && result.local.missing.length === 0;
   if (result.local.complete) { result.status = 'local-complete'; return result; }
   if (!candidate) { result.status = 'missing-provenance'; result.reason = 'No candidate package mapping for registered paths; SOURCES.md may require a manual recipe.'; return result; }
   if (!candidate.sourcePage || !/^https:\/\//.test(candidate.sourcePage) || !sources.includes('test/candidate-corpus/manifest.json')) {

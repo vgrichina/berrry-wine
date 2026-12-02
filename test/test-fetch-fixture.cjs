@@ -610,6 +610,96 @@ async function main() {
     fs.writeFileSync(path.join(inputs.root, 'test/binaries/data.txt'), 'data');
     assert.equal((await fetchFixture('inline', inputs, { transport: never })).status, 'local-complete');
   });
+  function localClosure(guarded = false) {
+    const inputs = setup();
+    const base = 'test/binaries/candidates/cave-story';
+    const app = { exe: base + '/game/demo.exe', files: [], dlls: [base + '/game/runtime.dll'],
+      localFileManifest: base + '/.wine-assembly-browser.json' };
+    inputs.apps = { cave_story: app };
+    const write = (relative, bytes) => {
+      const filename = path.join(inputs.root, relative);
+      fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, bytes);
+    };
+    const bytes = { 'demo.exe': 'authored executable placeholder', 'runtime.dll': 'authored runtime placeholder' };
+    const local = { schemaVersion: 1, files: [
+      { url: 'game/runtime.dll', vfsPath: 'c:\\runtime.dll', size: Buffer.byteLength(bytes['runtime.dll']) },
+    ] };
+    const saveManifest = () => write(app.localFileManifest, JSON.stringify(local));
+    for (const [name, data] of Object.entries(bytes)) write(base + '/game/' + name, data);
+    if (guarded) {
+      const inventory = JSON.stringify({ schemaVersion: 1, files: Object.entries(bytes).map(([name, data]) =>
+        ({ path: name, bytes: Buffer.byteLength(data), sha256: digest(Buffer.from(data), 'sha256') })) });
+      app.localManifestIntegrity = { inventory: 'test/inventory.json', sha256: digest(Buffer.from(inventory), 'sha256') };
+      write(app.localManifestIntegrity.inventory, inventory);
+    }
+    saveManifest();
+    let calls = 0;
+    return { inputs, app, local, write, saveManifest,
+      assess: async () => {
+        try { return await fetchFixture('cave_story', inputs, { transport: async () => { calls++; throw new Error('unexpected transport'); } }); }
+        finally { assert.equal(calls, 0, 'local assessment must never use transport'); }
+      } };
+  }
+  function identity(filename) {
+    const info = fs.statSync(filename);
+    return { ino: info.ino, size: info.size, mtimeMs: info.mtimeMs, sha256: digest(fs.readFileSync(filename), 'sha256') };
+  }
+  await check('generic required DLL absence is reported and partial payload preserved without transport', async () => {
+    const c = localClosure();
+    c.local.files = []; c.saveManifest();
+    fs.unlinkSync(path.join(c.inputs.root, c.app.dlls[0]));
+    const filename = path.join(c.inputs.root, c.app.exe), before = identity(filename);
+    const result = await c.assess();
+    assert.equal(result.status, 'local-partial-sync'); assert.equal(result.local.complete, false);
+    assert.deepEqual(result.local.missing, c.app.dlls);
+    assert.deepEqual(identity(filename), before);
+  });
+  await check('generic DLL binaries alias resolves to its registered local destination', async () => {
+    const c = localClosure(); c.local.files = []; c.saveManifest();
+    c.app.dlls = ['binaries/runtime.dll'];
+    assert.deepEqual((await c.assess()).local.missing, c.app.dlls);
+    c.write('test/binaries/runtime.dll', 'authored runtime');
+    assert.equal((await c.assess()).status, 'local-complete');
+  });
+  await check('absent optional registry and manifest rows do not make a local closure incomplete', async () => {
+    const c = localClosure();
+    c.app.files = [{ url: 'binaries/optional-codec.dll', optional: true }];
+    c.local.files.push({ url: 'game/optional-movie.dat', size: 12, optional: true }); c.saveManifest();
+    const result = await c.assess();
+    assert.equal(result.status, 'local-complete'); assert.deepEqual(result.local.missing, []);
+    assert.equal(result.local.verification, 'presence-and-recorded-sizes-only');
+  });
+  await check('registered integrity rejects a guarded partial manifest without transport or payload mutation', async () => {
+    const c = localClosure(true); c.local.files = []; c.saveManifest();
+    fs.unlinkSync(path.join(c.inputs.root, c.app.dlls[0]));
+    const filename = path.join(c.inputs.root, c.app.exe), before = identity(filename);
+    await assert.rejects(c.assess(), /local media integrity: exact companion mappings required/);
+    assert.deepEqual(identity(filename), before);
+  });
+  await check('registered integrity checks inventory and same-size executable and companion identities', async () => {
+    for (const member of ['inventory', 'exe', 'dll']) {
+      const c = localClosure(true);
+      const relative = member === 'inventory' ? c.app.localManifestIntegrity.inventory : member === 'exe' ? c.app.exe : c.app.dlls[0];
+      const filename = path.join(c.inputs.root, relative), bytes = fs.readFileSync(filename);
+      bytes[0] ^= 1; fs.writeFileSync(filename, bytes);
+      const before = identity(filename);
+      await assert.rejects(c.assess(), /local media integrity: identity mismatch/);
+      assert.deepEqual(identity(filename), before);
+    }
+  });
+  await check('guarded closure reports a missing payload truthfully and preserves the remaining files', async () => {
+    const c = localClosure(true); fs.unlinkSync(path.join(c.inputs.root, c.app.dlls[0]));
+    await assert.rejects(c.assess(), error => error.code === 'ENOENT' && error.path === path.join(c.inputs.root, c.app.dlls[0]));
+  });
+  await check('complete registered integrity closure validates without transport', async () => {
+    const c = localClosure(true), result = await c.assess();
+    assert.equal(result.status, 'local-complete'); assert.deepEqual(result.local.missing, []);
+    assert.equal(result.local.verification, 'registered-inventory-size-and-sha256');
+  });
+  await check('unguarded empty manifest retains presence-only semantics without an added policy', async () => {
+    const c = localClosure(); c.local.files = []; c.saveManifest();
+    assert.equal((await c.assess()).status, 'local-complete');
+  });
   await check('missing exact hash/source and never-acquired are distinct from known recipe', async () => {
     for (const mutation of [c => { c.packages = []; }, c => { delete c.packages[0].sha1; delete c.packages[0].sha256; }, c => { delete c.sourcePage; }, c => { c.packages[0].url = 'https://example.invalid/page'; c.packages[0].sha1 = 'guessed'; delete c.packages[0].sha256; }]) {
       const inputs = setup(); mutation(inputs.manifest.candidates.find(c => c.id === 'cave-story'));
