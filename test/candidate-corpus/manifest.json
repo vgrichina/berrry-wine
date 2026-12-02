@@ -1047,6 +1047,35 @@
       }
     },
     {
+      "id": "captain-claw-demo",
+      "name": "Captain Claw Demo",
+      "kind": "game",
+      "version": "Original 1997 Windows demo (Monolith Productions), La Roca",
+      "executables": [
+        "installed/clawdemo.exe"
+      ],
+      "sourcePage": "https://archive.org/details/CaptainClaw",
+      "license": "Proprietary Monolith demo; no redistribution permission established. Local compatibility fixture only, not a deployment input.",
+      "localOnly": true,
+      "packages": [],
+      "manual": "Preserve the existing original 11275313-byte claw_demo.exe and its Wine-Assembly InstallShield self-extraction -> Win16 bootstrap -> 32-bit setup engine -> installed/ output, documented in sources.md (2026-08-23 Captain Claw demo gameplay) and docs/re-notes/captain-claw-demo.md. The wizard installs to C:\\GAMES\\CLAWDEMO; do not substitute a repack or host-extracted payload. Launch existing registered app captain_claw_demo for the full manifest, native bundled Miles DLL and startup registry options. No automatic acquisition/extraction recipe is added.",
+      "browser": {
+        "fileRoot": "installed",
+        "exe": "installed/clawdemo.exe"
+      },
+      "cli": {
+        "exeGuestPath": "C:\\clawdemo.exe",
+        "cwd": "C:\\",
+        "dlls": [
+          "installed/mss32.dll"
+        ],
+        "vfsInclude": [
+          "**/*"
+        ]
+      },
+      "notes": "Registration only: links existing captain_claw_demo by its installed executable. sources.md pins the three installer-produced files: clawdemo.exe (1227776 bytes, SHA-256 16021c5b6c5566650af364edd6468f1384e19de5d0941346858d564c7a361376), clawdemo.rez (16414408 bytes, SHA-256 7e9da15bfbeca783f638e2162d2f1184046d6ef0d9c2546f811f3c65089af97c), mss32.dll (159232 bytes, SHA-256 cc7e8d381b21049175ff25f2f628347718df7c8070661dfb31ec4c71fc47ab85). Prior checkpoint c9f1fb5a8 and docs/re-notes/claw-first-checkpoint-20261202.md record ordinary visible La Roca gameplay and raised skull flag; respawn, level completion, browser and audio remain unqualified. That run's candidateId is null and is preserved unchanged. This registration performs no new playability/performance qualification or promotion, changes no readiness gates, and inherits no timing. Existing scratch/perf-suite/captain_claw_demo/ is read-only. Generic corpus smoke is not the registered gameplay route."
+    },
+    {
       "id": "jazz-jackrabbit-2-demo-installer",
       "name": "Jazz Jackrabbit 2 demo installer",
       "kind": "installer",
