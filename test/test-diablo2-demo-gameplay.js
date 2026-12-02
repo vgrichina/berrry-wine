@@ -55,9 +55,11 @@ const GUEST_SECONDS = FULL_ROUTE ? 900 : 420;
 // DIABLO2_EXTRA_ARGS='--headless-gl --d3dim-gpu' for WebGL; empty = software.
 const EXTRA_ARGS = (process.env.DIABLO2_EXTRA_ARGS || '').split(/\s+/).filter(Boolean);
 
-if (!fs.existsSync(path.join(INSTALLED, 'diablo ii.exe'))) {
-  console.log('SKIP Diablo II Demo installer-produced payload is not present');
-  process.exit(0);
+// process-boot now reports import binding and the initializer result rather
+// than the former "[LoadLibrary] ... loaded" success line. d2direct3d is a
+// staged file, not one of this app's startup DLLs.
+function initializedDirect3D(output) {
+  return /^Patching DLL imports: d2direct3d\.dll→[^\n]+\nCalling DllMain at 0x[0-9a-f]+\.\.\.\r?\nDllMain returned, EAX=0x1\r?$/im.test(output);
 }
 
 function stats(file) {
@@ -105,6 +107,10 @@ function stats(file) {
 }
 
 async function main() {
+  if (!fs.existsSync(path.join(INSTALLED, 'diablo ii.exe'))) {
+    console.log('SKIP Diablo II Demo installer-produced payload is not present');
+    return;
+  }
   fs.mkdirSync(SHOTS, { recursive: true });
   const session = startControlSession([
     RUN,
@@ -178,7 +184,7 @@ async function main() {
     assert.strictEqual(menu.height, 480);
     // d2ddraw.dll is a static import on every route, so only a runtime load of
     // d2direct3d.dll proves the Render=1 seeding actually selected Direct3D.
-    assert(/\[LoadLibrary\] d2direct3d\.dll loaded/i.test(session.output()),
+    assert(initializedDirect3D(session.output()),
       `the demo did not take the Direct3D route\n${session.output().slice(-6000)}`);
 
     await click(320, 164, 10); // SINGLE PLAYER
@@ -287,7 +293,8 @@ async function main() {
   }
 }
 
-main().catch(error => {
+module.exports = { initializedDirect3D };
+if (require.main === module) main().catch(error => {
   console.error(error && error.stack ? error.stack : error);
   process.exit(1);
 });
