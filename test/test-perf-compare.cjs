@@ -97,11 +97,15 @@ test('TEST ONLY: no measurements and one absent side cannot pass', () => {
   assert.equal(run(...pair(25)).status, 'incomplete');
 });
 
-test('TEST ONLY: full protocol-shaped corpus can pass, synthetic cannot impersonate it', () => {
-  const [b, c] = pair(25);
-  assert.throws(() => compare.compareMeasurements(b, c, { ...options, synthetic: false }), /synthetic/);
-  // Deliberately protocol-shaped test-only objects, never persisted as evidence.
-  for (const s of [b, c]) for (const r of s.records) { r.synthetic = false; r.kind = 'game-measurement'; }
+test('TEST ONLY: full protocol-shaped corpus can pass, synthetic cannot impersonate it', t => {
+  assert.throws(() => compare.compareMeasurements(...pair(25), { ...options, synthetic: false }), /synthetic/);
+  // Temporary TEST ONLY schema fixtures pass through the maintained retained-file
+  // loaders, including capture evidence and receipt logs. No measurements occur.
+  const { opts } = disk(t, 25);
+  const [b, c] = ['baseline', 'candidate'].map(prefix => {
+    const suite = perf.loadSuite(opts[`${prefix}Suite`]);
+    return { suite, records: perf.readRecords(opts[`${prefix}Records`], suite) };
+  });
   const requiredApps = b.suite.map(x => x.recipe.app);
   assert.equal(compare.compareMeasurements(b, c, { ...options, synthetic: false }).status, 'incomplete');
   const r = compare.compareMeasurements(b, c, { ...options, synthetic: false, requiredApps });
@@ -169,38 +173,40 @@ test('TEST ONLY: full commit SHAs required and large CPU counters retain exact t
   assert.equal(run(b, c).rows[0].regression, true);
 });
 
-function disk(t) {
+function disk(t, count = 1) {
   const root = fs.mkdtempSync('/tmp/perf-compare-test-only-');
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
   const opts = { baselineCommit: options.baselineCommit, candidateCommit: options.candidateCommit };
   for (const prefix of ['baseline', 'candidate']) {
-    const s = side(opts[`${prefix}Commit`]);
+    const s = side(opts[`${prefix}Commit`], count);
     const suiteDir = path.join(root, `${prefix}-suite`), recordsDir = path.join(root, `${prefix}-records`);
     fs.mkdirSync(suiteDir); fs.mkdirSync(recordsDir);
     opts[`${prefix}Suite`] = suiteDir; opts[`${prefix}Records`] = recordsDir;
-    const loaded = s.suite[0], r = loaded.recipe, appDir = path.join(suiteDir, r.app);
-    fs.mkdirSync(appDir);
-    function artifact(dir, name, bytes) {
-      fs.writeFileSync(path.join(dir, name), bytes);
-      return { path: name, sha256: hash(bytes) };
-    }
-    for (const key of ['input', 'snapshot', 'replay', 'wasm']) {
-      r[key] = artifact(appDir, r[key].path, `TEST ONLY ${key === 'wasm' ? prefix : ''} ${key}`);
-    }
-    const log = artifact(appDir, 'capture.log', 'TEST ONLY capture log');
-    // Schema-shaped assertions solely to exercise the retained-byte validator.
-    const capture = { schemaVersion: 1, kind: 'game-capture', synthetic: false, route: 'gameplay',
-      verification: 'reviewed', snapshotRestored: true, replayVerified: true, hermetic: true,
-      captureCommand: 'TEST ONLY - no game executed', reviewedBy: 'TEST ONLY schema fixture',
-      app: r.app, commit: r.commit, sourcePatchSha256: null, work: r.work, logs: [log],
-      ...Object.fromEntries(['input', 'snapshot', 'replay', 'wasm'].map(k => [`${k}Sha256`, r[k].sha256])) };
-    r.evidence = artifact(appDir, 'capture.json', JSON.stringify(capture));
-    fs.writeFileSync(path.join(appDir, 'recipe.json'), JSON.stringify(r));
-    syncRecipe(s);
-    for (const receipt of s.records) {
-      receipt.kind = 'game-measurement'; receipt.synthetic = false;
-      receipt.logs = [artifact(recordsDir, `${receipt.engine.name}.log`, 'TEST ONLY engine log')];
-      fs.writeFileSync(path.join(recordsDir, `${r.app}.${receipt.engine.name}.json`), JSON.stringify(receipt));
+    for (const [index, loaded] of s.suite.entries()) {
+      const r = loaded.recipe, appDir = path.join(suiteDir, r.app);
+      fs.mkdirSync(appDir);
+      function artifact(dir, name, bytes) {
+        fs.writeFileSync(path.join(dir, name), bytes);
+        return { path: name, sha256: hash(bytes) };
+      }
+      for (const key of ['input', 'snapshot', 'replay', 'wasm']) {
+        r[key] = artifact(appDir, r[key].path, `TEST ONLY ${key === 'wasm' ? prefix : ''} ${key}`);
+      }
+      const log = artifact(appDir, 'capture.log', 'TEST ONLY capture log');
+      // Schema-shaped assertions solely to exercise the retained-byte validator.
+      const capture = { schemaVersion: 1, kind: 'game-capture', synthetic: false, route: 'gameplay',
+        verification: 'reviewed', snapshotRestored: true, replayVerified: true, hermetic: true,
+        captureCommand: 'TEST ONLY - no game executed', reviewedBy: 'TEST ONLY schema fixture',
+        app: r.app, commit: r.commit, sourcePatchSha256: null, work: r.work, logs: [log],
+        ...Object.fromEntries(['input', 'snapshot', 'replay', 'wasm'].map(k => [`${k}Sha256`, r[k].sha256])) };
+      r.evidence = artifact(appDir, 'capture.json', JSON.stringify(capture));
+      fs.writeFileSync(path.join(appDir, 'recipe.json'), JSON.stringify(r));
+      syncRecipe(s, index);
+      for (const receipt of s.records.filter(x => x.app === r.app)) {
+        receipt.kind = 'game-measurement'; receipt.synthetic = false;
+        receipt.logs = [artifact(recordsDir, `${receipt.engine.name}.log`, 'TEST ONLY engine log')];
+        fs.writeFileSync(path.join(recordsDir, `${r.app}.${receipt.engine.name}.json`), JSON.stringify(receipt));
+      }
     }
   }
   return { root, opts };
@@ -231,13 +237,14 @@ test('TEST ONLY: baseline artifacts are independently hash-validated too', t => 
   fs.appendFileSync(path.join(opts.baselineSuite, 'test-only-0', 'input.txt'), 'TAMPER');
   assert.throws(() => compare.compareRetained(opts), /SHA-256 mismatch/);
 });
-for (const what of ['input', 'snapshot', 'replay', 'wasm', 'capture', 'engine-log', 'synthetic', 'preparation', 'extra-receipt', 'missing-receipt']) {
+for (const what of ['input', 'snapshot', 'replay', 'wasm', 'capture', 'missing-capture', 'engine-log', 'synthetic', 'preparation', 'extra-receipt', 'missing-receipt']) {
   test(`TEST ONLY: retained files reject ${what} tampering`, t => {
     const { opts } = disk(t);
     const app = path.join(opts.candidateSuite, 'test-only-0');
     const r = JSON.parse(fs.readFileSync(path.join(app, 'recipe.json')));
     if (['input', 'snapshot', 'replay', 'wasm'].includes(what)) fs.appendFileSync(path.join(app, r[what].path), 'TAMPER');
     else if (what === 'capture') fs.appendFileSync(path.join(app, 'capture.json'), 'TAMPER');
+    else if (what === 'missing-capture') fs.unlinkSync(path.join(app, 'capture.json'));
     else if (what === 'engine-log') fs.appendFileSync(path.join(opts.candidateRecords, 'd8.log'), 'TAMPER');
     else if (what === 'preparation') {
       fs.writeFileSync(path.join(app, 'recipe.json'), JSON.stringify({ schemaVersion: 1, kind: 'game-preparation',
