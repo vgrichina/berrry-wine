@@ -62,6 +62,15 @@ function initializedDirect3D(output) {
   return /^Patching DLL imports: d2direct3d\.dll→[^\n]+\nCalling DllMain at 0x[0-9a-f]+\.\.\.\r?\nDllMain returned, EAX=0x1\r?$/im.test(output);
 }
 
+function characterNameChanged(before, after) {
+  // TEST is drawn here. Exclude the blinking caret (y=426), the pointer at
+  // the field click (x=320), and the animated Barbarian/campfire. A whole
+  // frame difference can pass while the name is still empty.
+  const diff = diffPng(before, after,
+    { region: { x: 260, y: 414, w: 50, h: 12 } });
+  return !diff.sizeMismatch && diff.changed > 40;
+}
+
 function stats(file) {
   const png = PNG.sync.read(fs.readFileSync(file));
   const colors = new Set();
@@ -208,9 +217,13 @@ async function main() {
       await session.send(`keypress:${vk}`);
       await step(2);
     }
-    const typed = await capture('04-character-named');
-    assert(diffPng(named.file, typed.file).changed > 100,
-      `typing the character name changed nothing\n${session.output().slice(-6000)}`);
+    // The box can be visible while the guest is still finishing its class
+    // transition. In the traced original, chars queued at 413..419 dispatch
+    // at 472 and TEST is first presented at 501. Submission is not readiness;
+    // retain WM_CHAR-only input and wait for the text itself before OK.
+    await waitFor('04-character-named',
+      frame => characterNameChanged(named.file, frame.file),
+      { attempts: 40, chunk: 5 });
 
     await click(553, 442, 20); // OK
     // Accepting the character tears the class screen down and puts up the Act I
@@ -293,7 +306,7 @@ async function main() {
   }
 }
 
-module.exports = { initializedDirect3D };
+module.exports = { initializedDirect3D, characterNameChanged };
 if (require.main === module) main().catch(error => {
   console.error(error && error.stack ? error.stack : error);
   process.exit(1);
