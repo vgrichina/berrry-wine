@@ -7,10 +7,127 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const cp = require('node:child_process');
+const zlib = require('node:zlib');
 const Sigs = require('./wasm-replay/wasm-sigs.js');
 const check = (v, m) => { if (!v) throw Error(m); };
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const write = (p, v) => fs.writeFileSync(p, JSON.stringify(v, null, 2) + '\n');
+
+// Closed evidence only: call after collect AND postProcess close. The caller
+// supplies every original path/size/hash; this helper never chooses exclusions,
+// deletes sources, or qualifies a replay. Fixed chunks deduplicate exact bytes
+// across endpoint dumps and trials without conflating PID/address metadata.
+// One bounded chunk is compressed at a time; no raw staging/extraction exists.
+const retentionMagic = Buffer.from('WARPCE01');
+const retentionChunk = 256 * 1024;
+const retentionManifestLimit = 8 * 1024 * 1024;
+function retentionRead(fd, size, offset) {
+  const b = Buffer.alloc(size); let at = 0;
+  while (at < size) {
+    const n = fs.readSync(fd, b, at, size - at, offset + at);
+    check(n > 0, 'truncated retention input'); at += n;
+  }
+  return b;
+}
+function retentionOpen(file) {
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try { check(fs.fstatSync(fd).isFile(), 'retention input must be regular'); return fd; }
+  catch (e) { fs.closeSync(fd); throw e; }
+}
+function verifyRetainedEvidence(file, { expectedSha256, expectedBytes, timeoutMs = 120000 } = {}) {
+  check(Number.isInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 120000, 'invalid retention deadline');
+  const due = Date.now() + timeoutMs, fd = retentionOpen(file);
+  const tick = () => check(Date.now() < due, 'retention deadline');
+  try {
+    const size = fs.fstatSync(fd).size;
+    check(size <= 100000000 && (expectedBytes === undefined || size === expectedBytes), 'retention archive size mismatch');
+    const hash = crypto.createHash('sha256');
+    for (let at = 0; at < size; at += retentionChunk) { tick(); hash.update(retentionRead(fd, Math.min(retentionChunk, size - at), at)); }
+    const archiveSha256 = hash.digest('hex');
+    check(!expectedSha256 || archiveSha256 === expectedSha256, 'retention archive hash mismatch');
+    const header = retentionRead(fd, 12, 0), length = header.readUInt32LE(8);
+    check(header.subarray(0, 8).equals(retentionMagic) && length > 0 && length <= retentionManifestLimit, 'invalid retention header');
+    const manifest = JSON.parse(retentionRead(fd, length, 12));
+    check(manifest.version === 1 && manifest.chunkBytes === retentionChunk && Array.isArray(manifest.files) && manifest.files.length <= 10000 && Array.isArray(manifest.objects) && manifest.objects.length <= 100000, 'invalid retention manifest');
+    const objects = new Map(); let offset = 12 + length;
+    const hex = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+    for (const o of manifest.objects) {
+      tick();
+      check(hex(o.sha256) && hex(o.gzipSha256) && !objects.has(o.sha256) && Number.isInteger(o.bytes) && o.bytes > 0 && o.bytes <= retentionChunk && Number.isInteger(o.gzipBytes) && o.gzipBytes > 0 && o.gzipBytes <= retentionChunk + 1024, 'invalid retention object');
+      const packed = retentionRead(fd, o.gzipBytes, offset);
+      check(sha(packed) === o.gzipSha256, 'retention compressed object mismatch');
+      const raw = zlib.gunzipSync(packed, { maxOutputLength: retentionChunk });
+      check(raw.length === o.bytes && sha(raw) === o.sha256, 'retention raw object mismatch');
+      objects.set(o.sha256, { ...o, offset }); offset += o.gzipBytes;
+    }
+    check(offset === size, 'retention trailing bytes');
+    const names = new Set(), used = new Set(); let rawBytes = 0;
+    for (const row of manifest.files) {
+      check(typeof row.path === 'string' && row.path.length > 0 && row.path.length <= 4096 && !names.has(row.path) && hex(row.sha256) && Number.isSafeInteger(row.bytes) && row.bytes >= 0 && Array.isArray(row.chunks), 'invalid retention member');
+      names.add(row.path); const digest = crypto.createHash('sha256'); let bytes = 0;
+      for (let i = 0; i < row.chunks.length; i++) {
+        tick(); const o = objects.get(row.chunks[i]); check(o, 'missing retention object'); used.add(o.sha256);
+        check(i === row.chunks.length - 1 || o.bytes === retentionChunk, 'invalid retention chunk boundary');
+        digest.update(zlib.gunzipSync(retentionRead(fd, o.gzipBytes, o.offset), { maxOutputLength: retentionChunk })); bytes += o.bytes;
+      }
+      check(bytes === row.bytes && digest.digest('hex') === row.sha256, 'retention member mismatch'); rawBytes += bytes;
+    }
+    check(used.size === objects.size, 'unreferenced retention objects');
+    return { complete: true, bytes: size, sha256: archiveSha256, rawBytes, uniqueBytes: manifest.objects.reduce((n, o) => n + o.bytes, 0), manifest };
+  } finally { fs.closeSync(fd); }
+}
+function packClosedEvidence({ files, output, maxBytes, guardBytes = 1560000000, timeoutMs = 120000 }) {
+  check(Array.isArray(files) && files.length > 0 && files.length <= 10000, 'explicit closed evidence files required');
+  check(Number.isSafeInteger(maxBytes) && maxBytes > 0 && maxBytes <= 100000000, 'invalid retention cap');
+  check(Number.isSafeInteger(guardBytes) && guardBytes >= 1500000000, 'invalid retention disk guard');
+  check(Number.isInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 120000, 'invalid retention deadline');
+  const due = Date.now() + timeoutMs, parent = path.dirname(output), objects = new Map(), names = new Set();
+  const tick = (reserve = 0) => {
+    check(Date.now() < due, 'retention deadline');
+    const disk = fs.statfsSync(parent);
+    check(disk.bavail * disk.bsize - reserve >= guardBytes, 'retention disk guard');
+  };
+  check(!fs.existsSync(output), 'retention destination exists'); tick();
+  const manifest = { version: 1, chunkBytes: retentionChunk, files: [], objects: [] }; let references = 0, packedBytes = 0;
+  for (const row of files) {
+    check(typeof row.path === 'string' && row.path.length > 0 && row.path.length <= 4096 && !names.has(row.path) && /^[a-f0-9]{64}$/.test(row.sha256) && Number.isSafeInteger(row.bytes) && row.bytes >= 0, 'invalid closed evidence identity');
+    names.add(row.path); const fd = retentionOpen(row.file), chunks = [], digest = crypto.createHash('sha256');
+    try {
+      check(fs.fstatSync(fd).size === row.bytes, 'closed evidence size mismatch');
+      for (let at = 0; at < row.bytes; at += retentionChunk) {
+        check(++references <= 100000, 'retention reference limit');
+        tick(); const raw = retentionRead(fd, Math.min(retentionChunk, row.bytes - at), at), id = sha(raw); digest.update(raw); chunks.push(id);
+        if (!objects.has(id)) {
+          check(objects.size < 100000, 'retention object limit');
+          const gzip = zlib.gzipSync(raw, { level: 9 });
+          packedBytes += gzip.length; check(packedBytes <= maxBytes, 'retention cap exceeded');
+          objects.set(id, { sha256: id, bytes: raw.length, gzipBytes: gzip.length, gzipSha256: sha(gzip), file: row.file, sourceOffset: at });
+        }
+      }
+      check(fs.fstatSync(fd).size === row.bytes && digest.digest('hex') === row.sha256, 'closed evidence hash mismatch');
+      manifest.files.push({ path: row.path, bytes: row.bytes, sha256: row.sha256, chunks });
+    } finally { fs.closeSync(fd); }
+  }
+  manifest.objects = [...objects.values()].map(({ file, sourceOffset, ...o }) => o);
+  const json = Buffer.from(JSON.stringify(manifest)); check(json.length <= retentionManifestLimit, 'retention manifest limit');
+  const size = 12 + json.length + manifest.objects.reduce((n, o) => n + o.gzipBytes, 0);
+  check(size <= maxBytes, 'retention cap exceeded'); tick(size + 4096);
+  const temporary = output + '.partial-' + crypto.randomBytes(8).toString('hex');
+  const fd = fs.openSync(temporary, 'wx', 0o600); let written = 0;
+  const append = b => { tick(b.length + 4096); let at = 0; while (at < b.length) at += fs.writeSync(fd, b, at, b.length - at); written += b.length; };
+  try {
+    const header = Buffer.alloc(12); retentionMagic.copy(header); header.writeUInt32LE(json.length, 8); append(header); append(json);
+    for (const o of objects.values()) {
+      const input = retentionOpen(o.file); let raw;
+      try { raw = retentionRead(input, o.bytes, o.sourceOffset); } finally { fs.closeSync(input); }
+      check(sha(raw) === o.sha256, 'closed evidence changed during retention');
+      const gzip = zlib.gzipSync(raw, { level: 9 }); check(sha(gzip) === o.gzipSha256, 'retention compression changed'); append(gzip);
+    }
+    check(written === size, 'retention write mismatch'); fs.fsyncSync(fd);
+    const verified = verifyRetainedEvidence(temporary, { expectedBytes: size, timeoutMs: Math.max(1, due - Date.now()) });
+    tick(); fs.linkSync(temporary, output); return verified;
+  } finally { fs.closeSync(fd); fs.unlinkSync(temporary); }
+}
 
 // Postprocessors are separate closed scopes. Retain the actual close result
 // even on spawn error, signal, deadline or output overflow; never infer OOM.
@@ -435,6 +552,13 @@ if (require.main === module) {
     console.log(JSON.stringify({ ok: true, enginePid: r.enginePid, cpu: r.cpu }));
   }).catch(e => { console.error(e.message); process.exitCode = 1; });
   else if (command === 'decode') { const report = decodeSamples(fs.readFileSync(file, 'utf8'), JSON.parse(fs.readFileSync(out, 'utf8')), Number(pid)); console.log(JSON.stringify(report, null, 2)); }
-  else { console.error('collect CONFIG.json | decode samples.txt module-map.json ENGINE_PID'); process.exitCode = 2; }
+  else if (command === 'retain' || command === 'verify-retained') {
+    try {
+      const config = JSON.parse(fs.readFileSync(file, 'utf8'));
+      const report = command === 'retain' ? packClosedEvidence(config) : verifyRetainedEvidence(config.file, config);
+      console.log(JSON.stringify(report));
+    } catch (e) { console.error(e.message); process.exitCode = 1; }
+  }
+  else { console.error('collect CONFIG.json | decode samples.txt module-map.json ENGINE_PID | retain CONFIG.json | verify-retained CONFIG.json'); process.exitCode = 2; }
 }
-module.exports = { sampledCommand, observeEndpoint, parseJitdump, bindSmRanges, moduleMap, shellSource, collect, readPerfAck, parsePerfMap, decodeSamples, runBounded, postProcess };
+module.exports = { packClosedEvidence, verifyRetainedEvidence, sampledCommand, observeEndpoint, parseJitdump, bindSmRanges, moduleMap, shellSource, collect, readPerfAck, parsePerfMap, decodeSamples, runBounded, postProcess };
