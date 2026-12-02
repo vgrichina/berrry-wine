@@ -52,7 +52,10 @@ function createServer(options = {}) {
   let terminals;
   async function snapshot() {
     if (cached && Date.now() - refreshedAt < 5000) return cached;
-    if (!pending) pending = reader.snapshot().then(value => { cached = value; refreshedAt = Date.now(); return value; }).finally(() => { pending = null; });
+    if (!pending) pending = reader.snapshot().then(value => {
+      cached = require('./performance-readiness.cjs').apply(reader.root,value);
+      refreshedAt = Date.now(); return cached;
+    }).finally(() => { pending = null; });
     return pending;
   }
   const server = http.createServer(async (req, res) => {

@@ -227,6 +227,10 @@ async function run({root=path.resolve(__dirname,'..'),base=process.env.OPS_URL||
       await checkHealth({root,config,state});
       await gzipIdleRollouts({config,state});
       pruneRuns({root,config,state});
+      // Queue on main/source/recipe change and each UTC day. This never runs an
+      // engine locally: final CPU belongs exclusively to the quietrunner inbox.
+      try { state.performanceGate=await require('../tools/perf-gate-job.cjs').tick({root,config:config.performanceGate||{}}); }
+      catch(e) { state.performanceGate={status:'error',reason:e.message}; }
       const [snapshot,terminals]=await Promise.all([request('/api/state'),request('/api/work-status')]);
       if(!snapshot.generatedAt || Date.now()-Date.parse(snapshot.generatedAt)>120000)throw Error('Stale dashboard snapshot');
       const watched=terminals.filter(t=>(config.terminals||[]).includes(t.id));
@@ -268,4 +272,4 @@ async function run({root=path.resolve(__dirname,'..'),base=process.env.OPS_URL||
   }}finally{fs.rmSync(lock,{recursive:true,force:true});}
 }
 if(require.main===module)run().catch(e=>{console.error(e);process.exitCode=1;});
-module.exports={eligible,decide,message,unassigned,dispatch,dispatchMessage,inboxNudges,queueCodexInbox,goalStallDecision,healthProblems,healthDecision,idleRollouts,gzipIdleRollouts,RUN_PRUNE_ARGS,runPruneDue,pruneRuns};
+module.exports={run,eligible,decide,message,unassigned,dispatch,dispatchMessage,inboxNudges,queueCodexInbox,goalStallDecision,healthProblems,healthDecision,idleRollouts,gzipIdleRollouts,RUN_PRUNE_ARGS,runPruneDue,pruneRuns};

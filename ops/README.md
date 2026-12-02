@@ -838,6 +838,75 @@ the args are `RUN_PRUNE_ARGS` in `ops/work-watchdog.js`. Tune or disable with
 
 ### Game release readiness
 
+#### Maintained quiet performance job
+
+`ops/work-watchdog.js` calls `tools/perf-gate-job.cjs tick` on its ordinary
+cycle, independently of dashboard task assignment. A main/source/module/recipe
+change or new UTC day queues the entire `scratch/perf-suite/` inventory,
+including preparation/missing recipes as explicit qualification gaps. Queue
+state lives in `scratch/perf-gate/`: atomic jobs, attempts, partial observations,
+the latest pointer and a separate performance readiness document. Concurrent
+ticks serialize with a kernel `flock`; a process exit releases the lock.
+`performanceGate.enabled:false` in watchdog configuration disables enqueueing.
+No local emulator activity count can authorize timing: this job never executes
+an engine or allocates a box. Its destination is the existing quietrunner.
+
+Commands (all from this checkout):
+
+```sh
+node tools/perf-gate-job.cjs tick
+node tools/perf-gate-job.cjs build
+node tools/perf-gate-job.cjs prepare --id=JOB_SHA256 --submission=pair.json
+node tools/perf-gate-job.cjs observe --id=JOB_SHA256 --batch=/absolute/native-batch
+node tools/perf-gate-job.cjs consume --id=JOB_SHA256 --submission=pair.json
+```
+
+`build` runs `flock /tmp/wine-build.lock bash tools/build.sh`, retains its log,
+and attests the actual output module only when source identity stays stable.
+A dirty build can be recorded but cannot pass qualification. An existing wasm
+file alone is insufficient build provenance. `pair.json` names
+`baselineSuite`, `candidateSuite`, `baselineBatch`, `candidateBatch` (paths).
+`prepare` needs the two suites, verifies all original artifacts through
+`perf-suite.js`/`bench-box.js plan`, and durably queues pinned native manifests.
+It does not start another worker or allocate a box. The existing quietrunner
+services that inbox using native bench tooling and the global two-box limit,
+three-hour watchdog, fetch-before-STOP and verified archive protocol.
+Both comparison sides must have the same verified host/engine/version/tier;
+separate boxes are not interchangeable controls. At least five odd repetitions
+per app and engine are required. `consume` accepts retained native outputs;
+every sample is rederived from raw WARP/full-hash/counts, wait4 CPU, independent
+`/proc` custody, executable identity and verified stopped/archived receipts.
+It selects the actual middle CPU observation for each engine. Summary numbers
+alone cannot pass. Failed attempts retain their prior observations and retry
+without losing partial results. A superseded job cannot update current gates.
+
+**Qualification gap:** the current comparator requires identical original
+input, snapshot and WARP bytes and the same fixed-work window. Snapshot META
+also binds the exact module. Different module builds have no supported
+cross-build snapshot/WARP transformation with exact semantic proof in this
+workflow. They remain `pending-qualification`; no wasm hot swap, historical
+module relabel, guest-only hash, invented full hash or different-window A/B is
+accepted. The narrow supported comparison is independently captured revisions
+whose actual modules and original fixed work are byte-identical. Captures must
+name their exact commits, have no source patch, and match the requested current
+recipe and attested module (or its reproduced supported snapshot twin).
+`observe` independently validates historical batches and retains their medians
+in the job without turning them into a current comparison or passing gate.
+There is deliberately no automatic native allocation while qualification is
+missing. Preparation entries block complete-suite qualification.
+
+`ops/performance-readiness.cjs`, applied at the server snapshot boundary,
+overlays only the performance gate/data and derived release status. It never
+rewrites `ops/release-readiness.json` or any other review gate. Missing,
+incomplete, synthetic, stale, dirty, recipe/window/engine drift cannot pass.
+Readiness becomes stale on an identity change or after 36 hours without a new
+qualified daily result. A complete independently verified >3% regression adds
+an append-only board line with the full commit range. Its deterministic token
+in the board prevents duplicate alerts even after a crash before checkpoint.
+Synthetic controls never post to the real board or become measured evidence.
+After installing this code, restart the scoped watchdog/dashboard services to
+load their hooks; no emulator/game service restart is required.
+
 EXE corpus has independent release filters: **Unreleased games**, **Ready for
 release**, and **Unreleased · gameplay reviewed**. The last includes games with
 remaining blockers. Candidate details show gameplay, input, correctness,
