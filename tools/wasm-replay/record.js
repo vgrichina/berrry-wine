@@ -335,6 +335,12 @@ function create(opts) {
     for (const c of dirty) {
       const off = c * CHUNK;
       const end = off + CHUNK;
+      // Absorbs need the exact shadow, but no byte-run boundaries. Keep any
+      // allocator baseline obligation until an emitted MEM establishes it.
+      if (!emit) {
+        mem.copy(shadow, off, off, end);
+        continue;
+      }
       if (emit && unbaselinedChunks.delete(c)) {
         runs.push([off, end]);
         mem.copy(shadow, off, off, end);
