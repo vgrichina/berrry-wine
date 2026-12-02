@@ -1,0 +1,52 @@
+# Civilization II MGE: GDI display publication audit, 2026-12-02
+
+This work measures guest rendering in the Windows 98 WebAssembly emulator. It is compatibility/performance measurement, not security work. Evidence lives in `scratch/runs/20261202-gdi-present-events/`. The prior `civ2mge-live-20261202.md` capsule and its identities are retained.
+
+## Boundary and semantics
+
+`get_present_frame_ends` is the per-instance DirectX `$present_pace` counter. It does not measure this game's GDI output. Neither `gdi_surface_upload` nor `_flushGdiSurfacePresentation` is a visible presentation boundary: uploads can target memory DCs, multiple uploads coalesce, and a flush merely decodes canonical bytes into a backing canvas. Readback can flush an invisible surface without displaying it. The existing `_noteGuestFrame({kind:'gdi'})` hook remains a flush diagnostic; this change does not adopt it as a denominator.
+
+The actual completed display boundary is `Win98Renderer.repaint()` → `_repaintOnce()` → `_presentDisplayCanvas()` → `observePresentationPublication(display, sequence)`. The observer runs after the ordinary compositor has selected windows, drawn the scene, and successfully published the display output. Failed or held publications do not reach it. This is a renderer boundary, shared by the process's guest threads; it must not be multiplied by the number of uploading instances.
+
+`--gdi-display-audit` opts the CLI into a passive observer implemented in `lib/gdi-display-audit.js`. It does not request rendering, force flushes, alter scheduling, change pacing, or increment DirectX counters. Actual display activity uses the existing explicit `--live-present` mode. The normal lazy CLI remains lazy. `test/run.js` adds a separate `presentation.gdiDisplay` record at the same original loop tops as WARP SNAP/END. Existing `rows.*.frameEnds`, logical steps, and pacing audit retain their definitions.
+
+The source is **`gdi-only-changed-display-publications-v1`**. One event counts when the successfully published final display RGBA bytes or dimensions differ from the preceding actual display, and a canonical GDI surface participated in that composition. This includes chrome and geometry changes in that GDI scene. The baseline uses exact byte comparison; SHA-256 identities accompany the observations. It counts changed display publications, **not logical game frames**, refreshes, uploads, flushes, batches, or WARP marks. Repeated identical display output does not count. Uploads to hidden, offscreen, or fully occluded surfaces do not by themselves change the final display and cannot generate a positive count.
+
+The audit conservatively excludes an entire publication if any participating canonical surface is DirectDraw, any renderer window retains a DX/GPU layer, or any observed guest instance has a nonzero lifetime DirectX `frameEnds` counter. Thus mixed routes may be undercounted and are explicitly marked `mixed`; they are not silently qualified or added to the DirectX denominator. This task's GDI route must have zero mixed observations and zero DirectX boundary delta to qualify.
+
+Every completed publication, including unchanged and excluded ones, produces an original `[gdi-display]` record with its sequence, actual pixel hash/dimensions, selected canonical source identities, classification, previous digest and SHA-256 chain link. `audit(events, from, to)` independently recounts these original records between the exact boundary cursors, checks sequence continuity, transition classification, chain, final baseline and all counters, and rejects omitted or altered events. The original observation ledger is part of the retained capture evidence. WARP's strict full guest-memory replay verifies guest work and all crossing counts; it does **not** rerasterize host display pixels. The ledger audit states this distinction explicitly. A hash chain is an integrity/count check of reviewed original instrumentation, not independent proof of pixel rendering or gameplay.
+
+All observer state, including the last actual display pixels and ledger cursor, is plain data on the renderer and is saved by its existing snapshot part. No new snapshot schema or guest-module counter is introduced. There are no changes to `lib/host-imports.js`, `lib/renderer.js`, the uop collector, perf-suite tools, or guest binaries.
+
+## Verification
+
+The focused test drives the production `createHostImports` canonical GDI surface routes and `Win98Renderer` compositor with literal output-pixel expectations. It covers multiple uploads coalescing into one changed display, identical upload/forced repaint no-ops, hidden/offscreen/fully occluded writes, an actual DirectDraw surface and `dx_trace`, GPU mixing, a second instance's DX counter, failed presentation-filter output, held Worker publication, omitted/altered ledger records, and exact continuation through the real GDI/renderer snapshot parts. Existing deferred-GDI, Worker repaint-boundary, DirectX frame-end, logical-step, snapshot codec and format tests pass.
+
+The first full build correctly rejected a closure-held `sources` map as unclassified snapshot state. The fix moved all observation data into the existing saved renderer part. The subsequent full `flock /tmp/wine-build.lock bash tools/build.sh` passes. A mistyped optional test filename produced `MODULE_NOT_FOUND`; that attempted command is retained in `focused.log`. The final explicitly enumerated seven-test run is recorded separately in `focused-final.json`, with every exit zero. No test reads historical run directories.
+
+## Fresh original gameplay and qualification
+
+The fresh balanced route uses the original media and guest executable, default 100000-block batches, the batch virtual clock and the existing explicit live-display mode. All 142 retained media identities and the additional EXE/Indeo/CD inputs match the preceding original capsule. Personally inspected checkpoints show Rome founded in 3980 B.C., the Roman map at snapshot comparison, and the final original map at 3920 B.C. with End of Turn. This establishes ordinary original gameplay and turn advancement; the display denominator does not assert logical game-frame counts. The known city-information blank-canvas limitation remains.
+
+Fresh exact snapshot A/C/R passes at S4160 with comparison at 4180: memory digest `e5433528:cf564745`, all 1,342,961 crossings and their digest, all 19 host parts, identical selected PNG, and all non-META snapshot chunks. Restored original publication events 403–406 are byte-identical to the uninterrupted continuation (three changed and one unchanged), including the exact final chain and pixel baseline. The saved state has two guest instances and 402 prior completed display publications.
+
+The successful recording covers exact original loop-top boundaries 4160–4210, guest time 83180–93000: **9,820 actual guest milliseconds, 250 run calls, 46 completed display publications, 36 changed GDI-only display publications, ten unchanged publications, zero mixed publications**. There are 2,520 raw GDI uploads; those are explicitly not the denominator. Main and T1 DirectX frame-end deltas are both zero. Logical game frames are null. Events after the END boundary, including the final screenshot publication, are excluded by the boundary cursors.
+
+Strict full-memory replay passes with hash words `1255184836:2060665767`, 1,908,776 imports, 13,349,365 exports, two instances, 34 MEM records / 75,015 bytes, exact 250 run calls, consecutive two-segment coverage totaling 404,039,784 bytes and the final END. The independent original ledger audit reproduces all 46 observations and 36 changed-event counts with exact chain endpoints. It audits actual original display observations; WARP does not rerasterize host display pixels.
+
+Pinned identities:
+
+| Artifact | SHA-256 / layout |
+| --- | --- |
+| Base module | `4f19a71d3996c8c91c465bec07b66437de933d57bbfa5fb634e70e113608eb66` |
+| Snapshot twin | `24a9ca86c4c0d50c70768663bfda5cb640320436978788c73e26879102b8970b` |
+| Region mirror | `3cb9fd246210376740060356236c14bdbf86de232061d7418222ad3278ac171e` |
+| Both module layout sections / mirror | `b4dcd0a277a29ac5` |
+| Snapshot S | `e39d83a459b68123d1c543f6c7f9d55aa4ce17fe381d751457b3557de64678ff` |
+| First WARP segment | `f7a3e1b0d25870ac7223361773e031b1a5fd4995b7fb7bcc428570df3247420d` |
+
+Two earlier recording policies were author-stopped before completion, then fully closed with native SIGKILL receipts and no leaked processes. Their partial logs remain excluded evidence. The successful fresh recording uses existing supported `--replay-sync=heavy --replay-sync-imports=writers` with an inspected read-only getter light list, recorded verbatim in its command receipt. This changes recorder scanning policy, not emulator rendering or pacing. All mutating exports retain heavy synchronization, and strict full replay is the acceptance gate. The first correctness checker passed replay but rejected source-manifest array ordering; all 221 path/hash pairs were identical. Its failed receipt/log/script are preserved; the corrected sorted-path comparison passes in its own fresh supervised scope. No emulator failure was concealed or stale endpoint reused.
+
+The canonical `scratch/perf-suite/civ2_mge/recipe.json` is now a validated `game-measurement` entry referencing `gdi-events-20261202/`, with measured source semantics retained in its capture evidence. The prior recipe survives byte-exact under `history-before-gdi-events-20261202/recipe.json`; every other old artifact, including `current-capture/manifest.json`, remains at its original path and hash. The old DX-only capsule remains historically ineligible. New artifacts are linked to unique retained inputs/modules rather than duplicated capture bundles. Recovery uses the recorded source commit, binary Git patches including the new runtime module, pinned base/twin, exact input, snapshot and both WARP segments.
+
+The new denominator is changed GDI display publications for this exact compositor/route/capsule. It includes chrome/geometry in that scene and is not intrinsic game FPS or physical refresh rate. Compare this capsule with its exact retained scheduling and source identities. No CPU timing, benchmark box, Wine reference, guest patch, browser/touch/audio qualification, or public deployment was performed. Box ID/state/expiry/create/delete/stop receipt are all null. All finite native scopes are closed; the evidence result is sealed last.

@@ -5752,6 +5752,12 @@ async function main() {
   const presentAudit = require('../lib/present-frame-audit');
   const presentLogical = PRESENT_FRAMES && LOGICAL_FRAME ? LOGICAL_FRAME : null;
   let presentFramesFrom = null;
+  const gdiDisplayAudit = hasFlag('gdi-display-audit') && renderer
+    ? require('../lib/gdi-display-audit').install(renderer, {
+      instances: () => [instance.exports, ...[...(threadManager?.threads?.values() || [])]
+        .filter(t => t.instance).map(t => t.instance.exports)],
+      emit: event => console.log('[gdi-display] ' + JSON.stringify(event)),
+    }) : null;
   const presentFramesSnapshot = () => {
     const insts = [{ name: 'main', exports: instance.exports }];
     if (threadManager && threadManager.threads) {
@@ -5765,7 +5771,8 @@ async function main() {
       : null;
     // The batch clock read directly: a guest-clock read from the host would
     // count toward the clock-spin detector.
-    return presentAudit.snapshot(insts, batchClock.batchTicks(), logical);
+    return presentAudit.snapshot(insts, batchClock.batchTicks(), logical,
+      gdiDisplayAudit ? gdiDisplayAudit() : null);
   };
   const presentFramesTick = (batch) => {
     if (batch === PRESENT_FRAMES_FROM) presentFramesFrom = presentFramesSnapshot();
