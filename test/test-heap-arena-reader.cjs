@@ -206,6 +206,40 @@ check('forged internal error class cannot dump through reason', f => {
 check('async release contract refused before readers', f => { f.request.acquireBoundary = () => ({
   selection: f.selection, topology: f.request.topology, release: async () => {} }); },
   'invalid-synchronous-boundary-contract');
+// Host contract accessors may fail; observation must stay bounded and reusable.
+for (const mode of ['throwing-getter', 'captured-method', 'throwing-method', 'promise-method', 'reentrant-method']) {
+  const f = fixture();
+  let gets = 0, calls = 0, hold;
+  f.request.acquireBoundary = () => {
+    hold = { selection: f.selection, topology: f.request.topology, identity: 'release-control' };
+    Object.defineProperty(hold, 'release', { get() {
+      gets++;
+      if (mode === 'throwing-getter' || gets > 1) throw new Error('private-release-accessor');
+      return function () {
+        calls++;
+        assert.equal(this, hold, 'release retains its host receiver');
+        if (mode === 'throwing-method') throw new Error('private-release-method');
+        if (mode === 'promise-method') return Promise.resolve();
+        if (mode === 'reentrant-method') {
+          assert.equal(f.adapter.classify(f.request).reason, 'reentrant-observation');
+          assert.throws(() => f.adapter.readers.readWord(table), /synchronous-boundary-required/);
+        }
+      };
+    } });
+    return hold;
+  };
+  const before = sha(Buffer.from(f.memory.buffer));
+  const result = safe(f.adapter.classify(f.request));
+  assert.equal(result.reason, mode === 'throwing-getter' ? 'reader-registration-or-boundary-error' :
+    ['throwing-method', 'promise-method'].includes(mode) ? 'boundary-release-failed' : 'exact-local-coverage-only');
+  assert.equal(gets, 1);
+  assert.equal(calls, mode === 'throwing-getter' ? 0 : 1);
+  f.request.acquireBoundary = () => ({ selection: f.selection, topology: f.request.topology,
+    identity: 'recovery-control', release() {} });
+  assert.equal(safe(f.adapter.classify(f.request)).status, 'LOCAL_COMPLETE', 'later observation remains usable');
+  assert.equal(sha(Buffer.from(f.memory.buffer)), before);
+  cases++;
+}
 check('growth at held boundary', f => { f.request.acquireBoundary = () => {
   f.memory.grow(1); return { selection: f.selection, topology: f.request.topology,
     identity: 'authored-growth-at-boundary', release: () => {} };

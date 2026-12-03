@@ -251,7 +251,7 @@ function registerSelected(options) {
   const run = (request, operation, args) => {
     if (running) return unknown('reentrant-observation');
     running = true;
-    let hold, result;
+    let hold, release, result;
     try {
       identity(request?.selection);
       const topology = request.topology;
@@ -264,7 +264,12 @@ function registerSelected(options) {
           request.maxOutputBytes > 16384) refuse('invalid-output-budget');
       hold = request.acquireBoundary(selection);
       if (thenable(hold)) { hold = null; refuse('asynchronous-boundary-unsupported'); }
-      if (!hold || !sync(hold.release) || hold.topology !== topology ||
+      // Resolve host accessors once, inside the protected acquisition path.
+      // Re-reading release in finally could throw before running is cleared or
+      // substitute a different function from the one whose contract we checked.
+      const candidateRelease = hold?.release;
+      if (sync(candidateRelease)) release = candidateRelease;
+      if (!hold || !release || hold.topology !== topology ||
           hold.selection !== selection || typeof hold.identity !== 'string' ||
           !hold.identity.trim() || hold.identity.length > 128)
         refuse('invalid-synchronous-boundary-contract');
@@ -294,8 +299,8 @@ function registerSelected(options) {
       result = unknown(reasonOf(error) || 'reader-registration-or-boundary-error');
     } finally {
       active = false;
-      if (hold && sync(hold.release)) {
-        try { const released = hold.release(); if (thenable(released)) refuse('asynchronous-release-unsupported'); }
+      if (release) {
+        try { const released = Reflect.apply(release, hold, []); if (thenable(released)) refuse('asynchronous-release-unsupported'); }
         catch { result = unknown('boundary-release-failed'); }
       }
       running = false;
