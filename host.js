@@ -1687,7 +1687,9 @@ class WineAssembly {
   // thread, gives it 10000/rate ms to tick, and otherwise tears it down and
   // spins forever on a tick counter nothing advances.
   _guestClockNow(st) {
-    const now = this._audioSchedulerNow();
+    // The publication interval still runs while the slice pump is hidden.
+    // Sample the pause boundary until resume slides the origin past it.
+    const now = this._hiddenPaused ? this._hiddenPausedAt : this._audioSchedulerNow();
     const tm = this.threadManager;
     if (tm && tm.hasBootingRunnableThread && tm.hasBootingRunnableThread()) {
       if (!Number.isFinite(st.bootHoldAt)) st.bootHoldAt = now;
@@ -7802,6 +7804,9 @@ class WineAssembly {
       const st = this._guestTickState(this.hostCtx && this.hostCtx.sharedAudio);
       if (st && Number.isFinite(st.wallStartMs)) {
         st.wallStartMs += pausedMs;
+        // A runnable Worker may still be booting across this pause. Its hold
+        // must exclude the interval already removed from the origin here.
+        if (Number.isFinite(st.bootHoldAt)) st.bootHoldAt += pausedMs;
       }
     }
     this._hiddenPausedAt = 0;

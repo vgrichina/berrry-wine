@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "0ed7f5409ca761b0912cf99f9e29c0c247498182a979db8eca5a9d49c68c98c4",
+      "sha256": "f8d8a646615ce23d87568fdd09a5a8ab7dc81f8cab7577780bb948587a6f8484",
+      "reason": "Review 20261203 browser Worker clock publication: the existing clock source samples the hidden-pause boundary while paused, and resume moves any overlapping runnable-Worker boot hold by the excluded hidden interval so it is counted once. No new callback, timer, guest entry, EIP/stack/context write, continuation, admission, cancellation or retirement change. Existing publication interval and slice boundaries remain; ordinary synchronous RPC reply does not refresh TICK. Production-method and actual interval/broker/import controls reproduce hidden-time leakage before repair and cover resume, overlapping boot, frozen advance and interval retirement after repair. General callback ownership remains pending."
+    }
+  ]
+}
