@@ -1,5 +1,20 @@
 # Grand Theft Auto 2 Wild Demo
 
+## Current presenting-window prerequisite (2026-12-03)
+
+Original vehicle entry, forward driving and steering are established by
+`352a3c0b4`. The later exact S2707 restore and strict FULL WARP2707..2708
+(`793a73c87`) contain zero presentations. Both recorded instances have raw
+`branch_clock=1`: branch-based charging was active. Separately, current GTA2
+uses the default service clock at 5000 blocks/s. `--branch-clock` does not
+select that clock or turn a batch into a fixed time or a frame.
+
+The [source and retained-ledger diagnosis](gta2-presenting-window-clock-diagnosis-20261203.md)
+accounts for the actual 8,912 ms as 40,000 main plus 4,561 T1 blocks, with no
+idle-time addition. It gives a bounded future discovery strategy requiring
+actual guest-time and original presentation endpoints before recording.
+No new game run, replay or production fix was made for this diagnosis.
+
 ## Exact artifacts
 
 - Original distribution: `gta2demo.exe`, 12,972,175 bytes, SHA-256
