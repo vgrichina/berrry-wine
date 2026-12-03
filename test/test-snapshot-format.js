@@ -11,6 +11,56 @@ const file = path.join(dir, 'state.wasnap');
 const saved = zlib.zstdCompressSync;
 const savedDecompress = zlib.zstdDecompressSync;
 try {
+  // HOST framing is relative to the supplied view, including when a raw
+  // container chunk shares its backing allocation with the WEND trailer.
+  const emptyHost = format.encodeHost({}, []);
+  assert.deepEqual(format.decodeHost(emptyHost), { json: {}, blobs: [] });
+  const hostBytes = format.encodeHost({}, [Uint8Array.of(1, 2, 3)]);
+  const withEmptyBlobs = format.encodeHost({ text: 'é' }, [new Uint8Array(0), Uint8Array.of(7), new Uint8Array(0)]);
+  assert.deepEqual(format.decodeHost(withEmptyBlobs), {
+    json: { text: 'é' }, blobs: [new Uint8Array(0), Uint8Array.of(7), new Uint8Array(0)],
+  });
+  const paddedHost = Buffer.concat([Buffer.from('prefix'), hostBytes, Buffer.from('suffix')]);
+  assert.deepEqual(format.decodeHost(paddedHost.subarray(6, 6 + hostBytes.length)), {
+    json: {}, blobs: [Uint8Array.of(1, 2, 3)],
+  });
+  const hostFailures = [];
+  const hostReject = (name, data, pattern = /snapshot: truncated HOST /) => {
+    try { assert.throws(() => format.decodeHost(data), pattern, name); }
+    catch (error) { hostFailures.push(`${name}: ${error.message}`); }
+  };
+  // Exactly the reviewed 14-byte payload: count=1, len=3, no blob bytes.
+  const overlap = hostBytes.subarray(0, 14);
+  assert.equal(overlap.length, 14);
+  assert.equal(overlap.readUInt32LE(6), 1);
+  assert.equal(overlap.readUInt32LE(10), 3);
+  const overlapFile = path.join(dir, 'host-overlap.wasnap');
+  format.writeSnapshot(overlapFile, [{ tag: 'HOST', data: overlap, compress: false }]);
+  const verifiedHost = format.readSnapshot(overlapFile)[0].data;
+  assert.equal(verifiedHost.length, 14);
+  assert.equal(Buffer.from(verifiedHost.buffer, verifiedHost.byteOffset + 14, 3).toString(), 'WEN');
+  hostReject('verified HOST must not consume WEND', verifiedHost);
+  const overlapBacking = Buffer.concat([Buffer.from([99]), overlap, Buffer.from('XYZ')]);
+  hostReject('HOST must not consume backing bytes outside subarray', overlapBacking.subarray(1, 15));
+  // Every incomplete prefix: JSON length, JSON span, count, blob length,
+  // and blob data. Repeat with all missing bytes present outside the view.
+  for (let end = 0; end < hostBytes.length; end++) {
+    hostReject(`truncated HOST prefix ${end}`, Buffer.from(hostBytes.subarray(0, end)));
+    hostReject(`bounded HOST view ${end}`, paddedHost.subarray(6, 6 + end));
+  }
+  const oversizedJson = Buffer.from(emptyHost);
+  oversizedJson.writeUInt32LE(0xffffffff, 0);
+  hostReject('oversized JSON span', oversizedJson);
+  const oversizedCount = Buffer.from(emptyHost);
+  oversizedCount.writeUInt32LE(0xffffffff, 6);
+  hostReject('blob count without length entries', oversizedCount);
+  const oversizedBlob = Buffer.from(hostBytes);
+  oversizedBlob.writeUInt32LE(0xffffffff, 10);
+  hostReject('oversized blob span', oversizedBlob);
+  hostReject('HOST suffix', Buffer.concat([emptyHost, Buffer.from([0])]), /snapshot: trailing HOST bytes/);
+  hostReject('HOST suffix after blobs', Buffer.concat([withEmptyBlobs, Buffer.from('suffix')]), /snapshot: trailing HOST bytes/);
+  assert.deepEqual(hostFailures, [], 'HOST framing refusals');
+  console.log('PASS HOST framing: verified trailer overlap, supplied views, all truncated fields, suffixes and valid empty/blob controls');
   // Bounded guest-like memory: zero, patterned and sparse pages.
   const memory = new WebAssembly.Memory({ initial: 4 });
   const bytes = new Uint8Array(memory.buffer);
