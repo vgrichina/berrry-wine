@@ -34,10 +34,10 @@ const modulePath = path.join(dir, 'fixture.wasm');
 fs.writeFileSync(modulePath, wasm);
 let checks = 0;
 function ok(condition, message) { assert.ok(condition, message); checks++; console.log('PASS ' + message); }
-function record(name, opts) {
+function record(name, opts, scanThreads = 0) {
   const memory = new WebAssembly.Memory({ initial: 16, maximum: 16, shared: true });
   const file = path.join(dir, name + '.warp');
-  const rec = Recorder.create({ file, memory, wasmBytes: wasm, maxPages: 16, scanThreads: 0,
+  const rec = Recorder.create({ file, memory, wasmBytes: wasm, maxPages: 16, scanThreads,
     syncExports: 'none', syncImports: 'writers', from: 1, to: 4, ...opts });
   let inst;
   inst = rec.instantiate(new WebAssembly.Module(wasm), { host: { memory,
@@ -92,13 +92,13 @@ try {
   // allocator zeros them, then the host restores the SAME bytes. Also write
   // before allocation and between endpoint maps: neither may be absorbed as
   // an allocator store. Compare ordinary FULL scans with the bounded contract.
-  function allocationRestoration(full) {
+  function allocationRestoration(full, scanThreads = 0) {
     const memory = new WebAssembly.Memory({ initial: 16, maximum: 16, shared: true });
     const words = new Uint32Array(memory.buffer);
     words[0x20010 / 4] = 0x53484452;
     words[0x20014 / 4] = 7;
-    const file = path.join(dir, 'allocation-restoration-' + full + '.warp');
-    const rec = Recorder.create({ file, memory, wasmBytes: wasm, maxPages: 16, scanThreads: 0,
+    const file = path.join(dir, 'allocation-restoration-' + full + '-' + scanThreads + '.warp');
+    const rec = Recorder.create({ file, memory, wasmBytes: wasm, maxPages: 16, scanThreads,
       syncExports: full ? 'all' : 'ranges', syncImports: 'impure', from: 1, to: 2,
       exportScanRanges: [[0, 65536]],
       exportAllocationMap: full ? null : { allocators: ['guest_alloc'], map: 'guest_to_wasm' } });
@@ -137,5 +137,35 @@ try {
   assert.deepStrictEqual(restored.exportCounts, restoredFull.exportCounts);
   assert.deepStrictEqual(restored.importCounts, restoredFull.importCounts);
   ok(true, 'uncovered allocator stores and host restoration pass strict FULL with all crossings intact');
+
+  // Construction cleanup must leave the successful recorder's returned methods
+  // usable too. Exercise real scanner workers across the same nested exports,
+  // host writes and final END hash, rather than only testing failed creation.
+  const threaded = record('threaded-bounded', {
+    syncExports: 'ranges', exportScanRanges: [[0x20010, 0x28004]],
+  }, 2);
+  const threadedFull = record('threaded-full', { syncExports: 'all' }, 2);
+  for (const captured of [threaded, threadedFull]) {
+    assert.strictEqual(captured.replay.status, 0, captured.output);
+    const replay = JSON.parse(captured.replay.stdout.split('\n').find(l => l.startsWith('{')));
+    assert.strictEqual(replay.hash.ok, true);
+    assert.deepStrictEqual(captured.report.hash, ranged.report.hash);
+    assert.deepStrictEqual(captured.report.exportCounts, ranged.report.exportCounts);
+    assert.deepStrictEqual(captured.report.importCounts, ranged.report.importCounts);
+  }
+  ok(true, 'two scanner workers preserve allocate/map/consume calls and strict FULL replay');
+  const threadedMissing = record('threaded-missing-range', {
+    syncExports: 'ranges', exportScanRanges: [[0x40000, 0x50000]],
+  }, 2);
+  ok(threadedMissing.replay.status === 1 && /d3d_shader_vm_compile/.test(threadedMissing.output),
+    'two scanner workers still reject an uncovered nested host write');
+  for (const full of [false, true]) {
+    const captured = allocationRestoration(full, 2);
+    assert.deepStrictEqual(captured.hash, restoredFull.hash);
+    assert.deepStrictEqual(captured.exportCounts, restoredFull.exportCounts);
+    assert.deepStrictEqual(captured.importCounts, restoredFull.importCounts);
+    if (!full) assert.strictEqual(captured.mappedAllocations, 1);
+  }
+  ok(true, 'two scanner workers preserve uncovered allocation restoration and pending host writes');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 console.log(`test-wasm-replay-export-ranges: ${checks} checks passed`);
