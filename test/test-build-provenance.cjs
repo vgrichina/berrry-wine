@@ -37,6 +37,60 @@ function fixture(t) {
   return { root, put, doc, save, options, verify: () => F.verifyBuildProvenance(options) };
 }
 
+// Version 1 accepts additive fields, so omitted regionShake remains supported.
+// Every present shake value must agree with the canonical producer's null.
+for (const [label, canonical, regionShake, accepted, reason] of [
+  ['canonical null shake', true, null, true],
+  ['canonical omitted shake', true, undefined, true],
+  ['string false canonical', 'false', null, false, /canonical/],
+  ['string true canonical', 'true', null, false, /canonical/],
+  ['numeric canonical', 1, null, false, /canonical/],
+  ['object canonical', {}, null, false, /canonical/],
+  ['array canonical', [], null, false, /canonical/],
+  ['false shaken canonical', false, 'reverse', false, /non-canonical/],
+  ...['reverse', 0, false, {}, []].map(shake =>
+    [`canonical with non-null shake ${JSON.stringify(shake)}`, true, shake, false, /regionShake/]),
+]) test(`canonical metadata: ${label} through cache, strict verifier and preparation`, t => {
+  const f = fixture(t);
+  f.doc.canonical = canonical;
+  if (regionShake === undefined) delete f.doc.regionShake;
+  else f.doc.regionShake = regionShake;
+  f.save();
+  const pin = relative => ({ path: relative, sha256: perf.sha256(fs.readFileSync(path.join(f.root, relative))) });
+  f.put('suite/synthetic/recipe.json', JSON.stringify({
+    schemaVersion: 1, kind: 'game-preparation', app: 'synthetic', commit: 'a'.repeat(40),
+    limitations: ['SYNTHETIC identity bytes only; no gameplay or timing'],
+    buildProvenance: { facts: pin('records/facts.json'), module: pin('modules/existing.wasm') },
+  }));
+  const prepare = () => perf.loadRecipe(path.join(f.root, 'suite/synthetic'),
+    { allowPreparations: true, repositoryRoot: f.root });
+  const loaded = F.loadFacts(f.options);
+  if (accepted) {
+    assert.ok(loaded.facts);
+    assert.equal(loaded.reason, null);
+    assert.equal(f.verify().inputCount, 2);
+    assert.equal(prepare().preparation, true);
+  } else {
+    assert.equal(loaded.facts, null);
+    assert.match(loaded.reason, reason);
+    assert.throws(f.verify, reason);
+    assert.throws(prepare, reason);
+  }
+});
+
+test('omitted shake and absent provenance preserve only legacy declaration-cache policy', t => {
+  const f = fixture(t);
+  delete f.doc.regionShake;
+  delete f.doc.build;
+  delete f.doc.artifact;
+  f.save();
+  assert.ok(F.loadFacts(f.options).facts);
+  assert.throws(f.verify, /transformation\/configuration fingerprint missing/);
+  f.doc.regionShake = 'reverse'; f.save();
+  assert.equal(F.loadFacts(f.options).facts, null);
+  assert.throws(f.verify, /regionShake/);
+});
+
 test('VFS basenames resolve under repository src from an unrelated cwd and facts directory', t => {
   const f = fixture(t), cwd = process.cwd();
   try {

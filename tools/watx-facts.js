@@ -121,7 +121,12 @@ function loadFacts(options = {}) {
     return { facts: null, reason: `${path.relative(ROOT, file)} unreadable (${e.code || e.message})` };
   }
   if (!doc || doc.schema !== SCHEMA || doc.version !== VERSION) return { facts: null, reason: 'schema/version mismatch' };
-  if (!doc.canonical) return { facts: null, reason: 'facts are from a shaken (non-canonical) build' };
+  if (doc.canonical !== true) return { facts: null, reason: 'facts are from a shaken (non-canonical) build or canonical is not boolean true' };
+  // Version 1 permits additive fields; older declaration-cache fixtures omit
+  // regionShake. Preserve that absence, but a present value must agree with
+  // buildFactsDocument's canonical output (null), even without a build pin.
+  if (Object.hasOwn(doc, 'regionShake') && doc.regionShake !== null)
+    return { facts: null, reason: 'canonical facts have contradictory regionShake metadata' };
   if (doc.entry !== 'src/main.watx') return { facts: null, reason: `facts are for entry ${doc.entry}` };
   let now;
   try {
