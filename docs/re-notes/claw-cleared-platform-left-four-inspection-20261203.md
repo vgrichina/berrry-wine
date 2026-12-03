@@ -113,8 +113,10 @@ including exactly two PNG captures, bounded compressed logs, exact command/
 ACK/input validation, identity/cleanup and publication receipts. Artifact
 hashes are read back and `result.json` is written and hashed last. Historical
 global evidence-check errors are reported separately without claiming a
-repository-wide pass. Board watcher is separately stopped and joined; no
-owned process, lock, slot or temporary file is retained.
+repository-wide pass. Board watcher separately joined with exit143; its
+termination sender is UNKNOWN and its process is absent. This does not
+change the game's verified normal closure. No owned process, lock, slot or
+temporary file is retained.
 
 No second launch, production/test edit, guest patch/write, forced call,
 descent, new attack, snapshot/replay, performance measurement, browser,
