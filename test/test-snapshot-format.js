@@ -11,6 +11,63 @@ const file = path.join(dir, 'state.wasnap');
 const saved = zlib.zstdCompressSync;
 const savedDecompress = zlib.zstdDecompressSync;
 try {
+  // Outer WEND framing is mandatory even when digest verification is disabled.
+  (function trailerTests(format, file, zlib) {
+    const trailerFailures = [];
+    let trailerChecks = 0;
+    const check = (name, fn) => {
+      trailerChecks++;
+      try { fn(); } catch (error) { trailerFailures.push(`${name}: ${error.message}`); }
+    };
+    // Generic containers need no session schema. Test raw and explicitly portable
+    // compressed DATA, including empty containers and empty chunk payloads.
+    const savedCodec = zlib.zstdCompressSync;
+    zlib.zstdCompressSync = undefined;
+    try {
+      for (const compress of [false, true]) {
+        const data = Buffer.from('tiny DATA');
+        const entries = [{ tag: 'DATA', data, compress }, { tag: 'DATA', id: 'empty', data: Buffer.alloc(0), compress }];
+        for (const chunks of [[], entries]) {
+          format.writeSnapshot(file, chunks);
+          const valid = fs.readFileSync(file);
+          const trailerStart = valid.length - 36;
+          assert.equal(valid.toString('latin1', trailerStart, trailerStart + 4), 'WEND');
+          if (chunks.length) assert.equal(valid[16], compress ? 2 : 0);
+          for (const verify of [true, false]) {
+            const label = `chunks=${chunks.length}, compress=${compress}, verify=${verify}`;
+            const read = bytes => { fs.writeFileSync(file, bytes); return format.readSnapshot(file, { verify }); };
+            check(`valid ${label}`, () => assert.deepEqual(read(valid).map(c => [c.tag, c.id, c.data]), chunks.map(c => [c.tag, c.id || '', c.data])));
+            // All incomplete trailer prefixes: no marker, partial marker, and
+            // every digest length 0..31. Payload and chunk hashes stay valid.
+            for (let length = 0; length < 36; length++) {
+              check(`trailer prefix ${length}, ${label}`, () => assert.throws(
+                () => read(valid.subarray(0, trailerStart + length)),
+                length < 4 ? /snapshot: truncated file/ : /snapshot: truncated trailer/));
+            }
+            for (const suffix of [Buffer.from([0]), Buffer.from('damaged-suffix'), valid, valid.subarray(trailerStart)]) {
+              check(`suffix ${suffix.length}, ${label}`, () => assert.throws(
+                () => read(Buffer.concat([valid, suffix])), /snapshot: trailing bytes/));
+            }
+            for (let index = 0; index < 4; index++) {
+              const corrupt = Buffer.from(valid); corrupt[trailerStart + index] ^= 1;
+              check(`marker byte ${index}, ${label}`, () => assert.throws(() => read(corrupt)));
+            }
+            // Hash opt-out still accepts a complete, exactly terminated trailer
+            // with a wrong digest. It does not opt out of structural framing.
+            for (let index = 0; index < 32; index++) {
+              const corrupt = Buffer.from(valid); corrupt[trailerStart + 4 + index] ^= 1;
+              check(`digest byte ${index}, ${label}`, () => {
+                if (verify) assert.throws(() => read(corrupt), /snapshot: trailer digest mismatch/);
+                else assert.equal(read(corrupt).length, chunks.length);
+              });
+            }
+          }
+        }
+      }
+    } finally { zlib.zstdCompressSync = savedCodec; }
+    assert.deepEqual(trailerFailures, [], 'outer trailer framing refusals');
+    console.log(`PASS outer trailer framing: ${trailerChecks} checks, empty/raw/portable DATA, every incomplete trailer prefix, suffixes, marker and digest bytes, both verification modes`);
+  })(format, path.join(dir, 'trailer.wasnap'), zlib);
   // HOST framing is relative to the supplied view, including when a raw
   // container chunk shares its backing allocation with the WEND trailer.
   const emptyHost = format.encodeHost({}, []);
