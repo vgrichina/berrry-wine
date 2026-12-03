@@ -105,4 +105,8 @@ board-watcher tool also completed143 with unknown signal cause. No stale
 endpoint was contacted after quit. Box ID/state/expiry/create/delete/stop
 receipt are all null. Evidence/result.json is published last after artifact
 readbacks and the explicit own-note commit with immediate strict-SSH pull/push.
+The initial publication's fetch used HTTPS: appending a command-local remote
+URL did not replace Git's first configured URL. Its trace is retained. The
+publication correction uses a command-local URL rewrite and verifies actual
+SSH upload-pack/receive-pack; no repository configuration is changed.
 All ownership is then released and this single task stops.
