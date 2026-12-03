@@ -1,6 +1,7 @@
 'use strict';
 
 const { spawn } = require('child_process');
+const { performance } = require('perf_hooks');
 
 // Shared client for test/run.js --control-stdin. Callers retain ownership of
 // the input schedule and assertions; this module owns the byte-stream framing,
@@ -11,7 +12,13 @@ function startControlSession(args, options = {}) {
     cwd = process.cwd(),
     idPrefix = 'ctl-',
     spawnOptions = {},
+    ackTimeoutMs,
   } = options;
+  // Opt in before spawn. Omission preserves the unbounded client contract.
+  if (ackTimeoutMs !== undefined &&
+      (typeof ackTimeoutMs !== 'number' || !Number.isFinite(ackTimeoutMs) || ackTimeoutMs <= 0)) {
+    throw new TypeError('ackTimeoutMs must be a positive finite number of milliseconds');
+  }
   const child = spawn(command, args, {
     cwd,
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -45,6 +52,8 @@ function startControlSession(args, options = {}) {
       if (!reply || typeof reply !== 'object' || Array.isArray(reply)) continue;
       const waiter = pending.get(reply.id);
       if (!waiter) continue;
+      // A delayed timer callback must not let an overdue reply win the race.
+      if (waiter.expired()) continue;
       pending.delete(reply.id);
       if (reply.ok) waiter.resolve(reply.value);
       else waiter.reject(new Error(reply.error || 'control command failed'));
@@ -52,8 +61,8 @@ function startControlSession(args, options = {}) {
   });
   child.stderr.on('data', data => { output += data; });
   child.on('error', error => {
-    terminalError = error;
-    rejectPending(error);
+    terminalError = terminalError || error;
+    rejectPending(terminalError);
   });
   child.stdin.on('error', error => {
     terminalError = terminalError || error;
@@ -87,12 +96,43 @@ function startControlSession(args, options = {}) {
       }
       // Serialize before adding a waiter: cyclic inputs must not leak one.
       const line = `${JSON.stringify(payload)}\n`;
-      pending.set(id, { resolve, reject });
-      child.stdin.write(line, error => {
-        if (!error) return;
+      const startedAt = performance.now();
+      let timer;
+      const settle = callback => value => {
+        clearTimeout(timer);
+        callback(value);
+      };
+      const expired = () => {
+        if (ackTimeoutMs === undefined || performance.now() - startedAt < ackTimeoutMs) return false;
+        const sentPayload = JSON.parse(line);
+        const commandName = JSON.stringify(sentPayload.action || sentPayload.cmd || 'unknown');
+        terminalError = terminalError || new Error(
+          `Control request ${id} (${commandName}) exceeded ` +
+          `${ackTimeoutMs} ms total ACK deadline; completion UNKNOWN`);
+        rejectPending(terminalError);
+        return true;
+      };
+      const waiter = { resolve: settle(resolve), reject: settle(reject), expired };
+      pending.set(id, waiter);
+      function armDeadline() {
+        if (expired()) return;
+        // Node clamps overflowing timeouts to 1 ms. Chunk only that timer
+        // limit; elapsed time always counts from send, never from progress.
+        timer = setTimeout(armDeadline,
+          Math.min(2147483647, ackTimeoutMs - (performance.now() - startedAt)));
+      }
+      if (ackTimeoutMs !== undefined) armDeadline();
+      if (!pending.has(id)) return;
+      try {
+        child.stdin.write(line, error => {
+          if (!error) return;
+          pending.delete(id);
+          waiter.reject(error);
+        });
+      } catch (error) {
         pending.delete(id);
-        reject(error);
-      });
+        waiter.reject(error);
+      }
     });
   }
 
