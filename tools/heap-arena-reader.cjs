@@ -148,28 +148,43 @@ function registerSelected(options) {
       layout.arenaTableBytes !== 16400 || layout.dibBase + layout.dibBytes > 0x100000000)
     refuse('unsupported-mapping-schema');
   layout.directEnd = windows[0].size;
-  const memories = parsed.imports.filter(i => i.kind === 'memory');
+  // Engine descriptors preserve actual UTF-8 names; the signature parser's
+  // bytewise names are insufficient for resolving JavaScript import properties.
+  const declarations = WebAssembly.Module.imports(module);
+  const memories = declarations.filter(i => i.kind === 'memory');
   if (memories.length !== 1 || parsed.sections.some(s => s.id === 5))
     refuse('selected-memory-import-mismatch');
   const memory = o.memory;
   if (!(memory instanceof WebAssembly.Memory)) refuse('selected-memory-import-mismatch');
   const imports = o.imports;
-  // Bind construction to exactly the values validated here. The engine must
-  // never re-read caller accessors and receive a different memory/namespace.
-  // Project only declared imports, retaining ordinary function/table/global
-  // values and supporting literal names such as __proto__ without setters.
-  const boundImports = Object.create(null), namespaces = new Map();
-  const capture = ({ module: mod, name }) => {
-    if (!namespaces.has(mod)) {
-      namespaces.set(mod, imports?.[mod]);
-      boundImports[mod] = Object.create(null);
-    }
-    const values = boundImports[mod];
-    if (!Object.hasOwn(values, name)) values[name] = namespaces.get(mod)?.[name];
-    return values[name];
-  };
-  if (capture(memories[0]) !== memory) refuse('selected-memory-import-mismatch');
-  for (const entry of parsed.imports) capture(entry);
+  // Capture each declaration when the engine resolves it. Duplicate names can
+  // intentionally supply distinct values (even kinds), and namespace/accessor
+  // order and early engine failures must retain ordinary import semantics.
+  // Each lookup returns a plain one-property namespace, so the engine receives
+  // exactly the captured value, including the identity-checked selected Memory.
+  if (imports == null || !['object', 'function'].includes(typeof imports))
+    refuse('selected-memory-import-mismatch');
+  const boundImports = Object.create(null), byModule = new Map();
+  for (const entry of declarations) {
+    if (!byModule.has(entry.module)) byModule.set(entry.module, []);
+    byModule.get(entry.module).push(entry);
+  }
+  for (const [mod, entries] of byModule) {
+    let next = 0;
+    Object.defineProperty(boundImports, mod, { get() {
+      const { name, kind } = entries[next++];
+      const namespace = imports[mod];
+      if (namespace == null || !['object', 'function'].includes(typeof namespace)) {
+        if (kind === 'memory') refuse('selected-memory-import-mismatch');
+        return namespace; // Preserve the engine's namespace type check.
+      }
+      const value = namespace[name];
+      if (kind === 'memory' && value !== memory) refuse('selected-memory-import-mismatch');
+      const captured = Object.create(null);
+      captured[name] = value;
+      return captured;
+    } });
+  }
   const instance = new WebAssembly.Instance(module, boundImports);
   const buffer = bufferOf(memory), memoryBytes = buffer.byteLength;
   if (memoryBytes > 0xffffffff || memoryBytes < 4) refuse('unsupported-memory-size');

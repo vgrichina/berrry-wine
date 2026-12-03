@@ -51,19 +51,22 @@ function fixture(change = () => {}, shared = false, config = {}) {
     const head = i < 2 ? base + i * 16 : 0;
     map[`bin${i}`] = add(`$heap_bin${i}`, BigInt(head) | (BigInt(head) << 32n), true, 'i64');
   }
+  const memoryImport = [...str(config.memoryModule || 'env'), ...str(config.memoryName || 'memory'),
+    2, shared ? 3 : 1, ...uleb(66), ...uleb(68)];
+  const otherImports = extraImports.flatMap(i => [...str(i.module), ...str(i.name),
+    ...(i.kind === 'func' ? [0, 0] : i.kind === 'table' ? [1, 0x70, 0, 1] : [3, 0x7f, 0])]);
+  const importExports = config.exportImports || [];
   const bytes = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0,
     ...section(1, [1, 0x60, 0, 0]),
     ...section(2, [1 + extraImports.length,
-      ...str(config.memoryModule || 'env'), ...str(config.memoryName || 'memory'),
-      2, shared ? 3 : 1, ...uleb(66), ...uleb(68),
-      ...extraImports.flatMap(i => [...str(i.module), ...str(i.name),
-        ...(i.kind === 'func' ? [0, 0] : i.kind === 'table' ? [1, 0x70, 0, 1] : [3, 0x7f, 0])])]),
+      ...(config.importsBeforeMemory ? [...otherImports, ...memoryImport] : [...memoryImport, ...otherImports])]),
     ...section(3, [1, 0]),
     ...section(6, [...uleb(globals.length), ...globalBytes]),
-    ...section(7, [4, ...str('run'), 0, ...uleb(importedFunctions),
+    ...section(7, [4 + importExports.length, ...str('run'), 0, ...uleb(importedFunctions),
       ...str('get_free_list'), 0, ...uleb(importedFunctions),
       ...str('heap_free_census'), 0, ...uleb(importedFunctions),
-      ...str('guest_to_wasm'), 0, ...uleb(importedFunctions)]),
+      ...str('guest_to_wasm'), 0, ...uleb(importedFunctions),
+      ...importExports.flatMap(e => [...str(e.name), e.kind, ...uleb(e.index)])]),
     // Every guest function traps; successful reads cannot have called one.
     ...(config.start ? section(8, [0]) : []),
     ...section(10, [1, 3, 0, 0, 0x0b]),
@@ -113,7 +116,7 @@ for (const mode of ['stable', 'memory-getter', 'namespace-getter', 'selected-get
   let alternate, lookups = 0, hostCalls = 0;
   const extraImports = ['func', 'table', 'global'].map((kind, i) => ({
     kind, module: i === 2 ? 'other' : 'env', name: kind }));
-  // Duplicate declarations resolve a single property binding.
+  // Stable duplicate declarations retain the same supplied function.
   extraImports.push({ kind: 'func', module: 'env', name: 'func' });
   const f = fixture(o => {
     alternate = new WebAssembly.Memory({ initial: 66, maximum: 68 });
@@ -156,6 +159,87 @@ for (const mode of ['stable', 'memory-getter', 'namespace-getter', 'selected-get
   assert.equal(sha(Buffer.from(f.memory.buffer)), before, `${mode}: observation remains passive`);
   assert.equal(lookups, ['stable', 'literal-names'].includes(mode) ? 0 : 1, mode);
   assert.equal(hostCalls, 0);
+  cases++;
+}
+// Compare real engine construction and actual exported import identities. The
+// import getters are authored inputs; no guest function is invoked.
+for (const mode of ['unicode-memory', 'unicode-function', 'duplicate-function',
+  'duplicate-kinds', 'namespace-order', 'early-invalid-function', 'early-invalid-namespace']) {
+  const events = [], engineEvents = [];
+  const config = { activeData: true, extraImports: [] };
+  if (mode === 'unicode-memory') Object.assign(config, { memoryModule: 'mémoire', memoryName: '内存' });
+  if (mode === 'unicode-function') config.extraImports = [{ kind: 'func', module: 'hôte', name: '呼ぶ' }];
+  if (['duplicate-function', 'duplicate-kinds'].includes(mode)) {
+    config.extraImports = [{ kind: 'func', module: 'env', name: 'x' },
+      { kind: mode === 'duplicate-kinds' ? 'global' : 'func', module: 'env', name: 'x' }];
+    config.exportImports = [{ name: 'first', kind: 0, index: 0 },
+      { name: 'second', kind: mode === 'duplicate-kinds' ? 3 : 0,
+        index: mode === 'duplicate-kinds' ? 0 : 1 }];
+  }
+  if (['namespace-order', 'early-invalid-function', 'early-invalid-namespace'].includes(mode)) {
+    config.importsBeforeMemory = true;
+    config.extraImports = [{ kind: 'func', module: 'env', name: 'first' },
+      { kind: 'func', module: 'other', name: 'second' }];
+  }
+  // Actual Wasm functions retain export identity when re-exported as imports;
+  // ordinary JS functions acquire engine wrappers and cannot prove identity.
+  const { f1, f2 } = new WebAssembly.Instance(new WebAssembly.Module(Buffer.from([
+    0, 97, 115, 109, 1, 0, 0, 0, ...section(1, [1, 0x60, 0, 0]),
+    ...section(3, [2, 0, 0]),
+    ...section(7, [2, ...str('f1'), 0, 0, ...str('f2'), 0, 1]),
+    ...section(10, [2, 3, 0, 0, 0x0b, 3, 0, 0, 0x0b])]))).exports;
+  const suppliedGlobal = new WebAssembly.Global({ value: 'i32', mutable: false }, 73);
+  const makeImports = (memory, log) => {
+    let duplicate = 0, namespaces = 0;
+    const root = Object.create(null);
+    for (const mod of new Set([config.memoryModule || 'env', ...config.extraImports.map(i => i.module)])) {
+      Object.defineProperty(root, mod, { get() {
+        log.push(`module:${mod}:${++namespaces}`);
+        if (mode === 'early-invalid-namespace') return 42;
+        const ns = Object.create(null);
+        for (const name of new Set([config.memoryName || 'memory', ...config.extraImports.map(i => i.name)])) {
+          Object.defineProperty(ns, name, { get() {
+            assert.equal(this, ns, 'original namespace receiver');
+            log.push(`name:${name}`);
+            if (name === (config.memoryName || 'memory')) return memory;
+            if (name === 'x') return ++duplicate === 1 ? f1 : mode === 'duplicate-kinds' ? suppliedGlobal : f2;
+            if (mode === 'early-invalid-function' && name === 'first') return 42;
+            return f1;
+          } });
+        }
+        return ns;
+      } });
+    }
+    return root;
+  };
+  let options, f, failure;
+  try { f = fixture(o => { options = o; o.imports = makeImports(o.memory, events); }, false, config); }
+  catch (error) { failure = error; }
+  const engineMemory = new WebAssembly.Memory({ initial: 66, maximum: 68 });
+  const engineOptions = makeImports(engineMemory, engineEvents);
+  let instance, engineFailure;
+  try { instance = new WebAssembly.Instance(new WebAssembly.Module(options.twinBytes), engineOptions); }
+  catch (error) { engineFailure = error; }
+  assert.deepEqual(events, engineEvents, `${mode}: declaration/accessor order agrees with engine`);
+  if (mode.startsWith('early-invalid')) {
+    assert(engineFailure instanceof (mode === 'early-invalid-function' ? WebAssembly.LinkError : TypeError));
+    assert.equal(failure?.message, 'unsupported-selected-module-or-binding');
+    if (mode === 'early-invalid-namespace') assert.deepEqual(events, ['module:env:1']);
+    assert.equal(new Uint32Array(options.memory.buffer)[5000], 0);
+  } else {
+    assert.ifError(failure); assert.ifError(engineFailure);
+    assert.equal(f.words[5000], 0x78563412);
+    assert.equal(new Uint32Array(engineMemory.buffer)[5000], 0x78563412);
+    if (mode.startsWith('duplicate')) {
+      assert.equal(f.selection.instance.exports.first, f1);
+      if (mode === 'duplicate-kinds') {
+        assert.equal(f.selection.instance.exports.second.value, suppliedGlobal.value);
+        assert.equal(instance.exports.second.value, suppliedGlobal.value);
+      } else assert.equal(f.selection.instance.exports.second, f2);
+    }
+    const result = safe(f.adapter.sample(f.request, 'readWord', 20000));
+    assert.equal(result.data, 0x78563412);
+  }
   cases++;
 }
 function check(name, mutate, reason, operation, address, size) {
