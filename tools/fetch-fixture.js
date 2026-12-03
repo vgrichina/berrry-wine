@@ -455,7 +455,11 @@ function gta2Plan(inputs, candidate, result) {
       pkg.sha1 !== GTA2.package.sha1 || pkg.type !== 'file' || pkg.destination !== 'gta2demo.exe' || pkg.into ||
       inputs.manifest.assetRoot !== 'test/binaries/candidates' ||
       app.exe !== target('gta2.exe') || JSON.stringify(app.dlls) !== JSON.stringify([target('mss32.dll')]) ||
-      JSON.stringify(app.files?.map(({ size, ...mapping }) => mapping)) !== JSON.stringify(expectedFiles) || !app.requiredFiles ||
+      app.files?.length !== expectedFiles.length || expectedFiles.some((expected, index) => {
+        const actual = app.files[index];
+        return !actual || actual.url !== expected.url || actual.vfsPath !== expected.vfsPath ||
+          Object.keys(actual).some(key => !['url', 'vfsPath', 'size'].includes(key));
+      }) || !app.requiredFiles ||
       app.localFileManifest || app.startupRegistry?.length ||
       !sources.includes('test/candidate-corpus/manifest.json') ||
       !originalSources.includes(GTA2.package.url) || !originalSources.includes(GTA2.package.sha256) ||

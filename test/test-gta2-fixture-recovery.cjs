@@ -100,6 +100,7 @@ async function main() {
       i => { i.apps.gta2_demo.files.pop(); },
       i => { i.apps.gta2_demo.files.push({ url: installed + '/extra.dll', vfsPath: 'c:\\extra.dll' }); },
       i => { i.apps.gta2_demo.files[0].vfsPath = 'c:\\wrong.dll'; },
+      i => { i.apps.gta2_demo.files[0].vfsPaths = ['c:\\wrong.dll']; },
       i => { i.apps.gta2_demo.exe = installed + '/other.exe'; },
       i => { i.apps.gta2_demo.startupRegistry = [{ keyPath: 'HKCU\\fake' }]; },
     ];
@@ -108,6 +109,14 @@ async function main() {
       assert.equal(p.status, 'missing-provenance'); assert.equal(p.local.complete, false);
       assert.equal(p.recovery, undefined);
     }
+  });
+  await check('equivalent mapping key order preserves the recovery plan in default and inspection modes', async () => {
+    const i = inputs();
+    write(i, installed + '/data/wildemo.gmp');
+    const before = await run(i);
+    i.apps.gta2_demo.files = i.apps.gta2_demo.files.map(f => ({ vfsPath: f.vfsPath, url: f.url }));
+    assert.deepEqual(await run(i), before);
+    assert.deepEqual(await fetchFixture('gta2_demo', i, { planOnly: true, transport: never }), before);
   });
   await check('symlinked installer, required companion and installed root reject without transport or writes', async () => {
     for (const relative of [base + '/gta2demo.exe', installed + '/data/wil.sty', installed]) {
@@ -118,7 +127,7 @@ async function main() {
     }
   });
   assert.equal(transportCalls, 0);
-  console.log(`${passed} GTA2 recovery groups passed; 11 drift cases; zero transport, media or runtime.`);
+  console.log(`${passed} GTA2 recovery groups passed; 12 drift cases; zero transport, media or runtime.`);
 }
 main().catch(e => { console.error(e); process.exitCode = 1; })
   .finally(() => fs.rmSync(temp, { recursive: true, force: true }));
