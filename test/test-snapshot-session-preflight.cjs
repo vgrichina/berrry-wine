@@ -93,6 +93,9 @@ test('session cardinality and required identities refuse before restore mutation
     const wrongVersion = Buffer.concat([Buffer.from('{"v":2}\0'), host.data.subarray(host.data.indexOf(0) + 1)]);
     cases.push(['later HOST version mismatch', rich.map(c => c.tag === 'HOST' && c.id === 'b' ? { ...c, data: wrongVersion } : c), /version/]);
     cases.push(['missing part digest', rich.map(c => c.tag === 'DIGS' ? chunk('DIGS', '', { a: json(c).a }) : c), /missing digest.*b/]);
+    for (const id of ['unknown', 'constructor', '__proto__'])
+      cases.push([`unknown part digest ${id}`, rich.map(c => c.tag === 'DIGS'
+        ? chunk('DIGS', '', { ...json(c), [id]: 'extra' }) : c), /unknown digest/]);
     for (const [tag, id] of [['WRKR', '1'], ['TREE', '21'], ['TFIL', '22']]) {
       const original = rich.find(c => c.tag === tag && c.id === id);
       cases.push([`duplicate ${tag}/${id}`, [...rich, original], new RegExp(`duplicate ${tag}`)]);
