@@ -191,6 +191,185 @@ async function deadlineTests() {
   await l.exited;
   console.log('PASS explicit ACK deadline validation, matching, expiry, terminal state and timer cleanup (fake clock)');
 }
+// Callbacks deliberately run before due timers. These are authored scheduling
+// witnesses, not a claim about libuv ordering or any previous game route.
+async function elapsedDeadlineTests() {
+  const failures = [];
+  let cases = 0;
+  async function check(name, run) {
+    const f = fixture();
+    const session = f.start({ ackTimeoutMs: 100 });
+    try { await run(f, session); console.log(`PASS elapsed precedence: ${name}`); }
+    catch (error) { failures.push(name); console.error(`FAIL elapsed precedence: ${name}`, error); }
+    finally { f.close(); await session.exited; cases++; }
+  }
+  const observe = promise => promise.then(value => ({ value }), error => ({ error }));
+  function unknown(result) {
+    assert(result.error, 'request must reject');
+    assert.match(result.error.message, /ctl-1 \("step"\).*100 ms.*completion UNKNOWN/);
+    return result.error;
+  }
+  async function terminal(f, session, first, second, writes) {
+    f.advance(0); // Dispatch only after the tested boundary; exposes pre-fix extra writes/replies.
+    const error = unknown(await first);
+    if (second) assert.strictEqual((await second).error, error, 'all pending share oldest UNKNOWN');
+    f.reply('ctl-1'); f.reply('ctl-2');
+    assert.strictEqual((await observe(session.send('future'))).error, error);
+    assert.strictEqual((await observe(session.step(1))).error, error);
+    assert.strictEqual(f.writes.length, writes);
+    assert.strictEqual(f.timers.size, 0);
+    assert.strictEqual(f.kills(), 0);
+    let exited = false;
+    session.exited.then(() => { exited = true; });
+    let quitDone = false;
+    const quit = session.quit().then(code => { quitDone = true; return code; });
+    await Promise.resolve();
+    assert.strictEqual(exited, false, 'UNKNOWN must not fabricate actual close');
+    assert.strictEqual(quitDone, false);
+    assert.strictEqual(f.ends(), 0);
+    assert.strictEqual(f.writes.length, writes, 'terminal quit must not write');
+    f.close(7);
+    assert.strictEqual(await quit, 7);
+    assert.strictEqual(await session.exited, 7);
+    assert.strictEqual((await observe(session.send('after close'))).error, error);
+    return error;
+  }
+  for (const ok of [true, false]) {
+    await check(`older overdue before newer ${ok ? 'success' : 'error'} reply`, async (f, s) => {
+      const first = observe(s.step(9));
+      f.advance(20, false);
+      const second = observe(s.send('ping'));
+      f.advance(80, false); // Oldest is exactly due; newer still has 20 ms.
+      f.reply('ctl-2', 'later', ok);
+      await terminal(f, s, first, second, 2);
+    });
+  }
+  await check('admission without any reply or timer callback', async (f, s) => {
+    const first = observe(s.step(9));
+    f.advance(100, false);
+    const second = observe(s.send('new work'));
+    await terminal(f, s, first, second, 1);
+  });
+  for (const throws of [false, true]) {
+    await check(`serialization crosses old deadline${throws ? ' and throws' : ''}`, async (f, s) => {
+      const first = observe(s.step(9));
+      f.advance(90, false);
+      const error = new Error('serialization failed');
+      const second = observe(s.send({ cmd: 'new work', data: { toJSON() {
+        f.advance(10, false);
+        if (throws) throw error;
+        return 'serialized';
+      } } }));
+      const reason = await terminal(f, s, first, second, 1);
+      if (throws) assert.strictEqual(reason.cause, error);
+    });
+  }
+  for (const mode of ['stdin error', 'child error', 'close', 'write callback', 'write throw']) {
+    await check(`overdue ${mode}`, async (f, s) => {
+      const error = new Error(`synthetic ${mode}`);
+      const callbacks = [];
+      f.child.stdin.write = (line, callback) => {
+        f.writes.push(JSON.parse(line)); callbacks.push(callback);
+        return false; // Backpressure must not extend or postpone the deadline.
+      };
+      const first = observe(s.step(9));
+      f.advance(20, false);
+      let second;
+      if (mode === 'write throw') {
+        f.child.stdin.write = line => {
+          f.writes.push(JSON.parse(line));
+          f.advance(80, false); // Synchronous write cannot be preempted.
+          throw error;
+        };
+        second = observe(s.send('ping'));
+      } else {
+        second = observe(s.send('ping'));
+        f.advance(80, false);
+        if (mode === 'stdin error') f.child.stdin.emit('error', error);
+        if (mode === 'child error') f.child.emit('error', error);
+        if (mode === 'write callback') callbacks[1](error);
+        if (mode === 'close') f.close(0);
+      }
+      if (mode === 'close') {
+        const reason = unknown(await first);
+        assert.strictEqual((await second).error, reason);
+        assert.match(reason.cause.message, /exit 0/);
+        assert.strictEqual(await s.exited, 0);
+        assert.strictEqual((await observe(s.send('future'))).error, reason);
+        await s.quit();
+        assert.strictEqual(f.ends(), 0);
+        assert.strictEqual(f.writes.length, 2);
+        assert.strictEqual(f.timers.size, 0);
+      } else {
+        const reason = await terminal(f, s, first, second, 2);
+        assert.strictEqual(reason.cause, error, 'transport failure is secondary context');
+      }
+      for (const callback of callbacks) callback(error); // Late callbacks cannot replace UNKNOWN.
+      unknown(await first);
+    });
+  }
+  await check('quit admission at old deadline never ends stdin', async (f, s) => {
+    const first = observe(s.step(9));
+    f.advance(100, false);
+    const quit = observe(s.quit());
+    await Promise.resolve();
+    assert.strictEqual(f.writes.length, 1);
+    assert.strictEqual(f.ends(), 0);
+    const error = unknown(await first);
+    f.close();
+    assert.strictEqual((await quit).error, error);
+  });
+  await check('serialization leaves original allowance unchanged', async (f, s) => {
+    const first = observe(s.step(9));
+    f.advance(50, false);
+    const second = observe(s.send({ cmd: 'ping', data: { toJSON() { f.advance(40, false); return 1; } } }));
+    assert.deepStrictEqual([...f.timers.values()].map(timer => timer.at), [100, 190]);
+    f.advance(10); // Original first deadline, not serialization completion + 100.
+    await terminal(f, s, first, second, 2);
+  });
+  for (const mode of ['stdin error', 'child error', 'close', 'write callback', 'write throw']) {
+    await check(`before-deadline ${mode} retains transport error`, async (f, s) => {
+      const error = new Error(`early ${mode}`);
+      let callback;
+      f.child.stdin.write = (line, cb) => { f.writes.push(JSON.parse(line)); callback = cb; return false; };
+      const first = observe(s.step(9));
+      f.advance(99, false);
+      if (mode === 'stdin error') f.child.stdin.emit('error', error);
+      if (mode === 'child error') f.child.emit('error', error);
+      if (mode === 'close') f.close();
+      if (mode === 'write callback') callback(error);
+      if (mode === 'write throw') {
+        f.child.stdin.write = () => { throw error; };
+        assert.strictEqual((await observe(s.send('throws'))).error, error);
+        f.reply('ctl-1', 'completed');
+        assert.strictEqual((await first).value, 'completed');
+      } else {
+        const reason = (await first).error;
+        if (mode === 'close') { assert.match(reason.message, /ctl-1.*exit 0/); assert.doesNotMatch(reason.message, /UNKNOWN/); }
+        else assert.strictEqual(reason, error);
+      }
+      assert.strictEqual(f.timers.size, 0);
+      if (mode === 'write callback' || mode === 'write throw') {
+        f.child.stdin.write = (line, cb) => { f.writes.push(JSON.parse(line)); cb(); };
+        const future = observe(s.send('usable'));
+        f.reply(mode === 'write throw' ? 'ctl-3' : 'ctl-2');
+        assert.strictEqual((await future).value, 'ok');
+      } else if (mode !== 'close') assert.strictEqual((await observe(s.send('future'))).error, error);
+    });
+  }
+  await check('later timer callback still identifies oldest pending deadline', async (f, s) => {
+    const first = observe(s.step(9));
+    f.advance(20, false);
+    const second = observe(s.send('ping'));
+    const callback = [...f.timers.values()][1].callback;
+    f.advance(100, false);
+    callback();
+    await terminal(f, s, first, second, 2);
+  });
+  assert.deepStrictEqual(failures, [], `${failures.length}/${cases} elapsed precedence cases failed`);
+  console.log(`PASS ${cases} elapsed deadline precedence cases`);
+}
+
 const sessions = [];
 function start(args, options) {
   const session = startControlSession(args, options);
@@ -204,7 +383,9 @@ const deadline = setTimeout(() => {
 }, 10000);
 
 (async () => {
+  await elapsedDeadlineTests();
   await deadlineTests();
+  if (process.argv.includes('--fake-clock-only')) return;
   const echo = start(['-e', `
     const lines = require('readline').createInterface({ input: process.stdin });
     lines.on('line', line => {
