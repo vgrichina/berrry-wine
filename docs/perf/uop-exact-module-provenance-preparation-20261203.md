@@ -93,11 +93,16 @@ no WARP. Neither supplies an acceptable exact-branch recording.
 The latest H3 movement attempt's sealed result says its first authored fixture
 failed `invalid CPU microseconds` before the compact producer assertions or
 guest startup. `movement-20261203/preparation.json` is EXCLUDED with no recipe.
-The owner assigned a separate narrow preflight repair at 00:47:55 UTC; its OWN
-entry at 00:48:08 states offline fixture work only. This preparation claims no
-result for that ongoing task and no fresh movement capsule. H3 retains the
-next eligible gameplay slot. Even a successful current-main capture would
-still need exact-module compatibility admission for this benchmark.
+The separate [narrow preflight repair](../re-notes/heroes3-movement-producer-preflight-fix-20261203.md)
+published `326e9086ed7634db426195cc879f459bacbe8995` and released at
+00:53:35 UTC. Its sealed result reports all original producer controls plus
+CPU positive/negative controls passing against unchanged tooling, including
+the previously unreached rich full-state/getter/clock/presentation gates.
+These are authored controls, not runtime qualification. Its run folder supplies
+`fresh-capture-recipe.md` and `fresh-capture-recipe.json` for the next eligible
+H3 gameplay slot; no fresh movement snapshot/WARP or admitted recipe exists.
+Even a successful current-main capture would still need exact-module
+compatibility admission for this benchmark.
 
 ## Minimal laptop delivery and proposed commands
 
