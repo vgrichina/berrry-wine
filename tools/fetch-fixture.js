@@ -86,6 +86,49 @@ const DIABLO2 = {
     'd2data.mpq', 'd2music.mpq', 'd2sfx.mpq', 'd2speech.mpq', 'patch_d2.mpq', 'd2readme.htm', 'license.txt'],
 };
 
+// Manual original-chain recovery only. The 71 registered inputs are not the
+// historical 73 installer payloads; there is no complete authentic payload pinset.
+const GTA2 = {
+  destination: 'test/binaries/candidates/gta2-demo',
+  sourcePage: 'https://archive.org/details/gta2-1999',
+  package: {
+    url: 'https://archive.org/download/gta2-1999/Files/Demo/gta2demo.exe',
+    size: 12972175, sha1: '0566061b695ce975f78ef56da22fd527034ff918',
+    sha256: 'f8fc0a9653932f008a03e56ea892fb31dbeb98d228cc4df61b910bcb35d08d21',
+  },
+  anchors: [
+    { name: 'gta2.exe', size: 2893824, sha256: '97ad743b6ec9ea1be95282053c3127084acd764a7f37a3e57e2268af52d02ae3' },
+    { name: 'mss32.dll', size: 331776, sha256: '0974b244354a5d13e0711db15430c05f7949dc279b63897146f304d1401153fc' },
+  ],
+  companions: `
+    3dfx.dll D3DPoly.dll DMAGlide.dll Dmavideo.dll Polygon.dll d3ddll.dll
+    data/Audio/FSTYLE.RAW data/Audio/FSTYLE.SDT data/Audio/bil.lst
+    data/Audio/bil.raw data/Audio/bil.sdt data/Audio/dmaudio.dma
+    data/Audio/fstyle.lst data/Keyboard/ENG_KB.cfg data/Keyboard/FRE_KB.cfg
+    data/Keyboard/GER_KB.cfg data/Keyboard/ITA_KB.cfg
+    data/Keyboard/POR_KB.cfg data/Keyboard/SPA_KB.cfg data/bob_e.gxt
+    data/e.gxt data/frontend/1.tga data/frontend/1_Options.tga
+    data/frontend/1_Play.tga data/frontend/1_Quit.tga data/frontend/2.tga
+    data/frontend/2_Bonus1.tga data/frontend/2_Bonus2.tga
+    data/frontend/2_Bonus3.tga data/frontend/2_League.tga
+    data/frontend/2_Level1.tga data/frontend/2_Level2.tga
+    data/frontend/2_Level3.tga data/frontend/2_Name.tga
+    data/frontend/2_Restart.tga data/frontend/3.tga
+    data/frontend/3_Tables.tga data/frontend/Credits.tga
+    data/frontend/DemoInfo.tga data/frontend/GameComplete.tga
+    data/frontend/LevelComplete.tga data/frontend/MPLose.tga
+    data/frontend/Mask.tga data/frontend/Mask2.tga data/frontend/Mask3.tga
+    data/frontend/PlayerDead.tga data/fstyle.sty data/nyc.gci
+    data/test1.seq data/wil.sty data/wildemo.SCR data/wildemo.gmp
+    data/wildemo/wil_le1.SCR data/wildemo/wil_le2.SCR
+    data/wildemo/wil_ye1.SCR data/wildemo/wil_ye2.SCR
+    data/wildemo/wil_ze1.SCR data/wildemo/wil_ze2.SCR gta2_manager.exe
+    player/hiscores.hsc player/plyslot0.dat player/plyslot1.dat
+    player/plyslot2.dat player/plyslot3.dat player/plyslot4.dat
+    player/plyslot5.dat player/plyslot6.dat player/plyslot7.dat readme.txt
+  `.trim().split(/\s+/).map(n => n.replace('gta2_manager.exe', 'gta2 manager.exe')),
+};
+
 function fail(message) { throw new Error(message); }
 function safeRelative(value) {
   if (typeof value !== 'string' || !value || value.includes('\\') ||
@@ -129,6 +172,7 @@ function loadInputs(root = ROOT) {
     heroes3Notes: fs.readFileSync(path.join(root, 'docs/re-notes/heroes3-demo.md'), 'utf8'),
     diablo2Record: fs.readFileSync(path.join(root, DIABLO2.record), 'utf8'),
     diablo2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/diablo2-demo.md'), 'utf8'),
+    gta2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/gta2-demo.md'), 'utf8'),
   };
 }
 function pinnedLocal(root, relative, pin, algorithm) {
@@ -396,6 +440,74 @@ function diablo2Plan(inputs, candidate, result) {
   result.reason = 'Original acquisition is recorded. Source package SHA-1, historical installed identities and current bytes are distinct; manual recovery only, no supported ZIP extraction. Matching identities do not establish restored gameplay.';
   return result;
 }
+function gta2Plan(inputs, candidate, result) {
+  const { root, apps, sources, originalSources = '', gta2Notes = '' } = inputs;
+  const app = apps.gta2_demo, base = GTA2.destination;
+  const installed = base + '/installed/Program_Executable_Files';
+  const target = name => installed + '/' + name;
+  const expectedFiles = GTA2.companions.map(name => ({ url: target(name), vfsPath: 'c:\\' + name.replaceAll('/', '\\') }));
+  const pkg = candidate?.packages?.[0];
+  if (candidate?.id !== 'gta2-demo' || candidate.sourcePage !== GTA2.sourcePage ||
+      !candidate.localOnly || candidate.kind !== 'installer' ||
+      (candidate.fixture || candidate.id) !== 'gta2-demo' || candidate.postExtract?.length ||
+      JSON.stringify(candidate.executables) !== JSON.stringify(['gta2demo.exe']) ||
+      candidate.packages?.length !== 1 || pkg.url !== GTA2.package.url ||
+      pkg.sha1 !== GTA2.package.sha1 || pkg.type !== 'file' || pkg.destination !== 'gta2demo.exe' || pkg.into ||
+      inputs.manifest.assetRoot !== 'test/binaries/candidates' ||
+      app.exe !== target('gta2.exe') || JSON.stringify(app.dlls) !== JSON.stringify([target('mss32.dll')]) ||
+      JSON.stringify(app.files?.map(({ size, ...mapping }) => mapping)) !== JSON.stringify(expectedFiles) || !app.requiredFiles ||
+      app.localFileManifest || app.startupRegistry?.length ||
+      !sources.includes('test/candidate-corpus/manifest.json') ||
+      !originalSources.includes(GTA2.package.url) || !originalSources.includes(GTA2.package.sha256) ||
+      !gta2Notes.includes(GTA2.package.sha256) || !GTA2.anchors.every(p => gta2Notes.includes(p.sha256)) ||
+      !gta2Notes.includes('73 payload files') || !gta2Notes.includes('It does not use Unshield.')) {
+    result.local.complete = false;
+    result.status = 'missing-provenance';
+    result.reason = 'GTA2 manual recovery requires the recorded original installer, installed anchors and exact registered 71-file mapping; no acquisition or extraction authorized.';
+    return result;
+  }
+  const packagePath = base + '/gta2demo.exe';
+  const packageSHA1 = pinnedLocal(root, packagePath, GTA2.package, 'sha1');
+  const packageSHA256 = pinnedLocal(root, packagePath, GTA2.package, 'sha256');
+  const anchors = GTA2.anchors.map(p => ({ ...p, destination: target(p.name),
+    localState: pinnedLocal(root, target(p.name), p, 'sha256') }));
+  const files = [...GTA2.anchors.map(p => target(p.name)), ...GTA2.companions.map(target)].map(destination => {
+    const info = stat(noLinks(root, destination));
+    const registeredSize = app.files.find(f => f.url === destination)?.size;
+    return { destination, registeredSize: registeredSize ?? null,
+      localState: !info ? 'absent' : info.isFile() && info.size > 0 &&
+        (registeredSize === undefined || info.size === registeredSize) ? 'present-unverified' : 'invalid' };
+  });
+  for (const anchor of anchors) files.find(f => f.destination === anchor.destination).localState = anchor.localState;
+  const missing = files.filter(f => f.localState === 'absent').map(f => f.destination);
+  const invalid = files.filter(f => f.localState === 'invalid').map(f => f.destination);
+  result.local = { complete: false, verification: 'two-installed-anchors-only-no-complete-payload-pinset',
+    registeredClosurePresent: missing.length === 0 && invalid.length === 0,
+    missingManifest: false, missing, invalid };
+  result.recovery = {
+    kind: 'manual-original-installer-chain', automaticExtraction: false,
+    historicalAcquisition: 'original-package-and-authentic-installer-acceptance-recorded',
+    records: ['sources.md', 'test/candidate-corpus/manifest.json', 'docs/re-notes/gta2-demo.md', 'test/test-gta2-demo-installer.js'],
+    package: { ...GTA2.package, destination: packagePath, sha1State: packageSHA1, sha256State: packageSHA256 },
+    installed: { root: installed, registeredFileCount: files.length, documentedPayloadCount: 73,
+      documentedInstalledCountIncludingUninstaller: 74, completePayloadPins: false,
+      installerAcceptanceVerified: false, gameplayReady: false, anchors, files },
+    steps: [
+      'Preserve every existing original and partial sync. Recheck with node tools/fetch-fixture.js gta2_demo --plan; missing and invalid list exact registered destinations. This tool is read-only for GTA2, including without --plan; it never downloads, executes, extracts or merges.',
+      'If registered paths are missing, sync only unchanged retained original installed files to the exact listed destinations, including mss32.dll and all 69 companion paths. Preserve existing files; resolve any differing bytes separately. No local metadata manifest or startup registry seed is registered.',
+      'The registered closure is 71 files, distinct from the documented 73 authentic payloads plus uninst.isu. Two passing anchors and companion presence cannot verify full installed provenance or installer acceptance. Diagnostic Unshield output, file counts and newly computed hashes are not installer acceptance.',
+      'If authentic installation must be recovered, first verify the original gta2demo.exe size, SHA-1 and SHA-256 separately. Use the retained original, not a new package identity. A missing installer does not itself mean registered gameplay inputs are missing; missing-after-20261201 is not an emulator regression.',
+      'Manual acceptance procedure: test/test-gta2-demo-installer.js runs original PackageForTheWeb -> emitted Disk1/Setup.exe /SMS -> emitted _INS5576._MP with the generated command line and real wizard clicks. Require both final GTA2 completion texts, 74 output files including uninst.isu, and installed EXE/Miles anchors. Preserve stage outputs and acceptance logs; no Unshield substitute. This planner does not run that procedure.',
+      'After separately authorized authentic installation, map the accepted C:\\Program Files\\GTA2 DEMO payload into the registered Program_Executable_Files layout only in a fresh staging directory; verify paths and anchors before any non-overwriting sync. The acceptance test does not publish to test/binaries. Preserve source/acceptance records, and do not invent the two historical unregistered payload identities.',
+      'If all registered inputs are present, no missing-fixture fetch is indicated. Follow docs/re-notes/gta2-demo.md for a separately authorized ordinary build and bounded gameplay run; current gameplay and perf-suite qualification remain unverified here. For full provenance recovery, supply the retained authentic 73-file inventory/acceptance output or rerun the documented original chain under separate runtime authorization.',
+    ],
+  };
+  result.status = stat(noLinks(root, installed)) ? 'local-partial-sync' : 'unsupported';
+  result.reason = result.local.registeredClosurePresent ?
+    'All 71 registered inputs are present and both installed anchors match; full 73-payload provenance and current installer/gameplay acceptance remain unverified. No fetch indicated.' :
+    'Original acquisition is recorded; preserve incomplete originals and sync exact missing/invalid registered paths. Full installed payload pins and current installer/gameplay acceptance remain unverified; manual original-chain recovery only.';
+  return result;
+}
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
   const app = apps[appId];
@@ -442,6 +554,7 @@ function plan(appId, inputs) {
     reason: null, recipe: null,
   };
   if (appId === 'captain_claw_demo') return clawPlan(inputs, candidate, result);
+  if (appId === 'gta2_demo') return gta2Plan(inputs, candidate, result);
   if (['diablo2_demo', 'diablo2_demo_installer'].includes(appId)) return diablo2Plan(inputs, candidate, result);
   if (['heroes3_demo', 'heroes3_demo_installer'].includes(appId)) return heroes3Plan(inputs, candidate, result);
   if (['little_fighter_2', 'little_fighter_2_installer'].includes(appId)) return lf2Plan(inputs, candidate, result);
@@ -626,7 +739,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
-    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. Other recorded packages report precise unsupported/missing provenance.');
+    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. Other recorded packages report precise unsupported/missing provenance.');
     return;
   }
   if (!argv[0] || argv[0].startsWith('-') || argv.length > 2 || (argv[1] && !['--plan', '--status'].includes(argv[1]))) fail('usage: node tools/fetch-fixture.js <appId> [--plan|--status]');
