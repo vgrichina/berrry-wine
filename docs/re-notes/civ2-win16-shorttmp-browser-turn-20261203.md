@@ -68,6 +68,14 @@ this is not an exclusive source lease or a preflight attestation for every
 JavaScript dependency. Existing untracked browser-key test WIP was executed
 without modification; its exact patch and dependency pins are retained.
 
+A later sealing check detects a shared `host.js` edit **after** the successful
+04:26:29 postflight and after this route closed at 04:25:40. The board records
+another worker acquiring clock-only host hunks at 04:27:48. The first seal
+stops before writing `result.json`; `post-publication-drift.json` and its
+binary diff preserve that later state. This does not relabel the tested
+source or justify repeating the game. Final evidence distinguishes the
+matching runtime/postflight pins from the subsequently edited shared tree.
+
 The ordinary full `flock /tmp/wine-build.lock bash tools/build.sh` passes.
 Focused browser reentrant key ownership, 52 selector-value checks, maintained
 control framing/deadlines/cleanup (including 18 elapsed precedence cases),
