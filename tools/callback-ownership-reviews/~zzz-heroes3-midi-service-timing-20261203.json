@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "86bada0e6c53a0d55cf5469c85ca6dbd9d5cee1d7922e42b906c3aa92c3faf2c",
+      "sha256": "ca1afc43405762533768d70c643dfd29dafa86ae70f32f846c3f19482ed7d707",
+      "reason": "Review 20261203 Heroes III MIDI timing: WorkerLink forwards an opt-in synchronous host timing recorder plus a range-checked reported wait ID to the existing blocking serveRpc call. Endpoint identity still comes from the actual receiving link; echoed metadata grants no authenticated request join. No callback admission, guest execution, EIP/stack/context write, continuation, async settlement, cancellation, retirement or lifetime policy changes. Context is local to this synchronous call and is absent when disabled; bounded service records only observe actual MIDI function entry/return/throw and nested invocations capture separate host entry IDs. Maintained authored production-path success/throw/disabled/distinct/reentrant/loss controls pass; no original game or Worker execution is claimed. Broader callback and invocation ownership remains pending."
+    }
+  ]
+}
