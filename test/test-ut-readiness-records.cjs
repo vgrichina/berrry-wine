@@ -84,6 +84,33 @@ test('actual reset and rearm generations never bridge observations or replenish 
   }
   const f = fixture(); f.sequence(); f.probe.reset(); assert.equal(candidate(f).status, 'UNKNOWN');
 });
+test('diagnostics retain distinct suppression counts and final reset/rearm generations', () => {
+  const f = fixture(3); f.sequence(); f.hit('after');
+  const one = f.consume();
+  for (let i = 0; i < 6; i++) f.hit('after');
+  const seven = f.consume();
+  assert.deepEqual(one.observations, seven.observations);
+  assert.deepEqual(one.issues, seven.issues);
+  assert.deepEqual(one.recordingMetadata, { limit: 3, observed: 4, suppressed: 1, generation: 1, retained: 3 });
+  assert.deepEqual(seven.recordingMetadata, { limit: 3, observed: 10, suppressed: 7, generation: 1, retained: 3 });
+  f.probe.reset(); const reset = f.consume();
+  f.probe.arm(Object.values(f.config.roles).map(r => r.spec)); const rearmed = f.consume();
+  assert.equal(reset.recordingMetadata.generation, 2);
+  assert.equal(rearmed.recordingMetadata.generation, 3);
+  for (const r of [one, seven, reset, rearmed]) {
+    assert.equal(r.candidates[0].status, 'UNKNOWN');
+    assert.equal(r.storeExecuted, 'UNKNOWN'); assert.equal(r.guestExecutionQualification, 'UNKNOWN');
+  }
+});
+test('invalid counter evidence is preserved as reported rather than normalized', () => {
+  const f = fixture(); f.sequence(); const r = f.probe.recording();
+  r.observed = 1; r.suppressed = -2; r.generation = null;
+  const out = consumeReadinessRecords(r, f.config);
+  assert.deepEqual(out.recordingMetadata, { limit: 256, observed: 1, suppressed: -2, generation: null, retained: 3 });
+  assert.equal(out.candidates[0].status, 'UNKNOWN');
+  assert.match(out.issues.join(' '), /inconsistent recording/);
+  assert.equal(consumeReadinessRecords(null, f.config).recordingMetadata.retained, null);
+});
 test('producer unreadable source, full DWORD and nested-frame identity loss remain explicit', () => {
   for (const addr of [0x404, 0x408, 0x748, 0x75c, 0x608, 0x314]) {
     const f = fixture(); f.unreadable.add(addr); f.sequence(); const r = f.consume();

@@ -60,6 +60,11 @@ function consumeReadinessRecords(input, config) {
   const rec = input?.recording ?? input;
   const out = { status: 'UNKNOWN', invocationPairing: 'UNKNOWN', storeExecuted: 'UNKNOWN',
     timer: 'UNKNOWN', countdown: 'UNKNOWN', guestExecutionQualification: 'UNKNOWN',
+    // Preserve reported evidence even when validation fails. These are copied
+    // input claims, not validated counters or proof of observer completeness.
+    recordingMetadata: JSON.parse(JSON.stringify({ limit: rec?.limit, observed: rec?.observed,
+      suppressed: rec?.suppressed, generation: rec?.generation,
+      retained: Array.isArray(rec?.records) ? rec.records.length : null })),
     missingPremises: [...MISSING], issues, observations: [], candidates: [] };
   if (!rec || !Array.isArray(rec.records) || rec.records.length > 256) {
     issues.push('missing recording or more than 256 records; input refused without truncation');
