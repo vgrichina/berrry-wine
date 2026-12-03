@@ -2,6 +2,22 @@
 
 Ad-hoc `console.log` / `DBG_*` env vars rot. Use the built-in flags first; extend them when they fall short.
 
+ValueProbe integer loads accept `[SELECTOR:OFFSET]` (u32),
+`w[SELECTOR:OFFSET]` (u16), and `b[SELECTOR:OFFSET]` (u8). Each side accepts
+the existing nested expressions and left-to-right operators. For split DX:AX,
+`[edx&0xffff:eax&0xffff+0x2d]` reads a DWORD field at returned P+2d.
+Selector expressions must produce a nonnull 16-bit selector; the live table
+index is selector>>3, including dynamic aliases. Offset arithmetic is checked
+before truncation: offset and entire scalar must fit 64KB and the exported
+segment **byte size**. Base addition cannot wrap. Every byte is translated
+through the existing read-only JS translator, including discontinuous mappings;
+missing exports, unmapped/sentinel/out-of-buffer reads and arithmetic involving
+unknowns produce `?`. Flat syntax remains available. Segmented f64 is unsupported.
+These are synchronous main-instance `log_eip` observations, retained as unordered
+histograms; they supply no absence evidence, callback pairing, immutable call
+token, cross-instance correlation or gameplay claim. See the
+[Win16 return-probe example](re-notes/win16-selector-aware-value-probe-20261203.md).
+
 For synchronous copied entry arguments in the CLI cooperative runner, use
 `--trace-eip-range=LO-HI --trace-eip-detail --trace-eip-entry`
 and optionally `--trace-eip-entry-action=0xea8`. Use `LO=HI` for an exact
