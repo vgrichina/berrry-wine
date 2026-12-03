@@ -437,6 +437,7 @@ function nativeIdentity(executable,flags=[],environment={}) {
 async function nativeReplay(config) {
   const fs=require('fs'),cp=require('child_process'),c=require('crypto');
   const {output:p,identity,counter,script,timeoutMs=180000}=config;
+  if(config.jobSha256!==undefined&&(typeof config.jobSha256!=='string'||!/^[a-f0-9]{64}$/.test(config.jobSha256)))throw Error('invalid native receipt job binding');
   const digest=f=>c.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
   if(fs.realpathSync(identity.realpath)!==identity.realpath||digest(identity.realpath)!==identity.sha256||digest(counter)!==config.counterSha256)throw Error('native identity changed before execution');
   const child=cp.spawn(counter,[identity.realpath,...identity.flags,script],{detached:true,env:{...process.env,...identity.environment},stdio:['ignore','pipe','pipe']});
@@ -473,6 +474,9 @@ async function nativeReplay(config) {
   const termination={...ended,error,timedOut,overflow};
   let leaked=false;try{process.kill(-child.pid,0);leaked=true;kill();}catch(e){if(e.code!=='ESRCH')leaked=true;}
   const custody={schemaVersion:1,source:'independent-proc-task-children-poll',target:'engine-process',counterPid:child.pid,enginePid,startToken:token,observations,descendants:[...new Set(descendants)],descendantTokens:Object.fromEntries(descendantTokens),leaked,custodyError,identity,counterSha256:config.counterSha256,identityUnchanged:digest(identity.realpath)===identity.sha256&&digest(counter)===config.counterSha256};
+  // Optional intake binding joins one job to the exact three sibling receipts.
+  // Ordinary bench receipts keep their existing schema and admission defaults.
+  if(config.jobSha256!==undefined){const hash=v=>c.createHash('sha256').update(v).digest('hex');custody.receiptBinding={jobSha256:config.jobSha256,stdoutSha256:hash(stdout),stderrSha256:hash(stderr),terminationSha256:hash(JSON.stringify(termination))};}
   for(const [suffix,value] of Object.entries({stdout,stderr,'termination.json':JSON.stringify(termination),'custody.json':JSON.stringify(custody)}))fs.writeFileSync(p+'.'+suffix,value);
   if(error||ended.status!==0||ended.signal||timedOut||overflow||!observations||descendants.length||leaked||custodyError||!custody.identityUnchanged)throw Error('native engine scope failed; receipts retained');
 }

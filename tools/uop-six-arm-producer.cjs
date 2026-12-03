@@ -183,7 +183,7 @@ function transportCommand(job, identity, counterSha256) {
     "const lib=['wasm-sigs.js','log-format.js','replay-core.js'].map(n=>fs.readFileSync('/home/user/bench/tools/wasm-replay/'+n,'utf8').replace(/^if \\(typeof module.*$/m,'')).join('\\n');\n" +
     "fs.writeFileSync(p+'.js',lib+'\\n'+" + JSON.stringify(transportSource(job)) + ");\n" +
     '(' + bench.nativeReplay.toString() + ')(' + JSON.stringify({ output: p, script: p + '.js', identity,
-      counter: '/home/user/bench/cpurun', counterSha256 }) + ').catch(e=>{console.error(e.message);process.exitCode=1;});';
+      counter: '/home/user/bench/cpurun', counterSha256, jobSha256: digest(JSON.stringify(job)) }) + ').catch(e=>{console.error(e.message);process.exitCode=1;});';
   return "node -e '" + code.replace(/'/g, "'\\''") + "'";
 }
 function oneLine(text, prefix) {
@@ -214,6 +214,9 @@ async function observe(plan, runOrder, refs) {
   }
   const job = plan.jobs[runOrder - 1], engine = plan.request.engines[job.engine];
   const termination = read(receiptPins.termination), custody = read(receiptPins.custody);
+  check(same(custody?.receiptBinding, { jobSha256: digest(JSON.stringify(job)),
+    stdoutSha256: receiptPins.stdout.sha256, stderrSha256: receiptPins.stderr.sha256,
+    terminationSha256: receiptPins.termination.sha256 }), 'native job/raw receipt binding mismatch');
   check(same(oneLine(raw.stdout, 'UOP-SIX-ARM-BINDING '), job), 'sample/planned binding mismatch');
   const replay = validateGuestReplay(oneLine(raw.stdout, 'WARP-RESULT '), job, plan.originals[job.workload].replayExpected);
   const process = bench.acceptProcess(raw.stderr, termination, custody, engine.identity, plan.request.counterSha256, { cpuMetric: 'user' });

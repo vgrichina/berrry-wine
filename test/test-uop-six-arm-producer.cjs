@@ -83,9 +83,13 @@ function receipt(plan, index = 1, change = () => {}) {
     custody: custody(plan.request.engines[job.engine].identity) };
   change(v);
   const dir = path.join(root, 'receipts', String(++caseNumber));
-  return { stdout: save(path.join(dir, 'stdout'), 'UOP-SIX-ARM-BINDING ' + JSON.stringify(v.binding) + '\nWARP-RESULT ' + JSON.stringify(v.replay) + '\n'),
+  const refs = { stdout: save(path.join(dir, 'stdout'), 'UOP-SIX-ARM-BINDING ' + JSON.stringify(v.binding) + '\nWARP-RESULT ' + JSON.stringify(v.replay) + '\n'),
     stderr: save(path.join(dir, 'stderr'), v.stderr), termination: save(path.join(dir, 'termination.json'), v.termination),
     custody: save(path.join(dir, 'custody.json'), v.custody) };
+  v.custody.receiptBinding = { jobSha256: hash(JSON.stringify(job)), stdoutSha256: refs.stdout.sha256,
+    stderrSha256: refs.stderr.sha256, terminationSha256: refs.termination.sha256 };
+  refs.custody = save(path.join(dir, 'custody.json'), v.custody);
+  return refs;
 }
 async function nativeCommandControl(plan, index) {
   const job = plan.jobs[index - 1], identity = plan.request.engines[job.engine].identity;
@@ -131,6 +135,18 @@ async function nativeCommandControl(plan, index) {
   assert(writes.get('/home/user/bench/results/uop-' + index + '.js').includes("hash:'guest'"));
   assert.equal(writes.get('/home/user/bench/results/uop-' + index + '.stderr'), 'CPURUN 100000 900000 0\n');
   assert.equal(JSON.parse(writes.get('/home/user/bench/results/uop-' + index + '.custody.json')).identityUnchanged, true);
+  const prefix = '/home/user/bench/results/uop-' + index + '.';
+  assert.deepEqual(JSON.parse(writes.get(prefix + 'custody.json')).receiptBinding, {
+    jobSha256: hash(JSON.stringify(job)), stdoutSha256: hash(writes.get(prefix + 'stdout')),
+    stderrSha256: hash(writes.get(prefix + 'stderr')), terminationSha256: hash(writes.get(prefix + 'termination.json'))
+  });
+  const refs = {};
+  for (const [key, suffix] of Object.entries({ stdout: 'stdout', stderr: 'stderr', termination: 'termination.json', custody: 'custody.json' }))
+    refs[key] = save(path.join(root, 'native-' + index, suffix), writes.get(prefix + suffix));
+  const observed = await p.observe(plan, index, refs);
+  assert.equal(observed.cpu.userMicroseconds, 100000); assert.equal(observed.runtimeQualified, false);
+  const otherCpu = save(path.join(root, 'native-' + index, 'other-stderr'), 'CPURUN 700000 900000 0\n');
+  await assert.rejects(p.observe(plan, index, { ...refs, stderr: otherCpu }), /native job\/raw receipt binding/);
 }
 async function run() {
   let passed = 0;
@@ -199,6 +215,22 @@ async function run() {
     assert.equal(result.kind, 'uop-six-arm-unqualified-observation');
     const zeroSys = await p.observe(plan, 1, receipt(plan, 1, v => v.stderr = 'CPURUN 100000 0 0'));
     assert.equal(zeroSys.cpu.systemMicroseconds, 0);
+  });
+  await test('native custody binds the job and all raw sibling receipts before CPU selection', async () => {
+    const first = receipt(plan, 1), donor = receipt(plan, 2, v => {
+      v.stderr = 'CPURUN 700000 900000 0\n'; v.termination.authored = 'distinct donor bytes';
+    });
+    for (const key of ['stdout', 'stderr', 'termination', 'custody'])
+      await assert.rejects(p.observe(plan, 1, { ...first, [key]: donor[key] }), /native job\/raw receipt binding/);
+    await assert.rejects(p.observe(plan, 1, { ...donor, stdout: first.stdout }), /native job\/raw receipt binding/);
+    for (const key of ['jobSha256', 'stdoutSha256', 'stderrSha256', 'terminationSha256']) {
+      const refs = receipt(plan), raw = JSON.parse(fs.readFileSync(refs.custody.path));
+      delete raw.receiptBinding[key]; refs.custody = save(refs.custody.path, raw);
+      await assert.rejects(p.observe(plan, 1, refs), /native job\/raw receipt binding/);
+    }
+    const refs = receipt(plan), raw = JSON.parse(fs.readFileSync(refs.custody.path));
+    delete raw.receiptBinding; refs.custody = save(refs.custody.path, raw);
+    await assert.rejects(p.observe(plan, 1, refs), /native job\/raw receipt binding/);
   });
   const bad = [
     ['zero then wrong mask', v => v.replay.settings[1].value++],
