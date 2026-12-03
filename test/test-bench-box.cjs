@@ -15,6 +15,66 @@ globalThis.fetch=async()=>{throw Error('test network access forbidden');};
 const root=fs.mkdtempSync(path.join(os.tmpdir(),'wine-bench-test-'));
 const save=(p,v)=>fs.writeFileSync(p,JSON.stringify(v));
 const hash=p=>crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+async function stopRecoveryControls(){
+  // Original lifecycle bodies with disk-backed authored inputs. Only the lock
+  // is a mutex stand-in; no subprocess, credential loader or transport runs.
+  const filename=path.resolve(__dirname,'../tools/bench-box.js'),source=fs.readFileSync(filename,'utf8');
+  const start=source.indexOf('async function withLock('),end=source.indexOf('\nclass Boat',start);
+  assert(start>0&&end>start);
+  let locked=false,failResult=false,writes=0,requireLocked=false;
+  const fakeFs={...fs,writeFileSync(p,...args){
+    if(requireLocked){assert(locked,'recovery writes must hold lock');writes++;}
+    if(failResult&&p.includes('result.json.tmp-'))throw Error('authored interruption after saved stop');
+    return fs.writeFileSync(p,...args);
+  }};
+  const mod={exports:{}};
+  const scope={module:mod,exports:mod.exports,__dirname:path.dirname(filename),__filename:filename,Buffer,Date,console,AbortSignal,
+    process:{pid:process.pid,argv:[]},setTimeout:()=>assert.fail('unexpected wait'),fetch:()=>assert.fail('network forbidden'),
+    __lock:async fn=>{assert(!locked);locked=true;try{return await fn();}finally{locked=false;}},
+    require:name=>name==='node:fs'?fakeFs:name==='node:child_process'?{spawn:()=>assert.fail('child forbidden')}:name==='./perf-suite.js'?require('../tools/perf-suite.js'):require(name)};
+  vm.runInNewContext(source.slice(0,start)+'async function withLock(fn) { return __lock(fn); }'+source.slice(end),scope,{filename});
+  const tool=mod.exports,read=p=>JSON.parse(fs.readFileSync(p));
+  const base={id:'bx_fixture',name:'wine-bench-fixture-202612030000',startedAt:Date.now()-1000,deadline:Date.now()+tool.CAP-1000,parentPid:1,results:[],deletedAt:null,allocationAttempted:true,deletionDenied:{code:'api_key_action_forbidden'}};
+  const row={app:'AUTHORED',observations:[{synthetic:true}],complete:true};
+  let controls=0;
+  for(const state of ['archived','stopped'])for(const previous of [true,false]){
+    const out=path.join(root,'saved-'+state+'-'+previous);fs.mkdirSync(out);
+    const file=path.join(out,'lease.json'),registry=path.join(out,'registry.json'),result=path.join(out,'result.json');
+    const unknown={name:'wine-bench-unresolved-202612030000',id:null,allocationAttempted:true};
+    save(file,base);save(registry,[base,unknown]);
+    const progress={rows:[row],completedSamples:1,cpuMetric:'user',cpuScope:'AUTHORED'};
+    save(path.join(out,'progress.json'),progress);
+    if(previous)save(result,{benchmarkVerified:true,status:'cleanup-required',error:'old stop failure',rows:[row],completedSamples:1,custom:'preserve'});
+    let calls=0,current='running';
+    const boat={verify:async()=>{calls++;return {state:current};},call:async(method,route)=>{calls++;assert.equal(method,'POST');assert(route.endsWith('/stop'));current=state;return {operation:{id:'authored-stop'}};}};
+    // Interrupt the real cleanupExisting at the first final result write.
+    // The absent-result case seeds the same durable boundary via cleanup.
+    if(previous){failResult=true;await assert.rejects(tool.cleanupExisting(out,{boat,registry}),/authored interruption/);failResult=false;}
+    else{const lease={...base};await tool.cleanup(boat,lease,out);save(file,lease);}
+    assert.equal(read(file).stopReceipt.verifiedState,state);
+    const beforeCalls=calls;requireLocked=true;
+    await tool.watchdog(out,{boat,registry,alive:()=>true});requireLocked=false;
+    assert.equal(calls,beforeCalls,'saved stop causes no box requests');
+    const recovered=read(result);assert.equal(recovered.status,previous?'complete':'interrupted');
+    assert.equal(recovered.benchmarkVerified,previous);assert.deepEqual(recovered.rows,[row]);assert.equal(recovered.completedSamples,1);
+    assert.equal(recovered.boxState,state);assert.deepEqual(recovered.deletionDenied,base.deletionDenied);
+    if(previous){assert.equal(recovered.error,null);assert.equal(recovered.custom,'preserve');}
+    assert.deepEqual(read(path.join(out,'progress.json')),progress);assert.deepEqual(read(registry)[1],unknown);
+    controls++;
+  }
+  for(const [id,receipt] of [[null,{boxId:null,verifiedState:'archived'}],[undefined,{verifiedState:'stopped'}],['',{boxId:'',verifiedState:'stopped'}],['   ',{boxId:'   ',verifiedState:'archived'}],['bx_fixture',{}],['bx_fixture',{boxId:'bx_wrong',verifiedState:'archived'}],['bx_fixture',{boxId:'bx_fixture',verifiedState:'running'}],['bx_fixture',{boxId:'bx_fixture',verifiedState:'deleted'}]]){
+    const lease={...base,id,stopReceipt:receipt,deadline:Date.now()-1},out=path.join(root,'malformed-'+controls);fs.mkdirSync(out);
+    assert.throws(()=>tool.capacity([{name:'wine-bench-other',state:'running'}],[lease]),/limit/);
+    const registry=path.join(out,'registry.json');save(registry,[lease]);save(path.join(out,'lease.json'),lease);
+    save(path.join(out,'result.json'),{status:'cleanup-required',rows:[row]});let calls=0;
+    await tool.watchdog(out,{registry,alive:()=>false,boat:{list:async()=>{calls++;return [];},verify:async()=>{calls++;throw Error('authored unverifiable identity');}}});
+    assert(calls>0,'malformed receipt must not skip cleanup');
+    assert.equal(read(path.join(out,'result.json')).status,'cleanup-required');assert.deepEqual(read(path.join(out,'result.json')).rows,[row]);
+    assert(fs.existsSync(path.join(out,'watchdog-unresolved.json')));assert.deepEqual(read(registry),[JSON.parse(JSON.stringify(lease))]);controls++;
+  }
+  for(const state of ['archived','stopped']){tool.capacity([{name:'wine-bench-other',state:'running'}],[{...base,stopReceipt:{boxId:base.id,verifiedState:state}}]);controls++;}
+  assert(writes>0);console.log('bench-box: '+controls+' offline saved-stop recovery/malformed receipt controls PASS; zero network/children; lock writes checked');
+}
 const expected={firstMark:10,lastMark:60,runCalls:50,hash:[123,456],counts:{xcalls:70,icalls:20,mem:5,memBytes:16,insts:1}};
 const replay=()=>({ok:true,hashMode:'full',hash:{ok:true,recorded:[123,456],replayed:[123,456]},firstMark:10,lastMark:60,runCalls:50,marks:51,flushed:false,settings:[],looseMismatches:{},counts:{...expected.counts},pureMs:25,windowMs:30});
 const termination={status:0,signal:null,error:false,timedOut:false,overflow:false};
@@ -60,6 +120,8 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   const boat=new b.Boat('TEST_SECRET_NEVER_LOG',transport);boat.upload=async()=>events.push({upload:true});return boat;
 }
 (async()=>{
+  await stopRecoveryControls();
+  if(process.argv.includes('--stop-recovery-only'))return;
   // Invalid durations must fail before even the lease-verification GET. Error
   // text is fixed: never echo the command, credentials or caller-supplied value.
   const command='printf '+"'TEST_COMMAND_SECRET https://signed.invalid/private'";

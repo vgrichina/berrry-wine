@@ -60,11 +60,15 @@ function owned(box, lease) {
   check(Number.isFinite(Date.parse(box.createdAt)) && Date.parse(box.createdAt) >= lease.startedAt - 1000 && Date.parse(box.createdAt) <= lease.deadline, 'box creation identity mismatch');
   return box;
 }
+function verifiedStop(lease) {
+  return typeof lease.id==='string' && lease.id.trim().length>0 &&
+    lease.stopReceipt?.boxId===lease.id && ['archived','stopped'].includes(lease.stopReceipt.verifiedState);
+}
 function capacity(boxes, reservations) {
   check(Array.isArray(boxes), 'unrecognized sandbox list');
   const active = boxes.filter(b => b.name?.startsWith('wine-bench-') && !['deleted','archived','stopped'].includes(b.state));
   const unmatched = reservations.filter(r => !r.deletedAt &&
-    !(r.stopReceipt && r.stopReceipt.boxId===r.id && ['archived','stopped'].includes(r.stopReceipt.verifiedState)) &&
+    !verifiedStop(r) &&
     !boxes.some(b => b.name === r.name));
   check(active.length + unmatched.length < 2, 'global two bench-box limit (including unresolved reservations)');
 }
@@ -639,26 +643,28 @@ function parentAlive(pid){try{process.kill(pid,0);return true;}catch{return fals
 async function watchdog(out,{boat=api(),lock=LOCK,registry=REGISTRY,alive=parentAlive,pollMs=1000}={}) {
   const file=path.join(out,'lease.json');
   for(;;){
-    let lease=json(file);if(lease.deletedAt || lease.noAllocation || lease.stopReceipt)return;
-    if(!alive(lease.parentPid) || Date.now()>=lease.deadline-CLEANUP_MARGIN){
+    let lease=json(file);if(lease.deletedAt || lease.noAllocation)return;
+    if(verifiedStop(lease) || !alive(lease.parentPid) || Date.now()>=lease.deadline-CLEANUP_MARGIN){
       try {
         await withLock(async()=>{
           lease=json(file);if(lease.deletedAt)return;
-          await discover(boat,lease);
-          if(lease.id){await cleanup(boat,lease,out);write(file,lease);}
-          else if(!lease.allocationAttempted){lease.noAllocation=true;write(file,lease);}
-          else write(path.join(out,'allocation-unknown.json'),{name:lease.name,id:null,unresolved:true});
-          if(lease.deletedAt || lease.stopReceipt){
+          if(!verifiedStop(lease)){
+            await discover(boat,lease);
+            if(lease.id){await cleanup(boat,lease,out);write(file,lease);}
+            else if(!lease.allocationAttempted){lease.noAllocation=true;write(file,lease);}
+            else write(path.join(out,'allocation-unknown.json'),{name:lease.name,id:null,unresolved:true});
+          }
+          if(lease.deletedAt || verifiedStop(lease)){
             const rs=fs.existsSync(registry)?json(registry):[];write(registry,rs.map(r=>r.name===lease.name?lease:r));
             const result=path.join(out,'result.json'),progressFile=path.join(out,'progress.json');
             const progress=fs.existsSync(progressFile)?json(progressFile):null;
             let environment=null;try{environment=json(path.join(out,'remote','environment.json'));}catch{}
             const previous=fs.existsSync(result)?json(result):{status:'interrupted',benchmarkVerified:false,error:'owner process terminated or deadline reached; scopes closed',rows:progress?.rows||[],completedSamples:progress?.completedSamples||0,environment,cpuMetric:progress?.cpuMetric??'user+system',cpuScope:progress?.cpuScope||null,legacyPureScope:progress?.legacyPureScope||null,fpsScope:progress?.fpsScope||null,recordsDirectory:'records',recordSetsMayBePartial:true};
             const qualified=previous.benchmarkVerified && (!lease.nativeEvidence || lease.nativeEvidenceVerified===true);
-            write(result,{...previous,benchmarkVerified:qualified,status:qualified?'complete':lease.nativeEvidenceFailure?'failed':previous.status,error:qualified?null:lease.nativeEvidenceFailure||previous.error,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt.verifiedState,createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:new Date(lease.deadline).toISOString(),deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,missingResults:lease.missingResults||[]});
+            write(result,{...previous,benchmarkVerified:qualified,status:qualified?'complete':lease.nativeEvidenceFailure?'failed':previous.status,error:qualified?null:lease.nativeEvidenceFailure||previous.error,boxId:lease.id,boxState:lease.deletedAt?'deleted':lease.stopReceipt.verifiedState,createdAt:lease.createdAt||null,expiry:lease.expiry||null,hardDeadline:new Date(lease.deadline).toISOString(),deletedAt:lease.deletedAt,deletionReceipt:lease.deletionReceipt||null,stopReceipt:lease.stopReceipt||null,deletionDenied:lease.deletionDenied||previous.deletionDenied||null,missingResults:lease.missingResults||[]});
           }
         },lock);
-        if(lease.deletedAt || lease.noAllocation || lease.stopReceipt)return;
+        if(lease.deletedAt || lease.noAllocation || verifiedStop(lease))return;
       } catch(e){write(path.join(out,'watchdog-error.json'),{error:e.message,at:new Date().toISOString(),deadline:lease.deadline});}
       if(Date.now()>=lease.deadline){write(path.join(out,'watchdog-unresolved.json'),{id:lease.id,name:lease.name,deadline:lease.deadline,serverTtlSeconds:10200});return;}
       await new Promise(r=>setTimeout(r,Math.min(pollMs*10,10000)));
