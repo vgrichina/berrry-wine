@@ -60,5 +60,8 @@ controller/watcher execution, sealed-endpoint contact, extra guest input,
 media/module/repo/snapshot copy, WARP, timing, Boat, download, guest write,
 forced call, patch, workers, public deployment or rejected-action retry.
 No box: ID/state/expiry/create/delete/stop receipt are all null. Evidence is
-bounded below5 MB, artifacts are hashed and metadata written last. Ownership
-and resources are released, then STOP.
+bounded below5 MB, artifacts are hashed and metadata written last. Final
+sealing also observed shared free disk below6 GB after all owned native
+scopes closed; that failed check did not retain its exact byte reading. No
+resource polling, cleanup or space-recovery action followed. Ownership and
+resources are released, then STOP.
