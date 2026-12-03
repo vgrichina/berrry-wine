@@ -71,6 +71,85 @@ assert.strictEqual(tick(), 155);
 
 console.log('test-thread-boot-clock-hold: PASS');
 
+// Exercise the public frozen transition, not just its clock-reader branch.
+// All time and timer delivery is authored; no real waits or guest entry.
+context.document = { hidden: true };
+const lifecycleCases = {
+  'boot settles during hidden pause'() {
+    const p = clockPage();
+    p.boot(true); p.tick(); p.time(1200); p.page._maybePauseForHidden();
+    p.time(2200); p.boot(false); assert.strictEqual(p.tick(), 100);
+    p.time(3200); p.page._resumeFromHidden();
+    assert.strictEqual(p.tick(), 100);
+    p.time(3205); assert.strictEqual(p.tick(), 105);
+  },
+  'boot starts during hidden pause'() {
+    const p = clockPage();
+    p.page._maybePauseForHidden(); p.time(2100); p.boot(true);
+    assert.strictEqual(p.tick(), 100);
+    p.time(3100); p.page._resumeFromHidden();
+    p.time(4100); p.boot(false); assert.strictEqual(p.tick(), 100);
+    p.time(4105); assert.strictEqual(p.tick(), 105);
+  },
+  'boot overlaps frozen rebase'() {
+    const p = clockPage();
+    p.boot(true); assert.strictEqual(p.tick(), 100);
+    p.time(1200); p.page.setFrozen(true);
+    p.page._advanceGuestTickMs(16);
+    p.time(5200); p.page.setFrozen(false);
+    assert.strictEqual(p.tick(), 116);
+    p.time(5300); p.boot(false); assert.strictEqual(p.tick(), 116);
+    p.time(5305); assert.strictEqual(p.tick(), 121, 'boot/frozen overlap excluded once');
+  },
+  'freeze takes hidden continuation'() {
+    const p = clockPage();
+    const continuation = () => assert.fail('freezing must not execute a slice');
+    p.page._delayedStep = continuation;
+    p.page._maybePauseForHidden(); p.time(2100); p.page.setFrozen(true);
+    assert.strictEqual(p.page._frozenStep, continuation, 'frozen steps retain hidden continuation');
+    assert.strictEqual(p.page._pausedStep, null);
+    assert.strictEqual(p.page._hiddenPaused, false);
+  },
+  'hidden frozen live clocks resume'() {
+    const p = clockPage();
+    p.page._maybePauseForHidden(); p.time(2100); p.page.setFrozen(true);
+    p.page._advanceGuestTickMs(16);
+    p.time(5100); p.page.setFrozen(false);
+    p.page._resumeFromHidden(); // visibility event after unfreeze is harmless
+    assert.strictEqual(p.tick(), 116);
+    p.time(5105); assert.strictEqual(p.tick(), 121, 'no second hidden exclusion after frozen rebase');
+  },
+  'hidden boot frozen overlap ends during freeze'() {
+    const p = clockPage();
+    p.boot(true); p.tick(); p.page._maybePauseForHidden();
+    p.time(2100); p.page.setFrozen(true);
+    assert.strictEqual(p.page._maybePauseForHidden(), false, 'frozen guests exclude hidden pausing');
+    p.page._advanceGuestTickMs(16); p.time(3100); p.boot(false);
+    p.time(5100); p.page.setFrozen(false);
+    assert.strictEqual(p.tick(), 116);
+    p.time(5105); assert.strictEqual(p.tick(), 121);
+    p.page._resumeFromHidden(); p.page._resumeFromHidden();
+    assert.strictEqual(p.tick(), 121, 'repeated resume does not move origin');
+  },
+};
+function clockPage() {
+  const page = new context.WineAssembly();
+  let time = 1000, booting = false;
+  Object.assign(page, { running: true, guestTickPollStride: 1,
+    _audioSchedulerNow: () => time, _isAudioHot: () => false, _isNetworked: () => false,
+    threadManager: { hasBootingRunnableThread: () => booting } });
+  page._beginGuestTickBatch(); time = 1100;
+  assert.strictEqual(page._guestTickMs(), 100);
+  return { page, time: value => { time = value; }, boot: value => { booting = value; },
+    tick: () => page._guestTickMs() };
+}
+const lifecycleFailures = [];
+for (const [name, run] of Object.entries(lifecycleCases)) {
+  try { run(); console.log('PASS ' + name); }
+  catch (error) { console.error('FAIL ' + name, error); lifecycleFailures.push(error); }
+}
+if (lifecycleFailures.length) throw new AggregateError(lifecycleFailures, 'clock lifecycle controls');
+
 // The page's real publication interval keeps firing while hidden. Run that
 // callback with authored time, production broker/imports and no Worker or WASM.
 (async () => {
@@ -81,11 +160,11 @@ console.log('test-thread-boot-clock-hold: PASS');
     setInterval(fn, ms) { const id = { ms }; intervals.set(id, fn); return id; },
     clearInterval(id) { intervals.delete(id); } };
   vm.runInNewContext(fs.readFileSync(file, 'utf8'), driver, { filename: file });
-  const page = Object.create(context.WineAssembly.prototype);
+  const page = new context.WineAssembly();
   let time = 1000, pendingBoot = false;
   Object.assign(page, { running: true, guestTickPollStride: 1,
     _audioSchedulerNow: () => time, _isAudioHot: () => false, _isNetworked: () => false,
-    _cancelDelayedStep() {}, threadManager: { hasBootingRunnableThread: () => pendingBoot } });
+    threadManager: { hasBootingRunnableThread: () => pendingBoot } });
   context.document = { hidden: true };
   page._beginGuestTickBatch();
   time = 1100;
@@ -131,7 +210,28 @@ console.log('test-thread-boot-clock-hold: PASS');
     assert.strictEqual(readers[0].get_ticks(), 130, 'frozen publication stays step-driven');
     page._advanceGuestTickMs(16); publish();
     assert.strictEqual(readers[1].get_ticks(), 146, 'explicit frozen advance is published');
+    page.setFrozen(false);
+    assert.strictEqual(page._maybePauseForHidden(), true);
+    page.guestWorker = owner;
+    page.stop({ repaint: false });
+    const retired = await page._guestRuntimeStopPromise;
+    assert.strictEqual(retired.ok, true, 'host stop joins publication owner retirement');
+    assert.strictEqual(page._hiddenPaused, false);
+    assert.strictEqual(page._pausedStep, null);
+    assert.strictEqual(page.running, false);
+    assert.strictEqual(intervals.size, 0, 'host stop removes publication interval');
+    await assert.rejects(owner.start(), /stopped/, 'retired GuestThreadHost cannot restart');
+    const next = clockPage();
+    const replacement = new driver.module.exports.GuestThreadHost({ memory, sigs,
+      localMainExports: () => ({}), tickMs: next.tick });
+    try {
+      await replacement.start();
+      assert.strictEqual(intervals.size, 1, 'subsequent start has exactly one new interval');
+      assert.strictEqual(readers[1].get_ticks(), 100, 'new owner publishes its own initial clock');
+      next.time(1105); intervals.get(replacement._clock)();
+      assert.strictEqual(readers[0].get_ticks(), 105);
+    } finally { await replacement.stop(); }
   } finally { await owner.stop(); }
   assert.strictEqual(intervals.size, 0, 'retirement removes publication interval');
-  console.log('PASS production interval/RPC publication, hidden resume, overlapping boot and frozen clocks');
+  console.log('PASS production interval/RPC publication, hidden resume, overlapping boot, frozen clocks, host stop and new owner');
 })().catch(error => { console.error(error); process.exitCode = 1; });

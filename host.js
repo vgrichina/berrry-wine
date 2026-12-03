@@ -1046,6 +1046,7 @@ class WineAssembly {
 
   static _downloadReason(error) {
     const message = String(error && error.message || error || '');
+    if (/^Asset (?:size|SHA-256) mismatch:/.test(message)) return 'downloaded file failed integrity validation';
     const http = message.match(/HTTP (\d{3})$/);
     if (http) {
       const code = Number(http[1]);
@@ -4851,9 +4852,22 @@ class WineAssembly {
         // or any VFS alias can expose it. Range-backed entries retain their
         // existing provider contract; required manifest files are always eager.
         if (!asset.provider && item && typeof item === 'object') {
+          const integrityError = message => {
+            // fetchAssetBytes retains transport bytes before the declaration
+            // is checked here. Discard only this URL so Retry can fetch it
+            // again while keeping independently downloaded files.
+            if (transferOpts.retained) transferOpts.retained.delete(url);
+            const error = new Error(message + url);
+            error.isDownloadError = true;
+            error.assetUrl = url;
+            return error;
+          };
           if (item.size !== undefined &&
-              (!Number.isSafeInteger(item.size) || item.size < 0 || data.byteLength !== item.size)) {
+              (!Number.isSafeInteger(item.size) || item.size < 0)) {
             throw new Error('Asset size mismatch: ' + url);
+          }
+          if (item.size !== undefined && data.byteLength !== item.size) {
+            throw integrityError('Asset size mismatch: ');
           }
           if (item.sha256 !== undefined) {
             if (typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(item.sha256)) {
@@ -4867,7 +4881,7 @@ class WineAssembly {
               throw new Error('Asset SHA-256 validation unavailable: ' + url);
             }
             if (await hashing.sha256Hex(data) !== item.sha256.toLowerCase()) {
-              throw new Error('Asset SHA-256 mismatch: ' + url);
+              throw integrityError('Asset SHA-256 mismatch: ');
             }
             checkCancelled();
           }
@@ -7173,6 +7187,14 @@ class WineAssembly {
     if (next) {
       this._frozenBudget = 0;
       this._frozenWaiters = this._frozenWaiters || [];
+      // Frozen stepping takes over a hidden guest's held continuation. End
+      // that pause now, before a later unfreeze rebases the same interval.
+      // Transfer ownership without scheduling or executing the continuation.
+      if (this._hiddenPaused) {
+        this._frozenStep = this._pausedStep;
+        this._pausedStep = null;
+        this._resumeFromHidden();
+      }
       // A slice already in flight finishes and parks at its next
       // _scheduleStep — "finish the current step, then stop". A slice merely
       // *sleeping* (the parked-guest case, which is most of an idle app) has
@@ -7190,7 +7212,9 @@ class WineAssembly {
       st.batchMs = Math.max(st.batchMs, st.lastReturnedMs);
       // batchMs is guest time; a startup clock maps raw wall time onto it.
       const rawMs = this._startupClock ? this._startupClock.unmap(st ? st.batchMs | 0 : 0) : null;
-      if (st) st.wallStartMs = this._audioSchedulerNow() - (rawMs === null ? (st.batchMs | 0) : rawMs);
+      // Keep any runnable-Worker boot hold in this rebase. Using real time
+      // here would subtract its overlap with frozen time again at boot end.
+      if (st) st.wallStartMs = this._guestClockNow(st) - (rawMs === null ? (st.batchMs | 0) : rawMs);
       const pending = this._frozenStep;
       this._frozenStep = null;
       this._frozenBudget = 0;

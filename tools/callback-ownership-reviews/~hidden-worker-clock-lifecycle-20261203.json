@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "f8d8a646615ce23d87568fdd09a5a8ab7dc81f8cab7577780bb948587a6f8484",
+      "sha256": "59dbb8d8466bde70192b030e482c60e3ddfea0135135c639f5af79572c0118f5",
+      "reason": "Lifetime review 20261203 hidden/frozen clock transitions: setFrozen(true) moves the already-owned hidden _pausedStep to _frozenStep, clears _pausedStep before _resumeFromHidden, and initializes frozen budget to zero first. Resume only rebases the hidden interval and boot origin; it sees no continuation to schedule. No new callback, guest entry, EIP/stack/context write, timer, admission or cancellation path. Existing in-flight slices still park through _scheduleStep; explicit _frozenPump alone spends step credit. Unfreeze samples _guestClockNow rather than raw wall time so boot/frozen overlap is excluded once. Existing pending frozen continuation transfer, stop/_frozenUnregister and GuestThreadHost interval retirement are unchanged. Production-method authored controls fail before and pass after for lost hidden continuation and duplicate exclusion stalls; actual broker/import controls cover stop, stopped-owner rejection and new-owner publication. General callback ownership remains pending."
+    }
+  ]
+}
