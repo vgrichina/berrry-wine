@@ -11,6 +11,95 @@ const file = path.join(dir, 'state.wasnap');
 const saved = zlib.zstdCompressSync;
 const savedDecompress = zlib.zstdDecompressSync;
 try {
+  // Bound decoder output by the advertised size before accepting decoded data.
+  (function declaredLengthTests(format, file, zlib) {
+    const assert = require('node:assert/strict');
+    const fs = require('node:fs');
+    const { MAX_LENGTH } = require('node:buffer').constants;
+    const originalInflate = zlib.inflateSync;
+    const originalCompress = zlib.zstdCompressSync;
+    const originalZstd = zlib.zstdDecompressSync;
+    let checks = 0;
+    const failures = [];
+    const check = (name, fn) => { checks++; try { fn(); } catch (e) { failures.push(`${name}: ${e.message}`); } };
+    // 8192 is only a tiny authored witness size, never an application limit.
+    const codecs = [2];
+    if (typeof originalCompress === 'function' && typeof originalZstd === 'function') codecs.push(1);
+    try {
+      for (const codec of codecs) {
+        zlib.zstdCompressSync = codec === 2 ? undefined : originalCompress;
+        const method = codec === 2 ? 'inflateSync' : 'zstdDecompressSync';
+        const decode = codec === 2 ? originalInflate : originalZstd;
+        for (const length of [0, 1, 8192]) {
+          const data = Buffer.alloc(length, 65);
+          format.writeSnapshot(file, [{ tag: 'DATA', data, compress: true }]);
+          const valid = fs.readFileSync(file);
+          assert.equal(valid[16], codec);
+          for (const verify of [true, false]) {
+            let options, returned;
+            zlib[method] = (input, opts) => { options = opts; const result = decode(input, opts); returned = codec === 2 ? result.buffer.length : result.length; return result; };
+            check(`codec${codec} exact ${length} verify=${verify}`, () => {
+              assert.deepEqual(format.readSnapshot(file, { verify })[0].data, data);
+              assert.equal(options?.maxOutputLength, Math.max(1, length));
+              assert.equal(returned, length);
+            });
+          }
+          if (length === 1) for (const verify of [true, false]) {
+            const bytes = Buffer.from(valid); bytes.writeUInt32LE(0, 20); fs.writeFileSync(file, bytes);
+            check(`codec${codec} nonempty advertised empty verify=${verify}`, () => {
+              assert.throws(() => format.readSnapshot(file, { verify }), /length mismatch/);
+            });
+          }
+          if (length === 8192) for (const declared of [0, 1]) for (const verify of [true, false]) {
+            const bytes = Buffer.from(valid); bytes.writeUInt32LE(declared, 20); fs.writeFileSync(file, bytes);
+            let options, returned = false, decoderError;
+            zlib[method] = (input, opts) => { options = opts; try { const result = decode(input, opts); returned = true; return result; } catch (e) { decoderError = e; throw e; } };
+            check(`codec${codec} underdeclared ${declared} verify=${verify}`, () => {
+              assert.throws(() => format.readSnapshot(file, { verify }), /length mismatch|larger than/i);
+              assert.equal(options?.maxOutputLength, Math.max(1, declared));
+              assert.equal(returned, false, 'decoder must refuse before returning expanded output');
+              assert.equal(decoderError?.code, 'ERR_BUFFER_TOO_LARGE');
+            });
+          }
+        }
+        // Probe header boundaries without allocating the advertised output.
+        format.writeSnapshot(file, [{ tag: 'DATA', data: Buffer.from('x'), compress: true }]);
+        const base = fs.readFileSync(file);
+        for (const verify of [true, false]) {
+          for (const value of [...new Set([BigInt(MAX_LENGTH) + 1n, BigInt(Number.MAX_SAFE_INTEGER), 1n << 53n, (1n << 64n) - 1n])].filter(n => n > BigInt(MAX_LENGTH))) {
+            const bytes = Buffer.from(base); bytes.writeBigUInt64LE(value, 20); fs.writeFileSync(file, bytes);
+            let calls = 0; zlib[method] = () => { calls++; throw new Error('decoder reached'); };
+            check(`codec${codec} unsupported rawLen ${value} verify=${verify}`, () => {
+              assert.throws(() => format.readSnapshot(file, { verify }), /snapshot:.*raw length/);
+              assert.equal(calls, 0);
+            });
+          }
+          const bytes = Buffer.from(base); bytes.writeBigUInt64LE(BigInt(MAX_LENGTH), 20); fs.writeFileSync(file, bytes);
+          const sentinel = new Error('representable boundary decoder sentinel'); let options;
+          zlib[method] = (input, opts) => { options = opts; throw sentinel; };
+          check(`codec${codec} representable maximum verify=${verify}`, () => {
+            assert.throws(() => format.readSnapshot(file, { verify }), e => e === sentinel);
+            assert.equal(options?.maxOutputLength, MAX_LENGTH);
+          });
+        }
+        zlib[method] = decode;
+      }
+      // Availability refusal is exercised even when no native codec is installed.
+      format.writeSnapshot(file, [{ tag: 'DATA', data: Buffer.from('x'), compress: false }]);
+      const unavailable = fs.readFileSync(file); unavailable[16] = 1; fs.writeFileSync(file, unavailable);
+      zlib.zstdDecompressSync = undefined;
+      for (const verify of [true, false]) check(`unavailable native zstd verify=${verify}`, () => {
+        assert.throws(() => format.readSnapshot(file, { verify }), /requires a Node host with zstd support/);
+      });
+    } finally {
+      zlib.inflateSync = originalInflate;
+      zlib.zstdCompressSync = originalCompress;
+      zlib.zstdDecompressSync = originalZstd;
+    }
+    console.log(JSON.stringify({ declaredLengthChecks: checks, codecs, nativeZstd: codecs.includes(1) ? 'tested' : 'unavailable; not tested', failures }, null, 2));
+    assert.deepEqual(failures, [], 'declared raw length enforced during decoding');
+  })(format, path.join(dir, 'declared-length.wasnap'), zlib);
+
   // Outer WEND framing is mandatory even when digest verification is disabled.
   (function trailerTests(format, file, zlib) {
     const trailerFailures = [];
