@@ -484,11 +484,11 @@ fs.writeFileSync(p+'.js',lib+'\\n'+${JSON.stringify(shellSource(game,engine))});
 const env=JSON.parse(fs.readFileSync('/home/user/bench/results/environment.json','utf8'));
 (${nativeReplay.toString()})({output:p,script:p+'.js',identity:env.engines.${engine},counter:'/home/user/bench/cpurun',counterSha256:env.counterSha256}).catch(e=>{console.error(e.message);process.exitCode=1;});`);
 }
-function acceptSample(stdout,stderr,termination,expected,custody,identity,counterSha256,{cpuMetric:metric}={}) {
+// Shared native-child admission; replay correctness stays with each explicit
+// caller. Ordinary acceptSample below still requires full/no-settings replay.
+function acceptProcess(stderr,termination,custody,identity,counterSha256,{cpuMetric:metric}={}) {
   metric=cpuMetric(metric);
   check(termination.status===0 && termination.signal===null && termination.error===false && termination.timedOut===false && termination.overflow===false,'engine termination unverified');
-  const lines=stdout.split(/\r?\n/).filter(l=>l.startsWith('WARP-RESULT '));check(lines.length===1,'ambiguous replay result');
-  const replay=validateReplay(JSON.parse(lines[0].slice(12)),expected);
   const linesCpu=stderr.split(/\r?\n/).filter(l=>l.startsWith('CPURUN'));
   const m=linesCpu.length===1 && /^CPURUN (\d+) (\d+) 0$/.exec(linesCpu[0]);check(m,'missing/failed wait4 CPU receipt');
   const [userMicroseconds,systemMicroseconds]=[Number(m[1]),Number(m[2])];
@@ -496,7 +496,14 @@ function acceptSample(stdout,stderr,termination,expected,custody,identity,counte
   check(identity?.format==='ELF' && path.isAbsolute(identity.realpath) && /^[a-f0-9]{64}$/.test(identity.sha256) && identity.version?.trim(),'native executable identity missing');
   check(custody?.schemaVersion===1 && custody.source==='independent-proc-task-children-poll' && custody.target==='engine-process' && Number.isSafeInteger(custody.enginePid) && custody.enginePid>0 && Number.isSafeInteger(custody.counterPid) && custody.counterPid>0 && custody.enginePid!==custody.counterPid && /^\d+$/.test(custody.startToken) && Number.isSafeInteger(custody.observations) && custody.observations>0 && Array.isArray(custody.descendants) && custody.descendants.length===0 && custody.leaked===false && custody.custodyError===null && custody.identityUnchanged===true && require('node:util').isDeepStrictEqual(custody.identity,identity) && /^[a-f0-9]{64}$/.test(counterSha256) && custody.counterSha256===counterSha256,'independent native no-descendant receipt required');
   const cpu={source:'process-user-system',scope:'whole-process',allThreads:true,descendants:'none',counterApi:'wait4(child).ru_utime+ru_stime',target:'engine-process',userMicroseconds,systemMicroseconds};
-  return {replay,cpu,...cpuValues(cpu,metric)};
+  return {cpu,...cpuValues(cpu,metric)};
+}
+function acceptSample(stdout,stderr,termination,expected,custody,identity,counterSha256,{cpuMetric:metric}={}) {
+  metric=cpuMetric(metric);
+  check(termination.status===0 && termination.signal===null && termination.error===false && termination.timedOut===false && termination.overflow===false,'engine termination unverified');
+  const lines=stdout.split(/\r?\n/).filter(l=>l.startsWith('WARP-RESULT '));check(lines.length===1,'ambiguous replay result');
+  const replay=validateReplay(JSON.parse(lines[0].slice(12)),expected);
+  return {replay,...acceptProcess(stderr,termination,custody,identity,counterSha256,{cpuMetric:metric})};
 }
 function median(xs){const a=[...xs].sort((a,b)=>a-b);check(a.length>0 && a.length%2===1,'odd samples required');return a[a.length>>1];}
 function environmentCommand(batch){
@@ -754,5 +761,5 @@ async function cleanupExisting(out,{boat=api(),lock=LOCK,registry=REGISTRY}={}){
     check(lease.deletedAt||lease.stopReceipt,'owned box stop not verified');
   },lock);
 }
-module.exports={enumerateClosedProfiles,closeNativeProfiles,receiveRetained,globalProof,globalObserver,shellSource,owned,capacity,withLock,Boat,plan,validateReplay,acceptSample,median,nativeIdentity,nativeReplay,environmentCommand,remoteReplay,retainSample,progressRows,cleanup,cleanupExisting,fetchResults,run,watchdog,summarize,NAME,CAP};
+module.exports={enumerateClosedProfiles,closeNativeProfiles,receiveRetained,globalProof,globalObserver,shellSource,owned,capacity,withLock,Boat,plan,validateReplay,acceptProcess,acceptSample,median,nativeIdentity,nativeReplay,environmentCommand,remoteReplay,retainSample,progressRows,cleanup,cleanupExisting,fetchResults,run,watchdog,summarize,NAME,CAP};
 if(require.main===module)main().catch(e=>{console.error(e.message);process.exitCode=1;});
