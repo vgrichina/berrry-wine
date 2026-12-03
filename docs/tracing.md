@@ -18,6 +18,44 @@ histograms; they supply no absence evidence, callback pairing, immutable call
 token, cross-instance correlation or gameplay claim. See the
 [Win16 return-probe example](re-notes/win16-selector-aware-value-probe-20261203.md).
 
+`--value-probe-records=N` opts into the first N **ordered synchronous main-instance**
+ValueProbe tuples (strict decimal integer 1..256, supplied once; invalid/missing
+values fail before child/bootstrap/build/guest work). It also installs the bare
+`valueProbe` hook if no spec is given. Ordinary exit prints one
+`[value-probe-records]` JSON snapshot; `valueProbe.report()` / `.write(file)` add
+the same `recording` member. Without this option, output and histogram report
+shape are unchanged. Histograms continue for all hits, including suppressed ones.
+
+Each tuple copies `sequence` (1-based across all probes), `generation`,
+`probe` (0-based within that arm), count `slot`, configured `addr`, observed
+`eip`, full `spec`, and expression `values` in spec order. Values are scalar
+`{status:'ok',value:number}`; `NaN` (including unreadable evaluation) becomes
+`{status:'unreadable',value:null}`, and f64 infinities use `status:'non-finite'`
+with a string value. No extra guest-memory reads are made for recording.
+Returned snapshots are independent copies and contain no guest views/exports.
+In ordered mode only, a spec is limited to 4096 characters, 32 expressions,
+and 512 characters per expression; excess is rejected, never truncated.
+Legacy expression grammar, including selector-aware loads, is preserved.
+
+The one CLI observer retains at most N tuples **total for the process**, across
+all probes and every reset/disarm/rearm. Recording begins at its first observed
+armed callback, not at a particular batch; normal `--value-probe-from` controls
+initial spec arming. `observed` includes later callbacks; `suppressed` is
+`observed - records.length`. `arm()` and `reset()` advance the generation;
+`reset()` clears the current histograms, and rearm replaces probes, but neither
+clears recordings/counters nor replenishes the cap. `disarm()` only disables
+slots; it does not advance the generation. Retained tuples keep their original
+generation/spec even when a slot is reused. Use `valueProbe.recording()` for an
+independent snapshot; file reports remain ordinary explicit writes, not streams.
+
+These are block-entry observations from the actual synchronous main `onTag`,
+with no immutable call-pairing token, cooperative/Worker/child coverage, absence
+proof or selected-object lifetime inference. Ordered entries alone do **not**
+prove that an interior store occurred (including an unchanged-value store).
+Suppression and abnormal exit before summary limit evidence further. No guest
+write/call or game execution is introduced. See the
+[implementation and controls](re-notes/value-probe-bounded-ordered-records-20261203.md).
+
 For synchronous copied entry arguments in the CLI cooperative runner, use
 `--trace-eip-range=LO-HI --trace-eip-detail --trace-eip-entry`
 and optionally `--trace-eip-entry-action=0xea8`. Use `LO=HI` for an exact

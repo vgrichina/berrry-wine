@@ -486,6 +486,7 @@
   "lib/thread-send-waits.js#seen": "unclassified",
   "lib/tinysynth-offline.js#compiledTables": "unclassified",
   "lib/tinysynth-offline.js#programs": "unclassified",
+  "lib/value-probe.js#_records": "transient",
   "lib/value-probe.js#probes": "unclassified",
   "lib/vendor/webaudio-tinysynth.js#bend": "derived",
   "lib/vendor/webaudio-tinysynth.js#brange": "derived",

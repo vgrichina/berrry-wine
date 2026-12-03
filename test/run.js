@@ -44,6 +44,14 @@ const hasFlag = name => args.includes(`--${name}`);
 // absent option from one that was given its default value.
 const argHas = name => args.some(a => a.startsWith(`--${name}=`));
 
+// Validate before child transport, host imports, auto-build or any guest work.
+const VALUE_PROBE_RECORDS = (() => {
+  const options = args.filter(a => a === '--value-probe-records' || a.startsWith('--value-probe-records='));
+  if (!options.length) return 0;
+  if (options.length !== 1) throw new Error('--value-probe-records must be supplied once');
+  return require('../lib/value-probe').parseRecordLimit(options[0].slice('--value-probe-records='.length));
+})();
+
 // This launch-local digest runs while host modules/imports are constructed.
 // It grants no adoption or input: restore joins it and verifies the real live
 // provider, source identity, tree and metadata before any PE initializer.
@@ -1697,7 +1705,7 @@ const countAddrs = COUNT_SPEC ? COUNT_SPEC.split(',').map(s => parseInt(s, 16)) 
 // at a block entry, on the count slots after --count's. A bare --value-probe
 // only installs the hook, for `ctl eval 'valueProbe.arm(...)'`.
 const VALUE_PROBE_SPEC = getArg('value-probe', null);
-const VALUE_PROBE_ON = VALUE_PROBE_SPEC !== null || hasFlag('value-probe');
+const VALUE_PROBE_ON = VALUE_PROBE_SPEC !== null || hasFlag('value-probe') || VALUE_PROBE_RECORDS > 0;
 const VALUE_PROBE_FROM = parseInt(getArg('value-probe-from', '0'), 10) || 0;
 const VALUE_PROBE_OUT = getArg('value-probe-out', null);
 let valueProbeImpl = null;
@@ -11714,7 +11722,7 @@ async function main() {
     if (batch === 0) armCounts();
     if (VALUE_PROBE_ON && batch === 0 && !valueProbeImpl) {
       const { ValueProbe } = require('../lib/value-probe');
-      valueProbeImpl = new ValueProbe({ exports: instance.exports, g2w, memory, firstSlot: countAddrs.length });
+      valueProbeImpl = new ValueProbe({ exports: instance.exports, g2w, memory, firstSlot: countAddrs.length, recordLimit: VALUE_PROBE_RECORDS });
       globalThis.valueProbe = valueProbeImpl;
     }
     if (valueProbeImpl && VALUE_PROBE_SPEC && batch === VALUE_PROBE_FROM) {
@@ -13492,6 +13500,7 @@ if (VERBOSE) {
   }
 
   reportHitCounts('Hit counts:');
+  if (valueProbeImpl && VALUE_PROBE_RECORDS) console.log(`[value-probe-records] ${JSON.stringify(valueProbeImpl.recording())}`);
   if (valueProbeImpl && VALUE_PROBE_OUT) console.log(`[value-probe] ${valueProbeImpl.write(VALUE_PROBE_OUT)}`);
   // The Delphi helper fold (on unless --no-delphi-fold): printed only when it
   // fired, so a non-Delphi app's log is unchanged.
