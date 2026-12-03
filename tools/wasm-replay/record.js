@@ -127,6 +127,9 @@ function create(opts) {
   // (StarCraft: 165 scanned exports a batch, 24 s a batch).
   const light = opts.light || LIGHT;
   const sigs = WasmSigs.parse(wasmBytes);
+  // No diagnostic buffer, clock reads, logging or per-call tokens unless armed.
+  // Descriptor SABs can be transferred to a reader that runs while we block.
+  const progress = opts.progress === true ? require('./progress.js').create(sigs) : null;
   // Optional allocator contract: alloc(size)->guest pointer, map(pointer)->
   // linear-memory byte offset. Follow BOTH observed mapping endpoints before
   // extending the bounded scan. No guest calls or guessed address arithmetic.
@@ -208,9 +211,16 @@ function create(opts) {
   const f64 = new Float64Array(1), f64w = new Uint32Array(f64.buffer);
   const f32 = new Float32Array(1), f32w = new Uint32Array(f32.buffer);
   const flush = () => {
+    const stage = progress && progress.begin('buffered-write', n * 4);
+    try {
     if (n) fs.writeSync(fd, Buffer.from(buf.buffer, 0, n * 4));
     segWritten += n * 4; totalBytes += n * 4;
     n = 0;
+    if (progress) progress.end(stage);
+    } catch (error) {
+      if (progress) progress.end(stage, 'throw');
+      throw error;
+    }
   };
   const w = v => { if (n === buf.length) flush(); buf[n++] = v >>> 0; };
   const words = u32 => {
@@ -273,6 +283,10 @@ function create(opts) {
     const { Worker } = require('worker_threads');
     const ctlBuf = new SharedArrayBuffer(16 + nChunks * 4);
     ctl = new Int32Array(ctlBuf, 0, 4);
+    if (progress) {
+      progress.descriptor.scanner = ctlBuf;
+      progress.descriptor.workerCount = nThreads;
+    }
     flags = new Int32Array(ctlBuf, 16);
     workers = [];
     for (let t = 0; t < nThreads; t++) {
@@ -314,20 +328,27 @@ function create(opts) {
     Atomics.store(ctl, 1, 0);
     Atomics.add(ctl, 0, 1);
     Atomics.notify(ctl, 0);
+    const waitStage = progress && progress.begin('scan-wait', Atomics.load(ctl, 0));
     for (;;) {
       const done = Atomics.load(ctl, 1);
       if (done === workers.length) break;
       Atomics.wait(ctl, 1, done, 1000);
     }
+    if (progress) progress.end(waitStage);
     for (let c = 0; c < nChunks; c++) if (flags[c]) { out.push(c); flags[c] = 0; }
     return out;
   };
 
   // Compare memory with the shadow. emit=true logs changed runs as one MEM.
   const scan = (emit, only) => {
+    const stage = progress && progress.begin('scan', emit ? 1 : 0);
+    try {
     const t0 = performance.now();
     const runs = [];
+    const searchStage = progress && progress.begin('scan-search');
     const dirty = dirtyChunks(only);
+    if (progress) progress.end(searchStage);
+    const diffStage = progress && progress.begin('diff-copy', emit ? 1 : 0);
     // These chunks have no synchronized allocator baseline. A complete MEM
     // write preserves all current bytes, even equal-old-shadow restorations.
     // Absorbs never clear this obligation: only an emitted MEM establishes it.
@@ -358,8 +379,10 @@ function create(opts) {
       }
     }
     stats.scanMs += performance.now() - t0;
+    if (progress) progress.end(diffStage);
     if (emit) stats.diffs++; else stats.absorbs++;
-    if (!emit || !runs.length) return runs.length;
+    if (!emit || !runs.length) { if (progress) progress.end(stage); return runs.length; }
+    const bufferStage = progress && progress.begin('mem-buffer');
     for (const [a] of runs) { const c = Math.floor(a / CHUNK); stats.writtenChunks.set(c, (stats.writtenChunks.get(c) || 0) + 1); }
     // One MEM event per MEM_CHUNK bytes (a longer run is cut into pieces):
     // consecutive MEMs replay exactly as one, and a bounded event is what lets
@@ -380,7 +403,12 @@ function create(opts) {
       i = j;
     }
     for (const [a, b] of runs) { stats.memRuns++; stats.memBytes += b - a; }
+    if (progress) { progress.end(bufferStage); progress.end(stage); }
     return runs.length;
+    } catch (error) {
+      if (progress) progress.end(stage, 'throw');
+      throw error;
+    }
   };
 
   // header
@@ -422,6 +450,9 @@ function create(opts) {
         // function directly is not a wasm crossing -- a thread's host object
         // delegates to main's for process-wide services.
         if (!live() || inHost) return fn.apply(this, args);
+        const crossing = progress && progress.begin('crossing', 0, 'import', id, inst);
+        let completed = false;
+        try {
         stats.icalls++;
         const nth = (stats.importCounts.get(imp.name) || 0) + 1;
         stats.importCounts.set(imp.name, nth);
@@ -438,10 +469,12 @@ function create(opts) {
         const outerProbe = probeCtx;
         const ctx = probing || (fullRead && writes) ? { wrote: false } : null;
         probeCtx = ctx;
-        try { r = fn.apply(this, args); } catch (e) { inHost = false; probeCtx = outerProbe; if (writes) scan(true, ranged); if (live()) tag(L.T_ITHROW); throw e; }
+        const nativeStage = progress && progress.begin('native-call');
+        try { r = fn.apply(this, args); } catch (e) { if (progress) progress.end(nativeStage, 'throw'); inHost = false; probeCtx = outerProbe; if (writes) scan(true, ranged); if (live()) tag(L.T_ITHROW); throw e; }
+        if (progress) progress.end(nativeStage);
         inHost = false;
         probeCtx = outerProbe;
-        if (!live()) return r; // finish() ran inside the call
+        if (!live()) { completed = true; return r; } // finish() ran inside the call
         if (writes && (scan(true, ranged) || (ctx && ctx.wrote))) {
           stats.writersSeen.set(imp.name, (stats.writersSeen.get(imp.name) || 0) + 1);
           if (isPure && !promoted.has(imp.name)) promoted.set(imp.name, nth);
@@ -449,7 +482,9 @@ function create(opts) {
         tag(L.T_IRET);
         if (imp.results.length === 1) { r = coerce(imp.results[0], r); val(imp.results[0], r); }
         else if (imp.results.length > 1) throw new Error(`wasm-replay: multi-value import ${imp.name}`);
+        completed = true;
         return r;
+        } finally { if (progress) progress.end(crossing, completed ? 'complete' : 'throw'); }
       };
     });
     return host;
@@ -464,6 +499,9 @@ function create(opts) {
       const scans = syncExports === 'all' || syncExports === 'ranges' || (syncExports === 'heavy' && (heavy.has(ex.name) || !light.test(ex.name)));
       exports[ex.name] = function (...args) {
         if (!live()) return fn.apply(this, args);
+        const crossing = progress && progress.begin('crossing', 0, 'export', id, inst);
+        let completed = false;
+        try {
         stats.xcalls++;
         stats.exportCounts.set(ex.name, (stats.exportCounts.get(ex.name) || 0) + 1);
         // Called from a full-scanned read or probe: pending host writes belong
@@ -484,17 +522,21 @@ function create(opts) {
         const wasHost = inHost;
         inHost = false;
         let r;
-        try { r = fn.apply(this, conv); } catch (e) { depth--; inHost = wasHost; probeCtx = probed; if (live()) { if (sc) scan(false, range); tag(L.T_XTHROW); } throw e; }
+        const nativeStage = progress && progress.begin('native-call');
+        try { r = fn.apply(this, conv); } catch (e) { if (progress) progress.end(nativeStage, 'throw'); depth--; inHost = wasHost; probeCtx = probed; if (live()) { if (sc) scan(false, range); tag(L.T_XTHROW); } throw e; }
+        if (progress) progress.end(nativeStage);
         depth--;
         inHost = wasHost;
         probeCtx = probed;
-        if (!live()) return r;
+        if (!live()) { completed = true; return r; }
         if (sc) scan(false, range);
         observeAllocation(ex.name, conv, r);
         tag(L.T_XRET);
         if (ex.results.length === 1) val(ex.results[0], r);
         else if (ex.results.length > 1) ex.results.forEach((t, i) => val(t, r[i]));
+        completed = true;
         return r;
+        } finally { if (progress) progress.end(crossing, completed ? 'complete' : 'throw'); }
       };
     });
     return exports;
@@ -504,16 +546,27 @@ function create(opts) {
   // sides. Returns { exports } like a WebAssembly.Instance.
   const instantiate = (module, imports) => {
     const inst = instances.length;
+    const crossing = progress && live() && progress.begin('crossing', 0, 'instantiate', -1, inst);
+    let completed = false;
+    try {
     wrapImports(imports.host, inst);
     if (live()) { scan(true); tag(L.T_INST); w(inst); }
-    const native = new WebAssembly.Instance(module, imports);
+    const nativeStage = progress && live() && progress.begin('native-call');
+    let native;
+    try { native = new WebAssembly.Instance(module, imports); }
+    catch (e) { if (nativeStage) progress.end(nativeStage, 'throw'); throw e; }
+    if (nativeStage) progress.end(nativeStage);
     if (live()) scan(false);
     instances.push(native.exports);
+    completed = true;
     return { exports: wrapExports(native.exports, inst) };
+    } finally { if (crossing) progress.end(crossing, completed ? 'complete' : 'throw'); }
   };
 
   const snapshot = () => {
     if (depth) throw new Error('wasm-replay: snapshot inside a wasm call');
+    const stage = progress && progress.begin('snapshot');
+    try {
     const t0 = performance.now();
     const gl = sigs.globals.filter(g => g.mutable);
     tag(L.T_SNAP); w(instances.length); w(gl.length);
@@ -544,10 +597,17 @@ function create(opts) {
       }
       tag(L.T_PAGES); w(0);
     }
+    const copyStage = progress && progress.begin('snapshot-copy');
     mem.copy(shadow); // the replay's memory equals ours from here
+    if (progress) progress.end(copyStage);
     stats.snapPages = pages.length;
     stats.snapInstances = instances.length;
     stats.snapMs = Math.round(performance.now() - t0);
+    if (progress) progress.end(stage);
+    } catch (error) {
+      if (progress) progress.end(stage, 'throw');
+      throw error;
+    }
   };
   // The observer runs after SNAP/first MARK and before END. Its real export
   // calls therefore belong to the log at BOTH endpoints. Raw globals come
@@ -557,9 +617,12 @@ function create(opts) {
     if (finished) return;
     if (!active && kind === L.MARK_BATCH && value === from) { active = true; snapshot(); }
     if (!active) return;
+    const stage = progress && progress.begin('mark', value);
+    try {
     tag(L.T_MARK); w(kind); w(value);
     if (kind === L.MARK_BATCH && (value === from || value === to)) {
       if (opts.boundaryGlobals) {
+        const hashStage = progress && progress.begin('boundary-hash-write', value);
         const gl = sigs.globals.filter(g => g.mutable);
         const rows = instances.map((native, instance) => ({ instance,
           globals: gl.map(g => ({ name: '__wrg' + g.index,
@@ -568,20 +631,31 @@ function create(opts) {
         fs.appendFileSync(opts.boundaryGlobals, JSON.stringify({ schemaVersion: 1,
           batch: value, memoryBytes: memory.buffer.byteLength,
           memoryHash: L.hashWords(u32, 0, u32.length), rows }) + '\n');
+        if (progress) progress.end(hashStage);
       }
       if (observeBoundary) observeBoundary();
     }
     if (to && kind === L.MARK_BATCH && value === to) finish();
+    if (progress) progress.end(stage);
+    } catch (error) {
+      if (progress) progress.end(stage, 'throw');
+      throw error;
+    }
   };
   const finish = () => {
     if (finished) return;
-    if (!active) { finished = true; flush(); fs.closeSync(fd); stats.error = `window start batch ${from} never reached`; return; }
+    const stage = progress && progress.begin('finish');
+    try {
+    if (!active) { finished = true; flush(); fs.closeSync(fd); stats.error = `window start batch ${from} never reached`; if (progress) progress.end(stage); return; }
     if (depth) stats.error = `finished with ${depth} wasm frames active; the log cannot be replayed to its end`;
     scan(true);
     const u32 = new Uint32Array(memory.buffer);
+    const hashStage = progress && progress.begin('full-hash');
     const [h1, h2] = L.hashWords(u32, 0, u32.length);
+    if (progress) progress.end(hashStage);
     tag(L.T_HASH); w(h1); w(h2);
     if (opts.guest) {
+      const guestStage = progress && progress.begin('guest-hash');
       const g = opts.guest;
       const spans = L.spansOutside(mem.length, g.exclude || []);
       const glob = (g.globals || []).map(idx => {
@@ -605,13 +679,17 @@ function create(opts) {
       w(g1); w(g2);
       stats.ghash = { hash: [g1, g2], spans: spans.length / 2, hashedBytes: spans.reduce((a, v, k) => a + (k & 1 ? v : -v), 0),
         globals: glob.map(d => d.index), getters: getters.map(x => x.nm), excludedRegions: g.names || null };
+      if (progress) progress.end(guestStage);
     }
     if (opts.pageHashes) {
+      const pageStage = progress && progress.begin('page-hashes-write');
       // debugging aid: one hash per 4 KB page, for `replay --pages=` to
       // name the pages a replay got wrong
       const PW = L.PAGE / 4, ph = new Uint32Array(u32.length / PW);
       for (let pg = 0; pg < ph.length; pg++) ph[pg] = L.hashWords(u32, pg * PW, pg * PW + PW)[0];
       fs.writeFileSync(file + '.pages', Buffer.from(ph.buffer));
+      if (progress) progress.end(pageStage);
+      const finalStage = progress && progress.begin('final-copy-write');
       // and the final bytes of every nonzero page (pageIdx + 4 KB each)
       const parts = [];
       for (let pg = 0; pg < ph.length; pg++) {
@@ -622,13 +700,20 @@ function create(opts) {
         parts.push(hdr, Buffer.from(mem.buffer, pg * L.PAGE, L.PAGE));
       }
       fs.writeFileSync(file + '.final', Buffer.concat(parts));
+      if (progress) progress.end(finalStage);
     }
+    const endStage = progress && progress.begin('end-close');
     tag(L.T_END);
     flush();
     fs.closeSync(fd);
     finished = true;
     stats.hash = [h1, h2];
     if (workers) { Atomics.store(ctl, 0, -1); Atomics.notify(ctl, 0); workers = null; }
+    if (progress) { progress.end(endStage); progress.end(stage); }
+    } catch (error) {
+      if (progress) progress.end(stage, 'throw');
+      throw error;
+    }
   };
   const report = () => ({
     sync, syncExports, syncImports, writers: [...writers], heavy: [...heavy], diffs: stats.diffs, absorbs: stats.absorbs,
@@ -652,7 +737,9 @@ function create(opts) {
     importCounts: Object.fromEntries([...stats.importCounts].sort((a, b) => b[1] - a[1])),
     exportCounts: Object.fromEntries([...stats.exportCounts].sort((a, b) => b[1] - a[1])),
   });
-  return { instantiate, mark, finish, report, get depth() { return depth; } };
+  const recorder = { instantiate, mark, finish, report, get depth() { return depth; } };
+  if (progress) recorder.progress = progress.descriptor;
+  return recorder;
 }
 
 module.exports = { create };
