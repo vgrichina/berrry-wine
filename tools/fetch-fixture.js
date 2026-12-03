@@ -734,7 +734,8 @@ async function fetchFixture(appId, inputs, options = {}) {
       noLinks(root, recipe.destination + '/' + relative);
       fs.linkSync(inside(stage, relative), target);
     }
-    return { ...plan(appId, inputs), status: 'fetched', archive: { url: recipe.url, bytes: archive.length, sha256, verifiedRecordedHashes: recipe.hashes }, publishedFiles: entries.size };
+    const final = plan(appId, inputs);
+    return { ...final, status: final.local.complete ? 'fetched' : final.status, archive: { url: recipe.url, bytes: archive.length, sha256, verifiedRecordedHashes: recipe.hashes }, publishedFiles: entries.size };
   } finally {
     if (stage) fs.rmSync(stage, { recursive: true, force: true });
     fs.rmdirSync(lock);

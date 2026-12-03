@@ -10,6 +10,7 @@ const path = require('node:path');
 const http = require('node:http');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
 const { plan, loadInputs, fetchFixture, unzip, crc32, digest, download } = require('../tools/fetch-fixture.js');
 const real = loadInputs();
 const original = real.manifest.candidates.find(c => c.id === 'cave-story');
@@ -750,6 +751,61 @@ async function main() {
       assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), ['cave-story']);
       assert.equal(plan('cave_story', inputs).status, 'local-partial-sync');
     } finally { fs.linkSync = link; }
+  });
+  await check('final publication assessment preserves missing companion and remaining file identities', async () => {
+    const inputs = setup(), link = fs.linkSync;
+    let injected = false, before;
+    const retained = [payload[0].name, payload[2].name, 'sync-owned.txt'];
+    fs.linkSync = (source, destination) => {
+      if (destination === target(inputs, '.wine-assembly-browser.json')) {
+        injected = true;
+        fs.writeFileSync(target(inputs, 'sync-owned.txt'), 'concurrent sync marker');
+        before = retained.map(name => identity(target(inputs, name)));
+        fs.unlinkSync(target(inputs, payload[1].name));
+      }
+      return link(source, destination);
+    };
+    let result;
+    try { result = await fetchFixture('cave_story', inputs, { transport: async () => archive }); }
+    finally { fs.linkSync = link; }
+    assert.equal(injected, true);
+    assert.equal(result.local.complete, false);
+    assert.deepEqual(result.local.missing, [plan('cave_story', inputs).recipe.destination + '/' + payload[1].name]);
+    assert.deepEqual(retained.map(name => identity(target(inputs, name))), before);
+    assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), ['cave-story']);
+    assert.equal(result.status, 'local-partial-sync');
+  });
+  await check('CLI fails final partial publication and succeeds for stable complete publication', () => {
+    for (const remove of [true, false]) {
+      const inputs = setup();
+      // Execute the unchanged production main in a bounded child. Only its
+      // input/transport boundaries use authored fixtures, never real media.
+      const child = spawnSync(process.execPath, ['-e', `
+        const fs = require('node:fs'), Module = require('node:module');
+        const config = JSON.parse(fs.readFileSync(0, 'utf8'));
+        const filename = require.resolve('./tools/fetch-fixture.js');
+        const fixture = new Module(filename, module);
+        fixture.filename = filename;
+        fixture.paths = module.paths;
+        const link = fs.linkSync;
+        fs.linkSync = (source, destination) => {
+          if (config.remove && destination.endsWith('/.wine-assembly-browser.json'))
+            fs.unlinkSync(require('node:path').join(require('node:path').dirname(destination), 'doukutsu/data/Stage/test.txt'));
+          return link(source, destination);
+        };
+        fixture._compile(fs.readFileSync(filename, 'utf8') + '\\n' +
+          'loadInputs = () => (' + JSON.stringify(config.inputs) + ');\\n' +
+          'download = async () => Buffer.from(' + JSON.stringify(config.archive) + ', "base64");\\n' +
+          'main(["cave_story"]).catch(error => { console.error(error); process.exitCode = 1; });', filename);
+      `], { cwd: path.join(__dirname, '..'), input: JSON.stringify({ inputs, remove, archive: archive.toString('base64') }),
+        encoding: 'utf8', timeout: 10000, maxBuffer: 128 * 1024 });
+      assert.ifError(child.error); assert.equal(child.signal, null); assert.equal(child.stderr, '');
+      const result = JSON.parse(child.stdout);
+      assert.equal(result.local.complete, !remove);
+      assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), ['cave-story']);
+      assert.equal(result.status, remove ? 'local-partial-sync' : 'fetched');
+      assert.equal(child.status, remove ? 2 : 0);
+    }
   });
   await check('local manifest paths are checked before filesystem access', () => {
     const inputs = setup(); fs.mkdirSync(target(inputs));
