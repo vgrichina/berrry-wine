@@ -1046,7 +1046,6 @@ class WineAssembly {
 
   static _downloadReason(error) {
     const message = String(error && error.message || error || '');
-    if (/^Asset (?:size|SHA-256) mismatch:/.test(message)) return 'downloaded file failed integrity validation';
     const http = message.match(/HTTP (\d{3})$/);
     if (http) {
       const code = Number(http[1]);
@@ -4852,22 +4851,9 @@ class WineAssembly {
         // or any VFS alias can expose it. Range-backed entries retain their
         // existing provider contract; required manifest files are always eager.
         if (!asset.provider && item && typeof item === 'object') {
-          const integrityError = message => {
-            // fetchAssetBytes retains transport bytes before the declaration
-            // is checked here. Discard only this URL so Retry can fetch it
-            // again while keeping independently downloaded files.
-            if (transferOpts.retained) transferOpts.retained.delete(url);
-            const error = new Error(message + url);
-            error.isDownloadError = true;
-            error.assetUrl = url;
-            return error;
-          };
           if (item.size !== undefined &&
-              (!Number.isSafeInteger(item.size) || item.size < 0)) {
+              (!Number.isSafeInteger(item.size) || item.size < 0 || data.byteLength !== item.size)) {
             throw new Error('Asset size mismatch: ' + url);
-          }
-          if (item.size !== undefined && data.byteLength !== item.size) {
-            throw integrityError('Asset size mismatch: ');
           }
           if (item.sha256 !== undefined) {
             if (typeof item.sha256 !== 'string' || !/^[a-f0-9]{64}$/i.test(item.sha256)) {
@@ -4881,7 +4867,7 @@ class WineAssembly {
               throw new Error('Asset SHA-256 validation unavailable: ' + url);
             }
             if (await hashing.sha256Hex(data) !== item.sha256.toLowerCase()) {
-              throw integrityError('Asset SHA-256 mismatch: ');
+              throw new Error('Asset SHA-256 mismatch: ' + url);
             }
             checkCancelled();
           }

@@ -93,6 +93,12 @@ chain matches the exact staged host hash; general callback ownership remains
 pending. The released, untracked box review bridge only reanchors the preserved
 foreign integrity/Retry WIP. Only this task's host hunks are staged/committed;
 the foreign host changes are checked byte-for-byte against the starting diff.
+Publication correction: the first explicit-path commit (`a8f3b96ea`)
+unexpectedly included the foreign working-tree host hunks because Git's
+path-limited commit reads working files. An immediate corrective commit
+restores the tested host blob in the index without altering the shared file;
+the final published tree contains only the reviewed clock changes, and the
+foreign WIP remains in the working tree. Both publication receipts are retained.
 
 Exact revisions, relevant recovery diffs, source hashes, test/build logs,
 publication receipt and process cleanup are recorded in the run's `result.json`,
