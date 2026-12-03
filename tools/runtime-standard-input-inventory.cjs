@@ -30,14 +30,27 @@ function inside(root, target) {
 
 // Refuse directory aliases. File symlinks are supported only within root;
 // their link spelling and target identity are both retained.
-function location(root, name) {
+function location(root, name, allowMissing = false) {
   name = relativePath(name);
   const absolute = path.join(root, name);
   for (let parent = path.dirname(absolute); parent !== root; parent = path.dirname(parent)) {
-    if (fs.lstatSync(parent).isSymbolicLink())
+    let stat;
+    try { stat = fs.lstatSync(parent); }
+    catch (error) {
+      if (allowMissing && error.code === 'ENOENT') continue;
+      throw error;
+    }
+    if (stat.isSymbolicLink())
       throw new Error(`directory symlink in standard input: ${name}`);
   }
-  const stat = fs.lstatSync(absolute, { bigint: true });
+  let stat;
+  try { stat = fs.lstatSync(absolute, { bigint: true }); }
+  catch (error) {
+    if (allowMissing && error.code === 'ENOENT') return null;
+    throw error;
+  }
+  // Once a spelling exists, a dangling link or a disappearing target is an
+  // error, not optional absence. Other errors are never availability results.
   const realPath = fs.realpathSync(absolute);
   if (!inside(root, realPath)) throw new Error(`standard input target escapes root: ${name}`);
   return { absolute, realPath, link: stat.isSymbolicLink() ? fs.readlinkSync(absolute) : null,
@@ -71,7 +84,11 @@ function readInput(root, name) {
   } finally { fs.closeSync(fd); }
 }
 
-function enumerateStandardInputs({ root = DEFAULT_ROOT, codePage = 0 } = {}) {
+// cli-mounted describes the standard CLI's localOnly selection, not app
+// dependency closure or whether a game needing an absent TLB can run.
+function enumerateStandardInputs({ root = DEFAULT_ROOT, codePage = 0, mode = 'canonical' } = {}) {
+  if (mode !== 'canonical' && mode !== 'cli-mounted')
+    throw new Error('standard input mode must be canonical or cli-mounted');
   root = fs.realpathSync(root);
   if (!Number.isInteger(codePage) || codePage < 0 || codePage > 65535)
     throw new Error('codePage must be an integer in 0..65535');
@@ -79,9 +96,17 @@ function enumerateStandardInputs({ root = DEFAULT_ROOT, codePage = 0 } = {}) {
   const substitutions = JSON.parse(manifest.bytes.toString('utf8'));
   const paths = new Set(['fonts/substitutions.json']);
   const add = name => paths.add(relativePath(name));
-  // Deliberately retain localOnly declarations even when absent. Hashing must
-  // fail rather than silently admit a smaller set on a partial installation.
-  for (const file of SYSTEM_DATA_FILES) add(file.url);
+  const localOnlySelections = [];
+  for (const file of SYSTEM_DATA_FILES) {
+    if (mode === 'cli-mounted' && file.localOnly) {
+      const name = relativePath(file.url);
+      const present = location(root, name, true) !== null;
+      localOnlySelections.push({ path: name, present, selected: present });
+      if (!present) continue;
+    }
+    // Canonical admission deliberately requires even absent localOnly files.
+    add(file.url);
+  }
   for (const file of BUNDLED_BITMAP_FONTS) add('fonts/' + file);
   for (const mount of fontMounts(substitutions, { subset: true })) add('fonts/' + mount.file);
   const optionalProbes = [];
@@ -102,7 +127,10 @@ function enumerateStandardInputs({ root = DEFAULT_ROOT, codePage = 0 } = {}) {
     },
   });
   for (const mount of mounts) add('fonts/' + mount.file);
-  return { root, codePage, paths: [...paths].sort(), optionalProbes,
+  // Preserve the canonical v1 shape, including inventories persisted before
+  // this opt-in existed. Only CLI-mounted inventories carry mode/selection.
+  return { root, codePage, ...(mode === 'cli-mounted' ? { mode, localOnlySelections } : {}),
+    paths: [...paths].sort(), optionalProbes,
     manifest: manifest.record };
 }
 
@@ -120,7 +148,7 @@ function hashStandardInputs(options) {
 function verifyStandardInputs(before) {
   if (!before || before.kind !== 'runtime-standard-input-inventory-v1')
     throw new Error('invalid standard input inventory');
-  const after = hashStandardInputs({ root: before.root, codePage: before.codePage });
+  const after = hashStandardInputs({ root: before.root, codePage: before.codePage, mode: before.mode });
   if (!isDeepStrictEqual(before, after)) throw new Error('standard input inventory changed');
   return after;
 }

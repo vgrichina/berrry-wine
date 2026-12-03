@@ -231,3 +231,167 @@ test('invalid codepage and malformed manifest fail explicitly', t => {
   put(root, 'fonts/substitutions.json', '{broken');
   assert.throws(() => hashStandardInputs({ root }), SyntaxError);
 });
+
+const localOnlyPath = SYSTEM_DATA_FILES.find(file => file.localOnly).url;
+const cliOptions = root => ({ root, mode: 'cli-mounted' });
+
+test('CLI-mounted mode records absent localOnly declarations and preserves canonical v1', t => {
+  const root = fixture(t);
+  const canonical = hashStandardInputs({ root });
+  assert(!Object.hasOwn(canonical, 'mode'));
+  assert(!Object.hasOwn(canonical, 'localOnlySelections'));
+  assert.deepEqual(hashStandardInputs({ root, mode: 'canonical' }), canonical);
+  fs.unlinkSync(path.join(root, localOnlyPath));
+  assert.throws(() => hashStandardInputs({ root }), { code: 'ENOENT' });
+  const before = JSON.parse(JSON.stringify(hashStandardInputs(cliOptions(root))));
+  assert.equal(before.mode, 'cli-mounted');
+  assert.deepEqual(before.localOnlySelections, SYSTEM_DATA_FILES.filter(file => file.localOnly)
+    .map(file => ({ path: file.url, present: file.url !== localOnlyPath,
+      selected: file.url !== localOnlyPath })));
+  assert(!before.paths.includes(localOnlyPath));
+  assert(!before.files.some(file => file.path === localOnlyPath));
+  assert.deepEqual(verifyStandardInputs(before), before);
+  assert.throws(() => enumerateStandardInputs({ root, mode: 'cli' }), /standard input mode/);
+});
+
+test('CLI-mounted presence is hashed; appearance, disappearance and selection tampering refuse', t => {
+  const root = fixture(t);
+  const present = hashStandardInputs(cliOptions(root));
+  assert.equal(present.files.find(file => file.path === localOnlyPath).sha256,
+    createHash('sha256').update(fs.readFileSync(path.join(root, localOnlyPath))).digest('hex'));
+  const tampered = JSON.parse(JSON.stringify(present));
+  tampered.localOnlySelections[0].selected = false;
+  assert.throws(() => verifyStandardInputs(tampered), /inventory changed/);
+  fs.unlinkSync(path.join(root, localOnlyPath));
+  assert.throws(() => verifyStandardInputs(present), /inventory changed/);
+  const absent = hashStandardInputs(cliOptions(root));
+  put(root, localOnlyPath);
+  assert.throws(() => verifyStandardInputs(absent), /inventory changed/);
+});
+
+test('CLI-mounted inventory still requires bitmap, subset and manifest inputs', t => {
+  for (const name of ['fonts/System.fon', 'fonts/subset/shared.ttf', 'fonts/substitutions.json']) {
+    const root = fixture(t);
+    fs.unlinkSync(path.join(root, name));
+    assert.throws(() => hashStandardInputs(cliOptions(root)), { code: 'ENOENT' });
+  }
+});
+
+test('CLI-mounted localOnly selection equals the actual CLI source mount policy', t => {
+  // Evaluate only the production system-data mount statement with tiny files,
+  // never the CLI entry point, guest VM, or a retained run artifact.
+  const source = fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8');
+  const statement = source.match(/mountSystemDataFiles\(ctx\.vfs, SYSTEM_DATA_FILES\s*\n[\s\S]*?\}\)\)\);/);
+  assert(statement, 'production system-data mount statement must be reviewed if it changes');
+  const execute = new Function('ctx', 'SYSTEM_DATA_FILES', 'fs', 'path', 'ROOT',
+    'mountSystemDataFiles', statement[0]);
+  const root = fixture(t);
+  const check = () => {
+    let mounted;
+    execute({ vfs: {} }, SYSTEM_DATA_FILES, fs, path, root,
+      (_vfs, files) => { mounted = files; });
+    const inventory = hashStandardInputs(cliOptions(root));
+    assert.deepEqual(mounted.map(file => file.url),
+      SYSTEM_DATA_FILES.filter(file => inventory.paths.includes(file.url)).map(file => file.url));
+    for (const file of mounted) assert.equal(
+      inventory.files.find(record => record.path === file.url).sha256,
+      createHash('sha256').update(file.bytes).digest('hex'));
+  };
+  check();
+  for (const file of SYSTEM_DATA_FILES.filter(file => file.localOnly)) {
+    fs.unlinkSync(path.join(root, file.url));
+    check();
+  }
+});
+
+test('CLI-mounted localOnly symlinks retain identity and refuse dangling/escaping/directory aliases', t => {
+  const root = fixture(t);
+  const file = path.join(root, localOnlyPath);
+  fs.renameSync(file, file + '.target');
+  fs.symlinkSync(path.basename(file) + '.target', file);
+  const before = hashStandardInputs(cliOptions(root));
+  assert.equal(before.files.find(record => record.path === localOnlyPath).link,
+    path.basename(file) + '.target');
+  assert.deepEqual(verifyStandardInputs(before), before);
+  fs.unlinkSync(file + '.target');
+  assert.throws(() => hashStandardInputs(cliOptions(root)), { code: 'ENOENT' });
+  fs.unlinkSync(file);
+  fs.symlinkSync(__filename, file);
+  assert.throws(() => hashStandardInputs(cliOptions(root)), /target escapes root/);
+  fs.unlinkSync(file);
+  fs.mkdirSync(file);
+  assert.throws(() => hashStandardInputs(cliOptions(root)), /not a regular file/);
+  fs.rmSync(file, { recursive: true });
+  const parent = path.dirname(file);
+  fs.renameSync(parent, parent + '.target');
+  fs.symlinkSync(path.basename(parent) + '.target', parent);
+  // Even an absent leaf beneath a directory alias must refuse.
+  assert.throws(() => hashStandardInputs(cliOptions(root)), /directory symlink/);
+});
+
+test('CLI-mounted probes conservatively refuse non-ENOENT errors and post-lstat disappearance', t => {
+  const root = fixture(t);
+  for (const code of ['EACCES', 'EIO', 'ENOTDIR', 'ELOOP']) {
+    const original = fs.lstatSync;
+    fs.lstatSync = function (file, ...args) {
+      if (file === path.join(root, localOnlyPath)) throw Object.assign(new Error(code), { code });
+      return original.call(this, file, ...args);
+    };
+    try { assert.throws(() => hashStandardInputs(cliOptions(root)), { code }); }
+    finally { fs.lstatSync = original; }
+  }
+  const original = fs.realpathSync;
+  fs.realpathSync = function (file, ...args) {
+    if (file === path.join(root, localOnlyPath))
+      throw Object.assign(new Error('target disappeared'), { code: 'ENOENT' });
+    return original.call(this, file, ...args);
+  };
+  try { assert.throws(() => hashStandardInputs(cliOptions(root)), /target disappeared/); }
+  finally { fs.realpathSync = original; }
+});
+
+test('CLI-mounted repeat enumeration detects optional appearance during hashing', t => {
+  const root = fixture(t);
+  fs.unlinkSync(path.join(root, localOnlyPath));
+  const original = fs.readFileSync;
+  let created = false;
+  fs.readFileSync = function (file, ...args) {
+    const bytes = original.call(this, file, ...args);
+    if (typeof file === 'number' && !created && bytes.toString().startsWith('fixture:')) {
+      created = true;
+      put(root, localOnlyPath);
+    }
+    return bytes;
+  };
+  try { assert.throws(() => hashStandardInputs(cliOptions(root)), /declarations changed during inventory/); }
+  finally { fs.readFileSync = original; }
+  assert(created);
+});
+
+test('CLI-mounted selected localOnly read mutation refuses', t => {
+  const root = fixture(t);
+  const original = fs.readFileSync;
+  let mutated = false;
+  fs.readFileSync = function (file, ...args) {
+    const bytes = original.call(this, file, ...args);
+    if (typeof file === 'number' && bytes.toString() === 'fixture:' + localOnlyPath) {
+      mutated = true;
+      fs.appendFileSync(path.join(root, localOnlyPath), '!');
+    }
+    return bytes;
+  };
+  try { assert.throws(() => hashStandardInputs(cliOptions(root)), /changed during read/); }
+  finally { fs.readFileSync = original; }
+  assert(mutated);
+});
+
+test('CLI-mounted verification retains codepage font selection with missing localOnly data', t => {
+  const root = fixture(t);
+  fs.unlinkSync(path.join(root, localOnlyPath));
+  put(root, 'fonts/fetched/second.ttc');
+  const before = hashStandardInputs({ ...cliOptions(root), codePage: 950 });
+  assert(before.paths.includes('fonts/fetched/second.ttc'));
+  assert.deepEqual(verifyStandardInputs(before), before);
+  put(root, 'fonts/fetched/first.ttc');
+  assert.throws(() => verifyStandardInputs(before), /inventory changed/);
+});
