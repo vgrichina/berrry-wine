@@ -3,7 +3,7 @@
 // No Worker, WASM instance, browser, game or real MIDI output is started.
 const assert = require('node:assert/strict');
 const RPC = require('../lib/guest-rpc');
-const {WorkerLink} = require('../lib/guest-thread-host');
+const {WorkerLink, GuestThreadHost} = require('../lib/guest-thread-host');
 const Regions = require('../lib/region-map.generated');
 const memory = {buffer: new SharedArrayBuffer(Math.max(
   RPC.RPC_BASE + RPC.RPC_STRIDE * RPC.RPC_MAX_SLOTS,
@@ -11,20 +11,25 @@ const memory = {buffer: new SharedArrayBuffer(Math.max(
 const sigs = {
   midi_stream_service: {params: ['i32'], results: []},
   other: {params: ['i32'], results: ['i32']},
+  get_ticks: {params: [], results: ['i32']},
 };
 const tests = [], test = (name, run) => tests.push({name, run});
 function fixture(service, options = {}) {
   const errors = [], wire = [];
   const broker = RPC.createMainBroker(memory, {midi_stream_service: service, other: n => n + 1}, sigs,
-    {onError: (name, error) => errors.push({name, error})});
+    {onError: (name, error) => errors.push({name, error}),
+      typedTiming: options.enabled === false ? false : {capacity: options.capacity || 64}});
   const link = new WorkerLink({slot: options.slot || 2, memory, broker,
     typedTiming: options.enabled === false ? false : {capacity: options.capacity || 64}});
+  // Same buffer/capacity descriptor and reconstruction used by Worker init.
+  const workerRecorder = link.typedTiming ? RPC.createTimingRecorder({
+    buffer: link.typedTiming.worker.buffer, capacity: link.typedTiming.worker.capacity}) : null;
   const remote = RPC.createWorkerImports(memory, sigs, msg => {
     wire.push(msg);
     options.mutate?.(msg);
     link._onMessage(msg);
-  }, {slot: link.slot, timing: link.typedTiming?.worker, endpointIdentity: link.endpointIdentity});
-  return {link, remote, host: remote.imports.host, broker, errors, wire};
+  }, {slot: link.slot, timing: workerRecorder, endpointIdentity: link.endpointIdentity});
+  return {link, remote, host: remote.imports.host, broker, errors, wire, workerRecorder};
 }
 const services = link => link.timingSnapshot().host.records.filter(r => r.kind.startsWith('service-'));
 function pair(records, terminal = 'service-return') {
@@ -179,5 +184,140 @@ test('recorder failures and sequence exhaustion do not change MIDI behavior', ()
   assert.equal(calls, 2); assert.equal(s.sequence, 0x7ffffffe); assert.equal(s.errors, 6);
   assert(s.unavailable > 0); assert(s.dropped > 0);
 });
-for (const {name, run} of tests) { run(); console.log('PASS ' + name); }
-console.log(`PASS ${tests.length} MIDI host-service timing groups (authored boundaries only)`);
+test('clock stores and reads preserve values without refreshing ordinary replies', () => {
+  const f = fixture(() => { /* ordinary service does not publish */ });
+  f.workerRecorder.scope = 42;
+  f.broker.publish({tickMs: 123});
+  assert.equal(f.host.get_ticks(), 123);
+  f.host.midi_stream_service(123);
+  assert.equal(f.host.get_ticks(), 123);
+  f.broker.publish({inputPending: 2});
+  assert.equal(f.link.timingSnapshot().publications.records.length, 1);
+  f.broker.publish({tickMs: 123}); // Equal values are distinct stores, not read identities.
+  f.broker.publish({tickMs: 0xffffffff});
+  assert.equal(f.host.get_ticks(), -1, 'retain signed i32 result');
+  assert.equal(f.remote.advanceGuestTime(16), 15);
+  assert.equal(f.host.get_ticks(), 15);
+  const s = f.link.timingSnapshot(), p = s.publications.records;
+  assert.deepEqual(p.map(r => r.tickMs), [123, 123, -1, 15]);
+  assert.deepEqual(p.map(r => r.source), ['publish', 'publish', 'publish', 'explicit-advance']);
+  assert(p.slice(0, 3).every(r => r.endpointIdentity === null && r.slot === 0));
+  assert.equal(p[3].endpointIdentity, f.link.endpointIdentity);
+  assert.equal(p[3].slot, f.link.slot);
+  const reads = s.worker.records.filter(r => r.kind === 'clock-read');
+  assert.deepEqual(reads.map(r => r.tickMs), [123, 123, -1, 15]);
+  for (const r of [...reads, ...p]) {
+    assert.equal(r.publicationCorrelation, 'uncorrelated');
+    assert(Number.isFinite(r.atMs));
+  }
+  assert(reads.every(r => r.endpointIdentity === f.link.endpointIdentity && r.slot === f.link.slot));
+  assert(reads.every(r => r.sliceSeq === 42), 'existing slice scope survives shared-buffer wiring');
+  assert.equal(f.wire.length, 2, 'only existing service and advance messages');
+  const count = p.length;
+  assert.equal(f.broker.serveClockAdvance(f.link.slot, 99), false);
+  assert.equal(f.broker.clockTimingSnapshot().records.length, count, 'idle slot is not a store');
+});
+test('read budget is lifetime bounded, observable and takes no suppressed timestamps', () => {
+  const f = fixture(() => {}, {capacity: 2});
+  f.broker.publish({tickMs: 77});
+  let clocks = 0, tickLoads = 0;
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+  const load = Atomics.load;
+  Object.defineProperty(globalThis, 'performance', {configurable: true,
+    value: {timeOrigin: 1000, now() { clocks++; return clocks; }}});
+  Atomics.load = (view, index) => {
+    if (view.buffer === memory.buffer && index === RPC.SLOT.TICK) tickLoads++;
+    return load(view, index);
+  };
+  try { for (let n = 0; n < 100; n++) assert.equal(f.host.get_ticks(), 77); }
+  finally { Atomics.load = load; Object.defineProperty(globalThis, 'performance', descriptor); }
+  assert.equal(tickLoads, 100, 'exactly the existing load per get_ticks');
+  assert.equal(clocks, 2);
+  let s = f.link.timingSnapshot().worker;
+  assert.deepEqual(s.clockReads, {policy: 'first-capacity-per-endpoint', limit: 2,
+    observed: 100, attempted: 2, suppressed: 98, saturated: false});
+  assert.equal(s.records.length, 2);
+  f.host.other(9); // Existing waits can overwrite both read observations.
+  s = f.link.timingSnapshot().worker;
+  assert.equal(s.records.filter(r => r.kind === 'clock-read').length, 0);
+  assert(s.dropped > 0);
+  f.host.get_ticks();
+  assert.equal(f.link.timingSnapshot().worker.clockReads.attempted, 2, 'no replenishment');
+  for (let i = 0; i < 10; i++) f.broker.publish({tickMs: i});
+  const p = f.broker.clockTimingSnapshot();
+  assert.equal(p.records.length, 2); assert.equal(p.dropped, 9);
+  assert.deepEqual(p.records.map(r => r.tickMs), [8, 9]);
+  const words = new Int32Array(f.link.typedTiming.worker.buffer);
+  Atomics.store(words, 2, 0x7ffffffe);
+  f.host.get_ticks();
+  assert.equal(f.link.timingSnapshot().worker.clockReads.saturated, true);
+  assert.equal(Atomics.load(words, 2), 0x7ffffffe);
+});
+test('disabled clock path has no timing allocation or timestamp reads', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+  const sab = globalThis.SharedArrayBuffer;
+  Object.defineProperty(globalThis, 'performance', {configurable: true, value: {
+    now() { throw Error('disabled clock read'); }, get timeOrigin() { throw Error('disabled origin'); },
+  }});
+  globalThis.SharedArrayBuffer = class { constructor() { throw Error('disabled allocation'); } };
+  try {
+    const f = fixture(() => {}, {enabled: false});
+    f.broker.publish({tickMs: 100}); assert.equal(f.host.get_ticks(), 100);
+    assert.equal(f.remote.advanceGuestTime(16), 116);
+    assert.equal(f.host.get_ticks(), 116);
+    assert.equal(f.broker.clockTimingSnapshot().enabled, false);
+    assert.equal(f.wire.length, 1); assert(!Object.hasOwn(f.wire[0], 'timingId'));
+  } finally {
+    globalThis.SharedArrayBuffer = sab;
+    Object.defineProperty(globalThis, 'performance', descriptor);
+  }
+});
+test('diagnostic clock failures consume budget without changing stored/read ticks', () => {
+  const f = fixture(() => {}, {capacity: 1});
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'performance');
+  Object.defineProperty(globalThis, 'performance', {configurable: true, value: {
+    timeOrigin: 0, now() { throw Error('authored clock failure'); },
+  }});
+  try { f.broker.publish({tickMs: 44}); assert.equal(f.host.get_ticks(), 44); }
+  finally { Object.defineProperty(globalThis, 'performance', descriptor); }
+  assert.equal(f.host.get_ticks(), 44);
+  const s = f.link.timingSnapshot();
+  assert.equal(s.publications.errors, 1); assert.equal(s.worker.errors, 1);
+  assert.equal(s.worker.clockReads.attempted, 1); assert.equal(s.worker.clockReads.suppressed, 1);
+  assert.equal(s.worker.records.length, 0);
+});
+test('owner retirement fences publication observations and fresh owners get fresh rings', async () => {
+  RPC.configureTiming({enabled: true, capacity: 4});
+  let owner, next;
+  try {
+    owner = new GuestThreadHost({memory, sigs, hostImports: {},
+      localMainExports: () => ({}), clockIntervalMs: 0, tickMs: () => 90});
+    await owner.start();
+    const old = owner.broker;
+    assert.equal(old.clockTimingSnapshot().records[0].tickMs, 90, 'startup store is covered');
+    await owner.stop();
+    const retired = old.clockTimingSnapshot();
+    assert.equal(retired.retired, true);
+    old.publish({tickMs: 91}); // Stale caller cannot add records to a retired owner.
+    assert.deepEqual(old.clockTimingSnapshot(), retired);
+    await assert.rejects(owner.start(), /stopped/);
+    next = new GuestThreadHost({memory, sigs, hostImports: {},
+      localMainExports: () => ({}), clockIntervalMs: 0, tickMs: () => 7});
+    await next.start();
+    assert.equal(next.broker.clockTimingSnapshot().records[0].tickMs, 7);
+    assert.equal(next.broker.clockTimingSnapshot().sequence, 1);
+    const a = fixture(() => {}), b = fixture(() => {});
+    a.host.get_ticks(); b.host.get_ticks();
+    assert.notEqual(a.link.endpointIdentity, b.link.endpointIdentity);
+    assert.equal(a.link.timingSnapshot().worker.clockReads.attempted, 1);
+    assert.equal(b.link.timingSnapshot().worker.clockReads.attempted, 1);
+  } finally {
+    RPC.configureTiming(null);
+    if (owner) await owner.stop();
+    if (next) await next.stop();
+  }
+});
+(async () => {
+  for (const {name, run} of tests) { await run(); console.log('PASS ' + name); }
+  console.log(`PASS ${tests.length} typed service/clock timing groups (authored boundaries only)`);
+})().catch(error => { console.error(error); process.exitCode = 1; });

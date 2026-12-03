@@ -2,6 +2,46 @@
 
 Ad-hoc `console.log` / `DBG_*` env vars rot. Use the built-in flags first; extend them when they fall short.
 
+GuestRPC's existing typed-timing diagnostic can be armed before constructing
+the broker and Worker links with `GuestRpc.configureTiming({enabled:true,
+capacity:256})` (capacity 1..4096). `WorkerLink.timingSnapshot()` returns its
+host/Worker rings and a `publications` snapshot of the broker's shared-clock
+ring; `broker.clockTimingSnapshot()` also works without a slot-0 Worker.
+Configuration is captured at construction, not a live disarm/rearm command.
+Each ring uses the existing 16-byte header plus 64 bytes per entry. Disabled
+operation allocates no diagnostic buffers and reads no diagnostic timestamps.
+
+`clock-publish` copies the signed i32 value from each existing `publish` clock
+store and successful `serveClockAdvance` store. Input-only publication adds
+no clock record. `clock-read` copies the value already loaded by the production
+Worker `get_ticks` import. Records retain `atMs`, `sliceSeq`, `tickMs`, `slot`,
+`endpointIdentity`, and `source` (`publish`, `explicit-advance`, `get_ticks`).
+Ordinary publication describes shared block 0 with a null endpoint; an explicit
+advance describes the request slot and receiving link endpoint when supplied.
+No diagnostic refresh, extra tick read, guest write, message or wait is added.
+
+Reads attempt recording only for the first `capacity` calls per Worker
+endpoint lifetime, including failed recording attempts. Later reads take no
+timestamp and cannot evict other records. `clockReads` reports the limit,
+observed/attempted/suppressed counts and saturation at 2147483646 observed
+reads (then observed/suppressed are lower bounds). This is an initial bounded
+sample, not periodic coverage or an arm at a selected route boundary. Existing
+wait/service/slice records can overwrite these reads; publication stores use a
+separate single-writer ring with the same capacity and overwrite policy.
+`dropped`, `errors` and `unavailable` still describe ring loss. A concurrent
+snapshot is not a coherent cut across rings or counters. Final endpoint
+snapshots require the existing Worker retirement/join; no new stop handshake
+is introduced. GuestThreadHost stop fences broker recording before teardown;
+its retained ring reports `retired:true`. Fresh owners allocate fresh rings.
+
+Every clock record says `publicationCorrelation:'uncorrelated'`. Timestamps
+are taken after the existing store/load, not atomically with it. Repeated
+values, proximity, equal slots or an explicit advance reply never identify
+which publication a read consumed. This does not observe cooperative direct
+clock readers or the Node CPU-service override, certify browser publication
+age, or claim Heroes III scheduling, audio or FPS behavior. See the
+[implementation controls](re-notes/worker-clock-publication-bounded-diagnostics-20261203.md).
+
 ValueProbe integer loads accept `[SELECTOR:OFFSET]` (u32),
 `w[SELECTOR:OFFSET]` (u16), and `b[SELECTOR:OFFSET]` (u8). Each side accepts
 the existing nested expressions and left-to-right operators. For split DX:AX,

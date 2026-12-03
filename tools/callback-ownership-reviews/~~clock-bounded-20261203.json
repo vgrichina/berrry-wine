@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "ca1afc43405762533768d70c643dfd29dafa86ae70f32f846c3f19482ed7d707",
+      "sha256": "b9cb129fd31a93e641785440d669ea4dd5a337e6b12cf7005bbf5d722615aa8c",
+      "reason": "Review 20261203 bounded clock diagnostic: explicit clock advance forwards the actual receiving link endpoint identity as diagnostic metadata only; timingSnapshot copies a shared broker publication ring alongside existing endpoint rings. GuestThreadHost stop fences only publication recording immediately after existing admission retirement, before teardown can reenter. No timer, Worker command, RPC refresh, guest clock read/write, callback, continuation, scheduling, physical retirement, result or exception policy is added or changed. Publication records observe existing stores and get_ticks records copy existing loads, with first-capacity lifetime read budget, bounded ring loss and no authenticated publication/read join. Synthetic production import/broker/WorkerLink/GuestThreadHost startup-stop-fresh-owner controls cover ordinary and explicit advances, disabled allocation/clock reads, loss/failure/overflow and shared-buffer reconstruction. Broader invocation ownership remains pending."
+    }
+  ]
+}
