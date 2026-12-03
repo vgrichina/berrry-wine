@@ -4,23 +4,29 @@
 //   node tools/forsaken-supervisor.cjs watchdog|run|outerwait|detach OUT [...]
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process');
 const c = require('./native-supervisor-common.cjs');
+const groups = require('./native-supervisor-group-custody.cjs');
 const assert = require('node:assert/strict');
 const SELF = __filename;
 const save = (out, name, value) => c.save(out, name, value);
 
 async function watchdog(out, deadline) {
-  save(out, 'watchdog-armed.json', { pid: process.pid, deadline, at: c.now(), independent: true });
+  save(out, 'watchdog-armed.json', { pid: process.pid, startToken: c.token(process.pid), deadline, at: c.now(), independent: true });
+  const p = path.join(out, 'native-pid.json');
+  let owner = null;
   while (c.now() < deadline) {
+    if (!owner && c.exists(p)) owner = groups.create(c.readJSON(p));
+    if (owner) owner.refresh();
     if (c.exists(path.join(out, 'native-wait.json'))) {
       save(out, 'watchdog-exit.json', { reason: 'actual-native-wait', at: c.now() }); return;
     }
-    if (c.freeBytes('/home') < 1500000000) break;
+    if (c.freeBytes('/home') < 1500000000 || c.exists(path.join(out, 'cancel-request.json')) || c.exists(path.join(out, 'cancellation.json'))) break;
     await c.sleep(50);
   }
-  const signals = [], p = path.join(out, 'native-pid.json');
+  const signals = [];
   if (c.exists(p)) {
-    const info = c.readJSON(p); c.killOwned(info, 'SIGTERM'); signals.push('TERM');
-    await c.sleep(3000); c.killOwned(info, 'SIGKILL'); signals.push('KILL-if-still-owned');
+    if (!owner) owner = groups.create(c.readJSON(p));
+    owner.signal('SIGTERM'); signals.push('TERM');
+    await c.sleep(3000); owner.signal('SIGKILL'); signals.push('KILL-if-still-owned');
   }
   save(out, 'watchdog-exit.json', { reason: 'deadline-or-disk', at: c.now(), signals });
 }
@@ -75,6 +81,7 @@ async function run(out, recipe) {
   let exitInfo = null; p.once('exit', (code, signal) => { exitInfo = { code, signal }; });
   await new Promise((resolve, reject) => { p.once('spawn', resolve); p.once('error', reject); });
   const info = { pid: p.pid, startToken: c.token(p.pid), at: c.now() }; save(out, 'native-pid.json', info);
+  const owner = groups.create(info);
   const eof = {}, errors = [];
   const drains = [drain(p.stdout, path.join(out, 'native.stdout.log'), 'stdout', eof, errors),
     drain(p.stderr, path.join(out, 'native.stderr.log'), 'stderr', eof, errors)];
@@ -82,7 +89,7 @@ async function run(out, recipe) {
   while (!exitInfo) {
     const requested = c.exists(path.join(out, 'cancel-request.json'));
     if ((stop.length || requested) && !sent) {
-      c.killOwned(info, 'SIGTERM'); sent = true;
+      owner.signal('SIGTERM'); sent = true;
       save(out, 'cancellation.json', { at: c.now(), signals: stop, requestFile: c.exists(path.join(out, 'cancel-request.json')), nativeQuit: false });
     }
     await c.sleep(20);
