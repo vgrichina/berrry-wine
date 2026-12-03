@@ -34,8 +34,11 @@ function fixture(change = () => {}, shared = false, config = {}) {
     sparsePtr: 12288, sparseEnd: 16384, sparseRecord: 0, freeList: 0,
     largeList: 0, imageBase: 0x100000 };
   const globals = [], globalBytes = [], map = {};
+  const extraImports = config.extraImports || [];
+  const importedGlobals = extraImports.filter(i => i.kind === 'global').length;
+  const importedFunctions = extraImports.filter(i => i.kind === 'func').length;
   const add = (name, value, mutable, type = 'i32') => {
-    const index = globals.length;
+    const index = importedGlobals + globals.length;
     globals.push({ name, index, type, mutable, imported: false,
       init: { kind: 'const', value: type === 'i64' ? String(value) : value } });
     globalBytes.push(type === 'i64' ? 0x7e : 0x7f, +mutable,
@@ -50,14 +53,22 @@ function fixture(change = () => {}, shared = false, config = {}) {
   }
   const bytes = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0,
     ...section(1, [1, 0x60, 0, 0]),
-    ...section(2, [1, ...str('env'), ...str('memory'), 2, shared ? 3 : 1, ...uleb(66), ...uleb(68)]),
+    ...section(2, [1 + extraImports.length,
+      ...str(config.memoryModule || 'env'), ...str(config.memoryName || 'memory'),
+      2, shared ? 3 : 1, ...uleb(66), ...uleb(68),
+      ...extraImports.flatMap(i => [...str(i.module), ...str(i.name),
+        ...(i.kind === 'func' ? [0, 0] : i.kind === 'table' ? [1, 0x70, 0, 1] : [3, 0x7f, 0])])]),
     ...section(3, [1, 0]),
     ...section(6, [...uleb(globals.length), ...globalBytes]),
-    ...section(7, [4, ...str('run'), 0, 0, ...str('get_free_list'), 0, 0,
-      ...str('heap_free_census'), 0, 0, ...str('guest_to_wasm'), 0, 0]),
+    ...section(7, [4, ...str('run'), 0, ...uleb(importedFunctions),
+      ...str('get_free_list'), 0, ...uleb(importedFunctions),
+      ...str('heap_free_census'), 0, ...uleb(importedFunctions),
+      ...str('guest_to_wasm'), 0, ...uleb(importedFunctions)]),
     // Every guest function traps; successful reads cannot have called one.
     ...(config.start ? section(8, [0]) : []),
-    ...section(10, [1, 3, 0, 0, 0x0b])]);
+    ...section(10, [1, 3, 0, 0, 0x0b]),
+    ...(config.activeData ? section(11, [1, 0, 0x41, ...sleb(20000), 0x0b,
+      4, 0x12, 0x34, 0x56, 0x78]) : [])]);
   const facts = { schema: 'watx-facts', version: 1,
     artifact: { bytes: bytes.length, sha256: sha(bytes) },
     module: { globals, regions: { regions: [{ name: '$DIRECT_WINDOW', base: 0, size: config.directEnd || 32768 }] } } };
@@ -95,6 +106,58 @@ function fixture(change = () => {}, shared = false, config = {}) {
 let cases = 0;
 const safe = result => { assert.equal(result.peerOwnership, 'UNKNOWN');
   assert.equal(result.releasePermitted, false); return result; };
+// Active initialization proves the constructed instance and passive reader use
+// the same selected Memory; equal zero-filled buffers cannot prove this binding.
+for (const mode of ['stable', 'memory-getter', 'namespace-getter', 'selected-getter',
+  'imports-getter', 'other-import-mutation', 'ordinary-imports', 'literal-names']) {
+  let alternate, lookups = 0, hostCalls = 0;
+  const extraImports = ['func', 'table', 'global'].map((kind, i) => ({
+    kind, module: i === 2 ? 'other' : 'env', name: kind }));
+  // Duplicate declarations resolve a single property binding.
+  extraImports.push({ kind: 'func', module: 'env', name: 'func' });
+  const f = fixture(o => {
+    alternate = new WebAssembly.Memory({ initial: 66, maximum: 68 });
+    const memory = o.memory, imports = o.imports;
+    if (mode === 'memory-getter') Object.defineProperty(imports.env, 'memory', {
+      get() { return ++lookups === 1 ? memory : alternate; } });
+    if (mode === 'namespace-getter') Object.defineProperty(imports, 'env', {
+      get() { return ++lookups === 1 ? { memory } : { memory: alternate }; } });
+    if (mode === 'selected-getter') Object.defineProperty(o, 'memory', {
+      get() { return ++lookups === 1 ? memory : alternate; } });
+    if (mode === 'imports-getter') Object.defineProperty(o, 'imports', {
+      get() { return ++lookups === 1 ? imports : { env: { memory: alternate } }; } });
+    if (['ordinary-imports', 'other-import-mutation'].includes(mode)) {
+      imports.env.func = () => { hostCalls++; throw new Error('must not execute'); };
+      imports.env.table = new WebAssembly.Table({ initial: 1, element: 'anyfunc' });
+      const global = new WebAssembly.Global({ value: 'i32', mutable: false }, 7);
+      Object.defineProperty(imports, 'other', { get() {
+        lookups++;
+        if (mode === 'other-import-mutation') imports.env.memory = alternate;
+        return { global };
+      } });
+    }
+    if (mode === 'literal-names') {
+      const namespace = Object.create(null);
+      namespace.__proto__ = memory;
+      o.imports = Object.create(null);
+      o.imports.__proto__ = namespace;
+    }
+  }, false, { activeData: true,
+    extraImports: ['ordinary-imports', 'other-import-mutation'].includes(mode) ? extraImports : [],
+    ...(mode === 'literal-names' ? { memoryModule: '__proto__', memoryName: '__proto__' } : {}) });
+  assert.equal(f.selection.memory, f.memory, mode);
+  assert.equal(f.words[20000 / 4], 0x78563412, `${mode}: engine initialized selected memory`);
+  assert.equal(new Uint32Array(alternate.buffer)[20000 / 4], 0, `${mode}: alternate untouched`);
+  const before = sha(Buffer.from(f.memory.buffer));
+  const result = safe(f.adapter.sample(f.request, 'readWord', 20000));
+  assert.equal(result.data, 0x78563412, mode);
+  assert.equal(result.reason, 'passive-reader-sample-only', mode);
+  assert.equal(safe(f.adapter.classify(f.request)).status, 'LOCAL_COMPLETE', mode);
+  assert.equal(sha(Buffer.from(f.memory.buffer)), before, `${mode}: observation remains passive`);
+  assert.equal(lookups, ['stable', 'literal-names'].includes(mode) ? 0 : 1, mode);
+  assert.equal(hostCalls, 0);
+  cases++;
+}
 function check(name, mutate, reason, operation, address, size) {
   const f = fixture(); if (mutate) mutate(f);
   const beforeBytes = f.memory.buffer.byteLength;
@@ -290,6 +353,18 @@ registrationRefusal('wrong schema binding', o => { o.pins.schemaModuleSha256 = '
 registrationRefusal('wrong memory import identity', o => {
   o.memory = new WebAssembly.Memory({ initial: 66, maximum: 68 });
 }, 'selected-memory-import-mismatch');
+registrationRefusal('missing memory import', o => { o.imports = {}; }, 'selected-memory-import-mismatch');
+registrationRefusal('invalid selected memory refuses before import getter', o => {
+  o.memory = {};
+  Object.defineProperty(o, 'imports', { get() { throw new Error('must not resolve'); } });
+}, 'selected-memory-import-mismatch');
+registrationRefusal('import getter exception stays bounded before initialization', o => {
+  const memory = o.memory;
+  Object.defineProperty(o.imports.env, 'memory', { get() {
+    assert.equal(new Uint32Array(memory.buffer)[20000 / 4], 0);
+    throw new Error('private-import-accessor');
+  } });
+}, 'unsupported-selected-module-or-binding', { activeData: true });
 const refacts = (o, facts) => { o.factsBytes = Buffer.from(JSON.stringify(facts));
   o.pins.factsSha256 = sha(o.factsBytes); };
 registrationRefusal('wrong immutable facts vs actual module', (o, f) => {

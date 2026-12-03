@@ -149,12 +149,29 @@ function registerSelected(options) {
     refuse('unsupported-mapping-schema');
   layout.directEnd = windows[0].size;
   const memories = parsed.imports.filter(i => i.kind === 'memory');
-  if (memories.length !== 1 || parsed.sections.some(s => s.id === 5) ||
-      !(o.memory instanceof WebAssembly.Memory) ||
-      o.imports?.[memories[0].module]?.[memories[0].name] !== o.memory)
+  if (memories.length !== 1 || parsed.sections.some(s => s.id === 5))
     refuse('selected-memory-import-mismatch');
-  const instance = new WebAssembly.Instance(module, o.imports);
-  const memory = o.memory, buffer = bufferOf(memory), memoryBytes = buffer.byteLength;
+  const memory = o.memory;
+  if (!(memory instanceof WebAssembly.Memory)) refuse('selected-memory-import-mismatch');
+  const imports = o.imports;
+  // Bind construction to exactly the values validated here. The engine must
+  // never re-read caller accessors and receive a different memory/namespace.
+  // Project only declared imports, retaining ordinary function/table/global
+  // values and supporting literal names such as __proto__ without setters.
+  const boundImports = Object.create(null), namespaces = new Map();
+  const capture = ({ module: mod, name }) => {
+    if (!namespaces.has(mod)) {
+      namespaces.set(mod, imports?.[mod]);
+      boundImports[mod] = Object.create(null);
+    }
+    const values = boundImports[mod];
+    if (!Object.hasOwn(values, name)) values[name] = namespaces.get(mod)?.[name];
+    return values[name];
+  };
+  if (capture(memories[0]) !== memory) refuse('selected-memory-import-mismatch');
+  for (const entry of parsed.imports) capture(entry);
+  const instance = new WebAssembly.Instance(module, boundImports);
+  const buffer = bufferOf(memory), memoryBytes = buffer.byteLength;
   if (memoryBytes > 0xffffffff || memoryBytes < 4) refuse('unsupported-memory-size');
   if (layout.directEnd > memoryBytes) refuse('invalid-direct-window-span');
   const spans = [[layout.arenaTable, layout.arenaTableBytes], [layout.pteTable, layout.pteBytes],
