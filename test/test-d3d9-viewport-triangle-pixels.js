@@ -97,10 +97,47 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
   declines:e.d3d9_gps_stat(12)>>>0,readbacks:e.d3d9_gps_stat(6)>>>0};
  assert.equal(stats.draws,1,'one real ring draw');assert.equal(stats.clears,1);
  assert.equal(stats.declines,0,'no production decline');
+ // One ordinary public depth contract, reusing this allocated target and XYZ
+ // setup. D16, no multisampling; explicit LESS, writes and Z buffering.
+ ok(device,29,7,6,80,0,0,0,out,0);const depth=read(out);assert(depth);
+ ok(device,39,depth);
+ for(const [k,v]of[[7,1],[14,1],[23,2]])ok(device,57,k,v);
+ ok(device,65,0,0); // No texture bound; stage zero still selects DIFFUSE.
+ ok(device,43,0,0,3,background,bits(1),0); // Valid color + depth clear.
+ const farColor=0xff176bce;
+ const triangle=(positions,z,color)=>{
+  positions.forEach(([x,y],i)=>{
+   [x,y,z].forEach((n,j)=>write(vertices+i*16+j*4,bits(n)));
+   write(vertices+i*16+12,color);
+  });
+  ok(device,83,4,1,vertices,16);
+ };
+ ok(device,41);
+ triangle([[-.75,.75],[.75,.75],[-.75,-.625]],.25,inside);
+ // Far screen corners (2.5,2.25),(5.5,2.25),(2.5,4.75).
+ // Strict interior: (3,3),(4,3),(3,4); diagonal 10*x+12*y=85.
+ // No integer center is on an edge (left side of diagonal is even).
+ // (3,3) overlaps near; the other two far pixels prove the second draw.
+ triangle([[-.75,.375],[.75,.375],[-.75,-.875]],.75,farColor);
+ ok(device,42);
+ const occluded=pixels();
+ assert.deepEqual(occluded,[
+  background,background,background,background,background,background,background,
+  background,background,background,background,background,background,background,
+  background,background,background,inside,inside,background,background,
+  background,background,background,inside,farColor,background,background,
+  background,background,background,farColor,background,background,background,
+  background,background,background,background,background,background,background
+ ],'depth occlusion: three near pixels, two exposed far pixels, 37 preserved background pixels; painter ordering fails at (3,3)');
+ const depthStats={draws:e.d3d9_gps_stat(0)>>>0,clears:e.d3d9_gps_stat(2)>>>0,
+  declines:e.d3d9_gps_stat(12)>>>0,readbacks:e.d3d9_gps_stat(6)>>>0};
+ assert.equal(depthStats.draws-stats.draws,2,'two public depth-tested ring draws');
+ assert.equal(depthStats.clears-stats.clears,1);assert.equal(depthStats.declines,0);
+ ok(device,39,0);com(depth,2);
  ok(device,37,0,backbuffer);com(target,2);com(backbuffer,2);com(device,2);com(parent,2);
  assert.equal(api('DestroyWindow',[hwnd]),1);
- const report={moduleSHA256:sha(wasm),node:process.version,calls,stats,drawn,
-  scope:'Public x86 COM XYZ identity-transform triangle; software A8R8G8B8 target and exact whole-target LockRect pixels. Native display, WebGL, games and depth/stencil untested.'};
+ const report={moduleSHA256:sha(wasm),node:process.version,calls,stats,drawn,depthStats,occluded,
+  scope:'Public x86 COM XYZ identity-transform viewport and D16 depth occlusion; software A8R8G8B8 target and exact whole-target LockRect pixels. Native display, WebGL, games and stencil untested.'};
  if(process.env.D3D9_VIEWPORT_EVIDENCE)fs.writeFileSync(path.join(process.env.D3D9_VIEWPORT_EVIDENCE,'pixels.json'),JSON.stringify(report,null,2)+'\n');
  console.log('PASS ordinary D3D9 public COM viewport triangle pixels '+JSON.stringify(report));
 })().catch(error=>{console.error(error);process.exitCode=1;});
