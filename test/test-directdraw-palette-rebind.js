@@ -35,6 +35,8 @@ const extraWat = Object.entries(calls).map(([name, [handler, argc]]) => `
 `;
 
 (async () => {
+  await require('./helpers/directdraw-live-palette-colors')();
+  if (process.argv.includes('--live-public-only')) return;
   let presents = 0;
   const h = await bootRenderHarness({ extraWat, fonts: 'none', width: 32, height: 32, beforeInstantiate(ctx, host) {
     const trace = host.dx_trace;
