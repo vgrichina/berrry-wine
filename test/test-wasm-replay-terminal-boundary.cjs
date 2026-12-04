@@ -169,6 +169,112 @@ try {
     } finally { fs.writeSync = write; }
     assert.deepEqual(tree(p), before);
   });
+  // Exercise actual splitLog publication, with a different valid recording
+  // already at the destination. A shared module fingerprint cannot detect a
+  // mixture of these two chains, so check both bytes and replayed marks.
+  const readWords = file => {
+    const b = fs.readFileSync(file);
+    return Uint32Array.from({ length: b.length / 4 }, (_, i) => b.readUInt32LE(i * 4));
+  };
+  for (const mode of ['existing chain', 'new output', 'in place']) {
+    for (const failure of ['continuation 1', 'continuation 3', 'continuation 6', 'entry', 'none']) {
+      checked(`split publication ${failure}/${mode} preserves or replaces recording`, () => {
+        const p = path.join(dir, String(serial++)); fs.mkdirSync(p);
+        const log = path.join(p, 'in.warp'), dest = mode === 'in place' ? log : path.join(p, 'out.warp');
+        const fresh = single.slice();
+        for (let i = L.HEADER_WORDS; i < fresh.length; i++) {
+          if (fresh[i] === L.T_MARK) { fresh[i + 2] += 10; i += 2; }
+        }
+        fs.writeFileSync(log, bytes(single));
+        if (mode === 'existing chain') splitLog({ log, out: dest, wasm, segmentBytes: 1 });
+        fs.writeFileSync(log, bytes(fresh));
+        if (mode === 'in place') fs.writeFileSync(dest + '.s1', 'preexisting unused continuation');
+        // These names belong to other work, including unused old successors.
+        fs.writeFileSync(dest + '.s99', 'unrelated successor');
+        fs.writeFileSync(dest + '.split-tmp', 'foreign staging');
+        fs.mkdirSync(path.join(p, '.warp-split-foreign'));
+        fs.writeFileSync(path.join(p, '.warp-split-foreign', 'keep'), 'foreign');
+        const snapshot = () => fs.readdirSync(p).sort().map(n => [n,
+          fs.statSync(path.join(p, n)).isDirectory() ? fs.readdirSync(path.join(p, n)) : fs.readFileSync(path.join(p, n)).toString('hex')]);
+        const before = snapshot(), rename = fs.renameSync;
+        const failPath = failure === 'entry' ? dest : dest + '.s' + failure.split(' ')[1];
+        let injected = 0;
+        try {
+          fs.renameSync = (from, to) => {
+            if (failure !== 'none' && to === failPath && !injected++) {
+              const e = new Error('authored publication EACCES'); e.code = 'EACCES'; throw e;
+            }
+            return rename(from, to);
+          };
+          noDescriptors(() => {
+            const convert = () => splitLog({ log, out: mode === 'in place' ? undefined : dest, wasm, segmentBytes: 1 });
+            if (failure === 'none') assert.ok(convert().segments > 3);
+            else assert.throws(convert, /authored publication EACCES/);
+          });
+        } finally { fs.renameSync = rename; }
+        if (failure !== 'none') {
+          assert.ok(injected > 0, 'fault reached actual publication');
+        }
+        if (failure === 'none' || mode === 'existing chain') {
+          const r = replay({ ...fixture(2, false, false), log: readWords(dest) }, {
+            segment: n => readWords(L.segmentPath(dest, n))
+          });
+          assert.equal(r.ok, true);
+          assert.equal(r.firstMark, failure === 'none' ? 20 : 10, 'prior destination must still replay its original marks after publication failure');
+          assert.equal(r.lastMark, failure === 'none' ? 21 : 11);
+        }
+        if (failure !== 'none') assert.deepEqual(snapshot(), before, 'failed publication restores all prior bytes and names');
+        if (mode !== 'in place') assert.deepEqual(fs.readFileSync(log), bytes(fresh));
+        assert.equal(fs.readFileSync(dest + '.s99', 'utf8'), 'unrelated successor');
+        assert.equal(fs.readFileSync(dest + '.split-tmp', 'utf8'), 'foreign staging');
+        assert.deepEqual(fs.readdirSync(p).filter(n => n.startsWith('.warp-split-')), ['.warp-split-foreign']);
+      });
+    }
+  }
+  for (const failure of ['backup', 'rollback']) {
+    checked(`split ${failure} failure preserves originals or retains recovery links`, () => {
+      const p = path.join(dir, String(serial++)); fs.mkdirSync(p);
+      const log = path.join(p, 'in.warp'), dest = path.join(p, 'out.warp');
+      fs.writeFileSync(log, bytes(single));
+      splitLog({ log, out: dest, wasm, segmentBytes: 1 });
+      const before = tree(p), oldS3 = fs.readFileSync(dest + '.s3');
+      const link = fs.linkSync, rename = fs.renameSync;
+      let faults = 0, error;
+      try {
+        fs.linkSync = (from, to) => {
+          if (failure === 'backup' && to.endsWith('previous-3')) {
+            faults++; throw new Error('authored backup failure');
+          }
+          return link(from, to);
+        };
+        fs.renameSync = (from, to) => {
+          if (failure === 'rollback' && (to === dest + '.s6' || from.endsWith('previous-3'))) {
+            faults++; throw new Error('authored ' + (from.endsWith('previous-3') ? 'rollback' : 'publication') + ' failure');
+          }
+          return rename(from, to);
+        };
+        noDescriptors(() => {
+          try { splitLog({ log, out: dest, wasm, segmentBytes: 1 }); }
+          catch (e) { error = e; }
+          assert.ok(error, 'fault must fail the conversion');
+        });
+      } finally { fs.linkSync = link; fs.renameSync = rename; }
+      assert.equal(faults, failure === 'backup' ? 1 : 2);
+      if (failure === 'backup') {
+        assert.match(error.message, /authored backup failure/);
+        assert.deepEqual(tree(p), before);
+      } else {
+        assert.ok(error instanceof AggregateError);
+        assert.match(error.message, /recovery files retained/);
+        assert.match(error.cause.message, /publication/);
+        assert.equal(error.errors.length, 2);
+        const stages = fs.readdirSync(p).filter(n => n.startsWith('.warp-split-'));
+        assert.equal(stages.length, 1);
+        assert.deepEqual(fs.readFileSync(path.join(p, stages[0], 'previous-3')), oldS3);
+        assert.deepEqual(fs.readFileSync(log), bytes(single));
+      }
+    });
+  }
   for (const version of [1, 2, 3]) for (const mode of ['in place', 'explicit same path', 'output']) for (const segmentBytes of [1, 1 << 20]) {
     checked(`split valid v${version}/${mode}/${segmentBytes} publishes replayable output`, () => {
       const p = path.join(dir, String(serial++)); fs.mkdirSync(p);

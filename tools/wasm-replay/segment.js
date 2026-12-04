@@ -45,7 +45,7 @@ function splitLog({ log, wasm, out, segmentBytes }) {
   segmentBytes = segmentBytes || L.DEFAULT_SEGMENT_BYTES;
   const sigs = WasmSigs.parse(wasm);
   const inFd = fs.openSync(log, 'r');
-  let fd, staging;
+  let fd, staging, retainStaging = false;
   try {
   const inputStat = fs.fstatSync(inFd), size = inputStat.size;
   if (size % 4) throw new Error('split: log has a partial word');
@@ -192,19 +192,49 @@ function splitLog({ log, wasm, out, segmentBytes }) {
   const outFiles = files.map((f, k) => (k ? L.segmentPath(destination, k) : destination));
   // A continuation destination may itself be the only source (or a hard link).
   outFiles.forEach((f, k) => { if (!inPlace || k) rejectSourceAlias(f); });
-  if (inPlace) {
-    for (let k = 1; fs.existsSync(L.segmentPath(log, k)); k++) fs.unlinkSync(L.segmentPath(log, k));
+  const largestSegment = Math.max(...files.map(f => fs.statSync(f).size));
+  // Preserve the exact old directory entries before replacing any of them.
+  // Hard links need no log-sized copy, and also preserve symlinks themselves.
+  // A backup failure happens before publication. Do not sweep old .sN files:
+  // only paths actually replaced by this invocation belong to this operation.
+  const backups = outFiles.map((f, k) => {
+    const backup = path.join(staging, `previous-${k}`);
+    try { fs.linkSync(f, backup); return backup; }
+    catch (e) { if (e.code === 'ENOENT') return null; throw e; }
+  });
+  const published = [];
+  try {
+    // Entry last keeps the one-file source intact until all successors exist.
+    for (const k of [...files.keys()].slice(1).concat(0)) {
+      fs.renameSync(files[k], outFiles[k]);
+      published.push(k);
+    }
+  } catch (publicationError) {
+    const rollbackErrors = [];
+    for (const k of published.reverse()) {
+      try {
+        if (backups[k]) fs.renameSync(backups[k], outFiles[k]);
+        else fs.unlinkSync(outFiles[k]);
+      } catch (e) { rollbackErrors.push(e); }
+    }
+    if (rollbackErrors.length) {
+      // Never discard the remaining originals when the filesystem also fails
+      // during recovery. previous-K corresponds to outFiles[K] (0 = entry).
+      retainStaging = true;
+      throw new AggregateError([publicationError, ...rollbackErrors],
+        `split: publication and rollback failed; recovery files retained in ${staging}`, { cause: publicationError });
+    }
+    throw publicationError;
   }
-  // Publish the entry file last: a failed continuation rename cannot replace
-  // the one-file source during an in-place conversion.
-  for (let k = 1; k < files.length; k++) fs.renameSync(files[k], outFiles[k]);
-  fs.renameSync(files[0], outFiles[0]);
+  // This is handled-error rollback, not cross-file atomicity. Readers can see
+  // mixed generations during publication; crashes and concurrent writers are
+  // unsupported. Callers must provide exclusive access to destination paths.
   return { log: outFiles[0], segments: outFiles.length, events, inBytes: size, outBytes: total, fromVersion: ver,
-    largestSegment: Math.max(...outFiles.map(f => fs.statSync(f).size)) };
+    largestSegment };
   } finally {
     if (fd !== undefined) fs.closeSync(fd);
     fs.closeSync(inFd);
-    if (staging) fs.rmSync(staging, { recursive: true, force: true });
+    if (staging && !retainStaging) fs.rmSync(staging, { recursive: true, force: true });
   }
 }
 
