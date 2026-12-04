@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "075362c014fee93eeef37fb2518f2e292f80b6b63bd8b6af8b9b13d2b31eef99",
+      "sha256": "7d3ae15566e31e55209d3c7c91f0caec1d11129663ecc1673fd57c8d742a776e",
+      "reason": "Run 20261204-refill-0954-registry-enumvalue-shared: reg_enum_value only now translates name and size/type cell pointers with synchronous guest_read32/guest_write32/guest_write8 exports. No callback, timer, promise, guest execution entry, retained guest pointer, context, EIP or stack change; helper closures are per synchronous import invocation and never escape. Existing lifecycle boundaries and host-only fallbacks preserved. Public A/W allocated HEAP_SHARED and linear controls plus registry host suite verify cleanup and ABI."
+    }
+  ]
+}
