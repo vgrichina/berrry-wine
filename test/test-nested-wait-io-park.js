@@ -39,6 +39,8 @@ const { ThreadManager } = require('../lib/thread-manager');
         run: () => { runs++; },
       },
     },
+    // Already parked inside ReadFile: DLL_THREAD_ATTACH has completed.
+    _dllAttachNotified: true,
     state: 'active', tid: 2, suspendCount: 0, sleepUntil: 0, sleepCount: 0, waitPolls: 0,
   });
 
