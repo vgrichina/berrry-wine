@@ -10,20 +10,24 @@ const http = require('http');
 const os = require('os');
 const path = require('path');
 const vm = require('vm');
+const { createRequire } = require('module');
 const { startStaticServer } = require('./static-server');
 const { readBundle } = require('../lib/file-bundle');
 const { createServer } = require('../tools/dev-server');
 const { createEmulatorHandler, LOCAL_DESKTOP } = require('../ops/emulator-server');
 
 const ROOT = path.join(__dirname, '..');
-const context = { console, TextDecoder, URL };
+const context = {
+  console, TextDecoder, URL,
+  require: createRequire(path.join(ROOT, 'host.js')),
+};
 vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'host.js'), 'utf8') +
   '\n;globalThis.WineAssembly = WineAssembly;', context);
 const parse = bytes => context.WineAssembly.parseFileBundle(new Uint8Array(bytes));
 
 function get(port, url) {
   return new Promise((resolve, reject) => {
-    http.get({ host: '127.0.0.1', port, path: url }, res => {
+    http.get({ host: '127.0.0.1', port, path: url, agent: false }, res => {
       const chunks = [];
       res.on('data', c => chunks.push(c));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks) }));
