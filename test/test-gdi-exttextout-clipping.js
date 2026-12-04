@@ -8,16 +8,20 @@ const { bootRenderHarness } = require('./render-helper');
 // src/00-regions.wat.
 const RegionMap = require('../lib/region-map.generated.js');
 
-// One ordinary empty-text opaque fill through the shipped module's public
-// x86 API dispatch. No internal DC setters or copied raster implementation.
-async function publicOpaqueEmpty() {
+// Ordinary controls through the shipped module's public x86 API dispatch.
+// No internal DC setters or copied raster implementation.
+async function publicTextControl(control) {
   const fs = require('node:fs');
   const { compileSrcWasm } = require('./compile-src');
   const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
   const wasm = process.env.EXTTEXT_OPAQUE_MODULE
     ? fs.readFileSync(process.env.EXTTEXT_OPAQUE_MODULE) : compileSrcWasm();
   const { exports: e, memory } = await bootRenderHarness({
+    fonts: 'bitmap',
     prebuiltModule: new WebAssembly.Module(wasm),
+    extraHostOverrides: Object.fromEntries(
+      ['gdi_text_bind', 'gdi_text_mask', 'measure_text', 'get_text_metrics']
+        .map(name => [name, () => { throw Error(`unexpected host text import: ${name}`); }])),
   });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
@@ -50,6 +54,57 @@ async function publicOpaqueEmpty() {
     }
     return call(entries[name], args);
   }
+  if (control === 'clipped-glyph') {
+    const bmi = alloc(40), out = alloc(4), rect = alloc(16);
+    for (let i = 0; i < 40; i += 4) w(bmi + i, 0);
+    w(bmi, 40); w(bmi + 4, 10); w(bmi + 8, -14); w(bmi + 12, 1 | (32 << 16));
+    const dc = api('CreateCompatibleDC', 0); assert(dc);
+    const bitmap = api('CreateDIBSection', dc, bmi, 0, out, 0, 0); assert(bitmap);
+    const oldBitmap = api('SelectObject', dc, bitmap); assert(oldBitmap);
+    const font = api('GetStockObject', 10); assert(font); // OEM_FIXED_FONT: Terminal 8x12
+    const oldFont = api('SelectObject', dc, font); assert(oldFont);
+    const bits = r(out); assert(bits);
+    for (let i = 0; i < 140; i++) w(bits + i * 4, 0x7b395173);
+    assert.strictEqual(api('SetTextColor', dc, 0x00563412), 0);
+    assert.strictEqual(api('SetBkColor', dc, 0x00c3b2a1), 0x00ffffff);
+    assert.strictEqual(api('SetBkMode', dc, 1), 2); // TRANSPARENT
+    [3, 6, 7, 9].forEach((v, i) => w(rect + i * 4, v));
+    assert.strictEqual(api('ExtTextOutA', dc, 1, 1, 4, rect, str('A'), 1, 0), 1);
+
+    // Independent Terminal A literal reused from test-wat-gdi-fixed-stock-font.js:
+    // ANAKRON-v0.3.3.bdf U+0041, BBX 6 7 1 0, rows 10 28 4C FC CC CC CC,
+    // ascent 10, cell 8x12, origin (1,1). RECT [3,6,7,9) cuts actual ink
+    // on all four sides; x=7 and y=9 are excluded, x=6 and y=8 included.
+    const mask = [
+      '..........', '..........', '..........', '..........',
+      '.....#....', '....#.#...', '...#..##..', '..######..',
+      '..##..##..', '..##..##..', '..##..##..',
+      '..........', '..........', '..........',
+    ].join('');
+    assert.strictEqual(mask.length, 140);
+    let ink = 0, clippedInk = 0, clearInside = 0;
+    for (let i = 0; i < mask.length; i++) {
+      const x = i % 10, y = Math.floor(i / 10);
+      const inside = x >= 3 && x < 7 && y >= 6 && y < 9;
+      const actual = Buffer.from(Array.from({ length: 4 }, (_, j) => e.guest_read8(bits + i * 4 + j)));
+      if (inside && mask[i] === '#') {
+        // BI_RGB's unused high byte is unspecified for glyph ink.
+        assert.deepStrictEqual(actual.subarray(0, 3), Buffer.from([0x56, 0x34, 0x12]), `ink (${x},${y})`);
+        ink++;
+      } else {
+        assert.deepStrictEqual(actual, Buffer.from([0x73, 0x51, 0x39, 0x7b]), `preserved (${x},${y})`);
+        if (mask[i] === '#') clippedInk++;
+        if (inside) clearInside++;
+      }
+    }
+    assert.deepStrictEqual([ink, clippedInk, clearInside], [8, 16, 4]);
+    assert(api('SelectObject', dc, oldFont)); assert(api('SelectObject', dc, oldBitmap));
+    assert.strictEqual(api('DeleteObject', bitmap), 1); assert.strictEqual(api('DeleteDC', dc), 1);
+    console.log(JSON.stringify({ passed: true, control: 'clipped-glyph-public', cases: 1,
+      calls, dibBytes: 560, rect: [3, 6, 7, 9], inkPixels: ink, clippedInkPixels: clippedInk,
+      clearInsidePixels: clearInside, preservedPixels: 140 - ink, inkHighByte: 'unconstrained' }));
+    return;
+  }
   const bmi = alloc(40), out = alloc(4), rect = alloc(16);
   for (let i = 0; i < 40; i += 4) w(bmi + i, 0);
   w(bmi, 40); w(bmi + 4, 5); w(bmi + 8, -4); w(bmi + 12, 1 | (32 << 16));
@@ -76,8 +131,13 @@ async function publicOpaqueEmpty() {
 }
 
 (async () => {
-  await publicOpaqueEmpty();
+  if (process.argv.includes('--clipped-glyph-only')) {
+    await publicTextControl('clipped-glyph');
+    return;
+  }
+  await publicTextControl('opaque-empty');
   if (process.argv.includes('--opaque-empty-only')) return;
+  await publicTextControl('clipped-glyph');
   const { exports: wat, memory } = await bootRenderHarness();
   const width = 96;
   const height = 32;
