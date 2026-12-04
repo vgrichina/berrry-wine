@@ -70,9 +70,33 @@ owner's 6,000,000,000-byte floor. Its terminal receipt records SIGTERM and
 `leaked:false` for tracked processes. This is not a build pass, nor evidence
 of a source regression. The sampled whole-task floor was not maintained.
 No build/runtime retry, post-build test or adjacent runtime test was performed.
-The test remains uncommitted shared-tree WIP because its code-commit prerequisite
-did not pass; only this investigation note is ready for publication. The run
+At the end of that run the test remained uncommitted shared-tree WIP because
+its code-commit prerequisite did not pass; only this investigation note was
+published. The run
 retains the owned new-file patch and initial focused output.
+
+## Completion validation (1714)
+
+Evidence: `scratch/runs/20261204-refill-1714-gl-texture-filter-restoration/`.
+Adopted the released fixture byte-for-byte, including its independent literal
+whole-image oracle; no duplicate test or matrix expansion. A fresh
+`flock /tmp/wine-build.lock bash tools/build.sh` passed, followed by:
+
+- `node test/test-gl-texture-filter-restoration-1430.js`: 224 public calls,
+  twelve quads, three complete literal RGBA readbacks, guards, ABI and cleanup.
+- `node test/test-gl-texture-env-mode-transition-1409.js`: 119 public calls,
+  three complete RGBA readbacks, guards, ABI and cleanup.
+- `node test/test-gl-texture-matrix-stack-1335.js`: 105 public calls,
+  two complete RGBA readbacks, guards, ABI and cleanup.
+
+All three used module SHA-256
+`29bb6f7440bebd14fe88c474bb9957f5e76d0f129da7a45b1b12cb751f93d5b8`.
+All 152 recorded compiler input hashes matched the observed source files.
+The build and test scopes exited zero with `leaked:false`; the lowest sampled
+free disk in those scopes was 6,638,166,016 bytes, above 6,000,000,000.
+No compatibility defect reproduced and production remained read-only. This
+fresh build pass satisfies the fixture's previously unmet commit prerequisite;
+the earlier disk interruption remains part of the historical evidence.
 
 This is the synchronous WAT software path with GPS disabled and a prebuilt
 module. Constant coordinates exercise within-level magnification; setting and
