@@ -1863,8 +1863,9 @@
     ;; ---------- WM_KILLFOCUS (0x0008) ----------
     (if (i32.eq (local.get $msg) (i32.const 0x0008))
       (then
-        (if (i32.eq (global.get $focus_hwnd) (local.get $hwnd))
-          (then (global.set $focus_hwnd (i32.const 0))))
+        ;; USER already published the transfer. Ancestor activation can make
+        ;; this a self kill/set pair; clearing focus here cancels its pending
+        ;; WM_SETFOCUS. Notifications update edit state, not USER's winner.
         (if (local.get $state)
           (then
             (local.set $state_w (call $g2w (local.get $state)))

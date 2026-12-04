@@ -63,3 +63,57 @@ wParam, all initial-focus variants, or broader Win32 edit behavior. No Wine
 reference, media, downloads, workers, or Boat boxes were used. Final exact
 hashes, build identity limitations, resource receipts and publication status
 are in the run's `result.json`.
+
+## Completion of the released repair (2026-12-04, 1757)
+
+Run: `20261204-refill-1757-win16-focus-repair`. The actual edit procedure is
+in `src/09c3-wndprocs5-edit.wat`, split from `09c3-controls.wat`. The released
+two-line removal and its comment are adopted unchanged; all other edit-control
+changes remain outside this repair. The original 1325 regression is unchanged.
+
+The regression's nested creation needs the released 1317 continuation repair.
+That dependency removes the shared `win16_dlg_modeless_pending` global and
+passes creation mode into `win16_dlg_run`. Modeless invocations store -1 in
+the existing owner-restore DWORD at stack offset 6. Each ten-byte frame then
+retains its own mode while a nested guest callback creates and destroys another
+dialog. Initialization completion and the pump inspect that invocation's
+sentinel; modeless return consumes its own frame, while modal completion still
+restores its owner. No frame size, return target or far calling convention
+changes. The narrow dependency excludes the separate unpublished TIMERPROC
+and modeless Return-query changes. Its existing 1317 regression and the one
+signature assertion in the temp-file test accompany the dependency.
+
+The mandatory locked build passed. Canonical and compatibility modules both
+passed the unchanged 1325 regression and an independent authored PE check of
+self kill/set, eight literal EN_SETFOCUS/EN_KILLFOCUS events, alternating edits,
+focus flags and caret ownership/visibility. The original 1308 and three 1317
+nested-mode cases also passed, including guard bytes, far ABI and guest cleanup.
+The first adjacent-test scope was stopped by the 6 GB disk guard during
+window-positioning compilation; it has no adjacent-test result. A subsequent
+isolated scope was refused at its first disk sample before compilation or
+guest execution. Both incomplete scopes are retained, without assertion retries.
+
+The standalone pump census check accepts the exact HEAD-to-sentinel change.
+An attempted full historical-HEAD census projection instead encountered an
+unrelated existing `lib/host-imports.js:host-file` review-chain anchor error;
+this repair does not alter that registry chain. The successful ordinary build
+uses the shared working tree. Further scoped verification and the exact
+publication boundary are recorded below and in the completion run's result.
+
+With source compilation serialized under the build lock before taking an
+emulator slot, the Git HEAD projection plus only the two owned source patches
+passed the unchanged 1325 and 1317 regressions and the independent authored
+PE event/caret check. That PE check also destroyed its control trees and freed
+its guest allocations. The adjacent Win16 WINDOWPOS/focus, modal mouse,
+modal completion and keyboard callback suite passed. The separate renderer
+edit-target focus unit test passed too. Together these check the changed
+notification branch, its guest continuation prerequisite, and adjacent control
+routing without a game binary or real input collection.
+
+The serialized scope subsequently hit the shared disk floor while compiling
+the additional Win16 caret-family test. That broader check is UNKNOWN;
+temp-file runtime and CRLF-line extras were not reached. No failed assertion
+was retried and no oracle changed. Passing per-test results remain distinct
+from the scope's disk-terminated outcome. Shared-box disk dips are recorded
+explicitly; the guard closed every affected process scope. No emulator slot
+was held waiting for a build lock.

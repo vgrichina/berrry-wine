@@ -166,7 +166,7 @@ const extraWat = String.raw`
     /func \$win16_DialogBox \(param \$with_param[\s\S]*?win16_res_module[\s\S]*?win16_res_module_id[\s\S]*?win16_find_resource/,
     'DialogBox should resolve its template in the caller-supplied hInstance');
   assert.match(dialogSource,
-    /func \$win16_DialogBoxIndirect \(param \$modeless i32\)[\s\S]*?win16_dlg_modeless_pending[\s\S]*?win16_dlg_run/,
+    /func \$win16_DialogBoxIndirect \(param \$modeless i32\)[\s\S]*?win16_dlg_run[\s\S]*?win16_take_return \(local\.get \$frame\)\) \(local\.get \$modeless\)/,
     'CreateDialogIndirect should share template conversion but return through the modeless continuation');
   assert.match(dialogSource,
     /local\.set \$offset \(select[\s\S]*?local\.set \$handle[\s\S]*?local\.set \$frame \(select \(i32\.const 12\)[\s\S]*?win16_far_to_guest[\s\S]*?local\.get \$offset/,

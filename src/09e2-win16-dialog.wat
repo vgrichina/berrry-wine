@@ -27,11 +27,6 @@
   ;; A cursor over the destination, so the emitters below read as a sequence of
   ;; fields rather than as arithmetic.
   (global $win16_dlg_w (mut i32) (i32.const 0))
-  ;; HWND whose WM_INITDIALOG return must finish CreateDialogParam rather than
-  ;; enter the modal DialogBox pump. Naming the expected window (instead of a
-  ;; boolean) keeps a nested modal dialog created by the init procedure from
-  ;; consuming the outer modeless return.
-  (global $win16_dlg_modeless_pending (mut i32) (i32.const 0))
   (global $WIN16_DLG_INIT_RET i32 (i32.const 0xFF44))
 
   (func $win16_dlg_emit16 (param $v i32)
@@ -158,11 +153,12 @@
   ;; The state the pump needs sits on the task's stack under the parked EIP, so
   ;; that a dialog put up from inside another dialog's procedure keeps its own:
   ;;   [sp+0] dialog hwnd, 16-bit    [sp+2] return offset    [sp+4] return sel
-  ;;   [sp+6] owner to re-enable, 32-bit (zero if already disabled/modeless)
+  ;;   [sp+6] owner to re-enable, 32-bit (zero if already disabled; -1 modeless)
+  ;; Creation mode belongs to this invocation across nested guest callbacks.
   ;; A 16-bit window procedure RETFs its own arguments off, so this record is
   ;; exactly what the stack holds again each time one returns here.
   (func $win16_dlg_run (param $template i32) (param $parent i32) (param $proc i32)
-        (param $init_param i32) (param $ret i32)
+        (param $init_param i32) (param $ret i32) (param $modeless i32)
     (local $hwnd i32) (local $i i32) (local $ctrl i32) (local $restore_owner i32)
     (local.set $hwnd (global.get $next_hwnd))
     (global.set $next_hwnd (i32.add (global.get $next_hwnd) (i32.const 1)))
@@ -176,7 +172,7 @@
     ;; A modal owner's exposed client area must not activate or accept input.
     ;; Remember only a disable performed by this invocation: a nested dialog
     ;; must not enable the outer dialog's owner when it returns.
-    (if (i32.and (i32.ne (local.get $hwnd) (global.get $win16_dlg_modeless_pending))
+    (if (i32.and (i32.eqz (local.get $modeless))
           (i32.and (i32.ne (local.get $parent) (i32.const 0))
             (i32.and (i32.ge_s (call $wnd_table_find (local.get $parent)) (i32.const 0))
               (i32.eqz (call $ctrl_style_disabled (call $wnd_get_style (local.get $parent)))))))
@@ -224,6 +220,8 @@
     ;; $win16_focus_start when the dialog ends.
     (drop (call $host_activate_window (local.get $hwnd)))
     (global.set $win16_dlg_ended (i32.const 0))
+    (if (local.get $modeless)
+      (then (local.set $restore_owner (i32.const -1))))
     (call $win16_push16 (i32.shr_u (local.get $restore_owner) (i32.const 16)))
     (call $win16_push16 (local.get $restore_owner))
     (call $win16_push16 (i32.shr_u (local.get $ret) (i32.const 16)))
@@ -284,7 +282,8 @@
     (local $dlg i32) (local $target i32)
     (local.set $dlg (call $win16_h32 (call $gl16 (i32.load offset=16 (global.get $reg_base)))))
     (if (i32.or (global.get $win16_dlg_ended)
-                (i32.eq (local.get $dlg) (global.get $win16_dlg_modeless_pending)))
+                (i32.eq (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 6)))
+                        (i32.const -1)))
       (then (call $win16_dlg_pump) (return)))
     (local.set $target (local.get $dlg))
     (if (i32.and (i32.load (global.get $reg_base)) (i32.const 0xFFFF))
@@ -358,12 +357,10 @@
         (return)))
     (local.set $template
       (call $win16_dlg_to32 (local.get $res) (global.get $win16_res_len)))
-    (if (local.get $modeless)
-      (then (global.set $win16_dlg_modeless_pending (global.get $next_hwnd))))
     (call $win16_dlg_run (local.get $template) (local.get $parent) (local.get $proc)
       (local.get $init)
       (call $win16_take_return (select (i32.const 16) (i32.const 12)
-        (local.get $with_param)))))
+        (local.get $with_param))) (local.get $modeless)))
 
   ;; USER.218 DialogBoxIndirect(hInstance, hDialogTemplate, hWndParent,
   ;; lpDialogFunc). Unlike DialogBox, the caller has already loaded or built
@@ -409,10 +406,8 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const -1))
         (call $win16_api_return (local.get $frame))
         (return)))
-    (if (local.get $modeless)
-      (then (global.set $win16_dlg_modeless_pending (global.get $next_hwnd))))
     (call $win16_dlg_run (local.get $template) (local.get $parent) (local.get $proc)
-      (i32.const 0) (call $win16_take_return (local.get $frame))))
+      (i32.const 0) (call $win16_take_return (local.get $frame)) (local.get $modeless)))
 
   ;; USER.88 EndDialog(hDlg, nResult). The dialog procedure calls it and then
   ;; returns; the pump acts on it at that return, which is where Windows ends
@@ -635,9 +630,9 @@
     ;; CreateDialogParam shares all creation and WM_INITDIALOG behavior with
     ;; DialogBoxParam but is modeless: once the init procedure returns, leave
     ;; the live dialog in the window table and return its HWND to the caller.
-    (if (i32.eq (local.get $dlg) (global.get $win16_dlg_modeless_pending))
+    (if (i32.eq (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 6)))
+                (i32.const -1))
       (then
-        (global.set $win16_dlg_modeless_pending (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 2)))
         (local.set $packed (i32.or (call $gl16 (i32.load offset=16 (global.get $reg_base)))
           (i32.shl (call $gl16 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 2)))
