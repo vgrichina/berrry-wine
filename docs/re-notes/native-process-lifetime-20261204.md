@@ -44,3 +44,40 @@ complete tree death. `leaked:false` alone is not proof of a finite route's pipe
 EOF. The API observes direct-child `exit`, not `close`; with inherited output it
 cannot directly certify the caller's pipe EOF. The new maintained tests certify
 EOF through an outer process for their known finite fixtures only.
+
+## Caller repair: bounded Blood2 output retention
+
+Evidence: `scratch/runs/20261204-native-inherited-pipe-deadline/`.
+Searching actual `native-supervise.cjs` callers found unbounded `close` waits
+in the AoW2/NFS3 retainer, UT scope, ReVolt standby supervisor and the
+Blood2/Drakan durable launchers. `route-scope.cjs` consumes the supervisor API
+without an output-EOF observation. Blood2 was selected for its existing
+per-stream drain-error/EOF receipt and aggregate `retainedActualWaits` contract;
+maintained Blood2 loading and Drakan controllers actually call this launcher.
+The other callers have not been repaired by this task.
+
+The original Blood2 `runNative()` (Git source recorded in `base.txt`, loaded
+with only a test export appended) took 2.542 seconds to return from an authored
+leader/finite orphan with an independent cleanup deadline 1.4 seconds away.
+Its direct-child watchdog could not release inherited pipes after the leader
+exited. The original owner also derived its exit status solely from the
+supervisor receipt even when `retainedActualWaits` was false.
+
+The launcher now passes that absolute cleanup deadline to both output
+retainers. A deadline, spawn error or stream error closes the local retention
+scope, persists an `incomplete` receipt with the observed EOF flags and unknown
+tree state, and fails the route. `actualWait` means an observed `close`; locally
+destroying a stream never sets an EOF flag. Only the still-unreaped direct
+ChildProcess may be killed; undiscovered descendants are not signalled.
+The owner preserves the native receipt (including one attached to an error)
+and rejects success when either retained wait is missing or incomplete.
+
+`test/test-blood2-inherited-pipe-deadline.cjs` covers ordinary EOF, inherited
+delayed EOF, hard deadline before EOF, the actual `runNative()` path, spawn and
+stream errors, and actual owner CLI success/failure. Each scenario has an
+independent outer watchdog and all authored descendants have finite lifetimes.
+The inherited-output cases deliberately retain the original discovery race:
+the actual supervisor reports `leaked:false` without tracking the orphan; the
+hard-deadline caller returns incomplete while that known fixture is still
+alive. Late close cannot rewrite the terminal receipt. This bounds caller
+output waiting; it does not repair sampled discovery or establish tree custody.
