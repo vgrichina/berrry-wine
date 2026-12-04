@@ -58,10 +58,11 @@ function runReplay({ wasm, log, engine, executable, expected }) {
       detached: process.platform !== 'win32',
       timeout: 50000, maxBuffer: 8 * 1024 * 1024,
     });
-    if (child.error || child.status !== 0 || child.signal !== null) {
-      try { if (process.platform !== 'win32' && child.pid) process.kill(-child.pid, 'SIGKILL'); }
-      catch (error) { if (error.code !== 'ESRCH') throw error; }
-    }
+    // spawnSync handles direct-child termination on timeout/buffer failure and
+    // reaps it before returning. Its historical PID no longer authorizes a
+    // group signal, even with detached:true; that can target a reused identity
+    // and a signal error would mask the replay failure. Descendant cleanup
+    // requires a live supervisor, not a post-wait signal here.
     check(!child.error && child.status === 0 && child.signal === null,
       `replay failed: ${child.error?.message || child.status}; ${child.stderr || ''}`);
     const nested = JSON.parse(fs.readFileSync(receipt, 'utf8'));
