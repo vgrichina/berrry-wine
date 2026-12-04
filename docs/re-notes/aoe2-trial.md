@@ -1,5 +1,15 @@
 # Age of Empires II Trial
 
+## 2026-12-04: representative production WARP captured
+
+T-797f7d86 now has a qualified `scratch/perf-suite/aoe2` capture: batches
+2001–2101 span villager training through completion, with 10000 guest
+milliseconds and 45 presentation events. Strict FULL replay, all mutable
+globals, original boundary snapshots and exact restore/continuation checks
+pass. This is a reusable historical-module capture awaiting a matched quiet
+corpus batch; no CPU measurement or mouse/gathering qualification is claimed.
+See [capture, identities and limits](aoe2-gameplay-perf-capture-20261204.md).
+
 ## 2026-12-04: villager production completes
 
 The ordinary H/C Coastal route now has a reviewed completed-production
