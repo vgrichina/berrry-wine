@@ -47,7 +47,7 @@ unbinds, restores the backbuffer, releases texture/target/backbuffer/device/
 parent references, destroys the window, unloads DLLs and frees owned guest
 allocations. Final reference counts are asserted where zero is required.
 
-## Evidence and limits
+## Initial evidence and limits
 
 Run: `scratch/runs/20261204-refill-1430-d3d9-texture-coordinate-index-transition/`.
 Initial focused test: PASS, 82 public calls, three draws, four clears, zero
@@ -61,8 +61,8 @@ The supervised build was terminated with SIGTERM by its disk guard at
 `terminated: "disk low space"` and `leaked:false`; only the manifest gate
 printed success. No post-build or adjacent runtime was attempted. The whole
 task therefore did not maintain the requested disk floor. The test stays
-uncommitted as shared persistent WIP, with its exact new-file patch retained
-in the run. Only this findings note is committed. A successful focused run
+uncommitted as shared persistent WIP at that point, with its exact new-file patch retained
+in the run. Only this findings note was committed in that attempt. A successful focused run
 does not substitute for the missing required build.
 
 This proves only the selected software executor, supplied FLOAT2 sets 0 and 1,
@@ -72,3 +72,29 @@ route. No Boat box was created: id/state/expiry/create/stop receipt are null.
 Runtime uses one nonblocking global emulator-slot lock; build runs without an
 emulator lock. Disk guard floor is 6,000,000,000 bytes, sampled rather than a
 continuous free-space guarantee. No source/module/media copies were made.
+
+## Completion, 17:14 refill
+
+Run: `scratch/runs/20261204-refill-1714-d3d9-texture-coordinate-index-transition/`.
+Adopted the released fixture byte-for-byte; reverse-checking the initial
+new-file patch passed. The independent literal whole-image oracle and test
+matrix are unchanged. Production remained read-only; no defect reproduced.
+
+Fresh mandatory `flock /tmp/wine-build.lock bash tools/build.sh`: PASS.
+Fresh focused test: PASS, 82 public calls, three draws, four clears, zero
+declines, complete literal pixels, guards, ABI and cleanup. Existing adjacent
+tests also passed: texture-transform selective stateblock (92 calls), allocated
+shared FVF (15 calls), and public COM point-textured quad pixels (70 calls).
+All four logs identify module SHA-256
+`29bb6f7440bebd14fe88c474bb9957f5e76d0f129da7a45b1b12cb751f93d5b8`.
+
+All five native supervisor receipts record exit 0 and `leaked:false`.
+The minimum free space sampled within those scopes was 6,563,815,424 bytes;
+this is not a continuous whole-task guarantee. Runtime scopes took one global
+emulator-slot lock each; the build held no emulator slot. The completed fixture
+and this updated note are the only intended commit paths. Foreign changes are
+preserved. Git identities, relevant binary diffs, owned patches and receipts
+are retained in the completion run; no source/module/media copies were made.
+No Boat box was created (id/state/expiry/stop receipt null). The software-only
+scope and other limits above still apply; the earlier disk-stopped build is
+retained as historical evidence.
