@@ -110,6 +110,16 @@ for (const [seed, beforeOpenHeight] of [[false, 800], [true, 800], [false, 760],
     assert.equal(f.wrap.style.transform, '');
     f.viewport.height = 508; f.event();
     assert.equal(f.controller.frozenHeight(), beforeOpenHeight);
+    // The enabled dependency can change on a responsive mode transition.
+    // Keep the viewport contracted through both updates: no close event may
+    // be invented to refresh the cached height or clear an old transform.
+    f.enable(false); f.event();
+    assert.equal(f.controller.inset(), 0);
+    assert.equal(f.wrap.style.transform, '');
+    f.enable(true); f.event();
+    f.poll(); // Re-measure the caret after onChange restores phone backing size.
+    assert.equal(f.controller.frozenHeight(), beforeOpenHeight);
+    assert.equal(f.wrap.style.transform, 'translateY(-213px)');
     f.setCaret(null); f.controller.reset();
     assert.equal(f.controller.inset(), 0, 'synchronous resize callback preserves reset');
     assert.equal(f.controller.frozenHeight(), 0);
