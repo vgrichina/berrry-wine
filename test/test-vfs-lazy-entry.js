@@ -1231,6 +1231,100 @@ test('vfs.materialize streams files larger than the ChunkCache LRU bound',
 
 // ---- chunk cache unit checks --------------------------------------------
 
+function closeSettles(promise) {
+  let timer;
+  return Promise.race([promise, new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('close did not settle pending I/O')), 1000);
+  })]).finally(() => clearTimeout(timer));
+}
+
+test('explicit cache close during VFS fill reports read fault without stale bytes', async () => {
+  let resolve;
+  const cache = new bp.ChunkCache({ size: 4,
+    readRange: () => new Promise(r => { resolve = r; }),
+  }, { chunkSize: 4, prefetch: 0, readAhead: 0 });
+  const vfs = new VirtualFS();
+  vfs.setProviderFile(GUEST, { provider: cache });
+  const handle = vfs.createFile(GUEST, 0x80000000, 3);
+  const bytes = new Uint8Array(2).fill(0xcc);
+  const pending = vfs.readFile(handle, bytes, 2).pending;
+  assert(pending);
+  const filling = vfs.fillPendingRead(pending);
+  cache.close(); cache.close();
+  assert.strictEqual(await closeSettles(filling), false);
+  resolve(Uint8Array.of(1, 2, 3, 4));
+  await new Promise(setImmediate);
+  const result = vfs.readFile(handle, bytes, 2);
+  assert.strictEqual(result.ok, false);
+  assert.strictEqual(result.error, 30, 'ERROR_READ_FAULT rather than a stale read');
+  assert.deepStrictEqual([...bytes], [0xcc, 0xcc]);
+  assert.strictEqual(cache._chunks.size, 0);
+});
+
+test('guest handle close during fill leaves the borrowed cache usable by a peer', async () => {
+  let resolve, closes = 0;
+  const cache = new bp.ChunkCache({ size: 4,
+    readRange: () => new Promise(r => { resolve = r; }), close() { closes++; },
+  }, { chunkSize: 4, prefetch: 0, readAhead: 0 });
+  const vfs = new VirtualFS();
+  vfs.setProviderFile(GUEST, { provider: cache });
+  const a = vfs.createFile(GUEST, 0x80000000, 3);
+  const b = vfs.createFile(GUEST, 0x80000000, 3);
+  const pending = vfs.readFile(a, new Uint8Array(1), 1).pending;
+  const filling = vfs.fillPendingRead(pending);
+  assert.strictEqual(vfs.closeHandle(a), true);
+  assert.strictEqual(vfs.closeHandle(a), false);
+  resolve(Uint8Array.of(1, 2, 3, 4));
+  assert.strictEqual(await filling, false, 'closed handle cannot publish completion');
+  const bytes = new Uint8Array(2);
+  assert.strictEqual(vfs.readFile(b, bytes, 2).ok, true);
+  assert.deepStrictEqual([...bytes], [1, 2]);
+  assert.strictEqual(closes, 0, 'VFS handles borrow the shared provider');
+  cache.close();
+  assert.strictEqual(closes, 1);
+});
+
+test('HTTP provider close cancels pending headers, bodies and split parts without late publication', async () => {
+  for (const phase of ['headers', 'body', 'part']) {
+    let finish, signal, calls = 0;
+    const bytes = Uint8Array.of(1, 2, 3, 4);
+    const fetch = (url, init) => {
+      calls++;
+      signal = init.signal;
+      if (phase === 'part' && calls === 1) return Promise.resolve({ status: 404 });
+      if (phase === 'headers') return new Promise(r => { finish = () => r({
+        status: 200, arrayBuffer: async () => bytes.buffer,
+      }); });
+      return Promise.resolve({ status: 200,
+        arrayBuffer: () => new Promise(r => { finish = () => r(bytes.buffer); }),
+      });
+    };
+    const provider = new bp.HttpRangeProvider('memory:tiny', 4, {
+      fetch, partSize: phase === 'part' ? 4 : 0, partUrl: () => 'memory:part',
+    });
+    const reading = provider.readRange(0, 2);
+    const rejected = assert.rejects(reading, /closed/);
+    const cache = new bp.ChunkCache(provider, { chunkSize: 4, readAhead: 0, prefetch: 0 });
+    const cacheRejected = assert.rejects(cache.readRange(0, 2), /closed/);
+    await new Promise(setImmediate);
+    assert.strictEqual(typeof finish, 'function', phase);
+    provider.close(); provider.close();
+    assert.strictEqual(signal.aborted, true, `${phase}: active transport is aborted`);
+    await closeSettles(Promise.all([rejected, cacheRejected])); // authored fetch ignores abort
+    assert.strictEqual(provider._opening, null);
+    assert.strictEqual(provider._pendingParts.size, 0);
+    finish();
+    await new Promise(setImmediate);
+    assert.strictEqual(provider._whole, null);
+    assert.strictEqual(provider._parts.size, 0);
+    assert.strictEqual(cache._chunks.size, 0, 'direct provider close cannot publish a pending cache fill');
+    assert.strictEqual(provider.readRangeSync(0, 1), null);
+    await assert.rejects(provider.readRange(0, 0), /closed/);
+    assert.strictEqual(calls, phase === 'part' ? 2 : 1);
+    cache.close();
+  }
+});
+
 test('HTTP provider uses whole decoded bodies and rejects partial responses', async () => {
   const calls = [];
   const fetch = async (url, init) => {

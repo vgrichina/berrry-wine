@@ -18,6 +18,7 @@
   "lib/app-files.js#expected": "unclassified",
   "lib/app-files.js#seen": "unclassified",
   "lib/audio-worklet-host.js#slotIds": "derived",
+  "lib/byte-provider.js#_cancelInflight": "transient",
   "lib/byte-provider.js#_chunks": "vfs",
   "lib/byte-provider.js#_fetched": "vfs",
   "lib/byte-provider.js#_inflight": "vfs",
