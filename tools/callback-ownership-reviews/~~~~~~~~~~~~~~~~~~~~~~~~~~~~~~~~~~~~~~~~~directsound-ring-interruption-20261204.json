@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "a5b4540b68e2de4fe41ed6049e6fd5841e6fd86214a085633aa0ddc74f904fed",
+      "sha256": "a06a9c90138cae0b87f18a28fb68f889884c4e75de79da7a56982b03668b2e1e",
+      "reason": "DirectSound queued-ring interruption stale-PCM feature. Reviewed _ringDelayRefresh (queueDirectSoundPCM behavior), playRing and public voice_play_ring/voice_refresh_ring synchronous bridges: no guest invocation, async producer or callback added. On a nonrunning context refresh each acquired pending source is stopped and disconnected, pending is cleared and next is rebased to the frozen currentTime; the newest guest PCM snapshot is retained and wp=-1 requires the next running Unlock to schedule fresh output with ordinary slack. Queue spans have no onended callback. Stop exceptions cannot preserve an audible connection because disconnect is attempted independently. Repeated frozen refreshes see an empty pending list. Existing playRing onended closures compare v.currentSrc against their source, so stale retirement cannot clear a replacement, and an old voice object cannot modify a replacement numeric ID. Existing Stop/Close cancel snapshot/restart ownership; worklet module and node lifetime gates remain unchanged. Exact published snapshot+stream HEAD plus ONLY nine original ring lines passes unchanged ring18/reuse20 and six adjacent queue/seam/wrap/DSP/router/boundary suites. Exact baseline line119 stale[0.5] retained; controls not weakened. No foreign worklet cursor/decode/DS3D/MCI changes adopted, no general callback ownership claim; pending ownership and nonlocal API lock preserved. Run 20261204-ring-stale-pcm-complete-2315. Publication projection includes only the complete owned ring feature."
+    }
+  ]
+}
