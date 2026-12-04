@@ -285,6 +285,8 @@ var WarpReplay = (function () {
     }
 
     function onImport(id, inst, imp, args) {
+      // Include ICALL decoding and any preceding segment read in host time.
+      var ti0 = inRun === 1 ? now() : 0, wasIn = inRun;
       eventIndex++;
       var tag = nextTag();
       if (inSetup) fail('setting/flush export called import ' + imp.name + ' after SNAP; it cannot be replayed');
@@ -299,7 +301,6 @@ var WarpReplay = (function () {
       }
       counts.icalls++;
       if (opts.trail !== false) note('I' + inst + ' ' + imp.name + '(' + Array.prototype.join.call(args, ',') + ')');
-      var ti0 = inRun === 1 ? now() : 0, wasIn = inRun;
       if (wasIn === 1) inRun = 2; // nested: do not time a run() called from here
       var end = pump(true);
       if (wasIn === 1) { runImportMs += now() - ti0; inRun = 1; }
