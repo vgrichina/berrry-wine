@@ -64,3 +64,60 @@ and only this independently ready test and note are committed.
 Evidence is retained only in the ignored run directory, including logs, exact source
 diffs, owned new-file patches, module identities and finite-scope receipts.
 No Boat box was created; box ID/state/expiry/create/stop receipt are all null.
+
+## Distinct small icon repair (20261204-refill-1740-class-info-small-icon)
+
+The released 1536/1545 distinct-icon fixture was syntax-only because those
+runs stopped at the disk prerequisite. This run first executed that fixture:
+the first query failed with large icon 13369345 in hIconSm instead of the
+independently created small icon 13369346. Cleanup passed; the failure is
+retained and was not retried unchanged.
+
+RegisterClassExA (`09a-handlers2-runtime.wat`) and RegisterClassExW
+(`09a5c-handlers-wide.wat`) previously passed only the embedded 40-byte
+WNDCLASS to `class_table_register_encoded`. The 48-byte internal class record
+contains hash + atom + WNDCLASS, leaving no room for hIconSm.
+`class_table_register_icons` now publishes a separate per-slot small icon
+under the same class writer lock, before publishing the hash, for both new
+and replacement registrations. A 256-byte shared region holds 64 handles;
+unregister clears the slot. The existing encoded-registration wrapper keeps
+the legacy WNDCLASS large-icon fallback. `get_class_info_ex` reads the saved
+small icon for ordinary classes; system/common-control fallback stays zero.
+Keyboard synchronization and unrelated window-table changes are preserved.
+
+The next focused run passed the four queries for the first linear registration,
+then exposed shared registration's existing `g2w` assumption with
+`ESHAREDHEAP_LINEAR_ACCESS`. Cleanup passed and the failed scope closed.
+Both Ex registration handlers now gather the embedded 40-byte WNDCLASS with
+`guest_span_in` and release it after the locked copy. This covers the actual
+shared input already present in the adopted fixture, without changing its
+oracle or broadening its matrix.
+
+The dependent test retains four A/W × linear/shared registrations and sixteen
+A/W × linear/shared queries. It creates 32×32 and 16×16 icons, validates their
+independent bitmap dimensions and center metadata via GetIconInfo/GetObjectA,
+and checks them again after class removal. Returned bitmap copies are deleted
+and independently proven invalid; each private icon succeeds at destruction
+once and fails on a second destruction. Full output/input/stack guards,
+stdcall cleanup, nonvolatile registers, guest spans and resource cleanup
+remain checked. No drawing or real Windows reference claim is made.
+
+Final validation: mandatory `flock /tmp/wine-build.lock bash tools/build.sh`
+PASS; focused normal and compatibility modules each PASS, sixteen queries and
+104 x86 calls, with full guards/ABI/spans/resource cleanup. Existing
+`test-class-info-mapping.cjs` PASS (6,423 calls),
+`test-class-info-atom.cjs` PASS (8,552 calls, also rerun after the shared-input
+repair), and `test-get-class-info-ex-common-control.js` PASS.
+
+All 152 compiler input hashes matched the captured source. Normal module:
+`c3681452eff0f96bd64f122874a010ce0d848dbb03a400f4cbf8f2a8f087b415`;
+compatibility module:
+`b03f610d6cf99d3729d4d14fd0f339d0221590295bf6d411ecd3cab2ed800e5e`.
+Validation used the current mixed tree, including the pre-existing mapping-test
+and keyboard/window WIP; it does not establish isolated committed-HEAD results.
+Only the owned production hunks, dependent test and this note are published.
+Initial missing-region-mirror and stale-generated-map build failures are
+retained alongside both runtime failures. No failed assertion was classified
+as contention or retried unchanged. All finite process scopes closed without
+tracked leaks; disk monitoring remained above 6,000,000,000 bytes at samples.
+No Boat box was created (ID/state/expiry/create/stop receipt all null).

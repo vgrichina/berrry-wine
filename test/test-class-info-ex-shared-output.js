@@ -3,8 +3,7 @@
 // Emulator game UI compatibility: authored x86 calls public GetClassInfoExA/W.
 // Independent 32-bit WNDCLASSEX layout (48 bytes, including cbSize/hIconSm):
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-wndclassexa
-// One ordinary ANSI registration; equal supplied large/small icon metadata
-// deliberately bounds this test to output storage, not distinct-icon persistence.
+// Ordinary A/W registrations use independently created large/small icons.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -17,8 +16,8 @@ async function main() {
   const { exports: e, memory, hostCtx } = await bootRenderHarness({
     fonts: 'none', prebuiltModule: new WebAssembly.Module(wasm),
   });
-  const allocations = [], sharedAllocations = [], registrations = [], entries = {};
-  let dll = 0, kernel = 0, heap = 0, calls = 0, queries = 0;
+  const allocations = [], sharedAllocations = [], registrations = [], icons = [], bitmaps = new Set(), entries = {};
+  let dll = 0, gdi = 0, kernel = 0, heap = 0, calls = 0, queries = 0;
   const put = (p, b) => b.forEach((v, i) => e.guest_write8(p + i, v));
   const read = (p, n) => Buffer.from(Array.from({ length: n }, (_, i) => e.guest_read8(p + i)));
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
@@ -63,7 +62,7 @@ async function main() {
     const api = (name, ...args) => {
       if (!entries[name]) {
         entries[name] = call(e.guest_read32(iat('GetProcAddress')),
-          [/^Heap/.test(name) ? kernel : dll, text(name)]);
+          [/^Heap/.test(name) ? kernel : /^(GetObjectA|DeleteObject)$/.test(name) ? gdi : dll, text(name)]);
         assert(entries[name], name + ' public export');
       }
       return call(entries[name], args);
@@ -71,6 +70,7 @@ async function main() {
     try {
       kernel = call(e.guest_read32(iat('GetModuleHandleA')), [text('kernel32.dll')]); assert(kernel);
       dll = call(e.guest_read32(iat('LoadLibraryA')), [text('user32.dll')]); assert(dll);
+      gdi = call(e.guest_read32(iat('LoadLibraryA')), [text('gdi32.dll')]); assert(gdi);
       const instance = call(e.guest_read32(iat('GetModuleHandleA')), [0]); assert.equal(instance, 0x400000);
       heap = api('HeapCreate', 0x04000000, 4096, 0); assert(heap);
       const sharedAlloc = n => {
@@ -87,8 +87,45 @@ async function main() {
       const procBytes = Buffer.from('b878563412c21000', 'hex'), proc = alloc(procBytes.length);
       put(proc, procBytes); assert.deepEqual(read(proc, 8), procBytes);
       assert.equal(call(proc, [0, 0, 0, 0]), 0x12345678, 'authored stdcall wndproc referent executes');
-      const literalName = Buffer.from('5368617265644578496e666f5f343700', 'hex');
       const ownedInputs = [[proc, procBytes]];
+      function createIcon(size) {
+        const andBits = alloc(size * size / 8), xorBits = alloc(size * size * 4);
+        const mask = Buffer.alloc(size * size / 8), pixels = Buffer.alloc(size * size * 4, size);
+        put(andBits, mask); put(xorBits, pixels);
+        ownedInputs.push([andBits, mask], [xorBits, pixels]);
+        const icon = api('CreateIcon', instance, size, size, 1, 32, andBits, xorBits);
+        assert(icon, 'CreateIcon creates an owned valid ' + size + 'x' + size + ' icon');
+        icons.push(icon); return icon;
+      }
+      const largeIcon = createIcon(32), smallIcon = createIcon(16);
+      assert.notEqual(largeIcon, smallIcon, 'separate CreateIcon calls have distinct identities');
+      // Establish identity independently of class registration/query: each live
+      // icon owns bitmap copies with the dimensions authored above.
+      function inspectIcon(icon, size) {
+        const info = alloc(52), expected = Buffer.alloc(52, 0x7b);
+        put(info, expected);
+        assert.equal(api('GetIconInfo', icon, info + 16), 1);
+        const out = read(info + 16, 20);
+        const mask = out.readUInt32LE(12), color = out.readUInt32LE(16);
+        for (const h of [mask, color]) if (h) bitmaps.add(h);
+        assert.equal(out.readUInt32LE(0), 1, 'ICONINFO fIcon');
+        assert.equal(out.readUInt32LE(4), size / 2, 'icon center x');
+        assert.equal(out.readUInt32LE(8), size / 2, 'icon center y');
+        out.copy(expected, 16); assert.deepEqual(read(info, 52), expected, 'ICONINFO guards');
+        assert(mask && color); assert.notEqual(mask, color);
+        for (const h of [mask, color]) {
+          const object = alloc(56), guarded = Buffer.alloc(56, 0x61); put(object, guarded);
+          assert.equal(api('GetObjectA', h, 24, object + 16), 24);
+          const bitmap = read(object + 16, 24);
+          assert.equal(bitmap.readInt32LE(4), size, 'independent bitmap width');
+          assert.equal(bitmap.readInt32LE(8), size, 'independent bitmap height');
+          bitmap.copy(guarded, 16); assert.deepEqual(read(object, 56), guarded, 'BITMAP guards');
+          assert.equal(api('DeleteObject', h), 1); bitmaps.delete(h);
+          assert.equal(api('GetObjectA', h, 24, object + 16), 0, 'owned bitmap copy invalid after cleanup');
+          assert.deepEqual(read(object, 56), guarded, 'invalid object leaves output unchanged');
+        }
+      }
+      inspectIcon(largeIcon, 32); inspectIcon(smallIcon, 16);
       function query(suffix, key, record, target, label, offset = 32) {
         const inactive = target === linear ? shared : linear;
         const expected = Buffer.from(Array.from({ length: 112 }, (_, i) => 1 + ((i * 17 + queries * 29) % 255)));
@@ -105,7 +142,8 @@ async function main() {
           assert.equal(outName, record.name, 'class pointer names the supplied, owned registration string');
           assert.deepEqual(read(outName, record.nameBytes.length), record.nameBytes, 'literal registration encoding and NUL');
           assert.equal(out.readUInt32LE(0), 48, 'WNDCLASSEX cbSize at +0');
-          assert.equal(out.readUInt32LE(44), 0x11223344, 'literal hIconSm at +44');
+          assert.equal(out.readUInt32LE(24), largeIcon, 'created large icon identity at +24');
+          assert.equal(out.readUInt32LE(44), smallIcon, 'distinct created small icon identity at +44');
           assert.deepEqual(out, record.literal, 'literal 48-byte WNDCLASSEX, validated referents and supplied handles');
           record.literal.copy(expected, offset);
           const identity = record.identity;
@@ -118,39 +156,47 @@ async function main() {
         for (const [p, b] of ownedInputs) assert.deepEqual(read(p, b.length), b, 'owned input/referent unchanged');
         queries++; console.log(JSON.stringify({ suffix, label, offset, fullAllocationGuards: true }));
       }
-      {
-        const registration = 'A', spelling = 'SharedExInfo_47';
+      for (const registration of ['A', 'W']) for (const storage of ['linear', 'shared']) {
+        const spelling = 'DistinctEx_' + registration + '_' + storage;
         const names = { A: text(spelling), W: text(spelling, true) };
-        const name = names.A, nameBytes = literalName;
-        assert.deepEqual(read(name, nameBytes.length), literalName, 'independent literal ANSI name');
-        ownedInputs.push([names.A, literalName], [names.W, Buffer.from(spelling + '\0', 'utf16le')]);
+        const name = names[registration], nameBytes = Buffer.from(spelling + '\0', registration === 'W' ? 'utf16le' : 'latin1');
+        ownedInputs.push([names.A, Buffer.from(spelling + '\0', 'latin1')], [names.W, Buffer.from(spelling + '\0', 'utf16le')]);
         // cbSize=48, style=0x23, cbClsExtra=24, cbWndExtra=48,
-        // instance=authored PE, icon=0x11223344, cursor=0x55667788,
-        // brush=0x99aabbcc, menu resource=71, small icon=0x11223344.
-        // Handles are supplied metadata tokens; this fixture creates no window
-        // and makes no resource-validity or painting claim.
+        // instance=authored PE, distinct icons from ordinary CreateIcon calls;
+        // remaining cursor/brush values are opaque metadata; no painting claim.
         const literal = Buffer.from('3000000023000000000000001800000030000000000040004433221188776655ccbbaa99470000000000000044332211', 'hex');
         assert.equal(literal.length, 48);
         literal.writeUInt32LE(proc, 8); literal.writeUInt32LE(name, 40);
-        const wc = alloc(48); put(wc, literal); ownedInputs.push([wc, literal]);
+        literal.writeUInt32LE(largeIcon, 24); literal.writeUInt32LE(smallIcon, 44);
+        const wcBase = storage === 'shared' ? sharedAlloc(112) : alloc(112), wc = wcBase + 32;
+        const registrationBytes = Buffer.alloc(112, 0x93); literal.copy(registrationBytes, 32);
+        put(wcBase, registrationBytes); ownedInputs.push([wcBase, registrationBytes]);
         const record = { name, nameBytes, literal, registration };
-        const atom = api('RegisterClassExA', wc);
+        const atom = api('RegisterClassEx' + registration, wc);
         assert(atom >= 0xc000 && atom <= 0xffff, 'public ordinary class registration');
         registrations.push(record);
         for (const suffix of ['A', 'W']) {
           query(suffix, names[suffix], record, linear, suffix + '/linear');
           query(suffix, names[suffix], record, shared, suffix + '/shared');
         }
-        assert.equal(api('UnregisterClassA', name, instance), 1);
+        assert.equal(api('UnregisterClass' + registration, name, instance), 1);
         registrations.pop();
+        assert.equal(api('GetClassInfoEx' + registration, instance, name, linear + 32), 0, 'unregistered class is absent');
       }
-      assert.equal(queries, 4);
+      assert.equal(queries, 16);
+      inspectIcon(largeIcon, 32); inspectIcon(smallIcon, 16);
     } finally {
       const errors = [], clean = f => { try { f(); } catch (error) { errors.push(error); } };
       for (const record of registrations.reverse()) clean(() =>
         assert.equal(api('UnregisterClass' + record.registration, record.name, 0x400000), 1));
+      for (const h of bitmaps) clean(() => assert.equal(api('DeleteObject', h), 1));
+      for (const icon of icons.reverse()) clean(() => {
+        assert.equal(api('DestroyIcon', icon), 1);
+        assert.equal(api('DestroyIcon', icon), 0, 'private icon invalid after cleanup');
+      });
       for (const p of sharedAllocations.reverse()) clean(() => assert.equal(api('HeapFree', heap, 0, p), 1));
       if (heap) clean(() => assert.equal(api('HeapDestroy', heap), 1));
+      if (gdi) clean(() => assert.equal(call(e.guest_read32(iat('FreeLibrary')), [gdi]), 1));
       if (dll) clean(() => assert.equal(call(e.guest_read32(iat('FreeLibrary')), [dll]), 1));
       for (const p of allocations.reverse()) clean(() => e.guest_free(p));
       assert.deepEqual(errors, [], 'all cleanup operations succeeded');

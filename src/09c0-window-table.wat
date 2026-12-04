@@ -1678,6 +1678,19 @@
 
   (func $class_table_register_encoded (param $name_wa i32) (param $wndclass_wa i32)
                                      (param $wide i32) (result i32)
+    ;; Legacy WNDCLASS callers retain the existing large-icon fallback.
+    (call $class_table_register_icons (local.get $name_wa) (local.get $wndclass_wa)
+      (local.get $wide)
+      (if (result i32) (local.get $wndclass_wa)
+        (then (i32.load offset=20 (local.get $wndclass_wa)))
+        (else (i32.const 0)))))
+
+  (func $class_small_icon (param $slot i32) (result i32)
+    (i32.load (i32.add (region.addr $CLASS_SMALL_ICON 0)
+      (i32.shl (local.get $slot) (i32.const 2)))))
+
+  (func $class_table_register_icons (param $name_wa i32) (param $wndclass_wa i32)
+                                   (param $wide i32) (param $small_icon i32) (result i32)
     (local $hash i32) (local $i i32) (local $ptr i32) (local $empty i32) (local $atom i32)
     (local.set $hash (call $class_name_hash (local.get $name_wa)))
     (local.set $empty (i32.const -1))
@@ -1696,6 +1709,8 @@
               (local.get $wndclass_wa) (i32.const 40)))
             (else (call $zero_memory (i32.add (local.get $ptr) (i32.const 8)) (i32.const 40))))
           (i32.store8 (i32.add (region.addr $CLASS_NAME_WIDE 0) (local.get $i)) (local.get $wide))
+          (i32.store (i32.add (region.addr $CLASS_SMALL_ICON 0)
+            (i32.shl (local.get $i) (i32.const 2))) (local.get $small_icon))
           (i32.atomic.store (local.get $ptr) (local.get $hash))
           (call $lock_wnd_release)
           (return (local.get $atom))))
@@ -1718,6 +1733,8 @@
             (local.get $wndclass_wa) (i32.const 40)))
           (else (call $zero_memory (i32.add (local.get $ptr) (i32.const 8)) (i32.const 40))))
         (i32.store8 (i32.add (region.addr $CLASS_NAME_WIDE 0) (local.get $empty)) (local.get $wide))
+        (i32.store (i32.add (region.addr $CLASS_SMALL_ICON 0)
+          (i32.shl (local.get $empty) (i32.const 2))) (local.get $small_icon))
         ;; name_hash is the publication word and is written last.
         (i32.atomic.store (local.get $ptr) (local.get $hash))
         (call $lock_wnd_release)
@@ -1906,6 +1923,8 @@
       (br $window_scan)))
     (i32.atomic.store (local.get $ptr) (i32.const 0))
     (call $zero_memory (i32.add (local.get $ptr) (i32.const 4)) (i32.const 44))
+    (i32.store (i32.add (region.addr $CLASS_SMALL_ICON 0)
+      (i32.shl (local.get $slot) (i32.const 2))) (i32.const 0))
     (call $zero_memory
       (i32.add (global.get $CLASS_EXTRA_TABLE)
         (i32.mul (local.get $slot) (global.get $CLASS_EXTRA_STRIDE)))

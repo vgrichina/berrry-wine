@@ -1229,4 +1229,8 @@
   (region.declare $HELP_STATE (size 48) (align 16)
     (owner "09c-help.wat:$help_set_scroll_y"))
 
+  ;; WNDCLASSEX.hIconSm, one i32 per class; preserve the 48-byte class ABI.
+  (region.declare $CLASS_SMALL_ICON (size 256) (align 16)
+    (owner "09c0-window-table.wat:$class_small_icon"))
+
 

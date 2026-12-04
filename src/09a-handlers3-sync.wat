@@ -796,9 +796,11 @@
               (i32.add (local.get $out_guest) (i32.const 4)) (local.get $hinstance)))
           (then (return (i32.const 0))))))
     (call $gs32 (local.get $out_guest) (i32.const 48))
-    ;; WNDCLASSEX.hIcon is at +24 after the four-byte cbSize prefix.
+    ;; Ordinary Ex registrations retain their independently supplied small icon.
     (call $gs32 (i32.add (local.get $out_guest) (i32.const 44))
-      (call $gl32 (i32.add (local.get $out_guest) (i32.const 24))))
+      (if (result i32) (i32.ge_s (local.get $slot) (i32.const 0))
+        (then (call $class_small_icon (local.get $slot)))
+        (else (i32.const 0))))
     (i32.const 1))
 
   (func $handle_GetClassInfoExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)

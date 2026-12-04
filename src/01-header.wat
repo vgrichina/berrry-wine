@@ -1900,6 +1900,8 @@
   (global $CLASS_EXTRA_TABLE i32 (region.addr $CLASS_EXTRA_TABLE 0))
   (global $CLASS_NAME_WIDE i32 (region.addr $CLASS_NAME_WIDE 0))
   (global $CLASS_NAME_WIDE_SIZE i32 (region.size $CLASS_NAME_WIDE))
+  (global $CLASS_SMALL_ICON i32 (region.addr $CLASS_SMALL_ICON 0))
+  (global $CLASS_SMALL_ICON_SIZE i32 (region.size $CLASS_SMALL_ICON))
   (global $WND_LOOKUP_RETIRED i32 (region.addr $WND_LOOKUP_RETIRED 0))
   (global $WND_LOOKUP_RETIRED_SIZE i32 (region.size $WND_LOOKUP_RETIRED))
   (global $WND_LOOKUP_GENERATIONS i32 (region.addr $WND_LOOKUP_GENERATIONS 0))
