@@ -56,3 +56,49 @@ This independently useful note is published separately. This fixture does
 not establish non-ASCII, other flags/locales, shared sources, in-place
 mapping, page boundaries, invalid arguments or short-buffer behavior.
 No browser/game route, Wine reference, benchmark box or deployment was used.
+
+## Shared source and combined repair, 17:40 follow-up
+
+Run `20261204-refill-1740-lcmap-input` adopts the released source repair and
+`test/test-lcmap-shared-input.js` from run
+`20261204-refill-1648-lcmap-shared-input`, together with the original
+destination repair and unchanged output fixture above. No second matrix was
+added. The source fixture independently varies linear/shared source and
+destination for A/W and capacities 0 (NULL destination query), 6 and 10:
+24 cases, 51 public compiled-x86 calls including setup and cleanup. Its literal
+LCID `0x0409`, uppercase flag, `aZ7_q\0` input and `AZ7_Q\0` output are
+unchanged. Each successful query returns six characters; writes consume six
+ANSI bytes or twelve UTF-16 bytes. Complete source, active/inactive output,
+decoy and stack guards, nonvolatile registers, stdcall cleanup and guest span
+closure are asserted, followed by shared heap, DLL and guest allocation cleanup.
+
+The retained 16:48 baseline failed with `ESHAREDHEAP_LINEAR_ACCESS` on the
+first shared-source size query after six linear-source cases passed. Its
+cleanup succeeded; that failure remains historical evidence, not a fresh
+passing run. The adopted core uses `gl8`/`gl16` for explicit-count shared
+sources and `gs8`/`gs16` for shared destinations, preserving ordinary linear
+loads/stores and the existing case/count behavior. Shared `cchSrc=-1`,
+non-ASCII folding, other locales/flags, invalid pointers and overlapping
+buffers are outside this fixture's coverage.
+
+The first mandatory locked build in this follow-up failed before compilation
+because a concurrent small-icon region declaration lacked its global mirror.
+That failed scope closed without tracked leaks. The small-icon owner added
+the mirror before the fresh build; no LCMap or unrelated production code was
+changed to work around that failure. Both adopted fixtures also pass with an
+in-memory compilation of Git `088de5d9e` plus only `lcmap_string_core` from
+this repair (host JavaScript remains the shared checkout). No source/module
+copies, browser/game routes, Wine references or benchmark boxes are used.
+
+After the owner regenerated the region map, the fresh mandatory locked build
+passed (wall-time warning only). All 152 compiler input hashes matched the
+checkout at build verification. The built normal and compatibility modules
+each pass the 24-case/51-call source fixture; the unchanged output fixture
+passes its four cases/26 calls on the normal module. The existing
+`test-lcmapstring-wat`, `test-codepage-dbcs` (12 checks), `test-codepage-big5`
+(82 checks), `test-codepage-big5-gdi` and `test-file-api-codepage` suites pass
+in separate finite supervised scopes. The build and tests run in the mixed
+shared checkout; the separate Git-plus-core runs above establish WAT source
+isolation, with mixed host JavaScript explicitly retained. Publication stages
+only the LCMap function hunk, both adopted fixtures and this note, preserving
+the neighboring Locale, StringType and volume-label work.

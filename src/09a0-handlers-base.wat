@@ -6557,10 +6557,16 @@
                            (param $dst_guest i32) (param $dst_count i32)
                            (param $wide i32) (param $map_flags i32) (result i32)
     (local $src i32) (local $dst i32) (local $count i32)
-    (local $i i32) (local $ch i32) (local $step i32)
+    (local $i i32) (local $ch i32) (local $step i32) (local $shared_dst i32)
+    (local $shared_src i32)
     (if (i32.or (i32.eqz (local.get $src_guest)) (i32.eqz (local.get $count_in)))
       (then (return (i32.const 0))))
-    (local.set $src (call $g2w (local.get $src_guest)))
+    ;; Explicit-count shared input has authority-owned bytes as well.
+    (local.set $shared_src (i32.and
+      (call $shared_heap_address (local.get $src_guest))
+      (i32.ne (local.get $count_in) (i32.const -1))))
+    (if (i32.eqz (local.get $shared_src))
+      (then (local.set $src (call $g2w (local.get $src_guest)))))
     (local.set $count (local.get $count_in))
     (if (i32.eq (local.get $count) (i32.const -1))
       (then
@@ -6573,13 +6579,22 @@
       (then
         (global.set $last_error (i32.const 122)) ;; ERROR_INSUFFICIENT_BUFFER
         (return (i32.const 0))))
-    (local.set $dst (call $g2w (local.get $dst_guest)))
+    ;; Shared heaps have authority-owned bytes, not a linear backing pointer.
+    (local.set $shared_dst (call $shared_heap_address (local.get $dst_guest)))
+    (if (i32.eqz (local.get $shared_dst))
+      (then (local.set $dst (call $g2w (local.get $dst_guest)))))
     (local.set $step (select (i32.const 2) (i32.const 1) (local.get $wide)))
     (block $done (loop $map
       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
-      (local.set $ch (call $load_char
-        (i32.add (local.get $src) (i32.mul (local.get $i) (local.get $step)))
-        (local.get $wide)))
+      (if (local.get $shared_src)
+        (then
+          (local.set $ch (if (result i32) (local.get $wide)
+            (then (call $gl16
+              (i32.add (local.get $src_guest) (i32.mul (local.get $i) (local.get $step)))))
+            (else (call $gl8 (i32.add (local.get $src_guest) (local.get $i)))))))
+        (else (local.set $ch (call $load_char
+          (i32.add (local.get $src) (i32.mul (local.get $i) (local.get $step)))
+          (local.get $wide)))))
       (if (i32.ne (i32.and (local.get $map_flags) (i32.const 0x100)) (i32.const 0)) ;; LCMAP_LOWERCASE
         (then
           (if (i32.and (i32.ge_u (local.get $ch) (i32.const 65))
@@ -6591,13 +6606,21 @@
               (if (i32.and (i32.ge_u (local.get $ch) (i32.const 97))
                            (i32.le_u (local.get $ch) (i32.const 122)))
                 (then (local.set $ch (i32.sub (local.get $ch) (i32.const 32)))))))))
-      (if (local.get $wide)
+      (if (local.get $shared_dst)
+        (then
+          (if (local.get $wide)
+            (then (call $gs16
+              (i32.add (local.get $dst_guest) (i32.mul (local.get $i) (local.get $step)))
+              (local.get $ch)))
+            (else (call $gs8
+              (i32.add (local.get $dst_guest) (local.get $i)) (local.get $ch)))))
+        (else (if (local.get $wide)
         (then (i32.store16
           (i32.add (local.get $dst) (i32.mul (local.get $i) (local.get $step)))
           (local.get $ch)))
         (else (i32.store8
           (i32.add (local.get $dst) (local.get $i))
-          (local.get $ch))))
+          (local.get $ch))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $map)))
     (local.get $count))
