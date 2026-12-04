@@ -49,3 +49,24 @@ JavaScript syntax checks passed. The isolated repair patch reverse-checks cleanl
 Final results and artifact identities are recorded in the run's
 `result.json`, written after logs and patches. No game media, browser route,
 benchmark box or deployment is involved.
+
+## Repair completion (17:40 refill)
+
+Run `20261204-refill-1740-scroll-range-output` adopts the released two-store
+repair and the existing fixture without changing its bytes or expanding its
+matrix. The intervening 15:36 attempt stopped below the 6,000,000,000-byte disk
+floor before runtime or build; it was not a completed equivalent repair.
+
+The mandatory locked build passed. Its canonical module passed all 16 queries /
+58 public compiled-x86 calls, including allocation guards, ABI, span closure
+and complete resource cleanup. The original `test/test-win16-scroll-control.js`
+also passed. These are current mixed-working-tree results, not an isolated
+HEAD-only build: unrelated GetScrollInfo, AdjustWindowRect and other changes
+remain outside this task. The commit contains only the GetScrollRange output
+hunk, its unchanged dependent fixture and this note. Historical baseline
+failures and concurrent build failures above remain failures of those runs.
+
+The new run retains exact Git identities, relevant binary diffs, the isolated
+repair and fixture patches, module hash and finite supervisor receipts. No
+source/module/media copies or benchmark boxes were created. `result.json` is
+written last after publication and resource closure.

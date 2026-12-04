@@ -1099,9 +1099,9 @@ GetTopWindow(hWnd) — 1 arg stdcall
         (local.set $wmin (i32.load offset=4 (local.get $base)))
         (local.set $wmax (i32.load offset=8 (local.get $base)))))
     (if (local.get $arg2)
-      (then (i32.store (call $g2w (local.get $arg2)) (local.get $wmin))))
+      (then (call $gs32 (local.get $arg2) (local.get $wmin))))
     (if (local.get $arg3)
-      (then (i32.store (call $g2w (local.get $arg3)) (local.get $wmax))))
+      (then (call $gs32 (local.get $arg3) (local.get $wmax))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
 
