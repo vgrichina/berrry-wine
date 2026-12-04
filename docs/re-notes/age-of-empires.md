@@ -4,6 +4,15 @@
 (1,607,680 bytes, `imageBase` 0x400000). All VAs below are **original** VAs —
 what `tools/disasm_fn.js` prints for the file on disk.
 
+## Current Granary construction order (2026-12-04)
+
+One fresh current registered Homelands run verified Granary tooltip **120 wood**,
+ordinary placement **250 → 130 wood**, a foundation and the **Builder** panel.
+The bounded controller repair passed offline tests and a fresh locked build;
+the 450-batch briefing advance completed with 29 small ACKs in 49.498 seconds.
+A later fixed-budget observation expired while advancing; completion and HP
+remain unknown. See [the full result and checkpoint recovery](aoe1-bounded-granary-20261204.md).
+
 ## Tool Age offering and ordinary prerequisite construction (2026-12-01)
 
 One fresh registered Homelands run,
