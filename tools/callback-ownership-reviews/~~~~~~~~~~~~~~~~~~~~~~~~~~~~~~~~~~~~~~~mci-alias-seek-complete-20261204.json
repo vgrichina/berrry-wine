@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "8a6eace445f9d91e9c3a4280f93654929868b39164cb39165fc8c1b7acabaffc",
+      "sha256": "df539d282c0fa03500271f97cfbd6ae9cc704967b00fe978d67110ec39787e36",
+      "reason": "MCI alias and seek complete feature: reviewed exact HEAD plus the MCI_SEEK waveaudio MCI_TO arm, stored playPositionMs default start and synchronous case-insensitive alias resolution. String OPEN retains the supplied alias spelling; command lookup matches the existing mciGetDeviceID namespace before numeric fallback; CLOSE retires all aliases for that device through existing MCI_CLOSE. No new async producer. SEEK clears playPending, aborts the pending notification once via _cdNotify, retires timer/source via _waveStop(dev,false), stores a media-length-clamped stopped position and start position. Existing _waveStopSource clears timer and source identity, nulls onended before stop/disconnect; existing callback checks current source/state. Default PLAY uses the stored stopped or paused position, preserving explicit positions, clamping and rewind-at-end behavior. MIDI timer identity/state guard stays intact. Original stop-seek47/20, alias16/2 and unchanged mixed-case/range/paused/WebAudio host controls pass the exact complete projection. No guest invocation ownership, callbacks, pending ownership, nonlocal APIs or foreign snapshot/stream/MIDI/range code is adopted or changed. Run 20261204-next-2309-mci-complete-alias-seek. Publication projection excludes all foreign audio hunks. General callback ownership remains pending."
+    }
+  ]
+}
