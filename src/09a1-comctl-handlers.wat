@@ -1260,30 +1260,30 @@
   ;; ICONINFO: fIcon(4), xHotspot(4), yHotspot(4), hbmMask(4), hbmColor(4)
   (func $handle_GetIconInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ptr i32) (local $rec i32)
-    (local.set $ptr (call $g2w (local.get $arg1)))
+    (local.set $ptr (local.get $arg1))
     ;; A built icon or cursor knows its own ICONINFO. Win32 hands back copies
     ;; of the bitmaps and makes the caller delete them, so cloning here is the
     ;; contract, not caution: returning ours would let the app free them.
     (local.set $rec (call $cursor_record (local.get $arg0)))
     (if (local.get $rec)
       (then
-        (i32.store (local.get $ptr) (i32.load (local.get $rec)))
-        (i32.store offset=4 (local.get $ptr) (i32.load offset=4 (local.get $rec)))
-        (i32.store offset=8 (local.get $ptr) (i32.load offset=8 (local.get $rec)))
-        (i32.store offset=12 (local.get $ptr)
+        (call $gs32 (local.get $ptr) (i32.load (local.get $rec)))
+        (call $gs32 (i32.add (local.get $ptr) (i32.const 4)) (i32.load offset=4 (local.get $rec)))
+        (call $gs32 (i32.add (local.get $ptr) (i32.const 8)) (i32.load offset=8 (local.get $rec)))
+        (call $gs32 (i32.add (local.get $ptr) (i32.const 12))
           (call $gdi_bitmap_clone_owned (i32.load offset=12 (local.get $rec))))
-        (i32.store offset=16 (local.get $ptr)
+        (call $gs32 (i32.add (local.get $ptr) (i32.const 16))
           (if (result i32) (i32.load offset=16 (local.get $rec))
             (then (call $gdi_bitmap_clone_owned (i32.load offset=16 (local.get $rec))))
             (else (i32.const 0))))
         (i32.store offset=0 (global.get $reg_base) (i32.const 1))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
-    (i32.store (local.get $ptr) (i32.const 1))           ;; fIcon = TRUE (it's an icon)
-    (i32.store offset=4 (local.get $ptr) (i32.const 0))  ;; xHotspot
-    (i32.store offset=8 (local.get $ptr) (i32.const 0))  ;; yHotspot
-    (i32.store offset=12 (local.get $ptr) (i32.const 0)) ;; hbmMask = NULL
-    (i32.store offset=16 (local.get $ptr) (i32.const 0)) ;; hbmColor = NULL
+    (call $gs32 (local.get $ptr) (i32.const 1))           ;; fIcon = TRUE (it's an icon)
+    (call $gs32 (i32.add (local.get $ptr) (i32.const 4)) (i32.const 0))  ;; xHotspot
+    (call $gs32 (i32.add (local.get $ptr) (i32.const 8)) (i32.const 0))  ;; yHotspot
+    (call $gs32 (i32.add (local.get $ptr) (i32.const 12)) (i32.const 0)) ;; hbmMask = NULL
+    (call $gs32 (i32.add (local.get $ptr) (i32.const 16)) (i32.const 0)) ;; hbmColor = NULL
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))  ;; success
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
