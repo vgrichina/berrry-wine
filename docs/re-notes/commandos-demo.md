@@ -59,3 +59,5 @@ Measured 2026-10-06: `--trace-host=voice_play_ring` shows the music voice
 refreshed 75,849 times by batch 760K; a dump of its ring at 750K has peak
 1.0 and 91% non-silent samples. Real browser output, FPS and the browser
 route are not yet checked.
+
+2026-12-04: [Snow hiding and restored emergence](commandos-mission-interaction-20261204.md) advances the ordinary walking route to a contextual stealth interaction, with current hidden/emerged checkpoints. The new representative recording was stopped by the 6 GB disk guard before END; its nested entry is preparation only. The existing strict walking capsule and active collector recipe remain unchanged.
