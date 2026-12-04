@@ -875,8 +875,11 @@
     (local.set $i (i32.const 0))
     (block $output_valid (loop $validate_output
       (br_if $output_valid (i32.ge_u (local.get $i) (local.get $required)))
-      (if (i32.eqz (call $guest_addr_mapped
-            (i32.add (local.get $buffer) (local.get $i))))
+      ;; Shared bytes have no linear mapping. The gathered span reads them
+      ;; through the heap authority before any output is written back.
+      (if (i32.eqz (i32.or
+            (call $shared_heap_address (i32.add (local.get $buffer) (local.get $i)))
+            (call $guest_addr_mapped (i32.add (local.get $buffer) (local.get $i)))))
         (then (return (i32.const 0))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $validate_output)))

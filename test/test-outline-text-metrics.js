@@ -65,7 +65,8 @@ const RegionMap = require('../lib/region-map.generated.js');
   const bitmap = wat.test_call_CreateDIBSection(0, bmi, 0, bitsOut, 0, 0) >>> 0;
   const hdc = wat.test_call_CreateCompatibleDC(0) >>> 0;
   assert(bitmap && hdc, 'memory DC creation failed');
-  assert.notStrictEqual(wat.test_call_SelectObject(hdc, bitmap) | 0, -1);
+  const oldBitmap = wat.test_call_SelectObject(hdc, bitmap) >>> 0;
+  assert(oldBitmap && oldBitmap !== 0xffffffff, 'previous bitmap is restorable');
 
   assert.strictEqual(wat.test_outline_metrics_a(hdc, 0, 0), 0,
     'a stock bitmap font has no outline metrics');
@@ -82,7 +83,8 @@ const RegionMap = require('../lib/region-map.generated.js');
   }
   const font = wat.test_call_CreateFontW(-24, 0, 0, 0, 400, 0, 0, 0, 0, 0, 0, 0, 0, face) >>> 0;
   assert(font, 'CreateFontW Arial failed');
-  assert.notStrictEqual(wat.test_call_SelectObject(hdc, font) | 0, -1);
+  const oldFont = wat.test_call_SelectObject(hdc, font) >>> 0;
+  assert(oldFont && oldFont !== 0xffffffff, 'previous font is restorable');
 
   const requiredA = wat.test_outline_metrics_a(hdc, 0, 0) >>> 0;
   const requiredW = wat.test_outline_metrics_w(hdc, 0xffffffff, 0) >>> 0;
@@ -152,7 +154,13 @@ const RegionMap = require('../lib/region-map.generated.js');
   assert.strictEqual(wat.get_esp() >>> 0, 0x074ff010,
     'W successful fill uses exact stdcall cleanup');
 
+  assert.strictEqual(wat.test_call_DeleteObject(font), 0,
+    'a selected font cannot be deleted');
+  assert.strictEqual(wat.test_call_DeleteObject(bitmap), 0,
+    'a selected bitmap cannot be deleted');
+  assert.strictEqual(wat.test_call_SelectObject(hdc, oldFont) >>> 0, font);
   assert.strictEqual(wat.test_call_DeleteObject(font), 1);
+  assert.strictEqual(wat.test_call_SelectObject(hdc, oldBitmap) >>> 0, bitmap);
   assert.strictEqual(wat.test_call_DeleteObject(bitmap), 1);
   assert.strictEqual(wat.test_call_DeleteDC(hdc), 1);
   console.log('PASS  GetOutlineTextMetricsA/W Win98 sizing, packing, metrics, names, canaries, failures, and ABI');
