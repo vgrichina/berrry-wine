@@ -416,3 +416,12 @@ Before: `scratch/runs/20261114-thief2-sparkle-gpu3/` (20 dots); state probe:
 330,238@800, 392,444@1400, 530,456@3400 and @3700 with --batch-size=100000;
 gameplay is on screen by ~3800. The software rasterizer additionally leaves a
 few single coloured pixels near the far window (not present on WebGL).
+
+## 2026-12-04: current native torch extinction and saved recovery
+
+[Current interaction and capsule blocker](thief2-objective-progress-20261204.md):
+ordinary water-arrow release consumed 10→9 and visibly extinguished the rooftop
+torch; authentic guest quicksave and current S6154 retained, with successful
+three-instance/19-part restore admission. The disk reserve stopped calibration;
+its truncated WARP is excluded, and no strict ~10-second capsule or replay hash
+is claimed. Frozen collector entries are unchanged.
