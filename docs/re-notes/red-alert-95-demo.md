@@ -208,3 +208,10 @@ Evidence:
 - `--uop-opt=0x4` (R3 alone) vs 0 to batch 3300: per-batch registers, Stats,
   end frame and the guest-state hash (GHASH) at 3000 and 3300 are identical.
   Only the full-memory hash differs (uop arena contents).
+
+## Current mission progress (2026-12-04)
+
+[Squad advance and powered base](red-alert-mission-progress-20261204.md)
+records the current-module ordinary Allied opening, player MCV deployment,
+completed Power Plant, restored progress checkpoint, and the precise disk-guard
+blocker that excluded the attempted representative WARP capsule.
