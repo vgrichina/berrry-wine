@@ -1,0 +1,173 @@
+'use strict';
+// Production writer, authored bytes, real filesystem; no snapshot session or guest.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { execFileSync } = require('node:child_process');
+const formatPath = require.resolve('../lib/snapshot/format');
+const { writeSnapshot } = require(formatPath);
+const root = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-writer-owner-'));
+const chunks = [{ tag: 'DATA', id: 'small', data: Buffer.from('authored snapshot bytes') }];
+const prior = Buffer.from('previous final snapshot');
+const foreign = Buffer.from('unrelated temporary file');
+const failures = [];
+let checks = 0;
+const hash = b => crypto.createHash('sha256').update(b).digest();
+// Independently author the expected raw v1 container, without calling the reader.
+const header = Buffer.alloc(21);
+header.write('WSNP'); header.writeUInt32LE(1, 4); header.write('DATA', 8);
+header.writeUInt32LE(5, 12); header.write('small', 16);
+// codec/padding begin at 21; lengths begin at 25 (20 bytes total).
+const lengths = Buffer.alloc(20);
+lengths.writeUInt32LE(chunks[0].data.length, 4);
+lengths.writeUInt32LE(chunks[0].data.length, 12);
+const digest = hash(chunks[0].data);
+const expected = Buffer.concat([header, lengths, digest,
+  chunks[0].data, Buffer.from('WEND'), hash(digest)]);
+function patched(method, replacement, fn) {
+  const original = fs[method];
+  fs[method] = (...args) => replacement(original, ...args);
+  try { return fn(); } finally { fs[method] = original; }
+}
+function check(name, fn) {
+  const dir = fs.mkdtempSync(path.join(root, 'case-'));
+  const file = path.join(dir, 'save.wasnap');
+  fs.writeFileSync(file, prior);
+  fs.writeFileSync(file + '.tmp', foreign);
+  try { fn(file, dir); checks++; console.log('PASS ' + name); }
+  catch (error) { failures.push(name + ': ' + error.message); console.log('FAIL ' + name + ': ' + error.message); }
+}
+function untouched(file, dir) {
+  assert.deepEqual(fs.readFileSync(file), prior, 'previous final preserved');
+  assert.deepEqual(fs.readFileSync(file + '.tmp'), foreign, 'foreign .tmp preserved');
+  assert.deepEqual(fs.readdirSync(dir).sort(), ['save.wasnap', 'save.wasnap.tmp'], 'owned staging retired');
+}
+try {
+  check('successful publication preserves foreign .tmp and exact format bytes', (file, dir) => {
+    writeSnapshot(file, chunks);
+    assert.deepEqual(fs.readFileSync(file), expected);
+    assert.deepEqual(fs.readFileSync(file + '.tmp'), foreign);
+    assert.equal(fs.readdirSync(dir).length, 2);
+  });
+  check('partial write failure preserves exact error and retires staging', (file, dir) => {
+    const error = Object.assign(new Error('finite partial write failure'), { code: 'ENOSPC' });
+    let fd;
+    patched('writeFileSync', (original, target, bytes, ...rest) => {
+      fd = target;
+      original(target, bytes.subarray(0, 7), ...rest);
+      throw error;
+    }, () => assert.throws(() => writeSnapshot(file, chunks), e => e === error));
+    untouched(file, dir);
+    assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' }, 'owned descriptor closed');
+  });
+  for (const method of ['writeFileSync', 'renameSync']) {
+    check(method + ' failure without foreign .tmp leaves no owned staging', (file, dir) => {
+      fs.unlinkSync(file + '.tmp');
+      const error = new Error('finite ' + method + ' failure');
+      patched(method, (original, ...args) => {
+        if (method === 'writeFileSync') original(args[0], args[1].subarray(0, 7));
+        throw error;
+      }, () => assert.throws(() => writeSnapshot(file, chunks), e => e === error));
+      assert.deepEqual(fs.readFileSync(file), prior);
+      assert.deepEqual(fs.readdirSync(dir), ['save.wasnap']);
+    });
+  }
+  check('rename failure preserves exact error and retires staging', (file, dir) => {
+    const error = Object.assign(new Error('finite rename failure'), { code: 'EIO' });
+    patched('renameSync', () => { throw error; }, () =>
+      assert.throws(() => writeSnapshot(file, chunks), e => e === error));
+    untouched(file, dir);
+  });
+  check('real rename refusal against directory retires staging', (file, dir) => {
+    const destination = path.join(dir, 'directory');
+    fs.mkdirSync(destination);
+    fs.writeFileSync(path.join(destination, 'sentinel'), prior);
+    assert.throws(() => writeSnapshot(destination, chunks), e => ['EISDIR', 'ENOTDIR', 'EEXIST', 'EPERM'].includes(e.code));
+    assert.deepEqual(fs.readFileSync(path.join(destination, 'sentinel')), prior);
+    assert.deepEqual(fs.readdirSync(dir).sort(), ['directory', 'save.wasnap', 'save.wasnap.tmp']);
+  });
+  check('real missing-parent open refusal creates nothing', (file, dir) => {
+    assert.throws(() => writeSnapshot(path.join(dir, 'missing', 'save'), chunks), { code: 'ENOENT' });
+    untouched(file, dir);
+  });
+  check('foreign .tmp symlink target remains untouched', (file, dir) => {
+    fs.unlinkSync(file + '.tmp');
+    const target = path.join(dir, 'foreign');
+    fs.writeFileSync(target, foreign);
+    fs.symlinkSync(target, file + '.tmp');
+    writeSnapshot(file, chunks);
+    assert.deepEqual(fs.readFileSync(target), foreign);
+    assert.ok(fs.lstatSync(file + '.tmp').isSymbolicLink());
+    assert.deepEqual(fs.readFileSync(file), expected);
+  });
+  check('independent process can publish between staging and rename', (file, dir) => {
+    let calls = 0;
+    patched('renameSync', (original, source, destination) => {
+      calls++;
+      assert.deepEqual(fs.readFileSync(file), prior);
+      execFileSync(process.execPath, ['-e', `require(${JSON.stringify(formatPath)}).writeSnapshot(process.argv[1], [{tag:'DATA',data:Buffer.from('peer')}]);`, file], { timeout: 10000 });
+      assert.notDeepEqual(fs.readFileSync(file), prior, 'peer published');
+      return original(source, destination);
+    }, () => writeSnapshot(file, chunks));
+    assert.equal(calls, 1);
+    assert.deepEqual(fs.readFileSync(file), expected, 'last rename publishes its own bytes');
+    assert.deepEqual(fs.readFileSync(file + '.tmp'), foreign);
+    assert.equal(fs.readdirSync(dir).length, 2);
+  });
+  check('exclusive open collision preserves foreign staging and exact error', (file, dir) => {
+    const uuid = 'authored-collision';
+    const occupied = file + '.tmp-' + uuid;
+    fs.writeFileSync(occupied, foreign);
+    let caught;
+    const originalUUID = crypto.randomUUID;
+    crypto.randomUUID = () => uuid;
+    try {
+      patched('openSync', (original, target, flags) => {
+        assert.equal(target, occupied);
+        assert.equal(flags, 'wx');
+        try { return original(target, flags); } catch (error) { caught = error; throw error; }
+      }, () => assert.throws(() => writeSnapshot(file, chunks), e => e === caught && e.code === 'EEXIST'));
+    } finally { crypto.randomUUID = originalUUID; }
+    assert.deepEqual(fs.readFileSync(occupied), foreign);
+    assert.deepEqual(fs.readFileSync(file), prior);
+    assert.deepEqual(fs.readFileSync(file + '.tmp'), foreign);
+    assert.equal(fs.readdirSync(dir).length, 3);
+  });
+  check('close failure preserves exact error and retires staging', (file, dir) => {
+    const error = new Error('finite close failure');
+    let fd;
+    patched('closeSync', (original, target) => {
+      fd = target;
+      original(target);
+      throw error;
+    }, () => assert.throws(() => writeSnapshot(file, chunks), e => e === error));
+    untouched(file, dir);
+    assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
+  });
+  check('secondary close error preserves original write error', (file, dir) => {
+    const error = new Error('original write failure');
+    patched('writeFileSync', () => { throw error; }, () =>
+      patched('closeSync', (original, fd) => {
+        original(fd);
+        throw new Error('finite cleanup close failure');
+      }, () => assert.throws(() => writeSnapshot(file, chunks), e => e === error)));
+    untouched(file, dir);
+  });
+  check('cleanup refusal does not replace original rename error', (file, dir) => {
+    const error = new Error('original rename failure');
+    let stage;
+    patched('renameSync', (original, source) => { stage = source; throw error; }, () =>
+      patched('unlinkSync', () => { throw new Error('finite cleanup refusal'); }, () =>
+        assert.throws(() => writeSnapshot(file, chunks), e => e === error)));
+    assert.deepEqual(fs.readFileSync(file), prior);
+    assert.deepEqual(fs.readFileSync(file + '.tmp'), foreign);
+    assert.ok(stage && fs.existsSync(stage), 'unremovable owned staging remains observable');
+    fs.unlinkSync(stage); // injection is restored; retire this fixture only.
+  });
+  console.log(JSON.stringify({ checks, failures, rawSha256: hash(expected).toString('hex') }));
+  assert.deepEqual(failures, []);
+} finally {
+  fs.rmSync(root, { recursive: true });
+}
