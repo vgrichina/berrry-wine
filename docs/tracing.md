@@ -92,10 +92,31 @@ armed callback, not at a particular batch; normal `--value-probe-from` controls
 initial spec arming. `observed` includes later callbacks; `suppressed` is
 `observed - records.length`. `arm()` and `reset()` advance the generation;
 `reset()` clears the current histograms, and rearm replaces probes, but neither
-clears recordings/counters nor replenishes the cap. `disarm()` only disables
-slots; it does not advance the generation. Retained tuples keep their original
-generation/spec even when a slot is reused. Use `valueProbe.recording()` for an
+clears recordings/counters nor replenishes the cap. `disarm()` retires
+observation before disabling slots and retains the probes for reporting; it
+does not advance the generation. Repeated disarm is a no-op. While disarmed,
+reserved slot tags are consumed without register, selector or memory reads,
+histogram changes, or recording budget consumption. `reset()` while disarmed
+clears histograms and advances generation without reactivating observation.
+Invalid rearm leaves the prior active/disarmed state and reports intact.
+Retained tuples keep their original generation/spec even when a slot is reused.
+The numeric tag carries only a slot, so a tag delivered after a valid rearm is
+attributed to that slot's current probe: old and new deliveries cannot be
+distinguished without additional provenance. Generation labels do not solve
+that ambiguity. Use `valueProbe.recording()` for an
 independent snapshot; file reports remain ordinary explicit writes, not streams.
+
+The CLI retains one observer and its `log_eip` forwarding closure, exposes it
+as `globalThis.valueProbe`, and writes snapshots at ordinary exit. It does not
+automatically disarm or detach the closure at exit. The main WAT count loop
+calls the host synchronously when the slot address matches and its probe mask
+bit is set; disarm clears that mask and parks the slot. Finite authored Node
+controls in `test/test-value-probe-disarm-lifetime.cjs` manually deliver tags
+through the exported API and actual CLI closure to verify retirement. These
+establish a public API lifetime defect and its correction, not naturally late
+production delivery or original guest execution coverage. Returned report
+objects were already independent copies; the defect changed subsequent
+reports from the retained observer.
 
 These are block-entry observations from the actual synchronous main `onTag`,
 with no immutable call-pairing token, cooperative/Worker/child coverage, absence
