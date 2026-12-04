@@ -1663,6 +1663,13 @@
   (func $handle_waveOutUnprepareHeader (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $flags_ga i32)
     (local.set $flags_ga (i32.add (local.get $arg1) (i32.const 16)))
+    ;; The driver still owns queued buffers: WAVERR_STILLPLAYING must leave
+    ;; the header and its playback lifetime intact until completion or reset.
+    (if (i32.and (call $gl32 (local.get $flags_ga)) (i32.const 0x10))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 33))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     (call $gs32 (local.get $flags_ga)
       (i32.and
         (i32.or

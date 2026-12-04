@@ -83,3 +83,41 @@ No copied module/source tree/media was retained. The post-run source closure
 identity is recorded, but is not claimed as an independently retained executed
 module hash. No broad matrix, browser, physical sound, performance or game
 acceptance was run. No Boat box was created (ID/state/expiry/stop receipt null).
+
+## Released repair completion (17:57 task)
+
+The earlier uncommitted status above is historical. This completion adopts
+the exact seven added handler lines and the existing dependent fixture without
+changing either. The actual handler lives in `src/09a3-handlers-audio.wat`,
+not a `09a3-handlers-multimedia.wat` file. No later successor had published
+this repair when ownership was taken. Only this handler hunk, the fixture and
+this completion note are included in the repair commit; unrelated audio WIP,
+host audio range functions and foreign staged entries are preserved.
+
+Evidence: `scratch/runs/20261204-refill-1757-waveout-unprepare-repair/`.
+
+- `build.log`: mandatory `flock /tmp/wine-build.lock bash tools/build.sh`
+  passed. The compiler-input receipt matched all 152 current inputs at capture.
+- `focused.log` and `focused-compat.log`: the unchanged fixture passed against
+  the canonical and compatibility build modules, 14 public calls each. Literal
+  return 33 and flags 18, the entire guarded header and retained queue/resources
+  remain unchanged. Reset yields flags 3 and one completion; completed-header
+  unprepare succeeds with flags 1. Guard bytes and callee ABI checks remain.
+- `reset-completion.log`: the adjacent existing reset/requeue and stale-timer
+  test passed, 21 public calls and two reused buffers.
+- `isolated.log`: the same unchanged focused fixture passed, 14 calls, against
+  the initial Git HEAD WAT with only this handler replaced in memory. This
+  establishes that the hunk needs no other uncommitted WAT change. Host
+  JavaScript still came from the mixed checkout; this is not whole-tree isolation.
+- `invalid-lifecycle.log`: an additional adjacent check was stopped during
+  compilation by the independent disk guard at 5,989,240,832 free bytes.
+  Its scope closed without tracked leaks; no runtime pass is claimed and it
+  was not retried. Free space recovered above 6 GB before the isolated check.
+  The shared-box floor breach is retained rather than described as continuous
+  compliance. No foreign files were cleaned up.
+
+The earlier broad header-flags fixture's conflicting policy remains untouched
+and is not reported passing. No failed assertion was retried or weakened.
+Exact Git diffs, the new-fixture patch, loaded module hashes and process
+receipts are retained; there are no source, module or media copies. No Wine,
+Windows VM, browser, physical sound, game, performance or Boat run was made.
