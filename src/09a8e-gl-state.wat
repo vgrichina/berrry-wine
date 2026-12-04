@@ -1169,13 +1169,20 @@
         (f32.load offset=8 (local.get $p)) (f32.load offset=12 (local.get $p)))
       (return (i32.const 1))))
     (if (i32.eq (local.get $op) (i32.const 76)) (then
-      (local.set $a (call $heap_alloc (i32.const 160)))
+      (local.set $a (call $heap_alloc (i32.const 196)))
       (if (i32.eqz (local.get $a)) (then (unreachable)))
       (local.set $p (call $g2w (local.get $a)))
         (i32.store (local.get $p) (global.get $gl_state_attrib_head))
         ;; G1 query tail (clear color/depth, alpha reference, extra caps).
         (memory.copy (i32.add (local.get $p) (i32.const 128))
           (i32.add (call $gl_list_context) (i32.const 1068)) (i32.const 32))
+        ;; GL_VIEWPORT_BIT: descriptor viewport/range and raster range/valid.
+        ;; Keep these in the existing linked frame so every level and context
+        ;; owns its snapshot, including deletion with outstanding pushes.
+        (memory.copy (i32.add (local.get $p) (i32.const 160))
+          (i32.add (call $gl_mtx_block) (i32.const 9008)) (i32.const 24))
+        (memory.copy (i32.add (local.get $p) (i32.const 184))
+          (i32.add (call $gl_list_context) (i32.const 160)) (i32.const 12))
         (i32.store offset=112 (local.get $p) (global.get $gl_edge_flag))
         (memory.copy (i32.add (local.get $p) (i32.const 116))
           (i32.add (call $gl_list_context) (i32.const 1044)) (i32.const 12))
@@ -1817,6 +1824,11 @@
     (local $ctx i32)
     (local.set $ctx (call $gl_list_context))
     (if (i32.eqz (local.get $ctx)) (then (return)))
+    (if (i32.and (local.get $mask) (i32.const 0x800)) (then
+      (memory.copy (i32.add (call $gl_mtx_block) (i32.const 9008))
+        (i32.add (local.get $frame) (i32.const 160)) (i32.const 24))
+      (memory.copy (i32.add (local.get $ctx) (i32.const 160))
+        (i32.add (local.get $frame) (i32.const 184)) (i32.const 12))))
     (call $gl_g1_restore (local.get $ctx) (i32.add (local.get $frame) (i32.const 128)) (local.get $mask)))
 
   ;; wglCopyContext: the same groups, from the source context's own block.
