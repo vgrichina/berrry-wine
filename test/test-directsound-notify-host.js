@@ -138,6 +138,26 @@ class WorkletNode extends Node {
     assert.deepStrictEqual(signals.splice(0), [], 'release suppresses stop and stale worklet progress');
     assert.strictEqual(ctx._voices._notifyTimer, null);
     ac.state = 'running';
+    const wrapVoice = host.voice_open(1000, 1, 8);
+    assert.strictEqual(register(wrapVoice, [[10, 50], [90, 51], [0, 52], [0xffffffff, 53]]), 0);
+    host.voice_play_ring(wrapVoice, pcm, 100, 40, 1);
+    const wrapNode = ctx._voices._map[wrapVoice].workletNode;
+    assert(wrapNode, 'multi-offset wrap uses the real DSP processor');
+    host.voice_play_ring(wrapVoice, pcm, 100, 80, 1);
+    audio.pumpWaveOutCompletions();
+    assert.deepStrictEqual(signals.splice(0), [], 'seek does not sweep notification offsets');
+    // At 1000 Hz, mono 8-bit, 35 rendered frames traverse 80..115:
+    // offsets 90, 0, 10 are crossed, but delivery follows registration order.
+    wrapNode.render(35); audio.pumpWaveOutCompletions();
+    assert.deepStrictEqual(signals.splice(0), [50, 51, 52], 'worklet wrap delivers multiple offsets in registration order');
+    audio.pumpWaveOutCompletions();
+    assert.deepStrictEqual(signals.splice(0), [], 'no render progress cannot repeat wrap notifications');
+    host.voice_stop(wrapVoice);
+    assert.deepStrictEqual(signals.splice(0), [53], 'explicit worklet Stop delivers only the stop sentinel');
+    audio.pumpWaveOutCompletions();
+    assert.deepStrictEqual(signals.splice(0), [], 'post-Stop pump repeats neither positions nor stop');
+    host.voice_close(wrapVoice);
+    assert.strictEqual(ctx._voices._notifyTimer, null, 'worklet wrap leaves no notification timer');
     const reused = host.voice_open(1000, 1, 8);
     assert.strictEqual(register(reused, [[25, 32]]), 0);
     host.voice_play_ring(reused, pcm, 100, 0, 1);
