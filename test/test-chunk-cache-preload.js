@@ -90,6 +90,43 @@ function asyncProvider(failures = {}) {
   }
 
   {
+    // The final body may settle after Cancel, even if the provider ignores
+    // the launch signal. Keep its reusable cache bytes, but do not pin them
+    // or certify a successful preload for the cancelled launch.
+    let resolve;
+    const cache = new ChunkCache({ size: 4, readRange: () => new Promise(r => { resolve = r; }) },
+      { chunkSize: 4, prefetch: 0 });
+    const controller = new AbortController();
+    const events = [];
+    const loading = cache.preload([[0, 4]], { signal: controller.signal,
+      onProgress: event => events.push(event) });
+    const rejected = assert.rejects(loading, { name: 'AbortError' });
+    // Resolve the transport first, then cancel before promise continuations
+    // can publish preload completion.
+    resolve(Uint8Array.of(1, 2, 3, 4));
+    controller.abort();
+    await rejected;
+    assert.strictEqual(cache.stats.pinnedChunks, 0);
+    assert.deepStrictEqual(events, [{ loaded: 0, total: 4 }]);
+    assert.deepStrictEqual(Array.from(cache.tryRead(0, 4)), [1, 2, 3, 4]);
+    assert.deepStrictEqual(await cache.preload([[0, 4]]), { chunks: 1, bytes: 4 });
+    assert.strictEqual(cache.stats.pinnedChunks, 1, 'a fresh preload can reuse those bytes');
+    await assert.rejects(cache.preload([[0, 4]], { signal: controller.signal }), { name: 'AbortError' });
+    await assert.rejects(cache.preload([], { signal: controller.signal }), { name: 'AbortError' });
+  }
+
+  {
+    // Progress is a caller callback and can synchronously cancel the launch
+    // on its final event. Completion must still observe cancellation.
+    const cache = new ChunkCache(new BytesProvider(Uint8Array.of(1, 2, 3, 4)),
+      { chunkSize: 4, prefetch: 0 });
+    const controller = new AbortController();
+    await assert.rejects(cache.preload([[0, 4]], { signal: controller.signal,
+      onProgress: event => { if (event.loaded === event.total) controller.abort(); } }),
+      { name: 'AbortError' });
+  }
+
+  {
     assert.deepStrictEqual(preloadRangesFor([[0, 4]], 10), [[0, 4]]);
     assert.deepStrictEqual(preloadRangesFor({ schemaVersion: 1, size: 10, ranges: [[2, 9]] }, 10), [[2, 9]]);
     assert.throws(() => preloadRangesFor({ schemaVersion: 1, size: 11, ranges: [] }, 10), /measured on 11/);
