@@ -64,3 +64,22 @@ the storage owner repairs the census gate. The new focused fixture also passes
 all four cases on the retained final module, SHA-256
 `1fa3f6f662a7b6e8eb39efd6f349dbbac92159ab40045667630edfdc86c48cd1`.
 Its artifact hash and DirectX source hash match the retained compiler facts.
+
+## Completion (17:57 successor)
+
+Run: `20261204-refill-1757-directsound-format-repair`.
+The successor search found the released 10:03 repair and no later GetFormat
+owner. Adopted that exact handler repair without changing other DirectX or
+host-audio functions. The existing fixture now also queries linear and shared
+formats with a null optional byte-count pointer. All six queries retain the
+literal 18-byte PCM expectation and whole-allocation guard comparisons; the
+four count-bearing queries still require the literal DWORD 18.
+
+The mandatory locked build passes. Canonical and compatibility modules each
+pass six queries / 20 public x86 calls, including cleanup. The original
+frequency-original public 20-call PCM/cursor control, frequency test, and
+buffer-format/cooperative-level test including 300 repeated 2 MB releases all
+pass. These are shared-checkout builds; no isolated-commit or audible gameplay
+claim is made. The exact GetFormat handler, dependent fixture and this note
+are published together through a private index containing only these owned
+paths/hunks. The default index and foreign source edits are preserved.

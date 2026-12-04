@@ -10169,7 +10169,7 @@
   ;; that format and derives its DMA interval from nAvgBytesPerSec; returning
   ;; the old zero-filled stub made MSS32 divide by zero during startup.
   (func $handle_IDirectSoundBuffer_GetFormat (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $entry i32) (local $wa i32) (local $channels i32)
+    (local $entry i32) (local $channels i32)
     (local $bits i32) (local $rate i32) (local $align i32)
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 18))))
@@ -10193,16 +10193,15 @@
     (local.set $rate (load.field DxObject misc2 (local.get $entry)))
     (local.set $align
       (i32.div_u (i32.mul (local.get $channels) (local.get $bits)) (i32.const 8)))
-    (local.set $wa (call $g2w (local.get $arg1)))
-    (call $zero_memory (local.get $wa) (i32.const 18))
-    (i32.store16 (local.get $wa) (i32.const 1)) ;; WAVE_FORMAT_PCM
-    (i32.store16 (i32.add (local.get $wa) (i32.const 2)) (local.get $channels))
-    (i32.store (i32.add (local.get $wa) (i32.const 4)) (local.get $rate))
-    (i32.store (i32.add (local.get $wa) (i32.const 8))
+    ;; Caller output may belong to a HEAP_SHARED allocation, not linear memory.
+    (call $gs16 (local.get $arg1) (i32.const 1)) ;; WAVE_FORMAT_PCM
+    (call $gs16 (i32.add (local.get $arg1) (i32.const 2)) (local.get $channels))
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (local.get $rate))
+    (call $gs32 (i32.add (local.get $arg1) (i32.const 8))
       (i32.mul (local.get $rate) (local.get $align))) ;; nAvgBytesPerSec
-    (i32.store16 (i32.add (local.get $wa) (i32.const 12)) (local.get $align))
-    (i32.store16 (i32.add (local.get $wa) (i32.const 14)) (local.get $bits))
-    ;; cbSize remains zero for PCM.
+    (call $gs16 (i32.add (local.get $arg1) (i32.const 12)) (local.get $align))
+    (call $gs16 (i32.add (local.get $arg1) (i32.const 14)) (local.get $bits))
+    (call $gs16 (i32.add (local.get $arg1) (i32.const 16)) (i32.const 0)) ;; PCM cbSize
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
 
