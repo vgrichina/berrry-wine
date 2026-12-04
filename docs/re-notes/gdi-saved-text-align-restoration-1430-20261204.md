@@ -1,10 +1,35 @@
 # Nested saved text alignment, 2026-12-04
 
-No defect reproduced. Production remained read-only. The new focused test passed,
-but its required locked build was terminated by the disk guard; the test remains
-uncommitted WIP. This note alone is ready for publication.
+No defect reproduced. Production remained read-only. The released fixture and
+independent literal whole-image oracle were adopted byte-for-byte, then passed
+fresh focused and adjacent checks after a successful mandatory locked build.
 
-Evidence: `scratch/runs/20261204-refill-1430-gdi-saved-text-align-restoration/`.
+Completion evidence: `scratch/runs/20261204-refill-1714-gdi-saved-text-align-restoration/`.
+Earlier evidence: `scratch/runs/20261204-refill-1430-gdi-saved-text-align-restoration/`.
+
+## Completion verification
+
+`flock /tmp/wine-build.lock bash tools/build.sh` passed in this task, followed by
+fresh executions of the unchanged focused test on the canonical and compatibility
+modules. Both passed 53 public calls, four unique literal whole images, seven
+independent POINT checks, guards, stack/register ABI checks and resource cleanup.
+Fixture SHA-256 remains
+`d61065633a797a002c1b5346d44d59c911ebe074e0ed99509ef516de7a40a590`.
+No duplicate fixture or matrix expansion was added.
+
+The existing adjacent tests also passed on the canonical module:
+`test-gdi-text-alignment-pixels.js` (27 calls),
+`test-gdi-updatecp-sequence-pixels.js` (34 calls), and
+`test-gdi-save-text-character-extra-1417.js` (saved spacing and successive draws).
+The compiler's 152 recorded input hashes matched the checkout when inspected.
+Each runtime scope used one global emulator slot; the build held no emulator
+slot. All six supervised scopes exited successfully without leaked processes,
+under finite deadlines and a 6,000,000,000-byte free-disk guard. Module hashes,
+receipts, relevant binary Git diff and the exact new-file patch are in the
+completion evidence. No source, module or media copies were made.
+
+The earlier disk-stopped build below remains an unsuccessful historical attempt;
+its focused pass was not used as evidence of this completion's build pass.
 
 ## Coverage inspected
 
@@ -60,12 +85,12 @@ Focused receipt: exit 0, `leaked:false`.
 Loaded module SHA-256:
 `945c15bf374bb0d846d064b6fa4276eee88d77c87ace43790b45c68e3403bbdb`.
 
-## Build stop and limits
+## Earlier build stop and limits
 
 `flock /tmp/wine-build.lock bash tools/build.sh` was attempted without an emulator
 slot. Its supervisor stopped it with SIGTERM on a sampled free-space value of
 5,988,573,184 bytes. Receipt: `terminated:"disk low space"`, `leaked:false`.
-There is **no build pass**, post-build runtime pass, or code commit for this task.
+There was **no build pass**, post-build runtime pass, or test commit in that earlier task.
 No retry followed this terminated process scope. The shared disk floor was not
 maintained throughout the task; the guard stopped owned work on detection.
 
@@ -80,6 +105,8 @@ providers, RIGHT|UPDATECP behavior, other vertical alignments, or native Windows
 reference execution. No Wine reference, browser, game route or benchmark was run.
 No Boat box was created: box ID/state/expiry/create/stop receipt are all null.
 
-The uncommitted test is recoverable from the owned new-file patch in the evidence
-directory. A future task must obtain a successful required build before committing
-it. Foreign WIP was preserved; no production repair was needed or attempted.
+The earlier uncommitted test is recoverable from its owned new-file patch.
+The completion above supplies the required fresh build and runtime checks for
+publishing that exact fixture. Foreign WIP was preserved; no production repair
+was needed or attempted. No Boat box was created by either task; box ID, state,
+expiry and stop receipt are null.
