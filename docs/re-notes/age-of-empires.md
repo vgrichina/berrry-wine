@@ -918,3 +918,5 @@ rows are not timings of the same work.
     more calls in the function; that was not traced to a source line.
   - `$fast_msvc_sbh_scan` grows +64-94 B (SM) and ~+512-576 B (V8) for the
     per-entry budget check. The microbench above shows no slowdown from it.
+
+2026-12-04: [Homelands completed Granary and perf capture limits](aoe1-granary-completion-20261204.md): ordinary exact-module restore, selected Granary 350/350 HP at 2386 and 2451, playable snapshot 2452; runtime and perf limits are recorded in the dated note.
