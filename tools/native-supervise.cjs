@@ -19,8 +19,10 @@
 //              level, deadline, cleanupDeadline, leaked:false|[pids], ...}
 //
 // Deadlines are epoch SECONDS (same as the Python supervise they replace).
-// Guarantees: the whole tree is dead by the cleanup deadline or the call fails;
-// the direct child's exit code / signal is recorded. Not kept on purpose: the
+// At pgid/pdeathsig levels, discovery is sampled: a child orphaned between
+// polls can be missed once every pinned group member has exited. leaked:false
+// covers tracked identities, not proof of complete tree discovery or pipe EOF.
+// The direct child's exit code / signal is recorded. Not kept on purpose: the
 // per-task kernel fork/exec/exit journal.
 //
 // Under the `pidns*` levels the command is PID 1 of its namespace, so the
@@ -172,8 +174,14 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     return targets;
   };
 
-  let polling = !!pgid, pollError = null;
-  const poller = (async () => { while (polling) { try { remember(table()); } catch (e) { pollError = String(e); } await sleep(pollMs); } })();
+  // Cleanup must cancel an idle poll instead of waiting up to pollMs beyond
+  // the cleanup deadline, even when the direct child has already exited.
+  let polling = !!pgid, pollError = null, pollTimer = null, wakePoll = null;
+  const poller = (async () => { while (polling) {
+    try { remember(table()); } catch (e) { pollError = String(e); }
+    await new Promise(resolve => { wakePoll = resolve; pollTimer = setTimeout(resolve, pollMs); });
+    wakePoll = null;
+  } })();
 
   let reason = null;
   let escalation = null;
@@ -232,7 +240,8 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     leaked = left;
   } finally {
     stopDisk('cleanup deadline');
-    polling = false; clearTimeout(deadlineTimer); clearTimeout(escalation); clearTimeout(cleanupTimer);
+    polling = false; clearTimeout(pollTimer); if (wakePoll) wakePoll();
+    clearTimeout(deadlineTimer); clearTimeout(escalation); clearTimeout(cleanupTimer);
     for (const s of sigs) process.removeListener(s, onSignal);
     await poller;
   }
