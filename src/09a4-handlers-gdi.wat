@@ -2047,21 +2047,49 @@
     (i32.store offset=0 (global.get $reg_base) (local.get $ok))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
+  ;; ExtentEx has three independently allocated outputs. Shared guest heaps
+  ;; have no linear address; gather each output and scatter in LIFO order.
+  ;; Keep the font/spacing helper's linear-pointer contract unchanged.
+  (func $gdi_text_extent_ex_guest (param $hdc i32) (param $text i32)
+        (param $count i32) (param $max_extent i32) (param $fit_g i32)
+        (param $dx_g i32) (param $size_g i32) (param $wide i32) (result i32)
+    (local $size i32) (local $fit i32) (local $dx i32)
+    (local $dx_bytes i32) (local $result i32)
+    ;; Match the measurement helper's validation before multiplying count or
+    ;; gathering outputs. Invalid counts must not consume the span arena.
+    (if (i32.or (i32.eqz (local.get $size_g))
+          (i32.gt_u (local.get $count) (i32.const 65536)))
+      (then (return (i32.const 0))))
+    (local.set $dx_bytes (i32.shl (local.get $count) (i32.const 2)))
+    (local.set $size (call $guest_span_in (local.get $size_g) (i32.const 8)))
+    (local.set $fit (call $guest_span_in (local.get $fit_g) (i32.const 4)))
+    (local.set $dx (call $guest_span_in (local.get $dx_g) (local.get $dx_bytes)))
+    (local.set $result (call $gdi_text_extent_ex
+      (local.get $hdc) (local.get $text) (local.get $count) (local.get $max_extent)
+      (local.get $fit) (local.get $dx) (local.get $size) (local.get $wide)))
+    (if (local.get $result)
+      (then
+        (if (local.get $dx) (then
+          (call $guest_span_writeback (local.get $dx_g) (local.get $dx) (local.get $dx_bytes))))
+        (if (local.get $fit) (then
+          (call $guest_span_writeback (local.get $fit_g) (local.get $fit) (i32.const 4))))
+        (call $guest_span_writeback (local.get $size_g) (local.get $size) (i32.const 8)))
+      (else
+        (call $guest_span_release (local.get $dx) (local.get $dx_bytes))
+        (call $guest_span_release (local.get $fit) (i32.const 4))
+        (call $guest_span_release (local.get $size) (i32.const 8))))
+    (local.get $result))
+
   (func $handle_GetTextExtentExPointA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $dx_g i32) (local $size_g i32)
     (local.set $dx_g (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (local.set $size_g (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
-    (i32.store offset=0 (global.get $reg_base) (call $gdi_text_extent_ex
+    (i32.store offset=0 (global.get $reg_base) (call $gdi_text_extent_ex_guest
       (local.get $arg0)
       (if (result i32) (local.get $arg1)
         (then (call $g2w (local.get $arg1))) (else (i32.const 0)))
       (local.get $arg2) (local.get $arg3)
-      (if (result i32) (local.get $arg4)
-        (then (call $g2w (local.get $arg4))) (else (i32.const 0)))
-      (if (result i32) (local.get $dx_g)
-        (then (call $g2w (local.get $dx_g))) (else (i32.const 0)))
-      (if (result i32) (local.get $size_g)
-        (then (call $g2w (local.get $size_g))) (else (i32.const 0)))
+      (local.get $arg4) (local.get $dx_g) (local.get $size_g)
       (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32))))
 
@@ -2069,17 +2097,12 @@
     (local $dx_g i32) (local $size_g i32)
     (local.set $dx_g (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (local.set $size_g (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))))
-    (i32.store offset=0 (global.get $reg_base) (call $gdi_text_extent_ex
+    (i32.store offset=0 (global.get $reg_base) (call $gdi_text_extent_ex_guest
       (local.get $arg0)
       (if (result i32) (local.get $arg1)
         (then (call $g2w (local.get $arg1))) (else (i32.const 0)))
       (local.get $arg2) (local.get $arg3)
-      (if (result i32) (local.get $arg4)
-        (then (call $g2w (local.get $arg4))) (else (i32.const 0)))
-      (if (result i32) (local.get $dx_g)
-        (then (call $g2w (local.get $dx_g))) (else (i32.const 0)))
-      (if (result i32) (local.get $size_g)
-        (then (call $g2w (local.get $size_g))) (else (i32.const 0)))
+      (local.get $arg4) (local.get $dx_g) (local.get $size_g)
       (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32))))
 
