@@ -81,5 +81,75 @@ async function main(out,{expectOld=false}={}){
  const cpu=page.workers().find(w=>/\/guest-worker\.js(?:\?|$)/.test(w.url()));assert(cpu);const cpuState=await cpu.evaluate(()=>{const names=['get_eip','get_esp','get_ebp','get_eax','get_ebx','get_ecx','get_edx','get_esi','get_edi','get_flag_op','get_flag_a','get_flag_b','get_flag_res','get_flag_sign_shift','get_sreg_ds','get_sreg_es','get_sreg_ss','get_sreg_cs','get_fs_base'];return {memoryBytes:memory.buffer.byteLength,registers:Object.fromEntries(names.map(n=>[n,instance.exports[n]()>>>0]))};});save('cpu-state.json',cpuState);assert.equal(cpuState.memoryBytes,536870912);assert.equal(Object.keys(cpuState.registers).length,19);await Promise.all(pending);save('workers.json',workers);assert(workers.some(w=>w.modules.includes(sha(wasm))));assert(workers.every(w=>w.modules.every(h=>h===sha(wasm))));assert(patch.equals(diff()),'runtime changed during run');save('assertions.json',{expectOld,cases:8,physicalOldFailures:expectOld?4:0,wholeIndependentPublicRaster:true,fourPlanes:true,origin,productionCPU512MB19regsDebuggerLoadedSHA:true});if(expectOld)process.exitCode=1;assert(!logs.some(s=>/UNKNOWN/.test(s)),'UNKNOWN closes scope');console.log(expectOld?'FAIL':'PASS',expectOld?'physical preedit 4 StretchDIBits mapping failures, 4 identity controls':'8 StretchDIBits destination mapping cases',sha(wasm));
  }finally{save('browser.log.json',logs);await Promise.allSettled(pending);if(browser){await browser.close();save('browser-wait.json',await wait);}if(server)await new Promise(r=>server.close(r));save('deferred-transients.json',{root:transient.root,downloads:transient.downloads});if(display)await display.close();}
 }
-if(require.main===module){assert(process.argv[2],'evidence output directory required');main(path.resolve(process.argv[2]),{expectOld:process.argv.includes('--expect-old')}).catch(e=>{console.error(e.stack);process.exitCode=1;});}
-module.exports={buildFixture,main};
+// One ordinary bottom-up 24bpp upload through the production x86 public
+// thunks. The literal whole destination is independent of the DIB decoder.
+async function publicPaddedColor(){
+ const {bootRenderHarness}=require('./render-helper');
+ const {makeFixture,iat}=require('../tools/kernel32-native-fixture');
+ const wasm=process.env.STRETCHDIBITS_PADDED_MODULE
+  ?fs.readFileSync(process.env.STRETCHDIBITS_PADDED_MODULE):require('./compile-src').compileSrcWasm();
+ const {exports:e,memory}=await bootRenderHarness({prebuiltModule:new WebAssembly.Module(wasm),width:5,height:4});
+ const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());
+ assert(e.load_pe(pe.length));e.set_api_log(0);
+ const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;};
+ const w=(p,v)=>e.guest_write32(p,v),r=p=>e.guest_read32(p)>>>0;
+ const put=(p,b)=>b.forEach((v,i)=>e.guest_write8(p+i,v));
+ const read=(p,n)=>Buffer.from(Array.from({length:n},(_,i)=>e.guest_read8(p+i)));
+ const str=s=>{const b=Buffer.from(s+'\0'),p=alloc(b.length);put(p,b);return p;};
+ const stack=alloc(4096)+2048,entries={};let calls=0;
+ function call(entry,args){
+  w(stack-4,0x1234abcd);w(stack,0);args.forEach((v,i)=>w(stack+4+i*4,v));
+  w(stack+4+args.length*4,0xabcd1234);
+  e.set_esp(stack);e.clear_yield();e.set_eip(entry);
+  for(let i=0;i<64&&e.get_eip();i++)e.run(64);
+  assert.equal(e.get_eip(),0,'bounded public thunk returned');
+  assert.equal(e.get_esp()>>>0,stack+4+args.length*4,'stdcall cleanup');
+  assert.equal(r(stack-4),0x1234abcd);assert.equal(r(stack+4+args.length*4),0xabcd1234);
+  assert.deepEqual(args.map((_,i)=>r(stack+4+i*4)),args.map(v=>v>>>0),'argument frame preserved');
+  calls++;return e.get_eax()>>>0;
+ }
+ const dll=call(r(iat('LoadLibraryA')),[str('gdi32.dll')]);assert(dll);
+ function api(name,...args){
+  if(!entries[name]){entries[name]=call(r(iat('GetProcAddress')),[dll,str(name)]);assert(entries[name],name);}
+  return call(entries[name],args);
+ }
+ const bmi=alloc(40),out=alloc(4),source=alloc(24);
+ for(let i=0;i<40;i+=4)w(bmi+i,0);
+ w(bmi,40);w(bmi+4,5);w(bmi+8,-4);w(bmi+12,1|(32<<16));
+ const dc=api('CreateCompatibleDC',0);assert(dc);
+ const bitmap=api('CreateDIBSection',dc,bmi,0,out,0,0);assert(bitmap);
+ const old=api('SelectObject',dc,bitmap);assert(old);const bits=r(out);assert(bits);
+ const U=0x7b395173,A=0x00112233,B=0x00445566,C=0x00778899;
+ const D=0x009abcde,E=0x002468ac,F=0x00e1b357;
+ for(let i=0;i<20;i++)w(bits+i*4,U);
+ // Physical bottom row D/E/F first; 9 BGR bytes + 3 poison padding
+ // bytes per DWORD-aligned row. Picture top row is A/B/C.
+ const sourceBytes=Buffer.from([
+  0xde,0xbc,0x9a,0xac,0x68,0x24,0x57,0xb3,0xe1,0xa5,0xb6,0xc7,
+  0x33,0x22,0x11,0x66,0x55,0x44,0x99,0x88,0x77,0xd8,0xe9,0xfa,
+ ]);
+ put(source,sourceBytes);w(bmi+4,3);w(bmi+8,2);w(bmi+12,1|(24<<16));w(bmi+20,24);
+ const header=read(bmi,40);
+ assert.equal(api('StretchDIBits',dc,1,1,3,2,0,0,3,2,source,bmi,0,0x00cc0020),2,'two uploaded scanlines');
+ const expected=Buffer.alloc(80);
+ [U,U,U,U,U,
+  U,A,B,C,U,
+  U,D,E,F,U,
+  U,U,U,U,U].forEach((v,i)=>expected.writeUInt32LE(v,i*4));
+ const actual=read(bits,80);
+ assert.deepEqual(actual,expected,'all six colors/orientation and fourteen untouched perimeter pixels');
+ assert.deepEqual(read(source,24),sourceBytes,'source colors and padding preserved');
+ assert.deepEqual(read(bmi,40),header,'BITMAPINFOHEADER preserved');
+ assert(api('SelectObject',dc,old));assert.equal(api('DeleteObject',bitmap),1);assert.equal(api('DeleteDC',dc),1);
+ const result={passed:true,control:'padded-color-rows-public',cases:1,calls,moduleSHA256:sha(wasm),destinationHex:actual.toString('hex'),sourceHex:sourceBytes.toString('hex'),destinationBytes:80,sourceBytes:24,uploadedPixels:6,preservedPixels:14};
+ console.log(JSON.stringify(result));return result;
+}
+if(require.main===module){
+ (async()=>{
+  await publicPaddedColor();
+  if(process.argv.includes('--padded-color-only'))return;
+  assert(process.argv[2],'evidence output directory required');
+  await main(path.resolve(process.argv[2]),{expectOld:process.argv.includes('--expect-old')});
+ })().catch(e=>{console.error(e.stack);process.exitCode=1;});
+}
+module.exports={buildFixture,main,publicPaddedColor};
