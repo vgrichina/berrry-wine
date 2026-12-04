@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "7d3ae15566e31e55209d3c7c91f0caec1d11129663ecc1673fd57c8d742a776e",
+      "sha256": "ed1a1acf00455fcd3905d6da8472877a247bf82d98fe6b4325e2bb4057a654e6",
+      "reason": "Run 20261204-refill-1005-registry-queryvalue-shared: reg_query_value only uses synchronous guest_read32/guest_write32 metadata and guest_write8 REG_SZ output accesses for allocated HEAP_SHARED. No callback, asynchronous work, retained pointer, context replacement, guest execution entry, EIP or stack change. Per-invocation helper closures do not escape. Host-only fallbacks and completed reg_enum_value remain unchanged. Public compiled-x86 A/W linear/shared literal bytes, full guards, ABI, span release and complete cleanup plus original storage and enum tests pass."
+    }
+  ]
+}
