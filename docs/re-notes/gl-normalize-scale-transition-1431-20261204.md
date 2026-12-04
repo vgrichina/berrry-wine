@@ -1,7 +1,35 @@
 # GL_NORMALIZE with nonuniform MODELVIEW — 2026-12-04
 
+## Finished in the authorized 17:30 refill
+
+Adopted the released fixture byte-for-byte, including its independent literal
+whole-frame oracle and existing three-draw matrix. No equivalent published
+successor was found in the board or path history. Production stayed read-only;
+no implementation defect was reproduced.
+
+Fresh `flock /tmp/wine-build.lock bash tools/build.sh` passed, followed by
+`node test/test-gl-normalize-scale-transition-1431.js` on both canonical and
+compatibility modules (the latter supplied as `build/wine-assembly.compat.wasm`).
+Each completed 98 public calls and all three literal 4x2 RGBA comparisons:
+(204,102,51,255), (128,64,32,255), then (204,102,51,255). Complete output,
+current-normal, input/code and caller-stack guards, resolved export identities,
+stdcall cleanup, preserved registers and public object/guest allocation teardown
+all passed. Fresh adjacent light-position/modelview-capture (84 calls), typed
+normal family (147 checks) and integer-light/material/fog (299 checks) passed.
+
+Evidence: `scratch/runs/20261204-refill-1730-gl-normalize-scale/`. The build's
+152 compiler input hashes matched the working source; observed source hashes
+remained unchanged across testing. All six supervised scopes exited zero with
+`leaked:false`. Disk samples stayed above 6,000,000,000 bytes; sampling does not
+prove free space between samples. No emulator lock was held during the build.
+No workers, source/module/media copies, browser, original-game route or Boat box
+were created. Box ID/state/expiry/stop receipt are null. These are emulator
+software-path regression results, with no performance or Windows-reference claim.
+
+## Historical 14:31 attempt (not a success)
+
 Stopped on the disk prerequisite. Production remained read-only; no defect was
-reproduced. The proposed test remains **uncommitted, unverified WIP** at
+reproduced. The proposed test remained **uncommitted, unverified WIP** at
 `test/test-gl-normalize-scale-transition-1431.js`. Syntax checking passed, but
 there is no runtime, pixel, ABI, cleanup, or build PASS.
 
@@ -37,5 +65,5 @@ process identities. The scope was closed, with no retry, adjacent runtime, or
 build. Subsequent free space recovered; that does not establish that the floor
 was maintained throughout this task. No production changes, module/media/source
 copies, workers, browser, or Boat box were created. Box ID/state/expiry/create/
-stop receipt are all null. Only this note is published; the test needs a future
+stop receipt are all null. At that time only this note was published; the test needed a future
 explicitly authorized task before execution or code publication.
