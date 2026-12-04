@@ -270,7 +270,7 @@ if(${JSON.stringify(engine === 'v8' ? engineVersion?.replace(/^V8 version /, '')
 print('WARP-ENGINE '+JSON.stringify({version:__version}));
 var __read=${read};
 function __words(p){var b=__read(p);return new Uint32Array(b.buffer,b.byteOffset,b.byteLength>>>2);}
-var __state=0, __last=-1, __sigs=WasmSigs.parse(__read(${JSON.stringify(wasm)}));
+var __state=0, __last=-1, __pendingEnd=null, __sigs=WasmSigs.parse(__read(${JSON.stringify(wasm)}));
 var __result=WarpReplay.run({wasm:__read(${JSON.stringify(wasm)}),log:__words(${JSON.stringify(log)}),
 segment:function(n){return __words(WarpLog.segmentPath(${JSON.stringify(log)},n));},
 now:function(){return 0;}, hash:'full',
@@ -282,12 +282,21 @@ onMark:function(kind,value,counts){
    print('WARP-PROFILE-READY '+JSON.stringify({kind:kind,value:value,counts:counts}));
    if(readline()!=='observe')throw Error('observer handshake failed');
   }
+  // The recorder's final scan follows the last MARK. Disable sampling at
+  // READY, then verify the immutable END expectation after that scan replays.
+  if(__expected && value===${end}){__pendingEnd={kind:kind,value:value};return;}
   var observed=__expected?__observe(__memory,__instances,__sigs,WarpLog,__expected[__state],counts):null;
   print('WARP-PROFILE-MARK '+JSON.stringify({kind:kind,value:value,counts:counts,observer:observed}));
   if(readline()!=='continue')throw Error('profiler handshake failed');
   __state++;
  }
 }});
+if(__pendingEnd){
+ var __endObserved=__observe(__memory,__instances,__sigs,WarpLog,__expected[1],__result.counts);
+ print('WARP-PROFILE-MARK '+JSON.stringify({kind:__pendingEnd.kind,value:__pendingEnd.value,counts:__result.counts,observer:__endObserved}));
+ if(readline()!=='continue')throw Error('profiler handshake failed');
+ __state++;
+}
 if(__state!==2 || __last!==${end} || !__result.ok)throw Error('incomplete profile window');
 print('WARP-RESULT '+JSON.stringify(__result));
 })(WebAssembly);
