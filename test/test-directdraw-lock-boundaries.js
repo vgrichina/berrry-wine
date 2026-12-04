@@ -15,7 +15,8 @@ const regions = require('../lib/region-map.generated');
 const apis = require('../src/api_table.json');
 
 (async () => {
-  const modulePath = process.argv[2] || path.join(__dirname, '../build/wine-assembly.wasm');
+  const modulePath = process.argv.slice(2).find(arg => !arg.startsWith('--')) ||
+    path.join(__dirname, '../build/wine-assembly.wasm');
   const wasm = fs.readFileSync(modulePath);
   console.log('module sha256', crypto.createHash('sha256').update(wasm).digest('hex'));
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
@@ -85,6 +86,52 @@ const apis = require('../src/api_table.json');
       assert.deepEqual(snapshot(base, 8), Array(8).fill(poison), 'leading descriptor canary');
       assert.deepEqual(snapshot(p + size, 8), Array(8).fill(poison), 'trailing descriptor canary');
     } };
+  }
+  // One ordinary allocated RGB565 surface: ten pixel bytes plus two padding
+  // bytes per row. Literal expected rows do not reuse Lock's offset formula.
+  // Unlike the matrix below, these writes change the preexisting pixels.
+  {
+    const create = alloc(124); fill(create, 124, 0);
+    for (const [offset, value] of [[0,124],[4,0x1007],[8,4],[12,5],
+      [72,32],[76,0x40],[84,16],[88,0xf800],[92,0x7e0],[96,0x1f],
+      [104,0x840]]) write(create + offset, value);
+    ok(com(dd, 6, create, out, 0)); const surface = read(out);
+    const desc = guarded(124), rect = alloc(16);
+    ok(com(surface, 25, 0, desc.p, 1, 0)); desc.check();
+    const base = read(desc.p + 36); assert(base);
+    assert.equal(read(desc.p + 16), 12);
+    assert.equal(read(desc.p + 84), 16);
+    assert.deepEqual([88,92,96].map(o => read(desc.p + o)), [0xf800,0x7e0,0x1f]);
+    fill(base, 48, 0x39);
+    ok(com(surface, 32, 0));
+    [1,1,3,3].forEach((value, i) => write(rect + 4*i, value));
+    write(desc.p, 124);
+    ok(com(surface, 25, rect, desc.p, 1, 0)); desc.check();
+    const pointer = read(desc.p + 36), pitch = read(desc.p + 16);
+    assert.equal(pointer, base + 14, 'rectangle origin, not surface base');
+    assert.equal(pitch, 12, 'full surface stride, not four-byte rectangle width');
+    assert.equal(read(desc.p + 12), 5); assert.equal(read(desc.p + 8), 4);
+    [[0x00,0xf8,0xe0,0x07],[0x1f,0x00,0xff,0xff]].forEach((row, y) =>
+      row.forEach((value, x) => e.guest_write8(pointer + y*pitch + x, value)));
+    ok(com(surface, 32, rect));
+    const expected = [
+      0x39,0x39,0x39,0x39,0x39,0x39,0x39,0x39,0x39,0x39,0x39,0x39,
+      0x39,0x39,0x00,0xf8,0xe0,0x07,0x39,0x39,0x39,0x39,0x39,0x39,
+      0x39,0x39,0x1f,0x00,0xff,0xff,0x39,0x39,0x39,0x39,0x39,0x39,
+      0x39,0x39,0x39,0x39,0x39,0x39,0x39,0x39,0x39,0x39,0x39,0x39,
+    ];
+    assert.deepEqual(snapshot(base, 48), expected, 'four pixels changed; perimeter and padding untouched');
+    write(desc.p, 124); ok(com(surface, 25, 0, desc.p, 1, 0)); desc.check();
+    assert.equal(read(desc.p + 36), base); assert.equal(read(desc.p + 16), 12);
+    assert.deepEqual(snapshot(read(desc.p + 36), 48), expected, 'public whole Lock observes the same bytes');
+    ok(com(surface, 32, 0)); assert.equal(com(surface, 2), 0);
+    console.log(JSON.stringify({ordinaryRGB565Subrect:true,width:5,height:4,pitch,
+      pointerDelta:pointer-base,rect:[1,1,3,3],bytes:expected,calls}));
+  }
+  if (process.argv.includes('--ordinary-subrect-only')) {
+    assert.equal(com(dd, 2), 0);
+    console.log('PASS ordinary allocated RGB565 public COM subrectangle Lock/Unlock');
+    return;
   }
   const width = 7, height = 5;
   const invalid = [
