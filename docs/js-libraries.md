@@ -12,6 +12,7 @@
 | `hlp-parser.js` | Windows HLP file parser (B+tree, Hall phrase decompression) |
 | `thread-manager.js` | Multi-thread support via separate WASM instances |
 | `guest-main-owner.js` | Explicit local or Worker main-guest execution, export calls and snapshots; callers await operations and never fall back to the host shadow |
+| `heroes3-walk-observer.js` | Opt-in bounded main-Worker timer-handler records for Heroes III pacing diagnostics; [usage and measurement limits](heroes3-walk-observer.md) |
 | `storage.js` | localStorage-backed registry and INI file persistence |
 | `filesystem.js` | Virtual filesystem for file operations |
 | `vfs-host-files.js` | Expands explicit CLI `--vfs-include` globs within their bounded host roots |

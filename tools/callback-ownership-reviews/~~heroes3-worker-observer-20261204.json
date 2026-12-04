@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "b9cb129fd31a93e641785440d669ea4dd5a337e6b12cf7005bbf5d722615aa8c",
+      "sha256": "2d910aefa39cd9b6c31e50824333a4693eb5766cc7ccdca62f045b35301319a7",
+      "reason": "20261204 H3 diagnostic transport: literal opt-in sent only to main slot 0; observer command checks enabled/live WorkerLink before request and rechecks captured Worker and endpoint after reply. No guest export execution or new callback admission; existing request sequencing and stop/rejection lifecycle retained. Actual production Worker/WASM tests cover replacement, retirement and disabled opt-in. Ownership remains pending."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "5ed91b4a6a12e3ba7aae87ae9b0d06ba27f4e6f19c8ff893efa1fcd641fc0c14",
+      "sha256": "3f5b6196114750be703084f5e9857476c0a7a611a7826006a856c194b2dbc472",
+      "reason": "20261204 H3 diagnostic observer: wraps paired API log imports only on explicit opt-in, keeps diagnostic logging baseline enabled, reads bounded register/memory observations at existing handler boundaries. Stops before intervening commands, loader callback service (yield18), trap, detach, thread return or error, and disposes own hooks on reinit/retirement. Arm/status/stop commands authenticate endpoint and refuse nested send/fenced/retiring contexts. Does not invoke run or inject/restore guest context; timer only stops capture. Actual production Worker/WASM trap and loader controls pass; handler completion is not executed-return proof. General callback ownership remains pending."
+    }
+  ]
+}
