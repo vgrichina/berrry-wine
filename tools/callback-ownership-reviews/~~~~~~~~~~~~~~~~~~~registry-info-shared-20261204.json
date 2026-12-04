@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "47d08b250480882f195f983a1ac4440540db7610fb23de877b38d98e50b8691c",
+      "sha256": "7cb0e39c05443d0f88657f90bfc0e0442e8f237f6898e789501177102ad967d2",
+      "reason": "Run 20261204-refill-1200-registry-info-shared: reg_query_info writes requested DWORD cells through synchronous guest_write32 authority operations with the existing gs32 fallback for minimal host-only contexts. No guest callback, EIP/run/depth/token changes, retained guest pointer/span or asynchronous write is added; general ownership remains pending. Authored public A/W linear controls and allocated HEAP_SHARED outputs compare exact counts and name lengths only; all optional outputs are NULL. Preserve existing writeStrA/writeStrW and all other helpers."
+    }
+  ]
+}
