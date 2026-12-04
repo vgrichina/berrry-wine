@@ -665,7 +665,7 @@
   ;; live and both spellings of GetWindowText have to look in all of them, so
   ;; the search lives here and GetWindowTextW widens what it finds.
   (func $window_text_ansi (param $hwnd i32) (param $buf i32) (param $max i32) (result i32)
-    (local $src i32) (local $len i32) (local $copy_len i32) (local $buf_wa i32)
+    (local $src i32) (local $len i32) (local $copy_len i32) (local $i i32)
     ;; Child controls own their text in their WAT-side wndproc state. Route
     ;; the read through WM_GETTEXT so edit/button/static text stays consistent
     ;; with GetDlgItemTextA and SetWindowTextA.
@@ -686,8 +686,15 @@
         (local.set $copy_len (local.get $len))
         (if (i32.ge_u (local.get $copy_len) (local.get $max))
           (then (local.set $copy_len (i32.sub (local.get $max) (i32.const 1)))))
-        (local.set $buf_wa (call $g2w (local.get $buf))) (call $memcpy (local.get $buf_wa) (local.get $src) (local.get $copy_len))
-        (i32.store8 (i32.add (local.get $buf_wa) (local.get $copy_len)) (i32.const 0))
+        ;; The title is linear USER storage; the caller's output may belong
+        ;; to HEAP_SHARED or have separately backed guest pages.
+        (block $done (loop $copy
+          (br_if $done (i32.ge_u (local.get $i) (local.get $copy_len)))
+          (call $gs8 (i32.add (local.get $buf) (local.get $i))
+            (i32.load8_u (i32.add (local.get $src) (local.get $i))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $copy)))
+        (call $gs8 (i32.add (local.get $buf) (local.get $copy_len)) (i32.const 0))
         (return (local.get $copy_len))))
     (call $host_get_window_text
       (local.get $hwnd) (call $g2w (local.get $buf)) (local.get $max)))
