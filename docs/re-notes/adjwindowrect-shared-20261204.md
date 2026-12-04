@@ -77,3 +77,49 @@ repair was committed.
 All native scopes use finite supervision and a 6 GiB free-disk guard. Short
 fixtures acquire a free emulator slot; the build waits without a slot.
 No Boat box is needed: box ID/state/expiry/create/stop receipt are null.
+
+## Completion of both public APIs, 20261204-next-adjustwindowrect-shared-repair-1749
+
+The successor disk-prerequisite stops (1541, 1553, 1557, 1608) did not
+publish the repair. This task adopts the released Ex span hunk and applies
+the same bounded 16-byte in/out span to the separately implemented
+AdjustWindowRect handler. Geometry arithmetic and the three/four-argument
+stdcall epilogues remain unchanged. No scroll or other window handler is
+part of this change.
+
+The existing fixture now checks both public APIs with positive WS_THICKFRAME
+(0x00040000) and WS_THICKFRAME|WS_VISIBLE (0x10040000), on linear and actual
+allocated HEAP_SHARED memory: eight literal queries, 34 public calls including
+cleanup. The literal input/output and four-pixel oracle above are unchanged.
+[Microsoft's window style documentation](https://learn.microsoft.com/en-us/windows/win32/winmsg/window-styles)
+defines WS_THICKFRAME as a sizing border and WS_VISIBLE as visibility. The
+[AdjustWindowRect](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-adjustwindowrect)
+and [AdjustWindowRectEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-adjustwindowrectex)
+contracts define an in/out RECT that expands the requested client area. These
+modern documents establish API/style meaning; the existing real-Win98 frame
+reference supplies the numeric four-pixel contract, not a new native run.
+Neither WS_OVERLAPPED alone nor undocumented caption/menu/extended margins
+are used as a new oracle.
+
+The mandatory locked build and canonical/compatibility public fixtures pass,
+including full allocation, inactive allocation and decoy guards, stack guards,
+nonvolatile registers, stdcall cleanup, and zero remaining spans. All 152
+compiler-input hashes matched the checkout when provenance was recorded.
+This validates the shared working tree; it does not claim an isolated HEAD
+module. No source/module/media copies or Wine reference run were made.
+
+The first adjacent tab test launch failed before guest startup because the
+Chromium Unix socket path under the long evidence directory exceeded the
+platform limit. Its supervised scope exited 1 without leaked processes;
+browser transients were removed. The fresh scope changes only disposable
+browser state to a short disk-backed /tmp path. The original test and all
+geometry/pixel assertions remain unchanged. Evidence retains the first
+failure; it is not an assertion retry.
+
+The fresh adjacent test passes all 19 stages: exact RECT bytes/canaries,
+signed translations/inverse, unchanged tab state and literal pixels across
+backing, canonical GDI, compositor and native desktop surfaces. Only selected
+initial/final screenshots are retained. The test's redundant compressed module
+write is suppressed by the run wrapper; the canonical build is referenced by
+SHA-256 and Git plus recorded working-tree diff. No Boat box was created;
+box ID/state/expiry/create/stop receipt are all null.

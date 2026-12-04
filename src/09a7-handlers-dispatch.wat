@@ -430,7 +430,8 @@
     (local.set $frame
       (select (call $defwndproc_style_frame_width (local.get $arg1)) (i32.const 4)
         (i32.eq (i32.and (local.get $arg1) (i32.const 0x00C00000)) (i32.const 0x00C00000))))
-    (local.set $wa (call $g2w (local.get $arg0)))
+    ;; RECT is in/out guest memory, including authority-backed HEAP_SHARED.
+    (local.set $wa (call $guest_span_in (local.get $arg0) (size-of Rect)))
     (local.set $border (i32.ne (i32.and (local.get $arg1) (i32.const 0x00CC0000)) (i32.const 0)))
     (local.set $caption (i32.eq (i32.and (local.get $arg1) (i32.const 0x00C00000)) (i32.const 0x00C00000)))
     (if (i32.or (local.get $border) (local.get $caption)) (then
@@ -443,6 +444,7 @@
       (i32.store offset=8 (local.get $wa) (i32.add (i32.load offset=8 (local.get $wa)) (local.get $frame)))
       (i32.store offset=12 (local.get $wa) (i32.add (i32.load offset=12 (local.get $wa)) (i32.const 4)))
     ))
+    (call $guest_span_writeback (local.get $arg0) (local.get $wa) (size-of Rect))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))  ;; stdcall, 3 args
   )

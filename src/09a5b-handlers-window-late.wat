@@ -1458,7 +1458,8 @@ GetTopWindow(hWnd) — 1 arg stdcall
     (local.set $frame
       (select (call $defwndproc_style_frame_width (local.get $arg1)) (i32.const 4)
         (i32.eq (i32.and (local.get $arg1) (i32.const 0x00C00000)) (i32.const 0x00C00000))))
-    (local.set $wa (call $g2w (local.get $arg0)))
+    ;; RECT is in/out guest memory, including authority-backed HEAP_SHARED.
+    (local.set $wa (call $guest_span_in (local.get $arg0) (size-of Rect)))
     ;; border (1px) when WS_BORDER|WS_DLGFRAME|WS_THICKFRAME present
     (local.set $border (i32.ne (i32.and (local.get $arg1) (i32.const 0x00CC0000)) (i32.const 0)))
     ;; caption (chrome 20px) only with WS_CAPTION (which == DLGFRAME|BORDER)
@@ -1500,6 +1501,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
       (store.field.memarg Rect right (local.get $wa) (i32.add (load.field.memarg Rect right (local.get $wa)) (i32.const 2)))
       (store.field.memarg Rect bottom (local.get $wa) (i32.add (load.field.memarg Rect bottom (local.get $wa)) (i32.const 2)))
     ))
+    (call $guest_span_writeback (local.get $arg0) (local.get $wa) (size-of Rect))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))  ;; stdcall, 4 args
   )
