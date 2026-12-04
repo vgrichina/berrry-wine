@@ -48,6 +48,33 @@ copies, a stop reason and any unfinished pair. Endpoint identity is checked on
 both the Worker and host; an endpoint replacement rejects the request. Retirement
 removes hooks only if they still belong to this observer.
 
+Each armed report also includes `presentation`: detached cumulative `startTotal`
+and `endTotal`, their `delta`, Worker-local monotonic `startMs` and `endMs`, and
+the same endpoint, slot 0 and capture generation. The source is the existing
+owning WASM instance's `get_present_frame_ends` export (`src/13-exports.wat`),
+which reads `$present_frame_ends`. `$present_frame_end` in
+`src/09a8-handlers-directx.wat` increments it before pacing, even with no cap.
+For DirectDraw this counts completed Flips, qualifying primary Blts (more than
+half the target area), and whole-primary Lock/Unlock frame ends. Other callers
+include GL swaps, D3D presents and selected GDI frame boundaries. This is the
+emulator's detected guest frame-end census, not every `dx_trace` kind 5,
+rendered animation frame, display/compositor presentation, rAF or canvas upload.
+It excludes other guest threads. It must not be relabeled as the HUD's
+`presentsTotal`, which follows a different host-import event stream and can reset.
+
+Arming requires that export; a missing source fails explicitly. Status samples
+the counter while active; each handler record carries its sampled
+`presentationTotal`. Every stop path freezes the final counter endpoint before
+the next command can execute, so later slices or resets cannot change an ended
+capture. The only production write resetting this counter is the exported
+`test_present_frame_reset`; invoking it via Worker commands first stops the
+capture. Re-arm takes a fresh baseline and generation. An observed unsigned
+decrease (including wrap), instance replacement, invalid counter or backward
+clock invalidates the delta permanently for that capture. Endpoint or main-link
+replacement rejects the asynchronous host request. A valid delta describes only
+these counter endpoints; it does not prove route success or associate a specific
+presentation with a handler's guest return.
+
 API logging stays enabled throughout an opted-in Worker's lifetime, including
 after stopping capture. The module has no API-log getter with which to restore
 an arbitrary previous value. Use the same enabled baseline for every benchmark
@@ -59,4 +86,7 @@ post-handler timing do not establish the cause of a pacing difference.
 Run the authored WASM and production Node Worker controls with
 `node test/test-heroes3-walk-observer.js`. They exercise wiring, finite capture,
 pairing, invalid completion, errors, deadlines, endpoint checks and retirement.
+They also cover real WASM counter increments with the production Worker
+transport, disabled-default counting, frozen stop endpoints, reset/re-arm,
+wrap refusal and replacement while a reply is pending.
 These controls do not substitute for a real browser walk or a quiet-box benchmark.

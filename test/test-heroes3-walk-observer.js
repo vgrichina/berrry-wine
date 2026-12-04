@@ -21,7 +21,7 @@ function fixtureModule() {
     functions.push({type, body:[0,...body,0x0b]});
   };
   const regNames = ['esp','eip','esi','edi','eax','yield_reason','api_log'];
-  const initial = [4096,0x4d2280,0x502000,2,77,0,1,0];
+  const initial = [4096,0x4d2280,0x502000,2,77,0,1,0,0,0];
   regNames.forEach((name,i) => {
     add('get_'+name,0,globalGet(i));
     exports.push([...str('fixture_'+name),3,...u(i)]);
@@ -29,9 +29,15 @@ function fixtureModule() {
   add('guest_to_wasm',1,[0x20,0,...constant(256),0x6a]);
   add('set_api_log',2,[0x20,0,...globalSet(6)]);
   add('fixture_set_mode',2,[0x20,0,...globalSet(7)]);
+  add('get_present_frame_ends',0,[...globalGet(9),...constant(1),0x6a,...globalSet(9),...globalGet(8)]);
+  add('fixture_present_reads',0,globalGet(9));
+  add('test_present_frame_reset',4,[...constant(0),...globalSet(8)]);
+  add('test_present_frame_end',4,[...globalGet(8),...constant(1),0x6a,...globalSet(8)]);
+  exports.push([...str('fixture_present_total'),3,...u(8)]);
   add('enter',4,[...constant(64),...constant(11),0x10,0]);
   add('leave',4,[...globalGet(0),...constant(4),0x6a,...globalSet(0),0x10,1]);
   add('run',2,[...constant(4096),...globalSet(0),
+    ...globalGet(8),...constant(2),0x6a,...globalSet(8),
     ...globalGet(7),...constant(1),0x46,0x04,0x40,0x00,0x0b,
     ...globalGet(7),...constant(2),0x46,0x04,0x40,...constant(18),...globalSet(5),0x0b,
     ...globalGet(6),0x04,0x40,...constant(64),...constant(11),0x10,0,0x0b,
@@ -66,12 +72,13 @@ function local(options={}) {
   const host={memory,log(){if(options.logError)throw originalError;},
     log_api_exit(){if(options.exitError)throw originalError;}};
   let instance;
-  const observer=create({host,memory,getExports(){reads++;return instance.exports;},
+  let replacement=null;
+  const observer=create({host,memory,getExports(){reads++;return replacement || instance.exports;},
     endpoint:23,slot:0,now:()=>time,
     schedule(fn){timer=fn; return 123;},cancel(){timer=null;}});
   instance=new WebAssembly.Instance(moduleFixture,{host});
   return {observer,host,ex:instance.exports,originalError,memory,
-    setTime(t){time=t;},fireTimer(){timer?.();},reads:()=>reads};
+    setTime(t){time=t;},replaceExports(ex){replacement=ex;},fireTimer(){timer?.();},reads:()=>reads};
 }
 async function main() {
   let f=local();
@@ -83,6 +90,9 @@ async function main() {
   assert.deepEqual([report.records[0].duration,report.records[0].count,report.records[0].ordinal],[50,3,2]);
   assert.equal(report.records[0].status,'handler-completed');
   assert.equal(report.records[0].tick,77);
+  assert.equal(report.presentation.delta,0);
+  f.ex.test_present_frame_end();
+  assert.equal(f.observer.report().presentation.endTotal,0,'stopped endpoint is frozen');
   report.records[0].tick=999; assert.equal(f.observer.report().records[0].tick,77,'records copied');
   console.log('PASS real WASM import/getter pairing, finite capacity, dormant hook and detached report');
 
@@ -116,6 +126,31 @@ async function main() {
   f.observer.arm(); assert.throws(()=>f.observer.arm(),/already armed/); f.observer.dispose();
   console.log('PASS exact original import errors and strict finite arm validation');
 
+  f=local(); f.ex.test_present_frame_end(); f.observer.arm();
+  f.ex.test_present_frame_end(); f.ex.test_present_frame_end();
+  report=f.observer.report();
+  assert.deepEqual([report.presentation.startTotal,report.presentation.endTotal,report.presentation.delta],[1,3,2]);
+  report.presentation.delta=999;
+  assert.equal(f.observer.report().presentation.delta,2,'counter report detached');
+  f.ex.test_present_frame_reset(); report=f.observer.report();
+  assert.equal(report.reason,'presentation-invalid');
+  assert.equal(report.presentation.reason,'counter-decreased');
+  assert.equal(report.presentation.delta,null);
+  f.ex.fixture_present_total.value=10;
+  assert.equal(f.observer.report().presentation.delta,null,'invalidity is sticky');
+  report=f.observer.arm(); assert.equal(report.presentation.startTotal,10,'rearm starts a new baseline');
+  f.ex.fixture_present_total.value=-1; f.observer.report();
+  f.ex.test_present_frame_end();
+  assert.equal(f.observer.report().presentation.reason,'counter-decreased','u32 wrap refused');
+  f=local(); f.replaceExports({...f.ex,get_present_frame_ends:undefined});
+  assert.throws(()=>f.observer.arm(),/missing export get_present_frame_ends/);
+  assert.equal(f.observer.report().active,false);
+  f=local(); f.observer.arm(); f.replaceExports({...f.ex});
+  assert.equal(f.observer.report().presentation.reason,'instance-replaced');
+  f=local(); f.observer.arm(); f.setTime(9);
+  assert.equal(f.observer.report().presentation.reason,'clock-reset');
+  console.log('PASS cumulative endpoints, frozen detached totals, reset/wrap refusal, fresh generation, missing source, instance and clock fences');
+
   // Real Node Worker transport and production init/slice/retirement handlers.
   // Shared virtual memory spans the broker regions; no emulator or game runs.
   for(const enabled of [false,true]) {
@@ -127,6 +162,9 @@ async function main() {
       await host.start();
       assert.equal(await host.callExport('get_api_log'),enabled?1:0,'normal logging default preserved');
       if(!enabled) {
+        await host.link.slice(1);
+        assert.equal(await host.callExport('fixture_present_reads'),0,'disabled default never samples presentation getter');
+        assert.equal(await host.callExport('get_present_frame_ends'),2,'disabled observer preserves real WASM counter');
         await assert.rejects(host.observeHeroes3Walk('arm'),/not enabled/);
         console.log('PASS real production Worker default path stays disabled'); continue;
       }
@@ -137,6 +175,31 @@ async function main() {
       report=await host.observeHeroes3Walk('status');
       assert.equal(report.reason,'capacity'); assert.equal(report.records.length,1);
       assert.equal(report.records[0].tick,78,'actual owning WASM instance ran');
+      assert.equal(report.presentation.delta,2,'Worker reads cumulative counter from owning WASM');
+      assert.equal(report.records[0].presentationTotal,2);
+      await host.link.slice(1);
+      assert.equal((await host.observeHeroes3Walk('status')).presentation.endTotal,2,'capacity freezes endpoint despite further slices');
+      await host.observeHeroes3Walk('arm');
+      await host.callExport('test_present_frame_reset');
+      report=await host.observeHeroes3Walk('status');
+      assert.equal(report.reason,'intervening-command:callExport');
+      assert.equal(report.presentation.startTotal,4);
+      assert.equal(report.presentation.endTotal,4,'command stops BEFORE reset');
+      report=await host.observeHeroes3Walk('arm');
+      assert.equal(report.presentation.startTotal,0,'post-reset arm has fresh baseline');
+      await host.observeHeroes3Walk('stop');
+
+      // Replace the public main link while an actual Worker reply is pending.
+      const originalLink=host.link;
+      const pendingReport=host.observeHeroes3Walk('status');
+      host.link={slot:0};
+      try { await assert.rejects(pendingReport,/main Worker replaced/); }
+      finally {host.link=originalLink;}
+      const originalEndpoint=host.link.endpointIdentity;
+      const endpointReport=host.observeHeroes3Walk('status');
+      host.link.endpointIdentity++;
+      try { await assert.rejects(endpointReport,/endpoint replaced/); }
+      finally {host.link.endpointIdentity=originalEndpoint;}
       await host.observeHeroes3Walk('arm');
       await host.callExport('get_eip');
       assert.equal((await host.observeHeroes3Walk('status')).reason,'intervening-command:callExport');

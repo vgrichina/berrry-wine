@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "2d910aefa39cd9b6c31e50824333a4693eb5766cc7ccdca62f045b35301319a7",
+      "sha256": "38a801e282287c8d7ca5323769660621b4c9b3809f49ccf6ddcd44aea302c421",
+      "reason": "T-44b9e20f: observer replies require slot 0; public main delegation captures and rechecks the exact WorkerLink across await, rejecting replacement instead of accepting an old endpoint counter. Existing request lifecycle retained; no CPU execution or callback admission added. Actual production Worker/WASM pending-reply endpoint and main-link replacement regressions pass."
+    }
+  ]
+}
