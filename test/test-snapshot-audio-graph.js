@@ -60,6 +60,7 @@ function fakeTimers() {
 
 function fakeAudioContext(startTime, sampleRate = 8000) {
   const log = [];
+  const listeners = new Set();
   let nodeId = 0;
   class Param {
     constructor(v) { this.value = v; }
@@ -74,6 +75,11 @@ function fakeAudioContext(startTime, sampleRate = 8000) {
   }
   const ac = {
     currentTime: startTime, state: 'running', sampleRate, log,
+    listeners,
+    addEventListener(name, fn) { assert.strictEqual(name, 'statechange'); listeners.add(fn); },
+    removeEventListener(name, fn) { assert.strictEqual(name, 'statechange'); listeners.delete(fn); },
+    statechange(state) { this.state = state; for (const fn of [...listeners]) fn(); },
+    close() { this.statechange('closed'); },
     destination: new Node('destination'),
     createGain() { const n = new Node('gain'); n.gain = new Param(1); return n; },
     createStereoPanner() { const n = new Node('pan'); n.pan = new Param(0); return n; },
@@ -155,6 +161,93 @@ function restoreInto(A, chunks, acB) {
 const near = (a, b, eps, what) => assert(Math.abs(a - b) <= eps, `${what}: ${a} vs ${b}`);
 
 (async () => {
+  // Runtime listener ownership survives restore over an already live host.
+  {
+    const acA = fakeAudioContext(1), acB = fakeAudioContext(20), acC = fakeAudioContext(30);
+    const contexts = [acB, acC];
+    const A = boot({ ac: acA, factory: () => contexts.shift() });
+    const wave = A.host.wave_out_open(1000, 1, 8, 0, 0, 0);
+    A.host.wave_out_write(wave, PCM, 100);
+    const chunks = A.registry.save();
+    const oldListener = [...acA.listeners][0];
+    assert.strictEqual(acA.listeners.size, 1);
+    await A.registry.restore(chunks);
+    assert.strictEqual(acA.listeners.size, 1, 'restore over live graph keeps one listener');
+    await A.registry.restore(chunks);
+    assert.strictEqual(acA.listeners.size, 1, 'repeated restore does not accumulate listeners');
+    acA.state = 'closed'; // Its statechange task has not been delivered yet.
+    await A.registry.restore(chunks);
+    assert.strictEqual(acA.listeners.size, 0, 'replacement detaches the old listener');
+    assert.strictEqual(A.ctx._voices._ac, acB);
+    assert.strictEqual(acB.listeners.size, 1, 'replacement context has one listener');
+    const sources = A.ctx._voices._map[wave].sources;
+    const before = [...sources];
+    oldListener(); // A browser may already have queued the retired callback.
+    assert.deepStrictEqual([...sources], before, 'stale listener leaves replacement sources alone');
+    assert.strictEqual(acB.listeners.size, 1, 'stale cleanup leaves replacement listener alone');
+    const retiredListener = [...acB.listeners][0];
+    acB.close();
+    assert.strictEqual(acB.listeners.size, 0, 'closed context releases its listener');
+    await A.registry.restore(chunks);
+    assert.strictEqual(acC.listeners.size, 1);
+    retiredListener();
+    assert.strictEqual(acC.listeners.size, 1, 'closed listener cannot remove the latest watch');
+    const liveListener = [...acC.listeners][0];
+    A.ctx.stopAudio();
+    assert.strictEqual(acC.listeners.size, 0, 'stopped host releases listener synchronously');
+    liveListener(); oldListener();
+    assert.strictEqual(A.ctx._voices._snapshotResumeWatch, null);
+    assert.strictEqual(A.ctx._voices._ac, null, 'queued callbacks cannot revive stopped host');
+    assert.deepStrictEqual(A.timers.pending(), []);
+    console.log('PASS repeated snapshot restore, context replacement, stale listeners and stopped host');
+  }
+  // A transition is consumed once across both statechange and resume promises.
+  // Retiring one consumer must retain the other, then release the last one.
+  {
+    const ac = fakeAudioContext(4), stale = fakeAudioContext(1);
+    const A = boot({ ac });
+    const first = A.host.wave_out_open(1000, 1, 8, 0, 0, 0);
+    const second = A.host.wave_out_open(1000, 1, 8, 0, 0, 0);
+    A.host.wave_out_write(first, PCM, 100);
+    A.host.wave_out_write(second, PCM, 100);
+    const voices = A.ctx._voices;
+    assert.strictEqual(Object.getOwnPropertyDescriptor(voices, '_snapshotResumeWatch').enumerable, false);
+    assert.strictEqual(ac.listeners.size, 1, 'two voices share one listener');
+    const initial = [...voices._map[first].sources];
+    voices._resyncAfterResume(stale);
+    assert.deepStrictEqual([...voices._map[first].sources], initial, 'stale resume promise preserves live sources');
+    ac.statechange('suspended');
+    ac.statechange('running');
+    assert.strictEqual(voices._map[first].sources.size, 0, 'resume retires stale queued sources');
+    A.host.wave_out_write(first, PCM, 100);
+    const fresh = [...voices._map[first].sources];
+    voices._resyncAfterResume(ac); // The explicit resume promise settles later.
+    ac.statechange('running');
+    assert.deepStrictEqual([...voices._map[first].sources], fresh, 'duplicate resume preserves fresh audio');
+    ac.statechange('interrupted');
+    ac.statechange('running');
+    assert.strictEqual(voices._map[first].sources.size, 0, 'a later transition recovers again');
+    A.host.wave_out_write(first, PCM, 100);
+    A.host.wave_out_write(second, PCM, 100);
+    voices.stop(first);
+    assert.strictEqual(ac.listeners.size, 1, 'retiring one voice preserves the other consumer');
+    voices.pauseStream(second);
+    assert.strictEqual(ac.listeners.size, 0, 'last active voice pause releases listener');
+    voices.pauseStream(second);
+    assert.strictEqual(ac.listeners.size, 0, 'repeated pause is idempotent');
+    voices.restartStream(second);
+    assert.strictEqual(ac.listeners.size, 1, 'restart registers one listener');
+    voices.releaseStreamThrough(second, voices._map[second].bytesWritten);
+    assert.strictEqual(ac.listeners.size, 0, 'last queued chunk retirement releases listener');
+    voices._watchSnapshotResume(ac);
+    voices.stop(second);
+    assert.strictEqual(ac.listeners.size, 0, 'last voice stop releases listener');
+    ac.state = 'closed';
+    voices._watchSnapshotResume(ac);
+    assert.strictEqual(ac.listeners.size, 0, 'closed contexts cannot acquire a listener');
+    A.ctx.stopAudio();
+    console.log('PASS resume identity, repeated transitions, pause/restart and last consumer retirement');
+  }
   // 1. Looping DirectSound ring + waveOut stream, saved mid-play.
   {
     const acA = fakeAudioContext(10);
