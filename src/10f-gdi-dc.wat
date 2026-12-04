@@ -2142,6 +2142,11 @@
               (local.get $default_tab)) (i32.const 1))
             (local.get $default_tab)))))
       (local.set $cursor (i32.add (local.get $origin) (local.get $next)))
+      ;; Native text output uses the DC's current position under TA_UPDATECP,
+      ;; so the next run must see the tab advance as well as the local cursor.
+      (if (i32.and (local.get $draw) (i32.and (local.get $align) (i32.const 1)))
+        (then (drop (call $gdi_dc_set_field (local.get $hdc) (i32.const 12)
+          (local.get $cursor) (i32.const 0)))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (local.set $run_start (local.get $i))
       (br $scan)))
