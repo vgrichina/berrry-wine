@@ -1139,13 +1139,20 @@
 
   (func $d3d9_scissor (param $device i32) (param $ptr i32) (param $get i32)
     (local $state i32) (local $wa i32) (local $rt i32) (local $block i32) (local $slot i32)
+    (local $shared i32)
     (local $l i32) (local $t i32) (local $r i32) (local $b i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086c))
     (local.set $state (call $d3d9_program_state (local.get $device)))
-    (local.set $wa (call $d3d9_state_bytes (local.get $ptr) (i32.const 16)))
-    (if (i32.or (i32.eqz (local.get $state)) (i32.eqz (local.get $wa))) (then (return)))
+    (if (i32.eqz (local.get $state)) (then (return)))
     (local.set $rt (call $d3ddev_rt_entry (local.get $device)))
     (if (i32.eqz (local.get $rt)) (then (return)))
+    ;; Shared RECTs require authority reads and writeback, never linear g2w.
+    (local.set $shared (call $shared_heap_address (local.get $ptr)))
+    (if (local.get $shared) (then
+      (local.set $wa (call $guest_span_in (local.get $ptr) (i32.const 16))))
+    (else
+      (local.set $wa (call $d3d9_state_bytes (local.get $ptr) (i32.const 16)))))
+    (if (i32.eqz (local.get $wa)) (then (return)))
     (local.set $state (call $g2w (local.get $state)))
     (local.set $slot (i32.add (local.get $state) (i32.const 22000)))
     (if (local.get $get) (then
@@ -1155,9 +1162,12 @@
           (i64.store (local.get $wa) (i64.const 0))
           (i32.store offset=8 (local.get $wa) (call $d3d9_color_extent (local.get $device) (i32.const 0)))
           (i32.store offset=12 (local.get $wa) (call $d3d9_color_extent (local.get $device) (i32.const 1)))))
+      (if (local.get $shared) (then
+        (call $guest_span_writeback (local.get $ptr) (local.get $wa) (i32.const 16))))
       (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
     (local.set $l (i32.load (local.get $wa))) (local.set $t (i32.load offset=4 (local.get $wa)))
     (local.set $r (i32.load offset=8 (local.get $wa))) (local.set $b (i32.load offset=12 (local.get $wa)))
+    (if (local.get $shared) (then (call $guest_span_release (local.get $wa) (i32.const 16))))
     (if (i32.or (i32.lt_s (local.get $l) (i32.const 0)) (i32.lt_s (local.get $t) (i32.const 0))) (then (return)))
     (if (i32.or (i32.lt_s (local.get $r) (local.get $l)) (i32.lt_s (local.get $b) (local.get $t))) (then (return)))
     (if (i32.or (i32.gt_u (local.get $r) (call $d3d9_color_extent (local.get $device) (i32.const 0)))
@@ -1168,7 +1178,8 @@
       (i32.store offset=22344 (local.get $block) (i32.const 1))
       (local.set $slot (i32.add (local.get $block) (i32.const 22348))))
     (else (i32.store offset=22016 (local.get $state) (i32.const 1))))
-    (memory.copy (local.get $slot) (local.get $wa) (i32.const 16))
+    (i32.store (local.get $slot) (local.get $l)) (i32.store offset=4 (local.get $slot) (local.get $t))
+    (i32.store offset=8 (local.get $slot) (local.get $r)) (i32.store offset=12 (local.get $slot) (local.get $b))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
 
   (func $d3d9_light_node (param $head i32) (param $index i32) (param $create i32) (result i32)
