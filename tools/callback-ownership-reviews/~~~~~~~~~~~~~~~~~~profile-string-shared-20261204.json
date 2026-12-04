@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "ed1a1acf00455fcd3905d6da8472877a247bf82d98fe6b4325e2bb4057a654e6",
+      "sha256": "47d08b250480882f195f983a1ac4440540db7610fb23de877b38d98e50b8691c",
+      "reason": "Run 20261204-refill-1150-profile-string-shared: writeStrA/writeStrW send shared-heap destinations through synchronous guest_write8 authority operations, including the terminating NUL. The ordinary linear path is preserved. No callback invocation, EIP/run/depth/token change, retained guest pointer/span or asynchronous write is added; general ownership remains pending. Authored public A/W linear/shared literal bytes, full guards, ABI, span release and cleanup pass, including HEAD-only WAT and HEAD host isolation. Existing INI path-isolation, quotes, sections and async VFS controls pass."
+    }
+  ]
+}
