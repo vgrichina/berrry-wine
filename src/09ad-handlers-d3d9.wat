@@ -217,6 +217,7 @@
     (param $data i32) (param $count i32) (param $pixel i32) (param $get i32)
     (local $state i32) (local $limit i32) (local $offset i32) (local $bytes i32) (local $block i32) (local $dest i32)
     (local $source i32) (local $index i32) (local $n i32) (local $mask i32) (local $value i32)
+    (local $shared i32) (local $span i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
     (local.set $limit (select (i32.const 8) (i32.const 256) (local.get $pixel)))
     (if (i32.gt_u (local.get $start) (local.get $limit)) (then (return)))
@@ -227,8 +228,13 @@
     (if (i32.eqz (local.get $count)) (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
     (local.set $bytes (i32.mul (local.get $count) (i32.const 16)))
     ;; Validate the entire guest span before changing either data or recording masks.
-    (local.set $source (call $d3d9_state_bytes (local.get $data) (local.get $bytes)))
+    (local.set $shared (call $shared_heap_address (local.get $data)))
+    (if (local.get $shared) (then
+      (local.set $source (call $guest_span_in (local.get $data) (local.get $bytes))))
+    (else
+      (local.set $source (call $d3d9_state_bytes (local.get $data) (local.get $bytes)))))
     (if (i32.eqz (local.get $source)) (then (return)))
+    (local.set $span (local.get $source))
     (local.set $block (call $gl32 (i32.add (local.get $state) (i32.const 1740))))
     (if (local.get $block) (then (local.set $block (call $g2w (local.get $block)))))
     (loop $registers
@@ -259,6 +265,10 @@
       (local.set $source (i32.add (local.get $source) (i32.const 16)))
       (local.set $n (i32.add (local.get $n) (i32.const 1)))
       (br_if $registers (i32.lt_u (local.get $n) (local.get $count))))
+    (if (local.get $shared) (then
+      (if (local.get $get) (then
+        (call $guest_span_writeback (local.get $data) (local.get $span) (local.get $bytes)))
+      (else (call $guest_span_release (local.get $span) (local.get $bytes))))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
 
   ;; Shader COM object: vtable, external refs, owning device, version, byte
