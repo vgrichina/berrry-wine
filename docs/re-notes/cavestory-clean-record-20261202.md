@@ -1,5 +1,14 @@
 # Cave Story fresh clean recording, 2026-12-02
 
+Current registry/recovery check (2026-12-04): see
+[the canonical capsule and retained CPU recovery recipe](../perf/cave-story-registry-recovery-20261204.md).
+The recipe below still passes the maintained offline loader and capture
+projection. The later quiet batch measured it; this note's original
+“queued”/“no CPU measurement” statements describe this producer task only.
+Raw benchmark receipts are now absent locally, so the surviving compact
+table cannot supply fresh receipt validation. The later interrupted
+earned-gun capture remains excluded. No current-main promotion follows.
+
 Tasks `T-c2cdfca7` and `T-797f7d86`. Evidence:
 `scratch/runs/20261202-cavestory-clean-record/`. This is Windows 98 emulator
 compatibility work: ordinary emulated keys control the original Japanese
