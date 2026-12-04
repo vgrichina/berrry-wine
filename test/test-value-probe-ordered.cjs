@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const { ValueProbe, parseRecordLimit } = require('../lib/value-probe');
+const { ValueProbe, parseSpec, parseRecordLimit } = require('../lib/value-probe');
 const source = fs.readFileSync(require.resolve('./run.js'), 'utf8');
 let passed = 0, failed = 0;
 function test(name, fn) {
@@ -26,6 +26,50 @@ function fixture(recordLimit = 0, firstSlot = 0) {
   f.put = n => new DataView(memory.buffer).setUint32(256, n, true);
   return f;
 }
+const invalidAddresses = ['', ' ', 'junk', 'NaN', 'Infinity', '0x', '0X',
+  '40junk', '0x40g', '40 1', '40\n1', '+40', '-40', '-1', '+0x40', '-0',
+  '40.5', '0x40.5', '.40', '40e+1', '40_00', '0o100',
+  '100000000', '0x100000040', 'fffffffff', '20000000000001', 'f'.repeat(300)];
+const validAddresses = [['0', 0], ['0x0', 0], ['000000000000', 0], ['40', 0x40],
+  ['0x40', 0x40], ['0XAbCd', 0xabcd], ['ffffffff', 0xffffffff],
+  ['0xFFFFFFFF', 0xffffffff], ['00000000040', 0x40], [' \t0x40\n', 0x40],
+  ['10', 0x10], ['1e2', 0x1e2], ['0b', 0xb], ['0b100', 0xb100]];
+// 0b100 is itself all hexadecimal digits: it is valid bare hex, not binary.
+for (const address of invalidAddresses) test(`reject whole out-of-range/malformed address ${JSON.stringify(address)}`, () => {
+  assert.throws(() => parseSpec(address + '@eax'), /value-probe: ADDR/);
+  for (const recordLimit of [0, 2]) {
+    const f = fixture(recordLimit); const calls = [];
+    f.e.set_count = (...a) => calls.push(a); f.e.set_count_probe_mask = n => calls.push(n);
+    assert.throws(() => f.probe.arm(address + '@eax'), /value-probe: ADDR/);
+    assert.deepEqual(calls, [], 'invalid address never reaches count exports');
+    assert.deepEqual(f.probe.report().probes, []);
+  }
+});
+for (const [address, expected] of validAddresses) test(`preserve hexadecimal address ${JSON.stringify(address)}`, () => {
+  assert.equal(parseSpec(address + '@eax').addr, expected);
+  const f = fixture(2, 3); const counts = [];
+  f.e.set_count = (...a) => counts.push(a);
+  f.probe.arm(address + '@eax');
+  assert.deepEqual(counts, [[3, expected]]);
+  assert.equal(f.probe.report().probes[0].addr, '0x' + expected.toString(16));
+});
+test('invalid later address cannot partially install or replace existing probes', () => {
+  for (const recordLimit of [0, 2]) for (const asArray of [false, true]) {
+    const f = fixture(recordLimit, 2); const calls = [];
+    f.e.set_count = (...a) => calls.push(['count', ...a]);
+    f.e.set_count_probe_mask = n => calls.push(['mask', n]);
+    const specs = ['40@eax', '100000080@eax'];
+    const input = asArray ? specs : specs.join(';');
+    assert.throws(() => f.probe.arm(input), /value-probe: ADDR/);
+    assert.deepEqual(calls, []);
+    f.probe.arm('80@ecx'); f.probe.onTag(-258);
+    const before = f.probe.report(); calls.length = 0;
+    assert.throws(() => f.probe.arm(input), /value-probe: ADDR/);
+    assert.deepEqual(calls, []); assert.deepEqual(f.probe.report(), before);
+    f.probe.onTag(-258);
+    assert.equal(f.probe.report().probes[0].hits, 2, 'old probe stays usable');
+  }
+});
 test('ordered repeated interleaved tuples retain independent site/EIP identity', () => {
   const f = fixture(5, 2); f.put(42);
   f.probe.arm('40@[eax]|ecx;80@[edx:0]');
@@ -127,6 +171,25 @@ test('actual CLI enable/constructor/onTag/summary wiring uses only main and stay
       const report = JSON.parse(logs[0].slice('[value-probe-records] '.length));
       assert.equal(report.limit, 2); assert.equal(report.records[0].values[0].value, 7);
       assert.equal(c.valueProbe.report().recording.observed, 1);
+    }
+  }
+});
+test('actual CLI config/arming closures reject invalid addresses before slot writes', () => {
+  const config = span('const VALUE_PROBE_SPEC =', '\nlet valueProbeImpl');
+  const arm = span('    if (VALUE_PROBE_ON && batch === 0', '    if (PRESENT_FRAMES)');
+  for (const cap of [0, 2]) for (const address of [...invalidAddresses, ...validAddresses.map(([a]) => a)]) {
+    const f = fixture(); const calls = [], logs = [];
+    f.e.set_count = (...a) => calls.push(['count', ...a]);
+    f.e.set_count_probe_mask = n => calls.push(['mask', n]);
+    const c = { VALUE_PROBE_RECORDS: cap, getArg: (n, d) => n === 'value-probe' ? address + '@eax' : d,
+      hasFlag: () => false, batch: 0, countAddrs: [], instance: { exports: f.e },
+      memory: f.memory, g2w: f.g2w, require, console: { log: s => logs.push(s) } };
+    const run = () => vm.runInNewContext(config + '\nlet valueProbeImpl = null;\n' + arm, c);
+    if (invalidAddresses.includes(address)) {
+      assert.throws(run, /value-probe: ADDR/); assert.deepEqual(calls, []); assert.deepEqual(logs, []);
+    } else {
+      run(); assert.deepEqual(calls, [['count', 0, parseSpec(address + '@eax').addr], ['mask', 1]]);
+      assert.equal(logs.length, 1);
     }
   }
 });

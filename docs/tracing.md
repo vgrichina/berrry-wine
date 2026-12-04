@@ -42,6 +42,15 @@ clock readers or the Node CPU-service override, certify browser publication
 age, or claim Heroes III scheduling, audio or FPS behavior. See the
 [implementation controls](re-notes/worker-clock-publication-bounded-diagnostics-20261203.md).
 
+ValueProbe site addresses (`ADDR@EXPR`) are unsigned hexadecimal in
+`0..ffffffff`, with optional `0x`/`0X`, case-insensitive digits, leading zeroes
+and surrounding whitespace. Bare `40` means hex `0x40`. Empty addresses,
+signs, fractions, trailing characters and values above `ffffffff` are rejected
+before any probe slots change, including in a multi-spec rearm. Zero remains
+accepted as a parked count address; it does not dispatch a guest block.
+Address validation happens when `arm()` runs (at `--value-probe-from` in the
+CLI), not during early CLI option preflight.
+
 ValueProbe integer loads accept `[SELECTOR:OFFSET]` (u32),
 `w[SELECTOR:OFFSET]` (u16), and `b[SELECTOR:OFFSET]` (u8). Each side accepts
 the existing nested expressions and left-to-right operators. For split DX:AX,
