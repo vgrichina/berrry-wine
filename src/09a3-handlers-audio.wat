@@ -3405,7 +3405,7 @@
   ;; midiOutGetDevCapsA(uDeviceID, lpMidiOutCaps, cbMidiOutCaps) — 3 args
   ;; Fill MIDIOUTCAPSA struct with basic info, return MMSYSERR_NOERROR (0)
   (func $handle_midiOutGetDevCapsA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $n i32)
+    (local $n i32) (local $i i32)
     (local.set $n (call $host_midi_num_devs))
     (if (i32.or
           (i32.eqz (local.get $arg1))
@@ -3416,8 +3416,16 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 2)) ;; MMSYSERR_BADDEVICEID
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
         (return)))
-    ;; Zero out the struct
-    (call $guest_memset (local.get $arg1) (i32.const 0) (local.get $arg2))
+    ;; Shared heaps have authority-owned bytes, not a linear backing pointer.
+    ;; Preserve the existing clear extent and subsequent field-write policy.
+    (if (call $shared_heap_address (local.get $arg1))
+      (then
+        (block $cleared (loop $clear
+          (br_if $cleared (i32.ge_u (local.get $i) (local.get $arg2)))
+          (call $gs8 (i32.add (local.get $arg1) (local.get $i)) (i32.const 0))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $clear))))
+      (else (call $guest_memset (local.get $arg1) (i32.const 0) (local.get $arg2))))
     ;; wMid (manufacturer ID) = 1 (MM_MICROSOFT)
     (call $gs16 (local.get $arg1) (i32.const 1))
     ;; wPid = 1
