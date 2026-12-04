@@ -347,9 +347,23 @@
 
   ;; 350: GetShortPathNameW — STUB: unimplemented
   (func $handle_GetShortPathNameW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $chars i32) (local $ch i32) (local $path_wa i32)
     ;; GetShortPathNameW(lpszLongPath, lpszShortPath, cchBuffer) — 3 args
+    ;; Match the host's MAX_PATH read bound, including NUL when present.
+    ;; Shared and discontiguous guest sources need a read-only gathered span.
+    (block $path_done (loop $path_scan
+      (br_if $path_done (i32.ge_u (local.get $chars) (i32.const 260)))
+      (local.set $ch (call $gl16 (i32.add (local.get $arg0)
+        (i32.mul (local.get $chars) (i32.const 2)))))
+      (local.set $chars (i32.add (local.get $chars) (i32.const 1)))
+      (br_if $path_done (i32.eqz (local.get $ch)))
+      (br $path_scan)))
+    (local.set $path_wa (call $guest_span_in (local.get $arg0)
+      (i32.mul (local.get $chars) (i32.const 2))))
     (i32.store offset=0 (global.get $reg_base) (call $host_fs_get_short_path_name
-      (call $g2w (local.get $arg0)) (local.get $arg1) (local.get $arg2) (i32.const 1)))
+      (local.get $path_wa) (local.get $arg1) (local.get $arg2) (i32.const 1)))
+    (call $guest_span_release (local.get $path_wa)
+      (i32.mul (local.get $chars) (i32.const 2)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
 

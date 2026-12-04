@@ -89,3 +89,95 @@ real-Windows behavior, historical native Win98 W availability, or game progress.
 No Wine reference, browser route, game media, worker or Boat box was used.
 Box ID/state/expiry/create/stop receipt are all null. Evidence remains below
 64 MiB and sampled /home free space remained above 6 GiB.
+
+## Compiled shared-source repair (2026-12-04, 1740)
+
+Run: `20261204-refill-1740-short-path-compiled-input`. Adopted the existing
+`test/test-short-path-shared-input.js` from released run
+`20261204-refill-1658-short-path-shared-input` byte for byte. Its retained
+failures establish both A and W trapping in `$g2w` before the JavaScript
+import, after eight successful private-source cases in each failing run.
+Those historical failures remain failures; no duplicate fixture or new oracle
+was introduced. The literal existing `C:\SAVE\ONE.DAT` contract above remains
+the independent oracle.
+
+Only `handle_GetShortPathNameA` in `src/09a7d-handlers-shell-file.wat` and
+`handle_GetShortPathNameW` in `src/09a-handlers4-late.wat` changed. Each scans
+through guest `gl8`/`gl16` authority, stops at NUL or the existing host reader's
+260-TCHAR bound, acquires a read-only `guest_span_in` for exactly those bytes,
+calls the existing host import, and releases the span before returning.
+The host still receives a linear source view and the original guest destination.
+The existing shared-only destination repair in `lib/filesystem.js` and the
+original shared-output fixture remain byte-identical to this task's start.
+
+The adopted input matrix contains 16 successful-contract cases: A/W, actual
+private/shared HeapAlloc sources, independent private/shared destinations,
+and capacities 16/24 TCHARs. Its complete allocation guards, shared decoy,
+4096-byte call stack, stdcall/nonvolatile checks, span checks and resource
+cleanup are unchanged.
+
+The first mandatory build failed before compilation because concurrent
+small-icon work declared `CLASS_SMALL_ICON` before adding its backing globals.
+The owner completed that prerequisite; the failed receipt is retained.
+A second build compiled successfully but failed the silent-handler inventory
+after the concurrent D3D9 SetClipStatus implementation removed its quiet entry.
+An exact HEAD/current inventory comparison identified only that foreign entry;
+its owner tightened the pin. The third mandatory locked build passed.
+
+Final canonical and compatibility input runs each pass **16 queries/80 public
+calls**, including all shared-source cases and cleanup. The unchanged output
+fixture passes **4 queries/41 calls** on the final canonical module.
+`test-filesystem-output-boundaries.js` and `test-file-api-codepage.js` pass.
+All 152 compiler-input hashes matched current files at final validation
+capture. Earlier successful runtime runs used the second build's compiled
+artifacts before its inventory-gate failure; final runs used the changed
+artifacts produced by the third, fully passing build. Final module hashes:
+
+- Canonical: `c3681452eff0f96bd64f122874a010ce0d848dbb03a400f4cbf8f2a8f087b415`.
+- Compatibility: `b03f610d6cf99d3729d4d14fd0f339d0221590295bf6d411ecd3cab2ed800e5e`.
+
+These are mixed-tree results, not isolated committed-source results. The
+source/fixture pair remains **uncommitted together**: the full unchanged input
+matrix also depends on the earlier uncommitted shared-destination repair,
+which is outside this task's host ownership. Publishing the fixture alone
+would strand that dependency; no foreign WIP was staged. The source hunks
+themselves are separable (index forward-check and worktree reverse-check pass).
+Exact owned handler, fixture and note patches are retained separately from
+foreign changes. No commit, pull or push was attempted.
+
+No aliases, missing-path, short-buffer, native Win98 Unicode availability or
+gameplay claims are added. No Wine, real-user input, workers, game media,
+module copies or Boat boxes are used; box ID/state/expiry/stop receipt are null.
+
+## Combined source and destination completion (2026-12-04, 1751)
+
+Run: `20261204-refill-1751-short-path-complete`. Checked the latest completed
+successor first: 1740 released its passing compiled-source repair without a
+commit because the required 1139 host destination repair was outside its
+ownership. This task explicitly adopts both repairs and both dependent fixtures
+together. The earlier uncommitted statements above describe those historical
+runs; the combined repair is now prepared for publication in one commit.
+
+The two WAT functions, the host's exact 13-line shared-only destination hunk,
+and both literal fixtures are byte-unchanged from their released versions.
+Only these production hunks, the two fixtures, and this note are included.
+Other filesystem and handler changes remain with their owners. No aliases,
+missing-path or short-buffer behavior is added or claimed.
+
+Fresh `flock /tmp/wine-build.lock bash tools/build.sh` passes. Canonical and
+compatibility modules each pass the unchanged input matrix (**16 queries,
+80 public calls**) and output fixture (**4 queries, 41 public calls**).
+Complete allocation/stack guards, stdcall, nonvolatile registers, zero retained
+spans and resource cleanup pass. Adjacent `test-filesystem-output-boundaries.js`
+and `test-file-api-codepage.js` pass. All 152 compiler-input hashes match the
+working sources at each fixture entry. These are shared-tree results; they do
+not establish an isolated committed-source build. Tested module SHA-256:
+
+- Canonical: `58955c71e4abc9e453f8e2a5b8ec0784aae6a151b21b347ffeae006778784629`.
+- Compatibility: `c339cbf6e9025befaa4093081edca95cd46b2e8ed160fa3830e61dd07f4e4e53`.
+
+The run retains exact production/new-file patches, source hashes and supervised
+receipts; recover source from Git plus those patches. No source, module or media
+copy, Wine reference, worker, gameplay run or Boat box is used. Each test owns
+one weighted emulator slot, and the build holds no emulator slot. Disk samples
+remain above 6,000,000,000 bytes. Box ID/state/expiry/stop receipt are null.
