@@ -65,3 +65,38 @@ committed/published. Recover production by using the recorded baseline Git
 commit plus relevant diff and the function patch, then building normally;
 no module or source-tree copies were made. See result.json for publication,
 resource closure and precise evidence-check limitations.
+
+## Completion, 2026-12-04 17:51
+
+Run: `scratch/runs/20261204-refill-1751-gdi-rop-complete/`.
+The latest board successor check found no published production repair. This
+task adopted only the released `$handle_BitBlt` function change. The existing
+literal pixel fixture is byte-for-byte unchanged from `44b55c33c`; no test
+matrix or oracle was added or weakened.
+
+The mandatory `flock /tmp/wine-build.lock bash tools/build.sh` passed after
+an initial build scope was stopped by its disk monitor at 5,954,613,248 free
+bytes. That interrupted build is UNKNOWN, not a pass. Free space recovered
+before the successful fresh build. An isolated compile was also stopped before
+runtime because it had acquired an emulator slot while the build was queued;
+its later validation ran after the build scope closed. No failed assertion
+was retried.
+
+Canonical module SHA-256
+`58955c71e4abc9e453f8e2a5b8ec0784aae6a151b21b347ffeae006778784629`
+passed the unchanged 32-call regression. The compatibility module passed the
+same fixture. Build provenance verified all 152 compiler inputs. Adjacent
+unchanged suites passed: bounded clipping/ROPs (2,408 cases, 211,175 calls),
+complex clipping (30 calls), the full DIB overlap suite (824 blits, 8,694
+calls), and the source-origin/reflection transition (35 calls). These are
+Node guest-API checks, with no browser or game presentation claim.
+
+An in-memory compile of Git `fef2357eb4145e1f1769da9445a5bce9d2bc876f`
+plus only this BitBlt function also passed the unchanged literal fixture.
+This establishes that the WAT repair does not require the other uncommitted
+WAT changes; host JavaScript still came from the shared checkout. No source,
+module or media copies were retained. Publication includes only this function
+hunk and this completion note; the dependent fixture is already published.
+Foreign GDI region, font, pixel and bitmap work remains untouched. Final
+publication receipts, interrupted scopes, exact patch, resource release and
+the global evidence check's unrelated failures are recorded in the new run.

@@ -465,6 +465,7 @@
   (func $handle_BitBlt (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $dst i32) (local $src i32) (local $src_hdc i32)
     (local $dw i32) (local $dh i32)
+    (local $sw i32) (local $sh i32)
     (local $sx i32) (local $sy i32) (local $rop i32) (local $rop3 i32)
     (local $dx i32) (local $dy i32) (local $pattern i32) (local $ok i32)
     (local.set $dst (global.get $GDI_BLIT_DST_DESC))
@@ -492,6 +493,14 @@
               (then (local.set $src (i32.const 0))))
             (if (local.get $src)
               (then
+                ;; cx/cy describe both rectangles in their own logical units.
+                ;; Preserve the source extents before replacing its origins.
+                (local.set $sw (i32.sub
+                  (call $gdi_line_map_x (local.get $src) (i32.add (local.get $sx) (local.get $arg3)))
+                  (call $gdi_line_map_x (local.get $src) (local.get $sx))))
+                (local.set $sh (i32.sub
+                  (call $gdi_line_map_y (local.get $src) (i32.add (local.get $sy) (local.get $arg4)))
+                  (call $gdi_line_map_y (local.get $src) (local.get $sy))))
                 (local.set $sx (call $gdi_line_map_x (local.get $src) (local.get $sx)))
                 (local.set $sy (call $gdi_line_map_y (local.get $src) (local.get $sy))))))
           (else (local.set $src (i32.const 0))))
@@ -503,11 +512,20 @@
           (then (local.set $ok (i32.const 0)))
           (else
             (call $gdi_blt_opaque_begin (local.get $arg0) (local.get $dw) (local.get $dh) (local.get $src)
-              (local.get $sx) (local.get $sy) (local.get $dw) (local.get $dh) (local.get $rop3))
-            (local.set $ok (call $gdi_raster_bitblt
-              (local.get $arg0) (local.get $src_hdc) (local.get $dst) (local.get $dx) (local.get $dy)
-              (local.get $dw) (local.get $dh) (local.get $src)
-              (local.get $sx) (local.get $sy) (local.get $pattern) (local.get $rop)))))
+              (local.get $sx) (local.get $sy) (local.get $sw) (local.get $sh) (local.get $rop3))
+            (if (i32.and (i32.ne (local.get $src) (i32.const 0))
+                  (i32.and (call $gdi_rop3_uses_source (local.get $rop3))
+                    (i32.or (i32.ne (local.get $sw) (local.get $dw))
+                      (i32.ne (local.get $sh) (local.get $dh)))))
+              (then (local.set $ok (call $gdi_raster_stretch_blt
+                (local.get $arg0) (local.get $src_hdc) (local.get $dst) (local.get $dx) (local.get $dy)
+                (local.get $dw) (local.get $dh) (local.get $src)
+                (local.get $sx) (local.get $sy) (local.get $sw) (local.get $sh)
+                (local.get $pattern) (local.get $rop))))
+              (else (local.set $ok (call $gdi_raster_bitblt
+                (local.get $arg0) (local.get $src_hdc) (local.get $dst) (local.get $dx) (local.get $dy)
+                (local.get $dw) (local.get $dh) (local.get $src)
+                (local.get $sx) (local.get $sy) (local.get $pattern) (local.get $rop)))))))
         (call $gdi_blt_opaque_end (local.get $ok) (local.get $dx) (local.get $dy) (local.get $dw) (local.get $dh))
         (if (local.get $ok)
           (then
