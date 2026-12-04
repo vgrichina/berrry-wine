@@ -2532,7 +2532,12 @@
     (if (i32.or
           (i32.eq (local.get $pen) (i32.const 0x30018))
           (i32.eq (call $gdi_object_style (local.get $pen)) (i32.const 5)))
-      (then (local.set $pen_width (i32.const 0))))
+      (then
+        (local.set $pen_width (i32.const 0))
+        ;; Rectangle's PS_NULL contract reduces the device width and height
+        ;; by one pixel in addition to the exclusive right/bottom endpoints.
+        (local.set $x1 (i32.sub (local.get $x1) (i32.const 1)))
+        (local.set $y1 (i32.sub (local.get $y1) (i32.const 1)))))
     (if (i32.gt_u (local.get $pen_width) (i32.const 64)) (then (return (i32.const 0))))
     (local.set $y (local.get $y0))
     (block $rows_done (loop $rows

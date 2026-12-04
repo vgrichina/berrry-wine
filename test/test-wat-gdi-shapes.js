@@ -116,9 +116,9 @@ async function main() {
       t.hdc, t.desc, 1, 1, 5, 4, nullPen, 0x30010, 13), 1);
     assert.deepStrictEqual(rows(t), [
       '......',
-      '.WWWW.',
-      '.WWWW.',
-      '.WWWW.',
+      '.WWW..',
+      '.WWW..',
+      '......',
       '......',
     ]);
   });
@@ -228,8 +228,8 @@ async function main() {
     assert.strictEqual(wat.test_gdi_rectangle_desc(
       t.hdc, t.desc, -2, -2, 3, 2, 0x30018, green, 13), 1);
     assert.deepStrictEqual(rows(t), [
-      'GGG..',
-      'GGG..',
+      'GG...',
+      '.....',
       '.....',
       '.....',
     ]);
@@ -255,9 +255,9 @@ async function main() {
     assert.strictEqual(wat.test_gdi_rectangle_desc(
       t.hdc, t.desc, 1, 0, 5, 3, 0x30018, hatch, 13), 1);
     assert.deepStrictEqual(rows(t), [
-      '.GGGG.',
-      '.WWWW.',
-      '.WWWW.',
+      '.GGG..',
+      '.WWW..',
+      '......',
       '......',
     ]);
     const before = bytes.slice(t.bits, t.bits + t.stride * t.height);
