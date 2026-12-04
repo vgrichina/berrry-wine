@@ -9,6 +9,11 @@ now resolves stage/tasks/holdstate and a named dummy's hitcount/dead through
 byte-pinned original Lua userdata/mate/class layouts. Scratch reader controls
 pass; original runtime and new target-hit/performance qualification remain open.
 
+The [state18 sniper target classifier](mdk2-sniper-target-reader-20261204.md)
+now pins both named targets and the native damage predicate. Its scratch identity
+reader and copied-callback controls pass; physical death and original runtime
+hits remain UNKNOWN pending passive callback integration.
+
 **Status: registered (`mdk2_demo`); current native startup is blocked by GL
 symbol rejection (95 observed names remain unsupported after the 2026-11-02
 normal, texture-coordinate, vertex, raster-position, integer lighting and light/material query implementations, 9bafbc319, 9f56285e2 and
