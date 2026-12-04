@@ -7918,7 +7918,10 @@
     ;; DDPIXELFORMAT.dwSize is caller-initialized to sizeof(DDPIXELFORMAT).
     ;; Validate every byte before even reading it: short, unmapped and wrapping
     ;; buffers must fail without a partial write or a strict translation fault.
-    (if (i32.eqz (call $vbdd_guest_span_mapped (local.get $arg1) (i32.const 32))) (then
+    ;; Shared heap storage is checked by the authority during guest-span reads,
+    ;; not represented in the process-local page map.
+    (if (i32.eqz (i32.or (call $shared_heap_address (local.get $arg1))
+          (call $vbdd_guest_span_mapped (local.get $arg1) (i32.const 32)))) (then
       (i32.store (global.get $reg_base) (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
       (return)))
