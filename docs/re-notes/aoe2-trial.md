@@ -275,3 +275,11 @@ The new browser helper's post-EULA route is unverified. Artifacts and limits:
 - The H437 grid fill fold fires again: its matcher now accepts H467. On the
   route, the handler-437 count is 542 at head and 0 at base. Perf is in
   `age-of-empires.md` ("Branch-clock-exact perf").
+
+## 2026-12-04: ordinary mouse gathering remains blocked
+
+A fresh compatible 2101 restore reproduces visible villager hover while the
+original left DOWN/UP remain in the host FIFO through 2201: all 82 unfiltered
+peeks return messages. Fresh locked full build and unchanged consumer/hover/
+callback controls pass; no safe admission repair or gathering progress is
+claimed. See [mouse gathering investigation](aoe2-mouse-gathering-20261204.md).
