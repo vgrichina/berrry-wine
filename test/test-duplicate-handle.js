@@ -578,6 +578,28 @@ const extraWat = `
     assert.strictEqual(wat.test_dup_error(), 19);
   } finally { vfs.setDriveReadOnly('c', false); }
   console.log('PASS  public SetEndOfFile data rights, sizes, cursor preservation and error codes');
+  // Ordinary save-file sequence through production public handlers/imports.
+  // Zero-filled extension is this VFS's policy, not a Windows gap guarantee.
+  const savePath = 'c:\\eof-save.bin', saveName = 0x00490300;
+  vfs.files.set(savePath, { data: Uint8Array.from([11, 22, 33, 44, 55]), attrs: 0x20 });
+  Buffer.from(savePath + '\0').forEach((b, i) => wat.test_write_guest8(saveName + i, b));
+  const save = wat.test_public_create(saveName, 0xc0000000, 3, 0) >>> 0;
+  assert(save && save !== 0xffffffff, 'public CreateFileA opens the literal save');
+  for (const [position, bytes] of [[3, [11, 22, 33]], [7, [11, 22, 33, 0, 0, 0, 0]]]) {
+    assert.strictEqual(wat.test_public_seek(save, position, 0, 0, 0), position);
+    assert.strictEqual(wat.test_public_eof(save), 1);
+    assert.strictEqual(wat.test_public_seek(save, 0, 0, 0, 1), position,
+      'SetEndOfFile leaves the public FILE_CURRENT cursor unchanged');
+    assert.strictEqual(wat.test_public_size(save, 0), position);
+    assert.deepStrictEqual([...vfs.files.get(savePath).data], bytes);
+    assert.strictEqual(wat.test_public_seek(save, 0, 0, 0, 0), 0);
+    assert.strictEqual(wat.test_public_read(save, 8), 1);
+    assert.strictEqual(wat.test_read_guest32(0x00490110), position);
+    assert.deepStrictEqual(Array.from({ length: position }, (_, i) =>
+      wat.guest_read8(0x00490100 + i)), bytes, 'ReadFile exposes exactly the surviving bytes and VFS gap');
+  }
+  assert.strictEqual(wat.test_public_close(save), 1);
+  console.log('PASS  public ordinary save SetEndOfFile truncate/extend exact bytes, sizes and cursors');
   assert.strictEqual(wat.test_file_duplicate(errorHandle, target, 0x80000000, 0), 1);
   const readOnlyAlias = wat.test_read_guest32(target) >>> 0;
   const sharedPosition = vfs.getOpenFile(errorHandle).pos;
