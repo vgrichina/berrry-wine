@@ -5836,11 +5836,27 @@
   ;; unimplemented-API crash was the first thing Paint hit once its update loop
   ;; started running. MF_BYPOSITION is 0x400.
   (func $handle_GetMenuStringA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $menu_handle_copy_label
+    (local $out i32) (local $bytes i32) (local $len i32)
+    ;; Measure before translating: NULL and zero capacity only query length.
+    (local.set $len (call $menu_handle_copy_label
       (local.get $arg0) (local.get $arg1)
       (i32.and (local.get $arg4) (i32.const 0x400))
-      (if (result i32) (local.get $arg2) (then (call $g2w (local.get $arg2))) (else (i32.const 0)))
-      (local.get $arg3)))
+      (i32.const 0) (i32.const 0)))
+    (if (i32.and (i32.ne (local.get $arg2) (i32.const 0))
+                (i32.gt_s (local.get $arg3) (i32.const 0)))
+      (then
+        ;; The helper accepts linear memory; gather only the possible output,
+        ;; then publish through guest authority for HEAP_SHARED and sparse pages.
+        (local.set $bytes (i32.add (local.get $len) (i32.const 1)))
+        (if (i32.gt_u (local.get $bytes) (local.get $arg3))
+          (then (local.set $bytes (local.get $arg3))))
+        (local.set $out (call $guest_span_in (local.get $arg2) (local.get $bytes)))
+        (local.set $len (call $menu_handle_copy_label
+          (local.get $arg0) (local.get $arg1)
+          (i32.and (local.get $arg4) (i32.const 0x400))
+          (local.get $out) (local.get $bytes)))
+        (call $guest_span_writeback (local.get $arg2) (local.get $out) (local.get $bytes))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $len))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))  ;; 5 args
   )
 
@@ -5850,23 +5866,23 @@
   ;; needs no staging at all.
   (func $handle_GetMenuStringW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $tmp i32) (local $len i32)
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))  ;; 5 args
     (if (i32.or (i32.eqz (local.get $arg2)) (i32.le_s (local.get $arg3) (i32.const 0)))
       (then
-        (i32.store offset=0 (global.get $reg_base) (call $menu_handle_copy_label
-          (local.get $arg0) (local.get $arg1)
-          (i32.and (local.get $arg4) (i32.const 0x400))
-          (i32.const 0) (local.get $arg3)))
+        (call $handle_GetMenuStringA (local.get $arg0) (local.get $arg1)
+          (i32.const 0) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
         (return)))
     (local.set $tmp (call $heap_alloc (local.get $arg3)))
     (if (i32.eqz (local.get $tmp))
       (then (call $gs16 (local.get $arg2) (i32.const 0))
-            (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+            (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+            (i32.store offset=16 (global.get $reg_base)
+              (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+            (return)))
     (call $gs8 (local.get $tmp) (i32.const 0))
-    (local.set $len (call $menu_handle_copy_label
-      (local.get $arg0) (local.get $arg1)
-      (i32.and (local.get $arg4) (i32.const 0x400))
-      (call $g2w (local.get $tmp)) (local.get $arg3)))
+    ;; ANSI owns lookup, truncation and stdcall cleanup for both spellings.
+    (call $handle_GetMenuStringA (local.get $arg0) (local.get $arg1)
+      (local.get $tmp) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
+    (local.set $len (i32.load offset=0 (global.get $reg_base)))
     (drop (call $ansi_to_wide (local.get $tmp) (local.get $arg2) (local.get $arg3)))
     (call $heap_free (local.get $tmp))
     (i32.store offset=0 (global.get $reg_base) (local.get $len))
