@@ -105,7 +105,8 @@ const extraWat = String.raw`
     (i32.store offset=16 (global.get $reg_base) (local.get $saved_esp))
     (i32.load offset=0 (global.get $reg_base)))
 
-  (func (export "test_call_CloseHandle") (param $handle i32) (result i32)
+  ;; The generated dispatch table already exports test_call_CloseHandle.
+  (func (export "test_close_console_alias") (param $handle i32) (result i32)
     (local $saved_esp i32)
     (local.set $saved_esp (i32.load offset=16 (global.get $reg_base)))
     (call $handle_CloseHandle
@@ -388,7 +389,7 @@ function readAnsi(e, buf, n) {
   assert.strictEqual(e.test_call_FlushConsoleInputBuffer(duplicate), 1);
   assert.strictEqual(e.test_console_count(), 0,
     'duplicated stdin did not address the shared input queue');
-  assert.strictEqual(e.test_call_CloseHandle(duplicate), 1);
+  assert.strictEqual(e.test_close_console_alias(duplicate), 1);
 
   e.test_console_push(0x44, 0x44);
   assert.strictEqual(e.test_call_FlushConsoleInputBuffer(duplicate), 0,
@@ -398,7 +399,7 @@ function readAnsi(e, buf, n) {
   assert.strictEqual(e.test_call_FlushConsoleInputBuffer(secondDuplicate), 1,
     'closing one alias invalidated another alias');
   assert.strictEqual(e.test_console_count(), 0);
-  assert.strictEqual(e.test_call_CloseHandle(secondDuplicate), 1);
+  assert.strictEqual(e.test_close_console_alias(secondDuplicate), 1);
   assert.strictEqual(e.test_call_FlushConsoleInputBuffer(1), 1,
     'closing aliases invalidated the original stdin handle');
 
