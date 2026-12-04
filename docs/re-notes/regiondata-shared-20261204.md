@@ -54,3 +54,60 @@ and its dependent new test remain uncommitted in the shared tree; the isolated
 the new file. Only this independent investigation note is eligible for commit.
 No game/browser route, Windows/Wine reference, deployment or benchmark box was
 used. Final box ID/state/expiry/create/stop receipt are all null.
+
+## Bounded repair completion, 17:40
+
+Run `20261204-refill-1740-region-data-output` adopts the released single-handler
+repair and dependent fixture. A fresh execution against the retained original
+module (`5896805d55a5f8551ec0e57c9e4b3009b26af8c7f1b87c6b689eec987487c9e7`)
+independently reproduces the linear literal-48 success followed by
+`ESHAREDHEAP_LINEAR_ACCESS` on the allocated shared output. That scope exits 1
+with successful resource cleanup; it is retained as a failure, not retried.
+This historical module is used in place and is not a current-tree baseline.
+
+The fixture's original literal byte oracle is unchanged. The bounded extension
+checks NULL-output queries with capacities 0, 48 and 64, then exact (48) and
+larger (64) sufficient buffers in both linear and allocated shared memory, and
+a final NULL query. Each output is poisoned anew before calling, so repeated
+writes must independently match the authored header and rectangle. Full active,
+inactive, unrelated and stack guards, stdcall, nonvolatile registers, zero
+span retention/overflow, region lifetime and resource cleanup remain checked.
+Expected size is authored as 32 header bytes plus 16 RECT bytes rather than
+copied from a production result. No production output becomes an oracle.
+
+The earlier non-NULL/zero-capacity observation remains **unproven and unchanged**.
+The current Microsoft API page describes insufficient-capacity failure but its
+minimum-client table starts at Windows 2000; this task makes no new Windows 98
+boundary-conformance claim. No failure-buffer atomicity, LastError, invalid
+handle or complex-region behavior was added to the fixture or implementation.
+
+The first mandatory locked build fails on another owner's active
+`CLASS_SMALL_ICON` region addition before compilation. Its owner supplies the
+missing globals and generated mirror; the failed scope is retained. The repair
+itself is unchanged from the released required-size/span/writeback adapter.
+
+Fresh mandatory `flock /tmp/wine-build.lock bash tools/build.sh` passes after
+those prerequisites change. Both canonical and compatibility builds pass the
+extended fixture: 50 public compiled-x86 calls each, four guarded size queries
+and four independent literal readbacks each, with all ABI/span/cleanup checks.
+`test-wat-gdi-public-bitmap-region.js` passes 6/6 checks and its 120 span cases /
+1810 public calls. `test-wat-gdi-region.js` passes 19/19 checks. Every finite
+native scope closes with `leaked:false`; the initial historical-module failure
+and initial build failure remain separate failures in the evidence.
+
+These are shared-tree results, with foreign WIP included in the compiled
+module and host JavaScript. They are not a clean-HEAD or isolated-commit test.
+Only the `handle_GetRegionData` hunk and this task's dependent test/note are
+eligible for staging; all neighboring GDI changes remain foreign. The run
+records compiler-input/module hashes and exact relevant Git diffs for recovery,
+without copying sources, modules or media. No game, browser, Wine or Windows
+reference run, benchmark box or deployment was used. Boat box ID, state, expiry
+and stop receipt are null.
+
+At focused-test entry all 152 compiler inputs match the recorded manifest.
+A later concurrent build replaces the build-directory modules after the focused
+calls: the before/after manifests differ only in another owner's
+`RegisterClassExA/W` source fragments. The focused logs identify the actual
+loaded hashes (`ad68c4d7...` canonical, `2001185b...` compatibility). The owned
+handler, test, region/span helpers and observed host imports remain unchanged;
+no passing result is transferred to the later replacement modules.

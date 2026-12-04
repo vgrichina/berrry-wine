@@ -1797,10 +1797,24 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   (func $handle_GetRegionData (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $gdi_rgn_get_data
-      (local.get $arg0) (local.get $arg1)
-      (if (result i32) (local.get $arg2)
-        (then (call $g2w (local.get $arg2))) (else (i32.const 0)))))
+    (local $required i32) (local $data i32) (local $result i32)
+    (local.set $required (call $gdi_rgn_get_data
+      (local.get $arg0) (i32.const 0) (i32.const 0)))
+    (local.set $result (local.get $required))
+    ;; Query before gathering: never touch an output for an invalid region,
+    ;; a size query, or a buffer too small for the serialized region.
+    (if (i32.and (i32.ne (local.get $arg2) (i32.const 0))
+                 (i32.ne (local.get $arg1) (i32.const 0)))
+      (then
+        (local.set $result (i32.const 0))
+        (if (i32.and (i32.ne (local.get $required) (i32.const 0))
+                     (i32.ge_u (local.get $arg1) (local.get $required)))
+          (then
+            (local.set $data (call $guest_span_in (local.get $arg2) (local.get $required)))
+            (local.set $result (call $gdi_rgn_get_data
+              (local.get $arg0) (local.get $arg1) (local.get $data)))
+            (call $guest_span_writeback (local.get $arg2) (local.get $data) (local.get $required))))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   (func $handle_MaskBlt (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
