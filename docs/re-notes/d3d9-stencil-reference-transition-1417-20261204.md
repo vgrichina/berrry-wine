@@ -1,9 +1,10 @@
 # D3D9 stencil reference transitions, 2026-12-04
 
-No production defect reproduced. Production remained read-only. The missing
-public-COM regression passed against the prebuilt software module, but remains
-uncommitted WIP because the required locked build was terminated by the disk
-guard. No build pass or post-build test pass is claimed. Stop after this task.
+No production defect reproduced. Production remained read-only. The released
+public-COM regression is completed with its exact fixture and independent literal
+whole-image oracle unchanged. A fresh mandatory locked build and subsequent
+focused and adjacent tests passed in the 17:14 refill task. No duplicate test or
+additional rendering cases were added.
 
 Inspected before creating the test: `test/test-d3d9-stencil-mask-pixels.js`,
 `test/test-d3d9-stateblocks.js`, `test/test-d3d9-viewport-stateblock.js`, and the
@@ -54,20 +55,38 @@ Finally cleanup unlocks, ends a live scene, unbinds depth, restores the retained
 backbuffer, releases surfaces/device/parent, destroys the window, unloads DLLs
 and frees fixture allocations. Public surface/device Release counts passed.
 
-Evidence: `scratch/runs/20261204-refill-1417-d3d9-stencil-reference-transition/`.
-Initial focused test: 153 public calls, five draws, one clear, zero declines,
-six complete literal images, cleanup PASS. Module SHA-256:
-`f09e084381fabd13fc7f8c6a3357821ec3fe23f5842888306991317331b4c88c`.
-The locked build scope ran with an independent finite supervisor and disk guard;
-at 2026-12-04T14:20:20Z it sampled 5,986,385,920 free bytes, below the required
-6,000,000,000, sent SIGTERM and closed with `leaked:false`. It produced no build
-output. No retry or additional emulator run followed. The original mask test
-was inspected but not executed in this task. The source checkout is shared and
-dirty: prebuilt module/source correspondence is not established, and the saved
-relevant diffs are non-atomic observations. No source/module/media copies.
+Earlier evidence remains in
+`scratch/runs/20261204-refill-1417-d3d9-stencil-reference-transition/`.
+That initial prebuilt-module test passed, but its locked build was stopped by a
+5,986,385,920-byte disk sample. It did not establish a current build pass.
 
-This establishes only the prebuilt software public-call behavior. It does not
+Completion evidence:
+`scratch/runs/20261204-refill-1714-d3d9-stencil-reference-transition/`.
+`flock /tmp/wine-build.lock bash tools/build.sh` passed before the fresh tests.
+The focused test passed on both normal and compatibility modules: 153 public
+calls, five draws, one clear, zero declines, six complete literal 42-pixel images,
+ABI/output/input guards and resource cleanup. The original
+`test/test-d3d9-stencil-mask-pixels.js` passed with 63 public calls; adjacent
+`test/test-d3d9-stateblock-viewport-depthrange-1355.js` passed with 91 calls and
+cleanup. Normal module SHA-256:
+`29bb6f7440bebd14fe88c474bb9957f5e76d0f129da7a45b1b12cb751f93d5b8`;
+compatibility module SHA-256:
+`1902f5ff3d98ae0c1c69050b9efd1b4660a2feb0c3151dba3b20a78680891dd8`.
+The unchanged fixture SHA-256 is
+`2a0840f7a486c24e1537214b051d2886efbfde801d512976ac10083de2794bd1`.
+
+Source and host input hashes matched before the build and after all tests;
+compiler input hashes, exact Git identities and relevant binary diffs are retained.
+These are observations of a shared dirty checkout, not an atomic source snapshot.
+No source/module/media copies were made. Five finite supervised scopes exited
+zero with `leaked:false`; the minimum scope disk sample was 6,561,583,104 bytes,
+above the 6,000,000,000-byte floor. Sampling does not prove space between samples.
+Emulator slots were held only during tests, never while waiting for the build.
+The global evidence inventory reported 176 historical errors in other records;
+no repository-wide evidence pass is claimed.
+
+This establishes software public-call behavior for the existing fixture. It does not
 validate native Windows, browser/WebGL, game behavior, performance or arbitrary
 reference/mask combinations. No native reference run was used. No Boat box was
-created: box ID/state/expiry/create/stop receipt are all null. Both native scopes
+created: box ID/state/expiry/create/stop receipt are all null. All native scopes
 closed without tracked leaks; emulator locks were process-owned and released.
