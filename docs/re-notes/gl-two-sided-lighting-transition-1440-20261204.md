@@ -1,8 +1,9 @@
 # Public x86 two-sided lighting transition (2026-12-04)
 
 Bounded Windows 98 emulator OpenGL compatibility investigation. Production
-remained read-only. No lighting defect reproduced. The new test remains
-uncommitted WIP because the required locked build did not complete.
+remained read-only. No lighting defect reproduced. The initial attempts left
+the test uncommitted because their required locked builds did not complete;
+the fresh completion below supplies current validation.
 
 Existing coverage inspected: `test-gl-software-raster.js` exercises normal
 reversal and disabling through internal raster calls; `test-gl-edge-flag.js`
@@ -52,3 +53,66 @@ copies, screenshots, Windows/Wine reference, browser/GPU/Worker claims, or
 performance claims. Shared working-tree provenance is not atomic. This is a
 synthetic API test, not gameplay evidence. No Boat box was created: box ID,
 state, expiry, creation and stop receipt are null.
+
+## Completion attempt at 17:08 UTC
+
+The successor worker adopted the released fixture and independent literal
+whole-image oracle byte-for-byte, with no duplicate test or wider matrix.
+Production remained read-only. Syntax passed again. The fresh mandatory
+`flock /tmp/wine-build.lock bash tools/build.sh` scope was stopped by its
+100 ms disk guard at 5,994,229,760 free bytes, below the required
+6,000,000,000-byte floor. The scope recorded SIGTERM and `leaked:false`;
+its empty build log does not establish that the build acquired its lock or
+started. This is not a current build pass. The sampled whole-task disk floor
+was not maintained.
+
+No fresh focused or adjacent runtime was launched, and the historical focused
+pass above is not promoted to current acceptance. No defect was established,
+no production repair was made, and no code was staged, committed or pushed.
+The unchanged fixture and this note update remain honest uncommitted WIP.
+The build scope was closed without retry; foreign changes were preserved.
+
+New evidence is in
+`scratch/runs/20261204-refill-1708-gl-two-sided-lighting-transition/`, including
+the native receipt, initial Git identity, relevant binary diff, fixture patch,
+and note patch. `result.json` is written last. There were no emulator slots,
+workers or Boat boxes; box ID, state, expiry and stop receipt are null.
+Completion still requires a fresh locked build and fresh focused/adjacent
+tests after disk headroom is restored. No Windows-reference, gameplay,
+browser/GPU/Worker or performance claim is made.
+
+## Completion at 17:20 UTC
+
+Adopted the released fixture and independent red → cyan → red whole-image
+literal oracle byte-for-byte, verified against the retained 17:08 fixture
+patch. No duplicate test or wider matrix was added. Production remained
+read-only and foreign working-tree changes were preserved.
+
+Fresh `flock /tmp/wine-build.lock bash tools/build.sh` passed. The focused
+test then passed on both canonical and compatibility modules: 132 public
+calls each, three complete eight-pixel literal RGBA images, all guarded
+queries, caller/input guards, ABI checks and resource cleanup. Canonical
+module SHA-256 was
+`29bb6f7440bebd14fe88c474bb9957f5e76d0f129da7a45b1b12cb751f93d5b8`;
+compatibility module SHA-256 was
+`1902f5ff3d98ae0c1c69050b9efd1b4660a2feb0c3151dba3b20a78680891dd8`.
+Fresh adjacent light-position/modelview capture passed 84 public calls;
+integer light/material/fog passed 299 checks; light/material query also
+passed. The 152 compiler-input hashes matched current source; all 386
+observed source/helper/module hashes were unchanged across these tests.
+These are sampled shared-tree checks, not atomic provenance.
+
+All six native scopes exited zero with `leaked:false`. Their disk guards
+sampled at least 6,473,121,792 free bytes, above the 6,000,000,000-byte floor;
+the earlier disk-stopped attempts remain historical failures. The global
+evidence checker reported 176 foreign containment errors and no errors for
+this run; no global pass is claimed.
+
+Evidence: `scratch/runs/20261204-refill-1720-gl-two-sided-lighting-transition/`,
+including native receipts, logs, exact Git identity, relevant binary diffs,
+fixture/note patches, hash checks and publication receipt; `result.json` is
+written last after ownership release and resource closure. Only this fixture
+and note are included in the completion commit. No source/module/media
+copies, workers or Boat boxes were created; box ID, state, expiry and stop
+receipt are null. No Windows-reference, gameplay, browser/GPU/Worker or
+performance claim is made.
