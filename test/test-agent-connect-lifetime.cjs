@@ -17,6 +17,8 @@ async function main() {
   const keys = ['window', 'location', 'document', 'CustomEvent', 'RTCPeerConnection', 'fetch'];
   const saved = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   const peers = [], requests = [], events = [], calls = [];
+  const plans = [];
+  const gate = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
   const listeners = new Map();
   class Channel {
     readyState = 'connecting';
@@ -30,11 +32,19 @@ async function main() {
   class Peer {
     iceGatheringState = 'complete';
     channel = new Channel();
-    constructor() { peers.push(this); }
+    constructor() {
+      this.plan = plans.shift() || {};
+      this.iceListeners = new Set();
+      if (this.plan.gathered) this.iceGatheringState = 'gathering';
+      peers.push(this);
+    }
     createDataChannel() { return this.channel; }
-    async createOffer() { return { type: 'offer', sdp }; }
-    async setLocalDescription(description) { this.localDescription = description; }
+    async createOffer() { if (this.plan.offer) await this.plan.offer.promise; return { type: 'offer', sdp }; }
+    async setLocalDescription(description) { if (this.plan.local) await this.plan.local.promise; this.localDescription = description; }
     async setRemoteDescription() { this.channel.open(); }
+    addEventListener(type, fn) { this.iceListeners.add(fn); }
+    removeEventListener(type, fn) { this.iceListeners.delete(fn); }
+    gathered() { this.iceGatheringState = 'complete'; for (const fn of this.iceListeners) fn(); }
     close() { this.closed = true; }
   }
   Object.assign(globalThis, {
@@ -88,6 +98,94 @@ async function main() {
     { id: 'ping', action: 'ping' },
   ] });
   try {
+    for (const stage of ['library', 'offer', 'local', 'gathered']) {
+      const pending = gate(), states = [];
+      if (stage === 'library') window.AgentPair = pending.promise;
+      else plans.push({ [stage]: pending });
+      const starting = connect.startPairing({ onState: s => states.push(s) });
+      await drain();
+      const oldPeer = stage === 'library' ? null : peers.at(-1);
+      window.AgentPair = pair;
+      const fresh = await connected();
+      fresh.channel.deliver({ t: 'cmds', id: 'ownership', commands: [{ action: 'user-input', mode: 'off' }] });
+      await drain();
+      const requestCount = requests.length;
+      if (stage === 'gathered') {
+        assert.equal(oldPeer.iceListeners.size, 0, 'retirement releases gathering listener');
+        oldPeer.gathered();
+      }
+      else pending.resolve(stage === 'library' ? pair : undefined);
+      const retired = await starting;
+      controllers.push(retired);
+      assert.equal(retired.state.phase, 'closed', `${stage}: superseded startup stays closed`);
+      assert.equal(retired.link, null, `${stage}: no retired link publication`);
+      assert.equal(requests.length, requestCount, 'retired startup never polls');
+      assert.equal(connect.current(), fresh.controller);
+      assert.equal(window.__agentInputExclusive, true);
+      assert.equal(listeners.get('agent-remote-input').size, 1);
+      if (oldPeer) { assert.ok(oldPeer.closed); oldPeer.channel.open(); oldPeer.connectionState = 'failed'; oldPeer.onconnectionstatechange(); }
+      retired.takeBack(); retired.setMode('watch'); retired.setPerms({ control: false }); retired.disconnect(); retired.deny();
+      assert.equal(window.__agentInputExclusive, true, 'retired controls/callbacks preserve input');
+      assert.equal(retired.state.phase, 'closed');
+      fresh.controller.takeBack();
+      assert.equal(fresh.channel.sent.at(-2).event.type, 'user-took-input');
+      fresh.controller.disconnect();
+      console.log(`PASS deferred ${stage} overlap: latest controller, listener and input ownership`);
+    }
+    for (const stage of ['library', 'offer', 'local']) for (const replace of [false, true]) {
+      const pending = gate(), states = [];
+      if (stage === 'library') window.AgentPair = pending.promise;
+      else plans.push({ [stage]: pending });
+      const starting = connect.startPairing({ onState: s => states.push(s) });
+      const failed = assert.rejects(starting, /startup fixture/);
+      await drain();
+      const oldPeer = stage === 'library' ? null : peers.at(-1);
+      window.AgentPair = pair;
+      const fresh = replace ? await connected() : null;
+      if (fresh) {
+        fresh.channel.deliver({ t: 'cmds', id: 'failure-owner', commands: [{ action: 'user-input', mode: 'off' }] });
+        await drain();
+        assert.equal(window.__agentInputExclusive, true);
+      }
+      pending.reject(new Error('startup fixture'));
+      await failed;
+      if (oldPeer) {
+        assert.ok(oldPeer.closed);
+        assert.equal(oldPeer.channel.readyState, 'closed');
+      }
+      assert.equal(states.at(-1).phase, replace ? 'closed' : 'failed');
+      assert.equal(listeners.get('agent-remote-input').size, fresh ? 1 : 0);
+      if (fresh) {
+        assert.equal(connect.current(), fresh.controller);
+        assert.equal(window.__agentInputExclusive, true, 'stale startup rejection preserves latest input');
+        fresh.controller.takeBack();
+        assert.equal(fresh.channel.sent.at(-2).event.type, 'user-took-input');
+        fresh.controller.disconnect();
+      }
+      console.log(`PASS ${stage} startup failure ${replace ? 'after replacement' : 'while current'}: resource cleanup`);
+    }
+    for (const stage of ['fetch', 'json']) for (const replace of [false, true]) {
+      const states = [];
+      const old = await connect.startPairing({ onState: s => states.push(s), autoAllow: true });
+      controllers.push(old);
+      const peer = peers.at(-1), pending = gate();
+      const sealed = pair.sealAnswer(pair.readToken(old.state.token), sdp,
+        { username: 'stalebot', secretKey: nacl.sign.keyPair().secretKey });
+      const response = { ok: true, json: () => pending.promise };
+      const respond = requests.shift();
+      if (stage === 'json') { respond(response); await drain(); }
+      const fresh = replace ? await connected() : null;
+      if (!fresh) old.disconnect();
+      const count = states.length;
+      if (stage === 'fetch') respond(response);
+      pending.resolve([{ value: sealed }]);
+      await drain();
+      assert.equal(old.state.phase, 'closed');
+      assert.equal(states.length, count, 'retired poll cannot publish asking/connecting');
+      assert.equal(peer.channel.readyState, 'closed');
+      if (fresh) { assert.equal(connect.current(), fresh.controller); fresh.controller.disconnect(); }
+      console.log(`PASS stale ${stage} ${replace ? 'replacement' : 'disconnect'}: no answer resurrection`);
+    }
     for (const rejected of [false, true]) {
       calls.length = 0;
       const live = await connected(), gate = deferred();
@@ -156,7 +254,9 @@ async function main() {
       console.log(`PASS ${replacement ? 'replacement' : 'disconnect'} + deferred ${rejected ? 'rejection' : 'completion'}: tail, input, state, events, pairing`);
     }
   } finally {
-    for (const controller of controllers) if (controller.state.phase === 'connected') controller.disconnect();
+    for (const controller of controllers) controller.disconnect();
+    connect.current()?.disconnect();
+    for (const peer of peers) { peer.channel.close(); peer.close(); }
     delete globalThis.__webrtcLifetime;
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
@@ -167,5 +267,7 @@ async function main() {
 
 main().catch(error => {
   console.error(String(error.stack || error).replace(/data:text\/javascript;base64,[A-Za-z0-9+/=]+/g, 'production-module'));
-  process.exitCode = 1;
+  // A deliberately broken baseline can leave setup/timers alive. Never let
+  // them run against globals restored by fixture teardown after a failure.
+  process.exit(1);
 });
