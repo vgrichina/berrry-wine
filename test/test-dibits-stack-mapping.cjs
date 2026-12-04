@@ -125,5 +125,78 @@ async function run(options={}){
  if(options.expectParent){assert.ok(stats.argumentFailures.bmi>0,'sixth argument independently fails');assert.ok(stats.argumentFailures.usage>0,'seventh argument independently fails');assert.ok(stats.mappingFailures>0,'fresh parent must fail mapping');assert.equal(stats.controlFailures,0,'parent controls');}else{assert.equal(stats.mappingFailures,0,'mapping');assert.equal(stats.controlFailures,0,'controls');}
  return stats;
 }
-if(require.main===module)run({expectParent:process.argv.includes('--expect-parent')}).catch(e=>{console.error(e);process.exitCode=1;});
-module.exports={run,extraWat};
+// One ordinary readback through actual production x86 thunks, independent of
+// SetDIBits/StretchDIBits. Raw top-down 32bpp source storage is known literally;
+// the requested 24bpp output has two bottom-up rows with DWORD stride 12.
+async function publicPaddedColor(){
+ const fs=require('node:fs'),crypto=require('node:crypto');
+ const {makeFixture,iat}=require('../tools/kernel32-native-fixture');
+ const wasm=process.env.GETDIBITS_PADDED_MODULE
+  ?fs.readFileSync(process.env.GETDIBITS_PADDED_MODULE):require('./compile-src').compileSrcWasm();
+ const {exports:e,memory}=await bootRenderHarness({prebuiltModule:new WebAssembly.Module(wasm),width:3,height:2});
+ const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());
+ assert(e.load_pe(pe.length));e.set_api_log(0);
+ const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;};
+ const w=(p,v)=>e.guest_write32(p,v),r=p=>e.guest_read32(p)>>>0;
+ const put=(p,b)=>b.forEach((v,i)=>e.guest_write8(p+i,v));
+ const read=(p,n)=>Buffer.from(Array.from({length:n},(_,i)=>e.guest_read8(p+i)));
+ const str=s=>{const b=Buffer.from(s+'\0'),p=alloc(b.length);put(p,b);return p;};
+ const stack=alloc(4096)+2048,entries={};let calls=0;
+ function call(entry,args){
+  w(stack-4,0x1234abcd);w(stack,0);args.forEach((v,i)=>w(stack+4+i*4,v));
+  w(stack+4+args.length*4,0xabcd1234);
+  const frame=read(stack,4+args.length*4);
+  e.set_esp(stack);e.clear_yield();e.set_eip(entry);
+  for(let i=0;i<64&&e.get_eip();i++)e.run(64);
+  assert.equal(e.get_eip(),0,'bounded public thunk returned');
+  assert.equal(e.get_esp()>>>0,stack+4+args.length*4,'stdcall cleanup');
+  assert.equal(r(stack-4),0x1234abcd);assert.equal(r(stack+4+args.length*4),0xabcd1234);
+  assert.deepEqual(read(stack,frame.length),frame,'complete argument frame preserved');
+  calls++;return e.get_eax()>>>0;
+ }
+ const dll=call(r(iat('LoadLibraryA')),[str('gdi32.dll')]);assert(dll);
+ function api(name,...args){
+  if(!entries[name]){entries[name]=call(r(iat('GetProcAddress')),[dll,str(name)]);assert(entries[name],name);}
+  return call(entries[name],args);
+ }
+ function header(height,bpp){
+  const b=Buffer.alloc(40);b.writeUInt32LE(40);b.writeInt32LE(3,4);b.writeInt32LE(height,8);
+  b.writeUInt16LE(1,12);b.writeUInt16LE(bpp,14);return b;
+ }
+ // Guard complete caller allocations, without touching allocator metadata.
+ const sourceInfoBase=alloc(72),sourceInfo=sourceInfoBase+16;
+ const infoBase=alloc(72),bmi=infoBase+16,outputBase=alloc(56),output=outputBase+16;
+ const pointerBase=alloc(36),pointer=pointerBase+16;
+ for(const [p,n]of[[sourceInfoBase,72],[infoBase,72],[outputBase,56],[pointerBase,36]])put(p,Buffer.alloc(n,0xa5));
+ put(sourceInfo,header(-2,32));put(bmi,header(2,24));
+ const dc=api('CreateCompatibleDC',0);assert(dc);
+ const bitmap=api('CreateDIBSection',dc,sourceInfo,0,pointer,0,0),bits=r(pointer);assert(bitmap&&bits);
+ const old=api('SelectObject',dc,bitmap);assert(old);
+ const sourceBytes=Buffer.from('332211006655440099887700debc9a00ac68240057b3e100','hex');
+ put(bits,sourceBytes);
+ assert.equal(api('SelectObject',dc,old),bitmap,'bitmap deselected before GetDIBits');
+ assert.equal(api('GetDIBits',dc,bitmap,0,2,output,bmi,0),2,'two returned scanlines');
+ const actual=read(output,24);
+ assert.deepEqual(actual.subarray(0,9),Buffer.from('debc9aac682457b3e1','hex'),'literal bottom row BGR');
+ assert.deepEqual(actual.subarray(12,21),Buffer.from('332211665544998877','hex'),'literal top row BGR');
+ // Padding at [9,12) and [21,24) is unspecified: deliberately no oracle.
+ const expectedInfo=Buffer.alloc(72,0xa5),outHeader=header(2,24);outHeader.writeUInt32LE(24,20);outHeader.copy(expectedInfo,16);
+ assert.deepEqual(read(infoBase,72),expectedInfo,'output header/image size and guards');
+ for(const at of[0,40])assert.deepEqual(read(outputBase+at,16),Buffer.alloc(16,0xa5),'output allocation guard '+at);
+ const expectedSourceInfo=Buffer.alloc(72,0xa5);header(-2,32).copy(expectedSourceInfo,16);
+ assert.deepEqual(read(sourceInfoBase,72),expectedSourceInfo,'unchanged source header and guards');
+ const expectedPointer=Buffer.alloc(36,0xa5);expectedPointer.writeUInt32LE(bits,16);
+ assert.deepEqual(read(pointerBase,36),expectedPointer,'bits pointer allocation guards');
+ assert.deepEqual(read(bits,24),sourceBytes,'source bitmap unchanged');
+ assert.equal(api('DeleteObject',bitmap),1);assert.equal(api('DeleteDC',dc),1);
+ const result={passed:true,control:'getdibits-padded-color-public',cases:1,calls,readbacks:1,
+  moduleSHA256:crypto.createHash('sha256').update(wasm).digest('hex'),visibleRowsHex:[actual.subarray(0,9).toString('hex'),actual.subarray(12,21).toString('hex')],
+  pixels:6,stride:12,outputBytes:24,paddingOracle:null,headerAndAllocationGuards:true};
+ console.log(JSON.stringify(result));return result;
+}
+if(require.main===module)(async()=>{
+ if(process.argv.includes('--padded-color-only'))return publicPaddedColor();
+ if(!process.argv.includes('--expect-parent'))await publicPaddedColor();
+ return run({expectParent:process.argv.includes('--expect-parent')});
+})().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={run,extraWat,publicPaddedColor};
