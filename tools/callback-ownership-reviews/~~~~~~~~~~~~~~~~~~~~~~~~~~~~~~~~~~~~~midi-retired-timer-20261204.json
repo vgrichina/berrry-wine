@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "489205958f38f1973c833b5521f5cbba3c0f304e9dfd53d8347ed4fda353e5e9",
+      "sha256": "8a6eace445f9d91e9c3a4280f93654929868b39164cb39165fc8c1b7acabaffc",
+      "reason": "MIDI retired end timer: reviewed exact HEAD plus _mciArmEndTimer identity/state guard only. End timeout captures its own timer; callback may complete only while dev.timer still equals it and device remains playing. STOP/close cancel and null timer, replay/restore replace it, normal _mciMarkPlaybackDone cancels/nulls before notifying; stale or duplicate dispatch cannot retire replacement nodes, timer or notification. Existing MIDI scheduler, wave source completion, guest clocks, API and callback producer counts unchanged. Original regression tests actual cancelled callback delivery, replacement status/output guards, oscillator lifetime and exactly once ABORTED/SUCCESSFUL notifications. General invocation ownership stays pending. Foreign audio lifecycle/SMF/MCI/spatial hunks excluded. Run 20261204-refill-20261204T230059-midi-retired-timer."
+    }
+  ]
+}
