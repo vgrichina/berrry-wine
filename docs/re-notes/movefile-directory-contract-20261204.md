@@ -31,7 +31,7 @@ trees remained present. The production VirtualFS.moveFile implementation only
 looked in the files map. Existing-directory collisions already returned zero
 and preserved both complete trees.
 
-An 18-line directory-only branch in `lib/filesystem.js` validates destination
+A directory-only branch in `lib/filesystem.js` validates destination
 absence, destination parent, same drive and absence of self-descendant moves
 before relocating directory and file keys. File entries retain their identity
 and bytes. It emits existing directory-name notifications. The ordinary file
