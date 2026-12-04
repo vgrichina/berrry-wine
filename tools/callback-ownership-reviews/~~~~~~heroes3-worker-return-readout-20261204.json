@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "3f5b6196114750be703084f5e9857476c0a7a611a7826006a856c194b2dbc472",
+      "sha256": "49c602ee6fd96f0a034711cbbcfbd566b25a28d43d4d942034de6dfe72ea254c",
+      "reason": "20261204 H3 owning Worker committed-return readout: explicit endpoint-authenticated arm/status/stop at existing serialized command boundary, bounded eight-record synchronous read after guest slice/detach returns. Instance identity plus nonzero endpoint/serial incarnation and epoch checked before/after fields; loss/invalid/uop/code16 clears the entire retained observation. No execution, register restore, callback admission, scheduling, budget, tier, yield or API logging change. Intervening commands invalidate before execution; bypass retirement only invalidates JS and queued retirement stops exports after owner unwinds. Stop/configure/dispose cannot disable replacement or foreign epochs. Tests use actual production Worker command code with finite parentPort/export mocks and authored production-WASM RET/budget/reset/load fixtures. API-boundary diagnostics remain unchanged; broader callback ownership remains pending."
+    }
+  ]
+}
