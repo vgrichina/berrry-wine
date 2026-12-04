@@ -172,7 +172,9 @@ async function postProcess({ output, enginePid, map, timeoutMs = 30000, nativeMa
   // so its entire process group can be killed without a root helper.
   const inject = await runBounded('perf', ['inject', '--jit', '-i', path.join(output, 'perf.data'), '-o', injected], { output, prefix: 'inject', timeoutMs });
   check(inject.ok, 'perf inject failed; see inject.json');
-  const script = await runBounded('perf', ['script', '-i', injected, '-F', 'comm,pid,tid,time,period,event,ip,sym,dso'], { output, prefix: 'script', timeoutMs });
+  // Attribution consumes only sampled leaves. Preserve full recorded callchains
+  // in perf.data, without expanding every caller into bounded text output.
+  const script = await runBounded('perf', ['script', '--hide-call-graph', '-i', injected, '-F', 'comm,pid,tid,time,period,event,ip,sym,dso'], { output, prefix: 'script', timeoutMs });
   check(script.ok, 'perf script failed; see script.json');
   fs.renameSync(path.join(output, 'script.stdout'), path.join(output, 'samples.txt'));
   script.stdout.file = 'samples.txt'; write(path.join(output, 'script.json'), script);
