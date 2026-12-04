@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const pair = require('../lib/agent-pair');
 const nacl = require('../lib/vendor/tweetnacl');
+const { getEventListeners } = require('node:events');
 
 // Only the relative ES-module import is relocated to a data URL. Both
 // production modules and the actual pairing/framing library run unchanged.
@@ -14,8 +15,28 @@ const sdp = pair.minimalSdp({ ufrag: 'fixture', pwd: 'authored-password',
   fingerprint: new Uint8Array(32).fill(7), candidates: [] }, 'offer');
 
 async function main() {
-  const keys = ['window', 'location', 'document', 'CustomEvent', 'RTCPeerConnection', 'fetch'];
+  const keys = ['window', 'location', 'document', 'CustomEvent', 'RTCPeerConnection', 'fetch', 'setTimeout', 'clearTimeout'];
   const saved = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  const realNow = Date.now;
+  let now = 1800000000000, timerId = 0;
+  const timers = new Map();
+  Date.now = () => now;
+  globalThis.setTimeout = (fn, delay) => {
+    const id = ++timerId;
+    timers.set(id, { fn, at: now + delay });
+    return id;
+  };
+  globalThis.clearTimeout = id => timers.delete(id);
+  async function advance(ms, fire = true) {
+    now += ms;
+    if (fire) {
+      for (const [id, timer] of [...timers]) if (timer.at <= now && timers.delete(id)) timer.fn();
+    }
+    await drain();
+  }
+  const unhandled = [];
+  const onUnhandled = error => unhandled.push(error);
+  process.on('unhandledRejection', onUnhandled);
   const peers = [], requests = [], events = [], calls = [];
   const plans = [];
   const gate = () => { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
@@ -62,7 +83,12 @@ async function main() {
     document: { get title() { calls.push('title'); return 'authored guest fixture'; } },
     CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
     RTCPeerConnection: Peer,
-    fetch: () => new Promise(resolve => requests.push(resolve)),
+    // Ignore abort deliberately: ownership must end even if transport/body does not.
+    fetch: (url, options) => new Promise((resolve, reject) => {
+      resolve.signal = options.signal;
+      resolve.reject = reject;
+      requests.push(resolve);
+    }),
   });
   const remoteSource = fs.readFileSync(path.join(__dirname, '../lib/agent-remote.js'), 'utf8');
   const connectSource = fs.readFileSync(path.join(__dirname, '../lib/agent-connect.js'), 'utf8');
@@ -98,6 +124,144 @@ async function main() {
     { id: 'ping', action: 'ping' },
   ] });
   try {
+    for (const stage of ['fetch', 'json']) for (const retirement of ['expiry', 'disconnect', 'replacement']) {
+      for (const lateReject of [false, true]) {
+        const states = [];
+        const old = await connect.startPairing({ autoAllow: true, onState: s => states.push(s) });
+        controllers.push(old);
+        const peer = peers.at(-1), body = gate(), respond = requests.shift();
+        let bodyReads = 0;
+        const sealed = pair.sealAnswer(pair.readToken(old.state.token), sdp,
+          { username: 'latebot', secretKey: nacl.sign.keyPair().secretKey });
+        const response = { ok: true, json: () => { bodyReads++; return body.promise; } };
+        if (stage === 'json') { respond(response); await drain(); }
+        let fresh;
+        if (retirement === 'expiry') await advance(old.state.expires - now);
+        else if (retirement === 'replacement') fresh = await connected();
+        else { old.disconnect(); await drain(); }
+        assert.equal(old.state.phase, retirement === 'expiry' ? 'expired' : 'closed',
+          `hung ${stage} must retire at ${retirement} without transport settlement`);
+        assert.ok(respond.signal instanceof AbortSignal, 'fetch carries this pairing\'s signal');
+        assert.equal(respond.signal.aborted, true);
+        assert.equal(getEventListeners(respond.signal, 'abort').length, 0, 'cancellation waiter released');
+        assert.equal(timers.size, 0, 'no waiting/retry timers survive retirement or accepted answer');
+        assert.ok(peer.closed);
+        if (!fresh) fresh = await connected();
+        fresh.channel.deliver({ t: 'cmds', id: 'new-owner', commands: [{ action: 'user-input', mode: 'off' }] });
+        await drain();
+        const oldState = old.state, count = states.length, freshState = fresh.controller.state;
+        if (stage === 'fetch') {
+          if (lateReject) respond.reject(new Error('late ignored-abort fetch rejection'));
+          else respond(response);
+        } else if (lateReject) body.reject(new Error('late ignored-abort body rejection'));
+        else body.resolve([{ value: sealed }]);
+        await drain();
+        assert.deepEqual(old.state, oldState);
+        assert.equal(states.length, count);
+        assert.equal(bodyReads, stage === 'json' ? 1 : 0, 'late response must not start reading its body');
+        assert.deepEqual(fresh.controller.state, freshState);
+        assert.equal(connect.current(), fresh.controller);
+        assert.equal(window.__agentInputExclusive, true);
+        assert.equal(listeners.get('agent-remote-input').size, 1);
+        old.disconnect(); old.deny();
+        fresh.controller.takeBack();
+        assert.equal(fresh.channel.sent.at(-2).event.type, 'user-took-input');
+        fresh.controller.disconnect();
+        assert.equal(timers.size, 0);
+        console.log(`PASS hung ${stage} ${retirement}, late ${lateReject ? 'rejection' : 'answer'}: bounded ownership, new input preserved`);
+      }
+    }
+    for (const stage of ['fetch', 'json']) {
+      const old = await connect.startPairing();
+      controllers.push(old);
+      const oldRequest = requests.shift(), body = gate();
+      if (stage === 'json') { oldRequest({ ok: true, json: () => body.promise }); await drain(); }
+      await advance(2000);
+      const fresh = await connect.startPairing();
+      controllers.push(fresh);
+      const freshRequest = requests.shift();
+      assert.notEqual(freshRequest.signal, oldRequest.signal);
+      assert.equal(oldRequest.signal.aborted, true);
+      assert.equal(freshRequest.signal.aborted, false, 'replacement owns a separate request');
+      old.disconnect(); old.deny();
+      if (stage === 'fetch') oldRequest.reject(new Error('retired request'));
+      else body.reject(new Error('retired body'));
+      await advance(old.state.expires - now);
+      assert.equal(fresh.state.phase, 'waiting', 'old deadline cannot expire replacement');
+      assert.equal(freshRequest.signal.aborted, false, 'retired controls never abort replacement');
+      assert.equal(timers.size, 1, 'only replacement deadline remains');
+      const sealed = pair.sealAnswer(pair.readToken(fresh.state.token), sdp,
+        { username: 'replacement', secretKey: nacl.sign.keyPair().secretKey });
+      freshRequest({ ok: true, json: async () => [{ value: sealed }] });
+      await drain();
+      assert.equal(fresh.state.phase, 'asking');
+      assert.equal(timers.size, 0);
+      fresh.disconnect();
+      console.log(`PASS hung ${stage} replacement request/deadline isolation`);
+    }
+    for (const stage of ['fetch', 'json']) {
+      const old = await connect.startPairing();
+      controllers.push(old);
+      const respond = requests.shift(), body = gate();
+      respond.signal.addEventListener('abort', () => {
+        if (stage === 'fetch') respond.reject(new Error('fetch honored abort'));
+        else body.reject(new Error('body honored abort'));
+      }, { once: true });
+      if (stage === 'json') { respond({ ok: true, json: () => body.promise }); await drain(); }
+      await advance(old.state.expires - now);
+      assert.equal(old.state.phase, 'expired');
+      assert.equal(getEventListeners(respond.signal, 'abort').length, 0);
+      assert.equal(timers.size, 0);
+      console.log(`PASS hung ${stage} transport honors abort without unhandled rejection`);
+    }
+    // A throttled timer cannot admit an answer after the deadline either.
+    for (const stage of ['fetch', 'json']) {
+      const old = await connect.startPairing({ autoAllow: true });
+      controllers.push(old);
+      const respond = requests.shift(), body = gate();
+      const sealed = pair.sealAnswer(pair.readToken(old.state.token), sdp,
+        { username: 'expired', secretKey: nacl.sign.keyPair().secretKey });
+      const response = { ok: true, json: () => body.promise };
+      if (stage === 'json') { respond(response); await drain(); }
+      await advance(old.state.expires - now, false);
+      if (stage === 'fetch') respond(response);
+      body.resolve([{ value: sealed }]);
+      await drain();
+      assert.equal(old.state.phase, 'expired');
+      assert.equal(timers.size, 0);
+      console.log(`PASS late ${stage} completion ahead of delayed deadline timer`);
+    }
+    for (const failure of ['fetch', 'json', 'http', 'empty', 'invalid']) {
+      const live = await connect.startPairing();
+      controllers.push(live);
+      const first = requests.shift();
+      if (failure === 'fetch') first.reject(new Error('offline fixture'));
+      else first({ ok: failure !== 'http', json: async () => {
+        if (failure === 'json') throw new Error('body fixture');
+        return failure === 'invalid' ? [{ value: 'invalid sealed answer' }] : [];
+      } });
+      await drain();
+      assert.equal(live.state.phase, 'waiting');
+      assert.equal(getEventListeners(first.signal, 'abort').length, 0);
+      assert.equal(timers.size, 2, 'retry and independent deadline are both owned');
+      await advance(1499);
+      assert.equal(requests.length, 0);
+      await advance(1);
+      const retry = requests.shift();
+      assert.equal(retry.signal, first.signal);
+      const sealed = pair.sealAnswer(pair.readToken(live.state.token), sdp,
+        { username: 'retrybot', secretKey: nacl.sign.keyPair().secretKey });
+      retry({ ok: true, json: async () => [{ value: sealed }] });
+      await drain();
+      assert.equal(live.state.phase, 'asking');
+      assert.equal(timers.size, 0, 'accepted answer releases waiting deadline');
+      await advance(1000000);
+      assert.equal(live.state.phase, 'asking', 'expiry applies only while waiting');
+      await live.allow();
+      assert.equal(live.state.phase, 'connected');
+      live.disconnect();
+      console.log(`PASS ordinary ${failure} retry then consent and connection`);
+    }
     for (const stage of ['library', 'offer', 'local', 'gathered']) {
       const pending = gate(), states = [];
       if (stage === 'library') window.AgentPair = pending.promise;
@@ -253,11 +417,16 @@ async function main() {
       } else assert.equal(events.length, eventCount);
       console.log(`PASS ${replacement ? 'replacement' : 'disconnect'} + deferred ${rejected ? 'rejection' : 'completion'}: tail, input, state, events, pairing`);
     }
+    assert.equal(timers.size, 0, 'all pairing timers released');
+    await drain();
+    assert.deepEqual(unhandled, [], 'late transport/body rejections are handled');
   } finally {
     for (const controller of controllers) controller.disconnect();
     connect.current()?.disconnect();
     for (const peer of peers) { peer.channel.close(); peer.close(); }
     delete globalThis.__webrtcLifetime;
+    Date.now = realNow;
+    process.removeListener('unhandledRejection', onUnhandled);
     for (const [key, descriptor] of saved) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor);
       else delete globalThis[key];
