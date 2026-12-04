@@ -1,0 +1,13 @@
+# DirectInput keyboard buffer-size shared output, 2026-12-04
+
+Wine Assembly Windows 98 emulator game/API compatibility; input belongs to the emulated guest. No real-user input capture.
+
+Existing coverage was inspected first: test-directinput-device.js and test-directinput-buffer-properties.js cover linear GetProperty round trips, but no equivalent allocated HEAP_SHARED output. The new bounded test uses an authored PE, public DLL exports and published x86 COM vtables. One unacquired system keyboard receives SetProperty(DIPROP_BUFFERSIZE, 16) with a valid DIPROPDWORD. GetProperty is called once into a linear allocation and once into an actual HeapCreate(HEAP_SHARED)/HeapAlloc allocation. Both independently return DWORDs [20, 16, 0, 0, 16], preserving the header and the full surrounding allocation. No Acquire or input operation is performed by this fixture.
+
+Both queries passed (30 public x86 calls including cleanup), with complete 64-byte active/inactive allocation checks, a 73-byte unrelated shared allocation, 48-byte GUID and property-input checks, 4096-byte stack and 128-byte code guards, stdcall and nonvolatile checks, zero span cursor/overflow, and COM/heap/DLL/guest cleanup. The final fixture passed against retained committed module a594d25dd5138ecbe5cba232c5b5035742978f859d752a646f9596cb75005509 from 20983c83c7e248d22aa6c4821014df211b82cecd, with host JS/JSON pinned to that commit. This establishes independence from foreign working-tree edits. The initial shared-build pass has unknown source provenance and preceded the final code-guard refinement.
+
+Original test/test-directinput-device.js also passed; its pre-existing synthetic input cases are separate from the new no-input fixture. No production function was inspected or edited because no defect reproduced.
+
+Required build attempt: flock -w 110 /tmp/wine-build.lock bash tools/build.sh. The disk monitor terminated it while waiting for the lock, before any build output, when sampled /home free space fell to 6,439,976,960 bytes (below 6 GiB). No build PASS is claimed. The new test remains uncommitted because the mandatory code-commit build prerequisite was unavailable. Only this independent investigation note is published. Foreign work is preserved.
+
+Evidence: scratch/runs/20261204-refill-1226-di-property-buffer-shared/ (result.json last). Includes exact module references/hashes, relevant source diff, own new-file patches, logs and finite process receipts. No new box was created: box ID/state/expiry/create/stop receipt are null. No game/browser boot, Wine reference, deployment, worker spawning, or production repair.
