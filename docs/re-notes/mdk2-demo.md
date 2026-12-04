@@ -1,5 +1,9 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+Current MDK2-STARTUP-CONTROL-20261202 follow-up: [2026-12-04 original tutorial
+target predicates, input contract and snapshot preflight](mdk2-target-contract-preflight-20261204.md).
+Static only; no new gameplay or performance qualification.
+
 **Status: registered (`mdk2_demo`); current native startup is blocked by GL
 symbol rejection (95 observed names remain unsupported after the 2026-11-02
 normal, texture-coordinate, vertex, raster-position, integer lighting and light/material query implementations, 9bafbc319, 9f56285e2 and
