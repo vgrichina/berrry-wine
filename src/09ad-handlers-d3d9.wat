@@ -1460,7 +1460,10 @@
 
   ;; IDirect3DDevice9_GetRasterStatus — 3 args (incl. this)
   (func $handle_IDirect3DDevice9_GetRasterStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    ;; D3DCAPS9::Caps does not advertise D3DCAPS_READ_SCANLINE. There is no
+    ;; monitor raster clock in this backend, so return the documented failure
+    ;; for unsupported scan-line reads without fabricating output or timing.
+    (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   ;; IDirect3DDevice9_SetDialogBoxMode — 2 args (incl. this)

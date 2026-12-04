@@ -1,5 +1,16 @@
 # Silent-handler inventory history
 
+2026-12-04: 229 -> 230. Device9 GetRasterStatus now returns the documented
+D3DERR_INVALIDCALL for unsupported scan-line reads instead of trapping.
+D3DCAPS9::Caps does not advertise D3DCAPS_READ_SCANLINE. This is an explicit
+failure, with untouched output and the existing stdcall cleanup; no success or
+raster timing is fabricated. The classifier remains unchanged. Removing this
+one entry from the new list reproduces the preceding 229-entry digest exactly.
+Pin: 230/8658dacc9d163ea6538ee795ca575e34218d3612ca7d6d7c96d862acc2ad1d20.
+Covered by test/test-d3d9-shared-rasterstatus.js, with public compiled-x86
+linear and allocated HEAP_SHARED destinations, full guards and COM cleanup.
+Evidence: run 20261204-refill-1025-d3d9-rasterstatus-shared.
+
 2026-11-21: 231 -> 230. ConvertToGlobalHandle's numeric identity stub now
 traps explicitly: general global-handle promotion needs authority references
 and source consumption. MakeCriticalSectionGlobal delegates to the shared
