@@ -6209,7 +6209,7 @@
 
   ;; 42: GetCPInfo
   (func $handle_GetCPInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $cp i32) (local $info i32)
+    (local $cp i32) (local $info i32) (local $i i32)
     ;; CPINFO struct: MaxCharSize(4), DefaultChar[2](2), LeadByte[12](12)
     (local.set $cp (call $resolve_code_page (local.get $arg0)))
     ;; CP_UTF7 (65000) / CP_UTF8 (65001): the fixed Windows answer, MaxCharSize
@@ -6242,7 +6242,15 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
-    (call $guest_memset (local.get $arg1) (i32.const 0) (i32.const 18))
+    ;; Shared heaps have authority storage, not a linear-memory mapping.
+    ;; Clear exactly the field bytes; preserve CPINFO's two tail-padding bytes.
+    (if (call $shared_heap_address (local.get $arg1))
+      (then
+        (loop $clear_cpinfo
+          (call $gs8 (i32.add (local.get $arg1) (local.get $i)) (i32.const 0))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $clear_cpinfo (i32.lt_u (local.get $i) (i32.const 18)))))
+      (else (call $guest_memset (local.get $arg1) (i32.const 0) (i32.const 18))))
     (call $gs8 (i32.add (local.get $arg1) (i32.const 4)) (i32.const 0x3F)) ;; DefaultChar = "?"
     (if (call $is_dbcs_code_page (local.get $cp))
       (then
