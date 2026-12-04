@@ -46,9 +46,28 @@ The required `flock /tmp/wine-build.lock bash tools/build.sh` did not pass:
 the native supervisor terminated it with SIGTERM when its 100 ms disk guard
 sampled 5,996,171,264 free bytes, below the 6,000,000,000-byte floor. Its receipt
 reports no tracked process leaks. No build retry or post-build runtime was run.
-The whole-task disk floor was not maintained. The test remains uncommitted WIP;
-only this explanatory note is eligible for publication. The run retains an exact
-new-file test patch and relevant production diff (empty at initial capture).
+The whole-task disk floor was not maintained. At that run's closure the test
+remained uncommitted WIP and only this explanatory note was published. The run
+retains an exact new-file test patch and relevant production diff (empty at
+initial capture).
+
+Completion evidence:
+`scratch/runs/20261204-gl-stencil-depth-fail-finish-1710/`.
+The adopted fixture is byte-identical to the released run's test patch; its
+independent oracle and cases are unchanged. A fresh mandatory
+`flock /tmp/wine-build.lock bash tools/build.sh` passed, followed by focused
+normal and compatibility-module runs. Each passed all 148 public calls, six
+whole literal RGBA images, stack/register/allocation guards and cleanup.
+The loaded normal module SHA-256 was
+`29bb6f7440bebd14fe88c474bb9957f5e76d0f129da7a45b1b12cb751f93d5b8`;
+the compatibility module was
+`1902f5ff3d98ae0c1c69050b9efd1b4660a2feb0c3151dba3b20a78680891dd8`.
+Fresh adjacent write-mask clear (1408), write-mask transition (1433), and original
+`test-opengl-stencil.js` passed. The original test's intentional oversized
+allocation refusal is expected. All six supervised scopes exited zero with
+no tracked leaks. Their lowest sampled free disk was 6,124,236,800 bytes.
+Production remained read-only; no defect was reproduced. This completion
+publishes the existing fixture together with this updated note.
 
 Limits: software execution only; no browser/GPU, real Windows reference,
 performance, saturation-boundary, or general game compatibility claim.
