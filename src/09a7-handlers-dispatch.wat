@@ -7024,6 +7024,12 @@
   ;; a plausibly formatted but wrong number.
   (func $handle_GetNumberFormatA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $cch i32) (local $required i32) (local $value_wa i32)
+    (local $digits i32) (local $zero i32) (local $group i32)
+    (local $decimal i32) (local $thousand i32) (local $dl i32) (local $tl i32)
+    (local $buf i32) (local $w i32) (local $n i32) (local $ints i32)
+    (local $dot i32) (local $i i32) (local $j i32) (local $ch i32)
+    (local $start i32) (local $end i32) (local $out i32) (local $remaining i32)
+    (local $err i32)
     (local.set $cch (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (if (i32.eqz (local.get $arg2))
@@ -7033,7 +7039,122 @@
         (return)))
     (if (local.get $arg3)
       (then
-        (global.set $last_error (i32.const 120)) ;; ERROR_CALL_NOT_IMPLEMENTED
+        ;; Explicit positive invariant decimal strings. Bound temporary storage
+        ;; and reject unsupported forms BEFORE touching the caller's output.
+        ;; Grouping 0..9 repeats; 32 uses a final group of 3 then groups of 2.
+        (local.set $err (i32.const 120))
+        (block $explicit_done
+          (br_if $explicit_done (i32.ne (local.get $arg1) (i32.const 0)))
+          (local.set $digits (call $gl32 (local.get $arg3)))
+          (local.set $zero (call $gl32 (i32.add (local.get $arg3) (i32.const 4))))
+          (local.set $group (call $gl32 (i32.add (local.get $arg3) (i32.const 8))))
+          (local.set $decimal (call $gl32 (i32.add (local.get $arg3) (i32.const 12))))
+          (local.set $thousand (call $gl32 (i32.add (local.get $arg3) (i32.const 16))))
+          (br_if $explicit_done (i32.gt_u (local.get $digits) (i32.const 9)))
+          (br_if $explicit_done (i32.gt_u (local.get $zero) (i32.const 1)))
+          (br_if $explicit_done (i32.and (i32.gt_u (local.get $group) (i32.const 9)) (i32.ne (local.get $group) (i32.const 32))))
+          (br_if $explicit_done (i32.gt_u (call $gl32 (i32.add (local.get $arg3) (i32.const 20))) (i32.const 4)))
+          (br_if $explicit_done (i32.or (i32.eqz (local.get $decimal)) (i32.eqz (local.get $thousand))))
+          (block $decimal_end (loop $decimal_scan
+            (br_if $decimal_end (i32.eqz (call $gl8 (i32.add (local.get $decimal) (local.get $dl)))))
+            (br_if $explicit_done (i32.ge_u (local.get $dl) (i32.const 16)))
+            (local.set $dl (i32.add (local.get $dl) (i32.const 1))) (br $decimal_scan)))
+          (block $thousand_end (loop $thousand_scan
+            (br_if $thousand_end (i32.eqz (call $gl8 (i32.add (local.get $thousand) (local.get $tl)))))
+            (br_if $explicit_done (i32.ge_u (local.get $tl) (i32.const 16)))
+            (local.set $tl (i32.add (local.get $tl) (i32.const 1))) (br $thousand_scan)))
+          (local.set $buf (call $heap_alloc (i32.const 4112)))
+          (if (i32.eqz (local.get $buf)) (then (local.set $err (i32.const 14)) (br $explicit_done)))
+          (local.set $w (call $g2w (local.get $buf)))
+          ;; Reserved leading zero absorbs a rounding carry without moving data.
+          (i32.store8 (local.get $w) (i32.const 48))
+          (local.set $n (i32.const 1))
+          (block $parsed (loop $parse
+            (br_if $explicit_done (i32.ge_u (local.get $i) (i32.const 4096)))
+            (local.set $ch (call $gl8 (i32.add (local.get $arg2) (local.get $i))))
+            (br_if $parsed (i32.eqz (local.get $ch)))
+            (if (i32.eq (local.get $ch) (i32.const 46))
+              (then
+                (br_if $explicit_done (local.get $dot))
+                (local.set $dot (i32.const 1))
+                (local.set $ints (local.get $n)))
+              (else
+                (br_if $explicit_done (i32.or (i32.lt_u (local.get $ch) (i32.const 48)) (i32.gt_u (local.get $ch) (i32.const 57))))
+                (i32.store8 (i32.add (local.get $w) (local.get $n)) (local.get $ch))
+                (local.set $n (i32.add (local.get $n) (i32.const 1)))))
+            (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $parse)))
+          (br_if $explicit_done (i32.eq (local.get $n) (i32.const 1)))
+          (if (i32.eqz (local.get $dot)) (then (local.set $ints (local.get $n))))
+          (local.set $end (i32.add (local.get $ints) (local.get $digits)))
+          ;; Fill missing fractional digits, or round half upwards in decimal.
+          (if (i32.gt_u (local.get $n) (local.get $end))
+            (then
+              (if (i32.ge_u (i32.load8_u (i32.add (local.get $w) (local.get $end))) (i32.const 53))
+                (then
+                  (local.set $j (local.get $end))
+                  (block $rounded (loop $carry
+                    (local.set $j (i32.sub (local.get $j) (i32.const 1)))
+                    (local.set $ch (i32.load8_u (i32.add (local.get $w) (local.get $j))))
+                    (if (i32.ne (local.get $ch) (i32.const 57))
+                      (then (i32.store8 (i32.add (local.get $w) (local.get $j)) (i32.add (local.get $ch) (i32.const 1))) (br $rounded)))
+                    (i32.store8 (i32.add (local.get $w) (local.get $j)) (i32.const 48)) (br $carry))))))
+            (else (block $padded (loop $pad
+              (br_if $padded (i32.ge_u (local.get $n) (local.get $end)))
+              (i32.store8 (i32.add (local.get $w) (local.get $n)) (i32.const 48))
+              (local.set $n (i32.add (local.get $n) (i32.const 1))) (br $pad)))))
+          ;; Strip excess integer zeros, retaining one unless LeadingZero=0.
+          (block $trimmed (loop $trim
+            (br_if $trimmed (i32.ge_u (i32.add (local.get $start) (i32.const 1)) (local.get $ints)))
+            (br_if $trimmed (i32.ne (i32.load8_u (i32.add (local.get $w) (local.get $start))) (i32.const 48)))
+            (local.set $start (i32.add (local.get $start) (i32.const 1))) (br $trim)))
+          (if (i32.and (i32.eqz (local.get $zero)) (i32.ne (local.get $digits) (i32.const 0)))
+            (then (if (i32.eq (i32.load8_u (i32.add (local.get $w) (local.get $start))) (i32.const 48))
+              (then (local.set $start (local.get $ints))))))
+          ;; Two identical passes: count first, then emit only after capacity
+          ;; validation. gs8 is the authority for linear and HEAP_SHARED output.
+          (local.set $err (i32.const 0))
+          (loop $pass
+            (local.set $out (i32.const 0))
+            (local.set $i (local.get $start))
+            (block $emitted (loop $emit
+              (br_if $emitted (i32.ge_u (local.get $i) (local.get $end)))
+              (if (i32.and (i32.eq (local.get $i) (local.get $ints)) (i32.ne (local.get $digits) (i32.const 0)))
+                (then
+                  (local.set $j (i32.const 0))
+                  (block $decimal_copied (loop $copy_decimal
+                    (br_if $decimal_copied (i32.ge_u (local.get $j) (local.get $dl)))
+                    (if (local.get $required) (then (call $gs8 (i32.add (local.get $arg4) (local.get $out)) (call $gl8 (i32.add (local.get $decimal) (local.get $j))))))
+                    (local.set $out (i32.add (local.get $out) (i32.const 1)))
+                    (local.set $j (i32.add (local.get $j) (i32.const 1))) (br $copy_decimal)))))
+              (if (local.get $required) (then (call $gs8 (i32.add (local.get $arg4) (local.get $out)) (i32.load8_u (i32.add (local.get $w) (local.get $i))))))
+              (local.set $out (i32.add (local.get $out) (i32.const 1)))
+              (local.set $i (i32.add (local.get $i) (i32.const 1)))
+              (if (i32.and (i32.lt_u (local.get $i) (local.get $ints)) (i32.ne (local.get $group) (i32.const 0)))
+                (then
+                  (local.set $remaining (i32.sub (local.get $ints) (local.get $i)))
+                  (if (if (result i32) (i32.eq (local.get $group) (i32.const 32))
+                        (then (i32.and (i32.ge_u (local.get $remaining) (i32.const 3)) (i32.eqz (i32.rem_u (i32.sub (local.get $remaining) (i32.const 3)) (i32.const 2)))))
+                        (else (i32.eqz (i32.rem_u (local.get $remaining) (local.get $group)))))
+                    (then
+                      (local.set $j (i32.const 0))
+                      (block $thousand_copied (loop $copy_thousand
+                        (br_if $thousand_copied (i32.ge_u (local.get $j) (local.get $tl)))
+                        (if (local.get $required) (then (call $gs8 (i32.add (local.get $arg4) (local.get $out)) (call $gl8 (i32.add (local.get $thousand) (local.get $j))))))
+                        (local.set $out (i32.add (local.get $out) (i32.const 1)))
+                        (local.set $j (i32.add (local.get $j) (i32.const 1))) (br $copy_thousand)))))))
+              (br $emit)))
+            (if (local.get $required)
+              (then (call $gs8 (i32.add (local.get $arg4) (local.get $out)) (i32.const 0)) (br $explicit_done)))
+            (local.set $required (i32.add (local.get $out) (i32.const 1)))
+            (br_if $explicit_done (i32.eqz (local.get $cch)))
+            (if (i32.or (i32.lt_s (local.get $cch) (i32.const 0))
+                  (i32.or (i32.eqz (local.get $arg4)) (i32.lt_u (local.get $cch) (local.get $required))))
+              (then (local.set $err (i32.const 122)) (br $explicit_done)))
+            (br $pass)))
+        (if (local.get $buf) (then (call $heap_free (local.get $buf))))
+        (if (local.get $err)
+          (then (global.set $last_error (local.get $err)))
+          (else (i32.store offset=0 (global.get $reg_base) (local.get $required))))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28)))
         (return)))
     (local.set $value_wa (call $g2w (local.get $arg2)))

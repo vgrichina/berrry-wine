@@ -25,6 +25,8 @@ Grouping 0–9 or 32, NegativeOrder 0–4, nonnull separator strings of up to
 unsupported format/flag values retain explicit error 120; they are not claimed
 as complete GetNumberFormatA support. Allocation failure returns error 14.
 Invalid input pointers and source/output aliasing are outside this fixture.
+Unicode formatting, native Windows conformance for these bounds, negative
+formatting and nonzero explicit flags are not claimed.
 
 Contract sources:
 - [GetNumberFormatA](https://learn.microsoft.com/en-us/windows/win32/api/winnls/nf-winnls-getnumberformata)
@@ -55,9 +57,48 @@ compiler-input hashes matched the tree at capture. Final canonical SHA-256:
 to an unavailable JS diff dependency and was corrected to use ordinary diff.
 Neither failure was hidden or treated as a formatting result.
 
-Production lives in a file with foreign changes. Per the task instructions,
+At the end of the 1150 run, production lived in a file with foreign changes. Per that task's instructions,
 the function repair and its dependent new test remain uncommitted in the shared
 tree. The run retains a minimal reverse-checked `repair.patch`, the new-test
 patch, exact tested modules and compiler-input facts, relevant Git diffs and
 module binary diff. This independent note is the only published path.
 No Boat box was created: box ID/state/expiry/create/stop receipt are null.
+
+## Publication follow-up: 20261204-refill-1740-number-format-input
+
+Adopts the released 1150 formatter and both original literal output fixtures,
+plus `test/test-number-format-shared-input.js` from
+`20261204-refill-1658-number-format-shared-input`. The formatter and all three
+fixtures are byte unchanged from those handoffs. The input fixture independently
+places the value, NUMBERFMTA, decimal separator, thousands separator and output
+on process-linear or actual HeapCreate(HEAP_SHARED)/HeapAlloc storage. Its 32
+placements each check capacities 0, 9 and 13: 96 cases / 155 API calls. The oracle
+remains literal `1,234.50\0`, count 9. There is no new shared-input defect or
+separate implementation to merge; the explicit path already uses guest `gl8`,
+`gl32` and `gs8` access for those inputs and outputs.
+
+The first locked build in this follow-up stopped before compilation on an active
+foreign CLASS_SMALL_ICON region declaration without its matching global. No
+formatter test ran in that attempt. A separate evidence-helper attempt had
+already stopped before build/runtime because a zero-context patch check omitted
+`--unidiff-zero`; that tooling failure is retained too.
+The next build compiled both modules but failed the silent-handler inventory
+after another owner implemented SetClipStatus. That owner tightened the pin
+from 230 to 229 after reviewing the removed entry; a fresh build follows this
+changed prerequisite. Neither build failure is a formatter assertion.
+
+The fresh mandatory locked build passes. Both canonical and compatibility
+modules pass the unchanged explicit-output fixture (20 checks / 74 calls),
+shared-input fixture (96 cases / 155 calls), and shared-output fixture (2 checks /
+32 calls). The original `test/test-get-number-format.js` also passes. Each
+adopted fixture checks full allocation guards, stack and nonvolatile registers,
+span cleanup and guest/shared heap resource cleanup. All eight final supervised
+scopes exit 0 with no tracked processes leaked.
+
+Exact compiler-input hashes, module identities, publication outcomes and the
+initial failures are retained in the follow-up run. Validation uses the current
+shared working tree; it does not establish an
+isolated clean-HEAD build. Publication stages only the formatter function hunk
+and its three dependent fixtures with this note; foreign DC, key-name and other
+dispatch changes are excluded. No Boat box is used; box ID, state, expiry and
+stop receipt are null.
