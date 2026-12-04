@@ -2037,6 +2037,10 @@
     (local $cursor i32) (local $run_width i32) (local $ch i32)
     (local $tab_i i32) (local $next i32) (local $relative i32)
     (local $align i32)
+    ;; Reject deleted/invalid DCs before text metrics can supply defaults.
+    ;; Canonical lookup also recognizes legitimate lazy window DCs.
+    (if (i32.eqz (call $gdi_dc_state_entry (local.get $hdc) (i32.const 0)))
+      (then (return (i32.const 0))))
     (if (i32.or (i32.lt_s (local.get $count) (i32.const 0))
           (i32.or (i32.lt_s (local.get $tab_count) (i32.const 0))
             (i32.and (i32.gt_s (local.get $count) (i32.const 0))
