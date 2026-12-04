@@ -40,15 +40,15 @@ const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
   }
   const W = 8, H = 6, MAX = 2147483647, MIN = -2147483648;
   const bmi = alloc(40), out = alloc(4);
-  function dib(bpp, bottom) {
+  function dib(bpp, bottom, width = W, height = H) {
     const dc = api('CreateCompatibleDC', 0); assert(dc);
     for (let i = 0; i < 40; i += 4) w(bmi + i, 0);
-    w(bmi, 40); w(bmi + 4, W); w(bmi + 8, bottom ? H : -H); w(bmi + 12, 1 | bpp << 16);
+    w(bmi, 40); w(bmi + 4, width); w(bmi + 8, bottom ? height : -height); w(bmi + 12, 1 | bpp << 16);
     const bitmap = api('CreateDIBSection', dc, bmi, 0, out, 0, 0); assert(bitmap);
     const old = api('SelectObject', dc, bitmap); assert(old);
-    return { dc, bitmap, old, bits: r(out), bpp, bottom, stride: ((W * bpp + 31) >>> 5) * 4 };
+    return { dc, bitmap, old, bits: r(out), bpp, bottom, height, stride: ((width * bpp + 31) >>> 5) * 4 };
   }
-  const addr = (d, x, y) => d.bits + (d.bottom ? H - 1 - y : y) * d.stride + x * (d.bpp / 8);
+  const addr = (d, x, y) => d.bits + (d.bottom ? d.height - 1 - y : y) * d.stride + x * (d.bpp / 8);
   const color = (x, y) => 0x193751 + x * 0x0b1701 + y * 0x170301;
   const raw = d => Array.from({ length: 4096 }, (_, i) => e.guest_read8(d.bits + i));
   function fill(d, source) {
@@ -60,6 +60,40 @@ const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
   function close(d) {
     assert(api('SelectObject', d.dc, d.old));
     assert.equal(api('DeleteObject', d.bitmap), 1); assert.equal(api('DeleteDC', d.dc), 1);
+  }
+  // One ordinary public-dispatch control with a literal whole-image oracle.
+  // 3x2 -> 5x4 at (1,1) leaves a one-pixel border in the 7x6 destination.
+  // Deliberately spell out the noninteger horizontal repetitions: no JS
+  // sampling model or internal raster export supplies the expected result.
+  {
+    const source = dib(32, false, 3, 2), dest = dib(32, false, 7, 6);
+    const A = 0x00112233, B = 0x00445566, C = 0x00778899;
+    const D = 0x009abcde, E = 0x002468ac, F = 0x00e1b357, U = 0x7b395173;
+    const sourceWords = [A, B, C, D, E, F];
+    sourceWords.forEach((v, i) => w(source.bits + i * 4, v));
+    for (let i = 0; i < 42; i++) w(dest.bits + i * 4, U);
+    const expectedWords = [
+      U, U, U, U, U, U, U,
+      U, A, A, B, B, C, U,
+      U, A, A, B, B, C, U,
+      U, D, D, E, E, F, U,
+      U, D, D, E, E, F, U,
+      U, U, U, U, U, U, U,
+    ];
+    const encode = words => {
+      const bytes = Buffer.alloc(words.length * 4);
+      words.forEach((v, i) => bytes.writeUInt32LE(v, i * 4));
+      return bytes;
+    };
+    const readBytes = (d, n) => Buffer.from(Array.from({ length: n }, (_, i) => e.guest_read8(d.bits + i)));
+    assert(api('SetStretchBltMode', dest.dc, 3), 'COLORONCOLOR');
+    assert.equal(api('GetStretchBltMode', dest.dc), 3);
+    assert.equal(api('StretchBlt', dest.dc, 1, 1, 5, 4, source.dc, 0, 0, 3, 2, 0x00cc0020), 1);
+    assert.deepEqual(readBytes(dest, 168), encode(expectedWords), 'all destination bytes, including untouched border');
+    assert.deepEqual(readBytes(source, 24), encode(sourceWords), 'literal source bytes preserved');
+    close(dest); close(source);
+    console.log(JSON.stringify({ passed: true, control: 'valid-color-scaling', cases: 1, calls, destinationBytes: 168, sourceBytes: 24 }));
+    if (process.argv.includes('--valid-color-only')) return;
   }
   const src = dib(24, true); fill(src, true);
   const a = dib(24, false);
