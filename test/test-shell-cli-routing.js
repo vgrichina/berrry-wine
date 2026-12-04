@@ -10,37 +10,40 @@ const os = require('os');
 const path = require('path');
 const vm = require('vm');
 const { EventEmitter } = require('events');
+const { VirtualFS } = require('../lib/filesystem');
+const { ChildObservation } = require('../lib/cli-child-observation');
+const { withCliFailureCleanup } = require('../lib/cli-failure-cleanup');
 const { ProcessDesktop } = require('../lib/process-desktop');
 const { parseShellLaunchCommand, resolveShellLaunchPath, createWinExecReadiness } = require('../host');
 const { saveVfsToHost, mergeCompletedChildState, saveCompletedChildState } = require('../lib/vfs-export');
 
 const sourcePath = process.env.CLI_SOURCE || path.join(__dirname, 'run.js');
 const source = fs.readFileSync(sourcePath, 'utf8');
-const body = source.slice(source.indexOf('  let capturedLaunch = null;'),
-  source.indexOf('  h.process_spawn = (cmdWa'));
+function extract(text, start, end) {
+  const first = text.indexOf(start), last = text.indexOf(end, first + start.length);
+  assert(first >= 0 && last > first, `missing or reversed source anchors: ${start} / ${end}`);
+  assert.strictEqual(text.indexOf(start, first + start.length), -1, `ambiguous source anchor: ${start}`);
+  return text.slice(first, last);
+}
+const body = extract(source, '  let capturedLaunch = null;', '  h.process_spawn = (cmdWa');
 assert(body.includes('const spawnVfsChild ='), 'extract actual CLI shell and transport together');
-const merge = source.slice(source.indexOf('function mergeChildState('),
-  source.indexOf('\nconst {\n  decodeMfcCString'));
+assert(body.includes('const forkVfsChild =') && body.includes("child.on('close'") && body.includes('onFailure(async'),
+  'extract current spawn, completion and registered failure cleanup');
+const merge = extract(source, 'function mergeChildState(', '\nconst {\n  decodeMfcCString');
+const kill = extract(source, '  let childKillArmed = false;', '  // Snapshot sessions:');
 const imports = fs.readFileSync(path.join(__dirname, '../lib/host-imports.js'), 'utf8');
-const baseShell = imports.slice(imports.indexOf('    shell_execute: ('),
-  imports.indexOf('    notify_icon: ('));
+const baseShell = extract(imports, '    shell_execute: (', '    notify_icon: (');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shell-cli-test-'));
+const fixtures = [];
 
 function fixture({ spawn = true, appSpawn = false, capture = false, fail = false, exportFail = false } = {}) {
   const exe = 'c:\\program files\\fixture\\child._mp';
   const cwd = 'c:\\work';
-  const vfs = {
-    files: new Map([[exe, { data: Buffer.from('offline fixture, never executed') }]]),
-    dirs: new Set(['c:', cwd]),
-    getCurrentDirectory: () => cwd,
-    _resolvePath: p => path.win32.resolve(cwd, p).toLowerCase(),
-  };
-  let fileHandle;
-  vfs.createFile = p => (fileHandle = p, 1);
-  vfs.writeFile = (h, data) => vfs.files.set(fileHandle, { data });
-  vfs.closeHandle = () => {};
-  vfs.deleteFile = p => vfs.files.delete(p);
-  const forks = [], hooks = [], logs = [], strings = new Map();
+  const vfs = new VirtualFS();
+  vfs.ensureParentDirs(exe);
+  vfs.files.set(exe, { data: Buffer.from('offline fixture, never executed') });
+  vfs.createDirectory(cwd); vfs.setCurrentDirectory(cwd);
+  const forks = [], hooks = [], failures = [], logs = [], strings = new Map();
   let next = 1, baseCalls = 0;
   const put = text => text ? (strings.set(next, text), next++) : 0;
   const storage = { exportStore: () => ({}), clearStore() {}, importStore: () => 0 };
@@ -52,7 +55,12 @@ function fixture({ spawn = true, appSpawn = false, capture = false, fail = false
     EXE_GUEST_PATH: 'c:\\parent.exe', ASSET_ENTRY: null, DLL_SEED: [],
     PIPE_CHILD_ARGS: [], WASM_PATH: 'unused.wasm', MAX_SECONDS: 1,
     threadSnapshotSystemIncomplete: false,
-    path, fs, parseShellLaunchCommand, resolveShellLaunchPath, createWinExecReadiness,
+    path, fs, Buffer, parseShellLaunchCommand, resolveShellLaunchPath, createWinExecReadiness,
+    CHILD_TRANSPORT: 'disk', VFS_MOUNT: [], snap: { active: false },
+    childObservation: new ChildObservation({ moduleBytes: Buffer.from('unused fixture module'),
+      runner: __filename, executableBytes: Buffer.from('offline parent'), guestExe: 'c:\\parent.exe', port: null }),
+    instance: { exports: { get_process_id: () => 1, get_current_thread_id: () => 1 } },
+    onFailure: fn => failures.push(fn),
     saveVfsToHost: (...args) => {
       const rows = saveVfsToHost(...args);
       if (exportFail) throw new Error('injected snapshot write failure');
@@ -66,11 +74,12 @@ function fixture({ spawn = true, appSpawn = false, capture = false, fail = false
       environment: ProcessDesktop.prototype.environment, publish() {} },
     appAsset: p => p, __filename: sourcePath,
     console: { log: s => logs.push(s) },
-    process: { on: (event, fn) => hooks.push([event, fn]) },
+    process: { env: {}, on: (event, fn) => hooks.push([event, fn]) },
     require(name) {
       if (name === 'os') return { tmpdir: () => root };
       if (name === '../lib/storage') return storage;
       if (name === 'crypto') return require('crypto');
+      if (name === '../lib/cli-child-executable') return require(name);
       assert.strictEqual(name, 'child_process');
       return { fork(file, args, options) {
         if (fail) throw new Error('injected fork resource failure');
@@ -85,8 +94,8 @@ function fixture({ spawn = true, appSpawn = false, capture = false, fail = false
   vm.createContext(context);
   vm.runInContext(`this.baseShell = ({${baseShell}}).shell_execute;`, context);
   h.shell_execute = (...args) => (++baseCalls, context.baseShell(...args));
-  vm.runInContext(merge + '\n' + body + '\nthis.capture = () => capturedLaunch;', context);
-  return { exe, cwd, vfs, forks, hooks, context,
+  vm.runInContext(merge + '\n' + body + '\n' + kill + '\nthis.capture = () => capturedLaunch;', context);
+  const f = { exe, cwd, vfs, forks, hooks, failures, context,
     baseCalls: () => baseCalls,
     launch(file, params = '', dir = '', show = 5, op = 'WinExec') {
       const result = h.shell_execute(0, put(op), put(file), put(params), put(dir), show);
@@ -96,11 +105,15 @@ function fixture({ spawn = true, appSpawn = false, capture = false, fail = false
       return h.process_ctl(9, 0x7404000, 0);
     },
   };
+  fixtures.push(f);
+  return f;
 }
 const arg = (f, key) => f.args.find(a => a.startsWith(`--${key}=`)).slice(key.length + 3);
 const tempDirs = () => fs.readdirSync(root);
 function finish(f) {
   const fork = f.forks[0];
+  const parentHandle = f.vfs.createFile(f.exe, 0x80000000, 3);
+  assert(parentHandle, 'parent owns an unrelated live read handle during handback');
   assert.deepStrictEqual(JSON.parse(fork.options.env.WINE_PROCESS_DESKTOP),
     f.context.processDesktop.endpoint, 'real desktop environment travels with the OS child');
   const input = arg(fork, 'vfs-tree'), output = arg(fork, 'save-vfs');
@@ -115,6 +128,11 @@ function finish(f) {
   assert.strictEqual(f.context.h.process_ctl(0, 0x4004, 0), 259,
     'exit code remains STILL_ACTIVE until state is merged');
   fork.child.emit('exit', 0);
+  assert.strictEqual(f.context.h.process_ctl(0, 0x4004, 0), 259,
+    'native exit waits for pipe EOF and close before handback');
+  assert(!f.vfs.files.has('c:\\new.txt'));
+  fork.child.stdout.emit('end'); fork.child.stderr.emit('end');
+  fork.child.emit('close', 0);
   assert.strictEqual(f.context.h.process_ctl(0, 0x4004, 0), 17);
   assert.strictEqual(Buffer.from(f.vfs.files.get('c:\\new.txt').data).toString(), 'child output');
   assert(!f.context.ctx.hasLiveChildren());
@@ -123,7 +141,11 @@ function finish(f) {
   assert(exitHook, 'parent exit owns child cleanup');
   exitHook[1]();
   assert.strictEqual(fork.child.kills, 1);
+  assert(!f.vfs.handles.get(parentHandle).closed, 'handback preserves parent-owned handle');
+  f.vfs.closeHandle(parentHandle);
+  assert([...f.vfs.handles.values()].every(record => record.closed), 'handback closes its VFS write handles');
 }
+async function main() {
 try {
   if (process.argv.includes('--baseline')) {
     const f = fixture();
@@ -220,8 +242,40 @@ try {
     assert.strictEqual(verb.launch(verb.exe, '', '', 1, 'print'), 33);
     assert.strictEqual(verb.forks.length, 0, 'other shell verbs keep base behavior');
     assert.deepStrictEqual(tempDirs(), []);
+    const interrupted = fixture();
+    assert.strictEqual(interrupted.launch(`"${interrupted.exe}"`), 33);
+    const child = interrupted.forks[0].child;
+    const sentinel = new Error('injected parent failure after launch');
+    let settled = false;
+    const cleanup = withCliFailureCleanup(async onFailure => {
+      assert.strictEqual(interrupted.failures.length, 1);
+      for (const callback of interrupted.failures) onFailure(callback);
+      throw sentinel;
+    });
+    const rejected = assert.rejects(cleanup, error => error === sentinel).then(() => { settled = true; });
+    await Promise.resolve(); await Promise.resolve();
+    assert.strictEqual(child.kills, 1, 'registered production cleanup kills live child');
+    assert(!settled, 'failure cleanup awaits actual close');
+    assert(interrupted.context.ctx.hasLiveChildren());
+    child.emit('exit', null, 'SIGTERM');
+    child.stdout.emit('end'); child.stderr.emit('end'); child.emit('close', null);
+    await rejected;
+    assert(!interrupted.context.ctx.hasLiveChildren());
+    assert.strictEqual(interrupted.context.h.process_ctl(0, 0x4004, 0), 1);
+    assert.deepStrictEqual(tempDirs(), [], 'failure close retires exported snapshot');
     console.log('PASS CLI shell routing: WinExec/ShellExecute, exact transport count, args/cwd/show, missing/fork failure, capture/no-spawn, merge/lifetime/cleanup');
   }
 } finally {
+  for (const f of fixtures) {
+    for (const { child } of f.forks) {
+      // Retire the finite mock even if an assertion fails before its close.
+      if (f.context.ctx.hasLiveChildren()) child.emit('close', 1);
+      for (const emitter of [child, child.stdout, child.stderr]) emitter.removeAllListeners();
+    }
+    for (const [handle, record] of f.vfs.handles) if (!record.closed) f.vfs.closeHandle(handle);
+    f.hooks.length = 0; f.failures.length = 0;
+  }
   fs.rmSync(root, { recursive: true, force: true });
 }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

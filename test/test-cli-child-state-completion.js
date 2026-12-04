@@ -13,10 +13,24 @@ const { createHash } = require('crypto');
 const { VirtualFS } = require('../lib/filesystem');
 const storage = require('../lib/storage');
 const transport = require('../lib/vfs-export');
-const { parseShellLaunchCommand } = require('../host');
+const { parseShellLaunchCommand, createWinExecReadiness } = require('../host');
+const { ProcessDesktop } = require('../lib/process-desktop');
+const { ChildObservation } = require('../lib/cli-child-observation');
+const memoryChild = require('../lib/cli-memory-child');
 const source = fs.readFileSync(process.env.CLI_SOURCE || path.join(__dirname, 'run.js'), 'utf8');
-const mergeSource = source.match(/function mergeChildState\([^]*?\n}/)[0];
+function extract(start, end, text = source) {
+  const first = text.indexOf(start), last = text.indexOf(end, first + start.length);
+  assert(first >= 0 && last > first, `missing or reversed CLI anchors: ${start} / ${end}`);
+  assert.strictEqual(text.indexOf(start, first + start.length), -1, `ambiguous CLI anchor: ${start}`);
+  return text.slice(first, last);
+}
+const mergeSource = extract('function mergeChildState(', '\nconst {\n  decodeMfcCString');
+const spawnSource = extract('  const pipeChildren = [];', '  h.process_spawn =');
+assert(spawnSource.includes('const forkVfsChild =') && spawnSource.includes("child.on('close'"));
+const killSource = extract('  let childKillArmed = false;', '  // Snapshot sessions:');
+assert(source.includes("const CHILD_TRANSPORT = getArg('child-transport', 'disk');"), 'disk is the production default');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cli-child-completion-'));
+const mocks = [];
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
 const put = (vfs, name, text) => {
   vfs.ensureParentDirs(name);
@@ -56,6 +70,7 @@ function unchanged(f, action, expectThrow = false) {
   if (!expectThrow) assert.strictEqual(result.merged, false, 'incomplete snapshot must be rejected');
 }
 function check(name, fn) { fn(); passed++; console.log(`PASS ${name}`); }
+async function main() {
 try {
   check('203-file crash/kill absent-output regression uses actual CLI handback', () => {
     const f = fixture(203);
@@ -199,7 +214,9 @@ try {
     put(f.child, 'c:\\app.exe', 'ordinary child executable must survive');
     const start = source.lastIndexOf('  if (CHILD_STATE_COMPLETION) {');
     const end = source.indexOf('  } else if (SAVE_VFS', start);
-    assert(start > source.indexOf('if (REG_EXPORT && !CHILD_STATE_COMPLETION)'));
+    const registry = source.indexOf('if (REG_EXPORT && !CHILD_STATE_COMPLETION)');
+    assert(registry >= 0 && start > registry && end > start, 'ordered child export anchors');
+    assert(source.slice(start, end).includes('saveCompletedChildState('), 'actual completion exporter body');
     const context = { CHILD_STATE_COMPLETION: f.completion, CHILD_STATE_TOKEN: f.token,
       SPAWNED_CHILD: true, SAVE_VFS: f.out, REG_EXPORT: f.reg, ctx: { vfs: f.child },
       saveCompletedChildState: transport.saveCompletedChildState,
@@ -208,46 +225,94 @@ try {
     assert(f.merge().merged);
     assert.deepStrictEqual(state(f.vfs), state(f.child));
   });
-  check('actual spawn exit callback requires its own completion; valid guest nonzero survives', () => {
+  for (const mode of ['disk', 'memory']) {
     for (const complete of [false, true]) {
       const vfs = new VirtualFS(); put(vfs, 'c:\\app.exe', 'synthetic only');
       storage.clearStore(); storage.importStore({ 'ini:completion:parent': 'initial' });
       let launched;
-      const recs = new Map();
-      const context = { fs, path, console: { log() {} }, ...transport,
+      let peer, launch;
+      const hooks = [], failures = [];
+      const owned = { hooks, failures, context: null, child: null, launch: null, peer: null };
+      mocks.push(owned);
+      const observation = new ChildObservation({ moduleBytes: Buffer.from('unused fixture module'),
+        runner: __filename, executableBytes: Buffer.from('offline parent'), guestExe: 'c:\\parent.exe', port: null });
+      const context = { fs, path, Buffer, console: { log() {} }, ...transport,
         ctx: { vfs }, SPAWN_PROCESSES_FLAG: true, APP_ENTRY: null, ASSET_ENTRY: null,
         EXE_GUEST_PATH: 'c:\\app.exe', DLL_SEED: [], PIPE_CHILD_ARGS: [], WASM_PATH: 'never-loaded', MAX_SECONDS: 1,
         parseShellLaunchCommand, appAsset: value => value, childCodePageArgs: () => [], startupShowArgs: () => [],
-        ThreadManager: { namedEventEnvironment: () => ({}) }, nextChildPid: () => 0x4004,
-        relayChild() {}, pipeChildren: [], livePipeChildren: new Set(), pipeChildByPid: recs,
-        process: { on() {} }, __filename: 'never-executed',
+        CHILD_TRANSPORT: mode, memoryChild, terminationSignal: null,
+        VFS_MOUNT: [], snap: { active: false }, childObservation: observation,
+        instance: { exports: { get_process_id: () => 1, get_current_thread_id: () => 1 } },
+        h: {}, winexecReadiness: createWinExecReadiness(),
+        ThreadManager: { namedEventEnvironment: () => ({}) },
+        processDesktop: { environment: ProcessDesktop.prototype.environment },
+        onFailure: fn => failures.push(fn),
+        process: { env: {}, on: (event, fn) => hooks.push([event, fn]) }, __filename: 'never-executed',
         require(name) {
           if (name === 'os') return { tmpdir: () => root };
           if (name === '../lib/storage') return storage;
           if (name === 'crypto') return require('crypto');
+          if (name === '../lib/cli-child-executable') return require(name);
           assert.strictEqual(name, 'child_process');
-          return { fork(file, args) { const child = new EventEmitter(); launched = { child, args }; return child; } };
+          return { fork(file, args) {
+            const child = new EventEmitter();
+            child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
+            child.kills = 0; child.kill = () => (++child.kills, true);
+            if (mode === 'memory') {
+              child.connected = true;
+              peer = new EventEmitter(); peer.connected = true;
+              child.send = (message, callback) => { peer.emit('message', message); callback(); };
+              peer.send = (message, callback) => { child.emit('message', message); callback(); };
+              const token = args.find(arg => arg.startsWith('--child-state-token=')).split('=')[1];
+              launch = memoryChild.receive(peer, token, 'launch', 1000);
+              owned.launch = launch; owned.peer = peer;
+            }
+            owned.child = child;
+            launched = { child, args }; return child;
+          } };
         },
       };
       vm.createContext(context);
-      const start = source.indexOf('  const spawnVfsChild =');
-      const end = source.indexOf('  h.process_spawn =', start);
-      vm.runInContext(mergeSource + '\n' + source.slice(start, end) + '\nthis.spawn = spawnVfsChild;', context);
+      vm.runInContext(mergeSource + '\n' + spawnSource + '\n' + killSource +
+        '\nthis.spawn = spawnVfsChild; this.recs = pipeChildByPid;', context);
+      owned.context = context;
       const priorFiles = state(vfs), priorRegistry = storage.exportStore();
       assert.strictEqual(context.spawn('c:\\app.exe', 'c:\\'), 0x4004);
       const arg = key => launched.args.find(value => value.startsWith(`--${key}=`)).slice(key.length + 3);
       assert.match(arg('child-state-token'), /^[a-f0-9]{64}$/);
+      let memoryLaunch;
+      if (mode === 'memory') {
+        memoryLaunch = await launch.promise; launch.dispose();
+        assert(launched.args.includes('--child-memory'));
+        assert(!launched.args.some(arg => /^--(?:vfs-tree|save-vfs|reg-export|child-state-completion)=/.test(arg)),
+          'memory completion must not silently use disk paths');
+        assert.strictEqual(memoryLaunch.guestExe, 'c:\\app.exe');
+      }
       if (complete) {
         const childVfs = new VirtualFS(); put(childVfs, 'c:\\app.exe', 'changed'); put(childVfs, 'c:\\new.ini', 'added');
-        transport.saveCompletedChildState(childVfs, { exportStore: () => ({ 'ini:child:exit': '17' }) },
-          arg('save-vfs'), arg('reg-export'), arg('child-state-completion'), arg('child-state-token'));
+        const childStore = { exportStore: () => ({ 'ini:child:exit': '17' }) };
+        if (mode === 'disk') {
+          transport.saveCompletedChildState(childVfs, childStore,
+            arg('save-vfs'), arg('reg-export'), arg('child-state-completion'), arg('child-state-token'));
+        } else {
+          await memoryChild.send(peer, arg('child-state-token'), 'completion', { normalExit: true, exitCode: 17,
+            delta: memoryChild.delta(memoryChild.baseline(memoryLaunch.snapshot), memoryChild.capture(childVfs, childStore)) });
+        }
+      } else if (mode === 'memory') {
+        await memoryChild.send(peer, 'another-child-token', 'completion', { normalExit: true, exitCode: 17 });
       }
       launched.child.emit('message', { t: 'child-exit', code: 17 });
-      assert.strictEqual(recs.get(0x4004).exitCode, 259, 'IPC does not release parent wait before handback');
+      assert.strictEqual(context.recs.get(0x4004).exitCode, 259, 'IPC does not release parent wait before handback');
       launched.child.emit('exit', 0);
-      assert.strictEqual(recs.get(0x4004).exitCode, 17);
-      assert(recs.get(0x4004).exited);
-      assert(!fs.existsSync(path.dirname(arg('save-vfs'))), 'transport cleans its own snapshot');
+      assert.strictEqual(context.recs.get(0x4004).exitCode, 259, 'native exit alone does not finish pipe drain/handback');
+      assert.deepStrictEqual(state(vfs), priorFiles);
+      launched.child.stdout.emit('end'); launched.child.stderr.emit('end');
+      launched.child.emit('close', 0);
+      assert.strictEqual(context.recs.get(0x4004).exitCode, 17);
+      assert(context.recs.get(0x4004).exited);
+      assert(!context.ctx.hasLiveChildren());
+      if (mode === 'disk') assert(!fs.existsSync(path.dirname(arg('save-vfs'))), 'transport cleans its own snapshot');
+      else assert.strictEqual(launched.child.listenerCount('disconnect'), 0, 'memory receiver disposed at close');
       if (complete) {
         assert.strictEqual(Buffer.from(vfs.files.get('c:\\app.exe').data).toString(), 'changed');
         assert.strictEqual(storage.exportStore()['ini:child:exit'], '17');
@@ -255,10 +320,25 @@ try {
         assert.deepStrictEqual(state(vfs), priorFiles, 'host exit zero alone is not completion');
         assert.deepStrictEqual(storage.exportStore(), priorRegistry);
       }
+      assert.strictEqual(failures.length, 1, 'real child failure cleanup registered');
+      hooks.find(([event]) => event === 'exit')[1]();
+      assert.strictEqual(launched.child.kills, 1);
+      for (const emitter of [launched.child, launched.child.stdout, launched.child.stderr]) emitter.removeAllListeners();
+      hooks.length = 0; failures.length = 0;
+      if (peer) peer.removeAllListeners();
     }
-  });
+    passed++; console.log(`PASS actual ${mode} spawn close requires its own completion; valid guest nonzero survives`);
+  }
   console.log(`PASS ${passed} child-state completion regressions`);
 } finally {
+  for (const owned of mocks) {
+    if (owned.context?.ctx.hasLiveChildren()) owned.child.emit('close', 1);
+    owned.launch?.dispose();
+    for (const emitter of [owned.child, owned.child?.stdout, owned.child?.stderr, owned.peer]) emitter?.removeAllListeners();
+    owned.hooks.length = 0; owned.failures.length = 0;
+  }
   storage.clearStore();
   fs.rmSync(root, { recursive: true, force: true });
 }
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });
