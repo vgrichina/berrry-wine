@@ -56,3 +56,49 @@ and dependent fixture remain uncommitted in the shared tree: the handler file
 contains unrelated foreign edits, which an explicit whole-path commit would
 include. `own-handler.patch`, the three API-file patches and the new-fixture
 patch preserve the bounded change without taking those foreign edits.
+
+## Linked functional repair — 17:57 successor
+
+Run `20261204-refill-1757-api-linked-repairs` claims the released linked
+PolyPolygon 5007, GetFileAttributesExA/W 5008/5009, and SetBitmapDimensionEx
+5010 repairs together. Their IDs are preserved. Generator specifications now
+reproduce the exact table, hash and dispatch outputs starting from committed
+5006; the projected union gate also passes with foreign changes excluded.
+The original PolyPolygon fixture additionally requires the released three-line
+selected-bitmap deletion guard. That guard, its dependent fixture and the
+one-line original GDI-state bitmap deselection are part of this bounded chain.
+The bitmap-dimension implementation fixture now checks that a refused selected
+bitmap deletion preserves the literal logical SIZE. No original oracle was
+weakened. Foreign font, path, text, filesystem and staged hunks are preserved.
+
+Validation/publication details are recorded in the run result. Early build
+queue and pre-runtime isolation scopes were terminated by the hard 6 GB disk
+guard; those are UNKNOWN, not passes. No guest assertions ran in those scopes.
+No Wine, Python, workers, game media or Boat boxes are used.
+
+This successor did **not publish** the chain. Five mandatory-build scopes
+ended UNKNOWN under the disk guard (including queued and first-sample stops);
+one printed compiler completion but never completed the full command. The
+isolated HEAD-plus-linked-patch module compiled and its PolyPolygon subtest
+passed 44 calls and all 96 literal pixels, but the encompassing scope was
+then disk-terminated as Ex started. Ex and bitmap runtime results are UNKNOWN
+for this successor, including the added selected-logical-SIZE case. Historical
+1747/1751 passes are not transferred. No failed assertion was retried or
+weakened. Exact production, generated rows/imports/exports, required lifecycle
+dependency, fixtures and notes remain together as uncommitted WIP. Recovery
+uses the recorded base commit plus `reviewed.patch` in this run. Foreign
+source and the ordinary index were not changed by staging or publication.
+
+## Linked feature completion, 20261204-linked-api-complete-2318
+
+PolyPolygon is published as API 5007 in the inseparable linked feature; GetFileAttributesExA/W remain 5008/5009 and SetBitmapDimensionEx remains 5010. The original public fixture passes on canonical and compatibility modules: 44 calls, 96 literal RGB pixels, separate island and parity hole, preserved caller path/current position, guards, ABI and complete cleanup.
+
+The author ran a fresh full `flock /tmp/wine-build.lock bash tools/build.sh`
+successfully after the focused and adjacent checks. Generated API, dispatch,
+KERNEL32, import-signature, layout and union checks pass without renumbering.
+The first adjacent projection scope failed before assertions because the
+evidence loader did not intercept descriptor reads; correcting that loader
+made a fresh scope pass, with production code and original assertions unchanged.
+Exact Git projection, unique modules, logs and finite native scope receipts:
+`scratch/runs/20261204-linked-api-complete-2318/` (`result.json` written last).
+No browser/gameplay, performance, Windows reference or public deployment claim.

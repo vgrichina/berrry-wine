@@ -1760,15 +1760,22 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
   (func $handle_GetBitmapDimensionEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (i32.and (i32.ne (call $gdi_object_type (local.get $arg0)) (i32.const 3))
-          (i32.ne (local.get $arg0) (i32.const 0x30007)))
-      (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
-      (else
-        (if (local.get $arg1)
-          (then
-            (call $gs32 (local.get $arg1) (i32.const 0))
-            (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (i32.const 0))))
-        (i32.store offset=0 (global.get $reg_base) (i32.ne (local.get $arg1) (i32.const 0)))))
+    (local $record i32) (local $size i32) (local $cx i32) (local $cy i32)
+    (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+    (local.set $record (call $gdi_bitmap_dimension_record (local.get $arg0)))
+    (block $done
+      (br_if $done (i32.eqz (local.get $arg1)))
+      (br_if $done (i32.and (i32.eqz (local.get $record))
+        (i32.ne (local.get $arg0) (i32.const 0x30007))))
+      (if (local.get $record)
+        (then
+          (local.set $size (load.field.memarg GdiBitmap logical_size (local.get $record)))
+          (if (local.get $size) (then
+            (local.set $cx (call $gl32 (local.get $size)))
+            (local.set $cy (call $gl32 (i32.add (local.get $size) (i32.const 4))))))))
+      (call $gs32 (local.get $arg1) (local.get $cx))
+      (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (local.get $cy))
+      (i32.store offset=0 (global.get $reg_base) (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   (func $handle_GetBrushOrgEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
@@ -5360,3 +5367,121 @@
       (i32.const 0x00CC0020)))                                      ;; SRCCOPY
     (i32.store offset=0 (global.get $reg_base) (i32.ne (local.get $drawn) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 56))))
+
+  (func $gdi_bitmap_dimension_record (param $handle i32) (result i32)
+    (local $record i32)
+    (local.set $record (call $gdi_object_record (local.get $handle)))
+    (if (i32.eqz (local.get $record)) (then (return (i32.const 0))))
+    (if (i32.ne (load.field.memarg GdiObject type (local.get $record)) (i32.const 3))
+      (then (return (i32.const 0))))
+    ;; Public DIB sections have no preferred-dimension contract.
+    (if (i32.and (load.field.memarg GdiBitmap flags (local.get $record)) (i32.const 1))
+      (then (return (i32.const 0))))
+    (local.get $record))
+
+  (func $gdi_bitmap_dimensions_release (param $record i32)
+    (local $size i32)
+    (if (i32.ne (load.field.memarg GdiObject type (local.get $record)) (i32.const 3))
+      (then (return)))
+    (local.set $size (load.field.memarg GdiBitmap logical_size (local.get $record)))
+    (if (local.get $size) (then (call $heap_free (local.get $size))))
+    (store.field.memarg GdiBitmap logical_size (local.get $record) (i32.const 0)))
+
+  (func $handle_SetBitmapDimensionEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $record i32) (local $size i32) (local $cx i32) (local $cy i32)
+    (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+    (local.set $record (call $gdi_bitmap_dimension_record (local.get $arg0)))
+    (block $done
+      (br_if $done (i32.eqz (local.get $record)))
+      (local.set $size (load.field.memarg GdiBitmap logical_size (local.get $record)))
+      (if (local.get $size)
+        (then
+          (local.set $cx (call $gl32 (local.get $size)))
+          (local.set $cy (call $gl32 (i32.add (local.get $size) (i32.const 4)))))
+        (else
+          (local.set $size (call $heap_alloc (i32.const 8)))
+          (br_if $done (i32.eqz (local.get $size)))
+          (store.field.memarg GdiBitmap logical_size (local.get $record) (local.get $size))))
+      ;; gs32 is the guest-memory boundary for both direct and HEAP_SHARED SIZE.
+      (if (local.get $arg3) (then
+        (call $gs32 (local.get $arg3) (local.get $cx))
+        (call $gs32 (i32.add (local.get $arg3) (i32.const 4)) (local.get $cy))))
+      (call $gs32 (local.get $size) (local.get $arg1))
+      (call $gs32 (i32.add (local.get $size) (i32.const 4)) (local.get $arg2))
+      (i32.store offset=0 (global.get $reg_base) (i32.const 1)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
+
+  (func $handle_PolyPolygon (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $copy_g i32) (local $copy i32) (local $counts i32) (local $points i32)
+    (local $i i32) (local $n i32) (local $total i32) (local $offset i32)
+    (local $entry i32) (local $temporary i32) (local $ok i32)
+    (local $saved_region i32) (local $saved_state i32) (local $saved_buffer i32)
+    (block $done
+      (br_if $done (i32.eqz (call $gdi_dc_state_entry (local.get $arg0) (i32.const 0))))
+      (br_if $done (i32.eqz (local.get $arg1)))
+      (br_if $done (i32.eqz (local.get $arg2)))
+      (br_if $done (i32.eqz (local.get $arg3)))
+      ;; Match the existing path recorder's bounded point capacity.
+      (br_if $done (i32.gt_u (local.get $arg3) (i32.const 2048)))
+      (br_if $done (i32.gt_u (local.get $arg2)
+        (i32.sub (i32.const -1) (i32.sub (i32.shl (local.get $arg3) (i32.const 2)) (i32.const 1)))))
+      (local.set $copy_g (call $heap_alloc
+        (i32.add (i32.const 32768) (i32.shl (local.get $arg3) (i32.const 2)))))
+      (br_if $done (i32.eqz (local.get $copy_g)))
+      (local.set $copy (call $g2w (local.get $copy_g)))
+      (local.set $counts (i32.add (local.get $copy) (i32.const 32768)))
+      (loop $counts_loop
+        (local.set $n (call $gl32 (i32.add (local.get $arg2) (i32.shl (local.get $i) (i32.const 2)))))
+        (br_if $done (i32.lt_u (local.get $n) (i32.const 2)))
+        (br_if $done (i32.gt_u (local.get $n) (i32.sub (i32.const 4096) (local.get $total))))
+        (i32.store (i32.add (local.get $counts) (i32.shl (local.get $i) (i32.const 2))) (local.get $n))
+        (local.set $total (i32.add (local.get $total) (local.get $n)))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $counts_loop (i32.lt_u (local.get $i) (local.get $arg3))))
+      (br_if $done (i32.gt_u (local.get $arg1)
+        (i32.sub (i32.const -1) (i32.sub (i32.shl (local.get $total) (i32.const 3)) (i32.const 1)))))
+      ;; Read each guest LONG through the canonical translator, including page cuts.
+      (local.set $i (i32.const 0))
+      (loop $copy_loop
+        (i32.store (i32.add (local.get $copy) (local.get $i))
+          (call $gl32 (i32.add (local.get $arg1) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 4)))
+        (br_if $copy_loop (i32.lt_u (local.get $i) (i32.shl (local.get $total) (i32.const 3)))))
+      (local.set $entry (call $gdi_dc_path_entry (local.get $arg0) (i32.const 1)))
+      (br_if $done (i32.eqz (local.get $entry)))
+      (if (i32.eqz (call $gdi_dc_path_is_open (local.get $arg0)))
+        (then
+          ;; Borrow the DC slot for an invocation-owned path. Preserve a closed
+          ;; caller path and restore it even if allocation or rendering fails.
+          (local.set $saved_region (load.field.memarg GdiDcPath region (local.get $entry)))
+          (local.set $saved_state (load.field.memarg GdiDcPath state (local.get $entry)))
+          (local.set $saved_buffer (load.field.memarg GdiDcPath buffer (local.get $entry)))
+          (store.field.memarg GdiDcPath region (local.get $entry) (i32.const 0))
+          (store.field.memarg GdiDcPath state (local.get $entry) (i32.const 0))
+          (store.field.memarg GdiDcPath buffer (local.get $entry) (i32.const 0))
+          (local.set $temporary (i32.const 1))
+          (br_if $done (i32.eqz (call $gdi_dc_path_begin (local.get $arg0))))))
+      ;; Reserve the whole call before appending any caller-path figure.
+      (br_if $done (i32.eqz (call $gdi_dc_path_reserve (local.get $entry) (local.get $total))))
+      (local.set $i (i32.const 0))
+      (loop $figures
+        (local.set $n (i32.load (i32.add (local.get $counts) (i32.shl (local.get $i) (i32.const 2)))))
+        (local.set $points (i32.add (local.get $copy) (i32.shl (local.get $offset) (i32.const 3))))
+        (br_if $done (i32.eqz (call $gdi_dc_path_record_polygon (local.get $arg0) (local.get $points) (local.get $n))))
+        (local.set $offset (i32.add (local.get $offset) (local.get $n)))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $figures (i32.lt_u (local.get $i) (local.get $arg3))))
+      (local.set $ok (i32.const 1))
+      (if (local.get $temporary)
+        (then
+          (drop (call $gdi_dc_path_end (local.get $arg0)))
+          (local.set $ok (call $gdi_dc_path_stroke_and_fill (local.get $arg0))))))
+    (if (local.get $temporary)
+      (then
+        (call $gdi_dc_path_discard (local.get $entry))
+        (store.field.memarg GdiDcPath region (local.get $entry) (local.get $saved_region))
+        (store.field.memarg GdiDcPath state (local.get $entry) (local.get $saved_state))
+        (store.field.memarg GdiDcPath buffer (local.get $entry) (local.get $saved_buffer))))
+    (if (local.get $copy_g) (then (call $heap_free (local.get $copy_g))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $ok))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))

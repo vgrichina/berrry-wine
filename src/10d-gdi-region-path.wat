@@ -4296,12 +4296,10 @@
       (field palette       i32)  ;; +32  RGBQUAD table, or a mask triplet
       (field palette_count i32)  ;; +36
       (field self_handle   i32)  ;; +40  == handle; the desc+68 round trip
-      ;; +44 is padding, but it is the WIDEST variant that sets the union's
-      ;; stride, and $GDI_OBJECT_STRIDE is 48. Named `reserved` rather than
-      ;; dropped so this variant ends at 48 and the whole union does: without
-      ;; it every variant would be 44 and the table stride would no longer
-      ;; match the global. The gate refuses any site that reads a `reserved*`.
-      (field reserved      i32)) ;; +44
+      ;; Optional guest-heap SIZE for Set/GetBitmapDimensionEx, independent
+      ;; of pixel width/height. Zero means logical (0,0). Delete frees it.
+      ;; Reuses the trailing word without changing the 48-byte union stride.
+      (field logical_size  i32)) ;; +44
 
   ;; Font (type 4). flags@20 bit0 means "a bitmap strike is bound at +24" —
   ;; a completely different meaning from the same bit on a bitmap. +28 is a

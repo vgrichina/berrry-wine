@@ -480,6 +480,7 @@
   (import "host" "fs_file_size_result" (func $host_fs_file_size_result (param i32 i32 i32) (result i32)))
   ;; handle, private low output WA, optional high output GA -> Win32 error
   (import "host" "fs_file_information" (func $host_fs_file_information (param i32 i32) (result i32)))
+  (import "host" "fs_file_attributes_ex" (func $host_fs_file_attributes_ex (param i32 i32 i32) (result i32)))
   ;; handle, BY_HANDLE_FILE_INFORMATION output guest address -> Win32 error
   ;; fs_file_time(handle, set, creationGA, accessGA, writeGA) → Win32 error code
   (import "host" "fs_file_time" (func $host_fs_file_time (param i32 i32 i32 i32 i32) (result i32)))

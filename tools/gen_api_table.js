@@ -3079,6 +3079,27 @@ if(!seen.has('SafeArrayGetDim')){existing.push({id:existing.length,name:'SafeArr
 
 for(const name of ['SafeArrayGetLBound','SafeArrayGetUBound'])if(!seen.has(name)){existing.push({id:existing.length,name,nargs:3,convention:'stdcall'});seen.add(name);}
 
+// Keep this linked append sequence stable when generating from the prior table.
+for (const name of ['PolyPolygon']) {
+  if (!seen.has(name)) {
+    existing.push({ id: existing.length, name, nargs: 4, convention: 'stdcall' });
+    seen.add(name);
+  }
+}
+
+// Path metadata APIs: append public identities without renumbering existing APIs.
+for (const name of ['GetFileAttributesExA', 'GetFileAttributesExW']) {
+  if (!seen.has(name)) {
+    existing.push({ id: existing.length, name, nargs: 3, convention: 'stdcall' });
+    seen.add(name);
+  }
+}
+
+if (!seen.has('SetBitmapDimensionEx')) {
+  existing.push({ id: existing.length, name: 'SetBitmapDimensionEx', nargs: 4, convention: 'stdcall' });
+  seen.add('SetBitmapDimensionEx');
+}
+
 // Reassign IDs and recompute hashes; preserve dispatch/testing metadata that
 // belongs to the API row rather than the name/hash generator.
 const table = existing.map((api, id) => {

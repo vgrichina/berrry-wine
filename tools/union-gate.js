@@ -109,6 +109,10 @@ const UNIONS = {
       '$cursor_plane_row':           'GdiBitmap',  // 09a:4824 $hbm is a cursor plane
       '$copy_image_bitmap':          'GdiBitmap',  // 09a:18619 record_valid
       '$handle_CreateDIBSection':    'GdiBitmap',  // 09a4:2276 from create_dib_section
+      '$gdi_bitmap_dimension_record': 'GdiBitmap', // explicit type == 3 guard
+      '$gdi_bitmap_dimensions_release': 'GdiBitmap', // explicit type == 3 guard
+      '$handle_GetBitmapDimensionEx': 'GdiBitmap', // dimension_record validates DDB
+      '$handle_SetBitmapDimensionEx': 'GdiBitmap', // dimension_record validates DDB
       '$gdi_bitmap_alloc':           'GdiBitmap',  // 10e:306 gdi_object_alloc(3,..)
       '$gdi_bitmap_storage':         'GdiBitmap',  // 10e:409 `+4 == 3`
       '$gdi_bitmap_public_bits':     'GdiBitmap',  // 10e:417 `+4 == 3`
@@ -187,17 +191,17 @@ const UNIONS = {
     bySite: {
       // $gdi_object_delete_full (10e:2576) — the union's own dispatch. Each arm
       // is guarded by an explicit `+4 == N` and frees a different +24.
-      '10e-gdi-metafile.wat:2839': 'GdiBitmap',    // bits,        under `type == 3`
-      '10e-gdi-metafile.wat:2840': 'GdiBitmap',    // flags,       under `type == 3`
-      '10e-gdi-metafile.wat:2841': 'GdiBitmap',    // self_handle, under `type == 3`
-      '10e-gdi-metafile.wat:2845': 'GdiPalette',   // storage,     under `type == 5`
-      '10e-gdi-metafile.wat:2846': 'GdiPalette',   // flags,       under `type == 5`
-      '10e-gdi-metafile.wat:2863': 'GdiFont',      // face,        under `type == 4`
-      '10e-gdi-metafile.wat:2867': 'GdiMetafile',  // bits,        under `type == 6|7`
-      '10e-gdi-metafile.wat:2868': 'GdiMetafile',  // flags,       under `type == 6|7`
-      '10e-gdi-metafile.wat:2870': 'GdiBrush',     // style,       under `type == 2`
-      '10e-gdi-metafile.wat:2871': 'GdiBrush',     // style,       under `type == 2`
-      '10e-gdi-metafile.wat:2872': 'GdiBrush',     // pattern_bitmap, style is 3|6
+      '10e-gdi-metafile.wat:2845': 'GdiBitmap',    // bits,        under `type == 3`
+      '10e-gdi-metafile.wat:2846': 'GdiBitmap',    // flags,       under `type == 3`
+      '10e-gdi-metafile.wat:2847': 'GdiBitmap',    // self_handle, under `type == 3`
+      '10e-gdi-metafile.wat:2851': 'GdiPalette',   // storage,     under `type == 5`
+      '10e-gdi-metafile.wat:2852': 'GdiPalette',   // flags,       under `type == 5`
+      '10e-gdi-metafile.wat:2869': 'GdiFont',      // face,        under `type == 4`
+      '10e-gdi-metafile.wat:2873': 'GdiMetafile',  // bits,        under `type == 6|7`
+      '10e-gdi-metafile.wat:2874': 'GdiMetafile',  // flags,       under `type == 6|7`
+      '10e-gdi-metafile.wat:2876': 'GdiBrush',     // style,       under `type == 2`
+      '10e-gdi-metafile.wat:2877': 'GdiBrush',     // style,       under `type == 2`
+      '10e-gdi-metafile.wat:2878': 'GdiBrush',     // pattern_bitmap, style is 3|6
 
       // $gdi_object_write_pen_brush (10f:877) — style and flags are read BEFORE
       // the pen/brush branch, which is precisely why the GdiPenBrush view

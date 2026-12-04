@@ -387,6 +387,7 @@ async function main() {
   assert.strictEqual(wat.test_call_DeleteObject(indirectHatch), 1);
   assert.strictEqual(wat.test_call_DeleteObject(extPen), 1);
   assert.strictEqual(wat.test_call_DeleteObject(wideFont), 1);
+  assert.strictEqual(wat.test_call_SelectObject(hdcA, 0x30007), bitmap);
   assert.strictEqual(wat.test_call_DeleteObject(bitmap), 1);
   assert(!base.gdi.surfacePresentations.has(bitmap), 'bitmap deletion should discard its Canvas cache');
   assert.strictEqual(wat.test_call_DeleteDC(hdcA), 1);

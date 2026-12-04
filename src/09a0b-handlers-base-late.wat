@@ -4104,3 +4104,21 @@
     (call $dll_load_lock_begin)
     (call $handle_VirtualProtect_dll_locked (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (local.get $arg4) (local.get $name_ptr))
     (call $lock_release (global.get $DLL_LOAD_LOCK)))
+
+  (func $file_attributes_ex (param $path i32) (param $level i32) (param $data i32) (param $wide i32)
+    (local $error i32)
+    (local.set $error (i32.const 87)) ;; ERROR_INVALID_PARAMETER
+    (if (i32.and (i32.eqz (local.get $level))
+          (i32.and (i32.ne (local.get $path) (i32.const 0)) (i32.ne (local.get $data) (i32.const 0))))
+      (then (local.set $error (call $host_fs_file_attributes_ex
+        (call $g2w (local.get $path)) (local.get $wide) (local.get $data)))))
+    (if (local.get $error) (then (global.set $last_error (local.get $error))))
+    (i32.store offset=0 (global.get $reg_base) (i32.eqz (local.get $error))))
+
+  (func $handle_GetFileAttributesExA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $file_attributes_ex (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
+
+  (func $handle_GetFileAttributesExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $file_attributes_ex (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 1))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))

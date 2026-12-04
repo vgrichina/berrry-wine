@@ -1,6 +1,6 @@
 {
   "generated_from": "src/main.watx include closure",
-  "count": 310,
+  "count": 311,
   "sigs": {
     "log": {
       "params": [
@@ -1799,6 +1799,16 @@
     },
     "fs_file_information": {
       "params": [
+        "i32",
+        "i32"
+      ],
+      "results": [
+        "i32"
+      ]
+    },
+    "fs_file_attributes_ex": {
+      "params": [
+        "i32",
         "i32",
         "i32"
       ],

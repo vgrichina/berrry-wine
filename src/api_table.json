@@ -42530,5 +42530,33 @@
     "nargs": 1,
     "convention": "cdecl",
     "hash": 1370401508
+  },
+  {
+    "id": 5007,
+    "name": "PolyPolygon",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 2142531543
+  },
+  {
+    "id": 5008,
+    "name": "GetFileAttributesExA",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1485757148
+  },
+  {
+    "id": 5009,
+    "name": "GetFileAttributesExW",
+    "nargs": 3,
+    "convention": "stdcall",
+    "hash": 1183760006
+  },
+  {
+    "id": 5010,
+    "name": "SetBitmapDimensionEx",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 558879873
   }
 ]

@@ -5406,7 +5406,7 @@
           "stride": 4
         },
         {
-          "name": "reserved",
+          "name": "logical_size",
           "type": "i32",
           "offset": 44,
           "size": 4,

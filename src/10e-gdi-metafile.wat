@@ -482,6 +482,7 @@
     (store.field.memarg GdiBitmap palette (local.get $p) (local.get $palette))
     (store.field.memarg GdiBitmap palette_count (local.get $p) (local.get $palette_count))
     (store.field.memarg GdiBitmap self_handle (local.get $p) (local.get $handle))
+    (store.field.memarg GdiBitmap logical_size (local.get $p) (i32.const 0))
     (if (i32.eqz (call $host_gdi_surface_create
           (local.get $handle) (local.get $width) (local.get $height)
           (local.get $bpp) (local.get $bits) (local.get $stride)
@@ -630,7 +631,9 @@
     (if (call $gdi_object_type (local.get $handle))
       (then
         (local.set $p (call $gdi_object_record (local.get $handle)))
-        (if (local.get $p) (then (memory.fill (local.get $p) (i32.const 0) (global.get $GDI_OBJECT_STRIDE))))
+        (if (local.get $p) (then
+          (call $gdi_bitmap_dimensions_release (local.get $p))
+          (memory.fill (local.get $p) (i32.const 0) (global.get $GDI_OBJECT_STRIDE))))
         (return (i32.const 1))))
     (i32.const 0))
 
@@ -2833,6 +2836,9 @@
           (br $scan_object_dcs)))))
     (if (i32.eq (local.get $type) (i32.const 3))
       (then
+        ;; Refuse before retiring storage still selected in any live DC.
+        (if (call $gdi_bitmap_selected_elsewhere (local.get $handle) (i32.const 0))
+          (then (return (i32.const 0))))
         ;; The GL descriptor borrows these DIB bytes. Retire its attachments
         ;; and fence queued readers before returning the bitmap storage.
         (call $gl_sw_delete_drawable (i32.or (local.get $handle) (i32.const 0x80000000)))
