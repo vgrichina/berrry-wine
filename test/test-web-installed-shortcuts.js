@@ -34,14 +34,19 @@ if (!CHROME) {
   process.exit(0);
 }
 
-// A minimal ANSI .lnk: header, then RelativePath + WorkingDir + Name strings.
-function shellLink(target, workingDir, description) {
+// A minimal ANSI .lnk: header, Name + RelativePath + WorkingDir + Arguments
+// StringData in flag order, then the ExtraData terminal block.
+function shellLink(target, workingDir, description, args = '') {
   const header = Buffer.alloc(0x4C);
   header.writeUInt32LE(0x4C, 0);
   header.writeUInt32LE(0x00021401, 4);
-  header.writeUInt32LE(0x04 | 0x08 | 0x10, 0x14);  // name, relative path, working dir
+  header[12] = 0xc0;
+  header[19] = 0x46;  // complete ShellLink CLSID {00021401-0000-0000-C000-000000000046}
+  header.writeUInt32LE(0x04 | 0x08 | 0x10 | (args ? 0x20 : 0), 0x14);
+  header.writeUInt32LE(1, 0x3C);  // SW_SHOWNORMAL
   const str = s => Buffer.concat([Buffer.from([s.length & 0xff, s.length >> 8]), Buffer.from(s, 'latin1')]);
-  return [...Buffer.concat([header, str(description), str(target), str(workingDir)])];
+  return [...Buffer.concat([header, str(description), str(target), str(workingDir),
+    ...(args ? [str(args)] : []), Buffer.alloc(4)])];
 }
 
 async function main() {
@@ -49,7 +54,7 @@ async function main() {
   const base = `http://127.0.0.1:${server.address().port}`;
   const browser = await puppeteer.launch({
     executablePath: CHROME, headless: true,
-    args: ['--disable-gpu', '--no-sandbox', '--no-first-run'],
+    args: ['--disable-gpu', '--disable-dev-shm-usage', '--no-sandbox', '--no-first-run'],
   });
   let failures = 0;
   const check = (name, ok, detail) => {
@@ -74,7 +79,8 @@ async function main() {
     };
     await open();
 
-    const lnkGame = shellLink('C:\\GAME\\GAME.EXE', 'C:\\GAME', 'Test Game');
+    const lnkGame = shellLink('C:\\Program Files\\Example Game\\Game Run.EXE',
+      'C:\\Program Files\\Example Game\\Game Data', 'Test Game', '-profile "Player One" -level "First Room"');
     const lnkGone = shellLink('C:\\GONE\\GONE.EXE', 'C:\\GONE', 'Gone Game');
     const setup = await page.evaluate(async (lnkGame, lnkGone) => {
       const lib = await window.mediaLibrary.MediaLibrary.open();
@@ -83,14 +89,14 @@ async function main() {
         extra: { exePath: 'c:\\setup.exe', appLabel: 'Setup' } });
       // The installed game is in the kept journal; the "gone" one never was.
       const store = window.OverlayStore.opfsStore(row.id);
-      await store.writeBatch([{ path: 'c:\\game\\game.exe', kind: 'file', attrs: 0x20, size: 2,
+      await store.writeBatch([{ path: 'c:\\program files\\example game\\game run.exe', kind: 'file', attrs: 0x20, size: 2,
         data: new Uint8Array([0x4d, 0x5a]) }]);
       // A finished install: the exited process's filesystem, as the shell sees it.
       const norm = p => String(p).toLowerCase().replace(/\//g, '\\');
       const files = new Map([
         ['c:\\windows\\desktop\\test game.lnk', { data: new Uint8Array(lnkGame) }],
         ['c:\\windows\\desktop\\gone game.lnk', { data: new Uint8Array(lnkGone) }],
-        ['c:\\game\\game.exe', { data: new Uint8Array([0x4d, 0x5a]) }],
+        ['c:\\program files\\example game\\game run.exe', { data: new Uint8Array([0x4d, 0x5a]) }],
         ['c:\\gone\\gone.exe', { data: new Uint8Array([0x4d, 0x5a]) }],
       ]);
       const vfs = { files, dirs: new Set(), cwd: 'c:\\', _normPath: norm };
@@ -98,7 +104,7 @@ async function main() {
         _vfsOverlay: { dirtyPaths: () => [] }, _flushVfsOverlay: async () => null };
       window.wineShell.runningApps.push({ wine, name: 'setup', appIndex: 99 });
       window.wineShell.unregisterRunningApp(wine);
-      const id = window.InstalledShortcuts.appIdFor(row.id, 'c:\\game\\game.exe');
+      const id = window.InstalledShortcuts.appIdFor(row.id, 'c:\\program files\\example game\\game run.exe');
       const goneId = window.InstalledShortcuts.appIdFor(row.id, 'c:\\gone\\gone.exe');
       const deadline = performance.now() + 10000;
       for (;;) {
@@ -111,7 +117,7 @@ async function main() {
       return { rowId: row.id, id, goneId, stored: stored.map(s => s.target), badge };
     }, lnkGame, lnkGone);
     check('an install from kept media saves its shortcuts on the media row',
-      setup.stored.includes('c:\\game\\game.exe'), JSON.stringify(setup.stored));
+      setup.stored.includes('c:\\program files\\example game\\game run.exe'), JSON.stringify(setup.stored));
     check('its icon turns into a kept icon once the files are saved', setup.badge === 'kept', setup.badge);
 
     // An install whose files did not reach the journal stays a session icon.
@@ -137,7 +143,7 @@ async function main() {
         gone: [...document.querySelectorAll(".desktop-icon")].filter(n => n.dataset.app === goneId).length,
         stored: ((await lib.get(rowId)).shortcuts || []).map(s => s.target),
         entry: entry && { exe: entry.exe, badge: entry.badge, mediaId: entry.mediaId,
-          dynamic: entry.dynamic, cwd: entry.workingDirectory, mounts: entry.mounts.length },
+          dynamic: entry.dynamic, cwd: entry.workingDirectory, args: entry.args, mounts: entry.mounts.length },
       };
     }, setup);
     check('after a reload the installed game has exactly one kept icon',
@@ -145,9 +151,15 @@ async function main() {
     check('a shortcut whose program is not in the saved journal does not come back',
       after.gone === 0 && !after.stored.includes('c:\\gone\\gone.exe'), JSON.stringify(after.stored));
     check('the restored icon launches the installed exe from the kept media and its journal',
-      after.entry && after.entry.exe === 'c:\\game\\game.exe' && after.entry.badge === 'kept' &&
+      after.entry && after.entry.badge === 'kept' &&
       after.entry.mediaId === setup.rowId && after.entry.dynamic === true &&
-      after.entry.cwd === 'c:\\game\\' && after.entry.mounts === 1, JSON.stringify(after.entry));
+      after.entry.mounts === 1, JSON.stringify(after.entry));
+    check('after reload the restored entry retains the exact normalized spaced executable path',
+      after.entry && after.entry.exe === 'c:\\program files\\example game\\game run.exe', JSON.stringify(after.entry));
+    check('after reload the restored entry retains the distinct spaced working directory',
+      after.entry && after.entry.cwd === 'c:\\program files\\example game\\game data\\', JSON.stringify(after.entry));
+    check('after reload the restored entry retains the exact quoted arguments',
+      after.entry && after.entry.args === '-profile "Player One" -level "First Room"', JSON.stringify(after.entry));
 
     // Removing the media removes its installed games too, now and after reload.
     await page.evaluate(() => window.wineMedia.showLibrary());
