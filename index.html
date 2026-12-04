@@ -3542,6 +3542,7 @@ Resource-aware Win98 emulator
       syncWindowedPageFullscreen();
       const canvas = document.getElementById('screen');
       const wrap = document.getElementById('screen-wrap');
+      if (keyboardController) keyboardController.captureHeight();
       const { fullscreen, displayW, displayH, w, h, dpr } = screenCanvasSize();
       const presentation = document.getElementById('screen-present');
       // Fullscreen geometry belongs to the :fullscreen CSS rules. Inline
