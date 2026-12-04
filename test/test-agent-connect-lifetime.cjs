@@ -6,6 +6,7 @@ const path = require('node:path');
 const pair = require('../lib/agent-pair');
 const nacl = require('../lib/vendor/tweetnacl');
 const { getEventListeners } = require('node:events');
+const vm = require('node:vm');
 
 // Only the relative ES-module import is relocated to a data URL. Both
 // production modules and the actual pairing/framing library run unchanged.
@@ -124,6 +125,103 @@ async function main() {
     { id: 'ping', action: 'ping' },
   ] });
   try {
+    // User listeners run synchronously. These VM callbacks call only the
+    // exported controller and the authored channel, never real page input.
+    for (const mode of ['watch', 'paused']) {
+      const live = await connected();
+      let armed = false;
+      const unsubscribe = live.controller.subscribe(vm.runInNewContext(`state => {
+        if (!isArmed() || state.mode !== target) return;
+        disarm();
+        controller.setMode('drive');
+        deliver({ t: 'cmds', id: 'nested-drive', commands: [{ action: 'user-input', mode: 'off' }] });
+      }`, { isArmed: () => armed, disarm: () => { armed = false; },
+        target: mode, controller: live.controller, deliver: msg => live.channel.deliver(msg) }));
+      armed = true;
+      live.controller.setMode(mode);
+      const immediateInput = window.__agentInputExclusive;
+      await drain();
+      assert.deepEqual({ mode: live.controller.state.mode, input: immediateInput,
+        event: live.channel.sent.filter(m => m.event?.type === 'mode').at(-1).event.mode },
+      { mode: 'drive', input: true, event: 'drive' },
+      `${mode}: outer continuation must preserve reclaimed input and the listener's final mode event`);
+      unsubscribe();
+      live.controller.disconnect();
+      console.log(`PASS synchronous ${mode} listener resumes drive: input and mode event ownership`);
+    }
+    for (const replacement of [false, true]) {
+      const live = await connected();
+      let armed = false;
+      const starting = [];
+      let closedNotifications = 0;
+      const observed = [];
+      const stopFirst = live.controller.subscribe(vm.runInNewContext(`state => {
+        if (isArmed() && state.phase === 'connected' && state.mode === 'watch') {
+          disarm();
+          controller.disconnect();
+        }
+      }`, { isArmed: () => armed, disarm: () => { armed = false; }, controller: live.controller }));
+      const stopSecond = live.controller.subscribe(state => {
+        observed.push([state.phase, state.mode]);
+        if (state.phase === 'closed') {
+          closedNotifications++;
+          if (replacement) starting.push(connect.startPairing());
+        }
+      });
+      // Exceptions must still be isolated from the remaining listeners.
+      let throwArmed = false;
+      const stopException = live.controller.subscribe(() => { if (throwArmed) throw new Error('listener fixture'); });
+      let afterException = 0;
+      const stopAfter = live.controller.subscribe(() => { afterException++; });
+      const before = afterException;
+      throwArmed = true;
+      armed = true;
+      live.controller.setMode('watch');
+      const freshControllers = await Promise.all(starting);
+      controllers.push(...freshControllers);
+      assert.deepEqual({ closedNotifications, replacementPhases: freshControllers.map(c => c.state.phase) },
+        { closedNotifications: 1, replacementPhases: replacement ? ['waiting'] : [] },
+        'nested retirement must not deliver twice and spuriously retire a listener-started replacement');
+      assert.deepEqual(observed, [['connected', 'drive'], ['closed', 'watch']]);
+      assert.equal(afterException, before + 1, 'throwing listener must not prevent terminal delivery');
+      assert.equal(live.channel.sent.filter(m => m.event?.type === 'mode').length, 0,
+        'retired continuation cannot send a mode event');
+      if (replacement) {
+        const fresh = freshControllers[0];
+        assert.equal(connect.current(), fresh);
+        assert.equal(fresh.state.phase, 'waiting');
+        // Consume its real sealed answer and reclaim input through its channel.
+        const peer = peers.at(-1);
+        const sealed = pair.sealAnswer(pair.readToken(fresh.state.token), sdp,
+          { username: 'listenerbot', secretKey: nacl.sign.keyPair().secretKey });
+        requests.shift()({ ok: true, json: async () => [{ value: sealed }] });
+        await drain();
+        await fresh.allow();
+        peer.channel.deliver({ t: 'cmds', id: 'listener-owner', commands: [{ action: 'user-input', mode: 'off' }] });
+        await drain();
+        live.controller.setMode('paused'); live.controller.disconnect();
+        assert.equal(window.__agentInputExclusive, true);
+        assert.equal(listeners.get('agent-remote-input').size, 1);
+        fresh.disconnect();
+      }
+      for (const stop of [stopFirst, stopSecond, stopException, stopAfter]) stop();
+      console.log(`PASS synchronous listener ${replacement ? 'replacement' : 'disconnect'}: single terminal delivery and retired continuation`);
+    }
+    for (const mode of ['watch', 'paused', 'drive']) {
+      const live = await connected();
+      live.channel.deliver({ t: 'cmds', id: 'initial-drive', commands: [{ action: 'user-input', mode: 'off' }] });
+      await drain();
+      live.controller.setMode(mode);
+      assert.equal(window.__agentInputExclusive, mode === 'drive');
+      live.channel.deliver({ t: 'cmds', id: 'mode-check', commands: [{ action: 'step', n: 1 }, { action: 'ping' }] });
+      await drain();
+      const results = live.channel.sent.find(m => m.id === 'mode-check').results;
+      assert.equal(results[0].ok, mode === 'drive');
+      assert.equal(results[1].ok, true, 'ping remains available in every mode');
+      assert.equal(live.channel.sent.filter(m => m.event?.type === 'mode').at(-1).event.mode, mode);
+      live.controller.disconnect();
+      console.log(`PASS ordinary ${mode}: input release, command permissions and mode event`);
+    }
     for (const stage of ['fetch', 'json']) for (const retirement of ['expiry', 'disconnect', 'replacement']) {
       for (const lateReject of [false, true]) {
         const states = [];
