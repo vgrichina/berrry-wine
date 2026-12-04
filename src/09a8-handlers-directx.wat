@@ -9697,12 +9697,14 @@
         (return)))
     (local.set $out_wa
       (call $g2w_affine_span (local.get $arg1) (i32.const 4)))
-    (if (i32.eq (local.get $out_wa) (global.get $NULL_SENTINEL))
+    ;; Shared DWORDs belong to the heap authority, not a linear span.
+    (if (i32.and (i32.eqz (call $shared_heap_address (local.get $arg1)))
+          (i32.eq (local.get $out_wa) (global.get $NULL_SENTINEL)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x80070057)) ;; DSERR_INVALIDPARAM
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
-    (i32.store (local.get $out_wa) (i32.sub (local.get $state) (i32.const 1)))
+    (call $gs32 (local.get $arg1) (i32.sub (local.get $state) (i32.const 1)))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 

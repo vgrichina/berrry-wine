@@ -44,8 +44,37 @@ passing candidate, module hashes, compiler facts, relevant Git diffs, minimal
 handler patch, owned new-file patches and finite process receipts. Mandatory
 build and original-regression outcomes are recorded in the run's final metadata.
 
-The source file already contains foreign uncommitted changes. The handler repair
-and its dependent new test remain uncommitted WIP, with a minimal patch retained;
-this independently useful note is published alone. Apply the handler and test
-patches together. No host-audio changes, game/browser route, worker, remote box,
-deployment or physical audio claim belongs to this task.
+The original run published this note alone as `3ac1123ea`; its exact handler
+repair and dependent test remained uncommitted WIP. The 15:36 successor stopped
+before build or runtime because free disk was below 6,000,000,000 bytes. Its
+UNKNOWN result does not invalidate the historical passing tests.
+
+## Completion run, 17:42 assignment
+
+`20261204-next-speakerconfig-shared-repair-1742` adopts the released handler and
+test byte for byte. The independent configured DWORD oracle and failure cases
+are unchanged. Microsoft GetSpeakerConfig and SetSpeakerConfig documentation
+above was checked again; this remains a configuration contract for the emulated
+device, without a physical speaker claim.
+
+The mandatory `flock /tmp/wine-build.lock bash tools/build.sh` passed. Both
+canonical and compatibility modules passed the existing public fixture: 16 x86
+calls each, literal `[4,0,20,0]` in linear and actual HEAP_SHARED allocations,
+all buffer guards, unrelated allocation, HRESULT, stdcall, nonvolatile registers,
+zero borrowed spans and cleanup. The adjacent original
+`test/test-directsound-speaker-config.js` also passed. All four finite native
+supervisor scopes exited zero with no tracked process leaks; emulator slots
+were held only during tests, never while waiting for the build lock.
+
+Validation used the shared working tree. Module hashes, compiler facts, relevant
+binary Git diffs, the exact handler-only patch and dependent new-test patch
+are retained in the completion run. A handler-only commit must include its
+dependent test and this note, preserving every other DirectX/DS3D hunk.
+An additional in-memory compile of Git HEAD plus only this handler repair
+passed the same public fixture (16 calls). Source and module were never copied
+to disk. Its exact base and input/module hashes are recorded; host JavaScript
+still came from the shared working tree. This fifth finite scope also exited
+zero without tracked leaks.
+No host-audio edits, game/browser route, worker, remote box, deployment or Wine
+reference belongs to this task. Publication and final resource cleanup are
+recorded in the run's `result.json`, written last after ownership release.
