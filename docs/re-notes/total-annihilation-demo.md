@@ -48,3 +48,7 @@ Route `total_annihilation_demo` in `scratch/runs/20261130-bench-more-apps/routes
 Inputs: DirectX warning OK 1550-1558 (360,334), Single 1900 (184,402), New Campaign 2200 (500,145), Arm 2700 (532,430), briefing Start 3700 (545,448), select tank 4905 (212,228) and move 4940 (430,390); in the window drag-select + move orders at 5300, 6500, 8500, 10500 and arrow-key scrolls at 7500 (right) and 9500 (left).
 Frames: 5005 Arm base with Commander, minimap and orders panel; 8500 scrolled right to a cliff edge with unexplored black; 11300 selected group (green boxes) moving at the bottom; end the same group arriving.
 Box CPU: window 28.4 s user, run ~47.5 s. Exact across D, D2, `--uop-opt=0x6ffdb7 --no-fpu-direct`, `--uop-opt=0xffdb7` (471617 API calls, end sha 0f2b12cd...).
+
+## 2026-12-04 battlefield follow-up
+
+See [the current battlefield note](total-annihilation-battlefield-20261204.md): original media present with exact hashes, tank movement/arrival viewed, current checkpoint retained; disk guard closed two-slot restore admission before runtime, so strategic continuation and a new strict capsule remain unverified. Frozen parent corpus preserved.
