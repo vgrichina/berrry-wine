@@ -178,3 +178,10 @@ Media manifest SHA-256:
 `8cad6bf68a5e01e47c6eb1d20718d1c852ad94bcc87a5392072e4f4a68e35382`.
 No downloads, media copies/archives, Wine, Python, SHM, workers, boxes or public
 deployment. Box ID/expiry/stop receipt: **null**; state **NOT_CREATED**.
+
+2026-12-04: [Food progression and current restore compatibility](pharaoh-food-evolution-20261204.md).
+The retained watered-housing capsule survives, but its module layout/VFS schema
+are incompatible with the current host. One authorized ordinary opening was
+externally terminated before the city; food delivery remains unobserved. The
+frozen strict 10-second capsule is intact and a separate current preparation
+records the blocker and recovery pins.
