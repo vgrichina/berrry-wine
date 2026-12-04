@@ -103,6 +103,9 @@ Phase 1 (the minimum that closes the agent loop):
   MessageBox text, quit flag), `dump-mem` (existing action, now on demand).
 - **`eval`** — the escape hatch that keeps the command set small. Browser:
   page-context eval (reaches `window.wineShell`, `WinePerf`, the canvas).
+  Browser Promise/thenable results are awaited before JSON serialization;
+  rejection produces an error reply, and the next command in the batch waits
+  for settlement. Eval permission is checked before the expression executes.
   CLI: evaluated with `instance.exports`, `renderer`, `mem`, `g2w` in scope.
 - **`ping`** — session liveness + identity.
 - **`user-input on|off`** — browser sessions only; see *Sharing input with the
