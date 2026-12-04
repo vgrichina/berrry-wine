@@ -12213,6 +12213,7 @@
   ;; loop before it decides how much of the board to redraw.
   (func $win16_GetUpdateRect
     (local $hwnd i32) (local $dst i32) (local $erase i32) (local $tmp i32)
+    (local $rv i32) (local $hdc i32) (local $proc i32) (local $sp i32)
     (local.set $erase (call $win16_arg16 (i32.const 0)))
     (local.set $dst (i32.const 0))
     (if (call $win16_arg16 (i32.const 2))
@@ -12227,9 +12228,72 @@
     (call $win16_call32_end)
     (if (local.get $dst)
       (then (call $win16_rect_narrow (local.get $dst) (local.get $tmp))))
-    (i32.store offset=0 (global.get $reg_base)
-      (i32.ne (i32.load offset=0 (global.get $reg_base)) (i32.const 0)))
+    (local.set $rv (i32.ne (i32.load (global.get $reg_base)) (i32.const 0)))
+    ;; The shared handler deliberately cannot enter a far Win16 wndproc.
+    ;; Its RECT/result are already snapshotted; a query never validates damage.
+    (if (i32.and (local.get $rv)
+          (i32.and (i32.ne (local.get $erase) (i32.const 0))
+            (i32.and (i32.ge_s (call $wnd_table_find (local.get $hwnd)) (i32.const 0))
+              (i32.ne (i32.and (call $nc_flags_test (local.get $hwnd)) (i32.const 2)) (i32.const 0)))))
+      (then
+        (local.set $hdc (call $host_alloc_window_dc (local.get $hwnd) (i32.const 0)))
+        (if (local.get $hdc)
+          (then
+            (call $dc_apply_client_clip (local.get $hdc) (local.get $hwnd))
+            (if (call $update_clip_dc (local.get $hwnd) (local.get $hdc))
+              (then
+                (call $win16_cont_push (call $win16_take_return (i32.const 8)) (local.get $rv))
+                ;; Full identities survive HWND16/HDC16 recycling on destruction.
+                (local.set $sp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+                (i32.store offset=16 (global.get $reg_base) (local.get $sp))
+                (call $gs32 (local.get $sp) (local.get $hwnd))
+                (call $gs32 (i32.add (local.get $sp) (i32.const 4)) (local.get $hdc))
+                (call $nc_flags_clear (local.get $hwnd) (i32.const 2))
+                (local.set $proc (call $wnd_table_get (local.get $hwnd)))
+                (if (i32.eq (local.get $proc) (global.get $WNDPROC_DIALOG))
+                  (then (local.set $proc (call $dialog_proc_get (local.get $hwnd)))))
+                (if (call $win16_is_far_proc (local.get $proc))
+                  (then
+                    (call $win16_enter_wndproc (local.get $proc) (call $win16_h16 (local.get $hwnd))
+                      (i32.const 0x14) (call $win16_h16 (local.get $hdc)) (i32.const 0)
+                      (global.get $WIN16_THUNK_SEL) (global.get $WIN16_CONT_GETUPDATERECT))
+                    (return)))
+                (call $win16_getupdaterect_finish
+                  (call $wnd_send_message (local.get $hwnd) (i32.const 0x14) (local.get $hdc) (i32.const 0)))
+                (return)))
+            (drop (call $host_release_dc (local.get $hdc)))))))
+    (i32.store (global.get $reg_base) (local.get $rv))
     (call $win16_api_return (i32.const 8)))
+
+  (global $WIN16_CONT_GETUPDATERECT i32 (i32.const 0xFF7C))
+  (func $win16_getupdaterect_continue
+    ;; WNDPROC returns LONG in DX:AX, including a nonzero high word alone.
+    (call $win16_getupdaterect_finish
+      (i32.or (i32.and (i32.load (global.get $reg_base)) (i32.const 65535))
+        (i32.shl (i32.load offset=8 (global.get $reg_base)) (i32.const 16)))))
+
+  (func $win16_getupdaterect_finish (param $handled i32)
+    (local $sp i32) (local $hwnd i32) (local $hdc i32) (local $private i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $hwnd (call $gl32 (local.get $sp)))
+    (local.set $hdc (call $gl32 (i32.add (local.get $sp) (i32.const 4))))
+    (if (i32.and (i32.eqz (local.get $handled))
+          (i32.eq (call $wnd_table_get (local.get $hwnd)) (global.get $WNDPROC_DIALOG)))
+      (then
+        (drop (call $erase_background_dc (local.get $hwnd) (local.get $hdc) (i32.const 16)))
+        (drop (call $paint_flush_visible_native_children (local.get $hwnd)))
+        (local.set $handled (i32.const 1))))
+    ;; Only restore an unhandled request on the original live window. A fresh
+    ;; invalidation during a handled erase is already set and stays set.
+    (if (i32.and (i32.eqz (local.get $handled))
+          (i32.ge_s (call $wnd_table_find (local.get $hwnd)) (i32.const 0)))
+      (then (call $nc_flags_set (local.get $hwnd) (i32.const 2))))
+    (local.set $private (call $wnd_own_dc_is_private (local.get $hdc)))
+    (drop (call $host_release_dc (local.get $hdc)))
+    (if (i32.eqz (local.get $private))
+      (then (call $win16_h16_forget (local.get $hdc))))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $sp) (i32.const 8)))
+    (call $win16_cont_resume))
 
   ;; USER.237 GetUpdateRgn(hWnd, hRgn, fErase). The region handle is the
   ;; 16-bit one CreateRectRgn gave out, so it maps back through $win16_h32.
@@ -19074,6 +19138,8 @@
       (then (call $win16_mouse_input_continue) (return)))
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_BEGINPAINT))
       (then (call $win16_beginpaint_continue) (return)))
+    (if (i32.eq (local.get $thunk_off) (global.get $WIN16_CONT_GETUPDATERECT))
+      (then (call $win16_getupdaterect_continue) (return)))
     ;; The WH_CALLWNDPROC filter CreateWindow ran has returned. The filter took
     ;; its own arguments off the stack; the CWPSTRUCT built underneath them is
     ;; this side's to drop. The CREATESTRUCT under that stays for the window

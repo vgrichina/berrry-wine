@@ -489,6 +489,10 @@
           ;; with it; HWNDs are never reissued, so a kept slot is a leak.
           (call $win16_h16_forget_window (local.get $hwnd)
             (i32.load (call $wnd_own_dc_addr_for_slot (local.get $i))))
+          ;; A private DC survives EndPaint only while its window owns it.
+          ;; Retire it now, including destruction from an erase callback;
+          ;; leaving the slot populated makes the outer release keep it alive.
+          (call $wnd_own_dc_reset_slot (local.get $i))
           (return)))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $scan)))

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "1d4eb0e070198b5d99e314099163ed00dbccaed2f8f72956581136384ee2323a",
+      "sha256": "6afd4ba9e6326709db4f35208e1c8b75469d7db337c14c4e4be3397b99b9c590",
+      "reason": "USER.190 GetUpdateRect erase continuation (20261204-win16-getupdaterect-erase-callback): one unique 0xFF7C thunk branch resumes established Win16 FAR Pascal WNDPROC DX:AX completion. Invocation-local guest stack holds full HWND/HDC and prior BOOL/return address; damage snapshot precedes callbacks, pending erase is consumed before entry and restored only on original live window if unhandled, private DC mappings persist and transient full DC mappings retire. Finite authored NE tests cover reentry/reinvalidation and destruction/recreation with private DC state equality. Existing dispatch EIP-write/target and broader pending ownership assertions unchanged."
+    }
+  ]
+}
