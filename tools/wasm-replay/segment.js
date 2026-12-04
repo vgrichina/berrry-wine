@@ -17,6 +17,7 @@
 //   renamed); the .json/.pages/.final files keep their names.
 'use strict';
 const fs = require('fs');
+const path = require('path');
 const WasmSigs = require('./wasm-sigs.js');
 const L = require('./log-format.js');
 
@@ -30,8 +31,8 @@ function wordReader(fd, size) {
   let lo = 0, hi = 0; // [lo, hi) words loaded
   const nWords = Math.floor(size / 4);
   const at = i => {
+    if (i < 0 || i >= nWords) throw new Error(`split: read past the end of the log (word ${i})`);
     if (i < lo || i >= hi) {
-      if (i >= nWords) throw new Error(`split: read past the end of the log (word ${i})`);
       lo = i; hi = Math.min(nWords, i + WIN);
       fs.readSync(fd, buf, 0, (hi - lo) * 4, lo * 4);
     }
@@ -44,7 +45,10 @@ function splitLog({ log, wasm, out, segmentBytes }) {
   segmentBytes = segmentBytes || L.DEFAULT_SEGMENT_BYTES;
   const sigs = WasmSigs.parse(wasm);
   const inFd = fs.openSync(log, 'r');
-  const size = fs.fstatSync(inFd).size;
+  let fd, staging;
+  try {
+  const inputStat = fs.fstatSync(inFd), size = inputStat.size;
+  if (size % 4) throw new Error('split: log has a partial word');
   const r = wordReader(inFd, size);
   if (r.at(0) !== L.MAGIC) throw new Error('split: not a WARP log');
   const ver = r.at(1);
@@ -53,16 +57,28 @@ function splitLog({ log, wasm, out, segmentBytes }) {
     throw new Error('split: the log was recorded with a different wasm module (pass the module it was recorded with)');
   const fnv = r.at(7);
   const inPlace = !out || out === log;
-  const target = inPlace ? log + '.split-tmp' : out;
+  const destination = inPlace ? log : out;
+  const rejectSourceAlias = p => {
+    if (!fs.existsSync(p)) return;
+    const stat = fs.statSync(p);
+    if (stat.dev === inputStat.dev && stat.ino === inputStat.ino)
+      throw new Error(`split: output aliases the source log: ${p}`);
+  };
+  if (!inPlace) rejectSourceAlias(destination);
+  // All outputs stay private until the complete physical input is validated.
+  staging = fs.mkdtempSync(path.join(path.dirname(destination), '.warp-split-'));
+  const target = path.join(staging, 'log');
   const files = [target];
 
   // writer: words to the current segment file
-  let fd = fs.openSync(target, 'w'), seg = 0, segBytes = 0, total = 0;
+  fd = fs.openSync(target, 'wx');
+  let seg = 0, segBytes = 0, total = 0;
   const obuf = Buffer.alloc(1 << 24);
   let on = 0;
   const flush = () => { if (on) fs.writeSync(fd, obuf, 0, on); segBytes += on; total += on; on = 0; };
   const w = v => { if (on + 4 > obuf.length) flush(); obuf.writeUInt32LE(v >>> 0, on); on += 4; };
   const copy = (from, to) => { // input words [from, to)
+    if (from < 0 || to > r.nWords) throw new Error('split: truncated event');
     for (let i = from; i < to;) {
       if (on + 4 > obuf.length) flush();
       const m = Math.min(to - i, (obuf.length - on) >>> 2);
@@ -74,10 +90,10 @@ function splitLog({ log, wasm, out, segmentBytes }) {
     if (t !== L.T_END && segBytes + on >= segmentBytes) {
       seg++;
       w(L.T_SEG); w(seg);
-      flush(); fs.closeSync(fd);
+      flush(); fs.closeSync(fd); fd = undefined;
       const p = L.segmentPath(target, seg);
       files.push(p);
-      fd = fs.openSync(p, 'w'); segBytes = 0;
+      fd = fs.openSync(p, 'wx'); segBytes = 0;
       w(L.SEG_MAGIC); w(seg); w(fnv);
     }
   };
@@ -85,8 +101,10 @@ function splitLog({ log, wasm, out, segmentBytes }) {
   w(L.MAGIC); w(L.VERSION); copy(2, L.HEADER_WORDS);
   let pos = L.HEADER_WORDS, events = 0;
   const stack = []; // result types of the open XCALL / ICALL frames
+  let pagesPending = false;
   for (;;) {
     const t = r.at(pos);
+    if (pagesPending && t !== L.T_PAGES) throw new Error('split: SNAP missing PAGES terminator');
     events++;
     let end;
     switch (t) {
@@ -94,7 +112,7 @@ function splitLog({ log, wasm, out, segmentBytes }) {
         const nr = r.at(pos + 1);
         let p = pos + 2;
         const runs = [];
-        for (let k = 0; k < nr; k++) { const off = r.at(p), len = r.at(p + 1); runs.push([off, len, p + 2]); p += 2 + ((len + 3) >>> 2); }
+        for (let k = 0; k < nr; k++) { const off = r.at(p), len = r.at(p + 1); runs.push([off, len, p + 2]); p += 2 + Math.ceil(len / 4); }
         end = p;
         if ((end - pos) * 4 <= MEM_CHUNK + 4096) { startEvent(t); copy(pos, end); break; }
         for (const [off, len, data] of runs) {
@@ -111,20 +129,24 @@ function splitLog({ log, wasm, out, segmentBytes }) {
         const f = t === L.T_XCALL ? sigs.exports[id] : sigs.funcImports[id];
         if (!f || !f.params) throw new Error(`split: event ${events}: call to unknown ${t === L.T_XCALL ? 'export' : 'import'} ${id}`);
         end = pos + 3 + f.params.reduce((a, x) => a + vw(x), 0);
-        stack.push(f.results);
+        stack.push({ tag: t, results: f.results });
         startEvent(t); copy(pos, end);
         break;
       }
       case L.T_XRET: case L.T_IRET: {
-        const res = stack.pop();
-        if (!res) throw new Error(`split: event ${events}: return with no call open`);
-        end = pos + 1 + res.reduce((a, x) => a + vw(x), 0);
+        const frame = stack.pop();
+        if (!frame) throw new Error(`split: event ${events}: return with no call open`);
+        if (frame.tag !== (t === L.T_XRET ? L.T_XCALL : L.T_ICALL)) throw new Error('split: mismatched return');
+        end = pos + 1 + frame.results.reduce((a, x) => a + vw(x), 0);
         startEvent(t); copy(pos, end);
         break;
       }
-      case L.T_XTHROW: case L.T_ITHROW:
-        if (!stack.pop()) throw new Error(`split: event ${events}: throw with no call open`);
+      case L.T_XTHROW: case L.T_ITHROW: {
+        const frame = stack.pop();
+        if (!frame) throw new Error(`split: event ${events}: throw with no call open`);
+        if (frame.tag !== (t === L.T_XTHROW ? L.T_XCALL : L.T_ICALL)) throw new Error('split: mismatched throw');
         end = pos + 1; startEvent(t); copy(pos, end); break;
+      }
       case L.T_INST: end = pos + 2; startEvent(t); copy(pos, end); break;
       case L.T_MARK: case L.T_HASH: end = pos + 3; startEvent(t); copy(pos, end); break;
       case L.T_GHASH: {
@@ -133,7 +155,11 @@ function splitLog({ log, wasm, out, segmentBytes }) {
         end = p; startEvent(t); copy(pos, end);
         break;
       }
-      case L.T_PAGES: end = pos + 2 + r.at(pos + 1) * 1025; startEvent(t); copy(pos, end); break;
+      case L.T_PAGES:
+        if (!pagesPending) throw new Error('split: PAGES without SNAP');
+        end = pos + 2 + r.at(pos + 1) * 1025;
+        pagesPending = r.at(pos + 1) !== 0;
+        startEvent(t); copy(pos, end); break;
       case L.T_SNAP: {
         const nInst = r.at(pos + 1), nGl = r.at(pos + 2);
         let p = pos + 3;
@@ -142,7 +168,7 @@ function splitLog({ log, wasm, out, segmentBytes }) {
         startEvent(t); copy(pos, p);
         w(L.SNAP_PAGES_FOLLOW);
         p++;
-        if (np === L.SNAP_PAGES_FOLLOW) { end = p; break; } // already chunked: PAGES follow as events
+        if (np === L.SNAP_PAGES_FOLLOW) { pagesPending = true; end = p; break; } // already chunked: PAGES follow as events
         for (let i = 0; i < np; i += L.PAGES_PER_CHUNK) {
           const c = Math.min(L.PAGES_PER_CHUNK, np - i);
           startEvent(L.T_PAGES); w(L.T_PAGES); w(c); copy(p, p + c * 1025); p += c * 1025;
@@ -152,22 +178,34 @@ function splitLog({ log, wasm, out, segmentBytes }) {
         break;
       }
       case L.T_SEG: throw new Error('split: the log is already segmented');
-      case L.T_END: startEvent(t); w(L.T_END); end = pos + 1; break;
+      case L.T_END:
+        if (stack.length) throw new Error('split: END inside an open call');
+        if (pos + 1 !== r.nWords) throw new Error('split: END has trailing data');
+        startEvent(t); w(L.T_END); end = pos + 1; break;
       default: throw new Error(`split: event ${events}: bad tag ${t} at word ${pos}`);
     }
     pos = end;
     if (t === L.T_END) break;
     if (pos >= r.nWords) throw new Error('split: the log ends without END (a recording that never finished)');
   }
-  flush(); fs.closeSync(fd); fs.closeSync(inFd);
-  let outFiles = files;
+  flush(); fs.closeSync(fd); fd = undefined;
+  const outFiles = files.map((f, k) => (k ? L.segmentPath(destination, k) : destination));
+  // A continuation destination may itself be the only source (or a hard link).
+  outFiles.forEach((f, k) => { if (!inPlace || k) rejectSourceAlias(f); });
   if (inPlace) {
     for (let k = 1; fs.existsSync(L.segmentPath(log, k)); k++) fs.unlinkSync(L.segmentPath(log, k));
-    outFiles = files.map((f, k) => (k ? L.segmentPath(log, k) : log));
-    files.forEach((f, k) => fs.renameSync(f, outFiles[k]));
   }
+  // Publish the entry file last: a failed continuation rename cannot replace
+  // the one-file source during an in-place conversion.
+  for (let k = 1; k < files.length; k++) fs.renameSync(files[k], outFiles[k]);
+  fs.renameSync(files[0], outFiles[0]);
   return { log: outFiles[0], segments: outFiles.length, events, inBytes: size, outBytes: total, fromVersion: ver,
     largestSegment: Math.max(...outFiles.map(f => fs.statSync(f).size)) };
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+    fs.closeSync(inFd);
+    if (staging) fs.rmSync(staging, { recursive: true, force: true });
+  }
 }
 
 module.exports = { splitLog };

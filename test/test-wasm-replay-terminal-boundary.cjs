@@ -85,4 +85,111 @@ for (const version of [1, 2, 3]) for (const settings of [false, true]) {
     }
   }
 }
+// Conversion must validate before publishing, including when --out is used.
+// Each case owns a tiny disk directory; no retained logs or engine processes.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { splitLog } = require('../tools/wasm-replay/segment.js');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'warp-split-terminal-'));
+const bytes = words => Buffer.from(new Uint32Array(words).buffer);
+function tree(p) {
+  return fs.readdirSync(p).sort().map(n => [n, fs.readFileSync(path.join(p, n)).toString('hex')]);
+}
+function noDescriptors(f) {
+  const open = fs.openSync, close = fs.closeSync, live = new Set();
+  fs.openSync = (...args) => { const fd = open(...args); live.add(fd); return fd; };
+  fs.closeSync = fd => { close(fd); live.delete(fd); };
+  try { f(); assert.equal(live.size, 0, 'all opened descriptors closed'); }
+  finally {
+    fs.openSync = open; fs.closeSync = close;
+    for (const fd of live) close(fd);
+  }
+}
+try {
+  let serial = 0;
+  const single = fixture(2, false, false).log;
+  const header = [...single.slice(0, L.HEADER_WORDS)];
+  const malformed = [
+    ['trailing word', bytes([...single, 0])],
+    ['second END', bytes([...single, L.T_END])],
+    ['trailing byte', Buffer.concat([bytes(single), Buffer.from([1])])],
+    ['open export', bytes([...header, L.T_XCALL, runIndex, 0, L.T_END])],
+    ['mismatched return', bytes([...header, L.T_XCALL, runIndex, 0, L.T_IRET, L.T_END])],
+    ['mismatched throw', bytes([...header, L.T_XCALL, runIndex, 0, L.T_ITHROW, L.T_END])],
+    ['missing END', bytes(single.slice(0, -1))],
+    ['truncated header', bytes(header.slice(0, 7))],
+    ['truncated mark', bytes([...header, L.T_MARK])],
+    ['truncated memory', bytes([...header, L.T_MEM, 1, 0, 16, 1])],
+    ['oversized memory length', bytes([...header, L.T_MEM, 1, 0, 0xffffffff, L.T_END])],
+    ['truncated pages', bytes([...header, L.T_SNAP, 1, 0, L.SNAP_PAGES_FOLLOW, L.T_PAGES, 1])],
+    ['unterminated pages', bytes([...header, L.T_SNAP, 1, 0, L.SNAP_PAGES_FOLLOW, L.T_END])],
+    ['truncated call', bytes([...header, L.T_XCALL, runIndex])],
+    ['bad magic', bytes([0, ...single.slice(1)])]
+  ];
+  for (const [label, input] of malformed) for (const mode of ['in place', 'existing output', 'new output']) {
+    checked(`split rejects ${label}/${mode} and preserves artifacts`, () => {
+      const p = path.join(dir, String(serial++)); fs.mkdirSync(p);
+      const log = path.join(p, 'in.warp'), out = mode === 'in place' ? undefined : path.join(p, 'out.warp');
+      fs.writeFileSync(log, input);
+      fs.writeFileSync(log + '.s1', 'old input continuation');
+      fs.writeFileSync(log + '.split-tmp', 'old staging name is not ours');
+      if (mode === 'existing output') {
+        fs.writeFileSync(out, 'old destination'); fs.writeFileSync(out + '.s1', 'old continuation');
+      }
+      const before = tree(p);
+      noDescriptors(() => assert.throws(() => splitLog({ log, out, wasm, segmentBytes: 1 }), /split:/));
+      assert.deepEqual(tree(p), before, 'source, existing destinations and directory entries unchanged');
+    });
+  }
+  for (const alias of ['relative', 'symlink', 'hardlink', 'continuation', 'continuation hardlink']) for (const malformed of [false, true]) {
+    checked(`split rejects source ${alias} alias/${malformed ? 'unfinished' : 'valid'} without mutation`, () => {
+      const p = path.join(dir, String(serial++)); fs.mkdirSync(p);
+      let log = path.join(p, 'in.warp'), out = path.join(p, 'out.warp');
+      if (alias === 'continuation') log = out + '.s1';
+      fs.writeFileSync(log, bytes(malformed ? single.slice(0, -1) : single));
+      if (alias === 'relative') out = p + '/./in.warp';
+      if (alias === 'symlink') fs.symlinkSync('in.warp', out);
+      if (alias === 'hardlink') fs.linkSync(log, out);
+      if (alias === 'continuation hardlink') fs.linkSync(log, out + '.s1');
+      const before = tree(p), links = fs.readdirSync(p).map(n => fs.lstatSync(path.join(p, n)).ino);
+      noDescriptors(() => assert.throws(() => splitLog({ log, out, wasm, segmentBytes: 1 }), malformed ? /aliases the source|ends without END/ : /aliases the source/));
+      assert.deepEqual(tree(p), before);
+      assert.deepEqual(fs.readdirSync(p).map(n => fs.lstatSync(path.join(p, n)).ino), links);
+    });
+  }
+  checked('split cleans staged files and descriptors after a write failure', () => {
+    const p = path.join(dir, String(serial++)); fs.mkdirSync(p);
+    const log = path.join(p, 'in.warp'), out = path.join(p, 'out.warp');
+    fs.writeFileSync(log, bytes(single)); fs.writeFileSync(out, 'old output');
+    const before = tree(p), write = fs.writeSync;
+    try {
+      fs.writeSync = () => { throw new Error('authored write failure'); };
+      noDescriptors(() => assert.throws(() => splitLog({ log, out, wasm, segmentBytes: 1 }), /authored write failure/));
+    } finally { fs.writeSync = write; }
+    assert.deepEqual(tree(p), before);
+  });
+  for (const version of [1, 2, 3]) for (const mode of ['in place', 'explicit same path', 'output']) for (const segmentBytes of [1, 1 << 20]) {
+    checked(`split valid v${version}/${mode}/${segmentBytes} publishes replayable output`, () => {
+      const p = path.join(dir, String(serial++)); fs.mkdirSync(p);
+      const log = path.join(p, 'in.warp'), out = mode === 'output' ? path.join(p, 'out.warp') : mode === 'explicit same path' ? log : undefined;
+      const f = fixture(version, false, false), original = bytes(f.log);
+      fs.writeFileSync(log, original);
+      let result;
+      noDescriptors(() => { result = splitLog({ log, out, wasm, segmentBytes }); });
+      const dest = out || log;
+      const read = file => {
+        const b = fs.readFileSync(file), a = [];
+        for (let i = 0; i < b.length; i += 4) a.push(b.readUInt32LE(i));
+        return Uint32Array.from(a);
+      };
+      assert.equal(result.segments > 1, segmentBytes === 1);
+      assert.equal(read(dest)[1], 3);
+      const r = replay({ ...f, log: read(dest) }, { segment: n => read(L.segmentPath(dest, n)) });
+      assert.equal(r.ok, true); assert.equal(r.runCalls, 1);
+      if (mode === 'output') assert.deepEqual(fs.readFileSync(log), original);
+      assert.ok(fs.readdirSync(p).every(n => !n.startsWith('.warp-split-')));
+    });
+  }
+} finally { fs.rmSync(dir, { recursive: true, force: true }); }
 console.log(`test-wasm-replay-terminal-boundary: ${checks} checks passed`);
