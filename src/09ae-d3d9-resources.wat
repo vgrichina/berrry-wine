@@ -2143,12 +2143,16 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
 
   (func $d3d9_texture_desc (param $texture i32) (param $level i32) (param $out i32)
-    (local $mip i32) (local $wa i32)
+    (local $mip i32) (local $wa i32) (local $shared i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
     (if (i32.eqz (local.get $out)) (then (return)))
     (local.set $mip (call $d3d9_texture_mip (local.get $texture) (local.get $level)))
     (if (i32.eqz (local.get $mip)) (then (return)))
-    (local.set $wa (call $g2w (local.get $out)))
+    ;; Shared descriptors write through the allocation authority, not g2w.
+    (local.set $shared (call $shared_heap_address (local.get $out)))
+    (if (local.get $shared)
+      (then (local.set $wa (call $guest_span_in (local.get $out) (i32.const 32))))
+      (else (local.set $wa (call $g2w (local.get $out)))))
     (call $zero_memory (local.get $wa) (i32.const 32))
     (i32.store (local.get $wa) (call $gl32 (i32.add (local.get $texture) (i32.const 36))))
     (i32.store offset=4 (local.get $wa) (i32.const 1))
@@ -2156,6 +2160,8 @@
     (i32.store offset=12 (local.get $wa) (call $gl32 (i32.add (local.get $texture) (i32.const 44))))
     (i32.store offset=24 (local.get $wa) (i32.load (local.get $mip)))
     (i32.store offset=28 (local.get $wa) (i32.load offset=4 (local.get $mip)))
+    (if (local.get $shared) (then
+      (call $guest_span_writeback (local.get $out) (local.get $wa) (i32.const 32))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
 
   (func $d3d9_texture_binding (param $device i32) (param $stage i32) (param $texture i32) (param $get i32)

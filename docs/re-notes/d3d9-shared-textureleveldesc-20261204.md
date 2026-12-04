@@ -64,3 +64,31 @@ facts, focused and original regression logs, finite supervision/disk receipts,
 the exact relevant Git diff, the two-hunk owned repair patch, owned new-file
 patches, publication evidence and final metadata. This establishes only the
 authored level-0 descriptor contract, not gameplay or broader D3D9 coverage.
+
+Completion run: `20261204-refill-1757-d3d9-textureleveldesc-repair`.
+The successor search found only the released 1025 work above. The public
+`handle_IDirect3DTexture9_GetLevelDesc` lives in
+`src/09ad-handlers-d3d9.wat`; its descriptor implementation is
+`d3d9_texture_desc` in `src/09ae-d3d9-resources.wat`, rather than the old
+late-handler filename. This completion adopts the existing exact 32-byte
+shared-span repair and the existing literal fixture without changing either.
+The historical WIP publication limitation above is superseded by committing
+only that function, its dependent fixture and this note together.
+
+The mandatory locked full build passed. Canonical and compatibility modules
+each pass all sixteen public calls, literal descriptor DWORDs and bytes,
+allocation guards, HRESULT/stdcall/nonvolatile checks, span release and full
+resource cleanup. Existing texture mip allocation/lock/surface lifetime,
+cube face/mip/alias/ABI, and A4R4G4B4 pitch/mip/format regressions pass.
+All 152 compiler input hashes match the tree at capture.
+
+An additional module compiled from Git HEAD `e4aa8d243` plus only the
+descriptor function repair passes the unchanged sixteen-call public fixture.
+Its source closure was assembled in memory, without a source-tree copy;
+its module was compiled directly into the run directory. This checks WAT
+dependency separation; host JavaScript still comes from the shared tree.
+The exact projected function patch excludes all foreign clip-plane, material,
+light, transform, sampler and shader/state work. The original fixture hash
+and the resource file with only this function reversed are recorded to verify
+preservation. No failed assertion was retried or weakened. All supervised
+scopes closed without tracked leaks; no Boat box was created.
