@@ -3284,3 +3284,17 @@ The full encoder parity suite passes; pressure cases now compare complete
 ordered records independently of packet boundaries and check early dispatch.
 Shared-worker protocol and lifecycle tests pass. This is a default selection
 based on the recorded workload, not a claim of a general 22.7% speedup.
+
+## Current Single Player transition boundary, 4 December 2026
+
+Fresh current-source investigation falsifies the proposed hit-test delivery
+blocker: the guest returns HTCLIENT and resumes its outer pump, and both
+ordinary button edges reach DispatchMessage. One subsequent longer held-press
+attempt completes 9000 batches, exit 0/no leaks, with a non-null main PC and
+an incomplete Single Player transition: main-menu buttons disappear, but
+profile controls and first-mission gameplay are not visible. No causal
+emulator defect or compatibility fix is established. The diagnostic's earlier
+external SIGTERM and all trace limits remain disclosed. See
+[delivery evidence and remaining boundary](warcraft3-frame-progress-20261204.md)
+and `scratch/runs/20261204-warcraft3-frame-progress-2315/`. Perf-suite metadata
+remains preparation-only; no snapshot/WARP or performance claim was earned.
