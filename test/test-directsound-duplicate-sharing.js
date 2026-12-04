@@ -186,8 +186,10 @@ async function liveSamples(prebuilt) {
     constructor(ac,name,options) {
       super(); assert.equal(name,'wine-voice');
       this.processor=new WineVoiceProcessor({processorOptions:{...options.processorOptions,contextRate:ac.sampleRate}});
+      this.slot=options.processorOptions.slot; this.disconnects=0;
       nodes.push(this);
     }
+    disconnect() { this.disconnects++; super.disconnect(); }
   }
   const saved=[globalThis.AudioContext,globalThis.AudioWorkletNode];
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ds-duplicate-pcm-'));
@@ -295,13 +297,50 @@ async function liveSamples(prebuilt) {
       'original consumes unchanged frame6 and the same live-edited frame7');
     position(a,0);position(b,0);
     playing(a);playing(b);
-    for(const obj of [a,b]){com(obj,18);com(obj,2);}com(root,2);
+    // Both nodes have rendered ordinary looping playback. Final public Release
+    // of the original must retire only its playback, while the duplicate keeps
+    // its own slot and consumes future PCM without Stop, Play or a seek.
+    const [originalNode,duplicateNode]=nodes;
+    const retiredSlots=[], release=router.release;
+    router.release=function(v) {
+      if(v && v.workletSlot !== null && v.workletSlot !== undefined) retiredSlots.push(v.workletSlot);
+      return release.call(this,v);
+    };
+    assert.notEqual(originalNode.slot,duplicateNode.slot,'voices own distinct router slots');
+    assert.equal(router.activeSlots(),2,'both playing slots allocated');
+    com(a,2); // invoke asserts the public final Release returns zero.
+    assert.deepEqual(retiredSlots,[originalNode.slot],'original Release retires only its slot');
+    assert.equal(originalNode.disconnects,1,'original node disconnected once');
+    assert.equal(duplicateNode.disconnects,0,'duplicate node remains connected');
+    assert.equal(router.activeSlots(),1,'duplicate retains its slot after original Release');
+    playing(b);position(b,0);
+    assert.deepEqual(quantum(duplicateNode),[[-1,.5],[-1,.5]],
+      'surviving duplicate emits literal future frames0 and1 after original Release');
+    position(b,4);playing(b);
+    assert.deepEqual(quantum(duplicateNode),[[.75,-.5],[.75,-.5]],
+      'surviving duplicate keeps emitting future frames2 and3');
+    position(b,8);playing(b);
+    assert.equal(nodes.length,2,'survival uses the same nodes without replacement');
+    assert.equal(duplicateNode.disconnects,0,'surviving duplicate stays connected through PCM progress');
+    assert.deepEqual(retiredSlots,[originalNode.slot],'PCM progress keeps duplicate slot owned');
+    assert.equal(router.activeSlots(),1,'duplicate slot remains allocated through PCM progress');
+    com(b,2);com(root,2);
+    assert.deepEqual(retiredSlots,[originalNode.slot,duplicateNode.slot],
+      'final duplicate Release returns its own slot exactly once');
+    assert.equal(duplicateNode.disconnects,1,'final duplicate Release disconnects node once');
     assert.equal(router.activeSlots(),0,'public release returns both router slots');
+    hostCtx.stopAudio();
+    assert.deepEqual(retiredSlots,[originalNode.slot,duplicateNode.slot],'host teardown returns no slot twice');
+    assert.equal(duplicateNode.disconnects,1,'host teardown does not disconnect duplicate twice');
+    assert.equal(router.activeSlots(),0,'host teardown leaves all router slots free');
+    assert.equal(Object.keys(hostCtx._voices._map).length,0,'all public voices released');
     console.log(JSON.stringify({fixture:'duplicate-mono16',calls,
       playingEdit:{offset:14,samples:[4096],cursorsBefore:[4,12],cursorsAfterUnlock:[4,12],
         cursorPairs:[[4,0],[8,0],[12,0],[0,0]]},
+      originalReleaseSurvival:{processorB:[-1,.5,.75,-.5],cursors:[0,4,8],status:5,
+        retiredSlots,duplicateDisconnects:duplicateNode.disconnects},
       processorA:[-1,.5,.75,-.5,.25,-.25,.375,.125],processorB:[.25,-.25,.375,.125],mixed}));
-    console.log('PASS public x86 COM duplicate pre-play and playing shared edits, independent cursors, real router/processor and recording mixer');
+    console.log('PASS public x86 COM duplicate pre-play and playing shared edits, original Release survival, independent cursors, real router/processor and recording mixer');
   } finally {
     if(h && h.hostCtx.stopAudio)h.hostCtx.stopAudio();
     [globalThis.AudioContext,globalThis.AudioWorkletNode]=saved;
