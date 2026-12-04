@@ -495,9 +495,9 @@
       (then
         (local.set $flags
           (i32.or
-            (i32.and (local.get $flags) (i32.const -2309)) ;; ~0x904
+            (i32.and (local.get $flags) (i32.const -2821)) ;; ~0xB04 (includes MFT_RADIOCHECK)
             (i32.and (call $gl32 (i32.add (local.get $mii) (i32.const 8)))
-                     (i32.const 0x904))))))
+                     (i32.const 0xB04))))))
     (if (i32.ne (i32.and (local.get $mask) (i32.const 1)) (i32.const 0))
       (then
         (local.set $flags
@@ -602,7 +602,7 @@
     (local.set $flags (i32.load (local.get $rec)))
     (if (i32.ne (i32.and (local.get $mask) (i32.const 0x110)) (i32.const 0))
       (then (call $gs32 (i32.add (local.get $mii) (i32.const 8))
-        (i32.and (local.get $flags) (i32.const 0x904)))))
+        (i32.and (local.get $flags) (i32.const 0xB04)))))
     (if (i32.ne (i32.and (local.get $mask) (i32.const 1)) (i32.const 0))
       (then (call $gs32 (i32.add (local.get $mii) (i32.const 12))
         (i32.and (local.get $flags) (i32.const 0x108B)))))
@@ -5199,12 +5199,56 @@
 
   ;; 121: CheckMenuRadioItem(hMenu, idFirst, idLast, idCheck, uFlags)
   ;; Unchecks items [idFirst..idLast], checks idCheck with radio bullet. Returns TRUE.
-  ;; Menu item state is tracked in the renderer's menu model when available.
+  ;; Canonical dynamic menus own public MFT/MFS flags; resource blobs retain
+  ;; their existing compatibility path below.
   (func $handle_CheckMenuRadioItem (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $menu_check_radio_global
-      (local.get $arg0) (local.get $arg1) (local.get $arg2)
-      (local.get $arg3) (local.get $arg4)))
+    (if (call $dynamic_menu_state_w (local.get $arg0))
+      (then
+        (i32.store (global.get $reg_base) (call $dynamic_menu_check_radio
+          (local.get $arg0) (local.get $arg1) (local.get $arg2)
+          (local.get $arg3) (local.get $arg4))))
+      (else
+        (i32.store offset=0 (global.get $reg_base) (call $menu_check_radio_global
+          (local.get $arg0) (local.get $arg1) (local.get $arg2)
+          (local.get $arg3) (local.get $arg4)))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+
+  ;; A canonical authored popup keeps public MFT/MFS flags in each record.
+  ;; Resolve the selected item before touching the group; preserve all bits
+  ;; except the radio type and checked state, and publish the normal paint view.
+  (func $dynamic_menu_check_radio
+        (param $hmenu i32) (param $first i32) (param $last i32)
+        (param $check i32) (param $flags i32) (result i32)
+    (local $sw i32) (local $count i32) (local $i i32) (local $rec i32)
+    (local $key i32) (local $selected i32) (local $old i32)
+    (local.set $sw (call $dynamic_menu_state_w (local.get $hmenu)))
+    (if (i32.eqz (local.get $sw)) (then (return (i32.const 0))))
+    (if (i32.or (i32.gt_u (local.get $first) (local.get $last))
+          (i32.or (i32.lt_u (local.get $check) (local.get $first))
+                  (i32.gt_u (local.get $check) (local.get $last))))
+      (then (return (i32.const 0))))
+    (local.set $selected (call $dynamic_menu_item_w (local.get $hmenu)
+      (local.get $check) (i32.and (local.get $flags) (i32.const 0x400))))
+    (if (i32.eqz (local.get $selected)) (then (return (i32.const 0))))
+    (local.set $count (i32.load offset=4 (local.get $sw)))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $rec (call $dmb_item_w (local.get $sw) (local.get $i)))
+      (local.set $key
+        (if (result i32) (i32.and (local.get $flags) (i32.const 0x400))
+          (then (local.get $i)) (else (i32.load offset=4 (local.get $rec)))))
+      (if (i32.and (i32.ge_u (local.get $key) (local.get $first))
+                   (i32.le_u (local.get $key) (local.get $last)))
+        (then
+          (local.set $old (i32.and (i32.load (local.get $rec)) (i32.const -521))) ;; ~0x208
+          (i32.store (local.get $rec)
+            (i32.or (local.get $old)
+              (select (i32.const 0x208) (i32.const 0)
+                (i32.eq (local.get $rec) (local.get $selected)))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (call $resource_submenu_binding_refresh (local.get $hmenu))
+    (i32.const 1))
 
   ;; Check a canonical dynamic tree, including detached LoadMenu trees.
   ;; By-position addresses this level only; by-command descends into popup
