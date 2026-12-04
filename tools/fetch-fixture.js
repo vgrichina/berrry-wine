@@ -669,7 +669,12 @@ function download(url, { limit = LIMIT, timeoutMs = 30000 } = {}) {
         if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
           response.resume();
           if (!left || !response.headers.location) return finish(new Error('download redirect limit/location'));
-          const next = new URL(response.headers.location, target);
+          // Redirect parsing runs in an HTTP callback, outside the Promise
+          // executor. Reject normally so the fetcher's finally releases its
+          // stage and lock even when a server sends a malformed Location.
+          let next;
+          try { next = new URL(response.headers.location, target); }
+          catch (error) { return finish(error); }
           if (target.protocol === 'https:' && next.protocol !== 'https:') return finish(new Error('HTTPS downgrade refused'));
           return get(next.href, left - 1);
         }

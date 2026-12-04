@@ -858,6 +858,68 @@ async function main() {
       assert(!statTarget(inputs));
     }
   });
+  await check('truncated HTTP body publishes nothing, releases its lock and permits verified retry', async () => {
+    const inputs = setup();
+    let requests = 0;
+    const server = http.createServer((req, res) => {
+      res.writeHead(200, { 'Content-Length': archive.length, Connection: 'close' });
+      res.end(++requests === 1 ? archive.subarray(0, Math.floor(archive.length / 2)) : archive);
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const transport = () => download(`http://127.0.0.1:${server.address().port}/fixture.zip`, { timeoutMs: 1000 });
+    try {
+      await assert.rejects(fetchFixture('cave_story', inputs, { transport }), /aborted/);
+      assert.equal(requests, 1);
+      assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), []);
+      const result = await fetchFixture('cave_story', inputs, { transport });
+      assert.equal(requests, 2);
+      assert.equal(result.status, 'fetched'); assert.equal(result.local.complete, true);
+      assert.equal(result.archive.sha256, digest(archive, 'sha256'));
+      for (const entry of payload) assert.equal(fs.readFileSync(target(inputs, entry.name), 'utf8'), entry.data);
+      assert.deepEqual(fs.readdirSync(path.dirname(target(inputs))), ['cave-story']);
+    } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+  });
+  await check('malformed redirect rejects, cleans acquisition state and allows a fresh retry', () => {
+    const inputs = setup();
+    // Isolate an uncaught HTTP callback exception so the regression cannot
+    // kill the suite. Both requests and all publication use authored fixtures.
+    const child = spawnSync(process.execPath, ['--unhandled-rejections=strict', '-e', `
+      const assert = require('node:assert/strict'), fs = require('node:fs');
+      const path = require('node:path'), http = require('node:http');
+      const { fetchFixture, download } = require('./tools/fetch-fixture.js');
+      const { inputs, archive } = JSON.parse(fs.readFileSync(0, 'utf8'));
+      const bytes = Buffer.from(archive, 'base64');
+      const parent = path.join(inputs.root, 'test/binaries/candidates');
+      let requests = 0;
+      const server = http.createServer((req, res) => {
+        requests++;
+        if (req.url === '/bad') { res.writeHead(302, { Location: 'http://[' }); res.end(); }
+        else res.end(bytes);
+      });
+      (async () => {
+        await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+        const base = 'http://127.0.0.1:' + server.address().port;
+        try {
+          await assert.rejects(fetchFixture('cave_story', inputs, {
+            transport: () => download(base + '/bad', { timeoutMs: 1000 })
+          }), { code: 'ERR_INVALID_URL' });
+          assert.equal(requests, 1, 'failure must not retry automatically');
+          assert.deepEqual(fs.readdirSync(parent), [], 'stage and lock removed, no destination');
+          const result = await fetchFixture('cave_story', inputs, {
+            transport: () => download(base + '/good', { timeoutMs: 1000 })
+          });
+          assert.equal(result.status, 'fetched');
+          assert.equal(result.local.complete, true);
+          assert.equal(result.archive.sha256, inputs.manifest.candidates.find(c => c.id === 'cave-story').packages[0].sha256);
+          assert.equal(requests, 2);
+          assert.deepEqual(fs.readdirSync(parent), ['cave-story']);
+        } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+      })().catch(error => { console.error(error); process.exitCode = 1; });
+    `], { cwd: path.join(__dirname, '..'), input: JSON.stringify({ inputs, archive: archive.toString('base64') }),
+      encoding: 'utf8', timeout: 10000, maxBuffer: 128 * 1024 });
+    assert.ifError(child.error); assert.equal(child.signal, null);
+    assert.equal(child.status, 0, child.stderr); assert.equal(child.stderr, '');
+  });
   await check('bounded HTTP non-200, redirect limit, byte cap and fixed deadline', async () => {
     const server = http.createServer((req, res) => {
       if (req.url === '/loop') { res.writeHead(302, { Location: '/loop' }); res.end(); }
