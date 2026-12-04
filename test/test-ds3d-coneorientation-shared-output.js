@@ -1,0 +1,167 @@
+#!/usr/bin/env node
+'use strict';
+// Windows 98 emulator game/API compatibility, through published x86 COM calls.
+// One authored nonplaying PCM3D buffer; exact GetConeOrientation output.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { bootRenderHarness } = require('./render-helper');
+const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
+
+async function main() {
+  const wasm = fs.readFileSync(process.argv[2] || path.join(__dirname, '../build/wine-assembly.wasm'));
+  let audioCalls = 0;
+  const noAudio = () => { audioCalls++; throw Error('unexpected audio playback/clock'); };
+  const { exports: e, memory, hostCtx } = await bootRenderHarness({
+    fonts: 'none', prebuiltModule: new WebAssembly.Module(wasm),
+    extraHostOverrides: { voice_play_ring: noAudio, voice_write_stream: noAudio },
+    beforeInstantiate: ctx => { ctx.audioClockMs = noAudio; },
+  });
+  const allocations = [], sharedAllocations = [], entries = {};
+  let kernel = 0, dsound = 0, heap = 0, root = 0, buffer = 0, source = 0, calls = 0, queries = 0, call, api, com;
+  const put = (p, b) => b.forEach((v, i) => e.guest_write8(p + i, v));
+  const bytes = (p, n) => Buffer.from(Array.from({ length: n }, (_, i) => e.guest_read8(p + i)));
+  const rd = p => e.guest_read32(p) >>> 0;
+  const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
+  const str = s => { const b = Buffer.from(s + '\0'); const p = alloc(b.length); put(p, b); return p; };
+  try {
+    const pe = makeFixture();
+    new Uint8Array(memory.buffer).set(pe, e.get_staging());
+    assert(e.load_pe(pe.length), 'authored PE process'); e.set_api_log(0); e.init_dx_com_thunks();
+    const stackBase = alloc(4096), stack = stackBase + 2048, pc = alloc(128);
+    call = (entry, args) => {
+      const body = [], word = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); body.push(...b); };
+      for (const v of args.slice().reverse()) { body.push(0x68); word(v); }
+      body.push(0xba); word(entry); body.push(0xff, 0xd2, 0xc3);
+      assert(body.length <= 128); put(pc, body);
+      const expected = Buffer.alloc(4096, 0x6d);
+      put(stackBase, expected); expected.writeUInt32LE(0, 2048);
+      args.forEach((v, i) => expected.writeUInt32LE(v >>> 0, 2048 - args.length * 4 + i * 4));
+      expected.writeUInt32LE(pc + body.length - 1, 2048 - args.length * 4 - 4);
+      e.guest_write32(stack, 0);
+      const saved = { ebx: 0x12345678, ebp: 0x456789ab, esi: 0x23456789, edi: 0x3456789a };
+      for (const [reg, value] of Object.entries(saved)) e['set_' + reg](value);
+      e.set_eax(0x81234567); e.set_esp(stack); e.clear_yield(); e.set_eip(pc);
+      for (let n = 0; n < 64 && e.get_eip(); n++) {
+        e.run(64);
+        if (e.get_yield_reason()) {
+          assert.equal(e.get_yield_reason(), 5, 'only DLL unload yield');
+          const outcome = require('../lib/dll-loader').serviceDllUnload({ exports: e, memoryBuffer: memory.buffer });
+          assert(outcome && !outcome.terminal, 'DLL unload serviced');
+        }
+      }
+      assert.equal(e.get_eip(), 0, 'finite compiled x86 return');
+      assert.equal(e.get_esp() >>> 0, stack + 4, 'stdcall removes exactly all arguments');
+      assert.deepEqual(bytes(stackBase, 4096), expected, 'complete call stack guards');
+      for (const [reg, value] of Object.entries(saved)) assert.equal(e['get_' + reg]() >>> 0, value, reg);
+      assert.equal(e.guest_span_cursor_bytes(), 0, 'no retained spans');
+      assert.equal(e.guest_span_overflow_count(), 0, 'no span overflow');
+      calls++; return e.get_eax() >>> 0;
+    };
+    com = (obj, slot, ...args) => {
+      const entry = rd(rd(obj) + slot * 4);
+      assert.equal(rd(entry), 0xcaca0010, 'published COM vtable thunk');
+      return call(entry, [obj, ...args]);
+    };
+    kernel = call(rd(iat('LoadLibraryA')), [str('kernel32.dll')]); assert(kernel);
+    dsound = call(rd(iat('LoadLibraryA')), [str('dsound.dll')]); assert(dsound);
+    api = (name, ...args) => {
+      if (!entries[name]) {
+        entries[name] = call(rd(iat('GetProcAddress')), [kernel, str(name)]);
+        assert(entries[name], name + ' public export');
+      }
+      return call(entries[name], args);
+    };
+    const create = call(rd(iat('GetProcAddress')), [dsound, str('DirectSoundCreate')]); assert(create);
+    const out = alloc(8);
+    assert.equal(call(create, [0, out, 0]), 0, 'DirectSoundCreate DS_OK'); root = rd(out); assert(root);
+    assert.equal(com(root, 1), 2, 'device AddRef'); assert.equal(com(root, 2), 1, 'device retained');
+    const fmt = alloc(48), desc = alloc(48);
+    const format = Buffer.alloc(48, 0xa7), descriptor = Buffer.alloc(48, 0xb9);
+    // WAVEFORMATEX: mono PCM, 8000 Hz, 16 bits, block alignment 2, cbSize 0.
+    [0x00010001, 8000, 16000, 0x00100002, 0].forEach((v, i) => format.writeUInt32LE(v, 16 + i * 4));
+    [20, 0x10, 16, 0, fmt + 16].forEach((v, i) => descriptor.writeUInt32LE(v, 16 + i * 4));
+    put(fmt, format); put(desc, descriptor);
+    assert.equal(com(root, 3, desc + 16, out, 0), 0, 'one tiny secondary CTRL3D buffer');
+    buffer = rd(out); assert(buffer);
+    assert.equal(com(buffer, 1), 2, 'buffer AddRef'); assert.equal(com(buffer, 2), 1, 'buffer retained');
+    const iid = alloc(48), iidBytes = Buffer.alloc(48, 0x91);
+    [0x279afa86, 0x11ce4981, 0x200021a5, 0x60e50baf].forEach((v, i) => iidBytes.writeUInt32LE(v, 16 + i * 4));
+    put(iid, iidBytes);
+    assert.equal(com(buffer, 0, iid + 16, out), 0, 'public QueryInterface IDirectSound3DBuffer');
+    source = rd(out); assert(source);
+    assert.equal(com(source, 1), 3, '3D interface AddRef shares buffer lifetime');
+    assert.equal(com(source, 2), 2, '3D interface retained');
+    // Independent IEEE-754 literals: 1.25, -2.5, 3.75, DS3D_IMMEDIATE=0.
+    assert.equal(com(source, 14, 0x3fa00000, 0xc0200000, 0x40700000, 0), 0, 'SetConeOrientation immediate');
+    const voices = Object.values(hostCtx._voices._map);
+    assert.equal(voices.length, 1, 'one nonplaying canonical voice');
+    const voice = voices[0];
+    const stateBefore = JSON.stringify(voice.spatial);
+    const pendingBefore = structuredClone(Object.fromEntries(Object.entries(voice).filter(([k]) => k.startsWith('pendingSpatial'))));
+    const stopped = () => {
+      assert.equal(voice.snapshotPlaying, false, 'buffer remains inactive');
+      assert.equal(voice.mode, null, 'no playback mode');
+      assert.equal(voice.currentSrc, null, 'no audio source');
+      assert.equal(voice.sources.size, 0); assert.equal(voice.timers.size, 0);
+      assert.equal(hostCtx._voices._notifyTimer, null);
+      assert.equal(hostCtx.voiceWorkletRouter.activeSlots(), 0);
+      assert.equal(JSON.stringify(voice.spatial), stateBefore, 'getter preserves full 3D state');
+      assert.deepEqual(Object.fromEntries(Object.entries(voice).filter(([k]) => k.startsWith('pendingSpatial'))),
+        pendingBefore, 'getter preserves all pending 3D state');
+    };
+    heap = api('HeapCreate', 0x04000000, 4096, 0); assert(heap);
+    const sharedAlloc = n => {
+      const p = api('HeapAlloc', heap, 8, n); assert(p); sharedAllocations.push(p);
+      assert(p >= 0x80000000 && p < 0x81000000, 'actual allocated HEAP_SHARED address');
+      assert.equal(api('HeapSize', heap, 0, p), n);
+      assert.equal(api('HeapValidate', heap, 0, p), 1); return p;
+    };
+    const linear = alloc(64), shared = sharedAlloc(64), unrelated = sharedAlloc(73);
+    assert(linear < 0x80000000, 'linear control'); assert.notEqual(shared, unrelated);
+    const decoy = Buffer.from(Array.from({ length: 73 }, (_, i) => (0xe3 + 7 * i) & 255)); put(unrelated, decoy);
+    const inputsUnchanged = () => {
+      assert.deepEqual(bytes(fmt, 48), format, 'full PCM format allocation unchanged');
+      assert.deepEqual(bytes(desc, 48), descriptor, 'full descriptor allocation unchanged');
+      assert.deepEqual(bytes(iid, 48), iidBytes, 'full IID allocation unchanged');
+    };
+    const outputs = [];
+    for (const [label, p, inactive] of [['linear', linear, shared], ['shared', shared, linear]]) {
+      const expected = Buffer.from(Array.from({ length: 64 }, (_, i) => (0x53 + 17 * i + 29 * queries) & 255));
+      put(p, expected); const inactiveBefore = bytes(inactive, 64);
+      Buffer.from('0000a03f000020c000007040', 'hex').copy(expected, 24); // Exact 12-byte D3DVECTOR.
+      assert.equal(com(source, 5, p + 24), 0, label + ' GetConeOrientation DS_OK');
+      assert.deepEqual(bytes(p, 64), expected, label + ' literal D3DVECTOR and complete allocation guards');
+      assert.deepEqual(bytes(inactive, 64), inactiveBefore, 'full inactive output unchanged');
+      assert.deepEqual(bytes(unrelated, 73), decoy, 'full unrelated allocation unchanged');
+      inputsUnchanged(); stopped(); outputs.push(bytes(p + 24, 12)); queries++;
+      console.log(JSON.stringify({ label, vectorHex: bytes(p + 24, 12).toString('hex'), hresult: 0, full64Bytes: true }));
+    }
+    assert.deepEqual(outputs[0], outputs[1], 'shared equals independently checked linear output');
+    for (const p of sharedAllocations) assert.equal(api('HeapValidate', heap, 0, p), 1);
+    assert.equal(audioCalls, 0, 'no audio playback or clock');
+  } finally {
+    try {
+      const errors = [], clean = f => { try { f(); } catch (error) { errors.push(error); } };
+      if (source) clean(() => assert.equal(com(source, 2), 1, '3D interface Release'));
+      if (buffer) clean(() => assert.equal(com(buffer, 2), 0, 'final buffer Release'));
+      if (root) clean(() => assert.equal(com(root, 2), 0, 'final device Release'));
+      for (const p of sharedAllocations.reverse()) clean(() => assert.equal(api('HeapFree', heap, 0, p), 1));
+      if (heap) clean(() => assert.equal(api('HeapDestroy', heap), 1));
+      for (const dll of [dsound, kernel]) if (dll) clean(() => assert.equal(call(rd(iat('FreeLibrary')), [dll]), 1));
+      for (const p of allocations.reverse()) clean(() => e.guest_free(p));
+      assert.deepEqual(errors, [], 'all cleanup operations succeeded');
+      assert.equal(e.guest_span_cursor_bytes(), 0, 'final spans closed');
+      assert.equal(audioCalls, 0, 'no audio playback or clock during cleanup');
+      assert.equal(Object.keys(hostCtx._voices._map).length, 0, 'no voices');
+      assert.equal(hostCtx._voices._notifyTimer, null, 'no notification timer');
+      assert.equal(hostCtx.voiceWorkletRouter.activeSlots(), 0, 'no worklet slots');
+      console.log('cleanup PASS COM references/shared allocations/heap/DLLs/guest allocations/audio');
+    } finally { if (hostCtx.stopAudio) hostCtx.stopAudio(); }
+  }
+  console.log(JSON.stringify({ passed: true, calls, queries, fullGuards: true,
+    stdcall: true, nonvolatiles: true, resourcesClosed: true, audioCalls,
+    moduleSHA256: crypto.createHash('sha256').update(wasm).digest('hex') }));
+}
+main().catch(error => { console.error(error.stack || error); process.exitCode = 1; });
