@@ -60,10 +60,22 @@ function fixture(ms) {
   return { pe, bytes: pe.build('main') };
 }
 
-async function exercise(module, ms) {
+async function exercise(module, ms, lazy = false) {
   const {pe,bytes} = fixture(ms);
   const memory = new WebAssembly.Memory({initial:8192, maximum:8192, shared:true});
-  const vfs = new VirtualFS(); vfs.files.set('c:\\handoff.bin', {data:payload,attrs:0x20});
+  const vfs = new VirtualFS();
+  let releaseFill, providerCalls = 0;
+  if (lazy) {
+    const fillGate = new Promise(resolve => { releaseFill = resolve; });
+    vfs.setProviderFile('c:\\handoff.bin', {provider: {
+      size: payload.length,
+      readRange(offset, length) {
+        providerCalls++;
+        assert.equal(offset, 0); assert.equal(length, payload.length);
+        return fillGate.then(() => payload);
+      },
+    }});
+  } else vfs.files.set('c:\\handoff.bin', {data:payload,attrs:0x20});
   let tm, clock = 100;
   const contexts = [];
   const make = () => {
@@ -109,6 +121,30 @@ async function exercise(module, ms) {
     assert.deepEqual(state(),[0,1,1]); assert.equal(get('entered'),0); assert.equal(get('count'),0);
     assert.equal(get('done'),0); assert.equal(w.get_esp(),parkedEsp);
     until(()=>get('phase')===3,mainStep);
+    if (lazy) {
+      until(()=>w.get_yield_reason()===12,peer);
+      const readEsp=w.get_esp(), readThunk=w.get_eip();
+      assert.equal(readThunk>>>0,e.guest_read32(pe.iat.get('ReadFile'))>>>0);
+      assert.equal(readEsp>>>0,get('wStart')-24,'lazy read retains one stdcall frame');
+      const pending=vfs.getPendingRead(t.tid+1);
+      assert(pending,'real ReadFile publishes its own pending range');
+      assert.equal(vfs.getPendingRead(1),null,'main polling owns no read');
+      peer(); // production scheduler starts the async provider fill
+      await new Promise(resolve=>setImmediate(resolve));
+      assert.equal(providerCalls,1); assert.equal(typeof releaseFill,'function');
+      const polls=get('polls');
+      for(let i=0;i<4;i++) {mainStep();peer();}
+      assert(get('polls')>polls,'main alertable polling continues while worker I/O is held');
+      assert.equal(providerCalls,1,'held read is not restarted');
+      assert.equal(w.get_eip(),readThunk); assert.equal(w.get_esp(),readEsp);
+      assert.deepEqual(state(),[0,1,t.tid+1],'worker keeps descriptor ownership across I/O');
+      assert.equal(get('entered'),1); assert.equal(get('count'),0);
+      assert.equal(get('readOrder'),0); assert.equal(get('done'),0);
+      assert.deepEqual(Buffer.from(new Uint8Array(memory.buffer,e.guest_to_wasm(pe.addr('buf')),16)),Buffer.alloc(16,0xcc));
+      releaseFill(); await t.ioFill;
+      assert.equal(w.get_yield_reason(),12,'fill alone cannot execute the guest continuation');
+      assert.equal(get('done'),0); assert.equal(vfs.getPendingRead(t.tid+1),null);
+    }
     until(()=>get('readOrder')===1,peer);
     assert.deepEqual(state(),[0,1,t.tid+1]); assert.equal(get('entered'),1);
     assert.equal(get('readOK'),1); assert.equal(get('count'),payload.length); assert.equal(get('done'),0);
@@ -130,9 +166,12 @@ async function exercise(module, ms) {
     assert.equal(tm.threads.size,0); assert.equal(vfs.getOpenFile(get('fh')),null);
     assert.equal(w.get_cs_bad_leaves(),0); assert.equal(w.get_cs_steals(),0);
     assert.equal(tm.hasLiveThreads(),false); assert.equal(e.get_eip(),0);
-    console.log(JSON.stringify({sleepExMs:ms,publicImportContinuation:'PASS',recursiveExclusion:'PASS',
+    console.log(JSON.stringify({lazy,sleepExMs:ms,publicImportContinuation:'PASS',recursiveExclusion:'PASS',
       exactReadBytes:payload.toString('hex'),count:get('count'),publicationOrder:[1,2,3,4],cleanup:'PASS'}));
   } finally {
+    // Retire a deliberately held provider even when an assertion fails.
+    if (releaseFill) releaseFill();
+    await tm.snapshotSettle();
     for(const [h,t] of tm.threads) if(t.state!=='exited') tm._markThreadExited(h,t,1,'fixture cleanup');
     tm._allocWorkerSlot(); tm.closeNamedEventAuthority(); vfs.closeAllDiskHandles();
     for(const ctx of contexts) ctx.stopAudio?.();
@@ -141,7 +180,10 @@ async function exercise(module, ms) {
 (async()=>{
   for(const file of ['wine-assembly.wasm','wine-assembly.compat.wasm']) {
     const module = await WebAssembly.compile(fs.readFileSync(path.join(__dirname,'../build',file)));
-    for(const ms of [0,10]) await exercise(module,ms);
+    for(const ms of [0,10]) {
+      await exercise(module,ms);
+      await exercise(module,ms,true);
+    }
   }
   console.log('PASS public x86 recursive-lock/read/completion handoff (cooperative, both modules)');
 })().catch(error=>{console.error(error);process.exitCode=1;});

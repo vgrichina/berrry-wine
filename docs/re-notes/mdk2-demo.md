@@ -1,5 +1,11 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+The [23:10 I/O follow-up](mdk2-io-progress-2310-20261204.md) completed one
+bounded original startup through 160 batches with post-video worker archive
+reads and no critical-section parks/steals. Visible gameplay remains unobserved.
+Eight public x86 cases now cover both eager reads and a deliberately held real
+provider fill under the recursive lock; no production defect was reproduced.
+
 Current MDK2-STARTUP-CONTROL-20261202 follow-up: [2026-12-04 original tutorial
 target predicates, input contract and snapshot preflight](mdk2-target-contract-preflight-20261204.md).
 Static only; no new gameplay or performance qualification.
