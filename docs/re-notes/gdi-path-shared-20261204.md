@@ -66,3 +66,57 @@ baseline/repaired modules and binary diff, logs and finite-scope receipts are
 retained under the run directory. Recovery uses the recorded source commit,
 relevant diff and owned new-file patch; no source tree or game media was copied.
 No Boat box was created (box ID/state/expiry/stop receipt are all null).
+
+## Repair follow-up, 15:36 assignment
+
+Run: `20261204-refill-1536-gdipath-shared-repair`. Reviewed the released1055
+result and minimal repair patch before adopting ownership of GetPath only.
+The exact repair remains present; unrelated edits in the same source file
+were preserved. The existing regression already covers capacity 3 for all
+four independent linear/shared POINT/type combinations, comparing every byte
+of all five allocations. No missing short-capacity case was established.
+
+The [Microsoft GetPath contract](https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getpath)
+explicitly specifies no output for capacity zero, but does not specify output
+atomicity for insufficient capacity. Its current return-value text also says
+1 for insufficient capacity, unlike the existing emulator regression's -1.
+Neither the implementation nor that regression is an independent Windows
+reference for this behavior. Retained the existing checks and clarified that
+limit in the test; did not invent an additional atomic-output oracle or add
+exports. A real Windows reference would be needed to settle that discrepancy.
+
+The required locked build was attempted under the native supervisor with a
+6,000,000,000-byte disk guard. The guard sampled 5,994,532,864 bytes free and
+terminated the build with SIGTERM. The receipt reports no tracked leaks.
+There is no new build pass, focused runtime test, commit or publication from
+this follow-up. No emulator slots or Boat boxes were used. Repair and test
+remain uncommitted WIP; prior1055 validation is historical evidence only.
+
+## Repair completion, 17:57 assignment
+
+Run: `20261204-refill-1757-gdi-getpath-repair`. Checked the latest released
+successor (16:08) before adopting only `handle_GetPath`, the existing regression
+and this note. The released repair and regression were retained byte for byte;
+the literal POINT/type oracle and the documented insufficient-capacity return
+discrepancy above remain unchanged. The short-capacity checks remain emulator
+regression coverage, without any new Windows atomicity claim.
+
+Mandatory `flock /tmp/wine-build.lock bash tools/build.sh` passed. All 152
+compiler-input hashes matched the working tree at validation entry. The existing
+regression passed against both canonical and compatibility modules: 16 readback
+cases and 101 public compiled-x86 calls each, including independent shared and
+mixed output allocations, complete allocation/stack guards, ABI, span and guest
+resource checks. Adjacent tests passed: 28/28 WAT path checks, 218 public Polygon
+mapping rows (562 calls), and 9/9 geometry checks. The unmodified direct path test
+used a run-local loader for the built module; the geometry test ran its actual
+main entrypoint and public mapping checks.
+
+An additional in-memory compilation of Git HEAD plus only `handle_GetPath`
+passed the same unchanged 101-call regression. This establishes that the WAT
+repair needs no unpublished functional dependency; host JavaScript still came
+from the shared working tree. Module hashes, exact compiler inputs, receipts,
+logs and the precise three-path publication patch are recorded in the run.
+No source tree, module or game-media copy was made. This completion publishes
+the production hunk and dependent regression together, preserving foreign GDI
+hunks and staged entries. No Windows reference, Wine, Python, worker, browser
+route or Boat box was used; Boat ID/state/expiry/stop receipt are all null.

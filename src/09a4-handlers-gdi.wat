@@ -262,10 +262,11 @@
   (func $handle_GetPath (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $count i32) (local $points i32) (local $types i32)
     (local $temporary i32) (local $result i32) (local $i i32) (local $bytes i32)
-    (local.set $points (if (result i32) (local.get $arg1)
-      (then (call $g2w (local.get $arg1))) (else (i32.const 0))))
-    (local.set $types (if (result i32) (local.get $arg2)
-      (then (call $g2w (local.get $arg2))) (else (i32.const 0))))
+    ;; Query/error/empty paths only need pointer presence. Translate actual
+    ;; output below after validating the count; HEAP_SHARED has no linear
+    ;; address and must reach the existing temporary-buffer/gs8 fallback.
+    (local.set $points (i32.ne (local.get $arg1) (i32.const 0)))
+    (local.set $types (i32.ne (local.get $arg2) (i32.const 0)))
     (block $done
       ;; Query the retained count without touching either output. Capacity is
       ;; an upper bound, so only the actual points may be scattered back.
