@@ -1,5 +1,14 @@
 # Age of Empires II Trial
 
+## 2026-12-04: villager production completes
+
+The ordinary H/C Coastal route now has a reviewed completed-production
+checkpoint: food 200 → 150, training 14%, then population 4/5 → 5/5 and a new
+villager. Fresh retained saves at batches 1800/2201 and a 22-chunk exact
+non-META completed-state roundtrip are documented in
+[completed villager training](aoe2-villager-completion-20261204.md).
+No emulator repair was needed; mouse selection/movement remain unqualified.
+
 ## 2026-12-02: emulator DirectPlay identity and current gameplay
 
 The shared boot helper now provisions the existing bounded DirectPlay2/3/4 A/W
