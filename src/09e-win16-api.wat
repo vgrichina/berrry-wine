@@ -12532,6 +12532,15 @@
     (local.set $dst (call $gl32 (i32.add (local.get $sp) (i32.const 4))))
     (local.set $tmp (i32.add (local.get $sp) (i32.const 8)))
     (local.set $hdc (call $gl16 (i32.add (local.get $sp) (i32.const 72))))
+    ;; Destruction can recycle both narrow handles before the far erase
+    ;; returns. Retire this invocation's full DC, never the recycled HDC16,
+    ;; and return no DC for the dead window. EndPaint cannot recover its HWND.
+    (if (i32.lt_s (call $wnd_table_find (local.get $hwnd)) (i32.const 0))
+      (then
+        (drop (call $host_release_dc (call $gl32 (local.get $tmp))))
+        (call $win16_h16_forget (call $gl32 (local.get $tmp)))
+        (local.set $hdc (i32.const 0))
+        (call $gs16 (i32.add (local.get $sp) (i32.const 72)) (i32.const 0))))
     (if (i32.and (i32.eqz (local.get $handled))
           (i32.ge_s (call $wnd_table_find (local.get $hwnd)) (i32.const 0)))
       (then (call $nc_flags_set (local.get $hwnd) (i32.const 2))))
@@ -12556,6 +12565,13 @@
     ;; it before crossing into the 32-bit handler; passing untouched scratch
     ;; here loses both the HDC and rcPaint, leaking one transient DC per paint.
     (local.set $hdc (call $win16_h32 (call $gl16 (local.get $src))))
+    ;; Failed/destroyed BeginPaint has no paint transaction to finish. Its
+    ;; HWND16 may already name a replacement; do not flush that window.
+    (if (i32.eqz (local.get $hdc))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+        (call $win16_api_return (i32.const 6))
+        (return)))
     (local.set $private (call $wnd_own_dc_is_private (local.get $hdc)))
     (call $gs32 (local.get $tmp) (local.get $hdc))
     (call $gs32 (i32.add (local.get $tmp) (i32.const 4))
