@@ -133,11 +133,35 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
   declines:e.d3d9_gps_stat(12)>>>0,readbacks:e.d3d9_gps_stat(6)>>>0};
  assert.equal(depthStats.draws-stats.draws,2,'two public depth-tested ring draws');
  assert.equal(depthStats.clears-stats.clears,1);assert.equal(depthStats.declines,0);
+ // One write-toggle sequence. ZENABLE=1 and LESS remain unchanged throughout.
+ ok(device,43,0,0,3,background,bits(1),0);
+ ok(device,57,14,0); // ZWRITEENABLE off: near color must not occlude far.
+ ok(device,41);
+ triangle([[-.75,.75],[.75,.75],[-.75,-.625]],.25,inside);
+ ok(device,57,14,1); // Restore writes before drawing the far triangle.
+ triangle([[-.75,.375],[.75,.375],[-.75,-.875]],.75,farColor);
+ // Same strict interior, distinct green, strictly farther (no depth ties).
+ // All three fragments must fail LESS against the newly written .75 depth.
+ triangle([[-.75,.375],[.75,.375],[-.75,-.875]],.875,0xff38b759);
+ ok(device,42);
+ const writeToggled=pixels();
+ assert.deepEqual(writeToggled,[
+  background,background,background,background,background,background,background,
+  background,background,background,background,background,background,background,
+  background,background,background,inside,inside,background,background,
+  background,background,background,farColor,farColor,background,background,
+  background,background,background,farColor,background,background,background,
+  background,background,background,background,background,background,background
+ ],'write toggle: two near pixels, three far pixels, 37 background; unwritten near overlap passes, restored far depth rejects green');
+ const writeToggleStats={draws:e.d3d9_gps_stat(0)>>>0,clears:e.d3d9_gps_stat(2)>>>0,
+  declines:e.d3d9_gps_stat(12)>>>0,readbacks:e.d3d9_gps_stat(6)>>>0};
+ assert.equal(writeToggleStats.draws-depthStats.draws,3,'three public write-toggle ring draws');
+ assert.equal(writeToggleStats.clears-depthStats.clears,1);assert.equal(writeToggleStats.declines,0);
  ok(device,39,0);com(depth,2);
  ok(device,37,0,backbuffer);com(target,2);com(backbuffer,2);com(device,2);com(parent,2);
  assert.equal(api('DestroyWindow',[hwnd]),1);
- const report={moduleSHA256:sha(wasm),node:process.version,calls,stats,drawn,depthStats,occluded,
-  scope:'Public x86 COM XYZ identity-transform viewport and D16 depth occlusion; software A8R8G8B8 target and exact whole-target LockRect pixels. Native display, WebGL, games and stencil untested.'};
+ const report={moduleSHA256:sha(wasm),node:process.version,calls,stats,drawn,depthStats,occluded,writeToggleStats,writeToggled,
+  scope:'Public x86 COM XYZ identity-transform viewport, D16 depth occlusion and depth write toggle; software A8R8G8B8 target and exact whole-target LockRect pixels. Native display, WebGL, games and stencil untested.'};
  if(process.env.D3D9_VIEWPORT_EVIDENCE)fs.writeFileSync(path.join(process.env.D3D9_VIEWPORT_EVIDENCE,'pixels.json'),JSON.stringify(report,null,2)+'\n');
  console.log('PASS ordinary D3D9 public COM viewport triangle pixels '+JSON.stringify(report));
 })().catch(error=>{console.error(error);process.exitCode=1;});
