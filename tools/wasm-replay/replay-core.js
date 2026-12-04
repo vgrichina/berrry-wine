@@ -104,6 +104,7 @@ var WarpReplay = (function () {
       while (t === L.T_SEG) {
         var n = log[pos++];
         if (n !== segNo + 1) fail('SEG ' + n + ' after segment ' + segNo);
+        if (pos !== log.length) fail('SEG has trailing words in segment ' + segNo);
         if (!opts.segment) fail('the log continues in segment ' + n + ', and no segment reader was given');
         log = null; // let the finished segment go before reading the next
         // a read error must surface as a divergence: a plain Error thrown
@@ -271,6 +272,7 @@ var WarpReplay = (function () {
             return tag;
           case L.T_END:
             if (inImport) fail('log ended inside an import');
+            if (pos !== log.length) fail('END has trailing words in segment ' + segNo);
             return tag;
           case L.T_ICALL: {
             var iid = log[pos], iinst = log[pos + 1];
