@@ -979,6 +979,11 @@
       (i32.store offset=40 (local.get $wa) (i32.const 255)) ;; depth comparisons
       (i32.store offset=44 (local.get $wa) (i32.const 0x7ff)) ;; source blend factors
       (i32.store offset=48 (local.get $wa) (i32.const 0x3ff)) ;; destination blend factors
+      ;; AlphaCmpCaps: software public COM pixels prove NEVER, LESS, EQUAL,
+      ;; LESSEQUAL, GREATER, NOTEQUAL, GREATEREQUAL and ALWAYS at byte boundaries.
+      ;; Other profiles retain zero until their comparisons are proven.
+      (if (call $d3d9_caps_software (local.get $profile)) (then
+        (i32.store offset=52 (local.get $wa) (i32.const 0xff))))
       (i32.store offset=60 (local.get $wa) (i32.const 0x4147)) ;; sampled 2D mip textures, conditional NPOT
       (i32.store offset=64 (local.get $wa) (i32.const 0x03030300)) ;; point/linear min,mag,mip
       (i32.store offset=76 (local.get $wa) (i32.const 0x17)) ;; wrap/mirror/clamp, independent UV
