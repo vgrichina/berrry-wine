@@ -138,9 +138,11 @@
     ;; +25616 copied MultiplyTransform input, owned by this device.
     ;; +25680 CreateDevice BehaviorFlags, +25684 SetSoftwareVertexProcessing
     ;; (a mixed device's current mode); both survive Reset.
-    (local.set $state (call $heap_alloc (i32.const 25688)))
+    ;; +25688 ClipUnion, +25692 ClipIntersection: device-owned API status.
+    (local.set $state (call $heap_alloc (i32.const 25696)))
     (if (i32.eqz (local.get $state)) (then (return (i32.const 0))))
-    (call $zero_memory (call $g2w (local.get $state)) (i32.const 25688))
+    (call $zero_memory (call $g2w (local.get $state)) (i32.const 25696))
+    (call $gs32 (i32.add (local.get $state) (i32.const 25692)) (i32.const -1))
     (call $gs32 (i32.add (local.get $state) (i32.const 21780)) (global.get $current_thread_id))
     (loop $texture_stages
       (local.set $sampler (i32.add (call $g2w (local.get $state))
@@ -1796,14 +1798,41 @@
     (call $d3d9_stateblock_end (local.get $arg0) (local.get $arg1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
+  ;; Store/retrieve the two raw D3DCLIPSTATUS9 DWORDs. This API storage is
+  ;; independent of draw-time clip-code accumulation and state blocks.
+  (func $d3d9_clip_status (param $device i32) (param $data i32) (param $get i32)
+    (local $state i32) (local $p i32) (local $slot i32) (local $shared i32)
+    (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086c))
+    (local.set $state (call $d3d9_program_state (local.get $device)))
+    (if (i32.eqz (local.get $state)) (then (return)))
+    ;; Both methods are supported only during software vertex processing.
+    (if (i32.eqz (call $gl32 (i32.add (local.get $state) (i32.const 25684))))
+      (then (return)))
+    (local.set $shared (call $shared_heap_address (local.get $data)))
+    (if (local.get $shared) (then
+      (local.set $p (call $guest_span_in (local.get $data) (i32.const 8))))
+    (else
+      (local.set $p (call $d3d9_state_bytes (local.get $data) (i32.const 8)))))
+    (if (i32.eqz (local.get $p)) (then (return)))
+    (local.set $slot (i32.add (call $g2w (local.get $state)) (i32.const 25688)))
+    (if (local.get $get) (then
+      (memory.copy (local.get $p) (local.get $slot) (i32.const 8))
+      (if (local.get $shared) (then
+        (call $guest_span_writeback (local.get $data) (local.get $p) (i32.const 8)))))
+    (else
+      (memory.copy (local.get $slot) (local.get $p) (i32.const 8))
+      (if (local.get $shared) (then
+        (call $guest_span_release (local.get $p) (i32.const 8))))))
+    (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
+
   ;; IDirect3DDevice9_SetClipStatus — 2 args (incl. this)
   (func $handle_IDirect3DDevice9_SetClipStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+    (call $d3d9_clip_status (local.get $arg0) (local.get $arg1) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; IDirect3DDevice9_GetClipStatus — 2 args (incl. this)
   (func $handle_IDirect3DDevice9_GetClipStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $crash_unimplemented (local.get $name_ptr))
+    (call $d3d9_clip_status (local.get $arg0) (local.get $arg1) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; IDirect3DDevice9_GetTexture — 3 args (incl. this)

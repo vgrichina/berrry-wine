@@ -1,5 +1,13 @@
 # Silent-handler inventory history
 
+2026-12-04: 230 -> 229. Device9 SetClipStatus now copies the eight-byte
+D3DCLIPSTATUS9 into device-owned storage, and GetClipStatus retrieves it.
+The setter delegates to a bounded transfer helper instead of returning success
+without storing input. The classifier is unchanged. Comparing the complete
+HEAD and working inventories removes only this setter; the previous inventory
+is exactly 230/8658dacc9d163ea6538ee795ca575e34218d3612ca7d6d7c96d862acc2ad1d20.
+Draw-time clipping accumulation is outside this storage-roundtrip change.
+
 2026-12-04: 229 -> 230. Device9 GetRasterStatus now returns the documented
 D3DERR_INVALIDCALL for unsupported scan-line reads instead of trapping.
 D3DCAPS9::Caps does not advertise D3DCAPS_READ_SCANLINE. This is an explicit

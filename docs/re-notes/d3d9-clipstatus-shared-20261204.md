@@ -76,3 +76,56 @@ without leaks and acquired emulator slots were released. No emulator slot was
 held waiting for the build lock. Evidence is below the 48 MiB task limit;
 sampled free `/home` space stays above 6 GiB. No box was created: box ID, state,
 expiry, create time and stop receipt are all null.
+
+## Storage roundtrip implemented, 17:40 refill
+
+Run: `20261204-refill-1740-d3d9-clip-status`.
+The earlier failures above remain historical evidence. Fresh separate linear
+and shared baseline processes again returned success from the setter, trapped
+in the getter, and completed cleanup (module `29bb6f7440bebd14fe88c474bb9957f5e76d0f129da7a45b1b12cb751f93d5b8`).
+
+The device program allocation previously ended at byte 25687: creation flags
+and software-processing mode occupy +25680/+25684. It now allocates and clears
+25696 bytes, appending ClipUnion at +25688 and ClipIntersection at +25692.
+Initialization is the documented zero/all-ones pair. Existing device release
+frees the entire allocation; Reset creates a fresh allocation through the same
+allocator. No shared D3DIM layout, state-block layout, or other existing field
+is repurposed. The two existing COM handlers delegate to `d3d9_clip_status`,
+copying exactly eight bytes and retaining their two-argument stdcall cleanup.
+Unsupported hardware-processing mode and invalid linear pointers return
+D3DERR_INVALIDCALL. Actual authority-owned HEAP_SHARED pointers use
+guest_span_in plus writeback/release; ordinary linear buffers use the existing
+bounded D3D9 state-buffer validator. This implements API-owned storage only:
+draw-time clip-code accumulation and clipping-render-state effects remain
+outside this change and are not established by these tests.
+
+The adopted fixture retains the original independent `1500000004000000`
+literal. It adds `2208000000080000` (including PLANE5) and
+`00000000ffffffff` (documented reset), with separately authored input DWORDs,
+initial-state readback, source-buffer reuse after setting, repeated getters,
+and NULL/wrapping/unmapped pointer rejection. Each invocation passes 46 public
+calls, preserving the complete four 64-byte allocations, unrelated 73-byte
+allocation, full 8192-byte stack and exact live frame, nonvolatile registers,
+stdcall cleanup, and zero span cursor/overflow. Heap allocations, heap, device,
+parent, window, DLL unload yield, and guest allocations are cleaned up.
+
+Fresh linear and actual-shared invocations pass on both shipped module types.
+Existing creation-parameter (14 calls), shared clip-plane (24 calls),
+state recording/Capture/Apply (including 266 MultiplyTransform selectors),
+and viewport/scissor state-block tests pass. The mandatory
+`flock /tmp/wine-build.lock bash tools/build.sh` passes. Earlier required builds
+failed first on another owner's unfinished CLASS_SMALL_ICON region mirror,
+then on this task's necessary silent-handler inventory reduction. Both logs
+are retained. The pin is tightened 230 to 229 in the same change: complete
+HEAD/current inventory comparison removes only SetClipStatus, adds nothing,
+and reproduces the previous digest exactly. The classifier is unchanged.
+
+These are shared-working-tree tests, not isolated-commit tests. Another worker
+rebuilt the artifacts between invocations: the first linear run used canonical
+`ad68c4d7222709c265e474e87f4331199ba14a60d75c5e2acb12f8c02c6a3cfa`,
+and the shared/API runs used
+`c3681452eff0f96bd64f122874a010ce0d848dbb03a400f4cbf8f2a8f087b415`.
+Per-invocation hashes, compiler facts, receipts, and relevant diffs are retained
+in the run. Unrelated D3D9 TEMP-capability WIP remains in the working tree and
+is excluded from this task's source patch. No source/module/media copies,
+Wine, game/browser route, worker, or Boat box were created for this task.
