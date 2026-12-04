@@ -29,6 +29,9 @@ const {bootRenderHarness} = require('./render-helper');
   const get=()=>{assert.strictEqual(e.GetViewport(d,result),0);return Array.from({length:6},(_,i)=>read(result+i*4));};
   const full=[0,0,320,240,0,0x3f800000], a=[4,6,100,80,0x3e800000,0x3f400000];
   const b=[10,20,200,180,0,0x3f800000];
+  // Use an unmapped guest address, not the authority-backed shared-heap range:
+  // shared-heap pointers cannot be translated to process-local linear memory.
+  const invalidPointers=[0,0xfffffff8,0x90000000];
   assert.deepStrictEqual(get(),full);
   assert.strictEqual(e.BeginStateBlock(d),0);
   write(input,a);assert.strictEqual(e.SetViewport(d,input),0);
@@ -38,7 +41,7 @@ const {bootRenderHarness} = require('./render-helper');
     [0,0,2,2,0x7fc00000,0x3f800000],[0,0,2,2,0x3f800000,0]]) {
     write(input,values);assert.strictEqual(e.SetViewport(d,input)>>>0,invalid);
   }
-  for (const p of [0,0xfffffff8,0x80000000]) {
+  for (const p of invalidPointers) {
     assert.strictEqual(e.SetViewport(d,p)>>>0,invalid);
     assert.strictEqual(e.GetViewport(d,p)>>>0,invalid);
   }
@@ -65,7 +68,7 @@ const {bootRenderHarness} = require('./render-helper');
   for(const values of [[-1,0,1,1],[0,-1,1,1],[5,0,4,1],[0,5,1,4],[0,0,321,240],[0,0,320,241]]){
     write(input,values);assert.strictEqual(e.SetScissorRect(d,input)>>>0,invalid);
   }
-  for(const p of [0,0xfffffff8,0x80000000]){
+  for(const p of invalidPointers){
     assert.strictEqual(e.SetScissorRect(d,p)>>>0,invalid);
     assert.strictEqual(e.GetScissorRect(d,p)>>>0,invalid);
   }
