@@ -91,3 +91,45 @@ not safely be restored. Recorded on the board; no tracked foreign source was
 overwritten. The invalid intermediate own patch was replaced by the verified
 in-memory patch generator. No source/module/media snapshots were retained.
 No worker or Boat box was created; box ID/state/expiry/stop receipt are null.
+
+## Completion, 2026-12-04 (released1400 successor)
+
+Run `20261204-refill-1751-mci-wave-range-complete` revalidated the existing range
+repair; no range behavior or earlier position assertion was changed. The fixture
+keeps its original headless guest-clock route. `--web-audio` additionally supplies
+a hardware-free context whose clock follows the fixture clock and records actual
+AudioBufferSource.start arguments. Literal offset/duration pairs are
+125/125, 250/125, 312/63 and 400/100 ms; literal start/count pairs in the 8000 Hz
+WAV are 1000/1000, 2000/1000, 2496/504 and 3200/800 frames. All sources retain
+the full 4000-frame decoded buffer, and empty EOF creates no source. `--compat`
+selects the compatibility artifact. Each of four routes passed 53 public calls
+and 39 queries, including the original guards, ABI and resource cleanup.
+
+An in-memory projection of Git HEAD plus only the three range spans also passed
+both focused routes and original MIDI/WAV controls. It explicitly excludes the
+released1335 stopped-seek fallback, paused-seek arm, alias lookup and foreign
+MIDI/DS3D/lifecycle work. The necessary callback review for publication anchors
+that projected host hash to the tracked HEAD host hash. The shared working file
+and its existing mixed-tree callback review stay byte-identical; that review
+therefore remains a local diff after publication, reflecting foreign pending
+changes rather than the published isolated host. Other untracked review-chain
+prerequisites remain outside this task. This proves host-hunk isolation, not a
+fresh full clean-checkout build of all other pending work.
+
+Mandatory locked build passed, followed by canonical/compat focused checks and
+unchanged stop/seek/play, alias-reopen, MIDI/WAV and callback-scheduling controls.
+An extra untracked shared-length fixture passed its linear125 output then failed
+with ESHAREDHEAP_LINEAR_ACCESS on shared output; cleanup passed. Its guest-string
+bridge is outside these host range spans; the failure was retained without retry
+or oracle changes. No all-audio or shared-output pass is claimed.
+
+The initial build scope was terminated by the disk guard while waiting for the
+build lock (sample5992648704 below6000000000); it is not a build pass. After free
+space recovered, a fresh locked build passed. The first new Web Audio fixture
+attempt froze currentTime and consequently returned125 instead of249; cleanup
+passed. Correcting only the fake clock preserved all expected range and sample
+values. An initial isolation helper encountered an unrelated tracked host-imports
+review-chain prerequisite; host-only review validation then verified the exact
+tracked host anchor. These failures and the successful scopes are retained.
+No historical rejected cleanup action was attempted. No worker, game media,
+source/module copy or Boat box was created; box ID/state/expiry/stop receipt null.

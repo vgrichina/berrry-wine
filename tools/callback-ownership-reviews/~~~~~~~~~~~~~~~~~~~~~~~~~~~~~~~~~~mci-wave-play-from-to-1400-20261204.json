@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "69050d2ec2c03013789f9074211feaaf01ebda41ff4c8415b7dfa850f6e85366",
+      "sha256": "5803d27b25e8de9bce5b187a9308f66b53a574faf53e898eaa18096250a21357",
+      "reason": "Waveform command-string PLAY FROM/TO ranges: synchronous option parsing, endpoint clock and existing AudioBufferSource duration. Existing onended identity guard and stop/disconnect retirement preserved. No new callback, retained async owner or guest reentry. Only range spans; foreign MIDI/DS3D/paused seek/alias and stopped-seek fallback excluded. Literal public 53-call/39-query and source sample-boundary tests; run 20261204-refill-1751-mci-wave-range-complete. General ownership remains pending."
+    }
+  ]
+}
