@@ -6473,10 +6473,18 @@
   (func $get_string_type_core (param $src_guest i32) (param $count_in i32)
                               (param $out_guest i32) (param $wide i32) (result i32)
     (local $i i32) (local $out i32) (local $src i32) (local $count i32) (local $flags i32)
+    (local $shared_out i32) (local $ch i32) (local $shared_src i32)
     (if (i32.eqz (local.get $src_guest)) (then (return (i32.const 0))))
     (if (i32.eqz (local.get $out_guest)) (then (return (i32.const 0))))
-    (local.set $src (call $g2w (local.get $src_guest)))
-    (local.set $out (call $g2w (local.get $out_guest)))
+    ;; Explicit-count shared input is read through the heap authority.
+    (local.set $shared_src (i32.and
+      (call $shared_heap_address (local.get $src_guest))
+      (i32.ne (local.get $count_in) (i32.const -1))))
+    (if (i32.eqz (local.get $shared_src))
+      (then (local.set $src (call $g2w (local.get $src_guest)))))
+    (local.set $shared_out (call $shared_heap_address (local.get $out_guest)))
+    (if (i32.eqz (local.get $shared_out))
+      (then (local.set $out (call $g2w (local.get $out_guest)))))
     (local.set $count (local.get $count_in))
     (if (i32.eq (local.get $count) (i32.const -1))
       (then (local.set $count (i32.add
@@ -6489,15 +6497,35 @@
         (then
           (local.set $flags
             (call $ctype1_unicode_flags
-              (i32.load16_u
-                (i32.add (local.get $src) (i32.shl (local.get $i) (i32.const 1)))))))
+              (local.tee $ch (if (result i32) (local.get $shared_src)
+                (then (call $gl16
+                  (i32.add (local.get $src_guest) (i32.shl (local.get $i) (i32.const 1)))))
+                (else (i32.load16_u
+                  (i32.add (local.get $src) (i32.shl (local.get $i) (i32.const 1))))))))))
         (else
           (local.set $flags
             (call $ctype1_ascii_flags
-              (i32.load8_u (i32.add (local.get $src) (local.get $i)))))))
-      (i32.store16
-        (i32.add (local.get $out) (i32.mul (local.get $i) (i32.const 2)))
-        (local.get $flags))
+              (local.tee $ch (if (result i32) (local.get $shared_src)
+                (then (call $gl8 (i32.add (local.get $src_guest) (local.get $i))))
+                (else (i32.load8_u (i32.add (local.get $src) (local.get $i))))))))))
+      ;; CT_CTYPE1 includes C1_XDIGIT for ASCII 0..9, A..F and a..f.
+      ;; Keep the historical IsChar* helpers and non-ASCII model unchanged.
+      (if (i32.or
+            (i32.and (i32.ge_u (local.get $ch) (i32.const 48))
+                     (i32.le_u (local.get $ch) (i32.const 57)))
+            (i32.or
+              (i32.and (i32.ge_u (local.get $ch) (i32.const 65))
+                       (i32.le_u (local.get $ch) (i32.const 70)))
+              (i32.and (i32.ge_u (local.get $ch) (i32.const 97))
+                       (i32.le_u (local.get $ch) (i32.const 102)))))
+        (then (local.set $flags (i32.or (local.get $flags) (i32.const 0x80)))))
+      (if (local.get $shared_out)
+        (then (call $gs16
+          (i32.add (local.get $out_guest) (i32.mul (local.get $i) (i32.const 2)))
+          (local.get $flags)))
+        (else (i32.store16
+          (i32.add (local.get $out) (i32.mul (local.get $i) (i32.const 2)))
+          (local.get $flags))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $next)))
     (i32.const 1)
