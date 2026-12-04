@@ -985,6 +985,11 @@
       (i32.store offset=100 (local.get $wa) (i32.const 2048))
       (i32.store offset=104 (local.get $wa) (i32.const 2048))
       (f32.store offset=112 (local.get $wa) (f32.const 1.0e10)) ;; MaxVertexW
+      ;; Software public COM pixel proof covers only DISABLE, SELECTARG1,
+      ;; SELECTARG2 and MODULATE (D3DTEXOPCAPS 1|2|4|8). Other executors
+      ;; retain their existing answer until independently covered.
+      (if (call $d3d9_caps_software (local.get $profile)) (then
+        (i32.store offset=144 (local.get $wa) (i32.const 0x0f)))) ;; TextureOpCaps
       ;; MaxTextureBlendStages: the six stages ValidateDevice and the fixed
       ;; cascade ($d3d_fixed_compile_cascade_table, count <= 6) implement. It
       ;; was left 0, which no real device reports: Pirates! (2004) requires
