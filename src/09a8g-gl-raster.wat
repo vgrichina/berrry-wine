@@ -2130,7 +2130,10 @@
             (if (i32.eqz (local.get $rt)) (then (return)))
             (if (i32.ne (local.get $rt) (global.get $gl_sw_rt))
               (then (local.set $zv (global.get $gl_sw_sc_zview))))))
-        (if (i32.and (local.get $mask) (i32.const 0x100))
+        ;; Buffer write masks apply to clears as well as fragment writes.
+        (if (i32.and
+          (i32.ne (i32.and (local.get $mask) (i32.const 0x100)) (i32.const 0))
+          (i32.ne (i32.load offset=24 (local.get $s)) (i32.const 0)))
           (then (call $gl_sw_fill_depth (local.get $zv))))
         (if (i32.and (local.get $mask) (i32.const 0x400))
           (then (call $gl_stencil_clear (local.get $rt)))))))
