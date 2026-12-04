@@ -2845,7 +2845,22 @@
         (local.set $bits (load.field.memarg GdiPalette storage (local.get $p)))
         (local.set $flags (load.field.memarg GdiPalette flags (local.get $p)))))
     (if (i32.eq (local.get $type) (i32.const 4))
-      (then (local.set $font_face_guest (load.field.memarg GdiFont face (local.get $p)))))
+      (then
+        ;; Internal type 4 is public OBJ_FONT (6). Keep the font and owned
+        ;; face alive while any live DC selects it, just as for pens/brushes.
+        (local.set $dc_index (i32.const 0))
+        (local.set $dc_limit (call $gdi_table_mark_limit
+          (i32.const 2) (global.get $GDI_DC_STATE_COUNT)))
+        (block $font_unselected (loop $scan_font_dcs
+          (br_if $font_unselected (i32.ge_u (local.get $dc_index) (local.get $dc_limit)))
+          (local.set $dc (i32.add (global.get $GDI_DC_STATE_TABLE)
+            (i32.mul (local.get $dc_index) (global.get $GDI_DC_STATE_STRIDE))))
+          (if (i32.and (i32.ne (i32.load (local.get $dc)) (i32.const 0))
+                (i32.eq (load.field.memarg GdiDcState font (local.get $dc)) (local.get $handle)))
+            (then (return (i32.const 0))))
+          (local.set $dc_index (i32.add (local.get $dc_index) (i32.const 1)))
+          (br $scan_font_dcs)))
+        (local.set $font_face_guest (load.field.memarg GdiFont face (local.get $p)))))
     (if (i32.or (i32.eq (local.get $type) (i32.const 6))
           (i32.eq (local.get $type) (i32.const 7)))
       (then
