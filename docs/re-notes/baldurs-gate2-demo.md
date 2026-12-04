@@ -254,3 +254,12 @@ completed manually as a dwarf fighter. Controller107744/Chrome107756 exited
 normally at02:08:22Z. The pointer mismatch is a harness side effect, not a
 remaining demonstrated game-input defect. Gameplay qualification is complete;
 audio and logical FPS remain separate follow-ups.
+
+## Current-main Cell02 release (2026-12-04)
+
+[Minsc cell-release continuation](bg2-minsc-current-gameplay-20261204.md) recovers
+the documented original opening on current module1ed327e8, then uses ordinary
+dialogue to open Cell02 and reach Minsc's free-state conversation. Viewed frames,
+the guest-produced two-member baseline save and final guest-thread state are
+retained. External SIGTERM ended the run before recruitment; no new membership,
+combat, raw Cell02 flag or emulator defect is claimed.
