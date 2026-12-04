@@ -1990,14 +1990,14 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   (func $handle_DescribePixelFormat (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (if (i32.or
-          (i32.eqz (call $gdi_dc_state_entry (local.get $arg0) (i32.const 0)))
-          (i32.ne (local.get $arg1) (i32.const 1)))
+    (local $span i32) (local $copy i32) (if (i32.or (i32.eqz (call $gdi_dc_state_entry (local.get $arg0) (i32.const 0))) (i32.ne (local.get $arg1) (i32.const 1)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
       (else
-        (if (local.get $arg3)
-          (then (drop (call $gdi_pixel_format_write
-            (call $g2w (local.get $arg3)) (local.get $arg2)))))
+        (local.set $copy (select (i32.const 40) (local.get $arg2) (i32.gt_u (local.get $arg2) (i32.const 40))))
+        (if (i32.and (i32.ne (local.get $arg3) (i32.const 0)) (i32.ne (local.get $copy) (i32.const 0))) (then
+          (local.set $span (call $guest_span_in (local.get $arg3) (local.get $copy)))
+          (drop (call $gdi_pixel_format_write (local.get $span) (local.get $copy)))
+          (call $guest_span_writeback (local.get $arg3) (local.get $span) (local.get $copy))))
         (i32.store offset=0 (global.get $reg_base) (i32.const 1))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
 
