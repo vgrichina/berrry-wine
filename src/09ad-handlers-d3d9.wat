@@ -1335,8 +1335,15 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086c))
     (local.set $state (call $d3d9_program_state (local.get $arg0)))
     (if (i32.and (i32.ne (local.get $state) (i32.const 0)) (i32.ne (local.get $arg1) (i32.const 0))) (then
-      (memory.copy (call $g2w (local.get $arg1))
-        (call $g2w (i32.add (local.get $state) (i32.const 20632))) (i32.const 16))
+      ;; The caller may allocate D3DDEVICE_CREATION_PARAMETERS in HEAP_SHARED.
+      (call $gs32 (local.get $arg1)
+        (call $gl32 (i32.add (local.get $state) (i32.const 20632))))
+      (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
+        (call $gl32 (i32.add (local.get $state) (i32.const 20636))))
+      (call $gs32 (i32.add (local.get $arg1) (i32.const 8))
+        (call $gl32 (i32.add (local.get $state) (i32.const 20640))))
+      (call $gs32 (i32.add (local.get $arg1) (i32.const 12))
+        (call $gl32 (i32.add (local.get $state) (i32.const 20644))))
       (i32.store offset=0 (global.get $reg_base) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
