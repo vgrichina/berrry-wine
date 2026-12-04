@@ -65,3 +65,28 @@ test('native sample validation requires the planned global endpoint receipt',()=
  a.equal(b.validateReplay(row,expected),row);
  for(const mutate of [x=>delete x.globalBoundaries,x=>x.globalBoundaries.boundaries.pop(),x=>x.globalBoundaries.sourceSha256='b'.repeat(64),x=>x.globalBoundaries.boundaries[1].instances[0][0]++,x=>x.globalBoundaries.globalsPerInstance--]){const changed=structuredClone(row);mutate(changed);a.throws(()=>b.validateReplay(changed,expected),/global/);}
 });
+test('raw endpoint selector binds recording paths and rejects calibration-only or ambiguous logs',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wine-global-selection-'));
+ try {
+  const module=path.join(dir,'module.wasm'),evidence=path.join(dir,'capture.json');fs.writeFileSync(module,wasm);
+  const boundaries=[10,20].map(batch=>({batch,rows:[{instance:0,globals:[{name:'__wrg0',words:[3]},{name:'__wrg1',words:[4,0]}]}]}));
+  const raw=boundaries.map(x=>JSON.stringify(x)).join('\n')+'\n';
+  const save=name=>{const file=path.join(dir,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,raw);return {path:name,sha256:hash(file)};};
+  const loaded={directory:dir,recipe:{replay:{path:'route/window.warp'},work:{startBatch:10,endBatch:20}},artifacts:{wasm:module,evidence}};
+  const run=logs=>{fs.writeFileSync(evidence,JSON.stringify({logs,replayWindow:{counts:{insts:1}}}));return b.globalProof(loaded);};
+  const canonical=save('route/window.warp.globals.jsonl'),calibration=save('route/calibration/window.warp.globals.jsonl');
+  const expected=run([canonical]);a.deepEqual(run([calibration,canonical]),expected);
+  a.throws(()=>run([calibration]),/unique pinned/);
+  a.throws(()=>run([canonical,canonical]),/unique pinned/);
+  const numbered=save('route/log-11-boundary-globals.jsonl');a.deepEqual(run([numbered]),expected);
+  a.throws(()=>run([canonical,numbered]),/unique pinned/);
+  a.throws(()=>run([save('other/window.warp.globals.jsonl')]),/unique pinned/);
+  a.throws(()=>run([save('route/foreign.warp.globals.jsonl')]),/unique pinned/);
+  loaded.recipe.replay.path='representative.warp';
+  const relocated=save('capture-logs/representative.warp.globals.jsonl');a.deepEqual(run([relocated]),expected);
+  a.throws(()=>run([save('capture-logs/window.warp.globals.jsonl')]),/unique pinned/);
+  const bad={...relocated,sha256:'0'.repeat(64)};a.throws(()=>run([bad]),/identity/);
+  const changed=structuredClone(boundaries);changed[1].rows[0].globals[1].name='foreign';
+  fs.writeFileSync(path.join(dir,relocated.path),changed.map(x=>JSON.stringify(x)).join('\n'));relocated.sha256=hash(path.join(dir,relocated.path));a.throws(()=>run([relocated]),/words/);
+ } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});

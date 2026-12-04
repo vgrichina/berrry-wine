@@ -300,7 +300,19 @@ function globalProof(loaded) {
   const S=require('./wasm-replay/wasm-sigs.js'),L=require('./wasm-replay/log-format.js');
   const r=loaded.recipe,base=loaded.captureDirectory||loaded.directory;
   check(!loaded.qualification,'all-global endpoints require original module');
-  const e=json(loaded.artifacts.evidence),matches=e.logs.filter(x=>/(?:^|\/)(?:boundary-globals|window\.warp\.globals)\.jsonl$/.test(x.path));
+  const e=json(loaded.artifacts.evidence);
+  // Bind the raw observer to this recording's directory and basename. Capture
+  // producers may retain it beside the WARP or in the root capture-logs folder;
+  // numbered boundary logs are another producer format. Calibration subtrees
+  // must never compete with (or replace) the actual recording's endpoints.
+  const replay=r.replay?.path || 'window.warp',directory=path.dirname(replay);
+  const matches=e.logs.filter(x=>{
+    const parent=path.dirname(x.path),name=path.basename(x.path);
+    const adjacent=parent===directory;
+    const captureLogs=directory==='.' && parent==='capture-logs';
+    return (adjacent || captureLogs) &&
+      (name===path.basename(replay)+'.globals.jsonl' || /^(?:log-[0-9]+-)?boundary-globals\.jsonl$/.test(name));
+  });
   check(matches.length===1,'unique pinned raw global endpoints required');
   const entry=matches[0],file=fs.realpathSync(path.resolve(base,entry.path));
   check(file.startsWith(fs.realpathSync(base)+path.sep) && sha(fs.readFileSync(file))===entry.sha256,'raw global endpoint identity mismatch');
