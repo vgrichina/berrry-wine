@@ -69,12 +69,19 @@ function findTool(envVar, candidates, hint) {
   process.exit(1);
 }
 
-// Function indices count imports first, then definitions in source order --
-// the same walk tools/func-index.js does, so the names cannot drift apart.
+// func-index metadata describes a source/build, not an arbitrary wasm file.
+// Only the default module may implicitly use this checkout's name table.
+// An alternate module without explicit source remains numerically addressable,
+// but must never acquire names (including call-target labels) from this build.
 // `--wat=` points the name table at some other module's source, so this works
 // on anything we compile and not just the shipped build -- e.g. a toyvm module
 // with a JIT region in it (tools/toyvm/region-jit.js --emit=).
-function nameTable(watPath) {
+// Explicit WAT is caller-supplied metadata; this does not verify its provenance.
+function nameTable(watPath, wasmPath = DEFAULT_WASM) {
+  if (!watPath && path.resolve(wasmPath) !== DEFAULT_WASM) {
+    return { byIndex: new Map(), byName: new Map(), importCount: null };
+  }
+  watPath = watPath ? path.resolve(watPath) : COMBINED;
   if (!fs.existsSync(watPath)) {
     console.error(watPath === COMBINED
       ? `${COMBINED} is missing; run bash tools/build.sh first.`
@@ -253,8 +260,13 @@ function main() {
       '/usr/local/bin/sm', '/opt/homebrew/bin/sm',
     ], 'Install it with:  npx jsvu@latest --engines=spidermonkey');
 
-  const watPath = path.resolve(arg('wat', COMBINED));
-  const names = nameTable(watPath);
+  const watArg = arg('wat', null);
+  const watPath = watArg === null ? null : path.resolve(watArg);
+  const names = nameTable(watPath, wasmPath);
+  if (!watPath && wasmPath !== DEFAULT_WASM && arg('func', null) !== null &&
+      arg('index', null) === null && top === null) {
+    throw Error('an alternate --wasm requires explicit --wat for --func naming; use --index=N for unnamed disassembly');
+  }
   const bin = keep ? path.resolve(keep) : path.join(os.tmpdir(), `wasm-native-${process.pid}.bin`);
 
   try {
@@ -286,7 +298,7 @@ function main() {
     if (index === null) {
       const key = wanted.startsWith('$') ? wanted : `$${wanted}`;
       if (!names.byName.has(key)) {
-        console.error(`${key} is not a function in ${path.relative(ROOT, watPath)}`);
+        console.error(`${key} is not a function in ${path.relative(ROOT, watPath || COMBINED)}`);
         process.exit(1);
       }
       index = names.byName.get(key);

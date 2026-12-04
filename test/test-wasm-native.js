@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { parseV8Jitdump, disassemble } = require('../tools/wasm-native');
+const { parseV8Jitdump, disassemble, nameTable, COMBINED, DEFAULT_WASM } = require('../tools/wasm-native');
 function dump(rows) {
   const header = Buffer.alloc(40); header.writeUInt32LE(0x4a695444); header.writeUInt32LE(40, 8);
   return Buffer.concat([header, ...rows.map(([name, code]) => {
@@ -36,6 +36,7 @@ try {
   const stub = path.join(dir, 'shell');
   fs.writeFileSync(stub, `#!${process.execPath}
 const fs = require('node:fs');
+if (process.env.ENGINE_MARKER) fs.writeFileSync(process.env.ENGINE_MARKER, 'called');
 if (process.env.FAIL_CHILD) { console.error('authored child failure'); process.exit(7); }
 if (process.env.SIGNAL_CHILD) process.kill(process.pid, 'SIGTERM');
 if (process.argv.includes('--perf-prof')) {
@@ -52,9 +53,10 @@ if (process.argv.includes('--perf-prof')) {
 if (process.env.FAIL_OBJDUMP) process.exit(9);
 console.log(process.env.DISASM);
 `, { mode: 0o755 });
-  function run(label, args, env, success) {
-    const r = spawnSync(process.execPath, [path.resolve(__dirname, '../tools/wasm-native.js'),
-      '--wasm=' + path.join(dir, 'tiny.wasm'), '--wat=' + path.join(dir, 'tiny.wat'), '--index=0', ...args], {
+  function run(label, args, env, success, defaults = true, tool = 'wasm-native.js') {
+    const r = spawnSync(process.execPath, [path.resolve(__dirname, '../tools/' + tool),
+      '--wasm=' + path.join(dir, 'tiny.wasm'),
+      ...(defaults ? ['--wat=' + path.join(dir, 'tiny.wat'), '--index=0'] : []), ...args], {
       encoding: 'utf8', timeout: 5000,
       env: { ...process.env, TMPDIR: dir, SM: stub, D8: stub, OBJDUMP: objdump,
         SEGMENTS: '[[0,0,2]]', DUMP: dump([['JS:tiny-0-turbofan', a]]).toString('base64'),
@@ -64,6 +66,7 @@ console.log(process.env.DISASM);
     console.log(JSON.stringify({ label, expectedSuccess: success, status: r.status, passed,
       stdout: r.stdout, stderr: r.stderr }));
     if (!passed) failures.push(label);
+    return r;
   }
   run('SM valid', [], {}, true);
   run('SM baseline valid', ['--tier=baseline'], {}, true);
@@ -90,6 +93,50 @@ console.log(process.env.DISASM);
   run('SM zero extent', [], { SEGMENTS: '[[0,0,0]]' }, false);
   run('SM duplicate indices', [], { SEGMENTS: '[[0,0,1],[0,1,2]]' }, false);
   run('SM malformed JSON', [], { SEGMENTS: '{' }, false);
+
+  // Authored alternate module: a function import shifts $tiny from #0 to #1.
+  // Never borrow names from the checkout, even when the numeric index exists.
+  fs.writeFileSync(path.join(dir, 'tiny.wasm'), Buffer.from(
+    '0061736d01000000010401600000020c0104686f737403706164000003030200000a070202000b02000b', 'hex'));
+  fs.writeFileSync(path.join(dir, 'tiny.wat'),
+    '(module\n (import "host" "pad" (func $pad))\n (func $tiny)\n (func $other)\n)\n');
+  assert.equal(nameTable(path.join(dir, 'tiny.wat')).byName.get('$tiny'), 1);
+  assert.equal(nameTable(undefined, path.join(dir, 'tiny.wasm')).byIndex.size, 0);
+  // Keep the existing default-build API and explicit-WAT API compatible.
+  if (fs.existsSync(COMBINED)) {
+    assert.deepEqual(nameTable(), nameTable(COMBINED, DEFAULT_WASM));
+  }
+  for (const engine of ['sm', 'v8']) {
+    const env = { SEGMENTS: '[[1,0,1],[2,1,2]]',
+      DUMP: dump([['JS:tiny-1-turbofan', Buffer.from([0x90])],
+        ['JS:other-2-turbofan', Buffer.from([0xc3])]]).toString('base64'),
+      DISASM: '   0:\t90\tcall 0x1\n   1:\tc3\tret' };
+    const args = ['--engine=' + engine];
+    const numeric = run(engine + ' alternate implicit numeric', [...args, '--index=1'], env, true, false);
+    assert.match(numeric.stdout, /#1 \(unnamed\)/);
+    assert.match(numeric.stdout, /; #2/);
+    assert.doesNotMatch(numeric.stdout, /\$[a-z_]/i);
+    const top = run(engine + ' alternate implicit top', [...args, '--top=2'], env, true, false);
+    assert.match(top.stdout, /\(unnamed\)/);
+    assert.doesNotMatch(top.stdout, /\$[a-z_]/i);
+    const marker = path.join(dir, 'engine-marker-' + engine);
+    const refused = run(engine + ' alternate implicit name rejects',
+      [...args, '--func=$host_log_i32'], { ...env, ENGINE_MARKER: marker }, false, false);
+    assert.match(refused.stderr, /requires explicit --wat/);
+    assert.equal(fs.existsSync(marker), false, 'reject before calling an engine');
+    const explicit = run(engine + ' alternate explicit WAT name',
+      [...args, '--wat=' + path.join(dir, 'tiny.wat'), '--func=$tiny'], env, true, false);
+    assert.match(explicit.stdout, /#1 \$tiny/);
+    assert.match(explicit.stdout, /; \$other/);
+    const indexed = run(engine + ' alternate explicit WAT index',
+      [...args, '--wat=' + path.join(dir, 'tiny.wat'), '--index=1'], env, true, false);
+    assert.match(indexed.stdout, /#1 \$tiny/);
+  }
+  const census = run('census alternate implicit name rejects', ['--funcs=$tiny'], {}, false, false, 'indirect-census.js');
+  assert.match(census.stderr, /requires explicit --wat/);
+  const explicitCensus = run('census alternate explicit WAT',
+    ['--wat=' + path.join(dir, 'tiny.wat'), '--funcs=$tiny'], { SEGMENTS: '[[1,0,2]]' }, true, false, 'indirect-census.js');
+  assert.match(explicitCensus.stdout, /\$tiny/);
   // Verify the accepted output format against the installed GNU tool, using
   // two authored machine instructions rather than an engine compilation.
   if (process.arch === 'x64' && fs.existsSync('/usr/bin/objdump')) {

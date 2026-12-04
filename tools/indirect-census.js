@@ -60,7 +60,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { findTool, nameTable, extract, disassemble, DEFAULT_WASM, COMBINED } =
+const { findTool, nameTable, extract, disassemble, DEFAULT_WASM } =
   require('./wasm-native');
 
 function arg(name, fallback) {
@@ -148,7 +148,11 @@ function censusOne(instrs) {
 
 function main() {
   const wasmPath = path.resolve(arg('wasm', DEFAULT_WASM));
-  const watPath = path.resolve(arg('wat', COMBINED));
+  const watArg = arg('wat', null);
+  const watPath = watArg === null ? null : path.resolve(watArg);
+  if (!watPath && wasmPath !== DEFAULT_WASM) {
+    throw Error('an alternate --wasm requires explicit --wat for function naming');
+  }
   const tier = arg('tier', 'ion');
   const preset = arg('preset', null);
   const explicit = arg('funcs', null);
@@ -168,7 +172,7 @@ function main() {
     '/opt/homebrew/opt/binutils/bin/objdump', '/usr/bin/objdump',
   ], 'Install it with:  brew install binutils');
 
-  const names = nameTable(watPath);
+  const names = nameTable(watPath, wasmPath);
   const bin = path.join(os.tmpdir(), `indirect-census-${process.pid}.bin`);
   const rows = [];
   try {
