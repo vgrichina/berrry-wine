@@ -4,7 +4,91 @@ const assert = require('assert');
 const { HttpRangeProvider, HttpByteRangeProvider, ChunkCache } = require('../lib/byte-provider');
 const body = Uint8Array.from({ length: 1000 }, (_, i) => i & 255);
 const response = (status, bytes) => ({ status, arrayBuffer: async () => bytes.buffer });
+async function entityControls() {
+  const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
+  const options = { chunkSize: 4, maxChunks: 4, readAhead: 0, prefetch: 0 };
+  function fixture() {
+    let reply = {};
+    const calls = [];
+    const provider = new HttpByteRangeProvider('tiny-archive', 12, { fetch: async (url, init) => {
+      const [, a, b] = /^bytes=(\d+)-(\d+)$/.exec(new Headers(init.headers).get('Range'));
+      const spec = { ...reply }, start = Number(a), end = Number(b);
+      const bytes = new Uint8Array(spec.short ? 1 : spec.status === 200 ? 12 : end - start + 1).fill(spec.byte || 65);
+      calls.push({ start, end, spec });
+      if (spec.started) spec.started.resolve();
+      return { status: spec.status || 206,
+        headers: new Headers({ 'Content-Range': `bytes ${start}-${end}/12`,
+          ...(spec.etag === undefined ? {} : { ETag: spec.etag }) }),
+        arrayBuffer: async () => { if (spec.gate) await spec.gate.promise; return bytes.buffer; } };
+    }});
+    return { provider, cache: new ChunkCache(provider, options), calls, set: value => { reply = value; } };
+  }
+  // The actual cache formerly returned AAAABBBB from two valid same-size 206s.
+  for (const changed of [false, true]) {
+    const f = fixture(); f.set({ etag: '"a"' });
+    await f.cache.fill(0, 4);
+    f.set({ etag: changed ? '"b"' : '"a"', byte: changed ? 66 : 65 });
+    if (changed) {
+      await assert.rejects(f.cache.readRange(0, 8), /entity changed/);
+      assert.strictEqual(f.cache._chunks.has(1), false, 'changed bytes never enter cache');
+      assert.strictEqual(f.cache.tryRead(0, 8), null);
+      assert.deepStrictEqual([...f.cache.tryRead(0, 4)], [65,65,65,65]);
+      f.set({ etag: '"a"' });
+      assert.deepStrictEqual([...await f.cache.readRange(0, 8)], Array(8).fill(65), 'original entity remains retryable');
+    } else assert.deepStrictEqual([...await f.cache.readRange(0, 8)], Array(8).fill(65));
+    f.cache.close();
+  }
+  // Untrustworthy/absent validators retain compatibility, not a detection claim.
+  for (const tags of [[undefined, undefined], ['W/"a"', 'W/"b"'], ['a', 'b'], ['"a", "b"', '"c", "d"'], ['"a"', undefined]]) {
+    const f = fixture(); f.set({ etag: tags[0] }); await f.cache.fill(0, 4);
+    f.set({ etag: tags[1], byte: 66 });
+    assert.deepStrictEqual([...await f.cache.readRange(0, 8)], [65,65,65,65,66,66,66,66]);
+    f.cache.close();
+  }
+  // A later first strong validator pins identity even after an unvalidated read.
+  const later = fixture(); await later.cache.fill(0, 4);
+  later.set({ etag: '"a"' }); await later.cache.fill(4, 4);
+  later.set({ etag: '"b"' }); await assert.rejects(later.cache.fill(8, 4), /entity changed/);
+  later.cache.close();
+  const invalid = fixture(); invalid.set({ etag: '"bad"', short: true });
+  await assert.rejects(invalid.provider.readRange(0, 4), /expected/);
+  invalid.set({ etag: '"good"' }); await invalid.provider.readRange(0, 4);
+  invalid.set({ etag: '"bad"' }); await assert.rejects(invalid.provider.readRange(4, 4), /entity changed/);
+  invalid.cache.close();
+  // Concurrent initial reads share the probe; the second response still checks.
+  const initial = fixture(), probeGate = deferred();
+  initial.set({ etag: '"a"', gate: probeGate });
+  const first = initial.cache.readRange(0, 4), second = initial.cache.readRange(4, 4);
+  assert.strictEqual(initial.calls.length, 1);
+  initial.set({ etag: '"b"', byte: 66 });
+  const refused = assert.rejects(second, /entity changed/);
+  probeGate.resolve(); await first; await refused; initial.cache.close();
+  // Once range-ready, two bodies may finish in either order. Include a 200
+  // fallback racing a partial read; it must not replace the source on mismatch.
+  for (const status of [206, 200]) for (const changed of [false, true]) for (const reverse of [false, true]) {
+    const f = fixture(); f.set({ etag: '"a"' }); await f.cache.fill(0, 4);
+    const gateA = deferred(), gateB = deferred(), startedA = deferred(), startedB = deferred();
+    f.set({ etag: '"a"', gate: gateA, started: startedA });
+    const a = f.cache.readRange(4, 4); await startedA.promise;
+    f.set({ etag: changed ? '"b"' : '"a"', byte: changed ? 66 : 65, status, gate: gateB, started: startedB });
+    const b = f.cache.readRange(8, 4);
+    const checkedB = changed ? assert.rejects(b, /entity changed/) : b;
+    await startedB.promise;
+    if (reverse) { gateB.resolve(); await checkedB; gateA.resolve(); await a; }
+    else { gateA.resolve(); await a; gateB.resolve(); await checkedB; }
+    assert.strictEqual(f.cache._chunks.has(2), !changed);
+    if (changed || status === 206) assert.strictEqual(f.provider._whole, null);
+    else assert.deepStrictEqual([...f.provider.readRangeSync(0, 12)], Array(12).fill(65));
+    if (!changed) assert.deepStrictEqual([...await f.cache.readRange(0, 12)], Array(12).fill(65));
+    f.cache.close();
+  }
+  const whole = fixture(); whole.set({ status: 200, etag: '"whole"' });
+  assert.deepStrictEqual([...await whole.cache.readRange(0, 12)], Array(12).fill(65));
+  assert.strictEqual(whole.calls.length, 1); whole.cache.close();
+  console.log('PASS HTTP entity consistency: stable/changed strong ETags, no-validator compatibility, invalid body, concurrent probe/bodies, 200 fallback');
+}
 (async () => {
+  await entityControls();
   const calls = [];
   const fetch = async (url, init = {}) => {
     assert(!init.method || init.method === 'GET');
