@@ -4,6 +4,11 @@ Current MDK2-STARTUP-CONTROL-20261202 follow-up: [2026-12-04 original tutorial
 target predicates, input contract and snapshot preflight](mdk2-target-contract-preflight-20261204.md).
 Static only; no new gameplay or performance qualification.
 
+The [bounded read-only tutorial reader](mdk2-readonly-tutorial-state-20261204.md)
+now resolves stage/tasks/holdstate and a named dummy's hitcount/dead through
+byte-pinned original Lua userdata/mate/class layouts. Scratch reader controls
+pass; original runtime and new target-hit/performance qualification remain open.
+
 **Status: registered (`mdk2_demo`); current native startup is blocked by GL
 symbol rejection (95 observed names remain unsupported after the 2026-11-02
 normal, texture-coordinate, vertex, raster-position, integer lighting and light/material query implementations, 9bafbc319, 9f56285e2 and
