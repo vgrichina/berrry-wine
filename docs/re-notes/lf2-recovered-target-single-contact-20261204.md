@@ -87,8 +87,8 @@ All three frame selectors `+0x70/+0x78/+0x7c` agree at each sample:
 
 | Sample | Attacker slot1 | Target slot2 |
 | --- | --- | --- |
-| 1131 | frame221/state15, (334,0,437) | frame183/state12, (276,−6,451) |
-| 1132 | frame221/state15, (334,0,437) | frame185/state UNKNOWN, (265,−5,451) |
+| 1131 | frame221/state11, (334,0,437) | frame183/state12, (276,−6,451) |
+| 1132 | frame221/state11, (334,0,437) | frame185/state UNKNOWN, (265,−5,451) |
 
 Coordinates are X/Y/depth. Target185's selected geometry is UNKNOWN. Attacker
 221 is not the required idle ready state. No potential attack/body overlap
