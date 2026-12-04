@@ -65,7 +65,7 @@ const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
   // 3x2 -> 5x4 at (1,1) leaves a one-pixel border in the 7x6 destination.
   // Deliberately spell out the noninteger horizontal repetitions: no JS
   // sampling model or internal raster export supplies the expected result.
-  {
+  if (!process.argv.includes('--clipped-color-only')) {
     const source = dib(32, false, 3, 2), dest = dib(32, false, 7, 6);
     const A = 0x00112233, B = 0x00445566, C = 0x00778899;
     const D = 0x009abcde, E = 0x002468ac, F = 0x00e1b357, U = 0x7b395173;
@@ -94,6 +94,46 @@ const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
     close(dest); close(source);
     console.log(JSON.stringify({ passed: true, control: 'valid-color-scaling', cases: 1, calls, destinationBytes: 168, sourceBytes: 24 }));
     if (process.argv.includes('--valid-color-only')) return;
+  }
+  // Clip away the requested rectangle's left two columns and top two rows.
+  // Sampling still uses offsets from (1,1) in the ORIGINAL 5x4 rectangle:
+  // x offsets 2,3,4 select source columns 1,1,2; y offsets 2,3 select row 1.
+  // A clip-relative restart would begin at A instead of E.
+  {
+    const source = dib(32, false, 3, 2), dest = dib(32, false, 7, 6);
+    const A = 0x00112233, B = 0x00445566, C = 0x00778899;
+    const D = 0x009abcde, E = 0x002468ac, F = 0x00e1b357, U = 0x7b395173;
+    const sourceWords = [A, B, C, D, E, F];
+    sourceWords.forEach((v, i) => w(source.bits + i * 4, v));
+    for (let i = 0; i < 42; i++) w(dest.bits + i * 4, U);
+    const expectedWords = [
+      U, U, U, U, U, U, U,
+      U, U, U, U, U, U, U,
+      U, U, U, U, U, U, U,
+      U, U, U, E, E, F, U,
+      U, U, U, E, E, F, U,
+      U, U, U, U, U, U, U,
+    ];
+    const encode = words => {
+      const bytes = Buffer.alloc(words.length * 4);
+      words.forEach((v, i) => bytes.writeUInt32LE(v, i * 4));
+      return bytes;
+    };
+    const readBytes = (d, n) => Buffer.from(Array.from({ length: n }, (_, i) => e.guest_read8(d.bits + i)));
+    assert(api('SetStretchBltMode', dest.dc, 3), 'COLORONCOLOR');
+    assert.equal(api('GetStretchBltMode', dest.dc), 3);
+    const clip = api('CreateRectRgn', 3, 3, 6, 5); assert(clip);
+    assert.equal(api('SelectClipRgn', dest.dc, clip), 2, 'SIMPLEREGION');
+    assert.equal(api('StretchBlt', dest.dc, 1, 1, 5, 4, source.dc, 0, 0, 3, 2, 0x00cc0020), 1);
+    assert.deepEqual(readBytes(dest, 168), encode(expectedWords), 'literal clipped mapping and all 36 outside pixels');
+    assert.deepEqual(readBytes(source, 24), encode(sourceWords), 'literal source bytes preserved');
+    assert(api('SelectClipRgn', dest.dc, 0));
+    assert.equal(api('DeleteObject', clip), 1);
+    close(dest); close(source);
+    console.log(JSON.stringify({ passed: true, control: 'clipped-color-scaling', cases: 1, calls,
+      destinationBytes: 168, sourceBytes: 24, writtenPixels: 6, preservedPixels: 36,
+      destinationWords: expectedWords, sourceWords }));
+    if (process.argv.includes('--clipped-color-only')) return;
   }
   const src = dib(24, true); fill(src, true);
   const a = dib(24, false);
