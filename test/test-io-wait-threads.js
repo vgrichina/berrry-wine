@@ -146,6 +146,10 @@ async function testCooperativeBackend() {
   };
   tm.threads.set(0xE1001, {
     instance: { exports: exportsMock },
+    // Already executing ReadFile: DLL_THREAD_ATTACH preceded this park.
+    // Otherwise the completion slice advances an empty attach notification
+    // instead of calling the ThreadProc's run stand-in.
+    _dllAttachNotified: true,
     state: 'active', tid: 2, suspendCount: 0,
     sleepUntil: 0, sleepCount: 0, waitPolls: 0,
   });
@@ -164,15 +168,20 @@ async function testCooperativeBackend() {
   tm.runSlice(1000, { quantumSteps: 1000 });
   assert.strictEqual(vfs.fills.length, 1, 'the fill must not be restarted');
   assert.strictEqual(clears, 0);
+  assert.strictEqual(runs, 0, 'an in-flight fill must keep the reader parked');
 
   // The fill lands on the event loop.
   vfs.finishFill();
   await new Promise(resolve => setImmediate(resolve));
 
   // Slice 3: the yield is cleared and the thread runs its slice.
-  tm.runSlice(1000, { quantumSteps: 1000 });
+  const resumed = tm.runSlice(1000, { quantumSteps: 1000 });
   assert.strictEqual(clears, 1, 'the slice after the fill must clear the yield');
   assert.strictEqual(runs, 1, 'the re-entered thread must get its steps');
+  assert.strictEqual(resumed.threadsRun, 1);
+  assert.strictEqual(tm.threads.get(0xE1001).state, 'active');
+  assert.strictEqual(tm.threads.get(0xE1001).ioFillDone, false,
+    'the resumed slice consumes the fill completion');
   assert.strictEqual(vfs.getPendingRead(3), null);
   assert.strictEqual(vfs.getPendingRead(2), peer, "a peer's request is left alone");
 
@@ -181,6 +190,7 @@ async function testCooperativeBackend() {
   yieldReason = 12;
   tm.runSlice(1000, { quantumSteps: 1000 });
   assert.strictEqual(clears, 2, 'no pending: retry immediately');
+  assert.strictEqual(runs, 2, 'a retired request retries without another fill');
   assert.strictEqual(vfs.fills.length, 1);
 
   console.log('  ok    cooperative backend parks across the async fill and re-enters');
