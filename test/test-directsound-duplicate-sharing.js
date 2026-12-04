@@ -165,7 +165,8 @@ function equal(actual, expected, name) {
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
 
 // One mono16 contract: duplicate first, edit through public Lock/Unlock, then
-// render both at different offsets. Fake WebAudio nodes supply plumbing only;
+// render both at different offsets and edit again while both are playing.
+// Fake WebAudio nodes supply plumbing only;
 // the host manager, router, processor and recording mixer execute unchanged.
 async function liveSamples(prebuilt) {
   const { WineVoiceProcessor } = require('../lib/audio-voice-worklet');
@@ -236,12 +237,13 @@ async function liveSamples(prebuilt) {
     [0x00010001,44100,88200,0x00100002,0].forEach((v,i)=>wr(fmt+4*i,v));
     [20,0,16,0,fmt].forEach((v,i)=>wr(desc+4*i,v));
     com(root,3,desc,out,0);const a=rd(out);
-    function edit(b,samples) {
-      com(b,11,0,16,out,out+4,out+8,out+12,0);
-      assert.deepEqual([rd(out+4),rd(out+8),rd(out+12)],[16,0,0]);
+    function edit(b,samples,offset=0) {
+      const length=samples.length*2;
+      com(b,11,offset,length,out,out+4,out+8,out+12,0);
+      assert.deepEqual([rd(out+4),rd(out+8),rd(out+12)],[length,0,0]);
       const p=rd(out);
       samples.forEach((v,i)=>{e.guest_write8(p+2*i,v&255);e.guest_write8(p+2*i+1,(v>>8)&255);});
-      com(b,19,p,16,0,0);
+      com(b,19,p,length,0,0);
     }
     edit(a,[0,0,0,0,0,0,0,0]);
     com(root,5,a,out);const b=rd(out);
@@ -271,12 +273,35 @@ async function liveSamples(prebuilt) {
     const pcm=fs.readFileSync(wav), mixed=[];
     for(let i=44;i<pcm.length;i+=2)mixed.push(pcm.readInt16LE(i));
     assert.deepEqual(mixed,[-17377,-17377,5792,5792],'production recording mixed PCM');
+    // At this manual quantum boundary both voices have already emitted PCM.
+    // Byte14 (frame7) is strictly ahead of BOTH public cursors (4 and12).
+    // Change only that sample through the original's public COM lock; never
+    // restart or seek either voice between this edit and its consumption.
+    function playing(obj) {com(obj,9,out);assert.equal(rd(out),5,'public PLAYING|LOOPING');}
+    playing(a);playing(b);
+    position(a,4);position(b,12);
+    edit(a,[4096],14);
+    playing(a);playing(b);
+    position(a,4);position(b,12);
+    assert.equal(nodes.length,2,'playing edit keeps the existing two nodes');
+    assert.deepEqual(quantum(nodes[1]),[[.375,.125],[.375,.125]],
+      'duplicate consumes unchanged frame6 and live-edited frame7');
+    position(a,4);position(b,0);
     assert.deepEqual(quantum(nodes[0]),[[.75,-.5],[.75,-.5]],'original continues independently');
-    position(a,8);position(b,12);
+    position(a,8);position(b,0);
+    assert.deepEqual(quantum(nodes[0]),[[.25,-.25],[.25,-.25]],'original continues toward edit');
+    position(a,12);position(b,0);
+    assert.deepEqual(quantum(nodes[0]),[[.375,.125],[.375,.125]],
+      'original consumes unchanged frame6 and the same live-edited frame7');
+    position(a,0);position(b,0);
+    playing(a);playing(b);
     for(const obj of [a,b]){com(obj,18);com(obj,2);}com(root,2);
     assert.equal(router.activeSlots(),0,'public release returns both router slots');
-    console.log(JSON.stringify({fixture:'duplicate-mono16',calls,processorA:[-1,.5,.75,-.5],processorB:[.25,-.25],mixed}));
-    console.log('PASS public x86 COM duplicate edited samples, independent cursors, real router/processor and recording mixer');
+    console.log(JSON.stringify({fixture:'duplicate-mono16',calls,
+      playingEdit:{offset:14,samples:[4096],cursorsBefore:[4,12],cursorsAfterUnlock:[4,12],
+        cursorPairs:[[4,0],[8,0],[12,0],[0,0]]},
+      processorA:[-1,.5,.75,-.5,.25,-.25,.375,.125],processorB:[.25,-.25,.375,.125],mixed}));
+    console.log('PASS public x86 COM duplicate pre-play and playing shared edits, independent cursors, real router/processor and recording mixer');
   } finally {
     if(h && h.hostCtx.stopAudio)h.hostCtx.stopAudio();
     [globalThis.AudioContext,globalThis.AudioWorkletNode]=saved;
