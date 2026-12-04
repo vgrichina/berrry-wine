@@ -822,22 +822,33 @@
   ;; VIEWPORT, re-sent only when it changed. POSITIONT z is not remapped.
   (func $d9g_viewport
     (local $m i32) (local $r i32) (local $p i32)
+    (local $min f32) (local $max f32)
     (local.set $m (call $d9g_m))
     (local.set $r (i32.add (local.get $m) (i32.const 728)))
     (call $d9g_vp_rect (local.get $r))
+    ;; An unset viewport uses the full target and the default depth range.
+    ;; POSITIONT executors bypass depth mapping; clip-space VS draws need it.
+    (local.set $max (f32.const 1))
+    (if (i32.load offset=21736 (global.get $d9g_pw)) (then
+      (local.set $min (f32.load offset=21744 (global.get $d9g_pw)))
+      (local.set $max (f32.load offset=21748 (global.get $d9g_pw)))))
     (if (i32.and (i32.eq (i32.load offset=704 (local.get $m)) (i32.load (local.get $r)))
           (i32.and (i32.eq (i32.load offset=708 (local.get $m)) (i32.load offset=4 (local.get $r)))
             (i32.and (i32.eq (i32.load offset=712 (local.get $m)) (i32.load offset=8 (local.get $r)))
-              (i32.eq (i32.load offset=716 (local.get $m)) (i32.load offset=12 (local.get $r))))))
+              (i32.and (i32.eq (i32.load offset=716 (local.get $m)) (i32.load offset=12 (local.get $r)))
+                (i32.and (i32.eq (i32.load offset=720 (local.get $m)) (i32.reinterpret_f32 (local.get $min)))
+                  (i32.eq (i32.load offset=724 (local.get $m)) (i32.reinterpret_f32 (local.get $max))))))))
       (then (return)))
     (memory.copy (i32.add (local.get $m) (i32.const 704)) (local.get $r) (i32.const 16))
+    (f32.store offset=720 (local.get $m) (local.get $min))
+    (f32.store offset=724 (local.get $m) (local.get $max))
     (local.set $p (call $d9g_begin (global.get $GPS_OP_VIEWPORT) (size-of GpsViewport)))
     (store.field GpsViewport x (local.get $p) (i32.load (local.get $r)))
     (store.field GpsViewport y (local.get $p) (i32.load offset=4 (local.get $r)))
     (store.field GpsViewport w (local.get $p) (i32.sub (i32.load offset=8 (local.get $r)) (i32.load (local.get $r))))
     (store.field GpsViewport h (local.get $p) (i32.sub (i32.load offset=12 (local.get $r)) (i32.load offset=4 (local.get $r))))
-    (store.field GpsViewport zmin (local.get $p) (f32.const 0))
-    (store.field GpsViewport zmax (local.get $p) (f32.const 1))
+    (store.field GpsViewport zmin (local.get $p) (local.get $min))
+    (store.field GpsViewport zmax (local.get $p) (local.get $max))
     (drop (call $d9g_end (local.get $p))))
 
   ;; ---- d9cl: user clip planes (reason 27) begin ------------------------------
