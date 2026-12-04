@@ -171,6 +171,14 @@ async function run() {
   }
 
   await resetToken();
+  for (const mode of ['observed', 'unobserved']) {
+    const child = require('child_process').spawnSync(process.execPath,
+      ['--unhandled-rejections=strict', __filename, '--idb-queue-' + mode],
+      { encoding: 'utf8', timeout: 10000 });
+    assert.strictEqual(child.error, undefined);
+    assert.strictEqual(child.status, 0, child.stdout + child.stderr);
+    process.stdout.write(child.stdout);
+  }
 
   console.log('PASS  Browser VFS persistence restores only bounded opt-in app files');
 }
@@ -246,7 +254,129 @@ async function resetToken() {
   console.log('PASS  A persistReset token drops stale saved files exactly once');
 }
 
-run().catch(error => {
+// Exercise the exported implementation in isolated strict-rejection processes.
+// No global mocks/listeners or real IndexedDB; each adapter operation is released
+// explicitly, with a finite event-loop turn checking that successors stay queued.
+async function indexedDbQueue(observed) {
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  for (const throws of [false, true]) {
+    for (const sync of [false, true]) {
+      const rows = new Map([['delete-fails', 'old'], ['remove', 'old']]);
+      const calls = [], reports = [], pending = [];
+      const errors = [new Error('put quota'), new Error('delete unavailable')];
+      const adapter = {
+        async getAll() { return Array.from(rows); },
+        put(key, value) { return operation('put', key, value); },
+        delete(key) { return operation('delete', key); },
+      };
+      function operation(kind, key, value) {
+        const index = calls.length;
+        calls.push([kind, key, value]);
+        if (sync && index === 0) throw errors[0];
+        return new Promise((resolve, reject) => pending.push(() => {
+          if (index < 2) return reject(errors[index]);
+          if (kind === 'put') rows.set(key, value); else rows.delete(key);
+          resolve();
+        }));
+      }
+      const storage = await VfsPersistence.createIndexedDbStorage({ adapter,
+        onError(message) {
+          reports.push(message);
+          if (throws) throw new Error('reporter failed');
+        },
+      });
+      assert.strictEqual(storage.setItem('put-fails', 7), undefined);
+      assert.strictEqual(storage.removeItem('delete-fails'), undefined);
+      storage.setItem('saved', 9);
+      storage.removeItem('remove');
+      assert.strictEqual(storage.getItem('put-fails'), '7');
+      assert.strictEqual(storage.getItem('delete-fails'), null);
+      assert.strictEqual(storage.getItem('saved'), '9');
+      assert.strictEqual(storage.getItem('remove'), null);
+      assert.strictEqual(storage.length, 2);
+      assert.deepStrictEqual([storage.key(0), storage.key(1), storage.key(2)],
+        ['put-fails', 'saved', null]);
+      let outcome;
+      if (observed) storage.settled().then(value => { outcome = { value }; },
+        error => { outcome = { error }; });
+      for (let i = 0; i < 4; i++) {
+        await turn();
+        assert.strictEqual(calls.length, sync && i === 0 ? 2 : i + 1,
+          'every operation starts once, in order (a synchronous failure releases its successor)');
+        if (observed) assert.strictEqual(outcome, undefined, 'settled waits for the tail');
+        if (!(sync && i === 0)) {
+          assert.strictEqual(pending.length, 1, 'only one adapter operation is active');
+          pending.shift()();
+        }
+      }
+      await turn();
+      assert.strictEqual(await storage.settled(), undefined);
+      if (observed) assert.deepStrictEqual(outcome, { value: undefined });
+      assert.deepStrictEqual(calls.map(call => call.slice(0, 2)),
+        [['put', 'put-fails'], ['delete', 'delete-fails'], ['put', 'saved'], ['delete', 'remove']]);
+      assert.deepStrictEqual(reports, ['IndexedDB write put-fails: put quota',
+        'IndexedDB delete delete-fails: delete unavailable']);
+      assert.deepStrictEqual(Array.from(rows), [['delete-fails', 'old'], ['saved', '9']],
+        'failed writes/deletes stay failed on disk despite optimistic cached values');
+    }
+  }
+
+  const savedKey = 'wine-assembly:vfs:queue_reset:' + encodeURIComponent('c:\\settings.dat');
+  const stampKey = 'wine-assembly:vfs-reset:queue_reset';
+  const disk = new Map([[savedKey, 'stale'], [stampKey, 'old']]);
+  const calls = [], releases = [], reports = [];
+  const storage = await VfsPersistence.createIndexedDbStorage({ adapter: {
+    async getAll() { return Array.from(disk); },
+    delete(key) {
+      calls.push(['delete', key]);
+      return new Promise((resolve, reject) => releases.push(() => reject(new Error('reset delete failed'))));
+    },
+    put(key, value) {
+      calls.push(['put', key]);
+      return new Promise(resolve => releases.push(() => { disk.set(key, value); resolve(); }));
+    },
+  }, onError(message) { reports.push(message); throw new Error('UI failed'); } });
+  const vfs = new VirtualFS();
+  const persistence = VfsPersistence.attach(vfs, { appId: 'queue_reset', storage,
+    patterns: ['c:\\settings.dat'], resetToken: 'new' });
+  assert.strictEqual(persistence.reset.cleared, 1);
+  assert.strictEqual(persistence.restored, 0);
+  assert.strictEqual(storage.getItem(savedKey), null);
+  assert.strictEqual(storage.getItem(stampKey), 'new');
+  vfs.createFile('c:\\settings.dat', 0x40000000, 2);
+  persistence.flush();
+  let outcome;
+  if (observed) storage.settled().then(() => { outcome = 'resolved'; },
+    () => { outcome = 'rejected'; });
+  for (let i = 0; i < 3; i++) {
+    await turn();
+    assert.strictEqual(calls.length, i + 1);
+    assert.strictEqual(releases.length, 1);
+    releases.shift()();
+  }
+  await turn();
+  await storage.settled();
+  if (observed) assert.strictEqual(outcome, 'resolved');
+  assert.deepStrictEqual(calls, [['delete', savedKey], ['put', stampKey], ['put', savedKey]]);
+  assert.strictEqual(reports.length, 1);
+  assert(reports[0].endsWith(': reset delete failed'));
+  assert.strictEqual(disk.get(stampKey), 'new');
+  assert.strictEqual(JSON.parse(disk.get(savedKey)).version, 1);
+  persistence.detach();
+
+  // Loading failures still reject with the original error, before any storage
+  // object is exposed. onError is a string notification for queued mutations.
+  const loadError = new Error('read unavailable');
+  await assert.rejects(VfsPersistence.createIndexedDbStorage({
+    adapter: { getAll() { throw loadError; } },
+    onError() { assert.fail('load errors are not write notifications'); },
+  }), error => error === loadError);
+  console.log('PASS  IndexedDB queue with ' + (observed ? 'observed' : 'unobserved') +
+    ' settled, ordinary/throwing reporters, repeated put/delete failures and sync throws');
+}
+
+(process.argv.includes('--idb-queue-observed') ? indexedDbQueue(true) :
+  process.argv.includes('--idb-queue-unobserved') ? indexedDbQueue(false) : run()).catch(error => {
   console.error(error);
   process.exit(1);
 });
