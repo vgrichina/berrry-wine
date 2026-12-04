@@ -200,6 +200,70 @@ console.log(process.env.DISASM);
     const refused = censusExtent('malformed extent ' + segments, inside.join('\n'), false, { SEGMENTS: segments });
     assert.match(refused.stderr, /invalid\/duplicate native function segment or code extent/);
   }
+  // Provenance controls run through extraction, objdump and the real census
+  // CLI, using only authored text/bytes. No real engine is invoked.
+  const provenanceCases = [
+    ['direct adr', ['adr x17,0x100', 'br x17'], 'tailrec'],
+    ['Ion patch trampoline', ['adr x17,0x100', 'ldur x16,[x17,#4]', 'add x17,x17,x16', 'br x17'], 'tailrec'],
+    ['Ion hexadecimal offset', ['adr x17,0x100', 'ldur x16, [x17, #0x4]', 'add x17, x17, x16', 'br x17'], 'tailrec'],
+    ['Ion unrelated writes', ['adr x17,0x100', 'mov x0,x1', 'ldur x16,[x17,#4]', 'add x2,x2,#8', 'add x17,x17,x16', 'mov w16,w0', 'br x17'], 'tailrec'],
+    ['Ion machine word prefix', ['10000011 adr x17,0x100', 'f8404230 ldur x16,[x17,#4]', '8b100231 add x17,x17,x16', 'd61f0220 br x17'], 'tailrec'],
+    ['unrelated adr', ['adr x17,0x100', 'br x8'], 'itail'],
+    ['overwritten adr', ['adr x17,0x100', 'mov x17,x8', 'br x17'], 'itail'],
+    ['32-bit adr clobber', ['adr x17,0x100', 'mov w17,w8', 'br x17'], 'itail'],
+    ['unknown adr operation', ['adr x17,0x100', 'mystery x0,x1', 'br x17'], 'itail'],
+    ['arbitrary adr arithmetic', ['adr x17,0x100', 'add x17,x17,x8', 'br x17'], 'itail'],
+    ['wrong patch base', ['adr x17,0x100', 'ldur x16,[x8,#4]', 'add x17,x17,x16', 'br x17'], 'itail'],
+    ['wrong patch offset', ['adr x17,0x100', 'ldur x16,[x17,#8]', 'add x17,x17,x16', 'br x17'], 'itail'],
+    ['patch clobber', ['adr x17,0x100', 'ldur x16,[x17,#4]', 'mov w16,w8', 'add x17,x17,x16', 'br x17'], 'itail'],
+    ['base clobber', ['adr x17,0x100', 'ldur x16,[x17,#4]', 'mov x17,x8', 'add x17,x17,x16', 'br x17'], 'itail'],
+    ['computed target clobber', ['adr x17,0x100', 'ldur x16,[x17,#4]', 'add x17,x17,x16', 'mov w17,w8', 'br x17'], 'itail'],
+    ['Ion transfer before patch load', ['adr x17,0x100', 'bl 0x20', 'ldur x16,[x17,#4]', 'add x17,x17,x16', 'br x17'], 'itail'],
+    ['Ion transfer before add', ['adr x17,0x100', 'ldur x16,[x17,#4]', 'b.eq 0x20', 'add x17,x17,x16', 'br x17'], 'itail'],
+    ['patch before base', ['ldur x16,[x17,#4]', 'adr x17,0x100', 'add x17,x17,x16', 'br x17'], 'itail'],
+    ['matching table', ['cmp w9,#0x7', 'ldr x16,[x1,x9,lsl #3]', 'br x16'], 'table'],
+    ['other table register', ['ldr x8,[x1,x9,lsl #3]', 'br x8'], 'table'],
+    ['mismatched table', ['ldr x16,[x1,x9,lsl #3]', 'br x8'], 'itail'],
+    ['table target clobber', ['ldr x16,[x1,x9,lsl #3]', 'mov x16,x8', 'br x16'], 'itail'],
+    ['table target 32-bit clobber', ['ldr x16,[x1,x9,lsl #3]', 'add w16,w16,w8', 'br x16'], 'itail'],
+    ['pair second destination clobber', ['ldr x16,[x1,x9,lsl #3]', 'ldp x0,x16,[sp]', 'br x16'], 'itail'],
+    ['load writeback clobber', ['ldr x16,[x1,x9,lsl #3]', 'ldr x0,[x16],#8', 'br x16'], 'itail'],
+    ['pre-index writeback clobber', ['adr x17,0x100', 'ldr x0,[x17,#8]!', 'br x17'], 'itail'],
+    ['unrelated pair destinations', ['ldr x16,[x1,x9,lsl #3]', 'ldp x0,x1,[sp]', 'br x16'], 'table'],
+    ['unknown table operation', ['ldr x16,[x1,x9,lsl #3]', 'mystery x0,x1', 'br x16'], 'itail'],
+    ['wrong table stride', ['ldr x16,[x1,x9,lsl #2]', 'br x16'], 'itail'],
+    ['unrelated load after adr', ['adr x17,0x100', 'ldr x16,[x1,x9,lsl #3]', 'br x17'], 'tailrec'],
+    ['unrelated adr before table', ['adr x17,0x100', 'ldr x16,[x1,x9,lsl #3]', 'br x16'], 'table'],
+    ['unrelated writes', ['ldr x16,[x1,x9,lsl #3]', 'mov w0,w1', 'add x2,x2,#8', 'nop', 'br x16'], 'table'],
+    ['window boundary', ['adr x17,0x100', ...Array(7).fill('nop'), 'br x17'], 'tailrec'],
+    ['outside window', ['adr x17,0x100', ...Array(8).fill('nop'), 'br x17'], 'itail'],
+    ['indirect call', ['adr x17,0x100', 'blr x17'], 'icall'],
+  ];
+  for (const transfer of ['b 0x10', 'b.eq 0x10', 'cbz x0,0x10', 'tbnz w0,#1,0x10',
+    'bl 0x10', 'blr x0', 'br x0', 'ret']) {
+    provenanceCases.push(['adr across ' + transfer, ['adr x17,0x100', transfer, 'br x17'], 'itail']);
+    provenanceCases.push(['table across ' + transfer, ['ldr x16,[x1,x9,lsl #3]', transfer, 'br x16'], 'itail']);
+  }
+  const provenanceFailures = [];
+  for (const [label, instructions, kind] of provenanceCases) {
+    const r = run('census provenance ' + label,
+      ['--wat=' + path.join(dir, 'tiny.wat'), '--funcs=$tiny', '--json'],
+      { SEGMENTS: '[[1,0,64]]', NATIVE_CODE: Buffer.alloc(64).toString('base64'),
+        DISASM: instructions.map((text, i) => line(i * 4, text)).join('\n') },
+      true, false, 'indirect-census.js');
+    const row = JSON.parse(r.stdout)[0];
+    const last = row.sites.at(-1);
+    if (last?.kind !== kind || last?.off !== (instructions.length - 1) * 4) {
+      provenanceFailures.push({ label, expected: kind, actual: last });
+    }
+    if (label === 'matching table') assert.equal(last.arms, 7);
+    if (kind === 'itail') {
+      // The final unsupported branch must remain in the data-dependent sum.
+      if (row.table + row.icall + row.itail < 1) provenanceFailures.push({ label, lostDataDependent: true });
+    }
+  }
+  assert.deepEqual(provenanceFailures, [], 'ARM64 provenance CLI controls');
+  console.log(`PASS ${provenanceCases.length} ARM64 provenance CLI controls`);
   // Verify the accepted output format against the installed GNU tool, using
   // two authored machine instructions rather than an engine compilation.
   if (process.arch === 'x64' && fs.existsSync('/usr/bin/objdump')) {

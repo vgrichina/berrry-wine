@@ -117,23 +117,62 @@ function classifyX86(instrs, i) {
   return { kind: 'itail' };
 }
 
-// One indirect branch, classified from the ~8 instructions in front of it.
+// Small, fail-closed provenance check, not a general ARM64 decoder. Unknown
+// instructions (including all control transfers) end the search. Only skip
+// instructions whose register writes we understand; wN also kills xN, pairs
+// write both destinations, and memory writeback is deliberately unsupported.
+function armText(text) {
+  return text.replace(/^(?:(?:[0-9a-f]{2}|[0-9a-f]{8})\s+)+/, '').trim();
+}
+function armDefinition(instrs, from, floor, registers) {
+  for (let j = from; j >= floor; j--) {
+    const text = armText(instrs[j].text);
+    if (/^(?:nop|cmp\s+.+|cmn\s+.+|tst\s+.+)$/.test(text)) continue;
+    // Both pre- and post-index updates may write a base register.
+    if (/[\]]\s*(?:!|,)/.test(text)) return null;
+    let writes;
+    const pair = text.match(/^ldp\s+[wx](\d+),\s*[wx](\d+),\s*\[/);
+    const single = text.match(/^(?:adr|adrp|ldr|ldur|mov|movz|movn|movk|add|sub|and|orr|eor|lsl|lsr|asr)\s+[wx](\d+),/);
+    if (pair) writes = [pair[1], pair[2]];
+    else if (single) writes = [single[1]];
+    else return null;
+    if (writes.some(r => registers.includes(r))) return { j, text };
+  }
+  return null;
+}
+
+// One indirect branch, classified from at most eight preceding instructions.
 function classify(instrs, i) {
   const cur = instrs[i].text;
   if (/\bblr\s+x\d+/.test(cur)) return { kind: 'icall' };
   const reg = cur.match(/\bbr\s+x(\d+)/);
   if (!reg) return classifyX86(instrs, i);
-  const back = instrs.slice(Math.max(0, i - 8), i).map(x => x.text);
+  const floor = Math.max(0, i - 8);
+  const back = instrs.slice(floor, i).map(x => x.text);
+  const def = armDefinition(instrs, i - 1, floor, [reg[1]]);
+  if (!def) return { kind: 'itail' };
   // return_call trampoline: adr x17,<patch>; ldur x16,[x17,#4]; add x17,x17,x16; br x17
-  if (back.some(t => /\badr\s+x17,/.test(t))) return { kind: 'tailrec' };
-  // jump table: ldr x16,[xA, xB, lsl #3]
-  const tbl = back.some(t => /\bldr\s+x\d+,\s*\[x\d+,\s*x\d+,\s*lsl\s*#3\]/.test(t));
+  // Also retain the direct adr/br shape. Arbitrary arithmetic on an adr
+  // value is not proof of a static target: verify both add inputs explicitly.
+  const isAdr = d => d && /^adr\s+x17,\s*(?:0x)?[0-9a-f]+(?:\s+<[^>]*>)?$/.test(d.text);
+  if (reg[1] === '17') {
+    if (isAdr(def)) return { kind: 'tailrec' };
+    if (/^add\s+x17,\s*x17,\s*x16$/.test(def.text)) {
+      const load = armDefinition(instrs, def.j - 1, floor, ['17', '16']);
+      if (load && /^ldur\s+x16,\s*\[x17,\s*#(?:4|0x4)\]$/.test(load.text)
+          && isAdr(armDefinition(instrs, load.j - 1, floor, ['17']))) {
+        return { kind: 'tailrec' };
+      }
+    }
+  }
+  // A table load must be the reaching definition of THIS branch register.
+  const tbl = def.text.match(/^ldr\s+x(\d+),\s*\[x\d+,\s*x\d+,\s*lsl\s*#3\]$/);
   // Everything else that jumps through a register is an indirect TAIL
   // DISPATCH -- what `return_call_indirect` compiles to: the funcref table is
   // indexed far upstream (`add x8,x8,xN,lsl #4`) and the code pointer loaded
   // just before the jump, so the target is data-dependent exactly like an
   // `icall` and is counted with it.
-  if (!tbl) return { kind: 'itail' };
+  if (!tbl || tbl[1] !== reg[1]) return { kind: 'itail' };
   return { kind: 'table', arms: armsFrom(back) };
 }
 
