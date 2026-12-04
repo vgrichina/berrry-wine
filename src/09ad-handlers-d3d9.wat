@@ -1618,13 +1618,19 @@
 
   ;; IDirect3DDevice9_GetRenderTarget — 3 args (incl. this)
   (func $handle_IDirect3DDevice9_GetRenderTarget (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $rt i32) (local $surface i32) (local $state i32)
+    (local $rt i32) (local $surface i32) (local $state i32) (local $valid i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086c))
     (local.set $state (call $d3d9_program_state (local.get $arg0)))
-    (if (i32.or (i32.eqz (local.get $state)) (i32.eqz (call $d3d9_state_bytes (local.get $arg2) (i32.const 4)))) (then
+    ;; Shared outputs have authority-backed storage, never a linear address.
+    ;; Probe the complete DWORD before acquiring a returned surface reference.
+    (if (call $shared_heap_address (local.get $arg2)) (then
+      (drop (call $gl32 (local.get $arg2)))
+      (local.set $valid (i32.const 1)))
+      (else (local.set $valid (call $d3d9_state_bytes (local.get $arg2) (i32.const 4)))))
+    (if (i32.or (i32.eqz (local.get $state)) (i32.eqz (local.get $valid))) (then
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) (return)))
     (if (i32.and (i32.ne (local.get $state) (i32.const 0))
-      (i32.and (i32.eqz (local.get $arg1)) (i32.ne (call $d3d9_state_bytes (local.get $arg2) (i32.const 4)) (i32.const 0)))) (then
+      (i32.and (i32.eqz (local.get $arg1)) (i32.ne (local.get $valid) (i32.const 0)))) (then
       (local.set $surface (call $gl32 (i32.add (local.get $state) (i32.const 22020))))
       (if (local.get $surface) (then
         (if (call $gl32 (i32.add (local.get $surface) (i32.const 72))) (then
