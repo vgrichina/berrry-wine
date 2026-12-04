@@ -740,3 +740,13 @@ rejected until native and WebGL internal acceptance passed. The current
 mandatory-export rejection set contains **176** names, including still
 unsupported query forms. No original MDK2 replay or startup/gameplay claim was
 made; those remaining mandatory exports must be implemented before replay.
+
+### 2026-12-04: archive finishes; original frame-time guard stops startup
+
+The [10,000-batch continuation](mdk2-visible-archive-progress-20261204.md)
+observes 635,392 additional archive bytes after batch 160, scan return and
+completion publication. At batch 335 the original displays a fatal video-card
+modal over the Interplay logo: its QPC-based frame-duration guard holds 476 ms
+against a 300 ms threshold, failure counter 11. The fully verified new saved
+state is a fatal-modal startup checkpoint, not menu/gameplay. No production
+contract defect, fix or new strict-10-second gameplay entry is claimed.
