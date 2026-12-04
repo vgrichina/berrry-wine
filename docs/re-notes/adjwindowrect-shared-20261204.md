@@ -65,7 +65,7 @@ Its compiler facts match the artifact and all 152 compiler input hashes match
 the checkout at capture. The existing geometry roundtrip regression passes
 all 30 cases. The mandatory `flock /tmp/wine-build.lock bash tools/build.sh`
 passes after the spelling correction; the earlier failed build remains
-recorded. All five native scopes exit with `leaked:false`.
+recorded. All six native scopes exit with `leaked:false`.
 
 The shared source file already contains foreign uncommitted changes. The
 repair and its dependent new test remain uncommitted in the shared main
