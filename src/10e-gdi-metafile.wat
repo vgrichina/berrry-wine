@@ -2808,6 +2808,7 @@
   (func $gdi_object_delete_full (param $handle i32) (result i32)
     (local $p i32) (local $type i32) (local $bits i32) (local $flags i32) (local $surface i32)
     (local $owned_bitmap i32) (local $font_face_guest i32)
+    (local $dc_index i32) (local $dc_limit i32) (local $dc i32)
     (if (call $gdi_system_brush_owned (local.get $handle))
       (then (return (i32.const 1))))
     (local.set $p (call $gdi_object_record (local.get $handle)))
@@ -2815,6 +2816,21 @@
       (then (return (select (i32.const 1) (i32.const 0)
         (i32.ne (call $gdi_object_type (local.get $handle)) (i32.const 0))))))
     (local.set $type (load.field.memarg GdiObject type (local.get $p)))
+    ;; DeleteObject refuses a brush currently selected in any live DC.
+    ;; Preserve its record so a saved selection can still draw after RestoreDC.
+    (if (i32.eq (local.get $type) (i32.const 2))
+      (then
+        (local.set $dc_limit (call $gdi_table_mark_limit
+          (i32.const 2) (global.get $GDI_DC_STATE_COUNT)))
+        (block $brush_unselected (loop $scan_brush_dcs
+          (br_if $brush_unselected (i32.ge_u (local.get $dc_index) (local.get $dc_limit)))
+          (local.set $dc (i32.add (global.get $GDI_DC_STATE_TABLE)
+            (i32.mul (local.get $dc_index) (global.get $GDI_DC_STATE_STRIDE))))
+          (if (i32.and (i32.ne (i32.load (local.get $dc)) (i32.const 0))
+                (i32.eq (i32.load offset=8 (local.get $dc)) (local.get $handle)))
+            (then (return (i32.const 0))))
+          (local.set $dc_index (i32.add (local.get $dc_index) (i32.const 1)))
+          (br $scan_brush_dcs)))))
     (if (i32.eq (local.get $type) (i32.const 3))
       (then
         ;; The GL descriptor borrows these DIB bytes. Retire its attachments

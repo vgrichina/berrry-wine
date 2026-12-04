@@ -381,6 +381,7 @@ async function main() {
   assert.strictEqual(wat.test_gdi_object_delete(0x30017), 1,
     'stock objects remain valid process-owned handles');
   assert.strictEqual(wat.test_gdi_object_type(0x30017), 1);
+  assert.strictEqual(wat.test_call_SelectObject(hdcA, 0x30010), brush);
   assert.strictEqual(wat.test_call_DeleteObject(brush), 1);
   assert.strictEqual(wat.test_call_DeleteObject(hatched), 1);
   assert.strictEqual(wat.test_call_DeleteObject(indirectHatch), 1);

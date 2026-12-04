@@ -187,17 +187,17 @@ const UNIONS = {
     bySite: {
       // $gdi_object_delete_full (10e:2576) — the union's own dispatch. Each arm
       // is guarded by an explicit `+4 == N` and frees a different +24.
-      '10e-gdi-metafile.wat:2823': 'GdiBitmap',    // bits,        under `type == 3`
-      '10e-gdi-metafile.wat:2824': 'GdiBitmap',    // flags,       under `type == 3`
-      '10e-gdi-metafile.wat:2825': 'GdiBitmap',    // self_handle, under `type == 3`
-      '10e-gdi-metafile.wat:2829': 'GdiPalette',   // storage,     under `type == 5`
-      '10e-gdi-metafile.wat:2830': 'GdiPalette',   // flags,       under `type == 5`
-      '10e-gdi-metafile.wat:2832': 'GdiFont',      // face,        under `type == 4`
-      '10e-gdi-metafile.wat:2836': 'GdiMetafile',  // bits,        under `type == 6|7`
-      '10e-gdi-metafile.wat:2837': 'GdiMetafile',  // flags,       under `type == 6|7`
-      '10e-gdi-metafile.wat:2839': 'GdiBrush',     // style,       under `type == 2`
-      '10e-gdi-metafile.wat:2840': 'GdiBrush',     // style,       under `type == 2`
-      '10e-gdi-metafile.wat:2841': 'GdiBrush',     // pattern_bitmap, style is 3|6
+      '10e-gdi-metafile.wat:2839': 'GdiBitmap',    // bits,        under `type == 3`
+      '10e-gdi-metafile.wat:2840': 'GdiBitmap',    // flags,       under `type == 3`
+      '10e-gdi-metafile.wat:2841': 'GdiBitmap',    // self_handle, under `type == 3`
+      '10e-gdi-metafile.wat:2845': 'GdiPalette',   // storage,     under `type == 5`
+      '10e-gdi-metafile.wat:2846': 'GdiPalette',   // flags,       under `type == 5`
+      '10e-gdi-metafile.wat:2848': 'GdiFont',      // face,        under `type == 4`
+      '10e-gdi-metafile.wat:2852': 'GdiMetafile',  // bits,        under `type == 6|7`
+      '10e-gdi-metafile.wat:2853': 'GdiMetafile',  // flags,       under `type == 6|7`
+      '10e-gdi-metafile.wat:2855': 'GdiBrush',     // style,       under `type == 2`
+      '10e-gdi-metafile.wat:2856': 'GdiBrush',     // style,       under `type == 2`
+      '10e-gdi-metafile.wat:2857': 'GdiBrush',     // pattern_bitmap, style is 3|6
 
       // $gdi_object_write_pen_brush (10f:877) — style and flags are read BEFORE
       // the pen/brush branch, which is precisely why the GdiPenBrush view
