@@ -263,3 +263,12 @@ dialogue to open Cell02 and reach Minsc's free-state conversation. Viewed frames
 the guest-produced two-member baseline save and final guest-thread state are
 retained. External SIGTERM ended the run before recruitment; no new membership,
 combat, raw Cell02 flag or emulator defect is claimed.
+
+## Ordinary Minsc recruitment (2026-12-04)
+
+[Minsc recruitment and retained quicksave](bg2-minsc-recruitment-20261204.md)
+loads the authentic guest autosave through the normal menu on current1ed327e8,
+opens Cell02, recruits Minsc, and demonstrates independent party control.
+The guest's three-member quicksave and current7209 checkpoint are retained.
+The separate WARP queue closed on its disk guard before starting a guest;
+the new nested perf-suite entry is preparation only, with no new timing claim.
