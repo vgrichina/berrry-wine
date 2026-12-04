@@ -14,15 +14,14 @@ now pins both named targets and the native damage predicate. Its scratch identit
 reader and copied-callback controls pass; physical death and original runtime
 hits remain UNKNOWN pending passive callback integration.
 
-**Status: registered (`mdk2_demo`); current native startup is blocked by GL
-symbol rejection (95 observed names remain unsupported after the 2026-11-02
-normal, texture-coordinate, vertex, raster-position, integer lighting and light/material query implementations, 9bafbc319, 9f56285e2 and
-7170d9afa, 80ebba348, 8480aed7f and bb2cef8fe; see [normal evidence](gl-typed-normal-family-20261102.md),
-[texture-coordinate evidence](gl-typed-texcoord-family-20261102.md) and
-[vertex evidence](gl-typed-vertex-family-20261102.md) and
-[raster evidence](gl-raster-position-family-20261102.md) and
-[integer lighting evidence](gl-integer-light-material-fog-20261102.md) and
-[query evidence](gl-light-material-query-20261102.md)).** Historical Chromium/WebGL
+**Status: registered (`mdk2_demo`); current original startup UNKNOWN.**
+[2026-12-04 source inventory](mdk2-current-gl-startup-gaps-20261204.md)
+predicts resolution of all 212 historically rejected GL/WGL names, including
+the later 95-name subset; none currently dispatches directly to the fail-fast
+GL handler. This supersedes the stale 95-name startup blocker, but is not a
+runtime or semantic acceptance result. The next task is one bounded fresh
+startup observation with a qualified current module/host pairing.
+Historical Chromium/WebGL
 runs rendered Menu, New Game, the intro and tutorial and took input;
 projective vertices work since 9be0a0efb, and FSCALE fixed the black world
 after the intro (see Black world). Those runs do not establish current
