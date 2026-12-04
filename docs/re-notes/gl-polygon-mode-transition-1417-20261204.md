@@ -46,17 +46,39 @@ guest allocations, and verify zero span cursor/overflow. Each process used one
 nonblocking global emulator-slot lock and finite native supervision. Receipts
 report `leaked:false` for all three runtime scopes.
 
-The mandatory `flock /tmp/wine-build.lock bash tools/build.sh` did **not** pass.
+The original mandatory `flock /tmp/wine-build.lock bash tools/build.sh` did **not** pass.
 Its disk guard sent SIGTERM at 5,991,378,944 available bytes, below the owner
 floor of 6,000,000,000 bytes. Its receipt reports `terminated: disk low space`
 and `leaked:false`. No build retry, postbuild test, or code commit was made.
-The test remains persistent uncommitted WIP, with its exact new-file patch in
-the evidence directory. This note alone is ready for publication. Foreign WIP
-was preserved. The disk floor was breached by shared-box activity despite
+The test was left persistent uncommitted WIP, with its exact new-file patch in
+the evidence directory. Only the original note was published. Foreign WIP
+was preserved. The original disk floor was breached by shared-box activity despite
 sampling; no claim of continuous compliance is made.
+
+Completion evidence: `scratch/runs/20261204-refill-1714-gl-polygon-mode-transition/`.
+The released fixture is byte-identical to the original retained patch, including
+both fixed whole-image literals. No duplicate test, extra geometry, or production
+change was introduced. A fresh mandatory locked build passed, followed by fresh
+canonical and compatibility module runs, each passing 88 public calls, all three
+complete RGBA frames, guarded state queries, ABI checks and public cleanup.
+Canonical module SHA-256:
+`29bb6f7440bebd14fe88c474bb9957f5e76d0f129da7a45b1b12cb751f93d5b8`.
+Compatibility module identity and all 152 compiler-input hashes are recorded in
+`build-provenance.json`; those hashes matched the source files before the tests.
+Fresh `test-gl-period-server-state.js` and `test-gl-fan-edge-raster-contract.js`
+also passed against the canonical module; the latter checked twelve complete
+64-pixel frames and five oracle negative controls. All five supervised scopes
+exited zero with `leaked:false`. The minimum sampled free space across those
+scopes was 6,567,616,512 bytes, above the 6 GB floor; sampling does not establish
+continuous free space between samples. No emulator slot was held while waiting
+for the build lock. The unchanged fixture and this updated note are the only
+paths included in the completion commit. Production remained read-only and no
+defect was reproduced.
 
 Limits: software public API transition coverage only. No Windows VM reference,
 browser/GPU, game, screenshot, performance, or independently witnessed exact
-line-raster conformance claim. Prebuilt module identity is known; its complete
-source provenance is not established by current HEAD. No Boat box was created
+line-raster conformance claim. The original prebuilt module's complete source
+provenance remains unknown; the completion run records fresh compiler provenance
+and the relevant shared-tree binary diff without copying sources or modules.
+No Boat box was created
 (ID/state/expiry/create/stop receipt all null). No workers were spawned.
