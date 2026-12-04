@@ -65,7 +65,7 @@ diffs, build input identities and exact limitations are retained in the run.
 The post-run source-manifest comparison found a concurrent change in
 `09a5-handlers-window.wat`; the captured module hash remains exact, but the
 post-run shared-tree patch is not asserted to reconstruct that one compiled
-file. All other 150 compiler input hashes matched at capture. No full-tree
+file. All remaining compiler input hashes matched at capture. No full-tree
 rebuild reproducibility claim is made from the post-run diff.
 
 Scope is one shader, one release/bind transition and one software draw; no
