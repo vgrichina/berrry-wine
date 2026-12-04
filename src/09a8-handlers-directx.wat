@@ -13058,7 +13058,7 @@
   ;; GetDeviceInfo(this, DIDEVICEINSTANCEA*) accepts the full structure and
   ;; the explicit DirectX 3 compatibility shape selected by the caller.
   (func $handle_IDirectInputDevice_GetDeviceInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $entry i32) (local $size i32) (local $version i32) (local $kind i32)
+    (local $entry i32) (local $size i32) (local $version i32) (local $kind i32) (local $wa i32)
     (if (i32.eqz (local.get $arg1))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x80004003)) ;; E_POINTER
@@ -13075,8 +13075,12 @@
     (local.set $kind (load.field.memarg DxObject misc0 (local.get $entry)))
     (local.set $version (i32.load offset=16 (local.get $entry)))
     (if (i32.eqz (local.get $version)) (then (local.set $version (i32.const 0x0700))))
-    (call $di_fill_device_instance (local.get $arg1) (local.get $kind)
+    ;; The formatter takes guest addresses but uses contiguous linear stores.
+    ;; Gather shared/noncontiguous output, then scatter and release the span.
+    (local.set $wa (call $guest_span_in (local.get $arg1) (local.get $size)))
+    (call $di_fill_device_instance (call $w2g (local.get $wa)) (local.get $kind)
       (local.get $version) (local.get $size))
+    (call $guest_span_writeback (local.get $arg1) (local.get $wa) (local.get $size))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
