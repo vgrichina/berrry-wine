@@ -1355,10 +1355,14 @@
         (i32.shl (local.get $max_chars) (i32.const 1))
         (i32.eqz (local.get $wide))))
     (call $gs32 (local.get $count_g) (local.get $bytes))
+    ;; GetLocaleInfo ignores lpLCData when cchData is zero. Ask the registry
+    ;; only for the size, even if the caller supplied a destination pointer.
     (local.set $result (call $host_reg_query_value
       (local.get $hkey) (call $locale_override_name
         (local.get $lctype) (local.get $wide))
-      (i32.const 0) (local.get $out_g) (local.get $count_g) (local.get $wide)))
+      (i32.const 0)
+      (select (local.get $out_g) (i32.const 0) (local.get $cch))
+      (local.get $count_g) (local.get $wide)))
     (local.set $bytes (call $gl32 (local.get $count_g)))
     (drop (call $host_reg_close_key (local.get $hkey)))
     (call $heap_free (local.get $count_g))
