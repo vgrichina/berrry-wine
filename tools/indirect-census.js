@@ -23,8 +23,9 @@
 //
 // WHAT IT PRINTS, per function:
 //   table   a real jump table: `cmp wN,#K` + `ldr x16,[base,idx,lsl #3]` + `br x16`.
-//           DATA-DEPENDENT. `arms` is K (the in-table indices); K+ takes the
-//           default arm, so the branch has K+1 possible targets.
+//           DATA-DEPENDENT. `arms` counts in-table indices only when a local
+//           unsigned bounds guard is proved; otherwise it is null. See the
+//           bounded shapes below (inclusive and exclusive limits differ).
 //   tailrec a `return_call` trampoline: `adr x17,<patch>` + `br x17`. STATIC --
 //           one target, patched at link time; it is not a predictor problem.
 //   icall   `blr xN` -- a `call_indirect` (or an imported host call).
@@ -89,13 +90,72 @@ const ACCESSORS = new Set([
   '$get_reg', '$set_reg', '$get_reg8', '$set_reg8', '$get_reg16', '$set_reg16',
 ]);
 
-// The number of in-table arms, from the bounds check that precedes the jump.
-// arm64 writes it `cmp w9,#0x94`, x86 `cmp $0x94,%ebx`.
-function armsFrom(back) {
-  for (let j = back.length - 1; j >= 0; j--) {
-    const m = back[j].match(/\bcmp\s+[wx]\d+,\s*#0x([0-9a-f]+)/)
-      || back[j].match(/\bcmp[lqbw]?\s+\$0x([0-9a-f]+),\s*%/);
-    if (m) return parseInt(m[1], 16);
+function x86Register(reg) {
+  if (/^r(?:[89]|1[0-5])d?$/.test(reg)) return reg.replace(/d$/, '');
+  const legacy = { eax: 'rax', ebx: 'rbx', ecx: 'rcx', edx: 'rdx',
+    esi: 'rsi', edi: 'rdi', ebp: 'rbp', esp: 'rsp' };
+  return legacy[reg] || (/^r(?:ax|bx|cx|dx|si|di|bp|sp)$/.test(reg) ? reg : null);
+}
+
+// Only known non-index writes may separate the guard from the table load.
+// Flags can change AFTER the guard: a nearer unrelated cmp supplies no bound.
+function boundStep(text, index, arm) {
+  if (/^nop$/.test(text)) return true;
+  if (arm) {
+    if (/^(?:cmp|cmn|tst)\s+.+$/.test(text)) return true;
+    const m = text.match(/^(?:adr|adrp|mov|movz|movn|movk|add|sub|and|orr|eor|lsl|lsr|asr)\s+[wx](\d+),/);
+    return !!m && m[1] !== index;
+  }
+  if (/^(?:cmp|test)[lqwb]?\s+.+$/.test(text)) return true;
+  const m = text.match(/^(?:mov[lq]?|lea[lq]?)\s+.+,\s*%([a-z0-9]+)$/);
+  return !!m && x86Register(m[1]) !== null && x86Register(m[1]) !== index;
+}
+
+// A local fall-through proof, within the same eight-instruction window as
+// target provenance. Supported: adjacent cmp index,immediate + b.hs/b.hi or
+// cmp $immediate,%index + jae/ja, branching forward past the final table jump.
+// hs/jae exclude K (K arms); hi/ja include K (K+1 arms). Compare width must
+// cover the 64-bit index; a 32-bit compare additionally needs an immediately
+// preceding mov to that 32-bit register, proving zero extension. No partial
+// registers, signed conditions, register copies, arbitrary flag tracking or
+// CFG decoding. Unknown instructions/transfers/index writes fail closed.
+function armsFrom(instrs, i, load, index, arm) {
+  const floor = Math.max(0, i - 8);
+  for (let j = load - 1; j > floor; j--) {
+    const text = armText(instrs[j].text);
+    const guard = text.match(arm
+      ? /^b\.(hs|hi)\s+(?:0x)?([0-9a-f]+)(?:\s+<[^>]*>)?$/
+      : /^(jae|ja)\s+(?:0x)?([0-9a-f]+)(?:\s+<[^>]*>)?$/);
+    if (!guard) {
+      if (boundStep(text, index, arm)) continue;
+      return null;
+    }
+    const address = instrs[i].address ?? instrs[i].off;
+    const target = Number.parseInt(guard[2], 16);
+    if (!Number.isSafeInteger(target) || !Number.isSafeInteger(address) || target <= address) return null;
+    const cmp = armText(instrs[j - 1].text).match(arm
+      ? /^cmp\s+([wx])(\d+),\s*#(0x[0-9a-f]+|[0-9]+)$/
+      : /^cmp([lq]?)\s+\$(0x[0-9a-f]+|[0-9]+),\s*%([a-z0-9]+)$/);
+    if (!cmp) return null;
+    const reg = arm ? cmp[2] : cmp[3];
+    if ((arm ? reg : x86Register(reg)) !== index) return null;
+    const narrow = arm ? cmp[1] === 'w' : reg !== x86Register(reg);
+    if (!arm && ((cmp[1] === 'l' && !narrow) || (cmp[1] === 'q' && narrow))) return null;
+    if (narrow) {
+      if (j - 2 < floor) return null;
+      const def = armText(instrs[j - 2].text);
+      const zero = arm
+        ? def.match(/^mov\s+w(\d+),\s*(?:w(?:\d+|zr)|#(?:0x[0-9a-f]+|[0-9]+))$/)
+        : def.match(/^movl?\s+.+,\s*%([a-z0-9]+)$/);
+      if (!zero || zero[1] !== reg) return null;
+    }
+    const limit = BigInt(arm ? cmp[3] : cmp[2]);
+    if (narrow && limit > 0xffffffffn) return null;
+    // x86-64 cmp immediates sign-extend imm32. Do not treat a printed
+    // positive high-bit imm32 as an unsigned 64-bit bound.
+    if (!arm && !narrow && limit > 0x7fffffffn) return null;
+    const arms = limit + (guard[1] === 'hi' || guard[1] === 'ja' ? 1n : 0n);
+    return arms <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(arms) : null;
   }
   return null;
 }
@@ -105,11 +165,11 @@ function classifyX86(instrs, i) {
   const cur = instrs[i].text;
   if (/\bcallq?\s+\*/.test(cur)) return { kind: 'icall' };
   if (!/\bjmpq?\s+\*/.test(cur)) return null;
-  const back = instrs.slice(Math.max(0, i - 8), i).map(x => x.text);
   // A jump table is indexed IN the operand: jmp *(%rax,%rbx,8). A scale of 8
   // is the code-pointer stride; anything else is not one of Ion's tables.
-  if (/\bjmpq?\s+\*\(%[a-z0-9]+,%[a-z0-9]+,8\)/.test(cur)) {
-    return { kind: 'table', arms: armsFrom(back) };
+  const table = cur.match(/\bjmpq?\s+\*\(%[a-z0-9]+,%([a-z0-9]+),8\)/);
+  if (table) {
+    return { kind: 'table', arms: armsFrom(instrs, i, i, table[1], false) };
   }
   // Everything else -- `jmp *%rax` after a funcref-table walk, or
   // `jmp *disp(%reg)` -- is a data-dependent tail dispatch. There is no
@@ -148,7 +208,6 @@ function classify(instrs, i) {
   const reg = cur.match(/\bbr\s+x(\d+)/);
   if (!reg) return classifyX86(instrs, i);
   const floor = Math.max(0, i - 8);
-  const back = instrs.slice(floor, i).map(x => x.text);
   const def = armDefinition(instrs, i - 1, floor, [reg[1]]);
   if (!def) return { kind: 'itail' };
   // return_call trampoline: adr x17,<patch>; ldur x16,[x17,#4]; add x17,x17,x16; br x17
@@ -166,14 +225,14 @@ function classify(instrs, i) {
     }
   }
   // A table load must be the reaching definition of THIS branch register.
-  const tbl = def.text.match(/^ldr\s+x(\d+),\s*\[x\d+,\s*x\d+,\s*lsl\s*#3\]$/);
+  const tbl = def.text.match(/^ldr\s+x(\d+),\s*\[x\d+,\s*x(\d+),\s*lsl\s*#3\]$/);
   // Everything else that jumps through a register is an indirect TAIL
   // DISPATCH -- what `return_call_indirect` compiles to: the funcref table is
   // indexed far upstream (`add x8,x8,xN,lsl #4`) and the code pointer loaded
   // just before the jump, so the target is data-dependent exactly like an
   // `icall` and is counted with it.
   if (!tbl || tbl[1] !== reg[1]) return { kind: 'itail' };
-  return { kind: 'table', arms: armsFrom(back) };
+  return { kind: 'table', arms: armsFrom(instrs, i, def.j, tbl[2], true) };
 }
 
 function censusOne(instrs) {
@@ -233,7 +292,7 @@ function main() {
         // returns the complete text. Bound both attribution and classifier
         // lookback before rebasing sites or resolving direct/accessor calls.
         if (address < begin || address >= end) continue;
-        instrs.push({ off: address - begin, text: m[2].replace(/\s+/g, ' ').trim() });
+        instrs.push({ off: address - begin, address, text: m[2].replace(/\s+/g, ' ').trim() });
       }
       const sites = censusOne(instrs);
       // Direct calls, resolved through the same segment table wasm-native.js
@@ -288,7 +347,7 @@ function main() {
       console.log(`${r.fn}:`);
       for (const s of r.sites) {
         const arms = s.kind === 'table'
-          ? `  arms=${s.arms} (+default => ${s.arms + 1} targets)` : '';
+          ? s.arms === null ? '  arms=unknown' : `  arms=${s.arms} (+default => ${s.arms + 1} targets)` : '';
         console.log(`  +0x${s.off.toString(16).padStart(4, '0')}  ${s.kind}${arms}`);
       }
     }

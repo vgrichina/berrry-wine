@@ -161,14 +161,14 @@ console.log(process.env.DISASM);
   assert.deepEqual(mixed, { fn: '$tiny', index: 1, bytes: 16, instrs: 6,
     calls: ['$get_reg'], accessorCalls: ['$get_reg'], table: 1, tailrec: 0,
     icall: 1, itail: 1, sites: [{ off: 0, kind: 'itail' },
-      { off: 2, kind: 'icall' }, { off: 6, kind: 'table', arms: 4 }] });
+      { off: 2, kind: 'icall' }, { off: 6, kind: 'table', arms: null }] });
   assert.deepEqual(JSON.parse(censusExtent('inside only', inside.join('\n')).stdout)[0], mixed);
   const arm = JSON.parse(censusExtent('arm lookback isolation', [
     line(4, 'adr x17,0x0'), line(8, 'cmp w9,#0x7'),
     line(12, 'ldr x16,[x1,x2,lsl #3]'), line(16, 'br x8'),
     line(20, 'cmp w9,#0x3'), line(24, 'ldr x16,[x1,x2,lsl #3]'),
     line(28, 'br x16'), line(32, 'blr x0')].join('\n')).stdout)[0];
-  assert.deepEqual(arm.sites, [{ off: 0, kind: 'itail' }, { off: 12, kind: 'table', arms: 3 }]);
+  assert.deepEqual(arm.sites, [{ off: 0, kind: 'itail' }, { off: 12, kind: 'table', arms: null }]);
   assert.equal(arm.instrs, 4);
   const noBounds = JSON.parse(censusExtent('outside bounds check cannot supply arms', [
     line(12, 'cmp $0x9,%ecx'), line(16, 'jmp *(%rax,%rcx,8)'),
@@ -256,7 +256,7 @@ console.log(process.env.DISASM);
     if (last?.kind !== kind || last?.off !== (instructions.length - 1) * 4) {
       provenanceFailures.push({ label, expected: kind, actual: last });
     }
-    if (label === 'matching table') assert.equal(last.arms, 7);
+    if (label === 'matching table') assert.equal(last.arms, null, 'no bounds branch');
     if (kind === 'itail') {
       // The final unsupported branch must remain in the data-dependent sum.
       if (row.table + row.icall + row.itail < 1) provenanceFailures.push({ label, lostDataDependent: true });
@@ -264,6 +264,101 @@ console.log(process.env.DISASM);
   }
   assert.deepEqual(provenanceFailures, [], 'ARM64 provenance CLI controls');
   console.log(`PASS ${provenanceCases.length} ARM64 provenance CLI controls`);
+  // Bounds metadata is separate from recognizing a table site. Exercise the
+  // actual CLI with both architectures; unsupported proofs keep arms=null.
+  const boundCases = [];
+  const armTable = ['ldr x16,[x1,x9,lsl #3]', 'br x16'];
+  const x86Table = ['jmp *(%rax,%rcx,8)'];
+  const addBound = (label, instructions, arms) => boundCases.push([label, instructions, arms]);
+  for (const [arch, table, cmp, guard, inclusive, other] of [
+    ['ARM64', armTable, 'cmp x9,#0x7', 'b.hs 0x80', 'b.hi 0x80', 'cmp x2,#0x2'],
+    ['x86', x86Table, 'cmp $0x7,%rcx', 'jae 0x80', 'ja 0x80', 'cmp $0x2,%rdx'],
+  ]) {
+    addBound(arch + ' exclusive', [cmp, guard, ...table], 7);
+    addBound(arch + ' inclusive', [cmp, inclusive, ...table], 8);
+    addBound(arch + ' missing compare', [guard, ...table], null);
+    addBound(arch + ' missing guard', [cmp, ...table], null);
+    addBound(arch + ' absent bound', table, null);
+    addBound(arch + ' unrelated compare', [other, guard, ...table], null);
+    addBound(arch + ' nearer unrelated compare', [cmp, guard, other, ...table], 7);
+    addBound(arch + ' flags clobbered', [cmp, other, guard, ...table], null);
+    addBound(arch + ' wrong guard condition', [cmp, arch === 'ARM64' ? 'b.eq 0x80' : 'je 0x80', ...table], null);
+    addBound(arch + ' backwards guard', [cmp, arch === 'ARM64' ? 'b.hs 0x0' : 'jae 0x0', ...table], null);
+    addBound(arch + ' guard enters table', [cmp, arch === 'ARM64' ? 'b.hs 0xc' : 'jae 0x8', ...table], null);
+    addBound(arch + ' symbolic guard', [cmp, arch === 'ARM64' ? 'b.hs default' : 'jae default', ...table], null);
+    addBound(arch + ' zero exclusive', [cmp.replace('0x7', '0x0'), guard, ...table], 0);
+    addBound(arch + ' zero inclusive', [cmp.replace('0x7', '0x0'), inclusive, ...table], 1);
+    addBound(arch + ' decimal bound', [cmp.replace('0x7', '11'), guard, ...table], 11);
+    addBound(arch + ' unknown operation', [cmp, guard, 'mystery', ...table], null);
+    addBound(arch + ' window edge', [cmp, guard, ...Array(arch === 'ARM64' ? 5 : 6).fill('nop'), ...table], 7);
+    addBound(arch + ' outside window', [cmp, guard, ...Array(arch === 'ARM64' ? 6 : 7).fill('nop'), ...table], null);
+    // Put these before the table load so the existing ARM target-provenance
+    // classifier still recognizes the final site as a table.
+    for (const text of arch === 'ARM64'
+      ? ['mov x9,x0', 'mov w9,w0', 'ldp x0,x9,[sp]', 'ldr x0,[x9],#8',
+        'b 0x80', 'b.eq 0x80', 'bl 0x80', 'blr x0', 'ret']
+      : ['mov %rdx,%rcx', 'mov %edx,%ecx', 'mov %dx,%cx', 'mov %dl,%cl',
+        'xchg %rcx,%rdx', 'add $1,%rcx', 'jmp 0x80', 'je 0x80', 'call 0x80', 'ret']) {
+      addBound(arch + ' interrupted by ' + text, [cmp, guard, text, ...table], null);
+    }
+  }
+  for (const [label, instructions, arms] of [
+    ['ARM64 narrow unproved', ['cmp w9,#0x7', 'b.hs 0x80', ...armTable], null],
+    ['ARM64 narrow zero extended', ['mov w9,w0', 'cmp w9,#0x7', 'b.hs 0x80', ...armTable], 7],
+    ['ARM64 narrow signed branch', ['mov w9,w0', 'cmp w9,#0x7', 'b.ge 0x80', ...armTable], null],
+    ['ARM64 narrow byte prefix', ['2a0003e9 mov w9,w0', '71001d3f cmp w9,#0x7', '54000062 b.hs 0x80', ...armTable], 7],
+    ['ARM64 full width after narrow definition', ['mov w9,w0', 'cmp x9,#0x7', 'b.hi 0x80', ...armTable], 8],
+    ['ARM64 post-load index write harmless', ['cmp x9,#0x7', 'b.hs 0x80', armTable[0], 'mov x9,x0', 'br x16'], 7],
+    ['ARM64 post-load target equals index', ['cmp x9,#0x7', 'b.hs 0x80', 'ldr x9,[x1,x9,lsl #3]', 'br x9'], 7],
+    ['ARM64 different base setup', ['cmp x9,#0x7', 'b.hs 0x80', 'adr x1,0x100', ...armTable], 7],
+    ['ARM64 flags arithmetic', ['cmp x9,#0x7', 'adds x0,x0,#1', 'b.hs 0x80', ...armTable], null],
+    ['ARM64 width mismatch', ['mov x9,x0', 'cmp w9,#0x7', 'b.hs 0x80', ...armTable], null],
+    ['ARM64 huge bound', ['cmp x9,#0xffffffffffffffff', 'b.hi 0x80', ...armTable], null],
+    ['x86 narrow unproved', ['cmp $0x7,%ecx', 'jae 0x80', ...x86Table], null],
+    ['x86 narrow zero extended', ['mov %edx,%ecx', 'cmp $0x7,%ecx', 'jae 0x80', ...x86Table], 7],
+    ['x86 narrow inclusive', ['movl %edx,%ecx', 'cmpl $0x7,%ecx', 'ja 0x80', ...x86Table], 8],
+    ['x86 different base setup', ['cmpq $0x7,%rcx', 'jae 0x80', 'lea 0x10(%rip),%rax', ...x86Table], 7],
+    ['x86 flags arithmetic', ['cmp $0x7,%rcx', 'add $1,%rdx', 'jae 0x80', ...x86Table], null],
+    ['x86 partial compare', ['cmpw $0x7,%cx', 'jae 0x80', ...x86Table], null],
+    ['x86 large register alias', ['mov %r8d,%r9d', 'cmp $0x7,%r9d', 'jae 0x80', 'jmp *(%rax,%r9,8)'], 7],
+    ['x86 negative bound', ['cmp $-1,%rcx', 'jae 0x80', ...x86Table], null],
+    ['x86 huge bound', ['cmp $0xffffffffffffffff,%rcx', 'ja 0x80', ...x86Table], null],
+  ]) addBound(label, instructions, arms);
+  const boundFailures = [];
+  for (const [label, instructions, arms] of boundCases) {
+    const r = run('census bound ' + label,
+      ['--wat=' + path.join(dir, 'tiny.wat'), '--funcs=$tiny', '--json'],
+      { SEGMENTS: '[[1,0,256]]', NATIVE_CODE: Buffer.alloc(256).toString('base64'),
+        DISASM: instructions.map((text, i) => line(i * 4, text)).join('\n') },
+      true, false, 'indirect-census.js');
+    const row = JSON.parse(r.stdout)[0];
+    const last = row.sites.at(-1);
+    if (last?.kind !== 'table' || last?.arms !== arms || row.table !== 1
+        || row.tailrec !== 0 || last?.off !== (instructions.length - 1) * 4) {
+      boundFailures.push({ label, expectedArms: arms, actual: last });
+    }
+  }
+  console.log(JSON.stringify({ boundCases: boundCases.length, boundFailures }));
+  assert.deepEqual(boundFailures, [], 'table bound provenance CLI controls');
+  console.log(`PASS ${boundCases.length} table bound provenance CLI controls`);
+  for (const [label, instructions, arms] of [
+    ['x86 absolute default', ['cmp $0x7,%rcx', 'jae 0x20', ...x86Table], 7],
+    ['x86 absolute enters table', ['cmp $0x7,%rcx', 'jae 0x14', ...x86Table], null],
+    ['ARM64 absolute default', ['cmp x9,#0x7', 'b.hs 0x20', ...armTable], 7],
+    ['ARM64 absolute enters table', ['cmp x9,#0x7', 'b.hs 0x1c', ...armTable], null],
+  ]) {
+    const row = JSON.parse(censusExtent('bound ' + label,
+      instructions.map((text, i) => line(16 + i * 4, text)).join('\n')).stdout)[0];
+    assert.equal(row.sites.at(-1).arms, arms, label);
+    assert.equal(row.table, 1);
+  }
+  const unknownText = run('census bound unknown text',
+    ['--wat=' + path.join(dir, 'tiny.wat'), '--funcs=$tiny', '--sites'],
+    { SEGMENTS: '[[1,0,16]]', NATIVE_CODE: Buffer.alloc(16).toString('base64'),
+      DISASM: line(0, x86Table[0]) }, true, false, 'indirect-census.js');
+  assert.match(unknownText.stdout, /table\s+arms=unknown/);
+  assert.doesNotMatch(unknownText.stdout, /targets|arms=null/);
+  console.log('PASS 5 absolute-address and unknown-text bound CLI controls');
   // Verify the accepted output format against the installed GNU tool, using
   // two authored machine instructions rather than an engine compilation.
   if (process.arch === 'x64' && fs.existsSync('/usr/bin/objdump')) {
