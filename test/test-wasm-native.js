@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const { parseV8Jitdump } = require('../tools/wasm-native');
+const { parseV8Jitdump, disassemble } = require('../tools/wasm-native');
 function dump(rows) {
   const header = Buffer.alloc(40); header.writeUInt32LE(0x4a695444); header.writeUInt32LE(40, 8);
   return Buffer.concat([header, ...rows.map(([name, code]) => {
@@ -22,3 +22,82 @@ for (const length of [0, 39, 41, input.length - 1]) assert.throws(() => parseV8J
 const bad = Buffer.from(input); bad.writeBigUInt64LE(999999n, 80);
 assert.throws(() => parseV8Jitdump(bad), /extent/);
 console.log('PASS wasm-native named/unnamed V8 code, exact index/byte extents, malformed and duplicate controls');
+
+// Exercise the real CLI and child process boundary without compiling a module.
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wasm-native-test-'));
+const failures = [];
+try {
+  fs.writeFileSync(path.join(dir, 'tiny.wasm'), Buffer.from('0061736d01000000010401600000030201000a040102000b', 'hex'));
+  fs.writeFileSync(path.join(dir, 'tiny.wat'), '(module (func $tiny))');
+  const stub = path.join(dir, 'shell');
+  fs.writeFileSync(stub, `#!${process.execPath}
+const fs = require('node:fs');
+if (process.env.FAIL_CHILD) { console.error('authored child failure'); process.exit(7); }
+if (process.env.SIGNAL_CHILD) process.kill(process.pid, 'SIGTERM');
+if (process.argv.includes('--perf-prof')) {
+  if (!process.env.NO_DUMP) fs.writeFileSync('jit-123.dump', Buffer.from(process.env.DUMP, 'base64'));
+} else {
+  const script = fs.readFileSync(process.argv.at(-1), 'utf8');
+  const out = JSON.parse(script.match(/writeTypedArrayToFile\\(("(?:[^"\\\\]|\\\\.)*")/)[1]);
+  fs.writeFileSync(out, Buffer.from([0x90, 0xc3]));
+  console.log('JSON' + process.env.SEGMENTS);
+}
+`, { mode: 0o755 });
+  const objdump = path.join(dir, 'objdump');
+  fs.writeFileSync(objdump, `#!${process.execPath}
+if (process.env.FAIL_OBJDUMP) process.exit(9);
+console.log(process.env.DISASM);
+`, { mode: 0o755 });
+  function run(label, args, env, success) {
+    const r = spawnSync(process.execPath, [path.resolve(__dirname, '../tools/wasm-native.js'),
+      '--wasm=' + path.join(dir, 'tiny.wasm'), '--wat=' + path.join(dir, 'tiny.wat'), '--index=0', ...args], {
+      encoding: 'utf8', timeout: 5000,
+      env: { ...process.env, TMPDIR: dir, SM: stub, D8: stub, OBJDUMP: objdump,
+        SEGMENTS: '[[0,0,2]]', DUMP: dump([['JS:tiny-0-turbofan', a]]).toString('base64'),
+        DISASM: '   0:\t90\tnop\n   1:\tc3\tret', ...env },
+    });
+    const passed = !r.error && (success ? r.status === 0 : r.status !== 0);
+    console.log(JSON.stringify({ label, expectedSuccess: success, status: r.status, passed,
+      stdout: r.stdout, stderr: r.stderr }));
+    if (!passed) failures.push(label);
+  }
+  run('SM valid', [], {}, true);
+  run('SM baseline valid', ['--tier=baseline'], {}, true);
+  run('V8 valid', ['--engine=v8'], {}, true);
+  run('V8 explicit TurboFan valid', ['--engine=v8', '--tier=turbofan'], {}, true);
+  run('unknown engine', ['--engine=missing'], {}, false);
+  run('invalid SM tier', ['--tier=typo'], {}, false);
+  run('conflicting V8 tier', ['--engine=v8', '--tier=baseline'], {}, false);
+  run('SM unavailable', [], { SM: path.join(dir, 'missing') }, false);
+  run('V8 unavailable', ['--engine=v8'], { D8: path.join(dir, 'missing') }, false);
+  for (const engine of ['sm', 'v8']) {
+    run(engine + ' child nonzero', ['--engine=' + engine], { FAIL_CHILD: '1' }, false);
+    run(engine + ' child signal', ['--engine=' + engine], { SIGNAL_CHILD: '1' }, false);
+    run(engine + ' objdump nonzero', ['--engine=' + engine], { FAIL_OBJDUMP: '1' }, false);
+    run(engine + ' objdump unavailable', ['--engine=' + engine], { OBJDUMP: path.join(dir, 'missing') }, false);
+    run(engine + ' empty disassembly', ['--engine=' + engine], { DISASM: 'file format binary' }, false);
+    run(engine + ' wrong-address disassembly', ['--engine=' + engine], { DISASM: '  ff:\t90\tnop' }, false);
+  }
+  run('V8 missing dump', ['--engine=v8'], { NO_DUMP: '1' }, false);
+  run('V8 Liftoff mislabeled TurboFan', ['--engine=v8'], { DUMP: dump([['JS:tiny-0-liftoff', a]]).toString('base64') }, false);
+  run('V8 empty top', ['--engine=v8', '--top=1'], { DUMP: dump([]).toString('base64') }, false);
+  run('SM empty top', ['--top=1'], { SEGMENTS: '[]' }, false);
+  run('SM out of bounds', [], { SEGMENTS: '[[0,10,20]]' }, false);
+  run('SM zero extent', [], { SEGMENTS: '[[0,0,0]]' }, false);
+  run('SM duplicate indices', [], { SEGMENTS: '[[0,0,1],[0,1,2]]' }, false);
+  run('SM malformed JSON', [], { SEGMENTS: '{' }, false);
+  // Verify the accepted output format against the installed GNU tool, using
+  // two authored machine instructions rather than an engine compilation.
+  if (process.arch === 'x64' && fs.existsSync('/usr/bin/objdump')) {
+    const bin = path.join(dir, 'native.bin'); fs.writeFileSync(bin, a);
+    assert.match(disassemble('/usr/bin/objdump', bin, 0, a.length), /\bnop\b/);
+    console.log('PASS actual GNU objdump on authored nop/ret bytes');
+  }
+  assert.deepEqual(failures, [], 'CLI evidence must fail closed');
+} finally {
+  fs.rmSync(dir, { recursive: true, force: true });
+}
