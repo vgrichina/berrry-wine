@@ -920,6 +920,39 @@ async function main() {
     assert.ifError(child.error); assert.equal(child.signal, null);
     assert.equal(child.status, 0, child.stderr); assert.equal(child.stderr, '');
   });
+  await check('discarded HTTP error and redirect bodies close their sockets without waiting for EOF', async () => {
+    const pending = new Set();
+    const server = http.createServer((req, res) => {
+      if (req.url === '/done') { res.end('authored download'); return; }
+      pending.add(req.socket);
+      req.socket.once('close', () => pending.delete(req.socket));
+      const location = { '/redirect': '/done', '/malformed': 'http://[',
+        '/unsupported': 'file:///unused', '/loop': '/loop' }[req.url];
+      res.writeHead(req.url === '/error' ? 404 : 302,
+        { Connection: 'close', ...(location ? { Location: location } : {}) });
+      res.write('unfinished discarded body'); // Deliberately never send EOF.
+    });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    const base = `http://127.0.0.1:${server.address().port}`;
+    try {
+      for (const [route, error] of [['/error', /HTTP 404/], ['/malformed', /Invalid URL/],
+        ['/unsupported', /unsupported/], ['/missing-location', /redirect/], ['/loop', /redirect/],
+        ['/redirect', null]]) {
+        if (error) await assert.rejects(download(base + route, { timeoutMs: 1000 }), error);
+        else assert.equal((await download(base + route, { timeoutMs: 1000 })).toString(), 'authored download');
+        // Allow close delivery, but bound a regression even for a peer that
+        // never completes its discarded body. Teardown owns all test sockets.
+        await new Promise(resolve => {
+          if (!pending.size) return resolve();
+          const timer = setTimeout(resolve, 200);
+          for (const socket of pending) socket.once('close', () => {
+            if (!pending.size) { clearTimeout(timer); resolve(); }
+          });
+        });
+        assert.equal(pending.size, 0, `${route} left discarded response sockets open`);
+      }
+    } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+  });
   await check('bounded HTTP non-200, redirect limit, byte cap and fixed deadline', async () => {
     const server = http.createServer((req, res) => {
       if (req.url === '/loop') { res.writeHead(302, { Location: '/loop' }); res.end(); }

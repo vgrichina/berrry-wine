@@ -667,7 +667,9 @@ function download(url, { limit = LIMIT, timeoutMs = 30000 } = {}) {
       if (!['https:', 'http:'].includes(target.protocol) || target.username || target.password) return finish(new Error('unsupported download URL'));
       active = (target.protocol === 'https:' ? https : http).get(target, response => {
         if ([301, 302, 303, 307, 308].includes(response.statusCode)) {
-          response.resume();
+          // The body is unused. Draining a peer that never sends EOF leaves
+          // its socket alive after the download settles and clears its timer.
+          response.destroy();
           if (!left || !response.headers.location) return finish(new Error('download redirect limit/location'));
           // Redirect parsing runs in an HTTP callback, outside the Promise
           // executor. Reject normally so the fetcher's finally releases its
@@ -678,7 +680,7 @@ function download(url, { limit = LIMIT, timeoutMs = 30000 } = {}) {
           if (target.protocol === 'https:' && next.protocol !== 'https:') return finish(new Error('HTTPS downgrade refused'));
           return get(next.href, left - 1);
         }
-        if (response.statusCode !== 200) { response.resume(); return finish(new Error(`HTTP ${response.statusCode}`)); }
+        if (response.statusCode !== 200) { response.destroy(); return finish(new Error(`HTTP ${response.statusCode}`)); }
         let length = 0;
         const chunks = [];
         response.on('data', chunk => {
