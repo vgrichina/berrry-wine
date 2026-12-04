@@ -12612,6 +12612,20 @@ if (VERBOSE) {
       }
     }
   }
+  // The exclusive cap skips the next loop top, where control normally
+  // accounts for the previous batch. Settle that last credit without entering
+  // another guest batch, and explicitly reject a step that needed more credit.
+  if (control && !stopped && batchesRun === MAX_BATCHES) {
+    tickState.batch = batchesRun;
+    finishPreviousControlBatch();
+    if (controlStepWaiter) {
+      const waiter = controlStepWaiter;
+      controlStepWaiter = null;
+      waiter.reject(new Error(`exclusive batch cap ${MAX_BATCHES} reached after ${waiter.total - waiter.remaining} of ${waiter.total} requested steps`));
+    }
+    // Let promise continuations publish the terminal ACK before channel close.
+    await new Promise(resolve => setImmediate(resolve));
+  }
   traceGateBatch = -1; // back outside the loop: the exit summary is never windowed
   if (traceEipOn) setEntryRange(instance.exports, threadManager, false, traceEipLo, traceEipHi);
   if (eipEntryObserver) console.log('[eip-entry] ' + JSON.stringify(eipEntryObserver.snapshot()));
