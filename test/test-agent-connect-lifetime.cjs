@@ -1,0 +1,171 @@
+'use strict';
+
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const pair = require('../lib/agent-pair');
+const nacl = require('../lib/vendor/tweetnacl');
+
+// Only the relative ES-module import is relocated to a data URL. Both
+// production modules and the actual pairing/framing library run unchanged.
+const moduleUrl = source => 'data:text/javascript;base64,' + Buffer.from(source).toString('base64');
+const drain = async () => { for (let i = 0; i < 8; i++) await new Promise(resolve => setImmediate(resolve)); };
+const sdp = pair.minimalSdp({ ufrag: 'fixture', pwd: 'authored-password',
+  fingerprint: new Uint8Array(32).fill(7), candidates: [] }, 'offer');
+
+async function main() {
+  const keys = ['window', 'location', 'document', 'CustomEvent', 'RTCPeerConnection', 'fetch'];
+  const saved = new Map(keys.map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+  const peers = [], requests = [], events = [], calls = [];
+  const listeners = new Map();
+  class Channel {
+    readyState = 'connecting';
+    sent = [];
+    send(frame) { assert.equal(this.readyState, 'open'); this.sent.push(JSON.parse(frame)); }
+    open() { this.readyState = 'open'; this.onopen(); }
+    close() { this.readyState = 'closed'; }
+    // Deliberately retain delivery after close to exercise already queued callbacks.
+    deliver(msg) { for (const frame of pair.frames(msg)) this.onmessage({ data: frame }); }
+  }
+  class Peer {
+    iceGatheringState = 'complete';
+    channel = new Channel();
+    constructor() { peers.push(this); }
+    createDataChannel() { return this.channel; }
+    async createOffer() { return { type: 'offer', sdp }; }
+    async setLocalDescription(description) { this.localDescription = description; }
+    async setRemoteDescription() { this.channel.open(); }
+    close() { this.closed = true; }
+  }
+  Object.assign(globalThis, {
+    window: {
+      nacl, AgentPair: pair,
+      addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type).add(fn); },
+      removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+      dispatchEvent(event) { events.push(event); for (const fn of listeners.get(event.type) || []) fn(event); },
+      WineFrozen: {
+        step(n) { calls.push(['step', n]); return { stepped: n }; },
+        setEnabled(on) { calls.push(['frozen', on]); return { frozen: on }; },
+      },
+    },
+    location: { origin: 'https://authored.invalid', href: 'https://authored.invalid/?debug', search: '?debug' },
+    document: { get title() { calls.push('title'); return 'authored guest fixture'; } },
+    CustomEvent: class { constructor(type, options) { this.type = type; this.detail = options.detail; } },
+    RTCPeerConnection: Peer,
+    fetch: () => new Promise(resolve => requests.push(resolve)),
+  });
+  const remoteSource = fs.readFileSync(path.join(__dirname, '../lib/agent-remote.js'), 'utf8');
+  const connectSource = fs.readFileSync(path.join(__dirname, '../lib/agent-connect.js'), 'utf8');
+  const connect = await import(moduleUrl(connectSource.replace("'./agent-remote.js'", JSON.stringify(moduleUrl(remoteSource)))));
+  const controllers = [];
+  globalThis.__webrtcLifetime = { calls };
+  async function connected() {
+    const states = [];
+    const controller = await connect.startPairing({ perms: { eval: true }, onState: state => states.push(state) });
+    controllers.push(controller);
+    const sealed = pair.sealAnswer(pair.readToken(controller.state.token), sdp,
+      { username: 'fixturebot', secretKey: nacl.sign.keyPair.fromSeed(new Uint8Array(32).fill(3)).secretKey });
+    requests.shift()({ ok: true, json: async () => [{ value: sealed }] });
+    await drain();
+    assert.equal(controller.state.phase, 'asking');
+    await controller.allow();
+    assert.equal(controller.state.phase, 'connected');
+    return { controller, states, channel: peers.at(-1).channel };
+  }
+  function deferred() {
+    let resolve, reject;
+    const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
+    globalThis.__webrtcLifetime.gate = promise;
+    return { resolve, reject };
+  }
+  const batch = id => ({ t: 'cmds', id, commands: [
+    { id: 'first', action: 'eval', code: '__webrtcLifetime.calls.push("started"); __webrtcLifetime.gate.then(v => { __webrtcLifetime.calls.push("settled"); return v; })' },
+    { id: 'step', action: 'step', n: 9 },
+    { id: 'frozen', action: 'frozen', mode: 'on' },
+    { id: 'input', action: 'user-input', mode: 'off' },
+    { id: 'release-input', action: 'user-input', mode: 'on' },
+    { id: 'tail', action: 'eval', code: '__webrtcLifetime.calls.push("tail"); "done"' },
+    { id: 'ping', action: 'ping' },
+  ] });
+  try {
+    for (const rejected of [false, true]) {
+      calls.length = 0;
+      const live = await connected(), gate = deferred();
+      live.channel.deliver(batch('normal'));
+      await drain();
+      assert.deepEqual(calls, ['started']);
+      assert.equal(live.channel.sent.filter(m => m.t === 'results').length, 0);
+      if (rejected) gate.reject(new Error('deferred fixture rejection'));
+      else gate.resolve({ completed: true });
+      await drain();
+      const reply = live.channel.sent.find(m => m.t === 'results');
+      assert.equal(reply.results.length, 7);
+      assert.deepEqual(reply.results[0], rejected
+        ? { id: 'first', ok: false, error: 'deferred fixture rejection' }
+        : { id: 'first', ok: true, value: { completed: true } });
+      assert.ok(reply.results.slice(1).every(result => result.ok));
+      assert.equal(live.controller.state.commands, 7);
+      assert.ok(calls.includes('tail'), 'a live rejection only fails its own command');
+      live.controller.disconnect();
+      console.log(`PASS normal ${rejected ? 'rejection' : 'completion'}: awaited ordering and batch result contract`);
+    }
+    for (const replacement of [false, true]) for (const rejected of [false, true]) {
+      calls.length = 0;
+      const old = await connected(), gate = deferred();
+      old.channel.deliver(batch('retired'));
+      await drain();
+      assert.deepEqual(calls, ['started']);
+      let fresh;
+      if (replacement) fresh = await connected();
+      else old.controller.disconnect();
+      assert.equal(old.controller.state.phase, 'closed');
+      assert.equal(window.__agentInputExclusive, false);
+      const oldState = old.controller.state, stateCount = old.states.length;
+      const eventCount = events.length, sentCount = old.channel.sent.length;
+      if (fresh) {
+        fresh.channel.deliver({ t: 'cmds', id: 'fresh', commands: [{ action: 'user-input', mode: 'off' }] });
+        await drain();
+        assert.equal(window.__agentInputExclusive, true);
+        assert.equal(fresh.controller.state.commands, 1);
+      }
+      const freshState = fresh?.controller.state;
+      const settledEvents = events.length;
+      if (rejected) gate.reject(new Error('retired deferred rejection'));
+      else gate.resolve('in-flight completion is permitted');
+      await drain();
+      assert.deepEqual(calls, rejected ? ['started'] : ['started', 'settled'],
+        'already executing page promise may complete; retired tail must not act');
+      assert.deepEqual(old.controller.state, oldState, 'retired batch must not publish stale state');
+      assert.equal(old.states.length, stateCount);
+      assert.equal(old.channel.sent.length, sentCount, 'retired batch must not send results');
+      assert.equal(events.length, settledEvents, 'retired completion must not publish input/action events');
+      old.channel.deliver({ t: 'cmds', id: 'late', commands: [{ action: 'step', n: 77 }] });
+      await drain();
+      assert.equal(window.__agentInputExclusive, !!fresh, 'a retired delivery cannot change input ownership');
+      assert.equal(old.states.length, stateCount);
+      assert.equal(events.length, settledEvents);
+      assert.deepEqual(calls, rejected ? ['started'] : ['started', 'settled']);
+      if (fresh) {
+        assert.deepEqual(fresh.controller.state, freshState);
+        assert.equal(connect.current(), fresh.controller);
+        assert.equal(window.__agentInputExclusive, true, 'old work must preserve new input ownership');
+        fresh.controller.takeBack();
+        assert.equal(fresh.channel.sent.at(-2).event.type, 'user-took-input', 'new pairing listener stays installed');
+        fresh.controller.disconnect();
+      } else assert.equal(events.length, eventCount);
+      console.log(`PASS ${replacement ? 'replacement' : 'disconnect'} + deferred ${rejected ? 'rejection' : 'completion'}: tail, input, state, events, pairing`);
+    }
+  } finally {
+    for (const controller of controllers) if (controller.state.phase === 'connected') controller.disconnect();
+    delete globalThis.__webrtcLifetime;
+    for (const [key, descriptor] of saved) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  }
+}
+
+main().catch(error => {
+  console.error(String(error.stack || error).replace(/data:text\/javascript;base64,[A-Za-z0-9+/=]+/g, 'production-module'));
+  process.exitCode = 1;
+});
