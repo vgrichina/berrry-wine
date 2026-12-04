@@ -82,7 +82,7 @@ try {
   loaded.recipe.work={...work,presentedFrames:1};
   a.equal(run(ge).presentationDenominator.source,gdi.SOURCE);a.equal(run(ge).presentationDenominator.presentations,1);
   for(const mutate of [x=>x.presentationDenominator.source='uploads',x=>x.presentationDenominator.gdiDisplayChanges=99,x=>x.presentationDenominator.mixed=1,x=>delete x.presentationDenominator.logicalGameFrames,x=>x.boundaries[1].guestMilliseconds++,x=>x.boundaries[1].presentation.rows.main.frameEnds++,x=>x.boundaries[1].presentation.gdiDisplay.gdiChanges++,x=>x.logs=[]]){const x=copy(ge);mutate(x);a.throws(()=>run(x));}
-  const rows=require('../tools/bench-box.js').progressRows({repeats:5,games:[{app:'test',work:loaded.recipe.work,presentationDenominator:ge.presentationDenominator}]},Array.from({length:5},(_,i)=>({app:'test',engine:'sm',cpuMilliseconds:50,legacyPureMilliseconds:25})));
+  const rows=require('../tools/bench-box.js').progressRows({repeats:5,games:[{app:'test',work:loaded.recipe.work,presentationDenominator:ge.presentationDenominator}]},Array.from({length:5},(_,i)=>({app:'test',engine:'sm',cpu:{userMicroseconds:50000,systemMicroseconds:0},cpuMilliseconds:50,legacyPureMilliseconds:25})));
   a.equal(rows[0].presentationDenominator.source,gdi.SOURCE);a.equal(rows[0].medianPureMs,25);a.equal(rows[0].fpsCeiling,40);a.equal(rows[0].cpuMsPerPresentedFrame,50);
   ge.logs=[save('logs/display-ledger.json',[])];a.throws(()=>run(ge));
   {

@@ -563,8 +563,11 @@ function validateRecord(record, loaded, engine, { synthetic = false, cpuMetric: 
   check(sameWork(record.work, r.work), 'engine fixed work mismatch');
   const capture = synthetic ? null : readJSON(loaded.artifacts.evidence);
   if (capture && (Object.hasOwn(capture,'presentationDenominator') || Object.hasOwn(capture,'expectedFullMemoryHash'))) {
-    const denominator = capture.presentationDenominator ? {...capture.presentationDenominator,presentations:r.work.presentedFrames} :
-      {source:Object.hasOwn(capture,'replayWindow')?r.work.presentSource:'per-instance DirectX present_pace / get_present_frame_ends',presentations:r.work.presentedFrames,logicalGameFrames:null};
+    // Retained --records and comparison callers do not go through the capture
+    // producer. Validate its original clock/counter endpoints and GDI ledger
+    // here too; copying assertions can pair a partial/empty diagnostic window
+    // with the recipe's positive full-window denominator.
+    const denominator = projectCapture(loaded).presentationDenominator;
     check(require('node:util').isDeepStrictEqual(record.presentationDenominator,denominator),'record presentation provenance mismatch');
   }
   const cpu = record.cpu;
