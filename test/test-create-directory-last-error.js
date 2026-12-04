@@ -14,6 +14,14 @@ const extraWat = String.raw`
     (i64.or
       (i64.extend_i32_u (i32.load offset=0 (global.get $reg_base)))
       (i64.shl (i64.extend_i32_u (global.get $last_error)) (i64.const 32))))
+  (func (export "test_create_directory_w") (param $path i32) (result i64)
+    (global.set $image_base (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000))
+    (call $handle_CreateDirectoryW (local.get $path) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
+    (i64.or
+      (i64.extend_i32_u (i32.load offset=0 (global.get $reg_base)))
+      (i64.shl (i64.extend_i32_u (global.get $last_error)) (i64.const 32))))
   (func (export "test_get_file_attributes_a") (param $path i32) (param $prior_error i32) (result i64)
     (global.set $image_base (i32.const 0))
     (global.set $last_error (local.get $prior_error))
@@ -26,7 +34,7 @@ const extraWat = String.raw`
 `;
 
 (async () => {
-  const { exports: wat } = await bootRenderHarness({ extraWat });
+  const { exports: wat, hostCtx } = await bootRenderHarness({ extraWat });
   const writeAscii = (ptr, value) => {
     [...value].forEach((ch, i) => wat.guest_write8(ptr + i, ch.charCodeAt(0)));
     wat.guest_write8(ptr + value.length, 0);
@@ -43,6 +51,30 @@ const extraWat = String.raw`
   const created = wat.test_create_directory_a(path);
   assert.strictEqual(Number(created & 0xffffffffn), 1);
   assert.strictEqual(Number(created >> 32n), 0);
+
+  // The actual host import must refuse a regular file before inserting a
+  // directory. Both production handlers then report ERROR_ALREADY_EXISTS.
+  for (const wide of [false, true]) {
+    const name = wide ? 'C:\\save-file-w' : 'C:\\save-file-a';
+    const vfs = hostCtx.vfs;
+    const bytes = Uint8Array.from([0x53, 0x41, 0x56, 0x45, 0, 0xff]);
+    const handle = vfs.createFile(name, 0x40000000, 2);
+    assert(handle > 0);
+    try { assert(vfs.writeFile(handle, bytes, bytes.length).ok); }
+    finally { assert(vfs.closeHandle(handle)); }
+    const norm = vfs._resolvePath(name);
+    const entry = vfs.files.get(norm);
+    assert.strictEqual(vfs.dirs.has(norm), false);
+    const encoded = Buffer.from(name + '\0', wide ? 'utf16le' : 'latin1');
+    encoded.forEach((value, i) => wat.guest_write8(path + i, value));
+    const result = wide ? wat.test_create_directory_w(path) : wat.test_create_directory_a(path);
+    assert.strictEqual(Number(result & 0xffffffffn), 0,
+      `CreateDirectory${wide ? 'W' : 'A'} refuses an existing regular file`);
+    assert.strictEqual(Number(result >> 32n), 183);
+    assert.strictEqual(vfs.dirs.has(norm), false, 'failure does not insert a directory');
+    assert.strictEqual(vfs.files.get(norm), entry, 'failure preserves the file entry');
+    assert.deepStrictEqual([...entry.data], [...bytes], 'failure preserves the file bytes');
+  }
 
   writeAscii(path, 'C:\\missing.rodent_level');
   const missing = wat.test_get_file_attributes_a(path, 0);
