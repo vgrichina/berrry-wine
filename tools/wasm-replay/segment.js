@@ -24,6 +24,23 @@ const L = require('./log-format.js');
 const MEM_CHUNK = 16 << 20;
 const vw = t => (t === 0x7e || t === 0x7c ? 2 : 1);
 
+// Synchronous file IO may legally transfer fewer bytes than requested, even
+// inside a word. Advance only by actual progress and never retry EOF/zero IO.
+function readExact(fd, buf, offset, length, position) {
+  for (let done = 0; done < length;) {
+    const n = fs.readSync(fd, buf, offset + done, length - done, position + done);
+    if (n <= 0) throw new Error(`split: premature EOF reading log at byte ${position + done}`);
+    done += n;
+  }
+}
+function writeExact(fd, buf, length) {
+  for (let done = 0; done < length;) {
+    const n = fs.writeSync(fd, buf, done, length - done);
+    if (n <= 0) throw new Error('split: write made no progress');
+    done += n;
+  }
+}
+
 // Random-access u32 words of a file through an 8 MB window.
 function wordReader(fd, size) {
   const WIN = 1 << 21; // words
@@ -34,7 +51,7 @@ function wordReader(fd, size) {
     if (i < 0 || i >= nWords) throw new Error(`split: read past the end of the log (word ${i})`);
     if (i < lo || i >= hi) {
       lo = i; hi = Math.min(nWords, i + WIN);
-      fs.readSync(fd, buf, 0, (hi - lo) * 4, lo * 4);
+      readExact(fd, buf, 0, (hi - lo) * 4, lo * 4);
     }
     return buf.readUInt32LE((i - lo) * 4);
   };
@@ -75,14 +92,14 @@ function splitLog({ log, wasm, out, segmentBytes }) {
   let seg = 0, segBytes = 0, total = 0;
   const obuf = Buffer.alloc(1 << 24);
   let on = 0;
-  const flush = () => { if (on) fs.writeSync(fd, obuf, 0, on); segBytes += on; total += on; on = 0; };
+  const flush = () => { if (on) writeExact(fd, obuf, on); segBytes += on; total += on; on = 0; };
   const w = v => { if (on + 4 > obuf.length) flush(); obuf.writeUInt32LE(v >>> 0, on); on += 4; };
   const copy = (from, to) => { // input words [from, to)
     if (from < 0 || to > r.nWords) throw new Error('split: truncated event');
     for (let i = from; i < to;) {
       if (on + 4 > obuf.length) flush();
       const m = Math.min(to - i, (obuf.length - on) >>> 2);
-      fs.readSync(inFd, obuf, on, m * 4, i * 4);
+      readExact(inFd, obuf, on, m * 4, i * 4);
       on += m * 4; i += m;
     }
   };

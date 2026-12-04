@@ -275,6 +275,84 @@ try {
       }
     });
   }
+  // Faults apply only during splitLog and only to its source/window, source/
+  // copy buffer or staged output buffer. Real syscalls perform the short
+  // transfers, including advancing the implicit write position by actual bytes.
+  for (const site of ['window', 'copy', 'flush']) {
+    for (const fault of ['short', 'zero', 'partial then zero', 'partial then error']) {
+      for (const mode of ['existing chain', 'in place', 'new output']) for (const segmentBytes of [1, 1 << 20]) {
+        checked(`split IO ${site}/${fault}/${mode}/${segmentBytes}`, () => {
+          const p = path.join(dir, String(serial++)); fs.mkdirSync(p);
+          const log = path.join(p, 'in.warp'), dest = mode === 'in place' ? log : path.join(p, 'out.warp');
+          fs.writeFileSync(log, bytes(single));
+          if (mode === 'existing chain') splitLog({ log, out: dest, wasm, segmentBytes });
+          // A pristine conversion is also the byte oracle, not just a hash.
+          const oracle = path.join(p, 'oracle.warp');
+          const expected = splitLog({ log, out: oracle, wasm, segmentBytes });
+          const expectedBytes = Array.from({ length: expected.segments }, (_, n) => fs.readFileSync(n ? L.segmentPath(oracle, n) : oracle));
+          fs.writeFileSync(dest + '.s99', 'foreign successor');
+          fs.writeFileSync(dest + '.split-tmp', 'foreign staging');
+          fs.linkSync(log, path.join(p, 'source-hardlink'));
+          fs.symlinkSync('in.warp', path.join(p, 'source-symlink'));
+          const before = tree(p), sourceInode = fs.statSync(log).ino;
+          const read = fs.readSync, write = fs.writeSync;
+          let calls = 0, transferred = 0, result;
+          const transfer = (fn, fd, b, offset, length, position) => {
+            calls++;
+            // This guard turns an accidental retry-on-zero spin into a finite
+            // test failure; tiny fixtures never need this many real calls.
+            assert.ok(calls <= single.byteLength * 2, 'bounded IO attempts');
+            if (fault === 'zero' || (fault === 'partial then zero' && calls > 1)) return 0;
+            if (fault === 'partial then error' && calls > 1) throw new Error('authored mid-transfer IO error');
+            const count = fn(fd, b, offset, Math.min(length, [1, 3, 7][(calls - 1) % 3]), position);
+            transferred += count;
+            return count;
+          };
+          noDescriptors(() => {
+            try {
+              fs.readSync = (fd, b, offset, length, position) => {
+                const match = b.length === (site === 'window' ? 1 << 23 : 1 << 24);
+                if (site !== 'flush' && match && fs.fstatSync(fd).ino === sourceInode)
+                  return transfer(read, fd, b, offset, length, position);
+                return read(fd, b, offset, length, position);
+              };
+              fs.writeSync = (fd, b, offset, length, position) => {
+                if (site === 'flush' && b.length === 1 << 24)
+                  return transfer(write, fd, b, offset, length, position);
+                return write(fd, b, offset, length, position);
+              };
+              const convert = () => splitLog({ log, out: mode === 'in place' ? undefined : dest, wasm, segmentBytes });
+              if (fault === 'short') result = convert();
+              else assert.throws(convert, fault === 'partial then error' ? /authored mid-transfer IO error/ : /split:.*(EOF|progress)/);
+            } finally { fs.readSync = read; fs.writeSync = write; }
+          });
+          assert.ok(calls > 0, 'fault reached actual splitter IO');
+          if (fault.startsWith('partial')) assert.ok(transferred > 0 && calls === 2, 'fault followed real partial progress');
+          if (fault === 'short') {
+            assert.equal(result.outBytes, expectedBytes.reduce((n, b) => n + b.length, 0));
+            assert.equal(result.segments, expected.segments);
+            expectedBytes.forEach((b, n) => assert.deepEqual(fs.readFileSync(n ? L.segmentPath(dest, n) : dest), b));
+            const r = replay({ ...fixture(2, false, false), log: readWords(dest) }, {
+              segment: n => readWords(L.segmentPath(dest, n))
+            });
+            assert.equal(r.ok, true); assert.equal(r.firstMark, 10); assert.equal(r.lastMark, 11);
+          } else {
+            assert.deepEqual(tree(p), before, 'failed transfer preserves every prior byte and path');
+            if (mode === 'existing chain') assert.equal(replay({ ...fixture(2, false, false), log: readWords(dest) }, {
+              segment: n => readWords(L.segmentPath(dest, n))
+            }).ok, true);
+          }
+          if (mode !== 'in place' || fault !== 'short') assert.deepEqual(fs.readFileSync(log), bytes(single));
+          assert.deepEqual(fs.readFileSync(path.join(p, 'source-hardlink')), bytes(single));
+          assert.equal(fs.lstatSync(path.join(p, 'source-hardlink')).ino, sourceInode);
+          assert.equal(fs.readlinkSync(path.join(p, 'source-symlink')), 'in.warp');
+          assert.equal(fs.readFileSync(dest + '.s99', 'utf8'), 'foreign successor');
+          assert.equal(fs.readFileSync(dest + '.split-tmp', 'utf8'), 'foreign staging');
+          assert.ok(fs.readdirSync(p).every(n => !n.startsWith('.warp-split-')));
+        });
+      }
+    }
+  }
   for (const version of [1, 2, 3]) for (const mode of ['in place', 'explicit same path', 'output']) for (const segmentBytes of [1, 1 << 20]) {
     checked(`split valid v${version}/${mode}/${segmentBytes} publishes replayable output`, () => {
       const p = path.join(dir, String(serial++)); fs.mkdirSync(p);
