@@ -15,12 +15,21 @@ reader and copied-callback controls pass; physical death and original runtime
 hits remain UNKNOWN pending passive callback integration.
 
 **Status: registered (`mdk2_demo`); current original startup UNKNOWN.**
+[2026-12-04 retained startup](mdk2-launch-log-open-repair-20261204.md) observed
+successful context binding and post-video `ResumeThread` return to `0x4534a9`,
+then stopped early on a monitor error; exit/EOF and completed batches remain
+UNKNOWN. The [bounded post-context static path](mdk2-post-context-startup-static-20261204.md)
+identifies the immediate conditional resource-reload scan `0x4548f0` and its
+next completion boundary **`0x4534ae`**. A selected record may hand a request
+to the resumed file worker and poll through `SleepEx(10,TRUE)`; neither record
+selection nor scan completion is observed. No current rendering claim follows.
 [2026-12-04 source inventory](mdk2-current-gl-startup-gaps-20261204.md)
 predicts resolution of all 212 historically rejected GL/WGL names, including
 the later 95-name subset; none currently dispatches directly to the fail-fast
 GL handler. This supersedes the stale 95-name startup blocker, but is not a
-runtime or semantic acceptance result. The next task is one bounded fresh
-startup observation with a qualified current module/host pairing.
+runtime or semantic acceptance result. The retained startup supplies positive
+context/resume boundaries; the next observation is the narrow scan completion
+described above, if separately authorized.
 Historical Chromium/WebGL
 runs rendered Menu, New Game, the intro and tutorial and took input;
 projective vertices work since 9be0a0efb, and FSCALE fixed the black world
