@@ -972,8 +972,10 @@
       (i32.store offset=28 (local.get $wa) (i32.const 0x80000)) ;; hardware rasterization
       ;; BLENDOP is real in the software executor; the WebGL executor still
       ;; supports ADD only. Never advertise another backend's operations.
+      ;; Software channel writes preserve disabled channels after blending;
+      ;; Clear independently writes all channels. Public pixel tests cover it.
       (i32.store offset=32 (local.get $wa)
-        (select (i32.const 0x800) (i32.const 0) (call $d3d9_caps_software (local.get $profile))))
+        (select (i32.const 0x900) (i32.const 0) (call $d3d9_caps_software (local.get $profile))))
       (i32.store offset=40 (local.get $wa) (i32.const 255)) ;; depth comparisons
       (i32.store offset=44 (local.get $wa) (i32.const 0x7ff)) ;; source blend factors
       (i32.store offset=48 (local.get $wa) (i32.const 0x3ff)) ;; destination blend factors
