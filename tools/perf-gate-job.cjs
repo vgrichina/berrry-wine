@@ -105,29 +105,10 @@ async function tick({root = ROOT, config = {}, now = Date.now()} = {}) {
   });
 }
 
-// Metadata only: full artifact hash validation is already performed by loadRecipe.
-// Do not decompress every guest memory chunk merely to read the module identity.
+// Metadata inspection shares the bounded raw-META reader with the CLI.
+// loadRecipe still independently performs full artifact hash validation.
 function snapshotMeta(file) {
-  const fd = fs.openSync(file,'r');
-  const bytes = (n,pos) => { const b=Buffer.alloc(n); check(fs.readSync(fd,b,0,n,pos)===n,'truncated snapshot'); return b; };
-  try {
-    const h=bytes(8,0); check(h.toString('ascii',0,4)==='WSNP' && h.readUInt32LE(4)===1,'unsupported snapshot');
-    let pos=8;
-    while (pos < fs.fstatSync(fd).size) {
-      const h=bytes(8,pos), tag=h.toString('ascii',0,4); check(tag!=='WEND','snapshot META missing');
-      const idLength=h.readUInt32LE(4); pos+=8+idLength;
-      const lens=bytes(52,pos); pos+=52;
-      const stored=lens.readUInt32LE(12)+lens.readUInt32LE(16)*2**32;
-      check(Number.isSafeInteger(stored) && stored>=0,'invalid snapshot chunk');
-      if(tag==='META') {
-        check(lens[0]===0 && stored<1048576,'unsupported snapshot META codec/size');
-        const data=bytes(stored,pos); check(sha(data)===lens.subarray(20,52).toString('hex'),'snapshot META hash mismatch');
-        return JSON.parse(data);
-      }
-      pos+=stored;
-    }
-    throw Error('snapshot META missing');
-  } finally { fs.closeSync(fd); }
+  return require('../lib/snapshot/metadata').readSnapshotMetadata(file).metadata;
 }
 function exactApps(suite, apps) {
   check(equal(suite.map(x=>x.recipe.app).sort(),[...apps].sort()),'complete fixed suite required; missing/extra app');
