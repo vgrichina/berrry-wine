@@ -9,6 +9,7 @@
     (local $src i32) (local $dst i32) (local $characteristics i32)
     (local $mapped_size i32) (local $copy_size i32) (local $initialized_size i32)
 
+    (call $committed_return_unsupported (i32.const 8))
     (if (global.get $native_store_on) (then (call $native_store_invalidate)))
     (if (i32.and (global.get $selective_watch_on) (global.get $selective_watch_running))
       (then (i32.atomic.store offset=20 (global.get $SELECTIVE_WATCH) (i32.const 4))))

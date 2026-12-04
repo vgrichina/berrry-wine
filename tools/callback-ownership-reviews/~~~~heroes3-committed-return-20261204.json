@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_call_ind",
+      "baseSHA256": "e8d8dd7edb8dea28fe2362d59735023c129d19ab048bf3b7f03762e5b299861f",
+      "sha256": "7fc2bfeb3a829e1aa46623d120b51fb316fa4218a4ab57f28cd037e75d35cdf3",
+      "reason": "Review 20261204 selected committed guest-return events: bounded instance-private diagnostic globals only. Existing EIP commits, registers, budgets, yields, callback ownership and dispatch choices unchanged. Recorder reads only resident direct stack N/D fields without g2w or host/guest callbacks. Uop/code16 and runtime replacement mark coverage invalid; broader invocation ownership remains pending. Authored x86 production-closure tests in test/test-committed-return-events.cjs; run 20261204-h3-committed-return-events."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_pop_run_ret",
+      "baseSHA256": "52ff47ce8ab331a26c21cd0d5e912a0831ff2e3a126c2fddba62cecd54329e68",
+      "sha256": "2073550f4930b337cb2b8ee565f5ba52aaf4b194a37e2269b7ea7cc4516a6950",
+      "reason": "Review 20261204 selected committed guest-return events: bounded instance-private diagnostic globals only. Existing EIP commits, registers, budgets, yields, callback ownership and dispatch choices unchanged. Recorder reads only resident direct stack N/D fields without g2w or host/guest callbacks. Uop/code16 and runtime replacement mark coverage invalid; broader invocation ownership remains pending. Authored x86 production-closure tests in test/test-committed-return-events.cjs; run 20261204-h3-committed-return-events."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret",
+      "baseSHA256": "c6ffefb7ea25b8b7c019719df38581eb732cb35ca40dc5965d527eb850371897",
+      "sha256": "8b4ae3f6c7795cb692bd549946d5a453a89ea0bd29215cde731df6764df416c0",
+      "reason": "Review 20261204 selected committed guest-return events: bounded instance-private diagnostic globals only. Existing EIP commits, registers, budgets, yields, callback ownership and dispatch choices unchanged. Recorder reads only resident direct stack N/D fields without g2w or host/guest callbacks. Uop/code16 and runtime replacement mark coverage invalid; broader invocation ownership remains pending. Authored x86 production-closure tests in test/test-committed-return-events.cjs; run 20261204-h3-committed-return-events."
+    },
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret_imm",
+      "baseSHA256": "de82c045399fbb856f6d608b9037d8d4a460d93fd565025538253d9618be824a",
+      "sha256": "2173ee13067d477012b0645f3ae04bbbceac1c0cea00cb834b777219b89df6b0",
+      "reason": "Review 20261204 selected committed guest-return events: bounded instance-private diagnostic globals only. Existing EIP commits, registers, budgets, yields, callback ownership and dispatch choices unchanged. Recorder reads only resident direct stack N/D fields without g2w or host/guest callbacks. Uop/code16 and runtime replacement mark coverage invalid; broader invocation ownership remains pending. Authored x86 production-closure tests in test/test-committed-return-events.cjs; run 20261204-h3-committed-return-events."
+    },
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "485b2ab55cf426715ab2536fe4d71a5102fcc0306a90ea686ba22081e7595b58",
+      "sha256": "65be45831933074308d1065dd710d86543327564e6bf1fdf38f9f30bb929f58e",
+      "reason": "Review 20261204 selected committed guest-return events: bounded instance-private diagnostic globals only. Existing EIP commits, registers, budgets, yields, callback ownership and dispatch choices unchanged. Recorder reads only resident direct stack N/D fields without g2w or host/guest callbacks. Uop/code16 and runtime replacement mark coverage invalid; broader invocation ownership remains pending. Authored x86 production-closure tests in test/test-committed-return-events.cjs; run 20261204-h3-committed-return-events."
+    },
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$load_pe",
+      "baseSHA256": "eedc4acaf2bd9dd3d3950e7c6edfeecaea7592ba5c09161ff44694a954f42b05",
+      "sha256": "8e5fb72fb3e9885f117d9a6909f581e2e7918193aaabcd8e94f2956aabe1c6a6",
+      "reason": "Review 20261204 selected committed guest-return events: bounded instance-private diagnostic globals only. Existing EIP commits, registers, budgets, yields, callback ownership and dispatch choices unchanged. Recorder reads only resident direct stack N/D fields without g2w or host/guest callbacks. Uop/code16 and runtime replacement mark coverage invalid; broader invocation ownership remains pending. Authored x86 production-closure tests in test/test-committed-return-events.cjs; run 20261204-h3-committed-return-events."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "$run",
+      "baseSHA256": "58827c688ae72b412d0bccf65fe2e4f3445d2174a0ff5bf5d96ce17dfd3425ff",
+      "sha256": "6ce2417213c3bde7ea169157c0aab8d365e99ec49e90759b2e21928e9569934e",
+      "reason": "Review 20261204 selected committed guest-return events: bounded instance-private diagnostic globals only. Existing EIP commits, registers, budgets, yields, callback ownership and dispatch choices unchanged. Recorder reads only resident direct stack N/D fields without g2w or host/guest callbacks. Uop/code16 and runtime replacement mark coverage invalid; broader invocation ownership remains pending. Authored x86 production-closure tests in test/test-committed-return-events.cjs; run 20261204-h3-committed-return-events."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:init_thread",
+      "baseSHA256": "d890bda6223047377123d6ef1704e832c1e04fed06709830b3c8d837db2724d4",
+      "sha256": "743c24a033eeb2cf18c86b98d7d39aa79107b3c921250dd063d00e71cfb61570",
+      "reason": "Review 20261204 selected committed guest-return events: bounded instance-private diagnostic globals only. Existing EIP commits, registers, budgets, yields, callback ownership and dispatch choices unchanged. Recorder reads only resident direct stack N/D fields without g2w or host/guest callbacks. Uop/code16 and runtime replacement mark coverage invalid; broader invocation ownership remains pending. Authored x86 production-closure tests in test/test-committed-return-events.cjs; run 20261204-h3-committed-return-events."
+    }
+  ]
+}

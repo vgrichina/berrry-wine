@@ -1507,6 +1507,9 @@
   (global $uop_io_w      (mut i32) (i32.const 0))
   (func $uop_run (param $pc i32) (param $budget i32) (result i32)
     (local $op i32)
+    ;; Uop CALL/RET seam elision and EXITR are not covered by v1. Fail closed
+    ;; without affecting compilation, entry, service exits or return chaining.
+    (call $committed_return_unsupported (i32.const 1))
     (global.set $pending_seen (i32.const 1))
     (loop $L
       (local.set $pc (call $uop_fast (local.get $pc) (local.get $budget)))

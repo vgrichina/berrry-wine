@@ -812,6 +812,7 @@
       ;; would find nothing but zeros.
       (if (global.get $code16)
         (then
+          (call $committed_return_unsupported (i32.const 32))
           (if (i32.and
                 (i32.ne (global.get $WIN16_THUNK_SEL) (i32.const 0))
                 (i32.eq (global.get $sreg_cs) (global.get $WIN16_THUNK_SEL)))
@@ -840,7 +841,10 @@
           (if (i32.and
                 (i32.eq (global.get $eip) (local.get $prev_eip))
                 (i32.eqz (global.get $handler_set_eip)))
-            (then (global.set $eip (call $gl32 (local.get $prev_esp)))))
+            (then
+              (global.set $eip (call $gl32 (local.get $prev_esp)))
+              (call $committed_return_record (i32.const 5) (local.get $prev_eip)
+                (global.get $eip) (local.get $prev_esp))))
           (br $main)))
       ;; A wndproc marker (0xFFFE____/0xFFFF____) called directly as code.
       (if (i32.ge_u (global.get $eip) (i32.const 0xFFFE0000))
@@ -2331,6 +2335,7 @@
       (param $thunk_gs i32) (param $thunk_ge i32) (param $num_th i32)
       (param $main_rsrc_rva i32)
     (local $pe_off i32)
+    (call $committed_return_unsupported (i32.const 8))
     (if (global.get $pending_seen) (then (call $pending_gap)))
     (if (global.get $native_store_on) (then (call $native_store_invalidate)))
     (if (i32.and (global.get $selective_watch_on) (global.get $selective_watch_running))
