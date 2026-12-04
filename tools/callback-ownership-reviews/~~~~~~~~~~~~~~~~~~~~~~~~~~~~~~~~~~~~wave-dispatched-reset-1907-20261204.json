@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "5803d27b25e8de9bce5b187a9308f66b53a574faf53e898eaa18096250a21357",
+      "sha256": "489205958f38f1973c833b5521f5cbba3c0f304e9dfd53d8347ed4fda353e5e9",
+      "reason": "WaveOut dispatched-completion repair1907: exact HEAD plus _armWaveDonePoll timer/poll identity guard only. A timeout already dispatched before Reset or snapshot retirement must still be in the voice timer set and its original poll record must still be present before polling, releasing PCM or rearming. Timer consumption is single-use; existing voice-map check, submission identity completion, guest notification queue, stop/close/restore retirement and normal live polling remain. No new callback, guest reentry, ABI, export or invocation ownership assertion. Original unchanged regression covers same-header reuse, replacement PCM/timers/notifications, repeated stale delivery and normal ordered completion. Broader callback ownership remains pending. Run 20261204-next-20261204T225756-wave-callback-build-repair. Foreign audio lifecycle, MIDI, spatial and MCI WIP excluded from this publication projection."
+    }
+  ]
+}
