@@ -424,17 +424,24 @@ async function collect(config) {
   for (const key of ['counts', 'runCalls', 'marks', 'firstMark', 'lastMark']) check(JSON.stringify(replay[key]) === JSON.stringify(config.expected[key]), 'final replay ' + key + ' mismatch');
   check(JSON.stringify(replay.hash.replayed) === JSON.stringify(config.endpoints[1].memory.hash), 'END hash differs from endpoint');
   let nativeRanges = [];
-  if (engine === 'sm' && mode !== 'plain') {
-    check(flags.includes('--wasm-compiler=ion'), 'SM optimized tier must be pinned');
+  if (mode !== 'plain') {
+    check(engine === 'sm' ? flags.includes('--wasm-compiler=ion') : engine === 'v8' && flags.includes('--no-liftoff') && flags.includes('--no-wasm-lazy-compilation'), 'optimized tier must be pinned');
     const map = moduleMap(fs.readFileSync(wasm)), source = fs.readFileSync(script, 'utf8');
     const lines = source.split('\n'), sites = lines.map((line, i) => line.includes('new WebAssembly.Module(opts.wasm)') ? i + 1 : null).filter(Boolean);
     check(sites.length === 1, 'ambiguous module creation site');
     const binding = { engine, tier: 'optimized', pid: enginePid, moduleSha256, executableSha256, observedExecutableSha256: custody[0].executableSha256, creationSite: script + ' line ' + sites[0] + ' > WebAssembly.Module' };
+    if (engine === 'v8') {
+      // V8 labels omit the creation site. Admit index-only labels only for the
+      // pinned replay shell's single module constructor, never a multi-module
+      // host where the same function index could identify different binaries.
+      check((source.match(/new WebAssembly\.Module\(/g) || []).length === 1 && !/WebAssembly\.(?:compile|instantiate)\s*\(/.test(source), 'V8 singleton module required');
+      Object.assign(binding, { moduleCount: 1, scriptSha256: sha(Buffer.from(source)), observedScriptSha256: sha(fs.readFileSync(script)) });
+    }
     const endpointRanges = ['start','end'].map(label => {
       const file = path.join(output, label + '.jitdump');
       check(fs.existsSync(file), 'missing live ' + label + ' jitdump (buffering is not absence of support)');
       const dump = parseJitdump(fs.readFileSync(file), { allowPartial: true });
-      const ranges = bindSmRanges(dump, map, binding, fs.readFileSync(path.join(output, label + '.proc-maps'), 'utf8'));
+      const ranges = (engine === 'sm' ? bindSmRanges : bindV8Ranges)(dump, map, binding, fs.readFileSync(path.join(output, label + '.proc-maps'), 'utf8'));
       write(path.join(output, label + '.jitdump-parse.json'), { header: dump.header, parsedBytes: dump.parsedBytes, trailingBytes: dump.trailingBytes, boundRanges: ranges.length });
       check(ranges.length > 0, 'no complete live ' + label + ' module ranges; no artificial compile padding permitted in replay');
       return ranges;
@@ -494,6 +501,27 @@ function bindSmRanges(dump, map, binding, executableMaps) {
     check(f && !f.imported && executable.some(([a,b]) => a <= r.begin && r.end <= b), 'native function/range mismatch');
     if (f.declaredName) check(label[1] === f.declaredName || label[1].endsWith('.' + f.declaredName), 'native function name mismatch');
     return [{ ...r, functionIndex: f.index, moduleSha256: map.moduleSha256, executableSha256: binding.executableSha256, tier: 'optimized' }];
+  });
+}
+
+// V8's stripped-module labels repeat the function index instead of a source
+// name. Both indices must agree. Named labels still require the exact name
+// from this binary; exports/source facts never turn a conflicting label valid.
+function bindV8Ranges(dump, map, binding, executableMaps) {
+  check(binding.engine === 'v8' && binding.tier === 'optimized' && binding.moduleSha256 === map.moduleSha256 && binding.executableSha256 === binding.observedExecutableSha256 && /^[a-f0-9]{64}$/.test(binding.executableSha256), 'native engine/module identity mismatch');
+  check(dump.header.pid === binding.pid && typeof binding.creationSite === 'string' && binding.creationSite.length > 0, 'native PID/site mismatch');
+  check(binding.moduleCount === 1 && /^[a-f0-9]{64}$/.test(binding.scriptSha256) && binding.scriptSha256 === binding.observedScriptSha256, 'V8 singleton script identity required');
+  const executable = executableMaps.trim().split('\n').map(line => /^([0-9a-f]+)-([0-9a-f]+)\s+([-rwxps]+)\s/.exec(line)).filter(m => m && m[3].includes('x')).map(m => [BigInt('0x' + m[1]), BigInt('0x' + m[2])]);
+  return dump.records.flatMap(r => {
+    const generic = /^JS:wasm-function\[(\d+)\]-(\d+)-turbofan$/.exec(r.symbol);
+    const named = /^JS:(.+)-(\d+)-turbofan$/.exec(r.symbol);
+    if (!generic && !named) return [];
+    const index = +(generic ? generic[2] : named[2]), f = map.functions[index];
+    if (generic) check(+generic[1] === index, 'native function index mismatch');
+    check(f && !f.imported && executable.some(([a,b]) => a <= r.begin && r.end <= b), 'native function/range mismatch');
+    if (generic) check(!f.declaredName, 'named function has generic native label');
+    else check(f.names.some(n => n.replace(/^\$/, '') === named[1]), 'native function name mismatch');
+    return [{ ...r, functionIndex: index, moduleSha256: map.moduleSha256, executableSha256: binding.executableSha256, tier: 'optimized' }];
   });
 }
 
@@ -561,4 +589,4 @@ if (require.main === module) {
   }
   else { console.error('collect CONFIG.json | decode samples.txt module-map.json ENGINE_PID | retain CONFIG.json | verify-retained CONFIG.json'); process.exitCode = 2; }
 }
-module.exports = { packClosedEvidence, verifyRetainedEvidence, sampledCommand, observeEndpoint, parseJitdump, bindSmRanges, moduleMap, shellSource, collect, readPerfAck, parsePerfMap, decodeSamples, runBounded, postProcess };
+module.exports = { packClosedEvidence, verifyRetainedEvidence, sampledCommand, observeEndpoint, parseJitdump, bindSmRanges, bindV8Ranges, moduleMap, shellSource, collect, readPerfAck, parsePerfMap, decodeSamples, runBounded, postProcess };
