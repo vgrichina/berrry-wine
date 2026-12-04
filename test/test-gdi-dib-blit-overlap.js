@@ -14,7 +14,8 @@ const regions = require('../lib/region-map.generated');
 const apis = require('../src/api_table.json');
 
 (async () => {
-  const wasm = fs.readFileSync(process.argv[2] || path.join(__dirname, '../build/wine-assembly.wasm'));
+  const wasm = fs.readFileSync(process.argv.slice(2).find(arg => !arg.startsWith('--')) ||
+    path.join(__dirname, '../build/wine-assembly.wasm'));
   console.log('module sha256', crypto.createHash('sha256').update(wasm).digest('hex'));
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
   const imports = createHostImports({ getMemory: () => memory.buffer, renderer: null, resourceJson: {} });
@@ -52,6 +53,50 @@ const apis = require('../src/api_table.json');
       calls++;
       return read(result);
     } finally { dv.setUint32(thunkWa + 4, saved, true); }
+  }
+  // Ordinary live DIB bytes: actual x86 stores and public dispatch, with a
+  // literal oracle independent of the source buffer and raster helpers.
+  {
+    function dib() {
+      const bmi = alloc(40), out = alloc(4);
+      for (let i = 0; i < 40; i++) e.guest_write8(bmi + i, 0);
+      write(bmi, 40); write(bmi + 4, 2); write(bmi + 8, -2);
+      e.guest_write16(bmi + 12, 1); e.guest_write16(bmi + 14, 32);
+      const bitmap = api('CreateDIBSection', 0, bmi, 0, out, 0, 0);
+      const bits = read(out), hdc = api('CreateCompatibleDC', 0);
+      assert(bitmap && bits && hdc);
+      const old = api('SelectObject', hdc, bitmap); assert(old);
+      return { bitmap, bits, hdc, old };
+    }
+    function store(pointer, value) {
+      // MOV DWORD PTR [guest address], immediate; RET.
+      const ops = [0xc7, 0x05];
+      for (const n of [pointer, value]) ops.push(n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24);
+      ops.push(0xc3);
+      ops.forEach((v, i) => e.guest_write8(code + i, v));
+      e.set_esp(stack); e.call_func(code, 0, 0, 0, 0);
+      for (let n = 0; n < 100 && e.get_eip(); n++) e.run(10000);
+      assert.equal(e.get_eip(), 0, 'bounded direct guest store return');
+      assert.equal(e.get_esp() >>> 0, stack - 16, 'direct guest store RET');
+    }
+    const src = dib(), dst = dib();
+    const pixels = s => [0, 4, 8, 12].map(offset => read(s.bits + offset));
+    [0x00112233, 0x00445566, 0x00778899, 0x00aabbcc].forEach((v, i) => store(src.bits + i * 4, v));
+    for (let i = 0; i < 4; i++) store(dst.bits + i * 4, 0x00abcdef);
+    assert.equal(api('BitBlt', dst.hdc, 0, 0, 2, 2, src.hdc, 0, 0, 0xcc0020), 1);
+    assert.deepEqual(pixels(dst), [0x00112233, 0x00445566, 0x00778899, 0x00aabbcc], 'first copy: all literal destination pixels');
+    store(src.bits + 4, 0x000102f3);
+    assert.deepEqual(pixels(dst), [0x00112233, 0x00445566, 0x00778899, 0x00aabbcc], 'source mutation alone retains destination');
+    assert.equal(api('BitBlt', dst.hdc, 0, 0, 2, 2, src.hdc, 0, 0, 0xcc0020), 1);
+    assert.deepEqual(pixels(dst), [0x00112233, 0x000102f3, 0x00778899, 0x00aabbcc], 'recopy: one pixel changes, other three remain correct');
+    assert.deepEqual(pixels(src), [0x00112233, 0x000102f3, 0x00778899, 0x00aabbcc], 'copies preserve source');
+    for (const s of [src, dst]) {
+      api('SelectObject', s.hdc, s.old);
+      assert.equal(api('DeleteObject', s.bitmap), 1);
+      assert.equal(api('DeleteDC', s.hdc), 1);
+    }
+    console.log(`PASS ordinary 32bpp live DIB mutation/recopy; 9 x86 stores, ${calls} public stdcall calls; all four literal pixels`);
+    if (process.argv.includes('--live-pixel-copy')) return;
   }
   const W = 9, H = 7, SRCCOPY = 0xcc0020, POISON = 0xa5;
   function surface(bpp, topDown) {
