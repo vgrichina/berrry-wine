@@ -20,6 +20,9 @@ const {
   DESC, FLAGS, readDesc, renderVoice, sampleAt, WineVoiceProcessor,
 } = require('../lib/audio-voice-worklet');
 
+if (process.argv.includes('--live-frequency-only')) {
+  pcmLiveFrequencyRegression().catch(err => { console.error(err); process.exitCode = 1; });
+} else {
 let checks = 0;
 const ok = (cond, label) => {
   assert.ok(cond, label);
@@ -309,6 +312,7 @@ async function lifecycleRegression() {
   assert.strictEqual(failures.length, 0, 'worklet lifecycle regressions');
 }
 lifecycleRegression().then(() => pcmQuantumRegression(path.resolve(__dirname, '..')))
+  .then(() => pcmLiveFrequencyRegression())
   .catch(err => { console.error(err); process.exitCode = 1; });
 
 }
@@ -435,4 +439,104 @@ async function pcmQuantumRegression(root) {
   } finally { globalThis.AudioWorkletNode = previous; }
   console.log(JSON.stringify({ suite: 'PCM quantum continuity', sequences: cases.length, checks, failures, observations }, null, 2));
   assert.equal(failures.length, 0, 'PCM quantum continuity failures');
+}
+}
+
+// SetFrequency has no sample timestamp: each publication below is observed
+// before the next process() call. Piecewise integer rational timelines use
+// the actual float32 descriptor ratios, not idealized guest Hz when rounded.
+async function pcmLiveFrequencyRegression() {
+  const { createWorkletRouter } = require('../lib/audio-worklet-host');
+  const cases = [
+    { name: 'mono8-partial-carry', bits: 8, channels: 1, start: 0, rate: 16000, q: 6,
+      hz: [16000,8000,0], p: [2,1,2], blocks: [[1],[2,3,5],[1,2]] },
+    { name: 'stereo16-wrap-carry', bits: 16, channels: 2, start: 3, rate: 16000, q: 6,
+      hz: [16000,8000,0], p: [2,1,2], blocks: [[1],[2,3,5],[1,2]] },
+    { name: 'mono16-faster-change', bits: 16, channels: 1, start: 1, rate: 16000, q: 6,
+      hz: [16000,32000,0], p: [2,4,2], blocks: [[1,1],[1,1],[1,2]] },
+    { name: 'stereo8-near-wrap', bits: 8, channels: 2, start: 0, rate: 16000, q: 6,
+      hz: [16000,24000,0], p: [2,3,2], blocks: [[2,9],[1,1],[1]] },
+    { name: 'float32-frequency-publication', bits: 16, channels: 2, start: 2, rate: 48000, q: 33554432,
+      hz: [48000,16000,24000], p: [33554432,11184811,16777216], blocks: [[1],[2,3,1],[1,1]] },
+  ];
+  const observations = [], failures = [];
+  let checks = 0;
+  const eq = (actual, expected, label) => {
+    checks++;
+    try { assert.deepStrictEqual(actual, expected, label); }
+    catch (_) { failures.push({ label, actual, expected }); }
+  };
+  const near = (actual, expected, label) => eq(Math.abs(actual - expected) < 1e-7, true, label);
+  const left = [0,.25,.5,.75], right = [-.25,.5,-.75,-1];
+  const saved = globalThis.AudioWorkletNode;
+  globalThis.AudioWorkletNode = class {
+    constructor(ac, name, options) {
+      this.processor = new WineVoiceProcessor({ processorOptions: { ...options.processorOptions, contextRate: 48000 } });
+    }
+    connect() {}
+    disconnect() {}
+  };
+  try {
+    for (const c of cases) {
+      async function run(split) {
+        const memory = new SharedArrayBuffer(128), view = new DataView(memory);
+        const fb = c.channels * c.bits / 8, q = BigInt(c.q), ring = 4n * q;
+        for (let i = 0; i < 4; i++) for (let ch = 0; ch < c.channels; ch++) {
+          const amp = (ch ? right : left)[i], off = 32 + i * fb + ch * c.bits / 8;
+          if (c.bits === 8) view.setUint8(off, amp * 128 + 128);
+          else view.setInt16(off, amp * 32768, true);
+        }
+        const router = createWorkletRouter({ rpc: null });
+        const ac = { audioWorklet: { addModule: () => Promise.resolve() } };
+        router.ensureModule(ac); await Promise.resolve();
+        const v = { id: 1, rate: c.rate, freq: c.hz[0], channels: c.channels, bits: c.bits };
+        assert(router.route({}, ac, v, memory, 32, fb * 4, c.start * fb, true));
+        const ctrl = new Int32Array(router.controlBuffer), epoch = ctrl[DESC.EPOCH], node = v.workletNode;
+        const pcm = [[],[]], prefixes = [];
+        let consumed = 0n, at = BigInt(c.start) * q;
+        try {
+          for (let segment = 0; segment < 3; segment++) {
+            if (segment) router.setFrequency(v, c.hz[segment]);
+            eq(ctrl[DESC.EPOCH], epoch, c.name + ' frequency preserves epoch');
+            eq(v.workletNode === node, true, c.name + ' frequency preserves node');
+            const blocks = split ? c.blocks[segment] : [c.blocks[segment].reduce((a,b) => a+b, 0)];
+            const p = BigInt(c.p[segment]);
+            for (const count of blocks) {
+              const out = [new Float32Array(count), new Float32Array(count)];
+              eq(node.processor.process([], [out]), true, c.name + ' active');
+              for (let i = 0; i < count; i++) {
+                const point = at + BigInt(i) * p, pos = point % ring;
+                const frame = Number(pos / q), frac = Number(pos % q) / c.q;
+                for (let ch = 0; ch < 2; ch++) {
+                  const amps = ch && c.channels === 2 ? right : left;
+                  near(out[ch][i], amps[frame] * (1-frac) + amps[(frame+1)%4] * frac,
+                    c.name + ' interpolated channel ' + ch);
+                  pcm[ch].push(out[ch][i]);
+                }
+              }
+              const last = at + BigInt(count-1) * p;
+              at += BigInt(count) * p; consumed += BigInt(count) * p;
+              const deferred = at - (last / ring) * ring;
+              eq(router.cursorOf(v), Number(deferred/q) * fb, c.name + ' aligned whole-frame cursor');
+              eq(router.progressOf(v).bytes, Number(consumed * BigInt(fb) / q), c.name + ' whole-byte progress');
+              near(node.processor._state.cursor, Number(deferred)/c.q, c.name + ' fractional frame carry');
+              near(node.processor._state.consumed * fb, Number(consumed * BigInt(fb))/c.q, c.name + ' fractional consumed bytes');
+              prefixes.push({ segment, count, numerator: consumed.toString(), denominator: c.q,
+                fractionalBytes: Number(consumed * BigInt(fb))/c.q, cursor: router.cursorOf(v), bytes: router.progressOf(v).bytes });
+            }
+          }
+          return { pcm, prefixes };
+        } finally { router.release(v); eq(router.activeSlots(), 0, c.name + ' slots released'); }
+      }
+      const whole = await run(false), split = await run(true);
+      eq(split.pcm, whole.pcm, c.name + ' matched partition samples');
+      for (let segment = 0; segment < 3; segment++) {
+        const end = r => { const {count, ...rest} = r.prefixes.filter(x => x.segment === segment).at(-1); return rest; };
+        eq(end(split), end(whole), c.name + ' matched segment progress');
+      }
+      observations.push({ name: c.name, whole: whole.prefixes, split: split.prefixes });
+    }
+  } finally { globalThis.AudioWorkletNode = saved; }
+  console.log(JSON.stringify({ suite: 'live PCM frequency', sequences: cases.length, checks, failures, observations }, null, 2));
+  assert.equal(failures.length, 0, 'live PCM frequency transitions');
 }
