@@ -20,6 +20,7 @@ function equal(actual, expected, name) {
 }
 
 (async () => {
+  if (process.argv.includes('--live-samples-only')) return liveSamples();
   const input = process.argv[2] ? fs.readFileSync(process.argv[2]) : require('./compile-src').compileSrcWasm();
   const bytes = input[0] === 31 ? zlib.gunzipSync(input) : input;
   console.log('module SHA256=' + crypto.createHash('sha256').update(bytes).digest('hex'));
@@ -160,4 +161,125 @@ function equal(actual, expected, name) {
   console.log(JSON.stringify({checks,failures}));
   assert.equal(failures.length,0,'literal duplicate contract failures');
   console.log('PASS actual production x86 COM duplicate sharing '+checks+' checks');
+  await liveSamples(bytes);
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
+
+// One mono16 contract: duplicate first, edit through public Lock/Unlock, then
+// render both at different offsets. Fake WebAudio nodes supply plumbing only;
+// the host manager, router, processor and recording mixer execute unchanged.
+async function liveSamples(prebuilt) {
+  const { WineVoiceProcessor } = require('../lib/audio-voice-worklet');
+  const path = require('node:path'), os = require('node:os'), Module = require('node:module');
+  class Node { connect(n) { this.target=n; } disconnect() {} }
+  class Context {
+    constructor() {
+      this.currentTime=0; this.state='running'; this.sampleRate=44100;
+      this.destination=new Node(); this.audioWorklet={addModule:async()=>{}};
+    }
+    createGain() { const n=new Node(); n.gain={value:1}; return n; }
+    createStereoPanner() { const n=new Node(); n.pan={value:0}; return n; }
+    resume() {}
+  }
+  const nodes=[];
+  class WorkletNode extends Node {
+    constructor(ac,name,options) {
+      super(); assert.equal(name,'wine-voice');
+      this.processor=new WineVoiceProcessor({processorOptions:{...options.processorOptions,contextRate:ac.sampleRate}});
+      nodes.push(this);
+    }
+  }
+  const saved=[globalThis.AudioContext,globalThis.AudioWorkletNode];
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'ds-duplicate-pcm-'));
+  let h, now=0, calls=0;
+  const chunks=[], pumps=[];
+  try {
+    globalThis.AudioContext=Context; globalThis.AudioWorkletNode=WorkletNode;
+    const bytes=prebuilt || require('./compile-src').compileSrcWasm();
+    console.log('live mono16 module SHA256='+crypto.createHash('sha256').update(bytes).digest('hex'));
+    if(process.env.DS_DUP_MODULE_OUT) fs.writeFileSync(process.env.DS_DUP_MODULE_OUT,zlib.gzipSync(bytes));
+    h=await bootRenderHarness({prebuiltModule:await WebAssembly.compile(bytes),fonts:'none',
+      beforeInstantiate(ctx,host) {
+        ctx.audioClockMs=()=>now;
+        ctx.audioTap=()=>({active:true,pcm:c=>chunks.push(c)});
+        ctx.registerAudioTapPump=p=>pumps.push(p);
+        const real=require('../lib/host-imports').createHostImports(ctx).host;
+        for(const name of Object.keys(real).filter(n=>n.startsWith('voice_'))) host[name]=real[name];
+      }});
+    const {exports:e,memory,hostCtx}=h;
+    const pe=fs.readFileSync(path.join(__dirname,'binaries/calc.exe'));
+    new Uint8Array(memory.buffer).set(pe,e.get_staging());
+    assert(e.load_pe(pe.length),'process initialization only; no application run'); e.init_dx_com_thunks();
+    const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;};
+    const wr=(p,v)=>e.guest_write32(p,v>>>0), rd=p=>e.guest_read32(p)>>>0;
+    const stack=alloc(8192)+4096, out=alloc(16), desc=alloc(20), fmt=alloc(20);
+    function invoke(args,obj,slot,target) {
+      calls++;
+      const code=[], word=v=>code.push(v&255,v>>>8&255,v>>>16&255,v>>>24);
+      for(const a of args.slice().reverse()){code.push(0x68);word(a);}
+      if(obj){code.push(0xb8);word(obj);code.push(0x8b,0,0xff,0x90);word(slot*4);}
+      else {code.push(0xb8);word(target);code.push(0xff,0xd0);}
+      const result=alloc(8);code.push(0xa3);word(result);code.push(0x89,0x25);word(result+4);code.push(0xc3);
+      const pc=alloc(code.length);code.forEach((v,i)=>e.guest_write8(pc+i,v));
+      e.set_esp(stack);e.call_func(pc,0,0,0,0);
+      for(let i=0;i<100&&e.get_eip();i++)e.run(10000);
+      assert.equal(e.get_eip(),0,'finite x86 COM return');
+      assert.equal(rd(result+4),stack-20,'stdcall cleanup');assert.equal(e.get_esp()>>>0,stack-16);
+      assert.equal(rd(result),0,'public HRESULT');
+    }
+    const com=(obj,slot,...args)=>invoke([obj,...args],obj,slot);
+    const view=new DataView(memory.buffer), wa=regions.BASE.THUNK_BASE, old=view.getUint32(wa+4,true);
+    try {
+      view.setUint32(wa+4,apis.find(a=>a.name==='DirectSoundCreate').id,true);
+      invoke([0,out,0],0,0,(wa-e.get_guest_base()+e.get_image_base())>>>0);
+    } finally {view.setUint32(wa+4,old,true);}
+    const root=rd(out);
+    [0x00010001,44100,88200,0x00100002,0].forEach((v,i)=>wr(fmt+4*i,v));
+    [20,0,16,0,fmt].forEach((v,i)=>wr(desc+4*i,v));
+    com(root,3,desc,out,0);const a=rd(out);
+    function edit(b,samples) {
+      com(b,11,0,16,out,out+4,out+8,out+12,0);
+      assert.deepEqual([rd(out+4),rd(out+8),rd(out+12)],[16,0,0]);
+      const p=rd(out);
+      samples.forEach((v,i)=>{e.guest_write8(p+2*i,v&255);e.guest_write8(p+2*i+1,(v>>8)&255);});
+      com(b,19,p,16,0,0);
+    }
+    edit(a,[0,0,0,0,0,0,0,0]);
+    com(root,5,a,out);const b=rd(out);
+    // This edit happens AFTER duplication, through only the original's lock.
+    edit(a,[-32768,16384,24576,-16384,8192,-8192,12288,-24576]);
+    com(a,13,0);com(b,13,8);
+    const router=hostCtx.voiceWorkletRouter, ac=hostCtx._voices._ensureCtx(44100);
+    router.ensureModule(ac);await Promise.resolve();await Promise.resolve();
+    com(a,12,0,0,1);com(b,12,0,0,1);
+    assert.equal(nodes.length,2,'two public Plays reach production worklet routing');
+    function quantum(node) {
+      const l=new Float32Array(2),r=new Float32Array(2);
+      assert.equal(node.processor.process([],[[l,r]]),true);
+      return [Array.from(l),Array.from(r)];
+    }
+    assert.deepEqual(quantum(nodes[0]),[[-1,.5],[-1,.5]],'original edited mono16 output');
+    assert.deepEqual(quantum(nodes[1]),[[.25,-.25],[.25,-.25]],'duplicate edited output at its own position');
+    function position(b,n) {com(b,4,out,out+4);assert.equal(rd(out),n,'public independent play cursor');}
+    position(a,4);position(b,12);
+    now=2000/44100;pumps.forEach(p=>p());
+    assert.equal(chunks.length,2,'actual host tap supplies both voices to recording mixer');
+    const filename=require.resolve('../lib/cli-recorder');
+    const recorder=new Module(filename,module);recorder.filename=filename;
+    recorder.paths=Module._nodeModulePaths(path.dirname(filename));
+    recorder._compile(fs.readFileSync(filename,'utf8')+'\nmodule.exports.testMix=writeMixedWav;\n',filename);
+    const wav=path.join(dir,'mixed.wav');recorder.exports.testMix(wav,chunks,0,0);
+    const pcm=fs.readFileSync(wav), mixed=[];
+    for(let i=44;i<pcm.length;i+=2)mixed.push(pcm.readInt16LE(i));
+    assert.deepEqual(mixed,[-17377,-17377,5792,5792],'production recording mixed PCM');
+    assert.deepEqual(quantum(nodes[0]),[[.75,-.5],[.75,-.5]],'original continues independently');
+    position(a,8);position(b,12);
+    for(const obj of [a,b]){com(obj,18);com(obj,2);}com(root,2);
+    assert.equal(router.activeSlots(),0,'public release returns both router slots');
+    console.log(JSON.stringify({fixture:'duplicate-mono16',calls,processorA:[-1,.5,.75,-.5],processorB:[.25,-.25],mixed}));
+    console.log('PASS public x86 COM duplicate edited samples, independent cursors, real router/processor and recording mixer');
+  } finally {
+    if(h && h.hostCtx.stopAudio)h.hostCtx.stopAudio();
+    [globalThis.AudioContext,globalThis.AudioWorkletNode]=saved;
+    fs.rmSync(dir,{recursive:true,force:true});
+  }
+}
