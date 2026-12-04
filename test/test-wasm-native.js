@@ -44,7 +44,7 @@ if (process.argv.includes('--perf-prof')) {
 } else {
   const script = fs.readFileSync(process.argv.at(-1), 'utf8');
   const out = JSON.parse(script.match(/writeTypedArrayToFile\\(("(?:[^"\\\\]|\\\\.)*")/)[1]);
-  fs.writeFileSync(out, Buffer.from([0x90, 0xc3]));
+  fs.writeFileSync(out, process.env.NATIVE_CODE ? Buffer.from(process.env.NATIVE_CODE, 'base64') : Buffer.from([0x90, 0xc3]));
   console.log('JSON' + process.env.SEGMENTS);
 }
 `, { mode: 0o755 });
@@ -137,6 +137,69 @@ console.log(process.env.DISASM);
   const explicitCensus = run('census alternate explicit WAT',
     ['--wat=' + path.join(dir, 'tiny.wat'), '--funcs=$tiny'], { SEGMENTS: '[[1,0,2]]' }, true, false, 'indirect-census.js');
   assert.match(explicitCensus.stdout, /\$tiny/);
+  // The disassembler may return a complete blob despite requested bounds.
+  // Exercise the real census CLI: all attribution and lookback must use only
+  // [16,32), including a branch at begin and excluding a branch at end.
+  assert.equal(WebAssembly.validate(fs.readFileSync(path.join(dir, 'tiny.wasm'))), true);
+  fs.writeFileSync(path.join(dir, 'tiny.wat'),
+    '(module\n (import "host" "pad" (func $pad))\n (func $tiny)\n (func $get_reg)\n)\n');
+  const extentEnv = { SEGMENTS: '[[1,16,32],[2,32,48]]',
+    NATIVE_CODE: Buffer.alloc(48, 0x90).toString('base64') };
+  function censusExtent(label, disasm, success = true, extra = {}) {
+    return run('census extent ' + label,
+      ['--wat=' + path.join(dir, 'tiny.wat'), '--funcs=$tiny', '--json'],
+      { ...extentEnv, DISASM: disasm, ...extra }, success, false, 'indirect-census.js');
+  }
+  const line = (addr, text) => ` ${addr.toString(16)}:\t90\t${text}`;
+  const inside = [line(16, 'jmp *%rax'), line(18, 'call *%rbx'),
+    line(20, 'cmp $0x4,%ecx'), line(22, 'jmp *(%rax,%rcx,8)'),
+    line(24, 'call 0x20'), line(31, 'ret')];
+  const outside = [line(0, 'call 0x20'), line(2, 'call *%rdx'),
+    line(4, 'jmp *%rdx'), line(32, 'jmp *%rdx'), line(34, 'call 0x20')];
+  const mixed = JSON.parse(censusExtent('mixed x86',
+    [...outside.slice(0, 3), ...inside, ...outside.slice(3)].join('\n')).stdout)[0];
+  assert.deepEqual(mixed, { fn: '$tiny', index: 1, bytes: 16, instrs: 6,
+    calls: ['$get_reg'], accessorCalls: ['$get_reg'], table: 1, tailrec: 0,
+    icall: 1, itail: 1, sites: [{ off: 0, kind: 'itail' },
+      { off: 2, kind: 'icall' }, { off: 6, kind: 'table', arms: 4 }] });
+  assert.deepEqual(JSON.parse(censusExtent('inside only', inside.join('\n')).stdout)[0], mixed);
+  const arm = JSON.parse(censusExtent('arm lookback isolation', [
+    line(4, 'adr x17,0x0'), line(8, 'cmp w9,#0x7'),
+    line(12, 'ldr x16,[x1,x2,lsl #3]'), line(16, 'br x8'),
+    line(20, 'cmp w9,#0x3'), line(24, 'ldr x16,[x1,x2,lsl #3]'),
+    line(28, 'br x16'), line(32, 'blr x0')].join('\n')).stdout)[0];
+  assert.deepEqual(arm.sites, [{ off: 0, kind: 'itail' }, { off: 12, kind: 'table', arms: 3 }]);
+  assert.equal(arm.instrs, 4);
+  const noBounds = JSON.parse(censusExtent('outside bounds check cannot supply arms', [
+    line(12, 'cmp $0x9,%ecx'), line(16, 'jmp *(%rax,%rcx,8)'),
+    line(32, 'jmp *(%rax,%rcx,8)')].join('\n')).stdout)[0];
+  assert.deepEqual(noBounds.sites, [{ off: 0, kind: 'table', arms: null }]);
+  assert.equal(noBounds.instrs, 1);
+  const trampoline = JSON.parse(censusExtent('inside static trampoline retained', [
+    line(16, 'adr x17,0x0'), line(20, 'br x17'), line(32, 'br x17')].join('\n')).stdout)[0];
+  assert.deepEqual(trampoline.sites, [{ off: 4, kind: 'tailrec' }]);
+  assert.equal(trampoline.tailrec, 1);
+  const malformedMixed = JSON.parse(censusExtent('malformed lines ignored beside valid extent',
+    inside.join('\n') + '\n  gg:\t90\tjmp *%rax\n  10oops:\t90\tcall 0x20').stdout)[0];
+  assert.deepEqual(malformedMixed, mixed);
+  const zero = JSON.parse(censusExtent('valid zero indirect branches',
+    [line(0, 'jmp *%rax'), line(16, 'nop'), line(31, 'ret'), line(32, 'call *%rax')].join('\n')).stdout)[0];
+  assert.equal(zero.instrs, 2);
+  assert.deepEqual(zero.sites, []);
+  for (const key of ['table', 'tailrec', 'icall', 'itail']) assert.equal(zero[key], 0);
+  assert.deepEqual(zero.calls, []);
+  assert.deepEqual(zero.accessorCalls, []);
+  for (const [label, text] of [
+    ['outside only', outside.join('\n')], ['end boundary only', line(32, 'jmp *%rax')],
+    ['empty', ''], ['malformed addresses', '  gg:\t90\tjmp *%rax\n  10oops:\t90\tcall *%rax'],
+  ]) {
+    const refused = censusExtent(label, text, false);
+    assert.match(refused.stderr, /no instruction lines in the requested code extent/);
+  }
+  for (const segments of ['[[1,32,16]]', '[[1,16,16]]', '[[1,16,64]]', '[[1,16.5,32]]']) {
+    const refused = censusExtent('malformed extent ' + segments, inside.join('\n'), false, { SEGMENTS: segments });
+    assert.match(refused.stderr, /invalid\/duplicate native function segment or code extent/);
+  }
   // Verify the accepted output format against the installed GNU tool, using
   // two authored machine instructions rather than an engine compilation.
   if (process.arch === 'x64' && fs.existsSync('/usr/bin/objdump')) {

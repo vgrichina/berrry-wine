@@ -189,7 +189,12 @@ function main() {
       for (const l of text.split('\n')) {
         const m = l.match(/^\s*([0-9a-f]+):\t(.*)$/);
         if (!m) continue;
-        instrs.push({ off: parseInt(m[1], 16) - begin, text: m[2].replace(/\s+/g, ' ').trim() });
+        const address = parseInt(m[1], 16);
+        // disassemble validates that the dump includes this extent, but
+        // returns the complete text. Bound both attribution and classifier
+        // lookback before rebasing sites or resolving direct/accessor calls.
+        if (address < begin || address >= end) continue;
+        instrs.push({ off: address - begin, text: m[2].replace(/\s+/g, ' ').trim() });
       }
       const sites = censusOne(instrs);
       // Direct calls, resolved through the same segment table wasm-native.js
