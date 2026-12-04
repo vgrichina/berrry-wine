@@ -1944,3 +1944,52 @@ corner by a lit support, F1 icon in HUD; 4200 close against a rock wall,
 crosshair, health 100. Exact: Stats `164345 API calls, 4200 batches` and end
 sha256 `1e2f7e8e06af215d...` identical for D twice, `--uop-opt=0x6ffdb7
 --no-fpu-direct` and `--uop-opt=0xffdb7`. Box user: window ~33-37 s, run ~43-50 s.
+
+## 2026-12-04: current ordinary checkpoint recovery blocked by missing saves
+
+Evidence: `scratch/runs/20261204-quake2-current-checkpoint-recovery/`.
+Chosen unfinished objective: continue along the upper passage from the ordinary
+**10/18 kills, 30 HP** stair-route checkpoint toward the base elevator. Neither
+the elevator objective nor a level transition was established by that route.
+The November 30 benchmark's console `god` route is excluded from recovery.
+
+Fresh registry inspection and SHA-256 inventory find **all 67 unique mounted
+media/support paths present**, including the authentic 49,951,322-byte PAK
+with the Package section's hash. The December 2 preparation's missing-media
+statement is therefore obsolete. No download is needed for those files.
+The registry still starts `+set vid_ref gl +menu_main`, requires its manifest,
+and does not set `bigMemory`. Current snapshot loading verifies module identity
+and execution fingerprint; an old snapshot would need its matching module and
+arguments, not an assumed substitution of the current build.
+
+The concrete blocker is unavailable player progress. The documented
+`scratch/runs/20261101-quake2-eight-save-restoration/checkpoint-onward/`
+directory is absent. A fresh filename inventory of `scratch/` and
+`test/binaries/` finds 94 WASNAP files, none named for Quake II, and no
+`server.ssv`, `game.ssv`, `demo1.sav`, `demo1.sv2`, `save-0.bin` through
+`save-7.bin`, or `mount-arguments.json`. This does not inspect unrelated
+snapshots' contents or establish absence on owner backup storage.
+
+**Owner sync needed:** restore that exact `checkpoint-onward/` directory,
+including `save-0.bin` through `save-7.bin`, `manifest.json`,
+`mount-arguments.json`, and `save-export-validation.json`. Expected sizes,
+hashes and current/quick guest mappings are in the November 1 table above and
+the new run's `owner-sync.json`. These are historical expected hashes; the
+missing bytes have not been reverified. A legal demo download cannot recreate
+this player's save state.
+
+Recovery after sync: verify all eight hashes; mount the files at the recorded
+`c:\baseq2\save\current\` and `c:\baseq2\save\quick\` paths using
+`--vfs-mount`; use ordinary F9 and visibly verify settled F1 **10/18, 30 HP**
+before onward movement. The final onward save itself was never F9 verified.
+Keep the first restoration bounded under `native-supervise.cjs` and the
+weighted emulator flock slots; stop on failed restoration. Once restored,
+save a quiet full-state checkpoint with bounded `B+N`, retaining its matching
+module and arguments, before short ordinary upper-passage controls.
+
+No emulator/browser was launched, no guest state or frames were observed, and
+no implementation defect or new gameplay is claimed. No opening replay,
+cheat, forced call, guest patch or historical result transfer was used.
+This task publishes the precise recovery blocker rather than replaying a long
+already covered route. No worker, slot, runtime, or remote box was created;
+box ID/state/expiry/stop receipt are all null.
