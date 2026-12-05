@@ -1,5 +1,18 @@
 # Age of Empires II Trial
 
+## 2026-12-05: current ordinary central-villager mouse selection blocked
+
+A fresh normally admitted S2101 restore with its matching retained module
+and current host dispatches MOVE to the central villager, but the original
+balanced LEFT edges remain host-owned at 2116 (`pending=true, polled=false`).
+The reviewed frame still selects Town Center and asks to select the villager.
+The finite actual CLI fixture passes normal restore, both memory/global
+endpoints, END/writer closure before quit and strict FULL V8/SM. No safe input
+policy repair or gathering response is established. An early external SIGTERM
+with unknown sender closes the sole game scope before its diagnostic save;
+no gameplay WARP or CPU is qualified. See the
+[current selection blocker and recovery evidence](aoe2-current-mouse-gather-gameplay-20261205.md).
+
 ## 2026-12-04: representative production WARP captured
 
 T-797f7d86 now has a qualified `scratch/perf-suite/aoe2` capture: batches
