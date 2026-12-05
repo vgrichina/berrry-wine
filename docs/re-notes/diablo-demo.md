@@ -61,3 +61,14 @@ decoded, and named MPQ decoding of `DIABDEMO.EXE` differs only in the final
 is zero). Original extraction semantics for that tail were not established.
 All four installed files and source records were preserved. No guest or
 emulator was run; this adds no current startup or gameplay claim.
+
+## Original extractor final sector, 2026-12-05
+
+[Fresh static derivation](diablo-original-extractor-final-sector-20261205.md)
+resolves the DIABDEMO tail: the original loader clamps its last uncompressed
+sector's decryption length to `fileSize & (sectorSize - 1)`, which is zero
+for this 204-sector file, but writes the full read bytes. An independent
+JavaScript transcription of that original path reproduces the installed
+DIABDEMO and STORM byte for byte entirely in memory. The generic MPQ reader
+requires no change. ZIP-method-6 `DIABLO.TXT` remains unresolved; no four-file
+readiness or current startup claim follows. Payload/source records are unchanged.
