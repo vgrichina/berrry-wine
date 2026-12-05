@@ -459,3 +459,54 @@ without global-hook mutation. The actual desktop controlled-preload test and
 the BG2 startup regressions were rerun alongside these checks. This completion
 does not qualify guest startup, restored gameplay or the historical timeout
 cause, and preserves every earlier rejected/OPEN/UNKNOWN scope.
+
+## S1171 normal restore with GDI auditing, 2026-12-05T190439
+
+Evidence: `scratch/runs/solitaire-complete-gdi-replay-20261205T190439/`,
+task T-797f7d86. The preserved S1171 recovery save from
+`solitaire-canonical-legal-gameplay-20261205T184953` now restored through the
+normal host session, with its exact execution fingerprint, original module
+and media, one instance and 19 host parts. This is separate from the earlier
+offline codec check. Personally inspected the restored score115 board, drew
+the stock, then dragged waste3heart onto the exposed tableau4club. At1211 the
+visible settled board has score120, 3heart on4club and waste4spade.
+
+Two diagnostic fixes permit this old save to start with display auditing:
+the exact `--gdi-display-audit` flag is excluded from execution fingerprints;
+its empty observer is non-enumerable until the first completed publication,
+so installing it does not change a legacy renderer part digest. Once active,
+the normal renderer snapshot retains the full audit baseline and chain.
+`test/test-snapshot-gdi-audit-admission.cjs` checks exact flag matching,
+legacy renderer restore equality and active ledger restoration. Existing
+compositor, snapshot-input, startup, recorder progress and scanner cleanup
+checks passed, as did the locked full build.
+
+The fresh task-local recorder protocol publishes completion only after
+`mark(to)` returns from END write, flush and writer close. Its controller
+waits for launcher closure and drained output before closing its input after
+quit. The lazy scanner closure, exact context and harmless CLI allocation
+fence passed preflight. The first launcher nevertheless rejected my equal
+native/cleanup deadlines before starting a guest; that scope closed. Corrected
+strictly ordered deadlines and rejection of unsolicited launcher-close events
+were preflighted before the second scope.
+
+The second scope restored and played, but its outer controller terminated
+with status143 after the last ACK at1411, during the next200-step request.
+Controller, driver, native supervisor and guest were absent immediately
+afterward. The sender and cause remain UNKNOWN. No native receipt or separate
+inner-stream EOF callbacks survived. The maintained static WARP walker reports
+`truncated producer payload`; there is only one original boundary row and no
+END/writer-completion/report artifact. Consequently there is no complete
+guest-clock duration, GDI presentation denominator, strict V8/SpiderMonkey
+endpoint qualification or canonical loadRecipe artifact. CPU remains null.
+
+Both allowed scopes are closed; no stale endpoint was contacted afterward.
+All recorded PIDs and the board watcher are absent. The uniquely attributed
+startup desktop root had no kernel socket and only its stale socket and empty
+directory were removed. Owned locks are released; free disk remained above
+the owner floor. No workers or boxes were created (box ID/state/expiry/stop
+receipt all null). Original source fingerprints are retained; only the
+explicitly admitted fresh runner and these two diagnostic modules differ.
+Original media/module/save/recipe fingerprints match. Historical UNKNOWN and
+every part of rejected0117/1146 remain untouched. This is observed legal
+gameplay plus a concrete incomplete-capture blocker, not a canonical replay.
