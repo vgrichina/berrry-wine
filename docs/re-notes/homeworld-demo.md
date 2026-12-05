@@ -145,3 +145,8 @@ verified) and moved on a forward search; tactics objective still INCOMPLETE,
 no drone contact claimed. Authentic `hw0156`, new S14636 normal checkpoint
 restored +20 to S14656 with byte-identical image:
 [homeworld-progress-20261205T0156.md](homeworld-progress-20261205T0156.md).
+
+2026-12-05 original hw1022 restored and personally viewed; one Resource Collector
+selected and one ordinary H press/release delivered. A new visible consequence
+remains unproved; inherited RU650/completed harvest is not new progress:
+[homeworld-original-collector-gameplay-20261205.md](homeworld-original-collector-gameplay-20261205.md).
