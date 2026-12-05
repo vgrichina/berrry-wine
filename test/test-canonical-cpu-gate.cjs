@@ -85,3 +85,45 @@ test('remote downloads require exact sealed bytes and failed exec is never follo
     await a.rejects(boat.download({},'/results/unsealed'),/digest mismatch/);
   }finally{B.Boat.prototype.exec=originalExec;B.Boat.prototype.download=originalDownload;fs.rmSync(dir,{recursive:true,force:true});}
 });
+
+test('bounded admission waits through real flock contention, releases, starts once',async()=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),cp=require('node:child_process');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'canonical-slot-test-'));
+  const lock=path.join(dir,'slot'),marker=path.join(dir,'starts');
+  const holder=cp.spawn('flock',[lock,process.execPath,'-e',"console.log('locked');process.stdin.resume()"],{stdio:['pipe','pipe','inherit']});
+  await new Promise((resolve,reject)=>{holder.stdout.once('data',resolve);holder.once('error',reject);});
+  const closed=new Promise(resolve=>holder.once('exit',resolve));
+  let probes=0;
+  try{
+    const release=setTimeout(()=>holder.stdin.end(),80);
+    const result=await G.replaySlot(async()=>{
+      probes++;
+      const p=cp.spawnSync('flock',['-E','200','-n',lock,process.execPath,'-e',"require('fs').appendFileSync(process.argv[1],'started\\n')",marker]);
+      return {exit:p.status,signal:p.signal,leaked:false};
+    },{timeoutMs:2000,pollMs:10});
+    clearTimeout(release);await closed;
+    a.equal(result.value.exit,0);a.ok(probes>3);a.equal(fs.readFileSync(marker,'utf8'),'started\n');
+  }finally{holder.stdin.end();await closed;fs.rmSync(dir,{recursive:true});}
+});
+test('slot deadline is shared across every busy probe, not restarted per slot',async()=>{
+  const slots=[],start=performance.now();
+  await a.rejects(G.replaySlot(async slot=>{slots.push(slot);return {exit:200,signal:null,leaked:false};},{timeoutMs:60,pollMs:10}),e=>{
+    a.match(e.message,/admission expired.*no runtime started/);a.equal(e.admission.attempts,slots.length);return true;
+  });
+  a.ok(slots.length>3);a.deepEqual(slots.slice(0,3),[1,2,3]);a.ok(performance.now()-start<1000);
+});
+test('admission cancellation interrupts sleep and prevents another probe',async()=>{
+  const c=new AbortController();let probes=0;
+  const task=G.replaySlot(async()=>{probes++;return {exit:200,signal:null,leaked:false};},{signal:c.signal,timeoutMs:2000,pollMs:1500});
+  setTimeout(()=>c.abort(),20);
+  await a.rejects(task,{name:'AbortError'});a.equal(probes,3);
+  await a.rejects(G.replaySlot(async()=>{a.fail('pre-aborted probe');},{signal:c.signal}),{name:'AbortError'});
+});
+test('a started, failed, signalled or unknown runtime is never retried',async()=>{
+  for(const value of [{exit:0,signal:null,leaked:false},{exit:1,signal:null,leaked:false},{exit:200,signal:'SIGTERM',leaked:false},{exit:200,signal:null,leaked:true},{exit:200,signal:null}]){
+    let probes=0;const r=await G.replaySlot(async()=>{probes++;return value;});a.equal(probes,1);a.equal(r.value,value);
+  }
+  const c=new AbortController();let probes=0;
+  await a.rejects(G.replaySlot(async()=>{probes++;c.abort();return {exit:200,signal:null,leaked:false};},{signal:c.signal}),{name:'AbortError'});
+  a.equal(probes,1);
+});

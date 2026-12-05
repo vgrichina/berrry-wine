@@ -89,3 +89,17 @@ baseline or cross-run comparison from this attempt. Earlier three-game
 measurements, including `bx_ktg92nvj`'s verified archived state, remain historical
 evidence. The fixed suite implementation is ready for a later invocation when
 preflight resources are available; this outcome does not qualify performance.
+
+## Bounded local slot admission
+
+Local preflight now waits at most 180 seconds for each engine's slot admission,
+with one deadline shared across all three slot probes and subsequent polling.
+Only reserved exit 200 with no signal or leaked process is retried: no engine
+has started in that case. Each probe closes before the next, so no lock is held
+while waiting for another. SIGINT/SIGTERM cancels admission immediately; a
+started engine is never retried, and its 240/255-second runtime/cleanup deadlines
+remain unchanged. Exhausted admission refuses the run before box allocation.
+Authored tests cover real flock contention followed by release, the shared
+deadline, cancellation while waiting and after a probe, and no retry of started
+or uncertain runtimes. Evidence for the fresh invocation is
+`scratch/runs/six-game-gate-bounded-slot-admission-20261205T211614/`.

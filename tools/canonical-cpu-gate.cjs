@@ -96,7 +96,36 @@ function nativePreflightSource(batch,g,engine){
   const shell=B.shellSource(g,engine).replace('readbuffer(p)','readbuffer(__paths[p])').replace("os.file.readFile(p,'binary')","os.file.readFile(__paths[p],'binary')").replace('performance.now()','0');
   return libraries+'\nvar __paths='+JSON.stringify(paths)+';\n'+shell;
 }
+// Only reserved exit 200 proves flock never started the engine. A completed
+// probe releases its lock before another probe or any admission sleep.
+async function replaySlot(probe,{signal,timeoutMs=180000,pollMs=250}={}){
+  const start=performance.now(),deadline=start+timeoutMs;
+  let attempts=0;
+  try{
+    for(;;){
+      for(let slot=1;slot<=3;slot++){
+        signal?.throwIfAborted();
+        check(performance.now()<deadline,'local replay slot admission expired after '+timeoutMs+'ms; no runtime started');
+        const value=await probe(slot,++attempts);
+        signal?.throwIfAborted();
+        if(!(value.exit===200 && !value.signal && value.leaked===false))
+          return {value,slot,attempts,admissionMilliseconds:performance.now()-start};
+      }
+      signal?.throwIfAborted();
+      const remaining=deadline-performance.now();
+      check(remaining>0,'local replay slot admission expired after '+timeoutMs+'ms; no runtime started');
+      await require('node:timers/promises').setTimeout(Math.min(pollMs,remaining),undefined,{signal});
+    }
+  }catch(e){e.admission={attempts,admissionMilliseconds:performance.now()-start};throw e;}
+}
 async function preflight(batch,out){
+  const controller=new AbortController();
+  const abort=()=>controller.abort(Error('local replay admission cancelled'));
+  process.on('SIGINT',abort);process.on('SIGTERM',abort);
+  try{return await preflightWithSignal(batch,out,controller.signal);}
+  finally{process.off('SIGINT',abort);process.off('SIGTERM',abort);}
+}
+async function preflightWithSignal(batch,out,signal){
   fs.mkdirSync(out,{recursive:false});write(path.join(out,'plan.json'),batch);
   const receipts=[];
   const base=path.join(require('node:os').homedir(),'.jsvu/engines');
@@ -107,22 +136,25 @@ async function preflight(batch,out){
     const identity=B.nativeIdentity(path.join(base,engine==='v8'?'v8/v8':'spidermonkey/spidermonkey'),engine==='v8'?['--snapshot_blob='+path.join(base,'v8/snapshot_blob.bin'),'--experimental-wasm-return-call']:[],engine==='sm'?{LD_LIBRARY_PATH:path.join(base,'spidermonkey')}:{});
     const label=g.app+'.'+engine,script=path.join(out,label+'.js');
     fs.writeFileSync(script,nativePreflightSource(batch,g,engine));
-    let accepted=false;
-    for(let slot=1;slot<=3;slot++){
-      const run=path.join(out,label+'-slot-'+slot);fs.mkdirSync(run);
+    let admission;
+    try{admission=await replaySlot(async(slot,attempt)=>{
+      disk();
+      const run=path.join(out,label+'-attempt-'+attempt+'-slot-'+slot);fs.mkdirSync(run);
       const stdout=fs.openSync(path.join(run,'stdout'),'wx'),stderr=fs.openSync(path.join(run,'stderr'),'wx');
       let native;
       try{const now=Date.now()/1000;native=await require('./native-supervise.cjs').supervise(run,['flock','-E','200','-n','/tmp/wine-emu-slot-'+slot+'.lock',identity.realpath,...identity.flags,script],{cwd:ROOT,env:{...process.env,...identity.environment},deadline:now+240,cleanup_deadline:now+255,stdio:['ignore',stdout,stderr],disk:{path:'/home',minFreeBytes:1560000000}});}
       finally{fs.closeSync(stdout);fs.closeSync(stderr);}
-      if(native.exit===200 && !native.signal && !native.leaked)continue; // No runtime started; try another free slot.
+      return {...native,run};
+    },{signal});}
+    catch(e){write(path.join(out,label+'.admission.json'),{status:'failed',error:e.message,...e.admission});throw e;}
+    write(path.join(out,label+'.admission.json'),{status:'admitted',slot:admission.slot,attempts:admission.attempts,admissionMilliseconds:admission.admissionMilliseconds});
+    const native=admission.value,run=native.run;
       check(require('./native-supervise.cjs').exitStatus(native)===0 && native.leaked===false,'local replay failed; scope closed: '+run);
       const lines=fs.readFileSync(path.join(run,'stdout'),'utf8').split('\n').filter(l=>l.startsWith('WARP-RESULT '));
       check(lines.length===1,'one native replay result required');
       const r=JSON.parse(lines[0].slice(12));B.validateReplay(r,g.expected);
       check(eq(B.nativeIdentity(identity.realpath,identity.flags,identity.environment),identity),'preflight engine drift');
-      write(path.join(out,label+'.json'),r);receipts.push({app:g.app,engine,identity,moduleSha256:g.moduleSha256,ok:true});accepted=true;break;
-    }
-    check(accepted,'no free local replay slot; no runtime started');
+      write(path.join(out,label+'.json'),r);receipts.push({app:g.app,engine,identity,moduleSha256:g.moduleSha256,ok:true});
   }
   for(const f of batch.files)check(hash(fs.readFileSync(f.local))===f.sha256,'preflight input drift');
   write(path.join(out,'result.json'),{status:'strict-replay-pass',timing:false,receipts});return receipts;
@@ -242,5 +274,5 @@ async function main(){
     console.log(JSON.stringify(report,null,2));process.exitCode=report.status==='incomparable'?2:report.status==='regression'?1:0;
   }
 }
-module.exports={admit,plan,audit,compare,gameIdentity,captureIdentity,engineIdentity,hostIdentity,VerifiedBoat,verifyCandidate,prepareCandidate,localReplay,preflight};
+module.exports={admit,plan,audit,compare,gameIdentity,captureIdentity,engineIdentity,hostIdentity,VerifiedBoat,verifyCandidate,prepareCandidate,localReplay,preflight,replaySlot};
 if(require.main===module)main().catch(e=>{const incomparable=e.message.startsWith('incomparable:');console.error(JSON.stringify({status:incomparable?'incomparable':'failed',error:e.message}));process.exitCode=incomparable?2:1;});
