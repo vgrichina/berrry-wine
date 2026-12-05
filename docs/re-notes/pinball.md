@@ -1,5 +1,76 @@
 # Space Cadet Pinball mobile presentation
 
+## Canvas constructor restored; visible play and strict replay retained (2026-12-05)
+
+Evidence: `scratch/runs/pinball-canvas-restore-visible-play-20261205T195504/`.
+The maintained renderer adapter now exposes `canvasCompat`, the complete
+authenticated original compatibility module, alongside its selected CLI
+imports. The runtime loader forwards that module instead of a
+`{createCanvas}` facade. Original host and renderer imports both construct
+`Canvas`; none of the original source bytes are changed.
+
+Nine focused checks exercise the 606x460 constructor, stable 2D context,
+edge pixels, ImageData, cropped blits, PNG encode/decode, Image identity,
+clear/resize and registerFont. An actual original sleeping-CLI fixture
+normally saves and restores GDI surface 6356994 at those dimensions and
+reads back the exact authored RGBA pixels. Its persistent nonce replies,
+balanced input, max-five-step ACKs, tiny END, writer descriptor closure
+before quit, exit 0 and both EOFs pass. Three earlier harmless fixture
+failures remain recorded: accessing memory before allocation, an undeclared
+fixture snapshot read, and seeding pixels after the snapshot memory phase.
+The final fixture seeds during the original GDI settle phase; no snapshot
+file is edited. Focused resolver/renderer tests and the locked build pass.
+
+The **single fresh game** normally restores original batch 2301, all 19 host
+parts, then displays the retained 31,750 score, Field Multiplier 2x and
+Re-Entry Training prompt. Personally inspected Z and slash captures show
+the respective raised flippers. Ordinary Space and flipper input moves the
+ball and increases the score to 54,250, 131,500 and finally 141,500 on ball 2
+with Awaiting Deployment. These are visible gameplay consequences, not a
+mission-completion claim. Commands ACK at most five guest steps each.
+
+The normally saved batch-3000 checkpoint matches WARP SNAP in every memory
+page and all 4,411 globals of its one instance. Heavy-sync WARP 3000..4000
+contains END and covers **10,987 actual guest milliseconds**, 1,000 run calls,
+42,065 export crossings and 70,176 import crossings. Fresh V8 15.7.57 and
+SpiderMonkey C158 strict FULL verification passes all 512 MiB and all globals
+at **both endpoints**, with no settings, flush or loose mismatch allowances.
+The exact snapshot-wrapped module is recovered through the authenticated
+original prepareModuleBytes function and matches the WARP header.
+
+**This is not canonical performance admission.** The original CLI's GDI
+display audit was not enabled, so its DirectX presentation counters remain
+zero and no GDI presentation denominator was retained. The capture also
+lacks an observed writer-FD-closed-before-quit receipt and ordinary quit ACK.
+The native overall deadline sends TERM then KILL during shutdown; both EOFs
+and no leaked processes are recorded. The requested 600-second runtime was
+not independently enforced by the harness: original --max-seconds=600 in
+frozen mode did not stop the route within 600 wall seconds. Native custody
+closed at 763 seconds, within the 780-second overall limit. This timing
+violation is disclosed, not treated as an authorized longer runtime.
+
+Heavy recording used the original supported set-batch-size input at batch
+3070 (50,000 to 2,000) and later to 500. Original launch argv remains intact,
+but the executed workload changed; the exact transcript and timings are
+retained and no equality to the original 50,000-block workload is claimed.
+An external reply-file reader initially saw a partial JSON write; it resumed
+reading completed replies without repeating a game command. An orphan quit
+request file was subsequently written after the closed-scope guard rejected
+the receipt check; the controller was already absent and it was not delivered.
+No closed endpoint was reopened or retried. Static alignment attempts against
+an incompletely flushed live WARP and an old receipt filename failed first;
+their logs remain alongside the successful closed-file comparison.
+
+The supplemental perf entry records these precise exclusions. No canonical
+loadRecipe/projectCapture claim, CPU measurement or benchmark box exists.
+Original 270 sources plus scanner 271, all 67 media files / 134 aliases,
+both genuine DLLs, module, original save, recipe and argv remain unchanged.
+Historical UNKNOWN results, helper-observed SHA null and rejected actions
+remain unchanged. Future admission needs a GDI display ledger, independent
+600-second custody from game start, and writer closure/quit evidence. All
+owned scopes, socket roots and locks are cleaned; no workers or boxes were
+created (box id/state/expiry/stop receipt null).
+
 ## Finite NE companion preparation; restore canvas contract stops play (2026-12-05)
 
 Evidence: `scratch/runs/pinball-ne-companion-runtime-play-20261205T194159/`.

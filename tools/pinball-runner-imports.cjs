@@ -58,8 +58,12 @@ function prepareRenderer({sources, pins, lockBytes, archive}) {
     throw Error('RENDERER_EDGE_DRIFT');
   const selected = 'test/.pinball-renderer-consumer.cjs';
   // Keep the actual original relative imports. Startup/CLI code is excluded.
+  // Full CLI consumers also need Canvas (GDI restore constructs offscreens),
+  // so expose the complete authenticated module rather than a factory facade.
   retained.set(selected, Buffer.from('let createCanvas, Win98Renderer;\n' +
-    declarations.join('\n') + '\nmodule.exports={createCanvas,Win98Renderer};\n'));
+    declarations.join('\n') +
+    "\nconst canvasCompat=require('../lib/canvas-compat');\n" +
+    'module.exports={createCanvas,Win98Renderer,canvasCompat};\n'));
   const selectedPins = new Map([...retained].map(([f,b]) => [f,sha(b)]));
   const locked = Buffer.from(lockBytes), packed = Buffer.from(archive);
   // Authenticate before admission, retaining bytes, never installed packages.
