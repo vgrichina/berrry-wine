@@ -1,12 +1,13 @@
 'use strict';
-// Original0025 renderer dependency consumption. No game/CLI body is executed.
+// Original0025 renderer imports and selected parked-I/O runner body.
+// No game or full CLI execution.
 const path = require('node:path').posix;
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const vm = require('node:vm');
 const Module = require('node:module');
 const packageApi = require('./quake2-authenticated-package.cjs');
-const {sha} = require('./pinball-queue-adapter.cjs');
+const {sha, create} = require('./pinball-queue-adapter.cjs');
 const {originalConsumerSha256} = require('./pinball-timing-loader.cjs');
 const files = Object.freeze(['test/run.js', 'lib/canvas-compat.js', 'lib/raster-canvas.js',
   'lib/renderer.js', 'lib/surface.js', 'lib/presentation-filter.js',
@@ -149,7 +150,6 @@ session=openRenderer(p);console.log(JSON.stringify({pid:process.pid,runnerSha256
 
 async function runRendererChild(prepared, {run, guard, signal, setup = () => {}, runtimeMs = 3000,
   rgba = [255,0,0,255,0,255,0,255]}) {
-  const fs = require('node:fs'), cp = require('node:child_process');
   if (!path.isAbsolute(run) || typeof guard !== 'function' || !Number.isSafeInteger(runtimeMs) ||
       runtimeMs < 100 || runtimeMs > 30000) throw Error('CHILD_OPTIONS');
   if (signal?.aborted) throw Error('CHILD_CANCELLED_BEFORE_SETUP');
@@ -159,12 +159,21 @@ async function runRendererChild(prepared, {run, guard, signal, setup = () => {},
     return {file, sha256: pin, base64: b.toString('base64')};
   });
   const body = Buffer.from(JSON.stringify({records, lock: prepared.lockBytes.toString('base64'), archive: prepared.archive.toString('base64')}));
+  return runNativeTransfer(body, rendererChildProgram(sha(body),rgba), {run,guard,signal,setup,runtimeMs});
+}
+
+// Shared finite transport/lifecycle, independent of the selected consumer.
+async function runNativeTransfer(body, program, {run, guard, signal, setup = () => {}, runtimeMs = 3000}) {
+  const fs = require('node:fs'), cp = require('node:child_process');
+  if (!path.isAbsolute(run) || typeof guard !== 'function' || !Number.isSafeInteger(runtimeMs) ||
+      runtimeMs < 100 || runtimeMs > 30000) throw Error('CHILD_OPTIONS');
+  if (signal?.aborted) throw Error('CHILD_CANCELLED_BEFORE_SETUP');
   if (body.length > 4000000) throw Error('TRANSFER_LIMIT');
   guard(65536);
   const now = Date.now()/1000;
   const child = cp.spawn(process.execPath, ['-e', rendererSupervisorProgram,
     path.join(__dirname,'native-supervise.cjs'), run, String(now+runtimeMs/1000), String(now+runtimeMs/1000+2),
-    rendererChildProgram(sha(body),rgba)], {stdio:['pipe','pipe','pipe'],
+    program], {stdio:['pipe','pipe','pipe'],
     env:{...process.env,NODE_OPTIONS:'',NODE_PATH:'',WINE_REGION_MAP:''}});
   let stdout='',stderr='',stdoutEOF=false,stderrEOF=false,error,cancelled=false,total=0;
   const stop=()=>{cancelled=true;child.kill('SIGTERM');};
@@ -192,4 +201,112 @@ async function runRendererChild(prepared, {run, guard, signal, setup = () => {},
     return {observation,consumed:JSON.parse(stdout)};
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',stop);child.stdin.destroy();}
 }
-module.exports={files,originalRendererPins,declarations,prepareRenderer,openRenderer,paintBoundary,rendererChildProgram,runRendererChild,createRendererAdapter};
+// Next original selected body: the CLI's actual parked ReadFile service edge.
+// Unlike the historical timing helper, this library has an observed census pin.
+const ioFiles = Object.freeze(['test/run.js','lib/main-io-wait.js']);
+const ioHelperSha256 = '41c30f3509232a895b791d5fcaa323e8ed19e58c1985362b5ed1577489ac9ea5';
+const ioDeclaration = "const {serviceMainIoWait} = require('../lib/main-io-wait');";
+const ioBody = "    if (!syncMain || mainOwner.call('get_yield_reason') === 12)\n" +
+  "      await serviceMainIoWait(mainOwner, ctx.vfs, TRACE_YIELD ? console.log : null);";
+
+function prepareIo({sources, pins}) {
+  const expected = {'test/run.js':originalConsumerSha256,'lib/main-io-wait.js':ioHelperSha256};
+  const retained = new Map();
+  for (const file of ioFiles) {
+    const b = sources.get(file);
+    if (!Buffer.isBuffer(b) || pins[file] !== expected[file] || sha(b) !== expected[file])
+      throw Error('ORIGINAL_IO_SOURCE_DRIFT '+file);
+    retained.set(file,Buffer.from(b));
+  }
+  const runner = retained.get('test/run.js').toString();
+  for (const text of [ioDeclaration,ioBody])
+    if (runner.split(text).length !== 2) throw Error('ORIGINAL_IO_EDGE_DRIFT');
+  const selected = 'test/.pinball-io-consumer.cjs';
+  // Both the declaration AND the executable conditional/await are verbatim
+  // authenticated runner text. Only their lexical fixture arguments are new.
+  retained.set(selected,Buffer.from(ioDeclaration+'\nmodule.exports = async function({syncMain,mainOwner,ctx,TRACE_YIELD,console}) {\n'+ioBody+'\n};\n'));
+  return {sources:retained,pins:new Map([...retained].map(([f,b])=>[f,sha(b)])),selected,
+    runnerSha256:originalConsumerSha256,historicalHelperObservedSha256:null};
+}
+
+function createIoAdapter(prepared, guard) {
+  const root='/__pinball_original0025_io__';
+  const sources=new Map([...prepared.sources].filter(([f])=>ioFiles.includes(f))
+    .map(([f,b])=>[root+'/'+f,Buffer.from(b)]));
+  const pins=Object.fromEntries([...sources].map(([f,b])=>[f,sha(b)]));
+  const roles=Object.fromEntries(['guest','native','authority','client'].map(r=>[r,[...sources.keys()]]));
+  const adapter=require('./pinball-queue-adapter.cjs').create({own:{},historical:{},roles,guard:()=>guard(0),
+    reconstruct:()=>({sources,pins}),read(){throw Error('LIVE_SOURCE_READ_FORBIDDEN');}});
+  return {state:adapter.state,run({admission,consume}){return adapter.run({admission,consume(context){
+    const bytes=context.bytes('guest');
+    return consume(prepareIo({sources:new Map(ioFiles.map(f=>[f,bytes.get(root+'/'+f)])),
+      pins:Object.fromEntries(ioFiles.map(f=>[f,pins[root+'/'+f]]))}));
+  }});}};
+}
+
+// Original execution uses the maintained private Map loader, never a recovered
+// executable helper. The harness supplies finite owner/VFS fixtures only.
+async function consumeIo(prepared, scenario) {
+  prepared=prepareIo({sources:prepared.sources,pins:Object.fromEntries(prepared.pins)});
+  const allowed=['filled','fault','throw','retired','missing','sync-skip','async-inactive'];
+  if (!allowed.includes(scenario)) throw Error('IO_SCENARIO');
+  const root='/__pinball_original0025_io__';
+  const sources=new Map([...prepared.sources].map(([f,b])=>[root+'/'+f,Buffer.from(b)]));
+  const pins=Object.fromEntries([...sources].map(([f,b])=>[f,sha(b)]));
+  const adapter=create({own:{},historical:{},roles:Object.fromEntries(['guest','native','authority','client'].map(r=>[r,[...sources.keys()]])),
+    reconstruct:()=>({sources,pins}),guard:()=>{},read(){throw Error('LIVE_SOURCE_READ_FORBIDDEN');}});
+  const events=[],traces=[];
+  let parked=!['sync-skip','async-inactive'].includes(scenario),cleared=0,selectedCall;
+  const owner={async read(names){events.push('read:'+names.join(','));return {get_yield_reason:parked?12:0};},
+    call(name){events.push('call:'+name);if(name==='get_yield_reason')return parked?12:0;
+      if(name!=='clear_yield')throw Error('OWNER_CALL');if(scenario==='retired')throw Error('OWNER_RETIRED');parked=false;cleared++;}};
+  const pending={path:'finite-fixture.bin',offset:7,length:3};
+  const vfs={getPendingRead(thread){events.push('pending:'+thread);return scenario==='missing'?null:pending;},
+    async fillPendingRead(p){if(p!==pending)throw Error('PENDING_IDENTITY');events.push('fill:start');
+      await new Promise(resolve=>setImmediate(resolve));events.push('fill:settled');
+      if(scenario==='throw')throw Error('FINITE_FILL_ERROR');return scenario!=='fault';}};
+  let error=null;
+  await adapter.run({admission:async(_,enter)=>enter({slots:[],fds:[]}),async consume(context){
+    selectedCall=context.load('guest',root+'/'+prepared.selected);
+    try {await selectedCall({syncMain:scenario!=='async-inactive',mainOwner:owner,ctx:{vfs},
+      TRACE_YIELD:true,console:{log:s=>traces.push(s)}});}catch(e){error=e.message;}
+  }});
+  // Retained callable cannot use imports after the session closes; no later
+  // call is made. The adapter's byte and load APIs expire on callback return.
+  return {scenario,events,traces,parked,cleared,error,state:adapter.state(),
+    runnerSha256:prepared.runnerSha256,ioHelperObservedSha256:ioHelperSha256,
+    historicalHelperObservedSha256:null,fullRunnerImported:false,authorityClientExecuted:false};
+}
+
+function ioChildProgram(expected, scenario) {
+  const createSource=require('./pinball-queue-adapter.cjs').create.toString();
+  return `'use strict';
+const fs=require('node:fs'),path=require('node:path').posix,Module=require('node:module'),crypto=require('node:crypto');
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+const create=${createSource};
+const ioFiles=${JSON.stringify(ioFiles)},ioHelperSha256=${JSON.stringify(ioHelperSha256)},originalConsumerSha256=${JSON.stringify(originalConsumerSha256)},ioDeclaration=${JSON.stringify(ioDeclaration)},ioBody=${JSON.stringify(ioBody)};
+const prepareIo=${prepareIo.toString()},consumeIo=${consumeIo.toString()};
+let n=0;const chunks=[];console.error('IO_CHILD_READY');
+process.stdin.on('data',b=>{n+=b.length;if(n>2000000){console.error('TRANSFER_LIMIT');process.exit(1);}chunks.push(b);});
+process.stdin.on('end',async()=>{try{const body=Buffer.concat(chunks);
+if(sha(body)!==${JSON.stringify(expected)})throw Error('TRANSFER_DIGEST');
+const bundle=JSON.parse(body),sources=new Map(),pins={};
+if(!Array.isArray(bundle.records)||bundle.records.length!==ioFiles.length)throw Error('TRANSFER_RECORDS');
+for(const r of bundle.records){if(sources.has(r.file))throw Error('TRANSFER_DUPLICATE');const b=Buffer.from(r.base64,'base64');
+if(sha(b)!==r.sha256)throw Error('TRANSFER_SOURCE_DRIFT');sources.set(r.file,b);pins[r.file]=r.sha256;}
+const p=prepareIo({sources,pins});console.log(JSON.stringify({pid:process.pid,...await consumeIo(p,${JSON.stringify(scenario)})}));
+}catch(e){console.error(e.message);process.exitCode=1;}});`;
+}
+
+async function runIoChild(prepared, options) {
+  const records=ioFiles.map(file=>{
+    const b=prepared.sources.get(file),pin=prepared.pins.get(file);
+    if(!b||sha(b)!==pin)throw Error('ORIGINAL_IO_SOURCE_DRIFT '+file);
+    return {file,sha256:pin,base64:b.toString('base64')};
+  });
+  const body=Buffer.from(JSON.stringify({records}));
+  return runNativeTransfer(body,ioChildProgram(sha(body),options.scenario||'filled'),options);
+}
+
+module.exports={files,originalRendererPins,declarations,prepareRenderer,openRenderer,paintBoundary,rendererChildProgram,runRendererChild,createRendererAdapter,
+  ioFiles,ioHelperSha256,ioDeclaration,ioBody,prepareIo,createIoAdapter,consumeIo,ioChildProgram,runIoChild};

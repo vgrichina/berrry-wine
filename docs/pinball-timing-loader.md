@@ -129,7 +129,67 @@ addon is required by this test. No gameplay or timing is invented. Perf-suite
 T-797f7d86 remains linked only to the original0025 preparation recipe.
 Qualified capsules, OPEN exact inputs, historical unknown/refused scopes and
 rejected actions are unchanged. No game, emulator slot, snapshot, WARP, box or
-worker was created. Only finite timing-test children were created. Perf task
+worker was created. Only finite test children were created. Perf task
 T-797f7d86-2926-4c12-9343-2d1e89762b43 links only
 the existing original0025 preparation recipe; this task supplies no gameplay
 progress, CPU measurement or new perf-suite entry.
+
+## Original0025 selected parked-I/O body (2026-12-05)
+
+After renderer publications `4073a5a69` and `b75c6ca98`, the next implemented
+dependency is the original CLI's lazy ReadFile service. `prepareIo({sources,
+pins})` requires the observed original runner hash and the observed
+`lib/main-io-wait.js` hash
+`41c30f3509232a895b791d5fcaa323e8ed19e58c1985362b5ed1577489ac9ea5`
+(4159 bytes). `ioFiles` lists these two inputs. The derived module contains the
+original import declaration and these exact executable runner lines:
+
+```js
+    if (!syncMain || mainOwner.call('get_yield_reason') === 12)
+      await serviceMainIoWait(mainOwner, ctx.vfs, TRACE_YIELD ? console.log : null);
+```
+
+The wrapper supplies lexical arguments; both the conditional/await and imported
+service execute unchanged. This advances beyond import-only proof without
+executing the full CLI. The original timing helper's historical identity stays
+**null**; the separate I/O library pin is independently observed in the original
+opening census. Recovery uses the same original Git base and authenticated
+patches as the renderer, entirely in memory.
+
+`createIoAdapter(prepared, guard).run({admission, consume})` retains copied bytes
+before admission and re-authenticates them inside the callback. Use
+`runIoChild(material, {run, guard, scenario, signal, setup, runtimeMs})` there.
+It shares the renderer's bounded native-supervised transport and close/EOF
+observers. The fresh child independently checks the transport digest, record
+hashes and fixed observed identities, regenerates the selected body, and loads
+the original relative import through the maintained private Map adapter.
+No live source, installed package, global require cache or closed historical
+helper supplies executable bytes. No source tree or transfer file is staged.
+
+Finite authored owner/VFS fixtures exercise seven paths: completed fill,
+latched false-fill fault, thrown fill error, retired owner, absent pending read,
+sync guard skip and async inactive yield. Event order proves that the original
+helper waits for fill completion before clearing the yield. Thrown fills retain
+the park; retired owners reject clearing. These fixtures implement no new
+authority/client protocol and do not qualify original game execution.
+
+`exerciseIo(material, directory, guard)` in the tracked test takes recovered
+inputs in memory. Its 22 checks include missing/corrupt/forged sources, copied
+admission bytes and cache poisoning. Thirteen fresh native scopes cover the
+seven behavioral paths, missing/corrupt transport, forged runner/library
+identities, running cancellation and thrown setup. Each supervisor closes with
+both EOFs and independent PID absence; all twelve actual targets also close
+with both EOFs and independent PID absence. Setup failure closes before a
+target exists. Pre-aborted setup and missing sources create no process.
+
+Evidence: `scratch/runs/pinball-authority-integration-20261205T1600/`, with
+`selected.json`, `focused.json` and `renderer-regression.json`. The renderer
+regression retains its 37 checks and ten fresh scopes. No tracked test reads a
+run directory. Full CLI, other selected bodies, unselected imports, optional
+GL/native dependencies and actual authority/client queue execution remain
+**OPEN**. All qualified, UNKNOWN, refused and rejected scopes, original modules
+and saves and peer WIP are preserved. Perf-suite
+`T-797f7d86-2926-4c12-9343-2d1e89762b43` links to the original0025 game recovery
+recipe only; no gameplay or CPU result is supplied. No game, emulator slot,
+worker, media staging or benchmark box is used; box ID/state/expiry/stop receipt
+are null.

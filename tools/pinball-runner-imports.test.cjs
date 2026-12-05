@@ -128,4 +128,87 @@ async function exercise(material,directory,guard) {
     fullRunnerImported:false,historicalHelperObservedSha256:null};
 }
 if(require.main===module)console.log(JSON.stringify(contracts()));
-module.exports={exercise,contracts};
+// Test inputs recover outside this tracked file. No retained helpers execute.
+async function exerciseIo(material,directory,guard) {
+  const checks=[],observations=[];
+  const fresh=()=>api.prepareIo(material);
+  for(const file of api.ioFiles){
+    for(const defect of ['missing','corrupt','forged-pin']){
+      const sources=new Map(material.sources),pins={...material.pins};
+      if(defect==='missing')sources.delete(file);
+      else {sources.set(file,Buffer.from('module.exports={}'));if(defect==='forged-pin')pins[file]=sha(sources.get(file));}
+      assert.throws(()=>api.prepareIo({sources,pins}),/ORIGINAL_IO_SOURCE_DRIFT/);
+      checks.push(defect+' '+file);
+    }
+  }
+  function verify(result,scenario){
+    assert.equal(result.scenario,scenario);assert.equal(result.state,'closed');
+    assert.equal(result.historicalHelperObservedSha256,null);
+    assert.equal(result.ioHelperObservedSha256,api.ioHelperSha256);
+    assert.equal(result.fullRunnerImported,false);assert.equal(result.authorityClientExecuted,false);
+    const initial=['call:get_yield_reason','read:get_yield_reason','pending:1'];
+    const filled=[...initial,'fill:start','fill:settled'];
+    if(['filled','fault','retired','throw'].includes(scenario)){
+      assert.deepEqual(result.events,[...filled,...(scenario==='throw'?[]:['call:clear_yield'])]);
+      assert.deepEqual(result.traces,['[yield] T0 reason=12 (io_wait) path=finite-fixture.bin off=7 len=3']);
+    }else if(scenario==='missing'){
+      assert.deepEqual(result.events,[...initial,'call:clear_yield']);
+      assert.deepEqual(result.traces,['[yield] T0 reason=12 (io_wait) no pending record']);
+    }else{
+      assert.deepEqual(result.events,scenario==='async-inactive'?['read:get_yield_reason']:['call:get_yield_reason']);
+      assert.deepEqual(result.traces,[]);
+    }
+    assert.equal(result.error,scenario==='throw'?'FINITE_FILL_ERROR':scenario==='retired'?'OWNER_RETIRED':null);
+    assert.equal(result.cleared,['filled','fault','missing'].includes(scenario)?1:0);
+    assert.equal(result.parked,['throw','retired'].includes(scenario));
+  }
+  const p=fresh(),adapter=api.createIoAdapter(p,guard);let acquisitions=0,releases=0,saved;
+  const poison='/__pinball_original0025_io__/lib/main-io-wait.js',previous=require.cache[poison];
+  require.cache[poison]={exports:{serviceMainIoWait(){throw Error('CACHE_FALLBACK');}}};
+  try{
+    await adapter.run({async admission(_,enter){acquisitions++;
+      for(const b of p.sources.values())b.fill(0);
+      try{return await enter({slots:[],fds:[]});}finally{releases++;}},async consume(retained){
+      saved=retained;verify(await api.consumeIo(retained,'filled'),'filled');
+    }});
+  }finally{if(previous)require.cache[poison]=previous;else delete require.cache[poison];}
+  assert.equal(adapter.state(),'closed');assert.equal(acquisitions,1);assert.equal(releases,1);
+  assert(saved);checks.push('original IO body and observed helper retained across admission/cache poisoning');
+
+  function absent(pid){assert(Number.isSafeInteger(pid)&&pid>1);assert.equal(fs.existsSync('/proc/'+pid),false);
+    assert.throws(()=>process.kill(pid,0),e=>e.code==='ESRCH');return {pid,procAbsent:true,killZero:'ESRCH'};}
+  async function child(name,options={},expectedError,alter){
+    let result,error,released=0;
+    const p=fresh(),queue=api.createIoAdapter(p,guard);
+    try {result=await queue.run({async admission(_,enter){try{return await enter({slots:[],fds:[]});}finally{released++;}},
+      consume(retained){if(alter)alter(retained);return api.runIoChild(retained,{run:path.join(directory,name),guard,...options});}});}
+    catch(e){error=e;}
+    if(expectedError){assert(error);assert.match(error.message,expectedError);assert.equal(queue.state(),'failed');}
+    else {assert.ifError(error);verify(result.consumed,options.scenario||'filled');assert.equal(queue.state(),'closed');}
+    assert.equal(released,1);
+    const o=error?.observation||result?.observation;assert(o&&o.closed&&o.stdoutEOF&&o.stderrEOF);
+    if(o.receipt){assert(o.targetClose&&o.targetClose.stdoutEOF&&o.targetClose.stderrEOF);assert.equal(o.targetClose.pid,o.receipt.pid);assert.equal(o.receipt.leaked,false);}
+    observations.push({name,error:error?.message??null,observation:o,
+      absence:[...new Set([o.supervisorPid,...(o.receipt?.tracked||[])])].map(absent),consumed:result?.consumed??null});
+    checks.push(name);
+  }
+  for(const scenario of ['filled','fault','throw','retired','missing','sync-skip','async-inactive'])
+    await child('io-'+scenario,{scenario});
+  for(const defect of ['missing','corrupt'])await child('transport-'+defect,{setup(c){const end=c.stdin.end.bind(c.stdin);
+    c.stdin.end=()=>end(defect==='missing'?Buffer.alloc(0):Buffer.from('corrupt'));}},/TRANSFER_DIGEST/);
+  for(const file of api.ioFiles)await child('forged-'+path.basename(file),{},/ORIGINAL_IO_SOURCE_DRIFT/,
+    p=>{const b=Buffer.from('module.exports={}');p.sources.set(file,b);p.pins.set(file,sha(b));});
+  const controller=new AbortController();
+  await child('cancel',{signal:controller.signal,setup(c){c.stdin.end=()=>{};c.stderr.once('data',()=>controller.abort());}},/CHILD_CANCELLED/);
+  assert.equal(observations.at(-1).observation.receipt.terminationCause.source,'incoming-signal');
+  await child('setup',{setup(){throw Error('FINITE_SETUP_FAILURE');}},/FINITE_SETUP_FAILURE/);
+  const stop=new AbortController();stop.abort();
+  await assert.rejects(api.runIoChild(fresh(),{run:path.join(directory,'preabort'),guard,signal:stop.signal}),/CHILD_CANCELLED_BEFORE_SETUP/);
+  assert.equal(fs.existsSync(path.join(directory,'preabort')),false);checks.push('preabort no child');
+  for(const file of api.ioFiles){const p=fresh();p.sources.delete(file);
+    await assert.rejects(api.runIoChild(p,{run:path.join(directory,'missing-source'),guard}),/ORIGINAL_IO_SOURCE_DRIFT/);}
+  assert.equal(fs.existsSync(path.join(directory,'missing-source')),false);checks.push('missing source before spawn');
+  return {status:'pass',checks,observations,acquisitions,releases,gameBoots:0,globalSlots:0,
+    historicalHelperObservedSha256:null,fullRunnerImported:false,authorityClientExecuted:false};
+}
+module.exports={exercise,contracts,exerciseIo};
