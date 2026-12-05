@@ -189,3 +189,9 @@ records the blocker and recovery pins.
 2026-12-05: [Food-supply admission outcome](pharaoh-food-supply-20261205T0027.md).
 The sole native-supervised budget wait expired before guest admission; no new
 food, housing, save or restore evidence was produced. Historical recovery is unchanged.
+
+2026-12-05: [Current normal city checkpoint and house evolution](pharaoh-current-checkpoint-20261205T0047.md).
+One current normal Nubt opening produced a Small hut → Large hut evolution
+after one Well placement. New VFSv2 S15241 normally restored and continued to
+S15273 with byte-identical full PNG. The demo disables guest Save game; the
+unchanged Citizen.sav is not claimed as new city progress.
