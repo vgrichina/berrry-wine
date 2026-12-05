@@ -8824,11 +8824,11 @@ async function main() {
     threadManager.setWasmGlobalAll('set_api_log', 1);
   }
   for (let batch = snapLoop !== null ? snapLoop.start : 0; batch < MAX_BATCHES && !stopped; batch++) {
-    if (snapLoop !== null && await snapLoop.top(batch, {
+    const snapshotStop = snapLoop !== null && await snapLoop.top(batch, {
       inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
       BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
       prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps, control, exports: instance.exports,
-    }) === 'stop') break;
+    }) === 'stop';
     // All-instance counters share WARP's loop-top boundaries, before desktop,
     // callback or message servicing can execute any guest work for this batch.
     if (fixedWindowCounters && !handlerHistDone) {
@@ -8851,6 +8851,9 @@ async function main() {
           guestMilliseconds: guestClock.publish(), presentation: presentFramesSnapshot() }));
       });
     }
+    // VERIFY/save-exit can stop at the recorder's requested END. Close that
+    // original loop-top boundary before post-loop diagnostics touch memory.
+    if (snapshotStop) break;
     processDesktop.poll();
     processDesktop.serviceSends(threadManager);
     // drain() is a no-op until a COM runtime exists. The fast path skips the
