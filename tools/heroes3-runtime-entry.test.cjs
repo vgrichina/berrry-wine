@@ -56,6 +56,24 @@ async function run(guard) {
       await assert.rejects(api.run({entry}), /ENTRY_ALREADY_CLOSED/);
       results.push({mode, ...result, independent: absence(pid)});
     }
+    // Missing dependencies stay fatal even when original host code catches them.
+    for (const [mode, code, error] of [
+      ['caught-package', "try { require('UNPREPARED_PACKAGE_FIXTURE'); } catch {}", /UNPREPARED_PACKAGE/],
+      ['late-caught-import', "setImmediate(()=>{try { require('./missing'); } catch {}});", /UNPREPARED_HOST_IMPORT/],
+      ['caught-host-read', "try { require('fs').readFileSync(__dirname+'/unprepared.json'); } catch {}", /UNPREPARED_HOST_READ/],
+      ['probe-guest', "try { new WebAssembly.Memory({initial:1}); } catch {}", /DEPENDENCY_PROBE_GUEST_REFUSED/],
+    ]) {
+      let pid;
+      const result = await create({root: path.join(base, mode), guard, sources: sourcesFor(code)})
+        .run({entry, dependencyProbe: mode === 'probe-guest', reportImports: true,
+          onChild: child => { pid = child.pid; }});
+      const r = result.receipt;
+      assert.equal(result.status, 'failed');
+      assert(r.exit && r.stdoutEOF && r.stderrEOF && r.identityAbsent && !r.cleanupFailure);
+      assert(r.writerReceipt && r.writerReceipt.stdoutEOF && r.writerReceipt.stderrEOF);
+      assert.match(fs.readFileSync(path.join(base, mode, 'startup-logs', 'stdout.log'), 'utf8'), error);
+      results.push({mode, ...result, independent: absence(pid)});
+    }
     const before = new AbortController(); before.abort();
     const cancelled = create({root: path.join(base, 'pre-aborted'), guard, sources: sourcesFor('')});
     await assert.rejects(cancelled.run({entry, signal: before.signal}), /ENTRY_CANCELLED/);
