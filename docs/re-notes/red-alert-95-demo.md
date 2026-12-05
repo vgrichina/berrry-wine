@@ -225,3 +225,8 @@ pre-guest disk refusal. No new refinery, income, restore or strict capsule is cl
 [Serialized refinery action](ra95-refinery-action-20261205T001430.md) records
 the later single 480-second exclusive-budget lock timeout despite sufficient
 sampled disk admission. No guest, refinery, income, new save or restore ran.
+
+[Current refinery delivery and income](ra95-refinery-income-20261205T003731.md)
+resumed S5247, built a refinery, and observed loaded-truck unloading for
+**3700 → 4400 credits (+700)**. New ordinary S14357 restored normally to
+S14420 with a byte-identical full canvas and 4400 credits.
