@@ -299,6 +299,7 @@
   "lib/media-import.js#providers": "unclassified",
   "lib/media-import.js#resolved": "unclassified",
   "lib/mem-utils.js#_guestPageViews": "unclassified",
+  "lib/midi-service-write-set.js#owners": "wiring",
   "lib/morrowind-name-observer.js#frames": "unclassified",
   "lib/named-event-authority.js#events": "unclassified",
   "lib/named-event-authority.js#heapProcesses": "unclassified",

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "a06a9c90138cae0b87f18a28fb68f889884c4e75de79da7a56982b03668b2e1e",
+      "sha256": "35c1963f4b16a65af28a86a9597ee15f66d4305106353a41b8c777a3e97f6c57",
+      "reason": "Live empty-MIDI recorder declaration only. Exact _midiService function identity is registered in a Node-only WeakMap with the same closed-over _midiOut owner and live memory accessor. Query at every crossing asserts no devices; no snapshot-state inference, permanent purity, extra guest call, callback pump, retained guest pointer, timer or async producer is added. Unknown/decorated/delegated functions retain scans. Open or restored devices retain FULL synchronization throughout nested instance exports/imports, mapped header completion and notification effects. Service body and all completion/callback lifetime fences are unchanged. Strict baseline/candidate small authored fixture checks every byte and all14 globals in Node/V8/SpiderMonkey, serial/four scanners, partition-boundary writes, event callback nesting, open/queue/restart/complete/close and actual audio snapshot empty/open restore. Existing lifecycle/function/window Worker and RPC MIDI suites pass. General callback ownership remains pending. Run heroes3-live-empty-midi-scan-elision-20261205T224753. Publication projection contains only the declaration registration and new contract module."
+    }
+  ]
+}

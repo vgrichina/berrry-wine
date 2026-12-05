@@ -60,6 +60,7 @@ const fs = require('fs');
 const WasmSigs = require('./wasm-sigs.js');
 const L = require('./log-format.js');
 const firstDifference = require('./first-difference.js');
+const { isEmptyService } = require('../../lib/midi-service-write-set.js');
 
 const CHUNK = 65536;
 const MEM_CHUNK = 16 << 20; // bytes of host writes per MEM event
@@ -272,7 +273,7 @@ function create(opts) {
   const shadowBuf = new SharedArrayBuffer(mem.length);
   const shadow = Buffer.from(shadowBuf);
   const stats = { diffs: 0, absorbs: 0, memRuns: 0, memBytes: 0, scanMs: 0,
-    icalls: 0, xcalls: 0, probes: 0, writersSeen: new Map(), writtenChunks: new Map(), importCounts: new Map(), exportCounts: new Map() };
+    icalls: 0, xcalls: 0, probes: 0, emptyMidiCalls: 0, writersSeen: new Map(), writtenChunks: new Map(), importCounts: new Map(), exportCounts: new Map() };
 
   // Which 64 KB chunks differ. With opts.scanThreads > 0 the search runs on
   // that many worker threads (a 512 MB compare is ~70-100 ms on one core,
@@ -445,6 +446,7 @@ function create(opts) {
         (syncImports === 'impure' && !isPure);
       // Calibration cannot bound future file buffers or byte-count outputs.
       const fullRead = FILE_READ_WRITERS.includes(imp.name);
+      const fullMidi = imp.name === 'midi_stream_service';
       // opts.scanWriters: only these other writer imports use the scan ranges
       const ranged0 = !fullRead && (!opts.scanWriters || !opts.scanWriters.length || opts.scanWriters.includes(imp.name));
       host[imp.name] = function (...args) {
@@ -460,8 +462,13 @@ function create(opts) {
         stats.importCounts.set(imp.name, nth);
         // a pure import's probe: its first calls, then every power of two
         const probing = isPure && probe && !promoted.has(imp.name) && (nth <= PROBE_FIRST || (nth & (nth - 1)) === 0);
-        const writes = always || probing || promoted.has(imp.name);
-        const ranged = ranged0 && !probing;
+        // A live declaration applies only to the exact owning service, never
+        // an import name, saved snapshot, decorator or forwarding thread host.
+        const emptyMidi = isEmptyService(fn, imp.name, memory);
+        const inheritedMidi = !!(probeCtx && probeCtx.fullMidi);
+        const writes = !emptyMidi && (always || probing || promoted.has(imp.name) || inheritedMidi);
+        const ranged = ranged0 && !probing && !fullMidi && !inheritedMidi;
+        if (emptyMidi && always) stats.emptyMidiCalls++;
         if (probing) stats.probes++;
         if (writes) scan(false, ranged);
         tag(L.T_ICALL); w(id); w(inst);
@@ -469,7 +476,8 @@ function create(opts) {
         let r;
         inHost = true;
         const outerProbe = probeCtx;
-        const ctx = probing || (fullRead && writes) ? { wrote: false } : null;
+        const ctx = probing || ((fullRead || fullMidi || inheritedMidi) && writes)
+          ? { wrote: false, fullMidi: (fullMidi || inheritedMidi) && writes } : null;
         probeCtx = ctx;
         const nativeStage = progress && progress.begin('native-call');
         try { r = fn.apply(this, args); } catch (e) { if (progress) progress.end(nativeStage, 'throw'); inHost = false; probeCtx = outerProbe; if (writes) scan(true, ranged); if (live()) tag(L.T_ITHROW); throw e; }
@@ -516,7 +524,10 @@ function create(opts) {
         // including throw paths, without changing any crossing in the log.
         const range = !probed && syncExports === 'ranges' ? exportChunks : null;
         if (sc && scan(true, range) && probed) probed.wrote = true;
-        probeCtx = null;
+        // A MIDI completion can notify a callback which enters another VM,
+        // whose imports/exports may themselves write. Keep that whole nested
+        // tree fully synchronized, including light exports and ranged imports.
+        probeCtx = probed && probed.fullMidi ? probed : null;
         tag(L.T_XCALL); w(id); w(inst);
         const conv = ex.params.map((t, i) => coerce(t, args[i]));
         for (let i = 0; i < ex.params.length; i++) val(ex.params[i], conv[i]);
@@ -728,6 +739,7 @@ function create(opts) {
     // on; calls before it were not, so re-record with the import named in
     // --replay-writers (and take it out of PURE_IMPORTS)
     probes: stats.probes, promotedWriters: Object.fromEntries(promoted),
+    emptyMidiCalls: stats.emptyMidiCalls,
     pure: syncImports === 'impure' ? [...pure] : null,
     // 64 KB chunk -> MEM runs logged there: '--replay-scan-ranges=' input
     writtenChunks: Object.fromEntries([...stats.writtenChunks].sort((a, b) => a[0] - b[0]).map(([c, n]) => [`0x${(c * CHUNK).toString(16)}`, n])),
