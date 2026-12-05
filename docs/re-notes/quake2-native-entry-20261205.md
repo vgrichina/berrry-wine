@@ -273,7 +273,9 @@ experimental onward adapter was not reached by a game and is unqualified.
 The sole native-supervised launch had a 600-second runtime deadline and
 610-second cleanup deadline, with an independent 620-second child watchdog
 installed at spawn. Its nonblocking weighted slot command for slots 1 and 2
-exited 1 before the Node guest started. There was no guest boot, snapshot
+exited 1 without guest stdout or stderr. Slot admission failure is the likely
+cause; the exact execution phase was not independently recorded. No guest
+startup was observed. There was no observed guest boot, snapshot
 restore, control command, capture, personal scene review or visible onward
 consequence. No second launch follows this closed attempt. The actual native
 target closed with both EOFs, ESRCH and /proc absence; supervision reported
