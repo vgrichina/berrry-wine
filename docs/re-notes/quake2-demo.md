@@ -1993,3 +1993,7 @@ cheat, forced call, guest patch or historical result transfer was used.
 This task publishes the precise recovery blocker rather than replaying a long
 already covered route. No worker, slot, runtime, or remote box was created;
 box ID/state/expiry/stop receipt are all null.
+
+2026-12-05 ordinary-action follow-up: [bounded admission result](quake2-objective-action-20261205T001430.md).
+The single 120-second exclusive-budget wait expired before any guest or slot;
+no new gameplay, save, restore or performance measurement is claimed.
