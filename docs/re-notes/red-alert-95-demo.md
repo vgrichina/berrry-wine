@@ -235,3 +235,8 @@ S14420 with a byte-identical full canvas and 4400 credits.
 resumed that S14357 checkpoint, completed a Barracks and one Rifle Infantry
 through original controls, and saved normal S17139. Separate normal restore
 to S17202 reproduced the full canvas byte-for-byte, with 4000 credits.
+
+[Rifle Infantry southwest scouting](ra95-progress-20261205T0123.md) sends
+that already produced infantry to the unexplored cliff, revealing a red
+vehicle and nearby objects. New normal S18671 restores five batches with
+a byte-identical full canvas. The demo Options menu has no Save entry.
