@@ -440,3 +440,12 @@ Prior dark torch/ammo8 remains historical; closed capture scopes untouched.
 the single 120-second exclusive-lock wait expired while Commandos held it.
 No new guest, restore, action or save; S6154 remains the historical checkpoint.
 The revised 6.5 GB admission serializes corpus allocation; no WARP was started.
+
+## Opposite-platform exploration and second torch, 2026-12-05 00:37:31 scope
+
+[Opposite platform and second torch](thief2-exploration-20261205T003731.md):
+ordinary S6154 continuation crossed the recessed opening with Up+Space, reached
+the opposite platform and extinguished its second wall torch with one water
+arrow (ammo 8→7). Authentic F11 save and new S8261 are retained; the linked
+note records normal restore verification and resource closeout. No mission
+objective completion, loot, door opening, WARP or CPU result is claimed.
