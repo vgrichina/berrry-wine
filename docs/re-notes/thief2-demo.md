@@ -425,3 +425,11 @@ torch; authentic guest quicksave and current S6154 retained, with successful
 three-instance/19-part restore admission. The disk reserve stopped calibration;
 its truncated WARP is excluded, and no strict ~10-second capsule or replay hash
 is claimed. Frozen collector entries are unchanged.
+
+## Exploration admission, 2026-12-05
+
+[Exploration storage blocker](thief2-exploration-20261205.md): current S6154
+container/module/save/media checked offline, decoded memory exactly 512 MiB.
+No new gameplay/restore/capsule: 6.06–6.08 GB available cannot preserve the
+explicit 6 GB floor plus corpus/peer/own reserve (ordinary admission 7.85 GB).
+Prior dark torch/ammo8 remains historical; closed capture scopes untouched.
