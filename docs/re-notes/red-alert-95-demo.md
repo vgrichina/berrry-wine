@@ -254,3 +254,8 @@ implements private socket roots plus authenticated authority/client Workers,
 proves the original CLI's preallocation fence, and resumes S30789 through a
 persistent actual controller for an ordinary attack on a visible enemy structure.
 Historical helper identity remains UNKNOWN; CPU remains unmeasured.
+
+[Bounded canonical mission recording](ra95-canonical-mission-replay-20261205.md)
+records a fresh useful vehicle order, settled S32290 checkpoint, exact restore,
+and authenticated original-recorder scanner Worker support. The run's final
+result states whether a complete guest-clock window qualifies; CPU stays null.

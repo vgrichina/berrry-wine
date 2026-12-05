@@ -304,24 +304,36 @@ function desktopScope(records, root, directory, loader, startupFS, pins, fence, 
   const program = "'use strict';const wt=require('node:worker_threads'),crypto=require('node:crypto');\n" +
     "const data=wt.workerData;if(crypto.createHash('sha256').update(data.text).digest('hex')!==" + JSON.stringify(digest) +
     ")throw Error('desktop transfer mismatch');const records=JSON.parse(data.text);\n" +
-    "if(!['desktop-authority','desktop-client'].includes(data.roleData?.role))throw Error('desktop worker role');\n" +
+    "if(!['desktop-authority','desktop-client','replay-scanner'].includes(data.role))throw Error('desktop worker role');\n" +
     "const view=(" + startupFS.toString() + ")(records,data.pins,null,()=>{});\n" +
-    "const builtins={'node:worker_threads':{...wt,workerData:data.roleData,Worker:class{constructor(){throw Error('nested desktop worker refused')}}},fs:view,'node:fs':view};\n" +
+    "const threads={...wt,workerData:data.roleData,Worker:class{constructor(){throw Error('nested desktop worker refused')}}};const builtins={'node:worker_threads':threads,'worker_threads':threads,fs:view,'node:fs':view};\n" +
     "(" + loader.toString() + ")(records,data.root,data.entry,builtins).load(data.entry);";
   class DesktopWorker extends wt.Worker {
     constructor(filename, options) {
-      if (filename !== path.join(root, 'lib/process-desktop.js') ||
+      const scan = filename === path.join(root, 'tools/wasm-replay/scan-worker.js');
+      const d = options?.workerData;
+      if (scan) {
+        if (preallocation || Object.keys(options).some(k => k !== 'workerData') ||
+            !d || Object.keys(d).sort().join(',') !== 'chunk,ctlBuf,hi,lo,memBuf,shadowBuf' ||
+            ![d.memBuf,d.shadowBuf,d.ctlBuf].every(b => b instanceof SharedArrayBuffer) ||
+            d.memBuf.byteLength !== d.shadowBuf.byteLength || d.chunk !== 65536 ||
+            !Number.isInteger(d.lo) || !Number.isInteger(d.hi) || d.lo < 0 || d.hi <= d.lo ||
+            d.hi * d.chunk > d.memBuf.byteLength ||
+            d.ctlBuf.byteLength !== 16 + d.memBuf.byteLength / d.chunk * 4 ||
+            workers.filter(w => w.scan).length >= 4)
+          throw Error('unprepared replay scanner Worker');
+      } else if (filename !== path.join(root, 'lib/process-desktop.js') ||
           !['desktop-authority','desktop-client'].includes(options?.workerData?.role) ||
           Object.keys(options).some(k => k !== 'workerData') || !inside(options.workerData.endpoint?.path) ||
           typeof options.workerData.endpoint?.token !== 'string' || options.workerData.observeDirectory)
         throw Error('unprepared desktop Worker');
       const data = options.workerData;
       if (data.role === 'desktop-authority' && !(data.buffer instanceof SharedArrayBuffer)) throw Error('desktop ready buffer');
-      super(program, {eval:true, execArgv:[], workerData:{text, roleData:data, pins, root, entry:filename}});
-      const row = {role:data.role, threadId:this.threadId, requests:0, shared:true, ready:data.buffer};
+      super(program, {eval:true, execArgv:[], workerData:{text, role:scan?'replay-scanner':data.role, roleData:data, pins, root, entry:filename}});
+      const row = {role:scan?'replay-scanner':data.role, threadId:this.threadId, requests:0, shared:true, ready:data.buffer};
       boundaries.push(row);
       this.on('error', () => {}); // Original owner still receives the error.
-      workers.push({worker:this, exited:new Promise(resolve => this.once('exit', code => {row.exit=code; resolve();}))});
+      workers.push({worker:this, scan, exited:new Promise(resolve => this.once('exit', code => {row.exit=code; resolve();}))});
       this.desktopBoundary = row;
     }
     postMessage(message, ...rest) {

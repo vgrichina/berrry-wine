@@ -485,6 +485,23 @@ async function main() {
     });
   }
 
+  await check('authenticated replay scanner shared buffers, refusal and actual close', async () => {
+    const apiModule=require('./ra95-runtime-entry.cjs');
+    const dir=fs.mkdtempSync(path.join(root,'scanner-'));
+    const file=path.join(dir,'tools/wasm-replay/scan-worker.js');
+    const source="const {workerData:d}=require('worker_threads');if(Buffer.from(d.memBuf)[0]!==23)throw Error('wrong memory');Atomics.store(new Int32Array(d.ctlBuf),1,17);require('node:worker_threads').parentPort.postMessage('prepared');";
+    const records=[{file,base64:Buffer.from(source).toString('base64'),sha256:sha(source)}];
+    const api=apiModule.desktopScope(records,dir,dir,apiModule.sourceLoader,apiModule.startupFilesystem,[],null,false);
+    const data={memBuf:new SharedArrayBuffer(65536),shadowBuf:new SharedArrayBuffer(65536),ctlBuf:new SharedArrayBuffer(20),lo:0,hi:1,chunk:65536};
+    new Uint8Array(data.memBuf)[0]=23;
+    assert.throws(()=>new api.wt.Worker(file,{workerData:{...data,hi:2}}),/unprepared replay scanner/);
+    assert.throws(()=>new api.wt.Worker(file,{workerData:data,eval:true}),/unprepared replay scanner/);
+    const w=new api.wt.Worker(file,{workerData:data});
+    const timer=setTimeout(()=>w.terminate(),3000);
+    try { assert.equal(await new Promise((resolve,reject)=>{w.once('message',resolve);w.once('error',reject);w.once('exit',()=>reject(Error('scanner exited before message')));}), 'prepared');
+      assert.equal(Atomics.load(new Int32Array(data.ctlBuf),1),17);
+    } finally {clearTimeout(timer);const rows=await api.close();assert.equal(rows.length,1);assert.equal(rows[0].role,'replay-scanner');assert.equal(typeof rows[0].exit,'number');fs.rmSync(dir,{recursive:true,force:true});}
+  });
   console.log(JSON.stringify({checks, children}));
 }
 module.exports = {finiteSupervisor, patch};

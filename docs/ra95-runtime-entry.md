@@ -296,3 +296,19 @@ No guest allocation or slot is used by this diagnostic. The focused suite has
 69 checks on Node 20 and 24, including shared-buffer replies for both roles,
 foreign entry/role/endpoint/options/prefix refusal, Worker-side source mismatch,
 and exact self-identity versus foreign-PID reads. The locked full build passes.
+
+## Authenticated replay scanner Workers
+
+The original WARP recorder's `tools/wasm-replay/scan-worker.js` now runs from
+its prepared source records through the same authenticated Worker transfer.
+Both builtin spellings of `worker_threads` receive the transferred worker data.
+Only this exact scanner path and its six shared-buffer/range fields are
+accepted, with matching memory/shadow sizes, 64 KiB chunks, bounded control
+storage and at most four scanner Workers. Preallocation diagnostics refuse
+scanner starts. Original desktop Worker checks remain in force. Teardown
+observes scanner exits alongside desktop exits; nested Workers still refuse.
+
+The focused fixture checks a real scanner's shared-memory result, transferred
+source execution, invalid range/options refusal and actual Worker closure.
+Fresh original mission evidence and the bounded recording outcome live in
+`scratch/runs/ra95-canonical-mission-replay-20261205T185852/`.
