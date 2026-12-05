@@ -1,4 +1,14 @@
 'use strict';
+const GLOBALS_SIDECAR_BYTES = 16 * 1024 * 1024;
+// Two complete JSONL endpoints, with room for four-word values and metadata.
+// Refuse a plan before spawning; runtime writes still enforce the byte cap.
+function globalsSidecar(path, {instances, globalsPerInstance}) {
+  if (!Number.isSafeInteger(instances) || instances < 1 ||
+      !Number.isSafeInteger(globalsPerInstance) || globalsPerInstance < 1 ||
+      2 * (4096 + instances * (128 + globalsPerInstance * 128)) > GLOBALS_SIDECAR_BYTES)
+    throw Error('GLOBALS_DIMENSION_CAP');
+  return {path, maxBytes:GLOBALS_SIDECAR_BYTES};
+}
 // Finite, task-declared checkpoint/recorder outputs. Serialized into the
 // authenticated host; never grants access to other files or source bytes.
 function installArtifacts(fs, declarations, fail) {
@@ -105,4 +115,4 @@ function installArtifacts(fs, declarations, fail) {
     };
   }};
 }
-module.exports = {installArtifacts};
+module.exports = {installArtifacts, globalsSidecar, GLOBALS_SIDECAR_BYTES};

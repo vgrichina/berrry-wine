@@ -2,6 +2,7 @@
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
 const assert = require('node:assert/strict');
 const {installArtifacts} = require('../tools/heroes3-runtime-artifacts.cjs');
+const {globalsSidecar} = require('../tools/heroes3-runtime-artifacts.cjs');
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'h3-artifacts-'));
 try {
   const E = require('../tools/heroes3-runtime-entry.cjs');
@@ -15,6 +16,25 @@ try {
   assert.throws(() => E.resolveGame(sources,game,args), /DECLARED_SNAPSHOT_OUTPUT_REQUIRED/);
   assert.throws(() => E.resolveGame(sources,game,args,{snapshotOutputs:[root+'/foreign.wasnap']}), /DECLARED_SNAPSHOT_OUTPUT_REQUIRED/);
   E.resolveGame(sources,game,args,{snapshotOutputs:[root+'/checkpoint.wasnap']});
+  assert.throws(() => E.resolveGame(sources,game,[...args,'--snapshot-save=8:'+root+'/second.wasnap'],
+    {snapshotOutputs:[root+'/checkpoint.wasnap',root+'/second.wasnap']}), /GAME_ARGUMENT snapshot-save/);
+  const multi = args.slice(0,-1).concat('--snapshot-save=7:'+root+'/checkpoint.wasnap,8:'+root+'/second.wasnap');
+  E.resolveGame(sources,game,multi,{snapshotOutputs:[root+'/checkpoint.wasnap',root+'/second.wasnap']});
+  assert.deepEqual(require('../lib/snapshot/session.js').parseSaves(multi.at(-1).slice(16))
+    .map(s=>({batch:s.batch,path:s.path})),[{batch:7,path:root+'/checkpoint.wasnap'},
+      {batch:8,path:root+'/second.wasnap'}]);
+  const negatives = [root+'/D:',path.resolve(__dirname,'binaries/help/D:')];
+  assert.deepEqual(E.resolveGame(sources,{...game,absentFiles:negatives},args,
+    {snapshotOutputs:[root+'/checkpoint.wasnap']}).absentFiles, negatives);
+  assert.throws(() => E.resolveGame(sources,{...game,absentFiles:[root+'/unknown']},args,
+    {snapshotOutputs:[root+'/checkpoint.wasnap']}), /ABSENT_FILE_PATH/);
+  fs.writeFileSync(negatives[0],'present');
+  assert.throws(() => E.resolveGame(sources,{...game,absentFiles:negatives},args,
+    {snapshotOutputs:[root+'/checkpoint.wasnap']}), /ABSENT_FILE_PRESENT/);
+  fs.unlinkSync(negatives[0]);
+  assert.equal(globalsSidecar(root+'/globals.jsonl',{instances:12,globalsPerInstance:4411}).maxBytes,16777216);
+  assert.throws(() => globalsSidecar('x',{instances:24,globalsPerInstance:4411}), /DIMENSION_CAP/);
+  assert.throws(() => globalsSidecar('x',{instances:Infinity,globalsPerInstance:4411}), /DIMENSION_CAP/);
   const view = fs; // Exercise Node's dynamic fs calls, as in the actual host.
   const snap = root + '/checkpoint.wasnap', warp = root + '/play.warp', globals = warp + '.globals.jsonl';
   const narrow = root+'/narrow.jsonl', sufficient = root+'/sufficient.jsonl';

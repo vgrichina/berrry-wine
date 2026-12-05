@@ -87,8 +87,13 @@ function resolveGame(sources, game, args, {snapshotOutputs = []} = {}) {
       one('wasm') !== path.resolve(identities.module.path) || !args.includes('--no-build') ||
       args.some(a => /^--(?:threads(?:-serial)?|zip|child-memory|snapshot-save-exit)(?:=|$)/.test(a)))
     throw Error('ORIGINAL_GAME_SELECTION_REQUIRED');
-  for (const arg of values('snapshot-save')) {
-    const m = arg.match(/^--snapshot-save=(\d+):(.+)$/);
+  // The original CLI reads one argument and parses comma-separated requests.
+  // Repeated flags silently discard all but the first in that CLI: refuse
+  // them here, before a game can consume either authorized runtime scope.
+  const saves = values('snapshot-save');
+  if (saves.length > 1) throw Error('GAME_ARGUMENT snapshot-save');
+  for (const spec of (one('snapshot-save') || '').split(',').filter(Boolean)) {
+    const m = spec.match(/^(\d+):(.+)$/);
     if (!m || !Number.isSafeInteger(Number(m[1])) || !snapshotOutputs.includes(m[2]))
       throw Error('ORIGINAL_GAME_SELECTION_REQUIRED DECLARED_SNAPSHOT_OUTPUT_REQUIRED');
   }
@@ -150,6 +155,20 @@ function resolveGame(sources, game, args, {snapshotOutputs = []} = {}) {
   }
   const files = [...sources.keys(), ...media.map(p => p.path), ...inputs.map(p => p.path),
     ...dllFiles.map(p => p.path), ...directories.map(d => d.path)];
+  // ExtractIconEx asks the original CLI readFile resolver for the optional
+  // D: drive icon. POSIX join treats that guest drive name as a basename.
+  // Admit only the two exact original candidates, verified absent on disk.
+  const absentFiles = game.absentFiles || [];
+  const driveIconCandidates = [path.join(path.dirname(path.resolve(__dirname, '..', manifest.exe)), 'D:'),
+    path.resolve(__dirname, '../test/binaries/help/D:')];
+  if (!Array.isArray(absentFiles) || new Set(absentFiles).size !== absentFiles.length ||
+      absentFiles.some(file => !driveIconCandidates.includes(file) || files.includes(file)))
+    throw Error('ABSENT_FILE_PATH');
+  for (const file of absentFiles) {
+    try { fs.lstatSync(file); }
+    catch (e) { if (e.code === 'ENOENT') continue; throw e; }
+    throw Error('ABSENT_FILE_PRESENT ' + file);
+  }
   for (const dir of absentDirectories) {
     if (typeof dir !== 'string' || !path.isAbsolute(dir) || path.resolve(dir) !== dir ||
         files.some(file => file === dir || file.startsWith(dir + path.sep)))
@@ -159,7 +178,7 @@ function resolveGame(sources, game, args, {snapshotOutputs = []} = {}) {
     throw Error('ABSENT_DIRECTORY_PRESENT ' + dir);
   }
   return {manifest, manifestSha256: game.manifestSha256, media, inputs,
-    absentDirectories, directories, dllFiles, snapshot: snapshot ? 'identity-checked-not-restored' : 'inactive'};
+    absentDirectories, absentFiles, directories, dllFiles, snapshot: snapshot ? 'identity-checked-not-restored' : 'inactive'};
 }
 // Recover every host row, not just selected imports, before a runtime exists.
 // Recipes and patches must themselves carry caller-selected expected hashes.
@@ -227,6 +246,11 @@ function authenticatedHost(bundle) {
     catch (e) { if (e.code === 'ENOENT') continue; throw e; }
     throw Error('CHILD_ABSENT_DIRECTORY_PRESENT ' + dir);
   }
+  for (const file of bundle.game?.absentFiles || []) {
+    try { fs.lstatSync(file); }
+    catch (e) { if (e.code === 'ENOENT') continue; throw e; }
+    throw Error('CHILD_ABSENT_FILE_PRESENT ' + file);
+  }
   for (const row of bundle.game?.directories || []) {
     // Recheck after spawn, before any original host or guest code executes.
     const verify = new vm.Script('(' + bundle.verifyDirectory + ')');
@@ -286,6 +310,13 @@ function authenticatedHost(bundle) {
       reads.push(key); return b;
     } finally { closeSync(fd); }
   }
+  function absentFile(key) {
+    if (!bundle.game?.absentFiles?.includes(key)) return;
+    reads.push({path:key, result:'ENOENT', caller:new Error().stack});
+    const error = new Error('ENOENT: prepared optional drive icon ' + key);
+    Object.assign(error, {code:'ENOENT', errno:-2, syscall:'open', path:key});
+    throw error;
+  }
   const handles = new Map(); let nextHandle = -10000;
   const outputHandles = new Set(), outputUsed = new Set();
   const outputs = new Map((bundle.runtime?.outputs || []).map(p => [p.path, p.maxBytes]));
@@ -341,6 +372,7 @@ function authenticatedHost(bundle) {
       }
       if (flags !== 'r' && flags !== fs.constants.O_RDONLY &&
           flags !== (fs.constants.O_RDONLY | fs.constants.O_NONBLOCK)) return fail('UNPREPARED_FILE_WRITE');
+      absentFile(key);
       const bytes = sources.has(key) ? Buffer.from(sources.get(key)) : diskBytes(key);
       const fd = nextHandle--; handles.set(fd, {bytes, offset: 0}); return fd;
     };
@@ -374,6 +406,7 @@ function authenticatedHost(bundle) {
   }
   fs.readFileSync = function(file, options) {
     const key = typeof file === 'string' ? path.resolve(file) : null;
+    absentFile(key);
     if (!sources.has(key)) {
       if (bundle.dependencyProbe && !bundle.inputs.some(pin => path.resolve(pin.path) === key))
         return fail('DEPENDENCY_PROBE_UNPINNED_READ ' + key);
