@@ -72,3 +72,20 @@ JavaScript transcription of that original path reproduces the installed
 DIABDEMO and STORM byte for byte entirely in memory. The generic MPQ reader
 requires no change. ZIP-method-6 `DIABLO.TXT` remains unresolved; no four-file
 readiness or current startup claim follows. Payload/source records are unchanged.
+
+## ZIP implode text and complete recovery recipe, 2026-12-05
+
+[Four-file static recovery](diablo-zip-implode-four-file-recovery-20261205.md)
+resolves the remaining text identity: UnZip 6.00 and 7-Zip 23.01 independently
+expand the authentic 603-byte ZIP method 6 stream to the same 848 bytes,
+CRC32 `0b036a3c`, SHA-256
+`f6a326015986968e0c49d8da996a503fc3be70c54ff3efa4253da98dde827487`,
+with full installed byte equality. Together with the resolved original-loader
+sector rule, all four installed files are exactly derivable from the pinned
+archive. The [maintained record](diablo-prerelease-recovery-20261205.json)
+and linked recipes preserve that derivation without running the extractor.
+The local source preparation text now distinguishes this static recipe from
+its earlier instruction to run the original loader. The historical method
+that created these installed files is still unknown; no current startup,
+gameplay or readiness result is claimed. Installed payloads, generic MPQ
+semantics, fixture registration and foreign work remain unchanged.

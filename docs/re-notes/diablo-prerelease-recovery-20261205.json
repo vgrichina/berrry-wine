@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "purpose": "Static original Windows 98 emulator game-fixture recovery",
+  "sourcePage": "https://archive.org/details/Diablo_1020",
+  "package": {
+    "url": "https://archive.org/download/Diablo_1020/diablopr.zip",
+    "bytes": 58587427,
+    "sha1": "3116e614824b7bca73e24f41e09b61c7c012ac04",
+    "sha256": "475b72261f3809ed1e9706a0ff0e5292a13888922e03569ec04de443d6624456"
+  },
+  "files": [
+    {
+      "name": "DIABLO.EXE",
+      "bytes": 58586610,
+      "sha256": "656a2d4be482d57300f09eaa95db1c8e820590140181e98eae71299950c239a2",
+      "derivation": "stored ZIP member; full archive receipt fetch.json"
+    },
+    {
+      "name": "DIABLO.TXT",
+      "bytes": 848,
+      "sha256": "f6a326015986968e0c49d8da996a503fc3be70c54ff3efa4253da98dde827487",
+      "crc32": "0b036a3c",
+      "derivation": "ZIP method6; two independent supported decoders"
+    },
+    {
+      "name": "DIABDEMO.EXE",
+      "bytes": 835584,
+      "sha256": "a3fa860165b4fe1add7b89f46173328e33b251087e7b240268f62c13fab0c872",
+      "derivation": "resolved original-loader stored-sector arithmetic"
+    },
+    {
+      "name": "STORM.DLL",
+      "bytes": 157696,
+      "sha256": "19b6fd07a3ce20e0ff7aa8ef1f37f3f8e3589bae74f25412277fc6f30f3d0f7e",
+      "derivation": "resolved original-loader stored-sector arithmetic"
+    }
+  ],
+  "textCompression": {
+    "method": 6,
+    "flags": 0,
+    "compressedBytes": 603,
+    "compressedSha256": "6aed283bbd4b664340152dfe4094fa49f0a13c87af6f04d0147c9725aa251eb9",
+    "expandedBytes": 848,
+    "crc32": "0b036a3c",
+    "supportedDecoders": [
+      "Info-ZIP UnZip 6.00",
+      "7-Zip 23.01"
+    ],
+    "fullByteEquality": true
+  },
+  "originalStoredMPQ": {
+    "base": 18432,
+    "sectorSize": 4096,
+    "flags": "0x80010000",
+    "fileKey": "uppercase bare filename Storm hash bank 3",
+    "sectorKey": "fileKey + zero-based sector index modulo 2^32",
+    "readBytes": "min(4096, fileSize - sectorStart)",
+    "decryptBytes": "readBytes except last sector: min(readBytes, fileSize & 4095)",
+    "dwordCount": "floor(decryptBytes / 4)",
+    "remainingBytes": "unchanged original stored bytes",
+    "genericMPQSemanticsChanged": false,
+    "resolvedBy": "docs/re-notes/diablo-original-extractor-final-sector-20261205.md"
+  },
+  "recipe": "docs/re-notes/diablo-zip-implode-four-file-recovery-20261205.md",
+  "evidence": "scratch/runs/diablo-zip-implode-text-recovery-20261205T232711/",
+  "scope": {
+    "fourFileStaticDerivationVerified": true,
+    "historicalInstallationMethod": "unknown; older source record instructed running DIABLO.EXE once",
+    "guestExecuted": false,
+    "currentStartupClaim": false,
+    "gameplayClaim": false,
+    "registrationChanged": false
+  }
+}
