@@ -73,7 +73,7 @@ test('raw endpoint selector binds recording paths and rejects calibration-only o
   const raw=boundaries.map(x=>JSON.stringify(x)).join('\n')+'\n';
   const save=name=>{const file=path.join(dir,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,raw);return {path:name,sha256:hash(file)};};
   const loaded={directory:dir,recipe:{replay:{path:'route/window.warp'},work:{startBatch:10,endBatch:20}},artifacts:{wasm:module,evidence}};
-  const run=logs=>{fs.writeFileSync(evidence,JSON.stringify({logs,replayWindow:{counts:{insts:1}}}));return b.globalProof(loaded);};
+  const run=(logs,producer)=>{fs.writeFileSync(evidence,JSON.stringify({logs,producer,replayWindow:{counts:{insts:1}}}));return b.globalProof(loaded);};
   const canonical=save('route/window.warp.globals.jsonl'),calibration=save('route/calibration/window.warp.globals.jsonl');
   const expected=run([canonical]);a.deepEqual(run([calibration,canonical]),expected);
   a.throws(()=>run([calibration]),/unique pinned/);
@@ -84,6 +84,13 @@ test('raw endpoint selector binds recording paths and rejects calibration-only o
   a.throws(()=>run([save('route/foreign.warp.globals.jsonl')]),/unique pinned/);
   loaded.recipe.replay.path='representative.warp';
   const relocated=save('capture-logs/representative.warp.globals.jsonl');a.deepEqual(run([relocated]),expected);
+  const proofFile=save('proof/representative.warp.globals.jsonl');
+  a.deepEqual(run([proofFile],{globals:proofFile}),expected);
+  a.throws(()=>run([proofFile]),/unique pinned/);
+  a.throws(()=>run([proofFile],{globals:{...proofFile,sha256:'0'.repeat(64)}}),/unique pinned/);
+  a.throws(()=>run([relocated,proofFile],{globals:proofFile}),/unique pinned/);
+  const foreign=save('proof/foreign.warp.globals.jsonl');
+  a.throws(()=>run([foreign],{globals:foreign}),/unique pinned/);
   a.throws(()=>run([save('capture-logs/window.warp.globals.jsonl')]),/unique pinned/);
   const bad={...relocated,sha256:'0'.repeat(64)};a.throws(()=>run([bad]),/identity/);
   const changed=structuredClone(boundaries);changed[1].rows[0].globals[1].name='foreign';
