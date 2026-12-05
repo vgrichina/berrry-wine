@@ -141,8 +141,10 @@ surface-only fixture. The original runs only after those gates pass.
 
 The sole original uses two global weighted slots, admission180s, native600s,
 signal auditing and sampled /home free space above1.5GB. It reaches actual
-ExitProcess(0) at batch15686 and closes native0/both EOFs. Its final request
-from ACK15685 has no ACK and remains UNKNOWN. There is no resend, stale quit
+ExitProcess(0) at batch15686; the guest CLI child exits0 with both EOFs. The
+controller and its native supervisor report exit1 because the pending final
+request closes without an ACK, not because of a signal, deadline or leak. That
+request from ACK15685 remains UNKNOWN. There is no resend, stale quit
 or second original. The observer closes complete with370 records/two instances.
 Final receipts and `closure-audit.json` record process/watchers absent and owned
 slot closure. No remote box was created: box ID/state/expiry/create/delete/stop
