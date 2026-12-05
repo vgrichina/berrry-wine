@@ -14,8 +14,23 @@ const filename = require.resolve('../tools/wasm-replay/record');
 const source = fs.readFileSync(filename, 'utf8');
 const dir = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'warp-scan-fixture-'));
 fs.mkdirSync(dir, { recursive: true });
+// Ordinary invocation must exercise the coverage regression too. Separate
+// sequential processes release each 512 MiB memory before the next case.
+if (!process.argv[3]) {
+  const { execFileSync } = require('node:child_process');
+  for (const name of ['current', 'coverage-missing', 'coverage-complete']) {
+    execFileSync(process.execPath, [__filename, path.join(dir, name), name],
+      { stdio: 'inherit', timeout: 120000 });
+  }
+  process.exit(0);
+}
 const variant = process.argv[3] || 'current';
 const growth = process.argv[4] === 'growth';
+const coverage = variant.startsWith('coverage-');
+const coverageComplete = variant.startsWith('coverage-complete');
+const baseline = variant === 'baseline' || variant.endsWith('-baseline');
+assert(!coverage || ['coverage-missing', 'coverage-complete',
+  'coverage-missing-baseline', 'coverage-complete-baseline'].includes(variant));
 const firstDifference = require('../tools/wasm-replay/first-difference');
 let seed = 0x12345678;
 function random() { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed >>> 0; }
@@ -39,7 +54,7 @@ assert.equal(firstDifference(fresh, mirror, 65536, fresh.length), 65536);
 // authored equal-span discovery call when it is present.
 const original = '        if (mem[i] === shadow[i]) { i++; continue; }';
 const replacement = '        i = firstDifference(mem, shadow, i, end);\n        if (i === end) break;';
-let text = variant === 'baseline' ? source.replace(replacement, original) : source;
+let text = baseline ? source.replace(replacement, original) : source;
 let byteVisits = 0;
 text = text.replace('      while (i < end) {', '      while (i < end) { opts.visit();');
 const mod = new Module(filename, module);
@@ -70,6 +85,10 @@ bytes[0x1fffffff] = 87;
 const file = path.join(dir, 'gameplay.warp');
 const rec = mod.exports.create({ file, memory, wasmBytes: wasm, maxPages: 8193,
   from: 1, to: 2, sync: 'all', scanThreads: 0,
+  ...(coverage ? { syncExports: 'ranges',
+    exportScanRanges: [[0, 0x60000], [0x70000, 0x80000], [0x1fff0000, 0x20000000],
+      ...(coverageComplete ? [[0x60000, 0x70000]] : [])],
+    scanRanges: [[0, 0x80000], [0x1fff0000, 0x20000000]] } : {}),
   boundaryGlobals: file + '.globals.jsonl', visit() { byteVisits++; } });
 let a, b;
 const nativeModule = new WebAssembly.Module(wasm);
@@ -95,6 +114,13 @@ const host = () => ({ memory, work(v) {
 a = rec.instantiate(nativeModule, { host: host() });
 b = rec.instantiate(nativeModule, { host: host() });
 rec.mark(1, 1);
+// Host input can write a region the guest never reads. If export coverage
+// omits it, the next import's wider pre-call absorb silently loses that
+// write. A complete END cannot recover a write already equal to the shadow.
+// Keep the expected values independent of diff discovery and of guest code.
+if (coverage) {
+  new Int32Array(memory.buffer, 0x60000, 4).set([82, -3, -109, -44]);
+}
 assert.equal(a.exports.run(1), 101);
 assert.throws(() => a.exports.run(3), /authored host trap/);
 if (growth) assert.equal(a.exports.grow(), 8192);
@@ -113,4 +139,18 @@ const report = rec.report(); assert.ifError(report.error);
 assert.equal(report.icalls, 3, 'all required imports retained');
 assert.equal(report.instances, 2);
 fs.writeFileSync(path.join(dir, 'report.json'), JSON.stringify({ variant, byteVisits, report }, null, 2));
+if (coverage) {
+  const replay = require('../tools/wasm-replay/replay-core');
+  const WasmSigs = require('../tools/wasm-replay/wasm-sigs');
+  const log = fs.readFileSync(file);
+  const options = { wasm, WasmSigs, WarpLog: L,
+    log: new Uint32Array(log.buffer, log.byteOffset, log.length / 4),
+    now: () => 0, hash: 'full', set: [], loose: [], flush: false };
+  if (!coverageComplete) {
+    assert.throws(() => replay.run(options), /memory hash .* != recorded/,
+      'END cannot repair an omitted host region absorbed before an import');
+  } else {
+    assert.equal(replay.run(options).ok, true, 'complete host coverage passes FULL');
+  }
+}
 console.log(JSON.stringify({ variant, byteVisits, imports: report.icalls, exports: report.xcalls, bytes: report.logBytes }));
