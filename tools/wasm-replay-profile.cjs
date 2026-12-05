@@ -567,7 +567,11 @@ function decodeSamples(text, map, enginePid, nativeMap = []) {
     const ip = BigInt('0x' + leaf[1]), matches = nativeMap.filter(r => r.begin <= ip && ip < r.end);
     const symbol = leaf[2] === '[unknown]' && matches.length === 1 && (!matches[0].moduleSha256 || matches[0].moduleSha256 === map.moduleSha256) ? matches[0].symbol : leaf[2];
     const wasm = /wasm-function\[(\d+)\]/.exec(symbol) || /wasm-function\[?(\d+)\]?/.exec(symbol);
-    let f = wasm && map.functions[+wasm[1]];
+    // SM's stripped labels also contain "wasm-function[N]". That text alone
+    // does not bind the creation site, module or sampled native address.
+    // SM trampolines use the same embedded index, sometimes for an import.
+    // Send both label forms through the exact range/symbol binding below.
+    let f = !/^Wasm(?:Trampoline)?: /.test(symbol) && wasm ? map.functions[+wasm[1]] : null;
     const bound = matches.length === 1 && matches[0];
     if (!f && bound && bound.moduleSha256 === map.moduleSha256 && bound.tier === 'optimized' && bound.symbol === symbol && Number.isInteger(bound.functionIndex)) f = map.functions[bound.functionIndex];
     // V8's perf-injected named Wasm labels omit "wasm-function":
