@@ -289,3 +289,5 @@ Further [native queue ownership and reentrant empty-query evidence](aoe2-native-
 [Public move identity and dispatch contract audit (2026-12-05)](aoe2-public-input-contract-20261205.md) preserves the original controls; no safe completion repair or new gathering qualification is established.
 
 [Ordinary gather admission (2026-12-05)](aoe2-ordinary-gather-20261205T001430.md): the single 300-second exclusive budget-lock wait expired before guest execution; no new restore or gathering observation.
+
+[Ordinary right-order attempt and normal restore (2026-12-05)](aoe2-gather-delivery-20261205T003731.md): Period selects a villager and the tree shows its gathering tooltip, but original right DOWN/UP remain host-owned through 2701; wood stays 200. Diagnostic save restores normally to 2707; no gather/delivery or safe repair is qualified.
