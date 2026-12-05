@@ -1,5 +1,48 @@
 # Space Cadet Pinball mobile presentation
 
+## Complete startup data and original snapshot admission (2026-12-05)
+
+Evidence: `scratch/runs/pinball-complete-system-startup-play-20261205T185400/`.
+All 270 source pins and 67 original media files / 134 exact aliases are
+retained. The authenticated original mount selector prepared all 27 present
+system/font/TLB inputs together. Fresh local `stdole2.tlb` is 15,088 bytes,
+SHA-256 `db456130e4b131aff27a6a3179464a28c9452f06eb6f2081d2aea38128d31895`;
+optional `stdole32.tlb` is explicitly absent. These are fresh provenance
+observations; historical timing-helper identity remains null.
+
+An initial harmless CLI fixture refused an undeclared self-process identity
+read and closed. A fresh corrected fixture explicitly allowed self stat and
+boot ID metadata and reached the original WebAssembly.Memory allocation fence
+after startup mounts, without allocating guest memory. Both scopes retain
+close/EOF/PID evidence. Renderer, queue and timing-loader focused tests pass.
+
+The sole game session acquired slot 3, completed two nonce replies on the
+same persistent process, loaded the original PE/media and installed the actual
+stdin handler. It exited 1 during restore admission: clean
+`c:\windows\system\comctl32.dll` boot bytes differ. No successful control
+reply, restored table, inspection or launch/flipper consequence occurred.
+The closed process was not retried or contacted again.
+
+An offline audit compares **all 120 saved clean file identities** against
+prepared media/data and the authenticated original generated Win16/DirectX
+modules. It identifies two missing genuine DLL identities, each needed at both
+root and system paths: COMCTL32, 577,808 bytes, SHA-256
+`28a41e6a35c4509924a32a99841a815cf49e1d3ee6912ec26a823e45472edfa4`;
+MSVCRT, 278,581 bytes, SHA-256
+`887eb5ce93edb7192ca3e9220f07f9ca0f94db02af5862ebcbdfcb852db99fd1`.
+The former differs from the original generated 1,024-byte placeholder; the
+latter is also required by the saved baseline. Recover both exact inputs and
+all four mount aliases before any future separately authorized session.
+These hashes come from the retained save, not invented historical observations.
+
+Original module, save, media and recipe remain exact. CPU is null. No
+maintained code defect was established or changed; no build was required for
+this documentation-only publication. All owned processes and four desktop
+Workers closed, both native output EOFs arrived, sockets and slot were released.
+No workers, quiet boxes or public deployment; box ID/state/expiry/stop receipt
+are null. Historical rejected and unknown scopes remain unchanged.
+
+
 ## Authenticated CLI media aliases (2026-12-05, system-data fence remains open)
 
 Evidence: `scratch/runs/pinball-authenticated-media-visible-play-20261205T184854/`.
