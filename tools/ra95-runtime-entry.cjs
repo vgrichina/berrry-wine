@@ -246,6 +246,10 @@ function startupFilesystem(records, pins, fence, report, preallocation = false) 
     constants: fs.constants,
     readFileSync(p, options) {
       const file = absolute(p);
+      // Original ChildObservation authenticates this process, never another PID.
+      if (file === '/proc/' + process.pid + '/stat' || file === '/proc/sys/kernel/random/boot_id') {
+        access(file, 'native-identity'); return fs.readFileSync(file, options);
+      }
       if (file === fence) { input(file); access(file, 'readFileSync'); }
       else access(file, 'readFileSync');
       let bytes;
@@ -278,7 +282,68 @@ function startupFilesystem(records, pins, fence, report, preallocation = false) 
   }});
 }
 
-function childProgram(loader, authenticatePackage, startupFS, digest) {
+// Private desktop socket roots and the two authenticated transport roles are
+// one capability. No Worker filename is ever opened from the live checkout.
+function desktopScope(records, root, directory, loader, startupFS, pins, fence, preallocation) {
+  const fs = require('node:fs'), path = require('node:path'), wt = require('node:worker_threads');
+  const crypto = require('node:crypto'), os = require('node:os');
+  const roots = new Set(), workers = [], boundaries = [];
+  const inside = p => typeof p === 'string' && roots.has(path.dirname(path.resolve(p))) && path.basename(p) === 'socket';
+  const privateFS = {
+    mkdtempSync(prefix) {
+      if (prefix !== path.join(directory, 'wine-desktop-')) throw Error('unowned desktop temp prefix');
+      const p = fs.mkdtempSync(prefix); fs.chmodSync(p, 0o700); roots.add(p); return p;
+    },
+    chmodSync(p, mode) { if (!roots.has(p) || mode !== 0o700) throw Error('unowned desktop chmod'); fs.chmodSync(p, mode); },
+    rmSync(p, options) {
+      if (!roots.has(p) || options?.recursive !== true || options?.force !== true) throw Error('unowned desktop removal');
+      fs.rmSync(p, options); roots.delete(p);
+    },
+  };
+  const text = JSON.stringify(records), digest = crypto.createHash('sha256').update(text).digest('hex');
+  const program = "'use strict';const wt=require('node:worker_threads'),crypto=require('node:crypto');\n" +
+    "const data=wt.workerData;if(crypto.createHash('sha256').update(data.text).digest('hex')!==" + JSON.stringify(digest) +
+    ")throw Error('desktop transfer mismatch');const records=JSON.parse(data.text);\n" +
+    "if(!['desktop-authority','desktop-client'].includes(data.roleData?.role))throw Error('desktop worker role');\n" +
+    "const view=(" + startupFS.toString() + ")(records,data.pins,null,()=>{});\n" +
+    "const builtins={'node:worker_threads':{...wt,workerData:data.roleData,Worker:class{constructor(){throw Error('nested desktop worker refused')}}},fs:view,'node:fs':view};\n" +
+    "(" + loader.toString() + ")(records,data.root,data.entry,builtins).load(data.entry);";
+  class DesktopWorker extends wt.Worker {
+    constructor(filename, options) {
+      if (filename !== path.join(root, 'lib/process-desktop.js') ||
+          !['desktop-authority','desktop-client'].includes(options?.workerData?.role) ||
+          Object.keys(options).some(k => k !== 'workerData') || !inside(options.workerData.endpoint?.path) ||
+          typeof options.workerData.endpoint?.token !== 'string' || options.workerData.observeDirectory)
+        throw Error('unprepared desktop Worker');
+      const data = options.workerData;
+      if (data.role === 'desktop-authority' && !(data.buffer instanceof SharedArrayBuffer)) throw Error('desktop ready buffer');
+      super(program, {eval:true, execArgv:[], workerData:{text, roleData:data, pins, root, entry:filename}});
+      const row = {role:data.role, threadId:this.threadId, requests:0, shared:true, ready:data.buffer};
+      boundaries.push(row);
+      this.on('error', () => {}); // Original owner still receives the error.
+      workers.push({worker:this, exited:new Promise(resolve => this.once('exit', code => {row.exit=code; resolve();}))});
+      this.desktopBoundary = row;
+    }
+    postMessage(message, ...rest) {
+      if (message.request) {
+        this.desktopBoundary.requests++;
+        this.desktopBoundary.shared &&= message.buffer instanceof SharedArrayBuffer;
+        this.desktopBoundary.response = message.buffer;
+      }
+      return super.postMessage(message, ...rest);
+    }
+  }
+  return {fs:privateFS, os:{...os,tmpdir:()=>directory}, wt:{...wt,Worker:DesktopWorker},
+    async close() {
+      await Promise.all(workers.map(async w => { await w.worker.terminate(); await w.exited; }));
+      for (const p of roots) fs.rmSync(p, {recursive:true,force:true}); roots.clear();
+      return boundaries.map(({ready,response,...r}) => ({...r,
+        readyCompleted:ready ? Atomics.load(new Int32Array(ready,0,2),0) : null,
+        responseCompleted:response ? Atomics.load(new Int32Array(response,0,2),0) : null}));
+    }};
+}
+
+function childProgram(loader, authenticatePackage, startupFS, desktop, digest) {
   return `'use strict';const fs=require('node:fs');
 const transfer=fs.readFileSync(3);fs.closeSync(3);
 if(require('node:crypto').createHash('sha256').update(transfer).digest('hex')!==${JSON.stringify(digest)})
@@ -289,7 +354,7 @@ if(process.version!==bundle.nodeVersion)throw Error('runtime Node version');
 // serial RA route refuses them instead of silently consuming live sources.
 const cp=require('node:child_process'),wt=require('node:worker_threads');
 const refuse=()=>{throw Error('unprepared nested runtime');};
-cp.fork=refuse;wt.Worker=class{constructor(){refuse();}};
+cp.fork=refuse;
 for(const name of ['spawn','spawnSync','execFile','execFileSync']){
  const original=cp[name];cp[name]=function(command,...args){
   if(/(?:^|[/\\\\])node(?:[.-][^/\\\\]*)?$/.test(command))refuse();
@@ -325,7 +390,11 @@ sourceFS.readFileSync=function(file,options){
  const encoding=typeof options==='string'?options:options?.encoding;
  return encoding?bytes.toString(encoding):bytes;
 };
-let builtins={fs:sourceFS,'node:fs':sourceFS};
+const scope=(${desktop.toString()})([...bundle.records,...packageRecords],bundle.root,bundle.desktopRoot,
+ (${loader.toString()}),(${startupFS.toString()}),bundle.inputPins,bundle.startupFence,bundle.preallocationFence);
+let builtins={fs:sourceFS,'node:fs':sourceFS,'node:worker_threads':scope.wt,worker_threads:scope.wt,'node:os':scope.os,os:scope.os};
+for(const [name,fn] of Object.entries(scope.fs))sourceFS[name]=fn;
+process.once('beforeExit',()=>{scope.close().then(desktop=>{if(desktop.length)console.log('RA95_DESKTOP_CLOSE '+JSON.stringify(desktop));},e=>{console.error(e);process.exitCode=1;});});
 if(bundle.startupFence){
  const loaded=[];
  let startupReads;
@@ -333,7 +402,8 @@ if(bundle.startupFence){
   startupReads=reads;
   if(!bundle.preallocationFence)fs.writeSync(1,JSON.stringify({startupFence:bundle.startupFence,entry:bundle.entry,reads,loaded,packageSources:packageRecords.length})+'\\n');
  },bundle.preallocationFence);
- builtins={fs:view,'node:fs':view};
+ const privateView=new Proxy(view,{get(target,name){return Object.hasOwn(scope.fs,name)?scope.fs[name]:target[name];}});
+ builtins={...builtins,fs:privateView,'node:fs':privateView};
  function refuseExecution(){throw Error('startup execution refused');}
  for(const name of ['compile','compileStreaming','instantiate','instantiateStreaming','Memory','Module','Instance','Table'])WebAssembly[name]=refuseExecution;
  if(bundle.preallocationFence)WebAssembly.Memory=function(){
@@ -341,8 +411,15 @@ if(bundle.startupFence){
   // Reauthenticate the module and report only after the actual bootstrap.
   if(!startupReads?.some(r=>r.file===bundle.startupFence))throw Error('startup module not read before allocation');
   view.readFileSync(bundle.startupFence);
-  fs.writeSync(1,'RA95_PREALLOCATION '+JSON.stringify({startupFence:bundle.startupFence,entry:bundle.entry,boundary:'WebAssembly.Memory',reads:startupReads,loaded,packageSources:packageRecords.length})+'\\n');
-  process.exit(0);
+  const stop=Error('RA95 preallocation stop');
+  setImmediate(async()=>{
+   try {const desktop=await scope.close();
+    fs.writeSync(1,'RA95_PREALLOCATION '+JSON.stringify({startupFence:bundle.startupFence,entry:bundle.entry,boundary:'WebAssembly.Memory',reads:startupReads,loaded,packageSources:packageRecords.length,desktop})+'\\n');
+    process.exit(0);
+   }catch(e){console.error(e);process.exit(1);}
+  });
+  process.once('uncaughtException',e=>{if(e!==stop){console.error(e);process.exit(1);}});
+  throw stop;
  };
  for(const name of ['spawn','spawnSync','exec','execSync','execFile','execFileSync'])cp[name]=refuseExecution;
  builtins.__startupLoaded=loaded;
@@ -516,19 +593,23 @@ function create(options) {
             if (process.env.WINE_RUN_EXTRA_ARGS || process.env.WINE_ASSEMBLY_WASM)
               throw Error('startup inherited argument override refused');
           }
+          if (process.env.WINE_PROCESS_DESKTOP || process.env.WINE_PROCESS_DESKTOP_OBSERVE || process.env.WINE_PROCESS_DESKTOP_CLAIM)
+            throw Error('inherited desktop endpoint refused');
+          const desktopRoot = path.join('/tmp', 'ra95-' + crypto.randomUUID());
           const rawBundle = Buffer.from(JSON.stringify({root, entry, args: runtime.args,
-            nodeVersion: o.node.version, records: records(), pngjs: packageTransfer,
+            nodeVersion: o.node.version, desktopRoot, records: records(), pngjs: packageTransfer,
             packageProbe: runtime.packageProbe, startupFence, preallocationFence: runtime.preallocationFence,
             inputPins: o.inputs.map(p => ({...p, file: absolute(p.file)}))}));
           if (rawBundle.length > 64000000) throw Error('transfer decoded limit');
           const bundle = require('node:zlib').gzipSync(rawBundle);
-          guard('before-transfer', bundle.length);
+          guard('before-transfer', bundle.length + 8192);
           // One temporary authenticated transfer, not a source-tree snapshot.
           // Keep the exclusive file visible to measured-allocation guards until
           // cleanup: an unlinked open fd would hide its still-allocated blocks.
           const name = path.join(o.transferDir, 'ra-source-' + crypto.randomUUID());
           let fd;
           try {
+            fs.mkdirSync(desktopRoot, {mode:0o700});
             fd = fs.openSync(name, 'wx+', 0o600);
             let offset = 0;
             while (offset < bundle.length) offset += fs.writeSync(fd, bundle, offset, bundle.length - offset, offset);
@@ -551,7 +632,7 @@ function create(options) {
               };
               let receipt, supervisionError;
               try { receipt = await supervise(runtime.run,
-                [o.node.file, '-e', childProgram(sourceLoader, pngPackage, startupFilesystem, sha(bundle))], {
+                [o.node.file, '-e', childProgram(sourceLoader, pngPackage, startupFilesystem, desktopScope, sha(bundle))], {
                   deadline: now + allocation.runtimeSeconds, cleanup_deadline: now + allocation.runtimeSeconds + 8,
                   grace: 1, cwd: root, stdio: [runtime.controlStdin ? 'pipe' : 'ignore', 'pipe', 'pipe', fd, ...allocation.fds],
                   disk: {path: '/home', minFreeBytes: 1560000000, pollMs: 100},
@@ -588,6 +669,7 @@ function create(options) {
                 helpers: o.helpers.length, inputs: o.inputs.length, slots: allocation.slots};
             } finally { allocation.signal?.removeEventListener('abort', onAbort); }
           } finally {
+            fs.rmSync(desktopRoot, {recursive:true, force:true});
             if (fd !== undefined) {
               try { fs.closeSync(fd); } finally { fs.unlinkSync(name); }
             }
@@ -600,4 +682,4 @@ function create(options) {
     } finally { sources.clear(); helpers.clear(); packageRecords = []; packageTransfer = undefined; }
   }};
 }
-module.exports = {create, admission, parsePatch, applyPatch, sha, startupFilesystem};
+module.exports = {create, admission, parsePatch, applyPatch, sha, startupFilesystem, desktopScope, sourceLoader};

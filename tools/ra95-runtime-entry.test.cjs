@@ -383,10 +383,10 @@ async function main() {
     });
   }
 
-  for (const kind of ['success', 'unprepared read', 'write', 'memory', 'compile', 'early exit', 'late input drift', 'unpinned fence', 'missing no-build', 'override']) {
+  for (const kind of ['success', 'unprepared read', 'write', 'memory', 'compile', 'early exit', 'late input drift', 'unpinned fence', 'missing no-build', 'override', 'self identity', 'foreign identity']) {
     await check('startup fence ' + kind, async () => {
       const f = fixture();
-      const source = kind === 'unprepared read' ? "require('fs').readFileSync(__dirname+'/live-only.cjs');" :
+      const source = kind === 'self identity' ? "require('fs').readFileSync('/proc/'+process.pid+'/stat');require('fs').readFileSync('/proc/sys/kernel/random/boot_id');require('fs').readFileSync(process.argv.find(a=>a.startsWith('--wasm=')).slice(7));" : kind === 'foreign identity' ? "require('fs').readFileSync('/proc/1/stat');" : kind === 'unprepared read' ? "require('fs').readFileSync(__dirname+'/live-only.cjs');" :
         kind === 'write' ? "require('fs').writeFileSync('bad','bad');" :
         kind === 'memory' ? 'new WebAssembly.Memory({initial:1});' :
         kind === 'compile' ? 'WebAssembly.compile(Buffer.from([]));' :
@@ -410,7 +410,7 @@ async function main() {
         } else {
           const r = await create(f.options).run(f.runtime), o = r.receipt;
           assert(o.closed && o.stdoutEOF && o.stderrEOF && o.absent);
-          if(kind === 'success') { assert.equal(r.exit,0); assert.equal(r.startup.startupFence,f.input); assert.doesNotMatch(o.stderr,/past fence/); }
+          if(kind === 'success' || kind === 'self identity') { assert.equal(r.exit,0); assert.equal(r.startup.startupFence,f.input); assert.doesNotMatch(o.stderr,/past fence/); }
           else { assert.equal(r.exit,1); assert.match(o.stderr,/unprepared startup read|unsupported startup filesystem|startup execution refused|startup input mismatch/); }
         }
       } finally { if(kind === 'override') delete process.env.WINE_RUN_EXTRA_ARGS; }
@@ -443,12 +443,48 @@ async function main() {
           assert(r.startup.loaded.includes(path.join(f.dir,'dependency.cjs')));
           assert.equal(r.startup.reads[0].file,f.input);
           assert.doesNotMatch(r.receipt.stderr,/allocated guest/);
-        } else { assert.equal(r.exit,1); assert.match(r.receipt.stderr,/unprepared import|startup execution refused|module not read|unsupported startup filesystem operation mkdtempSync/); }
+        } else { assert.equal(r.exit,1); assert.match(r.receipt.stderr,/unprepared import|startup execution refused|module not read|unowned desktop temp prefix/); }
       }
       assert.equal(f.releases,f.acquires);
       assert(!fs.readdirSync(f.dir).some(n=>n.startsWith('ra-source-')));
     });
   }
+
+  for (const kind of ['success','wrong filename','wrong role','extra options','foreign endpoint','foreign prefix','worker source mismatch']) {
+    await check('authenticated desktop boundary ' + kind, async () => {
+      const f=fixture();
+      const workerSource="const wt=require('node:worker_threads');if(!wt.isMainThread){const d=wt.workerData;if(d.buffer){const a=new Int32Array(d.buffer);Atomics.store(a,0,1);Atomics.notify(a,0);}wt.parentPort.on('message',m=>{const a=new Int32Array(m.buffer);Atomics.store(a,1,m.request.value+1);Atomics.store(a,0,1);Atomics.notify(a,0);});}";
+      const body="const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),{Worker}=require('node:worker_threads');require('fs').readFileSync(process.argv.find(a=>a.startsWith('--wasm=')).slice(7));"+
+        (kind==='foreign prefix'?"fs.mkdtempSync('/tmp/foreign-');":"const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wine-desktop-'));fs.chmodSync(dir,0o700);")+
+        (kind==='foreign prefix'?'':"for(const role of ['desktop-authority','desktop-client']){const buffer=new SharedArrayBuffer(16);const data={role:"+(kind==='wrong role'?"'other'":"role")+",endpoint:{path:"+(kind==='foreign endpoint'?"'/tmp/foreign/socket'":"path.join(dir,'socket')")+",token:'authored-token'},...(role==='desktop-authority'?{buffer}: {})};const w=new Worker(__dirname+"+JSON.stringify(kind==='wrong filename'?'/dependency.cjs':'/lib/process-desktop.js')+",{workerData:data"+(kind==='extra options'?",eval:true":'')+"});if(role==='desktop-authority'){const a=new Int32Array(buffer);while(!Atomics.load(a,0))if(Atomics.wait(a,0,0,3000)==='timed-out')throw Error('ready timeout');}const b=new SharedArrayBuffer(16),a=new Int32Array(b);w.postMessage({request:{value:40},buffer:b});while(!Atomics.load(a,0))if(Atomics.wait(a,0,0,3000)==='timed-out')throw Error('reply timeout');if(a[1]!==41)throw Error('bad worker response');}new WebAssembly.Memory({initial:1});");
+      const texts={'desktop-test.cjs':body,'lib/process-desktop.js':workerSource};
+      const p=path.join(f.dir,'desktop.patch');fs.writeFileSync(p,Object.entries(texts).map(([n,b])=>patch(n,b)).join(''));
+      f.options.patches.push({file:p,sha256:sha(fs.readFileSync(p))});
+      for(const [name,b] of Object.entries(texts))f.options.sources.push({file:name,head:null,sha256:sha(b),patches:[p]});
+      Object.assign(f.runtime,{entry:'desktop-test.cjs',startupFence:f.input,preallocationFence:true,args:['--no-build','--wasm='+f.input]});
+      if(kind==='worker source mismatch'){
+        // Direct boundary receives a conflicting per-source digest. The outer
+        // thread transfer digest still matches, so the Worker loader must refuse.
+        const {desktopScope}=require('./ra95-runtime-entry.cjs');
+        const dir=fs.mkdtempSync(path.join(root,'boundary-'));
+        const records=[{file:path.join(f.dir,'lib/process-desktop.js'),base64:Buffer.from(workerSource).toString('base64'),sha256:'0'.repeat(64)}];
+        const api=desktopScope(records,f.dir,dir,require('./ra95-runtime-entry.cjs').sourceLoader,require('./ra95-runtime-entry.cjs').startupFilesystem,[],null,false);
+        const owned=api.fs.mkdtempSync(path.join(dir,'wine-desktop-'));
+        const w=new api.wt.Worker(records[0].file,{workerData:{role:'desktop-client',endpoint:{path:path.join(owned,'socket'),token:'authored'}}});
+        const error=await new Promise(resolve=>w.once('error',resolve));assert.match(error.message,/transferred source mismatch/);
+        const closed=await api.close();assert.equal(closed.length,1);assert.equal(closed[0].exit,1);fs.rmSync(dir,{recursive:true,force:true});return;
+      }
+      const r=await create(f.options).run(f.runtime);
+      if(kind==='success'){
+        assert.equal(r.exit,0);assert.equal(r.startup.desktop.length,2);
+        for(const row of r.startup.desktop){assert.equal(row.requests,1);assert.equal(row.shared,true);assert.equal(row.responseCompleted,1);assert.equal(typeof row.exit,'number');}
+        assert.equal(r.startup.desktop[0].readyCompleted,1);
+      }else{assert.equal(r.exit,1);assert.match(r.receipt.stderr,/unprepared desktop Worker|unowned desktop temp prefix/);}
+      assert.equal(f.releases,f.acquires);
+      assert(!fs.readdirSync(f.dir).some(n=>n.startsWith('ra-source-')));
+    });
+  }
+
   console.log(JSON.stringify({checks, children}));
 }
 module.exports = {finiteSupervisor, patch};

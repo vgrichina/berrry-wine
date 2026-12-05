@@ -263,3 +263,36 @@ reached; no emulator slots, game attempt, restore, mission image, input or
 visible consequence occurred. Exact receipts, fresh recipe and recovery are in
 the run folder. This is a reproducible bootstrap blocker, not gameplay or CPU
 qualification. See [the supplemental game note](re-notes/ra95-complete-runtime-mission-20261205.md).
+
+## Authenticated desktop startup
+
+The supported original single-process desktop now starts its authority and
+client Workers together with private socket-root creation. The native parent
+reserves and creates a short, mode-0700 disk-backed `/tmp/ra95-*` root (long
+run-folder paths exceed Unix socket limits). `os.tmpdir()` in prepared modules
+selects that root. Only its `wine-desktop-*` directories accept `mkdtempSync`,
+0700 `chmodSync` and recursive removal. The parent removes its root in `finally`.
+
+The Worker facade accepts only the prepared `lib/process-desktop.js`, the two
+transport roles and endpoints in directories created by this scope. It carries
+exact records through structured clone, retaining SharedArrayBuffer backing;
+its bootstrap verifies a parent-embedded transfer digest and the source loader
+checks each record again. Worker imports use the private loader, never a
+materialized source tree or live `__filename`. Inherited desktop endpoints,
+observation directories, Worker options and other Worker entrypoints refuse.
+This supports the original local authority/client contract; child emulator
+launch and other Worker backends remain outside the supported route.
+
+The preallocation fence retires both Workers and removes their socket roots
+before reporting their exit codes and shared-buffer completion. Ordinary exit
+also drains the owned Worker scope. Original ChildObservation may read exactly
+`/proc/<self pid>/stat` and `/proc/sys/kernel/random/boot_id`; other unpinned
+process/filesystem reads still refuse in the diagnostic view.
+
+Run `ra95-desktop-startup-mission-20261205T183959` reaches the real original
+CLI's first Memory allocation boundary with all 271 prepared sources and 59
+inputs, completing the authority-ready handshake and three client requests.
+No guest allocation or slot is used by this diagnostic. The focused suite has
+69 checks on Node 20 and 24, including shared-buffer replies for both roles,
+foreign entry/role/endpoint/options/prefix refusal, Worker-side source mismatch,
+and exact self-identity versus foreign-PID reads. The locked full build passes.

@@ -248,3 +248,9 @@ supplemental recipe adds a same-Git helper candidate; its isolated import passes
 while historical helper identity remains UNKNOWN. No supplemented game retry
 or new gameplay/CPU qualification is claimed.
 Historical UNKNOWN, qualified/OPEN evidence and rejected scopes are preserved.
+
+[Authenticated desktop startup and original mission continuation](ra95-desktop-startup-mission-20261205.md)
+implements private socket roots plus authenticated authority/client Workers,
+proves the original CLI's preallocation fence, and resumes S30789 through a
+persistent actual controller for an ordinary attack on a visible enemy structure.
+Historical helper identity remains UNKNOWN; CPU remains unmeasured.
