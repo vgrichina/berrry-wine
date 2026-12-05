@@ -2024,3 +2024,11 @@ raising HP78 to101; personally inspected F1 retains kills1/21 and goals0/1.
 Authentic F6 files are retained; new S7205 normally restores with identical
 initial/+5 PNGs and a verified restored F1 count. Ladder ascent remains
 unverified; the prior descent and guard kill are not new progress.
+
+2026-12-05 ladder continuation: [verified ascent and upper-floor S9689](quake2-progress-20261205T0150.md).
+From qualified S7205, ordinary controls approached the opposite ladder face,
+held MOVE UP before contact, ascended and stepped onto the metal-walled upper
+floor. Personally viewed original/restored F1 retains HP101, kills1/21,
+goals0/1. Authentic F6 saves are retained; new S9689 normally restores with
+byte-identical S9690/S9695 screenshots. Low passage and base elevator remain
+unverified; no further kill or level transition is claimed.
