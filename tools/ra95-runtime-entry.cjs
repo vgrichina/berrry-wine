@@ -69,9 +69,9 @@ function applyPatch(bytes, file) {
 }
 
 // Private CommonJS cache: prepared relative imports cannot fall back to the
-// working tree or require.cache. Builtins/packages keep normal Node semantics.
+// working tree or require.cache. Only builtins use ordinary Node resolution.
 // This function is also the exact loader used by the supervised runtime child.
-function sourceLoader(records, root, mainEntry, builtins = {}) {
+function sourceLoader(records, root, mainEntry, builtins = {}, onPackage) {
   const fs = require('node:fs'), path = require('node:path'), M = require('node:module');
   const crypto = require('node:crypto');
   const sources = new Map(), cache = new Map();
@@ -91,21 +91,24 @@ function sourceLoader(records, root, mainEntry, builtins = {}) {
     if (cache.has(file)) return cache.get(file).exports;
     const bytes = sources.get(file);
     if (!bytes) throw Error('unprepared entry ' + file);
-    const mod = new M(file); mod.filename = file; mod.paths = M._nodeModulePaths(path.dirname(file));
+    const mod = new M(file); mod.filename = file; mod.paths = [];
     cache.set(file, mod);
-    const ordinary = M.createRequire(file);
     function preparedRequire(request) {
       if (Object.hasOwn(builtins, request)) return builtins[request];
       if (request.startsWith('.') || path.isAbsolute(request)) return load(resolve(request, file));
-      if (!M.isBuiltin(request)) {
-        const target = ordinary.resolve(request);
-        if (target.startsWith(root + path.sep) && !target.includes(path.sep + 'node_modules' + path.sep))
-          return load(target);
-      }
-      return ordinary(request);
+      if (M.isBuiltin(request)) return require(request);
+      const target = packageTarget(request);
+      const value = load(target);
+      onPackage?.(request, file, value);
+      return value;
+    }
+    function packageTarget(request) {
+      const pkg = path.join(root, 'node_modules/pngjs/package.json');
+      if (request !== 'pngjs' || !sources.has(pkg)) throw Error('unprepared package ' + request);
+      return resolve('./' + JSON.parse(sources.get(pkg)).main, pkg);
     }
     preparedRequire.resolve = request => request.startsWith('.') || path.isAbsolute(request)
-      ? resolve(request, file) : ordinary.resolve(request);
+      ? resolve(request, file) : M.isBuiltin(request) ? request : packageTarget(request);
     preparedRequire.cache = Object.create(null);
     preparedRequire.main = mainEntry ? cache.get(mainEntry) : undefined;
     mod.require = preparedRequire;
@@ -120,6 +123,64 @@ function sourceLoader(records, root, mainEntry, builtins = {}) {
     } catch (e) { cache.delete(file); throw e; }
   }
   return {load};
+}
+
+// pngjs is the concrete external dependency of the original RA95 runner and
+// raster renderer. The caller authenticates the lock; SRI precedes extraction.
+function pngPackage(lockBytes, archive, root) {
+  const lock = JSON.parse(lockBytes);
+  const pin = lock.packages?.['node_modules/pngjs'];
+  const URL = 'https://registry.npmjs.org/pngjs/-/pngjs-7.0.0.tgz';
+  const zlib = require('node:zlib'), path = require('node:path').posix;
+  const crypto = require('node:crypto');
+  if (!pin || pin.version !== '7.0.0' || pin.resolved !== URL ||
+      !/^sha512-[A-Za-z0-9+/]{86}==$/.test(pin.integrity))
+    throw Error('LOCK_PIN_MISMATCH');
+  if (!Buffer.isBuffer(archive) || archive.length > 2000000) throw Error('ARCHIVE_LIMIT');
+  const actual = 'sha512-' + crypto.createHash('sha512').update(archive).digest('base64');
+  if (actual !== pin.integrity) throw Error('ARCHIVE_INTEGRITY');
+  // Integrity precedes decompression and every interpretation of tar bytes.
+  const tar = zlib.gunzipSync(archive, {maxOutputLength: 8000000});
+  const files = new Map();
+  const string = b => b.toString('utf8').replace(/\0.*$/s, '');
+  const octal = b => {
+    const s = string(b).trim();
+    if (!/^[0-7]+$/.test(s)) throw Error('TAR_OCTAL');
+    return parseInt(s, 8);
+  };
+  let end = false;
+  for (let at = 0; at + 512 <= tar.length;) {
+    const h = tar.subarray(at, at + 512);
+    if (h.every(x => x === 0)) {end = true; break;}
+    const expected = octal(h.subarray(148, 156));
+    let sum = 0;
+    for (let i = 0; i < 512; i++) sum += i >= 148 && i < 156 ? 32 : h[i];
+    if (sum !== expected) throw Error('TAR_CHECKSUM');
+    const prefix = string(h.subarray(345, 500));
+    const name = (prefix ? prefix + '/' : '') + string(h.subarray(0, 100));
+    const size = octal(h.subarray(124, 136));
+    const type = h[156];
+    const rootDirectory = name === 'package' && type === 53 && size === 0;
+    if ((!rootDirectory && !name.startsWith('package/')) || name.includes('\\') || name.split('/').includes('..') ||
+        path.normalize(name) !== name || at + 512 + size > tar.length)
+      throw Error('TAR_PATH_OR_SIZE ' + JSON.stringify({name, size, at, type}));
+    if (type !== 0 && type !== 48 && type !== 53) throw Error('TAR_ENTRY_TYPE');
+    if (type !== 53) {
+      const key = 'node_modules/pngjs/' + name.slice(8);
+      if (files.has(key)) throw Error('TAR_DUPLICATE');
+      files.set(key, Buffer.from(tar.subarray(at + 512, at + 512 + size)));
+    }
+    at += 512 + Math.ceil(size / 512) * 512;
+  }
+  if (!end) throw Error('TAR_UNTERMINATED');
+  const pkg = JSON.parse(files.get('node_modules/pngjs/package.json'));
+  if (pkg.name !== 'pngjs' || pkg.version !== '7.0.0' || Object.keys(pkg.dependencies || {}).length)
+    throw Error('PACKAGE_METADATA');
+  const main = path.normalize('node_modules/pngjs/' + (pkg.main || 'index.js'));
+  if (!main.startsWith('node_modules/pngjs/')) throw Error('PACKAGE_MAIN_PATH');
+  if (!files.has(main)) throw Error('PACKAGE_MAIN_MISSING');
+  return [...files].map(([file, bytes]) => ({file: require('node:path').resolve(root, file),
+    base64: bytes.toString('base64'), sha256: crypto.createHash('sha256').update(bytes).digest('hex')}));
 }
 
 // Same-process bounded queue. Uses the authenticated original runner's actual
@@ -154,9 +215,12 @@ async function admission(options, enter, {runner, proc, guard, acquire = runner.
   }
 }
 
-function childProgram(loader) {
+function childProgram(loader, authenticatePackage, digest) {
   return `'use strict';const fs=require('node:fs');
-const bundle=JSON.parse(fs.readFileSync(3,'utf8'));fs.closeSync(3);
+const transfer=fs.readFileSync(3);fs.closeSync(3);
+if(require('node:crypto').createHash('sha256').update(transfer).digest('hex')!==${JSON.stringify(digest)})
+ throw Error('transferred bundle mismatch');
+const bundle=JSON.parse(require('node:zlib').gunzipSync(transfer,{maxOutputLength:64000000}));
 if(process.version!==bundle.nodeVersion)throw Error('runtime Node version');
 // Nested Node/Worker starts would lose the prepared source closure. This bounded
 // serial RA route refuses them instead of silently consuming live sources.
@@ -170,7 +234,24 @@ for(const name of ['spawn','spawnSync','execFile','execFileSync']){
  };
 }
 process.argv=[process.execPath,bundle.entry,...bundle.args];
-(${loader.toString()})(bundle.records,bundle.root,bundle.entry).load(bundle.entry);`;
+// Recheck lock identity and archive SRI independently at the process boundary.
+let packageRecords=[];
+if(bundle.packageProbe&&!bundle.pngjs)throw Error('missing transferred package');
+if(bundle.pngjs){
+ const lock=Buffer.from(bundle.pngjs.lock,'base64');
+ if(require('node:crypto').createHash('sha256').update(lock).digest('hex')!==bundle.pngjs.lockSha256)
+  throw Error('transferred package lock mismatch');
+ packageRecords=(${authenticatePackage.toString()})(lock,Buffer.from(bundle.pngjs.archive,'base64'),bundle.root);
+}
+const probe=bundle.packageProbe?(request,parent,value)=>{
+ const PNG=value.PNG, pixels=Buffer.from([1,2,3,255,4,5,6,255]);
+ const image=PNG.sync.read(PNG.sync.write({width:2,height:1,data:pixels}));
+ if(!image.data.equals(pixels))throw Error('package probe pixel mismatch');
+ console.log(JSON.stringify({packageProbe:request,parent,entry:bundle.entry,pixels:[...image.data],
+  packageRecords:packageRecords.map(r=>({file:r.file,sha256:r.sha256}))}));
+ process.exit(0);
+}:undefined;
+(${loader.toString()})([...bundle.records,...packageRecords],bundle.root,bundle.entry,{},probe).load(bundle.entry);`;
 }
 
 // Observe the authentic supervisor's spawn without replacing its supervision
@@ -227,6 +308,7 @@ function create(options) {
   if (typeof guard !== 'function') throw Error('whole-batch resource guard required');
   let started = false, poison = null, entered = false;
   const pins = new Map(), sources = new Map(), helpers = new Map();
+  let packageTransfer, packageRecords = [];
   const absolute = file => path.isAbsolute(file) ? file : path.resolve(root, file);
   function checked(pin) {
     const file = absolute(pin.file), b = fs.readFileSync(file);
@@ -281,12 +363,18 @@ function create(options) {
         helpers.set(absolute(h.file), b);
       }
       for (const s of o.sources) {
+        if (s.file.split(/[\\/]/).includes('node_modules')) throw Error('package source requires SRI closure');
         if (sources.has(absolute(s.file))) throw Error('duplicate source');
         const b = recover(s);
         // The authenticated closure also contains browser-only ES modules.
         // Compile only consumed CommonJS imports in sourceLoader; unselected
         // sources still require exact byte authentication before any import.
         sources.set(absolute(s.file), b);
+      }
+      if (o.pngjs) {
+        const lock = recover(o.pngjs.lock), archive = checked(o.pngjs.archive);
+        packageRecords = pngPackage(lock, archive, root);
+        packageTransfer = {lock: lock.toString('base64'), archive: archive.toString('base64'), lockSha256: sha(lock)};
       }
       // All native runtime imports below consume the authenticated Map.
       let spawnObserver = null;
@@ -295,7 +383,7 @@ function create(options) {
         if (spawnObserver) spawnObserver(child);
         return child;
       }};
-      const prepared = sourceLoader(records(), root, undefined,
+      const prepared = sourceLoader([...records(), ...packageRecords], root, undefined,
         {'node:child_process': scopedCP, child_process: scopedCP});
       const native = prepared.load(absolute(o.native));
       const runner = prepared.load(absolute(o.runner));
@@ -311,8 +399,14 @@ function create(options) {
           if (!sources.has(entry)) throw Error('unprepared runtime entry');
           if (!Array.isArray(runtime.args) || runtime.args.some(a => typeof a !== 'string'))
             throw Error('literal runtime args required');
-          const bundle = Buffer.from(JSON.stringify({root, entry, args: runtime.args,
-            nodeVersion: o.node.version, records: records()}));
+          if (runtime.packageProbe !== undefined && runtime.packageProbe !== true)
+            throw Error('packageProbe must be true');
+          if (runtime.packageProbe && !packageTransfer) throw Error('packageProbe requires authenticated pngjs');
+          const rawBundle = Buffer.from(JSON.stringify({root, entry, args: runtime.args,
+            nodeVersion: o.node.version, records: records(), pngjs: packageTransfer,
+            packageProbe: runtime.packageProbe}));
+          if (rawBundle.length > 64000000) throw Error('transfer decoded limit');
+          const bundle = require('node:zlib').gzipSync(rawBundle);
           guard('before-transfer', bundle.length);
           // One temporary authenticated transfer, not a source-tree snapshot.
           // Keep the exclusive file visible to measured-allocation guards until
@@ -342,7 +436,7 @@ function create(options) {
               };
               let receipt, supervisionError;
               try { receipt = await supervise(runtime.run,
-                [o.node.file, '-e', childProgram(sourceLoader)], {
+                [o.node.file, '-e', childProgram(sourceLoader, pngPackage, sha(bundle))], {
                   deadline: now + allocation.runtimeSeconds, cleanup_deadline: now + allocation.runtimeSeconds + 8,
                   grace: 1, cwd: root, stdio: ['ignore', 'pipe', 'pipe', fd, ...allocation.fds],
                   disk: {path: '/home', minFreeBytes: 6000000000, pollMs: 100},
@@ -359,7 +453,8 @@ function create(options) {
               }
               return {status: 'closed', exit: native.exitStatus(receipt), receipt,
                 observation: observation?.state ?? null,
-                sources: sources.size, helpers: o.helpers.length, inputs: o.inputs.length, slots: allocation.slots};
+                sources: sources.size, packageSources: packageRecords.length,
+                helpers: o.helpers.length, inputs: o.inputs.length, slots: allocation.slots};
             } finally { allocation.signal?.removeEventListener('abort', onAbort); }
           } finally {
             if (fd !== undefined) {
@@ -371,7 +466,7 @@ function create(options) {
       if (poison) throw poison;
       if (!entered && result.exit === 0) throw Error('queue returned success without admission');
       return result;
-    } finally { sources.clear(); helpers.clear(); }
+    } finally { sources.clear(); helpers.clear(); packageRecords = []; packageTransfer = undefined; }
   }};
 }
 module.exports = {create, admission, parsePatch, applyPatch, sha};

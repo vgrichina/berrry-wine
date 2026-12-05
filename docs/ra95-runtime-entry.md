@@ -28,8 +28,10 @@ memory checks are read-only: drift refuses the entry; nothing repairs it. A
 second admission or run is terminal. Allocation release and memory cleanup occur
 on success and failure.
 
-The runtime child receives a JSON bundle of exact source bytes, hashes, entry,
-arguments and Node version on fd 3. The transfer is disk-backed, opened exclusively
+The runtime child receives one gzip-compressed JSON transfer of exact source
+bytes, hashes, entry, arguments and Node version on fd 3. The parent pins the
+compressed SHA-256 in the child command. The child checks that digest before
+bounded decompression (64 MB decoded limit) or interpreting any records. The transfer is disk-backed, opened exclusively
 with mode 0600. It remains visible in the fresh allocation root until cleanup so
 the measured-allocation guard counts its blocks, including during supervision.
 Positioned writes leave its read offset
@@ -39,7 +41,7 @@ after supervision (also on setup failure). Slot descriptors
 follow fd 3. Relative/absolute imports absent from the prepared Map refuse.
 
 Callers supply `guard(phase, allocationBytes = 0)`. It must throw on resource
-refusal; `before-transfer` supplies the exact encoded bundle length before disk
+refusal; `before-transfer` supplies the exact compressed transfer length before disk
 allocation. In run `ra95-authenticated-loader-20261205T1808`, the adapter calls
 `batch-storage-guard-20261205T1520.cjs.forTask('ra95-authenticated-loader')`
 with that byte count, consuming measured physical allocations only in the fresh
@@ -98,18 +100,88 @@ real native adapter and has no retained-run dependency. Initial development
 failures are retained separately; their missing closure observations remain
 unknown and do not qualify the final adapter.
 
-Remaining seams: this qualifies selected CommonJS imports and finite real native
-supervision, not a game boot or the full host/browser import graph. Real global
-slot acquisition remains untested here. ESM execution, nested Worker/fork
-and Node launches are not supported by this serial entry; no general subprocess
-or trusted-code sandbox guarantee is made. Builtins and external packages keep
-ordinary Node behavior and are not authenticated package closures. A future
-game route must separately qualify those dependencies and native supervision,
-with explicit transfer for any new process boundary. Receipts alone never
-authorize execution or establish source identity.
+The next concrete package seam is now supported: the original recovered
+`test/run.js` imports `pngjs`, as does its `canvas-compat -> raster-canvas`
+renderer path. Supply `recipe.pngjs = {lock, archive}`. The lock uses the same
+Git-plus-patch recovery description as sources; the archive uses a directly
+pinned file, SHA-256 and optional byte count. The lock must select pngjs 7.0.0
+from its npm registry URL with SHA-512 SRI. Authentication precedes bounded
+in-memory gzip/tar extraction (2 MB archive, 8 MB tar); paths, entry types,
+checksums, duplicate members, metadata and the main member are checked. No
+package source is materialized in a directory or recovered from node_modules.
+The child receives the original lock bytes and archive, checks the lock digest
+and SRI again, and independently reconstructs its private package records.
+Relative package imports use only those records. Unprepared bare packages,
+including package subpaths, now refuse; builtins retain Node behavior.
+
+`runtime.packageProbe: true` is an optional finite import diagnostic. It starts
+the requested authenticated entry, and at its first successful pngjs import
+performs a two-pixel PNG encode/decode, prints the parent/entry and package
+member hashes, then exits immediately before returning to that importer. It
+requires the authenticated package and refuses a missing transferred package.
+This diagnoses the selected import path; it does not qualify subsequent code
+or make arbitrary entrypoints safe to execute. The original game entry was
+checked with `--no-build` and reached its direct pngjs import before any game
+initialization. The diagnostic does not read or write a PNG file.
+
+Run `ra95-package-closure-20261205T1548` starts from publication `62af466bf`
+and reads prior 1538 recipes/results as data only. It preserves all 239 original
+source pins, 15 nonexecuted helpers and 31 original inputs. The first actual
+original-entry attempts exposed missing imports in that closure. Six additional
+original files are pinned from the same historical Git head
+`d342f6b1583f104bf229c2bfdb3f1be9832ff357`: `test/main-timing-waits.js`,
+`test/input-consumption-trace.js`, `test/runner-experiments.js` and
+`tools/wasm-replay/{wasm-sigs,gexport,log-format}.js`. The authenticated original
+lock selects the retained 160939-byte npm archive; 27 package files transfer
+without consulting an installed/global copy. The fresh original-entry diagnostic
+and actual original raster rendering path are checked separately, including
+finite cancellation/deadline and missing/corrupt/source-drift negatives.
+The transfer-corruption extension hit the first actual storage refusal before
+its child launched; remaining transfer cases were not completed.
+All five completed final runtime cases have actual close, both EOFs and independent PID
+absence. Preparation errors and earlier failed scopes are retained separately;
+one early original-entry attempt lacks retained pipe observations and remains
+UNKNOWN, never final qualification. No closed historical helper executes.
+
+Remaining game execution dependencies: the entry after this early package
+import, remaining dynamic/optional source imports, source-reading filesystem
+paths, exact module and game-media use, and real global slot acquisition still
+need qualification. Unprepared packages (for example optional skia-canvas or
+native GL paths), ESM, Worker/fork and nested Node launches remain unsupported;
+any required new process boundary needs authenticated source transfer. This
+serial loader is not a trusted-code sandbox. The original runner is not claimed
+to have booted a game. Qualified capsules, ALL OPEN exact inputs, historical
+UNKNOWN records and rejected scopes are untouched.
+
+The original package-closure scope ended with its first actual storage refusal,
+not an automatic-review rejection. Its separately started validation process
+was terminated; no full build or publication from that scope qualifies this
+change. Its earlier authored results and the UNKNOWN pipe evidence remain
+unchanged.
+
+Fresh scope `ra95-package-finish-20261205T1600` reconstructs a new diagnostic
+entry and channels from the retained recipe as data. It retains the original
+archive in place and writes only one compressed transfer per child, removing
+it on every completion or failure. The focused suite passes 41 checks; all 15 fresh original-source cases pass,
+including 11 native children and 12 released admissions. The locked full build
+also passes. Missing package/lock, altered archive/source
+and truncated transfer tests fail at the parent-pinned digest before imports.
+Missing/corrupt archive, source drift and postqueue archive drift refuse before
+a runtime child. Original `test/run.js` reaches its own pngjs import; original
+`canvas-compat -> raster-canvas` renders two pixels and roundtrips PNG in
+memory. Cancellation, deadline and fallible setup use fresh native children
+and require actual close, both EOFs, ESRCH and /proc absence. No closed helper
+is executed and no redundant bundle or package directory is retained.
 
 No game progress or performance measurement is claimed. Perf-suite task
 `T-797f7d86-2926-4c12-9343-2d1e89762b43` remains unchanged; the fresh run's
-candidate recipe records recovery for this loader check. Gameplay would need
+candidate recipe records recovery for this loader check. Its original game
+recipe is retained at
+`scratch/runs/ra95-runtime-entry-20261205T1438/recipe.json`, with the recovered
+RA1258 actual-helper manifest and
+`scratch/runs/ra95-progress-20261205T0416/preflight.json` pinning the original
+Git/source and module/save inputs. The fresh package recipe is
+`scratch/runs/ra95-package-finish-20261205T1600/recipe.json`. These links to
+T-797f7d86 record recovery and preparation only. Gameplay would need
 its own suite entry and recovery recipe. Final CPU timing remains unavailable
 and belongs on quiet benchmark boxes under owner policy.

@@ -36,6 +36,7 @@ async function finiteSupervisor(command, opts, setup = () => {}, timeoutMs = 500
     if (spawnError) throw spawnError;
     assert.throws(() => process.kill(child.pid, 0), {code: 'ESRCH'});
     assert.equal(state.stdoutEOF, true); assert.equal(state.stderrEOF, true);
+    if(process.platform==='linux')assert.equal(fs.existsSync('/proc/'+child.pid),false);
     state.absent = true; children.push(state);
     if (setupError) { setupError.observation = state; throw setupError; }
     return {...state, leaked: false};
@@ -88,6 +89,38 @@ function fixture() {
     runtime: {entry: 'runtime.cjs', args: [], run: path.join(dir, 'native'), queueSeconds: 1, runtimeSeconds: 2, pollMs: 1},
     get releases() { return releases; }, get acquires() { return acquires; }};
 }
+
+// Small authored npm-format archive. Real original pngjs qualification lives in
+// fresh evidence, never as a retained-run dependency of tracked tests.
+function packageFixture(f, member = true) {
+  const files = {'package/package.json': JSON.stringify({name:'pngjs',version:'7.0.0',main:'./lib/png.js'})};
+  if (member) files['package/lib/png.js'] = "module.exports={marker:'PREPARED_PACKAGE'};\n";
+  const blocks = [];
+  for (const [name,text] of Object.entries(files)) {
+    const bytes=Buffer.from(text), h=Buffer.alloc(512);
+    h.write(name);h.write('0000644\0',100);h.write('0000000\0',108);h.write('0000000\0',116);
+    h.write(bytes.length.toString(8).padStart(11,'0')+'\0',124);
+    h.fill(32,148,156);h[156]=48;
+    const sum=h.reduce((a,b)=>a+b,0);h.write(sum.toString(8).padStart(6,'0')+'\0 ',148);
+    blocks.push(h,bytes,Buffer.alloc((512-bytes.length%512)%512));
+  }
+  blocks.push(Buffer.alloc(1024));
+  const archive=require('node:zlib').gzipSync(Buffer.concat(blocks));
+  const archiveFile=path.join(f.dir,'pngjs.tgz');fs.writeFileSync(archiveFile,archive);
+  const lock=JSON.stringify({packages:{'node_modules/pngjs':{version:'7.0.0',
+    resolved:'https://registry.npmjs.org/pngjs/-/pngjs-7.0.0.tgz',
+    integrity:'sha512-'+require('node:crypto').createHash('sha512').update(archive).digest('base64')}}});
+  const lockPatch=path.join(f.dir,'lock.patch');fs.writeFileSync(lockPatch,patch('package-lock.json',lock));
+  const runtime="console.log(require('pngjs').marker);if(process.argv.includes('wait'))setInterval(()=>{},1000);\n";
+  const p=path.join(f.dir,'package-runtime.patch');fs.writeFileSync(p,patch('package-runtime.cjs',runtime));
+  for(const file of [lockPatch,p])f.options.patches.push({file,sha256:sha(fs.readFileSync(file))});
+  f.options.sources.push({file:'package-runtime.cjs',head:null,sha256:sha(runtime),patches:[p]});
+  f.options.pngjs={lock:{file:'package-lock.json',head:null,sha256:sha(lock),patches:[lockPatch]},
+    archive:{file:archiveFile,sha256:sha(archive),bytes:archive.length}};
+  f.runtime.entry='package-runtime.cjs';
+  return {archiveFile,lockPatch};
+}
+
 async function check(name, fn) { await fn(); checks++; console.log('PASS ' + name); }
 async function main() {
   root = fs.mkdtempSync(path.join(process.env.RA95_TEST_TMP || os.tmpdir(), 'ra95-entry-test-'));
@@ -281,6 +314,62 @@ async function main() {
       children.push(o);
     });
   }
+
+  for (const kind of ['success','missing archive','corrupt archive','lock mismatch','missing main','postqueue drift','transfer corrupt','transfer missing','transfer corrupt source','transfer missing lock','transfer truncated','unselected bare package','cancellation']) {
+    await check('package closure '+kind, async () => {
+      const f=fixture(), p=packageFixture(f,kind!=='missing main');
+      const controller=new AbortController();f.runtime.signal=controller.signal;
+      if(kind==='missing archive')fs.unlinkSync(p.archiveFile);
+      if(kind==='corrupt archive')fs.appendFileSync(p.archiveFile,'corrupt');
+      if(kind==='lock mismatch')f.options.pngjs.lock.sha256='0'.repeat(64);
+      if(kind==='postqueue drift'){
+        const acquire=f.options.acquire;
+        f.options.acquire=()=>{fs.appendFileSync(p.archiveFile,'drift');return acquire()};
+      }
+      if(kind.startsWith('transfer ')){
+        const guard=f.options.guard;
+        f.options.guard=(phase,bytes)=>{
+          guard(phase,bytes);
+          if(phase==='before-child'){
+            const file=path.join(f.dir,fs.readdirSync(f.dir).find(n=>n.startsWith('ra-source-')));
+            const b=JSON.parse(require('node:zlib').gunzipSync(fs.readFileSync(file)));
+            if(kind==='transfer missing')delete b.pngjs;
+            else if(kind==='transfer missing lock')delete b.pngjs.lock;
+            else if(kind==='transfer corrupt source')b.records[0].base64=Buffer.from('corrupt').toString('base64');
+            else {const bytes=Buffer.from(b.pngjs.archive,'base64');bytes[0]^=1;b.pngjs.archive=bytes.toString('base64')}
+            const encoded=require('node:zlib').gzipSync(Buffer.from(JSON.stringify(b)));
+            fs.writeFileSync(file,kind==='transfer truncated'?encoded.subarray(0,20):encoded);
+          }
+        };
+      }
+      if(kind==='unselected bare package'){
+        const source="require('assert/strict');require('this-package-is-not-prepared');\n";
+        const file=path.join(f.dir,'bare.patch');fs.writeFileSync(file,patch('bare.cjs',source));
+        f.options.patches.push({file,sha256:sha(fs.readFileSync(file))});
+        f.options.sources.push({file:'bare.cjs',head:null,sha256:sha(source),patches:[file]});
+        f.runtime.entry='bare.cjs';
+      }
+      // The installed/global cache copy must not participate.
+      require.cache[require.resolve('pngjs')]={exports:{marker:'LIVE_CACHE_DECOY'}};
+      if(kind==='cancellation'){
+        f.runtime.args=['wait'];
+        f.options.supervise=(run,command,opts)=>finiteSupervisor(command,opts,child=>{
+          child.stdout.once('data',()=>controller.abort());
+        });
+      }
+      if(['missing archive','corrupt archive','lock mismatch','missing main','postqueue drift'].includes(kind)) {
+        await assert.rejects(create(f.options).run(f.runtime));assert.equal(f.receipts.length,0);
+      } else {
+        const r=await create(f.options).run(f.runtime);
+        if(kind==='success'){assert.equal(r.exit,0);assert.equal(r.receipt.stdout,'PREPARED_PACKAGE\n');assert.equal(r.packageSources,2)}
+        else if(kind==='cancellation')assert.equal(r.receipt.signal,'SIGTERM');
+        else {assert.equal(r.exit,1);assert.match(r.receipt.stderr,/transferred bundle mismatch|unprepared package/)}
+      }
+      assert.equal(f.releases,f.acquires);
+      assert(!fs.readdirSync(f.dir).some(n=>n.startsWith('ra-source-')));
+    });
+  }
+
   console.log(JSON.stringify({checks, children}));
 }
 module.exports = {finiteSupervisor, patch};
