@@ -58,6 +58,9 @@ gameplay replay, all-instance memory/global endpoints, 8–12-second guest work
 and presentation denominators consequently remain unavailable. The additional
 perf-suite entry is explicitly excluded with CPU null. The canonical recipe
 and all qualified captures are preserved. No shared-host final CPU, quiet box,
-worker, public deployment or new automatic-review-rejected action occurred;
-all historical UNKNOWN and rejected scopes remain untouched. Box ID, state,
+worker or public deployment occurred. Finalization's shell command was rejected
+because it included `rm -f` cleanup of the task-owned temporary board-read file.
+That cleanup was not retried or bypassed; the harmless file remains in `/tmp`.
+The rejection is preserved on the board and in the result. All historical
+UNKNOWN and rejected scopes remain untouched. Box ID, state,
 expiry, create time and stop receipt are null.
