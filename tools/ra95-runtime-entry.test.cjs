@@ -224,6 +224,63 @@ async function main() {
     });
     assert.equal(f.releases, 1);
   });
+  // Real production supervision from immutable Git bytes, with no supervisor
+  // callback substitute and no emulator slot acquisition. These tests never
+  // depend on a retained scratch run.
+  for (const kind of ['success', 'failure', 'cancellation', 'deadline', 'setup', 'output-limit']) {
+    await check('authenticated native adapter ' + kind + ' closes pipes and independently proves absence', async () => {
+      const f = fixture(), repo = path.resolve(__dirname, '..');
+      f.options.root = repo;
+      delete f.options.supervise;
+      f.options.native = 'tools/native-supervise.cjs';
+      f.options.proc = 'tools/native-proc.cjs';
+      f.options.sources = f.options.sources.filter(s => !['native.cjs', 'proc.cjs'].includes(s.file));
+      for (const file of ['tools/native-supervise.cjs', 'tools/native-proc.cjs', 'lib/cli-child-observation.js']) {
+        const head = 'd6fde86aa1db0cffce1dd02f76539fb0a9dffa87';
+        const bytes = cp.execFileSync('git', ['show', head + ':' + file], {cwd: repo});
+        f.options.sources.push({file, head, sha256: sha(bytes), bytes: bytes.length, patches: []});
+      }
+      const controller = new AbortController(); let timer;
+      const guard = f.options.guard;
+      f.options.guard = (phase, bytes) => {
+        guard(phase, bytes);
+        if (phase === 'native-child') {
+          if (kind === 'setup') throw Error('SYNTHETIC_SETUP_FAILURE');
+          if (kind === 'cancellation') timer = setTimeout(() => controller.abort(), 300);
+        }
+      };
+      if (['cancellation', 'deadline', 'setup'].includes(kind)) f.runtime.entry = 'wait.cjs';
+      if (kind === 'failure') f.runtime.entry = 'failure.cjs';
+      if (kind === 'output-limit') {
+        const file = 'flood.cjs', source = "process.stdout.write('x'.repeat(131072));\n";
+        const p = path.join(f.dir, 'flood.patch'); fs.writeFileSync(p, patch(file, source));
+        f.options.patches.push({file: p, sha256: sha(fs.readFileSync(p))});
+        f.options.sources.push({file, head: null, patches: [p], sha256: sha(source)});
+        f.runtime.entry = file;
+      }
+      if (kind === 'deadline') f.runtime.runtimeSeconds = 0.4;
+      f.runtime.signal = controller.signal;
+      let r;
+      try {
+        if (['setup', 'output-limit'].includes(kind)) await assert.rejects(create(f.options).run(f.runtime), e => {
+          assert.match(e.message, kind === 'setup' ? /SYNTHETIC_SETUP_FAILURE/ : /native child output limit/); r = e; return true;
+        });
+        else r = await create(f.options).run(f.runtime);
+      } finally { clearTimeout(timer); }
+      const o = r.observation;
+      assert.equal(o.closed && o.stdoutEOF && o.stderrEOF && o.absent, true);
+      if (process.platform === 'linux') assert.equal(o.procAbsent, true);
+      assert.throws(() => process.kill(o.pid, 0), {code: 'ESRCH'});
+      assert.equal(r.receipt.pid, o.pid); assert.equal(r.receipt.leaked, false);
+      if (kind === 'success') { assert.equal(r.exit, 0); assert.equal(o.stdout, 'AUTHORED\n'); }
+      if (kind === 'failure') { assert.equal(r.exit, 7); assert.equal(o.stderr, 'AUTHORED\n'); }
+      if (kind === 'cancellation') assert.equal(r.receipt.terminationCause.source, 'incoming-signal');
+      if (kind === 'deadline') assert.equal(r.receipt.terminationCause.source, 'runtime-deadline');
+      assert.equal(f.releases, 1);
+      assert.equal(fs.readdirSync(f.dir).some(n => n.startsWith('ra-source-')), false);
+      children.push(o);
+    });
+  }
   console.log(JSON.stringify({checks, children}));
 }
 module.exports = {finiteSupervisor, patch};

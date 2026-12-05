@@ -72,10 +72,35 @@ bug on browser `agent-connect.js`; its error and process closure are retained.
 It reached no selected runtime child. Historical RA1438 authored tests and
 RA1622/1646/1714 storage refusals do not count as fresh authentic qualification.
 
-Remaining seams: this qualifies selected CommonJS imports, not a game boot or
-the full host/browser import graph. The native supervisor and real global slot
-acquisition are imported but their process/lock operations use finite injected
-test seams here. No emulator slots are taken. ESM execution, nested Worker/fork
+The production native adapter now observes the authenticated supervisor's actual
+spawn through a private `child_process` facade in its CommonJS loader. It never
+changes the recovered supervisor bytes or the process-wide builtin. Native
+supervision, process tracking, signal delivery and receipt publication execute
+the recovered implementation. The adapter drains stdout/stderr with a combined
+64 KiB limit and waits for actual close, both EOFs and independent PID absence
+(`kill(pid, 0)` plus `/proc` on Linux). These observations are returned separately
+from the native receipt; `leaked:false` alone is not pipe-closure evidence.
+Observers and a cleanup watchdog precede the fallible `native-child` guard.
+Setup/output failures await closure before throwing, carrying the observation
+and receipt. Incomplete closure remains a failure at the cleanup deadline.
+`before-native` reserves 262144 bytes for the bounded serial scope's directory
+and receipt before native supervision starts. Acquisition is still injected in
+offline checks so no emulator locks are taken.
+
+Run `ra95-supervision-integration-20261205T1538` reconstructs fresh evidence from
+the prior candidate recipe as data, executing no closed helpers. Five finite
+real-child cases use all 239 authentic source pins, 15 helpers and 31 inputs:
+success, exit 7, cancellation, setup failure and deadline. Each authentic
+transfer is hash-checked and the child calls recovered guest clocks and native
+exports. A poisoned ordinary native require cache cannot supply those bytes.
+The tracked test suite additionally covers bounded output failure through the
+real native adapter and has no retained-run dependency. Initial development
+failures are retained separately; their missing closure observations remain
+unknown and do not qualify the final adapter.
+
+Remaining seams: this qualifies selected CommonJS imports and finite real native
+supervision, not a game boot or the full host/browser import graph. Real global
+slot acquisition remains untested here. ESM execution, nested Worker/fork
 and Node launches are not supported by this serial entry; no general subprocess
 or trusted-code sandbox guarantee is made. Builtins and external packages keep
 ordinary Node behavior and are not authenticated package closures. A future

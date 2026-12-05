@@ -71,7 +71,7 @@ function applyPatch(bytes, file) {
 // Private CommonJS cache: prepared relative imports cannot fall back to the
 // working tree or require.cache. Builtins/packages keep normal Node semantics.
 // This function is also the exact loader used by the supervised runtime child.
-function sourceLoader(records, root, mainEntry) {
+function sourceLoader(records, root, mainEntry, builtins = {}) {
   const fs = require('node:fs'), path = require('node:path'), M = require('node:module');
   const crypto = require('node:crypto');
   const sources = new Map(), cache = new Map();
@@ -95,6 +95,7 @@ function sourceLoader(records, root, mainEntry) {
     cache.set(file, mod);
     const ordinary = M.createRequire(file);
     function preparedRequire(request) {
+      if (Object.hasOwn(builtins, request)) return builtins[request];
       if (request.startsWith('.') || path.isAbsolute(request)) return load(resolve(request, file));
       if (!M.isBuiltin(request)) {
         const target = ordinary.resolve(request);
@@ -172,6 +173,51 @@ process.argv=[process.execPath,bundle.entry,...bundle.args];
 (${loader.toString()})(bundle.records,bundle.root,bundle.entry).load(bundle.entry);`;
 }
 
+// Observe the authentic supervisor's spawn without replacing its supervision
+// or modifying Node's shared builtin object. Register everything before a
+// fallible setup guard; even that failure must collect close/EOF/absence.
+function observeChild(child, deadline, setup) {
+  const state = {pid: child.pid ?? null, closed: false, stdoutEOF: false, stderrEOF: false,
+    stdout: '', stderr: '', absent: false};
+  let failure, settle, size = 0;
+  const fail = e => { failure ||= e; child.kill('SIGKILL'); };
+  const timer = setTimeout(() => {
+    fail(Error('native child close deadline'));
+    child.stdout?.destroy(); child.stderr?.destroy();
+    // A held inherited pipe must never turn a cleanup failure into an
+    // unbounded wait. This state remains incomplete and cannot return success.
+    settle({state, failure});
+  }, Math.max(1, deadline * 1000 - Date.now()));
+  const done = new Promise(resolve => {
+    settle = resolve;
+    child.once('error', e => { failure ||= e; });
+    child.once('close', (exit, signal) => {
+      state.closed = true; state.exit = exit; state.signal = signal;
+      clearTimeout(timer);
+      if (state.pid) {
+        try { process.kill(state.pid, 0); }
+        catch (e) { if (e.code === 'ESRCH') state.absent = true; else failure ||= e; }
+        state.procAbsent = process.platform === 'linux' ? !fs.existsSync('/proc/' + state.pid) : null;
+      }
+      if (!state.stdoutEOF || !state.stderrEOF || !state.absent || state.procAbsent === false)
+        failure ||= Error('native child closure incomplete');
+      resolve({state, failure});
+    });
+  });
+  for (const name of ['stdout', 'stderr']) {
+    const stream = child[name];
+    if (!stream) { fail(Error('native child pipe missing')); continue; }
+    stream.on('error', fail);
+    stream.on('data', b => {
+      size += b.length;
+      if (size > 65536) fail(Error('native child output limit'));
+      else state[name] += b.toString('utf8');
+    });
+    stream.once('end', () => { state[name + 'EOF'] = true; });
+  }
+  try { setup(); } catch (e) { fail(e); }
+  return done;
+}
 function create(options) {
   // The trusted caller pins its recipe and every recovery input. Receipts are
   // never accepted as authorization or as a substitute for checking bytes.
@@ -243,7 +289,14 @@ function create(options) {
         sources.set(absolute(s.file), b);
       }
       // All native runtime imports below consume the authenticated Map.
-      const prepared = sourceLoader(records(), root);
+      let spawnObserver = null;
+      const scopedCP = {...cp, spawn(...args) {
+        const child = cp.spawn(...args);
+        if (spawnObserver) spawnObserver(child);
+        return child;
+      }};
+      const prepared = sourceLoader(records(), root, undefined,
+        {'node:child_process': scopedCP, child_process: scopedCP});
       const native = prepared.load(absolute(o.native));
       const runner = prepared.load(absolute(o.runner));
       const proc = prepared.load(absolute(o.proc));
@@ -277,13 +330,35 @@ function create(options) {
             allocation.signal?.addEventListener('abort', onAbort, {once: true});
             try {
               if (allocation.signal?.aborted) throw Error('cancelled before child');
-              const receipt = await supervise(runtime.run,
+              // Bound the authentic supervisor's small receipt/events allocation
+              // before it creates its directory or child. No game logs/captures.
+              guard('before-native', 262144);
+              let observed, multiple = false;
+              if (!options.supervise) spawnObserver = child => {
+                if (observed) multiple = true;
+                const pending = observeChild(child, now + allocation.runtimeSeconds + 8,
+                  () => guard('native-child', 0));
+                observed = observed ? Promise.all([observed, pending]).then(([a]) => a) : pending;
+              };
+              let receipt, supervisionError;
+              try { receipt = await supervise(runtime.run,
                 [o.node.file, '-e', childProgram(sourceLoader)], {
                   deadline: now + allocation.runtimeSeconds, cleanup_deadline: now + allocation.runtimeSeconds + 8,
-                  grace: 1, cwd: root, stdio: ['ignore', 'inherit', 'inherit', fd, ...allocation.fds],
+                  grace: 1, cwd: root, stdio: ['ignore', 'pipe', 'pipe', fd, ...allocation.fds],
                   disk: {path: '/home', minFreeBytes: 6000000000, pollMs: 100},
-                });
+                }); } catch (e) { supervisionError = e; }
+              finally { spawnObserver = null; }
+              const observation = observed ? await observed : null;
+              const failure = supervisionError || observation?.failure ||
+                (multiple ? Error('multiple native runtime children') : null) ||
+                (!options.supervise && !observation ? Error('native supervisor did not spawn') : null);
+              if (failure) {
+                failure.observation ||= observation?.state ?? null;
+                failure.receipt ||= receipt;
+                throw failure;
+              }
               return {status: 'closed', exit: native.exitStatus(receipt), receipt,
+                observation: observation?.state ?? null,
                 sources: sources.size, helpers: o.helpers.length, inputs: o.inputs.length, slots: allocation.slots};
             } finally { allocation.signal?.removeEventListener('abort', onAbort); }
           } finally {
