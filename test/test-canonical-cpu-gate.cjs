@@ -7,9 +7,14 @@ function batch(){return {repeats:5,cpuMetric:'user+system',games:manifest.captur
 function row(cpu=100000){return {app:'sol',engine:'v8',identity:{engine:clone(manifest.engines.v8),capture:clone(manifest.captures[2].identity),host:{cores:4},runnerSha256:'r'},medianCpuMicroseconds:cpu,medianCpuMilliseconds:cpu/1000};}
 test('canonical admission pins each recipe, module, work, endpoint and GDI denominator',()=>{
   a.equal(G.admit(batch(),manifest).games.length,3);
-  for(const mutate of [b=>b.games.pop(),b=>b.repeats=3,b=>b.cpuMetric='user',b=>b.games[0].moduleSha256='0'.repeat(64),b=>b.games[1].work.guestMilliseconds++,b=>b.games[2].expected.globalBoundaries.boundaries.pop(),b=>b.games[2].presentationDenominator.logicalGameFrames=2,b=>b.games[2].recipeSha256='f'.repeat(64),b=>b.games[2].segmentSha256.push('f'.repeat(64))]){
+  for(const mutate of [b=>b.games.pop(),b=>b.repeats=3,b=>b.cpuMetric='user',b=>b.games[0].moduleSha256='0'.repeat(64),b=>{b.games[0].captureModuleSha256=b.games[0].moduleSha256;b.games[0].moduleSha256='0'.repeat(64);},b=>b.games[1].work.guestMilliseconds++,b=>b.games[2].expected.globalBoundaries.boundaries.pop(),b=>b.games[0].expected.memoryBoundaries.pop(),b=>b.games[1].expected.memoryBoundaries[0].hash[0]++,b=>b.games[2].presentationDenominator.logicalGameFrames=2,b=>b.games[2].recipeSha256='f'.repeat(64),b=>b.games[2].segmentSha256.push('f'.repeat(64))]){
     const b=batch();mutate(b);a.throws(()=>G.admit(b,manifest));
   }
+});
+test('invocation commits cannot relabel a retained module as an emulator build change',()=>{
+  const c=row();c.testedBuild={commit:'actual-source',moduleSha256:'retained-module'};
+  const report=G.compare({rows:[c]},{rows:[clone(c)]},{fromCommit:'old-tooling',toCommit:'new-tooling'});
+  a.equal(report.rows[0].comparisonKind,'same-build-retiming');a.deepEqual(report.commitRange,{from:'actual-source',to:'actual-source'});
 });
 test('first baseline makes no historical regression or improvement claim',()=>{
   const report=G.compare({rows:[row()]},null,{toCommit:'a',engines:manifest.engines});

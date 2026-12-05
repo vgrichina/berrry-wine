@@ -537,14 +537,17 @@ function selectedCpuMicroseconds(cpu, metric) {
 function validateRecord(record, loaded, engine, { synthetic = false, cpuMetric: metric } = {}) {
   metric = cpuMetric(metric);
   const r = loaded.recipe;
+  const candidate=loaded.testedBuild;
+  check(require('node:util').isDeepStrictEqual(record.testedBuild,candidate),'tested build identity mismatch (candidate records require explicit admission)');
+  if(candidate) require('./canonical-cpu-gate.cjs').verifyCandidate(candidate);
   check(!loaded.preparation && r.kind === 'game-measurement', 'preparation is not a game measurement');
   check(ENGINES.includes(engine), 'unsupported engine');
   check(record.schemaVersion === 1 && record.kind === (synthetic ? 'synthetic-test' : 'game-measurement') &&
     record.synthetic === synthetic, 'synthetic/invalid record cannot be a game measurement');
-  check(record.app === r.app && record.commit === r.commit &&
+  check(record.app === r.app && record.commit === (candidate?.commit || r.commit) &&
     record.recipeSha256 === loaded.recipeSha256, 'record recipe identity mismatch');
   for (const key of ['wasm', 'replay', 'snapshot', 'input']) {
-    check(record[`${key}Sha256`] === r[key].sha256, `record ${key} hash mismatch`);
+    check(record[`${key}Sha256`] === (key==='wasm' && candidate ? candidate.moduleSha256 : r[key].sha256), `record ${key} hash mismatch`);
   }
   check(record.sourcePatchSha256 === (r.sourcePatch && r.sourcePatch.sha256), 'record patch mismatch');
   check(record.engine && record.engine.name === engine, 'engine mismatch');

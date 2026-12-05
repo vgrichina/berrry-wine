@@ -9,7 +9,7 @@ Run with Node 24 (the retained snapshots require native zstd):
 
 The maintained manifest `tools/canonical-cpu-gate.json` pins the existing RA95,
 BG2 and Solitaire recipe/module/WARP/segment/work identities, strict FULL hash
-and both all-global endpoints. Planning rehashes original capture evidence,
+and FULL memory plus all globals of every instance at both endpoints. Planning rehashes original capture evidence,
 WASNAPs and modules using `perf-suite.js`; the queue must contain all three
 games before allocation. No game admission or source checkout goes to Boat.
 
@@ -43,8 +43,10 @@ rewritten. To compare a later invocation against that baseline:
 Comparison re-admits raw process custody, termination, FULL correctness and
 both global endpoints, hashed perf-suite records and remote transfer proofs;
 it does not trust stored medians. A strictly greater than 3% increase is a
-regression (exit 1), with the invocation Git commit range in every row. Exact
-3% passes. Changed module/capture/work/engine ELF/version/flags, CPU host class,
+regression (exit 1), with the **tested source** Git commit range in every row.
+Candidate rows also retain the exact source patch, build facts, shipped module
+and derived snapshot module identities. Invocation commits describe tooling,
+never the tested emulator. Exact 3% passes. Changed capture/work/engine ELF/version/flags, CPU host class,
 runner, counter or CPU scope is incomparable (exit 2), with no percentage or
 improvement claim. Default jsvu releases are recorded and checked against the
 manifest's immutable engine identities; an updated release cannot silently
@@ -52,10 +54,81 @@ become a comparable result. A new approved cohort requires a deliberate
 manifest update and new baseline. A completed first baseline or passing
 comparison exits 0. Setup/admission failure exits 1 and never qualifies CPU.
 
+## Explicit candidate builds
+
+Prepare an immutable candidate from the current canonical build, after running
+the locked build. Preparation verifies fresh compiler inputs/configuration and
+the shipped module against `watx-facts.json`, retains the exact Git HEAD plus
+binary source diff, and derives the snapshot twin with the maintained
+`prepareModuleBytes`. Untracked compiler inputs refuse preparation. No capture,
+WARP, WASNAP or historical recipe is rewritten.
+
+```sh
+flock /tmp/wine-build.lock bash tools/build.sh
+/home/user/.nvm/versions/node/v24.18.1/bin/node tools/canonical-cpu-gate.cjs candidate scratch/runs/NEW_ID/candidate
+/home/user/.nvm/versions/node/v24.18.1/bin/node tools/canonical-cpu-gate.cjs plan --candidate=scratch/runs/NEW_ID/candidate
+/home/user/.nvm/versions/node/v24.18.1/bin/node tools/canonical-cpu-gate.cjs preflight scratch/runs/NEW_ID/preflight --candidate=scratch/runs/NEW_ID/candidate
+/home/user/.nvm/versions/node/v24.18.1/bin/node tools/canonical-cpu-gate.cjs run scratch/runs/NEW_MEASUREMENT scratch/runs/BASELINE --candidate=scratch/runs/NEW_ID/candidate
+```
+
+The candidate module may differ only through the maintained qualifier's
+supported code-body edits: all non-code sections, function/local layouts,
+indices, tables, region layout, global initializers and declaration identities
+stay fixed. General edits require complete function/global names and refuse
+unsupported table/passive-segment/memory-growth state. Unnamed modules admit
+only the qualifier's provable entry-NOP control. Changed layouts require a
+new reviewed capture/cohort; no guessed slot mapping is admitted.
+
+The strict replay path supplies the original module solely to verify the WARP
+fingerprint and identical non-code sections. It restores the unchanged embedded
+SNAP, makes no flushes/settings/loose exceptions, validates every crossing,
+checks the final FULL hash, and checks FULL memory and all mutable globals of
+every instance at **both** MARK endpoints. The existing guest-only
+`--cross-build` mode is not used. All three local replays must pass under
+`native-supervise.cjs` and global emulator flocks before `run` may allocate.
+The same checks run inside every timed engine process. Local replay receipts
+collect no timings; remote CPU still includes endpoint verification.
+
+Capture identity remains fixed while `testedBuild` binds the module actually
+uploaded and the corresponding source. Candidate perf-suite records carry
+that explicit identity and require an explicitly admitted candidate when read;
+they cannot masquerade as original-module measurements. Comparison first
+audits semantics, raw CPU custody and environment/work identities. Rows report
+both tested builds, source ranges and whether this is a build change or a
+retiming of the same module. Tool invocation commits cannot create a build
+change. Replay-tool hashes also form part of comparability.
+
+This stronger endpoint policy changes verification work. Historical baselines
+remain untouched and incomparable; establish a new baseline with this version
+before comparing a candidate. The earlier table below is historical evidence,
+not a baseline for this policy.
+
+## Build-comparison integration check (2026-12-05)
+
+Evidence: `scratch/runs/canonical-gate-build-comparison-fix-20261205T201220/`.
+The actual maintained baseline preflight passed RA95, BG2 and Solitaire: all
+512 MiB of memory at both endpoints, all 4411 mutable globals of all 2/6/1
+instances, strict FULL replay and normal supervised exits. No CPU was measured.
+
+Candidate preparation bound shipped module `15217e722d8331b58623307ce79915eaf2ea03c893d89eafdc4908bcda69db83`
+and snapshot twin `2fa03638a32a877666560cfa724ade244d9e9de4fffa9a438c3798d51036d277`.
+The maintained candidate preflight and `run` truthfully exited 2 before runtime
+or allocation: RA95's function declaration section (3) differs from the
+retained module. This candidate cannot restore that historical work under the
+strict contract. There is no passing candidate CPU gate, before/after batch,
+regression percentage or optimization claim. No box was created (ID, state,
+expiry and stop receipt are null).
+
+Authored two-instance tests exercise the supported changed-code path with
+unchanged work and both endpoints; a named semantic change and independent
+memory/global corruption refuse. Tests also cover changed work, source/module
+binding, forbidden guest-hash escapes and a changed-build >3% regression whose
+range comes from tested sources rather than invocation commits.
+
 Tests use synthetic data only:
 
 ```sh
-node --test test/test-canonical-cpu-gate.cjs test/test-bench-box-globals.cjs
+node --test test/test-canonical-cpu-gate.cjs test/test-bench-box-globals.cjs test/test-strict-build-replay.cjs
 node test/test-bench-box.cjs
 ```
 

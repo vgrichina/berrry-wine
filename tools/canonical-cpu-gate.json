@@ -92,7 +92,25 @@
                 ]
               }
             ]
-          }
+          },
+          "memoryBoundaries": [
+            {
+              "batch": 32290,
+              "bytes": 536870912,
+              "hash": [
+                3330799420,
+                3296225431
+              ]
+            },
+            {
+              "batch": 32594,
+              "bytes": 536870912,
+              "hash": [
+                2915369666,
+                3822295789
+              ]
+            }
+          ]
         },
         "moduleSha256": "bb1ea90e3bfe2327cb5b49668a1db13cd2abfd358b76db22498fab39f4c94fea",
         "recordingSha256": "1459a673c4e0b8044b33a46f710365f2df925be7806f485f7fd707aa01189136",
@@ -197,7 +215,25 @@
                 ]
               }
             ]
-          }
+          },
+          "memoryBoundaries": [
+            {
+              "batch": 77202,
+              "bytes": 536870912,
+              "hash": [
+                3901778723,
+                3743613334
+              ]
+            },
+            {
+              "batch": 78002,
+              "bytes": 536870912,
+              "hash": [
+                1705643599,
+                424752694
+              ]
+            }
+          ]
         },
         "moduleSha256": "bb1ea90e3bfe2327cb5b49668a1db13cd2abfd358b76db22498fab39f4c94fea",
         "recordingSha256": "66ae8ac74a3aef8caba0b7c8a3f1a680f56aeb2d4ef421173bfce7b1f19690de",
@@ -269,12 +305,31 @@
                 ]
               }
             ]
-          }
+          },
+          "memoryBoundaries": [
+            {
+              "batch": 1171,
+              "bytes": 536870912,
+              "hash": [
+                2521396548,
+                432141415
+              ]
+            },
+            {
+              "batch": 3171,
+              "bytes": 536870912,
+              "hash": [
+                4140633798,
+                3311143543
+              ]
+            }
+          ]
         },
         "moduleSha256": "bb1ea90e3bfe2327cb5b49668a1db13cd2abfd358b76db22498fab39f4c94fea",
         "recordingSha256": "b4f1a8c811022adf907692098450b4d87d9f47811cb0b9e764d23d00de3fc223",
         "segmentSha256": []
       }
     }
-  ]
+  ],
+  "requireFullMemoryEndpoints": true
 }

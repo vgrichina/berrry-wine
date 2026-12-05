@@ -61,6 +61,24 @@ var WarpReplay = (function () {
     // opts.logWasm: the module the log was recorded with, when replaying its
     // unshared twin (tools/wasm-replay.js prep); the caller checks they match
     var fpw = opts.logWasm || opts.wasm;
+    // Strict candidate replay keeps the embedded SNAP and all private state.
+    // Only code bodies may change; declarations, indices, tables, data and
+    // global initializers must be byte-identical. Never enable crossBuild's
+    // flush/guest-hash behavior for this path.
+    if (opts.strictCandidate) {
+      if (!opts.logWasm || hashMode !== 'full' || flushAll || (opts.loose || []).length)
+        throw new Error('strict candidate requires original module, FULL and unchanged state');
+      var sourceSections = Sigs.parse(fpw).sections, candidateSections = sigs.sections;
+      if (sourceSections.length !== candidateSections.length) throw new Error('strict candidate layout mismatch');
+      for (var si = 0; si < sourceSections.length; si++) {
+        var sa = sourceSections[si], sb = candidateSections[si];
+        if (sa.id !== sb.id) throw new Error('strict candidate section mismatch');
+        if (sa.id === 10) continue;
+        if (sa.end - sa.bodyStart !== sb.end - sb.bodyStart) throw new Error('strict candidate layout mismatch: ' + sa.id);
+        for (var bi = 0; bi < sa.end - sa.bodyStart; bi++)
+          if (fpw[sa.bodyStart + bi] !== opts.wasm[sb.bodyStart + bi]) throw new Error('strict candidate layout mismatch: ' + sa.id);
+      }
+    }
     if (log[4] !== sigs.funcImports.length || log[5] !== sigs.exports.length ||
         (!opts.crossBuild && (log[6] !== fpw.length || log[7] !== L.fnvBytes(fpw))))
       throw new Error('log was recorded with a different wasm module');
@@ -211,6 +229,7 @@ var WarpReplay = (function () {
             // mark; final verification follows the last. Never catch hook errors
             // as guest traps. The observer must not call guest exports.
             if (opts.onMark) opts.onMark(kind, value, counts);
+            if (opts.onEndpoint) opts.onEndpoint(kind, value, u32);
             break;
           }
           case L.T_HASH: {

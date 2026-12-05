@@ -296,7 +296,7 @@ function addFile(files, local, remote, expected) {
   check(/\.(wasm|wasnap|warp)(\.s[1-9]\d*)?$/.test(local) || local.startsWith(path.join(ROOT,'tools','wasm-replay')), 'non replay input rejected');
   files.push({local:fs.realpathSync(local),remote,sha256:expected});
 }
-function globalProof(loaded) {
+function globalProof(loaded, {memory=false}={}) {
   const S=require('./wasm-replay/wasm-sigs.js'),L=require('./wasm-replay/log-format.js');
   const r=loaded.recipe,base=loaded.captureDirectory||loaded.directory;
   check(!loaded.qualification,'all-global endpoints require original module');
@@ -351,13 +351,27 @@ function globalProof(loaded) {
       return L.hashWords(words,0,words.length);
     })};
   });
+  if(memory) return raw.map(b=>{
+    check(Number.isSafeInteger(b.memoryBytes) && b.memoryBytes>0 && Array.isArray(b.memoryHash) && b.memoryHash.length===2 && b.memoryHash.every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff),'raw FULL memory endpoint missing');
+    return {batch:b.batch,bytes:b.memoryBytes,hash:b.memoryHash};
+  });
   return {sourceSha256:entry.sha256,globalsPerInstance:globals.length,boundaries};
 }
 // Serialized into each engine shell. Read every mutable global in every
 // actual instance at BOTH MARK endpoints; never write a guest/global value.
-function globalObserver(proof,globals,instances,hashWords,valueWords) {
-  const observed=[];
+function globalObserver(proof,globals,instances,hashWords,valueWords,memoryProof) {
+  const observed=[],memoryObserved=[];
   return {
+    memory(kind,batch,u32) {
+      const expected=memoryProof?.find(b=>b.batch===batch);if(!expected)return;
+      const actual={batch,bytes:u32.byteLength,hash:hashWords(u32,0,u32.length)};
+      if(kind!==1 || memoryObserved.some(b=>b.batch===batch) || JSON.stringify(actual)!==JSON.stringify(expected))throw Error('FULL memory endpoint mismatch');
+      memoryObserved.push(actual);
+    },
+    finishMemory() {
+      if(JSON.stringify(memoryObserved)!==JSON.stringify(memoryProof))throw Error('both FULL memory endpoints not observed');
+      return memoryObserved;
+    },
     mark(kind,batch) {
       const expected=proof.boundaries.find(b=>b.batch===batch);if(!expected)return;
       if(kind!==1 || globals.length!==proof.globalsPerInstance || instances.length!==expected.instances.length || observed.some(b=>b.batch===batch))throw Error('all-global endpoint shape mismatch');
@@ -385,6 +399,7 @@ async function plan(manifest) {
     const e=suite.projectCapture(l), r=l.recipe, w=e.expected;
     const captureDirectory=l.captureDirectory||l.directory;
     if(manifest.requireAllGlobals===true)w.globalBoundaries=globalProof(l);
+    if(manifest.requireFullMemoryEndpoints===true)w.memoryBoundaries=globalProof(l,{memory:true});
     if(l.qualification) addFile(files,l.qualification.sourceWasm,'/home/user/bench/'+r.app+'/recording-module.wasm',l.qualification.sourceWasmSha256);
     check(w && Array.isArray(w.hash) && w.hash.length===2 && w.hash.every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff), r.app+': missing full replay hash');
     check(w.firstMark===r.work.startBatch && w.lastMark===r.work.endBatch && w.runCalls===r.work.replayCalls, r.app+': replay call/mark mismatch');
@@ -422,6 +437,7 @@ function validateReplay(row, expected) {
   check(row.marks===expected.lastMark-expected.firstMark+1 && row.flushed===false && Array.isArray(row.settings) && row.settings.length===0 && Object.keys(row.looseMismatches||{}).length===0,'changed replay rejected');
   check(Object.keys(row.counts||{}).length===Object.keys(expected.counts).length && Object.keys(expected.counts).every(k=>row.counts[k]===expected.counts[k]),'exact replay counts mismatch');
   if(expected.globalBoundaries)check(require('node:util').isDeepStrictEqual(row.globalBoundaries,expected.globalBoundaries),'all-global endpoint receipt mismatch');
+  if(expected.memoryBoundaries)check(require('node:util').isDeepStrictEqual(row.memoryBoundaries,expected.memoryBoundaries),'FULL memory endpoint receipt mismatch');
   return row;
 }
 function shellSource(game,engine) {
@@ -429,11 +445,11 @@ function shellSource(game,engine) {
   const proof=game.expected?.globalBoundaries;
   const observer=proof?`var __native=WebAssembly.Instance,__instances=[],__globals=WasmSigs.parse(__wasm).globals.filter(function(g){return g.mutable;});
 WebAssembly.Instance=new Proxy(__native,{construct:function(t,args){var i=Reflect.construct(t,args,t);__instances.push(i);return i;}});
-var __observer=(${globalObserver.toString()})(${JSON.stringify(proof)},__globals,__instances,WarpLog.hashWords,WarpLog.valueWords);` : '';
+var __observer=(${globalObserver.toString()})(${JSON.stringify(proof)},__globals,__instances,WarpLog.hashWords,WarpLog.valueWords,${JSON.stringify(game.expected?.memoryBoundaries)});` : '';
   return `var __read=${engine==='v8'?'function(p){return new Uint8Array(readbuffer(p));}':"function(p){return os.file.readFile(p,'binary');}"};\n`+
     `var __base=${JSON.stringify(dir)};function __words(p){var b=__read(p);return new Uint32Array(b.buffer,b.byteOffset,b.byteLength>>>2);}\n`+
     `var __wasm=__read(__base+'/module.wasm');${observer}\n`+
-    `var __r;try{__r=WarpReplay.run({wasm:__wasm,log:__words(__base+'/window.warp'),segment:function(n){return __words(WarpLog.segmentPath(__base+'/window.warp',n));},now:function(){return performance.now();},logWasm:${game.qualification?"__read(__base+'/recording-module.wasm')":'null'},hash:'full'${proof?',onMark:__observer.mark':''}});${proof?'__r.globalBoundaries=__observer.finish();':''}}finally{${proof?'WebAssembly.Instance=__native;':''}}print('WARP-RESULT '+JSON.stringify(__r));`;
+    `var __r;try{__r=WarpReplay.run({wasm:__wasm,log:__words(__base+'/window.warp'),segment:function(n){return __words(WarpLog.segmentPath(__base+'/window.warp',n));},now:function(){return performance.now();},logWasm:${game.qualification||game.testedBuild?"__read(__base+'/recording-module.wasm')":'null'},strictCandidate:${!!game.testedBuild},hash:'full'${proof?',onMark:__observer.mark':''}${game.expected?.memoryBoundaries?',onEndpoint:__observer.memory':''}});${proof?'__r.globalBoundaries=__observer.finish();':''}${game.expected?.memoryBoundaries?'__r.memoryBoundaries=__observer.finishMemory();':''}}finally{${proof?'WebAssembly.Instance=__native;':''}}print('WARP-RESULT '+JSON.stringify(__r));`;
 }
 // These functions are also serialized into remote orchestration commands.
 // /proc custody follows the native-supervise process-group/polling model,
@@ -573,6 +589,7 @@ async function stopOwned(boat,lease,out){
 function assembleRecord(game,engine,sample,environment,runnerSha256,logs){
   const perf=require('./perf-suite.js'),loaded=perf.loadRecipe(game.directory),r=loaded.recipe,projection=perf.projectCapture(loaded);
   if(game.expected.globalBoundaries)projection.expected.globalBoundaries=globalProof(loaded);
+  if(game.expected?.memoryBoundaries)projection.expected.memoryBoundaries=globalProof(loaded,{memory:true});
   check(loaded.recipeSha256===game.recipeSha256,'capture changed after planning');
   check(require('node:util').isDeepStrictEqual(game.qualification,loaded.qualification?.artifact),'qualification changed after planning');
   check(require('node:util').isDeepStrictEqual(game.work,r.work) && require('node:util').isDeepStrictEqual(game.expected,projection.expected),'planned work changed');
@@ -584,6 +601,11 @@ function assembleRecord(game,engine,sample,environment,runnerSha256,logs){
     runnerSha256,engine:{name,version:identity.version,tier:'default mixed tiering (compile/restore/tier-up included)',architecture:environment.architecture,host:environment.host,executableSha256:identity.sha256},
     status:'complete',exitCode:0,signal:null,replayVerified:true,snapshotRestored:true,work:r.work,cpu:sample.cpu,
     engineTermination:{status:'verified',source:'wait4-child-receipt',exitCode:0,signal:null},correctness:sample.replay,presentationDenominator:projection.presentationDenominator,logs};
+  if(game.testedBuild){
+    require('./canonical-cpu-gate.cjs').verifyCandidate(game.testedBuild);
+    record.testedBuild=game.testedBuild;record.commit=game.testedBuild.commit;record.wasmSha256=game.moduleSha256;
+    loaded.testedBuild=game.testedBuild;
+  }
   perf.validateRecord(record,loaded,name,{cpuMetric:sample.cpuMetric});return record;
 }
 function retainSample(batch,out,g,engine,rep,environment){
@@ -651,7 +673,7 @@ function summarize(batch,out,environment){
     for(const g of batch.games)for(const engine of ['v8','sm']){
       all.push(retainSample(batch,out,g,engine,rep,environment));
     }
-    const suite=batch.games.map(g=>perf.loadRecipe(g.directory));
+    const suite=batch.games.map(g=>({...perf.loadRecipe(g.directory),testedBuild:g.testedBuild}));
     // Exercise the same retained-artifact reader and aggregate gate consumers use.
     perf.aggregate(suite,perf.readRecords(directory,suite),{cpuMetric:batch.cpuMetric});
   }

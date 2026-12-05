@@ -15,6 +15,10 @@ test('all-global proof binds both raw schemas, identity, every instance and endp
   const saveRaw=rows=>{fs.writeFileSync(raw,rows.map(x=>JSON.stringify(x)).join('\n')+'\n');fs.writeFileSync(evidence,JSON.stringify({logs:[{path:'window.warp.globals.jsonl',sha256:hash(raw)}],replayWindow:{counts:{insts:2}}}));};
   const loaded={directory:dir,recipe:{work:{startBatch:10,endBatch:20}},artifacts:{wasm:module,evidence}};
   saveRaw(boundaries);const proof=b.globalProof(loaded);a.equal(proof.globalsPerInstance,2);
+  a.throws(()=>b.globalProof(loaded,{memory:true}),/FULL memory endpoint/);
+  const full=boundaries.map((row,i)=>({...row,memoryBytes:65536,memoryHash:[i+1,i+2]}));saveRaw(full);
+  a.deepEqual(b.globalProof(loaded,{memory:true}),full.map(row=>({batch:row.batch,bytes:row.memoryBytes,hash:row.memoryHash})));
+  full[1].memoryHash=[-1,2];saveRaw(full);a.throws(()=>b.globalProof(loaded,{memory:true}),/FULL memory endpoint/);
   const objects=boundaries.map(x=>({batch:x.batch,instances:x.rows.map(row=>({instance:row.instance,globals:{__wrg0:row.globals[0].words[0],__wrg1:{bigint:String(row.globals[1].words[0])}}}))}));
   saveRaw(objects);a.deepEqual(b.globalProof(loaded).boundaries,proof.boundaries);
   fs.appendFileSync(raw,' ');a.throws(()=>b.globalProof(loaded),/identity/);
