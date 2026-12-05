@@ -63,6 +63,31 @@ It returns `dependency` with the exact selected imports, loaded module paths,
 pixels and PNG digest. Nothing is written as an image. This is dependency
 qualification, with no guest execution or gameplay claim.
 
+`run({entry: root + '/test/run.js', args: [], startupProbe, ...})` advances
+past that rendering validation to the original registered CLI startup. Supply
+`startupProbe: {arguments, module, snapshot}`. `arguments` pins the retained
+original argv JSON with absolute `file`, `bytes`, `sha256` and `base64`;
+`module` and `snapshot` are absolute file pins with `bytes` and `sha256`.
+All three must also be present in `create`'s `inputs`. The parent verifies
+them before spawn, the launch digest authenticates their transfer, and the
+child independently hashes the named module and checkpoint. The original
+argv's `--require`, historical helper path and `test/run.js` prefix are parsed
+as data; that helper never executes. The remaining arguments pass unchanged
+to the unmodified original CLI, subject to a finite startup option allowlist.
+
+The original registry, CLI, failure cleanup and snapshot-session functions
+execute through the private source Map. A wrapper observes the original
+snapshot constructor's arguments and calls it unchanged. The result records
+the registered EXE, required HPI mapping, original snapshot path, active session
+and clock fingerprint. The CLI filesystem has no live-source/media fallback:
+only existence checks for the authenticated module succeed, and its module
+read throws a unique fence error. Qualification requires the original error
+handler to receive that exact error. No module bytes reach the CLI, no guest
+memory is allocated, and the snapshot is never decoded or restored. Snapshot
+content compatibility, input dispatch, later media mounting and nested runtime
+transfer remain OPEN. The launch uses the adapter's sanitized current
+environment; historical environment identity remains UNKNOWN.
+
 Focused loader checks:
 
 ```
@@ -90,6 +115,18 @@ children still pass, including the181-command plan. The historical installed
 package's observed hash remains UNKNOWN: package provenance here is the
 original Git lock's SRI archive. Later guest startup and child/Worker routes
 remain unqualified.
+
+The1604 startup run uses the retained original hammer-support argv and the
+same115 guest plus4 native records (118 unique paths). Its finite authentic
+child reaches the registered TA manifest and snapshot-session setup before the
+module-read fence;87 private modules load. Seven final startup children cover
+that path, missing original registry, missing snapshot process-tree source,
+corrupt argv transfer, argv plus pin drift, cancellation and setup failure.
+Five before-spawn negatives cover corrupt argument bytes, absent input pins,
+pre-cancellation, input drift and a missing input file. Every child has close,
+both EOFs and independent finite kill0 plus `/proc` absence checks. The original
+181-command dispatcher regression plan remains25896..33653. This is startup
+resolution qualification only; it does not qualify restoration or gameplay.
 
 This verifies the runtime loader and adapter integration without a game boot or
 snapshot restore. It establishes no gameplay, target identity, order consequence,

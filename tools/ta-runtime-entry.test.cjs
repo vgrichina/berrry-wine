@@ -221,5 +221,82 @@ async function dependencySuite(config) {
   }finally{fs.unlinkSync(input);}
   return {checks,children,dependency:good.dependency,preSpawnNegatives:4,fullRunnerBooted:false};
 }
-module.exports = {unit, authenticSuite, dependencySuite, record};
+// Original argv is supplied as authenticated DATA by the caller. No tracked
+// test knows an evidence path or executes a historical helper.
+async function startupSuite(config) {
+  const {root, records, packageImports, node, inputs, guard, directory, startupProbe} = config;
+  const options = {root,records,packageImports,node,inputs,guard,native:path.join(root,'tools/native-supervise.cjs')};
+  const runtime = name => ({entry:path.join(root,'test/run.js'),args:[],startupProbe,
+    totalMs:4000,runDirectory:path.join(directory,name)});
+  const checks=[],children=[];
+  async function run(name,opts=options,expected,signal) {
+    let result,error;
+    try {result=await create(opts).run({...runtime(name),signal});}catch(e){error=e;result=e.result;}
+    if(expected)assert.match(error?.message||'',expected,name);else assert.ifError(error);
+    const s=result?.observation;
+    assert(s?.close&&s.stdoutEOF&&s.stderrEOF&&s.absent&&s.procAbsent!==false,name);
+    const observer=require('node:child_process').spawnSync(node.file,['-e',
+      'const fs=require("node:fs"),p=Number(process.argv[1]);if(fs.existsSync("/proc/"+p))process.exit(4);try{process.kill(p,0);process.exit(2)}catch(e){if(e.code!=="ESRCH")process.exit(3)}',String(s.pid)],
+      {timeout:2000,maxBuffer:4096,stdio:'pipe'});
+    assert.equal(observer.status,0);s.independentObserver={status:observer.status,signal:observer.signal};
+    assert.equal(result.dispatched,null);children.push({name,...s});checks.push({name,error:error?.message||null,pid:s.pid});return result;
+  }
+  const good=await run('original-registered-startup');
+  const d=good.dependency;
+  assert.equal(d.app,'total_annihilation_demo');
+  assert.equal(d.snapshot.loadPath,startupProbe.snapshot.file);
+  assert.equal(d.snapshot.meta.exe,path.join(root,d.manifest.exe));
+  assert(d.snapshot.fingerprint.includes('--batch-size=20000'));
+  assert(d.snapshot.fingerprint.includes('--tick-ms-per-batch=16'));
+  assert.equal(d.manifest.files.length,1);
+  assert.equal(d.manifest.files[0].vfsPath,'c:\\tademo.hpi');
+  assert.equal(d.manifest.files[0].size,20474804);
+  assert.equal(d.moduleReadFenced,true);assert.equal(d.historicalPreloadExecuted,false);
+  assert.equal(d.snapshotRestored,false);assert.equal(d.guestAllocated,false);assert.equal(d.gameBoot,false);
+  assert(d.loaded.includes(path.join(root,'test/run.js')));
+  for(const file of ['lib/apps.js','lib/snapshot/session.js','lib/snapshot/process-tree.js'])assert(d.loaded.includes(path.join(root,file)));
+  assert.deepEqual(d.accesses.map(x=>x.op),['exists','exists','read']);
+  assert(d.accesses.every(x=>x.file===startupProbe.module.file));
+  const missing=await run('missing-original-registry',
+    {...options,records:records.filter(r=>r.file!==path.join(root,'lib/apps.js'))},/dependency probe failed/);
+  assert.match(missing.observation.stderr,/missing private entry/);
+  const session=await run('missing-snapshot-process-tree',
+    {...options,records:records.filter(r=>r.file!==path.join(root,'lib/snapshot/process-tree.js'))},/dependency probe failed/);
+  assert.match(session.observation.stderr,/missing private source/);
+  const cp=require('node:child_process');
+  async function transferFault(name,mutate) {
+    const spawn=cp.spawn;let injected=false;
+    cp.spawn=function(...args){const child=spawn(...args);if(child.stdio[3]){
+      const end=child.stdio[3].end.bind(child.stdio[3]);child.stdio[3].end=(bytes,...rest)=>{injected=true;return end(mutate(bytes),...rest);};
+    }return child;};
+    try {const result=await run(name,options,/dependency probe failed/);assert(injected);assert.match(result.observation.stderr,/runtime transfer digest/);}
+    finally {cp.spawn=spawn;}
+  }
+  await transferFault('corrupt-argv-transfer',bytes=>{const b=JSON.parse(bytes);b.startup.arguments.base64=Buffer.from('corrupt').toString('base64');return Buffer.from(JSON.stringify(b));});
+  await transferFault('argv-and-pin-drift',bytes=>{const b=JSON.parse(bytes),a=b.startup.arguments;
+    const text=Buffer.from(a.base64,'base64').toString().replace('total_annihilation_demo','sol');
+    a.base64=Buffer.from(text).toString('base64');a.sha256=sha(text);a.bytes=Buffer.byteLength(text);return Buffer.from(JSON.stringify(b));});
+  const abort=new AbortController();let admitted=false,timer;
+  const cancelGuard=n=>{guard(n);if(n>262144)admitted=true;else if(admitted&&n===0&&!timer)timer=setTimeout(()=>abort.abort(),1);};
+  try {await run('cancel-startup',{...options,guard:cancelGuard},/cancelled/,abort.signal);}
+  finally {clearTimeout(timer);}
+  let allocated=false;
+  const setupGuard=n=>{guard(n);if(n>262144)allocated=true;else if(allocated&&n===0)throw Error('startup setup failure');};
+  await run('startup-setup-failure',{...options,guard:setupGuard},/startup setup failure/);
+  await assert.rejects(create(options).run({...runtime('corrupt-arguments'),startupProbe:{...startupProbe,
+    arguments:{...startupProbe.arguments,base64:Buffer.from('corrupt').toString('base64')}}}),/startup arguments authentication/);
+  await assert.rejects(create(options).run({...runtime('missing-input-pin'),startupProbe:{...startupProbe,
+    snapshot:{...startupProbe.snapshot,sha256:'0'.repeat(64)}}}),/unpinned startup input/);
+  const pre=new AbortController();pre.abort();
+  await assert.rejects(create(options).run({...runtime('cancel-before'),signal:pre.signal}),/cancelled before setup/);
+  const fs=require('node:fs'),input=path.join(directory,'drift-input');guard(5);fs.writeFileSync(input,'first');
+  try {
+    const prepared=create({...options,inputs:[...inputs,{file:input,sha256:sha('first')}]});
+    guard(5);fs.writeFileSync(input,'drift');await assert.rejects(prepared.run(runtime('input-drift')),/input drift/);
+    assert.throws(()=>create({...options,inputs:[...inputs,{file:input+'-missing',sha256:sha('first')}]}),/ENOENT/);
+  }finally{fs.unlinkSync(input);}
+  return {checks,children,dependency:d,preSpawnNegatives:5,originalEnvironmentKnown:false,
+    manifestResolved:true,snapshotSessionConfigured:true,snapshotRestoreQualified:false,nestedRuntimesQualified:false};
+}
+module.exports = {unit, authenticSuite, dependencySuite, startupSuite, record};
 if (require.main === module) unit().then(r => console.log(JSON.stringify(r))).catch(e => {console.error(e);process.exitCode=1;});

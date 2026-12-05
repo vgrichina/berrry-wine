@@ -222,18 +222,90 @@ function renderingProbe(loader, b) {
     loaded: loader.loaded, gameBoot: false};
 }
 
+// Execute the unmodified registered CLI through snapshot-session setup. The
+// module read is an explicit fence: no WASM bytes reach the CLI or guest VM.
+async function startupProbe(b) {
+  const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
+  const p = b.startup, digest = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
+  const argvBytes = Buffer.from(p.arguments.base64, 'base64');
+  if (digest(argvBytes) !== p.arguments.sha256 || argvBytes.length !== p.arguments.bytes)
+    throw Error('startup arguments authentication');
+  const original = JSON.parse(argvBytes);
+  // The historical preload is data, never an executable recovery helper.
+  if (!Array.isArray(original) || original.some(x => typeof x !== 'string') ||
+      original[0] !== '--require' || !path.isAbsolute(original[1]) || original[2] !== 'test/run.js')
+    throw Error('original startup argv prefix');
+  const args = original.slice(3);
+  const allowed = /^(?:--(?:wasm|app|screen|batch-size|tick-ms-per-batch|repaint-every|snapshot-load|max-seconds|max-batches|input)=[^\0]+|--(?:control-stdin|frozen|snapshot-control|quiet-api|quiet-blocks|no-close|no-build))$/;
+  if (args.some(arg => !allowed.test(arg))) throw Error('unsupported startup probe arguments');
+  const values = name => args.filter(x => x.startsWith('--' + name + '='));
+  for (const [name, pin] of [['wasm', p.module], ['snapshot-load', p.snapshot]]) {
+    if (values(name).length !== 1 || values(name)[0] !== '--' + name + '=' + pin.file)
+      throw Error('startup path binding ' + name);
+    const h = crypto.createHash('sha256'), fd = fs.openSync(pin.file, 'r'), chunk = Buffer.alloc(65536);
+    let count = 0, n;
+    try { while ((n = fs.readSync(fd, chunk, 0, chunk.length, null))) { h.update(chunk.subarray(0,n)); count += n; } }
+    finally { fs.closeSync(fd); }
+    if (h.digest('hex') !== pin.sha256 || count !== pin.bytes) throw Error('startup input drift ' + name);
+  }
+  if (values('app').length !== 1 || !args.includes('--no-build'))
+    throw Error('unsupported startup probe arguments');
+  process.argv = [process.execPath, b.entry, ...args];
+  const accesses = [], boundary = new Error('TA_STARTUP_MODULE_READ_FENCE');
+  let fenced = false, snapshot, caughtBoundary = false;
+  const errorOutput = console.error;
+  const deny = name => (...args) => { throw Error('unprepared startup filesystem ' + name + ' ' + String(args[0])); };
+  // No host source, package, media or cache fallback through filesystem APIs.
+  const privateFS = new Proxy({}, {get(_, key) {
+    if (key === 'constants') return fs.constants;
+    if (key === 'existsSync') return file => { accesses.push({op:'exists',file:String(file)});
+      if (file !== p.module.file) throw Error('unprepared startup exists ' + file); return true; };
+    if (key === 'readFileSync') return file => { accesses.push({op:'read',file:String(file)});
+      if (file !== p.module.file) throw Error('unprepared startup read ' + file);
+      fenced = true; throw boundary; };
+    return deny(String(key));
+  }});
+  const loader = sourceLoader(b.records, b.edges, {'fs':privateFS,'node:fs':privateFS}, b.entry, b.packageImports);
+  try {
+    const root = path.dirname(path.dirname(b.entry)), app = values('app')[0].slice(6);
+    const apps = loader.load(path.join(root,'lib/apps.js'));
+    const entry = apps.APPS[app];
+    if (!entry || !entry.exe || !entry.requiredFiles || !Array.isArray(entry.files)) throw Error('original registered manifest missing');
+    const session = loader.load(path.join(root,'lib/snapshot/session.js')), create = session.createSnapshotSession;
+    session.createSnapshotSession = options => {
+      const actual = create(options);
+      snapshot = {active:actual.active, loadPath:options.getArg('snapshot-load',null),
+        meta:options.meta, fingerprint:options.fingerprint};
+      return actual;
+    };
+    console.error = (...args) => { if (args[0] === boundary) caughtBoundary = true; errorOutput(...args); };
+    loader.load(b.entry);
+    // main() and its original failure-cleanup/catch settle before qualification.
+    await new Promise(resolve => setImmediate(resolve));
+    if (!fenced || !caughtBoundary || !snapshot?.active || snapshot.loadPath !== p.snapshot.file ||
+        snapshot.meta.app !== app || snapshot.meta.exe !== path.resolve(root,entry.exe) || process.exitCode !== 1)
+      throw Error('original startup boundary not reached: ' + JSON.stringify({fenced,snapshot,exitCode:process.exitCode,failures:loader.failures}));
+    process.exitCode = 0;
+    return {entry:b.entry, app, manifest:entry, snapshot, args, argumentSha256:p.arguments.sha256,
+      historicalPreloadExecuted:false, moduleReadFenced:true, accesses, loaded:loader.loaded,
+      guestAllocated:false, snapshotRestored:false, gameBoot:false, originalEnvironmentKnown:false};
+  } finally { console.error = errorOutput; loader.close(); }
+}
+
 function childProgram(expected) {
   return `const fs=require('node:fs');let text='';const input=fs.createReadStream(null,{fd:3});
 input.on('data',b=>{text+=b;if(text.length>32000000)process.exit(93)});
-input.on('end',()=>{try{
+input.on('end',async()=>{try{
 if(require('node:crypto').createHash('sha256').update(text).digest('hex')!==${JSON.stringify(expected)})throw Error('runtime transfer digest');
 const b=JSON.parse(text);if(process.version!==b.version)throw Error('Node version');
 process.argv=[process.execPath,b.entry,...b.args];
 const refuse=()=>{throw Error('unprepared nested runtime')};
 const cp=require('node:child_process');for(const k of ['spawn','spawnSync','fork','exec','execSync','execFile','execFileSync'])cp[k]=refuse;
 require('node:worker_threads').Worker=class{constructor(){refuse()}};
-const loader=(${sourceLoader.toString()})(b.records,b.edges,{},b.entry,b.packageImports);
-if(b.probe)console.log('[ta-dependency] '+JSON.stringify((${renderingProbe.toString()})(loader,b)));
+const sourceLoader=(${sourceLoader.toString()});
+const loader=sourceLoader(b.records,b.edges,{},b.entry,b.packageImports);
+if(b.startup)console.log('[ta-dependency] '+JSON.stringify(await (${startupProbe.toString()})(b)));
+else if(b.probe)console.log('[ta-dependency] '+JSON.stringify((${renderingProbe.toString()})(loader,b)));
 else loader.load(b.entry);
 }catch(e){console.error(e.stack);process.exitCode=1}});`;
 }
@@ -291,14 +363,22 @@ function create(options) {
       const r = structuredClone({...runtime, signal: undefined});
       if (!(r.totalMs > 0 && r.totalMs <= 180000 && Number.isFinite(r.totalMs))) throw Error('finite runtime required');
       if (!Array.isArray(r.args) || r.args.some(s => typeof s !== 'string')) throw Error('literal args required');
-      if (r.dependencyProbe && (r.entry !== path.join(o.root, 'test/run.js') || r.args.length)) throw Error('original runner probe requires empty args');
+      const probe = !!(r.dependencyProbe || r.startupProbe);
+      if (r.dependencyProbe && r.startupProbe) throw Error('one probe required');
+      if (probe && (r.entry !== path.join(o.root, 'test/run.js') || r.args.length)) throw Error('original runner probe requires empty args');
+      if (r.startupProbe) {
+        const p = r.startupProbe, a = p.arguments, bytes = Buffer.from(a.base64, 'base64');
+        if (!path.isAbsolute(a.file) || sha(bytes) !== a.sha256 || bytes.length !== a.bytes) throw Error('startup arguments authentication');
+        for (const pin of [a, p.module, p.snapshot]) if (!o.inputs?.some(x =>
+          x.file === pin.file && x.sha256 === pin.sha256 && x.bytes === pin.bytes)) throw Error('unpinned startup input');
+      }
       if (signal?.aborted) throw Error('cancelled before setup');
       verify();
       // Check entry presence/authentication before allocating a native scope.
       if (!o.records.some(x => x.file === r.entry)) throw Error('missing child source');
       const bundle = Buffer.from(JSON.stringify({version: o.node.version, entry: r.entry,
         args: r.dependencyProbe ? ['--no-build', '--gl-renderer=ta-dependency-probe'] : r.args,
-        probe: !!r.dependencyProbe, records: o.records, edges: o.dynamicImports || [], packageImports: o.packageImports || []}));
+        probe: !!r.dependencyProbe, startup:r.startupProbe, records: o.records, edges: o.dynamicImports || [], packageImports: o.packageImports || []}));
       guard(bundle.length + 262144); // transfer pipe and finite native receipt
       let observation, dispatching, setupFailure, child, session;
       const scopedCP = {...cp, spawn(...args) {
@@ -308,7 +388,7 @@ function create(options) {
         // All closure observers exist before fallible setup or transfer.
         try {
           guard(0);
-          if (r.dependencyProbe) {
+          if (probe) {
             child.stdio[3].on('error', observer.fail); child.stdio[3].end(bundle);
             return child;
           }
@@ -350,13 +430,13 @@ function create(options) {
         const dispatched = dispatching ? await dispatching : null;
         const observed = observation ? await observation : null;
         let dependency = null;
-        if (r.dependencyProbe && observed?.state.close?.code === 0) {
+        if (probe && observed?.state.close?.code === 0) {
           const lines = observed.state.stdout.split('\n').filter(l => l.startsWith('[ta-dependency] '));
           if (lines.length === 1) dependency = JSON.parse(lines[0].slice(16));
         }
         const result = {receipt, dispatched, observation: observed?.state || null, dependency};
         const failure = setupFailure || supervisionFailure || observed?.failure ||
-          (r.dependencyProbe ? (!dependency ? Error('dependency probe failed') : null) :
+          (probe ? (!dependency ? Error('dependency probe failed') : null) :
             (!dispatched?.completed ? Error(dispatched?.error || 'dispatcher did not complete') : null)) ||
           (!receipt || native.exitStatus(receipt) !== 0 ? Error('native runtime failed') : null);
         if (failure) { failure.result = result; throw failure; }
