@@ -167,3 +167,7 @@ were untouched. No production change or performance measurement.
 6♦→7♣ and a manual flip exposing 6♠, score 10→15. New S232 normal restore
 and matching five-batch continuation have byte-identical PNGs. Foundations
 remain empty; original guest controls only, no production change.
+
+[S232 continuation to S283](solitaire-progress-20261205T0115.md) draws from
+stock and legally places 10♦ onto J♠, score 15→20. New S283 normal restore
+and five-batch continuation reproduce the original PNG bytes exactly.
