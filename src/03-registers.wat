@@ -611,22 +611,38 @@
 
   (func $gl64 (param $ga i32) (result i64)
     (local $wa i32) (local $end_wa i32) (local $epoch i32)
+    (local $redirected i32) (local $lo i32) (local $hi i32)
     (if (call $shared_heap_address (local.get $ga)) (then (return (i64.or (i64.extend_i32_u (call $gl32 (local.get $ga))) (i64.shl (i64.extend_i32_u (call $gl32 (i32.add (local.get $ga) (i32.const 4)))) (i64.const 32))))))
     (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base)) (global.get $GUEST_BASE)))
     (if (i32.le_u (local.get $wa) (i32.sub (region.end $DIRECT_WINDOW) (i32.const 8)))
       (then (return (i64.load (local.get $wa)))))
+    (local.set $redirected (global.get $eip_redirected))
     (local.set $wa (call $g2w (local.get $ga)))
+    ;; As gl32, abandon a newly redirected access before probing another
+    ;; page. SEH's own reads may enter with the redirect already set.
+    (if (i32.ne (global.get $eip_redirected) (local.get $redirected))
+      (then (return (i64.const 0))))
     (if (i32.le_u (i32.and (local.get $ga) (i32.const 4095)) (i32.const 4088))
       (then (return (i64.load (local.get $wa)))))
     ;; Translate the last byte BEFORE loading either half. A pending GPU
     ;; surface can start on the second page even when the first is outside it.
     (local.set $epoch (global.get $fault_sync_epoch))
     (local.set $end_wa (call $g2w (i32.add (local.get $ga) (i32.const 7))))
+    (if (i32.ne (global.get $eip_redirected) (local.get $redirected))
+      (then (return (i64.const 0))))
     (if (i32.and (i32.eq (local.get $epoch) (global.get $fault_sync_epoch))
           (i32.eq (local.get $end_wa) (i32.add (local.get $wa) (i32.const 7))))
       (then (return (i64.load (local.get $wa)))))
-    (i64.or (i64.extend_i32_u (call $gl32 (local.get $ga)))
-      (i64.shl (i64.extend_i32_u (call $gl32 (i32.add (local.get $ga) (i32.const 4)))) (i64.const 32))))
+    ;; A synchronous remap may invalidate the prefix; retain gl32's fresh
+    ;; translations and stop between halves if either access redirects.
+    (local.set $lo (call $gl32 (local.get $ga)))
+    (if (i32.ne (global.get $eip_redirected) (local.get $redirected))
+      (then (return (i64.const 0))))
+    (local.set $hi (call $gl32 (i32.add (local.get $ga) (i32.const 4))))
+    (if (i32.ne (global.get $eip_redirected) (local.get $redirected))
+      (then (return (i64.const 0))))
+    (i64.or (i64.extend_i32_u (local.get $lo))
+      (i64.shl (i64.extend_i32_u (local.get $hi)) (i64.const 32))))
 
   (func $gl16 (param $ga i32) (result i32)
     (local $wa i32) (local $end_wa i32) (local $g2w_wa i32) (local $epoch i32)
