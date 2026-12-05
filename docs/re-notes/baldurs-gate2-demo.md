@@ -278,3 +278,5 @@ the new nested perf-suite entry is preparation only, with no new timing claim.
 - 2026-12-05 [next quest-action attempt](bg2-next-quest-20261205T0027.md): single300s exclusive budget wait expired before guest startup; no new action, save or restore claim. Checkpoint10531 remains the predecessor's latest verified state.
 
 - 2026-12-05 [western equipment-table key pickup](bg2-dungeon-progression-20261205T0100.md): new yellow-key transfer, authentic quicksave reloaded with key retained, and new normal S13859 restored with byte-identical PNG plus20 continuation. No Jaheira release claim; supersedes S10531 for this party route while retaining prior pins.
+
+- 2026-12-05 [Jaheira rescue from S13859](bg2-progress-20261205T0123.md): already acquired key opens her cage, relief dialogue and fourth party portrait verified; new eight-file authentic quicksave reloads normally, and S18525 normal restore is PNG byte-identical with20-batch continuation. Prior qualified inputs retained; no combat claim.
