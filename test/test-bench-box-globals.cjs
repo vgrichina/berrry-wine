@@ -84,6 +84,9 @@ test('raw endpoint selector binds recording paths and rejects calibration-only o
   a.throws(()=>run([save('route/foreign.warp.globals.jsonl')]),/unique pinned/);
   loaded.recipe.replay.path='representative.warp';
   const relocated=save('capture-logs/representative.warp.globals.jsonl');a.deepEqual(run([relocated]),expected);
+  const standardLogs=save('logs/representative.warp.globals.jsonl');a.deepEqual(run([standardLogs]),expected);
+  a.throws(()=>run([relocated,standardLogs]),/unique pinned/);
+  a.throws(()=>run([save('logs/calibration/representative.warp.globals.jsonl')]),/unique pinned/);
   const proofFile=save('proof/representative.warp.globals.jsonl');
   a.deepEqual(run([proofFile],{globals:proofFile}),expected);
   a.throws(()=>run([proofFile]),/unique pinned/);

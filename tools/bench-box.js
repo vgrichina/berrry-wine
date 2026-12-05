@@ -309,7 +309,7 @@ function globalProof(loaded) {
   const matches=e.logs.filter(x=>{
     const parent=path.dirname(x.path),name=path.basename(x.path);
     const adjacent=parent===directory;
-    const captureLogs=directory==='.' && parent==='capture-logs';
+    const captureLogs=directory==='.' && ['capture-logs','logs'].includes(parent);
     const producerPinned=e.producer?.globals?.path===x.path && e.producer.globals.sha256===x.sha256;
     return (adjacent || captureLogs || producerPinned) &&
       (name===path.basename(replay)+'.globals.jsonl' || /^(?:log-[0-9]+-)?boundary-globals\.jsonl$/.test(name));

@@ -1,0 +1,59 @@
+'use strict';
+const {test}=require('node:test'),a=require('node:assert/strict');
+const G=require('../tools/canonical-cpu-gate.cjs'),B=require('../tools/bench-box.js');
+const manifest=require('../tools/canonical-cpu-gate.json');
+const clone=v=>structuredClone(v);
+function batch(){return {repeats:5,cpuMetric:'user+system',games:manifest.captures.map(c=>clone(c.identity))};}
+function row(cpu=100000){return {app:'sol',engine:'v8',identity:{engine:clone(manifest.engines.v8),capture:clone(manifest.captures[2].identity),host:{cores:4},runnerSha256:'r'},medianCpuMicroseconds:cpu,medianCpuMilliseconds:cpu/1000};}
+test('canonical admission pins each recipe, module, work, endpoint and GDI denominator',()=>{
+  a.equal(G.admit(batch(),manifest).games.length,3);
+  for(const mutate of [b=>b.games.pop(),b=>b.repeats=3,b=>b.cpuMetric='user',b=>b.games[0].moduleSha256='0'.repeat(64),b=>b.games[1].work.guestMilliseconds++,b=>b.games[2].expected.globalBoundaries.boundaries.pop(),b=>b.games[2].presentationDenominator.logicalGameFrames=2,b=>b.games[2].recipeSha256='f'.repeat(64),b=>b.games[2].segmentSha256.push('f'.repeat(64))]){
+    const b=batch();mutate(b);a.throws(()=>G.admit(b,manifest));
+  }
+});
+test('first baseline makes no historical regression or improvement claim',()=>{
+  const report=G.compare({rows:[row()]},null,{toCommit:'a',engines:manifest.engines});
+  a.equal(report.status,'baseline');a.equal(report.rows[0].changePercent,null);a.equal(report.commitRange.from,null);
+});
+test('strict greater than 3 percent regression carries exact commit range',()=>{
+  for(const [cpu,status] of [[103000,'pass'],[103001,'regression'],[99999,'pass']]){
+    const r=G.compare({rows:[row(cpu)]},{rows:[row()]},{fromCommit:'old',toCommit:'new',engines:manifest.engines});
+    a.equal(r.status,status);a.deepEqual(r.rows[0].commitRange,{from:'old',to:'new'});
+  }
+});
+test('changed engines, modules, work, scope, host or runner are incomparable without a percentage',()=>{
+  for(const mutate of [r=>r.identity.engine.version='next',r=>r.identity.engine.sha256='new',r=>r.identity.capture.moduleSha256='new',r=>r.identity.capture.work.guestMilliseconds++,r=>r.identity.host.cores++,r=>r.identity.runnerSha256='new',r=>r.identity.cpuMetric='user']){
+    const current=row(1);mutate(current);const report=G.compare({rows:[current]},{rows:[row()]},{engines:manifest.engines});
+    a.equal(report.status,'incomparable');a.equal(report.rows[0].changePercent,null);
+  }
+  a.equal(G.compare({rows:[row()]},{rows:[]},{engines:manifest.engines}).status,'incomparable');
+});
+test('middle receipt is ordered by USER+SYS; normalization uses actual guest time and publications',()=>{
+  const b=batch();b.games=b.games.filter(g=>g.app==='sol');
+  const samples=[[5000,1000],[1000,9000],[7000,1000],[2000,5000],[9000,0]].map(([u,s],i)=>({app:'sol',engine:'v8',repetition:i,cpuMetric:'user+system',cpu:{userMicroseconds:u,systemMicroseconds:s}}));
+  const [r]=B.progressRows(b,samples);
+  a.equal(r.medianRepetition,2);a.equal(r.medianCpuMilliseconds,8);a.equal(r.userCpuMilliseconds,7);a.equal(r.systemCpuMilliseconds,1);
+  a.equal(r.cpuMsPerGuestSecond,0.8);a.equal(r.cpuMsPerPresentedFrame,4);a.equal(r.presentationDenominator.logicalGameFrames,null);
+});
+test('incomplete and failed replay/process receipts are rejected before median selection',()=>{
+  a.throws(()=>B.validateReplay({ok:true,hashMode:'sampled'},batch().games[0].expected));
+  a.throws(()=>B.acceptSample('', '', {status:1}, batch().games[0].expected));
+});
+test('remote downloads require exact sealed bytes and failed exec is never followed by a sealing command',async()=>{
+  const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wine-canonical-gate-'));
+  const originalExec=B.Boat.prototype.exec,originalDownload=B.Boat.prototype.download;
+  try{
+    const boat=Object.create(G.VerifiedBoat.prototype);Object.assign(boat,{out:dir,pins:{},transfers:[]});
+    let calls=0;B.Boat.prototype.exec=async()=>{calls++;throw Error('closed runtime');};
+    await a.rejects(boat.exec({},'failed'),/closed runtime/);a.equal(calls,1);
+    const bytes=Buffer.from('receipt'),pin={bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')};
+    B.Boat.prototype.exec=async()=>++calls===2?'done':JSON.stringify({'test.stdout':pin});
+    a.equal(await boat.exec({},'good'),'done');a.equal(calls,3);
+    B.Boat.prototype.download=async()=>bytes;
+    a.deepEqual(await boat.download({},'/results/test.stdout'),bytes);a.equal(boat.transfers.length,1);
+    B.Boat.prototype.download=async()=>Buffer.from('tampered');
+    await a.rejects(boat.download({},'/results/test.stdout'),/digest mismatch/);a.equal(boat.transfers.length,1);
+    await a.rejects(boat.download({},'/results/unsealed'),/digest mismatch/);
+  }finally{B.Boat.prototype.exec=originalExec;B.Boat.prototype.download=originalDownload;fs.rmSync(dir,{recursive:true,force:true});}
+});

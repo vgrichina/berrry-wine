@@ -1,0 +1,280 @@
+{
+  "schemaVersion": 1,
+  "task": "canonical-three-game-cpu-gate",
+  "repeats": 5,
+  "cpuMetric": "user+system",
+  "requireAllGlobals": true,
+  "engines": {
+    "v8": {
+      "version": "V8 version 16.1.72",
+      "sha256": "c4fceeccad6762d4b405fbe68b3d81413cc7f6d41894d8ec79cd2b1b032df102",
+      "format": "ELF",
+      "flags": [
+        "--snapshot_blob=/home/user/.jsvu/engines/v8/snapshot_blob.bin",
+        "--experimental-wasm-return-call"
+      ],
+      "environment": {}
+    },
+    "sm": {
+      "version": "JavaScript-C162.0",
+      "sha256": "336846f8870c7c7dba0cd2f2ec203f4b187f1f7b4b94a99efd074c37c2d7f4ba",
+      "format": "ELF",
+      "flags": [],
+      "environment": {
+        "LD_LIBRARY_PATH": "/home/user/.jsvu/engines/spidermonkey"
+      }
+    }
+  },
+  "captures": [
+    {
+      "directory": "scratch/perf-suite/ra95-incremental-20261205/red_alert_95_demo",
+      "identity": {
+        "app": "red_alert_95_demo",
+        "commit": "d342f6b1583f104bf229c2bfdb3f1be9832ff357",
+        "recipeSha256": "830314d77287c1a47d2ca7bb98563c9d46fc9508bb3fcab5dd057118e9ef12ec",
+        "work": {
+          "startBatch": 32290,
+          "endBatch": 32594,
+          "replayCalls": 2432,
+          "guestMilliseconds": 10032,
+          "presentedFrames": 146,
+          "guestClock": "virtual",
+          "presentSource": "presentation-events"
+        },
+        "presentationDenominator": {
+          "source": "per-instance DirectX present_pace / get_present_frame_ends",
+          "presentations": 146,
+          "logicalGameFrames": null
+        },
+        "expected": {
+          "firstMark": 32290,
+          "lastMark": 32594,
+          "runCalls": 2432,
+          "hash": [
+            2915369666,
+            3822295789
+          ],
+          "counts": {
+            "xcalls": 365684,
+            "icalls": 1942033,
+            "mem": 25,
+            "memBytes": 99898,
+            "insts": 2
+          },
+          "globalBoundaries": {
+            "sourceSha256": "c56ad99c8c3f81c2beb892eec9c67b5acd0c61af4e7577449516aeac9d4f6940",
+            "globalsPerInstance": 4411,
+            "boundaries": [
+              {
+                "batch": 32290,
+                "instances": [
+                  [
+                    3213253452,
+                    3282147351
+                  ],
+                  [
+                    4181519494,
+                    4243312811
+                  ]
+                ]
+              },
+              {
+                "batch": 32594,
+                "instances": [
+                  [
+                    3396361034,
+                    484656803
+                  ],
+                  [
+                    3709590626,
+                    236844697
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        "moduleSha256": "bb1ea90e3bfe2327cb5b49668a1db13cd2abfd358b76db22498fab39f4c94fea",
+        "recordingSha256": "1459a673c4e0b8044b33a46f710365f2df925be7806f485f7fd707aa01189136",
+        "segmentSha256": []
+      }
+    },
+    {
+      "directory": "scratch/perf-suite/bg2-canonical-20261205/baldurs_gate2_demo",
+      "identity": {
+        "app": "baldurs_gate2_demo",
+        "commit": "8aff1f1989565463523338519e5c84c39e7676e8",
+        "recipeSha256": "ca65a32a6cc8ede670e040308f1cd9ec6600182d1e8db145996718c88bd7f197",
+        "work": {
+          "startBatch": 77202,
+          "endBatch": 78002,
+          "replayCalls": 5631,
+          "guestMilliseconds": 9820,
+          "presentedFrames": 296,
+          "guestClock": "virtual",
+          "presentSource": "presentation-events"
+        },
+        "presentationDenominator": {
+          "source": "presentation-events",
+          "presentations": 296,
+          "logicalGameFrames": null
+        },
+        "expected": {
+          "firstMark": 77202,
+          "lastMark": 78002,
+          "runCalls": 5631,
+          "hash": [
+            1705643599,
+            424752694
+          ],
+          "counts": {
+            "xcalls": 329462,
+            "icalls": 113300,
+            "mem": 221,
+            "memBytes": 466555,
+            "insts": 6
+          },
+          "globalBoundaries": {
+            "sourceSha256": "d69ad3cd289d6c53015e5601b6ee831e646707a72f1a0cc3b2c7ecf9d9667f8a",
+            "globalsPerInstance": 4411,
+            "boundaries": [
+              {
+                "batch": 77202,
+                "instances": [
+                  [
+                    1846503032,
+                    2568288411
+                  ],
+                  [
+                    1333848395,
+                    764216830
+                  ],
+                  [
+                    3688724676,
+                    2470338161
+                  ],
+                  [
+                    1256044538,
+                    2369596111
+                  ],
+                  [
+                    1172891332,
+                    185009803
+                  ],
+                  [
+                    2688699275,
+                    658689262
+                  ]
+                ]
+              },
+              {
+                "batch": 78002,
+                "instances": [
+                  [
+                    576513864,
+                    3235963605
+                  ],
+                  [
+                    1333848395,
+                    764216830
+                  ],
+                  [
+                    3712833236,
+                    2486806419
+                  ],
+                  [
+                    728121716,
+                    2370029943
+                  ],
+                  [
+                    1005408849,
+                    240066742
+                  ],
+                  [
+                    3062145410,
+                    3057742951
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        "moduleSha256": "bb1ea90e3bfe2327cb5b49668a1db13cd2abfd358b76db22498fab39f4c94fea",
+        "recordingSha256": "66ae8ac74a3aef8caba0b7c8a3f1a680f56aeb2d4ef421173bfce7b1f19690de",
+        "segmentSha256": []
+      }
+    },
+    {
+      "directory": "scratch/perf-suite/sol/persistent-complete-recording-20261205T191754/sol",
+      "identity": {
+        "app": "sol",
+        "commit": "0185b7d561c878628889ed2536eaf3b073742883",
+        "recipeSha256": "4714b3e5f53d07517684aabbbca360e41f56f2944e16452b9f464382466f7009",
+        "work": {
+          "startBatch": 1171,
+          "endBatch": 3171,
+          "replayCalls": 2000,
+          "guestMilliseconds": 10000,
+          "presentedFrames": 2,
+          "guestClock": "virtual",
+          "presentSource": "presentation-events"
+        },
+        "presentationDenominator": {
+          "source": "gdi-only-changed-display-publications-v1",
+          "logicalFrames": null,
+          "logicalGameFrames": null,
+          "mixed": 0,
+          "gdiDisplayChanges": 2,
+          "publications": 2,
+          "dxByThread": {
+            "main": 0
+          },
+          "presentations": 2
+        },
+        "expected": {
+          "firstMark": 1171,
+          "lastMark": 3171,
+          "runCalls": 2000,
+          "counts": {
+            "xcalls": 91711,
+            "icalls": 13987,
+            "mem": 151,
+            "memBytes": 92827,
+            "insts": 1
+          },
+          "hash": [
+            4140633798,
+            3311143543
+          ],
+          "globalBoundaries": {
+            "sourceSha256": "d82de8eae106a580d333326268775d2adc1dff0857aadd8221ec7a5c04630ead",
+            "globalsPerInstance": 4411,
+            "boundaries": [
+              {
+                "batch": 1171,
+                "instances": [
+                  [
+                    2324355726,
+                    2177263247
+                  ]
+                ]
+              },
+              {
+                "batch": 3171,
+                "instances": [
+                  [
+                    2745232920,
+                    1796363197
+                  ]
+                ]
+              }
+            ]
+          }
+        },
+        "moduleSha256": "bb1ea90e3bfe2327cb5b49668a1db13cd2abfd358b76db22498fab39f4c94fea",
+        "recordingSha256": "b4f1a8c811022adf907692098450b4d87d9f47811cb0b9e764d23d00de3fc223",
+        "segmentSha256": []
+      }
+    }
+  ]
+}
