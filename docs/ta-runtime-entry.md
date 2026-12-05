@@ -105,14 +105,34 @@ those pins and absences in its filesystem wrapper. A caller recovering fonts
 from Git can supply `readFile` and `exists` without consulting live font bytes.
 These are current launch identities, not invented historical data pins.
 
-The December 5 system-data attempt prepared all 27 original mount inputs and
-passed the stdole2 mount. Its single original run then refused a different
-read: `ChildObservation` hashes `test/run.js` through `fs.readFileSync`, while
-the recovery wrapper exposes that file only to the private module loader.
-The next entry fix must serve the authenticated recovered source bytes for
-the observer's runner and bridge hashes (and audit subsequent source-pin reads),
-without admitting arbitrary live files. Restoration and gameplay remain OPEN.
-See [the system-data attempt note](re-notes/total-annihilation-system-data-startup-20261205.md).
+`sourceFilesystem(records, fallback)` authenticates the complete source set
+before exposing `fs`. Pass that filesystem as both `fs` and `node:fs` overrides
+to `sourceLoader`. Exact absolute source paths return copies of the original
+authenticated bytes through `readFileSync`, including string/encoding-object
+forms; `existsSync` recognizes those same paths. Hashing does not strip BOMs,
+normalize line endings or add final newlines. Duplicate, mismatched and
+noncanonical identities refuse. Record mutation and returned Buffer mutation
+cannot change future reads. `accesses` returns an independent audit copy;
+`close()` retires reads and releases the private byte Map.
+
+Unknown paths delegate only to the caller's separately restricted data
+filesystem. Omitting that fallback refuses unknown reads; this helper does not
+grant access to live source files, packages or media. The caller must enforce
+its data pins and filesystem policy independently. Source identities remain
+the original recovered pins; new data or helper dependencies need explicit
+fresh identities.
+
+The December 5 authenticated-source run audited the original runner and
+observer hashes together with all 14 `comRuntimeSourcePin` members. All 16
+reads used authenticated original bytes. The unmodified original CLI reached
+its first `WebAssembly.Memory` constructor, where a deliberate fence prevented
+allocation; its original catch received the exact fence. All 27 system mounts
+also succeeded. A separate single supervised game scope restored S25896 and
+returned exact ping and PNG ACKs. Its enclosing execution then exited 143 and
+the native supervisor recorded incoming SIGTERM before gameplay input. The
+sender is unknown; no retry or Hammer consequence is claimed. See
+[the source bridge note](re-notes/ta-authenticated-source-startup-20261205.md)
+and [the earlier system-data note](re-notes/total-annihilation-system-data-startup-20261205.md).
 
 The exported `authenticSuite` accepts recovered source records and fresh storage
 and receipt paths from its caller. The1542 evidence run reconstructs115 guest

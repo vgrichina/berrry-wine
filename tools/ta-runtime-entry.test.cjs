@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {create, sourceLoader, parsePatch, applyPatch, privateWorkers, prepareSystemData, sha} = require('./ta-runtime-entry.cjs');
+const {create, sourceLoader, parsePatch, applyPatch, privateWorkers, prepareSystemData, sourceFilesystem, sha} = require('./ta-runtime-entry.cjs');
 const record = (file, text, format = 'cjs') => ({file, format,
   base64: Buffer.from(text).toString('base64'), sha256: sha(text)});
 
@@ -53,7 +53,43 @@ async function unit() {
   data.delete(root+'/test/required.dat');data.delete(root+'/fonts/system.fon');
   assert.throws(()=>prepareSystemData(opts),e=>e.failures.length===2 && e.failures.every(x=>/required.dat|system.fon/.test(x.file)));
   assert.throws(()=>prepareSystemData({...opts,records:[]}),/missing private entry/);
-  return {checks: 19, synthetic: true};
+  // Binary bytes, BOM, CRLF and no trailing newline are hashed unchanged.
+  const exact = Buffer.from([0xef,0xbb,0xbf,0x78,0x0d,0x0a,0xff]);
+  const original = {...record(a,exact),bytes:exact.length};
+  let delegated = 0;
+  const bridge = sourceFilesystem([original], {readFileSync(file) {
+    delegated++; if (file === root+'/data') return Buffer.from('data');
+    throw Error('DATA_READ_REFUSED');
+  }});
+  original.base64 = Buffer.from('changed').toString('base64');
+  const first = bridge.fs.readFileSync(a);assert.deepEqual(first,exact);first.fill(0);
+  assert.deepEqual(bridge.fs.readFileSync(a),exact);
+  assert.equal(bridge.fs.readFileSync(a,'latin1'),exact.toString('latin1'));
+  assert.equal(bridge.fs.readFileSync(a,{encoding:'base64'}),exact.toString('base64'));
+  assert.equal(bridge.fs.existsSync(a),true);assert.equal(delegated,0);
+  assert.equal(bridge.fs.readFileSync(root+'/data').toString(),'data');
+  assert.throws(()=>bridge.fs.readFileSync(root+'/missing'),/DATA_READ_REFUSED/);
+  assert.throws(()=>sourceFilesystem([]).fs.readFileSync(a),/unprepared source filesystem/);
+  for(const changed of [{sha256:'0'.repeat(64)},{bytes:exact.length+1},{base64:Buffer.from('bad').toString('base64')}])
+    assert.throws(()=>sourceFilesystem([{...record(a,exact),bytes:exact.length,...changed}]),/source authentication/);
+  assert.throws(()=>sourceFilesystem([record(a,exact),record(a,exact)]),/source authentication/);
+  assert.throws(()=>sourceFilesystem([record(root+'/x/../a.cjs',exact)]),/source authentication/);
+  const audit=bridge.accesses;audit[0].file='drift';assert.equal(bridge.accesses[0].file,a);
+  bridge.close();assert.throws(()=>bridge.fs.readFileSync(a),/closed/);
+  // A complete authored startup reaches its allocation fence only after all
+  // source hash reads, with no disk or module-cache source fallback.
+  const bootFile=root+'/boot.cjs', observer=root+'/observer.cjs', com=root+'/com.cjs';
+  const boot = record(bootFile,"const fs=require('fs');module.exports=()=>{require('./observer.cjs')(fs.readFileSync(__filename));require('./com.cjs')();throw Error('ALLOCATION_FENCE');};");
+  const ob = record(observer,"module.exports=b=>{if(!b.length)throw Error('runner absent');require('fs').readFileSync(__filename);};");
+  const co = record(com,"module.exports=()=>require('fs').readFileSync(require.resolve('./observer.cjs'));");
+  const all=[boot,ob,co], startupFS=sourceFilesystem(all);
+  const startupLoader=sourceLoader(all,[],{'fs':startupFS.fs});
+  assert.throws(()=>startupLoader.load(bootFile)(),/ALLOCATION_FENCE/);
+  assert.deepEqual(startupFS.accesses.map(x=>x.file),[bootFile,observer,observer]);
+  const incomplete=sourceFilesystem([boot,co]);
+  assert.throws(()=>sourceLoader(all,[],{'fs':incomplete.fs}).load(bootFile)(),/unprepared source filesystem/);
+  startupLoader.close();startupFS.close();incomplete.close();
+  return {checks: 35, synthetic: true};
 }
 
 // Authored finite child: original guest clock is consumed through the real

@@ -566,6 +566,40 @@ function create(options) {
 }
 // Select mounts through the authenticated original modules. These are fresh
 // launch pins, never claims about the historical machine's installed data.
+// Filesystem consumers of source hashes must see the same exact bytes as the
+// private loader. Authenticate the whole set before exposing any byte, retain
+// private copies, and delegate only to the caller's separately restricted data
+// filesystem. No live filesystem fallback is implied by a source identity.
+function sourceFilesystem(records, fallback = {}) {
+  const sources = new Map();
+  for (const r of records) {
+    const b = Buffer.from(r.base64, 'base64');
+    if (!path.isAbsolute(r.file) || path.normalize(r.file) !== r.file || sources.has(r.file) ||
+        sha(b) !== r.sha256 || (r.bytes !== undefined && r.bytes !== b.length))
+      throw Error('source authentication ' + r.file);
+    sources.set(r.file, b);
+  }
+  let closed = false;
+  const accesses = [];
+  const api = new Proxy({}, {get(_, key) {
+    if (key === 'readFileSync' || key === 'existsSync') return (file, options) => {
+      if (closed) throw Error('source filesystem closed');
+      if (typeof file === 'string' && sources.has(file)) {
+        accesses.push({op: key, file, sha256: sha(sources.get(file))});
+        if (key === 'existsSync') return true;
+        const encoding = typeof options === 'string' ? options : options?.encoding;
+        return encoding ? sources.get(file).toString(encoding) : Buffer.from(sources.get(file));
+      }
+      if (typeof fallback[key] !== 'function') throw Error('unprepared source filesystem ' + key + ' ' + String(file));
+      return fallback[key](file, options);
+    };
+    if (closed) throw Error('source filesystem closed');
+    return fallback[key];
+  }});
+  return {fs: api, get accesses() { return structuredClone(accesses); },
+    close() { closed = true; sources.clear(); }};
+}
+
 function prepareSystemData({root, records, readFile = file => fs.readFileSync(file),
   exists = file => fs.existsSync(file), codePage = 1252}) {
   const loader = sourceLoader(records, []);
@@ -599,4 +633,4 @@ function prepareSystemData({root, records, readFile = file => fs.readFileSync(fi
   return {pins: [...pins.values()], absent: [...new Set(absent)],
     provenance: 'fresh launch context; original authenticated mount selection', codePage};
 }
-module.exports = {create, recover, parsePatch, applyPatch, sourceLoader, preparePngjs, privateWorkers, prepareSystemData, sha};
+module.exports = {create, recover, parsePatch, applyPatch, sourceLoader, preparePngjs, privateWorkers, prepareSystemData, sourceFilesystem, sha};
