@@ -925,3 +925,5 @@ rows are not timings of the same work.
 2026-12-05: [Food-action checkpoint recovery and exclusive-budget timeout](aoe1-food-action-20261205T001430.md): retained2452 container/module/all129media pass offline; final500s budget-lock wait expired before guest admission, so no new gathering, delivery, stock increase or save. Preparation only; prior WARP scopes remain closed.
 
 2026-12-05: [Ordinary food delivery and new S3685 normal restore](aoe1-food-delivery-20261205T003731.md): Hunter carries1 then5; Granary order retains5, Town Center order deposits food300to305. New S3685 normal19part/twoinstance restore+1 retains food305/Granary350of350; Granary delivery remains unverified.
+
+2026-12-05: [Completed Storage Pit, authentic save reload and S4475 normal restore](aoe1-progress-20261205T0123.md): one original Build action spends wood130to10 and completes StoragePit350/350, food305 retained. Native AOE0123.gam save/UIreload passes; new S4475 normal19part/twoinstance restore+5 retains the completed Pit and stocks.
