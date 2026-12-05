@@ -218,3 +218,17 @@ original hit the quadratic rewind proof limit, and current crash-site gameplay
 remains unqualified. See [the implementation and original outcome](arcanum-fixed-allocator-original-loading-20261205.md).
 No gameplay checkpoint, game WARP, CPU measurement or speedup is claimed.
 Evidence: `scratch/runs/arcanum-fixed-allocator-original-loading-20261205T205838/`.
+
+## Corrected passive reader follow-up (2026-12-05)
+
+The corrected reader now captures original raw state at acknowledged batches
+495..501 across two owning instances, with all exported globals unchanged and
+valid map/PTE/private-link boundaries. At ACK 501, 57 empty retired carved
+sparse arenas retain 57 MiB, while 228 MiB of untouched backing remains.
+Retention exists; its role in the first refusal is still unproved. The one
+original scope closed at ACK 502 when its census exceeded the 2 MB control
+line limit (completion UNKNOWN). A complete response was recovered offline,
+without upgrading UNKNOWN, but no first-refusal state or VM rejection reason
+was obtained. No second original or allocator repair was attempted. See
+[the evidence and exact remaining gap](arcanum-corrected-reader-first-refusal-20261205.md).
+Historical qualifications and all earlier UNKNOWN/rejected scopes stand.
