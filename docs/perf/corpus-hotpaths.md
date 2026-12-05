@@ -148,3 +148,102 @@ Strict replay replaces original browser rendering/audio/filesystem import bodies
 | 390fa221b88ef47d25adeded291eff01ab3758ddf1f28270f45db5187e157625 | 410f00c6e282fad9c3df4573a8a13779a8c769b24397ab6d270cc0390a5f05ae | 8dc9c7133b29ee296e4385658ee22910ebd2a984980a6885dc11a2bda3a4f7e1 | 17782 | 152 |
 
 All exact input references and hashes are retained in `aggregate.json`; no archive, game media or expanded raw profile is committed. Preserve the descriptor and qualified/open inputs for regeneration. Each original game’s existing perf-suite recipe/status is linked in the run’s `perf-suite-status.json`; none is rewritten by aggregation.
+
+## Next candidate review — 2026-12-05 16:40 assignment
+
+Recommend **`$gl32` guest DWORD reads** for the next bounded investigation beyond
+the phys80_write and PSHUFW work. This advances the Dec 2 census and links to
+**T-797f7d86** through the existing `corpus-aggregate-20261205T1100` suite index;
+it creates no new perf-suite entry or qualification. This is Windows 98 emulator
+compatibility/performance engineering, concerning guest memory and guest APIs.
+The requested `docs/corpus-hotpaths.md` does not exist; this is the existing census.
+
+The retained source-bound exclusive leaves give `$gl32` **1,341,023,033 /
+117,319,956,712 period ns (1.143%) on V8**, and **4,048,144,324 /
+142,961,881,797 (2.832%) on SpiderMonkey**. These are statistical user-CPU
+weights over all six games and five repetitions, including UNKNOWN/residual
+work in the denominators. They are not elapsed timings, predicted savings,
+whole-engine receipt fractions, or internal branch measurements.
+
+| Original game | V8 leaf / whole period ns | V8 share; observed reps | SM leaf / whole period ns | SM share; observed reps |
+|---|---|---|---|---|
+| Captain Claw | 4,012,036 / 974,924,748 | 0.412%; 3/5 | 18,054,162 / 896,690,046 | 2.013%; 5/5 |
+| Cave Story | 40,120,360 / 10,027,080,973 | 0.400%; 5/5 | 86,258,774 / 7,229,688,872 | 1.193%; 5/5 |
+| Elasto Mania | 5,015,045 / 7,942,828,271 | 0.063%; 3/5 | 153,460,377 / 8,650,952,625 | 1.774%; 5/5 |
+| Caesar III | 0 / 1,872,617,803 | unobserved; 0/5 | 121,364,089 / 1,925,777,280 | 6.302%; 5/5 |
+| Deus Ex | 1,016,048,117 / 32,076,227,820 | 3.168%; 5/5 | 2,105,315,891 / 40,137,411,153 | 5.245%; 5/5 |
+| Disciples II | 275,827,475 / 64,426,277,097 | 0.428%; 5/5 | 1,563,691,031 / 84,121,361,821 | 1.859%; 5/5 |
+
+V8 therefore robustly supports three games; SM supports all six. Caesar's
+unobserved V8 leaf is not proof of zero cost. Claw/Elasto V8 observations fail
+the 4/5 persistence threshold but still contribute their measured numerator.
+Deus Ex is the strongest two-engine first check; Caesar is a useful SM-heavy
+countercheck. TR2 remains diagnostic only and excluded. `$uop_fast` ranks higher
+but lacks internal-operation CPU attribution; its visit counts cannot select
+a specific optimization. This recommendation is actionable scope, not a claim
+that `$gl32` is globally the highest-ranked remaining function.
+
+### Small implementation proposal and decision boundary
+
+Read-only inspection of `src/03-registers.wat::$gl32` shows a shared-heap
+predicate before its complete direct-window DWORD fast path. Investigate one
+change: place the complete direct-window return before that predicate **only
+after proving the accepted direct window cannot alias the shared guest heap
+for every supported image-base/layout and unsigned wraparound case**. Leave
+the shared authority call and all translating/cross-page fallbacks intact.
+If that proof fails, reject this proposed reorder. Do not remove the shared
+heap check or substitute a process-private load for the authority operation.
+Inspect matching V8 and SM native code first: the predicate may already inline
+cheaply, and the retained leaf totals do not establish its cost. Current source
+inspection does not establish identity with the original measured body.
+
+Compatibility checks for a future implementation should cover actual shared
+heap reads, direct-window endpoints and partial DWORDs, sparse noncontiguous
+page edges, SEH redirect abandonment, synchronous remap epochs and lazy DIB
+barriers. Existing starting points are `test/test-shared-heap.cjs`,
+`test/test-sparse-width-boundary.js`, `test/test-g2w-fast-macro.js` and
+`test/test-virtual-alloc-floor-direct-window.js`; they were not run here.
+Any variant still needs its own native captures and isolated whole-suite A/B
+on both engines, with no game more than 1% slower. No code change is authorized
+or made by this documentation task.
+
+### Exact retained recipe linkage (commands below were not executed)
+
+Use each `scratch/perf-suite/<app>/recipe.json` unchanged. The recipe binds
+the module, WARP, snapshot, source patch, input, work and capture evidence by
+SHA-256; compare its hash with
+`scratch/runs/corpus-aggregate-20261205T1100/perf-suite-status.json` before use.
+All six recipe hashes were freshly matched and all 18 module/WARP/snapshot
+paths existed during this review. Their large payload hashes were not freshly
+recomputed; their qualification and content hashes remain inherited evidence.
+
+| App directory | Module/WARP directory under app | Original batches | Calls | Presentations |
+|---|---|---|---|---|
+| `captain_claw_demo` | `clean-20261202` | 1700–1800 | 500 | 100 |
+| `cave_story` | `clean-named-20261202` | 2700–3200 | 624 | 500 |
+| `elasto_mania` | `clean-named-20261202` | 1040–1350 | 310 | 336 |
+| `caesar3_demo` | `clean-record-20261202-final` | 7400–7450 | 242 | 41 |
+| `deusex_demo` | `clean-20261202` | 2340–2390 | 313 | 21 |
+| `disciples2_demo` | `clean-20261202` | 2829–3429 | 4172 | 300 |
+
+For example, the original Deus Ex replay recipes are:
+
+```sh
+node tools/wasm-replay.js replay --engine=d8 --log=scratch/perf-suite/deusex_demo/clean-20261202/window.warp --wasm=scratch/perf-suite/deusex_demo/clean-20261202/snapshot.wasm --hash=full --reps=1
+node tools/wasm-replay.js replay --engine=sm --log=scratch/perf-suite/deusex_demo/clean-20261202/window.warp --wasm=scratch/perf-suite/deusex_demo/clean-20261202/snapshot.wasm --hash=full --reps=1
+```
+
+For each other row substitute exactly its app/directory in both paths; retain
+the original recipe's work/endpoint contract. These commands describe strict
+original replay checks, not a quiet-host CPU measurement protocol or a candidate
+cross-build recipe. Replay contains its start state; the separate `.wasnap`
+remains the recovery/recording input. Final performance measurements require
+the existing quiet-host repeated-receipt method, not these one-repetition checks.
+
+**Evidence gaps:** internal `$gl32` branch CPU, current-main equivalence,
+new-variant V8/SM native disassembly, candidate endpoints and before/after CPU
+are UNKNOWN/uncollected. Original browser import-body CPU remains UNKNOWN.
+No benchmark, emulator, guest allocation or box ran. Existing qualified, OPEN,
+UNKNOWN, withdrawn GetCaps and every automatic-review rejected scope remain
+unchanged; no rejected action was retried. Review evidence and exact arithmetic:
+`scratch/runs/corpus-hotpath-next-candidate-20261205T1640/`.
