@@ -106,7 +106,7 @@ It stages no source tree. Allocation checks always receive explicit byte counts.
 
 Finite authored red/green pixels exercise the original Canvas factory,
 Win98Renderer constructor, offscreen factory, blit and PNG encode/decode.
-The authentic child consumes nine original library modules and 22 PNG modules;
+The authentic child consumes eight original library modules and 22 PNG modules;
 the derived import consumer is separately identified. Ten final fresh scopes
 exercise success, missing/corrupt transport, missing/corrupt archive, lock drift,
 forged runner/renderer pins, cancellation and setup failure. Every actual target
