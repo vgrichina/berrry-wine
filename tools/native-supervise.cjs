@@ -41,8 +41,12 @@
 // Receipts distinguish the receiver's OS identity from the detached targetScope,
 // incoming-signal callbacks from terminationCause, and outgoing cleanup signals.
 // Node does not expose sender siginfo; null siginfo never attributes a sender.
+// Opt-in outgoing sends: --signal-audit=FILE, API signalAudit: FILE, or inherited
+// NATIVE_SUPERVISE_SIGNAL_AUDIT=FILE. Append-only JSONL; no command/env capture.
+// API signalAudit:null disables inherited auditing. I/O errors go in receipt.
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), os = require('node:os');
 const proc = require('./native-proc.cjs');
+const {randomUUID} = require('node:crypto');
 
 const LEVELS = ['pidns+pdeathsig', 'pidns', 'pdeathsig', 'pgid'];
 const sleep = ms => new Promise(r => setTimeout(r, Math.max(0, ms)));
@@ -111,12 +115,32 @@ function validCommand(command) {
   return Array.isArray(command) && command.length > 0 && command.every(a => typeof a === 'string');
 }
 
-async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, level, stdio = 'inherit', env, cwd, pollMs, disk} = {}) {
+async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, level, stdio = 'inherit', env, cwd, pollMs, disk,
+  signalAudit = process.env.NATIVE_SUPERVISE_SIGNAL_AUDIT} = {}) {
   if (!validCommand(command)) throw Error('literal command vector required');
   const startedSec = Date.now() / 1000;
   if (!(Number.isFinite(deadline) && Number.isFinite(cleanup_deadline) && startedSec < deadline && deadline < cleanup_deadline))
     throw Error('expired or invalid deadlines (epoch seconds; now < deadline < cleanup_deadline)');
   if (!(Number.isFinite(grace) && grace >= 0)) throw Error('grace must be a non-negative number of seconds');
+  if (signalAudit != null && (typeof signalAudit !== 'string' || !signalAudit)) throw Error('signalAudit must be a nonempty file path');
+  const lifecycleGeneration = randomUUID();
+  const senderAudit = signalAudit == null ? null : {path: path.resolve(signalAudit), records: 0, failures: 0, firstError: null};
+  let auditSequence = 0;
+  // Only this production send site is audited. Append before the identity
+  // recheck, then record the API result. Neither an attempt nor a successful
+  // kill syscall proves which callback ran at the receiver. Audit I/O failure
+  // must never suppress cancellation, disk/deadline termination or escalation.
+  const audit = record => {
+    if (!senderAudit) return;
+    try {
+      fs.appendFileSync(senderAudit.path, JSON.stringify({version: 1, at: new Date().toISOString(),
+        site: 'native-supervise.signalTree', lifecycleGeneration, scope: run, ...record}) + '\n', {mode: 0o600});
+      senderAudit.records++;
+    } catch (e) {
+      senderAudit.failures++;
+      senderAudit.firstError ??= {code: e.code ?? null, message: String(e.message || e)};
+    }
+  };
   let diskState = null, diskTimer = null, diskStopped = false;
   if (disk) {
     if (typeof disk.path !== 'string' || !disk.path || !Number.isSafeInteger(disk.minFreeBytes) || disk.minFreeBytes < 0 ||
@@ -184,14 +208,32 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   };
   const signalTree = sig => {
     const targets = survivors();
+    // Observe only the caller and already-owned targets; no extra census.
+    const observe = pid => {
+      try { return {pid, observedAt: new Date().toISOString(), startToken: proc.token(pid),
+        ppid: proc.parentPid(pid), pgid: proc.pgid(pid), sid: proc.sid(pid),
+        state: proc.state(pid), bootId: receiver.bootId}; }
+      catch (e) { return {pid, error: String(e.message || e), code: e.code ?? null}; }
+    };
+    const caller = senderAudit ? observe(process.pid) : null;
     // Never signal a bare numeric group: it may now belong to another scope.
     // Recheck each pinned identity immediately before signalling it.
-    for (const pid of targets) try {
-      if (proc.token(pid) !== known.get(pid)) continue;
-      if (pid === pgid) {
-        if (child.exitCode === null && child.signalCode === null && !spawnError) child.kill(sig);
-      } else process.kill(pid, sig);
-    } catch {}
+    for (const pid of targets) {
+      const attempt = ++auditSequence;
+      audit({phase: 'attempt', attempt, caller, target: {pid, expectedStartToken: known.get(pid),
+        observed: senderAudit ? observe(pid) : null, kind: 'process'},
+        signal: sig, reason, cause: terminationCause});
+      try {
+        if (proc.token(pid) !== known.get(pid)) {
+          audit({phase: 'result', attempt, outcome: 'skipped-identity-mismatch'}); continue;
+        }
+        if (pid === pgid && (child.exitCode !== null || child.signalCode !== null || spawnError)) {
+          audit({phase: 'result', attempt, outcome: 'skipped-child-exited'}); continue;
+        }
+        const returned = pid === pgid ? child.kill(sig) : process.kill(pid, sig);
+        audit({phase: 'result', attempt, outcome: 'returned', returned, delivery: 'unverified'});
+      } catch (e) { audit({phase: 'result', attempt, outcome: 'threw', code: e.code ?? null, message: String(e.message || e)}); }
+    }
     note('signal', {signal: sig, targets, cause: terminationCause});
     return targets;
   };
@@ -288,7 +330,7 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     startedAt, finishedAt: new Date().toISOString(),
     deadline, cleanupDeadline: cleanup_deadline, grace,
     pid: pgid ?? null, exit: status ? status.exit : null, signal: status ? status.signal : null,
-    spawnError, terminated: reason, terminationCause, receiver, targetScope,
+    spawnError, terminated: reason, terminationCause, receiver, targetScope, lifecycleGeneration, senderAudit,
     tracked: [...known.keys()].sort((a, b) => a - b),
     leaked: leaked.length ? leaked : false, pollError, events, platform: process.platform,
     disk: diskState,
@@ -315,7 +357,7 @@ function exitStatus(receipt) {
 async function main(argv) {
   const sep = argv.indexOf('--');
   if (sep < 0 || sep + 1 >= argv.length) {
-    console.error('usage: node tools/native-supervise.cjs RUN DEADLINE CLEANUP_DEADLINE [--grace=S] [--level=L] -- cmd [args...]');
+    console.error('usage: node tools/native-supervise.cjs RUN DEADLINE CLEANUP_DEADLINE [--grace=S] [--level=L] [--signal-audit=FILE] -- cmd [args...]');
     return 2;
   }
   const head = argv.slice(0, sep), command = argv.slice(sep + 1);
@@ -326,6 +368,7 @@ async function main(argv) {
     else if (a.startsWith('--disk-path=')) (opts.disk ??= {}).path = a.slice(12);
     else if (a.startsWith('--disk-min-free=')) (opts.disk ??= {}).minFreeBytes = Number(a.slice(16));
     else if (a.startsWith('--disk-poll-ms=')) (opts.disk ??= {}).pollMs = Number(a.slice(15));
+    else if (a.startsWith('--signal-audit=')) opts.signalAudit = a.slice(15);
     else pos.push(a);
   }
   if (pos.length !== 3) { console.error('RUN DEADLINE CLEANUP_DEADLINE required'); return 2; }
