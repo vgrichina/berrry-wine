@@ -114,6 +114,58 @@ async function run(guard, options = {}) {
     const cli = path.resolve(__dirname, '../test/run.js');
     const desktopGame = {...game, dependencies: [], media: [pin(mediaFile)]};
     const desktopArgs = gameArgs.filter(a => !a.startsWith('--input-file='));
+    const absentDirectory = path.join(base, 'optional-dlls');
+    const negativeGame = {...desktopGame, absentDirectories: [absentDirectory]};
+    assert.deepEqual(resolveGame(registrySources, negativeGame, desktopArgs).absentDirectories,
+      [absentDirectory]);
+    assert.throws(() => resolveGame(registrySources,
+      {...desktopGame, absentDirectories: [base]}, desktopArgs), /ABSENT_DIRECTORY_PATH/);
+    assert.throws(() => resolveGame(registrySources,
+      {...desktopGame, absentDirectories: ['relative']}, desktopArgs), /ABSENT_DIRECTORY_PATH/);
+    assert.throws(() => resolveGame(registrySources,
+      {...desktopGame, absentDirectories: [absentDirectory, absentDirectory]}, desktopArgs), /ABSENT_DIRECTORY_SET/);
+    assert.throws(() => resolveGame(registrySources,
+      {...desktopGame, absentDirectories: false}, desktopArgs), /ABSENT_DIRECTORY_SET/);
+    const unpinned = path.join(base, 'unprepared.dat');
+    guard(4096); fs.writeFileSync(unpinned, 'not part of the authenticated view');
+    for (const mode of ['directory-absent', 'directory-undeclared', 'directory-drift']) {
+      const code = Buffer.from(`const fs=require('node:fs'),assert=require('node:assert/strict');
+        try {fs.readdirSync(${JSON.stringify(absentDirectory)});throw Error('missing ENOENT');}
+        catch(e) {${mode === 'directory-undeclared' ? "console.log(e.message);" :
+          `assert.equal(e.code,'ENOENT');assert.equal(e.syscall,'scandir');assert.equal(e.path,${JSON.stringify(absentDirectory)});`}}
+        assert(!fs.existsSync(${JSON.stringify(absentDirectory)}));
+        assert(!fs.readdirSync(${JSON.stringify(base)}).includes('unprepared.dat'));
+        assert.equal(fs.readFileSync(${JSON.stringify(mediaFile)},'utf8'),'original');
+        console.log('OPTIONAL_DIRECTORY_SEARCH_CONTINUED');`);
+      const sources = new Map(registrySources); sources.set(cli, {source: code, sha256: sha(code)});
+      const dir = path.join(base, mode); let pid;
+      const result = await create({root: dir, guard, sources,
+        game: mode === 'directory-undeclared' ? desktopGame : negativeGame,
+        runtime: {desktopDirectory: path.join(dir, 'd'), outputs: []}})
+        .run({entry: cli, args: desktopArgs, reportImports: true, onChild: child => {
+          pid = observedChild(child);
+          if (mode === 'directory-drift') {guard(4096); fs.mkdirSync(absentDirectory);}
+        }});
+      const r = result.receipt;
+      assert(r.exit && r.stdoutEOF && r.stderrEOF && r.identityAbsent && !r.cleanupFailure);
+      const out = fs.existsSync(path.join(dir, 'startup-logs/stdout.log'))
+        ? fs.readFileSync(path.join(dir, 'startup-logs/stdout.log'), 'utf8') : '';
+      const err = fs.existsSync(path.join(dir, 'startup-logs/stderr.log'))
+        ? fs.readFileSync(path.join(dir, 'startup-logs/stderr.log'), 'utf8') : '';
+      if (mode === 'directory-absent') {
+        assert.equal(result.status, 'success'); assert.match(out, /OPTIONAL_DIRECTORY_SEARCH_CONTINUED/);
+      } else {
+        assert.equal(result.status, 'failed');
+        assert.match(out + err, mode === 'directory-drift'
+          ? /CHILD_ABSENT_DIRECTORY_PRESENT/ : /UNPREPARED_DIRECTORY/);
+      }
+      results.push({mode, ...result, independent: absence(pid)});
+      if (mode === 'directory-drift') {
+        assert.throws(() => resolveGame(registrySources, negativeGame, desktopArgs), /ABSENT_DIRECTORY_PRESENT/);
+        fs.rmdirSync(absentDirectory);
+      }
+    }
+    fs.unlinkSync(unpinned);
     let desktopCase = 0;
     for (const mode of ['desktop-roundtrip', 'desktop-cancel', 'desktop-endpoint', 'desktop-repeat-client', 'desktop-options',
       'desktop-worker-options', 'desktop-worker-buffer', 'desktop-worker-entry', 'desktop-repeat-authority',

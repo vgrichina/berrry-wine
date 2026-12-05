@@ -108,8 +108,23 @@ function resolveGame(sources, game, args) {
     used.add(i);
     const pin = {...dependencies[i], path: want.path}; verifyFile(pin); return pin;
   });
+  // DLL search probes optional directories and catches ENOENT. Only explicit,
+  // verified negative metadata may produce that result; unknown directories
+  // remain fatal rather than falling back to the working tree.
+  const absentDirectories = game.absentDirectories === undefined ? [] : game.absentDirectories;
+  if (!Array.isArray(absentDirectories) || new Set(absentDirectories).size !== absentDirectories.length)
+    throw Error('ABSENT_DIRECTORY_SET');
+  const files = [...sources.keys(), ...media.map(p => p.path), ...inputs.map(p => p.path)];
+  for (const dir of absentDirectories) {
+    if (typeof dir !== 'string' || !path.isAbsolute(dir) || path.resolve(dir) !== dir ||
+        files.some(file => file === dir || file.startsWith(dir + path.sep)))
+      throw Error('ABSENT_DIRECTORY_PATH');
+    try { fs.lstatSync(dir); }
+    catch (e) { if (e.code === 'ENOENT') continue; throw e; }
+    throw Error('ABSENT_DIRECTORY_PRESENT ' + dir);
+  }
   return {manifest, manifestSha256: game.manifestSha256, media, inputs,
-    snapshot: snapshot ? 'identity-checked-not-restored' : 'inactive'};
+    absentDirectories, snapshot: snapshot ? 'identity-checked-not-restored' : 'inactive'};
 }
 // Recover every host row, not just selected imports, before a runtime exists.
 // Recipes and patches must themselves carry caller-selected expected hashes.
@@ -170,6 +185,11 @@ function authenticatedHost(bundle) {
       if (count !== stat.size || digest.digest('hex') !== pin.sha256)
         throw Error('CHILD_INPUT_IDENTITY ' + pin.path);
     } finally { fs.closeSync(fd); }
+  }
+  for (const dir of bundle.game?.absentDirectories || []) {
+    try { fs.lstatSync(dir); }
+    catch (e) { if (e.code === 'ENOENT') continue; throw e; }
+    throw Error('CHILD_ABSENT_DIRECTORY_PRESENT ' + dir);
   }
   for (const row of bundle.records) {
     const b = Buffer.from(row.base64, 'base64');
@@ -245,6 +265,11 @@ function authenticatedHost(bundle) {
       };
       fs.readdirSync = file => {
         const key = path.resolve(file);
+        if (bundle.game.absentDirectories.includes(key)) {
+          const error = new Error("ENOENT: no such file or directory, scandir '" + key + "'");
+          Object.assign(error, {code: 'ENOENT', errno: -2, syscall: 'scandir', path: key});
+          throw error;
+        }
         if (!directories.has(key)) return fail('UNPREPARED_DIRECTORY ' + key);
         return [...directories.get(key)].sort();
       };

@@ -174,3 +174,22 @@ scopes and peer WIP are preserved. Snapshot restore, interactive guest input,
 later media reads and full desktop/guest startup remain OPEN. Perf-suite
 `T-797f7d86-2926-4c12-9343-2d1e89762b43` links to the original recipe only;
 no gameplay or CPU result is added. No game, emulator slot or box is used.
+
+The fresh `heroes3-fixed-original-adventure-20261205T175625` game attempt
+authenticated the original closure and reached PE initialization and one
+ordinary ping ACK, then crashed at batch 0 during the original DLL search.
+An absent optional `Program_Files/dlls` directory was incorrectly latched as
+`UNPREPARED_DIRECTORY`, despite the original search catching missing-directory
+errors. No menu, loaded save, personally viewed map or gameplay consequence
+was obtained. The game scope is closed and was not retried.
+
+`game.absentDirectories` now accepts explicit absolute normalized paths whose
+absence is checked before spawn and again in the child. These negative
+metadata records make `readdirSync` throw ordinary `ENOENT` without poisoning
+the runtime. Duplicate, relative, conflicting and present paths are refused;
+undeclared directories remain fatal, and enumeration still exposes only
+authenticated entries. Callers must explicitly supply these records; this
+does not authorize live directory or DLL discovery. Thirty inert real-child
+fixtures pass, including search continuation, undeclared-directory refusal
+and pre-spawn-to-child absence drift. This repairs the demonstrated bridge
+defect without qualifying another game run or later DLL dependencies.
