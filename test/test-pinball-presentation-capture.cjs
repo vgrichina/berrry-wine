@@ -1,0 +1,55 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),os=require('node:os'),path=require('node:path');
+const api=require('../tools/pinball-presentation-capture.cjs');
+const d=fs.mkdtempSync(path.join(os.tmpdir(),'pinball-capture-')),file=d+'/fixture.warp';
+(async()=>{let fd;
+try {
+ const marks=[],publications=[];
+ const recorder=api.publishRecorderBoundaries({mark(...a){marks.push(a);return 'original';}},()=>publications.push('completed'));
+ assert.equal(recorder.mark(1,3000), 'original');
+ recorder.mark(2,7);recorder.mark(1,3000);
+ assert.equal(publications.length,0,'restored top and repeated marks do not publish');
+ recorder.mark(1,3001);assert.equal(publications.length,1);
+ assert.equal(marks.length,4,'original mark order retained');
+ let installed=0;
+ const presentation={snapshot:(...args)=>args};
+ class Renderer {flushRepaint(){publications.push('flush');}}
+ const Observed=api.observeOriginal(Renderer,{install(renderer,{instances}){
+   installed++;assert.deepEqual(instances(),[]);return ()=>({publications:3});
+ }},presentation,()=>{});
+ const observed=new Observed();
+ assert.deepEqual(Object.keys(observed),[],'no observer state before normal restore');
+ assert.equal(presentation.snapshot([],0,null,null)[3],null);
+ Observed.activate();assert.equal(installed,1);
+ assert.deepEqual(presentation.snapshot([],0,null,null)[3],{publications:3});
+ Observed.publishCompletedBatch();assert.equal(publications.at(-1),'flush');
+ assert.throws(()=>Observed.activate(),/activate once/);
+ assert.throws(()=>new Observed(),/ONE_DISPLAY/);
+ const saved={source:'fixture-observer',publications:9,chain:'saved-chain',pixels:new Uint8Array([3,5])};
+ const savedPresentation={snapshot:(...args)=>args};
+ const Resumed=api.observeOriginal(Renderer,{SOURCE:'fixture-observer',install(renderer){
+   assert.equal(renderer._gdiDisplayAudit,undefined,'install hooks without resetting restored state');
+   renderer._gdiDisplayAudit={source:'fixture-observer',publications:0};
+   return ()=>renderer._gdiDisplayAudit;
+ }},savedPresentation,()=>{});
+ const resumed=new Resumed();resumed._gdiDisplayAudit=saved;
+ Resumed.activate();
+ assert.equal(resumed._gdiDisplayAudit,saved,'exact restored baseline and cursor retained');
+ assert.equal(savedPresentation.snapshot([],0,null,null)[3],saved);
+ const b=Buffer.alloc(4);b.writeUInt32LE(require('../tools/wasm-replay/log-format').T_END);fs.writeFileSync(file,b);
+ const rows=[3,5].map(batch=>({batch,memoryBytes:65536,memoryHash:[1,2],rows:[{globals:[{name:'g',words:[0]}]}]}));
+ fs.writeFileSync(file+'.globals.jsonl',rows.map(JSON.stringify).join('\n'));
+ fd=fs.openSync(file,'a');let sent=0,recorded=0;
+ await assert.rejects(api.drainBeforeQuit({file,pid:process.pid,from:3,to:5,send:()=>sent++,record:()=>recorded++}),/writer still open/);
+ assert.equal(sent,0);assert.equal(recorded,0);fs.closeSync(fd);fd=null;
+ const order=[];
+ const r=await api.drainBeforeQuit({file,pid:process.pid,from:3,to:5,dimensions:{instances:1,globals:1,memoryBytes:65536},record:async r=>{assert(r.writerFdClosed);await new Promise(r=>setImmediate(r));order.push('receipt');},send:async action=>{order.push(action);return {quitting:true};}});
+ assert.deepEqual(order,['receipt','quit']);assert(r.ordinaryQuitACK);
+ assert.throws(()=>api.closedWriter(file,process.pid,3,6),/endpoint/);
+ assert.throws(()=>api.closedWriter(file,process.pid,3,5,{globals:2}));
+ fs.writeFileSync(file,Buffer.alloc(4));assert.throws(()=>api.closedWriter(file,process.pid,3,5),/END/);
+ assert.throws(()=>api.presentationLedger([],3,5),/original observation/);
+ let expired=0;await new Promise(resolve=>{api.runtimeDeadline(e=>{assert.equal(e.reason,'runtime-deadline');expired++;resolve();},10);});assert.equal(expired,1);
+ let cancelled=false;const cancel=api.runtimeDeadline(()=>cancelled=true,10);cancel();await new Promise(r=>setTimeout(r,20));assert.equal(cancelled,false);
+ console.log('PASS Pinball END/FD/endpoint negatives, durable drain-before-quit, ordinary ACK, finite runtime deadline');
+} finally {if(fd!==undefined&&fd!==null)fs.closeSync(fd);fs.rmSync(d,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});

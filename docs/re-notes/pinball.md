@@ -376,6 +376,46 @@ was allocated.
 App `pinball`, executable `test/binaries/pinball/pinball.exe`.
 Investigation: 2026-09-10, local LAN8088 isolated branch; not production.
 
+## Original GDI publication and recorder shutdown (2026-12-05)
+
+Evidence: `scratch/runs/pinball-gdi-presentation-capture-fix-20261205T202425/`.
+`tools/pinball-presentation-capture.cjs` connects the authenticated original
+renderer observer after normal restore validation. It preserves a restored
+observer baseline and chain when installing hooks. The original CLI's default
+headless mode does not composite each batch: the adapter now drains scheduled
+GDI repaint at subsequent completed batch tops before the recorder mark.
+This counts actual changed display publications, not uploads, screenshots,
+logical game frames or physical FPS. Original sources and launch argv remain
+unchanged. Adding the old observer flag would fail the old fingerprint; no
+fingerprint or host-part validation was bypassed.
+
+Harmless actual-original-CLI fixtures prove normal restore, GDI publications,
+both 512 MiB / 4,411-global endpoint states, END, actual writer FD closure
+before ordinary quit, quit ACK and native exit 0 with both EOFs. A second
+fixture restores a nonzero observer ledger and preserves its baseline/cursor.
+Focused negative tests reject an END-complete but open writer and mismatched
+endpoints. A separate controller timer starts at admission and enforces the
+600-second runtime; 180-second admission and finite outer custody remain.
+
+Exactly two game scopes ran. First: normal S3000 restore, new quiet S3000
+save and WARP3000..4000, **10,007 guest ms, 10 changed GDI publications**.
+All screenshots contribute zero changed publications. END and writer-FD-closed
+receipt precede ordinary quit ACK; native exit 0 and both EOFs arrived within
+the runtime limit. Strict FULL V8/SpiderMonkey verify all memory/globals of the
+single instance at both endpoints; the saved S3000 matches WARP SNAP exactly.
+The declared supported 100-block budget underfeeds gameplay: a visible ball
+and raised left flipper were reviewed, but score remains 131,500 and only
+38/40 queued key edges were consumed. This capture is **not canonical gameplay**.
+
+Second: declared 500-block budget, normal restore of that new S3000 completes
+all 19 parts, then observer activation refuses its already-restored ledger
+before control startup. The maintained fix is subsequently verified only by
+the harmless nonzero-ledger fixture; no third game was run. Useful score
+progress at the corrected 500-block budget remains open. CPU is null; no
+unchanged-work or performance claim. Historical captures, unknown/rejected
+scopes and timing-helper observed SHA null remain unchanged. No workers or
+boxes were created.
+
 ## Startup clipping
 
 Actual Chrome touch viewport 375x628: window 606x460 at (17,-9), client
