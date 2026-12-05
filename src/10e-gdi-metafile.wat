@@ -2885,7 +2885,7 @@
       (then (drop (call $gdi_object_delete_full (local.get $owned_bitmap)))))
     (if (i32.and (i32.ne (local.get $bits) (i32.const 0))
           (i32.ne (i32.and (local.get $flags) (i32.const 4)) (i32.const 0)))
-      (then (call $dib_free_wasm (local.get $bits))))
+      (then (call $gdi_bitmap_storage_free (local.get $bits) (local.get $flags))))
     (i32.const 1))
 
   (func $gdi_create_compat_bitmap_internal

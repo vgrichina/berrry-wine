@@ -7,14 +7,13 @@
   ;;   +44 reserved.
   ;; These helpers do not allocate handles, surfaces, or pixels.
   ;;
-  ;; The flags word has four live bits, and the two above bit1 are the ones a
-  ;; reader is most likely to forget, because neither is consulted anywhere
-  ;; near the code that sets it:
+  ;; Ownership and palette interpretation are retained in the flags word;
+  ;; their consumers are separate from bitmap construction:
   ;;   bit0 0x01  DIB -- +24 is publishable through bmBits (read 10e:418)
   ;;   bit1 0x02  top-down -- forwarded to the host surface (10e:318)
   ;;   bit2 0x04  this record OWNS its +24 block, so DeleteObject must return
-  ;;              it to the DIB arena. $gdi_object_delete_full is the only
-  ;;              reader (10e:2603) and $dib_free_wasm the only consequence;
+  ;;              it to its allocator. $gdi_object_delete_full is the only
+  ;;              reader and dispatches through $gdi_bitmap_storage_free;
   ;;              there is no separate ownership table, so a dropped bit2 is a
   ;;              permanent arena leak with nothing left to point at the run.
   ;;   bit4 0x10  the +32 palette holds DIB_PAL_COLORS *logical palette
@@ -23,6 +22,13 @@
   ;;              by the pattern-brush pixel sampler (10g:808), which resolves
   ;;              each index against the DC's selected palette. Dropping it
   ;;              silently reinterprets indices as colours.
+  ;;   bit5 0x20  owned +24 block uses the system heap, not the DIB arena.
+  ;;              Pixel and palette pointers remain canonical linear spans.
+
+  (func $gdi_bitmap_storage_free (param $storage i32) (param $flags i32)
+    (if (i32.and (local.get $flags) (i32.const 0x20))
+      (then (call $heap_free (call $w2g (local.get $storage))))
+      (else (call $dib_free_wasm (local.get $storage)))))
 
   (func $gdi_bitmap_record_valid (param $record i32) (result i32)
     (i32.and (i32.ne (local.get $record) (i32.const 0))
@@ -673,7 +679,7 @@
     (i32.const 1))
 
   ;; Materialize a parsed bitmap as an owned DDB/DIB. Pixel and palette bytes are
-  ;; copied into one DIB-arena allocation; JavaScript receives only the final
+  ;; copied into one bounded allocation; JavaScript receives only the final
   ;; presentation descriptor through gdi_surface_create/upload.
   (func $gdi_bitmap_create_owned (param $plan i32) (param $pixels i32)
         (param $copy_pixels i32) (param $copy_palette i32)
@@ -707,6 +713,23 @@
       (then (return (i32.const 0))))
     (local.set $storage_ga (call $dib_alloc (i32.wrap_i64 (local.get $total)))
     )
+    ;; DIB sections need addressable system storage, not a particular arena.
+    ;; Reuse the existing heap only when its entire pixel/palette block is
+    ;; affine: rasterizers and presentation retain a linear WASM pointer.
+    ;; Keep the existing per-bitmap size bound and record allocator ownership.
+    (if (i32.eqz (local.get $storage_ga))
+      (then
+        (local.set $storage_ga (call $heap_alloc (i32.wrap_i64 (local.get $total))))
+        (if (local.get $storage_ga)
+          (then
+            (if (i32.eq (call $g2w_affine_span (local.get $storage_ga)
+                  (i32.wrap_i64 (local.get $total))) (global.get $NULL_SENTINEL))
+              (then
+                (call $heap_free (local.get $storage_ga))
+                (return (i32.const 0))))
+            (local.set $object_flags (i32.or (local.get $object_flags) (i32.const 0x20)))
+            (call $zero_memory (call $g2w (local.get $storage_ga))
+              (i32.wrap_i64 (local.get $total)))))))
     (if (i32.eqz (local.get $storage_ga)) (then (return (i32.const 0))))
     (local.set $storage (call $g2w (local.get $storage_ga)))
     (if (local.get $copy_pixels)
@@ -718,7 +741,7 @@
                   (local.get $pixels) (local.get $encoded_size) (local.get $storage)
                   (local.get $width) (local.get $height) (local.get $stride) (local.get $bpp)))
               (then
-                (call $dib_free_wasm (local.get $storage))
+                (call $gdi_bitmap_storage_free (local.get $storage) (local.get $object_flags))
                 (return (i32.const 0)))))
           (else (memory.copy (local.get $storage) (local.get $pixels) (local.get $image_size))))))
     (if (i32.and (i32.ne (local.get $copy_palette) (i32.const 0))
@@ -733,7 +756,7 @@
                   (local.get $palette) (local.get $palette_src) (local.get $palette_count)
                   (local.get $flags) (local.get $palette_mode) (local.get $palette_handle)))
               (then
-                (call $dib_free_wasm (local.get $storage))
+                (call $gdi_bitmap_storage_free (local.get $storage) (local.get $object_flags))
                 (return (i32.const 0))))))))
     (if (i32.and (i32.le_u (local.get $bpp) (i32.const 8))
           (i32.or (i32.eq (local.get $palette_mode) (i32.const 2))
@@ -746,7 +769,7 @@
       (local.get $storage) (local.get $stride) (local.get $palette) (local.get $palette_count)))
     (if (i32.eqz (local.get $handle))
       (then
-        (call $dib_free_wasm (local.get $storage))
+        (call $gdi_bitmap_storage_free (local.get $storage) (local.get $object_flags))
         (return (i32.const 0))))
     (local.get $handle))
 
