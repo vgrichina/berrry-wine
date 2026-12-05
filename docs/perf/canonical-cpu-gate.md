@@ -58,3 +58,36 @@ Tests use synthetic data only:
 node --test test/test-canonical-cpu-gate.cjs test/test-bench-box-globals.cjs
 node test/test-bench-box.cjs
 ```
+
+## First complete execution (2026-12-05)
+
+Run `canonical-three-game-quiet-regression-gate-20261205T195040`, command output
+`measurement/`, completed once with exit 0 and gate status `baseline`. All 30
+strict FULL replays and both all-global endpoints passed. Independent checks
+recomputed every median and denominator, verified all 121 required remote
+process/environment result hashes before actual STOP, and confirmed 23 original
+RA95/BG2 baseline files unchanged. Focused tests (12), bench-box lifecycle
+tests and the full locked build passed. No historical percentage or optimization
+claim is made from these first three-game numbers.
+
+| Capture | Engine | Median USER+SYS ms | CPU ms / guest second | CPU ms / presentation |
+|---|---|---:|---:|---:|
+| red_alert_95_demo | v8 | 4934.817 | 491.908 | 33.800 |
+| red_alert_95_demo | sm | 5312.936 | 529.599 | 36.390 |
+| baldurs_gate2_demo | v8 | 7525.998 | 766.395 | 25.426 |
+| baldurs_gate2_demo | sm | 9418.802 | 959.145 | 31.820 |
+| sol | v8 | 749.401 | 74.940 | 374.700 |
+| sol | sm | 400.592 | 40.059 | 200.296 |
+
+Solitaire presentations in this table are **audited GDI changed-display
+publications**; logical game frames remain null. Whole-process overhead remains
+included for every capture. The retained snapshot module is
+`bb1ea90e3bfe2327cb5b49668a1db13cd2abfd358b76db22498fab39f4c94fea`.
+
+The sole box, `bx_bduy4fxx`, had four AMD EPYC cores, V8 16.1.72 and
+SpiderMonkey JavaScript-C162.0 with exact manifest ELF identities. It was created
+2026-12-05T19:56:21.425Z, expired no later than 2026-12-05T22:46:21.425Z, and
+was verified archived at 2026-12-05T20:01:19.531Z (actual STOP
+2026-12-05T20:01:19.445Z, operation `stop_605d4f7c1cb611aa`). The independent
+watchdog exited; no owned benchmark process remains. Evidence and recovery
+commands are retained in the run directory, with its root result written last.
