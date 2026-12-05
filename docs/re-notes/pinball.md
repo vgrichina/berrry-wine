@@ -1,5 +1,37 @@
 # Space Cadet Pinball mobile presentation
 
+## Authenticated CLI media aliases (2026-12-05, system-data fence remains open)
+
+Evidence: `scratch/runs/pinball-authenticated-media-visible-play-20261205T184854/`.
+Fresh recovery retained all 270 source pins from `e160282aa`'s context,
+including the original 242. Both exact executable spellings and every other
+original game-media spelling were authenticated together: 67 files, 134
+explicit paths under `binaries/pinball/` and `test/binaries/pinball/`, matching
+original SHA-256, size and each pair's device/inode. No media bytes changed.
+
+The sole fresh harmless full-CLI fixture passed the original executable read,
+then exited 1 at `UNPINNED_RUNTIME_READ test/binaries/tlbs/stdole2.tlb`
+(`test/run.js:3110`). It never reached the WebAssembly.Memory allocation fence.
+This process scope is closed; no endpoint retry, game admission, guest memory,
+snapshot restore, table inspection or launch/flipper input occurred. Useful
+gameplay consequence remains unobserved in this task.
+
+The subsequent static audit inventories all 28 startup system/font data paths
+and the original runner's filesystem-read sites. All 26 tracked data files
+match original Git bytes. The present local-only `stdole2.tlb` has fresh
+SHA/inode provenance, but no historical observed pin; it was not admitted.
+Optional `stdole32.tlb` is absent. Next preparation must authenticate this
+complete startup data inventory explicitly, then prove the full CLI allocation
+fence in a separately authorized fresh context. No generic filesystem read
+fallback was added, and static coverage is not runtime closure proof.
+
+Original module/save/media pins and recipe remain unchanged. CPU and the
+historical timing-helper observed SHA remain null. Native target close, both
+EOFs, two original desktop Worker exits, socket removal and all 23 recorded
+PID absences were verified. No maintained code changed; the renderer contracts,
+queue-adapter fixtures and timing-loader tests passed. No game slots, additional
+workers or boxes were created; historical closed/rejected scopes were preserved.
+
 ## Complete CLI preparation attempt (2026-12-05, preguest fixture refused)
 
 Evidence: `scratch/runs/pinball-complete-cli-visible-play-20261205T183741/`.
