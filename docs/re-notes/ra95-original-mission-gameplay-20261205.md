@@ -49,13 +49,14 @@ contacted, and no second game attempt was made.
 
 `recipe.json` and `runtime.json` record the exact failed original context.
 `supplemental-recipe.json` preserves those original source/input records and
-adds just the missing 4462-byte helper from original Git
+adds a 4462-byte helper candidate from the original Git revision
 `d342f6b1583f104bf229c2bfdb3f1be9832ff357`, SHA-256
 `ee1a07cb813ba85205f5093f2c496ed86b1ab2218f0ca463fbef9a1a2def31fe`.
 `isolated-original-import.cjs` authenticates and imports that original helper
 in a finite native child without guest allocation or global slots; it exits
-0 with close, both EOFs and PID absence. This repairs the demonstrated recipe
-omission for future preparation; the 247-source original runner remains
+0 with close, both EOFs and PID absence. The historical runtime did not pin
+this helper's bytes, so their historical identity remains UNKNOWN. This prepares
+a same-Git candidate for the demonstrated omission; the 247-source runner remains
 untested and may have further dependencies. Never treat the isolated import
 as game boot or gameplay qualification.
 

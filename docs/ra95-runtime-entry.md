@@ -224,9 +224,10 @@ The supplemental recipe retains all original source/input pins and adds only
 `test/cli-wave-callback-owner.js` from original Git
 `d342f6b1583f104bf229c2bfdb3f1be9832ff357`, SHA-256
 `ee1a07cb813ba85205f5093f2c496ed86b1ab2218f0ca463fbef9a1a2def31fe`.
-An isolated native import of that original helper passes without guest
-allocation or global slots. The supplemented original runner has not been run;
-further dependencies and gameplay remain OPEN. The 53 focused checks include
+An isolated native import of that same-Git helper candidate passes without
+guest allocation or global slots. Its bytes were not pinned in the historical
+runtime evidence, so historical helper identity remains UNKNOWN. The supplemented
+runner has not been run; further dependencies and gameplay remain OPEN. The 53 focused checks include
 a real pipe nonce round trip, prepared-source read and throwing callback
 cleanup; the locked build passes. See the [gameplay task note](re-notes/ra95-original-mission-gameplay-20261205.md)
 for exact recovery and perf-suite linkage. Historical UNKNOWN records and all

@@ -244,6 +244,7 @@ a byte-identical full canvas. The demo Options menu has no Save entry.
 [Original mission runtime attempt](ra95-original-mission-gameplay-20261205.md)
 records the current-policy persistent pipe handshake and sole fresh original
 runner exit on missing `cli-wave-callback-owner` before mission restore. The
-supplemental recipe adds the exact original helper; its isolated import passes,
-but no supplemented game retry or new gameplay/CPU qualification is claimed.
+supplemental recipe adds a same-Git helper candidate; its isolated import passes,
+while historical helper identity remains UNKNOWN. No supplemented game retry
+or new gameplay/CPU qualification is claimed.
 Historical UNKNOWN, qualified/OPEN evidence and rejected scopes are preserved.
