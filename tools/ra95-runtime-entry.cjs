@@ -119,7 +119,7 @@ function sourceLoader(records, root, mainEntry, builtins = {}, onPackage) {
         const wrapped = require('node:vm').runInThisContext(M.wrap(code), {filename: file});
         wrapped.call(mod.exports, mod.exports, preparedRequire, mod, file, path.dirname(file));
       }
-      mod.loaded = true; return mod.exports;
+      mod.loaded = true; builtins.__startupLoaded?.push(file); return mod.exports;
     } catch (e) { cache.delete(file); throw e; }
   }
   return {load};
@@ -215,7 +215,69 @@ async function admission(options, enter, {runner, proc, guard, acquire = runner.
   }
 }
 
-function childProgram(loader, authenticatePackage, digest) {
+// Read-only startup view. Source reads consume prepared bytes; file inputs
+// reopen and authenticate their exact descriptor. No working-tree fallback.
+function startupFilesystem(records, pins, fence, report) {
+  const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
+  const sources = new Map(records.map(r => [r.file, Buffer.from(r.base64, 'base64')]));
+  const inputs = new Map(pins.map(p => [p.file, p]));
+  const opened = new Map(), reads = []; let nextFD = -1;
+  const hash = b => crypto.createHash('sha256').update(b).digest('hex');
+  const absolute = p => { if (typeof p !== 'string') throw Error('startup path must be literal'); return path.resolve(p); };
+  function input(file) {
+    const pin = inputs.get(file);
+    if (!pin) throw Error('unprepared startup read ' + file);
+    const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+    try {
+      const st = fs.fstatSync(fd);
+      if (!st.isFile() || (pin.bytes !== undefined && st.size !== pin.bytes)) throw Error('startup input size ' + file);
+      const bytes = Buffer.alloc(st.size); let n = 0;
+      while (n < bytes.length) { const count = fs.readSync(fd, bytes, n, bytes.length - n, n); if (!count) break; n += count; }
+      if (n !== st.size || hash(bytes) !== pin.sha256) throw Error('startup input mismatch ' + file);
+      fs.closeSync(fd); return bytes;
+    } catch (e) { fs.closeSync(fd); throw e; }
+  }
+  function access(file, kind) {
+    reads.push({file, kind});
+    if (file === fence) { report(reads); process.exit(0); }
+  }
+  const api = {
+    constants: fs.constants,
+    readFileSync(p, options) {
+      const file = absolute(p);
+      if (file === fence) { input(file); access(file, 'readFileSync'); }
+      access(file, 'readFileSync');
+      let bytes;
+      if (sources.has(file)) bytes = Buffer.from(sources.get(file));
+      else bytes = input(file);
+      const encoding = typeof options === 'string' ? options : options?.encoding;
+      return encoding ? bytes.toString(encoding) : bytes;
+    },
+    openSync(p, flags) {
+      const file = absolute(p);
+      if (flags !== 'r' && flags !== (fs.constants.O_RDONLY | fs.constants.O_NONBLOCK) && flags !== fs.constants.O_RDONLY)
+        throw Error('startup write refused');
+      const bytes = input(file); access(file, 'openSync');
+      const fd = nextFD--; opened.set(fd, {bytes, offset: 0}); return fd;
+    },
+    readSync(fd, buffer, offset, length, position) {
+      const row = opened.get(fd); if (!row) throw Error('unprepared startup descriptor');
+      const at = position === null ? row.offset : position;
+      const n = row.bytes.copy(buffer, offset, at, Math.min(row.bytes.length, at + length));
+      if (position === null) row.offset += n; return n;
+    },
+    fstatSync(fd) { const row = opened.get(fd); if (!row) throw Error('unprepared startup descriptor'); return {size: row.bytes.length, isFile: () => true}; },
+    closeSync(fd) { if (!opened.delete(fd)) throw Error('unprepared startup descriptor'); },
+    existsSync(p) { const file = absolute(p); return sources.has(file) || inputs.has(file); },
+    realpathSync(p) { const file = absolute(p); if (!sources.has(file) && !inputs.has(file)) throw Error('unprepared startup realpath ' + file); return file; },
+  };
+  return new Proxy(api, {get(target, name) {
+    if (Object.hasOwn(target, name)) return target[name];
+    throw Error('unsupported startup filesystem operation ' + String(name));
+  }});
+}
+
+function childProgram(loader, authenticatePackage, startupFS, digest) {
   return `'use strict';const fs=require('node:fs');
 const transfer=fs.readFileSync(3);fs.closeSync(3);
 if(require('node:crypto').createHash('sha256').update(transfer).digest('hex')!==${JSON.stringify(digest)})
@@ -251,7 +313,19 @@ const probe=bundle.packageProbe?(request,parent,value)=>{
   packageRecords:packageRecords.map(r=>({file:r.file,sha256:r.sha256}))}));
  process.exit(0);
 }:undefined;
-(${loader.toString()})([...bundle.records,...packageRecords],bundle.root,bundle.entry,{},probe).load(bundle.entry);`;
+let builtins={};
+if(bundle.startupFence){
+ const loaded=[];
+ const view=(${startupFS.toString()})(bundle.records,bundle.inputPins,bundle.startupFence,reads=>{
+  fs.writeSync(1,JSON.stringify({startupFence:bundle.startupFence,entry:bundle.entry,reads,loaded,packageSources:packageRecords.length})+'\\n');
+ });
+ builtins={fs:view,'node:fs':view};
+ function refuseExecution(){throw Error('startup execution refused');}
+ for(const name of ['compile','compileStreaming','instantiate','instantiateStreaming','Memory','Module','Instance','Table'])WebAssembly[name]=refuseExecution;
+ for(const name of ['spawn','spawnSync','exec','execSync','execFile','execFileSync'])cp[name]=refuseExecution;
+ builtins.__startupLoaded=loaded;
+}
+(${loader.toString()})([...bundle.records,...packageRecords],bundle.root,bundle.entry,builtins,probe).load(bundle.entry);`;
 }
 
 // Observe the authentic supervisor's spawn without replacing its supervision
@@ -402,9 +476,19 @@ function create(options) {
           if (runtime.packageProbe !== undefined && runtime.packageProbe !== true)
             throw Error('packageProbe must be true');
           if (runtime.packageProbe && !packageTransfer) throw Error('packageProbe requires authenticated pngjs');
+          let startupFence;
+          if (runtime.startupFence !== undefined) {
+            startupFence = absolute(runtime.startupFence);
+            if (!pins.has(startupFence) || !o.inputs.some(p => absolute(p.file) === startupFence))
+              throw Error('startup fence requires pinned input');
+            if (!runtime.args.includes('--no-build') || !runtime.args.includes('--wasm=' + startupFence) || runtime.packageProbe)
+              throw Error('startup fence requires explicit no-build wasm args');
+            if (process.env.WINE_RUN_EXTRA_ARGS || process.env.WINE_ASSEMBLY_WASM)
+              throw Error('startup inherited argument override refused');
+          }
           const rawBundle = Buffer.from(JSON.stringify({root, entry, args: runtime.args,
             nodeVersion: o.node.version, records: records(), pngjs: packageTransfer,
-            packageProbe: runtime.packageProbe}));
+            packageProbe: runtime.packageProbe, startupFence, inputPins: o.inputs.map(p => ({...p, file: absolute(p.file)}))}));
           if (rawBundle.length > 64000000) throw Error('transfer decoded limit');
           const bundle = require('node:zlib').gzipSync(rawBundle);
           guard('before-transfer', bundle.length);
@@ -436,7 +520,7 @@ function create(options) {
               };
               let receipt, supervisionError;
               try { receipt = await supervise(runtime.run,
-                [o.node.file, '-e', childProgram(sourceLoader, pngPackage, sha(bundle))], {
+                [o.node.file, '-e', childProgram(sourceLoader, pngPackage, startupFilesystem, sha(bundle))], {
                   deadline: now + allocation.runtimeSeconds, cleanup_deadline: now + allocation.runtimeSeconds + 8,
                   grace: 1, cwd: root, stdio: ['ignore', 'pipe', 'pipe', fd, ...allocation.fds],
                   disk: {path: '/home', minFreeBytes: 6000000000, pollMs: 100},
@@ -451,7 +535,19 @@ function create(options) {
                 failure.receipt ||= receipt;
                 throw failure;
               }
-              return {status: 'closed', exit: native.exitStatus(receipt), receipt,
+              let startup;
+              if (startupFence && native.exitStatus(receipt) === 0) {
+                try {
+                  startup = JSON.parse(observation?.state.stdout ?? receipt.stdout);
+                  if (startup.startupFence !== startupFence || startup.entry !== entry ||
+                      !Array.isArray(startup.reads) || startup.reads.at(-1)?.file !== startupFence)
+                    throw Error('missing startup fence');
+                } catch {
+                  const error = Error('startup exited without authenticated fence');
+                  error.observation = observation?.state ?? null; error.receipt = receipt; throw error;
+                }
+              }
+              return {status: 'closed', exit: native.exitStatus(receipt), receipt, startup,
                 observation: observation?.state ?? null,
                 sources: sources.size, packageSources: packageRecords.length,
                 helpers: o.helpers.length, inputs: o.inputs.length, slots: allocation.slots};
@@ -469,4 +565,4 @@ function create(options) {
     } finally { sources.clear(); helpers.clear(); packageRecords = []; packageTransfer = undefined; }
   }};
 }
-module.exports = {create, admission, parsePatch, applyPatch, sha};
+module.exports = {create, admission, parsePatch, applyPatch, sha, startupFilesystem};

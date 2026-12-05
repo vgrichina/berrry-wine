@@ -185,3 +185,12 @@ Git/source and module/save inputs. The fresh package recipe is
 T-797f7d86 record recovery and preparation only. Gameplay would need
 its own suite entry and recovery recipe. Final CPU timing remains unavailable
 and belongs on quiet benchmark boxes under owner policy.
+
+
+## Finite original startup fence
+
+Set runtime.startupFence to an exact pinned input, with literal --no-build and --wasm=<absolute fence> arguments. Package-probe mode and inherited WINE_RUN_EXTRA_ARGS/WINE_ASSEMBLY_WASM overrides refuse. The child starts the authenticated original entry using a read-only filesystem view. Prepared source reads use retained bytes; inputs reopen a regular-file descriptor and verify length (when pinned) and SHA-256. Unprepared reads, writes and unsupported filesystem operations refuse. First fence access authenticates the WASM bytes, synchronously writes a compact report and exits before returning bytes to the runner. WASM compilation, instantiation, Memory/Module/Instance/Table construction, subprocesses and Workers refuse. This is not a trusted-code sandbox. A zero exit without the expected fence report fails and carries closure evidence.
+
+Fresh evidence scratch/runs/ra95-original-startup-implementation-20261205T1634/ uses the preserved original-startup-1600 recipe as data and reconstructs fresh channels without executing closed helpers. Original Node v24.18.1, 246 source records, 27 authenticated pngjs members, module and save identities are retained. The original test/run.js opens the pinned input file and reaches its first WASM read. The focused suite passes 51 checks, adding success, unprepared read, write, WASM memory/compile refusal, premature success, child-side input drift, unpinned fence, missing no-build and inherited-override checks. Every spawned child requires close, stdout/stderr EOF and independent ESRCH; the authentic native adapter also records /proc absence. Failed development checks remain separately retained and do not upgrade historical UNKNOWN evidence.
+
+The fence reads no snapshot and executes no guest instructions. Snapshot restore, game boot, visible gameplay and CPU performance remain unqualified; CPU is null. No emulator slots or boxes are used. The original game recipe remains linked to perf-suite T-797f7d86 through scratch/runs/ra95-runtime-entry-20261205T1438/recipe.json and scratch/runs/ra95-progress-20261205T0416/preflight.json. Qualified capsules and rejected scopes are unchanged.

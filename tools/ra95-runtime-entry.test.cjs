@@ -370,6 +370,42 @@ async function main() {
     });
   }
 
+  for (const kind of ['success', 'unprepared read', 'write', 'memory', 'compile', 'early exit', 'late input drift', 'unpinned fence', 'missing no-build', 'override']) {
+    await check('startup fence ' + kind, async () => {
+      const f = fixture();
+      const source = kind === 'unprepared read' ? "require('fs').readFileSync(__dirname+'/live-only.cjs');" :
+        kind === 'write' ? "require('fs').writeFileSync('bad','bad');" :
+        kind === 'memory' ? 'new WebAssembly.Memory({initial:1});' :
+        kind === 'compile' ? 'WebAssembly.compile(Buffer.from([]));' :
+        kind === 'early exit' ? 'process.exit(0);' :
+        "require('fs').readFileSync(process.argv.find(a=>a.startsWith('--wasm=')).slice(7));throw Error('past fence');";
+      const file = path.join(f.dir, 'startup.patch'); fs.writeFileSync(file, patch('startup.cjs', source));
+      f.options.patches.push({file, sha256:sha(fs.readFileSync(file))});
+      f.options.sources.push({file:'startup.cjs', head:null, sha256:sha(source), patches:[file]});
+      Object.assign(f.runtime, {entry:'startup.cjs', startupFence:f.input, args:['--no-build','--wasm='+f.input]});
+      if (kind === 'unpinned fence') f.runtime.startupFence = f.input + '-missing';
+      if (kind === 'missing no-build') f.runtime.args.shift();
+      if (kind === 'override') process.env.WINE_RUN_EXTRA_ARGS = '--build';
+      if (kind === 'late input drift') {
+        const guard = f.options.guard;
+        f.options.guard = phase => { guard(phase); if(phase === 'before-native') fs.appendFileSync(f.input, 'drift'); };
+      }
+      try {
+        if (['unpinned fence','missing no-build','override','early exit'].includes(kind)) {
+          await assert.rejects(create(f.options).run(f.runtime), /startup/);
+          assert.equal(f.receipts.length, kind === 'early exit' ? 1 : 0);
+        } else {
+          const r = await create(f.options).run(f.runtime), o = r.receipt;
+          assert(o.closed && o.stdoutEOF && o.stderrEOF && o.absent);
+          if(kind === 'success') { assert.equal(r.exit,0); assert.equal(r.startup.startupFence,f.input); assert.doesNotMatch(o.stderr,/past fence/); }
+          else { assert.equal(r.exit,1); assert.match(o.stderr,/unprepared startup read|unsupported startup filesystem|startup execution refused|startup input mismatch/); }
+        }
+      } finally { if(kind === 'override') delete process.env.WINE_RUN_EXTRA_ARGS; }
+      assert.equal(f.releases,f.acquires);
+      assert(!fs.readdirSync(f.dir).some(n=>n.startsWith('ra-source-')));
+    });
+  }
+
   console.log(JSON.stringify({checks, children}));
 }
 module.exports = {finiteSupervisor, patch};
