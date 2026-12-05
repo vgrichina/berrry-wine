@@ -176,3 +176,9 @@ and five-batch continuation reproduce the original PNG bytes exactly.
 3♣ from waste onto 4♥ after two stock draws, score 20→25. One preceding
 invalid red-on-red attempt changed nothing. New S384 normal restore and
 five-batch continuation match the original PNG bytes exactly.
+
+[S384 continuation to S495](solitaire-progress-20261205T013014.md) places
+5♥ from waste onto 6♠, score 25→30. One invalid black-on-black attempt was
+unchanged. New S495 normal restore and five-batch continuation match their
+original PNGs exactly. Game menu has no save entry; menu-dismiss repaint
+differences between checkpoint and continuation are explicitly retained.
