@@ -139,3 +139,7 @@ Audio, FPS, the browser route.
 ## 2026-12-05 original map / Scout diagnosis
 
 See [map / Scout compatibility investigation](alpha-centauri-map-scout-compatibility-20261205.md): fresh original Scout moved (44,22) -> (46,22) with Arrow Right and revealed terrain. Historical and current captures contain textured central terrain; no black-map defect proved. Numpad6 command acceptance remains unresolved beyond consumed messages; a production-input reproducer and exact guest gate probe target are retained. Diagnostic S3331 restore was refused for added probe flags, without bypass. No speculative emulator change or canonical replay claim.
+
+## 2026-12-05 onward exploration from normal S3331 restore
+
+See [onward Scout exploration](alpha-centauri-onward-scout-exploration-20261205.md): recovered identical saved execution flags and preserved module613b8a3e allowed normal S3331 restore. Balanced Arrow Right moved Scout (46,22) -> (48,22), revealing additional eastern terrain/coastline; personally viewed again after pointer withdrawal. All 512 media pins preserved, no emulator fix or keypad speculation. An optional post-capture diagnostics eval failed (`require` unavailable), so controller cleanup replaced ordinary original quit; no retry or stale endpoint contact.
