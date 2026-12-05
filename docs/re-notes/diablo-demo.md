@@ -89,3 +89,33 @@ its earlier instruction to run the original loader. The historical method
 that created these installed files is still unknown; no current startup,
 gameplay or readiness result is claimed. Installed payloads, generic MPQ
 semantics, fixture registration and foreign work remain unchanged.
+
+## Verified original startup, town movement and inventory, 2026-12-05
+
+Run `scratch/runs/diablo-verified-original-town-gameplay-20261205T234229/`
+used the registered `diablo_demo` manifest and all four byte identities in the
+maintained recovery record. One fresh ordinary run reached Tristram at batch
+3100, walked from the cottage toward the river after ground click `(450,230)`,
+and opened the inventory with `(40,378)`. The town, walking/settled scenes and
+equipment/backpack panel were personally inspected. This establishes those
+controls and that route, without a combat or broader playability claim.
+
+Current module SHA-256:
+`d9c8673a86ce3431dbee2fea8d3d7d267a7d86bfffee55c32ece31fc227bb801`.
+All 153 recorded compiler inputs matched; 225 transitive runtime source pins
+included `lib/midi-service-write-set.js` and excluded unrelated tests. Exact
+Git identity, source diffs, source/media hashes, requests and receipts are in
+the run. Node 24.18.1, fixed 512 MiB, cooperative threads, `--async-mm-timer`,
+`--batch-size=200000 --clock=batch --tick-ms-per-batch=50 --repaint-every=20`
+were used with `--no-build --control-stdin --frozen --quiet-api --quiet-blocks
+--no-close --trace-input-dispatch`.
+
+The earlier route still works: NEW GAME at 1500, WARRIOR at 1730; separate
+numeric keydown/keypress/keyup edges produced the complete name `GAL` by
+2020; **keypress 13 at 2030** submitted it. Captures bracket ground movement
+at 3100/3125/3210 and show inventory at 3280. Each command advanced at most
+five total batches. Before the original, an authored harmless window fixture
+proved numeric VK 39 down/up plus balanced mouse down/up consumption and
+DispatchMessage entry, immutable nonce checks and ordinary quit. Both fixture
+and original quit normally with native exit 0, closed stdout/stderr and no
+tracked leaks. No emulator fix, new snapshot or replay was needed.
