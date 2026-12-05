@@ -163,6 +163,9 @@ async function runBounded(command, args, { output, prefix, timeoutMs = 30000, ma
 }
 
 async function postProcess({ output, enginePid, map, timeoutMs = 30000, nativeMap = null }) {
+  // perf runs inside output. Resolve once so its input/output arguments do
+  // not acquire a second copy of a caller-supplied relative directory.
+  output = path.resolve(output);
   if (nativeMap === null) {
     const file = path.join(output, 'native-ranges.json');
     nativeMap = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')).map(r => ({ ...r, begin: BigInt(r.begin), end: BigInt(r.end) })) : [];
