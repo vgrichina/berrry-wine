@@ -33,6 +33,7 @@ function observe(mounts, { resident = false, deleted = false } = {}) {
   const fakeRequire = name => {
     if (name === 'child_process') return { fork(file, args, options) {
       const child = new EventEmitter(); child.kill = () => {};
+      child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
       const mountBytes = args.filter(arg => arg.startsWith('--vfs-mount=')).map(arg => {
         const host = arg.slice('--vfs-mount='.length, arg.lastIndexOf('='));
         return fs.existsSync(host) ? fs.readFileSync(host).toString() : null;
@@ -43,7 +44,10 @@ function observe(mounts, { resident = false, deleted = false } = {}) {
     return require(name);
   };
   const sandbox = { fs: wrappedFs, path, require: fakeRequire, __filename: path.join(root, 'test/run.js'),
-    console: { log() {} }, process: { on() {} }, ctx: { vfs },
+    console: { log() {} }, process: { env: {}, on() {} }, ctx: { vfs },
+    CHILD_TRANSPORT: 'disk', snap: { active: false },
+    childObservation: { prepare: () => null, forked() {} },
+    instance: { exports: { get_process_id: () => 1, get_current_thread_id: () => 1 } },
     SPAWN_PROCESSES_FLAG: true, APP_ENTRY: null, ASSET_ENTRY: null, DLL_SEED: [],
     EXE_GUEST_PATH: 'c:\\parent.exe', VFS_MOUNT: mounts,
     appAsset: name => path.isAbsolute(name) ? name : path.join(root, name),
@@ -54,7 +58,7 @@ function observe(mounts, { resident = false, deleted = false } = {}) {
     childCodePageArgs: () => [], startupShowArgs: () => [],
     processDesktop: { environment: () => ({}) }, ThreadManager: { namedEventEnvironment: () => ({}) },
     nextChildPid: () => 0x4004, relayChild() {}, pipeChildren: [], livePipeChildren: new Set(),
-    pipeChildByPid: new Map(), mergeChildState() {},
+    pipeChildByPid: new Map(), pipeChildClosures: [], armChildKill() {}, mergeChildState() {},
   };
   try {
     vm.runInNewContext(closure + '\nspawnVfsChild("child.exe", "c:\\\\different-child-cwd");', sandbox);

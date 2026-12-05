@@ -11,7 +11,7 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { mountLoadedDllFiles, stageAndLoadPe, readGuestCString,
+const { mountLoadedDllFiles, stageAndLoadPe, stageAndLoadPeOwned, readGuestCString,
   handleLoadLibraryYield, serviceLoadLibraryYieldSync, handleComDllYield } = require('../lib/process-boot');
 const { hasPageScript, indexSource } = require('./browser-runtime-scripts');
 const { GuestThreadHost } = require('../lib/guest-thread-host');
@@ -155,6 +155,37 @@ function fakeGuest(name, { nameGetter }) {
   lookup._helpCtx.availableDllFiles = { 'c:\\plugins\\shell32.dll': true };
   assert(find('shell32.dll') instanceof Promise, 'exact catalog path preserves available DLLs');
   console.log('PASS  browser sync DLL lookup distinguishes known system misses from lazy inputs');
+
+  // Child launch copies only the selected image into Wasm memory before
+  // calling the owning loader. These bytes test staging, not PE validity;
+  // neither a module nor a guest is instantiated.
+  const tinyImage = Buffer.from([0xaa, 0x4d, 0x5a, 0, 9, 0xff, 0xbb]).subarray(1, 6);
+  for (const owned of [false, true]) {
+    const memory = new WebAssembly.Memory({ initial: 1 });
+    new Uint8Array(memory.buffer).fill(0xa5);
+    const expected = Buffer.alloc(memory.buffer.byteLength, 0xa5);
+    tinyImage.copy(expected, 128);
+    let loads = 0;
+    const load = size => {
+      loads++;
+      assert.strictEqual(size, tinyImage.length);
+      assert.deepStrictEqual(Buffer.from(memory.buffer), expected,
+        'exact image bytes are visible before load_pe, with all surrounding memory untouched');
+      return 1234;
+    };
+    const placement = { get_staging: 128, get_staging_size: 32, get_guest_base: 0 };
+    const result = owned
+      ? await stageAndLoadPeOwned({
+        async read(names) { assert.deepStrictEqual(names, Object.keys(placement)); return placement; },
+        async call(name, size) { assert.strictEqual(name, 'load_pe'); return load(size); },
+      }, memory.buffer, tinyImage, () => {})
+      : stageAndLoadPe({ get_staging: () => 128, get_staging_size: () => 32, load_pe: load },
+        memory.buffer, tinyImage, () => {});
+    assert.deepStrictEqual(result, { entry: 1234, staged: 5 });
+    assert.strictEqual(loads, 1);
+    assert.deepStrictEqual(Buffer.from(memory.buffer), expected);
+  }
+  console.log('PASS  tiny child image stages exact bytes into Wasm memory for local and owned loaders');
 
   const peBytes = syntheticLargePe();
   const peMemory = new ArrayBuffer(0x5000);

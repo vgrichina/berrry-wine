@@ -26,6 +26,7 @@ function extract(text, start, end) {
   return text.slice(first, last);
 }
 const body = extract(source, '  let capturedLaunch = null;', '  h.process_spawn = (cmdWa');
+const processSpawn = extract(source, '  h.process_spawn = (cmdWa', '  // The fork and wiring of a pipe child:');
 assert(body.includes('const spawnVfsChild ='), 'extract actual CLI shell and transport together');
 assert(body.includes('const forkVfsChild =') && body.includes("child.on('close'") && body.includes('onFailure(async'),
   'extract current spawn, completion and registered failure cleanup');
@@ -36,32 +37,42 @@ const baseShell = extract(imports, '    shell_execute: (', '    notify_icon: (')
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'shell-cli-test-'));
 const fixtures = [];
 
-function fixture({ spawn = true, appSpawn = false, capture = false, fail = false, exportFail = false } = {}) {
-  const exe = 'c:\\program files\\fixture\\child._mp';
+function fixture({ spawn = true, appSpawn = false, capture = false, fail = false, exportFail = false,
+  exe = 'c:\\program files\\fixture\\child._mp' } = {}) {
   const cwd = 'c:\\work';
   const vfs = new VirtualFS();
   vfs.ensureParentDirs(exe);
   vfs.files.set(exe, { data: Buffer.from('offline fixture, never executed') });
   vfs.createDirectory(cwd); vfs.setCurrentDirectory(cwd);
   const forks = [], hooks = [], failures = [], logs = [], strings = new Map();
+  const activity = { mutations: 0, exports: 0, observations: 0 };
+  const wrappedFs = Object.create(fs);
+  for (const name of ['mkdtempSync', 'mkdirSync', 'writeFileSync', 'rmSync']) {
+    wrappedFs[name] = (...args) => { activity.mutations++; return fs[name](...args); };
+  }
+  const memory = new WebAssembly.Memory({ initial: 1 });
+  const pipes = [];
   let next = 1, baseCalls = 0;
   const put = text => text ? (strings.set(next, text), next++) : 0;
   const storage = { exportStore: () => ({}), clearStore() {}, importStore: () => 0 };
   const h = {};
   const context = {
-    h, ctx: { vfs }, logs, readStr: p => strings.get(p),
+    h, ctx: { vfs, getMemory: () => memory.buffer }, logs, readStr: p => strings.get(p),
     CAPTURE_LAUNCH: capture, SPAWN_PROCESSES_FLAG: spawn,
     APP_ENTRY: appSpawn ? { spawnProcesses: true } : null,
     EXE_GUEST_PATH: 'c:\\parent.exe', ASSET_ENTRY: null, DLL_SEED: [],
     PIPE_CHILD_ARGS: [], WASM_PATH: 'unused.wasm', MAX_SECONDS: 1,
     threadSnapshotSystemIncomplete: false,
-    path, fs, Buffer, parseShellLaunchCommand, resolveShellLaunchPath, createWinExecReadiness,
+    path, fs: wrappedFs, Buffer, parseShellLaunchCommand, resolveShellLaunchPath, createWinExecReadiness,
+    EXE_PATH: null, APP_ID: null, TRACE_NET: false, canonicalPath: p => p,
+    forkPipeChild: (...args) => { assert(pipes.length < 1, 'one bounded redirected descriptor'); pipes.push(args); return 0x4008; },
     CHILD_TRANSPORT: 'disk', VFS_MOUNT: [], snap: { active: false },
     childObservation: new ChildObservation({ moduleBytes: Buffer.from('unused fixture module'),
       runner: __filename, executableBytes: Buffer.from('offline parent'), guestExe: 'c:\\parent.exe', port: null }),
     instance: { exports: { get_process_id: () => 1, get_current_thread_id: () => 1 } },
     onFailure: fn => failures.push(fn),
     saveVfsToHost: (...args) => {
+      activity.exports++;
       const rows = saveVfsToHost(...args);
       if (exportFail) throw new Error('injected snapshot write failure');
       return rows;
@@ -80,9 +91,11 @@ function fixture({ spawn = true, appSpawn = false, capture = false, fail = false
       if (name === '../lib/storage') return storage;
       if (name === 'crypto') return require('crypto');
       if (name === '../lib/cli-child-executable') return require(name);
+      if (name === '../lib/vlan-wire') return require(name);
       assert.strictEqual(name, 'child_process');
       return { fork(file, args, options) {
         if (fail) throw new Error('injected fork resource failure');
+        assert(forks.length < 1 && args.length < 40, 'one bounded fake fork per fixture');
         const child = new EventEmitter();
         child.stdout = new EventEmitter(); child.stderr = new EventEmitter();
         child.kills = 0; child.kill = () => ++child.kills;
@@ -91,11 +104,16 @@ function fixture({ spawn = true, appSpawn = false, capture = false, fail = false
       } };
     },
   };
+  const prepare = context.childObservation.prepare.bind(context.childObservation);
+  context.childObservation.prepare = (...args) => { activity.observations++; return prepare(...args); };
   vm.createContext(context);
   vm.runInContext(`this.baseShell = ({${baseShell}}).shell_execute;`, context);
   h.shell_execute = (...args) => (++baseCalls, context.baseShell(...args));
-  vm.runInContext(merge + '\n' + body + '\n' + kill + '\nthis.capture = () => capturedLaunch;', context);
-  const f = { exe, cwd, vfs, forks, hooks, failures, context,
+  vm.runInContext(merge + '\n' + body + '\n' + processSpawn + '\n' + kill + '\nthis.capture = () => capturedLaunch;', context);
+  const f = { exe, cwd, vfs, forks, hooks, failures, context, activity, memory, pipes,
+    spawn(command, { force = false, count = 0, show = 0, directory = '' } = {}) {
+      return h.process_spawn(put(command), put(directory), 0x0a000002, 64, count, +force, show);
+    },
     baseCalls: () => baseCalls,
     launch(file, params = '', dir = '', show = 5, op = 'WinExec') {
       const result = h.shell_execute(0, put(op), put(file), put(params), put(dir), show);
@@ -145,14 +163,100 @@ function finish(f) {
   f.vfs.closeHandle(parentHandle);
   assert([...f.vfs.handles.values()].every(record => record.closed), 'handback closes its VFS write handles');
 }
+
+function stagingCoverage() {
+  // Heroes III's extracted child uses the forced ordinary launch path. Keep
+  // these Windows literals escaped: a single backslash before tiny becomes TAB.
+  const f = fixture({ spawn: false, exe: 'c:\\tiny.exe' });
+  const image = Buffer.from([0x4d, 0x5a, 0, 1, 0xff]);
+  const data = Buffer.from([0, 9, 0xfe, 0]);
+  for (const [name, bytes] of [[f.exe, image], ['c:\\data\\tiny.dat', data]]) {
+    f.vfs.ensureParentDirs(name);
+    const handle = f.vfs.createFile(name, 0x40000000, 2);
+    assert(handle, name);
+    try { assert.deepStrictEqual(f.vfs.writeFile(handle, bytes, bytes.length), { ok: true, bytesWritten: bytes.length }); }
+    finally { f.vfs.closeHandle(handle); }
+  }
+  assert(f.vfs.files.has('c:\\tiny.exe'));
+  assert(f.vfs.files.has('c:\\data\\tiny.dat'));
+  assert([...f.vfs.files.keys()].every(name => !/[\x00-\x1f]/.test(name)));
+  const before = [...f.vfs.files];
+  const dirsBefore = [...f.vfs.dirs];
+  const handlesBefore = f.vfs.handles.size;
+  assert.strictEqual(f.spawn('tiny.exe /extract'), 0);
+  assert.deepStrictEqual(f.activity, { mutations: 0, exports: 0, observations: 0 },
+    'disabled CreateProcess does not create staging, export state or prepare observations');
+  assert.deepStrictEqual(tempDirs(), []);
+  assert.strictEqual(f.forks.length, 0);
+  assert.deepStrictEqual([...f.vfs.files], before);
+  assert.deepStrictEqual([...f.vfs.dirs], dirsBefore);
+  assert.strictEqual(f.vfs.handles.size, handlesBefore);
+
+  assert.strictEqual(f.spawn('tiny.exe /extract "two words"', { force: true, directory: 'c:\\' }), 0x4004);
+  assert.strictEqual(f.activity.exports, 1);
+  assert.strictEqual(f.activity.observations, 1);
+  const fork = f.forks[0];
+  const input = arg(fork, 'vfs-tree'), temporary = path.dirname(input);
+  assert.strictEqual(arg(fork, 'exe'), path.join(input, 'tiny.exe'));
+  assert.strictEqual(arg(fork, 'exe-guest-path'), f.exe);
+  assert.strictEqual(arg(fork, 'args'), '/extract "two words"');
+  assert.strictEqual(arg(fork, 'cwd'), 'c:\\');
+  assert(fork.args.includes('--spawn-processes') && fork.args.includes('--max-seconds=1'));
+  assert(fork.args.includes('--startup-show=0'));
+  assert.match(arg(fork, 'child-state-token'), /^[a-f0-9]{64}$/);
+  const tree = dir => fs.readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    const file = path.join(dir, entry.name);
+    return entry.isDirectory() ? tree(file) : [[path.relative(temporary, file).split(path.sep).join('/'), fs.readFileSync(file)]];
+  });
+  assert.deepStrictEqual(tree(temporary).sort(([a], [b]) => a.localeCompare(b)), [
+    ['in/data/tiny.dat', data], ['in/tiny.exe', image], ['reg-in.json', Buffer.from('{}')],
+  ], 'forced launch exports exactly the executable, companion bytes and registry');
+  assert.strictEqual(f.context.h.process_ctl(0, 0x4004, 0), 259);
+  fork.child.emit('exit', 0);
+  assert(fs.existsSync(temporary), 'staging survives native exit until pipe close');
+  fork.child.stdout.emit('end'); fork.child.stderr.emit('end'); fork.child.emit('close', 0);
+  assert(!fs.existsSync(temporary), 'production close removes staging');
+  assert(!f.context.ctx.hasLiveChildren());
+
+  // Redirected launches deliberately reopen a host sibling, even with ordinary
+  // spawning disabled. Distinct host/VFS bytes make accidental export visible.
+  const hostDir = fs.mkdtempSync(path.join(root, 'host-'));
+  try {
+    const hostImage = Buffer.from([0x4d, 0x5a, 0x72, 0, 0x80]);
+    const hostExe = path.join(hostDir, 'Tiny.EXE');
+    fs.writeFileSync(hostExe, hostImage);
+    f.context.EXE_PATH = path.join(hostDir, 'parent.exe');
+    const view = new DataView(f.memory.buffer);
+    [1, 2, 3, 4].forEach((value, i) => view.setInt32(64 + i * 4, value, true));
+    const activityBefore = { ...f.activity }, filesBefore = fs.readdirSync(hostDir);
+    assert.strictEqual(f.spawn('tiny.exe /pipe', { count: 1 }), 0x4008);
+    const [args, ip, ipText, name, resume] = f.pipes[0];
+    assert(args.length < 40 && args.includes('--max-seconds=1'));
+    assert(args.includes('--exe=' + hostExe));
+    assert(args.includes('--args=/pipe'));
+    assert(args.includes('--pipe-std=1:2:3:167772161:4'));
+    assert(!args.some(a => /^--(?:vfs-tree|save-vfs|reg-import|reg-export|child-state-completion)=/.test(a)));
+    assert.deepStrictEqual([ip, ipText, name, resume], [0x0a000002, '10.0.0.2', 'Tiny.EXE', null]);
+    assert.deepStrictEqual(f.activity, activityBefore, 'redirected launch performs no staging');
+    assert.strictEqual(f.forks.length, 1, 'redirected launch bypasses ordinary fork');
+    assert.deepStrictEqual(fs.readFileSync(hostExe), hostImage);
+    assert.deepStrictEqual(Buffer.from(f.vfs.files.get(f.exe).data), image);
+    assert.deepStrictEqual(fs.readdirSync(hostDir), filesBefore);
+    assert.deepStrictEqual(tempDirs(), [path.basename(hostDir)]);
+  } finally { fs.rmSync(hostDir, { recursive: true, force: true }); }
+  assert.deepStrictEqual(tempDirs(), []);
+  assert([...f.vfs.handles.values()].every(record => record.closed));
+  console.log('PASS production child staging: disabled has no side effects, forced exact bytes/cleanup, redirected host-byte reuse');
+}
 async function main() {
 try {
   if (process.argv.includes('--baseline')) {
-    const f = fixture();
+    const f = fixture({ spawn: false });
     assert.strictEqual(f.launch(`"${f.exe}"`), 33);
     assert.strictEqual(f.forks.length, 0);
     console.log('PASS baseline: actual CLI shell callback returns 33 with ZERO transport forks');
   } else {
+    stagingCoverage();
     for (const op of ['WinExec', 'open']) {
       const f = fixture();
       const result = op === 'WinExec'
