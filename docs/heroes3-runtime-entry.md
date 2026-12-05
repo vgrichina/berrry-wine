@@ -215,3 +215,34 @@ identity check; foreign process paths remain refused. The first fresh game
 attempt with the stricter guard exposed this requirement before its first ACK.
 The narrow exception subsequently passed inert native-child tests; the game
 was not retried. See `re-notes/heroes3-dll-directory-startup-20261205.md`.
+
+`create` also accepts `context: Map<absolutePath, {source: Buffer, sha256}>`.
+These are explicitly fresh immutable context observations, counted separately
+from recovered historical hosts and Git data. They cannot overwrite a host.
+The original ChildObservation's kernel boot ID is supplied this way; it has
+no live-file fallback. `/proc/self/stat` is canonicalized to the current
+process's exact numeric stat path, supporting the original shared-heap birth
+check without admitting foreign process metadata. `statSync` and `lstatSync`
+serve only declared authenticated file/directory metadata; unknown paths fail.
+
+`run({preGuestProbe: true})` requires an ordinary private runtime desktop pair.
+It executes the original startup through that pair and refuses every
+WebAssembly constructor/compiler before allocation. Unlike `dependencyProbe`,
+it allows the desktop's private socket handshake. The refusal remains a failed
+child receipt, with `guestAttempts` naming the exact boundary; callers must
+verify that boundary and both stream EOFs rather than interpreting every
+failed probe as success.
+
+Ordinary runtime also supports the original authenticated
+`lib/named-event-authority.js` in fresh native Workers. One authority uses
+`root/e/socket`; clients must match its endpoint/token and exact role/options.
+Its ready buffer must be 16392 bytes. Inherited named-event endpoints are
+cleared. Private temporary-directory creation/removal covers only `root/d`
+and `root/e`, and cleanup removes only their exact socket and directory.
+Unexpected Worker entries and nested processes remain refused.
+
+The fresh prepared-original attempt and subsequent repair are recorded in
+`re-notes/heroes3-prepared-original-adventure-20261205.md`. Startup reached
+PE initialization and one ping ACK, then the original OpenEvent path exposed
+the previously unsupported named-event authority. That game scope is closed;
+the authority repair has inert original-source coverage, without a game retry.

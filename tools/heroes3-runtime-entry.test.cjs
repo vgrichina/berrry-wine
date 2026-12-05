@@ -180,13 +180,19 @@ async function run(guard, options = {}) {
       dllFiles: [{...pin(dll), sha256: '0'.repeat(64)}]}, desktopArgs), /FILE_IDENTITY/);
     assert.throws(() => resolveGame(registrySources, {...declaredGame,
       dllFiles: [pin(mediaFile)]}, desktopArgs), /DIRECTORY_FILE_PATH/);
-    for (const mode of ['declared-directory', 'declared-unpinned-read', 'declared-directory-drift', 'declared-bytes-drift', 'self-process-stat', 'foreign-process-stat']) {
+    for (const mode of ['declared-directory', 'declared-unpinned-read', 'declared-directory-drift', 'declared-bytes-drift', 'self-process-stat', 'foreign-process-stat', 'declared-metadata', 'foreign-metadata']) {
       const code = Buffer.from(`const fs=require('fs'),assert=require('assert/strict');
         assert.deepEqual(fs.readdirSync(${JSON.stringify(declared)}),['fixture.dll']);
         assert.equal(fs.readFileSync(${JSON.stringify(dll)},'utf8'),'authenticated DLL fixture');
-        ${mode === 'self-process-stat' ? "assert(fs.readFileSync('/proc/'+process.pid+'/stat','utf8').startsWith(process.pid+' ('));" : ''}
+        ${mode === 'self-process-stat' ? "assert(fs.readFileSync('/proc/'+process.pid+'/stat','utf8').startsWith(process.pid+' ('));assert(fs.existsSync('/proc/self/stat'));assert(fs.readFileSync('/proc/self/stat','utf8').startsWith(process.pid+' ('));" : ''}
         ${mode === 'foreign-process-stat' ? "try{fs.readFileSync('/proc/1/stat');}catch(e){console.error(e.message);}" : ''}`);
-      const sources = new Map(registrySources); sources.set(cli, {source: code, sha256: sha(code)});
+      const metadataCode = Buffer.from(mode === 'declared-metadata'
+        ? `const fs=require('fs'),assert=require('assert/strict');
+          assert(fs.statSync(${JSON.stringify(declared)}).isDirectory());
+          assert(fs.lstatSync(${JSON.stringify(dll)}).isFile());
+          assert.equal(fs.statSync(${JSON.stringify(dll)}).size,25);`
+        : mode === 'foreign-metadata' ? "try{require('fs').statSync('/proc/1/stat');}catch(e){console.error(e.message);}" : code);
+      const sources = new Map(registrySources); sources.set(cli, {source: metadataCode, sha256: sha(metadataCode)});
       const dir = path.join(base, mode); let pid;
       const result = await create({root: dir, guard, sources,
         game: mode === 'declared-unpinned-read' ? {...declaredGame, dllFiles: []} : declaredGame,
@@ -202,7 +208,8 @@ async function run(guard, options = {}) {
         const file = path.join(dir, 'startup-logs', n + '.log');
         return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
       }).join('\n');
-      assert.equal(result.status, ['declared-directory', 'self-process-stat'].includes(mode) ? 'success' : 'failed');
+      assert.equal(result.status, ['declared-directory', 'self-process-stat', 'declared-metadata'].includes(mode) ? 'success' : 'failed');
+      if (mode === 'foreign-metadata') assert.match(logs, /UNPREPARED_METADATA/);
       if (mode === 'foreign-process-stat') assert.match(logs, /UNPREPARED_FILE/);
       if (mode === 'declared-unpinned-read') assert.match(logs, /UNPREPARED_FILE/);
       if (mode === 'declared-directory-drift') assert.match(logs, /DIRECTORY_IDENTITY/);
@@ -212,6 +219,60 @@ async function run(guard, options = {}) {
       if (mode === 'declared-bytes-drift') fs.writeFileSync(dll, 'authenticated DLL fixture');
     }
     let desktopCase = 0;
+    const eventModule = path.resolve(__dirname, '../lib/named-event-authority.js'); collect(eventModule);
+    for (const mode of ['event-roundtrip', 'event-endpoint', 'event-repeat-authority', 'event-options']) {
+      const source = Buffer.from(`const assert=require('assert/strict');
+        const {NamedEventAuthority,NamedEventClient}=require(${JSON.stringify(eventModule)});
+        const a=new NamedEventAuthority();
+        const c=new NamedEventClient(a.endpoint);
+        const e=c.create('ordinary-fixture-event',false,false);
+        assert.equal(c.acquire(e.handle),false);c.set(e.handle);assert.equal(c.acquire(e.handle),true);
+        assert.equal(c.acquire(e.handle),false);c.close(e.handle);
+        ${mode !== 'event-roundtrip' ? `try{new (require('worker_threads').Worker)(${JSON.stringify(eventModule)},
+          {${mode === 'event-options' ? 'eval:true,' : ''}workerData:{role:${JSON.stringify(mode === 'event-repeat-authority' ? 'authority' : 'client')},
+            endpoint:${mode === 'event-endpoint' ? "{path:a.endpoint.path,token:'stale'}" : 'a.endpoint'},
+            ${mode === 'event-repeat-authority' ? 'buffer:new SharedArrayBuffer(16392)' : ''}}});}catch(e){console.error(e.message);}` : ''}
+        c.shutdown();a.close().then(()=>console.log('EVENT_ROUNDTRIP_CLOSED'));`);
+      const sources = new Map(desktopSources); sources.set(cli,{source,sha256:sha(source)});
+      const dir = path.join(base,mode); let pid;
+      const result = await create({root:dir,guard,sources,game:desktopGame,
+        runtime:{desktopDirectory:path.join(dir,'d'),outputs:[]}}).run({entry:cli,args:desktopArgs,
+          reportImports:true,onChild:child=>{pid=observedChild(child);}});
+      assert.equal(result.status, mode === 'event-roundtrip' ? 'success' : 'failed');
+      const out=fs.readFileSync(path.join(dir,'startup-logs/stdout.log'),'utf8');
+      if(mode === 'event-roundtrip') {
+        assert.match(out,/EVENT_ROUNDTRIP_CLOSED/);
+        assert(!fs.existsSync(path.join(dir,'e')));
+      } else assert.match(out,/EVENT_WORKER_NOT_PREPARED/);
+      assert(result.receipt.stdoutEOF&&result.receipt.stderrEOF&&result.receipt.identityAbsent);
+      results.push({mode,...result,independent:absence(pid)});
+    }
+    for (const mode of ['fresh-context', 'pre-guest-allocation-fence']) {
+      const contextFile = path.join(virtual, 'fresh-context');
+      const bytes = Buffer.from('fresh explicit context observation');
+      const context = new Map([[contextFile, {source: bytes, sha256: sha(bytes)}]]);
+      const source = Buffer.from(`const fs=require('fs'),assert=require('assert/strict');
+        assert.equal(fs.readFileSync(${JSON.stringify(contextFile)},'utf8'),${JSON.stringify(bytes.toString())});
+        const d=new (require(${JSON.stringify(desktop)}).ProcessDesktop)();
+        d.close().then(()=>{console.log('ORIGINAL_DESKTOP_CLOSED_BEFORE_MEMORY');
+          ${mode === 'pre-guest-allocation-fence' ? 'new WebAssembly.Memory({initial:1});' : ''}});`);
+      const sources = new Map(desktopSources); sources.set(cli, {source, sha256: sha(source)});
+      const dir = path.join(base, mode); let pid;
+      const result = await create({root: dir, guard, sources, context, game: desktopGame,
+        runtime: {desktopDirectory: path.join(dir, 'd'), outputs: []}})
+        .run({entry: cli, args: desktopArgs, preGuestProbe: mode === 'pre-guest-allocation-fence',
+          reportImports: true, onChild: child => {pid = observedChild(child);}});
+      assert.equal(result.hostCount, sources.size); assert.equal(result.contextCount, 1);
+      assert.equal(result.status, mode === 'fresh-context' ? 'success' : 'failed');
+      const out = fs.readFileSync(path.join(dir, 'startup-logs/stdout.log'), 'utf8');
+      assert.match(out, /ORIGINAL_DESKTOP_CLOSED_BEFORE_MEMORY/);
+      if (mode === 'pre-guest-allocation-fence') assert.match(out, /DEPENDENCY_PROBE_GUEST_REFUSED Memory/);
+      assert(result.receipt.stdoutEOF && result.receipt.stderrEOF && result.receipt.identityAbsent);
+      results.push({mode, ...result, independent: absence(pid)});
+      const badContext = new Map([[contextFile, {source: bytes, sha256: '0'.repeat(64)}]]);
+      await assert.rejects(create({root: path.join(dir, 'bad'), guard, sources, context: badContext})
+        .run({entry: cli}), /CONTEXT_IDENTITY/);
+    }
     for (const mode of ['desktop-roundtrip', 'desktop-cancel', 'desktop-endpoint', 'desktop-repeat-client', 'desktop-options',
       'desktop-worker-options', 'desktop-worker-buffer', 'desktop-worker-entry', 'desktop-repeat-authority',
       'desktop-output', 'desktop-output-cap', 'desktop-output-repeat']) {

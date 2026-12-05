@@ -232,7 +232,7 @@ function authenticatedHost(bundle) {
   }
   // Dependency probes execute the ORIGINAL CLI bytes. They refuse guest VM
   // creation and every unpinned disk read; they cannot become a game boot.
-  if (bundle.dependencyProbe) {
+  if (bundle.dependencyProbe || bundle.preGuestProbe) {
     for (const key of ['compile', 'compileStreaming', 'instantiate', 'instantiateStreaming', 'Module', 'Instance', 'Memory', 'Table', 'Global'])
       WebAssembly[key] = function() { guestAttempts.push(key); return fail('DEPENDENCY_PROBE_GUEST_REFUSED ' + key); };
   }
@@ -243,7 +243,8 @@ function authenticatedHost(bundle) {
     const text = '[authenticated-host] ' + JSON.stringify({entry: bundle.entry,
       imports, reads, guestAttempts, nestedAttempts, workerRequests,
       workerProbe: !!bundle.workerProbe, game: bundle.game || null,
-      fatal: fatal?.message || null, dependencyProbe: bundle.dependencyProbe}) + '\n';
+      fatal: fatal?.message || null, dependencyProbe: bundle.dependencyProbe,
+      preGuestProbe: !!bundle.preGuestProbe}) + '\n';
     // A Worker must deliver its receipt before waking the blocked constructor;
     // its parent's queued console stream could otherwise be terminated first.
     if (bundle.workerProbe) fs.writeSync(1, text);
@@ -260,6 +261,7 @@ function authenticatedHost(bundle) {
   const fstatSync = fs.fstatSync.bind(fs), closeSync = fs.closeSync.bind(fs);
   const writeFileSync = fs.writeFileSync.bind(fs), mkdirSync = fs.mkdirSync.bind(fs);
   const chmodSync = fs.chmodSync.bind(fs), rmSync = fs.rmSync.bind(fs);
+  const unlinkSync = fs.unlinkSync.bind(fs), rmdirSync = fs.rmdirSync.bind(fs);
   const pins = new Map(bundle.inputs.map(pin => [path.resolve(pin.path), pin]));
   function diskBytes(key) {
     const pin = pins.get(key);
@@ -280,6 +282,7 @@ function authenticatedHost(bundle) {
   const handles = new Map(); let nextHandle = -10000;
   const outputHandles = new Set(), outputUsed = new Set();
   const outputs = new Map((bundle.runtime?.outputs || []).map(p => [p.path, p.maxBytes]));
+  const ownedDirectories = new Set();
   // Original --input-file reads via open/fstat/read/close, not readFileSync.
   // Serve an authenticated immutable view, including reads with explicit offset.
   if (bundle.dependencyProbe || bundle.game) {
@@ -292,7 +295,22 @@ function authenticatedHost(bundle) {
         }
       }
       for (const row of bundle.game.directories) directories.set(row.path, new Set(row.entries.map(e => e.name)));
-      fs.existsSync = file => sources.has(path.resolve(file)) || pins.has(path.resolve(file)) || directories.has(path.resolve(file));
+      const selfStat = file => file === '/proc/' + process.pid + '/stat' || file === '/proc/self/stat';
+      fs.existsSync = file => selfStat(file) || sources.has(path.resolve(file)) || pins.has(path.resolve(file)) || directories.has(path.resolve(file));
+      const metadata = file => {
+        const key = path.resolve(file), bytes = sources.get(key);
+        const pin = pins.get(key), directory = directories.has(key) || ownedDirectories.has(key);
+        if (!bytes && !pin && !directory) {
+          if (bundle.game.absentDirectories.includes(key)) {
+            const error = new Error('ENOENT: ' + key);
+            Object.assign(error, {code: 'ENOENT', path: key}); throw error;
+          }
+          return fail('UNPREPARED_METADATA ' + key);
+        }
+        return {size: directory ? 0 : bytes ? bytes.length : pin?.bytes ?? diskBytes(key).length,
+          isFile: () => !directory, isDirectory: () => directory, isSymbolicLink: () => false};
+      };
+      fs.statSync = fs.lstatSync = metadata;
       fs.realpathSync = file => {
         const key = path.resolve(file);
         if (!sources.has(key) && !pins.has(key)) return fail('UNPREPARED_REALPATH ' + key);
@@ -364,7 +382,7 @@ function authenticatedHost(bundle) {
       }
       // The original ChildObservation reads its own kernel start token. This
       // is live lifecycle metadata, not a game asset or host-source fallback.
-      if (bundle.game && key === '/proc/' + process.pid + '/stat') return readFileSync(file, options);
+      if (bundle.game && (key === '/proc/' + process.pid + '/stat' || key === '/proc/self/stat')) return readFileSync('/proc/' + process.pid + '/stat', options);
       if (bundle.game) return fail('UNPREPARED_FILE ' + key);
       return readFileSync(file, options);
     }
@@ -450,28 +468,54 @@ function authenticatedHost(bundle) {
     };
     fs.rmSync = dir => { if (!virtual.delete(dir)) return fail('UNPREPARED_REMOVE'); };
   }
-  let endpoint = null, clientStarted = false;
+  let endpoint = null, clientStarted = false, eventEndpoint = null, eventClients = 0;
+  const eventEntry = path.resolve(path.dirname(bundle.entry), '../lib/named-event-authority.js');
   if (bundle.game && bundle.runtime) {
-    let created = false;
+    const created = new Set();
+    const eventDirectory = path.join(path.dirname(bundle.runtime.desktopDirectory), 'e');
     fs.mkdtempSync = prefix => {
-      if (created || prefix !== path.join(require('node:os').tmpdir(), 'wine-desktop-'))
+      const dir = prefix === path.join(require('node:os').tmpdir(), 'wine-desktop-') ? bundle.runtime.desktopDirectory
+        : prefix === path.join(require('node:os').tmpdir(), 'wine-event-') ? eventDirectory : null;
+      if (!dir || created.has(dir))
         return fail('UNPREPARED_TEMP_DIRECTORY');
-      mkdirSync(bundle.runtime.desktopDirectory, {mode: 0o700}); created = true;
-      return bundle.runtime.desktopDirectory;
+      mkdirSync(dir, {mode: 0o700}); created.add(dir); ownedDirectories.add(dir);
+      return dir;
     };
     fs.chmodSync = (dir, mode) => {
-      if (!created || dir !== bundle.runtime.desktopDirectory || mode !== 0o700) return fail('UNPREPARED_CHMOD');
+      if (!created.has(dir) || mode !== 0o700) return fail('UNPREPARED_CHMOD');
       return chmodSync(dir, mode);
     };
     fs.rmSync = dir => {
-      if (!created || dir !== bundle.runtime.desktopDirectory) return fail('UNPREPARED_REMOVE');
-      created = false; return rmSync(dir, {recursive: true, force: true});
+      if (!created.has(dir)) return fail('UNPREPARED_REMOVE');
+      // Only our exact socket and directory; no live recursive enumeration.
+      try { unlinkSync(path.join(dir, 'socket')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+      rmdirSync(dir); created.delete(dir); ownedDirectories.delete(dir);
     };
   }
   threads.Worker = class extends NativeWorker {
     constructor(file, options) {
       if (!bundle.game || !(bundle.dependencyProbe || bundle.runtime) || bundle.workerHost) refuse('Worker');
       const key = typeof file === 'string' ? path.resolve(file) : '';
+      if (bundle.runtime && key === eventEntry && sources.has(key)) {
+        const data = options?.workerData, authority = data?.role === 'authority';
+        if (!options || Object.keys(options).some(k => k !== 'workerData') ||
+            !data || Object.keys(data).some(k => !['role', 'endpoint', 'buffer'].includes(k)) ||
+            !['authority', 'client'].includes(data.role) ||
+            !data.endpoint || typeof data.endpoint.token !== 'string' ||
+            data.endpoint.path !== path.join(path.dirname(bundle.runtime.desktopDirectory), 'e', 'socket') ||
+            (authority ? eventEndpoint || !(data.buffer instanceof SharedArrayBuffer) || data.buffer.byteLength !== 16392
+              : !eventEndpoint || data.buffer !== undefined || data.endpoint.token !== eventEndpoint.token || eventClients >= 64))
+          fail('EVENT_WORKER_NOT_PREPARED');
+        if (authority) eventEndpoint = {...data.endpoint}; else eventClients++;
+        workerRequests.push({path:key, sha256:hash(sources.get(key)), role:data.role, bufferBytes:data.buffer?.byteLength || 0});
+        const workerBundle = {...bundle, entry:key, args:[], inputs:[], game:null, runtime:null,
+          workerHost:true, workerProbe:false, preGuestProbe:false};
+        const program = `const t=require('node:worker_threads');try { (${authenticatedHost.toString()})(t.workerData.bundle); }
+          catch(e){console.error(e.stack);process.exitCode=1;const ready=t.workerData.original.buffer;
+            if(ready){const b=Buffer.from(JSON.stringify({error:'ECONNECTION'}));new Uint8Array(ready,8,b.length).set(b);
+              const w=new Int32Array(ready,0,2);Atomics.store(w,1,b.length);Atomics.store(w,0,1);Atomics.notify(w,0);}}`;
+        super(program, {eval:true, workerData:{bundle:workerBundle, original:data}}); return;
+      }
       if (key !== desktopEntry || !sources.has(key)) fail('WORKER_ENTRY_NOT_PREPARED');
       const data = options?.workerData;
       if (!options || Object.keys(options).some(k => k !== 'workerData') ||
@@ -534,7 +578,7 @@ function finishPreflight({root, sources, write, packageIdentity = null}) {
   write('harness-recovery-before.json', JSON.stringify(report, null, 2) + '\n');
   return report;
 }
-function create({root, guard: rawGuard, host, sources: supplied, inputs = [], externals = [], pngjs, game, data, runtime}) {
+function create({root, guard: rawGuard, host, sources: supplied, inputs = [], externals = [], pngjs, game, data, runtime, context = new Map()}) {
   if (typeof rawGuard !== 'function') throw Error('EXPLICIT_STORAGE_GUARD_REQUIRED');
   root = path.resolve(root);
   let state = 'new', refusal = null;
@@ -548,7 +592,7 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
     fs.writeFileSync(path.join(root, name), b, {flag: 'wx', mode: 0o600});
   }
   return Object.freeze({state: () => state, async run({entry, args = [], signal,
-    timeoutMs = 10000, graceMs = 500, closeMs = 2000, dependencyProbe = false, reportImports = false, setup = () => {}, onChild = () => {}}) {
+    timeoutMs = 10000, graceMs = 500, closeMs = 2000, dependencyProbe = false, preGuestProbe = false, reportImports = false, setup = () => {}, onChild = () => {}}) {
     if (state !== 'new') throw Error('ENTRY_ALREADY_CLOSED');
     state = 'preparing';
     const aborter = new AbortController();
@@ -572,6 +616,14 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
         if (!path.isAbsolute(file) || sha(row.source) !== row.sha256) throw Error('HOST_IDENTITY ' + file);
       }
       const hostCount = sources.size;
+      // Fresh context bytes (for example the kernel boot ID) are explicit
+      // immutable observations, never additions to a historical host manifest.
+      for (const [file, row] of context) {
+        if (!path.isAbsolute(file) || path.resolve(file) !== file || sources.has(file) ||
+            !Buffer.isBuffer(row.source) || sha(row.source) !== row.sha256)
+          throw Error('CONTEXT_IDENTITY ' + file);
+        sources.set(file, {source: Buffer.from(row.source), sha256: row.sha256});
+      }
       if (data) for (const [file, row] of recoverGitData(data)) {
         if (sources.has(file)) throw Error('DATA_HOST_COLLISION');
         sources.set(file, row);
@@ -594,6 +646,7 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
           throw Error('DESKTOP_SOCKET_PATH_TOO_LONG');
         guard(4096 + runtime.outputs.reduce((n, p) => n + p.maxBytes + 4096, 0));
       }
+      if (preGuestProbe && (!runtime || dependencyProbe)) throw Error('PRE_GUEST_PROBE_RUNTIME_REQUIRED');
       const resolvedGame = game ? resolveGame(sources, game, args) : null;
       const allInputs = [identities.module, identities.save, ...inputs,
         ...(resolvedGame ? [...resolvedGame.media, ...resolvedGame.inputs, ...resolvedGame.dllFiles] : [])];
@@ -605,7 +658,7 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
           throw Error('CONFLICTING_INPUT_PIN ' + key);
         uniqueInputs.set(key, {...old, ...pin});
       }
-      const dataCount = sources.size - hostCount, packages = {};
+      const contextCount = context.size, dataCount = sources.size - hostCount - contextCount, packages = {};
       let packageIdentity = null;
       if (pngjs) {
         if (sha(pngjs.lock.source) !== pngjs.lock.sha256) throw Error('PACKAGE_LOCK_IDENTITY');
@@ -623,7 +676,7 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       guard(4096); fs.mkdirSync(root);
       const preflight = finishPreflight({root, sources, write, packageIdentity});
       if (resolvedGame) write('game-dependencies.json', JSON.stringify(resolvedGame, null, 2) + '\n');
-      const bundle = Buffer.from(JSON.stringify({entry, args, node: identities.node, externals, packages, dependencyProbe, reportImports,
+      const bundle = Buffer.from(JSON.stringify({entry, args, node: identities.node, externals, packages, dependencyProbe, preGuestProbe, reportImports,
         game: resolvedGame, verifyDirectory: verifyDirectory.toString(), runtime, inputs: [...uniqueInputs.values()],
         records: [...sources].map(([file, row]) => ({path: file, sha256: row.sha256,
           base64: row.source.toString('base64')}))}));
@@ -634,7 +687,8 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
         root: path.join(root, 'startup-logs'), timeoutMs, graceMs, closeMs,
         signal: aborter.signal, extraStdio: ['pipe'], writerOptions: {guard}, onChild,
         spawnOptions: {env: {...process.env, NODE_OPTIONS: '', WINE_RUN_EXTRA_ARGS: '',
-          WINE_PROCESS_DESKTOP: '', WINE_PROCESS_DESKTOP_OBSERVE: '', WINE_PROCESS_DESKTOP_CLAIM: ''}},
+          WINE_PROCESS_DESKTOP: '', WINE_PROCESS_DESKTOP_OBSERVE: '', WINE_PROCESS_DESKTOP_CLAIM: '',
+          WINE_NAMED_EVENT_ENDPOINT: ''}},
         setup(child, logs) {
           child.stdio[3].on('error', e => logs.stop(e));
           child.stdio[3].end(bundle);
@@ -645,7 +699,7 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
         receipt.stdoutEOF && receipt.stderrEOF && receipt.identityAbsent && receipt.writerReceipt &&
         receipt.writerReceipt.stdoutEOF && receipt.writerReceipt.stderrEOF &&
         !receipt.cleanupFailure && !receipt.writerReceipt?.failure && !receipt.writerReceipt?.terminalError;
-      const result = {status: success ? 'success' : 'failed', receipt, hostCount, dataCount, packageCount: Object.keys(packages).length};
+      const result = {status: success ? 'success' : 'failed', receipt, hostCount, contextCount, dataCount, packageCount: Object.keys(packages).length};
       if (!refusal) write('entry-terminal.json', JSON.stringify(result) + '\n', true);
       return result;
     } finally {
