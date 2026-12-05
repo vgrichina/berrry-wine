@@ -10,6 +10,20 @@ const check = (v, s) => assert.ok(v, s);
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 const categories = ['wasm', 'jit', 'gc', 'replay-host', 'native-or-js-residual', 'unattributed'];
+// Native ranges identify the enclosing compiled body. Without an inline-site
+// map, even a leaf IP cannot establish exclusive CPU for a WAT function.
+const attribution = Object.freeze({
+  unit: 'exclusive-physical-leaf-native-owner',
+  sourceExclusivePeriod: null, sourceInclusivePeriod: null,
+  internalPrimitivePeriod: null, nativeInlining: 'unresolved'
+});
+function ownerFamily(row) {
+  if (row.category !== 'wasm') return row.category;
+  if (!row.sourceBound) return 'wasm-source-unknown';
+  if (row.name.startsWith('$handle_')) return 'WinAPI-named-owner';
+  if (row.name.startsWith('$th_')) return 'handler-named-owner';
+  return 'other-source-owner';
+}
 
 function archive(file, expected) {
   const verified = P.verifyRetainedEvidence(file, { expectedSha256: expected.archiveSha256, expectedBytes: expected.archiveBytes });
@@ -73,7 +87,8 @@ function decode(chunks, map, receipt, ranges) {
     if (range) {
       check(range.moduleSha256 === map.moduleSha256 && range.executableSha256 === receipt.executableSha256 && range.tier === 'optimized', 'sample native identity');
       const f = map.functions[range.functionIndex]; check(f && !f.imported, 'invalid native function');
-      row = { category: 'wasm', name: f.sourceName || 'wasm-function[' + f.index + '] (source unknown)', sourceBound: !!f.sourceName, functionIndex: f.index };
+      row = { category: 'wasm', name: f.sourceName || 'wasm-function[' + f.index + '] (source unknown)', sourceBound: !!f.sourceName, functionIndex: f.index,
+        attribution };
     } else {
       const d = P.decodeSamples(line + '\n' + (!m[7] ? next + '\n' : ''), map, receipt.enginePid);
       check(d.samples === 1, 'sample decoder disagreement');
@@ -129,10 +144,20 @@ function summarize(profiles, trials, games, repeats) {
   for (const g of games) for (const engine of ['v8', 'sm']) {
     const ps = profiles.filter(p => p.app === g.app && p.engine === engine);
     check(ps.length === repeats && new Set(ps.map(p => p.rep)).size === repeats, 'incomplete profile population');
+    for (const p of ps) {
+      check(p.rows.every(r => categories.includes(r.category) && integer(r.period) && r.period > 0 && integer(r.samples) && r.samples > 0), 'invalid exclusive leaf row');
+      check(p.rows.reduce((n, r) => n + r.period, 0) === p.period &&
+        p.rows.reduce((n, r) => n + r.samples, 0) === p.samples, 'overlapping or missing leaf attribution');
+    }
     const periods = Object.fromEntries(categories.map(c => [c, ps.reduce((n, p) => n + p.rows.filter(r => r.category === c).reduce((n, r) => n + r.period, 0), 0)]));
     const period = ps.reduce((n, p) => n + p.period, 0);
     check(Object.values(periods).reduce((n, p) => n + p, 0) === period, 'lost denominator');
-    coverage.push({ app: g.app, engine, profiles: ps.length, samples: ps.reduce((n, p) => n + p.samples, 0), period, periods,
+    const ownerFamilies = {};
+    for (const r of ps.flatMap(p => p.rows)) {
+      const family = ownerFamily(r), total = ownerFamilies[family] ||= { samples: 0, period: 0 };
+      total.samples += r.samples; total.period += r.period;
+    }
+    coverage.push({ app: g.app, engine, profiles: ps.length, samples: ps.reduce((n, p) => n + p.samples, 0), period, periods, ownerFamilies,
       sourceBoundPeriod: ps.reduce((n, p) => n + p.rows.filter(r => r.category === 'wasm' && r.sourceBound).reduce((n, r) => n + r.period, 0), 0) });
     for (const mode of ['plain', 'maps', 'sampled']) {
       const ts = trials.filter(t => t.app === g.app && t.engine === engine && t.mode === mode);
@@ -149,10 +174,12 @@ function summarize(profiles, trials, games, repeats) {
     const candidates = [...names].map(name => {
       const perGame = games.filter(g => g.app !== 'tomb_raider_2_demo').map(g => {
         const ps = population.filter(p => p.app === g.app), rows = ps.flatMap(p => p.rows.filter(r => r.category === 'wasm' && r.sourceBound && r.name === name));
-        return { app: g.app, observed: rows.length, period: rows.reduce((n, r) => n + r.period, 0), wholePeriod: ps.reduce((n, p) => n + p.period, 0) };
+        return { app: g.app, observed: ps.filter(p => p.rows.some(r => r.category === 'wasm' && r.sourceBound && r.name === name)).length,
+          samples: rows.reduce((n, r) => n + r.samples, 0), period: rows.reduce((n, r) => n + r.period, 0), wholePeriod: ps.reduce((n, p) => n + p.period, 0) };
       });
       const period = perGame.reduce((n, g) => n + g.period, 0), affected = perGame.filter(g => g.observed >= Math.ceil(repeats * 0.8));
-      return { name, period, wholePeriod: denominator, share: period / denominator, affected, perGame };
+      return { name, ownerFamily: ownerFamily({ category: 'wasm', sourceBound: true, name }), attribution,
+        samples: perGame.reduce((n, g) => n + g.samples, 0), period, wholePeriod: denominator, share: period / denominator, affected, perGame };
     }).filter(r => r.affected.length >= 2).sort((a, b) => b.share - a.share || compare(a.name, b.name)).slice(0, 15);
     rankings.push({ engine, wholePeriod: denominator, profiles: population.length, candidates });
   }
@@ -256,11 +283,17 @@ function load(configFile, guard = () => {}) {
       check(!observations.has(observation), 'duplicate observation'); observations.add(observation);
       const decoded = decode(ar.chunks('sampled/samples.txt'), maps.get(g.moduleSha256), r, ranges), interior = ar.json('interior.json');
       check(decoded.samples === interior.samples && decoded.period === interior.period && decoded.samples === t.samples && decoded.period === t.period, 'interior summary disagreement');
-      profiles.push({ app: g.app, engine: t.engine, rep: t.rep, moduleSha256: g.moduleSha256, nativeRanges: ranges.length, ...decoded });
+      profiles.push({ app: g.app, engine: t.engine, rep: t.rep, moduleSha256: g.moduleSha256, nativeRanges: ranges.length,
+        source: { archive: input.path, archiveSha256: input.sha256, samplesMember: 'sampled/samples.txt',
+          samplesSha256: ar.files.get('sampled/samples.txt').sha256, receipt, receiptSha256: ar.files.get(receipt).sha256,
+          beginMonotonicNs: r.boundaries[0].afterMonotonicNs, endMonotonicNs: r.boundaries[1].beforeMonotonicNs }, ...decoded });
     }
   }
   check(trials.length === 210 && profiles.length === 70 && labels.size === queue.size, 'corpus coverage incomplete');
-  return { schemaVersion: 1, kind: 'completed-source-bound-corpus', cpuMetric: 'user+system', strictTrials: trials.length,
+  return { schemaVersion: 2, kind: 'completed-source-bound-corpus', cpuMetric: 'user+system', attribution,
+    sampleCpuMetric: 'cpu-clock:u', sampleScope: 'acknowledged-replay-interior',
+    receiptCpuScope: 'whole-engine-all-threads-including-startup-restore-verification',
+    enginePins: accepted.enginePins, strictTrials: trials.length,
     profileCount: profiles.length, profiles, trials, ...summarize(profiles, trials, plan.games, plan.repeats),
     games: plan.games, refs, sourceBindings: provenance.bindings.map(({ sourceInputs, ...b }) => ({ ...b, sourceInputs: Object.keys(sourceInputs).length })) };
 }
@@ -270,28 +303,53 @@ function render(d, command) {
     '**Retired rejected GetCaps evidence and every ranking derived from it remain WITHDRAWN.** Only the original clean capsules and their explicitly accepted native groups enter this aggregate. Historical failed scopes remain failed and excluded.', '',
     'Regenerate from the repository root using the retained, hash-pinned descriptor (ignored evidence is required):', '', '```sh', command, '```', '',
     'The command verifies all 70 closed archives and member hashes without extracting raw staging; rechecks original recipe/module/WARP/endpoint pins, strict full replay hashes and all-instance memory/global observers; reconstructs stable optimized native ranges from both endpoint jitdumps and executable maps; and streams every sampled leaf inside the acknowledged monotonic interior. Source names bind to the preserved compiler facts and byte-identical original function bodies in both module layouts. Appended wrappers without source bindings remain outside candidate numerators. Manifest hashes prove retained byte identity, not independent authenticity. Prior source audits and capsule scene qualifications remain inherited evidence.', '',
-    'TR2’s one-presentation, mostly presentation-silent route is **diagnostic only**: all its controls and profiles appear below, but it is excluded from shared scores. Elasto includes acceleration, falling and a failure menu; it is not continuous successful riding. Other original scene restrictions still apply. No speedup, current build performance, physical FPS or whole-Dashboard coverage is claimed.', '',
-    '## Median CPU receipts', '',
-    'Each cell selects the actual middle receipt among all five repetitions by wait4 **USER+SYS** CPU; USER and SYS come from that same receipt. These are whole-engine, all-thread microseconds including compilation, restore, verification and observers. They are not fixed-window CPU, and are never multiplied by leaf shares. Plain/maps/sampled controls are matched within each accepted app/engine/repetition; profiler overhead and cross-box variation prevent interpreting their differences as an optimization.', ''];
+    'TR2’s one-presentation, mostly presentation-silent route is **diagnostic only**: all its controls and profiles appear below, but it is excluded from shared scores. Elasto includes acceleration, falling and a failure menu; it is not continuous successful riding. Other original scene restrictions still apply. No speedup, current build performance, physical FPS or whole-Dashboard coverage is claimed.', ''];
   const line = s => out.push(s), cell = s => String(s).replace(/\|/g, '&#124;').replace(/[\r\n]/g, ' '), pct = n => (100 * n).toFixed(3) + '%';
   const table = (heads, rows) => { line('| ' + heads.join(' | ') + ' |'); line('|' + heads.map(() => '---').join('|') + '|'); for (const r of rows) line('| ' + r.map(cell).join(' | ') + ' |'); line(''); };
+  line('## Attribution contract\n');
+  line('The ranked unit is an **exclusive physical leaf in an enclosing optimized native range**. Every sample contributes its period once. Native inlining is unresolved: a named owner can contain inlined callees, macros, dispatch and multiple operations. Source-function exclusive CPU, source-function inclusive CPU (including out-of-line callees), and internal-primitive CPU are all **UNKNOWN**, represented by null in JSON. The native owner is neither of those source CPU metrics. Stack ancestors, nested subpath reports and count histograms are never added to these periods.\n');
+  line('Handler and WinAPI names below identify native owners only. Name families (`$th_`, `$handle_`, other) form a disjoint syntactic partition, not inclusive API-family or logical-handler CPU. Guest-block CPU and matched handler/block/WinAPI count profiles are unavailable in this descriptor; counts cannot split enclosing-owner CPU. The separate [uop native-block analysis](uop-fast-internal-cpu-review-20261205.md) has narrower historical IP attribution, but is not an additional workload or additive numerator here.\n');
+  line('## Retained engine and workload identity\n');
+  table(['Engine', 'Version', 'Executable SHA-256', 'Control flags'], Object.entries(d.enginePins).map(([engine, p]) =>
+    [engine, p.engineVersion, p.executableSha256, p.flags.join(' ')]));
+  line('These are historical capture engines, not the engines currently installed on the ops box. Native attribution requires optimized endpoint-bound code; maps/sampled modes additionally enable the retained profiler. Executable path flags describe the original box.\n');
+  table(['App', 'Captured batches', 'Guest ms', 'Replay calls', 'Presentation events', 'Instances', 'Module SHA-256', 'WARP SHA-256', 'Recipe SHA-256'], d.games.map(g =>
+    [g.app, g.work.startBatch + '–' + g.work.endBatch, g.work.guestMilliseconds, g.work.replayCalls, g.work.presentedFrames,
+      g.expected.counts.insts, g.moduleSha256, g.recordingSha256, g.recipeSha256]));
+  line('Samples cover only the acknowledged replay interior of these captured routes. Startup/restore/verification are excluded from sample ranking; whole-process receipts below include them. Captured gameplay is not a new gameplay qualification: TR2 remains diagnostic, and Elasto mixes acceleration, falling and a failure menu. Original S1100 and incomplete later WARP captures are not inputs. No historical incomingSIGTERM sender is inferred; it remains UNKNOWN.\n');
+  line('## Median CPU receipts\n');
+  line('Each cell selects the actual middle receipt among all five repetitions by wait4 **USER+SYS** CPU; USER and SYS come from that same receipt. These are whole-engine, all-thread microseconds including compilation, restore, verification and observers. They are not fixed-window CPU, and are never multiplied by leaf shares. Plain/maps/sampled controls are matched within each accepted app/engine/repetition; profiler overhead and cross-box variation prevent interpreting their differences as an optimization.\n');
   table(['App', 'Engine', 'Mode', 'Median USER+SYS µs', 'USER µs', 'SYS µs', 'Rep'], d.medians.map(m => [m.app, m.engine, m.mode, m.cpuMicroseconds, m.cpu.userMicroseconds, m.cpu.systemMicroseconds, m.rep]));
-  line('Exact selected archive/member/SHA-256 references, plus all 210 controls and 70 decoded profiles, are retained in `aggregate.json` beside the descriptor. Median receipt selection is reproducible and ties use repetition order. No independent component medians are combined.\n');
+  line('Exact selected archive/member/SHA-256 references, plus all 210 controls and 70 decoded profiles, are retained in the JSON output selected by `--json` in the command above. Median receipt selection is reproducible and ties use repetition order. No independent component medians are combined.\n');
   line('## All accepted CPU denominators\n');
   line('Shares are exclusive cpu-clock:u leaf periods divided by **all** interior engine periods, including UNKNOWN, native/JS residual, JIT, GC and replay-host work. Period ns are statistical sampling weights, not independently measured elapsed/window CPU. Labels for named JIT/GC/replay-host work are heuristic lower bounds; unattributed work stays UNKNOWN/residual. Kernel CPU is absent from these user samples.\n');
   table(['App', 'Engine', 'Profiles', 'Samples', 'Whole period ns', ...categories, 'Source-bound Wasm'], d.coverage.map(r => [r.app, r.engine, r.profiles, r.samples, r.period, ...categories.map(c => pct(r.periods[c] / r.period)), pct(r.sourceBoundPeriod / r.period)]));
+  line('Disjoint owner-family attribution (period ns; UNKNOWN remains separate from named owners and native/JS residual):\n');
+  const families = ['handler-named-owner', 'WinAPI-named-owner', 'other-source-owner', 'wasm-source-unknown', ...categories.filter(c => c !== 'wasm')];
+  table(['App', 'Engine', ...families], d.coverage.map(r => [r.app, r.engine, ...families.map(f => r.ownerFamilies[f]?.period || 0)]));
+  line('Zero or absent named samples mean unobserved, not zero CPU cost. Name families do not recover inlined callee identities. Guest-block and internal-primitive attribution are not redistributed from these owner totals.\n');
   for (const ranking of d.rankings) {
     line('## Shared ' + ranking.engine + ' candidates\n');
-    line('Population: ' + ranking.profiles + ' captures from six original non-TR2 games; **' + ranking.wholePeriod + ' whole period ns**. Score = pooled source-bound leaf periods / pooled whole periods over ALL five accepted repetitions, including games where the leaf is absent. Eligibility requires observation in at least 4/5 repetitions in at least two games. Missing observations contribute no numerator; UNKNOWN and residual periods stay in the denominator. Engines are ranked separately; neither V8 nor frequency supplies SpiderMonkey CPU.\n');
-    table(['Source function', 'Pooled CPU share', 'Leaf period ns', 'Robustly observed games', 'Concrete investigation'], ranking.candidates.map(c => ['`' + c.name + '`', pct(c.share), c.period, c.affected.map(g => g.app + ' (' + g.observed + '/5)').join(', '), C.direction(c.name)]));
-    line('Supported candidates: **' + ranking.candidates.length + '** (maximum 15). These are hypotheses, not validated improvements. Per-game periods, persistence and whole denominators remain in `aggregate.json`.\n');
+    line('Population: ' + ranking.profiles + ' captures from original non-TR2 games; **' + ranking.wholePeriod + ' whole period ns**. Score = pooled source-bound native-owner leaf periods / pooled whole periods over ALL five accepted repetitions, including games where the leaf is absent. Eligibility requires observation in at least 4/5 repetitions in at least two games. Missing observations contribute no numerator; UNKNOWN and residual periods stay in the denominator. Engines are ranked separately; neither V8 nor frequency supplies SpiderMonkey CPU.\n');
+    const population = d.coverage.filter(r => r.engine === ranking.engine && r.app !== 'tomb_raider_2_demo');
+    line('Workload weights are the following sampled period fractions, not equal-game weights, presentation weights or whole-process CPU weights. Different routes retain their identities; this is a declared historical mixture for prioritization, not a comparable-work benchmark. Within one engine, score = sum(game weight × owner leaf share in that game). No cross-engine total is formed.\n');
+    table(['App', 'Samples', 'Whole period ns', 'Workload weight'], population.map(r => [r.app, r.samples, r.period, pct(r.period / ranking.wholePeriod)]));
+    table(['Native owner / name family', 'Pooled leaf share', 'Samples', 'Leaf period ns', 'Source exclusive / inclusive CPU', 'Robustly observed games', 'Concrete investigation'], ranking.candidates.map(c =>
+      ['`' + c.name + '` / ' + c.ownerFamily, pct(c.share), c.samples, c.period, 'UNKNOWN / UNKNOWN', c.affected.map(g => g.app + ' (' + g.observed + '/5)').join(', '), C.direction(c.name)]));
+    line('Per-game candidate evidence: each cell is **leaf period ns / whole period ns (leaf samples; observed repetitions)**. These are components of the pooled score, not additional CPU. Native inlining uncertainty applies to every row.\n');
+    table(['Native owner', ...population.map(g => g.app)], ranking.candidates.map(c => ['`' + c.name + '`', ...population.map(g => {
+      const p = c.perGame.find(p => p.app === g.app);
+      return p.period + ' / ' + p.wholePeriod + ' (' + p.samples + '; ' + p.observed + '/5)';
+    })]));
+    line('Supported candidates: **' + ranking.candidates.length + '** (maximum 15). These are hypotheses, not validated improvements. Per-game periods, persistence and whole denominators remain in the selected JSON output.\n');
   }
   line('## Attribution limits\n');
   line('SpiderMonkey attribution is limited to exact module/engine/site-bound optimized native ranges stable at both acknowledged endpoints. Trampolines, unbound labels, missing/lifetime-ambiguous ranges and unknown source wrappers do not acquire a source name from V8 or from matching index text. Any unsupported work remains in its disclosed denominator. Endpoint stability is the retained native-window contract; it does not establish arbitrary intermediate code lifetime or every browser tier.\n');
   line('Strict replay replaces original browser rendering/audio/filesystem import bodies with replay callbacks: original browser import-body CPU remains UNKNOWN. No guest-PC, internal-uop, per-instance or logical-game-frame CPU is inferred. Counts, if collected separately, are frequency only and are not used here. `$uop_fast` is an enclosing function; visit counts cannot divide its CPU among operations. Future optimizations require isolated fixed-work A/B receipts and native disassembly on both engines under [the perf method](../perf-method.md).\n');
+  line('Candidate directions are investigation scope only. The rejected [gl32 reorder](gl32-native-shared-authority-20261205.md), [uop range-check elision](uop-fast-internal-cpu-review-20261205.md), [LDX32 local reuse](ldx32-window-base-review-20261205.md) and [add/neg rewrite](ldx32-add-neg-native-screen-20261205.md) are not proposed again. Historical candidate notes below may use “exclusive function” as shorthand; the exclusive unit established here is the physical native leaf, with source-exclusive/inclusive CPU unresolved. All automatic-review rejected actions remain untouched.\n');
   line('## Source and input identity\n');
   table(['Module SHA-256', 'Map SHA-256', 'Compiler facts SHA-256', 'Original identical bodies', 'Source inputs'], d.sourceBindings.map(b => [b.moduleSha256, b.mapSha256, b.factsSha256, b.identicalOriginalBodies, b.sourceInputs]));
-  line('All exact input references and hashes are retained in `aggregate.json`; no archive, game media or expanded raw profile is committed. Preserve the descriptor and qualified/open inputs for regeneration. Each original game’s existing perf-suite recipe/status is linked in the run’s `perf-suite-status.json`; none is rewritten by aggregation.\n');
+  line('All exact input references and hashes are retained in the selected JSON output; no archive, game media or expanded raw profile is committed. Preserve the descriptor and qualified/open inputs for regeneration. Original recipe identities are verified above; none is rewritten by aggregation.\n');
   return out.join('\n').trimEnd() + '\n';
 }
 
@@ -307,4 +365,4 @@ function main(args) {
   fs.writeFileSync(options.json, JSON.stringify(d, null, 2) + '\n'); fs.writeFileSync(options.out, render(d, command));
   console.log(JSON.stringify({ strictTrials: d.strictTrials, profiles: d.profileCount, candidates: d.rankings.map(r => [r.engine, r.candidates.length]) }));
 }
-module.exports = { archive, stableRanges, decode, cpu, medianReceipt, validateReceipt, summarize, load, render, main };
+module.exports = { archive, stableRanges, decode, cpu, medianReceipt, validateReceipt, summarize, load, render, main, attribution, ownerFamily };

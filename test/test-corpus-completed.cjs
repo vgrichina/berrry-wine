@@ -33,6 +33,84 @@ test('CPU decoding uses acknowledged native addresses, retains UNKNOWN and unbou
   assert.throws(() => C.decode([Buffer.from(text.replaceAll('12/12', '13/13'))], map, r, ranges), /foreign CPU/);
   assert.throws(() => C.decode([Buffer.from('bad cpu-clock:u:')], map, r, ranges), /unparsed/);
 });
+test('nested stack frames never become extra CPU or source-exclusive attribution', () => {
+  const map = { moduleSha256: hash, functions: [
+    { index: 0, imported: false, sourceName: '$uop_fast' },
+    { index: 1, imported: false, sourceName: '$handle_Blt' }
+  ] };
+  const r = { enginePid: 12, executableSha256: hash, boundaries: [{ afterMonotonicNs: '1000000000' }, { beforeMonotonicNs: '2000000000' }] };
+  const ranges = [0, 1].map(i => ({ begin: BigInt(0x100 + i * 0x100), end: BigInt(0x110 + i * 0x100),
+    functionIndex: i, moduleSha256: hash, executableSha256: hash, tier: 'optimized' }));
+  const text = 'e 12/12 1.1: 10 cpu-clock:u: 101 inner (jit)\n  201 ancestor (jit)\n  101 recursive (jit)\n' +
+    'e 12/12 1.2: 30 cpu-clock:u:\n  201 physical-leaf (jit)\n  101 ancestor (jit)\n' +
+    'e 12/12 1.3: 7 cpu-clock:u: 900 [unknown] ([unknown])\n';
+  const d = C.decode([Buffer.from(text)], map, r, ranges);
+  assert.equal(d.samples, 3); assert.equal(d.period, 47);
+  assert.equal(d.rows.find(r => r.name === '$uop_fast').period, 10);
+  assert.equal(d.rows.find(r => r.name === '$handle_Blt').period, 30);
+  for (const row of d.rows.filter(r => r.sourceBound)) {
+    assert.equal(row.attribution.unit, 'exclusive-physical-leaf-native-owner');
+    assert.equal(row.attribution.sourceExclusivePeriod, null);
+    assert.equal(row.attribution.sourceInclusivePeriod, null);
+    assert.equal(row.attribution.internalPrimitivePeriod, null);
+    assert.equal(row.attribution.nativeInlining, 'unresolved');
+  }
+  assert.equal(d.rows.find(r => r.category === 'unattributed').period, 7);
+});
+
+test('unequal multi-game, multi-engine weights conserve physical leaves and render source uncertainty', () => {
+  const games = ['alpha', 'beta', 'tomb_raider_2_demo'].map(app => ({ app,
+    work: { startBatch: 10, endBatch: 20, guestMilliseconds: 500, replayCalls: 15, presentedFrames: 3 },
+    expected: { counts: { insts: 2 } }, moduleSha256: hash, recordingSha256: hash, recipeSha256: hash }));
+  const profiles = [], trials = [];
+  for (const { app } of games) for (const engine of ['v8', 'sm']) for (let rep = 0; rep < 5; rep++) {
+    const period = app === 'tomb_raider_2_demo' ? 10000 : app === 'beta' ? 1000 : 100;
+    const apiPeriod = engine === 'v8' ? 10 : 20;
+    const rows = [
+      { category: 'wasm', sourceBound: true, name: '$handle_Blt', period: apiPeriod, samples: 1 },
+      { category: 'wasm', sourceBound: true, name: '$th_load', period: 10, samples: 1 },
+      { category: 'wasm', sourceBound: false, name: 'unbound wrapper', period: 5, samples: 1 },
+      { category: 'native-or-js-residual', sourceBound: false, name: 'residual', period: 5, samples: 1 },
+      { category: 'unattributed', sourceBound: false, name: '[unknown]', period: period - apiPeriod - 20, samples: 1 }
+    ];
+    profiles.push({ app, engine, rep, period, samples: 5, rows });
+    for (const mode of ['plain', 'maps', 'sampled']) trials.push({ app, engine, mode, ...receipt(rep, 1000000, 99) });
+  }
+  const d = C.summarize(profiles, trials, games, 5);
+  for (const ranking of d.rankings) {
+    assert.equal(ranking.wholePeriod, 5500); // diagnostic workload is never mixed in
+    const api = ranking.candidates.find(c => c.name === '$handle_Blt');
+    assert.equal(api.period, ranking.engine === 'v8' ? 100 : 200);
+    assert.equal(api.samples, 10);
+    assert.equal(api.ownerFamily, 'WinAPI-named-owner');
+    assert.equal(api.attribution.sourceExclusivePeriod, null);
+    assert.equal(api.attribution.sourceInclusivePeriod, null);
+    assert.equal(api.attribution.internalPrimitivePeriod, null);
+    const weighted = api.perGame.reduce((n, g) => n + (g.wholePeriod / ranking.wholePeriod) * (g.period / g.wholePeriod), 0);
+    assert.ok(Math.abs(api.share - weighted) < 1e-15);
+    assert.notEqual(api.share, api.perGame.reduce((n, g) => n + g.period / g.wholePeriod, 0) / 2);
+    assert.deepEqual(api.perGame.map(g => g.wholePeriod), [500, 5000]);
+  }
+  for (const row of d.coverage) {
+    assert.equal(Object.values(row.ownerFamilies).reduce((n, f) => n + f.period, 0), row.period);
+    assert.equal(Object.values(row.ownerFamilies).reduce((n, f) => n + f.samples, 0), row.samples);
+    assert.equal(row.ownerFamilies['wasm-source-unknown'].period, 25);
+    assert.equal(row.ownerFamilies['native-or-js-residual'].period, 25);
+    assert.ok(row.ownerFamilies.unattributed.period > 0);
+  }
+  const report = C.render({ ...d, games, enginePins: { v8: { engineVersion: 'historical-v8', executableSha256: hash, flags: ['--no-liftoff'] },
+    sm: { engineVersion: 'historical-sm', executableSha256: hash, flags: ['--wasm-compiler=ion'] } }, sourceBindings: [] }, 'offline synthetic command');
+  assert.match(report, /Source exclusive \/ inclusive CPU/);
+  assert.match(report, /UNKNOWN \/ UNKNOWN/);
+  assert.match(report, /Native inlining is unresolved/);
+  assert.match(report, /historical-v8/); assert.match(report, /historical-sm/);
+  assert.match(report, /9\.091%/); assert.match(report, /90\.909%/);
+  assert.match(report, /Startup\/restore\/verification are excluded from sample ranking/);
+  assert.match(report, /Guest-block CPU .* unavailable/);
+  assert.match(report, /50 \/ 500 \(5; 5\/5\)/);
+  const bad = structuredClone(profiles); bad[0].rows.push({ ...bad[0].rows[0] });
+  assert.throws(() => C.summarize(bad, trials, games, 5), /overlapping or missing leaf/);
+});
 test('pooled scores keep every denominator, require 4/5 in two games, exclude diagnostic TR2', () => {
   const games = ['alpha', 'beta', 'gamma', 'tomb_raider_2_demo'].map(app => ({ app }));
   const profiles = [], trials = [];
