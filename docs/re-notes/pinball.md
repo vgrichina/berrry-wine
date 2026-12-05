@@ -1,5 +1,37 @@
 # Space Cadet Pinball mobile presentation
 
+## Complete CLI preparation attempt (2026-12-05, preguest fixture refused)
+
+Evidence: `scratch/runs/pinball-complete-cli-visible-play-20261205T183741/`.
+Fresh reconstruction retained all 242 prior prepared pins and authenticated
+28 additional dependencies from original Git base `6e743eb49b17d1ddad91ad85a9a8ec40c318c1f7`
+plus the recorded original patches as data. The 270-entry Map includes
+`tools/wasm-replay/wasm-sigs.js`; an AST audit records 574 literal edges and
+37 computed require/import/Worker expressions, including explicit COM source
+names, media imports and GPU backend choices. New candidate provenance remains
+distinct from historical observed identity. Disabled optional native packages
+and Worker paths are recorded, not claimed as runtime coverage.
+
+One fresh native-supervised harmless full-CLI fixture imported the original
+runner, then refused `UNPINNED_RUNTIME_READ binaries/pinball/pinball.exe`
+at its executable read (`test/run.js:1926`). The allowlist named
+`test/binaries/pinball/pinball.exe`; `binaries -> test/binaries` is the current
+explicit symlink, and postflight verified both spellings address the same inode
+and original executable hash. No arbitrary filesystem fallback was allowed.
+The intended Memory-constructor boundary was **not reached**, so complete
+preguest bootstrap remains unproved. Per this task's stop condition there was
+no retry, game-slot admission, guest allocation, restore, table view, ball launch
+or flipper consequence. This is a run-local media-alias preparation defect;
+no maintained emulator change was established.
+
+Next fresh preparation must authenticate both exact media path spellings against
+the original pins and prove the full CLI reaches its allocation fence before
+admission. Both original desktop Workers exited; supervisor/target close, both
+EOFs, all 14 recorded PID absences and socket removal were observed. Original
+module/save/media pins and recipe remain unchanged. Supplemental T-797f7d86
+CPU is null; historical timing-helper observed SHA remains null. Historical
+and rejected scopes were untouched. No boxes or additional workers were created.
+
 ## Original visible-play attempt (2026-12-05, blocked before guest allocation)
 
 Fresh evidence: `scratch/runs/pinball-original-visible-play-20261205T181733/`.
