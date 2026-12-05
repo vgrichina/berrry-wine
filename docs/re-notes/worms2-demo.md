@@ -133,3 +133,16 @@ an authored second-load attempt hit the normal already-restored guard. Both
 scopes are closed; neither game recording qualifies. No third scope, emulator
 fix, canonical measurement or CPU claim follows; historical self/fall damage
 and the permanently excluded old aimed recording remain unchanged.
+
+## 2026-12-05 exact aimed restore and settled missed shot
+
+The [fresh S1124 settled-shot scope](worms2-aimed-checkpoint-settled-shot-20261205.md)
+proved the actual restored PNG, full 512 MiB, all 4410 saved globals and 19 host
+parts before input, using exactly one normal load in a fresh process. Ordinary
+Space input produced another missile and explosion above the castle. This time
+the following Player 2 turn was personally viewed: Woodbine and Nadger both
+remained 100, and no crater was confirmed. Normal quiet saves at 1825 and 2226
+preceded ordinary quit, native 0 and both EOFs. The aimed S1124 roundtrip is
+reusable under the same gates. No damaging opponent consequence was proved;
+the optional recording scope was not opened, CPU remains null, and no emulator
+fix follows. Earlier UNKNOWN signal history and excluded recordings stand.
