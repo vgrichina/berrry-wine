@@ -921,3 +921,5 @@ rows are not timings of the same work.
 
 2026-12-04: [Homelands completed Granary and perf capture limits](aoe1-granary-completion-20261204.md): ordinary exact-module restore, selected Granary 350/350 HP at 2386 and 2451, playable snapshot 2452; runtime and perf limits are recorded in the dated note.
 2026-12-04: [Completed Granary food-delivery continuation and resource/perf boundary](aoe1-granary-food-delivery-20261204.md): exact playable2452 restore admitted; disk guards closed villager selection and distinct source-seed calibration, food delivery and strict10s remain unverified.
+
+2026-12-05: [Food-action checkpoint recovery and exclusive-budget timeout](aoe1-food-action-20261205T001430.md): retained2452 container/module/all129media pass offline; final500s budget-lock wait expired before guest admission, so no new gathering, delivery, stock increase or save. Preparation only; prior WARP scopes remain closed.
