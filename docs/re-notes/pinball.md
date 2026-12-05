@@ -1,5 +1,55 @@
 # Space Cadet Pinball mobile presentation
 
+## Exact negative lookup adapter; actual mounts pass, initializer stops (2026-12-05)
+
+Evidence: `scratch/runs/pinball-negative-lookup-runtime-play-20261205T192239/`.
+Published adapter fix `efdfb050f` authenticates the 13 exact absent startup
+DLL candidates with `lstat`, accepts only ENOENT, revalidates every negative
+probe, and rejects undeclared paths. A present file or dangling symlink is
+refused. Both `worker_threads` spellings use the prepared Worker boundary.
+Focused negative-input tests, renderer/timing fixtures, 39 queue checks and
+the locked build pass.
+
+Before allocation, the authenticated original CLI resolver callback selects
+both exact COMCTL32/MSVCRT DLLs. Comparing the resulting VFS by **path and
+bytes**, rather than a hash inventory, matches all 120 saved clean inputs,
+including the four DLL aliases. The harmless allocation fence passes.
+Two subsequent harmless CLI recorder fixtures fail because the first segment
+output probe was undeclared (the second also retained an old output stem);
+both scopes remain recorded. A fresh corrected fixture ACKs four single
+steps, writes END, closes its WARP descriptor before quit, exits all five
+scanner Workers, and drains both native/controller output streams with exit 0.
+These are fixture results, not gameplay results.
+
+The **sole original game session** acquires slot 1, answers two nonce probes
+on its detached persistent controller, and actually mounts both genuine DLLs.
+`actual-runtime-vfs.json` proves all 120 saved clean paths and all four DLL
+aliases match in that actual runtime. COMCTL32's DllMain then stops at an
+undeclared dynamic probe for `test/binaries/dlls/commctrl.dll` through native
+FT/NE companion preparation (`prepareNeSources` / `findRuntimeDllBytes`).
+Fresh read-only `lstat` confirms that exact candidate is absent. This is a
+later runtime lookup closure gap; the 13 startup negatives did not cover it.
+The normal snapshot restore and actual CLI control readiness were never
+reached. Do not treat successful mounts as a successful restore.
+
+No table, input, visible consequence or checkpoint was reached. The game WARP
+is only a 32-byte header, has no END, and reports “window start batch 3000
+never reached”; it is excluded. No strict FULL V8/SpiderMonkey qualification,
+new canonical gameplay recipe, guest-duration or CPU result exists. A future
+separately authorized scope needs authenticated finite runtime NE companion
+lookup preparation, not a filesystem fallback. This process is closed and
+was not retried.
+
+Original 270 source identities plus the explicitly pinned scanner candidate,
+67 media files / 134 aliases, module, save and recipe are unchanged. Historical
+timing-helper observed SHA remains null; all earlier UNKNOWN and rejected
+scopes remain untouched. Both actual native/controller EOFs and all recorded
+PID absences are retained. The game's direct exit bypassed bootstrap cleanup
+callbacks, so individual game Worker exit callbacks were not collected; its
+entire process/thread scope is gone. Owned socket roots, watcher, watchdog
+and locks were cleaned. No workers or boxes were created; all box fields and
+CPU remain null.
+
 ## Exact DLL recovery; boot selection still refuses restore (2026-12-05)
 
 Evidence: `scratch/runs/pinball-exact-dll-restore-play-20261205T190527/`.
