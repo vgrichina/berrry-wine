@@ -63,8 +63,9 @@ The retained module remains SHA-256
 All **74 input pins** match before and after the run. All **229 recorded
 runtime source files** also match their initial hashes. Qualified and open
 comparison pins are retained; nothing was archived or replaced. Module
-compilation commit remains unknown. Launch Git HEAD, tracked runtime binary
-diff and relevant untracked JavaScript patches are retained. Shared JavaScript
+compilation commit remains unknown. Preparation Git HEAD, tracked runtime binary
+diff and relevant untracked JavaScript patches are retained. The guest-launch
+Git revision was not recorded separately after admission. Shared JavaScript
 was not frozen; this is not a fresh-main build qualification.
 
 The first admission wrapper had a closed non-TTY stdin, discovered before
