@@ -1997,3 +1997,9 @@ box ID/state/expiry/stop receipt are all null.
 2026-12-05 ordinary-action follow-up: [bounded admission result](quake2-objective-action-20261205T001430.md).
 The single 120-second exclusive-budget wait expired before any guest or slot;
 no new gameplay, save, restore or performance measurement is claimed.
+
+2026-12-05 current ordinary follow-up: [damaged-door navigation and verified S3862 checkpoint](quake2-current-objective-20261205T0041.md).
+One normal boot opened the starting damaged door with ordinary blaster fire
+and crossed into the crate chamber, 98 HP. Normal S3862 restore and +5-batch
+screenshots are byte-identical. Historical 10/18-kill save remains missing;
+no kill, base-elevator objective or level transition is claimed.
