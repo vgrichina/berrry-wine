@@ -63,6 +63,100 @@ function target(inputs, suffix = '') { return path.join(inputs.root, 'test/binar
 async function check(name, run) { await run(); passed++; console.log(`PASS ${name}`); }
 const never = async () => { throw new Error('unexpected network request'); };
 async function main() {
+  function disciples2() { return { ...setup(), manifest: structuredClone(real.manifest),
+    apps: { ...real.apps, disciples2_demo: structuredClone(real.apps.disciples2_demo) },
+    disciples2Notes: real.disciples2Notes }; }
+  await check('Disciples II identifies authentic collection/Wise original separately from installed anchors', async () => {
+    const inputs = disciples2(), p = await fetchFixture('disciples2_demo', inputs, { transport: never });
+    assert.equal(p.status, 'unsupported'); assert.equal(p.recipe, null);
+    assert.equal(p.recovery.automaticExtraction, false); assert.equal(p.local.complete, false);
+    const source = p.recovery.package, installed = p.recovery.installed;
+    assert.equal(source.sourcePage, 'https://archive.org/details/win-98-games-a-d.-7z');
+    assert.equal(source.destination, 'test/binaries/win98-games-a-d/Discipless2_demo-D3D.exe');
+    assert.equal(source.size, 143913296);
+    assert.equal(source.sha256, 'e37753c2319380a933fb105b28639d5cacb2ed429731f5ae53706f047c8d03b0');
+    assert.equal(source.url, null); assert.equal(source.sha1, null);
+    assert.equal(source.collectionArchive.filename, 'Win98_Games-A-D.7z');
+    assert.equal(source.collectionArchive.size, 7169873753);
+    assert.equal(source.collectionArchive.sha1, 'c53417bcc617790d9671ec385c49ee6f018846c9');
+    assert.equal(source.collectionArchive.md5, '7610b389f075be9f4ea8b521157e87d2');
+    assert.equal(source.collectionArchive.sha256, null); assert.equal(source.collectionArchive.url, null);
+    assert.equal(source.collectionArchive.localState, 'not-assessed');
+    assert.equal(source.localState, 'absent'); assert.equal(p.recovery.availability, 'missing-after-loss');
+    assert.equal(installed.files[0].sha256, 'adba242a0a3563651baffa6ec7d9a6c0978b7ae844a1cccedb2a1f4e8eb7b1f8');
+    assert.equal(installed.files[0].size, undefined, 'no invented executable size');
+    assert.equal(installed.files[1].size, 112672);
+    assert.notEqual(source.sha256, installed.files[0].sha256);
+    assert.deepEqual(installed.files.map(e => e.destination), [inputs.apps.disciples2_demo.exe, ...inputs.apps.disciples2_demo.dlls]);
+    assert.equal(installed.files.filter(e => e.sha256 === null).length, 4);
+    assert.equal(installed.inventory.sha256, null); assert.equal(installed.completePayloadPins, false);
+    assert.equal(installed.historicalInstalledTreeFileCount, 128); assert.equal(installed.historicalInstalledTreeBytes, 174933888);
+    assert.equal(installed.gameplayReady, false);
+    assert.match(p.recovery.steps.join(' '), /BEFORE any manual extraction/);
+    assert.match(p.recovery.steps.join(' '), /exact internal archive path are unknown/);
+    assert.match(p.recovery.steps.join(' '), /postbattle Load fidelity/);
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), []);
+  });
+  await check('Disciples II preserves partial and concurrent sync, never parses unpinned inventory', async () => {
+    const inputs = disciples2(), p = plan('disciples2_demo', inputs);
+    const inventory = path.join(inputs.root, p.recovery.installed.inventory.destination);
+    fs.mkdirSync(path.dirname(inventory), { recursive: true }); fs.writeFileSync(inventory, '{partial sync');
+    const marker = path.join(path.dirname(inventory), 'owner-file'); fs.writeFileSync(marker, 'retain');
+    const before = [inventory, marker].map(identity);
+    const after = await fetchFixture('disciples2_demo', inputs, { transport: never });
+    assert.equal(after.status, 'local-partial-sync'); assert.equal(after.local.complete, false);
+    assert.equal(after.recovery.installed.inventory.localState, 'present-unverified');
+    assert.deepEqual([inventory, marker].map(identity), before);
+    const addition = path.join(path.dirname(inventory), 'installed/concurrent.bin');
+    fs.mkdirSync(path.dirname(addition)); fs.writeFileSync(addition, 'new laptop sync');
+    const added = identity(addition); await fetchFixture('disciples2_demo', inputs, { transport: never });
+    assert.deepEqual(identity(addition), added);
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), ['disciples2-demo']);
+  });
+  await check('Disciples II complete-looking authored payloads never qualify original recovery', async () => {
+    const inputs = disciples2(), p = plan('disciples2_demo', inputs);
+    for (const e of [...p.recovery.installed.files, p.recovery.installed.inventory, p.recovery.package]) {
+      const file = path.join(inputs.root, e.destination); fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, 'authored small fixture, never original media');
+    }
+    const after = await fetchFixture('disciples2_demo', inputs, { transport: never });
+    assert.equal(after.status, 'local-partial-sync'); assert.equal(after.local.complete, false);
+    assert.equal(after.recovery.availability, 'invalid-local-original');
+    assert.deepEqual(after.recovery.installed.files.slice(0, 2).map(e => e.localState), ['invalid', 'invalid']);
+    assert(after.recovery.installed.files.slice(2).every(e => e.localState === 'present-unverified'));
+    assert.equal(after.local.missing.length, 0); assert.equal(after.local.invalid.length, 2);
+  });
+  await check('Disciples II source and registered history drift fails closed without transport', async () => {
+    for (const change of [
+      i => { i.manifest.candidates.find(c => c.id === 'disciples2-demo').sourcePage += '/other'; },
+      i => { i.manifest.candidates.find(c => c.id === 'disciples2-demo').packages.push({ url: 'https://example.invalid/guessed.exe' }); },
+      i => { i.apps.disciples2_demo.exe += '.other'; },
+      i => { i.apps.disciples2_demo.dlls.pop(); },
+      i => { i.apps.disciples2_demo.files.push({ url: '../escape' }); },
+      i => { i.apps.disciples2_demo.localFileManifest += '.other'; },
+      i => { i.apps.disciples2_demo.startupRegistry = [{ key: 'drift' }]; },
+      i => { i.disciples2Notes = i.disciples2Notes.replaceAll('e37753c2319380a933fb105b28639d5cacb2ed429731f5ae53706f047c8d03b0', 'unknown'); },
+      i => { i.disciples2Notes = i.disciples2Notes.replaceAll('adba242a0a3563651baffa6ec7d9a6c0978b7ae844a1cccedb2a1f4e8eb7b1f8', 'unknown'); },
+      i => { i.sources = ''; },
+      i => { i.sources = i.sources.replaceAll('c53417bcc617790d9671ec385c49ee6f018846c9', 'unknown'); },
+    ]) {
+      const inputs = disciples2(); change(inputs);
+      const p = await fetchFixture('disciples2_demo', inputs, { transport: never });
+      assert.equal(p.status, 'missing-provenance'); assert.equal(p.recovery, undefined);
+    }
+  });
+  await check('Disciples II refuses source, payload, inventory and ancestor links without mutation', async () => {
+    for (const select of [p => p.recovery.package.destination,
+      p => p.recovery.installed.files[0].destination, p => p.recovery.installed.files[2].destination,
+      p => p.recovery.installed.inventory.destination, () => 'test/binaries/candidates/disciples2-demo']) {
+      const inputs = disciples2(), relative = select(plan('disciples2_demo', inputs));
+      const outside = path.join(inputs.root, 'outside'); fs.mkdirSync(outside); fs.writeFileSync(path.join(outside, 'marker'), 'keep');
+      const filename = path.join(inputs.root, relative); fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.symlinkSync(outside, filename);
+      const before = identity(path.join(outside, 'marker'));
+      await assert.rejects(fetchFixture('disciples2_demo', inputs, { transport: never }), /symlink/);
+      assert.deepEqual(identity(path.join(outside, 'marker')), before); assert.deepEqual(fs.readdirSync(outside), ['marker']);
+    }
+  });
   function mdk2() { return { ...setup(), manifest: structuredClone(real.manifest),
     apps: { ...real.apps, mdk2_demo: structuredClone(real.apps.mdk2_demo) }, mdk2Notes: real.mdk2Notes }; }
   await check('MDK2 reports authentic IS6 source and separate installed/prepared anchors without transport', async () => {

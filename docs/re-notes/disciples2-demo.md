@@ -1,5 +1,37 @@
 # Disciples II demo
 
+## Maintained original recovery plan (2026-12-05)
+
+`node tools/fetch-fixture.js disciples2_demo --plan` now reports the recorded
+Archive.org Win98 Games A-D collection and the original Wise installer below,
+independently of installed `discipl2.exe` and `shw32.dll` anchors. The collection
+page is provenance, not a direct installer URL. `test/binaries/SOURCES.md` records
+the outer `Win98_Games-A-D.7z` at 7,169,873,753 bytes, SHA-1
+`c53417bcc617790d9671ec385c49ee6f018846c9`, MD5
+`7610b389f075be9f4ea8b521157e87d2`; these identify the collection separately
+from its installer member and installed payloads. Outer SHA-256, exact internal
+archive path and direct member download URL remain explicitly unknown.
+The source destination is the historically retained
+`test/binaries/win98-games-a-d/Discipless2_demo-D3D.exe`; the registered game and
+five bundled DLLs belong under `test/binaries/candidates/disciples2-demo/installed/`.
+
+This is a read-only manual recovery recipe: Wise is unsupported by the bounded
+ZIP extractor. Neither ordinary invocation nor `--plan` downloads, extracts,
+runs a wizard, rewrites configuration or merges a sync. Verify the original
+143,913,296-byte installer SHA-256 before separate manual recovery; do not use
+installed hashes as source hashes. Keep every partial/concurrent sync. Without
+the complete 128-file pinset and a recorded inventory digest, even apparently
+complete local files stay unverified; an unpinned inventory is never parsed.
+Unsafe paths and links remain refused. No historical helper or endpoint is run.
+
+Authored small-fixture checks cover metadata drift, missing/invalid originals,
+partial/concurrent sync preservation and source/payload/inventory/ancestor links;
+the existing ZIP traversal/link tests also run. Evidence:
+`scratch/runs/fixture-fetch-next-original-20261205T1556/`. This advances only
+original-media recovery for T-797f7d86; it establishes no current game entry,
+gameplay progress, CPU timing or performance result. Qualified capsules, exact
+OPEN inputs, UNKNOWN histories and rejected scopes below remain unchanged.
+
 ## Original and first preflight (2026-10-09)
 
 `test/binaries/win98-games-a-d/Discipless2_demo-D3D.exe` is143,913,296bytes,

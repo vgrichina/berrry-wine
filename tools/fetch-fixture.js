@@ -20,6 +20,16 @@ const RECIPES = Object.freeze({
   // payloads directly rather than consuming a generated browser inventory.
   fallout_demo: { candidate: 'fallout-demo', fileRoot: 'falldemo', inlineFiles: true },
 });
+// Collection provenance identifies the original installer, not a direct
+// downloadable package or the installed tree. Wise extraction is unsupported.
+const DISCIPLES2 = {
+  base: 'test/binaries/candidates/disciples2-demo',
+  candidateSHA256: '263c351d2cedeb9bad0666dfe6ab8ecb96d8b62845f9d0ead5a5c872c6aa630f',
+  mappingSHA256: 'd026f15b958133130b2f3ab8919bf875cd69bf410a0f8570c952993b0dde8368',
+  source: { size: 143913296, sha256: 'e37753c2319380a933fb105b28639d5cacb2ed429731f5ae53706f047c8d03b0' },
+  executable: { sha256: 'adba242a0a3563651baffa6ec7d9a6c0978b7ae844a1cccedb2a1f4e8eb7b1f8' },
+  heapDLL: { size: 112672, sha256: 'ad8bc0ccd5cde0bd22ea6a4c0b45756b28c0e5bc972f314e2714f06af64732cb' },
+};
 // IS6 source and historical installed anchors are different identities. No
 // complete installed pinset survives here; this is a read-only recovery plan.
 const MDK2 = {
@@ -211,6 +221,7 @@ function loadInputs(root = ROOT) {
     gta2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/gta2-demo.md'), 'utf8'),
     worms2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/worms2-demo.md'), 'utf8'),
     mdk2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/mdk2-demo.md'), 'utf8'),
+    disciples2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/disciples2-demo.md'), 'utf8'),
   };
 }
 function pinnedLocal(root, relative, pin, algorithm) {
@@ -667,11 +678,67 @@ function mdk2Plan(inputs) {
   result.reason = 'Original acquisition is recorded; IS6/manual preparation required. Source, installed anchors and prepared inventory/config are distinct; complete installed payload hashes are unknown.';
   return result;
 }
+function disciples2Plan(inputs) {
+  const { root, apps, manifest, sources, disciples2Notes = '' } = inputs;
+  const app = apps.disciples2_demo, candidate = manifest.candidates.find(c => c.id === 'disciples2-demo');
+  const mapping = (({ exe, files, localFileManifest, exeGuestPath, workingDirectory, requiredFiles, dlls }) =>
+    ({ exe, files, localFileManifest, exeGuestPath, workingDirectory, requiredFiles, dlls }))(app);
+  const result = { appId: 'disciples2_demo', status: 'missing-provenance', recipe: null,
+    local: { complete: false, verification: 'incomplete-installed-payload-pinset', missing: [] },
+    provenance: { record: 'test/candidate-corpus/manifest.json', sourcesRecord: 'test/binaries/SOURCES.md', sourcePage: candidate?.sourcePage || null } };
+  if (manifest.assetRoot !== 'test/binaries/candidates' ||
+      digest(JSON.stringify(candidate) || '', 'sha256') !== DISCIPLES2.candidateSHA256 ||
+      digest(JSON.stringify(mapping), 'sha256') !== DISCIPLES2.mappingSHA256 ||
+      app.localManifestIntegrity || app.startupRegistry?.length ||
+      !['https://archive.org/details/win-98-games-a-d.-7z', 'Win98_Games-A-D.7z',
+        '7,169,873,753', 'c53417bcc617790d9671ec385c49ee6f018846c9',
+        '7610b389f075be9f4ea8b521157e87d2'].every(pin => sources.includes(pin)) ||
+      ![DISCIPLES2.source.sha256, '143,913,296', DISCIPLES2.executable.sha256,
+        DISCIPLES2.heapDLL.sha256, 'WiseMain', '128 files174933888B'].every(pin => disciples2Notes.includes(pin))) {
+    result.reason = 'Disciples II recovery requires its recorded collection, original Wise installer identity, exact registered mapping and installed anchors.';
+    return result;
+  }
+  const entry = (destination, pin) => ({ destination, ...pin,
+    localState: pinnedLocal(root, destination, pin, 'sha256') });
+  const source = entry('test/binaries/win98-games-a-d/Discipless2_demo-D3D.exe', DISCIPLES2.source);
+  const files = [entry(app.exe, DISCIPLES2.executable), ...app.dlls.map(destination =>
+    destination.endsWith('/shw32.dll') ? entry(destination, DISCIPLES2.heapDLL) :
+      { destination, sha256: null, localState: localFile(root, destination) ? 'present-unverified' : 'absent-or-invalid' })];
+  // There is no retained inventory digest here. Never parse an arbitrary sync
+  // inventory or promote its contents/presence into authentic payload pins.
+  const inventory = { destination: app.localFileManifest, sha256: null,
+    localState: localFile(root, app.localFileManifest) ? 'present-unverified' : 'absent-or-invalid' };
+  result.recovery = { kind: 'manual-original-installation', automaticExtraction: false,
+    historicalAcquisition: 'collection-original-Wise-installer-and-installed-anchors-recorded',
+    availability: source.localState === 'absent' ? 'missing-after-loss' : source.localState === 'verified' ? 'verified-local-original-installer' : 'invalid-local-original',
+    records: ['docs/re-notes/disciples2-demo.md', 'test/candidate-corpus/manifest.json', 'test/binaries/SOURCES.md', 'lib/apps.js'],
+    package: { ...source, url: null, sha1: null, sourcePage: candidate.sourcePage,
+      format: 'original-wise-installer', pinProvenance: 'historical-original-installer-size-and-sha256',
+      collectionArchive: { filename: 'Win98_Games-A-D.7z', url: null, size: 7169873753,
+        sha1: 'c53417bcc617790d9671ec385c49ee6f018846c9', md5: '7610b389f075be9f4ea8b521157e87d2',
+        sha256: null, localState: 'not-assessed', format: '7z',
+        pinProvenance: 'test/binaries/SOURCES.md-original-archive-metadata' } },
+    installed: { files, inventory, completePayloadPins: false, gameplayReady: false,
+      historicalInstalledTreeFileCount: 128, historicalInstalledTreeBytes: 174933888 },
+    steps: [
+      'Preserve every partial or concurrent laptop sync. Prefer syncing the unchanged complete 128-file installed tree plus .wine-assembly-browser.json into the registered destinations. Verify the original installer separately from installed EXE/SHW32 anchors; the complete per-file pinset and inventory digest are unavailable here.',
+      'Recover Discipless2_demo-D3D.exe from the documented Archive.org Win98 Games A-D collection or an authentic retained local original. The outer Win98_Games-A-D.7z has separate recorded size/SHA-1/MD5 pins; its SHA-256, direct member URL and exact internal archive path are unknown; do not guess them. Verify the outer archive before separate manual 7z extraction, and verify 143913296 bytes and installer SHA-256 BEFORE any manual extraction or installation of the Wise payload. This tool downloads, extracts and executes nothing for Disciples II.',
+      'The original is a Wise installer (WiseMain/Wise0132.dll); exact engine version is unknown and 7-Zip 23.01 could not open it. ZIP/CAB/InstallShield extraction is not supported. Reject unsafe paths and links before any separate extraction. The documented ordinary wizard reaches Welcome, Destination Location, Program Manager Group, Start Installation and Installation Complete; export Program Files/Strategy First/Disciples II Demo into installed/.',
+      'Keep the bundled shw32.dll, c4dll-r.dll, msvcrt.dll, mss32.dll and binkw32.dll at the exact registered paths. Never substitute the first Disciples demo. Recheck --plan after sync. Historical gameplay remains historical; current readiness, audio, logical FPS and postbattle Load fidelity are not established by matching these anchors. No historical helper, controller or endpoint is executed.',
+    ] };
+  result.local.missing = files.filter(e => ['absent', 'absent-or-invalid'].includes(e.localState)).map(e => e.destination);
+  result.local.invalid = files.filter(e => e.localState === 'invalid').map(e => e.destination);
+  result.local.missingManifest = inventory.localState === 'absent-or-invalid';
+  result.status = stat(noLinks(root, DISCIPLES2.base)) ? 'local-partial-sync' : 'unsupported';
+  result.reason = 'Original collection acquisition is recorded; Wise/manual recovery only. Source and installed anchors remain distinct; full installed payload pins and direct source URL are unknown.';
+  return result;
+}
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
   const app = apps[appId];
   if (!app) fail(`unknown registered appId: ${appId}`);
   if (appId === 'mdk2_demo') return mdk2Plan(inputs);
+  if (appId === 'disciples2_demo') return disciples2Plan(inputs);
   const exe = physical(safeRelative(app.exe));
   const required = [{ url: exe }];
   for (const item of app.files || []) required.push(typeof item === 'string' ? { url: item } : item);
@@ -923,7 +990,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
-    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. mdk2_demo: read-only manual IS6 recovery; original size/SHA-1 and historical executable/inventory/config anchors remain separate; no complete installed payload pinset, download, extraction or config writes. Other recorded packages report precise unsupported/missing provenance.');
+    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. mdk2_demo: read-only manual IS6 recovery; original size/SHA-1 and historical executable/inventory/config anchors remain separate; no complete installed payload pinset, download, extraction or config writes. disciples2_demo: read-only manual Wise recovery; recorded collection and original installer size/SHA-256 are separate from installed EXE/SHW32 anchors; outer archive size/SHA-1/MD5 are separate; direct installer URL, outer SHA-256 and complete installed payload pins remain unknown. Other recorded packages report precise unsupported/missing provenance.');
     return;
   }
   if (!argv[0] || argv[0].startsWith('-') || argv.length > 2 || (argv[1] && !['--plan', '--status'].includes(argv[1]))) fail('usage: node tools/fetch-fixture.js <appId> [--plan|--status]');
