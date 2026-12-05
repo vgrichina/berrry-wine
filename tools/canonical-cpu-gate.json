@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "task": "canonical-three-game-cpu-gate",
+  "task": "canonical-six-game-cpu-gate",
   "repeats": 5,
   "cpuMetric": "user+system",
   "requireAllGlobals": true,
@@ -327,6 +327,351 @@
         },
         "moduleSha256": "bb1ea90e3bfe2327cb5b49668a1db13cd2abfd358b76db22498fab39f4c94fea",
         "recordingSha256": "b4f1a8c811022adf907692098450b4d87d9f47811cb0b9e764d23d00de3fc223",
+        "segmentSha256": []
+      }
+    },
+    {
+      "directory": "scratch/perf-suite/heroes3-exact-checkpoint-capture-boundary-20261205/heroes3_demo",
+      "identity": {
+        "app": "heroes3_demo",
+        "commit": "6374a52a775eb37e9f9dae3d28d23b08db0bcfc5",
+        "recipeSha256": "8d96a400ea1c075d889595312b65b0acfae4bf5056e0ca7aec2ac7361958120f",
+        "work": {
+          "startBatch": 5102,
+          "endBatch": 5202,
+          "replayCalls": 299,
+          "guestMilliseconds": 10000,
+          "presentedFrames": 13,
+          "guestClock": "virtual",
+          "presentSource": "presentation-events"
+        },
+        "presentationDenominator": {
+          "source": "presentation-events",
+          "presentations": 13,
+          "logicalGameFrames": null
+        },
+        "expected": {
+          "firstMark": 5102,
+          "lastMark": 5202,
+          "runCalls": 299,
+          "hash": [
+            1338325182,
+            3238968667
+          ],
+          "counts": {
+            "xcalls": 13468,
+            "icalls": 1593797,
+            "mem": 12,
+            "memBytes": 73742,
+            "insts": 12
+          },
+          "globalBoundaries": {
+            "sourceSha256": "10d617523cef6844486e9b445a923c2a52613400314a53c1910102af5d9509dc",
+            "globalsPerInstance": 4411,
+            "boundaries": [
+              {
+                "batch": 5102,
+                "instances": [
+                  [
+                    3458658148,
+                    1633248139
+                  ],
+                  [
+                    2416262494,
+                    2141845559
+                  ],
+                  [
+                    1739125867,
+                    2507689996
+                  ],
+                  [
+                    1290349736,
+                    4076223377
+                  ],
+                  [
+                    3177690287,
+                    2800953434
+                  ],
+                  [
+                    2049102837,
+                    2322817274
+                  ],
+                  [
+                    798838460,
+                    420528085
+                  ],
+                  [
+                    3752694969,
+                    2109545938
+                  ],
+                  [
+                    2800835803,
+                    789839196
+                  ],
+                  [
+                    1765070562,
+                    2952860233
+                  ],
+                  [
+                    1587137269,
+                    2118031998
+                  ],
+                  [
+                    2217923914,
+                    1509539427
+                  ]
+                ]
+              },
+              {
+                "batch": 5202,
+                "instances": [
+                  [
+                    497832396,
+                    50081585
+                  ],
+                  [
+                    4241895621,
+                    796780846
+                  ],
+                  [
+                    1739125867,
+                    2507689996
+                  ],
+                  [
+                    1290349736,
+                    4076223377
+                  ],
+                  [
+                    3177690287,
+                    2800953434
+                  ],
+                  [
+                    2049102837,
+                    2322817274
+                  ],
+                  [
+                    798838460,
+                    420528085
+                  ],
+                  [
+                    3752694969,
+                    2109545938
+                  ],
+                  [
+                    2800835803,
+                    789839196
+                  ],
+                  [
+                    1765070562,
+                    2952860233
+                  ],
+                  [
+                    1140813534,
+                    2129117927
+                  ],
+                  [
+                    2217923914,
+                    1509539427
+                  ]
+                ]
+              }
+            ]
+          },
+          "memoryBoundaries": [
+            {
+              "batch": 5102,
+              "bytes": 536870912,
+              "hash": [
+                3271294974,
+                1032504489
+              ]
+            },
+            {
+              "batch": 5202,
+              "bytes": 536870912,
+              "hash": [
+                1338325182,
+                3238968667
+              ]
+            }
+          ]
+        },
+        "moduleSha256": "7bff63a45fc1833012c479d444368af5eb9ce29b74cde0aa0a37f7afb81bfe97",
+        "recordingSha256": "b295a2adde716e685bc95917fdf489bf8df5861b3afa11031213132e9b8ac4b5",
+        "segmentSha256": []
+      }
+    },
+    {
+      "directory": "scratch/perf-suite/aoe2",
+      "identity": {
+        "app": "aoe2",
+        "commit": "974d1273a6b8f29b5e11ed3366db8fed5f1b3e22",
+        "recipeSha256": "2564ecdf625c8ba668780addc4917b1166032295edbb4923b11e78b04c0cadb1",
+        "work": {
+          "startBatch": 2001,
+          "endBatch": 2101,
+          "replayCalls": 100,
+          "guestMilliseconds": 10000,
+          "presentedFrames": 45,
+          "guestClock": "virtual",
+          "presentSource": "presentation-events"
+        },
+        "presentationDenominator": {
+          "source": "per-instance DirectX present_pace / get_present_frame_ends",
+          "presentations": 45,
+          "logicalGameFrames": null
+        },
+        "expected": {
+          "firstMark": 2001,
+          "lastMark": 2101,
+          "runCalls": 100,
+          "hash": [
+            1531467757,
+            3767492856
+          ],
+          "counts": {
+            "xcalls": 40539,
+            "icalls": 243149,
+            "mem": 257,
+            "memBytes": 275951,
+            "insts": 1
+          },
+          "globalBoundaries": {
+            "sourceSha256": "332148ad73850af7c499a721c3c8da22b03a8efaa2d05a182064c8dc312839dd",
+            "globalsPerInstance": 4411,
+            "boundaries": [
+              {
+                "batch": 2001,
+                "instances": [
+                  [
+                    1082945677,
+                    2861385036
+                  ]
+                ]
+              },
+              {
+                "batch": 2101,
+                "instances": [
+                  [
+                    3204068237,
+                    1590907734
+                  ]
+                ]
+              }
+            ]
+          },
+          "memoryBoundaries": [
+            {
+              "batch": 2001,
+              "bytes": 536870912,
+              "hash": [
+                524020997,
+                2575296096
+              ]
+            },
+            {
+              "batch": 2101,
+              "bytes": 536870912,
+              "hash": [
+                1531467757,
+                3767492856
+              ]
+            }
+          ]
+        },
+        "moduleSha256": "bb1ea90e3bfe2327cb5b49668a1db13cd2abfd358b76db22498fab39f4c94fea",
+        "recordingSha256": "86701c9924e840f339a345e4b0bd0ba15c280e7dfa6fd2f212a2f7a39a24c83a",
+        "segmentSha256": []
+      }
+    },
+    {
+      "directory": "scratch/perf-suite/claw-current-level-gameplay-20261205/captain_claw_demo",
+      "identity": {
+        "app": "captain_claw_demo",
+        "commit": "d4343b927153e49a11d09f9c598c203e4edb49fc",
+        "recipeSha256": "7e8d102a6ba1162f36c98a03fcdbd02386ac5b06b9ef7266b77b31b03cb2cb75",
+        "work": {
+          "startBatch": 1700,
+          "endBatch": 1800,
+          "replayCalls": 500,
+          "guestMilliseconds": 10000,
+          "presentedFrames": 100,
+          "guestClock": "virtual",
+          "presentSource": "presentation-events"
+        },
+        "presentationDenominator": {
+          "source": "presentation-events",
+          "presentations": 100,
+          "logicalGameFrames": null
+        },
+        "expected": {
+          "firstMark": 1700,
+          "lastMark": 1800,
+          "runCalls": 500,
+          "hash": [
+            2705982240,
+            3558373369
+          ],
+          "counts": {
+            "xcalls": 15740,
+            "icalls": 71228,
+            "mem": 0,
+            "memBytes": 0,
+            "insts": 2
+          },
+          "globalBoundaries": {
+            "sourceSha256": "4cd05d4123465784c49b86ef0548adb59d0066e1205d82c9a56bff436a41a7e4",
+            "globalsPerInstance": 4411,
+            "boundaries": [
+              {
+                "batch": 1700,
+                "instances": [
+                  [
+                    3156075031,
+                    168101242
+                  ],
+                  [
+                    1180376575,
+                    543361920
+                  ]
+                ]
+              },
+              {
+                "batch": 1800,
+                "instances": [
+                  [
+                    629267791,
+                    2521725286
+                  ],
+                  [
+                    4259582860,
+                    3521626719
+                  ]
+                ]
+              }
+            ]
+          },
+          "memoryBoundaries": [
+            {
+              "batch": 1700,
+              "bytes": 536870912,
+              "hash": [
+                1220681120,
+                2186048063
+              ]
+            },
+            {
+              "batch": 1800,
+              "bytes": 536870912,
+              "hash": [
+                2705982240,
+                3558373369
+              ]
+            }
+          ]
+        },
+        "moduleSha256": "2fa03638a32a877666560cfa724ade244d9e9de4fffa9a438c3798d51036d277",
+        "recordingSha256": "2466b4a0bf8b25b112075cff88e208bee16b6473b4f998d7346a67a1ad6ad5a9",
         "segmentSha256": []
       }
     }

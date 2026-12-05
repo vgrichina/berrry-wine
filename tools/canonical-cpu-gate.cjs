@@ -44,7 +44,8 @@ function disk(){const s=fs.statfsSync('/home');check(s.bavail*s.bsize>1560000000
 const gameIdentity=g=>Object.fromEntries(['app','commit','recipeSha256','work','presentationDenominator','expected','moduleSha256','recordingSha256','segmentSha256'].map(k=>[k,g[k]]));
 function admit(batch,manifest){
   check(manifest.schemaVersion===1 && manifest.repeats===5 && manifest.cpuMetric==='user+system' && manifest.requireAllGlobals===true && manifest.requireFullMemoryEndpoints===true,'invalid canonical policy');
-  check(batch.repeats===5 && batch.cpuMetric==='user+system' && batch.games.length===3,'three games, five combined-CPU repetitions required');
+  check(manifest.captures.length===6 && new Set(manifest.captures.map(c=>c.identity.app)).size===6,'six distinct canonical captures required');
+  check(batch.repeats===5 && batch.cpuMetric==='user+system' && batch.games.length===6,'six games, five combined-CPU repetitions required');
   check(eq(batch.games.map(captureIdentity),manifest.captures.map(c=>c.identity)),'incomparable: canonical capture/module/work identity changed');
   for(const g of batch.games)if(g.testedBuild){
     verifyCandidate(g.testedBuild);
@@ -85,24 +86,45 @@ function localReplay(batch,index){
   vm.createContext(scope);vm.runInContext(fs.readFileSync(path.join(__dirname,'wasm-replay/replay-core.js'),'utf8'),scope);
   vm.runInContext(B.shellSource(g,'v8'),scope);B.validateReplay(result,g.expected);return result;
 }
+function nativePreflightSource(batch,g,engine){
+  const paths=Object.fromEntries(batch.files.map(f=>[f.remote,f.local]));
+  const libraries=['wasm-sigs.js','log-format.js','replay-core.js'].map(name=>{
+    const f=batch.files.find(f=>f.remote==='/home/user/bench/tools/wasm-replay/'+name);
+    check(f && hash(fs.readFileSync(f.local))===f.sha256,'preflight tool drift');
+    return fs.readFileSync(f.local,'utf8').replace(/^if \(typeof module.*$/m,'');
+  }).join('\n');
+  const shell=B.shellSource(g,engine).replace('readbuffer(p)','readbuffer(__paths[p])').replace("os.file.readFile(p,'binary')","os.file.readFile(__paths[p],'binary')").replace('performance.now()','0');
+  return libraries+'\nvar __paths='+JSON.stringify(paths)+';\n'+shell;
+}
 async function preflight(batch,out){
   fs.mkdirSync(out,{recursive:false});write(path.join(out,'plan.json'),batch);
   const receipts=[];
-  for(let i=0;i<batch.games.length;i++){
-    const g=batch.games[i];check(g.expected.memoryBoundaries.every(b=>b.bytes<=512*1024*1024),'local preflight >512MiB requires two-slot admission; unsupported');
+  const base=path.join(require('node:os').homedir(),'.jsvu/engines');
+  for(const g of batch.games)for(const engine of ['v8','sm']){
+    disk();
+    for(const f of batch.files)check(hash(fs.readFileSync(f.local))===f.sha256,'preflight input drift');
+    check(g.expected.memoryBoundaries.every(b=>b.bytes<=512*1024*1024),'local preflight >512MiB requires two-slot admission; unsupported');
+    const identity=B.nativeIdentity(path.join(base,engine==='v8'?'v8/v8':'spidermonkey/spidermonkey'),engine==='v8'?['--snapshot_blob='+path.join(base,'v8/snapshot_blob.bin'),'--experimental-wasm-return-call']:[],engine==='sm'?{LD_LIBRARY_PATH:path.join(base,'spidermonkey')}:{});
+    const label=g.app+'.'+engine,script=path.join(out,label+'.js');
+    fs.writeFileSync(script,nativePreflightSource(batch,g,engine));
     let accepted=false;
     for(let slot=1;slot<=3;slot++){
-      const run=path.join(out,g.app+'-slot-'+slot);fs.mkdirSync(run);
+      const run=path.join(out,label+'-slot-'+slot);fs.mkdirSync(run);
       const stdout=fs.openSync(path.join(run,'stdout'),'wx'),stderr=fs.openSync(path.join(run,'stderr'),'wx');
       let native;
-      try{const now=Date.now()/1000;native=await require('./native-supervise.cjs').supervise(run,['flock','-E','200','-n','/tmp/wine-emu-slot-'+slot+'.lock',process.execPath,__filename,'_replay',path.join(out,'plan.json'),String(i)],{cwd:ROOT,deadline:now+240,cleanup_deadline:now+255,stdio:['ignore',stdout,stderr],disk:{path:'/home',minFreeBytes:1560000000}});}
+      try{const now=Date.now()/1000;native=await require('./native-supervise.cjs').supervise(run,['flock','-E','200','-n','/tmp/wine-emu-slot-'+slot+'.lock',identity.realpath,...identity.flags,script],{cwd:ROOT,env:{...process.env,...identity.environment},deadline:now+240,cleanup_deadline:now+255,stdio:['ignore',stdout,stderr],disk:{path:'/home',minFreeBytes:1560000000}});}
       finally{fs.closeSync(stdout);fs.closeSync(stderr);}
       if(native.exit===200 && !native.signal && !native.leaked)continue; // No runtime started; try another free slot.
       check(require('./native-supervise.cjs').exitStatus(native)===0 && native.leaked===false,'local replay failed; scope closed: '+run);
-      const r=JSON.parse(fs.readFileSync(path.join(run,'stdout'),'utf8'));B.validateReplay(r,g.expected);write(path.join(out,g.app+'.json'),r);receipts.push({app:g.app,moduleSha256:g.moduleSha256,ok:true});accepted=true;break;
+      const lines=fs.readFileSync(path.join(run,'stdout'),'utf8').split('\n').filter(l=>l.startsWith('WARP-RESULT '));
+      check(lines.length===1,'one native replay result required');
+      const r=JSON.parse(lines[0].slice(12));B.validateReplay(r,g.expected);
+      check(eq(B.nativeIdentity(identity.realpath,identity.flags,identity.environment),identity),'preflight engine drift');
+      write(path.join(out,label+'.json'),r);receipts.push({app:g.app,engine,identity,moduleSha256:g.moduleSha256,ok:true});accepted=true;break;
     }
     check(accepted,'no free local replay slot; no runtime started');
   }
+  for(const f of batch.files)check(hash(fs.readFileSync(f.local))===f.sha256,'preflight input drift');
   write(path.join(out,'result.json'),{status:'strict-replay-pass',timing:false,receipts});return receipts;
 }
 // After each successful remote stage, seal remote output bytes. Download must
@@ -136,12 +158,15 @@ function audit(out,manifest=read(MANIFEST)){
   const invocation=read(path.join(path.dirname(out),'invocation.json'));
   check(invocation.manifestSha256===hash(fs.readFileSync(MANIFEST)),'incomparable: canonical manifest identity changed');
   const env=read(path.join(out,'remote/environment.json')),lease=read(path.join(out,'lease.json'));
-  check(result.status==='complete' && result.benchmarkVerified && result.completedSamples===30,'incomplete quiet batch');
+  const samplesRequired=batch.games.length*2*batch.repeats,filesRequired=1+4*samplesRequired;
+  check(result.status==='complete' && result.benchmarkVerified && result.completedSamples===samplesRequired,'incomplete quiet batch');
   check(result.boxId===lease.id && lease.stopReceipt?.boxId===lease.id && ['archived','stopped'].includes(lease.stopReceipt.verifiedState),'verified owned stop required');
   check(eq(env,result.environment) && env.counterSourceSha256===batch.counterSourceSha256,'environment identity mismatch');
   check(Number.isSafeInteger(env.cores)&&env.cores>0&&hostIdentity(env).cpu.every(([,v])=>v!==null),'CPU metadata missing');
   const pins=read(path.join(path.dirname(out),'remote-pins.json')),transfers=read(path.join(path.dirname(out),'retrieval-verification.json'));
-  check(new Set(lease.results).size===121 && lease.results.length===121,'all 121 remote results required');
+  const requiredNames=['environment.json'];
+  for(const g of batch.games)for(let rep=0;rep<batch.repeats;rep++)for(const engine of ['v8','sm'])for(const suffix of ['stdout','stderr','custody.json','termination.json'])requiredNames.push(g.app+'.'+engine+'.'+rep+'.'+suffix);
+  check(new Set(lease.results).size===filesRequired && eq([...lease.results].sort(),requiredNames.sort()),'all planned remote results required');
   for(const name of lease.results){
     const bytes=fs.readFileSync(path.join(out,'remote',name)),p=pins[name];
     check(p && p.bytes===bytes.length && p.sha256===hash(bytes),'retained remote digest mismatch');
@@ -172,7 +197,7 @@ function compare(current,baseline,{fromCommit=null,toCommit=null,engines}={}){
     const b=baseline?.rows.find(r=>r.app===c.app&&r.engine===c.engine);
     let status,reason=null,changePercent=null;
     if(engines && !eq(c.identity.engine,engines[c.engine])){status='incomparable';reason='engine differs from pinned canonical engine';}
-    else if(!baseline){status='baseline';reason='first three-game baseline; no historical regression or optimization claim';}
+    else if(!baseline){status='baseline';reason='first six-game baseline; no historical regression or optimization claim';}
     else if(!b||!eq(c.identity,b.identity)){status='incomparable';reason='capture/module/engine/work/host/counter/runner identity mismatch';}
     else{
       check(Number.isFinite(b.medianCpuMilliseconds)&&b.medianCpuMilliseconds>0&&Number.isFinite(c.medianCpuMilliseconds)&&c.medianCpuMilliseconds>0,'invalid comparable CPU median');
@@ -197,7 +222,7 @@ async function main(){
   check(arg,'output required');const out=path.resolve(arg);
   if(cmd==='preflight'){console.log(JSON.stringify(await preflight(await plan(manifest,candidate),out)));return;}
   if(cmd==='run'){
-    disk();const batch=await plan(manifest,candidate); // ALL three queued before ONE allocation.
+    disk();const batch=await plan(manifest,candidate); // ALL six queued before ONE allocation.
     const baseline=previous?audit(path.join(path.resolve(previous),'quiet'),manifest):null;
     fs.mkdirSync(out,{recursive:false});
     await preflight(batch,path.join(out,'preflight')); // Strict actual replay BEFORE any allocation.
@@ -207,7 +232,7 @@ async function main(){
     const current=audit(path.join(out,'quiet'),manifest),prior=previous?read(path.join(path.resolve(previous),'invocation.json')):null;
     const report=compare(current,baseline,{fromCommit:prior?.commit??null,toCommit:commit,engines:manifest.engines});
     write(path.join(out,'gate-report.json'),report);
-    write(path.join(out,'result.json'),{status:'complete',gateStatus:report.status,boxId:result.boxId,boxState:result.boxState,expiry:result.expiry,createdAt:result.createdAt,stopReceipt:result.stopReceipt,environment:result.environment,completedSamples:30,report:'gate-report.json',commit});
+    write(path.join(out,'result.json'),{status:'complete',gateStatus:report.status,boxId:result.boxId,boxState:result.boxState,expiry:result.expiry,createdAt:result.createdAt,stopReceipt:result.stopReceipt,environment:result.environment,completedSamples:batch.games.length*2*batch.repeats,report:'gate-report.json',commit});
     console.log(JSON.stringify({status:report.status,boxId:result.boxId,boxState:result.boxState}));
     process.exitCode=report.status==='incomparable'?2:report.status==='regression'?1:0;
   }else{
