@@ -1,5 +1,27 @@
 # Space Cadet Pinball mobile presentation
 
+## Original visible-play attempt (2026-12-05, blocked before guest allocation)
+
+Fresh evidence: `scratch/runs/pinball-original-visible-play-20261205T181733/`.
+Published `3e44c9131` queue/renderer APIs consumed authenticated original0025
+sources in private Maps. A harmless canvas and original authority/bridge startup
+completed; two nonce replies used the same persistent process before admission.
+This verifies the selected bootstrap, not the complete CLI dependency closure.
+The first preflight's erroneous CommonJS check of a browser ES module failed
+and closed; its evidence remains in `preflight-esm-failure/`.
+
+The sole admitted CLI start took weighted slot 3, then stopped at
+`UNPREPARED_IMPORT lib/snapshot/wasm-state.js -> ../../tools/wasm-replay/wasm-sigs.js`.
+No guest allocation, restore, table view, input or gameplay consequence occurred.
+Next: recover and explicitly authenticate that original dependency and its
+closure, then prove full CLI imports before a separately authorized game run.
+This is a run-local recovery gap, not an established emulator defect; no
+maintained code was changed. Actual child close, both EOFs, two original Worker
+exits and recorded PID absence were observed; slot 3 was released. Original
+media/module/save pins passed postflight. Original recipe fields remain unchanged;
+the supplemental T-797f7d86 entry has CPU null. The timing helper's historical
+observed SHA remains null. Historical closed/rejected scopes were preserved.
+
 ## Original0025 desktop queue preparation (2026-12-05)
 
 The preserved original authority/client queue loader is implemented and tested;
