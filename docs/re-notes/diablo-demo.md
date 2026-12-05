@@ -119,3 +119,35 @@ proved numeric VK 39 down/up plus balanced mouse down/up consumption and
 DispatchMessage entry, immutable nonce checks and ordinary quit. Both fixture
 and original quit normally with native exit 0, closed stdout/stderr and no
 tracked leaks. No emulator fix, new snapshot or replay was needed.
+
+## Early quiet normal town checkpoint, 2026-12-05
+
+Run `scratch/runs/diablo-town-checkpoint-cathedral-entry-20261205T235426/`
+reproduced the verified original NEW GAME → WARRIOR → GAL (WM_CHAR 13)
+route and personally inspected Tristram at batch 3100. Its sole
+`--snapshot-control` save succeeded quietly at **3101**, within the
+controller's finite 100-batch slide budget, with no refusal, guarded input
+ticket or scene lease. `town.wasnap` is 16,028,718 bytes, SHA-256
+`c33cbd6d08246dd7678ccd5e85b97989064b06b2b8ef19d5e41cbcf59f743001`.
+
+The run's `resume-exact.json` records the complete Node 24.18.1 argv,
+registered mounts, four original media identities, matching execution
+fingerprint, module and runtime recovery metadata. Use the same current-tree
+module `d9c8673a86ce3431dbee2fea8d3d7d267a7d86bfffee55c32ece31fc227bb801`
+only after checking its 153 compiler inputs and the 225 runtime pins. Resume
+with those flags plus `--snapshot-load=<run>/town.wasnap`, in a fresh
+supervised frozen process with the global weighted emulator slot and disk
+floor. No original restore was attempted here. All snapshot chunk hashes
+and the trailer were verified offline, and the resume fingerprint agrees;
+this is not an executed restore-equivalence test.
+
+Cathedral approach was blocked before any movement order: the native
+supervisor received incoming SIGTERM at 23:58:10.858Z, about 149 seconds
+after launch and before its 600-second deadline. The initial sender is
+unknown. Native and guest-host exit were 0, both output streams closed and
+all six fixture/original tracked PIDs disappeared; the original did **not**
+receive ordinary quit. The next local capture/movement plan was refused by
+the closed-scope guard before transport. No stale endpoint contact, resend,
+second original or dungeon-entry claim followed. The numeric39/balanced
+mouse fixture had already proved consumption and DispatchMessage entry and
+ordinary quit. The saved early town checkpoint remains available.
