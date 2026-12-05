@@ -103,3 +103,40 @@ Authored tests cover real flock contention followed by release, the shared
 deadline, cancellation while waiting and after a probe, and no retry of started
 or uncertain runtimes. Evidence for the fresh invocation is
 `scratch/runs/six-game-gate-bounded-slot-admission-20261205T211614/`.
+
+## Complete six-game baseline (bounded admission run)
+
+Implementation `d6a906956` passed 25 focused tests, synthetic bench lifecycle
+tests and the full locked build, then was published immediately. The one fresh
+maintained invocation completed all twelve strict native preflights and all
+60 quiet trials. Actual RA95 admission exercised 13 reserved busy probes before
+probe 14 acquired slot 2; only one engine then started. Every original capture,
+module, segmented WARP, work identity and engine binding stayed unchanged.
+
+Median whole-process wait4 USER+SYS milliseconds (five receipts per cell):
+
+| Capture | V8 ms | SpiderMonkey ms | Guest ms | Presentations |
+|---|---:|---:|---:|---:|
+| red_alert_95_demo | 6207.112 | 6718.674 | 10032 | 146 |
+| baldurs_gate2_demo | 8415.611 | 10160.333 | 9820 | 296 |
+| sol | 1596.978 | 931.502 | 10000 | 2 |
+| heroes3_demo | 2858.448 | 2293.514 | 10000 | 13 |
+| aoe2 | 2534.261 | 1677.659 | 10000 | 45 |
+| captain_claw_demo | 1570.787 | 1199.460 | 10000 | 100 |
+
+Solitaire presentations are audited GDI changed-display publications; logical
+game frames remain null. The retained report provides the corresponding
+CPU ms per actual guest second and per recorded presentation, with USER and
+SYS from each selected middle receipt. This is the first complete six-game
+cohort; no historical regression percentage, speedup or browser FPS is claimed.
+The frozen/current declaration mismatch remains INCOMPARABLE without mapping.
+
+The single quiet box, `bx_bd7b9z9n`, had four AMD EPYC cores, V8 16.1.72
+and SpiderMonkey C162.0 with the manifest ELF identities. It was created
+2026-12-05T21:20:40.812Z, with expiry 2026-12-06T00:10:40.812Z.
+All 241 required files were retrieved and independently SHA-256/size verified
+before actual STOP 2026-12-05T21:30:24.990Z (operation
+`stop_88843920cc155e78`). A separate API read confirmed archived state.
+The runner and independent watchdog exited; no owned replay process remains.
+Evidence is in `scratch/runs/six-game-gate-bounded-slot-admission-20261205T211614/`
+and its new isolated perf-suite entry; historical baselines remain unchanged.
