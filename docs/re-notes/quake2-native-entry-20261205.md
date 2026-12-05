@@ -58,3 +58,235 @@ UNKNOWN records, SQLite, peer WIP and every part of rejected Quake054201
 finalization remain untouched. No game, media/source-tree copies, slots,
 workers, boxes, snapshots or WARP are created. Box id/state/expiry/stop receipt
 are null. Compact Git and own-file patch recovery are retained in the run.
+
+## NEW explicit launch context (2026-12-05)
+
+Evidence: `scratch/runs/quake2-explicit-launch-context-20261205T1606/`.
+The separately identified route `new:explicit-20261205T1606` uses the production
+`createTransfer({...input, launchContext, launchContextPin}).run({operation:
+'entry', ...})` API. It does **not** fill in Original0532's missing inherited
+`WINE_REGION_MAP`. That historical import remains UNKNOWN and refuses, including
+in a fresh real native child. The prior published transfer is `5013c4283`.
+
+The caller supplies a `new-caller-supplied-quake2-v1` context, a `new:` id,
+explicit `regionOverride: null` (or an absolute retained override inside
+`/quake2-original/`), original manifest digest, source graph digest, exact Node
+version, pinned retained module and snapshot (absolute file, length, SHA-256),
+registered app manifest digest, and exact cooperative software-route arguments.
+The envelope pins the context independently of the original import manifest.
+Only the region selector policy is derived for this NEW route; the seven other
+original computed import policies are copied unchanged. Caller mutation of
+context or source/pin Maps cannot bless drift after admission or READY.
+
+Both parent and child hash the actual retained module and snapshot in bounded
+chunks. The unique `wine-region-layout` section must match the authenticated
+original mirror selected by the original selector under the explicit context.
+The mirror's compiler stamp is authoritative: its JS declaration list has a
+different span coverage and is not an input for recomputing that stamp.
+Snapshot META framing/digest, full-file pin, module identity, app and Node
+identity are checked without decoding guest memory. This is a pinned metadata
+inspection, not full snapshot format/restore qualification.
+
+The actual recovered `test/run.js` executes in the original-supervised native
+child, using 249 retained original source records. Git plus the original dirty
+patch/four library patches recover the original census and startup graph in
+memory; the two maintained loaders remain pinned to their published Git bytes.
+The original pngjs lock SRI authenticates a specifically named retained archive;
+there is no network/package-cache/live-source fallback. The real original CLI
+selects `quake2_demo`, loads the original registry and generated sizes, builds
+its original snapshot session, reads the pinned module, and computes the
+original snapshot fingerprint. Its registered manifest contains 66 file rows.
+The context manifest and retained snapshot fingerprint must match those actual
+original consumers. A single AST-identified return fence immediately before the
+original `exeBytes` declaration ends main before executable read, PE setup,
+VFS mutation, Wasm construction or snapshot restore. The module has an additional
+hash check on the bytes actually returned to original main. No guest code runs.
+
+The child loader preserves original function bodies except for that explicit
+return fence, standard hashbang removal, and the published computed-import
+binding. Source and package integrity checks cover cache hits and swallowed
+optional-import errors. A restricted process/filesystem facade supplies the
+new context, private source reads and the sole pinned module read; construction,
+compilation, worker/process launches and unsupported reads refuse. These
+facades define the finite dependency test seam, not a general Node sandbox.
+
+Focused tests cover context authentication, historical relabeling, explicit
+selection, original graph binding and artifact pin constraints. Fresh authentic
+cases cover the original CLI consumer, preserved UNKNOWN refusal, context
+manifest mismatch, module/snapshot corrupt pins, missing artifacts/source,
+source/context drift, region metadata mismatch, argument mismatch, setup error,
+pipe corruption, pre-abort and READY cancellation. All native targets must have
+actual close, both EOFs, independent kill(0) ESRCH and /proc absence. Failed
+and development scopes remain separate and are never reused.
+
+No game boot, slots, snapshots, WARP, media/source-tree copies, large captures,
+workers or boxes are created. Box id/state/expiry/stop receipt are null.
+Perf-suite **T-797f7d86** links only to Original0532 Git-plus-patch recovery and
+this finite dependency preparation: no new perf entry, gameplay or CPU claim.
+All qualified inputs, OPEN/UNKNOWN/refused records, SQLite, peer WIP, closed
+helpers/channels and **every part of rejected Quake054201 finalization** remain
+untouched. Git plus the compact own-path patch is the source recovery archive.
+
+**Task outcome: INCOMPLETE_STORAGE_REFUSAL.** The final fresh validation refused
+its payload allocation with TASK_STORAGE_CAP before any final native target
+spawned. First refusal ends scope by owner instruction: no retry, full build,
+commit or publication. Eighteen maintained unit tests plus fourteen computed
+checks passed. The preceding development suite passed seventeen cases with nine
+actual native targets, including the authentic original CLI fence. That suite
+predates the final module-read hash hardening and additional region-mismatch
+case; it does not qualify the final tree. Earlier development import/hashbang/
+transfer-map failures remain distinct closed scopes; a preparation output-limit
+and a discarded mirror-list fingerprint calculation are retained as failures.
+The latter never represented an actual retained module/map mismatch. WIP and
+compact recovery patches remain in the shared tree for future authorized work.
+
+## Finishing the preserved NEW route (2026-12-05, 1616)
+
+Evidence: `scratch/runs/quake2-launch-context-finish-20261205T1616/`.
+This separately authorized task finishes the preserved code above. Its NEW
+caller id is `new:explicit-20261205T1616`. The 1606 storage-ended result stays
+incomplete; no earlier failed or closed process/channel is reused.
+
+Fresh recovery uses the retained authenticated recipe as data, streams each
+Git object into memory and checks its length and digest after applying the
+original patches. It recovers 249 original records and the two unchanged
+published loaders without another source tree or transfer archive. The same
+retained module, snapshot, pngjs archive and original import manifest are
+checked independently again. `validation.json.gz` records the context, recipe
+link and final observations; no module or snapshot is copied or changed.
+
+The final suite passes **19 cases with nine actual native child scopes**. The
+actual original CLI loads 64 modules, selects the original 66-row registered
+manifest, reads the pinned module through the final read-hash check and matches
+the retained snapshot execution fingerprint at the finite fence. Negative
+cases cover actual manifest mismatch, the authentic historical UNKNOWN region
+refusal, READY cancellation, setup error, corrupt envelope, missing registry
+and snapshot-source drift at READY, context mutation, pre-spawn missing/drifted
+sources, missing/corrupt module and snapshot, argument and source-graph mismatch,
+an actual retained non-map region override, and pre-abort.
+
+All nine final targets have actual close, both stdout/stderr EOFs, independent
+kill(0) ESRCH and `/proc/PID` absence; the writer rechecks absence separately.
+An initial fresh child also closed cleanly, followed by a harness-only failed
+expectation that `run-wiring.js` would already have imported at this fence.
+That import occurs later. The corrected final suite uses new process scopes
+and unique run directories; this failure is retained in `failure.json.gz`.
+Eighteen maintained unit tests and fourteen computed-import checks pass, as
+does `flock /tmp/wine-build.lock bash tools/build.sh`.
+
+This qualifies only the NEW explicit module/region/import-map launch context
+and original manifest/snapshot dependencies through the no-game fence. PE
+loading, VFS setup, Wasm construction, snapshot restore, later dependencies
+and gameplay remain OPEN. Original0532 inherited `WINE_REGION_MAP` remains
+UNKNOWN/refused. Every part of rejected Quake054201 finalization, all qualified
+inputs, original modules/saves, OPEN/UNKNOWN scopes, SQLite and peer WIP remain
+untouched. Perf-suite **T-797f7d86** links to the original0532 recovery recipe
+only; no gameplay, CPU result or new perf entry is asserted. No games, slots,
+boxes, media staging, snapshots or WARP are created; box id/state/expiry/stop
+receipt are null. Compact own-path Git recovery and compressed test evidence
+are retained; publication details are in this task's final `result.json`.
+
+## Startup handoff repair (2026-12-05, 1642)
+
+Evidence: `scratch/runs/quake2-startup-handoff-fix-20261205T1642/`.
+The preserved 1616 own-file length/hash pins matched before editing. The finite
+fence now validates `EXE_PATH` against the authenticated registry executable,
+requires both `snap.active === true` and `snap.loading === true`, and receives
+the actual `wasmBytes` local from original main. It checks that buffer's type,
+length and SHA-256 against the retained module pin. Successful reports include
+the executable path, snapshot loading state and actual module length/digest.
+The fence still precedes the original executable read and guest construction.
+
+Twenty-three focused tests pass, including four fresh finite native helper
+processes testing a valid handoff and independent executable, snapshot-loading
+and module-byte failures. Each has actual close, both EOFs, independent
+kill(0) ESRCH and `/proc/PID` absence. These are isolated handoff helper tests,
+not fresh authentic original CLI executions. The locked full build passes.
+Fresh authentic original-consumer validation and publication remain pending;
+the task's final `result.json` records its storage admission and final outcome.
+The prior 64-import, 66-row, snapshot-fingerprint observations remain preserved
+1616 evidence, not new observations from these helper tests. The unchanged
+fourteen computed-import checks are not rerun.
+
+Original0532 inherited `WINE_REGION_MAP` stays UNKNOWN/refused. All qualified,
+OPEN/UNKNOWN/rejected scopes, original modules/saves, peer WIP and every part
+of rejected054201 finalization remain untouched. Perf-suite T-797f7d86 remains
+linked only to the original0532 recovery recipe; CPU and gameplay are null.
+No guest allocation, game/emulator slots, boxes, source-tree copies or media
+staging are used. Box id/state/expiry/stop receipt are null.
+
+## Authentic startup handoff completion (2026-12-05)
+
+Evidence: `scratch/runs/quake2-authentic-handoff-implementation-20261205T1642/`.
+This task adopts the preserved handoff implementation and its five additional
+focused tests. All three own-file length/hash pins match the prior recovery
+record. No further implementation change was needed after authentic validation.
+The new caller route is `new:authentic-handoff-20261205T1642`; original0532's
+inherited region-map environment remains UNKNOWN/refused.
+
+The fresh authenticated original startup passes with 64 imports, the same
+66-row manifest and the exact preserved 1616 snapshot fingerprint. Its actual
+`EXE_PATH` matches the recovered registry's installer-extracted executable;
+`snap.loading` is true, and main hands the fence the pinned 2,636,446-byte module
+with SHA-256 `1ed327e82428fed8930e503f2ad810db5740185089739ea0c3392cdcfe0ab3e9`.
+The fence still ends execution before the executable read or guest allocation.
+The original-supervised child has actual close, both EOFs and independently
+checked kill(0) ESRCH and `/proc/PID` absence.
+
+An initial fresh scope reached that fence and closed successfully, then failed
+a harness assertion using a guessed executable path. Its failure and receipt
+remain retained. The corrected harness derives the path from the authenticated
+original registry and uses a separate fresh child and channels. Twenty-three
+focused tests, including four fresh native handoff helpers, pass again. The
+locked full build passes. Unchanged computed-import checks are not rerun.
+
+The earlier storage-refused scopes remain incomplete. This separately
+authorized 25 MB scope admits the original 12,246,194-byte transfer allocation
+through the unchanged task storage guard. No source tree or media is staged.
+Every part of rejected054201 finalization, original modules/saves, peer WIP and
+qualified/OPEN/UNKNOWN scopes remains untouched. Perf-suite T-797f7d86 links
+only to original0532 recovery; CPU and gameplay remain null. No guest, game
+slot or box is allocated; box id/state/expiry/stop receipt remain null.
+
+## Preserved handoff publication and bounded onward scope (1706)
+
+Evidence: `scratch/runs/quake2-original-onward-20261205T1706/`.
+This task adopts the released EXE_PATH, exact `snap.loading === true`, and
+actual `wasmBytes` handoff implementation without changing its semantics.
+All three inherited 1642 file pins matched before adoption. Twenty-three
+focused tests, including four fresh native helpers, pass; the locked full
+build passes. The authentic 1642 observation remains historical: 64 imports,
+66 manifest rows and the original fingerprint. The fresh authentic child
+authenticated its private transfer and reached READY, then its finite
+15-second deadline terminated it before a consumer result. Its stdout/stderr
+both reached EOF and its PID independently passed ESRCH and /proc absence.
+That scope remains failed and closed; no success or stale-channel reuse is
+inferred from the historical result.
+
+A separate fresh onward launcher reconstructed 249 original sources and two
+published loaders in memory from the original recipe, authenticated the
+retained package, module, snapshot and 67 selected input pins, and prepared
+the maintained handoff checks at the original executable-loading boundary.
+The recipe's original `src/api_table.json` was separately read from Git for
+the later runtime dependency. No source tree or media was copied. This
+experimental onward adapter was not reached by a game and is unqualified.
+The sole native-supervised launch had a 600-second runtime deadline and
+610-second cleanup deadline, with an independent 620-second child watchdog
+installed at spawn. Its nonblocking weighted slot command for slots 1 and 2
+exited 1 before the Node guest started. There was no guest boot, snapshot
+restore, control command, capture, personal scene review or visible onward
+consequence. No second launch follows this closed attempt. The actual native
+target closed with both EOFs, ESRCH and /proc absence; supervision reported
+no tracked leaks. Any task-owned lock descriptor closed with that target.
+
+Perf-suite **T-797f7d86** links to original0532's recovery recipe:
+`scratch/runs/quake2-progress-20261205T0532/{result.json,runtime-sources-before.json,runtime-dirty.patch}`,
+Git base `ab55c712f16488bd5c85878008ab862be8680e86`, the four retained library
+patches, and the explicit recipe DATA at
+`scratch/runs/quake2-explicit-launch-context-20261205T1606/validation.json`.
+This is recovery linkage only. CPU remains **unmeasured** and the gameplay
+objective remains unmet. Original0532's inherited region map stays UNKNOWN;
+qualified/OPEN/UNKNOWN scopes, original modules/saves, peer WIP and every part
+of rejected054201 finalization remain untouched. No boxes were created:
+box id/state/expiry/stop receipt are null. Final own-path recovery, publication
+and closure details are retained in this scope; `result.json` is written last.

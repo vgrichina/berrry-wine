@@ -47,6 +47,189 @@ function privateLoader(sources, pins, overrides = {}) {
   check(); return {load, check};
 }
 
+// Read only bounded metadata and hash the retained artifacts in chunks. Never
+// instantiate the module or restore/decompress guest memory at this fence.
+function retainedArtifact(pin, kind) {
+  if (!pin || typeof pin.file !== 'string' || !pin.file.startsWith('/') || path.normalize(pin.file) !== pin.file ||
+      !Number.isSafeInteger(pin.bytes) || pin.bytes <= 0 || !/^[a-f0-9]{64}$/.test(pin.sha256 || '')) throw Error('ARTIFACT_PIN_REQUIRED');
+  const fd = fs.openSync(pin.file, 'r');
+  try {
+    if (!fs.fstatSync(fd).isFile() || fs.fstatSync(fd).size !== pin.bytes) throw Error('ARTIFACT_SIZE');
+    const chunk = Buffer.alloc(65536), hash = crypto.createHash('sha256'); let n;
+    while ((n = fs.readSync(fd, chunk, 0, chunk.length, null))) hash.update(chunk.subarray(0, n));
+    if (hash.digest('hex') !== pin.sha256) throw Error('ARTIFACT_DRIFT');
+    const read = (at, length) => {
+      if (!Number.isSafeInteger(length) || length < 0 || length > 65536 || at + length > pin.bytes) throw Error('ARTIFACT_METADATA_LIMIT');
+      const b = Buffer.alloc(length); if (fs.readSync(fd, b, 0, length, at) !== length) throw Error('ARTIFACT_TRUNCATED'); return b;
+    };
+    if (kind === 'module') {
+      if (read(0, 8).toString('hex') !== '0061736d01000000') throw Error('MODULE_HEADER');
+      let p = 8, layout;
+      const leb = end => {let value = 0, scale = 1; for (let i = 0; i < 5; i++) {
+        if (p >= end) throw Error('MODULE_SECTION'); const b = read(p++, 1)[0]; value += (b & 127) * scale;
+        if (!(b & 128)) return value; scale *= 128;
+      } throw Error('MODULE_SECTION');};
+      while (p < pin.bytes) {
+        const id = read(p++, 1)[0], size = leb(pin.bytes), end = p + size;
+        if (end > pin.bytes) throw Error('MODULE_SECTION');
+        if (id === 0) {
+          const len = leb(end); if (p + len > end) throw Error('MODULE_SECTION');
+          const name = len <= 128 ? read(p, len).toString() : ''; p += len;
+          if (name === 'wine-region-layout') {if (layout) throw Error('DUPLICATE_REGION_METADATA'); layout = read(p, end - p).toString();}
+        }
+        p = end;
+      }
+      if (!/^[a-f0-9]{16}$/.test(layout || '')) throw Error('MODULE_REGION_METADATA');
+      return {layout};
+    }
+    const h = read(0, 68);
+    if (h.toString('latin1', 0, 4) !== 'WSNP' || h.readUInt32LE(4) !== 1 || h.toString('latin1', 8, 12) !== 'META' ||
+        h.readUInt32LE(12) !== 0 || h[16] !== 0 || h.readUInt32LE(24) !== 0 || h.readUInt32LE(32) !== 0 ||
+        h.readUInt32LE(20) !== h.readUInt32LE(28)) throw Error('SNAPSHOT_META_FRAMING');
+    const bytes = read(68, h.readUInt32LE(20));
+    if (sha(bytes) !== h.subarray(36, 68).toString('hex')) throw Error('SNAPSHOT_META_DIGEST');
+    const trailer = read(pin.bytes - 36, 36);
+    if (trailer.toString('latin1', 0, 4) !== 'WEND') throw Error('SNAPSHOT_TRAILER');
+    return JSON.parse(bytes);
+  } finally {fs.closeSync(fd);}
+}
+
+function launchPolicy({launchContext: c, launchContextPin, manifest, manifestPin, pins, sources, helpers, helperPins, nodeVersion, node}) {
+  if (!c || sha(Buffer.from(JSON.stringify(c))) !== launchContextPin) throw Error('LAUNCH_CONTEXT_AUTHENTICATION');
+  if (c.kind !== 'new-caller-supplied-quake2-v1' || !/^new:[A-Za-z0-9._-]{1,100}$/.test(c.id || '') || c.app !== 'quake2_demo' ||
+      c.originalManifestPin !== manifestPin || manifest.sites?.regionOverride?.state !== 'unknown' ||
+      sha(Buffer.from(JSON.stringify(manifest))) !== manifestPin || !Object.hasOwn(c, 'regionOverride') ||
+      c.regionOverride !== null && (typeof c.regionOverride !== 'string' || !c.regionOverride.startsWith('/quake2-original/'))) throw Error('LAUNCH_CONTEXT_IDENTITY');
+  const graph = sha(Buffer.from(JSON.stringify([...pins].sort(([a], [b]) => a.localeCompare(b)))));
+  if (c.sourceGraphSha256 !== graph) throw Error('LAUNCH_GRAPH_MISMATCH');
+  const module = retainedArtifact(c.module, 'module'), snapshot = retainedArtifact(c.snapshot, 'snapshot');
+  if (snapshot.moduleSha !== c.module.sha256 || snapshot.meta?.app !== c.app || snapshot.node !== c.nodeVersion || c.nodeVersion !== (nodeVersion || node?.version) ||
+      !Array.isArray(c.argv) || c.argv.some(a => typeof a !== 'string') ||
+      JSON.stringify(c.argv) !== JSON.stringify(['--app=quake2_demo', '--args=+set vid_ref soft +map demo1', '--batch-size=100000',
+        '--screen=800x600', '--tick-ms-per-batch=20', '--no-build', '--wasm=' + c.module.file, '--snapshot-load=' + c.snapshot.file]))
+    throw Error('LAUNCH_SNAPSHOT_CONTEXT_MISMATCH');
+  const policy = JSON.parse(JSON.stringify(manifest));
+  policy.route = c.id; policy.evidence = 'NEW explicit caller context ' + launchContextPin + '; original0532 environment UNKNOWN';
+  policy.sites.regionOverride = c.regionOverride === null
+    ? {state: 'inactive', reason: 'NEW caller explicitly selects no override', bindings: []}
+    : {state: 'selected', reason: 'NEW caller explicitly selects retained override', bindings: [{request: c.regionOverride, target: c.regionOverride}]};
+  const computed = privateLoader(helpers, helperPins).load('tools/quake2-computed-imports.cjs');
+  const resolution = computed.createResolution({sources, pins, manifest: policy,
+    manifestPin: sha(Buffer.from(JSON.stringify(policy))), environment: c.regionOverride === null ? {} : {WINE_REGION_MAP: c.regionOverride}});
+  const map = resolution.load(computed.PARENTS.regionOverride);
+  // The compiler fingerprint includes spans absent from the JS mirror's
+  // declaration list. Compare its authenticated stamp, as the original host does.
+  if (map.LAYOUT_HASH !== module.layout) throw Error('MODULE_REGION_CONTEXT_MISMATCH');
+  // The unchanged original selector evaluates the supplied environment. Other
+  // seven sites keep precisely the original selected import policy.
+  return {policy, module, snapshot, environment: c.regionOverride === null ? {} : {WINE_REGION_MAP: c.regionOverride}};
+}
+
+function startupHandoff(data, context) {
+  const manifest = JSON.parse(JSON.stringify({app: data.APP_ID, exe: data.APP_ENTRY.exe, dlls: data.APP_ENTRY.dlls,
+    files: data.APP_ENTRY.files, requiredFiles: data.APP_ENTRY.requiredFiles}));
+  const exePath = typeof manifest.exe === 'string'
+    ? (path.isAbsolute(manifest.exe) ? manifest.exe : path.join('/quake2-original', manifest.exe)) : null;
+  if (sha(Buffer.from(JSON.stringify(manifest))) !== context.appManifestSha256 || data.WASM_PATH !== context.module.file ||
+      !exePath || data.EXE_PATH !== exePath || data.snap.active !== true || data.snap.loading !== true)
+    throw Error('ORIGINAL_ENTRY_CONTEXT_MISMATCH');
+  if (!Buffer.isBuffer(data.wasmBytes) || data.wasmBytes.length !== context.module.bytes || sha(data.wasmBytes) !== context.module.sha256)
+    throw Error('ORIGINAL_MODULE_HANDOFF_MISMATCH');
+  return {exePath, snapshotLoading: data.snap.loading,
+    module: {file: data.WASM_PATH, bytes: data.wasmBytes.length, sha256: sha(data.wasmBytes)}, manifestFiles: manifest.files.length};
+}
+
+async function originalEntry({sources, pins, computed, packageConsumer, authenticated, launch, context}) {
+  const cache = new Map(), imported = [], root = '/quake2-original';
+  let fatal, finish, reject;
+  const completed = new Promise((a, b) => {finish = a; reject = b;});
+  const fail = message => {fatal ||= Error(message); throw fatal;};
+  const check = () => {if (fatal) throw fatal; privateLoader(sources, pins).check(); packageConsumer.check();};
+  const canonical = file => {
+    if (typeof file !== 'string') return fail('ORIGINAL_READ_IDENTITY');
+    const rel = file.startsWith(root + '/') ? file.slice(root.length + 1) : file;
+    if (path.normalize(rel) !== rel || rel.startsWith('/') || rel.startsWith('../')) return fail('ORIGINAL_READ_IDENTITY ' + file);
+    return rel;
+  };
+  const safeFs = {
+    readFileSync(file, encoding) {
+      check(); let b;
+      if (file === context.module.file) {retainedArtifact(context.module, 'module'); b = fs.readFileSync(file); if (sha(b) !== context.module.sha256) fail('MODULE_READ_DRIFT');}
+      else {const rel = canonical(file); b = sources.get(rel); if (!b) return fail('NO_RETAINED_READ ' + rel);}
+      return encoding ? b.toString(typeof encoding === 'string' ? encoding : encoding.encoding) : Buffer.from(b);
+    },
+    existsSync(file) {check(); return file === context.module.file || sources.has(canonical(file));},
+    realpathSync(file) {check(); if (file === context.module.file) return file; const rel = canonical(file); if (!sources.has(rel)) return fail('NO_RETAINED_REALPATH'); return root + '/' + rel;},
+  };
+  const environment = {...launch.environment};
+  const proc = {argv: [process.execPath, root + '/test/run.js', ...context.argv], env: environment,
+    version: process.version, versions: process.versions, platform: process.platform, arch: process.arch, pid: process.pid,
+    cwd: () => root, stdout: process.stdout, stderr: process.stderr, hrtime: process.hrtime, memoryUsage: process.memoryUsage,
+    on() {}, once() {}, exit(code) {fail('ORIGINAL_EARLY_EXIT ' + code);}};
+  Object.defineProperty(proc, 'exitCode', {get: () => 0, set() {reject(fatal || Error('ORIGINAL_ENTRY_ERROR'));}});
+  const fence = data => {
+    try {
+      check();
+      const handoff = startupHandoff(data, context);
+      if (data.RegionMap.LAYOUT_HASH !== launch.module.layout) fail('ORIGINAL_ENTRY_CONTEXT_MISMATCH');
+      const fingerprint = load('lib/snapshot/session.js').runFingerprint(data.args);
+      if (JSON.stringify(fingerprint) !== JSON.stringify(launch.snapshot.fingerprint)) fail('ORIGINAL_SNAPSHOT_FINGERPRINT_MISMATCH');
+      finish({fence: 'before original exeBytes read; no PE, VFS, instance or restore', originalEntry: 'test/run.js',
+        contextId: context.id, historicalEnvironment: 'UNKNOWN', layout: data.RegionMap.LAYOUT_HASH,
+        manifestSha256: context.appManifestSha256, ...handoff, fingerprint, imported});
+    } catch (e) {reject(e); throw e;}
+  };
+  const resolution = computed.createResolution({sources, pins, manifest: launch.policy,
+    manifestPin: sha(Buffer.from(JSON.stringify(launch.policy))), environment: launch.environment});
+  // No guest construction or compiler entry is reachable across this fence.
+  const wasm = {Module() {fail('NO_GAME_MODULE');}, Instance() {fail('NO_GAME_INSTANCE');},
+    Memory() {fail('NO_GAME_MEMORY');}, compile() {fail('NO_GAME_COMPILE');}, instantiate() {fail('NO_GAME_INSTANTIATE');}};
+  const ctx = vm.createContext({Buffer, console, process: proc, setTimeout, clearTimeout, setInterval, clearInterval,
+    setImmediate, clearImmediate, TextEncoder, TextDecoder, URL, URLSearchParams, performance, WebAssembly: wasm, __fence: fence});
+  ctx.global = ctx; ctx.self = ctx;
+  function load(file) {
+    check(); if (!pins.has(file)) return fail('MISSING_ORIGINAL_IMPORT ' + file);
+    if (cache.has(file)) return cache.get(file).exports;
+    if (file === computed.PARENTS.regionOverride) return resolution.load(file);
+    const mod = {exports: {}}; cache.set(file, mod); imported.push(file);
+    const req = request => {
+      check();
+      if (request === 'fs' || request === 'node:fs') return safeFs;
+      if (request === 'pngjs') return packageConsumer.load(authenticated.main);
+      if (Module.isBuiltin(request)) {
+        if (['child_process', 'worker_threads', 'cluster'].includes(request.replace(/^node:/, '')))
+          return new Proxy({}, {get() {return () => fail('NO_GAME_CHILD');}});
+        if (request.replace(/^node:/, '') === 'module') return fail('NO_LIVE_MODULE_LOADER');
+        return require(request);
+      }
+      if (!request.startsWith('.')) return fail('NO_LIVE_PACKAGE ' + request);
+      const base = path.normalize(path.join(path.dirname(file), request));
+      const choices = [base, base + '.js', base + '.cjs', base + '.json', base + '/index.js'].filter(f => pins.has(f));
+      if (choices.length !== 1) return fail('MISSING_ORIGINAL_IMPORT ' + request);
+      return load(choices[0]);
+    };
+    try {
+      let text = sources.get(file).toString().replace(/^#![^\n]*/, '');
+      if (file.endsWith('.json')) mod.exports = JSON.parse(text);
+      else {
+        if (file === 'test/run.js') {
+          const boundaries = computed.nodes(text, n => n.type === 'VariableDeclaration' && n.declarations.some(d => d.id.name === 'exeBytes'));
+          if (boundaries.length !== 1) fail('ORIGINAL_ENTRY_FENCE_SHAPE');
+          const at = boundaries[0].start;
+          text = text.slice(0, at) + 'return __fence({APP_ID,APP_ENTRY,EXE_PATH,WASM_PATH,wasmBytes,args,snap,RegionMap});\n' + text.slice(at);
+        }
+        text = computed.bindComputedImports(file, text);
+        const fn = vm.runInContext('(function(exports,require,module,__filename,__dirname,__computed,__browserImport){\n' + text + '\n})', ctx, {filename: file});
+        fn(mod.exports, req, mod, root + '/' + file, root + '/' + path.dirname(file), resolution.siteRequire,
+          () => fail('NO_BROWSER_IMPORT'));
+      }
+      check(); return mod.exports;
+    } catch (e) {cache.delete(file); fatal ||= e; throw e;}
+  }
+  load('test/run.js');
+  return completed.then(value => {resolution.check(); check(); return value;});
+}
+
 // Serialized into the fresh child. Helpers themselves are authenticated bytes,
 // evaluated by the private loader, never require()d from the checkout/cache.
 async function consume(b) {
@@ -65,6 +248,7 @@ async function consume(b) {
   const helper = privateLoader(helpers, helperPins);
   const computed = helper.load('tools/quake2-computed-imports.cjs');
   privateLoader(sources, pins).check();
+  const launch = b.operation === 'entry' ? launchPolicy({...b, sources, pins, helpers, helperPins}) : null;
   const resolution = computed.createResolution({sources, pins, manifest: b.manifest, manifestPin: b.manifestPin});
   const pkg = helper.load('tools/quake2-authenticated-package.cjs');
   const lock = sources.get('package-lock.json');
@@ -77,7 +261,7 @@ async function consume(b) {
     sources: new Map([['lib/raster-canvas.js', raster]]),
     pins: new Map([['lib/raster-canvas.js', pins.get('lib/raster-canvas.js')]])});
   // READY is after independent authentication, before the original consumer.
-  console.log(JSON.stringify({ready: true, pid: process.pid, privateMap: sources instanceof Map,
+  console.log(JSON.stringify({ready: true, pid: process.pid, privateMap: sources instanceof Map, launchContextPin: b.launchContextPin || null,
     sources: sources.size, manifestPin: b.manifestPin, packageIdentity: b.packageIdentity}));
   await new Promise((resolve, reject) => {
     let text = '';
@@ -87,7 +271,9 @@ async function consume(b) {
     process.stdin.once('end', () => text === 'consume\n' ? resolve() : reject(Error('CONSUMPTION_NOT_AUTHORIZED')));
   });
   let value;
-  if (b.operation === 'region') {
+  if (b.operation === 'entry') {
+    value = await originalEntry({sources, pins, computed, packageConsumer, authenticated, launch, context: b.launchContext});
+  } else if (b.operation === 'region') {
     value = await resolution.exercise(() => resolution.load(computed.PARENTS.regionOverride));
   } else if (b.operation === 'media') {
     const file = computed.PARENTS.mediaName, text = resolution.bytes(file).toString();
@@ -117,7 +303,7 @@ async function consume(b) {
 function childProgram() {
   return `const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),path=require('node:path').posix,Module=require('node:module');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),LIMIT=${LIMIT};
-const privateLoader=${privateLoader.toString()}; const consume=${consume.toString()};
+const privateLoader=${privateLoader.toString()}; const retainedArtifact=${retainedArtifact.toString()}; const launchPolicy=${launchPolicy.toString()}; const startupHandoff=${startupHandoff.toString()}; const originalEntry=${originalEntry.toString()}; const consume=${consume.toString()};
 const chunks=[];let size=0;const input=fs.createReadStream(null,{fd:3});
 input.on('data',b=>{size+=b.length;if(size>LIMIT){input.destroy(Error('TRANSFER_LIMIT'))}else chunks.push(b)});
 const fail=e=>{console.error(e.stack);process.exitCode=1;process.stdin.destroy()};input.once('error',fail);
@@ -164,6 +350,7 @@ function createTransfer(input) {
   function check() {
     guard(0);
     privateLoader(o.sources, o.pins).check(); privateLoader(o.helpers, o.helperPins).check();
+    if (o.launchContext) launchPolicy(o);
     if (o.sources.size > 256 || o.helpers.size !== 2) throw Error('TRANSFER_SOURCE_LIMIT');
     const expectedHelpers = ['tools/quake2-authenticated-package.cjs', 'tools/quake2-computed-imports.cjs'];
     if (expectedHelpers.some(f => !o.helpers.has(f))) throw Error('TRANSFER_HELPER_IDENTITY');
@@ -175,21 +362,23 @@ function createTransfer(input) {
   return {async run({runDirectory, operation, totalMs = 3000, signal, setup, onReady} = {}) {
     if (used) throw Error('TRANSFER_SCOPE_CLOSED'); used = true;
     if (!Number.isInteger(totalMs) || totalMs < 100 || totalMs > 30000) throw Error('FINITE_DEADLINE_REQUIRED');
-    if (!['raster', 'media', 'region'].includes(operation)) throw Error('FINITE_OPERATION_REQUIRED');
+    if (!['raster', 'media', 'region', 'entry'].includes(operation)) throw Error('FINITE_OPERATION_REQUIRED');
     if (signal?.aborted) throw Error('CANCELLED_BEFORE_SETUP');
     check();
+    if (operation === 'entry' && !o.launchContext) throw Error('EXPLICIT_LAUNCH_CONTEXT_REQUIRED');
+    if (operation !== 'entry' && o.launchContext) throw Error('LAUNCH_CONTEXT_OPERATION_MISMATCH');
     // Hash the pinned engine without retaining its bytes or trusting PATH.
     guard(65536);
     const fd = fs.openSync(o.node.file, 'r'), chunk = Buffer.alloc(65536), hash = crypto.createHash('sha256');
     try {let n; while ((n = fs.readSync(fd, chunk, 0, chunk.length, null))) hash.update(chunk.subarray(0, n));} finally {fs.closeSync(fd);}
     if (hash.digest('hex') !== o.node.sha256) throw Error('NODE_IDENTITY');
     const rawBytes = [...o.sources.values(), ...o.helpers.values(), o.archive].reduce((n, b) => n + b.length, 0);
-    if (rawBytes > 8000000) throw Error('TRANSFER_LIMIT');
-    guard(rawBytes * 3 + 262144);
+    if (rawBytes > 11000000) throw Error('TRANSFER_LIMIT');
+    guard(Math.ceil(rawBytes * 4 / 3) + 524288);
     const encode = map => [...map].map(([f, b]) => [f, b.toString('base64')]);
     const payload = Buffer.from(JSON.stringify({sources: encode(o.sources), pins: [...o.pins], helpers: encode(o.helpers), helperPins: [...o.helperPins],
       manifest: o.manifest, manifestPin: o.manifestPin, archive: o.archive.toString('base64'), packageIdentity: o.packageIdentity,
-      nodeVersion: o.node.version, operation}));
+      nodeVersion: o.node.version, operation, launchContext: o.launchContext, launchContextPin: o.launchContextPin}));
     if (payload.length > LIMIT) throw Error('TRANSFER_LIMIT');
     const digest = sha(payload);
     let child, observer, setupError, ready = false, consumed = false, receipt, supervisionError;
@@ -209,7 +398,7 @@ function createTransfer(input) {
           try {
             const event = JSON.parse(line);
             if (event.ready) {
-              if (ready || event.pid !== child.pid || !event.privateMap || event.manifestPin !== o.manifestPin) throw Error('CHILD_READY_IDENTITY');
+              if (ready || event.pid !== child.pid || !event.privateMap || event.manifestPin !== o.manifestPin || event.launchContextPin !== (o.launchContextPin || null)) throw Error('CHILD_READY_IDENTITY');
               ready = true; onReady?.(event);
               if (signal?.aborted || setupError) throw Error('CANCELLED_BEFORE_CONSUMER');
               check(); child.stdin.end('consume\n');
@@ -250,4 +439,4 @@ function createTransfer(input) {
   }};
 }
 
-module.exports = {createTransfer, privateLoader, sha};
+module.exports = {createTransfer, privateLoader, retainedArtifact, launchPolicy, startupHandoff, sha};
