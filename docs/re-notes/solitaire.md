@@ -1,5 +1,42 @@
 # Solitaire (NT debug build in Entertainment Pack)
 
+## Original S1131 onward legal move, 2026-12-05 18:19 UTC
+
+Run `scratch/runs/solitaire-onward-legal-gameplay-20261205T181823/`
+used the recovered persistent controller and complete lexical bootstrap through
+`tools/solitaire-runtime-startup.cjs`. All original 212 source and 16 input
+pins matched before and after the single fresh game. Both a harmless no-game
+nonce exchange and the actual driver's bidirectional exchange passed before
+guest allocation. Identical original args/module restored S1131 without steps.
+I personally inspected the restored board, repeated the known 3♦ foundation
+move, and inspected the resulting score115 board at batch1150.
+
+I then selected a new legal move: **3♣ from tableau column two onto 4♦ in
+column seven**, descending with alternating colors. Ordinary down(151,230),
+move/up(561,229), with 5/5/10 batches between edges, received sequential ACKs.
+I personally inspected `after-new-legal-move.png` at batch1170: 3♣ now lies
+on 4♦ and **4♥ is fully uncovered in column two**. Score remains **115**.
+Run-local checks confirm changed source/target piles and unchanged foundation
+and score pixels. This is further observed legal gameplay, not a new score gain.
+
+CLI quit was acknowledged. Controller EOF then signalled the supervisor;
+the actual guest terminated with SIGTERM and launcher/driver exited143, with
+both streams at EOF. This is controlled closure, not guest-native ExitProcess.
+All recorded PIDs are absent, the native receipt reports no tracked leaks,
+and owned slot3 was available afterward. One-slot admission was bounded180s;
+internal/runtime/cleanup guards were580/590/600s, overall780s. The actual game
+scope lasted about45s. Eight startup tests, run-local ACK/pixel/pin/closure
+checks and the locked build passed. Minimum sampled free disk was5,828,526,080 bytes,
+above1,560,000,000. No compatibility defect was demonstrated or code changed.
+
+The supplemental perf entry
+`scratch/perf-suite/sol/onward-legal-gameplay-20261205T181823.json`
+preserves all original0025 recipe fields; its separate onward result retains
+CPU_NULL and no performance qualification. Original recipes, pins and all
+historical rejected/UNKNOWN scopes remain untouched. No snapshot, WARP,
+source/media copy, benchmark box or worker was created. Box id/state/expiry/
+stop receipt are all null. Recovery, closure and validation are in the run.
+
 ## Original S1131 observed foundation move, 2026-12-05 17:57 UTC
 
 `scratch/runs/solitaire-persistent-control-gameplay-20261205T175533/` fixes
