@@ -480,6 +480,7 @@ function render(d, command) {
   return out.join('\n').trimEnd() + '\n';
 }
 function main(args = process.argv.slice(2)) {
+  if (args[0] === 'completed') return require('./corpus-completed.cjs').main(args.slice(1));
   const capture = args[0] === 'inventory'; if (capture) args = args.slice(1);
   const options = { counts: [] }, allowed = ['suite', 'analysis', 'plan', 'map', 'binding', 'manifest', 'verification', 'out'];
   for (const arg of args) {
@@ -500,5 +501,5 @@ function main(args = process.argv.slice(2)) {
   console.log(JSON.stringify({ status: 'partial-corpus', suiteEntries: d.suite.length, cpuGames: new Set(d.reports.map(r => r.app)).size,
     frequencyGames: d.frequencies.length, sharedCandidates: d.candidates.length, reportSha256: sha(report) }));
 }
+module.exports = { archivedChunks, sampleLines, fileHash, direction, captureInventory, normalize, suiteEntries, rankShared, load, render, main, interior, sha };
 if (require.main === module) { try { main(); } catch (e) { console.error(e.message); process.exitCode = 1; } }
-module.exports = { captureInventory, normalize, suiteEntries, rankShared, load, render, main, interior, sha };
