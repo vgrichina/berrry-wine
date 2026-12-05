@@ -36,7 +36,8 @@ UNKNOWN and residual work remain in the denominator. The ten TR2 profiles
 are retained as diagnostics and excluded from the following pooled totals.
 
 These are **historical** original-module samples, not current-main CPU.
-The original SM engine is C163.0a1 and its indirect global layout differs
+The original V8 engine is 16.1.67, versus today's 15.7.57. The original SM
+engine is C163.0a1 and its indirect global layout differs
 from today's C158.0 capture. Its corresponding spill/call/reload offsets
 are `0x5c`, `0x72`, `0x7d`; today's offsets were never applied to old samples.
 
