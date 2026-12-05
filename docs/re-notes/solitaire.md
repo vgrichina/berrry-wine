@@ -182,3 +182,35 @@ five-batch continuation match the original PNG bytes exactly.
 unchanged. New S495 normal restore and five-batch continuation match their
 original PNGs exactly. Game menu has no save entry; menu-dismiss repaint
 differences between checkpoint and continuation are explicitly retained.
+
+## Original-board attempt, 2026-12-05T1710
+
+Run `scratch/runs/solitaire-original-board-input-20261205T1710/` read
+the 1610 preparation as data, recovered small helpers into a fresh scope,
+verified 212 current dependency candidates and the original module/media/save
+pins, and launched one native-supervised frozen runner. The prepared argv
+used a 580-second internal limit, external expiry at 590 seconds and cleanup
+at 600 seconds, with one global weighted slot and the actual 6 GB disk floor.
+
+The runner exited 1 after about five seconds with `Process desktop: ETIMEDOUT`
+at `lib/process-desktop.js:123`, before restore or any board capture. The
+subsequent attempt to write the first snapshot-load command was refused by
+the local execution transport because stdin was closed; no command ACK or
+restore occurred. This launcher invocation omitted a PTY, so its live stdin
+was unavailable independently of the desktop startup failure. No runtime was
+restarted and no stale endpoint was contacted. There is no newly viewed board,
+legal gesture, visible board consequence, or demonstrated maintained input/drag
+bug. Startup cause remains unknown; peer startup WIP was untouched.
+
+The native receipt reports exit 1 and no tracked leaks. Launcher stdout and
+stderr reached EOF; launcher, supervisor and tracked guest PID identities were
+absent afterward. All three global slot locks were available after exit.
+The launcher did not record which one it acquired, so the exact slot number
+is unknown. No CPU gameplay measurement or performance claim is made.
+
+Original `scratch/perf-suite/sol/visible-progress-20261205T0025/sol/recipe.json`
+is linked to **T-797f7d86-2926-4c12-9343-2d1e89762b43** by this note and
+`closure.json`; it remains historical evidence, not fresh qualification.
+Original modules/saves, every qualified/OPEN/UNKNOWN scope, rejected1146
+finalization and older0117 cleanup were untouched in every part. No new
+snapshot, WARP, media copy, box, build or production code change.
