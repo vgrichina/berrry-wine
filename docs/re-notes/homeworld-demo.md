@@ -117,3 +117,6 @@ temporary directories were checked absent. Box ID/state/expiry: N/A (local CLI).
 `verification.json`, `exit.json`, `final.txt` and `result.json` retain the
 bounded evidence. This establishes ordinary Scout selection and movement;
 it makes no mission-completion, audio, FPS or broad-playability claim.
+
+2026-12-04 checkpoint/recovery and bounded mission-continuation admission:
+[homeworld-mission-progress-20261204.md](homeworld-mission-progress-20261204.md).
