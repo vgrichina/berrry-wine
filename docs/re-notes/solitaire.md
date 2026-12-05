@@ -171,3 +171,8 @@ remain empty; original guest controls only, no production change.
 [S232 continuation to S283](solitaire-progress-20261205T0115.md) draws from
 stock and legally places 10♦ onto J♠, score 15→20. New S283 normal restore
 and five-batch continuation reproduce the original PNG bytes exactly.
+
+[S283 continuation to S384](solitaire-progress-20261205T0123.md) places
+3♣ from waste onto 4♥ after two stock draws, score 20→25. One preceding
+invalid red-on-red attempt changed nothing. New S384 normal restore and
+five-batch continuation match the original PNG bytes exactly.
