@@ -1,5 +1,43 @@
 # Solitaire (NT debug build in Entertainment Pack)
 
+## Original S1131 observed foundation move, 2026-12-05 17:57 UTC
+
+`scratch/runs/solitaire-persistent-control-gameplay-20261205T175533/` fixes
+the predecessor's launch mistake with a persistent controller that owns the
+driver's writable input pipe. A separate harmless nonce handshake completed
+without a game, exited zero and drained both streams. The actual game driver
+then independently acknowledged its socket-backed stdin before guest allocation.
+No commands were written through `/proc` or detached stdin.
+
+One fresh native-supervised run used the unchanged published startup helper,
+all **212 selected source pins and 16 original input pins** (matched before
+and after), and the original tested module. It restored the original S1131
+snapshot without stepping. The restore ACK names batch1131; the parked PNG
+reports batch1130, the runner's before-next-batch convention. I personally
+inspected `restored-board.png`: score105, exposed 3♦ in tableau column four,
+and 2♦ on the diamond foundation. The chosen legal move dragged 3♦ onto 2♦
+using ordinary down(315,300), move/up(397,102), with 5/5/10 batches between
+edges. Every command received its ACK before the next dependent command.
+I personally inspected `after-legal-move.png` at batch1150: 3♦ is on the
+foundation, 4♣ is exposed in column four, and score is **115**.
+
+The run acknowledged CLI quit. Closing the controller input then triggered
+the driver's EOF handler to SIGTERM the supervisor; the guest and launcher
+exited zero with both streams drained. This is not a guest-native ExitProcess
+claim. All recorded PIDs were independently absent, slot3 was available after
+closure, and the native receipt reports no tracked leaks. Deadlines were
+580 seconds internal, 590 runtime and 600 cleanup; sampled minimum free disk
+was 5,900,181,504 bytes against the current 1,560,000,000-byte floor.
+Eight focused startup tests, the run-local transport/ACK/pixel/closure
+checks, and `flock /tmp/wine-build.lock bash tools/build.sh` passed.
+The original0025 perf recipe records this actual endpoint;
+CPU remains null and no performance qualification is added.
+
+Historical timeout remains **UNPROVEN**. Rejected1146 finalization and
+older0117 cleanup remain untouched in every part, as do original, qualified,
+OPEN and UNKNOWN evidence and peer WIP. No new snapshot, WARP, media copy,
+source-tree copy, benchmark box or worker was created.
+
 ## Original S1131 attempt, 2026-12-05 17:51 UTC
 
 `scratch/runs/solitaire-original-legal-gameplay-20261205T175023/` freshly
