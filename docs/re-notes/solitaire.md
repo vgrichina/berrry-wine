@@ -214,3 +214,89 @@ is linked to **T-797f7d86-2926-4c12-9343-2d1e89762b43** by this note and
 Original modules/saves, every qualified/OPEN/UNKNOWN scope, rejected1146
 finalization and older0117 cleanup were untouched in every part. No new
 snapshot, WARP, media copy, box, build or production code change.
+
+## Lightweight desktop Worker source transfer, 2026-12-05T1726
+
+`tools/solitaire-runtime-startup.cjs` transfers caller-admitted, SHA-256-verified
+source bytes into native Workers, following the published BG2 startup approach.
+Install it **after** original input/source admission and **before** importing
+modules that capture `Worker`. Its `install(records)` API takes absolute `file`,
+`base64` and `sha256` rows, preserves the original `workerData` and shared backing,
+and removes inherited `execArgv`/`NODE_OPTIONS` from those Workers. `restore()`
+belongs after Worker closure. Recovery and qualification remain the caller's
+responsibility; this helper does not admit a game or load WASM, media or saves.
+
+Worker imports execute only prepared bytes. Missing entries/dependencies,
+duplicate/corrupt identities and unreviewed Worker options fail explicitly.
+Package resolution may inspect Node metadata, but cannot execute an unprepared
+package. JSON BOM handling, CommonJS cycles and cache identity are retained.
+Parent imports keep ordinary Node resolution while mapped extensions compile
+verified bytes. There is no live-source fallback inside Workers.
+
+Install in a fresh process: an already cached admitted module now fails with
+`SOLITAIRE_ALREADY_LOADED` before any global hook changes, since cached modules
+bypass extension hooks and may retain the original Worker constructor. After
+the caller has prepared and verified `records`, the empty-desktop integration is:
+
+```js
+const {install} = require('./tools/solitaire-runtime-startup.cjs');
+const held = install(records);
+let desktop;
+try {
+  const {ProcessDesktop} = require('./lib/process-desktop.js');
+  desktop = new ProcessDesktop({endpoint: null, observeDirectory: null});
+  desktop.snapshot();
+} finally {
+  try { await desktop?.close(); } finally { held.restore(); }
+}
+```
+
+Use this inside an async function. The caller must close every owned Worker
+before restoring hooks. This is a startup helper, not a standalone launcher;
+it deliberately supplies no default admission, argv or game route.
+
+Evidence: `scratch/runs/solitaire-worker-startup-fix-20261205T1726/`.
+Small preparation helpers were recovered into this fresh scope; closed scripts
+were read as data, never executed in their closed directories. All original
+212 current-source prerequisite pins matched (zero drift). A fresh census took
+1745.82 ms. The full inherited original prerequisite then took 2424.11 ms in
+the parent and 1879.96/1791.90 ms in its desktop Workers. Empty desktop startup
+and snapshot **succeeded**, taking 3739.75 ms total. Each synchronous wait has
+its own 3000 ms deadline: that total is not an observed timeout. Consequently
+repeated inherited preparation is a demonstrated cost, but the historical
+1710 ETIMEDOUT cause remains **unproven**.
+
+With the same 212 admitted source rows transferred in memory, a separate fresh
+child completed empty desktop hello/snapshot in 149.37 ms, after one parent
+prerequisite of 1749.96 ms. Only the parent reported prerequisite execution.
+Both child streams closed, exit was zero, its PID was absent by `/proc` and
+ESRCH, and the task-owned desktop directory was removed. These are startup
+wall times on the shared box, **not gameplay CPU or benchmark results**.
+
+`node --test test/test-solitaire-runtime-startup.cjs` exercises real Workers.
+A deliberately controlled 3300 ms inherited preload reproduces the original
+desktop constructor's ETIMEDOUT; the same module succeeds with transferred
+sources and no Worker preload execution. This controlled reproduction does
+not establish what caused the historical failure. Other tests cover actual
+shared workerData, immutable records, positive JSON/cache behavior, real
+Worker missing-import failure, identity/options rejection, mapped parent
+compilation and restoration. Child deadlines and directory/PID checks bound
+cleanup; tracked tests do not read retained runs.
+
+No game, guest allocation, snapshot/WARP creation, media/source-tree copy,
+emulator slot or box was used. Full guest-module startup and restored gameplay
+remain untested. Original modules/saves, peer WIP, qualified/OPEN/UNKNOWN scopes,
+rejected1146 finalization and older0117 cleanup remain untouched in **every
+part**. Historical recipe
+`scratch/perf-suite/sol/visible-progress-20261205T0025/sol/recipe.json`
+remains linked to **T-797f7d86-2926-4c12-9343-2d1e89762b43**, solely as recovery
+evidence. CPU is unmeasured (`null`).
+
+Completion evidence: `scratch/runs/solitaire-startup-completion-20261205T1746/`.
+The released 1726 result and recovery manifest were read as data. Additional
+tests cover nested native Workers, prepared package resolution with deliberately
+different live bytes, rejection of unprepared packages, and late/corrupt install
+without global-hook mutation. The actual desktop controlled-preload test and
+the BG2 startup regressions were rerun alongside these checks. This completion
+does not qualify guest startup, restored gameplay or the historical timeout
+cause, and preserves every earlier rejected/OPEN/UNKNOWN scope.
