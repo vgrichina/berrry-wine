@@ -49,3 +49,15 @@ as the shareware build. At a 25 ms tick every frame is exactly 2 batches
 edges drift and 45 frames in 400 batches drop (17.8 per guest-s), so measure
 at 25 ms.
 Evidence: `scratch/runs/20261010T0625Z-diablo_demo-control-frames`.
+
+## Source provenance check, 2026-12-05
+
+[Bounded read-only source verification](diablo-prerelease-source-provenance-20261205.md)
+confirmed the recorded `diablopr.zip` SHA-1 and new SHA-256, exact installed
+`DIABLO.EXE` equality, and exact named MPQ decoding of `STORM.DLL`.
+Complete provenance remains unresolved: ZIP-method-6 `DIABLO.TXT` was not
+decoded, and named MPQ decoding of `DIABDEMO.EXE` differs only in the final
+4,096-byte sector (installed tail equals archived ciphertext; decoded tail
+is zero). Original extraction semantics for that tail were not established.
+All four installed files and source records were preserved. No guest or
+emulator was run; this adds no current startup or gameplay claim.
