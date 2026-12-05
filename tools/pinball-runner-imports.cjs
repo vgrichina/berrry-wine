@@ -579,3 +579,140 @@ function prepareNegativeLookups(root, disk = require('node:fs')) {
   };
 }
 module.exports.prepareNegativeLookups = prepareNegativeLookups;
+
+// Prepare the original runtime search independently of startup resolveDllGraph.
+// This executes only resolver/source inspection code, before guest allocation.
+// Every host operation it observes becomes a finite, revalidated input; later
+// calls cannot extend the prepared set. expectedFiles is the caller's already
+// authenticated media/system/DLL identity map, never a basename allowlist.
+function prepareRuntimeCompanions({root, runnerBytes, vfs, exePath, guestPath,
+  load, expectedFiles, searchDirectories = [], disk = require('node:fs')}) {
+  if (!path.isAbsolute(root) || path.normalize(root) !== root || root === '/' ||
+      !path.isAbsolute(exePath) || !Buffer.isBuffer(runnerBytes) ||
+      sha(runnerBytes) !== originalConsumerSha256 || !(expectedFiles instanceof Map))
+    throw Error('RUNTIME_COMPANION_INPUT');
+  const expected = new Map(expectedFiles), probes = new Map(), directories = new Map();
+  const observations = [], resolutions = [], names = new Set(), pending = [];
+  let recording = true, directoryFault = null;
+  const absolute = file => {
+    if (typeof file !== 'string' || !path.isAbsolute(file) || path.normalize(file) !== file ||
+        !file.startsWith(root+'/')) throw Error('RUNTIME_COMPANION_PATH');
+    return file;
+  };
+  function identity(file) {
+    const st = disk.statSync(file);
+    if (!st.isFile()) throw Error('RUNTIME_COMPANION_NOT_FILE '+file);
+    return {dev:String(st.dev), ino:String(st.ino), size:st.size,
+      realpath:disk.realpathSync(file)};
+  }
+  function observe(file) {
+    absolute(file);
+    try { disk.lstatSync(file); }
+    catch (e) { if (e.code === 'ENOENT') return {absent:true}; throw e; }
+    if (!expected.has(file)) throw Error('UNPINNED_RUNTIME_COMPANION '+file);
+    const before = identity(file), bytes = Buffer.from(disk.readFileSync(file));
+    const after = identity(file), hash = sha(bytes);
+    if (JSON.stringify(before) !== JSON.stringify(after) || hash !== expected.get(file) || bytes.length !== before.size)
+      throw Error('RUNTIME_COMPANION_IDENTITY '+file);
+    return {...before, sha256:hash};
+  }
+  function probe(file) {
+    absolute(file);
+    if (!recording && !probes.has(file)) throw Error('UNPREPARED_RUNTIME_COMPANION '+file);
+    const value = observe(file), prior = probes.get(file);
+    if (prior && JSON.stringify(value) !== JSON.stringify(prior)) throw Error('RUNTIME_COMPANION_CHANGED '+file);
+    if (!prior) probes.set(file,Object.freeze(value));
+    observations.push({file,...value}); return value;
+  }
+  function listing(dir) {
+    absolute(dir);
+    if (!recording && !directories.has(dir)) throw Error('UNPREPARED_RUNTIME_DIRECTORY '+dir);
+    let value;
+    try { value = {entries:Object.freeze([...disk.readdirSync(dir)])}; }
+    catch (e) { if (e.code !== 'ENOENT') {directoryFault=e;throw e;} value={absent:true}; }
+    const prior = directories.get(dir);
+    if (!recording && !prior) throw Error('UNPREPARED_RUNTIME_DIRECTORY '+dir);
+    if (prior && JSON.stringify(value) !== JSON.stringify(prior)) throw Error('RUNTIME_DIRECTORY_CHANGED '+dir);
+    if (!prior) directories.set(dir,Object.freeze(value));
+    if (value.absent) {const e=Error('Missing prepared directory');e.code='ENOENT';throw e;}
+    return [...value.entries];
+  }
+  const finiteFs = {
+    existsSync(file) { return !probe(file).absent; },
+    readdirSync: listing,
+    readFileSync(file) {
+      const p=probe(file);if(p.absent)throw Error('ABSENT_RUNTIME_READ '+file);
+      const bytes=Buffer.from(disk.readFileSync(file));
+      if(sha(bytes)!==p.sha256)throw Error('RUNTIME_COMPANION_IDENTITY '+file);
+      return bytes;
+    },
+  };
+  if(!Array.isArray(searchDirectories)||searchDirectories.length>16)throw Error('RUNTIME_DIRECTORY_BOUND');
+  for(const file of expected.keys())probe(file);
+  for(const dir of searchDirectories)try{listing(dir);}catch(e){if(e.code!=='ENOENT')throw e;}
+  const text=runnerBytes.toString();
+  function select(start,end) {
+    const at=text.indexOf(start), to=text.indexOf(end,at);
+    if(at<0||to<0||text.indexOf(start,at+1)>=0)throw Error('RUNTIME_RESOLVER_EDGE');
+    return text.slice(at,to+end.length);
+  }
+  const hostSource=select('const findHostFileCi =','\n};');
+  const runtimeSource=select('const findRuntimeDllBytes =','\n  };');
+  const findHostFileCi=vm.runInNewContext(hostSource+';findHostFileCi',{fs:finiteFs,path});
+  const boot=load('lib/process-boot.js'), ne=load('lib/ne-sources.js'), errors=load('lib/ne-load-error.js');
+  const resolve=vm.runInNewContext(runtimeSource+';findRuntimeDllBytes',{
+    require(name) {if(name!=='../lib/installed-dll-closure')throw Error('RUNTIME_RESOLVER_IMPORT');return load('lib/installed-dll-closure.js');},
+    ctx:{vfs},EXE_PROCESS_GUEST_PATH:guestPath,EXE_PATH:exePath,__dirname:root+'/test',
+    findVfsDllBytes:boot.findVfsDllBytes,findHostFileCi,path,Uint8Array,readAssetBytes:finiteFs.readFileSync,
+  });
+  function enqueue(name) {
+    if(!/^[A-Za-z0-9_$.-]{1,64}\.dll$/i.test(name))return;
+    name=name.toLowerCase();if(names.has(name))return;
+    if(names.size>=256)throw Error('RUNTIME_COMPANION_NAME_BOUND');
+    names.add(name);pending.push(name);
+  }
+  function inspect(bytes) {
+    // Complete NUL-terminated ASCII and UTF-16 DLL literals include native FT
+    // companion names that are absent from PE imports (COMCTL32 -> COMMCTRL).
+    for(const encoding of ['latin1','utf16le']) {
+      for(const value of bytes.toString(encoding).split('\0'))
+        if(/^[A-Za-z0-9_$.-]{1,64}\.dll$/i.test(value))enqueue(value);
+    }
+  }
+  for(const [file,entry]of vfs.files)if(/\.(?:dll|exe)$/i.test(file)&&entry.data)inspect(Buffer.from(entry.data));
+  while(pending.length) {
+    const name=pending.shift(), found=resolve(name,name);
+    if(directoryFault)throw directoryFault;
+    resolutions.push({name,found:!!found,sha256:found?sha(found):null});
+    if(!found) {
+      try {ne.prepareNeSources(name,resolve);} catch(e) {
+        if(!(e instanceof errors.NeLoadError && e.guestCode===2))throw e;
+      }
+      if(directoryFault)throw directoryFault;
+      continue;
+    }
+    const bytes=Buffer.from(found);inspect(bytes);
+    if(bytes.length>=64 && bytes.readUInt16LE(0)===0x5a4d) {
+      const offset=bytes.readUInt32LE(0x3c);
+      if(offset+2<=bytes.length && bytes.readUInt16LE(offset)===0x454e) {
+        try { const closure=ne.prepareNeSources(name,(file,full)=>{
+          enqueue(file);const result=resolve(file,full);if(directoryFault)throw directoryFault;
+          if(result)inspect(Buffer.from(result));return result;
+        }); for(const data of closure.sources.values())inspect(Buffer.from(data)); }
+        catch(e) {if(!(e instanceof errors.NeLoadError && e.guestCode===2))throw e;}
+      }
+    }
+  }
+  recording=false;
+  function check() {
+    for(const file of probes.keys())probe(file);
+    for(const dir of directories.keys())try{listing(dir);}catch(e){if(e.code!=='ENOENT')throw e;}
+  }
+  check();
+  return {files:Object.freeze([...probes.keys()]),directories:Object.freeze([...directories.keys()]),
+    probes:new Map(probes),observations,resolutions,hostSource,runtimeSource,
+    has:file=>probes.has(file),hasDirectory:dir=>directories.has(dir),
+    exists:file=>finiteFs.existsSync(file),read:file=>finiteFs.readFileSync(file),
+    readdir:dir=>finiteFs.readdirSync(dir),check};
+}
+module.exports.prepareRuntimeCompanions=prepareRuntimeCompanions;
