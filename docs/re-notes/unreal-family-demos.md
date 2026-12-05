@@ -1,5 +1,35 @@
 # Unreal-family demo installers
 
+## Missing original fixture acquisition attempt (2026-12-05)
+
+Run `scratch/runs/fixture-recovery-next-tierab-20261205T184348/` attempted
+the exact recorded `UnrealSpecialEdition.7z` URL in the source table below,
+using `tools/fetch-fixture.js`'s exported `download` with a 140,000,000-byte
+ceiling and a 120,000 ms total deadline, without retries. The request started
+at 18:45:37.921Z and ended at 18:47:37.922Z with
+`download deadline exceeded`. No complete archive was returned; HTTP status,
+partial transfer size and the connection phase are unknown. No source SHA
+was verified or newly asserted. DNS separately resolved `archive.org` to
+`207.241.224.2`.
+
+The registered `unreal_special_demo` EXE, four seed DLLs and browser inventory
+are absent; its surviving installed directories contain no files. The fetch
+plan correctly returns `unsupported`: this 7z holds setup media and requires
+the authentic installation described below, rather than a direct ZIP copy.
+The source archive's SHA-1 and historical installed EXE SHA-256 remain
+separate identities. No extraction, installer, emulator smoke, screenshot,
+snapshot, WARP or CPU measurement occurred. Fixture recovery and current
+gameplay remain OPEN; this missing local binary is not an emulator regression.
+
+Arcanum and the three supported direct-ZIP fixtures already have their
+registered payloads locally, so this attempt preserved them. No maintained
+fetch-tool defect was demonstrated; all 93 existing focused checks passed.
+One concrete next missing direct-ZIP candidate is `liquid_war`, outside this
+Tier A/B assignment: recorded `https://archive.org/download/lw562w/lw562w.zip`,
+SHA-1 `d9e79831f40b3d10db0d0a43076f0ef24e9629c1`, registered
+`test/binaries/candidates/liquid-war/LW5/lwwin.exe`. It was not downloaded.
+The failed Unreal request establishes no availability result for that source.
+
 Status: verified locally on 2026-09-13. These are proprietary demos and remain
 `localOnly` candidate-corpus fixtures. No host Wine was used.
 
