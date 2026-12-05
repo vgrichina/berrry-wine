@@ -153,3 +153,12 @@ Chrome desktop Worker captures of all four games were visually reviewed in
 `scratch/runs/20261014-cards-after`; the cooperative FreeCell baseline is in
 `scratch/runs/20261014-cards-before`. These built-in apps have no candidate
 manifest IDs. Safari and full-game completion were not tested.
+
+## Fresh visible progress and normal restore (2026-12-05)
+
+[Visible progress evidence](solitaire-visible-progress-20261205T0025.md)
+records a fresh bounded opening: J♠→Q♥ and 2♠→3♦, separate manual flips
+exposing 3♦/9♥, score 0→10, and a batch-181 snapshot whose normal restore
+and five-batch continuation reproduce the saved PNG bytes exactly. Empty
+foundations and CLI quit are explicit limits; the closed December 1 scopes
+were untouched. No production change or performance measurement.
