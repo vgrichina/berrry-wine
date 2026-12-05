@@ -82,3 +82,22 @@ null without the requested complete 8–12 guest seconds, both endpoint globals,
 closed END writer and strict FULL gameplay replay. Historical UNKNOWN signal
 senders, excluded captures, rejected actions and original canonical recipes
 are unchanged.
+
+Published code: `111cf742cb770595f0d8d59438633217e9c2f488`, immediate strict
+pull/push passed. The sole original run reached S6406 (four 50 ms batches),
+selected Hunter 25/25 carrying four food, and received a balanced ordinary
+right-click return order at the Town Center. No food delivery is proven.
+It was deliberately signalled at its acknowledged parked boundary before the
+600-second runtime deadline: native exit 0, both EOFs, END present, no quit
+request sent. The outer execution scope separately returned 143, sender
+UNKNOWN; that is not relabelled as a fully successful controller exit.
+
+Offline comparison proves the quiet normal S6402 checkpoint and WARP SNAP
+match all 512 MiB, both instances' 4,410 saved mutable globals and the extra
+zero run-depth global (4,411 WARP globals), with 19 host parts. However, the
+planned S6602 endpoint is absent. Strict FULL replays of the short complete
+log both reach event 298441 after S6406, then fail the final memory hash:
+replayed `e0d76a5c/e0e3169f`, recorded `5cedbd6c/a56cab8f`. This bounded-range
+original capture remains excluded; no assertion assigns the mismatch to an
+unmeasured host import or to this byte-equivalent discovery algorithm. The
+new specific blocker entry records CPU null. No second game or quiet box ran.
