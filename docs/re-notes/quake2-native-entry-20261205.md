@@ -1,5 +1,45 @@
 # Quake II authenticated native dependency transfer
 
+## Fresh original gameplay attempt after 1938354cc (175716)
+
+Evidence: `scratch/runs/quake2-fixed-original-gameplay-20261205T175716/`.
+The single fresh `launchWithSlots` attempt ended at **SLOT_ADMISSION_TIMEOUT**,
+after its 30-second admission window. Its separate stage pipe records
+`launcher-spawned`, `slot-wait` with weight two, then `slot-refused`. There is
+no `slot-acquired` or `command-closed` event. Exit 75 belongs to admission;
+no game command executed and no startup error is inferred. No retry follows.
+
+The fresh in-memory recovery authenticated 249 original source records and
+the two published loaders from the explicit1606 recipe and original Git plus
+patches. The 67 selected original input pins and original module/snapshot
+pins matched both before and after the attempt. The caller context is
+`new:fixed-original-gameplay-20261205T175716`, with explicit null region
+override. The prepared adapter retains maintained exact EXE_PATH,
+`snap.loading === true` and actual wasmBytes handoff checks. Those checks
+were not reached by this attempt. Original0532 remains UNKNOWN_REFUSED.
+
+A fresh private socket listener was prepared for authenticated transfer and
+persistent controller input, with a two-way handshake required before payload
+release or guest allocation. Admission ended before the command could connect;
+the handshake and transfer are **unverified**, not successful. No guest stdin
+was detached to /dev/null and no /proc-fd command write occurred. There was no
+guest allocation, restore, ACK, capture, personal scene review, ordinary input
+or visible consequence. The full onward adapter remains unqualified. No
+maintained compatibility bug was demonstrated and no code was changed.
+
+The native supervisor had a 600-second runtime deadline, finite cleanup and
+independent observer deadline, and the current 1,560,000,000-byte /home floor.
+Its launcher closed with both EOFs; independent kill(0) ESRCH and /proc checks
+prove all twelve supervisor-recorded PIDs absent. The listener closed and its
+socket was removed; no weighted slots were acquired. Original modules/saves,
+qualified/OPEN/UNKNOWN evidence, peer WIP and every part of rejected054201
+remain untouched. T-797f7d86 records this admission endpoint only, with CPU
+unmeasured and gameplay false. No boxes were created; id/state/expiry/stop
+receipt are null. Documentation-only publication and final evidence are in
+this run's result.json.
+
+## Original native dependency transfer
+
 Evidence: `scratch/runs/quake2-native-map-transfer-20261205T1558/`.
 This is Windows 98 emulator compatibility engineering. The native-entry paths
 named in the task were absent at admission; this task creates them.
