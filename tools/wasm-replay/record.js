@@ -59,6 +59,7 @@
 const fs = require('fs');
 const WasmSigs = require('./wasm-sigs.js');
 const L = require('./log-format.js');
+const firstDifference = require('./first-difference.js');
 
 const CHUNK = 65536;
 const MEM_CHUNK = 16 << 20; // bytes of host writes per MEM event
@@ -369,7 +370,8 @@ function create(opts) {
       }
       let i = off;
       while (i < end) {
-        if (mem[i] === shadow[i]) { i++; continue; }
+        i = firstDifference(mem, shadow, i, end);
+        if (i === end) break;
         let j = i + 1, gap = 0;
         while (j < end && gap < 16) { if (mem[j] === shadow[j]) gap++; else gap = 0; j++; }
         const runEnd = j - gap;
