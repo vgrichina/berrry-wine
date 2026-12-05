@@ -250,9 +250,13 @@ async function startupProbe(b) {
   }
   if (values('app').length !== 1 || !args.includes('--no-build'))
     throw Error('unsupported startup probe arguments');
+  // This is a new, explicit child context, never a recovered environment.
+  // The original CLI's spawned-child bootstrap calls prepareClient unchanged.
+  if (b.workerProbe) args.push('--spawned-child');
   process.argv = [process.execPath, b.entry, ...args];
   const accesses = [], boundary = new Error('TA_STARTUP_MODULE_READ_FENCE');
-  let fenced = false, snapshot, caughtBoundary = false;
+  let fenced = false, snapshot, caughtBoundary = false, caught;
+  const boundaryCaught = new Promise(resolve => { caught = resolve; });
   const errorOutput = console.error;
   const deny = name => (...args) => { throw Error('unprepared startup filesystem ' + name + ' ' + String(args[0])); };
   // No host source, package, media or cache fallback through filesystem APIs.
@@ -265,9 +269,21 @@ async function startupProbe(b) {
       fenced = true; throw boundary; };
     return deny(String(key));
   }});
-  const loader = sourceLoader(b.records, b.edges, {'fs':privateFS,'node:fs':privateFS}, b.entry, b.packageImports);
+  const workerRuntime = b.workerProbe ? privateWorkers(b, NativeWorker) : null;
+  const loader = sourceLoader(b.records, b.edges, {'fs':privateFS,'node:fs':privateFS,
+    ...(workerRuntime ? workerRuntime.overrides : {})}, b.entry, b.packageImports);
+  let desktop, desktopLoader;
   try {
     const root = path.dirname(path.dirname(b.entry)), app = values('app')[0].slice(6);
+    if (workerRuntime) {
+      // Separate private cache: desktop transport needs only its fresh socket
+      // directory, whereas the CLI filesystem remains fenced at module read.
+      desktopLoader = sourceLoader(b.records,b.edges,workerRuntime.overrides,undefined,b.packageImports);
+      const {ProcessDesktop} = desktopLoader.load(path.join(root,'lib/process-desktop.js'));
+      desktop = new ProcessDesktop();
+      process.env.WINE_PROCESS_DESKTOP = JSON.stringify(desktop.endpoint);
+      if (!Number.isInteger(desktop.processId) || desktop.processId <= 0) throw Error('desktop hello failed');
+    }
     const apps = loader.load(path.join(root,'lib/apps.js'));
     const entry = apps.APPS[app];
     if (!entry || !entry.exe || !entry.requiredFiles || !Array.isArray(entry.files)) throw Error('original registered manifest missing');
@@ -278,18 +294,102 @@ async function startupProbe(b) {
         meta:options.meta, fingerprint:options.fingerprint};
       return actual;
     };
-    console.error = (...args) => { if (args[0] === boundary) caughtBoundary = true; errorOutput(...args); };
+    console.error = (...args) => { if (args[0] === boundary) { caughtBoundary = true; caught(); } errorOutput(...args); };
     loader.load(b.entry);
     // main() and its original failure-cleanup/catch settle before qualification.
-    await new Promise(resolve => setImmediate(resolve));
+    // Failure cleanup can await the fresh desktop Workers. Observe the actual
+    // original catch, not a single event-loop turn that can race that cleanup.
+    let timer;
+    try { await Promise.race([boundaryCaught,new Promise((_,reject) => {
+      timer=setTimeout(()=>reject(Error('original startup catch deadline')),2000);
+    })]); } finally { clearTimeout(timer); }
     if (!fenced || !caughtBoundary || !snapshot?.active || snapshot.loadPath !== p.snapshot.file ||
         snapshot.meta.app !== app || snapshot.meta.exe !== path.resolve(root,entry.exe) || process.exitCode !== 1)
       throw Error('original startup boundary not reached: ' + JSON.stringify({fenced,snapshot,exitCode:process.exitCode,failures:loader.failures}));
     process.exitCode = 0;
     return {entry:b.entry, app, manifest:entry, snapshot, args, argumentSha256:p.arguments.sha256,
       historicalPreloadExecuted:false, moduleReadFenced:true, accesses, loaded:loader.loaded,
-      guestAllocated:false, snapshotRestored:false, gameBoot:false, originalEnvironmentKnown:false};
-  } finally { console.error = errorOutput; loader.close(); }
+      guestAllocated:false, snapshotRestored:false, gameBoot:false, originalEnvironmentKnown:false,
+      workerTransfer:workerRuntime ? {entry:workerRuntime.entry, starts:workerRuntime.starts,
+        cliPreparedClient:workerRuntime.starts.some(s=>s.role==='desktop-client'&&s.ordinal===3),
+        explicitFreshChildContext:true, historicalEnvironment:'UNKNOWN'} : null};
+  } finally {
+    console.error = errorOutput; loader.close();
+    try { if (desktop) await desktop.close(); }
+    finally {
+      desktopLoader?.close();
+      try { if (workerRuntime) await workerRuntime.close(); }
+      finally { delete process.env.WINE_PROCESS_DESKTOP; }
+    }
+  }
+}
+
+// Node's Worker reads no source from disk: each launch gets a fresh private Map
+// and a digest bound outside workerData. The original entry and roles are the
+// only admitted nested route. A bounded atomic bootstrap works even while the
+// original desktop constructor waits synchronously for its authority.
+function privateWorkers(b, NativeWorker) {
+  const wt = require('node:worker_threads'), path = require('node:path'), fs = require('node:fs');
+  const crypto = require('node:crypto');
+  const entry = path.join(path.dirname(path.dirname(b.entry)),'lib/process-desktop.js');
+  if (!b.records.some(r=>r.file===entry)) throw Error('missing private Worker entry');
+  const directory = b.workerProbe.directory;
+  if (!path.isAbsolute(directory) || fs.existsSync(directory)) throw Error('fresh Worker directory required');
+  fs.mkdirSync(directory,{mode:0o700});
+  const originalOS = require('node:os');
+  // Unix sockets have a small pathname limit. Keep the actual directory in the
+  // admitted run root, with a fresh short alias used only by this transport.
+  const alias = fs.mkdtempSync(path.join(originalOS.tmpdir(),'ta-w-'));
+  const transport = path.join(alias,'d');
+  try { fs.symlinkSync(directory,transport,'dir'); }
+  catch (error) { fs.rmSync(alias,{recursive:true,force:true}); fs.rmdirSync(directory); throw error; }
+  const starts=[], workers=[], exits=[];
+  const overrides = {'node:os':{...originalOS,tmpdir:()=>transport}};
+  overrides['node:worker_threads'] = {...wt,Worker:class extends NativeWorker {
+    constructor(file, options) {
+      const data=options?.workerData;
+      if (file!==entry || !['desktop-authority','desktop-client'].includes(data?.role) ||
+          !data.endpoint || ![directory,transport].some(base=>path.resolve(data.endpoint.path).startsWith(base+path.sep)) || workers.length>=3)
+        throw Error('unprepared nested Worker');
+      // Source text has a stable launch digest. Runtime data instead uses
+      // Node's structured clone: JSON would turn the authority's shared ready
+      // buffer into {}, so the real constructor could never observe listen().
+      const payload=JSON.stringify({records:b.records,edges:b.edges,packageImports:b.packageImports,entry,
+        role:data.role,endpoint:data.endpoint,observeDirectory:data.observeDirectory ?? null,
+        bufferBytes:data.buffer?.byteLength ?? null});
+      const digest=crypto.createHash('sha256').update(payload).digest('hex');
+      const ready=new SharedArrayBuffer(4), state=new Int32Array(ready);
+      const program=`const wt=require('node:worker_threads'),s=new Int32Array(wt.workerData.ready);
+try{const p=wt.workerData.payload;
+if(require('node:crypto').createHash('sha256').update(p).digest('hex')!==${JSON.stringify(digest)})throw Error('Worker transfer digest');
+const b=JSON.parse(p),data=wt.workerData.data;
+if(data.role!==b.role||JSON.stringify(data.endpoint)!==JSON.stringify(b.endpoint)||
+   (data.observeDirectory??null)!==b.observeDirectory||
+   (data.role==='desktop-authority'&&!(data.buffer instanceof SharedArrayBuffer))||
+   (data.buffer?.byteLength??null)!==b.bufferBytes||data.buffer!==wt.workerData.buffer)throw Error('Worker runtime data');
+const refuse=()=>{throw Error('unprepared nested runtime')};
+const cp=require('node:child_process');for(const k of ['spawn','spawnSync','fork','exec','execSync','execFile','execFileSync'])cp[k]=refuse;
+const sourceLoader=(${sourceLoader.toString()});
+const loader=sourceLoader(b.records,b.edges,{'node:worker_threads':{...wt,workerData:data,Worker:class{constructor(){refuse()}}}},b.entry,b.packageImports);
+loader.load(b.entry);Atomics.store(s,0,1);Atomics.notify(s,0);
+}catch(e){console.error(e.stack);Atomics.store(s,0,-1);Atomics.notify(s,0);process.exitCode=1;}`;
+      super(program,{eval:true,workerData:{payload,data,buffer:data.buffer,ready},env:{...process.env,NODE_OPTIONS:'',NODE_PATH:''}});
+      workers.push(this);
+      exits.push(new Promise(resolve=>{this.once('exit',code=>resolve({code}));}));
+      this.on('error',()=>{});
+      const status=Atomics.wait(state,0,0,2000);
+      starts.push({ordinal:workers.length,role:data.role,threadId:this.threadId,
+        entry,sourceSha256:b.records.find(r=>r.file===entry).sha256,transferSha256:digest,
+        bootstrap:Atomics.load(state,0)===1,wait:status});
+      if (Atomics.load(state,0)!==1) {void this.terminate();throw Error('private Worker bootstrap failed');}
+    }
+  }};
+  return {entry,overrides,starts,async close(){
+    await Promise.all(workers.map(w=>w.terminate()));
+    await Promise.all(exits);
+    fs.rmSync(directory,{recursive:true,force:true});
+    fs.rmSync(alias,{recursive:true,force:true});
+  }};
 }
 
 function childProgram(expected) {
@@ -301,8 +401,10 @@ const b=JSON.parse(text);if(process.version!==b.version)throw Error('Node versio
 process.argv=[process.execPath,b.entry,...b.args];
 const refuse=()=>{throw Error('unprepared nested runtime')};
 const cp=require('node:child_process');for(const k of ['spawn','spawnSync','fork','exec','execSync','execFile','execFileSync'])cp[k]=refuse;
+const NativeWorker=require('node:worker_threads').Worker;
 require('node:worker_threads').Worker=class{constructor(){refuse()}};
 const sourceLoader=(${sourceLoader.toString()});
+const privateWorkers=(${privateWorkers.toString()});
 const loader=sourceLoader(b.records,b.edges,{},b.entry,b.packageImports);
 if(b.startup)console.log('[ta-dependency] '+JSON.stringify(await (${startupProbe.toString()})(b)));
 else if(b.probe)console.log('[ta-dependency] '+JSON.stringify((${renderingProbe.toString()})(loader,b)));
@@ -372,14 +474,17 @@ function create(options) {
         for (const pin of [a, p.module, p.snapshot]) if (!o.inputs?.some(x =>
           x.file === pin.file && x.sha256 === pin.sha256 && x.bytes === pin.bytes)) throw Error('unpinned startup input');
       }
+      if (r.workerProbe && (!r.startupProbe || !path.isAbsolute(r.workerProbe.directory)))
+        throw Error('Worker probe requires original startup and fresh directory');
       if (signal?.aborted) throw Error('cancelled before setup');
       verify();
       // Check entry presence/authentication before allocating a native scope.
       if (!o.records.some(x => x.file === r.entry)) throw Error('missing child source');
       const bundle = Buffer.from(JSON.stringify({version: o.node.version, entry: r.entry,
         args: r.dependencyProbe ? ['--no-build', '--gl-renderer=ta-dependency-probe'] : r.args,
-        probe: !!r.dependencyProbe, startup:r.startupProbe, records: o.records, edges: o.dynamicImports || [], packageImports: o.packageImports || []}));
-      guard(bundle.length + 262144); // transfer pipe and finite native receipt
+        probe: !!r.dependencyProbe, startup:r.startupProbe, workerProbe:r.workerProbe,
+        records: o.records, edges: o.dynamicImports || [], packageImports: o.packageImports || []}));
+      guard(bundle.length + 262144 + (r.workerProbe ? 65536 : 0)); // pipe, receipts and fresh socket directory
       let observation, dispatching, setupFailure, child, session;
       const scopedCP = {...cp, spawn(...args) {
         if (child) throw Error('multiple native children');
@@ -447,4 +552,4 @@ function create(options) {
       }
     }};
 }
-module.exports = {create, recover, parsePatch, applyPatch, sourceLoader, preparePngjs, sha};
+module.exports = {create, recover, parsePatch, applyPatch, sourceLoader, preparePngjs, privateWorkers, sha};

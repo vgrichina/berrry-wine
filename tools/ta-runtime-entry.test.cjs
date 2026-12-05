@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {create, sourceLoader, parsePatch, applyPatch, sha} = require('./ta-runtime-entry.cjs');
+const {create, sourceLoader, parsePatch, applyPatch, privateWorkers, sha} = require('./ta-runtime-entry.cjs');
 const record = (file, text, format = 'cjs') => ({file, format,
   base64: Buffer.from(text).toString('base64'), sha256: sha(text)});
 
@@ -227,7 +227,8 @@ async function startupSuite(config) {
   const {root, records, packageImports, node, inputs, guard, directory, startupProbe} = config;
   const options = {root,records,packageImports,node,inputs,guard,native:path.join(root,'tools/native-supervise.cjs')};
   const runtime = name => ({entry:path.join(root,'test/run.js'),args:[],startupProbe,
-    totalMs:4000,runDirectory:path.join(directory,name)});
+    ...(config.workerProbe ? {workerProbe:{directory:path.join(directory,name+'-socket')}} : {}),
+    totalMs:6000,runDirectory:path.join(directory,name)});
   const checks=[],children=[];
   async function run(name,opts=options,expected,signal) {
     let result,error;
@@ -239,6 +240,7 @@ async function startupSuite(config) {
       'const fs=require("node:fs"),p=Number(process.argv[1]);if(fs.existsSync("/proc/"+p))process.exit(4);try{process.kill(p,0);process.exit(2)}catch(e){if(e.code!=="ESRCH")process.exit(3)}',String(s.pid)],
       {timeout:2000,maxBuffer:4096,stdio:'pipe'});
     assert.equal(observer.status,0);s.independentObserver={status:observer.status,signal:observer.signal};
+    if(config.workerProbe)assert.equal(require('node:fs').existsSync(runtime(name).workerProbe.directory),false);
     assert.equal(result.dispatched,null);children.push({name,...s});checks.push({name,error:error?.message||null,pid:s.pid});return result;
   }
   const good=await run('original-registered-startup');
@@ -257,6 +259,14 @@ async function startupSuite(config) {
   for(const file of ['lib/apps.js','lib/snapshot/session.js','lib/snapshot/process-tree.js'])assert(d.loaded.includes(path.join(root,file)));
   assert.deepEqual(d.accesses.map(x=>x.op),['exists','exists','read']);
   assert(d.accesses.every(x=>x.file===startupProbe.module.file));
+  if(config.workerProbe) {
+    assert(d.workerTransfer.cliPreparedClient);
+    assert(d.workerTransfer.explicitFreshChildContext);
+    assert.equal(d.workerTransfer.historicalEnvironment,'UNKNOWN');
+    assert.deepEqual(d.workerTransfer.starts.map(s=>s.role),['desktop-authority','desktop-client','desktop-client']);
+    assert(d.workerTransfer.starts.every(s=>s.bootstrap&&s.wait!=='timed-out'));
+    assert.equal(new Set(d.workerTransfer.starts.map(s=>s.threadId)).size,3);
+  }
   const missing=await run('missing-original-registry',
     {...options,records:records.filter(r=>r.file!==path.join(root,'lib/apps.js'))},/dependency probe failed/);
   assert.match(missing.observation.stderr,/missing private entry/);
@@ -296,7 +306,75 @@ async function startupSuite(config) {
     assert.throws(()=>create({...options,inputs:[...inputs,{file:input+'-missing',sha256:sha('first')}]}),/ENOENT/);
   }finally{fs.unlinkSync(input);}
   return {checks,children,dependency:d,preSpawnNegatives:5,originalEnvironmentKnown:false,
-    manifestResolved:true,snapshotSessionConfigured:true,snapshotRestoreQualified:false,nestedRuntimesQualified:false};
+    manifestResolved:true,snapshotSessionConfigured:true,snapshotRestoreQualified:false,
+    freshDesktopWorkerTransferQualified:!!config.workerProbe,historicalWorkerTransferQualified:false};
 }
-module.exports = {unit, authenticSuite, dependencySuite, startupSuite, record};
+// Small authored entry exercises the actual Worker boundary without guest
+// allocation. No test reads a retained run; caller provides admitted storage.
+async function workerBootstrapSuite({directory,guard}) {
+  const fs=require('node:fs'),{Worker}=require('node:worker_threads');
+  const entry=path.join(directory,'lib/process-desktop.js');
+  const source=`const {workerData:d,parentPort}=require('node:worker_threads');
+    if(d.role==='desktop-authority')Atomics.store(new Int32Array(d.buffer),0,42);
+    parentPort.on('message',m=>{m.view[0]++;parentPort.postMessage({map:m.map,view:m.view});});`;
+  const checks=[];
+  async function check(name,mutate,expected,text=source) {
+    const channel=path.join(directory,name);guard(4096);
+    const b={entry:path.join(directory,'test/run.js'),records:[record(entry,text)],edges:[],packageImports:[],workerProbe:{directory:channel}};
+    class Transfer extends Worker {
+      constructor(program,options){super(program,mutate?mutate(options):options);}
+    }
+    const runtime=privateWorkers(b,Transfer),Ctor=runtime.overrides['node:worker_threads'].Worker;
+    try {
+      const buffer=new SharedArrayBuffer(4),data={role:'desktop-authority',endpoint:{path:path.join(channel,'socket'),token:name},buffer};
+      if(expected)assert.throws(()=>new Ctor(entry,{workerData:data}),expected);
+      else {
+        const worker=new Ctor(entry,{workerData:data});
+        // A JSON copy or a non-shared ArrayBuffer cannot satisfy this check.
+        assert.equal(Atomics.load(new Int32Array(buffer),0),42);
+        const view=new Uint8Array(new SharedArrayBuffer(4));view[0]=6;
+        const reply=new Promise((resolve,reject)=>{
+          const timer=setTimeout(()=>reject(Error('Worker message deadline')),1500);
+          worker.once('message',m=>{clearTimeout(timer);resolve(m);});
+          worker.once('error',e=>{clearTimeout(timer);reject(e);});
+        });
+        worker.postMessage({view,map:new Map([['answer',42]])});
+        const value=await reply;
+        assert.equal(view[0],7);assert.equal(value.view[0],7);assert.equal(value.map.get('answer'),42);
+        assert.equal(runtime.starts[0].bootstrap,true);
+        // The metadata digest stays stable when the shared contents change.
+        const digest=runtime.starts[0].transferSha256;
+        new Int32Array(buffer)[0]=91;
+        const second=new Ctor(entry,{workerData:data});
+        assert.equal(Atomics.load(new Int32Array(buffer),0),42);
+        assert.equal(runtime.starts[1].transferSha256,digest);
+        assert.notEqual(worker.threadId,second.threadId);
+        assert.throws(()=>new Ctor(entry+'-missing',{workerData:data}),/unprepared nested Worker/);
+        assert.throws(()=>new Ctor(entry,{workerData:{...data,endpoint:{...data.endpoint,path:directory+'/foreign'}}}),/unprepared nested Worker/);
+      }
+    } finally {await runtime.close();assert.equal(fs.existsSync(channel),false);}
+    checks.push({name,expectedFailure:!!expected,starts:runtime.starts});
+  }
+  await check('shared-clone');
+  await check('corrupt-worker-transfer',o=>({...o,workerData:{...o.workerData,payload:o.workerData.payload+' '}}),/bootstrap failed/);
+  await check('source-and-pin-drift',o=>{
+    const b=JSON.parse(o.workerData.payload),r=b.records[0];r.base64=Buffer.from('module.exports={};').toString('base64');r.sha256=sha('module.exports={};');
+    return {...o,workerData:{...o.workerData,payload:JSON.stringify(b)}};
+  },/bootstrap failed/);
+  await check('json-lost-shared-buffer',o=>({...o,workerData:{...o.workerData,data:JSON.parse(JSON.stringify(o.workerData.data))}}),/bootstrap failed/);
+  await check('replaced-shared-backing',o=>({...o,workerData:{...o.workerData,
+    data:{...o.workerData.data,buffer:new SharedArrayBuffer(o.workerData.data.buffer.byteLength)}}}),/bootstrap failed/);
+  await check('copied-array-buffer',o=>({...o,workerData:{...o.workerData,
+    data:{...o.workerData.data,buffer:new ArrayBuffer(4)}}}),/bootstrap failed/);
+  await check('buffer-size-drift',o=>({...o,workerData:{...o.workerData,
+    data:{...o.workerData.data,buffer:new SharedArrayBuffer(8)}}}),/bootstrap failed/);
+  await check('endpoint-drift',o=>({...o,workerData:{...o.workerData,data:{...o.workerData.data,endpoint:{path:'/unprepared',token:'drift'}}}}),/bootstrap failed/);
+  await check('entry-throws',null,/bootstrap failed/,'throw Error("authored bootstrap failure")');
+  await check('entry-stalls',null,/bootstrap failed/,'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0,5000)');
+  const existing=path.join(directory,'existing-channel');guard(4096);fs.mkdirSync(existing);
+  try {assert.throws(()=>privateWorkers({entry:path.join(directory,'test/run.js'),records:[record(entry,source)],workerProbe:{directory:existing}},Worker),/fresh Worker directory required/);}
+  finally {fs.rmdirSync(existing);}
+  return {checks,sharedBufferObserved:true,structuredCloneMapObserved:true,authoredFixture:true};
+}
+module.exports = {unit, authenticSuite, dependencySuite, startupSuite, workerBootstrapSuite, record};
 if (require.main === module) unit().then(r => console.log(JSON.stringify(r))).catch(e => {console.error(e);process.exitCode=1;});

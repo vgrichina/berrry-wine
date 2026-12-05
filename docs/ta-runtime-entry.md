@@ -35,8 +35,9 @@ No source tree or transfer file is written. Inherited Node preload options are
 cleared, as are inherited `WINE_*` runtime overrides. A SHA256 embedded in the
 child launch authenticates the entire fd3 transfer independently of its records,
 including the package edges; changing both source and its internal pin fails.
-Nested process and Worker starts are refused because they would lose the
-authenticated closure. Any future route requiring them needs explicit integration.
+Nested process starts are refused. Worker starts are refused except for the
+explicit fresh desktop startup probe described below. Further nested routes need
+explicit integration with the authenticated closure.
 
 `guard(bytes)` must be a sticky measured-allocation guard. The adapter reserves
 the transfer size plus262144 bytes for native receipts before launch and calls
@@ -85,7 +86,7 @@ read throws a unique fence error. Qualification requires the original error
 handler to receive that exact error. No module bytes reach the CLI, no guest
 memory is allocated, and the snapshot is never decoded or restored. Snapshot
 content compatibility, input dispatch, later media mounting and nested runtime
-transfer remain OPEN. The launch uses the adapter's sanitized current
+transfer beyond the desktop startup probe remain OPEN. The launch uses the adapter's sanitized current
 environment; historical environment identity remains UNKNOWN.
 
 Focused loader checks:
@@ -136,3 +137,31 @@ the frozen perf-suite recipe is unchanged. Current CPU timing is unavailable.
 Qualified inputs and all OPEN, UNKNOWN, refused, SQLite and rejected-action scopes
 are preserved. No slots, boxes, workers, media copies, WARP or new snapshots are
 needed by these finite fixtures.
+
+The1714 completion run authenticates the same115 guest and4 native records
+(118 unique original paths) and181-command dispatcher. With
+`workerProbe: {directory: freshAbsolutePath}`, startup creates one original
+desktop authority and two original desktop clients, including the unmodified
+CLI's prepared client. Each Worker receives an independently authenticated
+private source Map. Runtime data uses Node structured clone: the authority's
+ready buffer must retain its shared type, declared byte length and alias to the
+separately transferred buffer. Mutable shared contents are excluded from the
+metadata digest. This preserves communication while keeping repeated metadata
+digests stable after writes. Worker messages retain shared views and Maps.
+
+The transport directory stays in the admitted run root. A fresh short temporary
+symlink keeps Unix socket names within the platform limit; closure removes both
+the directory and alias. The original startup catch is awaited with a finite
+two-second deadline, including its asynchronous desktop cleanup. The probe
+qualifies a fresh current child context; historical transfer remains UNQUALIFIED
+and historical environment remains UNKNOWN.
+
+Ten Worker checks cover real shared writes and message handoff, stable metadata,
+corrupt payload/source pins, lost or replaced backing, copied buffers, byte-size
+and endpoint drift, throwing and stalled entries. Seven authentic Worker-startup
+children, seven dependency children, seven startup-regression children and eight
+dispatcher children pass, including the181-command25896..33653 plan. Every
+supervised child has close, both EOFs and independent kill0 plus /proc absence
+checks. No guest, snapshot restoration, battlefield observation or reinforcement
+order was attempted. Gameplay remains OPEN and CPU time is unmeasured.
+Evidence: scratch/runs/ta-original-startup-fix-20261205T1714/.
