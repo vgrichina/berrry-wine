@@ -204,6 +204,8 @@ function authenticatedHost(bundle) {
   const readFileSync = fs.readFileSync.bind(fs);
   const openSync = fs.openSync.bind(fs), readSync = fs.readSync.bind(fs);
   const fstatSync = fs.fstatSync.bind(fs), closeSync = fs.closeSync.bind(fs);
+  const writeFileSync = fs.writeFileSync.bind(fs), mkdirSync = fs.mkdirSync.bind(fs);
+  const chmodSync = fs.chmodSync.bind(fs), rmSync = fs.rmSync.bind(fs);
   const pins = new Map(bundle.inputs.map(pin => [path.resolve(pin.path), pin]));
   function diskBytes(key) {
     const pin = pins.get(key);
@@ -222,6 +224,8 @@ function authenticatedHost(bundle) {
     } finally { closeSync(fd); }
   }
   const handles = new Map(); let nextHandle = -10000;
+  const outputHandles = new Set(), outputUsed = new Set();
+  const outputs = new Map((bundle.runtime?.outputs || []).map(p => [p.path, p.maxBytes]));
   // Original --input-file reads via open/fstat/read/close, not readFileSync.
   // Serve an authenticated immutable view, including reads with explicit offset.
   if (bundle.dependencyProbe || bundle.game) {
@@ -247,12 +251,16 @@ function authenticatedHost(bundle) {
     }
     fs.openSync = function(file, flags) {
       const key = typeof file === 'string' ? path.resolve(file) : null;
+      if (outputs.has(key) && flags === 'wx') {
+        const fd = openSync(key, flags, 0o600); outputHandles.add(fd); return fd;
+      }
       if (flags !== 'r' && flags !== fs.constants.O_RDONLY &&
           flags !== (fs.constants.O_RDONLY | fs.constants.O_NONBLOCK)) return fail('UNPREPARED_FILE_WRITE');
       const bytes = sources.has(key) ? Buffer.from(sources.get(key)) : diskBytes(key);
       const fd = nextHandle--; handles.set(fd, {bytes, offset: 0}); return fd;
     };
     fs.fstatSync = fd => {
+      if (outputHandles.has(fd)) return fstatSync(fd);
       const h = handles.get(fd);
       if (!h) return fail('UNPREPARED_FILE_DESCRIPTOR');
       return {size: h.bytes.length, isFile: () => true};
@@ -266,7 +274,16 @@ function authenticatedHost(bundle) {
       if (position == null) h.offset += count;
       return count;
     };
-    fs.closeSync = fd => { if (!handles.delete(fd)) return fail('UNPREPARED_FILE_DESCRIPTOR'); };
+    fs.closeSync = fd => {
+      if (outputHandles.delete(fd)) return closeSync(fd);
+      if (!handles.delete(fd)) return fail('UNPREPARED_FILE_DESCRIPTOR');
+    };
+    if (bundle.runtime) fs.writeFileSync = (file, bytes) => {
+      const key = path.resolve(file);
+      if (!outputs.has(key) || outputUsed.has(key) || !Buffer.isBuffer(bytes) || bytes.length > outputs.get(key))
+        return fail('UNPREPARED_OUTPUT');
+      outputUsed.add(key); return writeFileSync(key, bytes, {flag: 'wx', mode: 0o600});
+    };
     for (const key of ['readFile', 'open', 'createReadStream']) fs[key] = () => fail('ASYNC_FILE_NOT_PREPARED');
     for (const key of ['readFile', 'open']) fs.promises[key] = async () => fail('ASYNC_FILE_NOT_PREPARED');
   }
@@ -340,15 +357,15 @@ function authenticatedHost(bundle) {
     } catch (e) { cache.delete(file); throw e; }
   }
   // The selected desktop authority runs ORIGINAL bytes in a fresh native
-  // Worker with the same private loader. It stops before opening its socket.
-  // No guest Worker, game memory or external desktop endpoint is admitted.
+  // Worker with the same private loader. Probes stop before socket listen;
+  // ordinary cooperative runs admit only their own fresh desktop pair.
   const refuse = kind => { nestedAttempts.push(kind); return fail('NESTED_HOST_NOT_PREPARED ' + kind); };
   const cp = require('node:child_process');
   for (const k of ['spawn', 'spawnSync', 'fork', 'exec', 'execSync', 'execFile', 'execFileSync']) cp[k] = () => refuse(k);
   const threads = require('node:worker_threads'), NativeWorker = threads.Worker;
   const desktopEntry = path.resolve(path.dirname(bundle.entry), '../lib/process-desktop.js');
+  if (bundle.workerHost) threads.workerData = threads.workerData.original;
   if (bundle.workerProbe) {
-    threads.workerData = threads.workerData.original;
     require('node:net').Server.prototype.listen = function() {
       try { return fail('DEPENDENCY_PROBE_DESKTOP_LISTEN_FENCE'); }
       finally { audit(); }
@@ -369,26 +386,60 @@ function authenticatedHost(bundle) {
     };
     fs.rmSync = dir => { if (!virtual.delete(dir)) return fail('UNPREPARED_REMOVE'); };
   }
+  let endpoint = null, clientStarted = false;
+  if (bundle.game && bundle.runtime) {
+    let created = false;
+    fs.mkdtempSync = prefix => {
+      if (created || prefix !== path.join(require('node:os').tmpdir(), 'wine-desktop-'))
+        return fail('UNPREPARED_TEMP_DIRECTORY');
+      mkdirSync(bundle.runtime.desktopDirectory, {mode: 0o700}); created = true;
+      return bundle.runtime.desktopDirectory;
+    };
+    fs.chmodSync = (dir, mode) => {
+      if (!created || dir !== bundle.runtime.desktopDirectory || mode !== 0o700) return fail('UNPREPARED_CHMOD');
+      return chmodSync(dir, mode);
+    };
+    fs.rmSync = dir => {
+      if (!created || dir !== bundle.runtime.desktopDirectory) return fail('UNPREPARED_REMOVE');
+      created = false; return rmSync(dir, {recursive: true, force: true});
+    };
+  }
   threads.Worker = class extends NativeWorker {
     constructor(file, options) {
-      if (!bundle.game || !bundle.dependencyProbe || bundle.workerProbe) refuse('Worker');
+      if (!bundle.game || !(bundle.dependencyProbe || bundle.runtime) || bundle.workerHost) refuse('Worker');
       const key = typeof file === 'string' ? path.resolve(file) : '';
       if (key !== desktopEntry || !sources.has(key)) fail('WORKER_ENTRY_NOT_PREPARED');
       const data = options?.workerData;
-      if (Object.keys(options).some(k => k !== 'workerData') ||
-          data?.role !== 'desktop-authority' || data.observeDirectory ||
-          !(data.buffer instanceof SharedArrayBuffer) || data.buffer.byteLength !== 1048584 ||
+      if (!options || Object.keys(options).some(k => k !== 'workerData') ||
+          !['desktop-authority', 'desktop-client'].includes(data?.role) || data.observeDirectory ||
+          (data.role === 'desktop-authority' ?
+            !(data.buffer instanceof SharedArrayBuffer) || data.buffer.byteLength !== 1048584 :
+            !bundle.runtime || data.buffer !== undefined) ||
           !data.endpoint || typeof data.endpoint.path !== 'string' || typeof data.endpoint.token !== 'string')
         fail('WORKER_REQUEST_NOT_PREPARED');
+      if (bundle.runtime) {
+        if (data.role === 'desktop-authority') {
+          if (endpoint || data.endpoint.path !== path.join(bundle.runtime.desktopDirectory, 'socket'))
+            fail('WORKER_ENDPOINT_NOT_FRESH');
+          endpoint = {...data.endpoint};
+        } else if (!endpoint || endpoint.path !== data.endpoint.path || endpoint.token !== data.endpoint.token) {
+          fail('WORKER_ENDPOINT_MISMATCH');
+        } else if (clientStarted) {
+          fail('WORKER_CLIENT_ALREADY_STARTED');
+        } else {
+          clientStarted = true;
+        }
+      }
       workerRequests.push({path: key, sha256: hash(sources.get(key)),
-        role: data.role, bufferBytes: data.buffer.byteLength});
-      const workerBundle = {...bundle, entry: key, args: [], inputs: [], game: null, workerProbe: true};
+        role: data.role, bufferBytes: data.buffer?.byteLength || 0});
+      const workerBundle = {...bundle, entry: key, args: [], inputs: [], game: null,
+        runtime: null, workerHost: true, workerProbe: !!bundle.dependencyProbe};
       const program = `const t=require('node:worker_threads');const ready=t.workerData.original.buffer;
         try { (${authenticatedHost.toString()})(t.workerData.bundle); }
         catch(e) { console.error(e.stack);process.exitCode=1;
           const b=Buffer.from(JSON.stringify({error:String(e.message).slice(0,2000)}));
-          new Uint8Array(ready,8,b.length).set(b);const w=new Int32Array(ready,0,2);
-          Atomics.store(w,1,b.length);Atomics.store(w,0,1);Atomics.notify(w,0); }`;
+          if(ready){new Uint8Array(ready,8,b.length).set(b);const w=new Int32Array(ready,0,2);
+          Atomics.store(w,1,b.length);Atomics.store(w,0,1);Atomics.notify(w,0);} }`;
       super(program, {eval: true, workerData: {bundle: workerBundle, original: data}});
     }
   };
@@ -419,7 +470,7 @@ function finishPreflight({root, sources, write, packageIdentity = null}) {
   write('harness-recovery-before.json', JSON.stringify(report, null, 2) + '\n');
   return report;
 }
-function create({root, guard: rawGuard, host, sources: supplied, inputs = [], externals = [], pngjs, game, data}) {
+function create({root, guard: rawGuard, host, sources: supplied, inputs = [], externals = [], pngjs, game, data, runtime}) {
   if (typeof rawGuard !== 'function') throw Error('EXPLICIT_STORAGE_GUARD_REQUIRED');
   root = path.resolve(root);
   let state = 'new', refusal = null;
@@ -464,8 +515,21 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       entry = path.resolve(entry);
       if (entry.includes('/scratch/runs/') || !sources.has(entry)) throw Error('FRESH_HOST_ENTRY_REQUIRED');
       if (!Array.isArray(args) || args.some(a => typeof a !== 'string')) throw Error('LITERAL_ARGS_REQUIRED');
-      if (game && (!dependencyProbe || entry !== path.resolve(__dirname, '../test/run.js')))
+      if (game && (!(dependencyProbe || runtime) || entry !== path.resolve(__dirname, '../test/run.js')))
         throw Error('GAME_DEPENDENCY_PROBE_REQUIRED');
+      if (runtime) {
+        if (!game || dependencyProbe || runtime.desktopDirectory !== path.join(root, 'd') ||
+            !Array.isArray(runtime.outputs) || runtime.outputs.some(p =>
+              path.dirname(p.path) !== root || !/^[a-z0-9-]+\.png$/.test(path.basename(p.path)) ||
+              !Number.isSafeInteger(p.maxBytes) || p.maxBytes < 1 || p.maxBytes > 2000000) ||
+            new Set(runtime.outputs.map(p => p.path)).size !== runtime.outputs.length)
+          throw Error('FRESH_GAME_RUNTIME_REQUIRED');
+        // Linux sockaddr_un.sun_path includes the trailing NUL. Refuse an
+        // unusable endpoint before starting the authority's native Worker.
+        if (Buffer.byteLength(path.join(runtime.desktopDirectory, 'socket')) > 107)
+          throw Error('DESKTOP_SOCKET_PATH_TOO_LONG');
+        guard(4096 + runtime.outputs.reduce((n, p) => n + p.maxBytes + 4096, 0));
+      }
       const resolvedGame = game ? resolveGame(sources, game, args) : null;
       const allInputs = [identities.module, identities.save, ...inputs,
         ...(resolvedGame ? [...resolvedGame.media, ...resolvedGame.inputs] : [])];
@@ -496,7 +560,7 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       const preflight = finishPreflight({root, sources, write, packageIdentity});
       if (resolvedGame) write('game-dependencies.json', JSON.stringify(resolvedGame, null, 2) + '\n');
       const bundle = Buffer.from(JSON.stringify({entry, args, node: identities.node, externals, packages, dependencyProbe, reportImports,
-        game: resolvedGame, inputs: [...uniqueInputs.values()],
+        game: resolvedGame, runtime, inputs: [...uniqueInputs.values()],
         records: [...sources].map(([file, row]) => ({path: file, sha256: row.sha256,
           base64: row.source.toString('base64')}))}));
       const program = `const fs=require('node:fs');const chunks=[];const s=fs.createReadStream(null,{fd:3});s.on('data',b=>chunks.push(b));s.on('error',e=>{throw e});s.on('end',()=>(${authenticatedHost.toString()})(JSON.parse(Buffer.concat(chunks))));`;
@@ -514,6 +578,8 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
         }});
       for (const pin of [...preflight.helpers, ...preflight.dependencies]) checked(pin);
       const success = receipt.exit?.code === 0 && !receipt.exit?.signal && !receipt.failure &&
+        receipt.stdoutEOF && receipt.stderrEOF && receipt.identityAbsent && receipt.writerReceipt &&
+        receipt.writerReceipt.stdoutEOF && receipt.writerReceipt.stderrEOF &&
         !receipt.cleanupFailure && !receipt.writerReceipt?.failure && !receipt.writerReceipt?.terminalError;
       const result = {status: success ? 'success' : 'failed', receipt, hostCount, dataCount, packageCount: Object.keys(packages).length};
       if (!refusal) write('entry-terminal.json', JSON.stringify(result) + '\n', true);

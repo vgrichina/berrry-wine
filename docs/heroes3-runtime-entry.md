@@ -112,6 +112,49 @@ endpoint is inherited; arbitrary Workers and nested processes remain refused.
 Parent close and process absence also establish termination of its native
 threads. This does not qualify desktop handshake, guest Workers or game boot.
 
+An explicitly supplied `runtime: {desktopDirectory: root + '/d', outputs}`
+also admits one fresh desktop authority/client pair for an ordinary cooperative
+entry. The authority endpoint must use that directory; the client must match
+its path and token. Duplicate authorities/clients, unexpected Worker entries,
+options and ready-buffer sizes fail closed. Unix socket paths exceeding 107
+bytes are rejected before child creation. Each output is an absolute path
+directly under `root`, with a unique lowercase PNG filename and a declared
+limit of at most 2 MB; `writeFileSync` accepts one bounded Buffer per output.
+The caller still owns game admission; this option does not qualify game boot.
+
+`tools/heroes3-runtime-entry.test.cjs` accepts an optional authenticated
+`desktopSources` Map. This selects original module bytes and resolves their
+relative closure exclusively from that Map, without current filesystem
+fallback. Use a short disk-backed temporary root for real Unix sockets.
+Failures attach `error.fixtureDiagnostics` (completed results, stream logs and
+terminal receipts) before the fixture removes its temporary directory; the
+caller must retain those diagnostics in its run evidence.
+Selected source records retain their expected digests: the fixture rejects a
+changed Buffer before creating a child instead of recomputing its identity.
+Successful suites also return stream logs, terminal files and independent
+child observations before removing their temporary directories. Diagnostic
+collection retains readable logs even when another read or absence check fails.
+The runtime reports success only with real close, both stream EOFs, completed
+writer EOFs and process identity absence, in addition to a clean exit.
+
+The 2026-12-05 startup fixture completion is recorded in
+`scratch/runs/heroes3-original-fixture-diagnosis-20261205T1756/` and
+[`re-notes/heroes3-startup-fixtures-20261205.md`](re-notes/heroes3-startup-fixtures-20261205.md).
+Its inert CLI executes the original desktop prerequisites and native Workers,
+including successful handshake/close and intentional refusal/cancellation
+cases. It allocates no guest memory and does not execute original `test/run.js`.
+The earlier 1740 missing-stdout cause remains UNKNOWN.
+
+Fresh final validation and publication evidence is in
+`scratch/runs/heroes3-original-startup-completion-20261205T175023/`.
+All 266 original host records were recovered and authenticated; the 27 finite
+real-child cases passed against their selected original desktop closure.
+Additional negatives prove pre-spawn source-digest refusal and retention of an
+intentional synthetic fixture failure's stderr and terminal diagnostics before
+cleanup. These fixtures allocate no guest memory; they establish desktop
+startup lifecycle behavior only. Earlier storage-stopped attempts remain
+incomplete historical evidence, and the 1740 missing-stdout cause remains UNKNOWN.
+
 Fresh compact evidence is in
 `scratch/runs/heroes3-manifest-finish-20261205T1612/`. The preserved1602 scope
 remains `INCOMPLETE_STORAGE_REFUSAL`, final validation UNKNOWN and build NOT RUN;

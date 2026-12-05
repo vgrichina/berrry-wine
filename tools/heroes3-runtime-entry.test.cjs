@@ -3,15 +3,45 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const {create, sha, registeredGame, resolveGame} = require('./heroes3-runtime-entry.cjs');
 
-async function run(guard) {
+async function run(guard, options = {}) {
   if (typeof guard !== 'function') throw Error('TEST_STORAGE_GUARD_REQUIRED');
   guard(4096);
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'heroes3-entry-'));
+  const base = fs.mkdtempSync(path.join(path.resolve(options.root || os.tmpdir()), 'h3-'));
   const results = [];
-  const entry = path.join(base, 'host.cjs'), dependency = path.join(base, 'dependency.cjs');
+  const children = [];
+  const observedChild = child => {
+    const row = {pid: child.pid, exit: null, stdoutEOF: false, stderrEOF: false};
+    children.push(row);
+    child.once('close', (code, signal) => { row.exit = {code, signal}; });
+    child.stdout.once('end', () => { row.stdoutEOF = true; });
+    child.stderr.once('end', () => { row.stderrEOF = true; });
+    return child.pid;
+  };
+  function diagnostics() {
+    const files = {}, errors = [];
+    function inspect(dir) {
+      for (const item of fs.readdirSync(dir, {withFileTypes: true})) {
+        const file = path.join(dir, item.name);
+        if (item.isDirectory()) inspect(file);
+        else if (/^(stdout\.log|stderr\.log|terminal\.json|entry-terminal\.json)$/.test(item.name))
+          try { files[path.relative(base, file)] = fs.readFileSync(file, 'utf8'); }
+          catch (error) { errors.push({file: path.relative(base, file), error: String(error)}); }
+      }
+    }
+    try { inspect(base); } catch (error) { errors.push({error: String(error)}); }
+    // Recording a cleanup failure must never discard the logs explaining it.
+    return {results, diagnostics: files, diagnosticErrors: errors, children: children.map(row => {
+      let kill0 = 'alive';
+      try { process.kill(row.pid, 0); } catch (error) { kill0 = error.code || String(error); }
+      return {...row, independent: {procAbsent: !fs.existsSync('/proc/' + row.pid), kill0}};
+    })};
+  }
+  // Virtual private-loader paths are never materialized. Keep retained run
+  // directories out of entry identities, just as production requires.
+  const virtual = path.join(os.tmpdir(), path.basename(base));
+  const entry = path.join(virtual, 'host.cjs'), dependency = path.join(virtual, 'dependency.cjs');
   const dep = Buffer.from('module.exports = "AUTHENTICATED_PRIVATE_HOST";\n');
   const sourcesFor = code => new Map([[entry, {source: Buffer.from(code), sha256: sha(code)}],
     [dependency, {source: dep, sha256: sha(dep)}]]);
@@ -59,6 +89,128 @@ async function run(guard) {
     fs.unlinkSync(mediaFile);
     assert.throws(() => resolveGame(registrySources, {...game, media: [originalPin]}, gameArgs), /ENOENT/);
     const inputPin = pin(inputFile);
+    // Execute the real production desktop authority/client in native Workers,
+    // with an inert CLI fixture: no guest WebAssembly or game boot.
+    guard(4096); fs.writeFileSync(mediaFile, 'original');
+    const desktopSources = new Map(registrySources);
+    function collect(file) {
+      if (options.desktopSources) {
+        file = [file, file + '.js', file + '.cjs', file + '.json']
+          .find(candidate => options.desktopSources.has(candidate));
+        assert(file, 'original desktop dependency missing');
+      } else file = require.resolve(file);
+      if (desktopSources.has(file)) return;
+      const source = options.desktopSources
+        ? options.desktopSources.get(file)?.source : fs.readFileSync(file);
+      assert(source, 'original desktop dependency required: ' + file);
+      if (options.desktopSources)
+        assert.equal(sha(source), options.desktopSources.get(file).sha256,
+          'original desktop dependency identity: ' + file);
+      desktopSources.set(file, {source, sha256: sha(source)});
+      for (const match of source.toString().matchAll(/require\(['"](\.[^'"]+)['"]\)/g))
+        collect(path.resolve(path.dirname(file), match[1]));
+    }
+    const desktop = path.resolve(__dirname, '../lib/process-desktop.js'); collect(desktop);
+    const cli = path.resolve(__dirname, '../test/run.js');
+    const desktopGame = {...game, dependencies: [], media: [pin(mediaFile)]};
+    const desktopArgs = gameArgs.filter(a => !a.startsWith('--input-file='));
+    let desktopCase = 0;
+    for (const mode of ['desktop-roundtrip', 'desktop-cancel', 'desktop-endpoint', 'desktop-repeat-client', 'desktop-options',
+      'desktop-worker-options', 'desktop-worker-buffer', 'desktop-worker-entry', 'desktop-repeat-authority',
+      'desktop-output', 'desktop-output-cap', 'desktop-output-repeat']) {
+      const dir = path.join(base, String(desktopCase++)), output = path.join(dir, 'frame.png');
+      const source = Buffer.from(`const {ProcessDesktop}=require(${JSON.stringify(desktop)});
+        const d=new ProcessDesktop();
+        console.log('DESKTOP='+JSON.stringify(d.snapshot()));
+        ${mode === 'desktop-endpoint' ? `try { new (require('node:worker_threads').Worker)(${JSON.stringify(desktop)},
+          {workerData:{role:'desktop-client',endpoint:{path:'stale',token:'stale'}}}); } catch(e) { console.error(e.message); }` : ''}
+        ${mode === 'desktop-repeat-client' ? `try { new (require('node:worker_threads').Worker)(${JSON.stringify(desktop)},
+          {workerData:{role:'desktop-client',endpoint:d.endpoint}}); } catch(e) { console.error(e.message); }` : ''}
+        ${mode === 'desktop-options' ? `try { new (require('node:worker_threads').Worker)(${JSON.stringify(desktop)}); }
+          catch(e) { console.error(e.message); }` : ''}
+        ${['desktop-worker-options', 'desktop-worker-buffer', 'desktop-worker-entry', 'desktop-repeat-authority'].includes(mode) ? `
+          try { new (require('node:worker_threads').Worker)(${JSON.stringify(mode === 'desktop-worker-entry' ? cli : desktop)},
+            {${mode === 'desktop-worker-options' ? 'eval:true,' : ''}workerData:{role:'desktop-authority',
+              endpoint:d.endpoint,buffer:new SharedArrayBuffer(${mode === 'desktop-worker-buffer' ? 8 : 1048584})}}); }
+          catch(e) { console.error(e.message); }` : ''}
+        ${mode.startsWith('desktop-output') ? `require('fs').writeFileSync(${JSON.stringify(output)},Buffer.alloc(${mode === 'desktop-output-cap' ? 33 : 32}));` : ''}
+        ${mode === 'desktop-output-repeat' ? `require('fs').writeFileSync(${JSON.stringify(output)},Buffer.alloc(1));` : ''}
+        ${mode === 'desktop-cancel' ? "setInterval(()=>{},100);" : "d.close().then(()=>console.log('DESKTOP_CLOSED'));"}`);
+      const sources = new Map(desktopSources); sources.set(cli, {source, sha256: sha(source)});
+      let pid;
+      const cancellation = new AbortController();
+      const result = await create({root: dir, guard, sources, game: desktopGame,
+        runtime: {desktopDirectory: path.join(dir, 'd'), outputs: [{path: output, maxBytes: 32}]}})
+        .run({entry: cli, args: desktopArgs, reportImports: true, timeoutMs: 10000,
+          graceMs: 200, closeMs: 2000, signal: cancellation.signal,
+          onChild: child => {pid = observedChild(child);},
+          setup(child) {
+            if (mode === 'desktop-cancel') child.stdout.on('data', b => {
+              if (b.toString().includes('DESKTOP=')) cancellation.abort();
+            });
+          }});
+      const r = result.receipt;
+      assert(r.exit && r.stdoutEOF && r.stderrEOF && r.identityAbsent && !r.cleanupFailure);
+      assert(r.writerReceipt?.stdoutEOF && r.writerReceipt?.stderrEOF);
+      assert((mode === 'desktop-cancel' || !r.writerReceipt?.failure) && !r.writerReceipt?.terminalError,
+        JSON.stringify({mode, receipt: r}));
+      if (mode === 'desktop-cancel') assert.match(r.writerReceipt.failure, /LAUNCH_CANCELLED/);
+      const stdoutFile = path.join(dir, 'startup-logs/stdout.log');
+      const out = fs.existsSync(stdoutFile) ? fs.readFileSync(stdoutFile, 'utf8') : '';
+      const stderrFile = path.join(dir, 'startup-logs/stderr.log');
+      assert.match(out, /DESKTOP=\{"rows":\[\],"foreground":0\}/,
+        JSON.stringify({mode, receipt: r,
+          stderr: fs.existsSync(stderrFile) ? fs.readFileSync(stderrFile, 'utf8') : ''}));
+      const audits = out.split('\n').filter(l => l.startsWith('[authenticated-host] '))
+        .map(l => JSON.parse(l.slice(21)));
+      const audit = audits.find(a => a.entry === cli);
+      if (mode !== 'desktop-cancel') {
+        assert(audit, mode + ': ' + out);
+        assert.deepEqual(audit.workerRequests.map(w => w.role), ['desktop-authority', 'desktop-client']);
+        for (const w of audit.workerRequests) assert.equal(w.sha256, desktopSources.get(desktop).sha256);
+      }
+      if (mode === 'desktop-roundtrip' || mode === 'desktop-output') {
+        assert.equal(result.status, 'success'); assert.match(out, /DESKTOP_CLOSED/);
+        assert(!fs.existsSync(path.join(dir, 'd')));
+        if (mode === 'desktop-output') assert.equal(fs.statSync(output).size, 32);
+      } else {
+        assert.equal(result.status, 'failed');
+        if (mode === 'desktop-cancel') assert.match(r.failure, /LAUNCH_CANCELLED/);
+        if (mode === 'desktop-endpoint') assert.match(out, /WORKER_ENDPOINT_MISMATCH/);
+        if (mode === 'desktop-repeat-client') assert.match(out, /WORKER_CLIENT_ALREADY_STARTED/);
+        if (mode === 'desktop-options') assert.match(out, /WORKER_REQUEST_NOT_PREPARED/);
+        if (mode === 'desktop-worker-options' || mode === 'desktop-worker-buffer') assert.match(out, /WORKER_REQUEST_NOT_PREPARED/);
+        if (mode === 'desktop-worker-entry') assert.match(out, /WORKER_ENTRY_NOT_PREPARED/);
+        if (mode === 'desktop-repeat-authority') assert.match(out, /WORKER_ENDPOINT_NOT_FRESH/);
+        if (mode === 'desktop-output-cap') {assert.match(out, /UNPREPARED_OUTPUT/); assert(!fs.existsSync(output));}
+        if (mode === 'desktop-output-repeat') {assert.match(out, /UNPREPARED_OUTPUT/); assert.equal(fs.statSync(output).size, 32);}
+      }
+      results.push({mode, ...result, audits, independent: absence(pid)});
+    }
+    {
+      const source = Buffer.from(`new (require(${JSON.stringify(desktop)}).ProcessDesktop)();`);
+      const sources = new Map(desktopSources); sources.set(cli, {source, sha256: sha(source)});
+      let pid;
+      const dir = path.join(base, 'p');
+      const result = await create({root: dir, guard, sources, game: desktopGame})
+        .run({entry: cli, args: desktopArgs, dependencyProbe: true, reportImports: true,
+          onChild: child => {pid = observedChild(child);}});
+      assert.equal(result.status, 'failed');
+      const r = result.receipt;
+      assert(r.exit && r.stdoutEOF && r.stderrEOF && r.identityAbsent && !r.cleanupFailure);
+      const out = fs.readFileSync(path.join(dir, 'startup-logs/stdout.log'), 'utf8');
+      assert.match(out, /DEPENDENCY_PROBE_DESKTOP_LISTEN_FENCE/);
+      assert(!fs.existsSync(path.join(dir, 'd')));
+      results.push({mode: 'desktop-probe-fence', ...result, independent: absence(pid)});
+      const longRoot = path.join(base, 'x'.repeat(108));
+      let spawned = false;
+      await assert.rejects(create({root: longRoot, guard, sources, game: desktopGame,
+        runtime: {desktopDirectory: path.join(longRoot, 'd'), outputs: []}})
+        .run({entry: cli, args: desktopArgs, onChild: () => {spawned = true;}}), /DESKTOP_SOCKET_PATH_TOO_LONG/);
+      assert.equal(spawned, false);
+      assert(!fs.existsSync(longRoot));
+    }
+    fs.unlinkSync(mediaFile);
     for (const mode of ['fd-authentic', 'fd-unpinned', 'fd-drift']) {
       const code = `const fs=require('fs');const file=${JSON.stringify(inputFile)};
         const read=()=>{try{const fd=fs.openSync(file,fs.constants.O_RDONLY|fs.constants.O_NONBLOCK);
@@ -68,7 +220,7 @@ async function run(guard) {
       let pid;
       const result = await create({root: path.join(base, mode), guard, sources: sourcesFor(code),
         inputs: mode === 'fd-unpinned' ? [] : [inputPin]})
-        .run({entry, dependencyProbe: true, reportImports: true, onChild: c => {pid = c.pid;},
+        .run({entry, dependencyProbe: true, reportImports: true, onChild: c => {pid = observedChild(c);},
           setup(c) {
             if (mode === 'fd-drift') c.stdout.once('data', () => {
               guard(4096); fs.writeFileSync(inputFile, '2:keydown:13'); c.stdin.end('read');
@@ -91,7 +243,7 @@ async function run(guard) {
       let pid, timer;
       const result = await api.run({entry, signal: controller.signal,
         timeoutMs: mode === 'timeout' ? 150 : 3000, graceMs: 100, closeMs: 2000,
-        onChild: child => { pid = child.pid; },
+        onChild: child => { pid = observedChild(child); },
         setup(child, logs) {
           if (mode === 'setup-failure') throw Error('EXPECTED_SETUP_FAILURE');
           if (mode === 'cancellation') {
@@ -129,7 +281,7 @@ async function run(guard) {
       let pid;
       const result = await create({root: path.join(base, mode), guard, sources: sourcesFor(code)})
         .run({entry, dependencyProbe: mode.startsWith('probe-'), reportImports: true,
-          onChild: child => { pid = child.pid; }});
+          onChild: child => { pid = observedChild(child); }});
       const r = result.receipt;
       assert.equal(result.status, 'failed');
       assert(r.exit && r.stdoutEOF && r.stderrEOF && r.identityAbsent && !r.cleanupFailure);
@@ -152,7 +304,17 @@ async function run(guard) {
     await assert.rejects(create({root: path.join(base, 'corrupt'), guard, sources: corrupt})
       .run({entry, onChild: () => { spawned = true; }}), /HOST_IDENTITY/);
     assert.equal(spawned, false);
-    return {pass: true, fixtureOnly: true, results, preparationChecks: ['pre-aborted', 'corrupt-host', 'reuse-refused']};
+    return {pass: true, fixtureOnly: true, desktopSources: [...desktopSources].map(([file, row]) =>
+      ({path: file, sha256: row.sha256})), ...diagnostics(),
+      preparationChecks: ['pre-aborted', 'corrupt-host', 'reuse-refused', 'socket-path-pre-spawn', 'manifest-and-input-pins']};
+  } catch (error) {
+    // Capture diagnostics while the temporary fixture still exists. Empty
+    // streams legitimately have no file; retain the receipt and stderr too.
+    try { error.fixtureDiagnostics = diagnostics(); }
+    catch (diagnosticError) {
+      error.fixtureDiagnostics = {results, children, diagnosticError: String(diagnosticError)};
+    }
+    throw error;
   } finally { fs.rmSync(base, {recursive: true, force: true}); }
 }
 module.exports = {run};
