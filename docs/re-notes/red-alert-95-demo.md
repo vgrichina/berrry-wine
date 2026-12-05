@@ -221,3 +221,7 @@ blocker that excluded the attempted representative WARP capsule.
 [Refinery continuation and storage blocker](red-alert-refinery-income-20261205.md)
 records the verified retained powered-base recovery and the forecast-inclusive
 pre-guest disk refusal. No new refinery, income, restore or strict capsule is claimed.
+
+[Serialized refinery action](ra95-refinery-action-20261205T001430.md) records
+the later single 480-second exclusive-budget lock timeout despite sufficient
+sampled disk admission. No guest, refinery, income, new save or restore ran.
