@@ -73,7 +73,8 @@ retain a statically checked corrected vector and exact input hashes. It was
 not launched. Any future game needs fresh authorization and fresh endpoints;
 this task's closed paths are evidence only.
 
-No game WARP/checkpoint or new scene observation exists. Duration,
+The game WARP is a32-byte header with zero calls and no END; its boundary
+sidecar is empty. No checkpoint or new scene observation exists. Duration,
 presentations, strict FULL memory/all mutable globals/all instances/both
 endpoints V8+SpiderMonkey checks remain unavailable. Incomplete work is
 excluded from measurement. The supplemental preparation at
