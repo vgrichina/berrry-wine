@@ -291,3 +291,11 @@ Further [native queue ownership and reentrant empty-query evidence](aoe2-native-
 [Ordinary gather admission (2026-12-05)](aoe2-ordinary-gather-20261205T001430.md): the single 300-second exclusive budget-lock wait expired before guest execution; no new restore or gathering observation.
 
 [Ordinary right-order attempt and normal restore (2026-12-05)](aoe2-gather-delivery-20261205T003731.md): Period selects a villager and the tree shows its gathering tooltip, but original right DOWN/UP remain host-owned through 2701; wood stays 200. Diagnostic save restores normally to 2707; no gather/delivery or safe repair is qualified.
+
+## 2026-12-05: ordinary RIGHT consumption boundary
+
+The preserved diagnostic2701 order stalls in the renderer's native hover gate,
+before RIGHT DOWN is dequeued or native USER can retrieve it. See the
+[queue-to-consumer diagnosis and bounded continuation](aoe2-input-consumption-20261205T0046.md)
+for the exact route, protected-contract limits, fresh-check outcomes and closure.
+Host queue retention and normal restore are not gathering progress.
