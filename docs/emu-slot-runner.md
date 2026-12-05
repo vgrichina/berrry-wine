@@ -67,9 +67,66 @@ concurrent progress, queued and active signal/AbortSignal cancellation,
 queue/runtime timeout, nonzero exit propagation, descendant cleanup, and lock
 reuse after each scope. No guest or CPU benchmark is involved.
 
+A waiter checks worker closure while polling for admission. A child that exits
+before its start event reports its exit and captured error immediately, rather
+than appearing as a slot-progress timeout. A synthetic pre-admission storage
+refusal covers that path without lowering the actual disk floor. The suite
+joins finite workers through pipe closure and checks their PIDs and private
+lock reuse in cleanup, including assertion failure paths.
+
 Historical motivating evidence (read-only): Homeworld
 `scratch/runs/homeworld-progress-20261205T0842/ordinary/native/receipt.json`
 closed with exit 75 after a single scan; Pinball
 `scratch/runs/pinball-progress-20261205T0846/run.cjs` used only slot 3 with a
 60-second wait and also closed with exit 75. Those closures remain failures;
 these controls do not establish new game progress or CPU performance.
+
+## Prepared Pinball admission
+
+`tools/pinball-queue-adapter.cjs` exports `create({own, historical, roles,
+reconstruct, guard, read})`. Trusted callers supply expected SHA-256 pins for
+their adapter and historical inputs. `reconstruct()` returns `{sources, pins}`,
+where `sources` is a Map of absolute filenames to exact recovered bytes.
+`roles` lists the complete module dependency filenames for `guest`, `native`,
+`authority` and `client`. Recover and authenticate any preparation helpers
+before importing them. Old success receipts never substitute for input pins.
+
+Call `adapter.run({queueOptions, consume})` once. It authenticates provenance,
+reconstructs once and copies the bytes before requiring the production queue.
+It then calls `withAdmission(queueOptions, callback)` directly in this process.
+Do not pass through the CLI `run`/`hold` process boundary or fork an old controller.
+The callback rechecks all retained files and in-memory hashes before calling
+`consume({load, bytes, allocation})`. All postqueue verification is read-only.
+`load(role, absoluteFilename)` compiles the prepared CommonJS/JSON bytes with
+a private cache and prepared relative dependencies; it never falls back to
+live source or the global require cache. Node builtins remain available.
+`bytes(role)` returns copies. Neither API can be used after closure.
+Access is revoked as soon as the admitted callback returns, including while
+the queue finishes its own bookkeeping.
+
+The consumer owns its bounded runtime, supervision and cleanup, and must await
+all of them before returning: admission retains slots through that returned
+promise. `allocation` includes slot descriptors, runtimeSeconds and signal.
+The adapter supplies verified inputs; it does not launch a guest or replace
+the native supervision contract. In particular, instantiate helper Workers
+only through a consumer that transfers the verified helper bytes; compiling
+a helper module does not redirect that module's later filename-based Worker
+launches. Prepared sources are trusted code, not a sandbox.
+
+Preparation, storage and callback errors close the adapter. Queue cancellation
+or timeout closes it without consuming bytes. Repeated callbacks fail, even
+if the queue tries to suppress the second error. The `admission` override and
+`withAdmission`'s `acquire` override are finite fixture seams; game routes use
+the production defaults and fixed global locks. Existing CLI behavior and
+native command supervision remain unchanged.
+
+Offline integration tests (no emulator slots or game binaries):
+
+```sh
+node tools/pinball-queue-adapter.test.cjs
+```
+
+They exercise the actual admission loop, authenticated input failures before
+and after queueing, read-only verification, stale receipt rejection, callback
+closure and a finite authored control child using the production control
+session and input-command client.

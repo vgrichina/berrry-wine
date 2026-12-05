@@ -5,12 +5,16 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const cp = require('node:child_process');
-const {weightFor, trySlots, admitted} = require('./emu-slot-runner.cjs');
+const {weightFor, trySlots, withAdmission, admitted} = require('./emu-slot-runner.cjs');
 const proc = require('./native-proc.cjs');
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 if (process.argv[2] === 'worker') {
   const opts = JSON.parse(process.argv[3]);
+  if (opts.fixtureDiskRefusal) {
+    delete opts.fixtureDiskRefusal;
+    opts.diskGuard = () => {throw Error('SYNTHETIC_STORAGE_REFUSED');};
+  }
   let abortTimer;
   if (opts.abortAfterMs) {
     const controller = new AbortController(); opts.signal = controller.signal;
@@ -25,6 +29,7 @@ if (process.argv[2] === 'worker') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'wine-slot-test-'));
   const locks = [1, 2, 3].map(n => path.join(root, `slot-${n}.lock`));
   const children = [], held = [];
+  let closedChildren = 0;
   const events = path.join(root, 'events.jsonl');
   fs.writeFileSync(events, '');
   const waitFor = async (predicate, label) => {
@@ -47,10 +52,20 @@ if (process.argv[2] === 'worker') {
     const child = cp.spawn(process.execPath, [__filename, 'worker', JSON.stringify(opts)], {stdio: ['ignore', 'pipe', 'pipe']});
     let output = '';
     child.stdout.on('data', b => { output += b; }); child.stderr.on('data', b => { output += b; });
-    const closed = new Promise(resolve => child.on('close', (code, signal) => resolve({code, signal, output})));
+    let closure;
+    const closed = new Promise(resolve => child.on('close', (code, signal) => {
+      closure = {code, signal, output}; closedChildren++; resolve(closure);
+    }));
     children.push({child, closed});
     return {child, gate, run, closed,
-      started: () => rows().some(r => r.id === id && r.kind === 'start'),
+      started: () => {
+        if (rows().some(r => r.id === id && r.kind === 'start')) return true;
+        // A pre-admission error (notably a disk refusal) cannot make progress.
+        // Surface its actual closure instead of hiding it behind a polling timeout.
+        if (closure) throw Error(`worker ${id} closed before start: ${JSON.stringify(closure)}`);
+        return false;
+      },
+      neverStarted: () => !rows().some(r => r.id === id && r.kind === 'start'),
       finish: () => fs.writeFileSync(gate, ''),
       result: () => JSON.parse(fs.readFileSync(path.join(run, 'done.json'), 'utf8'))};
   }
@@ -74,8 +89,44 @@ if (process.argv[2] === 'worker') {
     const one = trySlots(1, locks); assert(one, 'third lock leaked'); one.release(); h.release();}
   const watchdog = setTimeout(() => {for (const {child} of children) child.kill('SIGTERM');}, 45000);
   try {
+    // Same-process consumers retain their preparation through the actual queue.
+    // This allocator seam neither opens locks nor starts native children.
+    const prepared = new Map([['input', Buffer.from('exact')]]);
+    let attempts = 0, releases = 0, entries = 0;
+    const callbackOptions = {memoryMiB: 512, queueSeconds: 1, runtimeSeconds: 1, pollMs: 1,
+      diskGuard() {}, acquire() {
+        if (++attempts === 1) return null;
+        return {slots: [2], fds: [], release() {releases++;}};
+      }};
+    const callbackResult = await withAdmission(callbackOptions, async allocation => {
+      entries++; assert.equal(prepared.get('input').toString(), 'exact');
+      assert.deepEqual(allocation.slots, [2]); assert.equal(releases, 0);
+      await sleep(1); assert.equal(releases, 0); return 'consumed';
+    });
+    assert.equal(callbackResult, 'consumed'); assert.equal(entries, 1); assert.equal(releases, 1);
+    await assert.rejects(withAdmission(callbackOptions, () => {throw Error('consumer failure');}), /consumer failure/);
+    assert.equal(releases, 2);
+    let guards = 0;
+    await assert.rejects(withAdmission({...callbackOptions, diskGuard() {
+      if (++guards === 2) throw Error('post-allocation refusal');
+    }}, () => {throw Error('must not enter');}), /post-allocation refusal/);
+    assert.equal(releases, 3);
+    const controller = new AbortController(); controller.abort();
+    assert.equal((await withAdmission({...callbackOptions, signal: controller.signal}, () => {
+      throw Error('must not enter');
+    })).status, 'cancelled');
+    assert.equal((await withAdmission({...callbackOptions, queueSeconds: 0.01, acquire: () => null}, () => {
+      throw Error('must not enter');
+    })).status, 'queue-timeout');
+    console.log('PASS retained preparation, same-process admission, callback cleanup, refusal/cancel/timeout');
+
     assert.equal(weightFor(512), 1); assert.equal(weightFor(512.01), 2);
     for (const bad of [0, NaN, Infinity, -1]) assert.throws(() => weightFor(bad));
+    const refused = start('synthetic-refusal', 512, {fixtureDiskRefusal: true});
+    await assert.rejects(waitFor(refused.started, 'synthetic refusal'), /closed before start:.*SYNTHETIC_STORAGE_REFUSED/);
+    assert.equal((await refused.closed).code, 1);
+    assert(refused.neverStarted()); allFree();
+    console.log('PASS synthetic pre-admission refusal surfaces child closure, no guest, locks reusable');
     // Historical all-slot one-shot fails; the new waiter starts only after release.
     const all = hold([1, 2]), last = hold([3]);
     assert.equal(trySlots(1, locks), null, 'old immediate admission control');
@@ -124,12 +175,12 @@ if (process.argv[2] === 'worker') {
 
     const blocked = hold([1, 2, 3]);
     const timeout = start('queue-timeout', 1024, {queueSeconds: 0.25});
-    assert.equal((await done(timeout, 75)).status, 'queue-timeout'); assert(!timeout.started());
+    assert.equal((await done(timeout, 75)).status, 'queue-timeout'); assert(timeout.neverStarted());
     const cancel = start('queue-cancel', 512);
     await sleep(200); cancel.child.kill('SIGTERM');
-    assert.equal((await done(cancel, 130)).status, 'cancelled'); assert(!cancel.started());
+    assert.equal((await done(cancel, 130)).status, 'cancelled'); assert(cancel.neverStarted());
     const abort = start('queue-abort', 1024, {abortAfterMs: 200});
-    assert.equal((await done(abort, 130)).status, 'cancelled'); assert(!abort.started());
+    assert.equal((await done(abort, 130)).status, 'cancelled'); assert(abort.neverStarted());
     blocked.release(); allFree();
 
     const running = start('active-cancel', 1024);
@@ -155,6 +206,10 @@ if (process.argv[2] === 'worker') {
     for (const h of held) h.release();
     for (const {child} of children) if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
     await Promise.all(children.map(c => c.closed));
+    assert.equal(closedChildren, children.length, 'all finite workers joined through both pipe EOFs');
+    for (const {child} of children) assert(!proc.alive(child.pid), 'worker PID still alive');
+    allFree();
+    console.log(JSON.stringify({finiteWorkers: children.length, closedChildren, allPidsAbsent: true, privateLocksReusable: true}));
     fs.rmSync(root, {recursive: true, force: true});
   }
 })().catch(e => { console.error(e); process.exitCode = 1; });
