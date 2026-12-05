@@ -68,9 +68,65 @@ helper is executed. Its runner hash matches the original observed pin; the
 helper's historical observed hash remains null. Missing/corrupt transfers and
 the cancellation/setup failure cases also run as fresh supervised scopes.
 
-Remaining seams: full runner import closure, renderer package/native addon and
-dynamic import provenance, and actual authority/client execution are outside
-this selected declaration test.
+## Original0025 renderer dependency (2026-12-05)
+
+`tools/pinball-runner-imports.cjs` now consumes the original runner's actual
+`canvas-compat` and `renderer` imports, including the previously unsupported
+bare `pngjs` dependency. `prepareRenderer({sources, pins, lockBytes, archive})`
+requires the original runner hash above and the nine observed renderer source
+hashes in `originalRendererPins`. Sources are relative-path Buffer Map entries;
+`files` lists the exact required inputs. Recover these from Git base
+`6e743eb49b17d1ddad91ad85a9a8ec40c318c1f7` plus original0025 patches as data,
+and verify the opening census. No historical helper is executable authority.
+
+The original path is `test/run.js → canvas-compat → raster-canvas → pngjs`,
+alongside `renderer → surface / presentation-filter / renderer-input →
+region-map / mem-utils`. `dib` is retained for the renderer's lazy import.
+The selected declarations are derived from authenticated original runner bytes;
+the CLI body is excluded. PNG uses the maintained
+`quake2-authenticated-package.cjs` loader: lock metadata and fixed pngjs 7.0.0
+SHA-512 SRI authenticate the tarball before in-memory decompression. Package
+archive SHA-256 is
+`c4b71873d48a692dd5eeb1dcb62185c7aafe40f2180c7cc7f30ec71e89a080be`
+(160939 bytes). The package lock is recovered from Git plus patch exclusion,
+with no independently observed original lock hash; this limit remains explicit.
+Historical timing-helper observed identity remains **null**.
+
+`createRendererAdapter(prepared, guard).run({admission, consume})` carries all
+source, lock and archive bytes through the real private queue adapter.
+`consume` receives newly authenticated private material. Use
+`openRenderer(material)` inside the callback, then `close()` in `finally`.
+Its module cache is private; source/package imports never resolve through the
+working tree, installed modules or global require cache. Ambient region-map
+overrides are rejected. An unprepared lazy import permanently fails the session.
+`runRendererChild(material, {run, guard, signal})` transfers the retained bytes
+over a bounded stdin pipe to a fresh native-supervised child, which independently
+checks transport, record hashes, original observed source pins and package SRI.
+It stages no source tree. Allocation checks always receive explicit byte counts.
+
+Finite authored red/green pixels exercise the original Canvas factory,
+Win98Renderer constructor, offscreen factory, blit and PNG encode/decode.
+The authentic child consumes nine original library modules and 22 PNG modules;
+the derived import consumer is separately identified. Ten final fresh scopes
+exercise success, missing/corrupt transport, missing/corrupt archive, lock drift,
+forged runner/renderer pins, cancellation and setup failure. Every actual target
+has close and both output EOF observations, followed by independent PID absence;
+pre-aborted setup creates no process. Source missing/drift checks, cache poisoning,
+retention through admission, forged pins and unsupported GL imports are tested.
+
+Tracked checks: `node tools/pinball-runner-imports.test.cjs` checks boundary
+contracts; its exported `exercise(material, directory, guard)` takes recovered
+original inputs entirely in memory. Fresh recovery and full focused evidence:
+`scratch/runs/pinball-runner-closure-20261205T1550/verify.cjs`, `graph.json`,
+`focused-final.json`. No tracked test reads a run folder. The graph artifact is a
+textual literal-edge census plus the actual consumed-module list, not proof that
+every conditional/computed runner import is implemented.
+
+Remaining seams: full CLI execution, unselected imports and dynamic imports,
+optional GL/native dependencies, and actual authority/client execution remain
+OPEN. Original0025's selected 2D renderer path uses pure JS, so no native canvas
+addon is required by this test. No gameplay or timing is invented. Perf-suite
+T-797f7d86 remains linked only to the original0025 preparation recipe.
 Qualified capsules, OPEN exact inputs, historical unknown/refused scopes and
 rejected actions are unchanged. No game, emulator slot, snapshot, WARP, box or
 worker was created. Only finite timing-test children were created. Perf task
