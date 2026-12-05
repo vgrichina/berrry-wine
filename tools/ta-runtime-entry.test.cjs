@@ -29,7 +29,16 @@ async function unit() {
   assert.throws(() => applyPatch(Buffer.from('wrong\n'), parsePatch('diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n').get('x')), /patch context/);
   const main = root + '/main.cjs';
   assert(sourceLoader([record(main, 'module.exports=require.main===module&&module.require===require;\n')], [], {}, main).load(main));
-  return {checks: 10, synthetic: true};
+  const packageUser = record(a, "module.exports=[require('chosen').value,require.resolve('chosen')];");
+  const bindings = [{from:a,specifier:'chosen',to:b,sha256:records[1].sha256}];
+  const packageLoader = sourceLoader([packageUser, records[1]], [], {}, undefined, bindings);
+  bindings[0].to = '/drift';
+  assert.deepEqual(packageLoader.load(a), [41,b]);
+  assert.throws(() => sourceLoader([packageUser,records[1]], [], {}, undefined,
+    [{from:a,specifier:'chosen',to:b,sha256:'0'.repeat(64)}]), /package import pin/);
+  assert.throws(() => sourceLoader([packageUser,records[1]], [], {}, undefined,
+    [{from:a,specifier:'node:fs',to:b,sha256:records[1].sha256}]), /package import pin/);
+  return {checks: 13, synthetic: true};
 }
 
 // Authored finite child: original guest clock is consumed through the real
@@ -134,5 +143,83 @@ async function authenticSuite(config) {
   return {checks, children, negativePreSpawnChecks: 6, originalClockSelectedImport: true,
     fullPlan: {commands: 181, initialBatch: 25896, finalBatch: 33653}, authoredFixture: true};
 }
-module.exports = {unit, authenticSuite, record};
+// Recovered original CLI, renderer and PNG package execute in the very same
+// native-supervised fd3 route used by run(). No extracted CLI fragments.
+async function dependencySuite(config) {
+  const {root, records, packageImports, node, inputs, guard, directory, dispatcher} = config;
+  const options = {root, records, packageImports, node, inputs, guard, dispatcher,
+    native:path.join(root,'tools/native-supervise.cjs'), control:path.join(root,'test/control-session.js')};
+  const children = [], checks = [];
+  const runtime = name => ({entry:path.join(root,'test/run.js'), args:[], dependencyProbe:true,
+    totalMs:4000, runDirectory:path.join(directory,name)});
+  async function run(name, opts = options, expected, signal) {
+    let result, error;
+    try { result = await create(opts).run({...runtime(name),signal}); }
+    catch(e) { error=e; result=e.result; }
+    if(expected)assert.match(error?.message||'',expected,name);else assert.ifError(error);
+    const s=result?.observation;
+    assert(s?.close&&s.stdoutEOF&&s.stderrEOF&&s.absent&&s.procAbsent!==false,name);
+    const observer=require('node:child_process').spawnSync(node.file,['-e',
+      'const fs=require("node:fs"),p=Number(process.argv[1]);if(fs.existsSync("/proc/"+p))process.exit(4);try{process.kill(p,0);process.exit(2)}catch(e){if(e.code!=="ESRCH")process.exit(3)}',String(s.pid)],
+      {timeout:2000,maxBuffer:4096,stdio:'pipe'});
+    assert.equal(observer.status,0);s.independentObserver={status:observer.status,signal:observer.signal};
+    children.push({name,...s});checks.push({name,error:error?.message||null,pid:s.pid});return result;
+  }
+  const good=await run('original-selected-rendering');
+  assert.equal(good.dependency.entry,path.join(root,'test/run.js'));
+  assert.equal(good.dependency.gameBoot,false);
+  assert.deepEqual(good.dependency.pixels,[17,34,51,255,68,85,102,255]);
+  const internal=path.join(root,'node_modules/pngjs/lib/packer-sync.js');
+  assert(records.some(r=>r.file===internal));
+  const missing=await run('missing-package-member',{...options,records:records.filter(r=>r.file!==internal)},/dependency probe failed/);
+  assert.match(missing.observation.stderr,/missing private source/);
+  const denied=await run('missing-package-edge',{...options,packageImports:[]},/dependency probe failed/);
+  assert.match(denied.observation.stderr,/original rendering import failed/);
+  // Fault injection at the actual pipe write, outside the private loader.
+  // The target and original supervisor are real; no source is executed after
+  // an altered transfer, even if an altered record carries a matching hash.
+  async function transferFault(name, mutate) {
+    const cp=require('node:child_process'),spawn=cp.spawn;
+    let injected=false;
+    cp.spawn=function(...args) {
+      const child=spawn(...args);
+      if(child.stdio[3]) {
+        const end=child.stdio[3].end.bind(child.stdio[3]);
+        child.stdio[3].end=function(bytes,...rest) {injected=true;return end(mutate(bytes),...rest);};
+      }
+      return child;
+    };
+    try {
+      const result=await run(name,options,/dependency probe failed/);
+      assert(injected);assert.match(result.observation.stderr,/runtime transfer digest/);
+    }finally{cp.spawn=spawn;}
+  }
+  await transferFault('corrupt-transfer',bytes=>{const b=Buffer.from(bytes);b[0]^=1;return b;});
+  await transferFault('source-and-pin-drift',bytes=>{
+    const b=JSON.parse(bytes),r=b.records.find(r=>r.file===internal);
+    r.base64=Buffer.from('module.exports={};').toString('base64');r.sha256=sha('module.exports={};');delete r.bytes;
+    return Buffer.from(JSON.stringify(b));
+  });
+  const abort=new AbortController();let admitted=false,timer;
+  const cancellationGuard=n=>{guard(n);if(n>262144)admitted=true;else if(admitted&&n===0&&!timer)timer=setTimeout(()=>abort.abort(),1);};
+  try {await run('cancel-child',{...options,guard:cancellationGuard},/cancelled/,abort.signal);}
+  finally {clearTimeout(timer);}
+  let allocated=false;
+  const setupGuard=n=>{guard(n);if(n>262144)allocated=true;else if(allocated&&n===0)throw Error('dependency setup failure');};
+  await run('setup-failure',{...options,guard:setupGuard},/dependency setup failure/);
+  const pkg=records.find(r=>r.file===internal);
+  assert.throws(()=>create({...options,records:records.map(r=>r===pkg?{...r,base64:Buffer.from('corrupt').toString('base64')}:r)}),/source authentication/);
+  assert.throws(()=>create({...options,packageImports:packageImports.map(e=>({...e,sha256:'0'.repeat(64)}))}),/package import pin/);
+  const pre=new AbortController();pre.abort();
+  await assert.rejects(create(options).run({...runtime('pre-cancel'),signal:pre.signal}),/cancelled before setup/);
+  const fs=require('node:fs'),input=path.join(directory,'drift-input');
+  guard(5);fs.writeFileSync(input,'first');
+  try {
+    const prepared=create({...options,inputs:[...inputs,{file:input,sha256:sha('first')}]});
+    guard(5);fs.writeFileSync(input,'drift');
+    await assert.rejects(prepared.run(runtime('input-drift')),/input drift/);
+  }finally{fs.unlinkSync(input);}
+  return {checks,children,dependency:good.dependency,preSpawnNegatives:4,fullRunnerBooted:false};
+}
+module.exports = {unit, authenticSuite, dependencySuite, record};
 if (require.main === module) unit().then(r => console.log(JSON.stringify(r))).catch(e => {console.error(e);process.exitCode=1;});

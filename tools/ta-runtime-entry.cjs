@@ -78,10 +78,11 @@ function recover(root, pins, patches) {
 // This exact loader runs in both the adapter and its child. Private caches and
 // copied Buffers prevent live tree/require.cache fallback. Dynamic edges include
 // the originating filename, literal specifier, target and target hash.
-function sourceLoader(records, edges, overrides = {}, mainEntry) {
+function sourceLoader(records, edges, overrides = {}, mainEntry, packageImports = []) {
   const path = require('node:path'), vm = require('node:vm'), M = require('node:module');
   const hash = b => require('node:crypto').createHash('sha256').update(b).digest('hex');
-  const sources = new Map(), cache = new Map(), modules = new Map(), dynamic = new Map();
+  const sources = new Map(), cache = new Map(), modules = new Map(), dynamic = new Map(), packages = new Map();
+  const imported = [], loaded = [], failures = [];
   for (const r of records) {
     const b = Buffer.from(r.base64, 'base64');
     if (!path.isAbsolute(r.file) || path.normalize(r.file) !== r.file || sources.has(r.file) || hash(b) !== r.sha256 ||
@@ -92,6 +93,13 @@ function sourceLoader(records, edges, overrides = {}, mainEntry) {
     const key = e.from + '\0' + e.specifier;
     if (!sources.has(e.from) || !sources.has(e.to) || sources.get(e.to).sha256 !== e.sha256 || dynamic.has(key)) throw Error('dynamic import pin');
     dynamic.set(key, e.to);
+  }
+  for (const e of packageImports) {
+    const key = e.from + '\0' + e.specifier;
+    if (!sources.has(e.from) || !sources.has(e.to) || sources.get(e.to).sha256 !== e.sha256 ||
+        e.specifier.startsWith('.') || path.isAbsolute(e.specifier) || M.isBuiltin(e.specifier) || packages.has(key))
+      throw Error('package import pin');
+    packages.set(key, e.to);
   }
   function resolve(request, parent) {
     const base = path.resolve(path.dirname(parent), request);
@@ -137,12 +145,17 @@ function sourceLoader(records, edges, overrides = {}, mainEntry) {
     const mod = new M(file); mod.filename = file; cache.set(file, mod);
     function local(request) {
       if (Object.hasOwn(overrides, request)) return overrides[request];
-      if (request.startsWith('.') || path.isAbsolute(request)) return load(resolve(request, file));
+      if (request.startsWith('.') || path.isAbsolute(request)) {
+        const to = resolve(request, file); imported.push({from: file, specifier: request, to}); return load(to);
+      }
+      const target = packages.get(file + '\0' + request);
+      if (target) { imported.push({from: file, specifier: request, to: target}); return load(target); }
       if (!M.isBuiltin(request)) throw Error('unprepared package ' + request);
       return require(request);
     }
     local.resolve = request => {
       if (M.isBuiltin(request)) return request;
+      if (packages.has(file + '\0' + request)) return packages.get(file + '\0' + request);
       return resolve(request, file);
     };
     local.cache = Object.create(null);
@@ -153,22 +166,75 @@ function sourceLoader(records, edges, overrides = {}, mainEntry) {
       else vm.compileFunction(text(s.bytes), ['exports', 'require', 'module', '__filename', '__dirname'],
         {filename: file, importModuleDynamically: spec => importPinned(spec, file)})
         .call(mod.exports, mod.exports, local, mod, file, path.dirname(file));
-      mod.loaded = true; return mod.exports;
-    } catch (e) { cache.delete(file); throw e; }
+      mod.loaded = true; loaded.push(file); return mod.exports;
+    } catch (e) { failures.push({file, message:e.message}); cache.delete(file); throw e; }
   }
-  return {load, close() { sources.clear(); cache.clear(); modules.clear(); dynamic.clear(); },
+  return {load, get imported() { return structuredClone(imported); }, get loaded() { return [...loaded]; },
+    get failures() { return structuredClone(failures); },
+    close() { sources.clear(); cache.clear(); modules.clear(); dynamic.clear(); packages.clear(); },
     async import(from, specifier) { return (await importPinned(specifier, from)).namespace; }};
 }
 
-function childProgram() {
+// Reuse the maintained SRI-before-decompression parser. Only authenticated
+// package bytes become source records; installed node_modules is never read.
+function preparePngjs({root, records, lockBytes, archive, guard}) {
+  guard(8000000);
+  const authenticated = require('./quake2-authenticated-package.cjs').authenticate(lockBytes, archive);
+  const packageRecords = [...authenticated.files].filter(([p]) => p.endsWith('.js') || p.endsWith('.json'))
+    .map(([p, b]) => ({file: path.resolve(root, p), bytes: b.length, sha256: sha(b),
+      base64: b.toString('base64'), format: p.endsWith('.json') ? 'json' : 'cjs'}));
+  const to = path.resolve(root, authenticated.main);
+  const pin = packageRecords.find(r => r.file === to);
+  const packageImports = ['test/run.js', 'lib/raster-canvas.js'].map(file => {
+    const from = path.resolve(root, file);
+    if (!records.some(r => r.file === from)) throw Error('missing selected package consumer ' + file);
+    return {from, specifier: 'pngjs', to, sha256: pin.sha256};
+  });
+  return {records: packageRecords, packageImports, archiveSha256: authenticated.archiveSha256,
+    lockSha256: authenticated.lockSha256};
+}
+
+function renderingProbe(loader, b) {
+  // The actual original CLI executes its top-level imports. This existing
+  // validation stops before auto-build, main(), WASM allocation or game work.
+  let stopped;
+  try { loader.load(b.entry); } catch (e) { stopped = e.message; }
+  if (stopped !== '--gl-renderer must be software (the JS webgl renderer is retired; --headless-gl puts GL on the WebGL executor)')
+    throw Error('original runner probe boundary: ' + stopped);
+  const path = require('node:path'), root = path.dirname(path.dirname(b.entry));
+  const canvasFile = path.join(root, 'lib/canvas-compat.js'), rendererFile = path.join(root, 'lib/renderer.js');
+  for (const file of [canvasFile, rendererFile]) if (!loader.loaded.includes(file))
+    throw Error('original rendering import failed ' + file + ': ' + JSON.stringify(loader.failures));
+  const edges = loader.imported.filter(e => e.specifier === 'pngjs');
+  if (!edges.some(e => e.from === b.entry) || !edges.some(e => e.from === path.join(root, 'lib/raster-canvas.js')))
+    throw Error('original PNG imports incomplete');
+  const {createCanvas} = loader.load(canvasFile), {Win98Renderer} = loader.load(rendererFile);
+  const {PNG} = loader.load(edges[0].to);
+  const canvas = createCanvas(2, 1), renderer = new Win98Renderer(canvas), back = renderer._createOffscreen(2, 1);
+  const pixels = [17, 34, 51, 255, 68, 85, 102, 255];
+  const ctx = back.getContext('2d'), image = ctx.createImageData(2, 1);
+  image.data.set(pixels); ctx.putImageData(image, 0, 0); renderer.ctx.drawImage(back, 0, 0);
+  const encoded = canvas.toBufferSync('png'), decoded = PNG.sync.read(encoded);
+  if (decoded.width !== 2 || decoded.height !== 1 || !Buffer.from(decoded.data).equals(Buffer.from(pixels))) throw Error('original PNG roundtrip');
+  return {entry: b.entry, boundary: stopped, pixels, pngBytes: encoded.length,
+    pngSha256: require('node:crypto').createHash('sha256').update(encoded).digest('hex'),
+    imported: loader.imported.filter(e => e.specifier === 'pngjs' || e.from === b.entry),
+    loaded: loader.loaded, gameBoot: false};
+}
+
+function childProgram(expected) {
   return `const fs=require('node:fs');let text='';const input=fs.createReadStream(null,{fd:3});
 input.on('data',b=>{text+=b;if(text.length>32000000)process.exit(93)});
-input.on('end',()=>{try{const b=JSON.parse(text);if(process.version!==b.version)throw Error('Node version');
+input.on('end',()=>{try{
+if(require('node:crypto').createHash('sha256').update(text).digest('hex')!==${JSON.stringify(expected)})throw Error('runtime transfer digest');
+const b=JSON.parse(text);if(process.version!==b.version)throw Error('Node version');
 process.argv=[process.execPath,b.entry,...b.args];
 const refuse=()=>{throw Error('unprepared nested runtime')};
 const cp=require('node:child_process');for(const k of ['spawn','spawnSync','fork','exec','execSync','execFile','execFileSync'])cp[k]=refuse;
 require('node:worker_threads').Worker=class{constructor(){refuse()}};
-(${sourceLoader.toString()})(b.records,b.edges,{},b.entry).load(b.entry);
+const loader=(${sourceLoader.toString()})(b.records,b.edges,{},b.entry,b.packageImports);
+if(b.probe)console.log('[ta-dependency] '+JSON.stringify((${renderingProbe.toString()})(loader,b)));
+else loader.load(b.entry);
 }catch(e){console.error(e.stack);process.exitCode=1}});`;
 }
 
@@ -205,7 +271,7 @@ function create(options) {
   if (typeof guard !== 'function') throw Error('explicit byte guard required');
   // Copy caller-owned records before importing anything. No mutable Map escapes.
   const o = structuredClone({...options, guard: undefined});
-  const loader = sourceLoader(o.records, o.dynamicImports || []);
+  const loader = sourceLoader(o.records, o.dynamicImports || [], {}, undefined, o.packageImports || []);
   let used = false;
   const verify = () => {
     guard(0);
@@ -225,12 +291,14 @@ function create(options) {
       const r = structuredClone({...runtime, signal: undefined});
       if (!(r.totalMs > 0 && r.totalMs <= 180000 && Number.isFinite(r.totalMs))) throw Error('finite runtime required');
       if (!Array.isArray(r.args) || r.args.some(s => typeof s !== 'string')) throw Error('literal args required');
+      if (r.dependencyProbe && (r.entry !== path.join(o.root, 'test/run.js') || r.args.length)) throw Error('original runner probe requires empty args');
       if (signal?.aborted) throw Error('cancelled before setup');
       verify();
       // Check entry presence/authentication before allocating a native scope.
       if (!o.records.some(x => x.file === r.entry)) throw Error('missing child source');
       const bundle = Buffer.from(JSON.stringify({version: o.node.version, entry: r.entry,
-        args: r.args, records: o.records, edges: o.dynamicImports || []}));
+        args: r.dependencyProbe ? ['--no-build', '--gl-renderer=ta-dependency-probe'] : r.args,
+        probe: !!r.dependencyProbe, records: o.records, edges: o.dynamicImports || [], packageImports: o.packageImports || []}));
       guard(bundle.length + 262144); // transfer pipe and finite native receipt
       let observation, dispatching, setupFailure, child, session;
       const scopedCP = {...cp, spawn(...args) {
@@ -240,6 +308,10 @@ function create(options) {
         // All closure observers exist before fallible setup or transfer.
         try {
           guard(0);
+          if (r.dependencyProbe) {
+            child.stdio[3].on('error', observer.fail); child.stdio[3].end(bundle);
+            return child;
+          }
           const ctlCP = {...cp, spawn: () => child};
           const ctlLoader = sourceLoader(o.records, o.dynamicImports || [],
             {'child_process': ctlCP, 'node:child_process': ctlCP});
@@ -269,17 +341,23 @@ function create(options) {
         if (signal?.aborted) throw Error('cancelled before spawn');
         const now = Date.now() / 1000;
         try { receipt = await native.supervise(r.runDirectory,
-          [o.node.file, '--experimental-vm-modules', '-e', childProgram()], {
+          [o.node.file, '--experimental-vm-modules', '-e', childProgram(sha(bundle))], {
             deadline: now + r.totalMs / 1000, cleanup_deadline: now + r.totalMs / 1000 + 4,
             grace: 0.1, cwd: o.root, stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
-            env: {...process.env, NODE_OPTIONS: '', NODE_PATH: ''},
+            env: {...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('WINE_'))), NODE_OPTIONS: '', NODE_PATH: ''},
             disk: {path: '/home', minFreeBytes: 6000000000, pollMs: 100},
           }); } catch (e) { supervisionFailure = e; }
         const dispatched = dispatching ? await dispatching : null;
         const observed = observation ? await observation : null;
-        const result = {receipt, dispatched, observation: observed?.state || null};
+        let dependency = null;
+        if (r.dependencyProbe && observed?.state.close?.code === 0) {
+          const lines = observed.state.stdout.split('\n').filter(l => l.startsWith('[ta-dependency] '));
+          if (lines.length === 1) dependency = JSON.parse(lines[0].slice(16));
+        }
+        const result = {receipt, dispatched, observation: observed?.state || null, dependency};
         const failure = setupFailure || supervisionFailure || observed?.failure ||
-          (!dispatched?.completed ? Error(dispatched?.error || 'dispatcher did not complete') : null) ||
+          (r.dependencyProbe ? (!dependency ? Error('dependency probe failed') : null) :
+            (!dispatched?.completed ? Error(dispatched?.error || 'dispatcher did not complete') : null)) ||
           (!receipt || native.exitStatus(receipt) !== 0 ? Error('native runtime failed') : null);
         if (failure) { failure.result = result; throw failure; }
         return result;
@@ -289,4 +367,4 @@ function create(options) {
       }
     }};
 }
-module.exports = {create, recover, parsePatch, applyPatch, sourceLoader, sha};
+module.exports = {create, recover, parsePatch, applyPatch, sourceLoader, preparePngjs, sha};
