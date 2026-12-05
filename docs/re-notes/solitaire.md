@@ -510,3 +510,59 @@ explicitly admitted fresh runner and these two diagnostic modules differ.
 Original media/module/save/recipe fingerprints match. Historical UNKNOWN and
 every part of rejected0117/1146 remain untouched. This is observed legal
 gameplay plus a concrete incomplete-capture blocker, not a canonical replay.
+
+## Complete persistent gameplay replay, 2026-12-05T191754
+
+Evidence: `scratch/runs/solitaire-persistent-complete-recording-20261205T191754/`,
+task T-797f7d86. One fresh session restored the original S1171 normally,
+including all 19 host parts, using the original module, media and execution
+arguments. Personally inspected the score115 board, drew the stock and
+dragged waste3heart onto tableau4club. At1211 the settled board shows score120
+and waste4spade. The later post-END PNG shows time15 and score118; it is
+outside the presentation denominator. This is representative gameplay, not
+a completed Solitaire deal.
+
+A detached controller retained the driver's writable input pipe across tool
+calls. Actual nonce/CLI-ready handshakes preceded restore. A harmless actual
+CLI fixture first proved balanced mouse/key input, PNG, snapshot, authenticated
+scanner startup, END, closed writer descriptor, quit and both output EOFs.
+The maintained Solitaire loader already handles both Worker import spellings;
+the fresh 213-source closure explicitly pins `scan-worker.js`. No shared
+recorder or other maintained source was changed. The 212-source original
+preparation remains recoverable; only the previously admitted runner END fix
+and two GDI diagnostic modules differ. All fresh source pins and original
+module/media/save/recipe pins matched afterward.
+
+Small sequential ACKs (at most25 batches after the gesture) reached3171.
+The original boundary clocks prove **10000 guest milliseconds**, with2000
+replayed `run` calls and2001 contiguous batch marks. The original renderer's
+hash-chained ledger proves **two changed GDI display publications**, zero
+mixed/DirectX publications and no inferred logical-frame count. Ordinary
+input schedule, renderer dequeue and DispatchMessage observations are retained;
+raw-MSG enqueue IDs and dispatch correlation are not inferred for gestures.
+END, the writer-completion receipt and the closed writer preceded orderly
+quit. Native and driver exited0, with both streams drained to EOF.
+
+Direct V8 and SpiderMonkey verification both pass strict FULL replay with
+no settings, loose mismatches or cache flush. Each engine independently
+matches all536870912 memory bytes and all4411 mutable globals of the single
+instance at **both1171 and3171**. The final sparse-memory artifact also
+matches every original page hash and the full-memory hash. Verification
+used two global slots and `now()=>0`; no replay timing or CPU measurement
+was collected. Ten focused startup/GDI/CLI-END tests passed.
+
+Canonical recipe:
+`scratch/perf-suite/sol/persistent-complete-recording-20261205T191754/sol/recipe.json`.
+Both maintained `loadRecipe` and `projectCapture` pass, including the original
+GDI ledger denominator. Local artifact hard links retain the existing payloads;
+Git plus relevant patches and pinned npm recovery cover sources. An initial
+projection rejected root-level receipt names; placing pinned receipts under
+`logs/` satisfied its required suffix convention without changing capture data.
+
+All recorded native/controller/driver/verification PIDs and native Worker
+threads are absent. Both owned desktop socket inodes/paths, the board watcher,
+end gate and watchdog owners are gone; inherited lock holders are absent.
+The native disk guard observed a minimum4230463488 free bytes on `/home`.
+No second game session, workers or boxes were created; box ID/state/expiry/
+stop receipt are null. CPU remains null and no final performance rate is
+claimed. Earlier UNKNOWN outcomes and rejected0117/1146 remain untouched.
