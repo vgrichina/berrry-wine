@@ -1,5 +1,10 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+The [2026-12-05 bounded tutorial-startup attempt](mdk2-current-tutorial-startup-20261205.md)
+proves finite actual CLI control and ordinary close, but does not qualify
+New Game/Medium or tutorial gameplay. Two original runs are closed; a new
+normal loading snapshot is retained, with no CPU or compatibility-fix claim.
+
 The [23:10 I/O follow-up](mdk2-io-progress-2310-20261204.md) completed one
 bounded original startup through 160 batches with post-video worker archive
 reads and no critical-section parks/steals. Visible gameplay remains unobserved.
