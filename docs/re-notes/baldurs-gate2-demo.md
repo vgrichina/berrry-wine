@@ -274,3 +274,5 @@ The separate WARP queue closed on its disk guard before starting a guest;
 the new nested perf-suite entry is preparation only, with no new timing claim.
 
 - 2026-12-04 recruited-party continuation: [Jaheira quest, authentic quicksave reload, checkpoint restore and strict 10s all-instance gameplay capsule](bg2-party-progress-20261204.md). No combat or area-transition claim; no CPU timing.
+
+- 2026-12-05 [next quest-action attempt](bg2-next-quest-20261205T0027.md): single300s exclusive budget wait expired before guest startup; no new action, save or restore claim. Checkpoint10531 remains the predecessor's latest verified state.
