@@ -5,6 +5,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const zlib = require('node:zlib');
 const { execFileSync } = require('node:child_process');
 const formatPath = require.resolve('../lib/snapshot/format');
 const { writeSnapshot } = require(formatPath);
@@ -44,7 +45,148 @@ function untouched(file, dir) {
   assert.deepEqual(fs.readFileSync(file + '.tmp'), foreign, 'foreign .tmp preserved');
   assert.deepEqual(fs.readdirSync(dir).sort(), ['save.wasnap', 'save.wasnap.tmp'], 'owned staging retired');
 }
+// Small, independently framed multi-chunk oracle, including binary views,
+// UTF-8 IDs, repeated tags, raw bytes and empty compressed payloads.
+const backing = Buffer.alloc(65552);
+let seed = 12345;
+for (let i = 0; i < backing.length; i++) {
+  seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5;
+  backing[i] = seed & 255;
+}
+const multi = [
+  { tag: 'META', data: Buffer.from('{"batch":7}') },
+  { tag: 'DATA', id: 'memory-é', data: backing.subarray(7, 65543), compress: true },
+  { tag: 'DATA', id: 'raw', data: backing.subarray(11, 8203) },
+  { tag: 'HOST', id: 'empty', data: Buffer.alloc(0), compress: true },
+  { tag: 'DATA', id: '', data: Buffer.alloc(32768, 65), compress: true },
+];
+function container(entries, codec) {
+  const parts = [Buffer.from('WSNP\x01\0\0\0')], digests = [];
+  for (const c of entries) {
+    const id = Buffer.from(c.id || '');
+    const stored = !c.compress ? c.data : codec === 1 ? zlib.zstdCompressSync(c.data, {
+      params: { [zlib.constants.ZSTD_c_compressionLevel]: 3 },
+    }) : zlib.deflateSync(c.data);
+    const framing = Buffer.alloc(8 + id.length + 20);
+    framing.write(c.tag, 0, 4, 'latin1');
+    framing.writeUInt32LE(id.length, 4); id.copy(framing, 8);
+    framing[8 + id.length] = c.compress ? codec : 0;
+    framing.writeBigUInt64LE(BigInt(c.data.length), 12 + id.length);
+    framing.writeBigUInt64LE(BigInt(stored.length), 20 + id.length);
+    const d = hash(c.data); digests.push(d);
+    parts.push(framing, d, stored);
+  }
+  return Buffer.concat([...parts, Buffer.from('WEND'), hash(Buffer.concat(digests))]);
+}
 try {
+  const native = zlib.zstdCompressSync;
+  try {
+    for (const codec of [2, ...(typeof native === 'function' ? [1] : [])]) {
+      zlib.zstdCompressSync = codec === 1 ? native : undefined;
+      for (const entries of [[], multi.map(c => ({ ...c, compress: false })), multi]) {
+        check(`streamed exact v1 bytes codec=${codec} chunks=${entries.length}`, (file, dir) => {
+          const want = container(entries, codec);
+          const ends = entries.map((c, i) => container(entries.slice(0, i + 1), codec).length - 36);
+          let stage, writes = 0, consumed = 0;
+          const iterable = {
+            *[Symbol.iterator]() {
+              for (const c of entries) {
+                // Advancing the producer requires the previous payload to be
+                // fully on disk, with final publication still untouched.
+                if (consumed) {
+                  assert.ok(writes > 0);
+                  const partial = fs.readFileSync(stage);
+                  assert.deepEqual(partial, want.subarray(0, partial.length));
+                  assert.equal(partial.length, ends[consumed - 1], 'previous payload fully written');
+                }
+                assert.deepEqual(fs.readFileSync(file), prior);
+                consumed++;
+                yield c;
+              }
+            },
+          };
+          patched('openSync', (original, target, flags) => {
+            if (flags === 'r') return original(target, flags); // fixture observations
+            assert.equal(flags, 'wx'); stage = target;
+            return original(target, flags);
+          }, () => patched('writeFileSync', (original, fd, bytes) => {
+            assert.equal(typeof fd, 'number'); writes++;
+            original(fd, bytes);
+          }, () => {
+            // Raw encoding needs no concatenation at all, including the
+            // trailer digest. Keep the oracle outside this guarded scope.
+            const concat = Buffer.concat;
+            if (entries.every(c => !c.compress)) Buffer.concat = () => {
+              throw new Error('writer must not concatenate raw container buffers');
+            };
+            try { writeSnapshot(file, iterable); } finally { Buffer.concat = concat; }
+          }));
+          assert.equal(consumed, entries.length);
+          assert.deepEqual(fs.readFileSync(file), want);
+          assert.deepEqual(fs.readFileSync(file + '.tmp'), foreign);
+          assert.equal(fs.readdirSync(dir).length, 2);
+        });
+      }
+    }
+  } finally { zlib.zstdCompressSync = native; }
+  console.log(`Native zstd byte equivalence: ${typeof native === 'function' ? 'tested' : 'unavailable; not tested'}`);
+  check('short underlying writes complete all multi-chunk bytes', (file, dir) => {
+    const entries = multi.map(c => ({ ...c, compress: false }));
+    const want = container(entries, 0);
+    let shortWrites = 0;
+    patched('writeSync', (original, fd, bytes, offset, length, position) => {
+      if (length > 7) shortWrites++;
+      return original(fd, bytes, offset, Math.min(length, 7), position);
+    }, () => writeSnapshot(file, entries));
+    assert.ok(shortWrites > 100, 'actual short-write loop exercised');
+    assert.deepEqual(fs.readFileSync(file), want);
+    assert.deepEqual(fs.readFileSync(file + '.tmp'), foreign);
+    assert.equal(fs.readdirSync(dir).length, 2);
+  });
+  for (const at of [12, 14]) {
+    check(`late partial write failure at call ${at} cleans staging`, (file, dir) => {
+      const error = Object.assign(new Error('late write failure'), { code: 'ENOSPC' });
+      let writes = 0, fd;
+      patched('writeFileSync', (original, target, bytes) => {
+        fd = target;
+        assert.deepEqual(fs.readFileSync(file), prior);
+        if (++writes === at) {
+          original(target, bytes.subarray(0, 3));
+          throw error;
+        }
+        return original(target, bytes);
+      }, () => assert.throws(() => writeSnapshot(file, multi.slice(0, 2)), e => e === error));
+      assert.equal(writes, at, 'second payload or final trailer digest reached');
+      untouched(file, dir);
+      assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
+    });
+  }
+  check('encoding failure after a completed chunk preserves error and cleans staging', (file, dir) => {
+    const error = new Error('finite encoding failure');
+    let fd;
+    const broken = { tag: 'DATA', get data() { throw error; } };
+    patched('writeFileSync', (original, target, bytes) => {
+      fd = target; return original(target, bytes);
+    }, () => assert.throws(() => writeSnapshot(file, [multi[0], broken]), e => e === error));
+    untouched(file, dir);
+    assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
+  });
+  check('compression failure leaves absent destination absent and closes staging', (file, dir) => {
+    fs.unlinkSync(file);
+    const error = new Error('finite compression failure');
+    const compress = zlib.deflateSync, native = zlib.zstdCompressSync;
+    let fd;
+    try {
+      zlib.zstdCompressSync = undefined;
+      zlib.deflateSync = () => { throw error; };
+      patched('writeFileSync', (original, target, bytes) => {
+        fd = target; return original(target, bytes);
+      }, () => assert.throws(() => writeSnapshot(file, multi), e => e === error));
+    } finally { zlib.deflateSync = compress; zlib.zstdCompressSync = native; }
+    assert.deepEqual(fs.readdirSync(dir), ['save.wasnap.tmp']);
+    assert.deepEqual(fs.readFileSync(file + '.tmp'), foreign);
+    assert.throws(() => fs.fstatSync(fd), { code: 'EBADF' });
+  });
   check('successful publication preserves foreign .tmp and exact format bytes', (file, dir) => {
     writeSnapshot(file, chunks);
     assert.deepEqual(fs.readFileSync(file), expected);
