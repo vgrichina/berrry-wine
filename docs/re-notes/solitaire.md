@@ -162,3 +162,8 @@ exposing 3♦/9♥, score 0→10, and a batch-181 snapshot whose normal restore
 and five-batch continuation reproduce the saved PNG bytes exactly. Empty
 foundations and CLI quit are explicit limits; the closed December 1 scopes
 were untouched. No production change or performance measurement.
+
+[S181 continuation to S232](solitaire-foundation-20261205T0058.md) adds
+6♦→7♣ and a manual flip exposing 6♠, score 10→15. New S232 normal restore
+and matching five-batch continuation have byte-identical PNGs. Foundations
+remain empty; original guest controls only, no production change.
