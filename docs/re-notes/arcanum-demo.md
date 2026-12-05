@@ -1,5 +1,14 @@
 # Arcanum demo
 
+## First-refusal allocation diagnosis (2026-12-05)
+
+The original loading cause remains unknown. One fresh 512 MiB diagnostic
+closed at batch 495 after its raw reader failed, before the retained first
+refusal after ACK 500. The actual `--dump-virtual-maps` option produced 68
+pre-refusal maps, but no original arena/private-list census. No allocator fix
+or second original launch was justified. See [the source boundary, evidence
+and diagnostic limitation](arcanum-loading-allocation-cause-20261205.md).
+
 ## Original fixture recovery recipe (2026-12-05)
 
 `node tools/fetch-fixture.js arcanum_demo --plan` now reports a read-only
