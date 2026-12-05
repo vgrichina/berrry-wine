@@ -1,5 +1,63 @@
 # Solitaire (NT debug build in Entertainment Pack)
 
+## Canonical replay attempt: observed score120, recording incomplete (2026-12-05)
+
+Run `scratch/runs/solitaire-canonical-legal-gameplay-20261205T184953/`
+restored original S1131 in one fresh native-supervised session. Both the
+harmless persistent-pipe nonce exchange and the actual driver's preallocation
+exchange passed. Original media/module/save and all16 input pins matched;
+211 of212 source identities were unchanged. The sole intentional fresh pin
+was current `test/run.js`, including published END-order repair `a8b36457b`.
+Reversing exactly that repair in memory reproduces the original runner hash.
+The213 explicitly prepared source records include the lazy recorder scanner;
+snapshot/recording module preparation completed before guest admission.
+Undeclared parent imports fail explicitly, and native Workers use the prepared
+loader without a live-source fallback. No maintained code was changed.
+
+I personally inspected the score105 restore, performed and inspected the
+3♦ foundation move (score115), and moved3♣ onto4♦, exposing4♥. New
+`gameplay.wasnap` saved at1171: one instance,19 host parts. Its maintained
+memory/global codec roundtrip exactly reproduces all512MiB and4410 saved
+mutable globals, matching the original WARP SNAP memory/global values; the
+additional replay run-depth global is zero. This is an **offline codec check**,
+not a normal new guest restore, host-part adoption or both-engine qualification.
+
+Inside the recording, a stock draw exposed3♥. I dragged it from waste onto
+the exposed4♣ in tableau column4 and personally inspected
+`after-fresh-legal-move.png` at1211: score **115→120**,3♥ on4♣,4♠ now
+exposed in waste. All dependent commands received sequential ACKs. Three early
+step commands mistakenly used `count` instead of `n`, each running one batch;
+a subsequent `n:17` reached the intended1150 board. The actual command log
+retains this correction. A later attempted replacement of an already queued
+100-step request lost the consumption race: the ACK proves100 steps executed,
+not the replacement save. No score120 checkpoint is claimed.
+
+**Canonical goal failed.** The configured WARP window1171..3171 was stopped
+early. Only its original start boundary exists (guest clock5850ms); actual
+window duration remains null. `--gdi-display-audit` was omitted, so there is
+also no qualifying presentation denominator. The task-local controller ended
+driver input immediately after quit ACK at1312. Driver EOF sent SIGTERM to
+the supervisor, whose five-second grace expired while recorder finalization
+was still unfinished; the guest received SIGKILL and launcher exited137.
+WARP has no END or final report. It must not be replayed, repaired into a
+measurement, or counted as full-state endpoint qualification. Future controller
+closure must await native exit and both drained streams before ending driver
+input, with its independent finite deadline retained. No closed endpoint was
+contacted and no second game was started.
+
+The maintained perf-suite loader accepts only the run's separate preparation
+recipe. Supplemental
+`scratch/perf-suite/sol/canonical-legal-gameplay-20261205T184953.json`
+records `EXCLUDED_INCOMPLETE`, CPU null, absent end/presentation denominators
+and no V8/SpiderMonkey qualification. The original0025 recipe still hashes
+to `e30045ae0c3c07ca57199b79910956e0686ece4f2540646b139cda5e3bf5f033`.
+Eight startup tests pass. No code commit/build, benchmark box or worker was
+needed. All recorded native/driver PIDs are absent, both streams drained,
+supervision reports no tracked leaks, and owned slot3 was available afterward.
+Minimum sampled free disk was4,769,693,696 bytes. Original media, module,
+save and recipe, foreign WIP, historical UNKNOWN and rejected0117/1146
+scopes remain untouched. Box id/state/expiry/stop receipt are null.
+
 ## Original S1131 onward legal move, 2026-12-05 18:19 UTC
 
 Run `scratch/runs/solitaire-onward-legal-gameplay-20261205T181823/`
