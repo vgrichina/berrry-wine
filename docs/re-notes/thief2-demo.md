@@ -433,3 +433,10 @@ container/module/save/media checked offline, decoded memory exactly 512 MiB.
 No new gameplay/restore/capsule: 6.06–6.08 GB available cannot preserve the
 explicit 6 GB floor plus corpus/peer/own reserve (ordinary admission 7.85 GB).
 Prior dark torch/ammo8 remains historical; closed capture scopes untouched.
+
+## Ordinary exploration lock admission, 2026-12-05 00:14:30 scope
+
+[Finite budget-lock timeout](thief2-exploration-action-20261205T001430.md):
+the single 120-second exclusive-lock wait expired while Commandos held it.
+No new guest, restore, action or save; S6154 remains the historical checkpoint.
+The revised 6.5 GB admission serializes corpus allocation; no WARP was started.
