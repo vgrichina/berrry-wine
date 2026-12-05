@@ -104,3 +104,33 @@ test('raw endpoint selector binds recording paths and rejects calibration-only o
   fs.writeFileSync(path.join(dir,relocated.path),changed.map(x=>JSON.stringify(x)).join('\n'));relocated.sha256=hash(path.join(dir,relocated.path));a.throws(()=>run([relocated]),/words/);
  } finally {fs.rmSync(dir,{recursive:true,force:true});}
 });
+test('complete pinned capture selects nested producer endpoints and refuses ambiguity or broken identity',()=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wine-global-pinned-'));
+ try {
+  const module=path.join(dir,'module.wasm'),evidence=path.join(dir,'capture.json');fs.writeFileSync(module,wasm);
+  const replay=path.join(dir,'capture/window.warp');fs.mkdirSync(path.dirname(replay),{recursive:true});fs.writeFileSync(replay,'authored recording identity');
+  const rows=[10,20].map(batch=>({batch,memoryBytes:65536,memoryHash:[1,2],rows:[{instance:0,globals:[{name:'__wrg0',words:[3]},{name:'__wrg1',words:[4,0]}]}]}));
+  const save=(name,data=rows)=>{const file=path.join(dir,name);fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,data.map(x=>JSON.stringify(x)).join('\n'));return {path:name,sha256:hash(file)};};
+  const raw=save('capture/record/window.warp.globals.jsonl');
+  const loaded={directory:dir,recipe:{replay:{path:'capture/window.warp',sha256:hash(replay)},wasm:{sha256:hash(module)},work:{startBatch:10,endBatch:20},evidence:{}},artifacts:{wasm:module,replay,evidence}};
+  const run=(logs=[raw],change=()=>{})=>{
+   const e={logs,replaySha256:hash(replay),wasmSha256:hash(module),replayWindow:{counts:{insts:1}}};change(e);
+   fs.writeFileSync(evidence,JSON.stringify(e));loaded.recipe.evidence.sha256=hash(evidence);return b.globalProof(loaded,{memory:true});
+  };
+  a.deepEqual(run(),rows.map(x=>({batch:x.batch,bytes:x.memoryBytes,hash:x.memoryHash})));
+  a.throws(()=>run([raw,raw]),/unique pinned/);
+  a.throws(()=>run([raw,save('capture/another/window.warp.globals.jsonl')]),/unique pinned/);
+  // Existing on disk is insufficient: only the capture's pinned inventory counts.
+  a.throws(()=>run([]),/unique pinned/);
+  a.throws(()=>run([{...raw,sha256:'0'.repeat(64)}]),/identity/);
+  a.throws(()=>run([raw],e=>e.replaySha256='0'.repeat(64)),/capture identity/);
+  a.throws(()=>run([raw],e=>e.wasmSha256='0'.repeat(64)),/capture identity/);
+  run();fs.appendFileSync(evidence,' ');a.throws(()=>b.globalProof(loaded),/capture identity/);
+  a.throws(()=>run([save('capture/record/foreign.warp.globals.jsonl')]),/unique pinned/);
+  a.throws(()=>run([save('capture/record/window.warp.globals.jsonl',rows.slice(0,1))]),/both all-global/);
+  save(raw.path);fs.unlinkSync(path.join(dir,raw.path));a.throws(()=>run(),/ENOENT/);
+  // Realpath containment still rejects a correctly pinned external target.
+  fs.symlinkSync(__filename,path.join(dir,raw.path));
+  a.throws(()=>run([{...raw,sha256:hash(__filename)}]),/identity/);
+ } finally {fs.rmSync(dir,{recursive:true,force:true});}
+});

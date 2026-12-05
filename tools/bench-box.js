@@ -301,17 +301,28 @@ function globalProof(loaded, {memory=false}={}) {
   const r=loaded.recipe,base=loaded.captureDirectory||loaded.directory;
   check(!loaded.qualification,'all-global endpoints require original module');
   const e=json(loaded.artifacts.evidence);
-  // Bind the raw observer to this recording's directory and basename. Capture
-  // producers may retain it beside the WARP or in the root capture-logs folder;
-  // numbered boundary logs are another producer format. Calibration subtrees
-  // must never compete with (or replace) the actual recording's endpoints.
+  // A complete recipe binds the capture itself and its recording/module by
+  // hash. Its pinned raw-log inventory is authoritative regardless of producer
+  // directory layout (for example a nested record/ directory). Never search
+  // the filesystem or choose the first candidate. Partial legacy callers still
+  // need the original path/explicit-producer binding below.
+  const capturePinned=!!r.evidence;
+  if(capturePinned) {
+    check(sha(fs.readFileSync(loaded.artifacts.evidence))===r.evidence.sha256 &&
+      /^[a-f0-9]{64}$/.test(r.replay?.sha256) && e.replaySha256===r.replay.sha256 &&
+      /^[a-f0-9]{64}$/.test(r.wasm?.sha256) && e.wasmSha256===r.wasm.sha256,
+      'raw global capture identity mismatch');
+  }
+  // Recognize the raw observer formats in the pinned inventory. For partial
+  // legacy callers, bind them to the recording directory or declared producer;
+  // those callers cannot promote logs from unrelated calibration subtrees.
   const replay=r.replay?.path || 'window.warp',directory=path.dirname(replay);
   const matches=e.logs.filter(x=>{
     const parent=path.dirname(x.path),name=path.basename(x.path);
     const adjacent=parent===directory;
     const captureLogs=directory==='.' && ['capture-logs','logs'].includes(parent);
     const producerPinned=e.producer?.globals?.path===x.path && e.producer.globals.sha256===x.sha256;
-    return (adjacent || captureLogs || producerPinned) &&
+    return (capturePinned || adjacent || captureLogs || producerPinned) &&
       (name===path.basename(replay)+'.globals.jsonl' || /^(?:log-[0-9]+-)?boundary-globals\.jsonl$/.test(name));
   });
   check(matches.length===1,'unique pinned raw global endpoints required');
