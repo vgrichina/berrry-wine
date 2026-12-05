@@ -317,13 +317,28 @@ function globalProof(loaded, {memory=false}={}) {
   // legacy callers, bind them to the recording directory or declared producer;
   // those callers cannot promote logs from unrelated calibration subtrees.
   const replay=r.replay?.path || 'window.warp',directory=path.dirname(replay);
+  // A capsule may rename its WARP while retaining the original observer
+  // filenames. Admit that pair only through an independently pinned producer
+  // sidecar whose window, final hash and crossing counters match the capture.
+  const renamedProducer=x=>{
+    if(!capturePinned || !/\.warp\.globals\.jsonl$/.test(x.path))return false;
+    const side=e.logs.filter(a=>a.path===x.path.replace(/\.globals\.jsonl$/,'.json'));
+    if(side.length!==1)return false;
+    const file=fs.realpathSync(path.resolve(base,side[0].path));
+    check(file.startsWith(fs.realpathSync(base)+path.sep) && sha(fs.readFileSync(file))===side[0].sha256,'raw global producer identity mismatch');
+    const p=json(file),w=e.replayWindow;
+    return !!w && p.from===r.work.startBatch && p.to===r.work.endBatch &&
+      JSON.stringify(p.hash)===JSON.stringify(w.hash) &&
+      p.xcalls===w.counts.xcalls && p.icalls===w.counts.icalls &&
+      p.memBytes===w.counts.memBytes && p.instances===w.counts.insts;
+  };
   const matches=e.logs.filter(x=>{
     const parent=path.dirname(x.path),name=path.basename(x.path);
     const adjacent=parent===directory;
     const captureLogs=directory==='.' && ['capture-logs','logs'].includes(parent);
     const producerPinned=e.producer?.globals?.path===x.path && e.producer.globals.sha256===x.sha256;
     return (capturePinned || adjacent || captureLogs || producerPinned) &&
-      (name===path.basename(replay)+'.globals.jsonl' || /^(?:log-[0-9]+-)?boundary-globals\.jsonl$/.test(name));
+      (name===path.basename(replay)+'.globals.jsonl' || /^(?:log-[0-9]+-)?boundary-globals\.jsonl$/.test(name) || renamedProducer(x));
   });
   check(matches.length===1,'unique pinned raw global endpoints required');
   const entry=matches[0],file=fs.realpathSync(path.resolve(base,entry.path));

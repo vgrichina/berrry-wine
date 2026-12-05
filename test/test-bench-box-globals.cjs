@@ -127,6 +127,19 @@ test('complete pinned capture selects nested producer endpoints and refuses ambi
   a.throws(()=>run([raw],e=>e.wasmSha256='0'.repeat(64)),/capture identity/);
   run();fs.appendFileSync(evidence,' ');a.throws(()=>b.globalProof(loaded),/capture identity/);
   a.throws(()=>run([save('capture/record/foreign.warp.globals.jsonl')]),/unique pinned/);
+  // Renamed immutable WARP capsules require the original pinned sidecar,
+  // with matching window, FULL hash and producer crossing counters.
+  const renamed=save('capture/renamed/original.warp.globals.jsonl');
+  const sidePath='capture/renamed/original.warp.json';
+  const producer={from:10,to:20,hash:[7,8],xcalls:9,icalls:10,memBytes:11,instances:1};
+  const side=data=>{fs.writeFileSync(path.join(dir,sidePath),JSON.stringify(data));return {path:sidePath,sha256:hash(path.join(dir,sidePath))};};
+  const window=e=>{e.replayWindow={counts:{insts:1,xcalls:9,icalls:10,memBytes:11},hash:[7,8]};};
+  a.deepEqual(run([renamed,side(producer)],window),rows.map(x=>({batch:x.batch,bytes:x.memoryBytes,hash:x.memoryHash})));
+  for(const key of ['from','to','xcalls','icalls','memBytes','instances'])a.throws(()=>run([renamed,side({...producer,[key]:producer[key]+1})],window),/unique pinned/);
+  a.throws(()=>run([renamed,side({...producer,hash:[7,9]})],window),/unique pinned/);
+  a.throws(()=>run([renamed],window),/unique pinned/);
+  const validSide=side(producer);a.throws(()=>run([renamed,{...validSide,sha256:'0'.repeat(64)}],window),/producer identity/);
+  a.throws(()=>run([raw,renamed,validSide],window),/unique pinned/);
   a.throws(()=>run([save('capture/record/window.warp.globals.jsonl',rows.slice(0,1))]),/both all-global/);
   save(raw.path);fs.unlinkSync(path.join(dir,raw.path));a.throws(()=>run(),/ENOENT/);
   // Realpath containment still rejects a correctly pinned external target.
