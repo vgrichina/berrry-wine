@@ -1,5 +1,7 @@
 # Baldur's Gate II demo
 
+- 2026-12-05 [original S75301 restore and observed party movement](bg2-original-party-gameplay-20261205.md): exact published six-mount configuration fully restored; personally observed party displacement against fixed crystal scenery. One native run, no new timing claim.
+
 - 2026-12-05 [recovered desktop startup diagnosis and maintained source-transfer fix](bg2-worker-startup-diagnosis-20261205.md): inherited preload prerequisites exceed the desktop deadline; original desktop round trip passes with preparation removed from Worker startup. Dungeon input and full game runtime remain unverified.
 
 ## Maintained read-only fixture recovery plan (2026-12-05)
