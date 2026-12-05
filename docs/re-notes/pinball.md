@@ -1,5 +1,21 @@
 # Space Cadet Pinball mobile presentation
 
+## Original0025 desktop queue preparation (2026-12-05)
+
+The preserved original authority/client queue loader is implemented and tested;
+see [the queue loader notes](../pinball-timing-loader.md#original-authorityclient-desktop-queue-2026-12-05-completed).
+The actual original desktop authority and client bridge Workers execute from
+authenticated private source Maps with shared backing retained. Finite guest
+export fixtures prove FIFO retry, generation rejection, retirement, capacity
+and authentication behavior. Final evidence is
+`scratch/runs/pinball-original-queue-implementation-20261205T180356/queueclosed.json`
+(55 checks, 21 native scopes), with original renderer/I/O regressions and closure
+evidence alongside it. This is preparation for the existing original0025
+T-797f7d86 recipe. Full original game execution and CPU measurement remain OPEN;
+the historical timing helper's observed hash remains null. Historical qualified,
+UNKNOWN, refused and rejected evidence is unchanged. No game or emulator slot
+was allocated.
+
 App `pinball`, executable `test/binaries/pinball/pinball.exe`.
 Investigation: 2026-09-10, local LAN8088 isolated branch; not production.
 

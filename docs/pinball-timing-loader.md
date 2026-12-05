@@ -193,3 +193,57 @@ and saves and peer WIP are preserved. Perf-suite
 recipe only; no gameplay or CPU result is supplied. No game, emulator slot,
 worker, media staging or benchmark box is used; box ID/state/expiry/stop receipt
 are null.
+
+## Original authority/client desktop queue (2026-12-05, completed)
+
+The released queue WIP is now implemented and tested in a fresh scope:
+`scratch/runs/pinball-original-queue-implementation-20261205T180356/`.
+`prepareQueue({sources,pins})` authenticates the original0025 runner and nine
+desktop/COM dependencies against their observed opening census pins. Recovery
+uses the recorded Git base and authenticated patches as data, in memory; no
+old run helper, source tree, game or media copy supplies executable authority.
+The derived consumer retains the runner's exact `ProcessDesktop` declaration,
+construction, `poll()` and `serviceSends()` statements. Its lexical arguments
+come from the finite harness. Full CLI and actual game execution remain OPEN.
+
+`createQueueAdapter(prepared, guard)` copies and verifies this material through
+admission. `runQueueChild` transfers bounded records to a finite native-supervised
+child with the current `/home` disk floor of 1560000000 bytes. The child verifies
+the transport digest, record hashes and observed source pins independently.
+The private Map loader regenerates its maintained Worker bootstrap internally;
+each original authority/client Worker authenticates the transferred source
+records again before loading `process-desktop.js`. Relative imports stay in
+that Map; the live checkout and global module cache supply no original code.
+Original Worker data and `postMessage` objects use structured clone, preserving
+SharedArrayBuffer backing and alias semantics. Tests observe the original
+authority's ready response and the original bridges' completed responses through
+the caller's shared views, including reuse of the same request backing.
+
+The original authority, bridges, publication, routing, FIFO and delivery code
+execute unchanged. Only the guest export boundary supplies authored finite
+windows and a temporarily full guest message queue. Tests prove retry ordering
+`1,2,3,4` without duplication, generation rejection, retirement, the 256-message
+capacity limit and wrong-token authentication failure. They do not substitute
+an authored authority or client queue.
+
+The final queue suite has 55 checks and 21 fresh native scopes, including five
+Worker envelope/role rejection cases, independent record rejection under valid
+outer digests, forged original pins, cancellation before transfer, cancellation
+with the actual three Workers live, setup failure and pre-abort. The live
+cancellation fixture keeps Node alive until all Worker exits and socket removal
+are observed. Each native scope checks supervisor/target close and both output
+EOFs, then independently verifies recorded PID absence. Short task-owned `/tmp`
+socket roots avoid Unix socket pathname limits and are removed on closure.
+Earlier failed development scopes stay recorded as failed; their recorded PIDs
+are absent, and the one leftover owned temporary directory was removed.
+
+The same changed transport passes the original renderer regression (37 checks,
+10 scopes) and parked-I/O regression (22 checks, 13 scopes). Tracked tests receive
+original material in memory and never read `scratch/runs`. Evidence includes
+`queueclosed.json`, both regression JSON files and `scope-closure.json`.
+The original Pinball preparation recipe retains its T-797f7d86 linkage and gains
+an accurate queue-preparation annotation. Historical timing-helper observed
+identity remains **null**. Actual game/CPU work, full CLI, other runner bodies
+and optional GL/native imports remain **OPEN**. No emulator/game allocation,
+global emulator slot, snapshot, WARP export, benchmark box or worker agent was
+used. All box fields are null; no performance claim is made.
