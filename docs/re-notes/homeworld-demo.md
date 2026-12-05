@@ -120,3 +120,7 @@ it makes no mission-completion, audio, FPS or broad-playability claim.
 
 2026-12-04 checkpoint/recovery and bounded mission-continuation admission:
 [homeworld-mission-progress-20261204.md](homeworld-mission-progress-20261204.md).
+
+2026-12-05 new fleet-order scope: retained recovery identities verified;
+ordinary restore refused before guest startup by the explicit disk reserve:
+[homeworld-fleet-order-20261205.md](homeworld-fleet-order-20261205.md).
