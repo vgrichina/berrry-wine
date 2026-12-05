@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "b268364f6a961a0168905419a74a55113d925c27c85e1305df26bed0b9d82c3d",
+      "sha256": "3c88f1aca1cd4d11d65c27d3f7aaa1ae806b3628dbf1d00484db34ee80455eb7",
+      "reason": "Cooperative storage handoff at spawn and final exited-slot removal only. Existing _exitCleanup.complete barrier remains before stack release and TLS/tail retirement; no guest callback, await, run entry, EIP/ESP mutation, continuation or worker-backend lifetime changed. Registry unlink uses the TLS lock; transfer moves only private free blocks at a synchronous cooperative boundary, preserving live allocations. Focused real normal ThreadProc regression covers custody barrier, repeated tid reuse past historical thread349 failure, low/sparse tails, large free list and live guest values across exit. General callback ownership remains pending. Final bootstrap allocates only TLS metadata from main before child attachment, rather than moving any main free list into a live child; normal guest allocation stays instance-private. All host calls remain synchronous and before guest attach callbacks."
+    }
+  ]
+}
