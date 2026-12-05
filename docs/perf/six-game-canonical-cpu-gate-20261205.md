@@ -66,3 +66,26 @@ digest verification. Recovery and execution evidence live in
 `scratch/runs/six-game-canonical-quiet-regression-gate-20261205T210523/`.
 The canonical entry is
 `scratch/perf-suite/six-game-canonical-cpu-gate-20261205/`.
+
+## Bounded execution outcome
+
+Implementation `c4f1c10aa` passed 21 focused tests, the synthetic bench lifecycle
+tests and `flock /tmp/wine-build.lock bash tools/build.sh`, then was immediately
+pulled and pushed on main. The complete six-game plan passes immutable artifact
+admission; the first three manifest entries equal their original values.
+
+The single maintained `run` attempt stopped before allocation. RA95 passed
+native V8 and SpiderMonkey strict FULL replay with all 512 MiB of memory and
+all 4411 globals in both instances at BOTH endpoints. At BG2 V8 admission,
+all three global slot flocks returned reserved exit 200, with no engine
+started, no signal and no leaked process. The run exited 1 with
+`no free local replay slot; no runtime started`. Per the bounded-attempt rule,
+there was no retry. BG2, Sol, Heroes III, AoEII and Claw were not replayed in
+this attempt, and a complete preflight was not achieved.
+
+No quiet box was allocated and no timed sample was collected. CPU, box ID,
+state, creation, expiry and stop receipt are null. There is no six-game measured
+baseline or cross-run comparison from this attempt. Earlier three-game
+measurements, including `bx_ktg92nvj`'s verified archived state, remain historical
+evidence. The fixed suite implementation is ready for a later invocation when
+preflight resources are available; this outcome does not qualify performance.
