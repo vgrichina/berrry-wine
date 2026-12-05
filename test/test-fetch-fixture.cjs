@@ -63,6 +63,153 @@ function target(inputs, suffix = '') { return path.join(inputs.root, 'test/binar
 async function check(name, run) { await run(); passed++; console.log(`PASS ${name}`); }
 const never = async () => { throw new Error('unexpected network request'); };
 async function main() {
+  function bg2() { return { ...setup(), manifest: structuredClone(real.manifest),
+    apps: { ...real.apps, baldurs_gate2_demo: structuredClone(real.apps.baldurs_gate2_demo) },
+    bg2SourceRecord: real.bg2SourceRecord, bg2InstalledRecord: real.bg2InstalledRecord, bg2Notes: real.bg2Notes }; }
+  const bg2Base = 'test/binaries/candidates/baldurs-gate2-demo/';
+  const aliases = '[Alias]\r\nHD0:=C:\\\r\nCD1:=C:\\CD1\\\r\nCD2:=C:\\CD2\\\r\nCD3:=C:\\CD3\\\r\nCD4:=C:\\CD4\\\r\n';
+  function aliasFile(inputs) {
+    const filename = path.join(inputs.root, bg2Base, 'baldur.ini');
+    fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, aliases); return filename;
+  }
+  await check('BG2 distinguishes outer archive, seven ordered installer parts and installed identities', async () => {
+    const inputs = bg2(), p = await fetchFixture('baldurs_gate2_demo', inputs, { transport: never });
+    assert.equal(p.status, 'unsupported'); assert.equal(p.recipe, null); assert.equal(p.local.complete, false);
+    const r = p.recovery;
+    assert.equal(r.automaticExtraction, false); assert.equal(r.availability, 'missing-after-loss');
+    assert.equal(r.collectionArchive.size, 7169873753); assert.equal(r.collectionArchive.sha256, null);
+    assert.equal(r.collectionArchive.sha1, 'c53417bcc617790d9671ec385c49ee6f018846c9');
+    assert.equal(r.collectionArchive.localState, 'not-assessed');
+    assert.deepEqual(r.installer.concatenationOrder, ['bg2demogs.EXE', 'bg2demogs.W02', 'bg2demogs.W03', 'bg2demogs.W04', 'bg2demogs.W05', 'bg2demogs.W06', 'bg2demogs.W07']);
+    assert.equal(r.installer.parts.reduce((n, p) => n + p.size, 0), 647670892);
+    assert.equal(r.installer.concatenatedSHA256, null); assert.equal(r.installer.innerSetupCompletePayloadPins, false);
+    assert.equal(r.installer.parts[0].sha256, '772c67fd2d73599e60a43c74466df11641a55f68ccce02fb82b38e26e666f689');
+    assert.equal(r.installer.parts[6].size, 33270892);
+    assert(r.installer.parts.every(p => p.localState === 'absent' && p.destination.includes('/source/')));
+    assert.equal(r.installed.files.length, 645); assert.equal(r.installed.completePayloadPins, true);
+    assert.equal(r.installed.files.reduce((n, p) => n + p.size, 0), 850839386);
+    assert.equal(r.installed.files.find(f => f.destination.endsWith('/BGMain.exe')).sha256, '944db091d82c6144db8c9a21c085e4504bdc549fca8003c31e309646567bb98b');
+    assert.equal(r.installed.identitiesVerified, false); assert.equal(r.installed.gameplayReady, false);
+    assert.equal(r.installed.inventory.sha256, null); assert.equal(r.installed.inventory.size, null);
+    assert.equal(p.local.missing.length, 645); assert.equal(p.local.missingManifest, true);
+    assert.match(r.installer.pinProvenance, /not independent historical pins/);
+    assert.match(r.steps.join(' '), /T-797f7d86/); assert.match(r.steps.join(' '), /DATA only/);
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), []);
+  });
+  await check('BG2 independently verifies documented alias identity and detects same-size corruption', async () => {
+    const inputs = bg2(), filename = aliasFile(inputs);
+    let p = plan('baldurs_gate2_demo', inputs);
+    assert.equal(p.recovery.installed.files.find(f => f.destination.endsWith('/baldur.ini')).localState, 'verified');
+    assert.equal(p.local.complete, false); assert.equal(p.recovery.installed.identitiesVerified, false);
+    fs.writeFileSync(filename, aliases.replace('[Alias]', '[ALIAS]'));
+    p = await fetchFixture('baldurs_gate2_demo', inputs, { transport: never });
+    assert.deepEqual(p.local.invalid, [bg2Base + 'baldur.ini']); assert.equal(fs.readFileSync(filename, 'utf8'), aliases.replace('[Alias]', '[ALIAS]'));
+  });
+  await check('BG2 preserves partial source, malformed inventory, saves and concurrent sync additions', async () => {
+    const inputs = bg2(); aliasFile(inputs);
+    const paths = ['source/bg2demogs.W02', '.wine-assembly-browser.json', 'save/owner.sav', 'characters/owner.chr'];
+    for (const name of paths) { const f = path.join(inputs.root, bg2Base, name); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, '{partial sync'); }
+    const before = paths.map(n => identity(path.join(inputs.root, bg2Base, n)));
+    let p = await fetchFixture('baldurs_gate2_demo', inputs, { transport: never });
+    assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.complete, false);
+    assert.equal(p.recovery.installer.parts[1].localState, 'invalid');
+    assert.equal(p.recovery.installed.inventory.localState, 'present-unverified');
+    assert.deepEqual(paths.map(n => identity(path.join(inputs.root, bg2Base, n))), before);
+    const addition = path.join(inputs.root, bg2Base, 'mpsave/new.sav'); fs.mkdirSync(path.dirname(addition)); fs.writeFileSync(addition, 'new sync');
+    const added = identity(addition); p = await fetchFixture('baldurs_gate2_demo', inputs, { transport: never });
+    assert.deepEqual(identity(addition), added); assert.equal(p.recovery.installed.gameplayReady, false);
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), ['baldurs-gate2-demo']);
+  });
+  await check('BG2 refuses candidate, source record, installed pinset and save mapping drift before transport', async () => {
+    for (const change of [
+      i => { i.manifest.candidates.find(c => c.id === 'baldurs-gate2-demo').packages.reverse(); },
+      i => { i.manifest.candidates.find(c => c.id === 'baldurs-gate2-demo').packages[0].destination = '../escape'; },
+      i => { i.manifest.assetRoot = '../escape'; },
+      i => { i.bg2SourceRecord = i.bg2SourceRecord.replace('772c67fd', '00000000'); },
+      i => { i.bg2InstalledRecord = i.bg2InstalledRecord.replace('Autorun.ini', '../escape'); },
+      i => { i.apps.baldurs_gate2_demo.exe = '../escape'; },
+      i => { i.apps.baldurs_gate2_demo.files.push({ url: 'c:/escape' }); },
+      i => { i.apps.baldurs_gate2_demo.localFileManifest = '../escape'; },
+      i => { i.apps.baldurs_gate2_demo.persistFiles.pop(); },
+      i => { i.bg2Notes = ''; }, i => { i.sources = ''; },
+    ]) {
+      const inputs = bg2(); change(inputs);
+      const p = await fetchFixture('baldurs_gate2_demo', inputs, { transport: never });
+      assert.equal(p.status, 'missing-provenance'); assert.equal(p.recovery, undefined);
+      assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), []);
+    }
+  });
+  await check('BG2 rejects source, installed, inventory and ancestor symlinks without touching targets', async () => {
+    for (const relative of ['source/bg2demogs.EXE', 'BGMain.exe', '.wine-assembly-browser.json', 'data', 'source']) {
+      const inputs = bg2(), outside = path.join(inputs.root, 'outside'); fs.mkdirSync(outside); fs.writeFileSync(path.join(outside, 'marker'), 'keep');
+      const filename = path.join(inputs.root, bg2Base, relative); fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.symlinkSync(outside, filename);
+      const before = identity(path.join(outside, 'marker'));
+      await assert.rejects(fetchFixture('baldurs_gate2_demo', inputs, { transport: never }), /symlink/);
+      assert.deepEqual(identity(path.join(outside, 'marker')), before); assert.deepEqual(fs.readdirSync(outside), ['marker']);
+    }
+  });
+  await check('BG2 never certifies hardlinked installed files or linked mutable inventory', async () => {
+    const inputs = bg2(), filename = aliasFile(inputs); fs.linkSync(filename, path.join(inputs.root, 'outside-alias'));
+    fs.linkSync(filename, path.join(inputs.root, bg2Base, '.wine-assembly-browser.json'));
+    const before = identity(filename), p = await fetchFixture('baldurs_gate2_demo', inputs, { transport: never });
+    assert.deepEqual(p.local.invalid, [bg2Base + 'baldur.ini']); assert.equal(p.local.missingManifest, true);
+    assert.deepEqual(identity(filename), before);
+  });
+  await check('BG2 refuses same-byte file replacement between lstat and open without reading replacement', async () => {
+    const inputs = bg2(), filename = aliasFile(inputs), open = fs.openSync, read = fs.readSync;
+    let swapped = false, replacementRead = false, watched;
+    fs.openSync = function(file, ...args) {
+      if (file === filename && !swapped) { swapped = true; fs.renameSync(filename, filename + '.retained'); fs.writeFileSync(filename, aliases); watched = open.call(fs, file, ...args); return watched; }
+      return open.call(fs, file, ...args);
+    };
+    fs.readSync = function(fd, ...args) { if (fd === watched) replacementRead = true; return read.call(fs, fd, ...args); };
+    let p; try { p = await fetchFixture('baldurs_gate2_demo', inputs, { transport: never }); }
+    finally { fs.openSync = open; fs.readSync = read; }
+    assert.equal(swapped, true); assert.equal(replacementRead, false);
+    assert.deepEqual(p.local.invalid, [bg2Base + 'baldur.ini']);
+    assert.equal(fs.readFileSync(filename, 'utf8'), aliases); assert.equal(fs.readFileSync(filename + '.retained', 'utf8'), aliases);
+  });
+  await check('BG2 refuses same-byte replacement during hashing while preserving both sync versions', async () => {
+    const inputs = bg2(), filename = aliasFile(inputs), read = fs.readSync;
+    let swapped = false;
+    fs.readSync = function(fd, ...args) {
+      const count = read.call(fs, fd, ...args);
+      if (count && !swapped) { swapped = true; fs.renameSync(filename, filename + '.retained'); fs.writeFileSync(filename, aliases); }
+      return count;
+    };
+    let p; try { p = await fetchFixture('baldurs_gate2_demo', inputs, { transport: never }); }
+    finally { fs.readSync = read; }
+    assert.equal(swapped, true); assert.deepEqual(p.local.invalid, [bg2Base + 'baldur.ini']);
+    assert.equal(fs.readFileSync(filename, 'utf8'), aliases); assert.equal(fs.readFileSync(filename + '.retained', 'utf8'), aliases);
+  });
+  await check('BG2 refuses final-file symlink swapped immediately before open', async () => {
+    const inputs = bg2(), filename = aliasFile(inputs), open = fs.openSync;
+    const outside = path.join(inputs.root, 'outside'); fs.writeFileSync(outside, aliases);
+    const before = identity(outside); let swapped = false;
+    fs.openSync = function(file, ...args) {
+      if (file === filename && !swapped) { swapped = true; fs.renameSync(filename, filename + '.retained'); fs.symlinkSync(outside, filename); }
+      return open.call(fs, file, ...args);
+    };
+    let p; try { p = await fetchFixture('baldurs_gate2_demo', inputs, { transport: never }); }
+    finally { fs.openSync = open; }
+    assert.equal(swapped, true); assert.deepEqual(p.local.invalid, [bg2Base + 'baldur.ini']);
+    assert.deepEqual(identity(outside), before); assert.equal(fs.readFileSync(filename + '.retained', 'utf8'), aliases);
+  });
+  await check('BG2 refuses file changed in place after bytes have been read', async () => {
+    const inputs = bg2(), filename = aliasFile(inputs), read = fs.readSync; let changed = false;
+    fs.readSync = function(fd, ...args) {
+      const count = read.call(fs, fd, ...args);
+      if (count && !changed) {
+        changed = true; fs.writeFileSync(filename, aliases.replace('[Alias]', '[ALIAS]'));
+        const later = new Date(Date.now() + 10000); fs.utimesSync(filename, later, later);
+      }
+      return count;
+    };
+    let p; try { p = await fetchFixture('baldurs_gate2_demo', inputs, { transport: never }); }
+    finally { fs.readSync = read; }
+    assert.equal(changed, true); assert.deepEqual(p.local.invalid, [bg2Base + 'baldur.ini']);
+    assert.equal(fs.readFileSync(filename, 'utf8'), aliases.replace('[Alias]', '[ALIAS]'));
+  });
   function disciples2() { return { ...setup(), manifest: structuredClone(real.manifest),
     apps: { ...real.apps, disciples2_demo: structuredClone(real.apps.disciples2_demo) },
     disciples2Notes: real.disciples2Notes }; }

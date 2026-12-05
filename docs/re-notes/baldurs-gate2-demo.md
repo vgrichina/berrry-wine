@@ -1,5 +1,55 @@
 # Baldur's Gate II demo
 
+## Maintained read-only fixture recovery plan (2026-12-05)
+
+`node tools/fetch-fixture.js baldurs_gate2_demo --plan` now reports the
+authentic original recovery chain. The default invocation is also read-only:
+no downloads, extraction, installation, helper execution or manifest writes.
+This covers the December 2 Tier A fixture task and recovery preparation for
+perf-suite **T-797f7d86**. Evidence:
+`scratch/runs/fixture-next-recovery-20261205T1600/`.
+
+The collection 7z (7169873753 bytes, SHA-1
+`c53417bcc617790d9671ec385c49ee6f018846c9`) is separate from the seven
+installer parts under `source/`, their concatenation, inner setup media, and
+the installed root `BGMain.exe`. Source parts total 647670892 bytes, ordered
+EXE then W02–W07. The sealed `docs/bg2-recovery-20261015.json` supplies each
+member URL, size, SHA-1 and SHA-256; it explicitly distinguishes the EXE's
+preexisting digest from the six parts measured during October acquisition.
+These are historical observations, not publisher authentication. Collection
+SHA-256, concatenated-installer SHA-256, and the complete inner setup pinset
+remain **UNKNOWN** (`null`/`false` in the plan).
+
+The separate sealed comparison record
+`test/candidate-corpus/baldurs-gate2-demo-files.json` contains 645 installed
+size/SHA-256 identities totaling 850839386 bytes, including the documented
+75-byte alias reconstruction. Every listed installed identity is checked;
+`installed.identitiesVerified` reports that comparison separately. The
+browser manifest's size/SHA-256 remain **UNKNOWN**. Its mutable contents are
+never parsed, including during partial laptop sync. Consequently the plan
+does not certify local completeness, browser readiness or gameplay, even
+when installed comparison identities match.
+
+Prefer the unchanged retained installed tree; preserve characters, save/mpsave
+files, original modules and all peer WIP. If only source parts survive,
+separately authorized recovery must use fresh helpers/channels in an empty
+destination: ordered parts → pinned REWise → MAINDIR → pinned unshield →
+documented hd0 group mapping, case-insensitive Extra overlays, original CD2
+and aliases → complete installed comparison → separate browser metadata
+generation. Historical receipts/controllers are **DATA only**; their old
+scripts and endpoints are never resumed by this recipe. Reject unsafe paths
+and links before extraction; do not overwrite a partial or concurrent sync.
+
+Focused synthetic checks exercise provenance/mapping drift, malformed partial
+metadata, save preservation, later sync additions, symlink/ancestor and
+hardlink refusal, same-size corruption, and file replacement before opening
+or during hashing. Pin reads verify descriptor and final path identity and
+timestamps; a changed file cannot be certified from the old descriptor. These
+checks do not make a whole-tree scan an atomic snapshot of concurrent writes.
+No media, installer or game was executed for this change. Existing qualified,
+OPEN, UNKNOWN and rejected scopes, modules and saves retain their prior
+status; no new gameplay, CPU result or perf-suite measurement is claimed.
+
 ## Retained fixture metadata verification (2026-10-15, resumed work)
 
 The merged generator at `8ef8e1073` regenerated the retained local fixture's

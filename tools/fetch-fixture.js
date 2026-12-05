@@ -13,6 +13,16 @@ const https = require('node:https');
 const { validateLocalManifestSync } = require('../lib/app-files');
 const ROOT = path.resolve(__dirname, '..');
 const LIMIT = 256 * 1024 * 1024;
+// These JSON receipts are DATA only: never invoke their closed controllers.
+const BG2 = {
+  base: 'test/binaries/candidates/baldurs-gate2-demo',
+  sourceRecord: 'docs/bg2-recovery-20261015.json',
+  sourceRecordSHA256: '7ff252c436cd90e099fcb4992d6d90cd15cd2926990b00437881cb42d5ddeebb',
+  installedRecord: 'test/candidate-corpus/baldurs-gate2-demo-files.json',
+  installedRecordSHA256: '77bca597f9d20def4e1786291a160abeefbe803b4b517dd453c8cdfccf632546',
+  candidateSHA256: '11f0df65538871b33ca238e431016ebbedd2a5269332e0bb6fa53659146c51cf',
+  mappingSHA256: '53062d81df2e8921ffb94fd7d6c16953289b1bb442d95c1a07d469b13736d9f0',
+};
 const RECIPES = Object.freeze({
   cave_story: { candidate: 'cave-story', fileRoot: 'doukutsu' },
   elasto_mania: { candidate: 'elasto-mania', fileRoot: 'Elma' },
@@ -222,22 +232,36 @@ function loadInputs(root = ROOT) {
     worms2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/worms2-demo.md'), 'utf8'),
     mdk2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/mdk2-demo.md'), 'utf8'),
     disciples2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/disciples2-demo.md'), 'utf8'),
+    bg2SourceRecord: fs.readFileSync(path.join(root, BG2.sourceRecord), 'utf8'),
+    bg2InstalledRecord: fs.readFileSync(path.join(root, BG2.installedRecord), 'utf8'),
+    bg2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/baldurs-gate2-demo.md'), 'utf8'),
   };
 }
 function pinnedLocal(root, relative, pin, algorithm) {
   const filename = noLinks(root, relative), info = stat(filename);
   if (!info) return 'absent';
-  if (!info.isFile() || (pin.size != null && info.size !== pin.size)) return 'invalid';
+  if (!info.isFile() || info.nlink !== 1 || (pin.size != null && info.size !== pin.size)) return 'invalid';
   const size = pin.size ?? info.size; // Hash-only records do not invent size pins.
   const hash = crypto.createHash(algorithm), buffer = Buffer.alloc(65536);
-  const fd = fs.openSync(filename, 'r');
+  let fd;
+  try { fd = fs.openSync(filename, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK); }
+  catch (error) {
+    if (['ENOENT', 'ELOOP', 'ENOTDIR'].includes(error.code)) return 'invalid';
+    throw error;
+  }
   try {
+    const unchanged = current => current?.isFile() && current.nlink === 1 && current.dev === info.dev && current.ino === info.ino &&
+      current.size === info.size && current.mtimeMs === info.mtimeMs && current.ctimeMs === info.ctimeMs;
+    // A concurrent sync may replace a file or ancestor between lstat and open.
+    // Never read that replacement or certify a file changed while hashing.
+    if (!unchanged(fs.fstatSync(fd))) return 'invalid';
     let total = 0, count;
     while ((count = fs.readSync(fd, buffer, 0, Math.min(buffer.length, size + 1 - total), null))) {
       total += count; hash.update(buffer.subarray(0, count));
       if (total > size) return 'invalid';
     }
-    return total === size && hash.digest('hex') === pin[algorithm] ? 'verified' : 'invalid';
+    return total === size && hash.digest('hex') === pin[algorithm] &&
+      unchanged(fs.fstatSync(fd)) && unchanged(stat(noLinks(root, relative))) ? 'verified' : 'invalid';
   } finally { fs.closeSync(fd); }
 }
 function clawPlan(inputs, candidate, result) {
@@ -733,12 +757,78 @@ function disciples2Plan(inputs) {
   result.reason = 'Original collection acquisition is recorded; Wise/manual recovery only. Source and installed anchors remain distinct; full installed payload pins and direct source URL are unknown.';
   return result;
 }
+function bg2Plan(inputs) {
+  const { root, apps, manifest, sources, bg2SourceRecord = '', bg2InstalledRecord = '', bg2Notes = '' } = inputs;
+  const app = apps.baldurs_gate2_demo, candidate = manifest.candidates.find(c => c.id === 'baldurs-gate2-demo');
+  const result = { appId: 'baldurs_gate2_demo', status: 'missing-provenance', recipe: null,
+    local: { complete: false, verification: 'historical-installed-identities-browser-metadata-unverified', missing: [] } };
+  if (manifest.assetRoot !== 'test/binaries/candidates' ||
+      digest(JSON.stringify(candidate) || '', 'sha256') !== BG2.candidateSHA256 ||
+      digest(JSON.stringify(app), 'sha256') !== BG2.mappingSHA256 ||
+      digest(bg2SourceRecord, 'sha256') !== BG2.sourceRecordSHA256 ||
+      digest(bg2InstalledRecord, 'sha256') !== BG2.installedRecordSHA256 ||
+      !sources.includes('test/candidate-corpus/manifest.json') ||
+      !['645 expected', '850839386', 'case-insensitive', '75-byte',
+        '944db091d82c6144db8c9a21c085e4504bdc549fca8003c31e309646567bb98b'].every(s => bg2Notes.includes(s))) {
+    result.reason = 'BG2 requires unchanged historical source/installed records and exact registered mapping, including persistent saves; no acquisition or extraction authorized.';
+    return result;
+  }
+  // Only authenticated data fields are consumed; controller text and old
+  // sandbox/channel identifiers are never executed or contacted.
+  const sourceRecord = JSON.parse(bg2SourceRecord), installedRecord = JSON.parse(bg2InstalledRecord);
+  const parts = sourceRecord.acquisition.parts.map(p => {
+    const destination = BG2.base + '/source/' + safeRelative(p.name);
+    const states = ['sha1', 'sha256'].map(a => pinnedLocal(root, destination, p, a));
+    return { name: p.name, destination, url: p.url, size: p.size, sha1: p.sha1, sha256: p.sha256,
+      localState: states.every(s => s === 'verified') ? 'verified' : states.every(s => s === 'absent') ? 'absent' : 'invalid' };
+  });
+  const files = installedRecord.files.map(p => ({ destination: BG2.base + '/' + safeRelative(p.path),
+    size: p.size, sha256: p.sha256, localState: pinnedLocal(root, BG2.base + '/' + p.path, p, 'sha256') }));
+  // Browser metadata can be half-written during laptop sync. Do not parse it
+  // or promote arbitrary manifest paths/hashes to original payload provenance.
+  const inventoryStat = stat(noLinks(root, app.localFileManifest));
+  const inventory = { destination: app.localFileManifest, size: null, sha256: null,
+    localState: inventoryStat?.nlink === 1 && localFile(root, app.localFileManifest) ? 'present-unverified' : 'absent-or-invalid' };
+  const identitiesVerified = files.every(f => f.localState === 'verified');
+  result.recovery = { kind: 'manual-original-installation', automaticExtraction: false,
+    historicalAcquisition: 'seven-original-Wise-parts-and-exact-installed-assembly-recorded',
+    availability: parts.every(p => p.localState === 'absent') ? 'missing-after-loss' :
+      parts.every(p => p.localState === 'verified') ? 'verified-local-original-split-installer' : 'partial-or-invalid-local-original',
+    records: [BG2.sourceRecord, BG2.installedRecord, 'docs/re-notes/baldurs-gate2-demo.md', 'test/candidate-corpus/manifest.json', 'lib/apps.js'],
+    collectionArchive: { ...sourceRecord.sourceArchive, sha256: null, localState: 'not-assessed', format: '7z' },
+    installer: { format: 'split-Wise-wrapper-around-InstallShield', parts, totalBytes: 647670892,
+      concatenationOrder: parts.map(p => p.name),
+      pinProvenance: sourceRecord.acquisition.digestProvenance,
+      concatenatedSHA256: null, innerSetupCompletePayloadPins: false,
+      innerSetup: [
+        { name: 'data1.hdr', sha256: '1b006399559c55ff08fa517e8b721bfba33825175be9e37562b3c53fd6029c6d', size: null },
+        { name: 'setup.inx', sha256: '5acac56439c38e52d506916c9f3ccd7a94b69bb8742e65a700c4220a24172dfd', size: null },
+      ] },
+    installed: { files, inventory, completePayloadPins: true, identitiesVerified, gameplayReady: false,
+      historicalInstalledTreeFileCount: 645, historicalInstalledTreeBytes: 850839386,
+      pinProvenance: '20261015-retained-comparison-including-reconstructed-aliases-not-publisher-authentication',
+      recordSHA256: BG2.installedRecordSHA256 },
+    steps: [
+      'Preserve every partial or concurrent laptop sync, original modules, characters and save/mpsave files. Prefer syncing the unchanged retained 645-file installed tree to installed.files destinations; verify all size/SHA-256 identities. Never overwrite an existing tree. Missing-after-loss is not never-acquired.',
+      'If only source media survives, retain all seven original parts at installer.parts destinations. Verify size, SHA-1 and SHA-256 BEFORE any separate manual extraction. Concatenate EXE, W02, W03, W04, W05, W06, W07 in that order. The 7z collection archive is a different identity with its own size/SHA-1; its SHA-256 and the concatenated installer SHA-256 are UNKNOWN (null). Individual recorded member URLs do not require downloading the whole collection.',
+      'This tool downloads, extracts, compiles and executes nothing for BG2. Reconstruct fresh helpers/channels for separately authorized recovery; closed historical controller scripts and sandbox endpoints are DATA only. In a fresh empty destination, the documented chain uses REWise c3d3b68903a90ec53ff7b0a4ae704adc6302814b -> outer/MAINDIR -> unshield 1.5.1-1 (binary SHA-256 b3068676d8c931bb98ed339f696a28def9077ea7433939f651448da47c18a35a) -> inner groups. Reject unsafe paths, symlinks and hardlinks before any extraction. The full inner setup pinset is UNKNOWN; metadata anchors alone cannot certify it.',
+      'Follow the original group mapping: hd0_cab at root; hd0_cache/characters/data/music/override/scripts/sounds into the matching subdirectories, then case-insensitive Extra overlays, retaining the original CD2 resource tree. Reconstruct only the documented 75-byte CRLF baldur.ini aliases HD0/CD1-CD4, never gameplay settings. Compare all 645 files against the sealed installed record. Keep source parts separate from the installed BGMain.exe; neither the split EXE nor Extra alone is the complete game.',
+      'Retain or separately regenerate .wine-assembly-browser.json with 644 support entries after full comparison. Its size/SHA-256 are UNKNOWN, and this plan deliberately ignores its mutable contents. Recheck --plan after sync. Even a verified installed comparison cannot qualify browser metadata, current gameplay, audio or CPU results. Recovery preparation links to perf-suite T-797f7d86; it creates no new measurement or qualification.',
+    ] };
+  result.local.missing = files.filter(f => f.localState === 'absent').map(f => f.destination);
+  result.local.invalid = files.filter(f => f.localState === 'invalid').map(f => f.destination);
+  result.local.missingManifest = inventory.localState === 'absent-or-invalid';
+  result.status = stat(noLinks(root, BG2.base)) ? 'local-partial-sync' : 'unsupported';
+  result.reason = 'Manual original split-Wise/InstallShield recovery only; all historical installed identities are checked separately from source parts and unpinned browser metadata. Current gameplay remains unverified.';
+  return result;
+}
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
   const app = apps[appId];
   if (!app) fail(`unknown registered appId: ${appId}`);
   if (appId === 'mdk2_demo') return mdk2Plan(inputs);
   if (appId === 'disciples2_demo') return disciples2Plan(inputs);
+  if (appId === 'baldurs_gate2_demo') return bg2Plan(inputs);
   const exe = physical(safeRelative(app.exe));
   const required = [{ url: exe }];
   for (const item of app.files || []) required.push(typeof item === 'string' ? { url: item } : item);
@@ -990,7 +1080,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
-    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. mdk2_demo: read-only manual IS6 recovery; original size/SHA-1 and historical executable/inventory/config anchors remain separate; no complete installed payload pinset, download, extraction or config writes. disciples2_demo: read-only manual Wise recovery; recorded collection and original installer size/SHA-256 are separate from installed EXE/SHW32 anchors; outer archive size/SHA-1/MD5 are separate; direct installer URL, outer SHA-256 and complete installed payload pins remain unknown. Other recorded packages report precise unsupported/missing provenance.');
+    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. mdk2_demo: read-only manual IS6 recovery; original size/SHA-1 and historical executable/inventory/config anchors remain separate; no complete installed payload pinset, download, extraction or config writes. disciples2_demo: read-only manual Wise recovery; recorded collection and original installer size/SHA-256 are separate from installed EXE/SHW32 anchors; outer archive size/SHA-1/MD5 are separate; direct installer URL, outer SHA-256 and complete installed payload pins remain unknown. baldurs_gate2_demo: read-only manual seven-part Wise/InstallShield recovery; collection, installer parts and 645 historical installed identities are separate; browser metadata and concatenated SHA-256 remain UNKNOWN; no downloads or extraction. Other recorded packages report precise unsupported/missing provenance.');
     return;
   }
   if (!argv[0] || argv[0].startsWith('-') || argv.length > 2 || (argv[1] && !['--plan', '--status'].includes(argv[1]))) fail('usage: node tools/fetch-fixture.js <appId> [--plan|--status]');
