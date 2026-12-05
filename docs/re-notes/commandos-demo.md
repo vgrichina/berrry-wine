@@ -67,3 +67,5 @@ route are not yet checked.
 2026-12-05: [Ordinary objective attempt after storage recovery](commandos-objective-action-20261205T001430.md) normally restores emerged40369 and reviews ordinary controls, including visible pause/selection changes. SIGTERM closes the fresh scope before the final move ACK; useful mission-objective progress and a new durable save remain unverified. No WARP or production change; preparation only.
 
 2026-12-05: [Reserved-batch objective preparation](commandos-objective-20261205T003731.md) verifies retained S40369/module/media hashes. The single 60-second weighted-slot wait expires before guest startup; no new mission action, save or restore. Current qualified inputs remain intact; no supervisor change.
+
+2026-12-05: [Current mission continuation](commandos-current-mission-consequence-20261205.md) proves the finite CLI fixture, normally restores original S40369, and visibly moves the Green Beret through the snow toward the road. An incoming SIGTERM of unknown origin closes the sole original scope at S43009 before a mission-objective consequence, new checkpoint or gameplay WARP. No production defect or canonical capsule is claimed.
