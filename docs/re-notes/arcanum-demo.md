@@ -232,3 +232,16 @@ without upgrading UNKNOWN, but no first-refusal state or VM rejection reason
 was obtained. No second original or allocator repair was attempted. See
 [the evidence and exact remaining gap](arcanum-corrected-reader-first-refusal-20261205.md).
 Historical qualifications and all earlier UNKNOWN/rejected scopes stand.
+
+## Compact first-refusal diagnostic (2026-12-05)
+
+The bounded passive reader now reaches ACK 505 in one original 512 MiB run.
+The first reported sparse commit failure occurs during step 504..505: a
+367,200-byte `HeapReAlloc` payload needs a 1 MiB sparse envelope, with the
+backing high-water only 12 KiB below its end. At ACK 505, 284 empty retired
+carved arenas retain 284 MiB; both instances' globals and all mapped PTEs
+validate. The guest API still succeeds through fallback. The actual failed
+reservation address and VM rejection branch are not exposed by the canonical
+post-release logger, so those remain a precise blocker, without an allocator
+fix claim. The scope closes with ordinary quit, zero/both EOFs, no UNKNOWN or
+second original. See [the observations and remaining trace gap](arcanum-compact-first-refusal-diagnostic-20261205.md).
