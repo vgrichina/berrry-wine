@@ -259,3 +259,9 @@ Historical helper identity remains UNKNOWN; CPU remains unmeasured.
 records a fresh useful vehicle order, settled S32290 checkpoint, exact restore,
 and authenticated original-recorder scanner Worker support. The run's final
 result states whether a complete guest-clock window qualifies; CPU stays null.
+
+[Incremental authenticated gameplay recording](ra95-incremental-gameplay-recording-20261205.md)
+records exact S32290 restore, a southwest vehicle order, and a complete
+10032-guest-ms WARP with 146 presentation events. It diagnoses recorder scan
+overhead and retains the strict engine/canonical outcome in its final evidence;
+CPU remains null and historical incomplete/UNKNOWN scopes remain unchanged.
