@@ -1,5 +1,59 @@
 # Space Cadet Pinball mobile presentation
 
+## Finite NE companion preparation; restore canvas contract stops play (2026-12-05)
+
+Evidence: `scratch/runs/pinball-ne-companion-runtime-play-20261205T194159/`.
+Published resolver preparation `33dfa4c40` executes authenticated original
+`findRuntimeDllBytes` / `findHostFileCi` offline before guest allocation.
+It follows NUL-terminated ASCII/UTF-16 DLL literals (including native FT
+companions absent from PE imports), resolves new candidates to a fixed point,
+and follows real `prepareNeSources` dependency inspection. It authenticates
+all existing expected inputs and accepts only genuine ENOENT negative paths;
+subsequent file and directory probes revalidate the finite observations.
+Unknown paths, changed bytes/inodes/realpaths, changed directory listings and
+non-ENOENT errors reject. This prepares known literal/dependency closure; it
+does not claim arbitrary computed guest DLL names are statically enumerable.
+
+The actual original context prepared **15 candidate names, 52 absent paths,
+167 positive inputs and 6 directory observations**. All four COMMCTRL search
+paths are absent. Both genuine DLL identities, all 120 saved clean VFS paths,
+original 270 sources plus scanner 271, 67 media files / 134 aliases, module,
+checkpoint, original recipe and original CLI options remain unchanged.
+Focused tests cover real NE dependency traversal and case-insensitive lookup,
+identity/directory changes and forbidden unknown fallback; locked build passes.
+The first added NE test exposed a cross-VM Uint8Array fixture mismatch;
+`focused-initial-ne-realm-failure.log` is retained. Supplying the host typed
+array constructor to the extracted resolver fixes that fixture contract.
+
+The fresh harmless original CLI preflight passes allocation, two persistent
+nonce replies, balanced A down/up, four single-step ACKs, PNG, a normally
+saved snapshot and complete tiny WARP END. The WARP writer FD is closed
+before quit; native and driver both exit 0 with both EOFs. This preflight's
+sleeping EXE does not exercise snapshot restoration of saved GDI surfaces.
+
+The **sole fresh game** passed the former COMMCTRL lookup/COMCTL32 initializer
+failure and reached normal restore of the exact original checkpoint. It then
+exited 1 on `snapshot gdi: gdi_surface_create(6356994) failed on restore`:
+`Canvas is not a constructor` for the 606x460 offscreen surface. Offline
+contract inspection identifies the private bootstrap's `lib/canvas-compat`
+facade: it returns only `createCanvas`, while the authenticated original
+host imports destructure `Canvas` and construct it during restore. The
+original compatibility module exports the raster-canvas API. This is a
+preparation facade omission; no emulator or game regression is established.
+A separate authorized fresh attempt must preserve the complete authenticated
+canvas compatibility exports and prove the GDI restore constructor contract
+before allocation. This task did not retry or change the closed game scope.
+
+No CLI command was ACKed by the game before restore failed. No table was
+personally observed, no game input was delivered, no settled checkpoint was
+created, and the 32-byte WARP has no END (window 3000 was never reached).
+Gameplay, FULL V8/SM endpoint verification and canonical new capture validation
+are therefore **not qualified**; CPU remains null. All owned native processes,
+threads, socket roots and watchdog are cleaned up, both EOFs are recorded and
+the one weighted emulator slot is released. No workers or boxes were created
+(box id/state/expiry/stop receipt null). Historical UNKNOWN results, helper
+observed SHA null, and every closed/rejected scope remain unchanged.
+
 ## Exact negative lookup adapter; actual mounts pass, initializer stops (2026-12-05)
 
 Evidence: `scratch/runs/pinball-negative-lookup-runtime-play-20261205T192239/`.
