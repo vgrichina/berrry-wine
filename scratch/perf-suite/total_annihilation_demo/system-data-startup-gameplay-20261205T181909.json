@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "kind": "gameplay-attempt",
+  "app": "total_annihilation_demo",
+  "task": "T-797f7d86-2926-4c12-9343-2d1e89762b43",
+  "run": "ta-system-data-startup-gameplay-20261205T181909",
+  "originalRecipeUnchanged": true,
+  "originalPins": [
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/20261204-ta-battlefield/base.wasm",
+      "sha256": "1ed327e82428fed8930e503f2ad810db5740185089739ea0c3392cdcfe0ab3e9",
+      "bytes": 2636446
+    },
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/ta-progress-20261205T0338/ordinary2/progress.wasnap",
+      "sha256": "5d79d42e0212b3df2d9aa6e1da2b422ca61317555dcd6a19f8434364886a98c3",
+      "bytes": 17986530
+    },
+    {
+      "file": "/home/user/wine-assembly/scratch/runs/ta-hammer-support-20261205T1542/ordinary/args.json",
+      "sha256": "e5e316f341fdc711c6148debc9b09e2b180cdc1dda87ef6fb5d57e05bde82090",
+      "bytes": 567
+    },
+    {
+      "file": "/home/user/wine-assembly/scratch/perf-suite/total_annihilation_demo/recipe.json",
+      "sha256": "5777a10ff6aad5d25193b1c968c1926c615a2a9e3db48ff3c361aca6aeb76723",
+      "bytes": 1212
+    }
+  ],
+  "admission": {
+    "waitMs": 180000,
+    "overallMs": 780000,
+    "guestDeadlineMs": 580000,
+    "cleanupMs": 595000,
+    "weightedSlots": 2,
+    "acquired": [
+      1,
+      2
+    ]
+  },
+  "systemMountsAuthenticated": 27,
+  "endpoint": "UNPINNED_RUNTIME_READ test/run.js in ChildObservation runner hash before first ACK; native exit1",
+  "restored": false,
+  "viewed": false,
+  "inputs": 0,
+  "consequence": null,
+  "measurements": 0,
+  "cpu": null,
+  "historical1730EOF": "UNKNOWN",
+  "historicalEnvironment": "UNKNOWN",
+  "historicalTransfer": "UNQUALIFIED",
+  "evidence": "/home/user/wine-assembly/scratch/runs/ta-system-data-startup-gameplay-20261205T181909/closure.json"
+}

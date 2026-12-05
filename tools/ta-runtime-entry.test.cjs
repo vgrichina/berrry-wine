@@ -1,7 +1,7 @@
 'use strict';
 const assert = require('node:assert/strict');
 const path = require('node:path');
-const {create, sourceLoader, parsePatch, applyPatch, privateWorkers, sha} = require('./ta-runtime-entry.cjs');
+const {create, sourceLoader, parsePatch, applyPatch, privateWorkers, prepareSystemData, sha} = require('./ta-runtime-entry.cjs');
 const record = (file, text, format = 'cjs') => ({file, format,
   base64: Buffer.from(text).toString('base64'), sha256: sha(text)});
 
@@ -38,7 +38,22 @@ async function unit() {
     [{from:a,specifier:'chosen',to:b,sha256:'0'.repeat(64)}]), /package import pin/);
   assert.throws(() => sourceLoader([packageUser,records[1]], [], {}, undefined,
     [{from:a,specifier:'node:fs',to:b,sha256:records[1].sha256}]), /package import pin/);
-  return {checks: 13, synthetic: true};
+  const systemRecords = [record(root+'/lib/process-boot.js',
+    "exports.SYSTEM_DATA_FILES=[{url:'test/stdole2.tlb',localOnly:true},{url:'test/stdole32.tlb',localOnly:true},{url:'test/required.dat'}];"),
+    record(root+'/lib/font-substitutions.js',
+      "exports.BUNDLED_BITMAP_FONTS=['system.fon'];exports.fontMounts=()=>[{file:'face.ttf'}];exports.optionalFontMounts=(c,o)=>o.isAvailable('optional.ttf')?[{file:'optional.ttf'}]:[];")];
+  const data = new Map(['test/stdole2.tlb','test/required.dat','fonts/system.fon','fonts/face.ttf','fonts/substitutions.json']
+    .map(f=>[root+'/'+f,Buffer.from(f.endsWith('.json')?'{}':f)]));
+  const opts = {root, records:systemRecords, exists:f=>data.has(f), readFile:f=>{if(!data.has(f))throw Error('missing');return data.get(f);}};
+  const prepared = prepareSystemData(opts);
+  assert.equal(prepared.pins.length,5);
+  assert.deepEqual(prepared.absent,[root+'/test/stdole32.tlb']);
+  assert.equal(prepared.pins[0].sha256,sha(data.get(root+'/test/stdole2.tlb')));
+  assert(prepared.provenance.startsWith('fresh launch'));
+  data.delete(root+'/test/required.dat');data.delete(root+'/fonts/system.fon');
+  assert.throws(()=>prepareSystemData(opts),e=>e.failures.length===2 && e.failures.every(x=>/required.dat|system.fon/.test(x.file)));
+  assert.throws(()=>prepareSystemData({...opts,records:[]}),/missing private entry/);
+  return {checks: 19, synthetic: true};
 }
 
 // Authored finite child: original guest clock is consumed through the real

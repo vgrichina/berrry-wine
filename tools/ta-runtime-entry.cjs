@@ -564,4 +564,39 @@ function create(options) {
       }
     }};
 }
-module.exports = {create, recover, parsePatch, applyPatch, sourceLoader, preparePngjs, privateWorkers, sha};
+// Select mounts through the authenticated original modules. These are fresh
+// launch pins, never claims about the historical machine's installed data.
+function prepareSystemData({root, records, readFile = file => fs.readFileSync(file),
+  exists = file => fs.existsSync(file), codePage = 1252}) {
+  const loader = sourceLoader(records, []);
+  const boot = loader.load(path.join(root, 'lib/process-boot.js'));
+  const fonts = loader.load(path.join(root, 'lib/font-substitutions.js'));
+  const pins = new Map(), absent = [], failures = [];
+  function admit(relative, optional = false) {
+    const file = path.resolve(root, relative);
+    if (!file.startsWith(root + path.sep)) throw Error('system data path');
+    if (pins.has(file)) return;
+    try {
+      if (optional && !exists(file)) { absent.push(file); return; }
+      const b = Buffer.from(readFile(file));
+      pins.set(file, {file, bytes: b.length, sha256: sha(b), base64: b.toString('base64')});
+    } catch (e) { failures.push({file, error: e.message}); }
+  }
+  for (const item of boot.SYSTEM_DATA_FILES) admit(item.url, !!item.localOnly);
+  for (const name of fonts.BUNDLED_BITMAP_FONTS) admit('fonts/' + name);
+  admit('fonts/substitutions.json');
+  const substitutions = pins.get(path.join(root, 'fonts/substitutions.json'));
+  if (substitutions) {
+    const config = JSON.parse(Buffer.from(substitutions.base64, 'base64'));
+    for (const mount of fonts.fontMounts(config, {subset: true})) admit('fonts/' + mount.file);
+    for (const mount of fonts.optionalFontMounts(config, {codePage,
+      isAvailable: relative => exists(path.join(root, 'fonts', relative))})) admit('fonts/' + mount.file);
+  }
+  if (failures.length) {
+    const error = Error('system data preflight failed: ' + failures.map(x => x.file).join(', '));
+    error.failures = failures; throw error;
+  }
+  return {pins: [...pins.values()], absent: [...new Set(absent)],
+    provenance: 'fresh launch context; original authenticated mount selection', codePage};
+}
+module.exports = {create, recover, parsePatch, applyPatch, sourceLoader, preparePngjs, privateWorkers, prepareSystemData, sha};

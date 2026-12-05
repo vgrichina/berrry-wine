@@ -95,6 +95,25 @@ Focused loader checks:
 node --experimental-vm-modules tools/ta-runtime-entry.test.cjs
 ```
 
+`prepareSystemData({root, records, readFile, exists, codePage})` resolves the
+original authenticated `process-boot` and `font-substitutions` modules together.
+It prepares the original system-data list, bitmap fonts, substitution config,
+scalable faces and available optional code-page faces. It returns fresh launch
+pins (bytes, SHA-256 and base64) and explicit absent optional system files;
+required read failures are collected before launch. The caller must enforce
+those pins and absences in its filesystem wrapper. A caller recovering fonts
+from Git can supply `readFile` and `exists` without consulting live font bytes.
+These are current launch identities, not invented historical data pins.
+
+The December 5 system-data attempt prepared all 27 original mount inputs and
+passed the stdole2 mount. Its single original run then refused a different
+read: `ChildObservation` hashes `test/run.js` through `fs.readFileSync`, while
+the recovery wrapper exposes that file only to the private module loader.
+The next entry fix must serve the authenticated recovered source bytes for
+the observer's runner and bridge hashes (and audit subsequent source-pin reads),
+without admitting arbitrary live files. Restoration and gameplay remain OPEN.
+See [the system-data attempt note](re-notes/total-annihilation-system-data-startup-20261205.md).
+
 The exported `authenticSuite` accepts recovered source records and fresh storage
 and receipt paths from its caller. The1542 evidence run reconstructs115 guest
 and4 native records from original Git plus retained patches (118 unique original
