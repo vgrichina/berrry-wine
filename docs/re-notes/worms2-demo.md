@@ -120,3 +120,16 @@ recovery preparation for perf-suite task
 WARP entry or CPU measurement follows. Final CPU measurements still require
 quiet benchmark boxes. Existing qualified capsules, OPEN exact inputs,
 UNKNOWN histories and rejected actions remain unchanged.
+
+## 2026-12-05 checkpoint and ordinary aimed missile
+
+The [checkpoint opponent-shot attempt](worms2-checkpoint-opponent-shot-20261205.md)
+proved normal S901 restoration against the actual PNG, full 512 MiB, all saved
+globals and all 19 host parts. A homing target beside Nadger, ordinary missile
+flight and an explosion above the opposing castle were personally viewed.
+Opposing health loss and a settled crater remain unproved. The first scope
+closed on incoming SIGTERM (sender UNKNOWN); the second saved quiet S1124 but
+an authored second-load attempt hit the normal already-restored guard. Both
+scopes are closed; neither game recording qualifies. No third scope, emulator
+fix, canonical measurement or CPU claim follows; historical self/fall damage
+and the permanently excluded old aimed recording remain unchanged.
