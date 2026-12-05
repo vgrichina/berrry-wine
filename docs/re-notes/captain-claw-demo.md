@@ -1,5 +1,14 @@
 # Captain Claw Demo
 
+## Current gameplay and canonical capture (2026-12-05)
+
+[Current La Roca evidence](claw-current-level-gameplay-20261205.md) verifies
+movement, jumping, sword crate destruction, coin score 0→300 and ammunition
+10→09 with health 100. A new exact batch-1700 normal checkpoint and ten-guest-
+second canonical WARP pass strict FULL V8/SpiderMonkey checks of all memory
+and all globals in both instances at both endpoints. The historical canonical
+capture remains unchanged; CPU timing is null pending quiet-host measurement.
+
 ## Original installer
 
 The local fixture starts with the unchanged 11,275,313-byte `claw_demo.exe`
