@@ -61,3 +61,5 @@ refreshed 75,849 times by batch 760K; a dump of its ring at 750K has peak
 route are not yet checked.
 
 2026-12-04: [Snow hiding and restored emergence](commandos-mission-interaction-20261204.md) advances the ordinary walking route to a contextual stealth interaction, with current hidden/emerged checkpoints. The new representative recording was stopped by the 6 GB disk guard before END; its nested entry is preparation only. The existing strict walking capsule and active collector recipe remain unchanged.
+
+2026-12-05: [Objective continuation storage blocker](commandos-objective-20261205.md) verifies emerged40369 and exact module/media pins offline. Storage admission prevented any new guest run; useful objective progress, current normal restore and a new strict capsule remain unverified. Nested entry is preparation only.
