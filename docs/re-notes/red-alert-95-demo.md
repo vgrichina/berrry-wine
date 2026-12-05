@@ -215,3 +215,9 @@ Evidence:
 records the current-module ordinary Allied opening, player MCV deployment,
 completed Power Plant, restored progress checkpoint, and the precise disk-guard
 blocker that excluded the attempted representative WARP capsule.
+
+## Refinery continuation admission (2026-12-05)
+
+[Refinery continuation and storage blocker](red-alert-refinery-income-20261205.md)
+records the verified retained powered-base recovery and the forecast-inclusive
+pre-guest disk refusal. No new refinery, income, restore or strict capsule is claimed.
