@@ -38,6 +38,9 @@
 // supervisor, owns no helper process, and closes with the native scope. Its
 // minimum is sampled, not a claim about space between samples. Catchable exits
 // publish disk status in the fsynced terminal receipt; SIGKILL/host loss cannot.
+// Receipts distinguish the receiver's OS identity from the detached targetScope,
+// incoming-signal callbacks from terminationCause, and outgoing cleanup signals.
+// Node does not expose sender siginfo; null siginfo never attributes a sender.
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process'), os = require('node:os');
 const proc = require('./native-proc.cjs');
 
@@ -76,7 +79,7 @@ function table() {
       if (!/^\d+$/.test(name)) continue;
       let s; try { s = fs.readFileSync(`/proc/${name}/stat`, 'utf8'); } catch { continue; }
       const f = s.slice(s.lastIndexOf(')') + 2).split(/\s+/);
-      rows.set(Number(name), {ppid: Number(f[1]), pgid: Number(f[2]), state: f[0], token: f[19]});
+      rows.set(Number(name), {ppid: Number(f[1]), pgid: Number(f[2]), sid: Number(f[3]), state: f[0], token: f[19]});
     }
     return rows;
   }
@@ -88,6 +91,21 @@ function table() {
   return rows;
 }
 const dead = row => !row || row.state === 'Z' || row.state === 'X';
+
+// Receiver identity is evidence, never authority for signalling. Missing OS
+// observations stay explicit and must not prevent the existing cleanup path.
+function receiverIdentity() {
+  const identity = {pid: process.pid, observedAt: new Date().toISOString(),
+    startToken: null, ppid: null, pgid: null, sid: null, bootId: null, errors: []};
+  try {
+    const row = table().get(process.pid);
+    if (!row) throw Error('receiver absent from process table');
+    Object.assign(identity, {startToken: row.token, ppid: row.ppid, pgid: row.pgid, sid: row.sid ?? null});
+  } catch (e) { identity.errors.push(String(e.message || e)); }
+  try { identity.bootId = proc.bootId(); }
+  catch (e) { identity.errors.push(String(e.message || e)); }
+  return identity;
+}
 
 function validCommand(command) {
   return Array.isArray(command) && command.length > 0 && command.every(a => typeof a === 'string');
@@ -122,6 +140,7 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   pollMs = pollMs || (proc.linux ? 100 : 250);
 
   const startedAt = new Date().toISOString();
+  const receiver = receiverIdentity();
   const argv = wrap(level, command);
   const child = cp.spawn(argv[0], argv.slice(1), {detached: true, stdio, env, cwd});
   const pgid = child.pid;
@@ -136,6 +155,9 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   // Descendant tracking: pid -> start token, seeded with the group leader.
   const known = new Map();
   if (pgid) try { known.set(pgid, proc.token(pgid)); } catch {}
+  // The run path joins this receipt to its caller's scope when retained there.
+  // Neither this detached child nor a tool session number identifies a sender.
+  const targetScope = {run, rootPid: pgid ?? null, rootStartToken: known.get(pgid) ?? null, pgid: pgid ?? null};
   const remember = rows => {
     // A numeric group ID can be reused after its last member exits, while a
     // remembered setsid escapee is still being cleaned up. Discover group
@@ -170,7 +192,7 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
         if (child.exitCode === null && child.signalCode === null && !spawnError) child.kill(sig);
       } else process.kill(pid, sig);
     } catch {}
-    note('signal', {signal: sig, targets});
+    note('signal', {signal: sig, targets, cause: terminationCause});
     return targets;
   };
 
@@ -183,17 +205,28 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     wakePoll = null;
   } })();
 
-  let reason = null;
+  let reason = null, terminationCause = null;
   let escalation = null;
-  const terminate = why => {
-    if (reason) return; reason = why; note('terminate', {reason: why});
+  const beginTermination = (why, source, signal = null) => {
+    reason = why; terminationCause = {source, signal};
+    note('terminate', {reason: why, cause: terminationCause});
+  };
+  const terminate = (why, source, signal = null) => {
+    if (reason) return; beginTermination(why, source, signal);
     stopDisk(why);
     signalTree('SIGTERM');
     const killAt = Math.min(Date.now() + grace * 1000, cleanup_deadline * 1000);
     escalation = setTimeout(() => signalTree('SIGKILL'), Math.max(0, killAt - Date.now()));
   };
-  const deadlineTimer = setTimeout(() => terminate('deadline'), Math.min(2 ** 31 - 1, deadline * 1000 - Date.now()));
-  const onSignal = sig => terminate('supervisor ' + sig);
+  const deadlineTimer = setTimeout(() => terminate('deadline', 'runtime-deadline'), Math.min(2 ** 31 - 1, deadline * 1000 - Date.now()));
+  const onSignal = sig => {
+    // Node supplies the signal name, not siginfo (si_pid/si_uid/si_code).
+    // Record every callback even if an earlier deadline/cleanup owns termination.
+    note('incoming-signal', {signal: sig, receiver: receiverIdentity(), scope: run,
+      siginfo: null, siginfoUnavailable: 'Node signal callbacks do not expose siginfo',
+      priorTerminationReason: reason});
+    terminate('supervisor ' + sig, 'incoming-signal', sig);
+  };
   const sigs = ['SIGTERM', 'SIGINT', 'SIGHUP'];
   for (const s of sigs) process.on(s, onSignal);
 
@@ -209,11 +242,11 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
         diskState.sampledMinimum = Math.min(diskState.sampledMinimum ?? free, free);
         if (free <= disk.minFreeBytes) {
           diskState.trigger = observation; note('disk-trigger', observation);
-          terminate('disk low space');
+          terminate('disk low space', 'disk-guard');
         }
       } catch (e) {
         diskState.failure = {at: new Date().toISOString(), message: String(e.message || e), code: e.code ?? null};
-        note('disk-monitor-failure', diskState.failure); terminate('disk monitor failure');
+        note('disk-monitor-failure', diskState.failure); terminate('disk monitor failure', 'disk-guard');
       }
     };
     diskTimer = setInterval(sample, diskState.pollMs);
@@ -231,7 +264,10 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   try {
     let left = survivors();
     if (left.length) {
-      if (!reason) { reason = status ? 'sweep after exit' : 'cleanup deadline'; note('terminate', {reason}); signalTree('SIGTERM'); }
+      if (!reason) {
+        beginTermination(status ? 'sweep after exit' : 'cleanup deadline', status ? 'post-exit-cleanup' : 'cleanup-deadline');
+        signalTree('SIGTERM');
+      }
       const killAt = Math.min(Date.now() + grace * 1000, cleanup_deadline * 1000);
       while ((left = survivors()).length && Date.now() < killAt) await sleep(50);
       if (left.length) signalTree('SIGKILL');
@@ -252,7 +288,8 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
     startedAt, finishedAt: new Date().toISOString(),
     deadline, cleanupDeadline: cleanup_deadline, grace,
     pid: pgid ?? null, exit: status ? status.exit : null, signal: status ? status.signal : null,
-    spawnError, terminated: reason, tracked: [...known.keys()].sort((a, b) => a - b),
+    spawnError, terminated: reason, terminationCause, receiver, targetScope,
+    tracked: [...known.keys()].sort((a, b) => a - b),
     leaked: leaked.length ? leaked : false, pollError, events, platform: process.platform,
     disk: diskState,
   };

@@ -114,6 +114,8 @@ async function main() {
     const run = path.join(tmp, 'normal');
     const r = await supervise(run, ['sh', '-c', 'exit 3'], {deadline: now() + 20, cleanup_deadline: now() + 30, grace: 1, ...quiet});
     assert.equal(r.exit, 3); assert.equal(r.signal, null); assert.equal(r.leaked, false); assert.equal(r.terminated, null);
+    assert.equal(r.terminationCause, null);
+    assert(!r.events.some(e => e.kind === 'incoming-signal'));
     const disk = JSON.parse(fs.readFileSync(path.join(run, 'receipt.json'), 'utf8'));
     for (const k of ['command', 'startedAt', 'finishedAt', 'exit', 'signal', 'level', 'deadline', 'cleanupDeadline', 'leaked']) assert(k in disk, 'receipt field ' + k);
     assert.deepEqual(disk.command, ['sh', '-c', 'exit 3']); assert.equal(exitStatus(disk), 3);
@@ -130,6 +132,8 @@ async function main() {
     assert(alive(parentPid) && alive(childPid));
     const r = await pending;
     assert.equal(r.terminated, 'deadline'); assert.equal(r.signal, r.level.startsWith('pidns') ? r.signal : 'SIGKILL');
+    assert.deepEqual(r.terminationCause, {source: 'runtime-deadline', signal: null});
+    assert(!r.events.some(e => e.kind === 'incoming-signal'), 'own deadline is not incoming delivery');
     assert.equal(r.leaked, false);
     assert(r.events.some(e => e.kind === 'signal' && e.signal === 'SIGTERM'));
     assert(r.events.some(e => e.kind === 'signal' && e.signal === 'SIGKILL'), 'TERM was ignored, so KILL must follow');
@@ -146,6 +150,8 @@ async function main() {
     const childPid = await waitFile(g);
     const r = await pending;
     assert.equal(r.exit, 0); assert.equal(r.leaked, false); assert.equal(r.terminated, 'sweep after exit');
+    assert.deepEqual(r.terminationCause, {source: 'post-exit-cleanup', signal: null});
+    assert(!r.events.some(e => e.kind === 'incoming-signal'), 'own cleanup is not incoming delivery');
     assert(r.tracked.includes(childPid), 'escapee was tracked');
     assert(await gone(childPid), 'escapee killed');
     checks++;

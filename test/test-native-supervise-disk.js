@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs'), os = require('node:os'), path = require('node:path');
 const cp = require('node:child_process');
 const {supervise, exitStatus} = require('../tools/native-supervise.cjs');
+const proc = require('../tools/native-proc.cjs');
 const now = () => Date.now() / 1000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const options = () => ({deadline: now() + 6, cleanup_deadline: now() + 8, grace: 0.05,
@@ -13,9 +14,12 @@ const disk = readFree => ({path: os.tmpdir(), minFreeBytes: 100, pollMs: 10, rea
 const finiteChild = [process.execPath, '-e', 'setTimeout(()=>{},4000)'];
 
 if (process.argv[2] === '--cancel-fixture') {
-  const run = process.argv[3];
-  const script = `require('node:fs').writeFileSync(${JSON.stringify(path.join(run, 'ready'))},'ready');setTimeout(()=>{},4000)`;
-  supervise(run, [process.execPath, '-e', script], {...options(), disk: disk(() => 300)})
+  const run = process.argv[3], afterDeadline = process.argv[4] === 'after-deadline';
+  const script = `const fs=require('node:fs');
+process.on('SIGTERM',()=>fs.writeFileSync(${JSON.stringify(path.join(run, 'term-ready'))},'TERM'));
+fs.writeFileSync(${JSON.stringify(path.join(run, 'ready'))},String(process.pid));setTimeout(()=>process.exit(90),4000)`;
+  supervise(run, [process.execPath, '-e', script], {...options(), grace: 0.5,
+    deadline: now() + (afterDeadline ? 0.9 : 6), disk: disk(() => 300)})
     .then(r => { process.exitCode = exitStatus(r); }).catch(e => { console.error(e); process.exitCode = 1; });
 } else main().catch(e => { console.error(e); process.exitCode = 1; });
 
@@ -44,6 +48,7 @@ async function main() {
     assert.equal(r.disk.samples, 3); assert.equal(r.disk.sampledMinimum, 99);
     assert.equal(r.disk.trigger.free, 99); assert.equal(r.disk.failure, null);
     assert.equal(r.terminated, 'disk low space'); assert.equal(r.disk.terminationReason, r.terminated);
+    assert.deepEqual(r.terminationCause, {source: 'disk-guard', signal: null});
     assert.equal(r.signal, 'SIGTERM'); assert.equal(exitStatus(r), 1);
     assert(r.events.some(e => e.kind === 'disk-trigger'));
 
@@ -55,6 +60,7 @@ async function main() {
     assert.equal(r.disk.samples, 1); assert.equal(r.disk.sampledMinimum, 250);
     assert.equal(r.disk.trigger, null); assert.equal(r.disk.failure.code, 'EIO');
     assert.equal(r.terminated, 'disk monitor failure'); assert.equal(exitStatus(r), 1);
+    assert.deepEqual(r.terminationCause, {source: 'disk-guard', signal: null});
     assert(r.events.some(e => e.kind === 'disk-monitor-failure'));
 
     r = await check('real-stat-failure', finiteChild,
@@ -71,31 +77,62 @@ async function main() {
 
     // Cancel the monitor/supervisor itself, after its real child is ready.
     // Attach error/close handlers at spawn; a finite watchdog owns this handle.
-    const run = path.join(root, 'cancelled');
-    const child = cp.spawn(process.execPath, [__filename, '--cancel-fixture', run], {stdio: ['ignore', 'pipe', 'pipe']});
-    const joined = new Promise((resolve, reject) => {
-      child.once('error', reject);
-      child.once('close', (code, signal) => resolve({code, signal}));
-    });
-    let stderr = ''; child.stdout.resume(); child.stderr.on('data', b => { stderr += b; });
-    const watchdog = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM'); }, 7000);
-    try {
-      const end = Date.now() + 3000;
-      while (!fs.existsSync(path.join(run, 'ready')) && Date.now() < end && child.exitCode === null && child.signalCode === null) await sleep(10);
-      assert(fs.existsSync(path.join(run, 'ready')), stderr || 'child readiness deadline');
-      child.kill('SIGTERM');
-      const waited = await joined;
-      assert.deepEqual(waited, {code: 143, signal: null}, stderr);
-      assert(child.stdout.readableEnded && child.stderr.readableEnded, 'both output EOFs');
-      r = read(run); assert.equal(r.leaked, false);
-      assert.equal(r.terminated, 'supervisor SIGTERM');
-      assert.equal(r.disk.terminationReason, 'supervisor SIGTERM');
-      assert.equal(r.disk.trigger, null); assert.equal(r.disk.failure, null);
-      assert.equal(r.disk.sampledMinimum, 300); assert(r.disk.samples >= 1);
-      receipts.push({name: 'external-cancel', waited, disk: r.disk});
-    } finally {
-      if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
-      await joined; clearTimeout(watchdog);
+    for (const mode of ['incoming', 'after-deadline']) {
+      const run = path.join(root, mode);
+      const child = cp.spawn(process.execPath, [__filename, '--cancel-fixture', run, mode], {stdio: ['ignore', 'pipe', 'pipe']});
+      const joined = new Promise((resolve, reject) => {
+        child.once('error', reject);
+        child.once('close', (code, signal) => resolve({code, signal}));
+      });
+      let stderr = ''; child.stdout.resume(); child.stderr.on('data', b => { stderr += b; });
+      const watchdog = setTimeout(() => { if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM'); }, 7000);
+      try {
+        const end = Date.now() + 3000;
+        while (!fs.existsSync(path.join(run, 'ready')) && Date.now() < end && child.exitCode === null && child.signalCode === null) await sleep(10);
+        assert(fs.existsSync(path.join(run, 'ready')), stderr || 'child readiness deadline');
+        const rootPid = Number(fs.readFileSync(path.join(run, 'ready'), 'utf8'));
+        const rootToken = proc.token(rootPid), receiverToken = proc.token(child.pid), receiverGroup = proc.pgid(child.pid);
+        const receiverSession = proc.sid(child.pid), bootId = proc.bootId();
+        if (mode === 'after-deadline') {
+          while (!fs.existsSync(path.join(run, 'term-ready')) && Date.now() < end) await sleep(10);
+          assert(fs.existsSync(path.join(run, 'term-ready')), 'own deadline delivered TERM before incoming signal');
+        }
+        child.kill('SIGTERM');
+        const waited = await joined;
+        assert.deepEqual(waited, {code: 137, signal: null}, stderr);
+        assert(child.stdout.readableEnded && child.stderr.readableEnded, 'both output EOFs');
+        r = read(run); assert.equal(r.leaked, false);
+        assert.equal(r.terminated, mode === 'incoming' ? 'supervisor SIGTERM' : 'deadline');
+        assert.deepEqual(r.terminationCause, {source: mode === 'incoming' ? 'incoming-signal' : 'runtime-deadline',
+          signal: mode === 'incoming' ? 'SIGTERM' : null});
+        assert.equal(r.disk.terminationReason, r.terminated);
+        assert.equal(r.receiver.pid, child.pid); assert.equal(r.receiver.startToken, receiverToken);
+        assert.equal(r.receiver.pgid, receiverGroup); assert.equal(r.receiver.ppid, process.pid);
+        assert.deepEqual(r.receiver.errors, []); assert.equal(r.receiver.bootId, bootId);
+        assert.equal(r.receiver.sid, receiverSession);
+        assert.deepEqual(r.targetScope, {run, rootPid, rootStartToken: rootToken, pgid: rootPid});
+        assert.notEqual(r.receiver.pid, r.targetScope.rootPid, 'receiver and detached target are distinct');
+        const incoming = r.events.filter(e => e.kind === 'incoming-signal');
+        assert.equal(incoming.length, 1);
+        assert.equal(incoming[0].signal, 'SIGTERM'); assert.equal(incoming[0].scope, run);
+        assert.equal(incoming[0].receiver.pid, child.pid); assert.equal(incoming[0].receiver.startToken, receiverToken);
+        assert.equal(incoming[0].receiver.pgid, receiverGroup);
+        assert.equal(incoming[0].receiver.sid, receiverSession); assert.equal(incoming[0].receiver.bootId, bootId);
+        assert(Date.parse(incoming[0].receiver.observedAt) >= Date.parse(r.receiver.observedAt));
+        assert.equal(incoming[0].siginfo, null); assert.match(incoming[0].siginfoUnavailable, /Node.*siginfo/);
+        assert.equal(incoming[0].priorTerminationReason, mode === 'incoming' ? null : 'deadline');
+        const termination = r.events.filter(e => e.kind === 'terminate');
+        assert.equal(termination.length, 1); assert.deepEqual(termination[0].cause, r.terminationCause);
+        assert(r.events.some(e => e.kind === 'signal' && e.signal === 'SIGKILL'));
+        for (const e of r.events.filter(e => e.kind === 'signal')) assert.deepEqual(e.cause, r.terminationCause);
+        for (const pid of r.tracked) assert(!proc.alive(pid), 'no live owned fixture');
+        assert.equal(r.disk.trigger, null); assert.equal(r.disk.failure, null);
+        assert.equal(r.disk.sampledMinimum, 300); assert(r.disk.samples >= 1);
+        receipts.push({name: mode, waited, bothEOF: true, receipt: r});
+      } finally {
+        if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+        await joined; clearTimeout(watchdog);
+      }
     }
 
     // Spawn failure still closes sampling and publishes terminal monitor status.
