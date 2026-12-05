@@ -232,3 +232,12 @@ Attempt2 reached the ordinary New User dialog and then main menu welcoming GAL. 
 Attempt3 (2026-10-04) reached player-controlled Adventure Level1-1, Spiral of Doom, on the same f40 module with current post-launch-UX JS. A600-second bound avoided earlier orchestration timeouts; actual closure was02:31:44.693Z, session48557 exit0. Route: visible title Play510725; type GAL/OK387410; Adventure830204; stage Play918727; after level intro, ordinary click510450 preceded active chain. Move/click810400 visibly rotated frog right and emitted blue ball; move/click220400 rotated left and destroyed green matching group (+40), followed by score170 and +130 COMBOx2. Personally reviewed screenshots after-fire-right.png, aim-left.png, after-fire-left.png, gameplay-final.png under scratch/new-game-zuma-20261004/attempt3; root review requested separately. This proves limited ordinary aim/fire gameplay, not sustained correctness, release readiness or FPS.561 successful HTTP responses/502unique saved served files verified by full SHA256/size, no mismatch; source pins, ordinary input timestamps and cleanup preserved. No guest state writes/callback forcing or engine changes.
 
 Root independently accepted the four gameplay images (level-after-click, after-fire-right, after-fire-left, gameplay-final). Immutable accepted run: scratch/runs/20261004-zuma-adventure-gameplay,534 hashed artifacts; exact root receipt root-scene-review.json. NEW-GAME-ZUMA limited gameplay objective complete; no FPS/release claim.
+
+## Next-level route recovery, 2026-12-05
+
+[Exact historical input recovery and current interruption](zuma-next-level-visible-gameplay-20261205.md)
+recovers the prior Level 1-1 menu/profile and three-shot timings from its retained
+worker events. One current fresh original stopped during startup on an incoming
+SIGTERM of unknown origin; no guest input, new capture, Level 1-2 gameplay or
+emulator defect was established. The recorded prior snapshot is missing locally;
+no fingerprint override or second original was attempted.
