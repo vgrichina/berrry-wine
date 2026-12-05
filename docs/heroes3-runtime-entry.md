@@ -193,3 +193,25 @@ does not authorize live directory or DLL discovery. Thirty inert real-child
 fixtures pass, including search continuation, undeclared-directory refusal
 and pre-spawn-to-child absence drift. This repairs the demonstrated bridge
 defect without qualifying another game run or later DLL dependencies.
+
+Existing DLL search directories can now be supplied as `game.directories`:
+`[{path: ABSOLUTE_PATH, entries: [{name: BASENAME, type: 'file'|'directory'}]}]`.
+The declaration must exactly match the actual directory, including non-DLL
+names. Both parent and child verify it before original host execution; symlinks,
+invalid names, duplicate directories and metadata drift fail closed. These are
+fresh metadata observations, not reconstructed historical pins. Enumeration
+returns the declared names. File content is separately authorized with
+`game.dllFiles: [{path, bytes, sha256}]`; each file must belong to a declared
+entry and is verified before spawn, in the child, and when opened. Merely
+listing a name never grants a file read. Undeclared directory enumeration
+remains fatal. Prepare all five original DLL search directories together:
+EXE directory, EXE/dlls, sibling Shared_DLLs, sibling shared_dlls and
+`test/binaries/dlls`. Existing paths must never be declared absent.
+
+Ordinary game reads now refuse unpinned files instead of falling through to
+live disk. The sole metadata exception is the current process's exact
+`/proc/<pid>/stat`, required by the original ChildObservation's kernel start
+identity check; foreign process paths remain refused. The first fresh game
+attempt with the stricter guard exposed this requirement before its first ACK.
+The narrow exception subsequently passed inert native-child tests; the game
+was not retried. See `re-notes/heroes3-dll-directory-startup-20261205.md`.

@@ -32,6 +32,21 @@ function verifyFile(pin) {
     if (count !== pin.bytes || hash.digest('hex') !== pin.sha256) throw Error('FILE_IDENTITY ' + pin.path);
   } finally { fs.closeSync(fd); }
 }
+// Directory names are current authenticated metadata, never historical pins.
+function verifyDirectory(row) {
+  if (!row || typeof row.path !== 'string' || !path.isAbsolute(row.path) ||
+      path.resolve(row.path) !== row.path || !Array.isArray(row.entries) ||
+      row.entries.some(e => !e || typeof e.name !== 'string' || !e.name ||
+        e.name === '.' || e.name === '..' || /[\\/\0]/.test(e.name) ||
+        !['file', 'directory'].includes(e.type)) ||
+      new Set(row.entries.map(e => e.name)).size !== row.entries.length)
+    throw Error('DIRECTORY_DECLARATION');
+  if (!fs.lstatSync(row.path).isDirectory()) throw Error('DIRECTORY_IDENTITY ' + row.path);
+  const actual = fs.readdirSync(row.path, {withFileTypes: true}).map(e => ({name: e.name,
+    type: e.isFile() ? 'file' : e.isDirectory() ? 'directory' : 'unsupported'}));
+  const canonical = entries => JSON.stringify([...entries].sort((a, b) => a.name.localeCompare(b.name)));
+  if (canonical(actual) !== canonical(row.entries)) throw Error('DIRECTORY_IDENTITY ' + row.path);
+}
 function registeredGame(sources) {
   // The registry has one optional generated-size import. Execute only these
   // authenticated bytes, with a fixed environment; never require live apps.js.
@@ -114,7 +129,21 @@ function resolveGame(sources, game, args) {
   const absentDirectories = game.absentDirectories === undefined ? [] : game.absentDirectories;
   if (!Array.isArray(absentDirectories) || new Set(absentDirectories).size !== absentDirectories.length)
     throw Error('ABSENT_DIRECTORY_SET');
-  const files = [...sources.keys(), ...media.map(p => p.path), ...inputs.map(p => p.path)];
+  const directories = game.directories === undefined ? [] : game.directories;
+  const dllFiles = game.dllFiles === undefined ? [] : game.dllFiles;
+  if (!Array.isArray(directories) || new Set(directories.map(d => d?.path)).size !== directories.length ||
+      !Array.isArray(dllFiles) || new Set(dllFiles.map(p => p?.path)).size !== dllFiles.length)
+    throw Error('DIRECTORY_SET');
+  for (const row of directories) verifyDirectory(row);
+  for (const pin of dllFiles) {
+    if (!pin || !path.isAbsolute(pin.path) || path.resolve(pin.path) !== pin.path ||
+        !directories.some(d => d.path === path.dirname(pin.path) &&
+          d.entries.some(e => e.name === path.basename(pin.path) && e.type === 'file')))
+      throw Error('DIRECTORY_FILE_PATH');
+    verifyFile(pin);
+  }
+  const files = [...sources.keys(), ...media.map(p => p.path), ...inputs.map(p => p.path),
+    ...dllFiles.map(p => p.path), ...directories.map(d => d.path)];
   for (const dir of absentDirectories) {
     if (typeof dir !== 'string' || !path.isAbsolute(dir) || path.resolve(dir) !== dir ||
         files.some(file => file === dir || file.startsWith(dir + path.sep)))
@@ -124,7 +153,7 @@ function resolveGame(sources, game, args) {
     throw Error('ABSENT_DIRECTORY_PRESENT ' + dir);
   }
   return {manifest, manifestSha256: game.manifestSha256, media, inputs,
-    absentDirectories, snapshot: snapshot ? 'identity-checked-not-restored' : 'inactive'};
+    absentDirectories, directories, dllFiles, snapshot: snapshot ? 'identity-checked-not-restored' : 'inactive'};
 }
 // Recover every host row, not just selected imports, before a runtime exists.
 // Recipes and patches must themselves carry caller-selected expected hashes.
@@ -190,6 +219,11 @@ function authenticatedHost(bundle) {
     try { fs.lstatSync(dir); }
     catch (e) { if (e.code === 'ENOENT') continue; throw e; }
     throw Error('CHILD_ABSENT_DIRECTORY_PRESENT ' + dir);
+  }
+  for (const row of bundle.game?.directories || []) {
+    // Recheck after spawn, before any original host or guest code executes.
+    const verify = new vm.Script('(' + bundle.verifyDirectory + ')');
+    verify.runInNewContext({fs, path, Set, Error, JSON})(row);
   }
   for (const row of bundle.records) {
     const b = Buffer.from(row.base64, 'base64');
@@ -257,6 +291,7 @@ function authenticatedHost(bundle) {
           directories.get(dir).add(path.basename(child));
         }
       }
+      for (const row of bundle.game.directories) directories.set(row.path, new Set(row.entries.map(e => e.name)));
       fs.existsSync = file => sources.has(path.resolve(file)) || pins.has(path.resolve(file)) || directories.has(path.resolve(file));
       fs.realpathSync = file => {
         const key = path.resolve(file);
@@ -327,6 +362,10 @@ function authenticatedHost(bundle) {
         const encoding = typeof options === 'string' ? options : options?.encoding;
         return encoding ? b.toString(encoding) : b;
       }
+      // The original ChildObservation reads its own kernel start token. This
+      // is live lifecycle metadata, not a game asset or host-source fallback.
+      if (bundle.game && key === '/proc/' + process.pid + '/stat') return readFileSync(file, options);
+      if (bundle.game) return fail('UNPREPARED_FILE ' + key);
       return readFileSync(file, options);
     }
     const b = Buffer.from(sources.get(key));
@@ -557,7 +596,7 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       }
       const resolvedGame = game ? resolveGame(sources, game, args) : null;
       const allInputs = [identities.module, identities.save, ...inputs,
-        ...(resolvedGame ? [...resolvedGame.media, ...resolvedGame.inputs] : [])];
+        ...(resolvedGame ? [...resolvedGame.media, ...resolvedGame.inputs, ...resolvedGame.dllFiles] : [])];
       const uniqueInputs = new Map();
       for (const pin of allInputs) {
         const key = path.resolve(pin.path), old = uniqueInputs.get(key);
@@ -585,7 +624,7 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       const preflight = finishPreflight({root, sources, write, packageIdentity});
       if (resolvedGame) write('game-dependencies.json', JSON.stringify(resolvedGame, null, 2) + '\n');
       const bundle = Buffer.from(JSON.stringify({entry, args, node: identities.node, externals, packages, dependencyProbe, reportImports,
-        game: resolvedGame, runtime, inputs: [...uniqueInputs.values()],
+        game: resolvedGame, verifyDirectory: verifyDirectory.toString(), runtime, inputs: [...uniqueInputs.values()],
         records: [...sources].map(([file, row]) => ({path: file, sha256: row.sha256,
           base64: row.source.toString('base64')}))}));
       const program = `const fs=require('node:fs');const chunks=[];const s=fs.createReadStream(null,{fd:3});s.on('data',b=>chunks.push(b));s.on('error',e=>{throw e});s.on('end',()=>(${authenticatedHost.toString()})(JSON.parse(Buffer.concat(chunks))));`;

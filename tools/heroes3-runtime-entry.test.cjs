@@ -166,6 +166,51 @@ async function run(guard, options = {}) {
       }
     }
     fs.unlinkSync(unpinned);
+    const declared = path.join(base, 'declared-dlls');
+    fs.mkdirSync(declared); const dll = path.join(declared, 'fixture.dll');
+    fs.writeFileSync(dll, 'authenticated DLL fixture');
+    const declaredGame = {...desktopGame, directories: [{path: declared,
+      entries: [{name: 'fixture.dll', type: 'file'}]}], dllFiles: [pin(dll)]};
+    assert.equal(resolveGame(registrySources, declaredGame, desktopArgs).dllFiles.length, 1);
+    for (const directories of [[{path: 'relative', entries: []}],
+      [{path: declared, entries: [{name: '../escape', type: 'file'}]}],
+      [{path: declared, entries: []}], [declaredGame.directories[0], declaredGame.directories[0]]])
+      assert.throws(() => resolveGame(registrySources, {...declaredGame, directories}, desktopArgs), /DIRECTORY/);
+    assert.throws(() => resolveGame(registrySources, {...declaredGame,
+      dllFiles: [{...pin(dll), sha256: '0'.repeat(64)}]}, desktopArgs), /FILE_IDENTITY/);
+    assert.throws(() => resolveGame(registrySources, {...declaredGame,
+      dllFiles: [pin(mediaFile)]}, desktopArgs), /DIRECTORY_FILE_PATH/);
+    for (const mode of ['declared-directory', 'declared-unpinned-read', 'declared-directory-drift', 'declared-bytes-drift', 'self-process-stat', 'foreign-process-stat']) {
+      const code = Buffer.from(`const fs=require('fs'),assert=require('assert/strict');
+        assert.deepEqual(fs.readdirSync(${JSON.stringify(declared)}),['fixture.dll']);
+        assert.equal(fs.readFileSync(${JSON.stringify(dll)},'utf8'),'authenticated DLL fixture');
+        ${mode === 'self-process-stat' ? "assert(fs.readFileSync('/proc/'+process.pid+'/stat','utf8').startsWith(process.pid+' ('));" : ''}
+        ${mode === 'foreign-process-stat' ? "try{fs.readFileSync('/proc/1/stat');}catch(e){console.error(e.message);}" : ''}`);
+      const sources = new Map(registrySources); sources.set(cli, {source: code, sha256: sha(code)});
+      const dir = path.join(base, mode); let pid;
+      const result = await create({root: dir, guard, sources,
+        game: mode === 'declared-unpinned-read' ? {...declaredGame, dllFiles: []} : declaredGame,
+        runtime: {desktopDirectory: path.join(dir, 'd'), outputs: []}})
+        .run({entry: cli, args: desktopArgs, reportImports: true, onChild: child => {
+          pid = observedChild(child);
+          if (mode === 'declared-directory-drift') fs.writeFileSync(path.join(declared, 'extra'), 'extra');
+          if (mode === 'declared-bytes-drift') fs.writeFileSync(dll, 'changed');
+        }});
+      const r = result.receipt;
+      assert(r.exit && r.stdoutEOF && r.stderrEOF && r.identityAbsent);
+      const logs = ['stdout', 'stderr'].map(n => {
+        const file = path.join(dir, 'startup-logs', n + '.log');
+        return fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
+      }).join('\n');
+      assert.equal(result.status, ['declared-directory', 'self-process-stat'].includes(mode) ? 'success' : 'failed');
+      if (mode === 'foreign-process-stat') assert.match(logs, /UNPREPARED_FILE/);
+      if (mode === 'declared-unpinned-read') assert.match(logs, /UNPREPARED_FILE/);
+      if (mode === 'declared-directory-drift') assert.match(logs, /DIRECTORY_IDENTITY/);
+      if (mode === 'declared-bytes-drift') assert.match(logs, /CHILD_INPUT_IDENTITY/);
+      results.push({mode, ...result, independent: absence(pid)});
+      if (mode === 'declared-directory-drift') fs.unlinkSync(path.join(declared, 'extra'));
+      if (mode === 'declared-bytes-drift') fs.writeFileSync(dll, 'authenticated DLL fixture');
+    }
     let desktopCase = 0;
     for (const mode of ['desktop-roundtrip', 'desktop-cancel', 'desktop-endpoint', 'desktop-repeat-client', 'desktop-options',
       'desktop-worker-options', 'desktop-worker-buffer', 'desktop-worker-entry', 'desktop-repeat-authority',
