@@ -230,3 +230,8 @@ sampled disk admission. No guest, refinery, income, new save or restore ran.
 resumed S5247, built a refinery, and observed loaded-truck unloading for
 **3700 → 4400 credits (+700)**. New ordinary S14357 restored normally to
 S14420 with a byte-identical full canvas and 4400 credits.
+
+[Barracks and rifle infantry continuation](ra95-next-mission-20261205T0050.md)
+resumed that S14357 checkpoint, completed a Barracks and one Rifle Infantry
+through original controls, and saved normal S17139. Separate normal restore
+to S17202 reproduced the full canvas byte-for-byte, with 4000 credits.
