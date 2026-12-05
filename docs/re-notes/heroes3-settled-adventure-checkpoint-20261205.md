@@ -11,8 +11,13 @@ The first of two fresh game sessions loaded the retained original save normally
 and reached the settled Day5 adventure map. Orrin is on the boat, gold23000.
 Before useful input it saved `settled.wasnap` at **batch3863**: 23,344,158 bytes,
 13,831 nonzero pages, eight instances and 19 host parts. No non-hermetic
-observer or lease was bypassed; no refusal occurred. The session quit normally,
-with runtime exit0, writer completion, both EOFs and no native leaks.
+observer or lease was bypassed; no refusal occurred. Ordinary quit was ACKed,
+with writer completion, both EOFs and no native leaks. The runtime nevertheless
+exited1: its closing authentication audit retained UNPREPARED_FILE for
+`Program_Files/D:`. The lookup's timing and caller remain unknown. Native/outer
+exit0 describes shutdown only; the verified checkpoint does not establish a
+successful first runtime. A future scope must resolve this lookup through the
+maintained authenticated resolver before claiming a clean run.
 
 The second session normally restored that checkpoint and automatically resaved
 at the same batch. **All23 chunks are byte-exact**, including all memory,
