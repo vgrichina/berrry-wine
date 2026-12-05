@@ -139,3 +139,9 @@ new S8844 normal checkpoint restored to S8864 with a byte-identical image:
 and attack controls; authentic `hw0123` save and S11285 normal checkpoint,
 restored +20 to S11305 with a byte-identical image; tactics remains incomplete:
 [homeworld-progress-20261205T0123.md](homeworld-progress-20261205T0123.md).
+
+2026-12-05 seven Scouts set to Aggressive tactics (original menu selection
+verified) and moved on a forward search; tactics objective still INCOMPLETE,
+no drone contact claimed. Authentic `hw0156`, new S14636 normal checkpoint
+restored +20 to S14656 with byte-identical image:
+[homeworld-progress-20261205T0156.md](homeworld-progress-20261205T0156.md).
