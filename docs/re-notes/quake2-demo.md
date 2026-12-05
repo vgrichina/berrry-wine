@@ -2003,3 +2003,10 @@ One normal boot opened the starting damaged door with ordinary blaster fire
 and crossed into the crate chamber, 98 HP. Normal S3862 restore and +5-batch
 screenshots are byte-identical. Historical 10/18-kill save remains missing;
 no kill, base-elevator objective or level transition is claimed.
+
+2026-12-05 next ordinary action: [first guard killed and verified S4325](quake2-next-action-20261205T0106.md).
+From qualified S3862, ordinary aim and blaster fire killed the crate-aisle
+guard; personally reviewed F1 shows **1/21 kills, 78 HP, goals 0/1**.
+Authentic F6 quick-save files are retained. New S4325 normally restored with
+byte-identical initial/+5 PNGs and a verified restored F1 count. No elevator
+completion or level transition; the historical 10/18 save remains missing.
