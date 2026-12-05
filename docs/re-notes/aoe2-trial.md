@@ -287,3 +287,5 @@ claimed. See [mouse gathering investigation](aoe2-mouse-gathering-20261204.md).
 Further [native queue ownership and reentrant empty-query evidence](aoe2-native-hover-delivery-20261204.md) preserves the original controls; no gathering repair is claimed.
 
 [Public move identity and dispatch contract audit (2026-12-05)](aoe2-public-input-contract-20261205.md) preserves the original controls; no safe completion repair or new gathering qualification is established.
+
+[Ordinary gather admission (2026-12-05)](aoe2-ordinary-gather-20261205T001430.md): the single 300-second exclusive budget-lock wait expired before guest execution; no new restore or gathering observation.
