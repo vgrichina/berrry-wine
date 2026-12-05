@@ -50,6 +50,26 @@ const LF2 = {
   },
   executableSHA256: '41ee2d29f41eb8e6975d14b42922fe40481d40c6b11eb7a2c6b239fbc578f251',
 };
+// ZIP contains setup media, not the registered installed game. Historical
+// installed anchors do not constitute a complete installed payload pinset.
+const WORMS2 = {
+  destination: 'test/binaries/candidates/worms-2-demo',
+  sourcePage: 'http://www.classicdosgames.com/game/Worms_2.html',
+  package: {
+    url: 'http://www.classicdosgames.com/files/games/team17/Worms2Demo10Oct.zip',
+    size: 7299379, sha1: '30d3c4858cc99c412a21085e1740bd7ca9123a8a',
+    sha256: 'c65d36cef69437f066a3d50d8ff26d43d228a0595d7bcc106d541375e1d3cfd8',
+  },
+  setupSHA256: '795c2f00a669bdbcea105402c5341a1efecdb7d4e64d0a4d8d9ab3d509649e12',
+  // Seal the exact registered EXE and 148 companion URL/VFS mappings, not bytes.
+  mappingSHA256: '1c11e7f58f37b25d091175b01d4e4944abc0ff4478d61033138d589bd46a7933',
+  anchors: {
+    'worms2.dat': 'cfb393c9ae72764dd4ff85b3e679671d28017d59d5c4b852d64bee7597447caa',
+    'data/land.dat': 'd9efd28af0605566cd67f3f74b857870eb2e4fc18333fe519f6503f90d9eaeb2',
+    'data/gfx/gfx.dir': 'ac79437346dfbb00e3e22998e0dbeb356c233798bbc6cc73d27ab3ddb63bff7a',
+    'data/level/medieval/level.dir': '02f0f1b03d3ad1d1bf279ff9decbcbdd204031452cd75351ca44b6609c396b22',
+  },
+};
 // Only the outer distribution has a recorded hash. Extracted setup files and
 // installed game files are separate, unpinned payloads, even when present.
 const HEROES3 = {
@@ -176,6 +196,7 @@ function loadInputs(root = ROOT) {
     diablo2Record: fs.readFileSync(path.join(root, DIABLO2.record), 'utf8'),
     diablo2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/diablo2-demo.md'), 'utf8'),
     gta2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/gta2-demo.md'), 'utf8'),
+    worms2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/worms2-demo.md'), 'utf8'),
   };
 }
 function pinnedLocal(root, relative, pin, algorithm) {
@@ -515,6 +536,65 @@ function gta2Plan(inputs, candidate, result) {
     'Original acquisition is recorded; preserve incomplete originals and sync exact missing/invalid registered paths. Full installed payload pins and current installer/gameplay acceptance remain unverified; manual original-chain recovery only.';
   return result;
 }
+function worms2Plan(inputs, candidate, result) {
+  const { root, apps, sources, worms2Notes = '' } = inputs;
+  const app = apps.worms2_demo, base = WORMS2.destination;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  if (candidate?.id !== 'worms-2-demo' || candidate.sourcePage !== WORMS2.sourcePage ||
+      (candidate.fixture || candidate.id) !== 'worms-2-demo' ||
+      !same(candidate.executables, ['installer-10oct/SETUP.EXE']) ||
+      !same(candidate.packages, [{ url: WORMS2.package.url, sha1: WORMS2.package.sha1, type: 'archive', into: 'installer-10oct' }]) ||
+      candidate.postExtract?.length || candidate.browser || candidate.localOnly ||
+      inputs.manifest.assetRoot !== 'test/binaries/candidates' ||
+      digest(JSON.stringify({ exe: app.exe, files: app.files }), 'sha256') !== WORMS2.mappingSHA256 ||
+      !app.requiredFiles || app.dlls?.length || app.localFileManifest || app.startupRegistry?.length ||
+      !sources.includes('test/candidate-corpus/manifest.json') ||
+      ![WORMS2.sourcePage, WORMS2.package.url, WORMS2.package.sha1, WORMS2.package.sha256,
+        '7,299,379', WORMS2.setupSHA256, ...Object.values(WORMS2.anchors)].every(pin => worms2Notes.includes(pin))) {
+    result.status = 'missing-provenance'; result.local.complete = false;
+    result.reason = 'Worms 2 recovery requires its recorded original ZIP/setup/installed anchors and exact registered EXE and 148 companion mappings.';
+    return result;
+  }
+  const packagePath = base + '/Worms2Demo10Oct.zip';
+  const states = ['sha1', 'sha256'].map(a => pinnedLocal(root, packagePath, WORMS2.package, a));
+  const packageState = states.every(s => s === 'verified') ? 'verified' : states.every(s => s === 'absent') ? 'absent' : 'invalid';
+  const setupPath = base + '/installer-10oct/SETUP.EXE';
+  const files = [app.exe, ...app.files.map(f => f.url)].map(destination => {
+    const name = destination.slice((base + '/installed-10oct/').length);
+    const sha256 = WORMS2.anchors[name] || null;
+    return { destination, sha256, localState: sha256 ? pinnedLocal(root, destination, { sha256 }, 'sha256') :
+      localFile(root, destination) ? 'present-unverified' : 'absent' };
+  });
+  result.recovery = {
+    kind: 'manual-original-installation', automaticExtraction: false,
+    historicalAcquisition: 'original-package-and-installer-produced-payload-recorded',
+    availability: packageState === 'absent' ? 'missing-after-loss' : packageState === 'invalid' ? 'invalid-local-original' : 'verified-local-original-package',
+    records: ['docs/re-notes/worms2-demo.md', 'sources.md (2026-08-22 Worms 2)', 'test/candidate-corpus/manifest.json', 'lib/apps.js'],
+    package: { ...WORMS2.package, destination: packagePath, localState: packageState,
+      format: 'zip-containing-original-installshield-media', pinProvenance: 'recorded-original-distribution-not-installed-game' },
+    setup: { destination: setupPath, sha256: WORMS2.setupSHA256,
+      localState: pinnedLocal(root, setupPath, { sha256: WORMS2.setupSHA256 }, 'sha256'),
+      completePayloadPins: false, size: null },
+    installed: { files, completePayloadPins: false, gameplayReady: false,
+      pinProvenance: 'four-historical-installed-sha256-anchors-only',
+      registeredClosurePresent: files.every(f => ['verified', 'present-unverified'].includes(f.localState)),
+      historicalInstallationFileCount: 158, registeredInputCount: files.length },
+    steps: [
+      'Preserve every partial laptop sync. Prefer syncing the unchanged retained installed-10oct tree, including all registered destinations. Verify the four historical installed SHA-256 anchors separately; remaining payload hashes are unknown, and presence alone cannot verify recovery.',
+      'If only source media survives, retain Worms2Demo10Oct.zip at package.destination and verify its recorded size, SHA-1 and SHA-256 BEFORE any manual extraction. The recorded HTTP URL is historical evidence, not an HTTPS availability claim. This tool performs no download, extraction or installer execution for Worms 2.',
+      'The ZIP contains original setup media for installer-10oct/, not installed-10oct/. Reject unsafe archive paths and links before extracting; verify SETUP.EXE against setup.sha256. Its size and the complete setup-media pinset are unknown. A matching bootstrap alone is not a complete installation.',
+      'Follow docs/re-notes/worms2-demo.md and test/test-worms2-candidate.js: original Win16 SETUP.EXE -> guest-emitted _INS####._MP plus native INI and zdatai50.dll -> Welcome, destination, program folder, copy and Finish. Retain the unchanged installed C:\\Team 17\\Worms 2 Demo tree. Do not host-extract cabinets or substitute DLLs or patch guest files.',
+      'Recheck node tools/fetch-fixture.js worms2_demo --plan after sync. worms2.dat is the installed PE; worms2demo.exe is the promotional launcher. The historical 158-file installation and 149 registered inputs are distinct. Full installed provenance and current gameplay remain unverified. Missing-after-loss is not never-acquired.',
+    ],
+  };
+  result.local = { complete: false, verification: 'incomplete-installed-payload-pinset', missingManifest: false,
+    registeredClosurePresent: result.recovery.installed.registeredClosurePresent,
+    missing: files.filter(f => f.localState === 'absent').map(f => f.destination),
+    invalid: files.filter(f => f.localState === 'invalid').map(f => f.destination) };
+  result.status = stat(noLinks(root, base)) ? 'local-partial-sync' : 'unsupported';
+  result.reason = 'Original acquisition is recorded; ZIP extraction restores setup media only. Manual InstallShield installation and a complete installed pinset are required; package/setup identity never proves installed-game readiness.';
+  return result;
+}
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
   const app = apps[appId];
@@ -562,6 +642,7 @@ function plan(appId, inputs) {
   };
   if (appId === 'captain_claw_demo') return clawPlan(inputs, candidate, result);
   if (appId === 'gta2_demo') return gta2Plan(inputs, candidate, result);
+  if (appId === 'worms2_demo') return worms2Plan(inputs, candidate, result);
   if (['diablo2_demo', 'diablo2_demo_installer'].includes(appId)) return diablo2Plan(inputs, candidate, result);
   if (['heroes3_demo', 'heroes3_demo_installer'].includes(appId)) return heroes3Plan(inputs, candidate, result);
   if (['little_fighter_2', 'little_fighter_2_installer'].includes(appId)) return lf2Plan(inputs, candidate, result);

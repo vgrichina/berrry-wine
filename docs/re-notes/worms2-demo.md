@@ -74,3 +74,43 @@ voice bytes.
 
 Screenshots are written to `build/worms2-candidate/`:
 `installer-finished.png`, `gameplay-a.png`, and `gameplay-b.png`.
+
+## 2026-12-05 bounded fixture recovery metadata
+
+`node tools/fetch-fixture.js worms2_demo --plan` now reports the original
+distribution ZIP, extracted setup bootstrap and installed game separately.
+Ordinary fetch mode returns the same manual recovery record without transport,
+extraction or installer execution. The recorded HTTP addresses above remain
+historical source identities; this task did not check present availability.
+
+The ZIP belongs at
+`test/binaries/candidates/worms-2-demo/Worms2Demo10Oct.zip`; verify its recorded
+7,299,379 bytes, SHA-1 and SHA-256 **before** any manual extraction. Its contents
+are setup media for `installer-10oct/`, not the registered `installed-10oct/`
+game. Reject unsafe archive paths and links before extracting. The setup hash
+above identifies only `installer-10oct/SETUP.EXE`; its size and complete source
+media pinset remain unknown. The native installation route above is required;
+this metadata does not authorize or implement host cabinet extraction.
+
+The current registry requires `installed-10oct/worms2.dat` and 148 companions,
+including all 140 WAV files. The historical installation's 158 files are a
+different inventory. The planner seals the exact registered EXE/companion URL
+and VFS mappings, lists all 149 destinations, verifies the four recorded
+installed anchors, and labels the remaining 145 identities unverified. Neither
+all files being present nor a matching package/bootstrap makes this incomplete
+installed pinset `local-complete` or proves current gameplay. Partial laptop
+syncs remain untouched. Prefer retained unchanged installed-file sync; no
+promotional launcher substitution, replacement DLL or guest patch is accepted.
+
+Validation: 67 authored fixture recovery checks passed, including original
+source/path/mapping drift, separate invalid package/setup/installed states,
+partial-sync identity preservation and symlink refusal. Existing pinned ZIP
+verification-before-extraction, unsafe path rejection and concurrent sync tests
+also pass. Locked full build passed. Evidence:
+`scratch/runs/fixture-fetch-next-20261205T1538/`. No original media was acquired,
+no installer or emulator ran, and no box or emulator slot was used. This is
+recovery preparation for perf-suite task
+`T-797f7d86-2926-4c12-9343-2d1e89762b43`; no new gameplay capsule, snapshot,
+WARP entry or CPU measurement follows. Final CPU measurements still require
+quiet benchmark boxes. Existing qualified capsules, OPEN exact inputs,
+UNKNOWN histories and rejected actions remain unchanged.

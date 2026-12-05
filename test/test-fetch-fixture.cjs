@@ -63,6 +63,112 @@ function target(inputs, suffix = '') { return path.join(inputs.root, 'test/binar
 async function check(name, run) { await run(); passed++; console.log(`PASS ${name}`); }
 const never = async () => { throw new Error('unexpected network request'); };
 async function main() {
+  function worms2() { return { ...setup(), manifest: structuredClone(real.manifest),
+    apps: { ...real.apps, worms2_demo: structuredClone(real.apps.worms2_demo) }, worms2Notes: real.worms2Notes }; }
+  await check('Worms 2 records separate original ZIP, setup and installed identities without transport', async () => {
+    const inputs = worms2(), p = await fetchFixture('worms2_demo', inputs, { transport: never });
+    assert.equal(p.status, 'unsupported'); assert.equal(p.recipe, null);
+    assert.equal(p.local.complete, false); assert.equal(p.recovery.automaticExtraction, false);
+    assert.equal(p.recovery.availability, 'missing-after-loss');
+    assert.equal(p.recovery.package.size, 7299379);
+    assert.equal(p.recovery.package.sha1, '30d3c4858cc99c412a21085e1740bd7ca9123a8a');
+    assert.equal(p.recovery.package.sha256, 'c65d36cef69437f066a3d50d8ff26d43d228a0595d7bcc106d541375e1d3cfd8');
+    assert.match(p.recovery.package.destination, /\/Worms2Demo10Oct.zip$/);
+    assert.match(p.recovery.setup.destination, /\/installer-10oct\/SETUP.EXE$/);
+    assert.equal(p.recovery.setup.size, null); assert.equal(p.recovery.setup.completePayloadPins, false);
+    assert.equal(p.recovery.setup.sha256, '795c2f00a669bdbcea105402c5341a1efecdb7d4e64d0a4d8d9ab3d509649e12');
+    const installed = p.recovery.installed;
+    assert.equal(installed.historicalInstallationFileCount, 158);
+    assert.equal(installed.registeredInputCount, 149); assert.equal(installed.completePayloadPins, false);
+    assert.equal(installed.gameplayReady, false); assert.equal(installed.registeredClosurePresent, false);
+    assert.equal(installed.files.filter(f => f.sha256).length, 4);
+    assert.equal(installed.files.filter(f => f.sha256 === null).length, 145);
+    assert.deepEqual(installed.files.map(f => f.destination),
+      [real.apps.worms2_demo.exe, ...real.apps.worms2_demo.files.map(f => f.url)]);
+    assert.match(p.recovery.steps.join(' '), /BEFORE any manual extraction/);
+    assert.match(p.recovery.steps.join(' '), /unsafe archive paths/);
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), []);
+  });
+  await check('Worms 2 partial sync is preserved and invalid source/setup/game anchors stay separate', async () => {
+    const inputs = worms2(), initial = plan('worms2_demo', inputs);
+    const entries = [initial.recovery.package, initial.recovery.setup, ...initial.recovery.installed.files];
+    for (const entry of entries) {
+      const name = path.join(inputs.root, entry.destination);
+      fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, 'authored small text fixture');
+    }
+    const before = entries.map(e => {
+      const name = path.join(inputs.root, e.destination), s = fs.statSync(name);
+      return [s.ino, s.mtimeMs, s.size, digest(fs.readFileSync(name), 'sha256')];
+    });
+    const p = await fetchFixture('worms2_demo', inputs, { transport: never });
+    assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.complete, false);
+    assert.equal(p.recovery.availability, 'invalid-local-original');
+    assert.equal(p.recovery.package.localState, 'invalid'); assert.equal(p.recovery.setup.localState, 'invalid');
+    assert.equal(p.local.invalid.length, 4); assert.deepEqual(p.local.missing, []);
+    assert.equal(p.recovery.installed.files.filter(f => f.localState === 'present-unverified').length, 145);
+    assert.equal(p.local.registeredClosurePresent, false);
+    assert.deepEqual(entries.map(e => {
+      const name = path.join(inputs.root, e.destination), s = fs.statSync(name);
+      return [s.ino, s.mtimeMs, s.size, digest(fs.readFileSync(name), 'sha256')];
+    }), before);
+    fs.unlinkSync(path.join(inputs.root, real.apps.worms2_demo.files.at(-1).url));
+    assert.deepEqual(plan('worms2_demo', inputs).local.missing, [real.apps.worms2_demo.files.at(-1).url]);
+  });
+  await check('Worms 2 changed source pins, setup path, VFS mappings and dependencies fail closed', async () => {
+    for (const mutate of [
+      (c, a, i) => { i.worms2Notes = ''; },
+      c => { c.packages[0].sha1 = '0'.repeat(40); },
+      c => { c.packages[0].url += '?other'; },
+      c => { c.packages[0].into = 'installed-10oct'; },
+      c => { c.sourcePage = 'https://example.invalid'; },
+      c => { c.executables = ['installed-10oct/worms2.dat']; },
+      c => { c.postExtract = [{ type: 'unshield' }]; },
+      (c, a) => { a.files.pop(); },
+      (c, a) => { a.files[0].vfsPath = 'c:\\wrong'; },
+      (c, a) => { a.dlls = ['test/binaries/foreign.dll']; },
+      (c, a) => { a.exe += '.other'; },
+    ]) {
+      const inputs = worms2(); mutate(inputs.manifest.candidates.find(c => c.id === 'worms-2-demo'), inputs.apps.worms2_demo, inputs);
+      assert.equal((await fetchFixture('worms2_demo', inputs, { transport: never })).status, 'missing-provenance');
+      assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), []);
+    }
+  });
+  await check('Worms 2 even matching all four anchors and present companions cannot qualify incomplete pins', async () => {
+    const inputs = worms2(), initial = plan('worms2_demo', inputs);
+    const pins = new Map();
+    for (const [index, entry] of initial.recovery.installed.files.entries()) {
+      const name = path.join(inputs.root, entry.destination), text = 'authored-worms-anchor-' + index;
+      fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, text);
+      if (entry.sha256) pins.set(text, entry.sha256);
+    }
+    // Inject only the four digest results over tiny authored text inputs.
+    // No authored byte identity is represented as authentic game media.
+    const originalHash = crypto.createHash;
+    crypto.createHash = algorithm => {
+      const actual = originalHash(algorithm); let text = '';
+      return { update(bytes) { text += bytes.toString(); actual.update(bytes); return this; },
+        digest(format) { return algorithm === 'sha256' && pins.has(text) ? pins.get(text) : actual.digest(format); } };
+    };
+    try {
+      const p = await fetchFixture('worms2_demo', inputs, { transport: never });
+      assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.complete, false);
+      assert.equal(p.local.registeredClosurePresent, true);
+      assert.equal(p.recovery.installed.completePayloadPins, false); assert.equal(p.recovery.installed.gameplayReady, false);
+      assert.equal(p.recovery.installed.files.filter(f => f.localState === 'verified').length, 4);
+      assert.equal(p.recovery.package.localState, 'absent'); assert.equal(p.recovery.setup.localState, 'absent');
+      assert.deepEqual(p.local.invalid, []); assert.deepEqual(p.local.missing, []);
+    } finally { crypto.createHash = originalHash; }
+  });
+  await check('Worms 2 setup and package symlinks are refused without reading outside sync', async () => {
+    for (const kind of ['package', 'setup']) {
+      const inputs = worms2(), p = plan('worms2_demo', inputs);
+      const outside = path.join(inputs.root, 'outside.txt'); fs.writeFileSync(outside, 'retain');
+      const name = path.join(inputs.root, p.recovery[kind].destination);
+      fs.mkdirSync(path.dirname(name), { recursive: true }); fs.symlinkSync(outside, name);
+      await assert.rejects(fetchFixture('worms2_demo', inputs, { transport: never }), /symlink/);
+      assert.equal(fs.readFileSync(outside, 'utf8'), 'retain'); assert.equal(fs.lstatSync(name).isSymbolicLink(), true);
+    }
+  });
   const d2Root = 'test/binaries/candidates/diablo-2-demo-installer';
   const d2Record = fs.readFileSync(path.join(__dirname, '../docs/re-notes/diablo2-fixtures-20261019.json'), 'utf8');
   const d2Pins = JSON.parse(d2Record).files;
