@@ -458,3 +458,14 @@ outside the covered stone structure, exposing the wider onward roof route.
 New authentic F11 save and S9549 are retained; its normal restore plus 20
 batches produced the exact original PNG. Earlier crossing/torch work is not
 counted again. No mission objective completion, door or loot is claimed.
+
+## Far rooftop corner, 2026-12-05 01:30:14 scope
+
+[Far rooftop corner and verified recovery](thief2-progress-20261205T013014.md):
+fresh S9549 continuation used S+Space and a further walk to reach the far
+brick wall, then turned to inspect a distinct parapet corner looking back
+toward the covered stone structure. New F11 save and S10656 are retained;
+actual normal restore plus 20 batches produced the byte-identical original
+PNG. A prior walk fell to the streets and failed the mission; that attempt
+and its authentic Load UI recovery are separately recorded. No completed
+mission objective, loot or door claim is added.
