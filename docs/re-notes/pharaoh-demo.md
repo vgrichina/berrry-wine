@@ -185,3 +185,7 @@ are incompatible with the current host. One authorized ordinary opening was
 externally terminated before the city; food delivery remains unobserved. The
 frozen strict 10-second capsule is intact and a separate current preparation
 records the blocker and recovery pins.
+
+2026-12-05: [Food-supply admission outcome](pharaoh-food-supply-20261205T0027.md).
+The sole native-supervised budget wait expired before guest admission; no new
+food, housing, save or restore evidence was produced. Historical recovery is unchanged.
