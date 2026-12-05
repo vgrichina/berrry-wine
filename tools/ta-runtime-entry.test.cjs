@@ -1,0 +1,138 @@
+'use strict';
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const {create, sourceLoader, parsePatch, applyPatch, sha} = require('./ta-runtime-entry.cjs');
+const record = (file, text, format = 'cjs') => ({file, format,
+  base64: Buffer.from(text).toString('base64'), sha256: sha(text)});
+
+async function unit() {
+  const root = path.resolve('/virtual-ta');
+  const a = root + '/a.cjs', b = root + '/b.cjs', c = root + '/c.mjs';
+  const records = [record(a, "exports.run=()=>import('./chosen'); exports.bad=()=>import('./b.cjs');\n"),
+    record(b, 'module.exports={value:41};\n'), record(c, "import value from './original'; export const answer=value.value+1;\n", 'esm')];
+  const edges = [{from: a, specifier: './chosen', to: c, sha256: records[2].sha256},
+    {from: c, specifier: './original', to: b, sha256: records[1].sha256}];
+  const loader = sourceLoader(records, edges);
+  require.cache[b] = {exports: {value: 999}};
+  try { assert.equal((await loader.load(a).run()).answer, 42); }
+  finally { delete require.cache[b]; }
+  await assert.rejects(loader.load(a).bad(), /unpinned dynamic/);
+  assert.throws(() => sourceLoader(records, [{...edges[0], sha256: '0'.repeat(64)}]), /dynamic import pin/);
+  assert.throws(() => sourceLoader([...records, records[0]], edges), /authentication/);
+  assert.throws(() => sourceLoader([{...records[0], base64: Buffer.from('drift').toString('base64')}], []), /authentication/);
+  const missing = sourceLoader([record(a, "require('./not-prepared.cjs');\n")], []);
+  assert.throws(() => missing.load(a), /missing private source/);
+  assert.throws(() => sourceLoader([record(a, "require('not-pinned-package');\n")], []).load(a), /unprepared package/);
+  const bytes = Buffer.from('one\n\nlast');
+  const patch = 'diff --git a/x b/x\n--- /dev/null\n+++ b/x\n@@ -0,0 +1,3 @@\n+one\n+\n+last\n\\ No newline at end of file\n';
+  assert.deepEqual(applyPatch(Buffer.alloc(0), parsePatch(patch).get('x')), bytes);
+  assert.throws(() => applyPatch(Buffer.from('wrong\n'), parsePatch('diff --git a/x b/x\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-old\n+new\n').get('x')), /patch context/);
+  const main = root + '/main.cjs';
+  assert(sourceLoader([record(main, 'module.exports=require.main===module&&module.require===require;\n')], [], {}, main).load(main));
+  return {checks: 10, synthetic: true};
+}
+
+// Authored finite child: original guest clock is consumed through the real
+// pinned dynamic loader; protocol replies are fixture values, never game proof.
+const fixture = `'use strict';
+const watchdog=setTimeout(()=>process.exit(91),5000);
+(async()=>{
+ const {createGuestClockSource}=await import('../lib/guest-clock.js');
+ const clock=createGuestClockSource({batchClock:{getTicks:()=>123,batchTicks:()=>120}});
+ if(clock.ticks()!==123||clock.publish()!==120)throw Error('original clock failed');
+ const mode=process.argv[2];let batch=25896,index=0;
+ if(mode==='missing')require('../lib/unprepared-ta-source.cjs');
+ const rl=require('node:readline').createInterface({input:process.stdin});
+ rl.on('line',line=>{
+  const q=JSON.parse(line),i=index++;process.stderr.write('received:'+i+'\\n');
+  if(mode==='wait')return;
+  if(mode==='cancel'&&i>0)return;
+  if(mode==='exit'){clearTimeout(watchdog);process.exit(7);return}
+  if(q.action==='step')batch+=q.n;
+  const value=q.cmd?{queued:true,batch}:q.action==='step'?{ran:q.n,steps:q.n,frozen:true,batch}:q.action==='png'?{batch,frozen:true,path:q.path,bytes:123}:{quitting:true};
+  if(mode==='batch'&&i===4)value.batch++;
+  process.stdout.write('[ctl] '+JSON.stringify({id:q.id,ok:true,value})+'\\n');
+  if(q.action==='quit'){clearTimeout(watchdog);setTimeout(()=>{rl.close();process.stdin.destroy()},30)}
+ });
+})().catch(e=>{clearTimeout(watchdog);console.error(e.stack);process.exitCode=1});
+`;
+
+async function authenticSuite(config) {
+  const {root, records, guard, directory, node, inputs, plan, dispatcher} = config;
+  const entry = path.join(root, 'test/ta-finite-runtime-fixture.cjs');
+  const target = path.join(root, 'lib/guest-clock.js');
+  const clock = records.find(r => r.file === target); assert(clock);
+  const all = [...records, record(entry, fixture)];
+  const edge = {from: entry, specifier: '../lib/guest-clock.js', to: target, sha256: clock.sha256};
+  const options = {root, records: all, guard, node, inputs, dynamicImports: [edge], dispatcher,
+    native: path.join(root, 'tools/native-supervise.cjs'), control: path.join(root, 'test/control-session.js')};
+  const children = [], checks = [];
+  const runtime = (name, mode = 'ok') => ({entry, args: [mode], plan: plan.commands,
+    outputRoot: plan.outputRoot, runDirectory: path.join(directory, name), totalMs: 3500, ackMs: 1200});
+  async function run(name, opts = options, r = runtime(name), expected) {
+    let result, error;
+    try { result = await create(opts).run(r); } catch (e) { error = e; result = e.result; }
+    if (expected) assert.match(error?.message || '', expected, name);
+    else assert.ifError(error);
+    if (result?.observation) {
+      const s = result.observation;
+      assert(s.close && s.stdoutEOF && s.stderrEOF && s.absent && s.procAbsent !== false, name);
+      assert.throws(() => process.kill(s.pid, 0), {code: 'ESRCH'});
+      // Separate finite observer process, independent of adapter kill0/proc checks.
+      const cp = require('node:child_process');
+      const observer = cp.spawnSync(node.file, ['-e', 'try{process.kill(Number(process.argv[1]),0);process.exit(2)}catch(e){if(e.code!=="ESRCH")process.exit(3)}', String(s.pid)],
+        {timeout: 2000, stdio: 'pipe', maxBuffer: 4096});
+      assert.equal(observer.status, 0); s.independentObserver = {status: observer.status, signal: observer.signal};
+      children.push({...s, name});
+    }
+    checks.push({name, error: error?.message || null, pid: result?.observation?.pid || null});
+    return result;
+  }
+  const good = await run('full-plan');
+  assert.equal(good.dispatched.receipts.length, 181);
+  assert.equal(good.dispatched.batch, 33653);
+  assert(good.observation.stderr.includes('received:180'));
+  const mismatched = await run('batch-mismatch', options, runtime('batch-mismatch', 'batch'), /ACK batch mismatch/);
+  assert.equal(mismatched.observation.stderr.split('\n').filter(l=>l.startsWith('received:')).length,5);
+  const exited = await run('child-exit', options, runtime('child-exit', 'exit'), /child exit|stdout EOF|stderr EOF|control session closed|closed before/);
+  assert.equal(exited.dispatched.completed, false);
+  const timed = await run('ack-timeout', options, runtime('ack-timeout', 'wait'), /ACK|deadline/);
+  assert.equal(timed.observation.stderr.split('\n').filter(l=>l.startsWith('received:')).length,1);
+  const abort = new AbortController();
+  const cancelled = runtime('cancel-running', 'cancel'); cancelled.signal = abort.signal;
+  let transferring = false, zeroes = 0, cancelTimer;
+  const cancelGuard = n => { guard(n); if(n>262144)transferring=true;
+    else if(transferring&&n===0&&++zeroes===3)cancelTimer=setTimeout(()=>abort.abort(),20); };
+  const fallback = setTimeout(() => abort.abort(), 2500);
+  try {
+    const result = await run('cancel-running', {...options,guard:cancelGuard}, cancelled, /cancelled/);
+    const sent = result.observation.stderr.split('\n').filter(l=>l.startsWith('received:')).length;
+    assert(sent>=1&&sent<=2);
+  } finally { clearTimeout(cancelTimer); clearTimeout(fallback); }
+  let nativeSetup = false;
+  const setupGuard = n => { guard(n); if (n > 262144) nativeSetup = true;
+    else if (n === 0 && nativeSetup) throw Error('fixture setup failure'); };
+  await run('setup-failure', {...options, guard: setupGuard}, runtime('setup-failure'), /fixture setup failure/);
+  await run('dynamic-denied', {...options, dynamicImports: []}, runtime('dynamic-denied'), /child exit|stdout EOF|stderr EOF|closed before|control session closed/);
+  await run('missing-child-import', options, runtime('missing-child-import','missing'), /child exit|stdout EOF|stderr EOF|closed before|control session closed/);
+  const missingRecords = all.filter(r => r.file !== target);
+  assert.throws(() => create({...options, records: missingRecords}), /dynamic import pin/);
+  const changed = all.map(r => r.file === target ? {...r, base64: Buffer.from('drift').toString('base64')} : r);
+  assert.throws(() => create({...options, records: changed}), /source authentication/);
+  const before = new AbortController(); before.abort();
+  await assert.rejects(create(options).run({...runtime('cancel-before'), signal: before.signal}), /cancelled before setup/);
+  const once = create(options);
+  await assert.rejects(once.run({...runtime('missing-entry'), entry: entry + '-missing'}), /missing child source/);
+  await assert.rejects(once.run(runtime('reuse')), /already used/);
+  const fs = require('node:fs'), input = path.join(directory, 'owned-drift-input');
+  guard(5); fs.writeFileSync(input, 'first');
+  try {
+    const prepared = create({...options, inputs: [...inputs, {file:input,sha256:sha('first')}]});
+    guard(5); fs.writeFileSync(input, 'drift');
+    await assert.rejects(prepared.run(runtime('drift-before-child')), /input drift/);
+  } finally { fs.unlinkSync(input); }
+  return {checks, children, negativePreSpawnChecks: 6, originalClockSelectedImport: true,
+    fullPlan: {commands: 181, initialBatch: 25896, finalBatch: 33653}, authoredFixture: true};
+}
+module.exports = {unit, authenticSuite, record};
+if (require.main === module) unit().then(r => console.log(JSON.stringify(r))).catch(e => {console.error(e);process.exitCode=1;});
