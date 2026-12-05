@@ -50,11 +50,16 @@ const watchdog=setTimeout(()=>process.exit(91),5000);
  const clock=createGuestClockSource({batchClock:{getTicks:()=>123,batchTicks:()=>120}});
  if(clock.ticks()!==123||clock.publish()!==120)throw Error('original clock failed');
  const mode=process.argv[2];let batch=25896,index=0;
+ if(mode==='startup-error'){
+  process.stderr.write('x'.repeat(6000)+'\\n');
+  throw Error('AUTHORED_STARTUP_FAILURE before first reply');
+ }
+ if(mode==='signal'){clearTimeout(watchdog);process.stderr.write('AUTHORED_STARTUP_SIGNAL\\n');process.kill(process.pid,'SIGTERM');return}
  if(mode==='missing')require('../lib/unprepared-ta-source.cjs');
  const rl=require('node:readline').createInterface({input:process.stdin});
  rl.on('line',line=>{
   const q=JSON.parse(line),i=index++;process.stderr.write('received:'+i+'\\n');
-  if(mode==='wait')return;
+  if(mode==='wait'||mode==='deadline')return;
   if(mode==='cancel'&&i>0)return;
   if(mode==='exit'){clearTimeout(watchdog);process.exit(7);return}
   if(q.action==='step')batch+=q.n;
@@ -101,12 +106,38 @@ async function authenticSuite(config) {
   assert.equal(good.dispatched.receipts.length, 181);
   assert.equal(good.dispatched.batch, 33653);
   assert(good.observation.stderr.includes('received:180'));
+  assert.equal(good.startupFailure,null);
+  const startupError=await run('startup-error',options,runtime('startup-error','startup-error'),/AUTHORED_STARTUP_FAILURE/);
+  assert.equal(startupError.startupFailure.phase,'before-first-control-reply');
+  assert.equal(startupError.startupFailure.code,1);
+  assert.equal(startupError.startupFailure.signal,null);
+  assert.equal(startupError.dispatched.receipts.length,0);
+  assert.match(startupError.observation.stderr,/AUTHORED_STARTUP_FAILURE/);
+  assert.equal(startupError.startupFailure.stderrTail.length,4096);
+  assert.equal(startupError.startupFailure.stderrTail,startupError.observation.stderr.slice(-4096));
+  assert(!startupError.observation.stderr.includes('received:'));
   const mismatched = await run('batch-mismatch', options, runtime('batch-mismatch', 'batch'), /ACK batch mismatch/);
   assert.equal(mismatched.observation.stderr.split('\n').filter(l=>l.startsWith('received:')).length,5);
   const exited = await run('child-exit', options, runtime('child-exit', 'exit'), /child exit|stdout EOF|stderr EOF|control session closed|closed before/);
   assert.equal(exited.dispatched.completed, false);
+  assert.equal(exited.startupFailure.code,7);
+  const signalled=await run('startup-signal',options,runtime('startup-signal','signal'),/child exit|stdout EOF|stderr EOF|control session closed|closed before/);
+  assert.equal(signalled.observation.close.signal,'SIGTERM');
+  assert.equal(signalled.startupFailure,null);
+  assert.equal(signalled.dispatched.receipts.length,0);
+  assert.match(signalled.observation.stderr,/AUTHORED_STARTUP_SIGNAL/);
   const timed = await run('ack-timeout', options, runtime('ack-timeout', 'wait'), /ACK|deadline/);
+  assert.equal(timed.startupFailure,null);
+  assert.equal(timed.observation.close.code,null);
+  assert.equal(timed.observation.close.signal,'SIGTERM');
   assert.equal(timed.observation.stderr.split('\n').filter(l=>l.startsWith('received:')).length,1);
+  const deadline=await run('total-timeout',options,
+    {...runtime('total-timeout','deadline'),totalMs:900,ackMs:3000},/deadline|ACK|stdout EOF|stderr EOF|child exit|control session closed/);
+  assert.equal(deadline.startupFailure,null);
+  assert.equal(deadline.dispatched.receipts.length,0);
+  assert.equal(deadline.observation.close.signal,'SIGTERM');
+  assert.equal(deadline.receipt.terminationCause.source,'runtime-deadline');
+  assert.equal(deadline.observation.stderr.split('\n').filter(l=>l.startsWith('received:')).length,1);
   const abort = new AbortController();
   const cancelled = runtime('cancel-running', 'cancel'); cancelled.signal = abort.signal;
   let transferring = false, zeroes = 0, cancelTimer;
@@ -255,17 +286,25 @@ async function startupSuite(config) {
   assert.equal(d.manifest.files[0].size,20474804);
   assert.equal(d.moduleReadFenced,true);assert.equal(d.historicalPreloadExecuted,false);
   assert.equal(d.snapshotRestored,false);assert.equal(d.guestAllocated,false);assert.equal(d.gameBoot,false);
+  const originalArgs=JSON.parse(Buffer.from(startupProbe.arguments.base64,'base64')).slice(3);
+  assert.deepEqual(d.args,originalArgs,'fresh desktop must preserve original execution arguments');
+  const originalSession=sourceLoader(records,[],{},undefined,packageImports).load(path.join(root,'lib/snapshot/session.js'));
+  assert.deepEqual(d.snapshot.fingerprint,originalSession.runFingerprint(originalArgs));
+  assert(!d.snapshot.fingerprint.includes('--spawned-child'));
   assert(d.loaded.includes(path.join(root,'test/run.js')));
   for(const file of ['lib/apps.js','lib/snapshot/session.js','lib/snapshot/process-tree.js'])assert(d.loaded.includes(path.join(root,file)));
   assert.deepEqual(d.accesses.map(x=>x.op),['exists','exists','read']);
   assert(d.accesses.every(x=>x.file===startupProbe.module.file));
   if(config.workerProbe) {
-    assert(d.workerTransfer.cliPreparedClient);
+    // The ordinary CLI constructs its client after the module-read fence.
+    // The probe's fresh authority/client pair still executes original bytes.
+    assert.equal(d.workerTransfer.cliClient,false);
+    assert.equal(d.workerTransfer.cliPreparedClient,false);
     assert(d.workerTransfer.explicitFreshChildContext);
     assert.equal(d.workerTransfer.historicalEnvironment,'UNKNOWN');
-    assert.deepEqual(d.workerTransfer.starts.map(s=>s.role),['desktop-authority','desktop-client','desktop-client']);
+    assert.deepEqual(d.workerTransfer.starts.map(s=>s.role),['desktop-authority','desktop-client']);
     assert(d.workerTransfer.starts.every(s=>s.bootstrap&&s.wait!=='timed-out'));
-    assert.equal(new Set(d.workerTransfer.starts.map(s=>s.threadId)).size,3);
+    assert.equal(new Set(d.workerTransfer.starts.map(s=>s.threadId)).size,2);
   }
   const missing=await run('missing-original-registry',
     {...options,records:records.filter(r=>r.file!==path.join(root,'lib/apps.js'))},/dependency probe failed/);

@@ -250,9 +250,9 @@ async function startupProbe(b) {
   }
   if (values('app').length !== 1 || !args.includes('--no-build'))
     throw Error('unsupported startup probe arguments');
-  // This is a new, explicit child context, never a recovered environment.
-  // The original CLI's spawned-child bootstrap calls prepareClient unchanged.
-  if (b.workerProbe) args.push('--spawned-child');
+  // The fresh desktop is selected by its explicit environment endpoint below.
+  // Do not add --spawned-child: it changes the snapshot execution fingerprint
+  // and process-tree semantics. This probe must preserve the original argv.
   process.argv = [process.execPath, b.entry, ...args];
   const accesses = [], boundary = new Error('TA_STARTUP_MODULE_READ_FENCE');
   let fenced = false, snapshot, caughtBoundary = false, caught;
@@ -311,7 +311,8 @@ async function startupProbe(b) {
       historicalPreloadExecuted:false, moduleReadFenced:true, accesses, loaded:loader.loaded,
       guestAllocated:false, snapshotRestored:false, gameBoot:false, originalEnvironmentKnown:false,
       workerTransfer:workerRuntime ? {entry:workerRuntime.entry, starts:workerRuntime.starts,
-        cliPreparedClient:workerRuntime.starts.some(s=>s.role==='desktop-client'&&s.ordinal===3),
+        cliClient:workerRuntime.starts.some(s=>s.role==='desktop-client'&&s.ordinal===3),
+        cliPreparedClient:false,
         explicitFreshChildContext:true, historicalEnvironment:'UNKNOWN'} : null};
   } finally {
     console.error = errorOutput; loader.close();
@@ -530,7 +531,7 @@ function create(options) {
             deadline: now + r.totalMs / 1000, cleanup_deadline: now + r.totalMs / 1000 + 4,
             grace: 0.1, cwd: o.root, stdio: ['pipe', 'pipe', 'pipe', 'pipe'],
             env: {...Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('WINE_'))), NODE_OPTIONS: '', NODE_PATH: ''},
-            disk: {path: '/home', minFreeBytes: 6000000000, pollMs: 100},
+            disk: {path: '/home', minFreeBytes: 1560000000, pollMs: 100},
           }); } catch (e) { supervisionFailure = e; }
         const dispatched = dispatching ? await dispatching : null;
         const observed = observation ? await observation : null;
@@ -539,8 +540,19 @@ function create(options) {
           const lines = observed.state.stdout.split('\n').filter(l => l.startsWith('[ta-dependency] '));
           if (lines.length === 1) dependency = JSON.parse(lines[0].slice(16));
         }
-        const result = {receipt, dispatched, observation: observed?.state || null, dependency};
+        // A protocol EOF alone hides startup errors. Keep the bounded streams
+        // on the result, and propagate the final stderr after close/drain.
+        // Do not parse a cause from guest output or change any admission guard.
+        const startupExit = !probe && dispatched && !dispatched.receipts?.length &&
+          Number.isInteger(observed?.state.close?.code) && observed.state.close.code !== 0;
+        const startupFailure = startupExit ? {
+          phase: 'before-first-control-reply', ...observed.state.close,
+          stderrTail: observed.state.stderr.slice(-4096),
+        } : null;
+        const result = {receipt, dispatched, observation: observed?.state || null, dependency, startupFailure};
         const failure = setupFailure || supervisionFailure || observed?.failure ||
+          (startupFailure ? Error('runtime child exit before first control reply (exit ' +
+            startupFailure.code + ', signal ' + startupFailure.signal + ')\n' + startupFailure.stderrTail) : null) ||
           (probe ? (!dependency ? Error('dependency probe failed') : null) :
             (!dispatched?.completed ? Error(dispatched?.error || 'dispatcher did not complete') : null)) ||
           (!receipt || native.exitStatus(receipt) !== 0 ? Error('native runtime failed') : null);

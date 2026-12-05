@@ -165,3 +165,25 @@ supervised child has close, both EOFs and independent kill0 plus /proc absence
 checks. No guest, snapshot restoration, battlefield observation or reinforcement
 order was attempted. Gameplay remains OPEN and CPU time is unmeasured.
 Evidence: scratch/runs/ta-original-startup-fix-20261205T1714/.
+
+The December 5 argv completion supersedes the1714 probe's added
+`--spawned-child` and third-client expectation. Startup now passes every original
+execution argument unchanged, in its original order, after the historical
+preload prefix is removed as data. The fresh desktop uses its explicit
+environment endpoint. Before the module-read fence, the ordinary CLI creates
+no client: the probe's original authority and client are the two Workers.
+The snapshot fingerprint remains strict. Reading only the retained checkpoint's
+authenticated raw META proves the unchanged argv matches its saved fingerprint;
+appending `--spawned-child` does not. No guest memory or snapshot payload is
+decoded by this check.
+
+A nonzero integer child exit before the first control reply now reports
+`startupFailure: {phase, code, signal, stderrTail}` on `error.result`. Its final
+4096-character stderr tail is also included in the error message after stream
+drain and child closure. Signal termination and ACK/total deadlines retain their
+protocol errors, observed exit/signal and supervisor termination cause; they are
+not classified as spontaneous nonzero startup exits. No diagnostic issues a
+control command. Native supervision uses `/home` with a1560000000-byte floor.
+
+Completion evidence and the exact qualification limits are recorded in
+[the argv completion note](re-notes/ta-startup-argv-completion-20261205.md).
