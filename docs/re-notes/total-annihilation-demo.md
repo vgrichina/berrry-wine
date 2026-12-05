@@ -52,3 +52,5 @@ Box CPU: window 28.4 s user, run ~47.5 s. Exact across D, D2, `--uop-opt=0x6ffdb
 ## 2026-12-04 battlefield follow-up
 
 See [the current battlefield note](total-annihilation-battlefield-20261204.md): original media present with exact hashes, tank movement/arrival viewed, current checkpoint retained; disk guard closed two-slot restore admission before runtime, so strategic continuation and a new strict capsule remain unverified. Frozen parent corpus preserved.
+
+See [the strategic-order investigation](total-annihilation-strategic-order-20261204.md): decoded current memory is exactly 512 MiB and needs one slot; finite disk admission with reserves refused before guest creation, so useful strategic consequence, current restore and a strict capsule remain unverified.
