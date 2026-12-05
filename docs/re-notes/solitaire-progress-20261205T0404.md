@@ -57,7 +57,13 @@ exited0, `leaked:false`; all tracked PIDs are absent. Slot2 and board watcher
 released. Disk sampling is in the task driver; no supervisor disk monitor.
 Minimum sampled free space is recorded in result.json.
 
-All253 retained input/source pins match postflight; qualified/open inputs
+All253 retained input/source pins matched the first postflight after both
+runtimes closed. A later publication audit detected the concurrent
+`heroes3-tls-fix-0408` worker's change to `lib/thread-manager.js`; all other
+252 pins still match, including all guest inputs. The tested thread manager
+is recoverable byte-exact from the recorded preflight Git commit, verified
+against its original SHA-256 in `post-runtime-source-change.json`. No guest
+rerun or shared-file restoration was performed. Qualified/open inputs
 remain untouched. The task has a 5MB cap including 0.5MB finalization, with
 a 4.5MB before-write guard; oversized-write negative check passed. Compact
 checker comparisons, pins and own references pass. Built-in sol has no
