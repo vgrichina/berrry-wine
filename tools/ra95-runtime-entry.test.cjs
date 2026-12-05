@@ -1,0 +1,231 @@
+'use strict';
+// Offline integration of the production entry, not a reconstruction of its
+// callback. All sources/inputs below are AUTHORED fixtures, not RA imports.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const cp = require('node:child_process');
+const {create, admission, sha} = require('./ra95-runtime-entry.cjs');
+let root;
+let checks = 0;
+const children = [];
+// Install close/error/EOF observers and the watchdog before any caller setup.
+// A setup exception still awaits actual close and both EOF, then checks ESRCH.
+async function finiteSupervisor(command, opts, setup = () => {}, timeoutMs = 5000) {
+  assert(Number.isFinite(timeoutMs) && timeoutMs > 0 && timeoutMs <= 60000);
+  const child = cp.spawn(command[0], command.slice(1), {...opts,
+    stdio: ['ignore', 'pipe', 'pipe', ...opts.stdio.slice(3)]});
+  const state = {pid: child.pid, stdout: '', stderr: '', stdoutEOF: false, stderrEOF: false};
+  let spawnError, size = 0;
+  const closed = new Promise(resolve => {
+    child.once('error', e => { spawnError = e; });
+    child.once('close', (code, signal) => { state.exit = code; state.signal = signal; state.closed = true; resolve(); });
+  });
+  const terminate = () => child.kill('SIGTERM');
+  const timer = setTimeout(() => child.kill('SIGKILL'), timeoutMs);
+  process.on('SIGTERM', terminate);
+  for (const name of ['stdout', 'stderr']) {
+    child[name].on('data', b => { size += b.length; if (size > 65536) child.kill('SIGKILL'); else state[name] += b; });
+    child[name].on('end', () => { state[name + 'EOF'] = true; });
+  }
+  let setupError;
+  try { setup(child, state); } catch (e) { setupError = e; child.kill('SIGKILL'); }
+  try {
+    await closed;
+    if (spawnError) throw spawnError;
+    assert.throws(() => process.kill(child.pid, 0), {code: 'ESRCH'});
+    assert.equal(state.stdoutEOF, true); assert.equal(state.stderrEOF, true);
+    state.absent = true; children.push(state);
+    if (setupError) { setupError.observation = state; throw setupError; }
+    return {...state, leaked: false};
+  } finally { clearTimeout(timer); process.removeListener('SIGTERM', terminate); }
+}
+function patch(file, source) {
+  const rows = source.match(/[^\n]*\n|[^\n]+$/g) || [];
+  return `diff --git a/${file} b/${file}\nnew file mode 100644\n--- /dev/null\n+++ b/${file}\n@@ -0,0 +1,${rows.length} @@\n` +
+    rows.map(row => '+' + row + (row.endsWith('\n') ? '' : '\n\\ No newline at end of file\n')).join('');
+}
+function fixture() {
+  const dir = fs.mkdtempSync(path.join(root, 'scope-'));
+  const texts = {
+    'native.cjs': `global.__ra95Imports++;module.exports={exitStatus:r=>r.exit,supervise(){throw Error('finite supervisor seam required')}};\n`,
+    'proc.cjs': `module.exports={monotonic:()=>performance.now()/1000};\n`,
+    'runner.cjs': `module.exports={weightFor:n=>n>512?2:1,trySlots(){throw Error('no real slot allowed')}};\n`,
+    'dependency.cjs': `module.exports='AUTHORED';\n\n`,
+    'runtime.cjs': `const value=require('./dependency.cjs');if(value!=='AUTHORED')throw Error('wrong runtime bytes');console.log(value);\n`,
+    'wait.cjs': `console.log(require('./dependency.cjs'));setInterval(()=>{},1000);\n`,
+    'failure.cjs': `console.error(require('./dependency.cjs'));process.exitCode=7;\n`,
+    'missing-import.cjs': `require('./live-only.cjs');\n`,
+  };
+  fs.writeFileSync(path.join(dir, 'live-only.cjs'), 'throw Error("live code executed");\n');
+  // Deliberately conflicting live bytes and a poisoned global require cache.
+  fs.writeFileSync(path.join(dir, 'dependency.cjs'), 'module.exports="DECOY";\n');
+  require.cache[path.join(dir, 'dependency.cjs')] = {exports: 'CACHE_DECOY'};
+  const patchFile = path.join(dir, 'runtime.patch');
+  fs.writeFileSync(patchFile, Object.entries(texts).map(([file, source]) => patch(file, source)).join(''));
+  const input = path.join(dir, 'input'); fs.writeFileSync(input, 'input');
+  const helper = path.join(dir, 'helper.cjs'); fs.writeFileSync(helper, 'throw Error("must not execute old helper");\n\n');
+  const pin = file => ({file, sha256: sha(fs.readFileSync(file))});
+  const events = [], receipts = []; let releases = 0, acquires = 0;
+  const options = {root: dir, transferDir: dir,
+    node: {...pin(process.execPath), version: process.version},
+    provenance: [], inputs: [pin(input)], helpers: [pin(helper)], patches: [pin(patchFile)],
+    sources: Object.entries(texts).map(([file, source]) => ({file, head: null,
+      sha256: sha(source), patches: [patchFile]})),
+    native: 'native.cjs', proc: 'proc.cjs', runner: 'runner.cjs',
+    guard: phase => events.push(phase),
+    acquire: () => { acquires++; return {slots: [], fds: [], release: () => { releases++; }}; },
+    supervise: async (run, command, opts) => {
+      events.push('supervise');
+      // Exercise the exact production child command/transfer fd. The seam owns
+      // finite process and pipe cleanup; no emulator or global locks are used.
+      const state = await finiteSupervisor(command, opts);
+      receipts.push(state); return state;
+    },
+  };
+  return {dir, helper, input, patchFile, options, events, receipts,
+    runtime: {entry: 'runtime.cjs', args: [], run: path.join(dir, 'native'), queueSeconds: 1, runtimeSeconds: 2, pollMs: 1},
+    get releases() { return releases; }, get acquires() { return acquires; }};
+}
+async function check(name, fn) { await fn(); checks++; console.log('PASS ' + name); }
+async function main() {
+  root = fs.mkdtempSync(path.join(process.env.RA95_TEST_TMP || os.tmpdir(), 'ra95-entry-test-'));
+  global.__ra95Imports = 0;
+  await check('actual production entry transfers prepared bytes across real queue', async () => {
+    const f = fixture(); const originalAcquire = f.options.acquire;
+    let attempts = 0;
+    f.options.acquire = () => ++attempts < 2 ? null : originalAcquire();
+    const e = create(f.options), r = await e.run(f.runtime);
+    assert.equal(r.exit, 0); assert.equal(f.receipts[0].stdout, 'AUTHORED\n');
+    assert.equal(attempts, 2); assert.equal(f.releases, 1);
+    assert(f.events.indexOf('postqueue') < f.events.indexOf('supervise'));
+    assert.equal(fs.readdirSync(f.dir).some(n => n.startsWith('ra-source-')), false);
+    await assert.rejects(e.run(f.runtime), /already closed or used/);
+  });
+  for (const kind of ['missing helper', 'corrupt helper', 'corrupt source', 'missing patch']) {
+    await check(kind + ' closes before actual runtime imports or queue', async () => {
+      const f = fixture(), before = global.__ra95Imports;
+      if (kind === 'missing helper') fs.unlinkSync(f.helper);
+      if (kind === 'corrupt helper') fs.appendFileSync(f.helper, 'corruption');
+      if (kind === 'corrupt source') f.options.sources[3].sha256 = '0'.repeat(64);
+      if (kind === 'missing patch') fs.unlinkSync(f.patchFile);
+      const e = create(f.options);
+      await assert.rejects(e.run(f.runtime));
+      assert.equal(global.__ra95Imports, before); assert.equal(f.acquires, 0); assert.equal(f.receipts.length, 0);
+      await assert.rejects(e.run(f.runtime), /already closed or used/);
+    });
+  }
+  await check('stale success receipt cannot mask helper drift', async () => {
+    const f = fixture(); fs.writeFileSync(path.join(f.dir, 'success.json'), '{"ok":true}');
+    fs.appendFileSync(f.helper, 'drift');
+    await assert.rejects(create(f.options).run(f.runtime), /input mismatch/);
+    assert.equal(f.acquires, 0);
+  });
+  for (const target of ['helper', 'input', 'patchFile']) {
+    await check('read-only postqueue rejects changed ' + target, async () => {
+      const f = fixture(), acquire = f.options.acquire;
+      f.options.acquire = () => { fs.appendFileSync(f[target], 'late drift'); return acquire(); };
+      const before = fs.readFileSync(f[target]);
+      await assert.rejects(create(f.options).run(f.runtime), /input mismatch/);
+      assert.equal(f.receipts.length, 0); assert.equal(f.releases, 1);
+      assert(fs.readFileSync(f[target]).equals(Buffer.concat([before, Buffer.from('late drift')])));
+      assert.equal(fs.readdirSync(f.dir).some(n => n.startsWith('ra-source-')), false);
+    });
+  }
+  for (const phase of ['postqueue', 'before-child']) {
+    await check('late resource refusal at ' + phase + ' closes without child', async () => {
+      const f = fixture();
+      f.options.guard = p => { f.events.push(p); if (p === phase) throw Error('SYNTHETIC_RESOURCE_REFUSAL'); };
+      await assert.rejects(create(f.options).run(f.runtime), /SYNTHETIC_RESOURCE_REFUSAL/);
+      assert.equal(f.receipts.length, 0); assert.equal(f.releases, 1);
+      assert.equal(fs.readdirSync(f.dir).some(n => n.startsWith('ra-source-')), false);
+    });
+  }
+  await check('actual child failure preserves exit and both EOF without retry', async () => {
+    const f = fixture(); f.runtime.entry = 'failure.cjs';
+    const e = create(f.options), r = await e.run(f.runtime);
+    assert.equal(r.exit, 7); assert.equal(f.receipts.length, 1); assert.equal(f.releases, 1);
+    await assert.rejects(e.run(f.runtime), /already closed or used/);
+  });
+  await check('runtime relative import cannot consume live unprepared source', async () => {
+    const f = fixture(); f.runtime.entry = 'missing-import.cjs';
+    const r = await create(f.options).run(f.runtime);
+    assert.equal(r.exit, 1); assert.match(f.receipts[0].stderr, /unprepared import/);
+    assert.doesNotMatch(f.receipts[0].stderr, /live code executed/);
+  });
+  await check('repeated admission is terminal even when queue suppresses error', async () => {
+    const f = fixture();
+    f.options.admission = async (opts, enter, deps) => admission(opts, async allocation => {
+      const r = await enter(allocation);
+      await assert.rejects(enter(allocation), /repeated admission/); return r;
+    }, deps);
+    await assert.rejects(create(f.options).run(f.runtime), /repeated admission/);
+    assert.equal(f.receipts.length, 1); assert.equal(f.releases, 1);
+  });
+  await check('queue cancellation closes without child', async () => {
+    const f = fixture(), controller = new AbortController(); controller.abort(); f.runtime.signal = controller.signal;
+    const r = await create(f.options).run(f.runtime);
+    assert.equal(r.exit, 130); assert.equal(f.acquires, 0); assert.equal(f.receipts.length, 0);
+  });
+  await check('finite queue timeout closes without child', async () => {
+    const f = fixture(); f.options.acquire = () => null; f.runtime.queueSeconds = 0.005;
+    const r = await create(f.options).run(f.runtime);
+    assert.equal(r.exit, 75); assert.equal(f.receipts.length, 0);
+  });
+  await check('native shebang compiles without changing authenticated bytes', async () => {
+    const f = fixture();
+    const native = f.options.sources.find(s => s.file === 'native.cjs');
+    const text = '#!/usr/bin/env node\nmodule.exports={exitStatus:r=>r.exit};\n\n';
+    const p = path.join(f.dir, 'shebang.patch'); fs.writeFileSync(p, patch(native.file, text));
+    f.options.patches.push({file: p, sha256: sha(fs.readFileSync(p))});
+    Object.assign(native, {sha256: sha(text), patches: [p]});
+    assert.equal((await create(f.options).run(f.runtime)).exit, 0);
+  });
+  await check('unselected authenticated browser ESM does not block selected CommonJS', async () => {
+    const f = fixture(), file = 'browser-only.js', text = "export const value = 'browser';\n";
+    const p = path.join(f.dir, 'browser.patch'); fs.writeFileSync(p, patch(file, text));
+    f.options.patches.push({file: p, sha256: sha(fs.readFileSync(p))});
+    f.options.sources.push({file, head: null, sha256: sha(text), patches: [p]});
+    assert.equal((await create(f.options).run(f.runtime)).exit, 0);
+  });
+  await check('historical helper bytes recover in memory without a materialized helper', async () => {
+    const f = fixture(), file = 'historical.cjs';
+    const text = "throw Error('historical helper must never execute');\r\n\r\n";
+    const p = path.join(f.dir, 'historical.patch'); fs.writeFileSync(p, patch(file, text));
+    f.options.patches.push({file: p, sha256: sha(fs.readFileSync(p))});
+    f.options.helpers = [{file, head: null, sha256: sha(text), bytes: Buffer.byteLength(text), patches: [p]}];
+    assert.equal(fs.existsSync(path.join(f.dir, file)), false);
+    assert.equal((await create(f.options).run(f.runtime)).exit, 0);
+    assert.equal(fs.existsSync(path.join(f.dir, file)), false);
+  });
+  await check('an omitted patch pin cannot silently select base bytes', async () => {
+    const f = fixture(); f.options.sources[3].patches = ['not-pinned.patch'];
+    await assert.rejects(create(f.options).run(f.runtime), /unpinned patch/);
+    assert.equal(f.acquires, 0);
+  });
+  await check('running cancellation observes actual close, both EOF and PID absence', async () => {
+    const f = fixture(), controller = new AbortController();
+    f.runtime.entry = 'wait.cjs'; f.runtime.signal = controller.signal;
+    f.options.supervise = (run, command, opts) => finiteSupervisor(command, opts, child => {
+      child.stdout.once('data', () => controller.abort());
+    });
+    const result = await create(f.options).run(f.runtime);
+    assert.equal(result.receipt.signal, 'SIGTERM'); assert.equal(f.releases, 1);
+    assert.equal(result.receipt.absent, true);
+  });
+  await check('fallible child setup cannot skip registered closure observers', async () => {
+    const f = fixture();
+    f.options.supervise = (run, command, opts) => finiteSupervisor(command, opts, () => { throw Error('SETUP_FAILURE'); });
+    await assert.rejects(create(f.options).run(f.runtime), e => {
+      assert.equal(e.message, 'SETUP_FAILURE');
+      assert.equal(e.observation.closed && e.observation.stdoutEOF && e.observation.stderrEOF && e.observation.absent, true);
+      return true;
+    });
+    assert.equal(f.releases, 1);
+  });
+  console.log(JSON.stringify({checks, children}));
+}
+module.exports = {finiteSupervisor, patch};
+if (require.main === module) main().catch(e => { console.error(e); process.exitCode = 1; })
+  .finally(() => { delete global.__ra95Imports; if (root) fs.rmSync(root, {recursive: true, force: true}); });
