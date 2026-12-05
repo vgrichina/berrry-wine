@@ -419,6 +419,36 @@ async function main() {
     });
   }
 
+  for (const kind of ['success', 'late missing import', 'compile', 'temporary directory', 'module not read', 'early exit', 'missing fence']) {
+    await check('preallocation fence ' + kind, async () => {
+      const f = fixture();
+      const read = "require('fs').readFileSync(process.argv.find(a=>a.startsWith('--wasm=')).slice(7));";
+      const source = (kind === 'module not read' ? '' : read) +
+        (kind === 'late missing import' ? "require('./unprepared-late.cjs');" :
+          kind === 'temporary directory' ? "require('fs').mkdtempSync('/tmp/ra95-unprepared-');" :
+          kind === 'compile' ? 'WebAssembly.compile(Buffer.from([]));' :
+          kind === 'early exit' ? 'process.exit(0);' :
+          "console.log(require('./dependency.cjs'));new WebAssembly.Memory({initial:8192});throw Error('allocated guest');");
+      const file = path.join(f.dir, 'preallocation.patch'); fs.writeFileSync(file, patch('preallocation.cjs', source));
+      f.options.patches.push({file, sha256:sha(fs.readFileSync(file))});
+      f.options.sources.push({file:'preallocation.cjs', head:null, sha256:sha(source), patches:[file]});
+      Object.assign(f.runtime, {entry:'preallocation.cjs', startupFence:f.input, preallocationFence:true,
+        args:['--no-build','--wasm='+f.input]});
+      if (kind === 'missing fence') delete f.runtime.startupFence;
+      if (['early exit','missing fence'].includes(kind)) await assert.rejects(create(f.options).run(f.runtime), /startup/);
+      else {
+        const r = await create(f.options).run(f.runtime);
+        if (kind === 'success') {
+          assert.equal(r.exit,0); assert.equal(r.startup.boundary,'WebAssembly.Memory');
+          assert(r.startup.loaded.includes(path.join(f.dir,'dependency.cjs')));
+          assert.equal(r.startup.reads[0].file,f.input);
+          assert.doesNotMatch(r.receipt.stderr,/allocated guest/);
+        } else { assert.equal(r.exit,1); assert.match(r.receipt.stderr,/unprepared import|startup execution refused|module not read|unsupported startup filesystem operation mkdtempSync/); }
+      }
+      assert.equal(f.releases,f.acquires);
+      assert(!fs.readdirSync(f.dir).some(n=>n.startsWith('ra-source-')));
+    });
+  }
   console.log(JSON.stringify({checks, children}));
 }
 module.exports = {finiteSupervisor, patch};

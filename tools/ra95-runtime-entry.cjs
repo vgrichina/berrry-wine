@@ -217,7 +217,7 @@ async function admission(options, enter, {runner, proc, guard, acquire = runner.
 
 // Read-only startup view. Source reads consume prepared bytes; file inputs
 // reopen and authenticate their exact descriptor. No working-tree fallback.
-function startupFilesystem(records, pins, fence, report) {
+function startupFilesystem(records, pins, fence, report, preallocation = false) {
   const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
   const sources = new Map(records.map(r => [r.file, Buffer.from(r.base64, 'base64')]));
   const inputs = new Map(pins.map(p => [p.file, p]));
@@ -239,14 +239,15 @@ function startupFilesystem(records, pins, fence, report) {
   }
   function access(file, kind) {
     reads.push({file, kind});
-    if (file === fence) { report(reads); process.exit(0); }
+    if (preallocation) report(reads);
+    if (file === fence && !preallocation) { report(reads); process.exit(0); }
   }
   const api = {
     constants: fs.constants,
     readFileSync(p, options) {
       const file = absolute(p);
       if (file === fence) { input(file); access(file, 'readFileSync'); }
-      access(file, 'readFileSync');
+      else access(file, 'readFileSync');
       let bytes;
       if (sources.has(file)) bytes = Buffer.from(sources.get(file));
       else bytes = input(file);
@@ -327,12 +328,22 @@ sourceFS.readFileSync=function(file,options){
 let builtins={fs:sourceFS,'node:fs':sourceFS};
 if(bundle.startupFence){
  const loaded=[];
+ let startupReads;
  const view=(${startupFS.toString()})(bundle.records,bundle.inputPins,bundle.startupFence,reads=>{
-  fs.writeSync(1,JSON.stringify({startupFence:bundle.startupFence,entry:bundle.entry,reads,loaded,packageSources:packageRecords.length})+'\\n');
- });
+  startupReads=reads;
+  if(!bundle.preallocationFence)fs.writeSync(1,JSON.stringify({startupFence:bundle.startupFence,entry:bundle.entry,reads,loaded,packageSources:packageRecords.length})+'\\n');
+ },bundle.preallocationFence);
  builtins={fs:view,'node:fs':view};
  function refuseExecution(){throw Error('startup execution refused');}
  for(const name of ['compile','compileStreaming','instantiate','instantiateStreaming','Memory','Module','Instance','Table'])WebAssembly[name]=refuseExecution;
+ if(bundle.preallocationFence)WebAssembly.Memory=function(){
+  // The runner reached allocation, but no guest Memory is constructed.
+  // Reauthenticate the module and report only after the actual bootstrap.
+  if(!startupReads?.some(r=>r.file===bundle.startupFence))throw Error('startup module not read before allocation');
+  view.readFileSync(bundle.startupFence);
+  fs.writeSync(1,'RA95_PREALLOCATION '+JSON.stringify({startupFence:bundle.startupFence,entry:bundle.entry,boundary:'WebAssembly.Memory',reads:startupReads,loaded,packageSources:packageRecords.length})+'\\n');
+  process.exit(0);
+ };
  for(const name of ['spawn','spawnSync','exec','execSync','execFile','execFileSync'])cp[name]=refuseExecution;
  builtins.__startupLoaded=loaded;
 }
@@ -492,6 +503,10 @@ function create(options) {
             throw Error('packageProbe must be true');
           if (runtime.packageProbe && !packageTransfer) throw Error('packageProbe requires authenticated pngjs');
           let startupFence;
+          if (runtime.preallocationFence !== undefined && runtime.preallocationFence !== true)
+            throw Error('preallocationFence must be true');
+          if (runtime.preallocationFence && runtime.startupFence === undefined)
+            throw Error('preallocationFence requires startup fence');
           if (runtime.startupFence !== undefined) {
             startupFence = absolute(runtime.startupFence);
             if (!pins.has(startupFence) || !o.inputs.some(p => absolute(p.file) === startupFence))
@@ -503,7 +518,8 @@ function create(options) {
           }
           const rawBundle = Buffer.from(JSON.stringify({root, entry, args: runtime.args,
             nodeVersion: o.node.version, records: records(), pngjs: packageTransfer,
-            packageProbe: runtime.packageProbe, startupFence, inputPins: o.inputs.map(p => ({...p, file: absolute(p.file)}))}));
+            packageProbe: runtime.packageProbe, startupFence, preallocationFence: runtime.preallocationFence,
+            inputPins: o.inputs.map(p => ({...p, file: absolute(p.file)}))}));
           if (rawBundle.length > 64000000) throw Error('transfer decoded limit');
           const bundle = require('node:zlib').gzipSync(rawBundle);
           guard('before-transfer', bundle.length);
@@ -553,9 +569,13 @@ function create(options) {
               let startup;
               if (startupFence && native.exitStatus(receipt) === 0) {
                 try {
-                  startup = JSON.parse(observation?.state.stdout ?? receipt.stdout);
+                  const output = observation?.state.stdout ?? receipt.stdout;
+                  startup = runtime.preallocationFence
+                    ? JSON.parse(output.trim().split('\n').at(-1).replace(/^RA95_PREALLOCATION /, ''))
+                    : JSON.parse(output);
                   if (startup.startupFence !== startupFence || startup.entry !== entry ||
-                      !Array.isArray(startup.reads) || startup.reads.at(-1)?.file !== startupFence)
+                      (runtime.preallocationFence ? startup.boundary !== 'WebAssembly.Memory' :
+                        !Array.isArray(startup.reads) || startup.reads.at(-1)?.file !== startupFence))
                     throw Error('missing startup fence');
                 } catch {
                   const error = Error('startup exited without authenticated fence');

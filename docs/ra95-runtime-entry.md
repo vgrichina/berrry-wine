@@ -232,3 +232,34 @@ a real pipe nonce round trip, prepared-source read and throwing callback
 cleanup; the locked build passes. See the [gameplay task note](re-notes/ra95-original-mission-gameplay-20261205.md)
 for exact recovery and perf-suite linkage. Historical UNKNOWN records and all
 automatic-review-rejected scopes remain unchanged; CPU remains null.
+
+## Preallocation bootstrap fence
+
+`runtime.preallocationFence: true` extends `startupFence` past the first module
+read to the runner's first `new WebAssembly.Memory`. It still requires the
+pinned fence, explicit `--no-build --wasm=...` and clean inherited arguments.
+The module must have been read before allocation; it is authenticated again at
+the boundary. The child reports reads and loaded modules and exits before
+constructing guest memory. Compilation, instantiation, subprocesses, Workers,
+writes and unprepared filesystem operations remain refused. Early exit cannot
+qualify the boundary. This diagnostic uses an injected no-slot admission;
+production game admission is still a separate operation.
+
+Fresh run `ra95-complete-runtime-mission-20261205T182904` inventories all 247
+retained sources and recursively pins 24 additional same-Git sources, including
+conditional imports and literal computed paths. All six remaining computed
+sites are explicitly reviewed against prepared records or an unselected route.
+The fresh context adds 27 font/system-data input pins in place. These additions
+make no historical identity claim; original246, module/save/media and historical
+UNKNOWN fields remain unchanged.
+
+The original bootstrap first refused missing font pins; after the full data-set
+preflight it exited 1 at `test/run.js:3216`, where authenticated
+`ProcessDesktop` calls `fs.mkdtempSync`. The read-only fence refuses that operation.
+Static inspection shows its subsequent authority/client Worker construction,
+which also requires an authenticated Worker transfer not implemented by this
+serial loader. Neither operation was bypassed. The memory boundary was not
+reached; no emulator slots, game attempt, restore, mission image, input or
+visible consequence occurred. Exact receipts, fresh recipe and recovery are in
+the run folder. This is a reproducible bootstrap blocker, not gameplay or CPU
+qualification. See [the supplemental game note](re-notes/ra95-complete-runtime-mission-20261205.md).
