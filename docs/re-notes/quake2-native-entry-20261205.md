@@ -292,3 +292,46 @@ qualified/OPEN/UNKNOWN scopes, original modules/saves, peer WIP and every part
 of rejected054201 finalization remain untouched. No boxes were created:
 box id/state/expiry/stop receipt are null. Final own-path recovery, publication
 and closure details are retained in this scope; `result.json` is written last.
+
+## Startup and error completion (2026-12-05, 175023)
+
+Evidence: `scratch/runs/quake2-startup-error-completion-20261205T175023/`.
+This task adopts the released 1726 startup/error WIP and validates its latest
+timer changes in fresh fixture scopes. The historical 1726 development28 pass
+and storage refusal remain DATA; neither qualifies that final tree.
+
+`launchWithSlots` makes a finite weighted admission attempt across any free
+combination of three locks. Each unsuccessful attempt releases partial locks.
+A private stage pipe distinguishes slot refusal from an admitted command with
+empty output and exit1, or exit75. An admitted command is never retried. The
+admission deadline is checked between attempts; the native runtime and cleanup
+deadlines independently bound the entire process group.
+
+Two additional regression checks demonstrated and fixed failures: waiting
+`flock` wrappers masked SIGTERM as exit143, so every wrapper now uses `-F` to
+exec through to the admitted command; and a hung transfer threw the generic
+consumer error despite recording its deadline, so the thrown error now retains
+`NATIVE_RUNTIME_DEADLINE`. Both native paths use the current `/home` disk floor
+of 1,560,000,000 bytes instead of the retired 6 GB option.
+
+All **31 focused tests pass**. They exercise weight one and two, any free pair,
+finite contention refusal, delayed release, empty success/exit1, admitted75
+without retry, missing command, SIGTERM and runtime deadline. Fresh actual
+private-transfer children exercise authentication, READY, parent consume write,
+actual consumer start, success, consumer error, hang and READY cancellation.
+Those transfer dependencies are authored fixtures with the actual native
+supervisor; this is not a new authentic original CLI or game observation.
+Four finite startup handoff helpers also pass. All supervised targets and
+tracked PIDs have actual close, both EOFs, independent ESRCH and `/proc`
+absence; all private fixture holders close and locks release. No global
+emulator lock or game is used. The locked full build passes.
+
+The original perf-suite recipe receives preparation metadata only and retains
+its original fields and limitations. **T-797f7d86** still links to the original
+0532 Git-plus-runtime/four-library-patch recipe described above; CPU is null,
+no new performance measurement or gameplay qualification is asserted.
+Original0532 remains **UNKNOWN_REFUSED**, and **every part of rejected054201**,
+original modules/saves, qualified/OPEN/UNKNOWN evidence and peer WIP remain
+untouched. No source/media copies, snapshots, WARP, workers or boxes are made;
+box id/state/expiry/stop receipt are null. Final publication and compact
+recovery details are recorded in this run's `result.json`.

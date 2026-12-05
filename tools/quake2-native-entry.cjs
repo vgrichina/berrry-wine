@@ -270,6 +270,7 @@ async function consume(b) {
     process.stdin.once('error', reject);
     process.stdin.once('end', () => text === 'consume\n' ? resolve() : reject(Error('CONSUMPTION_NOT_AUTHORIZED')));
   });
+  console.log(JSON.stringify({consumerStarted: true, pid: process.pid}));
   let value;
   if (b.operation === 'entry') {
     value = await originalEntry({sources, pins, computed, packageConsumer, authenticated, launch, context: b.launchContext});
@@ -306,9 +307,100 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),LIMIT=${LIMIT};
 const privateLoader=${privateLoader.toString()}; const retainedArtifact=${retainedArtifact.toString()}; const launchPolicy=${launchPolicy.toString()}; const startupHandoff=${startupHandoff.toString()}; const originalEntry=${originalEntry.toString()}; const consume=${consume.toString()};
 const chunks=[];let size=0;const input=fs.createReadStream(null,{fd:3});
 input.on('data',b=>{size+=b.length;if(size>LIMIT){input.destroy(Error('TRANSFER_LIMIT'))}else chunks.push(b)});
-const fail=e=>{console.error(e.stack);process.exitCode=1;process.stdin.destroy()};input.once('error',fail);
+const fail=e=>{console.error(e.stack);console.log(JSON.stringify({consumerError:true,pid:process.pid,error:e.message}));process.exitCode=1;process.stdin.destroy()};input.once('error',fail);
 input.once('end',async()=>{try{const bytes=Buffer.concat(chunks);if(sha(bytes)!==process.argv[1])throw Error('ENVELOPE_AUTHENTICATION');
 const b=JSON.parse(bytes);if(process.version!==b.nodeVersion)throw Error('NODE_IDENTITY');await consume(b)}catch(e){fail(e)}});`;
+}
+
+function stages() {
+  const state = {stage: 'created', events: [], error: null};
+  return {state, mark(stage, detail = {}) {
+    state.stage = stage; state.events.push({stage, at: new Date().toISOString(), ...detail});
+  }, fail(error) {state.error ||= {code: error.code || error.message, message: error.message, stage: state.stage};}};
+}
+
+// Retry only failed admission, never an admitted command. Partial locks close
+// after every nonblocking attempt. The native supervisor owns the whole group.
+function slotBroker({command, lockFiles, weight, waitMs}) {
+  const fs = require('node:fs'), cp = require('node:child_process');
+  const report = (stage, detail = {}) => fs.writeSync(3, JSON.stringify({stage, ...detail}) + '\n');
+  const pairs = weight === 1 ? lockFiles.map(f => [f]) : lockFiles.flatMap((f, i) => lockFiles.slice(i + 1).map(g => [f, g]));
+  const end = Date.now() + waitMs;
+  let index = 0;
+  report('slot-wait', {weight, waitMs});
+  function attempt() {
+    if (Date.now() >= end) {report('slot-refused', {error: 'SLOT_ADMISSION_TIMEOUT'}); process.exitCode = 75; return;}
+    const locks = pairs[index++ % pairs.length];
+    // Admission evidence uses a private pipe, independent of guest output/code.
+    const inner = 'printf "acquired\\n" >&3; exec 3>&-; exec "$@"';
+    // Exec through every flock so the observed PID and signal belong to the
+    // admitted command; waiting flock wrappers would turn SIGTERM into exit143.
+    const args = locks.flatMap(f => ['flock', '-F', '-n', '-E', '75', f]);
+    args.push('/bin/bash', '-c', inner, 'quake2-slot-command', ...command);
+    const child = cp.spawn(args[0], args.slice(1), {stdio: ['inherit', 'inherit', 'inherit', 'pipe']});
+    let admitted = false, pending = '';
+    child.stdio[3].on('data', b => {
+      pending += b.toString();
+      if (!admitted && pending === 'acquired\n') {admitted = true; report('slot-acquired', {locks, pid: child.pid});}
+    });
+    child.once('error', e => {report('slot-error', {error: e.code || e.message}); process.exitCode = 1;});
+    child.once('close', (code, signal) => {
+      if (admitted) {report('command-closed', {code, signal,
+        ...(signal ? {error: 'COMMAND_SIGNAL_' + signal} : code ? {error: 'COMMAND_EXIT_' + code} : {})}); process.exitCode = signal ? 1 : code;}
+      else if (code === 75) setTimeout(attempt, 20);
+      else {report('slot-error', {error: 'SLOT_WRAPPER_FAILED', code, signal}); process.exitCode = 1;}
+    });
+  }
+  attempt();
+}
+
+async function launchWithSlots({command, runDirectory, guard, weight = 2, waitMs = 1000, totalMs = 5000,
+  lockFiles = [1, 2, 3].map(n => '/tmp/wine-emu-slot-' + n + '.lock')} = {}) {
+  if (typeof guard !== 'function') throw Error('EXPLICIT_BYTE_GUARD_REQUIRED');
+  if (!Array.isArray(command) || !command.length || command.some(a => typeof a !== 'string') ||
+      ![1, 2].includes(weight) || !Array.isArray(lockFiles) || lockFiles.length !== 3 || new Set(lockFiles).size !== 3 ||
+      lockFiles.some(f => typeof f !== 'string' || !path.isAbsolute(f)) ||
+      !Number.isInteger(waitMs) || waitMs < 1 || waitMs > 30000 ||
+      !Number.isInteger(totalMs) || totalMs <= waitMs || totalMs > 600000) throw Error('FINITE_LAUNCH_ARGUMENTS_REQUIRED');
+  guard(131072);
+  const progress = stages(); let observer, receipt, failure, stageEOF = false;
+  const sources = new Map(['tools/native-supervise.cjs', 'tools/native-proc.cjs', 'lib/cli-child-observation.js']
+    .map(f => [f, fs.readFileSync(path.join(__dirname, '..', f))]));
+  const scopedCP = {...cp, spawn(...args) {
+    const child = cp.spawn(...args); observer = observe(child, totalMs + 4000);
+    progress.mark('launcher-spawned', {pid: child.pid});
+    let pending = '';
+    child.stdio[3].once('end', () => {stageEOF = true;});
+    child.stdio[3].on('error', e => {progress.fail(e); observer.fail(e);});
+    child.stdio[3].on('data', b => {
+      pending += b.toString();
+      if (pending.length > 131072) return observer.fail(Error('STAGE_OUTPUT_LIMIT'));
+      let at;
+      while ((at = pending.indexOf('\n')) >= 0) {
+        const line = pending.slice(0, at); pending = pending.slice(at + 1);
+        try {const event = JSON.parse(line); progress.mark(event.stage, event);
+          if (event.error) progress.fail(Error(event.error));
+        } catch (e) {progress.fail(e); observer.fail(e);}
+      }
+    });
+    return child;
+  }};
+  const native = privateLoader(sources, new Map([...sources].map(([f, b]) => [f, sha(b)])),
+    {'node:child_process': scopedCP}).load('tools/native-supervise.cjs');
+  const now = Date.now() / 1000;
+  try {receipt = await native.supervise(runDirectory, [process.execPath, '-e', '(' + slotBroker.toString() + ')(' +
+    JSON.stringify({command, lockFiles, weight, waitMs}) + ')'], {
+    deadline: now + totalMs / 1000, cleanup_deadline: now + totalMs / 1000 + 3, grace: 0.1, level: 'pgid',
+    stdio: ['ignore', 'pipe', 'pipe', 'pipe'], disk: {path: '/home', minFreeBytes: 1560000000, pollMs: 100}});
+  } catch (e) {failure = e; receipt = e.receipt;}
+  const observed = observer ? await observer.done : null;
+  if (receipt?.terminationCause?.source === 'runtime-deadline') progress.fail(Error('NATIVE_RUNTIME_DEADLINE'));
+  failure ||= observed?.failure || (!stageEOF ? Error('STAGE_CLOSURE_UNKNOWN') : null) ||
+    (native.exitStatus(receipt || {}) !== 0 ? Error(progress.state.error?.code || 'NATIVE_LAUNCH_FAILED') : null);
+  if (failure) progress.fail(failure);
+  const result = {receipt, observation: observed?.state || null, stageEOF, progress: progress.state};
+  if (failure) {failure.result = result; throw failure;}
+  return result;
 }
 
 function observe(child, timeoutMs) {
@@ -381,12 +473,14 @@ function createTransfer(input) {
       nodeVersion: o.node.version, operation, launchContext: o.launchContext, launchContextPin: o.launchContextPin}));
     if (payload.length > LIMIT) throw Error('TRANSFER_LIMIT');
     const digest = sha(payload);
-    let child, observer, setupError, ready = false, consumed = false, receipt, supervisionError;
-    const stop = e => {setupError ||= e; observer?.fail(e);};
+    let child, observer, setupError, ready = false, consumerStarted = false, consumed = false, receipt, supervisionError;
+    const progress = stages();
+    const stop = e => {progress.fail(e); setupError ||= e; observer?.fail(e);};
     const scopedCP = {...cp, spawn(...args) {
       if (child) throw Error('MULTIPLE_NATIVE_CHILDREN');
       child = cp.spawn(...args); observer = observe(child, totalMs + 5000);
-      child.stdin.on('error', e => {if (e.code !== 'EPIPE') stop(e);});
+      progress.mark('child-spawned', {pid: child.pid});
+      child.stdin.on('error', stop);
       child.stdio[3].on('error', stop);
       let pending = '';
       child.stdout.on('data', b => {
@@ -399,10 +493,19 @@ function createTransfer(input) {
             const event = JSON.parse(line);
             if (event.ready) {
               if (ready || event.pid !== child.pid || !event.privateMap || event.manifestPin !== o.manifestPin || event.launchContextPin !== (o.launchContextPin || null)) throw Error('CHILD_READY_IDENTITY');
-              ready = true; onReady?.(event);
+              ready = true; progress.mark('ready'); onReady?.(event);
               if (signal?.aborted || setupError) throw Error('CANCELLED_BEFORE_CONSUMER');
-              check(); child.stdin.end('consume\n');
-            } else if (event.consumed && ready && !consumed) consumed = true;
+              check(); progress.mark('consume-write'); child.stdin.end('consume\n', () => {
+                // A completed parent write is distinct from child consumption.
+                progress.state.events.push({stage: 'consume-written', at: new Date().toISOString()});
+              });
+            } else if (event.consumerStarted && ready && !consumerStarted && event.pid === child.pid) {
+              consumerStarted = true; progress.mark('consumer-started');
+            } else if (event.consumerError && event.pid === child.pid && typeof event.error === 'string') {
+              const error = Error(event.error); progress.fail(error); setupError ||= error;
+            } else if (event.consumed && ready && consumerStarted && !consumed) {
+              consumed = true; progress.mark('consumed');
+            }
             else throw Error('CHILD_PROTOCOL');
           } catch (e) {stop(e);}
         }
@@ -410,7 +513,7 @@ function createTransfer(input) {
       try {
         setup?.(child);
         if (signal?.aborted) throw Error('CANCELLED_DURING_SETUP');
-        check(); child.stdio[3].end(payload);
+        check(); progress.mark('envelope-write'); child.stdio[3].end(payload);
       } catch (e) {stop(e); child.stdio[3].destroy(); child.stdin.destroy();}
       return child;
     }};
@@ -427,16 +530,18 @@ function createTransfer(input) {
         receipt = await native.supervise(runDirectory, [o.node.file, '-e', childProgram(), digest], {
           deadline: now + totalMs / 1000, cleanup_deadline: now + totalMs / 1000 + 3, grace: 0.1,
           level: 'pgid', stdio: ['pipe', 'pipe', 'pipe', 'pipe'], env: {NODE_OPTIONS: '', NODE_PATH: '', PATH: '/usr/bin:/bin'},
-          disk: {path: '/home', minFreeBytes: 6000000000, pollMs: 100}});
+          disk: {path: '/home', minFreeBytes: 1560000000, pollMs: 100}});
       } catch (e) {supervisionError = e; receipt = e.receipt;}
       const observed = observer ? await observer.done : null;
-      const result = {receipt, observation: observed?.state || null, ready, consumed};
+      if (receipt?.terminationCause?.source === 'runtime-deadline') progress.fail(Error('NATIVE_RUNTIME_DEADLINE'));
+      const result = {receipt, observation: observed?.state || null, ready, consumerStarted, consumed, progress: progress.state};
       const error = setupError || supervisionError || observed?.failure ||
-        (!receipt || native.exitStatus(receipt) !== 0 || !ready || !consumed ? Error('NATIVE_CONSUMER_FAILED') : null);
-      if (error) {error.result = result; throw error;}
-      check(); return result;
+        (!receipt || native.exitStatus(receipt) !== 0 || !ready || !consumed ? Error(progress.state.error?.code || 'NATIVE_CONSUMER_FAILED') : null);
+      if (error) {progress.fail(error); error.result = result; throw error;}
+      try {check();} catch (e) {progress.fail(e); e.result = result; throw e;}
+      return result;
     } finally {signal?.removeEventListener('abort', abort);}
   }};
 }
 
-module.exports = {createTransfer, privateLoader, retainedArtifact, launchPolicy, startupHandoff, sha};
+module.exports = {createTransfer, launchWithSlots, privateLoader, retainedArtifact, launchPolicy, startupHandoff, sha};
