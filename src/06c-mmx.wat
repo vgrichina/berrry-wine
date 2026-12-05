@@ -1377,8 +1377,17 @@
   ;; page-boundary and DIB-backing logic, and an MMX blitter reads straight out
   ;; of surfaces that use it.
   (func $mmx_load64 (param $ga i32) (result i64)
+    (local $lo i32) (local $redirected i32)
+    (local.set $redirected (global.get $eip_redirected))
+    (local.set $lo (call $gl32 (local.get $ga)))
+    ;; The low half may have selected an exception handler and unwound its
+    ;; frame. Abandon the remaining read before it can fault on that chain.
+    ;; Match gl32: synchronous remap filters restore the caller's redirect
+    ;; state, so they still complete both halves of a successful load.
+    (if (i32.ne (global.get $eip_redirected) (local.get $redirected))
+      (then (return (i64.const 0))))
     (i64.or
-      (i64.extend_i32_u (call $gl32 (local.get $ga)))
+      (i64.extend_i32_u (local.get $lo))
       (i64.shl (i64.extend_i32_u (call $gl32 (i32.add (local.get $ga) (i32.const 4))))
                (i64.const 32))))
 

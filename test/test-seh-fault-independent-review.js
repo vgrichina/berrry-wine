@@ -9,7 +9,7 @@ const assert = require('node:assert/strict');
 const parser = vm.createContext({});
 vm.runInContext(fs.readFileSync(path.join(__dirname, '../tools/watx-src/compiler-parser.js'), 'utf8'), parser);
 const functions = new Map();
-for (const file of ['04-cache.wat', '11-seh.wat']) {
+for (const file of ['04-cache.wat', '05-alu.wat', '11-seh.wat']) {
   const input = file === '11-seh.wat' && process.argv.find(a=>a.startsWith('--source='));
   for (const n of parser.parseSource(fs.readFileSync(input ? input.slice(9) : path.join(__dirname, '../src', file), 'utf8'), file))
     if (n[1] === 'func') functions.set(n[2], n);
@@ -25,6 +25,9 @@ function fixture({depth=0, syncDepth=depth, spill=false, ip=150, handlers=[0], l
   const g = Object.fromEntries(controlNames.map((s,i)=>[s,101+i]));
   Object.assign(g, {$reg_base:0, $fs_base:8192, $sync_msg_ret_thunk:0x1234, $seh_node_thunk:0x9876,
     $fault_sync_active:0, $fault_sync_epoch:8, $fault_raising:0, $current_thread_id:1,
+    // Execute production pending_gap/pending_gap_at with diagnostic sessions
+    // disabled, as in an ordinary run. The ownership checks remain production.
+    $dao_status:0, $pending_armed:0, $pending_seen:0, $rep_fault_write:0,
     $invocation_root:lazy?0n:10n, $invocation_epoch:lazy?0n:9n,
     $invocation_slot:lazy?0:65552, $invocation_tid:lazy?0:1,
     $invocation_depth:depth, $sync_msg_depth:syncDepth, $guest_can_block:1,
@@ -84,6 +87,7 @@ function fixture({depth=0, syncDepth=depth, spill=false, ip=150, handlers=[0], l
         case 'i32.ne':case 'i64.ne':return Number(v(0)!==v(1));
         case 'i32.ge_u':return Number((v(0)>>>0)>=(v(1)>>>0));
         case 'i32.lt_u':return Number((v(0)>>>0)<(v(1)>>>0));
+        case 'i32.gt_s':return Number((v(0)|0)>(v(1)|0));
         case 'select':{const x=v(0),y=v(1),c=v(2);return c?x:y;}
         case 'region.addr':assert.equal(a[0],'$CALLBACK_OWNERSHIP');return 65536+(Number(a[1])||0);
         case 'i32.load':case 'i32.store':case 'i64.load':case 'i64.store': {
@@ -125,6 +129,7 @@ function test(label,fn){
 for(const depth of [0,4,30,31,32,62])test('production spill lifetime depth '+depth,()=>{
  const f=fixture({depth,spill:true,handlers:[1,0]}),before=f.cpu();
  assert.equal(f.call(),1);assert.deepEqual(f.cpu(),before);
+ assert.equal(f.g.$pending_seen,1,'production gap records the diagnostic boundary');
  const bit=1<<Math.min(depth,31);assert.deepEqual(f.pins,[bit,bit]);
  assert.equal(new Set(f.visits).size,1);assert.equal(f.counts().leaves,1);
  assert.equal(f.g.$spill_pins,depth>=31?bit:0);
