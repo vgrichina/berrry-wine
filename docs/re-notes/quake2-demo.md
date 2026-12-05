@@ -2017,3 +2017,10 @@ chamber with the explicit MOVE UP ladder prompt. Kills remain **1/21**, HP78,
 goals0/1; ladder ascent and elevator completion are not established. Authentic
 F6 saves are retained; new S4962 normally restores with byte-identical initial
 and +5-batch PNGs using the same retained module.
+
+2026-12-05 combat preparation: [Adrenaline pickup and verified S7205](quake2-progress-20261205T013014.md).
+Ordinary navigation from S4962 collected the lower chamber's Adrenaline,
+raising HP78 to101; personally inspected F1 retains kills1/21 and goals0/1.
+Authentic F6 files are retained; new S7205 normally restores with identical
+initial/+5 PNGs and a verified restored F1 count. Ladder ascent remains
+unverified; the prior descent and guard kill are not new progress.
