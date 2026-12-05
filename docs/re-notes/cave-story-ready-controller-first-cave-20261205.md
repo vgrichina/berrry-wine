@@ -75,7 +75,7 @@ The original recipe is untouched.
 Both native receipts report no leaks. Recorded supervisor/game/watch PIDs
 are absent, output files are closed, weighted slots are released, and no own
 listener, scanner Worker, watcher or timer remains. Sampled disk minima were
-above4.9GB. No benchmark box was created: box ID/state/expiry/create/delete/
+above4.8GB. No benchmark box was created: box ID/state/expiry/create/delete/
 stop receipt are all null. `cleanup.json`, controller transcripts, readiness
 logs, recovery references and publication receipt are retained. The final
 `result.json` is written last. This bounded task stops with its goal unmet.
