@@ -139,6 +139,25 @@ function startupHandoff(data, context) {
     module: {file: data.WASM_PATH, bytes: data.wasmBytes.length, sha256: sha(data.wasmBytes)}, manifestFiles: manifest.files.length};
 }
 
+// Keep the full original CLI scope. The later fence exercises host setup and
+// unconditional callback routing, but returns before allocating guest memory.
+function entryStartupSource(computed, text, allocation = false) {
+  const declarations = name => computed.nodes(text, n => n.type === 'VariableDeclaration' &&
+    n.declarations.some(d => d.id.name === name));
+  const handoff = declarations('exeBytes');
+  if (handoff.length !== 1) throw Error('ORIGINAL_ENTRY_FENCE_SHAPE');
+  if (!allocation) return text.slice(0, handoff[0].start) +
+    'return __fence({APP_ID,APP_ENTRY,EXE_PATH,WASM_PATH,wasmBytes,args,snap,RegionMap});\n' + text.slice(handoff[0].start);
+  const memory = declarations('memory').filter(n => n.declarations.some(d => d.id.name === 'memory' &&
+    d.init?.type === 'NewExpression' && d.init.callee.type === 'MemberExpression' &&
+    d.init.callee.object.name === 'WebAssembly' && d.init.callee.property.name === 'Memory'));
+  const owner = declarations('waveCallbackRouting');
+  if (memory.length !== 1 || owner.length !== 1 || owner[0].start <= handoff[0].start ||
+      owner[0].end >= memory[0].start) throw Error('ORIGINAL_ALLOCATION_FENCE_SHAPE');
+  return text.slice(0, memory[0].start) +
+    'return Promise.resolve().then(() => __fence({APP_ID,APP_ENTRY,EXE_PATH,WASM_PATH,wasmBytes,args,snap,RegionMap,waveCallbackRouting,ctx,memoryPages})).finally(() => ctx.processDesktop?.close());\n' + text.slice(memory[0].start);
+}
+
 async function originalEntry({sources, pins, computed, packageConsumer, authenticated, launch, context}) {
   const cache = new Map(), imported = [], root = '/quake2-original';
   let fatal, finish, reject;
@@ -213,10 +232,7 @@ async function originalEntry({sources, pins, computed, packageConsumer, authenti
       if (file.endsWith('.json')) mod.exports = JSON.parse(text);
       else {
         if (file === 'test/run.js') {
-          const boundaries = computed.nodes(text, n => n.type === 'VariableDeclaration' && n.declarations.some(d => d.id.name === 'exeBytes'));
-          if (boundaries.length !== 1) fail('ORIGINAL_ENTRY_FENCE_SHAPE');
-          const at = boundaries[0].start;
-          text = text.slice(0, at) + 'return __fence({APP_ID,APP_ENTRY,EXE_PATH,WASM_PATH,wasmBytes,args,snap,RegionMap});\n' + text.slice(at);
+          text = entryStartupSource(computed, text);
         }
         text = computed.bindComputedImports(file, text);
         const fn = vm.runInContext('(function(exports,require,module,__filename,__dirname,__computed,__browserImport){\n' + text + '\n})', ctx, {filename: file});
@@ -304,7 +320,7 @@ async function consume(b) {
 function childProgram() {
   return `const fs=require('node:fs'),crypto=require('node:crypto'),vm=require('node:vm'),path=require('node:path').posix,Module=require('node:module');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),LIMIT=${LIMIT};
-const privateLoader=${privateLoader.toString()}; const retainedArtifact=${retainedArtifact.toString()}; const launchPolicy=${launchPolicy.toString()}; const startupHandoff=${startupHandoff.toString()}; const originalEntry=${originalEntry.toString()}; const consume=${consume.toString()};
+const privateLoader=${privateLoader.toString()}; const retainedArtifact=${retainedArtifact.toString()}; const launchPolicy=${launchPolicy.toString()}; const startupHandoff=${startupHandoff.toString()}; const entryStartupSource=${entryStartupSource.toString()}; const originalEntry=${originalEntry.toString()}; const consume=${consume.toString()};
 const chunks=[];let size=0;const input=fs.createReadStream(null,{fd:3});
 input.on('data',b=>{size+=b.length;if(size>LIMIT){input.destroy(Error('TRANSFER_LIMIT'))}else chunks.push(b)});
 const fail=e=>{console.error(e.stack);console.log(JSON.stringify({consumerError:true,pid:process.pid,error:e.message}));process.exitCode=1;process.stdin.destroy()};input.once('error',fail);
@@ -544,4 +560,4 @@ function createTransfer(input) {
   }};
 }
 
-module.exports = {createTransfer, launchWithSlots, privateLoader, retainedArtifact, launchPolicy, startupHandoff, sha};
+module.exports = {createTransfer, launchWithSlots, privateLoader, retainedArtifact, launchPolicy, startupHandoff, entryStartupSource, sha};

@@ -389,3 +389,22 @@ test('finite 180s admission and 780s overall bounds accept an immediate private 
  closedProcess(t,result);
  assert.equal(result.progress.events.filter(e=>e.stage==='slot-acquired').length,1);
 });
+
+test('allocation fence executes callback owner and host setup before refusing guest memory', async () => {
+  const {entryStartupSource}=require('./quake2-native-entry.cjs');
+  const parser=new (require('node:module'))('node-bundled-acorn');
+  parser._compile(process.binding('natives')['internal/deps/acorn/acorn/dist/acorn'],'node-bundled-acorn');
+  const acorn=parser.exports, computed={nodes(text,predicate){const found=[];function visit(n){if(!n||typeof n!=='object')return;if(predicate(n))found.push(n);for(const v of Object.values(n))if(Array.isArray(v))v.forEach(visit);else if(v&&typeof v==='object')visit(v);}visit(acorn.parse(text,{ecmaVersion:'latest',allowReturnOutsideFunction:true}));return found;}};
+  const source=`const APP_ID=1,APP_ENTRY=2,EXE_PATH=3,WASM_PATH=4,wasmBytes=5,args=6,snap=7,RegionMap=8;
+    function main(){const exeBytes=read();const waveCallbackRouting=require('./owner').create();
+      const ctx={owner:waveCallbackRouting};setup(ctx);const memoryPages=6469;
+      const memory=new WebAssembly.Memory({initial:memoryPages});throw Error('UNREACHABLE');}return main();`;
+  for(const missing of [false,true]){
+    const events=[];
+    const execute=new Function('require','read','setup','WebAssembly','__fence',entryStartupSource(computed,source,true));
+    const invoke=()=>execute(request=>{assert.equal(request,'./owner');events.push('require-owner');if(missing)throw Error('MISSING_OWNER');return {create(){events.push('create-owner');return {owner:null};}};},()=>events.push('exe-read'),ctx=>{events.push('host-setup');ctx.processDesktop={close(){events.push('desktop-closed');}};},{Memory(){throw Error('GUEST_ALLOCATION');}},data=>{events.push('fence');assert.equal(data.memoryPages,6469);assert.equal(data.ctx.owner,data.waveCallbackRouting);return 'closed';});
+    if(missing){assert.throws(invoke,/MISSING_OWNER/);assert.deepEqual(events,['exe-read','require-owner']);}
+    else{assert.equal(await invoke(),'closed');assert.deepEqual(events,['exe-read','require-owner','create-owner','host-setup','fence','desktop-closed']);}
+  }
+  assert.throws(()=>entryStartupSource(computed,source.replace('waveCallbackRouting=require','otherOwner=require'),true),/ALLOCATION_FENCE_SHAPE/);
+});
