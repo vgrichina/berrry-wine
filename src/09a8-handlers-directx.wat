@@ -3151,6 +3151,23 @@
             (local.set $flags (i32.or (local.get $flags) (i32.const 0x400)))
             (local.set $dib_guest (call $dx_surface_storage_alloc
               (i32.add (local.get $dib_size) (i32.const 64)) (local.get $flags)))))))
+    ;; An ordinary offscreen surface with no memory-location requirement may
+    ;; live in system memory when video memory is exhausted (DirectDraw
+    ;; CreateSurface contract). LF2's stock sheets request only OFFSCREENPLAIN.
+    ;; Keep explicit video placement and scanout/3D/overlay/complex resources
+    ;; on their existing paths. Heap ownership, pitch and format are unchanged
+    ;; by this retry; report SYSTEMMEMORY rather than inventing video capacity.
+    (if (i32.and
+          (i32.eqz (local.get $dib_guest))
+          (i32.and
+            (i32.ne (i32.and (local.get $caps) (i32.const 0x40)) (i32.const 0))
+            (i32.eqz (i32.and (local.get $caps) (i32.const 0x30027a9c)))))
+      (then
+        (local.set $flags (i32.or (local.get $flags) (i32.const 0x400)))
+        (local.set $dib_guest (call $dx_surface_storage_alloc
+          (i32.add (local.get $dib_size) (i32.const 64)) (local.get $flags)))
+        (if (local.get $dib_guest)
+          (then (local.set $caps (i32.or (local.get $caps) (i32.const 0x800)))))))
     ;; An exhausted heap returns 0, and g2w(0) is the base of the guest image --
     ;; zeroing a 640x480 surface from there wipes the first 300KB of the PE's
     ;; own code, so the app dies executing zeros a long way from the real cause.

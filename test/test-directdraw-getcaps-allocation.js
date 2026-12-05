@@ -58,6 +58,7 @@ const extraWat = String.raw`
     assert.equal(e.guest_read32(caps) >>> 0, expected >>> 0, label + ' exact truthful allocation caps');
     assert.equal(e.get_esp() >>> 0, 0x30000c, 'this/out/return stdcall cleanup');
     assert.equal(e.guest_read32(caps - 4) >>> 0, guard); assert.equal(e.guest_read32(caps + 4) >>> 0, guard, 'legacy DDSCAPS writes only four bytes');
+    e.guest_write32(query, 108); // DDSURFACEDESC requires the caller's ABI size.
     e.test_caps_desc(surface, query); assert.equal(e.guest_read32(query + 104) >>> 0, expected >>> 0, 'GetSurfaceDesc parity');
   }
   const explicitVideo = create(0x4040);
@@ -65,7 +66,7 @@ const extraWat = String.raw`
   const defaultVideo = create(0x40); get(defaultVideo, 0x10004040, 'implicit local video');
   const system = create(0x840); get(system, 0x840, 'explicit system memory must not gain VIDEOMEMORY');
   const primary = create(0x200); get(primary, 0x10004200, 'primary allocation');
-  const chain = create(0x218, true); get(chain, 0x10004218, 'primary flip chain');
+  const chain = create(0x218, true); get(chain, 0x10004238, 'primary flip chain includes FRONTBUFFER');
   e.guest_write32(caps, 4); assert.equal(e.test_caps_attached(chain, caps, out), 0);
   const back = e.guest_read32(out) >>> 0; get(back, 0x1000401c, 'attached back buffer allocation');
   // Real Surface3 QI gives a distinct wrapper; method slot14 retains DDSCAPS ABI.
