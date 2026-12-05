@@ -129,3 +129,8 @@ ordinary restore refused before guest startup by the explicit disk reserve:
 Collector H harvest order visibly acted, S6482 saved and normally restored
 with an identical 20-batch continuation image; harvest objective incomplete:
 [homeworld-fleet-action-20261205T001430.md](homeworld-fleet-action-20261205T001430.md).
+
+2026-12-05 Research Ship constructed through original Build Manager, RU1350
+to650 and Construct a Research Ship COMPLETE; authentic `hw0046` game save,
+new S8844 normal checkpoint restored to S8864 with a byte-identical image:
+[homeworld-next-objective-20261205T0046.md](homeworld-next-objective-20261205T0046.md).
