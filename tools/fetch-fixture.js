@@ -20,6 +20,19 @@ const RECIPES = Object.freeze({
   // payloads directly rather than consuming a generated browser inventory.
   fallout_demo: { candidate: 'fallout-demo', fileRoot: 'falldemo', inlineFiles: true },
 });
+// IS6 source and historical installed anchors are different identities. No
+// complete installed pinset survives here; this is a read-only recovery plan.
+const MDK2 = {
+  base: 'test/binaries/candidates/mdk2-demo',
+  sourcePage: 'https://archive.org/details/Mdk2Demo',
+  package: { url: 'https://archive.org/download/Mdk2Demo/MDK2Demo.exe', size: 86442069,
+    sha1: '981cd1f0774c6dae690cdf97bf08d975a43f8e81', sha256: null },
+  candidateSHA256: 'a8ee75296f64a81780d3278e9b2cbcc3b2c34cbfd7de070dd5e32e9744e44bd5',
+  mappingSHA256: 'c341b3fbf63354018fe3893d9f55aed3777aaecefd7b0f34f53258ed9376181b',
+  executable: { size: 761856, sha256: 'b3e0226e411abff17ddabb723e493e95579490cb49bfe3787b1eade1144e27c1' },
+  inventory: { sha256: 'a0c90df1480e9e81c5734dca97a8e8b308c3709e87964433fe1f4df5875c6316' },
+  config: { size: 88, sha256: '87261f003683d21f366e28e3c37c89d85804e69daaa2348b17da15bfe8e902ba' },
+};
 // Manual recovery record, deliberately NOT a fetch/extraction recipe. Package
 // SHA-1 is from Archive's original-file metadata, not a computed SHA-256 pin.
 const CLAW = {
@@ -197,6 +210,7 @@ function loadInputs(root = ROOT) {
     diablo2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/diablo2-demo.md'), 'utf8'),
     gta2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/gta2-demo.md'), 'utf8'),
     worms2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/worms2-demo.md'), 'utf8'),
+    mdk2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/mdk2-demo.md'), 'utf8'),
   };
 }
 function pinnedLocal(root, relative, pin, algorithm) {
@@ -595,10 +609,69 @@ function worms2Plan(inputs, candidate, result) {
   result.reason = 'Original acquisition is recorded; ZIP extraction restores setup media only. Manual InstallShield installation and a complete installed pinset are required; package/setup identity never proves installed-game readiness.';
   return result;
 }
+function mdk2Plan(inputs) {
+  const { root, apps, manifest, sources, mdk2Notes = '' } = inputs;
+  const app = apps.mdk2_demo, candidate = manifest.candidates.find(c => c.id === 'mdk2-demo');
+  const mapping = (({ exe, files, localFileManifest, exeGuestPath, workingDirectory, requiredFiles, dlls }) =>
+    ({ exe, files, localFileManifest, exeGuestPath, workingDirectory, requiredFiles, dlls }))(app);
+  const result = { appId: 'mdk2_demo', status: 'missing-provenance', recipe: null,
+    local: { complete: false, verification: 'incomplete-installed-payload-pinset', missing: [] },
+    provenance: { record: 'test/candidate-corpus/manifest.json', sourcesRecord: 'test/binaries/SOURCES.md', sourcePage: candidate?.sourcePage || null } };
+  if (manifest.assetRoot !== 'test/binaries/candidates' ||
+      digest(JSON.stringify(candidate) || '', 'sha256') !== MDK2.candidateSHA256 ||
+      digest(JSON.stringify(mapping), 'sha256') !== MDK2.mappingSHA256 ||
+      app.localManifestIntegrity || app.startupRegistry?.length ||
+      !sources.includes('test/candidate-corpus/manifest.json') ||
+      ![MDK2.package.sha1, '86,442,069', MDK2.executable.sha256, MDK2.inventory.sha256,
+        MDK2.config.sha256, 'unshield', 'Minimum', 'english'].every(pin => mdk2Notes.includes(pin))) {
+    result.reason = 'MDK2 recovery requires its exact original IS6 source chain, registered mapping and historical installed anchors.';
+    return result;
+  }
+  const entry = (destination, pin, algorithm = 'sha256') => ({ destination, ...pin,
+    localState: pinnedLocal(root, destination, pin, algorithm) });
+  const source = entry(MDK2.base + '/sources/MDK2Demo.exe', MDK2.package, 'sha1');
+  const executable = entry(app.exe, MDK2.executable);
+  const inventory = entry(app.localFileManifest, MDK2.inventory);
+  const config = entry(MDK2.base + '/installed/mdk2demo/save/config.lua', MDK2.config);
+  // Never parse a changed or partial inventory, or infer payload hashes from
+  // its historical digest. A synced inventory alone is not recovered media.
+  const files = [];
+  if (inventory.localState === 'verified') {
+    const data = JSON.parse(fs.readFileSync(noLinks(root, inventory.destination), 'utf8'));
+    if (data.schemaVersion !== 1 || !Array.isArray(data.files)) fail('invalid MDK2 inventory');
+    for (const item of data.files) {
+      const relative = safeRelative(typeof item === 'string' ? item : item.url);
+      const destination = MDK2.base + '/' + relative;
+      files.push({ destination, sha256: null,
+        localState: localFile(root, destination, item.size) ? 'present-unverified' : 'absent-or-invalid' });
+    }
+  }
+  result.recovery = { kind: 'manual-original-installation', automaticExtraction: false,
+    historicalAcquisition: 'original-IS6-package-and-installed-anchors-recorded',
+    availability: source.localState === 'absent' ? 'missing-after-loss' : source.localState === 'verified' ? 'verified-local-original-package' : 'invalid-local-original',
+    records: ['docs/re-notes/mdk2-demo.md', 'test/candidate-corpus/manifest.json', 'lib/apps.js'],
+    package: { ...source, format: 'original-installshield-6-self-extractor', pinProvenance: 'recorded-source-size-and-sha1-only' },
+    installed: { executable, inventory, config, files, completePayloadPins: false, gameplayReady: false,
+      historicalInstalledTreeFileCount: 28, pinProvenance: 'historical-executable-inventory-and-launcher-config-anchors-only' },
+    steps: [
+      'Preserve every partial or concurrent laptop sync. Prefer syncing the unchanged complete installed/mdk2demo tree AND .wine-assembly-browser.json; verify installed anchors separately from source media. Inventory hash and file presence are not a complete payload pinset.',
+      'If only source media survives, retain the original MDK2Demo.exe at package.destination. Verify its recorded 86442069 bytes and SHA-1 BEFORE any manual extraction. Source SHA-256 is unknown. This tool performs no download, extraction, installer execution or configuration writes for MDK2.',
+      'The documented manual chain is original IS6 self-extractor -> setup/data1.cab and data2.cab -> unshield groups Minimum + english -> installed/mdk2demo. Reject unsafe archive paths and links before extraction. tools/is5-extract.js refuses this IS6 cabinet version; a ZIP parser cannot recover this installation.',
+      'MDK2.exe is the hardware launcher; the registered game is mdk2Main.exe. Preserve save/config.lua from the documented launcher capture, the english local.zip and all companion archives/music. The candidate preparation writes the 88-byte config and generates the browser inventory; these are prepared state, not untouched source media. Recheck --plan after sync. Current startup UNKNOWN and gameplay/performance remain unqualified.',
+    ] };
+  const anchors = [executable, inventory, config];
+  result.local.missingManifest = inventory.localState === 'absent';
+  result.local.missing = anchors.filter(e => e.localState === 'absent').map(e => e.destination);
+  result.local.invalid = anchors.filter(e => e.localState === 'invalid').map(e => e.destination);
+  result.status = stat(noLinks(root, MDK2.base)) ? 'local-partial-sync' : 'unsupported';
+  result.reason = 'Original acquisition is recorded; IS6/manual preparation required. Source, installed anchors and prepared inventory/config are distinct; complete installed payload hashes are unknown.';
+  return result;
+}
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
   const app = apps[appId];
   if (!app) fail(`unknown registered appId: ${appId}`);
+  if (appId === 'mdk2_demo') return mdk2Plan(inputs);
   const exe = physical(safeRelative(app.exe));
   const required = [{ url: exe }];
   for (const item of app.files || []) required.push(typeof item === 'string' ? { url: item } : item);
@@ -850,7 +923,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
-    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. Other recorded packages report precise unsupported/missing provenance.');
+    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. mdk2_demo: read-only manual IS6 recovery; original size/SHA-1 and historical executable/inventory/config anchors remain separate; no complete installed payload pinset, download, extraction or config writes. Other recorded packages report precise unsupported/missing provenance.');
     return;
   }
   if (!argv[0] || argv[0].startsWith('-') || argv.length > 2 || (argv[1] && !['--plan', '--status'].includes(argv[1]))) fail('usage: node tools/fetch-fixture.js <appId> [--plan|--status]');

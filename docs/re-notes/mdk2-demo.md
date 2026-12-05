@@ -46,6 +46,41 @@ needs a real `unshield` (IS6 cabs; `tools/is5-extract.js` refuses them).
 
 ## Source
 
+### Read-only original recovery plan (2026-12-05)
+
+`node tools/fetch-fixture.js mdk2_demo --plan` now reports the authentic direct
+source URL `https://archive.org/download/Mdk2Demo/MDK2Demo.exe`, recorded size
+and SHA-1 below, separately from the historical installed EXE, browser inventory
+and 88-byte launcher configuration anchors recorded later in this note. Source
+SHA-256 and the complete installed payload hash set remain **UNKNOWN**. No
+source SHA-256 is invented from the installed executable or a current file.
+
+This is manual recovery metadata only: neither default fetch nor `--plan`
+downloads, extracts, runs an installer, writes config or replaces partial sync.
+Preserve the complete retained `installed/mdk2demo` tree and root
+`.wine-assembly-browser.json`. Source media belongs at
+`test/binaries/candidates/mdk2-demo/sources/MDK2Demo.exe`; verify its recorded
+size/SHA-1 **before** any manual extraction, reject unsafe paths/links, then
+follow the IS6/Minimum/english chain below. The package is not a direct ZIP of
+the registered game. The candidate's config write and generated inventory are
+prepared state; its `MDK2.exe` launcher and registered `mdk2Main.exe` are distinct.
+
+The planner checks historical installed anchors individually and only parses
+the browser inventory when its historical SHA-256 matches. Its entries still
+have no authenticated complete payload hash set: even matching inventory and
+present companions cannot produce `local-complete` or gameplay readiness.
+Missing source is labelled missing-after-loss, rather than never acquired.
+Changed source/chain/registration metadata fails closed. Existing partial or
+concurrent laptop sync is read only and remains untouched.
+
+Validation uses authored text fixtures only; evidence:
+`scratch/runs/fixture-fetch-followup-20261205T1546/`. This advances fixture task
+T-12552c6e and Tier A preparation, with **no** new startup/gameplay acceptance.
+Perf-suite T-797f7d86 remains linked preparation work only: no new perf entry,
+CPU timing or promotion; final CPU measurements require a quiet benchmark box.
+All earlier OPEN exact inputs, UNKNOWN histories and rejected scopes remain in
+force. No game/media download, installer, emulator slot or box was used.
+
 archive.org `Mdk2Demo`: `MDK2Demo.exe`, 86,442,069 bytes, SHA-1
 `981cd1f0774c6dae690cdf97bf08d975a43f8e81`. No licence or redistribution
 grant (readmeEN.txt names BioWare Corp. and Interplay registration only), so

@@ -63,6 +63,105 @@ function target(inputs, suffix = '') { return path.join(inputs.root, 'test/binar
 async function check(name, run) { await run(); passed++; console.log(`PASS ${name}`); }
 const never = async () => { throw new Error('unexpected network request'); };
 async function main() {
+  function mdk2() { return { ...setup(), manifest: structuredClone(real.manifest),
+    apps: { ...real.apps, mdk2_demo: structuredClone(real.apps.mdk2_demo) }, mdk2Notes: real.mdk2Notes }; }
+  await check('MDK2 reports authentic IS6 source and separate installed/prepared anchors without transport', async () => {
+    const inputs = mdk2(), p = await fetchFixture('mdk2_demo', inputs, { transport: never });
+    assert.equal(p.status, 'unsupported'); assert.equal(p.recipe, null);
+    assert.equal(p.local.complete, false); assert.equal(p.recovery.automaticExtraction, false);
+    assert.equal(p.recovery.availability, 'missing-after-loss');
+    assert.equal(p.recovery.package.url, 'https://archive.org/download/Mdk2Demo/MDK2Demo.exe');
+    assert.equal(p.recovery.package.size, 86442069);
+    assert.equal(p.recovery.package.sha1, '981cd1f0774c6dae690cdf97bf08d975a43f8e81');
+    assert.equal(p.recovery.package.sha256, null);
+    assert.match(p.recovery.package.destination, /\/sources\/MDK2Demo.exe$/);
+    const installed = p.recovery.installed;
+    assert.equal(installed.executable.destination, real.apps.mdk2_demo.exe);
+    assert.equal(installed.executable.size, 761856);
+    assert.equal(installed.executable.sha256, 'b3e0226e411abff17ddabb723e493e95579490cb49bfe3787b1eade1144e27c1');
+    assert.equal(installed.inventory.destination, real.apps.mdk2_demo.localFileManifest);
+    assert.equal(installed.config.size, 88); assert.equal(installed.historicalInstalledTreeFileCount, 28);
+    assert.equal(installed.completePayloadPins, false); assert.equal(installed.gameplayReady, false);
+    assert.deepEqual(installed.files, []); assert.equal(p.local.missing.length, 3);
+    assert.match(p.recovery.steps.join(' '), /BEFORE any manual extraction/);
+    assert.match(p.recovery.steps.join(' '), /unshield groups Minimum \+ english/);
+    assert.match(p.recovery.steps.join(' '), /unsafe archive paths/);
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), []);
+  });
+  await check('MDK2 preserves partial sync and never parses an unpinned inventory', async () => {
+    const inputs = mdk2(), p = plan('mdk2_demo', inputs);
+    const entries = [p.recovery.package, p.recovery.installed.executable,
+      p.recovery.installed.inventory, p.recovery.installed.config];
+    for (const e of entries) {
+      const file = path.join(inputs.root, e.destination);
+      fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, '{partial sync, not valid JSON');
+    }
+    const before = entries.map(e => fs.readFileSync(path.join(inputs.root, e.destination)));
+    const after = await fetchFixture('mdk2_demo', inputs, { transport: never });
+    assert.equal(after.status, 'local-partial-sync'); assert.equal(after.local.complete, false);
+    assert.equal(after.recovery.package.localState, 'invalid');
+    assert.equal(after.recovery.installed.inventory.localState, 'invalid');
+    assert.deepEqual(after.recovery.installed.files, []); assert.equal(after.local.invalid.length, 3);
+    entries.forEach((e, i) => assert.deepEqual(fs.readFileSync(path.join(inputs.root, e.destination)), before[i]));
+    // A later sync addition remains untouched on the next read-only fetch.
+    const addition = path.join(inputs.root, 'test/binaries/candidates/mdk2-demo/installed/mdk2demo/data/local.zip');
+    fs.mkdirSync(path.dirname(addition), { recursive: true }); fs.writeFileSync(addition, 'authored sync sentinel');
+    await fetchFixture('mdk2_demo', inputs, { transport: never });
+    assert.equal(fs.readFileSync(addition, 'utf8'), 'authored sync sentinel');
+    assert.equal(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')).some(n => n.startsWith('.mdk2')), false);
+  });
+  await check('MDK2 complete-looking prepared files do not establish original recovery', async () => {
+    const inputs = mdk2(), p = plan('mdk2_demo', inputs), installed = p.recovery.installed;
+    for (const e of [installed.executable, installed.config, installed.inventory]) {
+      const file = path.join(inputs.root, e.destination); fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, e === installed.inventory ? JSON.stringify({ schemaVersion: 1, files: [] }) : Buffer.alloc(e.size, 65));
+    }
+    const after = await fetchFixture('mdk2_demo', inputs, { transport: never });
+    assert.equal(after.local.complete, false); assert.equal(after.recovery.availability, 'missing-after-loss');
+    assert.equal(after.recovery.installed.executable.localState, 'invalid');
+    assert.equal(after.recovery.installed.config.localState, 'invalid');
+    assert.equal(after.recovery.installed.inventory.localState, 'invalid');
+  });
+  await check('MDK2 documented prepared config verifies independently without qualifying source or installed media', async () => {
+    const inputs = mdk2(), p = plan('mdk2_demo', inputs);
+    const config = Buffer.from('chSetVideoMode(640, 480, 16, 16, 60, 1, 1, 0.8, 0, 1, 0, 0)\r\nchSndForceSoftwareMode(1)\r\n');
+    assert.equal(config.length, 88);
+    const filename = path.join(inputs.root, p.recovery.installed.config.destination);
+    fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, config);
+    const after = await fetchFixture('mdk2_demo', inputs, { transport: never });
+    assert.equal(after.recovery.installed.config.localState, 'verified');
+    assert.equal(after.recovery.package.localState, 'absent');
+    assert.equal(after.recovery.installed.executable.localState, 'absent');
+    assert.equal(after.local.complete, false); assert.equal(after.recovery.installed.gameplayReady, false);
+    assert.deepEqual(fs.readFileSync(filename), config);
+  });
+  await check('MDK2 fails closed on source, extraction chain, mapping and history drift', async () => {
+    for (const change of [
+      i => { i.manifest.candidates.find(c => c.id === 'mdk2-demo').packages[0].sha1 = '0'.repeat(40); },
+      i => { i.manifest.candidates.find(c => c.id === 'mdk2-demo').sourcePage += '/other'; },
+      i => { i.manifest.candidates.find(c => c.id === 'mdk2-demo').postExtract[2].group = 'other'; },
+      i => { i.apps.mdk2_demo.exe = 'test/binaries/candidates/mdk2-demo/installed/mdk2demo/MDK2.exe'; },
+      i => { i.apps.mdk2_demo.files.push({ url: 'test/binaries/foreign.dll' }); },
+      i => { i.apps.mdk2_demo.workingDirectory = 'c:\\'; },
+      i => { i.apps.mdk2_demo.dlls = ['test/binaries/foreign.dll']; },
+      i => { i.mdk2Notes = i.mdk2Notes.replaceAll('b3e0226e411abff17ddabb723e493e95579490cb49bfe3787b1eade1144e27c1', 'unknown'); },
+      i => { i.manifest.assetRoot = '../outside'; },
+    ]) {
+      const inputs = mdk2(); change(inputs);
+      const p = await fetchFixture('mdk2_demo', inputs, { transport: never });
+      assert.equal(p.status, 'missing-provenance'); assert.equal(p.local.complete, false); assert.equal(p.recovery, undefined);
+    }
+  });
+  await check('MDK2 rejects symlinked source and installed inventory without touching targets', async () => {
+    for (const select of [p => p.recovery.package, p => p.recovery.installed.inventory]) {
+      const inputs = mdk2(), e = select(plan('mdk2_demo', inputs));
+      const outside = path.join(inputs.root, 'sentinel'); fs.writeFileSync(outside, 'authored sentinel');
+      const file = path.join(inputs.root, e.destination); fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.symlinkSync(outside, file);
+      await assert.rejects(fetchFixture('mdk2_demo', inputs, { transport: never }), /symlink/);
+      assert.equal(fs.readFileSync(outside, 'utf8'), 'authored sentinel');
+    }
+  });
   function worms2() { return { ...setup(), manifest: structuredClone(real.manifest),
     apps: { ...real.apps, worms2_demo: structuredClone(real.apps.worms2_demo) }, worms2Notes: real.worms2Notes }; }
   await check('Worms 2 records separate original ZIP, setup and installed identities without transport', async () => {
