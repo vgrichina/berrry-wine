@@ -1,5 +1,58 @@
 # Space Cadet Pinball mobile presentation
 
+## Exact DLL recovery; boot selection still refuses restore (2026-12-05)
+
+Evidence: `scratch/runs/pinball-exact-dll-restore-play-20261205T190527/`.
+Both genuine saved DLL versions are already retained locally at
+`test/binaries/dlls/comctl32.dll` (577,808 bytes, SHA-256
+`28a41e6a35c4509924a32a99841a815cf49e1d3ee6912ec26a823e45472edfa4`)
+and `test/binaries/dlls/msvcrt.dll` (278,581 bytes, SHA-256
+`887eb5ce93edb7192ca3e9220f07f9ca0f94db02af5862ebcbdfcb852db99fd1`).
+Fresh hashes, sizes, realpaths and inodes authenticate both `test/binaries/`
+and `binaries/` spellings. No download, substitution or media mutation occurred.
+
+All 120 saved clean identities have matching available bytes when these DLLs
+join the original media, system/font/TLB data and generated modules. The
+offline fixture also verifies the original DLL mount helper produces all four
+required root/system aliases. **This is an inventory/helper check, not proof
+that the actual CLI selects those mounts.** The allocation fence did not catch
+that distinction. The authenticated lazy snapshot/inspection/recorder modules
+load, and a tiny imported-memory recorder fixture executes its pinned scanner
+Worker and closes with exit 0. Renderer contracts, 39 queue fixtures and the
+original timing-loader fixtures pass. Earlier fixture failures and a duplicate
+receipt launcher refusal remain disclosed; the initial fixture output logs
+were inadvertently overwritten, so its retained receipt is not a complete log.
+
+The sole game session acquired slot 3, answered two persistent-process nonces
+and installed actual CLI stdin. It exited 1 during normal restore with the
+same clean `c:\windows\system\comctl32.dll` mismatch. Its authenticated read
+audit contains **no reads of either recovered DLL**. The generated system
+COMCTL32 is still 1,024 bytes (SHA-256
+`291d4789d4b7ecfe223f24a5052953479e22143226804e542faca15079ab05cc`).
+The remaining blocker is actual boot selection/mounting of the saved clean
+DLL baseline, not unavailable DLL media. The subsequent offline original-graph
+fixture reproduces the cause: `findHostFileCi` first probes absent app-local
+DLL paths, where the guarded filesystem throws `UNPREPARED_EXISTS`. The
+original graph resolver catches these errors and silently selects no DLLs.
+`negative-lookup-diagnosis.json` enumerates 13 exact absent candidates; allowing
+those negative observations makes the unchanged resolver read both exact DLLs
+and the unchanged mount helper match all four saved aliases. This is a tested
+offline preparation correction, not a second runtime restore. A future
+separately authorized run must declare and revalidate those exact negative
+lookups and prove the actual complete pre-restore VFS mapping, rather than a
+set of available hashes. Do not retry this closed process or bypass restore
+validation.
+
+No table was inspected, no guest input succeeded, and no new checkpoint or
+game WARP was produced. CPU is null; V8/SpiderMonkey gameplay equivalence was
+not run. Original 270 source pins, module, save, 67 media files / 134 aliases
+and recipe remain unchanged; the scanner is one additional authenticated Git
+candidate, not a historical observation. Timing-helper historical SHA remains
+null. No maintained code changed. Native close, both output EOFs, Worker exits,
+PID absence, socket cleanup and slot release are retained. Historical unknown,
+helper-null and rejected scopes are untouched. No workers or boxes were
+created; box ID/state/expiry/stop receipt are null.
+
 ## Complete startup data and original snapshot admission (2026-12-05)
 
 Evidence: `scratch/runs/pinball-complete-system-startup-play-20261205T185400/`.
