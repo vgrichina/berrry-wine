@@ -360,8 +360,8 @@ async function launchWithSlots({command, runDirectory, guard, weight = 2, waitMs
   if (!Array.isArray(command) || !command.length || command.some(a => typeof a !== 'string') ||
       ![1, 2].includes(weight) || !Array.isArray(lockFiles) || lockFiles.length !== 3 || new Set(lockFiles).size !== 3 ||
       lockFiles.some(f => typeof f !== 'string' || !path.isAbsolute(f)) ||
-      !Number.isInteger(waitMs) || waitMs < 1 || waitMs > 30000 ||
-      !Number.isInteger(totalMs) || totalMs <= waitMs || totalMs > 600000) throw Error('FINITE_LAUNCH_ARGUMENTS_REQUIRED');
+      !Number.isInteger(waitMs) || waitMs < 1 || waitMs > 180000 ||
+      !Number.isInteger(totalMs) || totalMs <= waitMs || totalMs > 780000) throw Error('FINITE_LAUNCH_ARGUMENTS_REQUIRED');
   guard(131072);
   const progress = stages(); let observer, receipt, failure, stageEOF = false;
   const sources = new Map(['tools/native-supervise.cjs', 'tools/native-proc.cjs', 'lib/cli-child-observation.js']

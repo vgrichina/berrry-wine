@@ -163,7 +163,7 @@ test('finite slot wait admits after contention clears, and weight one uses the r
 test('slot launch requires a guard, finite limits and distinct lock paths before spawning', async () => {
   const {launchWithSlots} = require('./quake2-native-entry.cjs');
   await assert.rejects(launchWithSlots(), /BYTE_GUARD/);
-  for (const change of [{waitMs: Infinity}, {totalMs: 0}, {weight: 3}, {lockFiles: ['/x', '/x', '/x']}])
+  for (const change of [{waitMs: 180001}, {totalMs: 780001}, {waitMs: Infinity}, {totalMs: 0}, {weight: 3}, {lockFiles: ['/x', '/x', '/x']}])
     await assert.rejects(launchWithSlots({command: ['true'], guard() {}, ...change}), /FINITE_LAUNCH_ARGUMENTS/);
 });
 
@@ -381,4 +381,11 @@ test('fresh finite native handoffs report success and refuse each changed startu
       assert.match(result.stderr, change === 'module' ? /ORIGINAL_MODULE_HANDOFF_MISMATCH/ : /ORIGINAL_ENTRY_CONTEXT_MISMATCH/);
     }
   }
+});
+
+test('finite 180s admission and 780s overall bounds accept an immediate private command', async t => {
+ const {launchWithSlots}=require('./quake2-native-entry.cjs'),f=processFixtures(t);
+ const result=await launchWithSlots({...f,lockFiles:f.locks,runDirectory:f.root+'/extended',command:[process.execPath,'-e',''],waitMs:180000,totalMs:780000});
+ closedProcess(t,result);
+ assert.equal(result.progress.events.filter(e=>e.stage==='slot-acquired').length,1);
 });

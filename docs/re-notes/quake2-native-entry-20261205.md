@@ -375,3 +375,12 @@ original modules/saves, qualified/OPEN/UNKNOWN evidence and peer WIP remain
 untouched. No source/media copies, snapshots, WARP, workers or boxes are made;
 box id/state/expiry/stop receipt are null. Final publication and compact
 recovery details are recorded in this run's `result.json`.
+
+## Finite admission bounds (original onward 180544)
+
+The maintained launcher now accepts admission waits through 180 seconds and
+overall supervision through 780 seconds. Larger/nonfinite values still refuse
+before spawn. An immediate private-lock child tests these exact accepted bounds;
+contention, partial-lock release and no admitted retry retain their focused
+coverage. This extends argument validation only. The fresh game adapter has its
+own 600-second guest wall deadline; CPU remains unmeasured.
