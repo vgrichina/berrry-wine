@@ -1,5 +1,27 @@
 # Fallout Win95 Interactive Demo
 
+## On-demand fixture recovery (2026-12-05)
+
+`node tools/fetch-fixture.js fallout_demo --plan` reports the recorded direct
+ZIP recipe; omit `--plan` to recover an absent fixture. The authoritative
+candidate manifest records package SHA-1
+`214c6b8931f75aa2a9a11f521a26b0cb8e565ad9`. Recovery verifies that identity
+before ZIP parsing, validates the registered `falldemo/Falldemo.exe` and
+`falldemo/Falldemo.dat` (including the recorded DAT size), and preserves the
+unchanged `falldemo/` tree. The registry names these payloads directly, so no
+browser inventory is synthesized. Existing partial or concurrent laptop sync
+directories are preserved without merging or overwriting.
+
+The computed archive SHA-256 is only a receipt; it is not historical source
+provenance. The separate installed EXE/DAT SHA-1 observations in `sources.md`
+are not package pins or independently reverified by this recovery path.
+Existing local-complete status retains presence/recorded-size semantics.
+Compile-free authored ZIP and localhost transport tests cover recovery,
+corrupt identity/CRC, missing/empty/wrong-size payloads, case conflicts and
+concurrent sync. Evidence: `scratch/runs/fixture-fetch-20261205T1525/`.
+No authentic media download, game or installer execution, gameplay acceptance,
+or public redistribution was performed for this change.
+
 ## Original Package
 
 The `fallout-demo` candidate pins `falldemo.zip` from the Archive.org

@@ -597,6 +597,100 @@ async function main() {
     assert.equal((await fetchFixture('elasto_mania', inputs, { transport: async () => bytes })).status, 'fetched');
     assert.equal((await fetchFixture('elasto_mania', inputs, { transport: never })).status, 'local-complete');
   });
+  const falloutPayload = [
+    { name: 'falldemo/Falldemo.exe', data: 'authored text executable placeholder; never executed' },
+    { name: 'falldemo/Falldemo.dat', data: 'authored companion placeholder' },
+    { name: 'falldemo/ereg/readme.txt', data: 'preserve nested distribution files' },
+  ];
+  const falloutArchive = zip(falloutPayload, true);
+  function fallout(bytes = falloutArchive) {
+    const inputs = setup(); inputs.manifest = structuredClone(real.manifest);
+    inputs.apps = { ...real.apps, fallout_demo: { ...real.apps.fallout_demo,
+      files: [{ ...real.apps.fallout_demo.files[0], size: Buffer.byteLength(falloutPayload[1].data) }] } };
+    const pkg = inputs.manifest.candidates.find(c => c.id === 'fallout-demo').packages[0];
+    // Test-local identities only; production metadata is never rewritten.
+    pkg.sha1 = digest(bytes, 'sha1'); pkg.size = bytes.length;
+    return inputs;
+  }
+  function falloutTarget(inputs, relative = '') {
+    return path.join(inputs.root, 'test/binaries/candidates/fallout-demo', relative);
+  }
+  await check('Tier B Fallout uses the recorded original ZIP, not the installed executable SHA-1', async () => {
+    const inputs = fallout(); inputs.manifest = real.manifest; inputs.apps = real.apps;
+    const p = await fetchFixture('fallout_demo', inputs, { planOnly: true, transport: never });
+    assert.equal(p.status, 'files-not-local-known-recipe');
+    assert.equal(p.recipe.url, 'https://archive.org/download/FalloutDemo/falldemo.zip');
+    assert.deepEqual(p.recipe.hashes, { sha1: '214c6b8931f75aa2a9a11f521a26b0cb8e565ad9' });
+    assert.notEqual(p.recipe.hashes.sha1, 'e8340e0cf5604f7f2e916b8126446894f993307a');
+    assert.equal(p.provenance.recordedSHA256, null);
+    assert.equal(p.recipe.generateManifest, false);
+    assert.equal(p.recipe.requiredFiles[1].size, 22073505);
+    assert.deepEqual(p.recipe.requiredFiles.map(f => f.path), falloutPayload.slice(0, 2).map(f => f.name));
+    assert.deepEqual(fs.readdirSync(path.dirname(falloutTarget(inputs))), []);
+  });
+  await check('Fallout complete authored ZIP recovers unchanged files via local HTTP without a browser manifest', async () => {
+    const inputs = fallout(); let requests = 0;
+    const server = http.createServer((req, res) => { requests++; res.end(falloutArchive); });
+    await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+    try {
+      const result = await fetchFixture('fallout_demo', inputs, { transport: url => {
+        assert.equal(url, 'https://archive.org/download/FalloutDemo/falldemo.zip');
+        return download(`http://127.0.0.1:${server.address().port}/fixture.zip`);
+      } });
+      assert.equal(result.status, 'fetched'); assert.equal(result.local.complete, true);
+      assert.equal(requests, 1); assert.equal(result.publishedFiles, 3);
+      assert.deepEqual(result.archive.verifiedRecordedHashes, { sha1: digest(falloutArchive, 'sha1') });
+      assert.equal(result.archive.sha256, digest(falloutArchive, 'sha256'));
+      assert.equal(result.provenance.recordedSHA256, undefined);
+      for (const entry of falloutPayload) assert.equal(fs.readFileSync(falloutTarget(inputs, entry.name), 'utf8'), entry.data);
+      assert.deepEqual(fs.readdirSync(falloutTarget(inputs)), ['falldemo']);
+      assert.equal((await fetchFixture('fallout_demo', inputs, { transport: never })).status, 'local-complete');
+    } finally { await new Promise(resolve => server.close(resolve)); }
+  });
+  await check('Fallout archive identity rejects corrupt transport before ZIP parsing or publication', async () => {
+    for (const bytes of [Buffer.from('not a ZIP'), Buffer.from(falloutArchive)]) {
+      const inputs = fallout(); bytes[0] ^= 1;
+      await assert.rejects(fetchFixture('fallout_demo', inputs, { transport: async () => bytes }), /recorded archive size mismatch|recorded archive sha1 mismatch/);
+      assert.deepEqual(fs.readdirSync(path.dirname(falloutTarget(inputs))), []);
+    }
+  });
+  await check('Fallout pinned incomplete, empty, wrong-case, corrupt and conflicting ZIP payloads publish nothing', async () => {
+    const badCRC = zip(falloutPayload); badCRC[30 + Buffer.byteLength(falloutPayload[0].name)] ^= 1;
+    const cases = [
+      [zip(falloutPayload.slice(0, 1)), /missing\/invalid registered payload/],
+      [zip(falloutPayload.map((f, i) => i === 1 ? { ...f, data: '' } : f)), /missing\/invalid registered payload/],
+      [zip(falloutPayload.map((f, i) => i === 1 ? { ...f, data: 'wrong recorded size' } : f)), /missing\/invalid registered payload/],
+      [zip(falloutPayload.map((f, i) => i === 1 ? { ...f, name: 'falldemo/falldemo.dat' } : f)), /missing\/invalid registered payload/],
+      [zip([...falloutPayload, { name: 'falldemo/FALLDEMO.DAT', data: 'conflict' }]), /duplicate ZIP path/],
+      [zip([...falloutPayload, { name: 'outside.txt', data: 'outside layout' }]), /outside recorded fileRoot/],
+      [badCRC, /ZIP size\/CRC mismatch/],
+    ];
+    for (const [bytes, error] of cases) {
+      const inputs = fallout(bytes);
+      await assert.rejects(fetchFixture('fallout_demo', inputs, { transport: async () => bytes }), error);
+      assert.deepEqual(fs.readdirSync(path.dirname(falloutTarget(inputs))), []);
+    }
+  });
+  await check('Fallout preserves installed partial sync before or during fetch and refuses publication conflicts', async () => {
+    const inputs = fallout(), name = falloutTarget(inputs, falloutPayload[0].name);
+    fs.mkdirSync(path.dirname(name), { recursive: true }); fs.writeFileSync(name, 'laptop-owned partial');
+    const before = identity(name);
+    assert.equal((await fetchFixture('fallout_demo', inputs, { transport: never })).status, 'local-partial-sync');
+    assert.deepEqual(identity(name), before);
+    const racing = fallout(), marker = falloutTarget(racing, 'laptop.txt');
+    const result = await fetchFixture('fallout_demo', racing, { transport: async () => {
+      fs.mkdirSync(falloutTarget(racing)); fs.writeFileSync(marker, 'laptop-owned'); return falloutArchive;
+    } });
+    assert.equal(result.status, 'local-partial-sync');
+    assert.deepEqual(fs.readdirSync(falloutTarget(racing)), ['laptop.txt']);
+    const conflict = fallout(), link = fs.linkSync;
+    fs.linkSync = (source, destination) => { fs.writeFileSync(destination, 'concurrent laptop file'); return link(source, destination); };
+    try {
+      await assert.rejects(fetchFixture('fallout_demo', conflict, { transport: async () => falloutArchive }), { code: 'EEXIST' });
+      assert.equal(fs.readFileSync(falloutTarget(conflict, falloutPayload[0].name), 'utf8'), 'concurrent laptop file');
+      assert.deepEqual(fs.readdirSync(path.dirname(falloutTarget(conflict))), ['fallout-demo']);
+    } finally { fs.linkSync = link; }
+  });
   await check('SHA-1-only historical provenance accepted honestly; SHA-256 computed only', async () => {
     const inputs = setup();
     delete inputs.manifest.candidates.find(c => c.id === 'cave-story').packages[0].sha256;

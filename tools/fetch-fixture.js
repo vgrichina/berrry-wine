@@ -16,6 +16,9 @@ const LIMIT = 256 * 1024 * 1024;
 const RECIPES = Object.freeze({
   cave_story: { candidate: 'cave-story', fileRoot: 'doukutsu' },
   elasto_mania: { candidate: 'elasto-mania', fileRoot: 'Elma' },
+  // The original README installs by unzipping. This registration names its
+  // payloads directly rather than consuming a generated browser inventory.
+  fallout_demo: { candidate: 'fallout-demo', fileRoot: 'falldemo', inlineFiles: true },
 });
 // Manual recovery record, deliberately NOT a fetch/extraction recipe. Package
 // SHA-1 is from Archive's original-file metadata, not a computed SHA-256 pin.
@@ -581,8 +584,15 @@ function plan(appId, inputs) {
     result.reason = 'Recorded package exists, but no supported direct ZIP-to-registered-path recipe; installer/SFX and postExtract are never executed.'; return result;
   }
   const destination = `${safeRelative(manifest.assetRoot)}/${safeRelative(candidate.fixture || candidate.id)}`;
-  if (!exe.startsWith(destination + '/') || app.localFileManifest !== destination + '/.wine-assembly-browser.json') fail('recipe does not match registered paths');
-  result.recipe = { candidate: candidate.id, destination, fileRoot: spec.fileRoot, exe: exe.slice(destination.length + 1), url: packages[0].url, hashes: pins[0], size: packages[0].size || null, format: 'zip' };
+  if (!exe.startsWith(destination + '/') || (spec.inlineFiles ? app.localFileManifest != null :
+      app.localFileManifest !== destination + '/.wine-assembly-browser.json')) fail('recipe does not match registered paths');
+  const requiredFiles = (spec.inlineFiles ? [...required, ...(app.dlls || []).map(url => ({ url }))] : [])
+    .filter(item => !item.optional).map(item => {
+      const relative = physical(safeRelative(item.url));
+      if (!relative.startsWith(destination + '/' + spec.fileRoot + '/')) fail('recipe dependency outside recorded fileRoot');
+      return { path: relative.slice(destination.length + 1), size: item.size };
+    });
+  result.recipe = { candidate: candidate.id, destination, fileRoot: spec.fileRoot, exe: exe.slice(destination.length + 1), url: packages[0].url, hashes: pins[0], size: packages[0].size || null, format: 'zip', requiredFiles, generateManifest: !spec.inlineFiles };
   result.provenance.recordedSHA256 = pins[0].sha256 || null;
   result.status = 'files-not-local-known-recipe';
   if (stat(noLinks(root, destination))) {
@@ -721,6 +731,13 @@ async function fetchFixture(appId, inputs, options = {}) {
     const sha256 = digest(archive, 'sha256');
     const entries = unzip(archive);
     if (!entries.has(recipe.exe)) fail(`ZIP missing registered executable: ${recipe.exe}`);
+    // Validate explicit registered payloads before publishing even one file.
+    // Archive pins authenticate the distribution; these are payload presence
+    // and recorded-size checks, not newly invented historical payload hashes.
+    for (const item of recipe.requiredFiles) {
+      const data = entries.get(item.path);
+      if (!data || (item.size === undefined ? !data.length : data.length !== item.size)) fail(`ZIP missing/invalid registered payload: ${item.path}`);
+    }
     const files = [];
     for (const [relative, data] of entries) {
       if (relative.startsWith('.') || !relative.startsWith(recipe.fileRoot + '/')) fail(`ZIP outside recorded fileRoot: ${relative}`);
@@ -729,13 +746,14 @@ async function fetchFixture(appId, inputs, options = {}) {
       fs.writeFileSync(filename, data, { flag: 'wx', mode: 0o600 });
       if (relative !== recipe.exe) files.push({ url: relative, vfsPath: 'c:\\' + relative.slice(recipe.fileRoot.length + 1).replaceAll('/', '\\'), size: data.length });
     }
-    fs.writeFileSync(path.join(stage, '.wine-assembly-browser.json'), JSON.stringify({ schemaVersion: 1, files }, null, 2) + '\n', { flag: 'wx' });
+    const metadata = recipe.generateManifest ? ['.wine-assembly-browser.json'] : [];
+    if (metadata.length) fs.writeFileSync(path.join(stage, metadata[0]), JSON.stringify({ schemaVersion: 1, files }, null, 2) + '\n', { flag: 'wx' });
     // Recheck after network/validation. Never merge with a laptop sync directory.
     if (stat(noLinks(root, recipe.destination))) return { ...plan(appId, inputs), reason: 'Fixture appeared during download; discarded owned stage, preserved sync.' };
     // mkdir is no-replace. Publish with exclusive hard links; never rename over
     // a foreign file. If a sync starts mid-publication, conflicts fail closed.
     fs.mkdirSync(destination);
-    for (const relative of [...entries.keys(), '.wine-assembly-browser.json']) {
+    for (const relative of [...entries.keys(), ...metadata]) {
       const target = noLinks(root, recipe.destination + '/' + relative);
       fs.mkdirSync(path.dirname(target), { recursive: true });
       noLinks(root, recipe.destination + '/' + relative);
@@ -751,7 +769,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
-    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. Other recorded packages report precise unsupported/missing provenance.');
+    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. Other recorded packages report precise unsupported/missing provenance.');
     return;
   }
   if (!argv[0] || argv[0].startsWith('-') || argv.length > 2 || (argv[1] && !['--plan', '--status'].includes(argv[1]))) fail('usage: node tools/fetch-fixture.js <appId> [--plan|--status]');
