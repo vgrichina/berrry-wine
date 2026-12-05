@@ -124,3 +124,8 @@ it makes no mission-completion, audio, FPS or broad-playability claim.
 2026-12-05 new fleet-order scope: retained recovery identities verified;
 ordinary restore refused before guest startup by the explicit disk reserve:
 [homeworld-fleet-order-20261205.md](homeworld-fleet-order-20261205.md).
+
+2026-12-05 serialized ordinary progress: S5541 normally restored, one Resource
+Collector H harvest order visibly acted, S6482 saved and normally restored
+with an identical 20-batch continuation image; harvest objective incomplete:
+[homeworld-fleet-action-20261205T001430.md](homeworld-fleet-action-20261205T001430.md).
