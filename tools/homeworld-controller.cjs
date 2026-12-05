@@ -22,6 +22,9 @@ async function openHomeworldController({
     maxLineBytes, maxOutputBytes, outputTailBytes]) {
     if (!Number.isSafeInteger(n) || n < 1 || n > 2147483647) throw Error('positive bounded limits required');
   }
+  // Boundary checks allocate nothing. Keep byte counts explicit for admission
+  // guards that reject undefined rather than supplying a default themselves.
+  const checkResources = (bytes = 0) => guard(bytes);
   const prepared = await prepare();
   await admit(prepared);
   let session, queue, closed, timer, killTimer, observed, active = false;
@@ -80,12 +83,12 @@ async function openHomeworldController({
     timer = setTimeout(() => fail(Error('controller runtime deadline; completion UNKNOWN')), lifetimeMs);
     const client = createInputCommandClient(s, { timeoutMs });
     const queueDirectory = path.join(directory, 'queue');
-    guard(); fs.mkdirSync(queueDirectory);
+    checkResources(0); fs.mkdirSync(queueDirectory);
     const file = path.join(queueDirectory, 'commands.jsonl');
     fd = fs.openSync(file, 'wx+');
     const identity = fs.fstatSync(fd);
     let offset = 0, outputBytes = 0;
-    queue = createQueue({ timeoutMs, maxCommands, maxBytes, maxLineBytes, guard,
+    queue = createQueue({ timeoutMs, maxCommands, maxBytes, maxLineBytes, guard: checkResources,
       stop() { rejectWaiters(Error(queue.state().failure)); stop(); },
       send(c) {
         if (Object.hasOwn(c, 'cmd')) return client.input(c);
@@ -95,11 +98,11 @@ async function openHomeworldController({
       publish(id, reply) {
         const target = path.join(queueDirectory, `reply-${id}.json`);
         const temporary = target + '.pending', data = JSON.stringify(reply);
-        guard(Buffer.byteLength(data));
+        checkResources(Buffer.byteLength(data));
         if (fs.existsSync(target)) throw Error('stale reply exists');
         try {
           fs.writeFileSync(temporary, data, { flag: 'wx' });
-          guard(); fs.renameSync(temporary, target);
+          checkResources(0); fs.renameSync(temporary, target);
         } catch (e) { try { fs.unlinkSync(temporary); } catch {} throw e; }
         replies.set(id, reply.value);
         waiters.get(id)?.resolve(reply.value); waiters.delete(id);
@@ -122,7 +125,7 @@ async function openHomeworldController({
         try {
           const bytes = Buffer.from(chunk);
           if (outputBytes + bytes.length > maxOutputBytes) throw Error('bounded output limit');
-          guard(bytes.length); fs.appendFileSync(path.join(queueDirectory, 'ordinary.log'), bytes);
+          checkResources(bytes.length); fs.appendFileSync(path.join(queueDirectory, 'ordinary.log'), bytes);
           outputBytes += bytes.length;
         } catch (e) { fail(e); }
       });
@@ -141,7 +144,7 @@ async function openHomeworldController({
     });
   }
   try {
-    guard(10000); fs.mkdirSync(directory);
+    checkResources(10000); fs.mkdirSync(directory);
     const wire = path.join(directory, 'wire'); fs.mkdirSync(wire);
     const s = create(prepared?.args || args, { ...sessionOptions, ackTimeoutMs: timeoutMs,
       maxLineBytes, outputTailBytes, responseDirectory: wire });

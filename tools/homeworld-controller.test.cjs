@@ -108,6 +108,35 @@ if (process.argv[2] === '--child') {
       await assert.rejects(f.c.command('after', { cmd: 'keydown:65' }));
       cases.push('actual split UTF8 ACKs, production input, distinct channels, attach once, explicit quit/EOF/close');
 
+      const allocations = [];
+      const strict = await open('normal', { guard(bytes) {
+        assert(Number.isSafeInteger(bytes) && bytes >= 0, 'explicit nonnegative admission byte count');
+        allocations.push(bytes);
+      } });
+      await strict.c.command('strict-step', { action: 'step', n: 1 });
+      assert(fs.existsSync(path.join(strict.directory, 'queue', 'reply-strict-step.json')));
+      await strict.c.finish();
+      assert.equal(strict.c.state().controllerExit, 0);
+      assert(allocations.includes(0), 'nonallocating setup, queue and rename boundaries checked');
+      assert(allocations.some(n => n > 0), 'allocation sizes still checked');
+      cases.push('strict sized admission guard accepts setup, queue, output, reply and quit boundaries');
+
+      let refusedSession, refusedTerminal, refusalVerify = 0;
+      const refusal = Error('strict zero-byte admission refused');
+      await assert.rejects(open('normal', {
+        guard(bytes) {
+          assert(Number.isSafeInteger(bytes) && bytes >= 0);
+          if (bytes === 0) throw refusal;
+        },
+        create(args, options) { refusedSession = startControlSession(args, options); track(refusedSession.child); return refusedSession; },
+        verify() { refusalVerify++; },
+        terminal(value) { refusedTerminal = value; },
+      }), error => error === refusal);
+      assert.equal(refusalVerify, 0);
+      assert(refusedTerminal.close); assert(refusedTerminal.stdoutEOF); assert(refusedTerminal.stderrEOF);
+      assert(!refusedSession.output().includes('[ctl]'), 'no dispatch after admission refusal');
+      cases.push('strict zero-byte refusal remains fatal before verification and closes actual child with both EOFs');
+
       for (const mode of ['timeout', 'late', 'eof', 'negative', 'ignore-term']) {
         const f = await open(mode, { timeoutMs: mode === 'eof' ? 1000 : 120 });
         const a = f.c.command('a', { cmd: 'keydown:65' });

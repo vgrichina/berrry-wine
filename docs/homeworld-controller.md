@@ -3,7 +3,9 @@
 `tools/homeworld-controller.cjs` exports `openHomeworldController`. This is
 ordinary guest gameplay input inside Wine Assembly's Windows 98 emulator.
 The caller supplies `prepare`, `admit`, read-only `verify`, a fresh `directory`,
-and a synchronous resource `guard(bytes = 0)` that throws on refusal.
+and a synchronous resource `guard(bytes)` that throws on refusal. The controller
+always passes an explicit nonnegative byte count, including zero at boundaries
+that allocate nothing, so strict admission guards need no default argument.
 Preparation finishes before admission. Session creation is immediately followed
 by synchronous attachment, with input disabled until verification finishes.
 The helper uses the production control-session parser and input-command client.
@@ -78,3 +80,7 @@ test succeeds; its temporary directory is removed during cleanup.
 Also run `node test/test-control-session.js` and
 `node test/test-control-input-command.cjs` to check the underlying session and
 input behavior, followed by `flock /tmp/wine-build.lock bash tools/build.sh`.
+
+The [1644 recovery note](re-notes/homeworld-visible-harvest-20261205T1644.md)
+records the strict byte-count guard failure, retained game identities and the
+ordinary-save route. The failed run established no visible gameplay.
