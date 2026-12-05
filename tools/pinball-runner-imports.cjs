@@ -400,7 +400,7 @@ function openQueue(prepared,{directory,roleData}={}) {
     const mod=new Module(root+'/'+file);mod.filename=root+'/'+file;cache.set(file,mod);
     mod.require=name=>{
       if(closed)throw Error('QUEUE_SESSION_CLOSED');
-      if(name==='node:worker_threads')return {...native,Worker:MapWorker,
+      if(name==='node:worker_threads'||name==='worker_threads')return {...native,Worker:MapWorker,
         workerData:roleData===undefined?native.workerData:roleData};
       if(name==='node:os'&&directory)return {...require(name),tmpdir:()=>directory};
       if(Module.isBuiltin(name))return require(name);
@@ -549,3 +549,33 @@ async function runQueueChild(prepared,options) {
 }
 Object.assign(module.exports,{queuePins,queueFiles,queueDeclaration,queueConstruction,queueTurn,
   prepareQueue,createQueueAdapter,openQueue,queueWorkerProgram,queueChildProgram,runQueueChild,runNativeTransfer});
+
+// Original CLI DLL search order probes these exact candidates before selecting
+// retained system DLLs. Absence is an authenticated input, not a disk fallback.
+function prepareNegativeLookups(root, disk = require('node:fs')) {
+  if (!path.isAbsolute(root) || path.normalize(root) !== root || root === '/')
+    throw Error('NEGATIVE_LOOKUP_ROOT');
+  const dirs = ['binaries/pinball/dlls', 'binaries/pinball',
+    'binaries/Shared_DLLs', 'binaries/shared_dlls'];
+  const files = ['shell32.dll', 'comctl32.dll', 'msvcrt.dll']
+    .flatMap(name => dirs.map(dir => root+'/'+dir+'/'+name));
+  files.push(root+'/test/binaries/dlls/shell32.dll');
+  const allowed = new Set(files), observations = [];
+  function absent(file) {
+    try { disk.lstatSync(file); }
+    catch (e) { if (e.code === 'ENOENT') return; throw e; }
+    throw Error('NEGATIVE_LOOKUP_PRESENT '+file);
+  }
+  for (const file of files) absent(file);
+  return {
+    files: Object.freeze([...files]), observations,
+    // Unknown paths must be handled by the positive pinned map or rejected.
+    has(file) { return allowed.has(file); },
+    exists(file) {
+      if (!allowed.has(file)) throw Error('UNPREPARED_NEGATIVE_LOOKUP '+file);
+      absent(file); observations.push({file, absent:true}); return false;
+    },
+    check() { for (const file of files) absent(file); },
+  };
+}
+module.exports.prepareNegativeLookups = prepareNegativeLookups;
