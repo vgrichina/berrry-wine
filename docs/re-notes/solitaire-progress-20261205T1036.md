@@ -1,0 +1,7 @@
+# Solitaire bounded progression attempt, 2026-12-05 10:36
+
+Goal unmet. The fresh scope stopped during source-recovery preparation: the dynamic full-batch disk guard threw `DISK_FLOOR_BEFORE_WRITE` at the aggregate runtime patch write, before the preflight manifest, supervision, slot allocation, guest launch or input. It was not retried. Free space at the instant of refusal is unknown; a later sample is not substituted. No legal move was personally viewed in this scope.
+
+Qualified0857 S1131 score105 remains the last qualified state. Its SHA-256 is `ed7b16cab2c32ad1b4fda5cfaec98a2211be8f9e975ad43d703e1822b1cfaefd`; the retained module is `1ed327e82428fed8930e503f2ad810db5740185089739ea0c3392cdcfe0ab3e9`. Node20 and both retained files were hashed after closure. Partial recovery patches and the unused controller are evidence, not proof of complete recovery or execution. The controller composes the maintained session with `createInputCommandClient`, awaits the exact input, then step and capture; it never ran. Input would have been confined to the emulated Windows98 guest for compatibility work.
+
+Evidence: `scratch/runs/solitaire-progress-20261205T1036/`. Perf status: `scratch/perf-suite/sol/progress-20261205T1036.json`, preserving the exact existing recipe and its preparation-only status. No CPU measurement, WARP, new checkpoint, restore, guest patch, cheat or box. All box fields are null. No resources were acquired. Qualified, OPEN, SQLite, the closed1022 scope and automatically rejected actions were untouched.
