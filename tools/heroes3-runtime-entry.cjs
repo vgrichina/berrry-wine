@@ -5,6 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const cp = require('node:child_process');
 const {launch} = require('./heroes3-runtime-launch.cjs');
+const {installArtifacts} = require('./heroes3-runtime-artifacts.cjs');
 const {authenticate: authenticatePngjs} = require('./quake2-authenticated-package.cjs');
 const {parsePatch, applyPatch} = require('./ra95-runtime-entry.cjs');
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
@@ -72,7 +73,7 @@ function registeredGame(sources) {
   return JSON.parse(JSON.stringify({app: 'heroes3_demo', exe: app.exe,
     dlls: app.dlls, files: app.files, requiredFiles: app.requiredFiles}));
 }
-function resolveGame(sources, game, args) {
+function resolveGame(sources, game, args, {snapshotOutputs = []} = {}) {
   const manifest = registeredGame(sources);
   if (sha(JSON.stringify(manifest)) !== game.manifestSha256) throw Error('GAME_MANIFEST_IDENTITY');
   const values = name => args.filter(a => a === '--' + name || a.startsWith('--' + name + '='));
@@ -84,8 +85,13 @@ function resolveGame(sources, game, args) {
   };
   if (one('app') !== 'heroes3_demo' || values('exe').length ||
       one('wasm') !== path.resolve(identities.module.path) || !args.includes('--no-build') ||
-      args.some(a => /^--(?:threads(?:-serial)?|zip|child-memory|snapshot-save(?:-exit)?)(?:=|$)/.test(a)))
+      args.some(a => /^--(?:threads(?:-serial)?|zip|child-memory|snapshot-save-exit)(?:=|$)/.test(a)))
     throw Error('ORIGINAL_GAME_SELECTION_REQUIRED');
+  for (const arg of values('snapshot-save')) {
+    const m = arg.match(/^--snapshot-save=(\d+):(.+)$/);
+    if (!m || !Number.isSafeInteger(Number(m[1])) || !snapshotOutputs.includes(m[2]))
+      throw Error('ORIGINAL_GAME_SELECTION_REQUIRED DECLARED_SNAPSHOT_OUTPUT_REQUIRED');
+  }
   const urls = [...new Set([manifest.exe, ...manifest.dlls,
     ...manifest.files.map(f => typeof f === 'string' ? f : f.url)])];
   const pins = new Map();
@@ -198,6 +204,7 @@ function authenticatedHost(bundle) {
   const workerRequests = [];
   let fatal = null;
   const fail = message => { fatal ||= Error(message); throw fatal; };
+  const artifacts = bundle.runtime?.artifacts?.length ? eval('(' + bundle.installArtifacts + ')')(fs, bundle.runtime.artifacts, fail) : null;
   const sources = new Map(), cache = new Map(), external = new Map(bundle.externals.map(p => [p.path, p]));
   if (process.version !== bundle.node.version || process.execPath !== bundle.node.path ||
       hash(fs.readFileSync(process.execPath)) !== bundle.node.sha256) throw Error('CHILD_NODE_IDENTITY');
@@ -391,6 +398,7 @@ function authenticatedHost(bundle) {
     const encoding = typeof options === 'string' ? options : options?.encoding;
     return encoding ? b.toString(encoding) : b;
   };
+  artifacts?.attach();
   function resolve(q, file) {
     const base = path.resolve(path.dirname(file), q);
     const target = [base, base + '.js', base + '.cjs', base + '.json', path.join(base, 'index.js')]
@@ -468,7 +476,7 @@ function authenticatedHost(bundle) {
     };
     fs.rmSync = dir => { if (!virtual.delete(dir)) return fail('UNPREPARED_REMOVE'); };
   }
-  let endpoint = null, clientStarted = false, eventEndpoint = null, eventClients = 0;
+  let endpoint = null, clientStarted = false, eventEndpoint = null, eventClients = 0, scanners = 0;
   const eventEntry = path.resolve(path.dirname(bundle.entry), '../lib/named-event-authority.js');
   if (bundle.game && bundle.runtime) {
     const created = new Set();
@@ -496,6 +504,19 @@ function authenticatedHost(bundle) {
     constructor(file, options) {
       if (!bundle.game || !(bundle.dependencyProbe || bundle.runtime) || bundle.workerHost) refuse('Worker');
       const key = typeof file === 'string' ? path.resolve(file) : '';
+      if (bundle.runtime && key === path.resolve(path.dirname(bundle.entry), '../tools/wasm-replay/scan-worker.js') && sources.has(key)) {
+        const d = options?.workerData;
+        if (!d || Object.keys(options).some(k => k !== 'workerData') ||
+            Object.keys(d).sort().join(',') !== 'chunk,ctlBuf,hi,lo,memBuf,shadowBuf' ||
+            ![d.memBuf,d.shadowBuf,d.ctlBuf].every(b => b instanceof SharedArrayBuffer) ||
+            d.memBuf.byteLength !== d.shadowBuf.byteLength || d.chunk !== 65536 ||
+            !Number.isInteger(d.lo) || !Number.isInteger(d.hi) || d.lo < 0 || d.hi <= d.lo ||
+            d.hi * d.chunk > d.memBuf.byteLength || d.ctlBuf.byteLength !== 16 + d.memBuf.byteLength / d.chunk * 4 || ++scanners > 4)
+          fail('SCANNER_WORKER_NOT_PREPARED');
+        workerRequests.push({path:key,sha256:hash(sources.get(key)),role:'replay-scanner',lo:d.lo,hi:d.hi});
+        const program = sources.get(key).toString();
+        super(program, {eval:true,execArgv:[],workerData:d}); return;
+      }
       if (bundle.runtime && key === eventEntry && sources.has(key)) {
         const data = options?.workerData, authority = data?.role === 'authority';
         if (!options || Object.keys(options).some(k => k !== 'workerData') ||
@@ -556,7 +577,7 @@ function authenticatedHost(bundle) {
   if (fatal) throw fatal;
 }
 function finishPreflight({root, sources, write, packageIdentity = null}) {
-  const helpers = ['heroes3-runtime-entry.cjs', 'heroes3-runtime-launch.cjs', 'heroes3-runtime-writer.cjs'];
+  const helpers = ['heroes3-runtime-artifacts.cjs', 'heroes3-runtime-entry.cjs', 'heroes3-runtime-launch.cjs', 'heroes3-runtime-writer.cjs'];
   const rows = [], chunks = [];
   for (const name of helpers) {
     const file = path.join(__dirname, name), b = fs.readFileSync(file);
@@ -633,6 +654,10 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       if (!Array.isArray(args) || args.some(a => typeof a !== 'string')) throw Error('LITERAL_ARGS_REQUIRED');
       if (game && (!(dependencyProbe || runtime) || entry !== path.resolve(__dirname, '../test/run.js')))
         throw Error('GAME_DEPENDENCY_PROBE_REQUIRED');
+      if (runtime?.artifacts && (!Array.isArray(runtime.artifacts) || runtime.artifacts.some(p =>
+          path.dirname(p.path) !== root || !/^[a-z0-9.-]+\.(?:wasnap|warp|json|jsonl)$/.test(path.basename(p.path)) ||
+          !Number.isSafeInteger(p.maxBytes) || p.maxBytes < 1 || p.maxBytes > 268435456) ||
+          new Set(runtime.artifacts.map(p => p.path)).size !== runtime.artifacts.length)) throw Error('ARTIFACT_DECLARATION');
       if (runtime) {
         if (!game || dependencyProbe || runtime.desktopDirectory !== path.join(root, 'd') ||
             !Array.isArray(runtime.outputs) || runtime.outputs.some(p =>
@@ -647,7 +672,9 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
         guard(4096 + runtime.outputs.reduce((n, p) => n + p.maxBytes + 4096, 0));
       }
       if (preGuestProbe && (!runtime || dependencyProbe)) throw Error('PRE_GUEST_PROBE_RUNTIME_REQUIRED');
-      const resolvedGame = game ? resolveGame(sources, game, args) : null;
+      const resolvedGame = game ? resolveGame(sources, game, args, {
+        snapshotOutputs: (runtime?.artifacts || []).filter(p => p.path.endsWith('.wasnap')).map(p => p.path),
+      }) : null;
       const allInputs = [identities.module, identities.save, ...inputs,
         ...(resolvedGame ? [...resolvedGame.media, ...resolvedGame.inputs, ...resolvedGame.dllFiles] : [])];
       const uniqueInputs = new Map();
@@ -677,7 +704,7 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       const preflight = finishPreflight({root, sources, write, packageIdentity});
       if (resolvedGame) write('game-dependencies.json', JSON.stringify(resolvedGame, null, 2) + '\n');
       const bundle = Buffer.from(JSON.stringify({entry, args, node: identities.node, externals, packages, dependencyProbe, preGuestProbe, reportImports,
-        game: resolvedGame, verifyDirectory: verifyDirectory.toString(), runtime, inputs: [...uniqueInputs.values()],
+        installArtifacts: installArtifacts.toString(), game: resolvedGame, verifyDirectory: verifyDirectory.toString(), runtime, inputs: [...uniqueInputs.values()],
         records: [...sources].map(([file, row]) => ({path: file, sha256: row.sha256,
           base64: row.source.toString('base64')}))}));
       const program = `const fs=require('node:fs');const chunks=[];const s=fs.createReadStream(null,{fd:3});s.on('data',b=>chunks.push(b));s.on('error',e=>{throw e});s.on('end',()=>(${authenticatedHost.toString()})(JSON.parse(Buffer.concat(chunks))));`;
