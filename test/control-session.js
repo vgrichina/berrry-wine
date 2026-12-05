@@ -2,6 +2,7 @@
 
 const { spawn } = require('child_process');
 const { performance } = require('perf_hooks');
+const { StringDecoder } = require('string_decoder');
 
 // Shared client for test/run.js --control-stdin. Callers retain ownership of
 // the input schedule and assertions; this module owns the byte-stream framing,
@@ -14,11 +15,21 @@ function startControlSession(args, options = {}) {
     spawnOptions = {},
     ackTimeoutMs,
     responseDirectory,
+    // Independent opt-ins: output() retains a UTF8 diagnostic suffix; framing
+    // refuses any stdout line over maxLineBytes (excluding LF, including CR).
+    // Replies are never parsed from the suffix. Omitted limits stay unbounded.
+    outputTailBytes,
+    maxLineBytes,
   } = options;
   // Opt in before spawn. Omission preserves the unbounded client contract.
   if (ackTimeoutMs !== undefined &&
       (typeof ackTimeoutMs !== 'number' || !Number.isFinite(ackTimeoutMs) || ackTimeoutMs <= 0)) {
     throw new TypeError('ackTimeoutMs must be a positive finite number of milliseconds');
+  }
+  for (const [name, value] of Object.entries({ outputTailBytes, maxLineBytes })) {
+    if (value !== undefined && (!Number.isSafeInteger(value) || value <= 0)) {
+      throw new TypeError(`${name} must be a positive safe integer byte count`);
+    }
   }
   const child = spawn(command, args, {
     cwd,
@@ -28,6 +39,11 @@ function startControlSession(args, options = {}) {
 
   let output = '';
   let lineBuffer = '';
+  let lineBytes = 0;
+  const stdoutDecoder = new StringDecoder('utf8');
+  const stderrDecoder = new StringDecoder('utf8');
+  const bounded = outputTailBytes !== undefined || maxLineBytes !== undefined;
+  let stopRequested = false;
   let nextId = 1;
   const pending = new Map();
   let closed = false;
@@ -63,12 +79,47 @@ function startControlSession(args, options = {}) {
     return terminalError;
   }
 
-  child.stdout.on('data', data => {
-    output += data;
-    lineBuffer += data;
-    const lines = lineBuffer.split(/\r?\n/);
-    lineBuffer = lines.pop() || '';
-    for (const line of lines) {
+  // The tail is diagnostic retention only. Reply routing always sees the full
+  // decoded line, independently of whether that text remains in output().
+  function capture(text) {
+    output += text;
+    if (outputTailBytes !== undefined && Buffer.byteLength(output) > outputTailBytes) {
+      const bytes = Buffer.from(output);
+      let start = bytes.length - outputTailBytes;
+      while (start < bytes.length && (bytes[start] & 0xc0) === 0x80) start++;
+      output = bytes.subarray(start).toString('utf8');
+    }
+  }
+  function failOutput(error) {
+    terminalError = enforceElapsedDeadline(error) || error;
+    lineBuffer = '';
+    lineBytes = 0;
+    rejectPending(terminalError);
+    if (!stopRequested) {
+      stopRequested = true;
+      child.kill('SIGTERM');
+    }
+  }
+  function stdoutText(text) {
+    capture(text);
+    if (terminalError) return;
+    let start = 0;
+    while (start < text.length) {
+      const end = text.indexOf('\n', start);
+      const part = text.slice(start, end === -1 ? text.length : end);
+      lineBytes += Buffer.byteLength(part);
+      if (maxLineBytes !== undefined && lineBytes > maxLineBytes) {
+        const error = new Error(`Control stdout line exceeded ${maxLineBytes} bytes; completion UNKNOWN`);
+        error.code = 'CONTROL_LINE_TOO_LONG';
+        failOutput(error);
+        return;
+      }
+      lineBuffer += part;
+      if (end === -1) return;
+      const line = lineBuffer.replace(/\r$/, '');
+      lineBuffer = '';
+      lineBytes = 0;
+      start = end + 1;
       const match = line.match(/^\[ctl\] (.*)$/);
       if (!match) continue;
       let reply;
@@ -93,8 +144,18 @@ function startControlSession(args, options = {}) {
       if (reply.ok) waiter.resolve(reply.value);
       else waiter.reject(new Error(reply.error || 'control command failed'));
     }
-  });
-  child.stderr.on('data', data => { output += data; });
+  }
+  const decode = (decoder, data) => typeof data === 'string' ? data : decoder.write(data);
+  child.stdout.on('data', data => stdoutText(decode(stdoutDecoder, data)));
+  child.stderr.on('data', data => capture(decode(stderrDecoder, data)));
+  child.stdout.on('end', () => stdoutText(stdoutDecoder.end()));
+  child.stderr.on('end', () => capture(stderrDecoder.end()));
+  // Bounded sessions own pipe faults as terminal scope failures too. Continue
+  // draining, but admit no commands or replies after requesting termination.
+  if (bounded) {
+    child.stdout.on('error', failOutput);
+    child.stderr.on('error', failOutput);
+  }
   child.on('error', error => {
     terminalError = enforceElapsedDeadline(error) || error;
     rejectPending(terminalError);
@@ -105,6 +166,8 @@ function startControlSession(args, options = {}) {
   });
   child.on('close', (code, signal) => {
     closed = true;
+    lineBuffer = '';
+    lineBytes = 0;
     const how = `exit ${code}${signal ? `, signal ${signal}` : ''}`;
     const closeError = new Error(`run.js exited before replying (${how})`);
     enforceElapsedDeadline(closeError);

@@ -26,10 +26,11 @@ function fixture() {
   child.stdin.end = () => { ends++; };
   child.kill = () => { kills++; };
   const context = {
-    module: { exports: {} }, process,
+    module: { exports: {} }, process, Buffer,
     require(name) {
       if (name === 'child_process') return { spawn: () => { spawns++; return child; } };
       if (name === 'perf_hooks') return { performance: { now: () => now } };
+      if (name === 'string_decoder') return require(name);
       throw new Error(`unexpected fixture import ${name}`);
     },
     setTimeout(callback, delay) {
@@ -61,6 +62,72 @@ function fixture() {
     },
     close(code = 0) { child.exitCode = code; child.emit('close', code, null); },
   };
+}
+
+async function bufferTests() {
+  const invalid = fixture();
+  for (const name of ['outputTailBytes', 'maxLineBytes']) {
+    for (const value of [0, -1, NaN, Infinity, 1.5, '8', null, 1n]) {
+      assert.throws(() => invalid.start({ [name]: value }), /positive safe integer/);
+    }
+  }
+  assert.equal(invalid.spawns(), 0);
+  const f = fixture(), s = f.start({ outputTailBytes: 16, maxLineBytes: 128 });
+  const ack = s.send('ping');
+  // Tiny chunks exercise repeated framing and diagnostic eviction while a
+  // request is pending. Split every UTF8 code point and the reply itself.
+  for (let i = 0; i < 1000; i++) {
+    for (const byte of Buffer.from('noise 🌊\n')) f.child.stdout.emit('data', Buffer.from([byte]));
+    assert(Buffer.byteLength(s.output()) <= 16);
+    assert(!s.output().includes('\ufffd'));
+  }
+  for (const byte of Buffer.from('[ctl] {"id":"ctl-1","ok":true,"value":"浮標🌊"}\r\n')) {
+    f.child.stdout.emit('data', Buffer.from([byte]));
+  }
+  assert.equal(await ack, '浮標🌊', 'tail eviction must not truncate control replies');
+  for (const byte of Buffer.from('stderr é🌊')) f.child.stderr.emit('data', Buffer.from([byte]));
+  assert(s.output().endsWith('stderr é🌊'));
+  assert(!s.output().includes('\ufffd'));
+  assert(Buffer.byteLength(s.output()) <= 16);
+  f.child.stdout.emit('end'); f.child.stderr.emit('end'); f.close();
+  await s.exited;
+
+  for (const protocol of [false, true]) {
+    const f = fixture(), s = f.start({ outputTailBytes: 8, maxLineBytes: 32 });
+    const failed = assert.rejects(s.send('waiting'), {code: 'CONTROL_LINE_TOO_LONG'});
+    const prefix = protocol ? '[ctl] ' : '';
+    for (const c of prefix + 'x'.repeat(32 - prefix.length)) f.child.stdout.emit('data', Buffer.from(c));
+    assert.equal(f.kills(), 0, 'exact byte boundary accepted');
+    f.child.stdout.emit('data', Buffer.from('é')); // Byte count, not character count.
+    await failed;
+    f.reply('ctl-1', 'late');
+    f.child.stdout.emit('error', new Error('later pipe error'));
+    f.child.stderr.emit('error', new Error('another pipe error'));
+    await assert.rejects(s.send('later'), {code: 'CONTROL_LINE_TOO_LONG'});
+    assert.equal(f.writes.length, 1);
+    assert.equal(f.kills(), 1, 'terminate scope once');
+    f.close(1); await s.exited;
+  }
+  for (const event of ['end', 'error']) {
+    const f = fixture(), s = f.start({ outputTailBytes: 16, maxLineBytes: 128 });
+    const failed = assert.rejects(s.send('partial'), /exited before replying|broken pipe/);
+    f.child.stdout.emit('data', Buffer.from('[ctl] {"id":"ctl-1"'));
+    if (event === 'error') f.child.stdout.emit('error', new Error('broken pipe'));
+    else f.child.stdout.emit('end');
+    f.close(1); await failed; await s.exited;
+    await assert.rejects(s.send('later'), /exited before replying|broken pipe/);
+    assert.equal(f.writes.length, 1);
+    assert.equal(f.kills(), event === 'error' ? 1 : 0);
+  }
+  // Omitted bounds retain full diagnostic output and large reply support.
+  const legacy = fixture(), unbounded = legacy.start();
+  const full = unbounded.send('large');
+  legacy.child.stdout.emit('data', 'd'.repeat(20000) + '\n');
+  legacy.reply('ctl-1', 'v'.repeat(20000));
+  assert.equal((await full).length, 20000);
+  assert(unbounded.output().startsWith('d'.repeat(20000)));
+  legacy.close(); await unbounded.exited;
+  console.log('PASS opt-in byte tails, tiny chunks, split UTF8, ACK retention, line refusal, EOF/error and terminal admission');
 }
 
 async function deadlineTests() {
@@ -384,6 +451,7 @@ const deadline = setTimeout(() => {
 
 (async () => {
   await elapsedDeadlineTests();
+  await bufferTests();
   await deadlineTests();
   if (process.argv.includes('--fake-clock-only')) return;
   const echo = start(['-e', `
