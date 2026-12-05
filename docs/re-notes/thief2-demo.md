@@ -449,3 +449,12 @@ the opposite platform and extinguished its second wall torch with one water
 arrow (ammo 8→7). Authentic F11 save and new S8261 are retained; the linked
 note records normal restore verification and resource closeout. No mission
 objective completion, loot, door opening, WARP or CPU result is claimed.
+
+## Onward brick rooftop, 2026-12-05 01:08 scope
+
+[Onward rooftop route and recovery](thief2-objective-20261205T0108.md):
+ordinary S8261 continuation used Up+Space to reach a distinct brick rooftop
+outside the covered stone structure, exposing the wider onward roof route.
+New authentic F11 save and S9549 are retained; its normal restore plus 20
+batches produced the exact original PNG. Earlier crossing/torch work is not
+counted again. No mission objective completion, door or loot is claimed.
