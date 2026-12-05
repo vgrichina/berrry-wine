@@ -258,3 +258,12 @@ the actual surface HRESULT remains unobserved, so its fatal dependency is
 not proved. The final five-step request closes without ACK and stays UNKNOWN,
 with native zero/both EOFs and no stale contact or second boot. No allocator
 policy fix is justified. See [the exact observations and limits](arcanum-vm-rejection-startup-trace-20261205.md).
+
+### Retired carved backing reuse counterexample (2026-12-05)
+
+[Production allocator reuse evidence](arcanum-freed-heap-backing-reuse-20261205.md)
+proves 136 same-size reuses from two retired carved arenas at fixed 512 MiB,
+including a peer-owned free block with unowned VM backing exhausted. A
+`0x148000` request still fails because each retained arena is only one MiB;
+aggregate empty bytes do not establish a fit or safe release. No freed-backing
+reuse defect or allocator fix was proved, and no new original game ran.
