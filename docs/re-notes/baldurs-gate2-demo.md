@@ -1,5 +1,7 @@
 # Baldur's Gate II demo
 
+- 2026-12-05 [recovered desktop startup diagnosis and maintained source-transfer fix](bg2-worker-startup-diagnosis-20261205.md): inherited preload prerequisites exceed the desktop deadline; original desktop round trip passes with preparation removed from Worker startup. Dungeon input and full game runtime remain unverified.
+
 ## Maintained read-only fixture recovery plan (2026-12-05)
 
 `node tools/fetch-fixture.js baldurs_gate2_demo --plan` now reports the
