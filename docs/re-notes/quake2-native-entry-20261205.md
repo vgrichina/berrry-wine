@@ -384,3 +384,25 @@ before spawn. An immediate private-lock child tests these exact accepted bounds;
 contention, partial-lock release and no admitted retry retain their focused
 coverage. This extends argument validation only. The fresh game adapter has its
 own 600-second guest wall deadline; CPU remains unmeasured.
+
+The single fresh 180544 attempt acquired weighted slots 1+2. The outer
+controller proved actual input through a PTY; the fresh private socket completed
+a token-authenticated two-way handshake before payload release/guest allocation.
+The child authenticated the payload, then exited **1** with
+`ReferenceError: sha is not defined` in the reconstructed privateLoader.
+The scratch adapter uses vm.runInThisContext on a function whose sha dependency
+is lexical in its maintained module; that reconstruction supplies no sha binding.
+This is a concrete adapter bootstrap error, not admission refusal or an emulator
+compatibility defect. No admitted command was retried. No original CLI startup
+handoff, guest allocation, save restore, ACK, capture, personal scene review,
+onward action or visible consequence occurred. The full adapter stays unqualified.
+
+All 249 original source records and two loaders were authenticated anew; all 67
+original input pins plus original module/save match before and after the attempt.
+The explicit NEW context preserves exact executable, snap.loading and actual
+wasmBytes handoff semantics, which were not reached. Original0532 remains
+UNKNOWN_REFUSED and rejected054201 EVERY part remains untouched. Both EOFs,
+actual launcher close, independent recorded-PID absence and removed socket prove
+closure; weighted lock ownership ended with those processes. T-797f7d86 records
+this exact endpoint, CPU unmeasured. No boxes were created (all box fields null).
+Evidence and final verification: `scratch/runs/quake2-original-onward-gameplay-20261205T180544/`.
