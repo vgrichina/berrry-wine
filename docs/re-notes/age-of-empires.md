@@ -927,3 +927,5 @@ rows are not timings of the same work.
 2026-12-05: [Ordinary food delivery and new S3685 normal restore](aoe1-food-delivery-20261205T003731.md): Hunter carries1 then5; Granary order retains5, Town Center order deposits food300to305. New S3685 normal19part/twoinstance restore+1 retains food305/Granary350of350; Granary delivery remains unverified.
 
 2026-12-05: [Completed Storage Pit, authentic save reload and S4475 normal restore](aoe1-progress-20261205T0123.md): one original Build action spends wood130to10 and completes StoragePit350/350, food305 retained. Native AOE0123.gam save/UIreload passes; new S4475 normal19part/twoinstance restore+5 retains the completed Pit and stocks.
+
+2026-12-05: [One new villager, authentic save reload and S5084 normal restore](aoe1-progress-20261205T0150.md): original Town Center Create Villager spends food305to255 and completes selected Hatti Villager25/25, wood10 retained. Authentic AOE0123AOE0150.gam ordinary Save/Load passes; new S5084 normal19part/twoinstance restore+5to5089 visually retains the unit and stocks. Initial short-restore admission expired preguest; no failed restore was retried.
