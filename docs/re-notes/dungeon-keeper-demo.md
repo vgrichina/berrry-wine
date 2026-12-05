@@ -133,3 +133,13 @@ Route `dungeon_keeper_demo` in `scratch/runs/20261130-bench-more-apps/routes/rtb
 Inputs: Esc (Win32 + DirectInput) every 10 batches 20-100; `130:mousemove:172:116` then relmousemove -10,-10 x20 and 0,-10 x5 to hover Start New Game; `160:mousedown:190:66` / `163:mouseup` (the host point must equal the renderer's resulting mouse position so the Win32 click has zero delta; `di-mousedown` alone does not press the button). In the dungeon: relmousemove sweeps at 360-429 and short edge scrolls (+-300/400 px, held 3 batches) at 450/500/550/600 -- long dwell scrolls into darkness.
 Frames: 405 dungeon heart pulsing with keeper hand; 525 camera panned, "Claimed area" tooltip; 625 wall corridor, "Wall" tooltip; end same corridor, gold-seam tooltip. Tutorial text panel and 5000 gold throughout; no creatures seen.
 Box CPU: window 39.0 s user, run ~72 s; 28.5M API calls in 650 batches (very call-heavy). Exact across D, D2, `0x6ffdb7 --no-fpu-direct`, `0xffdb7`.
+
+## Treasure Room objective attempt (2026-12-05)
+
+[Current ordinary attempt](dungeon-keeper-treasure-room-objective-20261205.md)
+verified all166 original files and the current module, then personally viewed
+one placement (5000→4950, ×0→×1) and touching green floor. A disk guard stopped
+the sole fresh run at402 before another placement or camera scrolling. This
+adds no progress beyond the prior two connected placements; batch288FAIL
+bottomOrange262 remains. Exact disk-stop/native closure limits and the
+unexecuted ordinary left-edge next control are recorded in the note.
