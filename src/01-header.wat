@@ -312,7 +312,7 @@
   ;; and then walks hundreds of thousands of entries from address zero, with
   ;; nothing anywhere naming the allocation that started it.
   (import "host" "heap_oom_trace"
-    (func $host_heap_oom_trace (param i32 i32)))
+    (func $host_heap_oom_trace (param i32 i32 i32 i32)))
   ;; System authority operations; allocation bytes never use a private mirror.
   (import "host" "shared_heap"
     (func $host_shared_heap (param i32 i32 i32 i32 i32) (result i32)))

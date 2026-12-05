@@ -245,3 +245,16 @@ reservation address and VM rejection branch are not exposed by the canonical
 post-release logger, so those remain a precise blocker, without an allocator
 fix claim. The scope closes with ordinary quit, zero/both EOFs, no UNKNOWN or
 second original. See [the observations and remaining trace gap](arcanum-compact-first-refusal-diagnostic-20261205.md).
+
+## VM rejection and startup continuation (2026-12-05)
+
+The bounded pre-release diagnostic captures reservation `0x6cf60000` (1 MiB)
+and its refused 64 KiB split-minimum leaf during 504→505. The same guest
+`HeapReAlloc` succeeds through fallback. Later guest `VirtualAlloc` and
+`HeapAlloc(0x148000)` calls actually return zero. The one fresh 512 MiB boot
+exits through `ExitProcess(0)` at batch 15,678 before menu. A final internal
+960,064-byte storage allocation fails at the surface-creation guest block;
+the actual surface HRESULT remains unobserved, so its fatal dependency is
+not proved. The final five-step request closes without ACK and stays UNKNOWN,
+with native zero/both EOFs and no stale contact or second boot. No allocator
+policy fix is justified. See [the exact observations and limits](arcanum-vm-rejection-startup-trace-20261205.md).

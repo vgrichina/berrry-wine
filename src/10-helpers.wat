@@ -1254,6 +1254,23 @@
       (br $scan)))
     (i32.const 0))
 
+  ;; Opt-in bounded observation only. The callback runs at the rejecting site,
+  ;; before rollback/release can erase the reservation. No allocator decisions.
+  (global $virtual_rejection_trace_budget (mut i32) (i32.const 0))
+  (func (export "set_virtual_rejection_trace") (param $budget i32)
+    (global.set $virtual_rejection_trace_budget
+      (select (local.get $budget) (i32.const 16)
+        (i32.lt_u (local.get $budget) (i32.const 16)))))
+  (func $virtual_commit_refused
+      (param $guest i32) (param $size i32) (param $reason i32) (result i32)
+    (if (global.get $virtual_rejection_trace_budget)
+      (then
+        (global.set $virtual_rejection_trace_budget
+          (i32.sub (global.get $virtual_rejection_trace_budget) (i32.const 1)))
+        (call $host_heap_oom_trace (local.get $size) (i32.const 6)
+          (local.get $guest) (local.get $reason))))
+    (i32.const 0))
+
   (func $virtual_map_commit_locked
       (param $guest i32) (param $size i32) (param $protect i32)
       (param $coalesce i32) (result i32)
@@ -1264,11 +1281,11 @@
     (local $candidate i32) (local $gap_end i32) (local $best i32)
     (local $best_size i32) (local $j i32) (local $covered i32) (local $ext i32)
     (if (call $virtual_map_lease_mutation_busy (local.get $guest) (local.get $size))
-      (then (return (i32.const 0))))
+      (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 2)))))
     (if (i32.gt_u (local.get $size) (call $virtual_backing_max_extent))
-      (then (return (i32.const 0))))
+      (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 3)))))
     (local.set $guest_end (i32.add (local.get $guest) (local.get $size)))
-    (if (i32.lt_u (local.get $guest_end) (local.get $guest)) (then (return (i32.const 0))))
+    (if (i32.lt_u (local.get $guest_end) (local.get $guest)) (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 4)))))
     (local.set $count (i32.load (global.get $VIRTUAL_MAP_STATE)))
     (local.set $backing_ptr (i32.load (i32.add (global.get $VIRTUAL_MAP_STATE) (i32.const 4))))
     (if (i32.eqz (local.get $backing_ptr))
@@ -1426,7 +1443,7 @@
           (if (i32.eqz (call $guest_page_publish_range
                 (local.get $guest) (local.get $size) (local.get $backing_ptr)
                 (local.get $protect)))
-            (then (return (i32.const 0))))
+            (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 6)))))
           ;; Published last, atomically: a reader that sees the larger size is
           ;; guaranteed the backing behind it exists and is zeroed.
           (i32.atomic.store (i32.add (local.get $rec) (i32.const 4))
@@ -1438,7 +1455,7 @@
       (br $scan)))
 
     (if (i32.ge_u (local.get $count) (global.get $MAX_VIRTUAL_MAPS))
-      (then (return (i32.const 0))))
+      (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 5)))))
     ;; Prefer the smallest released extent below the high-water mark. Keeping
     ;; the untouched wilderness contiguous prevents short-lived allocations
     ;; from needlessly destroying a later large fit. No live backing moves --
@@ -1505,7 +1522,7 @@
     (if (i32.eqz (call $guest_page_publish_range
           (local.get $guest) (local.get $size) (local.get $backing_ptr)
           (local.get $protect)))
-      (then (return (i32.const 0))))
+      (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 7)))))
     ;; The record is complete and its backing zeroed before the count that makes
     ;; it visible. Reversing these two lines is the whole bug this ordering
     ;; avoids: $g2w would map a guest address onto a record still being filled.
@@ -1583,7 +1600,7 @@
       (param $guest i32) (param $size i32) (param $protect i32) (result i32)
     (local $half i32) (local $count_before i32)
     (if (i32.le_u (local.get $size) (i32.const 0x10000))
-      (then (return (i32.const 0))))
+      (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 1)))))
     (local.set $half
       (i32.and (i32.shr_u (local.get $size) (i32.const 1)) (i32.const 0xFFFF0000)))
     (if (i32.eqz (local.get $half))
@@ -2749,26 +2766,26 @@
               (then (local.set $new_top (call $virtual_reserve_down (local.get $chunk)))))))
         (if (i32.eqz (local.get $new_top))
           (then
-            (call $host_heap_oom_trace (local.get $chunk) (i32.const 2))
+            (call $host_heap_oom_trace (local.get $chunk) (i32.const 2) (i32.const 0) (i32.const 0))
             (return (i32.const 0))))
         (if (i32.eqz (call $virtual_map_commit (local.get $new_top) (local.get $chunk)))
           (then
             (if (i32.eqz (call $heap_arena_release_free))
               (then
                 (drop (call $virtual_map_release (local.get $new_top)))
-                (call $host_heap_oom_trace (local.get $chunk) (i32.const 3))
+                (call $host_heap_oom_trace (local.get $chunk) (i32.const 3) (i32.const 0) (i32.const 0))
                 (return (i32.const 0))))
             (if (i32.eqz (call $virtual_map_commit (local.get $new_top) (local.get $chunk)))
               (then
                 (drop (call $virtual_map_release (local.get $new_top)))
-                (call $host_heap_oom_trace (local.get $chunk) (i32.const 3))
+                (call $host_heap_oom_trace (local.get $chunk) (i32.const 3) (i32.const 0) (i32.const 0))
                 (return (i32.const 0))))))
         (local.set $record (call $heap_arena_register
           (local.get $new_top) (i32.add (local.get $new_top) (local.get $chunk))))
         (if (i32.eqz (local.get $record))
           (then
             (drop (call $virtual_map_release (local.get $new_top)))
-            (call $host_heap_oom_trace (local.get $chunk) (i32.const 4))
+            (call $host_heap_oom_trace (local.get $chunk) (i32.const 4) (i32.const 0) (i32.const 0))
             (return (i32.const 0))))
         (call $heap_arena_free_tail (global.get $heap_sparse_ptr) (global.get $heap_sparse_end)
           (global.get $heap_sparse_record))
@@ -3092,13 +3109,13 @@
     ;; Refuse huge/overflowing allocations before adding the block header.
     (if (i32.gt_u (local.get $size) (i32.const 0x7FFFFFF0))
       (then
-        (call $host_heap_oom_trace (local.get $size) (i32.const 5))
+        (call $host_heap_oom_trace (local.get $size) (i32.const 5) (i32.const 0) (i32.const 0))
         (return (i32.const 0))))
     ;; need = align8(size + 4 header), minimum 16
     (local.set $need (i32.and (i32.add (i32.add (local.get $size) (i32.const 4)) (i32.const 7)) (i32.const 0xFFFFFFF8)))
     (if (i32.lt_u (local.get $need) (local.get $size))
       (then
-        (call $host_heap_oom_trace (local.get $size) (i32.const 5))
+        (call $host_heap_oom_trace (local.get $size) (i32.const 5) (i32.const 0) (i32.const 0))
         (return (i32.const 0))))
     (if (i32.lt_u (local.get $need) (i32.const 16)) (then (local.set $need (i32.const 16))))
     ;; Walk free list (guest pointers)
@@ -3289,7 +3306,7 @@
                           (local.set $scan_steps (local.get $steps))
                           (local.set $steps (i32.const 0))
                           (br $pressure_retry)))))
-                  (call $host_heap_oom_trace (local.get $need) (i32.const 1))
+                  (call $host_heap_oom_trace (local.get $need) (i32.const 1) (i32.const 0) (i32.const 0))
                   (return (i32.const 0))))))))
       (local.set $ptr (global.get $heap_ptr))
       (i32.store (call $g2w (local.get $ptr)) (local.get $need))

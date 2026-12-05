@@ -916,6 +916,8 @@
     "heap_oom_trace": {
       "params": [
         "i32",
+        "i32",
+        "i32",
         "i32"
       ],
       "results": []
