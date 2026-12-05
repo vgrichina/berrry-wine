@@ -920,3 +920,4 @@ rows are not timings of the same work.
     per-entry budget check. The microbench above shows no slowdown from it.
 
 2026-12-04: [Homelands completed Granary and perf capture limits](aoe1-granary-completion-20261204.md): ordinary exact-module restore, selected Granary 350/350 HP at 2386 and 2451, playable snapshot 2452; runtime and perf limits are recorded in the dated note.
+2026-12-04: [Completed Granary food-delivery continuation and resource/perf boundary](aoe1-granary-food-delivery-20261204.md): exact playable2452 restore admitted; disk guards closed villager selection and distinct source-seed calibration, food delivery and strict10s remain unverified.
