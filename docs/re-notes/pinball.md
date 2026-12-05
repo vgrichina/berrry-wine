@@ -161,3 +161,11 @@ after a drain ("Crash Bonus 10000"). Box (i9-13900): window 20.1 s user,
 whole run ~23 s. Stats `6322654 API calls, 50000 batches` and end-PNG sha
 `a04df0d8...f579` equal across two plain runs, `--uop-opt=0x6ffdb7
 --no-fpu-direct` and `--uop-opt=0xffdb7`.
+
+## Ordinary score progress (2026-12-05)
+
+[Fresh ordinary opening](pinball-score-progress-20261205T0025.md): Space
+plunger and Z / slash flippers increased score **0 → 9,250 → 31,750**;
+Field Multiplier 2x and Re-Entry Training ramp prompt appeared. Saved batch
+2301 normally restored 19 parts/one instance and continued to 2302 with the
+same score/objective panel. No completed-mission, WARP or CPU claim.
