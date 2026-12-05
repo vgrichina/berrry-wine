@@ -283,3 +283,5 @@ original left DOWN/UP remain in the host FIFO through 2201: all 82 unfiltered
 peeks return messages. Fresh locked full build and unchanged consumer/hover/
 callback controls pass; no safe admission repair or gathering progress is
 claimed. See [mouse gathering investigation](aoe2-mouse-gathering-20261204.md).
+
+Further [native queue ownership and reentrant empty-query evidence](aoe2-native-hover-delivery-20261204.md) preserves the original controls; no gathering repair is claimed.
