@@ -115,7 +115,15 @@ class Boat {
     if (j===null) return null;
     return owned(j.sandbox || j,lease);
   }
-  async exec(lease, command, timeoutMs=120000) {
+  async execJSON(lease, script, timeoutMs=60000) {
+    const nonce=crypto.randomBytes(16).toString('hex');
+    // Synchronous writes finish before process exit, including partial writes.
+    // The nonce, length, digest and end marker bind one complete JSON response.
+    const command=nodeCommand(`const __value=(()=>{${script}\n})();const __b=Buffer.from(JSON.stringify(__value));if(__b.length>900000)throw Error('JSON response bound');const __n=${JSON.stringify(nonce)},__h=require('crypto').createHash('sha256').update(__b).digest('hex');const __f=Buffer.concat([Buffer.from(__n+' '+__b.length+' '+__h+'\\n'),__b,Buffer.from('\\n'+__n+' END\\n')]);for(let __i=0;__i<__f.length;){const __w=require('fs').writeSync(1,__f,__i,__f.length-__i);if(__w<=0)throw Error('JSON write incomplete');__i+=__w;}`);
+    const raw=await Boat.prototype.exec.call(this,lease,command,timeoutMs,{nonce});
+    try {return JSON.parse(raw);} catch {throw Error('remote framed response is not JSON');}
+  }
+  async exec(lease, command, timeoutMs=120000, frame=null) {
     // Validate before verification/network I/O; never shorten a command's deadline.
     const timeoutError='command timeoutMs must be a finite positive number converting to 1..600 timeoutSeconds';
     check(Number.isFinite(timeoutMs) && timeoutMs>0, timeoutError);
@@ -127,16 +135,40 @@ class Boat {
     const j=await this.call('POST',route,{command,detached:true,timeoutSeconds});
     check(j.success===true && j.type==='command.started' && j.command===command && typeof j.startedAt==='string' && Number.isSafeInteger(j.processId) && j.processId>0,'remote command start UNKNOWN; scope closed');
     const identity={processId:j.processId,command:j.command,startedAt:j.startedAt};
+    const observations=[];let incomplete=0;
+    const fail=message=>{const e=Error(message);e.transportDiagnostics={schemaVersion:1,processId:j.processId,observations};throw e;};
     while(Date.now()<due){
       const r=await this.call('GET',route+'/'+j.processId+'?tailBytes=1048576');
-      check(r.known===true && Object.keys(identity).every(k=>r[k]===identity[k]),'remote command identity UNKNOWN; scope closed');
+      observations.push({status:r.status,exitCode:r.exitCode??null,stdoutBytes:typeof r.stdout==='string'?Buffer.byteLength(r.stdout):null,stdoutSha256:typeof r.stdout==='string'?sha(r.stdout):null,stdoutTruncated:r.stdoutTruncated,stderrTruncated:r.stderrTruncated});
+      if(observations.length>12)observations.shift();
+      if(!(r.known===true && Object.keys(identity).every(k=>r[k]===identity[k])))fail('remote command identity UNKNOWN; scope closed');
       if(r.status==='exited'){
-        check(r.exitCode===0 && r.stdoutTruncated===false && r.stderrTruncated===false && !r.signal && !r.oomKilled && typeof r.stdout==='string','remote command failed/UNKNOWN; scope closed');return r.stdout;
+        if(!(r.exitCode===0 && r.stdoutTruncated===false && r.stderrTruncated===false && !r.signal && !r.oomKilled && typeof r.stdout==='string'))fail('remote command failed/UNKNOWN; scope closed');
+        if(!frame)return r.stdout;
+        const bytes=Buffer.from(r.stdout),line=bytes.indexOf(10);
+        if(bytes.length>1048576)fail('remote JSON frame exceeds bound; scope closed');
+        if(line>=0){
+          const match=new RegExp('^'+frame.nonce+' ([0-9]{1,6}) ([a-f0-9]{64})$').exec(bytes.subarray(0,line).toString());
+          if(!match)fail('remote JSON frame header invalid; scope closed');
+          const size=Number(match[1]),end=Buffer.from('\n'+frame.nonce+' END\n'),total=line+1+size+end.length;
+          if(size>900000 || bytes.length>total)fail('remote JSON frame size invalid; scope closed');
+          if(bytes.length===total){
+            const body=bytes.subarray(line+1,line+1+size);
+            if(!bytes.subarray(line+1+size).equals(end) || sha(body)!==match[2])fail('remote JSON frame digest/end mismatch; scope closed');
+            this.lastJSONTransport={schemaVersion:1,processId:j.processId,bytes:size,sha256:match[2],observations};
+            return body.toString('utf8');
+          }
+        }
+        // A known successful process may be visible before its output collector
+        // publishes the complete snapshot. Observe the SAME identity only;
+        // never rerun the producer or concatenate overlapping tail snapshots.
+        if(++incomplete>=10)fail('remote JSON frame incomplete after bounded collection; scope closed');
+        await new Promise(resolve=>setTimeout(resolve,100));continue;
       }
-      check(r.status==='running','remote command UNKNOWN; scope closed');
+      if(r.status!=='running')fail('remote command UNKNOWN; scope closed');
       await new Promise(resolve=>setTimeout(resolve,500));
     }
-    throw Error('remote command deadline; scope closed');
+    fail('remote command deadline; scope closed');
   }
   async upload(lease, entry) {
     await this.verify(lease);
@@ -792,7 +824,7 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
     }
     // Only form accepted medians after EVERY exact replay and exit has passed.
     summaries=summarize(batch,out,environment);
-  }catch(e){failure=e.message;}
+  }catch(e){failure=e.message;write(path.join(out,'failure.json'),{at:new Date().toISOString(),message:e.message,stack:e.stack?.split('\n').slice(0,12).join('\n'),transportDiagnostics:e.transportDiagnostics||null});}
   finally {
     try{await withLock(async()=>{if(!lease.allocationAttempted){lease.noAllocation=true;write(file,lease);}else await discover(boat,lease);if(lease.id){await cleanup(boat,lease,out);write(file,lease);}const rs=fs.existsSync(registry)?json(registry):[];write(registry,rs.map(r=>r.name===lease.name?lease:r));},lock);}
     catch(e){failure ||= e.message;write(path.join(out,'cleanup-error.json'),{error:e.message,watchdogDeadline:lease.deadline});}

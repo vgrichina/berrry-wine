@@ -166,8 +166,13 @@ class VerifiedBoat extends B.Boat {
   constructor(out){super(fs.readFileSync(path.join(require('node:os').homedir(),'.config/wine-ops/boat-key'),'utf8').trim());this.out=out;this.pins={};this.transfers=[];}
   async exec(lease,command,timeoutMs){
     disk();const output=await super.exec(lease,command,timeoutMs);
-    const script="const fs=require('fs'),c=require('crypto'),p='/home/user/bench/results/';const out={};if(fs.existsSync(p))for(const n of fs.readdirSync(p)){const f=p+n;if(fs.statSync(f).isFile()){const b=fs.readFileSync(f);out[n]={bytes:b.length,sha256:c.createHash('sha256').update(b).digest('hex')}}}console.log(JSON.stringify(out));";
-    this.pins=JSON.parse(await super.exec(lease,'node -e '+"'"+script.replaceAll("'","'\\''")+"'",60000));
+    const script="const fs=require('fs'),c=require('crypto'),p='/home/user/bench/results/';const out={};if(fs.existsSync(p))for(const n of fs.readdirSync(p)){const f=p+n;if(fs.statSync(f).isFile()){const b=fs.readFileSync(f);out[n]={bytes:b.length,sha256:c.createHash('sha256').update(b).digest('hex')}}}return out;";
+    const pins=await super.execJSON(lease,script,60000);
+    check(pins && typeof pins==='object' && !Array.isArray(pins) && Object.entries(pins).every(([name,p])=>name===path.basename(name) && p && Number.isSafeInteger(p.bytes) && p.bytes>=0 && /^[a-f0-9]{64}$/.test(p.sha256)),'invalid remote digest inventory');
+    this.pins=pins;
+    this.digestTransport ||= [];
+    this.digestTransport.push(this.lastJSONTransport);if(this.digestTransport.length>100)this.digestTransport.shift();
+    write(path.join(this.out,'digest-transport.json'),this.digestTransport);
     write(path.join(this.out,'remote-pins.json'),this.pins);return output;
   }
   async download(lease,remote){

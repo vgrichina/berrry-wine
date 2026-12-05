@@ -70,20 +70,27 @@ test('incomplete and failed replay/process receipts are rejected before median s
 test('remote downloads require exact sealed bytes and failed exec is never followed by a sealing command',async()=>{
   const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),crypto=require('node:crypto');
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'wine-canonical-gate-'));
-  const originalExec=B.Boat.prototype.exec,originalDownload=B.Boat.prototype.download;
+  const originalExec=B.Boat.prototype.exec,originalJSON=B.Boat.prototype.execJSON,originalDownload=B.Boat.prototype.download;
   try{
     const boat=Object.create(G.VerifiedBoat.prototype);Object.assign(boat,{out:dir,pins:{},transfers:[]});
     let calls=0;B.Boat.prototype.exec=async()=>{calls++;throw Error('closed runtime');};
     await a.rejects(boat.exec({},'failed'),/closed runtime/);a.equal(calls,1);
     const bytes=Buffer.from('receipt'),pin={bytes:bytes.length,sha256:crypto.createHash('sha256').update(bytes).digest('hex')};
-    B.Boat.prototype.exec=async()=>++calls===2?'done':JSON.stringify({'test.stdout':pin});
+    B.Boat.prototype.exec=async()=>{calls++;return 'done';};
+    B.Boat.prototype.execJSON=async()=>{calls++;return {'test.stdout':pin};};
     a.equal(await boat.exec({},'good'),'done');a.equal(calls,3);
     B.Boat.prototype.download=async()=>bytes;
     a.deepEqual(await boat.download({},'/results/test.stdout'),bytes);a.equal(boat.transfers.length,1);
     B.Boat.prototype.download=async()=>Buffer.from('tampered');
     await a.rejects(boat.download({},'/results/test.stdout'),/digest mismatch/);a.equal(boat.transfers.length,1);
     await a.rejects(boat.download({},'/results/unsealed'),/digest mismatch/);
-  }finally{B.Boat.prototype.exec=originalExec;B.Boat.prototype.download=originalDownload;fs.rmSync(dir,{recursive:true,force:true});}
+    const sealed=boat.pins;
+    for(const invalid of [null,[],{'bad.stdout':{bytes:-1,sha256:pin.sha256}},{'bad.stdout':{bytes:7,sha256:'truncated'}},{'../bad':pin}]){
+      B.Boat.prototype.execJSON=async()=>invalid;
+      await a.rejects(boat.exec({},'bad inventory'),/invalid remote digest inventory/);
+      a.equal(boat.pins,sealed,'invalid inventory never replaces accepted seals');
+    }
+  }finally{B.Boat.prototype.exec=originalExec;B.Boat.prototype.execJSON=originalJSON;B.Boat.prototype.download=originalDownload;fs.rmSync(dir,{recursive:true,force:true});}
 });
 
 test('bounded admission waits through real flock contention, releases, starts once',async()=>{

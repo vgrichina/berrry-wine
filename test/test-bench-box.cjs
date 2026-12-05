@@ -161,6 +161,55 @@ function fakeBoat(events=[],failCommand=false,badEnvironment=false,denyDelete=fa
   }
   await assert.rejects(invalidBoat.exec({...commandLease,deadline:Date.now()+600000},command,600000),/insufficient box lifetime/);
   assert.equal(invalidRequests,0,'supported duration still obeys the lifetime guard');
+  // Reproduce the old parser path with an exited-success observation whose
+  // output collector is empty. Execute the real framed producer locally, then
+  // expose overlapping snapshots through the injected API (never live Boat).
+  const inventory=Object.fromEntries(Array.from({length:81},(_,i)=>['trial-'+i+'.stdout',{bytes:i,sha256:'a'.repeat(64)}]));
+  const script='return '+JSON.stringify(inventory)+';';
+  const makeTransport=mode=>{
+    let started,full='',polls=0,posts=0;
+    const boat=new b.Boat('TEST_KEY_SECRET',async(url,opt)=>{
+      const route=new URL(url).pathname;
+      if(route.endsWith('/'+commandLease.id))return new Response(JSON.stringify({sandbox:{id:commandLease.id,name:commandLease.name,createdAt:new Date(commandLease.startedAt).toISOString()}}));
+      if(opt.method==='POST'){
+        posts++;const body=JSON.parse(opt.body);started={success:true,type:'command.started',command:body.command,startedAt:new Date().toISOString(),processId:42};
+        full=execFileSync('bash',['-c',body.command],{encoding:'utf8',timeout:5000,maxBuffer:1048576});
+        return new Response(JSON.stringify(started));
+      }
+      polls++;
+      let stdout=polls===1?'':polls===2?full.slice(0,200):full;
+      if(mode==='empty')stdout='';
+      if(mode==='partial')stdout=full.slice(0,-1);
+      if(mode==='corrupt')stdout=full.replace('trial-0','trial-X');
+      if(mode==='extra')stdout=full+'extra';
+      const r={...started,known:true,status:'exited',exitCode:0,stdoutTruncated:false,stderrTruncated:false,stdout,signal:null};
+      if(mode==='truncated')r.stdoutTruncated=true;
+      if(mode==='unknown')r.known=false;
+      if(mode==='failed')r.exitCode=1;
+      return new Response(JSON.stringify(r));
+    });
+    return {boat,counts:()=>({posts,polls})};
+  };
+  const legacy=makeTransport('empty');
+  assert.throws(()=>JSON.parse(''),/Unexpected end of JSON input/);
+  assert.equal(await legacy.boat.exec(commandLease,'node -e '+"'console.log(123)'",5000),'');
+  const complete=makeTransport('delayed');
+  assert.deepEqual(await complete.boat.execJSON(commandLease,script,5000),inventory);
+  assert.deepEqual(complete.counts(),{posts:1,polls:3});
+  assert.deepEqual(complete.boat.lastJSONTransport.observations.slice(0,2).map(o=>o.stdoutBytes),[0,200]);
+  assert.equal(complete.boat.lastJSONTransport.bytes,Buffer.byteLength(JSON.stringify(inventory)));
+  assert.equal(complete.boat.lastJSONTransport.sha256,crypto.createHash('sha256').update(JSON.stringify(inventory)).digest('hex'));
+  for(const mode of ['empty','partial','corrupt','extra','truncated','unknown','failed']){
+    const f=makeTransport(mode);
+    await assert.rejects(f.boat.execJSON(commandLease,script,5000),e=>{
+      assert(!/TEST_KEY_SECRET|trial-|node -e/.test(e.message));
+      if(mode!=='unknown')assert(e.transportDiagnostics.observations.length<=10);
+      return true;
+    });
+    assert.equal(f.counts().posts,1,'producer never reruns');
+    assert.equal(f.counts().polls,['empty','partial'].includes(mode)?10:1,'terminal failure closes endpoint');
+  }
+  console.log('bench-box: actual framed producer, old empty JSON path, delayed/partial collection and seven terminal controls PASS');
   const recipes=Array.from({length:5},(_,i)=>fixture('game_'+i));
   const manifest={task:'unit',repeats:5,recipes};
   const batch=await b.plan(manifest);assert.equal(batch.cpuMetric,'user+system');
