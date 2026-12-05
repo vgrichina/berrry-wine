@@ -313,7 +313,18 @@ const probe=bundle.packageProbe?(request,parent,value)=>{
   packageRecords:packageRecords.map(r=>({file:r.file,sha256:r.sha256}))}));
  process.exit(0);
 }:undefined;
-let builtins={};
+// Some runner metadata reads use fs rather than require. Preserve the same
+// authenticated bytes for those reads; leave non-source I/O to Node.
+const preparedBytes=new Map(bundle.records.map(r=>[r.file,Buffer.from(r.base64,'base64')]));
+const sourceFS=Object.create(fs);
+sourceFS.readFileSync=function(file,options){
+ const name=typeof file==='string'?require('node:path').resolve(file):null;
+ if(!preparedBytes.has(name))return fs.readFileSync(file,options);
+ const bytes=Buffer.from(preparedBytes.get(name));
+ const encoding=typeof options==='string'?options:options?.encoding;
+ return encoding?bytes.toString(encoding):bytes;
+};
+let builtins={fs:sourceFS,'node:fs':sourceFS};
 if(bundle.startupFence){
  const loaded=[];
  const view=(${startupFS.toString()})(bundle.records,bundle.inputPins,bundle.startupFence,reads=>{
@@ -377,7 +388,7 @@ function create(options) {
   // The trusted caller pins its recipe and every recovery input. Receipts are
   // never accepted as authorization or as a substitute for checking bytes.
   const o = structuredClone({...options, guard: undefined, admission: undefined,
-    acquire: undefined, supervise: undefined});
+    acquire: undefined, supervise: undefined, onChild: undefined});
   const root = path.resolve(o.root), guard = options.guard;
   if (typeof guard !== 'function') throw Error('whole-batch resource guard required');
   let started = false, poison = null, entered = false;
@@ -473,6 +484,10 @@ function create(options) {
           if (!sources.has(entry)) throw Error('unprepared runtime entry');
           if (!Array.isArray(runtime.args) || runtime.args.some(a => typeof a !== 'string'))
             throw Error('literal runtime args required');
+          if (runtime.controlStdin !== undefined && runtime.controlStdin !== true)
+            throw Error('controlStdin must be true');
+          if (runtime.controlStdin && (typeof options.onChild !== 'function' || options.supervise))
+            throw Error('controlStdin requires observed native child callback');
           if (runtime.packageProbe !== undefined && runtime.packageProbe !== true)
             throw Error('packageProbe must be true');
           if (runtime.packageProbe && !packageTransfer) throw Error('packageProbe requires authenticated pngjs');
@@ -515,15 +530,15 @@ function create(options) {
               if (!options.supervise) spawnObserver = child => {
                 if (observed) multiple = true;
                 const pending = observeChild(child, now + allocation.runtimeSeconds + 8,
-                  () => guard('native-child', 0));
+                  () => { guard('native-child', 0); options.onChild?.(child); });
                 observed = observed ? Promise.all([observed, pending]).then(([a]) => a) : pending;
               };
               let receipt, supervisionError;
               try { receipt = await supervise(runtime.run,
                 [o.node.file, '-e', childProgram(sourceLoader, pngPackage, startupFilesystem, sha(bundle))], {
                   deadline: now + allocation.runtimeSeconds, cleanup_deadline: now + allocation.runtimeSeconds + 8,
-                  grace: 1, cwd: root, stdio: ['ignore', 'pipe', 'pipe', fd, ...allocation.fds],
-                  disk: {path: '/home', minFreeBytes: 6000000000, pollMs: 100},
+                  grace: 1, cwd: root, stdio: [runtime.controlStdin ? 'pipe' : 'ignore', 'pipe', 'pipe', fd, ...allocation.fds],
+                  disk: {path: '/home', minFreeBytes: 1560000000, pollMs: 100},
                 }); } catch (e) { supervisionError = e; }
               finally { spawnObserver = null; }
               const observation = observed ? await observed : null;

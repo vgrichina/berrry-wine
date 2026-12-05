@@ -240,3 +240,10 @@ to S17202 reproduced the full canvas byte-for-byte, with 4000 credits.
 that already produced infantry to the unexplored cliff, revealing a red
 vehicle and nearby objects. New normal S18671 restores five batches with
 a byte-identical full canvas. The demo Options menu has no Save entry.
+
+[Original mission runtime attempt](ra95-original-mission-gameplay-20261205.md)
+records the current-policy persistent pipe handshake and sole fresh original
+runner exit on missing `cli-wave-callback-owner` before mission restore. The
+supplemental recipe adds the exact original helper; its isolated import passes,
+but no supplemented game retry or new gameplay/CPU qualification is claimed.
+Historical UNKNOWN, qualified/OPEN evidence and rejected scopes are preserved.

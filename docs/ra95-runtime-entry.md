@@ -194,3 +194,40 @@ Set runtime.startupFence to an exact pinned input, with literal --no-build and -
 Fresh evidence scratch/runs/ra95-original-startup-implementation-20261205T1634/ uses the preserved original-startup-1600 recipe as data and reconstructs fresh channels without executing closed helpers. Original Node v24.18.1, 246 source records, 27 authenticated pngjs members, module and save identities are retained. The original test/run.js opens the pinned input file and reaches its first WASM read. The focused suite passes 51 checks, adding success, unprepared read, write, WASM memory/compile refusal, premature success, child-side input drift, unpinned fence, missing no-build and inherited-override checks. Every spawned child requires close, stdout/stderr EOF and independent ESRCH; the authentic native adapter also records /proc absence. Failed development checks remain separately retained and do not upgrade historical UNKNOWN evidence.
 
 The fence reads no snapshot and executes no guest instructions. Snapshot restore, game boot, visible gameplay and CPU performance remain unqualified; CPU is null. No emulator slots or boxes are used. The original game recipe remains linked to perf-suite T-797f7d86 through scratch/runs/ra95-runtime-entry-20261205T1438/recipe.json and scratch/runs/ra95-progress-20261205T0416/preflight.json. Qualified capsules and rejected scopes are unchanged.
+
+## Persistent native control and original closure blocker
+
+`runtime.controlStdin: true` supplies a writable child pipe and requires an
+`onChild(child)` callback on `create` with the production native adapter.
+Observers and the cleanup watchdog register before that callback; callback
+failure still collects actual close, both EOFs and independent PID absence.
+The caller owns command framing and sequential exact ACK checks. An ACK alone
+does not establish gameplay. The native disk monitor now uses the current
+`/home` minimum of 1,560,000,000 bytes. Older 6 GB refusals remain closed.
+
+Normal runtime `fs.readFileSync` source reads now use authenticated prepared
+bytes, matching CommonJS imports; non-source I/O retains Node behavior. This
+preserves source context without deleting snapshot fingerprints. Startup-fence
+mode retains its separate read-only view and execution refusal.
+
+Run `ra95-original-mission-gameplay-20261205T180205` proved a harmless
+parent/controller nonce handshake and a second handshake before its sole
+original runner allocation. With the original 246 sources, 27 pngjs members,
+15 helpers and all 32 input pins, the runner exited 1 on missing
+`./cli-wave-callback-owner` from `test/run.js:3082`, before snapshot restore.
+No ping ACK, current mission image, action or visible consequence was obtained.
+The native child closed with both EOFs, ESRCH and `/proc` absence; slot 1 was
+released. This demonstrates that the earlier module-read fence did not qualify
+later imports. The game was not retried.
+
+The supplemental recipe retains all original source/input pins and adds only
+`test/cli-wave-callback-owner.js` from original Git
+`d342f6b1583f104bf229c2bfdb3f1be9832ff357`, SHA-256
+`ee1a07cb813ba85205f5093f2c496ed86b1ab2218f0ca463fbef9a1a2def31fe`.
+An isolated native import of that original helper passes without guest
+allocation or global slots. The supplemented original runner has not been run;
+further dependencies and gameplay remain OPEN. The 53 focused checks include
+a real pipe nonce round trip, prepared-source read and throwing callback
+cleanup; the locked build passes. See the [gameplay task note](re-notes/ra95-original-mission-gameplay-20261205.md)
+for exact recovery and perf-suite linkage. Historical UNKNOWN records and all
+automatic-review-rejected scopes remain unchanged; CPU remains null.

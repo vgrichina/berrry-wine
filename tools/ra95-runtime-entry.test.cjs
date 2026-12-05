@@ -260,7 +260,7 @@ async function main() {
   // Real production supervision from immutable Git bytes, with no supervisor
   // callback substitute and no emulator slot acquisition. These tests never
   // depend on a retained scratch run.
-  for (const kind of ['success', 'failure', 'cancellation', 'deadline', 'setup', 'output-limit']) {
+  for (const kind of ['success', 'failure', 'cancellation', 'deadline', 'setup', 'output-limit', 'pipe-handshake', 'callback-failure']) {
     await check('authenticated native adapter ' + kind + ' closes pipes and independently proves absence', async () => {
       const f = fixture(), repo = path.resolve(__dirname, '..');
       f.options.root = repo;
@@ -291,12 +291,23 @@ async function main() {
         f.options.sources.push({file, head: null, patches: [p], sha256: sha(source)});
         f.runtime.entry = file;
       }
+      if (['pipe-handshake', 'callback-failure'].includes(kind)) {
+        const file='pipe.cjs', source="const fs=require('fs');if(fs.readFileSync(__dirname+'/dependency.cjs','utf8')!==\"module.exports='AUTHORED';\\n\\n\")throw Error('live source read');require('readline').createInterface({input:process.stdin}).once('line',line=>{console.log('ACK:'+line);process.exit(0)});\n";
+        const p=path.join(f.dir,'pipe.patch');fs.writeFileSync(p,patch(file,source));
+        f.options.patches.push({file:p,sha256:sha(fs.readFileSync(p))});
+        f.options.sources.push({file,head:null,patches:[p],sha256:sha(source)});
+        f.runtime.entry=file;f.runtime.controlStdin=true;
+        f.options.onChild=child=>{
+          if(kind==='callback-failure')throw Error('PIPE_CALLBACK_FAILURE');
+          assert(child.stdin.writable);child.stdin.end('nonce-731\n');
+        };
+      }
       if (kind === 'deadline') f.runtime.runtimeSeconds = 0.4;
       f.runtime.signal = controller.signal;
       let r;
       try {
-        if (['setup', 'output-limit'].includes(kind)) await assert.rejects(create(f.options).run(f.runtime), e => {
-          assert.match(e.message, kind === 'setup' ? /SYNTHETIC_SETUP_FAILURE/ : /native child output limit/); r = e; return true;
+        if (['setup', 'output-limit', 'callback-failure'].includes(kind)) await assert.rejects(create(f.options).run(f.runtime), e => {
+          assert.match(e.message, kind === 'setup' ? /SYNTHETIC_SETUP_FAILURE/ : kind === 'callback-failure' ? /PIPE_CALLBACK_FAILURE/ : /native child output limit/); r = e; return true;
         });
         else r = await create(f.options).run(f.runtime);
       } finally { clearTimeout(timer); }
@@ -306,6 +317,8 @@ async function main() {
       assert.throws(() => process.kill(o.pid, 0), {code: 'ESRCH'});
       assert.equal(r.receipt.pid, o.pid); assert.equal(r.receipt.leaked, false);
       if (kind === 'success') { assert.equal(r.exit, 0); assert.equal(o.stdout, 'AUTHORED\n'); }
+      if (kind === 'pipe-handshake') { assert.equal(r.exit,0); assert.equal(o.stdout,'ACK:nonce-731\n'); }
+      assert.equal(r.receipt.disk.minFreeBytes,1560000000);
       if (kind === 'failure') { assert.equal(r.exit, 7); assert.equal(o.stderr, 'AUTHORED\n'); }
       if (kind === 'cancellation') assert.equal(r.receipt.terminationCause.source, 'incoming-signal');
       if (kind === 'deadline') assert.equal(r.receipt.terminationCause.source, 'runtime-deadline');
