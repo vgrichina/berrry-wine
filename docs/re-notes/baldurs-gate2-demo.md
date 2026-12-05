@@ -272,3 +272,5 @@ opens Cell02, recruits Minsc, and demonstrates independent party control.
 The guest's three-member quicksave and current7209 checkpoint are retained.
 The separate WARP queue closed on its disk guard before starting a guest;
 the new nested perf-suite entry is preparation only, with no new timing claim.
+
+- 2026-12-04 recruited-party continuation: [Jaheira quest, authentic quicksave reload, checkpoint restore and strict 10s all-instance gameplay capsule](bg2-party-progress-20261204.md). No combat or area-transition claim; no CPU timing.
