@@ -2010,3 +2010,10 @@ guard; personally reviewed F1 shows **1/21 kills, 78 HP, goals 0/1**.
 Authentic F6 quick-save files are retained. New S4325 normally restored with
 byte-identical initial/+5 PNGs and a verified restored F1 count. No elevator
 completion or level transition; the historical 10/18 save remains missing.
+
+2026-12-05 further ordinary navigation: [lower ladder chamber and verified S4962](quake2-progress-20261205T0123.md).
+Qualified S4325 continued through the crate room's floor opening to the lower
+chamber with the explicit MOVE UP ladder prompt. Kills remain **1/21**, HP78,
+goals0/1; ladder ascent and elevator completion are not established. Authentic
+F6 saves are retained; new S4962 normally restores with byte-identical initial
+and +5-batch PNGs using the same retained module.
