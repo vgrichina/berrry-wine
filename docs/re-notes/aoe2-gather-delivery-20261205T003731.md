@@ -75,7 +75,7 @@ prior pinned inputs remain untouched. No input was replaced or archived.
 ## Resource closure
 
 The whole-batch reservation assigns 100,000,000 bytes to this task; retained
-task evidence is below 40 MB. No obsolete ordinary-budget lock was used.
+task evidence is below 45 MB. No obsolete ordinary-budget lock was used.
 Each scope acquired one weighted global emulator slot before starting its
 guest, with a finite 300-second admission and 180-second runtime limit under
 `tools/native-supervise.cjs`. Both native disk guards sampled above
