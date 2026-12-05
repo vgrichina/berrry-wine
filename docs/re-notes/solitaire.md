@@ -1,5 +1,31 @@
 # Solitaire (NT debug build in Entertainment Pack)
 
+## Original S1131 attempt, 2026-12-05 17:51 UTC
+
+`scratch/runs/solitaire-original-legal-gameplay-20261205T175023/` freshly
+matched all 212 selected source pins and 16 original input pins, before and
+after its single native run. The published selected-source transfer installed
+212 records; original CARDS initialized successfully (`cdtInit=1`, 71×96).
+The eight focused startup tests passed. This does **not** prove restored play.
+
+The outer launch omitted persistent stdin, leaving the driver fd0 at
+`/dev/null`. The tool refused the attempted stdin write; a subsequent local
+fd0 write went to `/dev/null`, never to the runner. No control request or ACK,
+snapshot restore, step, capture, personally viewed board, input gesture or
+score consequence occurred. Actual endpoint: frozen startup, batch **0**.
+The worker sent SIGTERM to its supervisor and closed the scope without retry.
+Guest and launcher exited 0 with both launcher streams at EOF; tracked PIDs
+and driver were absent, and weighted slot3 was released. Native supervision
+used the current 1,560,000,000-byte floor, sampled minimum 5,814,874,112 bytes,
+and finite 590/600-second runtime/cleanup deadlines; no disk guard triggered.
+
+The original T-797f7d86-2926-4c12-9343-2d1e89762b43 perf recipe retains its
+preparation status and now records this unsuccessful attempt. CPU is null.
+Historical timeout cause remains UNPROVEN; rejected1146 finalization,
+older0117 cleanup, original/qualified/OPEN/UNKNOWN evidence and peer WIP were
+preserved in every part. No new snapshot, WARP, media copy, box or worker.
+This is a launcher control-channel blocker, not a demonstrated emulator defect.
+
 2026-09-10 mobile assertion diagnosis; no runtime fix implemented.
 
 `sol`, `test/binaries/entertainment-pack/sol.exe`, preferred/runtime base
