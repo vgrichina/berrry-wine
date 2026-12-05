@@ -19,6 +19,98 @@ function checked(pin) {
     throw Error('INPUT_IDENTITY ' + pin.path);
   return b;
 }
+// Hash installed media in place, with bounded memory. Never stage/copy media.
+function verifyFile(pin) {
+  if (!Number.isSafeInteger(pin.bytes) || pin.bytes < 0 || !/^[a-f0-9]{64}$/.test(pin.sha256))
+    throw Error('FILE_PIN_REQUIRED ' + pin.path);
+  const fd = fs.openSync(pin.path, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+  try {
+    const stat = fs.fstatSync(fd), hash = crypto.createHash('sha256');
+    if (!stat.isFile() || stat.size !== pin.bytes) throw Error('FILE_IDENTITY ' + pin.path);
+    const b = Buffer.alloc(65536); let n, count = 0;
+    while ((n = fs.readSync(fd, b, 0, b.length, null))) { count += n; hash.update(b.subarray(0, n)); }
+    if (count !== pin.bytes || hash.digest('hex') !== pin.sha256) throw Error('FILE_IDENTITY ' + pin.path);
+  } finally { fs.closeSync(fd); }
+}
+function registeredGame(sources) {
+  // The registry has one optional generated-size import. Execute only these
+  // authenticated bytes, with a fixed environment; never require live apps.js.
+  const vm = require('node:vm'), cache = new Map();
+  function load(file) {
+    if (cache.has(file)) return cache.get(file).exports;
+    const row = sources.get(file);
+    if (!row || sha(row.source) !== row.sha256) throw Error('REGISTRY_HOST_IDENTITY ' + file);
+    const module = {exports: {}}; cache.set(file, module);
+    const req = q => {
+      if (q !== './app-file-sizes.generated.js') throw Error('REGISTRY_IMPORT ' + q);
+      return load(path.resolve(path.dirname(file), q));
+    };
+    let caught;
+    const context = vm.createContext({module, exports: module.exports,
+      process: {env: {}}, require(q) { try { return req(q); } catch (e) { caught = e; throw e; } }});
+    new vm.Script(row.source.toString(), {filename: file}).runInContext(context, {timeout: 3000});
+    if (caught) throw caught; // the original optional-import catch grants no fallback
+    return module.exports;
+  }
+  const app = load(path.resolve(__dirname, '../lib/apps.js')).APPS?.heroes3_demo;
+  if (!app || app.localFileManifest) throw Error('ORIGINAL_REGISTERED_GAME_REQUIRED');
+  return JSON.parse(JSON.stringify({app: 'heroes3_demo', exe: app.exe,
+    dlls: app.dlls, files: app.files, requiredFiles: app.requiredFiles}));
+}
+function resolveGame(sources, game, args) {
+  const manifest = registeredGame(sources);
+  if (sha(JSON.stringify(manifest)) !== game.manifestSha256) throw Error('GAME_MANIFEST_IDENTITY');
+  const values = name => args.filter(a => a === '--' + name || a.startsWith('--' + name + '='));
+  const one = name => {
+    const a = values(name);
+    if (a.length > 1 || a.some(x => !x.startsWith('--' + name + '=') || !x.slice(name.length + 3)))
+      throw Error('GAME_ARGUMENT ' + name);
+    return a[0]?.slice(name.length + 3);
+  };
+  if (one('app') !== 'heroes3_demo' || values('exe').length ||
+      one('wasm') !== path.resolve(identities.module.path) || !args.includes('--no-build') ||
+      args.some(a => /^--(?:threads(?:-serial)?|zip|child-memory|snapshot-save(?:-exit)?)(?:=|$)/.test(a)))
+    throw Error('ORIGINAL_GAME_SELECTION_REQUIRED');
+  const urls = [...new Set([manifest.exe, ...manifest.dlls,
+    ...manifest.files.map(f => typeof f === 'string' ? f : f.url)])];
+  const pins = new Map();
+  for (const pin of game.media) {
+    const key = path.resolve(pin.path);
+    if (pins.has(key)) throw Error('DUPLICATE_MEDIA_PIN');
+    pins.set(key, {...pin, path: key});
+  }
+  if (pins.size !== urls.length) throw Error('GAME_MEDIA_SET');
+  const media = urls.map(url => {
+    const pin = pins.get(path.resolve(__dirname, '..', url));
+    if (!pin) throw Error('GAME_MEDIA_PATH ' + url);
+    verifyFile(pin); return pin;
+  });
+  const selected = [];
+  const input = one('input-file'), snapshot = one('snapshot-load');
+  if (input && values('input').length) throw Error('GAME_INPUT_CONFLICT');
+  if (input) selected.push({kind: 'input', path: path.resolve(input)});
+  if (snapshot) selected.push({kind: 'snapshot', path: path.resolve(snapshot)});
+  for (const arg of values('vfs-mount')) {
+    if (!arg.startsWith('--vfs-mount=')) throw Error('GAME_MOUNT_ARGUMENT');
+    for (const spec of arg.slice(12).split(',').map(s => s.trim()).filter(Boolean)) {
+      const eq = spec.indexOf('=');
+      if (eq <= 0 || !spec.slice(eq + 1)) throw Error('GAME_MOUNT_ARGUMENT');
+      selected.push({kind: 'mount', path: path.resolve(spec.slice(0, eq).trim()), guest: spec.slice(eq + 1)});
+    }
+  }
+  const dependencies = game.dependencies || [];
+  if (dependencies.length !== selected.length) throw Error('GAME_DEPENDENCY_SET');
+  const used = new Set();
+  const inputs = selected.map(want => {
+    const i = dependencies.findIndex((p, i) => !used.has(i) && p.kind === want.kind &&
+      path.resolve(p.path) === want.path && p.guest === want.guest);
+    if (i < 0) throw Error('GAME_DEPENDENCY_PATH ' + want.kind);
+    used.add(i);
+    const pin = {...dependencies[i], path: want.path}; verifyFile(pin); return pin;
+  });
+  return {manifest, manifestSha256: game.manifestSha256, media, inputs,
+    snapshot: snapshot ? 'identity-checked-not-restored' : 'inactive'};
+}
 // Recover every host row, not just selected imports, before a runtime exists.
 // Recipes and patches must themselves carry caller-selected expected hashes.
 function recoverHost({manifest, patches}) {
@@ -38,22 +130,46 @@ function recoverHost({manifest, patches}) {
   }
   return sources;
 }
+function recoverGitData({head, rows}) {
+  if (!/^[a-f0-9]{40}$/.test(head)) throw Error('DATA_GIT_IDENTITY');
+  const data = new Map();
+  for (const pin of rows) {
+    if (!/^[\w./-]+$/.test(pin.path) || pin.path.split('/').includes('..')) throw Error('DATA_PATH');
+    const b = cp.execFileSync('git', ['show', head + ':' + pin.path],
+      {timeout: 10000, maxBuffer: 8000000, stdio: ['ignore', 'pipe', 'pipe']});
+    if (b.length !== pin.bytes || sha(b) !== pin.sha256) throw Error('DATA_RECOVERY ' + pin.path);
+    const key = path.resolve(pin.path);
+    if (data.has(key)) throw Error('DUPLICATE_DATA');
+    data.set(key, {source: b, sha256: pin.sha256});
+  }
+  return data;
+}
 // Serialized verbatim into the child; all relative imports use private bytes.
 // No require.cache or filesystem fallback for JS, JSON, or native packages.
 function authenticatedHost(bundle) {
   const fs = require('node:fs'), path = require('node:path'), M = require('node:module');
   const crypto = require('node:crypto'), vm = require('node:vm');
   const hash = b => crypto.createHash('sha256').update(b).digest('hex');
-  const imports = [], reads = [];
+  const imports = [], reads = [], guestAttempts = [], nestedAttempts = [];
+  const workerRequests = [];
   let fatal = null;
   const fail = message => { fatal ||= Error(message); throw fatal; };
   const sources = new Map(), cache = new Map(), external = new Map(bundle.externals.map(p => [p.path, p]));
   if (process.version !== bundle.node.version || process.execPath !== bundle.node.path ||
       hash(fs.readFileSync(process.execPath)) !== bundle.node.sha256) throw Error('CHILD_NODE_IDENTITY');
   for (const pin of bundle.inputs) {
-    const b = fs.readFileSync(pin.path);
-    if (hash(b) !== pin.sha256 || (pin.bytes !== undefined && pin.bytes !== b.length))
-      throw Error('CHILD_INPUT_IDENTITY ' + pin.path);
+    const fd = fs.openSync(pin.path, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+    try {
+      const stat = fs.fstatSync(fd), digest = crypto.createHash('sha256');
+      if (!stat.isFile() || pin.bytes !== undefined && stat.size !== pin.bytes)
+        throw Error('CHILD_INPUT_IDENTITY ' + pin.path);
+      const chunk = Buffer.alloc(65536); let n, count = 0;
+      while ((n = fs.readSync(fd, chunk, 0, chunk.length, null))) {
+        count += n; digest.update(chunk.subarray(0, n));
+      }
+      if (count !== stat.size || digest.digest('hex') !== pin.sha256)
+        throw Error('CHILD_INPUT_IDENTITY ' + pin.path);
+    } finally { fs.closeSync(fd); }
   }
   for (const row of bundle.records) {
     const b = Buffer.from(row.base64, 'base64');
@@ -63,39 +179,116 @@ function authenticatedHost(bundle) {
   // Dependency probes execute the ORIGINAL CLI bytes. They refuse guest VM
   // creation and every unpinned disk read; they cannot become a game boot.
   if (bundle.dependencyProbe) {
-    function refuseGuest() { return fail('DEPENDENCY_PROBE_GUEST_REFUSED'); }
-    for (const key of ['compile', 'compileStreaming', 'instantiate', 'instantiateStreaming', 'Module', 'Instance', 'Memory'])
-      WebAssembly[key] = refuseGuest;
+    for (const key of ['compile', 'compileStreaming', 'instantiate', 'instantiateStreaming', 'Module', 'Instance', 'Memory', 'Table', 'Global'])
+      WebAssembly[key] = function() { guestAttempts.push(key); return fail('DEPENDENCY_PROBE_GUEST_REFUSED ' + key); };
   }
+  let auditWritten = false;
+  const audit = () => {
+    if (auditWritten || !bundle.reportImports) return;
+    auditWritten = true;
+    const text = '[authenticated-host] ' + JSON.stringify({entry: bundle.entry,
+      imports, reads, guestAttempts, nestedAttempts, workerRequests,
+      workerProbe: !!bundle.workerProbe, game: bundle.game || null,
+      fatal: fatal?.message || null, dependencyProbe: bundle.dependencyProbe}) + '\n';
+    // A Worker must deliver its receipt before waking the blocked constructor;
+    // its parent's queued console stream could otherwise be terminated first.
+    if (bundle.workerProbe) fs.writeSync(1, text);
+    else console.log(text.trimEnd());
+  };
   process.once('exit', () => {
     if (fatal) process.exitCode = 1;
-    if (bundle.reportImports) console.log('[authenticated-host] ' + JSON.stringify({entry: bundle.entry,
-      imports, reads, fatal: fatal?.message || null, dependencyProbe: bundle.dependencyProbe}));
+    audit();
   });
   // Host data such as api_table.json is sometimes consumed through fs instead
   // of require. Those reads must consume the same authenticated private bytes.
   const readFileSync = fs.readFileSync.bind(fs);
+  const openSync = fs.openSync.bind(fs), readSync = fs.readSync.bind(fs);
+  const fstatSync = fs.fstatSync.bind(fs), closeSync = fs.closeSync.bind(fs);
+  const pins = new Map(bundle.inputs.map(pin => [path.resolve(pin.path), pin]));
+  function diskBytes(key) {
+    const pin = pins.get(key);
+    if (!pin) return fail('UNPREPARED_FILE ' + key);
+    const fd = openSync(pin.path, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+    try {
+      const stat = fstatSync(fd);
+      if (!stat.isFile() || (pin.bytes !== undefined && stat.size !== pin.bytes))
+        return fail('CHILD_INPUT_DRIFT ' + key);
+      const b = Buffer.alloc(stat.size); let n = 0, count;
+      while (n < b.length && (count = readSync(fd, b, n, b.length - n, null))) n += count;
+      const extra = Buffer.alloc(1);
+      if (n !== b.length || readSync(fd, extra, 0, 1, null) || hash(b) !== pin.sha256)
+        return fail('CHILD_INPUT_DRIFT ' + key);
+      reads.push(key); return b;
+    } finally { closeSync(fd); }
+  }
+  const handles = new Map(); let nextHandle = -10000;
+  // Original --input-file reads via open/fstat/read/close, not readFileSync.
+  // Serve an authenticated immutable view, including reads with explicit offset.
+  if (bundle.dependencyProbe || bundle.game) {
+    if (bundle.game) {
+      const directories = new Map();
+      for (const file of [...sources.keys(), ...pins.keys()]) {
+        for (let child = file, dir = path.dirname(file); child !== dir; child = dir, dir = path.dirname(dir)) {
+          if (!directories.has(dir)) directories.set(dir, new Set());
+          directories.get(dir).add(path.basename(child));
+        }
+      }
+      fs.existsSync = file => sources.has(path.resolve(file)) || pins.has(path.resolve(file)) || directories.has(path.resolve(file));
+      fs.realpathSync = file => {
+        const key = path.resolve(file);
+        if (!sources.has(key) && !pins.has(key)) return fail('UNPREPARED_REALPATH ' + key);
+        return key;
+      };
+      fs.readdirSync = file => {
+        const key = path.resolve(file);
+        if (!directories.has(key)) return fail('UNPREPARED_DIRECTORY ' + key);
+        return [...directories.get(key)].sort();
+      };
+    }
+    fs.openSync = function(file, flags) {
+      const key = typeof file === 'string' ? path.resolve(file) : null;
+      if (flags !== 'r' && flags !== fs.constants.O_RDONLY &&
+          flags !== (fs.constants.O_RDONLY | fs.constants.O_NONBLOCK)) return fail('UNPREPARED_FILE_WRITE');
+      const bytes = sources.has(key) ? Buffer.from(sources.get(key)) : diskBytes(key);
+      const fd = nextHandle--; handles.set(fd, {bytes, offset: 0}); return fd;
+    };
+    fs.fstatSync = fd => {
+      const h = handles.get(fd);
+      if (!h) return fail('UNPREPARED_FILE_DESCRIPTOR');
+      return {size: h.bytes.length, isFile: () => true};
+    };
+    fs.readSync = function(fd, b, offset, length, position) {
+      const h = handles.get(fd);
+      if (!h) return fail('UNPREPARED_FILE_DESCRIPTOR');
+      const pos = position == null ? h.offset : position;
+      if (!Number.isSafeInteger(pos) || pos < 0) return fail('INVALID_FILE_POSITION');
+      const count = h.bytes.copy(b, offset, pos, Math.min(h.bytes.length, pos + length));
+      if (position == null) h.offset += count;
+      return count;
+    };
+    fs.closeSync = fd => { if (!handles.delete(fd)) return fail('UNPREPARED_FILE_DESCRIPTOR'); };
+    for (const key of ['readFile', 'open', 'createReadStream']) fs[key] = () => fail('ASYNC_FILE_NOT_PREPARED');
+    for (const key of ['readFile', 'open']) fs.promises[key] = async () => fail('ASYNC_FILE_NOT_PREPARED');
+  }
   fs.readFileSync = function(file, options) {
     const key = typeof file === 'string' ? path.resolve(file) : null;
     if (!sources.has(key)) {
       if (bundle.dependencyProbe && !bundle.inputs.some(pin => path.resolve(pin.path) === key))
-        throw Error('DEPENDENCY_PROBE_UNPINNED_READ ' + key);
+        return fail('DEPENDENCY_PROBE_UNPINNED_READ ' + key);
       // Host source/data is never recovered from the working tree.
       if (key && /\.(?:js|cjs|mjs|json)$/.test(key) &&
           !bundle.inputs.some(pin => path.resolve(pin.path) === key))
         return fail('UNPREPARED_HOST_READ ' + key);
       const pin = bundle.inputs.find(pin => path.resolve(pin.path) === key);
       if (pin) {
-        const b = readFileSync(file);
-        if (hash(b) !== pin.sha256 || (pin.bytes !== undefined && pin.bytes !== b.length))
-          return fail('CHILD_INPUT_DRIFT ' + key);
-        reads.push(key);
+        const b = diskBytes(key);
         const encoding = typeof options === 'string' ? options : options?.encoding;
         return encoding ? b.toString(encoding) : b;
       }
       return readFileSync(file, options);
     }
     const b = Buffer.from(sources.get(key));
+    reads.push(key);
     const encoding = typeof options === 'string' ? options : options?.encoding;
     return encoding ? b.toString(encoding) : b;
   };
@@ -136,15 +329,69 @@ function authenticatedHost(bundle) {
         const fn = vm.runInThisContext(M.wrap(code), {filename: file, importModuleDynamically: () => fail('DYNAMIC_HOST_NOT_PREPARED')});
         fn.call(m.exports, m.exports, req, m, file, path.dirname(file));
       }
+      if (bundle.game && file === path.resolve(path.dirname(bundle.entry), '../lib/apps.js')) {
+        const app = m.exports.APPS?.heroes3_demo;
+        const manifest = {app: 'heroes3_demo', exe: app?.exe, dlls: app?.dlls,
+          files: app?.files, requiredFiles: app?.requiredFiles};
+        if (hash(JSON.stringify(manifest)) !== bundle.game.manifestSha256)
+          return fail('CHILD_GAME_MANIFEST_IDENTITY');
+      }
       m.loaded = true; return m.exports;
     } catch (e) { cache.delete(file); throw e; }
   }
-  // Nested hosts would lose this authenticated closure and its cancellation
-  // boundary. A future threaded route must supply its own authenticated bridge.
-  const refuse = () => { throw Error('NESTED_HOST_NOT_PREPARED'); };
+  // The selected desktop authority runs ORIGINAL bytes in a fresh native
+  // Worker with the same private loader. It stops before opening its socket.
+  // No guest Worker, game memory or external desktop endpoint is admitted.
+  const refuse = kind => { nestedAttempts.push(kind); return fail('NESTED_HOST_NOT_PREPARED ' + kind); };
   const cp = require('node:child_process');
-  for (const k of ['spawn', 'spawnSync', 'fork', 'exec', 'execSync', 'execFile', 'execFileSync']) cp[k] = refuse;
-  require('node:worker_threads').Worker = class { constructor() { refuse(); } };
+  for (const k of ['spawn', 'spawnSync', 'fork', 'exec', 'execSync', 'execFile', 'execFileSync']) cp[k] = () => refuse(k);
+  const threads = require('node:worker_threads'), NativeWorker = threads.Worker;
+  const desktopEntry = path.resolve(path.dirname(bundle.entry), '../lib/process-desktop.js');
+  if (bundle.workerProbe) {
+    threads.workerData = threads.workerData.original;
+    require('node:net').Server.prototype.listen = function() {
+      try { return fail('DEPENDENCY_PROBE_DESKTOP_LISTEN_FENCE'); }
+      finally { audit(); }
+    };
+  }
+  if (bundle.game && bundle.dependencyProbe) {
+    // ProcessDesktop normally creates a temporary socket directory first.
+    // Represent only that directory virtually: the fence opens no socket and
+    // needs no disk allocation. Other writes remain refused.
+    const virtual = new Set();
+    fs.mkdtempSync = prefix => {
+      if (prefix !== path.join(require('node:os').tmpdir(), 'wine-desktop-'))
+        return fail('UNPREPARED_TEMP_DIRECTORY');
+      const dir = prefix + crypto.randomUUID(); virtual.add(dir); return dir;
+    };
+    fs.chmodSync = (dir, mode) => {
+      if (!virtual.has(dir) || mode !== 0o700) return fail('UNPREPARED_CHMOD');
+    };
+    fs.rmSync = dir => { if (!virtual.delete(dir)) return fail('UNPREPARED_REMOVE'); };
+  }
+  threads.Worker = class extends NativeWorker {
+    constructor(file, options) {
+      if (!bundle.game || !bundle.dependencyProbe || bundle.workerProbe) refuse('Worker');
+      const key = typeof file === 'string' ? path.resolve(file) : '';
+      if (key !== desktopEntry || !sources.has(key)) fail('WORKER_ENTRY_NOT_PREPARED');
+      const data = options?.workerData;
+      if (Object.keys(options).some(k => k !== 'workerData') ||
+          data?.role !== 'desktop-authority' || data.observeDirectory ||
+          !(data.buffer instanceof SharedArrayBuffer) || data.buffer.byteLength !== 1048584 ||
+          !data.endpoint || typeof data.endpoint.path !== 'string' || typeof data.endpoint.token !== 'string')
+        fail('WORKER_REQUEST_NOT_PREPARED');
+      workerRequests.push({path: key, sha256: hash(sources.get(key)),
+        role: data.role, bufferBytes: data.buffer.byteLength});
+      const workerBundle = {...bundle, entry: key, args: [], inputs: [], game: null, workerProbe: true};
+      const program = `const t=require('node:worker_threads');const ready=t.workerData.original.buffer;
+        try { (${authenticatedHost.toString()})(t.workerData.bundle); }
+        catch(e) { console.error(e.stack);process.exitCode=1;
+          const b=Buffer.from(JSON.stringify({error:String(e.message).slice(0,2000)}));
+          new Uint8Array(ready,8,b.length).set(b);const w=new Int32Array(ready,0,2);
+          Atomics.store(w,1,b.length);Atomics.store(w,0,1);Atomics.notify(w,0); }`;
+      super(program, {eval: true, workerData: {bundle: workerBundle, original: data}});
+    }
+  };
   process.argv = [process.execPath, bundle.entry, ...bundle.args];
   load(bundle.entry);
   if (fatal) throw fatal;
@@ -172,7 +419,7 @@ function finishPreflight({root, sources, write, packageIdentity = null}) {
   write('harness-recovery-before.json', JSON.stringify(report, null, 2) + '\n');
   return report;
 }
-function create({root, guard: rawGuard, host, sources: supplied, inputs = [], externals = [], pngjs}) {
+function create({root, guard: rawGuard, host, sources: supplied, inputs = [], externals = [], pngjs, game, data}) {
   if (typeof rawGuard !== 'function') throw Error('EXPLICIT_STORAGE_GUARD_REQUIRED');
   root = path.resolve(root);
   let state = 'new', refusal = null;
@@ -209,10 +456,28 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       for (const [file, row] of sources) {
         if (!path.isAbsolute(file) || sha(row.source) !== row.sha256) throw Error('HOST_IDENTITY ' + file);
       }
+      const hostCount = sources.size;
+      if (data) for (const [file, row] of recoverGitData(data)) {
+        if (sources.has(file)) throw Error('DATA_HOST_COLLISION');
+        sources.set(file, row);
+      }
       entry = path.resolve(entry);
       if (entry.includes('/scratch/runs/') || !sources.has(entry)) throw Error('FRESH_HOST_ENTRY_REQUIRED');
       if (!Array.isArray(args) || args.some(a => typeof a !== 'string')) throw Error('LITERAL_ARGS_REQUIRED');
-      const hostCount = sources.size, packages = {};
+      if (game && (!dependencyProbe || entry !== path.resolve(__dirname, '../test/run.js')))
+        throw Error('GAME_DEPENDENCY_PROBE_REQUIRED');
+      const resolvedGame = game ? resolveGame(sources, game, args) : null;
+      const allInputs = [identities.module, identities.save, ...inputs,
+        ...(resolvedGame ? [...resolvedGame.media, ...resolvedGame.inputs] : [])];
+      const uniqueInputs = new Map();
+      for (const pin of allInputs) {
+        const key = path.resolve(pin.path), old = uniqueInputs.get(key);
+        if (old && (old.sha256 !== pin.sha256 ||
+            old.bytes !== undefined && pin.bytes !== undefined && old.bytes !== pin.bytes))
+          throw Error('CONFLICTING_INPUT_PIN ' + key);
+        uniqueInputs.set(key, {...old, ...pin});
+      }
+      const dataCount = sources.size - hostCount, packages = {};
       let packageIdentity = null;
       if (pngjs) {
         if (sha(pngjs.lock.source) !== pngjs.lock.sha256) throw Error('PACKAGE_LOCK_IDENTITY');
@@ -229,8 +494,9 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       }
       guard(4096); fs.mkdirSync(root);
       const preflight = finishPreflight({root, sources, write, packageIdentity});
+      if (resolvedGame) write('game-dependencies.json', JSON.stringify(resolvedGame, null, 2) + '\n');
       const bundle = Buffer.from(JSON.stringify({entry, args, node: identities.node, externals, packages, dependencyProbe, reportImports,
-        inputs: [identities.module, identities.save, ...inputs],
+        game: resolvedGame, inputs: [...uniqueInputs.values()],
         records: [...sources].map(([file, row]) => ({path: file, sha256: row.sha256,
           base64: row.source.toString('base64')}))}));
       const program = `const fs=require('node:fs');const chunks=[];const s=fs.createReadStream(null,{fd:3});s.on('data',b=>chunks.push(b));s.on('error',e=>{throw e});s.on('end',()=>(${authenticatedHost.toString()})(JSON.parse(Buffer.concat(chunks))));`;
@@ -239,7 +505,8 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       const receipt = await launch({command: identities.node.path, args: ['-e', program],
         root: path.join(root, 'startup-logs'), timeoutMs, graceMs, closeMs,
         signal: aborter.signal, extraStdio: ['pipe'], writerOptions: {guard}, onChild,
-        spawnOptions: {env: {...process.env, NODE_OPTIONS: '', WINE_RUN_EXTRA_ARGS: ''}},
+        spawnOptions: {env: {...process.env, NODE_OPTIONS: '', WINE_RUN_EXTRA_ARGS: '',
+          WINE_PROCESS_DESKTOP: '', WINE_PROCESS_DESKTOP_OBSERVE: '', WINE_PROCESS_DESKTOP_CLAIM: ''}},
         setup(child, logs) {
           child.stdio[3].on('error', e => logs.stop(e));
           child.stdio[3].end(bundle);
@@ -248,7 +515,7 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
       for (const pin of [...preflight.helpers, ...preflight.dependencies]) checked(pin);
       const success = receipt.exit?.code === 0 && !receipt.exit?.signal && !receipt.failure &&
         !receipt.cleanupFailure && !receipt.writerReceipt?.failure && !receipt.writerReceipt?.terminalError;
-      const result = {status: success ? 'success' : 'failed', receipt, hostCount, packageCount: Object.keys(packages).length};
+      const result = {status: success ? 'success' : 'failed', receipt, hostCount, dataCount, packageCount: Object.keys(packages).length};
       if (!refusal) write('entry-terminal.json', JSON.stringify(result) + '\n', true);
       return result;
     } finally {
@@ -258,4 +525,4 @@ function create({root, guard: rawGuard, host, sources: supplied, inputs = [], ex
     }
   }});
 }
-module.exports = {create, recoverHost, finishPreflight, identities, sha};
+module.exports = {create, recoverHost, recoverGitData, finishPreflight, identities, sha, registeredGame, resolveGame, verifyFile};

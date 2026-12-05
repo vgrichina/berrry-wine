@@ -35,8 +35,9 @@ Callers must treat `status: failed` or a thrown preparation error as terminal.
 The first actual storage refusal latches; no later allocation is retried.
 
 Sources cross an extra pipe in memory. No source tree or transfer files are
-written. Nested processes and Workers fail closed because they would otherwise
-lose authenticated sources and the single-child cancellation boundary. A
+written. Nested processes and general Workers fail closed. The selected
+no-game desktop-authority probe described below transfers the private source
+closure to one native Worker and stops before its socket opens. A
 separately authorized future game invocation must reserve its normal weighted
 emulator admission outside this entry and retain the original host closure,
 including native packages/data. A successful fixture does not qualify missing
@@ -81,3 +82,52 @@ and setup-failure negatives with actual child close, both EOFs and independent
 PID absence. All 266 original host pins and Node20/module0408/save044349
 identities are preserved. T-797f7d86-2926-4c12-9343-2d1e89762b43 links to the
 original recipe as preparation only: no gameplay or CPU claim.
+
+The original registered manifest, input dependencies and snapshot selection
+are now admitted by `create({game, data, ...})`. `game` supplies the exact
+registered descriptor digest, all installed-media `{path, bytes, sha256}` pins,
+and exact `dependencies` for selected `input-file`, `snapshot-load` and
+`vfs-mount` arguments. Resolve the registry from recovered `apps.js` and its
+generated-size module; never substitute an EXE. `resolveGame` rejects incomplete
+or mismatched media sets, duplicate pins, conflicting inputs, unpinned mounts
+and snapshots, guest threads and snapshot creation. `recoverGitData` admits
+additional data by Git revision, size and digest. Font identities recovered
+this way are Git identities, not an observed historical font capture.
+
+The selected original044349 command has a pinned save mount and **inactive
+snapshot mode**. Preflight verifies the save; the guest has not consumed it at
+this fence. Input-file descriptor reads use immutable authenticated bytes and
+rehash the disk input when opened. Media verification streams 64 KiB chunks;
+no installed payload is staged or retained again.
+
+With `game` and `dependencyProbe: true`, original `test/run.js:3216` requests
+the original `lib/process-desktop.js:505` desktop-authority Worker. The bridge
+checks its source identity, role, options and shared-ready buffer, then sends
+the authenticated source closure directly to one fresh native Worker. Its
+loader executes the unchanged desktop module and six original dependencies.
+It refuses `net.Server.listen` before opening the desktop socket, writes a
+finite Worker audit, and wakes the original constructor with that error.
+The temporary socket directory is virtual in this probe. No external desktop
+endpoint is inherited; arbitrary Workers and nested processes remain refused.
+Parent close and process absence also establish termination of its native
+threads. This does not qualify desktop handshake, guest Workers or game boot.
+
+Fresh compact evidence is in
+`scratch/runs/heroes3-manifest-finish-20261205T1612/`. The preserved1602 scope
+remains `INCOMPLETE_STORAGE_REFUSAL`, final validation UNKNOWN and build NOT RUN;
+its helpers are data only. The fresh original execution authenticates all 266
+hosts and 24 installed files, executes 110 CLI modules and seven Worker
+modules, then fails by design at `DEPENDENCY_PROBE_DESKTOP_LISTEN_FENCE` before
+guest allocation, compilation or PE execution. Tests cover missing imports
+and package, corrupt media/save/host pins, descriptor read drift, manifest and
+selection drift, unpinned input/snapshot, cancellation and setup failure.
+Each retained child has real close, both EOFs, completed writer and independent
+process-absence checks. One helper recovery patch is shared across child
+receipts; stream logs retain unique observations. An earlier fixture-driver
+failure is preserved separately from the completed validation.
+
+Node20, module0408, save044349, all historical qualified/OPEN/UNKNOWN/rejected
+scopes and peer WIP are preserved. Snapshot restore, interactive guest input,
+later media reads and full desktop/guest startup remain OPEN. Perf-suite
+`T-797f7d86-2926-4c12-9343-2d1e89762b43` links to the original recipe only;
+no gameplay or CPU result is added. No game, emulator slot or box is used.
