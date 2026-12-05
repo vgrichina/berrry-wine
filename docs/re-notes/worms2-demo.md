@@ -146,3 +146,17 @@ preceded ordinary quit, native 0 and both EOFs. The aimed S1124 roundtrip is
 reusable under the same gates. No damaging opponent consequence was proved;
 the optional recording scope was not opened, CPU remains null, and no emulator
 fix follows. Earlier UNKNOWN signal history and excluded recordings stand.
+
+## 2026-12-05 bounded representative combat recording
+
+The [representative capture attempt](worms2-representative-combat-replay-20261205.md)
+accepted ordinary missed-shot combat without forcing damage. Both fresh S1124
+restores proved actual PNG, full memory, saved globals and host state, with
+explicit ordinary budget-input overlays. The second scope personally showed
+an explosion, settled tree cutout and the following Player 2 turn. No opponent
+damage claim follows. The first scope closed on externally received SIGTERM
+(sender UNKNOWN); the second hit the actual 1.56 GB disk guard at batch 2489.
+Both retained WARP files lack END and are excluded by the maintained grammar
+reader. There is no game strict endpoint verification, canonical recipe, CPU
+measurement or proved emulator defect. Both scopes are closed without leaks;
+original media, historical exclusions and S1124/S1825/S2226 remain unchanged.
