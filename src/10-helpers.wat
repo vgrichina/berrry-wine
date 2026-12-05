@@ -2634,6 +2634,7 @@
     (local $rec i32) (local $base i32) (local $high i32) (local $end i32)
     (local $cur i32) (local $header i32) (local $size i32)
     (local $entries i32) (local $headers i32) (local $steps i32)
+    (local $frontier i32) (local $reverse_complete i32)
     (local.set $rec (global.get $heap_sparse_record))
     (if (i32.eqz (local.get $rec)) (then (return)))
     (local.set $base (i32.atomic.load (local.get $rec)))
@@ -2653,6 +2654,8 @@
     (if (i32.eq (i32.load (call $g2w (local.get $base)))
       (i32.sub (local.get $end) (local.get $base))) (then (return)))
     (call $heap_bins_flush)
+    (local.set $frontier (local.get $high))
+    (local.set $reverse_complete (i32.const 1))
     ;; Preflight the entire chain, including its termination, before purge.
     ;; Count this arena's entries so no extra interior link survives the proof.
     (local.set $cur (global.get $free_list))
@@ -2665,12 +2668,24 @@
       (if (call $heap_block_bad (local.get $cur) (local.get $size)) (then (return)))
       (if (i32.and (i32.ge_u (local.get $cur) (local.get $base))
         (i32.lt_u (local.get $cur) (local.get $high)))
-        (then (local.set $entries (i32.add (local.get $entries) (i32.const 1)))))
+        (then
+          (local.set $entries (i32.add (local.get $entries) (i32.const 1)))
+          ;; Ascending bump allocations freed in allocation order produce a
+          ;; descending chain. Its contiguous partition proves every boundary
+          ;; in one pass, without a list search per header. Any gap, overlap,
+          ;; extra interior link or different order keeps the general proof.
+          (if (i32.ne (i32.add (local.get $cur) (local.get $size))
+                (local.get $frontier))
+            (then (local.set $reverse_complete (i32.const 0))))
+          (local.set $frontier (local.get $cur))))
       (local.set $cur (i32.load offset=4 (call $g2w (local.get $cur))))
       (br $list)))
     ;; Walk actual allocation boundaries, not just the sum of free sizes.
     ;; Every header must be found on this instance's validated chain. Bound
     ;; the combined search; a costly/incomplete proof simply keeps the arena.
+    (block $ownership_proved
+    (br_if $ownership_proved (i32.and (local.get $reverse_complete)
+      (i32.eq (local.get $frontier) (local.get $base))))
     (local.set $header (local.get $base))
     (block $covered (loop $blocks
       (br_if $covered (i32.eq (local.get $header) (local.get $high)))
@@ -2689,7 +2704,7 @@
       (local.set $headers (i32.add (local.get $headers) (i32.const 1)))
       (local.set $header (i32.add (local.get $header) (local.get $size)))
       (br $blocks)))
-    (if (i32.ne (local.get $headers) (local.get $entries)) (then (return)))
+    (if (i32.ne (local.get $headers) (local.get $entries)) (then (return))))
     ;; No peer owns a link and no allocation is live. Remove our links before
     ;; erasing headers; keep fresh-bump zero semantics across non-affine maps.
     (call $heap_free_list_purge (local.get $base) (local.get $end))

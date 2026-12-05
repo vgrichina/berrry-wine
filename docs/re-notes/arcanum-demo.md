@@ -195,3 +195,17 @@ instrumented compositor rate; audio, Windows parity and fullgame remain
 unqualified. See `scratch/runs/20261022-arcanum-software-frame-measure/REPORT.md`
 and its sealed raw archive/recovery recipe. Same assigned bx_4sszn2zj left
 RUNNING with test processes stopped; coordinator owns snapshot-stop.
+
+## Descending sparse-arena rewind integration (2026-12-05)
+
+The released allocator hunk and its maintained 11-case regression are adopted
+for publication together. The locked full build and existing heap regressions
+pass; unrelated helper WIP is excluded. The tested canonical module is
+`15217e722d8331b58623307ce79915eaf2ea03c893d89eafdc4908bcda69db83`.
+The original 37 media hashes match the retained October manifest. At fixed
+512 MiB the original still refuses allocations during loading and the first
+run exits at batch 15,678 before the menu. This does not establish that the
+original hit the quadratic rewind proof limit, and current crash-site gameplay
+remains unqualified. See [the implementation and original outcome](arcanum-fixed-allocator-original-loading-20261205.md).
+No gameplay checkpoint, game WARP, CPU measurement or speedup is claimed.
+Evidence: `scratch/runs/arcanum-fixed-allocator-original-loading-20261205T205838/`.
