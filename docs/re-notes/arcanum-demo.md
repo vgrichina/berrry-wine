@@ -1,5 +1,44 @@
 # Arcanum demo
 
+## Original fixture recovery recipe (2026-12-05)
+
+`node tools/fetch-fixture.js arcanum_demo --plan` now reports a read-only
+manual recovery recipe for this Tier A original. The default invocation is
+also read-only for Arcanum. No download, archive extraction, installer or game
+execution is supported by this recipe.
+
+The recorded distribution is `ArcanumDemo.rar` from
+`https://archive.org/download/ArcanumDemo/ArcanumDemo.rar`, 260,344,675 bytes,
+SHA-1 `3a9b2db49644186120a9520cd2eb5eefe509bcd0`, as retained in the candidate
+manifest. Its SHA-256 is UNKNOWN. No separate collection archive is recorded.
+The local ZIP repack mentioned in that manifest is a different identity.
+`Setup.exe`, `Setup.msi` and `Setup1.cab` are separate setup media with UNKNOWN
+sizes/hashes here; source-package verification cannot authenticate their bytes.
+
+The historical prepared installation is the 36-file tree described below,
+plus `.wine-assembly-browser.json`. Its EXE SHA-256 is
+`7a08deec1e919ffcf2293df4ca218876e3ea84a93554ae49ddc764423057bad9`, a historical
+local observation retained in [the current-execution note](arcanum-current-gameplay-20261202.md),
+not publisher authentication. Complete per-file hashes, native DLL hashes and
+the inventory digest are UNKNOWN in this recipe. The historical 328-byte
+`data/art/missing.dat` addition has UNKNOWN content/origin and hash: do not
+invent a replacement or claim the preparation chain is fully reproducible.
+Prefer unchanged retained prepared-file sync. Separate manual recovery must
+reject unsafe paths, links and case collisions before extraction or name changes.
+
+Planning does not parse an unpinned inventory, mutate partial sync files,
+remove historical preparation paths, or touch saves. It checks recorded package
+and EXE identities independently and leaves unpinned files unverified. Missing
+files after data loss do not mean the original was never acquired. Historical
+qualifications below, current heap/startup blockers, every OPEN/UNKNOWN and
+rejected scope remain unchanged. Closed helpers/channels are DATA only; future
+authorized runs require fresh helpers/channels.
+
+This is preparation for original-game perf-suite task
+`T-797f7d86-2926-4c12-9343-2d1e89762b43`; no gameplay, CPU result, new module,
+save, snapshot or WARP is produced. Evidence:
+`scratch/runs/fixture-next-original-20261205T1600/`.
+
 Registry id is `arcanum_demo`. The exe is `test/binaries/candidates/arcanum-demo/installed/arcanum.exe`, installed by the demo's own MSI. Load is slow because of the guest's own work. Text files are read byte by byte through `fgetc`, and every byte costs a full zlib `inflate()`. A 280s run reaches only about 23k batches at `--batch-size=50000`.
 
 ## It is a Direct3D 7 app by default (2026-09-23)

@@ -13,6 +13,12 @@ const https = require('node:https');
 const { validateLocalManifestSync } = require('../lib/app-files');
 const ROOT = path.resolve(__dirname, '..');
 const LIMIT = 256 * 1024 * 1024;
+const ARCANUM = {
+  base: 'test/binaries/candidates/arcanum-demo',
+  candidateSHA256: '600c1bfca487e50bbfbb3b752471533e0170fac61e3d2d2ef76b5ef9ce8844c7',
+  mappingSHA256: 'aea71377af17a4cc5dc675ddace9601c57e4f50c6cb253738bc250f4fae91fe4',
+  executableSHA256: '7a08deec1e919ffcf2293df4ca218876e3ea84a93554ae49ddc764423057bad9',
+};
 // These JSON receipts are DATA only: never invoke their closed controllers.
 const BG2 = {
   base: 'test/binaries/candidates/baldurs-gate2-demo',
@@ -235,6 +241,8 @@ function loadInputs(root = ROOT) {
     bg2SourceRecord: fs.readFileSync(path.join(root, BG2.sourceRecord), 'utf8'),
     bg2InstalledRecord: fs.readFileSync(path.join(root, BG2.installedRecord), 'utf8'),
     bg2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/baldurs-gate2-demo.md'), 'utf8'),
+    arcanumNotes: fs.readFileSync(path.join(root, 'docs/re-notes/arcanum-demo.md'), 'utf8'),
+    arcanumIdentityNotes: fs.readFileSync(path.join(root, 'docs/re-notes/arcanum-current-gameplay-20261202.md'), 'utf8'),
   };
 }
 function pinnedLocal(root, relative, pin, algorithm) {
@@ -822,10 +830,65 @@ function bg2Plan(inputs) {
   result.reason = 'Manual original split-Wise/InstallShield recovery only; all historical installed identities are checked separately from source parts and unpinned browser metadata. Current gameplay remains unverified.';
   return result;
 }
+function arcanumPlan(inputs) {
+  const { root, manifest, apps, sources, arcanumNotes = '', arcanumIdentityNotes = '' } = inputs;
+  const candidate = manifest.candidates.find(c => c.id === 'arcanum-demo');
+  const app = apps.arcanum_demo;
+  const { exe, files, localFileManifest, requiredFiles, dlls } = app;
+  const result = { appId: 'arcanum_demo', status: 'missing-provenance', recipe: null,
+    local: { complete: false, verification: 'incomplete-installed-payload-pinset', missing: [] },
+    provenance: { record: 'test/candidate-corpus/manifest.json', sourcesRecord: 'test/binaries/SOURCES.md', sourcePage: candidate?.sourcePage || null } };
+  if (manifest.assetRoot !== 'test/binaries/candidates' ||
+      digest(JSON.stringify(candidate) || '', 'sha256') !== ARCANUM.candidateSHA256 ||
+      digest(JSON.stringify({ exe, files, localFileManifest, requiredFiles, dlls }), 'sha256') !== ARCANUM.mappingSHA256 ||
+      app.localManifestIntegrity || app.startupRegistry?.length ||
+      !sources.includes('test/candidate-corpus/manifest.json') ||
+      !['Sierra/Arcanum Preview/', 'Setup.msi', 'Setup1.cab', 'missing.dat', '328 bytes', '36-file tree'].every(p => arcanumNotes.includes(p)) ||
+      !arcanumIdentityNotes.includes(ARCANUM.executableSHA256)) {
+    result.reason = 'Arcanum recovery requires its recorded original RAR, exact installed mapping, historical MSI preparation notes and executable identity.';
+    return result;
+  }
+  const unpinned = destination => {
+    const info = stat(noLinks(root, destination));
+    return { destination, size: null, sha256: null,
+      localState: !info ? 'absent' : info.isFile() && info.nlink === 1 && info.size > 0 ? 'present-unverified' : 'invalid' };
+  };
+  const packagePath = ARCANUM.base + '/ArcanumDemo.rar', pkg = candidate.packages[0];
+  const installedFiles = [{ destination: exe, size: null, sha256: ARCANUM.executableSHA256,
+    localState: pinnedLocal(root, exe, { sha256: ARCANUM.executableSHA256 }, 'sha256') }, ...dlls.map(unpinned)];
+  const inventory = unpinned(localFileManifest);
+  result.recovery = { kind: 'manual-original-installation', automaticExtraction: false,
+    historicalAcquisition: 'original-RAR-and-prepared-installed-tree-recorded',
+    availability: 'recorded-original-not-never-acquired',
+    records: ['test/candidate-corpus/manifest.json', 'docs/re-notes/arcanum-demo.md', 'docs/re-notes/arcanum-current-gameplay-20261202.md', 'lib/apps.js'],
+    collectionArchive: null,
+    package: { ...pkg, destination: packagePath, format: 'original-rar-distribution', sha256: null,
+      localState: pinnedLocal(root, packagePath, pkg, 'sha1'), pinProvenance: 'recorded-original-size-and-sha1-only' },
+    installer: { format: 'MSI-with-Setup1.cab', completePayloadPins: false,
+      files: ['Setup.exe', 'Setup.msi', 'Setup1.cab'].map(name => unpinned(ARCANUM.base + '/' + name)) },
+    installed: { files: installedFiles, inventory, completePayloadPins: false, gameplayReady: false,
+      historicalPreparedTreeFileCount: 36, executablePinProvenance: 'historical-20261202-local-observation-not-publisher-authentication',
+      preparationAsset: { destination: ARCANUM.base + '/installed/data/art/missing.dat', size: 328, sha256: null,
+        origin: 'historical-addition-content-and-origin-UNKNOWN', localState: unpinned(ARCANUM.base + '/installed/data/art/missing.dat').localState } },
+    steps: [
+      'Preserve every partial or concurrent sync, original module and save. Prefer syncing the unchanged complete prepared 36-file installed tree plus .wine-assembly-browser.json. Only the EXE has a retained hash here; the complete per-file pinset and inventory digest are UNKNOWN. Presence never certifies readiness; this tool does not parse a partial inventory.',
+      'If only source media survives, retain original ArcanumDemo.rar at package.destination and verify 260344675 bytes and recorded SHA-1 before separate manual recovery. RAR SHA-256 is UNKNOWN. No separate collection archive is recorded. A local ArcanumDemo.zip repack and __MACOSX forks are not original distribution identities. This tool downloads, extracts and executes nothing for Arcanum.',
+      'Historical preparation used unar (p7zip failed), copied Sierra/Arcanum Preview/, overlaid msiextract Setup.msi output from Setup1.cab under SOURCEDIR/Sierra/Arcanum Preview/, removed data/proto/ and stray msiexec.exe, lowercased names and added data/art/missing.dat (328 bytes). Setup media sizes/hashes and that added file content/origin are UNKNOWN here: do not fabricate them or claim this chain is fully reproducible. Recover retained authentic prepared files separately. Reject unsafe paths, links and case collisions before any separate extraction; never apply removals to a partial live sync.',
+      'Keep the registered native binkw32.dll and mss32.dll; no substitute DLLs or guest patches. Recheck node tools/fetch-fixture.js arcanum_demo --plan after sync. Historical qualifications, current heap/startup blockers and all OPEN/UNKNOWN/rejected scopes stand. Closed helpers and endpoints are DATA only; reconstruct fresh helpers/channels for future authorized runs. Link future original gameplay snapshot/WARP recovery to perf-suite T-797f7d86-2926-4c12-9343-2d1e89762b43; this recipe establishes no gameplay or CPU result.',
+    ] };
+  const observed = [...installedFiles, inventory];
+  result.local.missing = observed.filter(f => f.localState === 'absent').map(f => f.destination);
+  result.local.invalid = observed.filter(f => f.localState === 'invalid').map(f => f.destination);
+  result.local.missingManifest = inventory.localState === 'absent';
+  result.status = stat(noLinks(root, ARCANUM.base)) ? 'local-partial-sync' : 'unsupported';
+  result.reason = 'Original acquisition is recorded; read-only RAR/MSI recovery only. Distribution, unpinned setup media and historically prepared installation are distinct; complete payload provenance remains UNKNOWN.';
+  return result;
+}
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
   const app = apps[appId];
   if (!app) fail(`unknown registered appId: ${appId}`);
+  if (appId === 'arcanum_demo') return arcanumPlan(inputs);
   if (appId === 'mdk2_demo') return mdk2Plan(inputs);
   if (appId === 'disciples2_demo') return disciples2Plan(inputs);
   if (appId === 'baldurs_gate2_demo') return bg2Plan(inputs);
@@ -1080,6 +1143,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
+    console.log('arcanum_demo: read-only original RAR/MSI recovery; original size/SHA-1, unpinned setup media and historical installed EXE identity are separate. Complete installed pins and preparation-asset provenance remain UNKNOWN. No downloads or extraction.');
     console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. mdk2_demo: read-only manual IS6 recovery; original size/SHA-1 and historical executable/inventory/config anchors remain separate; no complete installed payload pinset, download, extraction or config writes. disciples2_demo: read-only manual Wise recovery; recorded collection and original installer size/SHA-256 are separate from installed EXE/SHW32 anchors; outer archive size/SHA-1/MD5 are separate; direct installer URL, outer SHA-256 and complete installed payload pins remain unknown. baldurs_gate2_demo: read-only manual seven-part Wise/InstallShield recovery; collection, installer parts and 645 historical installed identities are separate; browser metadata and concatenated SHA-256 remain UNKNOWN; no downloads or extraction. Other recorded packages report precise unsupported/missing provenance.');
     return;
   }

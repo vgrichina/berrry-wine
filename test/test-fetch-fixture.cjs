@@ -63,6 +63,86 @@ function target(inputs, suffix = '') { return path.join(inputs.root, 'test/binar
 async function check(name, run) { await run(); passed++; console.log(`PASS ${name}`); }
 const never = async () => { throw new Error('unexpected network request'); };
 async function main() {
+  function arcanum() { return { ...setup(), manifest: structuredClone(real.manifest),
+    apps: { ...real.apps, arcanum_demo: structuredClone(real.apps.arcanum_demo) },
+    arcanumNotes: real.arcanumNotes, arcanumIdentityNotes: real.arcanumIdentityNotes }; }
+  const arcanumBase = 'test/binaries/candidates/arcanum-demo/';
+  function arcanumFile(inputs, name, bytes = 'partial original sync') {
+    const filename = path.join(inputs.root, arcanumBase, name);
+    fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, bytes); return filename;
+  }
+  await check('Arcanum reports original RAR, unpinned MSI and prepared installation separately without transport', async () => {
+    const inputs = arcanum(), p = await fetchFixture('arcanum_demo', inputs, { transport: never });
+    assert.equal(p.status, 'unsupported'); assert.equal(p.recipe, null); assert.equal(p.local.complete, false);
+    const r = p.recovery;
+    assert.equal(r.collectionArchive, null); assert.equal(r.automaticExtraction, false);
+    assert.equal(r.package.url, 'https://archive.org/download/ArcanumDemo/ArcanumDemo.rar');
+    assert.equal(r.package.size, 260344675); assert.equal(r.package.sha1, '3a9b2db49644186120a9520cd2eb5eefe509bcd0');
+    assert.equal(r.package.sha256, null); assert.equal(r.package.localState, 'absent');
+    assert.equal(r.installer.files.length, 3); assert(r.installer.files.every(f => f.size === null && f.sha256 === null));
+    assert.equal(r.installed.files[0].sha256, '7a08deec1e919ffcf2293df4ca218876e3ea84a93554ae49ddc764423057bad9');
+    assert(r.installed.files.slice(1).every(f => f.sha256 === null));
+    assert.equal(r.installed.inventory.sha256, null); assert.equal(r.installed.completePayloadPins, false);
+    assert.equal(r.installed.gameplayReady, false); assert.equal(r.installed.preparationAsset.size, 328);
+    assert.equal(r.installed.preparationAsset.sha256, null);
+    assert.match(r.steps.join(' '), /T-797f7d86/); assert.match(r.steps.join(' '), /DATA only/);
+    assert.match(r.steps.join(' '), /content\/origin are UNKNOWN/);
+    assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), []);
+  });
+  await check('Arcanum preserves malformed inventory, partial source, installed files, saves and concurrent sync', async () => {
+    const inputs = arcanum();
+    const names = ['ArcanumDemo.rar', 'Setup.msi', '.wine-assembly-browser.json', 'installed/arcanum.exe',
+      'installed/binkw32.dll', 'installed/mss32.dll', 'installed/data/art/missing.dat', 'installed/save/owner.sav'];
+    const filenames = names.map(n => arcanumFile(inputs, n, '{partial sync'));
+    const before = filenames.map(identity);
+    let p = await fetchFixture('arcanum_demo', inputs, { transport: never });
+    assert.equal(p.status, 'local-partial-sync'); assert.equal(p.recovery.package.localState, 'invalid');
+    assert.equal(p.recovery.installer.files[1].localState, 'present-unverified');
+    assert.equal(p.recovery.installed.inventory.localState, 'present-unverified');
+    assert.equal(p.recovery.installed.files[0].localState, 'invalid');
+    assert.equal(p.local.complete, false); assert.equal(p.recovery.installed.gameplayReady, false);
+    const added = arcanumFile(inputs, 'installed/save/new.sav', 'concurrent sync'); const addedIdentity = identity(added);
+    p = await fetchFixture('arcanum_demo', inputs, { transport: never });
+    assert.deepEqual(filenames.map(identity), before); assert.deepEqual(identity(added), addedIdentity);
+    assert.equal(p.local.complete, false);
+  });
+  await check('Arcanum refuses changed provenance and registered path mappings before local reads', async () => {
+    for (const change of [
+      i => { i.manifest.candidates.find(c => c.id === 'arcanum-demo').packages[0].sha1 = '0'.repeat(40); },
+      i => { i.manifest.candidates.find(c => c.id === 'arcanum-demo').browser.exe = '../escape'; },
+      i => { i.manifest.assetRoot = '../escape'; }, i => { i.apps.arcanum_demo.exe = '../escape'; },
+      i => { i.apps.arcanum_demo.dlls[0] = 'C:/escape'; }, i => { i.apps.arcanum_demo.localFileManifest = '../escape'; },
+      i => { i.apps.arcanum_demo.files.push({ url: '../escape' }); },
+      i => { i.arcanumNotes = ''; }, i => { i.arcanumIdentityNotes = ''; }, i => { i.sources = ''; },
+    ]) {
+      const inputs = arcanum(); change(inputs);
+      const p = await fetchFixture('arcanum_demo', inputs, { transport: never });
+      assert.equal(p.status, 'missing-provenance'); assert.equal(p.recovery, undefined);
+      assert.deepEqual(fs.readdirSync(path.join(inputs.root, 'test/binaries/candidates')), []);
+    }
+  });
+  await check('Arcanum refuses source, setup, installed, inventory and ancestor symlinks', async () => {
+    for (const name of ['ArcanumDemo.rar', 'Setup.msi', 'installed/arcanum.exe', 'installed/binkw32.dll',
+      '.wine-assembly-browser.json', 'installed/data', 'installed', '']) {
+      const inputs = arcanum(), outside = path.join(inputs.root, 'outside'); fs.mkdirSync(outside);
+      const marker = path.join(outside, 'marker'); fs.writeFileSync(marker, 'keep'); const before = identity(marker);
+      const filename = path.resolve(inputs.root, arcanumBase, name); fs.mkdirSync(path.dirname(filename), { recursive: true });
+      fs.symlinkSync(outside, filename);
+      await assert.rejects(fetchFixture('arcanum_demo', inputs, { transport: never }), /symlink/);
+      assert.deepEqual(identity(marker), before); assert.deepEqual(fs.readdirSync(outside), ['marker']);
+    }
+  });
+  await check('Arcanum never certifies hardlinked setup, inventory or installed anchors', async () => {
+    const inputs = arcanum();
+    for (const name of ['Setup.msi', '.wine-assembly-browser.json', 'installed/arcanum.exe', 'installed/binkw32.dll']) {
+      const filename = arcanumFile(inputs, name); fs.linkSync(filename, filename + '.peer');
+    }
+    const p = await fetchFixture('arcanum_demo', inputs, { transport: never });
+    assert.equal(p.recovery.installer.files[1].localState, 'invalid');
+    assert.equal(p.recovery.installed.inventory.localState, 'invalid');
+    assert(p.recovery.installed.files.slice(0, 2).every(f => f.localState === 'invalid'));
+    assert.equal(p.local.complete, false);
+  });
   function bg2() { return { ...setup(), manifest: structuredClone(real.manifest),
     apps: { ...real.apps, baldurs_gate2_demo: structuredClone(real.apps.baldurs_gate2_demo) },
     bg2SourceRecord: real.bg2SourceRecord, bg2InstalledRecord: real.bg2InstalledRecord, bg2Notes: real.bg2Notes }; }
