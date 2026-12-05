@@ -4,11 +4,11 @@ const { performance } = require('node:perf_hooks');
 
 // Small ACKs prove retired batches; neither output bytes nor a live PID does.
 // The stage budget is absolute and is never renewed by successful progress.
-async function advance(send, n, { budgetMs = 120000, chunk = 16,
+async function advance(send, n, { budgetMs = 120000, chunk = 5,
   now = () => performance.now(), progress = () => {} } = {}) {
   if (!Number.isSafeInteger(n) || n < 1 || !Number.isSafeInteger(chunk) ||
-      chunk < 1 || chunk > 32 || !Number.isFinite(budgetMs) || budgetMs <= 0)
-    throw new TypeError('positive finite advance budget and 1..32 batch chunks required');
+      chunk < 1 || chunk > 5 || !Number.isFinite(budgetMs) || budgetMs <= 0)
+    throw new TypeError('positive finite advance budget and 1..5 batch chunks required');
   const deadline = now() + budgetMs;
   async function request(command) {
     const remaining = deadline - now();
