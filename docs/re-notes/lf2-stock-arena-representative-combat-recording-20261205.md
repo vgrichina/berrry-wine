@@ -1,0 +1,11 @@
+# Stock LF2 representative recording: startup blocker
+
+Evidence: scratch/runs/lf2-stock-arena-representative-combat-recording-20261205T235530/. This is Windows98 emulator input/rendering and performance engineering on original guest files; no guest patching.
+
+The harmless prerequisite passed consumed/dispatched numeric Enter13 and balanced mouse, immutable nonce, max5 total steps, ordinary quit/native0/bothEOF. The refreshed 227-file runtime inventory includes the MIDI write-set helper and excludes unrelated mutable tests. All 518 authentic media identities were checked, with the explicit stock c:\data\data.txt mount retained.
+
+The prepared intended WARP window was normal aligned S4943–S4993 (50 batches, nominal 10 guest seconds), after strict restore of authentic normal S4942 (SHA256 114ff0ec5376563bc958c6031c9e1e406c382a41c9eeee86d2481303147eac2e), with ordinary P3 Right movement and up to four balanced Enter13 attacks. Full-memory boundaries and all-instance globals, END before quit, and both-engine functional checks were required. These are plans, not observations.
+
+An inherited directory assertion first rejected the controller before any emulator transport; that preparation error was corrected and its failed scope retained. The sole original CLI attempt then exited1 before its first ping ACK: the source guard rejected UNPINNED_SOURCE /home/user/wine-assembly/build/watx-facts.json, read by tools/wasm-replay/guest-state.js guestOpts during recorder setup. The refreshed dependency inventory missed this dynamically read JSON. This is the first runtime blocker, not an emulator or snapshot regression.
+
+The ping outcome is UNKNOWN. Both output streams reached EOF, native/guest-host exit1, no signals/leaks; that scope was closed without resend, stale endpoint contact or second original. No strict restore, personally inspected frame, new attack contact/reaction, WARP/END or engine replay was obtained. Numeric HP remains unknown. No perf-suite location was promoted, no CPU measurements or boxes were made. Canonical reduced0ed643c1e/S1254/S2495 and original S4942/module/media remain unchanged. A future separately authorized task must explicitly inventory the recorder's JSON facts and pin the exact module layout before transport; this task did not bypass the guard or relaunch.
