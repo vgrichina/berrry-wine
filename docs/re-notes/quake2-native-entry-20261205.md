@@ -406,3 +406,50 @@ actual launcher close, independent recorded-PID absence and removed socket prove
 closure; weighted lock ownership ended with those processes. T-797f7d86 records
 this exact endpoint, CPU unmeasured. No boxes were created (all box fields null).
 Evidence and final verification: `scratch/runs/quake2-original-onward-gameplay-20261205T180544/`.
+
+## Lexical bootstrap repair and finite admission (181445)
+
+Evidence: `scratch/runs/quake2-loader-bootstrap-gameplay-20261205T181445/`.
+The scratch adapter now calls the published, byte-pinned maintained module's
+`privateLoader` and `startupHandoff` exports through ordinary `require`.
+It no longer reconstructs either function from source, so their lexical
+`sha`, path and other dependencies remain intact. No maintained API or
+emulator source change was necessary. The original CLI bodies and strict
+source/input fingerprints remain preserved.
+
+A fresh finite no-guest child exercises the exact new bootstrap. Its sole
+conditional return fence precedes the original `exeBytes` read. It passes
+with 64 imports, the original 66-row manifest, actual 2,636,446-byte pinned
+module, exact executable and snapshot-loading checks, region layout and
+retained execution fingerprint. Actual child exit0, both EOFs, ESRCH and
+/proc absence are recorded. An earlier separate development fixture caught
+a scratch adapter rejection of the original CLI's child_process import;
+that closed failure remains retained. The corrected facade permits import
+but refuses all process-launch calls. All 32 maintained launcher tests pass.
+The unfenced game path beyond the handoff remains unqualified.
+
+The ONE subsequent native-supervised attempt waited the full 180 seconds
+for any free pair of the three global weighted locks, releasing partial
+locks between attempts. It ended with **SLOT_ADMISSION_TIMEOUT**, actual
+launcher exit75, before command execution. Overall supervision was bounded
+to780 seconds, with a prepared600-second guest deadline. No command was
+admitted or retried. The outer PTY input probe passed; the actual private
+parent/controller handshake was **NOT_REACHED**. No guest allocation,
+snapshot restore, ACK, new capture, personal restored-scene inspection,
+onward input or visible consequence occurred. The historical retained
+restored image was viewed only for planning; it is no new game observation.
+
+All249 original sources and two published helper modules were recovered
+from the authorized Git-plus-patch recipe in memory. All67 original inputs
+plus original module/save match before and after the attempt. The explicit
+NEW caller context preserves the exact original arguments, module/save,
+manifest and source-graph identity. Both EOFs, actual close, independently
+absent recorded PIDs and removed socket establish closure; no task lock
+remains held. No maintained code changed, so no full build or code commit
+was required. T-797f7d86's original perf recipe receives only this truthful
+endpoint annotation; CPU remains **unmeasured** and gameplay remains unmet.
+Original0532 stays **UNKNOWN_REFUSED**, and rejected054201 **EVERY part**,
+all historical qualified/OPEN/UNKNOWN evidence and peer WIP remain untouched.
+No workers, boxes, source/media copies, snapshots or WARP were created.
+Box id/state/expiry/stop receipt are null. Final closure and publication are
+recorded in this run's result.json, written last.
