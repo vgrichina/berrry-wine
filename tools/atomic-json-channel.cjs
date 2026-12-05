@@ -32,16 +32,16 @@ function publishJSON(file, value) {
 
 // Only the exact complete name is read. Missing is pending; malformed complete
 // JSON is terminal, including on subsequent calls. Never retry a failed ID.
-function createReader(directory, prefix = 'command') {
+function createJSONReader(filename, validateId) {
   let failure;
   return {
     get closed() { return !!failure; },
     read(id) {
       if (failure) throw failure;
       try {
-        if (!Number.isSafeInteger(id) || id < 0) throw Error('invalid command ID');
+        if (!validateId(id)) throw Error('invalid command ID');
         let bytes;
-        try { bytes = fs.readFileSync(path.join(directory, prefix + '-' + id + '.json')); }
+        try { bytes = fs.readFileSync(filename(id)); }
         catch (e) { if (e.code === 'ENOENT') return null; throw e; }
         const value = JSON.parse(bytes);
         if (!value || value.id !== id) throw Error('JSON channel ID mismatch');
@@ -50,4 +50,15 @@ function createReader(directory, prefix = 'command') {
     }
   };
 }
-module.exports = {publishJSON, createReader};
+function createReader(directory, prefix = 'command') {
+  return createJSONReader(id => path.join(directory, prefix + '-' + id + '.json'),
+    id => Number.isSafeInteger(id) && id >= 0);
+}
+// CLI request IDs are strings (including zero-padded IDs), not command numbers.
+function validResponseId(id) {
+  return typeof id === 'string' && /^[a-zA-Z0-9_-]+$/.test(id);
+}
+function createResponseReader(directory) {
+  return createJSONReader(id => path.join(directory, id + '.json'), validResponseId);
+}
+module.exports = {publishJSON, createReader, createResponseReader, validResponseId};

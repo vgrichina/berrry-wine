@@ -13,6 +13,7 @@ function startControlSession(args, options = {}) {
     idPrefix = 'ctl-',
     spawnOptions = {},
     ackTimeoutMs,
+    responseDirectory,
   } = options;
   // Opt in before spawn. Omission preserves the unbounded client contract.
   if (ackTimeoutMs !== undefined &&
@@ -76,6 +77,18 @@ function startControlSession(args, options = {}) {
       if (enforceElapsedDeadline()) continue;
       const waiter = pending.get(reply.id);
       if (!waiter) continue;
+      // Only a framed, matching reply reaches the file channel. Publication
+      // failure is terminal: a command may already have executed, so never replay.
+      if (responseDirectory !== undefined) {
+        try {
+          require('../tools/control-file-channel.cjs').publishResponse(responseDirectory, reply);
+        } catch (error) {
+          terminalError = enforceElapsedDeadline(error) || error;
+          rejectPending(terminalError);
+          continue;
+        }
+        if (enforceElapsedDeadline()) continue;
+      }
       pending.delete(reply.id);
       if (reply.ok) waiter.resolve(reply.value);
       else waiter.reject(new Error(reply.error || 'control command failed'));
