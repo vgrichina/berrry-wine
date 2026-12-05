@@ -600,6 +600,10 @@
   ;; other mappings need page-edge validation (and a lazy DIB access barrier).
   (func $gl32_native (param $ga i32) (result i32)
     (local $wa i32)
+    ;; Image-relative direct windows can overlap the shared guest range.
+    ;; Native x87 reads must use its authority, never a private linear alias.
+    (if (call $shared_heap_address (local.get $ga)) (then
+      (return (call $gl32 (local.get $ga)))))
     (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base)) (global.get $GUEST_BASE)))
     (if (i32.le_u (local.get $wa) (i32.sub (region.end $DIRECT_WINDOW) (i32.const 4)))
       (then (return (i32.load (local.get $wa)))))
