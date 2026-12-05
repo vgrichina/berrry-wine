@@ -1,5 +1,11 @@
 # Worms 2 October demo
 
+The [2026-12-05 bounded opponent-combat attempt](worms2-opponent-aimed-combat-20261205.md)
+normally restored a fresh current-module snapshot and teleported Fudge near
+Nadger. Fudge's 100→94 was fall damage; no opponent hit or game WARP was
+established before the second scope's incoming SIGTERM (sender unknown).
+The two permitted scopes are closed; CPU remains null.
+
 Local app id `worms2_demo`. The original setup media is prepared beneath
 `test/binaries/candidates/worms-2-demo/installer-10oct/`; any installed browser
 payload remains local and gitignored.
