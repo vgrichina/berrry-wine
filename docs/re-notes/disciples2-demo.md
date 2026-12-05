@@ -1,5 +1,17 @@
 # Disciples II demo
 
+## Current ordinary movement and interrupted capture (2026-12-05)
+
+The current module reached the original quest through the retained ordinary
+recipe and visibly moved Huun'reh from Move 20/20 to 16/20 at batch 2829.
+An incoming supervisor SIGTERM then closed the run; its sender is UNKNOWN.
+No new gameplay checkpoint, battle action or representative WARP was obtained.
+The old canonical capture remains unchanged; this attempt's CPU is null.
+The bounded CLI controller now checks local scope closure before endpoint
+contact and again after nonce verification. Details, exact snapshot module
+refusal and actual harmless fixture evidence:
+[current battle gameplay attempt](disciples2-current-battle-gameplay-20261205.md).
+
 ## Maintained original recovery plan (2026-12-05)
 
 `node tools/fetch-fixture.js disciples2_demo --plan` now reports the recorded
