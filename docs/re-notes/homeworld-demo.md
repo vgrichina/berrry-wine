@@ -134,3 +134,8 @@ with an identical 20-batch continuation image; harvest objective incomplete:
 to650 and Construct a Research Ship COMPLETE; authentic `hw0046` game save,
 new S8844 normal checkpoint restored to S8864 with a byte-identical image:
 [homeworld-next-objective-20261205T0046.md](homeworld-next-objective-20261205T0046.md).
+
+2026-12-05 drone formation objective COMPLETE through original Scout formation
+and attack controls; authentic `hw0123` save and S11285 normal checkpoint,
+restored +20 to S11305 with a byte-identical image; tactics remains incomplete:
+[homeworld-progress-20261205T0123.md](homeworld-progress-20261205T0123.md).
