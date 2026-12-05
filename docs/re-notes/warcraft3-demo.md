@@ -3298,3 +3298,12 @@ external SIGTERM and all trace limits remain disclosed. See
 [delivery evidence and remaining boundary](warcraft3-frame-progress-20261204.md)
 and `scratch/runs/20261204-warcraft3-frame-progress-2315/`. Perf-suite metadata
 remains preparation-only; no snapshot/WARP or performance claim was earned.
+
+### Current prologue admission, 5 December 2026
+
+The bounded harmless CLI preflight timed out after 180 seconds waiting for a
+weighted emulator slot, before an authored receiver or the original demo ran.
+The locked build and controller/renderer controls pass. No new guest behavior,
+compatibility defect, snapshot, WARP or CPU result was observed; the December 4
+incomplete transition remains the last guest boundary. No identical retry.
+[Admission evidence and exclusions](warcraft3-current-prologue-gameplay-20261205.md).
