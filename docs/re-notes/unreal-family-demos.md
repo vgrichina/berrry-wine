@@ -2107,3 +2107,60 @@ Without `--max-batches` the CLI stops at 200 batches inside UT's CPU-speed
 loop (exe+0x10903523), and without `--stuck-after` it reports STUCK there.
 Evidence: `scratch/runs/20261114-ut348-glide` (run3 = failure + log, run5 =
 fullscreen Glide gameplay `fullscreen.png`, run6 = fullscreen INI + `-window`).
+
+## Current UT348 fullscreen Glide movement and firing (2026-12-06)
+
+Run `ut348-current-glide-visible-combat-20261206T002602` used one original
+`--app=ut348_demo` boot with `DM-MorpheusDEMO -window`, the registered
+512 MiB memory, cooperative threads and the software Glide executor. All 600
+registered media paths were present and hashed before launch and unchanged
+afterward. The retained original UTDEMO348.EXE is 55,647,232 bytes, SHA-1
+`faf2c18852a1a53c59db490e044e0d3e100e8fed`, SHA-256
+`59e65276c67af7859935d79001b93934928b3e1c3a8cc300807cdfa95208f708`.
+The Sources table and tools/install-unreal-demo.js remain the recovery recipe;
+no download, substitute media, host Wine or original-media edit was needed.
+
+The current registry defaults to OpenGL, with FirstRun=348. There is no
+separate registered Glide selector to reproduce a new registration defect.
+The documented per-run INI mount, generated through applyIniSet over the
+registered configuration, selected all three GlideDrv devices and explicitly
+set StartupFullscreen=True at both registered INI aliases. No emulator code
+change was justified. The game log confirms original DM-MorpheusDEMO,
+possessed TMale2, Glide 2.43, hardware Type=0 (Voodoo Graphics), three-buffer
+refusal followed by the supported two-buffer fallback, and engine init.
+The historical windowed refusal and hardware identity remain unchanged.
+
+Personally inspected production canvas captures: 05-canvas.png shows the
+rooftop before joining; 06-joined.png shows the owned weapon/HUD at health100
+and ammo20. Numeric VK38 forward brings the wall close and collects ammo
+(to30), visible in 07-forward.png. Ordinary left fire reduces ammo to27
+(08-fired.png). VK40 backward changes the scene again. A second balanced
+left fire produces the bright muzzle flash and ammo26 in 11-fired-settled.png.
+These are ordinary movement/firing consequences, not a kill or enemy-damage
+claim. The queued PNG command uses the production presentation boundary;
+observation-1401.json confirms the visible game window owns the Glide layer,
+640x480, with 512 MiB actual memory. Five ordinary actions total were used
+(join fire, forward, fire, backward, fire), within twelve.
+
+The harmless controller fixture proved numeric key39 and balanced mouse
+consumption/dispatch plus ordinary quit. Its initial preparation scope failed
+before spawning a guest because source-pins.json was absent; the fresh
+fixture2 passed. Original runtime used module
+`d9c8673a86ce3431dbee2fea8d3d7d267a7d86bfffee55c32ece31fc227bb801`,
+verified against all 153 compiler inputs. 232 source/runtime pins include the
+MIDI helper, dynamic facts path and all four compiler stages; loaded-module
+receipts and source.patch.gz preserve the actual dirty tree. Every original
+request has a matching ACK, immutable nonce, and at most five TOTAL batches.
+
+At batch1472, before the checkpoint/quit request, the native supervisor
+received an incoming SIGTERM (sender UNKNOWN). It performed orderly shutdown:
+child0/native0, both output EOFs, no tracked leak. The subsequent checkpoint
+client refused locally before transport because the scope was already closed;
+there was no stale endpoint contact, retry, second original or restore.
+No snapshot was saved and ordinary game quit was not achieved. The retained
+rendered evidence still proves the requested current movement and firing.
+Own processes/slot and watcher are closed; sampled disk minimum remained
+above1.5GB. No workers, boxes, WARP, CPU/performance claims or deployment.
+`route.json` retains exact boot arguments; `preflight.json`, source pins,
+module, generated INI and patches provide recovery without copying the repo
+or media.
