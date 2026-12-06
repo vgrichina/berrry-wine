@@ -5979,6 +5979,19 @@
     ;; Hardware input (host_check_input) BEFORE post_queue — pinball self-posts
     ;; WM_USER physics ticks; if post_queue drains first, injected WM_KEYDOWN
     ;; never enters the stream. Real Win98 interleaves system-queue and posted.
+    ;; Previously fetched hardware is still input, even when another thread
+    ;; forwarded it or a filter parked it in the shared queue. Do not let a
+    ;; newer host edge overtake an older edge admitted by this same filter.
+    (if (i32.eqz (global.get $pending_input_packed)) (then
+    (if (call $shared_input_queue_peek (local.get $msg_ptr)
+          (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 1))
+      (then
+        (if (call $keyboard_hook_from_queue (local.get $msg_ptr) (i32.const 0) (i32.const 20))
+          (then (return)))
+        (i32.store (global.get $reg_base) (i32.const 1))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))))
     (if (i32.ne (global.get $pending_input_packed) (i32.const 0))
       (then
         (call $native_user_event (i32.const 5) (global.get $pending_input_packed))
@@ -6349,6 +6362,19 @@
     ;; stream. Real Win98 interleaves system-queue (hardware) and per-thread
     ;; queue (PostMessage) — we approximate this by giving hardware first
     ;; refusal each PeekMessage call.
+    (if (i32.eqz (global.get $pending_input_packed)) (then
+    (if (call $shared_input_queue_peek (local.get $arg0)
+          (local.get $arg1) (local.get $arg2) (local.get $arg3)
+          (i32.and (local.get $arg4) (i32.const 1)))
+      (then
+        (if (call $keyboard_hook_from_queue (local.get $arg0)
+              (select (i32.const 0) (i32.const 3) (i32.and (local.get $arg4) (i32.const 1)))
+              (i32.const 24))
+          (then (return)))
+        (i32.store (global.get $reg_base) (i32.const 1))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+        (return)))))
     (if (i32.ne (global.get $pending_input_packed) (i32.const 0))
       (then
         (call $native_user_event (i32.const 5) (global.get $pending_input_packed))
@@ -6402,7 +6428,24 @@
               (then (global.set $pending_input_packed (i32.const 0))
                 (call $input_sync_note (i32.and (local.get $packed) (i32.const 0xFFFF))
                   (i32.shr_u (local.get $packed) (i32.const 16)))
-                (call $native_user_event (i32.const 8) (local.get $packed))))
+                (call $native_user_event (i32.const 8) (local.get $packed)))
+              (else
+                ;; A nonremoving peek retains the edge in the same FIFO as
+                ;; input forwarded by sibling pumps. Leaving it in a private
+                ;; cache would let a later forwarded release overtake it.
+                ;; On allocation failure keep the cache and retry it first.
+                (if (if (result i32) (local.get $hotkey)
+                  (then (call $post_queue_push_flags (local.get $tmp) (i32.const 0x0312)
+                    (call $gl32 (i32.add (local.get $hotkey) (i32.const 8)))
+                    (i32.or
+                      (call $gl32 (i32.add (local.get $hotkey) (i32.const 12)))
+                      (i32.shl (call $gl32 (i32.add (local.get $hotkey) (i32.const 16))) (i32.const 16))) (i32.const 1)))
+                  (else (call $post_queue_push_flags (local.get $tmp)
+                    (i32.and (local.get $packed) (i32.const 0xFFFF))
+                    (i32.shr_u (local.get $packed) (i32.const 16))
+                    (global.get $pending_input_lparam)
+                    (i32.or (i32.const 1) (i32.shl (global.get $pending_input_token) (i32.const 2))))))
+                  (then (global.set $pending_input_packed (i32.const 0))))))
             (if (local.get $hotkey)
               (then
                 (call $hotkey_store_message (local.get $arg0) (local.get $hotkey))
