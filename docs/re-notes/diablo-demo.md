@@ -272,3 +272,33 @@ and no signals or tracked leaks. All runtime PIDs and owned watcher were
 absent, and slots released. The sampled /home minimum was 1539563520
 bytes, above 1.5 GB. No second original, guest patch, WARP, media/module copy,
 worker, remote box or Wine reference was used.
+
+## Grounded encounter review stopped before runtime, 2026-12-06
+
+Run `scratch/runs/diablo-dungeon-grounded-encounter-20261206T010605/`
+personally inspected the four retained dungeon captures before any transport.
+The two earlier movements establish traversability along their actual routes.
+The upper-left sarcophagus highlights in the third capture, but its connected
+approach remains unproved: visible floor is not a collision/occupancy map,
+and no adjacent approach or interaction was demonstrated. A future admitted
+run must reobserve the restored camera and test adjacent floor before a distant
+object; these observations do not establish an emulator pathfinding defect.
+
+Offline verification matched the exact S4506 recipe, module
+`d9c8673a86ce3431dbee2fea8d3d7d267a7d86bfffee55c32ece31fc227bb801`,
+all 153 compiler inputs, all 236 prior runtime pins and four media identities.
+The S4506 snapshot SHA-256
+`081668635f46895534c2233aef0176bc4b3af5632f1ea1e11af7ce0891872bd3`
+and all 23 chunk hashes/trailer verified offline, with 512 MiB memory metadata,
+three instances and 19 decoded host parts. This is not a live restore proof or
+fresh dynamic-closure qualification. The initial offline decoder used the shell's
+Node 20 and refused zstd; the recorded Node 24.18.1 successfully decoded it.
+
+The first runtime admission check found **1,518,510,080 bytes** free on /home,
+only 18,510,080 above the owner's 1.5 GB floor and below the predecessor
+launcher's unchanged **1,520,000,000-byte admission threshold**. Per the task's
+insufficient-space instruction, work stayed offline. Zero fixture/original
+runs, restores, transports, guest actions or new checkpoints occurred. No new
+room, reward, enemy response, damage or defeat is claimed. No emulator code,
+module/media copy, WARP, remote box or worker was used; no runtime supervisor
+signal occurred and no sender identity is inferred.
