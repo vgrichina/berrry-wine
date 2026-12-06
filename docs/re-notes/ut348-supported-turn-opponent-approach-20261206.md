@@ -59,6 +59,6 @@ and at most5 TOTAL advances per immutable job. Every reply matched; no UNKNOWN,
 resend, stale contact or second original occurred. Both scopes quit with exit0
 and both output EOFs. All six runtime PIDs and the owned board watcher were
 absent after cleanup; inherited slot holders exited. Minimum supervisor-sampled
-home free space exceeded3GB. No workers, WARP, full dumps, module/media copies,
+home free space exceeded2.8GB. No workers, WARP, full dumps, module/media copies,
 benchmark boxes or deployment occurred. Box ID/state/expiry/stop receipt are
 null. No maintained code changed; documentation only.
