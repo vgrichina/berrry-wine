@@ -151,3 +151,13 @@ used as call evidence. Zero unarmed counts are not absence evidence. This
 is a diagnostic prerequisite, not a proven emulator defect. No maintained
 code, repeated disassembly, guest writes, WARP, media/module copies, boxes
 or workers were used. Slot and board watcher were released after closure.
+
+## Follow-up: saved retreat and complete ordinary swing
+
+The [healthy doorway combat follow-up](diablo-healthy-doorway-isolated-combat-20261206.md)
+restored S5442 exactly once, saved the actual healthy retreat at S5460,
+grounded monster45 as the sole occupied adjacent cell, and completed one
+balanced melee animation through frame9, frame16 and idle. Player remained
+60HP during the swing; target remained8HP. The next save advance observed
+player rawHP3701 and mode7, retained at S5486. No hit-roll/interior-call
+attribution or emulator defect is claimed; S5460 remains the healthy recovery.
