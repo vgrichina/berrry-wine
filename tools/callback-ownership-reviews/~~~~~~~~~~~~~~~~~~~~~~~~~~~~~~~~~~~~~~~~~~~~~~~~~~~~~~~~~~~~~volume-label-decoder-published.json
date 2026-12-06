@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "b3d292ae742f4bfa24d6844b8499642087141aa653a34a0dc355ee4819a08774",
+      "sha256": "31af34cdcb92659e4d3c6d7def40a6f241faa16d1258eb77c6c8b30178d4b79c",
+      "reason": "The published ANSI volume-label decoder reads through the current guest_read8 export when available and retains its bootstrap bounds checks otherwise. All reads are synchronous. A failed read propagates before changing the label Map. Only the completed copied string persists, and no guest instruction, callback, or retained context is introduced."
+    }
+  ]
+}

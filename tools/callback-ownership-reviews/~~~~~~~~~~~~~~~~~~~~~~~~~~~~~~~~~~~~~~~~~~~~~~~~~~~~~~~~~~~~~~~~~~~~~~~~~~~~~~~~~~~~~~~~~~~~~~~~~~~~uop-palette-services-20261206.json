@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "65be45831933074308d1065dd710d86543327564e6bf1fdf38f9f30bb929f58e",
+      "sha256": "40473e81730bc650b457ce9034f87699bc6c34ebe5b35d753d16c3c238a30653",
+      "reason": "Adds two synchronous palette service records. Both finish guest memory and architectural state in the current uop batch, charge the original branch budget and resume an in-program label. Guard failure enters the existing uops before any guest write. Watched, native-store and writer-session guards precede writes; the counted loop declines parallel execution before reading its stack slot. No guest reentry, yield, async call, or retained host or guest pointer is added."
+    },
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "a7949ac4a118a25837b16a232f9756d043bf8529937ff981027e159ad78a681c",
+      "sha256": "a7be04b25e16734c09b03bc6b4f7e11e0b8a1d6d99214fa5d4b4b9c7a66d4e33",
+      "reason": "Adds two dispatch entries that return via the existing service arm with the budget and program counter; ordinary dispatch and ownership of the live register frame follow the existing service path."
+    }
+  ]
+}
