@@ -28,7 +28,7 @@ supported lateral movement. At S1664 the pawn was stationary at
 `(814.6533203125,-545.1378784179688,1963.800048828125)`, Walking1 with the
 same Base and collision height39. The fresh image shows the crate close at
 left and pillar at right, not completed passage. Relative to S1657 the
-horizontal displacement was about93.24 units. The earlier saved S1658 is
+horizontal displacement was about93.23 units. The earlier saved S1658 is
 normal but already at HUD80; it is not an improved-health replacement for S1643.
 
 ## Retained normal checkpoints
