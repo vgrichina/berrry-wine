@@ -1,0 +1,11 @@
+# Scout defense: live disk headroom prerequisite
+
+Evidence: scratch/runs/alpha-centauri-scout-gaia-defense-order-20261206T062719/.
+
+This ordinary guest-input task implements emulator compatibility; it captures no real user input. S7270's specified restoreArgs were preserved byte for byte, using retained module 613b8a3e and media/facts by reference. No original-game runtime was launched, so fresh Gaia Landing/Scout/Spartan proximity, defense feasibility and survival remain unproved. No turn was ended, no Mine order was changed, and no new checkpoint was created.
+
+The harmless fixture successfully restored all 512 MiB, three instances with 4411 mutable globals each, and 19 host parts. Its first ping had no acknowledged reply: the native disk guard terminated the process at 1487360000 free bytes, below the 1,500,000,000-byte floor. Fixture and controller closed, both streams reached EOF, and the native receipt reports no leaked processes. There was no retry or stale-endpoint contact; no fixture qualification is claimed.
+
+Unlike the earlier blanket 80 MB reserve, this admission used the retained 11,350,628-byte checkpoint times 1.35 plus 5 MB compact evidence: 20,323,348 bytes above the floor, for a 1,520,323,348-byte admission threshold. Slots 1 and 2 were acquired once; preparation occurred after admission. The retained task output measured 682504 bytes before finalization, while shared free space fell below the floor during fixture startup. The actionable prerequisite is sustained shared disk headroom for a fresh authorized qualification, including concurrent output; the floor must remain unchanged. No cleanup or storage mutations outside task evidence were attempted.
+
+Node 24.18.1 executable SHA and zstd checks, the specified module/snapshot hashes, all 512 media pins and matching facts passed. 392 prepared source pins covered 169 actual runtime loads; runtime loader validation preserved source drift detection. Shared generated build reports were excluded. Current pinned sources describe this attempted fixture, not historical host identity. Exact source patches and dependencies are retained in the run. Original advances/choices/saves: 0/0/0. CPU/FPS are unmeasured; box ID/state/expiry/stop receipt are null.
