@@ -348,3 +348,47 @@ balanced click and settle while observing the tile and camera. With the saved
 `(288,160)`. Recompute after each movement; do not reuse old screen
 endpoints or advance the route if this first adjacent step fails. No route
 execution or object interaction is claimed by this offline task.
+
+## Grounded adjacent dungeon movement and hover blocker, 2026-12-06
+
+Run `scratch/runs/diablo-grounded-adjacent-dungeon-route-20261206T013707/`
+used the absolute recipe runtime
+`/home/user/.nvm/versions/node/v24.18.1/bin/node` throughout. Its actual
+version, executable SHA-256 and zstd round trip passed before transport.
+The unchanged module, matching build facts, all 153 compiler inputs, four
+media files and 234 transitive runtime pins passed, including the MIDI helper.
+All actual fixture/original loads (135/139 files) were covered.
+The harmless fixture proved numeric VK39 and balanced mouse consumption
+and DispatchMessage entry, then ordinary quit. Offline strict-check tests
+covered all 512 MiB and rejected zero-page/final-byte changes and changed
+globals in each of three instances; fixture data stayed in RAM.
+
+The sole normal S4506 restore verified every byte of 512 MiB and all 4,411
+saved globals in each of three instances; the loader checked 19 host parts.
+Fresh player/camera were (73,50), scroll zero, full-size view, panels closed.
+The first hover (288,160) resolved to clear unoccupied (72,50), without
+object selection. Eight ordinary balanced clicks, each preceded by fresh
+projection/hover/live passability checks and followed by 100 settle batches,
+reached (72,50), (71,50), then (71,51..56). Each settled player/camera
+coordinate and scene was personally reviewed. First two screen points were
+(288,160); the next six were (288,192), recomputed from each fresh camera.
+All eight mouse down/up edges were consumed and entered DispatchMessage.
+
+**First blocker at S5351:** from (71,56), the next raw floor projection
+(288,192) for (71,57) instead resolves to cursor tile (72,58), selecting
+object 107. The personally reviewed scene labels it **SARCOPHAGUS**.
+The hover guard stopped before a ninth click: the object sprite selection
+overlaps this projected floor point. This does not invalidate saved
+passability, establish a collision/pathfinding defect, or identify another
+safe screen point. The endpoint (72,57) was not reached, so no adjacent
+interaction was attempted. No enemy, attack, damage or defeat was verified.
+A future separately authorized route must ground a floor hover that avoids
+object selection before proceeding.
+
+Both runs quit ordinarily with native/guest-host exit 0, both streams closed
+and no signals, UNKNOWN requests, resends or stale contacts. Every command
+advanced at most five total batches. All six runtime PIDs and the owned
+watcher were absent, releasing the weighted slot; sampled /home free space
+stayed above 4.30 GB. No guest patch, maintained emulator fix, second
+original, new checkpoint, WARP, full-memory output, module/media copy,
+worker or remote box was used. Existing checkpoints remain unchanged.
