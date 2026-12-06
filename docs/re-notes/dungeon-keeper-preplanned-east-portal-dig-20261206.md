@@ -1,0 +1,13 @@
+# Dungeon Keeper preplanned Portal digging, 2026-12-06
+
+Run: scratch/runs/dungeon-keeper-preplanned-east-portal-dig-20261206T003429/. Windows98 emulator rendering/input compatibility, ordinary guest input only, no guest patching.
+
+The sole strict S567 restore passed full512MiB and all4411savedGlobals in all three instances at two boundaries. The prerecorded ordinary route recovered ten room tiles/gold4500 and the tutorial asking for a tunnel east to the Portal. One normal quiet checkpoint at1135 was saved promptly: SHA 58dc483987e6ea0150bd224513bb22eeed44e4e7266cfc89ba6cf0eb4b355ba2. All23chunks were verified offline, with a complete checkpoint-resume-args.json recipe; no second restore was made.
+
+The recovery and exact first three wall targets were prepared offline. Three ordinary balanced click attempts at1188/1199/1210 followed the map/camera route. Personally reviewed east-marked-1.png shows one yellow diagonal rock tag. The tag is absent in east-marked-2.png: the second pixel target may address the same slab and toggle it off. This is not proof of two separate designated cells. The third capture and east-wait60.png at1270 show wall/rock and no proved newly dug floor. There is no verified new claimed corridor, Portal access/claim or next tutorial transition. Future plans should verify the projected slab identity after every tag and start from the new1135 room checkpoint, rather than replay the full six-tile recovery.
+
+An incoming supervisor SIGTERM closed the original at1270, initial sender UNKNOWN. Native0/bothEOF does not establish ordinary original quit. Disk/deadline guards did not trigger; sampled minimum1820065792bytes. No resend, stale endpoint contact or second original/restore followed. Local guards refused the next key and screenshot helper calls before transport.
+
+Numeric37/39 and balanced left/right buttons were consumed and dispatched in the harmless fixture, which quit ordinarily with native0/bothEOF.230runtime pins include MIDI and dynamic facts/compiler stages;170original pins and153-input module d9c8673a86ce3431dbee2fea8d3d7d267a7d86bfffee55c32ece31fc227bb801 remained exact. All46fixture/1716original requests ACK with immutable nonce/max5TOTALsteps. All own runtime/watch processes closed and slot released. No maintained emulator fix, build, changed tutorial predicate, WARP/CPU work, workers, boxes or media/module copy.
+
+Evidence: RECOVERY.md, east-plan.json, recovery-route.json, resume-args.json, checkpoint-resume-args.json, checkpoint-offline.json, verification.json, ordinary/strict-restore.json, ordinary/native/receipt.json, twelve selected PNGs and final result.json.
