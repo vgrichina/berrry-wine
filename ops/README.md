@@ -350,7 +350,15 @@ Its `invalid` list names records the dashboard will not show at all (no string
 `verification` other than `reviewed`/`unreviewed`): their candidate cards say
 "No linked capture". It does not change the exit code, so fix them by hand.
 Historical commands and source working-directory metadata remain unchanged.
+To check only your own run, use `node ops/check-run-evidence.js --run=<id> [ROOT]`.
+This read-only mode opens only that run's record and checks its artifact references;
+it does not enumerate other runs or write a report file. The ID must be a single
+directory name using letters, digits, dots, underscores or hyphens (except `.`
+and `..`). Missing runs/results, symlink run directories and result symlinks
+escaping the run are rejected. `--run` cannot be combined with `--localize`.
+Omitting `--run` preserves the full inspection and existing exit-code rules.
 Run its regression tests with `node --test ops/run-evidence.test.js`.
+Run selector tests with `node --test ops/run-evidence-selection.test.js`.
 For existing bundles, `node ops/check-run-evidence.js --localize ROOT` copies
 only named external files, verifies their bytes and rewrites the corresponding
 references atomically. Originals are retained; work directories are never moved.
