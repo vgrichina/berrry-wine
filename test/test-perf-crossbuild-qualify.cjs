@@ -25,7 +25,7 @@ function base(named=true){
 function changeBody(bytes,index,edit){const m=S.parse(bytes),bs=Q.bodies(bytes);bs[index-m.funcImports.length]=edit(bs[index-m.funcImports.length]);return Buffer.concat([bytes.subarray(0,8),...Q.parts(bytes).map(s=>s.id===10?section(10,[...u(bs.length),...bs.flatMap(b=>[...u(b.length),...b])]):section(s.id,s.body))]);}
 function changeSection(bytes,id,edit){return Buffer.concat([bytes.subarray(0,8),...Q.parts(bytes).map(s=>section(s.id,s.id===id?edit(Buffer.from(s.body)):s.body))]);}
 const nop=b=>Buffer.concat([b.subarray(0,1),Buffer.from([1]),b.subarray(1)]);
-function fixture(dir,app='TEST_ONLY',original=base()){
+function fixture(dir,app='TEST_ONLY',original=base(),calls=80){
  const d=path.join(dir,'source',app);fs.mkdirSync(d,{recursive:true});
  const put=(n,b)=>{const f=path.join(d,n);fs.writeFileSync(f,b);return Q.pin(f);};
  const json=(n,v)=>put(n,JSON.stringify(v));
@@ -36,14 +36,14 @@ function fixture(dir,app='TEST_ONLY',original=base()){
  const snapshotFile=path.join(d,'s.wasnap');
  F.writeSnapshot(snapshotFile,[{tag:'META',data:Buffer.from(JSON.stringify({format:1,batch:0,moduleSha:sourceBase.sha256,gexport:1,schema:'TEST-HOST-SCHEMA',parts:['TEST'],instances:[{kind:'main',tid:0}],fingerprint:['TEST ONLY']}))},{tag:'MEMM',data:saved},{tag:'GLOB',data:Buffer.from('[[0,0]]')},{tag:'HOST',id:'TEST',data:Buffer.alloc(0)}]);
  const run=m.exports.findIndex(e=>e.name==='run'),events=[L.T_SNAP,1,3,0,0x7f,0,1,0x7f,0,2,0x7f,0,0,L.T_MARK,1,0];
- for(let i=1;i<=80;i++)events.push(L.T_XCALL,run,0,L.T_ICALL,0,0,i*100,L.T_IRET,i*100,L.T_XRET,L.T_MARK,1,i);
- const mem=new Uint32Array(16384);mem[0]=8000;const hash=L.hashWords(mem,0,mem.length);
+ for(let i=1;i<=calls;i++)events.push(L.T_XCALL,run,0,L.T_ICALL,0,0,i*100,L.T_IRET,i*100,L.T_XRET,L.T_MARK,1,i);
+ const mem=new Uint32Array(16384);mem[0]=calls*100;const hash=L.hashWords(mem,0,mem.length);
  events.push(L.T_HASH,...hash,L.T_END);
  const arr=new Uint32Array([L.MAGIC,3,1,1,m.funcImports.length,m.exports.length,twin.length,L.fnvBytes(twin),...events]);
  const replay=put('window.warp',Buffer.from(arr.buffer)),input=put('input.txt','TEST ONLY NO INPUT');
  const rows=['host.js','test/run.js','lib/snapshot/session.js'].map(p=>({path:p,sha256:Q.sha(Buffer.from('TEST ONLY '+p))}));
- const sourceManifest=json('source.json',rows),expected={firstMark:0,lastMark:80,runCalls:80,hash,counts:{xcalls:80,icalls:80,mem:0,memBytes:0,insts:1}};
- const work={startBatch:0,endBatch:80,replayCalls:80,guestMilliseconds:8000,presentedFrames:80,guestClock:'virtual',presentSource:'presentation-events'};
+ const sourceManifest=json('source.json',rows),expected={firstMark:0,lastMark:calls,runCalls:calls,hash,counts:{xcalls:calls,icalls:calls,mem:0,memBytes:0,insts:1}};
+ const work={startBatch:0,endBatch:calls,replayCalls:calls,guestMilliseconds:calls*100,presentedFrames:calls,guestClock:'virtual',presentSource:'presentation-events'};
  const a=p=>({path:path.basename(p.path),sha256:p.sha256});
  const recipe={schemaVersion:1,kind:'game-measurement',app,commit:'a'.repeat(40),sourcePatch:null,batch:{requested:0,slide:0,actual:0},work,input:a(input),snapshot:a(Q.pin(snapshotFile)),wasm:a(wasm),replay:a(replay)};
  const capture={schemaVersion:1,kind:'game-capture',synthetic:false,route:'gameplay',verification:'reviewed',snapshotRestored:true,replayVerified:true,hermetic:true,captureCommand:'SYNTHETIC TEST ONLY',reviewedBy:'SYNTHETIC TEST ONLY',app:recipe.app,commit:recipe.commit,sourcePatchSha256:null,work,logs:[a(sourceManifest)],replayWindow:expected,replaySegments:[]};
@@ -54,6 +54,109 @@ function fixture(dir,app='TEST_ONLY',original=base()){
  return {descriptor,descriptorFile,twin,original,dir:d,expected,work,replay:replay.path,candidate:candidate.path};
 }
 async function temp(fn){const d=fs.mkdtempSync(path.join(os.tmpdir(),'perf-crossbuild-test-'));try{return await fn(d);}finally{fs.rmSync(d,{recursive:true,force:true});}}
+
+function correctnessFixture(d) {
+ const f=fixture(d,'TEST_ONLY',base(),2), recipe=JSON.parse(fs.readFileSync(path.join(f.dir,'recipe.json')));
+ const end=path.join(f.dir,'end.wasnap'), chunks=F.readSnapshot(path.join(f.dir,'s.wasnap'));
+ const memory=new WebAssembly.Memory({initial:1,maximum:1});new Uint32Array(memory.buffer)[0]=200;
+ F.writeSnapshot(end,chunks.map(c=>c.tag==='META'?{...c,data:Buffer.from(JSON.stringify({...JSON.parse(c.data),batch:2}))}:c.tag==='MEMM'?{...c,data:W.saveMemory(memory).data}:c.tag==='GLOB'?{...c,data:Buffer.from('[[200,2]]')}:c));
+ const capture={...recipe,kind:'standalone-correctness-capture',captureDirectory:f.dir,endSnapshot:Q.pin(end)};
+ delete capture.batch;
+ for(const k of ['input','snapshot','wasm','replay','evidence'])capture[k]=Q.pin(path.join(f.dir,recipe[k].path));
+ const captureFile=path.join(d,'correctness-capture.json');fs.writeFileSync(captureFile,JSON.stringify(capture));
+ f.descriptor.kind='crossbuild-correctness-capture-descriptor';delete f.descriptor.recipeDirectory;f.descriptor.capture=Q.pin(captureFile);
+ fs.writeFileSync(f.descriptorFile,JSON.stringify(f.descriptor));
+ return {...f,capture,captureFile,save(){fs.writeFileSync(captureFile,JSON.stringify(capture));f.descriptor.capture=Q.pin(captureFile);fs.writeFileSync(f.descriptorFile,JSON.stringify(f.descriptor));}};
+}
+
+test('standalone short correctness capture uses full crossings and refuses every benchmark consumer',()=>temp(async d=>{
+ const f=correctnessFixture(d);
+ assert.throws(()=>perf.loadRecipe(f.dir),/guestMilliseconds/);
+ assert.throws(()=>Q.loadInputs(f.descriptor),/wrong-purpose/);
+ const i=Q.loadInputs(f.descriptor,'correctness');assert.equal(i.state.boundaryMode,'all-crossings-full-state');
+ const out=path.join(d,'proof','correctness.json');const q=await Q.qualify(f.descriptorFile,out,'correctness');
+ assert.equal(q.kind,'crossbuild-correctness-capture-result');assert.equal(q.work.guestMilliseconds,200);
+ Q.validateCorrectnessCapture(Q.pin(out));
+ assert.throws(()=>Q.validateQualification(Q.pin(out)),/wrong-purpose/);
+ const target=path.join(d,'projection','TEST_ONLY');fs.mkdirSync(target,{recursive:true});
+ fs.writeFileSync(path.join(target,'qualified-replay.json'),JSON.stringify({schemaVersion:1,kind:'qualified-crossbuild-projection',qualification:Q.pin(out),side:'candidate'}));
+ assert.throws(()=>perf.loadRecipe(target),/wrong-purpose/);
+ await assert.rejects(require('../tools/bench-box.js').plan({task:'wrong-purpose',repeats:5,recipes:[target,target]}),/wrong-purpose/);
+ assert.throws(()=>perf.loadSuite(path.join(d,'projection')),/wrong-purpose/);
+ const attemptedBenchmark={...i.l,recipe:{...i.l.recipe,batch:{requested:0,slide:0,actual:0}}};
+ assert.throws(()=>require('../tools/perf-compare.cjs').compareMeasurements({suite:[attemptedBenchmark],records:[]},{suite:[],records:[]},{baselineCommit:f.capture.commit,candidateCommit:f.capture.commit}),/game-measurement/);
+ // A result type relabel cannot turn a correctness descriptor into a benchmark.
+ q.kind='crossbuild-fixed-work-qualification';fs.writeFileSync(out,JSON.stringify(q));
+ assert.throws(()=>Q.validateQualification(Q.pin(out)),/wrong-purpose/);
+}));
+
+test('correctness scope rejects malformed durations, clocks, counters, manifests, segments and endpoints offline',()=>temp(async d=>{
+ const f=correctnessFixture(d), original=structuredClone(f.capture);
+ for(const work of [{guestMilliseconds:0},{guestMilliseconds:1.5},{guestMilliseconds:'200'},{guestMilliseconds:Infinity},{guestClock:'wall'},{presentedFrames:0},{presentSource:'fps'},{replayCalls:3},{endBatch:3}]) {
+   f.capture.work={...original.work,...work};f.save();assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/correctness|capture identity\/work/);
+ }
+ Object.assign(f.capture,structuredClone(original));f.save();
+ const evidence=JSON.parse(fs.readFileSync(f.capture.evidence.path));
+ const changedEvidence=edit=>{const e=structuredClone(evidence);edit(e);const file=path.join(d,'changed-evidence.json');fs.writeFileSync(file,JSON.stringify(e));f.capture.evidence=Q.pin(file);f.save();};
+ changedEvidence(e=>e.logs=[]);assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/logs absent/);
+ changedEvidence(e=>e.replaySegments=[{path:'bad.s2',sha256:'0'.repeat(64)}]);assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/noncontiguous/);
+ changedEvidence(e=>e.replayWindow.lastMark=3);assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/audit mismatch/);
+ changedEvidence(e=>e.work={...e.work,guestMilliseconds:201});f.capture.work.guestMilliseconds=201;f.save();
+ // Static provenance can agree on a false denominator; the actual maintained
+ // observer and its consumer must still reject the clock read from execution.
+ let i=Q.loadInputs(f.descriptor,'correctness');const job={wasm:f.candidate,log:f.replay,segments:i.segments,snapshotState:i.state};
+ const o=Q.observe(job);assert.throws(()=>Q.validateObservation(o,i.expected,f.capture.work),/denominator/);
+ Object.assign(f.capture,structuredClone(original));f.save();i=Q.loadInputs(f.descriptor,'correctness');
+ const badState=structuredClone(i.state);badState.end.memorySha256='0'.repeat(64);
+ assert.throws(()=>Q.observe({...job,snapshotState:badState}),/end WASNAP/);
+ badState.end=i.state.end;badState.end.globals=[[201,2]];
+ assert.throws(()=>Q.observe({...job,snapshotState:badState}),/end WASNAP/);
+ f.capture.endSnapshot=f.capture.snapshot;f.save();assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/end snapshot/);
+ Object.assign(f.capture,original);f.save();
+ fs.appendFileSync(f.replay,Buffer.alloc(4));f.capture.replay=Q.pin(f.replay);f.save();
+ assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/replay hash mismatch/);
+ assert.throws(()=>Q.audit(f.replay,f.twin,[]),/trailing/);
+}));
+
+test('correctness consumer rechecks supervision closure and full endpoint observations',()=>temp(async d=>{
+ const f=correctnessFixture(d),out=path.join(d,'proof','correctness.json');const q=await Q.qualify(f.descriptorFile,out,'correctness');
+ const original=structuredClone(q),r=q.runs.candidate, receipt=JSON.parse(fs.readFileSync(r.receipt.path));
+ for(const edit of [v=>v.exit=1,v=>v.signal='SIGTERM',v=>v.leaked=true,v=>v.cleanupDeadline=v.deadline,v=>v.command[0]='/wrong/node']) {
+   const bad=structuredClone(receipt);edit(bad);fs.writeFileSync(r.receipt.path,JSON.stringify(bad));r.receipt=Q.pin(r.receipt.path);fs.writeFileSync(out,JSON.stringify(q));
+   assert.throws(()=>Q.validateCorrectnessCapture(Q.pin(out)),/scope failed|supervision/);
+ }
+ fs.writeFileSync(r.receipt.path,JSON.stringify(receipt));r.receipt=Q.pin(r.receipt.path);
+ const closure=JSON.parse(fs.readFileSync(r.closure.path));
+ for(const field of ['stdoutEOF','stderrEOF','joined','fsynced']) {
+   const bad={...closure,[field]:false};fs.writeFileSync(r.closure.path,JSON.stringify(bad));r.closure=Q.pin(r.closure.path);fs.writeFileSync(out,JSON.stringify(q));
+   assert.throws(()=>Q.validateCorrectnessCapture(Q.pin(out)),/closure failed/);
+ }
+ fs.writeFileSync(r.closure.path,JSON.stringify(closure));r.closure=Q.pin(r.closure.path);
+ const obs=JSON.parse(fs.readFileSync(r.observation.path));obs.end.globalsSha256='0'.repeat(64);fs.writeFileSync(r.observation.path,JSON.stringify(obs));r.observation=Q.pin(r.observation.path);fs.writeFileSync(out,JSON.stringify(q));
+ assert.throws(()=>Q.validateCorrectnessCapture(Q.pin(out)),/semantic proof mismatch/);
+ assert.equal(original.timing,false);
+}));
+
+test('qualification allowance defaults to 300 and accepts only explicit finite seconds up to 1800',()=>{
+ assert.equal(Q.observationSeconds({}),300);
+ assert.equal(Q.observationSeconds({observationSeconds:1800}),1800);
+ for(const seconds of [0,-1,1801,Infinity,NaN,null,'1800',1.5])
+  assert.throws(()=>Q.observationSeconds({observationSeconds:seconds}),/observationSeconds/);
+});
+test('explicit longer allowance is pinned through supervision and consumer validation',()=>temp(async d=>{
+ const f=fixture(d);f.descriptor.observationSeconds=1800;
+ fs.writeFileSync(f.descriptorFile,JSON.stringify(f.descriptor));
+ const out=path.join(d,'proof','qualification.json'),q=await Q.qualify(f.descriptorFile,out);
+ assert.equal(q.observationSeconds,1800);Q.validateQualification(Q.pin(out));
+ for(const side of ['baseline','candidate']){
+  const r=JSON.parse(fs.readFileSync(q.runs[side].receipt.path));
+  const allowance=r.deadline-Date.parse(r.startedAt)/1000;
+  assert(allowance>1790&&allowance<=1800);
+  assert.equal(r.cleanupDeadline-r.deadline,15);
+ }
+ q.observationSeconds=300;fs.writeFileSync(out,JSON.stringify(q));
+ assert.throws(()=>Q.validateQualification(Q.pin(out)),/supervision allowance drift/);
+}));
 
 test('fresh compiler-emitted identities survive snapshot preparation and full general-body qualification',()=>temp(async d=>{
  const {compile}=require('../tools/watx.js');

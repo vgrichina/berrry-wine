@@ -107,7 +107,7 @@ function words(file) { const b=fs.readFileSync(file); check(b.length%4===0,'unal
 // no unconsumed segment or trailing events, full hashes only, one initial SNAP.
 function audit(logFile, wasm, segmentPins) {
   const m=S.parse(wasm), logs=[pin(logFile),...segmentPins], counts={xcalls:0,icalls:0,mem:0,memBytes:0,insts:0};
-  let w=words(logFile), p=8, segment=0, snaps=0, hashes=0, lastTag=null, expectedHash=null, marks=[], stack=[];
+  let w=words(logFile), p=8, segment=0, snaps=0, hashes=0, lastTag=null, expectedHash=null, marks=[], stack=[], runCalls=0;
   check(w[0]===L.MAGIC && w[1]>=1 && w[1]<=3 && w[4]===m.funcImports.length && w[5]===m.exports.length && w[6]===wasm.length && w[7]===L.fnvBytes(wasm),'original WARP/module fingerprint mismatch');
   const fnv=w[7], pages=w[2];
   const take=()=>{check(p<w.length,'truncated WARP');return w[p++];};
@@ -117,7 +117,7 @@ function audit(logFile, wasm, segmentPins) {
     if(t===L.T_SNAP){check(++snaps===1 && !marks.length && !counts.xcalls,'SNAP must precede fixed work');const ni=take(),ng=take();counts.insts=ni;for(let i=0;i<ni*ng;i++){take();const ty=take();skip(S.words(ty));}const np=take();if(np!==L.SNAP_PAGES_FOLLOW)skip(np*1025);}
     else if(t===L.T_PAGES)skip(take()*1025);
     else if(t===L.T_MEM){counts.mem++;const nr=take();for(let i=0;i<nr;i++){take();const n=take();counts.memBytes+=n;skip(Math.ceil(n/4));}}
-    else if(t===L.T_XCALL||t===L.T_ICALL){const id=take();take();const f=t===L.T_XCALL?m.exports[id]:m.funcImports[id];check(f&&f.params,'invalid crossing');stack.push({tag:t,results:f.results});skip(f.params.reduce((n,ty)=>n+S.words(ty),0));counts[t===L.T_XCALL?'xcalls':'icalls']++;}
+    else if(t===L.T_XCALL||t===L.T_ICALL){const id=take();take();const f=t===L.T_XCALL?m.exports[id]:m.funcImports[id];check(f&&f.params,'invalid crossing');if(t===L.T_XCALL&&f.name==='run')runCalls++;stack.push({tag:t,results:f.results});skip(f.params.reduce((n,ty)=>n+S.words(ty),0));counts[t===L.T_XCALL?'xcalls':'icalls']++;}
     else if([L.T_XRET,L.T_IRET,L.T_XTHROW,L.T_ITHROW].includes(t)){const f=stack.pop();check(f&&(f.tag===L.T_XCALL)===(t===L.T_XRET||t===L.T_XTHROW),'unbalanced crossing');if(t===L.T_XRET||t===L.T_IRET)skip(f.results.reduce((n,ty)=>n+S.words(ty),0));}
     else if(t===L.T_INST){check(take()===counts.insts++,'instance index mismatch');}
     else if(t===L.T_MARK){check(take()===L.MARK_BATCH&&!stack.length,'invalid batch mark');marks.push(take());}
@@ -129,7 +129,7 @@ function audit(logFile, wasm, segmentPins) {
   }
   check(lastTag===L.T_HASH||lastTag===L.T_GHASH,'END must follow final hash');
   check(marks.length>=2&&marks.every((v,i)=>!i||v===marks[i-1]+1),'noncontiguous batch marks');
-  return {counts,hash:expectedHash,firstMark:marks[0],lastMark:marks.at(-1),marks:marks.length,pages};
+  return {counts,hash:expectedHash,firstMark:marks[0],lastMark:marks.at(-1),marks:marks.length,pages,runCalls};
 }
 function memoryDigest(data) {
   const n=data.readUInt32LE(0), bitmap=data.subarray(8,8+Math.ceil(n/8)), h=crypto.createHash('sha256'), zero=Buffer.alloc(4096);
@@ -182,8 +182,13 @@ function observe({wasm,log,segments,snapshotState}) {
   const savedGlobals=initial.globals.map(row=>snapshotState.globalIndices.map(index=>row[gl.findIndex(g=>g.index===index)]));
   check(initial.memorySha256===snapshotState.memorySha256&&equal(savedGlobals,snapshotState.globals),'WARP SNAP differs from original WASNAP');
   const end={memorySha256:sha(Buffer.from(memories[0].buffer)),globalsSha256:sha(Buffer.from(JSON.stringify(values())))};
+  if(snapshotState.end) {
+    const saved=values().map(row=>snapshotState.globalIndices.map(index=>row[gl.findIndex(g=>g.index===index)]));
+    check(end.memorySha256===snapshotState.end.memorySha256&&equal(saved,snapshotState.end.globals),'WARP endpoint differs from original end WASNAP');
+    for(const rows of [initial.globals,values()])check(rows.every(row=>gl.every((g,index)=>snapshotState.globalIndices.includes(g.index)||row[index]===0)),'snapshot wrapper globals must be zero at endpoints');
+  }
   const first=marks[0],last=marks.at(-1);check(last.present.length===first.present.length,'window instance set changed');
-  return JSON.parse(JSON.stringify({result,boundaryProof:{mode:snapshotState.boundaryMode,events:traceEvents,sha256:trace.digest('hex')},initial:{memorySha256:initial.memorySha256,globalsSha256:sha(Buffer.from(JSON.stringify(initial.globals)))},end,
+  return JSON.parse(JSON.stringify({result,boundaryProof:{mode:snapshotState.boundaryMode,events:traceEvents,sha256:trace.digest('hex'),...(snapshotState.end?{memoryBytes:memories[0].buffer.byteLength,globalsPerInstance:values().map(row=>row.length)}:{})},initial:{memorySha256:initial.memorySha256,globalsSha256:sha(Buffer.from(JSON.stringify(initial.globals)))},end,
     boundaries:[first,last],guestMilliseconds:(last.clock-first.clock)>>>0,presentedFrames:last.present.reduce((n,v,i)=>n+((v-first.present[i])>>>0),0)}));
 }
 function validateObservation(o, expected, work) {
@@ -191,8 +196,38 @@ function validateObservation(o, expected, work) {
   check(o.guestMilliseconds===work.guestMilliseconds&&o.presentedFrames===work.presentedFrames,'actual guest clock/presentation denominator mismatch');
   check(o.result.totalMs===0&&o.result.windowMs===0&&o.result.pureMs===0,'qualification must not collect CPU/timings');
 }
-function loadInputs(descriptor) {
-  const perf=require('./perf-suite.js'), l=perf.loadRecipe(descriptor.recipeDirectory);
+// Standalone correctness captures are deliberately not perf-suite recipes.
+// Absolute immutable pins let an explicitly scoped manifest reuse original
+// artifacts in place, without copying or rewriting a benchmark capsule.
+function loadCorrectnessCapture(artifact) {
+  const file=verified(artifact), r=read(file);
+  check(r.schemaVersion===1&&r.kind==='standalone-correctness-capture','correctness capture type required');
+  check(/^[a-zA-Z0-9][a-zA-Z0-9_-]*$/.test(r.app)&&/^[a-f0-9]{40}$/.test(r.commit),'capture identity');
+  const w=r.work;
+  check(w&&['startBatch','endBatch','replayCalls','guestMilliseconds','presentedFrames'].every(k=>Number.isSafeInteger(w[k]))&&w.startBatch>=0&&w.endBatch>w.startBatch&&w.replayCalls>0&&w.guestMilliseconds>0&&w.presentedFrames>0,'invalid correctness work integers');
+  check(Object.keys(w).length===7&&w.guestClock==='virtual'&&w.presentSource==='presentation-events','correctness clock/presentation semantics');
+  const artifacts={};
+  for(const k of ['input','snapshot','endSnapshot','wasm','replay','evidence'])artifacts[k]=verified(r[k]);
+  if(r.sourcePatch!==null)artifacts.sourcePatch=verified(r.sourcePatch);
+  const e=read(artifacts.evidence), directory=fs.realpathSync(r.captureDirectory);
+  check(e.schemaVersion===1&&e.kind==='game-capture'&&e.synthetic===false&&e.route==='gameplay'&&e.verification==='reviewed'&&e.snapshotRestored===true&&e.replayVerified===true&&e.hermetic===true,'missing reviewed gameplay/restore/replay evidence');
+  check(typeof e.captureCommand==='string'&&e.captureCommand.trim()&&typeof e.reviewedBy==='string'&&e.reviewedBy.trim(),'capture command/reviewer missing');
+  check(e.app===r.app&&e.commit===r.commit&&e.sourcePatchSha256===(r.sourcePatch?.sha256||null)&&equal(e.work,w),'capture identity/work mismatch');
+  for(const k of ['input','snapshot','wasm','replay'])check(e[k+'Sha256']===r[k].sha256,'capture '+k+' hash mismatch');
+  check(Array.isArray(e.logs)&&e.logs.length>0,'capture logs absent');
+  for(const a of e.logs) {
+    check(typeof a.path==='string'&&!path.isAbsolute(a.path)&&!a.path.includes('\\')&&!a.path.split('/').includes('..'),'unsafe capture log path');
+    const f=fs.realpathSync(path.join(directory,a.path));
+    check(f.startsWith(directory+path.sep),'capture log escapes directory');verified({path:f,sha256:a.sha256});
+  }
+  return {directory,recipe:r,recipeSha256:pin(file).sha256,artifacts};
+}
+function loadInputs(descriptor, purpose='benchmark') {
+  check(descriptor.schemaVersion===1,'descriptor version');
+  check(purpose==='benchmark'||purpose==='correctness','unknown purpose');
+  const correctness=purpose==='correctness';
+  check(correctness?descriptor.kind==='crossbuild-correctness-capture-descriptor'&&!descriptor.recipeDirectory:descriptor.kind===undefined||descriptor.kind==='crossbuild-fixed-work-descriptor','wrong-purpose descriptor');
+  const perf=require('./perf-suite.js'), l=correctness?loadCorrectnessCapture(descriptor.capture):perf.loadRecipe(descriptor.recipeDirectory);
   check(!l.qualification,'qualification cannot chain');
   const capture=read(l.artifacts.evidence), source=fs.readFileSync(l.artifacts.wasm);
   const originalBase=verified(descriptor.sourceBase), baseBytes=fs.readFileSync(originalBase);
@@ -201,13 +236,19 @@ function loadInputs(descriptor) {
   state.sourceWasm=l.artifacts.wasm;
   state.globalIndices=S.parse(baseBytes).globals.filter(g=>g.mutable).map(g=>g.index);
   check(state.meta.batch===l.recipe.work.startBatch,'snapshot batch mismatch');
+  if(correctness) {
+    const end=snapshot(l.artifacts.endSnapshot,baseBytes);
+    check(end.meta.batch===l.recipe.work.endBatch&&end.meta.schema===state.meta.schema&&equal(end.meta.parts,state.meta.parts)&&equal(end.meta.fingerprint,state.meta.fingerprint),'end snapshot batch/schema/fingerprint mismatch');
+    for(const s of [state,end])check(Array.isArray(s.globals)&&s.globals.length>0&&s.globals.every(row=>Array.isArray(row)&&row.length===state.globalIndices.length),'snapshot must retain all mutable globals');
+    state.end={memorySha256:end.memorySha256,globals:end.globals};
+  }
   const sourceManifest=verified(descriptor.sourceManifest);
   check(capture.logs.some(a=>a.sha256===descriptor.sourceManifest.sha256&&fs.realpathSync(path.join(l.directory,a.path))===sourceManifest),'source manifest must be an original capture artifact');
   const host=read(sourceManifest).filter(a=>a.path==='host.js'||a.path==='test/run.js'||a.path.startsWith('lib/'));
   check(host.some(a=>a.path==='host.js')&&host.some(a=>a.path==='test/run.js')&&host.some(a=>a.path==='lib/snapshot/session.js')&&new Set(host.map(a=>a.path)).size===host.length,'complete original host manifest required');
   check(Array.isArray(capture.replaySegments),'explicit segment manifest required');
   const segments=capture.replaySegments.map((a,index)=>{
-    check(a.path===l.recipe.replay.path+'.s'+(index+1),'noncontiguous segment manifest');
+    check(a.path===(correctness?path.relative(l.directory,l.artifacts.replay):l.recipe.replay.path)+'.s'+(index+1),'noncontiguous segment manifest');
     const file=fs.realpathSync(path.join(l.directory,a.path));
     check(file.startsWith(fs.realpathSync(l.directory)+path.sep),'segment escapes capsule');
     verified({path:file,sha256:a.sha256});return pin(file);
@@ -215,6 +256,7 @@ function loadInputs(descriptor) {
   check(!fs.existsSync(l.artifacts.replay+'.s'+(segments.length+1)),'unmanifested replay segment');
   const parsed=audit(l.artifacts.replay,source,segments), expected=capture.replayWindow;
   check(expected&&equal(parsed.counts,expected.counts)&&equal(parsed.hash,expected.hash)&&parsed.firstMark===expected.firstMark&&parsed.lastMark===expected.lastMark,'original independent WARP audit mismatch');
+  if(correctness)check(parsed.firstMark===l.recipe.work.startBatch&&parsed.lastMark===l.recipe.work.endBatch&&parsed.runCalls===l.recipe.work.replayCalls&&expected.runCalls===parsed.runCalls,'correctness scope/call count mismatch');
   const variants={};
   for(const side of ['baseline','candidate']) {
     const v=descriptor[side];
@@ -228,32 +270,74 @@ function loadInputs(descriptor) {
   }
   check(descriptor.baseline.wasm.sha256===l.recipe.wasm.sha256 && descriptor.baseline.commit===l.recipe.commit && descriptor.baseline.sourcePatchSha256===(l.recipe.sourcePatch?.sha256||null),'baseline must be exact original recorded source identity');
   check(descriptor.baseline.wasm.sha256!==descriptor.candidate.wasm.sha256,'baseline/candidate must have distinct code bodies');
-  state.boundaryMode=variants.candidate.compatibility.kind==='entry-nop-control'?'formal-entry-nop':'all-crossings-full-state';
+  state.boundaryMode=!correctness&&variants.candidate.compatibility.kind==='entry-nop-control'?'formal-entry-nop':'all-crossings-full-state';
   return {l,capture,state,segments,parsed,expected,variants,host};
 }
-function receiptValid(r,command) {
-  check(equal(r.command,command)&&r.exit===0&&r.signal===null&&r.leaked===false&&!r.spawnError&&!r.pollError,'qualification child scope failed');
-  check(Number.isFinite(r.deadline)&&r.cleanupDeadline>r.deadline&&r.cleanupDeadline-Date.parse(r.startedAt)/1000<=330,'finite qualification supervision required');
+function observationSeconds(descriptor) {
+  const seconds=descriptor.observationSeconds===undefined?300:descriptor.observationSeconds;
+  check(Number.isSafeInteger(seconds)&&seconds>0&&seconds<=1800,'observationSeconds must be an integer in 1..1800');
+  return seconds;
 }
-async function qualify(descriptorFile, output) {
+function receiptValid(r,command,seconds=300) {
+  check(equal(r.command,command)&&r.exit===0&&r.signal===null&&r.leaked===false&&!r.spawnError&&!r.pollError,'qualification child scope failed');
+  check(Number.isFinite(r.deadline)&&r.cleanupDeadline>r.deadline&&r.cleanupDeadline-Date.parse(r.startedAt)/1000<=seconds+30,'finite qualification supervision required');
+}
+function durableJSON(file,value) {
+  const fd=fs.openSync(file,'wx');
+  try {fs.writeFileSync(fd,JSON.stringify(value,null,2)+'\n');fs.fsyncSync(fd);} finally {fs.closeSync(fd);}
+  const dir=fs.openSync(path.dirname(file),'r');try {fs.fsyncSync(dir);} finally {fs.closeSync(dir);}
+}
+// The supervised correctness wrapper joins the actual observer and BOTH pipes
+// before publishing closure. Native supervision separately sweeps descendants.
+async function observeCorrectness(job,output) {
+  const command=[process.execPath,__filename,'observe',job,output];
+  const logs=['stdout','stderr'].map(name=>({name,path:output+'.'+name,fd:null,eof:false,bytes:0}));
+  try {
+    for(const l of logs)l.fd=fs.openSync(l.path,'wx');
+    const child=require('node:child_process').spawn(command[0],command.slice(1),{stdio:['ignore','pipe','pipe']});
+    for(const l of logs) {
+      child[l.name].on('data',b=>{fs.writeSync(l.fd,b);l.bytes+=b.length;});
+      child[l.name].on('end',()=>{l.eof=true;});
+    }
+    const status=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(exit,signal)=>resolve({exit,signal}));});
+    for(const l of logs)fs.fsyncSync(l.fd);
+    check(status.exit===0&&status.signal===null&&logs.every(l=>l.eof),'correctness observer failed or missing pipe EOF');
+    const fd=fs.openSync(output,'r');try {fs.fsyncSync(fd);} finally {fs.closeSync(fd);}
+    durableJSON(output+'.closure.json',{command,...status,joined:true,stdoutEOF:true,stderrEOF:true,fsynced:true,logs:logs.map(l=>({artifact:pin(l.path),bytes:l.bytes}))});
+  } finally {for(const l of logs)if(l.fd!==null)fs.closeSync(l.fd);}
+}
+function validateClosure(artifact,engine,job,observation) {
+  const c=read(verified(artifact));
+  check(equal(c.command,[engine,__filename,'observe',job,observation])&&c.exit===0&&c.signal===null&&c.joined===true&&c.stdoutEOF===true&&c.stderrEOF===true&&c.fsynced===true,'correctness observer closure failed');
+  check(Array.isArray(c.logs)&&c.logs.length===2,'correctness observer pipe logs missing');
+  for(const [index,l] of c.logs.entries())check(verified(l.artifact)===observation+'.'+['stdout','stderr'][index]&&fs.statSync(l.artifact.path).size===l.bytes,'correctness pipe log drift');
+}
+async function qualify(descriptorFile, output, purpose='benchmark') {
+  check(purpose==='benchmark'||purpose==='correctness','unknown purpose');
   check(!fs.existsSync(output),'output exists; use a fresh qualification directory');
   const d=read(descriptorFile);check(d.schemaVersion===1,'descriptor version');
-  const inputs=loadInputs(d), dir=path.dirname(path.resolve(output));fs.mkdirSync(dir,{recursive:true});
+  const seconds=observationSeconds(d);
+  const inputs=loadInputs(d,purpose), dir=path.dirname(path.resolve(output));fs.mkdirSync(dir,{recursive:true});
   const tooling=producer(), runs={};
   for(const side of ['baseline','candidate']) {
     const job=path.join(dir,side+'.job.json'), observation=path.join(dir,side+'.observation.json'), scope=path.join(dir,side+'-scope');
     const payload={wasm:d[side].wasm.path,log:inputs.l.artifacts.replay,segments:inputs.segments,snapshotState:inputs.state};
     fs.writeFileSync(job,JSON.stringify(payload),{flag:'wx'});
-    const command=[process.execPath,__filename,'observe',job,observation], now=Date.now()/1000;
-    const r=await require('./native-supervise.cjs').supervise(scope,command,{deadline:now+300,cleanup_deadline:now+315,grace:2,stdio:'inherit'});
-    receiptValid(r,command);
+    const command=[process.execPath,__filename,purpose==='correctness'?'observe-correctness':'observe',job,observation], now=Date.now()/1000;
+    const r=await require('./native-supervise.cjs').supervise(scope,command,{deadline:now+seconds,cleanup_deadline:now+seconds+15,grace:2,stdio:'inherit'});
+    receiptValid(r,command,seconds);
     const o=read(observation);validateObservation(o,inputs.expected,inputs.l.recipe.work);
     runs[side]={job:pin(job),observation:pin(observation),receipt:pin(path.join(scope,'receipt.json'))};
+    if(purpose==='correctness') {
+      runs[side].closure=pin(observation+'.closure.json');
+      validateClosure(runs[side].closure,process.execPath,job,observation);
+    }
   }
   check(equal(read(runs.baseline.observation.path),read(runs.candidate.observation.path)),'baseline/candidate final memory/globals/output/import/exit semantics differ');
   check(equal(producer(),tooling),'qualification tooling changed during proof');
-  const again=loadInputs(d);check(equal(again.variants,inputs.variants),'input changed during proof');
-  const artifact={schemaVersion:1,kind:'crossbuild-fixed-work-qualification',status:'complete',timing:false,
+  const again=loadInputs(d,purpose);check(equal(again,inputs),'input changed during proof');
+  const artifact={schemaVersion:1,kind:purpose==='correctness'?'crossbuild-correctness-capture-result':'crossbuild-fixed-work-qualification',status:'complete',timing:false,
+    observationSeconds:seconds,
     descriptor:pin(descriptorFile),producer:tooling,engine:pin(process.execPath),nodeVersion:process.version,
     recipeDirectory:inputs.l.directory,recipeSha256:inputs.l.recipeSha256,originalArtifacts:Object.fromEntries(Object.entries(inputs.l.artifacts).map(([k,f])=>[k,pin(f)])),
     sourceBase:d.sourceBase,sourceManifest:d.sourceManifest,hostSources:inputs.host,
@@ -261,17 +345,25 @@ async function qualify(descriptorFile, output) {
     expected:inputs.expected,work:inputs.l.recipe.work,variants:inputs.variants,segments:inputs.segments,runs};
   const pending=output+'.pending';
   fs.writeFileSync(pending,JSON.stringify(artifact,null,2)+'\n',{flag:'wx'});
-  try { validateQualification(pin(pending)); fs.renameSync(pending,output); }
+  try { validateProof(pin(pending),purpose); fs.renameSync(pending,output); }
   finally { if(fs.existsSync(pending))fs.unlinkSync(pending); }
   return artifact;
 }
 // Consumers revalidate every immutable input, structural proof and retained
 // supervised observation. They do not execute guest code during queue polling.
 function validateQualification(artifact) {
+  return validateProof(artifact,'benchmark');
+}
+function validateCorrectnessCapture(artifact) {
+  return validateProof(artifact,'correctness');
+}
+function validateProof(artifact,purpose) {
   const q=read(verified(artifact));
-  check(q.schemaVersion===1&&q.kind==='crossbuild-fixed-work-qualification'&&q.status==='complete'&&q.timing===false,'incomplete qualification');
+  check(q.schemaVersion===1&&q.kind===(purpose==='correctness'?'crossbuild-correctness-capture-result':'crossbuild-fixed-work-qualification')&&q.status==='complete'&&q.timing===false,'incomplete qualification or wrong-purpose result');
   check(equal(q.producer,producer()),'qualification producer drift; requalify');verified(q.engine);
-  const d=read(verified(q.descriptor)), i=loadInputs(d);
+  const d=read(verified(q.descriptor)), i=loadInputs(d,purpose);
+  const seconds=observationSeconds(d);
+  check((q.observationSeconds===undefined?300:q.observationSeconds)===seconds,'qualification supervision allowance drift');
   check(equal(q.variants,i.variants)&&q.recipeSha256===i.l.recipeSha256&&q.recipeDirectory===i.l.directory&&equal(q.expected,i.expected)&&equal(q.work,i.l.recipe.work)&&equal(q.segments,i.segments)&&equal(q.hostSources,i.host),'qualification inputs/proof drift');
   check(equal(q.snapshotSchema,{schema:i.state.meta.schema,parts:i.state.meta.parts,fingerprint:i.state.meta.fingerprint}),'host-part schema drift');
   check(equal(q.originalArtifacts,Object.fromEntries(Object.entries(i.l.artifacts).map(([k,f])=>[k,pin(f)]))),'original artifact drift');
@@ -279,8 +371,10 @@ function validateQualification(artifact) {
   for(const side of ['baseline','candidate']) {
     const r=q.runs[side], job=read(verified(r.job)),o=read(verified(r.observation)),receipt=read(verified(r.receipt));
     check(equal(job,{wasm:d[side].wasm.path,log:i.l.artifacts.replay,segments:i.segments,snapshotState:i.state}),'qualification child job drift');
-    receiptValid(receipt,[q.engine.path,__filename,'observe',r.job.path,r.observation.path]);
+    receiptValid(receipt,[q.engine.path,__filename,purpose==='correctness'?'observe-correctness':'observe',r.job.path,r.observation.path],seconds);
+    if(purpose==='correctness')validateClosure(r.closure,q.engine.path,r.job.path,r.observation.path);
     validateObservation(o,i.expected,i.l.recipe.work);observations.push(o);
+    if(purpose==='correctness')check(o.boundaryProof?.mode==='all-crossings-full-state'&&Number.isSafeInteger(o.boundaryProof.events)&&o.boundaryProof.events>0&&/^[a-f0-9]{64}$/.test(o.boundaryProof.sha256),'full crossing state proof required');
   }
   check(equal(observations[0],observations[1]),'semantic proof mismatch');
   return {q,loaded:i.l};
@@ -299,11 +393,15 @@ function loadProjection(directory) {
     artifacts,captureDirectory:loaded.directory,
     qualification:{artifact:p.qualification,side:p.side,sourceWasm:loaded.artifacts.wasm,sourceWasmSha256:loaded.recipe.wasm.sha256,originalRecipeSha256:loaded.recipeSha256,hostSources:q.hostSources,compatibility:v.compatibility}};
 }
-module.exports={sha,pin,parts,bodies,compatible,getterGlobal,audit,memoryDigest,snapshot,observe,loadInputs,qualify,validateQualification,loadProjection,validateObservation};
+module.exports={sha,pin,parts,bodies,compatible,getterGlobal,audit,memoryDigest,snapshot,observe,loadInputs,loadCorrectnessCapture,qualify,validateQualification,validateCorrectnessCapture,loadProjection,validateObservation,observationSeconds};
 if(require.main===module) (async()=>{
   const [operation,input,output]=process.argv.slice(2);
   if(operation==='observe'){const result=observe(read(input));fs.writeFileSync(output,JSON.stringify(result,null,2)+'\n',{flag:'wx'});}
+  else if(operation==='observe-correctness'){await observeCorrectness(input,output);}
   else if(operation==='qualify'){const q=await qualify(path.resolve(input),path.resolve(output));console.log(JSON.stringify({status:q.status,recipe:q.recipeSha256,variants:q.variants,timing:false}));}
+  else if(operation==='correctness'){const q=await qualify(path.resolve(input),path.resolve(output),'correctness');console.log(JSON.stringify({kind:q.kind,status:q.status,work:q.work,timing:false}));}
+  else if(operation==='verify-correctness'){validateCorrectnessCapture(pin(input));console.log('standalone correctness capture verified; no benchmark qualification');}
+  else if(operation==='check-correctness'){const i=loadInputs(read(input),'correctness');console.log(JSON.stringify({kind:'correctness-capture-preflight',work:i.l.recipe.work,parsed:i.parsed}));}
   else if(operation==='verify'){validateQualification(pin(input));console.log('crossbuild qualification verified');}
-  else throw Error('usage: perf-crossbuild-qualify.cjs qualify DESCRIPTOR OUTPUT | verify ARTIFACT');
+  else throw Error('usage: perf-crossbuild-qualify.cjs qualify DESCRIPTOR OUTPUT | verify ARTIFACT | check-correctness DESCRIPTOR | correctness DESCRIPTOR OUTPUT | verify-correctness ARTIFACT');
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});
