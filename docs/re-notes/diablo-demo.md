@@ -229,3 +229,46 @@ cathedral access and actual scene transition. Combat was not attempted.
 No new snapshot, second restore, WARP or emulator fix was needed. Fixture
 and original both quit ordinarily with native/guest-host exit 0 and both
 output streams closed; all owned processes, watchers and slots were released.
+
+## Immediate cathedral checkpoint and bounded encounter attempt, 2026-12-06
+
+Run `scratch/runs/diablo-dungeon-checkpoint-first-combat-20261206T005331/`
+prepared the proven eleven-click camera-aware route offline, then executed
+one strict normal S3101 restore with the exact town recipe and unchanged
+module `d9c8673a86ce3431dbee2fea8d3d7d267a7d86bfffee55c32ece31fc227bb801`.
+All 153 compiler inputs, four media files and 236 transitive runtime pins
+matched, including MIDI helpers, dynamic facts and compiler stages. The
+restore verified every byte of 512 MiB and all 4,411 saved globals in each
+of three instances; the normal loader verified 19 host-part digests.
+
+At S4505, immediately after the proven loading interval and before manual
+review, the controller queued its sole normal dungeon checkpoint. It saved
+quietly at **S4506**, one batch into the finite 100-batch slide, with no
+refusal. `game/dungeon.wasnap` is 21,697,736 bytes, SHA-256
+`081668635f46895534c2233aef0176bc4b3af5632f1ea1e11af7ce0891872bd3`.
+All 23 container chunks and the trailer verified offline. The run's
+`resume-exact.json` records the exact Node 24.18.1 argv, media identities,
+module and source recovery references, and execution fingerprint. Use that
+recipe with the same fixed-512-MiB/cooperative/batch-clock settings, weighted
+slot and native supervision; no second restore was performed.
+
+The arrival capture personally showed the warrior by the entrance stairs.
+Three grounded ordinary actions followed: floor clicks `(420,245)` and
+`(200,280)` visibly moved through the torch-lit chamber; a click on the
+visible sarcophagus at `(61,92)` highlighted it but produced no visible
+approach or interaction after 100 batches. Both mouse edges were consumed
+and entered DispatchMessage at S4707/S4726. The warrior and camera remained
+in the previous settled position. This unresolved distant-object interaction
+is the first bounded route blocker, so no additional input was guessed.
+No enemy, attack, damage or defeat was verified; object reachability and
+root cause remain unknown, and no emulator defect or fix is claimed.
+
+Before the original, the harmless fixture proved numeric VK39, balanced
+mouse consumption/dispatch, the finite-slide snapshot helper and ordinary
+quit. Every request used immutable nonce checks and at most five total
+advance batches. Fixture/original actual loads (135/139 files) were pinned.
+Both runs quit ordinarily with native/guest-host exit 0, both streams closed
+and no signals or tracked leaks. All runtime PIDs and owned watcher were
+absent, and slots released. The sampled /home minimum was 1539563520
+bytes, above 1.5 GB. No second original, guest patch, WARP, media/module copy,
+worker, remote box or Wine reference was used.
