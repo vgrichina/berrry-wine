@@ -205,7 +205,8 @@ function create(opts) {
   const compression = opts.compression || 'none';
   if (!['none', 'gzip'].includes(compression)) throw new Error('wasm-replay: unknown compression ' + compression);
   if (compression === 'gzip' && (legacy || opts.pageHashes)) throw new Error('wasm-replay: gzip requires v3 and no pageHashes raw diagnostics');
-  const output = compression === 'gzip' ? new (require('./gzip-transport.cjs').GzipTransport)(file) : fs;
+  if (opts.outputBudget !== undefined && compression !== 'gzip') throw new Error('wasm-replay: outputBudget requires gzip');
+  const output = compression === 'gzip' ? new (require('./gzip-transport.cjs').GzipTransport)(file, { outputBudget: opts.outputBudget }) : fs;
   if (opts.version !== undefined && !legacy && opts.version !== L.VERSION) throw new Error(`wasm-replay: cannot record WARP v${opts.version}`);
   const memChunk = legacy ? Infinity : MEM_CHUNK;
   const segmentBytes = legacy ? 0 : opts.segmentBytes === undefined ? L.DEFAULT_SEGMENT_BYTES : Math.max(0, Math.floor(+opts.segmentBytes) || 0);

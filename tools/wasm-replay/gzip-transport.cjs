@@ -8,6 +8,7 @@ const zlib = require('node:zlib');
 const { Transform } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
 const L = require('./log-format.js');
+const { OutputBudget, asOutputBudget } = require('./output-budget.cjs');
 const CHUNK = 1024 * 1024, MAX_SEGMENTS = 10000, FLOOR = 1500000000;
 const check = (v, m) => { if (!v) throw Error('WARP gzip: ' + m); };
 const hash = () => crypto.createHash('sha256');
@@ -15,16 +16,22 @@ function guard(file, bytes) {
   const s = fs.statfsSync(path.dirname(file));
   check(s.bavail * s.bsize - bytes - 4096 >= FLOOR, 'disk floor');
 }
-function writeAll(fd, b) {
+function writeAll(fd, b, budget) {
+  // Charge the whole attempted buffer once, before the first actual write.
+  // Short writes retry only the reserved remainder; errors never refund it.
+  if (budget) budget.reserve(b.length);
   let at = 0;
   while (at < b.length) {
     const n = fs.writeSync(fd, b, at, b.length - at);
     check(n > 0, 'short write'); at += n;
   }
 }
+// opts.outputBudget: nonnegative safe integer bytes, or a shared OutputBudget.
+// Only compressed segment bytes and the transport manifest are charged here.
 class GzipTransport {
-  constructor(file) {
+  constructor(file, opts = {}) {
     this.file = file; this.rows = []; this.current = null;
+    this.budget = asOutputBudget(opts.outputBudget);
     check(!fs.existsSync(file + '.transport.json'), 'destination manifest exists');
   }
   openSync(file) {
@@ -41,7 +48,7 @@ class GzipTransport {
     for (let at = 0; at < bytes.length; at += CHUNK) {
       const raw = bytes.subarray(at, at + CHUNK);
       const packed = zlib.gzipSync(raw, { level: 9 });
-      guard(s.file, packed.length); writeAll(fd, packed);
+      guard(s.file, packed.length); writeAll(fd, packed, this.budget);
       s.raw.update(raw); s.packed.update(packed);
       s.bytes += raw.length; s.gzipBytes += packed.length;
     }
@@ -57,7 +64,7 @@ class GzipTransport {
     const b = Buffer.from(JSON.stringify({ version: 1, codec: 'gzip', chunkBytes: CHUNK, segments: this.rows }) + '\n');
     const file = this.file + '.transport.json'; guard(file, b.length);
     const fd = fs.openSync(file, 'wx', 0o600);
-    try { writeAll(fd, b); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    try { writeAll(fd, b, this.budget); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
   }
   abort() {
     if (this.current) {
@@ -70,7 +77,11 @@ class GzipTransport {
 // Explicit recovery to a NEW directory. Success is returned only after every
 // compressed/decoded digest and segment boundary has been checked.
 // The ordinary replayer remains responsible for semantic/end-state validation.
-async function recover(file, output) {
+// opts.outputBudget has the same scope as above; recovery charges decoded
+// chunks and, with opts.receipt=true, output+'.recovery.json'. Returning a JS
+// object is not an output write. Caller-owned sidecars need their own reserve.
+async function recover(file, output, opts = {}) {
+  const budget = asOutputBudget(opts.outputBudget);
   check(path.resolve(file) !== path.resolve(output), 'source equals destination');
   const manifestPath = file + '.transport.json';
   check(fs.statSync(manifestPath).size <= 4 * 1024 * 1024, 'manifest limit');
@@ -97,6 +108,9 @@ async function recover(file, output) {
       const verify = new Transform({ transform(b, enc, cb) {
         try {
           bytes += b.length; check(bytes <= row.bytes, 'decoded size ' + i); guard(dest, b.length);
+          // The downstream stream may buffer or partially write this chunk.
+          // Reserve before handing it over, and retain charges on all failures.
+          if (budget) budget.reserve(b.length);
           raw.update(b);
           if (head.length < 32) head = Buffer.concat([head, b.subarray(0, 32 - head.length)]);
           tail = Buffer.concat([tail, b]).subarray(-8);
@@ -113,14 +127,32 @@ async function recover(file, output) {
       if (i + 1 < manifest.segments.length) check(tail.readUInt32LE(0) === L.T_SEG && tail.readUInt32LE(4) === i + 1, 'SEG boundary ' + i);
       else check(tail.readUInt32LE(4) === L.T_END, 'missing END');
     }
+    const receipt = { complete: true, segments: manifest.segments.length, decodedBytes: manifest.segments.reduce((n, r) => n + r.bytes, 0), output };
+    if (opts.receipt) {
+      const dest = output + '.recovery.json', b = Buffer.from(JSON.stringify(receipt) + '\n');
+      guard(dest, b.length);
+      const fd = fs.openSync(dest, 'wx', 0o600);
+      try { writeAll(fd, b, budget); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+    }
     success = true;
-    return { complete: true, segments: manifest.segments.length, decodedBytes: manifest.segments.reduce((n, r) => n + r.bytes, 0), output };
+    return receipt;
   } finally { if (!success) fs.rmSync(outputDir, { recursive: true, force: true }); }
 }
-module.exports = { GzipTransport, recover, CHUNK };
+module.exports = { GzipTransport, recover, OutputBudget, CHUNK };
 if (require.main === module) {
   const args = process.argv.slice(2), get = key => args.find(a => a.startsWith('--' + key + '='))?.slice(key.length + 3);
   if (args[0] !== 'recover' || !get('log') || !get('out')) {
-    console.error('Usage: node tools/wasm-replay/gzip-transport.cjs recover --log=R.warp.gz --out=NEW_DIRECTORY/R.warp'); process.exitCode = 1;
-  } else recover(get('log'), get('out')).then(r => console.log(JSON.stringify(r))).catch(e => { console.error(e.message); process.exitCode = 1; });
+    console.error('Usage: node tools/wasm-replay/gzip-transport.cjs recover --log=R.warp.gz --out=NEW_DIRECTORY/R.warp [--output-budget-bytes=N] [--receipt]'); process.exitCode = 1;
+  } else {
+    // CLI budget includes its success JSON on stdout; diagnostics on stderr
+    // are outside this writer's scope. No persisted/cross-process budget.
+    Promise.resolve().then(async () => {
+      const value = get('output-budget-bytes');
+      const budget = asOutputBudget(value === undefined ? undefined : Number(value));
+      const r = await recover(get('log'), get('out'), { outputBudget: budget || undefined, receipt: args.includes('--receipt') });
+      const b = Buffer.from(JSON.stringify(r) + '\n');
+      if (budget) budget.reserve(b.length);
+      process.stdout.write(b);
+    }).catch(e => { console.error(e.message); process.exitCode = 1; });
+  }
 }
