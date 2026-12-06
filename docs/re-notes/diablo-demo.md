@@ -392,3 +392,62 @@ watcher were absent, releasing the weighted slot; sampled /home free space
 stayed above 4.30 GB. No guest patch, maintained emulator fix, second
 original, new checkpoint, WARP, full-memory output, module/media copy,
 worker or remote box was used. Existing checkpoints remain unchanged.
+
+## Grounded sarcophagus overlap and ordinary operation, 2026-12-06
+
+Run `scratch/runs/diablo-sarcophagus-pick-and-interaction-20261206T014911/`
+traced the exact prerelease guest, solely to determine expected emulator
+behavior. The cursor routine's diagonal object test at `0x406dd8..0x406e8f`
+checks `(rawX+1,rawY+1)` after creature selection and accepts selection
+flags at least 2. At raw floor `(71,57)`, signed occupancy -108 at `(72,58)`
+therefore selects object 107, flag 3, and replaces the cursor coordinates.
+This exactly explains the previous S5351 hover; it is expected overlap
+priority, not evidence of an emulator failure.
+
+The ordinary far-click path `0x445612..0x44577d` computes a route with
+`0x492557`, stores the selected cursor destination and queues action 17 with
+the object index. Path search `0x492248..0x492296` exempts that exact target
+from collision rejection. The queued-action processor `0x49160c..0x49179e`
+operates when both coordinate distances to the selected footprint cell are
+less than 2. Type 48 dispatches through `0x43245d` to `0x4309d7`, which
+clears selection at object+64, enables animation at +16 and sets delay +24
+to 3. Thus an ordinary object click from `(71,56)` is a grounded next test;
+requiring that pixel to remain a floor hover would incorrectly block it.
+
+The sole original S4506 restore passed every byte of 512 MiB, all 4,411
+saved globals in each of three instances, and 19 host parts. Seven ordinary
+moves were verified to `(71,55)` at S5241; the eighth balanced click toward
+`(71,56)` was consumed and dispatched, but its final position was not read.
+An incoming supervisor SIGTERM at 01:57:30.139Z ended the process during
+settling (last raw step ACK S5301). Its initial sender is UNKNOWN; neither
+the 600-second deadline nor disk floor triggered. The last published host
+request (223) lacks an outer reply, although its raw step ACK is retained.
+The closed-scope guard stopped locally; no resend, stale endpoint contact,
+second original or interaction occurred. Object 107's last observed state
+remains closed/selectable (flag 3, animation disabled), before that eighth
+movement. No combat or reward is claimed.
+
+The absolute Node 24.18.1 executable SHA and zstd admission passed. A first
+fixture controller refused changed shared `test/run.js` before spawning a
+guest; its evidence remains. A distinct fresh fixture proved numeric39,
+balanced mouse consumption/dispatch, all planned command shapes (including
+read-only `action:snapshot`), max-five total advances and ordinary quit.
+Shared watchpoint work changed `test/run.js` again before original admission;
+the original used fresh exact pins, while the fixture's earlier source
+identity and in-memory recovery proof are retained separately. Therefore the
+fixture is not an exact-source qualification of the later original runtime.
+All actual fixture/original loads (137/139 files), 234 runtime pins including
+the MIDI helper, 153 compiler inputs, four media files and unchanged matching
+module were recorded by reference. An unnecessary two-slot original queue
+expired without launching a process; the actual non-bigMemory 512-MiB app
+then used one slot, in a distinct scope, for its only original restore.
+
+All owned runtime PIDs and watcher were absent and slots released; free
+space stayed above 4.18 GB. Fixture quit normally; the original closed both
+streams with native/guest-host exit 0 after the incoming signal, without an
+ordinary quit. No code change, guest patch, new snapshot, WARP, full-memory
+output, module/media copy, worker or remote box was used. Next separately
+authorized experiment: qualify commands against the final pinned runtime,
+repeat the eight proven moves, reobserve `(71,56)` and object107 hover at
+`(288,192)`, then balanced-click once and inspect approach to an adjacent
+cell plus the handler's flag/animation changes and visible opening.
