@@ -151,3 +151,34 @@ the closed-scope guard before transport. No stale endpoint contact, resend,
 second original or dungeon-entry claim followed. The numeric39/balanced
 mouse fixture had already proved consumption and DispatchMessage entry and
 ordinary quit. The saved early town checkpoint remains available.
+
+## First executed S3101 restore and bounded town route, 2026-12-06
+
+Run `scratch/runs/diablo-restored-town-cathedral-approach-20261206T001746/`
+restored that checkpoint once with its exact `resume-exact.json` argv and
+the same module. All 153 compiler inputs, four original payload identities
+and 233 transitive runtime pins matched, including dynamic build facts,
+compiler stages and the MIDI helper; unrelated tests were excluded. The
+normal restore passed its host-part digests. A read-only observer also
+verified every byte of the 512 MiB memory and all 4,411 saved mutable globals
+of each of three instances immediately after their restoration. The initial
+frozen ping was S3101; the town capture at S3105 was personally inspected.
+
+Twelve ordinary balanced destination clicks, each followed by 100 batches
+in commands of at most five total steps, visibly walked from the cottage
+along the river, across a wooden bridge to **THE WITCH**, then upstream and
+back across another bridge to a stone wall beside cattle. This is town
+navigation, **not verified cathedral approach or entry**. The first bridge
+route led to Adria. Click 11 `(510,8)` left the bridge scene visibly unchanged;
+click 12 `(230,65)` moved again. The exact first task blocker is the exhausted
+twelve-click route limit at **S4305**, with no cathedral entrance identified;
+these observations do not establish an emulator pathfinding defect. There
+was no dungeon transition, combat, guest patch, new checkpoint or second
+restore. The complete coordinates and retained named captures are in the run.
+
+The harmless numeric-VK-39/balanced-mouse fixture proved dequeue consumption
+and DispatchMessage entry before the original. Fixture and original both
+received ordinary quit, exited native/guest-host 0 with both streams closed,
+and left no tracked processes or held slots. All actual runtime loads were
+pinned (134 fixture files, 139 original files); no UNKNOWN, resend, stale
+endpoint contact or signal occurred. No maintained emulator code changed.
