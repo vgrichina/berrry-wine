@@ -55,6 +55,15 @@ qualify a capture, generate endpoint expectations or bypass ABI checks. In
 particular the historical `heap_oom_trace` two-parameter versus four-parameter
 change and 4411 versus 4412 globals remain incompatible.
 
+Recovery creates only the decoded segment chain. It does not copy or rename
+the recording report or `.globals.jsonl` sidecar; keep their original paths
+when configuring the endpoint observer, or copy them explicitly if moving the
+recovered capture. The ordinary `replay` CLI checks crossings and the recorded
+full-memory hash; its successful exit alone does not establish both endpoint
+global checks. Keep the recovered directory until every replay/observer child
+has exited, then remove only that temporary directory. Retain the compressed
+chain, manifest, exact module and original sidecars for later recovery.
+
 `node test/test-wasm-replay-gzip.cjs` generates small temporary synthetic logs,
 proves byte equality with the default writer, recovers segment chains, and
 uses the existing full-memory/global endpoint observer and ordinary replay CLI
@@ -63,3 +72,11 @@ global types, two initial instances and a third created during the window,
 segments before every event, corrupt/truncated/missing data and foreign linkage.
 It reads no retained runs and removes its generated files on exit. This is
 correctness/tooling support, with no CPU or game compatibility claim.
+
+The test uses `WARP_D8` and `WARP_SM`, with the same jsvu defaults as replay.
+It prints `UNSUPPORTED absent engine` and skips a missing shell, so exit zero
+alone does not prove both-engine coverage. Require the endpoint and ordinary
+CLI `PASS` lines for **both** `d8` and `sm`, and both engine versions in the
+final JSON receipt. Set `TMPDIR` to an existing task-owned disk directory to
+keep the test's generated files and the CLI's temporary shell/compiler files
+within one staging scope; successful completion removes those temporary files.
