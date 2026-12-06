@@ -2323,3 +2323,90 @@ audit remained enabled; no runtime incoming signal occurred, and historical
 sender remains UNKNOWN. The board watcher was already absent at cleanup;
 no sender is inferred. No WARP, full dump, module/media copy, worker, benchmark,
 box or deployment. Box ID/state/expiry/stop receipt are null.
+
+## UT348 offline ramp entrance grounding (2026-12-06)
+
+Run `ut348-ramp-route-grounding-20261206T015034` inspected retained original
+views and exact command/ACK journals only; no launch, fixture, restore,
+recording, snapshot decode, map dump, media copy or emulator change. This is
+Windows 98 rendering/input compatibility work. Original package inspection
+only identifies the guest observations needed to navigate normally.
+
+The strict S1432 route's first five looks are reproducible as follows. Each
+`relmousemove:DX:0:5` was followed by **three separately acknowledged five-batch
+steps**, not five batches total. No key or button was held in these looks.
+
+| Start | DX | Capture batch | Visible landmark |
+|---|---:|---:|---|
+| 1432 | -60 | 1447 | Concrete tower remains ahead |
+| 1447 | -600 | 1462 | Gap between towers |
+| 1462 | -1200 | 1477 | Close crate |
+| 1477 | -600 | 1492 | Crate right, ramp at left |
+| 1492 | -500 | 1507 | Low ramp toe and foreground floor visible |
+| 1507 | +230 | 1522 | Crate occupies right half; striped side near aim |
+
+At1507 (`06-ramp-facing.png`, 800x600 image coordinates), the pale sloping top
+meets the foreground floor approximately along (315,367)–(435,423). These are
+**image landmarks, not map coordinates**. The hazard stripe below/right of
+that top is a side face. At1522 the toe is farther left, approximately
+(67,390)–(228,434); this was not an ascent alignment. The following balanced
+`keydown:38`, step5, `keyup:38`, step5 reaches1532 with the striped side
+filling the foreground. Health100/ammo30 establishes neither support nor
+walking state. No retained intermediate frame/state resolves whether that
+motion crossed the toe, collided sideways, or was still moving vertically.
+Do not infer a collision defect or extend this as a proven safe ascent.
+
+The earlier `004518` route is different: left held1487–1507, released then
+15 more batches, already shows the tower gap at1522. Two -100 looks lead to
+a falling view and self-death1595. Respawn1596–1626 changes the location; its
+forward hold1627–1642 and release/settle to1657 reaches another sloped view.
+After a +50 look and no further movement key,1709 is high above the map.
+That is evidence against treating release as an immediate stop or transplanting
+its respawn route to S1432. Health78/44 later remains unattributed. Existing
+bots on the death scoreboard do not locate an encounter area.
+
+**Next experiment, not executed:** reproduce only the first five looks to1507,
+checking the crate-right/ramp-toe landmarks and health100/ammo30. Then one
+camera-only `relmousemove:-60:0:5`, with the same three five-batch ACKs and a
+new capture, tests the low entrance direction. Negative DX moved landmarks
+right in retained views; this proposes a small left look, not a calibrated
+angle or guaranteed path. Do not replay +230/forward, strafe toward the tower
+gap, jump, or try to rescue1532 blindly. The next movement candidate is a
+single-batch balanced forward tap **only after** the toe is visibly centered
+on continuous floor and the read-only support check below passes. Release,
+inspect after one batch, and inspect one neutral batch before choosing more.
+Success requires entry onto the pale top, stable support and controlled
+position/elevation change. A side filling the screen, falling state, loss of
+support, health loss or ambiguous view closes movement exploration. No route
+to the bots beyond the ramp is yet grounded.
+
+The minimal missing observation is the resolved local PlayerPawn identity plus
+`Actor.Location`, `Pawn.ViewRotation`, `Actor.Velocity`, `Actor.Physics`,
+`Actor.CollisionHeight`, `Pawn.Floor`, and `Actor.Base`, sampled at S1432,
+1507 and before/after any candidate tap. Location minus CollisionHeight gives
+the foot height; Floor is a **StructProperty**, not a floor-actor pointer.
+Physics must be decoded through the original EPhysics enum, and velocity/
+height must be checked across adjacent observations; Base alone is insufficient
+for BSP support. Pair these with the production view. EyeHeight is optional
+for relating camera height to pawn center. No numeric positions are asserted.
+
+Selective export-table reads of the retained original `System/Engine.u`
+(version68) verified owner/type identities: Location export9, Velocity10,
+ViewRotation18 (owner Pawn), CollisionHeight44, PlayerPawn.Player62, Base64,
+Physics76 (ByteProperty), Actor.EPhysics917 and Pawn.Floor3809. Original
+`Engine.dll` contains native `APawn::physWalking`, `AActor::physFalling` and
+`AActor::GetViewRotation` symbols. `original-fields.json` and
+`original-code-symbols.json` retain bounded metadata, file offsets and hashes.
+These file offsets **are not live member offsets**. The missing prerequisite
+for an executable read request is a verified local PlayerPawn resolver
+(Player linkage) and native/reflected member offsets from this exact guest;
+do not guess them or scan/dump all memory. A future narrow resolver can read
+these fields from the exact normal snapshot using absolute Node24 streaming
+selection, then the same fields through frozen CLI read-only eval/dump-mem.
+No runtime method calls, memory writes or console movement are needed.
+
+Evidence is reproducible with absolute Node24 running the run-local
+`inspect.cjs`; it retains exact input comparisons, original field metadata and
+reference hashes without duplicating screenshots or media. No full locked
+build is required for this documentation-only change. Boxes and expiry/stop
+receipts are null.
