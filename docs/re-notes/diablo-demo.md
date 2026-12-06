@@ -182,3 +182,50 @@ received ordinary quit, exited native/guest-host 0 with both streams closed,
 and left no tracked processes or held slots. All actual runtime loads were
 pinned (134 fixture files, 139 original files); no UNKNOWN, resend, stale
 endpoint contact or signal occurred. No maintained emulator code changed.
+
+## Original town map and verified cathedral entry, 2026-12-06
+
+Run `scratch/runs/diablo-town-map-cathedral-route-20261206T003525/` first
+located the entrance offline in the **prerelease's original map**, without
+changing payloads or guest state. `tools/mpq.js` decoded the four named
+`Levels\TownData\Sector*s.DUN` sectors and Town TIL/MIN/CEL/SOL/palette in
+memory. Original `DIABDEMO.EXE` code at `0x45841f` expands sector tiles;
+`0x45854c` places sectors 1/2/3/4 at `(46,46)/(46,0)/(0,46)/(0,0)`.
+The town hover routine `0x451e71` recognizes tiles
+`716,715,719,720,721,723,724,725,726,727` as **Down to dungeon**, then
+selects `(25,29)`. Those tiles occur only around `(22..27,28..30)` in
+the original assembled town. The original dialogue also directs the player
+along the path between the tavern and blacksmith. The independently rendered
+static map is route evidence, not an emulator capture; it omits NPCs,
+lighting and animation and has incomplete upper-tile compositing.
+
+One strict normal restore of S3101 passed all 512 MiB of memory, every one
+of 4,411 saved mutable globals in each of three instances, and 19 host parts.
+Node 24.18.1, the checkpoint's fixed-512-MiB/cooperative/batch-clock recipe
+and module `d9c8673a86ce3431dbee2fea8d3d7d267a7d86bfffee55c32ece31fc227bb801`
+were unchanged. All 153 compiler inputs, four original payloads and 233
+fresh runtime pins matched, including the MIDI helper, dynamic facts and
+compiler stages. Actual fixture/original loads (134/139 files) were covered.
+The numeric39/balanced-mouse fixture proved consumption and DispatchMessage
+entry before the original, with immutable nonce and at most five total
+steps per command.
+
+Starting at S3105, eleven balanced destination clicks each settled for 100
+batches (20 down, 5 after up, 75 additional). Exact screen coordinates:
+`(320,79), (64,47), (288,31), (448,79), (224,31), (192,15), (320,15),
+(224,31), (256,47), (448,47), (384,79)`.
+Read-only camera observations confirmed the first ten map destinations:
+`(72,65), (64,65), (59,61), (58,56), (52,53), (45,50), (40,45),
+(34,42), (29,39), (27,33)` from spawn `(75,68)`. This route stays on
+the town side of the river, passes between tavern and smith, then reaches
+the churchyard opening and red-lit doorway with a wounded townsman outside.
+The eleventh click targets the identified entrance `(25,29)`.
+
+Personally inspected S4130 shows the warrior at that doorway; S4205 shows
+the cathedral loading screen. After 300 additional bounded batches,
+**S4505 shows the dungeon interior**, warrior beside entrance stairs,
+stone rooms and burning torches. This verifies ordinary movement, identified
+cathedral access and actual scene transition. Combat was not attempted.
+No new snapshot, second restore, WARP or emulator fix was needed. Fixture
+and original both quit ordinarily with native/guest-host exit 0 and both
+output streams closed; all owned processes, watchers and slots were released.
