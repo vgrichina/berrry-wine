@@ -350,15 +350,22 @@ function render(d, command) {
   line('## Source and input identity\n');
   table(['Module SHA-256', 'Map SHA-256', 'Compiler facts SHA-256', 'Original identical bodies', 'Source inputs'], d.sourceBindings.map(b => [b.moduleSha256, b.mapSha256, b.factsSha256, b.identicalOriginalBodies, b.sourceInputs]));
   line('All exact input references and hashes are retained in the selected JSON output; no archive, game media or expanded raw profile is committed. Preserve the descriptor and qualified/open inputs for regeneration. Original recipe identities are verified above; none is rewritten by aggregation.\n');
+  if (d.supplement) line(require('./corpus-supplement.cjs').render(d.supplement));
   return out.join('\n').trimEnd() + '\n';
 }
 
 function main(args) {
+  if (args[0] === 'partial') return require('./corpus-supplement.cjs').main(args.slice(1));
   const options = {};
-  for (const arg of args) { const m = /^--(inputs|out|json)=(.+)$/.exec(arg); check(m && !options[m[1]], 'expected unique --inputs/--out/--json'); options[m[1]] = m[2]; }
+  for (const arg of args) { const m = /^--(inputs|out|json|supplement)=(.+)$/.exec(arg); check(m && !options[m[1]], 'expected unique --inputs/--out/--json/--supplement'); options[m[1]] = m[2]; }
   check(options.inputs && options.out && options.json, 'completed requires --inputs, --out and --json');
-  check(new Set(Object.values(options).map(f => path.resolve(f))).size === 3, 'overlapping outputs');
-  const d = load(options.inputs), inputs = new Set(d.refs.map(r => fs.realpathSync(r.path)));
+  check(new Set(Object.values(options).map(f => path.resolve(f))).size === Object.keys(options).length, 'overlapping outputs');
+  const d = load(options.inputs);
+  if (options.supplement) {
+    d.supplement = require('./corpus-supplement.cjs').load(options.supplement);
+    d.refs.push(...d.supplement.refs);
+  }
+  const inputs = new Set(d.refs.map(r => fs.realpathSync(r.path)));
   for (const f of [options.out, options.json]) check(!inputs.has(path.resolve(f)) && (!fs.existsSync(f) || !inputs.has(fs.realpathSync(f))), 'output overlaps corpus input');
   const quote = a => /^[A-Za-z0-9_./=:-]+$/.test(a) ? a : "'" + a.replace(/'/g, "'\\''") + "'";
   const command = 'node tools/corpus-hotpaths.cjs completed ' + args.map(quote).join(' ');
