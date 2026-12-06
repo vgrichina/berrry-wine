@@ -76,6 +76,12 @@ function runtime(records, originalWorkerData, inWorker = false) {
 // Parent keeps ordinary package resolution; mapped extensions compile admitted
 // bytes. Install before importing desktop/guest modules that capture Worker.
 // Restore only after all owned Workers close. No game, WASM or save is loaded.
+// If records includes this helper, the caller must verify ALL records first,
+// then compile the admitted helper bytes with new Module(helper)._compile(...)
+// without inserting that bootstrap module into Module._cache. Calling
+// require(helper).install(records) would cache a prepared module too early.
+// Keep the cache refusal below: excluding the helper from records or exempting
+// cached modules would weaken the parent's/Workers' byte-pinned closure.
 function install(records) {
   const M = require('node:module'), threads = require('node:worker_threads');
   const prepared = runtime(records);

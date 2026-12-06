@@ -9,6 +9,46 @@ const row = (file, bytes) => ({file, base64: Buffer.from(bytes).toString('base64
   sha256: crypto.createHash('sha256').update(bytes).digest('hex')});
 const source = (name, bytes) => row(fixture(name), bytes);
 
+test('self-listed helper must bootstrap from admitted bytes before any prepared require', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'solitaire-self-pin-'));
+  const helper = require.resolve('../tools/solitaire-runtime-startup.cjs');
+  try {
+    const entry = path.join(dir, 'entry.cjs');
+    const worker = path.join(dir, 'worker.cjs');
+    fs.writeFileSync(entry, `throw Error('unprepared entry bytes')`);
+    fs.writeFileSync(worker, `throw Error('unprepared worker bytes')`);
+    const records = [row(helper, fs.readFileSync(helper)), row(entry,
+      `const {Worker}=require('node:worker_threads');
+       module.exports=new Worker(require.resolve('./worker.cjs'));`),
+    row(worker, `require('node:worker_threads').parentPort.postMessage(42)`)].map(r =>
+      ({...r, bytes: Buffer.from(r.base64, 'base64').length}));
+    for (const corrected of [false, true]) {
+      const code = `const A=require('node:assert/strict'),M=require('node:module');
+        const records=${JSON.stringify(records)},helper=${JSON.stringify(helper)};
+        const W=require('node:worker_threads').Worker,ext={...M._extensions};
+        ${corrected ? `
+        // Verify all records before executing even the installer itself. Do not
+        // populate M._cache: install must still reject any late guest import.
+        const C=require('node:crypto');
+        for(const r of records){const b=Buffer.from(r.base64,'base64');
+          A.equal(b.length,r.bytes);A.equal(C.createHash('sha256').update(b).digest('hex'),r.sha256);}
+        const bootstrap=new M(helper);bootstrap.filename=helper;
+        bootstrap._compile(Buffer.from(records.find(r=>r.file===helper).base64,'base64').toString(),helper);
+        A.equal(M._cache[helper],undefined);
+        const held=bootstrap.exports.install(records);
+        const installed=require(helper);A.equal(typeof installed.install,'function');
+        const w=require(${JSON.stringify(entry)});let value;
+        w.on('message',n=>value=n);w.on('error',e=>{throw e});
+        w.on('exit',code=>{A.equal(code,0);A.equal(value,42);
+          A(held.audit.some(r=>r.file===helper));held.restore();
+          A.equal(require('node:worker_threads').Worker,W);A.deepEqual({...M._extensions},ext);});`
+        : `A.throws(()=>require(helper).install(records),/SOLITAIRE_ALREADY_LOADED/);
+           A.equal(require('node:worker_threads').Worker,W);A.deepEqual({...M._extensions},ext);`}`;
+      cp.execFileSync(process.execPath, ['-e', code], {timeout: 5000, maxBuffer: 4096});
+    }
+  } finally { fs.rmSync(dir, {recursive: true, force: true}); }
+});
+
 test('verified bytes retain JSON BOM, CommonJS cycles/cache and refuse missing or corrupt sources', () => {
   const rows = [source('main.cjs', `exports.value=require('./value');exports.again=require('./value');
     exports.cycle=require('./cycle');`), source('value.json', '\uFEFF{"n":42}'),
