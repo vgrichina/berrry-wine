@@ -83,8 +83,10 @@ reverse movement remains unresolved.
 The supervisor received SIGTERM at **04:02:50.363 UTC**, about73 seconds into
 the original. Native receipt identifies incoming-signal termination, no disk
 trigger, and a deadline still in the future. Node callbacks lack siginfo, so
-sender attribution remains UNKNOWN. Later owned cleanup signal intent does
-not explain the first incoming signal. Host/supervisor exited0 with both EOFs,
+upstream sender attribution remains UNKNOWN. The controller records an owned
+SIGTERM intent targeting the supervisor at the same04:02:50.363 timestamp,
+consistent with its signal-handler forwarding path. This identifies a local
+forwarding candidate, not the upstream sender that caused cleanup. Host/supervisor exited0 with both EOFs,
 but there was no ordinary Quit acknowledgment. The driver correctly recorded
 scope completion UNKNOWN and refused further work.
 
