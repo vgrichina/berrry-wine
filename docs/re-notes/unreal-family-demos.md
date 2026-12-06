@@ -2219,3 +2219,34 @@ TOTAL batches per request and no UNKNOWN request. Runtime load hashes include
 the MIDI helper and the refreshed dynamic/compiler dependency review. All
 owned runtime PIDs and watcher are absent and slot2 is released; sampled home
 free minimum was1,621,651,456 bytes. No ordinary original quit was achieved.
+
+## UT348 grounded encounter: disk admission stopped before restore (2026-12-06)
+
+Run `ut348-grounded-bot-combat-20261206T010451` reviewed the predecessor
+result, exact S1432 restore recipe, controller scripts and all six selected
+captures offline. The broad checkpoint platform borders a concrete wall and
+an open edge; the earlier strafe exposed a rooftop gap and ended in a fall.
+The death scoreboard names Archon, Ares, Alarik and Dessloch. No selected
+capture grounds an opponent in the aiming view; later health78/44 remains
+unattributed and establishes no bot combat.
+
+Offline verification confirms the retained snapshot SHA-256
+`90339e10fd435f2a4f73f16a7deee267d281a2599982c69273d1841a8d87f4ad`,
+all23 chunks, full512MiB memory, four instances with4411 saved globals each
+and19 host parts. All600 original media paths were rehashed. All153 source
+inputs match the retained module's compiler facts; the current build facts
+hash matches those facts. The prepared234 runtime dependency pins include
+the MIDI helper, JS/JSON/dynamic closure and four compiler payloads, but
+remain runtime-unqualified because no process reached transport.
+
+The fixture launcher refused disk admission before acquiring a slot or
+spawning a controller/guest: free space observed immediately afterward was
+1,519,398,912 bytes, below its1,520,000,000-byte admission reserve and only
+19,398,912 bytes above the required1.5GB floor. No guard was lowered and
+no runtime retry occurred. This is the first blocker; no fixture qualification,
+original restore, gameplay action, new consequence or checkpoint occurred.
+No emulator defect or attributable opponent response/damage/frag is claimed.
+The single-original allowance remains unused. Only offline diagnosis was
+completed, as required for insufficient space. Watcher closed, no owned
+runtime processes or slots, no workers, module/media copies, WARP, benchmarks,
+boxes or deployment. Box ID/state/expiry/stop receipt are null.
