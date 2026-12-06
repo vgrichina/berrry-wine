@@ -122,3 +122,46 @@ test('one-command partial regeneration is deterministic and protects its inputs'
   assert.match(first[0].toString(),/completed partial/);
   assert.throws(() => C.main(['partial','--inputs='+file,'--out='+file,'--json='+json]),/overlapping/);
 });
+
+test('exact retained facts bind original bodies and leave appended wrappers unknown', () => {
+  const base = Buffer.from([0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,2,1,0,10,4,1,2,0,11]);
+  const target = Buffer.from([0,97,115,109,1,0,0,0,1,4,1,96,0,0,3,3,2,0,0,10,7,2,2,0,11,2,0,11]);
+  const facts = { schema:'watx-facts',version:1,canonical:true,entry:'src/main.watx',regionShake:null,
+    compiler:hash,build:{version:1,sha256:hash},inputs:{'main.watx':hash},
+    artifact:{sha256:H.sha(base),bytes:base.length},module:{imports:[],functions:[{index:0,name:'$fixture_loop'}]} };
+  const map=P.moduleMap(target), binding=S.bindSource(map,target,base,facts);
+  assert.equal(map.functions[0].sourceName,'$fixture_loop');
+  assert.equal(map.functions[1].sourceName,undefined);
+  assert.equal(binding.identicalOriginalBodies,1); assert.equal(binding.appendedFunctions,1);
+  for (const [label,mutate,pattern] of [
+    ['wrong module', (f,b) => { f.artifact.sha256=hash; }, /base artifact/],
+    ['wrong body', (f,b) => { b[b.length-4]=1; }, /body\/index/],
+    ['wrong index', f => { f.module.functions[0].index=1; }, /function index/],
+    ['missing build', f => { delete f.build; }, /provenance/],
+    ['wrong import count', f => { f.module.imports=[{kind:'func',index:0,module:'host',name:'fake'}]; }, /import count/]
+  ]) {
+    const f=structuredClone(facts), b=Buffer.from(target); mutate(f,b);
+    const m=P.moduleMap(b);
+    assert.throws(()=>S.bindSource(m,b,base,f),pattern,label);
+    assert.equal(m.functions[0].sourceName,undefined,label+' must fail atomically');
+  }
+  const wrong=P.moduleMap(target); wrong.moduleSha256=hash;
+  assert.throws(()=>S.bindSource(wrong,target,base,facts),/target module/);
+});
+
+test('partial descriptor ingests sealed source facts without supplying source CPU or repairing missing SM', t => {
+  const file=fixture(t), spec=JSON.parse(fs.readFileSync(file)), base=spec.games[0].module;
+  const facts={schema:'watx-facts',version:1,canonical:true,entry:'src/main.watx',regionShake:null,
+    compiler:hash,build:{version:1,sha256:hash},inputs:{'main.watx':hash},
+    artifact:{sha256:base.sha256,bytes:fs.statSync(base.path).size},module:{imports:[],functions:[{index:0,name:'$fixture_loop'}]}};
+  const fp=path.join(path.dirname(file),'facts.json');fs.writeFileSync(fp,JSON.stringify(facts));
+  for(const game of spec.games)game.source={base,facts:{path:fp,sha256:H.fileHash(fp)},sourceCommit:'a'.repeat(40),sourcePatch:spec.proofs};
+  fs.writeFileSync(file,JSON.stringify(spec));
+  const d=S.load(file);
+  for(const trial of d.trials){assert.equal(trial.sourceCpu,null);assert.equal(trial.apiCpu,null);
+    if(trial.engine==='v8'){assert.equal(trial.status,'ACCEPTED_NATIVE_SOURCE_BOUND');assert.equal(trial.rows.find(r=>r.category==='wasm').name,'$fixture_loop');}
+    else{assert.equal(trial.status,'UNKNOWN');assert.equal(trial.samples,null);}}
+  assert.match(S.render(d),/Inspect \$fixture_loop/);
+  spec.games[0].source.facts.sha256=hash;fs.writeFileSync(file,JSON.stringify(spec));
+  assert.throws(()=>S.load(file),/input identity/);
+});

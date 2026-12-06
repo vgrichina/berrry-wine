@@ -10,6 +10,40 @@ const C = require('./corpus-completed.cjs');
 const check = (v, s) => assert.ok(v, s);
 const integer = n => Number.isSafeInteger(n) && n >= 0;
 const digest = s => /^[a-f0-9]{64}$/.test(s || '');
+// Facts are retained compiler output, pinned by the descriptor. Their artifact
+// seal identifies the original stripped binary, not the current checkout.
+function bindSource(map, bytes, base, facts) {
+  const original = P.moduleMap(base);
+  check(facts.schema === 'watx-facts' && facts.version === 1 && facts.canonical === true &&
+    facts.entry === 'src/main.watx' && facts.regionShake === null && digest(facts.compiler) &&
+    facts.build?.version === 1 && digest(facts.build.sha256) &&
+    Object.keys(facts.inputs || {}).length > 0 && Object.values(facts.inputs).every(digest), 'source facts provenance');
+  check(facts.artifact?.sha256 === original.moduleSha256 && facts.artifact.bytes === base.length, 'source base artifact');
+  check(map.moduleSha256 === H.sha(bytes), 'source target module');
+  assert.deepEqual(map.imports, original.imports, 'source import/index transformation');
+  const imports = facts.module.imports.filter(f => f.kind === 'func');
+  check(imports.length === original.imports.length, 'source facts import count');
+  for (let i = 0; i < imports.length; i++) {
+    check(imports[i].index === i && imports[i].module === original.imports[i].module &&
+      imports[i].name === original.imports[i].name, 'source facts import identity');
+  }
+  const defined = original.functions.filter(f => !f.imported), names = new Set();
+  check(facts.module.functions.length === defined.length, 'source facts body count');
+  for (let i = 0; i < defined.length; i++) {
+    const f = defined[i], declaration = facts.module.functions[i], target = map.functions[f.index];
+    check(declaration.index === f.index && typeof declaration.name === 'string' &&
+      declaration.name.length > 0 && !names.has(declaration.name), 'source facts function index/name');
+    names.add(declaration.name);
+    check(target && !target.imported && base.subarray(f.begin, f.end).equals(bytes.subarray(target.begin, target.end)),
+      'source original body/index mismatch');
+  }
+  // Commit only after every original body passed. Appended wrappers stay unknown.
+  for (const f of facts.module.functions) map.functions[f.index].sourceName = f.name;
+  return { baseSha256: original.moduleSha256, moduleSha256: map.moduleSha256,
+    identicalOriginalBodies: defined.length, importedFunctions: original.imports.length,
+    appendedFunctions: map.functions.length - original.functions.length,
+    compilerSha256: facts.compiler, buildSha256: facts.build.sha256, sourceInputs: Object.keys(facts.inputs).length };
+}
 function endpoints(proof, replay, boundaries) {
   check(proof.endpoints?.length === 2 && boundaries?.length === 2, 'two complete endpoints required');
   for (let i = 0; i < 2; i++) {
@@ -57,6 +91,14 @@ function load(file) {
     check(proof && map.moduleSha256 === proof.moduleSha256 && game.module.sha256 === proof.moduleSha256, 'supplement module identity');
     // Stripped modules cannot acquire source names from native labels or indices.
     for (const f of map.functions) delete f.sourceName;
+    let sourceBinding = null;
+    if (game.source) {
+      check(/^[a-f0-9]{40}$/.test(game.source.sourceCommit || ''), 'source commit required');
+      read(game.source.sourcePatch, false);
+      sourceBinding = { ...bindSource(map, bytes, read(game.source.base, false), read(game.source.facts)),
+        factsSha256: game.source.facts.sha256,
+        sourceCommit: game.source.sourceCommit, sourcePatchSha256: game.source.sourcePatch.sha256 };
+    }
     for (const engine of ['v8', 'sm']) {
       const reports = batch.reports.filter(r => r.app === game.app && r.engine === engine);
       check(reports.length === 1, 'missing/duplicate supplemental engine');
@@ -77,7 +119,7 @@ function load(file) {
         digest(c.executableSha256) && c.descendants?.length === 0), 'supplement engine custody');
       const trial = { app: game.app, engine, moduleSha256: proof.moduleSha256, logSha256: proof.logSha256,
         enginePin: game.engines[engine], endpointStatus: 'PASS', status: 'UNKNOWN', samples: null, period: null,
-        rows: [], sourceCpu: null, handlerCpu: null, apiCpu: null, loopCpu: null, nativeDisassembly: null,
+        rows: [], sourceBinding, sourceCpu: null, handlerCpu: null, apiCpu: null, loopCpu: null, nativeDisassembly: null,
         reason: row.error?.message || 'native attribution unavailable' };
       if (row.complete === true) {
         const r = get('receipt.json');
@@ -101,6 +143,8 @@ function load(file) {
         const decoded = C.decode(ar.chunks(id + '/samples.txt'), map, r, ranges);
         check(decoded.samples === row.summary.samples && decoded.period === row.summary.period, 'supplement summary mismatch');
         Object.assign(trial, decoded, { status: 'ACCEPTED_NATIVE_SOURCE_UNKNOWN', reason: 'Source names and internal handler/API/loop attribution UNKNOWN' });
+        if (sourceBinding) Object.assign(trial, { status: 'ACCEPTED_NATIVE_SOURCE_BOUND',
+          reason: 'Exact retained compiler facts/base bodies; native inlining and source-exclusive/inclusive CPU UNKNOWN' });
         // Only report selected disassembly actually bound to one stable range.
         if (ar.files.has(id + '/disassembly.json')) {
           const d = get('disassembly.json');
@@ -137,11 +181,25 @@ function render(d) {
       t.samples === null ? 'UNKNOWN / UNKNOWN' : t.samples + ' / ' + t.period,
       t.nativeDisassembly === null ? 'UNKNOWN' : 'Selected functions ' + t.nativeDisassembly.join(', '), t.reason].map(safe).join(' | ') + ' |');
   }
+  const bindings = d.trials.filter(t => t.sourceBinding && t.engine === 'v8');
+  if (bindings.length) {
+    out.push('', 'Source bindings use hash-pinned retained compiler facts whose artifact seal matches the original base module. All original bodies retain their exact indices and bytes, and the complete function import layout is unchanged. Appended wrappers remain source unknown. Compiler/source origin is inherited retained evidence; this command does not compile historical source or independently authenticate the facts.', '',
+      '| Game | Original base SHA-256 | Facts SHA-256 | Identical original bodies / imports / appended | Source Git / patch SHA-256 |',
+      '|---|---|---|---|---|');
+    for (const t of bindings) {
+      const b = t.sourceBinding;
+      out.push('| ' + [t.app, b.baseSha256, b.factsSha256,
+        b.identicalOriginalBodies + ' / ' + b.importedFunctions + ' / ' + b.appendedFunctions,
+        b.sourceCommit + ' / ' + b.sourcePatchSha256].map(safe).join(' | ') + ' |');
+    }
+  }
   out.push('', 'Available native-owner leaves ranked within each game/engine (all residual/UNKNOWN periods remain in the denominator). Unknown names never become handler/API/loop candidates:', '',
     '| Game / engine | Native owner | Leaf period / whole ns | Sampled share | Concrete investigation |', '|---|---|---|---|---|');
   for (const t of d.trials) for (const r of t.rows.filter(r => r.category === 'wasm').slice(0, 5)) {
     out.push('| ' + [t.app + ' / ' + t.engine, r.name, r.period + ' / ' + t.period,
-      (100 * r.period / t.period).toFixed(3) + '%', 'Recover exact source/body identity before selecting a handler, API or loop change; no shared optimization inferred.'].map(safe).join(' | ') + ' |');
+      (100 * r.period / t.period).toFixed(3) + '%', r.sourceBound ?
+        'Inspect ' + r.name + ' in this affected game; physical native owner may contain inlined callees. No shared optimization inferred.' :
+        'Recover exact source/body identity before selecting a handler, API or loop change; no shared optimization inferred.'].map(safe).join(' | ') + ' |');
   }
   return out.join('\n') + '\n';
 }
@@ -161,6 +219,7 @@ function main(args) {
   fs.writeFileSync(options.json, JSON.stringify(d, null, 2) + '\n');
   fs.writeFileSync(options.out, '# Partial corpus native census\n\nRegenerate with retained inputs:\n\n```sh\n' + command + '\n```\n\n' + render(d));
   console.log(JSON.stringify({ trials: d.trials.length, acceptedNativeProfiles: d.trials.filter(t => t.samples !== null).length,
-    sourceCandidates: 0, missingNativeProfiles: d.trials.filter(t => t.samples === null).length }));
+    sourceCandidates: new Set(d.trials.flatMap(t => t.rows.filter(r => r.sourceBound).map(r => t.moduleSha256 + ':' + r.functionIndex))).size,
+    missingNativeProfiles: d.trials.filter(t => t.samples === null).length }));
 }
-module.exports = { endpoints, load, render, main };
+module.exports = { bindSource, endpoints, load, render, main };
