@@ -302,3 +302,49 @@ runs, restores, transports, guest actions or new checkpoints occurred. No new
 room, reward, enemy response, damage or defeat is claimed. No emulator code,
 module/media copy, WARP, remote box or worker was used; no runtime supervisor
 signal occurred and no sender identity is inferred.
+
+
+## Offline cathedral collision route, 2026-12-06
+
+Run `scratch/runs/diablo-dungeon-collision-route-diagnosis-20261206T011854/`
+decoded only the existing S4506 MEMM chunk in RAM, without a guest run,
+new snapshot, full memory output or guest mutation. This is original Windows
+98 guest compatibility investigation; no modern retail data layout was used.
+The saved local player index is zero (`0x61bd60`), player tile is
+`(73,50)` (`0x60b804/08`), and camera agrees (`0x513068/6c`).
+
+Original step checker `0x48a55c` calls `0x491ff5` and checks player
+occupancy. The latter indexes `x*112+y`: tile pieces at `0x5193d0`
+(dwords), piece solidity at `0x4fcb08` (dwords, also routine `0x465d80`),
+creatures at `0x593a10` (dwords), and signed object occupancy at
+`0x59fe10` (bytes). Objects use `abs(occupancy)-1`, stride 116,
+solid flag `0x4d0640`; player occupancy is `0x501b30` (bytes).
+These are guest addresses, not allocator-placed emulator regions.
+
+The original full-size cursor projection (`0x4056e9`) predicts the two
+already demonstrated walk endpoints as `(77,51)` then `(78,56)`.
+Both are clear and connected in the saved grid. Independent retained-PNG
+comparison finds the predicted scenery translations `(-96,-80)` and
+`(+128,-96)` are the best matches among 25 nearby translations each.
+These endpoints are inferred from input/projection and corroborated by camera
+translation; post-walk coordinate memory was not retained.
+
+One short route is `(73,50) -> (72,50) -> (71,50) -> (71,51..57)
+-> (72,57)`: ten cardinal steps. Every destination has a nonzero tile,
+zero solidity and zero creature/object/player occupancy in S4506. Its
+directions are 3, 1 and 7 in the original direction tables; the extra corner
+checks for directions 2/6 do not apply. This ends adjacent to solid object
+107, type 48, anchor `(72,59)`, footprint `(72,58)/(72,59)`.
+Its identification with the left sarcophagus is consistent with the retained
+scene/projection; interaction success and current object behavior are unproved.
+The old distant click may select a sprite away from its raw floor tile;
+this evidence does not explain its failed interaction or prove a defect.
+
+Next ordinary experiment, in a separately authorized run: reobserve the
+restored player/camera and panel/scroll state, hover the adjacent floor tile
+`(72,50)`, confirm cursor tile and no object selection, then issue one
+balanced click and settle while observing the tile and camera. With the saved
+`(73,50)` camera, zero scroll and normal view, its screen point is
+`(288,160)`. Recompute after each movement; do not reuse old screen
+endpoints or advance the route if this first adjacent step fails. No route
+execution or object interaction is claimed by this offline task.
