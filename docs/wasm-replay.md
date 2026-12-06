@@ -31,6 +31,10 @@ jsvu's `~/.jsvu/bin`. `--taskset=N` pins every replay child (Linux only).
 
 ## The log (WARP)
 
+For new captures with limited disk space, the opt-in [gzip recording transport](wasm-replay-gzip.md)
+writes bounded compressed chunks directly and provides verified recovery for V8
+and SpiderMonkey without changing decoded WARP bytes or validation requirements.
+
 The log is a u32 stream with the header `MAGIC VERSION pagesInit pagesMax
 nFuncImports nExports wasmLen wasmFnv`, split across files from v3 (below).
 These are its records:

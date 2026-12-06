@@ -201,12 +201,16 @@ function create(opts) {
   // events, no segments) for a replayer that predates v3; the tests use it
   // to make the "old log" that `wasm-replay.js split` converts.
   const legacy = opts.version === 2;
+  const compression = opts.compression || 'none';
+  if (!['none', 'gzip'].includes(compression)) throw new Error('wasm-replay: unknown compression ' + compression);
+  if (compression === 'gzip' && (legacy || opts.pageHashes)) throw new Error('wasm-replay: gzip requires v3 and no pageHashes raw diagnostics');
+  const output = compression === 'gzip' ? new (require('./gzip-transport.cjs').GzipTransport)(file) : fs;
   if (opts.version !== undefined && !legacy && opts.version !== L.VERSION) throw new Error(`wasm-replay: cannot record WARP v${opts.version}`);
   const memChunk = legacy ? Infinity : MEM_CHUNK;
   const segmentBytes = legacy ? 0 : opts.segmentBytes === undefined ? L.DEFAULT_SEGMENT_BYTES : Math.max(0, Math.floor(+opts.segmentBytes) || 0);
   // a stale chain from an earlier recording at this path would be misleading
-  for (let k = 1; fs.existsSync(L.segmentPath(file, k)); k++) fs.unlinkSync(L.segmentPath(file, k));
-  let fd = fs.openSync(file, 'w');
+  if (compression === 'none') for (let k = 1; fs.existsSync(L.segmentPath(file, k)); k++) fs.unlinkSync(L.segmentPath(file, k));
+  let fd = output.openSync(file, 'w');
   let segment = 0, segWritten = 0, totalBytes = 0;
   const buf = new Uint32Array(1 << 20);
   let n = 0;
@@ -215,7 +219,7 @@ function create(opts) {
   const flush = () => {
     const stage = progress && progress.begin('buffered-write', n * 4);
     try {
-    if (n) fs.writeSync(fd, Buffer.from(buf.buffer, 0, n * 4));
+    if (n) output.writeSync(fd, Buffer.from(buf.buffer, 0, n * 4));
     segWritten += n * 4; totalBytes += n * 4;
     n = 0;
     if (progress) progress.end(stage);
@@ -241,8 +245,8 @@ function create(opts) {
       segment++;
       w(L.T_SEG); w(segment);
       flush();
-      fs.closeSync(fd);
-      fd = fs.openSync(L.segmentPath(file, segment), 'w');
+      output.closeSync(fd);
+      fd = output.openSync(L.segmentPath(file, segment), 'w');
       segWritten = 0;
       w(L.SEG_MAGIC); w(segment); w(wasmFnv);
     }
@@ -659,7 +663,7 @@ function create(opts) {
     if (finished) return;
     const stage = progress && progress.begin('finish');
     try {
-    if (!active) { finished = true; flush(); fs.closeSync(fd); stats.error = `window start batch ${from} never reached`; if (progress) progress.end(stage); return; }
+    if (!active) { finished = true; flush(); output.closeSync(fd); stats.error = `window start batch ${from} never reached`; if (progress) progress.end(stage); return; }
     if (depth) stats.error = `finished with ${depth} wasm frames active; the log cannot be replayed to its end`;
     scan(true);
     const u32 = new Uint32Array(memory.buffer);
@@ -718,12 +722,16 @@ function create(opts) {
     const endStage = progress && progress.begin('end-close');
     tag(L.T_END);
     flush();
-    fs.closeSync(fd);
+    output.closeSync(fd);
+    if (compression === 'gzip') output.finish();
     finished = true;
     stats.hash = [h1, h2];
     if (workers) { Atomics.store(ctl, 0, -1); Atomics.notify(ctl, 0); workers = null; }
     if (progress) { progress.end(endStage); progress.end(stage); }
     } catch (error) {
+      // A partial gzip member cannot be retried as another recorder flush.
+      // Keep the incomplete files for diagnosis; no completion manifest exists.
+      if (compression === 'gzip') { finished = true; try { output.abort(); } catch (_) {} }
       if (progress) progress.end(stage, 'throw');
       throw error;
     }
@@ -747,7 +755,7 @@ function create(opts) {
     exportScanRanges: exportChunks ? exportChunks.map(c => [c * CHUNK, (c + 1) * CHUNK]) : null,
     exportAllocationMap: allocationMap || null, mappedAllocations,
     // the log is `segments` files (FILE, FILE.s1, ...) and logBytes in all
-    segments: segment + 1, segmentBytes, logBytes: totalBytes,
+    segments: segment + 1, segmentBytes, logBytes: totalBytes, compression,
     importCounts: Object.fromEntries([...stats.importCounts].sort((a, b) => b[1] - a[1])),
     exportCounts: Object.fromEntries([...stats.exportCounts].sort((a, b) => b[1] - a[1])),
   });

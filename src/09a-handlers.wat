@@ -915,6 +915,24 @@
         (param $tid i32) (param $msg_ptr i32) (param $hwnd_filter i32)
         (param $msg_min i32) (param $msg_max i32) (param $remove i32)
         (param $expected_token i32) (result i32)
+    (call $shared_post_queue_peek_tid_select (local.get $tid) (local.get $msg_ptr)
+      (local.get $hwnd_filter) (local.get $msg_min) (local.get $msg_max)
+      (local.get $remove) (local.get $expected_token) (i32.const 0)))
+
+  ;; Forwarded or filter-retained hardware remains older than the next host
+  ;; FIFO event. Select only admitted input here; ordinary posts retain their
+  ;; existing priority, and excluded input must not block a disjoint filter.
+  (func $shared_input_queue_peek
+        (param $msg_ptr i32) (param $hwnd_filter i32)
+        (param $msg_min i32) (param $msg_max i32) (param $remove i32) (result i32)
+    (call $shared_post_queue_peek_tid_select (global.get $current_thread_id)
+      (local.get $msg_ptr) (local.get $hwnd_filter) (local.get $msg_min)
+      (local.get $msg_max) (local.get $remove) (i32.const 0) (i32.const 1)))
+
+  (func $shared_post_queue_peek_tid_select
+        (param $tid i32) (param $msg_ptr i32) (param $hwnd_filter i32)
+        (param $msg_min i32) (param $msg_max i32) (param $remove i32)
+        (param $expected_token i32) (param $input_only i32) (result i32)
     (local $cnt i32) (local $head i32) (local $tail i32) (local $queue i32)
     (local $slot i32) (local $src i32) (local $index i32) (local $j i32)
     (local $found i32) (local $hwnd i32) (local $msg i32)
@@ -950,13 +968,17 @@
             (i32.rem_u (i32.add (local.get $head) (local.get $index))
               (global.get $THREAD_MSG_QUEUE_MAX))
             (i32.const 16)))))
-      (if (i32.and (call $shared_post_queue_matches
+      (if (i32.and
+          (i32.or (i32.eqz (local.get $input_only))
+            (i32.ne (i32.and (global.get $USER_QUEUE_FLAG_INPUT)
+              (i32.load (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $slot)))) (i32.const 0)))
+          (i32.and (call $shared_post_queue_matches
             (i32.load (local.get $slot)) (i32.load offset=4 (local.get $slot))
             (local.get $hwnd_filter) (local.get $msg_min) (local.get $msg_max))
           (i32.or (i32.eqz (local.get $expected_token))
             (i32.eq (local.get $expected_token) (i32.shr_u
               (i32.load (call $thread_msg_input_flags_addr (local.get $tid) (local.get $queue) (local.get $slot)))
-              (i32.const 2)))))
+              (i32.const 2))))))
         (then
           (local.set $found (i32.const 1))
           (br $ring_done)))
@@ -975,13 +997,17 @@
               (br_if $overflow_done (i32.eqz (local.get $node)))
               (local.set $node_wa (call $g2w (local.get $node)))
               (local.set $next (i32.load (local.get $node_wa)))
-              (if (i32.and (call $shared_post_queue_matches
+              (if (i32.and
+                  (i32.or (i32.eqz (local.get $input_only))
+                    (i32.ne (i32.and (i32.load offset=20 (local.get $node_wa))
+                      (global.get $USER_QUEUE_FLAG_INPUT)) (i32.const 0)))
+                  (i32.and (call $shared_post_queue_matches
                     (i32.load offset=4 (local.get $node_wa))
                     (i32.load offset=8 (local.get $node_wa))
                     (local.get $hwnd_filter) (local.get $msg_min) (local.get $msg_max))
                   (i32.or (i32.eqz (local.get $expected_token))
                     (i32.eq (local.get $expected_token)
-                      (i32.shr_u (i32.load offset=20 (local.get $node_wa)) (i32.const 2)))))
+                      (i32.shr_u (i32.load offset=20 (local.get $node_wa)) (i32.const 2))))))
                 (then
                   (local.set $found (i32.const 2))
                   (br $overflow_done)))
@@ -1097,9 +1123,14 @@
         (if (i32.eqz (call $host_input_validate (i32.shr_u (local.get $flags) (i32.const 2))))
           (then
             (if (i32.eqz (local.get $remove))
-              (then (drop (call $shared_post_queue_peek_tid_token (local.get $tid) (i32.const 0)
+              (then (drop (call $shared_post_queue_peek_tid_select (local.get $tid) (i32.const 0)
                 (local.get $hwnd_filter) (local.get $msg_min) (local.get $msg_max) (i32.const 1)
-                (i32.shr_u (local.get $flags) (i32.const 2))))))
+                (i32.shr_u (local.get $flags) (i32.const 2)) (local.get $input_only)))))
+            (if (i32.and (local.get $input_only) (i32.eqz (local.get $expected_token)))
+              (then (return (call $shared_post_queue_peek_tid_select
+                (local.get $tid) (local.get $msg_ptr) (local.get $hwnd_filter)
+                (local.get $msg_min) (local.get $msg_max) (local.get $remove)
+                (i32.const 0) (local.get $input_only)))))
             (return (i32.const 0))))
         (global.set $input_return_token (i32.shr_u (local.get $flags) (i32.const 2)))))
     (global.set $user_queue_raw_flags (local.get $flags))

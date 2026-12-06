@@ -52,11 +52,25 @@ function schemaProblems(raw) {
   return problems;
 }
 
-function inspect(root) {
+function inspect(root, {run} = {}) {
   root = path.resolve(root);
   const runs = path.join(root, 'scratch/runs'), records = [], errors = [], missing = [], invalid = [];
+  if (run !== undefined && (typeof run !== 'string' || !/^[A-Za-z0-9._-]+$/.test(run) || run === '.' || run === '..')) {
+    throw new Error('Invalid run selector: expected a single run ID using letters, digits, dot, underscore or hyphen');
+  }
   if (!fs.existsSync(runs)) throw new Error('Run directory missing: ' + runs);
-  for (const id of fs.readdirSync(runs).sort()) {
+  // Select before enumerating or opening records, so unrelated runs cannot
+  // consume memory or prevent a worker from checking its own bundle.
+  if (run !== undefined) {
+    const dir = path.join(runs, run), file = path.join(dir, 'result.json');
+    try {
+      const stat = fs.lstatSync(dir);
+      if (stat.isSymbolicLink() || !stat.isDirectory()) throw new Error('expected a real run directory, not a symlink or file');
+      if (!inside(fs.realpathSync(dir), fs.realpathSync(file))) throw new Error('result.json resolves outside selected run directory');
+      if (!fs.statSync(file).isFile()) throw new Error('result.json is not a file');
+    } catch (e) { throw new Error('Cannot select run ' + run + ': ' + e.message); }
+  }
+  for (const id of run === undefined ? fs.readdirSync(runs).sort() : [run]) {
     const dir = path.join(runs, id), file = path.join(dir, 'result.json');
     if (!fs.existsSync(file)) continue;
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
@@ -116,8 +130,12 @@ if (require.main === module) {
   const args = process.argv.slice(2), apply = args.includes('--localize');
   const root = args.find(a => !a.startsWith('--')) || path.join(__dirname, '..');
   try {
+    const selectors = args.filter(a => a.startsWith('--run='));
+    if (args.includes('--run') || selectors.length > 1) throw new Error('Use exactly one --run=<id> selector');
+    if (apply && selectors.length) throw new Error('--run cannot be combined with --localize; scoped checking is read-only');
+    const run = selectors.length ? selectors[0].slice('--run='.length) : undefined;
     const migration = apply ? localize(root) : undefined;
-    const result = inspect(root);
+    const result = inspect(root, {run});
     console.log(JSON.stringify({runs: result.records.length, errors: result.errors, missing: result.missing,
       invalid: result.invalid, migration}, null, 2));
     process.exitCode = result.errors.length ? 1 : 0;

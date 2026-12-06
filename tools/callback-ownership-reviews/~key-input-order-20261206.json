@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "7280d76439c01a272b0a80d20169c1a7dd4cb663cf76a2667707c360d1cb6a59",
+      "sha256": "c8c48e22d9af4ad09d4cf79abd78b20bbe80019b630c1e03a08695021cbf74bc",
+      "reason": "Review 20261206 input ordering: before polling newer host hardware, retrieve only earlier admitted hardware-flagged messages from the existing owner queue. Identical HWND/range predicates still bypass excluded input; ordinary posts do not gain priority. Queue locks end before MSG writes or host validation. Existing WH_KEYBOARD queue callback path retains exact MSG, removal/nCode, guest stack, continuation and return-token confirmation; no new callback target, retained context, async owner or invocation lifetime. Harmless production-function tests cover routing, filtered retention, nonremoving peeks, repeated presses, final consumer release, overflow and canceled predecessors; general callback ownership remains pending. Successful PM_NOREMOVE retains the translated edge in the existing shared input FIFO so later forwarded hardware cannot overtake the private cache; allocation failure retains the cache and its prior retry behavior. Authored direct callback-entry checks preserve all nine continuation words, removal-time state and no ACK before callback completion."
+    }
+  ]
+}

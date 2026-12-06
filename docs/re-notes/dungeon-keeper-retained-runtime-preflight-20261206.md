@@ -1,0 +1,15 @@
+# Retained runtime Lair attempt: source-pin prerequisite
+
+Evidence: `scratch/runs/dungeon-keeper-retained-runtime-lair-placement-20261206T063419/`.
+
+No Lair tile was constructed. The harmless fixture controller failed before spawning the emulator because its source inventory included generated `identity.json`, then setup rewrote that file after pinning it. This is a task harness error, not an emulator regression. The failed controller scope was closed without retry; the original game was never launched. No strict live restore, gameplay query, advance, choice, save, gold debit or room consequence is claimed.
+
+Offline verification passed for S3795 SHA-256 `2718b709f5bde4e42fe0ed8abfeb304ebaff742397b33e48334e83f91a6a5787`: full 512 MiB memory extent, three instances with 4411 globals each, 19 host parts and 23 chunks. Only `--wasm` was relocated to the existing UT retained `current.wasm`; its D9 SHA and adjacent facts B992 SHA match the predecessor, canonical fingerprints are equal, and the module region stamp matches the runtime layout. Every other restore argument, including max-batches=4000, was preserved. No shared module or media was copied or overwritten. These are offline checks; restoration remains unqualified.
+
+The prerequisite correction is an explicit task-local source selection: runtime scripts plus immutable `queries.json` and `preflight.json`, excluding generated evidence metadata. `setup-corrected.cjs` parses and its selector passes offline inclusion/exclusion checks. It was not executed, and the failed source pins remain untouched. Future fresh qualification must create pins after preparation, verify all actual runtime loads, qualify planned command shapes and await full strict restore before one original.
+
+Node 24.18.1 executable SHA and native zstd roundtrip passed. All original media pins and selected system/font inputs were checked before the fixture controller; optional local-only stdole32.tlb is absent and excluded by the production CLI's same rule. Historical compiler facts contain 153 inputs; current source agreement is recorded individually rather than claimed as historical source identity.
+
+Admission acquired slot 1 once with a bounded 300-second queue and calculated required free space 1,512,731,268 bytes: actual compact checkpoint 4,541,680 ×1.35, plus 1 MB fixtures, 0.6 MB named captures, 3 MB capped logs and 2 MB evidence. The native receipt's minimum was 1,525,579,776 bytes, without a floor trigger. Slot released; controller PID3152545 exited1, no leaks. The priority predicate recognized only the earlier heroes3-lateral owner and missed the newer heroes3-compact ownership; correct that to active Heroes III owners before future admission. This attempt does not claim complete priority compliance.
+
+This is Windows 98 emulator compatibility engineering for original games; guest input implements emulated Windows behavior. No guest writes, broad dumps, WARP, benchmarks, boxes or workers were used. CPU/FPS are unmeasured; box ID/state/expiry/stop receipt are null. The shared Dungeon Keeper index already has foreign changes and was left untouched.

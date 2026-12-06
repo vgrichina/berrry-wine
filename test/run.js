@@ -5568,6 +5568,7 @@ async function main() {
     // --replay-segment-mb=N: start a new log file (FILE.s1, ...) every N MB
     // (default 256; 0 = one file, which d8 cannot read past 1 GiB)
     segmentBytes: getArg('replay-segment-mb', null) === null ? undefined : Math.round(+getArg('replay-segment-mb', null) * 1048576),
+    compression: getArg('replay-compression', 'none'),
     // the GHASH that `replay --hash=guest` checks (--set= / --cross-build
     // replays): memory minus the emulator-private regions of THIS build's
     // layout (--replay-facts=its watx-facts.json, default build/'s), plus
