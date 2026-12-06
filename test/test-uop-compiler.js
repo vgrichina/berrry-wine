@@ -2621,6 +2621,87 @@ function nobumpCase(inst, a, nextCode) {
   return errs;
 }
 
+// Run the same relocated blitter in the threaded tier, ordinary uops, and
+// folded uops. The tail observes flags before the next row changes them.
+function paletteFoldCase({ e, mem, g2w }, a, nextCode) {
+  const assert = require('node:assert/strict');
+  const regs = ['eax', 'ecx', 'edx', 'ebx', 'esp', 'ebp', 'esi', 'edi'];
+  const defaultMask = 0x26ffdb7;
+  const view = new DataView(mem.buffer);
+  const cases = [
+    { name: 'reverse Duff', reverse: true, budget: 37, folds: true },
+    { name: 'counted', counted: true, budget: 37, folds: true },
+    { name: 'counted parallel', counted: true, parallel: true, budget: 37, folds: false },
+    { name: 'counted overlap', counted: true, overlap: true, budget: 37, folds: false },
+    { name: 'Duff out of budget', reverse: true, budget: 3, folds: false },
+  ];
+
+  for (const { name, reverse, counted, parallel, overlap, budget, folds } of cases) {
+    const source = a.buf + 0x110;
+    const dest = overlap ? source - 8 : a.buf + 0x1ffe;
+    const palette = a.buf + 0x3000;
+    const flags = a.buf + 0x5000;
+    const rows = flags + 4;
+    // BX is the pixel scratch, EDX reads indices, ESI writes RGB565, EBP
+    // counts, and ECX is the palette base. The table displacement is -8.
+    const pixel = (tested) => [
+      0x33, 0xdb, 0x8a, 0x1a, [0x83, reverse ? 0xee : 0xc6, 2], 0x42, 0x4d,
+      ...(tested ? [0x85, 0xed] : []),
+      [0x66, 0x8b, 0x5c, 0x59, 0xf8],
+      reverse ? [0x66, 0x89, 0x1e] : [0x66, 0x89, 0x5e, 0xfe],
+    ];
+    const body = counted
+      ? [L('counted'), [0x8b, 0x4c, 0x24, 0x20], ...pixel(false), J(cc.NZ, 'counted')]
+      : [JMPF('bulk'), L('one'), ...pixel(true), JFAR(cc.LE, 'tail'), L('bulk'),
+         ...Array.from({ length: 7 }, () => pixel(false)).flat(), JMPF('one'), L('tail')];
+    const bytes = asm([L('outer'), 0xba, d32(source), 0xbe, d32(dest + (reverse ? 64 : 0)),
+      0xb9, d32(palette + 8), 0xbd, d32(32), ...body,
+      [0x0f, 0x9e, 0x05], d32(flags), [0xff, 0x0d], d32(rows), JFAR(cc.NZ, 'outer'), 0xc3]);
+
+    function run(mode) {
+      const code = nextCode();
+      const start = g2w(a.buf);
+      const end = start + 0x6000;
+      mem.set(bytes, g2w(code));
+      for (let p = start; p < end; p++) mem[p] = ((p - start) * 73) & 255;
+      view.setUint32(g2w(rows), 19, true);
+      view.setUint32(g2w(a.stackTop), 0, true);
+      view.setUint32(g2w(a.stackTop + 0x20), palette + 8, true);
+      for (const reg of regs) e['set_' + reg](0);
+      e.set_esp(a.stackTop);
+      e.set_eip(code);
+      e.set_branch_clock(1);
+      e.set_lock_atomic_mode(parallel ? 1 : 0);
+      e.set_uop(mode !== 'threaded' ? 1 : 0);
+      e.set_uop_opt(defaultMask | (mode === 'folded' ? 0x40000000 : 0));
+      e.set_uop_trace_heads(0);
+      if (mode !== 'threaded') {
+        const program = e.uop_compile(code);
+        assert.ok(program, name + ' must compile');
+        e.uop_install(code, program);
+      }
+      const kind = counted ? 1 : 0;
+      const hits = e.uop_palette_stats(kind);
+      const stops = [];
+      for (let i = 0; i < 1000 && e.get_eip() !== 0; i++) {
+        e.run(budget);
+        const eip = e.get_eip();
+        stops.push([eip === 0 ? 0 : eip - code, e.get_last_run_blocks()]);
+      }
+      assert.equal(e.get_eip(), 0, name + ' must return');
+      assert.equal(e.uop_palette_stats(kind) > hits, mode === 'folded' && folds, name + ' service hits');
+      return { stops, state: { memory: Buffer.from(mem.subarray(start, end)),
+        registers: regs.map(reg => e['get_' + reg]()), flags: e.get_eflags() } };
+    }
+    const threaded = run('threaded');
+    const ordinary = run('ordinary');
+    const folded = run('folded');
+    assert.deepEqual(folded, ordinary, name + ' uop boundaries and state');
+    assert.deepEqual(folded.state, threaded.state, name + ' architectural state');
+  }
+  console.log('palette-fold       ok');
+}
+
 // 07e-uop-compiler.wat's decline reasons, by code ($uop_decline_count).
 const WAT_REASONS = [null, 'scan-limit', 'overlap', 'head-unsupported', 'no-backedge', 'loop-too-big',
   'seam-ambiguous', 'long-block', 'unreached-block', 'demand-no-fixpoint', 'branch-mid-block',
@@ -2804,6 +2885,9 @@ async function main() {
     const base = e.uop_arena() >>> 0;
     const h = require('crypto').createHash('sha256').update(new Uint8Array(e.memory.buffer, base, 0xDE000)).digest('hex');
     console.log(`arena-digest ${h}`);
+  }
+  if (!process.env.UOP_DIGEST && (!only || only === 'palette-fold')) {
+    paletteFoldCase(inst, a, () => a.code + 0x1000 * slot++);
   }
   console.log(`uop compiler: compiled=${cs(0)} declined=${cs(1)} insns=${cs(2)} uops=${cs(3)} flushes=${cs(4)}${why ? '\n  declines: ' + why : ''}`);
   console.log(`reguards=${e.uop_stats(1)} guard-fails=${e.uop_stats(0)} kills=${e.uop_stats(3)}`);
