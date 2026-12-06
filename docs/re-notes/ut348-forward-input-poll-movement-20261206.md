@@ -121,3 +121,13 @@ WARP, benchmark, box, full dump, module/media copy or deployment occurred.
 Box ID/state/expiry/stop receipt are null. `audit.json`, `trajectory.json`,
 `delivery-trace.json` and the normal checkpoint retain the evidence;
 `result.json` is written last.
+
+Qualification limitation found during final audit: the strict
+`tools/watx-facts.js --verify-build` check passed **after** execution, but
+`tools/build-compile-wat.js` was absent from the initial399-pin manifest.
+The other six build-provenance inputs were pinned before transport and remained
+unchanged. Thus the requested complete compiler/build-closure preflight was
+not fully satisfied. `build-provenance-verification.json` explicitly records
+the late check and missing pretransport pin; it is not retroactive preflight
+proof. This does not change the observed input/movement outcome. No second
+original was launched to repair the procedural gap.
