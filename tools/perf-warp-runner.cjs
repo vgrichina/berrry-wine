@@ -22,6 +22,10 @@ const CLI = path.join(__dirname, 'wasm-replay.js');
 function check(ok, message) { if (!ok) throw new Error(message); }
 function digest(file) { return perf.sha256(fs.readFileSync(file)); }
 
+function captureFields(loaded) {
+  return { presentationDenominator: perf.projectCapture(loaded).presentationDenominator };
+}
+
 function verifyReplay(child, nested, expected, executable) {
   const parsed = warp.parse(child, expected);
   check(nested && nested.executable === executable &&
@@ -114,11 +118,11 @@ function runJob(job) {
       architecture: os.arch(), host: `${os.hostname()} ${os.platform()} ${os.release()}`, executableSha256 },
     status: 'complete', exitCode: 0, signal: null, replayVerified: true, snapshotRestored: true,
     engineTermination: observation.engineTermination, work: r.work, cpu: observation.cpu,
-    correctness: observation.correctness, retained };
+    correctness: observation.correctness, retained, ...captureFields(loaded) };
   perf.validateRecord(record, loaded, name);
   return record;
 }
-module.exports = { verifyReplay, runReplay, runJob };
+module.exports = { verifyReplay, runReplay, runJob, captureFields };
 if (require.main === module) {
   try { console.log(JSON.stringify(runJob(JSON.parse(fs.readFileSync(0, 'utf8'))))); }
   catch (error) { console.error(`perf-warp-runner: ${error.message}`); process.exitCode = 1; }

@@ -81,7 +81,7 @@ function fixture(t, edit = () => {}) {
   }
   const loaded = perf.loadRecipe(directory);
   const suite = [loaded], receipts = perf.readRecords(records, suite);
-  return { loaded, aggregate: () => perf.aggregate(suite, receipts),
+  return { loaded, receipts, aggregate: () => perf.aggregate(suite, receipts),
     compare: () => compare.compareRetained({ baselineSuite: path.dirname(directory),
       candidateSuite: path.dirname(directory), baselineRecords: records, candidateRecords: records,
       baselineCommit: recipe.commit, candidateCommit: recipe.commit }) };
@@ -92,6 +92,18 @@ test('authored complete GDI window agrees across projection, retained aggregatio
   assert.equal(perf.projectCapture(f.loaded).presentationDenominator.presentations, 2);
   assert.equal(f.aggregate().rows.length, 2);
   assert.equal(f.compare().rows.length, 2);
+});
+
+test('live runner carries audited GDI provenance required by receipt validation', t => {
+  const f = fixture(t), record = { ...f.receipts[0] };
+  delete record.presentationDenominator;
+  assert.throws(() => perf.validateRecord(record, f.loaded, 'd8'), /presentation provenance/);
+  const fields = require('../tools/perf-warp-runner.cjs').captureFields(f.loaded);
+  assert.equal(fields.presentationDenominator.presentations, 2);
+  assert.equal(fields.presentationDenominator.logicalGameFrames, null);
+  assert.doesNotThrow(() => perf.validateRecord({ ...record, ...fields }, f.loaded, 'd8'));
+  const bad = fixture(t, x => { x.events.pop(); });
+  assert.throws(() => require('../tools/perf-warp-runner.cjs').captureFields(bad.loaded));
 });
 
 const cases = [
