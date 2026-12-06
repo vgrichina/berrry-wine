@@ -2164,3 +2164,58 @@ above1.5GB. No workers, boxes, WARP, CPU/performance claims or deployment.
 `route.json` retains exact boot arguments; `preflight.json`, source pins,
 module, generated INI and patches provide recovery without copying the repo
 or media.
+
+## UT348 early playable checkpoint and bounded bot search (2026-12-06)
+
+Run `ut348-playable-checkpoint-bot-encounter-20261206T004518` preserved a
+normal joined DM-MorpheusDEMO checkpoint before diagnostics or combat search.
+One original boot used Node v24.18.1, fixed 512 MiB, the exact predecessor
+module SHA-256 `d9c8673a86ce3431dbee2fea8d3d7d267a7d86bfffee55c32ece31fc227bb801`
+and predecessor generated fullscreen-glide.ini **by reference**. All 600
+original media paths were rehashed before and after; all 153 compiler inputs
+still matched. No media/module copy, hardware identity change, guest patch,
+new bot configuration, worker, WARP, performance run or box was used.
+The original log again reports Glide Type=0 and the two-buffer fallback.
+
+Startup/join/save automation was prepared offline before launch. The normal
+join fire was balanced; `03-first-playable.png` at1431 shows the owned weapon,
+health100, ammo30 and rank1/5. The prearmed finite
+`--snapshot-save=1432+20:.../playable.wasnap` saved at1432 without sliding.
+The snapshot is 33,070,906 bytes, SHA-256
+`90339e10fd435f2a4f73f16a7deee267d281a2599982c69273d1841a8d87f4ad`.
+Offline `readSnapshot` verified all23 chunks (four instances, 19 host parts);
+there was **no restore or second original**. `route.json` retains the exact
+boot and recovery argument arrays; `retained-references.json` pins the
+predecessor module, INI, compiler facts and Git/patch recovery files.
+`preflight.json`, `source-pins.json`, source patches and
+`checkpoint-verification.json` retain media, current host closure, fingerprint,
+chunk hashes and saved META. Recovery needs those exact referenced files and
+original media, and the same execution arguments with snapshot-load as listed
+in route.json; no fingerprint bypass or extra qualification run was attempted.
+
+Personally inspected the selected production-canvas captures. Ten balanced
+post-checkpoint ordinary actions (eleven including join) searched the existing
+match: two F1 holds, left strafe, five relative looks, one respawn fire and one
+forward approach. The early F1 captures did not visibly show scores. The
+rooftop edge route led to falling and a death screen: `09-settled.png` names
+Archon, Ares, Alarik and Dessloch, all at0 frags, and Player1 at-1, with the
+ordinary Fire-to-respawn prompt. This proves bots are present, **not** a bot
+kill. Respawn and forward approach changed the scene; later captures show
+health78 then44 and red damage flashes during descent/lower-floor views.
+The damage source is unresolved, so neither bot damage nor opponent response
+is claimed. No clearly identified opponent entered the actionable aiming
+view, and no combat frag was verified. The immediate scene/control blocker is
+navigation around the unfenced Morpheus rooftops/descent, with the bounded
+search ending before an attributable encounter; no emulator defect was proved.
+
+At1752 an incoming supervisor SIGTERM closed the process; sender UNKNOWN,
+no disk/deadline trigger, native0/guest0, both EOFs and no tracked leak.
+A subsequent prepared final-fire request was refused locally before transport;
+no stale endpoint contact or resend occurred. The checkpoint predates this
+closure and remains intact. The harmless numeric39/balanced-mouse fixture
+proved consumption/dispatch and ordinary quit first. All395 original requests
+and796 wire replies matched their immutable nonce and IDs, with at most five
+TOTAL batches per request and no UNKNOWN request. Runtime load hashes include
+the MIDI helper and the refreshed dynamic/compiler dependency review. All
+owned runtime PIDs and watcher are absent and slot2 is released; sampled home
+free minimum was1,621,651,456 bytes. No ordinary original quit was achieved.
