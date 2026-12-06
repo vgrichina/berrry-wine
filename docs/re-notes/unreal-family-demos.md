@@ -2250,3 +2250,37 @@ The single-original allowance remains unused. Only offline diagnosis was
 completed, as required for insufficient space. Watcher closed, no owned
 runtime processes or slots, no workers, module/media copies, WARP, benchmarks,
 boxes or deployment. Box ID/state/expiry/stop receipt are null.
+
+## UT348 audited restore: host Node codec blocker (2026-12-06)
+
+Run `ut348-audited-grounded-bot-encounter-20261206T012833` stopped at its
+first original restore blocker. The retained module was referenced without
+copy and verified as SHA-256
+`d9c8673a86ce3431dbee2fea8d3d7d267a7d86bfffee55c32ece31fc227bb801`.
+All153 compiler inputs matched;388 task/runtime/compiler pins, original media
+rehashes, dynamic dependency closure and MIDI helper were prepared before
+transport. The harmless fixture passed numeric39, balanced mouse consumption
+and DispatchMessage delivery, complete request/ACK matching and ordinary quit.
+
+The launcher accidentally inherited `/usr/bin/node` v20.20.2 rather than the
+predecessor's `/home/user/.nvm/versions/node/v24.18.1/bin/node`. The one original
+attempt used the exact normal S1432 snapshot-load recipe, but failed in
+`format.readSnapshot` with `zstd-compressed snapshot requires a Node host
+with zstd support`, before READY and before memory/globals/host restore.
+This is a task runtime-selection error, not a demonstrated emulator defect.
+Prepared strict full512MiB memory and four-instance/all4411-globals comparisons
+never executed;19 host parts were not restored or qualified. No gameplay
+input, camera action, capture, encounter or ordinary original quit occurred.
+One initial ping was unanswered; the scope closed and no endpoint was contacted
+again. No retry, alternative original or codec conversion was attempted.
+A future separately authorized task must select the exact retained Node24
+executable before fixture/transport and test its zstd capability offline.
+
+Task-local before/after sender-intent sites preserve reason, generation, exact
+emit argument count and PID/start/boot/group identities for own watchdog and
+cleanup sends; existing native outgoing audit remained enabled. No signal was
+sent or received in these short scopes. Historical sender remains UNKNOWN;
+this instrumentation cannot identify unaudited external senders. Both native
+receipts report no leaks and both output EOFs; weighted slots were released.
+No maintained code change, build, WARP, full dump, module/media copy, worker,
+benchmark, box or deployment. Box ID/state/expiry/stop receipt are null.
