@@ -251,3 +251,11 @@ WAT functions with synthetic continuation helpers, without running a guest.
 `WINE_GPS_GL_SYNC_ERRORS=1` (environment, Node/`--headless-gl`) or `globalThis.WINE_GPS_GL_SYNC_ERRORS = 1` (set in the page or render-Worker console before the executor is created) makes the WebGL GPU-stream executor (`lib/gpu-stream-webgl.js`) check `gl.getError()` around every COPY and at every PRESENT again, so a GL error fails the record that raised it. Release builds check once every 120 PRESENTs (`errorCheckInterval`) instead, because `getError` is a GPU pipeline sync whose cost is the sync, not the call count (one check per present still cost ~2% of the page in Spelunky Classic HD); GL errors are sticky, so a later check still sees them. An error found is counted in executor stats (`glErrors`, `glErrorFrames`, `lastGlError`, and `glErrorChecks` for the calls made) and warned about; out-of-memory fails the PRESENT and a lost context throws. `test/test-gpu-stream-webgl-geterror.js` holds the one-check-per-frame budget.
 
 `--watch-stack` adds 32 stack dwords to a primary `--watch` hit, including with `--watch-log`. Use it to recover arguments and callers without stopping the guest or guessing a block-entry breakpoint. It does not change guest memory or watch filtering.
+
+After startup or supported frozen control snapshot restore, an explicit CLI
+watch is reapplied only after the snapshot session finishes restoring and
+checking host digests. Its primary and extra-address baselines use restored
+memory, so loading alone is not a change. `--watch-start-batch=N` stays delayed
+when the restored batch is before N and arms immediately when N has passed;
+`--watch-js-only` clears the restored main-instance Wasm watch and samples in JS.
+This does not change snapshot contents, restore checks or refusal rules.

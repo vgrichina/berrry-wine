@@ -7486,6 +7486,8 @@ async function main() {
     if (!WATCH_JS_ONLY) {
       if (instance.exports.set_watchpoint_size) instance.exports.set_watchpoint_size(watchSize);
       instance.exports.set_watchpoint(watchAddr);
+      threadManager.setWasmGlobalAll('set_watchpoint_size', watchSize);
+      threadManager.setWasmGlobalAll('set_watchpoint', watchAddr);
       watchPrevVal = instance.exports.get_watch_val();
     } else {
       watchPrevVal = readGuestSized(watchAddr) >>> 0;
@@ -7493,6 +7495,18 @@ async function main() {
     watchActive = true;
   };
   if (!WATCH_START_BATCH) activateWatchpoint();
+
+  const restoreWatchpoint = (batch) => {
+    if (!watchAddr) return;
+    // Called only AFTER the snapshot session has completed its strict restore.
+    // CLI diagnostics may differ from the saving run. Baseline restored memory,
+    // never boot memory, and retire any saved WAT watch for JS-only/delayed mode.
+    instance.exports.set_watchpoint(0);
+    threadManager.setWasmGlobalAll('set_watchpoint', 0);
+    watchActive = false;
+    if (batch >= WATCH_START_BATCH) activateWatchpoint();
+    extraWatchPrev = extraWatchAddrs.map(a => readGuestSized(a) >>> 0);
+  };
 
   // Arm shadow call-stack (--trace-callstack). Gated WAT-side so off-runs pay
   // zero cost in the hot path.
@@ -8547,7 +8561,12 @@ async function main() {
     if (/^snapshot-(save|load|status)$/.test(cmd.action || '')) {
       if (!ctx.snapshotControl) throw new Error(`${cmd.action} needs a run started with --snapshot-control`);
       if (cmd.action === 'snapshot-save') return ctx.snapshotControl.save(cmd.path);
-      if (cmd.action === 'snapshot-load') return ctx.snapshotControl.load(cmd.path);
+      if (cmd.action === 'snapshot-load') {
+        return ctx.snapshotControl.load(cmd.path).then(loaded => {
+          restoreWatchpoint(loaded.batch);
+          return loaded;
+        });
+      }
       return ctx.snapshotControl.status();
     }
     if (cmd.action === 'ping') {
@@ -8818,6 +8837,7 @@ async function main() {
     inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
     BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
     prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.restored);
+  if (snapLoop !== null && snapLoop.restored !== null) restoreWatchpoint(snapLoop.start);
   // Saved globals include api_log_on. The current diagnostic request wins.
   if (apiCounts) {
     await mainOwner.optionalCall('set_api_log', 1);
