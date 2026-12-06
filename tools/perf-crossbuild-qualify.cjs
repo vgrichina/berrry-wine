@@ -15,7 +15,7 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const pin = f => ({ path: fs.realpathSync(f), sha256: sha(fs.readFileSync(f)) });
 function verified(a) { check(a && path.isAbsolute(a.path) && pin(a.path).sha256 === a.sha256, 'artifact hash drift'); return a.path; }
-const producer = () => [__filename,'perf-suite.js','bench-box.js','wasm-abi-diff.js','native-supervise.cjs','native-proc.cjs', ...['wasm-sigs.js','log-format.js','replay-core.js','gexport.js'].map(n => path.join(__dirname,'wasm-replay',n)), '../lib/snapshot/format.js','../lib/snapshot/wasm-state.js'].map(f => pin(path.resolve(__dirname,f)));
+const producer = () => [__filename,'perf-suite.js','bench-box.js','wasm-abi-diff.js','native-supervise.cjs','native-proc.cjs', ...['wasm-sigs.js','log-format.js','replay-core.js','gexport.js'].map(n => path.join(__dirname,'wasm-replay',n)), '../lib/snapshot/format.js','../lib/snapshot/wasm-state.js','../lib/snapshot/codec.js','../lib/batch-clock.js','../lib/guest-clock.js','wasm-replay/record.js'].map(f => pin(path.resolve(__dirname,f)));
 function uint(b, state) {
   let n=0, shift=0, v;
   do { check(state.p < b.length && shift < 35, 'invalid u32'); v=b[state.p++]; n+=(v&127)*2**shift; shift+=7; } while(v&128);
@@ -137,13 +137,28 @@ function memoryDigest(data) {
   for(let i=0;i<n;i++){if(bitmap[i>>3]&(1<<(i&7))){h.update(data.subarray(p,p+4096));p+=4096;used++;}else h.update(zero);}
   check(p===data.length&&used===data.readUInt32LE(4),'invalid WASNAP memory');return h.digest('hex');
 }
-function snapshot(file, source) {
+function snapshot(file, source, clockRequired=false) {
   const chunks=F.readSnapshot(file), metas=chunks.filter(c=>c.tag==='META');check(metas.length===1,'one META required');const meta=JSON.parse(metas[0].data);
   check(meta.moduleSha===sha(source)&&meta.gexport===1&&typeof meta.schema==='string'&&meta.schema.length&&Array.isArray(meta.parts),'snapshot source/schema mismatch');
   check(!meta.tree&&!meta.workers,'process trees/parallel workers unsupported');
   const mem=chunks.filter(c=>c.tag==='MEMM'), glob=chunks.filter(c=>c.tag==='GLOB');check(mem.length===1&&glob.length===1,'snapshot memory/global chunks');
   const host=chunks.filter(c=>c.tag==='HOST').map(c=>c.id);check(equal(host.slice().sort(),meta.parts.slice().sort()),'host-part set mismatch');
-  return {meta, memorySha256:memoryDigest(mem[0].data),globals:JSON.parse(glob[0].data)};
+  let hostClock;
+  if(clockRequired) {
+    const cs=chunks.filter(c=>c.tag==='HOST'&&c.id==='clock');check(cs.length===1,'original clock part required');
+    const z=cs[0].data.indexOf(0);check(z>0&&JSON.parse(cs[0].data.subarray(0,z)).v===1,'unsupported clock part version');
+    const encoded=F.decodeHost(cs[0].data.subarray(z+1));
+    const c=require('../lib/snapshot/codec.js').decode(encoded.json,encoded.blobs);
+    check(c.epoch&&c.readers===null&&c.startup?.active===false&&c.startup.offset===0,'unsupported correctness host clock');
+    check(['batch','callsInBatch','lastTick','pausedMs'].every(k=>Number.isSafeInteger(c.tick[k])&&c.tick[k]>=0)&&
+      ['batch','ms','step'].every(k=>Number.isSafeInteger(c.epoch[k])&&c.epoch[k]>=0)&&c.epoch.step>0&&
+      c.tick.batch===Math.max(0,meta.batch-1),'invalid loop-top clock state');
+    const batchClock=require('../lib/batch-clock.js').createBatchClock(c.epoch.step);
+    Object.assign(batchClock.state,c.tick);Object.assign(batchClock.epoch,c.epoch);
+    const guestClock=require('../lib/guest-clock.js').createGuestClockSource({batchClock});
+    hostClock={batch:meta.batch,publishedMilliseconds:guestClock.publish(),tick:c.tick,epoch:c.epoch};
+  }
+  return {meta, memorySha256:memoryDigest(mem[0].data),globals:JSON.parse(glob[0].data),...(clockRequired?{hostClock}:{})};
 }
 function observe({wasm,log,segments,snapshotState}) {
   const bytes=fs.readFileSync(wasm), source=fs.readFileSync(snapshotState.sourceWasm), instances=[], memories=[];
@@ -189,11 +204,18 @@ function observe({wasm,log,segments,snapshotState}) {
   }
   const first=marks[0],last=marks.at(-1);check(last.present.length===first.present.length,'window instance set changed');
   return JSON.parse(JSON.stringify({result,boundaryProof:{mode:snapshotState.boundaryMode,events:traceEvents,sha256:trace.digest('hex'),...(snapshotState.end?{memoryBytes:memories[0].buffer.byteLength,globalsPerInstance:values().map(row=>row.length)}:{})},initial:{memorySha256:initial.memorySha256,globalsSha256:sha(Buffer.from(JSON.stringify(initial.globals)))},end,
+    ...(snapshotState.clockBoundaries?{hostLoopTopBoundaries:snapshotState.clockBoundaries.hostLoopTop}:{}),
     boundaries:[first,last],guestMilliseconds:(last.clock-first.clock)>>>0,presentedFrames:last.present.reduce((n,v,i)=>n+((v-first.present[i])>>>0),0)}));
 }
-function validateObservation(o, expected, work) {
+function validateObservation(o, expected, work, state) {
   require('./bench-box.js').validateReplay(o.result,expected);
-  check(o.guestMilliseconds===work.guestMilliseconds&&o.presentedFrames===work.presentedFrames,'actual guest clock/presentation denominator mismatch');
+  if(state?.clockBoundaries) {
+    const c=state.clockBoundaries;
+    check(equal(o.boundaries,c.guestGlobal)&&equal(o.hostLoopTopBoundaries,c.hostLoopTop),'actual clock/presentation endpoints mismatch');
+    check(o.guestMilliseconds===((c.guestGlobal[1].clock-c.guestGlobal[0].clock)>>>0)&&
+      c.hostLoopTop[1].publishedMilliseconds-c.hostLoopTop[0].publishedMilliseconds===work.guestMilliseconds&&
+      o.presentedFrames===work.presentedFrames,'actual guest clock/presentation denominator mismatch');
+  } else check(o.guestMilliseconds===work.guestMilliseconds&&o.presentedFrames===work.presentedFrames,'actual guest clock/presentation denominator mismatch');
   check(o.result.totalMs===0&&o.result.windowMs===0&&o.result.pureMs===0,'qualification must not collect CPU/timings');
 }
 // Standalone correctness captures are deliberately not perf-suite recipes.
@@ -207,7 +229,7 @@ function loadCorrectnessCapture(artifact) {
   check(w&&['startBatch','endBatch','replayCalls','guestMilliseconds','presentedFrames'].every(k=>Number.isSafeInteger(w[k]))&&w.startBatch>=0&&w.endBatch>w.startBatch&&w.replayCalls>0&&w.guestMilliseconds>0&&w.presentedFrames>0,'invalid correctness work integers');
   check(Object.keys(w).length===7&&w.guestClock==='virtual'&&w.presentSource==='presentation-events','correctness clock/presentation semantics');
   const artifacts={};
-  for(const k of ['input','snapshot','endSnapshot','wasm','replay','evidence'])artifacts[k]=verified(r[k]);
+  for(const k of ['input','snapshot','endSnapshot','wasm','replay','evidence','boundaryLog'])artifacts[k]=verified(r[k]);
   if(r.sourcePatch!==null)artifacts.sourcePatch=verified(r.sourcePatch);
   const e=read(artifacts.evidence), directory=fs.realpathSync(r.captureDirectory);
   check(e.schemaVersion===1&&e.kind==='game-capture'&&e.synthetic===false&&e.route==='gameplay'&&e.verification==='reviewed'&&e.snapshotRestored===true&&e.replayVerified===true&&e.hermetic===true,'missing reviewed gameplay/restore/replay evidence');
@@ -232,15 +254,30 @@ function loadInputs(descriptor, purpose='benchmark') {
   const capture=read(l.artifacts.evidence), source=fs.readFileSync(l.artifacts.wasm);
   const originalBase=verified(descriptor.sourceBase), baseBytes=fs.readFileSync(originalBase);
   check(require('../lib/snapshot/wasm-state.js').prepareModuleBytes(baseBytes).equals(source),'source snapshot twin is not derived from exact original base');
-  const state=snapshot(l.artifacts.snapshot,baseBytes);
+  const state=snapshot(l.artifacts.snapshot,baseBytes,correctness);
   state.sourceWasm=l.artifacts.wasm;
   state.globalIndices=S.parse(baseBytes).globals.filter(g=>g.mutable).map(g=>g.index);
   check(state.meta.batch===l.recipe.work.startBatch,'snapshot batch mismatch');
   if(correctness) {
-    const end=snapshot(l.artifacts.endSnapshot,baseBytes);
+    const end=snapshot(l.artifacts.endSnapshot,baseBytes,true);
     check(end.meta.batch===l.recipe.work.endBatch&&end.meta.schema===state.meta.schema&&equal(end.meta.parts,state.meta.parts)&&equal(end.meta.fingerprint,state.meta.fingerprint),'end snapshot batch/schema/fingerprint mismatch');
     for(const s of [state,end])check(Array.isArray(s.globals)&&s.globals.length>0&&s.globals.every(row=>Array.isArray(row)&&row.length===state.globalIndices.length),'snapshot must retain all mutable globals');
     state.end={memorySha256:end.memorySha256,globals:end.globals};
+    check(capture.logs.some(a=>a.sha256===l.recipe.boundaryLog.sha256&&fs.realpathSync(path.join(l.directory,a.path))===l.artifacts.boundaryLog),'boundary log must be an original capture artifact');
+    const hostLoopTop=[state,end].map(s=>s.hostClock);
+    const counter=(s,name)=>s.globals.map(row=>row[state.globalIndices.indexOf(getterGlobal(source,name))]>>>0);
+    const guestGlobal=[state,end].map(s=>({batch:s.meta.batch,clock:counter(s,'get_tick_count')[0],present:counter(s,'get_present_frame_ends')}));
+    const logged=fs.readFileSync(l.artifacts.boundaryLog,'utf8').split('\n').filter(line=>line.startsWith('[replay-boundary] ')).map(line=>JSON.parse(line.slice('[replay-boundary] '.length)));
+    check(logged.length===2,'exact original host boundary pair required');
+    for(let n=0;n<2;n++) {
+      const a=logged[n],h=hostLoopTop[n],g=guestGlobal[n];
+      check(a.batch===h.batch&&a.guestMilliseconds===h.publishedMilliseconds&&a.presentation?.guestMs===h.publishedMilliseconds&&
+        equal(Object.values(a.presentation.rows).map(row=>row.frameEnds),g.present),'original host clock/presentation boundary mismatch');
+    }
+    check(hostLoopTop[1].publishedMilliseconds-hostLoopTop[0].publishedMilliseconds===l.recipe.work.guestMilliseconds&&
+      guestGlobal[1].present.length===guestGlobal[0].present.length&&
+      guestGlobal[1].present.reduce((sum,v,n)=>sum+((v-guestGlobal[0].present[n])>>>0),0)===l.recipe.work.presentedFrames,'original host clock/presentation denominator mismatch');
+    state.clockBoundaries={hostLoopTop,guestGlobal};
   }
   const sourceManifest=verified(descriptor.sourceManifest);
   check(capture.logs.some(a=>a.sha256===descriptor.sourceManifest.sha256&&fs.realpathSync(path.join(l.directory,a.path))===sourceManifest),'source manifest must be an original capture artifact');
@@ -326,7 +363,7 @@ async function qualify(descriptorFile, output, purpose='benchmark') {
     const command=[process.execPath,__filename,purpose==='correctness'?'observe-correctness':'observe',job,observation], now=Date.now()/1000;
     const r=await require('./native-supervise.cjs').supervise(scope,command,{deadline:now+seconds,cleanup_deadline:now+seconds+15,grace:2,stdio:'inherit'});
     receiptValid(r,command,seconds);
-    const o=read(observation);validateObservation(o,inputs.expected,inputs.l.recipe.work);
+    const o=read(observation);validateObservation(o,inputs.expected,inputs.l.recipe.work,inputs.state);
     runs[side]={job:pin(job),observation:pin(observation),receipt:pin(path.join(scope,'receipt.json'))};
     if(purpose==='correctness') {
       runs[side].closure=pin(observation+'.closure.json');
@@ -373,7 +410,7 @@ function validateProof(artifact,purpose) {
     check(equal(job,{wasm:d[side].wasm.path,log:i.l.artifacts.replay,segments:i.segments,snapshotState:i.state}),'qualification child job drift');
     receiptValid(receipt,[q.engine.path,__filename,purpose==='correctness'?'observe-correctness':'observe',r.job.path,r.observation.path],seconds);
     if(purpose==='correctness')validateClosure(r.closure,q.engine.path,r.job.path,r.observation.path);
-    validateObservation(o,i.expected,i.l.recipe.work);observations.push(o);
+    validateObservation(o,i.expected,i.l.recipe.work,i.state);observations.push(o);
     if(purpose==='correctness')check(o.boundaryProof?.mode==='all-crossings-full-state'&&Number.isSafeInteger(o.boundaryProof.events)&&o.boundaryProof.events>0&&/^[a-f0-9]{64}$/.test(o.boundaryProof.sha256),'full crossing state proof required');
   }
   check(equal(observations[0],observations[1]),'semantic proof mismatch');

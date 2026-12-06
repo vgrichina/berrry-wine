@@ -60,7 +60,19 @@ function correctnessFixture(d) {
  const end=path.join(f.dir,'end.wasnap'), chunks=F.readSnapshot(path.join(f.dir,'s.wasnap'));
  const memory=new WebAssembly.Memory({initial:1,maximum:1});new Uint32Array(memory.buffer)[0]=200;
  F.writeSnapshot(end,chunks.map(c=>c.tag==='META'?{...c,data:Buffer.from(JSON.stringify({...JSON.parse(c.data),batch:2}))}:c.tag==='MEMM'?{...c,data:W.saveMemory(memory).data}:c.tag==='GLOB'?{...c,data:Buffer.from('[[200,2]]')}:c));
- const capture={...recipe,kind:'standalone-correctness-capture',captureDirectory:f.dir,endSnapshot:Q.pin(end)};
+ // Real clock-part wire encoding; host publication and guest global are
+ // independently checked, even when this simple fixture has equal deltas.
+ for(const [file,batch,tickBatch,lastTick] of [[path.join(f.dir,'s.wasnap'),0,0,0],[end,2,1,200]]) {
+   const clock={tick:{batch:tickBatch,callsInBatch:0,lastTick,pausedMs:0},epoch:{batch:0,ms:0,step:200},readers:null,startup:{active:false,offset:0}};
+   const encoded=require('../lib/snapshot/codec.js').encode(clock);
+   F.writeSnapshot(file,F.readSnapshot(file).map(c=>c.tag==='META'?{...c,data:Buffer.from(JSON.stringify({...JSON.parse(c.data),parts:['clock']}))}:c.tag==='HOST'?{tag:'HOST',id:'clock',data:Buffer.concat([Buffer.from('{"v":1}\0'),F.encodeHost(encoded.json,encoded.blobs)])}:c));
+ }
+ const boundaryLog=path.join(f.dir,'stdout.log');
+ fs.writeFileSync(boundaryLog,[0,2].map((batch,n)=>'[replay-boundary] '+JSON.stringify({batch,guestMilliseconds:n*200,presentation:{guestMs:n*200,rows:{main:{frameEnds:n*2}}}})).join('\n')+'\n');
+ const evidenceFile=path.join(f.dir,recipe.evidence.path),evidence=JSON.parse(fs.readFileSync(evidenceFile));
+ evidence.snapshotSha256=Q.pin(path.join(f.dir,'s.wasnap')).sha256;
+ evidence.logs.push({path:'stdout.log',sha256:Q.pin(boundaryLog).sha256});fs.writeFileSync(evidenceFile,JSON.stringify(evidence));
+ const capture={...recipe,kind:'standalone-correctness-capture',captureDirectory:f.dir,endSnapshot:Q.pin(end),boundaryLog:Q.pin(boundaryLog)};
  delete capture.batch;
  for(const k of ['input','snapshot','wasm','replay','evidence'])capture[k]=Q.pin(path.join(f.dir,recipe[k].path));
  const captureFile=path.join(d,'correctness-capture.json');fs.writeFileSync(captureFile,JSON.stringify(capture));
@@ -104,9 +116,17 @@ test('correctness scope rejects malformed durations, clocks, counters, manifests
  changedEvidence(e=>e.work={...e.work,guestMilliseconds:201});f.capture.work.guestMilliseconds=201;f.save();
  // Static provenance can agree on a false denominator; the actual maintained
  // observer and its consumer must still reject the clock read from execution.
- let i=Q.loadInputs(f.descriptor,'correctness');const job={wasm:f.candidate,log:f.replay,segments:i.segments,snapshotState:i.state};
- const o=Q.observe(job);assert.throws(()=>Q.validateObservation(o,i.expected,f.capture.work),/denominator/);
- Object.assign(f.capture,structuredClone(original));f.save();i=Q.loadInputs(f.descriptor,'correctness');
+ assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/denominator/);
+ Object.assign(f.capture,structuredClone(original));f.save();let i=Q.loadInputs(f.descriptor,'correctness');
+ const job={wasm:f.candidate,log:f.replay,segments:i.segments,snapshotState:i.state},o=Q.observe(job);
+ for(const edit of [v=>v.boundaries[0].clock++,v=>v.boundaries[1].clock++,v=>v.boundaries[1].present[0]++,v=>v.hostLoopTopBoundaries[0].publishedMilliseconds++,v=>v.guestMilliseconds++,v=>v.presentedFrames++]) {
+   const bad=structuredClone(o);edit(bad);assert.throws(()=>Q.validateObservation(bad,i.expected,original.work,i.state),/endpoints|denominator/);
+ }
+ const log=fs.readFileSync(f.capture.boundaryLog.path,'utf8');
+ fs.writeFileSync(f.capture.boundaryLog.path,log.replace('"guestMilliseconds":200','"guestMilliseconds":201'));
+ f.capture.boundaryLog=Q.pin(f.capture.boundaryLog.path);f.save();
+ assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/hash drift/);
+ fs.writeFileSync(f.capture.boundaryLog.path,log);Object.assign(f.capture,structuredClone(original));f.save();
  const badState=structuredClone(i.state);badState.end.memorySha256='0'.repeat(64);
  assert.throws(()=>Q.observe({...job,snapshotState:badState}),/end WASNAP/);
  badState.end=i.state.end;badState.end.globals=[[201,2]];
@@ -116,6 +136,26 @@ test('correctness scope rejects malformed durations, clocks, counters, manifests
  fs.appendFileSync(f.replay,Buffer.alloc(4));f.capture.replay=Q.pin(f.replay);f.save();
  assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/replay hash mismatch/);
  assert.throws(()=>Q.audit(f.replay,f.twin,[]),/trailing/);
+}));
+
+test('correctness admission rechecks altered actual host clock state and repinned original boundary counters',()=>temp(async d=>{
+ const f=correctnessFixture(d),original=structuredClone(f.capture),chunks=F.readSnapshot(f.capture.endSnapshot.path);
+ const codec=require('../lib/snapshot/codec.js');
+ const host=chunks.find(c=>c.tag==='HOST'&&c.id==='clock'),z=host.data.indexOf(0),wire=F.decodeHost(host.data.subarray(z+1));
+ for(const edit of [c=>c.tick.batch++,c=>c.tick.pausedMs++,c=>c.epoch.ms++,c=>c.startup.active=true,c=>c.readers=[]]) {
+   const clock=codec.decode(wire.json,wire.blobs);edit(clock);const enc=codec.encode(clock);
+   F.writeSnapshot(f.capture.endSnapshot.path,chunks.map(c=>c===host?{...c,data:Buffer.concat([Buffer.from('{"v":1}\0'),F.encodeHost(enc.json,enc.blobs)])}:c));
+   f.capture.endSnapshot=Q.pin(f.capture.endSnapshot.path);f.save();
+   assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/clock|boundary/);
+ }
+ F.writeSnapshot(original.endSnapshot.path,chunks);Object.assign(f.capture,original);f.save();
+ const log=fs.readFileSync(f.capture.boundaryLog.path,'utf8'),ev=JSON.parse(fs.readFileSync(f.capture.evidence.path));
+ for(const [from,to] of [['"guestMilliseconds":200','"guestMilliseconds":201'],['"frameEnds":2','"frameEnds":3'],['"batch":2','"batch":3']]) {
+   fs.writeFileSync(f.capture.boundaryLog.path,log.replace(from,to));f.capture.boundaryLog=Q.pin(f.capture.boundaryLog.path);
+   const evidence=structuredClone(ev);evidence.logs.find(a=>a.path==='stdout.log').sha256=f.capture.boundaryLog.sha256;
+   fs.writeFileSync(f.capture.evidence.path,JSON.stringify(evidence));f.capture.evidence=Q.pin(f.capture.evidence.path);f.save();
+   assert.throws(()=>Q.loadInputs(f.descriptor,'correctness'),/boundary mismatch/);
+ }
 }));
 
 test('correctness consumer rechecks supervision closure and full endpoint observations',()=>temp(async d=>{
@@ -298,4 +338,48 @@ test('quietrunner plans projections with pinned original fingerprint module and 
  const game={app:'TEST_ONLY',qualification:{path:'proof.json',sha256:'0'.repeat(64)}};
  const command=require('../tools/bench-box.js').remoteReplay(game,'v8','TEST');
  assert(command.includes('recording-module.wasm'));assert(command.split("'\\''").join("'").includes("hash:'full'"));assert(!command.includes('crossBuild:true'));
+}));
+
+test('actual recorder SNAP/MARK precede boundary getter exports; host publication and guest global retain different exact deltas',()=>temp(async d=>{
+ const {compile}=require('../tools/watx.js');
+ const original=Buffer.from(compile(`
+ (import "host" "memory" (memory 1 1))
+ (import "host" "get_ticks" (func $ticks (result i32)))
+ (global $clock (mut i32) (i32.const 0))
+ (global $present (mut i32) (i32.const 0))
+ (func (export "run") (effects)
+   ${Array(13).fill('(global.set $clock (call $ticks))').join('\n')}
+   (global.set $present (i32.add (global.get $present) (i32.const 3))))
+ (func (export "get_tick_count") (result i32) (global.get $clock))
+ (func (export "get_present_frame_ends") (result i32) (global.get $present))
+ `,new Map(),{mode:'production'}).wasmBinary);
+ const twin=W.prepareModuleBytes(original), wasm=path.join(d,'actual.wasm'),log=path.join(d,'actual.warp');fs.writeFileSync(wasm,twin);
+ const memory=new WebAssembly.Memory({initial:1,maximum:1}),batchClock=require('../lib/batch-clock.js').createBatchClock(200);
+ const guestClock=require('../lib/guest-clock.js').createGuestClockSource({batchClock});
+ const recorder=require('../tools/wasm-replay/record.js').create({file:log,memory,wasmBytes:twin,from:1,to:2,sync:'all',scanThreads:0,maxPages:1});
+ const inst=recorder.instantiate(new WebAssembly.Module(twin),{host:{memory,get_ticks:guestClock.ticks}});
+ const clockIndex=Q.getterGlobal(twin,'get_tick_count');
+ Object.assign(batchClock.state,{batch:0,callsInBatch:43,lastTick:42});inst.exports['__wrg'+clockIndex].value=42;
+ const globals=()=>S.parse(twin).globals.filter(g=>g.mutable).map(g=>inst.exports['__wrg'+g.index].value);
+ const initial={memorySha256:Q.sha(Buffer.from(memory.buffer)),globals:globals()};
+ const host=[],guest=[];
+ const boundary=batch=>recorder.mark(L.MARK_BATCH,batch,()=>{
+   host.push({batch,publishedMilliseconds:guestClock.publish(),tick:{...batchClock.state},epoch:{...batchClock.epoch}});
+   guest.push({batch,clock:inst.exports.get_tick_count(),present:[inst.exports.get_present_frame_ends()]});
+ });
+ boundary(1);batchClock.state.batch=1;batchClock.state.callsInBatch=0;inst.exports.run();boundary(2);recorder.finish();
+ const expected=Q.audit(log,twin,[]);
+ assert.equal(expected.runCalls,1);assert.equal(expected.counts.xcalls,5,'boundary getter calls are recorded after both MARKs');
+ assert.deepEqual(guest.map(g=>g.clock),[42,212]);assert.deepEqual(host.map(h=>h.publishedMilliseconds),[0,200]);
+ const indices=S.parse(original).globals.filter(g=>g.mutable).map(g=>g.index);
+ const state={sourceWasm:wasm,boundaryMode:'all-crossings-full-state',globalIndices:indices,memorySha256:initial.memorySha256,globals:[indices.map(i=>initial.globals[i])],end:{memorySha256:Q.sha(Buffer.from(memory.buffer)),globals:[indices.map(i=>globals()[i])]},clockBoundaries:{hostLoopTop:host,guestGlobal:guest}};
+ const o=Q.observe({wasm,log,segments:[],snapshotState:state});
+ assert.equal(o.guestMilliseconds,170);assert.equal(o.presentedFrames,3);assert.deepEqual(o.boundaries,guest);
+ const work={guestMilliseconds:200,presentedFrames:3};Q.validateObservation(o,expected,work,state);
+ assert.throws(()=>Q.validateObservation(o,expected,work),/denominator/,'benchmark path retains exact getter denominator guard');
+ assert(o.boundaryProof.events>0);assert.equal(o.boundaryProof.memoryBytes,65536);
+ // The END getter exports occur after the last mark. They must be pure;
+ // endpoint checking cannot use an invented state or the host base instead.
+ const bad=structuredClone(state);bad.end.globals[0][0]++;
+ assert.throws(()=>Q.observe({wasm,log,segments:[],snapshotState:bad}),/end WASNAP/);
 }));
