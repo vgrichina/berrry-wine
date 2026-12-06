@@ -2284,3 +2284,42 @@ this instrumentation cannot identify unaudited external senders. Both native
 receipts report no leaks and both output EOFs; weighted slots were released.
 No maintained code change, build, WARP, full dump, module/media copy, worker,
 benchmark, box or deployment. Box ID/state/expiry/stop receipt are null.
+
+
+## UT348 Node24 strict restore and ramp-side navigation blocker (2026-12-06)
+
+Run `ut348-node24-grounded-bot-combat-20261206T014022` selected the absolute
+Node v24.18.1 executable for launcher, controller and guest. Its actual executable
+SHA-256 `f3432a45b03b2da0d270095fdd8813dc34cbea73f5fc8b18c7a384b7cf9b333a`
+and native zstd round trip passed before transport. The harmless numeric39 and
+balanced mouse fixture proved consumption/dispatch and ordinary quit first.
+A strict synthetic restore fixture verified complete512MiB memory and all
+4x4411 globals, including rejection of wrong memory/instance/global counts.
+
+ONE original normal S1432 restore used the exact retained recipe and module
+`d9c8673a86ce3431dbee2fea8d3d7d267a7d86bfffee55c32ece31fc227bb801`
+by reference. Full512MiB memory and all4411 globals on all4 instances matched
+immediately after restore; all19 host-part digests passed production checks.
+The saved fingerprint, original fullscreen INI mounts, hardwareType0 and
+software Glide were preserved. All153 compiler inputs matched; runtime pins
+include MIDI, actual JS/JSON loads, compiler facts and source recovery patches.
+
+Personally inspected each production capture before acting. Six camera-only
+relative looks surveyed the platform, crate and adjacent ramp without a jump.
+One short balanced forward action then reached the hazard-striped side of
+the ramp, below its walkable surface (`08-ramp-approach.png`,1532). Safe
+ascent was not established: this is the first grounded navigation blocker,
+and the route stopped immediately after seven of twelve allowed actions.
+Health stayed100, ammo30, rank1/5; no opponent appeared in the inspected
+aiming views. No bot response, attributable damage or frag is claimed, and
+no emulator defect or collision implementation defect was established.
+The earlier rooftop self-kill and unattributed health loss remain excluded.
+
+All38 original requests matched immutable nonce/ID/sequence/digest, at most
+five TOTAL steps each, with no UNKNOWN, resend, stale endpoint or second
+restore. Ordinary quit closed both fixture and game with native/child0,
+both EOFs and no tracked leaks. Task-local sender intents and native outgoing
+audit remained enabled; no runtime incoming signal occurred, and historical
+sender remains UNKNOWN. The board watcher was already absent at cleanup;
+no sender is inferred. No WARP, full dump, module/media copy, worker, benchmark,
+box or deployment. Box ID/state/expiry/stop receipt are null.
