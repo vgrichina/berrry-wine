@@ -566,3 +566,29 @@ The native disk guard observed a minimum4230463488 free bytes on `/home`.
 No second game session, workers or boxes were created; box ID/state/expiry/
 stop receipt are null. CPU remains null and no final performance rate is
 claimed. Earlier UNKNOWN outcomes and rejected0117/1146 remain untouched.
+
+## Fresh board: three visible legal changes, 2026-12-06 09:23 UTC
+
+Run `scratch/runs/solitaire-compact-fresh-legal-board-progress-20261206T090703/`
+reused the retained a69b module/c161 facts and compact prepared-source runner.
+All 217 runtime and 32 input pins matched before admission. One actual slot2
+followed the bounded queue and local Heroes III priority. The sole harmless
+fixture passed balanced mouse/key dequeue and dispatch. No historical save,
+WARP, module/media copy, worker or box was created.
+
+Personally inspected two captures of fresh deal19264, batches40 and70.
+Ordinary guest down/move/up placed6♦ from column6 onto7♣ in column1.
+A separate down/up turned the uncovered card into6♠; another drag placed
+J♠ from column7 ontoQ♥ in column3, uncovering a facedown card. These
+three visible board changes establish progress independently of score0→5.
+A fourth choice clicked stock but produced no visible waste change; it is
+not counted as progress. Total original advances70, choices4, each request
+at most five steps, all gameplay responses before55 seconds.
+
+Closure is incomplete: request20 (quit) has no ACK. The original guest's
+native receipt records exit0, no leaks and minimum free3,201,716,224 bytes,
+but the driver exited143 without its final journal/closure and its original
+gzip contains only a header. The cause of driver termination is UNKNOWN.
+Retained request/response files and the two reviewed PNGs prove gameplay;
+no complete original diagnostic log, drained-stream claim or quit ACK is
+inferred. No retry or second original. No compatibility fix was justified.
