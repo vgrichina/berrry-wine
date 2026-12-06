@@ -105,3 +105,49 @@ aligned switch/release/frame files and explicitly identified instruction
 addresses above support the findings. Scratch evidence preserves those
 limitations. No maintained code changed; this documentation needs no build.
 Box ID/state/expiry/stop receipt are all null. Evidence `result.json` is last.
+
+## Follow-up: one live retreat, early save, disk closure
+
+Run `scratch/runs/diablo-isolated-melee-hit-or-block-20261206T053828/`
+acquired weighted slot1 after recovery made 1,553,227,776 bytes available,
+above the 1.53 GB admission reserve. Two awaited harmless fixture scopes
+qualified the exact read-only queries, balanced consumed/dispatched mouse
+edges, PNG/snapshot/quit, strict restore and all three proposed save paths
+through DONE. Fresh Node24 executable SHA/zstd checks, 394 source pins and
+the complete 153-input compiler/build provenance preceded transport.
+
+The original was restored exactly once with the mandated argv unchanged.
+Strict comparison passed for all512MiB and all4411 saved globals in each
+of3 actual instances. Fresh selected target42 was at(73,65), HP640; it was
+not monster45. Door89 was at(73,62), state1. An early neutral save reached
+DONE atS5442: idle0, health3840 (60 HP), player(73,63), door state1.
+`healthy-retreat.wasnap` SHA-256 is
+`fb2030b52c646a301eb200890e9fcf26cb6ccb3759d40e027707037c5867d8be`.
+This checkpoint precedes the retreat; its filename does not prove a saved
+doorway position. `recovery.json` records its exact module reference and
+resume recipe. Original S5441 remains unchanged.
+
+One balanced ordinary click at(352,160), followed by neutral observation,
+walked through the doorway. AtS5459 the player was idle0 at(73,62), still
+health3840, with door state2. During movement the selected creature45 had
+HP512 and future(74,63). No attack was issued; neither isolation, target
+damage, a full swing nor an incoming block was established.
+
+At05:42:39.724Z the native supervisor sampled 1,480,802,304 bytes free and
+terminated the original under the1.5GB disk guard. The tracked process tree
+closed with both output pipes at EOF and no leaks. A later retreat request
+was rejected locally by the closed-scope guard before publication; no
+endpoint was contacted, no request resent and no second original restored.
+S5459 is observed but unsaved; S5442 is the retained healthy checkpoint.
+Actual original work was18 advances,1 choice and1 saveDONE.
+
+The exact `get_count(0..2)` read query executed harmlessly on the fixture,
+but it cannot supply the proposed call attribution: both sourceS5441 and
+savedS5442 have address0/count0 in all three diagnostic slots, and the
+verbatim recipe has no `--count`. No counter was armed. Existing counters
+observe dispatched block entries, so the three interior call-site addresses
+also need an established supported observation contract before they can be
+used as call evidence. Zero unarmed counts are not absence evidence. This
+is a diagnostic prerequisite, not a proven emulator defect. No maintained
+code, repeated disassembly, guest writes, WARP, media/module copies, boxes
+or workers were used. Slot and board watcher were released after closure.
