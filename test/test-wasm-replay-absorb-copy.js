@@ -173,6 +173,159 @@ try {
   assert.throws(() => record(lostBaseline, 'bounded'), /returned|memory hash|all memory/,
     'lost allocator obligation must fail strict replay');
   console.log('PASS negative control: lost allocator obligation fails strict replay');
+
+  // Full-scan discovery must inspect the same chunks, including a partial
+  // final group and worker slices that begin away from a group boundary.
+  const visitDirtyChunks = require('../tools/wasm-replay/dirty-chunks');
+  const chunk = 65536, left = Buffer.alloc(65 * chunk), right = Buffer.alloc(left.length);
+  let comparisons = 0;
+  const counted = { compare(...args) { comparisons++; return left.compare(...args); } };
+  const discover = (lo, hi) => {
+    const found = []; comparisons = 0;
+    visitDirtyChunks(counted, right, chunk, lo, hi, c => found.push(c));
+    return found;
+  };
+  assert.deepEqual(discover(0, 65), []);
+  assert.equal(comparisons, 5, '65 clean chunks require five native comparisons');
+  for (const c of [0, 15, 16, 31, 32, 63, 64]) {
+    left.writeInt32LE(-109, c * chunk + chunk - 4);
+    assert.deepEqual(discover(0, 65), [c], 'changed final word of each boundary chunk');
+    left.fill(0);
+  }
+  let seed = 0x12345678;
+  const random = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed >>> 0; };
+  for (let n = 0; n < 128; n++) {
+    left.fill(0);
+    for (let j = 0; j < 20; j++) left[random() % left.length] = 1 + random() % 255;
+    const lo = random() % 65, hi = lo + random() % (66 - lo);
+    const expected = [];
+    for (let c = lo; c < hi; c++) if (left.compare(right, c * chunk, (c + 1) * chunk, c * chunk, (c + 1) * chunk)) expected.push(c);
+    assert.deepEqual(discover(lo, hi), expected, 'no dropped or expanded coverage');
+  }
+  console.log('PASS grouped discovery: clean-call count, changed words, random slices and exact coverage');
+
+  // Small actual-recorder proof with two instances and independent four-word
+  // input writes. Baseline replaces ONLY the full serial chunk-discovery call.
+  // Missing export coverage must still fail: grouping cannot repair absorption.
+  const serialCall = '      visitDirtyChunks(mem, shadow, CHUNK, 0, nChunks, c => out.push(c));';
+  assert.equal(source.split(serialCall).length, 2);
+  const serialBefore = source.replace(serialCall, `      for (let c = 0; c < nChunks; c++) {
+        const off = c * CHUNK;
+        if (mem.compare(shadow, off, off + CHUNK, off, off + CHUNK) !== 0) out.push(c);
+      }`);
+  const smallWasm = gexport(Buffer.from(compile(`
+    (import "host" "memory" (memory 33 33 shared))
+    (import "host" "work" (func $work (param i32) (result i32)))
+    (global $state (mut i32) (i32.const 5))
+    (global $wide (mut i64) (i64.const 19))
+    (func (export "consume") (param $p i32) (result i32) (i32.load (local.get $p)))
+    (func (export "run") (param $v i32) (result i32) (effects)
+      (i32.store (i32.const 0x10004) (local.get $v))
+      (global.set $state (i32.add (global.get $state) (local.get $v)))
+      (global.set $wide (i64.add (global.get $wide) (i64.const 1)))
+      (call $work (local.get $v)))
+  `, new Map(), { mode: 'production' }).wasmBinary)).bytes;
+  const smallSigs = WasmSigs.parse(smallWasm);
+  const allGlobals = instances => instances.map(native => smallSigs.globals.filter(g => g.mutable)
+    .map(g => L.valueWords(g.type, native['__wrg' + g.index].value)));
+  const snapshots = [];
+  function smallRecord(impl, policy, threads = 0) {
+    const file = path.join(dir, String(serial++) + '.warp');
+    const memory = new WebAssembly.Memory({ initial: 33, maximum: 33, shared: true });
+    const bytes = Buffer.from(memory.buffer);
+    bytes[bytes.length - 1] = 87;
+    const input = new Int32Array(memory.buffer, 16 * chunk, 4);
+    const options = policy === 'full' ? { sync: 'all' } : {
+      syncImports: 'all', syncExports: 'ranges',
+      exportScanRanges: [[0, 2 * chunk], [3 * chunk, 4 * chunk], [32 * chunk, 33 * chunk],
+        ...(policy === 'complete' ? [[16 * chunk, 16 * chunk + 16]] : [])],
+      scanRanges: [[0, 33 * chunk]],
+    };
+    const rec = impl.create({ file, memory, wasmBytes: smallWasm, maxPages: 33,
+      from: 1, to: 2, scanThreads: threads, boundaryGlobals: file + '.globals.jsonl', ...options });
+    let b;
+    const host = () => ({ memory, work(v) {
+      // Import's wider absorb must not hide a missing export input seed.
+      bytes[3 * chunk + 3] = v;
+      assert.equal(b.exports.consume(3 * chunk), v << 24);
+      if (v === 3) throw Error('authored host throw');
+      return v + 100;
+    } });
+    const module = new WebAssembly.Module(smallWasm);
+    const a = rec.instantiate(module, { host: host() });
+    b = rec.instantiate(module, { host: host() });
+    const endpoints = [];
+    const state = () => ({ memory: digest(bytes), globals: allGlobals([a.exports, b.exports]) });
+    rec.mark(1, 1, () => endpoints.push(state()));
+    input.set([82, -3, -109, -44]);
+    assert.equal(a.exports.run(1), 101);
+    input.set([5, -13, -186, -54]);
+    assert.throws(() => a.exports.run(3), /authored host throw/);
+    rec.mark(1, 2, () => {
+      endpoints.push(state());
+      bytes[bytes.length - 2] = 99; // END-only output, outside any later export
+    });
+    rec.finish();
+    const logBytes = fs.readFileSync(file), report = rec.report();
+    const optionsReplay = { WasmSigs, WarpLog: L, wasm: smallWasm,
+      log: new Uint32Array(logBytes.buffer, logBytes.byteOffset, logBytes.length / 4),
+      hash: 'full', now: () => 0, set: [], loose: [], flush: false };
+    if (policy === 'missing') {
+      assert.throws(() => replay.run(optionsReplay), /memory hash .* != recorded/,
+        'omitted four host words remain an unchanged FULL validation failure');
+    } else {
+      const actual = [];
+      const result = replay.run({ ...optionsReplay, onMark(kind, batch, counts, state) {
+        actual.push({ memory: digest(state.memory), globals: allGlobals(state.instances) });
+      } });
+      assert.deepEqual(actual, endpoints, 'all bytes/all globals/two instances/BOTH original endpoints');
+      assert.equal(result.ok && result.hash.ok, true);
+      assert.deepEqual(result.settings, []);
+      assert.deepEqual(result.looseMismatches, {});
+      assert.equal(result.flushed, false);
+      if (policy === 'full' && threads === 0) snapshots.push({ file, logBytes, optionsReplay, endpoints, report });
+    }
+    delete report.scanMs; delete report.snapMs;
+    return { logBytes, report, endpoints };
+  }
+  for (const policy of ['full', 'complete', 'missing']) {
+    const before = smallRecord(load(serialBefore, filename), policy);
+    const after = smallRecord(load(source, filename), policy);
+    assert.deepEqual(after, before, policy + ': byte-identical trace, statistics, both original endpoints');
+    if (policy === 'full') assert.deepEqual(smallRecord(load(source, filename), policy, 2), before,
+      'actual worker discovery matches original serial scan');
+  }
+  // Change ONLY one recorded host word; do not alter any endpoint or hash.
+  const snap = snapshots.at(-1), corrupt = Buffer.from(snap.logBytes);
+  const needle = Buffer.alloc(16);
+  [5, -13, -186, -54].forEach((v, i) => needle.writeInt32LE(v, 4 * i));
+  // Equal high bytes at the end of the last negative i32 need no MEM payload.
+  const payload = needle.subarray(0, 13);
+  const at = corrupt.indexOf(payload);
+  assert.ok(at >= 0 && corrupt.indexOf(payload, at + 1) === -1, 'unique four-word host output');
+  corrupt[at] ^= 1;
+  assert.throws(() => replay.run({ ...snap.optionsReplay,
+    log: new Uint32Array(corrupt.buffer, corrupt.byteOffset, corrupt.length / 4),
+    onMark(kind, batch, counts, state) {
+      const want = snap.endpoints[batch === 1 ? 0 : 1];
+      assert.equal(digest(state.memory), want.memory, 'changed host word rejected at exact endpoint');
+    } }), /changed host word|memory hash|returned/);
+  if (process.argv[2]) {
+    const output = path.resolve(process.argv[2]);
+    fs.mkdirSync(output, { recursive: true });
+    fs.writeFileSync(path.join(output, 'snapshot.wasm'), smallWasm);
+    fs.writeFileSync(path.join(output, 'gameplay.warp'), snap.logBytes);
+    fs.writeFileSync(path.join(output, 'changed-word.warp'), corrupt);
+    fs.copyFileSync(snap.file + '.globals.jsonl', path.join(output, 'gameplay.warp.globals.jsonl'));
+    fs.writeFileSync(path.join(output, 'proof.json'), JSON.stringify({
+      baselineTraceSHA256: digest(snapshots[0].logBytes), currentTraceSHA256: digest(snap.logBytes),
+      fullMemoryBytes: 33 * chunk, bothEndpoints: snap.endpoints, report: snap.report,
+      cleanDiscovery: { chunks: 65, beforeNativeCalls: 65, afterNativeCalls: 5 },
+      missingInputNegative: 'PASS_EXPECTED_FULL_HASH_FAILURE',
+      changedWordNegative: 'PASS_EXPECTED_EXACT_ENDPOINT_FAILURE', cpu: null, fps: null,
+    }, null, 2) + '\n');
+  }
+  console.log('PASS actual grouped recorder: exact WARP/BOTH memory+global endpoints, worker parity, omitted-input and changed-word negatives');
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

@@ -60,6 +60,7 @@ const fs = require('fs');
 const WasmSigs = require('./wasm-sigs.js');
 const L = require('./log-format.js');
 const firstDifference = require('./first-difference.js');
+const visitDirtyChunks = require('./dirty-chunks.js');
 const { isEmptyService } = require('../../lib/midi-service-write-set.js');
 
 const CHUNK = 65536;
@@ -325,10 +326,7 @@ function create(opts) {
       return out;
     }
     if (!workers) {
-      for (let c = 0; c < nChunks; c++) {
-        const off = c * CHUNK;
-        if (mem.compare(shadow, off, off + CHUNK, off, off + CHUNK) !== 0) out.push(c);
-      }
+      visitDirtyChunks(mem, shadow, CHUNK, 0, nChunks, c => out.push(c));
       return out;
     }
     Atomics.store(ctl, 1, 0);

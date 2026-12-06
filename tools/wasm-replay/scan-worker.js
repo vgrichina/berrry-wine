@@ -11,15 +11,13 @@ const { memBuf, shadowBuf, ctlBuf, lo, hi, chunk } = workerData;
 const mem = Buffer.from(memBuf), shadow = Buffer.from(shadowBuf);
 const ctl = new Int32Array(ctlBuf, 0, 4);
 const flags = new Int32Array(ctlBuf, 16);
+const visitDirtyChunks = require('./dirty-chunks.js');
 let gen = 0;
 for (;;) {
   Atomics.wait(ctl, 0, gen);
   gen = Atomics.load(ctl, 0);
   if (gen < 0) break;
-  for (let c = lo; c < hi; c++) {
-    const off = c * chunk;
-    if (mem.compare(shadow, off, off + chunk, off, off + chunk) !== 0) flags[c] = 1;
-  }
+  visitDirtyChunks(mem, shadow, chunk, lo, hi, c => { flags[c] = 1; });
   Atomics.add(ctl, 1, 1);
   Atomics.notify(ctl, 1);
 }
