@@ -131,13 +131,20 @@ function packClosedEvidence({ files, output, maxBytes, guardBytes = 1560000000, 
 
 // Postprocessors are separate closed scopes. Retain the actual close result
 // even on spawn error, signal, deadline or output overflow; never infer OOM.
-async function runBounded(command, args, { output, prefix, timeoutMs = 30000, maxBytes = 32 * 1024 * 1024 } = {}) {
+async function runBounded(command, args, { output, prefix, timeoutMs = 30000, maxBytes = 32 * 1024 * 1024, fileSizeLimitBytes = null } = {}) {
   check(Number.isInteger(timeoutMs) && timeoutMs > 0 && timeoutMs <= 120000, 'invalid postprocessor deadline');
   check(Number.isInteger(maxBytes) && maxBytes > 0 && maxBytes <= 64 * 1024 * 1024, 'invalid postprocessor output bound');
   check(/^[a-z-]+$/.test(prefix), 'invalid postprocessor receipt prefix');
+  check(fileSizeLimitBytes === null || (Number.isSafeInteger(fileSizeLimitBytes) && fileSizeLimitBytes > 0), 'invalid postprocessor file-size limit');
   const startedAt = new Date().toISOString(), chunks = { stdout: [], stderr: [] };
   let bytes = 0, timedOut = false, outputLimit = false, error = null, kill = null;
-  const child = cp.spawn(command, args, { cwd: output, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  // Pipe limits do not constrain direct artifact writes (notably perf inject's
+  // -o file). Opt in to an inherited kernel limit before exec, without a
+  // polling overshoot. This is per regular file, not a cumulative disk budget;
+  // callers must still reserve/check space for all artifacts and receipts.
+  const launchCommand = fileSizeLimitBytes === null ? command : 'prlimit';
+  const launchArgs = fileSizeLimitBytes === null ? args : ['--fsize=' + fileSizeLimitBytes + ':' + fileSizeLimitBytes, '--', command, ...args];
+  const child = cp.spawn(launchCommand, launchArgs, { cwd: output, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
   const stop = () => {
     if (!child.pid || kill) return;
     try { process.kill(-child.pid, 'SIGKILL'); kill = { status: 0 }; }
@@ -153,6 +160,7 @@ async function runBounded(command, args, { output, prefix, timeoutMs = 30000, ma
   const termination = await new Promise(resolve => child.once('close', (status, signal) => resolve({ status, signal })));
   clearTimeout(timer);
   const receipt = { command, args, pid: child.pid || null, startedAt, closedAt: new Date().toISOString(), timeoutMs, maxBytes, ...termination, error, timedOut, outputLimit, kill, observedBytes: bytes };
+  if (fileSizeLimitBytes !== null) Object.assign(receipt, { fileSizeLimitBytes, launchCommand, launchArgs });
   for (const stream of ['stdout', 'stderr']) {
     const b = Buffer.concat(chunks[stream]); fs.writeFileSync(path.join(output, prefix + '.' + stream), b);
     receipt[stream] = { file: prefix + '.' + stream, bytes: b.length, sha256: sha(b) };
@@ -162,7 +170,7 @@ async function runBounded(command, args, { output, prefix, timeoutMs = 30000, ma
   return receipt;
 }
 
-async function postProcess({ output, enginePid, map, timeoutMs = 30000, nativeMap = null }) {
+async function postProcess({ output, enginePid, map, timeoutMs = 30000, nativeMap = null, maxInjectedBytes = null }) {
   // perf runs inside output. Resolve once so its input/output arguments do
   // not acquire a second copy of a caller-supplied relative directory.
   output = path.resolve(output);
@@ -173,7 +181,7 @@ async function postProcess({ output, enginePid, map, timeoutMs = 30000, nativeMa
   const injected = path.join(output, 'perf.jitted.data');
   // collect() has already made perf.data readable. Inject as the owning user
   // so its entire process group can be killed without a root helper.
-  const inject = await runBounded('perf', ['inject', '--jit', '-i', path.join(output, 'perf.data'), '-o', injected], { output, prefix: 'inject', timeoutMs });
+  const inject = await runBounded('perf', ['inject', '--jit', '-i', path.join(output, 'perf.data'), '-o', injected], { output, prefix: 'inject', timeoutMs, fileSizeLimitBytes: maxInjectedBytes });
   check(inject.ok, 'perf inject failed; see inject.json');
   // Attribution consumes only sampled leaves. Preserve full recorded callchains
   // in perf.data, without expanding every caller into bounded text output.
