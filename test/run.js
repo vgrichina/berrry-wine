@@ -8826,6 +8826,140 @@ async function main() {
   const executionStartedAt = performance.now();
   // --snapshot-*: the run-loop part, restore over the booted process (memory,
   // every instance's globals, every registered host part) and the loop-top
+  // Main may run again between cooperative/Worker slices. Observe each
+  // returned main boundary once; callbacks that finish inside run are outside
+  // this endpoint diagnostic. The hit limit belongs to this one CLI observer.
+  let traceAtLastBoundary = null;
+  const reportTraceAt = (batch) => {
+    const eipNow = instance.exports.get_eip();
+    // A one-block return can already expose the next entry. A subsequent
+    // breakpoint halt at that same entry has executed none of its guest code.
+    const duplicateHalt = traceAtLastBoundary === eipNow &&
+      instance.exports.get_last_run_halt?.() === 5;
+    traceAtLastBoundary = eipNow;
+    if (duplicateHalt) return;
+      // --trace-at: one-line register dump per hit, no stop (matches any addr in traceAtAddrs)
+      if (traceAtAddrs.length && traceAtAddrs.includes(eipNow >>> 0)) {
+        const shouldLog =
+          batch >= TRACE_AT_START_BATCH &&
+          (!TRACE_AT_LIMIT || traceAtHits < TRACE_AT_LIMIT);
+        if (shouldLog) {
+          traceAtHits++;
+          const e = instance.exports;
+          const esp = e.get_esp() >>> 0;
+          const dv = new DataView(memory.buffer);
+          let stk = '';
+          for (let i = 0; i < 6; i++) {
+            const addr = (esp + i * 4) >>> 0;
+            stk += `[esp+${i * 4}]=${hex(dv.getUint32(g2w(addr), true))} `;
+          }
+          let prevInfo = '';
+          if (e.get_dbg_prev_eip) prevInfo += ` prev_eip=${hex(e.get_dbg_prev_eip())}`;
+          if (e.get_bp_first_caller) prevInfo += ` bp_first_caller=${hex(e.get_bp_first_caller())}`;
+          let flagInfo = '';
+          if (e.get_flag_res && e.get_flag_op && e.get_flag_a && e.get_flag_b && e.get_flag_sign_shift) {
+            flagInfo = ` flags{op=${e.get_flag_op()} a=${hex(e.get_flag_a())} b=${hex(e.get_flag_b())} res=${hex(e.get_flag_res())} sh=${e.get_flag_sign_shift()}}`;
+          }
+          let memInfo = '';
+          if (traceAtMem.length) {
+            const regValue = (name) => {
+              switch (String(name || '').toLowerCase()) {
+                case 'eax': return e.get_eax() >>> 0;
+                case 'ecx': return e.get_ecx() >>> 0;
+                case 'edx': return e.get_edx() >>> 0;
+                case 'ebx': return e.get_ebx() >>> 0;
+                case 'esp': return e.get_esp() >>> 0;
+                case 'ebp': return e.get_ebp() >>> 0;
+                case 'esi': return e.get_esi() >>> 0;
+                case 'edi': return e.get_edi() >>> 0;
+                case 'eip': return e.get_eip() >>> 0;
+                default: return null;
+              }
+            };
+            const parseAddrExpr = (expr) => {
+              let s = String(expr || '').replace(/^\[/, '').replace(/\]$/, '').trim();
+              let deref = false;
+              if (s.startsWith('*')) { deref = true; s = s.slice(1).trim(); }
+              const inner = parseAddrExprBase(s);
+              if (inner === null || !deref) return inner;
+              try { return dv.getUint32(g2w(inner), true) >>> 0; } catch (_) { return null; }
+            };
+            const parseAddrExprBase = (s) => {
+              // Win16 far form, e.g. es:esi-2 (a VB p-code pointer): the
+              // selector's base from the loader's table plus the offset.
+              const far = s.match(/^(cs|ds|es|ss):(.+)$/i);
+              if (far && e.win16_seg_base) {
+                const sel = e[`get_sreg_${far[1].toLowerCase()}`]?.();
+                const off = parseAddrExprBase(far[2].trim());
+                if (sel === undefined || off === null) return null;
+                return (e.win16_seg_base(sel >>> 3) + (off & 0xffff)) >>> 0;
+              }
+              const m = s.match(/^(e(?:ax|bx|cx|dx|sp|bp|si|di|ip))\s*([+-])?\s*(0x[0-9a-fA-F]+|\d+)?$/i);
+              if (m) {
+                const base = regValue(m[1]);
+                if (base === null) return null;
+                const off = m[3] ? parseInt(m[3]) : 0;
+                return ((m[2] === '-') ? (base - off) : (base + off)) >>> 0;
+              }
+              const addr = parseInt(s, 16);
+              return Number.isFinite(addr) ? (addr >>> 0) : null;
+            };
+            const parts = [];
+            for (const d of traceAtMem) {
+              const addr = parseAddrExpr(d.expr);
+              if (addr === null) {
+                parts.push(`${d.expr}=<?>`);
+                continue;
+              }
+              try {
+                const wa = g2w(addr);
+                let val;
+                if (d.str) {
+                  const u8 = new Uint8Array(memory.buffer);
+                  let out = '';
+                  for (let i = 0; i < 128; i++) {
+                    const c = u8[wa + i];
+                    if (!c) break;
+                    out += (c >= 0x20 && c < 0x7f) ? String.fromCharCode(c) : '.';
+                  }
+                  parts.push(`${d.expr}@${hex(addr)}="${out}"`);
+                  continue;
+                }
+                if (d.len === 1) val = dv.getUint8(wa);
+                else if (d.len === 2) val = dv.getUint16(wa, true);
+                else if (d.len === 4) val = dv.getUint32(wa, true) >>> 0;
+                else {
+                  const bytes = new Uint8Array(memory.buffer, wa, Math.max(0, d.len));
+                  val = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+                  parts.push(`${d.expr}@${hex(addr)}=${val}`);
+                  continue;
+                }
+                parts.push(`${d.expr}@${hex(addr)}=${hex(val)}`);
+              } catch (ex) {
+                parts.push(`${d.expr}@${hex(addr)}=<${ex.message}>`);
+              }
+            }
+            memInfo = ` mem{${parts.join(' ')}}`;
+          }
+          console.log(`[TRACE-AT #${traceAtHits}] batch=${batch} ${regs()}${prevInfo}${flagInfo}${memInfo} ${stk}`);
+          dumpCallstack('T0', e);
+          for (const d of traceAtDumps) {
+            if (TRACE_AT_WATCH && d.prev) {
+              d.prev = hexdumpDiff(d.addr, d.len, d.prev);
+            } else {
+              hexdump(d.addr, d.len);
+              if (TRACE_AT_WATCH) d.prev = readBytes(d.addr, d.len);
+            }
+          }
+          const cs = showCStrings();
+          if (cs) console.log(cs);
+        }
+        if (instance.exports.set_bp && (!TRACE_AT_LIMIT || traceAtHits < TRACE_AT_LIMIT)) {
+          instance.exports.set_bp(traceAtAddr);
+        }
+      }
+  };
+
   // save/verify hook -- null without a snapshot flag. It lives in
   // lib/snapshot/run-wiring.js, not here: a closure in main() naming a loop
   // local moves it from a register into main()'s context, and the loop then
@@ -11848,6 +11982,7 @@ async function main() {
         const slice = syncMain ? mainOwner.run(BATCH_SIZE) : mainSchedulerObserver
           ? await mainSchedulerObserver.run('ordinary', () => mainOwner.run(BATCH_SIZE))
           : await mainOwner.run(BATCH_SIZE);
+        if (traceAtAddrs.length) reportTraceAt(batch);
         if (mainOwner.kind === 'local' && ctx.exports.get_yield_reason() === 23)
           await ctx.comInterfaces.service();
         if (mainOwner.kind === 'worker') await threadManager.noteMainSleepOwned(mainOwner, slice);
@@ -11966,126 +12101,7 @@ async function main() {
           if (instance.exports.set_bp && !BREAK_ONCE) instance.exports.set_bp(breakAddrs[0]);
         }
       }
-      // --trace-at: one-line register dump per hit, no stop (matches any addr in traceAtAddrs)
-      if (traceAtAddrs.length && traceAtAddrs.includes(eipNow >>> 0)) {
-        const shouldLog =
-          batch >= TRACE_AT_START_BATCH &&
-          (!TRACE_AT_LIMIT || traceAtHits < TRACE_AT_LIMIT);
-        if (shouldLog) {
-          traceAtHits++;
-          const e = instance.exports;
-          const esp = e.get_esp() >>> 0;
-          const dv = new DataView(memory.buffer);
-          let stk = '';
-          for (let i = 0; i < 6; i++) {
-            const addr = (esp + i * 4) >>> 0;
-            stk += `[esp+${i * 4}]=${hex(dv.getUint32(g2w(addr), true))} `;
-          }
-          let prevInfo = '';
-          if (e.get_dbg_prev_eip) prevInfo += ` prev_eip=${hex(e.get_dbg_prev_eip())}`;
-          if (e.get_bp_first_caller) prevInfo += ` bp_first_caller=${hex(e.get_bp_first_caller())}`;
-          let flagInfo = '';
-          if (e.get_flag_res && e.get_flag_op && e.get_flag_a && e.get_flag_b && e.get_flag_sign_shift) {
-            flagInfo = ` flags{op=${e.get_flag_op()} a=${hex(e.get_flag_a())} b=${hex(e.get_flag_b())} res=${hex(e.get_flag_res())} sh=${e.get_flag_sign_shift()}}`;
-          }
-          let memInfo = '';
-          if (traceAtMem.length) {
-            const regValue = (name) => {
-              switch (String(name || '').toLowerCase()) {
-                case 'eax': return e.get_eax() >>> 0;
-                case 'ecx': return e.get_ecx() >>> 0;
-                case 'edx': return e.get_edx() >>> 0;
-                case 'ebx': return e.get_ebx() >>> 0;
-                case 'esp': return e.get_esp() >>> 0;
-                case 'ebp': return e.get_ebp() >>> 0;
-                case 'esi': return e.get_esi() >>> 0;
-                case 'edi': return e.get_edi() >>> 0;
-                case 'eip': return e.get_eip() >>> 0;
-                default: return null;
-              }
-            };
-            const parseAddrExpr = (expr) => {
-              let s = String(expr || '').replace(/^\[/, '').replace(/\]$/, '').trim();
-              let deref = false;
-              if (s.startsWith('*')) { deref = true; s = s.slice(1).trim(); }
-              const inner = parseAddrExprBase(s);
-              if (inner === null || !deref) return inner;
-              try { return dv.getUint32(g2w(inner), true) >>> 0; } catch (_) { return null; }
-            };
-            const parseAddrExprBase = (s) => {
-              // Win16 far form, e.g. es:esi-2 (a VB p-code pointer): the
-              // selector's base from the loader's table plus the offset.
-              const far = s.match(/^(cs|ds|es|ss):(.+)$/i);
-              if (far && e.win16_seg_base) {
-                const sel = e[`get_sreg_${far[1].toLowerCase()}`]?.();
-                const off = parseAddrExprBase(far[2].trim());
-                if (sel === undefined || off === null) return null;
-                return (e.win16_seg_base(sel >>> 3) + (off & 0xffff)) >>> 0;
-              }
-              const m = s.match(/^(e(?:ax|bx|cx|dx|sp|bp|si|di|ip))\s*([+-])?\s*(0x[0-9a-fA-F]+|\d+)?$/i);
-              if (m) {
-                const base = regValue(m[1]);
-                if (base === null) return null;
-                const off = m[3] ? parseInt(m[3]) : 0;
-                return ((m[2] === '-') ? (base - off) : (base + off)) >>> 0;
-              }
-              const addr = parseInt(s, 16);
-              return Number.isFinite(addr) ? (addr >>> 0) : null;
-            };
-            const parts = [];
-            for (const d of traceAtMem) {
-              const addr = parseAddrExpr(d.expr);
-              if (addr === null) {
-                parts.push(`${d.expr}=<?>`);
-                continue;
-              }
-              try {
-                const wa = g2w(addr);
-                let val;
-                if (d.str) {
-                  const u8 = new Uint8Array(memory.buffer);
-                  let out = '';
-                  for (let i = 0; i < 128; i++) {
-                    const c = u8[wa + i];
-                    if (!c) break;
-                    out += (c >= 0x20 && c < 0x7f) ? String.fromCharCode(c) : '.';
-                  }
-                  parts.push(`${d.expr}@${hex(addr)}="${out}"`);
-                  continue;
-                }
-                if (d.len === 1) val = dv.getUint8(wa);
-                else if (d.len === 2) val = dv.getUint16(wa, true);
-                else if (d.len === 4) val = dv.getUint32(wa, true) >>> 0;
-                else {
-                  const bytes = new Uint8Array(memory.buffer, wa, Math.max(0, d.len));
-                  val = Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
-                  parts.push(`${d.expr}@${hex(addr)}=${val}`);
-                  continue;
-                }
-                parts.push(`${d.expr}@${hex(addr)}=${hex(val)}`);
-              } catch (ex) {
-                parts.push(`${d.expr}@${hex(addr)}=<${ex.message}>`);
-              }
-            }
-            memInfo = ` mem{${parts.join(' ')}}`;
-          }
-          console.log(`[TRACE-AT #${traceAtHits}] batch=${batch} ${regs()}${prevInfo}${flagInfo}${memInfo} ${stk}`);
-          dumpCallstack('T0', e);
-          for (const d of traceAtDumps) {
-            if (TRACE_AT_WATCH && d.prev) {
-              d.prev = hexdumpDiff(d.addr, d.len, d.prev);
-            } else {
-              hexdump(d.addr, d.len);
-              if (TRACE_AT_WATCH) d.prev = readBytes(d.addr, d.len);
-            }
-          }
-          const cs = showCStrings();
-          if (cs) console.log(cs);
-        }
-        if (instance.exports.set_bp && (!TRACE_AT_LIMIT || traceAtHits < TRACE_AT_LIMIT)) {
-          instance.exports.set_bp(traceAtAddr);
-        }
-      }
+
     }
 
     // Handle COM DLL loading yield (yield_reason=3). The pump itself is shared
@@ -12261,6 +12277,7 @@ async function main() {
             const slice = syncMain ? mainOwner.run(BATCH_SIZE) : mainSchedulerObserver
               ? await mainSchedulerObserver.run('worker-interleaved', () => mainOwner.run(BATCH_SIZE))
               : await mainOwner.run(BATCH_SIZE);
+            if (traceAtAddrs.length) reportTraceAt(batch);
             if (mainOwner.kind === 'local' && ctx.exports.get_yield_reason() === 23)
               await ctx.comInterfaces.service();
             if (mainOwner.kind === 'worker') await threadManager.noteMainSleepOwned(mainOwner, slice);
@@ -12324,6 +12341,7 @@ async function main() {
             const slice = syncMain ? mainOwner.run(BATCH_SIZE) : mainSchedulerObserver
               ? await mainSchedulerObserver.run('cooperative-interleaved', () => mainOwner.run(BATCH_SIZE))
               : await mainOwner.run(BATCH_SIZE);
+            if (traceAtAddrs.length) reportTraceAt(batch);
             if (mainOwner.kind === 'local' && ctx.exports.get_yield_reason() === 23)
               await ctx.comInterfaces.service();
             if (mainOwner.kind === 'worker') await threadManager.noteMainSleepOwned(mainOwner, slice);
