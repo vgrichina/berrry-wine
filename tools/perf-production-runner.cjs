@@ -24,7 +24,7 @@ function configure(args){
     typeof c.reviewedBy==='string'&&c.reviewedBy.trim(),'app/commit/reviewer identity');
   // Keep the first maintained implementation deliberately narrow. Other
   // modes need their own faithful boundary/child-process integration.
-  check(!args.some(a=>/^--(?:replay-|snapshot-|threads(?:=|$)|control|frozen|real-|gdi-display-audit|video|gpu-stream-dump|cpu-|profile|spawn-processes|vlan|tee=)/.test(a)),
+  check(!args.some(a=>/^--(?:replay-|snapshot-(?!load=)|threads(?:=|$)|control|frozen|real-|gdi-display-audit|video|gpu-stream-dump|cpu-|profile|spawn-processes|vlan|tee=)/.test(a)),
     'cooperative hermetic run without other capture/control modes required');
   check(args.includes('--no-build')&&args.some(a=>a.startsWith('--wasm='))&&
     args.includes('--clock=batch')&&args.includes('--live-present'),'pinned module, batch clock and live renderer required');
@@ -32,24 +32,30 @@ function configure(args){
     args.some(a=>/^--max-seconds=\d+$/.test(a)&&+a.split('=')[1]>0&&+a.split('=')[1]<=900),'finite guest bounds required');
   const invocationArgs=[...args];
   const executionArgs=args.filter(a=>!/^--perf-(original|record)=/.test(a));
+  const loadArgs=executionArgs.filter(a=>a.startsWith('--snapshot-load='));
+  check(loadArgs.length<=1&&!!loadArgs.length===!!c.snapshotLoad,'one recipe-pinned snapshot load required');
+  const load=loadArgs.length?require('./perf-earned-snapshot.cjs').open({recipePin:c.snapshotLoad,
+    source:fs.readFileSync(executionArgs.find(a=>a.startsWith('--wasm=')).slice(7)),args:executionArgs,startBatch:c.startBatch}):null;
+  if(load)check(path.resolve(loadArgs[0].slice(16))===JSON.parse(fs.readFileSync(c.snapshotLoad.path)).snapshot.path,'load path differs from recipe');
   const root=path.resolve(c.directory),dir=path.join(root,recording?'record':'original');
   check(path.basename(root)===c.app,'app must match suite directory');
   if(!recording){fs.mkdirSync(root);write(path.join(root,'invocation.json'),{node:process.execPath,nodeVersion:process.version,args:[...args],configFile,configSha256:sha(fs.readFileSync(configFile)),config:c});}
   else check(equal(JSON.parse(fs.readFileSync(path.join(root,'invocation.json'))).config,c),'record configuration drift');
   fs.mkdirSync(dir);
   args.push('--snapshot-save='+c.startBatch+':'+path.join(dir,'start.wasnap')+','+c.endBatch+':'+path.join(dir,'end.wasnap'));
-  let bridge,recorder,observation,source,wasm,input;
+  let bridge,recorder,observation,source,wasm,input,actualMemory,actualInputSpec;
   function attach({sourceBytes,memory,ctx,base,renderer,registry,exe,executableBytes,inputSpec}){
     check(memory.buffer.byteLength===536870912,'strict full512 memory required');
-    source=Buffer.from(sourceBytes);wasm=require('../lib/snapshot/wasm-state.js').prepareModuleBytes(source);
+    source=Buffer.from(sourceBytes);wasm=require('../lib/snapshot/wasm-state.js').prepareModuleBytes(source);actualMemory=memory;actualInputSpec=inputSpec;
     input=path.join(root,'input.json');
     const fileArg=executionArgs.find(a=>a.startsWith('--input-file='));
     check(executableBytes && Buffer.from(executableBytes).equals(fs.readFileSync(exe)), 'loaded executable differs from source');
+    load?.admitExecutable(exe,executableBytes);
     if(fileArg)check(fs.readFileSync(fileArg.slice(13),'utf8')===inputSpec,'loaded input differs from source');
     const inputIdentity={executionArgs,effectiveInput:inputSpec||null,executable:{path:path.resolve(exe),sha256:sha(executableBytes)},
       input:fileArg?{path:path.resolve(fileArg.slice(13)),sha256:sha(fs.readFileSync(fileArg.slice(13)))}:
         {value:executionArgs.find(a=>a.startsWith('--input='))?.slice(8)||null},
-      regionMap:process.env.WINE_REGION_MAP||null};
+      regionMap:process.env.WINE_REGION_MAP||null,...(load?{earnedSnapshotLoad:c.snapshotLoad}:{})};
     if(recording)check(equal(JSON.parse(fs.readFileSync(input)),inputIdentity),'record runtime/input drift');
     else {write(input,inputIdentity);fs.writeFileSync(path.join(root,'base.wasm'),source,{flag:'wx'});fs.writeFileSync(path.join(root,'module.wasm'),wasm,{flag:'wx'});}
     if(recording)check(source.equals(fs.readFileSync(path.join(root,'base.wasm'))),'record module drift');
@@ -60,6 +66,12 @@ function configure(args){
     walk(path.join(repo,'lib'));
     walk(path.join(repo,'tools','wasm-replay'));
     for(const f of Object.keys(require.cache))if(f.startsWith(repo+path.sep))sources.add(f);
+    if(load){
+      sources.add(c.snapshotLoad.path);const r=JSON.parse(fs.readFileSync(c.snapshotLoad.path));sources.add(r.runtime.path);
+      const runtime=JSON.parse(fs.readFileSync(r.runtime.path));
+      for(const p of runtime.files)sources.add(p.path);
+      if(runtime.regionMap)sources.add(runtime.regionMap.path);
+    }
     if(fileArg)sources.add(path.resolve(fileArg.slice(13)));
     if(!recording){
       const tracked=new Set(cp.execFileSync('git',['ls-files','-z'],{cwd:repo,maxBuffer:16*1024*1024}).toString().split('\0'));
@@ -86,6 +98,7 @@ function configure(args){
     return bridge.instantiate(imports,recorder?{instantiate:(m,h)=>recorder.instantiate(m,h)}:{});
   }
   function top(batch){
+    if(load)check(load.proved,'restore must be proved before the first loop top/STEP');
     if(batch<c.startBatch||batch>c.endBatch)return;
     const endpoint=batch===c.startBatch||batch===c.endBatch;
     let packet={batch};
@@ -117,6 +130,8 @@ function configure(args){
     const childArgs=executionArgs.concat('--perf-record='+configFile);
     await runRecording(path.join(repoRoot(),'test/run.js'),childArgs,path.join(root,'record-child'),c.recordTimeoutMs??c.timeoutMs);
     const recorded=JSON.parse(fs.readFileSync(path.join(root,'record/evidence/original.json')));
+    if(load)check(equal(JSON.parse(fs.readFileSync(path.join(root,'original/load-proof.json'))),
+      JSON.parse(fs.readFileSync(path.join(root,'record/load-proof.json')))),'separate recording load proof differs');
     for(const key of ['endpoints','crossings','inputCoverage'])check(equal(observation[key],recorded[key]),'separate recording '+key+' differs');
     const request=makeRequest({root,c,observation,command:[process.execPath,process.argv[1],...invocationArgs],source,wasm});
     const qualifications=[];
@@ -131,7 +146,11 @@ function configure(args){
     const projection=require('./perf-suite.js').projectCompressedQualification({request,qualifications,originalObservation:observation});
     write(path.join(root,'projection.json'),projection);
   }
-  const api={attach,instantiate,top,complete,executionArgs,get recording(){return recording;}};return api;
+  function restored({snap,batch}){
+    check(load,'unexpected production restore');
+    write(path.join(dir,'load-proof.json'),load.prove({snap,batch,memory:actualMemory}));
+  }
+  const api={attach,instantiate,top,complete,restored,executionArgs,get inputSpec(){return actualInputSpec;},get recording(){return recording;}};return api;
 }
 const repoRoot=()=>path.resolve(__dirname,'..');
 async function runRecording(runner,args,prefix,timeoutMs){
@@ -174,6 +193,10 @@ function makeRequest({root,c,observation,command,wasm}){
     captureCommand:JSON.stringify(command),reviewedBy:c.reviewedBy,app:c.app,commit:c.commit,sourcePatchSha256:recipe.sourcePatch?.sha256??null,work,
     authoredFixture:c.authoredFixture===true,logs:Object.values(names).map(n=>pin(root,path.join(root,n))),replayTransport,
     replayWindow:Object.fromEntries(['counts','hash','firstMark','lastMark','runCalls'].map(k=>[k,parsed[k]]))};
+  if(c.snapshotLoad){
+    evidence.earnedSnapshotLoad=c.snapshotLoad;
+    evidence.logs.push(...['original','record'].map(mode=>pin(root,path.join(root,mode,'load-proof.json'))));
+  }
   for(const k of ['input','snapshot','wasm','replay'])evidence[k+'Sha256']=recipe[k].sha256;
   write(path.join(root,'capture.json'),evidence);recipe.evidence=pin(root,path.join(root,'capture.json'));write(path.join(root,'recipe.json'),recipe);
   const request={schemaVersion:1,kind:'compressed-gdi-endpoint-request',recipeDirectory:root,

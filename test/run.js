@@ -8981,7 +8981,8 @@ async function main() {
   // pays for that on every batch, snapshot or not. The loop hands its locals
   // over by value at each top, and a restore comes back as values assigned here.
   const snapLoop = await require('../lib/snapshot/run-wiring').armRunLoop({
-    snap, ctx, threadManager, inputArg: getArg('input', null), scheduledInput });
+    snap, ctx, threadManager, inputArg: perfProduction ? perfProduction.inputSpec : getArg('input', null), scheduledInput,
+    onRestored: perfProduction ? perfProduction.restored : undefined });
   if (snapLoop !== null && snapLoop.restored !== null) ({
     inputEvent, inputQueue, crossThreadMsgs, lastInputEvent, batchesRun, apiCount, netWaits, goPending,
     BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
