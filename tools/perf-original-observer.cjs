@@ -12,7 +12,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('original observer: '+m);};
 const authoredOutputs=new WeakMap();
 const pin=file=>({path:path.resolve(file),sha256:sha(fs.readFileSync(file))});
-function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false}) {
+function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null}) {
   check(serializedWriters===true,'exclusive serialized original writers required; concurrent Workers unsupported');
   check(memory instanceof WebAssembly.Memory,'actual memory required');
   check(Number.isSafeInteger(startBatch)&&startBatch>0&&Number.isSafeInteger(endBatch)&&endBatch>startBatch,'batch window');
@@ -25,6 +25,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
+  if(display)toolFiles.push(...require('./perf-original-gdi-adapter.cjs').toolFiles);
   const toolSha256=Object.fromEntries(toolFiles.map(f=>[f,sha(fs.readFileSync(f))]));
   check(new Set(sources.map(p=>p.path)).size===sources.length&&['host.js','test/run.js','lib/snapshot/session.js'].every(n=>sources.some(p=>p.path.endsWith('/'+n))),'complete independent source manifest');
   check(registry&&typeof registry.ids==='function'&&typeof registry.get==='function','live snapshot registry required');
@@ -32,6 +33,13 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   let parts,schema; // Runtime may register its final parts after instantiation.
   const rows=[],boundaries=[],snapshotPins=[];let state='boot',o=null,shadow=null,coverage=null,lastBatch=null,depth=0,hostDepth=0,marks=0;
   let imports=0,exports=0,firstMeta=null;
+  const displayPresentGlobal=display?Q.getterGlobal(wasm,'get_present_frame_ends'):null;
+  const displayObserver=display?require('./perf-original-gdi-adapter.cjs').attach({...display,registry,
+    // The audit needs a counter read, not another Wasm crossing. Read the
+    // proven getter's actual mutable global, including in recorder instances.
+    instances:()=>rows.map(r=>({get_present_frame_ends:()=>r.native.exports['__wrg'+displayPresentGlobal].value})),
+    identity:{schemaVersion:1,session:crypto.randomUUID(),
+      input:inputPin,sourceSha256:sha(source),wasmSha256:sha(wasm),sources,startBatch,endBatch}}):null;
   function fail(error){state='failed';shadow=null;throw error;}
   function guard(fn){try{return fn();}catch(e){return fail(e);}}
   function identities(){check(Object.entries(toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'observer/tool drift');check(equal(descriptors(),parts),'live host schema drift');for(const p of [inputPin,...sources])check(sha(fs.readFileSync(p.path))===p.sha256,'input/source drift');}
@@ -129,8 +137,10 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       saved.meta.instances.forEach((v,i)=>{check(v.kind===(i?'coop':'main')&&(i||v.tid===0),'instance identity');
         const id=i?'T'+v.tid:'main';check(!Object.hasOwn(expected,id),'duplicate thread identity');expected[id]={frameEnds:live.rows[i].globals.find(g=>g.index===present).words[0]>>>0};});
       check(equal(expected,boundary.presentation.rows),'all-instance original presentation count');
-      check(!boundary.presentation.gdiDisplay,'GDI unsupported: authenticated original ledger interface required');
-      boundaries.push(structuredClone(boundary));snapshotPins.push(pin(snapshot));
+      check(!Object.hasOwn(boundary.presentation,'gdiDisplay'),'GDI unsupported: caller-supplied ledger; live renderer adapter required');
+      const observedBoundary=structuredClone(boundary);
+      if(displayObserver)observedBoundary.presentation.gdiDisplay=displayObserver.endpoint(batch,snapshot);
+      boundaries.push(observedBoundary);snapshotPins.push(pin(snapshot));
     }
     if(batch===endBatch){state='ended';shadow=null;}
   });}
@@ -146,10 +156,15 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       endpoints:proof.endpoints,crossings:proof.crossings,inputCoverage:{encoding:'compressed-input-coverage-v1',sha256:coverage.digest('hex')},
       producer:{schemaVersion:1,mode:'live-original-import-export-hooks-v1',adapterSha256:toolSha256[__filename],toolSha256,
         sourceSha256:sha(source),wasmSha256:sha(wasm),input:inputPin,sources,snapshots:snapshotPins,
-        hostSchema:{schemaVersion:1,parts},boundaries,instances:rows.length,imports,exports,marks,serializedWriters:true}};
+        hostSchema:{schemaVersion:1,parts},boundaries,instances:rows.length,imports,exports,marks,serializedWriters:true,
+        ...(displayObserver?{gdi:displayObserver.finish()}: {})}};
     authoredOutputs.set(observation,sha(JSON.stringify(observation)));return observation;
   });}
-  return {wasmBytes:Buffer.from(wasm),instantiate,boundary,finish,get state(){return state;}};
+  function release(){
+    check(state==='closed','finish the observation before releasing original execution');
+    displayObserver?.release();state='released';
+  }
+  return {wasmBytes:Buffer.from(wasm),instantiate,boundary,finish,release,get state(){return state;}};
 }
 function writeEvidence(directory,observation){
   check(authoredOutputs.has(observation)&&authoredOutputs.get(observation)===sha(JSON.stringify(observation))&&observation?.producer?.mode==='live-original-import-export-hooks-v1','original adapter output required');
@@ -161,4 +176,10 @@ function writeEvidence(directory,observation){
   const directoryFd=fs.openSync(directory,'r');try{fs.fsyncSync(directoryFd);}finally{fs.closeSync(directoryFd);}
   return Object.fromEntries([...Object.keys(files),'boundaries.log'].map(n=>[n,{path:n,sha256:sha(fs.readFileSync(path.join(directory,n)))}]));
 }
-module.exports={create,writeEvidence};
+// An explicit live capability, not a signature root supplied by a caller.
+// A recovered/serialized artifact can be inspected but cannot mint a new run.
+function authenticate(observation){
+  check(authoredOutputs.has(observation)&&authoredOutputs.get(observation)===sha(JSON.stringify(observation)),
+    'unchanged live original adapter output required');return observation;
+}
+module.exports={create,writeEvidence,authenticate};

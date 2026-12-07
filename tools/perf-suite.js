@@ -194,6 +194,9 @@ function replayTransport(directory, recipe) {
 
 // Explicit opt-in; raw projectCapture/measurement admission remains unchanged.
 function projectCompressedQualification(options) {
+  // GDI admission is explicit (compressed-gdi-endpoint-request) and requires
+  // the unchanged live originalObservation capability, not copied ledgers.
+  // It remains qualification-only; transport CPU never becomes engine CPU.
   return require('./perf-compressed-projection.cjs').project(options);
 }
 

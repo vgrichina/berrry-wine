@@ -11,6 +11,7 @@ const P=require('../tools/perf-suite.js'),S=require('../tools/wasm-replay/wasm-s
 const W=require('../lib/snapshot/wasm-state.js'),F=require('../lib/snapshot/format.js'),codec=require('../lib/snapshot/codec.js');
 const Recorder=require('../tools/wasm-replay/record.js'),{compile}=require('../tools/watx.js');
 const out=process.argv.find(a=>a.startsWith('--out='))?.slice(6), native=process.argv.includes('--native');
+const gdiMode=process.argv.includes('--gdi');
 const root=out?path.resolve(out):fs.mkdtempSync(path.join(os.tmpdir(),'original-observer-'));
 if(out)fs.mkdirSync(root); // NEW only; preserve every historical failure.
 const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
@@ -295,7 +296,20 @@ async function interpreterMain(){
   write(path.join(root,'module-inputs.json'),{sourceSha256:hash(base),snapshotTwinSha256:hash(wasm),inputs:facts.inputs,compiler:facts.compiler});
   fs.writeFileSync(path.join(root,'module.wasm'),wasm);
   const {makePe}=require('../tools/snapshot-harness-fixtures.js');
-  const pe=makePe(['GetTickCount','Sleep'],Buffer.from([
+  const pe=gdiMode?makePe({'kernel32.dll':['GetTickCount','Sleep','ExitProcess'],
+    'user32.dll':['GetDC','ReleaseDC'],'gdi32.dll':['SetPixel']},Buffer.from([
+    0x6a,0,0xff,0x15,0x10,0x19,0x40,0x00, // GetDC(NULL)
+    0x89,0xc3,                             // EBX = screen HDC
+    0x6a,0,0xff,0x15,0x04,0x19,0x40,0x00, // boot Sleep before observation
+    0xff,0x15,0x00,0x19,0x40,0x00,         // GetTickCount
+    0xa3,0x04,0x30,0x40,0x00,              // store clock
+    0x68,0xff,0,0,0,0x6a,1,0x6a,1,0x53,
+    0xff,0x15,0x1c,0x19,0x40,0x00,         // SetPixel(HDC,1,1,red)
+    0xa3,0x00,0x30,0x40,0x00,
+    0x6a,0,0xff,0x15,0x04,0x19,0x40,0x00, // Sleep(0)
+    0x53,0x6a,0,0xff,0x15,0x14,0x19,0x40,0x00, // normal ReleaseDC after window
+    0x6a,0,0xff,0x15,0x08,0x19,0x40,0x00, // normal ExitProcess after window
+    0xeb,0xfe]),[]):makePe(['GetTickCount','Sleep'],Buffer.from([
     0xc7,0x05,0x00,0x30,0x40,0x00,7,0,0,0, // MOV [403000],7
     0xff,0x15,0x00,0x19,0x40,0x00,          // CALL GetTickCount
     0xa3,0x04,0x30,0x40,0x00,               // MOV [403004],EAX
@@ -303,7 +317,12 @@ async function interpreterMain(){
     0xeb,0xfe]),[]);
   fs.writeFileSync(path.join(root,'authored.exe'),pe);
   const parts=[{id:'clock',version:1},...Array.from({length:18},(_,i)=>({id:'authored-host-part-'+i,version:i+1}))];
-  const sourceFiles=['host.js','test/run.js','lib/snapshot/session.js','test/perf-original-observer.cjs'].map(p=>path.resolve(__dirname,'..',p));
+  // Load the actual host/render implementation before freezing its source
+  // closure. The interpreter module itself is pinned separately above.
+  require('../lib/host-imports.js');require('../lib/renderer.js');require('../lib/snapshot/host-parts.js');
+  const repository=path.resolve(__dirname,'..')+path.sep;
+  const sourceFiles=[...new Set([...Object.keys(require.cache).filter(p=>p.startsWith(repository)),
+    ...['host.js','test/run.js','lib/snapshot/session.js','test/perf-original-observer.cjs'].map(p=>path.resolve(__dirname,'..',p))])];
   // Independent word codec. No consumer observer/state/valueWords function.
   function words(type,value){const b=new ArrayBuffer(8),d=new DataView(b);
     if(type===0x7f)d.setInt32(0,value,true);else if(type===0x7e)d.setBigInt64(0,value,true);
@@ -313,23 +332,35 @@ async function interpreterMain(){
   async function execution(mode){
     const dir=path.join(root,mode);fs.mkdirSync(dir);const input=path.join(dir,'input.json');fs.writeFileSync(input,'[]\n');
     const memory=new Native.Memory({initial:8192,maximum:8192,shared:true});
-    const registry=createSnapshotRegistry();for(const p of parts)registry.state(p.id,{}, {version:p.version});
-    const bridge=mode==='raw'?null:O.create({sourceBytes:base,memory,input,sourceFiles,registry,startBatch:2,endBatch:3,serializedWriters:true});
+    const registry=createSnapshotRegistry();
+    const renderer=gdiMode?new (require('../lib/renderer.js').Win98Renderer)(require('../lib/raster-canvas.js').createCanvas(8,8)):null;
+    const contexts=Array.from({length:2},()=>({getMemory:()=>memory.buffer,renderer,
+      sharedGdi:gdiMode?{}:undefined,resourceJson:{menus:{},dialogs:{},strings:{},bitmaps:{}}}));
+    if(gdiMode)contexts[1].sharedGdi=contexts[0].sharedGdi;
+    const hosts=contexts.map(ctx=>require('../lib/host-imports.js').createHostImports(ctx));
+    for(const ctx of contexts)ctx.onExit=code=>{ctx.exited=code;};
+    if(gdiMode){
+      registry.state('clock',{});
+      require('../lib/snapshot/host-parts.js').registerHostParts({registry,ctx:contexts[0],...hosts[0],renderer});
+      for(let i=registry.ids().length;i<19;i++)registry.state('authored-host-part-'+i,{});
+    }else for(const p of parts)registry.state(p.id,{}, {version:p.version});
+    const actualParts=registry.ids().map(id=>({id,version:registry.get(id).version}));
+    const bridge=mode==='raw'?null:O.create({sourceBytes:base,memory,input,sourceFiles,registry,startBatch:2,endBatch:3,serializedWriters:true,
+      ...(gdiMode?{display:{renderer,ctx:contexts[0],...hosts[0]}}:{})});
     const recorder=mode==='record'?Recorder.create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,maxPages:8192,
       from:2,to:3,sync:'all',scanThreads:0,compression:'gzip',outputBudget:8*1024*1024,segmentBytes:1024*1024,guest:null}):null;
-    const rows=[],raw=[],snapshots=[],endpoints=[],contexts=[];let active=false,chain='compressed-full-crossings-sha256-v1',events=0,clockCalls=0,nestedEip=null;
+    const rows=[],raw=[],snapshots=[],endpoints=[];let active=false,chain='compressed-full-crossings-sha256-v1',events=0,clockCalls=0,nestedEip=null;
     function fullState(){return {memoryBytes:memory.buffer.byteLength,memorySha256:hash(Buffer.from(memory.buffer)),rows:raw.map((ex,instance)=>({instance,
       globals:gl.map(g=>({index:g.index,type:g.type,words:words(g.type,ex['__wrg'+g.index].value)}))}))};}
     function sample(kind,name,index,phase,value){const json=JSON.stringify([chain,kind,name,index,phase,value,fullState()],(_,v)=>typeof v==='bigint'?{i64:v.toString()}:typeof v==='number'&&!Number.isFinite(v)?String(v):Object.is(v,-0)?'-0':v);
       chain=hash(Buffer.from(json,'ascii'));events++;}
     function wrap(kind,name,index,fn){return (...args)=>{if(!active)return fn(...args);sample(kind,name,index,'call',args);const result=fn(...args);sample(kind,name,index,'return',result);return result;};}
     for(let i=0;i<2;i++){
-      const ctx={getMemory:()=>memory.buffer,onExit:()=>{},resourceJson:{menus:{},dialogs:{},strings:{},bitmaps:{}}};
-      const host=require('../lib/host-imports.js').createHostImports(ctx).host;host.memory=memory;contexts.push(ctx);
+      const ctx=contexts[i],host=hosts[i].host;host.memory=memory;
       host.log=host.log_i32=host.log_api_exit=()=>{};
       host.get_ticks=()=>{clockCalls++;if(active||bridge?.state==='observing'){
         nestedEip=rows[1].exports.get_eip(); // actual nested crossing on second interpreter
-        rows[0].exports.test_present_frame_end(); // actual emulator counter, TEST DATA
+        if(!gdiMode)rows[0].exports.test_present_frame_end(); // actual emulator counter, TEST DATA
       }return 20000;};
       if(mode==='raw'){
         for(const f of sigs.funcImports)host[f.name]=wrap('import',f.name,i,host[f.name]);
@@ -341,29 +372,34 @@ async function interpreterMain(){
       }
     }
     contexts.forEach((ctx,i)=>{ctx.exports=rows[i].exports;});
+    if(renderer){renderer.wasm=rows[0];renderer.wasmMemory=memory;}
     const e=rows[0].exports;new Uint8Array(memory.buffer).set(pe,e.get_staging());
     assert.equal(e.load_pe(pe.length)>>>0,0x402000,'real PE loaded at entry');e.set_api_log(0);const marker=e.guest_to_wasm(0x403000);
+    if(gdiMode){e.run(1000);renderer.flushRepaint();} // actual guest boot, not replay
     const identities=[{kind:'main',tid:0},{kind:'coop',tid:7}];
     function boundary(batch){
       const live=fullState();endpoints.push({batch,...live});
       const c={tick:{batch:batch-1,callsInBatch:0,lastTick:(batch-1)*10000,pausedMs:0},epoch:{batch:0,ms:0,step:10000},readers:null,startup:{active:false,offset:0}};
-      const chunks=[{tag:'META',data:Buffer.from(JSON.stringify({format:1,batch,moduleSha:hash(base),gexport:1,schema:codec.digest(parts.map(p=>[p.id,p.version])),parts:parts.map(p=>p.id),instances:identities,fingerprint:['AUTHORED PE TEST DATA ONLY']}))},
+      const chunks=[{tag:'META',data:Buffer.from(JSON.stringify({format:1,batch,moduleSha:hash(base),gexport:1,schema:codec.digest(actualParts.map(p=>[p.id,p.version])),parts:actualParts.map(p=>p.id),instances:identities,fingerprint:['AUTHORED PE TEST DATA ONLY']}))},
         {tag:'MEMM',data:W.saveMemory(memory).data},{tag:'GLOB',data:Buffer.from(JSON.stringify(W.saveGlobals(raw,baseGl)))}];
-      for(const p of parts){const enc=codec.encode(p.id==='clock'?c:{authoredFixture:true});chunks.push({tag:'HOST',id:p.id,data:Buffer.concat([Buffer.from(JSON.stringify({v:p.version})+'\0'),F.encodeHost(enc.json,enc.blobs)])});}
+      for(const p of actualParts){const enc=p.id==='clock'?codec.encode(c):gdiMode?registry.get(p.id).save():codec.encode({authoredFixture:true});chunks.push({tag:'HOST',id:p.id,data:Buffer.concat([Buffer.from(JSON.stringify({v:p.version})+'\0'),F.encodeHost(enc.json,enc.blobs)])});}
       const file=path.join(dir,batch===2?'start.wasnap':'end.wasnap');F.writeSnapshot(file,chunks);snapshots.push(file);
       const p=QPresent();const b={batch,guestMilliseconds:(batch-1)*10000,presentation:{guestMs:(batch-1)*10000,logical:null,rows:{main:{frameEnds:p[0]},T7:{frameEnds:p[1]}}}};
       if(bridge)bridge.boundary({batch,snapshot:file,boundary:b});if(recorder)recorder.mark(1,batch);
     }
     function QPresent(){const index=require('../tools/perf-crossbuild-qualify.cjs').getterGlobal(wasm,'get_present_frame_ends');return raw.map(ex=>ex['__wrg'+index].value>>>0);}
-    if(recorder)recorder.mark(1,0);boundary(2);active=true;e.run(1000);active=false;boundary(3);
-    assert.equal(new DataView(memory.buffer).getUint32(marker,true),7,'authored x86 MOV retired');
+    if(recorder)recorder.mark(1,0);boundary(2);active=true;e.run(1000);
+    if(renderer)renderer.flushRepaint();
+    active=false;boundary(3);
+    assert.equal(new DataView(memory.buffer).getUint32(marker,true),gdiMode?255:7,'authored x86/API result retired');
+    if(renderer)assert.deepEqual([...renderer.ctx.getImageData(1,1,1,1).data],[255,0,0,255],'actual original PE GDI pixel displayed');
     assert.equal(new DataView(memory.buffer).getUint32(marker+4,true),20000,'authored x86 store of actual host clock');
     // These calls are intentionally outside the observed original window.
     // Direct memory reads use the original guest map export only during boot;
     // independent end state and actual x86 result are read from full memory.
     const tick=require('../tools/perf-crossbuild-qualify.cjs').getterGlobal(wasm,'get_tick_count');
     assert.equal(raw[0]['__wrg'+tick].value,20000,'actual GetTickCount retired');
-    assert.equal(QPresent()[0],1,'one actual emulator presentation event (test data)');
+    assert.equal(QPresent()[0],gdiMode?0:1,'separate actual emulator DX presentation events (test data)');
     assert.equal(clockCalls,1);assert.equal(typeof nestedEip,'number');
     if(recorder){recorder.finish();assert.ok(!recorder.report().error,recorder.report().error);}
     const observation=bridge?.finish();if(observation){assert.deepEqual(observation.endpoints,endpoints);assert.equal(observation.producer.hostSchema.parts.length,19);
@@ -371,6 +407,7 @@ async function interpreterMain(){
       assert.throws(()=>O.writeEvidence(path.join(dir,'forged'),structuredClone(observation)),/adapter output/);
       observation.tampered=true;assert.throws(()=>O.writeEvidence(path.join(dir,'tampered'),observation),/adapter output/);delete observation.tampered;
     }
+    if(gdiMode){bridge?.release();e.run(1000);assert.equal(contexts[0].exited,0,'normal original guest ExitProcess after sealed window');}
     for(const ctx of contexts)ctx.stopAudio();
     return {endpoints,crossings:observation?.crossings||{encoding:'compressed-full-crossings-sha256-v1',events,sha256:chain},observation,
       snapshots,dir,clockCalls,nestedEip};
@@ -394,17 +431,63 @@ async function interpreterMain(){
     replayWindow:Object.fromEntries(['counts','hash','firstMark','lastMark','runCalls'].map(k=>[k,parsed[k]]))};
   for(const k of ['input','snapshot','wasm','replay'])evidence[k+'Sha256']=recipe[k].sha256;
   write(path.join(root,'capture.json'),evidence);recipe.evidence=pin(root,'capture.json');write(path.join(root,'recipe.json'),recipe);
-  const request={schemaVersion:1,kind:'compressed-endpoint-request',recipeDirectory:root,...Object.fromEntries(Object.entries(names).map(([k,n])=>[k,pin(root,n)]))};write(path.join(root,'request.json'),request);
-  const inputs=C.loadRequest(request),receipts=[],qualifications=[];
+  const request={schemaVersion:1,kind:gdiMode?'compressed-gdi-endpoint-request':'compressed-endpoint-request',recipeDirectory:root,...Object.fromEntries(Object.entries(names).map(([k,n])=>[k,pin(root,n)]))};write(path.join(root,'request.json'),request);
+  const originalObservation=original.observation;
+  const inputs=gdiMode?require('../tools/perf-original-gdi-adapter.cjs').loadRequest(request,originalObservation):C.loadRequest(request),receipts=[],qualifications=[];
   test('actual interpreter original request independently validates both snapshots/schema/clock/present/input',()=>assert.deepEqual(inputs.original.crossings,raw.crossings));
+  if(gdiMode){
+    const G=require('../tools/perf-original-gdi-adapter.cjs');let mutation=0;
+    test('GDI admission refuses deserialized or absent original authority',()=>{
+      assert.throws(()=>G.loadRequest(request,structuredClone(originalObservation)),/live original/);
+      assert.throws(()=>G.loadRequest(request),/live original/);
+    });
+    // NEW offline variants use hard links for immutable binary data. Every
+    // edited path is atomically replaced in the new directory, never written
+    // through a link into a successful or historical fixture.
+    function variant(edit){
+      const dir=path.join(root,'negative-'+mutation++,path.basename(root));fs.mkdirSync(dir,{recursive:true});
+      function linkTree(from,to){if(fs.statSync(from).isDirectory()){fs.mkdirSync(to);for(const n of fs.readdirSync(from))linkTree(path.join(from,n),path.join(to,n));}else fs.linkSync(from,to);}
+      for(const n of ['base.wasm','module.wasm','original','record'])linkTree(path.join(root,n),path.join(dir,n));
+      const r=structuredClone(recipe),e=structuredClone(evidence),q={...structuredClone(request),recipeDirectory:dir};
+      function replace(name,bytes){const file=path.join(dir,name),tmp=file+'.authored-new';fs.writeFileSync(tmp,bytes,{flag:'wx'});fs.renameSync(tmp,file);
+        const p=pin(dir,name);for(const v of e.logs)if(v.path===name)v.sha256=p.sha256;
+        for(const [k,v] of Object.entries(q))if(v?.path===name)q[k]=p;
+        for(const [k,v] of Object.entries(r))if(v?.path===name){r[k]=p;if(k!=='evidence')e[k+'Sha256']=p.sha256;}}
+      edit({r,e,q,replace,dir});e.work=r.work;write(path.join(dir,'capture.json'),e);r.evidence=pin(dir,'capture.json');write(path.join(dir,'recipe.json'),r);return q;
+    }
+    for(const [name,edit,error] of [
+      ['duration below 8sec',a=>{a.r.work.guestMilliseconds=7999;},/integer/],
+      ['duration above 12sec',a=>{a.r.work.guestMilliseconds=12001;},/8..12/],
+      ['valid range duration drift',a=>{a.r.work.guestMilliseconds=9000;},/duration/],
+      ['GDI denominator drift',a=>{a.r.work.presentedFrames++;},/denominator/],
+      ['input drift',a=>a.replace('original/input.json',Buffer.from('[1]\n')),/input identity/],
+      ['original event forgery with new disk hashes',a=>{const o=structuredClone(originalObservation);o.producer.gdi.events[0].changed=false;a.replace(names.originalObservation,Buffer.from(JSON.stringify(o)));},/capability/],
+      ['missing original evidence pin',a=>a.e.logs.pop(),/pin/],
+      ['missing full global',a=>{const chunks=F.readSnapshot(path.join(a.dir,names.endSnapshot)),c=chunks.find(c=>c.tag==='GLOB'),v=JSON.parse(c.data);v[1].pop();c.data=Buffer.from(JSON.stringify(v));const file=path.join(a.dir,'new-snapshot.wasnap');F.writeSnapshot(file,chunks);a.replace(names.endSnapshot,fs.readFileSync(file));},/global/],
+      ['missing host part',a=>{const chunks=F.readSnapshot(path.join(a.dir,names.endSnapshot)).filter(c=>c.id!=='gdi');const file=path.join(a.dir,'new-snapshot.wasnap');F.writeSnapshot(file,chunks);a.replace(names.endSnapshot,fs.readFileSync(file));},/host[ -]part/],
+      ['canonical renderer drift with matching cursor',a=>{const chunks=F.readSnapshot(path.join(a.dir,names.endSnapshot)),c=chunks.find(c=>c.id==='renderer'),z=c.data.indexOf(0),enc=F.decodeHost(c.data.subarray(z+1));enc.json.$o._nextZ++;c.data=Buffer.concat([c.data.subarray(0,z+1),F.encodeHost(enc.json,enc.blobs)]);const file=path.join(a.dir,'new-snapshot.wasnap');F.writeSnapshot(file,chunks);a.replace(names.endSnapshot,fs.readFileSync(file));},/renderer endpoint/],
+    ])test('actual GDI request refuses '+name,()=>{assert.throws(()=>G.loadRequest(variant(edit),originalObservation),error);if(global.gc)global.gc();});
+    test('modified live original capability refuses then exact original remains valid',()=>{
+      originalObservation.producer.gdi.events[0].changed=!originalObservation.producer.gdi.events[0].changed;
+      assert.throws(()=>G.loadRequest(request,originalObservation),/live original/);
+      originalObservation.producer.gdi.events[0].changed=!originalObservation.producer.gdi.events[0].changed;
+      O.authenticate(originalObservation);
+    });
+  }
   if(native)for(const [engine,key] of [['d8','WARP_D8'],['sm','WARP_SM']]){
     assert.ok(process.env[key]);const scriptDirectory=path.join(root,engine);fs.mkdirSync(scriptDirectory);
-    const q=await require('../tools/perf-compressed-projection.cjs').qualifyNative({request,engine,executable:process.env[key],scriptDirectory,timeoutMs:300000});
+    const q=await require('../tools/perf-compressed-projection.cjs').qualifyNative({request,engine,executable:process.env[key],scriptDirectory,timeoutMs:gdiMode?900000:300000,originalObservation});
     const packed=zlib.gzipSync(Buffer.from(JSON.stringify(q))),file=path.join(root,engine+'-qualification.json.gz'),fd=fs.openSync(file,'wx');
     try{fs.writeFileSync(fd,packed);fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
     test(engine+' actual full interpreter PE qualification equals independent ORIGINAL crossing proof',()=>{assert.deepEqual(q.observation.proof.crossings,raw.crossings);receipts.push({engine,closure:q.retained.closure});qualifications.push(q);});
   }
-  if(native)test('actual PE explicit suite qualification projection authenticates BOTH native engines',()=>{const projection=P.projectCompressedQualification({request,qualifications});assert.equal(projection.measurementReady,false);assert.equal(projection.cpu,null);assert.equal(projection.fps,null);write(path.join(root,'projection.json'),projection);});
-  write(path.join(root,'checks.json'),{checks,native,actualInterpreter:true,authoredPE:true,syntheticOnly:true,mutableGlobals:gl.length,instances:2,memoryBytes:536870912,events:raw.crossings.events,rawOriginalCrossings:raw.crossings,originalBridgeCrossings:original.crossings,recordedCrossings:recorded.crossings,originalEndpointMemory:raw.endpoints.map(e=>({batch:e.batch,sha256:e.memorySha256})),receipts,cpu:null,fps:null});
+  if(native)test('actual PE explicit suite qualification projection authenticates BOTH native engines',()=>{const projection=P.projectCompressedQualification({request,qualifications,originalObservation});assert.equal(projection.measurementReady,false);assert.equal(projection.cpu,null);assert.equal(projection.fps,null);
+    if(gdiMode){assert.equal(projection.presentationDenominator.gdiDisplayChanges,1);assert.equal(projection.directXFrameEnds,0);assert.equal(projection.presentationDenominator.logicalGameFrames,null);
+      assert.throws(()=>P.projectCompressedQualification({request,qualifications,originalObservation:structuredClone(originalObservation)}),/live original/);
+      assert.throws(()=>P.projectCompressedQualification({request,qualifications}),/live original/);
+      assert.throws(()=>C.loadRequest({...request,kind:'compressed-endpoint-request'}),/denominator/);
+      assert.throws(()=>P.requireMeasurementIntegration(inputs.loaded),/compressed consumer only/);
+    }write(path.join(root,'projection.json'),projection);});
+  write(path.join(root,'checks.json'),{checks,native,gdi:gdiMode,actualInterpreter:true,authoredPE:true,syntheticOnly:true,mutableGlobals:gl.length,instances:2,memoryBytes:536870912,events:raw.crossings.events,rawOriginalCrossings:raw.crossings,originalBridgeCrossings:original.crossings,recordedCrossings:recorded.crossings,originalEndpointMemory:raw.endpoints.map(e=>({batch:e.batch,sha256:e.memorySha256})),receipts,cpu:null,fps:null});
   console.log(JSON.stringify({checks,native,actualInterpreter:true,events:raw.crossings.events,cpu:null,fps:null}));
 }
