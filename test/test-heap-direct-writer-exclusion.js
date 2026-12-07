@@ -11,8 +11,9 @@ const crypto = require('node:crypto');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const fields = ['image_base', 'heap_ptr', 'heap_end', 'heap_arena_record', 'free_list',
-  'heap_large_free', 'heap_stat_allocs', 'heap_stat_frees', 'heap_stat_steps', 'heap_arena_hint'];
-const type = f => f === 'heap_stat_steps' ? 'i64' : 'i32';
+  'heap_large_free', 'heap_stat_allocs', 'heap_stat_frees', 'heap_stat_steps', 'heap_arena_hint',
+  ...Array.from({ length: 31 }, (_, i) => 'heap_bin' + i)];
+const type = f => f === 'heap_stat_steps' || f.startsWith('heap_bin') ? 'i64' : 'i32';
 const ops = ['bind', 'writer_enter', 'writer_leave', 'reader_enter', 'reader_leave', 'exclusive', 'detach', 'abandon'];
 const extra = ops.map(n => `(export "dw_${n}" (func $hx_${n}))`).join('\n') +
   fields.map(f => `(func (export "dw_get_${f}") (result ${type(f)}) (global.get $${f}))
@@ -75,7 +76,7 @@ async function main() {
   const slice = source.split('  (func $hp_direct_span ')[1].split('  ;; Free-list allocator.')[0];
   assert(slice);
   const called = new Set([...slice.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m => m[1]));
-  assert.deepEqual([...called].sort(), ['$hp_direct_apply', '$hp_direct_span', '$hp_member', '$heap_bin_get', '$hx_publication_enter', '$hx_publication_leave'].sort());
+  assert.deepEqual([...called].sort(), ['$hp_direct_apply', '$hp_direct_span', '$hp_member', '$heap_bin_get', '$heap_bin_set', '$heap_bin_index', '$hp_bin_push', '$hx_publication_enter', '$hx_publication_leave'].sort());
   assert.doesNotMatch(slice, /\((?:call_indirect|return_call|[if]\d+\.atomic\.wait|memory\.grow)\b/);
   assert.doesNotMatch(slice, /\$heap_header_(?:read|span)_quiescent|\$g2w|\$host_|\$lock_acquire/);
   assert.match(slice, /i32\.const 262144/);
@@ -235,10 +236,10 @@ async function main() {
       const before = await snapshot(); assert.equal(await peer('dw_span', base, 32), wa(base));
       assert.deepEqual(await snapshot(), before);
     });
-    await check('ordinary free insertion changes precisely its link, count and root', async () => {
+    await check('small free insertion changes precisely its link, count and bin root/tail', async () => {
       await setup([48, 32], 80);
       await mutation('production checked free', 'guest_free', [base + 52], 1,
-        [word(wa(base + 48) + 4, 0), word(rec + 12, 48)], { free_list: base + 48, heap_stat_frees: 1 });
+        [word(wa(base + 48) + 4, 0), word(rec + 12, 48)], { heap_bin2: (BigInt(base + 48) << 32n) | BigInt(base + 48), heap_stat_frees: 1 });
       await unchanged('duplicate checked free', 'guest_free', [base + 52]);
     });
     await check('first-fit split preserves remainder and zeros full recycled payload', async () => {
@@ -287,18 +288,123 @@ async function main() {
         await setup([32], 32); modify(); await unchanged(name, 'guest_free', [base + 4]);
       }
     });
-    await check('unsupported refill/sparse/bin/large/global requests refuse unchanged', async () => {
+    await check('unsupported refill/sparse/malformed-bin/large/global requests refuse unchanged', async () => {
       await setup([16], 16, 0, 16);
       await unchanged('arena exhausted no refill', 'guest_alloc', [20]);
       await setup([], 0); await unchanged('large request', 'guest_alloc', [0x100000]);
       await unchanged('huge overflow request no host OOM callback', 'guest_alloc', [0xffffffff]);
-      await peer('dw_bin_set', 0, 1n); await unchanged('nonempty bin refuses alloc', 'guest_alloc', [20]);
-      await unchanged('nonempty bin refuses free', 'guest_free', [base + 4]);
+      await peer('dw_bin_set', 0, 1n); await unchanged('unpaired bin refuses alloc', 'guest_alloc', [20]);
+      await unchanged('unpaired bin refuses free', 'guest_free', [base + 4]);
       await setup([32], 32); u32(wa(base), 33);
       await unchanged('generic tagged free', 'guest_free', [base + 4]);
       await unchanged('Global claim remains unsupported', 'dw_global_free', [base + 4]);
       await peer('dw_set_heap_large_free', base);
       await unchanged('large-list adoption refused', 'guest_alloc', [20]);
+    });
+    const bin = (head, tail = head) => (BigInt(tail) << 32n) | BigInt(head);
+    await check('bin exact head pop preserves tail and zeroes complete reused payload', async () => {
+      await setup([24, 24], 0); u32(wa(base) + 4, base + 24);
+      await peer('dw_bin_set', 1, bin(base, base + 24));
+      view.fill(0x71, wa(base) + 8, wa(base) + 24);
+      await mutation('bin head pop', 'guest_alloc', [20], base + 4,
+        [[wa(base) + 4, Buffer.alloc(20)], word(rec + 12, 24)],
+        { heap_bin1: bin(base + 24), heap_stat_allocs: 1, heap_stat_steps: 7n });
+    });
+    await check('single-node larger bin split inserts remainder into its exact bin', async () => {
+      await setup([64], 0); await peer('dw_bin_set', 6, bin(base));
+      view.fill(0x62, wa(base) + 8, wa(base) + 64);
+      await mutation('bin split and rebin', 'guest_alloc', [20], base + 44,
+        [word(wa(base), 40), word(wa(base) + 4, 0), word(wa(base) + 40, 24),
+          [wa(base) + 44, Buffer.alloc(20)], word(rec + 12, 24)],
+        { heap_bin6: 0n, heap_bin3: bin(base), heap_stat_allocs: 1, heap_stat_steps: 3n });
+    });
+    await check('short bin remainder consumes whole block and clears both roots', async () => {
+      await setup([32], 0); await peer('dw_bin_set', 2, bin(base));
+      view.fill(0x27, wa(base) + 8, wa(base) + 32);
+      await mutation('bin whole short remainder', 'guest_alloc', [20], base + 4,
+        [[wa(base) + 4, Buffer.alloc(28)], word(rec + 12, 32)],
+        { heap_bin2: 0n, heap_stat_allocs: 1, heap_stat_steps: 3n });
+    });
+    await check('small free prepends to nonempty bin without changing its tail', async () => {
+      await setup([24, 24], 24); await peer('dw_bin_set', 1, bin(base));
+      await mutation('bin insertion nonempty', 'guest_free', [base + 28], 1,
+        [word(wa(base + 24) + 4, base), word(rec + 12, 0)],
+        { heap_bin1: bin(base + 24, base), heap_stat_frees: 1 });
+      await unchanged('binned duplicate free', 'guest_free', [base + 4]);
+    });
+    await check('successful larger allocation flushes validated bins; larger free preserves bins', async () => {
+      await setup([24, 320], 0, base + 24); await peer('dw_bin_set', 1, bin(base));
+      view.fill(0x35, wa(base + 24) + 8, wa(base + 344));
+      await mutation('ordinary split with resident bin', 'guest_alloc', [300], base + 44,
+        [word(wa(base) + 4, base + 24), word(wa(base + 24), 16), word(wa(base + 40), 304), [wa(base + 44), Buffer.alloc(300)], word(rec + 12, 304)],
+        { free_list: base, heap_bin1: 0n, heap_stat_allocs: 1, heap_stat_steps: 7n });
+      await setup([24, 320], 320); await peer('dw_bin_set', 1, bin(base));
+      await mutation('ordinary insertion with resident bin', 'guest_free', [base + 28], 1,
+        [word(wa(base + 24) + 4, 0), word(rec + 12, 0)],
+        { free_list: base + 24, heap_stat_frees: 1 });
+    });
+    await check('multi-bin flush plans every tail and keeps exact ascending-class prepend order', async () => {
+      await setup([16, 16, 24], 0); u32(wa(base) + 4, base + 16);
+      await peer('dw_bin_set', 0, bin(base, base + 16));
+      await peer('dw_bin_set', 1, bin(base + 32));
+      await mutation('larger bump and multi-bin flush', 'guest_alloc', [300], base + 60,
+        [word(wa(base + 16) + 4, 0), word(wa(base + 32) + 4, base),
+          word(wa(base + 56), 304), word(rec + 8, base + 360), word(rec + 12, 304)],
+        { free_list: base + 32, heap_bin0: 0n, heap_bin1: 0n,
+          heap_ptr: base + 360, heap_stat_allocs: 1, heap_stat_steps: 12n });
+    });
+    await check('larger allocation refuses malformed flush tails and insufficient capacity without flushing', async () => {
+      await setup([24], 0, 0, 24); await peer('dw_bin_set', 1, bin(base));
+      await unchanged('larger OOM keeps bin', 'guest_alloc', [300]);
+      await setup([24, 24], 0); await peer('dw_bin_set', 1, bin(base, base + 24));
+      await unchanged('larger flush wrong tail', 'guest_alloc', [300]);
+    });
+    await check('resident bins preserve nested writer ownership and refuse reader contention', async () => {
+      await setup([24, 24], 24); await peer('dw_bin_set', 1, bin(base));
+      assert.equal(e.dw_reader_enter(), 1);
+      await unchanged('contested binned allocation', 'guest_alloc', [20]);
+      await unchanged('contested binned insertion', 'guest_free', [base + 28]);
+      assert.equal(e.dw_reader_leave(), 1);
+      assert.equal(await peer('dw_writer_enter'), 1);
+      const p = await peer('guest_alloc', 20); assert.equal(p, base + 4);
+      assert.equal(await peer('dw_depth'), 1); assert.equal(dv.getBigInt64(control, true), 1n);
+      assert.equal(await peer('guest_free', p), 1);
+      assert.equal(await peer('dw_depth'), 1); assert.equal(dv.getBigInt64(control, true), 1n);
+      assert.equal(await peer('dw_writer_leave'), 1);
+    });
+    await check('bin plans reject malformed later chains, tails, aliases and cycles before any write', async () => {
+      const cases = [
+        ['head-only', async () => peer('dw_bin_set', 1, BigInt(base))],
+        ['tail-only', async () => peer('dw_bin_set', 1, BigInt(base) << 32n)],
+        ['wrong-tail', async () => peer('dw_bin_set', 1, bin(base, base + 24))],
+        ['wrong-class', async () => peer('dw_bin_set', 2, bin(base))],
+        ['interior-head', async () => { u32(wa(base + 8), 24); await peer('dw_bin_set', 1, bin(base + 8)); }],
+        ['later-invalid', async () => { u32(wa(base) + 4, base + 24); u32(wa(base + 24), 6); await peer('dw_bin_set', 1, bin(base, base + 24)); }],
+        ['cycle', async () => { u32(wa(base) + 4, base); await peer('dw_bin_set', 1, bin(base)); }],
+        ['ordinary-alias', async () => { await peer('dw_set_free_list', base); await peer('dw_bin_set', 1, bin(base)); }],
+        ['late-ordinary', async () => { await peer('dw_bin_set', 1, bin(base)); await peer('dw_set_free_list', base + 24); u32(wa(base + 24), 6); }],
+        ['late-other-class', async () => { await peer('dw_bin_set', 1, bin(base)); await peer('dw_bin_set', 30, bin(base + 24)); }],
+      ];
+      for (const [label, modify] of cases) {
+        await setup([24, 24, 24], 24); await modify();
+        await unchanged(label + ' bin alloc', 'guest_alloc', [20]);
+        await unchanged(label + ' bin free', 'guest_free', [base + 52]);
+      }
+    });
+    await check('bins and ordinary chains cannot each restart the aggregate visit budget', async () => {
+      const n = 362;
+      // Bin membership alone: sum(3..364)=66427. Ordinary membership
+      // alone: sum(365..726)=197471. Each fits, their total 263898 does
+      // not; same-class cross-chain comparisons only add to shared work.
+      assert.equal(n * (3 + n + 2) / 2, 66427);
+      assert.equal(n * (n + 3 + n * 2 + 2) / 2, 197471);
+      assert(66427 < 262144 && 197471 < 262144 && 66427 + 197471 > 262144);
+      await setup(Array(n * 2 + 1).fill(16), 16, base + n * 16);
+      for (let i = 0; i < n * 2; i++)
+        u32(wa(base + i * 16) + 4, i === n - 1 || i === n * 2 - 1 ? 0 : base + (i + 1) * 16);
+      await peer('dw_bin_set', 0, bin(base, base + (n - 1) * 16));
+      await unchanged('aggregate bin and ordinary work allocation', 'guest_alloc', [12]);
+      await unchanged('aggregate bin and ordinary work insertion', 'guest_free', [base + n * 2 * 16 + 4]);
     });
     await check('two owned arenas support mixed real allocations and cross-instance frees', async () => {
       await setup([], 0);
@@ -352,7 +458,8 @@ async function main() {
       assert.equal(e.dw_bind(control), 1); assert.equal(await peer('dw_bind', control), 1);
     });
     await check('detach/private restore refuses legacy escape; rebind uses a fresh ticket', async () => {
-      await setup([], 0); assert.equal(await peer('dw_detach'), 1);
+      await setup([24, 24], 24); await peer('dw_bin_set', 1, bin(base));
+      assert.equal(await peer('dw_detach'), 1);
       const saved = await peer('globals'), issued = dv.getBigInt64(control + 8, true);
       await unchanged('detached production alloc', 'guest_alloc', [20]);
       await unchanged('detached production free', 'guest_free', [base + 4]);
@@ -362,7 +469,7 @@ async function main() {
       assert.equal(await peer('dw_bind', control), 1); assert.equal(dv.getBigInt64(control + 8, true), issued + 2n);
     });
     await check('dead/trapping writer retains count; poison cannot be recycled', async () => {
-      await setup([32], 32);
+      await setup([24, 24], 24); await peer('dw_bin_set', 1, bin(base));
       await assert.rejects(peer('dw_trap'), /unreachable/);
       assert.equal(dv.getBigInt64(control, true), 1n); assert.equal(e.dw_reader_enter(), 0);
       e.dw_abandon(); assert(dv.getBigInt64(control, true) < 0n);

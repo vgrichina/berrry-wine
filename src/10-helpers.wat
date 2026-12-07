@@ -3233,7 +3233,9 @@
   ;; Participating direct-arena allocator slice. No production binding is
   ;; installed here; complete stable-view/compactor admission remains OFF.
   ;; Bound instances may serve existing resident direct arenas and their own
-  ;; ordinary free list. Sparse/refill/large/bin adoption is explicitly refused.
+  ;; ordinary free list and size-segregated bins. Sparse/refill/large adoption
+  ;; and pressure callers remain outside this bounded slice. A successful
+  ;; allocation above the bin ceiling flushes its already-validated bins.
   ;; Helpers below neither translate via g2w nor import, wait, allocate, acquire
   ;; locks, change hints or assert a quiescent observer view. Writer admission
   ;; excludes participating readers, NOT other writers or guest structural
@@ -3339,6 +3341,19 @@
       (br $walk)))
     (i64.or (i64.shl (i64.extend_i32_u (local.get $work)) (i64.const 32)) (i64.extend_i32_u (local.get $rec))))
 
+  ;; Pure-address bin insertion, used ONLY after complete list/bin preflight.
+  ;; The header and link span and every existing bin root/tail are proved.
+  (func $hp_bin_push (param $block i32) (param $wa i32) (param $size i32)
+    (local $i i32) (local $v i64)
+    (local.set $i (call $heap_bin_index (local.get $size)))
+    (local.set $v (call $heap_bin_get (local.get $i)))
+    (i32.store offset=4 (local.get $wa) (i32.wrap_i64 (local.get $v)))
+    (call $heap_bin_set (local.get $i)
+      (i64.or (i64.extend_i32_u (local.get $block))
+        (if (result i64) (i64.eqz (local.get $v))
+          (then (i64.shl (i64.extend_i32_u (local.get $block)) (i64.const 32)))
+          (else (i64.and (local.get $v) (i64.const 0xFFFFFFFF00000000)))))))
+
   ;; One plan and one nonfailing apply. kind=0 alloc(size), kind=1 free(ptr).
   ;; All list nodes must be exact, untagged direct-arena blocks. The complete
   ;; chain is checked BEFORE any header, link, cursor, counter or charge write.
@@ -3348,12 +3363,10 @@
     (local $ts i32) (local $prev i32) (local $chosen_prev i32) (local $next i32)
     (local $cur i32) (local $wa i32) (local $raw i32) (local $rec i32) (local $work i32)
     (local $member i64) (local $bump i32) (local $rem i32) (local $ptr i32)
-    ;; Bins and large lists are outside this slice: never silently adopt them.
+    (local $bv i64) (local $tail i32) (local $last i32) (local $bin_choice i32)
+    (local $alias i32) (local $alias_wa i32)
+    ;; Large lists are outside this slice: never silently adopt them.
     (if (global.get $heap_large_free) (then (return (i32.const 0))))
-    (loop $bins
-      (if (i64.ne (call $heap_bin_get (local.get $i)) (i64.const 0)) (then (return (i32.const 0))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $bins (i32.lt_u (local.get $i) (global.get $HEAP_BIN_COUNT))))
     (if (local.get $kind)
       (then
         (if (i32.or (i32.lt_u (local.get $value) (i32.const 4))
@@ -3373,6 +3386,36 @@
         (local.set $need (i32.and (i32.add (local.get $value) (i32.const 11)) (i32.const -8)))
         (if (i32.lt_u (local.get $need) (i32.const 16)) (then (local.set $need (i32.const 16))))
         (if (i32.ge_u (local.get $need) (global.get $HEAP_LARGE)) (then (return (i32.const 0))))))
+    ;; Exact class, authoritative membership, complete NULL-terminated chain
+    ;; and exact tail. Distinct classes cannot alias because sizes must match.
+    ;; All scans, including the ordinary/bin cross check, share ONE work count.
+    (loop $bins
+      (local.set $bv (call $heap_bin_get (local.get $i)))
+      (local.set $cur (i32.wrap_i64 (local.get $bv)))
+      (local.set $tail (i32.wrap_i64 (i64.shr_u (local.get $bv) (i64.const 32))))
+      (if (i32.ne (i32.eqz (local.get $cur)) (i32.eqz (local.get $tail))) (then (return (i32.const 0))))
+      (local.set $last (i32.const 0))
+      (block $bin_checked (loop $bin_nodes
+        (br_if $bin_checked (i32.eqz (local.get $cur)))
+        (local.set $member (call $hp_member (local.get $cur) (local.get $work) (i32.const 0)))
+        (if (i64.eqz (local.get $member)) (then (return (i32.const 0))))
+        (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $member) (i64.const 32))))
+        (local.set $wa (call $hp_direct_span (local.get $cur) (i32.const 8)))
+        (local.set $raw (i32.atomic.load (local.get $wa)))
+        (if (i32.ne (local.get $raw) (i32.shl (i32.add (local.get $i) (i32.const 2)) (i32.const 3)))
+          (then (return (i32.const 0))))
+        (if (local.get $kind)
+          (then (if (i32.eq (local.get $cur) (local.get $target)) (then (return (i32.const 0)))))
+          (else (if (i32.and (i32.eqz (local.get $target)) (i32.ge_u (local.get $raw) (local.get $need)))
+            (then
+              (local.set $target (local.get $cur)) (local.set $tw (local.get $wa))
+              (local.set $tr (i32.wrap_i64 (local.get $member))) (local.set $ts (local.get $raw))
+              (local.set $bin_choice (i32.add (local.get $i) (i32.const 1)))))))
+        (local.set $last (local.get $cur))
+        (local.set $cur (i32.load offset=4 (local.get $wa))) (br $bin_nodes)))
+      (if (i32.ne (local.get $last) (local.get $tail)) (then (return (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $bins (i32.lt_u (local.get $i) (global.get $HEAP_BIN_COUNT))))
     (local.set $cur (global.get $free_list))
     (block $checked (loop $list
       (br_if $checked (i32.eqz (local.get $cur)))
@@ -3383,6 +3426,17 @@
       (local.set $wa (call $hp_direct_span (local.get $cur) (i32.const 8)))
       (local.set $raw (i32.atomic.load (local.get $wa)))
       (if (i32.and (local.get $raw) (i32.const 7)) (then (return (i32.const 0))))
+      ;; Bins have already been validated. A same-class ordinary node must
+      ;; not occur in its bin as well, even when it is not the selected fit.
+      (if (i32.le_u (local.get $raw) (global.get $HEAP_BIN_MAX)) (then
+        (local.set $alias (i32.wrap_i64 (call $heap_bin_get (call $heap_bin_index (local.get $raw)))))
+        (block $no_alias (loop $aliases
+          (br_if $no_alias (i32.eqz (local.get $alias)))
+          (if (i32.ge_u (local.get $work) (i32.const 262144)) (then (return (i32.const 0))))
+          (local.set $work (i32.add (local.get $work) (i32.const 1)))
+          (if (i32.eq (local.get $alias) (local.get $cur)) (then (return (i32.const 0))))
+          (local.set $alias_wa (call $hp_direct_span (local.get $alias) (i32.const 8)))
+          (local.set $alias (i32.load offset=4 (local.get $alias_wa))) (br $aliases)))))
       (if (local.get $kind)
         (then (if (i32.eq (local.get $cur) (local.get $target)) (then (return (i32.const 0)))))
         (else (if (i32.and (i32.eqz (local.get $target)) (i32.ge_u (local.get $raw) (local.get $need)))
@@ -3417,8 +3471,11 @@
     ;; may charge distinct owned blocks concurrently; use atomic arithmetic.
     (if (local.get $kind)
       (then
-        (i32.store offset=4 (local.get $tw) (global.get $free_list))
-        (global.set $free_list (local.get $target))
+        (if (i32.le_u (local.get $ts) (global.get $HEAP_BIN_MAX))
+          (then (call $hp_bin_push (local.get $target) (local.get $tw) (local.get $ts)))
+          (else
+            (i32.store offset=4 (local.get $tw) (global.get $free_list))
+            (global.set $free_list (local.get $target))))
         (drop (i32.atomic.rmw.sub offset=12 (local.get $tr) (local.get $ts)))
         (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))
         (return (i32.const 1))))
@@ -3429,18 +3486,46 @@
         (global.set $heap_ptr (i32.add (local.get $target) (local.get $need)))
         (i32.atomic.store offset=8 (local.get $tr) (global.get $heap_ptr)))
       (else
+        (if (local.get $bin_choice) (then
+          (local.set $i (i32.sub (local.get $bin_choice) (i32.const 1)))
+          (local.set $bv (call $heap_bin_get (local.get $i)))
+          (local.set $next (i32.load offset=4 (local.get $tw)))
+          (call $heap_bin_set (local.get $i)
+            (if (result i64) (local.get $next)
+              (then (i64.or (i64.and (local.get $bv) (i64.const 0xFFFFFFFF00000000)) (i64.extend_i32_u (local.get $next))))
+              (else (i64.const 0))))))
         (if (i32.ge_u (local.get $rem) (i32.const 16))
           (then
             (i32.store (local.get $tw) (local.get $rem))
+            (if (local.get $bin_choice) (then
+              (call $hp_bin_push (local.get $target) (local.get $tw) (local.get $rem))))
             (local.set $ptr (i32.add (local.get $target) (local.get $rem)))
             (local.set $tw (i32.add (local.get $tw) (local.get $rem)))
             (i32.store (local.get $tw) (local.get $need)))
           (else
             (local.set $next (i32.load offset=4 (local.get $tw)))
-            (if (local.get $chosen_prev)
-              (then (i32.store offset=4 (local.get $chosen_prev) (local.get $next)))
-              (else (global.set $free_list (local.get $next))))))
+            (if (i32.eqz (local.get $bin_choice)) (then
+              (if (local.get $chosen_prev)
+                (then (i32.store offset=4 (local.get $chosen_prev) (local.get $next)))
+                (else (global.set $free_list (local.get $next))))))))
         (memory.fill (i32.add (local.get $tw) (i32.const 4)) (i32.const 0) (i32.sub (local.get $need) (i32.const 4)))))
+    ;; A block above the bin ceiling cannot come from a bin. All bin nodes
+    ;; and exact terminal tails were proved alongside the ordinary allocation
+    ;; plan, including cross-chain exclusion. Splice AFTER ordinary removal/
+    ;; splitting, so its saved predecessor/root plan cannot be invalidated.
+    ;; No translation here: every tail's direct header/link span is proved.
+    (if (i32.gt_u (local.get $need) (global.get $HEAP_BIN_MAX)) (then
+      (local.set $i (i32.const 0))
+      (loop $flush
+        (local.set $bv (call $heap_bin_get (local.get $i)))
+        (if (i64.ne (local.get $bv) (i64.const 0)) (then
+          (local.set $tail (i32.wrap_i64 (i64.shr_u (local.get $bv) (i64.const 32))))
+          (local.set $wa (i32.add (i32.sub (local.get $tail) (global.get $image_base)) (global.get $GUEST_BASE)))
+          (i32.store offset=4 (local.get $wa) (global.get $free_list))
+          (global.set $free_list (i32.wrap_i64 (local.get $bv)))
+          (call $heap_bin_set (local.get $i) (i64.const 0))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $flush (i32.lt_u (local.get $i) (global.get $HEAP_BIN_COUNT))))))
     (drop (i32.atomic.rmw.add offset=12 (local.get $tr) (local.get $need)))
     (global.set $heap_stat_allocs (i32.add (global.get $heap_stat_allocs) (i32.const 1)))
     (global.set $heap_stat_steps (i64.add (global.get $heap_stat_steps) (i64.extend_i32_u (local.get $work))))
