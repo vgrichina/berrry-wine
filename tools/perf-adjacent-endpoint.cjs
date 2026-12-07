@@ -2,7 +2,7 @@
 // Optional PRIVATE synchronous replay integration. Plans are never accepted as
 // JSON. Each plan row is derived in this shell from the exact copied segment
 // handed to the unchanged replay core. Direct MEM/SNAP/PAGES writes are barriers.
-function execute(WA, S, L, Replay, observe, hash, readerFactory, moduleInput, source, batches, readonly) {
+function execute(WA, S, L, Replay, observe, hash, readerFactory, moduleInput, source, batches, readonly, importReturns = false) {
   let invalid=false;
   function require(v, why) { if (!v) { invalid=true;throw Error('adjacent replay: ' + why); } }
   require(moduleInput instanceof Uint8Array &&
@@ -57,13 +57,13 @@ function execute(WA, S, L, Replay, observe, hash, readerFactory, moduleInput, so
       if(tag===L.T_SEG){require(take()===n+1&&p===w.length,'segment link/EOF');break;}
       require(!pages||tag===L.T_PAGES,'unfinished pages');
       if(tag===L.T_SNAP){
-        require(!stack.length,'SNAP inside guest');serial++;snapped=true;const count=take(),ng=take();
+        require(!stack.length||importReturns&&stack.at(-1)?.kind==='import','SNAP inside guest');serial++;snapped=true;const count=take(),ng=take();
         require(count>0&&ng===gl.length,'SNAP globals');instances=Math.max(instances,count);
         for(let i=0;i<count;i++)for(const g of gl){require(take()===g.index&&take()===g.type,'SNAP global identity');skip(width(g.type));}
         const np=take();pages=np===L.SNAP_PAGES_FOLLOW;if(!pages)pageRows(np);
       }else if(tag===L.T_PAGES){require(pages,'unexpected PAGES');serial++;const np=take();pageRows(np);if(!np)pages=false;
       }else if(tag===L.T_MEM){require(snapped,'MEM before SNAP');serial++;const count=take();for(let i=0;i<count;i++){const at=take(),len=take();require(len>0&&at+len<=memoryBytes,'MEM range');skip(Math.ceil(len/4));}
-      }else if(tag===L.T_INST){require(snapped&&!stack.length&&take()===instances++,'INST sequence');serial++;
+      }else if(tag===L.T_INST){require(snapped&&(!stack.length||importReturns&&stack.at(-1)?.kind==='import')&&take()===instances++,'INST sequence');serial++;
       }else if(tag===L.T_XCALL||tag===L.T_ICALL){
         const id=take(),instance=take(),kind=tag===L.T_XCALL?'export':'import',f=tag===L.T_XCALL?sigs.exports[id]:sigs.funcImports[id];
         require(snapped&&instance<instances&&f?.kind==='func','call identity');
@@ -71,13 +71,18 @@ function execute(WA, S, L, Replay, observe, hash, readerFactory, moduleInput, so
         const depth=stack.length,types=f.params,a=Array.from(skip(types.reduce((n,t)=>n+width(t),0)));
         const reuseBefore=kind==='export'&&depth===0&&previous?.kind==='export'&&previous.phase==='return'&&previous.depth===0&&previous.serial===serial;
         const row={kind,name:f.name,instance,phase:'call',depth,types,words:a,serial,reuseBefore};
-        append(row);stack.push({kind,f,instance});
+        append(row);stack.push({kind,f,instance,row});
       }else if([L.T_XRET,L.T_IRET,L.T_XTHROW,L.T_ITHROW].includes(tag)){
         const call=stack.pop(),kind=tag===L.T_XRET||tag===L.T_XTHROW?'export':'import',phase=tag===L.T_XRET||tag===L.T_IRET?'return':'throw';
         require(call&&call.kind===kind,'unmatched return');
         const types=call.f.results,a=phase==='return'?Array.from(skip(types.reduce((n,t)=>n+width(t),0))):[];
         if(phase==='throw')serial++;
-        append({kind,name:call.f.name,instance:call.instance,phase,depth:stack.length,types,words:a,serial,reuseBefore:false});
+        // Only a direct CALL -> normal RETURN is writer-free. Every memory
+        // event advances serial; any nested crossing replaces previous. Even
+        // reverted MEM writes and readonly nested exports deny this interval.
+        const reuseReturn=importReturns&&kind==='import'&&phase==='return'&&
+          previous===call.row&&call.row.serial===serial;
+        append({kind,name:call.f.name,instance:call.instance,phase,depth:stack.length,types,words:a,serial,reuseBefore:false,reuseReturn});
       }else if(tag===L.T_MARK){require(snapped&&!stack.length&&take()===1,'mark nesting');take();
       }else if(tag===L.T_HASH){require(!stack.length,'hash nesting');skip(2);
       }else if(tag===L.T_GHASH){ // FULL replay skips this payload; it executes no getters.
@@ -100,7 +105,7 @@ function execute(WA, S, L, Replay, observe, hash, readerFactory, moduleInput, so
       // ready row only after append() has matched every earlier deferred row.
       if(readyAt===ready.length){deferred.push(actual);return {reuseBefore:false,topReturn:kind==='export'&&phase==='return'&&depth===0};}
       const row=ready[readyAt++];compare(row,actual);
-      return {reuseBefore:row.reuseBefore,topReturn:kind==='export'&&phase==='return'&&depth===0};
+      return {reuseBefore:row.reuseBefore,reuseReturn:row.reuseReturn===true,topReturn:kind==='export'&&phase==='return'&&depth===0};
     },
     finish(){require(!invalid&&ended&&!stack.length&&!liveDepth&&readyAt===ready.length&&deferredAt===deferred.length&&matched===planned,'unexhausted plan');}
   };

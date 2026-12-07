@@ -45,7 +45,7 @@ function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, read
       gl.some(g=>!sigs.exports.some(e=>e.kind==='global'&&e.index===g.index&&e.name==='__wrg'+g.index)))
     throw Error('unsupported/unexported mutable global or import type');
   let chain='compressed-full-crossings-sha256-v1', events=0, epoch=0, avoidedFullHashes=0;
-  const endpoints=[];let marks=0, prior=null, adjacentFullHashes=0;
+  const endpoints=[];let marks=0, prior=null, adjacentFullHashes=0, importReturnFullHashes=0;
   const digestText = text => { // JSON here is ASCII: names are escaped below.
     const b=new Uint8Array(text.length);for(let i=0;i<text.length;i++)b[i]=text.charCodeAt(i);return hash(b);
   };
@@ -77,9 +77,10 @@ function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, read
     // The readonly-return proof spans only this call. The separate adjacent
     // gate above can supply its before digest ONLY in the private grammar-
     // bound replay. Traps use the full reader; globals ALWAYS read afresh.
-    const reuse=eligible&&turn===epoch&&buffer===memories[0].buffer&&before.memoryBytes===buffer.byteLength;
-    if(reuse)avoidedFullHashes++;
     const returned=adjacent?.cross(kind,name,index,'return',result);
+    const importReuse=kind==='import'&&returned?.reuseReturn===true;
+    const reuse=(eligible||importReuse)&&turn===epoch&&buffer===memories[0].buffer&&before.memoryBytes===buffer.byteLength;
+    if(reuse){avoidedFullHashes++;if(importReuse)importReturnFullHashes++;}
     const after=record(kind,name,index,'return',result,reuse?before.memorySha256:undefined);
     if(returned?.topReturn)prior={digest:after.memorySha256,buffer:memories[0].buffer,bytes:after.memoryBytes,epoch};
     return result;
@@ -96,7 +97,7 @@ function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, read
       for(const [name,v] of Object.entries(ex))out[name]=typeof v==='function'?wrap('export',name,index,v,m):v;
       return {exports:out};
     }};
-  return {webAssembly,state:()=>state(),statistics:()=>({avoidedFullHashes,...(adjacent?{adjacentFullHashes}: {})}),mark(kind,batch){if(kind!==1)throw Error('non-batch mark');marks++;
+  return {webAssembly,state:()=>state(),statistics:()=>({avoidedFullHashes,...(adjacent?{adjacentFullHashes,...(importReturnFullHashes?{importReturnFullHashes}: {})}: {})}),mark(kind,batch){if(kind!==1)throw Error('non-batch mark');marks++;
       if(!batches||batches.includes(batch))endpoints.push({batch,...state()});},
     finish(){return {endpoints,marks,crossings:{encoding:'compressed-full-crossings-sha256-v1',events,sha256:chain}};}};
 }
@@ -251,7 +252,7 @@ function observeNode(inputs) {
 // Both byte strings and the published loader are pinned before serialization.
 const MEMORY_READER_SOURCE_SHA256='e1a3febbbb23d895cb8bc3661fb2b3923269c068959086dfc1b0eea3f0e8c695';
 function pinnedMemoryReader(options) {
-  check(['full-memory-sha256-v1','full-memory-sha256-exact-cache-v1','full-memory-sha256-readonly-export-v1','full-memory-sha256-adjacent-export-v1'].includes(options?.kind),'memory reader version');
+  check(['full-memory-sha256-v1','full-memory-sha256-exact-cache-v1','full-memory-sha256-readonly-export-v1','full-memory-sha256-adjacent-export-v1','full-memory-sha256-synchronous-import-v1'].includes(options?.kind),'memory reader version');
   const sourceFile=require.resolve('./full-memory-sha256.js');
   check(sha(fs.readFileSync(sourceFile))===MEMORY_READER_SOURCE_SHA256,'memory reader source identity');
   const helper=require(sourceFile),modules={},files=[sourceFile];
@@ -262,12 +263,14 @@ function pinnedMemoryReader(options) {
   }
   const cacheFile=options.kind==='full-memory-sha256-exact-cache-v1' ? require.resolve('./perf-memory-sha-exact-cache.js') : null;
   if(cacheFile)files.push(cacheFile);
-  const adjacentFile=options.kind==='full-memory-sha256-adjacent-export-v1' ? require.resolve('./perf-adjacent-endpoint.cjs') : null;
+  const importReturns=options.kind==='full-memory-sha256-synchronous-import-v1';
+  const adjacentFile=options.kind==='full-memory-sha256-adjacent-export-v1'||importReturns ? require.resolve('./perf-adjacent-endpoint.cjs') : null;
   if(adjacentFile)files.push(adjacentFile);
-  const readonlyFile=['full-memory-sha256-readonly-export-v1','full-memory-sha256-adjacent-export-v1'].includes(options.kind) ? require.resolve('./perf-readonly-endpoint.cjs') : null;
+  const readonlyFile=['full-memory-sha256-readonly-export-v1','full-memory-sha256-adjacent-export-v1','full-memory-sha256-synchronous-import-v1'].includes(options.kind) ? require.resolve('./perf-readonly-endpoint.cjs') : null;
   const proofFiles=readonlyFile ? [readonlyFile,require.resolve('./wasm-export-memory-effects.cjs'),require.resolve('./wasm-abi-diff.js')] : [];
   files.push(...proofFiles);
-  return {sourceFile,cacheFile,readonlyFile,adjacentFile,modules,files,identity:{kind:options.kind,sourceSha256:MEMORY_READER_SOURCE_SHA256,
+  return {sourceFile,cacheFile,readonlyFile,adjacentFile,importReturns,modules,files,identity:{kind:options.kind,sourceSha256:MEMORY_READER_SOURCE_SHA256,
+    ...(importReturns?{importReturnReuse:'only exact consumed direct matching normal import CALL-to-RETURN; no intervening writer or nested crossing; private synchronous custody'}:{}),
     ...(adjacentFile?{adjacentSourceSha256:sha(fs.readFileSync(adjacentFile)),adjacentReuse:'fresh exact consumed grammar; matched/exhausted ordered crossing plan; private synchronous FULL replay only'}:{}),
     ...(readonlyFile?{readonlySources:Object.fromEntries(proofFiles.map(f=>[f,sha(fs.readFileSync(f))])),
       reuse:adjacentFile?'exact readonly return plus independently validated adjacent boundary; ALL globals fresh; private synchronous writer custody':
@@ -291,7 +294,7 @@ function nativeSource(inputs,engine,memoryReader) {
 var observation=adjacentLibrary.execute(WebAssembly,WasmSigs,WarpLog,adjacentLibrary.replayFactory,(${observer.toString()}),(${portableSha.toString()}),function(memory){
   var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';
   return fullMemoryHelper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules[kind])});
-},bytes,__gzipSegment,${JSON.stringify(inputs.original.endpoints.map(b=>b.batch))},readonlyLibrary.create(WebAssembly));
+},bytes,__gzipSegment,${JSON.stringify(inputs.original.endpoints.map(b=>b.batch))},readonlyLibrary.create(WebAssembly),${acceleration.importReturns});
 print('ENDPOINT-OBSERVATION '+JSON.stringify(observation));
 print('WARP-GZIP-DONE');\n`;
   }

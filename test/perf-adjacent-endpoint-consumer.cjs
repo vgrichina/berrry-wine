@@ -10,14 +10,15 @@ const u=n=>{const b=[];do{b.push((n&127)|((n>>>=7)?128:0));}while(n);return b;};
 const si=n=>{const b=[];n=BigInt(n);for(;;){const x=Number(n&127n);n>>=7n;const more=!((n===0n&&!(x&64))||(n===-1n&&(x&64)));b.push(x|(more?128:0));if(!more)return b;}};
 const str=s=>[...u(s.length),...Buffer.from(s)];
 const vec=a=>[...u(a.length),...a.flat()],sec=(id,b)=>[id,...u(b.length),...b];
-function fixture(pages,shared){
+function fixture(pages,shared,importReturns=false){
   const ic=n=>[0x41,...si(n)],last=pages*65536-1,store=n=>[...ic(last),...ic(n),0x3a,0,0];
+  const poke=importReturns?[...ic(123),0x10,0,0x1a]:[0x10,0];
   const functions=[
     ['read',1,[...ic(last),0x2d,0,0]],
     ['change',0,[...ic(77),0x24,0,0x42,...si(123456789012345n),0x24,1,
       0x43,0,0,0xc0,0x3f,0x24,2,0x44,0,0,0,0,0,0,0x02,0x40,0x24,3,...ic(0),0x24,...u(785)]],
     ['store',2,[...ic(last),0x20,0,0x3a,0,0]],
-    ['nested',0,[...store(9),0x10,0,...store(10),0x10,0,...store(11)]],
+    ['nested',0,[...store(9),...poke,...store(10),...poke,...store(11)]],
     ['trap',0,[...store(44),0]],
     ['grow',0,[...ic(1),0x40,0,0x1a]],
     ['startwrite',0,[...ic(0),...ic(13),0x3a,0,0]],
@@ -25,19 +26,26 @@ function fixture(pages,shared){
   const globals=Array.from({length:786},(_,i)=>[0x7f,1,...ic(i===785?77:0),11]);
   globals[1]=[0x7e,1,0x42,0,11];globals[2]=[0x7d,1,0x43,0,0,0,0,11];globals[3]=[0x7c,1,0x44,0,0,0,0,0,0,0,0,11];
   return new Uint8Array([0,97,115,109,1,0,0,0,
-    ...sec(1,vec([[0x60,0,0],[0x60,0,1,0x7f],[0x60,1,0x7f,0]])),
-    ...sec(2,vec([[...str('host'),...str('memory'),2,shared?3:1,...u(pages),...u(pages+1)],[...str('host'),...str('poke'),0,0]])),
+    ...sec(1,vec([[0x60,0,0],[0x60,0,1,0x7f],[0x60,1,0x7f,0],...(importReturns?[[0x60,1,0x7f,1,0x7f]]:[])])),
+    ...sec(2,vec([[...str('host'),...str('memory'),2,shared?3:1,...u(pages),...u(pages+1)],[...str('host'),...str('poke'),0,importReturns?3:0]])),
     ...sec(3,vec(functions.map(f=>u(f[1])))),...sec(6,vec(globals)),
     ...sec(7,vec([...functions.map((f,i)=>[...str(f[0]),0,...u(i+1)]),...globals.map((_,i)=>[...str('__wrg'+i),3,...u(i)])])),
     ...sec(8,u(7)),...sec(10,vec(functions.map(f=>{const b=[0,...f[2],11];return [...u(b.length),...b];})))]);
 }
-function generated(bytes,pages,shared,large){
+function generated(bytes,pages,shared,large,importReturns=false){
   const sigs=S.parse(bytes),gl=sigs.globals.filter(g=>g.mutable),events=[],last=pages*65536-1;
-  const e=(...v)=>events.push(v),call=(name,args=[],result=[],inst=0)=>{e(L.T_XCALL,sigs.exports.findIndex(x=>x.name===name),inst,...args);e(L.T_XRET,...result);};
+  const e=(...v)=>{if(importReturns&&v[0]===L.T_ICALL)v.push(123);if(importReturns&&v[0]===L.T_IRET)v.push(456);events.push(v);},call=(name,args=[],result=[],inst=0)=>{e(L.T_XCALL,sigs.exports.findIndex(x=>x.name===name),inst,...args);e(L.T_XRET,...result);};
   const mem=value=>e(L.T_MEM,1,last,1,value);
   const snap=chunked=>{const row=[L.T_SNAP,2,gl.length];for(let i=0;i<2;i++)for(const g of gl)row.push(g.index,g.type,...L.valueWords(g.type,g.type===0x7e?0n:g.index===785?77:0));row.push(chunked?L.SNAP_PAGES_FOLLOW:0);events.push(row);};
   snap(false);e(L.T_MARK,1,0);call('read',[],[0]);call('change');call('read',[],[0]);
   mem(large?23:7);call('read',[],[large?23:7]);
+  if(importReturns){
+    // Two direct synchronous import intervals. Guest stores occur BETWEEN
+    // them, so the second CALL must hash afresh even after a reused RETURN.
+    e(L.T_XCALL,sigs.exports.findIndex(x=>x.name==='nested'),0);
+    e(L.T_ICALL,0,0);e(L.T_IRET);e(L.T_ICALL,0,0);e(L.T_IRET);e(L.T_XRET);
+    if(large)mem(23); // retain independent full512MiB final SHA control
+  }
   if(!large){
     mem(0);call('read',[],[0]);
     mem(7);mem(0);call('read',[],[0]); // writer reverted BEFORE any observation
@@ -46,6 +54,17 @@ function generated(bytes,pages,shared,large){
     e(L.T_XCALL,sigs.exports.findIndex(x=>x.name==='nested'),0);
     for(const value of [12,14]){e(L.T_ICALL,0,0);mem(value);call('read',[],[value],1);e(L.T_IRET);}
     e(L.T_XRET);call('read',[],[11]);
+    if(importReturns){
+      e(L.T_XCALL,sigs.exports.findIndex(x=>x.name==='nested'),0);
+      e(L.T_ICALL,0,0);mem(7);mem(9);e(L.T_IRET); // reverted writer STILL denies
+      e(L.T_ICALL,0,0);call('store',[14],[],1);e(L.T_IRET); // nested guest writer
+      e(L.T_XRET);call('read',[],[11]);
+      e(L.T_XCALL,sigs.exports.findIndex(x=>x.name==='nested'),0);
+      e(L.T_ICALL,0,0);e(L.T_ITHROW);e(L.T_XTHROW);mem(11);
+      e(L.T_XCALL,sigs.exports.findIndex(x=>x.name==='nested'),0);
+      e(L.T_ICALL,0,0);snap(true);e(L.T_PAGES,0);e(L.T_IRET);
+      e(L.T_ICALL,0,0);e(L.T_INST,3);e(L.T_IRET);e(L.T_XRET);
+    }
     e(L.T_XCALL,sigs.exports.findIndex(x=>x.name==='trap'),0);e(L.T_XTHROW);call('read',[],[44]);
     call('grow');call('read',[],[44]);call('change');call('read',[],[44]);
   }
@@ -61,7 +80,7 @@ function generated(bytes,pages,shared,large){
   const chunks=[];for(let i=0;i<events.length;i+=7)chunks.push(events.slice(i,i+7).flat());
   return chunks.map((body,n)=>new Uint32Array([...(n?[L.SEG_MAGIC,n,L.fnvBytes(bytes)]:[L.MAGIC,3,pages,pages+1,sigs.funcImports.length,sigs.exports.length,bytes.length,L.fnvBytes(bytes)]),...body,...(n+1<chunks.length?[L.T_SEG,n+1]:[])]));
 }
-function controls(C,A,R,S,L,Helper,codes,bytes,segments,large,expected,hash){
+function controls(C,A,R,S,L,Helper,codes,bytes,segments,large,expected,hash,importReturns=false){
   let checks=0;
   function check(v,m){if(!v)throw Error('adjacent controls: '+m);checks++;}
   const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -73,7 +92,7 @@ function controls(C,A,R,S,L,Helper,codes,bytes,segments,large,expected,hash){
       const reader=portable?null:Helper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(codes[key])});
       return {fullHex(){hashes++;hashedBytes+=memory.buffer.byteLength;return reader?reader.fullHex():hash(new Uint8Array(memory.buffer));}};};
     let observation;
-    if(optional)observation=A.execute(WebAssembly,S,L,factory,C.observer,chain,readerFactory,inputBytes,n=>new Uint32Array(inputSegments[n]),[0,1],R.create(WebAssembly));
+    if(optional)observation=A.execute(WebAssembly,S,L,factory,C.observer,chain,readerFactory,inputBytes,n=>new Uint32Array(inputSegments[n]),[0,1],R.create(WebAssembly),importReturns);
     else {
       const o=C.observer(WebAssembly,S.parse(inputBytes),chain,L.valueWords,[0,1],readerFactory),core=factory(o.webAssembly);
       const result=core.run({wasm:inputBytes,log:new Uint32Array(inputSegments[0]),segment:n=>new Uint32Array(inputSegments[n]),hash:'full',now:()=>0,onMark:o.mark});
@@ -94,13 +113,24 @@ function controls(C,A,R,S,L,Helper,codes,bytes,segments,large,expected,hash){
   check(observed.adjacentFullHashes>0,'actual adjacent before hashes avoided');
   check(reference.hashes-candidate.hashes===observed.avoidedFullHashes,'actual full-hash count agrees');
   check(observed.avoidedFullHashes>observed.adjacentFullHashes,'readonly return proof still composes');
+  if(importReturns){
+    check(observed.importReturnFullHashes===2,'exactly two direct import returns avoid hashes');
+    const imports=candidate.states.map((s,i)=>({s,i})).filter(({s})=>s[1]==='import');
+    const fresh=i=>i>0&&candidate.hashAt[i]>candidate.hashAt[i-1];
+    check(imports.filter(({s})=>s[4]==='call').every(({i})=>fresh(i)),'EVERY import CALL fresh including guest writes after previous RETURN');
+    check(imports.filter(({s})=>s[4]==='return').every(({i},n)=>fresh(i)===(n>=2)),'ONLY direct returns reuse; MEM reverted and nested exports fresh');
+    if(large){const old=A.execute(WebAssembly,S,L,replay,C.observer,hash,
+      memory=>Helper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(codes[typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared'])}),
+      bytes,n=>new Uint32Array(segments[n]),[0,1],R.create(WebAssembly));
+    check(same(old.proof,candidate.observation.proof)&&!old.memoryReuse.importReturnFullHashes,'existing adjacent mode unchanged and proof identical');}
+  }
   if(!large){
     const portable=run(false,true);check(same(portable.observation.proof,candidate.observation.proof),'PORTABLE reader ENTIRE proof identical');
     const state=(name,phase)=>candidate.states.filter(s=>s[2]===name&&s[4]===phase);
     check(state('change','return')[0][6].rows[0].globals[785].words[0]===0,'global785 fresh reset');
     check(state('change','return')[0][6].rows[0].globals.slice(0,4).every((g,i)=>same(g.words,reference.states.find(s=>s[2]==='change'&&s[4]==='return')[6].rows[0].globals[i].words)),'all four global types fresh');
     const importCalls=candidate.states.filter(s=>s[1]==='import'&&s[4]==='call');
-    check(importCalls.length===2&&importCalls[0][6].memorySha256!==importCalls[1][6].memorySha256,'guest writes between nested imports visible');
+    check(importCalls.length===(importReturns?9:2)&&importCalls[0][6].memorySha256!==importCalls[1][6].memorySha256,'guest writes between nested imports visible');
     const readReturns=state('read','return');
     check(readReturns.some(s=>s[5]===7)&&readReturns.some(s=>s[5]===0),'MEM changed then reverted observed');
     const readCalls=candidate.states.map((s,i)=>({s,i})).filter(({s})=>s[1]==='export'&&s[2]==='read'&&s[4]==='call');
@@ -109,7 +139,7 @@ function controls(C,A,R,S,L,Helper,codes,bytes,segments,large,expected,hash){
     check(fresh(readCalls[4].i),'two MEM writes reverted before next call STILL force fresh full hash');
     check(fresh(readCalls[5].i),'SNAP/PAGES forces fresh full hash');
     check(fresh(readCalls[6].i),'INST/start forces fresh full hash');
-    check(candidate.states.every((s,i)=>s[1]!=='import'||fresh(i)),'EVERY nested import call AND return memory fresh');
+    if(!importReturns)check(candidate.states.every((s,i)=>s[1]!=='import'||fresh(i)),'EVERY nested import call AND return memory fresh');
     check(candidate.states.every((s,i)=>s[4]!=='throw'||fresh(i)),'EVERY trap observation memory fresh');
     check(readReturns.some(s=>s[5]===5),'PAGES restore observed');
     check(candidate.states.some(s=>s[6].rows.length===3),'instance start write and new globals observed');
@@ -149,7 +179,7 @@ function writeTransport(file,segments){
   const rows=[];for(const [index,w] of segments.entries()){const raw=Buffer.from(w.buffer,w.byteOffset,w.byteLength),packed=zlib.gzipSync(raw);fs.writeFileSync(index?file+'.s'+index:file,packed,{flag:'wx'});rows.push({index,bytes:raw.length,gzipBytes:packed.length,sha256:sha(raw),gzipSha256:sha(packed)});}
   fs.writeFileSync(file+'.transport.json',JSON.stringify({version:1,codec:'gzip',chunkBytes:1048576,segments:rows}));
 }
-async function main(){
+async function main({importReturns=false}={}){
   const emit=process.argv.find(a=>a.startsWith('--emit='))?.slice(7);assert(emit,'--emit=NEW_DIRECTORY required');fs.mkdirSync(emit);
   const large=process.argv.includes('--large'),modules=require('../tools/full-memory-sha256-build.cjs').build().modules;
   const codes=Object.fromEntries(Object.entries(modules).map(([k,v])=>[k,Array.from(v.bytes)]));
@@ -158,13 +188,13 @@ async function main(){
   const common=libs+'\n'+reader+'\nvar C={observer:('+C.observer.toString()+')};\nvar hash=('+C.portableSha.toString()+');\nvar R='+R.nativeLibrarySource(C.portableSha.toString())+';\nvar A='+A.nativeSource(replay)+';\n';
   for(const shared of [false,true]){
     const name=shared?'shared':'unshared',dir=path.join(emit,name);fs.mkdirSync(dir);
-    const bytes=fixture(large?8192:1,shared);assert(WebAssembly.validate(bytes));
-    const segments=generated(bytes,large?8192:1,shared,large);writeTransport(path.join(dir,'fixture.warp.gz'),segments);fs.writeFileSync(path.join(dir,'fixture.wasm'),bytes);
+    const bytes=fixture(large?8192:1,shared,importReturns);assert(WebAssembly.validate(bytes));
+    const segments=generated(bytes,large?8192:1,shared,large,importReturns);writeTransport(path.join(dir,'fixture.warp.gz'),segments);fs.writeFileSync(path.join(dir,'fixture.wasm'),bytes);
     const zeros=Buffer.alloc(1048576),tail=Buffer.alloc(1048576);tail[tail.length-1]=23;
     const digest=last=>{const h=crypto.createHash('sha256');for(let i=0;i<512;i++)h.update(i===511&&last?tail:zeros);return h.digest('hex');};
     const final=Buffer.alloc(131072);final[0]=13;final[65535]=44;
     const expected={initial:large?digest(false):sha(Buffer.alloc(65536)),final:large?digest(true):sha(final)};
-    const call='('+controls.toString()+')(C,A,R,WasmSigs,WarpLog,FullMemorySha256,'+JSON.stringify(codes)+',new Uint8Array('+JSON.stringify(Array.from(bytes))+'),segments,'+large+','+JSON.stringify(expected)+',hash)';
+    const call='('+controls.toString()+')(C,A,R,WasmSigs,WarpLog,FullMemorySha256,'+JSON.stringify(codes)+',new Uint8Array('+JSON.stringify(Array.from(bytes))+'),segments,'+large+','+JSON.stringify(expected)+',hash,'+importReturns+')';
     const body="print('ADJACENT-CONTROLS '+JSON.stringify("+call+"));\n";
     fs.writeFileSync(path.join(dir,'native-controls.js'),common+require('../tools/wasm-replay/gzip-native.cjs').shellReader+'\nvar segments=[],w=__gzipSegment(0);segments.push(w);while(w[w.length-2]===WarpLog.T_SEG){w=__gzipSegment(w[w.length-1]);segments.push(w);}\n'+body+"print('WARP-GZIP-DONE');\n");
     if(!process.argv.includes('--prepare-only')){
@@ -176,4 +206,5 @@ async function main(){
   fs.writeFileSync(path.join(emit,'source-identities.json'),JSON.stringify(Object.fromEntries(pins.map(f=>[f,sha(fs.readFileSync(f))])),null,2));
   console.log('PREPARED adjacent compressed controls '+emit);
 }
-main().catch(e=>{console.error(e);process.exitCode=1;});
+module.exports={main,fixture,generated,controls};
+if(require.main===module)main().catch(e=>{console.error(e);process.exitCode=1;});
