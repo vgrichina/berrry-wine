@@ -1941,3 +1941,10 @@ mutation. The original expiry is now inactive.
 passed on pinned main with personally reviewed pixels. Replay, browser/audio,
 performance and distribution gates remain open; historical capsules are not
 current-module proof. No emulator source change or media download was needed.
+
+## 2026-12-07: NanoKey acquired in retained Training route
+
+[Ordinary NanoKey pickup and inventory Keys:1](deus-ex-training-nanokey-and-next-door-20261207T1424.md)
+are proved on the exact historical 1356 module. FIRST2428 fresh strict restore
+passes full512/all4×4415/all19 canonical host parts and exact40. The next door
+and original FIRST exact40 endpoint remain open; no BEST or code change.
