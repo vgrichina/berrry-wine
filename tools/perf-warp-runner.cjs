@@ -32,6 +32,16 @@ function verifyReplay(child, nested, expected, executable) {
     nested.engine === (expected.engine === 'd8' ? 'd8' : 'sm'), 'nested executable/engine mismatch');
   const actual = shellResult(nested, nested.engine);
   const reported = JSON.parse(child.stdout);
+  if (expected.cpuScope === 'transport-host-and-native-shell') {
+    const closures = nested.stderr.split('\n').filter(s => s.startsWith('WARP-GZIP-CLOSURE '));
+    check(closures.length === 1, 'missing/ambiguous native gzip closure');
+    const closure = JSON.parse(closures[0].slice('WARP-GZIP-CLOSURE '.length));
+    check(closure.code === 0 && closure.signal === null && closure.stdoutEOF === true &&
+      closure.stderrEOF === true && closure.done === true && Number.isSafeInteger(closure.segments) &&
+      closure.segments > 0 && closure.requested === closure.segments, 'incomplete native gzip closure');
+    Object.assign(actual, { logCompression: 'gzip', cpuScope: expected.cpuScope, nativeClosure: closure,
+      gzipWork: 'full-chain-preflight-and-on-demand-authenticated-decode', rawPersistedBytes: 0 });
+  }
   check(equal(reported, { engine: nested.engine, engineArgs: '', rep: 0, ...actual }),
     'outer JSON does not match retained nested engine output/CPU');
   check(equal(parsed.correctness.counts, expected.counts), 'capture crossing counts changed');
@@ -51,11 +61,13 @@ function segments(loaded, capture) {
 }
 
 // Exported separately so real tiny-WARP tooling tests cannot create game records.
-function runReplay({ wasm, log, engine, executable, expected }) {
+function runReplay({ wasm, log, engine, executable, expected, transport }) {
+  check(expected.cpuScope === undefined || expected.cpuScope === (transport?.cpuScope || 'engine-process'),
+    'expected/transport CPU scope mismatch');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'perf-warp-runner-'));
   try {
     const receipt = path.join(dir, 'engine.json');
-    const invocation = warp.invocation({ replayCli: CLI, wasm, log, engine, executable });
+    const invocation = warp.invocation({ replayCli: CLI, wasm, log, engine, executable, transport });
     invocation.args.push(`--process-receipt=${receipt}`);
     const child = cp.spawnSync(invocation.executable, invocation.args, {
       encoding: 'utf8', env: { ...process.env, ...invocation.env },
@@ -70,15 +82,46 @@ function runReplay({ wasm, log, engine, executable, expected }) {
     check(!child.error && child.status === 0 && child.signal === null,
       `replay failed: ${child.error?.message || child.status}; ${child.stderr || ''}`);
     const nested = JSON.parse(fs.readFileSync(receipt, 'utf8'));
-    const observation = verifyReplay(child, nested, { ...expected, engine }, executable);
+    const observation = verifyReplay(child, nested,
+      { ...expected, engine, cpuScope: transport?.cpuScope || 'engine-process' }, executable);
     return { observation, retained: { invocation: invocation.args, stdout: child.stdout,
       stderr: child.stderr, nested } };
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
+// Deliberately an observation API, not a game-measurement producer. Existing
+// endpoint/global qualification cannot yet consume this transport. Callers own
+// the native supervisor, finite slot admission and output budget.
+function runCompressedRecipe({ directory, engine, executable }) {
+  const loaded = perf.loadRecipe(directory), r = loaded.recipe;
+  check(r.replayTransport, 'compressed recipe transport required');
+  executable = fs.realpathSync(executable);
+  const toolFiles = [__filename, CLI, require.resolve('./perf-suite.js'), require.resolve('./perf-warp-adapter.cjs'),
+    ...['gzip-reader.cjs', 'gzip-native.cjs', 'replay-core.js', 'log-format.js', 'wasm-sigs.js']
+      .map(n => path.join(__dirname, 'wasm-replay', n)), executable];
+  const toolSha256 = Object.fromEntries(toolFiles.map(file => [file, digest(file)]));
+  const capture = JSON.parse(fs.readFileSync(loaded.artifacts.evidence, 'utf8'));
+  const expected = capture.replayWindow;
+  check(expected && expected.firstMark === r.work.startBatch && expected.lastMark === r.work.endBatch &&
+    expected.runCalls === r.work.replayCalls, 'reviewed replay window/work mismatch');
+  const result = runReplay({ wasm: loaded.artifacts.wasm, log: loaded.artifacts.replay,
+    transport: r.replayTransport, engine, executable, expected });
+  check(perf.loadRecipe(directory).recipeSha256 === loaded.recipeSha256, 'capture changed during replay');
+  check(toolFiles.every(file => digest(file) === toolSha256[file]), 'execution tooling changed during replay');
+  return { ...result, recipeSha256: loaded.recipeSha256, replayTransport: r.replayTransport,
+    toolSha256, identities: { commit: r.commit, sourcePatchSha256: r.sourcePatch?.sha256 ?? null,
+      ...Object.fromEntries(['input', 'snapshot', 'wasm', 'replay', 'evidence'].map(k => [k + 'Sha256', r[k].sha256])) },
+    measurementReady: false, cpu: null, fps: null,
+    limitations: ['Compressed endpoint/global qualification is not integrated into perf-suite.',
+      'Transport host plus waited native shell CPU is diagnostic and incompatible with engine-only suite samples.'] };
+}
+
 function runJob(job) {
   check(job?.schemaVersion === 1 && job.operation === 'fixed-work-replay', 'invalid suite job');
   const loaded = perf.loadRecipe(job.directory);
+  // Qualification producers/readers remain frozen. Do not send gzip bytes to
+  // their raw scanner or label transport-host CPU as engine-only measurement.
+  perf.requireMeasurementIntegration(loaded);
   check(loaded.recipeSha256 === job.recipeSha256, 'job recipe identity changed');
   const name = job.engine?.name;
   check(perf.ENGINES.includes(name), 'unsupported engine');
@@ -122,7 +165,7 @@ function runJob(job) {
   perf.validateRecord(record, loaded, name);
   return record;
 }
-module.exports = { verifyReplay, runReplay, runJob, captureFields };
+module.exports = { verifyReplay, runReplay, runCompressedRecipe, runJob, captureFields };
 if (require.main === module) {
   try { console.log(JSON.stringify(runJob(JSON.parse(fs.readFileSync(0, 'utf8'))))); }
   catch (error) { console.error(`perf-warp-runner: ${error.message}`); process.exitCode = 1; }

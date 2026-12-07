@@ -17,14 +17,21 @@ function engineName(name) {
   check(['d8', 'spidermonkey'].includes(name), 'unsupported suite engine');
   return name === 'spidermonkey' ? 'sm' : 'd8';
 }
-function invocation({ replayCli, wasm, log, engine, executable }) {
+function invocation({ replayCli, wasm, log, engine, executable, transport }) {
   const shell = engineName(engine);
   for (const p of [replayCli, wasm, log, executable]) {
     check(typeof p === 'string' && path.isAbsolute(p) && !p.includes('\0'), 'absolute input paths required');
   }
-  return { executable: process.execPath,
+  const command = { executable: process.execPath,
     args: [replayCli, 'replay', `--log=${log}`, `--wasm=${wasm}`, `--engine=${shell}`, '--reps=1'],
     env: { [`WARP_${shell.toUpperCase()}`]: executable } };
+  if (transport !== undefined) {
+    check(transport.compression === 'gzip' && transport.cpuScope === 'transport-host-and-native-shell' &&
+      Number.isSafeInteger(transport.maxSegmentBytes) && transport.maxSegmentBytes >= 32 &&
+      transport.maxSegmentBytes <= 536870912, 'unsupported compressed transport/cap/CPU scope');
+    command.args.push('--log-compression=gzip', '--gzip-max-segment-bytes=' + transport.maxSegmentBytes);
+  }
+  return command;
 }
 function microseconds(ms) {
   check(typeof ms === 'number' && Number.isFinite(ms) && ms >= 0, 'missing/invalid process CPU');
@@ -40,6 +47,11 @@ function parse(child, expected) {
   const lines = child.stdout.trim().split(/\r?\n/);
   check(lines.length === 1 && lines[0].length > 0, 'expected exactly one upstream JSON receipt');
   const r = JSON.parse(lines[0]);
+  const compressed = expected?.cpuScope === 'transport-host-and-native-shell';
+  check(expected?.cpuScope === undefined || compressed || expected.cpuScope === 'engine-process',
+    'unsupported expected CPU scope');
+  check(compressed ? r.cpuScope === expected.cpuScope && r.logCompression === 'gzip' :
+    r.cpuScope === undefined && r.logCompression === undefined, 'CPU scope/transport mismatch');
   check(expected && r && r.engine === engineName(expected.engine) && r.rep === 0 && r.engineArgs === '',
     'engine/rep/options mismatch');
   check(r.ok === true && r.hashMode === 'full' && r.hash?.ok === true &&
@@ -60,6 +72,8 @@ function parse(child, expected) {
   const cpu = { source: 'process-user-system', scope: 'whole-process', allThreads: true,
     descendants: 'none', counterApi: 'wait4(child).ru_utime+ru_stime', target: 'engine-process',
     userMicroseconds: microseconds(r.procUserMs), systemMicroseconds: microseconds(r.procSysMs) };
+  if (compressed) Object.assign(cpu, { scope: 'transport-host-and-native-shell',
+    target: 'transport-host-and-native-shell', descendants: 'waited-native-shell' });
   check(Number.isSafeInteger(cpu.userMicroseconds + cpu.systemMicroseconds) &&
     cpu.userMicroseconds + cpu.systemMicroseconds > 0, 'invalid CPU total');
   return { kind: 'warp-cli-observation', engine: expected.engine, cpu,

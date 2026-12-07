@@ -80,6 +80,13 @@ const RECIPE_SCHEMA = {
     replay: artifactSchema, evidence: artifactSchema, work: workSchema,
   }),
 };
+// Optional consumer transport, separate from the unchanged decoded WARP ABI.
+// replay.sha256 names segment zero's COMPRESSED bytes; the pinned manifest
+// names both compressed and decoded identities/lengths for the entire chain.
+RECIPE_SCHEMA.properties.replayTransport = object({
+  compression: { const: 'gzip' }, manifest: artifactSchema,
+  maxSegmentBytes: integer(32), cpuScope: { const: 'transport-host-and-native-shell' },
+});
 // An inventory note is deliberately a separate schema. The commit identifies
 // inspected source, never a tested module. No null or fabricated capture hashes
 // are needed. `validate` counts these separately; `run` refuses incomplete work.
@@ -127,6 +134,11 @@ function validateShape(value, schema, at = 'recipe') {
 
 function validateRecipe(recipe) {
   validateShape(recipe, RECIPE_SCHEMA);
+  if (recipe.replayTransport) {
+    check(recipe.replayTransport.maxSegmentBytes <= 536870912, 'gzip decoder cap exceeds 512 MiB');
+    check(recipe.replayTransport.manifest.path === recipe.replay.path + '.transport.json',
+      'gzip manifest must accompany replay');
+  }
   const b = recipe.batch;
   check(Number.isSafeInteger(b.requested + b.slide) && b.actual >= b.requested &&
     b.actual <= b.requested + b.slide, 'snapshot batch outside bounded B+N slide');
@@ -159,6 +171,32 @@ function sameWork(a, b) {
   return Object.keys(workSchema.properties).every(key => a[key] === b[key]);
 }
 
+function replayTransport(directory, recipe) {
+  if (!recipe.replayTransport) return null;
+  validateRecipe(recipe);
+  const t = recipe.replayTransport;
+  const manifestFile = containedFile(directory, t.manifest.path);
+  check(fs.statSync(manifestFile).size <= 4 * 1024 * 1024, 'gzip manifest exceeds 4 MiB');
+  verifyArtifact(directory, t.manifest);
+  const manifest = readJSON(manifestFile);
+  const log = containedFile(directory, recipe.replay.path);
+  const reader = require('./wasm-replay/gzip-reader.cjs').createGzipReader(log,
+    { maxSegmentBytes: t.maxSegmentBytes });
+  // Resolve every segment inside the recipe root before the decoder opens it.
+  for (let i = 0; i < reader.segments; i++)
+    containedFile(directory, recipe.replay.path + (i ? '.s' + i : ''));
+  check(!fs.existsSync(log + '.s' + reader.segments), 'unmanifested gzip segment');
+  check(manifest.segments[0].gzipSha256 === recipe.replay.sha256, 'gzip replay identity mismatch');
+  reader.verifyAll();
+  verifyArtifact(directory, t.manifest);
+  return { ...t, manifest };
+}
+
+function requireMeasurementIntegration(loaded) {
+  check(!loaded.recipe.replayTransport,
+    'compressed consumer only: perf-suite endpoint/global qualification and engine-only CPU integration unavailable; transport-host-and-native-shell is not engine-process CPU');
+}
+
 function loadRecipe(directory, { allowPreparations = false, repositoryRoot = ROOT } = {}) {
   if (!fs.existsSync(path.join(directory, 'recipe.json')) && fs.existsSync(path.join(directory, 'qualified-replay.json'))) {
     return require('./perf-crossbuild-qualify.cjs').loadProjection(directory);
@@ -179,12 +217,15 @@ function loadRecipe(directory, { allowPreparations = false, repositoryRoot = ROO
     return { directory: path.resolve(directory), recipe, preparation: true, recipeSha256: sha256(bytes) };
   }
   validateRecipe(recipe);
+  const transport = replayTransport(directory, recipe);
   const artifacts = {};
   for (const key of ['input', 'snapshot', 'wasm', 'replay', 'evidence']) {
     artifacts[key] = verifyArtifact(directory, recipe[key]);
   }
   if (recipe.sourcePatch !== null) artifacts.sourcePatch = verifyArtifact(directory, recipe.sourcePatch);
   const e = readJSON(artifacts.evidence);
+  check(require('node:util').isDeepStrictEqual(e.replayTransport, recipe.replayTransport),
+    'capture replay transport identity mismatch');
   check(e.schemaVersion === 1 && e.kind === 'game-capture' && e.synthetic === false &&
     e.route === 'gameplay' && e.verification === 'reviewed' && e.snapshotRestored === true &&
     e.replayVerified === true && e.hermetic === true, 'missing reviewed gameplay/restore/replay evidence');
@@ -199,7 +240,8 @@ function loadRecipe(directory, { allowPreparations = false, repositoryRoot = ROO
   // Retain original capture logs, not just an assertion with missing evidence.
   check(Array.isArray(e.logs) && e.logs.length > 0, 'capture logs absent');
   for (const artifact of e.logs) verifyArtifact(directory, artifact);
-  return { directory: path.resolve(directory), recipe, recipeSha256: sha256(bytes), artifacts };
+  return { directory: path.resolve(directory), recipe, recipeSha256: sha256(bytes), artifacts,
+    ...(transport ? { transport } : {}) };
 }
 
 // The window-* producer's compact audit omits the stack/tail/SNAP assertions.
@@ -402,6 +444,7 @@ function projectWindowProducer({loaded, e, files, receipt, rawReceipt, expected,
 // repair recipes or fill absent assertions: alternate-schema values must agree
 // with hash-pinned original correctness, grammar audit and boundary receipts.
 function projectCapture(loaded) {
+  requireMeasurementIntegration(loaded);
   const {recipe:r, artifacts} = loaded, e = readJSON(artifacts.evidence);
   const base = loaded.captureDirectory || loaded.directory;
   const equal = (a,b,m) => check(require('node:util').isDeepStrictEqual(a,b), m);
@@ -535,6 +578,7 @@ function selectedCpuMicroseconds(cpu, metric) {
 }
 
 function validateRecord(record, loaded, engine, { synthetic = false, cpuMetric: metric } = {}) {
+  requireMeasurementIntegration(loaded);
   metric = cpuMetric(metric);
   const r = loaded.recipe;
   const candidate=loaded.testedBuild;
@@ -793,5 +837,5 @@ async function main(argv = process.argv.slice(2)) {
   console.log(JSON.stringify(report, null, 2));
 }
 module.exports = { RECIPE_SCHEMA, PREPARATION_SCHEMA, ENGINES, sha256, cpuMetric, selectedCpuMicroseconds, validateRecipe, loadRecipe, projectCapture, loadSuite,
-  validateRecord, aggregate, coverage, readRecords, parseArgs, main };
+  replayTransport, requireMeasurementIntegration, validateRecord, aggregate, coverage, readRecords, parseArgs, main };
 if (require.main === module) main().catch(error => { console.error(`perf-suite: ${error.message}`); process.exitCode = 1; });
