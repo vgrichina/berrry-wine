@@ -86,7 +86,7 @@ is claimed to have undergone another normal original-game restore.
 `recovery-command.json` supplies the exact Node, working directory, immutable
 loader, source/module/media pins and arguments with the later checkpoint.
 Recovery must use a fresh owned output directory and normal weighted slot
-admission. Both original task scopes remain closed; do not contact their
+admission. All task scopes remain closed; do not contact their
 endpoints. `owned-inputs.patch.gz` recovers the task helpers and pin files;
 their reconstruction and the authored fixture PE rebuild pass offline.
 
