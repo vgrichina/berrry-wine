@@ -654,9 +654,9 @@
   (region.declare $EDIT_LAYOUT_SCRATCH (size 0x00000C00) (align 0x00000100)
     (owner "09c3-wndprocs5-edit.wat:$edit_layout_len"))
   (region.declare $VIRTUAL_MAP_STATE (size 0x00000020) (align 0x00000100)
-    (owner "10-helpers.wat:$virtual_map_commit_locked"))
+    (owner "10-helpers.wat:$virtual_map_commit_locked_admitted"))
   (region.declare $VIRTUAL_MAP_TABLE (size 0x00020000) (align 0x00000010)
-    (owner "10-helpers.wat:$virtual_map_commit_locked"))
+    (owner "10-helpers.wat:$virtual_map_commit_locked_admitted"))
   ;; Ranges handed out by guest_map_alloc, i.e. MapViewOfFile views. Slot 0 is
   ;; the live count; slots 1.. are {guest base, size}. A view is not a
   ;; VirtualAlloc reservation, and VirtualFree refuses to touch one -- see

@@ -53,9 +53,26 @@
   ;; validates the entire group before calling this for any member. Callback
   ;; execution has already finished for every image in the group.
   (func (export "finish_dll_unload_locked")
+    (param $index i32) (param $generation i32) (param $token i32) (result i32)
+    (local $answer i32) (local $participation i32)
+    (local $base i32) (local $size i32) (local $row i32)
+    (if (i32.ge_u (local.get $index) (i32.atomic.load (global.get $DLL_SHARED))) (then (return (i32.const 0))))
+    (if (global.get $hx_depth) (then (return (i32.const 0))))
+    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+    (local.set $row (i32.add (global.get $DLL_TABLE) (i32.shl (local.get $index) (i32.const 5))))
+    (local.set $base (i32.load (local.get $row))) (local.set $size (i32.load offset=4 (local.get $row)))
+    (local.set $participation (call $hx_publication_enter))
+    (if (local.get $participation) (then
+      (if (call $virtual_map_publication_valid) (then
+        (local.set $answer (call $finish_dll_unload_admitted (local.get $index) (local.get $generation) (local.get $token)))))
+      (call $hx_publication_leave (local.get $participation))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    (if (local.get $answer) (then (call $process_code_cache_invalidate (local.get $base) (local.get $size))))
+    (local.get $answer))
+  (func $finish_dll_unload_admitted
       (param $index i32) (param $generation i32) (param $token i32) (result i32)
     (local $life i32) (local $row i32) (local $base i32) (local $size i32)
-    (local $sparse i32) (local $capacity i32)
+    (local $sparse i32) (local $capacity i32) (local $wa i32)
     (if (i32.ge_u (local.get $index) (i32.atomic.load (global.get $DLL_SHARED)))
       (then (return (i32.const 0))))
     (local.set $life (call $dll_lifecycle_row (local.get $index)))
@@ -63,20 +80,27 @@
           (i32.or (i32.ne (i32.load offset=4 (local.get $life)) (local.get $generation))
             (i32.ne (i32.load offset=44 (local.get $life)) (local.get $token))))
       (then (return (i32.const 0))))
+    (if (i32.eqz (call $finish_dll_row_preflight (local.get $index) (local.get $token))) (then (return (i32.const 0))))
     (local.set $row (i32.add (global.get $DLL_TABLE) (i32.shl (local.get $index) (i32.const 5))))
     (local.set $base (i32.load (local.get $row)))
     (local.set $size (i32.load offset=4 (local.get $row)))
     (local.set $sparse (i32.load offset=32 (local.get $life)))
     (local.set $capacity (i32.load offset=40 (local.get $life)))
-    (call $process_code_cache_invalidate (local.get $base) (local.get $size))
+    ;; Direct image bytes have a fixed affine address; never invoke g2w.
+    (local.set $wa (i32.add (i32.sub (local.get $base) (global.get $image_base)) (global.get $GUEST_BASE)))
+    (if (i32.eqz (local.get $sparse)) (then
+      (if (i32.or (i32.ge_u (local.get $wa) (region.end $DIRECT_WINDOW))
+        (i32.gt_u (local.get $capacity) (i32.sub (region.end $DIRECT_WINDOW) (local.get $wa))))
+        (then (return (i32.const 0))))))
     (if (local.get $sparse)
       (then
-        (if (i32.eqz (call $virtual_map_release (local.get $base))) (then (unreachable))))
+        (if (i32.eqz (call $virtual_map_release_locked_admitted (local.get $base)))
+          (then (return (i32.const 0)))))
       (else
         ;; VirtualProtect publishes direct-image overrides in the shared PTE
         ;; table. They belong to this generation, just like the image bytes.
-        (call $guest_page_clear_range (local.get $base) (local.get $capacity))
-        (memory.fill (call $g2w (local.get $base)) (i32.const 0) (local.get $capacity))))
+        (if (i32.eqz (call $guest_page_clear_range_admitted (local.get $base) (local.get $capacity))) (then (return (i32.const 0))))
+        (call $virtual_map_zero_admitted (local.get $wa) (local.get $capacity))))
     (memory.fill (local.get $row) (i32.const 0) (i32.const 32))
     (memory.fill (i32.add (global.get $DLL_RSRC_TABLE) (i32.shl (local.get $index) (i32.const 3)))
       (i32.const 0) (i32.const 8))
@@ -1731,3 +1755,63 @@
     (i32.const 0))
 
   (func (export "get_dll_path_table") (result i32) (global.get $DLL_PATH_TABLE))
+
+  ;; Post-callback retirement is one native operation for the entire token
+  ;; group. The host owns DLL_LOAD_LOCK before this call; this function takes
+  ;; the map lock before admission and never calls the host while admitted.
+  (func (export "finish_dll_group_locked") (param $members i64) (param $token i32) (result i32)
+    (local $participation i32) (local $i i32) (local $life i32) (local $answer i32)
+    (if (i64.eqz (local.get $members)) (then (return (i32.const 1))))
+    (if (i32.eqz (local.get $token)) (then (return (i32.const 0))))
+    (if (i32.gt_u (i32.atomic.load (global.get $DLL_SHARED)) (global.get $DLL_TABLE_CAPACITY)) (then (return (i32.const 0))))
+    (if (global.get $hx_depth) (then (return (i32.const 0))))
+    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+    (local.set $participation (call $hx_publication_enter))
+    (if (local.get $participation) (then
+      (if (call $virtual_map_publication_valid) (then
+        (local.set $answer (call $finish_dll_group_admitted (local.get $members) (local.get $token)))))
+      (call $hx_publication_leave (local.get $participation))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    ;; Whole-process invalidation also retires windows whose rows disappeared.
+    ;; This may log or call the host, so it follows the admission release.
+    (if (local.get $answer) (then (call $process_code_cache_invalidate (i32.const 0) (i32.const -1))))
+    (local.get $answer))
+
+  (func $finish_dll_row_preflight (param $index i32) (param $token i32) (result i32)
+    (local $life i32) (local $row i32) (local $base i32) (local $size i32) (local $wa i32)
+    (if (i32.ge_u (local.get $index) (i32.atomic.load (global.get $DLL_SHARED))) (then (return (i32.const 0))))
+    (local.set $life (call $dll_lifecycle_row (local.get $index)))
+    (if (i32.or (i32.ne (i32.load (local.get $life)) (global.get $DLL_LIFE_DETACHING))
+      (i32.ne (i32.load offset=44 (local.get $life)) (local.get $token))) (then (return (i32.const 0))))
+    (local.set $row (i32.add (global.get $DLL_TABLE) (i32.shl (local.get $index) (i32.const 5))))
+    (local.set $base (i32.load (local.get $row))) (local.set $size (i32.load offset=40 (local.get $life)))
+    (if (i32.or (i32.eqz (local.get $size)) (i32.and (i32.or (local.get $base) (local.get $size)) (i32.const 4095))) (then (return (i32.const 0))))
+    (if (i32.le_u (i32.add (local.get $base) (local.get $size)) (local.get $base)) (then (return (i32.const 0))))
+    (if (call $virtual_map_lease_mutation_busy_admitted (local.get $base) (local.get $size)) (then (return (i32.const 0))))
+    (if (i32.load offset=32 (local.get $life)) (then
+      ;; Every sparse image owns a reservation, even when no page is committed.
+      (if (i32.ne (call $virtual_reservation_base_locked (local.get $base)) (local.get $base)) (then (return (i32.const 0))))
+      (return (i32.const 1))))
+    (local.set $wa (i32.add (i32.sub (local.get $base) (global.get $image_base)) (global.get $GUEST_BASE)))
+    (if (i32.or (i32.ge_u (local.get $wa) (region.end $DIRECT_WINDOW))
+      (i32.gt_u (local.get $size) (i32.sub (region.end $DIRECT_WINDOW) (local.get $wa)))) (then (return (i32.const 0))))
+    (i32.const 1))
+
+  (func $finish_dll_group_admitted (param $members i64) (param $token i32) (result i32)
+    (local $i i32) (local $life i32)
+    ;; All rows are validated before the first row, auto-root or image changes.
+    (block $checked (loop $check
+      (br_if $checked (i32.eq (local.get $i) (i32.const 64)))
+      (if (i64.ne (i64.and (local.get $members) (i64.shl (i64.const 1) (i64.extend_i32_u (local.get $i)))) (i64.const 0)) (then
+        (if (i32.eqz (call $finish_dll_row_preflight (local.get $i) (local.get $token))) (then (return (i32.const 0))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $check)))
+    (local.set $i (i32.const 0))
+    (block $done (loop $apply
+      (br_if $done (i32.eq (local.get $i) (i32.const 64)))
+      (if (i64.ne (i64.and (local.get $members) (i64.shl (i64.const 1) (i64.extend_i32_u (local.get $i)))) (i64.const 0)) (then
+        (local.set $life (call $dll_lifecycle_row (local.get $i)))
+        (if (i32.eqz (call $finish_dll_unload_admitted (local.get $i) (i32.load offset=4 (local.get $life)) (local.get $token)))
+          (then (call $hx_abandon) (unreachable)))
+        (i32.store (i32.add (global.get $COM_DLL_AUTO_ROOTS) (i32.shl (local.get $i) (i32.const 2))) (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $apply)))
+    (i32.const 1))

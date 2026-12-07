@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/dll-loader.js",
+      "name": "host-file",
+      "baseSHA256": "cbdca7ed6ecce5d26002c13b42a613e3637c9c5ecd4a95e8c9c6b0670f138ca0",
+      "sha256": "cc401f3a8618db87aa8834e6d0ed98fd118f26f9e7fdd5ee7dc500335273b9ca",
+      "reason": "Post-callback DLL retirement calls one native group preflight/apply instead of retiring rows individually and clearing auto-roots before native admission. Existing loader-lock ownership, generation/token validation, reachability checks, detach callbacks and their order remain unchanged. No hx admission spans JS, callbacks, imports or waits. Native group refusal precedes every image/row/auto-root mutation; success releases native admission before cache invalidation and host resource callbacks. A refused post-callback group remains DETACHING and fails explicitly; no retry or resurrection. Legacy modules lacking the group export retain their existing path; broader host/restore/header writer coverage remains incomplete and production compactor stable-view admission stays disabled."
+    }
+  ]
+}

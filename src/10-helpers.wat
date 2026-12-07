@@ -723,6 +723,8 @@
   (func $virtual_reserve_at
       (param $guest i32) (param $size i32) (param $protect i32) (result i32)
     (local $lo i32)
+    (if (i32.or (i32.or (global.get $hx_control) (global.get $hx_retired)) (i64.ne (global.get $hx_ticket) (i64.const 0)))
+      (then (return (call $virtual_reserve_at_participating (local.get $guest) (local.get $size) (local.get $protect)))))
     (local.set $lo (i32.and (local.get $guest) (i32.const 0xFFFFF000)))
     (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
     (if (call $virtual_range_blocker_locked (local.get $lo)
@@ -938,7 +940,17 @@
   ;; Both searches retain the entire arena and step across the excluded band.
   ;; down=1 keeps the internal cursor policy; down=2 starts at the ceiling on
   ;; every call, as guest MEM_TOP_DOWN requires when a higher gap was released.
-  (func $virtual_reserve_place
+  (func $virtual_reserve_place (param $size i32) (param $down i32) (param $protect i32) (result i32)
+    (local $answer i32) (local $participation i32)
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (local.get $participation) (then
+      (if (call $virtual_map_publication_valid) (then
+        (local.set $answer (call $virtual_reserve_place_admitted (local.get $size) (local.get $down) (local.get $protect)))))
+      (call $hx_publication_leave (local.get $participation))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    (local.get $answer))
+  (func $virtual_reserve_place_admitted
       (param $size i32) (param $down i32) (param $protect i32) (result i32)
     (local $cand i32) (local $edge i32) (local $top i32) (local $min i32)
     (local $retry i32)
@@ -947,13 +959,13 @@
           (i32.gt_u (local.get $size)
             (i32.sub (global.get $VIRTUAL_ALLOC_TOP_INIT) (local.get $min))))
       (then (return (i32.const 0))))
-    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+
     ;; Never return an address whose pending ownership cannot be recorded.
     (if (i32.or (i32.load offset=20 (global.get $VIRTUAL_MAP_STATE))
           (i32.ge_u (i32.load offset=16 (global.get $VIRTUAL_MAP_STATE))
             (global.get $MAX_VIRTUAL_RESERVES)))
       (then
-        (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+
         (return (i32.const 0))))
     (local.set $cand (local.get $min))
     (if (local.get $down)
@@ -990,13 +1002,13 @@
         (local.get $cand) (local.get $size) (i32.eqz (local.get $down))))
       (if (i32.eqz (local.get $edge))
         (then
-          (call $virtual_reserve_record
+          (call $virtual_reserve_record_locked
             (local.get $cand) (local.get $size) (local.get $protect))
           (if (local.get $down)
             (then
               (call $virtual_shared_top_observe (local.get $cand))
               (global.set $virtual_alloc_top (local.get $cand))))
-          (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+
           (return (local.get $cand))))
       (if (local.get $down)
         (then
@@ -1008,7 +1020,7 @@
           (local.set $cand (i32.and
             (i32.add (local.get $edge) (i32.const 65535)) (i32.const -65536)))))
       (br $search)))
-    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+
     (i32.const 0))
 
   (func $virtual_reserve_down (param $size i32) (result i32)
@@ -1109,7 +1121,7 @@
   (func $virtual_map_commit_protect
       (param $guest i32) (param $size i32) (param $protect i32) (result i32)
     (local $r i32)
-    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
     (local.set $r (call $virtual_map_commit_locked
       (local.get $guest) (local.get $size) (local.get $protect) (i32.const 1)))
     (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
@@ -1261,17 +1273,37 @@
     (global.set $virtual_rejection_trace_budget
       (select (local.get $budget) (i32.const 16)
         (i32.lt_u (local.get $budget) (i32.const 16)))))
-  (func $virtual_commit_refused
-      (param $guest i32) (param $size i32) (param $reason i32) (result i32)
-    (if (global.get $virtual_rejection_trace_budget)
-      (then
-        (global.set $virtual_rejection_trace_budget
-          (i32.sub (global.get $virtual_rejection_trace_budget) (i32.const 1)))
-        (call $host_heap_oom_trace (local.get $size) (i32.const 6)
-          (local.get $guest) (local.get $reason))))
+  (func $virtual_commit_refused (param $guest i32) (param $size i32) (param $reason i32) (result i32)
+    (global.set $virtual_commit_refusal_reason (local.get $reason))
     (i32.const 0))
+  (global $virtual_commit_refusal_reason (mut i32) (i32.const 0))
+  (func $virtual_commit_report_refusal (param $guest i32) (param $size i32)
+    (if (i32.and (i32.eqz (global.get $hx_depth)) (i32.ne (global.get $virtual_rejection_trace_budget) (i32.const 0)))
+      (then
+        (global.set $virtual_rejection_trace_budget (i32.sub (global.get $virtual_rejection_trace_budget) (i32.const 1)))
+        (call $host_heap_oom_trace (local.get $size) (i32.const 6)
+          (local.get $guest) (global.get $virtual_commit_refusal_reason)))))
 
-  (func $virtual_map_commit_locked
+  (func $virtual_map_commit_locked (param $guest i32) (param $size i32) (param $protect i32) (param $coalesce i32) (result i32)
+    (local $participation i32) (local $answer i32)
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then (return (i32.const 0))))
+    (if (i32.or (i32.eqz (local.get $size))
+      (i32.ne (i32.and (i32.or (local.get $guest) (local.get $size)) (i32.const 4095)) (i32.const 0)))
+      (then (return (i32.const 0))))
+    (if (i32.le_u (i32.add (local.get $guest) (local.get $size)) (local.get $guest)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $guest_page_protection_valid (local.get $protect))) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (i32.eqz (local.get $participation)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then
+      (call $hx_publication_leave (local.get $participation)) (return (i32.const 0))))
+    (local.set $answer (call $virtual_map_commit_locked_admitted (local.get $guest) (local.get $size) (local.get $protect) (local.get $coalesce)))
+    (call $hx_publication_leave (local.get $participation))
+
+    (if (i32.eqz (local.get $answer))
+      (then (call $virtual_commit_report_refusal (local.get $guest) (local.get $size))))
+    (local.get $answer))
+
+  (func $virtual_map_commit_locked_admitted
       (param $guest i32) (param $size i32) (param $protect i32)
       (param $coalesce i32) (result i32)
     (local $count i32) (local $backing_ptr i32) (local $guest_end i32)
@@ -1280,7 +1312,9 @@
     (local $extended i32) (local $high_water i32)
     (local $candidate i32) (local $gap_end i32) (local $best i32)
     (local $best_size i32) (local $j i32) (local $covered i32) (local $ext i32)
-    (if (call $virtual_map_lease_mutation_busy (local.get $guest) (local.get $size))
+    (if (global.get $hx_control) (then
+      (return (call $virtual_map_commit_planned (local.get $guest) (local.get $size) (local.get $protect)))))
+    (if (call $virtual_map_lease_mutation_busy_admitted (local.get $guest) (local.get $size))
       (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 2)))))
     (if (i32.gt_u (local.get $size) (call $virtual_backing_max_extent))
       (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 3)))))
@@ -1318,7 +1352,7 @@
               (then
                 (i32.store offset=12 (local.get $rec)
                   (i32.and (i32.load offset=12 (local.get $rec)) (i32.const 0xBFFFFFFF)))
-                (drop (call $virtual_map_release_one (local.get $base)))
+                (if (i32.eqz (call $virtual_map_release_one_admitted (local.get $base))) (then (return (i32.const 0))))
                 (br $unleak)))))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $scan_marked)))
@@ -1349,15 +1383,15 @@
       (br $prefix_scan)))
     (if (i32.lt_u (local.get $candidate) (local.get $guest_end))
       (then
-        (if (i32.eqz (call $virtual_map_commit_locked
+        (if (i32.eqz (call $virtual_map_commit_locked_admitted
               (local.get $guest) (i32.sub (local.get $candidate) (local.get $guest))
               (local.get $protect) (i32.const 0)))
           (then (return (i32.const 0))))
-        (if (i32.eqz (call $virtual_map_commit_locked
+        (if (i32.eqz (call $virtual_map_commit_locked_admitted
               (local.get $candidate) (i32.sub (local.get $guest_end) (local.get $candidate))
               (local.get $protect) (i32.const 0)))
           (then
-            (call $virtual_map_rollback_since_locked
+            (call $virtual_map_rollback_since_locked_admitted
               (local.get $count) (local.get $guest) (local.get $size))
             (return (i32.const 0))))
         (return (local.get $guest))))
@@ -1381,15 +1415,15 @@
           ;; drop the marker. Never set outside that diagnostic.
           (if (i32.and (i32.load offset=12 (local.get $rec)) (i32.const 0x40000000))
             (then
-              (call $zero_memory
+              (call $virtual_map_zero_admitted
                 (i32.add (local.get $backing) (i32.sub (local.get $guest) (local.get $base)))
                 (local.get $size))
               (i32.store offset=12 (local.get $rec)
                 (i32.and (i32.load offset=12 (local.get $rec))
                   (i32.const 0xBFFFFFFF)))))
           ;; Pages decommitted inside this record translate again.
-          (call $virtual_map_republish_locked (local.get $rec)
-            (local.get $guest) (local.get $guest_end) (local.get $protect))
+          (if (i32.eqz (call $virtual_map_republish_locked_admitted (local.get $rec)
+            (local.get $guest) (local.get $guest_end) (local.get $protect))) (then (return (i32.const 0))))
           (return (local.get $guest))))
       ;; Commit APIs may repeat the reservation base with a larger size
       ;; (MSVBVM60), or start inside an existing committed run and extend past
@@ -1405,9 +1439,9 @@
               (i32.lt_u (local.get $guest) (local.get $map_end)))
             (i32.gt_u (local.get $guest_end) (local.get $map_end)))
         (then
-          (call $virtual_map_republish_locked (local.get $rec)
-            (local.get $guest) (local.get $map_end) (local.get $protect))
-          (local.set $extended (call $virtual_map_commit_locked
+          (if (i32.eqz (call $virtual_map_republish_locked_admitted (local.get $rec)
+            (local.get $guest) (local.get $map_end) (local.get $protect))) (then (return (i32.const 0))))
+          (local.set $extended (call $virtual_map_commit_locked_admitted
             (local.get $map_end) (i32.sub (local.get $guest_end) (local.get $map_end))
             (local.get $protect) (local.get $coalesce)))
           (return (select (local.get $guest) (i32.const 0)
@@ -1436,11 +1470,11 @@
               (i32.eqz (call $virtual_backing_conflicts
                 (local.get $backing_ptr) (local.get $size) (local.get $count))))
           (then
-          (call $zero_memory (local.get $backing_ptr) (local.get $size))
+          (call $virtual_map_zero_admitted (local.get $backing_ptr) (local.get $size))
           ;; Publish translations before the larger record size. A reader can
           ;; therefore never see a committed byte whose PTE names no backing.
           ;; Publication failure rejects the commit before metadata is visible.
-          (if (i32.eqz (call $guest_page_publish_range
+          (if (i32.eqz (call $guest_page_publish_range_admitted
                 (local.get $guest) (local.get $size) (local.get $backing_ptr)
                 (local.get $protect)))
             (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 6)))))
@@ -1500,7 +1534,7 @@
               (local.set $ext (call $virtual_backing_ext_take (local.get $size)))
               (if (local.get $ext)
                 (then (local.set $backing_ptr (local.get $ext)) (br $gap_found)))
-              (return (call $virtual_map_commit_split
+              (return (call $virtual_map_commit_split_admitted
                 (local.get $guest) (local.get $size) (local.get $protect)))))
           (br_if $gap_found (i32.ge_u (local.get $i) (local.get $count)))
           (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $i) (i32.const 4))))
@@ -1518,8 +1552,8 @@
     ;; AllocationProtect for the reservation. Per-page current protection lives
     ;; in the PTE and may later diverge through VirtualProtect.
     (i32.store (i32.add (local.get $rec) (i32.const 12)) (local.get $protect))
-    (call $zero_memory (local.get $backing_ptr) (local.get $size))
-    (if (i32.eqz (call $guest_page_publish_range
+    (call $virtual_map_zero_admitted (local.get $backing_ptr) (local.get $size))
+    (if (i32.eqz (call $guest_page_publish_range_admitted
           (local.get $guest) (local.get $size) (local.get $backing_ptr)
           (local.get $protect)))
       (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 7)))))
@@ -1596,9 +1630,23 @@
   ;; Halving bottoms out at one 64KB granule, so recursion is bounded by
   ;; log2(size/64KB). A half that cannot be placed rolls its siblings back:
   ;; a VirtualAlloc that returns NULL must leave no backing committed.
-  (func $virtual_map_commit_split
+  (func $virtual_map_commit_split (param $guest i32) (param $size i32) (param $protect i32) (result i32)
+    (local $participation i32) (local $answer i32)
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (i32.eqz (local.get $participation)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then
+      (call $hx_publication_leave (local.get $participation)) (return (i32.const 0))))
+    (local.set $answer (call $virtual_map_commit_split_admitted (local.get $guest) (local.get $size) (local.get $protect)))
+    (call $hx_publication_leave (local.get $participation))
+
+    (local.get $answer))
+
+  (func $virtual_map_commit_split_admitted
       (param $guest i32) (param $size i32) (param $protect i32) (result i32)
     (local $half i32) (local $count_before i32)
+    (if (global.get $hx_control) (then
+      (return (call $virtual_map_commit_planned (local.get $guest) (local.get $size) (local.get $protect)))))
     (if (i32.le_u (local.get $size) (i32.const 0x10000))
       (then (return (call $virtual_commit_refused (local.get $guest) (local.get $size) (i32.const 1)))))
     (local.set $half
@@ -1606,15 +1654,15 @@
     (if (i32.eqz (local.get $half))
       (then (return (i32.const 0))))
     (local.set $count_before (i32.load (global.get $VIRTUAL_MAP_STATE)))
-    (if (i32.eqz (call $virtual_map_commit_locked
+    (if (i32.eqz (call $virtual_map_commit_locked_admitted
           (local.get $guest) (local.get $half) (local.get $protect) (i32.const 0)))
       (then (return (i32.const 0))))
-    (if (i32.eqz (call $virtual_map_commit_locked
+    (if (i32.eqz (call $virtual_map_commit_locked_admitted
           (i32.add (local.get $guest) (local.get $half))
           (i32.sub (local.get $size) (local.get $half)) (local.get $protect)
           (i32.const 0)))
       (then
-        (call $virtual_map_rollback_since_locked
+        (call $virtual_map_rollback_since_locked_admitted
           (local.get $count_before) (local.get $guest) (local.get $half))
         (return (i32.const 0))))
     (call $virtual_map_mark_continuations (local.get $guest) (local.get $size))
@@ -1660,17 +1708,40 @@
   ;; Removing an overlapping speculative record clears its PTEs; republish the
   ;; surviving maps afterwards so older committed pages retain their original
   ;; translations.
-  (func $virtual_map_rollback_since_locked
-      (param $count_before i32) (param $guest i32) (param $size i32)
+  (func $virtual_map_rollback_since_locked (param $count_before i32) (param $guest i32) (param $size i32) (result i32)
+    (local $participation i32) (local $answer i32)
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (i32.eqz (local.get $participation)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then
+      (call $hx_publication_leave (local.get $participation)) (return (i32.const 0))))
+    (local.set $answer (call $virtual_map_rollback_since_locked_admitted (local.get $count_before) (local.get $guest) (local.get $size)))
+    (call $hx_publication_leave (local.get $participation))
+
+    (local.get $answer))
+
+  (func $virtual_map_rollback_since_locked_admitted
+      (param $count_before i32) (param $guest i32) (param $size i32) (result i32)
     (local $end i32) (local $count i32) (local $i i32) (local $rec i32)
     (local $base i32) (local $map_size i32)
     (local.set $end (i32.add (local.get $guest) (local.get $size)))
+    (if (global.get $hx_control) (then
+      (if (i32.or (i32.and (i32.or (local.get $guest) (local.get $size)) (i32.const 4095))
+        (i32.lt_u (local.get $end) (local.get $guest))) (then (return (i32.const 0))))
+      (local.set $count (i32.load (global.get $VIRTUAL_MAP_STATE)))
+      (if (i32.gt_u (local.get $count_before) (local.get $count)) (then (return (i32.const 0))))
+      (local.set $i (local.get $count_before))
+      (block $checked (loop $check
+        (br_if $checked (i32.ge_u (local.get $i) (local.get $count)))
+        (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $i) (i32.const 4))))
+        (if (call $virtual_map_lease_busy_admitted (i32.load (local.get $rec)) (i32.load offset=4 (local.get $rec))) (then (return (i32.const 0))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $check)))))
     (block $removed (loop $remove
       (local.set $count (i32.load (global.get $VIRTUAL_MAP_STATE)))
       (br_if $removed (i32.le_u (local.get $count) (local.get $count_before)))
       (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE)
         (i32.shl (i32.sub (local.get $count) (i32.const 1)) (i32.const 4))))
-      (drop (call $virtual_map_release_one (i32.load (local.get $rec))))
+      (if (i32.eqz (call $virtual_map_release_one_admitted (i32.load (local.get $rec)))) (then (return (i32.const 0))))
       (br $remove)))
     (local.set $count (i32.load (global.get $VIRTUAL_MAP_STATE)))
     (local.set $i (i32.const 0))
@@ -1685,12 +1756,13 @@
             (i32.gt_u (i32.add (local.get $base) (local.get $map_size))
               (local.get $guest)))
         (then
-          (drop (call $guest_page_publish_range
+          (if (i32.eqz (call $guest_page_publish_range_admitted
             (local.get $base) (local.get $map_size)
             (i32.load offset=8 (local.get $rec))
-            (i32.and (i32.load offset=12 (local.get $rec)) (i32.const 0x7FF))))))
+            (i32.and (i32.load offset=12 (local.get $rec)) (i32.const 0x7FF)))) (then (return (i32.const 0))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $restore))))
+      (br $restore)))
+    (i32.const 1))
 
   ;; MEM_DECOMMIT, honestly. Windows hands back zero-filled pages the next time
   ;; a decommitted range is committed, and the MSVC small-block heap leans on
@@ -1708,9 +1780,27 @@
   ;; page is an access violation on Windows, so nothing may see the difference
   ;; -- and it costs nothing on the commit path.
   (func $virtual_map_decommit_zero (param $guest i32) (param $size i32) (result i32)
+    (local $answer i32)
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
+    (local.set $answer (call $virtual_map_decommit_zero_locked (local.get $guest) (local.get $size)))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    (local.get $answer))
+  (func $virtual_map_decommit_zero_locked (param $guest i32) (param $size i32) (result i32)
+    (local $participation i32) (local $answer i32)
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (i32.eqz (local.get $participation)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then
+      (call $hx_publication_leave (local.get $participation)) (return (i32.const 0))))
+    (local.set $answer (call $virtual_map_decommit_zero_locked_admitted (local.get $guest) (local.get $size)))
+    (call $hx_publication_leave (local.get $participation))
+
+    (local.get $answer))
+
+  (func $virtual_map_decommit_zero_locked_admitted (param $guest i32) (param $size i32) (result i32)
     (local $end i32) (local $count i32) (local $i i32) (local $rec i32)
     (local $base i32) (local $rec_end i32) (local $lo i32) (local $hi i32)
-    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+
     ;; Round the full request before the first zero/PTE mutation. Zero length
     ;; retains the existing exact-record meaning, rather than all later maps.
     (local.set $hi (local.get $size))
@@ -1722,10 +1812,10 @@
     (local.set $end (i32.add (local.get $guest) (local.get $hi)))
     (if (i32.or (i32.lt_u (local.get $end) (local.get $guest))
       (i32.gt_u (local.get $end) (i32.const 0xFFFFF000)))
-      (then (call $lock_release (global.get $LOCK_VIRTUAL_MAP)) (return (i32.const 0))))
+      (then  (return (i32.const 0))))
     (local.set $end (i32.and (i32.add (local.get $end) (i32.const 4095)) (i32.const -4096)))
-    (if (call $virtual_map_lease_mutation_busy (local.get $lo) (i32.sub (local.get $end) (local.get $lo)))
-      (then (call $lock_release (global.get $LOCK_VIRTUAL_MAP)) (return (i32.const 0))))
+    (if (call $virtual_map_lease_mutation_busy_admitted (local.get $lo) (i32.sub (local.get $end) (local.get $lo)))
+      (then  (return (i32.const 0))))
     (local.set $count (i32.load (global.get $VIRTUAL_MAP_STATE)))
     (local.set $i (i32.const 0))
     (block $done (loop $scan
@@ -1759,7 +1849,7 @@
           (local.get $rec_end))))
       (if (i32.lt_u (local.get $lo) (local.get $hi))
         (then
-          (call $zero_memory
+          (call $virtual_map_zero_admitted
             (i32.add (i32.load offset=8 (local.get $rec))
               (i32.sub (local.get $lo) (local.get $base)))
             (i32.sub (local.get $hi) (local.get $lo)))
@@ -1771,11 +1861,11 @@
           ;; ("Chunk ID validation failed. Expected ID "BRAR" but found "").
           ;; The record and its backing stay: a later commit re-publishes them
           ;; ($virtual_map_republish_locked).
-          (call $guest_page_clear_range (local.get $lo)
-            (i32.sub (local.get $hi) (local.get $lo)))))
+          (if (i32.eqz (call $guest_page_clear_range_admitted (local.get $lo)
+            (i32.sub (local.get $hi) (local.get $lo)))) (then (return (i32.const 0))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $scan)))
-    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+
     (i32.const 1))
 
   ;; Commit [lo, hi) of an existing record again: publish the pages a decommit
@@ -1783,9 +1873,27 @@
   ;; exactly as they are -- committing committed memory changes nothing, and a
   ;; commit loop over live pages must not pay for rewriting them. Caller holds
   ;; LOCK_VIRTUAL_MAP.
-  (func $virtual_map_republish_locked
-      (param $rec i32) (param $lo i32) (param $hi i32) (param $protect i32)
+  (func $virtual_map_republish_locked (param $rec i32) (param $lo i32) (param $hi i32) (param $protect i32) (result i32)
+    (local $participation i32) (local $answer i32)
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (i32.eqz (local.get $participation)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then
+      (call $hx_publication_leave (local.get $participation)) (return (i32.const 0))))
+    (local.set $answer (call $virtual_map_republish_locked_admitted (local.get $rec) (local.get $lo) (local.get $hi) (local.get $protect)))
+    (call $hx_publication_leave (local.get $participation))
+
+    (local.get $answer))
+
+  (func $virtual_map_republish_locked_admitted
+      (param $rec i32) (param $lo i32) (param $hi i32) (param $protect i32) (result i32)
     (local $base i32) (local $end i32) (local $cur i32) (local $cell i32)
+    (if (global.get $hx_control) (then
+      (if (i32.or (i32.lt_u (local.get $rec) (global.get $VIRTUAL_MAP_TABLE))
+        (i32.ge_u (local.get $rec) (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (i32.load (global.get $VIRTUAL_MAP_STATE)) (i32.const 4))))) (then (return (i32.const 0))))
+      (if (i32.or (i32.and (i32.sub (local.get $rec) (global.get $VIRTUAL_MAP_TABLE)) (i32.const 15))
+        (i32.eqz (call $guest_page_protection_valid (local.get $protect)))) (then (return (i32.const 0))))
+      (if (i32.lt_u (local.get $hi) (local.get $lo)) (then (return (i32.const 0))))))
     (local.set $base (i32.load (local.get $rec)))
     (local.set $end (i32.add (local.get $base) (i32.load offset=4 (local.get $rec))))
     (local.set $cur (i32.and (local.get $lo) (i32.const 0xFFFFF000)))
@@ -1797,11 +1905,12 @@
         (i32.add (global.get $GUEST_PAGE_TABLE)
           (i32.and (i32.shr_u (local.get $cur) (i32.const 10)) (i32.const 0x003FFFFC))))
       (if (i32.eqz (i32.and (i32.atomic.load (local.get $cell)) (global.get $GUEST_PTE_PRESENT)))
-        (then (drop (call $guest_page_publish_range (local.get $cur) (i32.const 0x1000)
+        (then (if (i32.eqz (call $guest_page_publish_range_admitted (local.get $cur) (i32.const 0x1000)
           (i32.add (i32.load offset=8 (local.get $rec)) (i32.sub (local.get $cur) (local.get $base)))
-          (local.get $protect)))))
+          (local.get $protect))) (then (return (i32.const 0))))))
       (local.set $cur (i32.add (local.get $cur) (i32.const 0x1000)))
-      (br $pages))))
+      (br $pages)))
+    (i32.const 1))
 
   ;; Look up the record whose base is exactly this guest address.
   (func $virtual_map_find_record (param $guest i32) (result i32)
@@ -2160,6 +2269,8 @@
   ;; guest_map_alloc failed ("native allocation failed") and the world froze.
   (func $virtual_alloc_committed (param $size i32) (result i32)
     (local $guest i32) (local $retried i32)
+    (if (i32.or (global.get $hx_control) (i32.or (global.get $hx_retired) (i64.ne (global.get $hx_ticket) (i64.const 0))))
+      (then (return (call $virtual_alloc_committed_participating (local.get $size)))))
     (loop $again
       (local.set $guest (call $virtual_reserve_down (local.get $size)))
       (if (local.get $guest)
@@ -2292,7 +2403,7 @@
   ;; virtual_map_commit_locked prefers the smallest fitting released gap.
   (func $virtual_map_release (param $guest i32) (result i32)
     (local $result i32)
-    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
     (local.set $result (call $virtual_map_release_locked (local.get $guest)))
     (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
     (local.get $result))
@@ -2302,12 +2413,24 @@
   ;; the previous ended and carries the continuation flag. Releasing only the
   ;; first would leak the rest of the allocation on every level reload.
   (func $virtual_map_release_locked (param $guest i32) (result i32)
+    (local $participation i32) (local $answer i32)
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (i32.eqz (local.get $participation)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then
+      (call $hx_publication_leave (local.get $participation)) (return (i32.const 0))))
+    (local.set $answer (call $virtual_map_release_locked_admitted (local.get $guest)))
+    (call $hx_publication_leave (local.get $participation))
+
+    (local.get $answer))
+
+  (func $virtual_map_release_locked_admitted (param $guest i32) (result i32)
     (local $rec i32) (local $size i32) (local $i i32) (local $end i32) (local $base i32)
     ;; Preflight the complete reservation or continuation chain before even
     ;; diagnostic marking or reserve ownership changes. release_one is also
     ;; guarded for its other callers, but cannot make a multi-island release
     ;; atomic after an earlier island was already removed.
-    (if (call $virtual_map_lease_busy (i32.const 0) (i32.const -1)) (then
+    (if (call $virtual_map_lease_busy_admitted (i32.const 0) (i32.const -1)) (then
     (block $span_found (loop $span_reserves
       (br_if $span_found (i32.ge_u (local.get $i) (i32.load offset=16 (global.get $VIRTUAL_MAP_STATE))))
       (local.set $rec (i32.add (global.get $VIRTUAL_RESERVE_TABLE) (i32.shl (local.get $i) (i32.const 3))))
@@ -2325,7 +2448,7 @@
           (br_if $span_done (i32.eqz (local.get $rec)))
           (br_if $span_done (i32.eqz (i32.and (i32.load offset=12 (local.get $rec)) (i32.const 0x80000000))))
           (br $span_chain)))))
-    (if (call $virtual_map_lease_mutation_busy (local.get $guest) (i32.sub (local.get $end) (local.get $guest)))
+    (if (call $virtual_map_lease_mutation_busy_admitted (local.get $guest) (i32.sub (local.get $end) (local.get $guest)))
       (then (return (i32.const 0))))
     (local.set $i (i32.const 0)) (local.set $end (i32.const 0))))
     ;; DIAGNOSTIC ONLY, off by default. When a guest reads through a pointer
@@ -2383,7 +2506,7 @@
           (local.set $base (i32.load (local.get $rec)))
           (if (i32.and (i32.ge_u (local.get $base) (local.get $guest))
                 (i32.lt_u (local.get $base) (local.get $end)))
-            (then (drop (call $virtual_map_release_one (local.get $base))))
+            (then (if (i32.eqz (call $virtual_map_release_one_admitted (local.get $base))) (then (return (i32.const 0)))))
             (else (local.set $i (i32.add (local.get $i) (i32.const 1)))))
           (br $islands)))
         (call $virtual_reserve_forget_locked (local.get $guest))
@@ -2392,14 +2515,12 @@
     ;; A reservation the guest never committed has no record at all, so its
     ;; release has to be handled before the record lookup gives up -- otherwise
     ;; its entry sits in the reserve table forever and pins the reclaim floor.
-    (call $virtual_reserve_forget_locked (local.get $guest))
     (local.set $rec (call $virtual_map_find_record (local.get $guest)))
     (if (i32.eqz (local.get $rec))
       (then
-        (call $virtual_reserve_reclaim_locked)
         (return (i32.const 0))))
     (local.set $size (i32.load offset=4 (local.get $rec)))
-    (if (i32.eqz (call $virtual_map_release_one (local.get $guest)))
+    (if (i32.eqz (call $virtual_map_release_one_admitted (local.get $guest)))
       (then (return (i32.const 0))))
     (block $done (loop $chain
       (local.set $guest (i32.add (local.get $guest) (local.get $size)))
@@ -2408,11 +2529,23 @@
       (br_if $done (i32.eqz
         (i32.and (i32.load offset=12 (local.get $rec)) (i32.const 0x80000000))))
       (local.set $size (i32.load offset=4 (local.get $rec)))
-      (br_if $done (i32.eqz (call $virtual_map_release_one (local.get $guest))))
+      (if (i32.eqz (call $virtual_map_release_one_admitted (local.get $guest))) (then (return (i32.const 0))))
       (br $chain)))
     (i32.const 1))
 
   (func $virtual_map_release_one (param $guest i32) (result i32)
+    (local $participation i32) (local $answer i32)
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (i32.eqz (local.get $participation)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then
+      (call $hx_publication_leave (local.get $participation)) (return (i32.const 0))))
+    (local.set $answer (call $virtual_map_release_one_admitted (local.get $guest)))
+    (call $hx_publication_leave (local.get $participation))
+
+    (local.get $answer))
+
+  (func $virtual_map_release_one_admitted (param $guest i32) (result i32)
     (local $count i32) (local $i i32) (local $rec i32) (local $last i32)
     (local $last_rec i32) (local $size i32) (local $backing i32)
     (local $backing_ptr i32)
@@ -2427,12 +2560,12 @@
         (then
           (local.set $size (i32.load (i32.add (local.get $rec) (i32.const 4))))
           (local.set $backing (i32.load (i32.add (local.get $rec) (i32.const 8))))
-          (if (call $virtual_map_lease_busy (local.get $guest) (local.get $size))
+          (if (call $virtual_map_lease_busy_admitted (local.get $guest) (local.get $size))
             (then (return (i32.const 0))))
           ;; Retire translations before the record disappears or its
           ;; backing becomes reusable. Page-table readers then see either the
           ;; old valid PTE or an unmapped page, never a recycled alias.
-          (call $guest_page_clear_range (local.get $guest) (local.get $size))
+          (if (i32.eqz (call $guest_page_clear_range_admitted (local.get $guest) (local.get $size))) (then (return (i32.const 0))))
           (local.set $backing_ptr
             (i32.load (i32.add (global.get $VIRTUAL_MAP_STATE) (i32.const 4))))
           (if (i32.eq
@@ -2501,7 +2634,7 @@
     (local.set $page_end
       (i32.and (i32.add (local.get $raw_end) (i32.const 0xFFF))
         (i32.const 0xFFFFF000)))
-    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const -1))))
     (local.set $count (i32.atomic.load (global.get $VIRTUAL_MAP_STATE)))
     (local.set $i (i32.const 0))
     (block $done (loop $scan
@@ -10400,3 +10533,476 @@
     (local.set $value (call $find_dll_by_name_locked (local.get $name_wa)))
     (call $lock_release (global.get $DLL_LOAD_LOCK))
     (local.get $value))
+
+  (func $virtual_map_publication_valid (result i32)
+    (local $i i32) (local $count i32) (local $rec i32)
+    (local $base i32) (local $size i32) (local $back i32) (local $j i32) (local $other i32)
+    ;; Legacy launches have no stable-view admission and keep their existing
+    ;; mapping cost. Bound transitions validate the complete record set.
+    (if (i32.eqz (global.get $hx_control)) (then (return (i32.const 1))))
+    (if (i32.gt_u (i32.load (global.get $MAPPED_VIEW_TABLE)) (global.get $MAX_MAPPED_VIEWS)) (then (return (i32.const 0))))
+    (local.set $count (i32.load (global.get $VIRTUAL_MAP_STATE)))
+    (if (i32.gt_u (local.get $count) (global.get $MAX_VIRTUAL_MAPS)) (then (return (i32.const 0))))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $i) (i32.const 4))))
+      (local.set $base (i32.load (local.get $rec)))
+      (local.set $size (i32.load offset=4 (local.get $rec)))
+      (local.set $back (i32.load offset=8 (local.get $rec)))
+      (if (i32.or (i32.eqz (local.get $size))
+        (i32.ne (i32.and (i32.or (i32.or (local.get $base) (local.get $size)) (local.get $back)) (i32.const 4095)) (i32.const 0)))
+        (then (return (i32.const 0))))
+      (if (i32.le_u (i32.add (local.get $base) (local.get $size)) (local.get $base)) (then (return (i32.const 0))))
+      (if (i64.gt_u (i64.add (i64.extend_i32_u (local.get $back)) (i64.extend_i32_u (local.get $size)))
+        (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16))) (then (return (i32.const 0))))
+      (if (i32.eqz (call $virtual_backing_span_valid (local.get $back) (local.get $size))) (then (return (i32.const 0))))
+      (if (i32.eqz (call $guest_page_protection_valid (i32.and (i32.load offset=12 (local.get $rec)) (i32.const 0x7FF)))) (then (return (i32.const 0))))
+      (local.set $j (i32.const 0))
+      (block $unique (loop $pairs
+        (br_if $unique (i32.ge_u (local.get $j) (local.get $i)))
+        (local.set $other (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $j) (i32.const 4))))
+        (if (i32.and (i32.lt_u (local.get $base) (i32.add (i32.load (local.get $other)) (i32.load offset=4 (local.get $other))))
+          (i32.gt_u (i32.add (local.get $base) (local.get $size)) (i32.load (local.get $other)))) (then (return (i32.const 0))))
+        (if (i32.and (i32.lt_u (local.get $back) (i32.add (i32.load offset=8 (local.get $other)) (i32.load offset=4 (local.get $other))))
+          (i32.gt_u (i32.add (local.get $back) (local.get $size)) (i32.load offset=8 (local.get $other)))) (then (return (i32.const 0))))
+        (local.set $j (i32.add (local.get $j) (i32.const 1))) (br $pairs)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+    (local.set $count (i32.load offset=16 (global.get $VIRTUAL_MAP_STATE)))
+    (if (i32.gt_u (local.get $count) (global.get $MAX_VIRTUAL_RESERVES)) (then (return (i32.const 0))))
+    (local.set $i (i32.const 0))
+    (block $done (loop $reserves
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $rec (i32.add (global.get $VIRTUAL_RESERVE_TABLE) (i32.shl (local.get $i) (i32.const 3))))
+      (local.set $base (i32.and (i32.load (local.get $rec)) (i32.const -4096)))
+      (local.set $size (i32.load offset=4 (local.get $rec)))
+      (if (i32.or (i32.eqz (local.get $size)) (i32.and (local.get $size) (i32.const 4095))) (then (return (i32.const 0))))
+      (if (i32.le_u (i32.add (local.get $base) (local.get $size)) (local.get $base)) (then (return (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $reserves)))
+    (local.set $count (call $virtual_hole_count))
+    (if (i32.gt_u (local.get $count) (global.get $MAX_VIRTUAL_HOLES)) (then (return (i32.const 0))))
+    (local.set $i (i32.const 0))
+    (block $done (loop $holes
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $rec (i32.add (global.get $VIRTUAL_HOLE_TABLE) (i32.shl (local.get $i) (i32.const 3))))
+      (local.set $base (i32.load (local.get $rec))) (local.set $size (i32.load offset=4 (local.get $rec)))
+      (if (i32.eqz (call $virtual_backing_span_valid (local.get $base) (local.get $size))) (then (return (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $holes)))
+    ;; The view registry supplies section extents. Reject malformed later
+    ;; entries before any operation can release an earlier valid island.
+    (local.set $count (i32.load (global.get $MAPPED_VIEW_TABLE)))
+    (local.set $i (i32.const 1))
+    (block $done (loop $views
+      (br_if $done (i32.gt_u (local.get $i) (local.get $count)))
+      (local.set $rec (call $mapped_view_slot (local.get $i)))
+      (local.set $base (i32.load (local.get $rec))) (local.set $size (i32.load offset=4 (local.get $rec)))
+      (if (i32.or (i32.eqz (local.get $size)) (i32.and (i32.or (local.get $base) (local.get $size)) (i32.const 4095))) (then (return (i32.const 0))))
+      (if (i32.le_u (i32.add (local.get $base) (local.get $size)) (local.get $base)) (then (return (i32.const 0))))
+      (local.set $j (i32.const 1))
+      (block $unique (loop $pairs
+        (br_if $unique (i32.ge_u (local.get $j) (local.get $i)))
+        (local.set $other (call $mapped_view_slot (local.get $j)))
+        (if (i32.and (i32.lt_u (local.get $base) (i32.add (i32.load (local.get $other)) (i32.load offset=4 (local.get $other))))
+          (i32.gt_u (i32.add (local.get $base) (local.get $size)) (i32.load (local.get $other)))) (then (return (i32.const 0))))
+        (local.set $j (i32.add (local.get $j) (i32.const 1))) (br $pairs)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $views)))
+    (i32.const 1))
+
+  (func $virtual_map_lease_busy_admitted (param $base i32) (param $size i32) (result i32)
+    (local $i i32) (local $rec i32) (local $leased i32) (local $arena i32)
+    (if (i32.eqz (global.get $hx_control)) (then (return (call $virtual_map_lease_busy (local.get $base) (local.get $size)))))
+    (local.set $arena (i32.atomic.load (region.addr $WIN16_PROCESS_ARENA 0)))
+    (if (i32.or (i32.eqz (local.get $arena)) (i32.eqz (local.get $size)))
+      (then (return (i32.const 0))))
+    (if (i32.lt_u (i32.add (local.get $base) (local.get $size)) (local.get $base))
+      (then (return (i32.const 1))))
+    (block $done (loop $scan
+      (br_if $done (i32.eq (local.get $i) (i32.const 16)))
+      (local.set $rec (call $guest_page_translate
+        (i32.add (i32.add (local.get $arena) (i32.shl (global.get $WIN16_SEG_MAX) (i32.const 16)))
+          (i32.add (i32.const 0x8F00) (i32.shl (local.get $i) (i32.const 4))))))
+      (if (i32.eq (local.get $rec) (global.get $NULL_SENTINEL)) (then (return (i32.const 1))))
+      (if (i64.gt_u (i64.add (i64.extend_i32_u (local.get $rec)) (i64.const 16))
+        (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16))) (then (return (i32.const 1))))
+      (if (i64.ne (i64.load (local.get $rec)) (i64.const 0))
+        (then
+          (local.set $leased (i32.load offset=8 (local.get $rec)))
+          (if (i32.or
+            (i32.and (i32.lt_u (local.get $base) (i32.add (local.get $leased) (i32.const 0x10000)))
+              (i32.lt_u (local.get $leased) (i32.add (local.get $base) (local.get $size))))
+            ;; The lease ledger itself must survive until the last release.
+            (i32.and (i32.lt_u (local.get $base)
+                (i32.add (local.get $arena) (i32.shl (i32.add (global.get $WIN16_SEG_MAX) (i32.const 1)) (i32.const 16))))
+              (i32.lt_u (local.get $arena) (i32.add (local.get $base) (local.get $size)))))
+            (then (return (i32.const 1))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+    (i32.const 0))
+
+  (func $virtual_map_lease_mutation_busy_admitted (param $base i32) (param $size i32) (result i32)
+    (local $i i32) (local $rec i32) (local $start i32) (local $length i32)
+    (if (i32.eqz (global.get $hx_control)) (then (return (call $virtual_map_lease_mutation_busy (local.get $base) (local.get $size)))))
+    ;; No record walk on the ordinary (no active bridge lease) path.
+    (if (i32.eqz (call $virtual_map_lease_busy_admitted (i32.const 0) (i32.const -1)))
+      (then (return (i32.const 0))))
+    (if (call $virtual_map_lease_busy_admitted (local.get $base) (local.get $size))
+      (then (return (i32.const 1))))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (i32.load (global.get $VIRTUAL_MAP_STATE))))
+      (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $i) (i32.const 4))))
+      (local.set $start (i32.load (local.get $rec)))
+      (local.set $length (i32.load offset=4 (local.get $rec)))
+      (if (i32.and (i32.lt_u (local.get $base) (i32.add (local.get $start) (local.get $length)))
+        (i32.lt_u (local.get $start) (i32.add (local.get $base) (local.get $size))))
+        (then (if (call $virtual_map_lease_busy_admitted (local.get $start) (local.get $length))
+          (then (return (i32.const 1))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+    (i32.const 0))
+
+  (func $virtual_map_zero_admitted (param $ptr i32) (param $len i32)
+    (local $page i32) (local $end i32) (local $cell i32)
+    (if (i32.eqz (global.get $hx_control))
+      (then (call $zero_memory (local.get $ptr) (local.get $len)) (return)))
+    (if (i32.eqz (local.get $len)) (then (return)))
+    (memory.fill (local.get $ptr) (i32.const 0) (local.get $len))
+    (local.set $page (i32.and (local.get $ptr) (i32.const -4096)))
+    (local.set $end (i32.add (local.get $ptr) (i32.sub (local.get $len) (i32.const 1))))
+    (loop $pages
+      (local.set $cell (call $page_watch_cell (local.get $page)))
+      (if (local.get $cell) (then
+        (if (i32.atomic.load (local.get $cell)) (then (call $page_watch_bump (local.get $cell))))))
+      (local.set $page (i32.add (local.get $page) (i32.const 4096)))
+      (br_if $pages (i32.le_u (local.get $page) (local.get $end)))))
+
+  ;; Bound publication uses a complete, read-only plan. LOCK_VIRTUAL_MAP is
+  ;; already held and admission remains held through the apply pass. No import,
+  ;; translation slow path, lock acquisition or further admission occurs here.
+  ;; The plan needs one contiguous backing extent for all missing islands; a
+  ;; fragmented pool can therefore refuse conservatively without changing it.
+  (func $virtual_map_covering (param $ga i32) (result i32)
+    (local $i i32) (local $rec i32) (local $base i32)
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (i32.load (global.get $VIRTUAL_MAP_STATE))))
+      (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $i) (i32.const 4))))
+      (local.set $base (i32.load (local.get $rec)))
+      (if (i32.and (i32.ge_u (local.get $ga) (local.get $base))
+        (i32.lt_u (i32.sub (local.get $ga) (local.get $base)) (i32.load offset=4 (local.get $rec))))
+        (then (return (local.get $rec))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+    (i32.const 0))
+
+  (func $virtual_map_next_base (param $ga i32) (param $end i32) (result i32)
+    (local $i i32) (local $rec i32) (local $base i32)
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (i32.load (global.get $VIRTUAL_MAP_STATE))))
+      (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $i) (i32.const 4))))
+      (local.set $base (i32.load (local.get $rec)))
+      (if (i32.and (i32.gt_u (local.get $base) (local.get $ga)) (i32.lt_u (local.get $base) (local.get $end)))
+        (then (local.set $end (local.get $base))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+    (local.get $end))
+
+  ;; Pure first-fit over the authoritative record complement in one window.
+  ;; Each collision advances strictly to a validated record end.
+  (func $virtual_backing_plan_window (param $lo i32) (param $hi i32) (param $size i32) (result i32)
+    (local $cand i32) (local $i i32) (local $rec i32) (local $base i32) (local $end i32)
+    (local.set $cand (local.get $lo))
+    (loop $again
+      (if (i32.or (i32.gt_u (local.get $cand) (local.get $hi))
+        (i32.gt_u (local.get $size) (i32.sub (local.get $hi) (local.get $cand))))
+        (then (return (i32.const 0))))
+      (if (i32.and (i32.lt_u (local.get $cand) (i32.add (global.get $hx_control) (i32.const 16)))
+        (i32.gt_u (i32.add (local.get $cand) (local.get $size)) (global.get $hx_control)))
+        (then (local.set $cand (i32.and (i32.add (global.get $hx_control) (i32.const 4111)) (i32.const -4096))) (br $again)))
+      (local.set $i (i32.const 0))
+      (block $scanned (loop $scan
+        (br_if $scanned (i32.ge_u (local.get $i) (i32.load (global.get $VIRTUAL_MAP_STATE))))
+        (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $i) (i32.const 4))))
+        (local.set $base (i32.load offset=8 (local.get $rec)))
+        (local.set $end (i32.add (local.get $base) (i32.load offset=4 (local.get $rec))))
+        (if (i32.and (i32.lt_u (local.get $cand) (local.get $end))
+          (i32.gt_u (i32.add (local.get $cand) (local.get $size)) (local.get $base)))
+          (then (local.set $cand (local.get $end)) (br $again)))
+        (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+      (return (local.get $cand)))
+    (i32.const 0))
+
+  (func $virtual_backing_plan (param $size i32) (result i32)
+    (local $answer i32) (local $end i32)
+    (local.set $answer (call $virtual_backing_plan_window (global.get $VIRTUAL_BACKING_BASE)
+      (region.end $VIRTUAL_BACKING_BASE) (local.get $size)))
+    (if (local.get $answer) (then (return (local.get $answer))))
+    (local.set $end (call $virtual_backing_ext_end))
+    (if (local.get $end) (then (return (call $virtual_backing_plan_window
+      (call $virtual_backing_ext_base) (local.get $end) (local.get $size)))))
+    (i32.const 0))
+
+  ;; Derived free-list entries touching a new allocation must not be handed
+  ;; out again. Dropping their unused remainder is safe; the planner derives
+  ;; the next free extent from live records, not from this cache.
+  (func $virtual_backing_claim_planned (param $base i32) (param $size i32)
+    (local $i i32) (local $ent i32) (local $lo i32) (local $end i32)
+    (local.set $end (i32.add (local.get $base) (local.get $size)))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (call $virtual_hole_count)))
+      (local.set $ent (i32.add (global.get $VIRTUAL_HOLE_TABLE) (i32.shl (local.get $i) (i32.const 3))))
+      (local.set $lo (i32.load (local.get $ent)))
+      (if (i32.and (i32.lt_u (local.get $lo) (local.get $end))
+        (i32.gt_u (i32.add (local.get $lo) (i32.load offset=4 (local.get $ent))) (local.get $base)))
+        (then (call $virtual_hole_drop (local.get $i)))
+        (else (local.set $i (i32.add (local.get $i) (i32.const 1)))))
+      (br $scan)))
+    (if (i32.lt_u (local.get $base) (region.end $VIRTUAL_BACKING_BASE))
+      (then (if (i32.gt_u (local.get $end) (i32.load offset=4 (global.get $VIRTUAL_MAP_STATE)))
+        (then (i32.store offset=4 (global.get $VIRTUAL_MAP_STATE) (local.get $end)))))
+      (else (if (i32.gt_u (local.get $end) (i32.load offset=24 (global.get $VIRTUAL_MAP_STATE)))
+        (then (i32.store offset=24 (global.get $VIRTUAL_MAP_STATE) (local.get $end)))))))
+
+  (func $virtual_map_commit_planned (param $guest i32) (param $size i32) (param $protect i32) (result i32)
+    (local $end i32) (local $cursor i32) (local $next i32) (local $rec i32)
+    (local $missing i32) (local $records i32) (local $back i32) (local $len i32) (local $count i32)
+    (if (i32.eqz (call $virtual_map_publication_valid)) (then (return (i32.const 0))))
+    (if (i32.or (i32.eqz (local.get $size))
+      (i32.and (i32.or (local.get $guest) (local.get $size)) (i32.const 4095))) (then (return (i32.const 0))))
+    (local.set $end (i32.add (local.get $guest) (local.get $size)))
+    (if (i32.or (i32.le_u (local.get $end) (local.get $guest))
+      (i32.eqz (call $guest_page_protection_valid (local.get $protect)))) (then (return (i32.const 0))))
+    (if (call $virtual_map_lease_mutation_busy_admitted (local.get $guest) (local.get $size)) (then (return (i32.const 0))))
+    (local.set $cursor (local.get $guest))
+    (block $planned (loop $plan
+      (br_if $planned (i32.ge_u (local.get $cursor) (local.get $end)))
+      (local.set $rec (call $virtual_map_covering (local.get $cursor)))
+      (if (local.get $rec)
+        (then
+          (if (i32.and (i32.load offset=12 (local.get $rec)) (i32.const 0x40000000)) (then (return (i32.const 0))))
+          (local.set $next (i32.add (i32.load (local.get $rec)) (i32.load offset=4 (local.get $rec)))))
+        (else
+          (local.set $next (call $virtual_map_next_base (local.get $cursor) (local.get $end)))
+          (local.set $missing (i32.add (local.get $missing) (i32.sub (local.get $next) (local.get $cursor))))
+          (local.set $records (i32.add (local.get $records) (i32.const 1)))))
+      (local.set $cursor (local.get $next)) (br $plan)))
+    (local.set $count (i32.load (global.get $VIRTUAL_MAP_STATE)))
+    (if (i32.gt_u (local.get $records) (i32.sub (global.get $MAX_VIRTUAL_MAPS) (local.get $count))) (then (return (i32.const 0))))
+    (if (local.get $missing) (then
+      (local.set $back (call $virtual_backing_plan (local.get $missing)))
+      (if (i32.eqz (local.get $back)) (then (return (i32.const 0))))))
+    ;; Apply: all ordinary refusals above precede the first mutation. The
+    ;; remaining raw publications have already had every operand validated.
+    (if (local.get $missing) (then (call $virtual_backing_claim_planned (local.get $back) (local.get $missing))))
+    (local.set $cursor (local.get $guest))
+    (block $applied (loop $apply
+      (br_if $applied (i32.ge_u (local.get $cursor) (local.get $end)))
+      (local.set $rec (call $virtual_map_covering (local.get $cursor)))
+      (if (local.get $rec)
+        (then
+          (local.set $next (i32.add (i32.load (local.get $rec)) (i32.load offset=4 (local.get $rec))))
+          (if (i32.gt_u (local.get $next) (local.get $end)) (then (local.set $next (local.get $end))))
+          (if (i32.eqz (call $virtual_map_republish_locked_admitted (local.get $rec) (local.get $cursor) (local.get $next) (local.get $protect)))
+            (then (call $hx_abandon) (unreachable))))
+        (else
+          (local.set $next (call $virtual_map_next_base (local.get $cursor) (local.get $end)))
+          (local.set $len (i32.sub (local.get $next) (local.get $cursor)))
+          (call $virtual_map_zero_admitted (local.get $back) (local.get $len))
+          (if (i32.eqz (call $guest_page_publish_range_admitted (local.get $cursor) (local.get $len) (local.get $back) (local.get $protect)))
+            (then (call $hx_abandon) (unreachable)))
+          (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $count) (i32.const 4))))
+          (i32.store (local.get $rec) (local.get $cursor))
+          (i32.store offset=4 (local.get $rec) (local.get $len))
+          (i32.store offset=8 (local.get $rec) (local.get $back))
+          (i32.store offset=12 (local.get $rec) (local.get $protect))
+          (local.set $count (i32.add (local.get $count) (i32.const 1)))
+          (i32.atomic.store (global.get $VIRTUAL_MAP_STATE) (local.get $count))
+          (local.set $back (i32.add (local.get $back) (local.get $len)))))
+      (local.set $cursor (local.get $next)) (br $apply)))
+    (call $virtual_shared_top_observe (local.get $guest))
+    (local.get $guest))
+
+  (func $virtual_backing_span_valid (param $base i32) (param $size i32) (result i32)
+    (local $end i64)
+    (if (i32.or (i32.eqz (local.get $size)) (i32.and (i32.or (local.get $base) (local.get $size)) (i32.const 4095))) (then (return (i32.const 0))))
+    (local.set $end (i64.add (i64.extend_i32_u (local.get $base)) (i64.extend_i32_u (local.get $size))))
+    (i32.or
+      (i32.and (i32.ge_u (local.get $base) (global.get $VIRTUAL_BACKING_BASE))
+        (i64.le_u (local.get $end) (i64.extend_i32_u (region.end $VIRTUAL_BACKING_BASE))))
+      (i32.and (i32.ge_u (local.get $base) (call $virtual_backing_ext_base))
+        (i64.le_u (local.get $end) (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16))))))
+
+  (func $virtual_reserve_find_locked
+      (param $size i32) (param $down i32) (param $protect i32) (result i32)
+    (local $cand i32) (local $edge i32) (local $top i32) (local $min i32)
+    (local $retry i32)
+    (local.set $min (call $virtual_alloc_min))
+    (if (i32.or (i32.eqz (local.get $size))
+          (i32.gt_u (local.get $size)
+            (i32.sub (global.get $VIRTUAL_ALLOC_TOP_INIT) (local.get $min))))
+      (then (return (i32.const 0))))
+
+    ;; Never return an address whose pending ownership cannot be recorded.
+    (if (i32.or (i32.load offset=20 (global.get $VIRTUAL_MAP_STATE))
+          (i32.ge_u (i32.load offset=16 (global.get $VIRTUAL_MAP_STATE))
+            (global.get $MAX_VIRTUAL_RESERVES)))
+      (then
+
+        (return (i32.const 0))))
+    (local.set $cand (local.get $min))
+    (if (local.get $down)
+      (then
+        (local.set $top (i32.atomic.load offset=8 (global.get $VIRTUAL_MAP_STATE)))
+        (if (i32.eqz (local.get $top))
+          (then (local.set $top (global.get $virtual_alloc_top))))
+        (if (i32.eqz (local.get $top))
+          (then (local.set $top (global.get $VIRTUAL_ALLOC_TOP_INIT))))
+        (if (i32.eq (local.get $down) (i32.const 2))
+          (then (local.set $top (global.get $VIRTUAL_ALLOC_TOP_INIT))))
+        (if (i32.gt_u (local.get $top) (global.get $VIRTUAL_ALLOC_TOP_INIT))
+          (then (local.set $top (global.get $VIRTUAL_ALLOC_TOP_INIT))))
+        (local.set $cand (i32.const 0))
+        (if (i32.ge_u (local.get $top) (local.get $size))
+          (then (local.set $cand (i32.and
+            (i32.sub (local.get $top) (local.get $size)) (i32.const -65536)))))))
+    (block $failed (loop $search
+      (if (i32.or (i32.lt_u (local.get $cand) (local.get $min))
+            (i32.gt_u (local.get $cand)
+              (i32.sub (global.get $VIRTUAL_ALLOC_TOP_INIT) (local.get $size))))
+        (then
+          ;; A low live allocation can pin the cursor. Search all gaps above
+          ;; it once before failing, so fragmented large capacity stays usable.
+          (if (i32.and (local.get $down) (i32.eqz (local.get $retry)))
+            (then
+              (local.set $retry (i32.const 1))
+              (local.set $cand (i32.and
+                (i32.sub (global.get $VIRTUAL_ALLOC_TOP_INIT) (local.get $size))
+                (i32.const -65536)))
+              (br $search)))
+          (br $failed)))
+      (local.set $edge (call $virtual_range_edge_locked
+        (local.get $cand) (local.get $size) (i32.eqz (local.get $down))))
+      (if (i32.eqz (local.get $edge))
+        (then
+          ;; Pure placement plan: ownership is published only by the caller.
+
+          (return (local.get $cand))))
+      (if (local.get $down)
+        (then
+          (local.set $cand (i32.const 0))
+          (if (i32.ge_u (local.get $edge) (local.get $size))
+            (then (local.set $cand (i32.and
+              (i32.sub (local.get $edge) (local.get $size)) (i32.const -65536))))))
+        (else
+          (local.set $cand (i32.and
+            (i32.add (local.get $edge) (i32.const 65535)) (i32.const -65536)))))
+      (br $search)))
+
+    (i32.const 0))
+
+  (func $virtual_alloc_committed_participating (param $size i32) (result i32)
+    (local $answer i32) (local $participation i32)
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (local.get $participation) (then
+      (if (call $virtual_map_publication_valid) (then
+        (local.set $answer (call $virtual_alloc_committed_admitted (local.get $size)))))
+      (call $hx_publication_leave (local.get $participation))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    (local.get $answer))
+  (func $virtual_alloc_committed_admitted (param $size i32) (result i32)
+    (local $guest i32)
+    (if (i32.or (i32.eqz (local.get $size)) (i32.and (local.get $size) (i32.const 4095))) (then (return (i32.const 0))))
+    (local.set $guest (call $virtual_reserve_find_locked (local.get $size) (i32.const 1) (i32.const 0x40)))
+    (if (i32.eqz (local.get $guest)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $virtual_map_commit_planned (local.get $guest) (local.get $size) (i32.const 0x40))) (then (return (i32.const 0))))
+    (call $virtual_reserve_record_locked (local.get $guest) (local.get $size) (i32.const 0x40))
+    (global.set $virtual_alloc_top (local.get $guest))
+    (local.get $guest))
+
+  (func $virtual_alloc_sparse_participating
+      (param $guest i32) (param $size i32) (param $type i32) (param $protect i32) (result i32)
+    (local $answer i32) (local $participation i32)
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (local.get $participation) (then
+      (if (call $virtual_map_publication_valid) (then
+        (local.set $answer (call $virtual_alloc_sparse_admitted (local.get $guest) (local.get $size) (local.get $type) (local.get $protect)))))
+      (call $hx_publication_leave (local.get $participation))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    (local.get $answer))
+  (func $virtual_alloc_sparse_admitted
+      (param $guest i32) (param $size i32) (param $type i32) (param $protect i32) (result i32)
+    (local $reserve i32) (local $commit i32)
+    (if (i32.or (i32.eqz (local.get $size)) (i32.and (i32.or (local.get $guest) (local.get $size)) (i32.const 4095))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $guest_page_protection_valid (local.get $protect))) (then (return (i32.const 0))))
+    (local.set $commit (i32.and (local.get $type) (i32.const 0x1000)))
+    (local.set $reserve (i32.and (local.get $type) (i32.const 0x2000)))
+    (if (local.get $guest)
+      (then
+        ;; Preserve the existing fixed-high-address helper contract: it backs
+        ;; the requested pages, with an additional ownership claim on RESERVE.
+        (local.set $commit (i32.const 1))
+        (if (i32.le_u (i32.add (local.get $guest) (local.get $size)) (local.get $guest)) (then (return (i32.const 0))))
+        (if (local.get $reserve) (then
+          (if (i32.or (i32.load offset=20 (global.get $VIRTUAL_MAP_STATE))
+            (i32.ge_u (i32.load offset=16 (global.get $VIRTUAL_MAP_STATE)) (global.get $MAX_VIRTUAL_RESERVES))) (then (return (i32.const 0))))
+          (if (call $virtual_range_blocker_locked (local.get $guest) (local.get $size)) (then (return (i32.const 0)))))))
+      (else
+        (local.set $reserve (i32.const 1))
+        (local.set $guest (call $virtual_reserve_find_locked (local.get $size)
+          (select (i32.const 2) (i32.const 0) (i32.and (local.get $type) (i32.const 0x100000))) (local.get $protect)))
+        (if (i32.eqz (local.get $guest)) (then (return (i32.const 0))))))
+    (if (local.get $commit) (then
+      (if (i32.eqz (call $virtual_map_commit_planned (local.get $guest) (local.get $size) (local.get $protect))) (then (return (i32.const 0))))))
+    (if (local.get $reserve) (then
+      (call $virtual_reserve_record_locked (local.get $guest) (local.get $size) (local.get $protect))))
+    (local.get $guest))
+
+  ;; The caller completed translation outside admission, and holds the DLL
+  ;; loader lock. Revalidate the resident direct affine mapping under map lock
+  ;; before publishing its protection override. No paging occurs while held.
+  (func $guest_page_publish_direct_locked (param $guest i32) (param $size i32) (param $back i32) (param $protect i32) (result i32)
+    (local $answer i32) (local $participation i32) (local $wa i32)
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (local.get $participation) (then
+      (local.set $wa (i32.add (i32.sub (local.get $guest) (global.get $image_base)) (global.get $GUEST_BASE)))
+      (if (i32.and (i32.eq (local.get $wa) (local.get $back))
+        (i32.and (i32.lt_u (local.get $wa) (region.end $DIRECT_WINDOW))
+          (i32.le_u (local.get $size) (i32.sub (region.end $DIRECT_WINDOW) (local.get $wa)))))
+        (then (local.set $answer (call $guest_page_publish_range_admitted (local.get $guest) (local.get $size) (local.get $back) (local.get $protect)))))
+      (call $hx_publication_leave (local.get $participation))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    (local.get $answer))
+
+  ;; Waiting acquisition is allowed only before the outermost admission.
+  ;; A nested writer gets one bounded CAS (or same-owner recursion), never a
+  ;; spin, import, lock upgrade, or unprotected fallthrough on contention.
+  (func $publication_map_lock_acquire (result i32)
+    (local $me i32) (local $depth i32)
+    (if (i32.eqz (global.get $hx_depth))
+      (then (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP)) (return (i32.const 1))))
+    (if (i32.or (global.get $hx_retired) (i32.ne (global.get $hx_mode) (i32.const 1)))
+      (then (return (i32.const 0))))
+    (local.set $me (call $lock_owner_id))
+    (if (i32.eq (i32.atomic.load (global.get $LOCK_VIRTUAL_MAP)) (local.get $me))
+      (then
+        (local.set $depth (i32.load offset=4 (global.get $LOCK_VIRTUAL_MAP)))
+        (if (i32.ge_u (local.get $depth) (i32.const 0x7ffffffe)) (then (return (i32.const 0))))
+        (i32.store offset=4 (global.get $LOCK_VIRTUAL_MAP) (i32.add (local.get $depth) (i32.const 1)))
+        (return (i32.const 1))))
+    (if (i32.atomic.rmw.cmpxchg (global.get $LOCK_VIRTUAL_MAP) (i32.const 0) (local.get $me))
+      (then (return (i32.const 0))))
+    (i32.store offset=4 (global.get $LOCK_VIRTUAL_MAP) (i32.const 1))
+    (i32.const 1))
+
+  (func $virtual_reserve_at_participating (param $guest i32) (param $size i32) (param $protect i32) (result i32)
+    (local $answer i32) (local $participation i32)
+    (if (i32.or (i32.eqz (local.get $size)) (i32.and (i32.or (local.get $guest) (local.get $size)) (i32.const 4095))) (then (return (i32.const 0))))
+    (if (i32.or (i32.le_u (i32.add (local.get $guest) (local.get $size)) (local.get $guest))
+      (i32.eqz (call $guest_page_protection_valid (local.get $protect)))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (local.get $participation) (then
+      (if (call $virtual_map_publication_valid) (then
+        (if (i32.lt_u (i32.load offset=16 (global.get $VIRTUAL_MAP_STATE)) (global.get $MAX_VIRTUAL_RESERVES)) (then
+          (if (i32.eqz (call $virtual_range_blocker_locked (local.get $guest) (local.get $size))) (then
+            (call $virtual_reserve_record_locked (local.get $guest) (local.get $size) (local.get $protect))
+            (local.set $answer (i32.const 1))))))))
+      (call $hx_publication_leave (local.get $participation))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    (local.get $answer))

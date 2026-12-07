@@ -4584,28 +4584,38 @@
   ;; allocating backing for the whole file. Only the main host uses these
   ;; exports. Keep reservation publication atomic against guest VirtualAlloc.
   (func (export "guest_section_reserve") (param $requested i32) (result i32)
+    (local $answer i32) (local $participation i32)
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (local.get $participation) (then
+      (if (call $virtual_map_publication_valid) (then
+        (local.set $answer (call $guest_section_reserve_admitted (local.get $requested)))))
+      (call $hx_publication_leave (local.get $participation))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    (local.get $answer))
+  (func $guest_section_reserve_admitted (param $requested i32) (result i32)
     (local $size i32) (local $guest i32)
     (if (i32.or (i32.eqz (local.get $requested))
           (i32.gt_u (local.get $requested) (i32.const 0xFFFFF000)))
       (then (return (i32.const 0))))
     (local.set $size (i32.and (i32.add (local.get $requested) (i32.const 4095))
       (i32.const -4096)))
-    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+
     (if (i32.or
           (i32.ge_u (i32.load (global.get $MAPPED_VIEW_TABLE)) (global.get $MAX_MAPPED_VIEWS))
           (i32.ge_u (i32.load offset=16 (global.get $VIRTUAL_MAP_STATE))
             (global.get $MAX_VIRTUAL_RESERVES)))
       (then
-        (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+
         (return (i32.const 0))))
-    (local.set $guest (call $virtual_reserve_down (local.get $size)))
+    (local.set $guest (call $virtual_reserve_place_admitted (local.get $size) (i32.const 1) (i32.const 1)))
     (if (local.get $guest)
       (then
         ;; Native Win98 section reservations report PAGE_NOACCESS even after
         ;; individual pages acquire READONLY/READWRITE view protection.
-        (call $virtual_reserve_record (local.get $guest) (local.get $size) (i32.const 1))
+        (call $virtual_reserve_record_locked (local.get $guest) (local.get $size) (i32.const 1))
         (call $mapped_view_register (local.get $guest) (local.get $size))))
-    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+
     (local.get $guest))
 
   (func $host_mapped_range_size (param $guest i32) (result i32)
@@ -4628,7 +4638,9 @@
     (local $cursor i32) (local $end i32) (local $next i32)
     (local $i i32) (local $rec i32) (local $base i32) (local $limit i32)
     (local $covered i32)
-    (if (call $virtual_map_lease_mutation_busy (local.get $guest) (local.get $size))
+    (if (global.get $hx_control) (then
+      (return (call $virtual_map_commit_planned (local.get $guest) (local.get $size) (local.get $protect)))))
+    (if (call $virtual_map_lease_mutation_busy_admitted (local.get $guest) (local.get $size))
       (then (return (i32.const 0))))
     (local.set $cursor (local.get $guest))
     (local.set $end (i32.add (local.get $guest) (local.get $size)))
@@ -4655,7 +4667,7 @@
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $scan)))
       (if (i32.eqz (local.get $covered))
-        (then (if (i32.eqz (call $virtual_map_commit_locked
+        (then (if (i32.eqz (call $virtual_map_commit_locked_admitted
                     (local.get $cursor) (i32.sub (local.get $next) (local.get $cursor))
                     (local.get $protect) (i32.const 0)))
           (then (return (i32.const 0))))))
@@ -4663,7 +4675,17 @@
       (br $ranges)))
     (local.get $guest))
 
-  (func (export "guest_section_commit")
+  (func (export "guest_section_commit") (param $base i32) (param $offset i32) (param $requested i32) (param $protect i32) (result i32)
+    (local $answer i32) (local $participation i32)
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (local.get $participation) (then
+      (if (call $virtual_map_publication_valid)
+        (then (local.set $answer (call $guest_section_commit_admitted (local.get $base) (local.get $offset) (local.get $requested) (local.get $protect)))))
+      (call $hx_publication_leave (local.get $participation))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    (local.get $answer))
+  (func $guest_section_commit_admitted
       (param $base i32) (param $offset i32) (param $requested i32)
       (param $protect i32) (result i32)
     (local $size i32) (local $extent i32) (local $result i32)
@@ -4676,7 +4698,7 @@
       (then (return (i32.const 0))))
     (local.set $size (i32.and (i32.add (local.get $requested) (i32.const 4095))
       (i32.const -4096)))
-    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+
     (local.set $extent (call $host_mapped_range_size (local.get $base)))
     (if (i32.le_u (local.get $offset) (local.get $extent))
       (then (if (i32.le_u (local.get $size) (i32.sub (local.get $extent) (local.get $offset)))
@@ -4691,20 +4713,41 @@
     ;; committed. Win98 keeps that protection after those views are unmapped.
     (if (i32.and (i32.ne (local.get $result) (i32.const 0))
           (i32.eq (local.get $protect) (i32.const 4)))
-      (then (drop (call $guest_page_protect_range
-        (local.get $result) (local.get $size) (local.get $protect)))))
-    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+      (then (if (i32.eq (call $guest_page_protect_range_admitted
+        (local.get $result) (local.get $size) (local.get $protect)) (i32.const -1)) (then (return (i32.const 0))))))
+
     (local.get $result))
 
   (func (export "guest_section_free") (param $base i32) (result i32)
+    (local $answer i32) (local $participation i32)
+    (if (i32.eqz (call $publication_map_lock_acquire)) (then (return (i32.const 0))))
+    (local.set $participation (call $hx_publication_enter))
+    (if (local.get $participation) (then
+      (if (call $virtual_map_publication_valid)
+        (then (local.set $answer (call $guest_section_free_admitted (local.get $base)))))
+      (call $hx_publication_leave (local.get $participation))))
+    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+    (local.get $answer))
+  (func $guest_section_free_admitted (param $base i32) (result i32)
     (local $size i32) (local $i i32) (local $guest i32)
-    (call $lock_acquire (global.get $LOCK_VIRTUAL_MAP))
+
     (local.set $size (call $host_mapped_range_size (local.get $base)))
     (if (i32.or (i32.eqz (local.get $size))
-      (call $virtual_map_lease_mutation_busy (local.get $base) (local.get $size)))
+      (call $virtual_map_lease_mutation_busy_admitted (local.get $base) (local.get $size)))
       (then
-        (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+
         (return (i32.const 0))))
+    ;; Every record retired by this section must fit wholly inside its view.
+    ;; Test the entire set before release_one can compact away the first row.
+    (block $checked (loop $check
+      (br_if $checked (i32.ge_u (local.get $i) (i32.load (global.get $VIRTUAL_MAP_STATE))))
+      (local.set $guest (i32.add (global.get $VIRTUAL_MAP_TABLE) (i32.shl (local.get $i) (i32.const 4))))
+      (if (i32.and (i32.ge_u (i32.load (local.get $guest)) (local.get $base))
+        (i32.lt_u (i32.sub (i32.load (local.get $guest)) (local.get $base)) (local.get $size))) (then
+          (if (i32.gt_u (i32.load offset=4 (local.get $guest))
+            (i32.sub (local.get $size) (i32.sub (i32.load (local.get $guest)) (local.get $base)))) (then (return (i32.const 0))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $check)))
+    (local.set $i (i32.const 0))
     ;; Disjoint commits need not form a continuation chain. Each release
     ;; compacts the table, so revisit that index before advancing.
     (block $done (loop $scan
@@ -4713,13 +4756,13 @@
         (i32.shl (local.get $i) (i32.const 4)))))
       (if (i32.and (i32.ge_u (local.get $guest) (local.get $base))
             (i32.lt_u (i32.sub (local.get $guest) (local.get $base)) (local.get $size)))
-        (then (drop (call $virtual_map_release_one (local.get $guest))))
+        (then (if (i32.eqz (call $virtual_map_release_one_admitted (local.get $guest))) (then (return (i32.const 0)))))
         (else (local.set $i (i32.add (local.get $i) (i32.const 1)))))
       (br $scan)))
     (call $mapped_view_unregister (local.get $base))
     (call $virtual_reserve_forget_locked (local.get $base))
     (call $virtual_reserve_reclaim_locked)
-    (call $lock_release (global.get $LOCK_VIRTUAL_MAP))
+
     (i32.const 1))
 
   ;; Allocate guest heap memory (returns guest address)

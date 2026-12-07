@@ -5938,6 +5938,16 @@
             (i32.store offset=0 (global.get $reg_base) (i32.const 0))
             (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
             (return)))))
+    ;; Bound sparse requests reserve and commit as one native operation.
+    ;; Guest ABI result writes follow its admission release.
+    (if (i32.and
+      (i32.or (global.get $hx_control) (i32.or (global.get $hx_retired) (i64.ne (global.get $hx_ticket) (i64.const 0))))
+      (i32.or (i32.eqz (local.get $arg0)) (i32.ge_u (local.get $arg0) (call $virtual_alloc_min))))
+      (then
+        (i32.store (global.get $reg_base) (call $virtual_alloc_sparse_participating
+          (local.get $arg0) (local.get $size) (local.get $arg2) (local.get $arg3)))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))
     (if (local.get $arg0)
       (then
         (if (i32.ge_u (local.get $arg0) (call $virtual_alloc_min))

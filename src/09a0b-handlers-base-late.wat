@@ -2638,7 +2638,7 @@
                               (global.get $GUEST_PTE_PROTECT_MASK)))
                             (if (i32.eqz (local.get $old))
                               (then (local.set $old (i32.const 0x04))))))
-                        (if (i32.eqz (call $guest_page_publish_range
+                        (if (i32.eqz (call $guest_page_publish_direct_locked
                               (local.get $page_base)
                               (i32.sub (local.get $page_end) (local.get $page_base))
                               (local.get $backing) (local.get $arg2)))

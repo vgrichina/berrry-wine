@@ -95,16 +95,31 @@
 
   ;; Publish an affine, page-aligned guest-to-WASM range into packed PTEs.
   ;; Low bits retain the caller's validated PAGE_* value verbatim.
-  (func $guest_page_publish_range
+  (func $guest_page_publish_range (param $guest i32) (param $size i32) (param $backing i32) (param $protect i32) (result i32)
+    (local $participation i32) (local $answer i32)
+
+    (local.set $participation (call $hx_publication_enter))
+    (if (i32.eqz (local.get $participation)) (then (return (i32.const 0))))
+    (local.set $answer (call $guest_page_publish_range_admitted (local.get $guest) (local.get $size) (local.get $backing) (local.get $protect)))
+    (call $hx_publication_leave (local.get $participation))
+
+    (local.get $answer))
+
+  (func $guest_page_publish_range_admitted
     (param $guest i32) (param $size i32) (param $backing i32)
       (param $protect i32) (result i32)
     (local $cur i32) (local $end i32) (local $back i32) (local $old i32)
+    (if (global.get $hx_control) (then
+      (if (i32.eqz (call $guest_page_protection_valid (local.get $protect)))
+        (then (return (i32.const 0))))))
     (if (i32.or
           (i32.or
             (i32.ne (i32.and (local.get $guest) (i32.const 0xFFF)) (i32.const 0))
             (i32.ne (i32.and (local.get $backing) (i32.const 0xFFF)) (i32.const 0)))
           (i32.ne (i32.and (local.get $size) (i32.const 0xFFF)) (i32.const 0)))
       (then (return (i32.const 0))))
+    (if (i64.gt_u (i64.add (i64.extend_i32_u (local.get $backing)) (i64.extend_i32_u (local.get $size)))
+      (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16))) (then (return (i32.const 0))))
     (if (i32.eqz (local.get $size)) (then (return (i32.const 1))))
     (local.set $end (i32.add (local.get $guest) (local.get $size)))
     (if (i32.lt_u (local.get $end) (local.get $guest))
@@ -132,10 +147,22 @@
       (then (call $uop_win_bump)))
     (i32.const 1))
 
-  (func $guest_page_clear_range (param $guest i32) (param $size i32)
+  (func $guest_page_clear_range (param $guest i32) (param $size i32) (result i32)
+    (local $participation i32) (local $answer i32)
+
+    (local.set $participation (call $hx_publication_enter))
+    (if (i32.eqz (local.get $participation)) (then (return (i32.const 0))))
+    (local.set $answer (call $guest_page_clear_range_admitted (local.get $guest) (local.get $size)))
+    (call $hx_publication_leave (local.get $participation))
+
+    (local.get $answer))
+
+  (func $guest_page_clear_range_admitted (param $guest i32) (param $size i32) (result i32)
     (local $cur i32) (local $end i32) (local $old i32)
+    (if (i32.and (i32.or (local.get $guest) (local.get $size)) (i32.const 4095))
+      (then (return (i32.const 0))))
     (local.set $end (i32.add (local.get $guest) (local.get $size)))
-    (if (i32.lt_u (local.get $end) (local.get $guest)) (then (return)))
+    (if (i32.lt_u (local.get $end) (local.get $guest)) (then (return (i32.const 0))))
     (local.set $cur (local.get $guest))
     (block $done (loop $pages
       (br_if $done (i32.ge_u (local.get $cur) (local.get $end)))
@@ -154,16 +181,29 @@
     (if (i32.and (global.get $uop_opt) (i32.const 0x80))
       (then (call $uop_fold_hit (local.get $guest) (local.get $size))
             (if (global.get $uop_nranges)
-              (then (call $uop_code_write (local.get $guest) (local.get $size)))))))
+              (then (call $uop_code_write (local.get $guest) (local.get $size))))))
+    (i32.const 1))
 
   ;; Change PAGE_* on a page-rounded committed range. The caller holds
   ;; LOCK_VIRTUAL_MAP, so the validation pass and update pass are atomic with
   ;; respect to commit/release. Return -1 without changing anything if a page
   ;; is missing; otherwise return the first page's previous protection.
-  (func $guest_page_protect_range
+  (func $guest_page_protect_range (param $guest i32) (param $size i32) (param $protect i32) (result i32)
+    (local $participation i32) (local $answer i32)
+
+    (local.set $participation (call $hx_publication_enter))
+    (if (i32.eqz (local.get $participation)) (then (return (i32.const -1))))
+    (local.set $answer (call $guest_page_protect_range_admitted (local.get $guest) (local.get $size) (local.get $protect)))
+    (call $hx_publication_leave (local.get $participation))
+
+    (local.get $answer))
+
+  (func $guest_page_protect_range_admitted
       (param $guest i32) (param $size i32) (param $protect i32) (result i32)
     (local $base i32) (local $raw_end i32) (local $end i32) (local $cur i32)
     (local $cell i32) (local $pte i32) (local $old i32)
+    (if (global.get $hx_control) (then
+      (if (i32.eqz (call $guest_page_protection_valid (local.get $protect))) (then (return (i32.const -1))))))
     (local.set $base (i32.and (local.get $guest) (i32.const 0xFFFFF000)))
     (local.set $raw_end (i32.add (local.get $guest) (local.get $size)))
     (if (i32.or
@@ -1592,7 +1632,7 @@
     (global.set $saved_cf        (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 36))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 40))))
 
-  ;; UNUSED allocator exclusion prerequisite. NO production callers/exports.
+  ;; Allocator exclusion protocol. Page/mapping writers participate below.
   ;; This is NOT admission for the production header reader or compactor: all
   ;; mapping/header/arena/guest/host/lifecycle publishers must first participate.
   ;;
@@ -1631,6 +1671,7 @@
     (if (i64.gt_u (i64.add (i64.extend_i32_u (local.get $control)) (i64.const 16))
           (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16)))
       (then (return (i32.const 0))))
+    (if (i64.eqz (global.get $hx_ticket)) (then (global.set $hx_ticket (i64.const -1))))
     (if (i64.lt_s (i64.atomic.load (local.get $control)) (i64.const 0))
       (then (return (i32.const 0))))
     (local.set $ticket (i64.atomic.load offset=8 (local.get $control)))
@@ -1723,7 +1764,7 @@
     (if (i32.eqz (global.get $hx_control)) (then (return (i32.const 0))))
     (if (global.get $hx_depth) (then (return (i32.const 0))))
     (global.set $hx_control (i32.const 0))
-    (global.set $hx_ticket (i64.const 0))
+    ;; Retain the identity: detached is never the never-bound legacy state.
     (i32.const 1))
 
   (func $hx_abandon
@@ -1732,3 +1773,20 @@
     (if (global.get $hx_control)
       (then (drop (i64.atomic.rmw.or (global.get $hx_control) (i64.const 0x8000000000000000)))))
     (global.set $hx_retired (i32.const 1)))
+
+  ;; Production publication boundaries. Token 1 is exclusively never-bound
+  ;; legacy mode; token 2 owns one balanced writer depth. Detached, restored
+  ;; without attachment, retired and poisoned instances cannot fall back.
+  (func $hx_publication_enter (result i32)
+    (if (global.get $hx_retired) (then (return (i32.const 0))))
+    (if (i32.eqz (global.get $hx_control))
+      (then (return (select (i32.const 1) (i32.const 0)
+        (i64.eqz (global.get $hx_ticket))))))
+    (if (i32.or (global.get $virtual_leak_small_releases) (global.get $virtual_leak_this_call)) (then (return (i32.const 0))))
+    (if (i32.or (global.get $selective_watch_on) (global.get $uop_census))
+      (then (return (i32.const 0))))
+    (if (call $hx_writer_enter) (then (return (i32.const 2))))
+    (i32.const 0))
+  (func $hx_publication_leave (param $token i32)
+    (if (i32.eq (local.get $token) (i32.const 2))
+      (then (drop (call $hx_writer_leave)))))

@@ -30,7 +30,7 @@ const extra = funcs.map(n => `(export "hx_${n}" (func $hx_${n}))`).join('\n') +
     (drop (call $hx_writer_leave)) (local.get $v))
   (func (export "hx_clear") (param $g i32) (param $n i32) (result i32)
     (if (i32.eqz (call $hx_writer_enter)) (then (return (i32.const -2))))
-    (call $guest_page_clear_range (local.get $g) (local.get $n))
+    (drop (call $guest_page_clear_range (local.get $g) (local.get $n)))
     (call $hx_writer_leave))
   (func (export "hx_protect") (param $g i32) (param $n i32) (param $p i32) (result i32)
     (local $v i32)
@@ -126,16 +126,16 @@ async function main() {
   const { gexport } = require('../tools/wasm-replay/gexport');
   const r = require('../lib/region-map.generated');
   const inputs = watxSourceClosure().inputs;
-  const protocolSource = fs.readFileSync(root + '/src/03-registers.wat', 'utf8').split('  ;; UNUSED allocator exclusion prerequisite.')[1];
+  const protocolSource = fs.readFileSync(root + '/src/03-registers.wat', 'utf8').split('  ;; Allocator exclusion protocol.')[1].split('  ;; Production publication boundaries.')[0];
   assert(protocolSource);
   assert.doesNotMatch(protocolSource, /\((?:call_indirect|return_call|loop|memory\.(?:grow|copy|fill)|[if]\d+\.atomic\.wait)/);
   assert.deepEqual([...protocolSource.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m => m[1]), ['$hx_exclusive']);
-  // Fail closed on accidental production integration: this fixture does not
-  // establish that the real complete writer set participates.
+  // Page/mapping publishers now participate; this primitive regression still
+  // cannot authorize allocator readers. Production reader admission stays off.
   for (const f of Object.keys(inputs)) {
-    const text = fs.readFileSync(root + '/src/' + f, 'utf8');
-    const outside = f === '03-registers.wat' ? text.split('  ;; UNUSED allocator exclusion prerequisite.')[0] : text;
-    assert.doesNotMatch(outside, /\((?:call|return_call|export)[^\n]*\$hx_/, f + ': unused primitive');
+    let text = fs.readFileSync(root + '/src/' + f, 'utf8');
+    if (f === '03-registers.wat') text = text.split('  ;; Allocator exclusion protocol.')[0];
+    assert.doesNotMatch(text, /\((?:call|return_call)\s+\$hx_(?:reader_enter|exclusive)\b/, f + ': no production reader admission');
   }
   const exported = gexport(compileSrcWasm(transform)), bytes = exported.bytes;
   assert.deepEqual(watxSourceClosure().inputs, inputs);
