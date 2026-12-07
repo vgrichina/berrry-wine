@@ -110,3 +110,12 @@ Japanese dialogue correctness, original-package integrity and distribution
 review remain unresolved release gates. No promotion or public deployment
 occurred. This task changed only this investigation note; foreign WIP was
 preserved.
+
+## Fresh main verdict, 2026-12-07
+
+[Current-main verdict](cave-story-tier-a-current-main-verdict-20261207T1232.md):
+fresh Git-only boot reaches First Cave through its ordinary door and responds
+to movement, health 3. Garbled room-title text and a published input source-test
+failure are reproduced. Replay/browser/audio/package/performance gates remain
+open; CPU/FPS null. The earlier failed scope and historical capsules retain
+their original status.
