@@ -2993,6 +2993,10 @@
   (func $handle_BringWindowToTop (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $top i32)
     (local.set $top (call $wnd_top_level (local.get $arg0)))
+    ;; GDI visible regions and sibling traversal use the native rank. Commit
+    ;; it before publishing the raise: changing only the renderer leaves a
+    ;; raised WS_CLIPSIBLINGS child clipped behind its former upper siblings.
+    (call $wnd_z_set_after (local.get $arg0) (i32.const 0))
     (call $host_set_window_zorder (local.get $arg0) (i32.const 0)) (i32.store offset=0 (global.get $reg_base) (call $host_activate_window (local.get $arg0))) ;; HWND_TOP then activate
     (if (i32.and
           (i32.ge_s (call $wnd_table_find (local.get $top)) (i32.const 0))

@@ -58,7 +58,8 @@ const extraWat = `
     ['activate', 0x7ffffffe],
   ], 'invalid HWNDs still follow the same non-mutating host path');
 
-  console.log('PASS BringWindowToTop raises and activates through the renderer host');
+  await require('./fixtures/bring-window-paint.cjs')();
+  console.log('PASS BringWindowToTop native sibling order, guest paint pixels and renderer activation');
 })().catch(error => {
   console.error(error && error.stack || error);
   process.exit(1);
