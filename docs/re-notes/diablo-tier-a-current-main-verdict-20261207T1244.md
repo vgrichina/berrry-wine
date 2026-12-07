@@ -22,7 +22,7 @@ compiled 153 inputs and served pinned runtime sources to the controller,
 host and Node workers. It excluded shared uncommitted runtime changes without
 changing the worktree. The retained module is 2,643,021 bytes, SHA-256
 `b25166f527db978d729ca74875a7fdd08af51c24c969f43192d7c48538824038`.
-`actual-source-loads.jsonl` and the audit cover 148 selected source
+`actual-source-loads.jsonl` and the audit cover 149 selected source
 files. Recovery uses Git, the retained module and owned input patches; there
 is no source-tree archive. `excluded-foreign-wip.patch` documents excluded
 changes and must **not** be applied to reproduce this run.
@@ -122,7 +122,12 @@ future command templates with prerequisites explicitly marked:
   This run uses appId `diablo_demo` without attaching it to shareware or Diablo
   II; the dashboard validator's missing candidateId limitation is explicit.
 
-The exact-source/media/gameplay/input/lifecycle/preparation audit passed.
+The exact-source/media/gameplay/input/lifecycle/preparation audit passed, including
+the final native-supervised offline v2 check. An earlier native audit-v1 read
+its own unfinished gzip output and exited1; its complete failure/EOF receipts
+remain. The corrected checker excludes its active output; final post-close
+CRC checks cover every gzip. This is separate from the successful original,
+which was never rerun or contacted after closure.
 No causal emulator or route defect required a maintained code change, so this
 publication changes only this note and makes no locked-build claim. Ownership
 is released after publication and final evidence; stop after this one game.
