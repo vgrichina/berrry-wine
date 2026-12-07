@@ -1,0 +1,82 @@
+'use strict';
+// Explicit qualification ONLY. No measurement receipt or raw admission change.
+const fs=require('node:fs'),crypto=require('node:crypto'),{isDeepStrictEqual:equal}=require('node:util');
+const C=require('./perf-compressed-endpoint-consumer.cjs');
+const cp=require('node:child_process');
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+const check=(v,m)=>{if(!v)throw Error('compressed projection: '+m);};
+async function qualifyNative(options){
+  const {engine}=options;check(['d8','sm'].includes(engine),'native engine');
+  const executable=fs.realpathSync(options.executable),magic=Buffer.alloc(4),fd=fs.openSync(executable,'r');
+  try{fs.readSync(fd,magic,0,4,0);}finally{fs.closeSync(fd);}
+  check(magic.toString('hex')==='7f454c46'||['cffaedfe','feedfacf'].includes(magic.toString('hex')),'actual native engine binary');
+  const executableSha256=sha(fs.readFileSync(executable)),adapterSha256=sha(fs.readFileSync(__filename));
+  const version=cp.spawnSync(executable,['--version'],{encoding:'utf8',timeout:5000,maxBuffer:65536});
+  check(!version.error&&version.status===0&&version.signal===null,'native version query closure');
+  const text=version.stdout.trim();check(engine==='d8'?/^V8 version [0-9]/.test(text):/^JavaScript-C[0-9]/.test(text),'native engine family/version');
+  // Reuse the consumer's validation and native source; own only finite launch
+  // orchestration. The legacy qualifier's fixed timeout remains unchanged.
+  const inputs=C.loadRequest(options.request),timeoutMs=options.timeoutMs??120000;
+  check(Number.isSafeInteger(timeoutMs)&&timeoutMs>0&&timeoutMs<=300000,'finite native timeout <=300s');
+  const files=[require.resolve('./perf-compressed-endpoint-consumer.cjs'),executable,require.resolve('./perf-suite.js'),require.resolve('./perf-crossbuild-qualify.cjs'),require.resolve('./bench-box.js'),
+    ...['format.js','codec.js','wasm-state.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
+    ...['replay-core.js','wasm-sigs.js','log-format.js','gzip-reader.cjs','gzip-native.cjs'].map(n=>require.resolve('./wasm-replay/'+n))];
+  const toolSha256=Object.fromEntries(files.map(f=>[f,sha(fs.readFileSync(f))]));
+  const script=require('node:path').join(options.scriptDirectory,'compressed-endpoints-'+engine+'.js');
+  fs.writeFileSync(script,C.nativeSource(inputs,engine),{flag:'wx'});
+  const retained=await require('./wasm-replay/gzip-native.cjs').runNative({log:inputs.loaded.artifacts.replay,maxSegmentBytes:inputs.loaded.recipe.replayTransport.maxSegmentBytes,executable,args:[script],timeoutMs});
+  const observation=C.acceptNative(retained,inputs);
+  check(equal(C.loadRequest(options.request).identities,inputs.identities)&&Object.entries(toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'native request/tool drift');
+  const qualification={kind:'compressed-endpoint-qualification',engine,identities:inputs.identities,toolSha256,parsed:inputs.parsed,observation,retained,qualifications:{authenticatedChain:true,fullMemoryEndpoints:true,allInstanceGlobalEndpoints:true,allCrossingStates:true,originalDurationAndPresentations:true,inputCoverage:true,canonicalHostParts:true},cpu:null,fps:null};
+  check(sha(fs.readFileSync(executable))===executableSha256&&sha(fs.readFileSync(__filename))===adapterSha256,'native adapter/tool drift');
+  return {...qualification,remaining:['Incompatible CPU accounting scope; equivalent quiet repeated samples and comparison admission required.',
+    'GDI unsupported until an authenticated original display ledger interface is supplied.'],nativeExecution:{engine,executable,executableSha256,version:text,adapterSha256}};
+}
+function project({request,qualifications}){
+  const inputs=C.loadRequest(request),p=inputs.original.producer,r=inputs.loaded.recipe;
+  check(p?.schemaVersion===1&&p.mode==='live-original-import-export-hooks-v1'&&p.serializedWriters===true,'authentic original observer interface required');
+  check(p.adapterSha256===sha(fs.readFileSync(require.resolve('./perf-original-observer.cjs')))&&
+    p.sourceSha256===request.sourceBase.sha256&&p.wasmSha256===r.wasm.sha256&&p.input?.sha256===r.input.sha256,'original adapter/module/input identity');
+  const originalTools=[require.resolve('./perf-original-observer.cjs'),require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
+    require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
+    ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
+    require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
+  check(p.toolSha256&&equal(Object.keys(p.toolSha256).sort(),originalTools.sort())&&
+    Object.entries(p.toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'original observer tool identity');
+  const source=JSON.parse(fs.readFileSync(inputs.files.sourceManifest));
+  check(Array.isArray(p.sources)&&p.sources.length===source.length&&p.sources.every((v,i)=>v.sha256===source[i].sha256&&
+    v.path.endsWith('/'+source[i].path)),'independent original source manifest');
+  check(equal(p.hostSchema,JSON.parse(fs.readFileSync(inputs.files.hostSchema))),'exact original host schema');
+  const boundaries=fs.readFileSync(inputs.files.boundaryLog,'utf8').trim().split('\n').map(l=>JSON.parse(l.slice(18)));
+  check(equal(boundaries,p.boundaries),'independent original boundary pins');
+  check(p.snapshots?.length===2&&p.snapshots[0].sha256===r.snapshot.sha256&&p.snapshots[1].sha256===request.endSnapshot.sha256,'original snapshot pins');
+  check(p.instances===inputs.parsed.counts.insts&&p.imports===inputs.parsed.counts.icalls&&p.exports===inputs.parsed.counts.xcalls&&p.marks===inputs.parsed.marks,'actual original hook coverage');
+  check(Array.isArray(qualifications)&&qualifications.length===2&&equal(qualifications.map(q=>q.engine).sort(),['d8','sm']),'BOTH distinct native qualifications required');
+  const native=[];
+  for(const q of qualifications){
+    check(q.kind==='compressed-endpoint-qualification'&&equal(q.identities,inputs.identities)&&equal(q.parsed,inputs.parsed),'native original request identity');
+    const tools=q.toolSha256,n=q.nativeExecution;
+    check(n?.engine===q.engine&&n.adapterSha256===sha(fs.readFileSync(__filename))&&
+      typeof n.executable==='string'&&fs.realpathSync(n.executable)===n.executable&&
+      n.executableSha256===tools?.[n.executable]&&sha(fs.readFileSync(n.executable))===n.executableSha256&&
+      (q.engine==='d8'?/^V8 version [0-9]/.test(n.version):/^JavaScript-C[0-9]/.test(n.version)),'native executable/family identity');
+    const nativeTools=[require.resolve('./perf-compressed-endpoint-consumer.cjs'),n.executable,require.resolve('./perf-suite.js'),require.resolve('./perf-crossbuild-qualify.cjs'),require.resolve('./bench-box.js'),
+      ...['format.js','codec.js','wasm-state.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
+      ...['replay-core.js','wasm-sigs.js','log-format.js','gzip-reader.cjs','gzip-native.cjs'].map(n=>require.resolve('./wasm-replay/'+n))];
+    check(tools&&equal(Object.keys(tools).sort(),nativeTools.sort()),'complete native consumer tool identity');
+    check(Object.entries(tools).every(([f,h])=>sha(fs.readFileSync(f))===h),'native engine/tool drift');
+    const observation=C.acceptNative(q.retained,inputs);
+    check(equal(observation,q.observation),'retained native observation mismatch');
+    native.push({engine:q.engine,identities:q.identities,toolSha256:tools,nativeExecution:n,crossings:observation.proof.crossings});
+  }
+  check(!boundaries.some(b=>b.presentation?.gdiDisplay),'GDI unsupported without authenticated original ledger interface');
+  return {schemaVersion:1,kind:'compressed-capture-qualification',app:r.app,recipeSha256:inputs.loaded.recipeSha256,
+    identities:inputs.identities,expected:inputs.parsed,native,
+    presentationDenominator:{source:'presentation-events',presentations:r.work.presentedFrames,logicalGameFrames:null},
+    qualifications:{authenticatedChain:true,fullMemoryEndpoints:true,allInstanceGlobalEndpoints:true,allCrossingStates:true,
+      originalDurationAndPresentations:true,inputCoverage:true,canonicalHostParts:true,liveOriginalHooks:true,bothNativeEngines:true},
+    measurementReady:false,cpu:null,fps:null,
+    remaining:['Incompatible transport-host-and-native-shell CPU scope: sound equivalent accounted quiet repeated samples and comparison admission required.',
+      'GDI unsupported until a fully authenticated original display ledger interface is supplied.']};
+}
+module.exports={project,qualifyNative};

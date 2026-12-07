@@ -192,6 +192,11 @@ function replayTransport(directory, recipe) {
   return { ...t, manifest };
 }
 
+// Explicit opt-in; raw projectCapture/measurement admission remains unchanged.
+function projectCompressedQualification(options) {
+  return require('./perf-compressed-projection.cjs').project(options);
+}
+
 function requireMeasurementIntegration(loaded) {
   check(!loaded.recipe.replayTransport,
     'compressed consumer only: perf-suite endpoint/global qualification and engine-only CPU integration unavailable; transport-host-and-native-shell is not engine-process CPU');
@@ -837,5 +842,5 @@ async function main(argv = process.argv.slice(2)) {
   console.log(JSON.stringify(report, null, 2));
 }
 module.exports = { RECIPE_SCHEMA, PREPARATION_SCHEMA, ENGINES, sha256, cpuMetric, selectedCpuMicroseconds, validateRecipe, loadRecipe, projectCapture, loadSuite,
-  replayTransport, requireMeasurementIntegration, validateRecord, aggregate, coverage, readRecords, parseArgs, main };
+  replayTransport, projectCompressedQualification, requireMeasurementIntegration, validateRecord, aggregate, coverage, readRecords, parseArgs, main };
 if (require.main === module) main().catch(error => { console.error(`perf-suite: ${error.message}`); process.exitCode = 1; });

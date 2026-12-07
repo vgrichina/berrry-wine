@@ -1,0 +1,164 @@
+'use strict';
+// Opt-in ORIGINAL runtime adapter. No replay reader, recorder changes, guest
+// writes or process-wide WebAssembly replacement. Instantiate through this
+// adapter and give its exports to the host/scheduler, including nested calls.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {isDeepStrictEqual:equal}=require('node:util');
+const C=require('./perf-compressed-endpoint-consumer.cjs');
+const S=require('./wasm-replay/wasm-sigs.js'),L=require('./wasm-replay/log-format.js');
+const W=require('../lib/snapshot/wasm-state.js'),Q=require('./perf-crossbuild-qualify.cjs');
+const codec=require('../lib/snapshot/codec.js');
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+const check=(v,m)=>{if(!v)throw Error('original observer: '+m);};
+const authoredOutputs=new WeakMap();
+const pin=file=>({path:path.resolve(file),sha256:sha(fs.readFileSync(file))});
+function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false}) {
+  check(serializedWriters===true,'exclusive serialized original writers required; concurrent Workers unsupported');
+  check(memory instanceof WebAssembly.Memory,'actual memory required');
+  check(Number.isSafeInteger(startBatch)&&startBatch>0&&Number.isSafeInteger(endBatch)&&endBatch>startBatch,'batch window');
+  const source=Buffer.from(sourceBytes),wasm=W.prepareModuleBytes(source),sigs=S.parse(wasm),module=new WebAssembly.Module(wasm);
+  check(sigs.imports.every(i=>i.module==='host'&&['memory','func'].includes(i.kind)),'unsupported import namespace/type');
+  const gl=sigs.globals.filter(g=>g.mutable),baseGl=S.parse(source).globals.filter(g=>g.mutable);
+  check(gl.length&&gl.every(g=>[0x7f,0x7e,0x7d,0x7c].includes(g.type)),'unsupported mutable global type');
+  const inputPin=pin(input),sources=sourceFiles.map(pin);
+  const toolFiles=[__filename,require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
+    require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
+    ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
+    require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
+  const toolSha256=Object.fromEntries(toolFiles.map(f=>[f,sha(fs.readFileSync(f))]));
+  check(new Set(sources.map(p=>p.path)).size===sources.length&&['host.js','test/run.js','lib/snapshot/session.js'].every(n=>sources.some(p=>p.path.endsWith('/'+n))),'complete independent source manifest');
+  check(registry&&typeof registry.ids==='function'&&typeof registry.get==='function','live snapshot registry required');
+  const descriptors=()=>registry.ids().map(id=>({id,version:registry.get(id).version}));
+  let parts,schema; // Runtime may register its final parts after instantiation.
+  const rows=[],boundaries=[],snapshotPins=[];let state='boot',o=null,shadow=null,coverage=null,lastBatch=null,depth=0,hostDepth=0,marks=0;
+  let imports=0,exports=0,firstMeta=null;
+  function fail(error){state='failed';shadow=null;throw error;}
+  function guard(fn){try{return fn();}catch(e){return fail(e);}}
+  function identities(){check(Object.entries(toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'observer/tool drift');check(equal(descriptors(),parts),'live host schema drift');for(const p of [inputPin,...sources])check(sha(fs.readFileSync(p.path))===p.sha256,'input/source drift');}
+  const bytes=()=>Buffer.from(memory.buffer);
+  // Independent full sync=all coverage encoder. The public coverage grammar
+  // defines 64KiB scan banks and changed runs separated by 16 equal bytes.
+  // Read every bank; retain only a shadow and SHA, never a decoded WARP.
+  function absorb(){bytes().copy(shadow);}
+  function diff(){const b=bytes();check(b.length===shadow.length,'memory size changed');
+    for(let bank=0;bank<b.length;bank+=65536){const end=Math.min(bank+65536,b.length);let i=bank;
+      while(i<end){while(i<end&&b[i]===shadow[i])i++;if(i===end)break;
+        let j=i+1,gap=0;while(j<end&&gap<16){gap=b[j]===shadow[j]?gap+1:0;j++;}
+        const stop=j-gap;coverage.update(JSON.stringify(['mem',i,stop-i]));coverage.update(b.subarray(i,stop));i=j;
+      }}absorb();}
+  const value=(types,values)=>types.flatMap((t,i)=>L.valueWords(t,values[i]));
+  function coerced(t,v){if(t===0x7f)return Number(v)|0;if(t===0x7e)return BigInt.asIntN(64,BigInt(v));if(t===0x7d)return Math.fround(Number(v));if(t===0x7c)return Number(v);throw Error('unsupported value');}
+  function register(row,index){
+    // Register the existing actual interpreter instance in the read-only
+    // observer. The shim returns it; it does NOT instantiate/replay anything.
+    row.observed=new o.webAssembly.Instance(module,{host:row.original}).exports;
+  }
+  function instantiate(hostImports,{instantiate:nativeInstantiate}={}){return guard(()=>{
+    check(state==='boot','instances must exist before the fixed window');
+    check(hostImports?.host?.memory===memory,'one exact shared memory');
+    const index=rows.length,row={original:{...hostImports.host},native:null,observed:null};
+    for(const f of sigs.funcImports){
+      check(f.results.length<=1,'multi-result host import unsupported');
+      const original=row.original[f.name];check(typeof original==='function','missing original host function '+f.name);
+      row.original[f.name]=(...args)=>{const r=original(...args);check(!r||typeof r.then!=='function','async host import unsupported');
+        return f.results.length?coerced(f.results[0],r):undefined;};
+    }
+    const host={...row.original};
+    for(const [id,f] of sigs.funcImports.entries()){
+      const fn=row.original[f.name];check(typeof fn==='function','missing original host function '+f.name);
+      host[f.name]=function(...args){check(state!=='failed'&&state!=='closed'&&state!=='ended','runtime observation is closed');if(state!=='observing')return fn(...args);
+        return guard(()=>{check(depth>0,'host delegation is not a guest crossing');
+          absorb();coverage.update(JSON.stringify(['import',id,index,value(f.params,args)]));imports++;hostDepth++;
+          let result;try{result=row.host[f.name](...args);}finally{hostDepth--;}
+          check(!result||typeof result.then!=='function','async host import unsupported');
+          diff();coverage.update(JSON.stringify(['return',value(f.results,[result])]));return result;
+        });};
+    }
+    const raw=nativeInstantiate?nativeInstantiate(module,{host}):new WebAssembly.Instance(module,{host});
+    check(raw?.exports&&gl.every(g=>raw.exports['__wrg'+g.index] instanceof WebAssembly.Global),'actual complete mutable-global exports');
+    row.native=raw;rows.push(row);const ex={};
+    for(const f of sigs.exports){const v=raw.exports[f.name];if(f.kind!=='func'){ex[f.name]=v;continue;}
+      ex[f.name]=function(...args){return guard(()=>{
+        check(state!=='failed'&&state!=='closed'&&state!=='ended','runtime observation is closed');
+        if(state!=='observing')return v(...args);
+        diff();exports++;depth++;let result;
+        try{result=row.observed[f.name](...f.params.map((t,i)=>coerced(t,args[i])));}finally{depth--;}
+        absorb();return result;
+      });};}
+    return {exports:ex};
+  });}
+  function begin(){
+    parts=descriptors();schema=codec.digest(parts.map(p=>[p.id,p.version]));
+    check(parts.length&&new Set(parts.map(p=>p.id)).size===parts.length&&parts.every(p=>Number.isSafeInteger(p.version)&&p.version>0),'host schema');
+    identities();check(rows.length>0,'no original instances');
+    let next=0;
+    const Native={Module:WebAssembly.Module,Memory:function(){return memory;},Instance:function(m,i){
+      const row=rows[next++];row.host=i.host;return row.native;
+    }};
+    o=C.observer(Native,sigs,sha,L.valueWords,[startBatch,endBatch]);new o.webAssembly.Memory({});
+    for(const [i,row] of rows.entries())register(row,i);
+    shadow=Buffer.from(new Uint8Array(memory.buffer));
+    coverage=crypto.createHash('sha256');coverage.update('compressed-input-coverage-v1\0');state='observing';
+  }
+  function boundary({batch,snapshot,boundary}){return guard(()=>{
+    check(depth===0&&hostDepth===0,'boundary inside crossing');
+    check(state==='boot'||state==='observing','boundary after closure');
+    if(state==='boot'){check(batch===startBatch,'start boundary missing');begin();}
+    check(lastBatch===null||batch===lastBatch+1,'missing/duplicate/out-of-order loop top');lastBatch=batch;
+    check(batch<=endBatch,'past end boundary');
+    if(batch===endBatch)diff();
+    o.mark(1,batch);marks++;
+    if(batch===startBatch||batch===endBatch){
+      check(snapshot&&boundary,'original endpoint snapshot and boundary required');identities();
+      const saved=Q.snapshot(snapshot,source,true),live=o.state();
+      if(firstMeta)check(equal(firstMeta.instances,saved.meta.instances)&&equal(firstMeta.fingerprint,saved.meta.fingerprint),'original snapshot instance/fingerprint drift');else firstMeta=saved.meta;
+      check(saved.meta.batch===batch&&saved.memorySha256===live.memorySha256&&saved.meta.instances.length===rows.length,'snapshot full memory/instance endpoint');
+      check(saved.meta.schema===schema&&equal(saved.meta.parts,parts.map(p=>p.id)),'exact complete canonical host schema');
+      const F=require('../lib/snapshot/format.js'),chunks=F.readSnapshot(snapshot).filter(c=>c.tag==='HOST');
+      for(const p of parts){const found=chunks.filter(c=>c.id===p.id);check(found.length===1,'host part uniqueness');
+        const z=found[0].data.indexOf(0);check(z>0&&JSON.parse(found[0].data.subarray(0,z)).v===p.version,'host part version');F.decodeHost(found[0].data.subarray(z+1));}
+      check(saved.globals.length===rows.length,'snapshot omitted instance');
+      for(const [i,row] of live.rows.entries()){
+        check(saved.globals[i].length===baseGl.length,'snapshot omitted global');
+        for(const [j,g] of gl.entries()){const idx=baseGl.findIndex(v=>v.index===g.index);
+          check(equal(row.globals[j].words,L.valueWords(g.type,idx<0?0:saved.globals[i][idx])),'snapshot every global words');}
+      }
+      const clock=boundary.guestMilliseconds;
+      check(boundary.batch===batch&&clock===saved.hostClock.publishedMilliseconds&&boundary.presentation?.guestMs===clock&&boundary.presentation.logical===null,'original clock boundary');
+      const present=Q.getterGlobal(wasm,'get_present_frame_ends'),expected={};
+      saved.meta.instances.forEach((v,i)=>{check(v.kind===(i?'coop':'main')&&(i||v.tid===0),'instance identity');
+        const id=i?'T'+v.tid:'main';check(!Object.hasOwn(expected,id),'duplicate thread identity');expected[id]={frameEnds:live.rows[i].globals.find(g=>g.index===present).words[0]>>>0};});
+      check(equal(expected,boundary.presentation.rows),'all-instance original presentation count');
+      check(!boundary.presentation.gdiDisplay,'GDI unsupported: authenticated original ledger interface required');
+      boundaries.push(structuredClone(boundary));snapshotPins.push(pin(snapshot));
+    }
+    if(batch===endBatch){state='ended';shadow=null;}
+  });}
+  function finish(){return guard(()=>{
+    check(state==='ended'&&marks===endBatch-startBatch+1,'incomplete original crossing window');identities();
+    check(snapshotPins.every(p=>sha(fs.readFileSync(p.path))===p.sha256),'snapshot artifact drift');
+    const proof=o.finish(),last=proof.endpoints.at(-1),{batch:ignored,...lastState}=last;
+    check(equal(o.state(),lastState),'original state changed after end boundary');
+    const duration=boundaries[1].guestMilliseconds-boundaries[0].guestMilliseconds;check(duration>=8000&&duration<=12000,'original 8..12 second window required');
+    check(proof.crossings.events===2*(imports+exports),'missing/truncated original crossing');
+    state='closed';
+    const observation={schemaVersion:1,kind:'original-full-state-observation',inputSha256:inputPin.sha256,
+      endpoints:proof.endpoints,crossings:proof.crossings,inputCoverage:{encoding:'compressed-input-coverage-v1',sha256:coverage.digest('hex')},
+      producer:{schemaVersion:1,mode:'live-original-import-export-hooks-v1',adapterSha256:toolSha256[__filename],toolSha256,
+        sourceSha256:sha(source),wasmSha256:sha(wasm),input:inputPin,sources,snapshots:snapshotPins,
+        hostSchema:{schemaVersion:1,parts},boundaries,instances:rows.length,imports,exports,marks,serializedWriters:true}};
+    authoredOutputs.set(observation,sha(JSON.stringify(observation)));return observation;
+  });}
+  return {wasmBytes:Buffer.from(wasm),instantiate,boundary,finish,get state(){return state;}};
+}
+function writeEvidence(directory,observation){
+  check(authoredOutputs.has(observation)&&authoredOutputs.get(observation)===sha(JSON.stringify(observation))&&observation?.producer?.mode==='live-original-import-export-hooks-v1','original adapter output required');
+  fs.mkdirSync(directory); // NEW only. Never upgrade historical evidence.
+  const files={'original.json':observation,'host-schema.json':observation.producer.hostSchema,
+    'source.json':observation.producer.sources.map(p=>({path:path.relative(path.resolve(__dirname,'..'),p.path),sha256:p.sha256}))};
+  for(const [name,value] of Object.entries(files)){const fd=fs.openSync(path.join(directory,name),'wx');try{fs.writeFileSync(fd,JSON.stringify(value,null,2)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}}
+  const file=path.join(directory,'boundaries.log'),fd=fs.openSync(file,'wx');try{fs.writeFileSync(fd,observation.producer.boundaries.map(b=>'[replay-boundary] '+JSON.stringify(b)).join('\n')+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+  const directoryFd=fs.openSync(directory,'r');try{fs.fsyncSync(directoryFd);}finally{fs.closeSync(directoryFd);}
+  return Object.fromEntries([...Object.keys(files),'boundaries.log'].map(n=>[n,{path:n,sha256:sha(fs.readFileSync(path.join(directory,n)))}]));
+}
+module.exports={create,writeEvidence};
