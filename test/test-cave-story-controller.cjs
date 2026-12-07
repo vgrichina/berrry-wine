@@ -1,6 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
-const {requestCredits, createController} = require('../tools/cave-story-controller.cjs');
+const {requestCredits, createController, drainReleasedInput} = require('../tools/cave-story-controller.cjs');
 
 (async () => {
   assert.equal(requestCredits([{action: 'step', n: 2}, {action: 'step', n: 3}]), 5);
@@ -49,5 +49,51 @@ const {requestCredits, createController} = require('../tools/cave-story-controll
   release(); await new Promise(r => setImmediate(r)); release(); await first;
   await ctl.send({action: 'quit'});
   await assert.rejects(ctl.send({action: 'step', n: 1}), /closed/);
+  const releases = [{msg: 257, key: 90}, {msg: 257, key: 37}];
+  let steps = 0;
+  const drainSend = async c => {
+    if (c.action === 'step') { steps++; return {frozen:true, ran:1, steps:1}; }
+    assert(!/check_input|checkInput|shift\(|splice\(/.test(c.code));
+    const queued = steps < 2 ? releases : releases.slice(1);
+    // Same eval visibility as the CLI: renderer, not its private inputQueue binding.
+    const renderer = {inputQueue:queued.map(e=>({msg:e.msg,wParam:e.key})),_physicalKeys:{37:false,90:false}};
+    return new Function('renderer', 'return eval('+JSON.stringify(c.code)+')')(renderer);
+  };
+  // Two batches without a consumer, then one release, then the remaining one.
+  const eventual = async c => {
+    const r = await drainSend(c);
+    return c.action === 'eval' && steps >= 3 ? {...r, pending:0, releases:[]} : r;
+  };
+  assert.equal((await drainReleasedInput({send:eventual})).steps, 3);
+  steps = 0;
+  await assert.rejects(drainReleasedInput({send:drainSend, maxSteps:4}), /did not drain/);
+  assert.equal(steps, 4, 'stuck queue must exhaust only its reserved credits');
+  for (const n of [-1, 6, NaN, Infinity, 1.5])
+    await assert.rejects(drainReleasedInput({send:drainSend, maxSteps:n}), /reserve/);
+  const empty = {pending:0, releases:[], physicalKeys:{}};
+  assert.equal((await drainReleasedInput({send:async()=>empty, maxSteps:0})).steps, 0);
+  await assert.rejects(drainReleasedInput({send:async()=>({...empty,physicalKeys:{90:true}})}), /held/);
+  await assert.rejects(drainReleasedInput({send:async()=>({...empty,pending:1,releases:[{msg:256,key:90}]})}), /other than/);
+  await assert.rejects(drainReleasedInput({send:async c=>c.action==='step' ? {ran:0} :
+    {...empty,pending:2,releases}}), /acknowledgment/);
+  let observations = 0;
+  await assert.rejects(drainReleasedInput({send:async c=>c.action==='step' ? {frozen:true,ran:1,steps:1} :
+    {...empty,pending:2,releases:++observations===1 ? releases : [...releases].reverse()}}), /FIFO/);
+  let unknownCalls = 0;
+  await assert.rejects(drainReleasedInput({send:async()=>{unknownCalls++;throw Error('UNKNOWN');}}), /UNKNOWN/);
+  assert.equal(unknownCalls, 1, 'failed observation must not retry or grant credits');
+  let httpSteps = 0, httpCalls = 0;
+  const http = createController({url:'',nonce:'closure',fetchImpl:async(_url,opts)=>{
+    httpCalls++;
+    const commands=JSON.parse(opts.body);
+    return {status:200,json:async()=>commands.map(c=>({ok:true,value:
+      c.code==='globalThis.__caveTaskNonce' ? 'closure' : c.action==='step' ?
+        (httpSteps++,{frozen:true,ran:1,steps:1}) :
+        {...empty,pending:httpSteps ? 0 : 2,releases:httpSteps ? [] : releases}}))};
+  }});
+  await assert.rejects(http.drainReleasedInput({maxSteps:0}), /did not drain/);
+  const failedCalls=httpCalls;
+  await assert.rejects(http.send({action:'ping'}), /closed/);
+  assert.equal(httpCalls,failedCalls,'failed HTTP closure must never contact its old endpoint');
   console.log('Cave Story controller: grouped rejection before transport, nonce, balance, ACK serialization and closure PASS');
 })().catch(e => { console.error(e); process.exitCode = 1; });

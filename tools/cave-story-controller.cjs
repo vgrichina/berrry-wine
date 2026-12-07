@@ -3,6 +3,41 @@
 // including when the caller groups several step commands before its ACK.
 const assert = require('node:assert/strict');
 
+// Queue admission and a STEP ACK are not input-consumption acknowledgments.
+// Observe the frozen CLI without calling check_input or modifying its queues.
+const releaseClosureObservation = `({
+  pending: renderer.inputQueue.length,
+  releases: renderer.inputQueue.map(e => ({msg: e.msg, key: e.wParam})),
+  physicalKeys: {...renderer._physicalKeys}
+})`;
+
+async function drainReleasedInput({send, maxSteps = 5}) {
+  assert.equal(typeof send, 'function', 'checked scope send required');
+  assert(Number.isSafeInteger(maxSteps) && maxSteps >= 0 && maxSteps <= 5,
+    'closure drain must reserve zero to five ordinary batches');
+  let previous, steps = 0;
+  for (;;) {
+    const state = await send({action: 'eval', code: releaseClosureObservation});
+    assert(state && Array.isArray(state.releases) && state.pending === state.releases.length &&
+      state.physicalKeys && typeof state.physicalKeys === 'object', 'invalid closure observation');
+    assert(!Object.values(state.physicalKeys).some(Boolean), 'physical key still held');
+    assert(state.releases.every(e => e.msg === 0x101 && [37,38,39,40,90].includes(e.key)),
+      'closure queue contains something other than ordinary key releases');
+    if (previous) {
+      assert(state.releases.length <= previous.length, 'closure queue grew');
+      assert.deepEqual(state.releases, previous.slice(previous.length - state.releases.length),
+        'closure releases did not drain in FIFO order');
+    }
+    if (!state.releases.length) return {steps, pending: 0, physicalKeys: state.physicalKeys};
+    assert(steps < maxSteps, 'release queue did not drain within reserved batches');
+    previous = state.releases;
+    const ack = await send({action: 'step', n: 1});
+    assert(ack?.frozen === true && ack.ran === 1 && ack.steps === 1,
+      'closure STEP acknowledgment missing');
+    steps++;
+  }
+}
+
 function requestCredits(commands) {
   assert(Array.isArray(commands) && commands.length > 0, 'nonempty command list required');
   let credits = 0;
@@ -58,8 +93,8 @@ function createController({url, nonce, isClosed = () => false, fetchImpl = fetch
       throw e;
     } finally { busy = false; }
   }
-  // Every short movement ends with physical release and one guest batch to
-  // consume it, within the same five-credit bound.
+  // Every short movement ends with physical release and one guest batch in
+  // which it may be consumed. Closure must observe consumption separately.
   function pulse(keys, n = 4) {
     assert(Array.isArray(keys) && new Set(keys).size === keys.length);
     assert(Number.isInteger(n) && n >= 1 && n <= 4);
@@ -77,7 +112,16 @@ function createController({url, nonce, isClosed = () => false, fetchImpl = fetch
       await send({action: 'step', n: Math.min(left, 5)});
     return send([...keys.map(k => ({cmd: `keyup:${k}`})), {action: 'step', n: 1}]);
   }
-  return {send, pulse, move};
+  const drain = async options => {
+    try {
+      return await drainReleasedInput({...options,
+        send: async c => (await send(c))[0].value});
+    } catch (e) {
+      closed = true;
+      throw e;
+    }
+  };
+  return {send, pulse, move, drainReleasedInput: drain};
 }
 
-module.exports = {requestCredits, createController};
+module.exports = {requestCredits, createController, drainReleasedInput};
