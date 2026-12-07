@@ -232,7 +232,7 @@ function observeNode(inputs) {
 // Both byte strings and the published loader are pinned before serialization.
 const MEMORY_READER_SOURCE_SHA256='e1a3febbbb23d895cb8bc3661fb2b3923269c068959086dfc1b0eea3f0e8c695';
 function pinnedMemoryReader(options) {
-  check(options?.kind==='full-memory-sha256-v1','memory reader version');
+  check(['full-memory-sha256-v1','full-memory-sha256-exact-cache-v1'].includes(options?.kind),'memory reader version');
   const sourceFile=require.resolve('./full-memory-sha256.js');
   check(sha(fs.readFileSync(sourceFile))===MEMORY_READER_SOURCE_SHA256,'memory reader source identity');
   const helper=require(sourceFile),modules={},files=[sourceFile];
@@ -241,7 +241,10 @@ function pinnedMemoryReader(options) {
     check(sha(b)===helper.moduleSha256[kind],'memory reader '+kind+' module identity');
     modules[kind]=Array.from(b);files.push(file);
   }
-  return {sourceFile,modules,files,identity:{kind:options.kind,sourceSha256:MEMORY_READER_SOURCE_SHA256,
+  const cacheFile=options.kind==='full-memory-sha256-exact-cache-v1' ? require.resolve('./perf-memory-sha-exact-cache.js') : null;
+  if(cacheFile)files.push(cacheFile);
+  return {sourceFile,cacheFile,modules,files,identity:{kind:options.kind,sourceSha256:MEMORY_READER_SOURCE_SHA256,
+    ...(cacheFile?{cacheSourceSha256:sha(fs.readFileSync(cacheFile)),cacheCoverage:'exact full-byte comparison; no dirty hints; private copy'}:{}),
     moduleSha256:{...helper.moduleSha256},consumerSha256:sha(fs.readFileSync(__filename)),
     coverage:'full-memory-only; every byte; portable ASCII crossing chain',writers:'synchronous private replay; no workers'}};
 }
@@ -251,8 +254,9 @@ function nativeSource(inputs,engine,memoryReader) {
   const reader=engine==='d8'?'new Uint8Array(readbuffer(p))':"os.file.readFile(p,'binary')";
   const acceleration=memoryReader ? pinnedMemoryReader(memoryReader) : null;
   const helper=acceleration ? '(function(WebAssembly){'+fs.readFileSync(acceleration.sourceFile,'utf8')+';return FullMemorySha256;})(WebAssembly)' : null;
-  return libs+'\n'+shellReader+'\n'+(helper ? 'var fullMemoryHelper='+helper+';\nvar fullMemoryModules='+JSON.stringify(acceleration.modules)+';\n' : '')+`\nvar bytes=(function(p){return ${reader};})(${JSON.stringify(inputs.loaded.artifacts.wasm)});
-var o=(${observer.toString()})(WebAssembly,WasmSigs.parse(bytes),${portableSha.toString()},WarpLog.valueWords,${JSON.stringify(inputs.original.endpoints.map(b=>b.batch))}${acceleration ? ",function(memory){var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';return fullMemoryHelper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules[kind])});}" : ""});
+  const cache=acceleration?.cacheFile ? '(function(WebAssembly){'+fs.readFileSync(acceleration.cacheFile,'utf8')+';return PerfMemoryShaExactCache;})(WebAssembly)' : null;
+  return libs+'\n'+shellReader+'\n'+(helper ? 'var fullMemoryHelper='+helper+';\nvar fullMemoryModules='+JSON.stringify(acceleration.modules)+';\n' : '')+(cache?'var exactMemoryCache='+cache+';\n':'')+`\nvar bytes=(function(p){return ${reader};})(${JSON.stringify(inputs.loaded.artifacts.wasm)});
+var o=(${observer.toString()})(WebAssembly,WasmSigs.parse(bytes),${portableSha.toString()},WarpLog.valueWords,${JSON.stringify(inputs.original.endpoints.map(b=>b.batch))}${acceleration ? ",function(memory){var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';var reader=fullMemoryHelper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules[kind])});return "+(cache?"exactMemoryCache.create(memory,reader,{quiescent:true})":"reader")+";}" : ""});
 WebAssembly=o.webAssembly;
 var r=WarpReplay.run({wasm:bytes,log:__gzipSegment(0),segment:__gzipSegment,hash:'full',now:function(){return 0;},onMark:o.mark});
 print('ENDPOINT-OBSERVATION '+JSON.stringify({result:r,proof:o.finish()}));
