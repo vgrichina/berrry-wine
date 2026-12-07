@@ -58,7 +58,7 @@ The detached controller survived foreground return, held one weighted slot3
 through fixture/original review, then released it. ONE finite900s queue,
 ONE fixture,ONE original, no preemption. Native fixture/original and outer
 supervisor exited0 normally; BOTH streams EOF, gzip finished and fsynced,
-physical inputsUP and queue0, all7 runtime PIDs absent. Minimum sampled
+physical inputsUP and queue0, all9 runtime PIDs absent. Minimum sampled
 free/home10885849088B. Publication watcher began after initial preparation
 and launch, before admission/review; it is joined before final result.
 
