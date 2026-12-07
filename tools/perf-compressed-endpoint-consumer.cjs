@@ -38,46 +38,58 @@ function portableSha(bytes) {
 // Shared by original authored execution, Node replay and BOTH native shells.
 // An ordered SHA chain covers complete memory/all instances/all mutable globals
 // before AND after every import/export. Reverted changes remain observable.
-function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory) {
+function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, readonlyCalls) {
   const memories=[], readers=[], instances=[], gl=sigs.globals.filter(g=>g.mutable);
   if (!gl.length || gl.some(g=>![0x7f,0x7e,0x7d,0x7c].includes(g.type)) ||
       sigs.imports.some(i=>!['func','memory'].includes(i.kind)) ||
       gl.some(g=>!sigs.exports.some(e=>e.kind==='global'&&e.index===g.index&&e.name==='__wrg'+g.index)))
     throw Error('unsupported/unexported mutable global or import type');
-  let chain='compressed-full-crossings-sha256-v1', events=0;
+  let chain='compressed-full-crossings-sha256-v1', events=0, epoch=0, avoidedFullHashes=0;
   const endpoints=[];let marks=0;
   const digestText = text => { // JSON here is ASCII: names are escaped below.
     const b=new Uint8Array(text.length);for(let i=0;i<text.length;i++)b[i]=text.charCodeAt(i);return hash(b);
   };
   const json = x => JSON.stringify(x, (_,v)=>typeof v==='bigint'?{i64:v.toString()}:typeof v==='number'&&!Number.isFinite(v)?String(v):Object.is(v,-0)?'-0':v)
     .replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
-  function state() {
+  function state(memoryDigest) {
     if(memories.length!==1)throw Error('one shared linear memory required');
-    return {memoryBytes:memories[0].buffer.byteLength,memorySha256:readers[0] ? readers[0].fullHex() : hash(new Uint8Array(memories[0].buffer)),
+    return {memoryBytes:memories[0].buffer.byteLength,memorySha256:memoryDigest===undefined ?
+      (readers[0] ? readers[0].fullHex() : hash(new Uint8Array(memories[0].buffer))) : memoryDigest,
       rows:instances.map((ex,instance)=>({instance,globals:gl.map(g=>({index:g.index,type:g.type,
         words:valueWords(g.type,ex['__wrg'+g.index].value)}))}))};
   }
-  function record(kind,name,inst,phase,value) {
-    chain=digestText(json([chain,kind,name,inst,phase,value,state()]));events++;
+  function record(kind,name,inst,phase,value,memoryDigest) {
+    const observed=state(memoryDigest);
+    chain=digestText(json([chain,kind,name,inst,phase,value,observed]));events++;return observed;
   }
-  function wrap(kind,name,index,fn) {return function(...args) {
-    record(kind,name,index,'call',args);let result;
+  function wrap(kind,name,index,fn,module) {return function(...args) {
+    // The optional native replay owns private memory, all instances and its
+    // synchronous host callbacks; no worker receives that memory. Static
+    // effects alone would NOT supply this exclusive parked-writer custody.
+    const eligible=kind==='export'&&readonlyCalls?.eligible(module,name,args);
+    const turn=++epoch,before=record(kind,name,index,'call',args);
+    const buffer=memories[0].buffer;let result;
     try {result=fn(...args);} catch(e){record(kind,name,index,'throw',[e.name,e.message]);throw e;}
-    record(kind,name,index,'return',result);return result;
+    // Never carry a digest across calls. A fresh complete before observation
+    // is required even if a host/other-instance write just reverted itself.
+    // Traps conservatively use the full reader; globals ALWAYS read afresh.
+    const reuse=eligible&&turn===epoch&&buffer===memories[0].buffer&&before.memoryBytes===buffer.byteLength;
+    if(reuse)avoidedFullHashes++;
+    record(kind,name,index,'return',result,reuse?before.memorySha256:undefined);return result;
   };}
-  const webAssembly={Module:WA.Module,
-    Memory:function(d){const m=new WA.Memory(d);memories.push(m);
+  const webAssembly={Module:readonlyCalls?function(bytes){epoch++;return readonlyCalls.compile(bytes);}:WA.Module,
+    Memory:function(d){epoch++;const m=new WA.Memory(d);memories.push(m);
       // The replay owns this memory and instantiates only synchronous Wasm.
       // No worker is launched and no memory is published to another agent.
       // A call/return observer runs while that sole writer is on this stack.
       readers.push(memoryReaderFactory ? memoryReaderFactory(m) : null);return m;},
-    Instance:function(m,i){const index=instances.length,host={};
+    Instance:function(m,i){epoch++;const index=instances.length,host={};
       for(const [name,v] of Object.entries(i.host))host[name]=typeof v==='function'?wrap('import',name,index,v):v;
       const ex=new WA.Instance(m,{host}).exports, out={};instances.push(ex);
-      for(const [name,v] of Object.entries(ex))out[name]=typeof v==='function'?wrap('export',name,index,v):v;
+      for(const [name,v] of Object.entries(ex))out[name]=typeof v==='function'?wrap('export',name,index,v,m):v;
       return {exports:out};
     }};
-  return {webAssembly,state,mark(kind,batch){if(kind!==1)throw Error('non-batch mark');marks++;
+  return {webAssembly,state:()=>state(),statistics:()=>({avoidedFullHashes}),mark(kind,batch){if(kind!==1)throw Error('non-batch mark');marks++;
       if(!batches||batches.includes(batch))endpoints.push({batch,...state()});},
     finish(){return {endpoints,marks,crossings:{encoding:'compressed-full-crossings-sha256-v1',events,sha256:chain}};}};
 }
@@ -232,7 +244,7 @@ function observeNode(inputs) {
 // Both byte strings and the published loader are pinned before serialization.
 const MEMORY_READER_SOURCE_SHA256='e1a3febbbb23d895cb8bc3661fb2b3923269c068959086dfc1b0eea3f0e8c695';
 function pinnedMemoryReader(options) {
-  check(['full-memory-sha256-v1','full-memory-sha256-exact-cache-v1'].includes(options?.kind),'memory reader version');
+  check(['full-memory-sha256-v1','full-memory-sha256-exact-cache-v1','full-memory-sha256-readonly-export-v1'].includes(options?.kind),'memory reader version');
   const sourceFile=require.resolve('./full-memory-sha256.js');
   check(sha(fs.readFileSync(sourceFile))===MEMORY_READER_SOURCE_SHA256,'memory reader source identity');
   const helper=require(sourceFile),modules={},files=[sourceFile];
@@ -243,7 +255,12 @@ function pinnedMemoryReader(options) {
   }
   const cacheFile=options.kind==='full-memory-sha256-exact-cache-v1' ? require.resolve('./perf-memory-sha-exact-cache.js') : null;
   if(cacheFile)files.push(cacheFile);
-  return {sourceFile,cacheFile,modules,files,identity:{kind:options.kind,sourceSha256:MEMORY_READER_SOURCE_SHA256,
+  const readonlyFile=options.kind==='full-memory-sha256-readonly-export-v1' ? require.resolve('./perf-readonly-endpoint.cjs') : null;
+  const proofFiles=readonlyFile ? [readonlyFile,require.resolve('./wasm-export-memory-effects.cjs'),require.resolve('./wasm-abi-diff.js')] : [];
+  files.push(...proofFiles);
+  return {sourceFile,cacheFile,readonlyFile,modules,files,identity:{kind:options.kind,sourceSha256:MEMORY_READER_SOURCE_SHA256,
+    ...(readonlyFile?{readonlySources:Object.fromEntries(proofFiles.map(f=>[f,sha(fs.readFileSync(f))])),
+      reuse:'only one exact proven uninterrupted export return; fresh before memory and ALL globals; private synchronous writer custody'}:{}),
     ...(cacheFile?{cacheSourceSha256:sha(fs.readFileSync(cacheFile)),cacheCoverage:'exact full-byte comparison; no dirty hints; private copy'}:{}),
     moduleSha256:{...helper.moduleSha256},consumerSha256:sha(fs.readFileSync(__filename)),
     coverage:'full-memory-only; every byte; portable ASCII crossing chain',writers:'synchronous private replay; no workers'}};
@@ -255,11 +272,12 @@ function nativeSource(inputs,engine,memoryReader) {
   const acceleration=memoryReader ? pinnedMemoryReader(memoryReader) : null;
   const helper=acceleration ? '(function(WebAssembly){'+fs.readFileSync(acceleration.sourceFile,'utf8')+';return FullMemorySha256;})(WebAssembly)' : null;
   const cache=acceleration?.cacheFile ? '(function(WebAssembly){'+fs.readFileSync(acceleration.cacheFile,'utf8')+';return PerfMemoryShaExactCache;})(WebAssembly)' : null;
-  return libs+'\n'+shellReader+'\n'+(helper ? 'var fullMemoryHelper='+helper+';\nvar fullMemoryModules='+JSON.stringify(acceleration.modules)+';\n' : '')+(cache?'var exactMemoryCache='+cache+';\n':'')+`\nvar bytes=(function(p){return ${reader};})(${JSON.stringify(inputs.loaded.artifacts.wasm)});
-var o=(${observer.toString()})(WebAssembly,WasmSigs.parse(bytes),${portableSha.toString()},WarpLog.valueWords,${JSON.stringify(inputs.original.endpoints.map(b=>b.batch))}${acceleration ? ",function(memory){var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';var reader=fullMemoryHelper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules[kind])});return "+(cache?"exactMemoryCache.create(memory,reader,{quiescent:true})":"reader")+";}" : ""});
+  const readonly=acceleration?.readonlyFile ? require(acceleration.readonlyFile).nativeLibrarySource(portableSha.toString()) : null;
+  return libs+'\n'+shellReader+'\n'+(helper ? 'var fullMemoryHelper='+helper+';\nvar fullMemoryModules='+JSON.stringify(acceleration.modules)+';\n' : '')+(cache?'var exactMemoryCache='+cache+';\n':'')+(readonly?'var readonlyLibrary='+readonly+';\nvar readonlyCalls=readonlyLibrary.create(WebAssembly);\n':'')+`\nvar bytes=(function(p){return ${reader};})(${JSON.stringify(inputs.loaded.artifacts.wasm)});
+var o=(${observer.toString()})(WebAssembly,WasmSigs.parse(bytes),${portableSha.toString()},WarpLog.valueWords,${JSON.stringify(inputs.original.endpoints.map(b=>b.batch))}${acceleration ? ",function(memory){var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';var reader=fullMemoryHelper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules[kind])});return "+(cache?"exactMemoryCache.create(memory,reader,{quiescent:true})":"reader")+";}" : ""}${readonly?',readonlyCalls':''});
 WebAssembly=o.webAssembly;
 var r=WarpReplay.run({wasm:bytes,log:__gzipSegment(0),segment:__gzipSegment,hash:'full',now:function(){return 0;},onMark:o.mark});
-print('ENDPOINT-OBSERVATION '+JSON.stringify({result:r,proof:o.finish()}));
+print('ENDPOINT-OBSERVATION '+JSON.stringify({result:r,proof:o.finish()${readonly?',memoryReuse:o.statistics()':''}}));
 print('WARP-GZIP-DONE');\n`;
 }
 function acceptNative(retained,inputs) {
