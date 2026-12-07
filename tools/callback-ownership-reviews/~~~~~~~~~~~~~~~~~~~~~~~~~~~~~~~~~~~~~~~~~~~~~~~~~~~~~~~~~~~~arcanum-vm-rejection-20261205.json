@@ -4,9 +4,9 @@
     {
       "file": "lib/host-imports.js",
       "name": "host-file",
-      "baseSHA256": "1729870b22187b5d62ca1a2742d538714733b2345e90f4049c0f90976971bacb",
-      "sha256": "1588c5de12a617329f655268f222aa8cc7804ef0b4c957f50578211c867e91dd",
-      "reason": "Bounded opt-in VM rejection diagnostic extends the existing synchronous heap_oom_trace import with guest address and branch. No deferred callback, guest call, ownership transfer, or async producer is added. Default-off WAT budget and host trace selection keep diagnostics silent. Existing callback lifetimes and foreign work remain unchanged. Tested shared-tree identity. Only the diagnostic source hunk is published; foreign PIT work is excluded."
+      "baseSHA256": "ba074089cb13178d6511e1ab1a8b05d18ba3f364c06736b41e5b292d110d3fb3",
+      "sha256": "b3d292ae742f4bfa24d6844b8499642087141aa653a34a0dc355ee4819a08774",
+      "reason": "Published-main lifetime review: exact d37a6b75d delta from its published parent daeb4075c adds only optional guest/branch arguments and a bounded synchronous diagnostic branch in heap_oom_trace. The traceHost check, scalar lookup and console.log retain no guest pointer, callback, timer, continuation or export receiver. The branch returns synchronously and the existing OOM branch remains unchanged. Original shared-tree review pins included unpublished PIT/volume changes; those bytes are excluded here. No ownership coverage is promoted. Prior volume-label review is retained in run evidence and its unchanged local working-tree file, but has no published producer change to review on main."
     }
   ]
 }
