@@ -72,7 +72,16 @@ function createGzipReader(file, opts = {}) {
     if (raw.byteOffset % 4) return new Uint32Array(Uint8Array.from(raw).buffer);
     return new Uint32Array(raw.buffer, raw.byteOffset, raw.length / 4);
   }
-  return { segment, segments: manifest.segments.length, maxSegmentBytes: limit };
+  // Preflight the complete authenticated chain before a native shell starts.
+  // Discard each allocation immediately. Replay reads verify the SAME pinned
+  // manifest again, so a changed source cannot slip in after preflight.
+  function verifyAll(checkpoint = () => {}) {
+    check(next === 0, 'preflight after reads');
+    for (let i = 0; i < manifest.segments.length; i++) { checkpoint(); segment(i); }
+    checkpoint();
+    next = 0;
+  }
+  return { segment, verifyAll, segments: manifest.segments.length, maxSegmentBytes: limit };
 }
 
 module.exports = { createGzipReader, DEFAULT_MAX_SEGMENT_BYTES, MAX_SEGMENT_BYTES };

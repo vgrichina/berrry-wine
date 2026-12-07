@@ -28,7 +28,7 @@ only; use a new recording path after failure. The opt-in writer refuses
 existing files instead of replacing captures. Raw `--replay-page-hashes`
 diagnostic dumps and legacy v2 recording are deliberately refused with gzip.
 
-## Direct compressed replay in Node
+## Direct compressed replay in Node, V8 and SpiderMonkey
 
 Node can replay the transport directly without creating decoded files:
 
@@ -65,8 +65,44 @@ writes nothing and consumes no output budget. Callers must still charge
 their own persisted receipts/logs to the same output budget used by their
 other writers; raw recovery's decoded writes remain fully charged.
 
-Direct gzip currently requires `--engine=node`. Native shells and wasm2c
-still need the recovery route below. Node CLI success checks crossings and
+V8 and SpiderMonkey also accept `--log-compression=gzip`:
+
+```sh
+/home/user/.nvm/versions/node/v24.18.1/bin/node tools/wasm-replay.js replay \
+  --log=/captures/R.warp.gz --log-compression=gzip --engine=d8 --hash=full \
+  --wasm=/captures/EXACT-RECORDING-MODULE.wasm
+```
+
+Use `--engine=sm` for SpiderMonkey. Shells use their real synchronous
+`readline()` API; they do not have Node zlib. A Node transport host first
+verifies the entire compressed chain in bounded RAM before launching the
+shell, then rechecks each requested segment against the same pinned manifest.
+It sends verified bytes over a private anonymous stdin pipe, as bounded
+16 KiB hex chunks with segment index, exact length and terminator checks.
+No raw capture or encoded capture script is written to disk. The native
+reader releases completed segments; allow for guest memory, codec workspace,
+one compressed plus one decoded host segment, a decoded shell segment and
+transient GC copies. The segment cap is a per-buffer bound, not a process RSS
+limit. Source changes fail authentication on the replay read.
+
+Native gzip success requires normal child exit, both output EOFs, all declared
+segments consumed and a complete transfer protocol. The transport has a
+900-second child deadline and 1 MiB limits on each output stream. Use the
+normal native supervisor and weighted emulator slots to bound the complete
+command, including preflight. Preflight checks bytes/framing; unchanged replay
+core checks event semantics. JavaScriptCore and wasm2c still require explicit
+recovery; no raw gzip support is claimed for them.
+
+For native gzip, `procUserMs`/`procSysMs` use wait4 around the transport host
+and its waited native shell, including preflight, decode, transfer, compilation,
+restore, tier-up and verification. Results label
+`cpuScope: transport-host-and-native-shell`. Uncompressed native callers retain
+their existing shell process scope. Comparing these scopes does not establish
+an optimization: equivalent accounted work and quiet-host repeated samples
+remain required. Neither replay timing nor the diagnostic CPU counters here
+qualifies a shared-host run as a performance benchmark.
+
+CLI success checks crossings and
 the final FULL memory hash; both-endpoint memory/global qualification still
 needs the existing observer and independent capture expectations. Neither
 the transport reader nor CLI success establishes game-window duration,
@@ -78,9 +114,16 @@ crossings, input and END-only writes, multiple members/segments, bounded
 size refusals, SHA failures, truncation and strict END handling. It creates
 no raw expanded files and reads no retained runs.
 
-## Verified recovery and replay on V8 and SpiderMonkey
+`node test/test-wasm-replay-native-gzip.cjs --native` requires both installed
+native shells and covers compressed replay, all memory/global endpoints,
+nested imports, 288 input bytes, END-only mutation, preflight refusals and
+normal/failing child closure. Without `--native`, only generated offline and
+transport-failure cases run. `--out=NEW_DIRECTORY` retains small fixtures.
+Tests read no retained runs. Acquire an emulator slot before native tests.
 
-Shells do not decode gzip directly. Copy the compressed chain and manifest to
+## Explicit file recovery for other consumers
+
+Consumers without the pipe transport need explicit recovery. Copy the compressed chain and manifest to
 a machine/filesystem with room for its decoded size plus the free-space floor
 and replay working space. Run the following from the repository root, using
 a destination directory that **does not exist** (its parent must exist):

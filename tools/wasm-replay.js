@@ -13,7 +13,7 @@
 //        --engine=node|d8|sm|jsc|wasm2c[:DIR] [--engine-args='...'] [--reps=N]
 //        [--wasm=X.gexp.unshared.wasm --log-wasm=X.gexp.wasm]   (unshared twin)
 //        [--hash=full|guest] [--set=export:value,...] [--flush]
-//        [--log-compression=gzip --engine=node --gzip-max-segment-bytes=N]
+//        [--log-compression=gzip --engine=node|d8|sm --gzip-max-segment-bytes=N]
 //        direct authenticated gzip segments in bounded RAM; no raw files
 //        [--cross-build --log-wasm=Y.gexp.wasm]  (another build, same shape)
 //        --set: each setter called on every instance right after SNAP, then
@@ -299,7 +299,7 @@ function genCCommand() {
 }
 
 // ---- JS engines ---------------------------------------------------------------
-function shellScript(wasmPath, logPath, engine, logWasmPath, ro) {
+function shellScript(wasmPath, logPath, engine, logWasmPath, ro, gzip = false) {
   const lib = ['wasm-sigs.js', 'log-format.js', 'replay-core.js']
     .map(f => fs.readFileSync(path.join(HERE, f), 'utf8').replace(/^if \(typeof module.*$/m, ''))
     .join('\n');
@@ -316,16 +316,18 @@ function shellScript(wasmPath, logPath, engine, logWasmPath, ro) {
 var __read = ${readFn};
 function __words(p) { var b = __read(p); return new Uint32Array(b.buffer, b.byteOffset, b.byteLength >>> 2); }
 var __wasm = ${reader(wasmPath)};
-var __log = __words(${JSON.stringify(logPath)});
+${gzip ? require('./wasm-replay/gzip-native.cjs').shellReader : ''}
+var __log = ${gzip ? 'null' : '__words(' + JSON.stringify(logPath) + ')'};
 // segment n of the log: LOG.s<n> (log-format.js); one is held at a time
-function __segment(n) { return __words(WarpLog.segmentPath(${JSON.stringify(logPath)}, n)); }
+function __segment(n) { return ${gzip ? '__gzipSegment(n)' : '__words(WarpLog.segmentPath(' + JSON.stringify(logPath) + ', n))'}; }
 var __res;
 var __logWasm = ${logWasmPath ? reader(logWasmPath) : 'null'};
 var __ro = ${JSON.stringify(ro || {})};
-try { __res = WarpReplay.run({ wasm: __wasm, log: __log, segment: __segment, now: ${now}, logWasm: __logWasm,
+try { __res = WarpReplay.run({ wasm: __wasm, ${gzip ? 'get log() { return __gzipSegment(0); }' : 'log: __log'}, segment: __segment, now: ${now}, logWasm: __logWasm,
   set: __ro.set, flush: __ro.flush, hash: __ro.hash, crossBuild: __ro.crossBuild, trailLen: __ro.trailLen, loose: __ro.loose }); }
 catch (e) { print('WARP-ERROR ' + (e && e.message) + '\\n' + (e && e.stack)); throw e; }
 print('WARP-RESULT ' + JSON.stringify(__res));
+${gzip ? "print('WARP-GZIP-DONE');" : ''}
 `;
 }
 
@@ -466,19 +468,35 @@ function runEngine(engine, wasmPath, logPath, extra) {
   }
   logWasmFor(fs.readFileSync(wasmPath)); // refuses a --log-wasm that is not the twin
   const shell = shellPath(engine);
+  const gzip = arg('log-compression', 'none') === 'gzip';
   const tmp = path.join(os.tmpdir(), `warp-${engine}-${process.pid}.js`);
-  fs.writeFileSync(tmp, shellScript(path.resolve(wasmPath), path.resolve(logPath), engine, arg('log-wasm', null) && path.resolve(arg('log-wasm', null)), replayOpts()));
+  fs.writeFileSync(tmp, shellScript(path.resolve(wasmPath), path.resolve(logPath), engine, arg('log-wasm', null) && path.resolve(arg('log-wasm', null)), replayOpts(), gzip));
   const args = [...extra];
   if (engine === 'jsc') args.push('--useWebAssemblyTailCalls=true');
   if (engine === 'd8') args.push('--experimental-wasm-return-call');
   let r;
-  try { r = spawnSync(cpurunPath(), [shell, ...args, tmp], { encoding: 'utf8', maxBuffer: 1 << 26 }); }
+  // wait4 accounts for the transport host AND its waited native shell. Decode,
+  // preflight and transfer are therefore included, rather than hidden in the
+  // unmeasured caller. Uncompressed callers keep their original shell scope.
+  const command = gzip ? [process.execPath, path.join(HERE, 'gzip-native.cjs'),
+    path.resolve(logPath), arg('gzip-max-segment-bytes', ''), shell, ...args, tmp] : [shell, ...args, tmp];
+  try { r = spawnSync(cpurunPath(), command, { encoding: 'utf8', maxBuffer: 1 << 26 }); }
   finally { fs.unlinkSync(tmp); }
   const receipt = arg('process-receipt', null);
   if (receipt) fs.writeFileSync(receipt, JSON.stringify({ engine, executable: shell,
     status: r.status, signal: r.signal, error: r.error?.message || null,
     stdout: r.stdout, stderr: r.stderr }, null, 2) + '\n');
-  return shellResult(r, engine);
+  const result = shellResult(r, engine);
+  if (gzip) {
+    const closures = r.stderr.split('\n').filter(s => s.startsWith('WARP-GZIP-CLOSURE '));
+    if (closures.length !== 1) throw Error('missing/ambiguous gzip native closure');
+    const closure = JSON.parse(closures[0].slice('WARP-GZIP-CLOSURE '.length));
+    if (closure.code !== 0 || closure.signal !== null || !closure.stdoutEOF || !closure.stderrEOF ||
+      !closure.done || closure.requested !== closure.segments) throw Error('incomplete gzip native closure');
+    Object.assign(result, { logCompression: 'gzip', cpuScope: 'transport-host-and-native-shell', nativeClosure: closure,
+      gzipWork: 'full-chain-preflight-and-on-demand-authenticated-decode', rawPersistedBytes: 0 });
+  }
+  return result;
 }
 
 // A one-file log too big for the engine's whole-file read (d8 16's
@@ -516,8 +534,8 @@ function replayCommand() {
   if (!logPath) { console.error('replay: --log=FILE required'); process.exit(2); }
   const compression = arg('log-compression', 'none');
   if (!['none', 'gzip'].includes(compression)) throw new Error('--log-compression must be none or gzip');
-  if (compression === 'gzip' && engine !== 'node')
-    throw new Error('direct gzip replay requires --engine=node; native shells require verified recovery');
+  if (compression === 'gzip' && !['node', 'd8', 'sm'].includes(engine))
+    throw new Error('direct gzip replay requires --engine=node|d8|sm');
   if (compression !== 'gzip' && arg('gzip-max-segment-bytes', undefined) !== undefined)
     throw new Error('--gzip-max-segment-bytes requires --log-compression=gzip');
   checkReadable(engine, logPath);
@@ -538,5 +556,5 @@ else {
   process.exit(2);
 }
 }
-module.exports = { unshare, shellResult, cpuOf, checkSameShape };
+module.exports = { unshare, shellResult, cpuOf, checkSameShape, shellScript };
 if (require.main === module) main();

@@ -227,8 +227,8 @@ try {
     const bad = fresh(); fs.unlinkSync(bad + '.transport.json');
     assert.throws(() => createGzipReader(bad), /ENOENT/);
   });
-  checked('CLI rejects unsupported compression, caps and native-shell gzip before launch', () => {
-    for (const extra of [['--log-compression=brotli'], ['--gzip-max-segment-bytes=NaN'], ['--engine=sm'],
+  checked('CLI rejects unsupported compression, caps and unsupported engine gzip before launch', () => {
+    for (const extra of [['--log-compression=brotli'], ['--gzip-max-segment-bytes=NaN'], ['--engine=jsc'],
       ['--log-compression=none', '--gzip-max-segment-bytes=32']]) {
       // CLI chooses the first occurrence; replace rather than duplicate flags.
       const args = ['--log=' + log, '--wasm=' + wasmPath, '--engine=node', '--log-compression=gzip'];
