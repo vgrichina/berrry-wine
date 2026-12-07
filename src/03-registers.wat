@@ -217,6 +217,149 @@
       (i32.and (local.get $pte) (i32.const 0xFFFFF000))
       (i32.and (local.get $ga) (i32.const 0xFFF))))
 
+  ;; Nonfaulting allocator inspection, NOT a membership/stability protocol.
+  ;; $quiescent == 1 is a CALLER PRECONDITION: all mapping/backing, heap,
+  ;; loader and lifecycle writers are excluded until the returned bytes have
+  ;; been used. Unknown/partial exclusion MUST pass 0. No production caller
+  ;; currently establishes this condition; do not infer it from a PTE/tuple,
+  ;; a local epoch, LOCK_VIRTUAL_MAP alone, or a successful earlier call.
+  ;; Never keep a returned address across the end of that interval.
+  ;;
+  ;; Translate 4/8/16 bytes, word aligned. Zero is explicit refusal, never the
+  ;; null sink. Only resident low-heap windows and committed private sparse
+  ;; backing are admitted. DIB/shared-heap ranges are refused even if a PTE
+  ;; exists. No g2w, pager, lazy access, allocation, import, lock or stores.
+  (func $heap_header_span_quiescent
+      (param $ga i32) (param $len i32) (param $quiescent i32) (result i32)
+    (local $end i32) (local $wa i32) (local $cur i32) (local $pte i32)
+    (local $back i32) (local $first i32) (local $protect i32)
+    (local $limit i64)
+    (if (i32.ne (local.get $quiescent) (i32.const 1))
+      (then (return (i32.const 0))))
+    (if (i32.or
+          (i32.ne (i32.and (local.get $ga) (i32.const 3)) (i32.const 0))
+          (i32.eqz (i32.or (i32.eq (local.get $len) (i32.const 4))
+            (i32.or (i32.eq (local.get $len) (i32.const 8))
+                    (i32.eq (local.get $len) (i32.const 16))))))
+      (then (return (i32.const 0))))
+    (local.set $end (i32.add (local.get $ga) (local.get $len)))
+    (if (i32.or
+          (i32.or (i32.lt_u (local.get $ga) (i32.const 0x10000))
+                  (i32.le_u (local.get $end) (local.get $ga)))
+          (i32.gt_u (local.get $end) (i32.const 0x80000000)))
+      (then (return (i32.const 0))))
+    (if (i32.and
+          (i32.lt_u (local.get $ga) (i32.add (global.get $DIB_GUEST_BASE)
+            (global.get $DIB_GUEST_CAPACITY)))
+          (i32.gt_u (local.get $end) (global.get $DIB_GUEST_BASE)))
+      (then (return (i32.const 0))))
+    ;; Widen BEFORE shifting: a byte limit is not a wrapping i32 address.
+    ;; The shipped import is memory32 (8192..32768 pages), not memory64.
+    (local.set $limit
+      (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16)))
+    (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base))
+      (global.get $GUEST_BASE)))
+    (if (i32.lt_u (local.get $wa) (region.end $DIRECT_WINDOW))
+      (then
+        ;; Exclude the emulator-private band between these two low windows.
+        (if (i32.eqz (i32.or
+              (i32.and (i32.ge_u (local.get $wa) (global.get $GUEST_BASE))
+                (i32.and (i32.lt_u (local.get $wa) (region.end $GUEST_BASE))
+                  (i32.le_u (local.get $len)
+                    (i32.sub (region.end $GUEST_BASE) (local.get $wa)))))
+              (i32.and (i32.ge_u (local.get $wa) (global.get $GUEST_HEAP_BASE))
+                (i32.and (i32.lt_u (local.get $wa) (region.end $GUEST_HEAP_BASE))
+                  (i32.le_u (local.get $len)
+                    (i32.sub (region.end $GUEST_HEAP_BASE) (local.get $wa)))))))
+          (then (return (i32.const 0))))
+        (if (i64.gt_u
+              (i64.add (i64.extend_i32_u (local.get $wa))
+                (i64.extend_i32_u (local.get $len))) (local.get $limit))
+          (then (return (i32.const 0))))
+        (return (local.get $wa))))
+    (local.set $cur (i32.and (local.get $ga) (i32.const -4096)))
+    (loop $pages
+      (local.set $pte (i32.atomic.load
+        (i32.add (global.get $GUEST_PAGE_TABLE)
+          (i32.shr_u (local.get $cur) (i32.const 10)))))
+      (if (i32.eqz (i32.and (local.get $pte) (global.get $GUEST_PTE_PRESENT)))
+        (then (return (i32.const 0))))
+      ;; Conservative readable PAGE_* subset. Guard/noaccess/invalid flags
+      ;; must never cause a fault or materialization during inspection.
+      (local.set $protect (i32.and (local.get $pte) (i32.const 0x7FF)))
+      (if (i32.and (local.get $protect) (i32.const 0x500))
+        (then (return (i32.const 0))))
+      (local.set $protect (i32.and (local.get $protect) (i32.const 0xFF)))
+      (if (i32.eqz (i32.or
+            (i32.or (i32.eq (local.get $protect) (i32.const 2))
+                    (i32.eq (local.get $protect) (i32.const 4)))
+            (i32.or (i32.eq (local.get $protect) (i32.const 0x20))
+                    (i32.eq (local.get $protect) (i32.const 0x40)))))
+        (then (return (i32.const 0))))
+      (local.set $back (i32.and (local.get $pte) (i32.const -4096)))
+      (if (i32.eqz (i32.or
+            (i32.and
+              (i32.ge_u (local.get $back) (global.get $VIRTUAL_BACKING_BASE))
+              (i32.lt_u (local.get $back) (region.end $VIRTUAL_BACKING_BASE)))
+            (i32.and (i32.ge_u (local.get $back) (region.end $THREAD_RPC))
+              (i64.le_u
+                (i64.add (i64.extend_i32_u (local.get $back)) (i64.const 4096))
+                (local.get $limit)))))
+        (then (return (i32.const 0))))
+      (if (i64.gt_u
+            (i64.add (i64.extend_i32_u (local.get $back)) (i64.const 4096))
+            (local.get $limit))
+        (then (return (i32.const 0))))
+      (if (i32.eqz (local.get $first))
+        (then
+          (local.set $first (local.get $back))
+          (local.set $wa (i32.add (local.get $back)
+            (i32.and (local.get $ga) (i32.const 0xFFF)))))
+        (else
+          (if (i32.ne (local.get $back) (i32.add (local.get $first) (i32.const 4096)))
+            (then (return (i32.const 0))))))
+      (local.set $cur (i32.add (local.get $cur) (i32.const 4096)))
+      (br_if $pages (i32.lt_u (local.get $cur) (local.get $end))))
+    (local.get $wa))
+
+  ;; Read a shaped header and its following word into an i64, or return 0.
+  ;; $base/$end are trusted arena bounds supplied within the SAME quiescent
+  ;; interval. They are checked for arithmetic consistency, not arena identity.
+  ;; $expected_wa must be freshly translated in that interval; retranslation
+  ;; refuses a stale different backing, but cannot detect ABA or a peer merge.
+  ;; A plausible aligned interior payload is readable, NOT thereby a member.
+  ;; Exact boundary traversal and all-writer exclusion remain caller duties.
+  (func $heap_header_read_quiescent
+      (param $ga i32) (param $base i32) (param $end i32)
+      (param $expected_wa i32) (param $quiescent i32) (result i64)
+    (local $wa i32) (local $raw i32) (local $size i32)
+    (if (i32.or
+          (i32.ne (i32.and (i32.or (local.get $ga)
+            (i32.or (local.get $base) (local.get $end))) (i32.const 7)) (i32.const 0))
+          (i32.or (i32.lt_u (local.get $base) (i32.const 0x10000))
+            (i32.or (i32.le_u (local.get $end) (local.get $base))
+              (i32.or (i32.lt_u (local.get $ga) (local.get $base))
+                      (i32.ge_u (local.get $ga) (local.get $end))))))
+      (then (return (i64.const 0))))
+    (if (i32.or (i32.gt_u (local.get $end) (i32.const 0x80000000))
+          (i32.lt_u (i32.sub (local.get $end) (local.get $ga)) (i32.const 16)))
+      (then (return (i64.const 0))))
+    (local.set $wa (call $heap_header_span_quiescent
+      (local.get $ga) (i32.const 8) (local.get $quiescent)))
+    (if (i32.or (i32.eqz (local.get $wa))
+                (i32.ne (local.get $wa) (local.get $expected_wa)))
+      (then (return (i64.const 0))))
+    (local.set $raw (i32.atomic.load (local.get $wa)))
+    (if (i32.and (local.get $raw) (i32.const 6))
+      (then (return (i64.const 0))))
+    (local.set $size (i32.and (local.get $raw) (i32.const -8)))
+    (if (i32.or (i32.lt_u (local.get $size) (i32.const 16))
+          (i32.gt_u (local.get $size) (i32.sub (local.get $end) (local.get $ga))))
+      (then (return (i64.const 0))))
+    (i64.or (i64.extend_i32_u (local.get $raw))
+      (i64.shl (i64.extend_i32_u (i32.atomic.load offset=4 (local.get $wa)))
+        (i64.const 32))))
+
   ;; Resolve a complete sparse span only when every crossed guest page maps to
   ;; the corresponding contiguous backing page. Checking merely the two ends
   ;; would accept a hole or a differently backed middle page; checking each
