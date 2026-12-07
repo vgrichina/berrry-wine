@@ -1,0 +1,44 @@
+# Caesar III: intact Senate and population 149; Aventine incomplete
+
+**The population150/assignment goal was not achieved within the authorized bound.** The sole original continued the specified healthy **S27733**, increased population **92 → 149**, and preserved the Senate, Engineer, Market, original houses, roads and both inherited Prefectures. A third Prefecture and another Well support seven new watered, occupied houses. The final **S31725** has Senate17 active with **30 staff**, Engineer7 with5, Market2 with5, and Prefectures8/16/22 with6 each. No fire/ruin record was observed in the retained samples or reviewed city views. This is bounded survival, not a guarantee of fire coverage indefinitely.
+
+I personally opened the actual briefing after the continuation. It still shows **Assignment1 – Aventine**, **Population150**, and **“Immediate Goal: Build some more houses.”** No completion, next assignment or victory was displayed. Construction and staffing are not counted as objective success. Highest sampled population is149; no claim is made about an unobserved transient total.
+
+Evidence: `scratch/runs/caesar3-population150-and-aventine-outcome-20261207T1208/`; per-app entry: `scratch/perf-suite/caesar3_demo/population150-and-aventine-outcome-20261207T1208.json`. Only this unique note is committed. Original inspection and ordinary guest input are Windows98 emulator compatibility engineering. No emulator defect or production source fix was demonstrated.
+
+## Restore and qualification
+
+Direct input is1200/native-v1/**original-best.wasnap**, **S27733**, **11385143B**, SHA256 **bce4f14c4e3e903b00dcf398836c5e2bf2cf006f97e33e7993aa834834972443**. Before any STEP, fresh native proof checks the entire512MiB including zeros, both instances×4417 globals, and all19 canonical host digests. Fresh PNG01 shows population92, treasury1440, intact Senate and services, with no visible fire. Neither historical fire-loss save was restored.
+
+The immutable runtime is the exact1200 recipe: Git`8608516c04b0bc394c9ad661ff84eb1bd0bc41a3` plus retained0600 patches and0620 additions; module SHA256`e16b50ee4e20e58d9c4d792d97ba0243bbd41f91aa4a7066925ca58266cff9e2`, facts SHA256`fab439c4c5f51791ffb317c80b81512c94efc02907b5f99032e6072667ee89ee`. All464 loaded source identities and114 installed-media pins verify. Absolute Node24, batch50000, explicit batch clock200ms,800×600 and compatibility patches off are retained in exact argv. Shared mutable runtime files were not loaded as replacements.
+
+The unchanged80-record/621-cell query and input-coordinate/held-MOVE families are reused. An actual native fixture checks the complete query against independent PE expectations, six balanced key/held-MOVE Dequeue/Dispatch tuples, and all16 new exact PNG paths before the original. CRC/dimensions pass, and each qualification PNG equals the personally viewed native fixture. Fourteen original PNGs were captured and personally reviewed. The offline audit matches all executed original mouse tuples and proves final inputUP/queue0; tuple matching does not imply a unique per-enqueue causal identity.
+
+## Empty serviced expansion and actual residents
+
+The actual Small shack panel atS27813 has9 occupants and explicitly requests improved **desirability**, suggesting gardens. No food requirement or garden upgrade was guessed. This run chose extra watered capacity before any desirability purchase; no garden was built.
+
+Fresh queries and reviewed views establish x17..19/y34..36 empty of buildings, with trees only at(17,35)/(17,36);(20,36),(19,37) and(22,30) are also empty. Ordinary Clear Land held placement **(150,505)→(150,565)** clears only the empty3×3 block. Road held placement **(240,580)→(120,520)** makes x17..20/y35 road64, connected to the existing road(21,35). All original road cells remain64; the occupied house(20,34), Well(19,33), Senate and other services are outside the clearing rectangle.
+
+Category11 at(680,422), row(420,441), tool55 and fresh hover(180,580) select the empty one-tile site **(20,36)**. Accepted **Prefecture22** is active, then has6 staff. A tutorial “Pleasing the Gods” interrupted the first attempted information view; PNG07 retains that notice, not a claimed office panel. Left(534,510) dismisses it. A fresh right-click then opens the actual office panel, retained as **PNG11-requirements**: **6 Employees (6 needed)** and **“Our prefect is out patrolling.”** This panel, connected road and intact neighboring occupied buildings support bounded protection; staffing alone is not the coverage proof. No exact walker visitation census was taken.
+
+Water category4 at(630,350), row(440,442), tool92 and the reviewed green preview(120,580) establish **Well23/(19,37)**. It is accepted and active before new housing. The northern housing row lies within two tiles of inherited Well13/(19,33); the southern row lies within two tiles of this new Well. The [static water predicate](caesar3-water-service-predicate-static-20261202.md) confirms the radius-two square, including corners. That static citation was rechecked offline after closure, rather than freshly qualified before purchase; the pre-purchase plan used those conservative coordinate distances. All seven accepted houses subsequently report actual Well-access byte1, so coverage is not inferred solely from geometry.
+
+Housing tool10 uses held placements **(150,505)→(210,535)** and **(90,535)→(150,565)**. These accept houses24..29 at x17..19/y34 and y36. Every site is one tile, empty and beside the new road. First quiet saveS29894 has one new house with5 actual residents; after refresh/continue40, a second also has5. Later all six are occupied. An additional housing purchase at **(420,520)** uses the rechecked empty tile(22,30), beside road(21,30), within two tiles of Well18/(23,32). This accepts house30, which later gains7 residents.
+
+At BEST and final, seven new houses hold **47 actual residents**: IDs24/25/27/28/29/30 have7 each;26 has5. Retained houses hold102, totaling149. The old house14 fell from7 at restore to5 finally, and15 finishes7; the run observed housing evolution/devolution, not monotonic growth. Population reached149, fell to147, and recovered149. The small-shack desirability panel is real, but no causal attribution for each downgrade or promise that a garden would complete the assignment is made. Treasury ends **1278**, October499BC. No isolated construction debit is claimed across the simulated month boundaries.
+
+## Recovery and closure
+
+| Save in this run's native-v1 | Batch | Bytes | SHA256 | Meaning |
+| --- | ---: | ---: | --- | --- |
+| original-first-milestone.wasnap |29894|10904260|68c53b8994c022d6b0d1442eceedd0963b26cc4a20e6d955ba88d35bc9dc8ea1|Population113, intact Senate26, working new Prefecture6 and first occupied expansion house|
+| original-best.wasnap |31620|10876411|119adf1e38ef38d7ca763ffff06bf07032136e588ed6c20ea6691669c6b0a580|**Recommended:** population149, intact Senate30, three Prefectures6, Engineer5, seven watered occupied new houses|
+
+Both saves reached quiet at+1, were refreshed and continued40, and passed independent offline container/state inspection. Neither was restored again. BEST is a useful healthy continuation, not a completed-assignment save. Prefer it over the historical burned saves, which remain untouched. Exact media/module recovery and owned-input patches are in `RECOVERY.txt`, `native-v1/recipe.json`, and `owned-input-recovery.json`.
+
+The original stops at **3992 advances,29 choices,14 original PNGs,two saves**, under4000/34/16/50minutes. Finite900 admission took one slot3 after H31204's recorded priority admission, without preemption. Both actual VMs quit normally0; every input is up, queue0, both streams EOF/gzip finish/fsync, native/outer/launcher children joined and slot released. The offline audit finds60 recorded runtime/helper PIDs absent; publication helpers are checked again at finalization. Minimum sampled/home free is **5828136960B**.
+
+The first offline audit mistakenly used system Node20; the immutable runtime correctly refused it before its snapshot checks. Its failure is preserved in offline-v1. A separate offline-v2 uses pinned Node24 and passes complete recovery, input, snapshot, state and closure checks. No VM, endpoint or original was retried. There were no task runtime failures or automatic-review rejections.
+
+No heavy capture, benchmark, profiling, WARP, box, Wine, Python, workers, worktrees, guest-memory writes, forced calls or timing clamp was used. CPU/FPS and box ID/state/expiry/create/delete/stop receipt are all **null**. No production source changed, so no production build applies. Frozen producers, rejected actions **and parts**, historical failures and foreign WIP remain unchanged. Own-path strict-SSH publication, cleanup and ownership release precede `result.json`, written last with **failed** for the unmet population150/assignment goal and explicit partial progress.
