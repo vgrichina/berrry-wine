@@ -790,3 +790,12 @@ modal over the Interplay logo: its QPC-based frame-duration guard holds 476 ms
 against a 300 ms threshold, failure counter 11. The fully verified new saved
 state is a fatal-modal startup checkpoint, not menu/gameplay. No production
 contract defect, fix or new strict-10-second gameplay entry is claimed.
+
+### 2026-12-07: current-main menu reached; host lifetime interrupted
+
+The [current-main verdict](mdk2-tier-a-current-main-verdict-20261207T1264.md)
+authenticates all 26 registered original payload files against the recovered
+source installer and reaches reviewed New Game -> Medium with native Enter
+press/release. An incoming SIGTERM of unknown sender closes the current-main
+scope before difficulty confirmation, before its configured deadlines.
+Gameplay remains unqualified; MDK2-CURRENT-MAIN-LIFETIME-20261207T1264 is filed.
