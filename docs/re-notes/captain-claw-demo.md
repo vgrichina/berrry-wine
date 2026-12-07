@@ -196,3 +196,16 @@ and the precise `blocker.json`; **no snapshot, WARP or CPU measurement**.
 CPU ms/guest-second and CPU/presented-frame remain unmeasured for both engines.
 No release gates or promotion changed; no public deployment or test box was
 created (box ID/state/expiry/stop receipt all null).
+
+## Fresh committed-main verdict (2026-12-07)
+
+[Current-main gameplay verdict](captain-claw-tier-a-current-main-verdict-20261207T1236.md)
+boots committed main freshly with all three original installed payload pins
+verified. Six personally inspected frames show Right movement, Space jump,
+Ctrl followed by the Officer's falling sprite/dropped treasure and score
+0→10,000, then Alt ammunition 10→09 and settled score 10,100/health 100.
+One finite supervised original scope quit normally with balanced key edges,
+both EOF/gzip/fsync receipts and released slot. No emulator source fix.
+`CLAW-CURRENT-MAIN-RELEASE-GATES-20261207T1236` records the still-open strict
+restore/replay, quiet CPU, browser/audio/parity/package gates; the unique suite
+entry is preparation only. CPU/FPS null; historical canonical unchanged.
