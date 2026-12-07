@@ -679,3 +679,12 @@ fresh movement. Do not enlarge the timeout or replay the battle. Evidence includ
 mapped thread stacks, original disassemblies, byte audit, full canonical Canvas2D
 frames and separate runtime/Chrome actual-parent EOFs. No GL/FPS/audio/parity
 claim follows; the run's RESULT/RECOVERY files bind lifecycle and recovery.
+
+## Fresh Git-only main verdict (2026-12-07)
+
+Fresh original Dark Prophecy gameplay moved Huun'reh from Move 20/20 to 16/20
+and quit normally. Release snapshot/replay/browser/audio/performance gates remain
+open; the first startup's UNKNOWN interruption and the second admission's
+Heroes priority failure are disclosed in the
+[current-main verdict](disciples2-tier-a-current-main-verdict-20261207T1268.md).
+Historical captures, rejected actions and parts remain unchanged.
