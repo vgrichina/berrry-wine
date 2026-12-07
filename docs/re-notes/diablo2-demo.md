@@ -1946,3 +1946,11 @@ too (`test/test-gpu-layer-exclusive-mode-switch.js`). Headless repro:
 `--app=diablo2_glide_demo --batch-size=50000 --max-batches=215` with `--glide-renderer=software`
 or `--headless-gl --glide-renderer=webgl`; the menu is up by batch ~190.
 Evidence `scratch/runs/20261116-d2-glide/`.
+
+## 2026-12-07 1304: earned camp/NPC quiet saves and strict restore
+
+One fresh `diablo2_demo` original earned FIRST camp S3385 and BEST native
+NPC-dialogue S3680. Both restore all 512 MiB including zeros, all globals in
+three instances and all 19 complete canonical host parts before STEP, then
+continue 40 and quit normally. CPU/FPS remain null and broader release
+gates OPEN. See the [1304 evidence note](diablo2-earned-gameplay-snapshot-and-release-gates-20261207T1304.md).
