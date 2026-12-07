@@ -25,14 +25,16 @@ async function qualifyNative(options){
   const files=[require.resolve('./perf-compressed-endpoint-consumer.cjs'),executable,require.resolve('./perf-suite.js'),require.resolve('./perf-crossbuild-qualify.cjs'),require.resolve('./bench-box.js'),
     ...['format.js','codec.js','wasm-state.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     ...['replay-core.js','wasm-sigs.js','log-format.js','gzip-reader.cjs','gzip-native.cjs'].map(n=>require.resolve('./wasm-replay/'+n))];
+  const memoryReader=options.memoryReader ? C.pinnedMemoryReader(options.memoryReader) : null;
+  if(memoryReader)files.push(...memoryReader.files);
   const toolSha256=Object.fromEntries(files.map(f=>[f,sha(fs.readFileSync(f))]));
   if(options.request.kind==='compressed-gdi-endpoint-request')for(const f of G.toolFiles)toolSha256[f]=sha(fs.readFileSync(f));
   const script=require('node:path').join(options.scriptDirectory,'compressed-endpoints-'+engine+'.js');
-  fs.writeFileSync(script,C.nativeSource(inputs,engine),{flag:'wx'});
+  fs.writeFileSync(script,C.nativeSource(inputs,engine,options.memoryReader),{flag:'wx'});
   const retained=await require('./wasm-replay/gzip-native.cjs').runNative({log:inputs.loaded.artifacts.replay,maxSegmentBytes:inputs.loaded.recipe.replayTransport.maxSegmentBytes,executable,args:[script],timeoutMs});
   const observation=C.acceptNative(retained,inputs);
   check(equal(load(options.request,options.originalObservation).identities,inputs.identities)&&Object.entries(toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'native request/tool drift');
-  const qualification={kind:'compressed-endpoint-qualification',engine,identities:inputs.identities,toolSha256,parsed:inputs.parsed,observation,retained,qualifications:{authenticatedChain:true,fullMemoryEndpoints:true,allInstanceGlobalEndpoints:true,allCrossingStates:true,originalDurationAndPresentations:true,inputCoverage:true,canonicalHostParts:true},cpu:null,fps:null};
+  const qualification={...(memoryReader?{memoryReader:{options:options.memoryReader,identity:memoryReader.identity}}:{}),kind:'compressed-endpoint-qualification',engine,identities:inputs.identities,toolSha256,parsed:inputs.parsed,observation,retained,qualifications:{authenticatedChain:true,fullMemoryEndpoints:true,allInstanceGlobalEndpoints:true,allCrossingStates:true,originalDurationAndPresentations:true,inputCoverage:true,canonicalHostParts:true},cpu:null,fps:null};
   check(sha(fs.readFileSync(executable))===executableSha256&&sha(fs.readFileSync(__filename))===adapterSha256,'native adapter/tool drift');
   return {...qualification,remaining:['Incompatible CPU accounting scope; equivalent quiet repeated samples and comparison admission required.',
     ...(options.request.kind==='compressed-gdi-endpoint-request'?[]:['GDI unsupported until an authenticated original display ledger interface is supplied.'])],nativeExecution:{engine,executable,executableSha256,version:text,adapterSha256}};
@@ -71,11 +73,13 @@ function project({request,qualifications,originalObservation}){
       ...['format.js','codec.js','wasm-state.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
       ...['replay-core.js','wasm-sigs.js','log-format.js','gzip-reader.cjs','gzip-native.cjs'].map(n=>require.resolve('./wasm-replay/'+n))];
     if(isGdi)nativeTools.push(...G.toolFiles);
+    if(q.memoryReader){const reader=C.pinnedMemoryReader(q.memoryReader.options);
+      check(equal(reader.identity,q.memoryReader.identity),'memory reader identity drift');nativeTools.push(...reader.files);}
     check(tools&&equal(Object.keys(tools).sort(),nativeTools.sort()),'complete native consumer tool identity');
     check(Object.entries(tools).every(([f,h])=>sha(fs.readFileSync(f))===h),'native engine/tool drift');
     const observation=C.acceptNative(q.retained,inputs);
     check(equal(observation,q.observation),'retained native observation mismatch');
-    native.push({engine:q.engine,identities:q.identities,toolSha256:tools,nativeExecution:n,crossings:observation.proof.crossings});
+    native.push({engine:q.engine,identities:q.identities,toolSha256:tools,nativeExecution:n,...(q.memoryReader?{memoryReader:q.memoryReader}:{}),crossings:observation.proof.crossings});
   }
   check(isGdi||!p.gdi&&!boundaries.some(b=>b.presentation?.gdiDisplay),'GDI unsupported without explicit authenticated original ledger interface');
   const display=isGdi?G.validateChain(p.gdi,boundaries,[inputs.loaded.artifacts.snapshot,inputs.files.endSnapshot]):null;

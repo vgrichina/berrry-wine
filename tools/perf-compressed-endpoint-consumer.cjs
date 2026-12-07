@@ -38,8 +38,8 @@ function portableSha(bytes) {
 // Shared by original authored execution, Node replay and BOTH native shells.
 // An ordered SHA chain covers complete memory/all instances/all mutable globals
 // before AND after every import/export. Reverted changes remain observable.
-function observer(WA, sigs, hash, valueWords, batches) {
-  const memories=[], instances=[], gl=sigs.globals.filter(g=>g.mutable);
+function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory) {
+  const memories=[], readers=[], instances=[], gl=sigs.globals.filter(g=>g.mutable);
   if (!gl.length || gl.some(g=>![0x7f,0x7e,0x7d,0x7c].includes(g.type)) ||
       sigs.imports.some(i=>!['func','memory'].includes(i.kind)) ||
       gl.some(g=>!sigs.exports.some(e=>e.kind==='global'&&e.index===g.index&&e.name==='__wrg'+g.index)))
@@ -53,7 +53,7 @@ function observer(WA, sigs, hash, valueWords, batches) {
     .replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
   function state() {
     if(memories.length!==1)throw Error('one shared linear memory required');
-    return {memoryBytes:memories[0].buffer.byteLength,memorySha256:hash(new Uint8Array(memories[0].buffer)),
+    return {memoryBytes:memories[0].buffer.byteLength,memorySha256:readers[0] ? readers[0].fullHex() : hash(new Uint8Array(memories[0].buffer)),
       rows:instances.map((ex,instance)=>({instance,globals:gl.map(g=>({index:g.index,type:g.type,
         words:valueWords(g.type,ex['__wrg'+g.index].value)}))}))};
   }
@@ -66,7 +66,11 @@ function observer(WA, sigs, hash, valueWords, batches) {
     record(kind,name,index,'return',result);return result;
   };}
   const webAssembly={Module:WA.Module,
-    Memory:function(d){const m=new WA.Memory(d);memories.push(m);return m;},
+    Memory:function(d){const m=new WA.Memory(d);memories.push(m);
+      // The replay owns this memory and instantiates only synchronous Wasm.
+      // No worker is launched and no memory is published to another agent.
+      // A call/return observer runs while that sole writer is on this stack.
+      readers.push(memoryReaderFactory ? memoryReaderFactory(m) : null);return m;},
     Instance:function(m,i){const index=instances.length,host={};
       for(const [name,v] of Object.entries(i.host))host[name]=typeof v==='function'?wrap('import',name,index,v):v;
       const ex=new WA.Instance(m,{host}).exports, out={};instances.push(ex);
@@ -224,12 +228,31 @@ function observeNode(inputs) {
   const result=context.WarpReplay.run({wasm:bytes,log:reader.segment(0),segment:n=>reader.segment(n),hash:'full',now:()=>0,onMark:o.mark});
   const observation=JSON.parse(JSON.stringify({result,proof:o.finish()}));validateObservation(observation,inputs);return observation;
 }
-function nativeSource(inputs,engine) {
+// Optional v1 reader supplies hashing only; it cannot grant qualification.
+// Both byte strings and the published loader are pinned before serialization.
+const MEMORY_READER_SOURCE_SHA256='e1a3febbbb23d895cb8bc3661fb2b3923269c068959086dfc1b0eea3f0e8c695';
+function pinnedMemoryReader(options) {
+  check(options?.kind==='full-memory-sha256-v1','memory reader version');
+  const sourceFile=require.resolve('./full-memory-sha256.js');
+  check(sha(fs.readFileSync(sourceFile))===MEMORY_READER_SOURCE_SHA256,'memory reader source identity');
+  const helper=require(sourceFile),modules={},files=[sourceFile];
+  for(const kind of ['shared','unshared']){
+    const file=fs.realpathSync(options[kind]),b=fs.readFileSync(file);
+    check(sha(b)===helper.moduleSha256[kind],'memory reader '+kind+' module identity');
+    modules[kind]=Array.from(b);files.push(file);
+  }
+  return {sourceFile,modules,files,identity:{kind:options.kind,sourceSha256:MEMORY_READER_SOURCE_SHA256,
+    moduleSha256:{...helper.moduleSha256},consumerSha256:sha(fs.readFileSync(__filename)),
+    coverage:'full-memory-only; every byte; portable ASCII crossing chain',writers:'synchronous private replay; no workers'}};
+}
+function nativeSource(inputs,engine,memoryReader) {
   check(['d8','sm'].includes(engine),'native engine');
   const libs=['wasm-sigs.js','log-format.js','replay-core.js'].map(n=>fs.readFileSync(path.join(__dirname,'wasm-replay',n),'utf8').replace(/^if \(typeof module.*$/m,'')).join('\n');
   const reader=engine==='d8'?'new Uint8Array(readbuffer(p))':"os.file.readFile(p,'binary')";
-  return libs+'\n'+shellReader+`\nvar bytes=(function(p){return ${reader};})(${JSON.stringify(inputs.loaded.artifacts.wasm)});
-var o=(${observer.toString()})(WebAssembly,WasmSigs.parse(bytes),${portableSha.toString()},WarpLog.valueWords,${JSON.stringify(inputs.original.endpoints.map(b=>b.batch))});
+  const acceleration=memoryReader ? pinnedMemoryReader(memoryReader) : null;
+  const helper=acceleration ? '(function(WebAssembly){'+fs.readFileSync(acceleration.sourceFile,'utf8')+';return FullMemorySha256;})(WebAssembly)' : null;
+  return libs+'\n'+shellReader+'\n'+(helper ? 'var fullMemoryHelper='+helper+';\nvar fullMemoryModules='+JSON.stringify(acceleration.modules)+';\n' : '')+`\nvar bytes=(function(p){return ${reader};})(${JSON.stringify(inputs.loaded.artifacts.wasm)});
+var o=(${observer.toString()})(WebAssembly,WasmSigs.parse(bytes),${portableSha.toString()},WarpLog.valueWords,${JSON.stringify(inputs.original.endpoints.map(b=>b.batch))}${acceleration ? ",function(memory){var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';return fullMemoryHelper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules[kind])});}" : ""});
 WebAssembly=o.webAssembly;
 var r=WarpReplay.run({wasm:bytes,log:__gzipSegment(0),segment:__gzipSegment,hash:'full',now:function(){return 0;},onMark:o.mark});
 print('ENDPOINT-OBSERVATION '+JSON.stringify({result:r,proof:o.finish()}));
@@ -267,4 +290,4 @@ async function qualify({request,engine,executable,scriptDirectory}) {
     cpu:null,fps:null,remaining:['Suite projection must explicitly consume this interface without rewriting producer evidence.',
       'Transport-host-and-native-shell CPU is incompatible with engine-only; quiet repeated samples and comparison admission remain required.']};
 }
-module.exports={portableSha,observer,audit,loadRequest,validateObservation,observeNode,nativeSource,acceptNative,qualify};
+module.exports={pinnedMemoryReader,portableSha,observer,audit,loadRequest,validateObservation,observeNode,nativeSource,acceptNative,qualify};

@@ -39,6 +39,9 @@ const getArgs = name => {
     .flatMap(value => value.slice(prefix.length).split(','))
     .map(value => value.trim()).filter(Boolean);
 };
+// Opt-in fixed-window original observation; inactive runs acquire no hooks.
+const perfProduction = args.some(a => /^--perf-(original|record)=/.test(a))
+  ? require('../tools/perf-production-runner.cjs').configure(args) : null;
 const hasFlag = name => args.includes(`--${name}`);
 // Was `--name=...` written at all? Distinct from getArg(), which cannot tell an
 // absent option from one that was given its default value.
@@ -1829,7 +1832,8 @@ async function main() {
   // --snapshot-*: full-state snapshot/restore (lib/snapshot/session.js,
   // docs/snapshot.md). Inactive without a flag: no gexport, no wrappers.
   const snap = require('../lib/snapshot/session.js').createSnapshotSession({
-    getArg, hasFlag, fingerprint: require('../lib/snapshot/session.js').runFingerprint(args),
+    getArg, hasFlag, fingerprint: require('../lib/snapshot/session.js').runFingerprint(
+      perfProduction ? perfProduction.executionArgs : args),
     meta: { app: APP_ID, exe: EXE_PATH },
   });
   let wasmBytes;
@@ -5589,7 +5593,13 @@ async function main() {
   }
   if (HANDLER_HIST_ALL && cliObservation)
     throw new Error('all-instance counters require an in-process cooperative main instance');
-  const rawInstance = replayRecorder ? replayRecorder.instantiate(wasmModule, imports)
+  if (perfProduction) {
+    if (replayRecorder || cliObservation || WORKER_THREADS)
+      throw new Error('production original observation requires exclusive cooperative execution');
+    perfProduction.attach({ sourceBytes: wasmBytes, memory, ctx, base, renderer, registry: ctx.snapshot, exe: EXE_PATH, executableBytes: exeBytes, inputSpec: INPUT_SPEC });
+  }
+  const rawInstance = perfProduction ? perfProduction.instantiate(wasmModule, imports)
+    : replayRecorder ? replayRecorder.instantiate(wasmModule, imports)
     : cliObservation ? cliObservation.instantiate(wasmModule, imports)
     : await WebAssembly.instantiate(wasmModule, imports);
   snap.addInstance(rawInstance.exports, 'main', 0);
@@ -6300,7 +6310,10 @@ async function main() {
 
   threadManager = new ThreadManager(wasmModule, memory, instance, makeWorkerImports, {
     strictServiceTime: serviceClock,
-    instantiateCooperative: snapCooperative(snap, replayRecorder ? (module, imports) => {
+    instantiateCooperative: snapCooperative(snap, perfProduction ? (module, imports) => {
+      const observed = perfProduction.instantiate(module, imports);
+      return serviceClock ? batchClock.wrapInstance(observed) : observed;
+    } : replayRecorder ? (module, imports) => {
       const recorded = replayRecorder.instantiate(module, imports);
       return serviceClock ? batchClock.wrapInstance(recorded) : recorded;
     } : cliObservation ? (module, imports) => {
@@ -8985,6 +8998,7 @@ async function main() {
       BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
       prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps, control, exports: instance.exports,
     }) === 'stop';
+    if (perfProduction) perfProduction.top(batch);
     // All-instance counters share WARP's loop-top boundaries, before desktop,
     // callback or message servicing can execute any guest work for this batch.
     if (fixedWindowCounters && !handlerHistDone) {
@@ -14261,6 +14275,12 @@ if (VERBOSE) {
     memoryInput.dispose();
   }
   await processDesktop.close();
+  if (perfProduction) await perfProduction.complete({
+    normalExit: hostExitRequested && !terminationSignal,
+    exitCode: memoryGuestExitCode,
+    inputsReleased: !(inputQueue?.length || renderer?.inputQueue?.length || renderer?._mouseButtonsMask)
+      && !Array.from({ length: 256 }, (_, vk) => renderer?.peekKeyDownState(vk) || 0).some(Boolean),
+  });
   // A --vlan-wire run is a forked child, and an open IPC channel keeps node
   // alive after everything else has finished: the run printed its Stats, hit
   // --max-seconds, and then sat resident forever with its 512 MiB guest until

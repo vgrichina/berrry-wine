@@ -1,0 +1,183 @@
+'use strict';
+// Production CLI wiring. Authority never leaves this process: a recording
+// child returns data, while the ORIGINAL finish() object stays in this closure.
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const cp=require('node:child_process'),zlib=require('node:zlib');
+const {pipeline}=require('node:stream/promises');
+const {isDeepStrictEqual:equal}=require('node:util');
+const O=require('./perf-original-observer.cjs');
+const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+const check=(v,m)=>{if(!v)throw Error('production observation: '+m);};
+const write=(file,value)=>{const fd=fs.openSync(file,'wx');try{fs.writeFileSync(fd,JSON.stringify(value,null,2)+'\n');fs.fsyncSync(fd);}finally{fs.closeSync(fd);}};
+const pin=(root,file)=>({path:path.relative(root,file),sha256:sha(fs.readFileSync(file))});
+function configure(args){
+  const flags=args.filter(a=>/^--perf-(original|record)=/.test(a));
+  if(!flags.length)return null;
+  check(flags.length===1,'one observation mode');
+  const recording=flags[0].startsWith('--perf-record='),configFile=path.resolve(flags[0].slice(flags[0].indexOf('=')+1));
+  const c=JSON.parse(fs.readFileSync(configFile));
+  check(path.isAbsolute(c.directory)&&Number.isSafeInteger(c.startBatch)&&c.startBatch>0&&
+    Number.isSafeInteger(c.endBatch)&&c.endBatch>c.startBatch,'absolute NEW directory and batch window');
+  check(Number.isSafeInteger(c.timeoutMs)&&c.timeoutMs>0&&c.timeoutMs<=900000,'finite timeout <=900000');
+  check(c.recordTimeoutMs===undefined||(Number.isSafeInteger(c.recordTimeoutMs)&&c.recordTimeoutMs>0&&c.recordTimeoutMs<=900000),'finite recording timeout <=900000');
+  check(typeof c.app==='string'&&/^[a-z0-9_-]+$/.test(c.app)&&/^[a-f0-9]{40}$/.test(c.commit)&&
+    typeof c.reviewedBy==='string'&&c.reviewedBy.trim(),'app/commit/reviewer identity');
+  // Keep the first maintained implementation deliberately narrow. Other
+  // modes need their own faithful boundary/child-process integration.
+  check(!args.some(a=>/^--(?:replay-|snapshot-|threads(?:=|$)|control|frozen|real-|gdi-display-audit|video|gpu-stream-dump|cpu-|profile|spawn-processes|vlan|tee=)/.test(a)),
+    'cooperative hermetic run without other capture/control modes required');
+  check(args.includes('--no-build')&&args.some(a=>a.startsWith('--wasm='))&&
+    args.includes('--clock=batch')&&args.includes('--live-present'),'pinned module, batch clock and live renderer required');
+  check(args.some(a=>/^--max-batches=\d+$/.test(a)&&+a.split('=')[1]>c.endBatch)&&
+    args.some(a=>/^--max-seconds=\d+$/.test(a)&&+a.split('=')[1]>0&&+a.split('=')[1]<=900),'finite guest bounds required');
+  const invocationArgs=[...args];
+  const executionArgs=args.filter(a=>!/^--perf-(original|record)=/.test(a));
+  const root=path.resolve(c.directory),dir=path.join(root,recording?'record':'original');
+  check(path.basename(root)===c.app,'app must match suite directory');
+  if(!recording){fs.mkdirSync(root);write(path.join(root,'invocation.json'),{node:process.execPath,nodeVersion:process.version,args:[...args],configFile,configSha256:sha(fs.readFileSync(configFile)),config:c});}
+  else check(equal(JSON.parse(fs.readFileSync(path.join(root,'invocation.json'))).config,c),'record configuration drift');
+  fs.mkdirSync(dir);
+  args.push('--snapshot-save='+c.startBatch+':'+path.join(dir,'start.wasnap')+','+c.endBatch+':'+path.join(dir,'end.wasnap'));
+  let bridge,recorder,observation,source,wasm,input;
+  function attach({sourceBytes,memory,ctx,base,renderer,registry,exe,executableBytes,inputSpec}){
+    check(memory.buffer.byteLength===536870912,'strict full512 memory required');
+    source=Buffer.from(sourceBytes);wasm=require('../lib/snapshot/wasm-state.js').prepareModuleBytes(source);
+    input=path.join(root,'input.json');
+    const fileArg=executionArgs.find(a=>a.startsWith('--input-file='));
+    check(executableBytes && Buffer.from(executableBytes).equals(fs.readFileSync(exe)), 'loaded executable differs from source');
+    if(fileArg)check(fs.readFileSync(fileArg.slice(13),'utf8')===inputSpec,'loaded input differs from source');
+    const inputIdentity={executionArgs,effectiveInput:inputSpec||null,executable:{path:path.resolve(exe),sha256:sha(executableBytes)},
+      input:fileArg?{path:path.resolve(fileArg.slice(13)),sha256:sha(fs.readFileSync(fileArg.slice(13)))}:
+        {value:executionArgs.find(a=>a.startsWith('--input='))?.slice(8)||null},
+      regionMap:process.env.WINE_REGION_MAP||null};
+    if(recording)check(equal(JSON.parse(fs.readFileSync(input)),inputIdentity),'record runtime/input drift');
+    else {write(input,inputIdentity);fs.writeFileSync(path.join(root,'base.wasm'),source,{flag:'wx'});fs.writeFileSync(path.join(root,'module.wasm'),wasm,{flag:'wx'});}
+    if(recording)check(source.equals(fs.readFileSync(path.join(root,'base.wasm'))),'record module drift');
+    const repo=path.resolve(__dirname,'..'),sources=new Set([__filename,path.join(repo,'host.js'),path.join(repo,'test/run.js'),path.resolve(exe),configFile]);
+    // Pin the production host implementation, including modules loaded lazily
+    // after interpreter instantiation. No source tree is copied into evidence.
+    function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const f=path.join(dir,e.name);if(e.isDirectory())walk(f);else if(/\.(js|cjs)$/.test(e.name))sources.add(f);}}
+    walk(path.join(repo,'lib'));
+    walk(path.join(repo,'tools','wasm-replay'));
+    for(const f of Object.keys(require.cache))if(f.startsWith(repo+path.sep))sources.add(f);
+    if(fileArg)sources.add(path.resolve(fileArg.slice(13)));
+    if(!recording){
+      const tracked=new Set(cp.execFileSync('git',['ls-files','-z'],{cwd:repo,maxBuffer:16*1024*1024}).toString().split('\0'));
+      const files=[...sources].map(f=>path.relative(repo,f)).filter(f=>!f.startsWith('../')&&!f.startsWith('scratch/')&&!f.startsWith('node_modules/'));
+      const patches=[cp.execFileSync('git',['diff','--binary',c.commit,'--',...files.filter(f=>tracked.has(f))],{cwd:repo,maxBuffer:16*1024*1024})];
+      for(const f of files.filter(f=>!tracked.has(f))){
+        const p=cp.spawnSync('git',['diff','--binary','--no-index','/dev/null',f],{cwd:repo,maxBuffer:16*1024*1024});
+        check(p.status===1&&!p.error,'new source patch '+f);patches.push(p.stdout);
+      }
+      const patch=Buffer.concat(patches);
+      if(patch.length)fs.writeFileSync(path.join(root,'source.patch'),patch,{flag:'wx'});
+      write(path.join(root,'source-state.json'),{commit:c.commit,patch:patch.length?pin(root,path.join(root,'source.patch')):null,
+        files:[...sources].sort().map(f=>({path:f,sha256:sha(fs.readFileSync(f))})),node:process.execPath,nodeVersion:process.version});
+    }
+    bridge=O.create({sourceBytes:source,memory,input,sourceFiles:[...sources].sort(),registry,
+      startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,display:{renderer,ctx,...base}});
+    if(recording)recorder=require('./wasm-replay/record.js').create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,
+      maxPages:8192,from:c.startBatch,to:c.endBatch,sync:'all',scanThreads:0,compression:'gzip',
+      outputBudget:8*1024*1024,segmentBytes:1024*1024,guest:null});
+    return api;
+  }
+  function instantiate(module,imports){
+    check(bridge,'attach actual runtime first');
+    return bridge.instantiate(imports,recorder?{instantiate:(m,h)=>recorder.instantiate(m,h)}:{});
+  }
+  function top(batch){
+    if(batch<c.startBatch||batch>c.endBatch)return;
+    const endpoint=batch===c.startBatch||batch===c.endBatch;
+    let packet={batch};
+    if(endpoint){
+      const snapshot=path.join(dir,batch===c.startBatch?'start.wasnap':'end.wasnap');
+      const saved=require('./perf-crossbuild-qualify.cjs').snapshot(snapshot,source,true);
+      const index=require('./perf-crossbuild-qualify.cjs').getterGlobal(wasm,'get_present_frame_ends');
+      const gl=require('./wasm-replay/wasm-sigs.js').parse(source).globals.filter(g=>g.mutable),offset=gl.findIndex(g=>g.index===index);
+      check(offset>=0,'actual presentation global');
+      const ms=saved.hostClock.publishedMilliseconds,rows={};
+      saved.meta.instances.forEach((v,i)=>{rows[i?'T'+v.tid:'main']={frameEnds:saved.globals[i][offset]>>>0};});
+      packet={batch,snapshot,boundary:{batch,guestMilliseconds:ms,presentation:{guestMs:ms,logical:null,rows}}};
+    }
+    // Same exact loop-top order in the original and separate recording.
+    // No guest getter calls are introduced at the recording boundaries.
+    bridge.boundary(packet);recorder?.mark(1,batch);
+    if(batch===c.endBatch){
+      observation=bridge.finish();O.writeEvidence(path.join(dir,'evidence'),observation);
+      if(recorder){recorder.finish();check(!recorder.report().error,recorder.report().error);write(path.join(dir,'recorder.json'),recorder.report());}
+      bridge.release();
+    }
+  }
+  async function complete({normalExit,exitCode,inputsReleased}){
+    check(observation&&bridge.state==='released','complete original window required');
+    check(normalExit&&exitCode===0&&inputsReleased,'normal guest exit and released input required');
+    write(path.join(dir,'closure.json'),{normalExit,exitCode,inputsReleased,observationFinished:true});
+    if(recording)return;
+    O.authenticate(observation);
+    const childArgs=executionArgs.concat('--perf-record='+configFile);
+    await runRecording(path.join(repoRoot(),'test/run.js'),childArgs,path.join(root,'record-child'),c.recordTimeoutMs??c.timeoutMs);
+    const recorded=JSON.parse(fs.readFileSync(path.join(root,'record/evidence/original.json')));
+    for(const key of ['endpoints','crossings','inputCoverage'])check(equal(observation[key],recorded[key]),'separate recording '+key+' differs');
+    const request=makeRequest({root,c,observation,command:[process.execPath,process.argv[1],...invocationArgs],source,wasm});
+    const qualifications=[];
+    for(const engine of ['d8','sm']){
+      const scriptDirectory=path.join(root,engine);fs.mkdirSync(scriptDirectory);
+      const q=await require('./perf-compressed-projection.cjs').qualifyNative({request,engine,executable:c.engines?.[engine],scriptDirectory,
+        timeoutMs:c.timeoutMs,memoryReader:c.memoryReader,originalObservation:observation});
+      const file=path.join(root,engine+'-qualification.json.gz'),fd=fs.openSync(file,'wx');
+      try{fs.writeFileSync(fd,zlib.gzipSync(Buffer.from(JSON.stringify(q))));fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+      qualifications.push(q);
+    }
+    const projection=require('./perf-suite.js').projectCompressedQualification({request,qualifications,originalObservation:observation});
+    write(path.join(root,'projection.json'),projection);
+  }
+  const api={attach,instantiate,top,complete,executionArgs,get recording(){return recording;}};return api;
+}
+const repoRoot=()=>path.resolve(__dirname,'..');
+async function runRecording(runner,args,prefix,timeoutMs){
+  // An independent recording boots a NEW desktop. The original authority
+  // has retired normally; never contact its closed endpoint from the child.
+  const env={...process.env,WINE_RUN_EXTRA_ARGS:''};
+  for(const name of ['WINE_PROCESS_DESKTOP','WINE_PROCESS_DESKTOP_CLAIM','WINE_PROCESS_DESKTOP_OBSERVE'])delete env[name];
+  const child=cp.spawn(process.execPath,[runner,...args],{stdio:['ignore','pipe','pipe'],env});
+  let bytes=0,overflow=false;
+  const timer=setTimeout(()=>{overflow=true;child.kill('SIGTERM');},timeoutMs);
+  const drains=['stdout','stderr'].map(async name=>{
+    child[name].on('data',b=>{bytes+=b.length;if(bytes>2*1024*1024){overflow=true;child.kill('SIGTERM');}});
+    const file=prefix+'.'+name+'.gz',out=fs.createWriteStream(file,{flags:'wx'});
+    await pipeline(child[name],zlib.createGzip(),out);
+    const fd=fs.openSync(file,'r');try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+    return {name,eof:child[name].readableEnded,finish:out.writableFinished,fsync:true};
+  });
+  const joined=Promise.allSettled(drains);
+  const closure=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(code,signal)=>resolve({code,signal}));});
+  const streams=await joined;clearTimeout(timer);
+  write(prefix+'.closure.json',{pid:child.pid,args,...closure,streams,bytes,overflow});
+  check(!overflow&&closure.code===0&&!closure.signal&&streams.every(r=>r.status==='fulfilled'&&r.value.eof&&r.value.finish),'record child/BOTH EOF gzip finish/fsync');
+}
+function makeRequest({root,c,observation,command,wasm}){
+  const replay=path.join(root,'record/window.warp.gz'),parsed=require('./perf-compressed-endpoint-consumer.cjs').audit(replay,wasm,8*1024*1024);
+  const work={startBatch:c.startBatch,endBatch:c.endBatch,replayCalls:parsed.runCalls,
+    guestMilliseconds:observation.producer.boundaries[1].guestMilliseconds-observation.producer.boundaries[0].guestMilliseconds,
+    presentedFrames:observation.producer.gdi.report.gdiDisplayChanges,guestClock:'virtual',presentSource:'presentation-events'};
+  const replayTransport={compression:'gzip',manifest:pin(root,replay+'.transport.json'),maxSegmentBytes:8*1024*1024,cpuScope:'transport-host-and-native-shell'};
+  const recipe={schemaVersion:1,kind:'game-measurement',app:c.app,commit:c.commit,sourcePatch:null,
+    batch:{requested:c.startBatch,slide:0,actual:c.startBatch},input:pin(root,path.join(root,'input.json')),
+    snapshot:pin(root,path.join(root,'original/start.wasnap')),wasm:pin(root,path.join(root,'module.wasm')),replay:pin(root,replay),replayTransport,work};
+  recipe.sourcePatch=fs.existsSync(path.join(root,'source.patch'))?pin(root,path.join(root,'source.patch')):null;
+  const names={sourceBase:'base.wasm',endSnapshot:'original/end.wasnap',sourceManifest:'original/evidence/source.json',
+    hostSchema:'original/evidence/host-schema.json',originalObservation:'original/evidence/original.json',boundaryLog:'original/evidence/boundaries.log'};
+  // These are the frozen consumer's capture vocabulary. The explicit fixture
+  // label remains in the invocation, reviewer, app and projection sidecar;
+  // this never grants game corpus credit or performance admission.
+  const evidence={schemaVersion:1,kind:'game-capture',synthetic:false,route:'gameplay',verification:'reviewed',snapshotRestored:true,replayVerified:true,hermetic:true,
+    captureCommand:JSON.stringify(command),reviewedBy:c.reviewedBy,app:c.app,commit:c.commit,sourcePatchSha256:recipe.sourcePatch?.sha256??null,work,
+    authoredFixture:c.authoredFixture===true,logs:Object.values(names).map(n=>pin(root,path.join(root,n))),replayTransport,
+    replayWindow:Object.fromEntries(['counts','hash','firstMark','lastMark','runCalls'].map(k=>[k,parsed[k]]))};
+  for(const k of ['input','snapshot','wasm','replay'])evidence[k+'Sha256']=recipe[k].sha256;
+  write(path.join(root,'capture.json'),evidence);recipe.evidence=pin(root,path.join(root,'capture.json'));write(path.join(root,'recipe.json'),recipe);
+  const request={schemaVersion:1,kind:'compressed-gdi-endpoint-request',recipeDirectory:root,
+    ...Object.fromEntries(Object.entries(names).map(([k,n])=>[k,pin(root,path.join(root,n))]))};
+  write(path.join(root,'request.json'),request);return request;
+}
+module.exports={configure};
