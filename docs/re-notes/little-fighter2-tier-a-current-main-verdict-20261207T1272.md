@@ -68,7 +68,11 @@ proof of a successful player strike or jump.
 The bright-red rendered P3 bar at row64 is84 pixels at4854/4859,66 at4889,
 and48 at4930; Deep's remains124. These are pixel spans, not guest HP units.
 They support autonomous opponent contact/damage, not player-inflicted damage.
-The dispatch trace records balanced ordinary keys, including Shift16; no
+The controller sends42 balanced key edges. The consumed-input audit finds
+41 dequeued/dispatched keyboard edges: the final Shift16-up is queued at4930
+but is never consumed because no guest step precedes Quit. The other keys
+are consumed in balanced pairs. **Consumed Shift balance fails**, independently
+of the unproved jump. The failed strict-balance audit is retained; no
 coordinate sweep or new input transport/family is introduced. Ordinary control
 Quit closes original1 at4930, guest/native0, no leak, both EOF/gzip/fsync.
 
@@ -96,7 +100,8 @@ retained. Slot2 releases14:13:36.222Z. No third boot or endpoint retry occurs.
 
 The maintained control-client focused checks and 14 lifecycle cases plus gzip
 and native-outer join checks pass on committed source. `offline-audit.json`
-verifies the successful first scope and the explicitly failed second scope,
+verifies first-scope process closure, its explicitly failed consumed-Shift
+balance gate, and the explicitly failed second scope,
 all gzip CRCs, source/module/media identity and seven selected retained PNGs.
 Four redundant setup captures were deselected after recording their identities
 and observations; settings retain both selected fighter/team labels. All
@@ -106,8 +111,9 @@ Both admissions reread the entire current board, case-insensitively track the
 latest Heroes OWN, treat pairRELEASED/nowqueue as pending, and fail closed on
 uncertainty. Original1 waits for h31260's final RELEASE; original2 sees the
 latest h31280 admitted state and takes a free flock. Queue limit900 seconds,
-one actual512MiB slot, no preemption, runtime600 seconds, balanced input,
-normal process groups and log custody apply. Sampled home space stays above
+one actual512MiB slot, no preemption, runtime600 seconds,
+host-balanced requests, normal process groups and log custody apply; the
+first scope fails consumed Shift release as described above. Sampled home space stays above
 1.5 GB. The second failure prevents an ordinary second Quit; that gate fails.
 
 A unique per-app entry lives at
