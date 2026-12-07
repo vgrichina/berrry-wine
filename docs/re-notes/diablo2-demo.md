@@ -1954,3 +1954,12 @@ NPC-dialogue S3680. Both restore all 512 MiB including zeros, all globals in
 three instances and all 19 complete canonical host parts before STEP, then
 continue 40 and quit normally. CPU/FPS remain null and broader release
 gates OPEN. See the [1304 evidence note](diablo2-earned-gameplay-snapshot-and-release-gates-20261207T1304.md).
+
+## 2026-12-07 1408: exact earned restore and bounded Akara approach
+
+Exact 1304 BEST S3680 passes full 512 MiB/3×4,415 globals/all19 canonical host
+parts before STEP, then exactly40. Ordinary camp navigation reaches the actual
+Akara and quest exclamation, but the ten reviewed-image ceiling arrives before
+selecting her: no new quest acceptance, exit, encounter or FIRST/BEST is claimed.
+Normal QUIT and closure pass; unchanged1304 BEST remains recommended. See the
+[1408 route and precise blocker](diablo2-encampment-onward-quest-and-earned-save-20261207T1408.md).
