@@ -4351,6 +4351,103 @@
     (drop (i32.atomic.rmw.or (i32.sub (local.get $nw) (i32.const 4)) (i32.const 1)))
     (local.get $new))
 
+  ;; Resident fixed Local APIs: 0 alloc, 1 free, 2 checked size/handle,
+  ;; 3 realloc. Local allocations stay UNTAGGED: never manufacture Global
+  ;; provenance. Explicit private allocation ownership and serial instance
+  ;; execution are caller preconditions. This excludes readers, NOT peer
+  ;; writers or direct structural guest/lifecycle stores. Production binding
+  ;; and compactor admission remain OFF; a raw LocalLock pointer is no lease.
+  (func $hl_transition (param $kind i32) (param $ptr i32) (param $size i32)
+      (param $flags i32) (result i32)
+    (local $token i32) (local $answer i32)
+    (if (i32.eq (local.get $kind) (i32.const 2)) (then
+      (if (i32.eqz (call $hx_reader_enter)) (then (return (i32.const 0))))
+      (local.set $answer (call $hl_apply (local.get $kind) (local.get $ptr) (local.get $size) (local.get $flags)))
+      (if (i32.eqz (call $hx_reader_leave)) (then (return (i32.const 0))))
+      (return (local.get $answer))))
+    ;; Do not inherit an unproved composite writer scope or upgrade a reader.
+    (if (global.get $hx_depth) (then (return (i32.const 0))))
+    (local.set $token (call $hx_publication_enter))
+    (if (i32.eqz (local.get $token)) (then (return (i32.const 0))))
+    (local.set $answer (call $hl_apply (local.get $kind) (local.get $ptr) (local.get $size) (local.get $flags)))
+    (call $hx_publication_leave (local.get $token))
+    (local.get $answer))
+
+  (func $hl_apply (param $kind i32) (param $ptr i32) (param $size i32)
+      (param $flags i32) (result i32)
+    (local $block i32) (local $wa i32) (local $raw i32) (local $old i32)
+    (local $new i32) (local $nw i32) (local $rec i32) (local $i i32)
+    ;; Only fixed allocation flags0/64, or fixed realloc flags0/2/64/66.
+    ;; MOVEABLE on realloc permits relocation of a fixed object; this does
+    ;; not implement movable allocation handles or MODIFY/discard semantics.
+    (if (i32.or (i32.gt_u (local.get $kind) (i32.const 3))
+          (i32.or (i32.gt_u (local.get $size) (i32.const 0x7FFFFFF0))
+            (i32.ne (i32.and (local.get $flags)
+              (select (i32.const -67) (i32.const -65) (i32.eq (local.get $kind) (i32.const 3)))) (i32.const 0))))
+      (then (return (i32.const 0))))
+    (if (i32.and (i32.ne (local.get $kind) (i32.const 0)) (i32.eqz (local.get $ptr)))
+      (then (return (i32.const 0))))
+    ;; Complete arena/header/successor/list/bin/tail/charge proof uses ONE
+    ;; aggregate262144 budget; the allocation/free planner retains its own
+    ;; unchanged262144 ceiling. No partial proof, paging or pressure fallback.
+    (if (i32.eqz (call $heap_validation_plan (i32.const 0) (local.get $ptr)
+          (i32.const 0) (global.get $PROCESS_HEAP_HANDLE)))
+      (then (return (i32.const 0))))
+    (if (i32.eqz (local.get $kind)) (then
+      (local.set $new (call $hp_direct_apply (i32.const 0) (local.get $size)))
+      (if (i32.eqz (local.get $new)) (then (return (i32.const 0))))
+      ;; Allocation committed: no fallible operation follows, including zero.
+      (if (i32.and (local.get $flags) (i32.const 64)) (then
+        (memory.fill (i32.add (i32.sub (local.get $new) (global.get $image_base)) (global.get $GUEST_BASE))
+          (i32.const 0) (local.get $size))))
+      (return (local.get $new))))
+    (local.set $block (i32.sub (local.get $ptr) (i32.const 4)))
+    (local.set $wa (call $hp_direct_span (local.get $block) (i32.const 8)))
+    (local.set $raw (i32.atomic.load (local.get $wa)))
+    (local.set $old (i32.and (local.get $raw) (i32.const -8)))
+    (if (i32.ge_u (local.get $old) (global.get $HEAP_LARGE)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $hp_direct_span (local.get $block) (local.get $old)))
+      (then (return (i32.const 0))))
+    ;; Checked readers retain this heap's existing acceptance of Global tags.
+    (if (i32.eq (local.get $kind) (i32.const 2)) (then (return (local.get $old))))
+    ;; Local writers cannot steal a live Global identity.
+    (if (i32.and (local.get $raw) (i32.const 7)) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $kind) (i32.const 1)) (then
+      (return (call $hp_direct_apply (i32.const 1) (local.get $ptr)))))
+    ;; Fixed zero/fitting realloc retains the whole extent and payload.
+    (if (i32.le_u (local.get $size) (i32.sub (local.get $old) (i32.const 4)))
+      (then (return (local.get $ptr))))
+    ;; Without MOVEABLE a fixed object may only grow in place. That planner
+    ;; is outside this slice: refuse unchanged rather than silently moving it.
+    (if (i32.eqz (i32.and (local.get $flags) (i32.const 2))) (then (return (i32.const 0))))
+    ;; Locate the authoritative old charge in <=1024 already-proved rows.
+    (block $located (loop $rows
+      (local.set $rec (i32.add (global.get $HEAP_ARENAS)
+        (i32.add (i32.const 16) (i32.shl (local.get $i) (i32.const 4)))))
+      (br_if $located (i32.and (i32.ne (i32.atomic.load (local.get $rec)) (i32.const 0))
+        (i32.and (i32.ge_u (local.get $block) (i32.atomic.load (local.get $rec)))
+          (i32.lt_u (local.get $block) (i32.atomic.load offset=8 (local.get $rec))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $rows (i32.lt_u (local.get $i) (i32.atomic.load (global.get $HEAP_ARENAS))))))
+    (local.set $new (call $hp_direct_apply (i32.const 0) (local.get $size)))
+    (if (i32.eqz (local.get $new)) (then (return (i32.const 0))))
+    ;; Reallocation committed. No fallible operation after allocation: copy,
+    ;; optional zero extension, old free publication and exact charge update
+    ;; all remain in this SAME writer interval. There is no Global tag claim.
+    (local.set $nw (i32.add (i32.sub (local.get $new) (global.get $image_base)) (global.get $GUEST_BASE)))
+    (if (i32.and (local.get $flags) (i32.const 64)) (then
+      (memory.fill (local.get $nw) (i32.const 0) (local.get $size))))
+    (memory.copy (local.get $nw) (i32.add (local.get $wa) (i32.const 4))
+      (i32.sub (local.get $old) (i32.const 4)))
+    (if (i32.le_u (local.get $old) (global.get $HEAP_BIN_MAX))
+      (then (call $hp_bin_push (local.get $block) (local.get $wa) (local.get $old)))
+      (else
+        (i32.store offset=4 (local.get $wa) (global.get $free_list))
+        (global.set $free_list (local.get $block))))
+    (drop (i32.atomic.rmw.sub offset=12 (local.get $rec) (local.get $old)))
+    (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))
+    (local.get $new))
+
   ;; Active resource-lookup base/RVA. During a Load*/FindResource* handler call
   ;; targeting a DLL, $push_rsrc_ctx sets these to the DLL's load_addr + rsrc_rva.
   ;; Otherwise, they fall back to the main EXE's $image_base / $rsrc_rva.

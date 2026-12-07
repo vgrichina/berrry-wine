@@ -507,11 +507,17 @@
   )
 
   ;; 227-231: the Local* family, formerly routed through $dispatch_local, which
-  ;; picked the operation from name[5]. Local and Global memory are the same
-  ;; heap here, so the pairs are deliberately identical bodies.
+  ;; picked the operation from name[5]. The families share a heap, but Local
+  ;; allocations have no Global provenance and retain their own flag contract.
+  ;; Previously bound entries own their complete transaction; legacy bodies
+  ;; below remain unchanged for identities that have NEVER been bound.
 
   ;; 227: LocalAlloc(uFlags, uBytes)
   (func $handle_LocalAlloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (call $hp_was_bound) (then
+      (i32.store offset=0 (global.get $reg_base) (call $hl_transition (i32.const 0) (i32.const 0) (local.get $arg1) (local.get $arg0)))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
     (i32.store offset=0 (global.get $reg_base) (call $heap_alloc (local.get $arg1)))
     (if (i32.and (local.get $arg0) (i32.const 0x40)) ;; LMEM_ZEROINIT
       (then (if (i32.load offset=0 (global.get $reg_base))
@@ -521,6 +527,14 @@
 
   ;; 228: LocalFree
   (func $handle_LocalFree (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (call $hp_was_bound) (then
+      (if (i32.or (i32.eqz (local.get $arg0))
+            (call $hl_transition (i32.const 1) (local.get $arg0) (i32.const 0) (i32.const 0)))
+        (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
+        (else (global.set $last_error (i32.const 6))
+          (i32.store offset=0 (global.get $reg_base) (local.get $arg0))))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+      (return)))
     (call $heap_free (local.get $arg0))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
@@ -540,6 +554,13 @@
 
   ;; 231: LocalReAlloc(hMem, uBytes, uFlags)
   (func $handle_LocalReAlloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $bound_result i32)
+    (if (call $hp_was_bound) (then
+      (local.set $bound_result (call $hl_transition (i32.const 3) (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+      (if (i32.eqz (local.get $bound_result)) (then (global.set $last_error (i32.const 6))))
+      (i32.store offset=0 (global.get $reg_base) (local.get $bound_result))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+      (return)))
     (i32.store offset=0 (global.get $reg_base) (call $heap_realloc (local.get $arg0) (local.get $arg1) (local.get $arg2)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
@@ -548,6 +569,15 @@
   ;; allocation size is stored in the four-byte heap header immediately before
   ;; it. Return the usable data bytes, matching the existing GlobalSize path.
   (func $handle_LocalSize (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $bound_size i32)
+    (if (call $hp_was_bound) (then
+      (local.set $bound_size (call $hl_transition (i32.const 2) (local.get $arg0) (i32.const 0) (i32.const 0)))
+      (if (local.get $bound_size)
+        (then (i32.store offset=0 (global.get $reg_base) (i32.sub (local.get $bound_size) (i32.const 4))))
+        (else (global.set $last_error (i32.const 6))
+          (i32.store offset=0 (global.get $reg_base) (i32.const 0))))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+      (return)))
     (if (i32.eqz (local.get $arg0))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
       (else
@@ -561,6 +591,15 @@
   ;; block boundary is ERROR_INVALID_HANDLE. Intel's ir41_32.dll calls it when
   ;; a decompression stream ends.
   (func $handle_LocalHandle (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $bound_size i32)
+    (if (call $hp_was_bound) (then
+      (local.set $bound_size (call $hl_transition (i32.const 2) (local.get $arg0) (i32.const 0) (i32.const 0)))
+      (if (local.get $bound_size)
+        (then (i32.store offset=0 (global.get $reg_base) (local.get $arg0)))
+        (else (global.set $last_error (i32.const 6))
+          (i32.store offset=0 (global.get $reg_base) (i32.const 0))))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+      (return)))
     (if (call $heap_block_size_checked (local.get $arg0))
       (then (i32.store offset=0 (global.get $reg_base) (local.get $arg0)))
       (else

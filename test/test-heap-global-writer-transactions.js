@@ -29,6 +29,11 @@ const extra = ops.map(n => `(export "dw_${n}" (func $hx_${n}))`).join('\n') +
       (call $handle_Global${n} (local.get $a) (local.get $b) (local.get $c)
         (i32.const 0) (i32.const 0) (i32.const 0))
       (i32.load (global.get $reg_base)))`).join('\n')}
+  ${['Alloc','Free','ReAlloc','Size','Handle','Lock','Unlock'].map(n=>
+    `(func (export "api_Local${n}") (param $a i32) (param $b i32) (param $c i32) (result i32)
+      (call $handle_Local${n} (local.get $a) (local.get $b) (local.get $c)
+        (i32.const 0) (i32.const 0) (i32.const 0))
+      (i32.load (global.get $reg_base)))`).join('\n')}
   (export "dw_bin_set" (func $heap_bin_set))
   (export "dw_bin_get" (func $heap_bin_get))
   (export "dw_global_free" (func $heap_global_free))
@@ -82,7 +87,7 @@ if (!isMainThread) {
   parentPort.postMessage({ ready: true });
 } else if (require.main === module) main().catch(error => { console.error(error.stack); process.exitCode = 1; });
 
-async function main(reallocation = false) {
+async function main(reallocation = false, localCases = null) {
   assert.match(process.versions.node, /^24\./);
   const { compileSrcWasm } = require('./compile-src');
   const { watxSourceClosure } = require('../tools/watx-closure');
@@ -106,7 +111,7 @@ async function main(reallocation = false) {
     const tx = source.split('  (func $hgr_transition ')[1].split('  (func $hgr_apply ')[0];
     assert.deepEqual([...tx.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m=>m[1]),
       ['$hx_publication_enter','$hgr_apply','$hx_publication_leave']);
-    const body = source.split('  (func $hgr_apply ')[1].split('  ;; Active resource-lookup')[0];
+    const body = source.split('  (func $hgr_apply ')[1].split('  ;; Resident fixed Local APIs:')[0].split('  ;; Active resource-lookup')[0];
     assert.deepEqual([...new Set([...body.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m=>m[1]))].sort(),
       ['$heap_validation_plan','$hp_direct_span','$hp_direct_claim_apply','$hp_bin_push'].sort());
     assert.doesNotMatch(body,/\$g2w|\$host_|\$hx_|\((?:call_indirect|return_call|memory\.grow|[if]\d+\.atomic\.wait)\b/);
@@ -193,11 +198,11 @@ async function main(reallocation = false) {
   }
   const word = (at, v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); return [at, b]; };
   const names = {};
-  async function mutation(name, op, args, expected, patches, changed) {
+  async function mutation(name, op, args, expected, patches, changed, instance = 1) {
     const before = await snapshot(), expectedMemory = patchedDigest(patches);
     const expectedGlobals = before.globals.map(g => ({ ...g }));
-    for (const [f, v] of Object.entries(changed)) expectedGlobals[1][names[f]] = v;
-    assert.equal(await peer(op, ...args), expected);
+    for (const [f, v] of Object.entries(changed)) expectedGlobals[instance][names[f]] = v;
+    assert.equal(instance === 0 ? e[op](...args) : await peer(op, ...args), expected);
     const after = await snapshot();
     assert.equal(after.memory, expectedMemory, name + ': exact full memory delta');
     assert.deepEqual(after.globals, expectedGlobals, name + ': exact full globals delta');
@@ -217,10 +222,10 @@ async function main(reallocation = false) {
       await peer('dw_set_' + f, old); assert.deepEqual(await peer('globals'), before);
     }
     const p = base + 4, bin = (head, tail = head) => BigInt(head) | (BigInt(tail) << 32n);
-    async function api(label, name, args, expected, patches=[], changed={}) {
+    async function api(label, name, args, expected, patches=[], changed={}, instance=1) {
       u32(regs,0x76543210); u32(regs+16,0x100000);
       await mutation(label, 'api_'+name, [...args,...Array(3-args.length).fill(0)], expected,
-        [...patches,word(regs,expected),word(regs+16,0x100000+(name==='Alloc'?12:name==='ReAlloc'?16:8))],changed);
+        [...patches,word(regs,expected),word(regs+16,0x100000+(name.replace(/^Local/,'')==='Alloc'?12:name.replace(/^Local/,'')==='ReAlloc'?16:8))],changed,instance);
     }
     async function refuse(label, ptr=p) {
       await unchanged(label+' mark','hg_mark',[ptr],undefined);
@@ -233,6 +238,9 @@ async function main(reallocation = false) {
       if (reallocation) for (const size of [0,28,60,700])
         await api(label+' GlobalReAlloc '+size,'ReAlloc',[ptr,size,64],0,[],{last_error:6});
     }
+    if (localCases) await localCases({ e, peer, setup, api, unchanged, mutation, check,
+      view, dv, u32, word, wa, base, p, rec, table, regs, control, bin, snapshot, report, globals });
+    else {
     await check('never-bound production Global handlers retain legacy tag size free reuse behavior',async()=>{
       await setup([],0);
       await api('legacy GlobalAlloc','Alloc',[64,28],p,
@@ -521,11 +529,12 @@ async function main(reallocation = false) {
       assert.equal(e.hg_free(p),0);assert.equal(e.hg_query(p,1),0);e.hg_mark(p);
       assert.deepEqual({memory:sha(view),globals:globals(e)},before);
     });
+    }
   } finally {
     if (!exited) { assert.equal(await peer('quit'), 'quit'); await exit; }
     report.peerJoined = true; report.inputsHeld = 0; report.pendingRequests = pending.size;
     if (emit) write(path.join(emit, 'acceptance.json'), report);
   }
-  console.log('PASS Global transactions ' + report.checks.length + ' checks');
+  console.log('PASS '+(localCases?'Local':'Global')+' transactions ' + report.checks.length + ' checks');
 }
 module.exports = { transform, main };
