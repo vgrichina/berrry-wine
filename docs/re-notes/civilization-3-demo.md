@@ -1,5 +1,13 @@
 # Civilization III public trials: source and identity
 
+Preparation update 2026-12-07: the maintained read-only route is
+`node tools/fetch-fixture.js civilization_3_demo_preparation --plan`.
+This registers preparation metadata separately from runnable APPS. The recorded
+original installer and historical receipt are absent on this box; its dated
+complete acquisition establishes missing-after-loss. No original was run.
+See [the retained-media preparation record](civ3-retained-installer-registration-20261207T0372.md)
+for the exact destination/pins, recovery limits and generated validation.
+
 Investigated 2026-11-27 on input main
 `36c1e6c12267e0cbd55b78dc543f780bffd29fff` plus shared WIP.
 Evidence: `scratch/runs/20261127-civilization3-demo-root/` (ignored).

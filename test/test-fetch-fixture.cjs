@@ -63,6 +63,72 @@ function target(inputs, suffix = '') { return path.join(inputs.root, 'test/binar
 async function check(name, run) { await run(); passed++; console.log(`PASS ${name}`); }
 const never = async () => { throw new Error('unexpected network request'); };
 async function main() {
+  const civId = 'civilization_3_demo_preparation';
+  const civCandidate = real.manifest.candidates.find(c => c.id === 'civilization-3-demo');
+  const civBytes = Buffer.from('authored synthetic Wise package placeholder; never executed');
+  function civSetup() {
+    const inputs = setup();
+    const candidate = inputs.manifest.candidates.find(c => c.id === civCandidate.id);
+    // Generated fixture identities exist only in this temporary metadata tree.
+    Object.assign(candidate.preparation.package, { size: civBytes.length,
+      sha1: digest(civBytes, 'sha1'), sha256: digest(civBytes, 'sha256') });
+    return { inputs, candidate, file: path.join(inputs.root, candidate.preparation.package.destination) };
+  }
+  function civWrite(f, bytes) { fs.mkdirSync(path.dirname(f.file), { recursive: true }); fs.writeFileSync(f.file, bytes); }
+  await check('Civ3 is a registered preparation and unregistered game candidate with authentic installer pins', () => {
+    assert.equal(real.apps[civId], undefined);
+    assert.equal(Object.values(real.apps).some(a => /civilization-3-demo\//.test(a.exe)), false);
+    assert.deepEqual(civCandidate.packages, []);
+    assert.deepEqual(civCandidate.preparation.package, {
+      destination: 'test/binaries/candidates/civilization-3-demo/Civ3-GameoftheYear.exe', url: null,
+      size: 398157168, sha1: 'f9dfca4e525df25ce0667588da6fb51246fb3ba1',
+      sha256: 'd0207027cf0ace1818d299db8c2b65f3a57067867cbe756d4dc6fa6d3aa96aad' });
+    assert.throws(() => plan('civilization-3-demo', real), /unknown registered appId/);
+  });
+  await check('Civ3 missing-after-loss uses dated original acquisition and creates no fixture', async () => {
+    const f = civSetup(), p = await fetchFixture(civId, f.inputs, { download: never });
+    assert.equal(p.status, 'preparation-media-missing'); assert.equal(p.recipe, null);
+    assert.equal(p.recovery.availability, 'missing-after-loss'); assert.equal(p.local.complete, false);
+    assert.equal(p.recovery.acquisition.recordedAt, '2026-11-27T07:46:48Z');
+    assert.equal(fs.existsSync(path.dirname(f.file)), false);
+  });
+  await check('Civ3 truncated partial sync stays untouched and invalid', async () => {
+    const f = civSetup(); civWrite(f, civBytes.subarray(0, 7));
+    const before = fs.statSync(f.file);
+    const p = await fetchFixture(civId, f.inputs, { download: never });
+    assert.equal(p.status, 'preparation-media-invalid'); assert.equal(p.recovery.package.localState, 'invalid');
+    assert.deepEqual(fs.statSync(f.file), before); assert.deepEqual(fs.readFileSync(f.file), civBytes.subarray(0, 7));
+  });
+  await check('Civ3 same-size corruption cannot pass original package identity', () => {
+    const f = civSetup(), bad = Buffer.from(civBytes); bad[0] ^= 1; civWrite(f, bad);
+    const p = plan(civId, f.inputs);
+    assert.equal(p.status, 'preparation-media-invalid'); assert.deepEqual(p.local.invalid, [f.candidate.preparation.package.destination]);
+    assert.deepEqual(p.recovery.package.verifiedAlgorithms, []);
+  });
+  await check('Civ3 matching generated original-package pins never verify installed payload or gameplay', async () => {
+    const f = civSetup(); civWrite(f, civBytes);
+    const p = await fetchFixture(civId, f.inputs, { download: never });
+    assert.equal(p.status, 'preparation-package-verified'); assert.equal(p.registeredApp, false);
+    assert.equal(p.registeredPreparation, true); assert.equal(p.local.complete, false); assert.equal(p.recipe, null);
+    assert.deepEqual(p.recovery.package.verifiedAlgorithms, ['sha1', 'sha256']);
+    assert.equal(p.recovery.installed.mapping, 'unverified'); assert.equal(p.recovery.installed.dependencyClosure, 'unknown');
+    assert.equal(p.recovery.installed.trialActivation, 'unknown'); assert.equal(p.recovery.installed.gameplayReady, false);
+  });
+  await check('Civ3 incomplete source/acquisition metadata cannot assert loss or readiness', () => {
+    for (const mutate of [c => { delete c.preparation; }, c => { c.preparation.acquisition.status = 'unknown'; },
+      c => { c.preparation.package.sha256 = null; }, c => { c.preparation.package.url = 'https://example.test/guessed.exe'; }]) {
+      const f = civSetup(); mutate(f.candidate);
+      const p = plan(civId, f.inputs); assert.equal(p.status, 'missing-provenance');
+      assert.equal(p.recovery, undefined); assert.equal(p.local.complete, false);
+    }
+  });
+  await check('Civ3 refuses symlink original media without changing the retained target', () => {
+    const f = civSetup(), retained = path.join(f.inputs.root, 'retained-original');
+    fs.writeFileSync(retained, civBytes); fs.mkdirSync(path.dirname(f.file), { recursive: true });
+    fs.symlinkSync(retained, f.file);
+    assert.throws(() => plan(civId, f.inputs), /symlink|link/i);
+    assert.deepEqual(fs.readFileSync(retained), civBytes);
+  });
   const rfPayload = [
     { name: 'RFIRE/DEMO.EXE', data: 'synthetic EXE text; never executed' },
     { name: 'RFIRE/ART/ART.CAR', data: 'synthetic art text' },

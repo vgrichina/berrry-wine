@@ -3505,6 +3505,23 @@
     {
       "id": "civilization-3-demo",
       "name": "Civilization III Game of the Year (trial)",
+      "preparation": {
+        "id": "civilization_3_demo_preparation",
+        "kind": "manual-original-installer",
+        "acquisition": {
+          "status": "previously-acquired",
+          "recordedAt": "2026-11-27T07:46:48Z",
+          "record": "docs/re-notes/civilization-3-demo.md",
+          "storage": "volatile; persistent retained media must be rechecked"
+        },
+        "package": {
+          "destination": "test/binaries/candidates/civilization-3-demo/Civ3-GameoftheYear.exe",
+          "url": null,
+          "size": 398157168,
+          "sha1": "f9dfca4e525df25ce0667588da6fb51246fb3ba1",
+          "sha256": "d0207027cf0ace1818d299db8c2b65f3a57067867cbe756d4dc6fa6d3aa96aad"
+        }
+      },
       "kind": "game",
       "version": "Game of the Year 60-minute Windows trial (listed May 2003); exact game build unverified",
       "executables": [

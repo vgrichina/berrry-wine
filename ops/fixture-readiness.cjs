@@ -2,7 +2,7 @@
 
 // Dashboard consumer of the maintained recovery planner. Never fetch, execute
 // installers or infer acquisition from a source page or a distribution hash.
-const {loadInputs, plan} = require('../tools/fetch-fixture');
+const {loadInputs, plan, PREPARATIONS = {}} = require('../tools/fetch-fixture');
 const fs = require('node:fs');
 const path = require('node:path');
 const INSTALLED_VERIFICATIONS = new Set(['registered-inventory-size-and-sha256',
@@ -22,6 +22,7 @@ function inspect(appId, inputs, candidateId) {
     const invalid = !!p.local?.invalid?.length;
     const absent = !!p.local?.missing?.length || p.local?.missingManifest === true;
     return {appId, plannerStatus: p.status, reason: p.reason || null,
+      registeredApp: p.registeredApp ?? true, registeredPreparation: p.registeredPreparation === true,
       payloadVerification: verified ? 'verified' : invalid ? 'invalid' : absent ? 'incomplete' : 'present-unverified',
       installedComplete: p.local?.complete === true, verification: p.local?.verification || null,
       missing: p.local?.missing || [], missingManifest: p.local?.missingManifest === true, invalid: p.local?.invalid || [],
@@ -29,6 +30,7 @@ function inspect(appId, inputs, candidateId) {
         ...p.recipe.hashes, localState: 'not-assessed'} : packages.length === 1 ? packages[0] : null),
       recordedPackages: packages,
       historicalAcquisition: p.recovery?.historicalAcquisition || null,
+      acquisition: p.recovery?.acquisition || null,
       records: p.recovery?.records || [], steps: p.recovery?.steps || [],
       planCommand: command(appId),
       fetchCommand: p.status === 'files-not-local-known-recipe' ? command(appId, '') : null,
@@ -88,8 +90,10 @@ function apply(root, snapshot, options = {}) {
     // ready, or local files need recovery. Ordinary five-second polls of games
     // awaiting review must not rehash the entire installed corpus.
     const check = options.inspectAll || entry.status === 'ready' || fixture.localMissing || fixture.recoveryNeeded;
-    const routes = check && inputs ? appIds.map(id => inspect(id, inputs, entry.id)) : [];
-    fixture.recovery = {routes, planCommands: appIds.map(id => command(id)),
+    const preparationIds = Object.entries(PREPARATIONS).filter(([, id]) => id === entry.id).map(([id]) => id);
+    const routeIds = [...new Set([...appIds, ...preparationIds])];
+    const routes = check && inputs ? routeIds.map(id => inspect(id, inputs, entry.id)) : [];
+    fixture.recovery = {routes, planCommands: routeIds.map(id => command(id)),
       checkedAt: routes.length ? new Date().toISOString() : null};
     const manual = inputs?.manifest?.candidates?.find(c => c.id === entry.id)?.manual;
     if (!appIds.length && typeof manual === 'string' && manual.trim()) {
@@ -106,7 +110,7 @@ function apply(root, snapshot, options = {}) {
     const historical = routes.find(r => r.historicalAcquisition && r.records?.length);
     if (fixture.acquisition?.status !== 'never-acquired' && fixture.acquisition?.status !== 'previously-acquired' && historical) {
       fixture.acquisition = {status: 'previously-acquired', source: historical.records.join('; '),
-        recordedAt: null, evidence: historical.historicalAcquisition};
+        recordedAt: historical.acquisition?.recordedAt || null, evidence: historical.historicalAcquisition};
     }
     const acquired = fixture.acquisition?.status === 'previously-acquired';
     fixture.localMissing = verified ? false : !!fixture.localMissing || !!missing;

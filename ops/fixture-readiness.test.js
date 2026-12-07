@@ -141,6 +141,32 @@ test('unregistered candidate exposes maintained manual instructions without acqu
   assert.match(row(s).next, /Recover retained original/);
   assert.deepEqual(row(s).fixture.recovery.planCommands, []);
 });
+test('Civ3 preparation is visible without an APPS registration and never promotes installed readiness', t => {
+  const {loadInputs} = require('../tools/fetch-fixture');
+  const original = loadInputs().manifest.candidates.find(c => c.id === 'civilization-3-demo');
+  for (const state of ['missing', 'corrupt', 'matching']) {
+    const f = tree(t), candidate = structuredClone(original), bytes = Buffer.from('generated original package fixture');
+    Object.assign(candidate.preparation.package, {size: bytes.length,
+      sha256: hash(bytes), sha1: crypto.createHash('sha1').update(bytes).digest('hex')});
+    f.inputs.manifest.candidates.push(candidate);
+    if (state !== 'missing') f.write(candidate.preparation.package.destination,
+      state === 'matching' ? bytes : Buffer.alloc(bytes.length));
+    const s = snapshot('ready'); row(s).id = candidate.id; row(s).appIds = [];
+    s.candidates[0].id = candidate.id; s.candidates[0].fixtureStatus = state === 'missing' ? 'missing' : 'present';
+    apply(f.root, s, {inputs: f.inputs, inspectAll: true, corpusReview: {...history, entries: []}});
+    const entry = row(s), route = entry.fixture.recovery.routes[0];
+    assert.deepEqual(entry.appIds, []); assert.equal(f.inputs.apps.civilization_3_demo_preparation, undefined);
+    assert.equal(route.registeredPreparation, true); assert.equal(route.registeredApp, false);
+    assert.equal(route.installedComplete, false); assert.equal(route.fetchCommand, null);
+    assert.equal(entry.fixture.acquisition.status, 'previously-acquired');
+    assert.equal(entry.fixture.acquisition.recordedAt, '2026-11-27T07:46:48Z');
+    assert.equal(entry.fixture.availability, state === 'missing' ? 'missing-after-loss' : state === 'corrupt' ? 'invalid' : 'present-unverified');
+    assert.equal(route.package.localState, state === 'matching' ? 'verified' : state === 'missing' ? 'absent' : 'invalid');
+    assert.notEqual(entry.status, 'ready'); assert.notEqual(entry.fixture.payloadVerification, 'verified');
+    assert.match(entry.next, /civilization_3_demo_preparation/);
+    assert.equal(entry.performance.metric, null); assert.equal(entry.performance.physicalFps, null);
+  }
+});
 test('registry refresh observes current metadata and restores the foreign module cache entry', t => {
   const f = tree(t), filename = require.resolve('./fixture-readiness.cjs'), original = Module.createRequire(filename);
   f.write('lib/apps.js', "module.exports = {marker:'before'};\n");

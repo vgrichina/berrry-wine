@@ -13,6 +13,9 @@ const https = require('node:https');
 const { validateLocalManifestSync } = require('../lib/app-files');
 const ROOT = path.resolve(__dirname, '..');
 const LIMIT = 256 * 1024 * 1024;
+// Preparation IDs are deliberately separate from APPS: they cannot launch a
+// guest or certify an installed payload. No original media is fetched here.
+const PREPARATIONS = Object.freeze({ civilization_3_demo_preparation: 'civilization-3-demo' });
 const ARCANUM = {
   base: 'test/binaries/candidates/arcanum-demo',
   candidateSHA256: '600c1bfca487e50bbfbb3b752471533e0170fac61e3d2d2ef76b5ef9ce8844c7',
@@ -956,8 +959,57 @@ function returnFirePlan(inputs) {
   return result;
 }
 
+function preparationPlan(appId, inputs) {
+  const candidate = inputs.manifest.candidates?.find(c => c.id === PREPARATIONS[appId]);
+  const preparation = candidate?.preparation;
+  const result = { appId, registeredApp: false, registeredPreparation: true,
+    status: 'missing-provenance', recipe: null, reason: null,
+    local: { complete: false, verification: 'original-installer-only-not-installed-payload',
+      missingManifest: false, missing: [], invalid: [] },
+    provenance: { record: 'test/candidate-corpus/manifest.json', sourcePage: candidate?.sourcePage || null } };
+  const pkg = preparation?.package;
+  if (preparation?.id !== appId || preparation.kind !== 'manual-original-installer' ||
+      inputs.manifest.assetRoot !== 'test/binaries/candidates' || candidate.packages?.length !== 0 ||
+      !inputs.sources.includes('test/candidate-corpus/manifest.json') ||
+      !/^https:\/\//.test(candidate.sourcePage || '') || pkg?.url !== null ||
+      pkg?.destination !== 'test/binaries/candidates/civilization-3-demo/Civ3-GameoftheYear.exe' ||
+      !Number.isSafeInteger(pkg?.size) || pkg.size <= 0 ||
+      !/^[a-f0-9]{40}$/.test(pkg?.sha1 || '') || !/^[a-f0-9]{64}$/.test(pkg?.sha256 || '') ||
+      preparation.acquisition?.status !== 'previously-acquired' ||
+      !Number.isFinite(Date.parse(preparation.acquisition?.recordedAt)) ||
+      preparation.acquisition?.record !== 'docs/re-notes/civilization-3-demo.md') {
+    result.reason = 'Missing or invalid recorded original-installer preparation metadata; no acquisition or installed route inferred.';
+    return result;
+  }
+  const states = Object.fromEntries(['sha1', 'sha256'].map(a => [a, pinnedLocal(inputs.root, pkg.destination, pkg, a)]));
+  const state = Object.values(states).every(s => s === 'verified') ? 'verified' :
+    Object.values(states).every(s => s === 'absent') ? 'absent' : 'invalid';
+  result.status = state === 'verified' ? 'preparation-package-verified' :
+    state === 'absent' ? 'preparation-media-missing' : 'preparation-media-invalid';
+  if (state === 'absent') result.local.missing.push(pkg.destination);
+  if (state === 'invalid') result.local.invalid.push(pkg.destination);
+  result.recovery = { kind: 'manual-original-installer', automaticExtraction: false,
+    historicalAcquisition: 'complete-original-installer-recorded-in-volatile-storage; installed state unverified',
+    acquisition: preparation.acquisition,
+    availability: state === 'absent' ? 'missing-after-loss' : state === 'invalid' ? 'invalid-local-original' : 'verified-local-original-package',
+    records: ['test/candidate-corpus/manifest.json#' + candidate.id, preparation.acquisition.record],
+    package: { ...pkg, localState: state, verifiedAlgorithms: state === 'verified' ? ['sha1', 'sha256'] : [],
+      pinProvenance: 'coordinator-measured original installer, 2026-11-27; not publisher signatures or installed payload pins' },
+    installed: { completePayloadPins: false, gameplayReady: false, mapping: 'unverified',
+      dependencyClosure: 'unknown', trialActivation: 'unknown', originalDecoderEquivalence: 'unknown' },
+    steps: [
+      'Preserve every partial concurrent sync. Recover the unchanged original Civ3-GameoftheYear.exe from a retained copy to package.destination; verify the recorded size, SHA-1 and SHA-256. No supported stable direct URL or automatic download/extraction recipe is registered.',
+      'Recheck node tools/fetch-fixture.js civilization_3_demo_preparation --plan. A verified installer is only preparation media: no installed app, guest acceptance or gameplay is established.',
+      'Only after exact media verification and fresh native input/query/PNG gates, ordinary Wise setup may be investigated in a separately bounded original scope. Observe the actual wizard before using its normal controls; the absolute installed directory and setup controls have not been verified. Preserve trial components and normal trial behavior.',
+      'Retain the installer separately from any resulting guest filesystem/registry and installed file inventory. Verify actual installed destinations, dependency closure and original decoder output before adding an installed APPS route. Host-reconstructed WAVs and raw archive CRC checks do not prove installer output. See docs/re-notes/civilization-3-demo.md.'
+    ] };
+  result.reason = 'Registered preparation only; original installer identity is separate from unverified installed mapping, dependencies and trial startup. No runnable app or gameplay promotion.';
+  return result;
+}
+
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
+  if (Object.hasOwn(PREPARATIONS, appId)) return preparationPlan(appId, inputs);
   const app = apps[appId];
   if (!app) fail(`unknown registered appId: ${appId}`);
   if (appId === 'return_fire_demo') return returnFirePlan(inputs);
@@ -1221,6 +1273,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
+    console.log('civilization_3_demo_preparation: read-only registered preparation, NOT a registered app. Check recorded original installer size/SHA-1/SHA-256; missing-after-loss, corrupt and matching media remain separate from unverified installed payload. No downloads, extraction or guest execution.');
     console.log('arcanum_demo: read-only original RAR/MSI recovery; original size/SHA-1, unpinned setup media and historical installed EXE identity are separate. Complete installed pins and preparation-asset provenance remain UNKNOWN. No downloads or extraction.');
     console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo, return_fire_demo (original ZIP plus every recorded payload SHA-256 and exact browser inventory). captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. mdk2_demo: read-only manual IS6 recovery; original size/SHA-1 and historical executable/inventory/config anchors remain separate; no complete installed payload pinset, download, extraction or config writes. disciples2_demo: read-only manual Wise recovery; recorded collection and original installer size/SHA-256 are separate from installed EXE/SHW32 anchors; outer archive size/SHA-1/MD5 are separate; direct installer URL, outer SHA-256 and complete installed payload pins remain unknown. baldurs_gate2_demo: read-only manual seven-part Wise/InstallShield recovery; collection, installer parts and 645 historical installed identities are separate; browser metadata and concatenated SHA-256 remain UNKNOWN; no downloads or extraction. Other recorded packages report precise unsupported/missing provenance.');
     return;
@@ -1230,5 +1283,5 @@ async function main(argv) {
   console.log(JSON.stringify(result, null, 2));
   if (!['local-complete', 'fetched', 'files-not-local-known-recipe'].includes(result.status)) process.exitCode = 2;
 }
-module.exports = { plan, loadInputs, fetchFixture, unzip, crc32, digest, download, RECIPES };
+module.exports = { plan, loadInputs, fetchFixture, unzip, crc32, digest, download, RECIPES, PREPARATIONS };
 if (require.main === module) main(process.argv.slice(2)).catch(error => { console.error(JSON.stringify({ status: 'error', reason: error.message })); process.exitCode = 1; });
