@@ -758,10 +758,8 @@
       (then (store.field.memarg GdiFont pitch_and_family (local.get $p)
         (i32.and (local.get $value) (i32.const 0xFF))))))
 
-  ;; Keep the LOGFONT request intact for GetObject, but report the charset of
-  ;; the realized selected font to GetTextCharset/GetTextMetrics. A bound FNT
-  ;; strike is authoritative; DEFAULT_CHARSET maps to the Win98 Western system
-  ;; default when the scalable fallback supplies the glyphs.
+  ;; Preserve the LOGFONT request for GetObject; report the realized charset.
+  ;; DEFAULT_CHARSET follows the system ANSI locale, including Japanese.
   (func $gdi_font_requested_charset (param $handle i32) (result i32)
     (local $record i32) (local $object ptr<GdiObject>) (local $font ptr<GdiFont>)
     (local.set $record (call $gdi_object_record (local.get $handle)))
@@ -794,6 +792,8 @@
   (func $gdi_font_charset (param $handle i32) (result i32)
     (local $record i32) (local $object ptr<GdiObject>) (local $font ptr<GdiFont>)
     (local $strike i32) (local $charset i32)
+    (if (call $gdi_font_wants_japanese (local.get $handle))
+      (then (return (i32.const 128))))
     (local.set $record (call $gdi_object_record (local.get $handle)))
     (if (local.get $record)
       (then
@@ -1820,6 +1820,8 @@
         (if (local.get $font)
           (then
             (local.set $charset (call $gdi_font_charset (local.get $font)))
+            (if (i32.eq (local.get $charset) (i32.const 128))
+              (then (return (i32.const 932))))
             (if (i32.eq (local.get $charset) (i32.const 136))
               (then (return (i32.const 950))))
             (if (i32.ne (local.get $charset) (i32.const 0))

@@ -1,0 +1,23 @@
+{
+  "family": "Droid Sans Fallback",
+  "copyright": "Copyright 2006-2010 Google Corp.; Droid is a trademark of Google Corp.",
+  "license": "Apache-2.0",
+  "licenseFile": "Droid-Apache-2.0.txt",
+  "source": {
+    "retainedPath": "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    "package": "fonts-droid-fallback",
+    "version": "1:6.0.1r16-1.1build1",
+    "upstream": "https://android.googlesource.com/platform/frameworks/base/",
+    "sha256": "acb6440a713d880a13a21b468ba7cd43f5a2b2934972e51be791c880730777b8"
+  },
+  "subset": {
+    "file": "subset/DroidSansFallback-CP932.ttf",
+    "sha256": "5bad96b73084d373e12f19ba23321749d5c5c5dce2b5507acec0085122dca172",
+    "bytes": 1482780,
+    "unicodeMappings": 7115,
+    "retainedGlyphsIncludingComponents": 13052,
+    "recipe": "node tools/gen-cp932-tables.cjs && node tools/subset-cp932-font.cjs /usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+    "changes": "CP932 repertoire cmap and composite outline closure only; original glyph IDs, metrics, hints retained. Unused outlines and shaping tables removed. Not Windows font or exact Windows pixel equivalence.",
+    "coverageLimitations": "Font contains no EUDC private-use characters; unavailable characters remain missing, never counted as title correctness success."
+  }
+}

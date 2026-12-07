@@ -4600,10 +4600,9 @@ class WineAssembly {
     try {
       const response = await fetch(
         WineAssembly.versionedUrl('fonts/' + subs.FETCHED_MANIFEST));
-      if (!response.ok) return;
-      listing = await response.json();
+      listing = response.ok ? await response.json() : {};
     } catch (_) {
-      return;
+      listing = {};
     }
     const mounts = subs.optionalFontMounts(manifest, {
       codePage, isAvailable: subs.fetchedAvailability(listing) });

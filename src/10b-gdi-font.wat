@@ -178,6 +178,8 @@
   ;; GetObject's LOGFONT, but use and report the realized face after selection.
   (func $gdi_font_mapper_face (param $handle i32) (result i32)
     (local $face i32)
+    (if (call $gdi_font_wants_japanese (local.get $handle))
+      (then (return (call $gdi_japanese_mapper_face (local.get $handle)))))
     (local.set $face (call $gdi_font_face (local.get $handle)))
     (if (call $gdi_font_is_script_placeholder (local.get $handle))
       (then (return (global.get $GDI_FONT_MAPPER_COMIC_SANS))))
@@ -1337,6 +1339,13 @@
     (local.set $dc (call $gdi_dc_state_entry (local.get $hdc) (i32.const 0)))
     (if (i32.eqz (local.get $dc)) (then (return (i32.const 0))))
     (local.set $handle (load.field.memarg GdiDcState font (local.get $dc)))
+    (if (call $gdi_font_wants_japanese (local.get $handle))
+      (then
+        (local.set $substitute (call $gdi_japanese_mapper_face (local.get $handle)))
+        (if (i32.eqz (local.get $substitute)) (then (return (i32.const 0))))
+        (return (call $tt_strike_ensure (local.get $substitute)
+          (call $gdi_font_strike_height_for_dc (local.get $hdc) (local.get $handle))
+          (call $gdi_font_weight (local.get $handle)) (call $gdi_font_italic (local.get $handle))))))
     (local.set $object (call $gdi_object_record (local.get $handle)))
     (if (i32.and (i32.ne (local.get $object) (i32.const 0))
           (i32.eq (load.field.memarg GdiObject type (local.get $object)) (i32.const 4)))

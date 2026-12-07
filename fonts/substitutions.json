@@ -304,6 +304,14 @@
   ],
   "optional": [
     {
+      "win98": ["Droid Sans Fallback"],
+      "ansiCodePage": 932,
+      "charset": "SHIFTJIS",
+      "win98File": "droid-cp932.ttf",
+      "bundled": true,
+      "candidates": ["subset/DroidSansFallback-CP932.ttf"]
+    },
+    {
       "comment": [
         "Faces built at build/deploy time by tools/fetch-fonts.js into the",
         "gitignored fonts/fetched/ and never committed. Absence is normal: a",

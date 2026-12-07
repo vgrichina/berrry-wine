@@ -431,6 +431,13 @@
   ;; $GUEST_FIXED_POOL_B that $PE_STAGING is too big for.
   (region.declare $UOP_ARENA_BIG (size 0x00300000) (align 0x00001000)
     (owner "07d-uop-engine.wat:$UOP_ARENA_BIG"))
+  ;; Small immutable locale data fits before PE staging skips the next hole.
+  (region.declare $CP932_DECODE_TABLE (size 0x00006000) (align 0x00001000)
+    (owner "10i-japanese-locale.wat:$cp932_char_decode"))
+  (region.declare $CP932_ENCODE_TABLE (size 0x0000A000) (align 0x00001000)
+    (owner "10i-japanese-locale.wat:$cp932_char_encode"))
+  (region.declare $CP932_FONT_NAMES (size 0x00000100) (align 0x00000010)
+    (owner "10i-japanese-locale.wat:$gdi_japanese_mapper_face"))
   (region.declare-derived $GUEST_STACK (base (g2w 0x07400000)) (size 0x00100000) (align 0x00001000)
     (owner "01-header.wat:$GUEST_STACK"))
   (region.declare-derived $THUNK_BASE (base (g2w 0x07500000)) (size 0x00040000) (align 0x00001000)

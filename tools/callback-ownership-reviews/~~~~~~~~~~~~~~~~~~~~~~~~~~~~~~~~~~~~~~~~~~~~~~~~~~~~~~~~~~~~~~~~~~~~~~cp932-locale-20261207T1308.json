@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "8defca8da686b10b93f813b323e385452a134828c04730ea542dd281d1afc186",
+      "sha256": "4f0e6e1f281876bc78cb2c87ce66cff97c2825c69374856dada6ae5dfd97530f",
+      "reason": "Cave1308 adds only cave_story ansiCodePage:932 to existing locale launch plumbing. No callbacks, promises, timers, transports or lifetimes change; ownership remains pending."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "70db346abf85994e5026e20d48f9c0549f3638746d56eb3d079260f3ecc82888",
+      "sha256": "05e6998bcd8f8c82a09955f2d8df168e6857e1d019829f9d083b4923e88f3a45",
+      "reason": "Cave1308 optional locale-font loading continues with an empty availability listing on HTTP/error absence so a bundled locale face can mount. Existing awaited fetch/loadFiles receivers and boundaries remain unchanged; no new callbacks, timers, guest entry, retained owner or lifetime. Listing failures still leave fetched-only fonts absent. Authored browser 404/network/empty-listing/Western controls exercise this method. Ownership remains pending."
+    }
+  ]
+}

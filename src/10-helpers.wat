@@ -5455,7 +5455,8 @@
   ;; also what keeps the CP1252 path byte-for-byte unchanged, including the
   ;; 0x80..0x9F identity convention the font layer uses.
   (func $cp_has_conversion_tables (param $cp i32) (result i32)
-    (i32.eq (local.get $cp) (i32.const 950)))
+    (i32.or (i32.eq (local.get $cp) (i32.const 950))
+      (i32.eq (local.get $cp) (i32.const 932))))
 
   ;; Big5 trail index: 0..62 for trails 0x40..0x7E, 63..156 for 0xA1..0xFE,
   ;; -1 outside both ranges.
@@ -5491,6 +5492,8 @@
   ;; their own callers already resolved.
   (func $cp_char_decode (param $cp i32) (param $b0 i32) (param $b1 i32) (param $avail i32) (result i32)
     (local $tidx i32) (local $w i32)
+    (if (i32.eq (local.get $cp) (i32.const 932))
+      (then (return (call $cp932_char_decode (local.get $b0) (local.get $b1) (local.get $avail)))))
     (if (i32.eqz (call $cp_has_conversion_tables (local.get $cp)))
       (then (return (i32.or (local.get $b0) (i32.const 0x10000)))))
     ;; CP950 single byte: the generator guarantees every non-lead byte has
@@ -5558,6 +5561,8 @@
   ;; not list (HKSCS-only ones among them) take the default char.
   (func $ansi_char_encode (param $cp i32) (param $wc i32) (param $def i32) (param $def_len i32) (result i32)
     (local $lo i32) (local $hi i32) (local $mid i32) (local $entry i32)
+    (if (i32.eq (local.get $cp) (i32.const 932))
+      (then (return (call $cp932_char_encode (local.get $wc) (local.get $def) (local.get $def_len)))))
     (if (i32.eqz (call $cp_has_conversion_tables (local.get $cp)))
       (then (return (i32.or (i32.and (local.get $wc) (i32.const 0xFF)) (i32.const 0x10000)))))
     ;; CP950: ASCII encodes as itself.
@@ -5774,8 +5779,9 @@
   ;; an explicit 1252, an unknown page — keeps the legacy path above in a
   ;; CP950 launch exactly as it does in a Western one, never error 87.
   (func $cp_converts_in_launch (param $cp i32) (result i32)
-    (i32.and (call $cp_has_conversion_tables (global.get $ansi_code_page))
-      (call $cp_has_conversion_tables (local.get $cp))))
+    (i32.or (i32.eq (local.get $cp) (i32.const 932))
+      (i32.and (call $cp_has_conversion_tables (global.get $ansi_code_page))
+        (call $cp_has_conversion_tables (local.get $cp)))))
 
   ;; One WCHAR for WideCharToMultiByte: $ansi_char_encode (best fit on, the
   ;; Windows default), plus WC_NO_BEST_FIT_CHARS (0x400). Win98 does not
