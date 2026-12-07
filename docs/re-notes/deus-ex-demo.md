@@ -1934,3 +1934,10 @@ Subsequent coordinator board entry00:41:33Z records the verified named snapshot
 `2026-11-04T00:41:10.755Z`,forcedfalse/errornull. This was coordinator action
 after the worker's RUNNING/idle handback; the worker performed no box lifecycle
 mutation. The original expiry is now inactive.
+
+## 2026-12-07: current-main original 1.002f Training verdict
+
+[Fresh boot, movement, first-door opening and traversal](deus-ex-tier-a-current-main-verdict-20261207T1248.md)
+passed on pinned main with personally reviewed pixels. Replay, browser/audio,
+performance and distribution gates remain open; historical capsules are not
+current-module proof. No emulator source change or media download was needed.
