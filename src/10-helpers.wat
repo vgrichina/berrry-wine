@@ -3862,9 +3862,112 @@
   ;; address-space search ($virtual_range_edge_locked) plus a full release
   ;; scan on every registration (docs/re-notes/black-white-2.md). The tail
   ;; is no loss: only this instance's small allocations could have used it.
+  ;; Resident shrink/realloc owns one writer depth for the COMPLETE operation.
+  ;; The existing pure validation planner proves all authoritative arena extents,
+  ;; charges, bins and ordinary lists, including late malformed nodes and aliases.
+  ;; Its aggregate262144 budget is unchanged. Allocation then uses the existing
+  ;; independently bounded resident planner; refusal there still precedes every
+  ;; mutation. No allocation/free sequence with a fallible post-allocation free.
+  ;; The sum of both bounded proofs is at most524288 visits, plus at most1024
+  ;; already-validated registry rows to locate the old charge. No partial proof
+  ;; is restarted. Apply only uses proved direct spans and private list roots.
+  ;; Callers MUST own the allocation being resized and execute this instance
+  ;; serially. The writer count excludes readers, not peer writers; neither a
+  ;; header nor arena charge establishes live allocation ownership. A complete
+  ;; locally accounted view deliberately refuses unobservable peer-private frees.
+  ;; Global tags, large targets, sparse/refill/control lifecycles are unsupported.
+  (func $hsr_transition (param $ptr i32) (param $size i32) (param $flags i32)
+      (param $shrink i32) (result i32)
+    (local $token i32) (local $answer i32)
+    (local.set $token (call $hx_publication_enter))
+    (if (i32.eqz (local.get $token)) (then (return (i32.const 0))))
+    (local.set $answer (call $hsr_apply (local.get $ptr) (local.get $size)
+      (local.get $flags) (local.get $shrink)))
+    (call $hx_publication_leave (local.get $token))
+    (local.get $answer))
+
+  (func $hsr_apply (param $ptr i32) (param $size i32) (param $flags i32)
+      (param $shrink i32) (result i32)
+    (local $block i32) (local $wa i32) (local $raw i32) (local $need i32)
+    (local $remaining i32) (local $tail i32) (local $rec i32) (local $i i32)
+    (local $new i32) (local $nw i32)
+    (if (i32.or (i32.gt_u (local.get $size) (i32.const 0x7FFFFFF0))
+          (i32.ne (i32.and (local.get $flags) (i32.const -65)) (i32.const 0)))
+      (then (return (i32.const 0))))
+    (if (i32.and (i32.ne (local.get $shrink) (i32.const 0)) (i32.eqz (local.get $ptr)))
+      (then (return (i32.const 0))))
+    ;; Pure plan, NOT reader admission or a reader-to-writer upgrade. Writer
+    ;; ownership remains held across proof, allocation, copy and old-tail/free.
+    (if (i32.eqz (call $heap_validation_plan (i32.const 0) (local.get $ptr)
+          (i32.const 0) (global.get $PROCESS_HEAP_HANDLE)))
+      (then (return (i32.const 0))))
+    (if (local.get $ptr) (then
+      (local.set $block (i32.sub (local.get $ptr) (i32.const 4)))
+      (local.set $wa (call $hp_direct_span (local.get $block) (i32.const 8)))
+      (local.set $raw (i32.atomic.load (local.get $wa)))
+      (if (i32.or (i32.ne (i32.and (local.get $raw) (i32.const 7)) (i32.const 0))
+            (i32.ge_u (local.get $raw) (global.get $HEAP_LARGE)))
+        (then (return (i32.const 0))))
+      (local.set $wa (call $hp_direct_span (local.get $block) (local.get $raw)))
+      (if (i32.eqz (local.get $wa)) (then (return (i32.const 0))))
+      ;; All rows and unique membership were proved above. Locate that exact
+      ;; charge without rerunning membership or guessing the current bump arena.
+      (block $located (loop $rows
+        (local.set $rec (i32.add (global.get $HEAP_ARENAS)
+          (i32.add (i32.const 16) (i32.shl (local.get $i) (i32.const 4)))))
+        (br_if $located (i32.and (i32.ne (i32.atomic.load (local.get $rec)) (i32.const 0))
+          (i32.and (i32.ge_u (local.get $block) (i32.atomic.load (local.get $rec)))
+            (i32.lt_u (local.get $block) (i32.atomic.load offset=8 (local.get $rec))))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $rows (i32.lt_u (local.get $i) (i32.atomic.load (global.get $HEAP_ARENAS))))))))
+    (if (local.get $shrink) (then
+      (local.set $need (i32.and (i32.add (local.get $size) (i32.const 11)) (i32.const -8)))
+      (if (i32.lt_u (local.get $need) (i32.const 16)) (then (local.set $need (i32.const 16))))
+      (if (i32.gt_u (local.get $need) (local.get $raw)) (then (return (i32.const 0))))
+      (local.set $remaining (i32.sub (local.get $raw) (local.get $need)))
+      (if (i32.ge_u (local.get $remaining) (i32.const 16)) (then
+        ;; No more refusals, imports, paging, callbacks or admission in apply.
+        (local.set $tail (i32.add (local.get $block) (local.get $need)))
+        (i32.store (local.get $wa) (local.get $need))
+        (i32.store (i32.add (local.get $wa) (local.get $need)) (local.get $remaining))
+        (if (i32.le_u (local.get $remaining) (global.get $HEAP_BIN_MAX))
+          (then (call $hp_bin_push (local.get $tail)
+            (i32.add (local.get $wa) (local.get $need)) (local.get $remaining)))
+          (else
+            (i32.store offset=4 (i32.add (local.get $wa) (local.get $need)) (global.get $free_list))
+            (global.set $free_list (local.get $tail))))
+        (drop (i32.atomic.rmw.sub offset=12 (local.get $rec) (local.get $remaining)))
+        (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))))
+      (return (local.get $ptr))))
+    ;; Legacy realloc keeps the entire existing block on equal/smaller size.
+    (if (i32.and (i32.ne (local.get $ptr) (i32.const 0))
+          (i32.le_u (local.get $size) (i32.sub (local.get $raw) (i32.const 4))))
+      (then (return (local.get $ptr))))
+    (local.set $new (call $hp_direct_apply (i32.const 0) (local.get $size)))
+    (if (i32.eqz (local.get $new)) (then (return (i32.const 0))))
+    ;; Resident allocation succeeded. The complete proof established old live
+    ;; exclusion, disjoint destination, every root/tail and both full spans.
+    ;; Translate affinely, with no fallible operation after allocation commits.
+    (local.set $nw (i32.add (i32.sub (local.get $new) (global.get $image_base)) (global.get $GUEST_BASE)))
+    (if (i32.and (local.get $flags) (i32.const 64)) (then
+      (memory.fill (local.get $nw) (i32.const 0) (local.get $size))))
+    (if (local.get $ptr) (then
+      (memory.copy (local.get $nw) (i32.add (local.get $wa) (i32.const 4))
+        (i32.sub (local.get $raw) (i32.const 4)))
+      (if (i32.le_u (local.get $raw) (global.get $HEAP_BIN_MAX))
+        (then (call $hp_bin_push (local.get $block) (local.get $wa) (local.get $raw)))
+        (else
+          (i32.store offset=4 (local.get $wa) (global.get $free_list))
+          (global.set $free_list (local.get $block))))
+      (drop (i32.atomic.rmw.sub offset=12 (local.get $rec) (local.get $raw)))
+      (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))))
+    (local.get $new))
+
   (func $heap_shrink (param $guest_ptr i32) (param $size i32) (result i32)
     (local $block i32) (local $wa i32) (local $old i32) (local $need i32)
     (local $tail i32) (local $remaining i32) (local $rec i32)
+    (if (call $hp_was_bound) (then
+      (return (call $hsr_transition (local.get $guest_ptr) (local.get $size) (i32.const 0) (i32.const 1)))))
     (if (i32.or (i32.eqz (local.get $guest_ptr))
       (i32.gt_u (local.get $size) (i32.const 0x7FFFFFF0))) (then (return (i32.const 0))))
     (local.set $block (i32.sub (local.get $guest_ptr) (i32.const 4)))
@@ -4042,6 +4145,8 @@
   (func $heap_realloc (param $old_ptr i32) (param $new_size i32) (param $flags i32) (result i32)
     (local $new_ptr i32) (local $old_header i32)
     (local $old_block_size i32) (local $old_data_size i32) (local $copy_size i32)
+    (if (call $hp_was_bound) (then
+      (return (call $hsr_transition (local.get $old_ptr) (local.get $new_size) (local.get $flags) (i32.const 0)))))
     ;; If old_ptr is NULL, just allocate
     (if (i32.eqz (local.get $old_ptr))
       (then
