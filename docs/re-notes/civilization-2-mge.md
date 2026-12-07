@@ -368,3 +368,16 @@ can launch. This supersedes historical local-media availability, not historical
 game observations; neither original Win16 nor MGE receives a current gameplay
 or release promotion. Exact missing paths, sizes, archive recovery hashes and
 distinct executable identities are recorded there.
+
+## Exact MGE recovery and current-main gameplay, 2026-12-07
+
+[Run 1388](civilization2-mge-exact-media-and-current-main-gameplay-20261207T1388.md)
+removes MGE's missing-track blocker using the hash-verified registered original
+ZIP, recovering only Tracks 01 and 04–12 while preserving all 150 present
+hashes. The production mixed-mode adapter passes before and after one current
+committed-main original. The Roman map and Rome founding are visible; FIRST
+1 and founded-city BEST 3351 both pass full 512 MB, all-instance globals and
+all 19 complete host-part restore comparisons before STEP, then exact +40 and
+normal QUIT. City detail, distinct displacement, later-year, browser and audio
+gates remain open. This does not change the Win16 fixture verdict or promote
+MGE to release readiness.
