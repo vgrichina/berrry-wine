@@ -88,6 +88,13 @@ No maintained code changes or new locked-build claim occur; publication is
 this unique note only. Exact Git/diffs, source/module/media pins, owned-input
 recovery patches and custody receipts are retained; result.json is last.
 
+Final custody exception: the separate board-watcher tool session reported143.
+Its watcher3667508 and tail3667532 are absent, but no close receipt exists and
+both retained gzip outputs are zero bytes. Those failed outputs are preserved;
+no joined EOF/CRC claim is made for that watcher. The pre-publication board
+snapshot and append-only board remain available. This exception does not change
+the independently successful game, root, watchdog or native game-log receipts.
+
 **CPU/FPS are null.** No heavy capture, WARP, timed benchmark, public deployment
 or temporary box occurs. Box ID/state/expiry/create/delete/stop receipt are all
 null. Browser/default-Worker input/audio, broad compatibility, performance and
