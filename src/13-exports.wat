@@ -1335,8 +1335,14 @@
   ;; no setters — JS used to marshal them between instances around every slice to
   ;; fake shared state, and that is exactly what $heap_low_reserve replaces.
   (func (export "get_heap_ptr") (result i32) (global.get $heap_ptr))
-  ;; Callers take the whole list (the worker publish), so the bins join it.
-  (func (export "get_free_list") (result i32) (call $heap_bins_flush) (global.get $free_list))
+  ;; Never-bound worker publication retains its legacy flush. Bound inspection
+  ;; returns a validated ordinary root only when bins are empty; zero is also
+  ;; refusal. It acquires/balances its own reader depth and returns NO durable
+  ;; lease. Thread/render/host ownership transfer callers remain unintegrated.
+  (func (export "get_free_list") (result i32)
+    (if (call $hp_was_bound) (then
+      (return (call $hp_inspect (i32.const 4) (i32.const 0)))))
+    (call $heap_bins_flush) (global.get $free_list))
   (func (export "get_heap_end") (result i32) (global.get $heap_end))
   (func (export "get_heap_sparse_ptr") (result i32) (global.get $heap_sparse_ptr))
   (func (export "get_heap_sparse_end") (result i32) (global.get $heap_sparse_end))

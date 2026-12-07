@@ -76,10 +76,20 @@ async function main() {
   const slice = source.split('  (func $hp_direct_span ')[1].split('  ;; Free-list allocator.')[0];
   assert(slice);
   const called = new Set([...slice.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m => m[1]));
-  assert.deepEqual([...called].sort(), ['$hp_direct_apply', '$hp_direct_span', '$hp_member', '$heap_bin_get', '$heap_bin_set', '$heap_bin_index', '$hp_bin_push', '$hx_publication_enter', '$hx_publication_leave'].sort());
+  assert.deepEqual([...called].sort(), ['$hp_direct_apply', '$hp_direct_span', '$hp_member', '$heap_bin_get', '$heap_bin_set', '$heap_bin_index', '$hp_bin_push', '$hp_bins_flush_apply', '$hx_publication_enter', '$hx_publication_leave'].sort());
   assert.doesNotMatch(slice, /\((?:call_indirect|return_call|[if]\d+\.atomic\.wait|memory\.grow)\b/);
   assert.doesNotMatch(slice, /\$heap_header_(?:read|span)_quiescent|\$g2w|\$host_|\$lock_acquire/);
   assert.match(slice, /i32\.const 262144/);
+  const readerBoundary = source.split('  (func $hp_inspect ')[1].split('  ;; Participating direct-arena allocator slice.')[0];
+  assert(readerBoundary);
+  assert.deepEqual([...new Set([...readerBoundary.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m => m[1]))].sort(),
+    ['$hp_direct_apply', '$hx_reader_enter', '$hx_reader_leave'].sort());
+  assert.doesNotMatch(readerBoundary, /\((?:call_indirect|return_call|[if]\d+\.atomic\.wait|memory\.grow)\b/);
+  assert.doesNotMatch(readerBoundary, /\$g2w|\$host_|\$lock_acquire|global\.set|i32\.store/);
+  const productionExports = fs.readFileSync(root + '/src/13-exports.wat', 'utf8');
+  assert.match(productionExports, /\(func \(export "get_free_list"\)[\s\S]*?\(call \$hp_inspect/);
+  assert.match(source, /\(func \(export "heap_bins_flush"\) \(result i32\)/);
+
   const emit = process.argv.find(a => a.startsWith('--emit='))?.slice(7);
   const inputs = watxSourceClosure().inputs;
   const exported = gexport(compileSrcWasm(transform)), bytes = exported.bytes;
@@ -183,6 +193,11 @@ async function main() {
       assert.equal(await peer('guest_free', p), 1);
       assert.notEqual(await peer('dw_bin_get', 1), 0n);
       assert.equal(await peer('guest_alloc', 20), p);
+      assert.equal(await peer('guest_free', p), 1);
+      assert.equal(await peer('heap_free_census', 32), 1, 'never-bound census still flushes');
+      assert.equal(await peer('dw_bin_get', 1), 0n);
+      assert.equal(await peer('get_free_list'), p - 4);
+      assert.equal(await peer('heap_bins_flush'), 1);
     });
     await setup([], 0);
     assert.equal(e.dw_bind(control), 1); assert.equal(await peer('dw_bind', control), 1);
@@ -302,6 +317,130 @@ async function main() {
       await unchanged('large-list adoption refused', 'guest_alloc', [20]);
     });
     const bin = (head, tail = head) => (BigInt(tail) << 32n) | BigInt(head);
+    // Production flush/inspection use the SAME complete plan as allocation.
+    // These are actual shipping exports, not fixture-supplied admission.
+    const inspectOps = [ ['heap_bins_flush', [], 0], ['heap_free_census', [32], -1], ['get_free_list', [], 0] ];
+    const refusedInspections = async label => {
+      for (const [op, args, expected] of inspectOps) await unchanged(label + ' ' + op, op, args, expected);
+    };
+    await check('production inspection empty census and empty ordinary root are pure', async () => {
+      await setup([], 0);
+      await unchanged('empty total census', 'heap_free_census', [32], 0);
+      await unchanged('empty bucket census', 'heap_free_census', [4], 0);
+      await unchanged('empty ordinary root', 'get_free_list', [], 0);
+      await unchanged('empty writer flush', 'heap_bins_flush', [], 1);
+    });
+    await check('production census includes every bin and ordinary node without flushing', async () => {
+      await setup([16, 16, 24, 320, 32], 32, base + 56);
+      u32(wa(base) + 4, base + 16);
+      await peer('dw_bin_set', 0, bin(base, base + 16));
+      await peer('dw_bin_set', 1, bin(base + 32));
+      for (const [bucket, count] of [[32, 4], [4, 3], [8, 1], [3, 0], [33, 0], [-1, 0]])
+        await unchanged('complete pure census bucket ' + bucket, 'heap_free_census', [bucket], count);
+      await unchanged('raw root refuses incomplete binned representation', 'get_free_list', [], 0);
+      assert.equal(await peer('dw_reader_enter'), 1);
+      const before = await snapshot();
+      assert.equal(await peer('heap_free_census', 32), 4);
+      assert.deepEqual(await snapshot(), before, 'nested reader balances only own interval');
+      assert.equal(await peer('dw_depth'), 1);
+      await unchanged('no reader to flush upgrade', 'heap_bins_flush');
+      assert.equal(e.dw_writer_enter(), 0);
+      assert.equal(await peer('dw_reader_leave'), 1);
+    });
+    await check('checked public flush validates and splices exact multi-bin order with either ordinary root', async () => {
+      for (const populated of [false, true]) {
+        await setup([16, 16, 24, 320], 0, populated ? base + 56 : 0);
+        u32(wa(base) + 4, base + 16);
+        await peer('dw_bin_set', 0, bin(base, base + 16));
+        await peer('dw_bin_set', 1, bin(base + 32));
+        await mutation('public multi-bin flush root=' + populated, 'heap_bins_flush', [], 1,
+          [word(wa(base + 16) + 4, populated ? base + 56 : 0), word(wa(base + 32) + 4, base)],
+          { free_list: base + 32, heap_bin0: 0n, heap_bin1: 0n });
+        await unchanged('validated postflush root=' + populated, 'get_free_list', [], base + 32);
+        await unchanged('validated postflush census=' + populated, 'heap_free_census', [32], populated ? 4 : 3);
+        await unchanged('idempotent public flush=' + populated, 'heap_bins_flush', [], 1);
+      }
+    });
+    await check('checked flush nests writer depth while all readers refuse writer ownership', async () => {
+      await setup([24, 24], 24); await peer('dw_bin_set', 1, bin(base));
+      assert.equal(await peer('dw_writer_enter'), 1);
+      await unchanged('own writer census refuses', 'heap_free_census', [32], -1);
+      await unchanged('own writer raw root refuses', 'get_free_list');
+      await mutation('nested checked flush', 'heap_bins_flush', [], 1,
+        [word(wa(base) + 4, 0)], { free_list: base, heap_bin1: 0n });
+      assert.equal(await peer('dw_depth'), 1); assert.equal(dv.getBigInt64(control, true), 1n);
+      assert.equal(e.dw_reader_enter(), 0);
+      assert.equal(await peer('dw_writer_leave'), 1);
+      assert.equal(e.dw_writer_enter(), 1);
+      await unchanged('peer writer census refuses', 'heap_free_census', [32], -1);
+      await unchanged('peer writer raw root refuses', 'get_free_list');
+      await unchanged('peer writer checked flush balances its own count', 'heap_bins_flush', [], 1);
+      assert.equal(dv.getBigInt64(control, true), 1n);
+      assert.equal(e.dw_writer_leave(), 1);
+    });
+    await check('raw root has only synchronous or already-held exclusive lifetime', async () => {
+      await setup([320], 0, base);
+      assert.equal(await peer('dw_reader_enter'), 1);
+      await unchanged('root under exclusive lease', 'get_free_list', [], base);
+      assert.equal(await peer('dw_depth'), 1);
+      const before = await snapshot(); assert.equal(e.guest_alloc(300), 0);
+      assert.deepEqual(await snapshot(), before);
+      assert.equal(await peer('dw_reader_leave'), 1);
+      assert.equal(await peer('guest_alloc', 316), base + 4);
+      assert.equal(await peer('get_free_list'), 0, 'old raw root now names a live allocation, not a lease');
+    });
+    await check('competing reader excludes every public operation without partial state', async () => {
+      await setup([24, 320], 0, base + 24); await peer('dw_bin_set', 1, bin(base));
+      assert.equal(e.dw_reader_enter(), 1);
+      await refusedInspections('competing reader');
+      assert.equal(e.dw_reader_leave(), 1);
+      assert.equal(await peer('dw_reader_enter'), 1);
+      await unchanged('same exclusive census', 'heap_free_census', [32], 2);
+      assert.equal(await peer('dw_depth'), 1); assert.equal(await peer('dw_exclusive'), 1);
+      await unchanged('exclusive flush upgrade refused', 'heap_bins_flush');
+      assert.equal(await peer('dw_reader_leave'), 1);
+    });
+    await check('inspection and flush require complete bins/list exact membership and termination', async () => {
+      const cases = [
+        ['unpaired-head', async () => peer('dw_bin_set', 1, BigInt(base))],
+        ['unpaired-tail', async () => peer('dw_bin_set', 1, BigInt(base) << 32n)],
+        ['wrong-tail', async () => peer('dw_bin_set', 1, bin(base, base + 24))],
+        ['wrong-class', async () => peer('dw_bin_set', 2, bin(base))],
+        ['interior', async () => { u32(wa(base + 8), 24); await peer('dw_bin_set', 1, bin(base + 8)); }],
+        ['late-bin-header', async () => { u32(wa(base) + 4, base + 24); u32(wa(base + 24), 6); await peer('dw_bin_set', 1, bin(base, base + 24)); }],
+        ['bin-cycle', async () => { u32(wa(base) + 4, base); await peer('dw_bin_set', 1, bin(base)); }],
+        ['cross-bin-alias', async () => { await peer('dw_bin_set', 1, bin(base)); await peer('dw_bin_set', 2, bin(base)); }],
+        ['cross-chain-alias', async () => { await peer('dw_bin_set', 1, bin(base)); await peer('dw_set_free_list', base); }],
+        ['late-ordinary-alias', async () => { await peer('dw_bin_set', 1, bin(base)); await peer('dw_set_free_list', base + 24); u32(wa(base + 24) + 4, base); }],
+        ['late-ordinary-malformed', async () => { await peer('dw_bin_set', 1, bin(base)); await peer('dw_set_free_list', base + 24); u32(wa(base + 24) + 4, base + 48); u32(wa(base + 48), 6); }],
+        ['ordinary-cycle', async () => { await peer('dw_set_free_list', base + 24); u32(wa(base + 24) + 4, base + 48); u32(wa(base + 48) + 4, base + 24); }],
+        ['late-class30', async () => { await peer('dw_bin_set', 1, bin(base)); await peer('dw_bin_set', 30, bin(base + 24)); }],
+        ['large-list', async () => peer('dw_set_heap_large_free', base)],
+        ['bad-registry', async () => { await peer('dw_bin_set', 1, bin(base)); u32(table, 1025); }],
+      ];
+      for (const [label, modify] of cases) {
+        await setup([24, 24, 24], 0); await modify(); await refusedInspections(label);
+      }
+    });
+    await check('public flush and readers share ONE aggregate262144 budget across bins and ordinary list', async () => {
+      const n = 362;
+      await setup(Array(n * 2).fill(16), 0, base + n * 16);
+      for (let i = 0; i < n * 2; i++) u32(wa(base + i * 16) + 4,
+        i === n - 1 || i === n * 2 - 1 ? 0 : base + (i + 1) * 16);
+      await peer('dw_bin_set', 0, bin(base, base + (n - 1) * 16));
+      await refusedInspections('aggregate budget exhausted');
+      const below = 721;
+      assert.equal(below * (below + 5) / 2, 261723);
+      assert.equal((below + 1) * (below + 6) / 2, 262447);
+      await setup(Array(below).fill(16), 0, base);
+      for (let i = 0; i < below - 1; i++) u32(wa(base + i * 16) + 4, base + (i + 1) * 16);
+      await unchanged('near-budget complete census', 'heap_free_census', [32], below);
+      await unchanged('near-budget complete root', 'get_free_list', [], base);
+      await unchanged('near-budget validated empty-bin flush', 'heap_bins_flush', [], 1);
+      await setup(Array(below + 1).fill(16), 0, base);
+      for (let i = 0; i < below; i++) u32(wa(base + i * 16) + 4, base + (i + 1) * 16);
+      await refusedInspections('ordinary-only budget exhausted');
+    });
     await check('bin exact head pop preserves tail and zeroes complete reused payload', async () => {
       await setup([24, 24], 0); u32(wa(base) + 4, base + 24);
       await peer('dw_bin_set', 1, bin(base, base + 24));
@@ -463,9 +602,11 @@ async function main() {
       const saved = await peer('globals'), issued = dv.getBigInt64(control + 8, true);
       await unchanged('detached production alloc', 'guest_alloc', [20]);
       await unchanged('detached production free', 'guest_free', [base + 4]);
+      await refusedInspections('detached inspections');
       assert.equal(await peer('dw_bind', control), 1); assert.equal(dv.getBigInt64(control + 8, true), issued + 1n);
       assert.equal(await peer('dw_detach'), 1); await peer('restoreGlobals', saved);
       await unchanged('restored detached allocator', 'guest_alloc', [20]);
+      await refusedInspections('restored detached inspections');
       assert.equal(await peer('dw_bind', control), 1); assert.equal(dv.getBigInt64(control + 8, true), issued + 2n);
     });
     await check('dead/trapping writer retains count; poison cannot be recycled', async () => {
@@ -475,12 +616,14 @@ async function main() {
       e.dw_abandon(); assert(dv.getBigInt64(control, true) < 0n);
       await unchanged('poisoned production alloc', 'guest_alloc', [20]);
       await unchanged('poisoned production free', 'guest_free', [base + 4]);
+      await refusedInspections('poisoned inspections');
       const retained = dv.getBigInt64(control, true);
       await peer('dw_abandon'); await peer('freshRetired');
       assert.equal(await peer('dw_bind', control), 0);
       assert.equal(dv.getBigInt64(control, true), retained);
       await unchanged('failed poisoned bind closes legacy', 'guest_alloc', [20]);
       await unchanged('failed poisoned bind free', 'guest_free', [base + 4]);
+      await refusedInspections('retired inspections');
       const terminal = dv.getBigInt64(control, true), issued = dv.getBigInt64(control + 8, true);
       assert.equal(await peer('quit'), 'quit'); await exit;
       assert.equal(e.guest_alloc(20), 0); assert.equal(e.guest_free(base + 4), 0);
