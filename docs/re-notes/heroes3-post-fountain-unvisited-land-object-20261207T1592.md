@@ -17,7 +17,8 @@ automatic-review rejected actions **and parts** are preserved. No maintained
 emulator defect or code change is established, so this publication is this
 unique note alone; no new build is claimed.
 
-The [1584 note](heroes3-fountain-benefit-and-earned-checkpoint-20261207T1584.md)+at02a2d69c7206203ef5199df50a1734b3c25fa567 and its entire316-artifact manifest
+The [1584 note](heroes3-fountain-benefit-and-earned-checkpoint-20261207T1584.md)
+at02a2d69c7206203ef5199df50a1734b3c25fa567 and its entire316-artifact manifest
 were read and freshly authenticated. The sole restored game uses its exact
 `original/first-day-two-orrin-fountain-of-youth.wasnap`:32414138 bytes,
 SHA256`f21c667361f881eff8b14188c626b1282ab91c7b6beeead89a4a3bea6e199224`.
