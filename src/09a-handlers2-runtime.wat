@@ -634,11 +634,13 @@
 
   ;; 236: GlobalReAlloc(hMem, dwBytes, uFlags)
   (func $handle_GlobalReAlloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; This composite claim/realloc/remark transaction is still unsupported.
-    ;; Refuse BEFORE claiming; helper participation cannot admit this caller.
+    (local $bound_result i32)
+    ;; Resident composite owns the whole proof/claim/allocation/copy/free/mark.
+    ;; Unsupported cases still refuse before tag or allocator mutation.
     (if (call $hp_was_bound) (then
-      (global.set $last_error (i32.const 6))
-      (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+      (local.set $bound_result (call $hgr_transition (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+      (if (i32.eqz (local.get $bound_result)) (then (global.set $last_error (i32.const 6))))
+      (i32.store offset=0 (global.get $reg_base) (local.get $bound_result))
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
       (return)))
     ;; Claim the old handle before reallocating it. This closes the validation /

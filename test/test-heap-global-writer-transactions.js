@@ -23,6 +23,7 @@ const extra = ops.map(n => `(export "dw_${n}" (func $hx_${n}))`).join('\n') +
   (export "hg_free" (func $heap_global_free))
   (export "hg_alloc" (func $heap_alloc))
   (export "hg_checked_free" (func $heap_free_impl))
+  (export "hg_claim_alloc" (func $hp_direct_claim_apply))
   (func (export "hg_large") (result i32) (global.get $HEAP_LARGE))
   ${['Alloc','Free','Size','ReAlloc','Lock','Unlock'].map(n=>    `(func (export "api_${n}") (param $a i32) (param $b i32) (param $c i32) (result i32)
       (call $handle_Global${n} (local.get $a) (local.get $b) (local.get $c)
@@ -81,7 +82,7 @@ if (!isMainThread) {
   parentPort.postMessage({ ready: true });
 } else if (require.main === module) main().catch(error => { console.error(error.stack); process.exitCode = 1; });
 
-async function main() {
+async function main(reallocation = false) {
   assert.match(process.versions.node, /^24\./);
   const { compileSrcWasm } = require('./compile-src');
   const { watxSourceClosure } = require('../tools/watx-closure');
@@ -101,6 +102,20 @@ async function main() {
     /\((?:global\.set|memory\.(?:copy|fill)|[if]\d+\.(?:store|atomic\.(?:store|rmw)))/);
   const afterClaim=apply.split('    ;; Successful claim:')[1]; assert(afterClaim);
   assert.doesNotMatch(afterClaim,/\(return\b|\$hp_direct_span|\$heap_validation_plan|\$hx_|\$hp_direct_apply/);
+  if (reallocation) {
+    const tx = source.split('  (func $hgr_transition ')[1].split('  (func $hgr_apply ')[0];
+    assert.deepEqual([...tx.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m=>m[1]),
+      ['$hx_publication_enter','$hgr_apply','$hx_publication_leave']);
+    const body = source.split('  (func $hgr_apply ')[1].split('  ;; Active resource-lookup')[0];
+    assert.deepEqual([...new Set([...body.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m=>m[1]))].sort(),
+      ['$heap_validation_plan','$hp_direct_span','$hp_direct_claim_apply','$hp_bin_push'].sort());
+    assert.doesNotMatch(body,/\$g2w|\$host_|\$hx_|\((?:call_indirect|return_call|memory\.grow|[if]\d+\.atomic\.wait)\b/);
+    const committed = body.split('    ;; Claim AND allocation committed.')[1]; assert(committed);
+    assert.doesNotMatch(committed,/\(return\b|\$hp_direct_span|\$heap_validation_plan|\$hp_direct_claim_apply/);
+    const allocation = source.split('  (func $hp_direct_claim_apply ')[1].split('  ;; Nonfailing apply ONLY')[0];
+    const applied = allocation.split('    ;; Apply has no fallible calls')[1]; assert(applied);
+    assert.doesNotMatch(applied,/\$hp_direct_span|\$hp_member|\$heap_validation_plan|\$hx_|\(return \(i32.const 0\)\)/);
+  }
   const emit = process.argv.find(a => a.startsWith('--emit='))?.slice(7);
   const inputs = watxSourceClosure().inputs;
   const exported = gexport(compileSrcWasm(transform)), bytes = exported.bytes;
@@ -215,6 +230,8 @@ async function main() {
       await api(label+' GlobalAlloc','Alloc',[0,40],0);
       await api(label+' GlobalFree','Free',[ptr],ptr,[],{last_error:6});
       await api(label+' GlobalSize','Size',[ptr],0,[],{last_error:6});
+      if (reallocation) for (const size of [0,28,60,700])
+        await api(label+' GlobalReAlloc '+size,'ReAlloc',[ptr,size,64],0,[],{last_error:6});
     }
     await check('never-bound production Global handlers retain legacy tag size free reuse behavior',async()=>{
       await setup([],0);
@@ -229,6 +246,89 @@ async function main() {
     });
     await setup([],0);
     assert.equal(e.dw_bind(control),1); assert.equal(await peer('dw_bind',control),1);
+    if (reallocation) {
+      await check('GlobalReAlloc fitting zero and smaller sizes keep full extent payload and tag',async()=>{
+        for(const size of [0,1,20,28])for(const flags of [0,64]){
+          await setup([33,25],56);view.fill(0x78,wa(p),wa(base+32));
+          await api('fitting '+size+'/'+flags,'ReAlloc',[p,size,flags],p);
+        }
+      });
+      await check('GlobalReAlloc bump claim copy free and remark is one exact transaction',async()=>{
+        for(const flags of [0,64]){
+          await setup([33],32);view.fill(0x58,wa(p),wa(base+32));view.fill(0x77,wa(base+32),wa(base+112));
+          const payload=Buffer.alloc(60,flags?0:0x77);payload.fill(0x58,0,28);
+          await api('bump growth '+flags,'ReAlloc',[p,60,flags],base+36,
+            [word(wa(base),32),word(wa(base)+4,0),word(wa(base+32),65),[wa(base+36),payload],word(rec+8,base+96),word(rec+12,64)],
+            {heap_ptr:base+96,heap_bin2:bin(base),heap_stat_allocs:1,heap_stat_frees:1});
+          await unchanged('old handle retired '+flags,'hg_query',[p,0]);
+          await unchanged('new handle marked '+flags,'hg_query',[base+36,0],64);
+          // Reuse the old address, with deterministic zeroing and new tag.
+          await api('old address explicit new ownership '+flags,'Alloc',[0,28],p,
+            [word(wa(base),33),[wa(p),Buffer.alloc(28)],word(rec+12,96)],
+            {heap_bin2:0n,heap_stat_allocs:2,heap_stat_steps:3n});
+        }
+      });
+      await check('GlobalReAlloc complete bin split short remainder and ordinary flush plans',async()=>{
+        await setup([25,128,16],24);await peer('dw_bin_set',14,bin(base+24));await peer('dw_bin_set',0,bin(base+152));
+        view.fill(0x29,wa(p),wa(base+24));view.fill(0x86,wa(base+24)+8,wa(base+152));
+        const payload=Buffer.alloc(60);payload.fill(0x29,0,20);
+        await api('larger bin split','ReAlloc',[p,60,0],base+92,
+          [word(wa(base),24),word(wa(base)+4,0),word(wa(base+24),64),word(wa(base+24)+4,0),word(wa(base+88),65),[wa(base+92),payload],word(rec+12,64)],
+          {heap_bin14:0n,heap_bin6:bin(base+24),heap_bin1:bin(base),heap_stat_allocs:1,heap_stat_frees:1,heap_stat_steps:9n});
+        await setup([25,40,40],24);u32(wa(base+24)+4,base+64);await peer('dw_bin_set',3,bin(base+24,base+64));
+        view.fill(0x31,wa(p),wa(base+24));view.fill(0x96,wa(base+24)+8,wa(base+64));
+        const full=Buffer.alloc(36);full.fill(0x31,0,20);
+        await api('short bin remainder','ReAlloc',[p,28,64],base+28,
+          [word(wa(base),24),word(wa(base)+4,0),word(wa(base+24),41),[wa(base+28),full],word(rec+12,40)],
+          {heap_bin3:bin(base+64),heap_bin1:bin(base),heap_stat_allocs:1,heap_stat_frees:1,heap_stat_steps:9n});
+        await setup([321,1024,24],320,base+320);await peer('dw_bin_set',1,bin(base+1344));
+        view.fill(0x41,wa(p),wa(base+320));view.fill(0x82,wa(base+320)+8,wa(base+1344));
+        const ordinary=Buffer.alloc(700);ordinary.fill(0x41,0,316);
+        await api('ordinary split flush','ReAlloc',[p,700,0],base+644,
+          [word(wa(base),320),word(wa(base)+4,base+1344),word(wa(base+320),320),word(wa(base+640),705),[wa(base+644),ordinary],word(wa(base+1344)+4,base+320),word(rec+12,704)],
+          {free_list:base,heap_bin1:0n,heap_stat_allocs:1,heap_stat_frees:1,heap_stat_steps:9n});
+        await setup([321,704],320,base+320);view.fill(0x42,wa(p),wa(base+320));
+        const exact=Buffer.alloc(700);exact.fill(0x42,0,316);
+        await api('ordinary exact removal','ReAlloc',[p,700,64],base+324,
+          [word(wa(base),320),word(wa(base)+4,0),word(wa(base+320),705),[wa(base+324),exact],word(rec+12,704)],
+          {free_list:base,heap_stat_allocs:1,heap_stat_frees:1,heap_stat_steps:4n});
+      });
+      await check('GlobalReAlloc old charge may belong to a noncurrent resident arena',async()=>{
+        await setup([129],128);const other=base+0x10000,rr=rec+16;u32(table,2);
+        [other,other+0x10000,other,0].forEach((v,i)=>u32(rr+i*4,v));
+        for(const [f,v]of Object.entries({heap_ptr:other,heap_end:other+0x10000,heap_arena_record:rr}))await peer('dw_set_'+f,v);
+        view.fill(0x36,wa(p),wa(base+128));const payload=Buffer.alloc(300);payload.fill(0x36,0,124);
+        await api('cross arena charge','ReAlloc',[p,300,64],other+4,
+          [word(wa(base),128),word(wa(base)+4,0),word(wa(other),305),[wa(other+4),payload],word(rec+12,0),word(rr+8,other+304),word(rr+12,304)],
+          {heap_ptr:other+304,heap_bin14:bin(base),heap_stat_allocs:1,heap_stat_frees:1});
+      });
+      await check('GlobalReAlloc unsupported ownership flags and capacity refuse before claim',async()=>{
+        for(const flags of [2,0x80,0x82,1,0x100,0x8000,-1])for(const size of [0,28,60]){
+          await setup([33],32);await api('unsupported flags '+flags+'/'+size,'ReAlloc',[p,size,flags],0,[],{last_error:6});
+        }
+        for(const ptr of [0,1,p+1,p+8,base,0xfffffff4]){
+          await setup([33],32);await api('invalid realloc pointer '+ptr,'ReAlloc',[ptr,60,64],0,[],{last_error:6});
+        }
+        await setup([32],32);await api('untagged owned allocation','ReAlloc',[p,60,64],0,[],{last_error:6});
+        await setup([33],32,0,32);await api('no refill after claim','ReAlloc',[p,60,64],0,[],{last_error:6});
+        for(const size of [0x7ffffff1,0xffffffff,e.hg_large()]){
+          await setup([33],32);await api('unadmitted size '+size,'ReAlloc',[p,size,64],0,[],{last_error:6});
+        }
+        await setup([33],32);assert.equal(await peer('dw_writer_enter'),1);
+        await unchanged('precommit allocation CAS failure preserves entire allocator','hg_claim_alloc',[0,60,wa(base),65]);
+        assert.equal(await peer('dw_writer_leave'),1);
+        for(const owner of ['dw_reader_enter','dw_writer_enter']){
+          await setup([33],32);assert.equal(await peer(owner),1);assert.equal(await peer(owner),1);
+          await api('nested caller '+owner,'ReAlloc',[p,60,64],0,[],{last_error:6});
+          assert.equal(await peer('dw_depth'),2);const leave=owner.replace('enter','leave');assert.equal(await peer(leave),1);assert.equal(await peer(leave),1);
+        }
+        await setup([33],32);assert.equal(e.dw_reader_enter(),1);
+        await api('actual peer reader contention','ReAlloc',[p,60,64],0,[],{last_error:6});assert.equal(e.dw_reader_leave(),1);
+        // A peer writer is NOT an ownership lock. Private ownership remains an
+        // explicit precondition; prove only a fitting owned operation here.
+        assert.equal(e.dw_writer_enter(),1);await api('peer writer does not imply exclusion','ReAlloc',[p,28,0],p);assert.equal(e.dw_writer_leave(),1);
+      });
+    }
     await check('production GlobalAlloc publishes zeroed requested bytes and tag in one writer transaction',async()=>{
       for(const size of [0,1,12,13,28,253,300]) {
         await setup([],0); const need=Math.max(16,(size+11)&~7);
@@ -305,10 +405,10 @@ async function main() {
         [word(wa(base),32),word(wa(base)+4,0),word(rec+12,0)],{heap_bin2:bin(base),heap_stat_frees:1});
       await unchanged('other arena tagged successor unchanged','hg_query',[other+4,0],24);
     });
-    await check('unsupported GlobalReAlloc conservatively refuses BEFORE claim',async()=>{
+    await check('unsupported GlobalReAlloc flags conservatively refuse BEFORE claim',async()=>{
       for(const size of [0,12,28,60,700]){
         await setup([33],32);
-        await api('bound GlobalReAlloc '+size,'ReAlloc',[p,size,64],0,[],{last_error:6});
+        await api('bound GlobalReAlloc '+size,'ReAlloc',[p,size,0x80],0,[],{last_error:6});
         await unchanged('old tag survives unsupported realloc '+size,'hg_query',[p,0],32);
       }
       await setup([33],32);await api('NULL free no-op','Free',[0],0);
@@ -428,4 +528,4 @@ async function main() {
   }
   console.log('PASS Global transactions ' + report.checks.length + ' checks');
 }
-module.exports = { transform };
+module.exports = { transform, main };

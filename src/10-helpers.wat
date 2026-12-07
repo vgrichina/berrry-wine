@@ -3483,6 +3483,13 @@
   ;; chain is checked BEFORE any header, link, cursor, counter or charge write.
   ;; Cycles/duplicates exhaust the shared visit budget and refuse unchanged.
   (func $hp_direct_apply (param $kind i32) (param $value i32) (result i32)
+    (call $hp_direct_claim_apply (local.get $kind) (local.get $value) (i32.const 0) (i32.const 0)))
+
+  ;; Optional Global claim is the LAST fallible precommit operation. Only the
+  ;; complete-proof hgr caller supplies a proved direct header and tagged size.
+  ;; Zero preserves every existing direct plan/apply path, including readers.
+  (func $hp_direct_claim_apply (param $kind i32) (param $value i32)
+      (param $claim_wa i32) (param $claim_raw i32) (result i32)
     (local $i i32) (local $need i32) (local $target i32) (local $tw i32) (local $tr i32)
     (local $ts i32) (local $prev i32) (local $chosen_prev i32) (local $next i32)
     (local $cur i32) (local $wa i32) (local $raw i32) (local $rec i32) (local $work i32)
@@ -3607,6 +3614,10 @@
             (i32.sub (i32.sub (i32.atomic.load offset=8 (local.get $tr)) (i32.atomic.load (local.get $tr)))
               (i32.atomic.load offset=12 (local.get $tr))))
         (then (if (i32.eqz (local.get $bump)) (then (return (i32.const 0))))))))
+    (if (local.get $claim_wa) (then
+      (if (i32.ne (i32.atomic.rmw.cmpxchg (local.get $claim_wa)
+            (local.get $claim_raw) (i32.and (local.get $claim_raw) (i32.const -8)))
+          (local.get $claim_raw)) (then (return (i32.const 0))))))
     ;; Apply has no fallible calls, callbacks, paging or waits. Writer peers
     ;; may charge distinct owned blocks concurrently; use atomic arithmetic.
     (if (i32.eq (local.get $kind) (i32.const 1))
@@ -4264,6 +4275,81 @@
       (then (drop (call $heap_global_free (local.get $old_ptr))))
       (else (call $heap_free (local.get $old_ptr))))
     (local.get $new_ptr))
+
+  ;; GlobalReAlloc requires explicit private allocation ownership and serial
+  ;; instance execution, as do the direct resize transactions. A tag/header/
+  ;; charge is NOT an owner identity; writer participation excludes readers,
+  ;; NOT peer writers. GlobalLock's raw pointer has no durable lease.
+  ;; Refuse nested callers rather than inheriting an unproved composite scope.
+  (func $hgr_transition (param $ptr i32) (param $size i32) (param $flags i32) (result i32)
+    (local $token i32) (local $answer i32)
+    (if (global.get $hx_depth) (then (return (i32.const 0))))
+    (local.set $token (call $hx_publication_enter))
+    (if (i32.eqz (local.get $token)) (then (return (i32.const 0))))
+    (local.set $answer (call $hgr_apply (local.get $ptr) (local.get $size) (local.get $flags)))
+    (call $hx_publication_leave (local.get $token))
+    (local.get $answer))
+
+  (func $hgr_apply (param $ptr i32) (param $size i32) (param $flags i32) (result i32)
+    (local $block i32) (local $wa i32) (local $raw i32) (local $old i32)
+    (local $rec i32) (local $i i32) (local $new i32) (local $nw i32)
+    ;; Fixed direct handles only. Preserve legacy fitting/zero-size behavior;
+    ;; GMEM_MODIFY, MOVEABLE and every other unimplemented flag refuse intact.
+    (if (i32.or (i32.eqz (local.get $ptr))
+          (i32.or (i32.gt_u (local.get $size) (i32.const 0x7FFFFFF0))
+            (i32.ne (i32.and (local.get $flags) (i32.const -65)) (i32.const 0))))
+      (then (return (i32.const 0))))
+    ;; Unchanged aggregate262144 proof includes EVERY arena/header successor,
+    ;; bin/tail/NULL, ordinary list, aliases and exact live charge, before claim.
+    (if (i32.eqz (call $heap_validation_plan (i32.const 0) (local.get $ptr)
+          (i32.const 0) (global.get $PROCESS_HEAP_HANDLE)))
+      (then (return (i32.const 0))))
+    (local.set $block (i32.sub (local.get $ptr) (i32.const 4)))
+    (local.set $wa (call $hp_direct_span (local.get $block) (i32.const 8)))
+    (local.set $raw (i32.atomic.load (local.get $wa)))
+    (local.set $old (i32.and (local.get $raw) (i32.const -8)))
+    (if (i32.or (i32.eqz (i32.and (local.get $raw) (i32.const 1)))
+          (i32.ge_u (local.get $old) (global.get $HEAP_LARGE)))
+      (then (return (i32.const 0))))
+    (if (i32.eqz (call $hp_direct_span (local.get $block) (local.get $old)))
+      (then (return (i32.const 0))))
+    ;; Locate the exact charge in at most1024 already-proved registry rows.
+    ;; The current bump arena is not necessarily the old allocation's arena.
+    (block $located (loop $rows
+      (local.set $rec (i32.add (global.get $HEAP_ARENAS)
+        (i32.add (i32.const 16) (i32.shl (local.get $i) (i32.const 4)))))
+      (br_if $located (i32.and (i32.ne (i32.atomic.load (local.get $rec)) (i32.const 0))
+        (i32.and (i32.ge_u (local.get $block) (i32.atomic.load (local.get $rec)))
+          (i32.lt_u (local.get $block) (i32.atomic.load offset=8 (local.get $rec))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $rows (i32.lt_u (local.get $i) (i32.atomic.load (global.get $HEAP_ARENAS))))))
+    (if (i32.le_u (local.get $size) (i32.sub (local.get $old) (i32.const 4))) (then
+      (if (i32.ne (i32.atomic.rmw.cmpxchg (local.get $wa) (local.get $raw) (local.get $old))
+            (local.get $raw)) (then (return (i32.const 0))))
+      ;; Successful claim: no fallible operation follows; retained extent and
+      ;; payload are unchanged, including GMEM_ZEROINIT on a fitting request.
+      (drop (i32.atomic.rmw.or (local.get $wa) (i32.const 1)))
+      (return (local.get $ptr))))
+    ;; Independent allocation ceiling remains262144. Its complete plan runs
+    ;; before the claim; failed plan or CAS cannot change tag or allocator.
+    (local.set $new (call $hp_direct_claim_apply (i32.const 0) (local.get $size)
+      (local.get $wa) (local.get $raw)))
+    (if (i32.eqz (local.get $new)) (then (return (i32.const 0))))
+    ;; Claim AND allocation committed. All operations below are nonfallible.
+    (local.set $nw (i32.add (i32.sub (local.get $new) (global.get $image_base)) (global.get $GUEST_BASE)))
+    (if (i32.and (local.get $flags) (i32.const 64)) (then
+      (memory.fill (local.get $nw) (i32.const 0) (local.get $size))))
+    (memory.copy (local.get $nw) (i32.add (local.get $wa) (i32.const 4))
+      (i32.sub (local.get $old) (i32.const 4)))
+    (if (i32.le_u (local.get $old) (global.get $HEAP_BIN_MAX))
+      (then (call $hp_bin_push (local.get $block) (local.get $wa) (local.get $old)))
+      (else
+        (i32.store offset=4 (local.get $wa) (global.get $free_list))
+        (global.set $free_list (local.get $block))))
+    (drop (i32.atomic.rmw.sub offset=12 (local.get $rec) (local.get $old)))
+    (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))
+    (drop (i32.atomic.rmw.or (i32.sub (local.get $nw) (i32.const 4)) (i32.const 1)))
+    (local.get $new))
 
   ;; Active resource-lookup base/RVA. During a Load*/FindResource* handler call
   ;; targeting a DLL, $push_rsrc_ctx sets these to the DLL's load_addr + rsrc_rva.

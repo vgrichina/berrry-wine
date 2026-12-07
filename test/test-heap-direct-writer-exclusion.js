@@ -76,7 +76,7 @@ async function main() {
   const slice = source.split('  (func $hp_direct_span ')[1].split('  ;; Free-list allocator.')[0];
   assert(slice);
   const called = new Set([...slice.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m => m[1]));
-  assert.deepEqual([...called].sort(), ['$hp_direct_apply', '$hp_direct_span', '$hp_member', '$heap_bin_get', '$heap_bin_set', '$heap_bin_index', '$hp_bin_push', '$hp_bins_flush_apply', '$hx_publication_enter', '$hx_publication_leave'].sort());
+  assert.deepEqual([...called].sort(), ['$hp_direct_apply', '$hp_direct_claim_apply', '$hp_direct_span', '$hp_member', '$heap_bin_get', '$heap_bin_set', '$heap_bin_index', '$hp_bin_push', '$hp_bins_flush_apply', '$hx_publication_enter', '$hx_publication_leave'].sort());
   assert.doesNotMatch(slice, /\((?:call_indirect|return_call|[if]\d+\.atomic\.wait|memory\.grow)\b/);
   assert.doesNotMatch(slice, /\$heap_header_(?:read|span)_quiescent|\$g2w|\$host_|\$lock_acquire/);
   assert.match(slice, /i32\.const 262144/);
