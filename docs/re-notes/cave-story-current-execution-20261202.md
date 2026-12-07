@@ -126,3 +126,7 @@ their original status.
 records the generic decoder/charset/font chain, licensed retained subset and
 bounded current-game validation. Its exact source and remaining release gates
 are separate from historical capsules above.
+
+## Authenticated maintained First Cave continuation, 2026-12-07
+
+[First Cave onward attempt](cave-story-first-cave-onward-and-polar-star-20261207T1420.md): exact 1348 FIRST3099 restores with full 512 MiB, both instances' 4,415 globals and all 19 complete host parts before STEP, then exact +40. One service-clock Left hold reaches a floor spike and death; diagnostic3161+40 shows the native Japanese death message. Normal QUIT, no new healthy FIRST/BEST, room or Polar Star; unchanged 1348 healthy save recommended.

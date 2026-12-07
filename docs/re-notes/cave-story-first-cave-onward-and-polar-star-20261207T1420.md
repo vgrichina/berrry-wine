@@ -1,0 +1,31 @@
+# Cave Story: authenticated First Cave restore, spike-death route blocker
+
+**No healthy onward checkpoint, new room, enemy defeat or Polar Star acquisition was earned.** The exact maintained Japanese-text First Cave save restores correctly. The first ordinary Left hold descends too far onto a floor spike and kills the character. This is a failed route attempt; no emulator defect or generic code fix is established. The healthy 1348 FIRST remains the recommended save.
+
+Evidence: `scratch/runs/cave-story-first-cave-onward-and-polar-star-20261207T1420/`. This single worker performs Windows 98 emulator compatibility engineering using original guest media and ordinary emulated input. No guest patch, forced call, fresh boot, restart, imported replacement save, Wine reference, agent spawn, heavy capture, WARP or timed benchmark was used.
+
+## Exact earning identity and restore
+
+Input is the existing `original/first-quiet.wasnap` under `scratch/runs/cave-story-finish-japanese-text-on-maintained-route-20261207T1348/`: 3,060,887 bytes, SHA-256 `70b7b5510912b81b3b00f24873470cffd6c524fefe0c21e903cb35e1c712d4dd`, earned at batch **3099**. Its original manifest seal is checked before admission. The retained base module is SHA-256 `54a1a1a1ea673a95535964540893cb01ad7f49ab2e24dfacc759c9b300b16a6b`, 2,706,851 bytes; its corresponding snapshot twin is `9d8b3a949dffa100266ee72e72454d1b5e7e399f0608e1f7ea51596d7a60ce91`. Both are referenced in place, never reminted from mutable HEAD.
+
+The published low-resident scoped Git loader uses the original earning manifests: base `fc7e3c33b638a35aae5f420e358d7028f3cb4e6f` plus the original adopted implementation blobs. The inventory agrees with publication `5345c611b6657b5bbe4255500d19dd3aa49ba799` except recorded non-runtime review artifacts. Runtime/helper/compiler inventories, original compiler facts and actual reads are pinned. Native source probes pass pathname, sync/async descriptor, promise-handle and Worker-with-empty-env/execArgv checks. There is no eager source archive, source-tree copy or foreign-WIP fallback. All **435** media pins match before and after.
+
+At the restored loop boundary, **after all host serializers and before STEP**, `original/before-step-proof.json` proves every byte of 536,870,912-byte memory, including 126,247 zero pages; all 4,415 globals in **both** instances; and all **19** parts' complete canonical JSON, blobs and digests. The original then advances exactly **40** batches to **3139**. Personally reviewed `authenticated-first-cave-plus40.png` shows the living player at the entry door with health 3. Historical native Japanese title/font proof from 1348 is preserved; this image does not show the title caption.
+
+## One movement and observed death
+
+The only gameplay choice is Left down at **3139**, four separately acknowledged five-batch STEP requests, Left up at **3159**, and one release-consumption batch to **3160**. No jump, interact, fire or restart follows. Service-clock behavior is retained with 100,000-block batches, seed 42, cooperative execution and the original 800×600 viewport. No clock/budget override was introduced.
+
+At **3160**, passive original-player words report x **358.748046875**, y **296.59375**, and the signed health word **−2** (raw 65534), with maximum-health words still 3. `below-first-ceiling.png`, personally reviewed, shows the player death effect at the red floor spike and a visible **−5** damage indicator. The original healthy checkpoint's later 3108 sample records x592/y176; this task did not take a separate pre-input coordinate sample. No finer spike-contact batch or input latency is claimed.
+
+A diagnostic-only quiet save succeeds without refusal at **3161**, then this same original advances exactly **40** to **3201**. `diagnostic-death-plus40.png`, personally reviewed, displays **しんでしまった！**. The retained diagnostic snapshot is parsed and hashed in `diagnostic-save.json`; no additional native restore of it is claimed. It is explicitly **not FIRST/BEST**, healthy route progress or an acquisition save.
+
+The precise route blocker is that this 20-batch Left hold crosses the descending spike approach before a reviewed jump/brake point. Future separately authorized play must use much shorter reviewed movement brackets from the unchanged healthy 1348 save. The successful old batch-clock routes do not establish safe service-clock timing. This task makes no new admission or retry.
+
+## Checks, custody and publication limits
+
+Pinned controller tests pass grouped-request rejection before transport, nonce, balanced input, ACK serialization and permanent closure. Bounded-control tests pass 14 lifecycle cases, unfinished-gzip reproduction and native outer join/nonzero/parent-timeout controls. Initial test/probe scope-denial preparation errors and a missing check-log parent directory are retained; they occurred before their child/test launches and are not guest failures or automatic-review rejections. Receipt-bearing checks are retained separately.
+
+ONE original advances **102** batches total, makes **one** gameplay choice and produces **three** personally reviewed PNGs. Normal QUIT is acknowledged; game/native/root exit 0, pending queue is zero and all physical keys are released. Both game streams reach EOF, gzip finish and fsync. The finite detached watchdog and board watcher join; the one weighted slot **2** is released. Admission is finite 900 seconds, honors the latest Heroes priority and uses no preemption. Native disk monitoring samples a minimum **2,520,649,728 bytes** free on /home, above 1.5 GB. Independent final process/log checks are retained.
+
+Only this note and its core-note link are published. No production code changes, new full-build pass, generic fix or release promotion is claimed. Per-app CPU/FPS are null. Browser/touch/audio, package/distribution, authentic WARP endpoints and dual-engine quiet-box performance remain open. No box was created: ID/state/expiry/create/delete/stop receipt are all null. Foreign WIP and automatic-review rejected actions **and parts**, including Disciples1380 closeout, remain untouched. Evidence, own patches and publication receipts are sealed before `result.json` is written last. Ownership is released and this single task stops.
