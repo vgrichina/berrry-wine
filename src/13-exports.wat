@@ -4804,8 +4804,10 @@
         (i32.const 0xFFFFF000)))
     (if (i32.eqz (local.get $size)) (then (return (i32.const 0))))
     (call $virtual_alloc_committed (local.get $size)))
-  (func (export "guest_free") (param $g i32)
-    (call $heap_free (local.get $g)))
+  ;; Checked status is available to embedding callers; a refused participating
+  ;; free must not be reported as successful. Existing callers may ignore it.
+  (func (export "guest_free") (param $g i32) (result i32)
+    (call $heap_free_impl (local.get $g) (i32.const 0)))
   ;; Paired with guest_map_alloc; heap_free cannot release a sparse mapping.
   (func (export "guest_map_free") (param $g i32) (result i32)
     (local $result i32)

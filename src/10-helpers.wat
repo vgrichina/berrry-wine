@@ -3229,6 +3229,231 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $bin (i32.lt_u (local.get $i) (global.get $HEAP_BIN_COUNT)))))
 
+
+  ;; Participating direct-arena allocator slice. No production binding is
+  ;; installed here; complete stable-view/compactor admission remains OFF.
+  ;; Bound instances may serve existing resident direct arenas and their own
+  ;; ordinary free list. Sparse/refill/large/bin adoption is explicitly refused.
+  ;; Helpers below neither translate via g2w nor import, wait, allocate, acquire
+  ;; locks, change hints or assert a quiescent observer view. Writer admission
+  ;; excludes participating readers, NOT other writers or guest structural
+  ;; stores. Existing allocation ownership and single-executor rules still apply.
+
+  ;; Pure writable direct-window translation for the WHOLE requested span.
+  ;; Excludes emulator-private regions and the caller-owned control block.
+  (func $hp_direct_span (param $ga i32) (param $len i32) (result i32)
+    (local $wa i32) (local $end i32)
+    (if (i32.or (i32.lt_u (local.get $ga) (i32.const 0x10000))
+          (i32.eqz (local.get $len))) (then (return (i32.const 0))))
+    (local.set $end (i32.add (local.get $ga) (local.get $len)))
+    (if (i32.or (i32.le_u (local.get $end) (local.get $ga))
+          (i32.gt_u (local.get $end) (i32.const 0x80000000)))
+      (then (return (i32.const 0))))
+    (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base)) (global.get $GUEST_BASE)))
+    (if (i32.eqz (i32.or
+          (i32.and (i32.ge_u (local.get $wa) (global.get $GUEST_BASE))
+            (i32.and (i32.lt_u (local.get $wa) (region.end $GUEST_BASE))
+              (i32.le_u (local.get $len) (i32.sub (region.end $GUEST_BASE) (local.get $wa)))))
+          (i32.and (i32.ge_u (local.get $wa) (global.get $GUEST_HEAP_BASE))
+            (i32.and (i32.lt_u (local.get $wa) (region.end $GUEST_HEAP_BASE))
+              (i32.le_u (local.get $len) (i32.sub (region.end $GUEST_HEAP_BASE) (local.get $wa)))))))
+      (then (return (i32.const 0))))
+    (if (i64.gt_u (i64.add (i64.extend_i32_u (local.get $wa)) (i64.extend_i32_u (local.get $len)))
+          (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16)))
+      (then (return (i32.const 0))))
+    (if (global.get $hx_control) (then
+      (if (i32.and (i32.lt_u (local.get $wa) (i32.add (global.get $hx_control) (i32.const 16)))
+            (i32.gt_u (i32.add (local.get $wa) (local.get $len)) (global.get $hx_control)))
+        (then (return (i32.const 0))))))
+    (local.get $wa))
+
+  ;; Exact arena identity and exact block membership, or the allocated-end
+  ;; boundary when bump=1. High result word is aggregate visits used; low is
+  ;; the authoritative record. Zero refuses. No observer read upgrade.
+  (func $hp_member (param $block i32) (param $work i32) (param $bump i32) (result i64)
+    (local $count i32) (local $i i32) (local $r i32) (local $rec i32)
+    (local $base i32) (local $end i32) (local $allocated i32)
+    (local $cur i32) (local $wa i32) (local $raw i32) (local $size i32)
+    (if (i32.and (local.get $block) (i32.const 7)) (then (return (i64.const 0))))
+    (local.set $count (i32.atomic.load (global.get $HEAP_ARENAS)))
+    (if (i32.gt_u (local.get $count) (i32.const 1024)) (then (return (i64.const 0))))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (if (i32.ge_u (local.get $work) (i32.const 262144)) (then (return (i64.const 0))))
+      (local.set $work (i32.add (local.get $work) (i32.const 1)))
+      (local.set $r (i32.add (global.get $HEAP_ARENAS)
+        (i32.add (i32.const 16) (i32.shl (local.get $i) (i32.const 4)))))
+      (local.set $base (i32.atomic.load (local.get $r)))
+      (if (local.get $base) (then
+        (local.set $end (i32.load offset=4 (local.get $r)))
+        (local.set $allocated (i32.atomic.load offset=8 (local.get $r)))
+        (if (i32.or (i32.and (i32.or (local.get $base) (i32.or (local.get $end) (local.get $allocated))) (i32.const 7))
+              (i32.or (i32.le_u (local.get $end) (local.get $base))
+                (i32.or (i32.lt_u (local.get $allocated) (local.get $base)) (i32.gt_u (local.get $allocated) (local.get $end)))))
+          (then (return (i64.const 0))))
+        (if (i32.and (i32.ge_u (local.get $block) (local.get $base)) (i32.lt_u (local.get $block) (local.get $end)))
+          (then
+            (if (local.get $rec) (then (return (i64.const 0))))
+            (local.set $rec (local.get $r))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+    (if (i32.eqz (local.get $rec)) (then (return (i64.const 0))))
+    (local.set $base (i32.atomic.load (local.get $rec)))
+    (local.set $end (i32.load offset=4 (local.get $rec)))
+    (local.set $allocated (i32.atomic.load offset=8 (local.get $rec)))
+    (if (i32.or (i32.eqz (call $hp_direct_span (local.get $base) (i32.sub (local.get $end) (local.get $base))))
+          (i32.gt_u (i32.atomic.load offset=12 (local.get $rec)) (i32.sub (local.get $allocated) (local.get $base))))
+      (then (return (i64.const 0))))
+    ;; Reject overlapping records even when the target lies outside the overlap.
+    (local.set $i (i32.const 0))
+    (block $checked (loop $overlap
+      (br_if $checked (i32.ge_u (local.get $i) (local.get $count)))
+      (if (i32.ge_u (local.get $work) (i32.const 262144)) (then (return (i64.const 0))))
+      (local.set $work (i32.add (local.get $work) (i32.const 1)))
+      (local.set $r (i32.add (global.get $HEAP_ARENAS) (i32.add (i32.const 16) (i32.shl (local.get $i) (i32.const 4)))))
+      (if (i32.and (i32.ne (local.get $r) (local.get $rec)) (i32.ne (i32.atomic.load (local.get $r)) (i32.const 0)))
+        (then
+          (if (i32.and (i32.lt_u (i32.atomic.load (local.get $r)) (local.get $end))
+                (i32.gt_u (i32.load offset=4 (local.get $r)) (local.get $base)))
+            (then (return (i64.const 0))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $overlap)))
+    (local.set $cur (local.get $base))
+    (block $found (loop $walk
+      (if (i32.ge_u (local.get $work) (i32.const 262144)) (then (return (i64.const 0))))
+      (local.set $work (i32.add (local.get $work) (i32.const 1)))
+      (if (local.get $bump) (then
+        (br_if $found (i32.and (i32.eq (local.get $cur) (local.get $block)) (i32.eq (local.get $cur) (local.get $allocated))))))
+      (if (i32.or (i32.ge_u (local.get $cur) (local.get $allocated))
+            (i32.lt_u (i32.sub (local.get $allocated) (local.get $cur)) (i32.const 16)))
+        (then (return (i64.const 0))))
+      (local.set $wa (call $hp_direct_span (local.get $cur) (i32.const 8)))
+      (if (i32.eqz (local.get $wa)) (then (return (i64.const 0))))
+      (local.set $raw (i32.atomic.load (local.get $wa)))
+      (if (i32.and (local.get $raw) (i32.const 6)) (then (return (i64.const 0))))
+      (local.set $size (i32.and (local.get $raw) (i32.const -8)))
+      (if (i32.or (i32.lt_u (local.get $size) (i32.const 16))
+            (i32.gt_u (local.get $size) (i32.sub (local.get $allocated) (local.get $cur))))
+        (then (return (i64.const 0))))
+      (if (i32.eqz (local.get $bump)) (then (br_if $found (i32.eq (local.get $cur) (local.get $block)))))
+      (local.set $cur (i32.add (local.get $cur) (local.get $size)))
+      (if (i32.gt_u (local.get $cur) (local.get $block)) (then (return (i64.const 0))))
+      (br $walk)))
+    (i64.or (i64.shl (i64.extend_i32_u (local.get $work)) (i64.const 32)) (i64.extend_i32_u (local.get $rec))))
+
+  ;; One plan and one nonfailing apply. kind=0 alloc(size), kind=1 free(ptr).
+  ;; All list nodes must be exact, untagged direct-arena blocks. The complete
+  ;; chain is checked BEFORE any header, link, cursor, counter or charge write.
+  ;; Cycles/duplicates exhaust the shared visit budget and refuse unchanged.
+  (func $hp_direct_apply (param $kind i32) (param $value i32) (result i32)
+    (local $i i32) (local $need i32) (local $target i32) (local $tw i32) (local $tr i32)
+    (local $ts i32) (local $prev i32) (local $chosen_prev i32) (local $next i32)
+    (local $cur i32) (local $wa i32) (local $raw i32) (local $rec i32) (local $work i32)
+    (local $member i64) (local $bump i32) (local $rem i32) (local $ptr i32)
+    ;; Bins and large lists are outside this slice: never silently adopt them.
+    (if (global.get $heap_large_free) (then (return (i32.const 0))))
+    (loop $bins
+      (if (i64.ne (call $heap_bin_get (local.get $i)) (i64.const 0)) (then (return (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $bins (i32.lt_u (local.get $i) (global.get $HEAP_BIN_COUNT))))
+    (if (local.get $kind)
+      (then
+        (if (i32.or (i32.lt_u (local.get $value) (i32.const 4))
+              (i32.ne (i32.and (local.get $value) (i32.const 7)) (i32.const 4))) (then (return (i32.const 0))))
+        (local.set $target (i32.sub (local.get $value) (i32.const 4)))
+        (local.set $member (call $hp_member (local.get $target) (local.get $work) (i32.const 0)))
+        (if (i64.eqz (local.get $member)) (then (return (i32.const 0))))
+        (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $member) (i64.const 32))))
+        (local.set $tr (i32.wrap_i64 (local.get $member)))
+        (local.set $tw (call $hp_direct_span (local.get $target) (i32.const 8)))
+        (local.set $ts (i32.atomic.load (local.get $tw)))
+        ;; GLOBAL_LIVE and generic free are distinct protocols; no claim here.
+        (if (i32.and (local.get $ts) (i32.const 7)) (then (return (i32.const 0))))
+        (if (i32.lt_u (i32.atomic.load offset=12 (local.get $tr)) (local.get $ts)) (then (return (i32.const 0)))))
+      (else
+        (if (i32.gt_u (local.get $value) (i32.const 0x7FFFFFF0)) (then (return (i32.const 0))))
+        (local.set $need (i32.and (i32.add (local.get $value) (i32.const 11)) (i32.const -8)))
+        (if (i32.lt_u (local.get $need) (i32.const 16)) (then (local.set $need (i32.const 16))))
+        (if (i32.ge_u (local.get $need) (global.get $HEAP_LARGE)) (then (return (i32.const 0))))))
+    (local.set $cur (global.get $free_list))
+    (block $checked (loop $list
+      (br_if $checked (i32.eqz (local.get $cur)))
+      (local.set $member (call $hp_member (local.get $cur) (local.get $work) (i32.const 0)))
+      (if (i64.eqz (local.get $member)) (then (return (i32.const 0))))
+      (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $member) (i64.const 32))))
+      (local.set $rec (i32.wrap_i64 (local.get $member)))
+      (local.set $wa (call $hp_direct_span (local.get $cur) (i32.const 8)))
+      (local.set $raw (i32.atomic.load (local.get $wa)))
+      (if (i32.and (local.get $raw) (i32.const 7)) (then (return (i32.const 0))))
+      (if (local.get $kind)
+        (then (if (i32.eq (local.get $cur) (local.get $target)) (then (return (i32.const 0)))))
+        (else (if (i32.and (i32.eqz (local.get $target)) (i32.ge_u (local.get $raw) (local.get $need)))
+          (then
+            (local.set $target (local.get $cur)) (local.set $tw (local.get $wa))
+            (local.set $tr (local.get $rec)) (local.set $ts (local.get $raw))
+            (local.set $chosen_prev (local.get $prev))))))
+      (local.set $prev (local.get $wa))
+      (local.set $cur (i32.load offset=4 (local.get $wa))) (br $list)))
+    (if (i32.eqz (local.get $kind)) (then
+      (if (i32.eqz (local.get $target))
+        (then
+          (local.set $target (global.get $heap_ptr))
+          (local.set $member (call $hp_member (local.get $target) (local.get $work) (i32.const 1)))
+          (if (i64.eqz (local.get $member)) (then (return (i32.const 0))))
+          (local.set $tr (i32.wrap_i64 (local.get $member)))
+          (if (i32.or (i32.ne (local.get $tr) (global.get $heap_arena_record))
+                (i32.ne (i32.load offset=4 (local.get $tr)) (global.get $heap_end))) (then (return (i32.const 0))))
+          (if (i32.gt_u (local.get $need) (i32.sub (global.get $heap_end) (local.get $target))) (then (return (i32.const 0))))
+          (local.set $ts (local.get $need)) (local.set $bump (i32.const 1)))
+        (else
+          (local.set $rem (i32.sub (local.get $ts) (local.get $need)))
+          (if (i32.lt_u (local.get $rem) (i32.const 16)) (then (local.set $need (local.get $ts))))))
+      ;; Cover zeroing and both split headers before the first destructive write.
+      (local.set $tw (call $hp_direct_span (local.get $target) (local.get $ts)))
+      (if (i32.eqz (local.get $tw)) (then (return (i32.const 0))))
+      (if (i32.gt_u (local.get $need)
+            (i32.sub (i32.sub (i32.atomic.load offset=8 (local.get $tr)) (i32.atomic.load (local.get $tr)))
+              (i32.atomic.load offset=12 (local.get $tr))))
+        (then (if (i32.eqz (local.get $bump)) (then (return (i32.const 0))))))))
+    ;; Apply has no fallible calls, callbacks, paging or waits. Writer peers
+    ;; may charge distinct owned blocks concurrently; use atomic arithmetic.
+    (if (local.get $kind)
+      (then
+        (i32.store offset=4 (local.get $tw) (global.get $free_list))
+        (global.set $free_list (local.get $target))
+        (drop (i32.atomic.rmw.sub offset=12 (local.get $tr) (local.get $ts)))
+        (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))
+        (return (i32.const 1))))
+    (local.set $ptr (local.get $target))
+    (if (local.get $bump)
+      (then
+        (i32.store (local.get $tw) (local.get $need))
+        (global.set $heap_ptr (i32.add (local.get $target) (local.get $need)))
+        (i32.atomic.store offset=8 (local.get $tr) (global.get $heap_ptr)))
+      (else
+        (if (i32.ge_u (local.get $rem) (i32.const 16))
+          (then
+            (i32.store (local.get $tw) (local.get $rem))
+            (local.set $ptr (i32.add (local.get $target) (local.get $rem)))
+            (local.set $tw (i32.add (local.get $tw) (local.get $rem)))
+            (i32.store (local.get $tw) (local.get $need)))
+          (else
+            (local.set $next (i32.load offset=4 (local.get $tw)))
+            (if (local.get $chosen_prev)
+              (then (i32.store offset=4 (local.get $chosen_prev) (local.get $next)))
+              (else (global.set $free_list (local.get $next))))))
+        (memory.fill (i32.add (local.get $tw) (i32.const 4)) (i32.const 0) (i32.sub (local.get $need) (i32.const 4)))))
+    (drop (i32.atomic.rmw.add offset=12 (local.get $tr) (local.get $need)))
+    (global.set $heap_stat_allocs (i32.add (global.get $heap_stat_allocs) (i32.const 1)))
+    (global.set $heap_stat_steps (i64.add (global.get $heap_stat_steps) (i64.extend_i32_u (local.get $work))))
+    (i32.add (local.get $ptr) (i32.const 4)))
+
+  (func $hp_direct_transition (param $kind i32) (param $value i32) (result i32)
+    (local $token i32) (local $answer i32)
+    (local.set $token (call $hx_publication_enter))
+    (if (i32.eqz (local.get $token)) (then (return (i32.const 0))))
+    (local.set $answer (call $hp_direct_apply (local.get $kind) (local.get $value)))
+    (call $hx_publication_leave (local.get $token))
+    (local.get $answer))
+
   ;; Free-list allocator. Each allocated block has a 4-byte size header at ptr-4.
   ;; Free blocks: [size:4][next_guest_ptr:4][...]. Min block = 16 bytes.
   ;; Small requests try the bins above first; the rest walk $free_list first-fit
@@ -3239,6 +3464,8 @@
     (local $prev_w i32) (local $cur i32) (local $cur_w i32)
     (local $bsz i32) (local $rem i32) (local $steps i32) (local $from_free i32)
     (local $cur_rec i32) (local $bi i32) (local $bv i64) (local $next i32)
+    (if (i32.or (global.get $hx_control) (i32.or (global.get $hx_retired) (i64.ne (global.get $hx_ticket) (i64.const 0))))
+      (then (return (call $hp_direct_transition (i32.const 0) (local.get $size)))))
     ;; Refuse huge/overflowing allocations before adding the block header.
     (if (i32.gt_u (local.get $size) (i32.const 0x7FFFFFF0))
       (then
@@ -3524,6 +3751,11 @@
   (func $heap_free_impl (param $guest_ptr i32) (param $require_global i32) (result i32)
     (local $block i32) (local $w i32) (local $raw i32) (local $size i32)
     (local $cur i32) (local $steps i32) (local $rec i32)
+    (if (i32.or (global.get $hx_control) (i32.or (global.get $hx_retired) (i64.ne (global.get $hx_ticket) (i64.const 0))))
+      (then
+        ;; Global tag claim/mark is not integrated by this direct generic slice.
+        (if (local.get $require_global) (then (return (i32.const 0))))
+        (return (call $hp_direct_transition (i32.const 1) (local.get $guest_ptr)))))
     (if (i32.eqz (local.get $guest_ptr)) (then (return (i32.const 0))))
     (local.set $block (i32.sub (local.get $guest_ptr) (i32.const 4)))
     (if (local.get $require_global)
