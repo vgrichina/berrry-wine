@@ -1591,3 +1591,144 @@
     (global.set $flag_sign_shift (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32))))
     (global.set $saved_cf        (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 36))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 40))))
+
+  ;; UNUSED allocator exclusion prerequisite. NO production callers/exports.
+  ;; This is NOT admission for the production header reader or compactor: all
+  ;; mapping/header/arena/guest/host/lifecycle publishers must first participate.
+  ;;
+  ;; Caller owns a distinct, resident, 16-byte/8-aligned control block, zeroed
+  ;; BEFORE sharing, alive until every attached instance is destroyed. Never
+  ;; copy/reset/recycle it, restore it over live peers, or alias it with payload.
+  ;; +0 atomic i64: 0 idle; 1..0x7fffffff participating writer INSTANCES;
+  ;; 0x4000000000000000 | ticket exclusive owner; bit63 terminal poison.
+  ;; +8 atomic i64: monotonic ticket dispenser (never wraps/reuses tickets).
+  ;; Instance globals are single-executor state, not shared owner identity.
+  ;; Nested same-mode entry counts locally. Cross-mode entry ALWAYS refuses;
+  ;; in particular an active writer must fully leave, discard structural reads,
+  ;; then attempt exclusivity and later reacquire/revalidate before mutation.
+  ;;
+  ;; Every attempt is bounded, nonwaiting and callback/import/pager-free. A
+  ;; failed attempt owns NOTHING new and must never be treated as admission.
+  ;; Hold neither mode through imports, callbacks, paging, waits or yielding.
+  ;; On an unexpected trap do not resume structural work: poison via abandon
+  ;; at the embedding boundary or discard the entire memory domain. A vanished
+  ;; holder leaves its count/owner in memory, denying exclusivity indefinitely.
+  ;; There is deliberately NO force-unlock, timeout recovery or peer takeover.
+  ;; Terminal poison survives concurrent writer releases. Clean detach permits
+  ;; peer/instance handoff only after release; rebind consumes a fresh ticket.
+  (global $hx_control (mut i32) (i32.const 0))
+  (global $hx_ticket (mut i64) (i64.const 0))
+  (global $hx_depth (mut i32) (i32.const 0))
+  (global $hx_mode (mut i32) (i32.const 0))
+  (global $hx_retired (mut i32) (i32.const 0))
+
+  (func $hx_bind (param $control i32) (result i32)
+    (local $ticket i64)
+    (if (global.get $hx_retired) (then (return (i32.const 0))))
+    (if (global.get $hx_control) (then (return (i32.const 0))))
+    (if (i32.lt_u (local.get $control) (i32.const 16)) (then (return (i32.const 0))))
+    (if (i32.and (local.get $control) (i32.const 7)) (then (return (i32.const 0))))
+    (if (i64.gt_u (i64.add (i64.extend_i32_u (local.get $control)) (i64.const 16))
+          (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16)))
+      (then (return (i32.const 0))))
+    (if (i64.lt_s (i64.atomic.load (local.get $control)) (i64.const 0))
+      (then (return (i32.const 0))))
+    (local.set $ticket (i64.atomic.load offset=8 (local.get $control)))
+    (if (i64.ge_u (local.get $ticket) (i64.const 0x3fffffffffffffff))
+      (then (return (i32.const 0))))
+    (if (i64.ne (i64.atomic.rmw.cmpxchg offset=8 (local.get $control)
+          (local.get $ticket) (i64.add (local.get $ticket) (i64.const 1))) (local.get $ticket))
+      (then (return (i32.const 0))))
+    ;; Poison can race ticket reservation. A consumed ticket is never recycled.
+    (if (i64.lt_s (i64.atomic.load (local.get $control)) (i64.const 0))
+      (then (return (i32.const 0))))
+    (global.set $hx_ticket (i64.add (local.get $ticket) (i64.const 1)))
+    (global.set $hx_control (local.get $control))
+    (i32.const 1))
+
+  (func $hx_writer_enter (result i32)
+    (local $state i64)
+    (if (global.get $hx_retired) (then (return (i32.const 0))))
+    (if (i32.eqz (global.get $hx_control)) (then (return (i32.const 0))))
+    (if (i32.eq (global.get $hx_mode) (i32.const 2)) (then (return (i32.const 0))))
+    (if (i32.eq (global.get $hx_depth) (i32.const 0x7fffffff)) (then (return (i32.const 0))))
+    (local.set $state (i64.atomic.load (global.get $hx_control)))
+    (if (i64.gt_u (local.get $state) (i64.const 0x7ffffffe)) (then (return (i32.const 0))))
+    (if (global.get $hx_depth)
+      (then
+        (if (i64.eqz (local.get $state)) (then (return (i32.const 0)))))
+      (else
+        (if (i64.ne (i64.atomic.rmw.cmpxchg (global.get $hx_control)
+              (local.get $state) (i64.add (local.get $state) (i64.const 1))) (local.get $state))
+          (then (return (i32.const 0))))))
+    (global.set $hx_mode (i32.const 1))
+    (global.set $hx_depth (i32.add (global.get $hx_depth) (i32.const 1)))
+    (i32.const 1))
+
+  (func $hx_writer_leave (result i32)
+    (if (global.get $hx_retired) (then (return (i32.const 0))))
+    (if (i32.ne (global.get $hx_mode) (i32.const 1)) (then (return (i32.const 0))))
+    (if (i32.eqz (global.get $hx_depth)) (then (return (i32.const 0))))
+    (global.set $hx_depth (i32.sub (global.get $hx_depth) (i32.const 1)))
+    (if (i32.eqz (global.get $hx_depth))
+      (then
+        ;; This instance still owns one count. Other writers can change their
+        ;; counts or OR poison, but cannot remove ours. Subtraction preserves
+        ;; poison and requires no retry/wait while still counted as a writer.
+        (drop (i64.atomic.rmw.sub (global.get $hx_control) (i64.const 1)))
+        (global.set $hx_mode (i32.const 0))))
+    (i32.const 1))
+
+  (func $hx_reader_enter (result i32)
+    (local $owner i64)
+    (if (global.get $hx_retired) (then (return (i32.const 0))))
+    (if (i32.eqz (global.get $hx_control)) (then (return (i32.const 0))))
+    (if (i32.eq (global.get $hx_mode) (i32.const 1)) (then (return (i32.const 0))))
+    (if (i32.eq (global.get $hx_depth) (i32.const 0x7fffffff)) (then (return (i32.const 0))))
+    (local.set $owner (i64.or (i64.const 0x4000000000000000) (global.get $hx_ticket)))
+    (if (global.get $hx_depth)
+      (then
+        (if (i64.ne (i64.atomic.load (global.get $hx_control)) (local.get $owner))
+          (then (return (i32.const 0)))))
+      (else
+        (if (i64.ne (i64.atomic.rmw.cmpxchg (global.get $hx_control)
+              (i64.const 0) (local.get $owner)) (i64.const 0))
+          (then (return (i32.const 0))))))
+    (global.set $hx_mode (i32.const 2))
+    (global.set $hx_depth (i32.add (global.get $hx_depth) (i32.const 1)))
+    (i32.const 1))
+
+  (func $hx_exclusive (result i32)
+    (if (global.get $hx_retired) (then (return (i32.const 0))))
+    (if (i32.ne (global.get $hx_mode) (i32.const 2)) (then (return (i32.const 0))))
+    (if (i32.eqz (global.get $hx_depth)) (then (return (i32.const 0))))
+    (i64.eq (i64.atomic.load (global.get $hx_control))
+      (i64.or (i64.const 0x4000000000000000) (global.get $hx_ticket))))
+
+  (func $hx_reader_leave (result i32)
+    (local $owner i64)
+    (if (i32.eqz (call $hx_exclusive)) (then (return (i32.const 0))))
+    (if (i32.eq (global.get $hx_depth) (i32.const 1))
+      (then
+        (local.set $owner (i64.or (i64.const 0x4000000000000000) (global.get $hx_ticket)))
+        (if (i64.ne (i64.atomic.rmw.cmpxchg (global.get $hx_control)
+              (local.get $owner) (i64.const 0)) (local.get $owner))
+          (then (return (i32.const 0))))
+        (global.set $hx_mode (i32.const 0))))
+    (global.set $hx_depth (i32.sub (global.get $hx_depth) (i32.const 1)))
+    (i32.const 1))
+
+  (func $hx_detach (result i32)
+    (if (global.get $hx_retired) (then (return (i32.const 0))))
+    (if (i32.eqz (global.get $hx_control)) (then (return (i32.const 0))))
+    (if (global.get $hx_depth) (then (return (i32.const 0))))
+    (global.set $hx_control (i32.const 0))
+    (global.set $hx_ticket (i64.const 0))
+    (i32.const 1))
+
+  (func $hx_abandon
+    ;; May also be called by an idle attached peer after another holder dies.
+    ;; It invalidates the WHOLE domain, never makes the lost count available.
+    (if (global.get $hx_control)
+      (then (drop (i64.atomic.rmw.or (global.get $hx_control) (i64.const 0x8000000000000000)))))
+    (global.set $hx_retired (i32.const 1)))
