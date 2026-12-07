@@ -358,3 +358,13 @@ without `--no-spin-park` (`--app=civ2_mge --batch-size=100000
 260 empty-peek parks still taken elsewhere. Evidence:
 `scratch/runs/20261130-merge-stack/small/` (`civ2-fix2-3400.txt`,
 `civ2-fix2-end.png`, `civ2-park-stack2600.txt`).
+
+## Current media gate, 2026-12-07
+
+[The fresh two-variant verdict](civilization2-tier-a-current-main-verdict-20261207T1228.md)
+finds missing registered CUE tracks in both fixtures, including each Track 01.
+Current-main production media preflight fails with ENOENT before either guest
+can launch. This supersedes historical local-media availability, not historical
+game observations; neither original Win16 nor MGE receives a current gameplay
+or release promotion. Exact missing paths, sizes, archive recovery hashes and
+distinct executable identities are recorded there.
