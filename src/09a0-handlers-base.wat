@@ -5700,6 +5700,9 @@
   (func $handle_HeapCreate (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (i32.ne (i32.and (local.get $arg0) (i32.const 0x04000000)) (i32.const 0)) (then
       (call $toolhelp_return (call $shared_heap_api (i32.const 1) (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0)) (i32.const 3)) (return)))
+    ;; Resident lifecycle is outside this transaction slice.
+    (if (call $hp_was_bound) (then
+      (call $toolhelp_return (i32.const 0) (i32.const 3)) (return)))
     (i32.store offset=0 (global.get $reg_base) (call $heap_alloc (i32.const 8)))
     (if (i32.load offset=0 (global.get $reg_base))
       (then
@@ -5713,6 +5716,9 @@
   (func $handle_HeapDestroy (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (call $shared_heap_handle (local.get $arg0)) (then
       (call $toolhelp_return (call $shared_heap_api (i32.const 2) (local.get $arg0) (i32.const 0) (i32.const 0) (i32.const 0)) (i32.const 1)) (return)))
+    ;; Resident lifecycle is outside this transaction slice.
+    (if (call $hp_was_bound) (then
+      (call $toolhelp_return (i32.const 0) (i32.const 1)) (return)))
     (if (i32.and
           (i32.ne (local.get $arg0) (global.get $PROCESS_HEAP_HANDLE))
           (call $heap_api_handle_valid (local.get $arg0)))
@@ -5732,6 +5738,10 @@
     (local $record i32) (local $ptr i32)
     (if (call $shared_heap_handle (local.get $arg0)) (then
       (call $toolhelp_return (call $shared_heap_api (i32.const 3) (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0)) (i32.const 3)) (return)))
+    ;; Previously bound identities NEVER escape to legacy orchestration.
+    (if (call $hp_was_bound) (then
+      (call $toolhelp_return (call $hh_transition (i32.const 0)
+        (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0)) (i32.const 3)) (return)))
     (if (i32.eqz (call $heap_api_handle_valid (local.get $arg0)))
       (then
         (global.set $last_error (i32.const 6)) ;; ERROR_INVALID_HANDLE
@@ -5754,6 +5764,10 @@
   (func $handle_HeapFree (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (if (call $shared_heap_handle (local.get $arg0)) (then
       (call $toolhelp_return (call $shared_heap_api (i32.const 4) (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0)) (i32.const 3)) (return)))
+    ;; Previously bound identities NEVER escape to legacy orchestration.
+    (if (call $hp_was_bound) (then
+      (call $toolhelp_return (call $hh_transition (i32.const 1)
+        (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0)) (i32.const 3)) (return)))
     (if (i32.or (i32.eqz (call $heap_api_handle_valid (local.get $arg0)))
                 (i32.eqz (local.get $arg2)))
       (then
@@ -5791,6 +5805,10 @@
     (local $tmp i32) (local $old_usable i32) (local $copy i32) (local $record i32)
     (if (call $shared_heap_handle (local.get $arg0)) (then
       (call $toolhelp_return (call $shared_heap_api (i32.const 5) (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)) (i32.const 4)) (return)))
+    ;; Previously bound identities NEVER escape to legacy orchestration.
+    (if (call $hp_was_bound) (then
+      (call $toolhelp_return (call $hh_transition (i32.const 3)
+        (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)) (i32.const 4)) (return)))
     (if (i32.eqz (call $heap_api_handle_valid (local.get $arg0)))
       (then
         (global.set $last_error (i32.const 6)) ;; ERROR_INVALID_HANDLE

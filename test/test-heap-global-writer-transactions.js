@@ -34,6 +34,11 @@ const extra = ops.map(n => `(export "dw_${n}" (func $hx_${n}))`).join('\n') +
       (call $handle_Local${n} (local.get $a) (local.get $b) (local.get $c)
         (i32.const 0) (i32.const 0) (i32.const 0))
       (i32.load (global.get $reg_base)))`).join('\n')}
+  ${['Alloc','Free','ReAlloc','Size','Create','Destroy'].map(n=>
+    `(func (export "api_Heap${n}") (param $a i32) (param $b i32) (param $c i32) (param $d i32) (result i32)
+      (call $handle_Heap${n} (local.get $a) (local.get $b) (local.get $c)
+        (local.get $d) (i32.const 0) (i32.const 0))
+      (i32.load (global.get $reg_base)))`).join('\n')}
   (export "dw_bin_set" (func $heap_bin_set))
   (export "dw_bin_get" (func $heap_bin_get))
   (export "dw_global_free" (func $heap_global_free))
@@ -87,7 +92,7 @@ if (!isMainThread) {
   parentPort.postMessage({ ready: true });
 } else if (require.main === module) main().catch(error => { console.error(error.stack); process.exitCode = 1; });
 
-async function main(reallocation = false, localCases = null) {
+async function main(reallocation = false, localCases = null, family = null) {
   assert.match(process.versions.node, /^24\./);
   const { compileSrcWasm } = require('./compile-src');
   const { watxSourceClosure } = require('../tools/watx-closure');
@@ -224,8 +229,8 @@ async function main(reallocation = false, localCases = null) {
     const p = base + 4, bin = (head, tail = head) => BigInt(head) | (BigInt(tail) << 32n);
     async function api(label, name, args, expected, patches=[], changed={}, instance=1) {
       u32(regs,0x76543210); u32(regs+16,0x100000);
-      await mutation(label, 'api_'+name, [...args,...Array(3-args.length).fill(0)], expected,
-        [...patches,word(regs,expected),word(regs+16,0x100000+(name.replace(/^Local/,'')==='Alloc'?12:name.replace(/^Local/,'')==='ReAlloc'?16:8))],changed,instance);
+      await mutation(label, 'api_'+name, [...args,...Array((name.startsWith('Heap')?4:3)-args.length).fill(0)], expected,
+        [...patches,word(regs,expected),word(regs+16,0x100000+(name.startsWith('Heap')?(name==='HeapReAlloc'?20:name==='HeapDestroy'?8:16):(name.replace(/^Local/,'')==='Alloc'?12:name.replace(/^Local/,'')==='ReAlloc'?16:8)))],changed,instance);
     }
     async function refuse(label, ptr=p) {
       await unchanged(label+' mark','hg_mark',[ptr],undefined);
@@ -535,6 +540,6 @@ async function main(reallocation = false, localCases = null) {
     report.peerJoined = true; report.inputsHeld = 0; report.pendingRequests = pending.size;
     if (emit) write(path.join(emit, 'acceptance.json'), report);
   }
-  console.log('PASS '+(localCases?'Local':'Global')+' transactions ' + report.checks.length + ' checks');
+  console.log('PASS '+(family||(localCases?'Local':'Global'))+' transactions ' + report.checks.length + ' checks');
 }
 module.exports = { transform, main };

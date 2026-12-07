@@ -15,7 +15,7 @@ async function cases(c) {
   const tx=source.split('  (func $hl_transition ')[1].split('  (func $hl_apply ')[0];
   assert.deepEqual([...tx.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m=>m[1]),
     ['$hx_reader_enter','$hl_apply','$hx_reader_leave','$hx_publication_enter','$hl_apply','$hx_publication_leave']);
-  const apply=source.split('  (func $hl_apply ')[1].split('  ;; Active resource-lookup')[0];
+  const apply=source.split('  (func $hl_apply ')[1].split('  ;; Resident public Heap APIs.')[0].split('  ;; Active resource-lookup')[0];
   assert.deepEqual([...new Set([...apply.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m=>m[1]))].sort(),
     ['$heap_validation_plan','$hp_direct_apply','$hp_direct_span','$hp_bin_push'].sort());
   assert.doesNotMatch(apply,/\$g2w|\$host_|\$hx_|\$heap_global_|\((?:call_indirect|return_call|memory\.grow|[if]\d+\.atomic\.wait)\b/);

@@ -1554,7 +1554,13 @@
   ;; No g2w, pager, callback, global scratch, writes or pressure recovery here.
   (func $heap_validation_plan (param $mode i32) (param $value i32)
       (param $requested_rec i32) (param $handle i32) (result i32)
-    (local $work i32) (local $member i64) (local $target i32) (local $size i32)
+    (call $heap_validation_plan_after (local.get $mode) (local.get $value)
+      (local.get $requested_rec) (local.get $handle) (i32.const 0)))
+
+  ;; Metadata preflight callers carry their visits into the SAME proof budget.
+  (func $heap_validation_plan_after (param $mode i32) (param $value i32)
+      (param $requested_rec i32) (param $handle i32) (param $work i32) (result i32)
+    (local $member i64) (local $target i32) (local $size i32)
     (local $answer i32) (local $handle_block i32) (local $count i32) (local $i i32)
     (local $rec i32) (local $base i32) (local $end i32) (local $free i32)
     (local $found_rec i32) (local $chain i32) (local $cur i32) (local $tail i32)

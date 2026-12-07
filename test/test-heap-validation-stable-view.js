@@ -90,7 +90,7 @@ async function main() {
   const plan = source.split('  (func $heap_validation_plan ')[1].split('  ;; Compact this instance')[0];
   assert(plan);
   assert.deepEqual([...new Set([...plan.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m => m[1]))].sort(),
-    ['$hp_member', '$hp_direct_span', '$heap_bin_get', '$heap_bin_index'].sort());
+    ['$heap_validation_plan_after', '$hp_member', '$hp_direct_span', '$heap_bin_get', '$heap_bin_index'].sort());
   assert.doesNotMatch(plan, /\((?:call_indirect|return_call|global\.set|memory\.(?:grow|copy|fill)|[if]\d+\.(?:store|atomic\.(?:store|rmw|wait)))/);
   assert.match(plan, /262144/);
   const emit = process.argv.find(a => a.startsWith('--emit='))?.slice(7);

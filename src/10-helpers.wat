@@ -4448,6 +4448,287 @@
     (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))
     (local.get $new))
 
+  ;; Resident public Heap APIs. Serial private ownership remains a caller
+  ;; precondition: hx excludes readers, NOT peer writers/lifecycle stores.
+  ;; One nonblocking metadata lock and one balanced hx interval cover proof,
+  ;; allocator changes, Toolhelp publication, copy and zero. Never-bound and
+  ;; system heaps retain their existing handlers. No binding is activated.
+  (func $hh_transition (param $kind i32) (param $heap i32) (param $flags i32)
+      (param $ptr i32) (param $size i32) (result i32)
+    (local $token i32) (local $answer i32)
+    ;; The caller-owned protocol block cannot alias fixed Toolhelp metadata.
+    (if (i32.and (i32.lt_u (global.get $hx_control) (region.end $TOOLHELP_HEAPS))
+          (i32.gt_u (i32.add (global.get $hx_control) (i32.const 16)) (global.get $TOOLHELP_HEAPS)))
+      (then (return (select (i32.const -1) (i32.const 0) (i32.eq (local.get $kind) (i32.const 2))))))
+    (if (i32.eq (local.get $kind) (i32.const 2))
+      (then (local.set $token (call $hx_reader_enter)))
+      (else
+        (if (global.get $hx_depth) (then (return (i32.const 0))))
+        (local.set $token (call $hx_publication_enter))))
+    (if (i32.eqz (local.get $token))
+      (then (return (select (i32.const -1) (i32.const 0) (i32.eq (local.get $kind) (i32.const 2))))))
+    (local.set $answer (select (i32.const -1) (i32.const 0) (i32.eq (local.get $kind) (i32.const 2))))
+    ;; Do not spin or inherit a metadata lock from another executor.
+    (if (i32.eqz (i32.atomic.rmw.cmpxchg (global.get $TOOLHELP_HEAPS) (i32.const 0) (i32.const 1))) (then
+      (local.set $answer (call $hh_apply (local.get $kind) (local.get $heap)
+        (local.get $flags) (local.get $ptr) (local.get $size)))
+      (i32.atomic.store (global.get $TOOLHELP_HEAPS) (i32.const 0))))
+    (if (i32.eq (local.get $kind) (i32.const 2))
+      (then (if (i32.eqz (call $hx_reader_leave)) (then (local.set $answer (i32.const -1)))))
+      (else (call $hx_publication_leave (local.get $token))))
+    (local.get $answer))
+
+  ;; Exact LIVE UNTAGGED resident allocation, minimum payload, returning
+  ;; authoritative arena + cumulative work. All visits feed the final complete
+  ;; validation budget; no header plausibility or Global/Local tag is ownership.
+  (func $hh_live (param $ptr i32) (param $minimum i32) (param $work i32) (result i64)
+    (local $m i64) (local $rec i32) (local $wa i32) (local $raw i32)
+    (local $i i32) (local $cur i32) (local $cw i32)
+    (if (i32.or (i32.lt_u (local.get $ptr) (i32.const 4))
+          (i32.ne (i32.and (local.get $ptr) (i32.const 7)) (i32.const 4))) (then (return (i64.const 0))))
+    (local.set $m (call $hp_member (i32.sub (local.get $ptr) (i32.const 4)) (local.get $work) (i32.const 0)))
+    (if (i64.eqz (local.get $m)) (then (return (i64.const 0))))
+    (local.set $rec (i32.wrap_i64 (local.get $m)))
+    (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $m) (i64.const 32))))
+    (local.set $wa (call $hp_direct_span (i32.sub (local.get $ptr) (i32.const 4)) (i32.const 8)))
+    (local.set $raw (i32.atomic.load (local.get $wa)))
+    (if (i32.or (i32.ne (i32.and (local.get $raw) (i32.const 7)) (i32.const 0))
+          (i32.or (i32.ge_u (local.get $raw) (global.get $HEAP_LARGE))
+            (i32.lt_u (local.get $raw) (i32.add (local.get $minimum) (i32.const 4)))))
+      (then (return (i64.const 0))))
+    (if (i32.eqz (call $hp_direct_span (i32.sub (local.get $ptr) (i32.const 4)) (local.get $raw)))
+      (then (return (i64.const 0))))
+    (loop $chains
+      (local.set $cur (if (result i32) (i32.lt_u (local.get $i) (global.get $HEAP_BIN_COUNT))
+        (then (i32.wrap_i64 (call $heap_bin_get (local.get $i)))) (else (global.get $free_list))))
+      (block $done (loop $nodes
+        (br_if $done (i32.eqz (local.get $cur)))
+        (if (i32.ge_u (local.get $work) (i32.const 262144)) (then (return (i64.const 0))))
+        (local.set $work (i32.add (local.get $work) (i32.const 1)))
+        (if (i32.eq (local.get $cur) (i32.sub (local.get $ptr) (i32.const 4))) (then (return (i64.const 0))))
+        (local.set $cw (call $hp_direct_span (local.get $cur) (i32.const 8)))
+        (if (i32.eqz (local.get $cw)) (then (return (i64.const 0))))
+        (local.set $cur (i32.load offset=4 (local.get $cw))) (br $nodes)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $chains (i32.le_u (local.get $i) (global.get $HEAP_BIN_COUNT))))
+    (i64.or (i64.shl (i64.extend_i32_u (local.get $work)) (i64.const 32)) (i64.extend_i32_u (local.get $rec))))
+
+  ;; Only after complete proof: no failure, lookup, translation or allocation.
+  (func $hh_release (param $ptr i32) (param $wa i32) (param $size i32) (param $rec i32)
+    (if (i32.le_u (local.get $size) (global.get $HEAP_BIN_MAX))
+      (then (call $hp_bin_push (i32.sub (local.get $ptr) (i32.const 4))
+        (i32.sub (local.get $wa) (i32.const 4)) (local.get $size)))
+      (else
+        (i32.store (local.get $wa) (global.get $free_list))
+        (global.set $free_list (i32.sub (local.get $ptr) (i32.const 4)))))
+    (drop (i32.atomic.rmw.sub offset=12 (local.get $rec) (local.get $size)))
+    (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1))))
+
+  (func $hh_apply (param $kind i32) (param $heap i32) (param $flags i32)
+      (param $ptr i32) (param $size i32) (result i32)
+    (local $failure i32) (local $work i32) (local $m i64) (local $i i32)
+    (local $cur i32) (local $cw i32) (local $buckets i32) (local $bw i32)
+    (local $link i32) (local $node i32) (local $nw i32) (local $np i32)
+    (local $record i32) (local $rw i32) (local $record_link i32) (local $rr i32)
+    (local $old i32) (local $ow i32) (local $or i32) (local $requested i32)
+    (local $j i32) (local $alias i32) (local $aw i32)
+    (local $found i32) (local $handle_found i32) (local $need i32) (local $extra i32)
+    (local $new i32) (local $w i32) (local $total i32) (local $copy i32)
+    (local.set $failure (select (i32.const -1) (i32.const 0) (i32.eq (local.get $kind) (i32.const 2))))
+    ;; Supported Heap flags are independent of Local flags. NO_SERIALIZE and
+    ;; exception generation remain outside this serial resident slice.
+    (if (i32.ne (i32.and (local.get $flags)
+          (if (result i32) (i32.eqz (local.get $kind)) (then (i32.const -9))
+            (else (if (result i32) (i32.eq (local.get $kind) (i32.const 3))
+              (then (i32.const -25)) (else (i32.const -1)))))) (i32.const 0))
+      (then (return (local.get $failure))))
+    (if (i32.eqz (local.get $kind)) (then
+      ;; HeapAlloc's third argument is bytes, not a pointer.
+      (local.set $size (local.get $ptr)) (local.set $ptr (i32.const 0))))
+    (if (i32.or (i32.gt_u (local.get $size) (i32.const 0x7FFFFFF0))
+          (i32.and (i32.ne (local.get $kind) (i32.const 0)) (i32.eqz (local.get $ptr))))
+      (then (return (local.get $failure))))
+    ;; Exact registered private handles, not a plausible magic word alone.
+    (local.set $handle_found (i32.eq (local.get $heap) (global.get $PROCESS_HEAP_HANDLE)))
+    (local.set $cur (i32.load offset=4 (global.get $TOOLHELP_HEAPS)))
+    (block $handles_done (loop $handles
+      (br_if $handles_done (i32.eqz (local.get $cur)))
+      (local.set $m (call $hh_live (local.get $cur) (i32.const 8) (local.get $work)))
+      (if (i64.eqz (local.get $m)) (then (return (local.get $failure))))
+      (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $m) (i64.const 32))))
+      (local.set $cw (i32.add (i32.sub (local.get $cur) (global.get $image_base)) (global.get $GUEST_BASE)))
+      (if (i32.ne (i32.load (local.get $cw)) (global.get $PRIVATE_HEAP_MAGIC)) (then (return (local.get $failure))))
+      (if (i32.eq (local.get $cur) (local.get $ptr)) (then (return (local.get $failure))))
+      (if (i32.eq (local.get $cur) (local.get $heap)) (then (local.set $handle_found (i32.const 1))))
+      (local.set $cur (i32.load offset=4 (local.get $cw))) (br $handles)))
+    (if (i32.eqz (local.get $handle_found)) (then (return (local.get $failure))))
+    (if (local.get $ptr) (then
+      (local.set $m (call $hh_live (local.get $ptr) (i32.const 0) (local.get $work)))
+      (if (i64.eqz (local.get $m)) (then (return (local.get $failure))))
+      (local.set $or (i32.wrap_i64 (local.get $m)))
+      (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $m) (i64.const 32))))
+      (local.set $ow (i32.add (i32.sub (local.get $ptr) (global.get $image_base)) (global.get $GUEST_BASE)))
+      (local.set $old (i32.load (i32.sub (local.get $ow) (i32.const 4))))))
+    (local.set $buckets (i32.load offset=12 (global.get $TOOLHELP_HEAPS)))
+    (if (local.get $buckets) (then
+      (if (i32.eq (local.get $buckets) (local.get $ptr)) (then (return (local.get $failure))))
+      (local.set $m (call $hh_live (local.get $buckets) (i32.const 4096) (local.get $work)))
+      (if (i64.eqz (local.get $m)) (then (return (local.get $failure))))
+      (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $m) (i64.const 32))))
+      (local.set $bw (i32.add (i32.sub (local.get $buckets) (global.get $image_base)) (global.get $GUEST_BASE)))
+      ;; Entire directory, including late buckets, exact nodes and termination.
+      (loop $buckets_scan
+        (local.set $link (i32.add (local.get $bw) (i32.shl (local.get $i) (i32.const 2))))
+        (block $bucket_done (loop $records
+          (local.set $node (i32.load (local.get $link)))
+          (br_if $bucket_done (i32.eqz (local.get $node)))
+          (if (i32.or (i32.eq (local.get $node) (local.get $ptr))
+                (i32.or (i32.eq (local.get $node) (local.get $buckets)) (i32.eq (local.get $node) (local.get $heap))))
+            (then (return (local.get $failure))))
+          (local.set $m (call $hh_live (local.get $node) (i32.const 16) (local.get $work)))
+          (if (i64.eqz (local.get $m)) (then (return (local.get $failure))))
+          (if (i32.eq (i32.load offset=8 (i32.add (i32.sub (local.get $node) (global.get $image_base)) (global.get $GUEST_BASE))) (local.get $ptr))
+            (then (local.set $rr (i32.wrap_i64 (local.get $m)))))
+          (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $m) (i64.const 32))))
+          (local.set $nw (i32.add (i32.sub (local.get $node) (global.get $image_base)) (global.get $GUEST_BASE)))
+          (local.set $np (i32.load offset=8 (local.get $nw)))
+          (if (i32.ne (i32.and (i32.shr_u (local.get $np) (i32.const 3)) (i32.const 1023)) (local.get $i))
+            (then (return (local.get $failure))))
+          (if (i32.gt_u (i32.load offset=12 (local.get $nw)) (i32.const 0x7FFFFFF0))
+            (then (return (local.get $failure))))
+          (local.set $m (call $hh_live (local.get $np) (i32.load offset=12 (local.get $nw)) (local.get $work)))
+          (if (i64.eqz (local.get $m)) (then (return (local.get $failure))))
+          (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $m) (i64.const 32))))
+          (if (i32.or (i32.eq (local.get $np) (local.get $node))
+                (i32.eq (local.get $np) (local.get $buckets))) (then (return (local.get $failure))))
+          ;; Neither metadata nor public objects may adopt a heap descriptor.
+          (local.set $handle_found (i32.eq (i32.load offset=4 (local.get $nw)) (global.get $PROCESS_HEAP_HANDLE)))
+          (local.set $cur (i32.load offset=4 (global.get $TOOLHELP_HEAPS)))
+          (block $descriptors_done (loop $descriptors
+            (br_if $descriptors_done (i32.eqz (local.get $cur)))
+            (if (i32.ge_u (local.get $work) (i32.const 262144)) (then (return (local.get $failure))))
+            (local.set $work (i32.add (local.get $work) (i32.const 1)))
+            (if (i32.or (i32.eq (local.get $cur) (local.get $node))
+                  (i32.eq (local.get $cur) (local.get $np))) (then (return (local.get $failure))))
+            (if (i32.eq (local.get $cur) (i32.load offset=4 (local.get $nw)))
+              (then (local.set $handle_found (i32.const 1))))
+            (local.set $cur (i32.load offset=4 (i32.add (i32.sub (local.get $cur) (global.get $image_base)) (global.get $GUEST_BASE))))
+            (br $descriptors)))
+          (if (i32.eqz (local.get $handle_found)) (then (return (local.get $failure))))
+          (if (i32.eq (local.get $np) (local.get $ptr)) (then
+            (if (local.get $found) (then (return (local.get $failure))))
+            (if (i32.ne (i32.load offset=4 (local.get $nw)) (local.get $heap)) (then (return (local.get $failure))))
+            (local.set $found (i32.const 1)) (local.set $record (local.get $node))
+            (local.set $rw (local.get $nw)) (local.set $record_link (local.get $link))
+            (local.set $requested (i32.load offset=12 (local.get $nw)))
+            (if (i32.gt_u (local.get $requested) (i32.sub (local.get $old) (i32.const 4)))
+              (then (return (local.get $failure))))))
+          (local.set $link (local.get $nw)) (br $records)))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $buckets_scan (i32.lt_u (local.get $i) (i32.const 1024))))))
+    (if (i32.and (i32.ne (local.get $kind) (i32.const 0)) (i32.eqz (local.get $found)))
+      (then (return (local.get $failure))))
+    ;; Complete directory alias proof: every public allocation is distinct
+    ;; from every metadata node and every other public allocation. The whole
+    ;; nested walk carries the SAME aggregate visit budget, never a new proof.
+    (if (local.get $buckets) (then
+      (local.set $i (i32.const 0))
+      (loop $outer_buckets
+        (local.set $cur (i32.load (i32.add (local.get $bw) (i32.shl (local.get $i) (i32.const 2)))))
+        (block $outer_done (loop $outer_nodes
+          (br_if $outer_done (i32.eqz (local.get $cur)))
+          (local.set $cw (i32.add (i32.sub (local.get $cur) (global.get $image_base)) (global.get $GUEST_BASE)))
+          (local.set $j (i32.const 0))
+          (loop $inner_buckets
+            (local.set $alias (i32.load (i32.add (local.get $bw) (i32.shl (local.get $j) (i32.const 2)))))
+            (block $inner_done (loop $inner_nodes
+              (br_if $inner_done (i32.eqz (local.get $alias)))
+              (if (i32.ge_u (local.get $work) (i32.const 262144)) (then (return (local.get $failure))))
+              (local.set $work (i32.add (local.get $work) (i32.const 1)))
+              (local.set $aw (i32.add (i32.sub (local.get $alias) (global.get $image_base)) (global.get $GUEST_BASE)))
+              (if (i32.or (i32.eq (i32.load offset=8 (local.get $cw)) (local.get $alias))
+                    (i32.and (i32.ne (local.get $cur) (local.get $alias))
+                      (i32.eq (i32.load offset=8 (local.get $cw)) (i32.load offset=8 (local.get $aw)))))
+                (then (return (local.get $failure))))
+              (local.set $alias (i32.load (local.get $aw))) (br $inner_nodes)))
+            (local.set $j (i32.add (local.get $j) (i32.const 1)))
+            (br_if $inner_buckets (i32.lt_u (local.get $j) (i32.const 1024))))
+          (local.set $cur (i32.load (local.get $cw))) (br $outer_nodes)))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $outer_buckets (i32.lt_u (local.get $i) (i32.const 1024))))))
+    ;; Full allocator proof sees all successors/arenas/bins/lists/tails/charges.
+    ;; Metadata visits are NOT reset. The original aggregate262144 remains.
+    (if (i32.eqz (call $heap_validation_plan_after (i32.const 0) (local.get $ptr)
+          (i32.const 0) (local.get $heap) (local.get $work))) (then (return (local.get $failure))))
+    (if (i32.eq (local.get $kind) (i32.const 2)) (then (return (local.get $requested))))
+    (if (i32.eq (local.get $kind) (i32.const 1)) (then
+      ;; Free commitment: exact target + its separately allocated record.
+      (i32.store (local.get $record_link) (i32.load (local.get $rw)))
+      (call $hh_release (local.get $ptr) (local.get $ow) (local.get $old) (local.get $or))
+      (call $hh_release (local.get $record) (local.get $rw)
+        (i32.load (i32.sub (local.get $rw) (i32.const 4))) (local.get $rr))
+      (return (i32.const 1))))
+    (if (i32.eq (local.get $kind) (i32.const 3)) (then
+      (if (i32.le_u (local.get $size) (i32.sub (local.get $old) (i32.const 4))) (then
+        ;; Fitting in-place commitment: keep extent, update requested bytes.
+        (if (i32.and (i32.ne (i32.and (local.get $flags) (i32.const 8)) (i32.const 0))
+              (i32.gt_u (local.get $size) (local.get $requested))) (then
+          (memory.fill (i32.add (local.get $ow) (local.get $requested)) (i32.const 0)
+            (i32.sub (local.get $size) (local.get $requested)))))
+        (i32.store offset=12 (local.get $rw) (local.get $size))
+        (return (local.get $ptr))))
+      (if (i32.and (local.get $flags) (i32.const 16)) (then (return (local.get $failure))))
+      (local.set $new (call $hp_direct_apply (i32.const 0) (local.get $size)))
+      (if (i32.eqz (local.get $new)) (then (return (local.get $failure))))
+      ;; Move commitment: no fallible work after allocation.
+      (local.set $w (i32.add (i32.sub (local.get $new) (global.get $image_base)) (global.get $GUEST_BASE)))
+      (if (i32.and (local.get $flags) (i32.const 8)) (then
+        (memory.fill (local.get $w) (i32.const 0) (local.get $size))))
+      (memory.copy (local.get $w) (local.get $ow) (local.get $requested))
+      (call $hh_release (local.get $ptr) (local.get $ow) (local.get $old) (local.get $or))
+      (i32.store (local.get $record_link) (i32.load (local.get $rw)))
+      (local.set $link (i32.add (local.get $bw)
+        (i32.shl (i32.and (i32.shr_u (local.get $new) (i32.const 3)) (i32.const 1023)) (i32.const 2))))
+      (i32.store (local.get $rw) (i32.load (local.get $link)))
+      (i32.store offset=8 (local.get $rw) (local.get $new))
+      (i32.store offset=12 (local.get $rw) (local.get $size))
+      (i32.store (local.get $link) (local.get $record))
+      (return (local.get $new))))
+    ;; Allocate metadata AND payload with ONE planned allocation. Carve exact
+    ;; allocator extents only after success, so no bookkeeping-OOM rollback.
+    ;; This conservatively requires one contiguous fit; refill/large refuse.
+    (local.set $need (i32.and (i32.add (local.get $size) (i32.const 11)) (i32.const -8)))
+    (if (i32.lt_u (local.get $need) (i32.const 16)) (then (local.set $need (i32.const 16))))
+    (local.set $extra (select (i32.const 24) (i32.const 4128) (local.get $buckets)))
+    (local.set $new (call $hp_direct_apply (i32.const 0)
+      (i32.sub (i32.add (local.get $need) (local.get $extra)) (i32.const 4))))
+    (if (i32.eqz (local.get $new)) (then (return (local.get $failure))))
+    ;; Allocation commitment: no fallible operation follows.
+    (local.set $w (i32.add (i32.sub (local.get $new) (global.get $image_base)) (global.get $GUEST_BASE)))
+    (local.set $total (i32.load (i32.sub (local.get $w) (i32.const 4))))
+    (if (i32.eqz (local.get $buckets)) (then
+      (local.set $buckets (local.get $new)) (local.set $bw (local.get $w))
+      (i32.store (i32.sub (local.get $w) (i32.const 4)) (i32.const 4104))
+      (memory.fill (local.get $bw) (i32.const 0) (i32.const 4100))
+      (i32.store offset=12 (global.get $TOOLHELP_HEAPS) (local.get $buckets))
+      (local.set $new (i32.add (local.get $new) (i32.const 4104)))
+      (local.set $w (i32.add (local.get $w) (i32.const 4104)))))
+    (local.set $record (local.get $new)) (local.set $rw (local.get $w))
+    (i32.store (i32.sub (local.get $rw) (i32.const 4)) (i32.const 24))
+    (local.set $new (i32.add (local.get $new) (i32.const 24)))
+    (local.set $w (i32.add (local.get $w) (i32.const 24)))
+    (i32.store (i32.sub (local.get $w) (i32.const 4)) (i32.sub (local.get $total) (local.get $extra)))
+    (if (i32.and (local.get $flags) (i32.const 8)) (then
+      (memory.fill (local.get $w) (i32.const 0) (local.get $size))))
+    (local.set $link (i32.add (local.get $bw)
+      (i32.shl (i32.and (i32.shr_u (local.get $new) (i32.const 3)) (i32.const 1023)) (i32.const 2))))
+    (i32.store (local.get $rw) (i32.load (local.get $link)))
+    (i32.store offset=4 (local.get $rw) (local.get $heap))
+    (i32.store offset=8 (local.get $rw) (local.get $new))
+    (i32.store offset=12 (local.get $rw) (local.get $size))
+    (i32.store (local.get $link) (local.get $record))
+    (local.get $new))
+
   ;; Active resource-lookup base/RVA. During a Load*/FindResource* handler call
   ;; targeting a DLL, $push_rsrc_ctx sets these to the DLL's load_addr + rsrc_rva.
   ;; Otherwise, they fall back to the main EXE's $image_base / $rsrc_rva.

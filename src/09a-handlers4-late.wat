@@ -2201,6 +2201,10 @@ SetColorAdjustment — validate and copy complete per-DC state.
     (local $size i32)
     (if (call $shared_heap_handle (local.get $arg0)) (then
       (call $toolhelp_return (call $shared_heap_api (i32.const 6) (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0)) (i32.const 3)) (return)))
+    ;; Previously bound identities NEVER escape to legacy orchestration.
+    (if (call $hp_was_bound) (then
+      (call $toolhelp_return (call $hh_transition (i32.const 2)
+        (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0)) (i32.const 3)) (return)))
     (if (i32.eqz (call $heap_api_handle_valid (local.get $arg0)))
       (then
         (global.set $last_error (i32.const 6)) ;; ERROR_INVALID_HANDLE
