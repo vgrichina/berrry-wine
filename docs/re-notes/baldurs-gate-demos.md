@@ -1,5 +1,7 @@
 # Baldur's Gate previews
 
+- 2026-12-07 [committed-main Chapters/BGII family verdict](baldurs-gate-tier-a-current-main-verdict-20261207T1256.md): Chapters reproduces ChVidPal1122 before creation; no gameplay/release pass. BGII is separately recorded as interrupted before gameplay.
+
 Three distinct official previews are useful local-only Infinity Engine
 fixtures. None of their payloads may be committed to this repository; their
 pinned sources and extraction recipes live in `test/candidate-corpus/manifest.json`.

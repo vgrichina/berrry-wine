@@ -1,5 +1,7 @@
 # Baldur's Gate II demo
 
+- 2026-12-07 [committed-main family verdict](baldurs-gate-tier-a-current-main-verdict-20261207T1256.md): Node24.22 named-wait startup failure preserved; correct Node24.18.1 reaches initial character generation, then SIGKILL before creation inputs. Current dungeon gameplay/release remains unproved; both allowed scopes closed.
+
 - 2026-12-05 [Minsc reaches an observed dungeon floor destination](bg2-dungeon-onward-gameplay-20261205.md): original S75301 restored; personally observed arrival at the selected open floor spot. No quest, combat, area-transition or timing claim.
 
 - 2026-12-05 [original S75301 restore and observed party movement](bg2-original-party-gameplay-20261205.md): exact published six-mount configuration fully restored; personally observed party displacement against fixed crystal scenery. One native run, no new timing claim.
