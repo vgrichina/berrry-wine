@@ -63,6 +63,139 @@ function target(inputs, suffix = '') { return path.join(inputs.root, 'test/binar
 async function check(name, run) { await run(); passed++; console.log(`PASS ${name}`); }
 const never = async () => { throw new Error('unexpected network request'); };
 async function main() {
+  const rfPayload = [
+    { name: 'RFIRE/DEMO.EXE', data: 'synthetic EXE text; never executed' },
+    { name: 'RFIRE/ART/ART.CAR', data: 'synthetic art text' },
+    { name: 'RFIRE/RFIREDAT/SOUND/TESTDIR.TMP', data: '' },
+    { name: 'RFIRE/WORLDS/A1.WRL', data: 'synthetic world text' },
+  ];
+  function rfSetup(entries = rfPayload, deflate = true) {
+    const bytes = zip(entries, deflate), inputs = setup();
+    const candidate = inputs.manifest.candidates.find(c => c.id === 'return-fire-demo');
+    // Test-local generated distribution identities; no authentic pins changed.
+    Object.assign(candidate.packages[0], { size: bytes.length,
+      sha256: digest(bytes, 'sha256'), sha1: digest(bytes, 'sha1') });
+    inputs.returnFireInventory = { schemaVersion: 1, sourceSha1: candidate.packages[0].sha1,
+      files: rfPayload.map(f => ({ path: f.name.slice(6), size: Buffer.byteLength(f.data), sha256: digest(Buffer.from(f.data), 'sha256') })) };
+    inputs.apps = { ...inputs.apps, return_fire_demo: structuredClone(inputs.apps.return_fire_demo) };
+    return { inputs, bytes, candidate };
+  }
+  const rfBase = 'test/binaries/candidates/return-fire-demo';
+  const rfTarget = (inputs, relative = '') => path.join(inputs.root, rfBase, relative);
+  const rfBrowser = inputs => rfTarget(inputs, '.wine-assembly-browser.json');
+  await check('Return Fire maintained package and all 58 payload pins retain distinct provenance', () => {
+    const inputs = setup(); inputs.returnFireInventory = real.returnFireInventory;
+    const p = plan('return_fire_demo', inputs);
+    assert.equal(p.status, 'files-not-local-known-recipe');
+    assert.equal(p.recipe.destination, rfBase); assert.equal(p.recipe.exe, 'RFIRE/DEMO.EXE');
+    assert.equal(p.recipe.requiredFiles.length, 58); assert.equal(p.recipe.size, 942701);
+    assert.equal(p.recipe.hashes.sha1, 'd0adc4af348f0e255d60d59c8ba24b760d3cb729');
+    assert.equal(p.recipe.hashes.sha256, '8e55e2761753d1773cbf52d86eb30900a977f7b281ccc920ffb80fbb5b5e56be');
+    assert.equal(p.recipe.requiredFiles.find(f => f.path === 'RFIRE/DEMO.EXE').sha256,
+      'b3407ec82d5e8d181116d2bb7a4998ff180773f3b6f91e98e7156979f3859a63');
+  });
+  await check('Return Fire stored and deflated generated ZIPs publish registered tree and exact VFS inventory', async () => {
+    for (const deflate of [false, true]) {
+      const { inputs, bytes } = rfSetup(rfPayload, deflate);
+      let requests = 0;
+      const server = http.createServer((req, res) => { requests++; res.end(bytes); });
+      await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+      try {
+        const p = await fetchFixture('return_fire_demo', inputs, { transport: url => {
+          assert.equal(url, 'https://archive.org/download/Rfire/RFIRE.zip');
+          return download(`http://127.0.0.1:${server.address().port}/RFIRE.zip`);
+        } });
+        assert.equal(p.status, 'fetched'); assert.equal(p.local.complete, true); assert.equal(requests, 1);
+        assert.equal(p.local.verification, 'registered-inventory-size-and-sha256');
+        assert.equal(p.archive.sha256, digest(bytes, 'sha256')); assert.equal(p.publishedFiles, rfPayload.length);
+        for (const f of rfPayload) {
+          assert.equal(fs.readFileSync(rfTarget(inputs, f.name), 'utf8'), f.data);
+          assert.equal(fs.statSync(rfTarget(inputs, f.name)).nlink, 1);
+        }
+        assert.deepEqual(JSON.parse(fs.readFileSync(rfBrowser(inputs))).files,
+          rfPayload.slice(1).map(f => ({ url: f.name, vfsPath: 'c:\\' + f.name.slice(6).replaceAll('/', '\\'), size: Buffer.byteLength(f.data) })));
+        assert.equal((await fetchFixture('return_fire_demo', inputs, { transport: never })).status, 'local-complete');
+        assert.deepEqual(fs.readdirSync(path.dirname(rfTarget(inputs))), ['return-fire-demo']);
+      } finally { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); }
+    }
+  });
+  await check('Return Fire rejects archive size, SHA-1 and SHA-256 mismatch before publication', async () => {
+    for (const field of ['size', 'sha1', 'sha256']) {
+      const { inputs, bytes, candidate } = rfSetup();
+      candidate.packages[0][field] = field === 'size' ? bytes.length + 1 : '0'.repeat(field === 'sha1' ? 40 : 64);
+      if (field === 'sha1') inputs.returnFireInventory.sourceSha1 = candidate.packages[0].sha1;
+      await assert.rejects(fetchFixture('return_fire_demo', inputs, { transport: async () => bytes }), /recorded archive/);
+      assert.deepEqual(fs.readdirSync(path.dirname(rfTarget(inputs))), []);
+    }
+  });
+  await check('Return Fire rejects independently invalid payload identity and ZIP layout despite matching package pins', async () => {
+    const damaged = structuredClone(rfPayload); damaged[1].data = 'X'.repeat(damaged[1].data.length);
+    for (const entries of [damaged, rfPayload.slice(0, -1),
+      [...rfPayload, { name: 'RFIRE/unrecorded.txt', data: 'extra' }],
+      rfPayload.map(f => ({ ...f, name: f.name.replace('RFIRE/', 'installed/') }))]) {
+      const { inputs, bytes } = rfSetup(entries);
+      await assert.rejects(fetchFixture('return_fire_demo', inputs, { transport: async () => bytes }), /payload|registered executable/);
+      assert.deepEqual(fs.readdirSync(path.dirname(rfTarget(inputs))), []);
+    }
+    const { inputs, candidate } = rfSetup(), invalid = Buffer.from('not a ZIP archive even though its package hashes match');
+    Object.assign(candidate.packages[0], { size: invalid.length, sha256: digest(invalid, 'sha256'), sha1: digest(invalid, 'sha1') });
+    inputs.returnFireInventory.sourceSha1 = candidate.packages[0].sha1;
+    await assert.rejects(fetchFixture('return_fire_demo', inputs, { transport: async () => invalid }), /ZIP/);
+    assert.deepEqual(fs.readdirSync(path.dirname(rfTarget(inputs))), []);
+  });
+  await check('Return Fire rejects provenance or registered destination drift without transport', async () => {
+    for (const change of [
+      i => { i.apps.return_fire_demo.exe = rfBase + '/installed/DEMO.EXE'; },
+      i => { i.apps.return_fire_demo.localFileManifest = rfBase + '/other.json'; },
+      i => { i.apps.return_fire_demo.files.push({ url: 'unexpected.dll' }); },
+      i => { i.manifest.assetRoot = 'elsewhere'; },
+      i => { i.manifest.candidates.find(c => c.id === 'return-fire-demo').packages[0].into = 'installed'; },
+      i => { i.returnFireInventory.sourceSha1 = '0'.repeat(40); }, i => { i.sources = ''; },
+    ]) {
+      const { inputs } = rfSetup(); change(inputs);
+      assert.equal((await fetchFixture('return_fire_demo', inputs, { transport: never })).status, 'missing-provenance');
+      assert.deepEqual(fs.readdirSync(path.dirname(rfTarget(inputs))), []);
+    }
+  });
+  await check('Return Fire verifies local payload bytes and complete companion mappings, not presence', async () => {
+    for (const change of [
+      i => { const f = rfTarget(i, rfPayload[1].name); fs.writeFileSync(f, 'X'.repeat(rfPayload[1].data.length)); },
+      i => fs.writeFileSync(rfBrowser(i), '{partial sync'),
+      i => { const b = JSON.parse(fs.readFileSync(rfBrowser(i))); b.files.pop(); fs.writeFileSync(rfBrowser(i), JSON.stringify(b)); },
+      i => { const b = JSON.parse(fs.readFileSync(rfBrowser(i))); b.files[0].vfsPath = 'c:\\wrong'; fs.writeFileSync(rfBrowser(i), JSON.stringify(b)); },
+      i => { const b = JSON.parse(fs.readFileSync(rfBrowser(i))); b.files[0].loadMode = 'optional'; fs.writeFileSync(rfBrowser(i), JSON.stringify(b)); },
+    ]) {
+      const { inputs, bytes } = rfSetup();
+      await fetchFixture('return_fire_demo', inputs, { transport: async () => bytes }); change(inputs);
+      const before = identity(rfBrowser(inputs));
+      const p = await fetchFixture('return_fire_demo', inputs, { transport: never });
+      assert.equal(p.status, 'local-partial-sync'); assert.equal(p.local.complete, false);
+      assert.deepEqual(identity(rfBrowser(inputs)), before);
+    }
+  });
+  await check('Return Fire preserves preexisting partial and during-download laptop sync with no merge', async () => {
+    for (const during of [false, true]) {
+      const { inputs, bytes } = rfSetup();
+      const filename = rfTarget(inputs, 'RFIRE/laptop-save.dat'); let before;
+      const sync = () => { fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, 'foreign sync'); before = identity(filename); };
+      if (!during) sync();
+      const p = await fetchFixture('return_fire_demo', inputs, { transport: during ? async () => { sync(); return bytes; } : never });
+      assert.equal(p.status, 'local-partial-sync'); assert.deepEqual(identity(filename), before);
+      assert.deepEqual(fs.readdirSync(rfTarget(inputs, 'RFIRE')), ['laptop-save.dat']);
+      assert.deepEqual(fs.readdirSync(path.dirname(rfTarget(inputs))), ['return-fire-demo']);
+    }
+  });
+  await check('Return Fire refuses linked destinations, payloads and inventories without modifying sync', async () => {
+    for (const relative of ['', 'RFIRE/DEMO.EXE', '.wine-assembly-browser.json']) {
+      const { inputs } = rfSetup(), outside = path.join(inputs.root, 'outside');
+      fs.mkdirSync(outside); fs.writeFileSync(path.join(outside, 'marker'), 'keep');
+      const link = rfTarget(inputs, relative); fs.mkdirSync(path.dirname(link), { recursive: true }); fs.symlinkSync(outside, link);
+      const before = identity(path.join(outside, 'marker'));
+      await assert.rejects(fetchFixture('return_fire_demo', inputs, { transport: never }), /symlink/);
+      assert.deepEqual(identity(path.join(outside, 'marker')), before);
+      assert.deepEqual(fs.readdirSync(outside), ['marker']);
+    }
+  });
   function arcanum() { return { ...setup(), manifest: structuredClone(real.manifest),
     apps: { ...real.apps, arcanum_demo: structuredClone(real.apps.arcanum_demo) },
     arcanumNotes: real.arcanumNotes, arcanumIdentityNotes: real.arcanumIdentityNotes }; }

@@ -4470,6 +4470,8 @@
         {
           "url": "https://archive.org/download/Rfire/RFIRE.zip",
           "sha1": "d0adc4af348f0e255d60d59c8ba24b760d3cb729",
+          "size": 942701,
+          "sha256": "8e55e2761753d1773cbf52d86eb30900a977f7b281ccc920ffb80fbb5b5e56be",
           "type": "archive",
           "into": "."
         }

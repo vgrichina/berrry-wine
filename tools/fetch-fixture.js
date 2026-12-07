@@ -35,6 +35,7 @@ const RECIPES = Object.freeze({
   // The original README installs by unzipping. This registration names its
   // payloads directly rather than consuming a generated browser inventory.
   fallout_demo: { candidate: 'fallout-demo', fileRoot: 'falldemo', inlineFiles: true },
+  return_fire_demo: { candidate: 'return-fire-demo', fileRoot: 'RFIRE' },
 });
 // Collection provenance identifies the original installer, not a direct
 // downloadable package or the installed tree. Wise extraction is unsupported.
@@ -230,6 +231,7 @@ function loadInputs(root = ROOT) {
     manifest: JSON.parse(fs.readFileSync(path.join(root, 'test/candidate-corpus/manifest.json'), 'utf8')),
     sources: fs.readFileSync(path.join(root, 'test/binaries/SOURCES.md'), 'utf8'),
     originalSources: fs.readFileSync(path.join(root, 'sources.md'), 'utf8'),
+    returnFireInventory: JSON.parse(fs.readFileSync(path.join(root, 'test/candidate-corpus/return-fire-demo-files.json'), 'utf8')),
     lf2Notes: fs.readFileSync(path.join(root, 'docs/re-notes/little-fighter-2.md'), 'utf8'),
     heroes3Notes: fs.readFileSync(path.join(root, 'docs/re-notes/heroes3-demo.md'), 'utf8'),
     diablo2Record: fs.readFileSync(path.join(root, DIABLO2.record), 'utf8'),
@@ -884,10 +886,81 @@ function arcanumPlan(inputs) {
   result.reason = 'Original acquisition is recorded; read-only RAR/MSI recovery only. Distribution, unpinned setup media and historically prepared installation are distinct; complete payload provenance remains UNKNOWN.';
   return result;
 }
+// The original ZIP and its unchanged payloads have independent maintained
+// identities. Unlike presence-only recipes, certify every payload and the
+// exact companion mappings, including the original zero-byte TESTDIR.TMP.
+function returnFirePlan(inputs) {
+  const { root, apps, manifest, sources, returnFireInventory: inventory } = inputs;
+  const appId = 'return_fire_demo', app = apps[appId];
+  const candidate = manifest.candidates.find(c => c.id === RECIPES[appId].candidate);
+  const destination = 'test/binaries/candidates/return-fire-demo';
+  const exe = 'RFIRE/DEMO.EXE', metadata = destination + '/.wine-assembly-browser.json';
+  const result = { appId, status: 'missing-provenance', recipe: null, reason: null,
+    local: { complete: false, verification: 'registered-inventory-size-and-sha256', missingManifest: true, missing: [], invalid: [] },
+    provenance: { record: 'test/candidate-corpus/manifest.json', sourcesRecord: 'test/binaries/SOURCES.md',
+      payloadRecord: 'test/candidate-corpus/return-fire-demo-files.json', sourcePage: candidate?.sourcePage || null } };
+  const pkg = candidate?.packages?.[0];
+  if (manifest.assetRoot !== 'test/binaries/candidates' || candidate?.fixture ||
+      candidate?.sourcePage !== 'https://archive.org/details/Rfire' || !candidate.localOnly ||
+      candidate.packages?.length !== 1 || pkg.url !== 'https://archive.org/download/Rfire/RFIRE.zip' ||
+      pkg.type !== 'archive' || pkg.into !== '.' || pkg.destination || candidate.postExtract?.length ||
+      !Number.isSafeInteger(pkg.size) || pkg.size <= 0 || pkg.size > LIMIT ||
+      !/^[a-f0-9]{64}$/.test(pkg.sha256 || '') || !/^[a-f0-9]{40}$/.test(pkg.sha1 || '') ||
+      candidate.browser?.fileRoot !== 'RFIRE' || candidate.browser?.exe !== exe ||
+      JSON.stringify(candidate.executables) !== JSON.stringify([exe]) ||
+      app.exe !== destination + '/' + exe || app.localFileManifest !== metadata ||
+      app.files?.length !== 0 || app.dlls?.length || !app.requiredFiles ||
+      !sources.includes('test/candidate-corpus/manifest.json') ||
+      inventory?.schemaVersion !== 1 || inventory.sourceSha1 !== pkg.sha1 || !Array.isArray(inventory.files) || !inventory.files.length) {
+    result.reason = 'Return Fire source package, payload inventory or registered mapping provenance mismatch.';
+    return result;
+  }
+  const requiredFiles = [], names = new Set();
+  for (const file of inventory.files) {
+    const relative = 'RFIRE/' + safeRelative(file.path);
+    if (names.has(relative.toLowerCase()) || !Number.isSafeInteger(file.size) || file.size < 0 ||
+        !/^[a-f0-9]{64}$/.test(file.sha256 || '')) fail('invalid Return Fire payload inventory');
+    names.add(relative.toLowerCase());
+    requiredFiles.push({ path: relative, size: file.size, sha256: file.sha256 });
+  }
+  if (!requiredFiles.some(f => f.path === exe)) fail('Return Fire inventory missing executable');
+  const expected = requiredFiles.filter(f => f.path !== exe).map(f => ({ url: f.path,
+    vfsPath: 'c:\\' + f.path.slice('RFIRE/'.length).replaceAll('/', '\\'), size: f.size }));
+  const local = result.local;
+  for (const file of requiredFiles) {
+    const relative = destination + '/' + file.path;
+    const state = pinnedLocal(root, relative, file, 'sha256');
+    if (state !== 'verified') local[state === 'absent' ? 'missing' : 'invalid'].push(relative);
+  }
+  const filename = noLinks(root, metadata), info = stat(filename);
+  if (info?.isFile() && info.nlink === 1 && info.size <= 1024 * 1024) {
+    try {
+      const browser = JSON.parse(fs.readFileSync(filename, 'utf8'));
+      // Order is immaterial; URL, VFS path, size and multiplicity are not.
+      const rows = browser.files?.map(f => ({ url: f.url, vfsPath: f.vfsPath, size: f.size }));
+      const sorted = rows => rows.sort((a, b) => a.url.localeCompare(b.url));
+      local.missingManifest = browser.schemaVersion !== 1 || !rows ||
+        browser.files.some(f => Object.keys(f).some(k => !['url', 'vfsPath', 'size'].includes(k))) ||
+        JSON.stringify(sorted(rows)) !== JSON.stringify(sorted(expected));
+    } catch { /* A partial sync inventory is preserved, never regenerated. */ }
+  }
+  local.complete = !local.missingManifest && !local.missing.length && !local.invalid.length;
+  result.provenance.recordedSHA256 = pkg.sha256;
+  result.provenance.packageHashes = { sha256: pkg.sha256, sha1: pkg.sha1 };
+  if (local.complete) { result.status = 'local-complete'; return result; }
+  result.recipe = { candidate: candidate.id, destination, fileRoot: 'RFIRE', exe, url: pkg.url,
+    hashes: result.provenance.packageHashes, size: pkg.size, format: 'zip', requiredFiles,
+    exactPayloads: true, generateManifest: true };
+  result.status = stat(noLinks(root, destination)) ? 'local-partial-sync' : 'files-not-local-known-recipe';
+  if (result.status === 'local-partial-sync') result.reason = 'Existing incomplete or invalid fixture preserved; never download or merge over laptop sync.';
+  return result;
+}
+
 function plan(appId, inputs) {
   const { root, apps, manifest, sources } = inputs;
   const app = apps[appId];
   if (!app) fail(`unknown registered appId: ${appId}`);
+  if (appId === 'return_fire_demo') return returnFirePlan(inputs);
   if (appId === 'arcanum_demo') return arcanumPlan(inputs);
   if (appId === 'mdk2_demo') return mdk2Plan(inputs);
   if (appId === 'disciples2_demo') return disciples2Plan(inputs);
@@ -1105,12 +1178,14 @@ async function fetchFixture(appId, inputs, options = {}) {
     const sha256 = digest(archive, 'sha256');
     const entries = unzip(archive);
     if (!entries.has(recipe.exe)) fail(`ZIP missing registered executable: ${recipe.exe}`);
+    if (recipe.exactPayloads && entries.size !== recipe.requiredFiles.length) fail('ZIP payload inventory count mismatch');
     // Validate explicit registered payloads before publishing even one file.
-    // Archive pins authenticate the distribution; these are payload presence
-    // and recorded-size checks, not newly invented historical payload hashes.
+    // Archive pins authenticate the distribution; payload pins, when provided,
+    // come from the separate maintained original-file inventory.
     for (const item of recipe.requiredFiles) {
       const data = entries.get(item.path);
       if (!data || (item.size === undefined ? !data.length : data.length !== item.size)) fail(`ZIP missing/invalid registered payload: ${item.path}`);
+      if (item.sha256 && digest(data, 'sha256') !== item.sha256) fail(`ZIP recorded payload sha256 mismatch: ${item.path}`);
     }
     const files = [];
     for (const [relative, data] of entries) {
@@ -1132,6 +1207,9 @@ async function fetchFixture(appId, inputs, options = {}) {
       fs.mkdirSync(path.dirname(target), { recursive: true });
       noLinks(root, recipe.destination + '/' + relative);
       fs.linkSync(inside(stage, relative), target);
+      // The exact-payload planner rejects shared mutable hardlinks. Drop our
+      // staging link before its post-publication identity check.
+      if (recipe.exactPayloads) fs.unlinkSync(inside(stage, relative));
     }
     const final = plan(appId, inputs);
     return { ...final, status: final.local.complete ? 'fetched' : final.status, archive: { url: recipe.url, bytes: archive.length, sha256, verifiedRecordedHashes: recipe.hashes }, publishedFiles: entries.size };
@@ -1144,7 +1222,7 @@ async function fetchFixture(appId, inputs, options = {}) {
 async function main(argv) {
   if (argv.length === 1 && ['--help', '-h'].includes(argv[0])) {
     console.log('arcanum_demo: read-only original RAR/MSI recovery; original size/SHA-1, unpinned setup media and historical installed EXE identity are separate. Complete installed pins and preparation-asset provenance remain UNKNOWN. No downloads or extraction.');
-    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo. captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. mdk2_demo: read-only manual IS6 recovery; original size/SHA-1 and historical executable/inventory/config anchors remain separate; no complete installed payload pinset, download, extraction or config writes. disciples2_demo: read-only manual Wise recovery; recorded collection and original installer size/SHA-256 are separate from installed EXE/SHW32 anchors; outer archive size/SHA-1/MD5 are separate; direct installer URL, outer SHA-256 and complete installed payload pins remain unknown. baldurs_gate2_demo: read-only manual seven-part Wise/InstallShield recovery; collection, installer parts and 645 historical installed identities are separate; browser metadata and concatenated SHA-256 remain UNKNOWN; no downloads or extraction. Other recorded packages report precise unsupported/missing provenance.');
+    console.log('usage: node tools/fetch-fixture.js <appId> [--plan|--status]\nDefault: fetch supported recorded ZIP when absent. Existing partial fixture directories are preserved for sync.\nSupported direct ZIP recipes: cave_story, elasto_mania, fallout_demo, return_fire_demo (original ZIP plus every recorded payload SHA-256 and exact browser inventory). captain_claw_demo: manual original installed-payload sync only; package SHA-1 and installed SHA-256 pins are reported separately, never downloaded or extracted. little_fighter_2 / little_fighter_2_installer: manual original installation only; installer pins are separate from the incomplete installed payload pinset, gameplay remains unverified. heroes3_demo / heroes3_demo_installer: manual original InstallShield recovery; only the outer wrapper has a recorded SHA-1, full game/setup payload SHA-256 pins are unavailable, readiness stays unverified. diablo2_demo / diablo2_demo_installer: manual original installation only; source package SHA-1 and all 25 historical installed size/SHA-256 identities are checked separately, gameplay remains unverified. gta2_demo: read-only manual original installer-chain recovery; original package and two installed anchors checked separately from the 71 registered inputs; full 73-payload provenance, installer acceptance and gameplay remain unverified. See docs/re-notes/gta2-original-fixture-recovery-recipe-20261203.md. mdk2_demo: read-only manual IS6 recovery; original size/SHA-1 and historical executable/inventory/config anchors remain separate; no complete installed payload pinset, download, extraction or config writes. disciples2_demo: read-only manual Wise recovery; recorded collection and original installer size/SHA-256 are separate from installed EXE/SHW32 anchors; outer archive size/SHA-1/MD5 are separate; direct installer URL, outer SHA-256 and complete installed payload pins remain unknown. baldurs_gate2_demo: read-only manual seven-part Wise/InstallShield recovery; collection, installer parts and 645 historical installed identities are separate; browser metadata and concatenated SHA-256 remain UNKNOWN; no downloads or extraction. Other recorded packages report precise unsupported/missing provenance.');
     return;
   }
   if (!argv[0] || argv[0].startsWith('-') || argv.length > 2 || (argv[1] && !['--plan', '--status'].includes(argv[1]))) fail('usage: node tools/fetch-fixture.js <appId> [--plan|--status]');
