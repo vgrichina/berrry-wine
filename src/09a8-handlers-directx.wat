@@ -8022,7 +8022,8 @@
       (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
       (return)))
     (local.set $entry (call $dx_from_this (local.get $arg0)))
-    ;; Native offscreen Lock rejects rectangles outside the allocation with
+    ;; Offscreen and implicit bare SYSTEMMEMORY (0x4000) surfaces reject
+    ;; rectangles outside the allocation with
     ;; DDERR_INVALIDPARAMS and clears only lpSurface. Empty rectangles remain
     ;; valid. Compare endpoints before arithmetic: signed negatives become
     ;; large unsigned values, so even INT_MIN/overflow-shaped inputs fail.
@@ -8031,7 +8032,9 @@
     (if (local.get $arg1) (then
       (local.set $left (call $gl32 (local.get $arg1)))
       (local.set $top (call $gl32 (i32.add (local.get $arg1) (i32.const 4))))
-      (if (i32.and (i32.load (call $dx_surf_meta_ptr (local.get $entry))) (i32.const 0x40)) (then
+      (if (i32.or
+            (i32.ne (i32.and (i32.load (call $dx_surf_meta_ptr (local.get $entry))) (i32.const 0x40)) (i32.const 0))
+            (i32.eq (i32.load (call $dx_surf_meta_ptr (local.get $entry))) (i32.const 0x4000))) (then
         (local.set $right (call $gl32 (i32.add (local.get $arg1) (i32.const 8))))
         (local.set $bottom (call $gl32 (i32.add (local.get $arg1) (i32.const 12))))
         (if (i32.or
