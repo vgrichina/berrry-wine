@@ -119,3 +119,10 @@ to movement, health 3. Garbled room-title text and a published input source-test
 failure are reproduced. Replay/browser/audio/package/performance gates remain
 open; CPU/FPS null. The earlier failed scope and historical capsules retain
 their original status.
+
+## CP932 and Japanese font correction, 2026-12-07
+
+[Locale and outline-font correction](cave-story-cp932-locale-and-japanese-font-rendering-20261207T1308.md)
+records the generic decoder/charset/font chain, licensed retained subset and
+bounded current-game validation. Its exact source and remaining release gates
+are separate from historical capsules above.
