@@ -15,7 +15,7 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const pin = f => ({ path: fs.realpathSync(f), sha256: sha(fs.readFileSync(f)) });
 function verified(a) { check(a && path.isAbsolute(a.path) && pin(a.path).sha256 === a.sha256, 'artifact hash drift'); return a.path; }
-const producer = () => [__filename,'perf-suite.js','bench-box.js','wasm-abi-diff.js','native-supervise.cjs','native-proc.cjs', ...['wasm-sigs.js','log-format.js','replay-core.js','gexport.js'].map(n => path.join(__dirname,'wasm-replay',n)), '../lib/snapshot/format.js','../lib/snapshot/wasm-state.js','../lib/snapshot/codec.js','../lib/batch-clock.js','../lib/guest-clock.js','wasm-replay/record.js'].map(f => pin(path.resolve(__dirname,f)));
+const producer = () => [__filename,'perf-suite.js','bench-box.js','wasm-abi-diff.js','native-supervise.cjs','native-proc.cjs','../lib/cli-child-observation.js', ...['wasm-sigs.js','log-format.js','replay-core.js','gexport.js'].map(n => path.join(__dirname,'wasm-replay',n)), '../lib/snapshot/format.js','../lib/snapshot/wasm-state.js','../lib/snapshot/codec.js','../lib/batch-clock.js','../lib/guest-clock.js','wasm-replay/record.js'].map(f => pin(path.resolve(__dirname,f)));
 function uint(b, state) {
   let n=0, shift=0, v;
   do { check(state.p < b.length && shift < 35, 'invalid u32'); v=b[state.p++]; n+=(v&127)*2**shift; shift+=7; } while(v&128);

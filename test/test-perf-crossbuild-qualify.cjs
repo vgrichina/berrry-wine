@@ -303,6 +303,19 @@ test('host schema/source drift and replaced identities refuse before restoring c
  f.descriptor.baseline.commit='c'.repeat(40);assert.throws(()=>Q.loadInputs(f.descriptor),/baseline must be exact/);
 }));
 
+test('qualification pins the native supervisor process-identity dependency and refuses missing or altered pins',()=>temp(async d=>{
+ const f=correctnessFixture(d),out=path.join(d,'proof','correctness.json');
+ const q=await Q.qualify(f.descriptorFile,out,'correctness');
+ const identity=Q.pin(require.resolve('../lib/cli-child-observation.js'));
+ assert.deepEqual(q.producer.filter(p=>p.path===identity.path),[identity]);
+ Q.validateCorrectnessCapture(Q.pin(out));
+ for(const producer of [q.producer.filter(p=>p.path!==identity.path),q.producer.map(p=>p.path===identity.path?{...p,sha256:'0'.repeat(64)}:p)]) {
+   fs.writeFileSync(out,JSON.stringify({...q,producer}));
+   assert.throws(()=>Q.validateCorrectnessCapture(Q.pin(out)),/producer drift/);
+ }
+ fs.writeFileSync(out,JSON.stringify(q));Q.validateCorrectnessCapture(Q.pin(out));
+}));
+
 test('durable gate consumes the same verified proof; source/build/module and canonical checks remain failclosed',()=>temp(async d=>{
  const cp=require('node:child_process'),gate=require('../tools/perf-gate-job.cjs');
  const git=args=>cp.execFileSync('git',args,{cwd:d,stdio:'pipe'}).toString().trim();
