@@ -312,7 +312,10 @@ async function main() {
       await unchanged('unpaired bin refuses free', 'guest_free', [base + 4]);
       await setup([32], 32); u32(wa(base), 33);
       await unchanged('generic tagged free', 'guest_free', [base + 4]);
-      await unchanged('Global claim remains unsupported', 'dw_global_free', [base + 4]);
+      // GlobalFree is integrated; incomplete charges still refuse before claim.
+      u32(rec + 12, 0);
+      await unchanged('Global claim rejects incomplete live charge', 'dw_global_free', [base + 4]);
+      u32(rec + 12, 32);
       await peer('dw_set_heap_large_free', base);
       await unchanged('large-list adoption refused', 'guest_alloc', [20]);
     });

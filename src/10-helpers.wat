@@ -3001,6 +3001,9 @@
     (local $block i32) (local $rec i32) (local $cur i32)
     (local $allocated_end i32) (local $reserved_end i32)
     (local $wa i32) (local $raw i32) (local $size i32) (local $next i32)
+    (if (call $hp_was_bound) (then
+      (return (call $hg_transition
+        (select (i32.const 3) (i32.const 2) (local.get $claim)) (local.get $guest_ptr)))))
     (if (i32.or
           (i32.lt_u (local.get $guest_ptr) (i32.const 4))
           (i32.ne (i32.and (local.get $guest_ptr) (i32.const 7)) (i32.const 4)))
@@ -3089,11 +3092,91 @@
   ;; g2w shortcut.
   (func $heap_global_mark (param $guest_ptr i32)
     (local $block i32)
+    (if (call $hp_was_bound) (then
+      (drop (call $hg_transition (i32.const 1) (local.get $guest_ptr))) (return)))
     (if (i32.eqz (local.get $guest_ptr)) (then (return)))
     (local.set $block (i32.sub (local.get $guest_ptr) (i32.const 4)))
     (if (call $heap_arena_find (local.get $block))
       (then
         (drop (i32.atomic.rmw.or (call $g2w (local.get $block)) (i32.const 1))))))
+
+  ;; Resident Global transactions: 0 allocation+mark, 1 owned-live mark,
+  ;; 2 query, 3 atomic claim, 4 atomic claim+free. Production binding and
+  ;; compactor admission remain OFF. Callers must own a live allocation and
+  ;; execute this instance serially; private lists remain private. Writer
+  ;; participation excludes readers, NOT peer writers or guest structural
+  ;; stores. A tag/charge proves no owner. Claim keeps its cross-instance
+  ;; single-winner CAS; claim alone is not a composite caller transaction.
+  (func $hg_transition (param $kind i32) (param $value i32) (result i32)
+    (local $token i32) (local $answer i32)
+    (if (i32.eq (local.get $kind) (i32.const 2)) (then
+      (if (i32.eqz (call $hx_reader_enter)) (then (return (i32.const 0))))
+      (local.set $answer (call $hg_apply (local.get $kind) (local.get $value)))
+      (if (i32.eqz (call $hx_reader_leave)) (then (return (i32.const 0))))
+      ;; Returned size/pointer is not a durable reader lease.
+      (return (local.get $answer))))
+    (local.set $token (call $hx_publication_enter))
+    (if (i32.eqz (local.get $token)) (then (return (i32.const 0))))
+    (local.set $answer (call $hg_apply (local.get $kind) (local.get $value)))
+    (call $hx_publication_leave (local.get $token))
+    (local.get $answer))
+
+  ;; Complete pure resident proof (262144 aggregate visits) before ANY tag,
+  ;; header, link, cursor, charge or statistic mutation. Allocation uses the
+  ;; existing second bounded plan, so at most524288 visits plus1024 proved
+  ;; registry rows. No partial proof restart or guessed current-arena owner.
+  (func $hg_apply (param $kind i32) (param $value i32) (result i32)
+    (local $ptr i32) (local $block i32) (local $wa i32) (local $raw i32)
+    (local $size i32) (local $rec i32) (local $i i32)
+    (if (i32.gt_u (local.get $kind) (i32.const 4)) (then (return (i32.const 0))))
+    (if (i32.and (i32.ne (local.get $kind) (i32.const 0)) (i32.eqz (local.get $value)))
+      (then (return (i32.const 0))))
+    (if (i32.eqz (call $heap_validation_plan (i32.const 0)
+          (select (i32.const 0) (local.get $value) (i32.eqz (local.get $kind)))
+          (i32.const 0) (global.get $PROCESS_HEAP_HANDLE)))
+      (then (return (i32.const 0))))
+    (if (i32.eqz (local.get $kind)) (then
+      (local.set $ptr (call $hp_direct_apply (i32.const 0) (local.get $value)))
+      (if (i32.eqz (local.get $ptr)) (then (return (i32.const 0))))
+      ;; Allocation committed: affine direct address was proved by its plan.
+      ;; No fallible operation follows allocation or successful tag claim.
+      (local.set $wa (i32.add (i32.sub (local.get $ptr) (global.get $image_base)) (global.get $GUEST_BASE)))
+      (memory.fill (local.get $wa) (i32.const 0) (local.get $value))
+      (drop (i32.atomic.rmw.or (i32.sub (local.get $wa) (i32.const 4)) (i32.const 1)))
+      (return (local.get $ptr))))
+    (local.set $block (i32.sub (local.get $value) (i32.const 4)))
+    (local.set $wa (call $hp_direct_span (local.get $block) (i32.const 8)))
+    (local.set $raw (i32.atomic.load (local.get $wa)))
+    (local.set $size (i32.and (local.get $raw) (i32.const -8)))
+    (if (i32.ge_u (local.get $size) (global.get $HEAP_LARGE)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $hp_direct_span (local.get $block) (local.get $size)))
+      (then (return (i32.const 0))))
+    (if (i32.eq (local.get $kind) (i32.const 1)) (then
+      (drop (i32.atomic.rmw.or (local.get $wa) (i32.const 1))) (return (local.get $size))))
+    (if (i32.eqz (i32.and (local.get $raw) (i32.const 1))) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $kind) (i32.const 2)) (then (return (local.get $size))))
+    ;; Unique exact membership, full span and all charges were proved above.
+    ;; Locate the authoritative charge BEFORE the irreversible claim.
+    (block $located (loop $rows
+      (local.set $rec (i32.add (global.get $HEAP_ARENAS)
+        (i32.add (i32.const 16) (i32.shl (local.get $i) (i32.const 4)))))
+      (br_if $located (i32.and (i32.ne (i32.atomic.load (local.get $rec)) (i32.const 0))
+        (i32.and (i32.ge_u (local.get $block) (i32.atomic.load (local.get $rec)))
+          (i32.lt_u (local.get $block) (i32.atomic.load offset=8 (local.get $rec))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $rows (i32.lt_u (local.get $i) (i32.atomic.load (global.get $HEAP_ARENAS))))))
+    (if (i32.ne (i32.atomic.rmw.cmpxchg (local.get $wa) (local.get $raw) (local.get $size))
+          (local.get $raw)) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $kind) (i32.const 3)) (then (return (local.get $size))))
+    ;; Successful claim: nonfailing free publication in the SAME writer depth.
+    (if (i32.le_u (local.get $size) (global.get $HEAP_BIN_MAX))
+      (then (call $hp_bin_push (local.get $block) (local.get $wa) (local.get $size)))
+      (else
+        (i32.store offset=4 (local.get $wa) (global.get $free_list))
+        (global.set $free_list (local.get $block))))
+    (drop (i32.atomic.rmw.sub offset=12 (local.get $rec) (local.get $size)))
+    (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))
+    (i32.const 1))
 
   ;; Small-block bins in front of the free list. One first-fit list is a walk
   ;; past every fragment too small to use: Morrowind's world holds 24k free
@@ -4003,8 +4086,8 @@
     (local $cur i32) (local $steps i32) (local $rec i32)
     (if (i32.or (global.get $hx_control) (i32.or (global.get $hx_retired) (i64.ne (global.get $hx_ticket) (i64.const 0))))
       (then
-        ;; Global tag claim/mark is not integrated by this direct generic slice.
-        (if (local.get $require_global) (then (return (i32.const 0))))
+        (if (local.get $require_global) (then
+          (return (call $hg_transition (i32.const 4) (local.get $guest_ptr)))))
         (return (call $hp_direct_transition (i32.const 1) (local.get $guest_ptr)))))
     (if (i32.eqz (local.get $guest_ptr)) (then (return (i32.const 0))))
     (local.set $block (i32.sub (local.get $guest_ptr) (i32.const 4)))

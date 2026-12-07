@@ -576,6 +576,10 @@
 
   ;; 232: GlobalAlloc(uFlags, dwBytes)
   (func $handle_GlobalAlloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (call $hp_was_bound) (then
+      (i32.store offset=0 (global.get $reg_base) (call $hg_transition (i32.const 0) (local.get $arg1)))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
     (i32.store offset=0 (global.get $reg_base) (call $heap_alloc (local.get $arg1)))
     ;; The unified emulator heap reuses blocks freed by HeapAlloc/LocalAlloc as
     ;; GlobalAlloc results. That makes unrelated stale bytes much more visible
@@ -630,6 +634,13 @@
 
   ;; 236: GlobalReAlloc(hMem, dwBytes, uFlags)
   (func $handle_GlobalReAlloc (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; This composite claim/realloc/remark transaction is still unsupported.
+    ;; Refuse BEFORE claiming; helper participation cannot admit this caller.
+    (if (call $hp_was_bound) (then
+      (global.set $last_error (i32.const 6))
+      (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+      (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+      (return)))
     ;; Claim the old handle before reallocating it. This closes the validation /
     ;; mutation race with GlobalFree in another Worker. GlobalReAlloc requires
     ;; a handle returned by GlobalAlloc/ReAlloc; unlike heap_realloc, NULL is
