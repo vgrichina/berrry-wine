@@ -219,3 +219,13 @@ all2×4415globals and all19complete host parts before STEP, then exact40.
 The next reviewed jump does not pass the right wall; no second consequence,
 BEST, checkpoint or completion is claimed. Historical module/source retained;
 current-main equivalence and broader release gates remain open. CPU/FPS null.
+
+## Ladder route and upper landing (2026-12-07)
+
+[Exact 1412 FIRST continuation](captain-claw-ladder-route-and-next-checkpoint-20261207T1452.md)
+qualifies ordinary ladder ascent and reaches the upper landing, collecting
+ammunition09→10 with score19,200/health100. FIRST1709 and BEST1764 each
+continue a separate exact40 in the original; new-save native restores remain
+open. The initial1639 restore passes FULL512/all2×4415/all19complete canonical
+JSON/blobs beforeSTEP. No checkpoint, new enemy defeat or completion claim;
+historical module and open release gates retained. CPU/FPS null.
