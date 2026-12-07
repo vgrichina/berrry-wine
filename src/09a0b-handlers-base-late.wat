@@ -1281,6 +1281,9 @@
   ;; validator makes no callbacks and cannot reenter the allocator.
   (global $heap_compact_work (mut i32) (i32.const 0))
   (func $heap_validate_exact_block (param $guest_ptr i32) (result i32)
+    (if (call $hp_was_bound) (then
+      (return (call $heap_validation_read (i32.const 1) (local.get $guest_ptr)
+        (i32.const 0) (global.get $PROCESS_HEAP_HANDLE)))))
     (call $heap_validate_exact_block_work (local.get $guest_ptr) (i32.const 0)))
 
   (func $heap_validate_exact_block_work (param $guest_ptr i32)
@@ -1337,6 +1340,9 @@
   ;; through an unchecked address or spinning forever.
   (func $heap_validate_free_list_excludes (param $target i32) (result i32)
     (local $cur i32) (local $raw i32) (local $steps i32)
+    (if (call $hp_was_bound) (then
+      (return (call $heap_validation_read (i32.const 2) (local.get $target)
+        (i32.const 0) (global.get $PROCESS_HEAP_HANDLE)))))
     (call $heap_bins_flush)
     (local.set $cur (global.get $free_list))
     (block $valid (loop $walk
@@ -1371,6 +1377,9 @@
     (local $base i32) (local $allocated_end i32) (local $total i32)
     (local $live i32) (local $free i32) (local $cur i32)
     (local $cur_rec i32) (local $size i32) (local $steps i32)
+    (if (call $hp_was_bound) (then
+      (return (call $heap_validation_read (i32.const 3) (local.get $target)
+        (local.get $rec) (global.get $PROCESS_HEAP_HANDLE)))))
     (if (i32.eqz (local.get $rec)) (then (return (i32.const 0))))
     (local.set $base (i32.atomic.load (local.get $rec)))
     (local.set $allocated_end (i32.atomic.load offset=8 (local.get $rec)))
@@ -1410,6 +1419,10 @@
 
   (func $heap_validate_live_block (param $guest_ptr i32) (result i32)
     (local $block i32) (local $rec i32)
+    (if (i32.eqz (local.get $guest_ptr)) (then (return (i32.const 0))))
+    (if (call $hp_was_bound) (then
+      (return (call $heap_validation_read (i32.const 0) (local.get $guest_ptr)
+        (i32.const 0) (global.get $PROCESS_HEAP_HANDLE)))))
     (if (i32.eqz (call $heap_validate_exact_block (local.get $guest_ptr)))
       (then (return (i32.const 0))))
     (local.set $block (i32.sub (local.get $guest_ptr) (i32.const 4)))
@@ -1425,6 +1438,9 @@
     (local $base i32) (local $reserved_end i32) (local $allocated_end i32)
     (local $cur i32) (local $raw i32) (local $size i32) (local $next i32)
     (local $steps i32)
+    (if (call $hp_was_bound) (then
+      (return (call $heap_validation_read (i32.const 0) (i32.const 0)
+        (i32.const 0) (global.get $PROCESS_HEAP_HANDLE)))))
     (local.set $count (i32.atomic.load (global.get $HEAP_ARENAS)))
     (if (i32.gt_u (local.get $count) (i32.const 1024))
       (then (return (i32.const 0))))
@@ -1480,6 +1496,9 @@
   ;; arbitrary readable address containing the HEAP magic. The fixed process
   ;; handle is the one exception because it is intentionally not heap memory.
   (func $heap_validate_handle (param $handle i32) (result i32)
+    (if (call $hp_was_bound) (then
+      (return (call $heap_validation_read (i32.const 0) (i32.const 0)
+        (i32.const 0) (local.get $handle)))))
     (if (i32.eq (local.get $handle) (global.get $PROCESS_HEAP_HANDLE))
       (then (return (i32.const 1))))
     (if (i32.eqz (call $heap_validate_live_block (local.get $handle)))
@@ -1494,11 +1513,15 @@
   ;; deliberately never changes last error, on either success or failure.
   (func $handle_HeapValidate (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $valid i32)
-    (if (call $shared_heap_handle (local.get $arg0)) (then
+    (if (i32.and (i32.eqz (call $hp_was_bound)) (call $shared_heap_handle (local.get $arg0))) (then
       (call $toolhelp_return (call $host_shared_heap (i32.const 7) (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0)) (i32.const 3)) (return)))
     (block $done
       (br_if $done
         (i32.ne (i32.and (local.get $arg1) (i32.const -2)) (i32.const 0)))
+      (if (call $hp_was_bound) (then
+        (local.set $valid (call $heap_validation_read (i32.const 0)
+          (local.get $arg2) (i32.const 0) (local.get $arg0)))
+        (br $done)))
       (br_if $done (i32.eqz (call $heap_validate_handle (local.get $arg0))))
       (if (local.get $arg2)
         (then (local.set $valid (call $heap_validate_live_block (local.get $arg2))))
@@ -1506,6 +1529,152 @@
     (i32.store offset=0 (global.get $reg_base) (local.get $valid))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
+
+  ;; Resident participating validation is read-only. Legacy helpers above may
+  ;; flush bins; that writer cannot publish inside a reader. Never enter those
+  ;; bodies for a previously bound identity. This synchronous transaction owns
+  ;; precisely one reader depth across handle, pointer, ALL bins, ordinary list
+  ;; and arena accounting. It grants no durable pointer lease or compaction
+  ;; admission. Release failure invalidates the answer without repairing state.
+  (func $heap_validation_read (param $mode i32) (param $value i32)
+      (param $requested_rec i32) (param $handle i32) (result i32)
+    (local $answer i32)
+    (if (i32.eqz (call $hx_reader_enter)) (then (return (i32.const 0))))
+    (local.set $answer (call $heap_validation_plan (local.get $mode)
+      (local.get $value) (local.get $requested_rec) (local.get $handle)))
+    (if (i32.eqz (call $hx_reader_leave)) (then (return (i32.const 0))))
+    (local.get $answer))
+
+  ;; mode 0: live pointer (zero means whole heap), 1: exact structural size,
+  ;; 2: free-list exclusion of a header, 3: published arena accounting. All
+  ;; modes conservatively require the complete resident locally accounted view.
+  ;; Shared live charges cannot identify peer-private free blocks: refuse a
+  ;; missing charge rather than invent membership. One aggregate visit budget
+  ;; covers registry, exact membership, full extent walks and alias comparisons.
+  ;; No g2w, pager, callback, global scratch, writes or pressure recovery here.
+  (func $heap_validation_plan (param $mode i32) (param $value i32)
+      (param $requested_rec i32) (param $handle i32) (result i32)
+    (local $work i32) (local $member i64) (local $target i32) (local $size i32)
+    (local $answer i32) (local $handle_block i32) (local $count i32) (local $i i32)
+    (local $rec i32) (local $base i32) (local $end i32) (local $free i32)
+    (local $found_rec i32) (local $chain i32) (local $cur i32) (local $tail i32)
+    (local $last i32) (local $wa i32) (local $raw i32) (local $bv i64)
+    (local $alias i32) (local $alias_wa i32) (local $walk i32) (local $extent i32)
+    (if (global.get $heap_large_free) (then (return (i32.const 0))))
+    (local.set $answer (i32.const 1))
+    (if (i32.ne (local.get $handle) (global.get $PROCESS_HEAP_HANDLE)) (then
+      (if (i32.or (i32.lt_u (local.get $handle) (i32.const 4))
+            (i32.ne (i32.and (local.get $handle) (i32.const 7)) (i32.const 4)))
+        (then (return (i32.const 0))))
+      (local.set $handle_block (i32.sub (local.get $handle) (i32.const 4)))
+      (local.set $member (call $hp_member (local.get $handle_block) (local.get $work) (i32.const 0)))
+      (if (i64.eqz (local.get $member)) (then (return (i32.const 0))))
+      (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $member) (i64.const 32))))
+      (if (i32.ne (i32.load offset=4 (call $hp_direct_span (local.get $handle_block) (i32.const 8)))
+            (global.get $PRIVATE_HEAP_MAGIC)) (then (return (i32.const 0))))))
+    (local.set $target (local.get $value))
+    (if (i32.le_u (local.get $mode) (i32.const 1)) (then
+      (if (i32.or (local.get $value) (local.get $mode)) (then
+        (if (i32.or (i32.lt_u (local.get $value) (i32.const 4))
+              (i32.ne (i32.and (local.get $value) (i32.const 7)) (i32.const 4)))
+          (then (return (i32.const 0))))
+        (local.set $target (i32.sub (local.get $value) (i32.const 4)))
+        (local.set $member (call $hp_member (local.get $target) (local.get $work) (i32.const 0)))
+        (if (i64.eqz (local.get $member)) (then (return (i32.const 0))))
+        (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $member) (i64.const 32))))
+        (if (local.get $mode) (then
+          (local.set $answer (i32.and (i32.atomic.load
+            (call $hp_direct_span (local.get $target) (i32.const 8))) (i32.const -8)))))))))
+    (local.set $count (i32.atomic.load (global.get $HEAP_ARENAS)))
+    (if (i32.gt_u (local.get $count) (i32.const 1024)) (then (return (i32.const 0))))
+    ;; An extra pass with rec=0 checks roots even when the registry is empty.
+    (loop $arenas
+      (if (i32.ge_u (local.get $work) (i32.const 262144)) (then (return (i32.const 0))))
+      (local.set $work (i32.add (local.get $work) (i32.const 1)))
+      (local.set $rec (i32.const 0))
+      (if (i32.lt_u (local.get $i) (local.get $count)) (then
+        (local.set $rec (i32.add (global.get $HEAP_ARENAS)
+          (i32.add (i32.const 16) (i32.shl (local.get $i) (i32.const 4)))))))
+      (local.set $base (i32.const 0))
+      (if (local.get $rec) (then (local.set $base (i32.atomic.load (local.get $rec)))))
+      (if (local.get $base) (then
+        (local.set $end (i32.atomic.load offset=8 (local.get $rec)))
+        (local.set $member (call $hp_member (local.get $base) (local.get $work)
+          (i32.eq (local.get $base) (local.get $end))))
+        (if (i64.eqz (local.get $member)) (then (return (i32.const 0))))
+        (if (i32.ne (i32.wrap_i64 (local.get $member)) (local.get $rec)) (then (return (i32.const 0))))
+        (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $member) (i64.const 32))))
+        (local.set $walk (local.get $base))
+        (block $extents_done (loop $extents
+          (br_if $extents_done (i32.eq (local.get $walk) (local.get $end)))
+          (if (i32.ge_u (local.get $work) (i32.const 262144)) (then (return (i32.const 0))))
+          (local.set $work (i32.add (local.get $work) (i32.const 1)))
+          (if (i32.lt_u (i32.sub (local.get $end) (local.get $walk)) (i32.const 16)) (then (return (i32.const 0))))
+          (local.set $raw (i32.atomic.load (call $hp_direct_span (local.get $walk) (i32.const 8))))
+          (if (i32.and (local.get $raw) (i32.const 6)) (then (return (i32.const 0))))
+          (local.set $extent (i32.and (local.get $raw) (i32.const -8)))
+          (if (i32.or (i32.lt_u (local.get $extent) (i32.const 16))
+                (i32.gt_u (local.get $extent) (i32.sub (local.get $end) (local.get $walk))))
+            (then (return (i32.const 0))))
+          (local.set $walk (i32.add (local.get $walk) (local.get $extent))) (br $extents)))
+        (if (i32.eq (local.get $rec) (local.get $requested_rec)) (then (local.set $found_rec (i32.const 1))))))
+      (local.set $free (i32.const 0))
+      (local.set $chain (i32.const 0))
+      (loop $chains
+        (local.set $tail (i32.const 0))
+        (if (i32.lt_u (local.get $chain) (global.get $HEAP_BIN_COUNT))
+          (then
+            (local.set $bv (call $heap_bin_get (local.get $chain)))
+            (local.set $cur (i32.wrap_i64 (local.get $bv)))
+            (local.set $tail (i32.wrap_i64 (i64.shr_u (local.get $bv) (i64.const 32))))
+            (if (i32.ne (i32.eqz (local.get $cur)) (i32.eqz (local.get $tail))) (then (return (i32.const 0)))))
+          (else (local.set $cur (global.get $free_list))))
+        (local.set $last (i32.const 0))
+        (block $chain_done (loop $nodes
+          (br_if $chain_done (i32.eqz (local.get $cur)))
+          (local.set $member (call $hp_member (local.get $cur) (local.get $work) (i32.const 0)))
+          (if (i64.eqz (local.get $member)) (then (return (i32.const 0))))
+          (local.set $work (i32.wrap_i64 (i64.shr_u (local.get $member) (i64.const 32))))
+          (local.set $wa (call $hp_direct_span (local.get $cur) (i32.const 8)))
+          (local.set $raw (i32.atomic.load (local.get $wa)))
+          (if (i32.and (local.get $raw) (i32.const 7)) (then (return (i32.const 0))))
+          (if (i32.lt_u (local.get $chain) (global.get $HEAP_BIN_COUNT))
+            (then
+              (if (i32.ne (local.get $raw) (i32.shl (i32.add (local.get $chain) (i32.const 2)) (i32.const 3)))
+                (then (return (i32.const 0)))))
+            (else
+              (if (i32.le_u (local.get $raw) (global.get $HEAP_BIN_MAX)) (then
+                (local.set $alias (i32.wrap_i64 (call $heap_bin_get (call $heap_bin_index (local.get $raw)))))
+                (block $distinct (loop $aliases
+                  (br_if $distinct (i32.eqz (local.get $alias)))
+                  (if (i32.ge_u (local.get $work) (i32.const 262144)) (then (return (i32.const 0))))
+                  (local.set $work (i32.add (local.get $work) (i32.const 1)))
+                  (if (i32.eq (local.get $alias) (local.get $cur)) (then (return (i32.const 0))))
+                  (local.set $alias_wa (call $hp_direct_span (local.get $alias) (i32.const 8)))
+                  (local.set $alias (i32.load offset=4 (local.get $alias_wa))) (br $aliases)))))))
+          (if (i32.or (i32.eq (local.get $cur) (local.get $handle_block))
+                (i32.and (i32.ne (local.get $mode) (i32.const 1)) (i32.eq (local.get $cur) (local.get $target))))
+            (then (return (i32.const 0))))
+          (if (i32.and (i32.ne (local.get $base) (i32.const 0))
+                (i32.eq (i32.wrap_i64 (local.get $member)) (local.get $rec))) (then
+            (if (i32.gt_u (local.get $raw) (i32.sub (i32.sub (local.get $end) (local.get $base)) (local.get $free)))
+              (then (return (i32.const 0))))
+            (local.set $free (i32.add (local.get $free) (local.get $raw)))))
+          (local.set $last (local.get $cur))
+          (local.set $cur (i32.load offset=4 (local.get $wa))) (br $nodes)))
+        (if (i32.and (i32.lt_u (local.get $chain) (global.get $HEAP_BIN_COUNT))
+              (i32.ne (local.get $last) (local.get $tail))) (then (return (i32.const 0))))
+        (local.set $chain (i32.add (local.get $chain) (i32.const 1)))
+        (br_if $chains (i32.le_u (local.get $chain) (global.get $HEAP_BIN_COUNT))))
+      (if (local.get $base) (then
+        (if (i32.ne (i32.atomic.load offset=12 (local.get $rec))
+              (i32.sub (i32.sub (local.get $end) (local.get $base)) (local.get $free)))
+          (then (return (i32.const 0))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br_if $arenas (i32.le_u (local.get $i) (local.get $count))))
+    (if (i32.and (i32.eq (local.get $mode) (i32.const 3)) (i32.eqz (local.get $found_rec)))
+      (then (return (i32.const 0))))
+    (local.get $answer))
 
   ;; Compact this instance's free list and return its largest usable block, or
   ;; -1 when the list is malformed. heap_free_impl deliberately prepends in
@@ -1687,6 +1856,14 @@
   ;; same canonical path through GlobalCompact.
   (func $handle_HeapCompact (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $largest i32)
+    ;; Validation admission is NOT compactor admission. Do not validate then
+    ;; mutate after dropping its reader, or attempt a reader-to-writer upgrade.
+    (if (call $hp_was_bound) (then
+      (global.set $last_error (i32.const 87))
+      (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+      (i32.store offset=16 (global.get $reg_base)
+        (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+      (return)))
     (if (i32.eqz (call $heap_validate_handle (local.get $arg0)))
       (then
         (global.set $last_error (i32.const 6))  ;; ERROR_INVALID_HANDLE

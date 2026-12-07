@@ -131,8 +131,8 @@ async function main() {
   assert.doesNotMatch(protocolSource, /\((?:call_indirect|return_call|loop|memory\.(?:grow|copy|fill)|[if]\d+\.atomic\.wait)/);
   assert.deepEqual([...protocolSource.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m => m[1]), ['$hx_exclusive']);
   // Page/mapping and direct allocator writers participate. Only the bounded
-  // synchronous inspection boundary may acquire a production reader; this
-  // does not admit compaction, legacy validators or host lifecycle callers.
+  // synchronous inspection and validation boundaries may acquire readers;
+  // this does not admit compaction, legacy bodies or host lifecycle callers.
   for (const f of Object.keys(inputs)) {
     let text = fs.readFileSync(root + '/src/' + f, 'utf8');
     if (f === '03-registers.wat') text = text.split('  ;; Allocator exclusion protocol.')[0];
@@ -144,6 +144,15 @@ async function main() {
         ['$hx_reader_enter', '$hp_direct_apply', '$hx_reader_leave']);
       assert.doesNotMatch(inspection, /\((?:call_indirect|return_call|loop|global\.set|memory\.(?:grow|copy|fill)|[if]\d+\.(?:store|atomic\.wait))/);
       text = text.replace(inspection, '');
+    }
+    if (f === '09a0b-handlers-base-late.wat') {
+      const marker = '  (func $heap_validation_read ';
+      assert.equal(text.split(marker).length, 2, 'one bounded validation entry');
+      const validation = marker + text.split(marker)[1].split('  ;; mode 0:')[0];
+      assert.deepEqual([...validation.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m => m[1]),
+        ['$hx_reader_enter', '$heap_validation_plan', '$hx_reader_leave']);
+      assert.doesNotMatch(validation, /\((?:call_indirect|return_call|loop|global\.set|memory\.(?:grow|copy|fill)|[if]\d+\.(?:store|atomic\.wait))/);
+      text = text.replace(validation, '');
     }
     assert.doesNotMatch(text, /\((?:call|return_call)\s+\$hx_bind\b/, f + ': no production control binding');
     assert.doesNotMatch(text, /\((?:call|return_call)\s+\$hx_(?:reader_enter|exclusive)\b/, f + ': no production compactor or unintegrated reader admission');
