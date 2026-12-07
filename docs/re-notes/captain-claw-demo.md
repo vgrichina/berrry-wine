@@ -209,3 +209,13 @@ both EOF/gzip/fsync receipts and released slot. No emulator source fix.
 `CLAW-CURRENT-MAIN-RELEASE-GATES-20261207T1236` records the still-open strict
 restore/replay, quiet CPU, browser/audio/parity/package gates; the unique suite
 entry is preparation only. CPU/FPS null; historical canonical unchanged.
+
+## Suspended treasure from retained BEST (2026-12-07)
+
+[Exact 1340 continuation](captain-claw-la-roca-onward-level-progress-20261207T1412.md)
+collects suspended treasure with ordinary Right/Space: score17,700→19,200,
+health100/ammo09. Retained BEST1590 and new FIRST1639 pass full512MiB,
+all2×4415globals and all19complete host parts before STEP, then exact40.
+The next reviewed jump does not pass the right wall; no second consequence,
+BEST, checkpoint or completion is claimed. Historical module/source retained;
+current-main equivalence and broader release gates remain open. CPU/FPS null.
