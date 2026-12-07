@@ -1727,6 +1727,7 @@ if (TRACE_ESP !== null) {
 // Module-relative specs are gated until deferredResolveAddrs() succeeds — otherwise
 // pre-DLL-load batches would fire against an unresolved 0,0 range (= match-all).
 let traceEipLo = 0, traceEipHi = 0, traceEipOn = false, traceEipArmed = false;
+let traceEipLoopInitialized = false;
 const traceEipModuleRel = TRACE_EIP_RANGE && /\+/.test(TRACE_EIP_RANGE);
 function parseTraceEipRange(spec) {
   traceEipArmed = false;
@@ -11865,6 +11866,14 @@ async function main() {
     // --trace-esp: arm range once
     if (traceEspOn && batch === 0 && instance.exports.set_trace_esp) {
       instance.exports.set_trace_esp(1, traceEspLo, traceEspHi);
+    }
+    // Apply the requested window after restore, even when its start was skipped.
+    // Exact boundaries below handle their own transition; initialize once here.
+    if (traceEipOn && !traceEipLoopInitialized) {
+      traceEipLoopInitialized = true;
+      if (batch !== TRACE_EIP_FROM && !(TRACE_TO >= 0 && batch === TRACE_TO + 1)) {
+        setEntryRange(instance.exports, threadManager, traceEipArmed && batch >= TRACE_EIP_FROM && (TRACE_TO < 0 || batch <= TRACE_TO), traceEipLo, traceEipHi);
+      }
     }
     // --trace-eip-range: arm only when resolution succeeded (skip at batch=0 if
     // module-relative range hasn't resolved yet — late LoadLibrary path re-arms).
