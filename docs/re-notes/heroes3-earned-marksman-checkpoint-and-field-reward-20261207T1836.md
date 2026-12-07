@@ -2,7 +2,7 @@
 
 **FIRST preserves Orrin's 12 Pikemen and 15 Marksmen on human Day 3, before
 any field exposure.** Highcastle keeps 14 Pikemen and owner 0. Gold is 15,510;
-wood, ore and the other five resource counters are each 10. The actual quiet
+all six non-gold resource counters are each 10. The actual quiet
 save is **S7506**, followed by exactly 40 ordinary advances to **S7546**.
 
 **No new field reward or healthy quit was achieved.** An own harness assertion
