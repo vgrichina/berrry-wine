@@ -54,6 +54,7 @@ function createServer(options = {}) {
     if (cached && Date.now() - refreshedAt < 5000) return cached;
     if (!pending) pending = reader.snapshot().then(value => {
       cached = require('./performance-readiness.cjs').apply(reader.root,value);
+      cached = require('./fixture-readiness.cjs').apply(reader.root,cached);
       refreshedAt = Date.now(); return cached;
     }).finally(() => { pending = null; });
     return pending;
