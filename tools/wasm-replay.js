@@ -13,6 +13,8 @@
 //        --engine=node|d8|sm|jsc|wasm2c[:DIR] [--engine-args='...'] [--reps=N]
 //        [--wasm=X.gexp.unshared.wasm --log-wasm=X.gexp.wasm]   (unshared twin)
 //        [--hash=full|guest] [--set=export:value,...] [--flush]
+//        [--log-compression=gzip --engine=node --gzip-max-segment-bytes=N]
+//        direct authenticated gzip segments in bounded RAM; no raw files
 //        [--cross-build --log-wasm=Y.gexp.wasm]  (another build, same shape)
 //        --set: each setter called on every instance right after SNAP, then
 //        every decoded/compiled block flushed; needs --hash=guest, which
@@ -410,8 +412,12 @@ function runEngine(engine, wasmPath, logPath, extra) {
     const WarpReplay = require('./wasm-replay/replay-core.js');
     const wasm = fs.readFileSync(wasmPath);
     const words = p => { const b = fs.readFileSync(p); return new Uint32Array(b.buffer, b.byteOffset, b.byteLength >>> 2); };
-    const log = words(logPath);
-    const segment = n => words(WarpLog.segmentPath(logPath, n));
+    const gzip = arg('log-compression', 'none') === 'gzip'
+      ? require('./wasm-replay/gzip-reader.cjs').createGzipReader(logPath, {
+        maxSegmentBytes: arg('gzip-max-segment-bytes', undefined) === undefined
+          ? undefined : Number(arg('gzip-max-segment-bytes')) }) : null;
+    const log = gzip ? gzip.segment(0) : words(logPath);
+    const segment = gzip ? gzip.segment : n => words(WarpLog.segmentPath(logPath, n));
     let pages = null;
     if (fs.existsSync(logPath + '.pages')) {
       const pb = fs.readFileSync(logPath + '.pages');
@@ -508,6 +514,12 @@ function replayCommand() {
   if (arg('process-receipt', null) && reps !== 1)
     throw new Error('--process-receipt requires --reps=1; retain each process separately');
   if (!logPath) { console.error('replay: --log=FILE required'); process.exit(2); }
+  const compression = arg('log-compression', 'none');
+  if (!['none', 'gzip'].includes(compression)) throw new Error('--log-compression must be none or gzip');
+  if (compression === 'gzip' && engine !== 'node')
+    throw new Error('direct gzip replay requires --engine=node; native shells require verified recovery');
+  if (compression !== 'gzip' && arg('gzip-max-segment-bytes', undefined) !== undefined)
+    throw new Error('--gzip-max-segment-bytes requires --log-compression=gzip');
   checkReadable(engine, logPath);
   for (let i = 0; i < reps; i++) {
     const r = runEngine(engine, wasmPath, logPath, extra);

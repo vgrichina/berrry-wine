@@ -28,6 +28,56 @@ only; use a new recording path after failure. The opt-in writer refuses
 existing files instead of replacing captures. Raw `--replay-page-hashes`
 diagnostic dumps and legacy v2 recording are deliberately refused with gzip.
 
+## Direct compressed replay in Node
+
+Node can replay the transport directly without creating decoded files:
+
+```sh
+node tools/wasm-replay.js replay --log=/captures/R.warp.gz \
+  --log-compression=gzip --engine=node --hash=full \
+  --wasm=/captures/EXACT-RECORDING-MODULE.wasm
+```
+
+This uses the existing replay core, with the original memory, globals,
+imports, exports, fingerprints, SEG sequence and END checks. The reader
+verifies compressed SHA-256 before decompression, then exact decoded size
+and SHA-256, WARP/WSEG linkage and terminal framing before returning each
+segment. Concatenated standard gzip members are accepted; incomplete
+transports and mismatched identities fail. The decoded files are never
+written, and source files are never changed.
+
+Both compressed and decoded sizes of **every** declared segment must fit
+`--gzip-max-segment-bytes=N` (default 134217728, maximum 536870912). The
+manifest is capped at 4 MiB and 10,000 rows. File reads and decompression
+are bounded by their exact declared sizes; the output limit is enforced by
+zlib during decompression. Choose segmentation when recording to fit this
+RAM limit. A default 256 MiB recording segment can exceed the direct
+reader's default, so set a suitable explicit limit for that capture.
+
+The reader decodes a whole segment synchronously in bounded RAM. This is
+not event-streaming decompression: allow for compressed input, zlib buffers,
+decoded segments, the initial segment retained by replay, and the guest
+memory/instances. The API is
+`createGzipReader(file, {maxSegmentBytes}).segment(index)` in
+`tools/wasm-replay/gzip-reader.cjs`; indices must be consumed in order,
+starting at zero. Create a new reader for every repetition. The reader
+writes nothing and consumes no output budget. Callers must still charge
+their own persisted receipts/logs to the same output budget used by their
+other writers; raw recovery's decoded writes remain fully charged.
+
+Direct gzip currently requires `--engine=node`. Native shells and wasm2c
+still need the recovery route below. Node CLI success checks crossings and
+the final FULL memory hash; both-endpoint memory/global qualification still
+needs the existing observer and independent capture expectations. Neither
+the transport reader nor CLI success establishes game-window duration,
+perf-suite readiness or a CPU measurement on a quiet host.
+
+`node test/test-wasm-replay-gzip-reader.cjs` uses authored synthetic captures
+to check direct CLI replay, both full-memory/every-global endpoints, nested
+crossings, input and END-only writes, multiple members/segments, bounded
+size refusals, SHA failures, truncation and strict END handling. It creates
+no raw expanded files and reads no retained runs.
+
 ## Verified recovery and replay on V8 and SpiderMonkey
 
 Shells do not decode gzip directly. Copy the compressed chain and manifest to
