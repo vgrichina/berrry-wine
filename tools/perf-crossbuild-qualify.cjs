@@ -160,17 +160,50 @@ function snapshot(file, source, clockRequired=false) {
   }
   return {meta, memorySha256:memoryDigest(mem[0].data),globals:JSON.parse(glob[0].data),...(clockRequired?{hostClock}:{})};
 }
+const memoryEncoding='full-state-chunks-sha256-v1', memoryBlockBytes=65536;
+// Every block is compared byte-for-byte on EVERY crossing. An equal block
+// retains its SHA256; a changed block is copied into private storage and
+// rehashed. Zero blocks share an immutable shadow, never guest storage.
+// This is the same ordered block-digest encoding as eagerly rehashing every
+// byte, under the same SHA256 collision assumption as the original observer.
+// It deliberately has a new domain/version: historical flat digests are not
+// interchangeable. No guest writes, dirty hints, sampling or skipped bytes.
+function fullMemoryObserver() {
+  const zero=Buffer.alloc(memoryBlockBytes), zeroHash=crypto.createHash('sha256').update(zero).digest();
+  let length, shadows, hashes;
+  return memory=>{
+    check(memory.byteLength>0&&memory.byteLength%memoryBlockBytes===0,'observer memory layout');
+    if(length===undefined){length=memory.byteLength;shadows=new Array(length/memoryBlockBytes).fill(zero);hashes=Buffer.alloc(shadows.length*32);for(let i=0;i<shadows.length;i++)zeroHash.copy(hashes,i*32);}
+    check(memory.byteLength===length,'observer memory layout changed');
+    const bytes=Buffer.from(memory); // ArrayBuffer overload: zero-copy view.
+    for(let i=0;i<shadows.length;i++) {
+      const block=bytes.subarray(i*memoryBlockBytes,(i+1)*memoryBlockBytes);
+      if(!block.equals(shadows[i])) {
+        // Compare may short-circuit on a difference, but copy+SHA read the
+        // ENTIRE changed block. Equal blocks were compared in their entirety.
+        const saved=shadows[i]===zero?Buffer.from(block):shadows[i];
+        if(saved===shadows[i])block.copy(saved);
+        crypto.createHash('sha256').update(saved).digest().copy(hashes,i*32);
+        shadows[i]=saved;
+      }
+    }
+    return hashes;
+  };
+}
 function observe({wasm,log,segments,snapshotState}) {
   const bytes=fs.readFileSync(wasm), source=fs.readFileSync(snapshotState.sourceWasm), instances=[], memories=[];
   const counters={clock:getterGlobal(bytes,'get_tick_count'),present:getterGlobal(bytes,'get_present_frame_ends')};
   const gl=S.parse(bytes).globals.filter(g=>g.mutable);
-  const values=()=>instances.map(ex=>gl.map(g=>{const v=ex['__wrg'+g.index].value;return typeof v==='bigint'?v.toString():Object.is(v,-0)?'-0':Number.isNaN(v)?'NaN':v;}));
+  const globalRefs=[];
+  const values=()=>globalRefs.map(row=>row.map(g=>{const v=g.value;return typeof v==='bigint'?v.toString():Object.is(v,-0)?'-0':Number.isNaN(v)?'NaN':v;}));
   const deep=snapshotState.boundaryMode==='all-crossings-full-state', trace=crypto.createHash('sha256');let traceEvents=0;
+  const memoryState=fullMemoryObserver();
+  if(deep)trace.update(memoryEncoding+'\0');
   const crossing=(kind,name,instance,fn,args)=>{
     function record(phase,value){
       traceEvents++;
       trace.update(JSON.stringify([kind,name,instance,phase,value],(_,v)=>typeof v==='bigint'?v.toString():Object.is(v,-0)?'-0':Number.isNaN(v)?'NaN':v));
-      if(deep){trace.update(Buffer.from(memories[0].buffer));trace.update(JSON.stringify(values()));}
+      if(deep){trace.update(JSON.stringify([memories[0].buffer.byteLength,memoryBlockBytes]));trace.update(memoryState(memories[0].buffer));trace.update(JSON.stringify(values()));}
     }
     record('call',Array.from(args));let result;
     try { result=fn(...args); }
@@ -178,13 +211,14 @@ function observe({wasm,log,segments,snapshotState}) {
     record('return',result);return result;
   };
   // Read the maintained replayer unchanged. Intercept only instance creation
-  // and memory allocation; no wrappers of guest imports/exports or state writes.
+  // and memory allocation. Wrappers observe guest calls without state writes.
   const context={WasmSigs:S,WarpLog:L,WebAssembly:{Module:WebAssembly.Module,
     Memory:function(o){const m=new WebAssembly.Memory(o);memories.push(m);return m;},
     Instance:function(m,i){
       const index=instances.length, host={};
       for(const [name,value] of Object.entries(i.host))host[name]=typeof value==='function'?function(...args){return crossing('import',name,index,value,args);}:value;
       const x=new WebAssembly.Instance(m,{host}), exports={};instances.push(x.exports);
+      globalRefs.push(gl.map(g=>x.exports['__wrg'+g.index]));
       for(const [name,value] of Object.entries(x.exports))exports[name]=typeof value==='function'?function(...args){return crossing('export',name,index,value,args);}:value;
       return {exports};
     }}};
@@ -203,11 +237,12 @@ function observe({wasm,log,segments,snapshotState}) {
     for(const rows of [initial.globals,values()])check(rows.every(row=>gl.every((g,index)=>snapshotState.globalIndices.includes(g.index)||row[index]===0)),'snapshot wrapper globals must be zero at endpoints');
   }
   const first=marks[0],last=marks.at(-1);check(last.present.length===first.present.length,'window instance set changed');
-  return JSON.parse(JSON.stringify({result,boundaryProof:{mode:snapshotState.boundaryMode,events:traceEvents,sha256:trace.digest('hex'),...(snapshotState.end?{memoryBytes:memories[0].buffer.byteLength,globalsPerInstance:values().map(row=>row.length)}:{})},initial:{memorySha256:initial.memorySha256,globalsSha256:sha(Buffer.from(JSON.stringify(initial.globals)))},end,
+  return JSON.parse(JSON.stringify({result,boundaryProof:{mode:snapshotState.boundaryMode,...(deep?{memoryEncoding,memoryBlockBytes}:{}),events:traceEvents,sha256:trace.digest('hex'),...(snapshotState.end?{memoryBytes:memories[0].buffer.byteLength,globalsPerInstance:values().map(row=>row.length)}:{})},initial:{memorySha256:initial.memorySha256,globalsSha256:sha(Buffer.from(JSON.stringify(initial.globals)))},end,
     ...(snapshotState.clockBoundaries?{hostLoopTopBoundaries:snapshotState.clockBoundaries.hostLoopTop}:{}),
     boundaries:[first,last],guestMilliseconds:(last.clock-first.clock)>>>0,presentedFrames:last.present.reduce((n,v,i)=>n+((v-first.present[i])>>>0),0)}));
 }
 function validateObservation(o, expected, work, state) {
+  if(state?.boundaryMode==='all-crossings-full-state')check(o.boundaryProof?.memoryEncoding===memoryEncoding&&o.boundaryProof.memoryBlockBytes===memoryBlockBytes,'full state memory encoding mismatch');
   require('./bench-box.js').validateReplay(o.result,expected);
   if(state?.clockBoundaries) {
     const c=state.clockBoundaries;
@@ -430,7 +465,7 @@ function loadProjection(directory) {
     artifacts,captureDirectory:loaded.directory,
     qualification:{artifact:p.qualification,side:p.side,sourceWasm:loaded.artifacts.wasm,sourceWasmSha256:loaded.recipe.wasm.sha256,originalRecipeSha256:loaded.recipeSha256,hostSources:q.hostSources,compatibility:v.compatibility}};
 }
-module.exports={sha,pin,parts,bodies,compatible,getterGlobal,audit,memoryDigest,snapshot,observe,loadInputs,loadCorrectnessCapture,qualify,validateQualification,validateCorrectnessCapture,loadProjection,validateObservation,observationSeconds};
+module.exports={sha,pin,parts,bodies,compatible,getterGlobal,audit,memoryDigest,snapshot,observe,fullMemoryObserver,loadInputs,loadCorrectnessCapture,qualify,validateQualification,validateCorrectnessCapture,loadProjection,validateObservation,observationSeconds};
 if(require.main===module) (async()=>{
   const [operation,input,output]=process.argv.slice(2);
   if(operation==='observe'){const result=observe(read(input));fs.writeFileSync(output,JSON.stringify(result,null,2)+'\n',{flag:'wx'});}

@@ -396,3 +396,84 @@ test('actual recorder SNAP/MARK precede boundary getter exports; host publicatio
  const bad=structuredClone(state);bad.end.globals[0][0]++;
  assert.throws(()=>Q.observe({wasm,log,segments:[],snapshotState:bad}),/end WASNAP/);
 }));
+
+// Independent eager encoder: no shadows, equality checks or cached hashes.
+function eagerMemoryObserver() {
+ return memory=>{
+   const bytes=new Uint8Array(memory),blocks=[];
+   for(let p=0;p<bytes.length;p+=65536)blocks.push(require('node:crypto').createHash('sha256').update(bytes.subarray(p,p+65536)).digest());
+   return Buffer.concat(blocks);
+ };
+}
+function eagerObserve(job) {
+ const file=require.resolve('../tools/perf-crossbuild-qualify.cjs'),source=fs.readFileSync(file,'utf8');
+ const needle='const memoryState=fullMemoryObserver();';assert.equal(source.split(needle).length,2);
+ const Module=require('node:module'),reference=new Module(file,module);reference.filename=file;reference.paths=module.paths;
+ reference._compile(source.replace(needle,'const memoryState=('+eagerMemoryObserver.toString()+')();'),file);
+ return reference.exports.observe(job);
+}
+
+test('full-byte cache equals independent eager encoding across sparse, dense, boundary and reverted single-byte changes',()=>{
+ const memory=new ArrayBuffer(3*65536),bytes=new Uint8Array(memory),fast=Q.fullMemoryObserver(),eager=eagerMemoryObserver();
+ const compare=()=>assert.deepEqual(Buffer.from(fast(memory)),eager(memory));
+ compare();compare();
+ for(const address of [0,1,32767,65535,65536,65537,131071,131072,bytes.length-1]) {
+   const before=Buffer.from(fast(memory));bytes[address]^=1;compare();assert.notDeepEqual(fast(memory),before);
+   bytes[address]^=1;compare();assert.deepEqual(fast(memory),before);
+ }
+ for(let i=0;i<bytes.length;i++)bytes[i]=(i*73+19)&255;
+ compare();compare();
+ let seed=0x938401;
+ for(let i=0;i<100;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;bytes[seed%bytes.length]^=(seed>>>24)||1;compare();}
+ bytes.fill(0);compare();compare();
+ // Returned views and cached shadows never alias guest memory.
+ const retained=Buffer.from(fast(memory));bytes[bytes.length-1]=1;assert.deepEqual(eager(new ArrayBuffer(bytes.length)),retained);compare();
+ assert.throws(()=>fast(new ArrayBuffer(4*65536)),/layout changed/);
+ assert.throws(()=>Q.fullMemoryObserver()(new ArrayBuffer(1)),/memory layout/);
+});
+
+test('nested reentry preserves eager full state and detects transient single-byte and global corruption with exact endpoints',()=>temp(d=>{
+ const {compile}=require('../tools/watx.js');
+ const make=(byte,global)=>W.prepareModuleBytes(Buffer.from(compile(`
+ (import "host" "memory" (memory 3 3))
+ (import "host" "bridge" (func $bridge))
+ (import "host" "emit" (func $emit))
+ (global $clock (mut i32) (i32.const 0))
+ (global $present (mut i32) (i32.const 0))
+ (global $scratch (mut i64) (i64.const 0))
+ (func (export "inner") (effects)
+   (i32.store8 (i32.const 131071) (i32.const ${byte}))
+   (global.set $scratch (i64.const ${global}))
+   (call $emit)
+   (i32.store8 (i32.const 131071) (i32.const 0))
+   (global.set $scratch (i64.const 0)))
+ (func (export "run") (effects)
+   (global.set $clock (i32.add (global.get $clock) (i32.const 100)))
+   (global.set $present (i32.add (global.get $present) (i32.const 1)))
+   (call $bridge))
+ (func (export "get_tick_count") (result i32) (global.get $clock))
+ (func (export "get_present_frame_ends") (result i32) (global.get $present))
+ `,new Map(),{mode:'production'}).wasmBinary));
+ const original=make(0,0),memory=new WebAssembly.Memory({initial:3,maximum:3}),log=path.join(d,'nested.warp');
+ const recorder=require('../tools/wasm-replay/record.js').create({file:log,memory,wasmBytes:original,from:0,to:1,sync:'all',scanThreads:0,maxPages:3});
+ let instance;instance=recorder.instantiate(new WebAssembly.Module(original),{host:{memory,bridge:()=>instance.exports.inner(),emit:()=>{}}});
+ const indices=S.parse(original).globals.filter(g=>g.mutable).map(g=>g.index),globals=()=>[indices.map(i=>{const v=instance.exports['__wrg'+i].value;return typeof v==='bigint'?v.toString():v;})];
+ const initial={memorySha256:Q.sha(Buffer.from(memory.buffer)),globals:globals()};
+ recorder.mark(L.MARK_BATCH,0);instance.exports.run();recorder.mark(L.MARK_BATCH,1);recorder.finish();
+ const originalFile=path.join(d,'original.wasm');fs.writeFileSync(originalFile,original);
+ const state={sourceWasm:originalFile,boundaryMode:'all-crossings-full-state',globalIndices:indices,...initial,end:{memorySha256:Q.sha(Buffer.from(memory.buffer)),globals:globals()}};
+ const job={wasm:originalFile,log,segments:[],snapshotState:state},baseline=Q.observe(job);
+ assert.deepEqual(baseline,eagerObserve(job));assert.equal(baseline.boundaryProof.events,8);
+ assert.equal(baseline.boundaryProof.memoryEncoding,'full-state-chunks-sha256-v1');
+ for(const [name,byte,global] of [['byte',1,0],['global',0,1],['both',1,1]]) {
+   const file=path.join(d,name+'.wasm');fs.writeFileSync(file,make(byte,global));const changedJob={...job,wasm:file};
+   const changed=Q.observe(changedJob);assert.deepEqual(changed,eagerObserve(changedJob));
+   assert.equal(changed.result.ok,true);assert.deepEqual(changed.initial,baseline.initial);assert.deepEqual(changed.end,baseline.end);
+   assert.deepEqual(changed.boundaries,baseline.boundaries);assert.equal(changed.boundaryProof.events,baseline.boundaryProof.events);
+   assert.notEqual(changed.boundaryProof.sha256,baseline.boundaryProof.sha256,name+' transient corruption must be detected');
+ }
+ for(const memoryEncoding of [undefined,'flat-historical','full-state-chunks-sha256-v2']) {
+   const changed=structuredClone(baseline);changed.boundaryProof.memoryEncoding=memoryEncoding;
+   assert.throws(()=>Q.validateObservation(changed,{}, {},state),/memory encoding/);
+ }
+}));
