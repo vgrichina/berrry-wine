@@ -381,3 +381,15 @@ all 19 complete host-part restore comparisons before STEP, then exact +40 and
 normal QUIT. City detail, distinct displacement, later-year, browser and audio
 gates remain open. This does not change the Win16 fixture verdict or promote
 MGE to release readiness.
+
+## Rome continuation and black tutorial boundary, 2026-12-07
+
+[Run 1436](civilization2-rome-city-orders-and-turn-20261207T1436.md) authenticates
+1388 BEST3351 and passes the full 512 MB, both instances' 4,415 globals and
+all 19 complete canonical host JSON/blob comparisons after all serializers,
+before STEP, then exact +40. Your First City closes; the next black tutorial
+remains after ordinary OK, Enter and Escape through 3751. City detail and
+orders remain unqualified. A read-only diagnostic error then closes the
+controller scope; native supervision cleans up without a normal-QUIT claim.
+No retry, new checkpoint or generic fix; preserve 1388 BEST. Media pins pass
+before and after, CPU/FPS are null, and broader release gates remain open.
