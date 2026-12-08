@@ -688,3 +688,27 @@ open; the first startup's UNKNOWN interruption and the second admission's
 Heroes priority failure are disclosed in the
 [current-main verdict](disciples2-tier-a-current-main-verdict-20261207T1268.md).
 Historical captures, rejected actions and parts remain unchanged.
+
+## Default-service post-Lord black: timer producer blocker (2026-12-08, 2164)
+
+[The 2164 causal diagnosis](../perf/disciples2-post-lord-black-runtime-cause-20261208T2164.md)
+resolves the 2148 black state to a pending native Lord continuation:
+**D2-LORD-CONTINUATION-WINDOW-TIMER-STARVED-BY-MILES-SLOT0-2164**.
+Acceptance set CMenuLord data+0x6c=1, deliberately suppressing drawing/input.
+Actual controller key2 owns callback0x4cd890 with the actual Lord this pointer;
+its HWND0x10001/ID2/100ms timer remains overdue. Published timer_check_due starts
+at slot0 every time: the Miles null-HWND/ID0x1001/50ms timer advances while
+window timer1 and2 last_tick never advance. Eleven bounded unfiltered removing
+PeekMessage/Dispatch results are exclusively the Miles callback. This is a
+producer starvation diagnosis, not native map loading or a black-PNG inference.
+
+Newest2148 save4054/module/media/source matched. Two fresh restores proved full512
+includingzero/all4x4442 actualordinal META globals/all19 completecanonical JSON
+and everyblob afterALLserializers beforeSTEP, then +40 exactstate/PNG (META
+savedAt only differs). All input is released/queues empty; Miles main/short-wait
+threads run, Bink-start thread exited. Normal CLI Quit and custody closure passed.
+Affected timer scan/callers already contain foreign WIP, so no emulator patch
+was made or adopted. Initialmap still unproved: release the source overlap,
+repair/test timer selection, locked full build, then ordinary transition proof.
+CPU/FPS null; no heavycapture/box/transfer; earlier authored diagnostic failures
+are disclosed. All rejected/frozen actions, parts and ownership remain preserved.
