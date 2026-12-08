@@ -15,7 +15,31 @@ function createNode(memory){
   const observe=require('./perf-crossbuild-qualify.cjs').fullMemoryObserver(),length=memory.buffer.byteLength;
   return {fullHex:()=>sha(new Uint8Array(memory.buffer)),crossHex:()=>{
     check(memory.buffer.byteLength===length,'memory size changed');return root(sha,observe(memory.buffer),length);
-  },crossEncoding:ENCODING};
+  },crossEncoding:ENCODING,globalsHash:sha,globalVectorFactory:(gl,rows,words)=>globalVector(WebAssembly,gl,rows,words)};
+}
+// Every integer global is freshly read by global.get into private memory;
+// floating globals use the existing JS word encoder, preserving its exact NaN
+// conversion semantics. No guest memory or global is ever a write destination.
+function globalVector(WA,gl,rows,words){
+  const u=n=>{const a=[];do{const b=n&127;n=Math.floor(n/128);a.push(b|(n?128:0));}while(n);return a;};
+  const s=n=>{const a=[];for(;;){const b=n&127;n>>=7;const done=n===0&&!(b&64)||n===-1&&!!(b&64);a.push(b|(done?0:128));if(done)return a;}};
+  const str=x=>[...u(x.length),...Array.from(x,c=>c.charCodeAt(0))],section=(id,b)=>[id,...u(b.length),...b];
+  const widths=gl.map(g=>g.type===126||g.type===124?2:1),size=(3+gl.length*3+rows.length*(1+widths.reduce((a,b)=>a+b,0)))*4;
+  const pages=Math.ceil(size/65536),memory=new WA.Memory({initial:pages,maximum:pages}),data=new DataView(memory.buffer),bytes=new Uint8Array(memory.buffer,0,size);
+  let at=0;const put=v=>{data.setUint32(at,v>>>0,true);at+=4;};put(0x31474c41);put(rows.length);put(gl.length);
+  gl.forEach((g,i)=>{put(g.index);put(g.type);put(widths[i]);});
+  const imports=[...str('state'),...str('memory'),2,1,...u(pages),...u(pages)],body=[0],host={memory},floats=[];let count=1,index=0;
+  rows.forEach((row,instance)=>{put(instance);gl.forEach((g,i)=>{
+    if(g.type===127||g.type===126){const name='g'+index;host[name]=row[i];imports.push(...str('state'),...str(name),3,g.type,1);
+      body.push(0x41,...s(at),0x23,...u(index),g.type===127?0x36:0x37,g.type===127?2:3,0);count++;index++;
+    }else floats.push({global:row[i],type:g.type,at,width:widths[i]});
+    at+=widths[i]*4;
+  });});body.push(0x0b);if(at!==size)throw Error('global vector layout');
+  const code=new Uint8Array([0,97,115,109,1,0,0,0,...section(1,[1,0x60,0,0]),...section(2,[...u(count),...imports]),
+    ...section(3,[1,0]),...section(7,[1,...str('read'),0,0]),...section(10,[1,...u(body.length),...body])]);
+  const read=new WA.Instance(new WA.Module(code),{state:host}).exports.read;
+  return ()=>{read();for(const f of floats){const w=words(f.type,f.global.value);if(w.length!==f.width)throw Error('global vector float width');
+    for(let i=0;i<w.length;i++)data.setUint32(f.at+i*4,w[i]>>>0,true);}return bytes;};
 }
 // Deterministic binary assembly of a tiny capability-limited helper. Memory 0
 // is the imported guest; EVERY store/copy destination is private memory 1.
@@ -47,7 +71,7 @@ function scanner(length,shared){
     ...section(10,[1,...u(body.length),...body])]);
 }
 // Serialized unchanged into d8/SM. Keep this function free of Node APIs.
-function createNative(memory,full,hash,code,root){
+function createNative(memory,full,hash,code,root,globalVector){
   const length=memory.buffer.byteLength;
   function check(v,m){if(!v)throw Error('full state blocks: '+m);}
   check(length>0&&length%65536===0,'memory layout');
@@ -64,10 +88,11 @@ function createNative(memory,full,hash,code,root){
     calls++;changedBlocks+=n;return root(hash,digests,length);
   }
   return {fullHex:()=>{check(memory.buffer.byteLength===length,'memory size changed');return full.fullHex();},
-    crossHex,crossEncoding:'full-state-blocks-sha256-v1',statistics:()=>({calls,changedBlocks})};
+    crossHex,crossEncoding:'full-state-blocks-sha256-v1',globalsHash:hash,
+    globalVectorFactory:(gl,rows,words)=>globalVector(WebAssembly,gl,rows,words),statistics:()=>({calls,changedBlocks})};
 }
 function nativeSource(length){
   const modules=Object.fromEntries([false,true].map(shared=>{const b=scanner(length,shared);return [shared?'shared':'unshared',Array.from(b)];}));
-  return `(function(){var codes=${JSON.stringify(modules)};var create=${createNative.toString()},root=${root.toString()};return {create:function(memory,full,hash){var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';return create(memory,full,hash,codes[kind],root);}};})()`;
+  return `(function(){var codes=${JSON.stringify(modules)};var create=${createNative.toString()},root=${root.toString()},globalVector=${globalVector.toString()};return {create:function(memory,full,hash){var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';return create(memory,full,hash,codes[kind],root,globalVector);}};})()`;
 }
-module.exports={ENCODING,BLOCK,root,scanner,createNode,createNative,nativeSource};
+module.exports={ENCODING,BLOCK,root,scanner,globalVector,createNode,createNative,nativeSource};

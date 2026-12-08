@@ -35,19 +35,59 @@ const bytes=W.prepareModuleBytes(Buffer.from(compile(`
  (func (export "nested") (global.set $n (i32.add (global.get $n) (i32.const 1))) (global.set $big (i64.add (global.get $big) (i64.const 1))) (global.set $f (f32.add (global.get $f) (f32.const 1))) (global.set $d (f64.add (global.get $d) (f64.const 1))))
  (func (export "getN") (result i32) (global.get $n)) (func (export "getBig") (result i64) (global.get $big)) (func (export "getF") (result f32) (global.get $f)) (func (export "getD") (result f64) (global.get $d)) (func (export "run") (effects) (call $input))
 `,new Map(),{mode:'production'}).wasmBinary));
-function observe(mode,mutate){
- const make=mode==='eager'?m=>({fullHex:()=>hash(new Uint8Array(m.buffer)),crossHex:()=>eager(m),crossEncoding:B.ENCODING}):B.createNode;
- const o=C.observer(WebAssembly,S.parse(bytes),hash,L.valueWords,[0,1],make),m=new o.webAssembly.Memory({initial:2,maximum:2,shared:true});
+function observe(mode,mutate,globalChange,recordDirectory){
+ const make=mode==='eager'?m=>({fullHex:()=>hash(new Uint8Array(m.buffer)),crossHex:()=>eager(m),crossEncoding:B.ENCODING,globalsHash:hash}):B.createNode;
+ const o=C.observer({Module:WebAssembly.Module,Memory:WebAssembly.Memory,Instance:WebAssembly.Instance},S.parse(bytes),hash,L.valueWords,[2,3],make),m=new o.webAssembly.Memory({initial:2,maximum:2,shared:true});
  const b=new Uint8Array(m.buffer),instances=[];
- for(let i=0;i<2;i++)instances.push(new o.webAssembly.Instance(new WebAssembly.Module(bytes),{host:{memory:m,input:()=>{
+ const rec=recordDirectory?require('../tools/wasm-replay/record.js').create({file:recordDirectory+'/window.warp.gz',wasmBytes:bytes,memory:m,
+   maxPages:2,from:2,to:3,compression:'gzip',outputBudget:1048576,segmentBytes:128,scanThreads:0,sync:'all',guest:null}):null;
+ for(let i=0;i<2;i++){
+  const imports={host:{memory:m,input:()=>{
+   let target,old;if(globalChange){target=instances[0].exports['__wrg'+globalChange.index];old=target.value;target.value=globalChange.type===126?old+1n:Number(old)+1;}
    if(mutate)b[b.length-1]=1;instances[1].exports.nested();if(mutate)b[b.length-1]=0;
- }}}));
- o.mark(1,0);instances[0].exports.run();o.mark(1,1);return o.finish();
+   if(target)target.value=old;
+ }}};
+  if(rec){const saved=WebAssembly.Instance;WebAssembly.Instance=o.webAssembly.Instance;
+   try{instances.push(rec.instantiate(new WebAssembly.Module(bytes),imports));}finally{WebAssembly.Instance=saved;}}
+  else instances.push(new o.webAssembly.Instance(new WebAssembly.Module(bytes),imports));
+ }
+ o.mark(1,2);if(rec)rec.mark(1,2);instances[0].exports.run();o.mark(1,3);if(rec){rec.mark(1,3);rec.finish();assert.ok(!rec.report().error,rec.report().error);}return o.finish();
 }
 assert.deepEqual(observe('node',true),observe('eager',true));checks++;
 const plain=observe('node',false),changed=observe('node',true);
 assert.deepEqual(plain.endpoints,changed.endpoints);assert.notEqual(plain.crossings.sha256,changed.crossings.sha256);checks++;
-assert.equal(plain.crossings.encoding,'compressed-full-block-crossings-sha256-v1');
+assert.equal(plain.crossings.encoding,'compressed-full-block-packed-crossings-sha256-v1');
 assert.ok(plain.endpoints.every(e=>e.memorySha256&&!e.memoryBlocksSha256&&e.rows.length===2&&e.rows.every(r=>[127,126,125,124].every(t=>r.globals.some(g=>g.type===t)))));checks++;
+for(const g of S.parse(bytes).globals.filter(g=>g.mutable)){
+ const altered=observe('node',false,g);assert.deepEqual(altered,observe('eager',false,g));
+ assert.deepEqual(altered.endpoints,plain.endpoints);assert.notEqual(altered.crossings.sha256,plain.crossings.sha256);checks++;
+}
+// Representative all-instance/global scale. Read every imported global fresh,
+// and compare the raw byte grammar independently, including float edge values.
+const gl=Array.from({length:4416},(_,index)=>({index,type:[127,126,125,124][index%4]}));
+const types={127:'i32',126:'i64',125:'f32',124:'f64'},rows=Array.from({length:8},(_,instance)=>gl.map(g=>
+ new WebAssembly.Global({value:types[g.type],mutable:true},g.type===126?BigInt(instance*10000+g.index):g.index%7===0?NaN:g.index%11===0?-0:instance+g.index/16)));
+function reference(){const a=[0x31474c41,rows.length,gl.length];gl.forEach(g=>a.push(g.index,g.type,g.type===126||g.type===124?2:1));
+ rows.forEach((row,i)=>{a.push(i);row.forEach((v,j)=>a.push(...L.valueWords(gl[j].type,v.value)));});
+ const b=Buffer.alloc(a.length*4);a.forEach((v,i)=>b.writeUInt32LE(v>>>0,i*4));return b;}
+const read=B.globalVector(WebAssembly,gl,rows,L.valueWords);assert.deepEqual(Buffer.from(read()),reference());checks++;
+for(const row of rows)for(let i=0;i<row.length;i++)row[i].value=gl[i].type===126?-9223372036854775808n:gl[i].type===127?-2147483648:i%2?Infinity:-Infinity;
+assert.deepEqual(Buffer.from(read()),reference());checks++;
+// Execute the COMPLETE serialized native-shell program, consuming segmented
+// gzip protocol bytes. Node VM is a correctness harness, never native timing.
+const fs=require('node:fs'),os=require('node:os'),path=require('node:path'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'perf-block-shell-'));
+try{
+ const proof=observe('eager',true,null,dir);fs.writeFileSync(dir+'/module.wasm',bytes);
+ const helpers=require('../tools/full-memory-sha256-build.cjs').build(),memoryReader={kind:'full-memory-sha256-block-crossings-v1'};
+ for(const kind of ['shared','unshared']){memoryReader[kind]=dir+'/'+kind+'.wasm';fs.writeFileSync(memoryReader[kind],helpers.modules[kind].bytes);}
+ const reader=require('../tools/wasm-replay/gzip-reader.cjs').createGzipReader(dir+'/window.warp.gz',{maxSegmentBytes:65536}),lines=[];
+ for(let n=0;n<reader.segments;n++){const w=reader.segment(n),b=Buffer.from(w.buffer,w.byteOffset,w.byteLength);lines.push('WARP-GZIP '+n+' '+b.length);
+  for(let at=0;at<b.length;at+=16384)lines.push(b.subarray(at,at+16384).toString('hex'));lines.push('WARP-GZIP-END '+n);}
+ let result;const outputs=[],program=C.nativeSource({original:proof,loaded:{artifacts:{wasm:dir+'/module.wasm'}}},'d8',memoryReader);
+ vm.runInNewContext(program,{WebAssembly,SharedArrayBuffer,ArrayBuffer,Uint8Array,Uint32Array,DataView,
+  readbuffer:f=>{const b=fs.readFileSync(f);return b.buffer.slice(b.byteOffset,b.byteOffset+b.length);},readline:()=>lines.shift(),print:s=>outputs.push(s)},{timeout:20000});
+ result=JSON.parse(outputs.find(s=>s.startsWith('ENDPOINT-OBSERVATION ')).slice(21));
+ assert.deepEqual(result.proof,proof);assert.equal(result.plan.exhausted,true);assert.equal(lines.length,0);assert.ok(outputs.includes('WARP-GZIP-DONE'));checks++;
+}finally{fs.rmSync(dir,{recursive:true,force:true});}
 assert.throws(()=>B.scanner(65537,false),/layout/);checks++;
 console.log(JSON.stringify({checks,fullByteCoverage:true,nativeHelper:true,cpu:null,fps:null}));
