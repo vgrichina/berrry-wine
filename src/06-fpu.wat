@@ -682,8 +682,18 @@
       (f64.mul
         (f64.div (f64.convert_i64_u (local.get $mant))
                  (f64.const 9223372036854775808.0))
-        (call $host_math_pow2
-          (f64.convert_i32_s (i32.sub (local.get $exp) (i32.const 16383))))))
+        ;; 2^(exp-16383) is a normal f64 for exp in [15361, 17406]: build it
+        ;; from its exponent bits instead of a host import. Spelunky Classic's
+        ;; GameMaker runtime decodes m80 constantly: -37% gameplay CPU
+        ;; (scratch/runs/20261207-spelunky-x87-ab, 498,676 decodes matched).
+        (if (result f64)
+          (i32.le_u (i32.sub (local.get $exp) (i32.const 15361)) (i32.const 2045))
+          (then
+            (f64.reinterpret_i64
+              (i64.shl (i64.extend_i32_u (i32.sub (local.get $exp) (i32.const 15360))) (i64.const 52))))
+          (else
+            (call $host_math_pow2
+              (f64.convert_i32_s (i32.sub (local.get $exp) (i32.const 16383))))))))
     (if (local.get $sign) (then (local.set $val (f64.neg (local.get $val)))))
     (local.get $val))
 
