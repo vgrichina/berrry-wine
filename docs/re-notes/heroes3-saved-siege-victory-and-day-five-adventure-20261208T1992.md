@@ -130,10 +130,15 @@ capture, WARP, timed benchmark, Wine reference, foreign cleanup or agent/worker
 spawn occurs. CPU/FPS are null. No temporary box is created: ID, state, expiry,
 create/delete times and stop receipt are all null.
 
-Only this unique note is published. No maintained emulator code is changed,
+Only this unique note is committed locally. No maintained emulator code is changed,
 so there is no new locked-build claim. Recovery records exact Git, relevant
 excluded foreign WIP binary diff, owned helper/input patches, pinned modules/
-media, literal original arguments, ordered requests/ACKs and proofs. Strict SSH
-explicit-own-path commit/pull/push publishes the note; the official evidence
-checker and matching per-app entry accompany result.json LAST. Ownership is
-released and this single-task worker stops.
+media, literal original arguments, ordered requests/ACKs and proofs. The own-note commit f57c32a06 succeeds, but strict SSH pull refuses to merge
+because foreign WIP in lib/gpu-stream-webgl.js, lib/host-audio.js,
+lib/host-imports.js and tools/snapshot-coverage.json would be overwritten.
+Publication remains BLOCKED; no foreign resolve, stash, reset or bypass occurs.
+The coordinator owner-drain relay dated 02:08:26 is observed on the board after
+the original had already quit at 02:06:34. The worker acknowledges it and
+performs only this small truthful closeout, with no further guest actions or
+admissions. The official evidence checker and matching per-app entry accompany
+result.json LAST. Ownership releases and this single-task worker stops.
