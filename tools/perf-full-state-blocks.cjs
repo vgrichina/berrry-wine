@@ -14,14 +14,22 @@ function root(hash,digests,length){
 function createNode(memory){
   const length=memory.buffer.byteLength,zero=Buffer.alloc(BLOCK),banks=new Array(length/BLOCK).fill(zero),digests=Buffer.alloc(banks.length*32);
   const zeroHash=Buffer.from(sha(zero),'hex');for(let i=0;i<banks.length;i++)zeroHash.copy(digests,i*32);
+  const code=scanner(length,memory.buffer instanceof SharedArrayBuffer,true);
+  // Older Node versions lack multi-memory. Preserve their exact bank scanner.
+  const ex=WebAssembly.validate(code)?new WebAssembly.Instance(new WebAssembly.Module(code),{input:{memory}}).exports:null;
+  const list=ex?new Uint32Array(ex.private.buffer,length,banks.length):null;
   let current=root(sha,digests,length),primed=false,buffer=null,views=null;
   const size=()=>check(memory.buffer.byteLength===length,'memory size changed');
   function scan(){size();const live=memory.buffer;
     if(live!==buffer){views=Array.from({length:banks.length},(_,i)=>Buffer.from(live,i*BLOCK,BLOCK));buffer=live;}
-    let changed=false;
-    for(let i=0;i<banks.length;i++){const b=views[i];
-      if(!b.equals(banks[i])){banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);changed=true;}}
-    if(changed)current=root(sha,digests,length);
+    if(!ex){let changed=false;
+      for(let i=0;i<banks.length;i++){const b=views[i];if(!b.equals(banks[i])){
+        banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);changed=true;}}
+      if(changed)current=root(sha,digests,length);return;}
+    const count=ex.scan();
+    for(let n=0;n<count;n++){const i=list[n]/BLOCK,b=views[i];
+      banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);}
+    if(count)current=root(sha,digests,length);
   }
   return {fullHex:()=>{size();return sha(new Uint8Array(memory.buffer));},crossHex:()=>{
     size();if(!primed)scan();primed=false;return current;
@@ -61,13 +69,14 @@ function globalVector(WA,gl,rows,words){
 // Deterministic binary assembly of a tiny capability-limited helper. Memory 0
 // is the imported guest; EVERY store/copy destination is private memory 1.
 // No guest module transformation, dirty hint, guest write or host callback.
-function scanner(length,shared){
+function scanner(length,shared,fused=false){
   check(Number.isSafeInteger(length)&&length>0&&length%65536===0&&length<=1073741824,'memory layout');
   const u=n=>{const a=[];do{let b=n&127;n=Math.floor(n/128);a.push(b|(n?128:0));}while(n);return a;};
   const s=n=>{const a=[];for(;;){const b=n&127;n>>=7;const done=n===0&&!(b&64)||n===-1&&!!(b&64);a.push(b|(done?0:128));if(done)return a;}};
   const str=x=>[...u(x.length),...Buffer.from(x)],section=(id,b)=>[id,...u(b.length),...b];
-  const pages=length/65536,privatePages=pages+Math.ceil(pages*4/65536),body=[];
+  const pages=length/65536,privatePages=pages+Math.ceil(pages*(fused?8:4)/65536),body=[];
   const emit=(...a)=>body.push(...a),get=i=>emit(0x20,i),set=i=>emit(0x21,i),constant=n=>emit(0x41,...s(n));
+  if(!fused){
   // Locals: count, position, end, bank (i32), aggregate difference (v128).
   emit(2,4,0x7f,1,0x7b);constant(0);set(0);constant(0);set(3);
   emit(0x02,0x40,0x03,0x40);get(3);constant(length);emit(0x4f,0x0d,1);
@@ -80,6 +89,34 @@ function scanner(length,shared){
   constant(length);get(0);constant(2);emit(0x74,0x6a);get(3);emit(0x36,0x42,1,0);
   get(0);constant(1);emit(0x6a);set(0);emit(0x0b);
   get(3);constant(65536);emit(0x6a);set(3);emit(0x0c,0,0x0b,0x0b);get(0);emit(0x0b);
+  }else{
+  // Four independent SIMD accumulators, eight vectors per iteration. A bank
+  // never copied to private memory has a PROVEN zero shadow. That path still
+  // loads and reduces EVERY guest byte, but needs no second zero-memory load.
+  // Once copied, a bank always takes the ordinary exact comparison path.
+  emit(2,4,0x7f,4,0x7b);constant(0);set(0);constant(0);set(3);
+  emit(0x02,0x40,0x03,0x40);get(3);constant(length);emit(0x4f,0x0d,1);
+  get(3);set(1);get(3);constant(65536);emit(0x6a);set(2);
+  for(let n=4;n<8;n++){emit(0xfd,0x0c,...new Array(16).fill(0));set(n);}
+  const flag=()=>{constant(length+pages*4);get(3);constant(16);emit(0x76,0x6a);};
+  flag();emit(0x2d,0x40,1,0,0x04,0x40);
+  for(const compare of [true,false]){
+    emit(0x03,0x40);
+    for(let n=0;n<8;n++){
+      get(4+n%4);get(1);emit(0xfd,0x00,4,...u(n*16));
+      if(compare){get(1);emit(0xfd,0x00,0x44,1,...u(n*16),0xfd,0x51);}
+      emit(0xfd,0x50);set(4+n%4);
+    }
+    get(1);constant(128);emit(0x6a,0x22,1);get(2);emit(0x49,0x0d,0,0x0b);
+    if(compare)emit(0x05);
+  }
+  emit(0x0b);get(4);get(5);emit(0xfd,0x50);get(6);emit(0xfd,0x50);get(7);emit(0xfd,0x50,0xfd,0x53,0x04,0x40);
+  get(3);get(3);constant(65536);emit(0xfc,0x0a,1,0);
+  flag();constant(1);emit(0x3a,0x40,1,0);
+  constant(length);get(0);constant(2);emit(0x74,0x6a);get(3);emit(0x36,0x42,1,0);
+  get(0);constant(1);emit(0x6a);set(0);emit(0x0b);
+  get(3);constant(65536);emit(0x6a);set(3);emit(0x0c,0,0x0b,0x0b);get(0);emit(0x0b);
+  }
   return Buffer.from([0,97,115,109,1,0,0,0,
     ...section(1,[1,0x60,0,1,0x7f]),
     ...section(2,[1,...str('input'),...str('memory'),2,shared?3:1,0,...u(65536)]),
@@ -109,7 +146,7 @@ function createNative(memory,full,hash,code,root,globalVector){
     globalVectorFactory:(gl,rows,words)=>globalVector(WebAssembly,gl,rows,words),statistics:()=>({calls,changedBlocks})};
 }
 function nativeSource(length){
-  const modules=Object.fromEntries([false,true].map(shared=>{const b=scanner(length,shared);return [shared?'shared':'unshared',Array.from(b)];}));
+  const modules=Object.fromEntries([false,true].map(shared=>{const b=scanner(length,shared,true);return [shared?'shared':'unshared',Array.from(b)];}));
   return `(function(){var codes=${JSON.stringify(modules)};var create=${createNative.toString()},root=${root.toString()},globalVector=${globalVector.toString()};return {create:function(memory,full,hash){var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';return create(memory,full,hash,codes[kind],root,globalVector);}};})()`;
 }
 module.exports={ENCODING,BLOCK,root,scanner,globalVector,createNode,createNative,nativeSource};
