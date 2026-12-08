@@ -12,11 +12,13 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('original observer: '+m);};
 const authoredOutputs=new WeakMap();
 const pin=file=>({path:path.resolve(file),sha256:sha(fs.readFileSync(file))});
-function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null}) {
+function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null,optimized=true}) {
   check(serializedWriters===true,'exclusive serialized original writers required; concurrent Workers unsupported');
   check(memory instanceof WebAssembly.Memory,'actual memory required');
   check(Number.isSafeInteger(startBatch)&&startBatch>0&&Number.isSafeInteger(endBatch)&&endBatch>startBatch,'batch window');
-  const source=Buffer.from(sourceBytes),wasm=W.prepareModuleBytes(source),sigs=S.parse(wasm),module=new WebAssembly.Module(wasm);
+  check(typeof optimized==='boolean','boolean optimization policy required');
+  const readonlyCalls=optimized?require('./perf-readonly-endpoint.cjs').create(WebAssembly):null;
+  const source=Buffer.from(sourceBytes),wasm=W.prepareModuleBytes(source),sigs=S.parse(wasm),module=readonlyCalls?readonlyCalls.compile(wasm):new WebAssembly.Module(wasm);
   check(sigs.imports.every(i=>i.module==='host'&&['memory','func'].includes(i.kind)),'unsupported import namespace/type');
   const gl=sigs.globals.filter(g=>g.mutable),baseGl=S.parse(source).globals.filter(g=>g.mutable);
   check(gl.length&&gl.every(g=>[0x7f,0x7e,0x7d,0x7c].includes(g.type)),'unsupported mutable global type');
@@ -28,6 +30,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   const displayKind=display?.kind==='directdraw'?'directDraw':'gdi';
   const displayAdapter=displayKind==='directDraw'?'./perf-original-directdraw-adapter.cjs':'./perf-original-gdi-adapter.cjs';
   if(display)toolFiles.push(...require(displayAdapter).toolFiles);
+  if(optimized)toolFiles.push(...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n)));
   const toolSha256=Object.fromEntries(toolFiles.map(f=>[f,sha(fs.readFileSync(f))]));
   check(new Set(sources.map(p=>p.path)).size===sources.length&&['host.js','test/run.js','lib/snapshot/session.js'].every(n=>sources.some(p=>p.path.endsWith('/'+n))),'complete independent source manifest');
   check(registry&&typeof registry.ids==='function'&&typeof registry.get==='function','live snapshot registry required');
@@ -49,13 +52,28 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   // Independent full sync=all coverage encoder. The public coverage grammar
   // defines 64KiB scan banks and changed runs separated by 16 equal bytes.
   // Read every bank; retain only a shadow and SHA, never a decoded WARP.
-  function absorb(){bytes().copy(shadow);}
+  function absorb(){const b=bytes();check(b.length===shadow.length,'memory size changed');
+    if(!optimized){b.copy(shadow);return;}
+    // Exact comparisons, never guest dirty hints. Every bank is visited; only
+    // changed banks need copying. The sole serialized writer is parked here.
+    for(let i=0;i<b.length;i+=65536){const end=Math.min(i+65536,b.length);
+      if(!b.subarray(i,end).equals(shadow.subarray(i,end)))b.copy(shadow,i,i,end);}}
   function diff(){const b=bytes();check(b.length===shadow.length,'memory size changed');
     for(let bank=0;bank<b.length;bank+=65536){const end=Math.min(bank+65536,b.length);let i=bank;
+      if(optimized&&b.subarray(bank,end).equals(shadow.subarray(bank,end)))continue;
       while(i<end){while(i<end&&b[i]===shadow[i])i++;if(i===end)break;
         let j=i+1,gap=0;while(j<end&&gap<16){gap=b[j]===shadow[j]?gap+1:0;j++;}
         const stop=j-gap;coverage.update(JSON.stringify(['mem',i,stop-i]));coverage.update(b.subarray(i,stop));i=j;
-      }}absorb();}
+      }b.copy(shadow,bank,bank,end);}}
+  function memoryReader(){let copy=null,digest=null;return {fullHex(){const b=bytes();
+    let changed=!copy||copy.length!==b.length;
+    if(!changed)for(let i=0;i<b.length;i+=65536){const end=Math.min(i+65536,b.length);
+      // Do not stop on the first mismatch: compare the entire memory even on
+      // misses, then hash every byte before publishing a new private copy.
+      if(!b.subarray(i,end).equals(copy.subarray(i,end)))changed=true;}
+    if(changed){digest=sha(b);if(!copy||copy.length!==b.length)copy=Buffer.allocUnsafe(b.length);b.copy(copy);}
+    return digest;
+  }};}
   const value=(types,values)=>types.flatMap((t,i)=>L.valueWords(t,values[i]));
   function coerced(t,v){if(t===0x7f)return Number(v)|0;if(t===0x7e)return BigInt.asIntN(64,BigInt(v));if(t===0x7d)return Math.fround(Number(v));if(t===0x7c)return Number(v);throw Error('unsupported value');}
   function register(row,index){
@@ -105,7 +123,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     const Native={Module:WebAssembly.Module,Memory:function(){return memory;},Instance:function(m,i){
       const row=rows[next++];row.host=i.host;return row.native;
     }};
-    o=C.observer(Native,sigs,sha,L.valueWords,[startBatch,endBatch]);new o.webAssembly.Memory({});
+    o=C.observer(Native,sigs,sha,L.valueWords,[startBatch,endBatch],optimized?memoryReader:undefined,readonlyCalls);new o.webAssembly.Memory({});
     for(const [i,row] of rows.entries())register(row,i);
     shadow=Buffer.from(new Uint8Array(memory.buffer));
     coverage=crypto.createHash('sha256');coverage.update('compressed-input-coverage-v1\0');state='observing';

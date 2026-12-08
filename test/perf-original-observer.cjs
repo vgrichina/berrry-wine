@@ -57,12 +57,12 @@ function saveSnapshot(dir,b,memory,inst){
   for(const p of hostParts){const enc=codec.encode(p.id==='clock'?clock:{scheduledInputs:[],heldKeys:[]});chunks.push({tag:'HOST',id:p.id,data:Buffer.concat([Buffer.from(JSON.stringify({v:p.version})+'\0'),F.encodeHost(enc.json,enc.blobs)])});}
   const file=path.join(dir,b===2?'start.wasnap':'end.wasnap');F.writeSnapshot(file,chunks);return {file,saved};
 }
-function originalExecution(mode,dir,transient=null) {
+function originalExecution(mode,dir,transient=null,optimized=true) {
   fs.mkdirSync(dir);const memory=new Native.Memory({initial:2,maximum:2,shared:true}),bytes=new Uint8Array(memory.buffer),inst=[];
   bytes[bytes.length-1]=35;
   const input=path.join(dir,'input.json');fs.writeFileSync(input,'[]\n');
   const registry=createSnapshotRegistry();
-  const bridge=mode==='raw'?null:O.create({sourceBytes:base,memory,input,registry,startBatch:2,endBatch:4,serializedWriters:true,
+  const bridge=mode==='raw'?null:O.create({sourceBytes:base,memory,input,registry,startBatch:2,endBatch:4,serializedWriters:true,optimized,
     sourceFiles:['host.js','test/run.js','lib/snapshot/session.js','test/perf-original-observer.cjs'].map(p=>path.resolve(__dirname,'..',p))});
   // Production registers scheduler parts after module bootstrap.
   for(const p of hostParts)registry.state(p.id,{}, {version:p.version});
@@ -108,6 +108,8 @@ function fixture(){
   const raw=originalExecution('raw',path.join(root,'raw-original'));
   const original=originalExecution('observe',path.join(root,'observed-original'));
   const recorded=originalExecution('record',path.join(root,'recorded-original'));
+  const unoptimized=originalExecution('observe',path.join(root,'unoptimized-original'),null,false);
+  for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(original.observation[key],unoptimized.observation[key]);
   assert.deepEqual(original.endpoints,raw.endpoints);assert.deepEqual(original.saved,raw.saved);
   assert.deepEqual(recorded.endpoints,raw.endpoints);assert.deepEqual(recorded.saved,raw.saved);
   assert.deepEqual(recorded.observation.crossings,original.observation.crossings);
@@ -198,6 +200,8 @@ async function main(){
   test('original adapter full canonical registry includes all 19 parts',()=>assert.equal(inputs.original.producer.hostSchema.parts.length,19));
   for(const transient of [{memory:true},...baseGl.map(g=>({global:g.index}))])test('LIVE original adapter observes reverted transient '+JSON.stringify(transient),()=>{
     const o=originalExecution('observe',path.join(root,'transient-'+mutation++),transient).observation;
+    const plain=originalExecution('observe',path.join(root,'transient-plain-'+mutation++),transient,false).observation;
+    for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(o[key],plain[key]);
     assert.deepEqual(o.endpoints,inputs.original.endpoints);assert.notDeepEqual(o.crossings,inputs.original.crossings);
     const expected={...inputs,original:{...inputs.original,crossings:o.crossings}};assert.throws(()=>C.validateObservation(actual,expected),/crossing state/);
   });
