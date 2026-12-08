@@ -39,8 +39,10 @@ async function qualifyNative(options){
   return {...qualification,remaining:['Incompatible CPU accounting scope; equivalent quiet repeated samples and comparison admission required.',
     ...(options.request.kind==='compressed-gdi-endpoint-request'?[]:['GDI unsupported until an authenticated original display ledger interface is supplied.'])],nativeExecution:{engine,executable,executableSha256,version:text,adapterSha256}};
 }
-function project({request,qualifications,originalObservation}){
+function project({request,qualifications,originalObservation,captureOnly=false}){
   const isGdi=request?.kind==='compressed-gdi-endpoint-request';
+  const isDD=request?.kind==='compressed-directdraw-endpoint-request';
+  check(!captureOnly||isDD,'capture-only plan requires authenticated DirectDraw original');
   const inputs=load(request,originalObservation),p=inputs.original.producer,r=inputs.loaded.recipe;
   check(p?.schemaVersion===1&&p.mode==='live-original-import-export-hooks-v1'&&p.serializedWriters===true,'authentic original observer interface required');
   check(p.adapterSha256===sha(fs.readFileSync(require.resolve('./perf-original-observer.cjs')))&&
@@ -50,7 +52,8 @@ function project({request,qualifications,originalObservation}){
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
   if(isGdi)originalTools.push(...G.toolFiles);
-  check(p.toolSha256&&equal(Object.keys(p.toolSha256).sort(),originalTools.sort())&&
+  if(isDD)originalTools.push(...require('./perf-original-directdraw-adapter.cjs').toolFiles);
+  check(p.toolSha256&&equal(Object.keys(p.toolSha256).sort(),[...new Set(originalTools)].sort())&&
     Object.entries(p.toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'original observer tool identity');
   const source=JSON.parse(fs.readFileSync(inputs.files.sourceManifest));
   check(Array.isArray(p.sources)&&p.sources.length===source.length&&p.sources.every((v,i)=>v.sha256===source[i].sha256&&
@@ -60,9 +63,9 @@ function project({request,qualifications,originalObservation}){
   check(equal(boundaries,p.boundaries),'independent original boundary pins');
   check(p.snapshots?.length===2&&p.snapshots[0].sha256===r.snapshot.sha256&&p.snapshots[1].sha256===request.endSnapshot.sha256,'original snapshot pins');
   check(p.instances===inputs.parsed.counts.insts&&p.imports===inputs.parsed.counts.icalls&&p.exports===inputs.parsed.counts.xcalls&&p.marks===inputs.parsed.marks,'actual original hook coverage');
-  check(Array.isArray(qualifications)&&qualifications.length===2&&equal(qualifications.map(q=>q.engine).sort(),['d8','sm']),'BOTH distinct native qualifications required');
+  if(!captureOnly)check(Array.isArray(qualifications)&&qualifications.length===2&&equal(qualifications.map(q=>q.engine).sort(),['d8','sm']),'BOTH distinct native qualifications required');
   const native=[];
-  for(const q of qualifications){
+  for(const q of qualifications||[]){
     check(q.kind==='compressed-endpoint-qualification'&&equal(q.identities,inputs.identities)&&equal(q.parsed,inputs.parsed),'native original request identity');
     const tools=q.toolSha256,n=q.nativeExecution;
     check(n?.engine===q.engine&&n.adapterSha256===sha(fs.readFileSync(__filename))&&
@@ -83,13 +86,14 @@ function project({request,qualifications,originalObservation}){
   }
   check(isGdi||!p.gdi&&!boundaries.some(b=>b.presentation?.gdiDisplay),'GDI unsupported without explicit authenticated original ledger interface');
   const display=isGdi?G.validateChain(p.gdi,boundaries,[inputs.loaded.artifacts.snapshot,inputs.files.endSnapshot]):null;
+  const dd=isDD?require('./perf-original-directdraw-adapter.cjs').validateChain(p.directDraw,boundaries,[inputs.loaded.artifacts.snapshot,inputs.files.endSnapshot]):null;
   return {schemaVersion:1,kind:'compressed-capture-qualification',app:r.app,recipeSha256:inputs.loaded.recipeSha256,
     identities:inputs.identities,expected:inputs.parsed,native,
-    presentationDenominator:display?{...display,presentations:display.gdiDisplayChanges,logicalGameFrames:null}:
-      {source:'presentation-events',presentations:r.work.presentedFrames,logicalGameFrames:null},
+    presentationDenominator:dd|| (display?{...display,presentations:display.gdiDisplayChanges,logicalGameFrames:null}:
+      {source:'presentation-events',presentations:r.work.presentedFrames,logicalGameFrames:null}),
     ...(display?{directXFrameEnds:0,originalDisplayIdentity:p.gdi.identity}:{}),
     qualifications:{authenticatedChain:true,fullMemoryEndpoints:true,allInstanceGlobalEndpoints:true,allCrossingStates:true,
-      originalDurationAndPresentations:true,inputCoverage:true,canonicalHostParts:true,liveOriginalHooks:true,bothNativeEngines:true,
+      originalDurationAndPresentations:true,inputCoverage:true,canonicalHostParts:true,liveOriginalHooks:true,bothNativeEngines:!captureOnly,
       ...(display?{liveOriginalRendererPublications:true,canonicalRendererEndpoints:true}: {})},
     measurementReady:false,cpu:null,fps:null,
     remaining:['Incompatible transport-host-and-native-shell CPU scope: sound equivalent accounted quiet repeated samples and comparison admission required.',

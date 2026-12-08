@@ -25,7 +25,9 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
-  if(display)toolFiles.push(...require('./perf-original-gdi-adapter.cjs').toolFiles);
+  const displayKind=display?.kind==='directdraw'?'directDraw':'gdi';
+  const displayAdapter=displayKind==='directDraw'?'./perf-original-directdraw-adapter.cjs':'./perf-original-gdi-adapter.cjs';
+  if(display)toolFiles.push(...require(displayAdapter).toolFiles);
   const toolSha256=Object.fromEntries(toolFiles.map(f=>[f,sha(fs.readFileSync(f))]));
   check(new Set(sources.map(p=>p.path)).size===sources.length&&['host.js','test/run.js','lib/snapshot/session.js'].every(n=>sources.some(p=>p.path.endsWith('/'+n))),'complete independent source manifest');
   check(registry&&typeof registry.ids==='function'&&typeof registry.get==='function','live snapshot registry required');
@@ -34,7 +36,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   const rows=[],boundaries=[],snapshotPins=[];let state='boot',o=null,shadow=null,coverage=null,lastBatch=null,depth=0,hostDepth=0,marks=0;
   let imports=0,exports=0,firstMeta=null;
   const displayPresentGlobal=display?Q.getterGlobal(wasm,'get_present_frame_ends'):null;
-  const displayObserver=display?require('./perf-original-gdi-adapter.cjs').attach({...display,registry,
+  const displayObserver=display?require(displayAdapter).attach({...display,registry,
     // The audit needs a counter read, not another Wasm crossing. Read the
     // proven getter's actual mutable global, including in recorder instances.
     instances:()=>rows.map(r=>({get_present_frame_ends:()=>r.native.exports['__wrg'+displayPresentGlobal].value})),
@@ -138,8 +140,9 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
         const id=i?'T'+v.tid:'main';check(!Object.hasOwn(expected,id),'duplicate thread identity');expected[id]={frameEnds:live.rows[i].globals.find(g=>g.index===present).words[0]>>>0};});
       check(equal(expected,boundary.presentation.rows),'all-instance original presentation count');
       check(!Object.hasOwn(boundary.presentation,'gdiDisplay'),'GDI unsupported: caller-supplied ledger; live renderer adapter required');
+      check(!Object.hasOwn(boundary.presentation,'directDraw'),'caller-supplied DirectDraw ledger');
       const observedBoundary=structuredClone(boundary);
-      if(displayObserver)observedBoundary.presentation.gdiDisplay=displayObserver.endpoint(batch,snapshot);
+      if(displayObserver)observedBoundary.presentation[displayKind==='directDraw'?'directDraw':'gdiDisplay']=displayObserver.endpoint(batch,snapshot);
       boundaries.push(observedBoundary);snapshotPins.push(pin(snapshot));
     }
     if(batch===endBatch){state='ended';shadow=null;}
@@ -157,7 +160,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       producer:{schemaVersion:1,mode:'live-original-import-export-hooks-v1',adapterSha256:toolSha256[__filename],toolSha256,
         sourceSha256:sha(source),wasmSha256:sha(wasm),input:inputPin,sources,snapshots:snapshotPins,
         hostSchema:{schemaVersion:1,parts},boundaries,instances:rows.length,imports,exports,marks,serializedWriters:true,
-        ...(displayObserver?{gdi:displayObserver.finish()}: {})}};
+        ...(displayObserver?{[displayKind]:displayObserver.finish()}: {})}};
     authoredOutputs.set(observation,sha(JSON.stringify(observation)));return observation;
   });}
   function release(){

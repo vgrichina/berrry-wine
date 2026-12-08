@@ -26,7 +26,7 @@ function invocation({ replayCli, wasm, log, engine, executable, transport }) {
     args: [replayCli, 'replay', `--log=${log}`, `--wasm=${wasm}`, `--engine=${shell}`, '--reps=1'],
     env: { [`WARP_${shell.toUpperCase()}`]: executable } };
   if (transport !== undefined) {
-    check(transport.compression === 'gzip' && transport.cpuScope === 'transport-host-and-native-shell' &&
+    check(transport.compression === 'gzip' && ['transport-host-and-native-shell','engine-process'].includes(transport.cpuScope) &&
       Number.isSafeInteger(transport.maxSegmentBytes) && transport.maxSegmentBytes >= 32 &&
       transport.maxSegmentBytes <= 536870912, 'unsupported compressed transport/cap/CPU scope');
     command.args.push('--log-compression=gzip', '--gzip-max-segment-bytes=' + transport.maxSegmentBytes);
@@ -50,8 +50,9 @@ function parse(child, expected) {
   const compressed = expected?.cpuScope === 'transport-host-and-native-shell';
   check(expected?.cpuScope === undefined || compressed || expected.cpuScope === 'engine-process',
     'unsupported expected CPU scope');
-  check(compressed ? r.cpuScope === expected.cpuScope && r.logCompression === 'gzip' :
-    r.cpuScope === undefined && r.logCompression === undefined, 'CPU scope/transport mismatch');
+  const nativeGzip=expected?.cpuScope==='engine-process'&&r.logCompression==='gzip';
+  check(compressed ? r.cpuScope === expected.cpuScope && r.logCompression === 'gzip' : nativeGzip?
+    r.cpuScope==='engine-process':r.cpuScope === undefined && r.logCompression === undefined, 'CPU scope/transport mismatch');
   check(expected && r && r.engine === engineName(expected.engine) && r.rep === 0 && r.engineArgs === '',
     'engine/rep/options mismatch');
   check(r.ok === true && r.hashMode === 'full' && r.hash?.ok === true &&

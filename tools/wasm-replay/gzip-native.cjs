@@ -5,6 +5,7 @@
 // Only one verified segment and one 16 KiB hex chunk are transferred at once.
 const { spawn } = require('node:child_process');
 const { createGzipReader, MAX_SEGMENT_BYTES } = require('./gzip-reader.cjs');
+const accounting = require('./native-accounting.cjs');
 const CHUNK = 16 * 1024, OUTPUT_LIMIT = 1024 * 1024;
 
 // Both d8 and SpiderMonkey provide synchronous readline() on stdin. Hex keeps
@@ -30,7 +31,7 @@ function __gzipSegment(n) {
 }
 `;
 
-async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 900000 }) {
+async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 900000, counter, engineIdentity }) {
   if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 900000)
     throw Error('gzip native invalid deadline');
   const due = Date.now() + timeoutMs;
@@ -39,7 +40,10 @@ async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 9
   // Own the wrapper AND native engine group, so terminating a jsvu wrapper
   // cannot orphan the engine while it keeps stdout/stderr open.
   const grouped = process.platform !== 'win32';
-  const child = spawn(executable, args, { detached: grouped, stdio: ['pipe', 'pipe', 'pipe'] });
+  const actual = accounting.identity(executable), identity=engineIdentity || actual;
+  if(identity.realpath!==actual.realpath||identity.sha256!==actual.sha256)throw Error('gzip engine identity drift');
+  counter = counter || accounting.counterPath();
+  const child = spawn(counter, [identity.realpath, ...args], { detached: grouped, env:{...process.env,...identity.environment}, stdio: ['pipe', 'pipe', 'pipe'] });
   let stdout = '', stderr = '', lines = '', requested = 0, done = false;
   let failure = null, chain = Promise.resolve(), queued = 0;
   let stdoutBytes = 0, stderrBytes = 0, killTimer;
@@ -54,6 +58,7 @@ async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 9
     signal('SIGTERM');
     killTimer = setTimeout(() => signal('SIGKILL'), 1000);
   };
+  const finishCustody = accounting.watch(child, identity, counter, fail);
   const timer = setTimeout(() => fail(Error('gzip native deadline')), Math.max(1, due - Date.now()));
   const write = s => new Promise((resolve, reject) => {
     child.stdin.write(s, e => e ? reject(e) : resolve());
@@ -106,9 +111,12 @@ async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 9
   if (lines) stdout += lines;
   const closure = { ...closed, stdoutEOF: child.stdout.readableEnded,
     stderrEOF: child.stderr.readableEnded, requested, segments: reader.segments, done };
+  const custody = finishCustody();
+  let cpu = null;
+  try { cpu = accounting.accept(stderr, closure, custody); } catch(e) { failure ||= e; }
   const error = failure || (closed.code !== 0 || closed.signal || !done ||
     !closure.stdoutEOF || !closure.stderrEOF ? Error('gzip native child/closure failure') : null);
-  return { stdout, stderr, closure, error: error?.message || null };
+  return { stdout, stderr, closure, custody, cpu, error: error?.message || null };
 }
 
 module.exports = { runNative, shellReader };
@@ -118,6 +126,7 @@ if (require.main === module) {
     .then(r => {
       process.stdout.write(r.stdout);
       process.stderr.write(r.stderr + 'WARP-GZIP-CLOSURE ' + JSON.stringify(r.closure) + '\n');
+      process.stderr.write('WARP-ENGINE-ACCOUNTING ' + JSON.stringify({custody:r.custody,cpu:r.cpu}) + '\n');
       if (r.error) { process.stderr.write(r.error + '\n'); process.exitCode = 1; }
     }).catch(e => { process.stderr.write(e.message + '\n'); process.exitCode = 1; });
 }

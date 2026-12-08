@@ -114,8 +114,8 @@ async function main() {
   test('standalone transport consumer requires explicit cap and transport scope', () => {
     const r = structuredClone(recipe); delete r.replayTransport.maxSegmentBytes;
     assert.throws(() => perf.replayTransport('/never-opened', r), /missing/);
-    r.replayTransport.maxSegmentBytes = 65536; r.replayTransport.cpuScope = 'engine-process';
-    assert.throws(() => perf.replayTransport('/never-opened', r), /expected/);
+    r.replayTransport.maxSegmentBytes = 65536; r.replayTransport.cpuScope = 'engine-process-forged';
+    assert.throws(() => perf.replayTransport('/never-opened', r), /invalid alternative/);
   });
   test('duration guard remains 8..12 seconds', () => {
     const r = structuredClone(recipe); r.work.guestMilliseconds = 700;

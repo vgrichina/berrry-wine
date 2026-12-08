@@ -157,7 +157,7 @@ function audit(log, wasm, cap) {
 // be pinned in original capture.logs. This is an explicit new consumer input
 // interface, not a way to rewrite/upgrade historical captures with assertions.
 function loadRequest(request) {
-  check(request?.schemaVersion===1&&request.kind==='compressed-endpoint-request','request type');
+  check(request?.schemaVersion===1&&['compressed-endpoint-request','compressed-directdraw-endpoint-request'].includes(request.kind),'request type');
   const loaded=perf.loadRecipe(request.recipeDirectory), {recipe:r,artifacts:a}=loaded;
   check(r.replayTransport&&!loaded.qualification,'original compressed recipe required');
   const e=read(a.evidence), base=loaded.directory;
@@ -179,9 +179,16 @@ function loadRequest(request) {
     host.parts.every(p=>typeof p.id==='string'&&Number.isSafeInteger(p.version)&&p.version>0),'canonical host-part descriptors');
   const ids=host.parts.map(p=>p.id), schema=codec.digest(host.parts.map(p=>[p.id,p.version]));
   const F=require('../lib/snapshot/format.js');
+  if(request.kind==='compressed-directdraw-endpoint-request')
+    check(host.parts.length===19,'DirectDraw full canonical nineteen host parts required');
   for(const [s,f] of [[start,a.snapshot],[end,files.endSnapshot]]){
     check(s.meta.schema===schema&&equal(s.meta.parts,ids),'canonical host schema/parts mismatch');
     const chunks=F.readSnapshot(f).filter(c=>c.tag==='HOST');
+    if(request.kind==='compressed-directdraw-endpoint-request'){
+      const mem=F.readSnapshot(f).filter(c=>c.tag==='MEMM');
+      check(mem.length===1&&mem[0].data.readUInt32LE(0)*4096===536870912&&chunks.length===19,
+        'DirectDraw full512/all host chunks required');
+    }
     for(const part of host.parts){const c=chunks.filter(c=>c.id===part.id);check(c.length===1,'host part uniqueness');const z=c[0].data.indexOf(0);
       check(z>0&&JSON.parse(c[0].data.subarray(0,z)).v===part.version,'host part version');F.decodeHost(c[0].data.subarray(z+1));}
   }
@@ -224,7 +231,17 @@ function loadRequest(request) {
     const last=endpoints[1].rows[i].globals.find(g=>g.index===present).words[0]>>>0;
     check(last>=first,'presentation counter reversal');presentations+=last-first;
   }
-  check(boundaries[1].guestMilliseconds-boundaries[0].guestMilliseconds===r.work.guestMilliseconds&&presentations===r.work.presentedFrames,'original duration/presentation denominator');
+  if(request.kind==='compressed-directdraw-endpoint-request'){
+    const D=require('./perf-original-directdraw-adapter.cjs'),d=original.producer?.directDraw;
+    check(d&&equal(d.identity.input,original.producer.input)&&equal(d.identity.sources,original.producer.sources)&&
+      d.identity.sourceSha256===request.sourceBase.sha256&&d.identity.wasmSha256===r.wasm.sha256&&
+      d.identity.startBatch===r.work.startBatch&&d.identity.endBatch===r.work.endBatch,'DirectDraw original identity');
+    check(equal(Object.keys(d.toolSha256).sort(),D.toolFiles.slice().sort())&&
+      Object.entries(d.toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'DirectDraw observer tool drift');
+    const report=D.validateChain(d,boundaries,[a.snapshot,files.endSnapshot]);
+    check(report.presentations>0&&report.presentations===r.work.presentedFrames,'actual DirectDraw presentation denominator');
+  }else check(presentations===r.work.presentedFrames,'original presentation denominator');
+  check(boundaries[1].guestMilliseconds-boundaries[0].guestMilliseconds===r.work.guestMilliseconds,'original duration');
   const parsed=audit(a.replay,wasm,r.replayTransport.maxSegmentBytes), expected=e.replayWindow;
   for(const k of ['counts','hash','firstMark','lastMark','runCalls'])check(equal(parsed[k],expected?.[k]),'original audit '+k+' mismatch');
   check(parsed.firstMark===r.work.startBatch&&parsed.lastMark===r.work.endBatch&&parsed.runCalls===r.work.replayCalls&&

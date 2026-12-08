@@ -475,12 +475,11 @@ function runEngine(engine, wasmPath, logPath, extra) {
   if (engine === 'jsc') args.push('--useWebAssemblyTailCalls=true');
   if (engine === 'd8') args.push('--experimental-wasm-return-call');
   let r;
-  // wait4 accounts for the transport host AND its waited native shell. Decode,
-  // preflight and transfer are therefore included, rather than hidden in the
-  // unmeasured caller. Uncompressed callers keep their original shell scope.
+  // The gzip transport owns a separate wait4 counter around the actual native
+  // engine. Never wrap the Node transport in the measured scope.
   const command = gzip ? [process.execPath, path.join(HERE, 'gzip-native.cjs'),
     path.resolve(logPath), arg('gzip-max-segment-bytes', ''), shell, ...args, tmp] : [shell, ...args, tmp];
-  try { r = spawnSync(cpurunPath(), command, { encoding: 'utf8', maxBuffer: 1 << 26 }); }
+  try { r = spawnSync(gzip ? command[0] : cpurunPath(), gzip ? command.slice(1) : command, { encoding: 'utf8', maxBuffer: 1 << 26 }); }
   finally { fs.unlinkSync(tmp); }
   const receipt = arg('process-receipt', null);
   if (receipt) fs.writeFileSync(receipt, JSON.stringify({ engine, executable: shell,
@@ -493,7 +492,11 @@ function runEngine(engine, wasmPath, logPath, extra) {
     const closure = JSON.parse(closures[0].slice('WARP-GZIP-CLOSURE '.length));
     if (closure.code !== 0 || closure.signal !== null || !closure.stdoutEOF || !closure.stderrEOF ||
       !closure.done || closure.requested !== closure.segments) throw Error('incomplete gzip native closure');
-    Object.assign(result, { logCompression: 'gzip', cpuScope: 'transport-host-and-native-shell', nativeClosure: closure,
+    const accounts = r.stderr.split('\n').filter(s => s.startsWith('WARP-ENGINE-ACCOUNTING '));
+    if (accounts.length !== 1) throw Error('missing/ambiguous engine accounting');
+    const account = JSON.parse(accounts[0].slice('WARP-ENGINE-ACCOUNTING '.length));
+    const cpu = require('./wasm-replay/native-accounting.cjs').accept(r.stderr, closure, account.custody);
+    Object.assign(result, { logCompression: 'gzip', cpuScope: 'engine-process', nativeClosure: closure, cpu, nativeCustody: account.custody,
       gzipWork: 'full-chain-preflight-and-on-demand-authenticated-decode', rawPersistedBytes: 0 });
   }
   return result;

@@ -450,14 +450,16 @@ async function plan(manifest) {
   const metric=cpuMetric(manifest.cpuMetric);
   check(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(manifest.task), 'invalid task name');
   check(Number.isInteger(manifest.repeats) && manifest.repeats>=5 && manifest.repeats<=31 && manifest.repeats%2===1, '5..31 odd repetitions required');
-  check(Array.isArray(manifest.recipes) && manifest.recipes.length>=2, 'at least two verified gameplay captures required before allocation');
+  check(Array.isArray(manifest.recipes) && manifest.recipes.length>=1, 'verified gameplay captures required before allocation');
   const suite=require('./perf-suite.js'), files=[], games=[];
   for(const directory of manifest.recipes) {
     const l=suite.loadRecipe(path.resolve(directory));
     const e=suite.projectCapture(l), r=l.recipe, w=e.expected;
+    const compressed=r.replayTransport?.cpuScope==='engine-process';
+    check(manifest.recipes.length>=2||compressed,'single-game batch requires full compressed qualification for both engines and every repetition');
     const captureDirectory=l.captureDirectory||l.directory;
-    if(manifest.requireAllGlobals===true)w.globalBoundaries=globalProof(l);
-    if(manifest.requireFullMemoryEndpoints===true)w.memoryBoundaries=globalProof(l,{memory:true});
+    if(manifest.requireAllGlobals===true&&!compressed)w.globalBoundaries=globalProof(l);
+    if(manifest.requireFullMemoryEndpoints===true&&!compressed)w.memoryBoundaries=globalProof(l,{memory:true});
     if(l.qualification) addFile(files,l.qualification.sourceWasm,'/home/user/bench/'+r.app+'/recording-module.wasm',l.qualification.sourceWasmSha256);
     check(w && Array.isArray(w.hash) && w.hash.length===2 && w.hash.every(n=>Number.isInteger(n)&&n>=0&&n<=0xffffffff), r.app+': missing full replay hash');
     check(w.firstMark===r.work.startBatch && w.lastMark===r.work.endBatch && w.runCalls===r.work.replayCalls, r.app+': replay call/mark mismatch');
@@ -466,6 +468,7 @@ async function plan(manifest) {
     addFile(files,l.artifacts.wasm,remote+'/module.wasm',r.wasm.sha256);
     addFile(files,l.artifacts.snapshot,remote+'/game.wasnap',r.snapshot.sha256);
     addFile(files,l.artifacts.replay,remote+'/window.warp',r.replay.sha256);
+    if(compressed)addFile(files,path.join(l.directory,r.replayTransport.manifest.path),remote+'/window.warp.transport.json',r.replayTransport.manifest.sha256);
     check(Array.isArray(e.segments),'explicit replay segment list required');
     for(const [i,s] of e.segments.entries()){
       check(s.path===r.replay.path+'.s'+(i+1),'noncontiguous replay segment chain');
@@ -474,12 +477,12 @@ async function plan(manifest) {
       addFile(files,segment,remote+'/window.warp.s'+(i+1),s.sha256);
     }
     check(!fs.existsSync(l.artifacts.replay+'.s'+(e.segments.length+1)), 'unpinned replay segment present');
-    games.push({directory:l.directory,...(l.qualification?{qualification:l.qualification.artifact,sourceModuleSha256:l.qualification.sourceWasmSha256}:{}),app:r.app,commit:r.commit,recipeSha256:l.recipeSha256,work:r.work,presentationDenominator:e.presentationDenominator,expected:w,moduleSha256:r.wasm.sha256,recordingSha256:r.replay.sha256,segmentSha256:e.segments.map(s=>s.sha256)});
+    games.push({directory:l.directory,...(compressed?{compressed:true,maxSegmentBytes:r.replayTransport.maxSegmentBytes,memoryReader:require('./perf-compressed-measurement.cjs').load(l).plan.memoryReader}:{}),...(l.qualification?{qualification:l.qualification.artifact,sourceModuleSha256:l.qualification.sourceWasmSha256}:{}),app:r.app,commit:r.commit,recipeSha256:l.recipeSha256,work:r.work,presentationDenominator:e.presentationDenominator,expected:w,moduleSha256:r.wasm.sha256,recordingSha256:r.replay.sha256,segmentSha256:e.segments.map(s=>s.sha256)});
   }
   check(new Set(games.map(g=>g.app)).size===games.length,'duplicate game in batch');
   // Only standalone WARP JS dependencies are needed; no C compiler helper,
   // game files, input scripts, captures, source patches, or repository copy.
-  for(const name of ['wasm-sigs.js','log-format.js','replay-core.js']) {
+  for(const name of ['wasm-sigs.js','log-format.js','replay-core.js',...(games.some(g=>g.compressed)?['gzip-reader.cjs','gzip-transport.cjs','output-budget.cjs','gzip-native.cjs','native-accounting.cjs']:[])]) {
     const p=path.join(ROOT,'tools','wasm-replay',name); addFile(files,p,'/home/user/bench/tools/wasm-replay/'+name,await fileHash(p));
   }
   for(const f of files) check(await fileHash(f.local)===f.sha256,'pinned input hash mismatch');
@@ -568,6 +571,21 @@ async function nativeReplay(config) {
   if(error||ended.status!==0||ended.signal||timedOut||overflow||!observations||descendants.length||leaked||custodyError||!custody.identityUnchanged)throw Error('native engine scope failed; receipts retained');
 }
 function remoteReplay(game,engine,label) {
+  if(game.compressed){
+    const inputs=require('./perf-compressed-measurement.cjs').load(require('./perf-suite.js').loadRecipe(game.directory)).inputs;
+    const portable={...inputs,loaded:{...inputs.loaded,artifacts:{...inputs.loaded.artifacts,wasm:'/home/user/bench/'+game.app+'/module.wasm'}}};
+    const source=require('./perf-compressed-endpoint-consumer.cjs').nativeSource(portable,engine==='v8'?'d8':'sm',game.memoryReader);
+    return nodeCommand(`const fs=require('fs');const p=${JSON.stringify('/home/user/bench/results/'+label)};
+fs.writeFileSync(p+'.js',${JSON.stringify(source)});
+const env=JSON.parse(fs.readFileSync('/home/user/bench/results/environment.json'));
+const identity=env.engines.${engine};
+require('/home/user/bench/tools/wasm-replay/gzip-native.cjs').runNative({log:${JSON.stringify('/home/user/bench/'+game.app+'/window.warp')},maxSegmentBytes:${game.maxSegmentBytes},executable:identity.realpath,engineIdentity:identity,args:[...identity.flags,p+'.js'],counter:'/home/user/bench/cpurun',timeoutMs:900000}).then(r=>{
+const termination={status:r.closure.code,signal:r.closure.signal,error:!!r.error,timedOut:!!r.error&&r.error.includes('deadline'),overflow:!!r.error&&r.error.includes('limit')};
+r.custody.transportClosure=r.closure;
+for(const [suffix,value] of Object.entries({stdout:r.stdout,stderr:r.stderr,'termination.json':JSON.stringify(termination),'custody.json':JSON.stringify(r.custody)}))fs.writeFileSync(p+'.'+suffix,value);
+if(r.error)throw Error(r.error);
+}).catch(e=>{console.error(e.message);process.exitCode=1;});`);
+  }
   const output='/home/user/bench/results/'+label;
   return nodeCommand(`const fs=require('fs');const p=${JSON.stringify(output)};
 const lib=['wasm-sigs.js','log-format.js','replay-core.js'].map(n=>fs.readFileSync('/home/user/bench/tools/wasm-replay/'+n,'utf8').replace(/^if \\(typeof module.*$/m,'')).join('\\n');
@@ -658,7 +676,8 @@ function assembleRecord(game,engine,sample,environment,runnerSha256,logs){
     ...Object.fromEntries(['input','wasm','snapshot','replay'].map(k=>[k+'Sha256',r[k].sha256])),sourcePatchSha256:r.sourcePatch&&r.sourcePatch.sha256,
     runnerSha256,engine:{name,version:identity.version,tier:'default mixed tiering (compile/restore/tier-up included)',architecture:environment.architecture,host:environment.host,executableSha256:identity.sha256},
     status:'complete',exitCode:0,signal:null,replayVerified:true,snapshotRestored:true,work:r.work,cpu:sample.cpu,
-    engineTermination:{status:'verified',source:'wait4-child-receipt',exitCode:0,signal:null},correctness:sample.replay,presentationDenominator:projection.presentationDenominator,logs};
+    engineTermination:{status:'verified',source:'wait4-child-receipt',exitCode:0,signal:null},correctness:sample.replay,presentationDenominator:projection.presentationDenominator,logs,
+    ...(game.compressed?{compressedObservation:sample.compressedObservation,nativeAccounting:sample.nativeAccounting}:{})};
   if(game.testedBuild){
     require('./canonical-cpu-gate.cjs').verifyCandidate(game.testedBuild);
     record.testedBuild=game.testedBuild;record.commit=game.testedBuild.commit;record.wasmSha256=game.moduleSha256;
@@ -670,7 +689,13 @@ function retainSample(batch,out,g,engine,rep,environment){
   check(sha(fs.readFileSync(__filename))===batch.runnerSha256,'runner changed since planning');
   const directory=path.join(out,'records','rep-'+rep),label=g.app+'.'+engine+'.'+rep,p=path.join(out,'remote',label+'.');
   const stdout=fs.readFileSync(p+'stdout','utf8'),stderr=fs.readFileSync(p+'stderr','utf8'),termination=json(p+'termination.json'),custody=json(p+'custody.json');
-  const sample=acceptSample(stdout,stderr,termination,g.expected,custody,environment.engines[engine],environment.counterSha256,{cpuMetric:batch.cpuMetric});
+  let sample;
+  if(g.compressed){
+    const inputs=require('./perf-compressed-measurement.cjs').load(require('./perf-suite.js').loadRecipe(g.directory)).inputs;
+    const compressedObservation=require('./perf-compressed-endpoint-consumer.cjs').acceptNative({stdout,stderr,closure:custody.transportClosure,error:termination.error?'native failure':null},inputs);
+    sample={...acceptProcess(stderr,termination,custody,environment.engines[engine],environment.counterSha256,{cpuMetric:batch.cpuMetric}),
+      replay:compressedObservation.result,compressedObservation,nativeAccounting:{stderr,closure:custody.transportClosure,custody}};
+  }else sample=acceptSample(stdout,stderr,termination,g.expected,custody,environment.engines[engine],environment.counterSha256,{cpuMetric:batch.cpuMetric});
   const raw=JSON.stringify({stdout,stderr,termination,custody,environment,runnerSha256:batch.runnerSha256});
   fs.mkdirSync(path.join(directory,'logs'),{recursive:true});
   const log='logs/'+label+'.log';fs.writeFileSync(path.join(directory,log),raw);
@@ -817,7 +842,7 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
     for(const g of batch.games)for(let rep=0;rep<batch.repeats;rep++)for(const engine of ['v8','sm']) {
       const label=g.app+'.'+engine+'.'+rep;
       for(const suffix of ['stdout','stderr','custody.json','termination.json'])lease.results.push(label+'.'+suffix);write(file,lease);
-      await boat.exec(lease,remoteReplay(g,engine,label),240000);
+      await boat.exec(lease,remoteReplay(g,engine,label),g.compressed?960000:240000);
       await fetchResults(boat,{...lease,results:lease.results.filter(n=>n.startsWith(label+'.'))},out);
       completed.push(retainSample(batch,out,g,engine,rep,environment));
       checkpoint(batch,out,completed);

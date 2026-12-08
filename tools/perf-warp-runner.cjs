@@ -32,14 +32,19 @@ function verifyReplay(child, nested, expected, executable) {
     nested.engine === (expected.engine === 'd8' ? 'd8' : 'sm'), 'nested executable/engine mismatch');
   const actual = shellResult(nested, nested.engine);
   const reported = JSON.parse(child.stdout);
-  if (expected.cpuScope === 'transport-host-and-native-shell') {
+  if (reported.logCompression === 'gzip') {
     const closures = nested.stderr.split('\n').filter(s => s.startsWith('WARP-GZIP-CLOSURE '));
     check(closures.length === 1, 'missing/ambiguous native gzip closure');
     const closure = JSON.parse(closures[0].slice('WARP-GZIP-CLOSURE '.length));
     check(closure.code === 0 && closure.signal === null && closure.stdoutEOF === true &&
       closure.stderrEOF === true && closure.done === true && Number.isSafeInteger(closure.segments) &&
       closure.segments > 0 && closure.requested === closure.segments, 'incomplete native gzip closure');
-    Object.assign(actual, { logCompression: 'gzip', cpuScope: expected.cpuScope, nativeClosure: closure,
+    const receipts=nested.stderr.split('\n').filter(s=>s.startsWith('WARP-ENGINE-ACCOUNTING '));
+    check(receipts.length===1,'one independent engine accounting receipt required');
+    const receipt=JSON.parse(receipts[0].slice('WARP-ENGINE-ACCOUNTING '.length));
+    const cpu=require('./wasm-replay/native-accounting.cjs').accept(nested.stderr,closure,receipt.custody);
+    check(equal(cpu,receipt.cpu),'engine counter receipt mismatch');
+    Object.assign(actual, { logCompression: 'gzip', cpuScope: 'engine-process', nativeClosure: closure,cpu,nativeCustody:receipt.custody,
       gzipWork: 'full-chain-preflight-and-on-demand-authenticated-decode', rawPersistedBytes: 0 });
   }
   check(equal(reported, { engine: nested.engine, engineArgs: '', rep: 0, ...actual }),
@@ -119,6 +124,7 @@ function runCompressedRecipe({ directory, engine, executable }) {
 function runJob(job) {
   check(job?.schemaVersion === 1 && job.operation === 'fixed-work-replay', 'invalid suite job');
   const loaded = perf.loadRecipe(job.directory);
+  if(loaded.recipe.replayTransport?.cpuScope==='engine-process')return require('./perf-compressed-measurement.cjs').runJob(job);
   // Qualification producers/readers remain frozen. Do not send gzip bytes to
   // their raw scanner or label transport-host CPU as engine-only measurement.
   perf.requireMeasurementIntegration(loaded);
@@ -167,6 +173,6 @@ function runJob(job) {
 }
 module.exports = { verifyReplay, runReplay, runCompressedRecipe, runJob, captureFields };
 if (require.main === module) {
-  try { console.log(JSON.stringify(runJob(JSON.parse(fs.readFileSync(0, 'utf8'))))); }
-  catch (error) { console.error(`perf-warp-runner: ${error.message}`); process.exitCode = 1; }
+  Promise.resolve().then(()=>runJob(JSON.parse(fs.readFileSync(0,'utf8')))).then(record=>console.log(JSON.stringify(record)))
+    .catch(error=>{console.error(`perf-warp-runner: ${error.message}`);process.exitCode=1;});
 }

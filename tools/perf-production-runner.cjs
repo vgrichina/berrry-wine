@@ -16,10 +16,12 @@ function configure(args){
   check(flags.length===1,'one observation mode');
   const recording=flags[0].startsWith('--perf-record='),configFile=path.resolve(flags[0].slice(flags[0].indexOf('=')+1));
   const c=JSON.parse(fs.readFileSync(configFile));
+  check(c.presentation===undefined||['gdi','directdraw'].includes(c.presentation),'presentation adapter');
   check(path.isAbsolute(c.directory)&&Number.isSafeInteger(c.startBatch)&&c.startBatch>0&&
     Number.isSafeInteger(c.endBatch)&&c.endBatch>c.startBatch,'absolute NEW directory and batch window');
   check(Number.isSafeInteger(c.timeoutMs)&&c.timeoutMs>0&&c.timeoutMs<=900000,'finite timeout <=900000');
   check(c.recordTimeoutMs===undefined||(Number.isSafeInteger(c.recordTimeoutMs)&&c.recordTimeoutMs>0&&c.recordTimeoutMs<=900000),'finite recording timeout <=900000');
+  check(c.outputBudget===undefined||(Number.isSafeInteger(c.outputBudget)&&c.outputBudget>=8*1024*1024&&c.outputBudget<=128*1024*1024),'bounded compressed capture budget 8..128 MiB');
   check(typeof c.app==='string'&&/^[a-z0-9_-]+$/.test(c.app)&&/^[a-f0-9]{40}$/.test(c.commit)&&
     typeof c.reviewedBy==='string'&&c.reviewedBy.trim(),'app/commit/reviewer identity');
   // Keep the first maintained implementation deliberately narrow. Other
@@ -62,9 +64,8 @@ function configure(args){
     const repo=path.resolve(__dirname,'..'),sources=new Set([__filename,path.join(repo,'host.js'),path.join(repo,'test/run.js'),path.resolve(exe),configFile]);
     // Pin the production host implementation, including modules loaded lazily
     // after interpreter instantiation. No source tree is copied into evidence.
-    function walk(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true})){const f=path.join(dir,e.name);if(e.isDirectory())walk(f);else if(/\.(js|cjs)$/.test(e.name))sources.add(f);}}
-    walk(path.join(repo,'lib'));
-    walk(path.join(repo,'tools','wasm-replay'));
+    for(const f of cp.execFileSync('git',['ls-tree','-r','--name-only',c.commit,'--','lib','tools/wasm-replay'],{cwd:repo}).toString().trim().split('\n'))
+      if(/\.(js|cjs)$/.test(f))sources.add(path.join(repo,f));
     for(const f of Object.keys(require.cache))if(f.startsWith(repo+path.sep))sources.add(f);
     if(load){
       sources.add(c.snapshotLoad.path);const r=JSON.parse(fs.readFileSync(c.snapshotLoad.path));sources.add(r.runtime.path);
@@ -74,12 +75,20 @@ function configure(args){
     }
     if(fileArg)sources.add(path.resolve(fileArg.slice(13)));
     if(!recording){
-      const tracked=new Set(cp.execFileSync('git',['ls-files','-z'],{cwd:repo,maxBuffer:16*1024*1024}).toString().split('\0'));
       const files=[...sources].map(f=>path.relative(repo,f)).filter(f=>!f.startsWith('../')&&!f.startsWith('scratch/')&&!f.startsWith('node_modules/'));
-      const patches=[cp.execFileSync('git',['diff','--binary',c.commit,'--',...files.filter(f=>tracked.has(f))],{cwd:repo,maxBuffer:16*1024*1024})];
-      for(const f of files.filter(f=>!tracked.has(f))){
-        const p=cp.spawnSync('git',['diff','--binary','--no-index','/dev/null',f],{cwd:repo,maxBuffer:16*1024*1024});
-        check(p.status===1&&!p.error,'new source patch '+f);patches.push(p.stdout);
+      // Diff the bytes actually read by this runtime. A scoped immutable
+      // loader may serve published Git blobs while unrelated WIP is present.
+      const git=(args,input)=>cp.execFileSync('git',args,{cwd:repo,input,maxBuffer:16*1024*1024});
+      const patches=[],empty=git(['hash-object','-w','--stdin'],Buffer.alloc(0)).toString().trim();
+      for(const f of files){
+        const old=cp.spawnSync('git',['rev-parse','--verify',c.commit+':'+f],{cwd:repo,encoding:'utf8'});
+        const before=old.status===0?old.stdout.trim():empty;
+        const after=git(['hash-object','-w','--stdin'],fs.readFileSync(path.join(repo,f))).toString().trim();
+        if(before===after)continue;
+        let diff=git(['diff','--binary',before,after]).toString();
+        diff=diff.replace(/^diff --git .*$/m,'diff --git a/'+f+' b/'+f+(old.status===0?'':'\nnew file mode 100644'))
+          .replace(/^--- .*$/m,old.status===0?'--- a/'+f:'--- /dev/null').replace(/^\+\+\+ .*$/m,'+++ b/'+f);
+        patches.push(Buffer.from(diff));
       }
       const patch=Buffer.concat(patches);
       if(patch.length)fs.writeFileSync(path.join(root,'source.patch'),patch,{flag:'wx'});
@@ -87,10 +96,10 @@ function configure(args){
         files:[...sources].sort().map(f=>({path:f,sha256:sha(fs.readFileSync(f))})),node:process.execPath,nodeVersion:process.version});
     }
     bridge=O.create({sourceBytes:source,memory,input,sourceFiles:[...sources].sort(),registry,
-      startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,display:{renderer,ctx,...base}});
+      startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,display:{kind:c.presentation,renderer,ctx,...base}});
     if(recording)recorder=require('./wasm-replay/record.js').create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,
       maxPages:8192,from:c.startBatch,to:c.endBatch,sync:'all',scanThreads:0,compression:'gzip',
-      outputBudget:8*1024*1024,segmentBytes:1024*1024,guest:null});
+      outputBudget:c.outputBudget||8*1024*1024,segmentBytes:1024*1024,guest:null});
     return api;
   }
   function instantiate(module,imports){
@@ -134,6 +143,10 @@ function configure(args){
       JSON.parse(fs.readFileSync(path.join(root,'record/load-proof.json')))),'separate recording load proof differs');
     for(const key of ['endpoints','crossings','inputCoverage'])check(equal(observation[key],recorded[key]),'separate recording '+key+' differs');
     const request=makeRequest({root,c,observation,command:[process.execPath,process.argv[1],...invocationArgs],source,wasm});
+    if(c.presentation==='directdraw'){
+      write(path.join(root,'measurement-plan.json'),require('./perf-compressed-measurement.cjs').prepare(request,observation,c.memoryReader||null));
+      return; // BOTH native engines qualify every measured sample on a quiet box.
+    }
     const qualifications=[];
     for(const engine of ['d8','sm']){
       const scriptDirectory=path.join(root,engine);fs.mkdirSync(scriptDirectory);
@@ -178,8 +191,8 @@ function makeRequest({root,c,observation,command,wasm}){
   const replay=path.join(root,'record/window.warp.gz'),parsed=require('./perf-compressed-endpoint-consumer.cjs').audit(replay,wasm,8*1024*1024);
   const work={startBatch:c.startBatch,endBatch:c.endBatch,replayCalls:parsed.runCalls,
     guestMilliseconds:observation.producer.boundaries[1].guestMilliseconds-observation.producer.boundaries[0].guestMilliseconds,
-    presentedFrames:observation.producer.gdi.report.gdiDisplayChanges,guestClock:'virtual',presentSource:'presentation-events'};
-  const replayTransport={compression:'gzip',manifest:pin(root,replay+'.transport.json'),maxSegmentBytes:8*1024*1024,cpuScope:'transport-host-and-native-shell'};
+    presentedFrames:c.presentation==='directdraw'?observation.producer.directDraw.report.presentations:observation.producer.gdi.report.gdiDisplayChanges,guestClock:'virtual',presentSource:'presentation-events'};
+  const replayTransport={compression:'gzip',manifest:pin(root,replay+'.transport.json'),maxSegmentBytes:8*1024*1024,cpuScope:c.presentation==='directdraw'?'engine-process':'transport-host-and-native-shell'};
   const recipe={schemaVersion:1,kind:'game-measurement',app:c.app,commit:c.commit,sourcePatch:null,
     batch:{requested:c.startBatch,slide:0,actual:c.startBatch},input:pin(root,path.join(root,'input.json')),
     snapshot:pin(root,path.join(root,'original/start.wasnap')),wasm:pin(root,path.join(root,'module.wasm')),replay:pin(root,replay),replayTransport,work};
@@ -199,7 +212,7 @@ function makeRequest({root,c,observation,command,wasm}){
   }
   for(const k of ['input','snapshot','wasm','replay'])evidence[k+'Sha256']=recipe[k].sha256;
   write(path.join(root,'capture.json'),evidence);recipe.evidence=pin(root,path.join(root,'capture.json'));write(path.join(root,'recipe.json'),recipe);
-  const request={schemaVersion:1,kind:'compressed-gdi-endpoint-request',recipeDirectory:root,
+  const request={schemaVersion:1,kind:c.presentation==='directdraw'?'compressed-directdraw-endpoint-request':'compressed-gdi-endpoint-request',recipeDirectory:root,
     ...Object.fromEntries(Object.entries(names).map(([k,n])=>[k,pin(root,path.join(root,n))]))};
   write(path.join(root,'request.json'),request);return request;
 }

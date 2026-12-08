@@ -85,7 +85,7 @@ const RECIPE_SCHEMA = {
 // names both compressed and decoded identities/lengths for the entire chain.
 RECIPE_SCHEMA.properties.replayTransport = object({
   compression: { const: 'gzip' }, manifest: artifactSchema,
-  maxSegmentBytes: integer(32), cpuScope: { const: 'transport-host-and-native-shell' },
+  maxSegmentBytes: integer(32), cpuScope: { anyOf: [{const:'transport-host-and-native-shell'},{const:'engine-process'}] },
 });
 // An inventory note is deliberately a separate schema. The commit identifies
 // inspected source, never a tested module. No null or fabricated capture hashes
@@ -201,6 +201,7 @@ function projectCompressedQualification(options) {
 }
 
 function requireMeasurementIntegration(loaded) {
+  if(loaded.recipe.replayTransport?.cpuScope==='engine-process')return require('./perf-compressed-measurement.cjs').load(loaded);
   check(!loaded.recipe.replayTransport,
     'compressed consumer only: perf-suite endpoint/global qualification and engine-only CPU integration unavailable; transport-host-and-native-shell is not engine-process CPU');
 }
@@ -452,6 +453,7 @@ function projectWindowProducer({loaded, e, files, receipt, rawReceipt, expected,
 // repair recipes or fill absent assertions: alternate-schema values must agree
 // with hash-pinned original correctness, grammar audit and boundary receipts.
 function projectCapture(loaded) {
+  if(loaded.recipe.replayTransport?.cpuScope==='engine-process')return require('./perf-compressed-measurement.cjs').project(loaded);
   requireMeasurementIntegration(loaded);
   const {recipe:r, artifacts} = loaded, e = readJSON(artifacts.evidence);
   const base = loaded.captureDirectory || loaded.directory;
@@ -637,6 +639,8 @@ function validateRecord(record, loaded, engine, { synthetic = false, cpuMetric: 
   check(Number.isSafeInteger(total) && total > 0, 'CPU total must be positive');
   const selected = selectedCpuMicroseconds(cpu, metric);
   check(selected > 0, 'selected CPU must be positive');
+  check(cpu.userMicroseconds>0,'USER CPU must be positive');
+  if(r.replayTransport)require('./perf-compressed-measurement.cjs').validateSample(record,loaded);
   return { cpuScope: cpu.scope, cpuMetric: metric, cpuMilliseconds: selected / 1000,
     userCpuMilliseconds: cpu.userMicroseconds / 1000, systemCpuMilliseconds: cpu.systemMicroseconds / 1000,
     guestMilliseconds: r.work.guestMilliseconds,
