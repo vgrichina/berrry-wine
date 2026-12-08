@@ -81,10 +81,11 @@
   ;; _FinalizeArray over records): a mask under $delphi_fold, decode-time
   ;; like it. Bit 0 the variable-list scan, bit 1 the instance-table reads,
   ;; bit 2 _FinalizeArray's record loop, bit 3 the line collision scan, bit
-  ;; 4 the point collision scan, bit 5 the collision-event pass.
+  ;; 4 the point collision scan, bit 5 the collision-event pass, bit 6 the
+  ;; object-filter instance loop.
   ;; --gm-fold=MASK (13-exports set_gm_fold); --no-delphi-fold turns these
   ;; off too.
-  (global $gm_fold (mut i32) (i32.const 0x3F))
+  (global $gm_fold (mut i32) (i32.const 0x7F))
   ;; native / fallback per GM id (10-13), record arrays finished natively /
   ;; run natively up to an element the guest takes, and the scan's trips
   (global $gmf_n10 (mut i32) (i32.const 0)) (global $gmf_n11 (mut i32) (i32.const 0))
@@ -106,6 +107,12 @@
   (global $gmf_f19 (mut i32) (i32.const 0)) (global $gmf_f20 (mut i32) (i32.const 0)) (global $gmf_f21 (mut i32) (i32.const 0))
   (global $gmf_p19 (mut i32) (i32.const 0)) (global $gmf_p20 (mut i32) (i32.const 0)) (global $gmf_p21 (mut i32) (i32.const 0))
   (global $gmf_eunits (mut i32) (i32.const 0)) (global $gmf_emid (mut i32) (i32.const 0)) (global $gmf_epairs (mut i32) (i32.const 0))
+  ;; the object-filter instance loop (24): run to the loop's end / fallen
+  ;; back / stopped at the head after some trips, and its trips
+  (global $gmf_n24 (mut i32) (i32.const 0)) (global $gmf_f24 (mut i32) (i32.const 0)) (global $gmf_p24 (mut i32) (i32.const 0))
+  (global $gmf_otrips (mut i32) (i32.const 0))
+  ;; the deepest parent chain the object-filter loop walks natively
+  (global $GMF_PARENT_MAX i32 (i32.const 32))
   ;; the scan's trips per entry off the branch clock (a corrupt count must
   ;; not hold the run loop forever: the rest resumes at the loop head)
   (global $GMF_CHUNK i32 (i32.const 0x10000))
@@ -127,6 +134,7 @@
     (if (i32.or (i32.eq (local.get $id) (i32.const 19)) (i32.eq (local.get $id) (i32.const 20)))
       (then (return (i32.const 5))))
     (if (i32.eq (local.get $id) (i32.const 21)) (then (return (i32.const 4))))
+    (if (i32.eq (local.get $id) (i32.const 24)) (then (return (i32.const 5))))
     (if (i32.or (i32.or (i32.eq (local.get $id) (i32.const 5)) (i32.eq (local.get $id) (i32.const 9)))
                 (i32.ge_u (local.get $id) (i32.const 11)))
       (then (return (i32.const 1))))
@@ -205,6 +213,18 @@
         (i32.or (i32.or (call $d_in4s (local.get $o) (i32.const 0x200) (i32.const 0x213) (i32.const 0x226) (i32.const 0x239))
                         (call $d_in4s (local.get $o) (i32.const 0x08) (i32.const 0x25) (i32.const 0x37) (i32.const 0x4A)))
                 (call $d_in4s (local.get $o) (i32.const 0x6F) (i32.const 0x91) (i32.const 0xC2) (i32.const 0x7FFF)))))))
+    ;; the object-filter loop: its three mov eax,[abs] (checked equal) and
+    ;; four CALLs; the parent test: its three CALLs; the object table's
+    ;; exists / get: their two absolutes each (checked equal)
+    (if (i32.eq (local.get $id) (i32.const 24))
+      (then (return (i32.or (call $d_in4s (local.get $o) (i32.const 0x01) (i32.const 0x17) (i32.const 0x36) (i32.const 0x7FFF))
+                            (call $d_in4s (local.get $o) (i32.const 0x0A) (i32.const 0x20) (i32.const 0x2D) (i32.const 0x3F))))))
+    (if (i32.eq (local.get $id) (i32.const 25))
+      (then (return (call $d_in4s (local.get $o) (i32.const 0x1C) (i32.const 0x28) (i32.const 0x2F) (i32.const 0x7FFF)))))
+    (if (i32.eq (local.get $id) (i32.const 26))
+      (then (return (i32.or (call $d_in4 (local.get $o) (i32.const 0x06)) (call $d_in4 (local.get $o) (i32.const 0x0E))))))
+    (if (i32.eq (local.get $id) (i32.const 27))
+      (then (return (i32.or (call $d_in4 (local.get $o) (i32.const 0x08)) (call $d_in4 (local.get $o) (i32.const 0x10))))))
     (i32.const 0))
   ;; Bodies: 1 _LStrClr, 2 _LStrAsg, 3 _FinalizeRecord, 4 _FinalizeArray,
   ;; 5 _CopyRecord, 6 _InitializeRecord, 7 _InitializeArray, 8 System.Move
@@ -219,8 +239,12 @@
   ;; heads (one native form, entered at any of them), 22 the instance-pair
   ;; box test it calls and 23 the pass's whole function (both callees only:
   ;; 19-21 are matched by 23's hash from the function's start).
-  ;; 3 and 6 share their first dword (the same prologue), so do 5, 11, 12, 22
-  ;; and 23.
+  ;; 24 the Game Maker 8 object-filter instance loop (every instance whose
+  ;; object is a given one or its descendant, e.g. Spelunky 0x55cd98), 25 the
+  ;; object parent test it calls, 26/27 the object table's exists / get the
+  ;; test calls, 28 the instance-list read (25-28 callees only).
+  ;; 3 and 6 share their first dword (the same prologue), so do 5, 11, 12,
+  ;; 22, 23 and 25.
   (func $d_len (param $id i32) (result i32)
     (if (i32.eq (local.get $id) (i32.const 1)) (then (return (i32.const 0x23))))
     (if (i32.eq (local.get $id) (i32.const 2)) (then (return (i32.const 0x43))))
@@ -240,6 +264,11 @@
     (if (i32.eq (local.get $id) (i32.const 17)) (then (return (i32.const 0x2B3))))
     (if (i32.eq (local.get $id) (i32.const 18)) (then (return (i32.const 0xFE))))
     (if (i32.eq (local.get $id) (i32.const 22)) (then (return (i32.const 0x16B))))
+    (if (i32.eq (local.get $id) (i32.const 24)) (then (return (i32.const 0x4E))))
+    (if (i32.eq (local.get $id) (i32.const 25)) (then (return (i32.const 0x3C))))
+    (if (i32.eq (local.get $id) (i32.const 26)) (then (return (i32.const 0x1E))))
+    (if (i32.eq (local.get $id) (i32.const 27)) (then (return (i32.const 0x1A))))
+    (if (i32.eq (local.get $id) (i32.const 28)) (then (return (i32.const 0x14))))
     (if (i32.ge_u (local.get $id) (i32.const 19)) (then (return (i32.const 0x268))))
     (i32.const 0x40))
   (func $d_first (param $id i32) (result i32)
@@ -265,6 +294,11 @@
     (if (i32.or (i32.eq (local.get $id) (i32.const 19)) (i32.eq (local.get $id) (i32.const 20)))
       (then (return (i32.const 0xA1))))
     (if (i32.eq (local.get $id) (i32.const 21)) (then (return (i32.const 0x0824448b))))
+    ;; 24: the opcode byte A1 too ($d_sig masks the dword the same way)
+    (if (i32.eq (local.get $id) (i32.const 24)) (then (return (i32.const 0xA1))))
+    (if (i32.eq (local.get $id) (i32.const 26)) (then (return (i32.const 0x147cc085))))
+    (if (i32.eq (local.get $id) (i32.const 27)) (then (return (i32.const 0xc085d233))))
+    (if (i32.eq (local.get $id) (i32.const 28)) (then (return (i32.const 0xd285c933))))
     (if (i32.ge_u (local.get $id) (i32.const 22)) (then (return (i32.const 0x55575653))))
     (i32.const 0xc6895756))
   (func $d_fnv (param $id i32) (result i32)
@@ -287,11 +321,18 @@
     (if (i32.eq (local.get $id) (i32.const 18)) (then (return (i32.const 0xeea92a4b))))
     (if (i32.eq (local.get $id) (i32.const 22)) (then (return (i32.const 0x16e41878))))
     (if (i32.eq (local.get $id) (i32.const 23)) (then (return (i32.const 0x71836914))))
+    (if (i32.eq (local.get $id) (i32.const 24)) (then (return (i32.const 0x36fdaaaa))))
+    (if (i32.eq (local.get $id) (i32.const 25)) (then (return (i32.const 0x75859de3))))
+    (if (i32.eq (local.get $id) (i32.const 26)) (then (return (i32.const 0x12d9a2a4))))
+    (if (i32.eq (local.get $id) (i32.const 27)) (then (return (i32.const 0xb79e682f))))
+    (if (i32.eq (local.get $id) (i32.const 28)) (then (return (i32.const 0x5cfd5e02))))
     (i32.const 0xfa2e0fd2))
   ;; Does body $id start at guest address $ga?
   (func $d_sig (param $ga i32) (param $id i32) (result i32)
     (local $h i32) (local $i i32) (local $n i32)
-    (if (i32.ne (call $gl32 (local.get $ga)) (call $d_first (local.get $id))) (then (return (i32.const 0))))
+    (if (i32.ne (i32.and (call $gl32 (local.get $ga)) (select (i32.const 0xFF) (i32.const -1) (i32.eq (local.get $id) (i32.const 24))))
+                (call $d_first (local.get $id)))
+      (then (return (i32.const 0))))
     (local.set $n (call $d_len (local.get $id)))
     (local.set $h (i32.const 0x811c9dc5))
     (block $d (loop $l
@@ -319,7 +360,8 @@
     (loop $l
       ;; 19/20 start with mov eax,[abs32]: their opcode byte alone
       (if (i32.eq (select (i32.and (local.get $w) (i32.const 0xFF)) (local.get $w)
-                          (i32.lt_u (i32.sub (local.get $id) (i32.const 19)) (i32.const 2)))
+                          (i32.or (i32.lt_u (i32.sub (local.get $id) (i32.const 19)) (i32.const 2))
+                                  (i32.eq (local.get $id) (i32.const 24))))
                   (call $d_first (local.get $id)))
         (then (if (call $gmf_wanted (local.get $id))
                 (then (if (call $d_check (local.get $eip) (local.get $id)) (then (return (local.get $id))))))))
@@ -327,7 +369,8 @@
       ;; 14, 17 and 18 are callees only
       (if (i32.eq (local.get $id) (i32.const 14)) (then (local.set $id (i32.const 15))))
       (if (i32.eq (local.get $id) (i32.const 17)) (then (local.set $id (i32.const 19))))
-      (br_if $l (i32.le_u (local.get $id) (i32.const 21))))
+      (if (i32.eq (local.get $id) (i32.const 22)) (then (local.set $id (i32.const 24))))
+      (br_if $l (i32.le_u (local.get $id) (i32.const 24))))
     (i32.const 0))
   ;; Is helper id switched on? 1-9 by $delphi_fold alone; the GM ids by
   ;; their $gm_fold bit too (bit 0 the var scan, bit 1 the instance reads).
@@ -340,6 +383,9 @@
       (then (return (i32.ne (i32.and (global.get $gm_fold) (i32.const 8)) (i32.const 0)))))
     (if (i32.eq (local.get $id) (i32.const 16))
       (then (return (i32.ne (i32.and (global.get $gm_fold) (i32.const 16)) (i32.const 0)))))
+    ;; bit 6 the object-filter loop
+    (if (i32.eq (local.get $id) (i32.const 24))
+      (then (return (i32.ne (i32.and (global.get $gm_fold) (i32.const 0x40)) (i32.const 0)))))
     ;; bit 5 the collision-event pass
     (if (i32.ge_u (local.get $id) (i32.const 19))
       (then (return (i32.ne (i32.and (global.get $gm_fold) (i32.const 0x20)) (i32.const 0)))))
@@ -354,6 +400,7 @@
     (if (i32.lt_u (i32.sub (local.get $id) (i32.const 19)) (i32.const 3))
       (then (return (call $d_cev_ok (local.get $eip) (local.get $id)))))
     (if (i32.eqz (call $d_sig (local.get $eip) (local.get $id))) (then (return (i32.const 0))))
+    (if (i32.eq (local.get $id) (i32.const 24)) (then (return (call $d_ofl_ok (local.get $eip)))))
     (if (i32.eq (local.get $id) (i32.const 3))
       (then (local.set $fa (call $d_rel (local.get $eip) (i32.const 0x21)))
             (if (i32.eqz (call $d_sig (local.get $fa) (i32.const 4))) (then (return (i32.const 0))))
@@ -394,6 +441,31 @@
     (i32.and (i32.and (i32.eq (call $gl32 (i32.add (local.get $eip) (i32.const 0x1C))) (local.get $g))
                       (i32.eq (call $gl32 (i32.add (local.get $eip) (i32.add (local.get $o) (i32.const 0x29)))) (local.get $g)))
              (i32.eq (call $gl32 (i32.add (local.get $eip) (i32.add (local.get $o) (i32.const 0x46)))) (local.get $g))))
+  ;; The object-filter loop's callees and fields: its three instance-list
+  ;; reads (+0x0A +0x20 +0x3F) one id-28 body, its parent test (+0x2D) the
+  ;; id-25 body calling itself (+0x2F), the table's exists (+0x1C, id 26) and
+  ;; get (+0x28, id 27) on the same two absolutes, its three mov eax,[abs]
+  ;; one global.
+  (func $d_ofl_ok (param $eip i32) (result i32)
+    (local $r i32) (local $c i32) (local $e i32) (local $g i32)
+    (local.set $r (call $d_rel (local.get $eip) (i32.const 0x0A)))
+    (if (i32.ne (call $d_rel (local.get $eip) (i32.const 0x20)) (local.get $r)) (then (return (i32.const 0))))
+    (if (i32.ne (call $d_rel (local.get $eip) (i32.const 0x3F)) (local.get $r)) (then (return (i32.const 0))))
+    (if (i32.eqz (call $d_sig (local.get $r) (i32.const 28))) (then (return (i32.const 0))))
+    (local.set $c (call $d_rel (local.get $eip) (i32.const 0x2D)))
+    (if (i32.eqz (call $d_sig (local.get $c) (i32.const 25))) (then (return (i32.const 0))))
+    (if (i32.ne (call $d_rel (local.get $c) (i32.const 0x2F)) (local.get $c)) (then (return (i32.const 0))))
+    (local.set $e (call $d_rel (local.get $c) (i32.const 0x1C)))
+    (local.set $g (call $d_rel (local.get $c) (i32.const 0x28)))
+    (if (i32.eqz (call $d_sig (local.get $e) (i32.const 26))) (then (return (i32.const 0))))
+    (if (i32.eqz (call $d_sig (local.get $g) (i32.const 27))) (then (return (i32.const 0))))
+    (if (i32.ne (call $gl32 (i32.add (local.get $e) (i32.const 0x06))) (call $gl32 (i32.add (local.get $g) (i32.const 0x08))))
+      (then (return (i32.const 0))))
+    (if (i32.ne (call $gl32 (i32.add (local.get $e) (i32.const 0x0E))) (call $gl32 (i32.add (local.get $g) (i32.const 0x10))))
+      (then (return (i32.const 0))))
+    (local.set $r (call $gl32 (i32.add (local.get $eip) (i32.const 0x01))))
+    (i32.and (i32.eq (call $gl32 (i32.add (local.get $eip) (i32.const 0x17))) (local.get $r))
+             (i32.eq (call $gl32 (i32.add (local.get $eip) (i32.const 0x36))) (local.get $r))))
   ;; The collision-event pass's loop heads, from the function's start: outer
   ;; +0x24, middle +0x6E, inner +0xAE (exit +0x260).
   (func $d_cev_off (param $id i32) (result i32)
@@ -549,6 +621,14 @@
         (return (call $dfold_reg_one (call $d_rel (local.get $b) (i32.const 0xDC)) (i32.const 22)))))
     (if (i32.eqz (call $dfold_reg (local.get $ga) (i32.add (local.get $ga) (call $d_len (local.get $id)))))
       (then (return (i32.const 0))))
+    ;; the object-filter loop: its list read, parent test, exists and get
+    (if (i32.eq (local.get $id) (i32.const 24))
+      (then
+        (local.set $b (call $d_rel (local.get $ga) (i32.const 0x2D)))
+        (if (i32.eqz (call $dfold_reg_one (call $d_rel (local.get $ga) (i32.const 0x0A)) (i32.const 28))) (then (return (i32.const 0))))
+        (if (i32.eqz (call $dfold_reg_one (local.get $b) (i32.const 25))) (then (return (i32.const 0))))
+        (if (i32.eqz (call $dfold_reg_one (call $d_rel (local.get $b) (i32.const 0x1C)) (i32.const 26))) (then (return (i32.const 0))))
+        (return (call $dfold_reg_one (call $d_rel (local.get $b) (i32.const 0x28)) (i32.const 27)))))
     (if (i32.eq (local.get $id) (i32.const 3))
       (then (return (call $dfold_reg_tree (call $d_rel (local.get $ga) (i32.const 0x21)) (i32.const 4)))))
     (if (i32.eq (local.get $id) (i32.const 4))
@@ -794,6 +874,7 @@
         (if (i32.eq (local.get $id) (i32.const 19)) (then (global.set $gmf_f19 (i32.add (global.get $gmf_f19) (i32.const 1)))))
         (if (i32.eq (local.get $id) (i32.const 20)) (then (global.set $gmf_f20 (i32.add (global.get $gmf_f20) (i32.const 1)))))
         (if (i32.eq (local.get $id) (i32.const 21)) (then (global.set $gmf_f21 (i32.add (global.get $gmf_f21) (i32.const 1)))))
+        (if (i32.eq (local.get $id) (i32.const 24)) (then (global.set $gmf_f24 (i32.add (global.get $gmf_f24) (i32.const 1)))))
         (return)))
     (global.set $dfold_native (i32.add (global.get $dfold_native) (i32.const 1)))
     (if (i32.eq (local.get $id) (i32.const 1)) (then (global.set $dfold_n1 (i32.add (global.get $dfold_n1) (i32.const 1)))))
@@ -813,7 +894,8 @@
     (if (i32.eq (local.get $id) (i32.const 16)) (then (global.set $gmf_n16 (i32.add (global.get $gmf_n16) (i32.const 1)))))
     (if (i32.eq (local.get $id) (i32.const 19)) (then (global.set $gmf_n19 (i32.add (global.get $gmf_n19) (i32.const 1)))))
     (if (i32.eq (local.get $id) (i32.const 20)) (then (global.set $gmf_n20 (i32.add (global.get $gmf_n20) (i32.const 1)))))
-    (if (i32.eq (local.get $id) (i32.const 21)) (then (global.set $gmf_n21 (i32.add (global.get $gmf_n21) (i32.const 1))))))
+    (if (i32.eq (local.get $id) (i32.const 21)) (then (global.set $gmf_n21 (i32.add (global.get $gmf_n21) (i32.const 1)))))
+    (if (i32.eq (local.get $id) (i32.const 24)) (then (global.set $gmf_n24 (i32.add (global.get $gmf_n24) (i32.const 1))))))
   (func $dfold_partial_tick
     (global.set $dfold_partial (i32.add (global.get $dfold_partial) (i32.const 1))))
 
@@ -1420,6 +1502,8 @@
       ;; EBX ESI EDI (EBP) come back popped, ECX/EDX untouched; the flags
       ;; are the last test or cmp's. Branches before the RET: i < 0 1 (jl);
       ;; then jl, CALL, length's jz and RET, jge = 5; then jl 6; then jge 7.
+      (if (i32.eq (local.get $id) (i32.const 24))
+        (then (return (call $gmf_ofl (local.get $entry)))))
       (if (i32.ge_u (local.get $id) (i32.const 19))
         (then (return (call $gmf_cev (local.get $id) (local.get $entry)))))
       (if (i32.ge_u (local.get $id) (i32.const 15))
@@ -1655,6 +1739,136 @@
     (if (local.get $line)
       (then (global.set $gmf_p15 (i32.add (global.get $gmf_p15) (i32.const 1))))
       (else (global.set $gmf_p16 (i32.add (global.get $gmf_p16) (i32.const 1)))))
+    (call $dfold_partial_tick)
+    (local.get $entry))
+
+  ;; 24 the Game Maker 8 object-filter instance loop, at its head L (ESI =
+  ;; instance index i, EDI = instances left, EBX = object t; Spelunky
+  ;; 0x55cd98, inside a builtin that clears every matching instance's byte
+  ;; +0x109):
+  ;;   L: v = R(i); cmp t,[v+0xCC]; jz M          (v's object is t)
+  ;;      v = R(i); eax = [v+0xD0]; edx = t; call P; test al,al; jz N
+  ;;   M: v = R(i); mov byte [v+0x109],0
+  ;;   N: inc esi; dec edi; jnz L
+  ;;      jmp out                                  (L+len)
+  ;; R = the instance-list read 28 on [[abs]] (in range: CALL jl jge RET =
+  ;; 4, ECX = EAX = v, EDX = i, CF of its cmp i,count = 1); P = the parent
+  ;; test 25: s = [o+0x14]; s < 0 -> 0; s = t -> 1; exists(s) (26) ->
+  ;; P(get(s)) (27), else 0. Branches per P: s < 0 2, s = t 4, s past the
+  ;; table 8, a nil table entry 9, a step to the parent 14 + its own. Per
+  ;; trip: M directly 10, through P 16 + P, rejected by P 12 + P.
+  ;; Natively: every trip. A read out of range or nil, a parent chain past
+  ;; $GMF_PARENT_MAX, a read $gmf_xl will not vouch for, the budget or
+  ;; $GMF_CHUNK stop it at L before that trip (with no trip done it falls
+  ;; back); a code write by the byte store stops it after that trip.
+  ;; Reproduced: EAX, ECX, EDX (P leaves t, or the table base after a nil
+  ;; entry), ESI, EDI, the byte stores, the flags (dec edi, CF of the trip's
+  ;; last cmp/test). Not reproduced: the CALLs' and P's pushes below ESP
+  ;; (dead), as elsewhere here.
+  (func $gmf_ofl (param $entry i32) (result i32)
+    (local $i i32) (local $rem i32) (local $t i32) (local $glob i32)
+    (local $lst i32) (local $v i32) (local $o i32) (local $s i32) (local $e i32)
+    (local $ocnt i32) (local $otab i32) (local $c i32) (local $w i32) (local $res i32)
+    (local $depth i32) (local $pedx i32) (local $acc i32) (local $k i32) (local $max i32)
+    (local $eax i32) (local $ecx i32) (local $edx i32) (local $cf i32) (local $ended i32) (local $inval i32)
+    (local $gx i32) (local $lpg i32) (local $lwd i32) (local $ipg i32) (local $iwd i32) (local $opg i32) (local $owd i32)
+    (local.set $lpg (i32.const 1)) (local.set $ipg (i32.const 1)) (local.set $opg (i32.const 1))
+    (global.set $gmf_bad (i32.const 0))
+    (local.set $t (i32.load offset=12 (global.get $reg_base)))
+    (local.set $i (i32.load offset=24 (global.get $reg_base)))
+    (local.set $rem (i32.load offset=28 (global.get $reg_base)))
+    ;; the absolutes: the instance list's global (L+1) and the object
+    ;; table's count and base (exists +6 / +0xE, checked equal to get's)
+    (local.set $glob (call $gl32 (i32.add (local.get $entry) (i32.const 0x01))))
+    (local.set $c (call $d_rel (call $d_rel (local.get $entry) (i32.const 0x2D)) (i32.const 0x1C)))
+    (local.set $ocnt (call $gl32 (i32.add (local.get $c) (i32.const 0x06))))
+    (local.set $otab (call $gl32 (i32.add (local.get $c) (i32.const 0x0E))))
+    (local.set $inval (global.get $cache_inval_hits))
+    (local.set $max (global.get $GMF_CHUNK))
+    (block $stop (loop $trip
+      (br_if $stop (i32.ge_u (local.get $k) (local.get $max)))
+      ;; R(i): the list [[abs]], 0 <= i < [list+0x70], v = [[list+0x74]+4i]
+      (local.set $lst (gmf-ld (gmf-ld (local.get $glob) $lpg $lwd) $lpg $lwd))
+      (br_if $stop (i32.lt_s (local.get $i) (i32.const 0)))
+      (br_if $stop (i32.ge_s (local.get $i) (gmf-ld (i32.add (local.get $lst) (i32.const 0x70)) $lpg $lwd)))
+      (local.set $v (gmf-ld (i32.add (gmf-ld (i32.add (local.get $lst) (i32.const 0x74)) $lpg $lwd)
+                                     (i32.shl (local.get $i) (i32.const 2))) $lpg $lwd))
+      (br_if $stop (global.get $gmf_bad))
+      (br_if $stop (i32.eqz (local.get $v)))
+      (local.set $res (i32.eq (gmf-ld (i32.add (local.get $v) (i32.const 0xCC)) $ipg $iwd) (local.get $t)))
+      (local.set $w (i32.const 10))
+      (if (i32.eqz (local.get $res))
+        (then
+          ;; P(o), o = [v+0xD0]: the chain of parents, natively
+          (local.set $o (gmf-ld (i32.add (local.get $v) (i32.const 0xD0)) $ipg $iwd))
+          (local.set $c (i32.const 0))
+          (local.set $depth (i32.const 0))
+          (local.set $pedx (local.get $t))
+          (block $pd (loop $pl
+            (br_if $stop (i32.eqz (local.get $o)))
+            (local.set $s (gmf-ld (i32.add (local.get $o) (i32.const 0x14)) $opg $owd))
+            (if (i32.lt_s (local.get $s) (i32.const 0))
+              (then (local.set $c (i32.add (local.get $c) (i32.const 2))) (br $pd)))
+            (if (i32.eq (local.get $s) (local.get $t))
+              (then (local.set $c (i32.add (local.get $c) (i32.const 4))) (local.set $res (i32.const 1)) (br $pd)))
+            (if (i32.ge_s (local.get $s) (gmf-ld (local.get $ocnt) $opg $owd))
+              (then (local.set $c (i32.add (local.get $c) (i32.const 8))) (br $pd)))
+            (local.set $e (gmf-ld (i32.add (gmf-ld (local.get $otab) $opg $owd) (i32.shl (local.get $s) (i32.const 2))) $opg $owd))
+            (if (i32.eqz (local.get $e))
+              (then (local.set $c (i32.add (local.get $c) (i32.const 9)))
+                    (local.set $pedx (gmf-ld (local.get $otab) $opg $owd))
+                    (br $pd)))
+            (local.set $c (i32.add (local.get $c) (i32.const 14)))
+            (local.set $depth (i32.add (local.get $depth) (i32.const 1)))
+            (br_if $stop (i32.gt_u (local.get $depth) (global.get $GMF_PARENT_MAX)))
+            (local.set $o (local.get $e))
+            (br $pl)))
+          (local.set $w (i32.add (local.get $c) (select (i32.const 16) (i32.const 12) (local.get $res))))))
+      ;; trip k+1 runs only if its reads were good and the threaded loop
+      ;; would get through it: its branches up to the back edge (which the
+      ;; resume's transfer charges)
+      (br_if $stop (global.get $gmf_bad))
+      (if (global.get $branch_clock)
+        (then (br_if $stop (i32.lt_s (global.get $block_budget)
+                                     (i32.sub (i32.add (local.get $acc) (local.get $w)) (i32.const 1))))))
+      (local.set $acc (i32.add (local.get $acc) (local.get $w)))
+      (local.set $k (i32.add (local.get $k) (i32.const 1)))
+      (local.set $ecx (local.get $v))
+      (if (local.get $res)
+        (then
+          (local.set $eax (local.get $v))
+          (local.set $edx (local.get $i))
+          (local.set $cf (i32.const 1))
+          (call $gs8 (i32.add (local.get $v) (i32.const 0x109)) (i32.const 0)))
+        (else
+          (local.set $eax (i32.const 0))
+          (local.set $edx (local.get $pedx))
+          (local.set $cf (i32.const 0))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (local.set $rem (i32.sub (local.get $rem) (i32.const 1)))
+      (if (i32.eqz (local.get $rem)) (then (local.set $ended (i32.const 1)) (br $stop)))
+      ;; a store that reached code: the threaded loop takes it from here
+      (br_if $stop (i32.ne (global.get $cache_inval_hits) (local.get $inval)))
+      (br $trip)))
+    (if (i32.eqz (local.get $k)) (then (return (i32.const 0))))
+    (i32.store (global.get $reg_base) (local.get $eax))
+    (i32.store offset=4 (global.get $reg_base) (local.get $ecx))
+    (i32.store offset=8 (global.get $reg_base) (local.get $edx))
+    (i32.store offset=24 (global.get $reg_base) (local.get $i))
+    (i32.store offset=28 (global.get $reg_base) (local.get $rem))
+    ;; CF: the read's cmp i,count (1) or test al,al (0); inc esi and dec edi
+    ;; keep it, dec edi sets the rest
+    (if (local.get $cf)
+      (then (call $set_flags_sub (i32.const 0) (i32.const 1) (i32.const -1)))
+      (else (call $set_flags_logic (i32.const 0))))
+    (call $set_flags_dec (i32.add (local.get $rem) (i32.const 1)) (local.get $rem))
+    (call $d_charge (i32.sub (local.get $acc) (i32.const 1)))
+    (global.set $gmf_otrips (i32.add (global.get $gmf_otrips) (local.get $k)))
+    (if (local.get $ended)
+      (then
+        (call $dfold_tick (i32.const 24) (i32.const 0))
+        (return (i32.add (local.get $entry) (call $d_len (i32.const 24))))))
+    (global.set $gmf_p24 (i32.add (global.get $gmf_p24) (i32.const 1)))
     (call $dfold_partial_tick)
     (local.get $entry))
 
@@ -2263,7 +2477,8 @@
     (if (i32.eq (local.get $id) (i32.const 21))     ;; mov eax,[esp+8]
       (then (i32.store (global.get $reg_base) (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
             (local.set $entry (i32.add (local.get $entry) (i32.const 4)))))
-    (if (i32.lt_u (i32.sub (local.get $id) (i32.const 19)) (i32.const 2))   ;; mov eax,[abs32]
+    (if (i32.or (i32.lt_u (i32.sub (local.get $id) (i32.const 19)) (i32.const 2))
+                (i32.eq (local.get $id) (i32.const 24)))   ;; mov eax,[abs32]
       (then (i32.store (global.get $reg_base) (call $gl32 (call $gl32 (i32.add (local.get $entry) (i32.const 1)))))
             (local.set $entry (i32.add (local.get $entry) (i32.const 5)))))
     (if (i32.lt_u (i32.sub (local.get $id) (i32.const 15)) (i32.const 2))   ;; cmp byte [ebp+8],0
@@ -2286,10 +2501,11 @@
     (global.set $delphi_fold (i32.ne (local.get $on) (i32.const 0))))
   (func (export "get_delphi_fold") (result i32) (global.get $delphi_fold))
   ;; --gm-fold=MASK: bit 0 var scan, 1 instance reads, 2 record arrays, 3
-  ;; line collision scan, 4 point collision scan, 5 collision-event pass.
+  ;; line collision scan, 4 point collision scan, 5 collision-event pass, 6
+  ;; object-filter instance loop.
   ;; Decode-time per instance, like set_delphi_fold.
   (func (export "set_gm_fold") (param $mask i32)
-    (global.set $gm_fold (i32.and (local.get $mask) (i32.const 0x3F))))
+    (global.set $gm_fold (i32.and (local.get $mask) (i32.const 0x7F))))
   (func (export "get_gm_fold") (result i32) (global.get $gm_fold))
   ;; 0 native, 1 fallback, 2 partial, 3 CAS lost, 4 SMC group drops,
   ;; 11-19 native per helper id, 21-29 fallback per id
@@ -2356,4 +2572,10 @@
     (if (i32.eq (local.get $k) (i32.const 52)) (then (return (global.get $gmf_eunits))))
     (if (i32.eq (local.get $k) (i32.const 53)) (then (return (global.get $gmf_emid))))
     (if (i32.eq (local.get $k) (i32.const 54)) (then (return (global.get $gmf_epairs))))
+    ;; 72 the object-filter loop run to its end, 73 fallen back, 74 stopped
+    ;; at the head after some trips, 75 its trips
+    (if (i32.eq (local.get $k) (i32.const 72)) (then (return (global.get $gmf_n24))))
+    (if (i32.eq (local.get $k) (i32.const 73)) (then (return (global.get $gmf_f24))))
+    (if (i32.eq (local.get $k) (i32.const 74)) (then (return (global.get $gmf_p24))))
+    (if (i32.eq (local.get $k) (i32.const 75)) (then (return (global.get $gmf_otrips))))
     (i32.const 0))

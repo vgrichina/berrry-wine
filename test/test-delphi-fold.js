@@ -42,6 +42,9 @@
 // min/max orders), notme on and off, a box hit (the loop stops at its head
 // and the guest takes that trip), a nil or out-of-row instance, a NaN shape,
 // with the x87 state compared too, one register in use and a full stack.
+// And the object-filter instance loop (id 24, 0x55cd98): direct matches,
+// matches through the recursive parent test, parents past the object table
+// or in a hole, a start mid-list.
 //
 // Needs test/binaries/candidates/spelunky-classic (skips when absent); the
 // REP Move cases need candidates/metrojd/metrojd_gm7.exe.
@@ -94,6 +97,9 @@ const REP_BODY = fs.existsSync(MJ) ? peImage(MJ)(0x402a90, 0x40) : null;
 // GM fold collision scans (Game Maker 8): the line and point loops' heads,
 // their exits, the box tests; stubs that load the x87 stack first
 const LL = 0x4e3faf, LP = 0x4e396b, LL_OUT = 0x4e40e4, LP_OUT = 0x4e3a84, LTEST = 0x4aceec, PTEST = 0x4ac734;
+// GM fold object-filter loop (Game Maker 8, 0x55cd98): its exit JMP target
+// (a RET here), the instance read, the parent test and its two helpers
+const OFL = 0x55cd98, OFL_OUT = 0x55ce26, OPAR = 0x4b03c0;
 const FLD1 = STUB + 0x300, FLD8 = STUB + 0x310, FNINIT = STUB + 0x330;
 const FPU_FILE = require(path.join(ROOT, 'lib', 'region-map.generated.js')).REGIONS.FPU_FILE.base;
 const le32 = (v) => [v & 0xFF, (v >>> 8) & 0xFF, (v >>> 16) & 0xFF, (v >>> 24) & 0xFF];
@@ -104,7 +110,8 @@ async function delphiInstance(img, on, branchClock, gmMask) {
   const inst = await bench.newInstance();
   const { e, mem, g2w } = inst;
   for (const [va, len] of [[0x401000, 0x6000], [0x5436e0, 0x80], [0x589720, 0x20], [0x4aee40, 0x100],
-    [0x4ac000, 0x3000], [0x4e3800, 0x900]]) mem.set(img(va, len), g2w(va));
+    [0x4ac000, 0x3000], [0x4e3800, 0x900], [0x4afc00, 0x800], [0x55cd80, 0xC0]]) mem.set(img(va, len), g2w(va));
+  mem[g2w(OFL_OUT)] = 0xC3;
   // the collision scans' exits (the loop's fallthrough and the hit both
   // JMP there): a RET
   mem[g2w(LL_OUT)] = 0xC3; mem[g2w(LP_OUT)] = 0xC3;
@@ -511,6 +518,39 @@ cev('event pass nil instance', 'm', { pairs: [[0, 0], [0, 1]], nil: [5] });
 cev('event pass no pairs', '-', { pairs: [] });
 cev('event pass one empty pair', 'n', { pairs: [[0, 2]] });
 
+// The object-filter loop (0x55cd98), entered at its head with EBX = the
+// object, ESI = the first index, EDI = instances left: the instance list
+// [[0x58fac4]] (count at +0x70, array at +0x74), each instance's object
+// index at +0xCC and object at +0xD0; objects' parent index at +0x14; the
+// object table [0x58d4c0] with its count [0x58d4c8]. A match (the instance's
+// own object, or an ancestor through the parent test's recursion) clears the
+// instance's +0x109 byte. objs: parent per object (-1 none; 'nil' = a table
+// hole); insts: object index per instance.
+const OFL_KEYS = [[72], [73], [74]];
+const oflBuf = ({ objs, insts, cnt, count }) => (w, b) => {
+  const LST = BUF + 0x40, ARR = BUF + 0x100, OTAB = BUF + 0x500, OB = (k) => BUF + 0x600 + 0x20 * k;
+  w(0x58fac4, BUF + 0x10); w(BUF + 0x10, LST);
+  w(LST + 0x70, count === undefined ? insts.length : count); w(LST + 0x74, ARR);
+  w(0x58d4c0, OTAB); w(0x58d4c8, cnt === undefined ? objs.length : cnt);
+  objs.forEach((p, k) => { w(OTAB + 4 * k, p === 'nil' ? 0 : OB(k)); w(OB(k) + 0x14, p === 'nil' ? -1 : p); });
+  insts.forEach((k, j) => {
+    const v = INST(j);
+    w(ARR + 4 * j, v); w(v + 0xCC, k); w(v + 0xD0, OB(k)); b(v + 0x109, 0x5A);
+  });
+};
+// objects: 0 root, 1 child of 0, 2 child of 1 (grandchild of 0), 3 root,
+// 4 parent past the table count, 5 parent a table hole, 6 the hole, 7 child of 2
+const OOBJ = [-1, 0, 1, -1, 12, 6, 'nil', 2];
+const ofl = (name, want, t, o, regs = {}) => CASES.push({ name, entry: OFL, want, keys: OFL_KEYS,
+  buf: oflBuf({ objs: OOBJ, ...o }), regs: { ebx: t, esi: 0, edi: o.rem === undefined ? o.insts.length : o.rem, ...regs } });
+ofl('object filter direct', 'n', 3, { insts: [3, 0, 3, 1] });
+ofl('object filter by parent', 'n', 0, { insts: [1, 2, 3, 7, 0, 4, 5] });
+ofl('object filter no match', 'n', 0, { insts: [3, 4, 5] });
+ofl('object filter target 1', 'n', 1, { insts: [0, 1, 2, 7, 3] });
+ofl('object filter past count', 'n', 0, { insts: [4, 1], cnt: 5 });
+ofl('object filter one instance', 'n', 2, { insts: [7] });
+ofl('object filter from index 2', 'n', 0, { insts: [3, 3, 2, 1, 3], rem: 3 }, { esi: 2 });
+
 // withFpu: the x87 state too (the collision scans reproduce it; the FILD
 // Move's scratch registers are not)
 function compare(a, b, withBlocks, withFpu) {
@@ -653,11 +693,12 @@ async function main() {
   // patched byte (+0x10 of _LStrClr) turns its `jl` at +0xF into another
   // condition, which an off/on mismatch would show.
   const ID = { [H.clr]: 1, [H.asg]: 2, [H.frec]: 3, [H.farr]: 4, [H.crec]: 5, [IR]: 6, [IA]: 7, [MOVE]: 8, [REPMV]: 9,
-    [VSCAN]: 10, [I2W]: 11, [I2B]: 12, [I1]: 13, [LL]: 15, [LP]: 16 };
+    [VSCAN]: 10, [I2W]: 11, [I2B]: 12, [I1]: 13, [LL]: 15, [LP]: 16, [OFL]: 24 };
   // delphi_fold_stat keys: 11-19 / 21-29 native / fallback for 1-9, 30-33 /
   // 40-43 for the GM ids 10-13, 45/46 / 55/56 for the collision scans
-  const NK = (id) => (id < 10 ? 10 + id : id < 14 ? 20 + id : 30 + id);
-  const FK = (id) => (id < 10 ? 20 + id : id < 14 ? 30 + id : 40 + id);
+  // 72/73 for the object-filter loop (24)
+  const NK = (id) => (id === 24 ? 72 : id < 10 ? 10 + id : id < 14 ? 20 + id : 30 + id);
+  const FK = (id) => (id === 24 ? 73 : id < 10 ? 20 + id : id < 14 ? 30 + id : 40 + id);
   const smcPair = (label, name, target, matchOk = false) => {
     const c = byName(name), id = ID[c.entry];
     return pair(img, label, c, async (inst, isOn) => {
@@ -718,6 +759,10 @@ async function main() {
   // record loop (FinalizeArray still matches and must fall back).
   await smcPair('SMC mid-loop: varscan +0x9', 'varscan hit middle', VSCAN_HEAD + 0x9);
   await smcPair('SMC mid-body: inst2w +0x1D', 'inst2w [1][0]', I2W + 0x1D);
+  // the object filter's cmp ebx,[eax+0xCC] -> [eax+0xCD]; its parent test's
+  // jl -> jge (a callee the native form includes)
+  await smcPair('SMC mid-loop: object filter +0x10', 'object filter by parent', OFL + 0x10);
+  await smcPair('SMC callee: object filter via parent test', 'object filter by parent', OPAR + 0xF);
   await smcPair('SMC mid-body: inst1 +0x17', 'inst1 [2][0]', I1 + 0x17);
   await smcPair('SMC callee: record FinalizeArray via FinalizeRecord', 'FinalizeArray RValue x16 mixed', H.frec + 0x1D, true);
   // the collision scans: the loop's cmp byte [eax+0x108],0 -> ,1; the box
@@ -769,9 +814,9 @@ async function main() {
     if (diffs.length) fail(`set_gm_fold(0x1F): ${diffs.join(', ')}`);
     else console.log(`${'set_gm_fold(0x1F) leaves the event pass alone'.padEnd(43)} ok`);
     const dflt = await delphiInstance(img, true, true);
-    if (dflt.e.get_gm_fold() !== 0x3F) fail(`default gm_fold ${dflt.e.get_gm_fold().toString(16)}, want 3f`);
+    if (dflt.e.get_gm_fold() !== 0x7F) fail(`default gm_fold ${dflt.e.get_gm_fold().toString(16)}, want 7f`);
     dflt.e.set_gm_fold(0xFF);
-    if (dflt.e.get_gm_fold() !== 0x3F) fail(`set_gm_fold(0xFF) kept ${dflt.e.get_gm_fold().toString(16)}, want 3f`);
+    if (dflt.e.get_gm_fold() !== 0x7F) fail(`set_gm_fold(0xFF) kept ${dflt.e.get_gm_fold().toString(16)}, want 7f`);
   }
   // x87: one register in use (the scans push into the next, ST0 must
   // survive); a full stack (the first trip's push overflows, IE|SF: that

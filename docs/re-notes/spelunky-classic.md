@@ -1172,3 +1172,118 @@ the actual error text.
 **Not a cause:** `ole32.dll` and `shell32.dll` are missing from
 `test/binaries/dlls` everywhere. The page 404s on them and falls back to the
 built-in WAT implementations, and the game runs the same way in Chrome.
+
+## Safari speed: JSC split and the object-filter fold (2026-12-08)
+
+Run `scratch/runs/20261208-spelunky-speed/`; box timing on a Boat x86 box.
+
+### Safari gap: guest CPU, not JSC tiering
+
+- **JSC vs V8 on the same wasm.** Title and gameplay windows were recorded
+  with `tools/wasm-replay.js` (gexp module) and replayed on jsvu `jsc` and
+  `d8`. On x86 JSC matches V8: title 245 vs 263 ms, gameplay 7.3 vs 7.3 s.
+  The hot functions reach OMG: `--useOMGJIT=false` makes the same replay
+  2.2x slower. Neither `return_call_indirect` (the dispatch macro), tail
+  calls nor function size keeps them in BBQ. On the M1 laptop JSC user CPU
+  was 1.1-1.2x V8's for the same windows (laptop load 100+, smoke level).
+- **Safari session (dev server, Threads, HUD perf stream, laptop smoke).**
+  While the tab was visible: 6-10 M blocks/s against Chrome's 10-13 M/s
+  on the same laptop, at 220-290 k blocks per present in the desert/title
+  rooms, i.e. 23-30 presents/s. The user's 10-20 presents/s fits the
+  same blocks/s at the 400-870 k blocks/present phases. The laptop ran at
+  load 55-300 from other agents throughout, which depresses Safari's
+  numbers too.
+- **Page/render side: not settled.** The window went hidden behind another
+  app part-way, which invalidates those samples, and the `--d3d9-gps=null`
+  arm was not run in Safari. Chrome's render worker is 79% idle in the same
+  rooms, so the guest worker is the first suspect; a clean visible Safari
+  session with gps on vs null is still the test that splits it.
+
+### Hot list after the 2026-11 GM folds (box, main thread only)
+
+`--handler-hist-thread=0` matters: headless runs over-weight the
+`supersound.dll` mixer thread (tid 2). Rtd route, branch clock, gameplay
+window 28500:28900, title window 23460:23860; uop on and off.
+
+- **Gameplay: the object-filter instance loop at 0x55cd98** (a `with
+  (obj)` / instance iteration that keeps instances whose object is `obj`
+  or a descendant) with its parent test 0x4b03c0 (recursive isChild), the
+  exists/get helpers 0x4afcc4/0x4afdb0 and the list read 0x4ad5fc: about 14%
+  of main-thread blocks in the loop itself, about 31% with the cluster, and
+  63.7 M = 27% of the main thread's uop ops (program at 0x55cdbc). Folded
+  now (below).
+- Then the already-folded RTL helpers' callers (`System.Move` 0x4030a8,
+  `_CopyRecord` 0x40674c and its tail 0x40685c..63, `_FinalizeRecord`
+  0x4064e8, `_InitializeRecord` 0x406418: 5% / 5% / 1.5% / 1.2% of blocks
+  each by entries), and the GML tree walk (0x52786c, 0x5291a7/0x529297/
+  0x5292a6, 0x527557.., 0x525e18).
+- **Title/desert rooms are scattered**: 0x4b0234 (event list walk),
+  0x406d64 (DynArray length), 0x4b1d8c, 0x4bf486, 0x53e53c, and the GML eval
+  chain from 0x52770d. No single loop is above a few percent there.
+- Coordinator's idiom ranking, by what remains:
+  1. GML tree walk (var-read node, eval dispatch, binary node/op): still
+     the largest share, needs a subtree evaluator (see the recommendation
+     above);
+  2. value record copy / LStr refcount: the helpers are folded; what is
+     left is their callers' own prologues;
+  3. page 0x4b03c0: was the object filter's parent test; now inside fold 24;
+  4. Delphi SEH frames, x87 in the binary operator, event-pass TEST
+     fallbacks: none shows as a top block in these windows; not measured
+     one by one.
+
+### GM fold id 24: object-filter loop (gm-fold bit 6, default mask 0x7F)
+
+- Matched at the loop head 0x55cd98 (body 0x4E bytes, FNV over the body
+  with the three `[0x58fac4]` absolutes and four rel32 masked); `$d_check`
+  also requires the three list reads to be one function matching id 28, the
+  parent test to match id 25 and call itself, and its exists/get callees to
+  match ids 26/27 over the same object table absolutes. All five bodies are
+  registered for code-write invalidation.
+- Per trip: v = list[i] (stop on out-of-range or nil, which the guest would
+  fault on); `[v+0xCC] == obj` is a match; otherwise walk `[v+0xD0]` up
+  through `[o+0x14]` parents (`$GMF_PARENT_MAX` = 32 deep, then stop) until
+  the parent is `obj` (match), negative, past the table count or a hole. A
+  match clears `[v+0x109]`. EAX/ECX/EDX/CF are reproduced per path (EDX is
+  the table base when a hole ended the walk); the recursion's pushes below
+  ESP are not, as for the other folds.
+- Branch clock: 10 for a direct match; a walk charges 2/4/8/9/14 per level
+  by how it ended plus 12 (no match) or 16 (match). A trip is taken only if
+  the budget covers it; else it stops at the loop head. Ends at entry+0x4E
+  (the loop's `jmp`) when EDI reaches 0.
+- **Exactness** (`--branch-clock`, full route 28900 batches, box): the
+  control build (origin/main c53aabb7a), the fold build, and the fold build
+  with `--gm-fold=63` all give 3,404,453 API calls, 2080 presents and the
+  same md5 of the 2 MB runner image hexdumped at 28500 and 28899
+  (325c9fbdf286c075). Fold counts on that route: 1374 ends / 141 fallbacks /
+  146 head stops, 345,651 trips. `test/test-delphi-fold.js` covers direct,
+  by-parent, grandparent, no-match, past-count and table-hole parents, a
+  start mid-list, every budget, and SMC in the loop and in the parent test.
+- **Box CPU** (x86 Boat box, gameplay window 28400..29400 from each
+  build's own snapshot, branch clock, user+sys of the whole run including
+  the ~1 s snapshot load). Run sequentially, the box drifted 20-37 s per
+  run and the control-vs-control null was +7.9%, so the arms were run
+  **two at a time, concurrently**, so that both shared the same noise. n=8:
+  fold vs control median **−1.74%** (7 of 8 rounds negative; the first round
+  was +9.0% with a cold-start sys spike); null (control rebuilt) vs control
+  median +0.62%, range −1.24..+1.92%. The gain is small for 27% of the uop
+  ops because the uop tier already ran this loop as one compiled program;
+  the fold mainly removes the recursion's calls, returns and stack traffic.
+- **Native code** (`tools/wasm-native.js`, module 1f6de0bec034491b):
+  - SpiderMonkey Ion: 2.8 KB on arm64, 2.4 KB on x64, with 12 call sites
+    to `$gmf_xl`. Ion inlines no memory accessor.
+  - V8 TurboFan: 16.1 KB on arm64, 16.6 KB on x64, with the reads inlined.
+    The x64 direct calls are almost all to a handful of out-of-line stubs.
+  - JSC: not disassembled. By the replay above, it reaches OMG for the
+    module.
+  - Captures are in the run's `native/` folder.
+- Note `dump-mem`'s LEN is **decimal**: `0x200000` parses as 0 and dumps
+  the default 256 bytes.
+
+### Box setup notes
+
+- `test/binaries/dlls/commctrl.dll` is a symlink to
+  `../sims-native-common-controls/kommctrl.dll`; copying `dlls/` to a fresh
+  box without following it gives a DllMain ENOENT at startup.
+- `--edge-hist`, `--uop-census`, `--no-uop` and `--gm-fold` are part of the
+  snapshot's run-config fingerprint, and the module sha must match: each
+  build and mask needs its own snapshot.
