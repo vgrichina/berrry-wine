@@ -13,14 +13,15 @@
   ;;     on the extra ~11 bits of mantissa or the wider exponent range will
   ;;     still diverge.
   ;;
-  ;;   * FMUL honors PC=24 on its f64 result, preserving the f64 exponent
-  ;;     range. Other arithmetic still ignores PC; PC=53/64 remains f64.
-  ;;     This is not exact extended arithmetic (double rounding can remain).
+  ;;   * FADD/FSUB/FMUL/FDIV/FSQRT honor PC=24 on their f64 result
+  ;;     ($fpu_pc24), preserving the f64 exponent range; PC=53/64 remains
+  ;;     f64. This is not exact extended arithmetic (double rounding can
+  ;;     remain for products).
   ;;
   ;;   * Rounding Control (CW bits 10-11) is honored only for FRNDINT and
   ;;     FIST/FISTP via $fpu_round. FADD/FSUB/FMUL/FDIV/FSQRT use WASM's
   ;;     fixed round-to-nearest-even — directed rounding modes are NOT
-  ;;     applied to arithmetic results except FMUL PC24 precision reduction.
+  ;;     applied to arithmetic results except the PC=24 precision reduction.
   ;;
   ;;   * Denormals are handled by the WASM runtime; FTZ/DAZ-style flushing
   ;;     in the x87 control word is ignored.
@@ -549,16 +550,23 @@
     (else (if (result f64) (i32.eq (local.get $rc) (i32.const 3)) (then (f64.trunc (local.get $v)))
     (else (f64.nearest (local.get $v)))))))))
 
-  ;; Round an FMUL result to the selected 24-bit significand without reducing
-  ;; the f64 exponent range to f32. PC=53/64 retain this engine's f64 behavior.
-  ;; Like the rest of x87-lite, multiplication first rounds to f64: this does
-  ;; not emulate 80-bit exponent range or eliminate double-rounding at a
-  ;; 24-bit halfway boundary. RC applies to the precision reduction below.
   (func $fpu_mul (param $a f64) (param $b f64) (result f64)
-    (local $v f64) (local $bits i64) (local $mag i64)
+    (return_call $fpu_pc24 (f64.mul (local.get $a) (local.get $b))))
+
+  ;; Precision control for the five operations it governs on a real x87
+  ;; (FADD, FSUB(R), FMUL, FDIV(R), FSQRT, every form): under PC=24 round the
+  ;; f64 result to a 24-bit significand without reducing the f64 exponent
+  ;; range to f32. PC=53/64 retain this engine's f64 behavior. The operation
+  ;; first rounds to f64; for add, subtract, divide and square root of
+  ;; 24-bit operands that double rounding is exact (53 >= 2*24+2), for a
+  ;; product of wider operands a 24-bit halfway case can still differ. RC
+  ;; applies to the precision reduction below. Direct3D sets PC=24 at
+  ;; CreateDevice (09ad), and GTA III's path builder dedupes links by
+  ;; comparing register sums and quotients with stored floats.
+  (func $fpu_pc24 (param $v f64) (result f64)
+    (local $bits i64) (local $mag i64)
     (local $drop i64) (local $mask i64) (local $lost i64)
     (local $half i64) (local $rc i32) (local $up i32)
-    (local.set $v (f64.mul (local.get $a) (local.get $b)))
     (if (i32.ne (i32.and (global.get $fpu_cw) (i32.const 0x300)) (i32.const 0))
       (then (return (local.get $v))))
     (local.set $bits (i64.reinterpret_f64 (local.get $v)))
@@ -603,12 +611,13 @@
       (then (if (f64.eq (local.get $b) (f64.const 0)) (then (call $fpu_set_exc (i32.const 0x04))))))
     (if (i32.eq (local.get $op) (i32.const 7))
       (then (if (f64.eq (local.get $a) (f64.const 0)) (then (call $fpu_set_exc (i32.const 0x04))))))
+    (return_call $fpu_pc24
     (if (result f64) (i32.eq (local.get $op) (i32.const 0)) (then (f64.add (local.get $a) (local.get $b)))
-    (else (if (result f64) (i32.eq (local.get $op) (i32.const 1)) (then (call $fpu_mul (local.get $a) (local.get $b)))
+    (else (if (result f64) (i32.eq (local.get $op) (i32.const 1)) (then (f64.mul (local.get $a) (local.get $b)))
     (else (if (result f64) (i32.eq (local.get $op) (i32.const 4)) (then (f64.sub (local.get $a) (local.get $b)))
     (else (if (result f64) (i32.eq (local.get $op) (i32.const 5)) (then (f64.sub (local.get $b) (local.get $a)))
     (else (if (result f64) (i32.eq (local.get $op) (i32.const 6)) (then (f64.div (local.get $a) (local.get $b)))
-    (else (f64.div (local.get $b) (local.get $a)))))))))))))
+    (else (f64.div (local.get $b) (local.get $a))))))))))))))
 
   ;; Convert ST(0) (or popped TOS) to a signed integer in [-2^(width-1), 2^(width-1)-1].
   ;; Sets IE and returns the "integer indefinite" pattern on out-of-range or NaN.
@@ -889,10 +898,10 @@
         (then (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $addr)))))
         (else (f64.reinterpret_i64 (call $gl64 (local.get $addr))))))
     (local.set $a (call $fpu_get (i32.const 0)))
-    (return_call $fpu_set (i32.const 0)
+    (return_call $fpu_set (i32.const 0) (call $fpu_pc24
       (if (result f64) (i32.eqz (local.get $reg)) (then (f64.add (local.get $a) (local.get $val)))
         (else (if (result f64) (i32.eq (local.get $reg) (i32.const 4)) (then (f64.sub (local.get $a) (local.get $val)))
-          (else (f64.sub (local.get $val) (local.get $a))))))))
+          (else (f64.sub (local.get $val) (local.get $a)))))))))
   ;; FCOM / FCOMP m32 (D8) and m64 (DC): main's exact compare, the physical
   ;; image first, f64 otherwise; FCOMP then pops
   (func $fpu_direct_cmp (param $group i32) (param $reg i32) (param $addr i32)
@@ -1194,7 +1203,7 @@
                 (if (call $phys80_sqrt_subnormal_exact) (then (return)))
                 (if (call $phys80_sqrt_rounded_bounded) (then (return)))
                 (if (f64.lt (local.get $st0) (f64.const 0)) (then (call $fpu_set_exc (i32.const 0x01))))
-                (call $fpu_set (i32.const 0) (f64.sqrt (local.get $st0))) (return)))
+                (call $fpu_set (i32.const 0) (call $fpu_pc24 (f64.sqrt (local.get $st0)))) (return)))
             (if (i32.eq (local.get $rm) (i32.const 3))
               (then ;; FSINCOS: ST(0) = sin, push cos
                 (if (call $fpu_trig_c2 (local.get $st0))
@@ -1295,17 +1304,17 @@
       (then
         (local.set $v (call $fpu_get (local.get $rm)))
         (if (i32.eq (local.get $reg) (i32.const 0))
-          (then (call $fpu_set (local.get $rm) (f64.add (local.get $v) (local.get $st0))) (return)))
+          (then (call $fpu_set (local.get $rm) (call $fpu_pc24 (f64.add (local.get $v) (local.get $st0)))) (return)))
         (if (i32.eq (local.get $reg) (i32.const 1))
           (then (call $fpu_set (local.get $rm) (call $fpu_mul (local.get $v) (local.get $st0))) (return)))
         (if (i32.eq (local.get $reg) (i32.const 4))
-          (then (call $fpu_set (local.get $rm) (f64.sub (local.get $st0) (local.get $v))) (return)))
+          (then (call $fpu_set (local.get $rm) (call $fpu_pc24 (f64.sub (local.get $st0) (local.get $v)))) (return)))
         (if (i32.eq (local.get $reg) (i32.const 5))
-          (then (call $fpu_set (local.get $rm) (f64.sub (local.get $v) (local.get $st0))) (return)))
+          (then (call $fpu_set (local.get $rm) (call $fpu_pc24 (f64.sub (local.get $v) (local.get $st0)))) (return)))
         (if (i32.eq (local.get $reg) (i32.const 6))
-          (then (call $fpu_set (local.get $rm) (f64.div (local.get $st0) (local.get $v))) (return)))
+          (then (call $fpu_set (local.get $rm) (call $fpu_pc24 (f64.div (local.get $st0) (local.get $v)))) (return)))
         (if (i32.eq (local.get $reg) (i32.const 7))
-          (then (call $fpu_set (local.get $rm) (f64.div (local.get $v) (local.get $st0))) (return)))
+          (then (call $fpu_set (local.get $rm) (call $fpu_pc24 (f64.div (local.get $v) (local.get $st0)))) (return)))
         ;; DC D0+i / DC D8+i: the undocumented FCOM / FCOMP ST(i) aliases of
         ;; D8 D0+i / D8 D8+i, which every x87 since the 8087 executes the same
         ;; way. Trespasser's compiler emits "fcomp st(0)" as DC D8 to compare
@@ -1336,19 +1345,19 @@
       (then
         (local.set $v (call $fpu_get (local.get $rm)))
         (if (i32.eq (local.get $reg) (i32.const 0))
-          (then (call $fpu_set (local.get $rm) (f64.add (local.get $v) (local.get $st0))) (drop (call $fpu_pop)) (return)))
+          (then (call $fpu_set (local.get $rm) (call $fpu_pc24 (f64.add (local.get $v) (local.get $st0)))) (drop (call $fpu_pop)) (return)))
         (if (i32.eq (local.get $reg) (i32.const 1))
           (then (call $fpu_set (local.get $rm) (call $fpu_mul (local.get $v) (local.get $st0))) (drop (call $fpu_pop)) (return)))
         (if (i32.and (i32.eq (local.get $reg) (i32.const 3)) (i32.eq (local.get $rm) (i32.const 1)))
           (then (call $fpu_image_compare (local.get $st0) (call $fpu_get (i32.const 1)) (i32.const 1) (i32.const 0)) (drop (call $fpu_pop)) (drop (call $fpu_pop)) (return)))
         (if (i32.eq (local.get $reg) (i32.const 4))
-          (then (call $fpu_set (local.get $rm) (f64.sub (local.get $st0) (local.get $v))) (drop (call $fpu_pop)) (return)))
+          (then (call $fpu_set (local.get $rm) (call $fpu_pc24 (f64.sub (local.get $st0) (local.get $v)))) (drop (call $fpu_pop)) (return)))
         (if (i32.eq (local.get $reg) (i32.const 5))
-          (then (call $fpu_set (local.get $rm) (f64.sub (local.get $v) (local.get $st0))) (drop (call $fpu_pop)) (return)))
+          (then (call $fpu_set (local.get $rm) (call $fpu_pc24 (f64.sub (local.get $v) (local.get $st0)))) (drop (call $fpu_pop)) (return)))
         (if (i32.eq (local.get $reg) (i32.const 6))
-          (then (call $fpu_set (local.get $rm) (f64.div (local.get $st0) (local.get $v))) (drop (call $fpu_pop)) (return)))
+          (then (call $fpu_set (local.get $rm) (call $fpu_pc24 (f64.div (local.get $st0) (local.get $v)))) (drop (call $fpu_pop)) (return)))
         (if (i32.eq (local.get $reg) (i32.const 7))
-          (then (call $fpu_set (local.get $rm) (f64.div (local.get $v) (local.get $st0))) (drop (call $fpu_pop)) (return)))
+          (then (call $fpu_set (local.get $rm) (call $fpu_pc24 (f64.div (local.get $v) (local.get $st0)))) (drop (call $fpu_pop)) (return)))
         ;; reg=2 = FCOMP alt — not impl.
         (call $fpu_crash_op (local.get $group) (local.get $reg) (local.get $rm)) (return)))
     ;; Group 7 (DF): FNSTSW AX, FUCOMIP, FCOMIP

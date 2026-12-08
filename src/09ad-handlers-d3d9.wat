@@ -1157,6 +1157,15 @@
           (select (local.get $hwnd) (i32.const 0) (local.get $windowed)))
         (store.field DxObject misc1
           (call $dx_from_this (call $gl32 (local.get $ppDev))) (local.get $program))
+        ;; Without D3DCREATE_FPU_PRESERVE (0x2) the runtime switches the
+        ;; calling thread's x87 to single precision, round to nearest, all
+        ;; exceptions masked -- Wine's setup_fpu, `cw & ~0xf3f | 0x3f`. D3D8
+        ;; reaches here too. Games depend on it: GTA III's path builder
+        ;; dedupes car-path links by comparing register-held sums and
+        ;; quotients with stored floats, which only match at PC=24.
+        (if (i32.eqz (i32.and (local.get $arg4) (i32.const 0x2)))
+          (then (global.set $fpu_cw
+            (i32.or (i32.and (global.get $fpu_cw) (i32.const 0xF0C0)) (i32.const 0x3F)))))
         ;; BehaviorFlags; a SOFTWARE_VERTEXPROCESSING (0x20) device runs in
         ;; software mode, a MIXED one starts in hardware mode.
         (call $gs32 (i32.add (local.get $program) (i32.const 25680)) (local.get $arg4))

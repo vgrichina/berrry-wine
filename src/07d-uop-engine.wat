@@ -1707,7 +1707,7 @@
   ;; way these arms do not -- a stack overflow or underflow (IE|SF), a
   ;; compare $phys80_compare would not answer (an empty or un-imaged
   ;; operand, NaN, infinity, a denormal, a non-canonical image), a zero
-  ;; divisor where $fpu_arith raises ZE, FMUL under PC=24 ($fpu_mul), a FIST
+  ;; divisor where $fpu_arith raises ZE, arithmetic under PC=24 ($fpu_pc24), a FIST
   ;; that is invalid or raises PE under --trace-fpu, a memory access outside
   ;; the op's window -- is decided BEFORE anything is written and goes to
   ;; $svc, where $uop_run's $uop_x87 runs the whole instruction through 06
@@ -3901,7 +3901,7 @@
         ;; XLDOP (07e $uc_x87_insn sets code bit 17): when the op after it
         ;; is 98 / 99 arithmetic (kind 0-3, no pop), run that op's body here
         ;; on $fa straight away -- one slot write, one dispatch -- with
-        ;; every check its own arm makes (its window, ZE, PC=24 FMUL). Any
+        ;; every check its own arm makes (its window, ZE, PC=24). Any
         ;; of those failing finishes the FLD alone and lets the next op run
         ;; as itself, so the state is the two ops' state either way.
         (block $xl1
@@ -3923,8 +3923,7 @@
                                (f64.eq (select (local.get $fa) (local.get $fb)
                                                (i32.ne (i32.and (local.get $c) (i32.const 0x80000)) (i32.const 0)))
                                        (f64.const 0)))
-                      (i32.and (i32.eq (local.get $v) (i32.const 1))
-                               (i32.eqz (i32.and (global.get $fpu_cw) (i32.const 0x300)))))
+                      (i32.eqz (i32.and (global.get $fpu_cw) (i32.const 0x300))))
             (then (local.set $pc (i32.sub (local.get $pc) (i32.const 32))) (br $xl1)))
           (if (i32.and (local.get $c) (i32.const 0x80000))
             (then (local.set $x (i64.reinterpret_f64 (local.get $fa)))
@@ -4138,12 +4137,11 @@
             (if (i32.and (local.get $c) (i32.const 0x80000))
               (then (local.set $fa (local.get $fb))
                     (local.set $fb (f64.load (ux-slot (local.get $t))))))
-            ;; $fpu_arith's ZE: a zero divisor; $fpu_mul's PC=24 rounding
+            ;; $fpu_arith's ZE: a zero divisor; $fpu_pc24's PC=24 rounding
             (br_if $svc (i32.and (i32.and (i32.eq (local.get $v) (i32.const 3))
                                           (i32.ne (i32.and (local.get $c) (i32.const 0x100000)) (i32.const 0)))
                                  (f64.eq (local.get $fb) (f64.const 0))))
-            (br_if $svc (i32.and (i32.eq (local.get $v) (i32.const 1))
-                                 (i32.eqz (i32.and (global.get $fpu_cw) (i32.const 0x300)))))
+            (br_if $svc (i32.eqz (i32.and (global.get $fpu_cw) (i32.const 0x300))))
             (local.set $fa
               (if (result f64) (i32.eqz (local.get $v)) (then (f64.add (local.get $fa) (local.get $fb)))
               (else (if (result f64) (i32.eq (local.get $v) (i32.const 1))
