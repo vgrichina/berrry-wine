@@ -253,6 +253,36 @@ binkw32 `+0xd3c3` (runtime `0x8e13c3` when binkw32 loads at `0x8d4000`,
 origBase `0x30000000`). quartz threads appear and exit per graph; one reports
 `EIP=0 (likely call/jmp to NULL)` when its thread proc returns — harmless.
 
+### Cooperative heap handoff refused a long free list (2026-12-08, FIXED)
+
+From f11a892b9 (2026-12-05) until this fix, the CLI died at batch ~444k (tick
+2), at the end of "Initializing Data...", with `Invalid cooperative thread heap
+handoff` from `_dropExitedSlotHandles` <- `_allocWorkerSlot`: the title-music
+DirectShow threads 4-6 had exited and the next CreateThread reused a slot. The
+retirement moves an exited thread's free list onto main's
+(`thread_adopt_heap_free`, `src/10i-thread-lifetime.wat`), validating both
+chains first with `$d3d_render_list_tail`, which treats any list over 65536
+nodes as a cycle. Main's free list at that point holds ~152,659 blocks
+(101K of them 16-byte), so every handoff was refused. The walk is now
+`$thread_heap_chain_tail`: the same per-node checks, Brent cycle detection
+instead of the node cap. The refusal message names the list and status
+(-1 incoming / -2 receiving invalid / -3 chains intersect).
+`test/test-thread-heap-handoff-long-list.js` covers it. Run
+`scratch/runs/20261208-coop-heap-handoff`: the same fixed ESC recipe
+(`mw-count.sh`, tick 2, headless GL) now goes past the slot reuse at ~444k and
+two more reuses after it, reaching the main menu (`mw-fix-p545000.png`) at batch
+546000, exit 0. At exit the main free list holds 170,505 blocks.
+
+Same 65536-node cap elsewhere, not fixed here:
+- the **software D3D9 executor** (`lib/d3d9-software-backend.js` `prepare`)
+  validates the native free list with the capped walk. With GL unavailable
+  (the display was asleep for the first attempt), Morrowind crashes at batch
+  234411 with `invalid native free list ... reason 1, validatedNodes 65536`
+  (`attempt1-display-asleep/`). Under headless GL that walk does not run.
+- `d3d_render_adopt_free_list` (render-worker handoff) uses the same capped walk.
+- `$heap_alloc`'s miss walk cuts the free list at step 65536 and leaks
+  everything past the cut. That loses memory but does not crash.
+
 ## What is hot now, and whether "C++ opts" is the lever (2026-09-19)
 
 One window, `--handler-hist-thread=0 --handler-hist-start=150000

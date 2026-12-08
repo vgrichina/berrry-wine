@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "3c88f1aca1cd4d11d65c27d3f7aaa1ae806b3628dbf1d00484db34ee80455eb7",
+      "sha256": "b254b7fe6c7e42681feefd2e2224182823c0cb1105e4b6b497a969106bbe4de7",
+      "reason": "_moveCooperativeHeapFree only: the refusal now names the list (small/large), head and thread_adopt_heap_free's status (-1 incoming invalid, -2 receiving invalid, -3 intersect) instead of a bare message; it still throws on any refusal. Same synchronous call site in _dropExitedSlotHandles after the _exitCleanup.complete barrier; no guest callback, await, run entry, EIP/ESP, continuation or worker-backend lifetime changed. The WAT side replaces the 65536-node cap with Brent cycle detection (Morrowind's main list is ~152K nodes). Covered by test/test-thread-heap-handoff-long-list.cjs."
+    }
+  ]
+}
