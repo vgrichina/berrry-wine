@@ -6714,10 +6714,16 @@
     (if (i32.eqz (i32.or (local.get $arg1)
           (i32.or (local.get $arg2) (local.get $arg3))))
       (then (call $host_input_pump_idle (global.get $current_thread_id))))
+    ;; The block mark is the clock detector's "this loop is pumping an empty
+    ;; queue" evidence for its polling-loop widening ($spin_poll_work_max).
     (if (local.get $spin_activity_marked)
       (then
         (global.set $spin_nonpoll_seq
-          (i32.sub (global.get $spin_nonpoll_seq) (i32.const 1)))))
+          (i32.sub (global.get $spin_nonpoll_seq) (i32.const 1)))
+        (global.set $spin_work_seq
+          (i32.sub (global.get $spin_work_seq) (i32.const 1)))
+        (global.set $spin_empty_peek_blk (call $blocks_now))
+        (global.set $spin_empty_peek_seen (i32.const 1))))
     ;; If this is the Kth empty peek in a row from the same
     ;; call site with NO other Win32 call in between, the guest is not pumping,
     ;; it is spinning — tetrinet, GTA2, Total Annihilation and the Heroes II

@@ -3541,18 +3541,50 @@
   (global $clock_spin_seq (mut i32) (i32.const 0))
   (global $clock_spin_ret (mut i32) (i32.const 0))
   (global $clock_spin_esp (mut i32) (i32.const 0))
-  ;; Three alternate contexts plus the current scalar context form a bounded
-  ;; four-entry MRU. Keys pack return PC/ESP; history packs activity epoch/value.
+  ;; Seven alternate contexts plus the current scalar context form a bounded
+  ;; eight-entry MRU (see $clock_spin_select_context). Each alternate is four
+  ;; packed i64s -- K = return PC/ESP, H = activity epoch/value, M = count/block
+  ;; mark, S = register/stack fingerprints -- and W, its $spin_work_seq tag. Four entries were enough for
+  ;; Heroes II's four depths, but Heroes III's waits read the clock from five
+  ;; (combat's WaitUntil) and six (the adventure-map main loop) sites per
+  ;; iteration, and a cycle longer than the MRU misses on every read.
   ;; Per-instance globals require no shared-memory allocation.
-  (global $clock_spin_key0 (mut i64) (i64.const 0))
-  (global $clock_spin_key1 (mut i64) (i64.const 0))
-  (global $clock_spin_key2 (mut i64) (i64.const 0))
-  (global $clock_spin_history0 (mut i64) (i64.const 0))
-  (global $clock_spin_history1 (mut i64) (i64.const 0))
-  (global $clock_spin_history2 (mut i64) (i64.const 0))
-  (global $clock_spin_count0 (mut i32) (i32.const 0))
-  (global $clock_spin_count1 (mut i32) (i32.const 0))
-  (global $clock_spin_count2 (mut i32) (i32.const 0))
+  (global $clock_spin_k0 (mut i64) (i64.const 0))
+  (global $clock_spin_k1 (mut i64) (i64.const 0))
+  (global $clock_spin_k2 (mut i64) (i64.const 0))
+  (global $clock_spin_k3 (mut i64) (i64.const 0))
+  (global $clock_spin_k4 (mut i64) (i64.const 0))
+  (global $clock_spin_k5 (mut i64) (i64.const 0))
+  (global $clock_spin_k6 (mut i64) (i64.const 0))
+  (global $clock_spin_h0 (mut i64) (i64.const 0))
+  (global $clock_spin_h1 (mut i64) (i64.const 0))
+  (global $clock_spin_h2 (mut i64) (i64.const 0))
+  (global $clock_spin_h3 (mut i64) (i64.const 0))
+  (global $clock_spin_h4 (mut i64) (i64.const 0))
+  (global $clock_spin_h5 (mut i64) (i64.const 0))
+  (global $clock_spin_h6 (mut i64) (i64.const 0))
+  (global $clock_spin_m0 (mut i64) (i64.const 0))
+  (global $clock_spin_m1 (mut i64) (i64.const 0))
+  (global $clock_spin_m2 (mut i64) (i64.const 0))
+  (global $clock_spin_m3 (mut i64) (i64.const 0))
+  (global $clock_spin_m4 (mut i64) (i64.const 0))
+  (global $clock_spin_m5 (mut i64) (i64.const 0))
+  (global $clock_spin_m6 (mut i64) (i64.const 0))
+  (global $clock_spin_s0 (mut i64) (i64.const 0))
+  (global $clock_spin_s1 (mut i64) (i64.const 0))
+  (global $clock_spin_s2 (mut i64) (i64.const 0))
+  (global $clock_spin_s3 (mut i64) (i64.const 0))
+  (global $clock_spin_s4 (mut i64) (i64.const 0))
+  (global $clock_spin_s5 (mut i64) (i64.const 0))
+  (global $clock_spin_s6 (mut i64) (i64.const 0))
+  (global $clock_spin_w0 (mut i32) (i32.const 0))
+  (global $clock_spin_w1 (mut i32) (i32.const 0))
+  (global $clock_spin_w2 (mut i32) (i32.const 0))
+  (global $clock_spin_w3 (mut i32) (i32.const 0))
+  (global $clock_spin_w4 (mut i32) (i32.const 0))
+  (global $clock_spin_w5 (mut i32) (i32.const 0))
+  (global $clock_spin_w6 (mut i32) (i32.const 0))
+  (global $clock_spin_wseq (mut i32) (i32.const 0))
   ;; GUEST WORK between two reads, the fifth condition. The four above cannot
   ;; see it: a function that reads the clock once per object and makes no other
   ;; API call looks exactly like a spin to them. Diablo II's 0x4293c0 does
@@ -3564,9 +3596,40 @@
   ;; disables the check. Each MRU context carries its own mark, like its count.
   (global $spin_work_max (mut i32) (i32.const 64))
   (global $clock_spin_blk (mut i32) (i32.const 0))
-  (global $clock_spin_blk0 (mut i32) (i32.const 0))
-  (global $clock_spin_blk1 (mut i32) (i32.const 0))
-  (global $clock_spin_blk2 (mut i32) (i32.const 0))
+  ;; A POLLING LOOP relaxes the second condition (no Win32 work) and the
+  ;; fifth (little guest work) for one loop shape only: one that pumped an
+  ;; empty message queue since this context's previous read -- a Win32-
+  ;; dispatched PeekMessage took the empty path ($spin_empty_peek_blk). A
+  ;; wait asks for messages on every pass; a compute loop does not ask
+  ;; between steps. For such a loop only:
+  ;;
+  ;;   * the poll queries ($spin_is_poll: IsIconic, the cursor, an
+  ;;     uncontended critical section, thread ids) are not work: its reads
+  ;;     compare $spin_work_seq instead of $spin_nonpoll_seq;
+  ;;   * up to $spin_poll_work_max blocks may pass between two reads of one
+  ;;     context, if the guest stack above the read ([ESP, ESP +
+  ;;     $spin_poll_stack_bytes), the read's frame and its callers') is
+  ;;     bit-identical to the previous read's, on top of the register
+  ;;     fingerprint below: a chunked work loop keeps its progress in a
+  ;;     register or a local, a wait leaves both alone. This is the empty-
+  ;;     peek detector's stack test, which Civ II's world builder taught.
+  ;;
+  ;; Heroes III (docs/re-notes/heroes3-demo.md) needs both: its adventure-map
+  ;; loop is PeekMessage, IsIconic, the cursor, the scroll edges and an idle
+  ;; hook that takes a critical section and passes a null event through
+  ;; every widget of the screen (~70 virtual calls), ~2,250 blocks between two
+  ;; reads of one context while it waits for a 180 ms animation deadline.
+  ;; The pump is what keeps its own AI out: the search calls the same idle
+  ;; hook (same frames, same registers, the progress lives further up) every
+  ;; few blocks to few thousand blocks, several times per main-loop pump.
+  ;; Every loop that does not pump is judged exactly as before.
+  ;; $spin_poll_work_max = 0 disables both relaxations, $spin_poll_stack_bytes
+  ;; = 0 only the longer gap.
+  (global $spin_poll_work_max (mut i32) (i32.const 4096))
+  (global $spin_empty_peek_blk (mut i32) (i32.const 0))
+  (global $spin_empty_peek_seen (mut i32) (i32.const 0))
+  (global $spin_poll_stack_bytes (mut i32) (i32.const 256))
+  (global $clock_spin_stk (mut i32) (i32.const 0))
   ;; GUEST STATE between two reads, the sixth condition. Block counting cannot
   ;; separate a short per-object function from a spin body: Darkstone's host
   ;; runs 5-8 blocks between its per-object GetTickCount reads, inside any
@@ -3582,9 +3645,6 @@
   (global $clock_spin_raw_lo (mut i32) (i32.const 0))
   (global $clock_spin_raw_hi (mut i32) (i32.const 0))
   (global $clock_spin_regs (mut i32) (i32.const 0))
-  (global $clock_spin_regs0 (mut i32) (i32.const 0))
-  (global $clock_spin_regs1 (mut i32) (i32.const 0))
-  (global $clock_spin_regs2 (mut i32) (i32.const 0))
   ;; Monotonic block clock: blocks retired by finished run() calls, and the
   ;; budget the running call started with. $blocks_now reads both.
   (global $blocks_retired_base (mut i32) (i32.const 0))
@@ -4530,6 +4590,9 @@
   ;; clock detector retain evidence across an empty pump pass while a delivered
   ;; message still breaks the run.
   (global $spin_nonpoll_seq (mut i32) (i32.const 0))
+  ;; $spin_nonpoll_seq without the poll queries ($spin_is_poll): what a
+  ;; pumping loop's reads compare instead (see $spin_poll_work_max).
+  (global $spin_work_seq (mut i32) (i32.const 0))
   (global $clock_spin_qualified_valid (mut i32) (i32.const 0))
   (global $clock_spin_qualified_ret (mut i32) (i32.const 0))
   (global $clock_spin_qualified_esp (mut i32) (i32.const 0))

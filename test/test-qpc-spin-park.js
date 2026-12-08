@@ -142,7 +142,11 @@ async function main() {
 
   // ---- 6. guest work between reads ------------------------------------
   // A game timing each object with QPC and no API call around it.
+  // State-free blocks are what the polling-loop widening accepts
+  // (test-clock-spin-poll-loop.js); it is off so this tests the tight limit.
   const WORK_MAX = e.get_spin_work_max() >>> 0;
+  const POLL_WORK_MAX = e.get_spin_poll_work_max() >>> 0;
+  e.set_spin_poll_work_max(0);
   e.test_spin_reset();
   let blocksParked = false;
   for (let i = 0; i < K * 5; i++) {
@@ -150,6 +154,7 @@ async function main() {
     e.test_spin_retire_blocks(WORK_MAX + 1);
   }
   check('guest work above the threshold between QPC reads never parks', !blocksParked);
+  e.set_spin_poll_work_max(POLL_WORK_MAX);
 
   // ---- 6b. registers holding the previous count ------------------------
   // d2win's limiter (0x1000b6e4) copies each QPC result into ESI:EDI before

@@ -62,13 +62,29 @@
     (i32.store offset=28 (global.get $reg_base) (local.get $saved_edi))
     (i32.store offset=20 (global.get $reg_base) (local.get $saved_ebp)))
 
-  ;; The clock reads that do not count as Win32 work for the clock-spin
-  ;; detector ($spin_nonpoll_seq). QueryPerformanceFrequency belongs here with
-  ;; the three reads: it answers a constant and has no side effect, and a QPC
-  ;; limiter re-asks it on every pass. Diablo II's d2win.dll menu loop is
-  ;; PeekMessage(PM_NOREMOVE) / QPC / QPF / compare (docs/re-notes/
-  ;; diablo2-demo.md) and was invisible to both detectors while the latter two
-  ;; counted as work between every pair of reads.
+  ;; The calls that do not count as Win32 work for the clock-spin detector.
+  ;;
+  ;; $spin_is_clock_read ($spin_nonpoll_seq, every loop): the clock reads,
+  ;; and QueryPerformanceFrequency with them: it answers a
+  ;; constant and has no side effect, and a QPC limiter re-asks it on every
+  ;; pass. Diablo II's d2win.dll menu loop is PeekMessage(PM_NOREMOVE) / QPC /
+  ;; QPF / compare (docs/re-notes/diablo2-demo.md) and was invisible to both
+  ;; detectors while the latter two counted as work between every pair of
+  ;; reads.
+  ;;
+  ;; $spin_is_poll ($spin_work_seq, only a loop that pumps an empty queue
+  ;; every pass -- see $spin_poll_work_max): those, plus read-only window and
+  ;; thread queries and an uncontended critical section around them. Heroes
+  ;; III's waits (docs/re-notes/heroes3-demo.md) ask IsIconic before pumping,
+  ;; GetCursorPos/ScreenToClient for the cursor and the scroll edges, and its
+  ;; idle hook takes and drops a critical section around two more timeGetTime
+  ;; calls -- every pass, so each wait was "busy with Win32 work" and no
+  ;; Heroes III run ever parked. They stay work for a loop that does not
+  ;; pump: the same idle hook runs every few blocks inside the AI's own
+  ;; search, and its reads look like a spin in everything but that. A
+  ;; contended EnterCriticalSection blocks in its own handler (cs_wait) before
+  ;; any of this matters; rendering, delivered messages and everything else
+  ;; are work for every loop.
   (func $spin_is_clock_read (param $api_id i32) (result i32)
     (i32.or
       (i32.or
@@ -77,6 +93,24 @@
       (i32.or
         (i32.eq (local.get $api_id) (global.get $API_ID_QueryPerformanceCounter))
         (i32.eq (local.get $api_id) (global.get $API_ID_QueryPerformanceFrequency)))))
+  (func $spin_is_poll (param $api_id i32) (result i32)
+    (i32.or
+      (call $spin_is_clock_read (local.get $api_id))
+      (i32.or
+        (i32.or
+          (i32.or
+            (i32.eq (local.get $api_id) (global.get $API_ID_IsIconic))
+            (i32.eq (local.get $api_id) (global.get $API_ID_GetCursorPos)))
+          (i32.or
+            (i32.eq (local.get $api_id) (global.get $API_ID_ScreenToClient))
+            (i32.eq (local.get $api_id) (global.get $API_ID_ClientToScreen))))
+        (i32.or
+          (i32.or
+            (i32.eq (local.get $api_id) (global.get $API_ID_EnterCriticalSection))
+            (i32.eq (local.get $api_id) (global.get $API_ID_LeaveCriticalSection)))
+          (i32.or
+            (i32.eq (local.get $api_id) (global.get $API_ID_GetCurrentThreadId))
+            (i32.eq (local.get $api_id) (global.get $API_ID_GetWindowThreadProcessId)))))))
 
   ;; The per-call API log: the COM marker and name before the handler, and
   ;; log_api_exit after it. Three host calls per Win32 API -- 88M each of log
@@ -307,7 +341,11 @@
     (if (i32.eqz (call $spin_is_clock_read (local.get $api_id)))
       (then
         (global.set $spin_nonpoll_seq
-          (i32.add (global.get $spin_nonpoll_seq) (i32.const 1)))))
+          (i32.add (global.get $spin_nonpoll_seq) (i32.const 1)))
+        (if (i32.eqz (call $spin_is_poll (local.get $api_id)))
+          (then
+            (global.set $spin_work_seq
+              (i32.add (global.get $spin_work_seq) (i32.const 1)))))))
 
     ;; ── Continuation thunks (CACA markers) ──────────────────────
 

@@ -157,9 +157,14 @@ async function main() {
 
   // Real work between two identical reads with NO API call in it -- Diablo II
   // reads GetTickCount once per object it updates. Above the block threshold
-  // that is not a spin; at or below it, it still is.
+  // that is not a spin; at or below it, it still is. These blocks change no
+  // register and no stack word, which is exactly what the polling-loop
+  // widening accepts (test-clock-spin-poll-loop.js covers it), so it is off
+  // here and this section tests the tight threshold alone.
   const WORK_MAX = e.get_spin_work_max() >>> 0;
   check('the work threshold is on by default', WORK_MAX > 0, `workMax=${WORK_MAX}`);
+  const POLL_WORK_MAX = e.get_spin_poll_work_max() >>> 0;
+  e.set_spin_poll_work_max(0);
   e.test_spin_reset();
   let parkedWithBlocks = false;
   for (let i = 0; i < K * 5; i++) {
@@ -187,6 +192,7 @@ async function main() {
   check('--spin-work-max=0 removes the work check', parkedWithCheckOff === K,
     `parked at ${parkedWithCheckOff}`);
   e.set_spin_work_max(WORK_MAX);
+  e.set_spin_poll_work_max(POLL_WORK_MAX);
 
   // A per-object read with LITTLE work between reads -- Darkstone's host runs
   // 5-8 blocks per object, inside the work threshold. What gives it away is

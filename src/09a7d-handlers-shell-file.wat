@@ -436,64 +436,96 @@
   ;; Select this exact call-site/stack context without merging its evidence
   ;; with other callers. Heroes II alternates four depths through one clock
   ;; wrapper; a single last-context slot reset after 3/4/3/1 reads forever.
-  ;; Different values or real API activity still invalidate a cached count
-  ;; when clock_spin_step compares its tags. Eviction only loses evidence.
+  ;; Heroes III's waits cycle through five and six sites. Different values or
+  ;; real API activity still invalidate a cached count when clock_spin_step
+  ;; compares its tags. Eviction only loses evidence.
+  ;;
+  ;; The current context lives in the scalar globals; the seven alternates
+  ;; are packed i64s (see $clock_spin_k0 in 01-header.wat). A hit at slot j
+  ;; moves slots 0..j-1 down one; a miss (j = 7) drops slot 6. Either way the
+  ;; outgoing current context becomes slot 0. W (i32) is the context's
+  ;; $spin_work_seq tag.
   (func $clock_spin_select_context (param $ret i32)
-    (local $key i64) (local $old_key i64)
-    (local $old i64) (local $chosen i64) (local $chosen_count i32) (local $chosen_blk i32) (local $chosen_regs i32)
+    (local $key i64) (local $j i32) (local $h i64) (local $m i64) (local $st i64) (local $w i32)
     (if (i32.and
           (i32.eq (local.get $ret) (global.get $clock_spin_ret))
           (i32.eq (i32.load offset=16 (global.get $reg_base)) (global.get $clock_spin_esp)))
       (then (return)))
-    (local.set $key (i64.or
-      (i64.shl (i64.extend_i32_u (local.get $ret)) (i64.const 32))
-      (i64.extend_i32_u (i32.load offset=16 (global.get $reg_base)))))
-    (local.set $old_key (i64.or
-      (i64.shl (i64.extend_i32_u (global.get $clock_spin_ret)) (i64.const 32))
-      (i64.extend_i32_u (global.get $clock_spin_esp))))
-    (local.set $old (i64.or
-      (i64.shl (i64.extend_i32_u (global.get $clock_spin_seq)) (i64.const 32))
-      (i64.extend_i32_u (global.get $clock_spin_value))))
-    (if (i64.eq (local.get $key) (global.get $clock_spin_key0))
+    (local.set $key (i64.or (i64.shl (i64.extend_i32_u (local.get $ret)) (i64.const 32)) (i64.extend_i32_u (i32.load offset=16 (global.get $reg_base)))))
+    (block $found
+      (if (i64.eq (local.get $key) (global.get $clock_spin_k0))
+        (then (local.set $j (i32.const 0)) (br $found)))
+      (if (i64.eq (local.get $key) (global.get $clock_spin_k1))
+        (then (local.set $j (i32.const 1)) (br $found)))
+      (if (i64.eq (local.get $key) (global.get $clock_spin_k2))
+        (then (local.set $j (i32.const 2)) (br $found)))
+      (if (i64.eq (local.get $key) (global.get $clock_spin_k3))
+        (then (local.set $j (i32.const 3)) (br $found)))
+      (if (i64.eq (local.get $key) (global.get $clock_spin_k4))
+        (then (local.set $j (i32.const 4)) (br $found)))
+      (if (i64.eq (local.get $key) (global.get $clock_spin_k5))
+        (then (local.set $j (i32.const 5)) (br $found)))
+      (if (i64.eq (local.get $key) (global.get $clock_spin_k6))
+        (then (local.set $j (i32.const 6)) (br $found)))
+      (local.set $j (i32.const 7)))
+    (local.set $h (select (global.get $clock_spin_h0) (select (global.get $clock_spin_h1) (select (global.get $clock_spin_h2) (select (global.get $clock_spin_h3) (select (global.get $clock_spin_h4) (select (global.get $clock_spin_h5) (select (global.get $clock_spin_h6) (i64.const 0) (i32.eq (local.get $j) (i32.const 6))) (i32.eq (local.get $j) (i32.const 5))) (i32.eq (local.get $j) (i32.const 4))) (i32.eq (local.get $j) (i32.const 3))) (i32.eq (local.get $j) (i32.const 2))) (i32.eq (local.get $j) (i32.const 1))) (i32.eq (local.get $j) (i32.const 0))))
+    (local.set $m (select (global.get $clock_spin_m0) (select (global.get $clock_spin_m1) (select (global.get $clock_spin_m2) (select (global.get $clock_spin_m3) (select (global.get $clock_spin_m4) (select (global.get $clock_spin_m5) (select (global.get $clock_spin_m6) (i64.const 0) (i32.eq (local.get $j) (i32.const 6))) (i32.eq (local.get $j) (i32.const 5))) (i32.eq (local.get $j) (i32.const 4))) (i32.eq (local.get $j) (i32.const 3))) (i32.eq (local.get $j) (i32.const 2))) (i32.eq (local.get $j) (i32.const 1))) (i32.eq (local.get $j) (i32.const 0))))
+    (local.set $w (select (global.get $clock_spin_w0) (select (global.get $clock_spin_w1) (select (global.get $clock_spin_w2) (select (global.get $clock_spin_w3) (select (global.get $clock_spin_w4) (select (global.get $clock_spin_w5) (select (global.get $clock_spin_w6) (i32.const 0) (i32.eq (local.get $j) (i32.const 6))) (i32.eq (local.get $j) (i32.const 5))) (i32.eq (local.get $j) (i32.const 4))) (i32.eq (local.get $j) (i32.const 3))) (i32.eq (local.get $j) (i32.const 2))) (i32.eq (local.get $j) (i32.const 1))) (i32.eq (local.get $j) (i32.const 0))))
+    (local.set $st (select (global.get $clock_spin_s0) (select (global.get $clock_spin_s1) (select (global.get $clock_spin_s2) (select (global.get $clock_spin_s3) (select (global.get $clock_spin_s4) (select (global.get $clock_spin_s5) (select (global.get $clock_spin_s6) (i64.const 0) (i32.eq (local.get $j) (i32.const 6))) (i32.eq (local.get $j) (i32.const 5))) (i32.eq (local.get $j) (i32.const 4))) (i32.eq (local.get $j) (i32.const 3))) (i32.eq (local.get $j) (i32.const 2))) (i32.eq (local.get $j) (i32.const 1))) (i32.eq (local.get $j) (i32.const 0))))
+    (if (i32.ge_u (local.get $j) (i32.const 6))
       (then
-        (local.set $chosen (global.get $clock_spin_history0))
-        (local.set $chosen_count (global.get $clock_spin_count0))
-        (local.set $chosen_blk (global.get $clock_spin_blk0))
-        (local.set $chosen_regs (global.get $clock_spin_regs0)))
-      (else
-        (if (i64.eq (local.get $key) (global.get $clock_spin_key1))
-          (then
-            (local.set $chosen (global.get $clock_spin_history1))
-            (local.set $chosen_count (global.get $clock_spin_count1))
-            (local.set $chosen_blk (global.get $clock_spin_blk1))
-            (local.set $chosen_regs (global.get $clock_spin_regs1)))
-          (else
-            (if (i64.eq (local.get $key) (global.get $clock_spin_key2))
-              (then
-                (local.set $chosen (global.get $clock_spin_history2))
-                (local.set $chosen_count (global.get $clock_spin_count2))
-                (local.set $chosen_blk (global.get $clock_spin_blk2))
-                (local.set $chosen_regs (global.get $clock_spin_regs2))))
-            (global.set $clock_spin_key2 (global.get $clock_spin_key1))
-            (global.set $clock_spin_count2 (global.get $clock_spin_count1))
-            (global.set $clock_spin_history2 (global.get $clock_spin_history1))
-            (global.set $clock_spin_blk2 (global.get $clock_spin_blk1))
-            (global.set $clock_spin_regs2 (global.get $clock_spin_regs1))))
-        (global.set $clock_spin_key1 (global.get $clock_spin_key0))
-        (global.set $clock_spin_count1 (global.get $clock_spin_count0))
-        (global.set $clock_spin_history1 (global.get $clock_spin_history0))
-        (global.set $clock_spin_blk1 (global.get $clock_spin_blk0))
-        (global.set $clock_spin_regs1 (global.get $clock_spin_regs0))))
-    (global.set $clock_spin_key0 (local.get $old_key))
-    (global.set $clock_spin_count0 (global.get $clock_spin_count))
-    (global.set $clock_spin_history0 (local.get $old))
-    (global.set $clock_spin_blk0 (global.get $clock_spin_blk))
-    (global.set $clock_spin_regs0 (global.get $clock_spin_regs))
-    (global.set $clock_spin_value (i32.wrap_i64 (local.get $chosen)))
-    (global.set $clock_spin_seq (i32.wrap_i64 (i64.shr_u (local.get $chosen) (i64.const 32))))
-    (global.set $clock_spin_count (local.get $chosen_count))
-    (global.set $clock_spin_blk (local.get $chosen_blk))
-    (global.set $clock_spin_regs (local.get $chosen_regs))
+        (global.set $clock_spin_k6 (global.get $clock_spin_k5))
+        (global.set $clock_spin_h6 (global.get $clock_spin_h5))
+        (global.set $clock_spin_m6 (global.get $clock_spin_m5))
+        (global.set $clock_spin_s6 (global.get $clock_spin_s5))
+        (global.set $clock_spin_w6 (global.get $clock_spin_w5))))
+    (if (i32.ge_u (local.get $j) (i32.const 5))
+      (then
+        (global.set $clock_spin_k5 (global.get $clock_spin_k4))
+        (global.set $clock_spin_h5 (global.get $clock_spin_h4))
+        (global.set $clock_spin_m5 (global.get $clock_spin_m4))
+        (global.set $clock_spin_s5 (global.get $clock_spin_s4))
+        (global.set $clock_spin_w5 (global.get $clock_spin_w4))))
+    (if (i32.ge_u (local.get $j) (i32.const 4))
+      (then
+        (global.set $clock_spin_k4 (global.get $clock_spin_k3))
+        (global.set $clock_spin_h4 (global.get $clock_spin_h3))
+        (global.set $clock_spin_m4 (global.get $clock_spin_m3))
+        (global.set $clock_spin_s4 (global.get $clock_spin_s3))
+        (global.set $clock_spin_w4 (global.get $clock_spin_w3))))
+    (if (i32.ge_u (local.get $j) (i32.const 3))
+      (then
+        (global.set $clock_spin_k3 (global.get $clock_spin_k2))
+        (global.set $clock_spin_h3 (global.get $clock_spin_h2))
+        (global.set $clock_spin_m3 (global.get $clock_spin_m2))
+        (global.set $clock_spin_s3 (global.get $clock_spin_s2))
+        (global.set $clock_spin_w3 (global.get $clock_spin_w2))))
+    (if (i32.ge_u (local.get $j) (i32.const 2))
+      (then
+        (global.set $clock_spin_k2 (global.get $clock_spin_k1))
+        (global.set $clock_spin_h2 (global.get $clock_spin_h1))
+        (global.set $clock_spin_m2 (global.get $clock_spin_m1))
+        (global.set $clock_spin_s2 (global.get $clock_spin_s1))
+        (global.set $clock_spin_w2 (global.get $clock_spin_w1))))
+    (if (i32.ge_u (local.get $j) (i32.const 1))
+      (then
+        (global.set $clock_spin_k1 (global.get $clock_spin_k0))
+        (global.set $clock_spin_h1 (global.get $clock_spin_h0))
+        (global.set $clock_spin_m1 (global.get $clock_spin_m0))
+        (global.set $clock_spin_s1 (global.get $clock_spin_s0))
+        (global.set $clock_spin_w1 (global.get $clock_spin_w0))))
+    (global.set $clock_spin_k0 (i64.or (i64.shl (i64.extend_i32_u (global.get $clock_spin_ret)) (i64.const 32)) (i64.extend_i32_u (global.get $clock_spin_esp))))
+    (global.set $clock_spin_h0 (i64.or (i64.shl (i64.extend_i32_u (global.get $clock_spin_seq)) (i64.const 32)) (i64.extend_i32_u (global.get $clock_spin_value))))
+    (global.set $clock_spin_m0 (i64.or (i64.shl (i64.extend_i32_u (global.get $clock_spin_count)) (i64.const 32)) (i64.extend_i32_u (global.get $clock_spin_blk))))
+    (global.set $clock_spin_s0 (i64.or (i64.shl (i64.extend_i32_u (global.get $clock_spin_regs)) (i64.const 32)) (i64.extend_i32_u (global.get $clock_spin_stk))))
+    (global.set $clock_spin_w0 (global.get $clock_spin_wseq))
+    (global.set $clock_spin_value (i32.wrap_i64 (local.get $h)))
+    (global.set $clock_spin_seq (i32.wrap_i64 (i64.shr_u (local.get $h) (i64.const 32))))
+    (global.set $clock_spin_count (i32.wrap_i64 (i64.shr_u (local.get $m) (i64.const 32))))
+    (global.set $clock_spin_blk (i32.wrap_i64 (local.get $m)))
+    (global.set $clock_spin_regs (i32.wrap_i64 (i64.shr_u (local.get $st) (i64.const 32))))
+    (global.set $clock_spin_stk (i32.wrap_i64 (local.get $st)))
+    (global.set $clock_spin_wseq (local.get $w))
     (global.set $clock_spin_ret (local.get $ret))
     (global.set $clock_spin_esp (i32.load offset=16 (global.get $reg_base))))
 
@@ -531,15 +563,47 @@
 
   (func $clock_spin_step (param $value i32) (result i32)
     (local $ret i32) (local $threshold i32) (local $blk i32) (local $idle i32) (local $regs i32)
+    (local $work i32) (local $stk i32) (local $pumping i32) (local $quiet i32)
     (local.set $ret (call $spin_call_site))
     (call $clock_spin_select_context (local.get $ret))
-    ;; Little enough guest work since this context's last read? (0 = no check.)
     (local.set $blk (call $blocks_now))
+    (local.set $work (i32.sub (local.get $blk) (global.get $clock_spin_blk)))
+    ;; POLLING: a Win32-dispatched PeekMessage found the queue empty since
+    ;; this context's previous read (see $spin_poll_work_max in 01-header.wat).
+    ;; Only a pumping loop gets the two relaxations below; every other loop is
+    ;; judged exactly as before they existed.
+    (local.set $pumping
+      (i32.and (i32.ne (global.get $spin_poll_work_max) (i32.const 0))
+        (i32.and (i32.ne (global.get $spin_empty_peek_seen) (i32.const 0))
+          (i32.le_u (i32.sub (local.get $blk) (global.get $spin_empty_peek_blk))
+                    (local.get $work)))))
+    ;; No Win32 work since this context's last read: no call but the clock
+    ;; reads -- or, for a pumping loop, no call but the poll queries
+    ;; ($spin_is_poll: IsIconic, the cursor, an uncontended critical section).
+    (local.set $quiet
+      (i32.or (i32.eq (global.get $spin_nonpoll_seq) (global.get $clock_spin_seq))
+        (i32.and (local.get $pumping)
+          (i32.eq (global.get $spin_work_seq) (global.get $clock_spin_wseq)))))
+    ;; Little enough guest work since this context's last read? (0 = no check.)
+    ;; A pumping loop's longer gap (at most $spin_poll_work_max blocks) counts
+    ;; only over an unchanged stack. The hash is taken on every read while the
+    ;; widening is on, so the next read has something to compare.
+    (local.set $stk
+      (if (result i32) (i32.and (i32.ne (global.get $spin_poll_work_max) (i32.const 0))
+                                (i32.ne (global.get $spin_poll_stack_bytes) (i32.const 0)))
+        (then (call $spin_stack_hash (global.get $spin_poll_stack_bytes)))
+        (else (i32.const 0))))
     (local.set $idle
-      (i32.or (i32.eqz (global.get $spin_work_max))
-        (i32.le_u (i32.sub (local.get $blk) (global.get $clock_spin_blk))
-                  (global.get $spin_work_max))))
+      (i32.or
+        (i32.or (i32.eqz (global.get $spin_work_max))
+          (i32.le_u (local.get $work) (global.get $spin_work_max)))
+        (i32.and
+          (i32.and (local.get $pumping)
+            (i32.and (i32.ne (global.get $spin_poll_stack_bytes) (i32.const 0))
+                     (i32.le_u (local.get $work) (global.get $spin_poll_work_max))))
+          (i32.eq (local.get $stk) (global.get $clock_spin_stk)))))
     (global.set $clock_spin_blk (local.get $blk))
+    (global.set $clock_spin_stk (local.get $stk))
     ;; Same guest state as this context's last read? (see $spin_regs_check)
     (local.set $regs (call $clock_spin_regs_now))
     (local.set $idle (i32.and (local.get $idle)
@@ -550,8 +614,7 @@
           (i32.and
             (i32.and
               (i32.eq (local.get $value) (global.get $clock_spin_value))
-              (i32.eq (global.get $spin_nonpoll_seq)
-                      (global.get $clock_spin_seq)))
+              (local.get $quiet))
             (local.get $idle))
           (i32.and
             (i32.eq (local.get $ret) (global.get $clock_spin_ret))
@@ -566,6 +629,7 @@
           (then (global.set $clock_spin_parked_valid (i32.const 0))))))
     (global.set $clock_spin_value (local.get $value))
     (global.set $clock_spin_seq (global.get $spin_nonpoll_seq))
+    (global.set $clock_spin_wseq (global.get $spin_work_seq))
     (global.set $clock_spin_ret (local.get $ret))
     (global.set $clock_spin_esp (i32.load offset=16 (global.get $reg_base)))
     (local.set $threshold (global.get $spin_park_k))
@@ -636,7 +700,7 @@
   ;;   * the clock detector's work condition: at most $spin_work_max blocks
   ;;     ran since the previous peek (0 = no check);
   ;;   * the guest stack above the frame is unchanged since the previous peek
-  ;;     ($peek_spin_stack_hash). Civ II's per-element loop (0x48a5ff) runs
+  ;;     ($spin_stack_hash). Civ II's per-element loop (0x48a5ff) runs
   ;;     only ~a dozen blocks per pump, inside any sane block threshold, but
   ;;     it advances two pointers in its frame ([ebp-0x24], [ebp-0x34]) every
   ;;     time. A loop that only waits for a message writes nothing there.
@@ -649,7 +713,7 @@
         (i32.le_u (i32.sub (local.get $blk) (global.get $peek_spin_blk))
                   (global.get $spin_work_max))))
     (global.set $peek_spin_blk (local.get $blk))
-    (local.set $stk (call $peek_spin_stack_hash))
+    (local.set $stk (call $spin_stack_hash (global.get $peek_spin_stack_bytes)))
     (local.set $idle (i32.and (local.get $idle)
       (i32.or (i32.eqz (global.get $peek_spin_stack_bytes))
         (i32.eq (local.get $stk) (global.get $peek_spin_stack)))))
@@ -674,14 +738,15 @@
         (i32.ge_u (global.get $peek_spin_count) (global.get $spin_park_k)))
       (call $spin_park_reaches_host)))
 
-  ;; FNV-1a over the dwords at [ESP, ESP + $peek_spin_stack_bytes): the
-  ;; peek's own frame (return address and the five arguments) and the
-  ;; frames of its callers. Reads go through $gl32, so a span that runs off
-  ;; the mapped stack reads the NULL sentinel rather than trapping.
-  (func $peek_spin_stack_hash (result i32)
+  ;; FNV-1a over the dwords at [ESP, ESP + $bytes): an API's own frame
+  ;; (return address and arguments) and the frames of its callers. Reads go
+  ;; through $gl32, so a span that runs off the mapped stack reads the NULL
+  ;; sentinel rather than trapping. The empty-peek detector hashes
+  ;; $peek_spin_stack_bytes, the clock detector $spin_poll_stack_bytes.
+  (func $spin_stack_hash (param $bytes i32) (result i32)
     (local $p i32) (local $end i32) (local $h i32)
     (local.set $p (i32.load offset=16 (global.get $reg_base)))
-    (local.set $end (i32.add (local.get $p) (global.get $peek_spin_stack_bytes)))
+    (local.set $end (i32.add (local.get $p) (local.get $bytes)))
     (local.set $h (i32.const 0x811c9dc5))
     (block $done
       (loop $next

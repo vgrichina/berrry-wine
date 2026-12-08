@@ -569,6 +569,7 @@
   "test/run.js#seen": "unclassified",
   "test/run.js#serviceLoadLibrary": "unclassified",
   "test/run.js#sizes": "unclassified",
+  "test/run.js#spinParkSeen": "transient",
   "test/run.js#startupClock": "unclassified",
   "test/run.js#startupClockEvent": "unclassified",
   "test/run.js#startupClockRawNow": "unclassified",

@@ -805,6 +805,13 @@ const NO_SPIN_PARK = hasFlag('no-spin-park');
 const NO_CLOCK_PARK_SLEEP = hasFlag('no-clock-park-sleep');
 const SPIN_PARK_K = parseInt(getArg('spin-park-k', ''), 10);
 const SPIN_PARK = { clockWaits: 0, peekWaits: 0, guestMsAdded: 0 };
+// --trace-spin-park: one line per batch in which a guest instance's clock
+// park count moved -- batch, thread, parks this batch, and the parking
+// context (return PC, ESP, the millisecond it saw). Bounded by
+// --trace-from/--trace-to like the other categories. Where a game parks is
+// the question every new detector rule raises; the exit total cannot say.
+const TRACE_SPIN_PARK = hasFlag('trace-spin-park');
+const spinParkSeen = new Map();
 // --trace-sched[=N]: one compact line whenever what the threads are doing
 // changes, plus a heartbeat every N batches (default 5000) so a stall shows up
 // as a repeated line rather than as silence.
@@ -2157,6 +2164,15 @@ async function main() {
         const ms = Number(parts[2]);
         if (!Number.isFinite(ms) || ms <= 0) throw new Error(`tick-ms needs a positive ms value, got ${parts[2]}`);
         scheduledInput.push({ batch, action: 'tick-ms', ms });
+      } else if (kind === 'spin-park-k') {
+        // B:spin-park-k:N — from this batch on, the spin-park threshold is N
+        // (0 = off) on every guest thread. --spin-park-k/--no-spin-park are
+        // execution flags a snapshot refuses to load across; this is the
+        // same A/B from ONE saved state, so a window's parks and timing are
+        // compared without two different boots in the way.
+        const k = Number(parts[2]);
+        if (!Number.isInteger(k) || k < 0) throw new Error(`spin-park-k needs an integer >= 0, got ${parts[2]}`);
+        scheduledInput.push({ batch, action: 'spin-park-k', k });
       } else if (kind === 'slot-count') {
         // B:slot-count[:LABEL] — log live WND_RECORDS slot count.
         scheduledInput.push({ batch, action: 'slot-count', label: parts[2] || '' });
@@ -8988,8 +9004,11 @@ async function main() {
     BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
     prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.restored);
   if (snapLoop !== null && snapLoop.restored !== null) restoreWatchpoint(snapLoop.start);
-  // Saved globals include api_log_on. The current diagnostic request wins.
-  if (apiCounts) {
+  // Saved globals include api_log_on. The current diagnostic request wins:
+  // every consumer apiLogRequired() lists (--trace-api, --break-api, ...),
+  // not only the counts -- a --quiet-api save otherwise restores the log off
+  // and --trace-api after --snapshot-load printed nothing.
+  if (!apiLogOff) {
     await mainOwner.optionalCall('set_api_log', 1);
     threadManager.setWasmGlobalAll('set_api_log', 1);
   }
@@ -9369,6 +9388,10 @@ async function main() {
       } else if (ev.action === 'tick-ms') {
         batchClock.setTickMsPerBatch(ev.ms);
         logs.push(`[input] tick-ms ${batchClock.getTickMsPerBatch()} at batch ${batch} (guest ${batchClock.batchTicks()}ms)`);
+      } else if (ev.action === 'spin-park-k') {
+        if (instance.exports.set_spin_park_k) instance.exports.set_spin_park_k(ev.k);
+        threadManager.setWasmGlobalAll('set_spin_park_k', ev.k);
+        logs.push(`[input] spin-park-k ${ev.k} at batch ${batch}`);
       } else if (ev.action === 'slot-count') {
         const we = instance.exports;
         const dlg = we.get_findreplace_dlg && we.get_findreplace_dlg();
@@ -11900,9 +11923,11 @@ async function main() {
     }
     // Hit counters: arm any slot whose address is known and not armed yet. A
     // module-relative slot stays unresolved until its DLL loads, so this cannot
-    // be a batch-0-only job.
-    if (batch === 0) armCounts();
-    if (VALUE_PROBE_ON && batch === 0 && !valueProbeImpl) {
+    // be a batch-0-only job. A --snapshot-load run's first batch is the
+    // saved one, not 0, and the restored globals carry no armed slot.
+    const firstLoopBatch = snapLoop !== null ? snapLoop.start : 0;
+    if (batch === firstLoopBatch) armCounts();
+    if (VALUE_PROBE_ON && batch === firstLoopBatch && !valueProbeImpl) {
       const { ValueProbe } = require('../lib/value-probe');
       valueProbeImpl = new ValueProbe({ exports: instance.exports, g2w, memory, firstSlot: countAddrs.length, recordLimit: VALUE_PROBE_RECORDS });
       globalThis.valueProbe = valueProbeImpl;
@@ -11911,6 +11936,20 @@ async function main() {
       console.log(`[value-probe] armed at batch ${batch}: ${valueProbeImpl.arm(VALUE_PROBE_SPEC)}`);
     }
     if (PRESENT_FRAMES) presentFramesTick(batch);
+    if (TRACE_SPIN_PARK && (TRACE_FROM < 0 || batch >= TRACE_FROM) && (TRACE_TO < 0 || batch <= TRACE_TO + 1)) {
+      const hex = v => '0x' + (v >>> 0).toString(16);
+      const insts = [['T1', instance.exports]];
+      for (const [, t] of threadManager.threads || []) if (t.instance && t.instance.exports !== instance.exports) insts.push([`T${t.tid}`, t.instance.exports]);
+      for (const [tag, ex] of insts) {
+        if (!ex.get_clock_spin_parks || !ex.get_clock_spin_site) continue;
+        const n = ex.get_clock_spin_parks() >>> 0, prev = spinParkSeen.get(ex);
+        spinParkSeen.set(ex, n);
+        if (prev !== undefined && n !== prev) {
+          console.log(`[spin-park] batch ${batch - 1} ${tag} +${n - prev} ret=${hex(ex.get_clock_spin_site())}`
+            + ` esp=${hex(ex.get_clock_spin_site_esp())} value=${ex.get_clock_spin_value() >>> 0}`);
+        }
+      }
+    }
     // Breakpoint check (EIP before run)
     if (breakAddrs.length && breakAddrs.includes(eipBefore)) {
       if (breakThreadFilter !== null && breakThreadFilter !== 0) {

@@ -408,3 +408,42 @@ counting itself (RCT counted 80 of 36,866).
 - Frames: hero walking on the adventure map with edge pans in the window.
 - Box E-core: window about 21 s user, whole run about 147 s. Every arm gives
   87813823 API calls, 6000 batches and the same end frame.
+
+## Spin park (2026-12-08, run 20261208-h3-spin-park)
+
+Before this change the clock-spin park never fired in Heroes III. The game waits by polling, and three things kept the detector from seeing it:
+
+1. **The poll calls counted as work.** Each pass calls IsIconic, GetCursorPos, ScreenToClient, Enter/LeaveCriticalSection (and GetCurrentThreadId / GetWindowThreadProcessId). Each of those bumped `$spin_nonpoll_seq`, so no two reads ever matched.
+2. **Too many read sites.** The adventure-map loop reads timeGetTime from 6 (ret, ESP) contexts per pass, and combat's `WaitUntil` 0x4d2290 from 5. The old 4-entry MRU missed on every read.
+3. **Too much work between reads.** About 2,250 blocks pass between two reads of one context, against `$spin_work_max` = 64.
+
+The loops:
+
+- **Adventure-map main loop.** PeekMessageA at 0x4d1e25, timeGetTime at 0x418b4a and 0x407ab4, and a 180 ms animation deadline at 0x407aa8. Each pass runs the idle hook 0x4c8650, which calls 0x4e38f0: cursor timers, timeGetTime at 0x4e397d and 0x4e3a71, and a null event broadcast to every widget (about 70 virtual calls).
+- **Combat `WaitUntil` 0x4d2290.** PeekMessage at 0x4d22d6, IsIconic, 0x52d8a0, the idle tick, and timeGetTime at 0x4d2355 until the deadline.
+
+The trap to avoid: the AI's path search (0x4995f6-0x499bc9) calls the same idle hook every few blocks. The hook has identical registers and stack each time, because the search's progress is held further up the stack. Widening the detector without a pump requirement parked during End Turn, and Day 2 arrived 16-18 batches later.
+
+The fix is general, not keyed to Heroes III addresses. A context counts as a polling loop only if a Win32-dispatched PeekMessage took the empty path since that context's previous read. Only polling loops get the two relaxations:
+- the poll queries are not counted as work (`$spin_work_seq`);
+- up to 4096 blocks may pass between reads, provided the guest stack in [ESP, ESP+256) and the callee-saved registers are bit-identical.
+
+The MRU now holds 8 entries.
+
+Headless results, from the batch-4700 adventure-map snapshot. The "off" arm is `4701:spin-park-k:0`. Frames are identical between the two arms.
+
+| Phase | Parks | Blocks, park on | Blocks, park off | Change |
+|---|---|---|---|---|
+| Idle map (tick-ms:7) | 54 | 9.51M | 18.14M | -48% |
+| Walk | 68 | 25.36M | 36.70M | -31% |
+| Combat window | — | 3.97M | 5.31M | -25% |
+
+- **End Turn:** no parks during the turn; the only parks are in the confirmation dialog. Day 2 arrives at batch 4860 in both arms, and the deflate/AI hit counts are equal.
+- **Save/load:** parks only inside the save/load dialogs, and none during the load itself.
+
+Browser results, Threads mode, ABBA, M1 laptop (smoke only):
+
+- **Walk:** main guest Worker busy 61.5/61.4% with the patch vs 94.0/94.4% on base. guestFps is 5.31/5.56 vs 5.10/5.31, and the walk passes 18/18 in every arm.
+- **End Turn turns 1/2/3:** patch 5.51/5.84/7.46 s and 5.45/5.81/7.61 s; base 5.49/6.02/7.78 s and 5.51/5.63/7.70 s. Save load takes about 4.2 s in all four runs.
+
+To see where a run parks, use `--trace-spin-park`. To A/B one snapshot with parks on and off, add `B:spin-park-k:0` to `--input`.
