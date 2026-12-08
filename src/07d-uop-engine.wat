@@ -342,6 +342,9 @@
   ;;         compare forms run native in $uop_fast (91-101, 105), leaving
   ;;         06's exact state; any case 06 would treat specially goes to
   ;;         $svc before a write (section 10.11)
+  ;;   0x8000000 XLDOP (off): FLD m32/m64 + the next FADD/FMUL/FSUB(R)/
+  ;;         FDIV(R) m32/m64 as one op (91/92's $xlo tail; uop-tier-design
+  ;;         section 30)
   ;; The default mask (2026-11-30 merge-stack sweep, 12 apps, two quiet
   ;; boxes, n=6 paired; scratch/runs/20261130-merge-stack): 0x26ffdb7 =
   ;; 0xffdb7 + the call pair 0x600000 + TLB 0x2000000. M2 (0x1000000) stays
@@ -3040,7 +3043,7 @@
       (block $c113 (block $c112 (block $c109 (block $c108
       (block $c107 (block $c106 (block $xar (block $c105 (block $c104 (block $c103 (block $c102
       (block $c101 (block $c100 (block $c99 (block $c98 (block $c97 (block $c96 (block $c95
-      (block $c94 (block $c93 (block $c92 (block $c91
+      (block $c94 (block $c93 (block $xlo (block $c92 (block $c91
       (block $c86 (block $c85 (block $c84 (block $c83 (block $c82 (block $c81 (block $c78
       (block $c77 (block $c76 (block $mxcore (block $c75 (block $c74 (block $c73 (block $c72
       (block $c71 (block $c70 (block $c69 (block $c68
@@ -3890,12 +3893,50 @@
         ;; every 91-107 arm is 06's exact state change -- "native x87" above)
         (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN)) (br_if $svc (ux-npush-bad))
         (local.set $fa (f64.promote_f32 (f32.load (ux-wa $WDL))))
-        (global.set $fpu_top (local.get $p))
-        (ux-wr (local.get $p) (local.get $fa))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
+        (br $xlo))
         ;; 92 XFLD64: FLD m64
         (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN)) (br_if $svc (ux-npush-bad))
-        (local.set $fa (f64.load (ux-wa $WDL)))
+        (local.set $fa (f64.load (ux-wa $WDL))))
+        ;; $xlo: 91 / 92's push of $fa into slot $p. --uop-opt 0x8000000
+        ;; XLDOP (07e $uc_x87_insn sets code bit 17): when the op after it
+        ;; is 98 / 99 arithmetic (kind 0-3, no pop), run that op's body here
+        ;; on $fa straight away -- one slot write, one dispatch -- with
+        ;; every check its own arm makes (its window, ZE, PC=24 FMUL). Any
+        ;; of those failing finishes the FLD alone and lets the next op run
+        ;; as itself, so the state is the two ops' state either way.
+        (block $xl1
+          (br_if $xl1 (i32.eqz (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x20000))))
+          (local.set $c (i32.load offset=36 (local.get $pc)))
+          (local.set $k (i32.load offset=32 (local.get $pc)))
+          (br_if $xl1 (i32.or (i32.ge_u (i32.sub (local.get $k) (i32.const 98)) (i32.const 2))
+                              (i32.ne (i32.and (local.get $c) (i32.const 0xC40000)) (i32.const 0))))
+          (local.set $pc (i32.add (local.get $pc) (i32.const 32)))
+          (if (ux-ea-miss (select (i32.const 8) (i32.const 4) (i32.eq (local.get $k) (i32.const 99))) $WREF $WLO $WSPAN)
+            (then (local.set $pc (i32.sub (local.get $pc) (i32.const 32))) (br $xl1)))
+          (local.set $fb (if (result f64) (i32.eq (local.get $k) (i32.const 99))
+                           (then (f64.load (ux-wa $WDL)))
+                           (else (f64.promote_f32 (f32.load (ux-wa $WDL))))))
+          (local.set $v (i32.and (i32.shr_u (local.get $c) (i32.const 16)) (i32.const 3)))
+          (if (i32.or (i32.and (i32.and (i32.eq (local.get $v) (i32.const 3))
+                                        (i32.ne (i32.and (local.get $c) (i32.const 0x100000)) (i32.const 0)))
+                               ;; the divisor: m, or ST(0) when swapped (FDIVR)
+                               (f64.eq (select (local.get $fa) (local.get $fb)
+                                               (i32.ne (i32.and (local.get $c) (i32.const 0x80000)) (i32.const 0)))
+                                       (f64.const 0)))
+                      (i32.and (i32.eq (local.get $v) (i32.const 1))
+                               (i32.eqz (i32.and (global.get $fpu_cw) (i32.const 0x300)))))
+            (then (local.set $pc (i32.sub (local.get $pc) (i32.const 32))) (br $xl1)))
+          (if (i32.and (local.get $c) (i32.const 0x80000))
+            (then (local.set $x (i64.reinterpret_f64 (local.get $fa)))
+                  (local.set $fa (local.get $fb))
+                  (local.set $fb (f64.reinterpret_i64 (local.get $x)))))
+          (local.set $fa
+            (if (result f64) (i32.eqz (local.get $v)) (then (f64.add (local.get $fa) (local.get $fb)))
+            (else (if (result f64) (i32.eq (local.get $v) (i32.const 1))
+              (then (f64.mul (local.get $fa) (local.get $fb)))
+            (else (if (result f64) (i32.eq (local.get $v) (i32.const 2))
+              (then (f64.sub (local.get $fa) (local.get $fb)))
+              (else (f64.div (local.get $fa) (local.get $fb))))))))))
         (global.set $fpu_top (local.get $p))
         (ux-wr (local.get $p) (local.get $fa))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))

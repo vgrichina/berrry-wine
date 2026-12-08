@@ -1341,6 +1341,33 @@ CASES.push({
     [0xD9, 0x6F, 0x0C], [0xD9, 0x7F, 0x10],                          // fldcw [edi+12]; fnstcw [edi+16]
     ...X87_TAIL],
 });
+// XLDOP (--uop-opt 1<<27): FLD m32/m64 straight before D8/DC memory
+// arithmetic runs as one op; a zero divisor (m, or ST(0) for FDIVR), PC24
+// FMUL, a compare or a pop after the FLD finish the FLD alone.
+const LDOP = (fld, op) => [fld, op, [0xD9, 0x5F, 0x20]];          // ...; fstp dword [edi+32]
+CASES.push({
+  name: 'x87n-ldop', regs: { ecx: N }, head: 'l',
+  code: [[0xDB, 0xE3],
+    L('l'), ...LDOP([0xD9, 0x06], [0xD8, 0x46, 0x04]),              // fld [esi]; fadd [esi+4]
+    ...LDOP([0xD9, 0x46, 0x04], [0xD8, 0x4E, 0x08]),                 // fmul
+    ...LDOP([0xD9, 0x46, 0x08], [0xD8, 0x66, 0x0C]),                 // fsub
+    ...LDOP([0xD9, 0x46, 0x0C], [0xD8, 0x6E, 0x10]),                 // fsubr
+    ...LDOP([0xD9, 0x46, 0x10], [0xD8, 0x76, 0x14]),                 // fdiv
+    ...LDOP([0xD9, 0x46, 0x14], [0xD8, 0x7E, 0x18]),                 // fdivr
+    ...LDOP([0xDD, 0x06], [0xDC, 0x46, 0x08]),                       // fld qword; fadd qword
+    ...LDOP([0xD9, 0x06], [0xDC, 0x4E, 0x08]),                       // fld dword; fmul qword
+    ...LDOP([0xDD, 0x46, 0x08], [0xD8, 0x76, 0x04]),                 // fld qword; fdiv dword
+    ...LDOP([0xD9, 0x06], [0xD8, 0xB7, ...d32(0x6000)]),             // fdiv by [edi+0x6000] (zero: ZE)
+    ...LDOP([0xD9, 0x87, ...d32(0x6000)], [0xD8, 0x3E]),             // fld 0; fdivr [esi] (ST(0) the divisor)
+    ...LDOP([0xD9, 0x87, ...d32(0x6000)], [0xD8, 0x36]),             // 0 / m
+    [0xD9, 0x06], [0xD8, 0x56, 0x04], [0xDF, 0xE0], [0x01, 0xC3],    // fld; fcom m: not fused
+    [0xD8, 0x5E, 0x08], [0xDF, 0xE0], [0x01, 0xC3],                  // fcomp: empty again
+    [0xD9, 0x7F, 0x0C], CW(0x007F), FLDCW8,                          // PC24
+    ...LDOP([0xD9, 0x06], [0xD8, 0x4E, 0x04]),                       // FMUL under PC24: 06's
+    ...LDOP([0xD9, 0x06], [0xD8, 0x46, 0x04]),                       // FADD under PC24: fused
+    [0xD9, 0x6F, 0x0C],                                              // the control word back
+    [0x83, 0xC6, 0x04], [0x83, 0xC7, 0x04], 0x49, JFAR(cc.NZ, 'l'), 0xC3], // X87_TAIL, rel32
+});
 // FILD m64's exact shadow (memcpy's FILD/FXCH/FISTP m64): while one is live
 // the native arms decline and 06 carries it; once popped they run again.
 CASES.push({

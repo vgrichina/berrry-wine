@@ -3549,6 +3549,7 @@
     (global.set $uc_cb_sw (i32.const -1))
     (global.set $uc_cb_143 (i32.const -1))
     (global.set $uc_n_x87cb (i32.const 0))
+    (global.set $uc_lo_at (i32.const -1))
     (global.set $uc_n_c3e (i32.const 0))
     (global.set $uc_n_c3r (i32.const 0))
     (global.set $uc_n_retx (i32.const 0))
@@ -5074,6 +5075,23 @@
                                   (i32.lt_u (i32.sub (i32.and (local.get $nat) (i32.const 0xFF)) (i32.const 98)) (i32.const 2)))))
       (then (global.set $uc_cb_at (global.get $uc_nitems))
             (global.set $uc_cb_eip (i32.load offset=4 (local.get $R)))))
+    ;; XLDOP: FADD/FMUL/FSUB(R)/FDIV(R) m32/m64 (98/99, kind 0-3, no pop)
+    ;; right after a native FLD m32/m64 (no item between, the next address)
+    (if (i32.and (i32.and (i32.ne (i32.and (global.get $uop_opt) (i32.shl (i32.const 1) (i32.const 27))) (i32.const 0))
+                          (i32.ge_s (global.get $uc_lo_at) (i32.const 0)))
+                 (i32.and (i32.lt_u (i32.sub (i32.and (local.get $nat) (i32.const 0xFF)) (i32.const 98)) (i32.const 2))
+                          (i32.eqz (i32.and (local.get $nat) (i32.const 0xC40000)))))
+      (then
+        (if (i32.and (i32.eq (global.get $uc_lo_eip) (i32.load (local.get $R)))
+                     (i32.eq (i32.add (global.get $uc_lo_at) (call $uc_item_len (global.get $uc_lo_at)))
+                             (global.get $uc_nitems)))
+          (then (i32.store offset=8 (i32.add (global.get $UC_ITEMS) (global.get $uc_lo_at))
+                  (i32.or (i32.load offset=8 (i32.add (global.get $UC_ITEMS) (global.get $uc_lo_at))) (i32.const 0x20000)))))))
+    (global.set $uc_lo_at (i32.const -1))
+    (if (i32.and (i32.ne (local.get $form) (i32.const 0))
+                 (i32.lt_u (i32.sub (local.get $nat) (i32.const 91)) (i32.const 2)))
+      (then (global.set $uc_lo_at (global.get $uc_nitems))
+            (global.set $uc_lo_eip (i32.load offset=4 (local.get $R)))))
     (if (i32.eqz (local.get $form))
       (then
         (if (i32.eq (local.get $nat) (i32.const 107))
@@ -5602,6 +5620,11 @@
   (global $uc_cb_143 (mut i32) (i32.const -1))
   (global $uc_n_x87cb (mut i32) (i32.const 0))
   (global $uc_t_x87cb (mut i32) (i32.const 0))
+  ;; --uop-opt 0x8000000 XLDOP: the last native FLD m32/m64 item (-1: none)
+  ;; and the address after it; an arithmetic m32/m64 op straight after it
+  ;; marks the FLD's code word (bit 17) and 07d runs the two as one.
+  (global $uc_lo_at (mut i32) (i32.const -1))
+  (global $uc_lo_eip (mut i32) (i32.const 0))
   ;; the size of the item at offset i of the stream
   (func $uc_item_len (param $i i32) (result i32)
     (i32.add (i32.const 8) (i32.shl (i32.load offset=4 (i32.add (global.get $UC_ITEMS) (local.get $i))) (i32.const 3))))
