@@ -81,3 +81,54 @@ and stop receipt are all null. No Wine, Python, workers or public deployment
 were used. This task ends with the exact current blocker/preparation entry;
 current character creation, Prologue, responsive movement and the qualified
 8–12 guest-second capsule remain incomplete.
+
+
+## Actual prepared Candlekeep performance numbers (2026-12-08, 2196)
+
+Five fresh quiet-box native prepared-loop samples give **83.361
+USER CPU ms/frame**, **fps 11.996017322249013** (completed publications per USER CPU
+second) and **guestFps 0.11887779362815026** (completed publications per virtual
+guest second). Actual middle sample is repetition 1; USER deltas
+83.361,79.668,84.045,83.928,78.517ms, range78.517–84.045ms. All reuse exact
+2144 initial neutral Candlekeep12980..12987, 42,063 retired blocks/8,412
+actual guest ms/default service5000, saved budget1000, paused0 unchanged.
+One completed640x480 DirectDraw compositor publication11849→11850 in EACH
+of five SEPARATE maintained native captures is authentic; events and
+canonical renderer endpoints match both2144 original/restore and all five
+ordinary CPU samples exactly. No batches or fixture timings become frames.
+
+CPU is native process.cpuUsage/getrusage RUSAGE_SELF USER delta over the
+prepared loop, covering all process threads, actual WASM/hostJS/software
+DirectDraw/compositor and concurrent tier-up. Boot/restore/initial compile,
+endpoint checks, snapshot saves, full observers, supervisor/control/SSH
+CPU excluded. Ordinary timing samples install no publication observer.
+Node24.22.1/V813.6.233.17-node.58, AMD EPYC4core quiet Boat bx_gq878jsh.
+
+Strict SSH origin is ea02b5f234e8209b9db49ac0145e39a600ec1f3a; it includes heap-index and
+WAT runtime changes beyond dee29 browser-only update. Exact prepared
+canonical065bad/actual snapshot twin1952 remain HISTORICAL eb3 artifacts.
+Published ea02 host and CLI transferred; lib/compiler/build unchanged;
+CLI diff is disabled VERBOSE exit heap-stat output only. No claim of
+current-module equivalence, new current build or final-head qualification.
+Individual Git blob/source/module/media/engine hashes and full relevant
+diffs retained. New compile-buffer SHA interception confirms1952 in all
+ten fresh processes; it does not retroactively fill2144's missing tap.
+
+All ten successful runs ordinary CLIstop12988/runtime+supervisor0/leakedfalse.
+Initial missing-clean-DLL admission refusal ended1/no leaks before timing;
+retained/excluded, original DLLs supplied, then fresh scopes. Historical
+2144 full512MiB/all5x4442/19 complete canonical parts/+40/PNG/inputUP and
+normalQuit13021 proof retained unchanged, including outerlauncher143,
+missing lock-self receipt,13 abandoned Enter/held3 warnings. Current short
+stop logs separately retain held2 at exit. Full faithful original and
+independent WARP record/replay/all-crossings, SpiderMonkey CPU, native guest
+ExitProcess and source/snapshot/provenance compatibility remain OPEN
+caveats. Physical monitor FPS and logical game FPS unknown. No dialogue,
+exploration, deeper gameplay, guest mutation, new save/module or clock switch.
+
+Numeric JSON: `scratch/perf-suite/baldurs_gate_chapters_1_2_demo/prepared-window-performance-numbers-20261208T2196.json`. Evidence: `scratch/runs/baldurs-gate-prepared-window-performance-numbers-20261208T2196/`. All49 small evidence
+files retrieved SHA256-verified and fsynced BEFORE archive;382 transferred
+files verified/68 shared pins unchanged. Box bx_gq878jsh ARCHIVED,
+stop_cb7131b1473a3af2 COMPLETED, stopped2026-12-08T10:12:10.653Z, expiry2026-12-08T13:08:53.640Z.
+Independent3h TTL,1800s batch and150/165s subprocess watchdogs. No tracked
+code changes; this note records the actual measurement and its limits.
