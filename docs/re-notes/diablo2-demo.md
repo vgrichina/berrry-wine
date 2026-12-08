@@ -1974,3 +1974,14 @@ A real compositor publication observed by the authoritative DD adapter has
 suppresses all publications in the ordinary50-batch/10000guest-ms window.
 No WARP/quiet CPU/FPS credit; no renderer switch or generic-file change.
 See [the exact fresh-run diagnosis and recipe](../perf/diablo2-current-main-cpu-fps-perf-suite-20261208T2020.md).
+
+## 2026-12-08 2024: authenticated default D3DIM GPS adapter
+
+Local61a73df0e implements an independent maintained original-publication adapter.
+A fresh actual default-D2 scope proves one newly accepted640×480 D3DIM GPS
+layer reaches completed compositor publication133→134, with matching source
+and output pixels, full512/all3×4415/all19 preSTEP restoration and normal Quit.
+The original2020 DD-negative and sparse-repaint outcomes remain unchanged.
+Generic owner wiring and efficient full-state capture remain prerequisites for
+a fresh repaint1 performance window; CPU/FPS stay null. See the
+[adapter interface and actual evidence](../perf/diablo2-authenticated-d3dim-performance-adapter-20261208T2024.md).
