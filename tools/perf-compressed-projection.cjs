@@ -50,7 +50,8 @@ function project({request,qualifications,originalObservation,captureOnly=false})
   const originalTools=[require.resolve('./perf-original-observer.cjs'),require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
-    require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
+    require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js'),
+    ...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n))];
   if(isGdi)originalTools.push(...G.toolFiles);
   if(isDD)originalTools.push(...require('./perf-original-directdraw-adapter.cjs').toolFiles);
   check(p.toolSha256&&equal(Object.keys(p.toolSha256).sort(),[...new Set(originalTools)].sort())&&
@@ -94,9 +95,11 @@ function project({request,qualifications,originalObservation,captureOnly=false})
     ...(display?{directXFrameEnds:0,originalDisplayIdentity:p.gdi.identity}:{}),
     qualifications:{authenticatedChain:true,fullMemoryEndpoints:true,allInstanceGlobalEndpoints:true,allCrossingStates:true,
       originalDurationAndPresentations:true,inputCoverage:true,canonicalHostParts:true,liveOriginalHooks:true,bothNativeEngines:!captureOnly,
+      ...(dd?{liveOriginalDirectDrawPublications:true,canonicalRendererEndpoints:true}: {}),
       ...(display?{liveOriginalRendererPublications:true,canonicalRendererEndpoints:true}: {})},
     measurementReady:false,cpu:null,fps:null,
-    remaining:['Incompatible transport-host-and-native-shell CPU scope: sound equivalent accounted quiet repeated samples and comparison admission required.',
-      ...(isGdi?[]:['GDI unsupported until a fully authenticated original display ledger interface is supplied.'])]};
+    remaining:isDD?['Quiet repeated native engine-process CPU samples with full-state qualification on every repetition required.']:
+      ['Incompatible transport-host-and-native-shell CPU scope: sound equivalent accounted quiet repeated samples and comparison admission required.',
+        ...(isGdi?[]:['GDI unsupported until a fully authenticated original display ledger interface is supplied.'])]};
 }
 module.exports={project,qualifyNative};
