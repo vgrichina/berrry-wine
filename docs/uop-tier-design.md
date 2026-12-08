@@ -3444,3 +3444,229 @@ from `watx-facts.json`.
   - a check of ladder bit 8 on the ladder corpus from section 24 (H3,
     StarCraft, c3), since bit 8 changes what compiles everywhere, not
     only SSE.
+
+## 26. Engine profile: dispatch spills, vreg traffic, and what to build next (2026-12-08)
+
+Profile and disassembly only; nothing here is landed. Evidence:
+`scratch/runs/20261208-uop-engine-profile/` (`result.json`, `hot-loops.md`,
+`heads-table.md`, `native/`, `census/`, `prof/`, `timing/`, `variants/*.patch`).
+Base commit eb3d51490. Workloads, identical on both machines:
+
+- H3 demo save load (batches 5320–5540) and End Turn (4742–4940), from a
+  batch-4700 map snapshot;
+- Spelunky Classic gameplay, `--branch-clock`, batches 28500–28899 (the rtd
+  route at b=28900).
+
+Native code: `tools/wasm-native.js --index` on `$uop_fast` (index 1642),
+walked per arm by the evidence dir's `uop-native-arms.cjs`. Engines: V8
+TurboFan (laptop Node 24.21.0 / V8 13.6.233.17, box Node 24.22.1, same V8)
+and SpiderMonkey Ion (laptop JS shell C155, box C163; the shells differ).
+Arm64 = M1 laptop, x64 = an AMD EPYC 4-vCPU ascii.dev box. Module sha256 values
+are byte-identical on both machines.
+
+### 26.1 Variants
+
+| variant | change to `$uop_fast` | sha256 |
+|---|---|---|
+| ctl | none | 065bad1a…58f6 |
+| nohist | `$uop_hist_on` test and `$uop_hist_note` call removed from the head | c03140d1…5086 |
+| nocall | nohist + 108/109/110 (legacy SSE helper calls) routed to `$svc` | 052709be…400f |
+| nocall2 | nocall + 82 COPY, 83 FILL, 85 MCOPY routed to `$svc` | 685bedb4…fab7 |
+| callsafe | the 3 explicit calls wrapped with `$pc`/`$budget` save/reload (toyvm's fix) | e5cb19a2…8503 |
+| census | per-dispatch shadow counter (measurement only) | 15d2f65b…94f2 |
+
+`memory.copy`/`memory.fill` are calls too: Ion lowers them to instance calls.
+That is why removing the three explicit calls is not enough.
+
+### 26.2 Dispatch head and spills (#3)
+
+Head = instructions from the loop top to the indirect jump on the hist-off
+path. A full transition (arm body + head) is the cost of one µop.
+
+| engine / arch | ctl head | `$pc` in ctl | best variant | its head | `$pc` there |
+|---|---|---|---|---|---|
+| Ion arm64 | 13 (3 hist, 1 stack reload) | spilled: stored in every arm, reloaded in the head | nocall2 | 9 | register, 0 stack accesses in the loop |
+| V8 arm64 | 26 (inlined hist table) | spilled; memory base reloaded from the stack | nohist | 13 (2 are padding movs) | register |
+| Ion x64 | 12 (`mov -0x4(%rbp),%edi`) | spilled | nocall2 | 9 | **still spilled** (register pressure, no calls left) |
+| V8 x64 | 19 | spilled | nohist | 8–9 | register (rdi/eax) |
+
+toyvm's E1 loop engine is 11 (arm64) / 12 (x64) and threaded is 33/38, so
+the wine-assembly head matches E1 once the hook is out.
+
+A full transition for MOVI / ADD / LD32 / ST32:
+
+| config | ctl | best variant |
+|---|---|---|
+| arm64 Ion | 21 / 26 / 38 / 39 | nocall2: 16 / 21 / 33 / 34 |
+| arm64 V8 | 32 / 36 / 46 / 46 | nohist: 19 / 23 / 33 / 33 |
+| x64 V8 | 25 / 29 / 39 / 39 | nohist: 13 / 17 / 27 / 27 |
+| x64 Ion | — | nocall2: 15 / 19 / 29 / 29 |
+
+x64 Ion ctl has no row: its jump table did not pass the analyzer's strict
+validation; its head listing is in the evidence dir.
+
+Ion does not fold operand offsets into the load (`add x16` + `ldr`), while V8
+does, so a vreg access costs about 3 instructions on Ion arm64 and about 2 on
+V8.
+
+Weighted by each workload's dynamic op mix, in instructions per µop:
+
+| workload | arm64 Ion ctl → nocall2 | arm64 V8 ctl → nohist | x64 V8 ctl → nohist |
+|---|---|---|---|
+| H3 load | 30.4 → 24.5 | 39.4 → 26.5 | 32.1 → 20.2 |
+| H3 End Turn | 34.3 → 30.6 | 43.5 → 32.0 | 36.7 → 26.6 |
+| Spelunky | 42.4 → 43.3 | 53.3 → 43.1 | 47.7 → 39.4 |
+
+Spelunky on Ion does not improve: the x87-heavy arms got longer when `$pc`
+took a register.
+
+Window CPU on the box (x64 V8, `--cpu-window`, user+sys, interleaved;
+ctlB = the same ctl module, used as the null band):
+
+| arm | H3 load n=12 | H3 End Turn n=12 | Spelunky n=6 |
+|---|---|---|---|
+| ctlB (null) | −1.5% | +0.5% | +0.15% |
+| nohist | −4.2% | −3.2% | −0.75% |
+| nocall2 | **−6.8%** (paired −6.4%) | −2.8% (paired −3.0%) | **−2.0%** (paired −2.6%) |
+| callsafe (n=6) | +3.4% | +3.6% | +1.4% |
+
+All arms did the same work (identical blocks and API counts). The H3 windows
+are about 1 s, so the per-rep spread is wide (±10%); only H3 load and Spelunky
+nocall2 sit clearly outside the null band.
+
+**Verdict #3.**
+
+- **callSafe: no-go.**
+  - It does not stop Ion from spilling, because memory.copy/fill are still
+    calls.
+  - It makes V8 worse: 146 stack loads on arm64.
+  - It measured no gain.
+- **Instead: take `$uop_fast` call-free — go.** That means hook out, plus
+  108/109/110 and COPY/FILL/MCOPY moved to `$svc`. Those ops are below 0.01% of
+  executed µops on these workloads.
+  - The hist hook alone costs 13 instructions per transition on V8 arm64, 12 on
+    V8 x64, and 3 on Ion. On V8 it also forces the `$pc` spill.
+  - Expected: −6% H3 load, −3% End Turn, −2% Spelunky.
+  - Ion x64 still spills `$pc`. That is a register-pressure problem that no
+    call removal fixes.
+- Keep `--uop-sse-native` arms call-free when #5 flips: an Ion `bl` there
+  brings the spill back.
+
+### 26.3 Vreg traffic and promotion (#1)
+
+From the census build (x64 Node; H3 coverage 70% / 45% because programs
+flushed inside the window are lost):
+
+| | H3 load | H3 End Turn | Spelunky |
+|---|---|---|---|
+| µops in window | 392M | 409M | 1.58G |
+| µops per enter | 513 | 367 | 186 |
+| vreg accesses / µop | 2.19 | 2.14 | 1.99 |
+| of which GPR | 1.31 | 1.20 | 1.19 |
+| GPR reads that reload a reg already read in the same straight run | 42% | 47% | 62% |
+| memory µops | 21% | 28% | 44% |
+| hottest GPRs | ECX 29%, EDX 19%, EAX 14% | ECX, EAX, EDX | ESP 25%, EAX 20%, ECX 17% |
+| net accesses removed per µop, promoting k = 1 / 2 / 4 / 6 regs | 0.50 / 0.76 / 1.06 / 1.20 | 0.42 / 0.68 / 0.99 / 1.12 | 0.39 / 0.63 / 0.93 / 1.07 |
+
+Vreg operand handling is about 2 instructions per access (V8) to 3 (Ion
+arm64). With 2.0–2.2 accesses per µop, that is 4–7 of the 20–43 instructions
+per µop: about 15–25% of the engine's instructions.
+
+Promoting 4 regs removes about 1 access per µop. That is 8–13% of engine
+instructions on H3 and 5–7% on Spelunky. `$uop_fast` is 44–54% of window CPU
+(box V8 profile).
+
+That gives an upper bound of about 4–7% on H3 and 2–3% on Spelunky. Instruction
+count is not time, though. The hook removal deleted 37% of V8 x64's engine
+instructions on H3 load but bought 4.2% of window CPU. Scaled the same way,
+promotion is worth about 1–2% on H3 and below 1% on Spelunky.
+
+toyvm's −22% (V8) / −14% (Ion) came from an engine whose µop costs 11
+instructions, so vreg traffic was most of it. Here it is a fifth.
+
+Promotion also conflicts with the operand model: an operand is an absolute
+vreg address, `load(load(pc+k))`. Promotion needs either per-register opcode
+variants or per-operand dispatch, which already lost in 07c. It also needs
+write-back on every exit, service op and SMC re-guard.
+
+**Store-forwarding.** The only narrow vreg store is 107 XFNSTSW
+(`i32.store16` to EAX). Spelunky executes 6.7M of them; 3.7M are followed
+within 3 µops by a 32-bit EAX read: head 0x87f28a = supersound 0x1001d28a,
+`fcom / fnstsw ax / test ah,0x41`. That is about 0.2% of the window even at
+about 12 cycles each, so it is not worth a dedicated fix; store the whole of
+EAX if the arm is touched anyway. H3 has none.
+
+**Verdict #1: no-go now.** Revisit only as a few specialized hot ops after
+the cheaper items below.
+
+### 26.4 Hot loops
+
+Per-head tables: guest x86, µop sequence with counts, and native instructions
+per µop for each engine/arch. They are in `hot-loops.md` and
+`heads-table.md`. Native instructions per µop for the main heads:
+
+| workload | head | share | what | arm64 Ion ctl | arm64 V8 nohist | x64 V8 nohist |
+|---|---|---|---|---|---|---|
+| H3 load | 0x5977dc | 61% | inflate bit loop | 30.5 | 26.6 | 20.3 |
+| H3 load | 0x594b03 | 6.5% | adler-style unrolled sum | 28.8 | 25.1 | 19.1 |
+| H3 End Turn | 0x5977e1 | 16% | inflate | 30.4 | 26.6 | 20.3 |
+| H3 End Turn | 0xcba6d6 | 7.5% | x87, 60% memory µops | 53.2 | 56.4 | 54.9 |
+| Spelunky | 0x8731b0 | 11% | supersound mixer x87 | 60.2 | 66.0 | 66.1 |
+| Spelunky | 0x8729cb | 9.5% | mixer integer | 36.5 | 33.3 | 27.9 |
+
+The adler loop is guest `xor edx,edx; mov dl,[edi+k]; add esi,edx;
+add ecx,esi`. That lowers to 6 µops per byte (MOV t←EDX, XOR, LDX8U,
+MERGE8L, ADD, ADD): about 1.5 µops and 29–43 native instructions per guest
+instruction. The zero idiom alone is 3 of those µops.
+
+### 26.5 Other measured points
+
+- **Neon (a), the hist check.** The cost is in 26.2: 3 instructions on Ion,
+  12–13 on V8 plus the spill it forces; −3 to −4% on H3.
+- **Neon (b), window loads.** An LD32/ST32 transition is ADD + 10
+  instructions: the window slot loads (lo/span/delta) and the compare. Weighted
+  by 21% / 28% / 44% memory µops, that is about 2 / 3 / 4.4 instructions per
+  µop, or 8–10% of engine instructions on V8, highest on Spelunky.
+  - Caching the hot window in locals is a better first lever than GPR
+    promotion for Spelunky.
+  - It adds loop-carried locals, so do it after the call-free change.
+- **Fused flag µops (#2).** ALU→REC pairs are ≤1% of µops (1.0 / 0.5 / 0.3%);
+  07e's flag forwarding already removed them. toyvm's 21% does not transfer.
+- **Zero-idiom fold (new).** `xor r,r` lowers to MOV+XOR. Followed by a byte
+  load into r, it also takes a MERGE8L. Folding into one zero-extending
+  load/mov removes 11.5% of H3 load µops, 7.3% of End Turn and 1.2% of
+  Spelunky. Compiler-only.
+- **Formation cost (Codex point 4).** `$uop_try` inclusive is 9.6% of the H3
+  load window, 13.5% of End Turn and 0.1% of Spelunky.
+  - H3 load split: block/trace scan 6.4% (`$uc_form_loop` self 5.4%), decode
+    2.2%, try/install 0.9%, emit/encode 0.5%, liveness 0.3%, lowering 0.1%.
+  - So the cost is re-scanning and re-decoding, not lowering or encoding.
+  - It matches the arena churn the census saw: programs replaced within the
+    window.
+  - Samples cannot separate failed retries from successful compiles; that needs
+    a counter.
+- **Other window costs.** `$heap_alloc` was 7.4% of H3 load at eb3d51490;
+  ea02b5f23 (heap-bins) has since cut it to 0.3%. The FPU helpers are 8.4% of Spelunky and 4.9% of End
+  Turn.
+
+### 26.6 Recommended order
+
+1. **Call-free `$uop_fast`**, as one change: hook compiled out or moved to a
+   profiled copy, plus 108/109/110/82/83/85 moved to `$svc`. It replaces #3
+   and gates everything that adds loop-carried locals.
+2. **Zero-idiom fold**, plus the formation-cost work (scan/decode reuse, and
+   #4 side exits at unmodelled terminators). These are compiler-only and
+   independent of 1.
+3. **#5 `--uop-sse-native` flip.** Independent, but its arms must stay
+   call-free on Ion (inline or `$svc`), otherwise it undoes 1.
+4. **Window caching** (Neon b), then x87 body work for Spelunky's mixer.
+   Neon's audit says #6's island body has already landed; what remains is the
+   in-trace x87 arms at 53–66 instructions per µop.
+5. **#2** only by enabling the existing 144–146 if a measurement shows a
+   gain.
+6. **#1 promotion** last, at most 1–2 regs via specialized ops. EAX
+   promotion must handle XFNSTSW's narrow store.
+
+Not re-measured here: toyvm's E1 numbers, callSafe step and "loop + 4 locals"
+(0.50 vs 0.64 ns V8, 0.79 vs 0.92 Ion) are cited from
+`docs/uop-baseline-tier-design.md` §2 and the toyvm notes.
