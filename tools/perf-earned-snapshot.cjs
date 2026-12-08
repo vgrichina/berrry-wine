@@ -116,6 +116,7 @@ function open({recipePin,source,args,startBatch}){
       batch,guestMilliseconds:saved.hostClock.publishedMilliseconds,memoryBytes:bytes.length,memorySha256:saved.memorySha256,
       zeroPagesIncluded:true,instances:saved.meta.instances,globalsPerInstance:gl.length,hostSchema:recipe.hostSchema,hostDigests};
   }
-  return {prove,admitExecutable,get proved(){return proved;}};
+  return {prove,admitExecutable,clock:{mode:saved.hostClock.mode||'batch',
+    ...(saved.hostClock.mode==='service'?{blocksPerSecond:saved.hostClock.blocksPerSecond}:{})},get proved(){return proved;}};
 }
 module.exports={open,runtimeFiles,runtimeManifest,pin};

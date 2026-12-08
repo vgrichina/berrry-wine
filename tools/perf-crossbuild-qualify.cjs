@@ -15,7 +15,7 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 const read = f => JSON.parse(fs.readFileSync(f, 'utf8'));
 const pin = f => ({ path: fs.realpathSync(f), sha256: sha(fs.readFileSync(f)) });
 function verified(a) { check(a && path.isAbsolute(a.path) && pin(a.path).sha256 === a.sha256, 'artifact hash drift'); return a.path; }
-const producer = () => [__filename,'perf-suite.js','bench-box.js','wasm-abi-diff.js','native-supervise.cjs','native-proc.cjs','../lib/cli-child-observation.js', ...['wasm-sigs.js','log-format.js','replay-core.js','gexport.js'].map(n => path.join(__dirname,'wasm-replay',n)), '../lib/snapshot/format.js','../lib/snapshot/wasm-state.js','../lib/snapshot/codec.js','../lib/batch-clock.js','../lib/guest-clock.js','wasm-replay/record.js'].map(f => pin(path.resolve(__dirname,f)));
+const producer = () => [__filename,'perf-service-clock.cjs','perf-suite.js','bench-box.js','wasm-abi-diff.js','native-supervise.cjs','native-proc.cjs','../lib/cli-child-observation.js', ...['wasm-sigs.js','log-format.js','replay-core.js','gexport.js'].map(n => path.join(__dirname,'wasm-replay',n)), '../lib/snapshot/format.js','../lib/snapshot/wasm-state.js','../lib/snapshot/codec.js','../lib/batch-clock.js','../lib/guest-clock.js','wasm-replay/record.js'].map(f => pin(path.resolve(__dirname,f)));
 function uint(b, state) {
   let n=0, shift=0, v;
   do { check(state.p < b.length && shift < 35, 'invalid u32'); v=b[state.p++]; n+=(v&127)*2**shift; shift+=7; } while(v&128);
@@ -149,6 +149,9 @@ function snapshot(file, source, clockRequired=false) {
     const z=cs[0].data.indexOf(0);check(z>0&&JSON.parse(cs[0].data.subarray(0,z)).v===1,'unsupported clock part version');
     const encoded=F.decodeHost(cs[0].data.subarray(z+1));
     const c=require('../lib/snapshot/codec.js').decode(encoded.json,encoded.blobs);
+    if(c.epoch===null)hostClock=require('./perf-service-clock.cjs').read({source,meta,data:mem[0].data,
+      globals:JSON.parse(glob[0].data),clock:c,bodies:bodies(source)});
+    else {
     check(c.epoch&&c.readers===null&&c.startup?.active===false&&c.startup.offset===0,'unsupported correctness host clock');
     check(['batch','callsInBatch','lastTick','pausedMs'].every(k=>Number.isSafeInteger(c.tick[k])&&c.tick[k]>=0)&&
       ['batch','ms','step'].every(k=>Number.isSafeInteger(c.epoch[k])&&c.epoch[k]>=0)&&c.epoch.step>0&&
@@ -157,6 +160,7 @@ function snapshot(file, source, clockRequired=false) {
     Object.assign(batchClock.state,c.tick);Object.assign(batchClock.epoch,c.epoch);
     const guestClock=require('../lib/guest-clock.js').createGuestClockSource({batchClock});
     hostClock={batch:meta.batch,publishedMilliseconds:guestClock.publish(),tick:c.tick,epoch:c.epoch};
+    }
   }
   return {meta, memorySha256:memoryDigest(mem[0].data),globals:JSON.parse(glob[0].data),...(clockRequired?{hostClock}:{})};
 }

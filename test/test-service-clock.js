@@ -69,8 +69,8 @@ function evaluate(parts, total=4000, idle=0) {
       ? require('node:child_process').execFileSync('git',['show','HEAD:test/run.js'],{encoding:'utf8'})
       : fs.readFileSync(path.join(__dirname,'run.js'),'utf8');
     const start=source.indexOf('    // Advance only after every admitted sibling');
-    const snippet=start < 0 ? '' : source.slice(start,source.indexOf('    // Check if main thread is waiting',start));
-    const sandbox={serviceClock:true,serviceAtBatchStart:f.clock.retiredBlocks(),threadManager:tm,batchClock:f.clock,ctx:f.ctx,instance:f.instance};
+    const snippet=start < 0 ? '' : '{'+source.slice(start,source.indexOf('    // Check if main thread is waiting',start))+'}';
+    const sandbox={serviceClock:true,serviceAtBatchStart:f.clock.retiredBlocks(),threadManager:tm,batchClock:f.clock,ctx:f.ctx,instance:f.instance,renderer:null};
     require('node:vm').runInNewContext(snippet,sandbox);
     assert.equal(f.clock.batchTicks(),20,'actual CLI all-blocked main/sibling advances to earliest deadline');
     assert.equal(peer.e.get_blocks_now(),0,'idle advancement never executes the parked sibling');

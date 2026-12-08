@@ -28,10 +28,11 @@ function configure(args){
     typeof c.reviewedBy==='string'&&c.reviewedBy.trim(),'app/commit/reviewer identity');
   // Keep the first maintained implementation deliberately narrow. Other
   // modes need their own faithful boundary/child-process integration.
-  check(!args.some(a=>/^--(?:replay-|snapshot-(?!load=)|threads(?:=|$)|control|frozen|real-|gdi-display-audit|video|gpu-stream-dump|cpu-|profile|spawn-processes|vlan|tee=)/.test(a)),
+  check(!args.some(a=>/^--(?:replay-|snapshot-(?!load=)|threads(?:=|$)|control|frozen|real-|gdi-display-audit|video|gpu-stream-dump|cpu-(?!blocks-per-second=)|profile|spawn-processes|vlan|tee=)/.test(a)),
     'cooperative hermetic run without other capture/control modes required');
+  const clock=require('./perf-service-clock.cjs').declaration(args,c.clock);
   check(args.includes('--no-build')&&args.some(a=>a.startsWith('--wasm='))&&
-    args.includes('--clock=batch')&&args.includes('--live-present'),'pinned module, batch clock and live renderer required');
+    args.includes('--live-present'),'pinned module, deterministic clock and live renderer required');
   check(args.some(a=>/^--max-batches=\d+$/.test(a)&&+a.split('=')[1]>c.endBatch)&&
     args.some(a=>/^--max-seconds=\d+$/.test(a)&&+a.split('=')[1]>0&&+a.split('=')[1]<=900),'finite guest bounds required');
   const invocationArgs=[...args];
@@ -41,6 +42,8 @@ function configure(args){
   const load=loadArgs.length?require('./perf-earned-snapshot.cjs').open({recipePin:c.snapshotLoad,
     source:fs.readFileSync(executionArgs.find(a=>a.startsWith('--wasm=')).slice(7)),args:executionArgs,startBatch:c.startBatch}):null;
   if(load)check(path.resolve(loadArgs[0].slice(16))===JSON.parse(fs.readFileSync(c.snapshotLoad.path)).snapshot.path,'load path differs from recipe');
+  if(load)check(clock.mode===load.clock.mode&&
+    (clock.mode!=='service'||clock.blocksPerSecond===load.clock.blocksPerSecond),'loaded clock declaration mismatch');
   const root=path.resolve(c.directory),dir=path.join(root,recording?'record':'original');
   check(path.basename(root)===c.app,'app must match suite directory');
   if(!recording){fs.mkdirSync(root);write(path.join(root,'invocation.json'),{node:process.execPath,nodeVersion:process.version,args:[...args],configFile,configSha256:sha(fs.readFileSync(configFile)),config:c});}
@@ -121,6 +124,8 @@ function configure(args){
     if(endpoint){
       const snapshot=path.join(dir,batch===c.startBatch?'start.wasnap':'end.wasnap');
       const saved=require('./perf-crossbuild-qualify.cjs').snapshot(snapshot,source,true);
+      check(clock.mode===(saved.hostClock.mode||'batch')&&
+        (clock.mode!=='service'||clock.blocksPerSecond===saved.hostClock.blocksPerSecond),'actual clock declaration mismatch');
       const index=require('./perf-crossbuild-qualify.cjs').getterGlobal(wasm,'get_present_frame_ends');
       const gl=require('./wasm-replay/wasm-sigs.js').parse(source).globals.filter(g=>g.mutable),offset=gl.findIndex(g=>g.index===index);
       check(offset>=0,'actual presentation global');
