@@ -229,3 +229,17 @@ continue a separate exact40 in the original; new-save native restores remain
 open. The initial1639 restore passes FULL512/all2×4415/all19complete canonical
 JSON/blobs beforeSTEP. No checkpoint, new enemy defeat or completion claim;
 historical module and open release gates retained. CPU/FPS null.
+
+## Current-main perf seed and actual DirectDraw eligibility (2026-12-08)
+
+[Performance preparation2028](../perf/captain-claw-current-main-cpu-fps-perf-suite-20261208T2028.md)
+verifies actual published-main e8/fa36 La Roca with live-present/repaint1,
+40 completed DirectDraw publications and balanced brief Right input. Fresh
+full512MiB/all2×4415 ordered globals/all19 complete JSON+blobs beforeSTEP and
++40 state/PNG continuation checks pass for default-service and batch100 seeds.
+All short scopes stop normally, with input released and no leaks. No Claw
+runtime/presentation defect was found, no deeper gameplay was credited, and
+CPU/FPS remain null. Heavy capture remains off coordinator pending the owner's
+explicit capture-box source/media exception and an efficient immutable generic
+interface. The unique suite recipe is preparation only; full crossing, original
+capability/acknowledged Quit and repeated quiet-engine measurements remain open.
