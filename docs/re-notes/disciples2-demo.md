@@ -712,3 +712,39 @@ was made or adopted. Initialmap still unproved: release the source overlap,
 repair/test timer selection, locked full build, then ordinary transition proof.
 CPU/FPS null; no heavycapture/box/transfer; earlier authored diagnostic failures
 are disclosed. All rejected/frozen actions, parts and ownership remain preserved.
+
+## Retained black-window numeric performance (2026-12-08, 2216)
+
+The retained 2148 diagnostic snapshot at batch4054 was measured over a finite
+neutral 4054..4059 interval on quiet Boat `bx_uns7kc3r`: **29.08938586488562
+completed publications per USER CPU second**, **guestFps0.5076657528683115**,
+and **34.3768 USER CPU ms/completed frame**. The actual middle of five native
+process CPU samples is repeat2: USER171884us/SYS4599us. Five separate authentic
+DirectDraw captures prove five completed800x600 compositor publications,
+sequence1643→1648, over9849guestms/49244retiredblocks/zero added paused ms.
+All ten runs match both canonical renderer endpoints; all five capture event
+chains match, and every published pixel is opaque black. This is measured
+post-Lord black/setup work, **not gameplay**; the initial map remains unproved.
+
+CPU is the prepared-loop `process.cpuUsage()` USER delta for the whole native
+process and all threads, including WASM, host JS, compositor and concurrent
+tier-up; it excludes boot/restore, endpoint observers, capture hooks and shutdown.
+Physical monitor FPS and logical game-frame rate remain unknown. Node24.22.1,
+V8 13.6.233.17-node.58, AMD EPYC/x86_64/four logical cores are recorded with
+engine/module/source hashes. Current strict-published c53aabb7 host/CLI active
+paths were used; retained eb3 canonical065bad/actual snapshot-twin1952 WAT is
+historical. Current WAT differs and its snapshot compatibility is unproved:
+these are not current-WAT numbers. WARP/SpiderMonkey/release/native guest-exit
+qualification gates remain open caveats. Timer starvation2164 remains unresolved;
+foreign timer/header/window WIP and all frozen scopes were preserved.
+
+All ten measured scopes plus excluded endpoint-save calibration closed normally
+with supervisor/runtime0 and no leaked group.49 small evidence files were
+SHA-verified/fsynced, and the unique4059 snapshot hash verified before the box
+archived normally at10:29:15.253Z, stop `stop_0329fa5ac0484a8f` completed;
+independent TTL expiry13:26:02.424Z, batch1800s and per-scope150/165s guards.
+Original module,130 media/metadata pins and retained4054 snapshot remain exact.
+No gameplay setup replay, guest patch or emulator change was made.
+
+Numeric JSON: `scratch/perf-suite/disciples2_demo/prepared-window-performance-numbers-20261208T2216.json`.
+Evidence/recovery scripts: `scratch/runs/disciples2-prepared-window-performance-numbers-20261208T2216/`.
