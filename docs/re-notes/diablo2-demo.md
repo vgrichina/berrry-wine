@@ -1985,3 +1985,16 @@ The original2020 DD-negative and sparse-repaint outcomes remain unchanged.
 Generic owner wiring and efficient full-state capture remain prerequisites for
 a fresh repaint1 performance window; CPU/FPS stay null. See the
 [adapter interface and actual evidence](../perf/diablo2-authenticated-d3dim-performance-adapter-20261208T2024.md).
+
+## 2026-12-08 2116: current-main service-clock camp performance window
+
+Actual published eb3/065bad default service5000/live-present/repaint1 reaches
+unobstructed Rogue Encampment. Ordinary budget partitioning earns a new1000
+budget window2601..2606: actual ledger9408guestms and one authenticated native
+D3DIM completed640×480 publication180→181 per successful leg. Full512 including
+zeros/all3×4442 globals/all19 complete JSON+blobs beforeSTEP, original/fresh
+endpoint/+40 state and PNG, physical256UP/native queues0 and normal CLI Quit
+pass. No further quest/Den/loot/kill progress. LOCAL9c observation tools are not
+published runtime. CPU/FPS stay null: full original/record/replay and quiet CPU
+remain pending the runtime/media capture-placement exception. See the
+[2116 window, exact recipe and literal negative scopes](../perf/diablo2-current-main-service-gameplay-performance-window-20261208T2116.md).
