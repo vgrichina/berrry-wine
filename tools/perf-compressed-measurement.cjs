@@ -10,7 +10,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('compressed measurement: '+m);};
 function prepare(request,originalObservation,memoryReader=null){
   require('./perf-original-observer.cjs').authenticate(originalObservation);
-  check(['compressed-directdraw-endpoint-request','compressed-d3dim-endpoint-request'].includes(request.kind),'authenticated original display request required');
+  check(['compressed-directdraw-endpoint-request','compressed-d3dim-endpoint-request','compressed-opengl-endpoint-request'].includes(request.kind),'authenticated original display request required');
   const projection=require('./perf-compressed-projection.cjs').project({request,originalObservation,captureOnly:true});
   if(memoryReader)C.pinnedMemoryReader(memoryReader);
   return {schemaVersion:1,kind:'compressed-native-measurement-plan',request,projection,memoryReader,
@@ -22,7 +22,7 @@ function load(loaded){
   const plan=JSON.parse(fs.readFileSync(path.join(loaded.directory,'measurement-plan.json')));
   check(plan.schemaVersion===1&&plan.kind==='compressed-native-measurement-plan'&&plan.cpuScope==='engine-process'&&
     plan.adapterSha256===sha(fs.readFileSync(__filename))&&plan.request.recipeDirectory===path.resolve(loaded.directory)&&
-    ['compressed-directdraw-endpoint-request','compressed-d3dim-endpoint-request'].includes(plan.request.kind),'complete maintained measurement plan required');
+    ['compressed-directdraw-endpoint-request','compressed-d3dim-endpoint-request','compressed-opengl-endpoint-request'].includes(plan.request.kind),'complete maintained measurement plan required');
   // Recheck the original full512 snapshots, all globals, full host JSON/blobs,
   // exact input coverage, chain grammar, clock and real publication ledger.
   const inputs=C.loadRequest(plan.request),projection=require('./perf-compressed-projection.cjs').project({request:plan.request,captureOnly:true});

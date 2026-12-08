@@ -37,9 +37,9 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
-  check(!display||['gdi','directdraw','d3dim',undefined].includes(display.kind),'explicit presentation adapter');
-  const displayKind=display?.kind==='d3dim'?'d3dim':display?.kind==='directdraw'?'directDraw':'gdi';
-  const displayAdapter=displayKind==='d3dim'?'./perf-original-d3dim-adapter.cjs':displayKind==='directDraw'?'./perf-original-directdraw-adapter.cjs':'./perf-original-gdi-adapter.cjs';
+  check(!display||['gdi','directdraw','d3dim','opengl',undefined].includes(display.kind),'explicit presentation adapter');
+  const displayKind=display?.kind==='opengl'?'opengl':display?.kind==='d3dim'?'d3dim':display?.kind==='directdraw'?'directDraw':'gdi';
+  const displayAdapter=displayKind==='opengl'?'./perf-original-opengl-adapter.cjs':displayKind==='d3dim'?'./perf-original-d3dim-adapter.cjs':displayKind==='directDraw'?'./perf-original-directdraw-adapter.cjs':'./perf-original-gdi-adapter.cjs';
   if(display)toolFiles.push(...require(displayAdapter).toolFiles);
   if(optimized)toolFiles.push(...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n)));
   if(optimized)toolFiles.push(require.resolve('../lib/midi-service-write-set.js'));
@@ -191,6 +191,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       check(!Object.hasOwn(boundary.presentation,'gdiDisplay'),'GDI unsupported: caller-supplied ledger; live renderer adapter required');
       check(!Object.hasOwn(boundary.presentation,'directDraw'),'caller-supplied DirectDraw ledger');
       check(!Object.hasOwn(boundary.presentation,'d3dim'),'caller-supplied D3DIM ledger');
+      check(!Object.hasOwn(boundary.presentation,'opengl'),'caller-supplied OpenGL ledger');
       const observedBoundary=structuredClone(boundary);
       if(displayObserver)observedBoundary.presentation[displayKind==='gdi'?'gdiDisplay':displayKind]=displayObserver.endpoint(batch,snapshot);
       boundaries.push(observedBoundary);snapshotPins.push(pin(snapshot));
@@ -235,6 +236,7 @@ function authenticate(observation){
   check(authoredOutputs.has(observation)&&authoredOutputs.get(observation)===sha(JSON.stringify(observation)),
     'unchanged live original adapter output required');
   if(observation.producer.d3dim)require('./perf-original-d3dim-adapter.cjs').authenticate(observation.producer.d3dim);
+  if(observation.producer.opengl)require('./perf-original-opengl-adapter.cjs').authenticate(observation.producer.opengl);
   return observation;
 }
 module.exports={create,writeEvidence,authenticate};

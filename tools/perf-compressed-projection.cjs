@@ -43,7 +43,8 @@ function project({request,qualifications,originalObservation,captureOnly=false})
   const isGdi=request?.kind==='compressed-gdi-endpoint-request';
   const isDD=request?.kind==='compressed-directdraw-endpoint-request';
   const isD3dim=request?.kind==='compressed-d3dim-endpoint-request';
-  check(!captureOnly||isDD||isD3dim,'capture-only plan requires authenticated original display');
+  const isOpenGL=request?.kind==='compressed-opengl-endpoint-request';
+  check(!captureOnly||isDD||isD3dim||isOpenGL,'capture-only plan requires authenticated original display');
   const inputs=load(request,originalObservation),p=inputs.original.producer,r=inputs.loaded.recipe;
   check(p?.schemaVersion===1&&p.mode==='live-original-import-export-hooks-v1'&&p.serializedWriters===true,'authentic original observer interface required');
   check(p.adapterSha256===sha(fs.readFileSync(require.resolve('./perf-original-observer.cjs')))&&
@@ -55,6 +56,7 @@ function project({request,qualifications,originalObservation,captureOnly=false})
     ...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n))];
   if(isGdi)originalTools.push(...G.toolFiles);
   if(isD3dim)originalTools.push(...require('./perf-original-d3dim-adapter.cjs').toolFiles);
+  if(isOpenGL)originalTools.push(...require('./perf-original-opengl-adapter.cjs').toolFiles);
   if(isDD)originalTools.push(...require('./perf-original-directdraw-adapter.cjs').toolFiles);
   if(/^compressed-full-block(?:-packed)?-crossings-sha256-v1$/.test(inputs.original.crossings.encoding))originalTools.push(require.resolve('./perf-full-state-blocks.cjs'));
   check(p.toolSha256&&equal(Object.keys(p.toolSha256).sort(),[...new Set(originalTools)].sort())&&
@@ -92,18 +94,20 @@ function project({request,qualifications,originalObservation,captureOnly=false})
   const display=isGdi?G.validateChain(p.gdi,boundaries,[inputs.loaded.artifacts.snapshot,inputs.files.endSnapshot]):null;
   const dd=isDD?require('./perf-original-directdraw-adapter.cjs').validateChain(p.directDraw,boundaries,[inputs.loaded.artifacts.snapshot,inputs.files.endSnapshot]):null;
   const d3dim=isD3dim?require('./perf-original-d3dim-adapter.cjs').validateChain(p.d3dim,boundaries,[inputs.loaded.artifacts.snapshot,inputs.files.endSnapshot]):null;
+  const opengl=isOpenGL?require('./perf-original-opengl-adapter.cjs').validateChain(p.opengl,boundaries,[inputs.loaded.artifacts.snapshot,inputs.files.endSnapshot]):null;
   return {schemaVersion:1,kind:'compressed-capture-qualification',app:r.app,recipeSha256:inputs.loaded.recipeSha256,
     identities:inputs.identities,expected:inputs.parsed,native,
-    presentationDenominator:d3dim||dd|| (display?{...display,presentations:display.gdiDisplayChanges,logicalGameFrames:null}:
+    presentationDenominator:opengl||d3dim||dd|| (display?{...display,presentations:display.gdiDisplayChanges,logicalGameFrames:null}:
       {source:'presentation-events',presentations:r.work.presentedFrames,logicalGameFrames:null}),
     ...(display?{directXFrameEnds:0,originalDisplayIdentity:p.gdi.identity}:{}),
     qualifications:{authenticatedChain:true,fullMemoryEndpoints:true,allInstanceGlobalEndpoints:true,allCrossingStates:true,
       originalDurationAndPresentations:true,inputCoverage:true,canonicalHostParts:true,liveOriginalHooks:true,bothNativeEngines:!captureOnly,
       ...(dd?{liveOriginalDirectDrawPublications:true,canonicalRendererEndpoints:true}: {}),
       ...(d3dim?{liveOriginalD3DIMPublications:true,canonicalRendererEndpoints:true}: {}),
+      ...(opengl?{liveOriginalOpenGLPublications:true,canonicalRendererEndpoints:true}: {}),
       ...(display?{liveOriginalRendererPublications:true,canonicalRendererEndpoints:true}: {})},
     measurementReady:false,cpu:null,fps:null,
-    remaining:isDD||isD3dim?['Quiet repeated native engine-process CPU samples with full-state qualification on every repetition required.']:
+    remaining:isDD||isD3dim||isOpenGL?['Quiet repeated native engine-process CPU samples with full-state qualification on every repetition required.']:
       ['Incompatible transport-host-and-native-shell CPU scope: sound equivalent accounted quiet repeated samples and comparison admission required.',
         ...(isGdi?[]:['GDI unsupported until a fully authenticated original display ledger interface is supplied.'])]};
 }

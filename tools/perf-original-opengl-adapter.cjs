@@ -106,7 +106,10 @@ function attach({renderer,ctx,host,gdi,registry,identity}){
     const show=function(hwnd,surface,frame){
       check(this===p&&inPresent&&current,'forged OpenGL show');
       const r=Presenter.prototype._show.call(this,hwnd,surface,frame),win=renderer.windows[hwnd],layer=p.layer;
-      check(win&&win.wasm instanceof WebAssembly.Instance&&win.wasm.exports===(ctx.exports||ctx.instance?.exports)&&win.wasmMemory?.buffer===ctx.getMemory()&&
+      // The original observer exposes the native instance through its exact
+      // export facade so every crossing is observed. Preserve that live
+      // object identity; requiring instanceof would reject the maintained O.
+      check(win&&win.wasm?.exports===(ctx.exports||ctx.instance?.exports)&&win.wasmMemory?.buffer===ctx.getMemory()&&
         p.win===win&&layer===win._dxFrameLayer&&layer===win._gpuFrameLayer&&layer.canvas===surface&&
         layer.api==='gl-gps'&&layer.kind==='gpu','live OpenGL window/instance/layer');
       lastSequence=frame.presentSeq;

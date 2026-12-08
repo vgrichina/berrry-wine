@@ -185,8 +185,8 @@ function audit(log, wasm, cap) {
 // be pinned in original capture.logs. This is an explicit new consumer input
 // interface, not a way to rewrite/upgrade historical captures with assertions.
 function loadRequest(request) {
-  check(request?.schemaVersion===1&&['compressed-endpoint-request','compressed-directdraw-endpoint-request','compressed-d3dim-endpoint-request'].includes(request.kind),'request type');
-  const displayKey=request.kind==='compressed-d3dim-endpoint-request'?'d3dim':request.kind==='compressed-directdraw-endpoint-request'?'directDraw':null;
+  check(request?.schemaVersion===1&&['compressed-endpoint-request','compressed-directdraw-endpoint-request','compressed-d3dim-endpoint-request','compressed-opengl-endpoint-request'].includes(request.kind),'request type');
+  const displayKey=request.kind==='compressed-opengl-endpoint-request'?'opengl':request.kind==='compressed-d3dim-endpoint-request'?'d3dim':request.kind==='compressed-directdraw-endpoint-request'?'directDraw':null;
   const loaded=perf.loadRecipe(request.recipeDirectory), {recipe:r,artifacts:a}=loaded;
   check(r.replayTransport&&!loaded.qualification,'original compressed recipe required');
   const e=read(a.evidence), base=loaded.directory;
@@ -261,7 +261,7 @@ function loadRequest(request) {
     check(last>=first,'presentation counter reversal');presentations+=last-first;
   }
   if(displayKey){
-    const D=require(displayKey==='d3dim'?'./perf-original-d3dim-adapter.cjs':'./perf-original-directdraw-adapter.cjs'),d=original.producer?.[displayKey];
+    const D=require(displayKey==='opengl'?'./perf-original-opengl-adapter.cjs':displayKey==='d3dim'?'./perf-original-d3dim-adapter.cjs':'./perf-original-directdraw-adapter.cjs'),d=original.producer?.[displayKey];
     check(d&&equal(d.identity.input,original.producer.input)&&equal(d.identity.sources,original.producer.sources)&&
       d.identity.sourceSha256===request.sourceBase.sha256&&d.identity.wasmSha256===r.wasm.sha256&&
       d.identity.startBatch===r.work.startBatch&&d.identity.endBatch===r.work.endBatch,displayKey+' original identity');
