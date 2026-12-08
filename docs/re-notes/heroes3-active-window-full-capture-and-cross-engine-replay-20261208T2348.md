@@ -1,0 +1,15 @@
+# Heroes III ACTIVE capture2348: incomplete
+
+The requested runnable corpus entry was not completed. No WARP, independent record or d8/SpiderMonkey replay receipts were emitted. The earlier2236 one-frame window is not substituted.
+
+Pinned2308 source 2fb6bad8e929b5d0aaeb50d9fe3e2fe6f6829104, compiled source 6d5fa61471d9c3bf72916e035709c1a59647fabb, canonical 7c3d1f98135c50a5fdd281a0b35d48eff91c3f90f3df2e8d4fe499c9cb405436, twin 26660eeea221585c32079ae63e220beb271fc6fe7ed2a8a46318cddc50a76e7c, seed1873 and60 balanced ordinary minimap pans through5473 were SHA-verified before use. The original Win98 emulator map inputs serve compatibility/performance work; no guest writes, forced redraws, fingerprint remap or global remap were used. All23 normalized starting snapshot chunks matched accepted2308; there is no completed end comparison.
+
+Accepted2308 remains137 authentic presentations /136722.873 guestseconds =0.0010020269249315732 fps and guestFps. Actual middle whole prepared-window USER is37846.818ms,276.25414598540146ms/presentation; USER range34530.125..38570.173ms. These are prior measurements, not measurements from this failed capture. ACTIVE count passes; the rate alternative fails. Service5000 guest time is abstract, not physical monitor FPS.
+
+The full-memory crossing observer capture ran688.633s, logging the first pan throughmouseup1898 but no second pan1933. Exact final batch is unknown. It was excluded after static inspection also found published2fb lacks the producer's scheduled-stop acknowledgement and termination-signal forwarding. That closure branch was not reached. SIGTERM did not drain; checked owned-process SIGKILL ended exit137, supervisor leaked=false. This is not normal closure and not a game compatibility verdict. No observer cost is substituted for prepared-window CPU.
+
+Local commit cdd661a20 adds explicit ACTIVE>=100 presentation policy while preserving default8..12s validation and exact hashes, propagates policy through the producer/observer, and fixes the original-tools MIDI dependency pin. Focused policy,71 suite,108 observer, DirectDraw tamper and8 CLI closure cases plus locked build passed. Immediate strict pull failed on16 foreign WIP paths; push was not attempted. Foreign recorder/scanner changes and frozen2048 actions were preserved.
+
+Evidence: scratch/runs/heroes3-active-window-full-capture-and-cross-engine-replay-20261208T2348/. The failure-only suite JSON is not runnable. Unexecuted2700-second recovery preparation and closure-patch scripts are retained as such; they are not receipts. Git plus own-committed.patch and runtime/tool manifests recover source; shared2308 retains the exact module pair, seed, route and media. Only the unique failed start snapshot and small closed evidence remain locally.
+
+Owned box bx_z635w4pu is archived; stop stop_082818e13f44466c completed 2026-12-08T17:16:45.647Z, expiry 2026-12-08T19:55:01.920Z. All41 retrieved files were SHA-verified and fsynced before normal stop. The watchdog was disarmed; its emergency path was not exercised and contains a synchronous-wrapper incompatibility. No worker was spawned.
