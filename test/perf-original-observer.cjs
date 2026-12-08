@@ -86,6 +86,7 @@ function originalExecution(mode,dir,transient=null,optimized=true,blockCrossings
   for(let b=0;b<=4;b++){
     if(b<2){if(rec)rec.mark(1,b);continue;}
     let snap;
+    if(transient?.boundaryHostMemory&&b>=3)bytes[60000]=b===3?23:47;
     if(b===2||b===4){
       // Independent direct reads, not observer.state(), inspect every byte and
       // every actual mutable global before the adapter consumes the snapshot.
@@ -99,6 +100,7 @@ function originalExecution(mode,dir,transient=null,optimized=true,blockCrossings
       if(transient?.duplicateMark&&b===2)bridge.boundary(bd);
     }
     if(rec)rec.mark(1,b);if(b===4)break;
+    if(transient?.boundaryHostMemory&&b===3)bytes[60000]=99;
     inst.forEach(x=>x.exports.run());
   }
   if(rec){rec.finish();assert.ok(!rec.report().error,rec.report().error);}
@@ -130,6 +132,12 @@ function fixture(){
       assert.deepEqual(observed.observation.inputCoverage,eager.observation.inputCoverage);
     });
   }
+  test('endpoint synchronization preserves exact original coverage across intermediate host writes',()=>{
+    const o=originalExecution('observe',path.join(root,'boundary-host-original'),{boundaryHostMemory:true});
+    const r=originalExecution('record',path.join(root,'boundary-host-record'),{boundaryHostMemory:true});
+    for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(o.observation[key],r.observation[key]);
+    assert.deepEqual(C.audit(path.join(root,'boundary-host-record/window.warp.gz'),wasm,1024*1024).inputCoverage,o.observation.inputCoverage);
+  });
   const current=C.observer;
   // Historical canonical serializer is an independent byte-format oracle;
   // changing the fast path must not silently change existing proof chains.
