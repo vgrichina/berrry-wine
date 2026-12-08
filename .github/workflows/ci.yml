@@ -2,9 +2,9 @@
 # tools/build.sh), then the unit tier from tools/test-tiers.js split across
 # shards, then one aggregated summary. Game executables under test/binaries/
 # are gitignored, so tests that need them SKIP here (exit 77, or a missing
-# gitignored fixture detected by tools/run-core-tests.js); skips and known
-# failures are counted and listed separately in the job summary, never as
-# passes. No secrets, no deploy.
+# gitignored fixture detected by tools/run-core-tests.js). Skips and known
+# failures (tools/ci-known-failures.json) are counted and listed separately in
+# the job summary, never as passes. No secrets, no deploy.
 name: CI
 
 on:
@@ -20,21 +20,21 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  SHARDS: 8
+  SHARDS: 16
 
 jobs:
   unit:
-    name: build + unit ${{ matrix.shard }}/8
+    name: build + unit ${{ matrix.shard }}/16
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           # tools/build-budget.json and the bench box are recorded on Node 24.
           node-version: 24
@@ -51,15 +51,18 @@ jobs:
       - name: Build
         run: bash tools/build.sh
 
+      # Three at a time: each test maps a 512 MiB shared guest memory and four
+      # at once lost a 16 GB runner (shutdown signal) on the first run.
       - name: Unit tier shard ${{ matrix.shard }}
         run: >
-          node tools/run-core-tests.js --tier=unit --shard=${{ matrix.shard }}/${{ env.SHARDS }}
+          node tools/run-core-tests.js --tier=unit --jobs=3
+          --shard=${{ matrix.shard }}/${{ env.SHARDS }}
           --known-failures=tools/ci-known-failures.json
           --json=test/output/core/shard-${{ matrix.shard }}.json
 
       - name: Upload shard record
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: core-shard-${{ matrix.shard }}
           path: test/output/core/shard-${{ matrix.shard }}.json
@@ -68,7 +71,7 @@ jobs:
 
       - name: Upload logs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: core-logs-${{ matrix.shard }}
           path: |
@@ -84,13 +87,13 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           pattern: core-shard-*
           path: shards

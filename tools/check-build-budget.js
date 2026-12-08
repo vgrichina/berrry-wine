@@ -64,6 +64,7 @@ function measure(report, cal) {
     compileCpuUnits: +((compile.userMs + compile.sysMs) / cal.cpuMs).toFixed(2),
     wallMs: report.wallMs,
     compileProcs: compile.procs,
+    platform: report.platform,
   };
 }
 
@@ -94,10 +95,21 @@ function evaluate(m, base) {
   }
 
   const cpuCap = base.compileCpuUnits * (1 + CPU_SLACK);
-  if (m.compileCpuUnits > cpuCap) {
+  // Calibration units cancel load, not microarchitecture: the compile and the
+  // calibration parse are different instruction mixes, so the ratio moves with
+  // the CPU (darwin-arm64 M1 ~308, GitHub's linux-x64 runner ~454 on the same
+  // tree). Only a build on the recorded platform can fail this check; any other
+  // host gets it as a warning. Processes, RSS and src/ passes stay hard everywhere.
+  const recordedPlatform = base.recorded && base.recorded.platform;
+  const samePlatform = !recordedPlatform || !m.platform || m.platform === recordedPlatform;
+  if (m.compileCpuUnits > cpuCap && !samePlatform) {
+    warnings.push(`compile CPU ${m.compileCpuUnits} calibration units > budget ${base.compileCpuUnits} x ${1 + CPU_SLACK} ` +
+      `(${cpuCap.toFixed(2)}), but the budget was recorded on ${recordedPlatform} and this is ${m.platform}: ` +
+      'units are not comparable across CPUs (warning only)');
+  } else if (m.compileCpuUnits > cpuCap) {
     errors.push(`compile CPU ${m.compileCpuUnits} calibration units (${(m.compileCpuMs / 1000).toFixed(1)} s / ${m.calibrationMs} ms) ` +
       `> budget ${base.compileCpuUnits} x ${1 + CPU_SLACK} (${cpuCap.toFixed(2)})`);
-  } else if (m.compileCpuUnits <= base.compileCpuUnits * (1 - CPU_RATCHET)) {
+  } else if (samePlatform && m.compileCpuUnits <= base.compileCpuUnits * (1 - CPU_RATCHET)) {
     hints.push(`compile CPU ${m.compileCpuUnits} units is >= ${CPU_RATCHET * 100}% under budget ${base.compileCpuUnits}`);
   }
 
@@ -126,7 +138,8 @@ function baselineFrom(m, report) {
 }
 
 function selfTest() {
-  const base = { procs: 50, compilerPeakRssMb: 900, srcReadPasses: 20, compileCpuUnits: 100, wallMs: 40000 };
+  const base = { procs: 50, compilerPeakRssMb: 900, srcReadPasses: 20, compileCpuUnits: 100, wallMs: 40000,
+    recorded: { platform: 'darwin-arm64' } };
   const good = { procs: 50, compileProcs: 1, compilerPeakRssMb: 950, srcReadPasses: 20.1, srcBytes: 1, srcTreeBytes: 1,
     compileCpuMs: 30000, calibrationMs: 300, compileCpuUnits: 100, wallMs: 50000 };
   const cases = [
@@ -137,6 +150,9 @@ function selfTest() {
     ['compile CPU x1.2', { compileCpuUnits: 120 }, 1, 0, 0],
     ['compile CPU x1.14 tolerated', { compileCpuUnits: 114 }, 0, 0, 0],
     ['compile CPU 10% better', { compileCpuUnits: 90 }, 0, 0, 1],
+    ['compile CPU x1.5 on the recorded platform', { compileCpuUnits: 150, platform: 'darwin-arm64' }, 1, 0, 0],
+    ['compile CPU x1.5 on another platform warns only', { compileCpuUnits: 150, platform: 'linux-x64' }, 0, 1, 0],
+    ['RSS +11% on another platform still fails', { compilerPeakRssMb: 1000, platform: 'linux-x64' }, 1, 0, 0],
     ['wall x2 warns only', { wallMs: 80000 }, 0, 1, 0],
     ['no preload records', { procs: 0, compileProcs: 0 }, 1, 0, 0],
   ];

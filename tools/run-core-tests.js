@@ -7,6 +7,12 @@
 //        [--heap=MB] [--only=REGEX] [--shard=I/N] [--known-failures=FILE]
 //        [--summary=FILE] [--json=FILE]
 //   node tools/run-core-tests.js --aggregate=DIR [--summary=FILE]
+//        [--record-known-failures=tools/ci-known-failures.json]
+//
+// To refresh the known-failures list from a CI run:
+//   gh run download RUN -p 'core-shard-*' -D /tmp/shards
+//   node tools/run-core-tests.js --aggregate=/tmp/shards --summary= \
+//        --record-known-failures=tools/ci-known-failures.json
 //
 // Same contract as test/run-all.sh, which stays the local multi-tier runner:
 //   - membership comes from tools/test-tiers.js (the "complete test-tier
@@ -86,6 +92,7 @@ function parseArgs(argv) {
     else if ((m = /^--summary=(.*)$/.exec(a))) opts.summary = m[1] || null;
     else if ((m = /^--json=(.+)$/.exec(a))) opts.json = m[1];
     else if ((m = /^--aggregate=(.+)$/.exec(a))) opts.aggregate = m[1];
+    else if ((m = /^--record-known-failures=(.+)$/.exec(a))) opts.recordKnown = m[1];
     else if (a === '-h' || a === '--help') usage();
     else usage(`unknown argument ${a}`);
   }
@@ -283,10 +290,37 @@ function aggregate(opts) {
   const tier = records[0].tier;
   console.log(`aggregated ${records.length}/${expected} shard record(s), tier ${tier}`);
   const counts = printTotals(results, wall);
-  if (opts.summary) {
-    writeSummary(opts.summary, `Core tests: ${tier} tier, ${records.length} shard(s), slowest shard ${wall.toFixed(0)} s`, results, wall);
+  if (records.length !== expected) {
+    console.log(`::error title=Missing shard records::${expected - records.length} of ${expected} shards produced no record ` +
+      '(build failed, runner lost, or cancelled); their tests are neither passed nor skipped');
   }
+  if (opts.summary) {
+    writeSummary(opts.summary, `Core tests: ${tier} tier, ${records.length}/${expected} shard(s), slowest shard ${wall.toFixed(0)} s`, results, wall);
+  }
+  if (opts.recordKnown) recordKnownFailures(opts.recordKnown, records);
   process.exit(counts.FAIL || records.length !== expected ? 1 : 0);
+}
+
+// Maintainer step, never run by CI: fold the FAILs of downloaded shard records
+// into the known-failures file, each with the platform, commit and the error
+// it measured. Existing entries keep their reasons.
+function recordKnownFailures(file, records) {
+  const current = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
+  let added = 0;
+  for (const record of records) {
+    const where = `${record.platform || 'unknown platform'}${record.commit ? ` @ ${record.commit.slice(0, 9)}` : ''}`;
+    for (const r of record.results) {
+      if (r.status !== 'FAIL' || current[r.file]) continue;
+      current[r.file] = `${where}: ${r.reason}`;
+      added++;
+    }
+  }
+  const sorted = {};
+  for (const key of Object.keys(current).sort((a, b) => (a.startsWith('//') ? -1 : b.startsWith('//') ? 1 : a.localeCompare(b)))) {
+    sorted[key] = current[key];
+  }
+  fs.writeFileSync(file, JSON.stringify(sorted, null, 2) + '\n');
+  console.log(`run-core-tests: recorded ${added} new known failure(s) in ${file}`);
 }
 
 async function main() {
@@ -335,7 +369,9 @@ async function main() {
   }
   if (opts.json) {
     fs.mkdirSync(path.dirname(path.resolve(opts.json)), { recursive: true });
-    fs.writeFileSync(opts.json, JSON.stringify({ tier: opts.tier, shard: opts.shard, wallSeconds: wall, counts, results }, null, 1) + '\n');
+    fs.writeFileSync(opts.json, JSON.stringify({ tier: opts.tier, shard: opts.shard, wallSeconds: wall, counts,
+      platform: `${process.platform}-${process.arch}`, node: process.version,
+      commit: process.env.GITHUB_SHA || null, results }, null, 1) + '\n');
   }
   process.exit(counts.FAIL ? 1 : 0);
 }
