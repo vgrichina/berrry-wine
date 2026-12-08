@@ -24,15 +24,22 @@ function watch(child, engine, counter, fail) {
   const counterSha256 = sha(fs.readFileSync(counter));
   let enginePid=null, startToken=null, observations=0, custodyError=null;
   const descendants = new Map();
-  const token = pid => {const s=fs.readFileSync('/proc/'+pid+'/stat','utf8');return s.slice(s.lastIndexOf(')')+2).split(/\s+/)[19];};
+  const state = pid => {const raw=fs.readFileSync('/proc/'+pid+'/stat','utf8'),s=raw.slice(raw.lastIndexOf(')')+2).split(/\s+/);return {phase:s[0],start:s[19]};};
+  const token = pid => state(pid).start;
+  const observedExit = pid => {const s=state(pid);return pid===enginePid&&s.start===startToken&&observations>0&&['Z','X'].includes(s.phase);};
   const children = pid => [...new Set(fs.readdirSync('/proc/'+pid+'/task').flatMap(t =>
     fs.readFileSync('/proc/'+pid+'/task/'+t+'/children','utf8').trim().split(/\s+/).filter(Boolean).map(Number)))];
   const poll = () => {
+    let pid=null;
     try {
       const ids=children(child.pid);
       if (!ids.length) return;
       if (ids.length!==1) throw Error('counter child ambiguity');
-      const pid=ids[0], exe=fs.realpathSync('/proc/'+pid+'/exe');
+      pid=ids[0];
+      // Linux removes the executable link while an exited child awaits wait4.
+      // Only a previously observed engine with the same start token may close.
+      if(observedExit(pid))return;
+      const exe=fs.realpathSync('/proc/'+pid+'/exe');
       if (enginePid===null && exe===counter) return;
       if (exe!==engine.realpath) throw Error('actual engine executable mismatch');
       const start=token(pid);
@@ -41,7 +48,10 @@ function watch(child, engine, counter, fail) {
       const queue=children(pid);
       while(queue.length) {const p=queue.shift();if(descendants.has(p))continue;descendants.set(p,token(p));queue.push(...children(p));}
       if(descendants.size) throw Error('engine descendants unsupported');
-    } catch(e) {if(!['ENOENT','ESRCH'].includes(e.code)){custodyError=e.message;fail(e);}}
+    } catch(e) {
+      if(e.code==='EACCES'&&pid!==null)try{if(observedExit(pid))return;}catch(exitError){if(!['ENOENT','ESRCH'].includes(exitError.code)){custodyError=exitError.message;fail(exitError);return;}}
+      if(!['ENOENT','ESRCH'].includes(e.code)){custodyError=e.message;fail(e);}
+    }
   };
   const timer=setInterval(poll,1);
   return () => {

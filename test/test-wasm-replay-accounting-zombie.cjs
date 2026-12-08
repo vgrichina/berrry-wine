@@ -1,0 +1,13 @@
+'use strict';
+const fs=require('fs'),vm=require('vm'),crypto=require('crypto'),a=require('assert/strict');
+const source=fs.readFileSync(require.resolve('../tools/wasm-replay/native-accounting.cjs'),'utf8'),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
+function fixture(){let poll,phase='R',start='123',denied=false,transition=false,exeReads=0;const failures=[],engineBytes=Buffer.from('engine'),counterBytes=Buffer.from('counter'),engine={realpath:'/engine',sha256:sha(engineBytes),format:'ELF'};
+ const fake={readFileSync(f){if(f==='/counter')return counterBytes;if(f==='/engine')return engineBytes;if(f==='/proc/100/task/100/children')return '200';if(f==='/proc/200/task/200/children')return '';if(f==='/proc/200/stat'){const v=Array(20).fill('0');v[0]=phase;v[19]=start;return '200 (engine name) '+v.join(' ');}throw Error('unexpected read '+f);},readdirSync(f){if(f==='/proc/100/task')return ['100'];if(f==='/proc/200/task')return ['200'];throw Error('unexpected directory '+f);},realpathSync(f){a.equal(f,'/proc/200/exe');exeReads++;if(denied){if(transition)phase='Z';throw Object.assign(Error('denied'),{code:'EACCES'});}return '/engine';}};
+ const m={exports:{}},context={require:n=>n==='node:fs'?fake:require(n),module:m,Buffer,process:{kill(){throw Object.assign(Error('gone'),{code:'ESRCH'});}},setInterval(fn){poll=fn;return 1;},clearInterval(){}};vm.runInNewContext(source,context);const close=m.exports.watch({pid:100},engine,'/counter',e=>failures.push(e.message));
+ return {poll:()=>poll(),close,failures,set(v){if(v.phase)phase=v.phase;if(v.start)start=v.start;if(v.denied!==undefined)denied=v.denied;if(v.transition!==undefined)transition=v.transition;},get exeReads(){return exeReads;},accept:m.exports.accept};}
+let f=fixture();f.poll();f.set({phase:'Z',denied:true});f.poll();a.equal(f.exeReads,1);a.equal(f.failures.length,0);let r=f.close();a.equal(r.observations,1);a.equal(r.custodyError,null);a.equal(f.accept('CPURUN 10 2 0\n',{code:0,signal:null,stdoutEOF:true,stderrEOF:true},r).userMicroseconds,10);
+f=fixture();f.poll();f.set({denied:true,transition:true});f.poll();a.equal(f.failures.length,0);a.equal(f.close().observations,1);
+f=fixture();f.poll();f.set({denied:true});f.poll();a.deepEqual(f.failures,['denied']);a.throws(()=>f.accept('CPURUN 10 2 0\n',{code:0,signal:null,stdoutEOF:true,stderrEOF:true},f.close()),/custody/);
+f=fixture();f.set({phase:'Z',denied:true});f.poll();a.deepEqual(f.failures,['denied']);a.equal(f.close().observations,0);
+f=fixture();f.poll();f.set({phase:'Z',start:'456',denied:true});f.poll();a.deepEqual(f.failures,['denied']);
+console.log('PASS observed zombie close and exit-between-stat/exe race; live denial, unobserved exit and reused PID remain rejected');
