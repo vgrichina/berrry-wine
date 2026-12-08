@@ -247,3 +247,26 @@ capability/acknowledged Quit and repeated quiet-engine measurements remain open.
 ## Current published service-clock performance preparation (2026-12-08,2128)
 
 [Opening window proof](../perf/captain-claw-service-gameplay-performance-window-20261208T2128.md): published eb3/defaultservice5000, newly earned neutral La Roca1511..1521 =9954guestms, existing authentic DirectDraw completed publications, full512/2×4442/19 beforeSTEP and independent exact endpoints/+40/PNG. No deeper game progress. Actual earned-load/producer/preparation gates pass; CPU/FPSnull, faithful original/record capture placement exception PENDING. Historical2028 e8 scope remains unchanged.
+
+## Actual prepared-window performance numbers (2026-12-08,2208)
+
+Quiet box measurement of the exact 2128 stationary La Roca window gives
+**36.29829942467195 CPU-derived fps**, **0.4018485031143259 guestFps**, and
+**27.5495 USER CPU ms per completed frame** (actual middle rep1
+of five, range 25.78425..28.1135 ms/frame). Four authentic 640×480
+DirectDraw compositor publications473→477 over9954guestms/49772blocks;
+no batch-as-frame calculation. Five observer-free native process/all-thread
+CPU deltas exclude boot/restore/full observers/capture hooks; five separate
+captures match both canonical renderer endpoints and the exact2128event chain.
+All ten scopes CLIstop1522/runtime0/supervisor0/leakedfalse.
+
+Actual published main c53aabb7 host/CLI is used with active-path changes
+proved irrelevant to this non-threaded window; the exact historical
+eb3/065bad/compiled1952 module is retained. Current WAT runtime/snapshot
+compatibility is unproven: these are **not current-WAT runtime numbers**.
+WARP, SpiderMonkey, physical monitor FPS and native guest exit remain open
+caveats; no deeper gameplay was attempted. Evidence and engine/hardware/source
+hashes: `scratch/runs/captain-claw-prepared-window-performance-numbers-20261208T2208/`;
+numeric suite: `scratch/perf-suite/captain_claw_demo/prepared-window-performance-numbers-20261208T2208.json`.
+All49small evidence files were SHA-verified and fsynced before box
+`bx_8cbqwj8s` archived; completed receipt `stop_e353a14c695513f1`.
