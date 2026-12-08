@@ -258,7 +258,7 @@ itself until every stage is done:
 1. Guest runtime retired (§2). On failure: `_guestRuntimeRetirementError`, and stop here for good.
 2. Render manager retired (§3). On failure: `_renderWorkerRetirementError`; `_renderWorkerRetirement` stays set, so every later call returns early.
 3. `closeGlide`, the final GL flush, and `_deleteOwnSurfacePresentations`.
-4. Clear the renderer fields that still point at *this* host's instance or Memory, so a replacement host is not disturbed.
+4. Drop every renderer window record that still names *this* host's instance or Memory (a Threads guest keeps creating windows through brokered calls until its Worker retires, after `stop()` already removed its windows; a leftover record failed the next launch's first repaint), then clear the renderer fields that still point at them, so a replacement host is not disturbed. Pinned by `test-release-late-guest-windows.js`.
 5. Run `_importMemoryReleases`.
 6. Null `_hostImports`, `_mainImports`, `threadManager`, `guestWorker`, `_guestWorkerStarting`, `instance`, `memory`, `_wasmModule`, `hostCtx`, `_helpCtx`.
 
@@ -294,6 +294,7 @@ is reloaded, so pinned is a bug to fix, never a steady state.
 | host stop and memory | `test/test-host-worker-lifecycle.js`, `test-host-worker-lifecycle-independent.js`, `test-web-shutdown.js`, `test-process-shutdown-parameters.js` |
 | workers | `test-guest-host-stop-fanout.js`, `test-guest-thread-bootstrap-cleanup.js`, `test-guest-main-start-cleanup.js`, `test-guest-worker-retiring-callback.js`, `test-worker-bootstrap-retirement.js`, `test-thread-retired-stack-lease.js`, `test-thread-retirement-heap.cjs`, `test-native-quit-critical-section-retirement.cjs` |
 | render | `test-render-worker-lifecycle.js`, `test-render-manager-stop-frames.js`, `test-d3dim-current-stream-shutdown.js`, `test-gpu-stream-doorbell-retirement.js`, `test-gpu-stream-foreign-retirement.cjs` |
+| browsers (Chromium, Firefox, WebKit, WebKit iPhone) | `test-browser-lifecycle-engines-web.js`: launch, close, relaunch, visibility, pagehide, shutdown with an unresolved render-endpoint request; `--no-isolation` for the cooperative page, `--cycles=N` for close-while-booting races |
 | startup cancellation | `test-asset-load-cancellation.js`, `test-asset-integrity-bundle-cancellation.cjs` |
 
 ## Open gaps
@@ -307,3 +308,5 @@ fixed bug.
 4. In the browser, the GPS bridges have no explicit close. `closeGLRender` is referenced but not defined.
 5. Yield 4 is never set; yields 18, 19 and 23 are missing from the header comment; the cooperative step has no branch for 6, 19 or 23.
 6. A pinned process is reported only by a log line. Nothing on the page shows that 512 MiB is retained.
+7. A guest parked on a render-endpoint request that the render Worker never answers pins its process: the guest Worker cannot answer the scoped-loader retirement ask, the guest retirement times out (step 1), and the render Worker, the page's pending requests and the Memory are never released. Reproduce with `test-browser-lifecycle-engines-web.js --engines=chromium --hold-guest` (expected FAIL).
+8. A Threads host does not release on `pagehide` synchronously (`releaseNow`): release waits for the guest Worker retirement, so a page frozen into the back-forward cache right after `pagehide` keeps its 512 MiB until it is restored or discarded. The browser test reports this as `sync-release=false`.
