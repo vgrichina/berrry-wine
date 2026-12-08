@@ -1132,7 +1132,12 @@
     (if (i32.eqz (local.get $windowed)) (then
       (if (call $dx_target_hwnd) (then
         (call $host_move_window (call $dx_target_hwnd)
-          (i32.const 0) (i32.const 0) (local.get $w) (local.get $h) (i32.const 0))))))
+          (i32.const 0) (i32.const 0) (local.get $w) (local.get $h) (i32.const 0))
+        ;; The client rect is USER state, not the renderer's: recompute it from
+        ;; the new window rect as SetDisplayMode does, or GetClientRect keeps
+        ;; the pre-device size. GTA III's RenderWare refuses a 640x480 camera
+        ;; when the client of its 648x476 window still reads 476 rows high.
+        (call $defwndproc_do_nccalcsize (call $dx_target_hwnd))))))
     (local.set $program (call $d3d9_program_alloc))
     (if (i32.eqz (local.get $program)) (then
       (i32.store offset=0 (global.get $reg_base) (i32.const 0x8007000E)) (return)))
