@@ -75,7 +75,7 @@ function configure(args){
     }
     if(fileArg)sources.add(path.resolve(fileArg.slice(13)));
     if(!recording){
-      const files=[...sources].map(f=>path.relative(repo,f)).filter(f=>!f.startsWith('../')&&!f.startsWith('scratch/')&&!f.startsWith('node_modules/'));
+      const files=[...sources].map(f=>path.relative(repo,f)).filter(f=>!f.startsWith('../')&&!f.startsWith('scratch/')&&!f.startsWith('node_modules/')&&!f.startsWith('test/binaries/'));
       // Diff the bytes actually read by this runtime. A scoped immutable
       // loader may serve published Git blobs while unrelated WIP is present.
       const git=(args,input)=>cp.execFileSync('git',args,{cwd:repo,input,maxBuffer:16*1024*1024});
@@ -118,7 +118,7 @@ function configure(args){
       const gl=require('./wasm-replay/wasm-sigs.js').parse(source).globals.filter(g=>g.mutable),offset=gl.findIndex(g=>g.index===index);
       check(offset>=0,'actual presentation global');
       const ms=saved.hostClock.publishedMilliseconds,rows={};
-      saved.meta.instances.forEach((v,i)=>{rows[i?'T'+v.tid:'main']={frameEnds:saved.globals[i][offset]>>>0};});
+      saved.meta.instances.forEach((v,i)=>{rows[i?(c.presentation==='directdraw'?'I'+i+':':'')+'T'+v.tid:'main']={frameEnds:saved.globals[i][offset]>>>0};});
       packet={batch,snapshot,boundary:{batch,guestMilliseconds:ms,presentation:{guestMs:ms,logical:null,rows}}};
     }
     // Same exact loop-top order in the original and separate recording.

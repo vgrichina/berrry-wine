@@ -137,7 +137,10 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       check(boundary.batch===batch&&clock===saved.hostClock.publishedMilliseconds&&boundary.presentation?.guestMs===clock&&boundary.presentation.logical===null,'original clock boundary');
       const present=Q.getterGlobal(wasm,'get_present_frame_ends'),expected={};
       saved.meta.instances.forEach((v,i)=>{check(v.kind===(i?'coop':'main')&&(i||v.tid===0),'instance identity');
-        const id=i?'T'+v.tid:'main';check(!Object.hasOwn(expected,id),'duplicate thread identity');expected[id]={frameEnds:live.rows[i].globals.find(g=>g.index===present).words[0]>>>0};});
+        // Retired cooperative instances remain in the canonical snapshot and
+        // a later live instance can reuse their guest tid. Preserve every
+        // instance's ordinal, rather than collapsing its complete globals.
+        const id=i?(displayKind==='directDraw'?'I'+i+':':'')+'T'+v.tid:'main';check(!Object.hasOwn(expected,id),'duplicate thread identity');expected[id]={frameEnds:live.rows[i].globals.find(g=>g.index===present).words[0]>>>0};});
       check(equal(expected,boundary.presentation.rows),'all-instance original presentation count');
       check(!Object.hasOwn(boundary.presentation,'gdiDisplay'),'GDI unsupported: caller-supplied ledger; live renderer adapter required');
       check(!Object.hasOwn(boundary.presentation,'directDraw'),'caller-supplied DirectDraw ledger');

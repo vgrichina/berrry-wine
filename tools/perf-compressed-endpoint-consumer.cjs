@@ -221,7 +221,7 @@ function loadRequest(request) {
       b.presentation?.guestMs===b.guestMilliseconds&&b.presentation.logical===null,'original host clock boundary');
     const rows={};for(const [i,instance] of start.meta.instances.entries()){
       check(instance.kind===(i?'coop':'main')&&Number.isSafeInteger(instance.tid)&&instance.tid>=0&&(i||instance.tid===0),'instance denominator identity');
-      const id=i?'T'+instance.tid:'main';check(!Object.hasOwn(rows,id),'duplicate thread denominator');
+      const id=i?(request.kind==='compressed-directdraw-endpoint-request'?'I'+i+':':'')+'T'+instance.tid:'main';check(!Object.hasOwn(rows,id),'duplicate thread denominator');
       rows[id]={frameEnds:endpoints[n].rows[i].globals.find(g=>g.index===present).words[0]>>>0};
     }
     check(equal(rows,b.presentation.rows),'all-instance presentation boundary');
