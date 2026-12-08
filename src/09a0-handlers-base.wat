@@ -137,6 +137,13 @@
     ;; DirectMusic's COM object is implemented by the dispatcher. Publish the
     ;; component through the same module identity/refcount path as DirectInput.
     (if (i32.eq (local.get $idx) (i32.const 50)) (then (return "dmusic")))
+    ;; DirectPlay8's NAT helper ships with the DirectX 8.1 runtime that
+    ;; D3D8.DLL's version resource already claims, and the SDK's GetDXVersion
+    ;; tells 8.1 from 8.0 only by whether LoadLibrary finds it. GTA III does
+    ;; exactly that (0x00581073) and refuses to start without it. The module
+    ;; has an identity only: nothing registers its COM class, so a real
+    ;; DirectPlay8 caller still fails in CoCreateInstance.
+    (if (i32.eq (local.get $idx) (i32.const 51)) (then (return "dpnhpast")))
     (if (i32.ge_u (local.get $idx) (i32.const 11)) (then (return "")))
     (local.set $entry (global.get $STATIC_SYS_DLL_NAMES))
     (block $done (loop $skip
