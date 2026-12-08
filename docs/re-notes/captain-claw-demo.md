@@ -243,3 +243,7 @@ CPU/FPS remain null. Heavy capture remains off coordinator pending the owner's
 explicit capture-box source/media exception and an efficient immutable generic
 interface. The unique suite recipe is preparation only; full crossing, original
 capability/acknowledged Quit and repeated quiet-engine measurements remain open.
+
+## Current published service-clock performance preparation (2026-12-08,2128)
+
+[Opening window proof](../perf/captain-claw-service-gameplay-performance-window-20261208T2128.md): published eb3/defaultservice5000, newly earned neutral La Roca1511..1521 =9954guestms, existing authentic DirectDraw completed publications, full512/2×4442/19 beforeSTEP and independent exact endpoints/+40/PNG. No deeper game progress. Actual earned-load/producer/preparation gates pass; CPU/FPSnull, faithful original/record capture placement exception PENDING. Historical2028 e8 scope remains unchanged.
