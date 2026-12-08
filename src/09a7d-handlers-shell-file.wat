@@ -1021,8 +1021,279 @@
     (call $heap_free (local.get $node))
     (global.set $eip (local.get $callback)))
 
+  ;; ---- pending overlapped file reads -------------------------------------
+  ;; ReadFile with an OVERLAPPED on a handle opened with FILE_FLAG_OVERLAPPED
+  ;; is asynchronous in Win32: FALSE + ERROR_IO_PENDING, OVERLAPPED.Internal =
+  ;; STATUS_PENDING, hEvent reset; later Internal/InternalHigh get the result,
+  ;; hEvent (or, without one, the file object itself) is signalled. Software is
+  ;; written against that window. GTA III's CdStream sync is racy without it:
+  ;; with the read finished inside ReadFile, the stream thread's whole tail ran
+  ;; between the main thread's "still reading?" test and its "I am waiting"
+  ;; store, skipped the semaphore release, and main waited forever.
+  ;;
+  ;; Model. The bytes are copied into the guest buffer when the request is
+  ;; issued (Win32 leaves the buffer undefined until completion, so this is
+  ;; within the contract), which keeps a lazy-mount park and every error on the
+  ;; issuing ReadFile, where $io_block can retry it, and makes the completion an
+  ;; infallible publish any thread can perform. The status is published after a
+  ;; modelled transfer time on the guest clock ($host_get_ticks): 1 ms of
+  ;; command overhead plus 16 KB per ms (a ~16 MB/s late-1990s IDE disk read
+  ;; from its cache; seeks are not modelled). Completion is performed by
+  ;;   * $ovl_poll at every Win32 call ($win32_dispatch_inner), which serves
+  ;;     guests that poll Internal (HasOverlappedIoCompleted) between calls;
+  ;;   * GetOverlappedResult(bWait=TRUE) and every wait on the request's hEvent
+  ;;     or file handle: these sleep the calling thread until the deadline and
+  ;;     re-run the same call ($ovl_sleep_retry), so the scheduler, not a spin,
+  ;;     carries the thread to its completion in every host mode.
+  ;; A file handle with nothing in flight is signalled, which is what the
+  ;; scheduler already answers for one; a pending one is never handed to it.
+  ;;
+  ;; $OVL_TABLE layout: +0 lock (8 bytes), +8 live request count, +12 tracked
+  ;; handle count, +0x40 64 FILE_FLAG_OVERLAPPED handles, +0x140 64 requests of
+  ;; 32 bytes: +0 OVERLAPPED* (0 = free), +4 file handle, +8 hEvent (low bit
+  ;; cleared), +12 deadline tick, +16 bytes, +20 NTSTATUS to publish, +24 tid.
+  (global $OVL_MAX i32 (i32.const 64))
+  ;; Set by $ovl_related_ms: a waited handle is a file with a request in flight.
+  (global $ovl_gate_file (mut i32) (i32.const 0))
+
+  (func $ovl_lock (call $lock_acquire (global.get $OVL_TABLE)))
+  (func $ovl_unlock (call $lock_release (global.get $OVL_TABLE)))
+  (func $ovl_handle_at (param $i i32) (result i32)
+    (i32.add (global.get $OVL_TABLE) (i32.add (i32.const 0x40) (i32.shl (local.get $i) (i32.const 2)))))
+  (func $ovl_op_at (param $i i32) (result i32)
+    (i32.add (global.get $OVL_TABLE) (i32.add (i32.const 0x140) (i32.shl (local.get $i) (i32.const 5)))))
+
+  ;; CreateFile with FILE_FLAG_OVERLAPPED. With the set full the handle stays
+  ;; untracked and its reads complete inside ReadFile, which Win32 permits.
+  (func $ovl_handle_add (param $h i32)
+    (local $i i32) (local $free i32)
+    (if (i32.or (i32.eqz (local.get $h)) (i32.eq (local.get $h) (i32.const -1))) (then (return)))
+    (local.set $free (i32.const -1))
+    (call $ovl_lock)
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (global.get $OVL_MAX)))
+      (if (i32.eq (i32.load (call $ovl_handle_at (local.get $i))) (local.get $h))
+        (then (call $ovl_unlock) (return)))
+      (if (i32.and (i32.lt_s (local.get $free) (i32.const 0))
+                   (i32.eqz (i32.load (call $ovl_handle_at (local.get $i)))))
+        (then (local.set $free (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (if (i32.ge_s (local.get $free) (i32.const 0))
+      (then
+        (i32.store (call $ovl_handle_at (local.get $free)) (local.get $h))
+        (i32.store offset=12 (global.get $OVL_TABLE)
+          (i32.add (i32.load offset=12 (global.get $OVL_TABLE)) (i32.const 1)))))
+    (call $ovl_unlock))
+
+  ;; CreateFileA/W's result: track it with FILE_FLAG_OVERLAPPED, and never
+  ;; let a reused handle number inherit an earlier file's tracking.
+  (func $ovl_handle_opened (param $h i32) (param $flags i32)
+    (if (i32.or (i32.eqz (local.get $h)) (i32.eq (local.get $h) (i32.const -1))) (then (return)))
+    (if (i32.and (local.get $flags) (i32.const 0x40000000))
+      (then (call $ovl_handle_add (local.get $h)))
+      (else (call $ovl_cancel_handle (local.get $h) (i32.const 0) (i32.const 1)))))
+
+  (func $ovl_handle_tracked (param $h i32) (result i32)
+    (local $i i32)
+    (if (i32.eqz (i32.load offset=12 (global.get $OVL_TABLE))) (then (return (i32.const 0))))
+    (if (i32.eqz (local.get $h)) (then (return (i32.const 0))))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (global.get $OVL_MAX)))
+      (if (i32.eq (i32.atomic.load (call $ovl_handle_at (local.get $i))) (local.get $h))
+        (then (return (i32.const 1))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (i32.const 0))
+
+  ;; Publish request $op's result and free it. Caller holds the lock.
+  ;; InternalHigh goes first: Internal leaving STATUS_PENDING is what a guest
+  ;; polling HasOverlappedIoCompleted takes as "done".
+  (func $ovl_publish_locked (param $op i32)
+    (local $ovl i32) (local $event i32)
+    (local.set $ovl (i32.load (local.get $op)))
+    (local.set $event (i32.load offset=8 (local.get $op)))
+    (call $gs32 (i32.add (local.get $ovl) (i32.const 4)) (i32.load offset=16 (local.get $op)))
+    (call $gs32 (local.get $ovl) (i32.load offset=20 (local.get $op)))
+    (i32.store (local.get $op) (i32.const 0))
+    (i32.store offset=8 (global.get $OVL_TABLE)
+      (i32.sub (i32.load offset=8 (global.get $OVL_TABLE)) (i32.const 1)))
+    (if (local.get $event) (then (drop (call $host_set_event (local.get $event))))))
+
+  ;; Complete every request whose deadline has passed.
+  (func $ovl_poll
+    (local $i i32) (local $op i32) (local $now i32)
+    (if (i32.eqz (i32.atomic.load offset=8 (global.get $OVL_TABLE))) (then (return)))
+    (local.set $now (call $host_get_ticks))
+    (call $ovl_lock)
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (global.get $OVL_MAX)))
+      (local.set $op (call $ovl_op_at (local.get $i)))
+      (if (i32.and (i32.ne (i32.load (local.get $op)) (i32.const 0))
+                   (i32.ge_s (i32.sub (local.get $now) (i32.load offset=12 (local.get $op))) (i32.const 0)))
+        (then (call $ovl_publish_locked (local.get $op))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (call $ovl_unlock))
+
+  ;; Queue a read whose bytes are already in the buffer. 1 when it is pending,
+  ;; 0 when every slot is busy (the caller then completes it synchronously).
+  (func $ovl_issue (param $h i32) (param $ovl i32) (param $bytes i32) (param $event i32) (result i32)
+    (local $i i32) (local $op i32)
+    (call $ovl_lock)
+    (block $found (loop $scan
+      (if (i32.ge_u (local.get $i) (global.get $OVL_MAX))
+        (then (call $ovl_unlock) (return (i32.const 0))))
+      (local.set $op (call $ovl_op_at (local.get $i)))
+      (br_if $found (i32.eqz (i32.load (local.get $op))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (i32.store offset=4 (local.get $op) (local.get $h))
+    (i32.store offset=8 (local.get $op) (local.get $event))
+    (i32.store offset=12 (local.get $op)
+      (i32.add (call $host_get_ticks)
+        (i32.add (i32.const 1) (i32.shr_u (local.get $bytes) (i32.const 14)))))
+    (i32.store offset=16 (local.get $op) (local.get $bytes))
+    (i32.store offset=20 (local.get $op) (i32.const 0)) ;; STATUS_SUCCESS
+    (i32.store offset=24 (local.get $op) (global.get $current_thread_id))
+    (i32.store (local.get $op) (local.get $ovl))
+    (i32.store offset=8 (global.get $OVL_TABLE)
+      (i32.add (i32.load offset=8 (global.get $OVL_TABLE)) (i32.const 1)))
+    (call $ovl_unlock)
+    (i32.const 1))
+
+  ;; Milliseconds until request $ovl completes, or -1 when it is not in flight.
+  (func $ovl_remaining_ms (param $ovl i32) (result i32)
+    (local $i i32) (local $op i32) (local $left i32)
+    (local.set $left (i32.const -1))
+    (call $ovl_lock)
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (global.get $OVL_MAX)))
+      (local.set $op (call $ovl_op_at (local.get $i)))
+      (if (i32.and (i32.ne (local.get $ovl) (i32.const 0))
+                   (i32.eq (i32.load (local.get $op)) (local.get $ovl)))
+        (then
+          (local.set $left (i32.sub (i32.load offset=12 (local.get $op)) (call $host_get_ticks)))
+          (if (i32.lt_s (local.get $left) (i32.const 0)) (then (local.set $left (i32.const 0))))
+          (br $done)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (call $ovl_unlock)
+    (local.get $left))
+
+  ;; Shortest time until a request that will signal one of the $n handles at
+  ;; wasm address $handles completes, or -1 when none will. Sets
+  ;; $ovl_gate_file when one of them is a file handle with a request in flight.
+  (func $ovl_related_ms (param $handles i32) (param $n i32) (result i32)
+    (local $i i32) (local $j i32) (local $op i32) (local $h i32) (local $best i32) (local $left i32)
+    (local $now i32)
+    (global.set $ovl_gate_file (i32.const 0))
+    (local.set $best (i32.const -1))
+    (if (i32.eqz (i32.atomic.load offset=8 (global.get $OVL_TABLE))) (then (return (i32.const -1))))
+    (local.set $now (call $host_get_ticks))
+    (call $ovl_lock)
+    (block $done (loop $ops
+      (br_if $done (i32.ge_u (local.get $i) (global.get $OVL_MAX)))
+      (local.set $op (call $ovl_op_at (local.get $i)))
+      (if (i32.load (local.get $op))
+        (then
+          (local.set $j (i32.const 0))
+          (block $hdone (loop $hs
+            (br_if $hdone (i32.ge_u (local.get $j) (local.get $n)))
+            (local.set $h (i32.load (i32.add (local.get $handles) (i32.shl (local.get $j) (i32.const 2)))))
+            (if (i32.or
+                  (i32.eq (local.get $h) (i32.load offset=4 (local.get $op)))
+                  (i32.and (i32.ne (local.get $h) (i32.const 0))
+                           (i32.eq (local.get $h) (i32.load offset=8 (local.get $op)))))
+              (then
+                (if (i32.eq (local.get $h) (i32.load offset=4 (local.get $op)))
+                  (then (global.set $ovl_gate_file (i32.const 1))))
+                (local.set $left (i32.sub (i32.load offset=12 (local.get $op)) (local.get $now)))
+                (if (i32.lt_s (local.get $left) (i32.const 0)) (then (local.set $left (i32.const 0))))
+                (if (i32.or (i32.lt_s (local.get $best) (i32.const 0))
+                            (i32.lt_s (local.get $left) (local.get $best)))
+                  (then (local.set $best (local.get $left))))))
+            (local.set $j (i32.add (local.get $j) (i32.const 1)))
+            (br $hs)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $ops)))
+    (call $ovl_unlock)
+    (local.get $best))
+
+  ;; Sleep the calling thread for $ms and then re-run the current API call with
+  ;; its stdcall frame intact ($io_block's contract, with a timed sleep in
+  ;; place of the I/O yield).
+  (func $ovl_sleep_retry (param $ms i32)
+    (global.set $handler_set_eip (i32.const 1))
+    (global.set $eip (global.get $current_thunk_eip))
+    (global.set $yield_flag (i32.const 1))
+    (global.set $sleep_yielded (i32.const 1))
+    (global.set $sleep_timeout
+      (select (local.get $ms) (i32.const 1) (i32.gt_s (local.get $ms) (i32.const 0))))
+    (global.set $steps (i32.const 0)))
+
+  ;; The pre-wait step of WaitForSingleObject(Ex)/WaitForMultipleObjects(Ex)
+  ;; over $n handles at wasm address $handles, timeout $timeout whose stack
+  ;; slot is guest address $timeout_ga. Returns 0 to let the wait proceed, 1
+  ;; when it has parked the call (sleep, then re-run with the time slept taken
+  ;; off a finite timeout), 2 when the answer is WAIT_TIMEOUT now (a zero
+  ;; timeout on a file with a request in flight, which the scheduler would
+  ;; report as signalled). Waits on objects no request will signal proceed.
+  (func $ovl_wait_gate (param $handles i32) (param $n i32) (param $timeout i32) (param $timeout_ga i32) (result i32)
+    (local $ms i32)
+    (if (i32.eqz (i32.atomic.load offset=8 (global.get $OVL_TABLE))) (then (return (i32.const 0))))
+    (call $ovl_poll)
+    (local.set $ms (call $ovl_related_ms (local.get $handles) (local.get $n)))
+    (if (i32.lt_s (local.get $ms) (i32.const 0)) (then (return (i32.const 0))))
+    (if (i32.eqz (local.get $timeout))
+      (then (return (select (i32.const 2) (i32.const 0) (global.get $ovl_gate_file)))))
+    (if (i32.ne (local.get $timeout) (i32.const -1))
+      (then
+        (if (i32.lt_u (local.get $timeout) (local.get $ms))
+          (then (local.set $ms (local.get $timeout))))
+        (call $gs32 (local.get $timeout_ga) (i32.sub (local.get $timeout) (local.get $ms)))))
+    (call $ovl_sleep_retry (local.get $ms))
+    (i32.const 1))
+
+  ;; Cancel ($cancel=1: STATUS_CANCELLED, no bytes) every request on file $h,
+  ;; only those issued by the calling thread when $mine. CancelIo and the
+  ;; close of the file use it; closing also forgets the handle.
+  (func $ovl_cancel_handle (param $h i32) (param $mine i32) (param $forget i32)
+    (local $i i32) (local $op i32)
+    (if (i32.eqz (i32.load offset=12 (global.get $OVL_TABLE))) (then (return)))
+    (call $ovl_lock)
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (global.get $OVL_MAX)))
+      (local.set $op (call $ovl_op_at (local.get $i)))
+      (if (i32.and (i32.ne (i32.load (local.get $op)) (i32.const 0))
+                   (i32.eq (i32.load offset=4 (local.get $op)) (local.get $h)))
+        (then
+          (if (i32.or (i32.eqz (local.get $mine))
+                      (i32.eq (i32.load offset=24 (local.get $op)) (global.get $current_thread_id)))
+            (then
+              (i32.store offset=16 (local.get $op) (i32.const 0))
+              (i32.store offset=20 (local.get $op) (i32.const 0xC0000120)) ;; STATUS_CANCELLED
+              (call $ovl_publish_locked (local.get $op))))))
+      (if (i32.and (i32.ne (local.get $forget) (i32.const 0))
+                   (i32.eq (i32.load (call $ovl_handle_at (local.get $i))) (local.get $h)))
+        (then
+          (i32.store (call $ovl_handle_at (local.get $i)) (i32.const 0))
+          (i32.store offset=12 (global.get $OVL_TABLE)
+            (i32.sub (i32.load offset=12 (global.get $OVL_TABLE)) (i32.const 1)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (call $ovl_unlock))
+
+  ;; CancelIo(hFile): cancel this thread's requests on the file. Those already
+  ;; complete are untouched; Win32 returns TRUE with nothing to cancel too.
+  (func $handle_CancelIo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $ovl_poll)
+    (call $ovl_cancel_handle (local.get $arg0) (i32.const 1) (i32.const 0))
+    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
+
   (func $handle_ReadFile (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $err i32) (local $bytes i32)
+    (local $err i32) (local $bytes i32) (local $event i32)
     ;; ReadFile(hFile, lpBuffer, nToRead, lpBytesRead, lpOverlapped) — 5 args
     ;;
     ;; An OVERLAPPED on a handle bound to a completion port is a *positioned*
@@ -1033,13 +1304,14 @@
     ;; queued before the call returns and the guest still sees the
     ;; ERROR_IO_PENDING it is written to expect.
     ;;
-    ;; A VFS file with an OVERLAPPED but no port binding is still a positioned
-    ;; read at OVERLAPPED.Offset/OffsetHigh, finished synchronously: Internal
-    ;; and InternalHigh carry the result for GetOverlappedResult, hEvent is
-    ;; signalled, and the call returns TRUE (or FALSE/ERROR_HANDLE_EOF at end
-    ;; of file), which Win32 allows for both handle kinds. The VFS does not
-    ;; keep FILE_FLAG_OVERLAPPED, so the file pointer is left after the data
-    ;; as for a synchronous handle; an overlapped handle never consults it.
+    ;; A VFS file with an OVERLAPPED but no port binding is a positioned read
+    ;; at OVERLAPPED.Offset/OffsetHigh. On a handle opened with
+    ;; FILE_FLAG_OVERLAPPED it stays pending for a modelled transfer time
+    ;; ($ovl_issue: FALSE/ERROR_IO_PENDING, Internal = STATUS_PENDING). On any
+    ;; other handle it finishes synchronously: Internal and InternalHigh carry
+    ;; the result for GetOverlappedResult, hEvent is signalled, the file
+    ;; pointer moves past the data, and the call returns TRUE (or
+    ;; FALSE/ERROR_HANDLE_EOF at end of file).
     ;; GTA III streams models\gta3.img this way at 0x00405f31.
     ;; Anonymous pipes (09d7-pipes.wat) finish or park the call themselves.
     (if (call $pipe_read_file (local.get $arg0) (local.get $arg1)
@@ -1098,6 +1370,23 @@
                 (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
                 (return)))
             (local.set $bytes (call $gl32 (i32.add (local.get $arg4) (i32.const 4))))
+            ;; A FILE_FLAG_OVERLAPPED handle: the request stays pending for its
+            ;; modelled transfer time (see $ovl_issue). An EOF or error result
+            ;; is reported at once, as Win32 does when it detects it at issue.
+            (if (i32.and (i32.eqz (local.get $err))
+                  (i32.and (i32.ne (local.get $bytes) (i32.const 0))
+                           (call $ovl_handle_tracked (local.get $arg0))))
+              (then
+                (local.set $event (i32.and (call $gl32 (i32.add (local.get $arg4) (i32.const 16))) (i32.const -2)))
+                (if (local.get $event) (then (drop (call $host_reset_event (local.get $event)))))
+                (call $gs32 (local.get $arg4) (i32.const 0x103)) ;; STATUS_PENDING
+                (if (call $ovl_issue (local.get $arg0) (local.get $arg4) (local.get $bytes) (local.get $event))
+                  (then
+                    (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (i32.const 0))))
+                    (global.set $last_error (i32.const 997)) ;; ERROR_IO_PENDING
+                    (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+                    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+                    (return)))))
             (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (local.get $bytes))))
             (call $gs32 (local.get $arg4)
               (select (i32.const 0xC0000011) (i32.const 0)
@@ -1129,14 +1418,15 @@
 
   ;; GetOverlappedResult(hFile, lpOverlapped, lpNumberOfBytesTransferred, bWait)
   ;;
-  ;; Every request this emulator starts on an OVERLAPPED (ReadFile, WriteFile,
-  ;; ReadFileEx) finishes before its call returns and writes Internal (the
-  ;; NTSTATUS) and InternalHigh (the byte count), so the result is read back
-  ;; from the structure as Win32 does. STATUS_PENDING is never produced here;
-  ;; one would mean a request this emulator does not model, so it fails loudly
-  ;; rather than inventing a completion.
+  ;; The result is read back from Internal (the NTSTATUS) and InternalHigh
+  ;; (the byte count), as Win32 does. A request still in flight is one of
+  ;; $ovl_issue's: bWait=FALSE is ERROR_IO_INCOMPLETE, bWait=TRUE sleeps the
+  ;; thread until its modelled completion and re-runs this call. A
+  ;; STATUS_PENDING this emulator did not produce would mean an unmodelled
+  ;; request, so waiting on it fails loudly rather than inventing a completion.
   (func $handle_GetOverlappedResult (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $status i32)
+    (local $status i32) (local $left i32)
+    (call $ovl_poll)
     (local.set $status (call $gl32 (local.get $arg1)))
     (if (i32.eq (local.get $status) (i32.const 0x103)) ;; STATUS_PENDING
       (then
@@ -1146,7 +1436,11 @@
             (i32.store offset=0 (global.get $reg_base) (i32.const 0))
             (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
             (return)))
-        (call $crash_unimplemented (local.get $name_ptr))))
+        (local.set $left (call $ovl_remaining_ms (local.get $arg1)))
+        (if (i32.lt_s (local.get $left) (i32.const 0))
+          (then (call $crash_unimplemented (local.get $name_ptr))))
+        (call $ovl_sleep_retry (local.get $left))
+        (return)))
     (if (local.get $arg2)
       (then (call $gs32 (local.get $arg2)
         (call $gl32 (i32.add (local.get $arg1) (i32.const 4))))))
@@ -1183,7 +1477,8 @@
       (local.get $creation_w) (local.get $flags_w) (i32.const 1) (global.get $reg_base)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32)))
     (if (i32.eq (global.get $last_error) (i32.const 997))
-      (then (call $io_block (i32.const 32))))
+      (then (call $io_block (i32.const 32)) (return)))
+    (call $ovl_handle_opened (i32.load offset=0 (global.get $reg_base)) (local.get $flags_w))
   )
 
   ;; SetFileTime(hFile, lpCreationTime, lpLastAccessTime, lpLastWriteTime).

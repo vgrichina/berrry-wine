@@ -86,6 +86,10 @@
     ;; thread, so the installer wizard's Next button never advanced.
     (if (i32.gt_u (local.get $arg0) (i32.const 0))
       (then
+        ;; The scheduler reports any file handle signalled; one with an
+        ;; overlapped read in flight (09a7d) is not, and is not modelled here.
+        (if (i32.ge_s (call $ovl_related_ms (call $g2w (local.get $arg1)) (local.get $arg0)) (i32.const 0))
+          (then (if (global.get $ovl_gate_file) (then (call $crash_unimplemented (local.get $name_ptr))))))
         (local.set $result (call $host_wait_multiple
           (local.get $arg0) (call $g2w (local.get $arg1))
           (local.get $arg2) (i32.const 0)))

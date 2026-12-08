@@ -3769,7 +3769,9 @@
       (i32.const 0) (global.get $reg_base))) ;; isWide=0; handle output in EAX
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32)))  ;; 7 args + ret
     (if (i32.eq (global.get $last_error) (i32.const 997))
-      (then (call $io_block (i32.const 32))))
+      (then (call $io_block (i32.const 32)) (return)))
+    ;; FILE_FLAG_OVERLAPPED: its OVERLAPPED reads stay pending (09a7d $ovl_*).
+    (call $ovl_handle_opened (i32.load offset=0 (global.get $reg_base)) (local.get $flags))
   )
 
   ;; 15: FindFirstFileA(lpFileName, lpFindFileData) — 2 args stdcall
@@ -4616,6 +4618,9 @@
     ;; the file nor the port, and a stale one would send a later request's
     ;; completion to a handle the guest has already reused.
     (call $iocp_assoc_drop (local.get $arg0))
+    ;; Closing a file cancels the overlapped reads still in flight on it
+    ;; (STATUS_CANCELLED, their events signalled) and forgets its tracking.
+    (call $ovl_cancel_handle (local.get $arg0) (i32.const 0) (i32.const 1))
     (i32.store offset=0 (global.get $reg_base) (call $host_fs_close_handle (local.get $arg0)))
     (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
       (then (global.set $last_error (i32.const 6)))) ;; ERROR_INVALID_HANDLE
@@ -5579,6 +5584,16 @@
   (func $handle_WaitForSingleObject (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $result i32)
     (local $process_error i32)
+    ;; An overlapped read in flight that will signal this object (09a7d).
+    (local.set $result (call $ovl_wait_gate
+      (call $g2w (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))) (i32.const 1)
+      (local.get $arg1) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
+    (if (i32.eq (local.get $result) (i32.const 1)) (then (return)))
+    (if (i32.eq (local.get $result) (i32.const 2))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0x102)) ;; WAIT_TIMEOUT
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     (local.set $result (call $host_wait_single (local.get $arg0) (local.get $arg1)))
     (if (i32.and (i32.eq (local.get $result) (i32.const -1))
           (i32.or
@@ -5608,6 +5623,15 @@
     (local $process_error i32)
     (if (local.get $arg2) (then
       (if (call $io_apc_start (i32.const 16)) (then (return)))))
+    (local.set $result (call $ovl_wait_gate
+      (call $g2w (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))) (i32.const 1)
+      (local.get $arg1) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
+    (if (i32.eq (local.get $result) (i32.const 1)) (then (return)))
+    (if (i32.eq (local.get $result) (i32.const 2))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0x102)) ;; WAIT_TIMEOUT
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     (local.set $result (call $host_wait_single (local.get $arg0) (local.get $arg1)))
     (if (i32.and (i32.eq (local.get $result) (i32.const -1))
           (i32.or

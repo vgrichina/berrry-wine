@@ -2340,6 +2340,13 @@
   (func $handle_WaitForMultipleObjects (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $result i32) (local $handles_wa i32)
     (local.set $handles_wa (call $g2w (local.get $arg1)))
+    ;; An overlapped read in flight that will signal one of these (09a7d).
+    ;; The zero-timeout poll of a file with a read in flight needs the other
+    ;; handles' states too, which this gate does not compute.
+    (local.set $result (call $ovl_wait_gate (local.get $handles_wa) (local.get $arg0)
+      (local.get $arg3) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
+    (if (i32.eq (local.get $result) (i32.const 1)) (then (return)))
+    (if (i32.eq (local.get $result) (i32.const 2)) (then (call $crash_unimplemented (local.get $name_ptr))))
     (local.set $result (call $host_wait_multiple (local.get $arg0) (local.get $handles_wa) (local.get $arg2) (local.get $arg3)))
     (if (i32.eq (local.get $result) (i32.const 0xFFFF))
       (then
@@ -2361,8 +2368,14 @@
   ;; additional stdcall argument. Both the immediate and parked paths must
   ;; pop 24 bytes; the non-Ex handler's parked path records only 20.
   (func $handle_WaitForMultipleObjectsEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $gate i32)
     (if (local.get $arg4) (then
       (if (call $io_apc_start (i32.const 24)) (then (return)))))
+    ;; Gate here, not only in the callee: a parked call must keep all 24 bytes.
+    (local.set $gate (call $ovl_wait_gate (call $g2w (local.get $arg1)) (local.get $arg0)
+      (local.get $arg3) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
+    (if (i32.eq (local.get $gate) (i32.const 1)) (then (return)))
+    (if (i32.eq (local.get $gate) (i32.const 2)) (then (call $crash_unimplemented (local.get $name_ptr))))
     (call $handle_WaitForMultipleObjects
       (local.get $arg0) (local.get $arg1) (local.get $arg2)
       (local.get $arg3) (i32.const 0) (local.get $name_ptr))

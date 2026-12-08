@@ -284,6 +284,11 @@
     ;; can create or return a DirectX/OLE wrapper.
     (call $dx_sync_thread_vtables_if_needed)
 
+    ;; Publish overlapped reads whose modelled transfer time has passed, so a
+    ;; guest polling OVERLAPPED.Internal between calls sees them finish
+    ;; (09a7d $ovl_poll; one shared load when nothing is in flight).
+    (call $ovl_poll)
+
     ;; An EnterCriticalSection that parked left its stdcall frame on the stack
     ;; for the re-entry to find. If the guest arrives at a DIFFERENT thunk while
     ;; that is still outstanding, the call was abandoned: those 8 bytes are now

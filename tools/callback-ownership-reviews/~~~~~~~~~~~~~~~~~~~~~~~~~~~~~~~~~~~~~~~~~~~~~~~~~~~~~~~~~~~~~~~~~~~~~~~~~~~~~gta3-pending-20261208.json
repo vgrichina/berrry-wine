@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch_inner",
+      "baseSHA256": "f22b80fe172c3206b294aab47320f241326e9a48c90721dd82169f21a36afe46",
+      "sha256": "967f52b05dde4c8c7ed5142b761795ff4d9a8e85a3e43702d03288a4de281497",
+      "reason": "Review 20261208 gta3-pending (pending overlapped ReadFile, 09a7d $ovl_*): $ovl_sleep_retry is $spin_park's park with a timed Sleep (yield_flag, sleep_yielded, sleep_timeout) in place of a yield reason: EIP back to $current_thunk_eip with handler_set_eip, the stdcall frame left intact, so GetOverlappedResult(bWait=TRUE) and waits on an hEvent/file with a read in flight re-run the same call after the modelled transfer time. No callback, continuation thunk or new EIP target; ownership remains pending. $win32_dispatch_inner only adds a call to $ovl_poll (publishes due OVERLAPPED.Internal/InternalHigh and SetEvent; no guest control transfer). Covered by test/test-overlapped-pending.js."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/09a7d-handlers-shell-file.wat",
+      "name": "$ovl_sleep_retry",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "global.get",
+          "$current_thunk_eip"
+        ]
+      ],
+      "sha256": "3b5fd9f795fc85b389975dd369ea809f9313cabe7bb2a10cdb4603fbda31b12f",
+      "kind": "mixed-dispatch",
+      "reason": "Review 20261208 gta3-pending (pending overlapped ReadFile, 09a7d $ovl_*): $ovl_sleep_retry is $spin_park's park with a timed Sleep (yield_flag, sleep_yielded, sleep_timeout) in place of a yield reason: EIP back to $current_thunk_eip with handler_set_eip, the stdcall frame left intact, so GetOverlappedResult(bWait=TRUE) and waits on an hEvent/file with a read in flight re-run the same call after the modelled transfer time. No callback, continuation thunk or new EIP target; ownership remains pending. $win32_dispatch_inner only adds a call to $ovl_poll (publishes due OVERLAPPED.Internal/InternalHigh and SetEvent; no guest control transfer). Covered by test/test-overlapped-pending.js.",
+      "ownership": "pending"
+    }
+  ]
+}

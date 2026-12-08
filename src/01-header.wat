@@ -1845,6 +1845,9 @@
   ;; queue entries follow the eight headers.
   (global $IOCP_TABLE i32 (region.addr $IOCP_TABLE 0))
   (global $IOCP_TABLE_SIZE i32 (region.size $IOCP_TABLE))
+  ;; Pending overlapped file reads; layout at $ovl_lock in 09a7d.
+  (global $OVL_TABLE i32 (region.addr $OVL_TABLE 0))
+  (global $OVL_TABLE_SIZE i32 (region.size $OVL_TABLE))
   (global $TIMER_SHARED i32 (region.addr $TIMER_SHARED 0))
   (global $TIMER_SHARED_SIZE i32 (region.size $TIMER_SHARED))
   (global $WND_OWN_DC_TABLE_SIZE i32 (region.size $WND_OWN_DC_TABLE))

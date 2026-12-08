@@ -753,6 +753,10 @@
   ;; (bytes transferred, completion key, OVERLAPPED*) after a 16-byte header.
   (region.declare $IOCP_TABLE (size 0x00008000) (align 0x00001000)
     (owner "01-header.wat:$IOCP_TABLE"))
+  ;; Pending overlapped file reads (09a7d $ovl_*): lock, counts, the set of
+  ;; FILE_FLAG_OVERLAPPED handles and 64 in-flight requests.
+  (region.declare $OVL_TABLE (size 0x00001000) (align 0x00000100)
+    (owner "01-header.wat:$OVL_TABLE"))
   ;; +0x50..0x5F: the winmm timer thread (09a-handlers.wat $MM_TIMER_THREAD).
   (region.declare $TIMER_SHARED (size 0x00000060) (align 0x00000100)
     (owner "09a-handlers.wat:$timer_set_id"))

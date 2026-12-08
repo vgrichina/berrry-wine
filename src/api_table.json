@@ -42565,5 +42565,12 @@
     "nargs": 4,
     "convention": "stdcall",
     "hash": 1846081022
+  },
+  {
+    "id": 5012,
+    "name": "CancelIo",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 4017605211
   }
 ]
