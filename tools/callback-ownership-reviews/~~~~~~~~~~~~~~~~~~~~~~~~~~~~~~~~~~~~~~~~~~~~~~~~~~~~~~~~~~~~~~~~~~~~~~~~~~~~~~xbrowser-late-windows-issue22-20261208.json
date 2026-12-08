@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "b7f00f2d3f00daaa3c8f28ca96146658507fcde206d592de7f3873689bc35b1c",
+      "sha256": "2debe46b8ed228836fba5597c8d0e887d95008669a4e0fc5456774be72435abd",
+      "reason": "Issue #22 cross-engine lifecycle: WineAssembly._releaseGuestMemory, in its final (already-retired) stage, also deletes renderer window records whose wasm/wasmMemory still name this host's instance or Memory -- records a Threads guest created through brokered calls after stop() had removed its windows -- then drops renderer pointers to them and schedules a repaint. Runs only after guest and render Worker retirement completed; synchronous, no guest callback, await, run entry, EIP/ESP, continuation, worker or retirement-order change. Covered by test/test-release-late-guest-windows.js and test/test-browser-lifecycle-engines-web.js."
+    }
+  ]
+}
