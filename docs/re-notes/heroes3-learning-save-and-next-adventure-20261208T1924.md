@@ -104,7 +104,7 @@ A final live army/town-owner query is unavailable after closure,so this run
 does not claim a new terminal army/town verification or normalQUIT. There are
 zero original save/reserve requests,zero turns,battles or guest autocombat.
 
-Usage86/1800advances,1/28balanced choice gesture,3cadence operations,
+Usage126/1800advances (40restore plus86inspection),1/28balanced choice gesture,3cadence operations,
 5explicit edges,4/16PNGs,inside30minutes. Finite900 latestONEHeroes admission
 holds TWOweighted slots2/3,global3,both admission filenames,noPreemption.
 The withAdmission finally releases its FDs on failure; keeper exits1 and joins
