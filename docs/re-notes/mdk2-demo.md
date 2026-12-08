@@ -1,5 +1,13 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+The [default-service guard cause investigation](../perf/mdk2-default-service-video-card-guard-cause-and-fix-20261208T2108.md)
+explains terminal2104’s literal476ms>300/mode3/count11/caller0x4022a0 as
+conserved abstract CPU-service work. All33 QPC samples and both native counters
+reconcile; eleven startup GL presents complete before the ending timestamps.
+Independent public QPC/QPF/Sleep and nested-reader controls pass. No generic
+runtime defect or production fix is supported; current default-service startup
+remains blocked by the CPU policy, and CPU/FPS remain null.
+
 The [2026-12-05 bounded tutorial-startup attempt](mdk2-current-tutorial-startup-20261205.md)
 proves finite actual CLI control and ordinary close, but does not qualify
 New Game/Medium or tutorial gameplay. Two original runs are closed; a new
