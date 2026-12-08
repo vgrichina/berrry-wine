@@ -807,3 +807,45 @@ source installer and reaches reviewed New Game -> Medium with native Enter
 press/release. An incoming SIGTERM of unknown sender closes the current-main
 scope before difficulty confirmation, before its configured deadlines.
 Gameplay remains unqualified; MDK2-CURRENT-MAIN-LIFETIME-20261207T1264 is filed.
+
+### 2026-12-08: current published runtime startup performance (2224)
+
+The Interplay startup logo has numeric performance evidence on strict-pinned
+published main `c53aabb7ae850f9371448b8994338066d3ad5579`, freshly compiled
+off the coordinator through immutable Git blob reads. Canonical module SHA-256
+is `1ffc4741e1c1605721f6fa6c7abebfa78cf029f55194d3631bd786aecd44c536`;
+the actual snapshot-enabled module is
+`cf78ae6500b9289e17eb466bbca209873baacce39e91654a4d907a0f80cbd390`.
+No historical 065bad snapshot was loaded, remapped or hash-bypassed.
+
+Five separate native prepared-loop USER CPU deltas have middle sample 812204 us
+(repeat 4), giving **270.73466666666667 USER ms/completed frame** and
+**3.693653318624385 CPU-throughput fps**. Five separate authentic OpenGL
+captures establish **three completed 640x480 publications**, sequence 2 to 5,
+over 2414 guest ms and 12072 retired blocks: **guestFps 1.2427506213753108**.
+All ten runs match complete snapshot chunks and canonical renderer endpoints;
+the five publication ledgers are identical. All measured runtimes and native
+supervisors exit zero without leaks. CPU excludes boot, restore, preparation
+and endpoint observers; it includes WASM, host JS, compositor and concurrent
+compiler tier-up across process threads. CPU/frame range is 246.5663–294.0143 ms.
+
+This is finite startup work, not gameplay or a steady-state measurement. Fresh
+default startup earns batch 250; restore and 84 batches reach 334. The supported
+`set-batch-size:1000` command exposes finer publication boundaries, and a fresh
+335 checkpoint prepares each run to the measured 379–382 interval. Original
+guard counts are 1 to 4 there. The untouched guard still reaches count 11,
+478 ms against 300 ms, in a separate finite continuation. Default service clock
+5000, entropy 42, original input behavior and guest code remain unchanged;
+compatibility patches are disabled. Earlier 206–208 yielded zero qualifying
+OpenGL publications and was excluded, without division. Setup/capture wiring
+failures and their closed process receipts are retained separately.
+
+Hardware is AMD EPYC, four logical cores, Node 24.22.1/V8, on quiet owned box
+`bx_crwhrmff`, archived at 10:47:53.177Z with completed stop receipt
+`stop_0b716809d62ded33`. All 100 retained evidence files, including unique
+current modules and checkpoints, were SHA-verified and fsynced before archive.
+Physical monitor FPS and logical game FPS remain unknown; no optimization,
+WARP, SpiderMonkey or gameplay qualification is claimed.
+
+Numeric suite: `scratch/perf-suite/mdk2_demo/current-main-startup-performance-numbers-20261208T2224.json`.
+Evidence: `scratch/runs/mdk2-current-main-startup-performance-numbers-20261208T2224/`.
