@@ -42,7 +42,7 @@ const base=Buffer.from(compile(`
    (global.set $big (i64.add (global.get $big) (i64.const 1)))
    (global.set $single (f32.add (global.get $single) (f32.const 0.5)))
    (global.set $double (f64.add (global.get $double) (f64.const -0.25)))
-   (i32.store (i32.const 0) (call $input (global.get $tick))))
+   (i32.store (i32.const 0) (call $input (i32.or (global.get $tick) (i32.const -2147483648)))))
 `,new Map(),{mode:'production'}).wasmBinary);
 const wasm=W.prepareModuleBytes(base),sigs=S.parse(wasm),gl=sigs.globals.filter(g=>g.mutable),baseGl=W.mutableGlobals(base);
 const Native={Module:WebAssembly.Module,Memory:WebAssembly.Memory,Instance:WebAssembly.Instance};
@@ -78,7 +78,7 @@ function originalExecution(mode,dir,transient=null,optimized=true,blockCrossings
       if(transient?.memory)bytes[bytes.length-2]=71;
       const answer=inst[1].exports.consume(k);
       if(ref)ref.value=old;if(transient?.memory)bytes[bytes.length-2]=0;
-      return answer;
+      return answer | 0x80000000;
     }}};
     inst.push(bridge?bridge.instantiate(imports,rec?{instantiate:(m,i)=>rec.instantiate(m,i)}:{}):new Native.Instance(new Native.Module(wasm),imports));
   }

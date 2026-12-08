@@ -163,9 +163,9 @@ function audit(log, wasm, cap) {
     } else if(t===L.T_XCALL||t===L.T_ICALL){const id=take(),inst=take(),f=t===L.T_XCALL?m.exports[id]:m.funcImports[id];
       check(snap&&inst<counts.insts&&f?.kind==='func','crossing identity');const a=skip(f.params.reduce((n,t)=>n+width(t),0));
       stack.push({t,f});counts[t===L.T_XCALL?'xcalls':'icalls']++;if(t===L.T_XCALL&&f.name==='run')runs++;
-      if(t===L.T_ICALL)coverage.update(JSON.stringify(['import',id,inst,Array.from(a)]));
+      if(t===L.T_ICALL)coverage.update(JSON.stringify(['import',id,inst,Array.from(a,v=>v|0)]));
     } else if(t===L.T_XRET||t===L.T_IRET){const call=stack.pop();check(call&&call.t===(t===L.T_XRET?L.T_XCALL:L.T_ICALL),'balanced crossings');
-      const a=skip(call.f.results.reduce((n,t)=>n+width(t),0));if(t===L.T_IRET)coverage.update(JSON.stringify(['return',Array.from(a)]));
+      const a=skip(call.f.results.reduce((n,t)=>n+width(t),0));if(t===L.T_IRET)coverage.update(JSON.stringify(['return',Array.from(a,v=>v|0)]));
     } else if(t===L.T_INST){check(snap&&!stack.length&&take()===counts.insts++,'instance creation');
     } else if(t===L.T_MARK){check(snap&&!stack.length&&take()===1,'batch boundary');marks.push(take());
     } else if(t===L.T_HASH){check(!stack.length,'hash inside crossing');finalHash=[take(),take()];
