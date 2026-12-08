@@ -36,6 +36,26 @@ try{
   const a=ep(4);upload(8,8,99);renderer.flushRepaint();const z=ep(5),g=gdi.finish();
   assert.equal(D.validateChain(g,[a.boundary,z.boundary],[a.file,z.file]).presentations,0);
   gdi.release();
+  renderer.windows[8].visible=false;
+  renderer.windows[9]={hwnd:9,x:0,y:0,w:8,h:8,visible:true,isChild:false,style:0,zOrder:9,wasm:renderer.wasm,wasmMemory:memory};
+  ex.get_main_hwnd=()=>9;
+  const dv=new DataView(memory.buffer),entry=require('../lib/region-map.generated.js').BASE.DX_OBJECTS+3*32,bits=0x20000;
+  dv.setUint32(entry,2,true);dv.setUint16(entry+12,8,true);dv.setUint16(entry+14,8,true);
+  dv.setUint16(entry+16,32,true);dv.setUint16(entry+18,32,true);dv.setUint32(entry+20,bits,true);dv.setUint32(entry+28,1,true);
+  function rawEndpoint(adapter,batch){const enc=registry.get('renderer').save(),file=path.join(root,batch+'.wasnap');
+    F.writeSnapshot(file,[{tag:'HOST',id:'renderer',data:Buffer.concat([Buffer.from('{"v":1}\0'),F.encodeHost(enc.json,enc.blobs)])}]);
+    return {file,boundary:{batch,presentation:{directDraw:adapter.endpoint(batch,file)}}};}
+  const raw=D.attach({renderer,ctx,...base,registry,identity:{authoredFixture:true}});
+  new Uint8Array(memory.buffer).fill(33,bits,bits+256);
+  assert.equal(base.gdi.presentBestDxOffscreen(true),1);renderer.flushRepaint();const rs=rawEndpoint(raw,6);
+  new Uint8Array(memory.buffer).fill(99,bits,bits+256);
+  assert.equal(base.gdi.presentBestDxOffscreen(true),1);renderer.flushRepaint();const re=rawEndpoint(raw,7),rl=raw.finish();
+  assert.equal(D.validateChain(rl,[rs.boundary,re.boundary],[rs.file,re.file]).presentations,1);
+  assert.equal(rl.events[0].directDraw[0].kind,'directdraw-frame-layer');raw.release();
+  // A preexisting/restored DX canvas has no fresh selected-copy provenance.
+  const restored=D.attach({renderer,ctx,...base,registry,identity:{authoredFixture:true}}),ss=rawEndpoint(restored,8);
+  renderer.repaint();const se=rawEndpoint(restored,9),sl=restored.finish();
+  assert.equal(D.validateChain(sl,[ss.boundary,se.boundary],[ss.file,se.file]).presentations,0);restored.release();
   const forged=D.attach({renderer,ctx,...base,registry,identity:{authoredFixture:true}});
   assert.throws(()=>renderer.observePresentationPublication({output:renderer.canvas},123),/forged publication/);
   renderer.observePresentationPublication=()=>{};assert.throws(()=>forged.endpoint(6,z.file),/hook drift/);
