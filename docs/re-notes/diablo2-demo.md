@@ -1963,3 +1963,14 @@ Akara and quest exclamation, but the ten reviewed-image ceiling arrives before
 selecting her: no new quest acceptance, exit, encounter or FIRST/BEST is claimed.
 Normal QUIT and closure pass; unchanged1304 BEST remains recommended. See the
 [1408 route and precise blocker](diablo2-encampment-onward-quest-and-earned-save-20261207T1408.md).
+
+## 2026-12-08 2020: default D3DIM presentation perf blocker
+
+Fresh published e8/fa36 town3475 and full512/all3-instance/all4415-global/all19
+canonical-host restore pass. The actual default renderer is Direct3D through
+GPU stream v2 with the software executor, layer `api=d3dim-gps`, `kind=gpu`.
+A real compositor publication observed by the authoritative DD adapter has
+`directDraw: []` and zero eligible DD presentations. Sparse repaint10000 also
+suppresses all publications in the ordinary50-batch/10000guest-ms window.
+No WARP/quiet CPU/FPS credit; no renderer switch or generic-file change.
+See [the exact fresh-run diagnosis and recipe](../perf/diablo2-current-main-cpu-fps-perf-suite-20261208T2020.md).
