@@ -115,11 +115,12 @@ The successful earning diagnostic and corrected restore acknowledge normal CLI
 Quit4056, exit0 and finish EOF/gzip/fsync. Failed scopes are separately closed,
 not relabeled normal. Native process receipts and passive PID checks cover all
 runtime scopes and slot release. The initial detached board watcher has a
-passive non-running receipt rather than an invented direct wait; its replacement
-has a child-close receipt. Selected evidence and hash/removal receipts are
+passive non-running receipt rather than an invented direct wait. The longer
+replacement watcher’s outer launcher ended143 with no direct child-close receipt;
+separate passive command/stdout checks find no owned watcher running. Selected evidence and hash/removal receipts are
 preserved before owned duplicate cleanup; result.json is written last.
 
 Frozen/rejected scopes, all their parts, historical notes/index ownership and
 foreign WIP remain untouched. Only this unique note is committed. Immediate
-strict SSH pull/push results are recorded in publication.json; foreign conflicts
+strict SSH pull/push results are recorded in publication.json and publication2.json; foreign conflicts
 are not resolved or bypassed. The worker releases ownership and stops.
