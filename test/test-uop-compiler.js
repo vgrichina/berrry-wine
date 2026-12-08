@@ -1432,6 +1432,29 @@ CASES.push({
     [0xD9, 0x06], [0xDC, 0xC1], [0xDD, 0x7F, 0x0C], [0xDD, 0xD8],            // fld; fadd st1,st0 (empty dest)
     [0xDB, 0xE2], ...V2C_TAIL],                                              // fnclex
 });
+// The register moves natively (07d 102 FLD ST(i), 103 FXCH, 104 FST(P)
+// ST(i)) next to everything their guard hands to 06: the 13-value cycle's
+// -0, infinities, NaNs and denormal; an FLD m80 of seeded bytes (unnormals,
+// pseudo-denormals, 64-bit mantissas no f64 holds); FILD m64's live shadow;
+// the ninth push and the empty pop. Then reads of images the native writes
+// left stale: a register compare and FISTP. (No MMX op can meet a stale
+// image inside a program: 07e declines every MMX form, $uc_mmx_insn.)
+CASES.push({
+  name: 'x87n-moves', regs: { ecx: 600 }, head: 'l', setup: v2cSetup, want: { x87svc: '>0' },
+  code: [[0xDB, 0xE3],
+    L('l'), [0xD9, 0x06], [0xD9, 0x46, 0x04], [0xD9, 0x46, 0x08],    // three loads off the cycle
+    [0xD9, 0xC2], [0xD9, 0xCA], [0xD9, 0xC9], [0xDD, 0xD3], [0xDD, 0xDA], // fld st2; fxch st2; fxch st1; fst st3; fstp st2
+    [0xDB, 0x2F], [0xD9, 0xC0], [0xD9, 0xCA], [0xDD, 0xD1],          // fld tbyte [edi]; fld st0; fxch st2; fst st1
+    [0xDF, 0x2E], [0xD9, 0xC9], [0xD9, 0xC1], [0xD9, 0xC0],          // fild qword [esi]; fxch st1; fld st1; fld st0: eight
+    [0xD9, 0xC3], [0xDD, 0x7F, 0x10],                                // fld st3: the ninth push; fnstsw [edi+16]
+    ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(() => [0xDD, 0xD8]),          // nine fstp st0: the last one empty
+    [0xDD, 0xD9], [0xDD, 0x7F, 0x12],                                // fstp st1 of an empty stack; fnstsw
+    [0xD9, 0x06], [0xD9, 0xC0], [0xD8, 0x4E, 0x04], [0xD8, 0xD1],    // fld; fld st0; fmul m32; fcom st1
+    [0xDF, 0xE0], [0x01, 0xC3], [0xDE, 0xD9],                        // fnstsw ax; add ebx, eax; fcompp
+    [0xD9, 0x46, 0x08], [0xD9, 0xC0], [0xDE, 0xC1],                  // fld; fld st0; faddp
+    [0xDB, 0x9F, ...d32(0x4000)],                                    // fistp dword [edi+0x4000]
+    ...X87_TAIL],
+});
 // ---- --uop-opt 0x100000 X87CB: compare, FNSTSW AX, SAHF, Jcc as one ----
 // Each group re-runs the compare on the next pair of the 13-value cycle
 // and branches on one of the 16 conditions straight off the SAHF, so every

@@ -1696,8 +1696,10 @@
   ;; valid mask) and the $fpu_top / $fpu_tag / $fpu_raw_tag / $fpu_sw /
   ;; $fpu_cw globals, leaving exactly what 06's $fpu_exec_mem /
   ;; $fpu_exec_reg leave: the same f64 operations on the same operands in
-  ;; the same order, every write's shadow cleared and image re-derived as
-  ;; $fpu_set does, the compares on the images as $phys80_compare, FIST(P)
+  ;; the same order, every write's shadow cleared and image marked stale as
+  ;; $fpu_set does, the register moves (FLD ST(i), FXCH, FST(P) ST(i)) as
+  ;; $phys80_push_copy / $phys80_exchange / $phys80_copy_logical, the
+  ;; compares on the images as $phys80_compare, FIST(P)
   ;; on the image as $phys80_fist (RC, C1, PE). Every case 06 handles in a
   ;; way these arms do not -- a stack overflow or underflow (IE|SF), a
   ;; compare $phys80_compare would not answer (an empty or un-imaged
@@ -1764,9 +1766,11 @@
   ;; ---- --uop-opt 0x80000 X87N: the exact native x87 arms ----
   ;; What 06's $fpu_set / $fpu_push / $fpu_pop / $fpu_raw_set leave, written
   ;; out call-free. A write to physical slot P stores the f64, drops P's
-  ;; exact-integer shadow, tags P valid and publishes the 80-bit image
-  ;; $phys80_materialize would derive from the f64 (or, for FILD m64, from
-  ;; the shadow), so FXAM, FSTP m80, FNSAVE, FIST and the compares read the
+  ;; exact-integer shadow, tags P valid and marks P's 80-bit image stale
+  ;; (only FILD m64 publishes one, from the shadow: ux-img-pub). The
+  ;; readers here derive a stale image inline (ux-img-get); 06's
+  ;; $phys80_materialize and the run() epilogue's $phys80_sync derive it
+  ;; for FXAM, FSTP m80, FNSAVE and the rest, so every reader sees the
   ;; image the service path would have left. Locals $xe $xs $xm (i32) and
   ;; $x $q (i64) are the macros' scratch.
   (defmacro (ux-img-pub)            ;; mantissa $x, sign/exponent $xs into slot $xe
@@ -1774,28 +1778,85 @@
     (i32.store16 (i32.add (global.get $fpu_image_base) (i32.shl (local.get $xe) (i32.const 1))) (local.get $xs))
     (i32.store offset=16 (global.get $fpu_image_base)
       (i32.or (i32.load offset=16 (global.get $fpu_image_base)) (i32.shl (i32.const 1) (local.get $xe)))))
-  ;; f64 V into slot P as $fpu_set does: value, shadow cleared, tag, image
+  ;; f64 V into slot P exactly as $fpu_set does: value, shadow bit cleared,
+  ;; tag, and the 80-bit image left STALE ($phys80_stale: valid bit off,
+  ;; stale bit on), derived only when something reads it. This used to
+  ;; re-derive and publish the image on every write (28 of XARM32's ~125
+  ;; V8 arm64 instructions); 06's writers have been lazy since 8378b816d,
+  ;; so the two tiers now leave the same mask (docs/uop-tier-design.md 28).
   (defmacro (ux-wr $P $V)
     (local.set $xe $P)
     (f64.store (ux-slot (local.get $xe)) $V)
     (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag) (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $xe)))))
     (global.set $fpu_tag (i32.or (global.get $fpu_tag) (i32.shl (i32.const 1) (local.get $xe))))
-    (local.set $x (i64.load (ux-slot (local.get $xe))))
-    (local.set $xs (i32.and (i32.wrap_i64 (i64.shr_u (local.get $x) (i64.const 48))) (i32.const 0x8000)))
-    (local.set $xm (i32.and (i32.wrap_i64 (i64.shr_u (local.get $x) (i64.const 52))) (i32.const 2047)))
-    (local.set $x (i64.and (local.get $x) (i64.const 0xFFFFFFFFFFFFF)))
-    (if (local.get $xm)
+    (ux-img-stale (local.get $xe)))
+  ;; $phys80_stale on slot P
+  (defmacro (ux-img-stale $P)
+    (i32.store offset=16 (global.get $fpu_image_base)
+      (i32.or (i32.and (i32.load offset=16 (global.get $fpu_image_base))
+                       (i32.xor (i32.const -1) (i32.shl (i32.const 1) $P)))
+              (i32.shl (i32.const 256) $P))))
+  ;; Slot P's 80-bit image into $xu (mantissa) / $xe (sign|exponent), as
+  ;; $phys80_materialize would leave it, without publishing it: the bytes
+  ;; when the image is valid, else derived from the f64 when the image is
+  ;; stale (a stale slot never has a live raw shadow). Non-zero -- 06's,
+  ;; via $svc -- when the slot has no image, or a stale one whose f64 is
+  ;; NaN, infinite or denormal (06 derives those; this does not).
+  ;; Uses $x $xm.
+  (defmacro (ux-img-get $P)
+    (block (result i32)
+    (local.set $xm (i32.load offset=16 (global.get $fpu_image_base)))
+    (if (result i32) (i32.and (i32.shr_u (local.get $xm) $P) (i32.const 1))
       (then
-        (local.set $x (i64.or (i64.const 0x8000000000000000) (i64.shl (local.get $x) (i64.const 11))))
-        (local.set $xs (i32.or (local.get $xs)
-          (select (i32.const 32767) (i32.add (local.get $xm) (i32.const 15360)) (i32.eq (local.get $xm) (i32.const 2047))))))
+        (local.set $xu (i64.load (i32.add (global.get $mmx_base) (i32.shl $P (i32.const 3)))))
+        (local.set $xe (i32.load16_u (i32.add (global.get $fpu_image_base) (i32.shl $P (i32.const 1)))))
+        (i32.const 0))
       (else
-        (if (i64.ne (local.get $x) (i64.const 0))
+        (if (result i32) (i32.and (i32.shr_u (local.get $xm) (i32.add $P (i32.const 8))) (i32.const 1))
           (then
-            (local.set $q (i64.clz (local.get $x)))
-            (local.set $x (i64.shl (local.get $x) (local.get $q)))
-            (local.set $xs (i32.or (local.get $xs) (i32.sub (i32.const 15372) (i32.wrap_i64 (local.get $q)))))))))
-    (ux-img-pub))
+            (local.set $x (i64.load (ux-slot $P)))
+            (local.set $xe (i32.and (i32.wrap_i64 (i64.shr_u (local.get $x) (i64.const 48))) (i32.const 0x8000)))
+            (local.set $xm (i32.and (i32.wrap_i64 (i64.shr_u (local.get $x) (i64.const 52))) (i32.const 2047)))
+            (local.set $xu (i64.and (local.get $x) (i64.const 0xFFFFFFFFFFFFF)))
+            (if (result i32) (local.get $xm)
+              (then
+                (local.set $xu (i64.or (i64.const 0x8000000000000000) (i64.shl (local.get $xu) (i64.const 11))))
+                (local.set $xe (i32.or (local.get $xe) (i32.add (local.get $xm) (i32.const 15360))))
+                (i32.eq (local.get $xm) (i32.const 2047)))
+              (else (i64.ne (local.get $xu) (i64.const 0)))))
+          (else (i32.const 1)))))))
+  ;; An exact register move (FLD ST(i), FXCH, FST(P) ST(i)) may run here
+  ;; on slot S: 06's $phys80_copy family materializes S and then writes
+  ;; the destination from the image through $phys80_decode. That is the
+  ;; f64 itself, bit for bit, when S has no live raw shadow, holds a zero
+  ;; or a normal f64, and has an image -- stale, or valid and equal to the
+  ;; f64's own derivation (an FLD m80 image can carry more precision than
+  ;; its f64: that one is 06's). Non-zero otherwise. Uses $x $xm $xr $xu $xe.
+  (defmacro (ux-mv-bad $S)
+    (block (result i32)
+    (local.set $x (i64.load (ux-slot $S)))
+    (local.set $xm (i32.and (i32.wrap_i64 (i64.shr_u (local.get $x) (i64.const 52))) (i32.const 2047)))
+    (local.set $xr (i32.shr_u (i32.load offset=16 (global.get $fpu_image_base)) $S))
+    (if (result i32)
+        (i32.or (i32.and (i32.shr_u (global.get $fpu_raw_tag) $S) (i32.const 1))
+                (select (i32.eq (local.get $xm) (i32.const 2047))
+                        (i64.ne (i64.shl (local.get $x) (i64.const 1)) (i64.const 0))
+                        (local.get $xm)))
+      (then (i32.const 1))
+      (else
+        (if (result i32) (i32.and (local.get $xr) (i32.const 1))
+          (then
+            (local.set $xe (i32.and (i32.wrap_i64 (i64.shr_u (local.get $x) (i64.const 48))) (i32.const 0x8000)))
+            (local.set $xu (i64.const 0))
+            (if (local.get $xm)
+              (then
+                (local.set $xu (i64.or (i64.const 0x8000000000000000) (i64.shl (local.get $x) (i64.const 11))))
+                (local.set $xe (i32.or (local.get $xe) (i32.add (local.get $xm) (i32.const 15360))))))
+            (i32.or (i64.ne (local.get $xu) (i64.load (i32.add (global.get $mmx_base) (i32.shl $S (i32.const 3)))))
+                    (i32.ne (local.get $xe) (i32.load16_u (i32.add (global.get $fpu_image_base) (i32.shl $S (i32.const 1)))))))
+          (else (i32.eqz (i32.and (local.get $xr) (i32.const 0x100)))))))))
+  ;; The source needs nothing more: 06's materialize leaves a valid image as
+  ;; it is and publishes a stale one's derivation, which stale already means.
   ;; A push may go ahead: ST(7) (slot $p, the new TOP) empty, else 06's IE|SF
   (defmacro (ux-npush-bad)
     (block (result i32)
@@ -1812,16 +1873,11 @@
     (global.set $fpu_tag (i32.and (global.get $fpu_tag) (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $t)))))
     (local.set $t (i32.and (i32.add (local.get $t) (i32.const 1)) (i32.const 7)))
     (global.set $fpu_top (local.get $t)))
-  ;; slot P's image valid, as a 0/1
-  (defmacro (ux-img-ok $P)
-    (i32.and (i32.shr_u (i32.load offset=16 (global.get $fpu_image_base)) $P) (i32.const 1)))
-  ;; $phys80_fist on slot $t's image, W the i64 limit 2^(width-1): the value in $y,
+  ;; $phys80_fist on the image ux-img-get left in $xu / $xe, W the i64 limit 2^(width-1): the value in $y,
   ;; the status (PE 0x20, C1 0x200) in $xs; non-zero for 06's invalid
-  ;; (IE, the indefinite) path. $xu mant, $xz lost, $xh half, $xr exponent.
+  ;; (IE, the indefinite) path. $xz lost, $xh half, $xr exponent.
   (defmacro (ux-fist $W)
     (block (result i32)
-    (local.set $xu (i64.load (i32.add (global.get $mmx_base) (i32.shl (local.get $t) (i32.const 3)))))
-    (local.set $xe (i32.load16_u (i32.add (global.get $fpu_image_base) (i32.shl (local.get $t) (i32.const 1)))))
     (local.set $xm (i32.shr_u (local.get $xe) (i32.const 15)))
     (local.set $xr (i32.sub (i32.and (local.get $xe) (i32.const 32767)) (i32.const 16383)))
     (local.set $xs (i32.const 0))
@@ -3013,9 +3069,10 @@
                   ;; 88-90 X87M / X87MS / X87R: calls, $uop_run's $uop_x87
                   $svc $svc $svc
                   ;; 91-107 native x87, emitted only under --uop-opt 0x80000 X87N
-                  ;; (102-104 and 106 move 80-bit images: never emitted)
+                  ;; (102-104 register moves, guarded by ux-mv-bad;
+                  ;; 106 XUN is never emitted)
                   $c91 $c92 $c93 $c94 $c95 $c96 $c97 $c98 $c99 $c100 $c101
-                  $svc $svc $svc $c105 $svc $c107
+                  $c102 $c103 $c104 $c105 $svc $c107
                   ;; 108 SSER, 109 SSEM / 110 SSEMS (one arm)
                   $c108 $c109 $c109
                   ;; 111 SAHFI: a service op ($uop_run's $uop_cold_op)
@@ -3890,7 +3947,7 @@
         (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN))
         (local.set $k (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10000)))
         (local.set $t (global.get $fpu_top))
-        (br_if $svc (i32.eqz (ux-img-ok (local.get $t))))
+        (br_if $svc (ux-img-get (local.get $t)))
         (if (local.get $k) (then (br_if $svc (ux-npop-bad))))
         (br_if $svc (ux-fist (i64.const 0x80000000)))
         (br_if $svc (i32.and (i32.ne (local.get $xs) (i32.const 0)) (i32.ne (global.get $fpu_trace) (i32.const 0))))
@@ -3901,7 +3958,7 @@
         ;; 97 XFISTP64: FISTP m64, the same
         (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN))
         (local.set $t (global.get $fpu_top))
-        (br_if $svc (i32.eqz (ux-img-ok (local.get $t))))
+        (br_if $svc (ux-img-get (local.get $t)))
         (br_if $svc (ux-npop-bad))
         (br_if $svc (ux-fist (i64.const 0x8000000000000000)))
         (br_if $svc (i32.and (i32.ne (local.get $xs) (i32.const 0)) (i32.ne (global.get $fpu_trace) (i32.const 0))))
@@ -3925,11 +3982,46 @@
         (br_if $svc (ux-ea-miss (i32.const 2) $WREF $WLO $WSPAN))
         (i32.store16 (ux-wa $WDL) (global.get $fpu_cw))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
-        ;; 102-104, 106 (FLD / FXCH / FST ST(i), FCHS / FABS) move 80-bit
-        ;; images ($phys80_push_copy and friends): never emitted, 06's
-        (br $svc))
-        (br $svc))
-        (br $svc))
+        ;; 102 XFLDR code: FLD ST(i) ($phys80_push_copy), the move exact
+        ;; (ux-mv-bad) and no overflow; the source's image is left as it is
+        (local.set $k (i32.and (i32.add (global.get $fpu_top) (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 7)))
+                               (i32.const 7)))
+        (br_if $svc (ux-mv-bad (local.get $k)))
+        (br_if $svc (ux-npush-bad))
+        (local.set $fa (f64.load (ux-slot (local.get $k))))
+        (global.set $fpu_top (local.get $p))
+        (ux-wr (local.get $p) (local.get $fa))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 8))) (br $L))
+        ;; 103 XFXCH code: FXCH ST(i) ($phys80_exchange): the values swap,
+        ;; tags stay, both images stale, C1 cleared; the shadow words swap
+        ;; too, live bits clear (06 moves them whatever the bit says)
+        (local.set $t (global.get $fpu_top))
+        (local.set $k (i32.and (i32.add (local.get $t) (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 7)))
+                               (i32.const 7)))
+        (br_if $svc (ux-mv-bad (local.get $t)))
+        (br_if $svc (ux-mv-bad (local.get $k)))
+        (local.set $fa (f64.load (ux-slot (local.get $t))))
+        (f64.store (ux-slot (local.get $t)) (f64.load (ux-slot (local.get $k))))
+        (f64.store (ux-slot (local.get $k)) (local.get $fa))
+        (local.set $x (i64.load offset=64 (ux-slot (local.get $t))))
+        (i64.store offset=64 (ux-slot (local.get $t)) (i64.load offset=64 (ux-slot (local.get $k))))
+        (i64.store offset=64 (ux-slot (local.get $k)) (local.get $x))
+        (ux-img-stale (local.get $t))
+        (ux-img-stale (local.get $k))
+        (global.set $fpu_sw (i32.and (global.get $fpu_sw) (i32.const 0xFDFF)))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 8))) (br $L))
+        ;; 104 XFSTR code: FST ST(i), or FSTP ST(i) (reg 3, code bit 4)
+        ;; ($phys80_copy_logical, then $fpu_pop): ST(i) gets ST(0), tagged,
+        ;; and ST(0)'s (dead) shadow word
+        (local.set $c (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10)))
+        (local.set $t (global.get $fpu_top))
+        (br_if $svc (ux-mv-bad (local.get $t)))
+        (if (local.get $c) (then (br_if $svc (ux-npop-bad))))
+        (ux-wr (i32.and (i32.add (local.get $t) (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 7))) (i32.const 7))
+               (f64.load (ux-slot (local.get $t))))
+        (i64.store offset=64 (ux-slot (local.get $xe)) (i64.load offset=64 (ux-slot (local.get $t))))
+        (if (local.get $c) (then (ux-npop)))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 8))) (br $L))
         ;; 105 XARR code: register arithmetic or compare with ST(rm), then $xar
         (local.set $fb (f64.load (ux-slot (i32.and (i32.add (global.get $fpu_top)
                                                             (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 7)))
@@ -3956,17 +4048,17 @@
             ;; i.e. both tagged and imaged, canonical, no NaN, infinity or
             ;; denormal (its DE and its f64 fallback are 06's). C1 cleared.
             (br_if $svc (i32.eqz (i32.and (i32.shr_u (local.get $k) (local.get $t)) (i32.const 1))))
-            (br_if $svc (i32.eqz (ux-img-ok (local.get $t))))
-            (local.set $xu (i64.load (i32.add (global.get $mmx_base) (i32.shl (local.get $t) (i32.const 3)))))
-            (local.set $xe (i32.load16_u (i32.add (global.get $fpu_image_base) (i32.shl (local.get $t) (i32.const 1)))))
+            ;; (a stale image is derived here, not published: ux-img-get)
             (if (i32.and (local.get $c) (i32.const 0x1000000))
               (then
                 (local.set $p (i32.and (i32.add (local.get $t) (i32.and (local.get $c) (i32.const 7))) (i32.const 7)))
                 (br_if $svc (i32.eqz (i32.and (i32.shr_u (local.get $k) (local.get $p)) (i32.const 1))))
-                (br_if $svc (i32.eqz (ux-img-ok (local.get $p))))
-                (local.set $xz (i64.load (i32.add (global.get $mmx_base) (i32.shl (local.get $p) (i32.const 3)))))
-                (local.set $xs (i32.load16_u (i32.add (global.get $fpu_image_base) (i32.shl (local.get $p) (i32.const 1))))))
+                (br_if $svc (ux-img-get (local.get $p)))
+                (local.set $xz (local.get $xu))
+                (local.set $xs (local.get $xe))
+                (br_if $svc (ux-img-get (local.get $t))))
               (else
+                (br_if $svc (ux-img-get (local.get $t)))
                 (local.set $x (i64.reinterpret_f64 (local.get $fb)))
                 (local.set $xs (i32.and (i32.wrap_i64 (i64.shr_u (local.get $x) (i64.const 48))) (i32.const 0x8000)))
                 (local.set $xm (i32.and (i32.wrap_i64 (i64.shr_u (local.get $x) (i64.const 52))) (i32.const 2047)))

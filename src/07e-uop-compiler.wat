@@ -5022,9 +5022,17 @@
                                 (select (i32.const 0x80000) (i32.const 0)
                                         (i32.or (i32.lt_u (local.get $r) (i32.const 2))
                                                 (i32.and (local.get $r) (i32.const 1)))))))))
-    ;; DD /4-5 FUCOM / FUCOMP: the image compare (kind 1 answers as kind 0)
+    ;; D9 C0+i FLD ST(i) / C8+i FXCH: 07d's exact moves 102 / 103
+    (if (i32.eq (local.get $g) (i32.const 1))
+      (then
+        (if (i32.eqz (local.get $r)) (then (return (i32.const 102))))
+        (if (i32.eq (local.get $r) (i32.const 1)) (then (return (i32.const 103))))
+        (return (i32.const 0))))
+    ;; DD /4-5 FUCOM / FUCOMP: the image compare (kind 1 answers as kind 0);
+    ;; DD /2-3 FST / FSTP ST(i): 104 (code bit 4 is the pop)
     (if (i32.eq (local.get $g) (i32.const 5))
       (then
+        (if (i32.lt_u (i32.sub (local.get $r) (i32.const 2)) (i32.const 2)) (then (return (i32.const 104))))
         (if (i32.eq (local.get $r) (i32.const 4)) (then (return (i32.const 0x1040069))))
         (if (i32.eq (local.get $r) (i32.const 5)) (then (return (i32.const 0x1440069))))
         (return (i32.const 0))))

@@ -1287,3 +1287,27 @@ window 28500:28900, title window 23460:23860; uop on and off.
 - `--edge-hist`, `--uop-census`, `--no-uop` and `--gm-fold` are part of the
   snapshot's run-config fingerprint, and the module sha must match: each
   build and mask needs its own snapshot.
+
+## supersound mixer in the uop tier (2026-12-08)
+
+Run `scratch/runs/20261208-spel-x87-mixer/`; design notes in
+docs/uop-tier-design.md §28.
+
+- The streaming-music thread (tid 2) spends its time in two supersound
+  heads: the float32 mixer at runtime 0x8731b0 (DLL VA 0x100111b0, 11.3% of
+  the gameplay window's µop dispatches, 1019 µops per entry) and a
+  clamp/compare loop at 0x87f28a (VA 0x1001d28a, 5.8%).
+- The mixer is straight x87 on float32 samples:
+  `fld dword [ecx-4]; fsub dword [eax+0x18]; fstp dword [esp+8]`,
+  four such triplets per iteration, then `fld st(0)` twice and
+  `fxch st(3)` around register arithmetic. 0x87f28a interleaves
+  `fcom st(1); fnstsw ax; fld m32; fcom st(2); test ah,0x41; fnstsw ax;
+  jnz`, with `fxch st(1)` on two of its four paths.
+- In the uop tier, `fld st(i)` and `fxch` were service ops (a round trip
+  through 06's x87 interpreter each) and every x87 write re-derived the
+  80-bit image. Both fixed in §28: the window replays guest-exact and
+  retires 11.3% fewer instructions on the box rtd route (`--branch-clock`,
+  28400 → 28900); the thread's service calls drop from 99.6M to 17.4M.
+- The music thread's guest memory and audio part are identical across
+  uop-tier changes; one dword (guest 0xCD202C) differs
+  between any two boots and is already different in the start snapshots.

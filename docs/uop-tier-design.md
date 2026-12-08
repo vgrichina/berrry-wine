@@ -3827,6 +3827,169 @@ hot program. A loop-wide local does not work.
   the largest wasm-level lever. It needs a compiler-side format change; the
   uop-compiler agent owns 07e. (§29 measured it: fewer loads, slower on x64.)
 
+## 28. Native x87: lazy 80-bit images and register moves (Spelunky's mixer, 2026-12-08)
+
+Evidence: `scratch/runs/20261208-spel-x87-mixer/` (`result.json`, `native/`
+listings and `arm-paths.txt`, `tools/arm-path.cjs`, `box-*.sh`, timing).
+Base 3894fd7cf (§27's call-free `$uop_fast`); the first pass was measured on
+c53aabb7a too.
+
+The loop: Spelunky's `supersound.dll` mixer, head 0x8731b0 (DLL VA
+0x100111b0), tid 2, the streaming-music thread. §26 put it at 11.3% of the
+gameplay window's dispatches, 1019 µops per entry, 60–76 native
+instructions per µop. Its dynamic mix per entry: XFLD32 305, XFST32 203,
+XARM32 169, XARR 169, X87R 102 (90 = `fld st(0)` ×2, `fxch st(3)`), the rest
+integer.
+
+### 28.1 Where the instructions go
+
+Hand-read hot paths (FLD m32; FADD/FSUB m32 without pop; FSTP m32), V8
+arm64 on the call-free base, arm only (the dispatch head adds 13). The
+other engines and architectures are in `native/arm-paths.txt`; the split
+is the same.
+
+| part | XFLD32 | XARM32 (FADD m32) | XFST32 (FSTP m32) |
+|---|---|---|---|
+| µop decode + EA (5 operand words, 2 GPR loads) | 11 | 11 | 11 |
+| window check (3 loads, cmp/ccmp/b) | 8 | 8 | 8 |
+| code word, instance-globals base | 2 | 4 | 3 |
+| TOP read / update | 5 | 2 | 5 |
+| tag checks, pop-count tests | 4 | 2 | 6 |
+| kind decode, reverse swap, ZE and PC=24 guards, the f64 op | – | 22 | – |
+| f32 load/store + f32↔f64 convert | 4 | 4 | 4 |
+| FPU_FILE base, slot address, ST(0) load / result store | 5 | 13 | 4 |
+| raw-shadow (`$fpu_raw_tag`) clear, tag set / clear | 9 | 9 | 11 |
+| **80-bit image publish** (derive + 3 stores) | **19** | **21** | – |
+| pc advance, branch back | 2 | 8 | 2 |
+| **total** | **69** | **104** | **54** |
+
+- TOP is a runtime global read (and, for a push/pop, written) by every µop,
+  and so are `$fpu_tag`, `$fpu_raw_tag` and the FPU_FILE base: nothing
+  about the stack is resolved at compile time.
+- No arm touched the status word's C0–C3 except the compares; precision
+  and rounding control cost one `$fpu_cw` load (FMUL's PC=24 guard).
+- The image publish was the one piece of pure waste: 06's own writers
+  have left the image *stale* (derived on read) since 8378b816d, while
+  07d's arms still derived and stored it on every write, about 28% of an
+  XFLD32.
+- `fld st(0)` and `fxch` had no native arm at all (102/103 were never
+  emitted). They left `$uop_fast` through `$svc` into `$uop_run` →
+  `$uop_x87` → 06's `$fpu_exec_reg`: 10% of the mixer's µops, each a full
+  service round trip.
+- What remains is the x87 stack machine's bookkeeping (TOP, tags, raw
+  shadow, image mask: 20–25 per memory µop) and the generic operand decode
+  plus window check (19). The f32↔f64 work is 1–2 instructions.
+
+### 28.2 What landed (default, under the existing X87N bit 0x80000)
+
+- **Lazy images.** `ux-wr` stores the f64, clears the raw shadow bit, sets
+  the tag and marks the image stale (`ux-img-stale`, one load/and-or/store
+  on the mask word), exactly as 06's `$fpu_set` has since 8378b816d. The
+  readers that need an image in an arm (FIST(P) 96/97, the compares in
+  `$xar`) get it from `ux-img-get`: the stored bytes when valid, derived
+  inline from the f64 when stale, `$svc` when there is none or the f64 is
+  NaN, infinite or denormal (06 derives those). Only FILD m64 still
+  publishes, from its exact-integer shadow.
+- **Register moves as native arms.** 07e's `$uc_x87_native_op` now emits
+  102 XFLDR (`fld st(i)`), 103 XFXCH (`fxch st(i)`) and 104 XFSTR
+  (`fst`/`fstp st(i)`, code bit 4 = pop) instead of X87R:
+  - each is 06's `$phys80_push_copy` / `$phys80_exchange` /
+    `$phys80_copy_logical` (+`$fpu_pop`) written out: values, tags, the
+    shadow words at FPU_FILE+64 (06 moves them whatever the raw bit says,
+    so the arms do too), stale marks, FXCH's C1 clear;
+  - `ux-mv-bad` sends a move to `$svc` whenever a source slot could make
+    06 do something the arm does not: a live raw shadow, NaN/Inf/denormal,
+    or a valid image that is not exactly the derivation of the f64 (an
+    80-bit value from FLD m80 that a copy must carry bit for bit); push
+    overflow and pop underflow go to `$svc` as before (`ux-npush-bad`,
+    `ux-npop-bad`), so IE|SF are 06's.
+- No new calls in `$uop_fast` (`test-uop-fast-callfree` passes); the arms
+  sit in the `uop-fast-loop` macro, so `$uop_fast_hist` has them too.
+- MMX cannot meet a stale image: 07e declines every MMX form (`$uc_mmx_insn`
+  kind 22), and the run() epilogue's `$phys80_sync` leaves state between
+  runs canonical.
+- `test/test-uop-compiler.js` case `x87n-moves`: FLD/FXCH/FST/FSTP ST(i) on
+  cycle values, FLD m80 and FILD m64 sources, the ninth push, nine pops,
+  FSTP ST(1) on an empty stack, compares and FISTP of stale images, both
+  clocks, state compared against the service path.
+
+### 28.3 Native code after
+
+Hot-path walk (`tools/arm-path.cjs`: conditional branches toward `$svc`
+not taken; dispatch head excluded), base → landed, call-free base on arm64
+(`native/arm-paths-rebased-arm64.txt`), c53aabb7a pair on x64
+(`native/arm-paths.txt`). Rebased Ion x64 (`native/arm-paths-rebased-x64.txt`):
+XFLD32 85 → 61, XFST32 59 → 59, `fld st(i)` / `fxch` / `fst(p) st(i)` 23 +
+svc → 67 / 100 / 82 — the same shape. The walker does not find the rebased
+V8 x64 table (its listings are in `native/`, not walked).
+X87R before = the `$svc` exit only; its `$uop_run`/06 round trip is extra.
+
+| arm | V8 arm64 | Ion arm64 | V8 x64 | Ion x64 |
+|---|---|---|---|---|
+| 91 XFLD32 | 77 → 59 | 90 → 71 | 98 → 74 | 86 → 62 |
+| 94 XFST32 | 54 → 54 | 66 → 66 | 68 → 68 | 60 → 60 |
+| 98 XARM32 (hand count, §28.1) | ~117 → ~96 | – | 192 → 159 | – → 139 |
+| 105 XARR | – | – | 174 → 141 | – → 117 |
+| `fld st(i)` | 25 + svc → 71 | 24 + svc → 68 | 38 + svc → 102 | 25 + svc → 68 |
+| `fxch st(i)` | 25 + svc → 101 | 24 + svc → 99 | 38 + svc → 156 | 25 + svc → 97 |
+| `fst(p) st(i)` | 25 + svc → 95 | 24 + svc → 87 | 38 + svc → 116 | 25 + svc → 83 |
+
+"–": the walker runs into `$xar`'s shared tail (pop, X87CB continuation)
+and does not terminate on that engine; the hand count for V8 arm64 is in
+§28.1. Engines: d8 15.4.49 / SM 155.0 (arm64, laptop), d8 16.1.95 / SM
+163.0 (x64, box), all optimizing tier (TurboFan, Ion). Modules: base
+b727b55c…eeb2, landed 7b5bf4b6…d5da (c53 pair: 1ffc4741…c536 → 5e819734…6115).
+
+### 28.4 Exactness and timing
+
+- Spelunky, `--branch-clock`, snapshot 28400 → 28899, and H3 load
+  4700 → 5540, each arm saving a snapshot at the end:
+  - guest memory identical (`snap-guest-diff.cjs`: every page outside the
+    GHASH-private regions). Spelunky differs in one dword at guest
+    0xCD202C in *both* the start and the end snapshots: boot entropy, not
+    the window;
+  - only the service-call counters differ among the globals;
+  - API counts, blocks, every host part (audio included) and the import
+    crossings match. There is no mixed-buffer hash flag in run.js
+    (`--audio-out` is in the snapshot fingerprint), so the audio is covered
+    by guest memory and the audio part.
+  - Spelunky's tid-2 instance makes 17.4M service calls instead of 99.6M
+    over the 500 batches; H3 load's worker 4.7M instead of 107.9M.
+- `test-uop-compiler`, `test-uop-opt-identity`, `test-uop-fast-callfree`,
+  the x87/FPU unit tests: pass. `test-uop-opt` on the box (the laptop's
+  load average of 150–300 trips its build budget).
+- Box (Boat, x86-64, Node 24, n=7 interleaved, base twice for the null):
+  - **instructions retired** (`perf stat -e instructions:u`, whole process,
+    snapshot load + window): Spelunky **−11.3%** (null −0.01%), H3 load
+    **−2.8%** (null +0.05%);
+  - `--cpu-window` CPU, median: Spelunky −8.4% (null −2.2%), H3 load −3.7%
+    (null −11.9%). This box's CPU times spread ±30% run to run, so the
+    instruction counts are the measurement; the CPU medians agree in sign
+    on Spelunky and say nothing on H3 load.
+- Per mixer µop: the Spelunky saving is 23.0G instructions over the run,
+  about 103 per mixer µop if all of it were the mixer. It is not: tid 2's
+  other x87 heads (0x87f28a, below) lose their FXCH round trips too. The
+  static memory-arm savings (§28.3) weighted by the mixer's mix are about
+  12 per µop on V8 x64; the rest is the 10% of µops that no longer leave
+  for 06.
+
+### 28.5 Not built, and what is next
+
+- **Static stack allocation in a trace.** The remaining 20–25 bookkeeping
+  instructions per memory µop (TOP, tags, raw shadow, image mask, FPU_FILE
+  base) are what a compile-time TOP would delete: one entry guard on TOP,
+  `$fpu_tag`, `$fpu_raw_tag == 0` and the image mask, fixed slots inside,
+  a write-back at every exit. A 07e change (formation + exits); not started.
+- **Fused `fld m32; fop m32; fstp m32`.** Net-zero stack effect, one
+  dispatch and one EA/window check per operand instead of three µops.
+  The mixer has four per iteration; it needs a compiler peephole over
+  three instructions (07e), and the two-window check stays.
+- **fcom / fnstsw / test ah.** Head 0x87f28a (5.8% of dispatches, tid 2)
+  interleaves them — `fcom st(1); fnstsw ax; fld m32; fcom st(2); test ah,
+  0x41; fnstsw ax; jnz` — so X87CB's adjacent-sequence fusion does not
+  apply; ANDI/EXTH/CHK/BNEZ/XFNSTSW there are 44M of its 91M µops. A fusion
+  would have to reorder across the FLD/FCOM. Not built.
+
 ## 29. Packed µop words: fewer field loads, slower on x64, not landed (2026-12-08)
 
 §26/§27 left one big wasm-level lever. Field loads (a µop's operand words read
