@@ -11,6 +11,13 @@ const duration = perf.RECIPE_SCHEMA.properties.work.properties.guestMilliseconds
 if (duration.type !== 'integer' || ![1, 8000].includes(duration.minimum))
   throw Error('unexpected perf-suite duration schema');
 duration.minimum = 1;
+// Full 512-MiB crossing verification for the accepted window exceeds the
+// transport's default 15-minute deadline. Only this explicit Elasto adapter
+// requests 45 minutes; the native transport and box still enforce deadlines.
+const gzip = require('./wasm-replay/gzip-native.cjs');
+const runNative = gzip.runNative;
+gzip.runNative = options => runNative({...options,
+  ...(options.timeoutMs === 900000 ? {timeoutMs: 2700000} : {})});
 module.exports = perf;
 
 if (require.main === module) {

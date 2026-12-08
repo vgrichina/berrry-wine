@@ -35,7 +35,7 @@ function __gzipSegment(n) {
 `;
 
 async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 900000, counter, engineIdentity }) {
-  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 900000)
+  if (!Number.isSafeInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2700000)
     throw Error('gzip native invalid deadline');
   const due = Date.now() + timeoutMs;
   const reader = createGzipReader(log, { maxSegmentBytes });
