@@ -61,6 +61,10 @@ async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 9
     signal('SIGTERM');
     killTimer = setTimeout(() => signal('SIGKILL'), 1000);
   };
+  // An adapter timeout must drain its separately grouped engine before the
+  // transport exits. The outer supervisor still owns hard-death cleanup.
+  const interrupted = () => fail(Error('gzip native transport interrupted'));
+  process.on('SIGTERM',interrupted);process.on('SIGINT',interrupted);
   const finishCustody = accounting.watch(child, identity, counter, fail);
   const timer = setTimeout(() => fail(Error('gzip native deadline')), Math.max(1, due - Date.now()));
   const write = s => new Promise((resolve, reject) => {
@@ -111,6 +115,7 @@ async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 9
   const closed = await new Promise(resolve => child.on('close', (code, signal) => resolve({ code, signal })));
   await chain;
   clearTimeout(timer); clearTimeout(killTimer);
+  process.off('SIGTERM',interrupted);process.off('SIGINT',interrupted);
   if (lines) stdout += lines;
   const closure = { ...closed, stdoutEOF: child.stdout.readableEnded,
     stderrEOF: child.stderr.readableEnded, requested, segments: reader.segments, done };

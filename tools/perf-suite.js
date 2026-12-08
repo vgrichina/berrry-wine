@@ -777,7 +777,8 @@ async function orchestrate(suite, options) {
     let output;
     try {
       output = await invokeAdapter(runner, { schemaVersion: 1, operation: 'fixed-work-replay',
-        ...loaded, engine: { name: engine, ...engines[engine] }, runnerSha256 });
+        ...loaded, engine: { name: engine, ...engines[engine] }, runnerSha256 },
+      loaded.recipe.replayTransport?.cpuScope==='engine-process'?{timeoutMs:960000,maxBytes:8*1024*1024}:undefined);
     } catch (error) {
       if (error.output) saveLogs(error.output);
       throw error;
