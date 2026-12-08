@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "135ccc4cdb68688408c415075420c4b1e73b2522d13801814e1b0559cd8ce41e",
+      "sha256": "c1c4edd4a9fe5ffece33e6363624551f97c53bfb729fe1f3ed23fdaedba289dc",
+      "reason": "heap_oom_trace only: a new reason 7 logs a free-list cycle that $heap_alloc's first-fit walk detected (Brent) and cut, naming the revisited block and step count, then returns. Pure console.log in the existing synchronous import; no guest callback, await, run entry, EIP/ESP, continuation, worker or lifetime change. The WAT walk no longer cuts lists at 65536 steps. Covered by test/test-heap-free-list-long.js and test/test-heap-free-list-cycle.js."
+    }
+  ]
+}

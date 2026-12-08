@@ -367,7 +367,7 @@ instead of the node cap. The refusal message names the list and status
 two more reuses after it, reaching the main menu (`mw-fix-p545000.png`) at batch
 546000, exit 0. At exit the main free list holds 170,505 blocks.
 
-Same 65536-node cap elsewhere, not fixed here:
+Same 65536-node cap elsewhere (fixed in the next subsection):
 - the **software D3D9 executor** (`lib/d3d9-software-backend.js` `prepare`)
   validates the native free list with the capped walk. With GL unavailable
   (the display was asleep for the first attempt), Morrowind crashes at batch
@@ -376,6 +376,78 @@ Same 65536-node cap elsewhere, not fixed here:
 - `d3d_render_adopt_free_list` (render-worker handoff) uses the same capped walk.
 - `$heap_alloc`'s miss walk cuts the free list at step 65536 and leaks
   everything past the cut. That loses memory but does not crash.
+
+### The other three 65536-node caps (2026-12-08, FIXED)
+
+All three now go through one validator, `$heap_chain_tail`
+(`src/10-helpers.wat`, formerly `$thread_heap_chain_tail`): per-node checks
+plus Brent cycle detection, no length limit. `$d3d_render_list_tail` is gone.
+
+- **Software D3D9 `prepare`.** The JS only calls `d3d_render_coalesce_heap`;
+  the cap was in its validation walk (`$d3d_render_list_tail`), and the
+  failure record comes from `d3d_render_free_list_diagnostic`, whose reason 1
+  was "walk limit: cycle or >65536 nodes". Coalesce now validates with
+  `$heap_chain_tail`; the diagnostic's reason 1 is a Brent-detected cycle
+  only. The merge sort was always O(n log n) and needs no bound once the list
+  is proven acyclic.
+- **`d3d_render_adopt_free_list`** validates both chains with
+  `$heap_chain_tail` (cycles and shared tails still return -1).
+- **`$heap_alloc`'s first-fit walk** cut the list at step 65537: it stored 0
+  into the previous kept block's next link (or `$free_list`) and fell through
+  to the bump path. So it did both: stopped searching *and* truncated, and
+  every block past the cut was leaked for good. The cap was the WordPad
+  double-free cycle guard, not a cost guard. It is now Brent cycle detection
+  inside the walk: a list of any length is walked whole, so the result is
+  exactly what an uncapped first fit returns, and lists under 65536 walk
+  exactly as before (same addresses, same list writes). A real cycle is still
+  cut where it is detected, but loudly now: `[heap] free-list cycle at block
+  ...` from `heap_oom_trace` reason 7, and `cycleCuts=` (heap stat 6) in
+  run.js's `heap stats:` line. A cycle-cut walk may have counted loop blocks
+  twice, so it leaves the miss summary unknown; every other walk sets it
+  exactly as before. `$heap_free_impl` no longer forgets the summary once the
+  list reaches 65536 blocks (that existed only because the next walk would
+  cut), so long lists keep their certain-miss skips.
+
+`test/test-heap-free-list-long.js` builds 70K-node lists from the production
+allocator and checks software `prepare`/coalesce, render adoption (incoming
+and receiving > 65536, cycle and double adoption refused), first fit past node
+65536 with no block lost, and the miss summary on a 70K list. All three
+first-fit, coalesce and adopt parts fail on 6122f0ea8 and pass here
+(run `scratch/runs/20261208-heap-65536`).
+
+Morrowind on this build (run `scratch/runs/20261208-heap-65536`, recipe
+`mw-nogl.sh` / `mw-gl.sh`, both 546000-batch ESC route):
+
+- **No GL** (`--d3d9-gps=software`; with no renderer at all the game stops
+  at its own "Render Creation Error" box at batch ~6000): passes batch
+  234411 with no free-list rejection and no cycle cut, reaching "Initializing
+  Data" at 385000. The run stopped at its 2980 s wall limit at batch 396083,
+  so it did not reach the menu (the box was at load 50 to 250). Heap at exit:
+  `allocs=1425331 steps=581640431 (408.1/alloc) misses=44980
+  missSteps=35752 missSkips=44737 cycleCuts=0 freeList=65722`.
+- **Headless GL**: the menu at 545000. Heap counts are identical to the
+  6122f0ea8 run at 546000: `steps=592266 (0.4/alloc) misses=783374
+  missSteps=2905 missSkips=783348 cycleCuts=0 freeList=170505`. The GL path
+  never had a walk longer than 65536 steps, and the uncapped summary changes
+  nothing there.
+
+**Walk cost on the software path.** It is 408 steps per allocation, against
+0.4 with GL, and the cap removal is not the cause. Every software `prepare`
+calls `d3d_render_coalesce_heap`, which flushes the bins into the main list
+and sorts it by size. Tens of thousands of small blocks then lead the list,
+and every request over 256 bytes walks past them. Measured with
+`coalesce-cost.js` in that run:
+
+| list (blocks) | coalesce | one 600-byte first fit |
+|---|---|---|
+| ~20K | ~9 ms | 20K steps, 0.3 ms |
+| ~60K | ~30 ms | 47K steps, ~1.2 ms |
+| ~150K | ~300 ms | 130K steps, ~14 ms |
+
+That puts the no-GL run's 581M steps at about 15 to 60 s of its 2983 s.
+The cap never bounded this cost: it cut the list and leaked the rest. If the
+software path becomes the bottleneck, the fix is in coalesce (re-bin blocks
+of 256 bytes or less instead of leaving them at the head), not a walk limit.
 
 ## What is hot now, and whether "C++ opts" is the lever (2026-09-19)
 

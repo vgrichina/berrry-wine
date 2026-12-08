@@ -197,7 +197,7 @@ const {bootRenderHarness}=require('./render-helper');
   d.diag_set_head(absent);check('unmapped header',{0:4,2:absent,4:0,5:0,6:rec});
   view.setUint32(absentPte,savedAbsentPte,true);
   view.setUint32(rec,base,true);view.setUint32(rec+4,end,true);view.setUint32(rec+8,high,true);
-  plant(64,block);check('cycle bounded',{0:1,2:block,3:0,10:65536});
+  plant(64,block);check('cycle detected',{0:1,2:block,3:0,10:1});
   plant(64,block+32);check('ascending adjacent overlap',{0:10,1:block,2:block,3:wa,4:64,5:block+32,10:0});
   plant(64,block+1);check('overlap has per-node priority before next alignment',{0:10,2:block,5:block+1,10:0});
   plant(64,block+65);check('failure after valid node',{0:2,1:block,2:block+65,3:0,4:0,10:1});

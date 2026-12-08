@@ -31,7 +31,7 @@
   ;; 9 allocated high-water, 10 validated nodes, 11 published arena count.
   ;; Unread/unavailable fields are zero; successful scans return zero current
   ;; and metadata, with head/count retained. Unknown field returns -1.
-  ;; Reasons: 0 valid/empty, 1 walk limit (cycle OR >65536 nodes), 2 alignment,
+  ;; Reasons: 0 valid/empty, 1 cycle (Brent; no length limit), 2 alignment,
   ;; 3 missing arena, 4 unmapped/out-of-memory header, 5 malformed size,
   ;; 6 guest extent overflow, 7 extent outside arena/high-water,
   ;; 8 invalid arena table count, 9 header outside arena/high-water,
@@ -47,7 +47,8 @@
     (local $next i32) (local $rec i32) (local $base i32) (local $end i32)
     (local $high i32) (local $count i32) (local $arenas i32) (local $i i32)
     (local $candidate i32) (local $candidate_base i32) (local $reason i32)
-    (local $extent i64)
+    (local $extent i64) (local $saved i32) (local $power i32) (local $lam i32)
+    (local.set $power (i32.const 1))
     (local.set $head (global.get $free_list))
     (local.set $cur (local.get $head))
     (local.set $arenas (i32.atomic.load (global.get $HEAP_ARENAS)))
@@ -57,8 +58,15 @@
       (local.set $base (i32.const 0)) (local.set $end (i32.const 0))
       (local.set $high (i32.const 0))
       (br_if $done (i32.eqz (local.get $cur)))
+      ;; Brent: a revisit of the saved node is a cycle. No length limit.
       (local.set $reason (i32.const 1))
-      (br_if $done (i32.ge_u (local.get $count) (i32.const 65536)))
+      (br_if $done (i32.eq (local.get $cur) (local.get $saved)))
+      (local.set $lam (i32.add (local.get $lam) (i32.const 1)))
+      (if (i32.eq (local.get $lam) (local.get $power))
+        (then
+          (local.set $saved (local.get $cur))
+          (local.set $power (i32.shl (local.get $power) (i32.const 1)))
+          (local.set $lam (i32.const 0))))
       (local.set $reason (i32.const 2))
       (br_if $done (i32.ne (i32.and (local.get $cur) (i32.const 7)) (i32.const 0)))
       (local.set $reason (i32.const 8))
@@ -131,32 +139,15 @@
     (if (i32.eq (local.get $field) (i32.const 11)) (then (return (local.get $arenas))))
     (i32.const -1))
 
-  ;; Validated walk returns the terminal block (or -1). Count bound detects
-  ;; cycles without allocation and caps hostile/corrupted-list work. Both chains
-  ;; are validated before linking; equal tails mean intersection/double adoption.
-  (func $d3d_render_list_tail (param $head i32) (result i32)
-    (local $cur i32) (local $tail i32) (local $wa i32) (local $count i32)
-    (local.set $cur (local.get $head))
-    (block $done (loop $walk
-      (br_if $done (i32.eqz (local.get $cur)))
-      (if (i32.ge_u (local.get $count) (i32.const 65536)) (then (return (i32.const -1))))
-      (if (i32.ne (i32.and (local.get $cur) (i32.const 7)) (i32.const 0)) (then (return (i32.const -1))))
-      (if (i32.eqz (call $heap_arena_find (local.get $cur))) (then (return (i32.const -1))))
-      (local.set $wa (call $g2w (local.get $cur)))
-      (if (i32.or (i32.lt_u (local.get $wa) (i32.const 256))
-        (i64.gt_u (i64.add (i64.extend_i32_u (local.get $wa)) (i64.const 8))
-          (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16)))) (then (return (i32.const -1))))
-      (if (call $heap_block_bad (local.get $cur) (i32.load (local.get $wa))) (then (return (i32.const -1))))
-      (local.set $tail (local.get $cur))
-      (local.set $cur (i32.load offset=4 (local.get $wa)))
-      (local.set $count (i32.add (local.get $count) (i32.const 1)))
-      (br $walk)))
-    (local.get $tail))
+  ;; Both chains are validated with $heap_chain_tail (src/10-helpers.wat)
+  ;; before linking: per-node checks plus Brent cycle detection, no length
+  ;; limit. Equal tails mean intersection/double adoption.
 
   ;; Called only between render submissions. The free list is instance-local;
   ;; other instances own disjoint lists even though arena records are shared.
   ;; No allocations, live-block moves, retired-tail adoption or guest CPU state
-  ;; changes. Bottom-up merge sort bounds work to O(n log n), n<=65536.
+  ;; changes. Bottom-up merge sort bounds work to O(n log n) over a list
+  ;; $heap_chain_tail has already proven acyclic.
   (func (export "d3d_render_coalesce_heap") (result i32)
     (local $head i32) (local $width i32) (local $p i32) (local $q i32)
     (local $psize i32) (local $qsize i32) (local $item i32) (local $tail i32)
@@ -165,7 +156,7 @@
     (call $heap_bins_flush)
     (call $heap_fl_forget) ;; coalescing grows blocks in place
     (local.set $head (global.get $free_list))
-    (if (i32.eq (call $d3d_render_list_tail (local.get $head)) (i32.const -1))
+    (if (i32.eq (call $heap_chain_tail (local.get $head)) (i32.const -1))
       (then (return (i32.const -1))))
     (if (i32.eqz (local.get $head)) (then (return (i32.const 0))))
     (loop $order (result i32)
@@ -247,8 +238,8 @@
   (func (export "d3d_render_adopt_free_list") (param $head i32) (result i32)
     (local $tail i32) (local $oldtail i32) (local $cur i32) (local $count i32)
     (if (i32.eqz (local.get $head)) (then (return (i32.const 0))))
-    (local.set $tail (call $d3d_render_list_tail (local.get $head)))
-    (local.set $oldtail (call $d3d_render_list_tail (global.get $free_list)))
+    (local.set $tail (call $heap_chain_tail (local.get $head)))
+    (local.set $oldtail (call $heap_chain_tail (global.get $free_list)))
     (if (i32.or (i32.eq (local.get $tail) (i32.const -1))
       (i32.or (i32.eq (local.get $oldtail) (i32.const -1))
         (i32.eq (local.get $tail) (local.get $oldtail)))) (then (return (i32.const -1))))

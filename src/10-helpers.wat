@@ -2050,13 +2050,52 @@
   (global $heap_stat_misses (mut i32) (i32.const 0))
   (global $heap_stat_miss_steps (mut i64) (i64.const 0))
   (global $heap_stat_miss_skips (mut i32) (i32.const 0))
+  (global $heap_stat_cycle_cuts (mut i32) (i32.const 0)) ;; walks cut at a cycle
   (func (export "heap_stat") (param $i i32) (result i64)
+    (if (i32.eq (local.get $i) (i32.const 6)) (then (return (i64.extend_i32_u (global.get $heap_stat_cycle_cuts)))))
     (if (i32.eq (local.get $i) (i32.const 0)) (then (return (i64.extend_i32_u (global.get $heap_stat_allocs)))))
     (if (i32.eq (local.get $i) (i32.const 1)) (then (return (i64.extend_i32_u (global.get $heap_stat_frees)))))
     (if (i32.eq (local.get $i) (i32.const 2)) (then (return (global.get $heap_stat_steps))))
     (if (i32.eq (local.get $i) (i32.const 3)) (then (return (i64.extend_i32_u (global.get $heap_stat_misses)))))
     (if (i32.eq (local.get $i) (i32.const 5)) (then (return (i64.extend_i32_u (global.get $heap_stat_miss_skips)))))
     (global.get $heap_stat_miss_steps))
+
+  ;; Validated walk to a free chain's terminal block, or -1 (0 for an empty
+  ;; chain). Every node must be 8-aligned, lie in a registered arena, map to
+  ;; real linear memory and carry a sane header ($heap_block_bad). Cycles are
+  ;; found with Brent's algorithm, not a node cap: a free list is ordinary
+  ;; allocator state with no length limit (Morrowind's main list holds
+  ;; 150-170K blocks), and the old 65536-node cap made every longer list look
+  ;; corrupt. The walk ends at 0 or detects the cycle within ~3x the node
+  ;; count. Shared by every free-list handoff and validation: cooperative
+  ;; thread adoption, render-heap adoption and render-heap coalescing.
+  (func $heap_chain_tail (param $head i32) (result i32)
+    (local $cur i32) (local $tail i32) (local $wa i32)
+    (local $saved i32) (local $power i32) (local $lam i32)
+    (local.set $cur (local.get $head))
+    (local.set $saved (local.get $head))
+    (local.set $power (i32.const 1))
+    (block $done (loop $walk
+      (br_if $done (i32.eqz (local.get $cur)))
+      (if (i32.ne (i32.and (local.get $cur) (i32.const 7)) (i32.const 0)) (then (return (i32.const -1))))
+      (if (i32.eqz (call $heap_arena_find (local.get $cur))) (then (return (i32.const -1))))
+      (local.set $wa (call $g2w (local.get $cur)))
+      (if (i32.or (i32.lt_u (local.get $wa) (i32.const 256))
+        (i64.gt_u (i64.add (i64.extend_i32_u (local.get $wa)) (i64.const 8))
+          (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16)))) (then (return (i32.const -1))))
+      (if (call $heap_block_bad (local.get $cur) (i32.load (local.get $wa))) (then (return (i32.const -1))))
+      (local.set $tail (local.get $cur))
+      (local.set $cur (i32.load offset=4 (local.get $wa)))
+      (local.set $lam (i32.add (local.get $lam) (i32.const 1)))
+      ;; Back at the saved node: the chain is a cycle.
+      (if (i32.eq (local.get $cur) (local.get $saved)) (then (return (i32.const -1))))
+      (if (i32.eq (local.get $lam) (local.get $power))
+        (then
+          (local.set $saved (local.get $cur))
+          (local.set $power (i32.shl (local.get $power) (i32.const 1)))
+          (local.set $lam (i32.const 0))))
+      (br $walk)))
+    (local.get $tail))
 
   ;; Miss summary of $free_list. A first-fit miss walks the whole list only to
   ;; learn that nothing on it is big enough: Heroes III's save load walked ~5K
@@ -2073,8 +2112,8 @@
   ;; else walks as before. Only misses are ever skipped, so first fit, every
   ;; returned address and every list write are the walk's: a walk that ended
   ;; leaves no binnable block, bad header or cycle behind, so a later miss
-  ;; walk over the same list would have been a pure read. The length bound
-  ;; keeps the walk's 65536-step cut exactly where it was.
+  ;; walk over the same list would have been a pure read. A walk cut at a
+  ;; cycle may have counted blocks twice, so it forgets the summary instead.
   ;;
   ;; A miss walk sees every block, so it sets the summary exactly: the two
   ;; largest sizes with their counts, the third largest as the floor. From
@@ -3837,7 +3876,7 @@
     (local $cur_rec i32) (local $bi i32) (local $bv i64) (local $next i32)
     (local $idx_ok i32) (local $walked i32) (local $seen_n i32)
     (local $m1 i32) (local $c1 i32) (local $m2 i32) (local $c2 i32) (local $m3 i32)
-    (local $moved i32)
+    (local $moved i32) (local $saved i32) (local $power i32) (local $lam i32) (local $cycle i32)
     (if (i32.or (global.get $hx_control) (i32.or (global.get $hx_retired) (i64.ne (global.get $hx_ticket) (i64.const 0))))
       (then (return (call $hp_direct_transition (i32.const 0) (local.get $size)))))
     ;; Refuse huge/overflowing allocations before adding the block header.
@@ -3916,6 +3955,8 @@
       (local.set $walked (i32.const 1))
       (local.set $seen_n (i32.const 0))
       (local.set $moved (i32.const 0))
+      (local.set $saved (i32.const 0)) (local.set $power (i32.const 1))
+      (local.set $lam (i32.const 0)) (local.set $cycle (i32.const 0))
       (local.set $m1 (i32.const 0)) (local.set $c1 (i32.const 0))
       (local.set $m2 (i32.const 0)) (local.set $c2 (i32.const 0))
       (local.set $m3 (i32.const 0))
@@ -3926,18 +3967,34 @@
       ;; so a cycle in it is an unbounded loop inside one WASM call: no block
       ;; budget bounds it, no host import escapes it, and the whole emulator
       ;; wedges with nothing in any log. WordPad's shutdown reaches exactly
-      ;; that -- a block freed twice leaves A->B->A -- so bound the walk the
-      ;; same way $d3d_render_list_tail bounds its own, and cut the list here
-      ;; on the way out so the next allocation cannot walk into it again.
-      ;; Everything past the cut is leaked, which is strictly better than a
-      ;; hang, and bump allocation still serves this request.
+      ;; that -- a block freed twice leaves A->B->A -- so the walk detects a
+      ;; revisited block with Brent's algorithm (as $heap_chain_tail does) and
+      ;; cuts the list there on the way out so the next allocation cannot walk
+      ;; into it again. Everything past the cut is leaked, which is strictly
+      ;; better than a hang; bump allocation still serves this request, and
+      ;; the cut is reported (heap stat 6, host heap_oom_trace reason 7).
+      ;; There is no length limit: a list of any length without a revisit is
+      ;; walked whole (Morrowind's main list is 150-170K blocks; a 65536-step
+      ;; cap here used to cut it and leak every block past the cut). The walk
+      ;; unlinks binnable blocks as it passes them, but it is deterministic
+      ;; over finite state, so a walk that never ends is eventually periodic
+      ;; and Brent still finds the revisit.
       (local.set $steps (i32.add (local.get $steps) (i32.const 1)))
-      (if (i32.gt_u (local.get $steps) (i32.const 65536))
+      (if (i32.eq (local.get $cur) (local.get $saved))
         (then
           (if (local.get $prev_w)
             (then (i32.store offset=4 (local.get $prev_w) (i32.const 0)))
             (else (global.set $free_list (i32.const 0))))
+          (local.set $cycle (i32.const 1))
+          (global.set $heap_stat_cycle_cuts (i32.add (global.get $heap_stat_cycle_cuts) (i32.const 1)))
+          (call $host_heap_oom_trace (local.get $need) (i32.const 7) (local.get $cur) (local.get $steps))
           (br $scan)))
+      (local.set $lam (i32.add (local.get $lam) (i32.const 1)))
+      (if (i32.eq (local.get $lam) (local.get $power))
+        (then
+          (local.set $saved (local.get $cur))
+          (local.set $power (i32.shl (local.get $power) (i32.const 1)))
+          (local.set $lam (i32.const 0))))
       ;; Validate the link before reading its header through g2w. The record it
       ;; resolves to is also the one a block taken from here is charged against,
       ;; so the accounting costs no extra scan.
@@ -4045,14 +4102,16 @@
       (local.set $prev_w (local.get $cur_w))
       (local.set $cur (i32.load (i32.add (local.get $cur_w) (i32.const 4))))
       (br $fl)))
-      ;; Every exit from the walk -- the end of the list or any of its cuts --
-      ;; leaves exactly the blocks it counted on the list. Record them before
-      ;; the bump path below, whose arena retirement frees through
-      ;; $heap_free_impl and so keeps the summary current. An empty slot is
-      ;; 0, which m1/m2 are when the list has fewer sizes.
+      ;; Every exit from the walk -- the end of the list or a cut at a bad
+      ;; block -- leaves exactly the blocks it counted on the list. Record
+      ;; them before the bump path below, whose arena retirement frees through
+      ;; $heap_free_impl and so keeps the summary current. A cut at a cycle
+      ;; may have counted blocks on the loop twice, so it leaves the summary
+      ;; unknown. An empty slot is 0, which m1/m2 are when the list has fewer
+      ;; sizes.
       (if (local.get $walked)
         (then
-          (global.set $heap_fl_known (i32.le_u (local.get $seen_n) (i32.const 65536)))
+          (global.set $heap_fl_known (i32.eqz (local.get $cycle)))
           (global.set $heap_fl_head (global.get $free_list))
           (global.set $heap_fl_count (local.get $seen_n))
           (global.set $heap_fl_top0 (i64.or (i64.shl (i64.extend_i32_u (local.get $c1)) (i64.const 32))
@@ -4386,10 +4445,9 @@
     ;; Ownership transfers to the freeing instance. The producer's bump cursor
     ;; already passed this block; its private free list never contained it.
     ;; One more block on the list the miss summary describes ($heap_fl_known).
-    ;; Past 65536 blocks the next walk would cut the list, so it must walk.
+    ;; The walk has no length limit, so neither does the summary.
     (if (i32.and (global.get $heap_fl_known)
-          (i32.and (i32.eq (global.get $free_list) (global.get $heap_fl_head))
-            (i32.lt_u (global.get $heap_fl_count) (i32.const 65536))))
+          (i32.eq (global.get $free_list) (global.get $heap_fl_head)))
       (then
         (global.set $heap_fl_head (local.get $block))
         (global.set $heap_fl_count (i32.add (global.get $heap_fl_count) (i32.const 1)))
