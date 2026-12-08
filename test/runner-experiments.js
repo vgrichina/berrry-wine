@@ -695,6 +695,11 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       // $uop_cstat 32..36: the retry ladder (07e $uc_lower_head, section 24)
       if (x.get_uop_retry_ladder) log(`uop ladder: mask=${x.get_uop_retry_ladder()} retried=${cs(32)} ok-halved=${cs(33)} ` +
         `ok-icut=${cs(34)} ok-nocall-head=${cs(35)} ok-nocall=${cs(36)}`);
+      // $uop_cstat 39..43: what formation cost -- compiles begun, scans
+      // ($uc_attempt1 runs), the instructions they decoded, scans that failed,
+      // lock-busy skips
+      log(`uop form: compiles=${cs(39)} scans=${cs(40)} scan-insns=${cs(41)} scan-fails=${cs(42)} ` +
+        `busy=${cs(43)}`);
       if (muldivWanted() || icallWanted() || iatWanted()) {
         // $uop_cstat 27..30 are what the compiler kept; $uop_stats 16..20 what
         // those programs did at run time. The failing sites are the four

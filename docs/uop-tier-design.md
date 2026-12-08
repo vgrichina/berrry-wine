@@ -3656,7 +3656,10 @@ instruction. The zero idiom alone is 3 of those µops.
    and gates everything that adds loop-carried locals.
 2. **Zero-idiom fold**, plus the formation-cost work (scan/decode reuse, and
    #4 side exits at unmodelled terminators). These are compiler-only and
-   independent of 1.
+   independent of 1. **§32:** the formation cost was mostly a stale-stamp
+   flush that recompiled every head, not scan reuse. That fix landed. The
+   fold cuts executed µops by 10.2% / 8.4% / 2.3% but is not faster on
+   Spelunky yet, so it is not landed. #4 is still open.
 3. **#5 `--uop-sse-native` flip.** Independent, but its arms must stay
    call-free on Ion (inline or `$svc`), otherwise it undoes 1.
 4. **Window caching** (Neon b), then x87 body work for Spelunky's mixer.
@@ -4718,3 +4721,264 @@ uop-compiler and uop-packed agents. The patch is `proto.diff`, including the
 test. Turn it on by default only together with a fix for the unsup-exit
 growth it exposes: the next unsupported instruction after the frame link,
 typically the call into the SEH-protected body.
+## 32. Formation churn from stale stamps (landed), and the zero-idiom fold (measured, not landed) (2026-12-08)
+
+§26.6 item 2, both halves. Evidence: `scratch/runs/20261208-uop-compiler/`
+(`result.json`, box scripts, `timing/`, `native/`, `tools/`). Base
+b896ff295 (after §28's native x87). The workloads and windows are §26's:
+H3 save load 5320–5540, End Turn 4742–4940, Spelunky 28500–28899, all under
+`--branch-clock`. The arms are control (main), **B** (the formation fix,
+landed), **A** (the zero idiom) and **A+B**. Each arm has its own snapshot.
+
+### 32.1 Formation churn: a stale stamp flushed every program
+
+**Counters.** `uop_cstat 39..43` (07e `$uc_attempt1`, `$uop_compile`;
+printed on the `uop form:` line) count:
+- compiles begun;
+- scans (`$uc_attempt1` runs, each one scan, decode and lowering);
+- the instructions those scans decoded;
+- failed scans;
+- compiles skipped because the lock was busy.
+
+In the H3 windows before the fix (diagnostic base c53aabb7a, same routes):
+
+| window | compiles | scans | instructions decoded | failed scans |
+|---|---|---|---|---|
+| H3 load | 323 | 1849 | 961 K | 1528 |
+| End Turn | 729 | 3673 | 1.87 M | 2972 |
+
+`tools/churn-window.cjs` classified the `--uop-census` compile records. In
+the load window, 244 of 292 compiles (84%) came right after a whole-arena
+flush, which means a head compiled before, dropped, and compiled again from
+nothing. In End Turn it was 402 of 752.
+
+**Cause.** The flush came from `$th_uop_enter_opt`. When a program's
+header stamp no longer held (`$uop_hdr_bad`: LOCK_MODE, fs_base, the fold
+epoch or the branch clock changed since it compiled), entering it called
+`$uop_flush`, which drops every program. Heroes III goes stale twice in the
+load window and once in End Turn, so after each event every hot head
+recompiled, including the ones whose assumptions still held.
+
+**Fix (07d).** Kill only that program, with `$uop_kill` +
+`$uop_drop_ranges`, as the megamorphic kill does. That is enough because
+every other entry path checks the stamp itself and declines a stale
+program: `$uop_ret_chain`, `$uop_call_chain` and `$uop_s1_pick`'s variants.
+Otherwise `$uop_run` is reached only through `$th_uop_enter`, which hands
+stamped programs to `$th_uop_enter_opt`. A stale program can never run, and
+every other program keeps its code.
+
+| window (diagnostic base) | compiles | scans | instructions decoded | failed scans |
+|---|---|---|---|---|
+| H3 load, flush | 323 | 1849 | 961 K | 1528 |
+| H3 load, kill one | **78** | **527** | **276 K** | 450 |
+| End Turn, flush | 729 | 3673 | 1.87 M | 2972 |
+| End Turn, kill one | **528** | **2662** | **1.34 M** | 2162 |
+
+On b896ff295, from the snapshot (batch 4700) to the end of the window,
+control flushes 8 times in the load run and 6 in End Turn; B flushes once in
+each.
+
+**Also fixed (07e): the CLI main instance never had A1's arena.** A1
+(0x8000, in the default mask) gives the main instance the 3 MB
+`$UOP_ARENA_BIG`. Two things pick the arena. `set_uop_opt` returns early
+when the mask equals the initializer. `init_thread(0)` is called only by a
+Worker main. So `node test/run.js` ran on the 1 MB arena, and Heroes III
+filled and flushed it during boot.
+
+`$uop_compile`'s first call now picks the arena before anything is placed.
+That removed every arena-full flush in the H3 runs. On its own it barely
+moved the windows: 323 → 311 compiles in the load window. It also corrects
+`docs/design/uop-optimizer-pipeline.md`, which claimed "the main instance's
+init already picks A1".
+
+**Where the window CPU goes.** These are V8 `--cpu-prof-window` profiles on
+the box (`prof-n/`). Formation is the inclusive time under `$uop_try`:
+
+| window | control | B | A+B |
+|---|---|---|---|
+| H3 load | 8.4% | **3.5%** | 3.0% |
+| End Turn | 11.7% | **8.8%** | 12.0% |
+| Spelunky | 0.0% | 0.0% | 0.0% |
+
+In the load window, scan/blocks/trace drops from 5.7% to 2.3%, and decode
+from 1.3% to 0.6%. Each row is one profile. The A+B End Turn figure is a
+single sample, and its compile counts match B's (6753 against 6650 scans).
+
+**What is left.** After the fix, End Turn's scans are mostly first
+compiles of heads it had not run before. Of 2134 failed scans in the
+window, 2080 stop at the scan limit (reason 1). The retry ladder then
+halves the span, and `$uc_attempt` repeats a failed attempt with C2 and R2
+off.
+
+Two possible next steps:
+- **Skip the C2/R2-off retry when neither pass touched the failed attempt.**
+  Tried and not kept. Only 65 of 3040 retries qualified (the H3 load run to
+  batch 5540), under 1% of scans.
+- **A per-head memo of the rung that last succeeded.** This is the next
+  lever. It is not built.
+
+**Spelunky's mixer thread has its own churn.** The mixer runs on tid 2 with
+a small per-thread arena. A `--uop-census` full boot shows it flushing that
+arena 73 times (p50 120 KB at the flush), recompiling every mixer head
+50–65 times. The hot table thrashes as well: 124 K slot takeovers in 512
+slots. No compile lands in the window. Which programs are live in it
+depends on where the last flush fell, which in turn depends on every
+program's size. That is the phase effect in §32.3, and it is the next
+formation target: a larger thread arena, or a flush that keeps the
+hottest heads.
+
+### 32.2 The zeroing idiom (07e `$uc_zero_idiom`, `$uc_zx_fold`) -- not landed
+
+Before this change, `xor r32,r32` lowered like any XOR: a MOV of the
+register into a temp, then the XOR. When `mov r8l,[m]` followed (the
+pre-`movzx` idiom), it also took a MERGE8L. §26.4's adler loop spends 3 of
+its 6 µops per byte on it.
+
+- **The idiom.** `$uc_alu` emits one constant MOV of 0 for `xor r,r`
+  (the same 32-bit register, part 0). `$uc_recipe` records the flags as a
+  logic op whose operands and result are the immediate 0.
+- **The fold.** Suppose the very next item is `mov r8l,[m]` or
+  `mov r16,[m]` into that register. Nothing else may come between them, no
+  forwarded value may be pending, and the address may not use the
+  register. Then `$uc_zx_fold` drops the MOV and emits the zero-extending
+  load (`$uc_load` with a full-register destination).
+- **Flags.** The load's deopt stub resumes at the xor with the record-less
+  flag state (`$UC_G`). The xor rewrites the whole lazy record, so nothing
+  from before it is needed.
+  - The first version carried the pre-xor state into the stub instead.
+  - That state can be dead, and `$uc_rec` then declined the head (reason
+    15).
+  - 17 `test-uop-compiler` cases caught it.
+- **No new engine op.** `$uop_fast` is unchanged.
+- **Other zeroing forms were not built.** §26's census showed only
+  `xor r,r`.
+
+It is exact. `test-uop-compiler` and `test-uop-opt` pass on A alone and on
+A+B, and A and A+B match control on every full-boot route in §32.4. It
+removes the µops §26 predicted. Executed µops in the window (the engine
+histogram, summed over every instance):
+
+| workload | control | A | B | A+B | §26 estimate |
+|---|---|---|---|---|---|
+| H3 load | 502.29 M | **−10.2%** | +1.3% | −9.4% | −11.5% |
+| End Turn | 487.82 M | **−8.4%** | +1.1% | −7.7% | −7.3% |
+| Spelunky | 1510.05 M | **−2.3%** | +4.9% | −1.7% | −1.2% |
+
+B runs more µops than control because it keeps more blocks in the tier:
++1.1% blocks on H3 load, +8.0% on Spelunky.
+
+It is not faster everywhere (§32.3), so it did not land.
+- The patch is in the evidence directory (`zero-idiom.patch`), against the
+  landed commit.
+- It uses `uop_cstat 44/45`, which are left free for it.
+- Its µop cut is real: −10.3% µops per tier block on H3 with or without
+  B.
+- What blocks it is Spelunky. It changes the mixer thread's program set
+  (above): threaded handler dispatches in that window go from 207 M
+  (control) to 244 M with A, and to 274 M with A+B against B's 185 M.
+- Land it after the mixer's arena churn is fixed, and measure it again
+  then.
+
+### 32.3 Timing
+
+Box: x86 Boat (AMD EPYC, 4 vCPU), Node 24.22.1. The measure is window CPU
+(user+sys, `--cpu-window`) from each arm's snapshot. Arms are interleaved
+with the order rotated per rep. The null band, ctlB, is the control module
+run as a second arm. Results are paired per-rep medians, with the [min,
+max] range and the change in median.
+
+| window | n | ctlB (null) | B | A | A+B |
+|---|---|---|---|---|---|
+| H3 load | 12 | +0.6% / +1.2% | **−3.3% / −3.5%** | −4.9% / −5.4% | −8.9% / −6.6% |
+| End Turn | 12 | +0.9% / +0.9% | **−2.1% / −3.6%** | +4.5% / +5.1% | −5.7% / −4.0% |
+| Spelunky (snapshot 28400) | 6 | +0.8% / +3.0% | −5.2% / −6.4% | +1.7% / +1.7% | +9.3% / +12.9% |
+
+The ranges are wide. Every series has a per-rep spread of about ±15%
+(`timing/summary-n.txt`).
+
+B's H3 gain matches its profile: formation falls 4.9 points on load and
+2.9 on End Turn, and CPU falls 3.3–3.5% and 2.1–3.6%. On an older base
+(3894fd7cf, `timing/summary.txt`), A+B measured −11.3% on load and −4.2%
+on End Turn against nulls of −2.2% and +1.7%.
+
+Spelunky's arm order changes when the snapshot moves. The window was fixed
+at 28500–28900 and only the snapshot point moved (`box-spel2.sh`, n=6,
+paired):
+
+| snapshot | A | B | A+B |
+|---|---|---|---|
+| 28200 | +6.2% | −1.9% | +1.4% |
+| 28300 | −2.8% | +5.0% | +3.1% |
+| 28400 | +1.7% | −5.2% | +9.3% |
+
+B has no consistent sign on Spelunky. That fits a window that compiles
+nothing and whose live set is a flush phase (§32.1). A is slower at two of
+the three points, and A+B at all three.
+
+**Verdict:**
+- **B lands.** It is exact and faster on both H3 windows, by about its
+  formation share.
+- **A does not land.**
+
+### 32.4 Exactness
+
+- Tests on the landed tree:
+  - `test-uop-compiler`, `test-uop-opt-identity`, `test-uop-fast-callfree`
+    pass.
+  - `test-uop-opt` passes: 52 arms × 2 clocks, 32 invalidation checks.
+    Two arms first timed out at 300 s on a laptop at load 54 and passed
+    when rerun.
+  - `test-uop-compiler` and `test-uop-opt` also pass on A and A+B.
+- Full boots on the x86 box (`box-exact.sh`, `tools/exact-compare.cjs`)
+  compared control with A, B and A+B. They are identical on all three
+  routes:
+  - the API count and batches;
+  - the window's block count;
+  - the end PNG.
+- The new `B:guest-hash` input in `test/run.js` hashes all memory except
+  the emulator-private regions, plus EIP/EFLAGS/FPU of every instance. On
+  H3 it is identical at both window edges.
+- On Spelunky the hash differs between two boots of the *same* control
+  module. A per-MB hash plus a word diff puts the whole difference in one
+  guest dword (linear 0x8e402c), set at boot and constant afterwards. Every
+  arm matches control in every other byte at both window edges.
+- Solitaire smoke: the same 2562 API calls, batches and end PNG.
+
+### 32.5 Native code
+
+Captures were made with `tools/wasm-native.js --index` from each build's
+`watx-facts.json` (`native-capture.sh`), comparing control against the
+landed build. Engines:
+- arm64 (laptop): SpiderMonkey shell C155.0 Ion, d8 15.4.49 TurboFan.
+- x64 (box): SpiderMonkey C163.0 Ion, V8 16.1.98 TurboFan, GNU objdump 2.42.
+
+`$uop_fast` is the same code on all four. The bytes match except for
+patched absolute addresses: jump-table words and code-relative constants
+(`tools/native-bytes.cjs`, `tools/native-same-data.cjs`):
+
+| | sizes (bytes) | difference |
+|---|---|---|
+| arm64 Ion | 20336 / 20336 | 292 inline data words + 2 movs |
+| arm64 TurboFan | 16992 / 16992 | 2 movs |
+| x64 Ion | 20736 / 20736 | 291 six-byte immediates |
+| x64 TurboFan | 21696 / 21696 | 290 six-byte immediates |
+
+`$uc_alu` and `$uc_insn` are unchanged.
+
+The changed functions (instructions, control → B):
+
+| function | arm64 Ion | arm64 TF | x64 Ion | x64 TF |
+|---|---|---|---|---|
+| `$th_uop_enter_opt` | 674 → 680 | 2643 → 2512 | 531 → 535 | 2330 → 2235 |
+| `$uop_compile` | 57 → 79 | 228 → 457 | 44 → 58 | 203 → 450 |
+| `$uc_attempt1` | 64 → 82 | 117 → 140 | 52 → 64 | 84 → 107 |
+
+The `$th_uop_enter_opt` change is in its stale-stamp branch, which is
+cold. TurboFan now inlines `$uop_kill` + `$uop_drop_ranges` where it used
+to call `$uop_flush`. `$uop_compile` grows from the first-call arena check
+and the counters. It runs once per compile, not per block.
+
+**Not captured:**
+- JSC.
+- The A arms on x64 (captured on the old base only, `native/base-3894fd7cf/`).
+- A profile of thread 2 alone: the CPU profiles cover the whole process.

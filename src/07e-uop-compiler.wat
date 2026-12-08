@@ -7292,9 +7292,20 @@
                                          (i32.eqz (global.get $uc_r2_off)))
                                 (i32.ne (global.get $uc_nocall) (i32.const 3))))
     (local.set $err (call $uc_form_loop (local.get $eip)))
+    (global.set $uc_f_scans (i32.add (global.get $uc_f_scans) (i32.const 1)))
+    (global.set $uc_f_insns (i32.add (global.get $uc_f_insns) (global.get $uc_ninsn)))
     (if (i32.eqz (local.get $err)) (then (local.set $err (call $uc_lower))))
     (if (i32.eqz (local.get $err)) (then (local.set $err (call $uc_encode_prepare))))
+    (if (local.get $err) (then (global.set $uc_f_fails (i32.add (global.get $uc_f_fails) (i32.const 1)))))
     (local.get $err))
+  ;; Formation cost (uop_cstat 39..43): compiles begun, $uc_attempt1 runs
+  ;; (each one a fresh scan + decode + lowering of the region), instructions
+  ;; those scans decoded, runs that failed, compiles skipped for the lock.
+  (global $uc_f_compiles (mut i32) (i32.const 0))
+  (global $uc_f_scans (mut i32) (i32.const 0))
+  (global $uc_f_insns (mut i32) (i32.const 0))
+  (global $uc_f_fails (mut i32) (i32.const 0))
+  (global $uc_f_busy (mut i32) (i32.const 0))
 
   ;; The retry ladder (docs/uop-tier-design.md section 24; --no-uop-retry-ladder
   ;; sets 0, --uop-retry-ladder=N a mask). What a failed calls-followed attempt
@@ -7468,10 +7479,22 @@
   ;; Guest threads are instances over one memory, and in worker mode they run
   ;; at once, so the shared scratch is taken with a try-lock -- a compile is
   ;; rare enough that skipping one beats waiting for it.
+  ;; A1 (0x8000, in the default mask): the main instance's arena follows the
+  ;; mask. set_uop_opt picks it when the mask changes, and a Worker main's
+  ;; init_thread(0) from the initializer, but the CLI's main instance is never
+  ;; told either -- the initializer already equals the default -- and kept the
+  ;; 1MB arena, which Heroes III filled and flushed during its boot. So the
+  ;; first compile picks, before anything is placed.
+  (global $uc_arena_checked (mut i32) (i32.const 0))
   (func $uop_compile (param $eip i32) (result i32)
     (local $pc i32)
+    (if (i32.eqz (global.get $uc_arena_checked))
+      (then (global.set $uc_arena_checked (i32.const 1))
+            (drop (call $uop_arena_pick (global.get $uop_opt)))))
     (if (i32.atomic.rmw.cmpxchg (global.get $UC_LOCK) (i32.const 0) (i32.const 1))
-      (then (return (i32.const 1))))
+      (then (global.set $uc_f_busy (i32.add (global.get $uc_f_busy) (i32.const 1)))
+            (return (i32.const 1))))
+    (global.set $uc_f_compiles (i32.add (global.get $uc_f_compiles) (i32.const 1)))
     (local.set $pc (call $uc_compile_locked (local.get $eip)))
     (if (i32.and (global.get $uop_census) (i32.eqz (local.get $pc)))
       (then (call $uc_census_unsup (local.get $eip))))
@@ -7852,6 +7875,12 @@
     (if (i32.eq (local.get $which) (i32.const 37)) (then (return (global.get $uc_n_sse))))
     ;; 38: of those, the ones lowered to a native 07d op (--uop-sse-native)
     (if (i32.eq (local.get $which) (i32.const 38)) (then (return (global.get $uc_n_ssen))))
+    ;; 39..43: formation cost (see $uc_f_compiles)
+    (if (i32.eq (local.get $which) (i32.const 39)) (then (return (global.get $uc_f_compiles))))
+    (if (i32.eq (local.get $which) (i32.const 40)) (then (return (global.get $uc_f_scans))))
+    (if (i32.eq (local.get $which) (i32.const 41)) (then (return (global.get $uc_f_insns))))
+    (if (i32.eq (local.get $which) (i32.const 42)) (then (return (global.get $uc_f_fails))))
+    (if (i32.eq (local.get $which) (i32.const 43)) (then (return (global.get $uc_f_busy))))
     (i32.const 0))
   ;; --no-uop-retry-ladder (0) / --uop-retry-ladder=N: $uc_lower_head's retry
   ;; order after a failed calls-followed attempt (mask, $uc_ladder). Takes

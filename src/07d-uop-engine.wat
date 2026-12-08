@@ -401,8 +401,10 @@
       (local.set $p (i32.add (local.get $p) (i32.const 0x1000)))
       (br $l))))
   ;; The program header's stamp (+36) names what the program assumed when
-  ;; it was compiled; $th_uop_enter re-checks it and drops every program
-  ;; when it no longer holds (it changes at most a few times per process).
+  ;; it was compiled; $th_uop_enter re-checks it and kills that program when
+  ;; it no longer holds, and every other way in (the chains, an S1 variant)
+  ;; declines a stale one. It changes a few times per process (Heroes III:
+  ;; twice in a save load, which used to recompile every hot head).
   ;;   1 LOCK_MODE was 0   2 fs_base was the block's +4
   ;;   4 the fold epoch was the block's +8
   ;;   16 / 32 are not assumptions: S1's profile / variant ($uop_s1_pick)
@@ -5370,15 +5372,23 @@
           (i32.eqz (i32.or (global.get $dbg_tier_guard) (global.get $code16))))
       (then
         ;; --uop-opt: what the program assumed when compiled ($uop_hdr_bad).
-        ;; A stale stamp drops every program (they recompile under the new
-        ;; state) and this entry falls through to the threaded block.
+        ;; A stale stamp kills this program (its head recompiles under the
+        ;; new state) and this entry falls through to the threaded block.
+        ;; Only this one: every other way in ($uop_ret_chain, the call
+        ;; chains, an S1 variant) checks the stamp itself and declines, so a
+        ;; stale program is never run, and one whose assumptions still hold
+        ;; -- most of them, often all -- keeps its code. (It used to flush
+        ;; every program: Heroes III went stale twice in its 220-batch save-load
+        ;; window, and each time recompiled every hot head -- 84% of that
+        ;; window's compiles.)
         ;; S1 (0x200): the variant to run instead, if its guard holds; the
         ;; generic program ($op) keeps every statistic below.
         (local.set $run (local.get $op))
         (if (i32.lt_s (i32.load offset=8 (local.get $op)) (i32.const 0))
           (then (if (call $uop_hdr_bad (local.get $op))
                   (then (global.set $uop_opt_stampfail (i32.add (global.get $uop_opt_stampfail) (i32.const 1)))
-                        (call $uop_flush)
+                        (call $uop_kill (local.get $op))
+                        (call $uop_drop_ranges (local.get $op))
                         (dispatch-next)))
                 (if (i32.and (global.get $uop_opt) (i32.const 0x200))
                   (then (local.set $run (call $uop_s1_pick (local.get $op)))

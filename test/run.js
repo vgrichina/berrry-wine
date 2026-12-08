@@ -2164,6 +2164,11 @@ async function main() {
         // prints) at that batch, so a window's counts are the difference of
         // two reports instead of a whole run including boot.
         scheduledInput.push({ batch, action: 'uop-report' });
+      } else if (kind === 'guest-hash') {
+        // B:guest-hash — log the guest-state hash at that batch: memory but
+        // the emulator-private regions, plus EIP/EFLAGS/FPU words. Two
+        // builds that differ only in a tier or compiler must print the same.
+        scheduledInput.push({ batch, action: 'guest-hash' });
       } else if (kind === 'heap-walk') {
         // B:heap-walk:0xPTR — why GlobalLock/GlobalFree accept or refuse PTR.
         scheduledInput.push({ batch, action: 'heap-walk', arg: parts[2] });
@@ -9420,6 +9425,25 @@ async function main() {
       } else if (ev.action === 'page-watch-report') {
         flushLogs();
         pageWatchReport(ev.label, batch);
+      } else if (ev.action === 'guest-hash') {
+        // The replay GHASH's coverage at this batch (tools/wasm-replay/
+        // guest-state.js): all memory but the emulator-private regions
+        // (decoded code, uop programs and compiler scratch, counters), plus
+        // EIP, EFLAGS and the FPU status words of every instance. A tier or
+        // compiler variant must leave it unchanged.  --input=5541:guest-hash
+        const GS = require('../tools/wasm-replay/guest-state.js');
+        const WL = require('../tools/wasm-replay/log-format.js');
+        const g = GS.guestOpts({ regionMap: RegionMap, globals: [] });
+        const u32 = new Uint32Array(memory.buffer);
+        const spans = WL.spansOutside(memory.buffer.byteLength, g.exclude);
+        const insts = [instance, ...(threadManager && threadManager.threads
+          ? [...threadManager.threads.values()].map(t => t && t.instance).filter(Boolean) : [])];
+        const extra = [];
+        for (const inst of insts)
+          for (const nm of g.getters) if (typeof inst.exports[nm] === 'function') extra.push(inst.exports[nm]() | 0);
+        const [h1, h2] = WL.hashSpans(u32, spans, extra);
+        logs.push(`[guest-hash] batch ${batch} ${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')} ` +
+          `instances=${insts.length} excluded=${g.names.join(',')}`);
       } else if (ev.action === 'uop-report') {
         logs.push(`[input] uop-report at batch ${batch}`);
         flushLogs();
