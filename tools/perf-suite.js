@@ -87,6 +87,7 @@ RECIPE_SCHEMA.properties.replayTransport = object({
   compression: { const: 'gzip' }, manifest: artifactSchema,
   maxSegmentBytes: integer(32), cpuScope: { anyOf: [{const:'transport-host-and-native-shell'},{const:'engine-process'}] },
 });
+RECIPE_SCHEMA.properties.windowPolicy={const:require('./perf-active-window.cjs').POLICY};
 // An inventory note is deliberately a separate schema. The commit identifies
 // inspected source, never a tested module. No null or fabricated capture hashes
 // are needed. `validate` counts these separately; `run` refuses incomplete work.
@@ -145,7 +146,7 @@ function validateRecipe(recipe) {
   check(recipe.snapshot.path.endsWith('.wasnap'), 'snapshot must be a .wasnap');
   check(recipe.work.startBatch === b.actual && recipe.work.endBatch > b.actual,
     'work must start at the actual restored snapshot batch');
-  check(recipe.work.guestMilliseconds <= 12000, 'expected approximately 10 guest seconds (8..12s)');
+  require('./perf-active-window.cjs').validate(recipe.work,recipe.windowPolicy);
   return recipe;
 }
 

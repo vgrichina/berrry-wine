@@ -50,6 +50,7 @@ function project({request,qualifications,originalObservation,captureOnly=false})
   check(p.adapterSha256===sha(fs.readFileSync(require.resolve('./perf-original-observer.cjs')))&&
     p.sourceSha256===request.sourceBase.sha256&&p.wasmSha256===r.wasm.sha256&&p.input?.sha256===r.input.sha256,'original adapter/module/input identity');
   const originalTools=[require.resolve('./perf-original-observer.cjs'),require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
+    require.resolve('./perf-active-window.cjs'),require.resolve('../lib/midi-service-write-set.js'),
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js'),

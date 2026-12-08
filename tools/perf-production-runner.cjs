@@ -104,7 +104,7 @@ function configure(args){
         files:[...sources].sort().map(f=>({path:f,sha256:sha(fs.readFileSync(f))})),node:process.execPath,nodeVersion:process.version});
     }
     bridge=O.create({sourceBytes:source,memory,input,sourceFiles:[...sources].sort(),registry,
-      startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,blockCrossings:c.memoryReader?.kind==='full-memory-sha256-block-crossings-v1',
+      startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,blockCrossings:c.memoryReader?.kind==='full-memory-sha256-block-crossings-v1',windowPolicy:c.windowPolicy,
       display:{kind:c.presentation,renderer,ctx,...base}});
     if(recording)recorder=require('./wasm-replay/record.js').create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,
       maxPages:8192,from:c.startBatch,to:c.endBatch,sync:'all',scanThreads:0,compression:'gzip',
@@ -222,7 +222,7 @@ function makeRequest({root,c,observation,command,wasm}){
     guestMilliseconds:observation.producer.boundaries[1].guestMilliseconds-observation.producer.boundaries[0].guestMilliseconds,
     presentedFrames:c.presentation==='opengl'?observation.producer.opengl.report.presentations:c.presentation==='d3dim'?observation.producer.d3dim.report.presentations:c.presentation==='directdraw'?observation.producer.directDraw.report.presentations:observation.producer.gdi.report.gdiDisplayChanges,guestClock:'virtual',presentSource:'presentation-events'};
   const replayTransport={compression:'gzip',manifest:pin(root,replay+'.transport.json'),maxSegmentBytes,cpuScope:['directdraw','d3dim','opengl'].includes(c.presentation)?'engine-process':'transport-host-and-native-shell'};
-  const recipe={schemaVersion:1,kind:'game-measurement',app:c.app,commit:c.commit,sourcePatch:null,
+  const recipe={schemaVersion:1,kind:'game-measurement',app:c.app,commit:c.commit,sourcePatch:null,...(c.windowPolicy?{windowPolicy:c.windowPolicy}:{}),
     batch:{requested:c.startBatch,slide:0,actual:c.startBatch},input:pin(root,path.join(root,'input.json')),
     snapshot:pin(root,path.join(root,'original/start.wasnap')),wasm:pin(root,path.join(root,'module.wasm')),replay:pin(root,replay),replayTransport,work};
   recipe.sourcePatch=fs.existsSync(path.join(root,'source.patch'))?pin(root,path.join(root,'source.patch')):null;

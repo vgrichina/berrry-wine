@@ -12,7 +12,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('original observer: '+m);};
 const authoredOutputs=new WeakMap();
 const pin=file=>({path:path.resolve(file),sha256:sha(fs.readFileSync(file))});
-function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null,optimized=true,blockCrossings=false}) {
+function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null,optimized=true,blockCrossings=false,windowPolicy}) {
   check(serializedWriters===true,'exclusive serialized original writers required; concurrent Workers unsupported');
   check(memory instanceof WebAssembly.Memory,'actual memory required');
   check(Number.isSafeInteger(startBatch)&&startBatch>0&&Number.isSafeInteger(endBatch)&&endBatch>startBatch,'batch window');
@@ -34,6 +34,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   check(gl.length&&gl.every(g=>[0x7f,0x7e,0x7d,0x7c].includes(g.type)),'unsupported mutable global type');
   const inputPin=pin(input),sources=sourceFiles.map(pin);
   const toolFiles=[__filename,require.resolve('./perf-compressed-endpoint-consumer.cjs'),require.resolve('./perf-crossbuild-qualify.cjs'),
+    require.resolve('./perf-active-window.cjs'),
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
@@ -203,7 +204,10 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     check(snapshotPins.every(p=>sha(fs.readFileSync(p.path))===p.sha256),'snapshot artifact drift');
     const proof=o.finish(),last=proof.endpoints.at(-1),{batch:ignored,...lastState}=last;
     check(equal(o.state(),lastState),'original state changed after end boundary');
-    const duration=boundaries[1].guestMilliseconds-boundaries[0].guestMilliseconds;check(duration>=8000&&duration<=12000,'original 8..12 second window required');
+    const duration=boundaries[1].guestMilliseconds-boundaries[0].guestMilliseconds;
+    const displayProof=displayObserver?.finish();
+    const actualPresentations=displayProof?.report?.presentations??displayProof?.report?.gdiDisplayChanges??0;
+    require('./perf-active-window.cjs').validate({guestMilliseconds:duration,presentedFrames:windowPolicy?actualPresentations:1},windowPolicy);
     check(proof.crossings.events===2*(imports+exports),'missing/truncated original crossing');
     state='closed';
     const observation={schemaVersion:1,kind:'original-full-state-observation',inputSha256:inputPin.sha256,
@@ -211,7 +215,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       producer:{schemaVersion:1,mode:'live-original-import-export-hooks-v1',adapterSha256:toolSha256[__filename],toolSha256,
         sourceSha256:sha(source),wasmSha256:sha(wasm),input:inputPin,sources,snapshots:snapshotPins,
         hostSchema:{schemaVersion:1,parts},boundaries,instances:rows.length,imports,exports,marks,serializedWriters:true,
-        ...(displayObserver?{[displayKind]:displayObserver.finish()}: {})}};
+        ...(displayObserver?{[displayKind]:displayProof}: {})}};
     authoredOutputs.set(observation,sha(JSON.stringify(observation)));return observation;
   });}
   function release(){
