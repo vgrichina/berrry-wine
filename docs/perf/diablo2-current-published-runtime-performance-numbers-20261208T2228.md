@@ -1,70 +1,74 @@
 # Diablo II: actual published-main native USER numbers
 
 The short Rogue Encampment window on actual published main
-`c53aabb7ae850f9371448b8994338066d3ad5579` measures **884.564 USER CPU
-ms per completed frame**, **1.130500449939179 CPU-derived fps** and
-**0.10639429726566656 guestFps**. This is a direct native prepared-loop
-measurement, with qualification caveats below. CPU-derived fps means completed
-publications divided by process USER seconds; it is not physical display FPS
-or logical game FPS.
+`3894fd7cfcf8f3ed405c264e396d95686e3a5c95` measures **644.43 USER CPU ms per completed frame**,
+**1.5517589187343854 CPU-derived fps** and **0.10639429726566656 guestFps**.
+CPU-derived fps means completed publications divided by native process USER
+seconds. Physical display FPS and logical game FPS remain unknown.
 
 Five fresh engine processes produced USER receipts of
-1393840, 884564, 858428, 1588309 and 867383 microseconds. The reported numbers
-come from actual middle repetition 2, sorted by USER. The 858.428–1588.309 ms
-range includes concurrent V8 tier-up. CPU covers every engine-process thread,
-ordinary Wasm, host JavaScript and software D3DIM/compositor work. Boot, initial
-compilation, restoration, endpoint snapshot saves and verification, full
-observers, controller, supervisor and SSH CPU are excluded. Five separate
-captures authenticate the denominator; timed processes install no publication
-observer hooks.
+587008, 644430, 678868, 746313, 626788 microseconds.
+The report selects actual middle repetition 2, sorted by USER;
+all reported CPU figures come from that receipt. The range is
+587.008–746.313 USER ms, including concurrent V8 tier-up.
+Boot, initial compilation, restoration, endpoint snapshot saves and verification,
+full observers, controller, supervisor and SSH CPU are excluded. Timed processes
+install no D3DIM publication observer hooks. Ordinary Wasm, host JavaScript,
+software D3DIM/compositor and concurrent engine threads remain included.
 
-The work is batches 2423–2428: **one actual completed 640×480 D3DIM-GPS
-publication, renderer sequence 179→180**, 46,998 retired blocks and **9,399
-actual service-clock guest milliseconds**. The default service rate remains
-5000; paused time stays 1000 ms, active instances stay zero. Five ordinary CPU
-runs and five authentic capture runs match every canonical endpoint chunk
-(META savedAt excluded), including memory, ordered globals and all 19 host
-parts. All five authentic publication event chains match. Ten measured
-processes acknowledge CLI stop2429, exit0 under supervision, and leave no leaks.
+The work is batches 2423–2428: **one actual completed
+640×480 D3DIM-GPS compositor publication**, renderer sequence
+179→180, 46998 retired blocks
+and **9399 actual service-clock guest milliseconds**.
+The default service rate remains5000; paused time stays
+1000ms and active instances stay zero.
+Five ordinary CPU runs and five separate authentic captures match every complete
+canonical endpoint chunk, including memory, ordered globals and all19 host parts
+(META savedAt excluded). All five authentic publication event chains match.
+Every measured process acknowledges ordinary CLI stop, exits0 under supervision
+and leaves no leaked processes.
 
-This closes the earlier 2188 source gap. The canonical module SHA-256 is
-`1ffc4741e1c1605721f6fa6c7abebfa78cf029f55194d3631bd786aecd44c536`;
+The canonical module SHA-256 is
+`b727b55cf606c421272956a704eca7b9895c480c4c271e444143a8ab5bc7eeb2`;
 the actual compiled snapshot twin is
-`cf78ae6500b9289e17eb466bbca209873baacce39e91654a4d907a0f80cbd390`.
-The explicitly authorized Heroes2220 pair was reused only after checking
-all 155 compiler input hashes, the published source/compiler inventory and
-6,510 retained original immutable Git reads, plus both module hashes.
-Runtime source comes from the same exact published Git blobs, excluding shared
-foreign WIP. The existing D3DIM observer is separately identified as local
-measurement tooling at blob `7ffc79afc26d7352c8f3d137cb6599c232b84ab8`;
-only its require paths were relocated.
+`68f14984049184396fef58e0a1272ccc6920d56a1376232c7ef325ea6943c732`.
+Both were freshly compiled on the owned quiet box using scoped immutable Git
+blob reads from the exact published source/compiler. Compiler input hashes and
+actual compiler/runtime read audit are retained and verified. Shared checkout
+WIP was excluded, with no source-tree copy, clone or worktree. A fresh ordinary
+boot and balanced class/name/menu input earned a current-module camp seed;
+ordinary budget partitioning to1000 and a bounded natural publication scan
+legitimately earned the measured seed. Historical fingerprints and global
+ordinals were never rewritten. The separately identified local D3DIM observer
+is blob7ffc79afc26d7352c8f3d137cb6599c232b84ab8, with only require paths relocated.
 
-A fresh ordinary boot, character selection and balanced name/menu input earned
-current-module camp2271. Ordinary budget partitioning to1000 earned2273; a
-bounded continuation found the natural publication and legitimately earned
-seed2423. No historical snapshot fingerprint or global ordinal was rewritten.
-There was no quest, navigation, kill, loot, renderer switch, guest patch or
-clock override. This is Windows98 emulator compatibility and performance work;
-ordinary guest input remains unmodified.
+This closes the historical065bad source gap. Origin advanced fromc53 to95e and
+then3894 during this same task; intermediate receipts and the first box's stop
+receipt remain explicit. Final measurements use the newly compiled3894 module
+and a fresh seed. Final origin verification still matches that exact pin.
+No intermediate module or old snapshot was presented as the final source.
 
-The quiet dedicated box was `bx_kjcgst5t`, AMD EPYC, four logical CPUs,
-x86-64, Node24.22.1 / V8 13.6.233.17-node.58. All100 retained evidence files,
-59,031,288 bytes, were SHA-verified and fsynced locally before archive. Three
-selected PNGs, the newest seed and one endpoint pair remain; repetitive saves
-were excluded. The box archived at2026-12-08T11:11:13.384Z with completed stop
-receipt `stop_c18937345cb68d40`; original expiry13:53:55.641Z.
+The dedicated box was `bx_gcpakss4`, AMD EPYC, four logical CPUs,
+x86-64, Node24.22.1 / V813.6.233.17-node.58.
+178 retained evidence files were SHA-verified and
+fsynced locally before archive. Three selected images, newest seed, one endpoint
+pair and the unique module pair remain; repetitive saves and transfer archives
+are removed. The box archived at2026-12-08T11:26:54.878Z with completed stop receipt
+`stop_ca04c819a791bc28`; original expiry2026-12-08T14:13:30.615Z.
 
-This one-publication idle scene is limited coverage. Its9.399guest seconds pass
-the8–12second duration gate, but independent WARP original-record/replay/import
-crossings/input equivalence, SpiderMonkey, full production admission and native
-guest ExitProcess remain open. No optimization claim or unlike-window speed
-comparison with2188/2116 is valid. Missing runtime tables and missing local
-observer caused two excluded pre-timing failures, retained literally. One fifth
-CPU receipt was conservatively excluded because a status query could overlap;
-its fresh replacement is the fifth receipt above.
+This is Windows98 emulator compatibility and performance work. There was no
+quest, navigation, kill, loot, renderer switch, guest patch or clock override;
+ordinary guest input remains unmodified. One publication in a short idle scene
+is limited coverage; USER variation is material. Independent WARP
+original-record/replay/import crossings/input equivalence, SpiderMonkey/native
+disassembly, full production admission and native guest ExitProcess remain open.
+The8–12guest-second duration gate passes.
+No optimization or unlike-window speed comparison is claimed. Initialc53 helper
+failures and its conservatively excluded status-overlap sample remain literal
+historical records.
 
 Numeric suite entry:
 `scratch/perf-suite/diablo2_demo/current-published-runtime-performance-numbers-20261208T2228.json`.
-Evidence, exact scripts, provenance, source/binary diffs, failures, recovery
-instructions and final result:
+Evidence, exact scripts, source/binary diffs, failures, recovery instructions and
+final result:
 `scratch/runs/diablo2-current-published-runtime-performance-numbers-20261208T2228/`.
