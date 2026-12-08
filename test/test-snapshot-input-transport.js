@@ -22,6 +22,12 @@ test('inline and file input transports preserve execution fingerprint, including
   }
 });
 
+test('value probes are diagnostics, like --count: a snapshot loads under them', () => {
+  const probes = ['--value-probe=0x42a4cf@[0x93c33c]|edi', '--value-probe-from=61501',
+    '--value-probe-out=/tmp/vp.json', '--value-probe-records=8', '--value-probe'];
+  assert.deepEqual(runFingerprint([...execution, ...probes]), [...execution].sort());
+});
+
 test('saved synthetic state admits either input transport and refuses changed execution before restore', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'snapshot-input-transport-'));
   const file = path.join(dir, 'saved.wasnap');

@@ -1717,6 +1717,7 @@ const countAddrs = COUNT_SPEC ? COUNT_SPEC.split(',').map(s => parseInt(s, 16)) 
 const VALUE_PROBE_SPEC = getArg('value-probe', null);
 const VALUE_PROBE_ON = VALUE_PROBE_SPEC !== null || hasFlag('value-probe') || VALUE_PROBE_RECORDS > 0;
 const VALUE_PROBE_FROM = parseInt(getArg('value-probe-from', '0'), 10) || 0;
+let valueProbeArmed = false;
 const VALUE_PROBE_OUT = getArg('value-probe-out', null);
 let valueProbeImpl = null;
 if (countAddrs.length > 16) { console.error('--count supports max 16 addresses'); process.exit(1); }
@@ -7277,7 +7278,13 @@ async function main() {
 
   const regs = () => {
     const e = instance.exports;
-    const base = `EIP=${hex(e.get_eip())} EAX=${hex(e.get_eax())} ECX=${hex(e.get_ecx())} EDX=${hex(e.get_edx())} EBX=${hex(e.get_ebx())} ESP=${hex(e.get_esp())} EBP=${hex(e.get_ebp())} ESI=${hex(e.get_esi())} EDI=${hex(e.get_edi())}`;
+    let base = `EIP=${hex(e.get_eip())} EAX=${hex(e.get_eax())} ECX=${hex(e.get_ecx())} EDX=${hex(e.get_edx())} EBX=${hex(e.get_ebx())} ESP=${hex(e.get_esp())} EBP=${hex(e.get_ebp())} ESI=${hex(e.get_esi())} EDI=${hex(e.get_edi())}`;
+    // x87 stack state, printed only while a register is in use.
+    const fpuTags = e.get_fpu_tags ? e.get_fpu_tags() & 0xff : 0;
+    if (fpuTags) {
+      let depth = 0; for (let t = fpuTags; t; t &= t - 1) depth++;
+      base += ` FPU top=${e.get_fpu_top()} depth=${depth} tags=0x${fpuTags.toString(16)} sw=0x${(e.get_fpu_sw() & 0xffff).toString(16)}`;
+    }
     // A 16-bit task's segment registers decide what every one of the above
     // addresses. Printed only when there are any, so 32-bit traces are
     // unchanged.
@@ -11979,7 +11986,9 @@ async function main() {
       valueProbeImpl = new ValueProbe({ exports: instance.exports, g2w, memory, firstSlot: countAddrs.length, recordLimit: VALUE_PROBE_RECORDS });
       globalThis.valueProbe = valueProbeImpl;
     }
-    if (valueProbeImpl && VALUE_PROBE_SPEC && batch === VALUE_PROBE_FROM) {
+    if (valueProbeImpl && VALUE_PROBE_SPEC && !valueProbeArmed && batch >= VALUE_PROBE_FROM) {
+      // First batch at or after FROM: a snapshot-loaded run starts past 0.
+      valueProbeArmed = true;
       console.log(`[value-probe] armed at batch ${batch}: ${valueProbeImpl.arm(VALUE_PROBE_SPEC)}`);
     }
     if (PRESENT_FRAMES) presentFramesTick(batch);
