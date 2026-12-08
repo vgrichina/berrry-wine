@@ -5,6 +5,16 @@ const C=require('./perf-compressed-endpoint-consumer.cjs');
 const cp=require('node:child_process');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('compressed projection: '+m);};
+function sameSourceManifest(sources,manifest){
+  const path=require('node:path');
+  if(!Array.isArray(sources)||!Array.isArray(manifest)||sources.length!==manifest.length)return false;
+  const anchor=manifest.findIndex(v=>v.path==='host.js');
+  if(anchor<0||typeof sources[anchor]?.path!=='string'||!path.isAbsolute(sources[anchor].path)||path.basename(sources[anchor].path)!=='host.js')return false;
+  const root=path.dirname(sources[anchor].path);
+  return sources.every((v,i)=>typeof v.path==='string'&&path.isAbsolute(v.path)&&
+    typeof manifest[i].path==='string'&&v.sha256===manifest[i].sha256&&
+    path.resolve(v.path)===path.resolve(root,manifest[i].path));
+}
 const G=require('./perf-original-gdi-adapter.cjs');
 const load=(request,originalObservation)=>request?.kind==='compressed-gdi-endpoint-request'?
   G.loadRequest(request,originalObservation):C.loadRequest(request);
@@ -63,8 +73,7 @@ function project({request,qualifications,originalObservation,captureOnly=false})
   check(p.toolSha256&&equal(Object.keys(p.toolSha256).sort(),[...new Set(originalTools)].sort())&&
     Object.entries(p.toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'original observer tool identity');
   const source=JSON.parse(fs.readFileSync(inputs.files.sourceManifest));
-  check(Array.isArray(p.sources)&&p.sources.length===source.length&&p.sources.every((v,i)=>v.sha256===source[i].sha256&&
-    v.path.endsWith('/'+source[i].path)),'independent original source manifest');
+  check(sameSourceManifest(p.sources,source),'independent original source manifest');
   check(equal(p.hostSchema,JSON.parse(fs.readFileSync(inputs.files.hostSchema))),'exact original host schema');
   const boundaries=fs.readFileSync(inputs.files.boundaryLog,'utf8').trim().split('\n').map(l=>JSON.parse(l.slice(18)));
   check(equal(boundaries,p.boundaries),'independent original boundary pins');
@@ -112,4 +121,4 @@ function project({request,qualifications,originalObservation,captureOnly=false})
       ['Incompatible transport-host-and-native-shell CPU scope: sound equivalent accounted quiet repeated samples and comparison admission required.',
         ...(isGdi?[]:['GDI unsupported until a fully authenticated original display ledger interface is supplied.'])]};
 }
-module.exports={project,qualifyNative};
+module.exports={project,qualifyNative,sameSourceManifest};
