@@ -6,7 +6,10 @@
 const { spawn } = require('node:child_process');
 const { createGzipReader, MAX_SEGMENT_BYTES } = require('./gzip-reader.cjs');
 const accounting = require('./native-accounting.cjs');
-const CHUNK = 16 * 1024, OUTPUT_LIMIT = 1024 * 1024;
+// Full endpoints retain every global in every interpreter instance. Heroes
+// has >35,000 mutable-global rows per endpoint. Keep a finite stdout budget
+// large enough for that proof; diagnostics retain the smaller stderr budget.
+const CHUNK = 16 * 1024, OUTPUT_LIMIT = 1024 * 1024, PROOF_LIMIT = 4 * OUTPUT_LIMIT;
 
 // Both d8 and SpiderMonkey provide synchronous readline() on stdin. Hex keeps
 // line framing independent of binary stdin support and JS string encodings.
@@ -91,7 +94,7 @@ async function runNative({ log, maxSegmentBytes, executable, args, timeoutMs = 9
   }
   child.stdout.on('data', b => {
     stdoutBytes += b.length;
-    if (stdoutBytes > OUTPUT_LIMIT) return fail(Error('gzip native stdout limit'));
+    if (stdoutBytes > PROOF_LIMIT) return fail(Error('gzip native stdout limit'));
     lines += b.toString('utf8');
     let end;
     while ((end = lines.indexOf('\n')) >= 0) {

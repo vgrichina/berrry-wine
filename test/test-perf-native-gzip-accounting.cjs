@@ -24,6 +24,10 @@ for(let n=0;n<${count};n++){console.log('WARP-GZIP-SEG '+n);const h=line();if(!h
   assert.throws(()=>A.accept('CPURUN 0 123 0\n',result.closure,result.custody));
   assert.throws(()=>A.accept(result.stderr+'CPURUN 1 2 0\n',result.closure,result.custody));
   assert.throws(()=>A.accept(result.stderr,{...result.closure,code:7},result.custody));
+  const largeProof=await runNative({log,executable:process.execPath,args:['-e',protocol+"console.log('p'.repeat(2*1024*1024));"],timeoutMs:10000});
+  assert.equal(largeProof.error,null);assert(largeProof.stdout.length>2*1024*1024);
+  const overflow=await runNative({log,executable:process.execPath,args:['-e',"console.log('p'.repeat(5*1024*1024));setInterval(()=>{},1000);"],timeoutMs:10000});
+  assert.match(overflow.error,/stdout limit/);assert(overflow.closure.stdoutEOF&&overflow.closure.stderrEOF);
   const descendant=await runNative({log,executable:process.execPath,args:['-e',"require('child_process').spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'inherit'});setInterval(()=>{},1000);"],timeoutMs:3000});
   assert(descendant.error);assert(descendant.custody.descendants.length>0);assert(descendant.closure.stdoutEOF&&descendant.closure.stderrEOF);
   const wrapper=path.join(root,'wrapper');fs.writeFileSync(wrapper,'#!/bin/sh\nexec '+process.execPath+' "$@"\n',{mode:0o700});
