@@ -645,6 +645,23 @@ test('per-stream properties, malformed buffers and unsupported events never sile
   assert.throws(() => s.call('midiOutLongMsg', a, 1024, 64), /SysEx transport unsupported/);
   assert.equal(s.flags(1024), 2, 'rejected data never becomes queued or done');
 });
+test('MEVT_F_CALLBACK executes the underlying event and delivers MOM_POSITIONCB before MOM_DONE', () => {
+  const s = setup(), h = s.open();
+  s.queue(h, 1024, 480, [0x40643c90, 0x42000000]);
+  assert.equal(s.call('midiStreamRestart', h), 0);
+  s.e.service(100);
+  assert.equal(s.synths.length, 0, 'not yet due');
+  s.e.service(600);
+  assert.deepEqual([...s.synths[0].notes.keys()], ['0:60'], 'short message with MEVT_F_CALLBACK played');
+  s.e.service(1100);
+  s.pump();
+  assert.deepEqual(s.notifications.map(n => n.args), [
+    [h, 0x3c7, 0x98765, 0, 0],
+    [h, 0x3ca, 0x98765, 1024, 0],
+    [h, 0x3ca, 0x98765, 1024, 0],
+    [h, 0x3c9, 0x98765, 1024, 0],
+  ]);
+});
 test('oscillator fallback keeps sustain/reset and sibling ownership', () => {
   const s = setup(); s.ctx.midiBackend = 'oscillator';
   const param = () => ({ value: 0, setValueAtTime() {}, exponentialRampToValueAtTime() {},
