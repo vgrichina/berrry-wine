@@ -17,31 +17,32 @@ const pe=makePe({'kernel32.dll':['GetTickCount','Sleep','ExitProcess'],
 ]),[]);
 const exe=path.join(root,'authored.exe');fs.writeFileSync(exe,pe);
 function run(name){const dir=path.join(root,name);fs.mkdirSync(dir);
+  const nativeExit=name==='guest'||name==='post-window';
   const guestExe=path.join(dir,'guest.exe');const bytes=Buffer.from(pe);
-  if(name==='guest'){const at=bytes.lastIndexOf(Buffer.from([0x6a,0,0xff,0x15,0x04,0x19,0x40,0,0xeb,0xf6]));assert.ok(at>0);bytes[at+4]=8;}
+  if(nativeExit){const at=bytes.lastIndexOf(Buffer.from([0x6a,0,0xff,0x15,0x04,0x19,0x40,0,0xeb,0xf6]));assert.ok(at>0);bytes[at+4]=8;}
   fs.writeFileSync(guestExe,bytes);
   const config={directory:path.join(dir,'fixture'),app:'fixture',commit:cp.execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
     reviewedBy:'AUTHORED CLI CLOSURE TEST ONLY',authoredFixture:true,startBatch:1,endBatch:2,timeoutMs:1000,
-    recordTimeoutMs:60000,engines:{d8:path.join(root,'absent-native-test-engine')},...(['bound','guest'].includes(name)?{}:{quitBatch:3})};
+    recordTimeoutMs:60000,engines:{d8:path.join(root,'absent-native-test-engine')},...(name==='bound'||nativeExit?{}:{quitBatch:3})};
   const file=path.join(dir,'config.json');fs.writeFileSync(file,JSON.stringify(config));
   const preload=path.join(dir,'negative-control.cjs');
-  const injection=name==='missing'?'api.acknowledgeQuit=()=>{};':name==='input'?
+  const injection=name==='post-window'?'const top=api.top;api.top=batch=>{top(batch);if(batch===2){const instance=api.instantiate(new WebAssembly.Module(Buffer.from([0,97,115,109,1,0,0,0])),{});require("node:assert/strict").deepEqual(Object.keys(instance.exports),[]);}};':name==='missing'?'api.acknowledgeQuit=()=>{};':name==='input'?
     'const ack=api.acknowledgeQuit;api.acknowledgeQuit=x=>ack({...x,inputSpec:x.inputSpec+",4:stop"});':name==='signal'?
     'const complete=api.complete;api.complete=x=>complete({...x,terminationSignal:"SIGTERM"});':'';
   fs.writeFileSync(preload,`const p=require(${JSON.stringify(path.join(repo,'tools/perf-production-runner.cjs'))});const configure=p.configure;p.configure=args=>{const api=configure(args);if(api){${injection}}return api;};`);
   const args=['--require',preload,path.join(repo,'test/run.js'),'--exe='+guestExe,'--no-build','--wasm='+path.join(repo,'build/wine-assembly.wasm'),
     '--clock=batch','--tick-ms-per-batch=10000','--live-present','--screen=8x8','--batch-size=1000',
     '--max-batches=5','--max-seconds=45','--quiet-api','--quiet-blocks','--perf-original='+file,
-    ...(['bound','guest'].includes(name)?[]:['--input='+(name==='held'?'2:keydown:65,':'')+'3:stop'])];
+    ...(name==='bound'||nativeExit?[]:['--input='+(name==='held'?'2:keydown:65,':'')+'3:stop'])];
   const env={...process.env};for(const key of ['WINE_PROCESS_DESKTOP','WINE_PROCESS_DESKTOP_CLAIM','WINE_PROCESS_DESKTOP_OBSERVE'])delete env[key];
   const r=cp.spawnSync(process.execPath,args,{cwd:repo,env,timeout:60000,maxBuffer:2*1024*1024});
   assert.ifError(r.error);assert.equal(r.signal,null);assert.equal(r.status,1);
   const read=p=>JSON.parse(fs.readFileSync(path.join(config.directory,p)));
-  if(name==='positive'||name==='guest'){
+  if(name==='positive'||name==='guest'||name==='post-window'){
     assert.match(r.stderr.toString(),/ENOENT.*absent-native-test-engine/);
     for(const mode of ['original','record']){const c=read(mode+'/closure.json');
-      assert.equal(c.normalExit,name==='guest');assert.equal(c.inputsReleased,true);
-      if(name==='guest'){assert.equal(c.exitCode,0);assert.equal(c.cliQuit,undefined);}
+      assert.equal(c.normalExit,nativeExit);assert.equal(c.inputsReleased,true);
+      if(nativeExit){assert.equal(c.exitCode,0);assert.equal(c.cliQuit,undefined);}
       else {assert.equal(c.terminationSignal,null);assert.equal(c.exitCode,null); // No invented guest ExitProcess status.
         assert.equal(c.cliQuit.kind,'acknowledged-scheduled-cli-quit');assert.equal(c.cliQuit.batch,3);assert.equal(c.cliQuit.acknowledged,true);}}
     const a=read('original/evidence/original.json'),b=read('record/evidence/original.json');
@@ -56,5 +57,5 @@ function run(name){const dir=path.join(root,name);fs.mkdirSync(dir);
   }
   console.log('PASS actual production CLI '+name);
 }
-try{for(const name of ['positive','guest','missing','input','signal','held','bound'])run(name);}
+try{for(const name of process.argv.includes('--native-exit-only')?['guest','post-window']:['positive','guest','post-window','missing','input','signal','held','bound'])run(name);}
 finally{fs.rmSync(root,{recursive:true,force:true});}

@@ -113,6 +113,10 @@ function configure(args){
   }
   function instantiate(module,imports){
     check(bridge,'attach actual runtime first');
+    // The sealed window no longer observes execution. A game's normal exit
+    // path can create another cooperative instance after release, and the
+    // recording has already finished too. Keep that execution outside both.
+    if(bridge.state==='released')return new WebAssembly.Instance(module,imports);
     return bridge.instantiate(imports,recorder?{instantiate:(m,h)=>recorder.instantiate(m,h)}:{});
   }
   function top(batch){
