@@ -19,6 +19,8 @@
 //          micro-op's operand words, docs/uop-tier-design.md 3)
 //   gget   global.get (not memory in wasm, but Ion/TurboFan keep a few in the
 //          instance and most behind one load, so it is shown apart)
+//   --with-head charges the dispatch head (op load; any local it sets) to
+//          every arm, so the op word and anything the head preloads count.
 //   depth  the longest chain of memory ops each feeding the next one's
 //          address or value, through locals, from the arm's start (pc's
 //          loads are depth 1)
@@ -97,7 +99,12 @@ function split(lines) {
     const n = /^\d+$/.test(t) ? +t : names.indexOf(t);
     return n;
   });
-  return { arms, table, names };
+  // The dispatch head: what runs after the innermost arm block opens and
+  // before the br_table: the op load (docs/uop-tier-design.md §29's variants
+  // tee an i64 there that the arms then read word 1 from).
+  let h0 = bt; while (h0 > 0 && !/^(block|loop|if)\b/.test(lines[h0 - 1])) h0--;
+  const head = lines.slice(h0, bt);
+  return { arms, table, names, head };
 }
 
 // Cost of a straight-line arm: counts and the longest memory chain.
@@ -164,10 +171,11 @@ module.exports = { disasm, split, cost };
 if (require.main === module) (async () => {
   const lines = await disasm(WASM, FUNC);
   const pcName = (lines[0].match(/\(param (\$\S+) i32\)/) || [])[1] || '$p0';
-  const { arms, table, names } = split(lines);
+  const { arms, table, names, head } = split(lines);
+  const withHead = process.argv.includes('--with-head');
   const per = table.map((k, op) => {
     const a = arms.get(k);
-    return a ? { op, ...cost(a.lines, pcName), insns: a.lines.length } : { op, via: names[k] || `#${k}` };
+    return a ? { op, ...cost(withHead ? head.concat(a.lines) : a.lines, pcName), insns: a.lines.length } : { op, via: names[k] || `#${k}` };
   });
   const mix = loadMix();
   const want = arg('ops') ? arg('ops').split(',').map(Number) : null;
@@ -186,7 +194,7 @@ if (require.main === module) (async () => {
     nonFieldMemPerOp: +((mem - field) / known).toFixed(3), chainDepthPerOp: +(depth / known).toFixed(3),
     globalGetPerOp: +(gget / known).toFixed(3),
   } : null;
-  const out = { wasm: path.resolve(WASM), sha256: require('crypto').createHash('sha256').update(fs.readFileSync(WASM)).digest('hex'), func: FUNC, summary, ops: rows };
+  const out = { wasm: path.resolve(WASM), sha256: require('crypto').createHash('sha256').update(fs.readFileSync(WASM)).digest('hex'), func: FUNC, withHead, summary, ops: rows };
   if (arg('json')) fs.writeFileSync(arg('json'), JSON.stringify(out, null, 1) + '\n');
   console.log(`${FUNC} in ${path.basename(WASM)} sha256 ${out.sha256.slice(0, 16)}`);
   if (summary) console.log(JSON.stringify(summary));

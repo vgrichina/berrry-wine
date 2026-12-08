@@ -3825,4 +3825,182 @@ hot program. A loop-wide local does not work.
   narrow-store hazard still applies. Field loads remain 3.3–3.7 of the
   6.2–8.2 memory ops per µop, so packed encoding (one i64 header) is still
   the largest wasm-level lever. It needs a compiler-side format change; the
-  uop-compiler agent owns 07e.
+  uop-compiler agent owns 07e. (§29 measured it: fewer loads, slower on x64.)
+
+## 29. Packed µop words: fewer field loads, slower on x64, not landed (2026-12-08)
+
+§26/§27 left one big wasm-level lever. Field loads (a µop's operand words read
+off `$pc`) are 3.3–3.7 of the 6.2–8.2 memory ops per µop. This section
+measures the cheapest way to cut them, on the call-free engine at 3894fd7cf.
+Evidence: `scratch/runs/20261208-uop-packed/`.
+
+### 29.1 Which encoding to measure first
+
+The brief's design space was one i64 per µop: the op plus 8-bit register or
+temp indices, with `base + idx*4` rebuilt in the arm. Two facts point at the
+smallest variant instead.
+
+- **The fields are absolute addresses, and they need ≥21 bits.** A vreg
+  operand can be:
+  - a guest register (`$reg_base + r*4`);
+  - a temp in the arena;
+  - a pooled constant after the program's code. These are read 0.34/op on
+    H3 and 0.57/op on Spelunky, so they must stay addressable.
+  - a window slot, also after the code;
+  - an MMX register.
+
+  These live in different regions, and `$reg_base` and the arena are
+  per-instance mutable globals. An index form needs ≥21–22-bit word indices,
+  so three operands do not fit beside the op in an i64. It also needs a
+  global or a loop-carried local per base. §27.2 measured loop-carried state
+  as a loss on x64.
+- **Every packed field costs native work to extract** (shift, mask,
+  zero-extend) wherever a separate load would otherwise be. An index form
+  adds `base + idx*4` on top of that. So the cheapest packing gives an
+  upper bound on all of them.
+
+The cheapest packing keeps today's words and today's compiler (07e untouched)
+and changes only how the engine reads them:
+
+- **P1, "pair loads".**
+  - The dispatch head loads words 0–1 as one i64: `local.tee $h (i64.load
+    pc)`, and the br_table takes `i32.wrap_i64`.
+  - Every read of word 1 (87 sites in the ux-* macros and the loop macro)
+    becomes `(uw1)`, the high half of `$h`.
+  - An arm that reads both words of an aligned pair (8/12, 16/20) loads the
+    pair once into `$h8`/`$h16` and takes `(ulo $hN)`/`(uhi $hN)`. That is
+    62 arm sites: ALU, loads/stores, branches, flag records, LDX/STX/LEA,
+    ICG, JTBL, RETX and the eA-miss path.
+  - `$h8`/`$h16` are written before they are read in each arm, so they are
+    not loop-carried. The X87CB fused tail runs after `$pc` moves and keeps
+    raw loads.
+- **P1h, "head only".** The same i64 head and `(uw1)`, with no pair loads.
+  This separates the two parts.
+
+Both keep `$uop_fast` call-free (`test-uop-fast-callfree`: 6922 insns, no
+calls) and the two-loop macro structure. Patches:
+`variants/p1.07d.diff` (module 72386796…) and `variants/p1h.07d.diff`
+(63757e27…). Each rebuilds its module byte-for-byte.
+
+### 29.2 What the wasm and the machine code say
+
+`tools/uop-cost-census.js --with-head` gained the option in this round. It
+charges the dispatch head (the op load) to every arm. The mix is the §26
+engine-profile census.
+
+| per µop, mix-weighted | Spelunky | H3 load | End Turn |
+|---|---|---|---|
+| wasm memory ops: base / P1h / P1 | 9.20 / 8.45 / **7.24** | 7.21 / 6.23 / **5.29** | 7.86 / 6.96 / **5.91** |
+| field loads incl. op: base / P1h / P1 | 4.75 / 3.99 / **2.79** | 4.26 / 3.28 / **2.34** | 4.43 / 3.53 / **2.48** |
+| chain depth (all three) | 2.78 | 2.69 | 2.73 |
+
+P1 removes 41–45% of field loads and 21–27% of all wasm memory ops. The
+dependent-load chain does not change.
+
+Native transitions, from arm entry to the next dispatch jump: insns / memory
+ops / stack accesses. The tool is `uop-native-arms.cjs`; the weighting uses
+the Spelunky mix (H3 is in `native/cmp-*.txt`).
+- arm64 was captured on the laptop: Node V8 13.6 TurboFan and SM C155 Ion.
+- x64 was captured on the box: AMD EPYC, d8 16.1.98 TurboFan and SM 163.0b1
+  Ion.
+
+| | base | P1h | P1 |
+|---|---|---|---|
+| V8 x64, mix | 40.6 / 16.3 / 0.60 | 41.9 / 15.5 / 0.50 | 43.2 / 14.3 / 0.50 |
+| Ion x64, mix | 40.7 / 17.4 / 3.00 | 42.6 / 16.6 / 3.00 | 44.6 / 15.0 / 2.60 |
+| V8 arm64, mix | 42.8 / 14.8 / 0 | 44.3 / 14.2 / 0 | 45.6 / 13.0 / 0 |
+| Ion arm64, mix | 43.3 / 15.4 / 0 | 44.3 / 14.6 / 0 | 45.5 / 13.4 / 0 |
+| V8 x64 ADD | 18 / 9 / 0 | 19 / 8 / 0 | 20 / 7 / 0 |
+| V8 x64 LD32 | 28 / 14 / 0 | 29 / 13 / 0 | 30 / 12 / 0 |
+| V8 x64 MOV / CHK | 15/7/0, 15/5/1 | 16/6/0, 16/4/1 | 16/6/0, 16/4/1 |
+| V8 x64 XFST32 | 68 / 27 / 1 | 69 / 25 / 0 | 71 / 23 / 0 |
+| Ion x64 ADD | 19 / 11 / 2 | 21 / 10 / 2 | 23 / 9 / 2 |
+| Ion x64 LD32 | 29 / 15 / 2 | 31 / 14 / 2 | 33 / 13 / 2 |
+| Ion x64 LDX32 | 36 / 20 / 4 | 38 / 19 / 4 | 40 / 15 / 2 |
+| Ion x64 XFLD32 | 94 / 31 / 2 | 95 / 31 / 2 | 99 / 29 / 2 |
+| V8 arm64 ADD | 23 / 9 / 0 | 25 / 8 / 0 | 27 / 7 / 0 |
+| Ion arm64 ADD | 21 / 10 / 0 | 22 / 9 / 0 | 23 / 8 / 0 |
+
+Each saved load comes back as one to two instructions.
+- On x64 each extracted field is a `shr $0x20` for the high half, plus a
+  `mov r32,r32` zero-extension where the value is used as an address. The
+  head's br_table index also needs a `mov`.
+- On arm64 it is `lsr #32` plus `mov w,w`.
+
+V8 x64 ADD shows it: `mov 0x8(%rbx,%r15),%rdx; shr $0x20,%r12; mov %edx,%r8d;
+…; shr $0x20,%rdx` in place of three `mov 0xN(%rbx,%r15),%reg`. The function
+spills more as well: V8 x64 stack accesses in `$uop_fast` go 127 → 147 (P1h)
+and → 195 (P1), and Ion x64 243 → 405 / 276. The weighted per-transition
+stack count barely moves; the extra spills sit off the hot arms.
+
+### 29.3 Exactness
+
+- Laptop, P1: `test-uop-compiler` at batch 37 and 1000, `test-uop-opt` (52
+  arms × 2 clocks, 32 invalidation checks), `test-uop-opt-identity` and
+  `test-uop-fast-callfree` all pass.
+- Box: replays with `--snapshot-verify-at` at the last batch of every window
+  (H3 load 5540, End Turn 4940, Spelunky `--branch-clock` 28899, StarCraft
+  3499).
+  - **Cross-module resume.** A snapshot pins its module's sha256, so the
+    base build's snapshots were copied with the sha rebound to the variant
+    (`box/rebind.js`). This is valid here because the builds share globals,
+    tables, layout and the µop program format.
+  - From that one saved state, P1 and P1h end with the base's memory hash,
+    crossing count, crossing digest and every host part, on all four
+    workloads, Spelunky included.
+  - Replays from each variant's own snapshot also match, except Spelunky's
+    memory hash. That is the §27 boot-noise dword: two boots of the *base*
+    build differ in the same 3 bytes (`tools/snapshot-mem-diff.js`), plus
+    the desktop COM oxid.
+
+### 29.4 Timing (x86 box)
+
+Box: AMD EPYC, 4 vCPU, Node 24.22.1 (V8 13.6.233.17-node.58).
+- Fixed work from snapshots, one run at a time.
+- Arms interleaved, with the order rotated each round.
+- Metric: `--cpu-window` user+sys CPU, median.
+- base2 is the same base module again, and gives the null band.
+- Round 1 is base/base2/P1, n=6. Round 3 is base/base2/P1h/P1, n=6. P1h is
+  pooled over rounds 2 and 3, n=12.
+
+| vs base | H3 load 5320–5540 | End Turn 4742–4940 | Spelunky 28500–28899 | StarCraft 1750–3499 |
+|---|---|---|---|---|
+| null, round 1 | +2.14% | +1.93% | −1.46% | +0.77% |
+| P1, round 1 | +2.74% | **+6.00%** | −0.30% | **+2.81%** |
+| null, round 3 | +1.82% | +0.08% | +0.04% | +1.46% |
+| P1, round 3 | +2.83% | **+3.66%** | **+2.27%** | **+2.97%** |
+| null, rounds 2+3 (n=12) | +1.81% | +0.78% | −0.11% | +1.41% |
+| P1h, rounds 2+3 (n=12) | +1.71% | +1.17% | −0.13% | +0.16% |
+
+Whole-process user CPU agrees:
+- P1 round 3: +1.2 / +1.5 / +1.5 / +1.5%, against a null of 1.1 / 0.7 /
+  −0.5 / 1.2.
+- P1h pooled: −0.7 / +2.6 / +0.7 / −0.7%, against a null of −1.0 / +2.3 /
+  +0.3 / +0.7.
+
+**Verdict.**
+- P1 is slower on all four windows. In round 3 every workload is outside the
+  band, by +1.0–3.6 points.
+- P1h is inside the null band everywhere.
+- Neither is landed.
+
+Cutting a third of the wasm memory ops did not make the engine faster. On
+x64 TurboFan an L1-hit field load is about as cheap as the ALU op that
+extracts the same field, and it does not lengthen the dependent chain. The
+extract does: `load i64 → shr → load vreg` is one step longer than
+`load i32 → load vreg`. The extra spills cost more again.
+
+### 29.5 What this rules out, and what is left
+
+- **Packed i64 formats with index operands.** These are the brief's
+  8-bit-register-index and disp+window-in-one-word layouts. They need the
+  same extract plus an add or a base global per operand, so they are
+  strictly more native work than P1. They are not built: P1 is their lower
+  bound, and P1 is a loss.
+- **The field count is not a cost model on x64.** §26's "field loads are
+  the largest wasm-level lever" holds at the wasm level only. Judge the next
+  engine change by native instructions and spills per transition
+  (`uop-native-arms.cjs`) and by box CPU, not by wasm memory ops.
+- **What would pay** removes dependent steps, not loads of independent
+  words. One example is compiler-side fusion that keeps a value inside one
+  arm (§27.3), which belongs to the uop-compiler lane.
