@@ -19,7 +19,9 @@ let checks=0;
 function test(name,fn){fn();checks++;console.log('PASS '+name);}
 const write=(file,value)=>fs.writeFileSync(file,JSON.stringify(value,null,2));
 const pin=(base,name)=>({path:name,sha256:hash(fs.readFileSync(path.join(base,name)))});
-if(process.argv.includes('--interpreter')) {
+if(process.argv.includes('--empty-midi')) {
+  try {emptyMidiMain();}finally{if(!out)fs.rmSync(root,{recursive:true,force:true});}
+} else if(process.argv.includes('--interpreter')) {
   interpreterMain().catch(e=>{console.error(e);process.exitCode=1;}).finally(()=>{if(!out)fs.rmSync(root,{recursive:true,force:true});});
 } else {
 const base=Buffer.from(compile(`
@@ -314,6 +316,93 @@ async function main(){
 }
 main().catch(e=>{if(e.retained)write(path.join(root,'native-failure.json'),e.retained);console.error(e);process.exitCode=1;}).finally(()=>{if(!out)fs.rmSync(root,{recursive:true,force:true});});
 
+}
+
+// Original integration against the real maintained audio-service capability.
+// The wrapped control executes the SAME function but cannot inherit its proof.
+// Optional larger fixed work is an instrumentation cost fixture, never game CPU.
+function emptyMidiMain(){
+  const pages=+(process.argv.find(a=>a.startsWith('--fixture-pages='))?.split('=')[1]||2);
+  const calls=+(process.argv.find(a=>a.startsWith('--fixture-calls='))?.split('=')[1]||5);
+  assert.ok(Number.isInteger(pages)&&pages>=2&&pages<=8192&&Number.isInteger(calls)&&calls>0&&calls<=100);
+  const base=Buffer.from(compile(`
+    (import "host" "memory" (memory ${pages} ${pages} shared))
+    (import "host" "midi_stream_service" (func $service (param i32)))
+    (global $tick (mut i32) (i32.const 0))
+    (global $present (mut i32) (i32.const 0))
+    (global $wide (mut i64) (i64.const -1))
+    (global $float (mut f64) (f64.const -0))
+    (func (export "get_tick_count") (result i32) (global.get $tick))
+    (func (export "get_present_frame_ends") (result i32) (global.get $present))
+    (func (export "run") (effects)
+      (global.set $tick (i32.add (global.get $tick) (i32.const 5000)))
+      (global.set $present (i32.add (global.get $present) (i32.const 1)))
+      (global.set $wide (i64.add (global.get $wide) (i64.const 1)))
+      (call $service (global.get $tick)))`,new Map(),{mode:'production'}).wasmBinary);
+  const gl=W.mutableGlobals(base);
+  const parts=[{id:'clock',version:1},...Array.from({length:18},(_,i)=>({id:'midi-fixture-'+i,version:1}))];
+  const identities=[{kind:'main',tid:0},{kind:'coop',tid:7}];
+  function run(kind,blockCrossings=true){
+    const dir=path.join(root,kind);fs.mkdirSync(dir);const input=dir+'/input.json';fs.writeFileSync(input,'[]');
+    const memory=new WebAssembly.Memory({initial:pages,maximum:pages,shared:true});
+    const registry=createSnapshotRegistry(),hostValues=parts.map((p,i)=>({i,bytes:new Uint8Array([0,17,i,255]),values:new Map([['x',i]])}));
+    parts.forEach((p,i)=>registry.state(p.id,hostValues[i],{version:p.version}));
+    const bridge=O.create({sourceBytes:base,memory,input,registry,startBatch:2,endBatch:4,serializedWriters:true,blockCrossings,
+      sourceFiles:['host.js','test/run.js','lib/snapshot/session.js'].map(f=>path.resolve(__dirname,'..',f))});
+    const inst=[],hosts=[];
+    for(let i=0;i<2;i++){
+      const {imports:h}=require('../lib/host-audio.js').createAudioHost({getMemory:()=>memory.buffer,exports:{}},
+        {getHost:()=>({}),profileNow:()=>0,profileEvent:()=>{}});hosts.push(h);
+      const fn=h.midi_stream_service;
+      if(kind==='nonempty')h.midi_stream_open(0,0,0,0);
+      const service=['exact','flat-exact','nonempty','transition'].includes(kind)?fn:kind==='mutating'?n=>{
+        const b=new Uint8Array(memory.buffer);b[b.length-1]=91;inst[1].exports.get_tick_count();b[b.length-1]=0;fn(n);
+      }:kind==='proxy'?new Proxy(fn,{}):n=>fn(n);
+      inst.push(bridge.instantiate({host:{memory,midi_stream_service:service}}));
+    }
+    // Count actual full crossing scans, without changing their bytes/results.
+    const B=require('../tools/perf-full-state-blocks.cjs'),create=B.createNode;let scans=0;
+    B.createNode=m=>{const r=create(m),cross=r.crossHex;r.crossHex=()=>{scans++;return cross();};return r;};
+    const started=process.hrtime.bigint();let crossingElapsedMs=0;
+    try {for(let batch=2;batch<=4;batch++){
+      let snapshot,boundary;
+      if(batch===2||batch===4){
+        const clock={tick:{batch:batch-1,callsInBatch:0,lastTick:(batch-1)*5000,pausedMs:0},epoch:{batch:0,ms:0,step:5000},readers:null,startup:{active:false,offset:0}};
+        const chunks=[{tag:'META',data:Buffer.from(JSON.stringify({format:1,batch,moduleSha:hash(base),gexport:1,schema:codec.digest(parts.map(p=>[p.id,p.version])),parts:parts.map(p=>p.id),instances:identities,fingerprint:['EMPTY MIDI FIXTURE']}))},
+          {tag:'MEMM',data:W.saveMemory(memory).data},{tag:'GLOB',data:Buffer.from(JSON.stringify(W.saveGlobals(inst.map(x=>x.exports),gl)))}];
+        parts.forEach((p,i)=>{const enc=codec.encode(i?hostValues[i]:clock);chunks.push({tag:'HOST',id:p.id,data:Buffer.concat([Buffer.from('{"v":1}\0'),F.encodeHost(enc.json,enc.blobs)])});});
+        snapshot=dir+'/'+batch+'.wasnap';F.writeSnapshot(snapshot,chunks);
+        boundary={batch,guestMilliseconds:(batch-1)*5000,presentation:{guestMs:(batch-1)*5000,logical:null,
+          rows:{main:{frameEnds:batch===2?0:calls},T7:{frameEnds:batch===2?0:calls}}}};
+      }
+      bridge.boundary({batch,snapshot,boundary});
+      if(batch===2){const at=process.hrtime.bigint();let handles;
+        for(let i=0;i<calls;i++){
+          if(kind==='transition'&&i===1)handles=hosts.map(h=>h.midi_stream_open(0,0,0,0));
+          if(kind==='transition'&&i===2)hosts.forEach((h,j)=>h.midi_stream_control(handles[j],0,0));
+          inst.forEach(x=>x.exports.run());}
+        crossingElapsedMs=Number(process.hrtime.bigint()-at)/1e6;}
+    }
+    const observation=bridge.finish();bridge.release();
+    // Complete serializer JSON and every blob remain identical on the two ends.
+    const partBytes=batch=>F.readSnapshot(dir+'/'+batch+'.wasnap').filter(c=>c.tag==='HOST').map(c=>c.data.toString('hex'));
+    return {observation,scans,crossingElapsedMs,elapsedMs:Number(process.hrtime.bigint()-started)/1e6,parts:partBytes(2),endParts:partBytes(4)};
+    }finally{B.createNode=create;}
+  }
+  const control=run('wrapped'),candidate=run('exact'),proxy=pages===2?run('proxy'):null,mutating=pages===2?run('mutating'):null,nonempty=pages===2?run('nonempty'):null,transition=pages===2?run('transition'):null;
+  for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(candidate.observation[key],control.observation[key]);
+  assert.deepEqual(candidate.parts,control.parts);assert.deepEqual(candidate.endParts,control.endParts);
+  assert.equal(control.scans-candidate.scans,calls*2,'one full return scan saved for every exact empty service');
+  if(proxy){assert.equal(proxy.scans,control.scans);assert.deepEqual(proxy.observation.crossings,control.observation.crossings);}
+  if(nonempty){assert.equal(nonempty.scans,control.scans);assert.deepEqual(nonempty.observation.crossings,control.observation.crossings);}
+  if(transition){assert.equal(control.scans-transition.scans,2*(calls-(calls>1?1:0)));
+    for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(transition.observation[key],control.observation[key]);}
+  if(mutating){assert.deepEqual(mutating.observation.endpoints,control.observation.endpoints);assert.notDeepEqual(mutating.observation.crossings,control.observation.crossings);}
+  if(pages===2){const a=run('flat-control',false),b=run('flat-exact',false);
+    for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(a.observation[key],b.observation[key]);}
+  const result={kind:'fixed-empty-midi-original-cost-fixture',pages,callsPerInstance:calls,instances:2,authoredHostParts:19,
+    exactFidelity:true,control:{scans:control.scans,elapsedMs:control.elapsedMs,crossingElapsedMs:control.crossingElapsedMs},candidate:{scans:candidate.scans,elapsedMs:candidate.elapsedMs,crossingElapsedMs:candidate.crossingElapsedMs},cpu:null,fps:null};
+  write(root+'/empty-midi-checks.json',result);console.log(JSON.stringify(result));
 }
 
 // Real shipped x86 interpreter, not an extracted algorithm or replacement run.

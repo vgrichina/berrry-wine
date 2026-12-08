@@ -89,7 +89,8 @@ function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, read
     // The optional native replay owns private memory, all instances and its
     // synchronous host callbacks; no worker receives that memory. Static
     // effects alone would NOT supply this exclusive parked-writer custody.
-    const eligible=kind==='export'&&readonlyCalls?.eligible(module,name,args);
+    const eligible=kind==='export'?readonlyCalls?.eligible(module,name,args):
+      readonlyCalls?.eligibleImport?.(fn,name,args);
     const crossing=adjacent?.cross(kind,name,index,'call',args);
     const old=prior;prior=null;
     const saved=crossing?.reuseBefore&&old&&old.epoch===epoch&&old.buffer===memories[0].buffer&&old.bytes===memories[0].buffer.byteLength;
@@ -97,7 +98,8 @@ function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, read
     const turn=++epoch,before=record(kind,name,index,'call',args,saved?old.digest:undefined);
     const buffer=memories[0].buffer;let result;
     try {result=fn(...args);} catch(e){prior=null;adjacent?.cross(kind,name,index,'throw',[e.name,e.message]);record(kind,name,index,'throw',[e.name,e.message]);throw e;}
-    // The readonly-return proof spans only this call. The separate adjacent
+    // The readonly-return proof spans only this call (or the original's exact
+    // live empty-service capability). The separate adjacent
     // gate above can supply its before digest ONLY in the private grammar-
     // bound replay. Traps use the full reader; globals ALWAYS read afresh.
     const returned=adjacent?.cross(kind,name,index,'return',result);

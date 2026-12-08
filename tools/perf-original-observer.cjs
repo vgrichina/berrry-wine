@@ -18,7 +18,16 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   check(Number.isSafeInteger(startBatch)&&startBatch>0&&Number.isSafeInteger(endBatch)&&endBatch>startBatch,'batch window');
   check(typeof optimized==='boolean','boolean optimization policy required');
   check(typeof blockCrossings==='boolean'&&(!blockCrossings||optimized),'explicit optimized block-crossing policy required');
-  const readonlyCalls=optimized?require('./perf-readonly-endpoint.cjs').create(WebAssembly):null;
+  const importOwners=new WeakMap();
+  const emptyMidi=optimized?require('../lib/midi-service-write-set.js').isEmptyService:null;
+  const readonlyCalls=optimized?{
+    ...require('./perf-readonly-endpoint.cjs').create(WebAssembly),
+    // The coercing wrapper below is ours; only its exact underlying service
+    // may carry the maintained live empty-device declaration. Never promote
+    // a name, proxy, forwarding thread host or saved empty/nonempty answer.
+    eligibleImport(fn,name,args){const owner=importOwners.get(fn);
+      return !!owner&&args.every(v=>typeof v==='number'||typeof v==='bigint')&&emptyMidi(owner,name,memory);}
+  }:null;
   const source=Buffer.from(sourceBytes),wasm=W.prepareModuleBytes(source),sigs=S.parse(wasm),module=readonlyCalls?readonlyCalls.compile(wasm):new WebAssembly.Module(wasm);
   check(sigs.imports.every(i=>i.module==='host'&&['memory','func'].includes(i.kind)),'unsupported import namespace/type');
   const gl=sigs.globals.filter(g=>g.mutable),baseGl=S.parse(source).globals.filter(g=>g.mutable);
@@ -33,6 +42,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   const displayAdapter=displayKind==='d3dim'?'./perf-original-d3dim-adapter.cjs':displayKind==='directDraw'?'./perf-original-directdraw-adapter.cjs':'./perf-original-gdi-adapter.cjs';
   if(display)toolFiles.push(...require(displayAdapter).toolFiles);
   if(optimized)toolFiles.push(...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n)));
+  if(optimized)toolFiles.push(require.resolve('../lib/midi-service-write-set.js'));
   if(blockCrossings)toolFiles.push(require.resolve('./perf-full-state-blocks.cjs'));
   const toolSha256=Object.fromEntries(toolFiles.map(f=>[f,sha(fs.readFileSync(f))]));
   check(new Set(sources.map(p=>p.path)).size===sources.length&&['host.js','test/run.js','lib/snapshot/session.js'].every(n=>sources.some(p=>p.path.endsWith('/'+n))),'complete independent source manifest');
@@ -106,6 +116,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       const original=row.original[f.name];check(typeof original==='function','missing original host function '+f.name);
       row.original[f.name]=(...args)=>{const r=original(...args);check(!r||typeof r.then!=='function','async host import unsupported');
         return f.results.length?coerced(f.results[0],r):undefined;};
+      importOwners.set(row.original[f.name],original);
     }
     const host={...row.original};
     for(const [id,f] of sigs.funcImports.entries()){
