@@ -1948,3 +1948,15 @@ current-module proof. No emulator source change or media download was needed.
 are proved on the exact historical 1356 module. FIRST2428 fresh strict restore
 passes full512/all4×4415/all19 canonical host parts and exact40. The next door
 and original FIRST exact40 endpoint remain open; no BEST or code change.
+
+## 2026-12-08: current published default-service Training performance readiness
+
+[2132 ordinary service window](../perf/deus-ex-service-gameplay-performance-window-20261208T2132.md)
+earns2199..2205=9318 actual guest ms in the initial Training hall, with registered
+SoftDrv and authentic completed DD1 on both legs. Full512/all4×4442/all19 beforeSTEP,
+independent fresh2199 restore and endpoint/+40 allstate/PNG exact, physicalUP/native
+queues0 and normal CLI Quit pass. No route/objective progress or runtime fix.
+Actual earned-load/producer configure and suite preparation pass; full faithful
+capture/replay/native game closure/quiet V8+SM medians remain open. Capture-only
+runtime/media authorization is pending; CPU/FPS null. Published eb3/module065bad,
+explicitly local9c observation overlay; 2056/e8 legacy-clock evidence stays historical.
