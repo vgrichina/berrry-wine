@@ -41,7 +41,8 @@ Consumed mousemove352,176 plus20 freshly selected122, cursor(74,61),
 monster/object-1, inventory closed. PNG02 visibly rendered SHORT SWORD (2-6).
 One balanced click20 then positive5 completed pickup5963. Actual loot and full
 288-byte records proved the membership change and unchanged potion/other floor
-items. HP fell3840 to3513 and remained3513 through final6154. No attack, potion
+items. HP fell3840 to3513, stayed3513 through return-backpack6129, then fell
+to3426 after closing inventory at final6154. No attack, potion
 use, teleport, guest-memory write, forced guest call or fake ACK occurred.
 
 FIRST was saved immediately after actual pickup and healthy allUP/queue0.
@@ -83,7 +84,10 @@ Ordinary centered backpack click16,252 safely returned the sword to its original
 slot/grid; PNG08 visibly showed it with the unchanged potion. The held-record
 bytes are stale after placement and are not treated as active-cursor proof.
 Final actual inventory/grid matched pickup, and actual equipped hand0 remained
-byte-for-byte unchanged. INV closed normally; PNG09 reviewed the world. No BEST
+byte-for-byte unchanged. INV closed normally; PNG09 reviewed the world. A final
+offline assertion caught the incorrect assumption that HP remained3513 through
+closure: actual final HP is3426. The failed finalizer is preserved; the note was
+corrected in a subsequent own-path publication, with no game contact. No BEST
 save was requested because no new real equip/use consequence occurred. FIRST
 remains the earned recovery artifact. All9 selected PNGs were personally reviewed.
 
