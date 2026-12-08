@@ -110,6 +110,16 @@ function fixture(){
   const recorded=originalExecution('record',path.join(root,'recorded-original'));
   const unoptimized=originalExecution('observe',path.join(root,'unoptimized-original'),null,false);
   for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(original.observation[key],unoptimized.observation[key]);
+  const current=C.observer;
+  // Historical canonical serializer is an independent byte-format oracle;
+  // changing the fast path must not silently change existing proof chains.
+  const fast="json([chain,kind,name,inst,phase,value]).slice(0,-1)+','+JSON.stringify(observed)+']'";
+  assert.ok(current.toString().includes(fast));
+  C.observer=Function('return ('+current.toString().replace(fast,'json([chain,kind,name,inst,phase,value,observed])')+')')();
+  try{
+    const legacy=originalExecution('observe',path.join(root,'legacy-serializer'));
+    for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(original.observation[key],legacy.observation[key]);
+  }finally{C.observer=current;}
   assert.deepEqual(original.endpoints,raw.endpoints);assert.deepEqual(original.saved,raw.saved);
   assert.deepEqual(recorded.endpoints,raw.endpoints);assert.deepEqual(recorded.saved,raw.saved);
   assert.deepEqual(recorded.observation.crossings,original.observation.crossings);

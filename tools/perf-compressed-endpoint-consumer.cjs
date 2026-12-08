@@ -60,7 +60,10 @@ function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, read
   }
   function record(kind,name,inst,phase,value,memoryDigest) {
     const observed=state(memoryDigest);
-    chain=digestText(json([chain,kind,name,inst,phase,value,observed]));events++;return observed;
+    // State contains only finite integer word encodings and fixed ASCII keys.
+    // Keep the exact existing JSON bytes without applying the general scalar
+    // replacer to every field of every instance/global on every crossing.
+    chain=digestText(json([chain,kind,name,inst,phase,value]).slice(0,-1)+','+JSON.stringify(observed)+']');events++;return observed;
   }
   function wrap(kind,name,index,fn,module) {return function(...args) {
     // The optional native replay owns private memory, all instances and its
