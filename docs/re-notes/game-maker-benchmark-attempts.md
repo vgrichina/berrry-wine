@@ -262,3 +262,16 @@ across D x2, `--uop-opt=0x6ffdb7 --no-fpu-direct`, `--uop-opt=0xffdb7`: Stats
 `10337917 API calls, 5300 batches`, window blocks 274819973, end sha256
 `322cf607eeb48a4a...`. Box (loaded) user: window 23.6-26.0 s, run wall
 67-74 s (loading is ~40 s of it).
+
+## castle_gm5 as the second GM interpreter sample (2026-12-08)
+
+Run `20261208-interp-eval`, `docs/uop-tier-design.md` §31.
+
+- Route: `--app=castle_gm5 --batch-size=100000`, window 4600–5300.
+- The GM5 runner's GML eval (`0x4b6b18`) is the same code as GM8's
+  (Spelunky `0x52786c`), and the Delphi RTL record helpers sit at
+  `0x405e4c`/`0x405be8`.
+- In that window, 44.9% of insns are threaded, which is 49.7% of self CPU.
+- FinalizeArray fold fallback is 14%.
+- The hottest AST page is rewritten 17.5k times in 700 batches with no byte
+  change, so page write stamps cannot guard data-specialized traces here.

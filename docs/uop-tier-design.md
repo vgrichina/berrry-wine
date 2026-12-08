@@ -4169,3 +4169,297 @@ extract does: `load i64 → shr → load vreg` is one step longer than
 - **What would pay** removes dependent steps, not loads of independent
   words. One example is compiler-side fusion that keeps a value inside one
   arm (§27.3), which belongs to the uop-compiler lane.
+
+  uop-compiler agent owns 07e.
+
+## 31. Script interpreters and call-heavy code: a cross-app census of B1–B4 (2026-12-08)
+
+The question was which *generic* change would speed up guest script
+interpreters and call-heavy Delphi/BCB code, without tying it to one binary
+or one Game Maker version. The four candidates were:
+
+- **B1**, Delphi/BCB idiom super-ops: SEH frame enter/leave, RTTI record
+  helpers, LStr `lock inc/dec`;
+- **B2**, function traces for heads declined as `no-backedge`;
+- **B3**, data-specialized traces under page write stamps;
+- **B4**, inline caches at data-dependent switch sites.
+
+Evidence is in `scratch/runs/20261208-interp-eval/`. The census tool is
+`tools/interp-census.js`, which reads a `--no-uop` run and a `--uop-census`
+run of the same window. `test/run.js` gained `B:page-watch:0xADDR:LEN` and
+`B:page-watch-report`.
+
+### 31.1 Apps and what runs threaded
+
+All runs are on the x86-64 box, from a gameplay window that replays the
+same input.
+
+| app | interpreter | window | threaded insns (uop on) | threaded CPU self |
+|---|---|---|---|---|
+| Spelunky Classic (GM8, Delphi) | GML AST walker | 28500–28900 | **59.8%** | 28.4% |
+| `castle_gm5` (GM5, Delphi) | GML AST walker, same eval code as GM8 | 4600–5300 | **44.9%** | 49.7% (7.1% of it is MMX `th_mmx_rr`) |
+| SimCity 2001 VB (`simcity_2001_vb`) | VB6 p-code, msvbvm60 | 20000–24000 | **78.2%** | 26.7% (host 41%) |
+| Moorhuhn (Delphi, non-GM) | none | 1500–3000 | 1.7% | 10.2% |
+| Heroes III demo (C++ control) | none | 4790–6000 | 4.3% | 21.7% |
+
+The two GM runners are the only apps where the refused share is large and
+CPU-relevant. Moorhuhn shows that Delphi alone is not the problem: its hot
+code is one 4443-insn/entry renderer, and that compiles. VB's p-code loop is
+threaded because `msvbvm60+0x66108e44` is `jmp [0x66106d14+eax*4]` with no
+`cmp/ja` bound. That jump is refused (why=4), and the refusal takes 70 heads
+with it (`no-backedge` 53.6% of threaded insns).
+
+Threaded insns by verdict:
+
+| verdict | Spelunky | castle | VB | H3 | Moorhuhn |
+|---|---|---|---|---|---|
+| poor | 30.3% | 31.1% | 28.4% | 12.5% | 9.3% |
+| head-unsupported | 24.9% | 24.2% | 3.8% | 2.6% | 0.3% |
+| no-verdict | 18.1% | 11.9% | 5.0% | 22.9% | 27.7% |
+| live / installed | 20.0% | 27.2% | 9.1% | 56.8% | 59.4% |
+| no-backedge | 6.8% | 5.6% | 53.6% | 2.7% | 3.3% |
+
+In the GM runners, most `head-unsupported` weight is the Delphi fold entries:
+`CopyRecord 0x40674c`, `FinalizeRecord 0x4064e8`, `InitializeRecord`,
+`Move`, and the GM5 twins `0x405e4c`/`0x405be8`. Those run natively
+(`$dfold_at`), so the PE instruction count overstates them. The rest is the
+SEH frame link `push dword fs:[eax]`, which appears in the census as
+`pfx64 push`:
+
+| | heads | entry weight |
+|---|---|---|
+| Spelunky | 26 | 488k |
+| castle | 26 | 1.2M |
+
+The hot `poor` heads are the GML evaluator: `0x52786c`, 21 insn/entry,
+recursive, 0.91 calls/entry, and the castle twin `0x4b6b18`. These are short
+recursive functions whose programs exit at the first call or return.
+
+### 31.2 Per-idea measurements
+
+**B1, Delphi idioms.**
+
+SEH enter/leave pairs per million guest insns:
+
+| | pairs/M | share of insns |
+|---|---|---|
+| Spelunky | 2814 / 2911 | 2.9% |
+| castle | 1914 / 1972 | 1.9% |
+| H3 | 18 | |
+| VB | 0 / 20 | |
+| Moorhuhn | 0 | |
+
+There are **no locked RMWs in hot code in any app**, so the LStr refcount
+super-op has nothing to take. Spelunky's only LOCK weight is a
+`lock cmpxchg` decline worth 137k.
+
+Delphi fold fallback over the whole run (native / fallback):
+
+| | FinalizeArray | FinalizeRecord | CopyRecord |
+|---|---|---|---|
+| Spelunky | 1.20M / 25k (2%) | 1.60M / 749k (32%) | 5.07M / 365k |
+| castle | 545k / 90.6k (14%) | 2.95M / 197k | |
+
+FinalizeArray's fallback is not the gap; FinalizeRecord's is. The SEH idiom
+is 2–3% of instructions in the GM runners and ≈0 elsewhere. A super-op
+would save a few dispatches per pair. Its real value is that today the FS
+push kills the whole program around it.
+
+**B2, function traces.** Forward traces already follow calls, and call/return
+chaining exists (`0x200000`, EXITC/EXITI, `$uop_ret_chain`). Codex was right
+on both points.
+
+Exits per whole run with census on, total (with a program at the target):
+
+| | exitr | exitc | exiti | unsup |
+|---|---|---|---|---|
+| Spelunky (111M enters) | 49.1M (16.5M) | 20.0M (10.1M) | 27.2M (9.6M) | 8.2M |
+| castle | 20.3M (8.3M) | | | |
+| H3 | 24.1M (16.1M) | | | |
+
+The functions a trace from the entry would cover are the recursive GML
+helpers listed above. The non-fold ones are `poor`, not declined. The
+missing piece is not a µop call stack. It is that a 21-insn recursive body
+pays a full enter/exit per call: `enter` is 3.2% of Spelunky CPU and 3.3% of
+castle CPU.
+
+Ceiling, taking all `poor`, `no-verdict` and `no-backedge` threaded CPU at
+half its cost:
+
+| | ceiling |
+|---|---|
+| Spelunky | ~8% |
+| castle | ~12% |
+| H3 | <1% |
+| Moorhuhn | <1% |
+
+The ceiling is an upper bound: `poor` already means a program was compiled
+and lost.
+
+**B3, data stability (GML AST).** I probed the AST node pointer at the eval
+dispatch with `--no-uop --no-delphi-fold --gm-fold=0`. Fold natives write
+memory without notifying page-watch, so they had to be off.
+
+| | evals | distinct nodes | nodes for 50 / 90 / 99% | pages for 50 / 90% | node kind changes |
+|---|---|---|---|---|---|
+| Spelunky | 456k | 3789 | 375 / 2782 / 3448 | 21 / 161 | 0 |
+| castle | 1.33M | 1028 | 17 / 322 / 506 | 1 / 39 | 0 |
+
+Page writes after warm-up, on the pages that hold the nodes:
+
+- **Spelunky:** 96.8% of evals are on pages never written. One page takes
+  4476 writes and 9838 evals.
+- **castle:** only 40.6% of evals are on unwritten pages. The hottest node
+  page `0xcaf5000` takes **17,520 writes over 700 batches** and carries 715k
+  evals (54%).
+
+A 64-byte diff of that castle page at batches 4600/4601/4650/5299 shows
+**no line changed**. Its 18 node lines are byte-identical at every snapshot.
+On a second page, `0xc8fa000`, 15 lines changed, and none of them holds a
+hot node. So the writes are silent: the same value is stored back, or the
+bytes are written and then restored. Neon's false-sharing worry holds in a
+stronger form. A 4KB write stamp fails on castle for a reason that a 64B line
+stamp would also fail on. Only a value-checked guard would hold, for example
+compare the node's kind word on entry.
+
+`(eval_eip, root)` coverage needs 2.8k specializations on Spelunky to reach
+90%. That is too many traces for the arena, and the node kind never changes
+anyway, so per-node specialization buys only the switch it already predicts
+well (B4 below). Codex's other-thread point does not bite here: GM
+interpreters run the AST on the main thread.
+
+**B4, inline caches.** Compare-chain and jump-table sites (union-find on the
+selector):
+
+| | sites | share of block entries | blocks/traversal | top-1 | top-2 |
+|---|---|---|---|---|---|
+| Spelunky | 63 | 8.6% | 1.39 | 78.4% | 93.5% |
+| castle | 52 | 4.7% | 1.79 | 74.5% | 95.5% |
+| H3 | 327 | 10.2% | 1.60 | 63.4% | 91.2% |
+| VB | 81 | 45.3% | 3.60 | 63.9% | 71.7% |
+| Moorhuhn | 17 | 0.4% | 2.30 | 63.1% | 72.4% |
+
+The GML eval switch `0x527896` is polymorphic: top-1 55%, top-2 97%,
+H=1.14. Neon was right about that.
+
+Indirect call/jmp sites, entry-weighted top-1:
+
+| Spelunky | castle | H3 | VB | Moorhuhn |
+|---|---|---|---|---|
+| 79% | 71% | 72% | 78% | 98% |
+
+GML builtin calls (`call ebx`) are megamorphic: 25–41 targets, top-1 25–29%.
+
+A hit saves (blocks/traversal − 1) ≈ 0.4–0.8 dispatches. That works out to
+under 1% of CPU except on VB, whose 3.6-block chains are behind the refused
+table jump anyway. §23 retired the FF /2 IC on the same evidence.
+
+**Codex's f64 temp-value elimination.** Not measured as a separate arm. GML
+`Value` records go through `CopyRecord`/`FinalizeRecord`, and those are
+already folded natively. Their remaining cost is the 32% FinalizeRecord
+fallback, not the record traffic. Escape analysis across a recursive
+`call`/`ret` boundary needs B2's whole-function compile first.
+
+**Codex's RTTI descriptor reuse.** The fold already keys natively on the
+descriptor. The fallback rate above is the measured miss.
+
+### 31.3 Ranking (measured cross-app payoff ÷ effort)
+
+1. **B1-SEH as a uop form, not a super-op: built (31.4).** It is generic
+   (Delphi/BCB and MSVC `__try` emit the same `push fs:[r]`), small, and
+   exact. It lifts 26 heads per GM runner. Measured: −2.8% CPU on castle
+   and neutral on Spelunky. The payoff is limited to apps with SEH frames
+   in hot code.
+   Next to it sits the **FinalizeRecord fold fallback** (32% of calls on
+   Spelunky, 749k). It is cheap to chase: find which RTTI field kinds the
+   native path refuses.
+2. **Unbounded table-jump as a class-5 edge** (VB p-code, 53.6% of threaded
+   insns there). This is generic, but VB is the only app measured with it
+   hot, and its window is host-bound (41%). Next candidate, not built.
+3. **B2, cheaper enter/exit for short recursive callees.** Ceiling 8–12% on
+   the GM runners and ~0 elsewhere. Large effort: a callee-inline or
+   whole-function program with a return stack.
+4. **B4: no-go.** It is under 1% wherever the site is not already refused,
+   and the hot GML switch is polymorphic.
+5. **B3: no-go with page stamps.** Castle's hot node page is silently
+   rewritten 17.5k times. Value-checked guards would hold, but 2.8k
+   specializations are needed for 90% on Spelunky, and the node kind is
+   already 100% stable.
+6. **LStr `lock inc/dec` super-op: no-go.** It has 0 weight in every app.
+
+### 31.4 Prototype: `--uop-opt 0x4000000`, the FS-prefixed push m32
+
+`$uc_decode`'s FS branch gains one arm. `64 FF /6` (push dword fs:[r]) is
+taken as kind 21, with `fs_base` added to the *source* operand (O0) only.
+O1 is the `[esp-4]` SS slot, so it must not move, and an ESP-based source is
+refused. The program is stamped with `fs_base` like every other FS form
+(stamp bit 2). The write side of the idiom (`mov fs:[eax],esp`) was already
+accepted under 0x20. The bit needs 0x20 to be set.
+
+`test/test-uop-opt.js` adds arm `0x66FFDB7` and a check block:
+
+- the push is refused without the bit;
+- it compiles with the bit, and the result matches threaded code;
+- an fs_base change drops the program and gives the threaded result.
+
+It reports 53 arms × 2 clocks, PASS.
+
+Census, seh arm vs control:
+
+| | threaded block entries | uop blocks | enters |
+|---|---|---|---|
+| Spelunky | 21.85M → 16.73M (**−23%**) | 20.6M → 25.5M | 2.87M → 3.93M |
+| castle | 64.5M → 60.8M (−6%) | | |
+
+Exactness: end-of-window snapshots on the box, ctl vs seh, compared with
+`tools/snapshot-mem-diff.js`.
+
+- **Guest memory** is identical apart from a 3-byte dword (`GUEST_BASE+0x…02c`).
+  The ctl-vs-ctl2 null pair differs in that same dword, so it is run noise
+  and not the arm.
+- **The emulator-private differences** are in the cache and decode regions:
+  `UOP_*`, `THREAD_CACHE`, `PAGE_INDEX`, `PAGE_DIR`, `OP_INDEX`, `BX_RG`
+  and `PAGE_OVFL_MEMO`.
+- **The only differing global** is the thread-cache cursor.
+- **Import-crossing digests** are equal.
+
+Timing: window CPU (`--cpu-window`) from per-arm snapshots on the 4-vCPU
+x86-64 box. The arms ctl, ctl2 (the null pair, using ctl's snapshot) and
+seh were rotated each round and run serially. Rounds 1–6 covered all three
+apps. Rounds 4–5 hit outside load (±40% swings), so rounds 7–14 were added
+for the two GM apps. Each cell is the paired median of the per-round ratio
+against ctl:
+
+| app | n | seh / ctl | null ctl2 / ctl | rounds with seh faster |
+|---|---|---|---|---|
+| Spelunky | 14 | **+1.33%** (rounds 7–14: +0.53%) | −1.10% (−1.84%) | 5 / 14 |
+| castle_gm5 | 14 | **−2.82%** (rounds 7–14: −1.67%) | +0.29% (−0.11%) | 13 / 14 |
+| Heroes III | 6 | −4.75% | −5.04% | — (noise) |
+
+On castle the result is outside the null band. On Spelunky it is inside,
+even though Spelunky gains more in the census (−23% threaded entries
+against −6%). The extra 1.06M program enters, and the unsup exits growing
+from 8.2M to 24.7M, give back what the threaded entries saved. On H3 there
+are too few SEH frames to matter.
+
+Native code, x86-64 on the box: d8 V8 16.1.98 TurboFan and SM C163 Ion.
+On arm64 on the laptop: node v24.21.0 and SM C155.
+
+- **`$uop_fast`** has the same length and the same instruction sequence on
+  both architectures and both engines. Only the run-specific `movabs`
+  constants and the trailing data differ.
+- **`$uc_decode`** grows:
+  - SM: 905 → 1065 bytes;
+  - V8: 7040 → 8320 bytes.
+
+  It runs at compile time only.
+
+The captures are under `native/`.
+
+**Verdict: not landed.** The bit is exact and off by default. It costs
+nothing on the hot path and is a −2.8% win on GM5. It is neutral on
+Spelunky, the app the question was asked for, and 07e is owned by the
+uop-compiler and uop-packed agents. The patch is `proto.diff`, including the
+test. Turn it on by default only together with a fix for the unsup-exit
+growth it exposes: the next unsupported instruction after the frame link,
+typically the call into the SEH-protected body.

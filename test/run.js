@@ -2148,6 +2148,16 @@ async function main() {
         // B:dump-mem:0xADDR[:LEN] — hexdump guest memory at that batch.
         scheduledInput.push({ batch, action: 'dump-mem',
           arg: parts[2], arg2: parts[3] });
+      } else if (kind === 'page-watch') {
+        // B:page-watch:0xADDR:LEN[:LABEL] — count guest writes per 4 KB page
+        // over ADDR..ADDR+LEN from this batch on (03a page-watch generations:
+        // every store, same-value ones included, from any thread or tier).
+        // B:page-watch-report[:LABEL] prints writes per page since the watch.
+        // LEN is decimal, as for dump-mem. A watched page sends its stores
+        // through the slow path, so the run is a census, not a timing.
+        scheduledInput.push({ batch, action: 'page-watch', arg: parts[2], arg2: parts[3], label: parts[4] || '' });
+      } else if (kind === 'page-watch-report') {
+        scheduledInput.push({ batch, action: 'page-watch-report', label: parts[2] || '' });
       } else if (kind === 'uop-report') {
         // B:uop-report — print the uop tier ledger (the lines the run's end
         // prints) at that batch, so a window's counts are the difference of
@@ -7418,6 +7428,37 @@ async function main() {
     }
   };
 
+  // B:page-watch / B:page-watch-report. A 03a page-watch cell is
+  // {refs:u32, reserved:u32, generation:u64}; every store to a watched page
+  // bumps the generation, so its delta is the page's write count.
+  const pageWatches = [];
+  const pageWatchGen = (wa) => {
+    const dv = new DataView(memory.buffer);
+    const table = dv.getUint32(instance.exports.page_watch_root() + (wa >>> 22) * 4, true);
+    if (!table) return null;
+    return dv.getBigUint64(table + ((wa >>> 12) & 1023) * 16 + 8, true);
+  };
+  const pageWatchAdd = (guestAddr, len, label) => {
+    const e = instance.exports;
+    let n = 0;
+    for (let ga = (guestAddr & ~0xFFF) >>> 0; ga < guestAddr + len; ga = (ga + 0x1000) >>> 0) {
+      const wa = g2w(ga) >>> 0;
+      if (!e.page_watch_acquire(wa, 1)) { console.log(`[page-watch] ${label} ${hex(ga)}: acquire refused`); continue; }
+      pageWatches.push({ label, ga, wa, gen0: pageWatchGen(wa) });
+      n++;
+    }
+    console.log(`[page-watch] ${label} watching ${n} page(s) from ${hex(guestAddr)}`);
+  };
+  const pageWatchReport = (label, batch) => {
+    let total = 0n;
+    const rows = pageWatches.filter(w => !label || w.label === label).map(w => {
+      const d = pageWatchGen(w.wa) - w.gen0; // gen0 is read after acquire's own bump
+      total += d;
+      return `${hex(w.ga)}=${d}`;
+    });
+    console.log(`[page-watch-report] ${label || '*'} batch=${batch} pages=${rows.length} writes=${total} ${rows.join(' ')}`);
+  };
+
   // Grab a snapshot of a guest region as Uint8Array (for diff tracking)
   const readBytes = (guestAddr, len) => {
     const out = new Uint8Array(len);
@@ -9366,6 +9407,12 @@ async function main() {
         logs.push(`[input] dump-mem at batch ${batch}`);
         flushLogs();
         hexdump(at, len);
+      } else if (ev.action === 'page-watch') {
+        flushLogs();
+        pageWatchAdd(parseInt(ev.arg, 16) >>> 0, parseInt(ev.arg2 || '4096', 10) || 4096, ev.label);
+      } else if (ev.action === 'page-watch-report') {
+        flushLogs();
+        pageWatchReport(ev.label, batch);
       } else if (ev.action === 'uop-report') {
         logs.push(`[input] uop-report at batch ${batch}`);
         flushLogs();

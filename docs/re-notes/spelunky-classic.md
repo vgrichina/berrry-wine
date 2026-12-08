@@ -1311,3 +1311,31 @@ docs/uop-tier-design.md §28.
 - The music thread's guest memory and audio part are identical across
   uop-tier changes; one dword (guest 0xCD202C) differs
   between any two boots and is already different in the start snapshots.
+
+## Cross-app interpreter census (2026-12-08, run `20261208-interp-eval`)
+
+Full write-up: `docs/uop-tier-design.md` §31. These are the Spelunky facts
+worth keeping.
+
+- In window 28500–28900 under `--branch-clock`, **59.8% of guest insns run
+  threaded**, which is 28.4% of self CPU.
+  - Of the threaded insns, 24.9% are `head-unsupported`. Most of that is the
+    Delphi fold entries `0x40674c`/`0x4064e8`/`0x406418`/`0x4030a8`, which
+    run natively by design.
+  - The remainder is 26 heads refused on the SEH frame link
+    `push dword fs:[eax]`.
+- The GML evaluator `0x52786c` is 21 insn/entry, recursive, 0.91
+  calls/entry, verdict `poor`. Its kind switch at `0x527896` is polymorphic:
+  top-1 55%, top-2 97%.
+- SEH enter/leave runs at about 2.8k/2.9k per M insns (2.9% of insns). No
+  locked RMWs are hot.
+  - FinalizeArray's fold fallback is 2%.
+  - FinalizeRecord's is **32%**: 1.60M native, 749k fallback.
+- AST node stability:
+  - 3789 distinct nodes, 2782 of them for 90% of evals;
+  - 0 kind changes;
+  - 96.8% of evals on pages never written after warm-up.
+  The GM5 runner (`castle_gm5`, identical eval code) instead rewrites its
+  hot node page 17.5k times without changing a byte.
+- `--uop-opt 0x4000000` (FS push m32, prototype only) cuts threaded block
+  entries by 23%. It is exact, but CPU is within the box's null band.
