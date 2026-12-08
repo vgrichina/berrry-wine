@@ -1512,7 +1512,11 @@
     (call $committed_return_unsupported (i32.const 1))
     (global.set $pending_seen (i32.const 1))
     (loop $L
-      (local.set $pc (call $uop_fast (local.get $pc) (local.get $budget)))
+      ;; $uop_fast; the hooked $uop_fast_hist while the op histogram is on.
+      (local.set $pc
+        (if (result i32) (global.get $uop_hist_on)
+          (then (call $uop_fast_hist (local.get $pc) (local.get $budget)))
+          (else (call $uop_fast (local.get $pc) (local.get $budget)))))
       (local.set $budget (global.get $uop_io_budget))
       (if (i32.eqz (global.get $uop_io_kind)) (then (return (local.get $budget))))
       ;; 3: 113 EXITR left with $eip set and a block charged; the program
@@ -1531,6 +1535,17 @@
         (then
           (if (i32.and (i32.shr_u (uop-cold-ops) (i32.sub (local.get $op) (i32.const 111))) (i32.const 1))
             (then (local.set $pc (call $uop_cold_op (local.get $pc))) (br $L)))))
+      ;; The arms $uop_fast hands over whole -- 82 COPY,
+      ;; 83 FILL, 85 MCOPY, 108 SSER, 109/110 SSEM(S) -- run here, the very
+      ;; arm $uop_fast_hist runs; not service exits either.
+      (if (i32.and (i32.eq (global.get $uop_io_kind) (i32.const 1))
+                   (i32.eqz (global.get $uop_hist_on)))
+        (then
+          (if (i32.or (i32.or (i32.eq (local.get $op) (i32.const 82)) (i32.eq (local.get $op) (i32.const 83)))
+                      (i32.or (i32.eq (local.get $op) (i32.const 85)) (i32.eq (local.get $op) (i32.const 108))))
+            (then (local.set $pc (call $uop_cold_arm (local.get $pc))) (br $L)))
+          (if (i32.lt_u (i32.sub (local.get $op) (i32.const 109)) (i32.const 2))
+            (then (local.set $pc (call $uop_sse_svc (local.get $pc))) (br $L)))))
       (global.set $uop_opt_svc (i32.add (global.get $uop_opt_svc) (i32.const 1)))
       (if (i32.eq (global.get $uop_io_kind) (i32.const 2))
         (then
@@ -1711,19 +1726,20 @@
   ;; disp w x); non-zero unless [ga, ga+N) is inside the window. A span
   ;; under N (a poisoned slot has 4) always misses. The guards below are
   ;; predicates the arms branch on (br_if $svc): a macro body names no label.
-  (defmacro (ux-ea-miss $N)
+  (defmacro (ux-ea-miss $N $WREF $WLO $WSPAN)
     (block (result i32)
     (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                      (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                               (i32.load offset=16 (local.get $pc))))
                             (i32.load offset=20 (local.get $pc))))
     (local.set $w (i32.load offset=24 (local.get $pc)))
-    (local.set $v (i32.load offset=4 (local.get $w)))
-    (i32.or (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
+    $WREF
+    (local.set $v $WSPAN)
+    (i32.or (i32.gt_u (i32.sub (local.get $ga) $WLO)
                       (i32.sub (local.get $v) $N))
             (i32.lt_u (local.get $v) $N))))
-  (defmacro (ux-wa)
-    (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
+  (defmacro (ux-wa $WDL)
+    (i32.add (local.get $ga) $WDL))
   ;; Native SSE operands: a register form's d / s XMM byte offsets, a memory
   ;; form's XMM register (code bits 4-6), as addresses in the XMM file.
   (defmacro (ux-xd)
@@ -2842,15 +2858,125 @@
     (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_hist_blocks))))
     (global.get $uop_hist_enters))
 
-  (func $uop_fast (param $pc i32) (param $budget i32) (result i32)
-    (local $ga i32) (local $w i32) (local $v i32) (local $x i64) (local $y i64) (local $q i64)
-    (local $n i32) (local $bw i32) (local $dw i32) (local $sw i32)
-    (local $t i32) (local $k i32) (local $p i32) (local $c i32) (local $fa f64) (local $fb f64)
-    (local $fs f32)
-    (local $xe i32) (local $xs i32) (local $xm i32) (local $xr i32) (local $xu i64) (local $xz i64) (local $xh i64)
+  (defmacro (uop-arm-82)
+        (local.set $n (i32.load (i32.load offset=12 (local.get $pc))))
+        (if (i32.eqz (local.get $n))
+          (then (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L)))
+        (br_if $svc (i32.gt_u (local.get $n) (i32.const 0x100000)))
+        (local.set $v (i32.load offset=16 (local.get $pc)))
+        (local.set $bw (i32.mul (local.get $n) (local.get $v)))
+        (local.set $v (select (i32.sub (local.get $bw) (local.get $v)) (i32.const 0) (global.get $df)))
+        (local.set $ga (i32.sub (i32.load (i32.load offset=4 (local.get $pc))) (local.get $v)))
+        (local.set $w (i32.load offset=20 (local.get $pc)))
+        (br_if $svc (i32.or (i32.gt_u (local.get $bw) (i32.load offset=4 (local.get $w)))
+                            (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
+                                      (i32.sub (i32.load offset=4 (local.get $w)) (local.get $bw)))))
+        (local.set $dw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
+        (local.set $ga (i32.sub (i32.load (i32.load offset=8 (local.get $pc))) (local.get $v)))
+        (local.set $w (i32.load offset=24 (local.get $pc)))
+        (br_if $svc (i32.or (i32.gt_u (local.get $bw) (i32.load offset=4 (local.get $w)))
+                            (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
+                                      (i32.sub (i32.load offset=4 (local.get $w)) (local.get $bw)))))
+        (local.set $sw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
+        (br_if $svc (i32.and (i32.lt_u (local.get $dw) (i32.add (local.get $sw) (local.get $bw)))
+                             (i32.lt_u (local.get $sw) (i32.add (local.get $dw) (local.get $bw)))))
+        (memory.copy (local.get $dw) (local.get $sw) (local.get $bw))
+        (local.set $v (select (i32.sub (i32.const 0) (local.get $bw)) (local.get $bw) (global.get $df)))
+        (i32.store (i32.load offset=4 (local.get $pc))
+          (i32.add (i32.load (i32.load offset=4 (local.get $pc))) (local.get $v)))
+        (i32.store (i32.load offset=8 (local.get $pc))
+          (i32.add (i32.load (i32.load offset=8 (local.get $pc))) (local.get $v)))
+        (i32.store (i32.load offset=12 (local.get $pc)) (i32.const 0))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L)
+  )
+  (defmacro (uop-arm-83)
+        (local.set $n (i32.load (i32.load offset=12 (local.get $pc))))
+        (if (i32.eqz (local.get $n))
+          (then (local.set $pc (i32.add (local.get $pc) (i32.const 28))) (br $L)))
+        (br_if $svc (i32.gt_u (local.get $n) (i32.const 0x100000)))
+        (local.set $v (i32.load offset=16 (local.get $pc)))
+        (local.set $bw (i32.mul (local.get $n) (local.get $v)))
+        (local.set $ga (i32.sub (i32.load (i32.load offset=4 (local.get $pc)))
+          (select (i32.sub (local.get $bw) (local.get $v)) (i32.const 0) (global.get $df))))
+        (local.set $w (i32.load offset=20 (local.get $pc)))
+        (br_if $svc (i32.or (i32.gt_u (local.get $bw) (i32.load offset=4 (local.get $w)))
+                            (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
+                                      (i32.sub (i32.load offset=4 (local.get $w)) (local.get $bw)))))
+        (local.set $dw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
+        (if (i32.eq (local.get $v) (i32.const 8))
+          (then (local.set $x (i64.load (i32.load offset=8 (local.get $pc))))
+                (local.set $y (i64.const -1)))
+          (else (local.set $x (i64.extend_i32_u (i32.load (i32.load offset=8 (local.get $pc)))))
+                (local.set $y (i64.sub (i64.shl (i64.const 1)
+                                                (i64.extend_i32_u (i32.shl (local.get $v) (i32.const 3))))
+                                       (i64.const 1)))))
+        (local.set $x (i64.and (local.get $x) (local.get $y)))
+        (local.set $q (i64.and (local.get $x) (i64.const 0xFF)))
+        (if (i64.eq (local.get $x)
+                    (i64.and (i64.mul (local.get $q) (i64.const 0x0101010101010101)) (local.get $y)))
+          (then (memory.fill (local.get $dw) (i32.wrap_i64 (local.get $q)) (local.get $bw)))
+          (else
+            (if (i32.eq (local.get $v) (i32.const 8))
+              (then (i64.store (local.get $dw) (local.get $x)))
+              (else (if (i32.eq (local.get $v) (i32.const 4))
+                (then (i32.store (local.get $dw) (i32.wrap_i64 (local.get $x))))
+                (else (i32.store16 (local.get $dw) (i32.wrap_i64 (local.get $x)))))))
+            ;; $ga: bytes written so far; $sw: this copy's length
+            (local.set $ga (local.get $v))
+            (block $fd (loop $fl
+              (br_if $fd (i32.ge_u (local.get $ga) (local.get $bw)))
+              (local.set $sw (select (local.get $ga) (i32.sub (local.get $bw) (local.get $ga))
+                                     (i32.le_u (local.get $ga) (i32.sub (local.get $bw) (local.get $ga)))))
+              (memory.copy (i32.add (local.get $dw) (local.get $ga)) (local.get $dw) (local.get $sw))
+              (local.set $ga (i32.add (local.get $ga) (local.get $sw)))
+              (br $fl)))))
+        (i32.store (i32.load offset=4 (local.get $pc))
+          (i32.add (i32.load (i32.load offset=4 (local.get $pc)))
+                   (select (i32.sub (i32.const 0) (local.get $bw)) (local.get $bw) (global.get $df))))
+        (i32.store (i32.load offset=12 (local.get $pc)) (i32.const 0))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 28))) (br $L)
+  )
+  (defmacro (uop-arm-85)
+        (local.set $n (i32.load offset=12 (local.get $pc)))
+        (local.set $bw (i32.shl (local.get $n) (i32.const 2)))
+        (local.set $ga (i32.load (i32.load offset=4 (local.get $pc))))
+        (local.set $w (i32.load offset=20 (local.get $pc)))
+        (br_if $svc (i32.or (i32.gt_u (local.get $bw) (i32.load offset=4 (local.get $w)))
+                            (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
+                                      (i32.sub (i32.load offset=4 (local.get $w)) (local.get $bw)))))
+        (local.set $dw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
+        (local.set $ga (i32.load (i32.load offset=8 (local.get $pc))))
+        (local.set $w (i32.load offset=24 (local.get $pc)))
+        (br_if $svc (i32.or (i32.gt_u (local.get $bw) (i32.load offset=4 (local.get $w)))
+                            (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
+                                      (i32.sub (i32.load offset=4 (local.get $w)) (local.get $bw)))))
+        (local.set $sw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
+        (br_if $svc (i32.and (i32.lt_u (local.get $dw) (i32.add (local.get $sw) (local.get $bw)))
+                             (i32.lt_u (local.get $sw) (i32.add (local.get $dw) (local.get $bw)))))
+        (memory.copy (local.get $dw) (local.get $sw) (local.get $bw))
+        (i32.store (i32.load offset=16 (local.get $pc))
+          (i32.load (i32.sub (i32.add (local.get $dw) (local.get $bw)) (i32.const 4))))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L)
+  )
+  (defmacro (uop-arm-108)
+        (call $uop_sse_rr (i32.load offset=4 (local.get $pc)) (i32.load offset=8 (local.get $pc)))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L)
+  )
+  (defmacro (uop-arm-109)
+        (br_if $svc (ux-ea-miss (i32.shr_u (i32.load offset=4 (local.get $pc)) (i32.const 24)) (nop) (i32.load (local.get $w)) (i32.load offset=4 (local.get $w))))
+        (call $uop_sse_mem (i32.load offset=4 (local.get $pc))
+          (i32.shr_u (i32.load offset=16 (local.get $pc)) (i32.const 8)) (local.get $ga))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L)
+  )
+  ;; The loop of $uop_fast, instantiated per engine shape (07d $uop_run picks
+  ;; one): HOOK runs at the top of every dispatch, the A* are the arms that
+  ;; call (or (br $svc) where $uop_run runs them instead). E0 / E63 / E113
+  ;; are the EIP writes of EXIT, EXITB and EXITR, passed in so that every
+  ;; function running the loop spells its guest-control writes itself
+  ;; (tools/callback-ownership-census.js scans functions, not expansions).
+  (defmacro (uop-fast-loop $WREF $WLO $WSPAN $WDL $WINV $E0 $E63 $E113 $HOOK $A82 $A83 $A85 $A108 $A109)
     (loop $L
-      (if (global.get $uop_hist_on)
-        (then (call $uop_hist_note (i32.load (local.get $pc)))))
+      $HOOK
       (block $svc
       (block $miss
       (block $c146 (block $c145 (block $c144 (block $c143
@@ -2910,7 +3036,7 @@
                   $c0
                   (i32.load (local.get $pc))))
         ;; 0 EXIT eip
-        (global.set $eip (i32.load offset=4 (local.get $pc)))
+        $E0
         (global.set $uop_io_kind (i32.const 0))
         (global.set $uop_io_budget (local.get $budget))
         (return (local.get $pc)))
@@ -2974,74 +3100,74 @@
         ;; 13 LD32 d base disp w x
         (local.set $ga (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                 (i32.load offset=12 (local.get $pc))))
-        (local.set $w (i32.load offset=16 (local.get $pc)))
-        (if (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.sub (i32.load offset=4 (local.get $w)) (i32.const 4)))
+        (local.set $w (i32.load offset=16 (local.get $pc))) $WREF
+        (if (i32.gt_u (i32.sub (local.get $ga) $WLO)
+                      (i32.sub $WSPAN (i32.const 4)))
           (then (br $miss)))
         (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.load (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i32.load (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 24))) (br $L))
         ;; 14 LD8U d base disp w x
         (local.set $ga (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                 (i32.load offset=12 (local.get $pc))))
-        (local.set $w (i32.load offset=16 (local.get $pc)))
-        (if (i32.ge_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.load offset=4 (local.get $w)))
+        (local.set $w (i32.load offset=16 (local.get $pc))) $WREF
+        (if (i32.ge_u (i32.sub (local.get $ga) $WLO)
+                      $WSPAN)
           (then (br $miss)))
         (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.load8_u (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i32.load8_u (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 24))) (br $L))
         ;; 15 LD8UX d base idx disp w x
         (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                          (i32.load (i32.load offset=12 (local.get $pc))))
                                 (i32.load offset=16 (local.get $pc))))
-        (local.set $w (i32.load offset=20 (local.get $pc)))
-        (if (i32.ge_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.load offset=4 (local.get $w)))
+        (local.set $w (i32.load offset=20 (local.get $pc))) $WREF
+        (if (i32.ge_u (i32.sub (local.get $ga) $WLO)
+                      $WSPAN)
           (then (br $miss)))
         (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.load8_u (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i32.load8_u (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 28))) (br $L))
         ;; 16 LD16UX2 d base idx disp w x
         (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.const 1)))
                                 (i32.load offset=16 (local.get $pc))))
-        (local.set $w (i32.load offset=20 (local.get $pc)))
-        (if (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.sub (i32.load offset=4 (local.get $w)) (i32.const 2)))
+        (local.set $w (i32.load offset=20 (local.get $pc))) $WREF
+        (if (i32.gt_u (i32.sub (local.get $ga) $WLO)
+                      (i32.sub $WSPAN (i32.const 2)))
           (then (br $miss)))
         (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.load16_u (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i32.load16_u (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 28))) (br $L))
         ;; 17 ST32 s base disp w x
         (local.set $ga (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                 (i32.load offset=12 (local.get $pc))))
-        (local.set $w (i32.load offset=16 (local.get $pc)))
-        (if (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.sub (i32.load offset=4 (local.get $w)) (i32.const 4)))
+        (local.set $w (i32.load offset=16 (local.get $pc))) $WREF
+        (if (i32.gt_u (i32.sub (local.get $ga) $WLO)
+                      (i32.sub $WSPAN (i32.const 4)))
           (then (br $miss)))
-        (i32.store (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))
+        (i32.store (i32.add (local.get $ga) $WDL)
           (i32.load (i32.load offset=4 (local.get $pc))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 24))) (br $L))
         ;; 18 ST8 s base disp w x
         (local.set $ga (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                 (i32.load offset=12 (local.get $pc))))
-        (local.set $w (i32.load offset=16 (local.get $pc)))
-        (if (i32.ge_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.load offset=4 (local.get $w)))
+        (local.set $w (i32.load offset=16 (local.get $pc))) $WREF
+        (if (i32.ge_u (i32.sub (local.get $ga) $WLO)
+                      $WSPAN)
           (then (br $miss)))
-        (i32.store8 (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))
+        (i32.store8 (i32.add (local.get $ga) $WDL)
           (i32.load (i32.load offset=4 (local.get $pc))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 24))) (br $L))
         ;; 19 ST16 s base disp w x
         (local.set $ga (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                 (i32.load offset=12 (local.get $pc))))
-        (local.set $w (i32.load offset=16 (local.get $pc)))
-        (if (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.sub (i32.load offset=4 (local.get $w)) (i32.const 2)))
+        (local.set $w (i32.load offset=16 (local.get $pc))) $WREF
+        (if (i32.gt_u (i32.sub (local.get $ga) $WLO)
+                      (i32.sub $WSPAN (i32.const 2)))
           (then (br $miss)))
-        (i32.store16 (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))
+        (i32.store16 (i32.add (local.get $ga) $WDL)
           (i32.load (i32.load offset=4 (local.get $pc))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 24))) (br $L))
         ;; 20 MERGE8L d a b
@@ -3097,12 +3223,12 @@
         ;; 29 LD16U d base disp w x
         (local.set $ga (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                 (i32.load offset=12 (local.get $pc))))
-        (local.set $w (i32.load offset=16 (local.get $pc)))
-        (if (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.sub (i32.load offset=4 (local.get $w)) (i32.const 2)))
+        (local.set $w (i32.load offset=16 (local.get $pc))) $WREF
+        (if (i32.gt_u (i32.sub (local.get $ga) $WLO)
+                      (i32.sub $WSPAN (i32.const 2)))
           (then (br $miss)))
         (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.load16_u (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i32.load16_u (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 24))) (br $L))
         ;; 30 BGEU a b t
         (local.set $budget (i32.sub (local.get $budget) (i32.const 1)))
@@ -3125,71 +3251,71 @@
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
-        (if (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.sub (i32.load offset=4 (local.get $w)) (i32.const 4)))
+        (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
+        (if (i32.gt_u (i32.sub (local.get $ga) $WLO)
+                      (i32.sub $WSPAN (i32.const 4)))
           (then (br $miss)))
         (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.load (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i32.load (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 34 LDX16U
         (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
-        (if (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.sub (i32.load offset=4 (local.get $w)) (i32.const 2)))
+        (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
+        (if (i32.gt_u (i32.sub (local.get $ga) $WLO)
+                      (i32.sub $WSPAN (i32.const 2)))
           (then (br $miss)))
         (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.load16_u (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i32.load16_u (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 35 LDX16S
         (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
-        (if (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.sub (i32.load offset=4 (local.get $w)) (i32.const 2)))
+        (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
+        (if (i32.gt_u (i32.sub (local.get $ga) $WLO)
+                      (i32.sub $WSPAN (i32.const 2)))
           (then (br $miss)))
         (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.load16_s (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i32.load16_s (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 36 LDX8U
         (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
-        (if (i32.ge_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.load offset=4 (local.get $w)))
+        (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
+        (if (i32.ge_u (i32.sub (local.get $ga) $WLO)
+                      $WSPAN)
           (then (br $miss)))
         (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.load8_u (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i32.load8_u (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 37 LDX8S
         (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
-        (if (i32.ge_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.load offset=4 (local.get $w)))
+        (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
+        (if (i32.ge_u (i32.sub (local.get $ga) $WLO)
+                      $WSPAN)
           (then (br $miss)))
         (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.load8_s (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i32.load8_s (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 38 STX32 s base idx sc disp w x
         (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
-        (if (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.sub (i32.load offset=4 (local.get $w)) (i32.const 4)))
+        (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
+        (if (i32.gt_u (i32.sub (local.get $ga) $WLO)
+                      (i32.sub $WSPAN (i32.const 4)))
           (then (br $miss)))
-        (i32.store (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))
+        (i32.store (i32.add (local.get $ga) $WDL)
           (i32.load (i32.load offset=4 (local.get $pc))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 39 STX16
@@ -3197,11 +3323,11 @@
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
-        (if (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.sub (i32.load offset=4 (local.get $w)) (i32.const 2)))
+        (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
+        (if (i32.gt_u (i32.sub (local.get $ga) $WLO)
+                      (i32.sub $WSPAN (i32.const 2)))
           (then (br $miss)))
-        (i32.store16 (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))
+        (i32.store16 (i32.add (local.get $ga) $WDL)
           (i32.load (i32.load offset=4 (local.get $pc))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 40 STX8
@@ -3209,11 +3335,11 @@
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
-        (if (i32.ge_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                      (i32.load offset=4 (local.get $w)))
+        (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
+        (if (i32.ge_u (i32.sub (local.get $ga) $WLO)
+                      $WSPAN)
           (then (br $miss)))
-        (i32.store8 (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))
+        (i32.store8 (i32.add (local.get $ga) $WDL)
           (i32.load (i32.load offset=4 (local.get $pc))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 41 ORI d a i
@@ -3334,7 +3460,7 @@
         ;; 63 EXITB eip -- the budget ran out at a charged transfer: threaded
         ;; code stops the batch AT ITS TARGET ($branch_end finding zero), so
         ;; the stub has already taken the branch and names where it went.
-        (global.set $eip (i32.load offset=4 (local.get $pc)))
+        $E63
         (global.set $uop_bexit (i32.const 1))
         (global.set $uop_io_kind (i32.const 0))
         (global.set $uop_io_budget (i32.const 0))
@@ -3414,29 +3540,29 @@
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
+        (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
         ;; eight bytes: a span under 8 (a poisoned slot has 4) always misses
-        (local.set $v (i32.load offset=4 (local.get $w)))
-        (if (i32.or (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
+        (local.set $v $WSPAN)
+        (if (i32.or (i32.gt_u (i32.sub (local.get $ga) $WLO)
                               (i32.sub (local.get $v) (i32.const 8)))
                     (i32.lt_u (local.get $v) (i32.const 8)))
           (then (br $miss)))
         (i64.store (i32.load offset=4 (local.get $pc))
-          (i64.load (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))))
+          (i64.load (i32.add (local.get $ga) $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 73 STX64 s base idx sc disp w x
         (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
+        (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
         ;; eight bytes: a span under 8 (a poisoned slot has 4) always misses
-        (local.set $v (i32.load offset=4 (local.get $w)))
-        (if (i32.or (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
+        (local.set $v $WSPAN)
+        (if (i32.or (i32.gt_u (i32.sub (local.get $ga) $WLO)
                               (i32.sub (local.get $v) (i32.const 8)))
                     (i32.lt_u (local.get $v) (i32.const 8)))
           (then (br $miss)))
-        (i64.store (i32.add (local.get $ga) (i32.load offset=8 (local.get $w)))
+        (i64.store (i32.add (local.get $ga) $WDL)
           (i64.load (i32.load offset=4 (local.get $pc))))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 74 MXOP sub d a b
@@ -3683,83 +3809,11 @@
         ;; -- a count past 1M elements, an extent not wholly inside its
         ;; window, overlapping source and destination (x86 order then
         ;; matters) -- is $uop_bulk_slow's.
-        (local.set $n (i32.load (i32.load offset=12 (local.get $pc))))
-        (if (i32.eqz (local.get $n))
-          (then (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L)))
-        (br_if $svc (i32.gt_u (local.get $n) (i32.const 0x100000)))
-        (local.set $v (i32.load offset=16 (local.get $pc)))
-        (local.set $bw (i32.mul (local.get $n) (local.get $v)))
-        (local.set $v (select (i32.sub (local.get $bw) (local.get $v)) (i32.const 0) (global.get $df)))
-        (local.set $ga (i32.sub (i32.load (i32.load offset=4 (local.get $pc))) (local.get $v)))
-        (local.set $w (i32.load offset=20 (local.get $pc)))
-        (br_if $svc (i32.or (i32.gt_u (local.get $bw) (i32.load offset=4 (local.get $w)))
-                            (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                                      (i32.sub (i32.load offset=4 (local.get $w)) (local.get $bw)))))
-        (local.set $dw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
-        (local.set $ga (i32.sub (i32.load (i32.load offset=8 (local.get $pc))) (local.get $v)))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
-        (br_if $svc (i32.or (i32.gt_u (local.get $bw) (i32.load offset=4 (local.get $w)))
-                            (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                                      (i32.sub (i32.load offset=4 (local.get $w)) (local.get $bw)))))
-        (local.set $sw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
-        (br_if $svc (i32.and (i32.lt_u (local.get $dw) (i32.add (local.get $sw) (local.get $bw)))
-                             (i32.lt_u (local.get $sw) (i32.add (local.get $dw) (local.get $bw)))))
-        (memory.copy (local.get $dw) (local.get $sw) (local.get $bw))
-        (local.set $v (select (i32.sub (i32.const 0) (local.get $bw)) (local.get $bw) (global.get $df)))
-        (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.add (i32.load (i32.load offset=4 (local.get $pc))) (local.get $v)))
-        (i32.store (i32.load offset=8 (local.get $pc))
-          (i32.add (i32.load (i32.load offset=8 (local.get $pc))) (local.get $v)))
-        (i32.store (i32.load offset=12 (local.get $pc)) (i32.const 0))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
+        $A82)
         ;; 83 FILL d v n w wd x. Every element is the same value, so the order
         ;; they are written in cannot show: one memory.fill for a value that
         ;; is one repeated byte, else the first element and doubling copies.
-        (local.set $n (i32.load (i32.load offset=12 (local.get $pc))))
-        (if (i32.eqz (local.get $n))
-          (then (local.set $pc (i32.add (local.get $pc) (i32.const 28))) (br $L)))
-        (br_if $svc (i32.gt_u (local.get $n) (i32.const 0x100000)))
-        (local.set $v (i32.load offset=16 (local.get $pc)))
-        (local.set $bw (i32.mul (local.get $n) (local.get $v)))
-        (local.set $ga (i32.sub (i32.load (i32.load offset=4 (local.get $pc)))
-          (select (i32.sub (local.get $bw) (local.get $v)) (i32.const 0) (global.get $df))))
-        (local.set $w (i32.load offset=20 (local.get $pc)))
-        (br_if $svc (i32.or (i32.gt_u (local.get $bw) (i32.load offset=4 (local.get $w)))
-                            (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                                      (i32.sub (i32.load offset=4 (local.get $w)) (local.get $bw)))))
-        (local.set $dw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
-        (if (i32.eq (local.get $v) (i32.const 8))
-          (then (local.set $x (i64.load (i32.load offset=8 (local.get $pc))))
-                (local.set $y (i64.const -1)))
-          (else (local.set $x (i64.extend_i32_u (i32.load (i32.load offset=8 (local.get $pc)))))
-                (local.set $y (i64.sub (i64.shl (i64.const 1)
-                                                (i64.extend_i32_u (i32.shl (local.get $v) (i32.const 3))))
-                                       (i64.const 1)))))
-        (local.set $x (i64.and (local.get $x) (local.get $y)))
-        (local.set $q (i64.and (local.get $x) (i64.const 0xFF)))
-        (if (i64.eq (local.get $x)
-                    (i64.and (i64.mul (local.get $q) (i64.const 0x0101010101010101)) (local.get $y)))
-          (then (memory.fill (local.get $dw) (i32.wrap_i64 (local.get $q)) (local.get $bw)))
-          (else
-            (if (i32.eq (local.get $v) (i32.const 8))
-              (then (i64.store (local.get $dw) (local.get $x)))
-              (else (if (i32.eq (local.get $v) (i32.const 4))
-                (then (i32.store (local.get $dw) (i32.wrap_i64 (local.get $x))))
-                (else (i32.store16 (local.get $dw) (i32.wrap_i64 (local.get $x)))))))
-            ;; $ga: bytes written so far; $sw: this copy's length
-            (local.set $ga (local.get $v))
-            (block $fd (loop $fl
-              (br_if $fd (i32.ge_u (local.get $ga) (local.get $bw)))
-              (local.set $sw (select (local.get $ga) (i32.sub (local.get $bw) (local.get $ga))
-                                     (i32.le_u (local.get $ga) (i32.sub (local.get $bw) (local.get $ga)))))
-              (memory.copy (i32.add (local.get $dw) (local.get $ga)) (local.get $dw) (local.get $sw))
-              (local.set $ga (i32.add (local.get $ga) (local.get $sw)))
-              (br $fl)))))
-        (i32.store (i32.load offset=4 (local.get $pc))
-          (i32.add (i32.load (i32.load offset=4 (local.get $pc)))
-                   (select (i32.sub (i32.const 0) (local.get $bw)) (local.get $bw) (global.get $df))))
-        (i32.store (i32.load offset=12 (local.get $pc)) (i32.const 0))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 28))) (br $L))
+        $A83)
         ;; 84 WORK n: a trace's exit stub, just before its EXIT: the x86
         ;; instructions the path to this exit retired at the least (07e
         ;; $uc_exit_work). The enter op sums it into the header's +32 for the
@@ -3771,39 +3825,20 @@
         ;; then v = the last dword written (07e $uc_try_mcopy). The fast arm
         ;; needs both extents inside their windows and no overlap -- then the
         ;; order cannot show and it is one memory.copy -- else $uop_mcopy_slow.
-        (local.set $n (i32.load offset=12 (local.get $pc)))
-        (local.set $bw (i32.shl (local.get $n) (i32.const 2)))
-        (local.set $ga (i32.load (i32.load offset=4 (local.get $pc))))
-        (local.set $w (i32.load offset=20 (local.get $pc)))
-        (br_if $svc (i32.or (i32.gt_u (local.get $bw) (i32.load offset=4 (local.get $w)))
-                            (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                                      (i32.sub (i32.load offset=4 (local.get $w)) (local.get $bw)))))
-        (local.set $dw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
-        (local.set $ga (i32.load (i32.load offset=8 (local.get $pc))))
-        (local.set $w (i32.load offset=24 (local.get $pc)))
-        (br_if $svc (i32.or (i32.gt_u (local.get $bw) (i32.load offset=4 (local.get $w)))
-                            (i32.gt_u (i32.sub (local.get $ga) (i32.load (local.get $w)))
-                                      (i32.sub (i32.load offset=4 (local.get $w)) (local.get $bw)))))
-        (local.set $sw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
-        (br_if $svc (i32.and (i32.lt_u (local.get $dw) (i32.add (local.get $sw) (local.get $bw)))
-                             (i32.lt_u (local.get $sw) (i32.add (local.get $dw) (local.get $bw)))))
-        (memory.copy (local.get $dw) (local.get $sw) (local.get $bw))
-        (i32.store (i32.load offset=16 (local.get $pc))
-          (i32.load (i32.sub (i32.add (local.get $dw) (local.get $bw)) (i32.const 4))))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
+        $A85)
         ;; 86 EMMS: the x87 tag word cleared, as $th_emms does
         (global.set $fpu_tag (i32.const 0))
         (local.set $pc (i32.add (local.get $pc) (i32.const 4))) (br $L))
         ;; 91 XFLD32 code base idx sc disp w x: FLD m32 (with 0x80000 X87N:
         ;; every 91-107 arm is 06's exact state change -- "native x87" above)
-        (br_if $svc (ux-ea-miss (i32.const 4))) (br_if $svc (ux-npush-bad))
-        (local.set $fa (f64.promote_f32 (f32.load (ux-wa))))
+        (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN)) (br_if $svc (ux-npush-bad))
+        (local.set $fa (f64.promote_f32 (f32.load (ux-wa $WDL))))
         (global.set $fpu_top (local.get $p))
         (ux-wr (local.get $p) (local.get $fa))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 92 XFLD64: FLD m64
-        (br_if $svc (ux-ea-miss (i32.const 8))) (br_if $svc (ux-npush-bad))
-        (local.set $fa (f64.load (ux-wa)))
+        (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN)) (br_if $svc (ux-npush-bad))
+        (local.set $fa (f64.load (ux-wa $WDL)))
         (global.set $fpu_top (local.get $p))
         (ux-wr (local.get $p) (local.get $fa))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
@@ -3811,8 +3846,8 @@
         ;; rounded f64, then $fpu_raw_set's exact shadow and its image
         (if (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10000))
           (then
-            (br_if $svc (ux-ea-miss (i32.const 8))) (br_if $svc (ux-npush-bad))
-            (local.set $y (i64.load (ux-wa)))
+            (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN)) (br_if $svc (ux-npush-bad))
+            (local.set $y (i64.load (ux-wa $WDL)))
             (global.set $fpu_top (local.get $p))
             (local.set $xe (local.get $p))
             (f64.store (ux-slot (local.get $xe)) (f64.convert_i64_s (local.get $y)))
@@ -3828,67 +3863,67 @@
                 (local.set $xs (i32.or (local.get $xs) (i32.sub (i32.const 16446) (i32.wrap_i64 (local.get $q)))))))
             (ux-img-pub)
             (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L)))
-        (br_if $svc (ux-ea-miss (i32.const 4))) (br_if $svc (ux-npush-bad))
-        (local.set $fa (f64.convert_i32_s (i32.load (ux-wa))))
+        (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN)) (br_if $svc (ux-npush-bad))
+        (local.set $fa (f64.convert_i32_s (i32.load (ux-wa $WDL))))
         (global.set $fpu_top (local.get $p))
         (ux-wr (local.get $p) (local.get $fa))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 94 XFST32: FST / FSTP (bit 16) m32; FST reads the f64 whatever the tag
-        (br_if $svc (ux-ea-miss (i32.const 4)))
+        (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN))
         (local.set $c (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10000)))
         (local.set $t (global.get $fpu_top))
         (if (local.get $c) (then (br_if $svc (ux-npop-bad))))
-        (f32.store (ux-wa) (f32.demote_f64 (f64.load (ux-slot (local.get $t)))))
+        (f32.store (ux-wa $WDL) (f32.demote_f64 (f64.load (ux-slot (local.get $t)))))
         (if (local.get $c) (then (ux-npop)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 95 XFST64: FST / FSTP (bit 16) m64
-        (br_if $svc (ux-ea-miss (i32.const 8)))
+        (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN))
         (local.set $c (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10000)))
         (local.set $t (global.get $fpu_top))
         (if (local.get $c) (then (br_if $svc (ux-npop-bad))))
-        (i64.store (ux-wa) (i64.load (ux-slot (local.get $t))))
+        (i64.store (ux-wa $WDL) (i64.load (ux-slot (local.get $t))))
         (if (local.get $c) (then (ux-npop)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 96 XFIST32: FIST / FISTP (bit 16) m32 from ST(0)'s image as
         ;; $phys80_fist; IE, a PE under --trace-fpu, a missing image or an
         ;; empty pop is 06's
-        (br_if $svc (ux-ea-miss (i32.const 4)))
+        (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN))
         (local.set $k (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10000)))
         (local.set $t (global.get $fpu_top))
         (br_if $svc (i32.eqz (ux-img-ok (local.get $t))))
         (if (local.get $k) (then (br_if $svc (ux-npop-bad))))
         (br_if $svc (ux-fist (i64.const 0x80000000)))
         (br_if $svc (i32.and (i32.ne (local.get $xs) (i32.const 0)) (i32.ne (global.get $fpu_trace) (i32.const 0))))
-        (i32.store (ux-wa) (i32.wrap_i64 (local.get $y)))
+        (i32.store (ux-wa $WDL) (i32.wrap_i64 (local.get $y)))
         (ux-fist-sw)
         (if (local.get $k) (then (ux-npop)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 97 XFISTP64: FISTP m64, the same
-        (br_if $svc (ux-ea-miss (i32.const 8)))
+        (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN))
         (local.set $t (global.get $fpu_top))
         (br_if $svc (i32.eqz (ux-img-ok (local.get $t))))
         (br_if $svc (ux-npop-bad))
         (br_if $svc (ux-fist (i64.const 0x8000000000000000)))
         (br_if $svc (i32.and (i32.ne (local.get $xs) (i32.const 0)) (i32.ne (global.get $fpu_trace) (i32.const 0))))
-        (i64.store (ux-wa) (local.get $y))
+        (i64.store (ux-wa $WDL) (local.get $y))
         (ux-fist-sw)
         (ux-npop)
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 98 XARM32: ST(0) op= m32 (D8 /r), or a compare: the operand, then $xar
-        (br_if $svc (ux-ea-miss (i32.const 4)))
-        (local.set $fb (f64.promote_f32 (f32.load (ux-wa))))
+        (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN))
+        (local.set $fb (f64.promote_f32 (f32.load (ux-wa $WDL))))
         (br $xar))
         ;; 99 XARM64: the same with m64 (DC /r)
-        (br_if $svc (ux-ea-miss (i32.const 8)))
-        (local.set $fb (f64.load (ux-wa)))
+        (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN))
+        (local.set $fb (f64.load (ux-wa $WDL)))
         (br $xar))
         ;; 100 XFLDCW: FLDCW m16
-        (br_if $svc (ux-ea-miss (i32.const 2)))
-        (global.set $fpu_cw (i32.load16_u (ux-wa)))
+        (br_if $svc (ux-ea-miss (i32.const 2) $WREF $WLO $WSPAN))
+        (global.set $fpu_cw (i32.load16_u (ux-wa $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 101 XFNSTCW: FNSTCW m16
-        (br_if $svc (ux-ea-miss (i32.const 2)))
-        (i32.store16 (ux-wa) (global.get $fpu_cw))
+        (br_if $svc (ux-ea-miss (i32.const 2) $WREF $WLO $WSPAN))
+        (i32.store16 (ux-wa $WDL) (global.get $fpu_cw))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 102-104, 106 (FLD / FXCH / FST ST(i), FCHS / FABS) move 80-bit
         ;; images ($phys80_push_copy and friends): never emitted, 06's
@@ -4027,14 +4062,10 @@
         (i32.store16 (global.get $reg_base) (global.get $fpu_sw))
         (local.set $pc (i32.add (local.get $pc) (i32.const 8))) (br $L))
         ;; 108 SSER code h
-        (call $uop_sse_rr (i32.load offset=4 (local.get $pc)) (i32.load offset=8 (local.get $pc)))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
+        $A108)
         ;; 109 SSEM / 110 SSEMS code base idx sc|h<<8 disp w x: the access
         ;; proved in its window, else the service op re-guards or exits
-        (br_if $svc (ux-ea-miss (i32.shr_u (i32.load offset=4 (local.get $pc)) (i32.const 24))))
-        (call $uop_sse_mem (i32.load offset=4 (local.get $pc))
-          (i32.shr_u (i32.load offset=16 (local.get $pc)) (i32.const 8)) (local.get $ga))
-        (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
+        $A109)
         ;; 112 RETX a imm x s -- --uop-opt 0x800: a RET whose address (a, read
         ;; from [esp]) no call in the program named. What $th_ret does
         ;; besides the pop goes to threaded code at the RET (x, ESP untouched):
@@ -4061,7 +4092,7 @@
         ;; compiled at that address that its enter op would run
         ;; ($uop_ret_chain, a call): the same charge, without the round trip
         ;; through $branch_end and the enter.
-        (global.set $eip (i32.load (i32.load offset=4 (local.get $pc))))
+        $E113
         (if (i32.gt_s (local.get $budget) (i32.const 0))
           (then (global.set $uop_io_kind (i32.const 3))
                 (global.set $uop_io_budget (i32.sub (local.get $budget) (i32.const 1))))
@@ -4106,39 +4137,39 @@
         ;; XMM register in code bits 4-6): proved in the window, else 109's
         ;; service op runs the handler.
         ;; 134 XMOVSS_LD: m32 into lane 0, bits 32-127 zeroed
-        (br_if $svc (ux-ea-miss (i32.const 4)))
+        (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN))
         (local.set $n (ux-xm))
-        (i32.store (local.get $n) (i32.load (ux-wa)))
+        (i32.store (local.get $n) (i32.load (ux-wa $WDL)))
         (i32.store offset=4 (local.get $n) (i32.const 0))
         (i64.store offset=8 (local.get $n) (i64.const 0))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 135 XMOVSS_ST: lane 0 to m32
-        (br_if $svc (ux-ea-miss (i32.const 4)))
-        (i32.store (ux-wa) (i32.load (ux-xm)))
+        (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN))
+        (i32.store (ux-wa $WDL) (i32.load (ux-xm)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 136 XMOVSD_LD (MOVSD / MOVQ xmm, m64): the upper qword zeroed
-        (br_if $svc (ux-ea-miss (i32.const 8)))
+        (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN))
         (local.set $n (ux-xm))
-        (i64.store (local.get $n) (i64.load (ux-wa)))
+        (i64.store (local.get $n) (i64.load (ux-wa $WDL)))
         (i64.store offset=8 (local.get $n) (i64.const 0))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 137 XMOVSD_ST: the low qword to m64
-        (br_if $svc (ux-ea-miss (i32.const 8)))
-        (i64.store (ux-wa) (i64.load (ux-xm)))
+        (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN))
+        (i64.store (ux-wa $WDL) (i64.load (ux-xm)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 138 XLD128 (sub 0, no alignment check, as 06c's mov arm)
-        (br_if $svc (ux-ea-miss (i32.const 16)))
-        (v128.store (ux-xm) (v128.load (ux-wa)))
+        (br_if $svc (ux-ea-miss (i32.const 16) $WREF $WLO $WSPAN))
+        (v128.store (ux-xm) (v128.load (ux-wa $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 139 XST128
-        (br_if $svc (ux-ea-miss (i32.const 16)))
-        (v128.store (ux-wa) (v128.load (ux-xm)))
+        (br_if $svc (ux-ea-miss (i32.const 16) $WREF $WLO $WSPAN))
+        (v128.store (ux-wa $WDL) (v128.load (ux-xm)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 140 XSSARM: ADD/MUL/DIV/SUBSS xmm, m32 (subop in code bits 8-15)
-        (br_if $svc (ux-ea-miss (i32.const 4)))
+        (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN))
         (local.set $n (ux-xm))
         (ux-ss-arith (i32.and (i32.shr_u (i32.load offset=4 (local.get $pc)) (i32.const 8)) (i32.const 0xFF))
-                     (f32.load (ux-wa)))
+                     (f32.load (ux-wa $WDL)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 142 XMOVSD d s (sub 37 between registers): the low qword
         (i64.store (ux-xd) (i64.load (ux-xs)))
@@ -4199,6 +4230,7 @@
               (i32.store offset=8 (local.get $w) (i32.load offset=4 (local.get $t)))
               (i32.store offset=4 (local.get $w) (i32.const 0x10000))
               (global.set $uop_tlb_hits (i32.add (global.get $uop_tlb_hits) (i32.const 1)))
+              $WINV
               (br $L)))))
       ;; A memory access left its window: $uop_run re-guards (a call).
       (global.set $uop_io_ga (local.get $ga))
@@ -4225,6 +4257,62 @@
       (global.set $uop_io_budget (local.get $budget))
       (return (local.get $pc)))
     (unreachable))
+
+  ;; The loop $uop_run runs (docs/uop-tier-design.md 27): no histogram
+  ;; hook at its head and no arm that calls anything, so neither engine has
+  ;; a call site to spill $pc / $budget around. COPY / FILL / MCOPY
+  ;; (memory.copy and memory.fill are instance calls in both engines) and
+  ;; SSER / SSEM / SSEMS go to $svc, where $uop_run runs the very same arm
+  ;; ($uop_cold_arm, the uop-arm-N macros) or 109's service.
+  (func $uop_fast (param $pc i32) (param $budget i32) (result i32)
+    (local $ga i32) (local $w i32) (local $v i32) (local $x i64) (local $y i64) (local $q i64)
+    (local $n i32) (local $bw i32) (local $dw i32) (local $sw i32)
+    (local $t i32) (local $k i32) (local $p i32) (local $c i32) (local $fa f64) (local $fb f64)
+    (local $fs f32)
+    (local $xe i32) (local $xs i32) (local $xm i32) (local $xr i32) (local $xu i64) (local $xz i64) (local $xh i64)
+    (uop-fast-loop
+      (nop) (i32.load (local.get $w)) (i32.load offset=4 (local.get $w)) (i32.load offset=8 (local.get $w)) (nop)
+      (global.set $eip (i32.load offset=4 (local.get $pc)))
+      (global.set $eip (i32.load offset=4 (local.get $pc)))
+      (global.set $eip (i32.load (i32.load offset=4 (local.get $pc))))
+      (nop)
+      (br $svc) (br $svc) (br $svc) (br $svc) (br $svc)))
+
+  ;; The loop while the op histogram is on ($uop_hist_on): $uop_hist_note at
+  ;; the head of every dispatch, and every arm in place, the calling ones too
+  ;; (so the histogram counts each op once, where it ran).
+  (func $uop_fast_hist (param $pc i32) (param $budget i32) (result i32)
+    (local $ga i32) (local $w i32) (local $v i32) (local $x i64) (local $y i64) (local $q i64)
+    (local $n i32) (local $bw i32) (local $dw i32) (local $sw i32)
+    (local $t i32) (local $k i32) (local $p i32) (local $c i32) (local $fa f64) (local $fb f64)
+    (local $fs f32)
+    (local $xe i32) (local $xs i32) (local $xm i32) (local $xr i32) (local $xu i64) (local $xz i64) (local $xh i64)
+    (uop-fast-loop
+      (nop) (i32.load (local.get $w)) (i32.load offset=4 (local.get $w)) (i32.load offset=8 (local.get $w)) (nop)
+      (global.set $eip (i32.load offset=4 (local.get $pc)))
+      (global.set $eip (i32.load offset=4 (local.get $pc)))
+      (global.set $eip (i32.load (i32.load offset=4 (local.get $pc))))
+      (if (global.get $uop_hist_on) (then (call $uop_hist_note (i32.load (local.get $pc)))))
+      (uop-arm-82) (uop-arm-83) (uop-arm-85) (uop-arm-108) (uop-arm-109)))
+
+  ;; The arms $uop_fast hands over whole: the arm $uop_fast_hist runs,
+  ;; text for text (the uop-arm-N macros), with its exits as they are there:
+  ;; done (br $L) returns the next pc, and whatever the fast arm leaves to
+  ;; $svc goes to the service $uop_run gives it under every other shape.
+  (func $uop_cold_arm (param $pc i32) (result i32)
+    (local $ga i32) (local $w i32) (local $v i32) (local $x i64) (local $y i64) (local $q i64)
+    (local $n i32) (local $bw i32) (local $dw i32) (local $sw i32) (local $op i32)
+    (local.set $op (i32.load (local.get $pc)))
+    (block $svc
+      (block $L
+        (if (i32.eq (local.get $op) (i32.const 108)) (then (uop-arm-108)))
+        (if (i32.eq (local.get $op) (i32.const 82)) (then (uop-arm-82)))
+        (if (i32.eq (local.get $op) (i32.const 83)) (then (uop-arm-83)))
+        (uop-arm-85))
+      (return (local.get $pc)))
+    (if (result i32) (i32.eq (local.get $op) (i32.const 85))
+      (then (call $uop_mcopy_slow (local.get $pc)))
+      (else (call $uop_bulk_slow (local.get $pc)))))
 
   ;; The service ops that are $uop_fast arms in all but the call: 111 SAHFI,
   ;; 112 RETX with a pending observer armed, and the native SSE forms built
@@ -4302,10 +4390,10 @@
     ;; 141 XCVTSS2SDM: CVTSS2SD xmm, m32, the upper qword kept. Outside its
     ;; window it is the service exit its fast arm took: counted, and 109's
     ;; service op re-guards or runs the handler.
-    (if (ux-ea-miss (i32.const 4)) (then
+    (if (ux-ea-miss (i32.const 4) (nop) (i32.load (local.get $w)) (i32.load offset=4 (local.get $w))) (then
       (global.set $uop_opt_svc (i32.add (global.get $uop_opt_svc) (i32.const 1)))
       (return (call $uop_sse_svc (local.get $pc)))))
-    (i64.store (ux-xm) (call $sse_promote_bits (i32.load (ux-wa))))
+    (i64.store (ux-xm) (call $sse_promote_bits (i32.load (ux-wa (i32.load offset=8 (local.get $w))))))
     (i32.add (local.get $pc) (i32.const 32)))
 
   ;; ===================================================================
