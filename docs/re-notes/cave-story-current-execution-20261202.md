@@ -175,3 +175,7 @@ Hardware/engine/module/source hashes, every sample and closure receipt are
 retained. All 45 small evidence files were retrieved, SHA-256/length verified
 and fsynced before archiving owned bx_2pks8gam (three-hour independent TTL).
 Historical inputs and foreign WIP remain unchanged.
+
+## Actual published-main runtime numbers, 2026-12-08 (2240)
+
+[Current-published runtime measurement](../perf/cave-story-current-published-runtime-performance-numbers-20261208T2240.md) closes the current-WAT gap: exact published3894/canonicalb727b55c/twin68f14984, fresh ordinary safe Start Point seed, **11.0560764196 CPU-derived fps**, **0.1029124215 guestFps**, **90.448 USER CPU ms per completed publication** (actual middle repeat3/5). One authentic800×600 DirectDraw publication323→324 spans9717 service5000 guest ms/48581 blocks. Five CPU plus five separate authentic captures match all23 canonical chunks/event chains; all corrected native scopes exit0 without leaks. Prior failed/excluded observers remain literal. Physical/logical FPS, WARP/SM/native guest exit and broader release gates remain open; no unlike-window speedup or deeper gameplay claim.
