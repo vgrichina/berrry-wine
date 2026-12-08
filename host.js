@@ -5952,6 +5952,25 @@ class WineAssembly {
     this._deleteOwnSurfacePresentations();
     const renderer = this.renderer;
     if (renderer) {
+      // stop() removed this app's windows, but a Threads guest keeps running
+      // brokered calls until its Worker retirement completes, and a booting
+      // app creates and shows windows in that gap. Those records carry this
+      // instance; left behind, the next launch's first repaint asks it for
+      // geometry, reaches getMemory() on the memory released below and fails
+      // that launch ("self.memory.buffer" of null), while pinning 512MB.
+      // test/test-browser-lifecycle-engines-web.js (close during boot).
+      const late = new Set();
+      for (const [hwnd, win] of Object.entries(renderer.windows || {})) {
+        if (win && ((this.instance && win.wasm === this.instance) ||
+            (this.memory && win.wasmMemory === this.memory))) {
+          late.add(win);
+          delete renderer.windows[hwnd];
+        }
+      }
+      if (late.size) {
+        this._dropRendererWindowRefs(late);
+        if (renderer.scheduleRepaint) renderer.scheduleRepaint();
+      }
       if (renderer.wasm === this.instance) renderer.wasm = null;
       if (renderer.mainWasm === this.instance) renderer.mainWasm = null;
       if (renderer.wasmMemory === this.memory) renderer.wasmMemory = null;
