@@ -142,3 +142,36 @@ all19 host parts, independent +40 and producer/preparation outcomes are in the
 linked note and run evidence. CPU/FPS remain null pending authorized full
 faithful original/independent-record capture, replay and quiet V8/SM medians.
 Historical 2012 failures remain literal; 2072's old clock/module is not loaded.
+
+## Prepared Start Point numeric performance, 2026-12-08 (2212)
+
+Quiet box measurement now supplies numeric metrics for the existing 2120 safe
+Start Point window: **4.7411565577 CPU-derived fps**, **0.1029124215 guestFps**,
+and **210.919 USER CPU ms per completed compositor frame**. This is actual
+repeat 3 of five, sorted by USER CPU (207.332–243.426 ms/frame); SYS comes from
+the same sample. One authentic 800×600 DirectDraw publication, sequence
+323→324, spans 9,717 guest ms and 48,581 retired blocks (paused time 399 ms).
+No batches were counted as frames. Physical monitor FPS and logical game-frame
+count remain unknown. No jumping, Polar Star or deeper gameplay occurred.
+
+Five observer-free native prepared-loop process.cpuUsage deltas exclude boot,
+initial compilation, restore, full observers, endpoint hashing and capture hooks;
+all process threads, ordinary WASM/host JS/compositor and concurrent tier-up
+inside the window are included. Five separate authentic captures match the
+canonical renderer endpoints and exact 2120 event chain. All ten ordinary CLI
+stop911 scopes finish runtime0/supervisor0/leakedfalse. Prior 2120 full-memory,
+all-globals/19-parts/+40 and acknowledged Quit943 proof remains historical.
+
+Published main was verified remotely as c53aabb7. Its current host/CLI active
+paths are equivalent for these arguments, but its WAT runtime differs. The
+measured module remains historical eb3/canonical065bad/actual twin1952; snapshot
+compatibility with the current WAT runtime is unproven. These are not current
+WAT runtime numbers. Independent WARP/replay/crossings, SpiderMonkey performance
+and native guest ExitProcess gates remain caveats. No optimization is claimed.
+
+Evidence: scratch/runs/cave-story-prepared-window-performance-numbers-20261208T2212/;
+numeric suite: scratch/perf-suite/cave_story/prepared-window-performance-numbers-20261208T2212.json.
+Hardware/engine/module/source hashes, every sample and closure receipt are
+retained. All 45 small evidence files were retrieved, SHA-256/length verified
+and fsynced before archiving owned bx_2pks8gam (three-hour independent TTL).
+Historical inputs and foreign WIP remain unchanged.
