@@ -130,3 +130,15 @@ are separate from historical capsules above.
 ## Authenticated maintained First Cave continuation, 2026-12-07
 
 [First Cave onward attempt](cave-story-first-cave-onward-and-polar-star-20261207T1420.md): exact 1348 FIRST3099 restores with full 512 MiB, both instances' 4,415 globals and all 19 complete host parts before STEP, then exact +40. One service-clock Left hold reaches a floor spike and death; diagnostic3161+40 shows the native Japanese death message. Normal QUIT, no new healthy FIRST/BEST, room or Polar Star; unchanged 1348 healthy save recommended.
+
+## Default service-clock safe-opening readiness, 2026-12-08 (2120)
+
+[Current service-window investigation](../perf/cave-story-service-gameplay-performance-window-20261208T2120.md)
+pins published eb3/canonical065bad and registered Japanese ACP932/font/media.
+A fresh Z-only boot earns safe Start Point stage13 HP3 without route progress;
+ordinary budget partitioning supplies a new seed at the default service5000.
+Exact saved endpoints, completed DD, pre-STEP full512/all actual META globals/
+all19 host parts, independent +40 and producer/preparation outcomes are in the
+linked note and run evidence. CPU/FPS remain null pending authorized full
+faithful original/independent-record capture, replay and quiet V8/SM medians.
+Historical 2012 failures remain literal; 2072's old clock/module is not loaded.
