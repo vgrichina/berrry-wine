@@ -155,6 +155,100 @@ to batch 250k, tick 2, GL up), user CPU:
 About 41% less. Left afterwards: `$heap_alloc` 5.4%, `$heap_arena_find` 1.2%,
 so size-class free lists would not buy much more.
 
+### Heap miss summary on the boot to the menu (2026-12-08, run 20261208-morrowind-heap-ab)
+
+ea02b5f23 makes `$heap_alloc` skip first-fit misses that cannot succeed (see
+heroes3-demo.md, "Heap miss summary"). On this load it changes nothing you
+can measure, because the heap had already stopped costing anything.
+
+The fixed work is a fixed ESC train, keydown/keyup every 1500 batches from
+6000 to 528000, at tick 2 with GL up. The menu (Load / Options / Credits /
+Exit) is on screen by batch 439k on both machines. So "boot to batch 440k"
+is the boot to the menu. The loading splash shows from before 100k ("Loading
+Morrowind.esm") to about 400k ("Initializing Data..."). There were two pairs of arms:
+
+- dee29f002 against ea02b5f23. Both die at about 444k on the handoff crash
+  described under Threads, so these runs stop at 440k.
+- dee29f002 with 6122f0ea8's fix applied, against 6122f0ea8 itself.
+
+In both pairs the wasm differs only by the heap hunk. Results are deterministic:
+
+| boot to 440k | control | patch |
+|---|---|---|
+| allocs / frees | 1,299,214 / 586,864 | same |
+| first-fit misses | 783,373 | 783,373, of which 783,347 skipped |
+| miss walk steps | 74,074 | 2,905 |
+| all walk steps | 401,911 | 330,742 |
+| `heap_ptr` / `free_list` / size census | `0x03ba9238` / `0x01f4c3e0` | identical |
+| API calls; frames at 100k/200k/300k/385k (laptop), 439k (box) | 18,478,765 | identical |
+
+At 560k, on the 6122f0ea8 arms: misses 783,374 (783,348 skipped), miss steps
+74,508 → 2,905, heap state and frames to 545k identical.
+
+**The misses were already cheap.** There are 783K of them but only 0.09 walk
+steps each. Morrowind's misses are small requests that the exact-size bins
+(0e43eff2b, 2026-09-19, landed after the 5.4% figure above) already answer,
+or that meet a nearly empty ordinary list. H3's save load is different: there
+each miss walked about 8.5K blocks. The fix removes 71K steps over 440k
+batches.
+
+Self time, `--cpu-prof-window=100000:440000` (laptop, about 127 s sampled):
+
+| function | control | patch |
+|---|---|---|
+| `$heap_alloc` | 58.5 ms (0.05%) | 44.4 ms (0.04%) |
+| `$heap_arena_find` | 130 ms (0.10%) | 127 ms (0.10%) |
+| `$heap_free_impl` | 235 ms (0.18%) | 129 ms (0.10%) |
+| `$handle_HeapFree` | 770 ms (0.60%) | 677 ms (0.54%) |
+
+So the September 20% (then 5.4%) is gone, and it was gone before ea02b5f23.
+
+x86 timing used a disposable Boat box (bx_dyvbj87v, 4 vCPU EPYC, node
+24.22.1). GL ran on Xvfb with Mesa 25.2.8 llvmpipe, which is software GL, so
+user CPU includes llvmpipe's threads. That makes the numbers comparable
+between these arms but not to the September CPU numbers. No run logged `[gl]
+context creation FAILED`. Every run had the same frame md5, API count and
+presents (9794). Whole-run `/usr/bin/time` user CPU, interleaved blocks of
+`ctl patch ctl2 ctl2 patch ctl`, where ctl2 is a separate control build
+(byte-identical wasm, so it gives the null band):
+
+| fixed work | control | patch | null ctl2 | patch/ctl per block | null per block |
+|---|---|---|---|---|---|
+| 440k, dee29f002 vs ea02b5f23, n=8 each | median 92.7 s | 92.9 s | 99.7 s | 0.977, 1.038, 0.911, 0.583 | 1.022, 1.077, 0.487, 0.522 |
+| 450k, 6122f0ea8 ± heap hunk, n=6 each | median 98.4 s | 96.2 s | 97.6 s | 0.997, 1.148, 0.974 | 1.007, 0.985, 0.940 |
+
+**The box was not quiet.** Four runs in the first series took 281-318 s,
+with 21 s of sys against the usual 1.5 s. One run in the second series took
+130 s with 6.6 s of host steal. Steal was recorded per run in the second
+series, and the slow runs line up with it. Even in clean blocks the null
+pair swings ±6%. The patch moved the median by +0.2% and -2.2%, both inside
+the null band. That fits what the counts predict: at most a few tens of ms
+out of about 95 s.
+
+**What is hot in the load now**, from the same laptop profile (wall-sampled,
+so blocked time shows too):
+
+- `$uop_fast` 19-20%.
+- The x87 group, about 10%: `$th_fpu_mem_ro`, `$phys80_exchange` /
+  `_materialize` / `_decode`, `$fpu_exec_*`, `$th_fpu_reg`.
+- `receive` in `lib/process-desktop.js`, 10-15%. This is `Atomics.wait` on the
+  process-desktop authority. Nearly all of it comes from one wrapper:
+  `foreground_window` (GetForegroundWindow) makes a synchronous
+  `foreground-query` round trip on every call. It is waiting rather than
+  CPU, but it is the largest single non-wasm item and the next thing to look
+  at.
+- One headless-gl native frame, about 9% (named `vertexAttribI4ui` or
+  `vulkanDestroyInstance` depending on the run), plus `readPixelsInto` 2.6%.
+  Its callers are GL state calls under `gpu_stream_kick` and the Present
+  readback.
+- The `run.js` main closure, 6-7%.
+
+`_stricmp` and the heap no longer appear.
+
+Building on the box: one control build stopped at `check-build-budget` (compile
+CPU over budget while an rsync ran). The wasm had already been written, and
+its hash matched.
+
 ### The GPU sync per draw
 
 Past the cell load, the world window (batches 560k-600k) is almost all native
