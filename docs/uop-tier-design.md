@@ -3956,8 +3956,10 @@ b727b55c…eeb2, landed 7b5bf4b6…d5da (c53 pair: 1ffc4741…c536 → 5e819734�
   - Spelunky's tid-2 instance makes 17.4M service calls instead of 99.6M
     over the 500 batches; H3 load's worker 4.7M instead of 107.9M.
 - `test-uop-compiler`, `test-uop-opt-identity`, `test-uop-fast-callfree`,
-  the x87/FPU unit tests: pass. `test-uop-opt` on the box (the laptop's
-  load average of 150–300 trips its build budget).
+  the x87/FPU unit tests: pass. `test-uop-opt` (box; the laptop's load
+  average of 150–300 trips its build budget): every arm passes except
+  `ssen-scalar-ss`, which fails on x64 Node with the base module
+  (3894fd7cf) too — a pre-existing SSE case, not this change.
 - Box (Boat, x86-64, Node 24, n=7 interleaved, base twice for the null):
   - **instructions retired** (`perf stat -e instructions:u`, whole process,
     snapshot load + window): Spelunky **−11.3%** (null −0.01%), H3 load
