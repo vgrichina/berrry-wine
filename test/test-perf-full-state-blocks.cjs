@@ -11,6 +11,13 @@ function eager(memory){const b=new Uint8Array(memory.buffer),d=Buffer.alloc(b.le
   const header=Buffer.alloc(12);header.writeUInt32LE(b.length);header.writeUInt32LE(65536,4);header.writeUInt32LE(d.length/32,8);
   return hash(Buffer.concat([Buffer.from('full-state-blocks-sha256-v1\0'),header,d]));}
 let checks=0;
+{const m=new WebAssembly.Memory({initial:2,maximum:2}),b=new Uint8Array(m.buffer),r=B.createNode(m);
+ const first=r.coverageScan();assert.throws(()=>r.coverageAfter(),/did not consume/);checks++;
+ assert.equal(r.crossHex(),eager(m));assert.deepEqual(r.coverageAfter(),first);checks++;
+ b[65535]=7;b[65536]=9;const next=r.coverageScan();assert.equal(first[0][65535],0);assert.equal(first[1][0],0);
+ assert.equal(next[0][65535],7);assert.equal(next[1][0],9);assert.equal(r.crossHex(),eager(m));checks++;
+ b.fill(0);assert.equal(r.crossHex(),eager(m));assert.equal(r.coverageAfter()[0][65535],0);checks++;}
+
 for(const shared of [false,true]){
   const memory=new WebAssembly.Memory({initial:3,maximum:4,shared}),bytes=new Uint8Array(memory.buffer);
   const node=B.createNode(memory),native=vm.runInNewContext(B.nativeSource(bytes.length),{WebAssembly,SharedArrayBuffer,Uint8Array,Uint32Array,DataView});

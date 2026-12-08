@@ -12,10 +12,25 @@ function root(hash,digests,length){
   d.setUint32(domain.length+8,digests.length/32,true);b.set(digests,domain.length+12);return hash(b);
 }
 function createNode(memory){
-  const observe=require('./perf-crossbuild-qualify.cjs').fullMemoryObserver(),length=memory.buffer.byteLength;
-  return {fullHex:()=>sha(new Uint8Array(memory.buffer)),crossHex:()=>{
-    check(memory.buffer.byteLength===length,'memory size changed');return root(sha,observe(memory.buffer),length);
-  },crossEncoding:ENCODING,globalsHash:sha,globalVectorFactory:(gl,rows,words)=>globalVector(WebAssembly,gl,rows,words)};
+  const length=memory.buffer.byteLength,zero=Buffer.alloc(BLOCK),banks=new Array(length/BLOCK).fill(zero),digests=Buffer.alloc(banks.length*32);
+  const zeroHash=Buffer.from(sha(zero),'hex');for(let i=0;i<banks.length;i++)zeroHash.copy(digests,i*32);
+  let current=root(sha,digests,length),primed=false;
+  const size=()=>check(memory.buffer.byteLength===length,'memory size changed');
+  function scan(){size();const bytes=Buffer.from(memory.buffer);let changed=false;
+    for(let i=0;i<banks.length;i++){const b=bytes.subarray(i*BLOCK,(i+1)*BLOCK);
+      if(!b.equals(banks[i])){banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);changed=true;}}
+    if(changed)current=root(sha,digests,length);
+  }
+  return {fullHex:()=>{size();return sha(new Uint8Array(memory.buffer));},crossHex:()=>{
+    size();if(!primed)scan();primed=false;return current;
+  },
+    // Narrow original-observer handshake. A scan examines EVERY bank and
+    // copies changed banks immutably. Only the immediately following observed
+    // call may consume it. After its synchronous observed return, that same
+    // private bank state supplies input coverage; no second guest scan needed.
+    coverageScan(){scan();primed=true;return banks.slice();},
+    coverageAfter(){size();check(!primed,'observed call did not consume full scan');return banks.slice();},
+    crossEncoding:ENCODING,globalsHash:sha,globalVectorFactory:(gl,rows,words)=>globalVector(WebAssembly,gl,rows,words)};
 }
 // Every integer global is freshly read by global.get into private memory;
 // floating globals use the existing JS word encoder, preserving its exact NaN

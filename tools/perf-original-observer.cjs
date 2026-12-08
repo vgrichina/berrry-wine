@@ -38,7 +38,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   check(registry&&typeof registry.ids==='function'&&typeof registry.get==='function','live snapshot registry required');
   const descriptors=()=>registry.ids().map(id=>({id,version:registry.get(id).version}));
   let parts,schema; // Runtime may register its final parts after instantiation.
-  const rows=[],boundaries=[],snapshotPins=[];let state='boot',o=null,shadow=null,coverage=null,lastBatch=null,depth=0,hostDepth=0,marks=0;
+  const rows=[],boundaries=[],snapshotPins=[];let state='boot',o=null,shadow=null,coverage=null,lastBatch=null,depth=0,hostDepth=0,marks=0,blockReader=null;
   let imports=0,exports=0,firstMeta=null;
   const displayPresentGlobal=display?Q.getterGlobal(wasm,'get_present_frame_ends'):null;
   const displayObserver=display?require(displayAdapter).attach({...display,registry,
@@ -59,13 +59,20 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
   // Independent full sync=all coverage encoder. The public coverage grammar
   // defines 64KiB scan banks and changed runs separated by 16 equal bytes.
   // Read every bank; retain only a shadow and SHA, never a decoded WARP.
-  function absorb(){const b=bytes();check(b.length===shadow.length,'memory size changed');
+  function absorb(parkedReturn=false){if(blockReader){shadow={length:memory.buffer.byteLength,banks:parkedReturn?blockReader.coverageAfter():blockReader.coverageScan()};return;}
+    const b=bytes();check(b.length===shadow.length,'memory size changed');
     if(!optimized){b.copy(shadow);return;}
     // Exact comparisons, never guest dirty hints. Every bank is visited; only
     // changed banks need copying. The sole serialized writer is parked here.
     for(let i=0;i<b.length;i+=65536){const end=Math.min(i+65536,b.length);
       if(!b.subarray(i,end).equals(bankShadow(i,end)))copyBank(b,i,end);}}
-  function diff(){const b=bytes();check(b.length===shadow.length,'memory size changed');
+  function diff(parkedReturn=false){if(blockReader){const banks=parkedReturn?blockReader.coverageAfter():blockReader.coverageScan();
+      for(let bank=0;bank<banks.length;bank++){const b=banks[bank],prior=shadow.banks[bank];if(b===prior)continue;let i=0;
+        while(i<b.length){while(i<b.length&&b[i]===prior[i])i++;if(i===b.length)break;
+          let j=i+1,gap=0;while(j<b.length&&gap<16){gap=b[j]===prior[j]?gap+1:0;j++;}
+          const stop=j-gap;coverage.update(JSON.stringify(['mem',bank*65536+i,stop-i]));coverage.update(b.subarray(i,stop));i=j;}}
+      shadow={length:memory.buffer.byteLength,banks};return;}
+    const b=bytes();check(b.length===shadow.length,'memory size changed');
     for(let bank=0;bank<b.length;bank+=65536){const end=Math.min(bank+65536,b.length);let i=bank;
       const prior=bankShadow(bank,end);
       if(optimized&&b.subarray(bank,end).equals(prior))continue;
@@ -107,7 +114,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
           absorb();coverage.update(JSON.stringify(['import',id,index,value(f.params,args)]));imports++;hostDepth++;
           let result;try{result=row.host[f.name](...args);}finally{hostDepth--;}
           check(!result||typeof result.then!=='function','async host import unsupported');
-          diff();coverage.update(JSON.stringify(['return',value(f.results,[result])]));return result;
+          diff(true);coverage.update(JSON.stringify(['return',value(f.results,[result])]));return result;
         });};
     }
     const raw=nativeInstantiate?nativeInstantiate(module,{host}):new WebAssembly.Instance(module,{host});
@@ -117,9 +124,9 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
       ex[f.name]=function(...args){return guard(()=>{
         check(state!=='failed'&&state!=='closed'&&state!=='ended','runtime observation is closed');
         if(state!=='observing')return v(...args);
-        diff();exports++;depth++;let result;
-        try{result=row.observed[f.name](...f.params.map((t,i)=>coerced(t,args[i])));}finally{depth--;}
-        absorb();return result;
+        const values=f.params.map((t,i)=>coerced(t,args[i]));diff();exports++;depth++;let result;
+        try{result=row.observed[f.name](...values);}finally{depth--;}
+        absorb(true);return result;
       });};}
     return {exports:ex};
   });}
@@ -131,7 +138,7 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     const Native={Module:WebAssembly.Module,Memory:function(){return memory;},Instance:function(m,i){
       const row=rows[next++];row.host=i.host;return row.native;
     }};
-    o=C.observer(Native,sigs,sha,L.valueWords,[startBatch,endBatch],blockCrossings?require('./perf-full-state-blocks.cjs').createNode:optimized?memoryReader:undefined,readonlyCalls);new o.webAssembly.Memory({});
+    o=C.observer(Native,sigs,sha,L.valueWords,[startBatch,endBatch],blockCrossings?m=>(blockReader=require('./perf-full-state-blocks.cjs').createNode(m)):optimized?memoryReader:undefined,readonlyCalls);new o.webAssembly.Memory({});
     for(const [i,row] of rows.entries())register(row,i);
     shadow=optimized?{length:memory.buffer.byteLength,banks:new Array(memory.buffer.byteLength/65536).fill(zeroBank)}:Buffer.from(new Uint8Array(memory.buffer));
     if(optimized)absorb();

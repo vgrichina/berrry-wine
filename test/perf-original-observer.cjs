@@ -57,12 +57,12 @@ function saveSnapshot(dir,b,memory,inst){
   for(const p of hostParts){const enc=codec.encode(p.id==='clock'?clock:{scheduledInputs:[],heldKeys:[]});chunks.push({tag:'HOST',id:p.id,data:Buffer.concat([Buffer.from(JSON.stringify({v:p.version})+'\0'),F.encodeHost(enc.json,enc.blobs)])});}
   const file=path.join(dir,b===2?'start.wasnap':'end.wasnap');F.writeSnapshot(file,chunks);return {file,saved};
 }
-function originalExecution(mode,dir,transient=null,optimized=true) {
+function originalExecution(mode,dir,transient=null,optimized=true,blockCrossings=false) {
   fs.mkdirSync(dir);const memory=new Native.Memory({initial:2,maximum:2,shared:true}),bytes=new Uint8Array(memory.buffer),inst=[];
   bytes[bytes.length-1]=35;
   const input=path.join(dir,'input.json');fs.writeFileSync(input,'[]\n');
   const registry=createSnapshotRegistry();
-  const bridge=mode==='raw'?null:O.create({sourceBytes:base,memory,input,registry,startBatch:2,endBatch:4,serializedWriters:true,optimized,
+  const bridge=mode==='raw'?null:O.create({sourceBytes:base,memory,input,registry,startBatch:2,endBatch:4,serializedWriters:true,optimized,blockCrossings,
     sourceFiles:['host.js','test/run.js','lib/snapshot/session.js','test/perf-original-observer.cjs'].map(p=>path.resolve(__dirname,'..',p))});
   // Production registers scheduler parts after module bootstrap.
   for(const p of hostParts)registry.state(p.id,{}, {version:p.version});
@@ -110,6 +110,24 @@ function fixture(){
   const recorded=originalExecution('record',path.join(root,'recorded-original'));
   const unoptimized=originalExecution('observe',path.join(root,'unoptimized-original'),null,false);
   for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(original.observation[key],unoptimized.observation[key]);
+  const blocks=originalExecution('observe',path.join(root,'blocks-original'),null,true,true);
+  const blocksRecorded=originalExecution('record',path.join(root,'blocks-recorded'),null,true,true);
+  test('full-block original/record crossing proof and independently full-scanned coverage',()=>{
+    assert.deepEqual(blocks.observation.crossings,blocksRecorded.observation.crossings);
+    for(const key of ['endpoints','inputCoverage']){
+      assert.deepEqual(blocks.observation[key],unoptimized.observation[key]);
+      assert.deepEqual(blocks.observation[key],blocksRecorded.observation[key]);
+    }
+  });
+  for(const [j,transient] of [{memory:true},...gl.map(g=>({global:g.index}))].entries()){
+    const observed=originalExecution('observe',path.join(root,'block-transient-'+j),transient,true,true);
+    const eager=originalExecution('observe',path.join(root,'eager-transient-'+j),transient,false);
+    test('full-block transient memory/global '+j+' preserves endpoint and exact input coverage',()=>{
+      assert.deepEqual(observed.observation.endpoints,blocks.observation.endpoints);
+      assert.notEqual(observed.observation.crossings.sha256,blocks.observation.crossings.sha256);
+      assert.deepEqual(observed.observation.inputCoverage,eager.observation.inputCoverage);
+    });
+  }
   const current=C.observer;
   // Historical canonical serializer is an independent byte-format oracle;
   // changing the fast path must not silently change existing proof chains.
