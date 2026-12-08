@@ -18,7 +18,13 @@ function declaration(args,decl){
     return decl;
   }
   check(decl===undefined||equal(decl,{mode:'batch'}),'unsupported clock declaration');
-  check(modes.length===1&&modes[0]==='batch'&&!rates.length,'explicit batch clock required');
+  // The CLI has always selected batch time for an explicit tick step, even
+  // without --clock=batch. Preserve the earned snapshot's exact fingerprint.
+  const steps=flags(args,'tick-ms-per-batch');
+  const legacyBatch=!modes.length&&steps.length===1&&/^[1-9]\d*$/.test(steps[0])&&
+    Number.isSafeInteger(Number(steps[0]));
+  check((modes.length===1&&modes[0]==='batch'||legacyBatch)&&!rates.length&&
+    !args.some(a=>/^--real-/.test(a)),'explicit batch clock or legacy tick step required');
   return {mode:'batch'};
 }
 function read({source,meta,data,globals,clock:c,bodies}){

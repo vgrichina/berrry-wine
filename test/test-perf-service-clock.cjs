@@ -48,6 +48,14 @@ function boot(load){
   return {snap,memory,clock,ex};
 }
 async function main(){
+  test('legacy explicit tick step selects batch without changing snapshot fingerprint',()=>{
+    const legacy=['--tick-ms-per-batch=16'];
+    assert.deepEqual(C.declaration(legacy,{mode:'batch'}),{mode:'batch'});
+    assert.deepEqual(runFingerprint(legacy),legacy);
+    for(const flags of [[],['--tick-ms-per-batch=0'],['--tick-ms-per-batch=16','--tick-ms-per-batch=17'],
+      ['--tick-ms-per-batch=16','--clock=service'],['--tick-ms-per-batch=16','--cpu-blocks-per-second=5000'],
+      ['--tick-ms-per-batch=16','--real-ticks']])assert.throws(()=>C.declaration(flags,{mode:'batch'}));
+  });
   const a=boot(),file=path.join(root,'earned.wasnap');
   a.clock.state.batch=6;a.clock.advanceIdle(23);
   for(let i=0;i<5;i++)a.ex[i%3].run();
