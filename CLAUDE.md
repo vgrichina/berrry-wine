@@ -30,6 +30,7 @@ This file is the index. Rules are one line each; the detail lives in the linked 
 | Memory, regions, `g2w`, big-memory apps | [docs/memory-map.md](docs/memory-map.md) |
 | Build failure, a gate, include order | [docs/build.md](docs/build.md), [docs/source-parts.md](docs/source-parts.md) |
 | Running a game headless: manifests, clocks, threads | [docs/cli-run.md](docs/cli-run.md) |
+| Stop/close, Worker or render-endpoint retirement, memory release | [docs/lifecycle.md](docs/lifecycle.md) |
 | Tracing, breakpoints, watchpoints | [docs/tracing.md](docs/tracing.md) |
 | A specific game | [docs/re-notes/](docs/re-notes/README.md) `<app>.md` |
 | Performance work, benchmarks, snapshots | [docs/perf-method.md](docs/perf-method.md), [docs/snapshot.md](docs/snapshot.md) |
