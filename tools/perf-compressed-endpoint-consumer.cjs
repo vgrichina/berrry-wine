@@ -183,7 +183,8 @@ function audit(log, wasm, cap) {
 // be pinned in original capture.logs. This is an explicit new consumer input
 // interface, not a way to rewrite/upgrade historical captures with assertions.
 function loadRequest(request) {
-  check(request?.schemaVersion===1&&['compressed-endpoint-request','compressed-directdraw-endpoint-request'].includes(request.kind),'request type');
+  check(request?.schemaVersion===1&&['compressed-endpoint-request','compressed-directdraw-endpoint-request','compressed-d3dim-endpoint-request'].includes(request.kind),'request type');
+  const displayKey=request.kind==='compressed-d3dim-endpoint-request'?'d3dim':request.kind==='compressed-directdraw-endpoint-request'?'directDraw':null;
   const loaded=perf.loadRecipe(request.recipeDirectory), {recipe:r,artifacts:a}=loaded;
   check(r.replayTransport&&!loaded.qualification,'original compressed recipe required');
   const e=read(a.evidence), base=loaded.directory;
@@ -205,15 +206,15 @@ function loadRequest(request) {
     host.parts.every(p=>typeof p.id==='string'&&Number.isSafeInteger(p.version)&&p.version>0),'canonical host-part descriptors');
   const ids=host.parts.map(p=>p.id), schema=codec.digest(host.parts.map(p=>[p.id,p.version]));
   const F=require('../lib/snapshot/format.js');
-  if(request.kind==='compressed-directdraw-endpoint-request')
-    check(host.parts.length===19,'DirectDraw full canonical nineteen host parts required');
+  if(displayKey)
+    check(host.parts.length===19,displayKey+' full canonical nineteen host parts required');
   for(const [s,f] of [[start,a.snapshot],[end,files.endSnapshot]]){
     check(s.meta.schema===schema&&equal(s.meta.parts,ids),'canonical host schema/parts mismatch');
     const chunks=F.readSnapshot(f).filter(c=>c.tag==='HOST');
-    if(request.kind==='compressed-directdraw-endpoint-request'){
+    if(displayKey){
       const mem=F.readSnapshot(f).filter(c=>c.tag==='MEMM');
       check(mem.length===1&&mem[0].data.readUInt32LE(0)*4096===536870912&&chunks.length===19,
-        'DirectDraw full512/all host chunks required');
+        displayKey+' full512/all host chunks required');
     }
     for(const part of host.parts){const c=chunks.filter(c=>c.id===part.id);check(c.length===1,'host part uniqueness');const z=c[0].data.indexOf(0);
       check(z>0&&JSON.parse(c[0].data.subarray(0,z)).v===part.version,'host part version');F.decodeHost(c[0].data.subarray(z+1));}
@@ -247,7 +248,7 @@ function loadRequest(request) {
       b.presentation?.guestMs===b.guestMilliseconds&&b.presentation.logical===null,'original host clock boundary');
     const rows={};for(const [i,instance] of start.meta.instances.entries()){
       check(instance.kind===(i?'coop':'main')&&Number.isSafeInteger(instance.tid)&&instance.tid>=0&&(i||instance.tid===0),'instance denominator identity');
-      const id=i?(request.kind==='compressed-directdraw-endpoint-request'?'I'+i+':':'')+'T'+instance.tid:'main';check(!Object.hasOwn(rows,id),'duplicate thread denominator');
+      const id=i?(displayKey?'I'+i+':':'')+'T'+instance.tid:'main';check(!Object.hasOwn(rows,id),'duplicate thread denominator');
       rows[id]={frameEnds:endpoints[n].rows[i].globals.find(g=>g.index===present).words[0]>>>0};
     }
     check(equal(rows,b.presentation.rows),'all-instance presentation boundary');
@@ -257,15 +258,15 @@ function loadRequest(request) {
     const last=endpoints[1].rows[i].globals.find(g=>g.index===present).words[0]>>>0;
     check(last>=first,'presentation counter reversal');presentations+=last-first;
   }
-  if(request.kind==='compressed-directdraw-endpoint-request'){
-    const D=require('./perf-original-directdraw-adapter.cjs'),d=original.producer?.directDraw;
+  if(displayKey){
+    const D=require(displayKey==='d3dim'?'./perf-original-d3dim-adapter.cjs':'./perf-original-directdraw-adapter.cjs'),d=original.producer?.[displayKey];
     check(d&&equal(d.identity.input,original.producer.input)&&equal(d.identity.sources,original.producer.sources)&&
       d.identity.sourceSha256===request.sourceBase.sha256&&d.identity.wasmSha256===r.wasm.sha256&&
-      d.identity.startBatch===r.work.startBatch&&d.identity.endBatch===r.work.endBatch,'DirectDraw original identity');
+      d.identity.startBatch===r.work.startBatch&&d.identity.endBatch===r.work.endBatch,displayKey+' original identity');
     check(equal(Object.keys(d.toolSha256).sort(),D.toolFiles.slice().sort())&&
-      Object.entries(d.toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'DirectDraw observer tool drift');
+      Object.entries(d.toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),displayKey+' observer tool drift');
     const report=D.validateChain(d,boundaries,[a.snapshot,files.endSnapshot]);
-    check(report.presentations>0&&report.presentations===r.work.presentedFrames,'actual DirectDraw presentation denominator');
+    check(report.presentations>0&&report.presentations===r.work.presentedFrames,'actual '+displayKey+' presentation denominator');
   }else check(presentations===r.work.presentedFrames,'original presentation denominator');
   check(boundaries[1].guestMilliseconds-boundaries[0].guestMilliseconds===r.work.guestMilliseconds,'original duration');
   const parsed=audit(a.replay,wasm,r.replayTransport.maxSegmentBytes), expected=e.replayWindow;

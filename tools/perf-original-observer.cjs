@@ -28,8 +28,9 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     require.resolve('./wasm-replay/wasm-sigs.js'),require.resolve('./wasm-replay/log-format.js'),
     ...['wasm-state.js','codec.js','format.js'].map(n=>require.resolve('../lib/snapshot/'+n)),
     require.resolve('../lib/batch-clock.js'),require.resolve('../lib/guest-clock.js')];
-  const displayKind=display?.kind==='directdraw'?'directDraw':'gdi';
-  const displayAdapter=displayKind==='directDraw'?'./perf-original-directdraw-adapter.cjs':'./perf-original-gdi-adapter.cjs';
+  check(!display||['gdi','directdraw','d3dim',undefined].includes(display.kind),'explicit presentation adapter');
+  const displayKind=display?.kind==='d3dim'?'d3dim':display?.kind==='directdraw'?'directDraw':'gdi';
+  const displayAdapter=displayKind==='d3dim'?'./perf-original-d3dim-adapter.cjs':displayKind==='directDraw'?'./perf-original-directdraw-adapter.cjs':'./perf-original-gdi-adapter.cjs';
   if(display)toolFiles.push(...require(displayAdapter).toolFiles);
   if(optimized)toolFiles.push(...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n)));
   if(blockCrossings)toolFiles.push(require.resolve('./perf-full-state-blocks.cjs'));
@@ -174,12 +175,13 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
         // Retired cooperative instances remain in the canonical snapshot and
         // a later live instance can reuse their guest tid. Preserve every
         // instance's ordinal, rather than collapsing its complete globals.
-        const id=i?(displayKind==='directDraw'?'I'+i+':':'')+'T'+v.tid:'main';check(!Object.hasOwn(expected,id),'duplicate thread identity');expected[id]={frameEnds:live.rows[i].globals.find(g=>g.index===present).words[0]>>>0};});
+        const id=i?(displayKind!=='gdi'?'I'+i+':':'')+'T'+v.tid:'main';check(!Object.hasOwn(expected,id),'duplicate thread identity');expected[id]={frameEnds:live.rows[i].globals.find(g=>g.index===present).words[0]>>>0};});
       check(equal(expected,boundary.presentation.rows),'all-instance original presentation count');
       check(!Object.hasOwn(boundary.presentation,'gdiDisplay'),'GDI unsupported: caller-supplied ledger; live renderer adapter required');
       check(!Object.hasOwn(boundary.presentation,'directDraw'),'caller-supplied DirectDraw ledger');
+      check(!Object.hasOwn(boundary.presentation,'d3dim'),'caller-supplied D3DIM ledger');
       const observedBoundary=structuredClone(boundary);
-      if(displayObserver)observedBoundary.presentation[displayKind==='directDraw'?'directDraw':'gdiDisplay']=displayObserver.endpoint(batch,snapshot);
+      if(displayObserver)observedBoundary.presentation[displayKind==='gdi'?'gdiDisplay':displayKind]=displayObserver.endpoint(batch,snapshot);
       boundaries.push(observedBoundary);snapshotPins.push(pin(snapshot));
     }
     if(batch===endBatch){state='ended';shadow=null;}
@@ -220,6 +222,8 @@ function writeEvidence(directory,observation){
 // A recovered/serialized artifact can be inspected but cannot mint a new run.
 function authenticate(observation){
   check(authoredOutputs.has(observation)&&authoredOutputs.get(observation)===sha(JSON.stringify(observation)),
-    'unchanged live original adapter output required');return observation;
+    'unchanged live original adapter output required');
+  if(observation.producer.d3dim)require('./perf-original-d3dim-adapter.cjs').authenticate(observation.producer.d3dim);
+  return observation;
 }
 module.exports={create,writeEvidence,authenticate};

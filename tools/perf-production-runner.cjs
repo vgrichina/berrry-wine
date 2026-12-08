@@ -16,7 +16,7 @@ function configure(args){
   check(flags.length===1,'one observation mode');
   const recording=flags[0].startsWith('--perf-record='),configFile=path.resolve(flags[0].slice(flags[0].indexOf('=')+1));
   const c=JSON.parse(fs.readFileSync(configFile));
-  check(c.presentation===undefined||['gdi','directdraw'].includes(c.presentation),'presentation adapter');
+  check(c.presentation===undefined||['gdi','directdraw','d3dim'].includes(c.presentation),'presentation adapter');
   check(path.isAbsolute(c.directory)&&Number.isSafeInteger(c.startBatch)&&c.startBatch>0&&
     Number.isSafeInteger(c.endBatch)&&c.endBatch>c.startBatch,'absolute NEW directory and batch window');
   check(Number.isSafeInteger(c.timeoutMs)&&c.timeoutMs>0&&c.timeoutMs<=900000,'finite timeout <=900000');
@@ -125,7 +125,7 @@ function configure(args){
       const gl=require('./wasm-replay/wasm-sigs.js').parse(source).globals.filter(g=>g.mutable),offset=gl.findIndex(g=>g.index===index);
       check(offset>=0,'actual presentation global');
       const ms=saved.hostClock.publishedMilliseconds,rows={};
-      saved.meta.instances.forEach((v,i)=>{rows[i?(c.presentation==='directdraw'?'I'+i+':':'')+'T'+v.tid:'main']={frameEnds:saved.globals[i][offset]>>>0};});
+      saved.meta.instances.forEach((v,i)=>{rows[i?(['directdraw','d3dim'].includes(c.presentation)?'I'+i+':':'')+'T'+v.tid:'main']={frameEnds:saved.globals[i][offset]>>>0};});
       packet={batch,snapshot,boundary:{batch,guestMilliseconds:ms,presentation:{guestMs:ms,logical:null,rows}}};
     }
     // Same exact loop-top order in the original and separate recording.
@@ -159,7 +159,7 @@ function configure(args){
       JSON.parse(fs.readFileSync(path.join(root,'record/load-proof.json')))),'separate recording load proof differs');
     for(const key of ['endpoints','crossings','inputCoverage'])check(equal(observation[key],recorded[key]),'separate recording '+key+' differs');
     const request=makeRequest({root,c,observation,command:[process.execPath,process.argv[1],...invocationArgs],source,wasm});
-    if(c.presentation==='directdraw'){
+    if(['directdraw','d3dim'].includes(c.presentation)){
       write(path.join(root,'measurement-plan.json'),require('./perf-compressed-measurement.cjs').prepare(request,observation,c.memoryReader||null));
       return; // BOTH native engines qualify every measured sample on a quiet box.
     }
@@ -208,8 +208,8 @@ function makeRequest({root,c,observation,command,wasm}){
   const replay=path.join(root,'record/window.warp.gz'),parsed=require('./perf-compressed-endpoint-consumer.cjs').audit(replay,wasm,8*1024*1024);
   const work={startBatch:c.startBatch,endBatch:c.endBatch,replayCalls:parsed.runCalls,
     guestMilliseconds:observation.producer.boundaries[1].guestMilliseconds-observation.producer.boundaries[0].guestMilliseconds,
-    presentedFrames:c.presentation==='directdraw'?observation.producer.directDraw.report.presentations:observation.producer.gdi.report.gdiDisplayChanges,guestClock:'virtual',presentSource:'presentation-events'};
-  const replayTransport={compression:'gzip',manifest:pin(root,replay+'.transport.json'),maxSegmentBytes:8*1024*1024,cpuScope:c.presentation==='directdraw'?'engine-process':'transport-host-and-native-shell'};
+    presentedFrames:c.presentation==='d3dim'?observation.producer.d3dim.report.presentations:c.presentation==='directdraw'?observation.producer.directDraw.report.presentations:observation.producer.gdi.report.gdiDisplayChanges,guestClock:'virtual',presentSource:'presentation-events'};
+  const replayTransport={compression:'gzip',manifest:pin(root,replay+'.transport.json'),maxSegmentBytes:8*1024*1024,cpuScope:['directdraw','d3dim'].includes(c.presentation)?'engine-process':'transport-host-and-native-shell'};
   const recipe={schemaVersion:1,kind:'game-measurement',app:c.app,commit:c.commit,sourcePatch:null,
     batch:{requested:c.startBatch,slide:0,actual:c.startBatch},input:pin(root,path.join(root,'input.json')),
     snapshot:pin(root,path.join(root,'original/start.wasnap')),wasm:pin(root,path.join(root,'module.wasm')),replay:pin(root,replay),replayTransport,work};
@@ -230,7 +230,7 @@ function makeRequest({root,c,observation,command,wasm}){
   evidence.logs.push(...['original','record'].map(mode=>pin(root,path.join(root,mode,'closure.json'))));
   for(const k of ['input','snapshot','wasm','replay'])evidence[k+'Sha256']=recipe[k].sha256;
   write(path.join(root,'capture.json'),evidence);recipe.evidence=pin(root,path.join(root,'capture.json'));write(path.join(root,'recipe.json'),recipe);
-  const request={schemaVersion:1,kind:c.presentation==='directdraw'?'compressed-directdraw-endpoint-request':'compressed-gdi-endpoint-request',recipeDirectory:root,
+  const request={schemaVersion:1,kind:c.presentation==='d3dim'?'compressed-d3dim-endpoint-request':c.presentation==='directdraw'?'compressed-directdraw-endpoint-request':'compressed-gdi-endpoint-request',recipeDirectory:root,
     ...Object.fromEntries(Object.entries(names).map(([k,n])=>[k,pin(root,path.join(root,n))]))};
   write(path.join(root,'request.json'),request);return request;
 }
