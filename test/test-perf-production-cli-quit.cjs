@@ -48,6 +48,8 @@ function run(name){const dir=path.join(root,name);fs.mkdirSync(dir);
     const a=read('original/evidence/original.json'),b=read('record/evidence/original.json');
     for(const key of ['endpoints','crossings','inputCoverage'])assert.deepEqual(a[key],b[key]);
     assert.equal(a.endpoints[0].memoryBytes,536870912);
+    assert.equal(read('recipe.json').replayTransport.maxSegmentBytes,
+      require('../tools/wasm-replay/gzip-reader.cjs').DEFAULT_MAX_SEGMENT_BYTES);
     const child=read('record-child.closure.json');assert.equal(child.code,0);assert.equal(child.signal,null);
     assert.deepEqual(child.nodeArgs.slice(0,2),['--require',preload]);
   }else{

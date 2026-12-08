@@ -214,11 +214,14 @@ async function runRecording(runner,args,prefix,timeoutMs){
   check(!overflow&&closure.code===0&&!closure.signal&&streams.every(r=>r.status==='fulfilled'&&r.value.eof&&r.value.finish),'record child/BOTH EOF gzip finish/fsync');
 }
 function makeRequest({root,c,observation,command,wasm}){
-  const replay=path.join(root,'record/window.warp.gz'),parsed=require('./perf-compressed-endpoint-consumer.cjs').audit(replay,wasm,8*1024*1024);
+  // Initial memory/global state and one indivisible PATCH may exceed the
+  // recorder's segment target. Use the maintained reader's bounded default.
+  const maxSegmentBytes=require('./wasm-replay/gzip-reader.cjs').DEFAULT_MAX_SEGMENT_BYTES;
+  const replay=path.join(root,'record/window.warp.gz'),parsed=require('./perf-compressed-endpoint-consumer.cjs').audit(replay,wasm,maxSegmentBytes);
   const work={startBatch:c.startBatch,endBatch:c.endBatch,replayCalls:parsed.runCalls,
     guestMilliseconds:observation.producer.boundaries[1].guestMilliseconds-observation.producer.boundaries[0].guestMilliseconds,
     presentedFrames:c.presentation==='opengl'?observation.producer.opengl.report.presentations:c.presentation==='d3dim'?observation.producer.d3dim.report.presentations:c.presentation==='directdraw'?observation.producer.directDraw.report.presentations:observation.producer.gdi.report.gdiDisplayChanges,guestClock:'virtual',presentSource:'presentation-events'};
-  const replayTransport={compression:'gzip',manifest:pin(root,replay+'.transport.json'),maxSegmentBytes:8*1024*1024,cpuScope:['directdraw','d3dim','opengl'].includes(c.presentation)?'engine-process':'transport-host-and-native-shell'};
+  const replayTransport={compression:'gzip',manifest:pin(root,replay+'.transport.json'),maxSegmentBytes,cpuScope:['directdraw','d3dim','opengl'].includes(c.presentation)?'engine-process':'transport-host-and-native-shell'};
   const recipe={schemaVersion:1,kind:'game-measurement',app:c.app,commit:c.commit,sourcePatch:null,
     batch:{requested:c.startBatch,slide:0,actual:c.startBatch},input:pin(root,path.join(root,'input.json')),
     snapshot:pin(root,path.join(root,'original/start.wasnap')),wasm:pin(root,path.join(root,'module.wasm')),replay:pin(root,replay),replayTransport,work};
