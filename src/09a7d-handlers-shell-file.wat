@@ -1033,9 +1033,14 @@
     ;; queued before the call returns and the guest still sees the
     ;; ERROR_IO_PENDING it is written to expect.
     ;;
-    ;; A handle with an OVERLAPPED but no port binding falls through to the
-    ;; ordinary path below, which is what Win32 does for a file opened
-    ;; without FILE_FLAG_OVERLAPPED.
+    ;; A VFS file with an OVERLAPPED but no port binding is still a positioned
+    ;; read at OVERLAPPED.Offset/OffsetHigh, finished synchronously: Internal
+    ;; and InternalHigh carry the result for GetOverlappedResult, hEvent is
+    ;; signalled, and the call returns TRUE (or FALSE/ERROR_HANDLE_EOF at end
+    ;; of file), which Win32 allows for both handle kinds. The VFS does not
+    ;; keep FILE_FLAG_OVERLAPPED, so the file pointer is left after the data
+    ;; as for a synchronous handle; an overlapped handle never consults it.
+    ;; GTA III streams models\gta3.img this way at 0x00405f31.
     ;; Anonymous pipes (09d7-pipes.wat) finish or park the call themselves.
     (if (call $pipe_read_file (local.get $arg0) (local.get $arg1)
           (local.get $arg2) (local.get $arg3))
@@ -1073,6 +1078,42 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
         (return)))
+    (if (local.get $arg4)
+      (then
+        (local.set $err (call $host_fs_read_file_at
+          (local.get $arg0) (local.get $arg1) (local.get $arg2)
+          (i32.add (local.get $arg4) (i32.const 4))
+          (call $gl32 (i32.add (local.get $arg4) (i32.const 8)))
+          (call $gl32 (i32.add (local.get $arg4) (i32.const 12)))))
+        (if (i32.eq (local.get $err) (i32.const 997))
+          (then (call $io_block (i32.const 24)) (return)))
+        ;; 6 = not a VFS file (console, device): keep the ordinary path.
+        (if (i32.ne (local.get $err) (i32.const 6))
+          (then
+            (if (i32.and (i32.ne (local.get $err) (i32.const 0))
+                         (i32.ne (local.get $err) (i32.const 38)))
+              (then
+                (global.set $last_error (local.get $err))
+                (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+                (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+                (return)))
+            (local.set $bytes (call $gl32 (i32.add (local.get $arg4) (i32.const 4))))
+            (if (local.get $arg3) (then (call $gs32 (local.get $arg3) (local.get $bytes))))
+            (call $gs32 (local.get $arg4)
+              (select (i32.const 0xC0000011) (i32.const 0)
+                (i32.eq (local.get $err) (i32.const 38))))
+            (if (i32.eqz (call $gl32 (i32.add (local.get $arg4) (i32.const 12))))
+              (then (drop (call $host_fs_set_file_pointer (local.get $arg0)
+                (i32.add (call $gl32 (i32.add (local.get $arg4) (i32.const 8))) (local.get $bytes))
+                (i32.const 0))))) ;; FILE_BEGIN
+            ;; The low bit of hEvent only suppresses port notification.
+            (if (i32.and (call $gl32 (i32.add (local.get $arg4) (i32.const 16))) (i32.const -2))
+              (then (drop (call $host_set_event
+                (i32.and (call $gl32 (i32.add (local.get $arg4) (i32.const 16))) (i32.const -2))))))
+            (if (local.get $err) (then (global.set $last_error (local.get $err))))
+            (i32.store offset=0 (global.get $reg_base) (i32.eqz (local.get $err)))
+            (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+            (return)))))
     (local.set $err (call $host_fs_read_file_result
       (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
     (i32.store offset=0 (global.get $reg_base) (i32.eqz (local.get $err)))
@@ -1085,6 +1126,40 @@
         (if (local.get $err)
           (then (global.set $last_error (local.get $err))))))
   )
+
+  ;; GetOverlappedResult(hFile, lpOverlapped, lpNumberOfBytesTransferred, bWait)
+  ;;
+  ;; Every request this emulator starts on an OVERLAPPED (ReadFile, WriteFile,
+  ;; ReadFileEx) finishes before its call returns and writes Internal (the
+  ;; NTSTATUS) and InternalHigh (the byte count), so the result is read back
+  ;; from the structure as Win32 does. STATUS_PENDING is never produced here;
+  ;; one would mean a request this emulator does not model, so it fails loudly
+  ;; rather than inventing a completion.
+  (func $handle_GetOverlappedResult (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $status i32)
+    (local.set $status (call $gl32 (local.get $arg1)))
+    (if (i32.eq (local.get $status) (i32.const 0x103)) ;; STATUS_PENDING
+      (then
+        (if (i32.eqz (local.get $arg3))
+          (then
+            (global.set $last_error (i32.const 996)) ;; ERROR_IO_INCOMPLETE
+            (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+            (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+            (return)))
+        (call $crash_unimplemented (local.get $name_ptr))))
+    (if (local.get $arg2)
+      (then (call $gs32 (local.get $arg2)
+        (call $gl32 (i32.add (local.get $arg1) (i32.const 4))))))
+    (block $mapped
+      (br_if $mapped (i32.eqz (local.get $status)))
+      (if (i32.eq (local.get $status) (i32.const 0xC0000011)) ;; STATUS_END_OF_FILE
+        (then (global.set $last_error (i32.const 38)) (br $mapped)))
+      (if (i32.eq (local.get $status) (i32.const 0xC0000120)) ;; STATUS_CANCELLED
+        (then (global.set $last_error (i32.const 995)) (br $mapped)))
+      ;; No producer here writes any other status.
+      (call $crash_unimplemented (local.get $name_ptr)))
+    (i32.store offset=0 (global.get $reg_base) (i32.eqz (local.get $status)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
 
   ;; 426: CreateFileW — STUB: unimplemented
   (func $handle_CreateFileW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
