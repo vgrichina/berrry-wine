@@ -39,27 +39,28 @@ function portableSha(bytes) {
 // An ordered SHA chain covers complete memory/all instances/all mutable globals
 // before AND after every import/export. Reverted changes remain observable.
 function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, readonlyCalls, adjacent) {
-  const memories=[], readers=[], instances=[], gl=sigs.globals.filter(g=>g.mutable);
+  const memories=[], readers=[], instances=[], globalRefs=[], gl=sigs.globals.filter(g=>g.mutable);
   if (!gl.length || gl.some(g=>![0x7f,0x7e,0x7d,0x7c].includes(g.type)) ||
       sigs.imports.some(i=>!['func','memory'].includes(i.kind)) ||
       gl.some(g=>!sigs.exports.some(e=>e.kind==='global'&&e.index===g.index&&e.name==='__wrg'+g.index)))
     throw Error('unsupported/unexported mutable global or import type');
-  let chain='compressed-full-crossings-sha256-v1', events=0, epoch=0, avoidedFullHashes=0;
+  let encoding='compressed-full-crossings-sha256-v1',chain=encoding, events=0, epoch=0, avoidedFullHashes=0;
   const endpoints=[];let marks=0, prior=null, adjacentFullHashes=0, importReturnFullHashes=0;
   const digestText = text => { // JSON here is ASCII: names are escaped below.
     const b=new Uint8Array(text.length);for(let i=0;i<text.length;i++)b[i]=text.charCodeAt(i);return hash(b);
   };
   const json = x => JSON.stringify(x, (_,v)=>typeof v==='bigint'?{i64:v.toString()}:typeof v==='number'&&!Number.isFinite(v)?String(v):Object.is(v,-0)?'-0':v)
     .replace(/[\u007f-\uffff]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));
-  function state(memoryDigest) {
+  function state(memoryDigest,crossing=false) {
     if(memories.length!==1)throw Error('one shared linear memory required');
-    return {memoryBytes:memories[0].buffer.byteLength,memorySha256:memoryDigest===undefined ?
-      (readers[0] ? readers[0].fullHex() : hash(new Uint8Array(memories[0].buffer))) : memoryDigest,
-      rows:instances.map((ex,instance)=>({instance,globals:gl.map(g=>({index:g.index,type:g.type,
-        words:valueWords(g.type,ex['__wrg'+g.index].value)}))}))};
+    const blocks=crossing&&readers[0]?.crossHex;
+    const digest=memoryDigest===undefined?(blocks?readers[0].crossHex():readers[0]?readers[0].fullHex():hash(new Uint8Array(memories[0].buffer))):memoryDigest;
+    return {memoryBytes:memories[0].buffer.byteLength,...(blocks?{memoryBlocksSha256:digest}:{memorySha256:digest}),
+      rows:globalRefs.map((row,instance)=>({instance,globals:gl.map((g,i)=>({index:g.index,type:g.type,
+        words:valueWords(g.type,row[i].value)}))}))};
   }
   function record(kind,name,inst,phase,value,memoryDigest) {
-    const observed=state(memoryDigest);
+    const observed=state(memoryDigest,true);
     // State contains only finite integer word encodings and fixed ASCII keys.
     // Keep the exact existing JSON bytes without applying the general scalar
     // replacer to every field of every instance/global on every crossing.
@@ -84,8 +85,8 @@ function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, read
     const importReuse=kind==='import'&&returned?.reuseReturn===true;
     const reuse=(eligible||importReuse)&&turn===epoch&&buffer===memories[0].buffer&&before.memoryBytes===buffer.byteLength;
     if(reuse){avoidedFullHashes++;if(importReuse)importReturnFullHashes++;}
-    const after=record(kind,name,index,'return',result,reuse?before.memorySha256:undefined);
-    if(returned?.topReturn)prior={digest:after.memorySha256,buffer:memories[0].buffer,bytes:after.memoryBytes,epoch};
+    const after=record(kind,name,index,'return',result,reuse?(before.memoryBlocksSha256??before.memorySha256):undefined);
+    if(returned?.topReturn)prior={digest:after.memoryBlocksSha256??after.memorySha256,buffer:memories[0].buffer,bytes:after.memoryBytes,epoch};
     return result;
   };}
   const webAssembly={Module:readonlyCalls||adjacent?function(bytes){epoch++;prior=null;adjacent?.module(bytes);return readonlyCalls?readonlyCalls.compile(bytes):new WA.Module(bytes);}:WA.Module,
@@ -93,16 +94,19 @@ function observer(WA, sigs, hash, valueWords, batches, memoryReaderFactory, read
       // The replay owns this memory and instantiates only synchronous Wasm.
       // No worker is launched and no memory is published to another agent.
       // A call/return observer runs while that sole writer is on this stack.
-      readers.push(memoryReaderFactory ? memoryReaderFactory(m) : null);return m;},
+      const reader=memoryReaderFactory ? memoryReaderFactory(m) : null;
+      if(reader?.crossHex){if(reader.crossEncoding!=='full-state-blocks-sha256-v1')throw Error('unsupported full memory block encoding');
+        encoding='compressed-full-block-crossings-sha256-v1';chain=encoding;}
+      readers.push(reader);return m;},
     Instance:function(m,i){epoch++;prior=null;const index=instances.length,host={};
       for(const [name,v] of Object.entries(i.host))host[name]=typeof v==='function'?wrap('import',name,index,v):v;
-      const ex=new WA.Instance(m,{host}).exports, out={};instances.push(ex);
+      const ex=new WA.Instance(m,{host}).exports, out={};instances.push(ex);globalRefs.push(gl.map(g=>ex['__wrg'+g.index]));
       for(const [name,v] of Object.entries(ex))out[name]=typeof v==='function'?wrap('export',name,index,v,m):v;
       return {exports:out};
     }};
   return {webAssembly,state:()=>state(),statistics:()=>({avoidedFullHashes,...(adjacent?{adjacentFullHashes,...(importReturnFullHashes?{importReturnFullHashes}: {})}: {})}),mark(kind,batch){if(kind!==1)throw Error('non-batch mark');marks++;
       if(!batches||batches.includes(batch))endpoints.push({batch,...state()});},
-    finish(){return {endpoints,marks,crossings:{encoding:'compressed-full-crossings-sha256-v1',events,sha256:chain}};}};
+    finish(){return {endpoints,marks,crossings:{encoding,events,sha256:chain}};}};
 }
 
 // Independent grammar/coverage walk. A fresh reader bounds each allocation;
@@ -250,7 +254,7 @@ function loadRequest(request) {
   check(parsed.firstMark===r.work.startBatch&&parsed.lastMark===r.work.endBatch&&parsed.runCalls===r.work.replayCalls&&
     endpoints.every(b=>b.memoryBytes===parsed.memoryBytes),'fixed work/full memory size mismatch');
   check(equal(parsed.inputCoverage,original.inputCoverage),'original input coverage mismatch');
-  const c=original.crossings;check(c?.encoding==='compressed-full-crossings-sha256-v1'&&c.events===2*(parsed.counts.xcalls+parsed.counts.icalls)&&/^[a-f0-9]{64}$/.test(c.sha256),'complete original crossings proof');
+  const c=original.crossings;check(['compressed-full-crossings-sha256-v1','compressed-full-block-crossings-sha256-v1'].includes(c?.encoding)&&c.events===2*(parsed.counts.xcalls+parsed.counts.icalls)&&/^[a-f0-9]{64}$/.test(c.sha256),'complete original crossings proof');
   return {loaded,files,original,parsed,clock,present,identities:{recipeSha256:loaded.recipeSha256,
     ...Object.fromEntries(Object.entries(files).map(([k,f])=>[k,sha(fs.readFileSync(f))]))}};
 }
@@ -263,7 +267,9 @@ function validateObservation(o, inputs) {
 }
 function observeNode(inputs) {
   const {loaded}=inputs, bytes=fs.readFileSync(loaded.artifacts.wasm), reader=createGzipReader(loaded.artifacts.replay,{maxSegmentBytes:loaded.recipe.replayTransport.maxSegmentBytes});
-  const o=observer(WebAssembly,S.parse(bytes),sha,L.valueWords,inputs.original.endpoints.map(b=>b.batch)), context={WebAssembly:o.webAssembly,WasmSigs:S,WarpLog:L};
+  const block=inputs.original.crossings.encoding==='compressed-full-block-crossings-sha256-v1';
+  const o=observer(WebAssembly,S.parse(bytes),sha,L.valueWords,inputs.original.endpoints.map(b=>b.batch),
+    block?memory=>require('./perf-full-state-blocks.cjs').createNode(memory):undefined), context={WebAssembly:o.webAssembly,WasmSigs:S,WarpLog:L};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'wasm-replay/replay-core.js'),'utf8'),context);
   const result=context.WarpReplay.run({wasm:bytes,log:reader.segment(0),segment:n=>reader.segment(n),hash:'full',now:()=>0,onMark:o.mark});
   const observation=JSON.parse(JSON.stringify({result,proof:o.finish()}));validateObservation(observation,inputs);return observation;
@@ -272,7 +278,7 @@ function observeNode(inputs) {
 // Both byte strings and the published loader are pinned before serialization.
 const MEMORY_READER_SOURCE_SHA256='e1a3febbbb23d895cb8bc3661fb2b3923269c068959086dfc1b0eea3f0e8c695';
 function pinnedMemoryReader(options) {
-  check(['full-memory-sha256-v1','full-memory-sha256-exact-cache-v1','full-memory-sha256-readonly-export-v1','full-memory-sha256-adjacent-export-v1','full-memory-sha256-synchronous-import-v1'].includes(options?.kind),'memory reader version');
+  check(['full-memory-sha256-v1','full-memory-sha256-exact-cache-v1','full-memory-sha256-readonly-export-v1','full-memory-sha256-adjacent-export-v1','full-memory-sha256-synchronous-import-v1','full-memory-sha256-block-crossings-v1'].includes(options?.kind),'memory reader version');
   const sourceFile=require.resolve('./full-memory-sha256.js');
   check(sha(fs.readFileSync(sourceFile))===MEMORY_READER_SOURCE_SHA256,'memory reader source identity');
   const helper=require(sourceFile),modules={},files=[sourceFile];
@@ -283,13 +289,17 @@ function pinnedMemoryReader(options) {
   }
   const cacheFile=options.kind==='full-memory-sha256-exact-cache-v1' ? require.resolve('./perf-memory-sha-exact-cache.js') : null;
   if(cacheFile)files.push(cacheFile);
-  const importReturns=options.kind==='full-memory-sha256-synchronous-import-v1';
+  const blockFile=options.kind==='full-memory-sha256-block-crossings-v1'?require.resolve('./perf-full-state-blocks.cjs'):null;
+  if(blockFile)files.push(blockFile);
+  const importReturns=options.kind==='full-memory-sha256-synchronous-import-v1'||!!blockFile;
   const adjacentFile=options.kind==='full-memory-sha256-adjacent-export-v1'||importReturns ? require.resolve('./perf-adjacent-endpoint.cjs') : null;
   if(adjacentFile)files.push(adjacentFile);
-  const readonlyFile=['full-memory-sha256-readonly-export-v1','full-memory-sha256-adjacent-export-v1','full-memory-sha256-synchronous-import-v1'].includes(options.kind) ? require.resolve('./perf-readonly-endpoint.cjs') : null;
+  const readonlyFile=blockFile||['full-memory-sha256-readonly-export-v1','full-memory-sha256-adjacent-export-v1','full-memory-sha256-synchronous-import-v1'].includes(options.kind) ? require.resolve('./perf-readonly-endpoint.cjs') : null;
   const proofFiles=readonlyFile ? [readonlyFile,require.resolve('./wasm-export-memory-effects.cjs'),require.resolve('./wasm-abi-diff.js')] : [];
   files.push(...proofFiles);
-  return {sourceFile,cacheFile,readonlyFile,adjacentFile,importReturns,modules,files,identity:{kind:options.kind,sourceSha256:MEMORY_READER_SOURCE_SHA256,
+  return {sourceFile,cacheFile,readonlyFile,adjacentFile,blockFile,importReturns,modules,files,identity:{kind:options.kind,sourceSha256:MEMORY_READER_SOURCE_SHA256,
+    ...(blockFile?{crossingEncoding:'compressed-full-block-crossings-sha256-v1',blockSourceSha256:sha(fs.readFileSync(blockFile)),
+      blockBytes:65536,blockCoverage:'every byte; isolated private-shadow SIMD comparison; changed blocks fully copied and SHA-256 hashed; flat full-memory SHA endpoints unchanged'}:{}),
     ...(importReturns?{importReturnReuse:'only exact consumed direct matching normal import CALL-to-RETURN; no intervening writer or nested crossing; private synchronous custody'}:{}),
     ...(adjacentFile?{adjacentSourceSha256:sha(fs.readFileSync(adjacentFile)),adjacentReuse:'fresh exact consumed grammar; matched/exhausted ordered crossing plan; private synchronous FULL replay only'}:{}),
     ...(readonlyFile?{readonlySources:Object.fromEntries(proofFiles.map(f=>[f,sha(fs.readFileSync(f))])),
@@ -307,13 +317,16 @@ function nativeSource(inputs,engine,memoryReader) {
   const helper=acceleration ? '(function(WebAssembly){'+fs.readFileSync(acceleration.sourceFile,'utf8')+';return FullMemorySha256;})(WebAssembly)' : null;
   const cache=acceleration?.cacheFile ? '(function(WebAssembly){'+fs.readFileSync(acceleration.cacheFile,'utf8')+';return PerfMemoryShaExactCache;})(WebAssembly)' : null;
   const readonly=acceleration?.readonlyFile ? require(acceleration.readonlyFile).nativeLibrarySource(portableSha.toString()) : null;
+  const blocks=acceleration?.blockFile?require(acceleration.blockFile).nativeSource(inputs.original.endpoints[0].memoryBytes):null;
+  check(!!blocks===(inputs.original.crossings.encoding==='compressed-full-block-crossings-sha256-v1'),'original/native crossing encoding policy differs');
   if(acceleration?.adjacentFile){
     const replaySource=fs.readFileSync(path.join(__dirname,'wasm-replay/replay-core.js'),'utf8');
     const policy=require(acceleration.adjacentFile).nativeSource(replaySource);
-    return libs+'\n'+shellReader+'\nvar fullMemoryHelper='+helper+';\nvar fullMemoryModules='+JSON.stringify(acceleration.modules)+';\nvar readonlyLibrary='+readonly+';\nvar adjacentLibrary='+policy+`;\nvar bytes=(function(p){return ${reader};})(${JSON.stringify(inputs.loaded.artifacts.wasm)});
+    return libs+'\n'+shellReader+'\nvar fullMemoryHelper='+helper+';\nvar fullMemoryModules='+JSON.stringify(acceleration.modules)+';\nvar readonlyLibrary='+readonly+';\nvar adjacentLibrary='+policy+';\n'+(blocks?'var fullStateBlocks='+blocks+';\n':'')+`;\nvar bytes=(function(p){return ${reader};})(${JSON.stringify(inputs.loaded.artifacts.wasm)});
 var observation=adjacentLibrary.execute(WebAssembly,WasmSigs,WarpLog,adjacentLibrary.replayFactory,(${observer.toString()}),(${portableSha.toString()}),function(memory){
   var kind=typeof SharedArrayBuffer!=='undefined'&&memory.buffer instanceof SharedArrayBuffer?'shared':'unshared';
-  return fullMemoryHelper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules[kind])});
+  var reader=fullMemoryHelper.create(memory,{quiescent:true,moduleBytes:new Uint8Array(fullMemoryModules[kind])});
+  return ${blocks?'fullStateBlocks.create(memory,reader,('+portableSha.toString()+'))':'reader'};
 },bytes,__gzipSegment,${JSON.stringify(inputs.original.endpoints.map(b=>b.batch))},readonlyLibrary.create(WebAssembly),${acceleration.importReturns});
 print('ENDPOINT-OBSERVATION '+JSON.stringify(observation));
 print('WARP-GZIP-DONE');\n`;

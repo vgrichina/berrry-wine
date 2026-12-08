@@ -54,6 +54,7 @@ function project({request,qualifications,originalObservation,captureOnly=false})
     ...['perf-readonly-endpoint.cjs','wasm-export-memory-effects.cjs','wasm-abi-diff.js'].map(n=>require.resolve('./'+n))];
   if(isGdi)originalTools.push(...G.toolFiles);
   if(isDD)originalTools.push(...require('./perf-original-directdraw-adapter.cjs').toolFiles);
+  if(inputs.original.crossings.encoding==='compressed-full-block-crossings-sha256-v1')originalTools.push(require.resolve('./perf-full-state-blocks.cjs'));
   check(p.toolSha256&&equal(Object.keys(p.toolSha256).sort(),[...new Set(originalTools)].sort())&&
     Object.entries(p.toolSha256).every(([f,h])=>sha(fs.readFileSync(f))===h),'original observer tool identity');
   const source=JSON.parse(fs.readFileSync(inputs.files.sourceManifest));

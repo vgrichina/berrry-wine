@@ -20,6 +20,8 @@ function configure(args){
   check(path.isAbsolute(c.directory)&&Number.isSafeInteger(c.startBatch)&&c.startBatch>0&&
     Number.isSafeInteger(c.endBatch)&&c.endBatch>c.startBatch,'absolute NEW directory and batch window');
   check(Number.isSafeInteger(c.timeoutMs)&&c.timeoutMs>0&&c.timeoutMs<=900000,'finite timeout <=900000');
+  if(c.quitBatch!==undefined)check(Number.isSafeInteger(c.quitBatch)&&c.quitBatch>c.endBatch&&
+    args.some(a=>/^--max-batches=\d+$/.test(a)&&+a.split('=')[1]>c.quitBatch),'explicit CLI quit after window and before outer bound required');
   check(c.recordTimeoutMs===undefined||(Number.isSafeInteger(c.recordTimeoutMs)&&c.recordTimeoutMs>0&&c.recordTimeoutMs<=900000),'finite recording timeout <=900000');
   check(c.outputBudget===undefined||(Number.isSafeInteger(c.outputBudget)&&c.outputBudget>=8*1024*1024&&c.outputBudget<=128*1024*1024),'bounded compressed capture budget 8..128 MiB');
   check(typeof c.app==='string'&&/^[a-z0-9_-]+$/.test(c.app)&&/^[a-f0-9]{40}$/.test(c.commit)&&
@@ -45,10 +47,13 @@ function configure(args){
   else check(equal(JSON.parse(fs.readFileSync(path.join(root,'invocation.json'))).config,c),'record configuration drift');
   fs.mkdirSync(dir);
   args.push('--snapshot-save='+c.startBatch+':'+path.join(dir,'start.wasnap')+','+c.endBatch+':'+path.join(dir,'end.wasnap'));
-  let bridge,recorder,observation,source,wasm,input,actualMemory,actualInputSpec;
+  let bridge,recorder,observation,source,wasm,input,actualMemory,actualInputSpec,lastTopBatch=null,quitReceipt=null;
   function attach({sourceBytes,memory,ctx,base,renderer,registry,exe,executableBytes,inputSpec}){
     check(memory.buffer.byteLength===536870912,'strict full512 memory required');
     source=Buffer.from(sourceBytes);wasm=require('../lib/snapshot/wasm-state.js').prepareModuleBytes(source);actualMemory=memory;actualInputSpec=inputSpec;
+    if(c.quitBatch!==undefined){const entries=(inputSpec||'').split(',');
+      check(entries.at(-1)===c.quitBatch+':stop'&&entries.filter(e=>e.split(':')[1]==='stop').length===1,
+        'one final explicit scheduled CLI stop matching quitBatch required');}
     input=path.join(root,'input.json');
     const fileArg=executionArgs.find(a=>a.startsWith('--input-file='));
     check(executableBytes && Buffer.from(executableBytes).equals(fs.readFileSync(exe)), 'loaded executable differs from source');
@@ -96,7 +101,8 @@ function configure(args){
         files:[...sources].sort().map(f=>({path:f,sha256:sha(fs.readFileSync(f))})),node:process.execPath,nodeVersion:process.version});
     }
     bridge=O.create({sourceBytes:source,memory,input,sourceFiles:[...sources].sort(),registry,
-      startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,display:{kind:c.presentation,renderer,ctx,...base}});
+      startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,blockCrossings:c.memoryReader?.kind==='full-memory-sha256-block-crossings-v1',
+      display:{kind:c.presentation,renderer,ctx,...base}});
     if(recording)recorder=require('./wasm-replay/record.js').create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,
       maxPages:8192,from:c.startBatch,to:c.endBatch,sync:'all',scanThreads:0,compression:'gzip',
       outputBudget:c.outputBudget||8*1024*1024,segmentBytes:1024*1024,guest:null});
@@ -107,6 +113,7 @@ function configure(args){
     return bridge.instantiate(imports,recorder?{instantiate:(m,h)=>recorder.instantiate(m,h)}:{});
   }
   function top(batch){
+    lastTopBatch=batch;
     if(load)check(load.proved,'restore must be proved before the first loop top/STEP');
     if(batch<c.startBatch||batch>c.endBatch)return;
     const endpoint=batch===c.startBatch||batch===c.endBatch;
@@ -130,10 +137,19 @@ function configure(args){
       bridge.release();
     }
   }
-  async function complete({normalExit,exitCode,inputsReleased}){
+  function acknowledgeQuit({kind,batch,inputSpec}){
+    check(c.quitBatch!==undefined&&kind==='scheduled-stop'&&batch===c.quitBatch&&batch===lastTopBatch&&
+      inputSpec===actualInputSpec&&!quitReceipt&&observation&&bridge.state==='released',
+      'explicit CLI Quit acknowledgment must follow the completed window and match actual input');
+    quitReceipt={schemaVersion:1,kind:'acknowledged-scheduled-cli-quit',batch,
+      inputSpecSha256:sha(inputSpec),acknowledged:true};
+  }
+  async function complete({normalExit,exitCode,inputsReleased,terminationSignal}){
     check(observation&&bridge.state==='released','complete original window required');
-    check(normalExit&&exitCode===0&&inputsReleased,'normal guest exit and released input required');
-    write(path.join(dir,'closure.json'),{normalExit,exitCode,inputsReleased,observationFinished:true});
+    check((normalExit&&exitCode===0||quitReceipt&&lastTopBatch===c.quitBatch&&terminationSignal===null&&exitCode===null)&&inputsReleased,
+      'normal guest exit or acknowledged CLI Quit, no signal and released input required');
+    write(path.join(dir,'closure.json'),{normalExit,exitCode,inputsReleased,observationFinished:true,
+      ...(quitReceipt?{cliQuit:quitReceipt,terminationSignal}: {})});
     if(recording)return;
     O.authenticate(observation);
     const childArgs=executionArgs.concat('--perf-record='+configFile);
@@ -163,7 +179,7 @@ function configure(args){
     check(load,'unexpected production restore');
     write(path.join(dir,'load-proof.json'),load.prove({snap,batch,memory:actualMemory}));
   }
-  const api={attach,instantiate,top,complete,restored,executionArgs,get inputSpec(){return actualInputSpec;},get recording(){return recording;}};return api;
+  const api={attach,instantiate,top,acknowledgeQuit,complete,restored,executionArgs,get inputSpec(){return actualInputSpec;},get recording(){return recording;}};return api;
 }
 const repoRoot=()=>path.resolve(__dirname,'..');
 async function runRecording(runner,args,prefix,timeoutMs){
@@ -171,7 +187,8 @@ async function runRecording(runner,args,prefix,timeoutMs){
   // has retired normally; never contact its closed endpoint from the child.
   const env={...process.env,WINE_RUN_EXTRA_ARGS:''};
   for(const name of ['WINE_PROCESS_DESKTOP','WINE_PROCESS_DESKTOP_CLAIM','WINE_PROCESS_DESKTOP_OBSERVE'])delete env[name];
-  const child=cp.spawn(process.execPath,[runner,...args],{stdio:['ignore','pipe','pipe'],env});
+  const nodeArgs=[...process.execArgv,runner,...args];
+  const child=cp.spawn(process.execPath,nodeArgs,{stdio:['ignore','pipe','pipe'],env});
   let bytes=0,overflow=false;
   const timer=setTimeout(()=>{overflow=true;child.kill('SIGTERM');},timeoutMs);
   const drains=['stdout','stderr'].map(async name=>{
@@ -184,7 +201,7 @@ async function runRecording(runner,args,prefix,timeoutMs){
   const joined=Promise.allSettled(drains);
   const closure=await new Promise((resolve,reject)=>{child.once('error',reject);child.once('close',(code,signal)=>resolve({code,signal}));});
   const streams=await joined;clearTimeout(timer);
-  write(prefix+'.closure.json',{pid:child.pid,args,...closure,streams,bytes,overflow});
+  write(prefix+'.closure.json',{pid:child.pid,args,nodeArgs,...closure,streams,bytes,overflow});
   check(!overflow&&closure.code===0&&!closure.signal&&streams.every(r=>r.status==='fulfilled'&&r.value.eof&&r.value.finish),'record child/BOTH EOF gzip finish/fsync');
 }
 function makeRequest({root,c,observation,command,wasm}){
@@ -210,6 +227,7 @@ function makeRequest({root,c,observation,command,wasm}){
     evidence.earnedSnapshotLoad=c.snapshotLoad;
     evidence.logs.push(...['original','record'].map(mode=>pin(root,path.join(root,mode,'load-proof.json'))));
   }
+  evidence.logs.push(...['original','record'].map(mode=>pin(root,path.join(root,mode,'closure.json'))));
   for(const k of ['input','snapshot','wasm','replay'])evidence[k+'Sha256']=recipe[k].sha256;
   write(path.join(root,'capture.json'),evidence);recipe.evidence=pin(root,path.join(root,'capture.json'));write(path.join(root,'recipe.json'),recipe);
   const request={schemaVersion:1,kind:c.presentation==='directdraw'?'compressed-directdraw-endpoint-request':'compressed-gdi-endpoint-request',recipeDirectory:root,
