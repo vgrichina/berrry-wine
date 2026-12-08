@@ -70,6 +70,7 @@
         (global.set $heap_large_free (i32.const 0)))
       (else
         (call $heap_bins_flush)
+        (call $heap_fl_forget)
         (local.set $head (global.get $free_list))
         (global.set $free_list (i32.const 0))))
     (local.get $head))
@@ -87,5 +88,5 @@
     (i32.store offset=4 (call $g2w (local.get $tail)) (local.get $old))
     (if (local.get $large)
       (then (global.set $heap_large_free (local.get $head)))
-      (else (global.set $free_list (local.get $head))))
+      (else (call $heap_fl_forget) (global.set $free_list (local.get $head))))
     (i32.const 1))

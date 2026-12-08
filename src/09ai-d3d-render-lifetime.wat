@@ -10,6 +10,7 @@
     (call $heap_arena_free_tail (global.get $heap_ptr) (global.get $heap_end) (global.get $heap_arena_record))
     (call $heap_arena_free_tail (global.get $heap_sparse_ptr) (global.get $heap_sparse_end) (global.get $heap_sparse_record))
     (call $heap_bins_flush)
+    (call $heap_fl_forget)
     (local.set $head (global.get $free_list))
     (global.set $free_list (i32.const 0))
     (global.set $heap_ptr (i32.const 0))
@@ -162,6 +163,7 @@
     (local $newhead i32) (local $merges i32) (local $cur i32) (local $next i32)
     (local $wa i32) (local $size i32) (local $joined i32) (local $by_size i32)
     (call $heap_bins_flush)
+    (call $heap_fl_forget) ;; coalescing grows blocks in place
     (local.set $head (global.get $free_list))
     (if (i32.eq (call $d3d_render_list_tail (local.get $head)) (i32.const -1))
       (then (return (i32.const -1))))
@@ -255,6 +257,7 @@
       (local.set $count (i32.add (local.get $count) (i32.const 1)))
       (local.set $cur (i32.load offset=4 (call $g2w (local.get $cur))))
       (br_if $count (local.get $cur)))
+    (call $heap_fl_forget)
     (i32.store offset=4 (call $g2w (local.get $tail)) (global.get $free_list))
     (global.set $free_list (local.get $head))
     (local.get $count))

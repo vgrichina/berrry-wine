@@ -447,3 +447,30 @@ Browser results, Threads mode, ABBA, M1 laptop (smoke only):
 - **End Turn turns 1/2/3:** patch 5.51/5.84/7.46 s and 5.45/5.81/7.61 s; base 5.49/6.02/7.78 s and 5.51/5.63/7.70 s. Save load takes about 4.2 s in all four runs.
 
 To see where a run parks, use `--trace-spin-park`. To A/B one snapshot with parks on and off, add `B:spin-park-k:0` to `--input`.
+
+## Heap miss summary (2026-12-08, run 20261208-heap-bins)
+
+The in-game save load (`load-inputs.txt` of run 20261208-h3-phase-perf, from the batch-4700 map snapshot) makes 626 first-fit misses in `$heap_alloc`. Before this change each miss walked the whole ordinary free list, about 8.5K blocks, for 5.34M walk steps in the load. About 400 of those misses were a 32776-byte request against a list whose largest block was 32768, 8 bytes short. Every miss walked to the end, found nothing, and fell through to the bump path.
+
+`$heap_alloc` now keeps a summary of the free list. It holds the four largest distinct block sizes with their counts, and a floor that bounds every other block. A request above both is a certain miss and goes straight to the bump path. Anything else walks exactly as before. Only misses are skipped, so first fit, every returned address and every list write are unchanged.
+
+- A miss walk sets the summary exactly.
+- Frees and allocations from the list keep it current.
+- Every other writer of `$free_list` forgets it, and a head check catches the rest. Forgetting only costs one more walk.
+
+Design and invariants are in the comment above `$heap_fl_known` in `src/10-helpers.wat`. `test/test-heap-miss-index.js` runs 30K random alloc/free/realloc/shrink/compact operations on two images, one with skipping and one walking every miss, and requires identical addresses.
+
+Headless results. Load window = batches 5239..5580, 67,154,822 blocks in both arms:
+
+| | Control eb3d51490 | Patch |
+|---|---|---|
+| Load misses | 626 | 626, of which 617 skipped |
+| Miss walk steps | 5.34M | 72K |
+| `$heap_alloc` self time, `--cpu-prof-window=5320:5540` | 181 ms (10.4%) | 4 ms (0.3%) |
+| `--cpu-window` user, ABBA | 2.413 / 2.455 s | 2.267 / 2.241 s |
+
+The ABBA timings were taken on a loaded laptop (load average about 7).
+
+Final `heap_ptr`, `free_list` and size census are identical between the arms, and so is the frame at batch 5580. Sol, Pinball, MSPaint and the Heroes II demo also give identical frames and heap state.
+
+In the browser (Threads mode, hardware WebGL), the load completes and the map is verified in both arms. The timings (control 8.1/8.6 s, patch 15.7/8.2 s) came at load averages of 14–38 from other agents, so they are smoke only.

@@ -1767,7 +1767,9 @@
       (br $check)))
 
     ;; A zero- or one-node list is already sorted; the merge/report pass below
-    ;; handles both without a special return.
+    ;; handles both without a special return. Past every refusal: coalescing
+    ;; grows blocks in place, so drop $heap_alloc's miss summary.
+    (call $heap_fl_forget)
     (local.set $bit (i32.const 3))
     (block $sorted (loop $radix
       (br_if $sorted (i32.gt_u (local.get $bit) (i32.const 31)))
