@@ -4,7 +4,7 @@
   (func $load_pe (export "load_pe") (param $size i32) (result i32)
     (local $pe_off i32) (local $num_sections i32) (local $opt_hdr_size i32)
     (local $section_off i32) (local $i i32) (local $vaddr i32) (local $vsize i32)
-    (local $raw_off i32) (local $raw_size i32) (local $import_rva i32)
+    (local $raw_off i32) (local $raw_size i32) (local $import_rva i32) (local $import_size i32)
     (local $tls_rva i32)
     (local $src i32) (local $dst i32) (local $characteristics i32)
     (local $mapped_size i32) (local $copy_size i32) (local $initialized_size i32)
@@ -45,6 +45,7 @@
     (global.set $thunk_guest_base (i32.add (i32.sub (global.get $THUNK_BASE) (global.get $GUEST_BASE)) (global.get $image_base)))
     (global.set $thunk_guest_end  (i32.add (i32.sub (global.get $THUNK_END)  (global.get $GUEST_BASE)) (global.get $image_base)))
     (local.set $import_rva (i32.load (i32.add (local.get $pe_off) (i32.const 128))))
+    (local.set $import_size (i32.load (i32.add (local.get $pe_off) (i32.const 132))))
     ;; TLS directory = data directory entry 9 (offset 192 from PE header).
     (local.set $tls_rva (i32.load (i32.add (local.get $pe_off) (i32.const 192))))
     ;; Resource directory RVA = data directory entry 2 (offset 136 in optional header)
@@ -131,8 +132,12 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $sl)))
 
+    ;; -5: the import directory leaves the image or cannot fit the thunk zone
+    ;; (issue #22). lib/process-boot.js turns it into a thrown load failure.
     (if (i32.ne (local.get $import_rva) (i32.const 0))
-      (then (call $process_imports (local.get $import_rva))))
+      (then
+        (if (i32.eqz (call $process_imports (local.get $import_rva) (local.get $import_size)))
+          (then (return (i32.const -5))))))
 
     (global.set $eip (global.get $entry_point))
     ;; ESP is a guest address; reserve a zero return word below StackBase so a
@@ -214,10 +219,29 @@
   ;; ============================================================
   ;; IMPORT TABLE
   ;; ============================================================
-  (func $process_imports (param $import_rva i32)
+  ;; Headroom for the fixed continuation thunks $process_imports allocates
+  ;; after its walk: 32 today, doubled so adding one cannot silently overrun.
+  (global $PROCESS_IMPORTS_FIXED_THUNKS i32 (i32.const 64))
+  ;; Returns 0, before writing anything, when $pe_import_preflight rejects the
+  ;; directory or its entries plus the fixed continuation thunks below would
+  ;; not fit the $THUNK_BASE region; 1 once the imports are bound.
+  (func $process_imports (param $import_rva i32) (param $import_size i32) (result i32)
     (local $desc_ptr i32) (local $ilt_rva i32) (local $iat_rva i32)
     (local $ilt_ptr i32) (local $iat_ptr i32) (local $entry i32) (local $thunk_addr i32)
-    (local $api_id i32) (local $data_addr i32)
+    (local $api_id i32) (local $data_addr i32) (local $image_size i32) (local $count i32)
+    ;; The walk below addresses the image as GUEST_BASE + rva, so it may not
+    ;; reach past the GUEST_BASE region whatever SizeOfImage claims.
+    (local.set $image_size
+      (select (global.get $exe_size_of_image) (global.get $GUEST_BASE_SIZE)
+        (i32.lt_u (global.get $exe_size_of_image) (global.get $GUEST_BASE_SIZE))))
+    (local.set $count (call $pe_import_preflight (global.get $image_base)
+      (local.get $import_rva) (local.get $import_size) (local.get $image_size) (i32.const 1)))
+    (if (i32.lt_s (local.get $count) (i32.const 0)) (then (return (i32.const 0))))
+    ;; $PROCESS_IMPORTS_FIXED_THUNKS covers the continuation markers allocated
+    ;; after the walk (32 today).
+    (if (i32.eqz (call $thunk_room
+          (i32.add (local.get $count) (global.get $PROCESS_IMPORTS_FIXED_THUNKS))))
+      (then (return (i32.const 0))))
     (local.set $desc_ptr (i32.add (global.get $GUEST_BASE) (local.get $import_rva)))
     (block $id (loop $dl
       (local.set $ilt_rva (i32.load (local.get $desc_ptr)))
@@ -628,8 +652,8 @@
       (i32.const 0xCACA000A))
     (global.set $num_thunks (i32.add (global.get $num_thunks) (i32.const 1)))
 
-        (call $update_thunk_end)
-  )
+    (call $update_thunk_end)
+    (i32.const 1))
 
 ;; BEGIN KERNEL32 IMAGE
   ;; Process-owned, permanently mapped native KERNEL32 identity. Publication

@@ -1288,9 +1288,33 @@
   ;; $num_thunks to the returned index, write the thunk at it, and then bump the
   ;; local global as they always did — which lands back on the value the shared
   ;; cursor already holds.
+  ;;
+  ;; The zone is the $THUNK_BASE region and nothing else: an index at or past
+  ;; $thunk_capacity would write its 8-byte record over whatever the allocator
+  ;; placed next. Loaders preflight their whole import count against the
+  ;; capacity and reject the image (issue #22); reaching the cap here means the
+  ;; process genuinely ran out of thunks, which fails fast instead of writing.
   (func $thunk_reserve (result i32)
+    (local $index i32)
     (call $thunk_publish)
-    (i32.atomic.rmw.add (global.get $THUNK_NEXT_SHARED) (i32.const 1)))
+    (local.set $index (i32.atomic.rmw.add (global.get $THUNK_NEXT_SHARED) (i32.const 1)))
+    (if (i32.ge_u (local.get $index) (call $thunk_capacity))
+      (then (call $crash_unimplemented "thunk zone exhausted")))
+    (local.get $index))
+  ;; Thunk records the $THUNK_BASE region holds (8 bytes each).
+  (func $thunk_capacity (result i32)
+    (i32.shr_u (global.get $THUNK_BASE_SIZE) (i32.const 3)))
+  ;; 1 when $count more thunks fit after the process-wide cursor and this
+  ;; instance's count, whichever is further.
+  (func $thunk_room (param $count i32) (result i32)
+    (local $used i32)
+    (local.set $used (i32.atomic.load (global.get $THUNK_NEXT_SHARED)))
+    (if (i32.gt_u (global.get $num_thunks) (local.get $used))
+      (then (local.set $used (global.get $num_thunks))))
+    (i32.le_u (local.get $count)
+      (i32.sub (call $thunk_capacity)
+        (select (call $thunk_capacity) (local.get $used)
+          (i32.gt_u (local.get $used) (call $thunk_capacity))))))
 
   ;; Publish this instance's count, adopt the process-wide one, and derive the
   ;; guest-visible end from it. Adopting matters as much as publishing: a thunk
