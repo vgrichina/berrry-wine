@@ -459,6 +459,7 @@
   (func $d3d9_shader_create (param $this i32) (param $code i32) (param $out i32) (param $version i32)
     (local $state i32) (local $length i32) (local $shader i32) (local $wa i32)
     (local $ir i32) (local $words i32) (local $retained i32) (local $ir_bytes i32) (local $profile i32)
+    (local $ps10 i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0x8876086C))
     (if (i32.eqz (local.get $out)) (then (return)))
     (call $gs32 (local.get $out) (i32.const 0))
@@ -479,6 +480,18 @@
       (i32.or (i32.or (i32.eq (i32.load (local.get $wa)) (i32.const 0xffff0102)) (i32.eq (i32.load (local.get $wa)) (i32.const 0xffff0103)))
         (i32.eq (i32.load (local.get $wa)) (i32.const 0xffff0104))))
       (then (local.set $version (i32.load (local.get $wa)))))
+    ;; 0xffff0100 is Direct3D 8's pixel entry point, which also takes ps.1.0
+    ;; (D3D9 dropped that profile). ps.1.0 has ps.1.1's registers, modifiers
+    ;; and instruction semantics with nothing ps.1.1 lacks, so it is validated
+    ;; as written and compiled as ps.1.1: the private copy carries a ps.1.1
+    ;; token only while its IR is built, and GetPixelShaderFunction still
+    ;; returns the caller's ps.1.0 bytes. GTA III's RenderWare creates four
+    ;; ps.1.0 shaders at device start and quits when they fail.
+    (if (i32.eq (local.get $version) (i32.const 0xffff0100))
+      (then
+        (if (i32.and (i32.ge_u (i32.load (local.get $wa)) (i32.const 0xffff0101))
+              (i32.le_u (i32.load (local.get $wa)) (i32.const 0xffff0104)))
+          (then (local.set $version (i32.load (local.get $wa)))))))
     (if (i32.ne (i32.load (local.get $wa)) (local.get $version)) (then
       (call $d3d9_shader_refuse (i32.load (local.get $wa)) (i32.const 0) (i32.const 0)) (return)))
     (local.set $words (i32.shr_u (i32.sub
@@ -502,8 +515,17 @@
     ;; modify the caller's bytes between the sizing pass and this copy.
     (if (i32.ne (i32.load offset=24 (local.get $wa)) (local.get $version))
       (then (call $heap_free (local.get $shader)) (return)))
+    (if (i32.eq (local.get $version) (i32.const 0xffff0100))
+      (then
+        (local.set $ps10 (i32.const 1))
+        (local.set $version (i32.const 0xffff0101))
+        (i32.store offset=24 (local.get $wa) (local.get $version))))
     (local.set $ir (call $d3d_shader_ir_compile
       (i32.add (local.get $wa) (i32.const 24)) (i32.shr_u (local.get $length) (i32.const 2))))
+    ;; The IR is its own allocation and the retained GetFunction bytes are
+    ;; copied from this buffer below, so put the caller's version back now.
+    (if (local.get $ps10)
+      (then (i32.store offset=24 (local.get $wa) (i32.const 0xffff0100))))
     (if (i32.eqz (local.get $ir)) (then
       (call $heap_free (local.get $shader))
       ;; The private copy's tokens start 24 bytes into the allocation.

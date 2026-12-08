@@ -838,7 +838,8 @@
       (br_if $done (i32.ge_u (local.get $handle) (i32.const 0x7ffeffff)))
       (local.set $node (call $heap_alloc (i32.const 16)))
       (br_if $done (i32.eqz (local.get $node)))
-      (call $d3d9_shader_create (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0xffff0101))
+      ;; 0xffff0100: the D3D8 pixel profile set, ps.1.0 through ps.1.4.
+      (call $d3d9_shader_create (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0xffff0100))
       (if (i32.ne (i32.load offset=0 (global.get $reg_base)) (i32.const 0))
         (then (call $heap_free (local.get $node)) (br $done)))
       (local.set $shader (call $gl32 (local.get $arg2)))
