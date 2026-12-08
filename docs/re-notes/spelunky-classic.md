@@ -1116,3 +1116,59 @@ generator `scripts/rtd-routes.js`). Args `--d3d9-gps=null --screen=1024x768
   and 28700 player at the entrance door whipping, 28860 mid-jump right with the
   whip out ("PRESS Z TO JUMP."), end on the ledge whipping left. Loaded box:
   window user 22.4-31.1 s, run wall 133-169 s (loading ~110-135 s).
+
+## Silent browser exit and slow desert/title phase (Safari, 2026-12-08)
+
+Run `scratch/runs/20261208-spelunky-exit/`; the user's perf stream is in
+`scratch/runs/20261208-spelunky-safari-hud/perf.ndjson`.
+
+**Pattern.** Safari 26.4 on an M1 with Threads on. Four page sessions ended
+with no crash overlay; the shell's `onStopped` put the desktop back. Three of
+them (sjtol1, d0mhg0, 4h3byu) stopped at exactly presents 2170-2172, where the
+"Derek Yu presents" text ends and the desert scene starts. A fourth (h1t6zj,
+intro skipped with Enter) stopped at present 542, which is the same transition.
+After the stop, `blocksTotal` is frozen in every later HUD record, so no step
+ran at all. One session (pwiy7h) got past that transition, ran slowly for
+about 30 s, and then ended the same silent way at present 2692.
+
+**Not reproduced outside Safari:**
+- Headless `--threads`, gps=null, 40k batches (h1): no exit.
+- Chrome SwiftShader (b1, b2) and Chrome ANGLE/Metal (b3, b4; b4 ran 316 s):
+  went desert, then cave, then rope descent, then back to the attract loop. No
+  exit, no trap, no worker error.
+
+In every run the `supersound.dll` streaming thread (start 0x865d06) is created
+around the desert transition and spawns guest Worker 2. That is the one new
+Worker in the window where Safari stops, and it stays the leading suspect.
+
+**Esc and quit paths.** The `ExitProcess`, `PostQuitMessage` and `DeleteFileA`
+traces stay empty in these runs:
+- h3: Esc during the intro.
+- h5: Enter, Enter, then Esc in the title.
+
+So Esc does not end the game, at least at these points. Whether the h5 key
+presses landed in the title room was not verified with a capture.
+
+**Emulator bug fixed.** Every Threads-mode stop path in `host.js` called
+`logToUI` and `stop()` but never `onFatal`. That covers a guest trap reported by
+the Worker, an unsupported yield, and a thrown worker loop (which includes a
+rethrown guest-thread Worker spawn failure). A crash in Threads mode therefore
+looked exactly like a clean ExitProcess. All three now also go through
+`_reportThreadsFatal`, which shows the crash report
+(`test/test-browser-threads-fatal-report.js`). The next Safari repro will show
+the actual error text.
+
+**Slow phase.**
+- On SwiftShader the render worker is fill-bound (getError, bufferData,
+  colorMask, drawElements), and the guest worker spends 83% of its time in
+  `waitDrained`. Ignore that result.
+- On ANGLE/Metal the render worker is 79% idle. The guest worker is 80% wasm,
+  with `$uop_fast` at 30%. This is the GML-heavy desert and title rooms at
+  400-870k blocks/present (see the title-room phase above), giving 29-48
+  presents/s at 8-12M blocks/s in Chrome.
+- Safari's roughly 5M blocks/s in the same rooms predicts the user's 11-15
+  presents/s. It is guest CPU, not a new regression.
+
+**Not a cause:** `ole32.dll` and `shell32.dll` are missing from
+`test/binaries/dlls` everywhere. The page 404s on them and falls back to the
+built-in WAT implementations, and the game runs the same way in Chrome.
