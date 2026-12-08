@@ -67,3 +67,5 @@ runtime failure markers, checks detailed 640x480 output, and requires both
 playable builds to reach the in-world scene after injected keyboard and mouse
 input. Screenshots are written under
 `build/local-candidate-smoke/baldurs-gate-demos/`.
+
+- 2026-12-08 [2144 current-published Candlekeep service-window readiness](../perf/baldurs-gate-service-gameplay-performance-window-20261208T2144.md): newly earned12980..12987=8412 actual guestms/DD1; full512/5×4442/19 beforeSTEP and independent original seed/endpoints/+40 statePNG exact, physicalUP/nativequeues/normalQuit. Preparation accepted; faithful capture placement PENDING, CPU/FPS null. Historical2088 +40 and BG0416 rejected allparts remain literal.
