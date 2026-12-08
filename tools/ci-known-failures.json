@@ -1,0 +1,3 @@
+{
+  "//": "Unit tests red on a clean origin/main checkout for reasons unrelated to the host (see tools/run-core-tests.js --known-failures). Each value is the measured failure. CI reports them as KNOWN-FAIL, never as passes; remove an entry when its test passes again."
+}
