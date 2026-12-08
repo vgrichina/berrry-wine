@@ -14,10 +14,12 @@ function root(hash,digests,length){
 function createNode(memory){
   const length=memory.buffer.byteLength,zero=Buffer.alloc(BLOCK),banks=new Array(length/BLOCK).fill(zero),digests=Buffer.alloc(banks.length*32);
   const zeroHash=Buffer.from(sha(zero),'hex');for(let i=0;i<banks.length;i++)zeroHash.copy(digests,i*32);
-  let current=root(sha,digests,length),primed=false;
+  let current=root(sha,digests,length),primed=false,buffer=null,views=null;
   const size=()=>check(memory.buffer.byteLength===length,'memory size changed');
-  function scan(){size();const bytes=Buffer.from(memory.buffer);let changed=false;
-    for(let i=0;i<banks.length;i++){const b=bytes.subarray(i*BLOCK,(i+1)*BLOCK);
+  function scan(){size();const live=memory.buffer;
+    if(live!==buffer){views=Array.from({length:banks.length},(_,i)=>Buffer.from(live,i*BLOCK,BLOCK));buffer=live;}
+    let changed=false;
+    for(let i=0;i<banks.length;i++){const b=views[i];
       if(!b.equals(banks[i])){banks[i]=Buffer.from(b);Buffer.from(sha(banks[i]),'hex').copy(digests,i*32);changed=true;}}
     if(changed)current=root(sha,digests,length);
   }
