@@ -579,7 +579,7 @@ function remoteReplay(game,engine,label) {
 fs.writeFileSync(p+'.js',${JSON.stringify(source)});
 const env=JSON.parse(fs.readFileSync('/home/user/bench/results/environment.json'));
 const identity=env.engines.${engine};
-require('/home/user/bench/tools/wasm-replay/gzip-native.cjs').runNative({log:${JSON.stringify('/home/user/bench/'+game.app+'/window.warp')},maxSegmentBytes:${game.maxSegmentBytes},executable:identity.realpath,engineIdentity:identity,args:[...identity.flags,p+'.js'],counter:'/home/user/bench/cpurun',timeoutMs:900000}).then(r=>{
+require('/home/user/bench/tools/wasm-replay/gzip-native.cjs').runNative({log:${JSON.stringify('/home/user/bench/'+game.app+'/window.warp')},maxSegmentBytes:${game.maxSegmentBytes},executable:identity.realpath,engineIdentity:identity,args:[...identity.flags,p+'.js'],counter:'/home/user/bench/cpurun',timeoutMs:570000}).then(r=>{
 const termination={status:r.closure.code,signal:r.closure.signal,error:!!r.error,timedOut:!!r.error&&r.error.includes('deadline'),overflow:!!r.error&&r.error.includes('limit')};
 r.custody.transportClosure=r.closure;
 for(const [suffix,value] of Object.entries({stdout:r.stdout,stderr:r.stderr,'termination.json':JSON.stringify(termination),'custody.json':JSON.stringify(r.custody)}))fs.writeFileSync(p+'.'+suffix,value);
@@ -842,7 +842,7 @@ async function run(batch,out,{boat=api(),lock=LOCK,registry=REGISTRY,startWatchd
     for(const g of batch.games)for(let rep=0;rep<batch.repeats;rep++)for(const engine of ['v8','sm']) {
       const label=g.app+'.'+engine+'.'+rep;
       for(const suffix of ['stdout','stderr','custody.json','termination.json'])lease.results.push(label+'.'+suffix);write(file,lease);
-      await boat.exec(lease,remoteReplay(g,engine,label),g.compressed?960000:240000);
+      await boat.exec(lease,remoteReplay(g,engine,label),g.compressed?600000:240000);
       await fetchResults(boat,{...lease,results:lease.results.filter(n=>n.startsWith(label+'.'))},out);
       completed.push(retainSample(batch,out,g,engine,rep,environment));
       checkpoint(batch,out,completed);
