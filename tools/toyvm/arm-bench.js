@@ -137,8 +137,26 @@ const ARMS = {
 // without mask fusion (TOYVM_MASKFUSE=0).
 const KNOBS = { '@spill': 'TOYVM_CALLSAFE', '@nofuse': 'TOYVM_STEPFUSE', '@nomask': 'TOYVM_MASKFUSE', '@norep': 'TOYVM_UOPREP',
   '@nofwd': 'TOYVM_NAIVEFWD', '@nok': 'TOYVM_CONSTK' };
+// Opt-in E1 knobs (docs/toyvm-uop-locals.md), each one change that cuts wasm
+// memory operations per guest instruction; they stack (only@tmp@win@promo):
+//   @tmp    a program's temporaries in wasm locals (TOYVM_TEMPLOC)
+//   @win    its hottest segment-base vregs in slot locals (TOYVM_WINSLOT)
+//   @promo  its hottest guest registers in slot locals (TOYVM_PROMOTE)
+//   @range  slot windows proved once per run, not per access (TOYVM_RANGE)
+//   @pack   packed µop head: op id and three vreg indices in one i64 (TOYVM_PACK)
+// None is faster than the base engine on the x86-64 box (docs/toyvm-uop-locals.md).
+const KNOBS_ON = { '@tmp': 'TOYVM_TEMPLOC', '@win': 'TOYVM_WINSLOT', '@promo': 'TOYVM_PROMOTE',
+  '@range': 'TOYVM_RANGE', '@pack': 'TOYVM_PACK' };
+// The environment a run of `arm` gets: every knob it names.
+function knobEnv(arm, base = process.env) {
+  const env = { ...base };
+  const parts = arm.split('@');
+  for (const [k, v] of Object.entries(KNOBS)) if (parts.includes(k.slice(1))) env[v] = '0';
+  for (const [k, v] of Object.entries(KNOBS_ON)) if (parts.includes(k.slice(1))) env[v] = '1';
+  return env;
+}
 const armOf = (a) => {
-  for (const k of Object.keys(KNOBS)) if (a.endsWith(k)) return armOf(a.slice(0, -k.length));
+  for (const k of [...Object.keys(KNOBS), ...Object.keys(KNOBS_ON)]) if (a.endsWith(k)) return armOf(a.slice(0, -k.length));
   const t = /^only-t(\d+[km]?)$/i.exec(a);
   const nv = /^only-n(\d+[km]?)$/i.exec(a);
   if (nv) {
@@ -177,9 +195,13 @@ async function child(spec) {
 
 function runOne(exe, budget, arm, timeoutS) {
   return new Promise((resolve) => {
-    const env = { ...process.env };
-    for (const [k, v] of Object.entries(KNOBS)) if (arm.split('@').includes(k.slice(1))) env[v] = '0';
-    const p = spawn(process.execPath, [__filename, `--child=${JSON.stringify({ exe, budget, arm })}`],
+    const env = knobEnv(arm);
+    // TOYVM_BENCH_NODE_FLAGS: engine flags for every child, e.g. `--no-liftoff`
+    // so a larger engine module is not timed partly in its baseline tier while
+    // TurboFan compiles it in the background. (With Node 24,
+    // `--no-wasm-lazy-compilation` makes the child exit without a result.)
+    const flags = (process.env.TOYVM_BENCH_NODE_FLAGS || '').split(/\s+/).filter(Boolean);
+    const p = spawn(process.execPath, [...flags, __filename, `--child=${JSON.stringify({ exe, budget, arm })}`],
       { stdio: ['ignore', 'pipe', 'pipe'], env });
     let out = '', err = '';
     p.stdout.on('data', (d) => { out += d; });
@@ -326,4 +348,5 @@ async function main() {
   }
 }
 
-main().catch((e) => { console.error(e.stack || String(e)); process.exit(1); });
+if (require.main === module) main().catch((e) => { console.error(e.stack || String(e)); process.exit(1); });
+module.exports = { ARMS, KNOBS, armOf, knobEnv };

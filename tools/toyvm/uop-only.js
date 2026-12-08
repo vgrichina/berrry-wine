@@ -41,6 +41,7 @@ const IR = require('./uop-ir');
 const OPT = require('./uop-opt');
 const W = require('./uop-wasm');
 const isa = require('./isa');
+const codeGen = require('./code-gen');
 const { compileProgram } = require('./compile');
 const { EXIT_WHY, ARITY } = require('./emit');
 const { H } = require('./decode');
@@ -727,6 +728,7 @@ class UopOnly {
     this.A = new W.E1Arena(this.vm, this.run);
     this.A.noteExits = false;
     this.cache.codeBits.fill(0);
+    codeGen.bump();
     for (const set of this.byPara.values()) for (const s of set) {
       for (const [a, b] of s.covered) for (let l = a; l < b; l++) this.cache.codeBits[l >>> 3] |= 1 << (l & 7);
     }

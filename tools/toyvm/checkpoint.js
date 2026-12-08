@@ -91,7 +91,7 @@ function prepareRestore(vm, state) {
     return vm;
   };
 }
-function restore(vm, state) { return prepareRestore(vm, state)(); }
+function restore(vm, state) { require('./code-gen').bump(); return prepareRestore(vm, state)(); }
 
 // Only the factory below makes supported host checkpoint runners.
 const fs = require('node:fs');
@@ -337,6 +337,8 @@ function restoreMachine(runner, bytes) {
   }
   const applyNative = prepareRestore(runner.vm, record.native);
   applyNative();
+  // the restored memory carries its own code bitmap
+  require('./code-gen').bump();
   roots.forEach((x, i) => {
     for (const k of Object.keys(targets[i])) delete targets[i][k];
     Object.defineProperties(targets[i], Object.getOwnPropertyDescriptors(x));
