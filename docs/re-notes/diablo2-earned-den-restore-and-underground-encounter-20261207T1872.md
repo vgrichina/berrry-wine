@@ -96,7 +96,7 @@ runtime restoration stays OPEN under the one-original cap. No BEST is made.
 
 Normal QUIT exits0 with all inputs up and queue0. The original uses659 of1500
 advances in19 STEP commands,6 of28 choices and8 of16 PNGs, in about9 minutes.
-All17 non-hit-test dequeues match ordered dispatch tuples; four mouse pairs
+All15 non-hit-test dequeues match ordered dispatch tuples; four mouse pairs
 and one key pair balance. Finite900-second/global3/latest-Heroes priority,
 recognizing both admission filenames and actual released closed scopes,
 admits slot2 without preemption and finally releases it. Native-only generic
