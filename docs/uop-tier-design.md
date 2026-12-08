@@ -3670,3 +3670,159 @@ instruction. The zero idiom alone is 3 of those µops.
 Not re-measured here: toyvm's E1 numbers, callSafe step and "loop + 4 locals"
 (0.50 vs 0.64 ns V8, 0.79 vs 0.92 Ion) are cited from
 `docs/uop-baseline-tier-design.md` §2 and the toyvm notes.
+
+## 27. Call-free `$uop_fast` landed; window slots in locals measured and left out (2026-12-08)
+
+Evidence: `scratch/runs/20261208-wa-uop-locals/` (`result.json`, `box/`
+scripts and timing summaries, `native/` and `native-c1/`, `modules/`,
+`variants/wc-on-c1.*.diff`). Base c53aabb7a.
+
+### 27.1 What landed (default, no bit)
+
+§26.6 item 1, as one change. The loop is the `uop-fast-loop` macro, expanded
+twice:
+
+- `$uop_fast`, what `$uop_run` runs. It has no `$uop_hist_note` test at the
+  dispatch head. 82 COPY, 83 FILL and 85 MCOPY use `memory.copy`/`fill`,
+  which both engines lower to instance calls. 108 SSER and 109/110 SSEM(S)
+  use `call_indirect`. All of these leave through `$svc`. `$uop_run` then
+  runs the same arm text (`$uop_cold_arm`, via the `uop-arm-N` macros), or
+  `$uop_sse_svc` for 109/110, without counting a service exit.
+- `$uop_fast_hist` is the old loop, with every arm in place. It runs only
+  while `$uop_hist_on` is set, so the histogram still counts each op where
+  it ran.
+
+`test/test-uop-fast-callfree.js` fails the build's unit tier if any call,
+`call_indirect`, `memory.copy` or `memory.fill` comes back into `$uop_fast`.
+The three EIP writes are macro arguments because
+`tools/callback-ownership-census.js` reads functions, not expansions.
+
+**Native code.** `uop-native-arms.cjs`. "transition" is arm plus head,
+counted as instructions / memory ops / stack accesses.
+
+| engine / arch | old `$uop_fast` op 13 LD32 | call-free op 13 | stack accesses in the function |
+|---|---|---|---|
+| Ion arm64 (SM 155.0b4) | 38 / 17 / 2 | 33 / 14 / 0 | 253 → 2 |
+| V8 arm64 (Node 24.21.0) | 46 / 20 / 5 | 33 / 13 / 0 | 194 → 13 |
+| Ion x64 (SM 163.0b1, box) | 87 / 27 / 2 | 29 / 15 / 2 | 324 → 485 (outside the dispatch path) |
+| V8 x64 (Node 24.22.1, box) | 39 / 22 / 6 | 28 / 14 / 0 | 353 → 130 |
+
+- After the change, `$pc` and `$budget` are in registers on every
+  transition on arm64 (both engines) and on V8 x64.
+- Ion x64 still reloads one value from the stack per transition (`stack`
+  = 2 on ops 2/8/13). That is register pressure, as §26 found, not calls.
+- Modules:
+  - arm64 rows: the landed build, 53788f2b…3756;
+  - x64 rows: the k13b measurement module, f5943cab…ca02, whose `$uop_fast_cf`
+    is the same loop.
+
+**Wasm-level memory ops per µop do not move.** This is
+`tools/uop-cost-census.js`, weighted by §26's op mix:
+
+| workload | mem/op | field loads/op | chain depth/op |
+|---|---|---|---|
+| Spelunky | 8.204 | 3.747 | 2.778 |
+| H3 load | 6.214 | 3.264 | 2.676 |
+| H3 End Turn | 6.862 | 3.434 | 2.726 |
+
+All of the gain is native: spills and the head test. It does not come from
+fewer wasm memory ops.
+
+**Exactness.**
+
+- `test-uop-compiler` passed at batch sizes 37 and 1000. Batch sizes 1 and 5
+  fail identically on the control mask: a pre-existing harness issue.
+- `test-uop-opt` passed: 52 arms × 2 clocks, 32 invalidation checks. So did
+  `test-uop-opt-identity` and `test-uop-fast-entry-state`.
+- On the x86 box, I replayed every workload from its snapshot with
+  `--snapshot-verify-at` at the last batch: H3 load to 5540, End Turn to
+  4940, Spelunky `--branch-clock` to 28899, and StarCraft to 3499.
+  - Memory hash, import-crossing count and crossing digest matched the
+    control for every workload.
+  - Every host part matched, renderer/gdi/dx-present included. The one
+    exception is the desktop COM session oxid, a random id fixed when the
+    snapshot was saved.
+- Spelunky's memory hash differs between arms in one comctl32 dword. Two
+  boots of the *same* arm differ in that dword too
+  (`tools/snapshot-mem-diff.js` on two fresh snapshots), and the 500-batch
+  replay adds nothing to it. It is boot noise, not the engine.
+
+**Box timing.** AMD EPYC, 4 vCPU, Node 24.22.1. Fixed work from snapshots,
+n=6 interleaved with the order rotated each round, one run at a time.
+`--cpu-window` user+sys CPU, median. main = c53aabb7a; main2 is the same
+module again, giving the null band.
+
+| arm vs main | H3 load 5320–5540 | H3 End Turn 4742–4940 | Spelunky 28500–28899 | StarCraft 1750–3499 (control) |
+|---|---|---|---|---|
+| null (main2) | −0.85% | −2.09% | −0.34% | +0.96% |
+| **call-free (landed)** | **−1.45%** | +0.37% | **−1.63%** | **−3.10%** |
+
+- Whole-process user CPU over the same runs:
+  - H3 load −2.13% (null 0.00);
+  - End Turn −0.60% (null −1.00);
+  - Spelunky −0.63% (null +0.05);
+  - StarCraft −2.82% (null −0.66).
+- Faster outside the band on Spelunky and on the control. H3 load is faster
+  but only about 1.7× the band, and End Turn is inside it.
+- The coordinator's variant box (§26, nocall2) measured −6.8% on H3 load. I
+  did not reproduce that on this box. Its baseline was eb3d51490, before
+  ea02b5f23 cut `$heap_alloc` out of the H3 load window.
+- Build budget: 326 compile units (gate 354.5). The second loop copy costs
+  about +8% compile CPU.
+
+### 27.2 Window slots in locals (WC): exact, slower, not landed
+
+A third copy, `$uop_fast_wc`, sat behind the trial bit 0x40000000. It cached
+one window's lo/span/delta in locals keyed by the slot address:
+
+- the cache is refilled when an op's window slot differs from the cached
+  one;
+- it is invalidated after the `$miss` TLB fill, the only slot writer inside
+  the loop.
+
+It was exact on all four workloads, the same digests as 27.1, and on the
+uop tests. But the four new locals cost registers:
+
+| | LD32 transition, call-free | LD32 transition, WC |
+|---|---|---|
+| Ion arm64 | 33 / 14 / 0 | 41 / 16 / 0 |
+| V8 arm64 | 33 / 13 / 0 | 42 / 16 / 0 |
+| Ion x64 | 29 / 15 / 2 | 39 / 23 / 8 |
+| V8 x64 | 28 / 14 / 0 | 44 / 22 / 6 |
+
+The x64 rows show the spills coming back. The wasm-level hit path does save
+3 of 10 memory ops per LD32, and on arm64 Ion keeps the cache in w2–w5.
+
+Window CPU, k13b module, against its own call-free arm:
+
+| workload | WC vs call-free |
+|---|---|
+| H3 load | +0.6% |
+| End Turn | +1.4% |
+| Spelunky | **+2.9%** |
+| StarCraft | +3.6% |
+
+Not landed; the patch is `variants/wc-on-c1.07d.diff`. A window cache would
+have to cost no loop-carried registers, for example one specialised arm per
+hot program. A loop-wide local does not work.
+
+### 27.3 Not built, with the measurement that decided it
+
+- **Temps/accumulator in locals.** uop-prof's census puts tmp vreg reads
+  plus writes at:
+  - 0.23/op on Spelunky, against 8.2 wasm memory ops/op;
+  - 0.54/op on H3 load, against 6.2;
+  - 0.50/op on End Turn.
+
+  That is a ceiling of 3–9% of wasm memory ops, and it is all L1-resident
+  scratch traffic. 27.2 shows that a loop-carried local costs more than it
+  saves on x64. So not built. A temp would only be worth carrying inside a
+  fused op that loads and uses it in one arm, which is the compiler-side
+  fusion route, not a loop local.
+- **GPR promotion, range proof, packed encoding.** Not started. Promotion
+  carries loop-carried locals per promoted register, which 27.2 argues
+  against on x64. §26 estimates it at about 1–2%, and the EAX/FNSTSW
+  narrow-store hazard still applies. Field loads remain 3.3–3.7 of the
+  6.2–8.2 memory ops per µop, so packed encoding (one i64 header) is still
+  the largest wasm-level lever. It needs a compiler-side format change; the
+  uop-compiler agent owns 07e.
