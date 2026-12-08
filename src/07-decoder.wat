@@ -1088,13 +1088,14 @@
   ;; flat 32-bit code means the decoder has lost the instruction stream, and
   ;; saying so here beats emitting a segment load that corrupts addressing
   ;; from that point on.
-  (func $win16_only (param $op i32)
-    (if (i32.eqz (global.get $code16))
-      (then
-        (call $host_log_i32 (i32.const 0xCA165E00)) ;; segmented opcode in flat code
-        (call $host_log_i32 (local.get $op))
-        (call $host_log_i32 (global.get $d_pc))
-        (unreachable))))
+  ;;
+  ;; Returns 1 in flat code, and the caller emits $th_bad_opcode and ends the
+  ;; block: the trap fires only if the op is EXECUTED. $decode_run decodes a
+  ;; Jcc's not-taken side speculatively, and an obfuscated loader (GTA III's
+  ;; SafeDisc 2 DLL) parks junk that reads as RETF / CALL FAR behind an
+  ;; always-taken jb/jnb pair. Trapping at decode killed a path never taken.
+  (func $win16_only (param $op i32) (result i32)
+    (i32.eqz (global.get $code16)))
 
   ;; Decode SIB byte and return base+index*scale
   (func $decode_sib (param $mod i32) (result i32)
@@ -4826,7 +4827,9 @@
               (local.set $done (i32.const 1)) (br $decode)))
           (if (i32.eq (global.get $mr_reg) (i32.const 3)) ;; CALL FAR m16:16
             (then
-              (call $win16_only (local.get $op))
+              (if (call $win16_only (local.get $op))
+                (then (call $te (i32.const 361) (local.get $insn_start))
+                      (local.set $done (i32.const 1)) (br $decode)))
               (local.set $a (call $emit_sib_or_abs))
               (call $te (i32.const 369) (global.get $d_pc))
               (call $te_raw (local.get $a))
@@ -4848,7 +4851,9 @@
               (local.set $done (i32.const 1)) (br $decode)))
           (if (i32.eq (global.get $mr_reg) (i32.const 5)) ;; JMP FAR m16:16
             (then
-              (call $win16_only (local.get $op))
+              (if (call $win16_only (local.get $op))
+                (then (call $te (i32.const 361) (local.get $insn_start))
+                      (local.set $done (i32.const 1)) (br $decode)))
               (local.set $a (call $emit_sib_or_abs))
               (call $te (i32.const 370) (i32.const 0))
               (call $te_raw (local.get $a))
@@ -5070,10 +5075,14 @@
                     (else (i32.const 0)))))
               (local.set $done (i32.const 1)) (br $decode)))
       (if (i32.eq (local.get $op) (i32.const 0xCB))
-        (then (call $win16_only (local.get $op))
+        (then (if (call $win16_only (local.get $op))
+                (then (call $te (i32.const 361) (local.get $insn_start))
+                      (local.set $done (i32.const 1)) (br $decode)))
               (call $te (i32.const 371) (i32.const 0)) (local.set $done (i32.const 1)) (br $decode)))
       (if (i32.eq (local.get $op) (i32.const 0xCA))
-        (then (call $win16_only (local.get $op))
+        (then (if (call $win16_only (local.get $op))
+                (then (call $te (i32.const 361) (local.get $insn_start))
+                      (local.set $done (i32.const 1)) (br $decode)))
               (call $te (i32.const 371) (call $d_fetch16)) (local.set $done (i32.const 1)) (br $decode)))
 
       ;; ---- JMP rel8 (0xEB) / JMP rel32 (0xE9) ----
@@ -5324,16 +5333,20 @@
       ;; ---- 0xC8: ENTER imm16, imm8 ----
       ;; The standard 16-bit compiled prologue. A non-zero nesting level would
       ;; additionally copy the display, which no compiler of this era emits and
-      ;; which is better refused than approximated.
+      ;; which is better refused than approximated. The refusal is made at
+      ;; EXECUTION time, like any other undecodable opcode: $decode_run decodes
+      ;; a Jcc's not-taken side speculatively, and obfuscated loaders (the
+      ;; SafeDisc 2 stub in GTA III's gta3.exe, 0x984bf3) put junk bytes that
+      ;; read as ENTER imm16,0xFF right behind an always-taken js/jns pair.
       (if (i32.eq (local.get $op) (i32.const 0xC8))
         (then
           (local.set $imm (call $d_fetch16))
           (local.set $disp (call $d_fetch8))
           (if (local.get $disp)
             (then
-              (call $host_log_i32 (i32.const 0xCA165E0C)) ;; ENTER with nesting level
-              (call $host_log_i32 (global.get $d_pc))
-              (unreachable)))
+              (call $te (i32.const 361) (local.get $insn_start))
+              (local.set $done (i32.const 1))
+              (br $decode)))
           (if (i32.and (global.get $code16) (i32.eqz (local.get $prefix_66)))
             (then (call $te (i32.const 477)
                     (i32.or (i32.const 9) (i32.shl (local.get $imm) (i32.const 8))))
