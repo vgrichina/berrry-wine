@@ -635,6 +635,9 @@ function create(opts) {
     if (!active) return;
     const stage = progress && progress.begin('mark', value);
     try {
+    // Full-sync loop endpoints include host writes since the last export.
+    // Publish those bytes before MARK; finish still drains observer writes.
+    if (syncExports === 'all' && syncImports === 'all' && kind === L.MARK_BATCH) scan(true);
     tag(L.T_MARK); w(kind); w(value);
     if (kind === L.MARK_BATCH && (value === from || value === to)) {
       if (opts.boundaryGlobals) {
