@@ -33,6 +33,16 @@ if (!fs.existsSync(EXE)) {
   console.log('SKIP: binaries/screensavers/ROCKROLL.SCR not present');
   process.exit(0);
 }
+// The .SCR is tracked, but its scene, models and backdrop (the app's declared
+// files) are gitignored media; without them the CLI refuses to launch.
+const { APPS } = require('../lib/apps');
+const missingFiles = APPS.scr_rockroll.files
+  .map(f => (typeof f === 'string' ? f : f.url))
+  .filter(f => !fs.existsSync(path.join(ROOT, f)));
+if (missingFiles.length) {
+  console.log(`SKIP: scr_rockroll media not present (${missingFiles.join(', ')})`);
+  process.exit(0);
+}
 if (!fs.existsSync(WASM)) {
   console.log('SKIP: build/wine-assembly.wasm not built');
   process.exit(0);
