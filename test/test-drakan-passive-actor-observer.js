@@ -164,7 +164,8 @@ async function execute(mode = '', options = {}) {
       assert.equal(f.e.get_esp() >>> 0, STACK + 4); assert.equal(f.rd(MARK), 1);
       assert.equal(f.status.consume.timestamp, STAMP); assert.equal(f.status.consume.sequence, 9);
       assert.equal(f.e.get_dbg_tier_guard(), 0);
-      assert.deepEqual(f.calls.map(x => x.args[1]), [7, 2, 3, 4, 5, 6]);
+      // 11 = acquisition-loss query ($di_device_is_acquired) before the drain.
+      assert.deepEqual(f.calls.map(x => x.args[1]), [11, 7, 2, 3, 4, 5, 6]);
       assert.equal(f.calls.length, f.originalCalls);
       assert.deepEqual(f.schedule, off.schedule, 'same budget, PC, ESP and EAX at every ordinary run boundary');
       assert.deepEqual(f.calls.map(x => x.args), off.calls.map(x => x.args), 'no extra input polls');

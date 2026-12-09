@@ -20,7 +20,7 @@ const fixtureSource = fs.readFileSync(fixturePath, 'utf8');
 const fixtureModule = new Module(fixturePath, module);
 fixtureModule.filename = fixturePath; fixtureModule.paths = module.paths;
 fixtureModule._compile(fixtureSource.slice(0, fixtureSource.indexOf('\n(async () => {')) +
-  '\nmodule.exports = F;', fixturePath);
+  '\nmodule.exports = Object.assign(F, { renameExport });', fixturePath);
 const F = fixtureModule.exports;
 const now = () => performance.timeOrigin + performance.now();
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -202,12 +202,15 @@ async function armedCase(mode) {
     await rejectedRelease(w); pass('cached unretained module rejected without refetch');
   }
   {
-    const wrong = Buffer.from(bytes); wrong[wrong.length - 1] ^= 1;
+    // A build without a required observer export compiles, but the owning
+    // Worker refuses it at init, so the page never gets a guest Worker.
+    const wrong = F.renameExport(bytes, { drakan_actor_observer_arm: 'drakan_actor_observer_xrm' });
     const r = realm({ selected: wrong }), w = await start(r);
     assert.equal(w.guestWorker, null);
-    assert(r.messages.some(m => m.includes('SHA-256 mismatch')));
+    assert(r.messages.some(m => m.includes('Drakan module structure: missing export drakan_actor_observer_arm')),
+      JSON.stringify(r.messages));
     assert.equal(r.fetches, 1); assert.equal(r.builds, 0);
-    await rejectedRelease(w); pass('actual compiled wrong bytes rejected before Worker construction');
+    await rejectedRelease(w); pass('actual compiled build missing an observer export rejected at Worker init');
   }
   {
     const r = realm(), w = await start(r);
@@ -221,9 +224,8 @@ async function armedCase(mode) {
   {
     const r = realm(), w = await start(r);
     try {
-      w.guestWorker.link.drakanModuleBytes = Uint8Array.from(bytes);
-      w.guestWorker.link.drakanModuleBytes[100] ^= 1;
-      assert.match((await rejectedRelease(w)).message, /Drakan module identity/);
+      w.guestWorker.link.drakanModuleBytes = F.renameExport(bytes, { drakan_actor_observer_get: 'drakan_actor_observer_xet' });
+      assert.match((await rejectedRelease(w)).message, /Drakan module structure: missing export drakan_actor_observer_get/);
       assert.equal(w.guestWorker.link.drakanController, null);
       pass('caller-altered bytes cannot forge an owning Controller digest');
     } finally { await stop(w); }

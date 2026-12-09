@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "0a5a93ee3cff12040f54960f302597888632971a0ab6fe86fe0917f081c0cc72",
+      "sha256": "050b6e2b4f3533842dee724e7528ac11ea2aa45b6315687aa821e53c0908d740",
+      "reason": "Drakan observer admission (issue #43 owner decision): the page-side SHA-256 allowlist of two historical builds (DRAKAN_BROWSER_MODULES) is removed; the owning guest Worker admits the retained compile bytes structurally at init (lib/drakan-observer-worker.js verifyModuleShape). Private compile snapshot, opt-in ordering, owner/memory/instance checks and release semantics unchanged. No callback, EIP, continuation or ownership change."
+    },
+    {
+      "file": "lib/drakan-observer-worker.js",
+      "name": "host-file",
+      "baseSHA256": "6ec4db61c388eb71994f0d0b699a0ded37fab9bbd051b3a53d1b0825168094fc",
+      "sha256": "a024b37ae255d5285850edb51d4846e96f4ccb5230f94aed3c28083d04ca0aa8",
+      "reason": "Drakan observer admission (issue #43 owner decision): verifiedModuleSha256 no longer checks a two-hash allowlist (which refused every later build) but parses the module's type/import/function/export sections and requires every export the observer and adapter call (run, get_image_base, get_current_thread_id, null_diag_root/token, drakan_actor_observer_version/arm/cancel/get), the wrapped host.di_keyboard_buffer import and the shared host.memory import, each with its exact signature; otherwise it throws 'Drakan module structure: ...' naming what is wrong. It still returns the SHA-256, which binds the owner to the exact bytes as before. Native passive observation, controller, release and owner semantics unchanged; no callback, EIP, guest store or ownership change. Covered by test-drakan-observer-worker.js and test-drakan-browser-observer-optin.js (missing-export, swapped-signature and empty-module refusals)."
+    }
+  ]
+}

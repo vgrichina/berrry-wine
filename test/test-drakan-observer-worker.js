@@ -32,6 +32,25 @@ fixtureModule._compile(source.slice(0, cutoff).replace(
   .replace('return { e, mem, dv, wa,', 'return { writes, e, mem, dv, wa,') +
   '\nmodule.exports = { fixture, B, OBJ, ACTOR, STACK, END, DEVICE, STAMP };', sourcePath);
 const F = fixtureModule.exports;
+// Rename exports in place (same length): the result still compiles, but lacks
+// the original names -- or, when two names are swapped, carries both with the
+// other's signature. The first length-prefixed occurrence followed by the
+// func kind byte is the export entry (the export section precedes code, data
+// and the name section).
+function renameExport(src, renames) {
+  const out = Uint8Array.from(src), at = {};
+  for (const name of Object.keys(renames)) {
+    const needle = Buffer.from([name.length, ...Buffer.from(name), 0]);
+    const i = Buffer.from(src).indexOf(needle);
+    assert(i > 0, 'export entry ' + name);
+    at[name] = i + 1;
+  }
+  for (const [name, to] of Object.entries(renames)) {
+    assert.equal(to.length, name.length);
+    out.set(Buffer.from(to), at[name]);
+  }
+  return out;
+}
 let checks = 0;
 function pass(name) { checks++; console.log('PASS ' + name); }
 
@@ -55,7 +74,9 @@ async function workerCase(mode = '', mutate = () => {}, useLink = false, lifecyc
   const events = [], pending = new Map(); let seq = 0, controller, released = 0, consumedCalls = 0;
   const fifo = [{ event: 0x154, timestamp: F.STAMP, sequence: 9 }];
   if (mode === 'same-drain') fifo.push({ event: 0x54, timestamp: F.STAMP + 1, sequence: 10 });
-  const host = new Proxy({}, { get: (_, name) => (...args) => {
+  // Only real imports are functions: the broker probes optional table hooks
+  // (browserInputScope, comPendingScope, ...) and must see them absent.
+  const host = new Proxy({}, { get: (_, name) => !Object.hasOwn(sigs, name) ? undefined : (...args) => {
     if (name !== 'di_keyboard_buffer') return 0;
     const [, op, n] = args;
     if (mode === 'buffer-throw') throw Error('fixture buffer failure');
@@ -71,6 +92,9 @@ async function workerCase(mode = '', mutate = () => {}, useLink = false, lifecyc
   const productionHost = useLink === 'host' ? new GuestThreadHost({ memory, sigs, hostImports: host,
     drakanModuleBytes: bytes, workerUrl: path.join(ROOT, 'lib/guest-worker.js'), clockIntervalMs: 0 }) : null;
   const hostReady = productionHost?.start();
+  // start() creates its slot-0 WorkerLink only after its own awaits; read
+  // .link before that and this case silently drives a second, plain Worker.
+  if (hostReady) await hostReady;
   const link = productionHost ? productionHost.link : useLink ? new WorkerLink({ memory, sigs, broker, slot: 0,
     drakanModuleBytes: bytes, workerUrl: path.join(ROOT, 'lib/guest-worker.js') }) : null;
   const linkReady = hostReady || link?.start();
@@ -97,8 +121,9 @@ async function workerCase(mode = '', mutate = () => {}, useLink = false, lifecyc
     });
   });
   try {
-    const initBytes = Buffer.from(bytes);
-    if (mode === 'wrong-module') initBytes[100] ^= 1;
+    const initBytes = mode === 'wrong-module'
+      ? Buffer.from(renameExport(bytes, { drakan_actor_observer_arm: 'drakan_actor_observer_xrm' }))
+      : Buffer.from(bytes);
     if (!link) worker.postMessage({ t: 'init', endpointIdentity: 2105, slot: 0, memory, sigs,
       // A supplied unrelated Module must neither replace verified bytes nor rescue wrong ones.
       module: new WebAssembly.Module(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)),
@@ -319,9 +344,24 @@ async function releaseCase(outcome, trigger, useLink) {
   browser.self.RegionMap = regions;
   vm.runInNewContext(fs.readFileSync(require.resolve('../lib/drakan-observer-worker'), 'utf8'), browser);
   assert.equal(await browser.self.DrakanObserverWorker.verifiedModuleSha256(bytes), MODULE_SHA);
-  const wrongBrowserBytes = Uint8Array.from(bytes); wrongBrowserBytes[100] ^= 1;
-  await assert.rejects(browser.self.DrakanObserverWorker.verifiedModuleSha256(wrongBrowserBytes), /Drakan module identity/);
-  pass('browser-safe adapter and Worker admission agree on exact bytes; altered bytes refused without Chrome');
+  // Admission is structural: the current build passes, a build that lacks a
+  // required export or declares one with another signature is refused, by
+  // name, in both the Node and the browser-realm copy of the module.
+  const missing = renameExport(bytes, { drakan_actor_observer_arm: 'drakan_actor_observer_xrm' });
+  await WebAssembly.compile(missing); // still a valid module: only the export is gone
+  const swapped = renameExport(bytes, { drakan_actor_observer_arm: 'drakan_actor_observer_get',
+    drakan_actor_observer_get: 'drakan_actor_observer_arm' });
+  await WebAssembly.compile(swapped);
+  for (const verify of [verifiedModuleSha256, browser.self.DrakanObserverWorker.verifiedModuleSha256]) {
+    await assert.rejects(verify(missing), /Drakan module structure: missing export drakan_actor_observer_arm/);
+    await assert.rejects(verify(swapped),
+      /export drakan_actor_observer_arm has signature \(i32->i32\), expected \(i32,i32,i32,i32,i32->i32\)/);
+  }
+  const noRun = renameExport(bytes, { run: 'nur' });
+  await assert.rejects(verifiedModuleSha256(noRun), /missing export run/);
+  await assert.rejects(verifiedModuleSha256(Uint8Array.of(0, 97, 115, 109, 1, 0, 0, 0)),
+    /missing export run.*must be a shared memory/);
+  pass('structural admission: current build admitted; missing export / wrong signature / empty module refused by name (Node and browser realm)');
   const media = path.join(ROOT, 'test/binaries/win98-games-a-d/DrakanOrderOfTheFlameDemoD3D-installed/drakan demo');
   const exe = fs.readFileSync(path.join(media, 'drakan.exe')), rfl = fs.readFileSync(path.join(media, 'dragon.rfl'));
   const pins = await installedPins(exe, rfl, F.B);
@@ -332,18 +372,16 @@ async function releaseCase(outcome, trigger, useLink) {
   await workerCase(); pass('production Worker ordinary slices, real GetDeviceData, exact active state1 and enclosing returns before release; notification once');
   await workerCase('', () => {}, true); pass('actual WorkerLink start/controller/import/run/retirement integration');
   await workerCase('', () => {}, 'host'); pass('actual GuestThreadHost opt-in, controller, ordinary slice and stop integration');
-  await assert.rejects(workerCase('wrong-module'), /Drakan module identity/);
-  pass('actual production Worker rejects wrong module before instantiation');
+  await assert.rejects(workerCase('wrong-module'), /Drakan module structure: missing export drakan_actor_observer_arm/);
+  pass('actual production Worker rejects a module missing a required export before instantiation');
   await workerCase('installed-pins', ({ options }) => { options.exe = exe; options.rfl = rfl; });
   pass('controller derives authenticated installed pins; synthetic live code cannot pass original pins');
   for (const mode of ['same-drain','overflow','no-consume','skip-drain','skip-sim','early-actor','wrong-event','wrong-actor','release-in-state','wrong-timestamp','forged-return','buffer-throw']) {
     await workerCase(mode); pass('production Worker refuses ' + mode);
   }
   for (const [name, mutate] of [
-    ['wrong module owner', ({ controller }) => { controller.owner = { ...controller.owner, moduleSha256:
-      MODULE_SHA === '4b45bda53a90b665896cf3b85d9a157b7c3703563c88b6666e4ee2e4b346bcc3'
-        ? 'a320d4c85156644fd12b6134d66b11784f3100b9b135756206c087cdacd43295'
-        : '4b45bda53a90b665896cf3b85d9a157b7c3703563c88b6666e4ee2e4b346bcc3' }; }],
+    ['wrong module owner', ({ controller }) => { controller.owner = { ...controller.owner,
+      moduleSha256: require('node:crypto').createHash('sha256').update(missing).digest('hex') }; }],
     ['wrong owner', ({ controller }) => { controller.owner = { ...controller.owner, process: 2000 }; }],
     ['wrong pins', ({ options }) => { options.pins.actor.bytes[0] ^= 1; }],
     ['wrong device', ({ options }) => { options.keyboardDevice += 32; }],
@@ -353,7 +391,12 @@ async function releaseCase(outcome, trigger, useLink) {
     ['wrong epoch', ({ controller }) => { controller.owner = { ...controller.owner, epoch: controller.owner.epoch + 1 }; }],
     ['wrong drain pins', ({ options }) => { options.pins.drain.bytes[0] ^= 1; }],
     ['release', ({ controller }) => controller.stop('early release')],
-    ['UNKNOWN', ({ controller }) => { controller.w[3] = 1; }],
+    // Keep the 10ms heartbeat fresh but flagged: a bare w[3]=1 is overwritten
+    // by the next heartbeat publish and only races the guest.
+    ['UNKNOWN', ({ controller }) => {
+      controller.publish = function (down) { Controller.prototype.publish.call(this, down, true); };
+      controller.publish(true);
+    }],
   ]) {
     try { const r = await workerCase(name, mutate); assert.notEqual(r.result.status, 'COMPLETE'); }
     catch (e) { if (!/actual .*owner|actual keyboard device|controller deadline/.test(e.message)) throw e; }
