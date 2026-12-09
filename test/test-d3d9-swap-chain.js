@@ -77,6 +77,11 @@ const extraWat = String.raw`
 
 (async () => {
   const { exports: e } = await bootRenderHarness({ extraWat, fonts: 'none' });
+  // The harness boots without the DirectX COM vtables. Surface Release
+  // validates its receiver (a live wrapper must carry a vtable), so a
+  // fixture built with a zero vtable is refused as not-a-surface; install
+  // the real vtables first, as every process launch does.
+  e.init_dx_com_thunks();
   const apiId = name => apiTable.find(entry => entry.name === name).id;
   const dispatchOne = (name, object) => {
     const result = e.test_d3d9_dispatch_one(apiId(name), object);
