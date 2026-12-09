@@ -296,11 +296,24 @@ console.log('PASS cross-thread current/old sparse arena reclamation and metadata
 b.set_post_queue_count(0);
 for (let i = 0; i < 96; i++) b.test_post(0, 0x911, i, 0);
 assert.strictEqual(b.post_queue_depth(), 96);
+// The shared USER queue belongs to the Win32 thread id, and its creator
+// clears it when CreateThread hands that id out (ThreadManager.createThread ->
+// reset_thread_message_queue(tid + 1)); a worker's init_thread must not, or a
+// PostThreadMessage sent before the Worker starts is lost (2f6524d25, issue
+// #30). So a reused slot is: creator reset, then init_thread.
 const replacement = new WebAssembly.Instance(module_, imports).exports;
+replacement.reset_thread_message_queue(2);
 replacement.init_thread(1, 0x400000, 0, 0, 0, 0, 0);
-assert.strictEqual(replacement.post_queue_depth(), 0);
+assert.strictEqual(replacement.post_queue_depth(), 0, 'a reused slot starts with an empty queue');
+replacement.reset_thread_message_queue(2);
+b.test_post(0, 0x913, 7, 0);
+replacement.init_thread(1, 0x400000, 0, 0, 0, 0, 0);
+assert.deepStrictEqual(queued(replacement), [[0, 0x913, 7, 0]],
+  'a message posted between CreateThread and the worker start survives init_thread');
+replacement.set_post_queue_count(0);
 replacement.test_post(0, 0x912, 0, 0);
 assert.deepStrictEqual(queued(replacement), [[0, 0x912, 0, 0]]);
+replacement.reset_thread_message_queue(2);
 replacement.init_thread(1, 0x400000, 0, 0, 0, 0, 0);
 assert.strictEqual(replacement.post_queue_depth(), 0, 'reinitializing a reused instance clears its counter');
 // Outstanding allocations remain valid after their producing instance exits.
