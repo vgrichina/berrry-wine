@@ -8,8 +8,12 @@ const ProcessBoot = (typeof window !== 'undefined' && window.processBoot) || nul
 const HostMemUtils = (typeof window !== 'undefined' && window.memUtils) ||
   (typeof require !== 'undefined' ? require('./lib/mem-utils') : null);
 
-const createBrowserNativeInput = typeof window !== 'undefined'
-  ? window.createBrowserNativeInput : require('./lib/browser-native-input').createBrowserNativeInput;
+// lib/browser-native-input.js publishes it on globalThis when loaded as a
+// classic script (page or Worker); Node requires it. A script context with
+// neither (the vm sandboxes unit tests load host.js into) gets null and only
+// fails if it reaches the native-input path.
+const createBrowserNativeInput = globalThis.createBrowserNativeInput ||
+  (typeof require === 'function' ? require('./lib/browser-native-input').createBrowserNativeInput : null);
 
 // Private provenance, populated only at the actual compile boundary. A public
 // Module or a caller-provided buffer cannot authenticate one another.

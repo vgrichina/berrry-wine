@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "2debe46b8ed228836fba5597c8d0e887d95008669a4e0fc5456774be72435abd",
+      "sha256": "86197664d6c828ea68036c27a394989522214a45540348e4986632873296fefb",
+      "reason": "Issue #43 CI: the module-level createBrowserNativeInput lookup reads globalThis (where lib/browser-native-input.js publishes it as a classic script) and only calls require when require is a function, so host.js evaluates in a script context that has neither (the vm sandboxes 27 unit tests load it into) instead of throwing 'require is not defined' at load. Load-time constant only; no guest callback, await, run entry, EIP/ESP, continuation, worker or retirement-order change."
+    }
+  ]
+}
