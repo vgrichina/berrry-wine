@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "35c1963f4b16a65af28a86a9597ee15f66d4305106353a41b8c777a3e97f6c57",
+      "sha256": "df433c0e683e41f116ce12ae496c16ae21734ee6e314beb16b18233ce30586b7",
+      "reason": "Review 20261207 MIDI stream service skip: adds a non-enumerable midiStreamsOpen() counter (open stream handles) on the audio import table. It reads _midiOut.devices only; no callback registration, delivery, guest entry, scheduling or device lifetime changes. Tested by test/test-midi-stream-service-skip.js. Broader callback ownership remains pending."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "b3d292ae742f4bfa24d6844b8499642087141aa653a34a0dc355ee4819a08774",
+      "sha256": "135ccc4cdb68688408c415075420c4b1e73b2522d13801814e1b0559cd8ce41e",
+      "reason": "Review 20261207 MIDI stream service skip: re-exposes the audio host's non-enumerable midiStreamsOpen on the merged host table for the Worker broker. No import, callback or lifetime change. Broader callback ownership remains pending."
+    }
+  ]
+}

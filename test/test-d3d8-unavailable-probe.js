@@ -148,6 +148,20 @@ const { bootRenderHarness } = require('./render-helper');
       (call $gs32 (i32.const 0x074ff018) (local.get $out))
       (call $handle_IDirect3DDevice8_CreateIndexBuffer (local.get $dev) (i32.const 48)
         (i32.const 0x08) (i32.const 101) (i32.const 0) (i32.const 0)) (i32.load offset=0 (global.get $reg_base)))
+    (func (export "d3d8_create_index_buffer_usage") (param $dev i32) (param $usage i32)
+      (param $pool i32) (param $out i32) (result i32)
+      (i32.store offset=16 (global.get $reg_base) (i32.const 0x074ff000))
+      (call $gs32 (i32.const 0x074ff018) (local.get $out))
+      (call $handle_IDirect3DDevice8_CreateIndexBuffer (local.get $dev) (i32.const 20000)
+        (local.get $usage) (i32.const 101) (local.get $pool) (i32.const 0)) (i32.load offset=0 (global.get $reg_base)))
+    (func (export "d3d8_reset") (param $dev i32) (param $pp i32) (result i32)
+      (i32.store offset=16 (global.get $reg_base) (i32.const 0x074ff000))
+      (call $handle_IDirect3DDevice8_Reset (local.get $dev) (local.get $pp)
+        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)) (i32.load offset=0 (global.get $reg_base)))
+    (func (export "d3d8_test_coop") (param $dev i32) (result i32)
+      (i32.store offset=16 (global.get $reg_base) (i32.const 0x074ff000))
+      (call $handle_IDirect3DDevice9_TestCooperativeLevel (local.get $dev)
+        (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)) (i32.load offset=0 (global.get $reg_base)))
     (func (export "d3d8_set_rs") (param $dev i32) (param $rs i32) (param $v i32) (result i32)
       (i32.store offset=16 (global.get $reg_base) (i32.const 0x074ff000))
       (call $handle_IDirect3DDevice9_SetRenderState (local.get $dev) (local.get $rs)
@@ -312,6 +326,16 @@ const { bootRenderHarness } = require('./render-helper');
   assert.strictEqual(e.get_esp() >>> 0, 0x074ff020);
   const device = e.guest_read32(out) >>> 0;
   assert(device, 'CreateDevice returns an IDirect3DDevice8 wrapper');
+  // CreateDevice runs a FLIP device on the one back buffer without checking
+  // the swap effect, so Reset must take the same block back. GTA III's
+  // RenderWare resets with its CreateDevice parameters (SwapEffect FLIP) at
+  // the loading screen; a refused reset left the device lost for good.
+  e.guest_write32(pp + 20, 2); // D3D8 SwapEffect FLIP
+  assert.strictEqual(e.d3d8_reset(device, pp) >>> 0, 0, 'D3D8 Reset accepts SwapEffect FLIP');
+  assert.strictEqual(e.get_esp() >>> 0, 0x074ff00c);
+  assert.strictEqual(e.d3d8_test_coop(device) >>> 0, 0, 'and the device is not left lost');
+  assert.strictEqual(e.guest_read32(pp + 20) >>> 0, 2, "Reset leaves the caller's block as written");
+  e.guest_write32(pp + 20, 1);
   const vtbl = e.guest_read32(device) >>> 0;
   const firstThunk = e.guest_read32(vtbl) >>> 0;
   assert.strictEqual(e.guest_read32(firstThunk + 4) >>> 0, deviceRows[0].id,
@@ -368,6 +392,15 @@ const { bootRenderHarness } = require('./render-helper');
   const indexBuffer = e.guest_read32(out) >>> 0;
   assert(indexBuffer, 'D3D8 CreateIndexBuffer returns a buffer object');
   assert.strictEqual(e.get_esp() >>> 0, 0x074ff01c);
+  // GTA III's RenderWare: 20000 bytes, DYNAMIC|DONOTCLIP|WRITEONLY, SYSTEMMEM.
+  e.guest_write32(out, 0);
+  assert.strictEqual(e.d3d8_create_index_buffer_usage(device, 0x228, 2, out) >>> 0, 0,
+    'DONOTCLIP is a valid buffer usage');
+  assert(e.guest_read32(out), 'and the buffer is returned');
+  assert.strictEqual(e.d3d8_create_index_buffer_usage(device, 0x48, 1, out) >>> 0, 0,
+    'POINTS is a valid buffer usage');
+  assert.strictEqual(e.d3d8_create_index_buffer_usage(device, 0x1, 1, out) >>> 0, 0x8876086c,
+    'RENDERTARGET is not a buffer usage');
   assert.strictEqual(e.d3d8_set_indices(device, indexBuffer, 0x1e5) >>> 0, 0,
     'D3D8 SetIndices accepts and retains a nonzero BaseVertexIndex');
   assert.strictEqual(e.d3d8_index_base(device) >>> 0, 0x1e5);

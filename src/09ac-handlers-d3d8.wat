@@ -544,6 +544,16 @@
       (br $rest)))
     (if (i32.eq (call $gl32 (i32.add (local.get $pp9) (i32.const 24))) (i32.const 4))
       (then (call $gs32 (i32.add (local.get $pp9) (i32.const 24)) (i32.const 3))))
+    ;; FLIP (2) is the swap effect CreateDevice already runs on this backend's
+    ;; one back buffer, without checking it: D3D leaves a FLIP back buffer's
+    ;; contents after Present to the rotation, which DISCARD leaves undefined,
+    ;; so a caller that is correct under FLIP is correct here. Without this a
+    ;; device created with FLIP could not be reset with its own parameters:
+    ;; GTA III's RenderWare resets with exactly the CreateDevice block when it
+    ;; starts the loading screen, and the refused reset left the device lost,
+    ;; parking the game in its WaitMessage loop for good.
+    (if (i32.eq (call $gl32 (i32.add (local.get $pp9) (i32.const 24))) (i32.const 2))
+      (then (call $gs32 (i32.add (local.get $pp9) (i32.const 24)) (i32.const 1))))
     ;; The backend presents from one physical back buffer, which CreateDevice
     ;; already gives a device whatever BackBufferCount it asked for; the D3D9
     ;; reset gate refuses more than one. LithTech asks for two (triple
@@ -838,7 +848,8 @@
       (br_if $done (i32.ge_u (local.get $handle) (i32.const 0x7ffeffff)))
       (local.set $node (call $heap_alloc (i32.const 16)))
       (br_if $done (i32.eqz (local.get $node)))
-      (call $d3d9_shader_create (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0xffff0101))
+      ;; 0xffff0100: the D3D8 pixel profile set, ps.1.0 through ps.1.4.
+      (call $d3d9_shader_create (local.get $arg0) (local.get $arg1) (local.get $arg2) (i32.const 0xffff0100))
       (if (i32.ne (i32.load offset=0 (global.get $reg_base)) (i32.const 0))
         (then (call $heap_free (local.get $node)) (br $done)))
       (local.set $shader (call $gl32 (local.get $arg2)))

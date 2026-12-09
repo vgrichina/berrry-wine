@@ -10,10 +10,15 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { Worker, isMainThread, parentPort, workerData } = require('node:worker_threads');
 const sha = b => crypto.createHash('sha256').update(b).digest('hex');
+// $heap_alloc's miss summary is a cache over the free list (derivable, pinned
+// address-for-address by test-heap-miss-index.js). Every setup() forgets it,
+// and the exact-delta comparisons below leave it and its skip counter out.
+const MISS_SUMMARY = ['heap_stat_miss_skips', 'heap_fl_known', 'heap_fl_head', 'heap_fl_count', 'heap_fl_floor',
+  'heap_fl_top0', 'heap_fl_top1', 'heap_fl_top2', 'heap_fl_top3'];
 const fields = ['image_base', 'heap_ptr', 'heap_end', 'heap_arena_record', 'free_list',
   'heap_large_free', 'reg_base', 'last_error', 'heap_stat_allocs', 'heap_stat_frees', 'heap_stat_steps', 'heap_stat_misses', 'heap_stat_miss_steps', 'heap_arena_hint',
-  ...Array.from({ length: 31 }, (_, i) => 'heap_bin' + i)];
-const type = f => f === 'heap_stat_steps' || f === 'heap_stat_miss_steps' || f.startsWith('heap_bin') ? 'i64' : 'i32';
+  ...Array.from({ length: 31 }, (_, i) => 'heap_bin' + i), ...MISS_SUMMARY];
+const type = f => f === 'heap_stat_steps' || f === 'heap_stat_miss_steps' || f.startsWith('heap_bin') || f.startsWith('heap_fl_top') ? 'i64' : 'i32';
 const ops = ['bind', 'writer_enter', 'writer_leave', 'reader_enter', 'reader_leave', 'exclusive', 'detach', 'abandon'];
 const extra = ops.map(n => `(export "dw_${n}" (func $hx_${n}))`).join('\n') +
   fields.map(f => `(func (export "dw_get_${f}") (result ${type(f)}) (global.get $${f}))
@@ -163,7 +168,9 @@ async function main(reallocation = false, localCases = null, family = null) {
   const report = { moduleSha256: sha(bytes), memoryBytes: memory.buffer.byteLength,
     instances: 2, nativeWorkers: 1, globalsPerInstance: exported.added, checks: [],
     cpu: null, fps: null, originalRuns: 0, compactorAdmissionEnabled: false };
-  const snapshot = async () => ({ memory: sha(view), globals: [globals(e), await peer('globals')] });
+  const cached = new Set();
+  const strip = g => Object.fromEntries(Object.entries(g).filter(([n]) => !cached.has(n)));
+  const snapshot = async () => ({ memory: sha(view), globals: [strip(globals(e)), strip(await peer('globals'))] });
   const check = async (name, fn) => {
     await fn(); report.checks.push({ name, pass: true }); console.log('PASS ' + name);
   };
@@ -181,7 +188,7 @@ async function main(reallocation = false, localCases = null, family = null) {
     const end = record(blocks, live, reserve);
     for (const [f, v] of Object.entries({ image_base: image, heap_ptr: end, heap_end: base + (reserve || 0x10000),
       heap_arena_record: rec, free_list: free, heap_large_free: 0, heap_stat_allocs: 0, heap_stat_frees: 0,
-      heap_stat_steps: 0n, heap_stat_misses: 0, heap_stat_miss_steps: 0n, heap_arena_hint: 0, reg_base: regs, last_error: 0x13572468 })) {
+      heap_stat_steps: 0n, heap_stat_misses: 0, heap_stat_miss_steps: 0n, heap_arena_hint: 0, reg_base: regs, last_error: 0x13572468, heap_fl_known: 0 })) {
       e['dw_set_' + f](v); await peer('dw_set_' + f, v);
     }
     u32(regs,0x76543210); u32(regs+16,0x100000);
@@ -226,6 +233,7 @@ async function main(reallocation = false, localCases = null, family = null) {
       assert.equal(changed.length, 1); names[f] = changed[0];
       await peer('dw_set_' + f, old); assert.deepEqual(await peer('globals'), before);
     }
+    for (const f of MISS_SUMMARY) cached.add(names[f]);
     const p = base + 4, bin = (head, tail = head) => BigInt(head) | (BigInt(tail) << 32n);
     async function api(label, name, args, expected, patches=[], changed={}, instance=1) {
       u32(regs,0x76543210); u32(regs+16,0x100000);

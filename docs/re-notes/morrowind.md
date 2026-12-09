@@ -155,6 +155,100 @@ to batch 250k, tick 2, GL up), user CPU:
 About 41% less. Left afterwards: `$heap_alloc` 5.4%, `$heap_arena_find` 1.2%,
 so size-class free lists would not buy much more.
 
+### Heap miss summary on the boot to the menu (2026-12-08, run 20261208-morrowind-heap-ab)
+
+ea02b5f23 makes `$heap_alloc` skip first-fit misses that cannot succeed (see
+heroes3-demo.md, "Heap miss summary"). On this load it changes nothing you
+can measure, because the heap had already stopped costing anything.
+
+The fixed work is a fixed ESC train, keydown/keyup every 1500 batches from
+6000 to 528000, at tick 2 with GL up. The menu (Load / Options / Credits /
+Exit) is on screen by batch 439k on both machines. So "boot to batch 440k"
+is the boot to the menu. The loading splash shows from before 100k ("Loading
+Morrowind.esm") to about 400k ("Initializing Data..."). There were two pairs of arms:
+
+- dee29f002 against ea02b5f23. Both die at about 444k on the handoff crash
+  described under Threads, so these runs stop at 440k.
+- dee29f002 with 6122f0ea8's fix applied, against 6122f0ea8 itself.
+
+In both pairs the wasm differs only by the heap hunk. Results are deterministic:
+
+| boot to 440k | control | patch |
+|---|---|---|
+| allocs / frees | 1,299,214 / 586,864 | same |
+| first-fit misses | 783,373 | 783,373, of which 783,347 skipped |
+| miss walk steps | 74,074 | 2,905 |
+| all walk steps | 401,911 | 330,742 |
+| `heap_ptr` / `free_list` / size census | `0x03ba9238` / `0x01f4c3e0` | identical |
+| API calls; frames at 100k/200k/300k/385k (laptop), 439k (box) | 18,478,765 | identical |
+
+At 560k, on the 6122f0ea8 arms: misses 783,374 (783,348 skipped), miss steps
+74,508 → 2,905, heap state and frames to 545k identical.
+
+**The misses were already cheap.** There are 783K of them but only 0.09 walk
+steps each. Morrowind's misses are small requests that the exact-size bins
+(0e43eff2b, 2026-09-19, landed after the 5.4% figure above) already answer,
+or that meet a nearly empty ordinary list. H3's save load is different: there
+each miss walked about 8.5K blocks. The fix removes 71K steps over 440k
+batches.
+
+Self time, `--cpu-prof-window=100000:440000` (laptop, about 127 s sampled):
+
+| function | control | patch |
+|---|---|---|
+| `$heap_alloc` | 58.5 ms (0.05%) | 44.4 ms (0.04%) |
+| `$heap_arena_find` | 130 ms (0.10%) | 127 ms (0.10%) |
+| `$heap_free_impl` | 235 ms (0.18%) | 129 ms (0.10%) |
+| `$handle_HeapFree` | 770 ms (0.60%) | 677 ms (0.54%) |
+
+So the September 20% (then 5.4%) is gone, and it was gone before ea02b5f23.
+
+x86 timing used a disposable Boat box (bx_dyvbj87v, 4 vCPU EPYC, node
+24.22.1). GL ran on Xvfb with Mesa 25.2.8 llvmpipe, which is software GL, so
+user CPU includes llvmpipe's threads. That makes the numbers comparable
+between these arms but not to the September CPU numbers. No run logged `[gl]
+context creation FAILED`. Every run had the same frame md5, API count and
+presents (9794). Whole-run `/usr/bin/time` user CPU, interleaved blocks of
+`ctl patch ctl2 ctl2 patch ctl`, where ctl2 is a separate control build
+(byte-identical wasm, so it gives the null band):
+
+| fixed work | control | patch | null ctl2 | patch/ctl per block | null per block |
+|---|---|---|---|---|---|
+| 440k, dee29f002 vs ea02b5f23, n=8 each | median 92.7 s | 92.9 s | 99.7 s | 0.977, 1.038, 0.911, 0.583 | 1.022, 1.077, 0.487, 0.522 |
+| 450k, 6122f0ea8 ± heap hunk, n=6 each | median 98.4 s | 96.2 s | 97.6 s | 0.997, 1.148, 0.974 | 1.007, 0.985, 0.940 |
+
+**The box was not quiet.** Four runs in the first series took 281-318 s,
+with 21 s of sys against the usual 1.5 s. One run in the second series took
+130 s with 6.6 s of host steal. Steal was recorded per run in the second
+series, and the slow runs line up with it. Even in clean blocks the null
+pair swings ±6%. The patch moved the median by +0.2% and -2.2%, both inside
+the null band. That fits what the counts predict: at most a few tens of ms
+out of about 95 s.
+
+**What is hot in the load now**, from the same laptop profile (wall-sampled,
+so blocked time shows too):
+
+- `$uop_fast` 19-20%.
+- The x87 group, about 10%: `$th_fpu_mem_ro`, `$phys80_exchange` /
+  `_materialize` / `_decode`, `$fpu_exec_*`, `$th_fpu_reg`.
+- `receive` in `lib/process-desktop.js`, 10-15%. This is `Atomics.wait` on the
+  process-desktop authority. Nearly all of it comes from one wrapper:
+  `foreground_window` (GetForegroundWindow) makes a synchronous
+  `foreground-query` round trip on every call. It is waiting rather than
+  CPU, but it is the largest single non-wasm item and the next thing to look
+  at.
+- One headless-gl native frame, about 9% (named `vertexAttribI4ui` or
+  `vulkanDestroyInstance` depending on the run), plus `readPixelsInto` 2.6%.
+  Its callers are GL state calls under `gpu_stream_kick` and the Present
+  readback.
+- The `run.js` main closure, 6-7%.
+
+`_stricmp` and the heap no longer appear.
+
+Building on the box: one control build stopped at `check-build-budget` (compile
+CPU over budget while an rsync ran). The wasm had already been written, and
+its hash matched.
+
 ### The GPU sync per draw
 
 Past the cell load, the world window (batches 560k-600k) is almost all native
@@ -252,6 +346,108 @@ binkw32 starts two worker threads that sit in `WaitForSingleObject` at
 binkw32 `+0xd3c3` (runtime `0x8e13c3` when binkw32 loads at `0x8d4000`,
 origBase `0x30000000`). quartz threads appear and exit per graph; one reports
 `EIP=0 (likely call/jmp to NULL)` when its thread proc returns — harmless.
+
+### Cooperative heap handoff refused a long free list (2026-12-08, FIXED)
+
+From f11a892b9 (2026-12-05) until this fix, the CLI died at batch ~444k (tick
+2), at the end of "Initializing Data...", with `Invalid cooperative thread heap
+handoff` from `_dropExitedSlotHandles` <- `_allocWorkerSlot`: the title-music
+DirectShow threads 4-6 had exited and the next CreateThread reused a slot. The
+retirement moves an exited thread's free list onto main's
+(`thread_adopt_heap_free`, `src/10i-thread-lifetime.wat`), validating both
+chains first with `$d3d_render_list_tail`, which treats any list over 65536
+nodes as a cycle. Main's free list at that point holds ~152,659 blocks
+(101K of them 16-byte), so every handoff was refused. The walk is now
+`$thread_heap_chain_tail`: the same per-node checks, Brent cycle detection
+instead of the node cap. The refusal message names the list and status
+(-1 incoming / -2 receiving invalid / -3 chains intersect).
+`test/test-thread-heap-handoff-long-list.js` covers it. Run
+`scratch/runs/20261208-coop-heap-handoff`: the same fixed ESC recipe
+(`mw-count.sh`, tick 2, headless GL) now goes past the slot reuse at ~444k and
+two more reuses after it, reaching the main menu (`mw-fix-p545000.png`) at batch
+546000, exit 0. At exit the main free list holds 170,505 blocks.
+
+Same 65536-node cap elsewhere (fixed in the next subsection):
+- the **software D3D9 executor** (`lib/d3d9-software-backend.js` `prepare`)
+  validates the native free list with the capped walk. With GL unavailable
+  (the display was asleep for the first attempt), Morrowind crashes at batch
+  234411 with `invalid native free list ... reason 1, validatedNodes 65536`
+  (`attempt1-display-asleep/`). Under headless GL that walk does not run.
+- `d3d_render_adopt_free_list` (render-worker handoff) uses the same capped walk.
+- `$heap_alloc`'s miss walk cuts the free list at step 65536 and leaks
+  everything past the cut. That loses memory but does not crash.
+
+### The other three 65536-node caps (2026-12-08, FIXED)
+
+All three now go through one validator, `$heap_chain_tail`
+(`src/10-helpers.wat`, formerly `$thread_heap_chain_tail`): per-node checks
+plus Brent cycle detection, no length limit. `$d3d_render_list_tail` is gone.
+
+- **Software D3D9 `prepare`.** The JS only calls `d3d_render_coalesce_heap`;
+  the cap was in its validation walk (`$d3d_render_list_tail`), and the
+  failure record comes from `d3d_render_free_list_diagnostic`, whose reason 1
+  was "walk limit: cycle or >65536 nodes". Coalesce now validates with
+  `$heap_chain_tail`; the diagnostic's reason 1 is a Brent-detected cycle
+  only. The merge sort was always O(n log n) and needs no bound once the list
+  is proven acyclic.
+- **`d3d_render_adopt_free_list`** validates both chains with
+  `$heap_chain_tail` (cycles and shared tails still return -1).
+- **`$heap_alloc`'s first-fit walk** cut the list at step 65537: it stored 0
+  into the previous kept block's next link (or `$free_list`) and fell through
+  to the bump path. So it did both: stopped searching *and* truncated, and
+  every block past the cut was leaked for good. The cap was the WordPad
+  double-free cycle guard, not a cost guard. It is now Brent cycle detection
+  inside the walk: a list of any length is walked whole, so the result is
+  exactly what an uncapped first fit returns, and lists under 65536 walk
+  exactly as before (same addresses, same list writes). A real cycle is still
+  cut where it is detected, but loudly now: `[heap] free-list cycle at block
+  ...` from `heap_oom_trace` reason 7, and `cycleCuts=` (heap stat 6) in
+  run.js's `heap stats:` line. A cycle-cut walk may have counted loop blocks
+  twice, so it leaves the miss summary unknown; every other walk sets it
+  exactly as before. `$heap_free_impl` no longer forgets the summary once the
+  list reaches 65536 blocks (that existed only because the next walk would
+  cut), so long lists keep their certain-miss skips.
+
+`test/test-heap-free-list-long.js` builds 70K-node lists from the production
+allocator and checks software `prepare`/coalesce, render adoption (incoming
+and receiving > 65536, cycle and double adoption refused), first fit past node
+65536 with no block lost, and the miss summary on a 70K list. All three
+first-fit, coalesce and adopt parts fail on 6122f0ea8 and pass here
+(run `scratch/runs/20261208-heap-65536`).
+
+Morrowind on this build (run `scratch/runs/20261208-heap-65536`, recipe
+`mw-nogl.sh` / `mw-gl.sh`, both 546000-batch ESC route):
+
+- **No GL** (`--d3d9-gps=software`; with no renderer at all the game stops
+  at its own "Render Creation Error" box at batch ~6000): passes batch
+  234411 with no free-list rejection and no cycle cut, reaching "Initializing
+  Data" at 385000. The run stopped at its 2980 s wall limit at batch 396083,
+  so it did not reach the menu (the box was at load 50 to 250). Heap at exit:
+  `allocs=1425331 steps=581640431 (408.1/alloc) misses=44980
+  missSteps=35752 missSkips=44737 cycleCuts=0 freeList=65722`.
+- **Headless GL**: the menu at 545000. Heap counts are identical to the
+  6122f0ea8 run at 546000: `steps=592266 (0.4/alloc) misses=783374
+  missSteps=2905 missSkips=783348 cycleCuts=0 freeList=170505`. The GL path
+  never had a walk longer than 65536 steps, and the uncapped summary changes
+  nothing there.
+
+**Walk cost on the software path.** It is 408 steps per allocation, against
+0.4 with GL, and the cap removal is not the cause. Every software `prepare`
+calls `d3d_render_coalesce_heap`, which flushes the bins into the main list
+and sorts it by size. Tens of thousands of small blocks then lead the list,
+and every request over 256 bytes walks past them. Measured with
+`coalesce-cost.js` in that run:
+
+| list (blocks) | coalesce | one 600-byte first fit |
+|---|---|---|
+| ~20K | ~9 ms | 20K steps, 0.3 ms |
+| ~60K | ~30 ms | 47K steps, ~1.2 ms |
+| ~150K | ~300 ms | 130K steps, ~14 ms |
+
+That puts the no-GL run's 581M steps at about 15 to 60 s of its 2983 s.
+The cap never bounded this cost: it cut the list and leaked the rest. If the
+software path becomes the bottleneck, the fix is in coalesce (re-bin blocks
+of 256 bytes or less instead of leaving them at the head), not a walk limit.
 
 ## What is hot now, and whether "C++ opts" is the lever (2026-09-19)
 

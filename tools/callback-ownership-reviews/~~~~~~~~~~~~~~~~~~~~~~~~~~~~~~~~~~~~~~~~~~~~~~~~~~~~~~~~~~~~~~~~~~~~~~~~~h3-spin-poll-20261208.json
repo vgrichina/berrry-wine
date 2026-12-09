@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch_inner",
+      "baseSHA256": "b82dd103b92276feb90468d7996d08cec689dbb97ab84775342f55eae4bf24ed",
+      "sha256": "f22b80fe172c3206b294aab47320f241326e9a48c90721dd82169f21a36afe46",
+      "reason": "Review 20261208 clock-spin poll classification: besides $spin_nonpoll_seq (non-clock calls, unchanged), the dispatcher now also increments $spin_work_seq for calls outside $spin_is_poll (clock reads plus IsIconic, GetCursorPos, ScreenToClient, ClientToScreen, Enter/LeaveCriticalSection, GetCurrentThreadId, GetWindowThreadProcessId). Counters only the spin detector reads; no EIP write, callback, continuation, frame or lifetime change. Tested by test/test-clock-spin-poll-loop.js. Broader callback ownership remains pending."
+    },
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "c8c48e22d9af4ad09d4cf79abd78b20bbe80019b630c1e03a08695021cbf74bc",
+      "sha256": "e27cafa830f7773795a8b5b9356fb3f6616760782547cd1e18f4b1cfcd37ccbe",
+      "reason": "Review 20261208 clock-spin polling-loop evidence: the proven-empty, Win32-dispatched path that already rolls back $spin_nonpoll_seq also rolls back $spin_work_seq and records $blocks_now in $spin_empty_peek_blk/$spin_empty_peek_seen, which only the clock detector reads. No message, EIP write, callback, continuation, frame or lifetime change; the delivered and filtered paths are untouched. Tested by test/test-clock-spin-poll-loop.js. Broader callback ownership remains pending."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:test_peek_spin_once",
+      "baseSHA256": "3c0cfcbcfd2654074ad61907d35ad86d942fae9a75370d485810c6c0c93ce0e6",
+      "sha256": "d1aca1a57e63391e6c0faa73ce45e87e5586f2b40dac6946b680f0b344890f01",
+      "reason": "Review 20261208 test seam: models the dispatcher by also incrementing $spin_work_seq alongside $spin_nonpoll_seq before calling the real PeekMessageA handler. Test-only counter bookkeeping; the existing EIP/ESP save and restore are unchanged. Broader callback ownership remains pending."
+    }
+  ]
+}

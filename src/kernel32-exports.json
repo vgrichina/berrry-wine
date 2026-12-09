@@ -2368,6 +2368,8 @@
     { "name": "SetFilePointerEx", "api": "SetFilePointerEx", "ordinal": 649 },
     { "name": "EnumSystemLocalesW", "api": "EnumSystemLocalesW", "ordinal": 650 },
     { "name": "GetFileAttributesExA", "api": "GetFileAttributesExA", "ordinal": 651 },
-    { "name": "GetFileAttributesExW", "api": "GetFileAttributesExW", "ordinal": 652 }
+    { "name": "GetFileAttributesExW", "api": "GetFileAttributesExW", "ordinal": 652 },
+    { "name": "GetOverlappedResult", "api": "GetOverlappedResult", "ordinal": 653 },
+    { "name": "CancelIo", "api": "CancelIo", "ordinal": 654 }
   ]
 }

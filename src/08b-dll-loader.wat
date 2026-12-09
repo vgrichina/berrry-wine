@@ -321,7 +321,7 @@
     (local $rsrc_rva_d i32) (local $rsrc_size_d i32) (local $rsrc_ptr i32)
     (local $image_size i32) (local $image_end i32) (local $sparse i32)
     (local $life i32) (local $generation i32) (local $reservation_capacity i32)
-    (local $claim_tries i32)
+    (local $claim_tries i32) (local $hdr_image_size i32) (local $import_size i32)
     (global.set $last_loaded_dll_index (i32.const -1))
     ;; Staging, address choice, mapping and the row are one critical section
     ;; ($dll_load_lock_begin). A caller that staged the image already holds the
@@ -373,6 +373,7 @@
     ;; Headers themselves are copied into the image, so reject a declared
     ;; header extent that escapes either the file or SizeOfImage.
     (local.set $image_size (i32.load (i32.add (local.get $pe_off) (i32.const 80))))
+    (local.set $hdr_image_size (local.get $image_size))
     (if (i32.or (i32.eqz (local.get $image_size))
           (i32.or
             (i32.gt_u (i32.load (i32.add (local.get $pe_off) (i32.const 84))) (local.get $size))
@@ -484,6 +485,7 @@
     (local.set $export_rva (i32.load (i32.add (local.get $pe_off) (i32.const 120))))
     (local.set $export_size (i32.load (i32.add (local.get $pe_off) (i32.const 124))))
     (local.set $import_rva (i32.load (i32.add (local.get $pe_off) (i32.const 128))))
+    (local.set $import_size (i32.load (i32.add (local.get $pe_off) (i32.const 132))))
     (local.set $reloc_rva (i32.load (i32.add (local.get $pe_off) (i32.const 160))))
     (local.set $reloc_size (i32.load (i32.add (local.get $pe_off) (i32.const 164))))
     ;; IMAGE_DIRECTORY_ENTRY_TLS (9). A DLL with static TLS cannot suppress
@@ -525,10 +527,29 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $sl)))
 
-    ;; Process base relocations
-    (if (i32.and (i32.ne (local.get $reloc_rva) (i32.const 0))
-                 (i32.ne (local.get $delta) (i32.const 0)))
-      (then (call $process_relocations (local.get $load_addr) (local.get $reloc_rva) (local.get $reloc_size) (local.get $delta))))
+    ;; Process base relocations, then preflight the import directory, both
+    ;; before the row is published (issue #22): a malformed directory is a
+    ;; rejected load exactly like a truncated section above. Only the sparse
+    ;; reservation is given back; a low claim stays consumed address space,
+    ;; as the image bytes already written there belong to no row.
+    (block $image_ok
+      (block $image_bad
+        (if (i32.and (i32.ne (local.get $reloc_rva) (i32.const 0))
+                     (i32.ne (local.get $delta) (i32.const 0)))
+          (then
+            (br_if $image_bad (i32.eqz (call $process_relocations (local.get $load_addr)
+              (local.get $reloc_rva) (local.get $reloc_size) (local.get $delta)
+              (local.get $hdr_image_size))))))
+        ;; -1 (malformed) is also no room: thunk_room compares unsigned.
+        (if (i32.ne (local.get $import_rva) (i32.const 0))
+          (then
+            (br_if $image_bad (i32.eqz (call $thunk_room (call $pe_import_preflight
+              (local.get $load_addr) (local.get $import_rva) (local.get $import_size)
+              (local.get $hdr_image_size) (i32.const 1)))))))
+        (br $image_ok))
+      (if (local.get $sparse)
+        (then (drop (call $virtual_map_release (local.get $load_addr)))))
+      (br $map_fail))
 
     ;; Store DLL metadata in DLL_TABLE
     (local.set $tbl_ptr (i32.add (global.get $DLL_TABLE) (i32.mul (local.get $dll_idx) (i32.const 32))))
@@ -596,7 +617,8 @@
 
     ;; Process DLL's own imports (resolve to our thunks)
     (if (i32.ne (local.get $import_rva) (i32.const 0))
-      (then (call $process_dll_imports (local.get $load_addr) (local.get $import_rva))))
+      (then (call $process_dll_imports (local.get $load_addr) (local.get $import_rva)
+        (local.get $hdr_image_size))))
 
     ;; Static TLS, after relocation (the directory holds VAs) and before
     ;; DllMain, which may already use __declspec(thread) data.
@@ -728,36 +750,153 @@
     (i32.store (local.get $flags_ptr) (i32.or (local.get $flags) (i32.const 2)))
     (i32.const 1))
 
-  ;; Process base relocations: apply delta to all HIGHLOW fixups
-  (func $process_relocations (param $load_addr i32) (param $reloc_rva i32) (param $reloc_size i32) (param $delta i32)
-    (local $ptr i32) (local $end i32) (local $block_va i32) (local $block_size i32)
-    (local $num_entries i32) (local $j i32) (local $entry i32) (local $type i32) (local $offset i32)
-    (local $fixup_wa i32) (local $old_val i32)
-    (local.set $ptr (call $g2w (i32.add (local.get $load_addr) (local.get $reloc_rva))))
-    (local.set $end (i32.add (local.get $ptr) (local.get $reloc_size)))
-    (block $done (loop $block
-      (br_if $done (i32.ge_u (local.get $ptr) (local.get $end)))
-      (local.set $block_va (i32.load (local.get $ptr)))
-      (local.set $block_size (i32.load (i32.add (local.get $ptr) (i32.const 4))))
-      (br_if $done (i32.eqz (local.get $block_size)))
-      (local.set $num_entries (i32.shr_u (i32.sub (local.get $block_size) (i32.const 8)) (i32.const 1)))
-      (local.set $j (i32.const 0))
-      (block $ed (loop $el
-        (br_if $ed (i32.ge_u (local.get $j) (local.get $num_entries)))
-        (local.set $entry (i32.load16_u (i32.add (local.get $ptr) (i32.add (i32.const 8) (i32.shl (local.get $j) (i32.const 1))))))
-        (local.set $type (i32.shr_u (local.get $entry) (i32.const 12)))
-        (local.set $offset (i32.and (local.get $entry) (i32.const 0xFFF)))
-        ;; Type 3 = IMAGE_REL_BASED_HIGHLOW (32-bit fixup)
-        (if (i32.eq (local.get $type) (i32.const 3))
+  ;; ---- PE subparser bounds (issue #22) --------------------------------------
+  ;; The import and relocation walks below read RVAs out of the image itself,
+  ;; so every one is checked against SizeOfImage before it is dereferenced.
+  ;; Callers bound $rva first; $g2w keeps a sparse-rebased image correct.
+  (func $pe_image_u32 (param $load_addr i32) (param $rva i32) (result i32)
+    (i32.load (call $g2w (i32.add (local.get $load_addr) (local.get $rva)))))
+  ;; 1 when a NUL ends the string at $rva before SizeOfImage.
+  (func $pe_image_cstr_in (param $load_addr i32) (param $rva i32) (param $image_size i32) (result i32)
+    (block $no (loop $scan
+      (br_if $no (i32.ge_u (local.get $rva) (local.get $image_size)))
+      (if (i32.eqz (i32.load8_u (call $g2w (i32.add (local.get $load_addr) (local.get $rva)))))
+        (then (return (i32.const 1))))
+      (local.set $rva (i32.add (local.get $rva) (i32.const 1)))
+      (br $scan)))
+    (i32.const 0))
+
+  ;; Validate an import directory before either loader walks it. Returns the
+  ;; number of lookup entries (an upper bound on the thunks the walk reserves),
+  ;; or -1 when the walk would leave the image: a descriptor, DLL name, lookup
+  ;; (OriginalFirstThunk) slot, IAT slot or hint/name entry outside
+  ;; SizeOfImage, or a list with no terminator inside it. The terminator is
+  ;; the same one the walks use, a zero FirstThunk.
+  ;;
+  ;; The directory Size: the NT loader ignores it and walks to the null
+  ;; descriptor, and some real images understate it -- DirectX 5's RFMDD.DLL
+  ;; declares 60 bytes for three descriptors plus the terminator. So when the
+  ;; Size is plausible (>= one descriptor and inside the image) every LIVE
+  ;; descriptor must lie within it, but the terminator may sit just past it;
+  ;; a zero or out-of-image Size falls back to SizeOfImage as the bound. A
+  ;; scan of the 3614 PE32 images under test/binaries found none rejected by
+  ;; this rule or by the slot/name bounds.
+  ;;
+  ;; $check_names 0 skips the hint/name bound: once an image is bound, an IAT
+  ;; that doubles as the lookup list (no OriginalFirstThunk) holds thunk and
+  ;; export addresses, not name RVAs.
+  (func $pe_import_preflight (param $load_addr i32) (param $import_rva i32)
+      (param $import_size i32) (param $image_size i32) (param $check_names i32) (result i32)
+    (local $desc i32) (local $desc_end i32) (local $iat i32) (local $ilt i32)
+    (local $entry i32) (local $count i32)
+    (if (i32.or (i32.lt_u (local.get $image_size) (i32.const 20))
+          (i32.gt_u (local.get $import_rva) (i32.sub (local.get $image_size) (i32.const 20))))
+      (then (return (i32.const -1))))
+    (local.set $desc_end (local.get $image_size))
+    (if (i32.and (i32.ge_u (local.get $import_size) (i32.const 20))
+          (i32.le_u (local.get $import_size)
+            (i32.sub (local.get $image_size) (local.get $import_rva))))
+      (then (local.set $desc_end (i32.add (local.get $import_rva) (local.get $import_size)))))
+    (local.set $desc (local.get $import_rva))
+    (block $done (loop $walk
+      (if (i32.gt_u (local.get $desc) (i32.sub (local.get $image_size) (i32.const 20)))
+        (then (return (i32.const -1))))
+      (local.set $iat (call $pe_image_u32 (local.get $load_addr)
+        (i32.add (local.get $desc) (i32.const 16))))
+      (br_if $done (i32.eqz (local.get $iat)))
+      (if (i32.gt_u (i32.add (local.get $desc) (i32.const 20)) (local.get $desc_end))
+        (then (return (i32.const -1))))
+      (if (i32.eqz (call $pe_image_cstr_in (local.get $load_addr)
+            (call $pe_image_u32 (local.get $load_addr) (i32.add (local.get $desc) (i32.const 12)))
+            (local.get $image_size)))
+        (then (return (i32.const -1))))
+      (local.set $ilt (call $pe_image_u32 (local.get $load_addr) (local.get $desc)))
+      (if (i32.eqz (local.get $ilt)) (then (local.set $ilt (local.get $iat))))
+      ;; image_size >= 20, so image_size - 4 cannot wrap, and a slot that
+      ;; passed this bound cannot wrap when it advances by 4.
+      (block $list_done (loop $list
+        (if (i32.or (i32.gt_u (local.get $ilt) (i32.sub (local.get $image_size) (i32.const 4)))
+                    (i32.gt_u (local.get $iat) (i32.sub (local.get $image_size) (i32.const 4))))
+          (then (return (i32.const -1))))
+        (local.set $entry (call $pe_image_u32 (local.get $load_addr) (local.get $ilt)))
+        (br_if $list_done (i32.eqz (local.get $entry)))
+        ;; A name import's hint word and NUL-terminated name lie in the image.
+        ;; Bit 31 clear keeps entry + 2 from wrapping.
+        (if (i32.and (i32.ne (local.get $check_names) (i32.const 0))
+              (i32.eqz (i32.and (local.get $entry) (i32.const 0x80000000))))
           (then
-            (local.set $fixup_wa (call $g2w (i32.add (local.get $load_addr) (i32.add (local.get $block_va) (local.get $offset)))))
-            (local.set $old_val (i32.load (local.get $fixup_wa)))
-            (i32.store (local.get $fixup_wa) (i32.add (local.get $old_val) (local.get $delta)))))
-        ;; Type 0 = IMAGE_REL_BASED_ABSOLUTE (padding, skip)
-        (local.set $j (i32.add (local.get $j) (i32.const 1)))
-        (br $el)))
-      (local.set $ptr (i32.add (local.get $ptr) (local.get $block_size)))
-      (br $block))))
+            (if (i32.eqz (call $pe_image_cstr_in (local.get $load_addr)
+                  (i32.add (local.get $entry) (i32.const 2)) (local.get $image_size)))
+              (then (return (i32.const -1))))))
+        (local.set $count (i32.add (local.get $count) (i32.const 1)))
+        (local.set $ilt (i32.add (local.get $ilt) (i32.const 4)))
+        (local.set $iat (i32.add (local.get $iat) (i32.const 4)))
+        (br $list)))
+      (local.set $desc (i32.add (local.get $desc) (i32.const 20)))
+      (br $walk)))
+    (local.get $count))
+
+  ;; Apply $delta to every HIGHLOW fixup. Returns 0, having changed nothing,
+  ;; when the directory is malformed: pass 0 validates the whole walk and only
+  ;; pass 1 writes. Rejected: a directory outside SizeOfImage; fewer than 8
+  ;; bytes left for a block header; SizeOfBlock 1..7 (whose (size-8)>>1 entry
+  ;; count used to underflow) or larger than the bytes remaining; a HIGHLOW
+  ;; fixup whose 4 bytes end past SizeOfImage. A zero SizeOfBlock still ends
+  ;; the walk, as before. Types other than HIGHLOW (3) and ABSOLUTE (0) are
+  ;; skipped as they always were; none occur in the test/binaries corpus.
+  (func $process_relocations (param $load_addr i32) (param $reloc_rva i32) (param $reloc_size i32)
+      (param $delta i32) (param $image_size i32) (result i32)
+    (local $pass i32) (local $pos i32) (local $end i32) (local $block_va i32) (local $block_size i32)
+    (local $block_wa i32) (local $num_entries i32) (local $j i32) (local $entry i32) (local $offset i32)
+    (local $fixup_wa i32)
+    (if (i32.or (i32.gt_u (local.get $reloc_rva) (local.get $image_size))
+          (i32.gt_u (local.get $reloc_size) (i32.sub (local.get $image_size) (local.get $reloc_rva))))
+      (then (return (i32.const 0))))
+    (local.set $end (i32.add (local.get $reloc_rva) (local.get $reloc_size)))
+    (loop $passes
+      (local.set $pos (local.get $reloc_rva))
+      (block $done (loop $block
+        (br_if $done (i32.ge_u (local.get $pos) (local.get $end)))
+        (if (i32.lt_u (i32.sub (local.get $end) (local.get $pos)) (i32.const 8))
+          (then (return (i32.const 0))))
+        (local.set $block_va (call $pe_image_u32 (local.get $load_addr) (local.get $pos)))
+        (local.set $block_size (call $pe_image_u32 (local.get $load_addr)
+          (i32.add (local.get $pos) (i32.const 4))))
+        (br_if $done (i32.eqz (local.get $block_size)))
+        (if (i32.or (i32.lt_u (local.get $block_size) (i32.const 8))
+              (i32.gt_u (local.get $block_size) (i32.sub (local.get $end) (local.get $pos))))
+          (then (return (i32.const 0))))
+        (local.set $num_entries (i32.shr_u (i32.sub (local.get $block_size) (i32.const 8)) (i32.const 1)))
+        ;; A block lies inside the image, which is mapped as one span.
+        (local.set $block_wa (call $g2w (i32.add (local.get $load_addr) (local.get $pos))))
+        (local.set $j (i32.const 0))
+        (block $ed (loop $el
+          (br_if $ed (i32.ge_u (local.get $j) (local.get $num_entries)))
+          (local.set $entry (i32.load16_u (i32.add (local.get $block_wa)
+            (i32.add (i32.const 8) (i32.shl (local.get $j) (i32.const 1))))))
+          (local.set $offset (i32.and (local.get $entry) (i32.const 0xFFF)))
+          ;; Type 3 = IMAGE_REL_BASED_HIGHLOW (32-bit fixup)
+          (if (i32.eq (i32.shr_u (local.get $entry) (i32.const 12)) (i32.const 3))
+            (then
+              (if (i32.eqz (local.get $pass))
+                (then
+                  (if (i32.or (i32.gt_u (local.get $block_va) (local.get $image_size))
+                        (i32.gt_u (i32.add (local.get $offset) (i32.const 4))
+                          (i32.sub (local.get $image_size) (local.get $block_va))))
+                    (then (return (i32.const 0)))))
+                (else
+                  (local.set $fixup_wa (call $g2w (i32.add (local.get $load_addr)
+                    (i32.add (local.get $block_va) (local.get $offset)))))
+                  (i32.store (local.get $fixup_wa)
+                    (i32.add (i32.load (local.get $fixup_wa)) (local.get $delta)))))))
+          ;; Type 0 = IMAGE_REL_BASED_ABSOLUTE (padding, skip)
+          (local.set $j (i32.add (local.get $j) (i32.const 1)))
+          (br $el)))
+        (local.set $pos (i32.add (local.get $pos) (local.get $block_size)))
+        (br $block)))
+      (local.set $pass (i32.add (local.get $pass) (i32.const 1)))
+      (br_if $passes (i32.lt_u (local.get $pass) (i32.const 2))))
+    (i32.const 1))
 
   ;; Parse export directory and store metadata in DLL_TABLE entry
   (func $parse_exports (param $tbl_ptr i32) (param $load_addr i32) (param $export_rva i32)
@@ -1142,7 +1281,11 @@
 
   ;; Process a loaded DLL's imports — create thunks for system DLLs,
   ;; resolve against other loaded DLLs if found.
-  (func $process_dll_imports (param $load_addr i32) (param $import_rva i32)
+  ;; load_dll ran $pe_import_preflight over this directory before publishing
+  ;; the row. The lock is released since, so the slot walk keeps its own
+  ;; SizeOfImage bound: a guest thread rewriting the list meanwhile stops the
+  ;; load loudly instead of walking the IAT out of the image.
+  (func $process_dll_imports (param $load_addr i32) (param $import_rva i32) (param $image_size i32)
     (local $data_addr i32)
     (local $desc_ptr i32) (local $ilt_rva i32) (local $iat_rva i32)
     (local $ilt_ptr i32) (local $iat_ptr i32) (local $entry i32) (local $thunk_addr i32)
@@ -1174,6 +1317,9 @@
       (local.set $ilt_ptr (call $g2w (i32.add (local.get $load_addr) (local.get $ilt_rva))))
       (local.set $iat_ptr (call $g2w (i32.add (local.get $load_addr) (local.get $iat_rva))))
       (block $fd (loop $fl
+        (if (i32.or (i32.gt_u (local.get $ilt_rva) (i32.sub (local.get $image_size) (i32.const 4)))
+                    (i32.gt_u (local.get $iat_rva) (i32.sub (local.get $image_size) (i32.const 4))))
+          (then (call $crash_unimplemented "DLL import table left its image during load")))
         (local.set $entry (i32.load (local.get $ilt_ptr)))
         (br_if $fd (i32.eqz (local.get $entry)))
         (if (i32.ge_s (local.get $resolved_dll) (i32.const 0))
@@ -1277,6 +1423,8 @@
             (call $update_thunk_end)))
         (local.set $ilt_ptr (i32.add (local.get $ilt_ptr) (i32.const 4)))
         (local.set $iat_ptr (i32.add (local.get $iat_ptr) (i32.const 4)))
+        (local.set $ilt_rva (i32.add (local.get $ilt_rva) (i32.const 4)))
+        (local.set $iat_rva (i32.add (local.get $iat_rva) (i32.const 4)))
         (br $fl)))
       (local.set $desc_ptr (i32.add (local.get $desc_ptr) (i32.const 20)))
       (br $dl))))
@@ -1363,6 +1511,29 @@
 
   ;; Patch a caller's imports for a specific loaded DLL.
   ;; Walks the caller's import descriptor and resolves against DLL exports.
+  ;; SizeOfImage of a mapped module: the EXE (clamped to the GUEST_BASE region,
+  ;; as $process_imports bounds it) or a published DLL row; 0 if neither.
+  (func $pe_module_image_size (param $base i32) (result i32)
+    (local $i i32)
+    (if (i32.eq (local.get $base) (global.get $image_base))
+      (then (return (select (global.get $exe_size_of_image) (global.get $GUEST_BASE_SIZE)
+        (i32.lt_u (global.get $exe_size_of_image) (global.get $GUEST_BASE_SIZE))))))
+    (local.set $i (call $dll_index_from_module (local.get $base)))
+    (if (i32.lt_s (local.get $i) (i32.const 0)) (then (return (i32.const 0))))
+    (i32.load offset=4 (i32.add (global.get $DLL_TABLE) (i32.shl (local.get $i) (i32.const 5)))))
+  ;; The host re-walks an import directory the loader already preflighted
+  ;; (issue #22). Re-check it against the module's image: if the guest has
+  ;; rewritten it out of bounds since, stop loudly rather than walk the IAT out
+  ;; of the image. An unknown base keeps the unchecked walk it always had.
+  (func $pe_import_recheck (param $base i32) (param $import_rva i32)
+    (local $size i32)
+    (local.set $size (call $pe_module_image_size (local.get $base)))
+    (if (i32.ne (local.get $size) (i32.const 0))
+      (then
+        (if (i32.lt_s (call $pe_import_preflight (local.get $base) (local.get $import_rva)
+              (i32.const 0) (local.get $size) (i32.const 0)) (i32.const 0))
+          (then (call $crash_unimplemented "import table left its image after load"))))))
+
   (func $patch_caller_iat (export "patch_caller_iat")
     (param $caller_base i32) (param $caller_import_rva i32)
     (param $target_dll_name_ptr i32) (param $dll_idx i32)
@@ -1371,6 +1542,7 @@
     (local $ilt_ptr i32) (local $iat_ptr i32) (local $entry i32)
     (local $resolved i32) (local $name_wa i32) (local $api_id i32) (local $thunk_addr i32)
     (local $crt_real i32) (local $no_ilt i32)
+    (call $pe_import_recheck (local.get $caller_base) (local.get $caller_import_rva))
     (local.set $desc_ptr (call $g2w (i32.add (local.get $caller_base) (local.get $caller_import_rva))))
     (block $id (loop $dl
       (local.set $ilt_rva (i32.load (local.get $desc_ptr)))
@@ -1535,6 +1707,7 @@
     (local $desc_ptr i32) (local $ilt_rva i32) (local $iat_rva i32)
     (local $dll_name_rva i32) (local $ilt_ptr i32) (local $iat_ptr i32)
     (local $entry i32) (local $resolved i32) (local $patched i32) (local $no_ilt i32)
+    (call $pe_import_recheck (local.get $caller_base) (local.get $caller_import_rva))
     (local.set $desc_ptr (call $g2w (i32.add (local.get $caller_base) (local.get $caller_import_rva))))
     (block $id (loop $dl
       (local.set $ilt_rva (i32.load (local.get $desc_ptr)))

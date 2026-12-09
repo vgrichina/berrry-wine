@@ -48,5 +48,10 @@
     "test": "test/test-snapshot-corpus-gameplay.js",
     "seconds": 600,
     "reason": "Twelve snapshot VERIFY rows, each three short app runs (save, load, re-save); measured about two and a half minutes on a laptop."
+  },
+  {
+    "test": "test/test-browser-lifecycle-engines-web.js",
+    "seconds": 540,
+    "reason": "Four headless browser contexts in sequence (Chromium, Firefox, WebKit, WebKit iPhone), each booting the page and five light launches (Solitaire x4, Boids once); measured 60-100 seconds per engine on a laptop."
   }
 ]

@@ -177,7 +177,11 @@
     (if (i32.eqz (local.get $state)) (then (return)))
     (if (i32.or (i32.eqz (local.get $length)) (i32.gt_u (local.get $length) (i32.const 0x1000000))) (then (return)))
     (if (i32.gt_u (local.get $pool) (i32.const 2)) (then (return)))
-    (if (i32.and (local.get $usage) (i32.const -537)) (then (return))) ;; WRITEONLY|SOFTWAREPROCESSING|DYNAMIC
+    ;; WRITEONLY|SOFTWAREPROCESSING|DONOTCLIP|POINTS|DYNAMIC. DONOTCLIP and
+    ;; POINTS are hints the runtime accepts on any buffer and that change
+    ;; nothing for a synchronous rasterizer that always clips; GTA III's
+    ;; RenderWare creates its 2D index buffer as DYNAMIC|DONOTCLIP|WRITEONLY.
+    (if (i32.and (local.get $usage) (i32.const -633)) (then (return)))
     (if (i32.and (i32.ne (i32.and (local.get $usage) (i32.const 512)) (i32.const 0))
       (i32.eq (local.get $pool) (i32.const 1))) (then (return)))
     (if (i32.eq (local.get $kind) (i32.const 7)) (then

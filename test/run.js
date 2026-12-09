@@ -805,6 +805,13 @@ const NO_SPIN_PARK = hasFlag('no-spin-park');
 const NO_CLOCK_PARK_SLEEP = hasFlag('no-clock-park-sleep');
 const SPIN_PARK_K = parseInt(getArg('spin-park-k', ''), 10);
 const SPIN_PARK = { clockWaits: 0, peekWaits: 0, guestMsAdded: 0 };
+// --trace-spin-park: one line per batch in which a guest instance's clock
+// park count moved -- batch, thread, parks this batch, and the parking
+// context (return PC, ESP, the millisecond it saw). Bounded by
+// --trace-from/--trace-to like the other categories. Where a game parks is
+// the question every new detector rule raises; the exit total cannot say.
+const TRACE_SPIN_PARK = hasFlag('trace-spin-park');
+const spinParkSeen = new Map();
 // --trace-sched[=N]: one compact line whenever what the threads are doing
 // changes, plus a heartbeat every N batches (default 5000) so a stall shows up
 // as a repeated line rather than as silence.
@@ -1710,6 +1717,7 @@ const countAddrs = COUNT_SPEC ? COUNT_SPEC.split(',').map(s => parseInt(s, 16)) 
 const VALUE_PROBE_SPEC = getArg('value-probe', null);
 const VALUE_PROBE_ON = VALUE_PROBE_SPEC !== null || hasFlag('value-probe') || VALUE_PROBE_RECORDS > 0;
 const VALUE_PROBE_FROM = parseInt(getArg('value-probe-from', '0'), 10) || 0;
+let valueProbeArmed = false;
 const VALUE_PROBE_OUT = getArg('value-probe-out', null);
 let valueProbeImpl = null;
 if (countAddrs.length > 16) { console.error('--count supports max 16 addresses'); process.exit(1); }
@@ -2141,11 +2149,26 @@ async function main() {
         // B:dump-mem:0xADDR[:LEN] — hexdump guest memory at that batch.
         scheduledInput.push({ batch, action: 'dump-mem',
           arg: parts[2], arg2: parts[3] });
+      } else if (kind === 'page-watch') {
+        // B:page-watch:0xADDR:LEN[:LABEL] — count guest writes per 4 KB page
+        // over ADDR..ADDR+LEN from this batch on (03a page-watch generations:
+        // every store, same-value ones included, from any thread or tier).
+        // B:page-watch-report[:LABEL] prints writes per page since the watch.
+        // LEN is decimal, as for dump-mem. A watched page sends its stores
+        // through the slow path, so the run is a census, not a timing.
+        scheduledInput.push({ batch, action: 'page-watch', arg: parts[2], arg2: parts[3], label: parts[4] || '' });
+      } else if (kind === 'page-watch-report') {
+        scheduledInput.push({ batch, action: 'page-watch-report', label: parts[2] || '' });
       } else if (kind === 'uop-report') {
         // B:uop-report — print the uop tier ledger (the lines the run's end
         // prints) at that batch, so a window's counts are the difference of
         // two reports instead of a whole run including boot.
         scheduledInput.push({ batch, action: 'uop-report' });
+      } else if (kind === 'guest-hash') {
+        // B:guest-hash — log the guest-state hash at that batch: memory but
+        // the emulator-private regions, plus EIP/EFLAGS/FPU words. Two
+        // builds that differ only in a tier or compiler must print the same.
+        scheduledInput.push({ batch, action: 'guest-hash' });
       } else if (kind === 'heap-walk') {
         // B:heap-walk:0xPTR — why GlobalLock/GlobalFree accept or refuse PTR.
         scheduledInput.push({ batch, action: 'heap-walk', arg: parts[2] });
@@ -2157,6 +2180,15 @@ async function main() {
         const ms = Number(parts[2]);
         if (!Number.isFinite(ms) || ms <= 0) throw new Error(`tick-ms needs a positive ms value, got ${parts[2]}`);
         scheduledInput.push({ batch, action: 'tick-ms', ms });
+      } else if (kind === 'spin-park-k') {
+        // B:spin-park-k:N — from this batch on, the spin-park threshold is N
+        // (0 = off) on every guest thread. --spin-park-k/--no-spin-park are
+        // execution flags a snapshot refuses to load across; this is the
+        // same A/B from ONE saved state, so a window's parks and timing are
+        // compared without two different boots in the way.
+        const k = Number(parts[2]);
+        if (!Number.isInteger(k) || k < 0) throw new Error(`spin-park-k needs an integer >= 0, got ${parts[2]}`);
+        scheduledInput.push({ batch, action: 'spin-park-k', k });
       } else if (kind === 'slot-count') {
         // B:slot-count[:LABEL] — log live WND_RECORDS slot count.
         scheduledInput.push({ batch, action: 'slot-count', label: parts[2] || '' });
@@ -7251,7 +7283,13 @@ async function main() {
 
   const regs = () => {
     const e = instance.exports;
-    const base = `EIP=${hex(e.get_eip())} EAX=${hex(e.get_eax())} ECX=${hex(e.get_ecx())} EDX=${hex(e.get_edx())} EBX=${hex(e.get_ebx())} ESP=${hex(e.get_esp())} EBP=${hex(e.get_ebp())} ESI=${hex(e.get_esi())} EDI=${hex(e.get_edi())}`;
+    let base = `EIP=${hex(e.get_eip())} EAX=${hex(e.get_eax())} ECX=${hex(e.get_ecx())} EDX=${hex(e.get_edx())} EBX=${hex(e.get_ebx())} ESP=${hex(e.get_esp())} EBP=${hex(e.get_ebp())} ESI=${hex(e.get_esi())} EDI=${hex(e.get_edi())}`;
+    // x87 stack state, printed only while a register is in use.
+    const fpuTags = e.get_fpu_tags ? e.get_fpu_tags() & 0xff : 0;
+    if (fpuTags) {
+      let depth = 0; for (let t = fpuTags; t; t &= t - 1) depth++;
+      base += ` FPU top=${e.get_fpu_top()} depth=${depth} tags=0x${fpuTags.toString(16)} sw=0x${(e.get_fpu_sw() & 0xffff).toString(16)}`;
+    }
     // A 16-bit task's segment registers decide what every one of the above
     // addresses. Printed only when there are any, so 32-bit traces are
     // unchanged.
@@ -7400,6 +7438,37 @@ async function main() {
       }
       console.log(`  ${hex(guestAddr + off)}  ${hexPart.padEnd(49)}${ascPart}`);
     }
+  };
+
+  // B:page-watch / B:page-watch-report. A 03a page-watch cell is
+  // {refs:u32, reserved:u32, generation:u64}; every store to a watched page
+  // bumps the generation, so its delta is the page's write count.
+  const pageWatches = [];
+  const pageWatchGen = (wa) => {
+    const dv = new DataView(memory.buffer);
+    const table = dv.getUint32(instance.exports.page_watch_root() + (wa >>> 22) * 4, true);
+    if (!table) return null;
+    return dv.getBigUint64(table + ((wa >>> 12) & 1023) * 16 + 8, true);
+  };
+  const pageWatchAdd = (guestAddr, len, label) => {
+    const e = instance.exports;
+    let n = 0;
+    for (let ga = (guestAddr & ~0xFFF) >>> 0; ga < guestAddr + len; ga = (ga + 0x1000) >>> 0) {
+      const wa = g2w(ga) >>> 0;
+      if (!e.page_watch_acquire(wa, 1)) { console.log(`[page-watch] ${label} ${hex(ga)}: acquire refused`); continue; }
+      pageWatches.push({ label, ga, wa, gen0: pageWatchGen(wa) });
+      n++;
+    }
+    console.log(`[page-watch] ${label} watching ${n} page(s) from ${hex(guestAddr)}`);
+  };
+  const pageWatchReport = (label, batch) => {
+    let total = 0n;
+    const rows = pageWatches.filter(w => !label || w.label === label).map(w => {
+      const d = pageWatchGen(w.wa) - w.gen0; // gen0 is read after acquire's own bump
+      total += d;
+      return `${hex(w.ga)}=${d}`;
+    });
+    console.log(`[page-watch-report] ${label || '*'} batch=${batch} pages=${rows.length} writes=${total} ${rows.join(' ')}`);
   };
 
   // Grab a snapshot of a guest region as Uint8Array (for diff tracking)
@@ -8988,8 +9057,11 @@ async function main() {
     BATCH_SIZE, diagnosticActionSequence, prevEip, stuckCount, eipZeroReported, prevApiCount, prevRegFp,
     prevWin16Calls, prevWorkerFp, workerStepsTotal, prevWorkerSteps } = snapLoop.restored);
   if (snapLoop !== null && snapLoop.restored !== null) restoreWatchpoint(snapLoop.start);
-  // Saved globals include api_log_on. The current diagnostic request wins.
-  if (apiCounts) {
+  // Saved globals include api_log_on. The current diagnostic request wins:
+  // every consumer apiLogRequired() lists (--trace-api, --break-api, ...),
+  // not only the counts -- a --quiet-api save otherwise restores the log off
+  // and --trace-api after --snapshot-load printed nothing.
+  if (!apiLogOff) {
     await mainOwner.optionalCall('set_api_log', 1);
     threadManager.setWasmGlobalAll('set_api_log', 1);
   }
@@ -9347,6 +9419,31 @@ async function main() {
         logs.push(`[input] dump-mem at batch ${batch}`);
         flushLogs();
         hexdump(at, len);
+      } else if (ev.action === 'page-watch') {
+        flushLogs();
+        pageWatchAdd(parseInt(ev.arg, 16) >>> 0, parseInt(ev.arg2 || '4096', 10) || 4096, ev.label);
+      } else if (ev.action === 'page-watch-report') {
+        flushLogs();
+        pageWatchReport(ev.label, batch);
+      } else if (ev.action === 'guest-hash') {
+        // The replay GHASH's coverage at this batch (tools/wasm-replay/
+        // guest-state.js): all memory but the emulator-private regions
+        // (decoded code, uop programs and compiler scratch, counters), plus
+        // EIP, EFLAGS and the FPU status words of every instance. A tier or
+        // compiler variant must leave it unchanged.  --input=5541:guest-hash
+        const GS = require('../tools/wasm-replay/guest-state.js');
+        const WL = require('../tools/wasm-replay/log-format.js');
+        const g = GS.guestOpts({ regionMap: RegionMap, globals: [] });
+        const u32 = new Uint32Array(memory.buffer);
+        const spans = WL.spansOutside(memory.buffer.byteLength, g.exclude);
+        const insts = [instance, ...(threadManager && threadManager.threads
+          ? [...threadManager.threads.values()].map(t => t && t.instance).filter(Boolean) : [])];
+        const extra = [];
+        for (const inst of insts)
+          for (const nm of g.getters) if (typeof inst.exports[nm] === 'function') extra.push(inst.exports[nm]() | 0);
+        const [h1, h2] = WL.hashSpans(u32, spans, extra);
+        logs.push(`[guest-hash] batch ${batch} ${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')} ` +
+          `instances=${insts.length} excluded=${g.names.join(',')}`);
       } else if (ev.action === 'uop-report') {
         logs.push(`[input] uop-report at batch ${batch}`);
         flushLogs();
@@ -9369,6 +9466,10 @@ async function main() {
       } else if (ev.action === 'tick-ms') {
         batchClock.setTickMsPerBatch(ev.ms);
         logs.push(`[input] tick-ms ${batchClock.getTickMsPerBatch()} at batch ${batch} (guest ${batchClock.batchTicks()}ms)`);
+      } else if (ev.action === 'spin-park-k') {
+        if (instance.exports.set_spin_park_k) instance.exports.set_spin_park_k(ev.k);
+        threadManager.setWasmGlobalAll('set_spin_park_k', ev.k);
+        logs.push(`[input] spin-park-k ${ev.k} at batch ${batch}`);
       } else if (ev.action === 'slot-count') {
         const we = instance.exports;
         const dlg = we.get_findreplace_dlg && we.get_findreplace_dlg();
@@ -11900,17 +12001,35 @@ async function main() {
     }
     // Hit counters: arm any slot whose address is known and not armed yet. A
     // module-relative slot stays unresolved until its DLL loads, so this cannot
-    // be a batch-0-only job.
-    if (batch === 0) armCounts();
-    if (VALUE_PROBE_ON && batch === 0 && !valueProbeImpl) {
+    // be a batch-0-only job. A --snapshot-load run's first batch is the
+    // saved one, not 0, and the restored globals carry no armed slot.
+    const firstLoopBatch = snapLoop !== null ? snapLoop.start : 0;
+    if (batch === firstLoopBatch) armCounts();
+    if (VALUE_PROBE_ON && batch === firstLoopBatch && !valueProbeImpl) {
       const { ValueProbe } = require('../lib/value-probe');
       valueProbeImpl = new ValueProbe({ exports: instance.exports, g2w, memory, firstSlot: countAddrs.length, recordLimit: VALUE_PROBE_RECORDS });
       globalThis.valueProbe = valueProbeImpl;
     }
-    if (valueProbeImpl && VALUE_PROBE_SPEC && batch === VALUE_PROBE_FROM) {
+    if (valueProbeImpl && VALUE_PROBE_SPEC && !valueProbeArmed && batch >= VALUE_PROBE_FROM) {
+      // First batch at or after FROM: a snapshot-loaded run starts past 0.
+      valueProbeArmed = true;
       console.log(`[value-probe] armed at batch ${batch}: ${valueProbeImpl.arm(VALUE_PROBE_SPEC)}`);
     }
     if (PRESENT_FRAMES) presentFramesTick(batch);
+    if (TRACE_SPIN_PARK && (TRACE_FROM < 0 || batch >= TRACE_FROM) && (TRACE_TO < 0 || batch <= TRACE_TO + 1)) {
+      const hex = v => '0x' + (v >>> 0).toString(16);
+      const insts = [['T1', instance.exports]];
+      for (const [, t] of threadManager.threads || []) if (t.instance && t.instance.exports !== instance.exports) insts.push([`T${t.tid}`, t.instance.exports]);
+      for (const [tag, ex] of insts) {
+        if (!ex.get_clock_spin_parks || !ex.get_clock_spin_site) continue;
+        const n = ex.get_clock_spin_parks() >>> 0, prev = spinParkSeen.get(ex);
+        spinParkSeen.set(ex, n);
+        if (prev !== undefined && n !== prev) {
+          console.log(`[spin-park] batch ${batch - 1} ${tag} +${n - prev} ret=${hex(ex.get_clock_spin_site())}`
+            + ` esp=${hex(ex.get_clock_spin_site_esp())} value=${ex.get_clock_spin_value() >>> 0}`);
+        }
+      }
+    }
     // Breakpoint check (EIP before run)
     if (breakAddrs.length && breakAddrs.includes(eipBefore)) {
       if (breakThreadFilter !== null && breakThreadFilter !== 0) {
@@ -12791,7 +12910,7 @@ if (VERBOSE) {
       const buckets = [];
       for (let b = 4; b < 31; b++) { const n = census(b); if (n) buckets.push(`${1 << b}:${n}`); }
       console.log(`heap stats: allocs=${st(0)} frees=${st(1)} steps=${st(2)} (${(st(2) / Math.max(1, st(0))).toFixed(1)}/alloc)`
-        + ` misses=${st(3)} missSteps=${st(4)} freeList=${census(32)} [${buckets.join(' ')}]`);
+        + ` misses=${st(3)} missSteps=${st(4)} missSkips=${st(5)} cycleCuts=${st(6)} freeList=${census(32)} [${buckets.join(' ')}]`);
     }
     if (instance.exports.get_heap_sparse_ptr) console.log('heap_sparse_ptr:', hex(instance.exports.get_heap_sparse_ptr()));
     if (instance.exports.get_heap_sparse_end) console.log('heap_sparse_end:', hex(instance.exports.get_heap_sparse_end()));
@@ -13590,13 +13709,14 @@ if (VERBOSE) {
       `by-id native/fallback (1 LStrClr 2 LStrAsg 3 FinalizeRecord 4 FinalizeArray 5 CopyRecord ` +
       `6 InitializeRecord 7 InitializeArray 8 Move-FILD 9 Move-REP) ` +
       [1, 2, 3, 4, 5, 6, 7, 8, 9].map((k) => `${k}:${f(10 + k)}/${f(20 + k)}`).join(' '));
-    if ([30, 31, 32, 33, 34, 35, 40, 41, 42, 43, 45, 46, 55, 56, 49, 50, 51, 59, 60, 61].some((k) => f(k))) {
+    if ([30, 31, 32, 33, 34, 35, 40, 41, 42, 43, 45, 46, 55, 56, 49, 50, 51, 59, 60, 61, 72, 73].some((k) => f(k))) {
       console.log(`GM fold (mask ${instance.exports.get_gm_fold ? instance.exports.get_gm_fold() : '?'}): ` +
         `varscan ${f(30)}/${f(40)} trips=${f(36)} inst2w ${f(31)}/${f(41)} inst2b ${f(32)}/${f(42)} ` +
         `inst1 ${f(33)}/${f(43)} record-arrays native=${f(34)} resumed=${f(35)} ` +
         `line-scan ${f(45)}/${f(55)}/${f(65)} point-scan ${f(46)}/${f(56)}/${f(66)} (end/fallback/head) coll-trips=${f(47)} ` +
         `event-pass outer ${f(49)}/${f(59)}/${f(69)} middle ${f(50)}/${f(60)}/${f(70)} inner ${f(51)}/${f(61)}/${f(71)} ` +
-        `(end/fallback/head) units=${f(52)} middle-trips=${f(53)} pairs=${f(54)}`);
+        `(end/fallback/head) units=${f(52)} middle-trips=${f(53)} pairs=${f(54)} ` +
+        `object-filter ${f(72)}/${f(73)}/${f(74)} (end/fallback/head) trips=${f(75)}`);
     }
   }
 

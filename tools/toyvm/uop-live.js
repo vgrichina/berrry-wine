@@ -572,6 +572,7 @@ class UopLive {
         if (!(bits[l >>> 3] & m)) { bits[l >>> 3] |= m; added.push(l); }
       }
     }
+    if (added.length) require('./code-gen').bump();
     return added;
   }
 

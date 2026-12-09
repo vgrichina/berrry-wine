@@ -189,7 +189,9 @@
     (call $dx_display_mode_set (i32.const 1))
     (if (i32.load offset=48 (local.get $wa)) (then
       (call $host_move_window (i32.load offset=48 (local.get $wa)) (i32.const 0) (i32.const 0)
-        (i32.load offset=32 (local.get $wa)) (i32.load offset=36 (local.get $wa)) (i32.const 0))))))
+        (i32.load offset=32 (local.get $wa)) (i32.load offset=36 (local.get $wa)) (i32.const 0))
+      ;; Keep USER's client rect in step, as fullscreen CreateDevice does.
+      (call $defwndproc_do_nccalcsize (i32.load offset=48 (local.get $wa)))))))
   (local.set $pp (i32.load offset=24 (local.get $wa)))
   (call $gs32 (local.get $pp) (i32.const 0)) (call $gs32 (i32.add (local.get $pp) (i32.const 4)) (i32.const 0))
   (call $gs32 (i32.add (local.get $pp) (i32.const 12)) (i32.const 0))

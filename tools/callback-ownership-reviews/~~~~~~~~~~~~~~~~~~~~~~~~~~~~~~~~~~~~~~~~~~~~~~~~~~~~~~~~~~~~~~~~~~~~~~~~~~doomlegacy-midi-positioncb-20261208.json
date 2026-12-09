@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "49c602ee6fd96f0a034711cbbcfbd566b25a28d43d4d942034de6dfe72ea254c",
+      "sha256": "9438d9405a1a30d3f0334494146d77416c69103cdf649f69c3a439a2b3097e6a",
+      "reason": "Admits MOM_POSITIONCB (0x3ca) in offerWaveCallback's midiMessage allowlist alongside 0x3c7/0x3c8/0x3c9; uses the existing fenced MIDI callback registration, admission, and retirement path without adding any new callback route or retained context."
+    },
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "df433c0e683e41f116ce12ae496c16ae21734ee6e314beb16b18233ce30586b7",
+      "sha256": "25956f9daf89da7925b29931b6d148ef9aba664db3ebf9a4d3c25e78637fb16d",
+      "reason": "Parses MEVT_F_CALLBACK (0x40000000) in midi_header and dispatches MOM_POSITIONCB (0x3ca) via the existing _midiNotify path when the event fires in _midiService; no new callback registration, owner, or retained context."
+    }
+  ]
+}

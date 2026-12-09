@@ -1288,9 +1288,33 @@
   ;; $num_thunks to the returned index, write the thunk at it, and then bump the
   ;; local global as they always did — which lands back on the value the shared
   ;; cursor already holds.
+  ;;
+  ;; The zone is the $THUNK_BASE region and nothing else: an index at or past
+  ;; $thunk_capacity would write its 8-byte record over whatever the allocator
+  ;; placed next. Loaders preflight their whole import count against the
+  ;; capacity and reject the image (issue #22); reaching the cap here means the
+  ;; process genuinely ran out of thunks, which fails fast instead of writing.
   (func $thunk_reserve (result i32)
+    (local $index i32)
     (call $thunk_publish)
-    (i32.atomic.rmw.add (global.get $THUNK_NEXT_SHARED) (i32.const 1)))
+    (local.set $index (i32.atomic.rmw.add (global.get $THUNK_NEXT_SHARED) (i32.const 1)))
+    (if (i32.ge_u (local.get $index) (call $thunk_capacity))
+      (then (call $crash_unimplemented "thunk zone exhausted")))
+    (local.get $index))
+  ;; Thunk records the $THUNK_BASE region holds (8 bytes each).
+  (func $thunk_capacity (result i32)
+    (i32.shr_u (global.get $THUNK_BASE_SIZE) (i32.const 3)))
+  ;; 1 when $count more thunks fit after the process-wide cursor and this
+  ;; instance's count, whichever is further.
+  (func $thunk_room (param $count i32) (result i32)
+    (local $used i32)
+    (local.set $used (i32.atomic.load (global.get $THUNK_NEXT_SHARED)))
+    (if (i32.gt_u (global.get $num_thunks) (local.get $used))
+      (then (local.set $used (global.get $num_thunks))))
+    (i32.le_u (local.get $count)
+      (i32.sub (call $thunk_capacity)
+        (select (call $thunk_capacity) (local.get $used)
+          (i32.gt_u (local.get $used) (call $thunk_capacity))))))
 
   ;; Publish this instance's count, adopt the process-wide one, and derive the
   ;; guest-visible end from it. Adopting matters as much as publishing: a thunk
@@ -2760,6 +2784,17 @@
   (func (export "set_spin_regs_check") (param $on i32)
     (global.set $spin_regs_check (local.get $on)))
   (func (export "get_spin_regs_check") (result i32) (global.get $spin_regs_check))
+  ;; The polling-loop widening of the work check (see $spin_poll_work_max in
+  ;; 01-header.wat): the longest gap between two reads of one context that
+  ;; counts when the guest stack above the read is unchanged, and how many
+  ;; bytes of it are compared. 0 in the first disables the polling-loop rules,
+  ;; 0 in the second only the longer gap.
+  (func (export "set_spin_poll_work_max") (param $n i32)
+    (global.set $spin_poll_work_max (local.get $n)))
+  (func (export "get_spin_poll_work_max") (result i32) (global.get $spin_poll_work_max))
+  (func (export "set_spin_poll_stack_bytes") (param $n i32)
+    (global.set $spin_poll_stack_bytes (local.get $n)))
+  (func (export "get_spin_poll_stack_bytes") (result i32) (global.get $spin_poll_stack_bytes))
   (func (export "get_blocks_now") (result i32) (call $blocks_now))
   ;; The guest millisecond a clock park is due at. The CLI compares it against
   ;; the batch clock; the browser turns it into a setTimeout.
@@ -2773,34 +2808,64 @@
   (func (export "get_clock_spin_parks") (result i32) (global.get $clock_spin_parks))
   (func (export "get_peek_spin_parks") (result i32) (global.get $peek_spin_parks))
   (func (export "get_clock_spin_count") (result i32) (global.get $clock_spin_count))
+  ;; The context of the latest clock read (return PC, ESP, value): after a
+  ;; park, the context that parked. run.js --trace-spin-park reads these.
+  (func (export "get_clock_spin_site") (result i32) (global.get $clock_spin_ret))
+  (func (export "get_clock_spin_site_esp") (result i32) (global.get $clock_spin_esp))
+  (func (export "get_clock_spin_value") (result i32) (global.get $clock_spin_value))
   (func (export "get_peek_spin_count") (result i32) (global.get $peek_spin_count))
   (func (export "get_spin_nonpoll_seq") (result i32) (global.get $spin_nonpoll_seq))
   (func (export "test_spin_reset")
     (global.set $spin_dispatch_seq (i32.const 0))
     (global.set $spin_nonpoll_seq (i32.const 0))
+    (global.set $spin_work_seq (i32.const 0))
     (global.set $spin_deadline_ms (i32.const 0))
     (global.set $clock_spin_count (i32.const 0))
     (global.set $clock_spin_value (i32.const 0))
     (global.set $clock_spin_seq (i32.const 0))
     (global.set $clock_spin_ret (i32.const 0))
     (global.set $clock_spin_esp (i32.const 0))
-    (global.set $clock_spin_key0 (i64.const 0))
-    (global.set $clock_spin_key1 (i64.const 0))
-    (global.set $clock_spin_key2 (i64.const 0))
-    (global.set $clock_spin_history0 (i64.const 0))
-    (global.set $clock_spin_history1 (i64.const 0))
-    (global.set $clock_spin_history2 (i64.const 0))
-    (global.set $clock_spin_count0 (i32.const 0))
-    (global.set $clock_spin_count1 (i32.const 0))
-    (global.set $clock_spin_count2 (i32.const 0))
+    (global.set $clock_spin_k0 (i64.const 0))
+    (global.set $clock_spin_k1 (i64.const 0))
+    (global.set $clock_spin_k2 (i64.const 0))
+    (global.set $clock_spin_k3 (i64.const 0))
+    (global.set $clock_spin_k4 (i64.const 0))
+    (global.set $clock_spin_k5 (i64.const 0))
+    (global.set $clock_spin_k6 (i64.const 0))
+    (global.set $clock_spin_h0 (i64.const 0))
+    (global.set $clock_spin_h1 (i64.const 0))
+    (global.set $clock_spin_h2 (i64.const 0))
+    (global.set $clock_spin_h3 (i64.const 0))
+    (global.set $clock_spin_h4 (i64.const 0))
+    (global.set $clock_spin_h5 (i64.const 0))
+    (global.set $clock_spin_h6 (i64.const 0))
+    (global.set $clock_spin_m0 (i64.const 0))
+    (global.set $clock_spin_m1 (i64.const 0))
+    (global.set $clock_spin_m2 (i64.const 0))
+    (global.set $clock_spin_m3 (i64.const 0))
+    (global.set $clock_spin_m4 (i64.const 0))
+    (global.set $clock_spin_m5 (i64.const 0))
+    (global.set $clock_spin_m6 (i64.const 0))
+    (global.set $clock_spin_s0 (i64.const 0))
+    (global.set $clock_spin_s1 (i64.const 0))
+    (global.set $clock_spin_s2 (i64.const 0))
+    (global.set $clock_spin_s3 (i64.const 0))
+    (global.set $clock_spin_s4 (i64.const 0))
+    (global.set $clock_spin_s5 (i64.const 0))
+    (global.set $clock_spin_s6 (i64.const 0))
     (global.set $clock_spin_blk (i32.const 0))
-    (global.set $clock_spin_blk0 (i32.const 0))
-    (global.set $clock_spin_blk1 (i32.const 0))
-    (global.set $clock_spin_blk2 (i32.const 0))
     (global.set $clock_spin_regs (i32.const 0))
-    (global.set $clock_spin_regs0 (i32.const 0))
-    (global.set $clock_spin_regs1 (i32.const 0))
-    (global.set $clock_spin_regs2 (i32.const 0))
+    (global.set $clock_spin_stk (i32.const 0))
+    (global.set $spin_empty_peek_blk (i32.const 0))
+    (global.set $spin_empty_peek_seen (i32.const 0))
+    (global.set $clock_spin_wseq (i32.const 0))
+    (global.set $clock_spin_w0 (i32.const 0))
+    (global.set $clock_spin_w1 (i32.const 0))
+    (global.set $clock_spin_w2 (i32.const 0))
+    (global.set $clock_spin_w3 (i32.const 0))
+    (global.set $clock_spin_w4 (i32.const 0))
+    (global.set $clock_spin_w5 (i32.const 0))
+    (global.set $clock_spin_w6 (i32.const 0))
     (global.set $clock_spin_raw_lo (i32.const 0))
     (global.set $clock_spin_raw_hi (i32.const 0))
     (global.set $clock_spin_parked_value (i32.const 0))
@@ -2813,7 +2878,7 @@
     (global.set $peek_spin_count (i32.const 0))
     (global.set $peek_spin_seq (i32.const 0))
     (global.set $peek_spin_blk (call $blocks_now))
-    (global.set $peek_spin_stack (call $peek_spin_stack_hash))
+    (global.set $peek_spin_stack (call $spin_stack_hash (global.get $peek_spin_stack_bytes)))
     (global.set $peek_spin_ret (i32.const 0))
     (global.set $peek_spin_esp (i32.const 0))
     (global.set $peek_spin_parks (i32.const 0)))
@@ -2853,7 +2918,7 @@
     (global.set $handler_set_eip (i32.const 0))
     (local.get $bits))
   ;; The same for QueryPerformanceCounter(lpCount), with the dispatcher's
-  ;; activity classification applied through $spin_is_clock_read rather than
+  ;; activity classification applied through $spin_is_poll rather than
   ;; restated here. Bits 1/2/4 as above; 8 = popped the 1-arg frame; 16 = the
   ;; stored count is built on the millisecond the detector saw.
   (func (export "test_qpc_spin_once") (param $buf i32) (result i32)
@@ -2890,7 +2955,14 @@
     (global.set $spin_dispatch_seq (i32.add (global.get $spin_dispatch_seq) (i32.const 1)))
     (if (i32.eqz (call $spin_is_clock_read (local.get $api_id)))
       (then (global.set $spin_nonpoll_seq
-              (i32.add (global.get $spin_nonpoll_seq) (i32.const 1))))))
+              (i32.add (global.get $spin_nonpoll_seq) (i32.const 1)))
+        (if (i32.eqz (call $spin_is_poll (local.get $api_id)))
+          (then (global.set $spin_work_seq
+                  (i32.add (global.get $spin_work_seq) (i32.const 1))))))))
+  ;; Any API by id between two reads, as the dispatcher counts it (no handler
+  ;; runs). test-clock-spin-poll-loop.js uses it for the poll queries.
+  (func (export "test_spin_mark_api_id") (param $api_id i32)
+    (call $test_spin_mark_api (local.get $api_id)))
   ;; QueryPerformanceFrequency between two QPC reads, as the dispatcher counts it.
   (func (export "test_spin_qpf_call")
     (call $test_spin_mark_api (global.get $API_ID_QueryPerformanceFrequency)))
@@ -2908,6 +2980,7 @@
     (local.set $saved_esp (i32.load offset=16 (global.get $reg_base)))
     (global.set $spin_dispatch_seq (i32.add (global.get $spin_dispatch_seq) (i32.const 1)))
     (global.set $spin_nonpoll_seq (i32.add (global.get $spin_nonpoll_seq) (i32.const 1)))
+    (global.set $spin_work_seq (i32.add (global.get $spin_work_seq) (i32.const 1)))
     (call $handle_GetDoubleClickTime
       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
       (i32.const 0) (i32.const 0))
@@ -2919,6 +2992,7 @@
     (local.set $saved_eip (global.get $eip))
     (global.set $spin_dispatch_seq (i32.add (global.get $spin_dispatch_seq) (i32.const 1)))
     (global.set $spin_nonpoll_seq (i32.add (global.get $spin_nonpoll_seq) (i32.const 1)))
+    (global.set $spin_work_seq (i32.add (global.get $spin_work_seq) (i32.const 1)))
     (global.set $spin_peek_activity_marked (i32.const 1))
     (call $handle_PeekMessageA
       (local.get $msg) (i32.const 0) (i32.const 0) (i32.const 0)

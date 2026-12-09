@@ -65,6 +65,7 @@ room have to share a wall clock: [blobby-volley.md](blobby-volley.md).
 | Diablo Shareware | [diablo-shareware.md](diablo-shareware.md) |
 | Diablo retail CD | [diablo-retail.md](diablo-retail.md) |
 | Grand Theft Auto 2 Wild Demo | [gta2-demo.md](gta2-demo.md) |
+| Grand Theft Auto III retail (candidate, SafeDisc 2) | [gta3.md](gta3.md) |
 | Half-Life: Uplink | [half-life-uplink.md](half-life-uplink.md) |
 | Heroes of Might and Magic III (demo) | [heroes3-demo.md](heroes3-demo.md) |
 | Heroes of Might and Magic II (demo) | [heroes2-demo.md](heroes2-demo.md) |

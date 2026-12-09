@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "05e6998bcd8f8c82a09955f2d8df168e6857e1d019829f9d083b4923e88f3a45",
+      "sha256": "b7f00f2d3f00daaa3c8f28ca96146658507fcde206d592de7f3873689bc35b1c",
+      "reason": "Review 20261208 Threads fatal report: the three Threads-mode stop paths (worker-reported guest trap, unsupported yield, worker loop failure) now also call the new _reportThreadsFatal, which forwards {error, state, tag} to the page's existing onFatal crash-report hook before the unchanged stop(). Reporting only; no callback, EIP write, run/sync boundary, continuation, scheduling or lifetime change. Tested by test/test-browser-threads-fatal-report.js. Broader callback ownership remains pending."
+    }
+  ]
+}

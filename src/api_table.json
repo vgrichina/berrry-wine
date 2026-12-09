@@ -42558,5 +42558,19 @@
     "nargs": 4,
     "convention": "stdcall",
     "hash": 558879873
+  },
+  {
+    "id": 5011,
+    "name": "GetOverlappedResult",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 1846081022
+  },
+  {
+    "id": 5012,
+    "name": "CancelIo",
+    "nargs": 1,
+    "convention": "stdcall",
+    "hash": 4017605211
   }
 ]

@@ -38,7 +38,9 @@ const ARMS = [0, 0x1, 0x2, 0x4, 0x8, 0x10, 0x20, 0x40, 0x80, 0xC0, 0x140, 0x1FF,
   // store->load forwarding (0x1000000, needs M1), alone and on the stack
   0x1000000, 0x1001000, 0x16FFDB7,
   // TLB inline proved-block windows (0x2000000), alone, on the stack, both
-  0x2000000, 0x26FFDB7, 0x36FFDB7];
+  0x2000000, 0x26FFDB7, 0x36FFDB7,
+  // XLDOP fused FLD m32/m64 + arithmetic m32/m64 (0x8000000), alone and on the default stack
+  1 << 27, 0xA6FFDB7];
 
 const extraWat = String.raw`
   (func (export "test_vprotect")

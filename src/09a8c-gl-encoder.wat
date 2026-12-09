@@ -1041,6 +1041,7 @@
       (i32.add (global.get $thunk_guest_base) (i32.shl (local.get $thunk_idx) (i32.const 3))))
     (global.set $spin_dispatch_seq (i32.add (global.get $spin_dispatch_seq) (i32.const 1)))
     (global.set $spin_nonpoll_seq (i32.add (global.get $spin_nonpoll_seq) (i32.const 1)))
+    (global.set $spin_work_seq (i32.add (global.get $spin_work_seq) (i32.const 1)))
     (global.set $spin_peek_activity_marked (i32.const 0))
     (global.set $apc_alert_sleep (i32.const 0))
     (global.set $wait_alertable (i32.const 0))

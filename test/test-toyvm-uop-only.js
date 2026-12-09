@@ -390,5 +390,5 @@ async function main() {
   console.log('test-toyvm-uop-only: ok');
 }
 
-module.exports = { farCallProgram, retraceProgram, twoStoreProgram, pmEntryProgram, shrDecProgram, repProgram, same };
+module.exports = { farCallProgram, narrowHiProgram, retraceProgram, twoStoreProgram, pmEntryProgram, shrDecProgram, repProgram, same };
 if (require.main === module) main().catch((e) => { console.error(e); process.exit(1); });

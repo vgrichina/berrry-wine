@@ -53,8 +53,18 @@ const extraWat = `
   }
   assert.strictEqual(e.test_context_read(stacks[0], ret, 100), 1);
   e.test_spin_reset();
+  const eight = Array.from({ length: 8 }, (_, i) => 0x110200 + i * 32);
+  for (let round = 0; round < k - 1; round++) {
+    for (const stack of eight) assert.strictEqual(e.test_context_read(stack, ret, 100), 0,
+      'eight interleaved contexts each prove K reads');
+  }
+  assert.strictEqual(e.test_context_read(eight[0], ret, 100), 1,
+    'an eight-context cycle keeps every context\'s evidence');
+  e.test_spin_reset();
   for (let round = 0; round < k * 2; round++) {
-    for (let i = 0; i < 5; i++) assert.strictEqual(e.test_context_read(stacks[0] + i * 32, ret, 100), 0,
+    // Eight contexts are retained (Heroes III's main loop has six); a cycle
+    // of nine misses on every read.
+    for (let i = 0; i < 9; i++) assert.strictEqual(e.test_context_read(stacks[0] + i * 32, ret, 100), 0,
       'bounded history eviction loses proof instead of mixing contexts');
   }
   e.test_spin_reset();

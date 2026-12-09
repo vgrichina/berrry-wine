@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "a7949ac4a118a25837b16a232f9756d043bf8529937ff981027e159ad78a681c",
+      "sha256": "30b94ab9fe920f9fe62604132b3741f5c67425defb89af5fb338f7eba345cfd2",
+      "reason": "Review 20261208 wa-uop-locals (call-free $uop_fast, docs/uop-tier-design.md 27): the $uop_fast loop moved into the uop-fast-loop macro; $uop_fast (call-free, what $uop_run runs) and $uop_fast_hist (hooked, every arm in place: the old $uop_fast, run while the op histogram is on) each expand it and pass the same three EIP writes (EXIT, EXITB, EXITR: the operand or the RET word, unchanged). $uop_run runs the arms $uop_fast hands over (COPY/FILL/MCOPY/SSER via $uop_cold_arm, the same macro text; SSEM via $uop_sse_svc). No new EIP target, callback, continuation or invocation lifetime; ownership remains pending."
+    },
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "65be45831933074308d1065dd710d86543327564e6bf1fdf38f9f30bb929f58e",
+      "sha256": "38ab3e3199b4dd6049fe3fa8c8fe1894574dc6306003ce53593c621c0b4eaa4f",
+      "reason": "Review 20261208 wa-uop-locals (call-free $uop_fast, docs/uop-tier-design.md 27): the $uop_fast loop moved into the uop-fast-loop macro; $uop_fast (call-free, what $uop_run runs) and $uop_fast_hist (hooked, every arm in place: the old $uop_fast, run while the op histogram is on) each expand it and pass the same three EIP writes (EXIT, EXITB, EXITR: the operand or the RET word, unchanged). $uop_run runs the arms $uop_fast hands over (COPY/FILL/MCOPY/SSER via $uop_cold_arm, the same macro text; SSEM via $uop_sse_svc). No new EIP target, callback, continuation or invocation lifetime; ownership remains pending."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast_hist",
+      "writes": 3,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "i32.load",
+          "offset=4",
+          [
+            "local.get",
+            "$pc"
+          ]
+        ],
+        [
+          "i32.load",
+          "offset=4",
+          [
+            "local.get",
+            "$pc"
+          ]
+        ],
+        [
+          "i32.load",
+          [
+            "i32.load",
+            "offset=4",
+            [
+              "local.get",
+              "$pc"
+            ]
+          ]
+        ]
+      ],
+      "sha256": "69f8836a123a87d99bd88249d8462651d963e9c21950a23e7464e34c578c62bd",
+      "kind": "guest-control",
+      "reason": "Review 20261208 wa-uop-locals (call-free $uop_fast, docs/uop-tier-design.md 27): the $uop_fast loop moved into the uop-fast-loop macro; $uop_fast (call-free, what $uop_run runs) and $uop_fast_hist (hooked, every arm in place: the old $uop_fast, run while the op histogram is on) each expand it and pass the same three EIP writes (EXIT, EXITB, EXITR: the operand or the RET word, unchanged). $uop_run runs the arms $uop_fast hands over (COPY/FILL/MCOPY/SSER via $uop_cold_arm, the same macro text; SSEM via $uop_sse_svc). No new EIP target, callback, continuation or invocation lifetime; ownership remains pending.",
+      "ownership": "pending"
+    }
+  ]
+}

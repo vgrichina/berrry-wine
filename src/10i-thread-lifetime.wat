@@ -70,22 +70,28 @@
         (global.set $heap_large_free (i32.const 0)))
       (else
         (call $heap_bins_flush)
+        (call $heap_fl_forget)
         (local.set $head (global.get $free_list))
         (global.set $free_list (i32.const 0))))
     (local.get $head))
 
+  ;; Both chains are validated with $heap_chain_tail (src/10-helpers.wat):
+  ;; per-node checks plus Brent cycle detection, no length limit.
+  ;; 1 adopted, 0 nothing to adopt. Refusals leave both lists untouched:
+  ;; -1 incoming chain invalid, -2 receiving list invalid, -3 the two chains
+  ;; share a tail (intersection / double adoption).
   (func (export "thread_adopt_heap_free") (param $head i32) (param $large i32) (result i32)
     (local $tail i32) (local $old i32) (local $oldtail i32)
     (if (i32.eqz (local.get $head)) (then (return (i32.const 0))))
     (call $heap_bins_flush)
     (local.set $old (select (global.get $heap_large_free) (global.get $free_list) (local.get $large)))
-    (local.set $tail (call $d3d_render_list_tail (local.get $head)))
-    (local.set $oldtail (call $d3d_render_list_tail (local.get $old)))
-    (if (i32.or (i32.eq (local.get $tail) (i32.const -1))
-      (i32.or (i32.eq (local.get $oldtail) (i32.const -1))
-        (i32.eq (local.get $tail) (local.get $oldtail)))) (then (return (i32.const -1))))
+    (local.set $tail (call $heap_chain_tail (local.get $head)))
+    (if (i32.eq (local.get $tail) (i32.const -1)) (then (return (i32.const -1))))
+    (local.set $oldtail (call $heap_chain_tail (local.get $old)))
+    (if (i32.eq (local.get $oldtail) (i32.const -1)) (then (return (i32.const -2))))
+    (if (i32.eq (local.get $tail) (local.get $oldtail)) (then (return (i32.const -3))))
     (i32.store offset=4 (call $g2w (local.get $tail)) (local.get $old))
     (if (local.get $large)
       (then (global.set $heap_large_free (local.get $head)))
-      (else (global.set $free_list (local.get $head))))
+      (else (call $heap_fl_forget) (global.set $free_list (local.get $head))))
     (i32.const 1))

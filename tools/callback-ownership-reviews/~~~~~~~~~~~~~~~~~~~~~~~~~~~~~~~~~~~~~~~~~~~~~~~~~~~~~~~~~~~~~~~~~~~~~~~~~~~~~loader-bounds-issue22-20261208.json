@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$load_pe",
+      "baseSHA256": "8e5fb72fb3e9885f117d9a6909f581e2e7918193aaabcd8e94f2956aabe1c6a6",
+      "sha256": "a98d026e1ee015f454ea25fb9ce00105c1d43cf05b23a07e8a25225ecb54b342",
+      "reason": "Issue #22 loader bounds: load_pe reads the import directory Size and returns -5 when $process_imports' new $pe_import_preflight rejects the directory (descriptor, name, lookup/IAT slot or hint/name outside SizeOfImage clamped to the GUEST_BASE region) or the thunk zone has no room. The rejection happens before any import is written; lib/process-boot.js throws on -5. No guest callback, await, run entry, EIP/ESP, continuation, worker or lifetime change. Covered by test/test-pe-import-reloc-bounds.js."
+    },
+    {
+      "file": "lib/dll-loader.js",
+      "name": "host-file",
+      "baseSHA256": "cc401f3a8618db87aa8834e6d0ed98fd118f26f9e7fdd5ee7dc500335273b9ca",
+      "sha256": "a11c905053006b600de13e653eb62f10d217dfd56e11a6140d7a2cd1e32068da",
+      "reason": "Issue #22 loader bounds: new pure importDirectory() helper; patchExeImportsLocked, patchDllImportsLocked, detectRequiredDlls and importsByDll bound their descriptor walks by it (directory Size when plausible, else SizeOfImage), stop at a zero FirstThunk like the WAT walk, and skip names/lookup lists outside the image. Synchronous parsing only; no guest callback, await, DllMain ordering, lock, worker or lifetime change. Covered by test/test-pe-import-reloc-bounds.js."
+    },
+    {
+      "file": "lib/process-boot.js",
+      "name": "host-file",
+      "baseSHA256": "b416c7013b1bcd39e4e299795d73111943c4bccc68361f527b7750fc70974990",
+      "sha256": "10608574710168216748cd77f5e4c995db4f30833d38ed2850a3d44378129dc3",
+      "reason": "Issue #22 loader bounds: stageAndLoadPe and stageAndLoadPeOwned throw when load_pe returns -5 (malformed import directory) instead of starting the process at 0xFFFFFFFB. A synchronous check of the existing return value; no guest callback, await order, run entry, worker or lifetime change."
+    }
+  ]
+}

@@ -61,7 +61,7 @@ const extraWat = String.raw`
  (func (export "t_iob") (result i32) (call $crt_iob_ensure))
  (func (export "t_lookup") (param $f i32) (result i32) (call $crt_stream_lookup (local.get $f)))
  (func (export "t_import_dll") (param $base i32)
-   (call $process_dll_imports (local.get $base) (i32.const 0x1100)))
+   (call $process_dll_imports (local.get $base) (i32.const 0x1100) (i32.const 0x2000)))
  (func (export "t_resolve") (param $dll i32) (param $name i32) (result i32)
    (call $resolve_crtdll_iob_import (call $g2w (local.get $dll)) (call $g2w (local.get $name))))
  (func (export "t_freopen") (param $path i32) (param $mode i32) (param $f i32) (result i32)

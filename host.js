@@ -3138,6 +3138,22 @@ class WineAssembly {
   // idle instance and every register it reports is zero. That Worker's slice
   // reply carries its own registers when it ended at EIP 0 (`slice.regs`), and
   // those are the ones to print; a reply without them says so.
+  //
+  // A Threads-mode (guest main in a Worker) failure has to reach the same
+  // crash report the cooperative loop's catch raises. Those stops used to only
+  // logToUI and stop(), and the shell's onStopped then put the desktop back
+  // with nothing on screen, which reads as a clean ExitProcess. Spelunky
+  // Classic in Safari ended that way three times with no record of why
+  // (docs/re-notes/spelunky-classic.md).
+  _reportThreadsFatal(message, state = '') {
+    const error = new Error(message);
+    console.error('[threads] fatal:', message, state);
+    if (typeof this.onFatal === 'function') {
+      try { this.onFatal({ error, state, tag: ' [threads]' }); }
+      catch (reportError) { console.error('Unable to show crash report:', reportError); }
+    }
+  }
+
   _exitSiteText(slice = null) {
     const hex = v => '0x' + ((v >>> 0).toString(16).padStart(8, '0'));
     const ex = this.instance && this.instance.exports;
@@ -5936,6 +5952,25 @@ class WineAssembly {
     this._deleteOwnSurfacePresentations();
     const renderer = this.renderer;
     if (renderer) {
+      // stop() removed this app's windows, but a Threads guest keeps running
+      // brokered calls until its Worker retirement completes, and a booting
+      // app creates and shows windows in that gap. Those records carry this
+      // instance; left behind, the next launch's first repaint asks it for
+      // geometry, reaches getMemory() on the memory released below and fails
+      // that launch ("self.memory.buffer" of null), while pinning 512MB.
+      // test/test-browser-lifecycle-engines-web.js (close during boot).
+      const late = new Set();
+      for (const [hwnd, win] of Object.entries(renderer.windows || {})) {
+        if (win && ((this.instance && win.wasm === this.instance) ||
+            (this.memory && win.wasmMemory === this.memory))) {
+          late.add(win);
+          delete renderer.windows[hwnd];
+        }
+      }
+      if (late.size) {
+        this._dropRendererWindowRefs(late);
+        if (renderer.scheduleRepaint) renderer.scheduleRepaint();
+      }
       if (renderer.wasm === this.instance) renderer.wasm = null;
       if (renderer.mainWasm === this.instance) renderer.mainWasm = null;
       if (renderer.wasmMemory === this.memory) renderer.wasmMemory = null;
@@ -6726,9 +6761,11 @@ class WineAssembly {
         if (r.trapped) {
           const g = r.regs || {};
           const hex = v => '0x' + ((v || 0) >>> 0).toString(16);
-          self.logToUI(`[threads] guest trapped in worker: ${r.trapped} @ EIP=${hex(r.eip)} `
+          const state = `EIP=${hex(r.eip)} `
             + `prev_eip=${hex(g.prevEip)} esp=${hex(g.esp)} eax=${hex(g.eax)} ebx=${hex(g.ebx)} `
-            + `ecx=${hex(g.ecx)} edx=${hex(g.edx)} esi=${hex(g.esi)} edi=${hex(g.edi)} ebp=${hex(g.ebp)}`);
+            + `ecx=${hex(g.ecx)} edx=${hex(g.edx)} esi=${hex(g.esi)} edi=${hex(g.edi)} ebp=${hex(g.ebp)}`;
+          self.logToUI(`[threads] guest trapped in worker: ${r.trapped} @ ${state}`);
+          self._reportThreadsFatal(`guest trapped in worker: ${r.trapped}`, state);
           self.stop({ repaint: false });
           return;
         }
@@ -6922,6 +6959,8 @@ class WineAssembly {
           if (++unsupportedYield === 1) {
             self.logToUI(`[threads] yield ${r.yield} is not supported in worker mode yet `
               + `(needs its host sequence ported into the worker); stopping.`);
+            self._reportThreadsFatal(`yield ${r.yield} is not supported in worker mode`,
+              `EIP=0x${((r.eip || 0) >>> 0).toString(16)}`);
             self.stop({ repaint: false });
             return;
           }
@@ -6931,6 +6970,8 @@ class WineAssembly {
         // that is the requested close, not a loop failure.
         if (self._stopped) return;
         self.logToUI(`[threads] worker loop failed: ${err.message}`);
+        self._reportThreadsFatal(`worker loop failed: ${err.message}`,
+          (err && err.stack) ? String(err.stack).split('\n').slice(0, 6).join('\n') : '');
         self.stop({ repaint: false });
         return;
       } finally {

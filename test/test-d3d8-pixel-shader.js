@@ -83,6 +83,23 @@ const apis = require('../src/api_table.json');
   assert.equal(call('SetPixelShader', device, 0), 0);
   assert.equal(call('DeleteStateBlock', device, block), 0);
   assert.equal(e.ps_refs(device), 1);
+  // D3D8 also takes ps.1.0 (GTA III's RenderWare creates four at device
+  // start and quits if they fail). It runs as ps.1.1, but GetFunction still
+  // hands back the caller's bytes, version token included.
+  const ps10 = [0xffff0100, 1, 0x800f0000, 0xa0e40000, 0xffff]; // mov r0,c0
+  ps10.forEach((v, i) => write(code + i * 4, v));
+  assert.equal(call('CreatePixelShader', device, code, out), 0, 'ps.1.0 accepted');
+  const ps10Handle = read(out);
+  assert(ps10Handle);
+  assert.equal(call('SetPixelShader', device, ps10Handle), 0);
+  write(code, 0); write(size, ps10.length * 4);
+  assert.equal(call('GetPixelShaderFunction', device, ps10Handle, copy, size), 0);
+  assert.deepEqual(ps10.map((_, i) => read(copy + i * 4)), ps10, 'ps.1.0 bytes returned as written');
+  assert.equal(call('SetPixelShader', device, 0), 0);
+  assert.equal(call('DeletePixelShader', device, ps10Handle), 0);
+  // ps.2.0 stays a D3D9-only profile on this entry point.
+  [0xffff0200, 0x0000ffff].forEach((v, i) => write(code + i * 4, v));
+  assert.equal(call('CreatePixelShader', device, code, out), invalid, 'ps.2.0 refused');
   const next = create(); assert.notEqual(next, handle);
   assert.equal(call('SetPixelShader', device, next), 0);
   const finalObject = e.ps_bound(device) >>> 0;

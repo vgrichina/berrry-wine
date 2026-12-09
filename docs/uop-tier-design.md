@@ -3444,3 +3444,1541 @@ from `watx-facts.json`.
   - a check of ladder bit 8 on the ladder corpus from section 24 (H3,
     StarCraft, c3), since bit 8 changes what compiles everywhere, not
     only SSE.
+
+## 26. Engine profile: dispatch spills, vreg traffic, and what to build next (2026-12-08)
+
+Profile and disassembly only; nothing here is landed. Evidence:
+`scratch/runs/20261208-uop-engine-profile/` (`result.json`, `hot-loops.md`,
+`heads-table.md`, `native/`, `census/`, `prof/`, `timing/`, `variants/*.patch`).
+Base commit eb3d51490. Workloads, identical on both machines:
+
+- H3 demo save load (batches 5320–5540) and End Turn (4742–4940), from a
+  batch-4700 map snapshot;
+- Spelunky Classic gameplay, `--branch-clock`, batches 28500–28899 (the rtd
+  route at b=28900).
+
+Native code: `tools/wasm-native.js --index` on `$uop_fast` (index 1642),
+walked per arm by the evidence dir's `uop-native-arms.cjs`. Engines: V8
+TurboFan (laptop Node 24.21.0 / V8 13.6.233.17, box Node 24.22.1, same V8)
+and SpiderMonkey Ion (laptop JS shell C155, box C163; the shells differ).
+Arm64 = M1 laptop, x64 = an AMD EPYC 4-vCPU ascii.dev box. Module sha256 values
+are byte-identical on both machines.
+
+### 26.1 Variants
+
+| variant | change to `$uop_fast` | sha256 |
+|---|---|---|
+| ctl | none | 065bad1a…58f6 |
+| nohist | `$uop_hist_on` test and `$uop_hist_note` call removed from the head | c03140d1…5086 |
+| nocall | nohist + 108/109/110 (legacy SSE helper calls) routed to `$svc` | 052709be…400f |
+| nocall2 | nocall + 82 COPY, 83 FILL, 85 MCOPY routed to `$svc` | 685bedb4…fab7 |
+| callsafe | the 3 explicit calls wrapped with `$pc`/`$budget` save/reload (toyvm's fix) | e5cb19a2…8503 |
+| census | per-dispatch shadow counter (measurement only) | 15d2f65b…94f2 |
+
+`memory.copy`/`memory.fill` are calls too: Ion lowers them to instance calls.
+That is why removing the three explicit calls is not enough.
+
+### 26.2 Dispatch head and spills (#3)
+
+Head = instructions from the loop top to the indirect jump on the hist-off
+path. A full transition (arm body + head) is the cost of one µop.
+
+| engine / arch | ctl head | `$pc` in ctl | best variant | its head | `$pc` there |
+|---|---|---|---|---|---|
+| Ion arm64 | 13 (3 hist, 1 stack reload) | spilled: stored in every arm, reloaded in the head | nocall2 | 9 | register, 0 stack accesses in the loop |
+| V8 arm64 | 26 (inlined hist table) | spilled; memory base reloaded from the stack | nohist | 13 (2 are padding movs) | register |
+| Ion x64 | 12 (`mov -0x4(%rbp),%edi`) | spilled | nocall2 | 9 | **still spilled** (register pressure, no calls left) |
+| V8 x64 | 19 | spilled | nohist | 8–9 | register (rdi/eax) |
+
+toyvm's E1 loop engine is 11 (arm64) / 12 (x64) and threaded is 33/38, so
+the wine-assembly head matches E1 once the hook is out.
+
+A full transition for MOVI / ADD / LD32 / ST32:
+
+| config | ctl | best variant |
+|---|---|---|
+| arm64 Ion | 21 / 26 / 38 / 39 | nocall2: 16 / 21 / 33 / 34 |
+| arm64 V8 | 32 / 36 / 46 / 46 | nohist: 19 / 23 / 33 / 33 |
+| x64 V8 | 25 / 29 / 39 / 39 | nohist: 13 / 17 / 27 / 27 |
+| x64 Ion | — | nocall2: 15 / 19 / 29 / 29 |
+
+x64 Ion ctl has no row: its jump table did not pass the analyzer's strict
+validation; its head listing is in the evidence dir.
+
+Ion does not fold operand offsets into the load (`add x16` + `ldr`), while V8
+does, so a vreg access costs about 3 instructions on Ion arm64 and about 2 on
+V8.
+
+Weighted by each workload's dynamic op mix, in instructions per µop:
+
+| workload | arm64 Ion ctl → nocall2 | arm64 V8 ctl → nohist | x64 V8 ctl → nohist |
+|---|---|---|---|
+| H3 load | 30.4 → 24.5 | 39.4 → 26.5 | 32.1 → 20.2 |
+| H3 End Turn | 34.3 → 30.6 | 43.5 → 32.0 | 36.7 → 26.6 |
+| Spelunky | 42.4 → 43.3 | 53.3 → 43.1 | 47.7 → 39.4 |
+
+Spelunky on Ion does not improve: the x87-heavy arms got longer when `$pc`
+took a register.
+
+Window CPU on the box (x64 V8, `--cpu-window`, user+sys, interleaved;
+ctlB = the same ctl module, used as the null band):
+
+| arm | H3 load n=12 | H3 End Turn n=12 | Spelunky n=6 |
+|---|---|---|---|
+| ctlB (null) | −1.5% | +0.5% | +0.15% |
+| nohist | −4.2% | −3.2% | −0.75% |
+| nocall2 | **−6.8%** (paired −6.4%) | −2.8% (paired −3.0%) | **−2.0%** (paired −2.6%) |
+| callsafe (n=6) | +3.4% | +3.6% | +1.4% |
+
+All arms did the same work (identical blocks and API counts). The H3 windows
+are about 1 s, so the per-rep spread is wide (±10%); only H3 load and Spelunky
+nocall2 sit clearly outside the null band.
+
+**Verdict #3.**
+
+- **callSafe: no-go.**
+  - It does not stop Ion from spilling, because memory.copy/fill are still
+    calls.
+  - It makes V8 worse: 146 stack loads on arm64.
+  - It measured no gain.
+- **Instead: take `$uop_fast` call-free — go.** That means hook out, plus
+  108/109/110 and COPY/FILL/MCOPY moved to `$svc`. Those ops are below 0.01% of
+  executed µops on these workloads.
+  - The hist hook alone costs 13 instructions per transition on V8 arm64, 12 on
+    V8 x64, and 3 on Ion. On V8 it also forces the `$pc` spill.
+  - Expected: −6% H3 load, −3% End Turn, −2% Spelunky.
+  - Ion x64 still spills `$pc`. That is a register-pressure problem that no
+    call removal fixes.
+- Keep `--uop-sse-native` arms call-free when #5 flips: an Ion `bl` there
+  brings the spill back.
+
+### 26.3 Vreg traffic and promotion (#1)
+
+From the census build (x64 Node; H3 coverage 70% / 45% because programs
+flushed inside the window are lost):
+
+| | H3 load | H3 End Turn | Spelunky |
+|---|---|---|---|
+| µops in window | 392M | 409M | 1.58G |
+| µops per enter | 513 | 367 | 186 |
+| vreg accesses / µop | 2.19 | 2.14 | 1.99 |
+| of which GPR | 1.31 | 1.20 | 1.19 |
+| GPR reads that reload a reg already read in the same straight run | 42% | 47% | 62% |
+| memory µops | 21% | 28% | 44% |
+| hottest GPRs | ECX 29%, EDX 19%, EAX 14% | ECX, EAX, EDX | ESP 25%, EAX 20%, ECX 17% |
+| net accesses removed per µop, promoting k = 1 / 2 / 4 / 6 regs | 0.50 / 0.76 / 1.06 / 1.20 | 0.42 / 0.68 / 0.99 / 1.12 | 0.39 / 0.63 / 0.93 / 1.07 |
+
+Vreg operand handling is about 2 instructions per access (V8) to 3 (Ion
+arm64). With 2.0–2.2 accesses per µop, that is 4–7 of the 20–43 instructions
+per µop: about 15–25% of the engine's instructions.
+
+Promoting 4 regs removes about 1 access per µop. That is 8–13% of engine
+instructions on H3 and 5–7% on Spelunky. `$uop_fast` is 44–54% of window CPU
+(box V8 profile).
+
+That gives an upper bound of about 4–7% on H3 and 2–3% on Spelunky. Instruction
+count is not time, though. The hook removal deleted 37% of V8 x64's engine
+instructions on H3 load but bought 4.2% of window CPU. Scaled the same way,
+promotion is worth about 1–2% on H3 and below 1% on Spelunky.
+
+toyvm's −22% (V8) / −14% (Ion) came from an engine whose µop costs 11
+instructions, so vreg traffic was most of it. Here it is a fifth.
+
+Promotion also conflicts with the operand model: an operand is an absolute
+vreg address, `load(load(pc+k))`. Promotion needs either per-register opcode
+variants or per-operand dispatch, which already lost in 07c. It also needs
+write-back on every exit, service op and SMC re-guard.
+
+**Store-forwarding.** The only narrow vreg store is 107 XFNSTSW
+(`i32.store16` to EAX). Spelunky executes 6.7M of them; 3.7M are followed
+within 3 µops by a 32-bit EAX read: head 0x87f28a = supersound 0x1001d28a,
+`fcom / fnstsw ax / test ah,0x41`. That is about 0.2% of the window even at
+about 12 cycles each, so it is not worth a dedicated fix; store the whole of
+EAX if the arm is touched anyway. H3 has none.
+
+**Verdict #1: no-go now.** Revisit only as a few specialized hot ops after
+the cheaper items below.
+
+### 26.4 Hot loops
+
+Per-head tables: guest x86, µop sequence with counts, and native instructions
+per µop for each engine/arch. They are in `hot-loops.md` and
+`heads-table.md`. Native instructions per µop for the main heads:
+
+| workload | head | share | what | arm64 Ion ctl | arm64 V8 nohist | x64 V8 nohist |
+|---|---|---|---|---|---|---|
+| H3 load | 0x5977dc | 61% | inflate bit loop | 30.5 | 26.6 | 20.3 |
+| H3 load | 0x594b03 | 6.5% | adler-style unrolled sum | 28.8 | 25.1 | 19.1 |
+| H3 End Turn | 0x5977e1 | 16% | inflate | 30.4 | 26.6 | 20.3 |
+| H3 End Turn | 0xcba6d6 | 7.5% | x87, 60% memory µops | 53.2 | 56.4 | 54.9 |
+| Spelunky | 0x8731b0 | 11% | supersound mixer x87 | 60.2 | 66.0 | 66.1 |
+| Spelunky | 0x8729cb | 9.5% | mixer integer | 36.5 | 33.3 | 27.9 |
+
+The adler loop is guest `xor edx,edx; mov dl,[edi+k]; add esi,edx;
+add ecx,esi`. That lowers to 6 µops per byte (MOV t←EDX, XOR, LDX8U,
+MERGE8L, ADD, ADD): about 1.5 µops and 29–43 native instructions per guest
+instruction. The zero idiom alone is 3 of those µops.
+
+### 26.5 Other measured points
+
+- **Neon (a), the hist check.** The cost is in 26.2: 3 instructions on Ion,
+  12–13 on V8 plus the spill it forces; −3 to −4% on H3.
+- **Neon (b), window loads.** An LD32/ST32 transition is ADD + 10
+  instructions: the window slot loads (lo/span/delta) and the compare. Weighted
+  by 21% / 28% / 44% memory µops, that is about 2 / 3 / 4.4 instructions per
+  µop, or 8–10% of engine instructions on V8, highest on Spelunky.
+  - Caching the hot window in locals is a better first lever than GPR
+    promotion for Spelunky.
+  - It adds loop-carried locals, so do it after the call-free change.
+- **Fused flag µops (#2).** ALU→REC pairs are ≤1% of µops (1.0 / 0.5 / 0.3%);
+  07e's flag forwarding already removed them. toyvm's 21% does not transfer.
+- **Zero-idiom fold (new).** `xor r,r` lowers to MOV+XOR. Followed by a byte
+  load into r, it also takes a MERGE8L. Folding into one zero-extending
+  load/mov removes 11.5% of H3 load µops, 7.3% of End Turn and 1.2% of
+  Spelunky. Compiler-only.
+- **Formation cost (Codex point 4).** `$uop_try` inclusive is 9.6% of the H3
+  load window, 13.5% of End Turn and 0.1% of Spelunky.
+  - H3 load split: block/trace scan 6.4% (`$uc_form_loop` self 5.4%), decode
+    2.2%, try/install 0.9%, emit/encode 0.5%, liveness 0.3%, lowering 0.1%.
+  - So the cost is re-scanning and re-decoding, not lowering or encoding.
+  - It matches the arena churn the census saw: programs replaced within the
+    window.
+  - Samples cannot separate failed retries from successful compiles; that needs
+    a counter.
+- **Other window costs.** `$heap_alloc` was 7.4% of H3 load at eb3d51490;
+  ea02b5f23 (heap-bins) has since cut it to 0.3%. The FPU helpers are 8.4% of Spelunky and 4.9% of End
+  Turn.
+
+### 26.6 Recommended order
+
+1. **Call-free `$uop_fast`**, as one change: hook compiled out or moved to a
+   profiled copy, plus 108/109/110/82/83/85 moved to `$svc`. It replaces #3
+   and gates everything that adds loop-carried locals.
+2. **Zero-idiom fold**, plus the formation-cost work (scan/decode reuse, and
+   #4 side exits at unmodelled terminators). These are compiler-only and
+   independent of 1. **§32:** the formation cost was mostly a stale-stamp
+   flush that recompiled every head, not scan reuse. That fix landed. The
+   fold cuts executed µops by 10.2% / 8.4% / 2.3% but is not faster on
+   Spelunky yet, so it is not landed. #4 is still open.
+3. **#5 `--uop-sse-native` flip.** Independent, but its arms must stay
+   call-free on Ion (inline or `$svc`), otherwise it undoes 1.
+4. **Window caching** (Neon b), then x87 body work for Spelunky's mixer.
+   Neon's audit says #6's island body has already landed; what remains is the
+   in-trace x87 arms at 53–66 instructions per µop.
+5. **#2** only by enabling the existing 144–146 if a measurement shows a
+   gain.
+6. **#1 promotion** last, at most 1–2 regs via specialized ops. EAX
+   promotion must handle XFNSTSW's narrow store.
+
+Not re-measured here: toyvm's E1 numbers, callSafe step and "loop + 4 locals"
+(0.50 vs 0.64 ns V8, 0.79 vs 0.92 Ion) are cited from
+`docs/uop-baseline-tier-design.md` §2 and the toyvm notes.
+
+## 27. Call-free `$uop_fast` landed; window slots in locals measured and left out (2026-12-08)
+
+Evidence: `scratch/runs/20261208-wa-uop-locals/` (`result.json`, `box/`
+scripts and timing summaries, `native/` and `native-c1/`, `modules/`,
+`variants/wc-on-c1.*.diff`). Base c53aabb7a.
+
+### 27.1 What landed (default, no bit)
+
+§26.6 item 1, as one change. The loop is the `uop-fast-loop` macro, expanded
+twice:
+
+- `$uop_fast`, what `$uop_run` runs. It has no `$uop_hist_note` test at the
+  dispatch head. 82 COPY, 83 FILL and 85 MCOPY use `memory.copy`/`fill`,
+  which both engines lower to instance calls. 108 SSER and 109/110 SSEM(S)
+  use `call_indirect`. All of these leave through `$svc`. `$uop_run` then
+  runs the same arm text (`$uop_cold_arm`, via the `uop-arm-N` macros), or
+  `$uop_sse_svc` for 109/110, without counting a service exit.
+- `$uop_fast_hist` is the old loop, with every arm in place. It runs only
+  while `$uop_hist_on` is set, so the histogram still counts each op where
+  it ran.
+
+`test/test-uop-fast-callfree.js` fails the build's unit tier if any call,
+`call_indirect`, `memory.copy` or `memory.fill` comes back into `$uop_fast`.
+The three EIP writes are macro arguments because
+`tools/callback-ownership-census.js` reads functions, not expansions.
+
+**Native code.** `uop-native-arms.cjs`. "transition" is arm plus head,
+counted as instructions / memory ops / stack accesses.
+
+| engine / arch | old `$uop_fast` op 13 LD32 | call-free op 13 | stack accesses in the function |
+|---|---|---|---|
+| Ion arm64 (SM 155.0b4) | 38 / 17 / 2 | 33 / 14 / 0 | 253 → 2 |
+| V8 arm64 (Node 24.21.0) | 46 / 20 / 5 | 33 / 13 / 0 | 194 → 13 |
+| Ion x64 (SM 163.0b1, box) | 87 / 27 / 2 | 29 / 15 / 2 | 324 → 485 (outside the dispatch path) |
+| V8 x64 (Node 24.22.1, box) | 39 / 22 / 6 | 28 / 14 / 0 | 353 → 130 |
+
+- After the change, `$pc` and `$budget` are in registers on every
+  transition on arm64 (both engines) and on V8 x64.
+- Ion x64 still reloads one value from the stack per transition (`stack`
+  = 2 on ops 2/8/13). That is register pressure, as §26 found, not calls.
+- Modules:
+  - arm64 rows: the landed build, 53788f2b…3756;
+  - x64 rows: the k13b measurement module, f5943cab…ca02, whose `$uop_fast_cf`
+    is the same loop.
+
+**Wasm-level memory ops per µop do not move.** This is
+`tools/uop-cost-census.js`, weighted by §26's op mix:
+
+| workload | mem/op | field loads/op | chain depth/op |
+|---|---|---|---|
+| Spelunky | 8.204 | 3.747 | 2.778 |
+| H3 load | 6.214 | 3.264 | 2.676 |
+| H3 End Turn | 6.862 | 3.434 | 2.726 |
+
+All of the gain is native: spills and the head test. It does not come from
+fewer wasm memory ops.
+
+**Exactness.**
+
+- `test-uop-compiler` passed at batch sizes 37 and 1000. Batch sizes 1 and 5
+  fail identically on the control mask: a pre-existing harness issue.
+- `test-uop-opt` passed: 52 arms × 2 clocks, 32 invalidation checks. So did
+  `test-uop-opt-identity` and `test-uop-fast-entry-state`.
+- On the x86 box, I replayed every workload from its snapshot with
+  `--snapshot-verify-at` at the last batch: H3 load to 5540, End Turn to
+  4940, Spelunky `--branch-clock` to 28899, and StarCraft to 3499.
+  - Memory hash, import-crossing count and crossing digest matched the
+    control for every workload.
+  - Every host part matched, renderer/gdi/dx-present included. The one
+    exception is the desktop COM session oxid, a random id fixed when the
+    snapshot was saved.
+- Spelunky's memory hash differs between arms in one comctl32 dword. Two
+  boots of the *same* arm differ in that dword too
+  (`tools/snapshot-mem-diff.js` on two fresh snapshots), and the 500-batch
+  replay adds nothing to it. It is boot noise, not the engine.
+
+**Box timing.** AMD EPYC, 4 vCPU, Node 24.22.1. Fixed work from snapshots,
+n=6 interleaved with the order rotated each round, one run at a time.
+`--cpu-window` user+sys CPU, median. main = c53aabb7a; main2 is the same
+module again, giving the null band.
+
+| arm vs main | H3 load 5320–5540 | H3 End Turn 4742–4940 | Spelunky 28500–28899 | StarCraft 1750–3499 (control) |
+|---|---|---|---|---|
+| null (main2) | −0.85% | −2.09% | −0.34% | +0.96% |
+| **call-free (landed)** | **−1.45%** | +0.37% | **−1.63%** | **−3.10%** |
+
+- Whole-process user CPU over the same runs:
+  - H3 load −2.13% (null 0.00);
+  - End Turn −0.60% (null −1.00);
+  - Spelunky −0.63% (null +0.05);
+  - StarCraft −2.82% (null −0.66).
+- Faster outside the band on Spelunky and on the control. H3 load is faster
+  but only about 1.7× the band, and End Turn is inside it.
+- The coordinator's variant box (§26, nocall2) measured −6.8% on H3 load. I
+  did not reproduce that on this box. Its baseline was eb3d51490, before
+  ea02b5f23 cut `$heap_alloc` out of the H3 load window.
+- Build budget: 326 compile units (gate 354.5). The second loop copy costs
+  about +8% compile CPU.
+
+### 27.2 Window slots in locals (WC): exact, slower, not landed
+
+A third copy, `$uop_fast_wc`, sat behind the trial bit 0x40000000. It cached
+one window's lo/span/delta in locals keyed by the slot address:
+
+- the cache is refilled when an op's window slot differs from the cached
+  one;
+- it is invalidated after the `$miss` TLB fill, the only slot writer inside
+  the loop.
+
+It was exact on all four workloads, the same digests as 27.1, and on the
+uop tests. But the four new locals cost registers:
+
+| | LD32 transition, call-free | LD32 transition, WC |
+|---|---|---|
+| Ion arm64 | 33 / 14 / 0 | 41 / 16 / 0 |
+| V8 arm64 | 33 / 13 / 0 | 42 / 16 / 0 |
+| Ion x64 | 29 / 15 / 2 | 39 / 23 / 8 |
+| V8 x64 | 28 / 14 / 0 | 44 / 22 / 6 |
+
+The x64 rows show the spills coming back. The wasm-level hit path does save
+3 of 10 memory ops per LD32, and on arm64 Ion keeps the cache in w2–w5.
+
+Window CPU, k13b module, against its own call-free arm:
+
+| workload | WC vs call-free |
+|---|---|
+| H3 load | +0.6% |
+| End Turn | +1.4% |
+| Spelunky | **+2.9%** |
+| StarCraft | +3.6% |
+
+Not landed; the patch is `variants/wc-on-c1.07d.diff`. A window cache would
+have to cost no loop-carried registers, for example one specialised arm per
+hot program. A loop-wide local does not work.
+
+### 27.3 Not built, with the measurement that decided it
+
+- **Temps/accumulator in locals.** uop-prof's census puts tmp vreg reads
+  plus writes at:
+  - 0.23/op on Spelunky, against 8.2 wasm memory ops/op;
+  - 0.54/op on H3 load, against 6.2;
+  - 0.50/op on End Turn.
+
+  That is a ceiling of 3–9% of wasm memory ops, and it is all L1-resident
+  scratch traffic. 27.2 shows that a loop-carried local costs more than it
+  saves on x64. So not built. A temp would only be worth carrying inside a
+  fused op that loads and uses it in one arm, which is the compiler-side
+  fusion route, not a loop local.
+- **GPR promotion, range proof, packed encoding.** Not started. Promotion
+  carries loop-carried locals per promoted register, which 27.2 argues
+  against on x64. §26 estimates it at about 1–2%, and the EAX/FNSTSW
+  narrow-store hazard still applies. Field loads remain 3.3–3.7 of the
+  6.2–8.2 memory ops per µop, so packed encoding (one i64 header) is still
+  the largest wasm-level lever. It needs a compiler-side format change; the
+  uop-compiler agent owns 07e. (§29 measured it: fewer loads, slower on x64.)
+
+## 28. Native x87: lazy 80-bit images and register moves (Spelunky's mixer, 2026-12-08)
+
+Evidence: `scratch/runs/20261208-spel-x87-mixer/` (`result.json`, `native/`
+listings and `arm-paths.txt`, `tools/arm-path.cjs`, `box-*.sh`, timing).
+Base 3894fd7cf (§27's call-free `$uop_fast`); the first pass was measured on
+c53aabb7a too.
+
+The loop: Spelunky's `supersound.dll` mixer, head 0x8731b0 (DLL VA
+0x100111b0), tid 2, the streaming-music thread. §26 put it at 11.3% of the
+gameplay window's dispatches, 1019 µops per entry, 60–76 native
+instructions per µop. Its dynamic mix per entry: XFLD32 305, XFST32 203,
+XARM32 169, XARR 169, X87R 102 (90 = `fld st(0)` ×2, `fxch st(3)`), the rest
+integer.
+
+### 28.1 Where the instructions go
+
+Hand-read hot paths (FLD m32; FADD/FSUB m32 without pop; FSTP m32), V8
+arm64 on the call-free base, arm only (the dispatch head adds 13). The
+other engines and architectures are in `native/arm-paths.txt`; the split
+is the same.
+
+| part | XFLD32 | XARM32 (FADD m32) | XFST32 (FSTP m32) |
+|---|---|---|---|
+| µop decode + EA (5 operand words, 2 GPR loads) | 11 | 11 | 11 |
+| window check (3 loads, cmp/ccmp/b) | 8 | 8 | 8 |
+| code word, instance-globals base | 2 | 4 | 3 |
+| TOP read / update | 5 | 2 | 5 |
+| tag checks, pop-count tests | 4 | 2 | 6 |
+| kind decode, reverse swap, ZE and PC=24 guards, the f64 op | – | 22 | – |
+| f32 load/store + f32↔f64 convert | 4 | 4 | 4 |
+| FPU_FILE base, slot address, ST(0) load / result store | 5 | 13 | 4 |
+| raw-shadow (`$fpu_raw_tag`) clear, tag set / clear | 9 | 9 | 11 |
+| **80-bit image publish** (derive + 3 stores) | **19** | **21** | – |
+| pc advance, branch back | 2 | 8 | 2 |
+| **total** | **69** | **104** | **54** |
+
+- TOP is a runtime global read (and, for a push/pop, written) by every µop,
+  and so are `$fpu_tag`, `$fpu_raw_tag` and the FPU_FILE base: nothing
+  about the stack is resolved at compile time.
+- No arm touched the status word's C0–C3 except the compares; precision
+  and rounding control cost one `$fpu_cw` load (FMUL's PC=24 guard).
+- The image publish was the one piece of pure waste: 06's own writers
+  have left the image *stale* (derived on read) since 8378b816d, while
+  07d's arms still derived and stored it on every write, about 28% of an
+  XFLD32.
+- `fld st(0)` and `fxch` had no native arm at all (102/103 were never
+  emitted). They left `$uop_fast` through `$svc` into `$uop_run` →
+  `$uop_x87` → 06's `$fpu_exec_reg`: 10% of the mixer's µops, each a full
+  service round trip.
+- What remains is the x87 stack machine's bookkeeping (TOP, tags, raw
+  shadow, image mask: 20–25 per memory µop) and the generic operand decode
+  plus window check (19). The f32↔f64 work is 1–2 instructions.
+
+### 28.2 What landed (default, under the existing X87N bit 0x80000)
+
+- **Lazy images.** `ux-wr` stores the f64, clears the raw shadow bit, sets
+  the tag and marks the image stale (`ux-img-stale`, one load/and-or/store
+  on the mask word), exactly as 06's `$fpu_set` has since 8378b816d. The
+  readers that need an image in an arm (FIST(P) 96/97, the compares in
+  `$xar`) get it from `ux-img-get`: the stored bytes when valid, derived
+  inline from the f64 when stale, `$svc` when there is none or the f64 is
+  NaN, infinite or denormal (06 derives those). Only FILD m64 still
+  publishes, from its exact-integer shadow.
+- **Register moves as native arms.** 07e's `$uc_x87_native_op` now emits
+  102 XFLDR (`fld st(i)`), 103 XFXCH (`fxch st(i)`) and 104 XFSTR
+  (`fst`/`fstp st(i)`, code bit 4 = pop) instead of X87R:
+  - each is 06's `$phys80_push_copy` / `$phys80_exchange` /
+    `$phys80_copy_logical` (+`$fpu_pop`) written out: values, tags, the
+    shadow words at FPU_FILE+64 (06 moves them whatever the raw bit says,
+    so the arms do too), stale marks, FXCH's C1 clear;
+  - `ux-mv-bad` sends a move to `$svc` whenever a source slot could make
+    06 do something the arm does not: a live raw shadow, NaN/Inf/denormal,
+    or a valid image that is not exactly the derivation of the f64 (an
+    80-bit value from FLD m80 that a copy must carry bit for bit); push
+    overflow and pop underflow go to `$svc` as before (`ux-npush-bad`,
+    `ux-npop-bad`), so IE|SF are 06's.
+- No new calls in `$uop_fast` (`test-uop-fast-callfree` passes); the arms
+  sit in the `uop-fast-loop` macro, so `$uop_fast_hist` has them too.
+- MMX cannot meet a stale image: 07e declines every MMX form (`$uc_mmx_insn`
+  kind 22), and the run() epilogue's `$phys80_sync` leaves state between
+  runs canonical.
+- `test/test-uop-compiler.js` case `x87n-moves`: FLD/FXCH/FST/FSTP ST(i) on
+  cycle values, FLD m80 and FILD m64 sources, the ninth push, nine pops,
+  FSTP ST(1) on an empty stack, compares and FISTP of stale images, both
+  clocks, state compared against the service path.
+
+### 28.3 Native code after
+
+Hot-path walk (`tools/arm-path.cjs`: conditional branches toward `$svc`
+not taken; dispatch head excluded), base → landed, call-free base on arm64
+(`native/arm-paths-rebased-arm64.txt`), c53aabb7a pair on x64
+(`native/arm-paths.txt`). Rebased Ion x64 (`native/arm-paths-rebased-x64.txt`):
+XFLD32 85 → 61, XFST32 59 → 59, `fld st(i)` / `fxch` / `fst(p) st(i)` 23 +
+svc → 67 / 100 / 82 — the same shape. The walker does not find the rebased
+V8 x64 table (its listings are in `native/`, not walked).
+X87R before = the `$svc` exit only; its `$uop_run`/06 round trip is extra.
+
+| arm | V8 arm64 | Ion arm64 | V8 x64 | Ion x64 |
+|---|---|---|---|---|
+| 91 XFLD32 | 77 → 59 | 90 → 71 | 98 → 74 | 86 → 62 |
+| 94 XFST32 | 54 → 54 | 66 → 66 | 68 → 68 | 60 → 60 |
+| 98 XARM32 (hand count, §28.1) | ~117 → ~96 | – | 192 → 159 | – → 139 |
+| 105 XARR | – | – | 174 → 141 | – → 117 |
+| `fld st(i)` | 25 + svc → 71 | 24 + svc → 68 | 38 + svc → 102 | 25 + svc → 68 |
+| `fxch st(i)` | 25 + svc → 101 | 24 + svc → 99 | 38 + svc → 156 | 25 + svc → 97 |
+| `fst(p) st(i)` | 25 + svc → 95 | 24 + svc → 87 | 38 + svc → 116 | 25 + svc → 83 |
+
+"–": the walker runs into `$xar`'s shared tail (pop, X87CB continuation)
+and does not terminate on that engine; the hand count for V8 arm64 is in
+§28.1. Engines: d8 15.4.49 / SM 155.0 (arm64, laptop), d8 16.1.95 / SM
+163.0 (x64, box), all optimizing tier (TurboFan, Ion). Modules: base
+b727b55c…eeb2, landed 7b5bf4b6…d5da (c53 pair: 1ffc4741…c536 → 5e819734…6115).
+
+### 28.4 Exactness and timing
+
+- Spelunky, `--branch-clock`, snapshot 28400 → 28899, and H3 load
+  4700 → 5540, each arm saving a snapshot at the end:
+  - guest memory identical (`snap-guest-diff.cjs`: every page outside the
+    GHASH-private regions). Spelunky differs in one dword at guest
+    0xCD202C in *both* the start and the end snapshots: boot entropy, not
+    the window;
+  - only the service-call counters differ among the globals;
+  - API counts, blocks, every host part (audio included) and the import
+    crossings match. There is no mixed-buffer hash flag in run.js
+    (`--audio-out` is in the snapshot fingerprint), so the audio is covered
+    by guest memory and the audio part.
+  - Spelunky's tid-2 instance makes 17.4M service calls instead of 99.6M
+    over the 500 batches; H3 load's worker 4.7M instead of 107.9M.
+- `test-uop-compiler`, `test-uop-opt-identity`, `test-uop-fast-callfree`,
+  the x87/FPU unit tests: pass. `test-uop-opt` (box; the laptop's load
+  average of 150–300 trips its build budget): every arm passes except
+  `ssen-scalar-ss`, which fails on x64 Node with the base module
+  (3894fd7cf) too — a pre-existing SSE case, not this change.
+- Box (Boat, x86-64, Node 24, n=7 interleaved, base twice for the null):
+  - **instructions retired** (`perf stat -e instructions:u`, whole process,
+    snapshot load + window): Spelunky **−11.3%** (null −0.01%), H3 load
+    **−2.8%** (null +0.05%);
+  - `--cpu-window` CPU, median: Spelunky −8.4% (null −2.2%), H3 load −3.7%
+    (null −11.9%). This box's CPU times spread ±30% run to run, so the
+    instruction counts are the measurement; the CPU medians agree in sign
+    on Spelunky and say nothing on H3 load.
+- Per mixer µop: the Spelunky saving is 23.0G instructions over the run,
+  about 103 per mixer µop if all of it were the mixer. It is not: tid 2's
+  other x87 heads (0x87f28a, below) lose their FXCH round trips too. The
+  static memory-arm savings (§28.3) weighted by the mixer's mix are about
+  12 per µop on V8 x64; the rest is the 10% of µops that no longer leave
+  for 06.
+
+### 28.5 Not built, and what is next
+
+- **Static stack allocation in a trace.** The remaining 20–25 bookkeeping
+  instructions per memory µop (TOP, tags, raw shadow, image mask, FPU_FILE
+  base) are what a compile-time TOP would delete: one entry guard on TOP,
+  `$fpu_tag`, `$fpu_raw_tag == 0` and the image mask, fixed slots inside,
+  a write-back at every exit. A 07e change (formation + exits); not started.
+- **Fused `fld m32; fop m32; fstp m32`.** Net-zero stack effect, one
+  dispatch and one EA/window check per operand instead of three µops.
+  The mixer has four per iteration; it needs a compiler peephole over
+  three instructions (07e), and the two-window check stays.
+- **fcom / fnstsw / test ah.** Head 0x87f28a (5.8% of dispatches, tid 2)
+  interleaves them — `fcom st(1); fnstsw ax; fld m32; fcom st(2); test ah,
+  0x41; fnstsw ax; jnz` — so X87CB's adjacent-sequence fusion does not
+  apply; ANDI/EXTH/CHK/BNEZ/XFNSTSW there are 44M of its 91M µops. A fusion
+  would have to reorder across the FLD/FCOM. Not built.
+
+## 29. Packed µop words: fewer field loads, slower on x64, not landed (2026-12-08)
+
+§26/§27 left one big wasm-level lever. Field loads (a µop's operand words read
+off `$pc`) are 3.3–3.7 of the 6.2–8.2 memory ops per µop. This section
+measures the cheapest way to cut them, on the call-free engine at 3894fd7cf.
+Evidence: `scratch/runs/20261208-uop-packed/`.
+
+### 29.1 Which encoding to measure first
+
+The brief's design space was one i64 per µop: the op plus 8-bit register or
+temp indices, with `base + idx*4` rebuilt in the arm. Two facts point at the
+smallest variant instead.
+
+- **The fields are absolute addresses, and they need ≥21 bits.** A vreg
+  operand can be:
+  - a guest register (`$reg_base + r*4`);
+  - a temp in the arena;
+  - a pooled constant after the program's code. These are read 0.34/op on
+    H3 and 0.57/op on Spelunky, so they must stay addressable.
+  - a window slot, also after the code;
+  - an MMX register.
+
+  These live in different regions, and `$reg_base` and the arena are
+  per-instance mutable globals. An index form needs ≥21–22-bit word indices,
+  so three operands do not fit beside the op in an i64. It also needs a
+  global or a loop-carried local per base. §27.2 measured loop-carried state
+  as a loss on x64.
+- **Every packed field costs native work to extract** (shift, mask,
+  zero-extend) wherever a separate load would otherwise be. An index form
+  adds `base + idx*4` on top of that. So the cheapest packing gives an
+  upper bound on all of them.
+
+The cheapest packing keeps today's words and today's compiler (07e untouched)
+and changes only how the engine reads them:
+
+- **P1, "pair loads".**
+  - The dispatch head loads words 0–1 as one i64: `local.tee $h (i64.load
+    pc)`, and the br_table takes `i32.wrap_i64`.
+  - Every read of word 1 (87 sites in the ux-* macros and the loop macro)
+    becomes `(uw1)`, the high half of `$h`.
+  - An arm that reads both words of an aligned pair (8/12, 16/20) loads the
+    pair once into `$h8`/`$h16` and takes `(ulo $hN)`/`(uhi $hN)`. That is
+    62 arm sites: ALU, loads/stores, branches, flag records, LDX/STX/LEA,
+    ICG, JTBL, RETX and the eA-miss path.
+  - `$h8`/`$h16` are written before they are read in each arm, so they are
+    not loop-carried. The X87CB fused tail runs after `$pc` moves and keeps
+    raw loads.
+- **P1h, "head only".** The same i64 head and `(uw1)`, with no pair loads.
+  This separates the two parts.
+
+Both keep `$uop_fast` call-free (`test-uop-fast-callfree`: 6922 insns, no
+calls) and the two-loop macro structure. Patches:
+`variants/p1.07d.diff` (module 72386796…) and `variants/p1h.07d.diff`
+(63757e27…). Each rebuilds its module byte-for-byte.
+
+### 29.2 What the wasm and the machine code say
+
+`tools/uop-cost-census.js --with-head` gained the option in this round. It
+charges the dispatch head (the op load) to every arm. The mix is the §26
+engine-profile census.
+
+| per µop, mix-weighted | Spelunky | H3 load | End Turn |
+|---|---|---|---|
+| wasm memory ops: base / P1h / P1 | 9.20 / 8.45 / **7.24** | 7.21 / 6.23 / **5.29** | 7.86 / 6.96 / **5.91** |
+| field loads incl. op: base / P1h / P1 | 4.75 / 3.99 / **2.79** | 4.26 / 3.28 / **2.34** | 4.43 / 3.53 / **2.48** |
+| chain depth (all three) | 2.78 | 2.69 | 2.73 |
+
+P1 removes 41–45% of field loads and 21–27% of all wasm memory ops. The
+dependent-load chain does not change.
+
+Native transitions, from arm entry to the next dispatch jump: insns / memory
+ops / stack accesses. The tool is `uop-native-arms.cjs`; the weighting uses
+the Spelunky mix (H3 is in `native/cmp-*.txt`).
+- arm64 was captured on the laptop: Node V8 13.6 TurboFan and SM C155 Ion.
+- x64 was captured on the box: AMD EPYC, d8 16.1.98 TurboFan and SM 163.0b1
+  Ion.
+
+| | base | P1h | P1 |
+|---|---|---|---|
+| V8 x64, mix | 40.6 / 16.3 / 0.60 | 41.9 / 15.5 / 0.50 | 43.2 / 14.3 / 0.50 |
+| Ion x64, mix | 40.7 / 17.4 / 3.00 | 42.6 / 16.6 / 3.00 | 44.6 / 15.0 / 2.60 |
+| V8 arm64, mix | 42.8 / 14.8 / 0 | 44.3 / 14.2 / 0 | 45.6 / 13.0 / 0 |
+| Ion arm64, mix | 43.3 / 15.4 / 0 | 44.3 / 14.6 / 0 | 45.5 / 13.4 / 0 |
+| V8 x64 ADD | 18 / 9 / 0 | 19 / 8 / 0 | 20 / 7 / 0 |
+| V8 x64 LD32 | 28 / 14 / 0 | 29 / 13 / 0 | 30 / 12 / 0 |
+| V8 x64 MOV / CHK | 15/7/0, 15/5/1 | 16/6/0, 16/4/1 | 16/6/0, 16/4/1 |
+| V8 x64 XFST32 | 68 / 27 / 1 | 69 / 25 / 0 | 71 / 23 / 0 |
+| Ion x64 ADD | 19 / 11 / 2 | 21 / 10 / 2 | 23 / 9 / 2 |
+| Ion x64 LD32 | 29 / 15 / 2 | 31 / 14 / 2 | 33 / 13 / 2 |
+| Ion x64 LDX32 | 36 / 20 / 4 | 38 / 19 / 4 | 40 / 15 / 2 |
+| Ion x64 XFLD32 | 94 / 31 / 2 | 95 / 31 / 2 | 99 / 29 / 2 |
+| V8 arm64 ADD | 23 / 9 / 0 | 25 / 8 / 0 | 27 / 7 / 0 |
+| Ion arm64 ADD | 21 / 10 / 0 | 22 / 9 / 0 | 23 / 8 / 0 |
+
+Each saved load comes back as one to two instructions.
+- On x64 each extracted field is a `shr $0x20` for the high half, plus a
+  `mov r32,r32` zero-extension where the value is used as an address. The
+  head's br_table index also needs a `mov`.
+- On arm64 it is `lsr #32` plus `mov w,w`.
+
+V8 x64 ADD shows it: `mov 0x8(%rbx,%r15),%rdx; shr $0x20,%r12; mov %edx,%r8d;
+…; shr $0x20,%rdx` in place of three `mov 0xN(%rbx,%r15),%reg`. The function
+spills more as well: V8 x64 stack accesses in `$uop_fast` go 127 → 147 (P1h)
+and → 195 (P1), and Ion x64 243 → 405 / 276. The weighted per-transition
+stack count barely moves; the extra spills sit off the hot arms.
+
+### 29.3 Exactness
+
+- Laptop, P1: `test-uop-compiler` at batch 37 and 1000, `test-uop-opt` (52
+  arms × 2 clocks, 32 invalidation checks), `test-uop-opt-identity` and
+  `test-uop-fast-callfree` all pass.
+- Box: replays with `--snapshot-verify-at` at the last batch of every window
+  (H3 load 5540, End Turn 4940, Spelunky `--branch-clock` 28899, StarCraft
+  3499).
+  - **Cross-module resume.** A snapshot pins its module's sha256, so the
+    base build's snapshots were copied with the sha rebound to the variant
+    (`box/rebind.js`). This is valid here because the builds share globals,
+    tables, layout and the µop program format.
+  - From that one saved state, P1 and P1h end with the base's memory hash,
+    crossing count, crossing digest and every host part, on all four
+    workloads, Spelunky included.
+  - Replays from each variant's own snapshot also match, except Spelunky's
+    memory hash. That is the §27 boot-noise dword: two boots of the *base*
+    build differ in the same 3 bytes (`tools/snapshot-mem-diff.js`), plus
+    the desktop COM oxid.
+
+### 29.4 Timing (x86 box)
+
+Box: AMD EPYC, 4 vCPU, Node 24.22.1 (V8 13.6.233.17-node.58).
+- Fixed work from snapshots, one run at a time.
+- Arms interleaved, with the order rotated each round.
+- Metric: `--cpu-window` user+sys CPU, median.
+- base2 is the same base module again, and gives the null band.
+- Round 1 is base/base2/P1, n=6. Round 3 is base/base2/P1h/P1, n=6. P1h is
+  pooled over rounds 2 and 3, n=12.
+
+| vs base | H3 load 5320–5540 | End Turn 4742–4940 | Spelunky 28500–28899 | StarCraft 1750–3499 |
+|---|---|---|---|---|
+| null, round 1 | +2.14% | +1.93% | −1.46% | +0.77% |
+| P1, round 1 | +2.74% | **+6.00%** | −0.30% | **+2.81%** |
+| null, round 3 | +1.82% | +0.08% | +0.04% | +1.46% |
+| P1, round 3 | +2.83% | **+3.66%** | **+2.27%** | **+2.97%** |
+| null, rounds 2+3 (n=12) | +1.81% | +0.78% | −0.11% | +1.41% |
+| P1h, rounds 2+3 (n=12) | +1.71% | +1.17% | −0.13% | +0.16% |
+
+Whole-process user CPU agrees:
+- P1 round 3: +1.2 / +1.5 / +1.5 / +1.5%, against a null of 1.1 / 0.7 /
+  −0.5 / 1.2.
+- P1h pooled: −0.7 / +2.6 / +0.7 / −0.7%, against a null of −1.0 / +2.3 /
+  +0.3 / +0.7.
+
+**Verdict.**
+- P1 is slower on all four windows. In round 3 every workload is outside the
+  band, by +1.0–3.6 points.
+- P1h is inside the null band everywhere.
+- Neither is landed.
+
+Cutting a third of the wasm memory ops did not make the engine faster. On
+x64 TurboFan an L1-hit field load is about as cheap as the ALU op that
+extracts the same field, and it does not lengthen the dependent chain. The
+extract does: `load i64 → shr → load vreg` is one step longer than
+`load i32 → load vreg`. The extra spills cost more again.
+
+### 29.5 What this rules out, and what is left
+
+- **Packed i64 formats with index operands.** These are the brief's
+  8-bit-register-index and disp+window-in-one-word layouts. They need the
+  same extract plus an add or a base global per operand, so they are
+  strictly more native work than P1. They are not built: P1 is their lower
+  bound, and P1 is a loss.
+- **The field count is not a cost model on x64.** §26's "field loads are
+  the largest wasm-level lever" holds at the wasm level only. Judge the next
+  engine change by native instructions and spills per transition
+  (`uop-native-arms.cjs`) and by box CPU, not by wasm memory ops.
+- **What would pay** removes dependent steps, not loads of independent
+  words. One example is compiler-side fusion that keeps a value inside one
+  arm (§27.3), which belongs to the uop-compiler lane.
+
+  uop-compiler agent owns 07e.
+
+## 30. x87 loops across apps: A0/A1/A2 census; fused FLD+op landed off by default (2026-12-08)
+
+Evidence: `scratch/runs/20261208-x87-vec-eval/` (`result.json`; `census/`
+per app; `variants/xldop.patch`; `native/`; `timing/`; `exact-xl.txt`;
+`box-*.sh`). Base 7501db96b (§28 landed). Second opinions:
+`scratch/runs/20261208-generic-folds-consult/{codex,neon}.md`.
+
+The question: §26 put Spelunky's mixer at 60–76 native instructions per
+x87 µop. Which of the generic ideas pays across apps?
+
+- **A0**: resolve the x87 stack at compile time.
+- **A1**: vectorize map loops into prebuilt f32x4/f64x2 arms.
+- **A2**: a library of dataflow shapes, each with a native kernel.
+
+The method:
+
+- A census of the compiled µop programs, weighted by execution count, in a
+  fixed window of each app. It is a uop-tier counter patch,
+  `variants/census.patch`, read by `x87-census.cjs`, and it is not
+  landed.
+- For each hot head: the x87 share, the idioms (strictly adjacent µop
+  pairs), the net TOP delta, ESP-based and repeated loads, strides, the
+  in-place forms, and the control word of each thread at the start and
+  end of the window.
+
+### 30.1 Per app
+
+| app, window | µops in window | x87 share of µops | hot x87 loops (share of x87 µops) | class | A2 shape | CW (PC) |
+|---|---|---|---|---|---|---|
+| Spelunky Classic, gameplay 28500–28899 | 1.51 G | 38.6% | 0x8731b0 28.5%, 0x873432 12.3%, 0x873043 7.1%, 0x8736a6 6.7%: FFT butterflies, ~1 iteration per entry; 0x87f28a 7.2% (fcom/fnstsw); 0x8693b0 5.2% convert map | butterflies are loop-carried through `[esp]` temporaries (19.4% of x87 memory µops); TOP-balanced 92.6% | radix-2 butterfly; f64→s16 clamp convert (0x8693b0) | T0 0x1232 (53), T1/T2 0x37F (64) |
+| Heroes III, map load 4400–4640 | 84.5 M | 30.1% | 0xcba6d6 39.5% (polyphase window, 16 taps/iteration, ~16 iterations/entry); 0xcba793 + 0xcba965 40.2% | reductions (dot products into 3 accumulators), in place 88.4%, balanced 9.3% | polyphase dot product | T0 0x23F (53), audio 0x37F (64) |
+| Heroes III, End Turn 4742–4940 | 185 M | 13% | the same audio heads | same | same | same |
+| Morrowind Bink intro (Phase A), 30000–50000 | 512 M | 4.3% | 0x8eac22 54.2% (FFT-like, ~1 iteration/entry, 43% ESP-based); 0x8ec7b8 24.5% (butterfly); 0x8e0e17 11.5% (f32→s16 convert, ~183 iterations/entry); 0x8e8980 8.9% (conjugate/permute through an index table, ~301 iterations/entry) | butterflies loop-carried; the convert is a map; the permute is a gather | DCT/FFT butterfly; convert | T0 0x23F (53), T1/T2 0x37F |
+| Warcraft III, 2500–3499 | 60 M | **0.1%** | 0x591296 `dst[i]=(a[i]+b[i])*k`, out of place, 84 entries: a real map but 11 k µops | — | — | 0x23F / 0x37F |
+
+**Warcraft III's x87 is not in the uop tier at all.** In the same window
+the threaded profile has `$fpu_exec_reg` at 12.4%, `$th_fpu_mem_ro` at
+9.3% and about 6% more in other FPU handlers. That code is the mp3 decoder's
+synthesis (a 16-tap dual-accumulator dot product at 0x145e916), which never
+reaches a µop program. For WC3 the first step is µop coverage, not an x87
+idea.
+
+**Morrowind's "66.6% x87"** (re-notes Phase A) is a threaded-handler share
+from before the uop tier covered Bink. It is now 4.3% of µops; the
+threaded remainder is led by MMX (H422 19.6%) and SIB effective addresses.
+
+**Control words.** Every main thread runs 0x23F (PC 53-bit, round to
+nearest). Every audio and worker thread runs 0x37F (PC 64-bit), and
+Spelunky's T0 runs 0x1232 (PC 53). No window executed an FLDCW in a hot
+loop. The engine computes in f64 whatever PC says; only FMUL under PC 24
+is diverted to `$svc`. So "PC = 53 everywhere" does **not** hold: the
+audio threads run PC 64. Any vector arm must be gated on the CW it was
+proven for, and f32x4 needs a per-shape proof that the f64 result rounds
+to the same f32. In practice the vector form is f64x2, as Codex and Neon
+also say.
+
+### 30.2 What each idea is worth, by the census
+
+Counts are per window. Native instructions are the arm64 V8 hot-path walk
+on 7501db96b.
+
+| idea | Spelunky | H3 load | Morrowind Bink | WC3 |
+|---|---|---|---|---|
+| **XLDOP**: fuse `fld m32/m64` + the next `fadd/fmul/fsub/fdiv m32/m64` (one dispatch, one TOP and tag update, no ST(0) round trip) | 74.2 M pairs = 4.9% of µops; ~65 insns/pair ⇒ ~4.8 G insns | 6.1 M = 7.2% of µops ⇒ ~0.4 G | 2.32 M = 0.45% ⇒ ~0.15 G | ~0 |
+| …extended to `fld; op; fstp` (ldopst) | +43.3 M | 0 | +1.09 M | ~0 |
+| **A0** static TOP per trace: TOP read/write plus tag and pop tests, 9–11 insns per x87 µop (§28.1), more if the raw shadow and tags are resolved too | balanced 92.6% of 583 M x87 µops ⇒ ~5–6 G insns | balanced 9.3%: the polyphase loop leaves a push per pass, so little unless A0 handles a per-iteration TOP delta | balanced 20.4% ⇒ ~0.2 G | ~0 |
+| **A1** vector map arms (f64x2) | one loop, 0x8693b0, 108.5 M µops (7.2%): f32×f64 → fistp → clamp → s16, **strided store** (`edx += 2·nch`) through a `[esp+0x30]` f64 spill. A dedicated f64x2 arm with an s16 scatter might remove ~60% ⇒ ~4% of µops | none: all reductions | 0x8e0e17 convert, ~2.6 M x87 µops (0.5%) | 0x591296, 11 k µops |
+| **A2** shapes | butterflies 55% of x87, but per-site layout, strides and `[esp]` temporaries differ | polyphase dot product 80% of x87 (3 heads, same shape) | FFT + DCT butterflies 79% of x87, a different layout from Spelunky's | none in the uop tier |
+
+The census of the counter-ideas, for the record:
+
+- **TOP-balanced traces**: 92.6% Spelunky, 9.3% H3, 20.4% MW, 61.8% WC3.
+- **Memory operands**:
+  - ESP-based: 19.4% / 5.8% / 28.2% / 0.8%;
+  - repeated loads of the same address, all with a store in between:
+    17.4% / 2.9% / 22.9% / 10.5%.
+- **Iteration count ≥ 4 per entry**: 13.2% / 43.5% / 20.4% / 24.9% of x87
+  µops. The FFT-shaped heads in Spelunky and Bink run about 1 iteration
+  per entry: their loop back edge is outside the trace.
+
+### 30.3 Ranking
+
+1. **XLDOP (fused FLD + arithmetic, memory operand).** It is in every app
+   with uop-tier x87 (4.9% / 7.2% / 0.45% of µops), it is small (one 07e
+   peephole, about 40 WAT lines in the arms 91/92 tail, no new op), and it
+   is exact by construction. Prototyped below.
+2. **A0, static TOP.** Biggest per-µop saving on Spelunky (92.6% balanced)
+   but little on H3 and MW unless it tracks a per-iteration TOP delta. It is
+   spel-x87's §28.5 next step; not duplicated here.
+3. **Chunked memory windows / `[esp+k]` forwarding** (Codex's new idea and
+   Neon's #1/#3). ESP-based loads are 19–28% of x87 memory µops in Spelunky
+   and Bink, and repeated loads 17–23%. But every repeated load had a store
+   in between, so plain CSE removes nothing; it needs store-to-load
+   forwarding with an alias proof. Worth a census of "repeat load whose
+   intervening stores provably do not alias" before building.
+4. **A2 polyphase dot-product shape.** It is one shape covering 80% of H3's
+   audio x87 and the WC3 mp3 synth (once WC3 reaches the tier). H3 audio is
+   a 30% x87 phase of a short window, so the absolute gain is small.
+5. **A1, vector map arms.** No-go as a generic tier: across four apps the
+   only map loops are two convert loops (Spelunky 7.2% of µops with a
+   strided s16 store, MW 0.5%) and one negligible WC3 loop. A convert
+   shape (A2-style, f64x2 + saturating s16) is the only form worth
+   building, for Spelunky.
+6. **A2 butterflies.** Hot in Spelunky and MW, but the two layouts differ
+   and both run about 1 iteration per entry with `[esp]` temporaries: no
+   common kernel.
+
+**Codex and Neon (Gemini), checked against the census:**
+
+- **"Fused load–op–store is the best first bet"** (Codex). It held up: it
+  is the measured winner below. Codex also warned that fusion which keeps
+  every helper in place may save little. Here it saves about 58 x64
+  instructions per pair, because the second µop's dispatch, decode, TOP
+  and tag work and one ST(0) write all go.
+- **"Use f64x2, not f32x4"** (both). Correct: the audio threads run
+  PC 64, and the main threads PC 53. Moot for now, since there are almost
+  no map loops.
+- **"Chunked memory windows / page strip-mining"** (Codex's new idea,
+  Neon #1). Not measured directly. §28.1's split gives the window check as
+  8 of 54–104 instructions per memory µop, and µop decode plus EA as 11.
+  Hoisting both would save up to ~19 per memory µop: 436 M x87 memory µops
+  in Spelunky's window, ~8 G instructions. That is the largest remaining
+  pool, but it needs per-stream span proofs. Ranked third pending that
+  census.
+- **"`[esp+k]` SROA + redundant-load CSE halves memory µops"** (Neon #3).
+  Partly holds. ESP-based accesses are 19–28% of x87 memory µops in
+  Spelunky and Bink. Repeated loads are 17–23%, but **all** of them have a
+  store in between, so CSE alone removes 0. It needs store forwarding with
+  alias proofs (M2, bit 0x1000000, covers only 32-bit GPR stores).
+- **"Keep ST0/ST1 in wasm locals across µops"** (Neon #2). This is A0 plus
+  register allocation, and the §27 window-slots-in-locals result
+  (measured, left out) argues for caution. Not built.
+- **"Bink is a counterexample to extrapolating from mixers"** (Codex).
+  Confirmed: MW Phase A x87 is 4.3% of µops, and its ESP and SIB share is
+  high.
+
+### 30.4 The XLDOP prototype (off by default, `--uop-opt` bit 0x8000000)
+
+- **07e.** `$uc_x87_insn` remembers the item index and EIP of the last
+  native FLD m32/m64 (arms 91/92).
+- When the very next x87 instruction compiles to XARM32/XARM64 (98/99)
+  with no pop, no ST(i) result and no compare (`code & 0xC40000 == 0`),
+  and nothing was emitted in between (`lo_at + len == nitems`, the FLD's
+  next EIP equals this one), 07e sets bit 17 (0x20000) in the FLD's code
+  word. Both µops stay in the program, so a side exit or budget stop at
+  the second still lands on a real µop.
+- **07d.** Arms 91/92 load the value, then branch to a shared tail.
+  - If bit 17 is set: decode the next µop and do its window check.
+  - On a window miss, a zero divisor (ZE) or an FMUL under PC 24, nothing
+    is committed and the tail writes the FLD alone, as before. The second
+    µop then runs normally.
+  - Otherwise: compute `fa op fb` (swap for FSUBR/FDIVR), push once, write
+    the result into ST(0) once, and skip both µops.
+- **Unit test.** `test/test-uop-compiler.js` case `x87n-ldop` covers:
+  - fadd/fmul/fsub/fsubr/fdiv/fdivr on m32 and m64 mixes;
+  - a zero divisor, both directions;
+  - FCOM/FCOMP, which must not fuse;
+  - FMUL and FADD under PC 24;
+  - both clocks, state compared against the service path.
+
+  It passes on arm64 and x64 under the default mask and with the bit set.
+  Changing the fused add to a sub fails it and the x87n-cmp cases, so the
+  fused path executes.
+
+**Native code** (arm64 laptop, `native/`):
+
+- `$uop_fast` grows +320 B in Ion (20336 → 20656) and +448 B in TurboFan
+  (16992 → 17440).
+- The fused op 91 path is 137 instructions in V8: the fld (~42), the
+  arithmetic (~60) and one ST(0) write (~32).
+- The unfused pair it replaces is 59 + 13 (dispatch) + ~130, so it saves
+  about 60–70 instructions per fused pair.
+- An unfused FLD pays +3 (load, test, branch).
+- SM's listing has the same structure, with redundant `fmov` pairs from
+  the i64-reinterpret swap.
+- x64 (box, V8 16.1.99 / SM 163.0 from jsvu, function #1642):
+  - Ion 20736 → 21192 B (+456), TurboFan 21696 → 21952 B (+256);
+  - no new calls (V8's four out-of-line stub calls are in both modules);
+  - the frame size is unchanged;
+  - `test-uop-fast-callfree` passes (7019 wasm instructions, no calls).
+- Modules: control b7501 sha256 7b5bf4b6…, XLDOP 1b75aeb3….
+
+**Exactness.** Box bx_gczg8yfw, x86-64, Node 24.22.1. The setup:
+
+- Each arm boots its own snapshots, because the run-config fingerprint
+  includes `--uop-opt`.
+- The control is **nb**: the same module with an unused mask bit (28)
+  set.
+- Changing the mask value alone changes one guest page in Spelunky
+  (0x8e4000+0x20, eight bytes). That page differs between any two masks,
+  including two null masks (bit 23 vs bit 28), and never between two runs
+  under the same mask. H3 never differs this way.
+
+Results, XLDOP against nb:
+
+- Boot snapshots: H3 guest memory identical; Spelunky identical apart from
+  that page.
+- Replays (spel 28400→28899, H3 load 4700→5540): crossings and crossing
+  digest identical, and every host part except `desktop` identical,
+  **including audio**. `desktop` is keyed on the mask and differs between
+  null arms too. `memHash` differs because it covers the private µop arena,
+  where the fused code words live.
+- End snapshots (spel 28860, H3 5500): H3 guest memory identical; Spelunky
+  identical apart from that page.
+
+A methodology note. The first box pass used mask 0x2effdb7 for "xl". That
+sets bit 23, the reserved KCALL bit, not bit 27, so that pass was a second
+null arm. It is kept as `timing/runs-nb-kc.jsonl` and gives the null band
+below.
+
+**Timing.** Box bx_gczg8yfw, x86-64, Node 24.22.1:
+
+- arms nb / xl / nbB, n=7 each, interleaved;
+- fixed work: snapshot replay, spel 28400→28899 and H3 load 4700→5540;
+- window CPU from `--cpu-window` (spel 28500:28900, H3 5320:5540) and
+  process `instructions:u` from perf;
+- deltas against nb's median; "paired" is the per-rep delta against the
+  same rep's nb, median [min, max].
+
+| workload | arm | window CPU | paired CPU | instructions | paired instructions |
+|---|---|---|---|---|---|
+| Spelunky | **xl (XLDOP)** | **−2.22%** | −2.45% [−7.7, −0.58] | **−2.41%** | −2.47% [−2.56, −2.27] |
+| Spelunky | nbB (null) | +1.12% | −0.30% [−7.73, +9.2] | +0.02% | −0.04% [−0.08, +0.11] |
+| H3 load | **xl** | +0.13% | +0.25% [−5.69, +9.05] | **−0.79%** | −0.85% [−0.97, −0.63] |
+| H3 load | nbB | +1.13% | +1.13% [−5.45, +7.58] | +0.14% | +0.08% [−0.27, +0.73] |
+
+The bit-23 pass (`timing/runs-nb-kc.jsonl`) is a second null run, with
+"xl" the same as nb. It gave instructions −0.01% (Spelunky) and −0.05%
+(H3), CPU +0.07% / +2.28%.
+
+**Reading the results.**
+
+- **Spelunky.** The instruction drop is 4.33 G over the replay. The census
+  estimated ~4.8 G for 74.2 M fused pairs, so about 58 instructions per
+  pair on x64. It is 20× the null band. The window CPU drop exceeds the
+  null median, and every paired rep is negative.
+- **H3 load.** Instructions fall 0.8%, also outside the null band. Its
+  0.8 s window is too short for CPU to resolve a 0.5% effect.
+
+**Landed off by default**, as bit 0x8000000. `test-uop-opt.js` gains arms
+0x8000000 and 0xA6FFDB7.
+
+`test-uop-opt-identity`'s "control vs mask 0" check fails on unmodified
+main f8c750d1f too, with main as its own control (414 vs 418 lines,
+`movsd-nfs-record-loop` optC3r). It expects a control built before
+uop-opt existed. Not touched here.
+
+**Next steps.**
+
+- Make it default once a headful browser run confirms the Spelunky CPU
+  gain: SM's listing is the same shape as V8's, but no browser timing was
+  taken.
+- Extend it to `fld; op; fstp` (ldopst, +43.3 M in Spelunky). The FSTP
+  then needs its own window check before commit.
+
+## 31. Script interpreters and call-heavy code: a cross-app census of B1–B4 (2026-12-08)
+
+The question was which *generic* change would speed up guest script
+interpreters and call-heavy Delphi/BCB code, without tying it to one binary
+or one Game Maker version. The four candidates were:
+
+- **B1**, Delphi/BCB idiom super-ops: SEH frame enter/leave, RTTI record
+  helpers, LStr `lock inc/dec`;
+- **B2**, function traces for heads declined as `no-backedge`;
+- **B3**, data-specialized traces under page write stamps;
+- **B4**, inline caches at data-dependent switch sites.
+
+Evidence is in `scratch/runs/20261208-interp-eval/`. The census tool is
+`tools/interp-census.js`, which reads a `--no-uop` run and a `--uop-census`
+run of the same window. `test/run.js` gained `B:page-watch:0xADDR:LEN` and
+`B:page-watch-report`.
+
+### 31.1 Apps and what runs threaded
+
+All runs are on the x86-64 box, from a gameplay window that replays the
+same input.
+
+| app | interpreter | window | threaded insns (uop on) | threaded CPU self |
+|---|---|---|---|---|
+| Spelunky Classic (GM8, Delphi) | GML AST walker | 28500–28900 | **59.8%** | 28.4% |
+| `castle_gm5` (GM5, Delphi) | GML AST walker, same eval code as GM8 | 4600–5300 | **44.9%** | 49.7% (7.1% of it is MMX `th_mmx_rr`) |
+| SimCity 2001 VB (`simcity_2001_vb`) | VB6 p-code, msvbvm60 | 20000–24000 | **78.2%** | 26.7% (host 41%) |
+| Moorhuhn (Delphi, non-GM) | none | 1500–3000 | 1.7% | 10.2% |
+| Heroes III demo (C++ control) | none | 4790–6000 | 4.3% | 21.7% |
+
+The two GM runners are the only apps where the refused share is large and
+CPU-relevant. Moorhuhn shows that Delphi alone is not the problem: its hot
+code is one 4443-insn/entry renderer, and that compiles. VB's p-code loop is
+threaded because `msvbvm60+0x66108e44` is `jmp [0x66106d14+eax*4]` with no
+`cmp/ja` bound. That jump is refused (why=4), and the refusal takes 70 heads
+with it (`no-backedge` 53.6% of threaded insns).
+
+Threaded insns by verdict:
+
+| verdict | Spelunky | castle | VB | H3 | Moorhuhn |
+|---|---|---|---|---|---|
+| poor | 30.3% | 31.1% | 28.4% | 12.5% | 9.3% |
+| head-unsupported | 24.9% | 24.2% | 3.8% | 2.6% | 0.3% |
+| no-verdict | 18.1% | 11.9% | 5.0% | 22.9% | 27.7% |
+| live / installed | 20.0% | 27.2% | 9.1% | 56.8% | 59.4% |
+| no-backedge | 6.8% | 5.6% | 53.6% | 2.7% | 3.3% |
+
+In the GM runners, most `head-unsupported` weight is the Delphi fold entries:
+`CopyRecord 0x40674c`, `FinalizeRecord 0x4064e8`, `InitializeRecord`,
+`Move`, and the GM5 twins `0x405e4c`/`0x405be8`. Those run natively
+(`$dfold_at`), so the PE instruction count overstates them. The rest is the
+SEH frame link `push dword fs:[eax]`, which appears in the census as
+`pfx64 push`:
+
+| | heads | entry weight |
+|---|---|---|
+| Spelunky | 26 | 488k |
+| castle | 26 | 1.2M |
+
+The hot `poor` heads are the GML evaluator: `0x52786c`, 21 insn/entry,
+recursive, 0.91 calls/entry, and the castle twin `0x4b6b18`. These are short
+recursive functions whose programs exit at the first call or return.
+
+### 31.2 Per-idea measurements
+
+**B1, Delphi idioms.**
+
+SEH enter/leave pairs per million guest insns:
+
+| | pairs/M | share of insns |
+|---|---|---|
+| Spelunky | 2814 / 2911 | 2.9% |
+| castle | 1914 / 1972 | 1.9% |
+| H3 | 18 | |
+| VB | 0 / 20 | |
+| Moorhuhn | 0 | |
+
+There are **no locked RMWs in hot code in any app**, so the LStr refcount
+super-op has nothing to take. Spelunky's only LOCK weight is a
+`lock cmpxchg` decline worth 137k.
+
+Delphi fold fallback over the whole run (native / fallback):
+
+| | FinalizeArray | FinalizeRecord | CopyRecord |
+|---|---|---|---|
+| Spelunky | 1.20M / 25k (2%) | 1.60M / 749k (32%) | 5.07M / 365k |
+| castle | 545k / 90.6k (14%) | 2.95M / 197k | |
+
+FinalizeArray's fallback is not the gap; FinalizeRecord's is. The SEH idiom
+is 2–3% of instructions in the GM runners and ≈0 elsewhere. A super-op
+would save a few dispatches per pair. Its real value is that today the FS
+push kills the whole program around it.
+
+**B2, function traces.** Forward traces already follow calls, and call/return
+chaining exists (`0x200000`, EXITC/EXITI, `$uop_ret_chain`). Codex was right
+on both points.
+
+Exits per whole run with census on, total (with a program at the target):
+
+| | exitr | exitc | exiti | unsup |
+|---|---|---|---|---|
+| Spelunky (111M enters) | 49.1M (16.5M) | 20.0M (10.1M) | 27.2M (9.6M) | 8.2M |
+| castle | 20.3M (8.3M) | | | |
+| H3 | 24.1M (16.1M) | | | |
+
+The functions a trace from the entry would cover are the recursive GML
+helpers listed above. The non-fold ones are `poor`, not declined. The
+missing piece is not a µop call stack. It is that a 21-insn recursive body
+pays a full enter/exit per call: `enter` is 3.2% of Spelunky CPU and 3.3% of
+castle CPU.
+
+Ceiling, taking all `poor`, `no-verdict` and `no-backedge` threaded CPU at
+half its cost:
+
+| | ceiling |
+|---|---|
+| Spelunky | ~8% |
+| castle | ~12% |
+| H3 | <1% |
+| Moorhuhn | <1% |
+
+The ceiling is an upper bound: `poor` already means a program was compiled
+and lost.
+
+**B3, data stability (GML AST).** I probed the AST node pointer at the eval
+dispatch with `--no-uop --no-delphi-fold --gm-fold=0`. Fold natives write
+memory without notifying page-watch, so they had to be off.
+
+| | evals | distinct nodes | nodes for 50 / 90 / 99% | pages for 50 / 90% | node kind changes |
+|---|---|---|---|---|---|
+| Spelunky | 456k | 3789 | 375 / 2782 / 3448 | 21 / 161 | 0 |
+| castle | 1.33M | 1028 | 17 / 322 / 506 | 1 / 39 | 0 |
+
+Page writes after warm-up, on the pages that hold the nodes:
+
+- **Spelunky:** 96.8% of evals are on pages never written. One page takes
+  4476 writes and 9838 evals.
+- **castle:** only 40.6% of evals are on unwritten pages. The hottest node
+  page `0xcaf5000` takes **17,520 writes over 700 batches** and carries 715k
+  evals (54%).
+
+A 64-byte diff of that castle page at batches 4600/4601/4650/5299 shows
+**no line changed**. Its 18 node lines are byte-identical at every snapshot.
+On a second page, `0xc8fa000`, 15 lines changed, and none of them holds a
+hot node. So the writes are silent: the same value is stored back, or the
+bytes are written and then restored. Neon's false-sharing worry holds in a
+stronger form. A 4KB write stamp fails on castle for a reason that a 64B line
+stamp would also fail on. Only a value-checked guard would hold, for example
+compare the node's kind word on entry.
+
+`(eval_eip, root)` coverage needs 2.8k specializations on Spelunky to reach
+90%. That is too many traces for the arena, and the node kind never changes
+anyway, so per-node specialization buys only the switch it already predicts
+well (B4 below). Codex's other-thread point does not bite here: GM
+interpreters run the AST on the main thread.
+
+**B4, inline caches.** Compare-chain and jump-table sites (union-find on the
+selector):
+
+| | sites | share of block entries | blocks/traversal | top-1 | top-2 |
+|---|---|---|---|---|---|
+| Spelunky | 63 | 8.6% | 1.39 | 78.4% | 93.5% |
+| castle | 52 | 4.7% | 1.79 | 74.5% | 95.5% |
+| H3 | 327 | 10.2% | 1.60 | 63.4% | 91.2% |
+| VB | 81 | 45.3% | 3.60 | 63.9% | 71.7% |
+| Moorhuhn | 17 | 0.4% | 2.30 | 63.1% | 72.4% |
+
+The GML eval switch `0x527896` is polymorphic: top-1 55%, top-2 97%,
+H=1.14. Neon was right about that.
+
+Indirect call/jmp sites, entry-weighted top-1:
+
+| Spelunky | castle | H3 | VB | Moorhuhn |
+|---|---|---|---|---|
+| 79% | 71% | 72% | 78% | 98% |
+
+GML builtin calls (`call ebx`) are megamorphic: 25–41 targets, top-1 25–29%.
+
+A hit saves (blocks/traversal − 1) ≈ 0.4–0.8 dispatches. That works out to
+under 1% of CPU except on VB, whose 3.6-block chains are behind the refused
+table jump anyway. §23 retired the FF /2 IC on the same evidence.
+
+**Codex's f64 temp-value elimination.** Not measured as a separate arm. GML
+`Value` records go through `CopyRecord`/`FinalizeRecord`, and those are
+already folded natively. Their remaining cost is the 32% FinalizeRecord
+fallback, not the record traffic. Escape analysis across a recursive
+`call`/`ret` boundary needs B2's whole-function compile first.
+
+**Codex's RTTI descriptor reuse.** The fold already keys natively on the
+descriptor. The fallback rate above is the measured miss.
+
+### 31.3 Ranking (measured cross-app payoff ÷ effort)
+
+1. **B1-SEH as a uop form, not a super-op: built (31.4).** It is generic
+   (Delphi/BCB and MSVC `__try` emit the same `push fs:[r]`), small, and
+   exact. It lifts 26 heads per GM runner. Measured: −2.8% CPU on castle
+   and neutral on Spelunky. The payoff is limited to apps with SEH frames
+   in hot code.
+   Next to it sits the **FinalizeRecord fold fallback** (32% of calls on
+   Spelunky, 749k). It is cheap to chase: find which RTTI field kinds the
+   native path refuses.
+2. **Unbounded table-jump as a class-5 edge** (VB p-code, 53.6% of threaded
+   insns there). This is generic, but VB is the only app measured with it
+   hot, and its window is host-bound (41%). Next candidate, not built.
+3. **B2, cheaper enter/exit for short recursive callees.** Ceiling 8–12% on
+   the GM runners and ~0 elsewhere. Large effort: a callee-inline or
+   whole-function program with a return stack.
+4. **B4: no-go.** It is under 1% wherever the site is not already refused,
+   and the hot GML switch is polymorphic.
+5. **B3: no-go with page stamps.** Castle's hot node page is silently
+   rewritten 17.5k times. Value-checked guards would hold, but 2.8k
+   specializations are needed for 90% on Spelunky, and the node kind is
+   already 100% stable.
+6. **LStr `lock inc/dec` super-op: no-go.** It has 0 weight in every app.
+
+### 31.4 Prototype: `--uop-opt 0x4000000`, the FS-prefixed push m32
+
+`$uc_decode`'s FS branch gains one arm. `64 FF /6` (push dword fs:[r]) is
+taken as kind 21, with `fs_base` added to the *source* operand (O0) only.
+O1 is the `[esp-4]` SS slot, so it must not move, and an ESP-based source is
+refused. The program is stamped with `fs_base` like every other FS form
+(stamp bit 2). The write side of the idiom (`mov fs:[eax],esp`) was already
+accepted under 0x20. The bit needs 0x20 to be set.
+
+`test/test-uop-opt.js` adds arm `0x66FFDB7` and a check block:
+
+- the push is refused without the bit;
+- it compiles with the bit, and the result matches threaded code;
+- an fs_base change drops the program and gives the threaded result.
+
+It reports 53 arms × 2 clocks, PASS.
+
+Census, seh arm vs control:
+
+| | threaded block entries | uop blocks | enters |
+|---|---|---|---|
+| Spelunky | 21.85M → 16.73M (**−23%**) | 20.6M → 25.5M | 2.87M → 3.93M |
+| castle | 64.5M → 60.8M (−6%) | | |
+
+Exactness: end-of-window snapshots on the box, ctl vs seh, compared with
+`tools/snapshot-mem-diff.js`.
+
+- **Guest memory** is identical apart from a 3-byte dword (`GUEST_BASE+0x…02c`).
+  The ctl-vs-ctl2 null pair differs in that same dword, so it is run noise
+  and not the arm.
+- **The emulator-private differences** are in the cache and decode regions:
+  `UOP_*`, `THREAD_CACHE`, `PAGE_INDEX`, `PAGE_DIR`, `OP_INDEX`, `BX_RG`
+  and `PAGE_OVFL_MEMO`.
+- **The only differing global** is the thread-cache cursor.
+- **Import-crossing digests** are equal.
+
+Timing: window CPU (`--cpu-window`) from per-arm snapshots on the 4-vCPU
+x86-64 box. The arms ctl, ctl2 (the null pair, using ctl's snapshot) and
+seh were rotated each round and run serially. Rounds 1–6 covered all three
+apps. Rounds 4–5 hit outside load (±40% swings), so rounds 7–14 were added
+for the two GM apps. Each cell is the paired median of the per-round ratio
+against ctl:
+
+| app | n | seh / ctl | null ctl2 / ctl | rounds with seh faster |
+|---|---|---|---|---|
+| Spelunky | 14 | **+1.33%** (rounds 7–14: +0.53%) | −1.10% (−1.84%) | 5 / 14 |
+| castle_gm5 | 14 | **−2.82%** (rounds 7–14: −1.67%) | +0.29% (−0.11%) | 13 / 14 |
+| Heroes III | 6 | −4.75% | −5.04% | — (noise) |
+
+On castle the result is outside the null band. On Spelunky it is inside,
+even though Spelunky gains more in the census (−23% threaded entries
+against −6%). The extra 1.06M program enters, and the unsup exits growing
+from 8.2M to 24.7M, give back what the threaded entries saved. On H3 there
+are too few SEH frames to matter.
+
+Native code, x86-64 on the box: d8 V8 16.1.98 TurboFan and SM C163 Ion.
+On arm64 on the laptop: node v24.21.0 and SM C155.
+
+- **`$uop_fast`** has the same length and the same instruction sequence on
+  both architectures and both engines. Only the run-specific `movabs`
+  constants and the trailing data differ.
+- **`$uc_decode`** grows:
+  - SM: 905 → 1065 bytes;
+  - V8: 7040 → 8320 bytes.
+
+  It runs at compile time only.
+
+The captures are under `native/`.
+
+**Verdict: not landed.** The bit is exact and off by default. It costs
+nothing on the hot path and is a −2.8% win on GM5. It is neutral on
+Spelunky, the app the question was asked for, and 07e is owned by the
+uop-compiler and uop-packed agents. The patch is `proto.diff`, including the
+test. Turn it on by default only together with a fix for the unsup-exit
+growth it exposes: the next unsupported instruction after the frame link,
+typically the call into the SEH-protected body.
+## 32. Formation churn from stale stamps (landed), and the zero-idiom fold (measured, not landed) (2026-12-08)
+
+§26.6 item 2, both halves. Evidence: `scratch/runs/20261208-uop-compiler/`
+(`result.json`, box scripts, `timing/`, `native/`, `tools/`). Base
+b896ff295 (after §28's native x87). The workloads and windows are §26's:
+H3 save load 5320–5540, End Turn 4742–4940, Spelunky 28500–28899, all under
+`--branch-clock`. The arms are control (main), **B** (the formation fix,
+landed), **A** (the zero idiom) and **A+B**. Each arm has its own snapshot.
+
+### 32.1 Formation churn: a stale stamp flushed every program
+
+**Counters.** `uop_cstat 39..43` (07e `$uc_attempt1`, `$uop_compile`;
+printed on the `uop form:` line) count:
+- compiles begun;
+- scans (`$uc_attempt1` runs, each one scan, decode and lowering);
+- the instructions those scans decoded;
+- failed scans;
+- compiles skipped because the lock was busy.
+
+In the H3 windows before the fix (diagnostic base c53aabb7a, same routes):
+
+| window | compiles | scans | instructions decoded | failed scans |
+|---|---|---|---|---|
+| H3 load | 323 | 1849 | 961 K | 1528 |
+| End Turn | 729 | 3673 | 1.87 M | 2972 |
+
+`tools/churn-window.cjs` classified the `--uop-census` compile records. In
+the load window, 244 of 292 compiles (84%) came right after a whole-arena
+flush, which means a head compiled before, dropped, and compiled again from
+nothing. In End Turn it was 402 of 752.
+
+**Cause.** The flush came from `$th_uop_enter_opt`. When a program's
+header stamp no longer held (`$uop_hdr_bad`: LOCK_MODE, fs_base, the fold
+epoch or the branch clock changed since it compiled), entering it called
+`$uop_flush`, which drops every program. Heroes III goes stale twice in the
+load window and once in End Turn, so after each event every hot head
+recompiled, including the ones whose assumptions still held.
+
+**Fix (07d).** Kill only that program, with `$uop_kill` +
+`$uop_drop_ranges`, as the megamorphic kill does. That is enough because
+every other entry path checks the stamp itself and declines a stale
+program: `$uop_ret_chain`, `$uop_call_chain` and `$uop_s1_pick`'s variants.
+Otherwise `$uop_run` is reached only through `$th_uop_enter`, which hands
+stamped programs to `$th_uop_enter_opt`. A stale program can never run, and
+every other program keeps its code.
+
+| window (diagnostic base) | compiles | scans | instructions decoded | failed scans |
+|---|---|---|---|---|
+| H3 load, flush | 323 | 1849 | 961 K | 1528 |
+| H3 load, kill one | **78** | **527** | **276 K** | 450 |
+| End Turn, flush | 729 | 3673 | 1.87 M | 2972 |
+| End Turn, kill one | **528** | **2662** | **1.34 M** | 2162 |
+
+On b896ff295, from the snapshot (batch 4700) to the end of the window,
+control flushes 8 times in the load run and 6 in End Turn; B flushes once in
+each.
+
+**Also fixed (07e): the CLI main instance never had A1's arena.** A1
+(0x8000, in the default mask) gives the main instance the 3 MB
+`$UOP_ARENA_BIG`. Two things pick the arena. `set_uop_opt` returns early
+when the mask equals the initializer. `init_thread(0)` is called only by a
+Worker main. So `node test/run.js` ran on the 1 MB arena, and Heroes III
+filled and flushed it during boot.
+
+`$uop_compile`'s first call now picks the arena before anything is placed.
+That removed every arena-full flush in the H3 runs. On its own it barely
+moved the windows: 323 → 311 compiles in the load window. It also corrects
+`docs/design/uop-optimizer-pipeline.md`, which claimed "the main instance's
+init already picks A1".
+
+**Where the window CPU goes.** These are V8 `--cpu-prof-window` profiles on
+the box (`prof-n/`). Formation is the inclusive time under `$uop_try`:
+
+| window | control | B | A+B |
+|---|---|---|---|
+| H3 load | 8.4% | **3.5%** | 3.0% |
+| End Turn | 11.7% | **8.8%** | 12.0% |
+| Spelunky | 0.0% | 0.0% | 0.0% |
+
+In the load window, scan/blocks/trace drops from 5.7% to 2.3%, and decode
+from 1.3% to 0.6%. Each row is one profile. The A+B End Turn figure is a
+single sample, and its compile counts match B's (6753 against 6650 scans).
+
+**What is left.** After the fix, End Turn's scans are mostly first
+compiles of heads it had not run before. Of 2134 failed scans in the
+window, 2080 stop at the scan limit (reason 1). The retry ladder then
+halves the span, and `$uc_attempt` repeats a failed attempt with C2 and R2
+off.
+
+Two possible next steps:
+- **Skip the C2/R2-off retry when neither pass touched the failed attempt.**
+  Tried and not kept. Only 65 of 3040 retries qualified (the H3 load run to
+  batch 5540), under 1% of scans.
+- **A per-head memo of the rung that last succeeded.** This is the next
+  lever. It is not built.
+
+**Spelunky's mixer thread has its own churn.** The mixer runs on tid 2 with
+a small per-thread arena. A `--uop-census` full boot shows it flushing that
+arena 73 times (p50 120 KB at the flush), recompiling every mixer head
+50–65 times. The hot table thrashes as well: 124 K slot takeovers in 512
+slots. No compile lands in the window. Which programs are live in it
+depends on where the last flush fell, which in turn depends on every
+program's size. That is the phase effect in §32.3, and it is the next
+formation target: a larger thread arena, or a flush that keeps the
+hottest heads.
+
+### 32.2 The zeroing idiom (07e `$uc_zero_idiom`, `$uc_zx_fold`) -- not landed
+
+Before this change, `xor r32,r32` lowered like any XOR: a MOV of the
+register into a temp, then the XOR. When `mov r8l,[m]` followed (the
+pre-`movzx` idiom), it also took a MERGE8L. §26.4's adler loop spends 3 of
+its 6 µops per byte on it.
+
+- **The idiom.** `$uc_alu` emits one constant MOV of 0 for `xor r,r`
+  (the same 32-bit register, part 0). `$uc_recipe` records the flags as a
+  logic op whose operands and result are the immediate 0.
+- **The fold.** Suppose the very next item is `mov r8l,[m]` or
+  `mov r16,[m]` into that register. Nothing else may come between them, no
+  forwarded value may be pending, and the address may not use the
+  register. Then `$uc_zx_fold` drops the MOV and emits the zero-extending
+  load (`$uc_load` with a full-register destination).
+- **Flags.** The load's deopt stub resumes at the xor with the record-less
+  flag state (`$UC_G`). The xor rewrites the whole lazy record, so nothing
+  from before it is needed.
+  - The first version carried the pre-xor state into the stub instead.
+  - That state can be dead, and `$uc_rec` then declined the head (reason
+    15).
+  - 17 `test-uop-compiler` cases caught it.
+- **No new engine op.** `$uop_fast` is unchanged.
+- **Other zeroing forms were not built.** §26's census showed only
+  `xor r,r`.
+
+It is exact. `test-uop-compiler` and `test-uop-opt` pass on A alone and on
+A+B, and A and A+B match control on every full-boot route in §32.4. It
+removes the µops §26 predicted. Executed µops in the window (the engine
+histogram, summed over every instance):
+
+| workload | control | A | B | A+B | §26 estimate |
+|---|---|---|---|---|---|
+| H3 load | 502.29 M | **−10.2%** | +1.3% | −9.4% | −11.5% |
+| End Turn | 487.82 M | **−8.4%** | +1.1% | −7.7% | −7.3% |
+| Spelunky | 1510.05 M | **−2.3%** | +4.9% | −1.7% | −1.2% |
+
+B runs more µops than control because it keeps more blocks in the tier:
++1.1% blocks on H3 load, +8.0% on Spelunky.
+
+It is not faster everywhere (§32.3), so it did not land.
+- The patch is in the evidence directory (`zero-idiom.patch`), against the
+  landed commit.
+- It uses `uop_cstat 44/45`, which are left free for it.
+- Its µop cut is real: −10.3% µops per tier block on H3 with or without
+  B.
+- What blocks it is Spelunky. It changes the mixer thread's program set
+  (above): threaded handler dispatches in that window go from 207 M
+  (control) to 244 M with A, and to 274 M with A+B against B's 185 M.
+- Land it after the mixer's arena churn is fixed, and measure it again
+  then.
+
+### 32.3 Timing
+
+Box: x86 Boat (AMD EPYC, 4 vCPU), Node 24.22.1. The measure is window CPU
+(user+sys, `--cpu-window`) from each arm's snapshot. Arms are interleaved
+with the order rotated per rep. The null band, ctlB, is the control module
+run as a second arm. Results are paired per-rep medians, with the [min,
+max] range and the change in median.
+
+| window | n | ctlB (null) | B | A | A+B |
+|---|---|---|---|---|---|
+| H3 load | 12 | +0.6% / +1.2% | **−3.3% / −3.5%** | −4.9% / −5.4% | −8.9% / −6.6% |
+| End Turn | 12 | +0.9% / +0.9% | **−2.1% / −3.6%** | +4.5% / +5.1% | −5.7% / −4.0% |
+| Spelunky (snapshot 28400) | 6 | +0.8% / +3.0% | −5.2% / −6.4% | +1.7% / +1.7% | +9.3% / +12.9% |
+
+The ranges are wide. Every series has a per-rep spread of about ±15%
+(`timing/summary-n.txt`).
+
+B's H3 gain matches its profile: formation falls 4.9 points on load and
+2.9 on End Turn, and CPU falls 3.3–3.5% and 2.1–3.6%. On an older base
+(3894fd7cf, `timing/summary.txt`), A+B measured −11.3% on load and −4.2%
+on End Turn against nulls of −2.2% and +1.7%.
+
+Spelunky's arm order changes when the snapshot moves. The window was fixed
+at 28500–28900 and only the snapshot point moved (`box-spel2.sh`, n=6,
+paired):
+
+| snapshot | A | B | A+B |
+|---|---|---|---|
+| 28200 | +6.2% | −1.9% | +1.4% |
+| 28300 | −2.8% | +5.0% | +3.1% |
+| 28400 | +1.7% | −5.2% | +9.3% |
+
+B has no consistent sign on Spelunky. That fits a window that compiles
+nothing and whose live set is a flush phase (§32.1). A is slower at two of
+the three points, and A+B at all three.
+
+**Verdict:**
+- **B lands.** It is exact and faster on both H3 windows, by about its
+  formation share.
+- **A does not land.**
+
+### 32.4 Exactness
+
+- Tests on the landed tree:
+  - `test-uop-compiler`, `test-uop-opt-identity`, `test-uop-fast-callfree`
+    pass.
+  - `test-uop-opt` passes: 52 arms × 2 clocks, 32 invalidation checks.
+    Two arms first timed out at 300 s on a laptop at load 54 and passed
+    when rerun.
+  - `test-uop-compiler` and `test-uop-opt` also pass on A and A+B.
+- Full boots on the x86 box (`box-exact.sh`, `tools/exact-compare.cjs`)
+  compared control with A, B and A+B. They are identical on all three
+  routes:
+  - the API count and batches;
+  - the window's block count;
+  - the end PNG.
+- The new `B:guest-hash` input in `test/run.js` hashes all memory except
+  the emulator-private regions, plus EIP/EFLAGS/FPU of every instance. On
+  H3 it is identical at both window edges.
+- On Spelunky the hash differs between two boots of the *same* control
+  module. A per-MB hash plus a word diff puts the whole difference in one
+  guest dword (linear 0x8e402c), set at boot and constant afterwards. Every
+  arm matches control in every other byte at both window edges.
+- Solitaire smoke: the same 2562 API calls, batches and end PNG.
+
+### 32.5 Native code
+
+Captures were made with `tools/wasm-native.js --index` from each build's
+`watx-facts.json` (`native-capture.sh`), comparing control against the
+landed build. Engines:
+- arm64 (laptop): SpiderMonkey shell C155.0 Ion, d8 15.4.49 TurboFan.
+- x64 (box): SpiderMonkey C163.0 Ion, V8 16.1.98 TurboFan, GNU objdump 2.42.
+
+`$uop_fast` is the same code on all four. The bytes match except for
+patched absolute addresses: jump-table words and code-relative constants
+(`tools/native-bytes.cjs`, `tools/native-same-data.cjs`):
+
+| | sizes (bytes) | difference |
+|---|---|---|
+| arm64 Ion | 20336 / 20336 | 292 inline data words + 2 movs |
+| arm64 TurboFan | 16992 / 16992 | 2 movs |
+| x64 Ion | 20736 / 20736 | 291 six-byte immediates |
+| x64 TurboFan | 21696 / 21696 | 290 six-byte immediates |
+
+`$uc_alu` and `$uc_insn` are unchanged.
+
+The changed functions (instructions, control → B):
+
+| function | arm64 Ion | arm64 TF | x64 Ion | x64 TF |
+|---|---|---|---|---|
+| `$th_uop_enter_opt` | 674 → 680 | 2643 → 2512 | 531 → 535 | 2330 → 2235 |
+| `$uop_compile` | 57 → 79 | 228 → 457 | 44 → 58 | 203 → 450 |
+| `$uc_attempt1` | 64 → 82 | 117 → 140 | 52 → 64 | 84 → 107 |
+
+The `$th_uop_enter_opt` change is in its stale-stamp branch, which is
+cold. TurboFan now inlines `$uop_kill` + `$uop_drop_ranges` where it used
+to call `$uop_flush`. `$uop_compile` grows from the first-call arena check
+and the counters. It runs once per compile, not per block.
+
+**Not captured:**
+- JSC.
+- The A arms on x64 (captured on the old base only, `native/base-3894fd7cf/`).
+- A profile of thread 2 alone: the CPU profiles cover the whole process.

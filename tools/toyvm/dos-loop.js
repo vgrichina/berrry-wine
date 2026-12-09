@@ -18,6 +18,7 @@
 // caller wants to watch, it watches through `hooks`.
 
 const isa = require('./isa');
+const codeGen = require('./code-gen');
 
 // How many times a CS-override store has to hit nothing compiled before the
 // decoder stops cutting the block at it.
@@ -275,6 +276,7 @@ class CodeCache {
   // this, or a watch goes quiet the first time the guest unpacks itself --
   // which is precisely the moment worth watching.
   armWatch() {
+    if (this.watch.length || this.watch.size) codeGen.bump();
     for (const [lo, hi] of this.watch) {
       for (let l = lo; l <= hi; l++) this.codeBits[l >>> 3] |= 1 << (l & 7);
     }
@@ -827,6 +829,7 @@ class CodeCache {
     // next entry reads the new bytes, and the interrupt handler CYCLE runs
     // 11,000 times a second finishes without a single break.
     if (prog.calls || prog.cyclic) {
+      codeGen.bump();
       for (const [from, to] of prog.covered) {
         for (let b = from; b < to; b++) this.codeBits[b >> 3] |= 1 << (b & 7);
       }
@@ -861,6 +864,7 @@ class CodeCache {
           const lo = Math.max(from, p << 4), hi = Math.min(clearTo, (p + 1) << 4);
           for (let b = lo; b < hi; b++) this.codeBits[b >> 3] &= ~(1 << (b & 7));
         }
+        if (clearTo < to) codeGen.bump();
         for (let b = clearTo; b < to; b++) this.codeBits[b >> 3] |= 1 << (b & 7);
       });
       this.armWatch();
@@ -1031,6 +1035,7 @@ class CodeCache {
     // A paragraph listed twice would be removed once and leave a byPara entry
     // pointing at a dropped program, and its code bit would never come down.
     prog.paras = new Set();
+    codeGen.bump();
     for (const [from, to] of prog.covered) {
       for (let b = from; b < to; b++) this.codeBits[b >> 3] |= 1 << (b & 7);
       for (let p = from >> 4; p <= (to - 1) >> 4; p++) {

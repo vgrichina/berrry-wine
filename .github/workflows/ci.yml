@@ -1,0 +1,102 @@
+# Portable regression gate (issue #22): the full build (every gate in
+# tools/build.sh), then the unit tier from tools/test-tiers.js split across
+# shards, then one aggregated summary. Game executables under test/binaries/
+# are gitignored, so tests that need them SKIP here (exit 77, or a missing
+# gitignored fixture detected by tools/run-core-tests.js). Skips and known
+# failures (tools/ci-known-failures.json) are counted and listed separately in
+# the job summary, never as passes. No secrets, no deploy.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  SHARDS: 16
+
+jobs:
+  unit:
+    name: build + unit ${{ matrix.shard }}/16
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          # tools/build-budget.json and the bench box are recorded on Node 24.
+          node-version: 24
+          cache: npm
+
+      # Ubuntu 24.04 blocks the unprivileged user namespaces Chrome's sandbox
+      # needs; browser-backed unit tests launch the Puppeteer-managed Chrome.
+      - name: Allow Chrome sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: bash tools/build.sh
+
+      # Three at a time: each test maps a 512 MiB shared guest memory and four
+      # at once lost a 16 GB runner (shutdown signal) on the first run.
+      - name: Unit tier shard ${{ matrix.shard }}
+        run: >
+          node tools/run-core-tests.js --tier=unit --jobs=3
+          --shard=${{ matrix.shard }}/${{ env.SHARDS }}
+          --known-failures=tools/ci-known-failures.json
+          --json=test/output/core/shard-${{ matrix.shard }}.json
+
+      - name: Upload shard record
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-shard-${{ matrix.shard }}
+          path: test/output/core/shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: core-logs-${{ matrix.shard }}
+          path: |
+            test/output/core/unit/*.log
+            build/build-steps.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  summary:
+    name: unit summary
+    needs: unit
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: core-shard-*
+          path: shards
+
+      - name: Aggregate PASS / SKIP / FAIL
+        run: node tools/run-core-tests.js --aggregate=shards

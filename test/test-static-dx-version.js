@@ -72,6 +72,16 @@ async function main() {
   check('each static module gets its own handle',
     (e.test_call_GetModuleHandleA(writeAscii('ddraw.dll')) >>> 0) !== hDPlay);
 
+  // The DX 8.1 runtime's DirectPlay8 NAT helper: GetDXVersion (and GTA III)
+  // tell DirectX 8.1 from 8.0 only by whether this module loads.
+  const hNat = e.test_call_GetModuleHandleA(writeAscii('dpnhpast.dll')) >>> 0;
+  check('the DX 8.1 marker module dpnhpast has a handle of its own',
+    hNat !== 0 && hNat !== hDPlay && hNat !== (e.get_image_base() >>> 0), '=0x' + hNat.toString(16));
+  const natName = e.guest_alloc(260);
+  e.test_call_GetModuleFileNameA(hNat, natName, 260);
+  check('and is named as a system module', readAscii(natName).toLowerCase() === 'c:\\windows\\system\\dpnhpast.dll',
+    readAscii(natName));
+
   const buf = e.guest_alloc(260);
   const len = e.test_call_GetModuleFileNameA(hDPlay, buf, 260) >>> 0;
   const filename = readAscii(buf);

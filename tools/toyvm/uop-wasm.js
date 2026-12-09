@@ -43,6 +43,7 @@ const { FBIT } = require('./uop-ir');
 const { runRef, scribbles } = require('./uop-ref');
 const { NREG, SEGV, FIRST_TEMP } = require('./uop-ir');
 const { compileWat } = require(path.join(__dirname, '..', '..', 'lib', 'compile-wat.js'));
+const codeGen = require('./code-gen');
 
 const TOP = isa.MEM_PAGES << 16;
 const MAXV = 2048;
@@ -55,7 +56,82 @@ const OUT = VBASE + 4 * MAXV;                // steps, flags, ip / block id
 const KMAX = 16;
 const SLOTHOME = OUT + 16;                   // per local slot: the vreg address it stands for
 const CALLSAVE = SLOTHOME + 4 * KMAX;         // loop-carried locals across a host call (callSafe)
-const CODE = CALLSAVE + 4 * (8 + KMAX);
+
+// The E1 locals knobs (see localize below; docs/toyvm-uop-locals.md). Read
+// once, at load: they change the engine module, which is built once.
+const envOf = (k) => (globalThis[k] !== undefined ? String(globalThis[k])
+  : typeof process !== 'undefined' && !!process.env && process.env[k] !== undefined ? process.env[k] : undefined);
+const envOn = (k) => envOf(k) === '1';
+const envNum = (k, d) => (envOf(k) !== undefined && /^\d+$/.test(envOf(k)) ? Number(envOf(k)) : d);
+const TEMPLOC = envOn('TOYVM_TEMPLOC');
+const WINSLOT = envOn('TOYVM_WINSLOT');
+const PROMOTE = envOn('TOYVM_PROMOTE');
+const VCENSUS = envOn('TOYVM_VCENSUS');
+const TEMPCH = 'TUV';
+const TEMPS = TEMPLOC ? Math.min(3, envNum('TOYVM_TEMPS', 2)) : 0;
+const WINS = WINSLOT ? envNum('TOYVM_WINS', 2) : 0;
+const PROMOS = PROMOTE ? envNum('TOYVM_PROMOS', 2) : 0;
+const SLOTS = WINS + PROMOS;
+const isTempCh = (c) => TEMPCH.includes(c);
+// TOYVM_PACK: an op's head is one i64 -- the variant id in the low PK_OPBITS
+// bits, then its first PK_FIELDS vreg operands as PK_BITS-bit word indices
+// from VFILE -- so a vreg operand is `VFILE + 4*field`, computed from the head
+// already in a register rather than loaded from its own operand word. Every
+// other operand (immediates, targets, the vreg operands past PK_FIELDS)
+// follows as a word, as before.
+const PACK = envOn('TOYVM_PACK');
+const NATMARK = envOn('TOYVM_NATMARK');
+// TOYVM_RANGE (needs TOYVM_WINSLOT): a guarded 16-bit access through a slot
+// segment base is checked once per run instead of at every access. Before a
+// run the host proves each slot's whole 64K window [base, base+0xFFFF] plain
+// RAM -- inside the linear mask, clear of the planar VGA window, no byte of
+// compiled code (code-gen.js) -- and hands the proof over as bits ($wok). A
+// proved access keeps only its 64K wrap test; an unproved one runs the full
+// guard, so the variant is exact either way.
+const RANGE = envOn('TOYVM_RANGE') && WINS > 0;
+// TOYVM_PACK's shared constant pool: an arena program's constant operands, one
+// word per distinct value, inside the window a packed operand field reaches.
+// TOYVM_RANGE: the run's window-proof bits (one per slot), written by the host.
+// With every knob off the layout is the base engine's (CODE right after
+// CALLSAVE), so a knobs-off build is the base engine, address for address
+// (docs/toyvm-uop-locals.md, "default build").
+const KNOBS_ANY = TEMPLOC || WINSLOT || PROMOTE || PACK || envOn('TOYVM_RANGE');
+const WOK = CALLSAVE + 4 * (8 + KMAX + 8);
+const CPOOL = WOK + 16;
+const CPOOL_WORDS = 8192;
+const CODE = KNOBS_ANY ? CPOOL + 4 * CPOOL_WORDS : CALLSAVE + 4 * (8 + KMAX);
+const PK_OPBITS = 12, PK_BITS = 14, PK_FIELDS = 3;
+if (PACK && (CPOOL + 4 * CPOOL_WORDS - VFILE) >> 2 > (1 << PK_BITS)) throw new Error('uop-wasm: packed window too small');
+// Where operand k of an op with operand kinds `kinds` lives under PACK:
+// { field: j } in the head, or { word: j } in the words after it.
+function packLayout(kinds) {
+  const at = [];
+  let f = 0, w = 0;
+  for (const c of kinds) at.push(PACK && c === 'v' && f < PK_FIELDS ? { field: f++ } : { word: w++ });
+  return { at, words: w, bytes: PACK ? 8 + 4 * w : 4 * (1 + kinds.length) };
+}
+const packCache = new Map();
+const layoutOf = (kinds) => { let l = packCache.get(kinds); if (!l) packCache.set(kinds, l = packLayout(kinds)); return l; };
+// One op as code words: the head (one word, or two under PACK), then the rest.
+// `val(k)` is operand k's word (a vreg's byte address for a vreg operand).
+function opWords(id, kinds, val, n = kinds.length) {
+  // the layout is the variant's, so an op must have exactly its kinds' operands
+  if (n !== kinds.length) throw new Error(`uop-wasm: ${n} operands for kinds ${kinds}`);
+  const L = layoutOf(kinds);
+  if (!PACK) return [id, ...kinds.split('').map((_, k) => val(k))];
+  let lo = id, hi = 0;
+  const rest = new Array(L.words);
+  for (let k = 0; k < kinds.length; k++) {
+    const p = L.at[k];
+    if (p.word !== undefined) { rest[p.word] = val(k); continue; }
+    const x = (val(k) - VFILE) >> 2;
+    if (x < 0 || x >= (1 << PK_BITS) || ((val(k) - VFILE) & 3)) throw new Error(`uop-wasm: operand ${val(k)} outside the packed window`);
+    const sh = PK_OPBITS + PK_BITS * p.field;
+    if (sh >= 32) hi |= x << (sh - 32);
+    else { lo |= x << sh; if (sh + PK_BITS > 32) hi |= x >>> (32 - sh); }
+  }
+  return [lo | 0, hi | 0, ...rest];
+}
 const CODE_END = CODE + 0x40000;             // the one-program page (makeEnter, e1Enter)
 // The live arena (E1Arena): many resident programs at once. LASTP is the id
 // of the program a chained run is in, written by `link` as it takes a chain.
@@ -301,6 +377,18 @@ for (const w of [8, 16, 32]) {
       + `(if ${bad(false)} (then ${GOTO(dxk)}))` + SET(0, `(${LDW[w]} (local.get $l))`));
     def(`st${w}${form}`, `${kinds}t`, ({ V, I, GOTO }) => addr(V, I)
       + `(if ${bad(true)} (then ${GOTO(dxk)}))` + `(${STW[w]} (local.get $l) ${V(0)})`);
+    // TOYVM_RANGE's proved forms: operand 1 (the segment base) is a slot,
+    // and its bit in $wok says the run proved its window.
+    const proved = (store, SLOT, GOTO) => {
+      const bit = `(i32.and (local.get $wok) (i32.const ${1 << Math.max(0, SLOT ? SLOT(1) : 0)}))`;
+      const full = `(if ${bad(store)} (then ${GOTO(dxk)}))`;
+      return n > 1 ? `(if ${bit} (then (if ${wrap(n)} (then ${GOTO(dxk)}))) (else ${full}))`
+        : `(if (i32.eqz ${bit}) (then ${full}))`;
+    };
+    if (RANGE) def(`ldp${w}${form}`, `${kinds}t`, ({ V, I, SET, GOTO, SLOT }) => addr(V, I)
+      + proved(false, SLOT, GOTO) + SET(0, `(${LDW[w]} (local.get $l))`));
+    if (RANGE) def(`stp${w}${form}`, `${kinds}t`, ({ V, I, GOTO, SLOT }) => addr(V, I)
+      + proved(true, SLOT, GOTO) + `(${STW[w]} (local.get $l) ${V(0)})`);
     // Full L1 semantics (chk 'full', the slow half): the plain case inline;
     // anything else -- VGA, a 64K wrap, a store onto code -- hands this whole
     // block to the reference interpreter from its start (the last operand is
@@ -473,7 +561,7 @@ def('jmpc', 'it', ({ I, GOTO }) => `(local.set $steps (i32.sub (local.get $steps
 def('jmpx', 'itt', ({ I, GOTO }) => `(local.set $steps (i32.sub (local.get $steps) ${I(0)}))`
   + `(if ${due} (then ${GOTO(1)}))${GOTO(2)}`);
 for (const cc of CCS) {
-  def(`bcc_${cc}`, 'vviitt', ({ V, I, GOTO }) => `(if ${condWat(cc, V(0), V(1), I(2))} (then ${GOTO(3)}))${GOTO(4)}`);
+  def(`bcc_${cc}`, 'vvitt', ({ V, I, GOTO }) => `(if ${condWat(cc, V(0), V(1), I(2))} (then ${GOTO(3)}))${GOTO(4)}`);
   // general: a b sh sT sF T F tx fx (tx/fx: -1 = none, encoded as the plain target)
   def(`bccx_${cc}`, 'vviiitttt', ({ V, I, GOTO }) => `(if ${condWat(cc, V(0), V(1), I(2))} (then`
     + ` (local.set $steps (i32.sub (local.get $steps) ${I(3)}))`
@@ -496,11 +584,16 @@ for (const [nm, line] of [['exit', 0], ['exitl', 1]]) {
 // is exactly `exit` at that ip.
 // linkl is the straight-line form: no transfer, so no budget test -- only a
 // store into code stops it, as it stops L1's straight line (`CONT`).
-for (const [nm, line] of [['link', 0], ['linkl', 1]]) {
+// `linkf`/`linklf` are a slotted program's (TOYVM_WINSLOT/PROMOTE): the
+// link stores its slots home and points every home at the scratch word, so
+// the unslotted program it enters flushes nothing over a live register.
+for (const [nm, line, f] of [['link', 0, 0], ['linkl', 1, 0], ['linkf', 0, 1], ['linklf', 1, 1]]) {
+  if (f && !SLOTS) continue;
   const stop = line ? '(i32.ne (local.get $smc) (i32.const 0))' : due;
+  const leave = () => (f ? `${flushSlots(SLOTS)} ${slotRange(SLOTS).map((j) => `(i32.store (i32.const ${SLOTHOME + 4 * j}) (i32.const ${OUT + 12}))`).join(' ')}` : '');
   def(nm, 'iiii', ({ I, GOTO }) => `(local.set $steps (i32.add (local.get $steps) ${I(0)}))`
     + `(if (i32.and (i32.ne ${I(2)} (i32.const 0)) (i32.eqz ${stop}))`
-    + ` (then (i32.store (i32.const ${LASTP}) ${I(3)}) ${GOTO(2)}))`
+    + ` (then ${leave()} (i32.store (i32.const ${LASTP}) ${I(3)}) ${GOTO(2)}))`
     + `(i32.store (i32.const ${OUT + 8}) ${I(1)})`
     + `(i32.store (i32.const ${LINEX}) (i32.const ${line}))`
     + `(i32.store (i32.const ${OUT}) (local.get $steps)) (i32.store (i32.const ${OUT + 4}) (local.get $F))`
@@ -510,6 +603,19 @@ for (const [nm, line] of [['link', 0], ['linkl', 1]]) {
 def('bail', 'i', ({ I }) => `(i32.store (i32.const ${OUT + 8}) ${I(0)})`
   + `(i32.store (i32.const ${OUT}) (local.get $steps)) (i32.store (i32.const ${OUT + 4}) (local.get $F))`
   + '(return (i32.const 1))');
+
+// sent: a slotted program's link entry. $run loads slots only at its own
+// entry, from SLOTHOME the host wrote; a link arrives with the homes of the
+// program it left (linkf pointed them at the scratch word). So the prologue a
+// link enters writes this program's homes (one immediate per slot), loads every
+// slot from its home, and clears $wok -- a range proof is the host's, made for
+// the program it entered and the window bases of that moment, so a linked
+// entry runs the guarded forms. Then a jmp to the entry block.
+if (SLOTS) {
+  def('sent', 'i'.repeat(SLOTS), ({ I }) => slotRange(SLOTS).map((j) => `(i32.store (i32.const ${SLOTHOME + 4 * j}) ${I(j)})`
+    + `(local.set $r${j} (i32.load (i32.load (i32.const ${SLOTHOME + 4 * j}))))`).join('')
+    + (RANGE ? '(local.set $wok (i32.const 0))' : ''));
+}
 
 // Narrow-destination forms, for a resident program's writes to a register it
 // keeps at 16 or 8 bits: the op's result stored as its low half or low byte,
@@ -551,6 +657,12 @@ for (const e of [...EOPS]) {
   const n = e.ops.length;
   EOPS.push({ ...e, name: `${e.name}_s`, ops: `${e.ops}i`,
     body: (A) => `${e.body(A)} (local.set $steps (i32.sub (local.get $steps) ${A.I(n)}))` });
+}
+// A slot stored to its home / reloaded from it, around an op the variant
+// table has no slot-bound form for (localize).
+for (let j = 0; j < SLOTS; j++) {
+  def(`spill${j}`, '', () => `(i32.store (i32.load (i32.const ${SLOTHOME + 4 * j})) (local.get $r${j}))`);
+  def(`fill${j}`, '', () => `(local.set $r${j} (i32.load (i32.load (i32.const ${SLOTHOME + 4 * j}))))`);
 }
 const EOP = new Map(EOPS.map((e, i) => [e.name, { ...e, id: i }]));
 const isTerm = (name) => /^(jmp|jmpc|jmpx|bcc_|bccx_|exit|link|bail)/.test(name);
@@ -1083,6 +1195,262 @@ function fallThrough(blocks, entry) {
 }
 
 // ---------------------------------------------------------------------------
+// E1 locals (docs/toyvm-uop-locals.md): opt-in knobs that move vregs out of
+// the memory file and into wasm locals of the one fixed E1 function, so an
+// operand costs no operand-word load and no vreg load or store.
+//
+//   TOYVM_TEMPLOC=1  block-local temporaries: a temp defined and used inside
+//                    one block (never live into it, never read by another
+//                    block) gets one of TEMPS locals by linear scan. A bail
+//                    reruns its block from the top and a deopt stub that
+//                    reads a temp makes it non-local, so nothing outside the
+//                    block ever needs its value.
+//   TOYVM_WINSLOT=1  the hottest WINS segment bases a loop program never
+//                    writes, in slot locals for the whole run.
+//   TOYVM_PROMOTE=1  the hottest PROMOS guest registers of a loop program in
+//                    slot locals: loaded from their homes (SLOTHOME, data
+//                    written by the host per program) on entry to $run,
+//                    stored back before every return, and a narrow read or
+//                    write merges into the full-width local.
+//
+// The engine stays ONE module for every program: a variant is `op:pattern`
+// with one character per operand ('m' memory or not a vreg, T/U/V a temp
+// local, a digit a slot), and the set of variants is fixed data
+// (uop-variants.json, from a dynamic census of the corpus, uop-memops.js
+// --variants). A program whose op wants a variant the table lacks takes the
+// memory form: a temp is left in memory; a slot around that op is stored
+// before it and reloaded after it (`spill_j`/`fill_j`), so a slot is never
+// stale in memory when a memory-form op reads it.
+// ---------------------------------------------------------------------------
+// Per op: which operand positions it reads as a vreg (V) and which it sets (SET).
+const opUse = new Map();
+function useOf(name) {
+  let u = opUse.get(name);
+  if (u) return u;
+  const e = EOP.get(name);
+  const reads = new Set(), sets = new Set();
+  e.body({ V: (k) => { reads.add(k); return '(x)'; }, I: () => '(x)', GOTO: () => '', SET: (k) => { sets.add(k); return ''; } });
+  if (e.dw) reads.add(0);                      // a narrow write keeps the upper bits
+  u = { reads, sets };
+  opUse.set(name, u);
+  return u;
+}
+const vposOf = (name) => { const e = EOP.get(name); return [...e.ops].map((c, k) => (c === 'v' ? k : -1)).filter((k) => k >= 0); };
+const keyOf = (o) => `${o.name}:${o.pat || 'm'.repeat(EOP.get(o.name).ops.length)}`;
+
+// Does control ever come back to a block: the programs a slot is worth
+// loading for. A straight line (or a naive per-instruction program) would
+// pay the loads and stores at every entry for nothing.
+function hasCycle(blocks) {
+  const color = new Map();
+  const succ = (id) => {
+    const b = blocks.get(id);
+    if (!b) return [];
+    const out = [];
+    for (const o of b.ops) for (const a of o.args) if (a.t !== undefined) out.push(a.t);
+    return out;
+  };
+  const ids = [...blocks.keys()];
+  const fall = new Map(ids.map((id, k) => [id, ids[k + 1]]));
+  for (const s of ids) {
+    if (color.get(s)) continue;
+    const st = [[s, 0]];
+    color.set(s, 1);
+    while (st.length) {
+      const top = st[st.length - 1];
+      const b = blocks.get(top[0]);
+      const last = b.ops[b.ops.length - 1];
+      const nx = succ(top[0]);
+      if (!last || !isTerm(last.name)) { const f = fall.get(top[0]); if (f !== undefined) nx.push(f); }
+      if (top[1] < nx.length) {
+        const n = nx[top[1]++];
+        if (!blocks.has(n)) continue;
+        const c = color.get(n);
+        if (c === 1) return true;
+        if (!c) { color.set(n, 1); st.push([n, 0]); }
+      } else { color.set(top[0], 2); st.pop(); }
+    }
+  }
+  return false;
+}
+
+// Bind a lowered program's vregs to locals, in place. `avail(key)` says
+// whether the engine has a variant; under TOYVM_VCENSUS every key is
+// wanted and recorded on the op (o.want) while the op keeps its memory form.
+// Returns the slot homes: per slot, the vreg it stands for (or -1).
+// TOYVM_RANGE: a guarded access whose segment base is a window slot and
+// whose offset is 16-bit masked takes its proved form (ldp/stp).
+const PROVABLE = /^(ld|st)(8|16|32)(a|g)$/;
+function provedForm(o, has) {
+  if (!RANGE || !o.pat) return o;
+  const m = PROVABLE.exec(o.name);
+  if (!m) return o;
+  const j = SLOTCH.indexOf(o.pat[1]);
+  if (!(j >= 0 && j < WINS) || o.args[m[3] === 'a' ? 4 : 6].i !== 0xFFFF) return o;
+  const q = { ...o, name: `${m[1]}p${m[2]}${m[3]}` };
+  return has(keyOf(q)) ? q : o;
+}
+function localize(low, avail) {
+  const has = VCENSUS ? () => true : avail;
+  const homes = new Array(SLOTS).fill(-1);
+  if (!TEMPLOC && !SLOTS) return homes;
+  const constV = new Set(low.consts.values());
+  const blocks = low.blocks;
+  // ---- slots
+  if (SLOTS && hasCycle(blocks)) {
+    let rep = false;
+    const n = new Map(), written = new Set();
+    const regAt = new Map();
+    for (let v = 0; v < FIRST_TEMP; v++) regAt.set(low.vbase + 4 * v, v);
+    for (const [, b] of blocks) {
+      if (!b.native) continue;
+      for (const o of b.ops) {
+        if (o.name === 'rep') rep = true;
+        const base = o.name.replace(/_s$/, '');
+        if (/^putr(8|16|32)$/.test(base)) { const v = regAt.get(o.args[0].i & ~3); if (v !== undefined) written.add(v); }
+        if (/^getr(8|16|32)$/.test(base)) { const v = regAt.get(o.args[1].i & ~3); if (v !== undefined) n.set(v, (n.get(v) || 0) + 1); }
+        const u = useOf(o.name);
+        for (const k of vposOf(o.name)) {
+          const v = o.args[k].v;
+          if (v >= FIRST_TEMP || constV.has(v)) continue;
+          n.set(v, (n.get(v) || 0) + 1);
+          if (u.sets.has(k)) written.add(v);
+        }
+      }
+    }
+    if (!rep) {
+      const pick = (lo, hi, count, ro) => [...n].filter(([v]) => v >= lo && v < hi && (!ro || !written.has(v)))
+        .sort((a, b) => b[1] - a[1] || a[0] - b[0]).slice(0, count).map(([v]) => v);
+      let j = 0;
+      if (WINSLOT) { for (const v of pick(SEGV, FIRST_TEMP, WINS, true)) homes[j++] = v; j = WINS; }
+      if (PROMOTE) for (const v of pick(0, NREG, PROMOS, false)) homes[j++] = v;
+    }
+  }
+  const slotOf = new Map();
+  homes.forEach((v, j) => { if (v >= 0) slotOf.set(v, j); });
+  for (const [, b] of blocks) {
+    if (!b.native) continue;
+    // ---- a resident register's narrow get/put on its own address, as the
+    // vreg op it is, so a slotted register is read and written in its local
+    const ops = [];
+    for (const o of b.ops) {
+      const fused = /_s$/.test(o.name);
+      const base = fused ? o.name.slice(0, -2) : o.name;
+      const m = /^(getr|putr)(8|16|32)$/.exec(base);
+      const at = m ? o.args[m[1] === 'getr' ? 1 : 0].i : -1;
+      const v = m && at >= low.vbase && at < low.vbase + 4 * FIRST_TEMP ? (at - low.vbase) >> 2 : -1;
+      if (v >= 0 && slotOf.has(v)) {
+        const hi = (at & 3) === 1;
+        const reg = { v }, x = m[1] === 'getr' ? o.args[0] : o.args[1];
+        const w = Number(m[2]);
+        if (m[1] === 'getr') {
+          if (w === 32) ops.push({ name: 'mov', args: [x, reg] });
+          else if (hi) ops.push({ name: 'ext8h', args: [x, reg] });
+          else ops.push({ name: 'andi', args: [x, reg, { i: w === 16 ? 65535 : 255 }] });
+        } else if (w === 32) ops.push({ name: 'mov', args: [reg, x] });
+        else ops.push({ name: w === 16 ? 'merge16' : hi ? 'merge8h' : 'merge8l', args: [reg, reg, x] });
+        if (fused) ops.push({ name: 'step', args: [o.args[o.args.length - 1]] });
+      } else ops.push(o);
+    }
+    b.ops = ops;
+  }
+  // ---- temps: block-local only
+  const blocksOf = new Map();
+  if (TEMPLOC) {
+    for (const [id, b] of blocks) {
+      for (const o of b.ops) for (const a of o.args) if (a.v !== undefined) {
+        let s = blocksOf.get(a.v);
+        if (!s) blocksOf.set(a.v, s = new Set());
+        s.add(id);
+      }
+    }
+  }
+  for (const [, b] of blocks) {
+    if (!b.native) continue;
+    let tempOf = new Map();
+    const demoted = new Set();
+    for (let round = 0; round < 64; round++) {
+      tempOf = new Map();
+      if (TEMPLOC) {
+        // live ranges [first def, last use] of the temps this block alone touches
+        const first = new Map(), last = new Map(), bad = new Set();
+        b.ops.forEach((o, i) => {
+          const e = EOP.get(o.name), u = useOf(o.name);
+          for (const k of vposOf(o.name)) {
+            const v = o.args[k].v;
+            if (v < FIRST_TEMP || constV.has(v) || blocksOf.get(v).size !== 1 || demoted.has(v)) continue;
+            if (!first.has(v) && (u.reads.has(k) || !u.sets.has(k))) bad.add(v);
+            if (u.sets.has(k) && k === 0 && e.dw) bad.add(v);
+            if (!first.has(v)) first.set(v, i);
+            last.set(v, i);
+          }
+        });
+        const free = Array.from({ length: TEMPS }, (_, t) => t);
+        const busy = [];
+        b.ops.forEach((o, i) => {
+          for (let q = busy.length - 1; q >= 0; q--) if (busy[q].end < i) { free.push(busy[q].t); busy.splice(q, 1); }
+          free.sort((x, y) => x - y);
+          for (const k of vposOf(o.name)) {
+            const v = o.args[k].v;
+            if (first.get(v) !== i || bad.has(v) || tempOf.has(v) || !free.length) continue;
+            const t = free.shift();
+            tempOf.set(v, t);
+            busy.push({ t, end: last.get(v) });
+          }
+        });
+      }
+      // patterns; a key the engine lacks demotes its temps and runs again
+      let again = false;
+      for (const o of b.ops) {
+        const e = EOP.get(o.name);
+        let pat = '';
+        for (let k = 0; k < e.ops.length; k++) {
+          const a = o.args[k];
+          if (e.ops[k] !== 'v') pat += 'm';
+          else if (tempOf.has(a.v)) pat += TEMPCH[tempOf.get(a.v)];
+          else if (slotOf.has(a.v)) pat += SLOTCH[slotOf.get(a.v)];
+          else pat += 'm';
+        }
+        o.pat = /[^m]/.test(pat) ? pat : undefined;
+        if (o.pat && !has(keyOf(o))) {
+          const temps = [...pat].map((c, k) => (isTempCh(c) ? o.args[k].v : -1)).filter((v) => v >= 0);
+          if (temps.length) { for (const v of temps) demoted.add(v); again = true; }
+        }
+      }
+      if (!again) break;
+    }
+    // slot-bound ops the engine has no variant for: the memory form, with the
+    // slots it touches stored before (its reads see them) and reloaded after
+    const out = [];
+    for (const o of b.ops) {
+      if (VCENSUS && o.pat) { o.want = keyOf(o); o.pat = undefined; }
+      if (!o.pat || has(keyOf(o))) { out.push(provedForm(o, has)); continue; }
+      const u = useOf(o.name);
+      const js = new Set(), set = new Set();
+      [...o.pat].forEach((c, k) => {
+        if (isTempCh(c) || c === 'm') return;
+        js.add(SLOTCH.indexOf(c));
+        if (u.sets.has(k)) set.add(SLOTCH.indexOf(c));
+      });
+      o.pat = [...o.pat].map((c) => (isTempCh(c) ? c : 'm')).join('');
+      if (!/[^m]/.test(o.pat) || !has(keyOf(o))) o.pat = undefined;
+      if (o.pat) throw new Error(`uop-wasm: ${keyOf(o)} has temps the table lacks`);
+      for (const j of js) out.push({ name: `spill${j}`, args: [] });
+      out.push(o);
+      for (const j of set) out.push({ name: `fill${j}`, args: [] });
+    }
+    b.ops = out;
+  }
+  // a census binds nothing: every op ran in its memory form
+  if (VCENSUS) return homes.map(() => -1);
+  // a slotted program's links store its slots and leave none behind
+  if (slotOf.size) {
+    for (const [, b] of blocks) for (const o of b.ops) if (o.name === 'link' || o.name === 'linkl') o.name += 'f';
+  }
+  return homes;
+}
+
+// ---------------------------------------------------------------------------
 // Interpreted engines: encoding, variants and the two dispatch shapes.
 //
 // A VARIANT is an engine op with some of its vreg operands bound to wasm
@@ -1139,21 +1507,24 @@ function encode(low, idOf) {
   let at = CODE;
   for (const [id, b] of low.blocks) {
     addr.set(id, at);
-    for (const o of b.ops) at += 4 * (1 + o.args.length);
+    for (const o of b.ops) at += layoutOf(EOP.get(o.name).ops).bytes;
   }
   if (at > CODE_END) throw new Error(`uop-wasm: code ${at - CODE} bytes does not fit`);
   const words = new Int32Array((at - CODE) >> 2);
   let k = 0;
   for (const [, b] of low.blocks) {
     for (const o of b.ops) {
-      words[k++] = idOf(o);
-      for (const a of o.args) {
-        if (a.v !== undefined) words[k++] = low.vbase + 4 * a.v;
-        else if (a.t !== undefined) {
+      if (o.want) noteWant(CODE + 4 * k, o.want);
+      const val = (j) => {
+        const a = o.args[j];
+        if (a.v !== undefined) return low.vbase + 4 * a.v;
+        if (a.t !== undefined) {
           if (!addr.has(a.t)) throw new Error(`uop-wasm: target B${a.t} not lowered`);
-          words[k++] = addr.get(a.t);
-        } else words[k++] = a.i;
-      }
+          return addr.get(a.t);
+        }
+        return a.i;
+      };
+      for (const x of opWords(idOf(o), EOP.get(o.name).ops, val, o.args.length)) words[k++] = x;
     }
   }
   return { words, addr };
@@ -1162,11 +1533,13 @@ function encode(low, idOf) {
 const PARAMS = '(param $pc i32) (param $steps i32) (param $F i32) (param $lm i32) (param $vk i32)'
   + ' (param $spm i32) (param $shm i32) (param $smc i32) (result i32)';
 const MACHINE = ['lm', 'vk', 'spm', 'shm', 'smc'];
-const slotRange = (K) => Array.from({ length: K }, (_, j) => j);
-const loadSlots = (K) => slotRange(K)
-  .map(j => `(local.set $r${j} (i32.load (i32.load (i32.const ${SLOTHOME + 4 * j}))))`).join('\n');
-const flushSlots = (K) => slotRange(K)
-  .map(j => `(i32.store (i32.load (i32.const ${SLOTHOME + 4 * j})) (local.get $r${j}))`).join(' ');
+function slotRange(K) { return Array.from({ length: K }, (_, j) => j); }
+function loadSlots(K) {
+  return slotRange(K).map(j => `(local.set $r${j} (i32.load (i32.load (i32.const ${SLOTHOME + 4 * j}))))`).join('\n');
+}
+function flushSlots(K) {
+  return slotRange(K).map(j => `(i32.store (i32.load (i32.const ${SLOTHOME + 4 * j})) (local.get $r${j}))`).join(' ');
+}
 
 // A loop engine's host calls, with every loop-carried local stored before the
 // call and reloaded after it, so none of them is live across a call. The
@@ -1184,7 +1557,7 @@ const CALL_SAFE = globalThis.TOYVM_CALLSAFE !== '0'
 const CARRIED = ['pc', 'steps', 'F', ...MACHINE];
 function callSafe(body, K) {
   if (!CALL_SAFE) return body;
-  const vars = CARRIED.concat(slotRange(K).map((j) => `r${j}`));
+  const vars = CARRIED.concat(slotRange(K).map((j) => `r${j}`), slotRange(TEMPS).map((t) => `t${t}`), RANGE && K ? ['wok'] : []);
   const save = vars.map((v, i) => `(i32.store (i32.const ${CALLSAVE + 4 * i}) (local.get $${v}))`).join(' ');
   const load = vars.map((v, i) => `(local.set $${v} (i32.load (i32.const ${CALLSAVE + 4 * i})))`).join(' ');
   let out = '', i = 0;
@@ -1205,22 +1578,37 @@ function callSafe(body, K) {
 function variantBody(key, K, mode) {
   const [name, pat] = key.split(':');
   const e = EOP.get(name);
-  const len = 4 * (1 + e.ops.length);
-  const opnd = (k) => `(i32.load offset=${4 * (k + 1)} (local.get $pc))`;
-  const slot = (k) => (pat[k] !== 'm' ? SLOTCH.indexOf(pat[k]) : -1);
+  const pk = PACK && mode === 'loop';
+  if (PACK && !pk) throw new Error('uop-wasm: TOYVM_PACK is the E1/E2 loop engine only');
+  const L = layoutOf(e.ops);
+  const len = L.bytes;
+  // operand k's word, or -- a packed vreg operand -- the vreg's byte address,
+  // computed from the head ($w): VFILE + 4 * field
+  const opnd = (k) => (!pk ? `(i32.load offset=${4 * (k + 1)} (local.get $pc))`
+    : L.at[k].word !== undefined ? `(i32.load offset=${8 + 4 * L.at[k].word} (local.get $pc))`
+      : `(i32.add (i32.const ${VFILE}) (i32.and (i32.wrap_i64 (i64.shr_u (local.get $w) (i64.const ${PK_OPBITS + PK_BITS * L.at[k].field - 2})))`
+        + ` (i32.const ${((1 << PK_BITS) - 1) << 2})))`);
+  // the local an operand is bound to: a slot $rJ (digit) or a temp $tN (T/U/V)
+  const loc = (k) => (!pat || pat[k] === 'm' || pat[k] === undefined ? null
+    : isTempCh(pat[k]) ? `$t${TEMPCH.indexOf(pat[k])}` : `$r${SLOTCH.indexOf(pat[k])}`);
   const slotArgs = slotRange(K).map(j => `(local.get $r${j})`).join(' ');
   const next = (pcExpr) => (mode === 'loop'
     ? `(local.set $pc ${pcExpr}) (br $L)`
     : `(local.set $pc ${pcExpr}) (return_call_indirect $tb (type $h) (local.get $pc) (local.get $steps)`
       + ` (local.get $F) ${slotArgs} (i32.load (local.get $pc)))`);
   const A = {
-    V: (k) => (slot(k) >= 0 ? `(local.get $r${slot(k)})` : `(i32.load ${opnd(k)})`),
+    V: (k) => (loc(k) ? `(local.get ${loc(k)})` : `(i32.load ${opnd(k)})`),
     I: (k) => opnd(k),
-    SET: (k, x) => (slot(k) >= 0 ? `(local.set $r${slot(k)} ${x})`
+    // a narrow write into a local merges into its full width (never a
+    // narrow store that a 32-bit read meets later)
+    SET: (k, x) => (loc(k) ? (k === 0 && e.dw
+      ? `(local.set ${loc(k)} (i32.or (i32.and (local.get ${loc(k)}) (i32.const ${DWKEEP[e.dw]})) ${dwPut(e.dw, x)}))`
+      : `(local.set ${loc(k)} ${x})`)
       : k === 0 && e.dw ? dwStore(e, opnd(k), x) : `(i32.store ${opnd(k)} ${x})`),
     GOTO: (k) => next(opnd(k)),
+    // the slot operand k is bound to, or -1
+    SLOT: (k) => (pat && pat[k] !== undefined && !isTempCh(pat[k]) && pat[k] !== 'm' ? SLOTCH.indexOf(pat[k]) : -1),
   };
-  if (e.dw && slot(0) >= 0) throw new Error(`uop-wasm: narrow ${name} into a slot`);
   let body = e.body(A);
   if (!isTerm(name)) body += ` ${next(`(i32.add (local.get $pc) (i32.const ${len}))`)}`;
   if (K) body = body.split('(return (i32.const').join(`${flushSlots(K)} (return (i32.const`);
@@ -1236,17 +1624,26 @@ function variantBody(key, K, mode) {
 function loopWat(keys, K) {
   const cases = keys.map(k => variantBody(k, K, 'loop'));
   let text = '(loop $L\n' + keys.map((_, i) => `(block $c${keys.length - 1 - i}`).join('') + '\n';
-  if (E1_HIST) text += '(call $hist (i32.load (local.get $pc)))\n';
-  text += `(br_table ${keys.map((_, i) => `$c${i}`).join(' ')} (i32.load (local.get $pc)))`;
-  for (let i = 0; i < keys.length; i++) text += `)\n;; ${keys[i]}\n${cases[i]}`;
+  if (E1_HIST) text += '(call $hist (local.get $pc))\n';
+  text += PACK
+    ? `(local.set $w (i64.load (local.get $pc)))(br_table ${keys.map((_, i) => `$c${i}`).join(' ')} (i32.and (i32.wrap_i64 (local.get $w)) (i32.const ${(1 << PK_OPBITS) - 1})))`
+    : `(br_table ${keys.map((_, i) => `$c${i}`).join(' ')} (i32.load (local.get $pc)))`;
+  // TOYVM_NATMARK=1 (uop-native.js only, never a timing build): each case
+  // opens with a store of 0x5EA00000+i to the scratch word, a marker the
+  // disassembly can find, so native code is attributed to its variant.
+  const mark = (i) => (NATMARK ? `(i32.store (i32.const ${OUT + 12}) (i32.const ${0x5EA00000 + i}))` : '');
+  for (let i = 0; i < keys.length; i++) text += `)\n;; ${keys[i]}\n${mark(i)}${cases[i]}`;
   text += '\n)\n(unreachable)';
-  const slotLocals = slotRange(K).map(j => `(local $r${j} i32)`).join(' ');
+  const slotLocals = slotRange(K).map(j => `(local $r${j} i32)`).join(' ')
+    + slotRange(TEMPS).map(t => ` (local $t${t} i32)`).join('') + (PACK ? ' (local $w i64)' : '')
+    + (RANGE && K ? ' (local $wok i32)' : '');
   return `(module
 (import "host" "memory" (memory ${isa.MEM_PAGES} ${isa.MEM_PAGES}))
 ${IO_IMPORT}
 ${E1_HIST ? '(import "host" "hist" (func $hist (param i32)))' : ''}
 (func $run (export "run") ${PARAMS} (local $x i32) (local $l i32) (local $q i64) (local $y i32) (local $z i32) (local $cr i32) ${slotLocals}
 ${loadSlots(K)}
+${RANGE && K ? `(local.set $wok (i32.load (i32.const ${WOK})))` : ''}
 ${text}
 )
 )`;
@@ -1340,23 +1737,53 @@ const uopRepIndex = (kind, w, a32) => (kind === 'stos' ? 6 : 0) + { 8: 0, 16: 2,
 // engine slow and changes its register allocation, so a counting run is never
 // a timing run. Off, the engine's WAT does not change.
 const E1_HIST = typeof process !== 'undefined' && !!process.env && process.env.TOYVM_E1HIST === '1';
-const HIST_N = 1024;
-const hist = { ops: new Float64Array(HIST_N), pairs: new Float64Array(HIST_N * HIST_N), prev: 0 };
-function histNote(op) {
+const HIST_N = 2048;
+const hist = { ops: new Float64Array(HIST_N), pairs: new Float64Array(HIST_N * HIST_N), prev: 0, steps: 0, runs: 0,
+  pcs: null, want: new Map() };
+// The engine hands over $pc, so a census also counts each op INSTANCE: under
+// TOYVM_VCENSUS, localize leaves the variant each op wants on it (o.want),
+// the encoder notes it here per code address, and e1Hist weighs every wanted
+// variant by how often its op ran (uop-memops.js --variants).
+function histNote(w, pc) {
+  const op = PACK ? w[pc >> 2] & ((1 << PK_OPBITS) - 1) : w[pc >> 2];
   hist.ops[op]++;
   hist.pairs[hist.prev * HIST_N + op]++;
   hist.prev = op;
+  if (hist.pcs) hist.pcs[pc >> 2]++;
 }
-// The census so far, with op ids named as E1's base variants.
+function noteWant(pc, key) {
+  if (!E1_HIST || !VCENSUS) return;
+  if (!hist.pcs) hist.pcs = new Float64Array(TOP >> 2);
+  hist.want.set(pc, key);
+}
+// The census so far, with op ids named by the E1 module's variant keys.
+let e1KeyList = null;
 function e1Hist() {
-  const name = (i) => (EOPS[i] ? EOPS[i].name : `#${i}`);
+  const name = (i) => (e1KeyList && e1KeyList[i] ? e1KeyList[i].replace(/:m*$/, '') : EOPS[i] ? EOPS[i].name : `#${i}`);
   const ops = [], pairs = [];
   for (let i = 0; i < HIST_N; i++) if (hist.ops[i]) ops.push([name(i), hist.ops[i]]);
   for (let i = 0; i < HIST_N * HIST_N; i++) if (hist.pairs[i]) pairs.push([`${name(Math.floor(i / HIST_N))} ${name(i % HIST_N)}`, hist.pairs[i]]);
-  return { ops: ops.sort((a, b) => b[1] - a[1]), pairs: pairs.sort((a, b) => b[1] - a[1]) };
+  const want = new Map();
+  if (hist.pcs) for (const [pc, k] of hist.want) if (hist.pcs[pc >> 2]) want.set(k, (want.get(k) || 0) + hist.pcs[pc >> 2]);
+  return { ops: ops.sort((a, b) => b[1] - a[1]), pairs: pairs.sort((a, b) => b[1] - a[1]), steps: hist.steps, runs: hist.runs,
+    want: [...want].sort((a, b) => b[1] - a[1]) };
+}
+// ...and the x86 instructions those µops retired: a census run's `run` is
+// wrapped to add up the budget each call spent (the steps in, less the steps
+// it left in OUT), so memory ops per guest instruction (uop-memops.js) has a
+// denominator that counts only what the engine itself ran.
+function histRun(vm, run) {
+  if (!E1_HIST) return run;
+  const outv = new Int32Array(vm.memory.buffer, OUT, 1);
+  return (pc, steps, ...rest) => {
+    const code = run(pc, steps, ...rest);
+    hist.steps += steps - outv[0];
+    hist.runs++;
+    return code;
+  };
 }
 const hostOf = (vm) => ({
-  ...(E1_HIST ? { hist: histNote } : {}),
+  ...(E1_HIST ? { hist: ((w) => (pc) => histNote(w, pc))(new Int32Array(vm.memory.buffer)) } : {}),
   memory: vm.memory,
   io_in: vm.exports.io_in || (() => { throw new Error('uop-wasm: this vm has no io_in'); }),
   io_out: vm.exports.io_out || (() => { throw new Error('uop-wasm: this vm has no io_out'); }),
@@ -1384,14 +1811,69 @@ async function engineModule(name, wat) {
   return m;
 }
 
-function e1Wat() { return loopWat(baseVariants(), 0); }
-function encodeE1(low) { return encode(low, (o) => EOP.get(o.name).id); }
+// E1's variants: every op's memory form, then -- under the locals knobs --
+// the census's bound forms this build can express (temp letters below
+// TEMPS, slot digits below SLOTS), plus the slot spill/fill ops.
+let e1KeyIndex = null;
+function e1Keys() {
+  if (e1KeyList) return e1KeyList;
+  const keys = baseVariants();
+  if (TEMPS || SLOTS) {
+    const ok = (k) => {
+      const [name, pat] = k.split(':');
+      if (!EOP.has(name) || !pat || pat.length !== EOP.get(name).ops.length) return false;
+      for (const c of pat) {
+        if (c === 'm') continue;
+        if (isTempCh(c)) { if (TEMPCH.indexOf(c) >= TEMPS) return false; } else if (!(SLOTCH.indexOf(c) >= 0 && SLOTCH.indexOf(c) < SLOTS)) return false;
+      }
+      return true;
+    };
+    const seen = new Set(keys);
+    const add = (k) => { if (ok(k) && !seen.has(k)) { seen.add(k); keys.push(k); } };
+    for (const k of require('./uop-variants.generated').keys) {
+      add(k);
+      // ...and under TOYVM_RANGE the proved form of every slot-segment access
+      const m = RANGE && PROVABLE.exec(k.split(':')[0]);
+      const j = m ? SLOTCH.indexOf(k.split(':')[1][1]) : -1;
+      if (m && j >= 0 && j < WINS) add(`${m[1]}p${m[2]}${m[3]}:${k.split(':')[1]}`);
+    }
+  }
+  e1KeyList = keys;
+  e1KeyIndex = new Map(keys.map((k, i) => [k, i]));
+  return keys;
+}
+const e1Avail = (k) => (e1Keys(), e1KeyIndex.has(k));
+const e1Id = (o) => (e1Keys(), o.pat ? e1KeyIndex.get(keyOf(o)) : EOP.get(o.name).id);
+function e1Wat() { return loopWat(e1Keys(), SLOTS); }
+function encodeE1(low) { return encode(low, e1Id); }
+// SLOTHOME for a program's slots: each slot's vreg address, or the scratch
+// word for none (a program with no slots flushes its garbage there).
+const homeWords = (low, homes) => {
+  const w = new Int32Array(KMAX).fill(OUT + 12);
+  (homes || []).forEach((v, j) => { if (v >= 0) w[j] = low.vbase + 4 * v; });
+  return w;
+};
 
 // An interpreted engine for program p: 'e1' (loop, no slots), 'e2' (loop with
 // K slots), 'e3' (threaded with K slots). The variant set is the base set plus
 // whatever this program's slot assignment uses -- a census of one program.
 async function interpEngine(vm, low, p, kind, K) {
-  if (kind === 'e1') K = 0;
+  if (kind === 'e1') {
+    // the live E1 (e1Runner's module), locals knobs and all
+    const homes = homeWords(low, localize(low, e1Avail));
+    const mod = await engineModule('uop-e1', e1Wat());
+    const inst = await WebAssembly.instantiate(mod, { host: hostOf(vm) });
+    const { words, addr } = encodeE1(low);
+    const install = () => {
+      new Int32Array(vm.memory.buffer, CODE, words.length).set(words);
+      new Int32Array(vm.memory.buffer, SLOTHOME, KMAX).set(homes);
+      new Int32Array(vm.memory.buffer, WOK, 1)[0] = 0;
+      const vf = new Int32Array(vm.memory.buffer, low.vbase, low.nvTotal);
+      for (const [x, v] of low.consts) vf[v] = x;
+    };
+    return { run: histRun(vm, inst.exports.run), target: (bid) => addr.get(bid), install,
+      info: { K: SLOTS, slots: homes.filter((h) => h !== OUT + 12).length, variants: e1Keys().length, wasmBytes: 0 } };
+  }
   if (K > KMAX) throw new Error(`uop-wasm: K ${K} > ${KMAX}`);
   if (K && low.resident) throw new Error('uop-wasm: slots over a resident vreg file are not implemented');
   const slots = K ? assignSlots(low, p, K) : new Map();
@@ -1415,10 +1897,11 @@ async function interpEngine(vm, low, p, kind, K) {
   const install = () => {
     new Int32Array(vm.memory.buffer, CODE, words.length).set(words);
     new Int32Array(vm.memory.buffer, SLOTHOME, KMAX).set(homes);
+    new Int32Array(vm.memory.buffer, WOK, 1)[0] = 0;
     const vf = new Int32Array(vm.memory.buffer, low.vbase, low.nvTotal);
     for (const [x, v] of low.consts) vf[v] = x;
   };
-  return { run: inst.exports.run, target: (bid) => addr.get(bid), install,
+  return { run: histRun(vm, inst.exports.run), target: (bid) => addr.get(bid), install,
     info: { K, slots: slots.size, variants: keys.length, wasmBytes: 0 } };
 }
 
@@ -1459,13 +1942,15 @@ async function makeEnter(vm, p, kind = 'e1', stats = null, o = {}) {
 // installing one more is asynchronous or generates wasm.
 async function e1Runner(vm) {
   const mod = await engineModule('uop-e1', e1Wat());
-  return (await WebAssembly.instantiate(mod, { host: hostOf(vm) })).exports.run;
+  return histRun(vm, (await WebAssembly.instantiate(mod, { host: hostOf(vm) })).exports.run);
 }
 function e1Enter(vm, p, run, stats = null) {
   const low = lowerProgram(p, { fallthrough: true });
+  const homes = homeWords(low, localize(low, e1Avail));
   const { words, addr } = encodeE1(low);
   const install = () => {
     new Int32Array(vm.memory.buffer, CODE, words.length).set(words);
+    new Int32Array(vm.memory.buffer, SLOTHOME, KMAX).set(homes);
     const vf = new Int32Array(vm.memory.buffer, low.vbase, low.nvTotal);
     for (const [x, v] of low.consts) vf[v] = x;
   };
@@ -1540,6 +2025,19 @@ function enterOver(vm, p, low, { run, target, install }, stats) {
 //
 // Block ids handed back to JS (bail, ldf/stf) are handles: each program owns
 // the range [base, base + blocks) and `owner` maps a handle back to it.
+// TOYVM_PACK's constant pool: one word per distinct value, shared by every
+// arena program (a constant never changes, so sharing is exact).
+const cpool = { at: new Map(), w: null };
+function cpoolAt(x) {
+  let a = cpool.at.get(x);
+  if (a === undefined) {
+    if (cpool.at.size >= CPOOL_WORDS) throw new Error('uop-wasm: packed constant pool full');
+    a = CPOOL + 4 * cpool.at.size;
+    cpool.at.set(x, a);
+    cpool.w[a >> 2] = x;
+  }
+  return a;
+}
 class E1Arena {
   constructor(vm, run) {
     this.vm = vm;
@@ -1553,6 +2051,8 @@ class E1Arena {
     this.epoch = 0;              // bumped whenever a link word changes
     this.w = new Int32Array(vm.memory.buffer);
     this.outv = new Int32Array(vm.memory.buffer, OUT, 4);
+    // the pool's words live in this vm's memory: start it over for a new one
+    if (PACK && cpool.w !== this.w) { cpool.w = this.w; cpool.at.clear(); }
     this.dv = new DataView(vm.memory.buffer);
     this.chains = 0;
     this.last = null;
@@ -1573,6 +2073,32 @@ class E1Arena {
 
   room() { return ARENA_END - this.at; }
 
+  // TOYVM_RANGE: which of rec's window slots hold a segment base whose whole
+  // 64K window is plain RAM for this run (the bits of $wok). A window is
+  // proved once per base per code-bitmap generation; the VGA test, which
+  // depends on the run's key, is redone every time (two compares).
+  prove(rec, lm, vk) {
+    const w = this.w;
+    if (!this.proofs || this.proofGen !== codeGen.gen) { this.proofs = new Map(); this.proofGen = codeGen.gen; }
+    if (!this.bits) this.bits = new Uint8Array(this.vm.memory.buffer, isa.CODE_BITMAP, isa.CODE_BITMAP_SIZE);
+    let ok = 0;
+    for (let j = 0; j < WINS; j++) {
+      const home = rec.homes[j];
+      if (home === OUT + 12) continue;
+      const base = w[home >> 2] >>> 0, end = base + 0xFFFF;
+      if (end > (lm >>> 0) || end >= isa.GUEST_RAM_SIZE) continue;
+      if (vk && ((((base & 0xFFF0000) | 1) === vk) || (((end & 0xFFF0000) | 1) === vk))) continue;
+      let clean = this.proofs.get(base);
+      if (clean === undefined) {
+        clean = true;
+        for (let b = base >>> 3, e = end >>> 3; b <= e; b++) if (this.bits[b]) { clean = false; break; }
+        this.proofs.set(base, clean);
+      }
+      if (clean) ok |= 1 << j;
+    }
+    return ok;
+  }
+
   // Lower and encode p (resident, built for `key` -- a head key with its
   // linear mask) into the arena. Throws when it does not fit.
   // With `count`, the program's first word is a counter its loop headers
@@ -1581,6 +2107,7 @@ class E1Arena {
     const start = this.at + (count ? 16 : 0);
     const low = lowerProgram(p, { link: true, count: count ? this.at : 0, fallthrough: true });
     if (!low.resident) throw new Error('uop-wasm: an arena program is resident');
+    const slotHomes = localize(low, e1Avail);
     if (low.nvTotal > MAXV - 1) throw new Error(`uop-wasm: ${low.nvTotal} vregs > ${MAXV - 1}`);
     const constOf = new Map([...low.consts].map(([x, v]) => [v, x]));
     const addr = new Map();
@@ -1588,7 +2115,14 @@ class E1Arena {
     for (const [id, b] of low.blocks) {
       addr.set(id, at);
       nb = Math.max(nb, id + 1);
-      for (const o of b.ops) at += 4 * (1 + o.args.length);
+      for (const o of b.ops) at += layoutOf(EOP.get(o.name).ops).bytes;
+    }
+    // a slotted program's link entry (sent + jmp entry), after its blocks
+    const slotted = SLOTS > 0 && slotHomes.some((v) => v >= 0), homes = SLOTS ? homeWords(low, slotHomes) : null;
+    let linkEntry = 0;
+    if (slotted) {
+      linkEntry = at;
+      at += layoutOf(EOP.get('sent').ops).bytes + layoutOf(EOP.get('jmp').ops).bytes;
     }
     const pool = at;
     const poolAt = new Map();
@@ -1596,28 +2130,47 @@ class E1Arena {
     if (at > ARENA_END) throw new Error(`uop-wasm: arena full (${at - ARENA} bytes)`);
     const id = this.progs.length, base = this.nextHandle;
     const rec = { id, p, low, key, base, addr, native: new Set(), links: [], live: true, stats,
-      entry: 0, codeFrom: this.at, codeTo: at, h: null, cnt: count ? this.at : 0 };
+      entry: 0, codeFrom: this.at, codeTo: at, h: null, cnt: count ? this.at : 0,
+      homes, slotted, linkEntry,
+      proved: RANGE && [...low.blocks.values()].some((b) => b.ops.some((o) => /^(ld|st)p/.test(o.name))) };
     const w = this.w;
     if (count) w[this.at >> 2] = 0;
     let k = start >> 2;
     for (const [bid, b] of low.blocks) {
       if (b.native) rec.native.add(bid);
       for (const o of b.ops) {
-        w[k++] = EOP.get(o.name).id;
-        for (const a of o.args) {
-          if (a.v !== undefined) w[k++] = constOf.has(a.v) ? poolAt.get(a.v) : VFILE + 4 * a.v;
-          else if (a.t !== undefined) {
+        if (o.want) noteWant(4 * k, o.want);
+        const kinds = EOP.get(o.name).ops, L = layoutOf(kinds);
+        const head = k, wordAt = (j) => head + (PACK ? 2 : 1) + L.at[j].word;
+        const val = (j) => {
+          const a = o.args[j];
+          // a packed constant operand reads the shared pool (in the window)
+          if (a.v !== undefined) return constOf.has(a.v) ? (PACK && L.at[j].field !== undefined ? cpoolAt(constOf.get(a.v)) : poolAt.get(a.v)) : VFILE + 4 * a.v;
+          if (a.t !== undefined) {
             if (!addr.has(a.t)) throw new Error(`uop-wasm: target B${a.t} not lowered`);
-            w[k++] = addr.get(a.t);
-          } else if (a.link !== undefined) {
+            return addr.get(a.t);
+          }
+          if (a.link !== undefined) {
             // A far exit's link names the other segment's key: its code base
-            // under this one's mask (real/V86 keys are `base|mask`).
+            // under this one's mask (real/V86 keys are `base|mask`). Its two
+            // words (target, then program id) are consecutive.
             const lk = a.cb === undefined ? `${key}:${a.link}` : `${a.cb}${key.slice(key.indexOf('|'))}:${a.link}`;
-            rec.links.push({ from: rec, lk, t: k, id: k + 1 });
-            w[k++] = 0;
-          } else w[k++] = a.bid ? base + a.i : a.i;
-        }
+            rec.links.push({ from: rec, lk, t: wordAt(j), id: wordAt(j) + 1 });
+            return 0;
+          }
+          return a.bid ? base + a.i : a.i;
+        };
+        if (PACK) { for (const x of opWords(e1Id(o), kinds, val, o.args.length)) w[k++] = x; continue; }
+        // unpacked: the id, then one word per operand, written in place (no arrays)
+        if (o.args.length !== kinds.length) throw new Error(`uop-wasm: ${o.args.length} operands for kinds ${kinds}`);
+        w[k++] = e1Id(o);
+        for (let j = 0; j < kinds.length; j++) w[k++] = val(j);
       }
+    }
+    if (slotted) {
+      let q = linkEntry >> 2;
+      for (const x of opWords(EOP.get('sent').id, EOP.get('sent').ops, (j) => homes[j])) w[q++] = x;
+      for (const x of opWords(EOP.get('jmp').id, 't', () => addr.get(low.entry))) w[q++] = x;
     }
     for (const [v, x] of constOf) w[poolAt.get(v) >> 2] = x;
     this.at = (at + 15) & ~15;
@@ -1637,7 +2190,8 @@ class E1Arena {
   }
 
   patch(L, to) {
-    const t = to && to.live && to.entry ? to.entry : 0;
+    // a slotted program is linked into through its `sent` prologue
+    const t = to && to.live && to.entry ? (to.slotted ? to.linkEntry : to.entry) : 0;
     if (this.w[L.t] === t) return;
     this.w[L.t] = t;
     this.w[L.id] = t ? to.id : 0;
@@ -1657,7 +2211,7 @@ class E1Arena {
   dropHead(rec, ip, dead = true) {
     const lk = `${rec.key}:${ip}`;
     if (this.heads.get(lk) === rec) this.heads.delete(lk);
-    for (const L of this.inbound.get(lk) || []) if (this.w[L.t] === rec.entry) this.patch(L, null);
+    for (const L of this.inbound.get(lk) || []) if (this.w[L.t] === (rec.slotted ? rec.linkEntry : rec.entry)) this.patch(L, null);
     if (!dead) return;
     rec.live = false;
     for (const L of rec.links) {
@@ -1698,8 +2252,11 @@ class E1Arena {
     for (;;) {
       if (pc) {
         w[LASTP >> 2] = cur.id;
+        if (SLOTS) new Int32Array(vm.memory.buffer, SLOTHOME, KMAX).set(cur.homes);
         // The VGA key is read at every entry (see enterOver).
-        const code = this.run(pc, steps, F, lm, dv.getInt32(isa.VGA_CTL_KEY, true), spm, shm, ex.get_smc() | 0);
+        const vk = dv.getInt32(isa.VGA_CTL_KEY, true);
+        if (RANGE) w[WOK >> 2] = cur.proved ? this.prove(cur, lm, vk) : 0;
+        const code = this.run(pc, steps, F, lm, vk, spm, shm, ex.get_smc() | 0);
         steps = outv[0]; F = outv[1] >>> 0;
         const lastId = w[LASTP >> 2];
         if (lastId !== cur.id) { this.chains++; cur = this.progs[lastId]; }
@@ -1728,4 +2285,4 @@ class E1Arena {
 }
 
 
-module.exports = { e1Hist, EFFECT, CF_READERS, EOPS, lowerProgram, encode, encodeE1, e1Runner, e1Enter, e1Wat, loopWat, threadWat, assignSlots, straightWat, makeEnter, VBASE, CODE, E1Arena };
+module.exports = { e1Keys, e1Hist, EFFECT, CF_READERS, EOPS, lowerProgram, encode, encodeE1, e1Runner, e1Enter, e1Wat, loopWat, threadWat, assignSlots, straightWat, makeEnter, VBASE, CODE, E1Arena };

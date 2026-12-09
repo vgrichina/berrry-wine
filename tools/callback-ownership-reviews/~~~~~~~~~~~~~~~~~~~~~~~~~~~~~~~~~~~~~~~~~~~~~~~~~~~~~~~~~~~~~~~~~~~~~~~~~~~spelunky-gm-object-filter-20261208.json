@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "08350f5299d045475939a6170f178cb707212a30f6820737dc40c11d0b5fd2ab",
+      "sha256": "8e2066d80a54d3e0a0252450daac57eb3ce47cee9cb0019531253dfbefa19ff4",
+      "reason": "Review 20261208 GM fold object-filter loop: comment only (the --gm-fold default mask is now 0x7F). No callback, EIP write, run/sync boundary, continuation, scheduling or lifetime change."
+    },
+    {
+      "file": "src/10-helpers-delphi-fold.wat",
+      "name": "$th_delphi_rtti",
+      "baseSHA256": "8337f8372a556b63d6ad144645a292b51f15f09a37becfa7f59f6a0320c93cc5",
+      "sha256": "b39e9fc8373927e4a0724c740bc96d9ab46cc354d0c58fb5835fef49be101017",
+      "reason": "Review 20261208 GM fold object-filter loop (id 24): the fallback's first-instruction emulation (mov eax,[abs32]) now also covers id 24, and $gmf_run routes id 24 to the new $gmf_ofl, which returns a resume EIP inside the same guest function exactly like ids 15/16 (loop head or loop end). Same EIP write and branch_end exit as before; no callback, run/sync boundary, continuation, scheduling or lifetime change. Tested by test/test-delphi-fold.js."
+    }
+  ]
+}

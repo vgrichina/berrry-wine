@@ -1724,8 +1724,12 @@ end PNG within the sweep; a separate n=1 pass with `--trace-api-counts`
 gave one API histogram, count, batch count and end PNG per app across
 `--no-uop`, `--uop-opt=0`, the unset default and `--uop-opt=0x26ffdb7`.
 
-**Default.** 07d's `$uop_opt` initializer is `0x26ffdb7`; the main
-instance's init already picks A1's big arena from it. `--uop-opt=0` /
+**Default.** 07d's `$uop_opt` initializer is `0x26ffdb7`. The main
+instance did *not* pick A1's big arena from it in the CLI: the arena is
+chosen by `set_uop_opt` (which returns early when the mask is unchanged) or
+by `init_thread(0)` (a Worker main only), so the CLI main kept the 1 MB
+arena until 2026-12-08, when `$uop_compile`'s first call started picking it
+(uop-tier-design §32). `--uop-opt=0` /
 `?uop-opt=0` is the tier as it was: `test-uop-opt-identity` checks unset ==
 `set_uop_opt(0x26ffdb7)` and mask 0 == the pre-default build (both clocks)
 and == main (block clock; on the branch clock main still has the RLE fold).
