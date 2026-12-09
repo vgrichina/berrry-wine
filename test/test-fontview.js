@@ -21,7 +21,7 @@ const HOST_IMPORT_SOURCE = fs.readFileSync(path.join(ROOT, 'lib', 'host-imports.
 
 const missing = [EXE, FONT, CRT, MFC].filter(file => !fs.existsSync(file));
 if (missing.length) {
-  console.log(`SKIP  Font Viewer fixture missing: ${missing.map(path.basename).join(', ')}`);
+  console.log(`SKIP  Font Viewer fixture missing: ${missing.map(file => path.basename(file)).join(', ')}`);
   process.exit(0);
 }
 
