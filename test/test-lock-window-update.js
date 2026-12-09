@@ -175,16 +175,21 @@ function readRect(e, rect) {
   writeRect(e, fill, 1, 2, 5, 6);
   assert.strictEqual(e.test_call_FillRect(childDc, fill, 0x30012), 1);
   assert.strictEqual(e.test_call_SetPixel(rootDc, 20, 15, 0x0000ff00) | 0, -1);
-  assert.strictEqual(e.test_call_GetPixel(rootDc, 1, 1) >>> 0, before,
-    'drawing through the locked DC is fully clipped');
-  assert.strictEqual(e.test_call_GetPixel(rootDc, 20, 15) >>> 0, beforePoint,
-    'SetPixel through the locked DC is fully clipped');
+  // GetPixel honors clipping, so a read through the locked (empty-region) DC
+  // is CLR_INVALID; the surface itself is read back after the unlock below.
+  assert.strictEqual(e.test_call_GetPixel(rootDc, 1, 1) >>> 0, 0xffffffff,
+    'GetPixel outside the locked DC clip region is CLR_INVALID');
   assert.strictEqual(e.test_window_update_damaged(), 1,
     'the clipped draw records deferred damage');
   assert.deepStrictEqual([12, 16, 20, 24].map(offset =>
     e.test_window_update_damage_field(offset) | 0), [2, 3, 21, 16],
   'attempted root, child, and point output is unioned in root client space');
   assert.strictEqual(e.test_lock_window_update(0), 1);
+  // Unlock only queues the repaint; the pixels are still what preceded the lock.
+  assert.strictEqual(e.test_call_GetPixel(rootDc, 1, 1) >>> 0, before,
+    'drawing through the locked DC is fully clipped');
+  assert.strictEqual(e.test_call_GetPixel(rootDc, 20, 15) >>> 0, beforePoint,
+    'SetPixel through the locked DC is fully clipped');
   assert.strictEqual(e.paint_flag_test(ROOT), 1,
     'unlock queues repaint for the locked window');
   assert.strictEqual(e.paint_flag_test(CHILD), 1,
