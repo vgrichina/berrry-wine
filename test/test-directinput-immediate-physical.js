@@ -5,21 +5,19 @@ const Module = require('module');
 const fixture = path.join(__dirname, 'test-directinput-buffered-keyboard.js');
 const source = fs.readFileSync(fixture, 'utf8');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
-if (sha(source) !== 'ace1d7e70cf0dc9533a49a5a8cfb57aee4486f91e1eb433a95efb867ca9017ca')
-  throw Error('production fixture identity changed');
+const { prefixBefore, replaceOnce } = require('./helpers/fixture-splice');
 const marker = 'const events=[];';
-if (source.split(marker).length !== 2) throw Error('ambiguous setup boundary');
-let setup = source.slice(0, source.indexOf(marker));
+let setup = prefixBefore(source, marker, 'ambiguous setup boundary');
 const additions=['$handle_IDirectInputDevice_SetDataFormat','$di_standard_data_format_size','$di_custom_data_format',
  '$di_format_map_drop','$di_format_map_install','$di_format_map_set','$di_object_type','$di_object_exists',
  '$di_object_guid_matches','$di_object_guid_data1','$heap_alloc','$heap_free','$di_custom_device_state'];
-setup=setup.replace('const picked=new Map(),stubs=new Map();',
+setup=replaceOnce(setup,'const picked=new Map(),stubs=new Map();',
  `for(const name of ${JSON.stringify(additions)})funcs.add(name);
  // Allocation is fixture-owned; all DirectInput production forms are byte-exact.
  byName.set('$heap_alloc','(func $heap_alloc (param $size i32) (result i32) (i32.const 0x28000))');
  byName.set('$heap_free','(func $heap_free (param i32))');
  const picked=new Map(),stubs=new Map();`);
-setup=setup.replace('const extra=`','const extra=`(func (export "setFormat") (param i32 i32) (call $handle_IDirectInputDevice_SetDataFormat (local.get 0) (local.get 1) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))');
+setup=replaceOnce(setup,'const extra=`','const extra=`(func (export "setFormat") (param i32 i32) (call $handle_IDirectInputDevice_SetDataFormat (local.get 0) (local.get 1) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))');
 
 // Keep the actual createWindowHost public state import: the CLI override reads async state.
 const cliWire="require('vm').runInNewContext(wiring,{h:host,renderer});";

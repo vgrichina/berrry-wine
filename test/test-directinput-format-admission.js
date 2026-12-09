@@ -6,11 +6,9 @@ const Module = require('module');
 const fixture = path.join(__dirname, 'test-directinput-buffered-keyboard.js');
 const source = fs.readFileSync(fixture, 'utf8');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
-if (sha(source) !== '1bc99e363761ebb6ad55bc3a4c05570069756182fb1857239ab7a6aa12a8e06f')
-  throw Error('production fixture identity changed');
+const { prefixBefore } = require('./helpers/fixture-splice');
 const marker = 'const events=[];';
-if (source.split(marker).length !== 2) throw Error('ambiguous setup boundary');
-const setup = source.slice(0, source.indexOf(marker));
+const setup = prefixBefore(source, marker, 'ambiguous setup boundary');
 const challenge = String.raw`
 const checks=[];
 function check(name,fn){fn();checks.push(name);}

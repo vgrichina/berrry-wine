@@ -6,21 +6,19 @@ const Module = require('module');
 const fixture = path.join(__dirname, 'test-directinput-buffered-keyboard.js');
 const source = fs.readFileSync(fixture, 'utf8');
 const sha = s => crypto.createHash('sha256').update(s).digest('hex');
-if (sha(source) !== '1bc99e363761ebb6ad55bc3a4c05570069756182fb1857239ab7a6aa12a8e06f')
-  throw Error('production fixture identity changed');
+const { prefixBefore, replaceOnce } = require('./helpers/fixture-splice');
 const marker = 'const events=[];';
-if (source.split(marker).length !== 2) throw Error('ambiguous setup boundary');
-let setup = source.slice(0, source.indexOf(marker));
+let setup = prefixBefore(source, marker, 'ambiguous setup boundary');
 const additions=['$handle_IDirectInputDevice_SetDataFormat','$di_standard_data_format_size','$di_custom_data_format',
  '$di_format_map_drop','$di_format_map_install','$di_format_map_set','$di_object_type','$di_object_exists',
  '$di_object_guid_matches','$di_object_guid_data1','$heap_alloc','$heap_free'];
-setup=setup.replace('const picked=new Map(),stubs=new Map();',
+setup=replaceOnce(setup,'const picked=new Map(),stubs=new Map();',
  `for(const name of ${JSON.stringify(additions)})funcs.add(name);
  // Allocation is fixture-owned; all DirectInput production forms are byte-exact.
  byName.set('$heap_alloc','(func $heap_alloc (param $size i32) (result i32) (i32.const 0x28000))');
  byName.set('$heap_free','(func $heap_free (param i32))');
  const picked=new Map(),stubs=new Map();`);
-setup=setup.replace('const extra=`','const extra=`(func (export "setFormat") (param i32 i32) (call $handle_IDirectInputDevice_SetDataFormat (local.get 0) (local.get 1) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))');
+setup=replaceOnce(setup,'const extra=`','const extra=`(func (export "setFormat") (param i32 i32) (call $handle_IDirectInputDevice_SetDataFormat (local.get 0) (local.get 1) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))');
 
 const challenge = String.raw`
 const property=0x23000,format=0x24000,objects=0x25000;
@@ -37,7 +35,10 @@ function setFormat(dik){
  return installed;
 }
 function expectEdges(result){assert.equal(result.hr,0);assert.equal(result.count,2);assert.deepEqual(result.records.map(x=>x.slice(0,2)),[[7,128],[7,0]]);}
-const requested=process.argv.includes('--right-only')?0x36:0x2a;
+// Buffered records carry physical side identity since 0be9db900: the key
+// pressed below is physically right Shift, so the format requests DIK_RSHIFT.
+// (Requesting only DIK_LSHIFT correctly yields no record for a right press.)
+const requested=0x36;
 const installed=setFormat(requested);
 // Mutating caller-owned DIDATAFORMAT after successful SetDataFormat must not
 // mutate its installed map or acquisition filter. Keep the input physically right.

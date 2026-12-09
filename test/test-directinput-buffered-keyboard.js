@@ -44,7 +44,10 @@ function stub(name){
 }
 function visit(name){if(picked.has(name)||stubs.has(name))return;let f=byName.get(name);if(!f)throw Error('missing definition '+name);picked.set(name,f);
  for(const m of f.matchAll(/\((call|global.get|global.set)\s+(\$[\w-]+)/g)){
-  const dep=m[2];if(m[1]==='call'&&!funcs.has(dep)){if(dep.startsWith('$host_')){const imp=all.find(x=>x.startsWith('(import ')&&x.includes('(func '+dep+'\n'))||all.find(x=>x.startsWith('(import ')&&x.includes('(func '+dep+' '));if(!imp)throw Error('missing import '+dep);picked.set(dep,imp);}else stub(dep);}else visit(dep);
+  // A $host_* name may be a production WAT wrapper over the real import
+  // ($host_get_ticks answers the service clock, else calls $host_get_ticks_import).
+  const dep=m[2];if(m[1]==='call'&&!funcs.has(dep)&&dep.startsWith('$host_')&&byName.has(dep))visit(dep);
+  else if(m[1]==='call'&&!funcs.has(dep)){if(dep.startsWith('$host_')){const imp=all.find(x=>x.startsWith('(import ')&&x.includes('(func '+dep+'\n'))||all.find(x=>x.startsWith('(import ')&&x.includes('(func '+dep+' '));if(!imp)throw Error('missing import '+dep);picked.set(dep,imp);}else stub(dep);}else visit(dep);
  }
  if(f.includes('(g2w-fast '))visit('g2w-fast');
 }
