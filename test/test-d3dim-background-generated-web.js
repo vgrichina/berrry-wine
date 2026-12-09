@@ -183,11 +183,14 @@ function controls() {
   return {status:'OFFLINE ONLY',cases:11,peSha256:sha(makeFixture()),fixtureSha256:sha(fixtureSource())};
 }
 async function runtime() {
-  controls();const dir=process.env.D3DIM_BACKGROUND_EVIDENCE,moduleDir=process.env.D3DIM_BACKGROUND_MODULE_DIR;
-  assert(dir&&moduleDir,'D3DIM_BACKGROUND_EVIDENCE and D3DIM_BACKGROUND_MODULE_DIR required');fs.mkdirSync(dir,{recursive:true});
+  // Unset, the module directory is this checkout's build/ (as in the keyed-mip
+  // harnesses); the module hashes are recorded either way.
+  controls();const dir=require('./evidence-inputs').evidenceDir('D3DIM_BACKGROUND_EVIDENCE'),
+    moduleDir=process.env.D3DIM_BACKGROUND_MODULE_DIR||path.join(ROOT,'build');
   const result={status:'RUNNING',startedAt:new Date().toISOString(),plan:plan(),controls:controls(),modules:[],results:[]};
   const scripts=['region-map.generated','gl-command-stream','d3d-command-stream','guest-rpc','guest-thread-host',
-    'render-worker','gpu-backend','d3d9-shader','d3d-shader-ir','render-clear'];
+    'render-worker','gpu-backend','d3d9-shader','d3d-shader-ir','render-clear','gpu-stream.generated','gpu-stream',
+    'd3d-geometry-batches','d3d9-software-backend','gpu-stream-software'];
   let wasm,server,browser,page;
   try{
     server=await require('./static-server').startStaticServer({root:ROOT,crossOriginIsolated:true,handleRequest(req,res){
@@ -196,7 +199,7 @@ async function runtime() {
       if(req.url==='/legacy-render.wasm'){res.writeHead(200,{'Content-Type':'application/wasm'});res.end(wasm);return true;}
       if(req.url==='/fixture'){res.writeHead(200,{'Content-Type':'text/html'});res.end(scripts.map(n=>'<script src="/lib/'+n+'.js"></script>').join('\n'));return true;}return false;
     }});
-    browser=await require('puppeteer').launch({headless:true,executablePath:process.env.CHROME||'/usr/bin/google-chrome',
+    browser=await require('puppeteer').launch({headless:true,executablePath:process.env.CHROME||undefined,
       args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});
     result.browser=await browser.version();result.browserPid=browser.process().pid;
     browser.process().once('exit',(code,signal)=>result.browserExit={code,signal});
@@ -205,7 +208,7 @@ async function runtime() {
       factoryId:require('../src/api_table.json').find(x=>x.name==='DirectDrawCreateEx').id};
     for(const name of ['wine-assembly.wasm','wine-assembly.compat.wasm']){
       wasm=fs.readFileSync(path.join(moduleDir,name));result.modules.push({name,sha256:sha(wasm),bytes:wasm.length});
-      for(const mode of ['software']){
+      for(const mode of ['gps']){
         page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port+'/fixture');
         const row=await page.evaluate(Function('return ('+fixtureSource()+')')(),mode,config,oracle.toString());
         result.results.push({module:name,...row});await page.screenshot({path:path.join(dir,name+'-'+mode+'.png'),fullPage:true});
