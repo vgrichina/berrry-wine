@@ -18,7 +18,8 @@ const { bootRenderHarness } = require('./render-helper');
 // Drives the real ChangeDisplaySettings core rather than the accessors, so the
 // test cannot pass by exercising a setter nothing calls. DEVMODE offsets:
 // dmFields 40, dmPelsWidth 108, dmPelsHeight 112; 0x00180000 is
-// DM_PELSWIDTH|DM_PELSHEIGHT, and dwFlags 0 is what SimGolf passes.
+// DM_PELSWIDTH|DM_PELSHEIGHT, and dwFlags 0 is what SimGolf passes. The last
+// argument is $wide=0: this is the ChangeDisplaySettingsA (DEVMODEA) path.
 const EXTRA_WAT = `
   (func (export "test_change_display_settings")
         (param $w i32) (param $h i32) (result i32)
@@ -27,10 +28,10 @@ const EXTRA_WAT = `
     (call $gs32 (i32.add (local.get $dm) (i32.const 40)) (i32.const 0x00180000))
     (call $gs32 (i32.add (local.get $dm) (i32.const 108)) (local.get $w))
     (call $gs32 (i32.add (local.get $dm) (i32.const 112)) (local.get $h))
-    (call $change_display_settings_core (local.get $dm) (i32.const 0))
+    (call $change_display_settings_core (local.get $dm) (i32.const 0) (i32.const 0))
     (i32.load offset=0 (global.get $reg_base)))
   (func (export "test_change_display_settings_null") (result i32)
-    (call $change_display_settings_core (i32.const 0) (i32.const 0))
+    (call $change_display_settings_core (i32.const 0) (i32.const 0) (i32.const 0))
     (i32.load offset=0 (global.get $reg_base)))
 `;
 
