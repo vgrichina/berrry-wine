@@ -1,5 +1,17 @@
 # Heroes of Might and Magic III Demo
 
+## Final capture attempt: provenance mismatch at 1974 (2026-12-09)
+
+[Run 2448](heroes3-final-active-capture-suffix-through1985-20261209T2448.md)
+sealed actual ORIGINAL1966..1974 with normal native closure and an exact
+23-chunk join to its own1966 predecessor. Its separate unchanged verifier
+failed: the first new publication has the same pixels and sequence as passive2396,
+but lacks the latter's additional frame-layer provenance entry. The failed
+check remains unresolved. No ORIGINAL14/15 or independent RECORD was launched;
+the accepted paired prefix remains1966. The retained1974 endpoint still holds
+the mouse button and its exact future input queue. Full capture and native
+replay remain incomplete; see unique2448/resume.json for the distinct endpoints.
+
 ## Fresh independent full-state RECORD through 1966 (2026-12-09)
 
 [Run 2440](heroes3-fresh-independent-record-through1966-20261209T2440.md)
