@@ -53,5 +53,10 @@
     "test": "test/test-browser-lifecycle-engines-web.js",
     "seconds": 540,
     "reason": "Four headless browser contexts in sequence (Chromium, Firefox, WebKit, WebKit iPhone), each booting the page and five light launches (Solitaire x4, Boids once); measured 60-100 seconds per engine on a laptop."
+  },
+  {
+    "test": "test/test-win16-hearts-vlan.js",
+    "seconds": 480,
+    "reason": "Two Win16 Hearts processes play a full NetDDE hand on the virtual LAN; CI took 234-300 s (killed once at the old 300 s cap), so the test's own budget is 420 s plus 60 for startup and cleanup."
   }
 ]

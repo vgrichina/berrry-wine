@@ -112,5 +112,25 @@ for(const owner of [true,false]) {
   assert.equal(ran,1,'routed arrival wakes the guest-facing star endpoint');
   wire.close();assert.equal(wire._arrivalListeners.size,0);h._removeVlanWake();
 }
+{
+  // A main thread parked in a blocking socket call (yield 8) parks the step
+  // for NET_WAIT_PARK_MS instead of rescheduling at once (a full-CPU spin
+  // that ran no guest thread); a frame ends the park and the parked Worker
+  // threads' retry deadline (ThreadManager.netArrived), and moves the epoch
+  // a Worker-mode slice compares before parking.
+  const wire=new Wire(),h=host(wire);let ran=0,arrived=0;
+  h.instance={exports:{get_yield_reason:()=>0,next_timer_due_ms:()=>-1}};
+  h.threadManager={netArrived(){arrived++;},hasActiveThreads:()=>false};
+  h._spinParkSleepMs=ctx.Host.NET_WAIT_PARK_MS;
+  const ms=h._parkedSleepMs();
+  assert.equal(ms,ctx.Host.NET_WAIT_PARK_MS,'net_wait parks for the retry interval');
+  h._scheduleStep(()=>ran++,ms);assert.equal(timers.size,1);
+  const epoch=h._vlanArrivalEpoch|0;
+  now+=1;wire.deliver(frame);
+  assert.equal(timers.size,0,'a frame cancels the net_wait park');
+  assert.equal(arrived,1,'and releases parked Worker threads');
+  assert.equal(h._vlanArrivalEpoch|0,epoch+1);
+  drain();assert.equal(ran,1);h._removeVlanWake();
+}
 assert.equal(timers.size,0);
 console.log('PASS VLAN arrival/GONE wakes, worker in-flight race, hooks, rejoin, instances, stop, close, freeze and routing');

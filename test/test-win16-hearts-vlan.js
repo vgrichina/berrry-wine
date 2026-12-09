@@ -86,7 +86,9 @@ const arg = (name, dflt) => {
   return hit ? Number(hit.split('=')[1]) : dflt;
 };
 const MILESTONE_MS = arg('milestone-timeout', 120) * 1000;
-const BUDGET_MS = arg('timeout', 300) * 1000;
+// 420 s: a full hand on the CI runner takes 234-300 s (runs 48289096906,
+// 48293016725, 48293488581, 48297203010), so the old 300 s sat on the edge.
+const BUDGET_MS = arg('timeout', 420) * 1000;
 const DEADLINE = Date.now() + BUDGET_MS;
 // A cap, not a clock (see below): each side is killed when the checks end.
 // Idle Hearts now covers ~28,000 batches a second, so the old 5,000,000 ran

@@ -787,6 +787,57 @@ async function waitCompletionOwnershipProtocol() {
       'and asks the caller for an event-loop turn, or the frames it waits for never arrive');
   }
 
+  // A net_wait park is not re-sliced on every step (each retry was a slice
+  // round trip, and in free-run the thread re-dispatched itself at once): it
+  // waits for a frame (netArrived) or NET_WAIT_RETRY_MS.
+  {
+    let clock = 1000;
+    const backend = makeBackend([[{ yield: 8 }]]);
+    const tm = makeManager(backend, { now: () => clock });
+    const h = tm.createThread(0x401500, 0, 0, 0);
+    await tm.spawnPending();
+    const link = backend.links[0];
+    const thread = tm.threads.get(h);
+    await tm.runWorkerSlices(1000);
+    const after = link.calls.length;
+    check(thread.netWaitUntil === clock + ThreadManager.NET_WAIT_RETRY_MS,
+      'net_wait records a retry deadline', `${thread.netWaitUntil}`);
+    check(tm._workerSkipReason(thread, clock, false) === 'net-wait', 'and the scheduler skips the thread until then');
+    await tm.runWorkerSlices(1000);
+    await tm.runWorkerSlices(1000);
+    check(link.calls.length === after, 'no slice before the deadline', `${link.calls.length - after} extra`);
+    tm.workerFreeRun = true;
+    check(tm.freeRunParkBound(50) === ThreadManager.NET_WAIT_RETRY_MS,
+      'the host may park until the retry deadline', `${tm.freeRunParkBound(50)}`);
+    tm.workerFreeRun = false;
+    tm.netArrived();
+    check(!thread.netWaitUntil && tm._workerSkipReason(thread, clock, false) === null,
+      'a frame landing ends the park at once');
+    await tm.runWorkerSlices(1000);
+    check(link.calls.length === after + 1, 'and the call is retried on the next step');
+    clock += ThreadManager.NET_WAIT_RETRY_MS;
+    await tm.runWorkerSlices(1000);
+    check(link.calls.length === after + 2, 'with no frame, the deadline retries it');
+
+    // A frame landing while the slice was in flight already answered: no park.
+    link.slice = async function (steps) {
+      this.calls.push(steps);
+      tm.netArrived();
+      return { eip: 0x401000, yield: 8, ms: 1 };
+    };
+    clock += ThreadManager.NET_WAIT_RETRY_MS;
+    await tm.runWorkerSlices(1000);
+    check(!thread.netWaitUntil, 'an arrival during the slice leaves the thread runnable');
+
+    // The step's idle wait (waitForWorkerSlice) ends on an arrival too; its
+    // timer alone is a second in a hidden tab.
+    let woke = null;
+    const wait = tm.waitForWorkerSlice(60000).then(v => { woke = v; });
+    tm.netArrived();
+    await wait;
+    check(woke === true, 'waitForWorkerSlice resolves when a frame lands');
+  }
+
   // --- cross-thread SendMessage --------------------------------------------
   {
     const backend = makeBackend([[{

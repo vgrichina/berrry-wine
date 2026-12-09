@@ -721,6 +721,11 @@ class WineAssembly {
     return out;
   }
   static CLOCK_SPIN_PARK_MS = 1;
+  // A main thread parked in a blocking socket call (yield 8) re-enters it after
+  // this long unless a frame lands first (joinVlan's arrival listener wakes
+  // the step). The interval only bounds what is not a frame: the call's own
+  // timeout on the guest clock, a pipe peer, a menu's input.
+  static NET_WAIT_PARK_MS = 4;
   // Browser performance.now() is much more expensive than the integer-ms
   // result the guest receives. Reuse each within-slice sample for four calls;
   // every run-slice boundary still refreshes unconditionally, so a sparse
@@ -3899,6 +3904,8 @@ class WineAssembly {
         // Keep the arrival until its tail schedules; otherwise that tail can
         // install a fresh 50ms park after this wake found nothing to cancel.
         this._vlanWakePending = true;
+        this._vlanArrivalEpoch = (this._vlanArrivalEpoch | 0) + 1;
+        if (this.threadManager && this.threadManager.netArrived) this.threadManager.netArrived();
         this._wakeStep();
       });
       if (wire.pending && this.running) {
@@ -6708,6 +6715,7 @@ class WineAssembly {
         await self._pumpWaveCallbacksAtBoundary();
         if(!self.running) return;
         const inputWakeEpoch = self._workerInputWakeEpoch;
+        const vlanArrivalEpoch = self._vlanArrivalEpoch | 0;
         if (self.guestWorker.broker) {
           // The guest's message-wait resume runs inside the worker and needs to
           // know whether the renderer has input queued — that queue is here, so
@@ -6932,9 +6940,13 @@ class WineAssembly {
         if (!self.running) return;
         if (self.threadManager && self.threadManager.netWaitPending) {
           // A thread parked in a blocking socket call. Frames arrive on this
-          // thread's event loop, so it has to get a turn before the next slice.
+          // thread's event loop, and every step reaches the next one through
+          // a task (_scheduleStep), so the turn is already there. It used to
+          // be taken here with a setTimeout(0) -- one second in a hidden tab,
+          // per step, with no frame able to cut it short. ThreadManager now
+          // holds the parked thread back until a frame lands (netArrived) or
+          // NET_WAIT_RETRY_MS passes.
           self.threadManager.netWaitPending = false;
-          await new Promise(resolve => setTimeout(resolve, 0));
         }
         // How many guest threads got a slice this step. Nothing consumes it yet;
         // it is here because "the threads are live but none of them ran" and "no
@@ -7093,6 +7105,14 @@ class WineAssembly {
         } else if (r.yield === 8) {
           await self.guestWorker.callExport('clear_yield');
           try { await self.guestWorker.callExport('vlan_pump'); } catch (_) {}
+          // Retry when a frame lands (the arrival listener's _wakeStep), not
+          // straight away: an immediate retry is a slice round trip per step
+          // for as long as the call blocks. A frame that landed during this
+          // slice already answered, so do not park after it.
+          if (vlanArrivalEpoch === (self._vlanArrivalEpoch | 0) &&
+              inputWakeEpoch === self._workerInputWakeEpoch) {
+            self._workerParkMain(WineAssembly.NET_WAIT_PARK_MS, perfSliceDoneAt);
+          }
         } else if (r.yield === 12) {
           // io_wait: ReadFile parked on a provider-backed VFS entry (mounted
           // zip/iso, dropped File, remote URL over Range). The brokered fs
@@ -8438,10 +8458,18 @@ class WineAssembly {
           // the same arguments. Rescheduling rather than looping is the whole
           // point — inbound frames arrive on the event loop, so a spin here
           // would starve the delivery this call is waiting for.
+          //
+          // And rescheduling at once was a spin of its own: a step per
+          // MessageChannel turn, at full CPU, for as long as the call blocked
+          // -- with no guest thread given a slice and nothing presented,
+          // because this returned before either. Now it is a parked main
+          // thread like a queue park: threads run below, the tail parks for
+          // NET_WAIT_PARK_MS, and a frame landing ends the park through the
+          // arrival listener's _wakeStep.
           self.instance.exports.clear_yield();
           if (self.instance.exports.vlan_pump) self.instance.exports.vlan_pump();
-          if (self.running) { self._scheduleStep(step); }
-          return;
+          self._spinParkSleepMs = WineAssembly.NET_WAIT_PARK_MS;
+          mainParked = true;
         }
         if (yieldReason === 18) {
           ProcessBoot.serviceLoadLibraryYieldSync({
