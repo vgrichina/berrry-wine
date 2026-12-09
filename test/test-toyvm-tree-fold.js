@@ -970,6 +970,13 @@ const CASES = {
       w(0x89, 0x0E, 0x14, 0x05); w(...BARRIER);          // mov [0514h],cx
       w(0xA3, 0x16, 0x05); w(...BARRIER);                // mov [0516h],ax
       w(0x89, 0x16, 0x18, 0x05); w(...BARRIER);          // mov [0518h],dx
+      // The machine is a 386 (run-dos --cpu defaults to 386), and from the 286
+      // on #DE is a fault: the saved IP is the DIV itself (80386 PRM 14.7; ToyVM
+      // models it since 90e01588d). Step it past the two-byte `div cx`, or the
+      // IRET re-executes the divide forever.
+      w(0x55, 0x8B, 0xEC); w(...BARRIER);          // push bp / mov bp,sp
+      w(0x83, 0x46, 0x02, 0x02); w(...BARRIER);    // add word [bp+2],2
+      w(0x5D);                                     // pop bp
       w(0xCF);                                     // iret  -> resumes AFTER the div
       label('after0');
       const d0 = at('div0') || 0x0100;
