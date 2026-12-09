@@ -52,7 +52,9 @@ const extraWat = String.raw`
     '_fullpath returns the caller destination');
   const full = Array.from({ length: sound.length }, (_, i) =>
     String.fromCharCode(wat.guest_read8(dst + i))).join('');
-  assert.strictEqual(full, 'C:\\sound\\misc\\button.wav',
+  // GetFullPathName (and so _fullpath) keeps the caller's case; the host's
+  // full-path resolver stopped lowercasing it, matching Win32.
+  assert.strictEqual(full, sound,
     '_fullpath resolves an absolute StarCraft asset path across sparse pages');
   console.log('PASS  StarCraft loads and initializes its app-local Storm runtime');
 })().catch(error => {
