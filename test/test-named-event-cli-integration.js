@@ -25,8 +25,7 @@ const cli = source('test/run.js');
 const start = cli.indexOf('  const win32ThreadId = () => threadManager.currentWin32ThreadId();');
 const end = cli.indexOf('  // Check if a DLL file exists', start);
 assert(start >= 0 && end > start);
-const forkStatements = [...cli.matchAll(/    const child = fork\(__filename, args, .*?\);/g)].map(m => m[0]);
-assert.equal(forkStatements.length, 2);
+const forkLaunchers = require('./named-event-cli-forks').cliForkLaunchers(cli);
 function provider() {
   const memory = new WebAssembly.Memory({ initial: 2, maximum: 2, shared: true });
   const manager = new ThreadManager({}, memory, { exports: { get_sync_table: () => 0 } }, () => ({}));
@@ -39,8 +38,7 @@ function provider() {
 const children = [];
 function child(which) {
   const args = ['--child', ...(baseline ? ['--baseline'] : []), ...(independent ? ['--independent-control'] : [])];
-  const c = new Function('fork', '__filename', 'args', 'ThreadManager',
-    forkStatements[which] + '\nreturn child;')(cp.fork, __filename, args, ThreadManager);
+  const c = forkLaunchers[which](cp.fork, __filename, args, ThreadManager);
   c.stderr.pipe(process.stderr);
   children.push(c);
   let sequence = 0;
@@ -125,9 +123,17 @@ async function main() {
   assert.equal(p.h.reset_event(manual), 0);
   assert.equal(p.h.close_event(manual), 0);
   assert.equal(p.h.set_event(recreated), 1);
+  // Finite waits from an ordinary frame have been supported since the
+  // authority reserves finite wakes (26440fa1e; test-named-event-finite-single
+  // covers them). Still unsupported, and still non-consuming: INFINITE from
+  // any frame, and any non-zero timeout from a nested SendMessage frame,
+  // which cannot park.
   for (const depth of [0, 1]) {
     p.ctx.exports.get_sync_msg_depth = () => depth;
-    for (const timeout of [1, 500, -1]) assert.equal(p.h.wait_single(recreated, timeout), 0xFFFFFFFF);
+    for (const timeout of depth ? [1, 500, -1] : [-1]) {
+      assert.equal(p.h.wait_single(recreated, timeout), 0xFFFFFFFF,
+        `unsupported wait (depth ${depth}, timeout ${timeout}) fails`);
+    }
   }
   assert.equal(p.h.wait_single(recreated, 0), 0, 'unsupported waits did not consume');
   const local = p.h.create_event(0, 1, 0, 0);

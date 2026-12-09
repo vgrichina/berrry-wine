@@ -49,8 +49,7 @@ const begin = cli.indexOf('  const win32ThreadId = () => threadManager.currentWi
 const end = cli.indexOf('  // Check if a DLL file exists', begin);
 assert(begin > 0 && end > begin);
 const install = new Function('h','threadManager','memory','readSyncObjectName','ctx',cli.slice(begin,end));
-const forks = [...cli.matchAll(/    const child = fork\(__filename, args, .*?\);/g)].map(x=>x[0]);
-assert.equal(forks.length,2);
+const forks = require('./named-event-cli-forks').cliForkLaunchers(cli);
 const delay = ms => new Promise(r=>setTimeout(r,ms));
 const resources=[];
 function fixture() {
@@ -81,11 +80,20 @@ async function finishMain(p,w,action=()=>{}) {
     assert(performance.now()-w.at<4000,'finite wait must complete within bounded harness budget');
     // Exercise the actual CLI main suspension closure and asynchronous park
     // statement, not merely ThreadManager's import and direct zero probes.
-    const start=cli.indexOf('  const mainExecutionSuspended = () => {');
-    const end=cli.indexOf('\n  };',start)+5;
-    const suspended=new Function('instance','threadManager',cli.slice(start,end)+'\nreturn mainExecutionSuspended();');
-    assert.equal(suspended(p.tm.mainInstance,p.tm),true,'CLI must not reenter parked main');
-    const park=cli.match(/      if \(threadManager.isMainNamedEventWaiting\(\)\) \{\n        await new Promise\(resolve => setTimeout\(resolve, 4\)\);\n      \}/);
+    // Both the async closure and the batch loop's synchronous fast path
+    // (syncMain) must report a named-event-parked main as suspended before
+    // asking the main owner anything.
+    for (const [decl, call] of [
+      ['  const mainExecutionSuspended = async (', 'return mainExecutionSuspended();'],
+      ['  const mainExecutionSuspendedSync = () => {', 'return mainExecutionSuspendedSync();'],
+    ]) {
+      const start=cli.indexOf(decl);
+      const end=cli.indexOf('\n  };',start)+5;
+      assert(start>0&&end>start,decl);
+      const suspended=new Function('instance','threadManager','mainSchedulerObserver','tickState',cli.slice(start,end)+'\n'+call);
+      assert.equal(await suspended(p.tm.mainInstance,p.tm,undefined,{batch:0}),true,'CLI must not reenter parked main');
+    }
+    const park=cli.match(/      if \(threadManager.isMainNamedEventWaiting\(\)(?: \|\| threadManager.isMainNativeProcessWaiting\(\))?\) \{\n        await new Promise\(resolve => setTimeout\(resolve, 4\)\);\n      \}/);
     assert(park,'actual CLI async named-event park');
     action();
     await new (Object.getPrototypeOf(async function(){}).constructor)('threadManager',park[0])(p.tm);
@@ -96,8 +104,7 @@ async function finishMain(p,w,action=()=>{}) {
 }
 function fork(which) {
   const args=['--child'];
-  const child=new Function('fork','__filename','args','ThreadManager',forks[which]+'\nreturn child;')
-    (cp.fork,__filename,args,ThreadManager);
+  const child=forks[which](cp.fork,__filename,args,ThreadManager);
   resources.push(()=>child.kill()); child.stderr.pipe(process.stderr);
   let seq=0;
   child.ask=msg=>new Promise((resolve,reject)=>{
