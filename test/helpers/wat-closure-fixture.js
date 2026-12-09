@@ -141,4 +141,18 @@ function supply(text, { regionTop = 0x3fd000, regionFloor = 0x100000 } = {}) {
   return [...out, ...outLayouts.values(), ...outGlobals.values()].join('\n');
 }
 
-module.exports = { form, sourceIndex, closure, supply };
+// Everything an extracted production block needs from the rest of the tree:
+// every function the text calls but neither defines nor imports is resolved
+// through closure() — real when listed in `real`, otherwise an exact-signature
+// (unreachable) trap — and every global/layout/region the result names comes
+// from supply(). Returns the WAT text to append after `text`.
+function complete(text, { real = [], seams, excluded, passthrough = [], supplyOptions } = {}) {
+  const own = new Set([...text.matchAll(/\(func (\$[\w?]+)/g)].map(m => m[1]));
+  const roots = [...new Set([...text.matchAll(/\(call (\$[\w?]+)/g)].map(m => m[1]))]
+    .filter(n => !own.has(n) && !passthrough.includes(n));
+  const { selected, traps } = closure({ real, roots, seams, excluded, passthrough });
+  const funcs = [...selected.values(), ...traps.values()].join('\n');
+  return funcs + '\n' + supply(text + '\n' + funcs, supplyOptions);
+}
+
+module.exports = { form, sourceIndex, closure, supply, complete };

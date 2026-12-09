@@ -18,8 +18,15 @@ function exhausted(results) {
   assert(results.every(r => r.ids.length === 0 && r.rejected === 1), 'exhaustion rejection');
 }
 
+// The production pending-gap observer every invocation transition calls. It is
+// compiled for real (unarmed, as in production until a JS arm); whatever else
+// the block reaches outside itself is an exact-signature trap, and the globals
+// and regions those name come from production declarations.
+const PENDING_OBSERVER = ['$pending_gap', '$pending_gap_at'];
+
 function compile(mode) {
   const { compileClosure } = require('../tools/watx-closure');
+  const { complete } = require('./helpers/wat-closure-fixture');
   const text = fs.readFileSync(path.join(__dirname, '../src/04-cache.wat'), 'utf8');
   const start = text.indexOf(';; BEGIN CALLBACK INVOCATION OWNERSHIP');
   const end = text.indexOf(';; END CALLBACK INVOCATION OWNERSHIP');
@@ -41,7 +48,7 @@ function compile(mode) {
   }
   if (mode === 'wrap') replace(
     '(if (i64.eq (local.get $old) (i64.const -1)) (then (unreachable)))', '(nop)');
-  const source = `(import "host" "memory" (memory 1 1 shared))
+  const body = `(import "host" "memory" (memory 1 1 shared))
     (import "host" "beep_process_begin" (func $host_beep_process_begin (param i32 i32) (result i32)))
     (import "host" "beep_thread_begin" (func $host_beep_thread_begin (param i32 i32 i32 i32 i32) (result i32)))
     ${mode === 'lost-update' ? '(import "test" "rendezvous" (func $rendezvous))' : ''}
@@ -54,6 +61,7 @@ function compile(mode) {
     (func (export "depth") (result i32) (global.get $invocation_depth))
     (func (export "root") (result i64) (global.get $invocation_root))
     (func (export "epoch") (result i64) (global.get $invocation_epoch))`;
+  const source = body + complete(body, { real: PENDING_OBSERVER });
   const result = compileClosure({ source, vfs: new Map() }, { tailCalls: true });
   assert(result.success, result.error);
   return new WebAssembly.Module(result.wasmBinary);

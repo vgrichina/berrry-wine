@@ -9,6 +9,7 @@ const { createAudioHost } = require('../lib/host-audio');
 const { ThreadManager } = require('../lib/thread-manager');
 const { createCallbackLifecycleTrace } = require('../lib/callback-lifecycle-trace');
 const { compile } = require('../tools/watx');
+const { complete } = require('./helpers/wat-closure-fixture');
 const raw = fs.readFileSync(require.resolve('../src/13-exports.wat'), 'utf8');
 const handlers = fs.readFileSync(require.resolve('../src/09a-handlers.wat'), 'utf8');
 const clean = s => s.replace(/;;[^\n]*/g, '');
@@ -73,7 +74,11 @@ function makeExports(mutation = '') {
       (global.set $wait_stack_bytes (i32.const 12)))
     (func (export "finish") (call $mm_callback_finish))
     ${functions}`;
-  const result = compile(source, new Map(), { mode: 'production' });
+  // Anything else the extracted functions reach comes from production: the
+  // callback feed (off unless a host enables it) is compiled for real, other
+  // callees are exact-signature traps, and their declarations are production's.
+  const completed = source + complete(source, { real: ['$callback_feed_emit'] });
+  const result = compile(completed, new Map(), { mode: 'production' });
   assert(result.success, result.error);
   const e = new WebAssembly.Instance(new WebAssembly.Module(result.wasmBinary)).exports;
   e.init(1);

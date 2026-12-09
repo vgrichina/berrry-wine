@@ -16,7 +16,8 @@ const render = node => Array.isArray(node) ? `(${node.slice(1).map(render).join(
 const helpers = parseSource(src('04-cache.wat'), '04-cache.wat')
   .filter(node => node[1] === 'func' && ['$sync_depth_enter', '$sync_depth_leave'].includes(node[2]))
   .map(render).join('\n');
-const source = `(import "host" "memory" (memory 1 1 shared))
+const { complete } = require('./helpers/wat-closure-fixture');
+const body = `(import "host" "memory" (memory 1 1 shared))
   (import "host" "beep_process_begin" (func $host_beep_process_begin (param i32 i32) (result i32)))
   (import "host" "beep_thread_begin" (func $host_beep_thread_begin (param i32 i32 i32 i32 i32) (result i32)))
   (region.declare-fixed $CALLBACK_OWNERSHIP (base 0) (size 0x2110) (align 16))
@@ -39,6 +40,10 @@ const source = `(import "host" "memory" (memory 1 1 shared))
   (func (export "syncDepth") (result i32) (global.get $sync_msg_depth))
   (func (export "root") (result i64) (global.get $invocation_root))
   (func (export "epoch") (result i64) (global.get $invocation_epoch))`;
+// The production pending-gap observer every transition calls is compiled for
+// real (unarmed); anything else outside the block is an exact-signature trap,
+// with production declarations for the globals/regions it names.
+const source = body + complete(body, { real: ['$pending_gap', '$pending_gap_at'] });
 const compiled = compileClosure({ source, vfs: new Map() }, { tailCalls: true });
 assert(compiled.success, compiled.error);
 const mod = new WebAssembly.Module(compiled.wasmBinary);

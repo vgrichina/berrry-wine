@@ -38,7 +38,12 @@ const original = `
   (export "current" (func $invocation_current))
   ${observed.map(g => `(export "${g}" (global $${g}))`).join('\n')}
 `;
+// The production pending-gap observer every transition calls is compiled for
+// real (unarmed); anything else outside the extracted functions is an
+// exact-signature trap, with production declarations for what it names.
+const { complete } = require('./helpers/wat-closure-fixture');
 function compile(source) {
+  source += complete(source, { real: ['$pending_gap', '$pending_gap_at'] });
   const c = compileClosure({ source, vfs: new Map() }, { tailCalls: true });
   assert(c.success, c.error);
   return new WebAssembly.Module(c.wasmBinary);
