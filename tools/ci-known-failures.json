@@ -68,8 +68,6 @@
   "test/test-gdi-transparent-blt.js": "linux-x64 @ 9eda57625: exit 1: AssertionError [ERR_ASSERTION]: brush must own a snapshot independent of the source bitmap",
   "test/test-getdibits-indexed-color-readback.js": "linux-x64 @ 9eda57625: exit 1",
   "test/test-guest-rpc-dialog-witness.js": "linux-x64 (GitHub CI) @ dfd25715d: exit 1",
-  "test/test-heap-global-reallocation-transaction.js": "linux-x64 (GitHub CI) @ dfd25715d: timeout after 300s",
-  "test/test-heap-local-writer-transactions.js": "flaky (passed in run 48195368223, failed in 48189849945): linux-x64 (GitHub CI) @ dfd25715d: timeout after 300s",
   "test/test-heap-writer-exclusion.js": "linux-x64 @ dfcafca7b: exit 1: AssertionError [ERR_ASSERTION]: 10-helpers.wat: no production compactor or unintegrated reader admission",
   "test/test-host-file-build-gate-1305.js": "linux-x64 @ 9eda57625: exit 1: AssertionError [ERR_ASSERTION]: The validation function is expected to return \"true\". Received false",
   "test/test-icm-callback-ownership-native.js": "linux-x64 (GitHub CI) @ dfd25715d: exit 1: AssertionError [ERR_ASSERTION]: Set WINE_ASSEMBLY_WASM, WA_ICM_WASM_SHA256 and WA_ICM_SOURCE_REV from an approved exact-source normalbuild receipt",

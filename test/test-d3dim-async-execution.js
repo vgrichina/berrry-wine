@@ -58,8 +58,10 @@ function fixture() {
       draws(64);
       emit('PRESENT', { rt: 1, w: 512, h: 512, surface: 1 });
       const start = performance.now();
-      let applied;
-      const input = new Promise(resolve => setImmediate(() => { applied = performance.now() - start; resolve(); }));
+      let applied, framesAtInput;
+      const input = new Promise(resolve => setImmediate(() => {
+        applied = performance.now() - start; framesAtInput = frames.length; resolve();
+      }));
       if (owner) { owner.kick(p.header, 0); await owner.flush(); }
       else GS.drain([p.ring()], ex);
       await input;
@@ -73,7 +75,7 @@ function fixture() {
       assert.deepEqual(Array.from(p.arenaView(dst, 4)), [0, 255, 0, 255]);
       assert.equal(p.slot(1), fence);
       assert.equal(p.load('read_pos'), p.load('write_pos'));
-      summary[route] = { appliedMs: applied, within800ms: applied < 800,
+      summary[route] = { appliedMs: applied, within800ms: applied < 800, framesAtInput,
         frame: hash(frames[0].pixels), done: p.load('done_seq'), arena: p.load('arena_tail') };
       // A nested synchronous guest callback still returns its real i32; the
       // asynchronous post-export service retains the scheduler turn afterward.
@@ -103,7 +105,11 @@ function fixture() {
   assert.equal(summary.owner.frame, summary.local.frame);
   assert.equal(summary.owner.done, summary.local.done);
   assert.equal(summary.owner.arena, summary.local.arena);
-  assert.equal(summary.local.within800ms, false, 'old native render load must reproduce the unchanged 800ms failure');
+  // The old native route drains on the event loop: the input queued before
+  // the drain cannot run until the whole 64-draw frame is done. Asserted as
+  // that ordering, not as "slower than 800 ms", which a fast CI host beats
+  // (CI run 48255524677).
+  assert.equal(summary.local.framesAtInput, 1, 'old native render load must hold the event turn until the frame is rendered');
   assert.equal(summary.owner.within800ms, true, 'render owner must allow the event turn within 800ms');
   const bad = fixture();
   const owner = new NodeRenderOwner({ module: h.module, memory: bad.p.buffer, onFrame() {} });

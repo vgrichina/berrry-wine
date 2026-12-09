@@ -170,7 +170,31 @@ async function main(reallocation = false, localCases = null, family = null) {
     cpu: null, fps: null, originalRuns: 0, compactorAdmissionEnabled: false };
   const cached = new Set();
   const strip = g => Object.fromEntries(Object.entries(g).filter(([n]) => !cached.has(n)));
-  const snapshot = async () => ({ memory: sha(view), globals: [strip(globals(e)), strip(await peer('globals'))] });
+  const globalsBoth = async () => [strip(globals(e)), strip(await peer('globals'))];
+  // Exact full-memory checks against ONE retained copy of the 512 MiB memory:
+  // capture() is a memcpy and assertMemory() a memcmp of every byte outside
+  // the expected patches plus the patches themselves. This used to be three
+  // SHA-256 passes over 512 MiB per API call, which alone put this harness and
+  // its two callers over the 300 s CI cap at three tests per runner (CI run
+  // 48225662416: test-heap-api-composite-transactions killed at 300 s).
+  // Buffer views: Buffer#copy/#equals are a plain memcpy/memcmp (~3x faster
+  // than the generic Uint8Array paths over a SharedArrayBuffer).
+  const mem = Buffer.from(memory.buffer), shadow = Buffer.alloc(mem.length);
+  const capture = () => { mem.copy(shadow); };
+  function firstDiff(a, b, at) { let i = 0; while (i < a.length && a[i] === b[i]) i++; return '0x' + (at + i).toString(16); }
+  function region(a, b, at, what) {
+    if (!a.equals(b)) assert.fail(`${what} at ${firstDiff(a, b, at)}`);
+  }
+  function assertMemory(patches, message) {
+    let pos = 0;
+    for (const [at, b] of [...patches].sort((x, y) => x[0] - y[0])) {
+      assert(at >= pos, message + ': overlapping expected patches');
+      region(mem.subarray(pos, at), shadow.subarray(pos, at), pos, message + ': unexpected change');
+      region(mem.subarray(at, at + b.length), b, at, message + ': patch differs');
+      pos = at + b.length;
+    }
+    region(mem.subarray(pos), shadow.subarray(pos), pos, message + ': unexpected change');
+  }
   const check = async (name, fn) => {
     await fn(); report.checks.push({ name, pass: true }); console.log('PASS ' + name);
   };
@@ -195,29 +219,22 @@ async function main(reallocation = false, localCases = null, family = null) {
     for (let i = 0; i < 31; i++) { e.dw_bin_set(i, 0n); await peer('dw_bin_set', i, 0n); }
   }
   async function unchanged(name, op, args = [], expected = 0) {
-    const before = await snapshot(), value = await peer(op, ...args), after = await snapshot();
-    assert.deepEqual(after, before, name + ': all memory and every global in BOTH instances');
+    capture();
+    const before = await globalsBoth(), value = await peer(op, ...args);
+    assertMemory([], name + ': all memory');
+    assert.deepEqual(await globalsBoth(), before, name + ': every global in BOTH instances');
     assert.equal(value, op === 'hg_mark' ? undefined : expected, name);
     report.checks.push({ name, pass: true, memoryUnchanged: true, bothInstancesAllGlobalsUnchanged: true });
-  }
-  // Expected complete-memory digest without copying another 512 MiB image.
-  function patchedDigest(patches) {
-    const hash = crypto.createHash('sha256'); let pos = 0;
-    for (const [at, b] of patches.sort((a, b) => a[0] - b[0])) {
-      assert(at >= pos); hash.update(view.subarray(pos, at)); hash.update(b); pos = at + b.length;
-    }
-    hash.update(view.subarray(pos)); return hash.digest('hex');
   }
   const word = (at, v) => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); return [at, b]; };
   const names = {};
   async function mutation(name, op, args, expected, patches, changed, instance = 1) {
-    const before = await snapshot(), expectedMemory = patchedDigest(patches);
-    const expectedGlobals = before.globals.map(g => ({ ...g }));
+    capture();
+    const expectedGlobals = (await globalsBoth()).map(g => ({ ...g }));
     for (const [f, v] of Object.entries(changed)) expectedGlobals[instance][names[f]] = v;
     assert.equal(instance === 0 ? e[op](...args) : await peer(op, ...args), expected);
-    const after = await snapshot();
-    assert.equal(after.memory, expectedMemory, name + ': exact full memory delta');
-    assert.deepEqual(after.globals, expectedGlobals, name + ': exact full globals delta');
+    assertMemory(patches, name + ': exact full memory delta');
+    assert.deepEqual(await globalsBoth(), expectedGlobals, name + ': exact full globals delta');
     report.checks.push({ name, pass: true, exactMemoryDelta: true, exactBothGlobalDelta: true });
   }
   try {
@@ -252,7 +269,7 @@ async function main(reallocation = false, localCases = null, family = null) {
         await api(label+' GlobalReAlloc '+size,'ReAlloc',[ptr,size,64],0,[],{last_error:6});
     }
     if (localCases) await localCases({ e, peer, setup, api, unchanged, mutation, check,
-      view, dv, u32, word, wa, base, p, rec, table, regs, control, bin, snapshot, report, globals });
+      view, dv, u32, word, wa, base, p, rec, table, regs, control, bin, capture, assertMemory, report, globals });
     else {
     await check('never-bound production Global handlers retain legacy tag size free reuse behavior',async()=>{
       await setup([],0);
@@ -507,16 +524,16 @@ async function main(reallocation = false, localCases = null, family = null) {
     await check('real two-instance native simultaneous claim and composite free each have one winner',async()=>{
       for(const mode of ['claim','free']){
         const n=50000;await setup([17,...Array(n-1).fill(16)],n*16,0,n*16+16);
-        const before=await snapshot(),patches=[word(wa(base),16)];
+        capture();const before={globals:await globalsBoth()},patches=[word(wa(base),16)];
         if(mode==='free')patches.push(word(wa(base)+4,0),word(rec+12,(n-1)*16));
-        const expected=patchedDigest(patches),g=new Int32Array(gate);Atomics.store(g,0,0);Atomics.store(g,1,0);
+        const g=new Int32Array(gate);Atomics.store(g,0,0);Atomics.store(g,1,0);
         assert.equal(e.dw_writer_enter(),1);const remote=peer('race',p,mode);
         while(Atomics.load(g,0)===0)Atomics.wait(g,0,0,5000);
         assert.equal(dv.getBigInt64(control,true),2n);Atomics.store(g,1,1);Atomics.notify(g,1);
         const local=mode==='free'?e.hg_free(p):e.hg_query(p,1),other=await remote;
         assert.equal(e.dw_writer_leave(),1);
         assert.deepEqual([local,other].sort((a,b)=>a-b),[0,mode==='free'?1:16]);
-        const after=await snapshot();assert.equal(after.memory,expected);
+        assertMemory(patches,mode+' race: exact full memory delta');const after={globals:await globalsBoth()};
         const expectedGlobals=before.globals.map(g=>({...g}));
         if(mode==='free'){
           const winner=local?0:1;expectedGlobals[winner][names.heap_bin0]=bin(base);expectedGlobals[winner][names.heap_stat_frees]=1;
@@ -538,9 +555,9 @@ async function main(reallocation = false, localCases = null, family = null) {
       await setup([33],32);await assert.rejects(peer('dw_trap'),/unreachable/);e.dw_abandon();
       await refuse('poison');await peer('dw_abandon');await peer('freshRetired');assert.equal(await peer('dw_bind',control),0);
       await refuse('retired');assert.equal(await peer('quit'),'quit');await exit;
-      const before={memory:sha(view),globals:globals(e)};
+      capture();const before=globals(e);
       assert.equal(e.hg_free(p),0);assert.equal(e.hg_query(p,1),0);e.hg_mark(p);
-      assert.deepEqual({memory:sha(view),globals:globals(e)},before);
+      assertMemory([],'joined quit: all memory');assert.deepEqual(globals(e),before);
     });
     }
   } finally {
