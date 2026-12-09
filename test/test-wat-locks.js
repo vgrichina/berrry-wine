@@ -101,8 +101,12 @@ if (!isMainThread) {
 
     // Start together. Without a barrier the first worker can finish before the
     // second is instantiated, and then nothing was ever concurrent.
+    // Spin, do not sleep: the last arrival used to notify nobody, so the first
+    // worker sat out the rest of a 50 ms Atomics.wait timeout while the second
+    // ran its whole loop alone -- on a fast runner the unlocked control lost
+    // nothing. Both are on a CPU, polling, at the instant the count completes.
     Atomics.add(i32, BARRIER / 4, 1);
-    while (Atomics.load(i32, BARRIER / 4) < workers) Atomics.wait(i32, BARRIER / 4, workers - 1, 50);
+    while (Atomics.load(i32, BARRIER / 4) < workers) { /* spin */ }
 
     const out = [];
     if (job === 'bump') {
