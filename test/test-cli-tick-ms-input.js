@@ -31,12 +31,18 @@ function testConsumptionTiming() {
     '  // Every OTHER import table');
   const poll = slice('  let lastInputEvent = null;', '  let lastMouseTracePos');
   const dispatch = slice("    if (TRACE_INPUT_DISPATCH && (t === 'DispatchMessageA'",
-    '    for (const spec of TRACE_API_MEM)');
+    // The memory-trace loop that follows the hook (its iterable is now gated by
+    // the --trace-api window, so match only the loop head).
+    '    for (const spec of ');
   const rawInjection = slice("      } else if (renderer) {\n        renderer.inputQueue.push(inputConsumptionTrace.enqueue(",
     '    if (control) settleLiveInput();');
   const schedule = slice('      const ev = scheduledInput.shift();',
     '      injectedInputThisBatch = true;');
-  assert(source.includes('!TRACE_INPUT_DISPATCH && !ESP_DELTA'),
+  // The API log that drives the hook is switched off under --quiet-api unless
+  // a consumer needs it (52503470c folded the old negated list into
+  // apiLogRequired); this flag must stay one of those consumers.
+  assert.match(source,
+    /const apiLogRequired = traceOn => !QUIET_API \|\|[^]*?\bTRACE_INPUT_DISPATCH\b[^]*?\n\s*apiLogOff = !apiLogRequired\(/,
     'quiet-api must keep the dispatch hook enabled for this flag');
   const make = enabled => {
     const batchClock = createBatchClock(200);
@@ -47,6 +53,7 @@ function testConsumptionTiming() {
       h: {}, logs: [], TRACE_INPUT_DISPATCH: enabled,
       createInputConsumptionTrace, batchClock, guestClock, tickState: batchClock.state,
       inputEvent: null, crossThreadMsgs: [], inputQueue: null, installingFiles: false,
+      diagnosticActionSequence: 0, mainSchedulerObserver: null,
       renderer, inputEventHwnd: require('../lib/host-window').inputEventHwnd,
       memory, translateGuest: n => n,
       instance: { exports: { get_esp: () => 64, get_image_base: () => 0 } },
@@ -59,7 +66,9 @@ function testConsumptionTiming() {
       c.scheduledInput = [ev];
       c.batch = batchClock.state.batch;
       // The exact scheduled observation, then the actual raw enqueue branch.
-      vm.runInContext('{' + schedule + '\nif (false) {' + rawInjection, c);
+      // One pass of the production while loop: the slice now holds the
+      // guarded-ticket branch's `continue`, which needs a loop around it.
+      vm.runInContext('do {' + schedule + '\nif (false) {' + rawInjection + ' while (false);', c);
     } };
   };
   const run = enabled => {
@@ -156,7 +165,7 @@ function testConsumptionTiming() {
   f.batchClock.state.batch = 11;
   f.batchClock.state.pausedMs = 17;
   c.scheduledInput = [{ batch: 1, action: 'mousemove' }];
-  vm.runInContext('{' + schedule + '}', c);
+  vm.runInContext('do {' + schedule + '} while (false);', c);
   assert(c.logs.at(-1).includes('scheduledBatch=1'));
   assert(c.logs.at(-1).includes('batch=11 guestMs=2022 clock=batch'));
   let wall = 500;

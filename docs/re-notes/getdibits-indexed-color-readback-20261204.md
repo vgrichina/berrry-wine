@@ -22,6 +22,13 @@ in the normal render harness with an unmodified production Wasm module, and
 executes the compiled guest through its ordinary GDI imports. No handler exports,
 test-only WAT or alternate raster paths supply an output oracle.
 
+Update 2026-12-09 (issue #43): CI and most hosts have no llvm-dlltool or
+`ld -mi386pe`, so the test failed before reaching the emulator. It now drives
+the same six public GDI calls through GetProcAddress thunks from the
+deterministic `tools/kernel32-native-fixture.js` PE, writing the identical
+guarded report block; every assertion on headers, guards, rows and source
+bytes is unchanged. `buildFixture` and the clang guest are gone.
+
 The top-down 3x2 source uses physical bytes `01 03 05 d7 / 02 04 06 e9`;
 the last byte of each source row is padding. Eight caller-supplied RGBQUADs
 have asymmetric channels; the six used entries are neither gray nor symmetric

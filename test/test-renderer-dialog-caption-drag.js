@@ -341,7 +341,12 @@ function makeRenderer(wasm) {
   r.wasm = firstWasm; // A repaint may leave another app as the drawing context.
   r.handleMouseMove(80, 100);
 
-  assert.deepStrictEqual(wrongCalls, [], 'native child routing must not query the previously active app');
+  // Since 72dc77da0 a press first asks the active app whether it holds mouse
+  // capture (a capturing app owns presses anywhere, as in Win32). This one
+  // holds none, so that question is allowed; hit testing and routing must
+  // still never consult it.
+  assert.deepStrictEqual(wrongCalls.filter(call => call !== 'wrong-app-capture'), [],
+    'native child routing must not query the previously active app');
   const events = r.inputQueue.filter(event => event && event.type === 'mouse');
   assert.deepStrictEqual(events.map(event => [event.hwnd, event.msg, event.lParam]), [
     [501, 0x0084, (70 << 16) | 50],

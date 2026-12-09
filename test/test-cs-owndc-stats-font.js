@@ -26,13 +26,17 @@ if (!fs.existsSync(EXE)) {
   process.exit(0);
 }
 
-// The stats panel sits at a fixed place on a 640x480 screen. Labels start at
-// window-local x=2 and step 12px per line, which is the pitch the app assumes
-// and the height our OEM_FIXED_FONT stock object reports.
-const LABEL_X0 = 414;
-const LABEL_X1 = 466;   // values are drawn from window-local x=50 rightwards
-const LINE_TOP = [28, 40, 52, 64];   // Time / Dist / Speed / Style
+// The stats panel is SkiFree's 140x52 SkiStatus child in the top-right of
+// the main client area; the app draws its 1px border. Where that lands on
+// the screen depends on the main window's frame metrics, so the panel is
+// found from its border rather than assumed. Labels start at panel-local x=2
+// and step 12px per line from y=4, which is the pitch the app assumes and the
+// height our OEM_FIXED_FONT stock object reports.
+const LABEL_DX0 = 2;
+const LABEL_DX1 = 54;   // values are drawn from window-local x=50 rightwards
+const LINE_DY = [4, 16, 28, 40];   // Time / Dist / Speed / Style
 const LINE_H = 12;
+let LABEL_X0, LABEL_X1, LINE_TOP, PANEL_BOTTOM;
 
 const args = [
   RUN,
@@ -68,10 +72,34 @@ function isInk(frame, x, y) {
   return frame.data[i] < 96 && frame.data[i + 1] < 96 && frame.data[i + 2] < 96;
 }
 
+// The panel's top border: the first long horizontal ink run in the right
+// half of the upper screen; its bottom border is the next such run below.
+function findPanel(frame) {
+  const run = (y) => {
+    let best = null;
+    for (let x = frame.width >> 1, start = -1; x <= frame.width; x++) {
+      if (x < frame.width && isInk(frame, x, y)) { if (start < 0) start = x; continue; }
+      if (start >= 0 && x - start >= 100 && !best) best = { left: start, right: x };
+      start = -1;
+    }
+    return best;
+  };
+  for (let y = 0; y < 160; y++) {
+    const top = run(y);
+    if (!top || !isInk(frame, top.left, y + 1)) continue;
+    for (let b = y + 8; b < y + 120 && b < frame.height; b++) {
+      const bottom = run(b);
+      if (bottom && bottom.left === top.left) return { left: top.left, top: y, bottom: b };
+    }
+  }
+  return null;
+}
+
 // Rows of the line band that carry any label ink, relative to the band top.
+// The panel's bottom border is not label ink.
 function inkRows(frame, top) {
   const rows = [];
-  for (let dy = 0; dy < LINE_H; dy++) {
+  for (let dy = 0; dy < LINE_H && top + dy < PANEL_BOTTOM; dy++) {
     for (let x = LABEL_X0; x < LABEL_X1; x++) {
       if (isInk(frame, x, top + dy)) { rows.push(dy); break; }
     }
@@ -82,7 +110,7 @@ function inkRows(frame, top) {
 // Rightmost label column with ink anywhere in the band — the colon.
 function colonX(frame, top) {
   for (let x = LABEL_X1 - 1; x >= LABEL_X0; x--) {
-    for (let dy = 0; dy < LINE_H; dy++) {
+    for (let dy = 0; dy < LINE_H && top + dy < PANEL_BOTTOM; dy++) {
       if (isInk(frame, x, top + dy)) return x;
     }
   }
@@ -98,9 +126,15 @@ function colonX(frame, top) {
   }
 
   const checks = [{ name: 'CLI run exits cleanly', pass: run.status === 0 && !run.error }];
+  const panel = frame && findPanel(frame);
   if (!frame) {
     checks.push({ name: 'stats screenshot is written', pass: false });
+  } else if (!panel) {
+    checks.push({ name: 'stats panel border is drawn', pass: false });
   } else {
+    LABEL_X0 = panel.left + LABEL_DX0; LABEL_X1 = panel.left + LABEL_DX1;
+    LINE_TOP = LINE_DY.map((dy) => panel.top + dy); PANEL_BOTTOM = panel.bottom;
+    console.log(`stats panel at x=${panel.left} y=${panel.top}..${panel.bottom}`);
     const rows = LINE_TOP.map((top) => inkRows(frame, top));
     const colons = LINE_TOP.map((top) => colonX(frame, top));
     const [timeRows, , speedRows, styleRows] = rows;

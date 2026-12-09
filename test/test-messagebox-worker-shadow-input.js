@@ -20,8 +20,15 @@ const extraWat = String.raw`
     (call $gs32 (i32.const 0x00120000) (i32.const 0x00401000))
     (call $handle_MessageBoxA (i32.const 0) (local.get $text) (local.get $caption)
       (i32.const 0) (i32.const 0) (i32.const 0)))
+  ;; 0 = the parked MessageBoxA completed. Since 2ff781be2 a 32-bit modal
+  ;; keeps a continuation frame and $modal_pump_step splices the caller back
+  ;; itself (returning 1, as it does while still waiting), so completion is the
+  ;; dialog released and EIP back at the planted return address.
   (func (export "test_modal_pump") (result i32)
-    (call $modal_pump_step (global.get $modal_loop_thunk)))
+    (if (i32.eqz (call $modal_pump_step (global.get $modal_loop_thunk)))
+      (then (return (i32.const 0))))
+    (i32.eqz (i32.and (i32.eqz (global.get $modal_dlg_hwnd))
+                      (i32.eq (global.get $eip) (i32.const 0x00401000)))))
   (func (export "test_modal_result") (result i32)
     (global.get $modal_result))
 `;
@@ -60,11 +67,15 @@ async function openBox(memory) {
   return { guest, ui, dlg };
 }
 
+// Each case is its own process: one Worker instance and its page shadow over
+// a fresh memory. A second Worker booted over the first one's memory would be
+// a second owner of guest thread 1's invocation slot, which USER refuses.
+const freshMemory = () => new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
+
 (async () => {
-  const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
 
   {
-    const { guest, ui, dlg } = await openBox(memory);
+    const { guest, ui, dlg } = await openBox(freshMemory());
     const ok = okButton(ui, dlg);
     assert.notStrictEqual(ok, 0, 'the box has an OK button');
     const x = (ui.wnd_window_screen_x(ok) | 0) + ((ui.wnd_screen_w(ok) | 0) >> 1);
@@ -76,7 +87,7 @@ async function openBox(memory) {
   }
 
   {
-    const { guest, ui, dlg } = await openBox(memory);
+    const { guest, ui, dlg } = await openBox(freshMemory());
     ui.dialog_handle_key(dlg, 0x0D, 0);
     assert.strictEqual(guest.test_modal_pump(), 0, 'Enter through the shadow completes it too');
     assert.strictEqual(guest.test_modal_result(), 1, 'and it returns IDOK');

@@ -88,7 +88,10 @@ function exerciseIntegerColors({e,memory,regs,stack,toWasm,staticLookup,lookup})
   call('glColor4i',[-2147483648,2147483647,0,2147483647]);point();
   const entry=e.gl_sw_entry()>>>0;assert(entry,'software surface allocated');
   const height=v.getUint16(entry+14,true),pitch=v.getUint16(entry+18,true),pixels=v.getUint32(entry+20,true);
-  const pixel=()=>v.getUint32(pixels+(height-1-2)*pitch+2*4,true)>>>0;
+  // The vertex lands at window (2.0, 3.0); a size-one point covers the
+  // pixel holding that centre, floor(x)=2, floor(y)=3 bottom-up (GL 1.1
+  // 3.3; the point raster uses unrounded coordinates since 769227f75).
+  const pixel=()=>v.getUint32(pixels+(height-1-3)*pitch+2*4,true)>>>0;
   assert.strictEqual(pixel(),0xff00ff00,'signed current color clamps when rasterized');
   assert.strictEqual(query()[0],-1,'drawing does not clamp current state');
   call('glClear',[0x4000]);

@@ -149,9 +149,11 @@ function controls() {
 }
 
 async function runtime() {
-  const dir=process.env.LEGACY_ADDRESSED_MIP_EVIDENCE,moduleDir=process.env.LEGACY_ADDRESSED_MIP_MODULE_DIR;
-  assert(dir&&moduleDir,'set evidence and existing module directory');
-  const source=process.env.LEGACY_ADDRESSED_MIP_SOURCE;assert.match(source||'',/^[0-9a-f]{40}$/);
+  const inputs=require('./evidence-inputs');
+  inputs.requireInputs({LEGACY_ADDRESSED_MIP_MODULE_DIR:'existing prebuilt module directory',
+    LEGACY_ADDRESSED_MIP_SOURCE:'40-hex Git source the modules were built from'});
+  const dir=inputs.evidenceDir('LEGACY_ADDRESSED_MIP_EVIDENCE'),moduleDir=process.env.LEGACY_ADDRESSED_MIP_MODULE_DIR;
+  const source=process.env.LEGACY_ADDRESSED_MIP_SOURCE;assert.match(source,/^[0-9a-f]{40}$/);
   fs.mkdirSync(dir,{recursive:true});
   const evidence={status:'RUNNING',startedAt:new Date().toISOString(),source,node:process.version,
     controls:controls(),plan:addressedPlan(),modules:[],results:[],negativeControls:[],requests:[],
@@ -168,7 +170,7 @@ async function runtime() {
     }
     server=await mip.createServer(()=>wasm,()=>null,()=>{throw Error('no backend injection authorized');},r=>evidence.requests.push(r));
     evidence.serverAddress=server.address();save();
-    browser=await require('puppeteer').launch({headless:true,executablePath:process.env.CHROME||'/usr/bin/google-chrome',
+    browser=await require('puppeteer').launch({headless:true,executablePath:process.env.CHROME||undefined,
       args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});
     evidence.browser=await browser.version();evidence.browserPid=browser.process().pid;
     evidence.browserProfile=browser.process().spawnargs.find(a=>a.startsWith('--user-data-dir='))?.slice(16);

@@ -84,6 +84,8 @@ async function main() {
   assert.strictEqual(wat.test_call_GetTabbedTextExtentA(hdc, ansi, 3, 1, 0), 0,
     'a nonzero tab count requires a tab-stop array');
 
+  // A bitmap selected into a live DC is not deletable (5f62913ca).
+  assert.strictEqual(wat.test_call_SelectObject(hdc, 0x30007) >>> 0, bitmap);
   assert.strictEqual(wat.test_call_DeleteObject(bitmap), 1);
   assert.strictEqual(wat.test_call_DeleteDC(hdc), 1);
   await publicMapping(wat, memory, ctx);

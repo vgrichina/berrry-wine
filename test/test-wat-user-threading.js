@@ -81,7 +81,11 @@ if (!isMainThread) {
       }
     } else if (job === 'class-reader') {
       const seen = new Set();
-      for (let i = 0; i < 1000000 && !ex.test_class_lookup(NAME); i++) {}
+      // Wait for the writer's first publication by time, not by a spin count:
+      // on a loaded runner the writer Worker can be descheduled for longer
+      // than a million lookups, and then every sample read 0 (CI 48280135989).
+      const deadline = Date.now() + 20000;
+      while (!ex.test_class_lookup(NAME) && Date.now() < deadline) {}
       for (let i = 0; i < 100000; i++) seen.add(ex.test_class_lookup(NAME) >>> 0);
       out.push(...seen);
     }

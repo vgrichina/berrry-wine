@@ -2,11 +2,15 @@
 'use strict';
 
 const assert = require('assert');
-const compiler = require('./compile-src');
-const compile = compiler.compileSrcWasm;
+const { compileSrcWasm } = require('./compile-src');
 // Inject failure at this helper's allocation only; all successful allocations
 // and every release still go through the real allocator. No disk source edit.
-compiler.compileSrcWasm = (transform, options) => compile((file, source) => {
+// The render harness no longer compiles through a patchable compileSrcWasm
+// (render-artifact.js binds it at load), so compile the transformed closure
+// here, with extraWat appended to 13-exports.wat exactly as the harness does,
+// and hand the harness the prebuilt module.
+const compileTitleHarness = extraWat => compileSrcWasm((file, source) => {
+  if (file === '13-exports.wat') return `${source}\n${extraWat}\n`;
   if (file === '10-helpers.wat') {
     const start = source.indexOf('  (func $title_table_set ');
     const end = source.indexOf('  ;; $title_table_get_ptr', start);
@@ -18,8 +22,8 @@ compiler.compileSrcWasm = (transform, options) => compile((file, source) => {
       .replaceAll('(call $heap_free ', '(call $test_title_free ')
       + source.slice(end);
   }
-  return transform ? transform(file, source) : source;
-}, options);
+  return source;
+});
 const { bootRenderHarness } = require('./render-helper');
 
 const extraWat = String.raw`
@@ -45,7 +49,8 @@ const extraWat = String.raw`
 `;
 
 (async () => {
-  const { exports: e, memory } = await bootRenderHarness({ extraWat, fonts: 'none' });
+  const { exports: e, memory } = await bootRenderHarness({
+    prebuiltModule: new WebAssembly.Module(compileTitleHarness(extraWat)), fonts: 'none' });
   const bytes = new Uint8Array(memory.buffer);
   const hwnd = 0x10001;
   e.test_title_create(hwnd);

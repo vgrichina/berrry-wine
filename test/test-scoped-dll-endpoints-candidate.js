@@ -232,7 +232,7 @@ async function retirement(module) {
 }
 
 async function main() {
-  assert(process.env.WA_TEST_WASM, 'WA_TEST_WASM must name the admitted physical canonical binary');
+  require('./evidence-inputs').requireInputs({WA_TEST_WASM: 'the admitted physical canonical binary, sha256 ' + CANONICAL});
   const bytes = fs.readFileSync(process.env.WA_TEST_WASM);
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), CANONICAL);
   const module = await WebAssembly.compile(bytes);

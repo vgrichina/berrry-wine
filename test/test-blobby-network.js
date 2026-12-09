@@ -46,6 +46,12 @@ function marker(name) {
   return '0x' + ((0xC0DE0000 | e.id) >>> 0).toString(16);
 }
 
+// The worker-thread trace now names COM methods ("[API T1] IDirectPlay3_Open(")
+// rather than printing the marker; accept either form.
+function called(tail, name) {
+  return tail.includes(marker(name)) || new RegExp(String.raw`\[API T\d+\] ${name}\(`).test(tail);
+}
+
 // Menus are driven by keyboard. Mouse clicks used to work, but the game's
 // click hit-test drifted ~33px above its drawn cursor (a mousedown on
 // NETZWERKSPIEL started a local match), and a run stuck in gameplay at
@@ -123,21 +129,21 @@ const checks = [
   { name: 'host: DirectPlayCreate handed out an object',
     pass: /\[API T1\] DirectPlayCreate/.test(hostTail) },
   { name: 'host: InitializeConnection',
-    pass: hostTail.includes(marker('IDirectPlay3_InitializeConnection')) },
+    pass: called(hostTail, 'IDirectPlay3_InitializeConnection') },
   { name: 'host: Open (session created)',
-    pass: hostTail.includes(marker('IDirectPlay3_Open')) },
+    pass: called(hostTail, 'IDirectPlay3_Open') },
   { name: 'host: CreatePlayer',
-    pass: hostTail.includes(marker('IDirectPlay3_CreatePlayer')) },
+    pass: called(hostTail, 'IDirectPlay3_CreatePlayer') },
 
   { name: 'guest: EnumSessions (discovery ran)',
-    pass: guestTail.includes(marker('IDirectPlay3_EnumSessions')) },
+    pass: called(guestTail, 'IDirectPlay3_EnumSessions') },
 
   // Sessions come only from the wire now (09d4-dplay-net.wat): a search of
   // an empty room reports none, and the guest must not have joined anything.
   // The old shim invented a "Local Session" here, which the app then joined.
   { name: 'guest: an empty room offers no session to join',
-    pass: !guestTail.includes(marker('IDirectPlay3_Open'))
-       && !guestTail.includes(marker('IDirectPlay3_CreatePlayer')) },
+    pass: !called(guestTail, 'IDirectPlay3_Open')
+       && !called(guestTail, 'IDirectPlay3_CreatePlayer') },
 
   // The stack-discipline regression: a short pop kills the game thread a few
   // hundred batches after the call, with no error anywhere.

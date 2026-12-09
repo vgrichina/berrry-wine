@@ -348,6 +348,9 @@ const RegionMap = require('../lib/region-map.generated.js');
     'the scalable WAT strike must publish its advance into current-position state');
   assert.strictEqual(wat.test_gdi_dc_get_field(hdc, 16, 0), 30);
 
+  // A font selected into a live DC is not deletable (7d8471913).
+  assert.strictEqual(wat.test_call_DeleteObject(scalable), 0);
+  assert.strictEqual(wat.test_call_SelectObject(hdc, 0x3001d) >>> 0, scalable); // SYSTEM_FONT
   assert.strictEqual(wat.test_call_DeleteObject(scalable), 1);
 
   assert.strictEqual(wat.test_call_RemoveFontResourceA(path), 1);

@@ -12,10 +12,6 @@ const assert = require('assert');
 const { bootRenderHarness } = require('./render-helper');
 
 const extraWat = String.raw`
-  (func (export "test_gi_seed") (param $ddraw_vtbl i32) (param $ddraw4_vtbl i32) (param $surface_vtbl i32)
-    (global.set $DX_VTBL_DDRAW (local.get $ddraw_vtbl))
-    (global.set $DX_VTBL_DDRAW4 (local.get $ddraw4_vtbl))
-    (global.set $DX_VTBL_DDSURF2 (local.get $surface_vtbl)))
   (func (export "test_gi_ddraw") (result i32)
     (local $dd i32)
     (local.set $dd (call $dx_create_com_obj (i32.const 1) (global.get $DX_VTBL_DDRAW)))
@@ -50,7 +46,10 @@ const extraWat = String.raw`
 (async () => {
   const { exports: wat } = await bootRenderHarness({ extraWat });
   const desc = 0x410000, out = 0x410100, caps = 0x410200, got = 0x410300, iid = 0x410400;
-  wat.test_gi_seed(0x51000000, 0x54000000, 0x52000000);
+  // Real vtables for every interface: surface methods validate their
+  // receiver's vtable, and a v4-created surface carries the Surface4 table,
+  // which a hand-seeded subset left at zero.
+  wat.init_dx_com_thunks();
   const ddraw = wat.test_gi_ddraw() >>> 0;
 
   // IID_IDirectDraw4 {9c59509a-39bd-11d1-8c4a-00c04fd930c5}
@@ -59,9 +58,12 @@ const extraWat = String.raw`
   const ddraw4 = wat.guest_read32(got) >>> 0;
   assert.notStrictEqual(ddraw4, ddraw, 'IDirectDraw4 is a distinct interface pointer');
 
-  function describe(flags, w, h, count, capsBits) {
-    for (let i = 0; i < 108; i += 4) wat.guest_write32(desc + i, 0);
-    wat.guest_write32(desc, 108);
+  // IDirectDraw4/7 take a DDSURFACEDESC2 (124 bytes) and refuse the v1
+  // 108-byte DDSURFACEDESC with DDERR_INVALIDPARAMS, as native DirectDraw
+  // does; IDirectDraw takes the 108-byte form. Field offsets are shared.
+  function describe(flags, w, h, count, capsBits, size = 108) {
+    for (let i = 0; i < 124; i += 4) wat.guest_write32(desc + i, 0);
+    wat.guest_write32(desc, size);
     wat.guest_write32(desc + 4, flags);
     wat.guest_write32(desc + 8, h);
     wat.guest_write32(desc + 12, w);
@@ -80,7 +82,7 @@ const extraWat = String.raw`
   }
 
   // Tachyon's chain: PRIMARY|FLIP|COMPLEX with one back buffer, made on IDirectDraw4.
-  describe(0x21, 0, 0, 1, 0x200 | 0x10 | 0x8);
+  describe(0x21, 0, 0, 1, 0x200 | 0x10 | 0x8, 124);
   assert.strictEqual(wat.test_gi_create(ddraw4, desc, out) >>> 0, 0);
   const front = wat.guest_read32(out) >>> 0;
   const back = attachment(front, 0x4);
@@ -88,7 +90,7 @@ const extraWat = String.raw`
   assert.strictEqual(getDD(back), ddraw4, 'its back buffer answers IDirectDraw4, not the v1 interface');
 
   // A mip pyramid made on IDirectDraw4: every level answers the same interface.
-  describe(0x7 | 0x20000, 64, 64, 3, 0x1000 | 0x400000 | 0x8);
+  describe(0x7 | 0x20000, 64, 64, 3, 0x1000 | 0x400000 | 0x8, 124);
   assert.strictEqual(wat.test_gi_create(ddraw4, desc, out) >>> 0, 0);
   const top = wat.guest_read32(out) >>> 0;
   const level1 = attachment(top, 0x1000 | 0x400000);

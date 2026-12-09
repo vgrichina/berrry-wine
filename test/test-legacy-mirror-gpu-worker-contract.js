@@ -42,11 +42,13 @@ function versionControls() {
 }
 
 async function runtime() {
-  const dir=process.env.LEGACY_MIRROR_GPU_EVIDENCE;
+  const inputs=require('./evidence-inputs');
+  inputs.requireInputs({LEGACY_MIRROR_GPU_MODULE_DIR:'explicit prebuilt module directory',
+    LEGACY_MIRROR_GPU_SOURCE:'40-hex Git source the modules were built from'});
+  const dir=inputs.evidenceDir('LEGACY_MIRROR_GPU_EVIDENCE');
   const moduleDir=process.env.LEGACY_MIRROR_GPU_MODULE_DIR;
-  assert(dir&&moduleDir,'explicit evidence and prebuilt module directories required');
   const source=process.env.LEGACY_MIRROR_GPU_SOURCE;
-  assert.match(source||'',/^[0-9a-f]{40}$/,'full Git source identity required');
+  assert.match(source,/^[0-9a-f]{40}$/,'full Git source identity required');
   fs.mkdirSync(dir,{recursive:true});
   const webglVersion=apiVersion(process.argv.find(a=>a.startsWith('--webgl='))?.slice(8));
   const p=plan(),pe=fs.readFileSync(path.join(ROOT,'test/binaries/calc.exe'));
@@ -76,7 +78,7 @@ async function runtime() {
     }});
     evidence.browserOpenedAt=new Date().toISOString();
     browser=await require('puppeteer').launch({headless:true,
-      executablePath:process.env.CHROME||'/usr/bin/google-chrome',
+      executablePath:process.env.CHROME||undefined,
       args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});
     evidence.browser=await browser.version();evidence.browserPid=browser.process().pid;
     const cdp=await browser.target().createCDPSession();

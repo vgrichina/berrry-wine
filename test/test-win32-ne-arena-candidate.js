@@ -68,7 +68,7 @@ async function concurrent(module, memory, e) {
   } finally { clearTimeout(timer); await Promise.all(workers.map(w => w.terminate())); }
 }
 async function main() {
-  const wasm = process.env.WA_TEST_WASM; assert(wasm, 'explicit prebuilt WA_TEST_WASM required');
+  const wasm = require('./evidence-inputs').defaultTestWasm();
   const module = await WebAssembly.compile(fs.readFileSync(wasm));
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
   const bytes = new Uint8Array(memory.buffer), view = new DataView(memory.buffer);

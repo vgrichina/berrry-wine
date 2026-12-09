@@ -35,6 +35,7 @@ function images() {
 const state = link => Promise.all(['eip','esp','eax','ebx','ecx','edx','esi','edi','yield_reason']
   .map(n => link.callExport('get_' + n)));
 async function main() {
+  require('./evidence-inputs').requireInputs({WA_TEST_WASM: 'the admitted canonical binary, sha256 ' + CANONICAL});
   const wrapperDir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'iw-native-receiver-'));
   const workerUrl = path.join(wrapperDir, 'worker.js');
   fs.writeFileSync(workerUrl, `require(${JSON.stringify(path.resolve(__dirname,'../lib/guest-worker.js'))});

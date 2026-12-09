@@ -36,7 +36,7 @@ for(const bad of [make([I(25,label+1)],[add]),make([I(25,label)],[I(25,label)]),
  make([I(26,label,0xe0e40800),I(1,0x80010000,0xa0e42000)],[I(46,0xb0010000,0xa0000001)])])
  assert.throws(()=>Shader.compileIR(bad,opts),/CALL|call|aL|a0|Boolean/);
 (async()=>{
- const browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--no-first-run','--no-default-browser-check']});
+ const browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||undefined,args:['--no-first-run','--no-default-browser-check']});
  try{const page=await browser.newPage();await page.addScriptTag({path:path.join(__dirname,'../lib/d3d9-shader.js')});
   const result=await page.evaluate(fixtures=>{
    const out=[];

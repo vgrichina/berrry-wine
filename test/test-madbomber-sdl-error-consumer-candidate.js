@@ -11,8 +11,9 @@ const SDL = '55eced17cf8a9b7acc671cc307503de847a3c36fdafafe14cee7917433cfe410';
 const BINDING = 'c8c7f3e6a80aaa41255c6a4e952dc442b795d5f6b8caac109791d0f603b910a0';
 const CONSUMER = Buffer.from('81ec00010000508d4c2404685c87520051ff15c86052008d44240c83c40c8d50018a084084c975f98b8c24040100002bc2ba000100002bd0528d4404045051ff154c6252008d542400526858875200e8ec73000081c408010000c3', 'hex');
 (async () => {
+  require('./evidence-inputs').requireArgs({'input-root': 'historical input root', binding: 'sealed binding JSON',
+    sdl: 'original SDL.dll', wasm: 'historical normal module'});
   const input = option('input-root'), bindingPath = option('binding');
-  assert(input && bindingPath, 'explicit historical input root and sealed binding required');
   const bindingBytes = fs.readFileSync(bindingPath);
   assert.equal(hash(bindingBytes), BINDING, 'sealed historical binding');
   const binding = JSON.parse(bindingBytes);

@@ -161,9 +161,7 @@ async function execute(wasm,config,negative) {
 async function main() {
   const p=plan();
   if(process.argv.includes('--plan')) {console.log(JSON.stringify(p,null,2));return;}
-  const dir=process.env.LEGACY_MIRROR_EVIDENCE;
-  assert(dir,'set LEGACY_MIRROR_EVIDENCE to an ignored run directory');
-  fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_MIRROR_EVIDENCE');
   const name=process.argv.includes('--compat')?'wine-assembly.compat.wasm':'wine-assembly.wasm';
   const modulePath=path.resolve(process.env.LEGACY_MIRROR_MODULE_DIR||path.join(ROOT,'build'),name);
   const wasm=fs.readFileSync(modulePath),pe=fs.readFileSync(path.join(ROOT,'test/binaries/calc.exe'));

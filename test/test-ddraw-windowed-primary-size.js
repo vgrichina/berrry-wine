@@ -3,10 +3,11 @@
 
 // A windowed DirectDraw primary (no exclusive cooperative level, no display
 // mode selected) is the desktop, so it is as large as SM_CXSCREEN/SM_CYSCREEN.
+// Exclusive access with no mode selected is also the current desktop.
 // It used to default to 640x480 whatever the desktop was: on the browser's
 // larger desktop, Deus Ex's D3DDrv Blt of its client rect (screen coordinates)
-// to the primary was cut at x=640 / y=480. After SetDisplayMode, or with
-// exclusive access, the primary is the selected mode, as before.
+// to the primary was cut at x=640 / y=480. After SetDisplayMode the primary
+// is the selected mode.
 
 const assert = require('assert');
 const { bootRenderHarness } = require('./render-helper');
@@ -70,10 +71,13 @@ function primary(wat, desc, out) {
 
   wat.test_wps_reset();
   wat.test_wps_exclusive();
-  assert.deepStrictEqual(primary(wat, desc, out + 8), [640, 480],
-    'an exclusive primary with no mode keeps the 640x480 default');
+  // Exclusive access alone changes no mode: with none selected (or after
+  // RestoreDisplayMode) the primary is the current desktop, as on Windows
+  // (834de2016 retired the old fixed 640x480 default).
+  assert.deepStrictEqual(primary(wat, desc, out + 8), screen,
+    'an exclusive primary with no mode is the current desktop');
 
-  console.log(`PASS windowed DirectDraw primary is the ${screen[0]}x${screen[1]} desktop; mode/exclusive primaries unchanged`);
+  console.log(`PASS windowed DirectDraw primary is the ${screen[0]}x${screen[1]} desktop; a set mode sizes the primary; exclusive with no mode is the desktop`);
 })().catch(error => {
   console.error(error);
   process.exit(1);

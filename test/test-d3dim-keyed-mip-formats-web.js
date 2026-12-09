@@ -167,8 +167,10 @@ function fixtureSource(){
       eq(await read(out.p+4),config.keys[level],'native key high singleton roundtrip');
     }`);
   replace('Math.abs(c-want[i])<=config.tolerance', 'c>=want.bounds[i][0]-.5&&c<=want.bounds[i][1]+.5');
-  replace('Math.abs(row.webglRGBA[3]-expected.alpha)<=config.tolerance', 'row.webglRGBA[3]>=expected.alphaBounds[0]-.5&&row.webglRGBA[3]<=expected.alphaBounds[1]+.5');
-  replace('row.expectedAlpha=expected.alpha;', 'row.expectedProjection=expected.projection;row.expectedBounds=expected.bounds;row.expectedAlphaBounds=expected.alphaBounds;row.expectedAlpha=expected.alpha;');
+  // The keyed GL alpha oracle the next two seams widened (and the row fields
+  // recorded beside it) went with the page GL readback in 51ca79f5d;
+  // test-d3dim-keyed-mip-public-web refuses a fixture in which that readback
+  // has returned, so they cannot silently go missing.
   return s;
 }
 
@@ -206,8 +208,7 @@ function controls(){
 
 async function runtime(){
   controls();
-  const dir=process.env.KEYED_MIP_FORMATS_EVIDENCE,moduleDir=process.env.KEYED_MIP_FORMATS_MODULE_DIR||path.join(ROOT,'build');
-  assert(dir,'KEYED_MIP_FORMATS_EVIDENCE required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('KEYED_MIP_FORMATS_EVIDENCE'),moduleDir=process.env.KEYED_MIP_FORMATS_MODULE_DIR||path.join(ROOT,'build');
   const result={status:'RUNNING',startedAt:new Date().toISOString(),source:process.env.KEYED_MIP_FORMATS_SOURCE||null,
     fixtureSha256:sha(fs.readFileSync(__filename)),adaptedFixtureSha256:sha(fixtureSource()),
     publicFixtureSha256:sha(fs.readFileSync(path.join(ROOT,'test/test-legacy-texture-rendered-contract.js'))),
@@ -245,7 +246,7 @@ async function runtime(){
             try{row=await vm.runInContext('('+fixtureSource()+')',context)(mode,cfg,oracle.toString());}
             catch(error){error.partial=context.legacyTextureEvidence;throw error;}
           }else{
-            if(!browser){browser=await require('puppeteer').launch({headless:true,executablePath:process.env.CHROME||'/usr/bin/google-chrome',args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});result.browser=await browser.version();result.browserPid=browser.process().pid;result.browserArgs=browser.process().spawnargs;browser.process().once('exit',(code,signal)=>{result.browserExit={code,signal};});}
+            if(!browser){browser=await require('puppeteer').launch({headless:true,executablePath:process.env.CHROME||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});result.browser=await browser.version();result.browserPid=browser.process().pid;result.browserArgs=browser.process().spawnargs;browser.process().once('exit',(code,signal)=>{result.browserExit={code,signal};});}
             page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port+'/legacy-render-fixture');
             row=await page.evaluate(fixture,mode,cfg,oracle.toString());
             if(row.status==='PASS')await page.screenshot({path:path.join(dir,name+'-'+format.name+'-'+mode+'-'+webglVersion+'.png')});

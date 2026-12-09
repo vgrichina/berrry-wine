@@ -100,9 +100,15 @@ function fixtureSource(){
   // Existing fixed-function shader uses a documented-in-code 1/16-pixel
   // bias (lib/d3d9-fixed.js). Model that existing sampling location explicitly.
   replace('const expected=expectedColor(config.colors,state,sample);', "const expected=expectedColor(config.colors,state,mode==='software'?sample:{x:sample.x+1/16,y:sample.y+1/16});");
-  replace("const version=gpu?evidence.glRenderer.version:row.workerStats.glVersion;", "const version=mode==='software'?null:gpu?evidence.glRenderer.version:row.workerStats.glVersion;");
+  // 51ca79f5d deleted the page 'gpu' mode; upstream now reads the context
+  // VERSION only inside if(mode==='worker'), so software never reads it. The
+  // check line below is still pinned and gated for software explicitly.
+  assert.match(s,/if\(mode==='worker'\)\{\s*const version=row\.workerStats\.glVersion;/,'upstream reads VERSION only for the worker mode');
   replace("check(version.startsWith('WebGL '+config.webglVersion+'.0'),'actual context VERSION '+version);", "if(mode!=='software')check(version.startsWith('WebGL '+config.webglVersion+'.0'),'actual context VERSION '+version);");
-  replace("eq(row.webglRGBA[3],255,'GL opaque alpha');", "row.expectedAlpha=expected.alpha;check(Math.abs(row.webglRGBA[3]-expected.alpha)<=config.tolerance,'PIXEL ORACLE GL alpha '+label+': '+row.webglRGBA[3]+' expected '+expected.alpha);");
+  // The same commit deleted the page GL readback (row.webglRGBA and its opaque
+  // alpha check) that this adapter turned into a keyed-alpha oracle. Refuse to
+  // run if a GL readback returns without that oracle being restored here.
+  assert(!s.includes('webglRGBA'),'upstream GL readback is back: restore the keyed GL alpha oracle');
   return s;
 }
 
@@ -126,8 +132,7 @@ function controls(){
 async function runtime(){
   controls();
   const expectFailure=process.argv.includes('--old-fail')||process.argv.includes('--unsupported-false');
-  const dir=process.env.KEYED_MIP_EVIDENCE,moduleDir=process.env.KEYED_MIP_MODULE_DIR||path.join(ROOT,'build');
-  assert(dir,'KEYED_MIP_EVIDENCE required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('KEYED_MIP_EVIDENCE'),moduleDir=process.env.KEYED_MIP_MODULE_DIR||path.join(ROOT,'build');
   const result={status:'RUNNING',startedAt:new Date().toISOString(),source:process.env.KEYED_MIP_SOURCE||null,
     fixtureSha256:sha(fs.readFileSync(__filename)),adaptedFixtureSha256:sha(fixtureSource()),
     publicFixtureSha256:sha(fs.readFileSync(path.join(ROOT,'test/test-legacy-texture-rendered-contract.js'))),
@@ -163,7 +168,7 @@ async function runtime(){
             try{row=await vm.runInContext('('+fixtureSource()+')',context)(mode,cfg,oracle.toString());}
             catch(error){error.partial=context.legacyTextureEvidence;throw error;}
           }else{
-            if(!browser){browser=await require('puppeteer').launch({headless:true,executablePath:process.env.CHROME||'/usr/bin/google-chrome',args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});result.browser=await browser.version();result.browserPid=browser.process().pid;result.browserArgs=browser.process().spawnargs;browser.process().once('exit',(code,signal)=>{result.browserExit={code,signal};});}
+            if(!browser){browser=await require('puppeteer').launch({headless:true,executablePath:process.env.CHROME||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});result.browser=await browser.version();result.browserPid=browser.process().pid;result.browserArgs=browser.process().spawnargs;browser.process().once('exit',(code,signal)=>{result.browserExit={code,signal};});}
             page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port+'/legacy-render-fixture');
             row=await page.evaluate(fixture,mode,cfg,oracle.toString());
             await page.screenshot({path:path.join(dir,name+'-'+mode+'-'+webglVersion+'.png')});

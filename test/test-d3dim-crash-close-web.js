@@ -17,7 +17,9 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
 (async () => {
   // Capture source synchronously before compiling/serving so a shared-tree
   // edit cannot split the decoder, executor and native module across versions.
-  const files = new Map(fs.readdirSync(root + '/lib').filter(n => /\.(js|json)$/.test(n))
+  // Recursive: the render Worker importScripts lib/snapshot/*.js as well.
+  const files = new Map(fs.readdirSync(root + '/lib', {recursive: true})
+    .map(n => n.split(path.sep).join('/')).filter(n => /\.(js|json)$/.test(n))
     .map(n => ['lib/' + n, fs.readFileSync(root + '/lib/' + n)]));
   const wasm = compileSrcWasm();
   for (const [name, bytes] of files)
@@ -33,10 +35,12 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
     '<script src="/lib/gpu-stream-doorbell.js"></script><script src="/fixture.js"></script>'));
   const workspace = transient.create(), requests = [], destroyed = [], waits = [];
   const spawn = cp.spawn;
+  // $CHROME, else the browser Puppeteer installed (its executablePath() is async).
+  const chrome = process.env.CHROME || await require('puppeteer').executablePath();
   let browser, server, timer;
   cp.spawn = function(file, args, options) {
     const child = spawn.apply(this, arguments);
-    if (file === '/opt/google/chrome/chrome') {
+    if (file === chrome) {
       child.stdout?.resume(); child.stderr?.resume();
       waits.push({child, joined:workspace.watch(child)});
     }
@@ -55,7 +59,7 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
       return true;
     }});
     timer = setTimeout(() => { for (const {child} of waits) child.kill('SIGKILL'); }, 60000);
-    browser = await require('puppeteer').launch({executablePath:'/opt/google/chrome/chrome',
+    browser = await require('puppeteer').launch({executablePath:chrome,
       headless:true, timeout:15000, protocolTimeout:15000, env:workspace.env(),
       args:['--no-sandbox', '--enable-unsafe-swiftshader', '--use-gl=angle', '--use-angle=swiftshader',
         ...require('../tools/browser-component-update-args.cjs'), ...workspace.args]});

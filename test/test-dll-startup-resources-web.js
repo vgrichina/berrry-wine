@@ -8,12 +8,18 @@ const {pe}=require('./test-dll-lifecycle-real-pe');
 const {transportControl,transportResources}=require('./test-dll-startup-rollback');
 const root=path.resolve(__dirname,'..');
 const out=process.env.WA_STARTUP_WEB_EVIDENCE||path.join(root,'scratch/runs/dll-startup-resources-web');
+// The claim is about headed Chrome; a Linux host with no display server (CI
+// without xvfb-run) cannot launch one, and headless would test something else.
+if(process.platform==='linux'&&!process.env.DISPLAY&&!process.env.WAYLAND_DISPLAY){
+ console.log('SKIP headed Chrome needs a display: no DISPLAY/WAYLAND_DISPLAY (run under xvfb-run)');
+ process.exit(0);
+}
 (async()=>{
  fs.mkdirSync(out,{recursive:true});
  const server=await startStaticServer({root,crossOriginIsolated:true});let browser;
  try{
   browser=await puppeteer.launch({headless:false,
-   executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+   executablePath:process.env.CHROME||undefined,
    args:['--no-first-run','--no-default-browser-check']});
   const page=await browser.newPage(),errors=[];
   page.on('pageerror',e=>errors.push(e.message));

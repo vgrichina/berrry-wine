@@ -142,6 +142,9 @@ const RegionMap = require('../lib/region-map.generated.js');
   assert.strictEqual(wat.test_call_DeleteObject(font), 1);
   assert.strictEqual(wat.test_call_GetObjectType(font), 0);
   assert.strictEqual(wat.test_gdi_object_record(font), 0);
+  // A bitmap selected into a live DC is not deletable (5f62913ca).
+  assert.strictEqual(wat.test_call_DeleteObject(bitmap), 0);
+  assert.strictEqual(wat.test_call_SelectObject(hdc, 0x30007) >>> 0, bitmap);
   assert.strictEqual(wat.test_call_DeleteObject(bitmap), 1);
   assert.strictEqual(wat.test_call_DeleteDC(hdc), 1);
 

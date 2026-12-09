@@ -101,7 +101,8 @@ async function child() {
   } finally { clearInterval(keepAlive); }
 }
 async function main() {
-  assert(option('wasm') && option('fixture') && option('fixture-sha256'));
+  require('./evidence-inputs').requireArgs({wasm: 'explicit prebuilt module',
+    fixture: 'generated kernel32 PE fixture', 'fixture-sha256': 'its sealed SHA-256'});
   const wasm = fs.readFileSync(option('wasm')), fixture = fs.readFileSync(option('fixture'));
   assert.equal(sha(fixture), option('fixture-sha256'));
   console.log(JSON.stringify({ wasm: sha(wasm), fixture: sha(fixture), sparse: process.argv.includes('--sparse') }));

@@ -151,19 +151,31 @@ async function main() {
   const queryW = writeWide('kernel32.dll');
   const loadAddr = expDir - 0x1000;
   e.test_set_dll_count(0);
+  // KERNEL32 is no longer answered with the EXE's image base: native KERNEL32
+  // owns its own readable PE image, shared by all threads.
+  const kernel32A = e.test_call_GetModuleHandleA(queryA) >>> 0;
   check('GetModuleHandleA recognizes statically dispatched KERNEL32',
-    (e.test_call_GetModuleHandleA(queryA) >>> 0) === (e.get_image_base() >>> 0));
+    kernel32A !== 0 && kernel32A !== (e.get_image_base() >>> 0) &&
+      (e.guest_read32(kernel32A) & 0xffff) === 0x5a4d);
   check('GetModuleHandleW recognizes statically dispatched KERNEL32',
-    (e.test_call_GetModuleHandleW(queryW) >>> 0) === (e.get_image_base() >>> 0));
+    (e.test_call_GetModuleHandleW(queryW) >>> 0) === kernel32A);
   e.guest_write32(expDir + 12, dllNameA - loadAddr);
   dv.setUint32(e.get_dll_table(), loadAddr >>> 0, true);
   dv.setUint32(e.get_dll_table() + 8, 0x1000, true);
   e.test_set_dll_count(1);
+  // Since 83947f6a6 a qualified name identifies that file (the row's recorded
+  // path), never the first module with the same basename; bare names still
+  // match the basename or export name.
   check('GetModuleHandleA finds DLL table entry by basename',
-    (e.test_call_GetModuleHandleA(queryA) >>> 0) === (loadAddr >>> 0));
-  const extensionlessQueryA = writeAscii('C:\\KERNEL32');
-  check('GetModuleHandleA finds a mapped DLL from an extensionless path',
-    (e.test_call_GetModuleHandleA(extensionlessQueryA) >>> 0) === (loadAddr >>> 0));
+    (e.test_call_GetModuleHandleA(writeAscii('kernel32.dll')) >>> 0) === (loadAddr >>> 0));
+  check('GetModuleHandleA finds a mapped DLL from an extensionless name',
+    (e.test_call_GetModuleHandleA(writeAscii('KERNEL32')) >>> 0) === (loadAddr >>> 0));
+  check('GetModuleHandleA does not match a different file by basename',
+    (e.test_call_GetModuleHandleA(queryA) >>> 0) !== (loadAddr >>> 0));
+  e.set_dll_path(0, queryA);
+  check('GetModuleHandleA finds a mapped DLL by its full path',
+    (e.test_call_GetModuleHandleA(writeAscii('c:/windows/SYSTEM/Kernel32.DLL')) >>> 0) === (loadAddr >>> 0));
+  e.set_dll_path(0, 0);
   const ole32A = writeAscii('oLe32.DlL');
   const notOle32A = writeAscii('OLE32X');
   // Host-backed modules have distinct readable PE identities too.
@@ -186,6 +198,13 @@ async function main() {
     (e.test_call_GetModuleHandleA(writeAscii('GDI32')) >>> 0) === nativeHandles[3]);
   check('GetModuleHandleA recognizes extensionless USER32',
     (e.test_call_GetModuleHandleA(writeAscii('USER32')) >>> 0) === nativeHandles[1]);
+  // Since cd62d1dd7 a qualified request for a builtin module must name an
+  // existing file (a missing private path cannot acquire the system identity),
+  // so give this box the system DSOUND.DLL a DirectX install leaves behind.
+  for (const dir of ['C:\\WINDOWS', 'C:\\WINDOWS\\SYSTEM']) ctx.vfs.createDirectory(dir);
+  const dsoundFile = ctx.vfs.createFile('C:\\WINDOWS\\SYSTEM\\DSOUND.DLL', 0x40000000, 2);
+  ctx.vfs.writeFile(dsoundFile, Uint8Array.of(0x4d, 0x5a), 2);
+  ctx.vfs.closeHandle?.(dsoundFile);
   const dsound = writeAscii('C:\\WINDOWS\\SYSTEM\\DSOUND.DLL');
   const dsoundHandle = e.test_call_LoadLibraryA(dsound) >>> 0;
   check('LoadLibraryA preserves statically dispatched DSOUND identity',

@@ -20,7 +20,7 @@ const outside=make(1,0,0);outside.instructions.splice(3,1);outside.instructions.
 assert.throws(()=>Shader.compileIR(outside,opts),/outside LOOP/);
 assert.throws(()=>Shader.compileIR(make(1,0,0)),/invalid D3D shader IR/);
 (async()=>{
- const browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--no-first-run','--no-default-browser-check']});
+ const browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||undefined,args:['--no-first-run','--no-default-browser-check']});
  try{
   const page=await browser.newPage();await page.addScriptTag({path:path.join(__dirname,'../lib/d3d9-shader.js')});
   const cases=[[0,0,0,0,0],[1,95,0,0,95],[2,127,1,0,128],[3,130,-1,0,128],[255,1,0,0,1],

@@ -16,6 +16,10 @@ const extraWat=String.raw`
     (drop (call $wnd_set_style (local.get $hwnd) (local.get $style)))
     (call $wnd_set_parent (local.get $hwnd) (local.get $parent))
     (call $wnd_set_owner (local.get $hwnd) (local.get $owner))
+    ;; Like CreateWindow: a new WS_CHILD joins its siblings at HWND_BOTTOM, so
+    ;; creation order is the z order GetWindow traverses.
+    (if (i32.and (local.get $style) (i32.const 0x40000000))
+      (then (call $wnd_z_set_after (local.get $hwnd) (i32.const 1))))
     (call $win16_h16 (local.get $hwnd)))
   (func (export "gw_narrow") (param $h i32) (result i32) (call $win16_h16 (local.get $h)))
   (func (export "gw_widen") (param $h i32) (result i32) (call $win16_h32 (local.get $h)))

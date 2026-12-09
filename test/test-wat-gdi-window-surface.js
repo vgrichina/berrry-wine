@@ -697,6 +697,9 @@ async function main() {
   delete renderer.resolveGpuWindowReadback;
   assert.strictEqual(wat.test_call_ReleaseDC(HWND, hdc), 1);
   assert.strictEqual(wat.test_call_ReleaseDC(HWND, whole), 1);
+  // A bitmap selected into a live DC is not deletable (5f62913ca).
+  assert.strictEqual(wat.test_call_SelectObject(sourceDc, 0x30007) >>> 0, sourceBitmap);
+  assert.strictEqual(wat.test_call_DeleteDC(sourceDc), 1);
   assert.strictEqual(wat.test_call_DeleteObject(sourceBitmap), 1);
   wat.wnd_destroy_tree(HWND);
   assert(!base.gdi.surfacePresentations.has(surfaceId),

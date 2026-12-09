@@ -505,8 +505,7 @@ async function browserFixture(mode, config, oracleSource, negative=null) {
 }
 
 async function runtime() {
-  const dir=process.env.LEGACY_RENDER_EVIDENCE;
-  assert(dir,'LEGACY_RENDER_EVIDENCE must name an ignored run directory');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_RENDER_EVIDENCE');
   const {compileSrcWasm}=require('./compile-src');
   const {startStaticServer,closeServer}=require('./static-server');
   const puppeteer=require('puppeteer');

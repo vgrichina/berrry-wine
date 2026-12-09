@@ -63,6 +63,13 @@ const extraWat = String.raw`
       (i32.const 0) (i32.const 0) (i32.const 0))
     (i32.load offset=0 (global.get $reg_base)))
 
+  (func (export "test_call_dplay4w_release") (param $obj i32) (result i32)
+    (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000))
+    (call $dispatch_api_table (i32.const ${apiId('IDirectPlay4W_Release')})
+      (local.get $obj) (i32.const 0) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0))
+    (i32.load offset=0 (global.get $reg_base)))
+
   (func (export "test_call_lobby2_release") (param $obj i32) (result i32)
     (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000))
     (call $dispatch_api_table (i32.const ${apiId('IDirectPlayLobby2_Release')})
@@ -125,9 +132,16 @@ async function main() {
   check('DirectPlay3 rejects a same-Data1 partial GUID and clears output',
     (e.test_call_directplay3_qi(dplay, sameData1WrongSuffix, out) >>> 0) === 0x80004002 &&
     dv.getUint32(wa(out), true) === 0 && e.test_dx_refcount(dplay) === 1);
-  check('DirectPlay3 rejects the Unicode sibling interface',
-    (e.test_call_directplay3_qi(dplay, dplay3w, out) >>> 0) === 0x80004002 &&
-    e.test_dx_refcount(dplay) === 1);
+  // The Unicode sibling IID_IDirectPlay3 is now served by the IDirectPlay4W
+  // wrapper as a slot-for-slot prefix (Populous TB's weanetr.dll asks for it):
+  // a distinct interface pointer sharing the object's reference count.
+  dv.setUint32(wa(out), 0, true);
+  check('DirectPlay3 serves the Unicode sibling through its 4W wrapper',
+    e.test_call_directplay3_qi(dplay, dplay3w, out) === 0 &&
+    dv.getUint32(wa(out), true) !== 0 && dv.getUint32(wa(out), true) !== dplay &&
+    e.test_dx_refcount(dplay) === 2);
+  check('Unicode sibling query reference balances through the wrapper',
+    e.test_call_dplay4w_release(dv.getUint32(wa(out), true)) === 1 && e.test_dx_refcount(dplay) === 1);
   const oldTable = dv.getUint32(wa(dplay), true);
   check('DirectPlay3 upgrades DirectPlay4A to a full vtable with the same identity',
     e.test_call_directplay3_qi(dplay, dplay4a, out) === 0 &&
@@ -150,9 +164,13 @@ async function main() {
   const lobby = e.test_create_directplay_lobby2() >>> 0;
   check('creates the bounded ANSI DirectPlayLobby2 object',
     lobby !== 0 && e.test_dx_refcount(lobby) === 1);
-  check('Lobby2 rejects the Unicode sibling and clears output',
-    (e.test_call_lobby2_qi(lobby, lobby2w, out) >>> 0) === 0x80004002 &&
-    dv.getUint32(wa(out), true) === 0 && e.test_dx_refcount(lobby) === 1);
+  // e13dae03b added the Unicode lobby: IID_IDirectPlayLobby2 (W) is served on
+  // the same identity through the 19-slot Lobby3W vtable, and a later ANSI
+  // query re-pins the ANSI vtable (checked below via IDirectPlayLobbyA).
+  check('Lobby2 accepts the Unicode sibling on the same identity and AddRefs',
+    e.test_call_lobby2_qi(lobby, lobby2w, out) === 0 &&
+    dv.getUint32(wa(out), true) === lobby && e.test_dx_refcount(lobby) === 2);
+  check('Unicode lobby query reference balances', e.test_call_lobby2_release(lobby) === 1);
   check('Lobby2 rejects an IID from the DirectPlay object family',
     (e.test_call_lobby2_qi(lobby, dplay3a, out) >>> 0) === 0x80004002 &&
     e.test_dx_refcount(lobby) === 1);
@@ -173,9 +191,14 @@ async function main() {
   check('CoCreateInstance validates the complete DirectPlay CLSID',
     e.test_cocreate(clsidDirectPlayWrongSuffix, 0, dplay3a, out) !== 0 &&
     dv.getUint32(wa(out), true) === 0 && e.test_dx_live_count() === liveBeforeFactories);
-  check('CoCreateInstance rejects the Unicode DirectPlay sibling without leaking',
-    (e.test_cocreate(clsidDirectPlay, 0, dplay3w, out) >>> 0) === 0x80004002 &&
-    dv.getUint32(wa(out), true) === 0 && e.test_dx_live_count() === liveBeforeFactories);
+  // The Unicode sibling is served through the IDirectPlay4W wrapper (see the
+  // DirectPlay3 query above); its one reference releases the new object.
+  check('CoCreateInstance serves the Unicode DirectPlay sibling through its 4W wrapper',
+    e.test_cocreate(clsidDirectPlay, 0, dplay3w, out) === 0 &&
+    dv.getUint32(wa(out), true) !== 0 && e.test_dx_live_count() === liveBeforeFactories + 1);
+  check('the Unicode DirectPlay factory reference releases to destruction',
+    e.test_call_dplay4w_release(dv.getUint32(wa(out), true)) === 0 &&
+    e.test_dx_live_count() === liveBeforeFactories);
   // Icewind Dale asks for this IID at 0x008d3680 during menu initialization.
   // Change this baseline to a full-vtable success test when DP4A is implemented.
   dv.setUint32(wa(out), 0xfeedface, true);

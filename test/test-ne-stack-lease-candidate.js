@@ -6,7 +6,7 @@ const {makeFixture,iat}=require('../tools/kernel32-native-fixture');
 const R=require('../lib/region-map.generated');
 
 async function main() {
-  assert(process.env.WA_TEST_WASM,'explicit prebuilt module required');
+  require('./evidence-inputs').defaultTestWasm();
   const module=await WebAssembly.compile(fs.readFileSync(process.env.WA_TEST_WASM));
   const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
   const imports=createHostImports({getMemory:()=>memory.buffer,renderer:null,resourceJson:{}});

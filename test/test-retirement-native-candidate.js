@@ -89,7 +89,7 @@ async function scenario(module, fault) {
 }
 
 async function main() {
-  assert(process.env.WA_TEST_WASM);
+  require('./evidence-inputs').requireInputs({WA_TEST_WASM: 'the admitted canonical binary, sha256 ' + CANONICAL});
   const bytes = fs.readFileSync(process.env.WA_TEST_WASM);
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), CANONICAL);
   const module = await WebAssembly.compile(bytes);

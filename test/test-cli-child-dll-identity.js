@@ -61,8 +61,11 @@ try {
   const unrelated = path.join(tmp, 'external', 'Core.dll');
   assert.strictEqual(besideParent.mapSeed(unrelated, written), unrelated,
     'unknown guest identity retains original host seed');
-  assert.match(source, /\.map\(p => childDllSeedPath\(p, written\)\)/,
-    'spawn transport must use the tested mapper');
+  // Since 4f3c72fe6 an in-memory child handoff names guest paths directly;
+  // the exported-tree transport (the one this mapping serves) must still map
+  // every seed through childDllSeedPath.
+  assert.match(source, /\.map\(p => (?:inMemory \?[^\n]*: )?childDllSeedPath\(p, written\)\)/,
+    'exported spawn transport must use the tested mapper');
   console.log('PASS exact nested DLL guest identity, duplicate basename, original seed fallback and ordinary EXE path');
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true });

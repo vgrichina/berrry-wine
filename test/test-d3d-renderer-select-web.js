@@ -17,12 +17,22 @@
 // browser silently went eager), so this reads the guest global back.
 
 const assert = require('assert');
+const fs = require('fs');
 const path = require('path');
 const puppeteer = require('puppeteer');
 const { startStaticServer, closeServer } = require('./static-server');
 const { compileSrcWasm } = require('./compile-src');
 
 const root = path.join(__dirname, '..');
+
+// The launch half drives calc, which the page fetches over HTTP from the
+// gitignored test/binaries (so the runner's missing-fixture probe never sees it).
+const calcFixtures = ['test/binaries/calc.exe', 'test/binaries/dlls/msvcrt.dll'];
+const missingCalc = calcFixtures.filter(file => !fs.existsSync(path.join(root, file)));
+if (missingCalc.length) {
+  console.log(`SKIP  calc fixture missing: ${missingCalc.join(', ')}`);
+  process.exit(0);
+}
 
 (async () => {
   const wasm = compileSrcWasm((file, source) => file === '13-exports.wat'
@@ -37,7 +47,7 @@ const root = path.join(__dirname, '..');
       return true;
     } });
   const browser = await puppeteer.launch({ headless: true,
-    executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    executablePath: process.env.CHROME || undefined,
     args: ['--no-first-run', '--no-default-browser-check'] });
   const base = `http://127.0.0.1:${server.address().port}/index.html`;
   const open = async query => {

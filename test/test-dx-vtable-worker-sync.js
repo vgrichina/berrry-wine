@@ -53,6 +53,8 @@ const extraWat = String.raw`
   (func (export "test_dx_aux_end") (result i32)
     (i32.add (global.get $COM_WRAPPERS_AUX)
       (global.get $COM_WRAPPERS_AUX_SIZE)))
+  (func (export "test_aux_refs_start") (result i32) (region.addr $COM_AUX_REFS 0))
+  (func (export "test_aux_refs_end") (result i32) (region.end $COM_AUX_REFS))
   (func (export "test_vsock_ptr") (result i32)
     (global.get $VSOCK_TABLE))
 `;
@@ -66,8 +68,11 @@ const extraWat = String.raw`
   const checkAll = (instance, expected, label) => vtables.forEach((name, index) =>
     assert.strictEqual(instance[`test_vtable_${index}`]() >>> 0, expected(index) >>> 0,
       `${label}: ${name} at registry slot ${index}`));
-  assert.strictEqual(wat.test_dx_aux_end() >>> 0, wat.test_dx_registry_ptr() >>> 0,
-    'the shared registry begins immediately after the bounded aux-wrapper pool');
+  // The per-wrapper reference counts (COM_AUX_REFS) now sit between the
+  // aux-wrapper pool and the registry; none of the three may overlap.
+  assert((wat.test_dx_aux_end() >>> 0) <= (wat.test_aux_refs_start() >>> 0) &&
+      (wat.test_aux_refs_end() >>> 0) <= (wat.test_dx_registry_ptr() >>> 0),
+    'the shared registry begins after the bounded aux-wrapper pool and its reference counts');
   assert((wat.test_dx_registry_ptr() >>> 0) + (wat.test_dx_registry_bytes() >>> 0)
       <= (wat.test_vsock_ptr() >>> 0),
     'the shared DirectX registry does not overlap the virtual-socket table');

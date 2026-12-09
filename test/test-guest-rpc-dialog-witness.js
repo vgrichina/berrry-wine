@@ -1,5 +1,7 @@
 'use strict';
 // Transport contract only. A native callback return is not a browser receipt.
+// The guest is the UT GOTY wizard's transition page, assembled in JS by
+// test/helpers/dialog-witness-pe.js (no clang/llvm-dlltool/ld needed).
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const RPC=require('../lib/guest-rpc');
@@ -48,7 +50,7 @@ async function main(){
     const before=records.length,r=serve(slot,wait,w,endpoint);if(attempts&&before===records.length)rejected=true;return r;
    };
    try{
-    const bytes=fs.readFileSync(require('../tools/ut-goty-listbox-wizard.cjs').prepare(path.join(root,mode),{transition:true,destroyTarget:false}));
+    const bytes=require('./helpers/dialog-witness-pe').buildDialogWitnessPe();
     await host.loadPe(bytes,'dialog-witness.exe');const call=(n,...a)=>host.callExport(n,...a);
     await call('set_process_id',1000);await call('set_current_thread_id',1);await call('set_esp',0x7408000);await call('guest_write32',0x7408000,0);
     const until=async pred=>{for(let i=0;i<800;i++){if(await pred())return;if([1,6,7,15].includes(await call('get_yield_reason')))await call('clear_yield');const r=await host.link.slice(128);assert(!r.trapped,JSON.stringify(r));}throw Error('deadline '+mode);};

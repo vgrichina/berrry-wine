@@ -90,11 +90,19 @@ const extraWat = String.raw`
   ;; and is deliberately used after every ordinary allocation assertion.
   (func (export "test_shell_prepare_partial_oom")
     (local $pidl i32)
+    (local $i i32)
     (local.set $pidl (call $shell_virtual_pidl_from_csidl (i32.const 0x11)))
+    ;; Leave exactly one reusable block of PIDL size. Small frees now go to
+    ;; exact-size bins, so empty every bin and the general list first, then
+    ;; push the single freed block back as the only free storage.
+    (block $done (loop $bins
+      (br_if $done (i32.ge_u (local.get $i) (global.get $HEAP_BIN_COUNT)))
+      (call $heap_bin_set (local.get $i) (i64.const 0))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $bins)))
+    (global.set $free_list (i32.const 0))
+    (global.set $heap_fl_known (i32.const 0))
     (call $heap_free (local.get $pidl))
-    (global.set $free_list (i32.sub (local.get $pidl) (i32.const 4)))
-    (i32.store offset=4
-      (call $g2w (i32.sub (local.get $pidl) (i32.const 4))) (i32.const 0))
     (global.set $heap_ptr (i32.const 0))
     (global.set $heap_end (i32.const 0))
     (global.set $heap_arena_record (i32.const 0))

@@ -79,6 +79,10 @@ const extraWat = `
   memory = h.memory;
   const e = h.exports, dv = new DataView(memory.buffer);
   e.init_thread(1, 0x400000, 0, 0, 0, 0, 0); e.heap_init(0x800000);
+  // GL texture storage is DirectDraw surface objects, and surface Release
+  // validates its receiver's vtable; install the DirectX vtables as every
+  // launch does, or no texture storage can ever be released here.
+  e.init_dx_com_thunks();
   const stack = e.guest_alloc(256), wa = p => e.guest_to_wasm(p) >>> 0;
   e.allocation_init();
   function str(s) { const p = e.guest_alloc(s.length + 1); new Uint8Array(memory.buffer, wa(p), s.length + 1).set(Buffer.from(s + '\0')); return p; }

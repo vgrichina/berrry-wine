@@ -186,7 +186,7 @@ async function runtime() {
   const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto'),cp=require('node:child_process');
   const ROOT=path.resolve(__dirname,'..');
   const base=require('./test-legacy-texture-rendered-contract');
-  const dir=process.env.LEGACY_BLEND_EVIDENCE;assert(dir,'LEGACY_BLEND_EVIDENCE required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_BLEND_EVIDENCE');
   const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
   const scripts=['region-map.generated','gl-command-stream','d3d-command-stream','guest-rpc','guest-thread-host',
     'render-worker','gpu-backend','d3d9-shader','d3d-shader-ir','render-clear',

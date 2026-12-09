@@ -8,7 +8,7 @@ const {createNeLifecycle}=require('../lib/ne-lifecycle');
 const {ThreadManager}=require('../lib/thread-manager');
 const {observeNeQtRun}=require('./helpers/ne-qt-run-observer');
 async function main(){
-  assert(process.env.WA_TEST_WASM,'explicit prebuilt module required');
+  require('./evidence-inputs').defaultTestWasm();
   const module=await WebAssembly.compile(fs.readFileSync(process.env.WA_TEST_WASM));
   const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
   const imports=createHostImports({getMemory:()=>memory.buffer,renderer:null,resourceJson:{}});imports.host.memory=memory;
