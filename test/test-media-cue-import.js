@@ -169,11 +169,20 @@ async function main() {
   assert.strictEqual(vfs.volumeLabels.get('d'), 'CIV2_TEST');
   assert(vfs.cdAudioDrives.get('d'), 'the data mount must also expose the CUE TOC');
   assert.strictEqual(audio.reads, 0, 'mounting must leave CD audio lazy');
-  assert.strictEqual(vfs.files.get('d:\\setup.ini')._provider, null,
+  // Since 2252d907a a read-only (CD) entry keeps its _provider after it is
+  // materialized -- provenance, so snapshots do not export disc bytes as
+  // machine state -- and holds the bytes in a private read cache. What the
+  // profile APIs need is that a synchronous .data read is served from memory,
+  // so check that: no further read of the data track. (Assert on plain values:
+  // an AssertionError renders its operands with maxArrayLength Infinity, and
+  // rendering this entry walked its multi-megabyte provider buffers into a
+  // >12 GB message string on CI.)
+  const readsBeforeIni = data.reads;
+  const iniText = Buffer.from(vfs.files.get('d:\\setup.ini').data).toString('ascii');
+  assert.strictEqual(data.reads, readsBeforeIni,
     'mounting must make INI bytes resident for synchronous profile APIs');
-  assert.match(Buffer.from(vfs.files.get('d:\\setup.ini').data).toString('ascii'),
-    /SourcePath=D:\\/);
-  assert(vfs.files.get('d:\\setup_de.exe')._provider,
+  assert.match(iniText, /SourcePath=D:\\/);
+  assert(!!vfs.files.get('d:\\setup_de.exe')._provider,
     'unrelated files must remain lazy');
   assert.deepStrictEqual(Array.from(await vfs.materialize('D:\\CIV2.EXE')),
     [0x4d, 0x5a, 0x90, 0x00]);
