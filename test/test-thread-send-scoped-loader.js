@@ -156,6 +156,9 @@ async function context(kind, module) {
 function image(dependency, exportName) {
   const bytes = new Uint8Array(1024), view = new DataView(bytes.buffer);
   view.setUint32(0x3c, 64, true); view.setUint32(64, 0x4550, true);
+  // SizeOfImage: import walks are bounded by it (5d08ea191), and a header
+  // claiming 0 has no room for an import directory at all.
+  view.setUint32(64 + 80, bytes.length, true);
   if (exportName) {
     view.setUint32(184, 256, true); view.setUint32(268, 280, true);
     bytes.set(Buffer.from(exportName + '\0'), 280);
