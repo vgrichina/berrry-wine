@@ -52,11 +52,12 @@ function instrumentRegisters(source) {
 
   // Direct window: $g2w is the g2w-fast macro, expanded at every hot
   // translation site, so this counts every direct-window hit wherever the
-  // macro inlines it.
+  // macro inlines it. The bound is $g2w_direct_end (the window end unless an
+  // oversized EXE's tail is page-backed).
   source = replaceOne(source,
-    String.raw`      (if (result i32) (i32.lt_u (local.get $g2w_wa) (region.end $DIRECT_WINDOW))
+    String.raw`      (if (result i32) (i32.lt_u (local.get $g2w_wa) (global.get $g2w_direct_end))
         (then (local.get $g2w_wa))`,
-    String.raw`      (if (result i32) (i32.lt_u (local.get $g2w_wa) (region.end $DIRECT_WINDOW))
+    String.raw`      (if (result i32) (i32.lt_u (local.get $g2w_wa) (global.get $g2w_direct_end))
         (then (call $g2w_stat_inc (i32.const 0)) (local.get $g2w_wa))`,
     'direct return');
 

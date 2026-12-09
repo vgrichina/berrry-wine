@@ -70,6 +70,8 @@ function checkSparseDoubles(){
     (global $reg_base i32 (i32.const 256)) (global $image_base i32 (i32.const 4194304))
     (global $GUEST_BASE i32 (i32.const 4096)) (global $NULL_SENTINEL i32 (i32.const 240))
     (global $fault_sync_epoch (mut i32) (i32.const 0)) (global $eip_redirected (mut i32) (i32.const 0))
+    ;; no page-backed image tail: the direct-window hole is empty
+    (global $g2w_direct_end i32 (i32.const 65536)) (global $g2w_hole_end i32 (i32.const 65536))
     (defmacro (g2w-fast $ga) (call $g2w $ga)) ${common} ${body}
     (func (export "invoke") (param $p i32)
      (call $handle_${name} (local.get $p) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))`;

@@ -1,9 +1,10 @@
 # Grand Theft Auto III (retail, candidate)
 
 Two executables have been tried. The disc-free **portable-1.0** build (next
-section) boots to the main menu and loads a new game through path-node
-preparation and texture conversion, then deadlocks in its CD-stream sync. The original retail install (the sections after it) stops in
-the SafeDisc 2 loader.
+section) is **playable headless**: New Game plays the intro through "Give
+Me Liberty", the player runs on Callahan Bridge, enters the Kuruma and
+drives it (2026-12-09, see "Gameplay reached" below). The original retail
+install (the sections after it) stops in the SafeDisc 2 loader.
 
 ## portable-1.0 (disc-free 1.0 executable), 2026-12-08
 
@@ -82,6 +83,7 @@ node test/run.js --exe=$G/gta3.exe '--vfs-include=**/*' "${MA[@]}" \
 | `8f87a4df1` | Loading hang: an infinite heap walk at `0x5bca50`, from a heap segment trailer overwritten with "t01\0" | See below |
 | `c938ff5d2` | Crash at ~70055: car-path-link table overflow | D3D CreateDevice sets PC=24 and x87 add/sub/div/sqrt honor it; see below |
 | `21b5f3194` | Deadlock at ~185000: CdStream sync race made likely by synchronous overlapped ReadFile | Overlapped ReadFile on FILE_FLAG_OVERLAPPED files is truly pending (ERROR_IO_PENDING, timed completion); see below |
+| `4d8eac124` | Crash in the first controllable frames: "ibuf N was never created or was released" | The D3D9 GPU-stream buffer cache no longer evicts the index buffer an indexed draw just looked up; see "Gameplay reached" |
 
 How the loading hang was found:
 - `CreateFile("DATA\MAPS\generic.IDE ")` failed: gta3.dat paths keep a
@@ -292,6 +294,80 @@ evidence): 45k (loading), 125k/165k (texture conversion), 200k (just past
 the old deadlock), 260k (level splash), 300k (cutscene). They are bound to
 the module of commit `8a777ebc8` (pre-rebase pending-overlapped build);
 the landed commit is a different module, so re-save after any rebuild.
+
+### Gameplay reached: run, enter a car, drive (2026-12-09, evidence `scratch/runs/20261209-gta3-play/`)
+
+Run on a 4 vCPU / 8 GB bench box (Linux x86-64, Node 24.22.1), headless,
+software D3D, `--cpu-blocks-per-second=200000`, driven live with
+`--control --frozen --snapshot-control` and `tools/ctl.js` (the wrapper
+scripts `g3box.sh`, `g3boot.sh`, `g3s.sh` and the memory probe `g3q.js` are in
+the evidence folder). Module `ad3073dd9e76...` (commit `4d8eac124`).
+
+| Phase | Batches | Wall on the box | Input |
+|---|---|---|---|
+| Logo movies (gGameState 2/4) | 0-5200 | <1 s | Enter held 100 batches at 4000 and 5100 |
+| Main menu | ~7200 | 30 s | Enter held 60 batches at 7200 (Start game) and 7660 (Start new game) |
+| Loading, texture conversion | 7720-203000 | ~7 min | none |
+| Intro: bank-heist cutscene (CCutsceneMgr, `ms_running` = 1), bridge, "Give Me Liberty" with 8-Ball | 203000-225000 | ~10 min | none (not skipped) |
+| Player control, HUD, "Callahan Bridge" | from ~225000 | | |
+
+At 200000 blocks/s the whole route from boot to control is about **18
+minutes** of wall time and ~225k batches; the intro is about 22k batches
+(CTimer 5.9 s at 203k, 17.0 s at 225.7k). The earlier estimate of 500k more
+batches (from the 5000-blocks/s clock) did not hold: at 200000 blocks/s
+the level is up at 203k, not 290k, and loading ran at ~1000-1400
+batches/s; the 3D scenes run at ~40 batches/s (~22 game-ms per wall
+second).
+
+Proof of control (ped `[0x9412f0]` = `0x01780830`, position ped+0x34):
+- Up held from 225720: x 811.875 at 225720, 814.256 at 227220, 821.677
+  at 229220 (running forward along the bridge).
+- Down held: x back to 810.151 at 234720 (runs back toward the car).
+- F (VK 0x46) held 400 batches at 234720: the player walks to the Kuruma
+  and gets in by 240620 (Head Radio plays). `CPed::m_pMyVehicle` (ped+0x310)
+  = `0x0171daa0`, `bInVehicle` (ped+0x314) = 1.
+- Up held in the car from 240620: vehicle x 811.987 to 824.148 at 243120;
+  ped x 848.572 at 245620 (the ped rides with the car). Captures
+  `r2/b229220.png` (running), `r2/b240620.png` (in the car),
+  `r2/b245620.png` (driving, "Kuruma").
+
+Default keys that work: Up/Down arrows (move/accelerate), F (enter/exit).
+Hold every key across at least two frames (300+ batches at this clock).
+
+Box snapshots (bound to module `ad3073dd9e76...`; they hold game memory,
+so they stay on the box and never go into evidence): `f53k` (loading),
+`f203k` (intro starts), `f225k-play` (first control), `f245k-drive` (in
+the moving car).
+
+#### Fixed: indexed draws lost their index buffer (`4d8eac124`)
+
+**Symptom.** In the first controllable frames (batch 227787 with Up held)
+the CLI aborted: `software executor: DRAW seq 1056298: ibuf 190520 was
+never created or was released`, from DrawIndexedPrimitive (device vtable
++0x11c) at `0x5bb117`.
+
+**Cause.** `$d9g_buffer` (`src/09akg-d3d9-gps.wat`) keeps executor ids for
+64 buffers with round-robin eviction. An indexed draw looks up its index
+buffer, then its vertex buffer, and emits one DRAW naming both. If the index
+buffer was a hit in the very slot the round-robin pointer named, the vertex
+buffer's miss evicted that slot and RELEASEd the index buffer's id before
+the DRAW. GTA III streams more than 64 buffers, so it is only a matter of
+time. The same stream feeds the GL executor, so the browser had the bug
+too.
+
+**Fix.** A slot that is hit moves the round-robin pointer past itself.
+Test: `test/test-d3d9-gps-buffer-cache-pin.js` (DIP, 62 DrawPrimitive
+misses that wrap the pointer, a DIP whose index buffer hits at the pointer;
+the CLI crashed with the same message before the fix).
+
+#### Next
+
+- No blocker seen to 245620 (CTimer 28.3 s into the level). The mission
+  (drive 8-Ball to the hideout) was not played further.
+- Speed is the limit: about 22 game-ms per wall second on the box, so real
+  play needs the browser/GL path or a faster interpreter, not headless.
+- Not checked: audio output, the mouse (DirectInput8), radio streaming in
+  later cars.
 
 ## Retail install (SafeDisc 2)
 
