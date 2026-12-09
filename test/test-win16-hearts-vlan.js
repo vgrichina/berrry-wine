@@ -90,9 +90,9 @@ const MILESTONE_MS = arg('milestone-timeout', 120) * 1000;
 // 48293016725, 48293488581, 48297203010), but the same e2e shard on a slower
 // runner (runs 48311365446, 48325061637, 48328028872 and its rerun: every
 // Win16 test in the shard 1.5-1.8x slower, identical code to the passing
-// 060317408) scored the hand and still had not reached the end screenshot's
-// batch when 420 s ran out. The milestones are guest batch counts; this is
-// only the wall-clock cap on reaching them.
+// 060317408) scored the hand and then ran out the 120 s end-of-hand milestone
+// (see endShots below, which now waits out the rest of this budget). The
+// milestones are guest batch counts; this is only the wall-clock cap.
 const BUDGET_MS = arg('timeout', 600) * 1000;
 const DEADLINE = Date.now() + BUDGET_MS;
 // A cap, not a clock (see below): each side is killed when the checks end.
@@ -413,8 +413,8 @@ function go(state) {
   return true;
 }
 
-async function waitForFile(file) {
-  const deadline = Math.min(Date.now() + MILESTONE_MS, DEADLINE);
+async function waitForFile(file, milestoneMs = MILESTONE_MS) {
+  const deadline = Math.min(Date.now() + milestoneMs, DEADLINE);
   while (Date.now() < deadline) {
     if (fs.existsSync(file) && fs.statSync(file).size > 0) {
       // The writer is not atomic; give the last bytes a moment to land.
@@ -672,8 +672,13 @@ function table(file, x0 = 60, y0 = 30, x1 = 580, y1 = 440) {
   // 10: the hand played out. Hearts scores a hand by putting up a box, and the
   // welcome dialog was the only one either side had opened until now -- so a
   // second one is thirteen tricks having been played between two processes.
+  // The end screenshots are 240,000 batches after the late ones: the longest
+  // stretch between two milestones, which on a slow CI runner took more than
+  // the 120 s every other step gets (runs 48311365446, 48325061637,
+  // 48328028872, 48352510877: hand scored, both sides running, no end shot
+  // when that one milestone ran out). It gets whatever is left of the budget.
   const endShots = await Promise.all([
-    waitForFile(shot('dealer-end')), waitForFile(shot('client-end')),
+    waitForFile(shot('dealer-end'), BUDGET_MS), waitForFile(shot('client-end'), BUDGET_MS),
   ]);
   for (const [s, drawn] of [[dealer, endShots[0]], [client, endShots[1]]]) {
     check(`the ${s.label} was still drawing at the end of the hand`, !!drawn, 'no screenshot');
