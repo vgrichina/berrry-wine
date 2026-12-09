@@ -17,7 +17,8 @@ const extraWat = String.raw`
       (i32.const 0) (i32.const 0) (i32.const 0))
     (i32.load (global.get $reg_base)))
   (func (export "t_last_error") (result i32) (global.get $wsa_last_error))
-  (func (export "t_set_started") (param $n i32) (global.set $wsa_started (local.get $n)))
+  ;; WSAStartup references are process-wide (9081d2e83), not an instance global.
+  (func (export "t_set_started") (param $n i32) (i32.atomic.store (global.get $WSA_STARTED_SHARED) (local.get $n)))
   (func (export "t_api_id") (result i32) (call $lookup_api_id "WSACancelBlockingCall"))
 `;
 
