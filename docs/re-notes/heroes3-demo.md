@@ -1,5 +1,17 @@
 # Heroes of Might and Magic III Demo
 
+## Fresh independent full-state RECORD through 1966 (2026-12-09)
+
+[Run 2440](heroes3-fresh-independent-record-through1966-20261209T2440.md)
+seals fresh independent RECORD 1950..1958..1966 against existing ORIGINAL2432,
+with full state, exact input joins and WARP transport/grammar equality.
+Both phase chains now end at1966; the full corpus still needs1966..1985 and
+actual d8/SpiderMonkey replay receipts. This uses frozen39f host plus the2396
+patch, canonical7c3d, twin2666 and the old region map, differing from current
+main; no source migration or new timing claim is made. Failed archived2432 RECORD
+bytes remain untouched and unqualified. Phase-specific recovery is in
+`scratch/perf-suite/heroes3_demo/unique2440/resume.json`.
+
 ## Local payload
 
 The local-only candidate is the March 1999 demo. `h3demo.exe` is a PE32 image
