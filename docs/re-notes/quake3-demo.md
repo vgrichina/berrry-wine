@@ -291,3 +291,13 @@ and runtime parents exited zero with stdout/stderr EOF. No production defect
 or runtime fix was demonstrated. FPS, visual parity, audio and full corpus
 coverage remain open. Evidence:
 `scratch/runs/20261112-quake3-current-native-arena-0204/`.
+
+### Active arena cost and 60FPS baseline (2026-12-09)
+
+[Current-main active arena measurement](quake3-active-gameplay-cost-and-60fps-20261209T2420.md)
+records original Q3DM1 movement, turning and held fire, completed compositor
+presentations, direct process USER CPU, a separately observed browser rate,
+and the measured shader-dispatch experiment. The bench browser is SwiftShader;
+a reported Intel renderer string from its fingerprinted launcher is not
+hardware-GPU evidence. Virtual guest time and the older logo timing are not
+arena FPS.
