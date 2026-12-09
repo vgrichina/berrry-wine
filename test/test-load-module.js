@@ -57,7 +57,8 @@ async function main() {
     return ptr;
   };
 
-  const name = writeString('\\DISPDIB.DLL');
+  const name = writeString('\\MISSING16.DLL');
+  const dispdib = writeString('\\DISPDIB.DLL');
   const api = writeString('LoadModule');
 
   // A module this machine does not have.
@@ -67,6 +68,14 @@ async function main() {
     'LoadModule pops its two stdcall arguments on the failure path too');
   assert.strictEqual(launches.length, 0,
     'a module that is not there is never handed to the shell');
+
+  // DISPDIB is a built-in surface (09d5-dispdib.wat), not a file: LoadModule
+  // answers it with an instance handle above 32 even though no file is
+  // there, and never hands it to the shell.
+  const dispdibHandle = e.test_call_LoadModule(dispdib, 0, api) >>> 0;
+  assert(dispdibHandle > 32, 'built-in DISPDIB.DLL loads as an instance handle');
+  assert.strictEqual(e.test_load_module_esp(), 12, 'the DISPDIB path pops two arguments');
+  assert.strictEqual(launches.length, 0, 'built-in DISPDIB is never handed to the shell');
 
   // LOADPARMS32 { WORD segEnv; LPSTR lpCmdLine; WORD *lpCmdShow; DWORD }.
   // lpCmdShow points at two words and the show command is the second.
@@ -81,14 +90,14 @@ async function main() {
 
   assert.strictEqual(e.test_call_LoadModule(name, block, api), 33,
     'a module that is there returns what the host launch returned');
-  assert.deepStrictEqual(launches.pop(), { op: 'LoadModule', file: '\\DISPDIB.DLL', show: 7 },
+  assert.deepStrictEqual(launches.pop(), { op: 'LoadModule', file: '\\MISSING16.DLL', show: 7 },
     'the parameter block supplies nCmdShow through the shared shell boundary');
   assert.strictEqual(e.test_load_module_esp(), 12,
     'and the launch path pops the same two arguments');
 
   // No block at all is an ordinary window, which is SW_SHOWNORMAL.
   assert.strictEqual(e.test_call_LoadModule(name, 0, api), 33);
-  assert.deepStrictEqual(launches.pop(), { op: 'LoadModule', file: '\\DISPDIB.DLL', show: 1 },
+  assert.deepStrictEqual(launches.pop(), { op: 'LoadModule', file: '\\MISSING16.DLL', show: 1 },
     'without a parameter block the module gets an ordinary window');
 
   // The failure code the host reports must survive, not become a handle.
