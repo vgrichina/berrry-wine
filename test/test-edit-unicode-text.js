@@ -15,6 +15,13 @@ const extraWat = String.raw`
     (call $handle_SetClipboardData (i32.const 1) (local.get $src)
       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))
   (func (export "test_create_unicode_edit") (param $class i32) (param $title i32) (result i32)
+    (call $test_create_edit (local.get $class) (local.get $title) (i32.const 0)))
+  (func (export "test_create_ansi_edit") (param $class i32) (param $title i32) (result i32)
+    (call $test_create_edit (local.get $class) (local.get $title) (i32.const 1)))
+  ;; Live heap blocks: every allocation path counts in allocs, every free in frees.
+  (func (export "test_heap_live_blocks") (result i32)
+    (i32.sub (global.get $heap_stat_allocs) (global.get $heap_stat_frees)))
+  (func $test_create_edit (param $class i32) (param $title i32) (param $ansi i32) (result i32)
     (local $saved_esp i32) (local $hwnd i32)
     (local.set $saved_esp (i32.load offset=16 (global.get $reg_base)))
     (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000))
@@ -26,12 +33,20 @@ const extraWat = String.raw`
     (call $gs32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 40)) (i32.const 100)) ;; menu/id
     (call $gs32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 44)) (i32.const 0))   ;; instance
     (call $gs32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 48)) (i32.const 0))   ;; param
-    (call $handle_CreateWindowExW
-      (i32.const 0) (local.get $class) (local.get $title)
-      (i32.const 0x50010000) (i32.const 0) (i32.const 0))
+    (if (local.get $ansi)
+      (then (call $handle_CreateWindowExA
+        (i32.const 0) (local.get $class) (local.get $title)
+        (i32.const 0x50010000) (i32.const 0) (i32.const 0)))
+      (else (call $handle_CreateWindowExW
+        (i32.const 0) (local.get $class) (local.get $title)
+        (i32.const 0x50010000) (i32.const 0) (i32.const 0))))
     (local.set $hwnd (i32.load offset=0 (global.get $reg_base)))
     (i32.store offset=16 (global.get $reg_base) (local.get $saved_esp))
     (local.get $hwnd))
+
+  ;; CreateWindowEx builds its CREATESTRUCT in this per-instance guest block
+  ;; (it used to be image_base+0x100; see $wnd_scratch).
+  (func (export "test_wnd_scratch") (result i32) (call $wnd_scratch))
 
   (func (export "test_edit_message")
     (param $hwnd i32) (param $msg i32) (param $wp i32) (param $lp i32)
@@ -69,16 +84,27 @@ const extraWat = String.raw`
   e.guest_write8(className + 9, 0);
 
   const hwnd = e.test_create_unicode_edit(className, title) >>> 0;
-  const heapAfterFirst = e.get_heap_ptr() >>> 0;
+  const liveAfterFirst = e.test_heap_live_blocks();
   assert.ok(hwnd, 'CreateWindowExW creates a Unicode EDIT');
-  assert.strictEqual(e.guest_read32((e.get_image_base() >>> 0) + 0x124) >>> 0, title,
+  assert.strictEqual(e.guest_read32((e.test_wnd_scratch() >>> 0) + 0x24) >>> 0, title,
     'CREATESTRUCTW retains the caller UTF-16 title pointer');
-  assert.strictEqual(e.guest_read32((e.get_image_base() >>> 0) + 0x128) >>> 0, className,
+  assert.strictEqual(e.guest_read32((e.test_wnd_scratch() >>> 0) + 0x28) >>> 0, className,
     'CREATESTRUCTW retains the caller UTF-16 class pointer');
   assert.ok(e.test_create_unicode_edit(className, title) >>> 0, 'a second CreateWindowExW succeeds');
-  const heapGrowth = (e.get_heap_ptr() >>> 0) - heapAfterFirst;
-  assert.ok(heapGrowth < 256,
-    `CreateWindowExW frees its 768-byte conversion buffers (per-window growth was ${heapGrowth})`);
+  const wideLive = e.test_heap_live_blocks() - liveAfterFirst;
+  // An ANSI EDIT keeps the same per-window state without any conversion.
+  // Count live blocks rather than the bump pointer: the allocator splits
+  // freed blocks from their tail, so a freed conversion buffer can strand
+  // free space below heap_ptr that is reused later, not leaked.
+  const ansiClass = e.guest_alloc(5) >>> 0;
+  const ansiTitle = e.guest_alloc(value.length + 1) >>> 0;
+  [...'EDIT\0'].forEach((c, i) => e.guest_write8(ansiClass + i, c.charCodeAt(0)));
+  [...value, '\0'].forEach((c, i) => e.guest_write8(ansiTitle + i, c.charCodeAt(0)));
+  const liveBeforeAnsi = e.test_heap_live_blocks();
+  assert.ok(e.test_create_ansi_edit(ansiClass, ansiTitle) >>> 0, 'CreateWindowExA creates an EDIT');
+  const ansiLive = e.test_heap_live_blocks() - liveBeforeAnsi;
+  assert.strictEqual(wideLive, ansiLive,
+    `CreateWindowExW frees its conversion buffers (live blocks per window: W ${wideLive}, A ${ansiLive})`);
 
   assert.strictEqual(e.test_edit_message(hwnd, 0x000c, 0, src) | 0, 1,
     'Unicode WM_SETTEXT succeeds');
