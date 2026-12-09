@@ -96,10 +96,12 @@ async function main() {
     `${slotsAfterCreate} vs ${baselineSlots}+2`);
 
   // IsDialogMessage must leave arrows for the list's selection/scroll path,
-  // while Tab, Enter and Escape still belong to the dialog manager.
+  // while Tab, Enter and Escape still belong to the dialog manager. Since
+  // 8cf9443e4 the list also requests characters (DLGC_WANTCHARS 0x80, the
+  // WIN32.HLP listbox default) for type-ahead selection.
   check('WM_GETDLGCODE requests arrows without claiming Tab or all keys',
-    e.send_message(lb, 0x0087, 0, 0) === 0x0001 &&
-    e.send_message(lb, 0x0087, 0x28, 0) === 0x0001);
+    e.send_message(lb, 0x0087, 0, 0) === 0x0081 &&
+    e.send_message(lb, 0x0087, 0x28, 0) === 0x0081);
 
   // Insert items
   const items = ['readme.txt', 'WINDOWS', 'config.ini', 'autoexec.bat'];
@@ -158,6 +160,12 @@ async function main() {
   check('listbox_get_cur_sel export agrees', e.listbox_get_cur_sel(lb) === 2);
 
   const selectedItems = e.guest_alloc(items.length * 4);
+  // LB_GETSELCOUNT / LB_GETSELITEMS are LB_ERR on a single-selection list
+  // (WIN32.HLP); the multi-row queries below run with LBS_MULTIPLESEL set.
+  check('single-selection LB_GETSELCOUNT / LB_GETSELITEMS return LB_ERR',
+    e.send_message(lb, 0x0190, 0, 0) === -1 &&
+    e.send_message(lb, 0x0191, items.length, selectedItems) === -1);
+  e.wnd_set_style_export(lb, 0x50000008); // LBS_MULTIPLESEL
   e.send_message(lb, 0x0185, 1, 0); // LB_SETSEL row 0
   e.send_message(lb, 0x0185, 1, 2); // LB_SETSEL row 2
   check('LB_SETSEL and LB_GETSEL retain multiple rows',
@@ -171,6 +179,7 @@ async function main() {
     new DataView(memory.buffer).getUint32(selectedItems - e.get_image_base() + 0x12004, true) === 2);
   check('listbox_get_sel export agrees', e.listbox_get_sel(lb, 0) === 1 && e.listbox_get_sel(lb, 2) === 1);
 
+  e.wnd_set_style_export(lb, 0x50000000);
   e.send_message(lb, 0x0186, 2, 0); // restore single selection for following checks
 
   // Out-of-range LB_SETCURSEL → -1
@@ -249,7 +258,7 @@ async function main() {
   const dataLb = e.test_create_listbox(0, 0, 200, 100);
   e.wnd_set_style_export(dataLb, 0x50000020);
   check('owner-draw list also requests dialog arrows',
-    e.send_message(dataLb, 0x0087, 0x28, 0) === 0x0001);
+    e.send_message(dataLb, 0x0087, 0x28, 0) === 0x0081);
   const objectData = 0x4f9ce1f0;
   check('owner-draw LB_ADDSTRING accepts null item data',
     e.send_message(dataLb, 0x0180, 0, 0) === 0);
