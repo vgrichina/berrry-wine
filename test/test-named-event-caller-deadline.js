@@ -120,11 +120,15 @@ if (mode === 'actor' || workerData?.deadlineActor) {
       const clock = c.waitClock({ callerEntry: true });
       assert.equal(typeof clock.tick, 'string');
       assert.throws(() => c._call({ op: 'waitClock', callerClock: { domain: 'unrelated-boot-or-namespace', tick: process.hrtime.bigint().toString() } }), { code: 'ECLOCKSCOPE' });
-      const readlink = fs.readlinkSync;
-      try {
-        fs.readlinkSync = () => { throw new Error('proc unavailable'); };
-        assert.throws(() => c.waitClock({ callerEntry: true }), { code: 'ECLOCKSCOPE' });
-      } finally { fs.readlinkSync = readlink; }
+      // The time-namespace identity is Linux procfs; macOS has one
+      // monotonic clock per boot and no namespace to lose.
+      if (process.platform === 'linux') {
+        const readlink = fs.readlinkSync;
+        try {
+          fs.readlinkSync = () => { throw new Error('proc unavailable'); };
+          assert.throws(() => c.waitClock({ callerEntry: true }), { code: 'ECLOCKSCOPE' });
+        } finally { fs.readlinkSync = readlink; }
+      }
       const version = Object.getOwnPropertyDescriptor(process.versions, 'node');
       try {
         Object.defineProperty(process.versions, 'node', { value: 'unqualified' });

@@ -42,6 +42,10 @@ if (mode === 'actor' || workerData?.independentActor) {
     const output = { kind: isMainThread ? 'subprocess' : 'Worker', stamp, state: result.state };
     if (isMainThread) process.send(output); else parentPort.postMessage(output);
   } finally { c.shutdown(); }
+} else if (mode === 'suite' && process.platform !== 'linux') {
+  // Every case here injects its delay or fault into the Linux procfs reads
+  // that form the clock domain (boot_id, /proc/thread-self/ns/time).
+  console.log(`SKIP Linux procfs caller-clock mutation suite (platform ${process.platform})`);
 } else if (mode === 'suite') {
   const out = process.env.EVIDENCE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'caller-independent-'));
   fs.mkdirSync(out, { recursive: true });
