@@ -28,9 +28,12 @@ if (LOG) {
     seen.add(abs);
     try { fs.appendFileSync(LOG, abs + '\n'); } catch (_) { /* best effort */ }
   };
-  const isMissing = (err) => err && err.code === 'ENOENT';
+  // copyFile's first argument is the path it reads; its ENOENT may instead be a
+  // missing destination directory, so only an absent source is recorded.
+  const isMissing = (err, target, name) => err && err.code === 'ENOENT' &&
+    (!String(name).startsWith('copyFile') || !fs.existsSync(target));
 
-  for (const name of ['readFileSync', 'openSync', 'statSync', 'readdirSync', 'opendirSync']) {
+  for (const name of ['readFileSync', 'openSync', 'statSync', 'readdirSync', 'opendirSync', 'copyFileSync']) {
     const original = fs[name];
     if (typeof original !== 'function') continue;
     fs[name] = function patchedSync(target, ...rest) {
@@ -40,13 +43,13 @@ if (LOG) {
         if (out === undefined && name === 'statSync') record(target);
         return out;
       } catch (err) {
-        if (isMissing(err)) record(target);
+        if (isMissing(err, target, name)) record(target);
         throw err;
       }
     };
   }
 
-  for (const name of ['readFile', 'open', 'stat', 'readdir']) {
+  for (const name of ['readFile', 'open', 'stat', 'readdir', 'copyFile']) {
     const original = fs[name];
     if (typeof original !== 'function') continue;
     fs[name] = function patchedAsync(target, ...rest) {
@@ -54,7 +57,7 @@ if (LOG) {
       if (cbIndex >= 0 && typeof rest[cbIndex] === 'function') {
         const cb = rest[cbIndex];
         rest[cbIndex] = function wrappedCallback(err, ...out) {
-          if (isMissing(err)) record(target);
+          if (isMissing(err, target, name)) record(target);
           return cb.call(this, err, ...out);
         };
       }
@@ -63,12 +66,12 @@ if (LOG) {
   }
 
   const promises = fs.promises;
-  for (const name of ['readFile', 'open', 'stat', 'readdir']) {
+  for (const name of ['readFile', 'open', 'stat', 'readdir', 'copyFile']) {
     const original = promises[name];
     if (typeof original !== 'function') continue;
     promises[name] = function patchedPromise(target, ...rest) {
       return original.call(this, target, ...rest).catch((err) => {
-        if (isMissing(err)) record(target);
+        if (isMissing(err, target, name)) record(target);
         throw err;
       });
     };

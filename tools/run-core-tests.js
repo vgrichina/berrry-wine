@@ -135,10 +135,24 @@ const NOT_FIXTURES = ['build/', 'test/output/', 'node_modules/', '.git/'];
 
 // The gitignored paths, among those a test tried to read and found missing:
 // test/binaries/ and the other game-media trees CI never has. One git call.
+// A path read through a tracked symlink (the repo-root `binaries` ->
+// test/binaries) names the ignored tree only after resolving the link; git
+// check-ignore refuses a path "beyond a symbolic link". Resolve the deepest
+// existing ancestor and keep the missing tail.
+function throughLinks(p) {
+  let dir = p, tail = '';
+  while (dir !== path.dirname(dir) && !fs.existsSync(dir)) {
+    tail = path.join(path.basename(dir), tail);
+    dir = path.dirname(dir);
+  }
+  try { return path.join(fs.realpathSync(dir), tail); } catch (_) { return p; }
+}
+
 function missingFixtures(missingLog) {
   let paths;
   try { paths = fs.readFileSync(missingLog, 'utf8').split('\n').filter(Boolean); } catch (_) { return []; }
-  const rel = [...new Set(paths.map(p => path.relative(ROOT, p).split(path.sep).join('/')))]
+  const root = fs.realpathSync(ROOT);
+  const rel = [...new Set(paths.map(p => path.relative(root, throughLinks(p)).split(path.sep).join('/')))]
     .filter(p => p && !p.startsWith('..') && !NOT_FIXTURES.some(prefix => p.startsWith(prefix)));
   if (!rel.length) return [];
   const r = spawnSync('git', ['check-ignore', '--no-index', '--stdin'], { cwd: ROOT, input: rel.join('\n') + '\n', encoding: 'utf8' });
@@ -290,7 +304,7 @@ function countResults(results) {
   return counts;
 }
 
-function writeSummary(file, title, results, wallSeconds) {
+function writeSummary(file, title, results, wallSeconds, knownFile = 'tools/ci-known-failures.json') {
   const counts = countResults(results);
   const lines = [];
   lines.push(`## ${title}`, '');
@@ -300,7 +314,7 @@ function writeSummary(file, title, results, wallSeconds) {
   lines.push('');
   lines.push('Skips are not passes: a skipped test did not run its checks on this host, usually because a ' +
     'gitignored fixture under `test/binaries/` or a platform tool is absent. KNOWN-FAIL tests are red on main ' +
-    'for a measured reason listed in `tools/ci-known-failures.json`; they do not fail the job and are not passes either.');
+    `for a measured reason listed in \`${knownFile}\`; they do not fail the job and are not passes either.`);
   const section = (status, heading, open) => {
     const rows = results.filter(r => r.status === status);
     if (!rows.length) return;
@@ -313,7 +327,7 @@ function writeSummary(file, title, results, wallSeconds) {
   const fixed = results.filter(r => r.status === 'PASS' && r.note);
   if (fixed.length) {
     lines.push('', `### Known failures that now pass (${fixed.length})`, '');
-    for (const r of fixed) lines.push(`- \`${r.file}\`: remove it from \`tools/ci-known-failures.json\``);
+    for (const r of fixed) lines.push(`- \`${r.file}\`: remove it from \`${knownFile}\``);
   }
   section('SKIP', 'Skipped', false);
   section('KNOWN', 'Known failures', false);
@@ -356,7 +370,8 @@ function aggregate(opts) {
       '(build failed, runner lost, or cancelled); their tests are neither passed nor skipped');
   }
   if (opts.summary) {
-    writeSummary(opts.summary, `Core tests: ${tier} tier, ${records.length}/${expected} shard(s), slowest shard ${wall.toFixed(0)} s`, results, wall);
+    writeSummary(opts.summary, `Core tests: ${tier} tier, ${records.length}/${expected} shard(s), slowest shard ${wall.toFixed(0)} s`, results, wall,
+      records[0].knownFailures || undefined);
   }
   if (opts.recordKnown) recordKnownFailures(opts.recordKnown, records);
   process.exit(counts.FAIL || records.length !== expected ? 1 : 0);
@@ -439,11 +454,12 @@ async function main() {
 
   if (opts.summary) {
     writeSummary(opts.summary, `Core tests: ${opts.tier}${opts.shard ? ` shard ${opts.shard.index}/${opts.shard.count}` : ''}`,
-      results, wall);
+      results, wall, opts.knownFailures || undefined);
   }
   if (opts.json) {
     fs.mkdirSync(path.dirname(path.resolve(opts.json)), { recursive: true });
     fs.writeFileSync(opts.json, JSON.stringify({ tier: opts.tier, shard: opts.shard, wallSeconds: wall, counts,
+      knownFailures: opts.knownFailures || null,
       platform: `${process.platform}-${process.arch}`, node: process.version,
       commit: process.env.GITHUB_SHA || null, results }, null, 1) + '\n');
   }
