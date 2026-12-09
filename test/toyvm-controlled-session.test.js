@@ -167,6 +167,10 @@ async function main() {
   console.log('PASS PURE_CONTROL_ONLY_NO_NATIVE persistent reviews/consequences/tombstones/ownership/finally-release/immutable watchdog');
 }
 
+// The watchdog is gone either before the open (ENOENT) or between the open
+// and the read of /proc/PID/stat (ESRCH, seen in CI run 48285224628).
+const gone = err => err.code === 'ENOENT' || err.code === 'ESRCH';
+
 async function victimTest(mode) {
   const child = spawn(process.execPath, [__filename, mode], { stdio: ['ignore', 'pipe', 'pipe'] });
   let stdout = '', stderr = '';
@@ -184,11 +188,11 @@ async function victimTest(mode) {
   for (let i = 0; i < 100; i++) {
     try {
       if (fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].startsWith('Z ')) break;
-    } catch (err) { if (err.code === 'ENOENT') break; throw err; }
+    } catch (err) { if (gone(err)) break; throw err; }
     await delay(10);
   }
   try { assert(fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].startsWith('Z ')); }
-  catch (err) { if (err.code !== 'ENOENT') throw err; }
+  catch (err) { if (!gone(err)) throw err; }
   console.log(JSON.stringify({ label: 'PURE_CONTROL_ONLY_NO_NATIVE', mode, ownerPid: child.pid,
     watchdogPid: pid, ...result, stdout: stdout.trim() }));
 }
