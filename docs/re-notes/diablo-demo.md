@@ -502,3 +502,19 @@ four finite inspection scopes closed 0/null/no leaks on distinct sequential quie
 boxes after SHA/fsync retention. Frozen2fb/48de626/terminalpatch/7c3d/twin2666/oldmap/
 Node24.22.1 remain distinct from current main. Recovery/resume is in unique2492.
 Whole1847/100pub/fullcorpus/native5d8+5SM remain incomplete; no new performance claim.
+
+## Actual frozen-runtime full-state pair through 1783 (2026-12-09)
+
+[The 2500 continuation](diablo-exact-capture-suffix-through1783-20261209T2500.md) seals ORIGINAL and independent RECORD
+1767..1775..1783, indices 8/9, from separate own1767 saves and own1775 joins,
+without rerunning completed 1703..1767. New suffix: 15 authentic publications,
+163486 crossings and 4198153 abstract guest milliseconds per phase.
+Joined prefix: 77 publications, 779810 crossings and 21252152 guest milliseconds.
+Full512 including zeros, 3 actual instances, 4466 live/4465 base globals,
+19hosts, 23chunks, all crossings/inputcoverage/publication fields, genuine
+same-process copy receipts and exact queues pass. Ordinary1772 release/1776 press
+remain unchanged; no boundary release or fixed publication count. Four guest and
+four finite inspection scopes closed 0/null/no leaks on distinct sequential quiet
+boxes after SHA/fsync retention. Frozen2fb/48de626/terminalpatch/7c3d/twin2666/oldmap/
+Node24.22.1 remain distinct from current main. Recovery/resume is in unique2500.
+Whole1847/100pub/fullcorpus/native5d8+5SM remain incomplete; no new performance claim.
