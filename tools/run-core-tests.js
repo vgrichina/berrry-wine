@@ -5,7 +5,7 @@
 //
 //   node tools/run-core-tests.js [--tier=unit] [-jN|--jobs=N] [--timeout=SEC]
 //        [--heap=MB] [--only=REGEX] [--shard=I/N] [--known-failures=FILE]
-//        [--heartbeat=SEC] [--summary=FILE] [--json=FILE]
+//        [--heartbeat=SEC] [--mem-guard=MB] [--summary=FILE] [--json=FILE]
 //   node tools/run-core-tests.js --aggregate=DIR [--summary=FILE]
 //        [--record-known-failures=tools/ci-known-failures.json]
 //
@@ -90,6 +90,7 @@ function parseArgs(argv) {
       }
     } else if ((m = /^--known-failures=(.+)$/.exec(a))) opts.knownFailures = m[1];
     else if ((m = /^--heartbeat=(\d+)$/.exec(a))) opts.heartbeat = Number(m[1]);
+    else if ((m = /^--mem-guard=(\d+)$/.exec(a))) opts.memGuard = Number(m[1]);
     else if ((m = /^--summary=(.*)$/.exec(a))) opts.summary = m[1] || null;
     else if ((m = /^--json=(.+)$/.exec(a))) opts.json = m[1];
     else if ((m = /^--aggregate=(.+)$/.exec(a))) opts.aggregate = m[1];
@@ -153,6 +154,54 @@ function killTree(child) {
   }
 }
 
+// Tests in flight: name -> { child, killedFor }.
+const LIVE = new Map();
+
+// Resident bytes per process group, from /proc (Linux only; {} elsewhere).
+function groupRss() {
+  const rss = new Map();
+  let pids;
+  try { pids = fs.readdirSync('/proc').filter(p => /^\d+$/.test(p)); } catch (_) { return rss; }
+  const page = 4096;
+  for (const pid of pids) {
+    try {
+      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
+      const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
+      const pgrp = Number(fields[2]);
+      const resident = Number(fs.readFileSync(`/proc/${pid}/statm`, 'utf8').split(' ')[1]) * page;
+      rss.set(pgrp, (rss.get(pgrp) || 0) + resident);
+    } catch (_) { /* process exited meanwhile */ }
+  }
+  return rss;
+}
+
+// --mem-guard=MB: when the host's available memory drops below MB, kill the
+// in-flight test whose process group holds the most memory and report it as
+// FAIL, instead of letting the kernel OOM-kill the CI runner itself (which
+// loses the whole shard's results). One test that ballooned past 12 GB in a
+// few seconds did exactly that on GitHub's 16 GB runners.
+function startMemoryGuard(limitMb) {
+  const timer = setInterval(() => {
+    const availMb = os.freemem() / 1048576;
+    if (availMb >= limitMb || !LIVE.size) return;
+    const rss = groupRss();
+    let victim = null;
+    let most = -1;
+    for (const [name, entry] of LIVE) {
+      if (entry.killedFor) continue;
+      const bytes = rss.get(entry.child.pid) ?? 0;
+      if (bytes > most) { most = bytes; victim = [name, entry]; }
+    }
+    if (!victim) return;
+    const [name, entry] = victim;
+    entry.killedFor = `killed by memory guard: host had ${availMb.toFixed(0)} MB available (< ${limitMb}), ` +
+      `test process group resident ${(most / 1048576).toFixed(0)} MB`;
+    console.log(`[mem-guard] ${name}: ${entry.killedFor}`);
+    killTree(entry.child);
+  }, 500);
+  timer.unref();
+}
+
 function runOne(file, opts, timeouts, known, logDir) {
   return new Promise((resolve) => {
     const name = path.basename(file, '.js');
@@ -177,17 +226,24 @@ function runOne(file, opts, timeouts, known, logDir) {
     });
     let timedOut = false;
     const timer = cap > 0 ? setTimeout(() => { timedOut = true; killTree(child); }, cap * 1000) : null;
+    const entry = { child, killedFor: null };
+    LIVE.set(name, entry);
     let finished = false;
     const finish = (code, signal) => {
       if (finished) return;
       finished = true;
+      LIVE.delete(name);
       if (timer) clearTimeout(timer);
       fs.closeSync(out);
       const seconds = (Date.now() - start) / 1000;
       const log = fs.readFileSync(logPath, 'utf8');
       let status;
       let reason = '';
-      if (timedOut) {
+      if (entry.killedFor) {
+        status = 'FAIL';
+        reason = entry.killedFor;
+        fs.appendFileSync(logPath, `\nrun-core-tests: ${entry.killedFor}\n`);
+      } else if (timedOut) {
         status = 'FAIL';
         reason = `timeout after ${cap}s`;
         fs.appendFileSync(logPath, `\nrun-core-tests: killed after ${cap}s wall clock\n`);
@@ -211,7 +267,11 @@ function runOne(file, opts, timeouts, known, logDir) {
       let note = '';
       if (known.has(file)) {
         if (status === 'FAIL') { status = 'KNOWN'; note = known.get(file); }
-        else if (status === 'PASS') note = 'listed as a known failure but PASSED: remove it from the known-failures file';
+        // A "flaky:" entry was measured both passing and failing; its pass is
+        // expected sometimes and is not a removal hint.
+        else if (status === 'PASS' && !/^flaky\b/i.test(known.get(file))) {
+          note = 'listed as a known failure but PASSED: remove it from the known-failures file';
+        }
       }
       resolve({ file, name, status, reason, note, seconds, log: path.relative(ROOT, logPath) });
     };
@@ -360,6 +420,7 @@ async function main() {
     console.log(`[heartbeat] ${results.length}/${files.length} done; free ${(os.freemem() / 1048576).toFixed(0)} MB; running: ${running}`);
   }, opts.heartbeat * 1000) : null;
   if (heartbeat) heartbeat.unref();
+  if (opts.memGuard > 0) startMemoryGuard(opts.memGuard);
   async function worker() {
     while (next < files.length) {
       const file = files[next++];

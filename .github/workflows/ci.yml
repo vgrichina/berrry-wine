@@ -55,11 +55,13 @@ jobs:
       - name: Build
         run: bash tools/build.sh
 
-      # Three at a time: each test maps a 512 MiB shared guest memory and four
-      # at once lost a 16 GB runner (shutdown signal) on the first run.
+      # Three at a time, each test mapping a 512 MiB shared guest memory. The
+      # memory guard kills (and FAILs) the test holding the most memory when
+      # the 16 GB runner drops below 3 GB available: without it one ballooning
+      # test got the runner itself OOM-lost, taking the shard's results along.
       - name: Unit tier shard ${{ matrix.shard }}
         run: >
-          node tools/run-core-tests.js --tier=unit --jobs=3 --heartbeat=20
+          node tools/run-core-tests.js --tier=unit --jobs=3 --heartbeat=20 --mem-guard=3000
           --shard=${{ matrix.shard }}/${{ env.SHARDS }}
           --known-failures=tools/ci-known-failures.json
           --json=test/output/core/shard-${{ matrix.shard }}.json
