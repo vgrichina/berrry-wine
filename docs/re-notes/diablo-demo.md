@@ -486,3 +486,19 @@ retention before archive. Frozen 2fb host / 48de626 tools / canonical7c3d / twin
 / oldmap / Node24.22.1 remain distinct from current main and later rendering fixes.
 Recovery/resume is in unique2476. Whole1847/100 publications/fullcorpus/native
 5 d8 + 5 SM remain incomplete; no new performance claim or worker.
+
+## Actual frozen-runtime full-state pair through 1767 (2026-12-09)
+
+[The 2492 continuation](diablo-exact-capture-suffix-through1767-20261209T2492.md) seals ORIGINAL and independent RECORD
+1751..1759..1767, indices 6/7, from separate own1751 saves and own1759 joins,
+without rerunning completed 1703..1751. New suffix: 15 authentic publications,
+144044 crossings and 4395549 abstract guest milliseconds per phase.
+Joined prefix: 62 publications, 616324 crossings and 17053999 guest milliseconds.
+Full512 including zeros, 3 actual instances, 4466 live/4465 base globals,
+19hosts, 23chunks, all crossings/inputcoverage/publication fields, genuine
+same-process copy receipts and exact queues pass. Ordinary1752 press/1772 release
+remain unchanged; no boundary release or fixed publication count. Four guest and
+four finite inspection scopes closed 0/null/no leaks on distinct sequential quiet
+boxes after SHA/fsync retention. Frozen2fb/48de626/terminalpatch/7c3d/twin2666/oldmap/
+Node24.22.1 remain distinct from current main. Recovery/resume is in unique2492.
+Whole1847/100pub/fullcorpus/native5d8+5SM remain incomplete; no new performance claim.
