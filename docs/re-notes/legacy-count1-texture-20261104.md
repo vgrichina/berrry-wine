@@ -124,3 +124,5 @@ The concrete blocker to a semantic COUNT1 repair is the unsupported DX7 output
 contract. Any future compatibility policy needs an explicit scope and native
 D3D7 reference evidence; this assignment does not choose one. The documented
 characterization is complete and this single-task worker stops.
+
+> **2026-12-09 (issue #43):** test-legacy-count1-texture.js was deleted: it spliced into a test seam that 51ca79f5d removed with the old JS D3DIM GPU path, so it could no longer run. Recover it from git history if the contract is ever re-tested.

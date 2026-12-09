@@ -98,3 +98,5 @@ occurred. Assigned box ID/state/expiry: NA; lifecycle stays with coordinator.
 Next prerequisite: retain authoritative DX7 lighting/alpha/material-source
 contract before choosing supported computed-color positives. This single
 assignment stops at that documented prerequisite.
+
+> **2026-12-09 (issue #43):** test-legacy-processvertices-computed-lighting.js was deleted: it spliced into a test seam that 51ca79f5d removed with the old JS D3DIM GPU path, so it could no longer run. Recover it from git history if the contract is ever re-tested.

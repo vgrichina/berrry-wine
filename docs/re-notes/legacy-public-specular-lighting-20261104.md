@@ -96,3 +96,5 @@ API, box lifecycle, deployment or subworkers. Coordinator retains all future
 runtime/shutdown ownership. Next: provide the retained exact primary page and
 images above, then demonstrate the directional public COM defect before a
 bounded producer correction and discriminating controls.
+
+> **2026-12-09 (issue #43):** test-legacy-public-specular-lighting.js was deleted: it spliced into a test seam that 51ca79f5d removed with the old JS D3DIM GPU path, so it could no longer run. Recover it from git history if the contract is ever re-tested.

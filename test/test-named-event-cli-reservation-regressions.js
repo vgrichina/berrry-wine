@@ -5,7 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
 const Module = require('node:module');
-const file = path.join(__dirname, 'test-named-event-finite-single.js');
+// Historical old-ABI suite; not a standalone test (it slices the pre-e4cf85551
+// wh.wait_single adapter), only the source this file rewrites and runs.
+const file = path.join(__dirname, 'named-event-finite-single-suite.js');
 let text = fs.readFileSync(file, 'utf8');
 function replace(old, value) { assert(text.includes(old), old); text = text.replace(old, value); }
 replace("cli.indexOf('    wh.wait_single = (handle, timeout) => {')", "cli.indexOf('    wh.wait_single = (handle, timeout, entry) => {')");

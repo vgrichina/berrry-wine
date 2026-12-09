@@ -140,3 +140,5 @@ than copied. Closed large JSON/logs are gzip compressed with a verified SHA
 roundtrip. No source archive, module/media copy, Chrome, local game, remote
 runtime/API/lifecycle action, deployment or subworker was used. No box was
 assigned; runtime lifecycle ownership remains with the coordinator.
+
+> **2026-12-09 (issue #43):** test-legacy-generated-coordinate-contract.js was deleted: it spliced into a test seam that 51ca79f5d removed with the old JS D3DIM GPU path, so it could no longer run. Recover it from git history if the contract is ever re-tested.

@@ -130,3 +130,5 @@ Next prerequisite for changing dimensional native output is a supported-path
 contract or native Windows D3D7 ProcessVertices-to-Lock reference that settles
 generated output-set/dimensional semantics. No speculative producer fix is
 justified by these passing UV results. This single task stops here.
+
+> **2026-12-09 (issue #43):** test-legacy-native-processvertices-output.js was deleted: it spliced into a test seam that 51ca79f5d removed with the old JS D3DIM GPU path, so it could no longer run. Recover it from git history if the contract is ever re-tested.

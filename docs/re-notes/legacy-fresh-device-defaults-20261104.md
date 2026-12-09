@@ -90,3 +90,5 @@ and directional `5ac786cfd29b3d668620325511a4d66e54400aac`.
 This task used offline Node/Wasm only, with no Chrome, game, boat API, workers,
 deployment or lifecycle action. Box ID/state/expiry: not applicable. The
 coordinator owns future runtime allocation and shutdown.
+
+> **2026-12-09 (issue #43):** test-legacy-fresh-device-defaults.js was deleted: it spliced into a test seam that 51ca79f5d removed with the old JS D3DIM GPU path, so it could no longer run. Recover it from git history if the contract is ever re-tested.
