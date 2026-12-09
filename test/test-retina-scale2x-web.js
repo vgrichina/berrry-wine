@@ -8,14 +8,24 @@ const puppeteer = require('puppeteer');
 const { startStaticServer } = require('./static-server');
 
 const ROOT = path.join(__dirname, '..');
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const MAC_CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+
+async function chromePath() {
+  if (process.env.CHROME) return process.env.CHROME;
+  if (fs.existsSync(MAC_CHROME)) return MAC_CHROME;
+  return puppeteer.executablePath(); // Puppeteer's own Chrome (Linux CI)
+}
 
 (async () => {
   const server = await startStaticServer({ root: ROOT });
+  // A failed launch must still close the server, or its listening socket
+  // keeps Node alive until the runner's timeout.
+  let browser;
+  try {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-retina-scale2x-'));
-  const browser = await puppeteer.launch({
+  browser = await puppeteer.launch({
     headless: true,
-    executablePath: CHROME,
+    executablePath: await chromePath(),
     userDataDir: profile,
     timeout: 30000,
     args: [
@@ -405,6 +415,8 @@ const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/M
     console.log('PASS  auto 2x/3x/4x, HQ correction, Retina staging, aspect ratio, and CRT');
   } finally {
     await browser.close();
+  }
+  } finally {
     if (server.closeAllConnections) server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));
   }
