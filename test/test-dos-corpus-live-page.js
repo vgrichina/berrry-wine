@@ -31,7 +31,7 @@ const ROOT = path.join(__dirname, '..');
 const DOCS = path.join(ROOT, 'docs', 'dos-corpus');
 // The installed browser, the way the other web tests here find it -- puppeteer
 // has no downloaded Chrome in this tree.
-const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+const CHROME = process.env.CHROME || undefined; // undefined: Puppeteer's managed browser
 
 const TYPES = {
   '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png',

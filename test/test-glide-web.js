@@ -30,7 +30,7 @@ const FIXTURE = `(function(){var module={exports:{}};var require=function(){retu
   if (process.argv.includes('--swiftshader')) args.push('--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader');
   const browser = await puppeteer.launch({
     headless: true,
-    executablePath: process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    executablePath: process.env.CHROME || undefined,
     args
   });
   try {

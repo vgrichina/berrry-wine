@@ -19,8 +19,7 @@ const {startStaticServer,closeServer}=require('./static-server');
     const args=['--no-first-run','--no-default-browser-check'];
     if(process.argv.includes('--no-sandbox'))args.push('--no-sandbox');
     if(process.argv.includes('--swiftshader'))args.push('--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader');
-    browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args,protocolTimeout:120000});
+    browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||undefined,args,protocolTimeout:120000});
     const page=await browser.newPage();
     page.on('pageerror',error=>console.error('pageerror:',error.message));
     page.on('console',message=>{if(message.type()==='error')console.error('browser console:',message.text());});
