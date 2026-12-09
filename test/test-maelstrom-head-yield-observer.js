@@ -3,7 +3,7 @@ const assert = require('assert/strict'), fs = require('fs'), vm = require('vm');
 const o = require('../tools/maelstrom-head-yield-observer.cjs');
 const config = { watchAddr: 0, start: 36163, size: 1000, limit: 1,
   traceAddrs: [0x7a3362], breaks: [], countAddrs: [0x7a3362, 0x7a3366] };
-const input = fs.readFileSync(process.argv[2], 'utf8'), exportsSource = fs.readFileSync(process.argv[3], 'utf8');
+const { runner: input, exportsSource } = require('./helpers/maelstrom-pinned-inputs')();
 assert.equal(o.transform(input), input);
 assert.equal(o.transform(input, { enabled: false }), input);
 const output = o.transform(input, { enabled: true, exportsSource });

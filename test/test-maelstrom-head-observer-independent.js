@@ -2,8 +2,9 @@
 // Independent observer review: no native instantiation or guest execution.
 const assert = require('assert/strict'), fs = require('fs'), vm = require('vm');
 const o = require('../tools/maelstrom-head-yield-observer.cjs');
-const source = fs.readFileSync(process.argv[2], 'utf8');
-const output = o.transform(source, { enabled: true, exportsSource: fs.readFileSync(process.argv[3], 'utf8') });
+const pinned = require('./helpers/maelstrom-pinned-inputs')();
+const source = pinned.runner;
+const output = o.transform(source, { enabled: true, exportsSource: pinned.exportsSource });
 const head = 0x7a3362, code = [0x8b, 0xe8, 0xff, 0xd7, 0x83, 0x38, 4];
 const config = { watchAddr: 0, start: 36163, size: 1000, limit: 1,
   traceAddrs: [head], breaks: [], countAddrs: [head, head + 4] };

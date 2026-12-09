@@ -25,6 +25,7 @@ const ROOT = path.join(__dirname, '..');
 const OUT = path.join(ROOT, 'test', 'output', 'icon-extract');
 const NE = path.join(ROOT, 'test', 'binaries', 'win98-16bit', 'MSHEARTS.EXE');
 const PE = path.join(ROOT, 'test', 'binaries', 'win98-apps', 'notepad98.exe');
+const TRACKED_PE = path.join(ROOT, 'test', 'binaries', 'entertainment-pack', 'freecell.exe');
 
 let passed = 0;
 let failed = 0;
@@ -85,11 +86,16 @@ for (const [label, file, expect] of [['NE (16-bit)', NE, 32], ['PE (32-bit)', PE
 const fastIconDir = path.join(ROOT, 'icons', 'apps');
 const expectedFastIcons = new Set();
 const fastIconErrors = [];
+// A PNG whose executable is not on this machine (gitignored test/binaries, or
+// a WAT-native app with no exe at all) cannot be re-derived here, so it is
+// neither verified nor called stale.
+const unverifiable = new Set();
 for (const [id] of [...DESKTOP_APPS, ...LOCAL_CANDIDATE_APPS]) {
   const app = APPS[id];
   if (app && app.preExtractIcon === false) continue;
-  const icon = app && fs.existsSync(path.join(ROOT, app.exe))
-    ? extractIconRgba(fs.readFileSync(path.join(ROOT, app.exe))) : null;
+  const present = !!(app && app.exe && fs.existsSync(path.join(ROOT, app.exe)));
+  if (app && !present) unverifiable.add(`${encodeURIComponent(id)}.png`);
+  const icon = present ? extractIconRgba(fs.readFileSync(path.join(ROOT, app.exe))) : null;
   if (!icon) continue;
   const name = `${encodeURIComponent(id)}.png`;
   expectedFastIcons.add(name);
@@ -103,7 +109,7 @@ for (const [id] of [...DESKTOP_APPS, ...LOCAL_CANDIDATE_APPS]) {
 }
 if (fs.existsSync(fastIconDir)) {
   for (const name of fs.readdirSync(fastIconDir).filter(name => name.endsWith('.png'))) {
-    if (!expectedFastIcons.has(name)) fastIconErrors.push(`${name}: stale file`);
+    if (!expectedFastIcons.has(name) && !unverifiable.has(name)) fastIconErrors.push(`${name}: stale file`);
   }
 }
 check(`all ${expectedFastIcons.size} pre-extracted desktop icons match their executables`,
@@ -180,7 +186,9 @@ async function checkFastPath() {
 
     // A missing PNG must retain the old behavior: fetch the EXE, decode its
     // resource, and install the resulting data URL.
-    const peBytes = fs.readFileSync(PE);
+    // Any PE with an icon serves; fall back to a force-tracked one when the
+    // gitignored notepad98.exe is absent (CI).
+    const peBytes = fs.readFileSync(fs.existsSync(PE) ? PE : TRACKED_PE);
     global.fetch = async url => {
       if (String(url).endsWith('app-icon-manifest.json')) return serveManifest(url);
       exeFetches++;
