@@ -89,6 +89,10 @@ assert.deepStrictEqual(renderer.inputQueue[0], {
   mouseX: 132,
   mouseY: 79,
   mouseButtons: 1,
+  // _dispatchMouseEvent stamps the owning process (none in this harness)
+  // and the cursor-warp generation on every mouse event.
+  pointerProcess: undefined,
+  cursorWarpSerial: 0,
 });
 
 renderer.handleMouseUp(132, 79, 0);
@@ -103,6 +107,8 @@ assert.deepStrictEqual(renderer.inputQueue[1], {
   mouseX: 132,
   mouseY: 79,
   mouseButtons: 0,
+  pointerProcess: undefined,
+  cursorWarpSerial: 0,
 });
 
 console.log('PASS  Worker-mode dialog BUTTON clicks go through the guest message pump');
