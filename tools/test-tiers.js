@@ -172,6 +172,16 @@ const QUARANTINE_REASONS = Object.freeze({
     'block of test-legacy-projected-coordinate-contract.js (seam "await setState({...state,flags:0,selector:0,matrix:identity});"), ' +
     'which 51ca79f5d removed with the old JS D3DIM GPU path, and its --wasm route asserts held-command immutability and ' +
     'queued records only that path produced. test-legacy-variable-q-fog.js reuses this fixture (SKIPs in CI for calc.exe).',
+  'test-named-event-reserved-cli.js':
+    'Obsolete pre-fix reproducer, pending owner decision (issue #43): its own banner says "BLOCKER reproducer, not reservation/CLI ' +
+    'acceptance"; it slices the old wh.wait_single = (handle, timeout) => { adapter, which e4cf85551 replaced (it now takes an entry), ' +
+    'and asserts the pre-fix behaviour. Current acceptance: test-named-event-cli-end-to-end.js, test-named-event-cli-reservation-regressions.js.',
+  'test-named-event-worker-entry-boundary.js':
+    'Obsolete consumer-boundary diagnostic, pending owner decision (issue #43): slices the same pre-e4cf85551 wh.wait_single adapter ' +
+    'and asserts the pre-fix behaviour; covered now by test-named-event-cli-end-to-end.js.',
+  'test-named-event-finite-single.js':
+    'Historical old-ABI suite (issue #43): standalone it slices the pre-e4cf85551 wh.wait_single adapter. Keep the file: ' +
+    'test-named-event-cli-reservation-regressions.js loads it as a module and rewrites it for the current ABI, which is where it runs.',
 });
 
 const unitExceptions = new Set(UNIT_EXCEPTIONS);
