@@ -48,6 +48,8 @@ function boot(mutation='') {
     (global $image_base i32 (i32.const 0x400000))
     (global $GUEST_BASE i32 (i32.const 4096))
     (global $eip_redirected (mut i32) (i32.const 0))
+    ;; No page-backed image tail: the direct-window hole is empty.
+    (global $g2w_direct_end i32 (i32.const 0x400000)) (global $g2w_hole_end i32 (i32.const 0x400000))
     ${['$gl8','$gl16','$gl32'].map(n=>form(registers,n).split('(region.end $DIRECT_WINDOW)').join('(i32.const 0x400000)')).join('\n')}
     ${body}
     (export "invoke" (func $handle_glColor_integer))

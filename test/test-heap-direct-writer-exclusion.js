@@ -78,14 +78,19 @@ async function main() {
   const called = new Set([...slice.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m => m[1]));
   assert.deepEqual([...called].sort(), ['$hp_direct_apply', '$hp_direct_claim_apply', '$hp_direct_span', '$hp_member', '$heap_bin_get', '$heap_bin_set', '$heap_bin_index', '$heap_fl_forget', '$hp_bin_push', '$hp_bins_flush_apply', '$hx_publication_enter', '$hx_publication_leave'].sort());
   assert.doesNotMatch(slice, /\((?:call_indirect|return_call|[if]\d+\.atomic\.wait|memory\.grow)\b/);
-  assert.doesNotMatch(slice, /\$heap_header_(?:read|span)_quiescent|\$g2w|\$host_|\$lock_acquire/);
+  // Reading the direct-window hole bounds ($g2w_direct_end/$g2w_hole_end,
+  // 279719018) is a plain global read; any translation ($g2w*, g2w-fast) is not.
+  const translation = /\$g2w(?!_direct_end\b|_hole_end\b)|\(g2w-fast\b/;
+  assert.doesNotMatch(slice, /\$heap_header_(?:read|span)_quiescent|\$host_|\$lock_acquire/);
+  assert.doesNotMatch(slice, translation);
   assert.match(slice, /i32\.const 262144/);
   const readerBoundary = source.split('  (func $hp_inspect ')[1].split('  ;; Participating direct-arena allocator slice.')[0];
   assert(readerBoundary);
   assert.deepEqual([...new Set([...readerBoundary.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(m => m[1]))].sort(),
     ['$hp_direct_apply', '$hx_reader_enter', '$hx_reader_leave'].sort());
   assert.doesNotMatch(readerBoundary, /\((?:call_indirect|return_call|[if]\d+\.atomic\.wait|memory\.grow)\b/);
-  assert.doesNotMatch(readerBoundary, /\$g2w|\$host_|\$lock_acquire|global\.set|i32\.store/);
+  assert.doesNotMatch(readerBoundary, /\$host_|\$lock_acquire|global\.set|i32\.store/);
+  assert.doesNotMatch(readerBoundary, translation);
   const productionExports = fs.readFileSync(root + '/src/13-exports.wat', 'utf8');
   assert.match(productionExports, /\(func \(export "get_free_list"\)[\s\S]*?\(call \$hp_inspect/);
   assert.match(source, /\(func \(export "heap_bins_flush"\) \(result i32\)/);

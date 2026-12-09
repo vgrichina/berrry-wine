@@ -25,7 +25,7 @@ function form(name) {
 const names = ['win16_arena_base', 'win16_process_arena_ensure', 'win16_process_arena_release',
   'win16_arena_slot_base', 'win16_task_shared', 'win16_dll_rec', 'win16_dll_refs_ptr',
   'win16_ls32_has_pairs', 'win16_ls32_row',
-  'g2w_affine_span', 'zero_memory', 'lock_owner_id', 'lock_acquire', 'lock_release'];
+  'g2w_affine_span', 'g2w_direct_span', 'zero_memory', 'lock_owner_id', 'lock_acquire', 'lock_release'];
 let source = names.map(form).join('\n').replaceAll('(region.addr $WIN16_PROCESS_ARENA 0)', '(i32.const 256)')
   .replaceAll('(region.addr $WIN16_PROCESS_ARENA 4)', '(i32.const 260)')
   // Fixture placement keeps the expanded lifetime counters clear of the
@@ -36,7 +36,10 @@ let source = names.map(form).join('\n').replaceAll('(region.addr $WIN16_PROCESS_
 const globals = { WIN16_ARENA: 0x100000, WIN16_SEG_MAX: 943, DLL_LOAD_LOCK: 512,
   image_base: 0x400000, GUEST_BASE: RegionMap.BASE.GUEST_BASE, NULL_SENTINEL: 0xf0,
   DIB_GUEST_BASE: 0x50000000, DIB_GUEST_CAPACITY: 0x10000, DIB_BACKING_BASE: 0x80000,
-  host_shadow: 0, lock_identity: 0, uwc_on: 0 };
+  host_shadow: 0, lock_identity: 0, uwc_on: 0,
+  // No page-backed image tail: the direct-window hole is empty, so both
+  // bounds are the (fixture) window end, as $g2w_direct_end_sync leaves them.
+  g2w_direct_end: 1048576, g2w_hole_end: 1048576 };
 source = `
 (import "host" "memory" (memory 1024 1024 shared))
 ;; Fixture-only placement, clear of the arena and guest-memory canaries.

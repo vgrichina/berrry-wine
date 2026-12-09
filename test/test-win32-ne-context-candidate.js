@@ -36,7 +36,9 @@ async function main() {
   const memory = new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
   const bytes = new Uint8Array(memory.buffer), view = new DataView(memory.buffer);
   const first = await boot(module,memory), pe = fixture();
-  const load = () => { bytes.set(pe,first.get_staging()); return checkLoadPeEntry(first.load_pe(pe.length)); };
+  // loadRaw: the refusal below is the property under test, so it must see the code.
+  const loadRaw = () => { bytes.set(pe,first.get_staging()); return first.load_pe(pe.length); };
+  const load = () => checkLoadPeEntry(loadRaw());
   assert.equal(load(),BASE+0x1000);
   const second = await boot(module,memory,[1,first.get_image_base(),first.get_code_start(),first.get_code_end(),first.get_thunk_base(),first.get_thunk_end(),first.get_num_thunks(),0]);
   // Use named region placement; MMX is a documented subregion of UOP_CSCRATCH.
@@ -58,7 +60,7 @@ async function main() {
   assert.equal(view.getUint32(shared+36,true),1);
   assert.equal(second.win16_bridge_frame_end(outer),0);
   assert.equal(first.win16_process_arena_release(),0);
-  assert.equal(load(),-4,'process reset refuses live context');assert.equal(first.get_image_base(),BASE);
+  assert.equal(loadRaw(),-4,'process reset refuses live context');assert.equal(first.get_image_base(),BASE);
   assert.equal(first.win16_bridge_stack_enter(outer),1);
   const stack = first.get_esp()>>>0;assert(stack>base&&stack<=base+SIZE);
   assert.notEqual(first.get_sreg_ss(),original.globals[4]);
