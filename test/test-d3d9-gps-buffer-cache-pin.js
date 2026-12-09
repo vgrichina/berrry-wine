@@ -14,87 +14,165 @@
 // The frame below reproduces that order: one DIP puts the index buffer in
 // slot 0, 62 DrawPrimitive calls on fresh vertex buffers fill slots 2..63 so
 // the pointer wraps to 0, and a last DIP on a 64th vertex buffer hits the
-// index buffer at the pointer and misses the vertex buffer. The executor
-// throws on the DRAW, so before the fix this test dies at Present.
-const assert = require('assert');
-const { openD3d9GpsSession, triangleXyzrhw, RED, BLUE } = require('./helpers/d3d9-gps-session');
+// index buffer at the pointer and misses the vertex buffer. Before the fix
+// (4d8eac124^) the software executor fails that DRAW and the stream dies.
+//
+// Self-contained: a synthetic PE (tools/kernel32-native-fixture.js) in the
+// render harness, real x86 CALLs into d3d9.dll's exports and the published
+// COM thunks, the software executor. No game or system binary is read.
+// Usage: node test/test-d3d9-gps-buffer-cache-pin.js [module.wasm]
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { checkLoadPeEntry } = require('../lib/process-boot');
+const { bootRenderHarness } = require('./render-helper');
+const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
+const apis = require('../src/api_table.json');
 
 // vb0 + 62 DrawPrimitive buffers + the last DIP's buffer.
 const VBUFS = 64;
+const RED = 0xffff0000, BLUE = 0xff0000ff;
+const bits = n => new Uint32Array(new Float32Array([n]).buffer)[0];
 
-(async () => {
-  const s = await openD3d9GpsSession();
-  try {
-    const ok = async (name, args) => assert.strictEqual(await s.call(name, args), 0, name);
-    await ok('IDirect3D9_CreateDevice', '[0,0,1,exports.get_main_hwnd(),0,ctx.d9g.pp,ctx.d9g.out]');
-    await s.evaluate(`(()=>{const p=ctx.d9g;p.device=exports.guest_read32(p.out)>>>0;p.vbs=[];
-      p.put=(ga,b)=>new Uint8Array(memory.buffer).set(b,exports.guest_to_wasm(ga));return true})()`);
-    await s.evaluate(triangleXyzrhw());
-    // A MANAGED buffer filled from guest bytes at $src; returns its expression.
-    const buffer = async (index) => {
-      const len = index ? 6 : 60;
-      await ok(index ? 'IDirect3DDevice9_CreateIndexBuffer' : 'IDirect3DDevice9_CreateVertexBuffer',
-        `[ctx.d9g.device,${len},0,${index ? 101 : 0x44},1,ctx.d9g.out,0]`);
-      const ref = await s.evaluate('ctx.d9g.vbs.push(exports.guest_read32(ctx.d9g.out)>>>0)-1');
-      await ok('IDirect3DBuffer9_Lock', `[ctx.d9g.vbs[${ref}],0,0,ctx.d9g.out,0]`);
-      await s.evaluate(index
-        ? 'ctx.d9g.put(exports.guest_read32(ctx.d9g.out)>>>0,[0,0,1,0,2,0]);true'
-        : `ctx.d9g.put(exports.guest_read32(ctx.d9g.out)>>>0,
-            [...new Uint8Array(memory.buffer,exports.guest_to_wasm(ctx.d9g.vertices),60)]);true`);
-      await ok('IDirect3DBuffer9_Unlock', `[ctx.d9g.vbs[${ref}]]`);
-      return `ctx.d9g.vbs[${ref}]`;
-    };
-    const ib = await buffer(true);
-    const vbs = [];
-    for (let i = 0; i < VBUFS; i++) vbs.push(await buffer(false));
+async function main() {
+  const wasm = fs.readFileSync(process.argv[2] || path.join(__dirname, '../build/wine-assembly.wasm'));
+  const errors = [];
+  const { exports: e, memory } = await bootRenderHarness({
+    fonts: 'none', width: 8, height: 8, prebuiltModule: new WebAssembly.Module(wasm),
+    beforeInstantiate(ctx) {
+      ctx.d3d9GpsBackend = 'software';
+      ctx.createCanvas = (w, h) => require('../lib/canvas-compat').createCanvas(w, h);
+    },
+  });
+  // The bridge reports an executor failure on console.error ('[D3D9-GPS] ...').
+  const consoleError = console.error;
+  console.error = (...args) => { errors.push(args.join(' ')); consoleError(...args); };
+  const pe = makeFixture();
+  new Uint8Array(memory.buffer).set(pe, e.get_staging());
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0); e.init_dx_com_thunks();
 
-    await ok('IDirect3DDevice9_SetRenderState', '[ctx.d9g.device,137,0]');
-    await ok('IDirect3DDevice9_SetRenderState', '[ctx.d9g.device,22,1]');
-    await ok('IDirect3DDevice9_SetFVF', '[ctx.d9g.device,0x44]');
-    // Stage 0 passes the diffuse colour through (COLOROP / ALPHAOP =
-    // SELECTARG2, ARG2 = CURRENT): no stage reads a texture set the FVF
-    // lacks, so the draw goes out as a DRAW from the cached buffers.
-    await ok('IDirect3DDevice9_SetTextureStageState', '[ctx.d9g.device,0,1,3]');
-    await ok('IDirect3DDevice9_SetTextureStageState', '[ctx.d9g.device,0,4,3]');
-    await ok('IDirect3DDevice9_Clear', `[ctx.d9g.device,0,0,1,${BLUE},0x3f800000,0]`);
-    await ok('IDirect3DDevice9_SetIndices', `[ctx.d9g.device,${ib}]`);
-    const dip = async (vb) => {
-      await ok('IDirect3DDevice9_SetStreamSource', `[ctx.d9g.device,0,${vb},0,20]`);
-      await ok('IDirect3DDevice9_DrawIndexedPrimitive', '[ctx.d9g.device,4,0,0,3,0,1]');
-    };
-    await dip(vbs[0]);
-    for (let i = 1; i < VBUFS - 1; i++) {
-      await ok('IDirect3DDevice9_SetStreamSource', `[ctx.d9g.device,0,${vbs[i]},0,20]`);
-      await ok('IDirect3DDevice9_DrawPrimitive', '[ctx.d9g.device,4,0,1]');
+  const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };
+  const r = p => e.guest_read32(p) >>> 0, w = (p, v) => e.guest_write32(p, v >>> 0);
+  const string = s => { const p = alloc(s.length + 1); [...Buffer.from(s + '\0', 'latin1')].forEach((v, i) => e.guest_write8(p + i, v)); return p; };
+  const stack = alloc(8192) + 4096, code = alloc(256);
+  // One stdcall from x86: push args, call entry, ret to EIP 0.
+  function call(entry, args) {
+    const body = [], word = v => body.push(v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255);
+    for (const arg of args.slice().reverse()) { body.push(0x68); word(arg >>> 0); }
+    body.push(0xb8); word(entry); body.push(0xff, 0xd0, 0xc3);
+    body.forEach((v, i) => e.guest_write8(code + i, v));
+    w(stack, 0); e.set_esp(stack); e.clear_yield(); e.set_eip(code);
+    for (let i = 0; i < 256 && e.get_eip(); i++) {
+      e.run(64);
+      assert.equal(e.get_yield_reason(), 0, 'no yield inside a D3D9 call');
     }
-    await dip(vbs[VBUFS - 1]);
-    await ok('IDirect3DDevice9_Present', '[ctx.d9g.device,0,0,0,0]');
-
-    const st = await s.stats();
-    // gps_stat 74 counts DRAWs from cached buffers, 72 buffer uploads, 73 cache hits.
-    for (const [name, i] of [['bufferDraws', 74], ['bufferUploads', 72], ['bufferHits', 73]]) {
-      st[name] = await s.evaluate(`exports.d3d9_gps_stat(${i})>>>0`);
-    }
-    assert.strictEqual(st.dead, 0, `the executor survived ${JSON.stringify(st)}\n${s.output().slice(-2000)}`);
-    assert.strictEqual(st.declines, 0, JSON.stringify(st.reasons));
-    assert.strictEqual(st.bufferDraws, VBUFS, `every draw went out from the buffer cache ${JSON.stringify(st)}`);
-    assert.strictEqual(st.bufferHits, 1, `only the last DIP's index buffer hit ${JSON.stringify(st)}`);
-    assert.strictEqual(st.gpuFrames, 1, JSON.stringify(st));
-    assert.strictEqual(await s.call('IDirect3DDevice9_GetBackBuffer', '[ctx.d9g.device,0,0,0,ctx.d9g.surface]'), 0);
-    await s.evaluate('ctx.d9g.bb=exports.guest_read32(ctx.d9g.surface)>>>0');
-    await ok('IDirect3DSurface9_LockRect', '[ctx.d9g.bb,ctx.d9g.lr,0,1<<4]');
-    const px = await s.evaluate(`(()=>{const p=ctx.d9g,pitch=exports.guest_read32(p.lr)|0,
-      wa=exports.guest_to_wasm(exports.guest_read32(p.lr+4)>>>0),v=new DataView(memory.buffer),
-      at=(x,y)=>v.getUint32(wa+y*pitch+x*4,true)>>>0;return {tl:at(1,1),br:at(7,7)}})()`);
-    await ok('IDirect3DSurface9_UnlockRect', '[ctx.d9g.bb]');
-    assert.strictEqual(px.tl >>> 0, RED, `inside the triangle ${px.tl.toString(16)}`);
-    assert.strictEqual(px.br >>> 0, BLUE, `cleared outside ${px.br.toString(16)}`);
-    const code = await s.close();
-    assert.strictEqual(code, 0, s.output().slice(-2000));
-    console.log(`PASS indexed draw keeps its index buffer across a vertex-buffer eviction: ${JSON.stringify(st)}`);
-  } catch (error) {
-    await s.close();
-    console.error(s.output().split('\n').filter(l => /CRASH|Error/.test(l)).slice(0, 5).join('\n'));
-    throw error;
+    assert.equal(e.get_eip(), 0, 'bounded guest return');
+    assert.equal(e.get_esp() >>> 0, stack + 4, 'stdcall cleanup');
+    return e.get_eax() >>> 0;
   }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+  // COM methods by name, through the object's own vtable; the slot is
+  // checked against the thunk's API id, so a wrong slot cannot pass.
+  const SLOT = { IDirect3D9_CreateDevice: 16, IDirect3DDevice9_Present: 17,
+    IDirect3DDevice9_GetBackBuffer: 18, IDirect3DDevice9_CreateVertexBuffer: 26,
+    IDirect3DDevice9_CreateIndexBuffer: 27, IDirect3DDevice9_Clear: 43,
+    IDirect3DDevice9_SetRenderState: 57, IDirect3DDevice9_SetTextureStageState: 67,
+    IDirect3DDevice9_DrawPrimitive: 81, IDirect3DDevice9_DrawIndexedPrimitive: 82,
+    IDirect3DDevice9_SetFVF: 89, IDirect3DDevice9_SetStreamSource: 100,
+    IDirect3DDevice9_SetIndices: 104, IDirect3DBuffer9_Lock: 11, IDirect3DBuffer9_Unlock: 12,
+    IDirect3DSurface9_LockRect: 13, IDirect3DSurface9_UnlockRect: 14 };
+  const com = (name, object, ...args) => {
+    const api = apis.find(a => a.name === name); assert(api, name);
+    const entry = r(r(object) + SLOT[name] * 4);
+    assert.equal(r(entry), 0xcaca0010, 'published COM thunk ' + name);
+    assert.equal(r(entry + 4), api.id, 'vtable slot ' + name);
+    return call(entry, [object, ...args]);
+  };
+  const ok = (name, ...args) => assert.equal(com(name, ...args), 0, name);
+  const proc = (module, name) => { const p = call(r(iat('GetProcAddress')), [module, string(name)]); assert(p, name); return p; };
+
+  const d3d9 = call(r(iat('LoadLibraryA')), [string('d3d9.dll')]); assert(d3d9);
+  const user = call(r(iat('LoadLibraryA')), [string('user32.dll')]); assert(user);
+  const hwnd = call(proc(user, 'CreateWindowExA'), [0, string('STATIC'), string('d3d9 buffer cache pin'),
+    0x10000000, 0, 0, 8, 8, 0, 0, 0, 0]);
+  assert(hwnd, 'window');
+  const d3d = call(proc(d3d9, 'Direct3DCreate9'), [32]); assert(d3d, 'Direct3DCreate9');
+  const out = alloc(16), pp = alloc(64);
+  for (let i = 0; i < 64; i += 4) w(pp + i, 0);
+  // D3DPRESENT_PARAMETERS: 8x8 A8R8G8B8, one buffer, DISCARD, windowed,
+  // Flags LOCKABLE_BACKBUFFER.
+  [8, 8, 21, 1, 0, 0, 1, hwnd, 1, 0, 0, 1].forEach((n, i) => w(pp + i * 4, n));
+  ok('IDirect3D9_CreateDevice', d3d, 0, 1, hwnd, 0x20, pp, out);
+  const device = r(out); assert(device, 'device');
+
+  // POSITIONT | DIFFUSE (stride 20): a red triangle over the upper-left half.
+  const vertices = alloc(64);
+  [[0, 0], [8, 0], [0, 8]].forEach(([x, y], i) => {
+    [x, y, .5, 1].forEach((n, j) => w(vertices + i * 20 + j * 4, bits(n)));
+    w(vertices + i * 20 + 16, RED);
+  });
+  const buffer = index => {
+    const len = index ? 6 : 60;
+    ok(index ? 'IDirect3DDevice9_CreateIndexBuffer' : 'IDirect3DDevice9_CreateVertexBuffer',
+      device, len, 0, index ? 101 : 0x44, 1, out, 0);
+    const b = r(out); assert(b);
+    ok('IDirect3DBuffer9_Lock', b, 0, 0, out, 0);
+    const data = r(out); assert(data);
+    if (index) [0, 0, 1, 0, 2, 0].forEach((v, i) => e.guest_write8(data + i, v));
+    else for (let i = 0; i < 60; i++) e.guest_write8(data + i, e.guest_read8(vertices + i));
+    ok('IDirect3DBuffer9_Unlock', b);
+    return b;
+  };
+  const ib = buffer(true);
+  const vbs = Array.from({ length: VBUFS }, () => buffer(false));
+
+  ok('IDirect3DDevice9_SetRenderState', device, 137, 0);
+  ok('IDirect3DDevice9_SetRenderState', device, 22, 1);
+  ok('IDirect3DDevice9_SetFVF', device, 0x44);
+  // Stage 0 passes the diffuse colour through (COLOROP / ALPHAOP =
+  // SELECTARG2, ARG2 = CURRENT): no stage reads a texture the FVF lacks, so
+  // every draw goes out as a DRAW from the cached buffers.
+  ok('IDirect3DDevice9_SetTextureStageState', device, 0, 1, 3);
+  ok('IDirect3DDevice9_SetTextureStageState', device, 0, 4, 3);
+  ok('IDirect3DDevice9_Clear', device, 0, 0, 1, BLUE, bits(1), 0);
+  ok('IDirect3DDevice9_SetIndices', device, ib);
+  const dip = vb => {
+    ok('IDirect3DDevice9_SetStreamSource', device, 0, vb, 0, 20);
+    ok('IDirect3DDevice9_DrawIndexedPrimitive', device, 4, 0, 0, 3, 0, 1);
+  };
+  dip(vbs[0]);
+  for (let i = 1; i < VBUFS - 1; i++) {
+    ok('IDirect3DDevice9_SetStreamSource', device, 0, vbs[i], 0, 20);
+    ok('IDirect3DDevice9_DrawPrimitive', device, 4, 0, 1);
+  }
+  dip(vbs[VBUFS - 1]);
+  const presented = com('IDirect3DDevice9_Present', device, 0, 0, 0, 0);
+
+  const stat = i => e.d3d9_gps_stat(i) >>> 0;
+  // gps_stat 15 executor dead, 12 declines, 4 GPU frames; 74 DRAWs from
+  // cached buffers, 72 buffer uploads, 73 cache hits.
+  const st = { dead: stat(15), declines: stat(12), gpuFrames: stat(4),
+    bufferDraws: stat(74), bufferUploads: stat(72), bufferHits: stat(73) };
+  const failures = errors.filter(m => /D3D9-GPS|never created or was released/.test(m));
+  assert.deepEqual(failures, [], `the executor ran every DRAW ${JSON.stringify(st)}`);
+  assert.equal(st.dead, 0, `the executor survived ${JSON.stringify(st)}`);
+  assert.equal(presented, 0, 'Present');
+  assert.equal(st.declines, 0, JSON.stringify(st));
+  assert.equal(st.bufferDraws, VBUFS, `every draw went out from the buffer cache ${JSON.stringify(st)}`);
+  assert.equal(st.bufferHits, 1, `only the last DIP's index buffer hit ${JSON.stringify(st)}`);
+  assert.equal(st.gpuFrames, 1, JSON.stringify(st));
+
+  ok('IDirect3DDevice9_GetBackBuffer', device, 0, 0, 0, out);
+  const bb = r(out); assert(bb);
+  const lr = alloc(8);
+  ok('IDirect3DSurface9_LockRect', bb, lr, 0, 1 << 4);
+  const pitch = r(lr), data = r(lr + 4); assert(data);
+  const at = (x, y) => r(data + y * pitch + x * 4);
+  const px = { tl: at(1, 1), br: at(7, 7) };
+  ok('IDirect3DSurface9_UnlockRect', bb);
+  assert.equal(px.tl, RED, `inside the triangle ${px.tl.toString(16)}`);
+  assert.equal(px.br, BLUE, `cleared outside ${px.br.toString(16)}`);
+  console.error = consoleError;
+  console.log(`PASS indexed draw keeps its index buffer across a vertex-buffer eviction: ${JSON.stringify(st)}`);
+}
+
+main().catch(error => { console.error(error); process.exitCode = 1; });
