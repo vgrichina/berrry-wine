@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "b3f827a9bf7116c19ea19eb1ae6d58490291e71418cf91479ca175eb195c7e9f",
+      "sha256": "d7f87c3bd8753acc5d179538b6e9d36485f7fefc2c61f1c2aa152cdb366bf321",
+      "reason": "Heroes III transfer-order restore fix: remove the lazy canonical-cache flush assignment to window._gdiWriteSeq. The actual synchronous guest gdi_surface_upload remains the owner of that order. Restoring marks every cache dirty; flushing an older or never-uploaded shared GDI backing must not overwrite the window order. No callback, continuation, guest call, async boundary, allocation owner or lifetime changes. Production restore/compositor regression checks exact transfer identity, pixels, all guest bytes and complete host-state digests against ordinary continuation. Broader invocation ownership remains pending."
+    }
+  ]
+}

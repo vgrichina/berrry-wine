@@ -1,5 +1,18 @@
 # Heroes of Might and Magic III Demo
 
+## Canonical transfer order after restore: cause and fix (2026-12-09)
+
+[Run2468](heroes3-canonical-transfer-identity-restore-cause-and-fix-20261209T2468.md)
+identifies2464's missing canonical transfer as a compositor ordering error.
+Restoring dirties every derived cache; flushing the unused shared GDI backing
+overwrote the window's real upload order with0. The maintained host now leaves
+that order with actual guest uploads. A production host/restore/compositor
+regression fails before and passes after, preserving transfer identities,
+pixels, complete host-state digests and all guest bytes. Acceptance is unchanged.
+No historical save is repaired or qualified: fixed capture needs a fresh seed
+on published fixed main. ORIGINAL1905/diagnostic1913/paired1897 remain distinct;
+2456 numbers and caveats remain unchanged. Full3001/native d8+SM remain open.
+
 ## Current-main2456 suffix: canonical provenance blocker (2026-12-09)
 
 [Run2464](heroes3-current-main-capture-suffix-through1913-20261209T2464.md)
