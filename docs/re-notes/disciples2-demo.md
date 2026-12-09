@@ -748,3 +748,32 @@ No gameplay setup replay, guest patch or emulator change was made.
 
 Numeric JSON: `scratch/perf-suite/disciples2_demo/prepared-window-performance-numbers-20261208T2216.json`.
 Evidence/recovery scripts: `scratch/runs/disciples2-prepared-window-performance-numbers-20261208T2216/`.
+
+## Current-main timer fix and active map performance (2026-12-09, 2436)
+
+[Timer starvation fix and active map evidence](../perf/disciples2-timer-starvation-fix-and-active-performance-20261209T2436.md)
+closes D2-LORD-CONTINUATION-WINDOW-TIMER-STARVED-BY-MILES-SLOT0-2164.
+Code d4ae0e03d is strict-published through4057b2a55: select the most overdue
+same-thread USER timer, retaining non-consuming readiness, period/coalescing
+and existing caller/filter paths. The actual ordinary trace dispatches the
+Lord window timer2 alongside Miles, then the guest cancels it and continues.
+Fresh current-module setup reaches Timmoria; Huun’reh moves20/20→16/20 and the
+map scrolls. No guest patch, skipped continuation or clock change is used.
+
+Active2953..3553 completes331 compositor publications over105032.001 emulated
+guest seconds: **fps0.0031514204894563516**, separately **guestFps0.00235166423231335**
+from247 guest presentation API frame ends. Five prepared process USER samples
+have actual median **205.91605135951662ms/publication**; separate observer sees248
+distinct pixel hashes. FPS is publications/guest seconds, never CPU reciprocal
+or physical monitor FPS. The count meets the100-publication requirement.
+Canonical current-module0e16939c/twin18d6b910, Node24.22.1/V8, AMD EPYC/four cores,
+exact clocks/counts/scopes, known diagnostic failures and open qualification
+caveats are recorded in `scratch/perf-suite/disciples2_demo/active2436/entry.json`.
+
+Eight normal guest closures, one disclosed pre-boot missing-font failure,
+four native no-leak receipts and145 SHA/fsync evidence files are retained.
+Owned bx_b6d9f3rc archived12:59:56.119Z with completedstop_b6acfbe4a964976d,
+expiry15:28:41.833Z; evidence was verified before archive and watchdog disarmed.
+Numeric current-map snapshot and ordinary setup recipes are in
+`scratch/runs/disciples2-timer-starvation-fix-and-active-performance-20261209T2436/`.
+Frozen UT060935/Disciples1380 and shared predecessor artifacts remain preserved.
