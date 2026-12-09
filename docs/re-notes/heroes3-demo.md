@@ -1,5 +1,18 @@
 # Heroes of Might and Magic III Demo
 
+## Current-main2456 suffix: canonical provenance blocker (2026-12-09)
+
+[Run2464](heroes3-current-main-capture-suffix-through1913-20261209T2464.md)
+seals ORIGINAL1897..1905..1913, but the complete passive provenance check
+fails at publication288: pixels and genuine frame-layer copy278 match,
+while the canonical-directdraw entry is absent. First large pan1906/pub287
+itself matches exactly. ORIGINAL is qualified through1905;1913 is diagnostic.
+No new RECORD was launched, and the accepted paired boundary remains1897.
+All unique evidence is retained and the owned box is archived. Frozen c844/
+419 runtime pins and final2456 numbers/two advisory failures are unchanged.
+Unique2464 pins the distinct endpoints and precise blocker; full3001 and
+actual native d8/SpiderMonkey obligations remain pending.
+
 ## Fresh current-main active numbers and new capture series (2026-12-09)
 
 [Run2456](heroes3-fixed-current-main-active-numbers-and-capture-20261209T2456.md)
@@ -84,13 +97,13 @@ node test/run.js --app=heroes3_demo --screen=800x600 \
   --reg-export=/tmp/heroes3-game-registry.json
 ```
 
-Installer Welcome (startup can take roughly 13,500 small batches):
+Installer Welcome (startup can take roughly 13, 500 small batches):
 
 ```sh
 node test/run.js --app=heroes3_demo_installer --screen=800x600 \
   --max-seconds=150 --max-batches=25000 --stuck-after=1000000 \
   --quiet-api --quiet-blocks --no-close \
-  --input=1:wait-dlg-control:1:25000,2:dlg-dump:welcome
+  --input=1:wait-dlg-control:1:25000, 2:dlg-dump:welcome
 ```
 
 Record and inspect installer registry changes with:
@@ -161,7 +174,7 @@ launch blocker.
 The later startup stall was an audio-completion callback gap, not a Smacker
 decoder failure. MSS opens wave output with `CALLBACK_FUNCTION` and callback
 runtime address `0x651300` (MSS original VA `0x2100e300`). Before the fix,
-`waveOutWrite` recycled 34,635 buffers while that callback had zero hits;
+`waveOutWrite` recycled 34, 635 buffers while that callback had zero hits;
 Smacker advanced only 13-22 frames before its audio-position cap stopped and
 `SmackWait` spun indefinitely.
 
@@ -170,7 +183,7 @@ finish. A cooperative guest entry between slices invokes the callback through
 the existing `CACA000A` save/restore continuation, so it never re-enters x86
 on top of a live guest frame. The focused waveOut test covers that contract.
 
-With the fix, a 15-second run recorded 17,081 callback entries, 162 Smacker
+With the fix, a 15-second run recorded 17, 081 callback entries, 162 Smacker
 draws and 160 next-frame advances. A 45-second run crossed both post-video
 returns (`0x4c96af` and `0x4c96dd`) and rendered the full Heroes III main menu:
 `/private/tmp/h3-after-45s.png`. This proves middleware startup and intro/menu
@@ -184,7 +197,7 @@ never called `hostCtx.pumpAudioCompletions()`. The result was a valid but frozen
 3DO frame for at least 95 seconds. Pumping at the slice boundary makes the
 startup movies advance and a normal dropdown launch reaches the main menu. In
 page fullscreen the 800x600 guest surface is scaled to 1024x768, so the New
-Game centre at guest `(650,80)` maps to page `(832,102)`. That click produces
+Game centre at guest `(650, 80)` maps to page `(832, 102)`. That click produces
 the authentic Heroes III loading screen; the browser capture is
 `/private/tmp/h3-browser-drive/after-new-game.png`.
 
@@ -219,12 +232,12 @@ same-batch `click` events:
 node test/run.js --app=heroes3_demo --screen=800x600 \
   --max-batches=5205 --batch-size=200000 --thread-slices=1 \
   --tick-ms-per-batch=100 --quiet-api --quiet-blocks --no-close --no-build \
-  --input=700:mousedown:400:300,702:mouseup:400:300,\
-1300:mousedown:400:300,1302:mouseup:400:300,\
-1900:mousedown:400:300,1902:mouseup:400:300,\
-2500:mousedown:400:300,2502:mouseup:400:300,\
-3050:png:/tmp/h3-menu.png,\
-3500:mousedown:650:80,3502:mouseup:650:80
+  --input=700:mousedown:400:300, 702:mouseup:400:300, \
+1300:mousedown:400:300, 1302:mouseup:400:300, \
+1900:mousedown:400:300, 1902:mouseup:400:300, \
+2500:mousedown:400:300, 2502:mouseup:400:300, \
+3050:png:/tmp/h3-menu.png, \
+3500:mousedown:650:80, 3502:mouseup:650:80
 ```
 
 The menu capture is valid. New Game also registers: later frames move the H3
@@ -243,24 +256,24 @@ FPS evidence.
 The exact stack-relative branch tail from `0x005979c9` has a focused synthetic
 regression in `test/test-cmp-memory-jb.js`. It correctly exits when an unsigned
 remaining count falls from 258 to 257, including the normal page-chain path.
-Therefore the basic `CMP dword [ESP+14h],102h` / `JB` semantics are ruled out;
+Therefore the basic `CMP dword [ESP+14h], 102h` / `JB` semantics are ruled out;
 the remaining failure is not the guest decompressor's unsigned exit test.
 
 The decisive comparison completed with a single passive hit counter at
 `0x005979c9`. Arming any counter sets the generic debug-boundary flag, which
 preserves guest state but makes both decoded-page fast paths return through the
 main dispatch loop. Under otherwise identical input and batch timing, this run
-survived batch 5161, hit the loop tail 6,460,520 times, and reached the authentic
+survived batch 5161, hit the loop tail 6, 460, 520 times, and reached the authentic
 adventure map by batch 4000. Captures at batches 4000 and 5150 show the complete
 map UI and the demo's Welcome objective dialog:
-`/private/tmp/h3-root-count-{4000,5150}.png`.
+`/private/tmp/h3-root-count-{4000, 5150}.png`.
 
 This A/B localizes the impossible `EIP=0x18` transfer to the decoded-page
 fast-chain family rather than CPU flags, input, registry state, middleware, or
 the game data.
 
 The fast path exposed a run-loop boundary bug, not a bad page index. `$next`
-parks a decoded-stream pointer in `resume_ip` when its 1,000-handler quantum
+parks a decoded-stream pointer in `resume_ip` when its 1, 000-handler quantum
 expires mid-block. If the enclosing fast chain had also spent the final block
 budget, `$run` checked the exhausted budget first and returned to the host with
 that non-architectural pointer still armed. The slice boundary then injected a
@@ -277,17 +290,17 @@ pass.
 
 The final uninstrumented replay, with both page fast paths enabled, reached the
 adventure map by batch 4000 and completed batch 5165 without a crash. At exit it
-reported 112,961,938 indexed desk trips skipped, 23,690,412 free adjacent
-fall-throughs, 117,375,119 page-index hits, and only four full cache clears.
-Captures were `/private/tmp/h3-resume-fix-{4000,4800,5150}.png`; the first and
+reported 112, 961, 938 indexed desk trips skipped, 23, 690, 412 free adjacent
+fall-throughs, 117, 375, 119 page-index hits, and only four full cache clears.
+Captures were `/private/tmp/h3-resume-fix-{4000, 4800, 5150}.png`; the first and
 last contained the full adventure-map Welcome dialog. The middle CLI capture
 contained the H3 frame chrome but a blank play area. The same isolated frame
 appeared in the debug-boundary A/B, so it was separate from the fixed crash.
 
 A fresh uninstrumented focused acceptance after the host reboot reproduced the
-strong result: 5,166 batches completed with 112,620,349 fast desk trips, 3,270
+strong result: 5, 166 batches completed with 112, 620, 349 fast desk trips, 3, 270
 colors in the objective frame, and no crash. The strengthened acceptance then
-clicks the real check button at guest `(400,414)`, captures the unobstructed
+clicks the real check button at guest `(400, 414)`, captures the unobstructed
 map, parks the pointer at the left edge, and captures the resulting normal H3
 map pan. In the driven sample, 64.236% of the 600x560 map region changed while
 only 0.303% of the fixed 190x600 right UI changed. Artifacts are under
@@ -299,8 +312,8 @@ The same driven run supplies a load-independent presentation/work sample for
 batches 4100 through 4400. It recorded 101 guest `dx_present` events over 301
 batches: one per 2.98 batches overall, with interval p50 2, p90 8, p99/max 14,
 and 26/100 intervals at least 1.75x the median. The main thread retired
-369,686,117 handlers and 40,930,916 blocks in the window; 178/301 batches spent
-the full 200,000-block budget and 123 yielded. Treat those as deterministic
+369, 686, 117 handlers and 40, 930, 916 blocks in the window; 178/301 batches spent
+the full 200, 000-block budget and 123 yielded. Treat those as deterministic
 CLI cadence/work measurements, not browser FPS: the host load average was
 16.39 at the end, the run was not headful, and its host flush cadence was
 artificially gated by `--repaint-every=50`. No FPS number is supportable from
@@ -309,19 +322,19 @@ that sample.
 ### RGB565 LUT renderer loops
 
 Adventure-map profiling identified a counted `src8 -> LUT16 -> dst16` family.
-Six direct-table sites processed 2,509,014 pixels in a 4,250-batch replay. The
+Six direct-table sites processed 2, 509, 014 pixels in a 4, 250-batch replay. The
 largest variant starts at `0x004714bc` and prefixes the same nine-op pixel body
-with `mov ecx,[esp+0x40]`; with H418 disabled it entered about 3.25 million
+with `mov ecx, [esp+0x40]`; with H418 disabled it entered about 3.25 million
 times in gameplay batches 4100..4250.
 
 H418 descriptor bits 1/2 now cover the 16-bit output and optional stack-loaded
 table pointer. The stack value and its 512-byte table mapping are resolved once
 per page/budget chunk; a destination that can alias the stack page is limited
 to one pixel per reload. On the exact `0x004714bc` shape, a 16 MiB same-process
-alternating benchmark measured 38.7 ms median enabled versus 1,317.9 ms with
+alternating benchmark measured 38.7 ms median enabled versus 1, 317.9 ms with
 all LUT super-ops disabled (+97.0% paired median). An unrelated RECT_RUN toggle
-was +3.6% in the same session. The real replay processed 8,229,384 RGB565
-pixels in 533,773 H418 chunks; `0x004714bc` fell to 448,144 chunk entries.
+was +3.6% in the same session. The real replay processed 8, 229, 384 RGB565
+pixels in 533, 773 H418 chunks; `0x004714bc` fell to 448, 144 chunk entries.
 These are primitive-local and deterministic-work results, not browser FPS.
 
 The earlier isolated blank middle frame did not recur spontaneously. Deliberate
@@ -365,7 +378,7 @@ it is on guest thread T1, the first thread created (start `0x8414a0`,
 presumably the Miles mixer worker; not yet confirmed from its module). There
 it is 47% of dispatches: 66.6M of 141M over batches 4100-4300 (`$th_fpu_mem_ro`
 31.8%, `$th_fpu_reg` 10.8%, `$th_fpu_mem` 4.5%). T2 and T3 do nothing there.
-Read it per thread: `--handler-hist --handler-hist-thread=1,3,2
+Read it per thread: `--handler-hist --handler-hist-thread=1, 3, 2
 --handler-hist-start=4100 --handler-hist-stop=4700` splits that window three
 ways, one thread each.
 
@@ -403,7 +416,7 @@ separate causes, both fixed:
   (537fa2a6; the Worker twin is e909298e).
 - **Threads (the browser default):** with 150 ms or more of HTTP Range latency
   the 3DO/NWC intro audio repeats one ring lap (511 ms: 22 kHz 16-bit
-  *stereo*, 45,056 bytes) for 20-30 s, and at 400 ms the video freezes on the
+  *stereo*, 45, 056 bytes) for 20-30 s, and at 400 ms the video freezes on the
   3DO clip's first frame. It was not the park mechanics: an injected 400 ms
   main stall with eager files played fine, while any real `io_wait` park
   reproduced it. The cause was `07-decoder.wat` ignoring `LOCK`, so the
@@ -424,16 +437,16 @@ Measure it on the output, not on counters: `tools/record-probe.js --threads
 --before-load=<delay Range fetches>` plus `tools/audio-loop-check.js` (STUCK-LOOP
 vs OK). `tools/page-probes/arm-dsound-underrun.js` miscounted worklet-routed
 rings as stale until 79d82607. Evidence:
-`scratch/runs/20261006T1500Z-heroes3_demo-threads-lazy-audio-{before,after}`.
+`scratch/runs/20261006T1500Z-heroes3_demo-threads-lazy-audio-{before, after}`.
 
 ## Adventure-map control and a qualified present counter (2026-10-10)
 
 On main 3fc7a885c the `test-heroes3-demo-gameplay.js` route still reaches the
-playable map at batch 4700 (800x600, 200,000-block batches, 100 ms tick,
+playable map at batch 4700 (800x600, 200, 000-block batches, 100 ms tick,
 `--thread-slices=1`). Ordinary control works end to end: a click on the
-Treasure Chest at guest (368,312) plots the path, a second click walks Orrin
+Treasure Chest at guest (368, 312) plots the path, a second click walks Orrin
 there, the Chest dialog offers 1000 gold / 500 experience, and taking the gold
-(336,365 then OK 400,477) moves the gold readout 20500 -> 21500. A
+(336, 365 then OK 400, 477) moves the gold readout 20500 -> 21500. A
 non-interactive `--input` replay at the same batches reproduces the gold frame
 byte-identically. Evidence:
 `scratch/runs/20261010T0430Z-heroes3-demo-control-frames`.
@@ -449,7 +462,7 @@ dialogs come in bursts, and a static open dialog presents nothing (a 142-batch
 gap). The present count is therefore screen updates, not a fixed-rate FPS.
 
 Trace with `--trace-from` only: a `--trace-to` also windows the present
-counting itself (RCT counted 80 of 36,866).
+counting itself (RCT counted 80 of 36, 866).
 
 ## Benchmark gameplay route (branch clock, 2026-11-30)
 
@@ -469,7 +482,7 @@ Before this change the clock-spin park never fired in Heroes III. The game waits
 
 1. **The poll calls counted as work.** Each pass calls IsIconic, GetCursorPos, ScreenToClient, Enter/LeaveCriticalSection (and GetCurrentThreadId / GetWindowThreadProcessId). Each of those bumped `$spin_nonpoll_seq`, so no two reads ever matched.
 2. **Too many read sites.** The adventure-map loop reads timeGetTime from 6 (ret, ESP) contexts per pass, and combat's `WaitUntil` 0x4d2290 from 5. The old 4-entry MRU missed on every read.
-3. **Too much work between reads.** About 2,250 blocks pass between two reads of one context, against `$spin_work_max` = 64.
+3. **Too much work between reads.** About 2, 250 blocks pass between two reads of one context, against `$spin_work_max` = 64.
 
 The loops:
 
@@ -514,7 +527,7 @@ The in-game save load (`load-inputs.txt` of run 20261208-h3-phase-perf, from the
 
 Design and invariants are in the comment above `$heap_fl_known` in `src/10-helpers.wat`. `test/test-heap-miss-index.js` runs 30K random alloc/free/realloc/shrink/compact operations on two images, one with skipping and one walking every miss, and requires identical addresses.
 
-Headless results. Load window = batches 5239..5580, 67,154,822 blocks in both arms:
+Headless results. Load window = batches 5239..5580, 67, 154, 822 blocks in both arms:
 
 | | Control eb3d51490 | Patch |
 |---|---|---|
