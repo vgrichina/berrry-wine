@@ -24,11 +24,17 @@ check(live.STUB.length === 0, `no one-sided stubs remain (${live.STUB.length})`)
 
 // Encoding adaptation must still converge on the registration implementation.
 // Neither a baseline exception nor an incidental gl32 call seals this pair.
-for (const base of ['RegisterClass', 'RegisterClassEx']) {
+// RegisterClassEx reaches the same core through $class_table_register_icons,
+// which adds the hIconSm word (d4f74f945); disconnecting THAT call is the
+// regression for the Ex pair.
+for (const [base, core] of [['RegisterClass', 'class_table_register_encoded'],
+                            ['RegisterClassEx', 'class_table_register_icons']]) {
   const pair = pairs.find(p => p.base === base);
   check(pair && pair.kind === 'SHARED', `${base} shares its encoding-aware core`);
+  check(pair.a.body.some(line => line.includes(`$${core}`)) &&
+        pair.w.body.some(line => line.includes(`$${core}`)), `${base}A/W both call $${core}`);
   const split = {...pair.w, body: pair.w.body.map(line =>
-    line.replace(/\$class_table_register_encoded/g, '$independent_registration'))};
+    line.split(`$${core}`).join('$independent_registration'))};
   check(classify(pair.a, split) === 'DIVERGENT',
     `${base} rejects a disconnected registration implementation`);
   const changed = pairs.map(p => p === pair ? {...p, w: split, kind: classify(p.a, split)} : p);

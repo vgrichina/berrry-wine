@@ -11,6 +11,7 @@ const vm = require('node:vm');
 const assert = require('node:assert/strict');
 const { createHash } = require('node:crypto');
 const { compile } = require('../tools/watx');
+const { complete } = require('./helpers/wat-closure-fixture');
 // Win32 window-style bit 27: an input-state flag, not a linear-memory address.
 const WS_DISABLED = 1 << 27;
 const root = path.resolve(__dirname, '..');
@@ -42,7 +43,8 @@ for (const p of ['src/10-helpers.wat', 'src/09c3a-dialog-runtime.wat', 'src/09c3
   const s = source(p);
   for (const m of s.matchAll(/\(func\s+\$([\w.-]+)/g)) functions.set(m[1], form(s, m.index));
 }
-const names = ['wnd_top_level', 'dialog_route_mouse', 'dialog_route_mouse_screen', 'ctrl_style_disabled'];
+const names = ['wnd_top_level', 'dialog_route_mouse', 'dialog_route_mouse_screen', 'ctrl_style_disabled',
+  'dialog_native_mouse'];
 let native = names.map(n => { assert(functions.has(n), n); return functions.get(n); }).join('\n');
 if (process.argv.includes('--mutate-owner-as-parent')) {
   const guard = '(br_if $done (i32.eqz (i32.and (call $wnd_get_style (local.get $cur)) (i32.const 0x40000000))))';
@@ -56,17 +58,24 @@ const signatures = {
   ctrl_get_xy_packed: [1, 1], ctrl_get_wh_packed: [1, 1],
   combobox_hit_h: [2, 1], combobox_close_dropdown: [2, 0],
   wnd_send_message: [4, 1], wnd_client_screen_x: [1, 1], wnd_client_screen_y: [1, 1],
+  wnd_lookup_live: [1, 1], wnd_get_thread: [1, 1], wnd_table_get: [1, 1], current_process_id: [0, 1],
 };
 const imports = Object.entries(signatures).map(([n, [argc, result]]) =>
-  `(import "f" "${n}" (func $${n} (param ${'i32 '.repeat(argc)}) ${result ? '(result i32)' : ''}))`).join('\n');
+  `(import "f" "${n}" (func $${n} (param ${'i32 '.repeat(argc)}) ${result ? '(result i32)' : ''}))`).join('\n') +
+  '\n(import "f" "wnd_lookup_generation" (func $wnd_lookup_generation (param i32) (result i64)))';
 const text = `${imports}
   (global $dialog_button_capture_parent (mut i32) (i32.const 0))
   (global $dialog_button_capture_hwnd (mut i32) (i32.const 0))
   (global $combo_open_hwnd (mut i32) (i32.const 0))
+  ;; One CPU: every window in this slice is owned by the executing thread.
+  (global $current_thread_id (mut i32) (i32.const 1))
   ${native}
   (export "wnd_top_level" (func $wnd_top_level))
   (export "dialog_route_mouse_screen" (func $dialog_route_mouse_screen))`;
-const compiled = compile(text, new Map(), { standardWat: true, runtimeBuiltins: false });
+// Anything else the routing reaches (native-button receipt bookkeeping, which
+// the guest-wndproc controls here never enter) is an exact-signature trap, and
+// the globals it names are production declarations.
+const compiled = compile(text + complete(text), new Map(), { standardWat: true, runtimeBuiltins: false });
 assert(compiled.success, compiled.error);
 console.log(`production routing closure ${compiled.wasmBinary.length} bytes sha256 ${
   createHash('sha256').update(compiled.wasmBinary).digest('hex')}`);
@@ -125,6 +134,11 @@ function run(label, configure, expected, point = [415, 395], options = {}) {
     combobox_close_dropdown: () => { throw Error('unexpected combo'); },
     wnd_send_message: (hwnd, msg, wParam, lParam) => { delivered.push({ hwnd, msg, wParam, lParam }); return 0; },
     wnd_client_screen_x: h => origin(h).x, wnd_client_screen_y: h => origin(h).y,
+    // Window-table liveness: a live hwnd is one in the table and not retired.
+    wnd_lookup_live: h => (h && get(h) ? 1 : 0),
+    wnd_get_thread: h => (get(h) ? 1 : 0), wnd_lookup_generation: h => BigInt(h),
+    // Guest wndprocs: no control here is a WAT-native (0xFFFFxxxx) procedure.
+    wnd_table_get: h => get(h)?.wndproc || 0x00401000, current_process_id: () => 1,
   };
   const instance = new WebAssembly.Instance(new WebAssembly.Module(compiled.wasmBinary), { f });
   const wasm = { exports: { ...instance.exports, wnd_get_style_export: f.wnd_get_style,

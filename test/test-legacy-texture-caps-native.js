@@ -254,8 +254,11 @@ function offline(f) {
 // pixels through the WAT renderer and the GPU stream are
 // test/test-legacy-projected-webgl.js.
 async function native(f) {
-  const file = option('wasm'), expected = option('sha256');
-  assert(file && /^[0-9a-f]{64}$/.test(expected || ''), '--wasm and --sha256 required');
+  // Bare (the unit tier): the module this checkout's build produced, by its
+  // own digest. --wasm=PATH --sha256=HASH pins an exact archived module.
+  const file = option('wasm') || path.join(__dirname, '..', 'build', 'wine-assembly.wasm');
+  const expected = option('sha256') || (option('wasm') ? undefined : hash(fs.readFileSync(file)));
+  assert(file && /^[0-9a-f]{64}$/.test(expected || ''), '--wasm requires --sha256');
   const bytes = fs.readFileSync(file); assert.equal(hash(bytes),expected,'production module hash');
   const { createHostImports } = require('../lib/host-imports');
   const module = await WebAssembly.compile(bytes);

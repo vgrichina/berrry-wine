@@ -95,7 +95,7 @@ assert.throws(()=>Shader.compileNativeIR({irVersion:1,nativeBytes:new Uint8Array
  {experimentalVS20:true}),/layout bounds|not enabled/);
 (async()=>{
  const browser=await puppeteer.launch({headless:true,
-  executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  executablePath:process.env.CHROME||undefined,
   args:['--no-first-run','--no-default-browser-check']});
  try{
   const page=await browser.newPage();

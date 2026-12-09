@@ -5,7 +5,7 @@
 // Microsoft's CP950 table (bestfit950.txt): EUDC pairs in the Private Use
 // Area, U+003F for what the table does not map, best-fit encode, and one
 // lead-byte range (0x81..0xFE) shared by every lead-byte API. Pages without
-// conversion tables (CP1252, CP932, ...) must keep the historical identity
+// conversion tables (CP1252, CP936, ...) must keep the historical identity
 // behavior byte-for-byte; those contracts are pinned here too.
 
 const fs = require('fs');
@@ -114,8 +114,12 @@ async function main() {
   d = unpackDec(e.test_cp_char_decode(1252, srcB, 1));
   check('CP1252 byte 0x80 keeps the identity convention', d.wc === 0x80 && d.len === 1 && d.bad === 0, JSON.stringify(d));
   setBytes(srcB, [0x81, 0x40]);
+  // CP932 gained its own table in 5345c611b (81 40 is the ideographic
+  // space); a DBCS page with no table yet (CP936) keeps the identity decode.
   d = unpackDec(e.test_cp_char_decode(932, srcB, 2));
-  check('CP932 (no table yet) keeps identity decode', d.wc === 0x81 && d.len === 1 && d.bad === 0, JSON.stringify(d));
+  check('CP932 decodes 81 40 through its table as U+3000', d.wc === 0x3000 && d.len === 2 && d.bad === 0, JSON.stringify(d));
+  d = unpackDec(e.test_cp_char_decode(936, srcB, 2));
+  check('CP936 (no table yet) keeps identity decode', d.wc === 0x81 && d.len === 1 && d.bad === 0, JSON.stringify(d));
 
   // ---- $ansi_char_encode ----
   let n = unpackEnc(e.test_cp_char_encode(950, 0x7D30));

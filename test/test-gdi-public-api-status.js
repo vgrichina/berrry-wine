@@ -105,6 +105,18 @@ function watFunctionBody(source, name) {
 }
 
 const peFiles = walk(BINARY_ROOT);
+// The inventory is over the *fetched* corpus. test/binaries is gitignored
+// apart from a few force-added samples, so a checkout that never fetched the
+// corpus (CI) holds only those and has nothing to compare against.
+{
+  const tracked = new Set(require('child_process')
+    .execFileSync('git', ['ls-files', '-z', '--', 'test/binaries'], { cwd: ROOT, encoding: 'utf8' })
+    .split('\0').filter(Boolean).map(rel => path.join(ROOT, rel)));
+  if (!process.argv.includes('--write') && peFiles.every(file => tracked.has(file))) {
+    console.log(`SKIP fetched PE corpus absent under test/binaries (only ${peFiles.length} tracked PE files)`);
+    process.exit(0);
+  }
+}
 const imports = [...new Set(peFiles.flatMap(gdiImports))].sort();
 const digest = crypto.createHash('sha256').update(imports.join('\n')).digest('hex');
 const notExposed = imports.filter(name => !apiNames.has(name));

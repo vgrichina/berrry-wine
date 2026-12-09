@@ -29,6 +29,9 @@ function images() {
   const make = base => {
     const b = buildVersionPe(buildVersionBlob([]));
     b.writeUInt32LE(base, 0x98 + 28);
+    // SizeOfImage: headers page + the one 0x1000 section. The loaders bound
+    // every import-directory walk by it, and a zero image has no directory.
+    b.writeUInt32LE(0x2000, 0x98 + 56);
     b.fill(0, 0x98 + 96, 0x98 + 96 + 24);
     b.fill(0, 0x200);
     return b;
@@ -78,6 +81,8 @@ async function main() {
   const ep = map(exe), dp = map(dll);
   const exp = dll.readUInt32LE(dp.peOff + 120);
   e.prepare(dp.imageBase, exp);
+  // As the PE loader records it: the recheck bounds the EXE import walk by it.
+  e.set_exe_size_of_image(exe.readUInt32LE(ep.peOff + 80));
   const importRva = exe.readUInt32LE(ep.peOff + 128);
   let desc = wa(ep.imageBase + importRva), slot = 0;
   while (dv.getUint32(desc + 12, true)) {

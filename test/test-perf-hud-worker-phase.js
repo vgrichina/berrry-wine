@@ -38,7 +38,9 @@ console.log('perf HUD worker-phase attribution');
 
 // ---- half one: what host.js actually marks ---------------------------------
 const hostSrc = fs.readFileSync(path.join(__dirname, '..', 'host.js'), 'utf8');
-ok(/const bytes = await response\.arrayBuffer\(\);[\s\S]*?WebAssembly\.compile\(bytes\);[\s\S]*?recordWasmIdentity\(artifact, bytes\)/.test(hostSrc),
+// The page compiles the fetched bytes themselves; only the opt-in Drakan
+// observer substitutes its instrumented copy (observerBytes is null otherwise).
+ok(/const bytes = await response\.arrayBuffer\(\);[\s\S]*?WebAssembly\.compile\((?:observerBytes \|\| )?bytes\);[\s\S]*?recordWasmIdentity\(artifact, bytes\)/.test(hostSrc),
   'artifact identity hashes the bytes compiled by the page, not a second fetch');
 ok(/recordWasmIdentity\('src\/main\.watx', built\.bytes\)/.test(hostSrc),
   'source-compiled fallback also reports its actual bytes');
@@ -49,7 +51,9 @@ ok(/recordWasmIdentity\('src\/main\.watx', built\.bytes\)/.test(hostSrc),
 const startAt = hostSrc.indexOf('const perfRendezvousStart = perf ? performance.now() : 0;');
 ok(startAt > 0, 'the worker rendezvous is bracketed by a wall-clock timer');
 
-const block = hostSrc.slice(startAt, startAt + 1200);
+// 2400: the step now also opens a worker host-step lease and a serial
+// diagnostic branch inside the same bracket (the finally sits ~1.7 KB in).
+const block = hostSrc.slice(startAt, startAt + 2400);
 ok(/await Promise\.all\(\[runMain(?:ThenEnd)?\(\), runThreads\(\)\]\)/.test(block),
   'and the bracket encloses the Promise.all the step actually parks on');
 ok(/finally \{[\s\S]*?perfRendezvousMs = performance\.now\(\) - perfRendezvousStart/.test(block),

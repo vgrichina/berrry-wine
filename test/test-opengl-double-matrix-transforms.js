@@ -48,7 +48,10 @@ function checkSparseDoubles(){
  function extract(name){const start=source.indexOf('(func $'+name+' ');assert(start>=0,name);let depth=0;
   for(let i=start;i<source.length;i++){if(source[i]===';'&&source[i+1]===';'){i=source.indexOf('\n',i);continue;}
    if(source[i]==='(')depth++;if(source[i]===')'&&--depth===0)return source.slice(start,i+1);}throw Error(name);}
- const common=extract('gl_alloc_affine')+extract('gl32')+extract('gl64');
+ // gl32/gl64 first route the shared system-heap range to the host authority;
+ // the real range test is compiled, and no fixture address reaches the host.
+ const common=extract('gl_alloc_affine')+extract('gl32')+extract('gl64')+extract('shared_heap_address')+
+  '(func $host_shared_heap (param i32 i32 i32 i32 i32) (result i32) (unreachable))';
  for(const [name,op,count] of [['glLoadMatrixd',34,16],['glTranslated',41,3],['glScaled',40,3]]){
   const original=extract('handle_'+name)+(count===3?extract('gl_double_transform'):'');
   const values=(count===16?[-0,Math.PI,1+2**-24,1+3*2**-24,2**-149,2**-150,1e-300,1e300,-Infinity,NaN,1,2,3,4,5,6]:[-0,Math.PI,2**-149]);
@@ -70,7 +73,8 @@ function checkSparseDoubles(){
     (defmacro (g2w-fast $ga) (call $g2w $ga)) ${common} ${body}
     (func (export "invoke") (param $p i32)
      (call $handle_${name} (local.get $p) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))`;
-   const binary=compile(wat.replaceAll('(region.end $DIRECT_WINDOW)','(i32.const 65536)'),new Map(),{mode:'production'}).wasmBinary;
+   const built=compile(wat.replaceAll('(region.end $DIRECT_WINDOW)','(i32.const 65536)'),new Map(),{mode:'production'});
+   assert(built.success,built.error);const binary=built.wasmBinary;
    const e=new WebAssembly.Instance(new WebAssembly.Module(binary),{fixture:{g2w:t,alloc:n=>{allocated++;assert.strictEqual(n,count===16?72:16);return fail?0:0x410000;},free:()=>freed++,encode:(opcode,stack,aux)=>{
     assert.strictEqual(opcode,op);assert.strictEqual(aux,0);const v=new DataView(memory.buffer);
     const at=count===16?t(v.getUint32(stack+4,true)):stack+4;

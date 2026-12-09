@@ -52,6 +52,8 @@ const expectedNames = new Set();
 const manifest = { icons: [], noIcon: [], runtime: [] };
 let failures = 0;
 let unverified = 0;   // apps whose exe this box lacks (see MISSING handling below)
+const trackedManifest = fs.existsSync(MANIFEST)
+  ? JSON.parse(fs.readFileSync(MANIFEST, 'utf-8')) : null;
 
 function encodePng(icon) {
   const png = new PNG({ width: icon.w, height: icon.h });
@@ -67,6 +69,14 @@ for (const [id] of listed) {
     continue;
   }
   const exePath = exe && path.join(ROOT, exe);
+  if (!exe && APPS[id] && APPS[id].watApp) {
+    // A WAT-native applet (the screensaver catalog) has no executable at all,
+    // so there is nothing to extract and nothing to download: the glyph is
+    // its icon, which is exactly what the noIcon bucket tells the page.
+    console.log(`NO ICON      ${id}: WAT applet ${APPS[id].watApp}, desktop keeps its glyph`);
+    manifest.noIcon.push(id);
+    continue;
+  }
   if (!exe) {
     console.error(`MISSING EXE  ${id}: (no registry entry)`);
     failures++;
@@ -84,6 +94,12 @@ for (const [id] of listed) {
       expectedNames.add(name);
       manifest.icons.push(id);
       console.log(`UNVERIFIED   ${id}: ${exe} is not on this box; keeping the tracked icons/apps/${name}`);
+    } else if (trackedManifest && trackedManifest.noIcon.includes(id)) {
+      // Same reasoning for the other bucket: a box that has the exe parsed it
+      // and found no icon. Without it, keep that answer rather than drop the
+      // id from the manifest (which sends the page back to downloading it).
+      manifest.noIcon.push(id);
+      console.log(`UNVERIFIED   ${id}: ${exe} is not on this box; keeping its tracked noIcon entry`);
     } else {
       console.log(`UNVERIFIED   ${id}: ${exe} is not on this box and no icon is tracked; regenerate where it is`);
     }

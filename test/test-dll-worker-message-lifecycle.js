@@ -83,7 +83,10 @@ async function run() {
     }
   };
   sandbox={URL,importScripts(){},location:{href:'https://example.invalid/lib/guest-worker.js?v=fixture'},
-    postMessage:send,DllLoader:loader,processBoot:boot,ThreadSendWaits:require('../lib/thread-send-waits'),fixtureInstance:instance,fixtureMemory:memory,setTimeout,clearTimeout,performance};
+    postMessage:send,DllLoader:loader,processBoot:boot,ThreadSendWaits:require('../lib/thread-send-waits'),
+    // importScripts is a no-op here; the Worker's top level reads these page
+    // script globals (WORKER_SCRIPTS in lib/guest-worker.js).
+    RenderWorker:require('../lib/render-worker'),GuestRpc:require('../lib/guest-rpc'),fixtureInstance:instance,fixtureMemory:memory,setTimeout,clearTimeout,performance};
   sandbox.self=sandbox;
   const context=vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(require.resolve('../lib/guest-worker'),'utf8'),context);

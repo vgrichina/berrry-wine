@@ -104,8 +104,11 @@ function rendererWine(worker, initialEngine = 3) {
 const threaded = rendererWine(true);
 threaded.onGuestFrame({ kind: 'directdraw' });
 assert.strictEqual(threaded.stepsPerSlice, 10000, 'D3D Worker presents retain throughput budget');
-threaded.onOpenGLContextCountChange(0);
-assert.strictEqual(threaded.stepsPerSlice, 10000, 'tearing down a GL context does not misclassify D3D');
+// GL contexts are WAT-owned since 9767aa47f (GL retire S3): no host reports a
+// context count, so no GL-context teardown can reclassify the D3D budget.
+assert.strictEqual(threaded.onOpenGLContextCountChange, undefined,
+  'no host GL-context hook can reclassify D3D');
+assert.strictEqual(threaded.stepsPerSlice, 10000, 'D3D budget unchanged');
 threaded.onRegistryValueChanged({ path: enginePath, name: 'EngineType', data: 1 });
 assert.strictEqual(threaded.stepsPerSlice, 10000, 'Software setup retains its larger budget');
 threaded.onGuestFrame({ kind: 'directdraw' });

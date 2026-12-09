@@ -96,6 +96,7 @@ const { SYSTEM_DATA_FILES, resolveDllGraph, mountLoadedDllFiles, mountSystemData
   stageAndLoadPeOwned, configureExeOwned, exeDriveForPath,
   setEnvironmentVariableOwned, handleLoadLibraryYield, serviceLoadLibraryYieldSync,
   handleComDllYield, findVfsDllBytes } = require('../lib/process-boot');
+const { yieldReasonName, yieldReasonError } = require('../lib/guest-rpc.js');
 const {
   applyExeCompatibilityPatches: applyProfilePatches,
   applyLaunchPreferences: applyProfileLaunchPrefs,
@@ -12330,6 +12331,11 @@ async function main() {
       }
     }
 
+    // A $yield_reason the WAT does not define (lib/guest-rpc.js
+    // YIELD_REASONS) has no service below: stop, naming it, instead of
+    // re-running a parked guest until --max-seconds.
+    if ((instance.exports.get_yield_reason() >>> 0) && !yieldReasonName(instance.exports.get_yield_reason()))
+      throw yieldReasonError(instance.exports.get_yield_reason(), 'the CLI main loop');
     if (instance.exports.get_yield_reason() === 18) {
       serviceLoadLibraryYieldSync({ exports: instance.exports, memoryBuffer: memory.buffer,
         resourceHost: ctx, findDllSync: findRuntimeDllBytes });

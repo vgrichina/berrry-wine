@@ -20,7 +20,6 @@ const required = [app.exe, ...app.dlls, ...app.files.map(appFileUrl)];
 const deployed = desktopAssetPaths();
 for (const file of required) {
   assert(deployed.has(file), `Diablo Shareware deploy is missing ${file}`);
-  assert(fs.existsSync(path.join(__dirname, '..', file)), `local asset is missing: ${file}`);
 }
 const mpq = app.files.find(file => appFileUrl(file).endsWith('/spawn.mpq'));
 // The archive streams by HTTP range, but the ranges read inside synchronous
@@ -28,6 +27,15 @@ const mpq = app.files.find(file => appFileUrl(file).endsWith('/spawn.mpq'));
 // list must describe these exact bytes or host.js falls back to the whole file.
 assert(mpq && mpq.httpRange && mpq.preloadRanges,
   'Diablo needs its dialog-art ranges resident before synchronous dialog reads');
+
+// The game files are gitignored local media (test/binaries/candidates/); the
+// registry checks above hold everywhere, the byte-level ones need the files.
+const absent = required.filter(file => !fs.existsSync(path.join(__dirname, '..', file)));
+if (absent.length) {
+  console.log(`SKIP gitignored Diablo Shareware media not on this box: ${absent.join(', ')} ` +
+    '(registry/deploy/icon checks passed)');
+  process.exit(0);
+}
 const { preloadRangesFor } = require('../lib/byte-provider');
 const mpqSize = fs.statSync(path.join(__dirname, '..', appFileUrl(mpq))).size;
 const ranges = preloadRangesFor(mpq.preloadRanges, mpqSize);

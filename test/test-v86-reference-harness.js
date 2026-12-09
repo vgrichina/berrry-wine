@@ -30,6 +30,7 @@ assert.equal(packageJson.devDependencies.puppeteer, "25.7.0");
 assert.equal(manifest.schemaVersion, 1);
 assert(Object.keys(manifest.apps).length >= 15, "expected the tracked desktop app set");
 
+const absentPayloads = [];
 for (const [id, app] of Object.entries(manifest.apps)) {
   assert(app.title && app.launch, `${id} needs title and launch`);
   if (app.skip) assert.equal(typeof app.skip, "string", `${id} skip reason must be text`);
@@ -39,8 +40,18 @@ for (const [id, app] of Object.entries(manifest.apps)) {
   if (app.probeSource) assert(fs.existsSync(path.join(root, app.probeSource)), `${id} probe source is missing`);
   for (const specification of app.files) {
     const relative = typeof specification === "string" ? specification : specification.path;
-    assert(fs.existsSync(path.join(root, relative)), `${id} payload is missing: ${relative}`);
+    assert.equal(typeof relative, "string", `${id} payload entry needs a path`);
+    if (fs.existsSync(path.join(root, relative))) continue;
+    // Payloads are Windows binaries from the gitignored local media tree
+    // (binaries/ -> test/binaries/), which a clean checkout never has. Any
+    // other missing payload is a real manifest error.
+    assert(/^(test\/)?binaries\//.test(relative), `${id} payload is missing: ${relative}`);
+    absentPayloads.push(relative);
   }
+}
+if (absentPayloads.length) {
+  console.log(`note: ${absentPayloads.length} payload(s) in the gitignored binaries/ tree are not on ` +
+    `this box and were not checked for presence (first: ${absentPayloads[0]})`);
 }
 
 const capturedApps = Object.entries(manifest.apps).filter(([, app]) => !app.skip);

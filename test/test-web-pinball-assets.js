@@ -52,24 +52,43 @@ for (const [id] of [...DESKTOP_APPS, ...LOCAL_CANDIDATE_APPS, ...DEBUG_ONLY_APPS
   for (const file of app.files || []) deployAssets.add(appFileUrl(file));
 }
 
+// binaries/ is the gitignored local media tree (a link to test/binaries/), so a
+// clean checkout has none of these files. The registry/deploy/page checks hold
+// everywhere; the bytes themselves are checked wherever the media is present.
+// A missing file outside binaries/ is a real failure.
+const absentMedia = [];
+function assertMediaFile(rel, what = rel) {
+  const full = path.join(ROOT, rel);
+  if (!fs.existsSync(full) && rel.startsWith('binaries/')) {
+    absentMedia.push(rel);
+    return false;
+  }
+  assert(fs.existsSync(full), `${what} should exist for web fetch/deploy`);
+  assert(fs.statSync(full).size > 0, `${what} should not be empty`);
+  return true;
+}
+
 function assertBundled(rel) {
   assert(webApp.includes(`'${rel}'`), `index.html app manifest should include ${rel}`);
-  const full = path.join(ROOT, rel);
-  assert(fs.existsSync(full), `${rel} should exist for web fetch/deploy`);
-  assert(fs.statSync(full).size > 0, `${rel} should not be empty`);
+  assertMediaFile(rel);
 }
 
 function assertDeployFile(rel) {
   assert(deployAssets.has(rel), `deploy registry traversal should include ${rel}`);
-  const full = path.join(ROOT, rel);
-  assert(fs.existsSync(full), `${rel} should exist for web fetch/deploy`);
-  assert(fs.statSync(full).size > 0, `${rel} should not be empty`);
+  assertMediaFile(rel);
 }
 
 for (const dir of ['binaries/pinball', 'binaries/pinball-plus95']) {
   const fullDir = path.join(ROOT, dir);
-  const files = fs.readdirSync(fullDir)
-    .filter(name => /\.(dat|mid|inf|bmp|wav)$/i.test(name))
+  const companion = name => /\.(dat|mid|inf|bmp|wav)$/i.test(name);
+  // With the media present, every companion file on disk must be registered;
+  // without it, the registered companion set is what can be checked.
+  const onDisk = fs.existsSync(fullDir);
+  if (!onDisk) absentMedia.push(dir + '/');
+  const registered = Object.values(APPS).flatMap(app => (app.files || []).map(appFileUrl));
+  const files = (onDisk ? fs.readdirSync(fullDir)
+    : [...new Set(registered)].filter(rel => path.posix.dirname(rel) === dir).map(rel => path.posix.basename(rel)))
+    .filter(companion)
     .sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
   assert(files.some(name => /^SOUND.*\.WAV$/i.test(name)), `${dir} should contain WAV sidecar files`);
   for (const name of files) assertBundled(`${dir}/${name}`);
@@ -151,8 +170,10 @@ assert(deployJs.includes("'packages/freeware/dxball/'"),
   'public deploy includes the reviewed DX-Ball payload');
 assert(webApp.includes('<option value="blobby_volley">Blobby Volley</option>'),
   'app selector includes Blobby Volley');
-assert(/const blobbyFiles = \[\s*'graph\.pak', 'sound\.pak', 'text\.pak', 'Instructions\.txt',\s*\]/s.test(webApp),
-  'Blobby Volley public launch preloads its PAKs and author notice');
+// settings.dat joined the list when player two moved off the mouse (shipped
+// settings, persisted per player; see persistReset on the entry).
+assert(/const blobbyFiles = \[\s*'graph\.pak', 'sound\.pak', 'text\.pak', 'Instructions\.txt', 'settings\.dat',\s*\]/s.test(webApp),
+  'Blobby Volley public launch preloads its PAKs, author notice and shipped settings');
 assert(/blobby_volley:\s*\{[^}]*exe:\s*blobbyRoot \+ 'volley\.exe'[^}]*files:\s*blobbyFiles[^}]*requiredFiles:\s*true/s.test(webApp),
   'Blobby Volley public launch requires its complete runtime payload');
 assert(/\[\s*'blobby_volley'\s*,\s*'Blobby Volley'/.test(webApp),
@@ -189,8 +210,14 @@ assert(hasPageScript('lib/vfs-persistence.js'),
   'web host should centrally version bounded per-app VFS persistence');
 assert(hasPageScript('lib/browser-shell.js'),
   'web host should centrally version the current launcher');
-assert(!deployJs.includes('test/binaries/candidates/diablo'),
+// The pre-release demo lives in candidates/diablo/; the shareware install in
+// candidates/diablo-shareware/installed/ is published separately (its own
+// licence note in deploy-berrry.js, test-deploy-diablo-shareware-assets.js).
+assert(!deployJs.includes("'test/binaries/candidates/diablo/"),
   'public deploy should exclude the local Diablo demo payload');
+assert(![...require('../tools/deploy-berrry').desktopAssetPaths()]
+  .some(rel => rel.startsWith('test/binaries/candidates/diablo/')),
+  'the deploy asset set holds nothing from the local Diablo demo');
 assert(webApp.includes('playDebugMidi()'), 'debug toolbar should expose direct MIDI playback');
 // The player itself moved out of the page template into lib/debug-midi.js on
 // 2026-08-19, so the page only has to wire the button; what it drives is
@@ -227,9 +254,7 @@ for (const rel of [
 ]) {
   assert(webApp.includes(`'${rel}'`), `index.html EmPipe manifest should include ${rel}`);
   assert(deployAssets.has(rel), `deploy registry traversal should include ${rel}`);
-  const full = path.join(ROOT, rel);
-  assert(fs.existsSync(full), `${rel} should exist for web fetch/deploy`);
-  assert(fs.statSync(full).size > 0, `${rel} should not be empty`);
+  assertMediaFile(rel);
 }
 assert(/\[\s*'funtris'\s*,\s*'Funtris'/.test(webApp), 'default desktop whitelist should include Funtris');
 for (const [id, label, exe] of [
@@ -297,15 +322,13 @@ for (const dll of [
 ]) {
   assert(webApp.includes(`vfsPath: 'c:\\\\plugins\\\\${dll}'`), `Winamp web manifest should mount ${dll} under C:\\Plugins`);
   assert(deployAssets.has(`binaries/plugins/${dll}`), `deploy should include ${dll}`);
-  const full = path.join(ROOT, 'binaries', 'plugins', dll);
-  assert(fs.existsSync(full), `${dll} should exist for web fetch/deploy`);
-  assert(fs.statSync(full).size > 0, `${dll} should not be empty`);
+  assertMediaFile(`binaries/plugins/${dll}`, dll);
 }
 assert(webApp.includes(`vfsPath: 'c:\\\\plugins\\\\vis_w.dll'`), 'Winamp web manifest should mount wVis as a visualizer plugin');
 assert(webApp.includes(`'binaries/plugins/candidates/vis_w.dll'`), 'Winamp web manifest should load wVis from candidates');
 assert(/winamp:\s*\{[\s\S]*dlls:\s*\[[^\]]*'binaries\/plugins\/candidates\/vis_w\.dll'/s.test(webApp), 'Winamp web manifest should preload wVis before preferences enumerates plugins');
 assert(deployAssets.has('binaries/plugins/candidates/vis_w.dll'), 'deploy should include wVis candidate');
-assert(fs.existsSync(path.join(ROOT, 'binaries', 'plugins', 'candidates', 'vis_w.dll')), 'wVis candidate should exist for web fetch/deploy');
+assertMediaFile('binaries/plugins/candidates/vis_w.dll', 'wVis candidate');
 assert(sourcesMd.includes('vis_w.dll'), 'SOURCES.md should document how to recover vis_w.dll');
 for (const dll of [
   'cddbcontrolwinamp.dll',
@@ -322,7 +345,9 @@ for (const dll of [
 ]) {
   assert(!(APPS.winamp.files || []).some(file =>
     typeof file === 'object' &&
-    file.vfsPath.toLowerCase() === `c:\\\\plugins\\\\${dll}`),
+    // Size-stamped entries ({url, size}) have no vfsPath. The path is matched
+    // with single backslashes, as lib/apps.js spells it at runtime.
+    (file.vfsPath || '').toLowerCase() === `c:\\plugins\\${dll}`),
   `normal Winamp manifest should not mount ${dll} until arbitrary plugin LoadLibrary is supported`);
   if (dll !== 'in_mod.dll') {
     assert(!deployAssets.has(`binaries/plugins/${dll}`), `deploy should not include unmounted ${dll}`);
@@ -331,9 +356,10 @@ for (const dll of [
 }
 assert(/winamp:\s*\{[\s\S]*'binaries\/winamp\.ini'/s.test(webApp), 'Winamp web manifest should preload winamp.ini to keep the minibrowser closed');
 assert(/winamp:\s*\{[\s\S]*resetIniOnLaunch:\s*\['winamp\.ini'\]/s.test(webApp), 'Winamp web launch should reset stale persisted INI layout state');
-assert(/\[WinampReg\][\s\S]*?NeedReg=0/.test(fs.readFileSync(path.join(ROOT, 'binaries', 'winamp.ini'), 'utf8')), 'Winamp web INI should suppress first-run setup so playback controls are reachable');
-assert(fs.existsSync(path.join(ROOT, 'binaries', 'whatsnew.txt')), 'Winamp version history text should exist for web fetch/deploy');
-assert(fs.statSync(path.join(ROOT, 'binaries', 'whatsnew.txt')).size > 0, 'Winamp version history text should not be empty');
+if (assertMediaFile('binaries/winamp.ini')) {
+  assert(/\[WinampReg\][\s\S]*?NeedReg=0/.test(fs.readFileSync(path.join(ROOT, 'binaries', 'winamp.ini'), 'utf8')), 'Winamp web INI should suppress first-run setup so playback controls are reachable');
+}
+assertMediaFile('binaries/whatsnew.txt', 'Winamp version history text');
 assert(!webApp.includes('wine.waitForMainHwnd(() =>'), 'Winamp web launch should not auto-drive playback through IPC');
 for (const source of [
   'lib/renderer-input.js', 'lib/browser-input.js', 'lib/renderer.js',
@@ -357,7 +383,7 @@ assert(hostJs.includes("const fetchOptions = debugFetch ? { cache: 'no-store' } 
   'debug sessions should select a no-store fetch policy');
 assert(hostJs.includes('fetch(WineAssembly.versionedUrl(artifact), fetchOptions)'),
   'debug sessions should apply their cache policy when loading rebuilt WASM artifacts');
-assert(/constructor\(\)[\s\S]*has\('debug'\)[\s\S]*WineAssembly\._wasmModulePromise = null;/.test(hostJs),
+assert(/constructor\([^)]*\)[\s\S]*has\('debug'\)[\s\S]*WineAssembly\._wasmModulePromise = null;/.test(hostJs),
   'new debug processes should discard the page-level compiled WASM module cache');
 assert(webApp.includes("['mspaint98',   'Paint'"), 'normal desktop should expose Paint without the downscaled debug pane');
 assert(webApp.includes("mplay32:  { exe: 'binaries/win98-apps/mplay32.exe' }"),
@@ -373,7 +399,9 @@ assert(pageHtml.includes('lib/watx-launcher.js'),
   'the page should load the WATX launcher that backs the source-compilation fallback');
 assert(hostJs.includes('Promise.all([fontsReady, wasmReady, apiTableReady])'), 'web startup should overlap independent font, WASM, and API-table loading');
 assert(hostJs.includes('Promise.all(dllPaths.map(async item =>'), 'web startup should fetch independent DLL payloads in parallel');
-assert(/const BINARY_DIRS = \[[^\]]*'build'/.test(deployJs),
+// build/ is no longer a walked directory (test captures live there); the
+// precompiled modules ship by name instead (test-deploy-build-outputs.js).
+assert(/const BUILD_OUTPUTS = \[[^\]]*'build\/wine-assembly\.wasm'[^\]]*'build\/wine-assembly\.compat\.wasm'/.test(deployJs),
   'deploy should include precompiled browser WASM artifacts');
 assert(deployJs.includes("'build/wine-assembly.wasm'"), 'deploy should allow the tail-call browser WASM artifact above the general binary-size cap');
 assert(deployJs.includes("'build/wine-assembly.compat.wasm'"), 'deploy should allow the compatibility browser WASM artifact above the general binary-size cap');
@@ -400,9 +428,9 @@ assert(hostJs.includes('recentInputWake ? 6'), 'web host should shorten, not rem
 assert(hostJs.includes('WineAssembly.hasRemainingAppWindow('),
   'web multi-app cleanup should distinguish Pinball startup from dialog-only accessory shutdown');
 assert(hostImportsJs.includes('onTopLevelWindowDestroyed(hwnd, destroyed)'), 'host imports should pass destroyed window metadata to browser cleanup');
-assert(webApp.includes('Loading ${app.files.length} data file(s)...'), 'web launcher should log data-file preload progress');
+assert(webApp.includes('Loading ${files.length} data file(s)...'), 'web launcher should log data-file preload progress');
 assert(webApp.includes('onProgress: ({ loaded, failed, total }) =>'), 'web launcher should report data-file preload progress');
-assert(webApp.includes('Data files ready: ${app.files.length}'), 'web launcher should log data-file preload completion');
+assert(webApp.includes('Data files mounted: ${files.length}'), 'web launcher should log data-file preload completion');
 assert(webApp.includes('Starting run slice=${runSlice}'), 'web launcher should log run-loop start');
 assert(!/function selectedRunSlice\(appKey\)\s*\{\s*return 100000;\s*\}/.test(webApp), 'slice dropdown should not be ignored');
 assert(webApp.includes("document.getElementById('slice-size-select')"), 'slice picker should drive the run-loop slice size');
@@ -431,7 +459,9 @@ assert(/unlockRunningAudio\(\);[\s\S]{0,400}?const \{ x: cx, y: cy \} = mouseBut
 assert(/unlockRunningAudio\(\);\s*const \{ x: cx, y: cy \} = eventPointFromClient/.test(webApp), 'touch input should resume audio before guest dispatch');
 // handleKeyDown takes an options object now; the guarded property is that the
 // unlock still runs immediately before the dispatch, not the call's arity.
-assert(/unlockRunningAudio\(\);\s*renderer\.handleKeyDown\(vk[,)]/.test(webApp), 'keyboard input should resume audio before guest dispatch');
+// Key ownership bookkeeping now sits between the two (it must be published
+// before calling out), so allow it, but nothing that dispatches first.
+assert(/unlockRunningAudio\(\);(?:(?!handleKeyDown|unlockRunningAudio)[\s\S]){0,800}renderer\.handleKeyDown\(vk[,)]/.test(webApp), 'keyboard input should resume audio before guest dispatch');
 assert(hostJs.includes('ecx=0x${hex32(ecx)}'), 'web runner should report runtime register heartbeat progress');
 for (const app of ['freecell', 'sol', 'cruel', 'golf']) {
   const re = new RegExp(`${app}:\\s*\\{[^}]*dlls:\\s*\\['binaries/entertainment-pack/cards\\.dll'\\]`, 's');
@@ -452,3 +482,7 @@ console.log('PASS  default desktop whitelist includes added games and Winamp');
 console.log('PASS  web host cache-buster is current');
 console.log('PASS  web card games explicitly load cards.dll');
 console.log('PASS  deploy limits default binaries to desktop apps');
+if (absentMedia.length) {
+  console.log(`note: ${absentMedia.length} gitignored binaries/ media path(s) not on this box; ` +
+    `their bytes were not checked (first: ${absentMedia[0]})`);
+}

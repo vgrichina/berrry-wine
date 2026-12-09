@@ -26,8 +26,6 @@ assert(generatedDispatch.includes(
 assert.strictEqual(isLoadableDll('D3DXOF.DLL'), true,
   'browser DLL policy must recognize the retained-mode .x loader');
 assert.strictEqual(dllPath('d3dxof.dll'), 'binaries/dlls/d3dxof.dll');
-assert(fs.existsSync(path.join(root, dllPath('d3dxof.dll'))),
-  'the registered d3dxof DLL must be present');
 
 const viewerFiles = APPS.dx_viewer.files;
 // Original DX5 Viewer inputs, pinned by the recovery recipe in
@@ -46,7 +44,22 @@ for (const [name, [bytes, sha256]] of expectedMeshes) {
   assert(!viewerFiles.some(file => file && typeof file === 'object' &&
     file.vfsPath?.toLowerCase() === vfsPath && appFileUrl(file).toLowerCase() !== url),
     `Viewer must not replace ${name} with a synthetic fixture alias`);
-  assert(fs.existsSync(path.join(root, url)), `${url} must exist`);
+}
+
+// binaries/ is the gitignored local media tree (a link to test/binaries/); a
+// clean checkout has none of it. The registry checks above hold everywhere;
+// the bytes below can only be checked where the media is.
+const media = [dllPath('d3dxof.dll'),
+  ...[...expectedMeshes.keys()].map(name => `binaries/dx-sdk/bin/${name}`)];
+const absent = media.filter(rel => !fs.existsSync(path.join(root, rel)));
+if (absent.length) {
+  console.log(`SKIP gitignored DirectX media not on this box: ${absent.join(', ')} ` +
+    '(registry/dispatch checks passed)');
+  process.exit(0);
+}
+
+for (const [name, [bytes, sha256]] of expectedMeshes) {
+  const url = `binaries/dx-sdk/bin/${name}`;
   const mesh = fs.readFileSync(path.join(root, url));
   assert.strictEqual(mesh.length, bytes, `${name} must retain its original SDK size`);
   assert.strictEqual(crypto.createHash('sha256').update(mesh).digest('hex'), sha256,

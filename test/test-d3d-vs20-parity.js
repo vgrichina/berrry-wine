@@ -278,7 +278,7 @@ const IR=require('../lib/d3d-shader-ir'),Shader=require('../lib/d3d9-shader');
    assert.deepStrictEqual(rgba,Array.from({length:64},()=>color.map(v=>Math.round(v*255))).flat());
    frames.push({address,base,index,rgba,vector});
   }
-  const browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||'/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args:['--no-first-run','--no-default-browser-check']});
+  const browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||undefined,args:['--no-first-run','--no-default-browser-check']});
   try{const page=await browser.newPage();for(const file of['d3d-shader-ir.js','d3d9-shader.js'])await page.addScriptTag({path:path.join(__dirname,'../lib',file)});
    const results=await page.evaluate(({programs,frames,inputs})=>{
     const results=[];

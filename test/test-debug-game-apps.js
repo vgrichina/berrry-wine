@@ -114,14 +114,25 @@ const expectedLocalCandidates = new Map([
   ['heroes3_demo_installer', 'test/binaries/candidates/heroes-3-demo-installer/installer-engine/_ins5576._mp'],
   ['diablo2_demo', 'test/binaries/candidates/diablo-2-demo-installer/installed-extracted/diablo ii.exe'],
   ['diablo2_demo_installer', 'test/binaries/candidates/diablo-2-demo-installer/DiabloIIDemo.exe'],
-  ['gta2_demo', 'test/binaries/candidates/gta2-demo/installed/Program_Executable_Files/gta2.exe'],
-  ['halflife_uplink', 'test/binaries/candidates/half-life-uplink-installer/installed/hldemo.exe'],
   ['halflife_uplink_installer', 'test/binaries/candidates/half-life-uplink-installer/hluplink.exe'],
 ]);
 for (const [id, exe] of expectedLocalCandidates) {
   assert(localCandidateIds.has(id),
     `${id} is reachable from the localhost-only app dropdown`);
   assert(APPS[id], `${id} has an app manifest`);
+  assert.strictEqual(APPS[id].exe, exe, `${id} launches the pinned local payload`);
+}
+// Promoted from the local list to the public desktop by the owner's publish
+// decisions (GTA2 Wild Demo in 88eb817f9, with test-deploy-gta2-demo-assets.js
+// owning its deploy; the Half-Life Uplink demo beside the Quake demos). Each
+// must be on exactly one list and still launch the pinned payload.
+const expectedDesktopPromotions = new Map([
+  ['gta2_demo', 'test/binaries/candidates/gta2-demo/installed/Program_Executable_Files/gta2.exe'],
+  ['halflife_uplink', 'test/binaries/candidates/half-life-uplink-installer/installed/hldemo.exe'],
+]);
+for (const [id, exe] of expectedDesktopPromotions) {
+  assert(DESKTOP_APPS.some(([name]) => name === id), `${id} is on the public desktop`);
+  assert(!localCandidateIds.has(id) && !debugIds.has(id), `${id} is listed once`);
   assert.strictEqual(APPS[id].exe, exe, `${id} launches the pinned local payload`);
 }
 assert(APPS.jazz2_demo, 'Jazz Jackrabbit 2 has an app manifest');
@@ -191,14 +202,19 @@ assert(APPS.quake2_demo.files.some(file =>
 assert.strictEqual(APPS.halflife_uplink.requiredFiles, true);
 assert.strictEqual(APPS.halflife_uplink.windowlessGraceMs, 60000,
   'Half-Life Uplink survives the renderer-init gap after its socket warning');
-assert.deepStrictEqual(APPS.halflife_uplink.dlls, [
-  'test/binaries/candidates/half-life-uplink-installer/installed/hw.dll',
-  'test/binaries/candidates/half-life-uplink-installer/installed/sw.dll',
-  'test/binaries/candidates/half-life-uplink-installer/installed/hl_res.dll',
-  'test/binaries/candidates/half-life-uplink-installer/installed/a3dapi.dll',
-  'test/binaries/candidates/half-life-uplink-installer/installed/valve/dlls/hl.dll',
-  'test/binaries/candidates/half-life-uplink-installer/installed/valve/cl_dlls/client.dll',
-]);
+// GoldSrc LoadLibrary()s its renderer and game DLLs by name after boot; they
+// are mounted as files at their installed paths, not preloaded (8dffce834:
+// preloading pinned their globals across the renderer restart, leaving cvar
+// strings pointing into a reinitialized zone allocator).
+assert.strictEqual(APPS.halflife_uplink.dlls, undefined,
+  'Half-Life Uplink preloads no DLLs');
+for (const name of ['hw.dll', 'sw.dll', 'hl_res.dll', 'a3dapi.dll',
+  'valve/dlls/hl.dll', 'valve/cl_dlls/client.dll']) {
+  const url = 'test/binaries/candidates/half-life-uplink-installer/installed/' + name;
+  const vfsPath = 'c:\\' + name.replace(/\//g, '\\');
+  assert(APPS.halflife_uplink.files.some(file => file.url === url && file.vfsPath === vfsPath),
+    `Half-Life Uplink mounts ${name} at ${vfsPath} for LoadLibrary`);
+}
 assert(APPS.halflife_uplink.files.some(file =>
   file.url.endsWith('/valve/pak0.pak') && file.vfsPath === 'c:\\valve\\pak0.pak'),
 'Half-Life Uplink mounts the complete installer-produced PAK');

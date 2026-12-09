@@ -53,10 +53,5 @@
     "test": "test/test-browser-lifecycle-engines-web.js",
     "seconds": 540,
     "reason": "Four headless browser contexts in sequence (Chromium, Firefox, WebKit, WebKit iPhone), each booting the page and five light launches (Solitaire x4, Boids once); measured 60-100 seconds per engine on a laptop."
-  },
-  {
-    "test": "test/test-heap-global-writer-transactions.js",
-    "seconds": 600,
-    "reason": "Two-writer heap transaction contest with a 512 MiB shared memory Worker; measured 292 s (pass) and >300 s (killed) on GitHub ubuntu-24.04 at three tests per runner (CI runs 48202227789, 48204282738)."
   }
 ]

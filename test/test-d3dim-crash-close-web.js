@@ -5,7 +5,7 @@
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const http = require('node:http');
+const {startStaticServer} = require('./static-server');
 const crypto = require('node:crypto');
 const cp = require('node:child_process');
 const vm = require('node:vm');
@@ -43,16 +43,17 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
     return child;
   };
   try {
-    server = http.createServer((req, res) => {
+    // The shared static server (COOP/COEP headers), answering every request
+    // from the source snapshot captured above, never from the live tree.
+    server = await startStaticServer({root, crossOriginIsolated:true, handleRequest(req, res) {
       const name = new URL(req.url, 'http://local').pathname.slice(1), b = files.get(name);
       requests.push({path:name, status:b ? 200 : 404, sha256:b ? sha(b) : null});
-      res.writeHead(b ? 200 : 404, {'Cross-Origin-Opener-Policy':'same-origin',
-        'Cross-Origin-Embedder-Policy':'require-corp', 'Content-Type':name.endsWith('.js') ?
+      res.writeHead(b ? 200 : 404, {'Content-Type':name.endsWith('.js') ?
           'text/javascript' : name.endsWith('.wasm') ? 'application/wasm' :
             name.endsWith('.html') ? 'text/html' : 'application/json'});
       res.end(b || 'missing');
-    });
-    await new Promise(r => server.listen(0, '127.0.0.1', r));
+      return true;
+    }});
     timer = setTimeout(() => { for (const {child} of waits) child.kill('SIGKILL'); }, 60000);
     browser = await require('puppeteer').launch({executablePath:'/opt/google/chrome/chrome',
       headless:true, timeout:15000, protocolTimeout:15000, env:workspace.env(),

@@ -50,60 +50,56 @@ function instrumentRegisters(source) {
 `;
   source = replaceOne(source, missMarker, helper + missMarker, '$g2w_miss marker');
 
+  // Direct window: $g2w is the g2w-fast macro, expanded at every hot
+  // translation site, so this counts every direct-window hit wherever the
+  // macro inlines it.
   source = replaceOne(source,
-    String.raw`    (if (i32.eqz (i32.or (i32.lt_s (local.get $wa) (i32.const 0))
-                (i32.ge_u (local.get $wa) (region.end $DIRECT_WINDOW))))
-      (then (return (local.get $wa))))`,
-    String.raw`    (if (i32.eqz (i32.or (i32.lt_s (local.get $wa) (i32.const 0))
-                (i32.ge_u (local.get $wa) (region.end $DIRECT_WINDOW))))
-      (then
-        (call $g2w_stat_inc (i32.const 0))
-        (return (local.get $wa))))`,
+    String.raw`      (if (result i32) (i32.lt_u (local.get $g2w_wa) (region.end $DIRECT_WINDOW))
+        (then (local.get $g2w_wa))`,
+    String.raw`      (if (result i32) (i32.lt_u (local.get $g2w_wa) (region.end $DIRECT_WINDOW))
+        (then (call $g2w_stat_inc (i32.const 0)) (local.get $g2w_wa))`,
     'direct return');
 
+  // DIB window, in $g2w_slow: the ordinary return and the armed lazy
+  // GPU-surface return after it both translate into DIB backing.
   source = replaceOne(source,
-    String.raw`      (then
-        (return (i32.add
-          (global.get $DIB_BACKING_BASE)
-          (i32.sub (local.get $ga) (global.get $DIB_GUEST_BASE))))))`,
-    String.raw`      (then
+    String.raw`        (br_if $lazy (i32.atomic.load (region.addr $GPS_LAZY 4)))
+        (return (i32.add`,
+    String.raw`        (br_if $lazy (i32.atomic.load (region.addr $GPS_LAZY 4)))
         (call $g2w_stat_inc (i32.const 1))
-        (return (i32.add
-          (global.get $DIB_BACKING_BASE)
-          (i32.sub (local.get $ga) (global.get $DIB_GUEST_BASE))))))`,
+        (return (i32.add`,
     'DIB return');
+  source = replaceOne(source,
+    String.raw`    ;; A lazy GPU-surface entry is armed (09a8gv): settle what this touches.
+`,
+    String.raw`    ;; A lazy GPU-surface entry is armed (09a8gv): settle what this touches.
+    (call $g2w_stat_inc (i32.const 1))
+`,
+    'lazy DIB return');
 
   source = replaceOne(source,
     String.raw`    (local.set $wa (call $guest_page_translate (local.get $ga)))
     (if (i32.ne (local.get $wa) (global.get $NULL_SENTINEL))
       (then (return (local.get $wa))))
-    (call $g2w_miss (local.get $ga))`,
+    (return (call $g2w_miss (local.get $ga))))`,
     String.raw`    (local.set $wa (call $guest_page_translate (local.get $ga)))
     (if (i32.ne (local.get $wa) (global.get $NULL_SENTINEL))
       (then
         (call $g2w_stat_inc (i32.const 2))
         (return (local.get $wa))))
     (call $g2w_stat_inc (i32.const 3))
-    (call $g2w_miss (local.get $ga))`,
+    (return (call $g2w_miss (local.get $ga))))`,
     'packed result');
 
+  // Sparse affine span: the page walk's result, whatever census follows it.
   source = replaceOne(source,
-    String.raw`    (call $guest_page_affine_span (local.get $ga) (local.get $len))
-  )
-  ;; Sparse backing`,
-    String.raw`    (local.set $wa
-      (call $guest_page_affine_span (local.get $ga) (local.get $len)))
+    String.raw`    (local.set $wa (call $guest_page_affine_span (local.get $ga) (local.get $len)))
+`,
+    String.raw`    (local.set $wa (call $guest_page_affine_span (local.get $ga) (local.get $len)))
     (if (i32.eq (local.get $wa) (global.get $NULL_SENTINEL))
       (then (call $g2w_stat_inc (i32.const 5)))
       (else (call $g2w_stat_inc (i32.const 4))))
-    (local.get $wa)
-  )
-  ;; Sparse backing`,
-    // The anchor used to end at `(func $w2g`, which stopped matching the day
-    // $w2g_sparse was inserted between the two -- and an anchor that matches
-    // nothing fails the whole instrumented build. Anchor on the comment that
-    // introduces the sparse walk instead; it is the line that follows the
-    // affine span in either arrangement.
+`,
     'packed affine result');
 
   return source;

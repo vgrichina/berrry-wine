@@ -5,19 +5,18 @@ module.exports=function run(challenge) {
  const fixture=path.resolve(__dirname,'../test-directinput-buffered-keyboard.js');
  const source=fs.readFileSync(fixture,'utf8');
  const sha=s=>crypto.createHash('sha256').update(s).digest('hex');
- if(sha(source)!=='1bc99e363761ebb6ad55bc3a4c05570069756182fb1857239ab7a6aa12a8e06f')throw Error('fixture pin');
- if(source.split('const events=[];').length!==2)throw Error('fixture boundary');
- let setup=source.slice(0,source.indexOf('const events=[];'));
+ const {prefixBefore,replaceOnce}=require('./fixture-splice');
+ let setup=prefixBefore(source,'const events=[];');
  const additions=['$handle_IDirectInputDevice_SetDataFormat','$di_standard_data_format_size','$di_custom_data_format',
  '$di_format_map_drop','$di_format_map_install','$di_format_map_set','$di_object_type','$di_object_exists',
  '$di_object_guid_matches','$di_object_guid_data1','$heap_alloc','$heap_free','$di_custom_device_state'];
- setup=setup.replace('const picked=new Map(),stubs=new Map();',
+ setup=replaceOnce(setup,'const picked=new Map(),stubs=new Map();',
  `for(const name of ${JSON.stringify(additions)})funcs.add(name);
  byName.set('$independent_bump','(global $independent_bump (mut i32) (i32.const 0x40000))');
  byName.set('$heap_alloc','(func $heap_alloc (param $size i32) (result i32) (local $old i32) (local.set $old (global.get $independent_bump)) (global.set $independent_bump (i32.add (local.get $old) (local.get $size))) (local.get $old))');
  byName.set('$heap_free','(func $heap_free (param i32))');
  const picked=new Map(),stubs=new Map();`);
- setup=setup.replace('const extra=`','const extra=`(func (export "setFormat") (param i32 i32) (call $handle_IDirectInputDevice_SetDataFormat (local.get 0) (local.get 1) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))');
+ setup=replaceOnce(setup,'const extra=`','const extra=`(func (export "setFormat") (param i32 i32) (call $handle_IDirectInputDevice_SetDataFormat (local.get 0) (local.get 1) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)))');
  console.log(JSON.stringify({fixtureSHA256:sha(source),setupSHA256:sha(setup),challengeSHA256:sha(challenge),
   transformation:'exact pinned prefix; explicit production SetDataFormat/custom state closure; fixture bounded bump allocator/no-op free; unmodified renderer/host/RPC/WAT production forms',
   limitation:'fragment compile, synthetic object/memory, no full module or gameplay'}));

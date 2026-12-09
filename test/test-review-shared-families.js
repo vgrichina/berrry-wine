@@ -46,7 +46,9 @@ const edges = [
   ['mixerGetControlDetailsA', 'mixer_get_control_details_entry'],
   ['mixerGetControlDetailsW', 'handle_mixerGetControlDetailsA'],
   ['_mbsnbcmp', 'crt_compare_bytes'], ['memcmp', 'crt_compare_bytes'],
-  ['GetLocalTime', 'host_wall_clock'], ['GetSystemTime', 'host_wall_clock'],
+  // The SYSTEMTIME pair shares one guest-span wall-clock writer (which also
+  // serves GetSystemTimeAsFileTime); that writer makes the single host read.
+  ['GetLocalTime', 'wall_clock_to_guest'], ['GetSystemTime', 'wall_clock_to_guest'],
   ['_hread', 'handle__lread'], ['mmioRead', 'handle__hread'],
   ...['', '2', '3'].flatMap(v => ['Light', 'Viewport'].map(kind =>
     [`IDirect3D${v}_Create${kind}`, 'd3dim_create_child'])),
@@ -55,6 +57,7 @@ const edges = [
   ['IDirect3DDevice7_ComputeSphereVisibility', 'handle_IDirect3DDevice3_ComputeSphereVisibility'],
 ];
 for (const [caller, callee] of edges) checkEdge(functions, `$handle_${caller}`, `$${callee}`);
+checkEdge(functions, '$wall_clock_to_guest', '$host_wall_clock');
 
 // Negative controls: comments cannot satisfy the check, and neither can a
 // nonexistent target, two calls, or a private implementation loop.

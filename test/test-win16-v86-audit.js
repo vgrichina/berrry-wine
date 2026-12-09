@@ -19,10 +19,16 @@ assert.deepStrictEqual(profiled, registered,
   'the v86 comparison matrix must cover every registered Win16 app exactly once');
 assert.strictEqual(profiled.length, 33, 'the registered Win16 launcher corpus should contain 33 apps');
 
+let absentPayloads = 0;
 for (const app of profile.apps) {
   assert(APPS[app.id], `${app.id} must exist in lib/apps.js`);
-  assert(fs.existsSync(path.join(ROOT, app.payloadDir, app.exe)),
+  assert(typeof app.exe === 'string' && app.exe, `${app.id} names its native payload executable`);
+  if (fs.existsSync(path.join(ROOT, app.payloadDir, app.exe))) continue;
+  // The payloads are the gitignored local Win16 media (test/binaries/), which
+  // a clean checkout never has; a payload anywhere else must exist.
+  assert(/^test\/binaries\//.test(app.payloadDir),
     `${app.id} native payload executable must exist`);
+  absentPayloads++;
 }
 
 const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
@@ -40,4 +46,5 @@ assert.match(capture, /restorePristine/);
 assert.match(harness, /savePristine/);
 assert.match(harness, /restorePristine/);
 
-console.log('PASS Win16 v86 audit covers all 33 registered/selectable apps');
+console.log('PASS Win16 v86 audit covers all 33 registered/selectable apps' +
+  (absentPayloads ? ` (${absentPayloads} payloads not checked: gitignored test/binaries/ media not on this box)` : ''));

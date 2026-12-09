@@ -3415,7 +3415,7 @@
   ;; different bugs: what is actually wrong in that Winamp run is that a section
   ;; is orphaned by a thread that exits while owning it.
   (global $cs_steal_after (mut i32) (i32.const 0x3FFFFFFF))
-  (global $yield_reason (mut i32) (i32.const 0))  ;; 0=none, 1=waiting, 2=exited, 3=com_load_dll, 4=help_load, 5=load_library, 6=modal_dialog, 7=message_wait, 8=net_wait, 9=cs_wait, 10=cross-thread SendMessage, 11=self-suspend, 12=io_wait (lazy VFS chunk), 13=vblank_wait, 14=clock_spin (parked on the millisecond clock), 15=peek_spin (parked on an empty message queue), 17=incoming cross-thread send (parked on a message call's thunk)
+  (global $yield_reason (mut i32) (i32.const 0))  ;; 0=none, 1=waiting, 2=exited, 3=com_load_dll, 4=help_load (retired, never set), 5=load_library, 6=modal_dialog, 7=message_wait, 8=net_wait, 9=cs_wait, 10=cross-thread SendMessage, 11=self-suspend, 12=io_wait (lazy VFS chunk), 13=vblank_wait, 14=clock_spin (parked on the millisecond clock), 15=peek_spin (parked on an empty message queue), 17=incoming cross-thread send (parked on a message call's thunk), 18=Win16 guest request (NE loader bridge), 19=Win16 nested loader request (serviced inside lib/ne-invoke.js), 23=COM interface operation (ComInterfaceRuntime). 4/16/20-22 are unused. lib/guest-rpc.js YIELD_REASONS mirrors this list (test/test-yield-reasons.js); a host loop meeting any other value stops.
   ;; ---- 60 Hz vertical-blank model (src/09a8-handlers-directx.wat) ----
   ;;
   ;; DirectDraw-era games use the display itself as their clock:

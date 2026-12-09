@@ -14,7 +14,17 @@
     (if (i32.and (global.get $selective_watch_on) (global.get $selective_watch_running))
       (then (i32.atomic.store offset=20 (global.get $SELECTIVE_WATCH) (i32.const 4))))
     (if (global.get $pending_seen) (then (call $pending_gap)))
+    ;; Failure codes (lib/process-boot.js names each one): -1 no MZ, -2 no
+    ;; PE/NE header, -3/-4 from the NE path, -5 imports, -6..-9 from
+    ;; $pe_image_preflight (headers, file layout, SizeOfImage, guest window),
+    ;; 0 no static TLS slots. Everything up to -9 returns before any process
+    ;; state or guest byte is touched.
+    (if (i32.or (i32.lt_u (local.get $size) (i32.const 0x40))
+                (i32.gt_u (local.get $size) (global.get $PE_STAGING_SIZE)))
+      (then (return (i32.const -6))))
     (if (i32.ne (i32.load16_u (global.get $PE_STAGING)) (i32.const 0x5A4D)) (then (return (i32.const -1))))
+    (if (i32.gt_u (i32.load (region.addr $PE_STAGING 0x3C)) (i32.sub (local.get $size) (i32.const 4)))
+      (then (return (i32.const -2))))
     (local.set $pe_off (i32.add (global.get $PE_STAGING)
       (i32.load (region.addr $PE_STAGING 0x3C))))
     ;; A 16-bit image has an 'NE' header where a PE has 'PE\0\0'. It shares
@@ -22,6 +32,9 @@
     (if (i32.eq (i32.load16_u (local.get $pe_off)) (i32.const 0x454E))
       (then (return (call $load_ne (local.get $size)))))
     (if (i32.ne (i32.load (local.get $pe_off)) (i32.const 0x00004550)) (then (return (i32.const -2))))
+    ;; Headers and the whole section table, before anything is copied (#43).
+    (local.set $i (call $pe_image_preflight (local.get $size) (i32.const 1)))
+    (if (local.get $i) (then (return (local.get $i))))
     (if (i32.eqz (call $win16_process_arena_release)) (then (return (i32.const -4))))
     (call $win16_guest_request_cancel)
     (call $invocation_process_begin)
@@ -104,6 +117,15 @@
         (if (result i32) (i32.eqz (local.get $raw_off))
           (then (i32.const 0))
           (else (local.get $raw_size))))
+      ;; $pe_image_preflight bounded $vaddr and the declared extent by
+      ;; SizeOfImage; raw bytes past VirtualSize may still run beyond it, so
+      ;; clamp that tail rather than write past the image.
+      (if (i32.gt_u (local.get $mapped_size)
+            (i32.sub (global.get $exe_size_of_image) (local.get $vaddr)))
+        (then (local.set $mapped_size
+          (i32.sub (global.get $exe_size_of_image) (local.get $vaddr)))))
+      (if (i32.gt_u (local.get $copy_size) (local.get $mapped_size))
+        (then (local.set $copy_size (local.get $mapped_size))))
       (local.set $initialized_size (local.get $copy_size))
       ;; The host prehydrates initialized section bytes whose file offsets lie
       ;; beyond the fixed staging buffer. Copy only bytes that are actually in
@@ -114,7 +136,12 @@
           (local.set $copy_size
             (if (result i32) (i32.lt_u (local.get $raw_off) (local.get $size))
               (then (i32.sub (local.get $size) (local.get $raw_off)))
-              (else (i32.const 0))))))
+              (else (i32.const 0))))
+          ;; A file shorter than staging was staged whole, so nothing was
+          ;; prehydrated: the raw tail past the end of the file is zero, as
+          ;; on Windows, not whatever an earlier image left there.
+          (if (i32.lt_u (local.get $size) (global.get $PE_STAGING_SIZE))
+            (then (local.set $initialized_size (local.get $copy_size))))))
       (local.set $dst (i32.add (global.get $GUEST_BASE) (local.get $vaddr)))
       (local.set $src (i32.add (global.get $PE_STAGING) (local.get $raw_off)))
       (if (local.get $copy_size)

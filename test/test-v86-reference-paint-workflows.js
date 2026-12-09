@@ -14,7 +14,12 @@ const sources = fs.readFileSync(path.join(root, "tools/v86-reference/SOURCES.md"
 assert.equal(manifest.schemaVersion, 1);
 assert(workflow && workflow.launch === "D:\\MSPAINT.EXE");
 assert.equal(workflow.postLaunch.length, 22);
-assert(workflow.files.every(filename => fs.existsSync(path.join(root, filename))));
+// The payload is Win98 Paint and its DLLs from the gitignored local media tree
+// (test/binaries/), which a clean checkout never has; anything else must exist.
+assert(workflow.files.length > 0 && workflow.files.includes("test/binaries/mspaint.exe"));
+const absentPayloads = workflow.files.filter(filename => !fs.existsSync(path.join(root, filename)));
+assert(absentPayloads.every(filename => filename.startsWith("test/binaries/")),
+  `workflow payload is missing: ${absentPayloads.join(", ")}`);
 
 let clicks = 0;
 let drags = 0;

@@ -42,6 +42,11 @@ const regs=['eax','ecx','edx','ebx','esp','ebp','esi','edi'];
 wat+=regs.map((n,i)=>`(func (export "get_${n}") (result i32) (i32.load (i32.const ${i*4})))`).join('\n');
 wat+='(func (export "get_eip") (result i32) (global.get $eip)) (func (export "guest_read8") (param $a i32) (result i32) (i32.load8_u (local.get $a))) (func (export "set_bp") (param i32)) (func (export "set_trace_eip_range") (param i32) (param i32) (param i32))\n';
 wat+=globals.map(n=>`(func (export "set_${n}") (param $v i32) (global.set $${n} (local.get $v)))`).join('\n');
+// Production regions the extracted prefix names (selective watch) at the arena top; its
+// unreached production callees are exact-signature traps. The two return
+// notes the REAL CACA0005/modal completions call (WinHelp macro frame, retained
+// DialogBox input frame) are compiled for real: both return at once with no frame.
+wat+=require('./helpers/wat-closure-fixture').complete(wat,{real:['$help_macro_return_note','$dialog_input_return'],supplyOptions:{regionTop:0x800000,regionFloor:0x7f0000}});
 fs.writeFileSync(path.join(out,'actual-paths.wat'),wat);
 const compiled=compile(wat,new Map(),{mode:'production'});assert(compiled.success,JSON.stringify(compiled.diagnostics));const bin=compiled.wasmBinary;
 fs.writeFileSync(path.join(out,'actual-paths.wasm'),bin);

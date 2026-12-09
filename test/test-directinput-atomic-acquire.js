@@ -50,10 +50,13 @@ const checks=[];
 try{
  const a=createLane(host,'a',obj);assert.notEqual((await a.ready).threadId,threadId);
  // Each host invocation can allow input before execution and before its reply.
- for(const [op,value] of [[8,9],[9,13],[9,32],[10,0]])for(const side of ['before','after']){
+ // Since 0be9db900 Acquire stages a physical filter (op 12), includes each
+ // mapped VK (op 9) and then each exact requested DIK (op 13), then activates.
+ const acquireOps=[[12,9],[9,13],[9,32],[13,28],[13,57],[10,0]];
+ for(const [op,value] of acquireOps)for(const side of ['before','after']){
   probe={lane:'a',op,value,side};operations.length=0;
   assert.equal((await a.request('acquire')).hr,0);assert(probe.hit);assert.equal(probe.acquired,false);
-  assert.deepEqual(operations.map(x=>[x.op,x.value]),[[8,9],[9,13],[9,32],[10,0]]);
+  assert.deepEqual(operations.map(x=>[x.op,x.value]),acquireOps);
   const observed=await a.request('poll');assert.equal(observed.hr,0);
   assert.deepEqual(observed.records,op===10&&side==='after'?stream:[]);
   checks.push({boundary:side+' op'+op+' value'+value,records:observed.records});
@@ -65,7 +68,7 @@ try{
  assert.equal((await a.request('acquire')).hr,1); // no second activation
  await a.request('unacquire');input();assert.equal((await a.request('poll')).hr,0x8007000c);
  // Both admission and activation failures leave no acquired flag or staged FIFO.
- for(const op of [8,10]){
+ for(const op of [12,10]){
   fail=op;operations.length=0;assert.equal((await a.request('acquire')).hr,0x8007000e);
   assert.equal(rd(e.entry()+28)&0x400,0);input();
   assert.equal(host.di_keyboard_buffer(e.entry(),2,0),0);

@@ -46,6 +46,8 @@ async function collectorLifetime(source) {
   }
   const sandbox = {
     createHostImports, processSharedCtx, makeWorkerApiLogger,
+    // The page's lib/render-worker.js global; init wraps the instance in its writer observer.
+    RenderWorker: require('../lib/render-worker'),
     window: {}, setTimeout, clearTimeout, ThreadManager: Manager,
     console: { log() {}, warn() {}, error(line) {
       if (throwLog) throw Error('sink failed');

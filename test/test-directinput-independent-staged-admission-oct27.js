@@ -22,7 +22,13 @@ for(let i=0;i<16;i++)assert.equal(contexts[i].di_keyboard_buffer(lease,2,0),i%2?
 assert.equal(tail.di_keyboard_buffer(lease,2,0),2);
 assert.equal(tail.di_keyboard_buffer(lease,3,0),13|256);
 assert.equal(tail.di_keyboard_buffer(lease,8,0),0,'zero-sized stage releases capacity and old events');
-assert.equal(tail.di_keyboard_buffer(lease,10,0),1,'removed zero-sized stage cannot activate');
+assert.equal(tail.di_keyboard_buffer(lease,2,0),0,'zero-sized stage holds none of the old events');
+// Since 0be9db900 a zero-sized filtered stage is a fresh, empty, inactive
+// selection (a DIPROP_BUFFERSIZE 0 device still acquires and reports overflow
+// for a selected edge; see test-directinput-format-admission.js). It activates
+// exactly once, and only because the stage replaced the old active lease.
+assert.equal(tail.di_keyboard_buffer(lease,10,0),0,'zero-sized stage replaced the active lease and activates afresh');
+assert.equal(tail.di_keyboard_buffer(lease,10,0),1,'an active zero-sized stage cannot activate twice');
 assert.equal(spill.di_keyboard_buffer(lease,8,17),0,'released reservation reusable exactly');
 for(const h of [...contexts,tail,spill])h.di_keyboard_buffer(lease,1,0);
 assert.equal(host.di_keyboard_buffer(lease,8,4096),0,'reset releases all context reservations');

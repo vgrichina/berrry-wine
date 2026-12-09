@@ -5948,7 +5948,9 @@
         (return)))
     ;; Main WM_CREATE is now sent synchronously during CreateWindowExA (not deferred)
     ;; Deliver child WM_CREATE between main WM_CREATE and main WM_SIZE
-    (if (global.get $pending_child_create)
+    (if (i32.and (i32.ne (global.get $pending_child_create) (i32.const 0))
+          (call $shared_post_queue_matches (global.get $pending_child_create) (i32.const 0x0001)
+            (local.get $arg1) (local.get $arg2) (local.get $arg3)))
     (then
     (local.set $tmp (global.get $pending_child_create))
     (global.set $pending_child_create (i32.const 0))
@@ -5963,7 +5965,9 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)))
     ;; Deliver child WM_SIZE after child WM_CREATE
-    (if (global.get $pending_child_size)
+    (if (i32.and (i32.ne (global.get $pending_child_size) (i32.const 0))
+          (call $shared_post_queue_matches (global.get $pending_child_size_hwnd) (i32.const 0x0005)
+            (local.get $arg1) (local.get $arg2) (local.get $arg3)))
     (then
     (local.set $packed (global.get $pending_child_size))
     (global.set $pending_child_size (i32.const 0))
@@ -6089,7 +6093,13 @@
       (i32.const 0x0012)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)))
     ;; Deliver pending WM_SIZE after posted messages are drained
-    (if (global.get $pending_wm_size)
+    ;; The creation-time child/main WM_CREATE and WM_SIZE are synthesized
+    ;; here, so they owe the caller's hwnd and message-range filters exactly
+    ;; what a posted message does: PeekMessage(hwnd, MM_MCINOTIFY,
+    ;; MM_MCINOTIFY) must never be handed a WM_SIZE.
+    (if (i32.and (i32.ne (global.get $pending_wm_size) (i32.const 0))
+          (call $shared_post_queue_matches (global.get $main_hwnd) (i32.const 0x0005)
+            (local.get $arg1) (local.get $arg2) (local.get $arg3)))
     (then
     (local.set $packed (call $client_rect_wh_packed (global.get $main_hwnd)))
     (global.set $pending_wm_size (i32.const 0))
@@ -6329,7 +6339,9 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))) (return)))
     ;; Deliver pending child WM_CREATE
-    (if (global.get $pending_child_create)
+    (if (i32.and (i32.ne (global.get $pending_child_create) (i32.const 0))
+          (call $shared_post_queue_matches (global.get $pending_child_create) (i32.const 0x0001)
+            (local.get $arg1) (local.get $arg2) (local.get $arg3)))
     (then
     (local.set $tmp (global.get $pending_child_create))
     (if (i32.and (local.get $arg4) (i32.const 1)) ;; PM_REMOVE
@@ -6341,7 +6353,9 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))) (return)))
     ;; Deliver pending child WM_SIZE
-    (if (global.get $pending_child_size)
+    (if (i32.and (i32.ne (global.get $pending_child_size) (i32.const 0))
+          (call $shared_post_queue_matches (global.get $pending_child_size_hwnd) (i32.const 0x0005)
+            (local.get $arg1) (local.get $arg2) (local.get $arg3)))
     (then
     (local.set $packed (global.get $pending_child_size))
     (if (i32.and (local.get $arg4) (i32.const 1))
@@ -6580,7 +6594,13 @@
     ;; A PM_NOREMOVE caller may inspect the message before calling GetMessage;
     ;; pending frame work must not hide a key that GetMessage will remove.
     ;; Deliver pending WM_SIZE for main window
-    (if (global.get $pending_wm_size)
+    ;; The creation-time child/main WM_CREATE and WM_SIZE are synthesized
+    ;; here, so they owe the caller's hwnd and message-range filters exactly
+    ;; what a posted message does: PeekMessage(hwnd, MM_MCINOTIFY,
+    ;; MM_MCINOTIFY) must never be handed a WM_SIZE.
+    (if (i32.and (i32.ne (global.get $pending_wm_size) (i32.const 0))
+          (call $shared_post_queue_matches (global.get $main_hwnd) (i32.const 0x0005)
+            (local.get $arg1) (local.get $arg2) (local.get $arg3)))
     (then
     (local.set $packed (call $client_rect_wh_packed (global.get $main_hwnd)))
     (if (i32.and (local.get $arg4) (i32.const 1))

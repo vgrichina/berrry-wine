@@ -212,9 +212,80 @@ frames), the ~75 s intro cutscene needs roughly 500k more batches, about
 an hour of wall time, before the first controllable gameplay. Enter and
 Space at 300300/301000 did not skip it (CTimer `0x236b` at 306000, the
 same pace as without input), so the skip input path (DirectInput8
-keyboard, CPad) is unverified. Next steps: run the remaining cutscene on
+keyboard, CPad) is unverified (resolved in the next section: input
+works and the scene is not skippable). Next steps: run the remaining cutscene on
 the box from the 300k snapshot, or find why the keys do not skip it, then
 check controllable gameplay.
+
+### Input and the intro scene (2026-12-09, evidence `scratch/runs/20261208-gta3-input/`)
+
+**Keyboard input reaches the game; no emulator bug.** GTA III reads the
+keyboard from window messages, not DirectInput. DirectInput8 polls only the
+mouse (`GetDeviceState` size 0x14, return `0x5838ab`) once per frame.
+- Message loop: `0x582a10`. `PeekMessageA(PM_REMOVE)`, then Translate and
+  Dispatch; a game frame (`0x582a50`) runs only when Peek returns FALSE.
+- MainWndProc is `0x581790`. On WM_KEYDOWN/WM_SYSKEYDOWN (`0x581a02`) it
+  calls `_InputTranslateKey` (`0x583a20`), then `RsKeyboardEventHandler`
+  (`0x5849c0`). The handler pointer `[0x8f4388]` = `0x5846c0` leads to the
+  CPad key-down handler `0x583f10`.
+- CPad keyboard state: TempKeyState.ENTER is `0x775042` and
+  NewKeyState.ENTER is `0x6e632a`. The copy runs in `0x492b10..0x492c58`
+  (TempKeyState `0x775028..` to NewKeyState `0x6e630c..`). RsKeyCodes are
+  re3's: rsENTER = 1045, rsNULL = 0x420.
+- Proof (`r5-keystate.log`): with Enter held from 300300 to 304300,
+  TempKeyState.ENTER = `0xff` at 300310, and NewKeyState.ENTER = `0xff`
+  at 301500 and 303500.
+- A short `keydown`/`keyup` pair can land between two frames, so CPad never
+  sees it. Hold a key across at least two frames: about 1500 batches at the
+  default clock, or about 300 at `--cpu-blocks-per-second=200000`.
+
+**The bridge scene cannot be skipped: it is scripted, not a CCutsceneMgr
+cutscene.**
+- The skip test is in CCutsceneMgr::Update (`0x404f8c..0x405131`). It is
+  gated on `ms_running` (`0x95ccf5`), a cutscene name other than "end"
+  (`0x70d9d0`), and camera mode FLYBY. The skip keys are Cross, Start while
+  playing the intro (`0x95cdc2`), left mouse, Esc (`0x6e630c`) and Enter
+  (`0x6e632a`), each tested as JustDown.
+- At 300000, `ms_running` = 0 and the last cutscene name is "JB". The
+  burning-wreck shot is the intro mission script's own camera, and you can
+  only wait it out.
+- Player ped pointer: `CWorld::Players[0].m_pPed` = `[0x9412f0]`
+  (`FindPlayerPed` `0x4a1150`, stride 0x13c), `0x01780830` at 300000. The
+  position is at ped+0x34.
+
+**Why it is so slow: the default service clock starves frames.**
+- Miles sets `SetTimer(NULL, 0x1001, 50 ms, 0xa94b30)`. The default
+  `--clock=service --cpu-blocks-per-second=5000` makes a batch 200 guest ms,
+  so the 50 ms timer is always due again by the time its callback returns.
+  That callback is Miles' mixer, which catches up on elapsed time.
+- Over 2000 batches from the 300k snapshot (`r7-count.log`):
+  - 104 WM_TIMER dispatches, and 104 entries into the timer callback;
+  - 4 frames, about 2 per 1000 batches;
+  - CTimer +240 game-ms, about 120 per 1000 batches. GTA caps a frame at
+    60 game-ms, and these frames run at that cap.
+- The same 2000 batches with the clock rebased to 200000 blocks/s
+  (`r9-rebase200k.log`): 35 timer dispatches, 19 frames (about 10 per
+  1000 batches) and CTimer +1140 game-ms (about 570 per 1000 batches).
+  That is 4.75x the game time per batch, and about 2x per wall second
+  (25 against 13 game-ms per wall second on the then-loaded laptop).
+- At 2,000,000 blocks/s (`r10-rebase2m.log`) it is the same 19 frames, so
+  200000 is already frame-bound: one frame is about 100k guest blocks plus
+  software D3D.
+- A snapshot cannot change `--cpu-blocks-per-second`: the rate is in the
+  run fingerprint. `svc-rebase-diagnostic.patch` in the evidence folder is
+  a local, unlanded hack that allows it. On load, it shifts the ledger's
+  paused ms so guest time stays continuous, and calls `svc_attach` with
+  the new rate. For a real run, boot with `--cpu-blocks-per-second=200000`
+  from the start and save new snapshots.
+
+**Next blocker: wall time.** The intro scene has to play out. At 300000
+CTimer is 8.4 s into the level. On a quiet machine, 200000 blocks/s gives
+about 1.1 game-s per 1000 batches at about 45 batches/s. The scene's
+remaining length is unknown. On 2026-12-09 the laptop ran at load average
+30-40 with swap in use and managed only 1000 batches per ~190 s, so the
+run to gameplay was not done. Run it on the box: boot at 200000 blocks/s,
+or use the rebase patch from `p300k`. Watch `[0x9412f0]`+0x34 and hold
+an arrow key or W for 300+ batches once the widescreen bars go.
 
 Snapshots for this point (local only, `scratch/gta3-snapshots/`, never in
 evidence): 45k (loading), 125k/165k (texture conversion), 200k (just past

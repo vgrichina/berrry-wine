@@ -141,4 +141,30 @@ function supply(text, { regionTop = 0x3fd000, regionFloor = 0x100000 } = {}) {
   return [...out, ...outLayouts.values(), ...outGlobals.values()].join('\n');
 }
 
-module.exports = { form, sourceIndex, closure, supply };
+// Everything an extracted production block needs from the rest of the tree:
+// every function the text calls but neither defines nor imports is resolved
+// through closure() — real when listed in `real`, otherwise an exact-signature
+// (unreachable) trap — and every global/layout/region the result names comes
+// from supply(). Returns the WAT text to append after `text`.
+// `supplyFor: 'added'` supplies declarations only for what the added functions
+// name, leaving globals the caller's text names to the caller (a fixture that
+// declares its own mutable stand-ins for production constants).
+function complete(text, { real = [], seams, excluded, passthrough = [], supplyOptions,
+  supplyFor = 'all' } = {}) {
+  const own = new Set([...text.matchAll(/\(func (\$[\w?]+)/g)].map(m => m[1]));
+  const roots = [...new Set([...text.matchAll(/\(call (\$[\w?]+)/g)].map(m => m[1]))]
+    .filter(n => !own.has(n) && !passthrough.includes(n));
+  // The text's own definitions (fixture stand-ins) are never re-supplied.
+  const { selected, traps } = closure({ real, roots, seams, excluded,
+    passthrough: [...own, ...passthrough] });
+  const funcs = [...selected.values(), ...traps.values()].join('\n');
+  if (supplyFor === 'added') {
+    // Own declarations still count, so nothing the caller declares is repeated.
+    const ownDecls = [...text.matchAll(/\((?:global|region\.declare(?:-fixed|-derived|-span)?) \$\w+/g)]
+      .map(m => m[0] + ')').join('\n');
+    return funcs + '\n' + supply(ownDecls + '\n' + funcs, supplyOptions);
+  }
+  return funcs + '\n' + supply(text + '\n' + funcs, supplyOptions);
+}
+
+module.exports = { form, sourceIndex, closure, supply, complete };

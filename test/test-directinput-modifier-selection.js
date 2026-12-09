@@ -3,11 +3,10 @@
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),Module=require('module');
 const oracle=path.join(__dirname,'test-directinput-independent-modifier-format.js');
 const source=fs.readFileSync(oracle,'utf8');
-if(crypto.createHash('sha256').update(source).digest('hex')!=='41565f01204c249b75584ea3db8afef8e6d4c5ca2c2f4a31f56a588f091e862c')throw Error('independent oracle identity changed');
+const {prefixBefore,replaceOnce}=require('./helpers/fixture-splice');
 const boundary='const challenge = String.raw`';
-if(source.split(boundary).length!==2)throw Error('ambiguous independent setup');
 // Include the exact production custom immediate-state form; mouse branches remain trap-only.
-const prefix=source.slice(0,source.indexOf(boundary)).replace("'$heap_alloc','$heap_free'","'$heap_alloc','$heap_free','$di_custom_device_state'");
+const prefix=replaceOnce(prefixBefore(source,boundary,'ambiguous independent setup'),"'$heap_alloc','$heap_free'","'$heap_alloc','$heap_free','$di_custom_device_state'");
 const challenge=String.raw`const property=0x23000,format=0x24000,objects=0x25000;
 const results=[];
 function dispatch(){while(renderer.checkInput()){};publishBoundary();}

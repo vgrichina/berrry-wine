@@ -668,6 +668,9 @@ class WineAssembly {
   // damage when one of those deadlines is wrong or a wake source is missing,
   // turning a hang into 20Hz polling.
   static MAX_PARK_SLEEP_MS = 50;
+  // $yield_reason codes the cooperative browser step (run() → step) resumes,
+  // directly or through ThreadManager.checkMainYield. See _failUnservicedYield.
+  static COOPERATIVE_MAIN_YIELDS = new Set([1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 17, 18]);
   // Wall clock for scheduling deadlines; the vm sandboxes the Worker tests
   // run this file in have no `performance`.
   static _wallNow() {
@@ -1558,6 +1561,8 @@ class WineAssembly {
       const midi = item.midiMessage !== undefined;
       const backend=owner.backend;
       if(this.guestWorker!==backend) return {status:'retired'};
+      if(owner.generation!==undefined && (backend.broker?.slotGeneration?.(owner.slot) ?? 0)!==owner.generation)
+        return {status:'retired'};
       const live=owner.slot===0 ? backend.link : backend.threadLinks.get(owner.slot);
       if(!owner.link) owner.link=live || null;
       if(!owner.link) return {status:'busy'};
@@ -2062,7 +2067,10 @@ class WineAssembly {
         const backend=self.guestWorker;
         if(backend) {
           const slot=backend.audioRpcSlot;
-          return Number.isInteger(slot) ? {kind:'worker',backend,slot,link:null} : null;
+          // generation: RPC slots are reused after retirement (issue #43);
+          // a callback owned by the slot's old occupant must never reach the new one.
+          return Number.isInteger(slot) ? {kind:'worker',backend,slot,link:null,
+            generation:backend.broker?.slotGeneration?.(slot) ?? 0} : null;
         }
         return this.exports ? {kind:'cooperative',exports:this.exports,tid:opts.threadId|0} : null;
       },
@@ -3158,6 +3166,30 @@ class WineAssembly {
     }
   }
 
+  // A $yield_reason this loop has no host sequence for (lib/guest-rpc.js
+  // YIELD_REASONS). The guest is parked waiting for a service nobody will
+  // perform, so running on would be a silent hang: stop with the code named.
+  _yieldReasonError(code, loop) {
+    const Rpc = typeof GuestRpc !== 'undefined' ? GuestRpc
+      : (typeof require === 'function' ? require('./lib/guest-rpc.js') : null);
+    if (Rpc && Rpc.yieldReasonError) return Rpc.yieldReasonError(code, loop);
+    const error = new Error(`yield ${code >>> 0} reached ${loop}, which has no host sequence for it`);
+    error.code = 'EYIELD'; error.yieldReason = code >>> 0;
+    return error;
+  }
+
+  _failUnservicedYield(code, loop, eip = 0) {
+    const error = this._yieldReasonError(code, loop);
+    this.yieldFailure = error;
+    this.logToUI(`[run] ${error.message}; stopping`);
+    if (typeof this.onFatal === 'function') {
+      try { this.onFatal({ error, state: `EIP=0x${((eip || 0) >>> 0).toString(16)}`, tag: ' [yield]' }); }
+      catch (reportError) { console.error('Unable to show crash report:', reportError); }
+    }
+    this.stop({ repaint: false });
+    return error;
+  }
+
   _exitSiteText(slice = null) {
     const hex = v => '0x' + ((v >>> 0).toString(16).padStart(8, '0'));
     const ex = this.instance && this.instance.exports;
@@ -3278,6 +3310,19 @@ class WineAssembly {
     } catch (_) {}
   }
 
+  // Startup cancellation (docs/lifecycle.md §4). init() checks this after
+  // each await that cannot be aborted -- the same points the WAT applet path
+  // always checked -- so a stop during boot ends the boot there instead of
+  // running compile, instantiate and Worker start to completion first. The
+  // x86 error is an AbortError, which the launcher treats as a cancel.
+  _throwIfStartupStopped(stage) {
+    if (!this._stopped) return;
+    if (this._watAppRequested) throw new Error('Applet startup canceled');
+    const error = new Error(`Startup canceled: host stopped during ${stage}`);
+    error.name = 'AbortError';
+    throw error;
+  }
+
   async init(canvas) {
     // An explicitly armed Redline launch cannot drop its admission request
     // across an await or silently continue through cooperative fallback.
@@ -3314,7 +3359,7 @@ class WineAssembly {
       }
     })() : Promise.resolve();
     const [, wasmModule] = await Promise.all([fontsReady, wasmReady, apiTableReady]);
-    if (this._watAppRequested && this._stopped) throw new Error('Applet startup canceled');
+    this._throwIfStartupStopped('compile');
     if (showTimeout) clearTimeout(showTimeout);
     if (compileEl) compileEl.style.display = 'none';
     // Load api_table.json so resolve_ordinal can map ordinal imports (e.g.
@@ -3354,7 +3399,7 @@ class WineAssembly {
     // falls back to Canvas - which still draws text, in whatever the host
     // machine happens to have, at whatever metrics it happens to use.
     await this.loadSubstituteFonts();
-    if (this._watAppRequested && this._stopped) throw new Error('Applet startup canceled');
+    this._throwIfStartupStopped('fonts');
 
     // Create shared memory externally. 8192 pages (512MB) is what every device
     // gets; an app that has been measured to exhaust the 316MB sparse backing
@@ -3426,9 +3471,9 @@ class WineAssembly {
 
     this.instance = await WebAssembly.instantiate(wasmModule, imports);
     this.instance = RenderWorker.observeInstance(this.instance, () => this._d3dimWriterObservation);
-    if (this._watAppRequested && this._stopped) {
+    if (this._stopped) {
       this.stop();
-      throw new Error('Applet startup canceled');
+      this._throwIfStartupStopped('instantiate');
     }
     if (this.instance.exports.set_process_id) {
       this.instance.exports.set_process_id(this.processId);
@@ -3566,6 +3611,7 @@ class WineAssembly {
         throw error;
       }
     }
+    this._throwIfStartupStopped('guest worker start');
     // D3DIM (DX2-7) is always GPU stream v2: the WAT producer lowers it and
     // host-imports' gpu_stream_kick builds the bridge on the first kick, on
     // the executor the page's GPU select names (WebGL, falling back to the
@@ -4229,6 +4275,7 @@ class WineAssembly {
         const retirement = await this._stopGuestRuntime();
         if (!retirement.ok) {
           this._guestRuntimeRetirementError = retirement.error;
+          this._noteMemoryPinned('guest-runtime', retirement.error);
           throw retirement.error;
         }
       }
@@ -5750,6 +5797,9 @@ class WineAssembly {
     // holding a dead host forever.
     this._stopped = true;
     this.hostCtx?.vfs?.closeAllDiskHandles?.();
+    // Ownership rule, step 1 (docs/lifecycle.md): settle every render request
+    // outstanding now, so a guest parked on one unwinds and can retire.
+    this._settleRenderRequests('process stopped');
     this._stopGuestRuntime();
     this._stopPerfCounterPoll();
     this._cleanupAudio();
@@ -5819,6 +5869,7 @@ class WineAssembly {
     if (typeof window !== 'undefined' && options.releaseNow) {
       if (this._releaseTimer) clearTimeout(this._releaseTimer);
       this._releaseTimer = null;
+      this._terminateAgentsNow(new Error('page hidden'));
       this._releaseGuestMemory();
     } else if (typeof window !== 'undefined' && !this._releaseTimer) {
       this._releaseTimer = setTimeout(() => {
@@ -5847,8 +5898,96 @@ class WineAssembly {
         this._guestRuntimeRetirementTimeoutMs ?? 10000);
     });
     this._guestRuntimeStopPromise = Promise.race([Promise.all(retirements), deadline]).then(
-      () => ({ ok: true }), error => ({ ok: false, error })).finally(() => clearTimeout(timer));
+      // Forcing is only for a stopping process: a startup failure that falls
+      // back to cooperative mode keeps using this Memory, so its pins matter.
+      () => ({ ok: true }), error => this._stopped
+        ? this._forceGuestRuntimeRetirement(candidates, error) : { ok: false, error })
+      .finally(() => clearTimeout(timer));
     return this._guestRuntimeStopPromise;
+  }
+
+  // Ownership rule, step 2 (docs/lifecycle.md "Ownership rule at stop"). The
+  // whole process is stopping, so the scoped-loader / DLL-callback pins a guest
+  // Worker still holds live in THIS process's Memory and nothing outside the
+  // process reads them: once every Worker that could write that Memory is
+  // terminated, the pins are void. A Worker that did not retire cooperatively
+  // (parked on a request that never settles, or a lost receipt) is therefore
+  // terminated here instead of pinning 512 MB forever. Termination is still
+  // required to succeed; a failed terminate() keeps the memory pinned.
+  _forceGuestRuntimeRetirement(candidates, cause) {
+    this._settleRenderRequests('guest retirement forced');
+    const forced = [];
+    for (const worker of candidates) {
+      if (!worker || typeof worker.forceRetire !== 'function') {
+        if (worker) forced.push(Promise.reject(cause));
+        continue;
+      }
+      try { forced.push(Promise.resolve(worker.forceRetire(cause))); }
+      catch (error) { forced.push(Promise.reject(error)); }
+    }
+    return Promise.all(forced).then(() => {
+      this._guestRuntimeForced = cause;
+      this.logToUI(`[threads] guest Worker did not retire cooperatively (${cause && cause.message}); terminated it, its loader pins are void`);
+      return { ok: true, forced: true };
+    }, error => ({ ok: false, error }));
+  }
+
+  // pagehide (stop({releaseNow:true})). A page entering the back/forward
+  // cache is frozen with no further task guaranteed, so the asynchronous
+  // retirement handshakes (scoped-loader receipts, the render heap handoff)
+  // would leave a Threads page holding its 512 MB while cached. Instead every
+  // Worker that is an agent on this Memory is terminated synchronously --
+  // the ownership rule's forced step, applied at once because the whole
+  // document is leaving -- and the retirement stages are marked complete so
+  // _releaseGuestMemory drops the references in this same task. A host whose
+  // terminate() is not synchronous (Node) keeps the asynchronous path.
+  // Returns true when nothing is left that could still write the Memory.
+  _terminateAgentsNow(reason) {
+    this._settleRenderRequests('page hidden');
+    let synchronous = true;
+    const backend = this.threadManager && this.threadManager.workerBackend;
+    const guests = [...new Set([backend, this._guestWorkerStarting, this.guestWorker])].filter(Boolean);
+    if (guests.length && !this._guestRuntimeRetired && !this._guestRuntimeRetirementError) {
+      let all = true;
+      for (const guest of guests) {
+        try { if (typeof guest.terminateNow !== 'function' || !guest.terminateNow(reason)) all = false; }
+        catch (_) { all = false; }
+      }
+      if (all) {
+        this._guestRuntimeRetired = true;
+        this._guestRuntimeForced = reason;
+        this._guestRuntimeStopPromise ||= Promise.resolve({ ok: true, forced: true });
+      } else synchronous = false;
+    }
+    if (this._renderWorkerManagerReady && !this._renderWorkerRetired) {
+      const manager = this._renderWorkerManager;
+      let terminated = false;
+      // No manager yet: _getRenderWorkerManager re-checks _stopped after its
+      // fetch and refuses to construct one, so there is no Worker to end.
+      try { terminated = !manager || (typeof manager.terminateNow === 'function' && manager.terminateNow(reason)); }
+      catch (_) { terminated = false; }
+      if (terminated) {
+        this._renderWorkerRetired = true;
+        this._renderWorkerManager = null;
+        this._renderWorkerManagerReady = null;
+      } else synchronous = false;
+    }
+    // GPU stream bridges and Glide own no Memory-writing Worker of their own
+    // beyond the render Worker above; close them for their timers and ports.
+    const ctx = this.hostCtx;
+    for (const name of ['closeGlide', 'closeGpsBridges', 'closeD3DIMRender']) {
+      if (!ctx || typeof ctx[name] !== 'function') continue;
+      try { Promise.resolve(ctx[name]()).catch(() => {}); } catch (_) {}
+    }
+    this.syncReleased = synchronous;
+    return synchronous;
+  }
+
+  _settleRenderRequests(reason) {
+    const manager = this._renderWorkerManager;
+    if (!manager || typeof manager.settleRequests !== 'function') return 0;
+    try { return manager.settleRequests(new Error(`render request settled: ${reason}`)); }
+    catch (error) { this.logToUI(`[render] settling requests reported: ${error && error.message}`); return 0; }
   }
 
   // Every launch commits a 512MB guest memory (`initial === maximum` and
@@ -5866,6 +6005,27 @@ class WineAssembly {
   // So drop the references this host owns, and the renderer's four only if
   // they still point at us: a later app has already overwritten them with its
   // own and must not be unwired by a straggling stop().
+  // Memory that release gave up on is host state, not only a log line:
+  // `memoryPinned` says which owner kept it and why, `onMemoryPinned` lets
+  // the page show it (lib/browser-shell.js puts it in the status line), and
+  // the lifecycle tests read the flag. The first pin is kept; a second owner
+  // failing later is appended to `owners`.
+  _noteMemoryPinned(owner, error) {
+    const message = (error && error.message) || String(error);
+    if (this.memoryPinned) {
+      this.memoryPinned.owners.push({ owner, message });
+    } else {
+      this.memoryPinned = { owner, message, error, owners: [{ owner, message }],
+        bytes: this.memory && this.memory.buffer ? this.memory.buffer.byteLength : 0 };
+    }
+    this.logToUI(`[lifecycle] guest memory stays pinned (${owner}): ${message}`);
+    if (typeof this.onMemoryPinned === 'function') {
+      try { this.onMemoryPinned(this.memoryPinned); }
+      catch (reportError) { console.error('Unable to report pinned memory:', reportError); }
+    }
+    return this.memoryPinned;
+  }
+
   _releaseGuestMemory() {
     const ownsGuestWorker = !!(this.guestWorker || this._guestWorkerStarting
       || (this.threadManager && this.threadManager.workerBackend));
@@ -5879,6 +6039,7 @@ class WineAssembly {
             if (!result.ok) {
               this._guestRuntimeRetirementError = result.error;
               this.logToUI(`[threads] guest worker retirement failed: ${result.error && result.error.message}`);
+              this._noteMemoryPinned('guest-runtime', result.error);
               return;
             }
             this._guestRuntimeRetired = true;
@@ -5904,7 +6065,10 @@ class WineAssembly {
             const ctx = this.hostCtx;
             // Defer invocation as well as awaiting: one synchronous close error
             // must not prevent the remaining API endpoints from retiring.
-            const retirements = ['closeGlide', 'closeGLRender', 'closeD3DIMRender']
+            // closeGLRender (the old gl-render-host endpoint) is gone: its
+            // 'd3dim'-labelled software-GL endpoint is what closeD3DIMRender
+            // retires. closeGpsBridges closes the D3DIM/GL/D3D9 GPU streams.
+            const retirements = ['closeGlide', 'closeGpsBridges', 'closeD3DIMRender']
               .filter(name => ctx && typeof ctx[name] === 'function')
               .map(name => Promise.resolve().then(() => ctx[name]()));
             const results = await Promise.allSettled(retirements);
@@ -5936,6 +6100,7 @@ class WineAssembly {
         }).catch(error => {
           this._renderWorkerRetirementError = error;
           this.logToUI(`[render] shared worker retirement failed: ${error && error.message}`);
+          this._noteMemoryPinned('render-worker', error);
         });
       }
       return;
@@ -6960,10 +7125,14 @@ class WineAssembly {
           // modal_dialog: the single-threaded loop does nothing special here
           // either — the WAT side drives the dialog — so neither does this.
         } else if (r.yield) {
+          // Every other code (lib/guest-rpc.js YIELD_REASONS: 2 arrives as
+          // the exit path above, 19 never leaves lib/ne-invoke.js, 23 never
+          // parks in a browser Worker) and any undefined one stops here.
           if (++unsupportedYield === 1) {
-            self.logToUI(`[threads] yield ${r.yield} is not supported in worker mode yet `
-              + `(needs its host sequence ported into the worker); stopping.`);
-            self._reportThreadsFatal(`yield ${r.yield} is not supported in worker mode`,
+            const error = self._yieldReasonError(r.yield, 'the Threads main loop');
+            self.yieldFailure = error;
+            self.logToUI(`[threads] ${error.message}; stopping.`);
+            self._reportThreadsFatal(error.message,
               `EIP=0x${((r.eip || 0) >>> 0).toString(16)}`);
             self.stop({ repaint: false });
             return;
@@ -7973,10 +8142,14 @@ class WineAssembly {
     if (this._watAppRequested && (this._stopped || !this._watApp)) {
       throw new Error('Applet is not ready to run');
     }
+    // stop() is terminal (docs/lifecycle.md §1): its retirement and memory
+    // release are already in flight, and reviving the host here would race
+    // them (the deferred release skips a host that is no longer _stopped, so
+    // a revived host kept its 512 MB). A new run needs a new WineAssembly.
+    if (this._stopped) throw new Error('WineAssembly.run() after stop(): a stopped host cannot be restarted');
     this.stepsPerSlice = stepsPerSlice;
     if (this.guestWorker) return this._runThreaded(stepsPerSlice);
     this.running = true;
-    this._stopped = false;
     this._frozenRegister();
     const self = this;
     self._installVisibilityPause();
@@ -8246,6 +8419,15 @@ class WineAssembly {
           // lets the main thread retry and re-park forever without ever giving
           // the critical-section owner a slice.
           self.instance.exports.clear_yield();
+        }
+        // 19 (nested NE loader) is serviced inside lib/ne-invoke.js's own
+        // loop and 23 (COM interface operation) only where a
+        // ComInterfaceRuntime exists (CLI, Node Worker); the browser's import
+        // returns "not pending". Either reaching this loop, or a code the WAT
+        // does not define, is a guest parked on nothing: fail fast.
+        if (yieldReason && !WineAssembly.COOPERATIVE_MAIN_YIELDS.has(yieldReason)) {
+          self._failUnservicedYield(yieldReason, 'the browser main loop', self.instance.exports.get_eip());
+          return;
         }
         // Spawn and run worker threads
         if (self.threadManager) {

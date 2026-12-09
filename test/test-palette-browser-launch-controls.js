@@ -6,6 +6,12 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const controls = require('./helpers/palette-browser-launch');
+// The launcher under test is Linux-only (ELF inspection, /usr/bin/prlimit,
+// /proc/self/limits).
+if (process.platform !== 'linux' || !fs.existsSync('/usr/bin/prlimit')) {
+  console.log(`SKIP Linux-only launch controls (platform ${process.platform}, /usr/bin/prlimit ${fs.existsSync('/usr/bin/prlimit') ? 'present' : 'absent'})`);
+  process.exit(0);
+}
 const dir = fs.mkdtempSync(path.join(os.tmpdir(),'palette-launch-controls-'));
 // The browser fixture that exposed --launch-config-check
 // (test-d3dim-palette-gpu-web.js) went with the deleted JS D3DIM executor;
@@ -38,7 +44,11 @@ try {
   const limitsBefore = fs.readFileSync('/proc/self/limits','utf8');
   const log = path.join(dir,'git-limits');
   // getrlimit(RLIMIT_DATA) as [soft, hard] from this exec'd process's own limits.
-  fs.writeFileSync(path.join(dir,'git'),`#!${process.execPath}\nconst fs=require('fs');\nconst row=fs.readFileSync('/proc/self/limits','utf8').split('\\n').find(l=>l.startsWith('Max data size'));\nconst limit=row.slice('Max data size'.length).trim().split(/\\s+/).slice(0,2).map(x=>x==='unlimited'?-1:Number(x));\nfs.appendFileSync(${JSON.stringify(log)},JSON.stringify(limit)+'\\n');\nconsole.log(process.argv.includes('rev-parse')?'synthetic-head':'');\n`,{mode:0o700});
+  // A shell script, not a Node one: a Node process started under the 512 MiB
+  // DATA limit (with the runner's NODE_OPTIONS heap size) is not something
+  // this check is about, and it is what broke on CI (issue #43). awk reads the
+  // limits it inherited through sh from prlimit.
+  fs.writeFileSync(path.join(dir,'git'),`#!/bin/sh\nawk '/^Max data size/{s=$4;h=$5;if(s=="unlimited")s=-1;if(h=="unlimited")h=-1;print "[" s "," h "]"}' /proc/self/limits >> '${log}'\ncase " $* " in *" rev-parse "*) echo synthetic-head;; *) echo;; esac\n`,{mode:0o700});
   const oldPath=process.env.PATH;
   try {
     process.env.PATH=dir+path.delimiter+oldPath;

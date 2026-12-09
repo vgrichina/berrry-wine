@@ -127,13 +127,17 @@ expectCaught('prefix-claims-a-variant', '10e-gdi-metafile.wat',
   /reads the shared prefix \(\+4\) but spells it GdiBitmap/);
 
 // ── 4. reading a word the variant does not own ──────────────────────────────
-// GdiBitmap's +44 exists only to pin the 48-byte stride. It is named
-// `reserved`, and a read of it is the attribution being wrong.
-expectCaught('reserved-field', '09a4b-handlers-cursor-icon.wat',
-  (t) => replaceOnce(t, '(local.set $bpp (load.field.memarg GdiBitmap bpp',
-                     '(local.set $bpp (load.field.memarg GdiBitmap reserved',
-                     'a read of the stride padding'),
-  /which GdiBitmap declares as 'reserved'/);
+// GdiMetafile's +12 and +16 are written zero and never read (the metafile
+// creator allocates (type, size, 0, 0, 4)), so the declaration names them
+// `reserved_12`/`reserved_16`, and a read of one is the attribution being
+// wrong. (This used to plant GdiBitmap's +44, which 5f62913ca turned into the
+// real `logical_size` field for Set/GetBitmapDimensionEx; the plant then named
+// a field that no longer exists.)
+expectCaught('reserved-field', '10e-gdi-metafile.wat',
+  (t) => replaceOnce(t, '(local.set $flags (load.field.memarg GdiMetafile flags',
+                     '(local.set $flags (load.field.memarg GdiMetafile reserved_12',
+                     'a read of a never-written metafile word'),
+  /which GdiMetafile declares as 'reserved_12'/);
 
 // ── 5. the attribution contradicts the function's own tag guard ─────────────
 // This is the check that exists because the other three were measured

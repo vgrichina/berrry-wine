@@ -45,7 +45,9 @@ const extra = String.raw`
       assert(start >= 0 && end > start);
       let body = source.slice(start, end);
       for (const [from, to] of [
-        ['(call $heap_alloc (i32.const 32))', '(call $test_vb_alloc (i32.const 32) (i32.const 1))'],
+        // The descriptor copy is the public 32 bytes plus a private processed-VB
+        // clip-storage word (ba2782c12).
+        ['(call $heap_alloc (i32.const 36))', '(call $test_vb_alloc (i32.const 36) (i32.const 1))'],
         ['(call $heap_alloc (local.get $size))', '(call $test_vb_alloc (local.get $size) (i32.const 2))'],
         ['(call $dx_create_com_obj (i32.const 22) (local.get $vtbl))', '(call $test_vb_object (i32.const 22) (local.get $vtbl))'],
       ]) {

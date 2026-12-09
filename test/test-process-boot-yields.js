@@ -46,6 +46,8 @@ function syntheticLargePe() {
   bytes.writeUInt16LE(0xe0, 0x94);
   bytes.writeUInt32LE(0x1000, 0x80 + 40);
   bytes.writeUInt32LE(0x400000, 0x80 + 52);
+  // SizeOfImage: prehydration maps nothing past it (issue #43).
+  bytes.writeUInt32LE(0x2000, 0x80 + 80);
   const section = 0x80 + 24 + 0xe0;
   bytes.write('.rsrc\0\0\0', section, 'ascii');
   bytes.writeUInt32LE(0x100, section + 8);

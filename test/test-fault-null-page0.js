@@ -56,8 +56,11 @@ const extraWat = String.raw`
   assert(/wine\.nullPageFaults = app\.nullPageFaults === true/.test(read('lib/browser-shell.js')),
     'the browser shell copies the app flag');
   const host = read('host.js');
-  assert(/set_fault_unmapped\(4\)/.test(host) && /callExport\('set_fault_unmapped', 4\)/.test(host)
-    && /faultUnmapped: this\.nullPageFaults \? 4 : 0/.test(host),
+  // reservedPageFaults (mode 5) shares each arming site; nullPageFaults must
+  // still select mode 4 there whenever the reserved-page mode is off.
+  assert(/if \(\(this\.reservedPageFaults \|\| this\.nullPageFaults\) && this\.instance\.exports\.set_fault_unmapped\) \{\s*this\.instance\.exports\.set_fault_unmapped\(this\.reservedPageFaults \? 5 : 4\)/.test(host)
+    && /if \(\(this\.reservedPageFaults \|\| this\.nullPageFaults\) && this\.instance\.exports\.set_fault_unmapped\) \{\s*await this\.guestWorker\.callExport\('set_fault_unmapped', this\.reservedPageFaults \? 5 : 4\)/.test(host)
+    && /faultUnmapped: this\.reservedPageFaults \? 5 : this\.nullPageFaults \? 4 : 0/.test(host),
     'host.js arms the main instance, the Worker slot 0 and spawned threads');
   console.log('PASS fault-null page0: guest guard-page accesses raise; DOS arena and handler reads stay quiet');
 })().catch(error => { console.error(error); process.exitCode = 1; });

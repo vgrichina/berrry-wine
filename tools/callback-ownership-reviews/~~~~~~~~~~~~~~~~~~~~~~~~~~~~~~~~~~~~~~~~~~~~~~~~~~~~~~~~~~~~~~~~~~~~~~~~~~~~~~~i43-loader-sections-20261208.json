@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$load_pe",
+      "baseSHA256": "a98d026e1ee015f454ea25fb9ce00105c1d43cf05b23a07e8a25225ecb54b342",
+      "sha256": "27862a3aa2655d03abd917723366038978b4a8ee924b2864c5fa930a382f137c",
+      "reason": "Issue #43 loader: load_pe rejects a short/oversized staged size (-6) and an e_lfanew past the file (-2) before reading headers, then runs the shared $pe_image_preflight (-2/-6/-7/-8/-9: headers, section table and raw data vs the file, section extents vs SizeOfImage, SizeOfImage vs the guest stack) before any process state or guest byte is touched. The section loop clamps a raw tail past SizeOfImage and zero fills a raw tail past the end of a wholly staged file. All synchronous validation inside the existing call; no guest callback, await, run entry, EIP/ESP, continuation, worker or lifetime change. Covered by test/test-pe-section-bounds.js."
+    },
+    {
+      "file": "lib/process-boot.js",
+      "name": "host-file",
+      "baseSHA256": "10608574710168216748cd77f5e4c995db4f30833d38ed2850a3d44378129dc3",
+      "sha256": "d8d90ea77ab2138a3644c047d4e16f12087bc50198166f1e7af7465be2685e17",
+      "reason": "Issue #43 loader: checkLoadPeEntry throws a named error for every load_pe/load_ne failure code (0, -1..-9, any other small negative) instead of only -5; stagePe rejects an oversized EXE section whose raw data starts past the file, clamps prehydration to SizeOfImage and zero fills a raw tail past the file, and warns when SizeOfImage passes the GUEST_BASE region. Synchronous checks on the existing staging path; no guest callback, await order, run entry, worker or lifetime change. Covered by test/test-pe-section-bounds.js."
+    }
+  ]
+}

@@ -164,9 +164,15 @@ const SMOKE_TESTS = Object.freeze([
 ]);
 
 // A quarantined test remains visible to the manifest gate but is not run. Map
-// it to a measured failure reason; an empty reason is rejected. This is empty
-// today, which is the desired state.
-const QUARANTINE_REASONS = Object.freeze({});
+// it to a measured failure reason; an empty reason is rejected. Empty is the
+// desired state.
+const QUARANTINE_REASONS = Object.freeze({
+  'test-legacy-projection-fog-composition.js':
+    'Obsolete harness, pending owner decision to delete or rewrite (issue #43): it splices into the queued held-native-Worker ' +
+    'block of test-legacy-projected-coordinate-contract.js (seam "await setState({...state,flags:0,selector:0,matrix:identity});"), ' +
+    'which 51ca79f5d removed with the old JS D3DIM GPU path, and its --wasm route asserts held-command immutability and ' +
+    'queued records only that path produced. test-legacy-variable-q-fog.js reuses this fixture (SKIPs in CI for calc.exe).',
+});
 
 const unitExceptions = new Set(UNIT_EXCEPTIONS);
 const e2eExceptions = new Set(E2E_EXCEPTIONS);

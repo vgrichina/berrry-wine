@@ -42,7 +42,13 @@ const extraWat = String.raw`
     (global.set $yield_flag (i32.const 0))
     (global.set $sleep_timeout (i32.const 0))
     (local.get $ms))
+  ;; This file specifies the DEADLINE rule (ms*cap units, one-period carry).
+  ;; Smooth mode, the default since c1240382e, ramps its delay from zero by
+  ;; at most 1.5 ms a frame, so a 3 s window from a cold start overshoots the
+  ;; cap (62.3/s at 60); its steady-state cadence is specified separately in
+  ;; test/test-present-pace-modes.js.
   (func (export "t_reset") (param $cap i32)
+    (call $present_set_pace_mode (i32.const 0))
     (call $present_set_cap (local.get $cap))
     (global.set $present_paced_ms (i32.const 0))
     (global.set $present_paced_count (i32.const 0))
@@ -167,6 +173,9 @@ const check = (name, ok, detail) => {
   wat.guest_write32(desc, 108);
   wat.guest_write32(desc + 4, 1);          // DDSD_CAPS
   wat.guest_write32(desc + 104, 0x200);    // DDSCAPS_PRIMARYSURFACE
+  // Lock validates dwSize like DirectDraw (c74831a41): an unsized descriptor
+  // is DDERR_INVALIDPARAMS and the lock never happens.
+  wat.guest_write32(lockDesc, 108);
   assert.strictEqual(wat.t_create(desc, out) >>> 0, 0, 'primary CreateSurface failed');
   const primary = wat.guest_read32(out) >>> 0;
   const w = wat.t_surface_w(primary) >>> 0, h = wat.t_surface_h(primary) >>> 0;

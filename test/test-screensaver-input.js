@@ -29,6 +29,8 @@ const funcs = new Map(), globals = new Map(), layouts = new Map();
 for (const p of files) {
   const s = read(p);
   for (const m of s.matchAll(/\((func|global|layout)\s+(\$?[\w.-]+)/g)) {
+    // Prose in a line comment (";; (layout of ctx+1068 ...") is not a definition.
+    if (s.slice(s.lastIndexOf('\n', m.index) + 1, m.index).includes(';;')) continue;
     const map = m[1] === 'func' ? funcs : m[1] === 'global' ? globals : layouts;
     if (!map.has(m[2].replace(/^\$/, ''))) map.set(m[2].replace(/^\$/, ''), formAt(s, m.index));
   }
@@ -45,6 +47,11 @@ const wanted = new Set([
   'msg_store_input_tail', 'lb_append_unsorted', 'lb_row_height',
   'listbox_vscroll_visible', 'listbox_visible_rows', 'listbox_scroll_to',
   'capture_replace', 'capture_live',
+  // Capture is published in shared words (72dc77da0); the old global is a diagnostic.
+  'capture_store', 'capture_word_addr', 'capture_publication_word',
+  'lb_caret_supported',
+  'listbox_content_h', 'listbox_content_w', 'listbox_hscroll_visible', 'listbox_scrollbar_mask',
+  'listbox_hscroll_to', 'listbox_hscroll_supported', 'listbox_hscroll_max', 'listbox_hscroll_page',
   'set_focus', 'focus_target_allowed', 'focus_notify_transfer', 'focus_publish',
   'focus_transfer_current', 'ctrl_style_disabled', 'active_window_transition_reason',
   'active_window_publish',
@@ -77,13 +84,15 @@ async function fixture({ baseline = false, mutation = null } = {}) {
     .filter(n => !new RegExp(`\\(global \\$${n}\\b`).test(app));
   const globalText = globalNames.map(n => {
     const original = globals.get(n) || ''; const c = original.match(/\((i32|i64|f32|f64)\.const\s+([^\s)]+)\)/);
-    const type = c?.[1] || 'i32', value = n === 'next_hwnd' ? 100 : c?.[2] || 0;
+    const type = c?.[1] || 'i32', value = n === 'next_hwnd' ? 100 : n === 'CURSOR_THREAD_STATE' ? 0x9000 : c?.[2] || 0;
     return `(global $${n} (mut ${type}) (${type}.const ${value}))`;
   }).join('\n');
   const layoutNames = new Set([...strip(native).matchAll(/(?:ptr<|\(load\.field(?:\.memarg)?\s+|\(store\.field(?:\.memarg)?\s+|\(layout\.size\s+)([\w]+)/g)].map(m => m[1]));
   const layoutText = [...layoutNames].map(n => { assert.ok(layouts.has(n), n); return layouts.get(n); }).join('\n');
   const text = `${imports}\n(memory 16) (export "memory" (memory 0))
     (region.declare-fixed $SCRSAVE_TEXT (base 0x1000) (size 4096) (align 16))
+    ;; Interned string literals in the compiled native functions need a pool of their own.
+    (region.declare-fixed $FIXTURE_STRING_POOL (base 0x3000) (size 4096) (align 16)) (string.pool $FIXTURE_STRING_POOL)
     ${layoutText}\n${globalText}\n${app}\n${native}
     (func (export "send") (param i32 i32 i32 i32) (result i32) (call $wnd_send_message (local.get 0) (local.get 1) (local.get 2) (local.get 3)))
     (func (export "focus") (param i32) (global.set $focus_hwnd (local.get 0)))
@@ -130,6 +139,13 @@ async function fixture({ baseline = false, mutation = null } = {}) {
     ctrl_paint_trace_emit() {}, invalidate_hwnd() {}, paint_drain_native_control_paints: () => 0,
     paint_select_next_dirty: () => 0, paint_flag_clear_hwnd() {}, paint_seed_child_paints: () => 0, update_validate_rect: () => 1,
     wnd_get_thread: () => 0, wnd_min_get: () => 0,
+    // ANSI windows only; capture publication's window lifetime/identity checks.
+    wnd_unicode_get: () => 0,
+    // Capture publication: single-threaded fixture, window generation = handle.
+    lock_wnd_acquire() {}, lock_wnd_release() {}, current_process_id: () => 7,
+    wnd_lookup_live: h => (get(h) ? 1 : 0), wnd_lookup_generation: h => BigInt(h),
+    // Button/static WM_SETTEXT publish the owned caption to the host frame.
+    host_set_window_text: (h, p) => { if (get(h)) get(h).title = p ? str(p) : ''; },
     wnd_z_raise_owner_group() {}, wnd_note_active_popup() {}, host_invalidate_frame() {},
     btn_clear_sibling_default() {}, btn_restore_real_default() {},
     wnd_top_level: h => { while (get(h)?.parent) h = get(h).parent; return h; },
@@ -149,10 +165,14 @@ async function fixture({ baseline = false, mutation = null } = {}) {
   });
   // Execute the browser's actual owned dequeue imports, not a test queue consumer.
   const hostSource = read('host.js');
-  const inputBlock = hostSource.slice(hostSource.indexOf('    h.check_input = () => {'), hostSource.indexOf('    // Wire thread/event imports'));
+  const inputStart = hostSource.indexOf('    h.check_input = (');
+  assert.ok(inputStart >= 0, 'host.js check_input import');
+  const inputBlock = hostSource.slice(inputStart, hostSource.indexOf('    // Wire thread/event imports'));
   const routing = require('../lib/host-window');
-  const self = { renderer: null, processId: 7, _hwndBase: 100, _multiApp: true, logToUI() {} };
-  const ctx = {};
+  // check_input only answers for the live process incarnation it was built for.
+  const proc = { exited: false };
+  const self = { renderer: null, processId: 7, _hwndBase: 100, _multiApp: true, logToUI() {}, _processObject: proc };
+  const ctx = { windowLookupLifetime: proc };
   const h = {};
   vm.runInNewContext(inputBlock, { h, self, ctx, inputEventHwnd: routing.inputEventHwnd, Object });
   for (const name of ['check_input', 'check_input_hwnd', 'check_input_wparam', 'check_input_lparam']) f['host_' + name] = h[name];

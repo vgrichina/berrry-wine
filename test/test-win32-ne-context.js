@@ -60,17 +60,35 @@ const source=`
 (import "host" "write" (func $gs32 (param i32 i32)))
 (func $host_log_i32 (param i32) (nop))
 (func $dbg_recompute (nop))
+;; Host Beep-service epoch notices (imports in production); nothing beeps here.
+(func $host_beep_process_begin (param i32 i32) (result i32) (i32.const 1))
+(func $host_beep_thread_begin (param i32 i32 i32 i32 i32) (result i32) (i32.const 1))
 (func $cs_pop (nop))
 (func $gs16 (param $p i32) (param $v i32) (i32.store16 (call $g2w (local.get $p)) (local.get $v)))
 (func $gl16 (param $p i32) (result i32) (i32.load16_u (call $g2w (local.get $p))))
 (func $gl32 (param $p i32) (result i32) (i32.load (call $g2w (local.get $p))))
+(func $gl8 (param $p i32) (result i32) (i32.load8_u (call $g2w (local.get $p))))
+;; The fixture's translation is the host g2w import; a span translates by its start.
+(func $g2w_affine_span (param $p i32) (param $n i32) (result i32) (call $g2w (local.get $p)))
 (func $win16_dispatch (param $off i32) (param $ret i32)
   (if (i32.ne (local.get $off) (global.get $WIN16_BRIDGE_RETURN)) (then (unreachable)))
   (call $win16_bridge_invoke_return (local.get $ret)))
 (func $page_watch_write (param i32 i32) (nop))
 (func $process_code_cache_invalidate (param i32 i32) (nop))
 ${globals}\n${code}\n${probes}\n${exportedHelpers}`;
-const compiled=compileClosure({source,vfs:new Map()},{tailCalls:true});assert(compiled.success,compiled.error);
+// Production callees off this test's paths (native LS32 pairing's DLL lookup ...)
+// are exact-signature traps, so reaching one fails loudly; production regions the
+// block names (LS32 connection table ...) are placed above the synthetic areas.
+const traps=require('./helpers/wat-closure-fixture').complete(source,{
+ // Frame begin/end also settle the flat-thunk and LS32 pairing records the
+ // bridge frame owns; those settle for real (no pairing is open here).
+ real:['$win16_ft_frame_end','$win16_ls32_frame_end','$win16_ls32_cancel','$win16_ls_qt_return_valid',
+  '$win16_ls_qt_bind','$win16_ft_capture_return','$win16_ls32_has_pairs',
+  '$win16_ls32_row','$win16_ls32_span','$win16_ft_target','$win16_ft_connection','$win16_ls_call_target',
+  // The ownership block's pending-context gap diagnostic, as in the invocation tests.
+  '$pending_gap','$pending_gap_at'],
+ supplyOptions:{regionTop:0x800000,regionFloor:0x400000}});
+const compiled=compileClosure({source:source+'\n'+traps,vfs:new Map()},{tailCalls:true});assert(compiled.success,compiled.error);
 const moduleUnderTest=new WebAssembly.Module(compiled.wasmBinary),memory=new WebAssembly.Memory({initial:1024,maximum:1024,shared:true});
 const bytes=new Uint8Array(memory.buffer),view=new DataView(memory.buffer);
 const BASE=0x30000000,BACKING=0x100000,shared=BACKING+943*65536+0xf000;

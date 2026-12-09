@@ -11,7 +11,7 @@ const {spawnSync} = require('node:child_process');
 const repo = path.resolve(__dirname, '..');
 const historical = path.join(repo, 'docs/re-notes/enigma-terminal-capture-guard-20261024');
 const read = name => zlib.gunzipSync(fs.readFileSync(path.join(historical, name + '.gz')));
-const manifest = JSON.parse(fs.readFileSync(path.join(historical, 'png-standing.json')));
+const manifest = require('./helpers/standing-png')(path.join(historical, 'png-standing.json'));
 for (const p of manifest.standingReadonlyPNG) {
   const b = fs.readFileSync(p.path);
   assert.equal(b.length, p.bytes);
@@ -143,7 +143,9 @@ if (process.argv[2] === 'child') {
     receipt, pixelSHA256:crypto.createHash('sha256').update(pixels).digest('hex')}));
   process.exit(0);
 }
-const root=fs.mkdtempSync(path.join(process.env.TMPDIR||'/tmp','single-frame-profile-'));
+// Real path: the child compares paths with Module._compile's resolved filename
+// (macOS TMPDIR is a /var -> /private/var symlink).
+const root=fs.realpathSync(fs.mkdtempSync(path.join(require('node:os').tmpdir(),'single-frame-profile-')));
 const outcomes=[];
 try {
   for (const invalid of ['', '2097153', '__proto__', 'single-frame ']) {

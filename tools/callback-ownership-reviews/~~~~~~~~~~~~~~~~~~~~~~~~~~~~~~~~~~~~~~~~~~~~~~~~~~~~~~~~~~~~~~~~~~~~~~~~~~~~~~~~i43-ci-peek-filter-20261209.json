@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "e27cafa830f7773795a8b5b9356fb3f6616760782547cd1e18f4b1cfcd37ccbe",
+      "sha256": "e7cca02da574a9ed05f4ad4d0f8c2de403842cdfd7454b3dde4ed2ca18e65d50",
+      "reason": "Issue #43: the synthesized creation-time child WM_CREATE, child WM_SIZE and main WM_SIZE are now delivered only when $shared_post_queue_matches admits them under the caller's hWnd and wMsgFilterMin/Max, the same predicate posted messages use; a non-matching pending message stays pending for a later unfiltered fetch. Before, PeekMessageA(hwnd, MM_MCINOTIFY, MM_MCINOTIFY, PM_REMOVE) returned and consumed the startup WM_SIZE. Only the selection predicate changes: no EIP write, callback frame, stack, continuation, hook, HWND lifetime or worker change. Tested by test/test-mci-stop-seek-play-1335.js and test/test-midi-stop-replay-notify-1338.js. General callback ownership remains pending."
+    }
+  ]
+}

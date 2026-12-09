@@ -1,16 +1,26 @@
-# Portable regression gate (issue #22): the full build (every gate in
+# Portable regression gate (issues #22, #43): the full build (every gate in
 # tools/build.sh), then the unit tier from tools/test-tiers.js split across
 # shards, then one aggregated summary. Game executables under test/binaries/
 # are gitignored, so tests that need them SKIP here (exit 77, or a missing
 # gitignored fixture detected by tools/run-core-tests.js). Skips and known
 # failures (tools/ci-known-failures.json) are counted and listed separately in
 # the job summary, never as passes. No secrets, no deploy.
+#
+# The e2e and smoke tiers run with the same accounting on pushes to main, the
+# nightly schedule and manual dispatch -- not on pull requests, to keep PR
+# feedback at the unit tier's ~12 minutes. Most of them need a game under
+# test/binaries/ and SKIP; what remains (browser pages through the
+# Puppeteer-managed Chrome, generated fixtures, structural checks) runs.
+# Their known failures live in tools/ci-known-failures-e2e.json.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '17 9 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -20,11 +30,12 @@ permissions:
 # silently cancel the queued run when the next push arrives, leaving commits
 # with no CI result at all.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}-${{ github.event_name }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   SHARDS: 16
+  E2E_SHARDS: 8
 
 jobs:
   unit:
@@ -106,3 +117,102 @@ jobs:
 
       - name: Aggregate PASS / SKIP / FAIL
         run: node tools/run-core-tests.js --aggregate=shards
+
+  # e2e shards and the smoke tier: one job definition, the smoke tier is its
+  # own single "shard". Same build, sandbox and accounting as the unit job.
+  e2e:
+    name: build + ${{ matrix.tier }} ${{ matrix.shard }}/${{ matrix.count }}
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [e2e]
+        count: [8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        include:
+          - tier: smoke
+            count: 1
+            shard: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Allow Chrome sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: bash tools/build.sh
+
+      - name: ${{ matrix.tier }} tier shard ${{ matrix.shard }}
+        run: >
+          node tools/run-core-tests.js --tier=${{ matrix.tier }} --jobs=3 --heartbeat=20 --mem-guard=3000
+          --shard=${{ matrix.shard }}/${{ matrix.count }}
+          --known-failures=tools/ci-known-failures-e2e.json
+          --json=test/output/core/${{ matrix.tier }}-shard-${{ matrix.shard }}.json
+
+      - name: Upload shard record
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.tier }}-shard-${{ matrix.shard }}
+          path: test/output/core/${{ matrix.tier }}-shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload logs
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.tier }}-logs-${{ matrix.shard }}
+          path: |
+            test/output/core/${{ matrix.tier }}/*.log
+            build/build-steps.json
+          if-no-files-found: ignore
+          retention-days: 7
+
+  e2e-summary:
+    name: e2e + smoke summary
+    needs: e2e
+    if: always() && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: e2e-shard-*
+          path: e2e-shards
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: smoke-shard-*
+          path: smoke-shards
+
+      - name: Aggregate e2e PASS / SKIP / FAIL
+        id: e2e
+        continue-on-error: true
+        run: node tools/run-core-tests.js --aggregate=e2e-shards
+
+      - name: Aggregate smoke PASS / SKIP / FAIL
+        id: smoke
+        continue-on-error: true
+        run: node tools/run-core-tests.js --aggregate=smoke-shards
+
+      - name: Verdict
+        run: |
+          echo "e2e: ${{ steps.e2e.outcome }}, smoke: ${{ steps.smoke.outcome }}"
+          test "${{ steps.e2e.outcome }}" = success && test "${{ steps.smoke.outcome }}" = success

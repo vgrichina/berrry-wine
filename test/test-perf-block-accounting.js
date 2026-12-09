@@ -15,7 +15,10 @@ function manager(options) {
 }
 
 function cooperativeThread(blocks) {
-  return { tid: 1, state: 'active', sleepCount: 0, sleepUntil: 0,
+  // Already past DLL_THREAD_ATTACH: since 321e734aa a fresh thread's first
+  // scheduler turn advances its attach-notification operation instead of
+  // run(), and this fixture measures the thread procedure's own slices.
+  return { tid: 1, state: 'active', sleepCount: 0, sleepUntil: 0, _dllAttachNotified: true,
     instance: { exports: {
       get_yield_reason: () => 0, get_eip: () => 0x401000,
       run: () => {}, get_last_run_blocks: () => blocks,

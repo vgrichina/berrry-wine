@@ -69,6 +69,11 @@ function collectHandlers(src = SRC) {
 
 // What a body calls, minus the boilerplate every handler has.
 const BOILERPLATE = /^(g2w|w2g|strlen|strlen_a|strlen_w|zero_memory|memcpy|heap_alloc|heap_free|crash_unimplemented)$/;
+// Guest-memory access primitives: two A/W twins that each read their struct
+// through $gl32 and a $guest_span_in/$guest_span_release pair share no
+// implementation by doing so. They still count toward "two calls in common"
+// beside a real core, but can never BE the shared core on their own.
+const MEMORY_ACCESS = /^(g[ls](?:8|16|32)|guest_span_(?:in|release|writeback))$/;
 function callsOf(h) {
   const set = new Set();
   for (const line of h.body) {
@@ -86,7 +91,8 @@ function classify(a, w) {
   // A shared core means both spellings funnel into one implementation. One
   // incidental helper in common does not; require the callee to be doing real
   // work for both, which in practice means it is the only substantial call.
-  if (shared.length && (shared.length >= 2 || a.lines <= 12 || w.lines <= 12)) return 'SHARED';
+  if (shared.some(x => !MEMORY_ACCESS.test(x)) &&
+      (shared.length >= 2 || a.lines <= 12 || w.lines <= 12)) return 'SHARED';
 
   // A legacy pair can converge through the matching encodings of a newer API
   // family: FooA -> BarA and FooW -> BarW. This is still one audited path, not

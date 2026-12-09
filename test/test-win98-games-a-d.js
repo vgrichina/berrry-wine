@@ -35,11 +35,22 @@ const expected = {
   cmr2_demo: ['CMR2Demo.exe', 219],
 };
 
+// Published from this archive to the public desktop by the owner's decision
+// (Red Alert 95 demo, 2026-11-24, lib/apps.js and test/binaries/SOURCES.md);
+// still exactly one list, and everything else below still holds.
+const published = new Set(['red_alert_95_demo']);
+
+let unverifiedManifests = 0;
 for (const [id, [exeName, companionCount]] of Object.entries(expected)) {
   const app = APPS[id];
   assert(app, `${id} has an app registry entry`);
-  assert(localIds.has(id), `${id} is available on localhost`);
-  assert(!publicIds.has(id), `${id} is not deployed publicly`);
+  if (published.has(id)) {
+    assert(publicIds.has(id), `${id} is on the public desktop`);
+    assert(!localIds.has(id), `${id} is not duplicated in the localhost list`);
+  } else {
+    assert(localIds.has(id), `${id} is available on localhost`);
+    assert(!publicIds.has(id), `${id} is not deployed publicly`);
+  }
   assert(!debugIds.has(id), `${id} is not duplicated in debug-only apps`);
   assert(app.requiredFiles, `${id} requires its complete resource tree`);
   assert(app.exe.startsWith('test/binaries/win98-games-a-d/'));
@@ -49,7 +60,8 @@ for (const [id, [exeName, companionCount]] of Object.entries(expected)) {
     `${id} has a concrete debug-toolbar option`);
 
   const exe = path.join(root, app.exe);
-  if (!fs.existsSync(exe)) continue;
+  // The archive is gitignored local media (test/binaries/win98-games-a-d/).
+  if (!fs.existsSync(exe)) { unverifiedManifests++; continue; }
   const manifestPath = path.join(root, app.localFileManifest);
   assert(fs.existsSync(manifestPath), `${id} browser manifest was generated`);
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -72,15 +84,18 @@ assert.strictEqual(APPS.broken_sword_demo.startupInput, undefined,
   'the working opening movie is not skipped automatically');
 assert(APPS.broken_sword_demo.exe.includes('Broken_Sword_demo-SW/installed/'),
   'Broken Sword launches only the original installer output');
-const brokenSwordManifest = JSON.parse(fs.readFileSync(
-  path.join(root, APPS.broken_sword_demo.localFileManifest), 'utf8'));
-assert(brokenSwordManifest.files.some(file => file.url === '../SMACKSHI/INTRO.SMK'),
-  'Broken Sword keeps the installed high-resolution movie media mounted');
-assert(brokenSwordManifest.files.some(file => file.url.startsWith('../MUSIC/')) &&
-  brokenSwordManifest.files.some(file => file.url.startsWith('../SPEECH/')),
-  'Broken Sword keeps the installed demo music and speech media mounted');
-assert(!brokenSwordManifest.files.some(file => /\.\.\/(DIRECTX|INSTALL)\//.test(file.url)),
-  'Broken Sword does not mount installer or DirectX payloads for gameplay');
+// The generated manifest sits beside the gitignored installed demo.
+const brokenSwordManifestPath = path.join(root, APPS.broken_sword_demo.localFileManifest);
+if (fs.existsSync(path.join(root, APPS.broken_sword_demo.exe))) {
+  const brokenSwordManifest = JSON.parse(fs.readFileSync(brokenSwordManifestPath, 'utf8'));
+  assert(brokenSwordManifest.files.some(file => file.url === '../SMACKSHI/INTRO.SMK'),
+    'Broken Sword keeps the installed high-resolution movie media mounted');
+  assert(brokenSwordManifest.files.some(file => file.url.startsWith('../MUSIC/')) &&
+    brokenSwordManifest.files.some(file => file.url.startsWith('../SPEECH/')),
+    'Broken Sword keeps the installed demo music and speech media mounted');
+  assert(!brokenSwordManifest.files.some(file => /\.\.\/(DIRECTX|INSTALL)\//.test(file.url)),
+    'Broken Sword does not mount installer or DirectX payloads for gameplay');
+}
 assert.deepStrictEqual(APPS.broken_sword_demo.touchControls, {},
   'the mouse-driven game exposes mobile Fit/Fill without fake game buttons');
 assert.deepStrictEqual(APPS.dungeon_keeper_demo.dlls.map(file => path.basename(file)),
@@ -96,4 +111,6 @@ assert.deepStrictEqual(APPS.atomic_bomberman_june_demo.touchControls.buttons,
 // The June demo's expiry is a calendar pin, not a patch to the binary.
 assert.strictEqual(APPS.atomic_bomberman_june_demo.wallClock, '1997-07-01T12:00:00Z');
 
-console.log(`PASS  ${Object.keys(expected).length} Archive.org Windows 98 demos are reproducible local apps`);
+console.log(`PASS  ${Object.keys(expected).length} Archive.org Windows 98 demos are reproducible local apps` +
+  (unverifiedManifests ? ` (${unverifiedManifests} generated manifests not checked: ` +
+    'gitignored test/binaries/win98-games-a-d/ media not on this box)' : ''));

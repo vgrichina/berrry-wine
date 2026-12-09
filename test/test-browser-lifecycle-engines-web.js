@@ -14,10 +14,12 @@
 //   relaunch    the same page launches Solitaire again.
 //   visibility  document hidden -> visibilitychange -> shown again; the guest
 //               keeps running afterwards with no error.
-//   pagehide    the real index.html pagehide listener (releaseForPageHide)
-//               stops the guest and releases it (synchronously when
-//               cooperative; a Threads host releases when its Worker retirement
-//               completes -- reported as sync-release=false); then a relaunch
+//   pagehide    the real index.html pagehide listener (releaseForPageHide),
+//               dispatched with persisted=true (the back/forward-cache case),
+//               stops the guest and releases it synchronously in every mode:
+//               a Threads host terminates its guest and render Workers inside
+//               the listener (issue #43), so the memory reference and every
+//               Worker are gone before the listener returns. Then a relaunch
 //               works.
 //   endpoint    Boids (D3D, Threads mode, software renderer) owns the process
 //               render Worker. A real request on the shared D3DIM bridge
@@ -45,14 +47,13 @@
 // the shared renderer, test/test-release-late-guest-windows.js) showed up in
 // roughly one run in four.
 //
-// KNOWN DEFECT, reproduced by --hold-guest (expected to FAIL today): when the
-// render Worker never answers a request the *guest's* own GPU-stream endpoint
-// is parked on, stop() cannot retire the guest Worker -- it cannot answer the
-// scoped-loader retirement ask, and GuestThreadHost deliberately never kills
-// an owner with retained pins -- so after the 10 s guest retirement timeout
-// _releaseGuestMemory gives up for good: guest Worker and render Worker stay
-// alive, the page's pending render requests never settle, 512 MB stays pinned.
-// Not fixed here; it needs a lifecycle-ownership decision (issue #22, item 3).
+// --hold-guest: the render Worker never answers a request the *guest's* own
+// GPU-stream endpoint is parked on. This used to pin 512 MB for good (the guest
+// Worker could not answer the scoped-loader retirement ask, and nothing ever
+// killed an owner with retained pins). Fixed by the ownership rule in
+// docs/lifecycle.md (issue #43): stop() settles every outstanding render
+// request, and a guest Worker that still has not retired at the timeout is
+// terminated, its pins void. Reported as guest-forced=true|false.
 //
 // Chromium is the system Chrome ($CHROME); Firefox and WebKit are Playwright's
 // builds (`npx playwright install firefox webkit`). playwright is pinned to
@@ -227,7 +228,7 @@ async function runEngine(name, base, shotDir) {
       memory: !!(w && w.memory), instance: !!(w && w.instance),
       workers: window.__lc.workers.map(r => `${r.url}:${r.terminated ? 'T' : 'live'}`) };
   });
-  const launch = async (app, label) => {
+  const launch = async (app, label, opts = {}) => {
     const before = await ev(() => window.__lc.composites);
     await ev(async app => {
       await wineShell.launchApp(app);
@@ -243,8 +244,12 @@ async function runEngine(name, base, shotDir) {
           w.w > 0 && w.h > 0 && w.wasm === e.wine.instance);
     }, [app, before]);
     // ...and a composite that ran after it became visible.
-    const shown = await ev(() => { sharedRenderer.scheduleRepaint(); return window.__lc.composites; });
-    await waitFor(c => window.__lc.composites > c, shown, 10000);
+    // A guest parked on a withheld render response (--hold-guest) presents
+    // nothing more; its window being shown and composited once is enough.
+    if (opts.settled !== false) {
+      const shown = await ev(() => { sharedRenderer.scheduleRepaint(); return window.__lc.composites; });
+      await waitFor(c => window.__lc.composites > c, shown, 10000);
+    }
     await page.waitForTimeout(300);
     await shot(label);
     return state();
@@ -329,26 +334,33 @@ async function runEngine(name, base, shotDir) {
     await run('pagehide', async () => {
       const sync = await ev(() => {
         const w = window.__lcWine;
-        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: false }));
-        return { apps: wineShell.runningApps.length, stopped: w._stopped, memory: !!w.memory };
+        window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+        return { apps: wineShell.runningApps.length, stopped: w._stopped, memory: !!w.memory,
+          live: window.__lc.workers.filter(r => !r.terminated).map(r => r.url),
+          pinned: !!w.memoryPinned };
       });
       assert.strictEqual(sync.apps, 0, 'pagehide must clear runningApps');
       assert(sync.stopped, 'pagehide must stop the guest');
-      // Cooperative hosts release synchronously; a Worker-owning host
-      // retires its Worker first and releases on that completion.
-      if (!threaded) assert(!sync.memory, 'cooperative pagehide must release the guest memory synchronously');
+      // Every host releases inside the listener: a frozen cached page may
+      // never run another task (issue #43).
+      assert(!sync.memory, `pagehide must release the guest memory synchronously (threaded=${threaded})`);
+      assert.deepStrictEqual(sync.live, [], 'pagehide must terminate every Worker synchronously');
+      assert(!sync.pinned, 'pagehide reported pinned memory');
       const s = await released('pagehide');
       const again = await launch('sol', 'pagehide-relaunch');
       await ev(() => wineShell.stopAllApps());
       await released('pagehide-relaunch-close');
-      return `sync-release=${!sync.memory}; ${s.workers.length} Workers ever, all terminated; relaunch composites=${again.composites}`;
+      return `sync-release=${!sync.memory} threaded=${threaded}; ${s.workers.length} Workers ever, all terminated; relaunch composites=${again.composites}`;
     });
     await run('endpoint', async () => {
       if (!result.info.crossOriginIsolated || !result.info.sharedArrayBuffer)
         return { skip: 'not cross-origin isolated / no SharedArrayBuffer: no Threads, no shared render Worker' };
       if (!fs.existsSync(BOIDS)) return { skip: 'test/binaries/dx-sdk/bin/boids.exe unavailable' };
       await ev(() => { window.WINE_THREADS = true; if (window.WineD3D) window.WineD3D.renderer = 'software'; });
-      await launch('dx_boids', 'endpoint-boids');
+      // --hold-guest withholds every render response from before Boids boots,
+      // so the guest's own first GPU-stream kick (a request) parks it.
+      if (HOLD_GUEST) await ev(() => { window.__lc.hold = () => true; });
+      await launch('dx_boids', 'endpoint-boids', { settled: !HOLD_GUEST });
       // The guest's D3D device opens its endpoint on the process render Worker.
       await waitFor(() => { const w = window.__lcWine, m = w && w._renderWorkerManager;
         return m && m.ports.size > 0; }, null, 30000)
@@ -400,6 +412,12 @@ async function runEngine(name, base, shotDir) {
             workers: window.__lc.workers };
         }))); });
       const settled = await ev(() => window.__lcSettled);
+      const forced = await ev(() => !!window.__lcWine._guestRuntimeForced);
+      // Pinned memory is host state (wine.memoryPinned) plus a status-line
+      // warning, not only a log line: a released host must report neither.
+      const pinned = await ev(() => ({ flag: window.__lcWine.memoryPinned || null,
+        status: document.getElementById('status')?.dataset.memoryPinned || '' }));
+      assert(!pinned.flag && !pinned.status, `memory reported pinned: ${JSON.stringify(pinned)}`);
       assert.strictEqual(settled.state, 'rejected', `pending request must reject at shutdown, got ${JSON.stringify(settled)}`);
       const s = await released('endpoint');
       // The withheld response now arrives after retirement.
@@ -415,7 +433,7 @@ async function runEngine(name, base, shotDir) {
       const again = await launch('sol', 'endpoint-relaunch');
       await ev(() => wineShell.stopAllApps());
       await released('endpoint-relaunch-close');
-      return `pending rejected (${settled.error.slice(0, 60)}); late=${late.delivered}; ${s.workers.length} Workers ever, all terminated; relaunch composites=${again.composites}`;
+      return `pending rejected (${settled.error.slice(0, 60)}); guest-forced=${forced}; late=${late.delivered}; ${s.workers.length} Workers ever, all terminated; relaunch composites=${again.composites}`;
     });
     }
   } catch (error) {

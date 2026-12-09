@@ -47,10 +47,15 @@ function fixture(app='dx_boids', {pending=false, timeout=10000}={}) {
     send:async method=>{if(method==='Debugger.getScriptSource')return {bytecode:bytes.toString('base64')};screenshots++;return {data:Buffer.from('image').toString('base64')};}});
   const review=c=>({...c,review:'Reviewed full current frame'});
   const oldCapture=async()=>{
-    const Module=require('node:module'),{execFileSync}=require('node:child_process');
+    // tools/mcm-bound-input.cjs as of 8e7989e5c, archived byte-exact (a shallow
+    // CI clone has no history to `git show`, issue #43). Compiled under the
+    // tool's own filename so its relative requires resolve as they did.
+    const Module=require('node:module'),fsx=require('node:fs');
+    const legacySource=fsx.readFileSync(require.resolve('./fixtures/mcm-bound-input-8e7989e5c.cjs'),'utf8');
+    assert.equal(bound.sha(legacySource),'fb6721e7258d3ae221dd782ad87b2d7a10a3f240c31420c5b6ab991271abfc3e');
     const file=require.resolve('../tools/mcm-bound-input.cjs'),legacy=new Module(file,module);
     legacy.paths=Module._nodeModulePaths(require('node:path').dirname(file));
-    legacy._compile(execFileSync('git',['show','8e7989e5c:tools/mcm-bound-input.cjs'],{encoding:'utf8'}),file);
+    legacy._compile(legacySource,file);
     const old=legacy.exports.createChain({app,workers,pageSession:'page',evaluate:async expression=>
       JSON.parse(JSON.stringify(vm.runInContext(expression,page))),send:async()=>assert.fail('premature old screenshot')});
     await assert.rejects(old.capture('old-premature'),/current D3DIM GPS publication required/);

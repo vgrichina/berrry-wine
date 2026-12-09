@@ -32,8 +32,12 @@ const extraWat = String.raw`
 (async () => {
   const { exports: wat } = await bootRenderHarness({ extraWat, fonts: 'none' });
   const policy = require('../lib/dll-registry');
-  assert(policy.isBuiltinOnlyDll('comctl32.dll'));
-  assert(!policy.isLoadableDll('comctl32.dll'));
+  // Since af285e4ce an app that explicitly mounts the genuine COMCTL32 may
+  // load it natively (APP_LOCAL_DLLS), but there is no default path: every
+  // other application gets the builtin WAT controls exercised below.
+  assert(policy.isWindowsSystemDll('comctl32.dll'));
+  assert.strictEqual(policy.dllPath('comctl32.dll'), null,
+    'COMCTL32 has no default native path; ordinary apps use the builtin');
   const init = wat.guest_alloc(8) >>> 0;
   const call = flags => {
     wat.guest_write32(init, 8);
