@@ -108,7 +108,12 @@ function build() {
   sw(0x67, 0x89, 0x07);                    // a32 mov [edi], ax
   sw(0xB8, CH1 & 0xFF, CH1 >> 8);          // mov ax, 0742h
   sw(0x67, 0x89, 0x47, 0x02);              // a32 mov [edi+2], ax
-  sw(0xEB, 0xFE);                          // jmp $
+  // The self-loop needs the 0x66 too: with a 16-bit operand size a near JMP
+  // clears EIP's upper half (Intel SDM, JMP: "the upper two bytes of the EIP
+  // register are cleared"; ToyVM since 327525d79), so a bare EB FE lands at
+  // 08:0018 and runs the IVT. rel8 counts from the end of the three-byte
+  // instruction, hence FD.
+  sw(0x66, 0xEB, 0xFD);                    // o32 jmp $
   w(...s);
 
   const put16 = (i, v) => { b[i] = v & 0xFF; b[i + 1] = (v >> 8) & 0xFF; };
