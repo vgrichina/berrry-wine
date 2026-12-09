@@ -4,6 +4,22 @@
 const fs = require('node:fs'), Module = require('node:module');
 const { Worker, isMainThread, workerData } = require('node:worker_threads');
 const assert = require('node:assert/strict');
+// Swap one top-level production function for `body`, leaving the rest of the
+// file intact. Balanced-paren scan; skips `;;` comments and strings.
+function replaceWatFunc(text, name, body) {
+  const marker = '(func ' + name + ' ';
+  const start = text.indexOf(marker);
+  if (start < 0 || text.indexOf(marker, start + 1) >= 0) throw new Error('unique ' + name);
+  let depth = 0;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (c === ';' && text[i + 1] === ';') { i = text.indexOf('\n', i); if (i < 0) break; continue; }
+    if (c === '"') { for (i++; i < text.length && text[i] !== '"'; i++) if (text[i] === '\\') i++; continue; }
+    if (c === '(') depth++;
+    else if (c === ')' && --depth === 0) return text.slice(0, start) + body + text.slice(i + 1);
+  }
+  throw new Error('unbalanced ' + name);
+}
 if (isMainThread) {
   (async () => {
     for (const old of [true, false]) {
@@ -34,7 +50,7 @@ if (isMainThread) {
     // Restore the precise old guard in the compiler input, without modifying
     // shared source or bypassing any host/DirectInput acceptance check.
     source = source.replace("file === '13-exports.wat' ? source + extraWat : source",
-      `file === '09a5-handlers-window.wat' ? source.slice(0, source.indexOf('  (func $show_window_activate_top_level')) + \`
+      `file === '09a5-handlers-window.wat' ? replaceWatFunc(source, '$show_window_activate_top_level', \`
       (func $show_window_activate_top_level (param $hwnd i32) (param $cmd i32)
         (if (i32.and
           (i32.or (i32.or (i32.eq (local.get $cmd) (i32.const 1))
@@ -45,7 +61,10 @@ if (isMainThread) {
           (i32.and (i32.eqz (call $wnd_get_parent (local.get $hwnd)))
                    (i32.ne (global.get $active_hwnd) (local.get $hwnd))))
           (then (drop (call $activate_window_with_host (local.get $hwnd))))))
-      \` : file === '13-exports.wat' ? source + extraWat : source`);
+      \`) : file === '13-exports.wat' ? source + extraWat : source`);
+    // Replace exactly that one function; everything after it in the file
+    // (e.g. $tme_spi_value) stays. Declarations hoist, so appending is enough.
+    source += '\n' + replaceWatFunc.toString() + '\n';
   }
   source += `
   try {
