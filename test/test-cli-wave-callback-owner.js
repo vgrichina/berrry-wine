@@ -5,7 +5,7 @@ const { createCliWaveCallbackRouting } = require('./cli-wave-callback-owner');
 const { WorkerLink } = require('../lib/guest-thread-host');
 const RPC = require('../lib/guest-rpc');
 const sigs = require('../lib/host-import-sigs.generated.json').sigs;
-const { BASE } = require('../lib/region-map.generated');
+const { BASE, END } = require('../lib/region-map.generated');
 const baseline = process.env.CLI_WAVE_BASELINE === '1';
 // Verify the production CLI uses this tested routing at both registration sites
 // and drains the asynchronous worker queue at the existing audio boundary.
@@ -23,7 +23,8 @@ const extra = `
    (global.set $wait_stack_bytes (i32.const 12)))`;
 async function main(workerBackend) {
   let now = 3000, admitted = 0, busy = true, active = false;
-  const memory = new ArrayBuffer(512*1024), dv = new DataView(memory);
+  // Wide enough for the allocator-placed WAVE_OUT_SHARED word block.
+  const memory = new ArrayBuffer(Math.max(512*1024, END.WAVE_OUT_SHARED)), dv = new DataView(memory);
   const e = {get_eip:()=>0x401000,get_yield_reason:()=>1,is_mm_timer_callback_active:()=>active,
     fire_wave_out_callback_bound:(...args)=>{assert.deepEqual(args,[hwo,0x405000,0xa3e990,123]);if(busy)return 0;admitted++;active=true;return 1;}};
   const tm = {workerBackend,threads:new Map(),_mainWaitStartedAt:55,_mainWaitPolls:3};
