@@ -290,7 +290,7 @@ function countResults(results) {
   return counts;
 }
 
-function writeSummary(file, title, results, wallSeconds) {
+function writeSummary(file, title, results, wallSeconds, knownFile = 'tools/ci-known-failures.json') {
   const counts = countResults(results);
   const lines = [];
   lines.push(`## ${title}`, '');
@@ -300,7 +300,7 @@ function writeSummary(file, title, results, wallSeconds) {
   lines.push('');
   lines.push('Skips are not passes: a skipped test did not run its checks on this host, usually because a ' +
     'gitignored fixture under `test/binaries/` or a platform tool is absent. KNOWN-FAIL tests are red on main ' +
-    'for a measured reason listed in `tools/ci-known-failures.json`; they do not fail the job and are not passes either.');
+    `for a measured reason listed in \`${knownFile}\`; they do not fail the job and are not passes either.`);
   const section = (status, heading, open) => {
     const rows = results.filter(r => r.status === status);
     if (!rows.length) return;
@@ -313,7 +313,7 @@ function writeSummary(file, title, results, wallSeconds) {
   const fixed = results.filter(r => r.status === 'PASS' && r.note);
   if (fixed.length) {
     lines.push('', `### Known failures that now pass (${fixed.length})`, '');
-    for (const r of fixed) lines.push(`- \`${r.file}\`: remove it from \`tools/ci-known-failures.json\``);
+    for (const r of fixed) lines.push(`- \`${r.file}\`: remove it from \`${knownFile}\``);
   }
   section('SKIP', 'Skipped', false);
   section('KNOWN', 'Known failures', false);
@@ -356,7 +356,8 @@ function aggregate(opts) {
       '(build failed, runner lost, or cancelled); their tests are neither passed nor skipped');
   }
   if (opts.summary) {
-    writeSummary(opts.summary, `Core tests: ${tier} tier, ${records.length}/${expected} shard(s), slowest shard ${wall.toFixed(0)} s`, results, wall);
+    writeSummary(opts.summary, `Core tests: ${tier} tier, ${records.length}/${expected} shard(s), slowest shard ${wall.toFixed(0)} s`, results, wall,
+      records[0].knownFailures || undefined);
   }
   if (opts.recordKnown) recordKnownFailures(opts.recordKnown, records);
   process.exit(counts.FAIL || records.length !== expected ? 1 : 0);
@@ -439,11 +440,12 @@ async function main() {
 
   if (opts.summary) {
     writeSummary(opts.summary, `Core tests: ${opts.tier}${opts.shard ? ` shard ${opts.shard.index}/${opts.shard.count}` : ''}`,
-      results, wall);
+      results, wall, opts.knownFailures || undefined);
   }
   if (opts.json) {
     fs.mkdirSync(path.dirname(path.resolve(opts.json)), { recursive: true });
     fs.writeFileSync(opts.json, JSON.stringify({ tier: opts.tier, shard: opts.shard, wallSeconds: wall, counts,
+      knownFailures: opts.knownFailures || null,
       platform: `${process.platform}-${process.arch}`, node: process.version,
       commit: process.env.GITHUB_SHA || null, results }, null, 1) + '\n');
   }
