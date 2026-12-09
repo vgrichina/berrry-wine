@@ -121,12 +121,10 @@ const E2E_EXCEPTIONS = Object.freeze([
   'test-legacy-dimensional-vertex-buffer.js',
   'test-legacy-processvertices-dimensional.js',
   'test-legacy-processed-texture-transform.js',
-  'test-legacy-generated-coordinate-contract.js',
   'test-legacy-generated-reflection-contract.js',
   'test-legacy-generated-projected-contract.js',
   'test-legacy-generated-normal-reflection-projected.js',
   'test-legacy-strided-dimensions.js',
-  'test-legacy-count1-texture.js',
   'test-listbox-ownerdraw.js',
   'test-local-candidates-playability.js',
   'test-mplay32-dual-mode.js',
@@ -182,6 +180,17 @@ const QUARANTINE_REASONS = Object.freeze({
   'test-named-event-finite-single.js':
     'Historical old-ABI suite (issue #43): standalone it slices the pre-e4cf85551 wh.wait_single adapter. Keep the file: ' +
     'test-named-event-cli-reservation-regressions.js loads it as a module and rewrites it for the current ABI, which is where it runs.',
+  'test-legacy-count1-texture.js':
+    'Obsolete harness, pending owner decision (issue #43): same seam as test-legacy-projection-fog-composition.js ' +
+    '("setState({...state,flags:0,selector:0,matrix:identity})"), which no base fixture contains since 51ca79f5d deleted the JS D3DIM GPU path.',
+  'test-legacy-generated-coordinate-contract.js':
+    'Obsolete harness, pending owner decision (issue #43): same deleted 51ca79f5d seam as test-legacy-count1-texture.js.',
+  'test-d3dim-command-wait-handoff-web.js':
+    'Obsolete harness, pending owner decision (issue #43): expects a D3DIM flip to open link._renderLegacyEndpoint ("actual render ' +
+    'endpoint"), but D3DIM runs only through the GPU stream ($d3dim_gpu_call -> $d3dim_gps_call) and never reaches that endpoint ' +
+    '(lib/guest-thread-host.js). host.js armD3dimPublicationObservation still requires it, so that instrumentation is dead for D3DIM.',
+  'test-d3dim-publication-live-arm-web.js':
+    'Obsolete harness, pending owner decision (issue #43): same legacy render endpoint as test-d3dim-command-wait-handoff-web.js.',
 });
 
 const unitExceptions = new Set(UNIT_EXCEPTIONS);
