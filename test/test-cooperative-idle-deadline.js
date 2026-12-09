@@ -6,7 +6,9 @@ Object.assign(tm, { threads: new Map(), _pendingThreads: [], _now: () => 1000,
   _waitNow: () => 1000,
   _lastCooperativeRunHadWork: false, _hasPendingMessage: () => false });
 const thread = { state: 'active', waitPolls: 1, waitStartedAt: 995,
-  instance: { exports: { get_yield_reason: () => 1, get_wait_timeout: () => 0xFFFFFFFF } } };
+  // An ordinary local event handle: not a native child-process wait.
+  instance: { exports: { get_yield_reason: () => 1, get_wait_timeout: () => 0xFFFFFFFF,
+    get_wait_handle: () => 0x44 } } };
 tm.threads.set(1, thread);
 assert.strictEqual(tm.parkedThreadDelay(50), 50, 'an observed infinite event wait sleeps');
 thread.instance.exports.get_wait_timeout = () => 12;
