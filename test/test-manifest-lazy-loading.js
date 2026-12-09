@@ -36,7 +36,9 @@ test('actual stop aborts a pending background fetch and prevents subsequent jobs
  const{wine}=fixture((_url,init)=>{calls++;enter();return new Promise((_resolve,reject)=>init.signal.addEventListener('abort',()=>reject(Object.assign(Error('stop'),{name:'AbortError'})),{once:true}));});
  await wine.loadFiles([{url:'a',size:100000,loadMode:'background'},{url:'b',size:100000,loadMode:'background'}]);
  // Keep stop's actual asset lifecycle and stub unrelated UI/scheduler teardown.
- for(const name of ['_cancelPresentFrame','_cancelDelayedStep','_cancelVblankWait','_frozenUnregister','_removeVisibilityPause','_removeInputWake','_stopAudioIdleWatch','_stopPerfCounterPoll','_cleanupAudio'])wine[name]=()=>{};
+ for(const name of ['_cancelPresentFrame','_cancelDelayedStep','_cancelVblankWait','_frozenUnregister','_removeVisibilityPause','_removeInputWake','_stopAudioIdleWatch','_stopPerfCounterPoll','_cleanupAudio','_stopGuestRuntime'])wine[name]=()=>{};
+ // The process identity the constructor gives every host (the fixture skips the constructor).
+ wine._processObject={wine,exited:false,exitCode:259};wine._processAliases=new Map();
  const running=wine.startBackgroundAssets();await entered;wine.stop({repaint:false});const state=await running;assert.equal(state.cancelled,true);assert.equal(calls,1);
 });
 test('explicit required failure rejects even when legacy requiredFiles is absent; pre-abort mounts nothing',async()=>{
