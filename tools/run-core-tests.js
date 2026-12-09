@@ -5,7 +5,7 @@
 //
 //   node tools/run-core-tests.js [--tier=unit] [-jN|--jobs=N] [--timeout=SEC]
 //        [--heap=MB] [--only=REGEX] [--shard=I/N] [--known-failures=FILE]
-//        [--summary=FILE] [--json=FILE]
+//        [--heartbeat=SEC] [--summary=FILE] [--json=FILE]
 //   node tools/run-core-tests.js --aggregate=DIR [--summary=FILE]
 //        [--record-known-failures=tools/ci-known-failures.json]
 //
@@ -89,6 +89,7 @@ function parseArgs(argv) {
         usage(`bad shard ${a}`);
       }
     } else if ((m = /^--known-failures=(.+)$/.exec(a))) opts.knownFailures = m[1];
+    else if ((m = /^--heartbeat=(\d+)$/.exec(a))) opts.heartbeat = Number(m[1]);
     else if ((m = /^--summary=(.*)$/.exec(a))) opts.summary = m[1] || null;
     else if ((m = /^--json=(.+)$/.exec(a))) opts.json = m[1];
     else if ((m = /^--aggregate=(.+)$/.exec(a))) opts.aggregate = m[1];
@@ -349,10 +350,22 @@ async function main() {
   const start = Date.now();
   let next = 0;
   process.on('SIGINT', () => process.exit(130));
+  // --heartbeat=SEC: which tests are in flight and how much memory the host
+  // has left. If the machine dies under a test (a CI runner lost with
+  // "shutdown signal"), the last heartbeat names the suspects.
+  const inFlight = new Map();
+  const heartbeat = opts.heartbeat > 0 ? setInterval(() => {
+    const now = Date.now();
+    const running = [...inFlight].map(([name, t0]) => `${name} ${((now - t0) / 1000).toFixed(0)}s`).join(', ');
+    console.log(`[heartbeat] ${results.length}/${files.length} done; free ${(os.freemem() / 1048576).toFixed(0)} MB; running: ${running}`);
+  }, opts.heartbeat * 1000) : null;
+  if (heartbeat) heartbeat.unref();
   async function worker() {
     while (next < files.length) {
       const file = files[next++];
+      inFlight.set(path.basename(file, '.js'), Date.now());
       const r = await runOne(file, opts, timeouts, known, logDir);
+      inFlight.delete(r.name);
       results.push(r);
       const tail = r.status === 'PASS' ? (r.note ? `  ${r.note}` : '') : `  ${r.reason}  ${r.log}`;
       console.log(`${r.status.padEnd(5)} ${r.name.padEnd(48)} ${r.seconds.toFixed(1).padStart(6)}s${tail}`);
