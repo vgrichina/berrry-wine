@@ -1,7 +1,6 @@
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const vm = require('node:vm');
 const { createHostImports } = require('../lib/host-imports');
 const { createServiceClock } = require('../lib/batch-clock');
 const memory = new WebAssembly.Memory({initial:8192, maximum:8192, shared:true});
@@ -43,11 +42,20 @@ const before=clock.batchTicks();
 const source=process.env.PEEK_RESUME_BASELINE === '1'
   ? require('node:child_process').execFileSync('git',['show','HEAD:test/run.js'],{encoding:'utf8'})
   : fs.readFileSync('test/run.js','utf8');
-const start=source.indexOf('    {\n      const spinYield =');
-assert(start>=0);
-const snippet=source.slice(start,source.indexOf('    // Handle the virtual LAN',start));
+// Since 799d64a84 the CLI main loop services the timing parks (13/14/15)
+// through test/main-timing-waits.js instead of inline code. Pin that the CLI
+// still routes them there with its serviceClock flag, then run that same
+// function against the compiled module through the real main-owner facade.
+const site=/if \(!syncMain \|\| \[13, 14, 15\]\.includes\(mainOwner\.call\('get_yield_reason'\)\)\)\s*await serviceMainTimingWait\(mainOwner, \{batchClock, tickState, serviceClock,/;
+assert.match(source,site,'CLI main loop services timing parks through serviceMainTimingWait with its serviceClock');
+const {serviceMainTimingWait}=require('./main-timing-waits');
+const owner=require('../lib/guest-main-owner').createGuestMainOwner({localExports:e});
 const stats={clockWaits:0,peekWaits:0,guestMsAdded:0};
-vm.runInNewContext(snippet,{instance,serviceClock:true,batchClock:clock,SPIN_PARK:stats,TRACE_YIELD:false});
+const vblank={waits:0,guestMsAdded:0};
+(async()=>{
+const serviced=await serviceMainTimingWait(owner,{batchClock:clock,tickState:{pausedMs:0,lastTick:0},
+  serviceClock:true,vblank,spin:stats,trace:null});
+assert.equal(serviced,true,'service-clock CLI services the empty PeekMessage park');
 assert.equal(e.get_yield_reason(),0,'service-clock CLI must resume the parked poll');
 assert.equal(clock.batchTicks(),before,'empty peek resume must not advance guest time');
 assert.equal(stats.peekWaits,1);
@@ -57,3 +65,4 @@ assert.equal(queued,false,'resumed normal dispatcher consumes queued host input'
 assert.equal(e.guest_read32(msg+4),0x100);
 assert.equal(e.guest_read32(msg+8),0x41);
 console.log('PASS compiled PeekMessage park -> actual CLI service-clock resume -> queued keyboard delivery without clock charge');
+})().catch(error=>{console.error(error);process.exitCode=1;});
