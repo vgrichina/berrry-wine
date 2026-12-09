@@ -36,7 +36,7 @@ const selected = [
   'guest_name_is_static_system_dll', 'static_sys_dll_name_at', 'static_sys_dll_from_handle',
   'static_sys_dll_file_name',
   'emit_path_part', 'store_char', 'resolve_image_export',
-  'dll_name_match', 'thunk_reserve', 'thunk_publish', 'update_thunk_end',
+  'dll_name_match', 'thunk_reserve', 'thunk_capacity', 'thunk_publish', 'update_thunk_end',
   'dll_load_lock_begin', 'lock_acquire', 'lock_release',
   'handle_GetModuleFileNameA_locked', 'handle_GetModuleFileNameW_locked',
 ];
@@ -64,7 +64,9 @@ const fixture = { image_base: 0x40000, GUEST_BASE: 0x40000, THUNK_BASE: 0x30000,
   STATIC_SYS_DLL_IMAGES: 0x2a000, exe_name_wa: 0x26000,
   STATIC_SYS_DIR: regionBases.RESERVED_PAGE_STRINGS + 0x25c,
   STATIC_SYS_DLL_EXT: regionBases.RESERVED_PAGE_STRINGS + 0x274,
-  THUNK_NEXT_SHARED: 0x29000, thunk_guest_base: 0x30000 };
+  THUNK_NEXT_SHARED: 0x29000, thunk_guest_base: 0x30000,
+  // The thunk zone's capacity bound is production's region size.
+  THUNK_BASE_SIZE: require('../lib/region-map.generated').REGIONS.THUNK_BASE.size };
 // Interned loader strings need their own page, outside the resource data.
 const stringPoolBase = 0x10000 + regions.length * 0x1000;
 assert(stringPoolBase + 0x1000 <= fixture.reg_base, 'region pages and string pool fit below fixture registers');
