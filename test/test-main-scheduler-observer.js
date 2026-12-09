@@ -116,6 +116,8 @@ function harness(parts, { enabled = false, extra = '', mode = 'ordinary', now = 
     inputConsumptionTrace: { dequeue(evt, source) { dequeues.push([evt, source]); } },
     serviceClock: false, REAL_TICK_SLEEPS: real, BATCH_SIZE: 100, THREAD_BATCH_SIZE: 120, THREAD_SLICES: 3,
     THREADS_SERIAL: serial, stopped, slices: 3, workerStepsTotal: 0,
+    // --trace-at is off: the ordinary slice's per-batch report must not run.
+    traceAtAddrs: [], reportTraceAt() { throw new Error('--trace-at report without --trace-at'); },
   };
   const context = vm.createContext(sandbox);
   const init = baselineMode ? 'const mainSchedulerObserver = null;' : parts.args + '\n' + parts.flag + '\n' + parts.getArg + '\n' + parts.window + '\n' + parts.init;
