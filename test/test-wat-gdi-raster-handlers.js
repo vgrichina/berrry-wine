@@ -191,6 +191,12 @@ const drawDibLifetimeWat = String.raw`
     wat.test_call_SetPixel(pattern.hdc, 1, 1, 0x00FFFFFF); // white
     const brush = wat.test_call_CreatePatternBrush(pattern.bitmap) >>> 0;
     assert(brush);
+    // DeleteObject refuses a bitmap still selected into a live DC (5f62913ca);
+    // release the source DC first so deletion really retires its pixels.
+    assert.strictEqual(wat.test_call_DeleteObject(pattern.bitmap), 0,
+      'a bitmap selected into a live DC is not deleted');
+    assert.strictEqual(wat.test_call_SelectObject(pattern.hdc, 0x30007) >>> 0, pattern.bitmap);
+    assert.strictEqual(wat.test_call_DeleteDC(pattern.hdc), 1);
     assert.strictEqual(wat.test_call_DeleteObject(pattern.bitmap), 1,
       'brush must own a snapshot independent of the source bitmap');
     wat.test_call_SelectObject(dst.hdc, brush);
@@ -200,6 +206,7 @@ const drawDibLifetimeWat = String.raw`
     assert.strictEqual(packed(dst, 1, 0), 0xFF0000);
     assert.strictEqual(packed(dst, 0, 1), 0xFFFFFF);
     assert.strictEqual(packed(dst, 1, 1), 0x0000FF);
+    assert.strictEqual(wat.test_call_SelectObject(dst.hdc, 0x30010) >>> 0, brush); // WHITE_BRUSH
     assert.strictEqual(wat.test_call_DeleteObject(brush), 1);
   });
 
@@ -225,6 +232,7 @@ const drawDibLifetimeWat = String.raw`
     assert.strictEqual(packed(dst, 1, 0), 0x0000FF);
     assert.strictEqual(packed(dst, 0, 1), 0x0000FF);
     assert.strictEqual(packed(dst, 1, 1), 0xFF0000);
+    assert.strictEqual(wat.test_call_SelectObject(dst.hdc, 0x30010) >>> 0, brush); // WHITE_BRUSH
     assert.strictEqual(wat.test_call_DeleteObject(brush), 1);
   });
 
@@ -248,6 +256,7 @@ const drawDibLifetimeWat = String.raw`
       packed(dst, 0, 0), packed(dst, 1, 0),
       packed(dst, 0, 1), packed(dst, 1, 1),
     ], [0x0000FF, 0xFF0000, 0xFF0000, 0x0000FF]);
+    assert.strictEqual(wat.test_call_SelectObject(dst.hdc, 0x30010) >>> 0, brush); // WHITE_BRUSH
     assert.strictEqual(wat.test_call_DeleteObject(brush), 1);
   });
 
