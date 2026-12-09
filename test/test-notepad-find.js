@@ -26,6 +26,12 @@ const MENU_ITEMS = [
   { id: 8,   name: 'Find Next' },
 ];
 
+// Read the fixture once up front: without it every one of the 14 run.js
+// children below fails the same way, and on CI (no test/binaries) they spent
+// two to four minutes of a shard's CPU doing so beside wall-clock-bound tests
+// (test-win16-hearts-vlan). A missing gitignored fixture read here is a SKIP.
+fs.readFileSync(EXE);
+
 let passed = 0;
 let failed = 0;
 
