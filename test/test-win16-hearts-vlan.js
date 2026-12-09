@@ -86,9 +86,14 @@ const arg = (name, dflt) => {
   return hit ? Number(hit.split('=')[1]) : dflt;
 };
 const MILESTONE_MS = arg('milestone-timeout', 120) * 1000;
-// 420 s: a full hand on the CI runner takes 234-300 s (runs 48289096906,
-// 48293016725, 48293488581, 48297203010), so the old 300 s sat on the edge.
-const BUDGET_MS = arg('timeout', 420) * 1000;
+// 600 s: a full hand on the CI runner takes 234-300 s (runs 48289096906,
+// 48293016725, 48293488581, 48297203010), but the same e2e shard on a slower
+// runner (runs 48311365446, 48325061637, 48328028872 and its rerun: every
+// Win16 test in the shard 1.5-1.8x slower, identical code to the passing
+// 060317408) scored the hand and still had not reached the end screenshot's
+// batch when 420 s ran out. The milestones are guest batch counts; this is
+// only the wall-clock cap on reaching them.
+const BUDGET_MS = arg('timeout', 600) * 1000;
 const DEADLINE = Date.now() + BUDGET_MS;
 // A cap, not a clock (see below): each side is killed when the checks end.
 // Idle Hearts now covers ~28,000 batches a second, so the old 5,000,000 ran

@@ -56,7 +56,7 @@
   },
   {
     "test": "test/test-win16-hearts-vlan.js",
-    "seconds": 480,
-    "reason": "Two Win16 Hearts processes play a full NetDDE hand on the virtual LAN; CI took 234-300 s (killed once at the old 300 s cap), so the test's own budget is 420 s plus 60 for startup and cleanup."
+    "seconds": 660,
+    "reason": "Two Win16 Hearts processes play a full NetDDE hand on the virtual LAN; CI took 234-300 s (killed once at the old 300 s cap), and 1.5-1.8x that on a slower runner (runs 48311365446, 48325061637, 48328028872), so the test's own budget is 600 s plus 60 for startup and cleanup."
   }
 ]
