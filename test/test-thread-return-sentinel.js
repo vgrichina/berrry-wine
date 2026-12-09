@@ -1,6 +1,7 @@
 'use strict';
 // Real WASM, production ThreadManager, cooperative instances and actual Workers.
 // NULL transfers must never count as the host-seeded ThreadProc return.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
@@ -22,7 +23,7 @@ async function exercise(backend, module) {
     wait_single: (handle, timeout) => tm.waitSingle(handle, timeout),
   });
   const instance = await WebAssembly.instantiate(module, imports), e=instance.exports; ctx.exports=e;
-  const pe=makeFixture(); new Uint8Array(memory.buffer,e.get_staging(),pe.length).set(pe); assert(e.load_pe(pe.length));
+  const pe=makeFixture(); new Uint8Array(memory.buffer,e.get_staging(),pe.length).set(pe); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const logs=[];
   if (backend === 'worker') {
     host = new GuestThreadHost({memory,module,hostImports:imports.host,

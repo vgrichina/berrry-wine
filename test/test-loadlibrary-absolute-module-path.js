@@ -10,6 +10,7 @@
 // EngineData called through a NULL vtable at the intro (the main Worker then
 // reported "Program exited" right after the sound thread started).
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -29,7 +30,7 @@ async function main() {
   const e = instance.exports;
   const exe = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'fixture PE initializes guest address mapping');
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE initializes guest address mapping');
 
   processBoot.setExeName(e, memory.buffer, 'Games\\Hitman\\Hitman.Exe');
   processBoot.setExeDrive(e, 'D:\\Games\\Hitman\\Hitman.Exe');

@@ -1,6 +1,7 @@
 'use strict';
 // Synthetic x86 programs in the complete shipped module, with its real
 // GetDeviceData handler. No browser, game/media load, or original input.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -47,7 +48,7 @@ async function fixture(mode = '', fileBytes = bytes) {
   const { instance } = await WebAssembly.instantiate(fileBytes, { host: h });
   const e = ctx.exports = instance.exports, mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
   const exe = fs.readFileSync(path.join(ROOT, 'test/binaries/notepad.exe'));
-  mem.set(exe, e.get_staging()); e.load_pe(exe.length); e.set_api_log(0);
+  mem.set(exe, e.get_staging()); checkLoadPeEntry(e.load_pe(exe.length)); e.set_api_log(0);
   assert.equal(e.get_image_base(), 0x400000);
   const wa = a => regions.g2w(a, e.get_image_base());
   const put = (a, b) => { mem.set(b, wa(a)); e.invalidate_code_range(a, b.length); };
@@ -259,7 +260,7 @@ async function execute(mode = '', options = {}) {
     }
     if (mode === 'reload') {
       const pe = fs.readFileSync(path.join(ROOT, 'test/binaries/notepad.exe'));
-      f.mem.set(pe, f.e.get_staging()); f.e.load_pe(pe.length);
+      f.mem.set(pe, f.e.get_staging()); checkLoadPeEntry(f.e.load_pe(pe.length));
     }
     let forwarded = 0;
     const wrapped = o.wrap(function (v) { forwarded++; return v; });
@@ -280,7 +281,7 @@ async function execute(mode = '', options = {}) {
     if (mode === 'root') other.init_thread(0, f.e.get_image_base(), 0, 0, 0, 0, 0, 0);
     else {
       const pe = fs.readFileSync(path.join(ROOT, 'test/binaries/notepad.exe'));
-      f.mem.set(pe, other.get_staging()); other.load_pe(pe.length);
+      f.mem.set(pe, other.get_staging()); checkLoadPeEntry(other.load_pe(pe.length));
     }
     check('native shared ' + mode + ' invalidates unchanged owner globals', () => {
       assert.equal(f.e.get_current_thread_id(), 1);

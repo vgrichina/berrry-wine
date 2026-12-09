@@ -2,6 +2,7 @@
 
 // Guest compatibility through compiled x86 and published COM vtables. No device,
 // playback, timing benchmark, private handler export, or source instrumentation.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const {createHostImports} = require('../lib/host-imports');
@@ -22,7 +23,7 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
     ({instance:{exports:e}} = await WebAssembly.instantiate(wasm, imports)); ctx.exports=e;
     const pe=fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
     new Uint8Array(memory.buffer).set(pe,e.get_staging());
-    assert(e.load_pe(pe.length),'initialize process only; never run calculator'); e.init_dx_com_thunks();
+    assert(checkLoadPeEntry(e.load_pe(pe.length)),'initialize process only; never run calculator'); e.init_dx_com_thunks();
     const rd=p=>e.guest_read32(p)>>>0, wr=(p,v)=>e.guest_write32(p,v>>>0);
     const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);allocations.push(p);return p;};
     const bytes=(p,n)=>Array.from({length:n},(_,i)=>e.guest_read8(p+i));

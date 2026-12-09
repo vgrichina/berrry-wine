@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Production PE loader/IAT/EAT and guest export JMPs; no handler substitution.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const {bootRenderHarness} = require('./render-helper');
 const {ThreadManager} = require('../lib/thread-manager');
@@ -26,7 +27,7 @@ const ranges = new Map([
   assert.equal(pe.readUInt32LE(raw(importedSlot - BASE)), 0);
   pe.writeUInt32LE(0x1c00, raw(importedSlot - BASE));
   pe.writeUInt16LE(0, raw(0x1c00)); pe.write('IsDBCSLeadByteEx\0', raw(0x1c02));
-  new Uint8Array(h.memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(h.memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const stack = e.get_esp(), read = p => e.guest_read32(p) >>> 0;
   const call = (pointer, args = []) => {
     e.set_esp(stack); e.clear_yield();

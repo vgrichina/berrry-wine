@@ -4,6 +4,7 @@
 // One public x86 COM source-key range, with five literal boundary pixels.
 // SetColorKey: DDCKEY_SRCBLT | DDCKEY_COLORSPACE; Blt: KEYSRC | WAIT.
 // Contract references and coverage comparison are in the matching re-note.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -24,7 +25,7 @@ const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex');
   const { instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports);
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.init_dx_com_thunks();
   const read = p => e.guest_read32(p) >>> 0;
   const write = (p, n) => e.guest_write32(p, n >>> 0);

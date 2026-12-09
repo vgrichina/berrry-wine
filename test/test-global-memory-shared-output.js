@@ -3,6 +3,7 @@
 
 // Emulator game display compatibility: public compiled-x86 MONITORINFO output
 // into a live HEAP_SHARED allocation, independent of VirtualAlloc mapping tests.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -24,7 +25,7 @@ async function main() {
   try {
     const pe = makeFixture();
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'initialize authored x86 PE process'); e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'initialize authored x86 PE process'); e.set_api_log(0);
     const stackBase = alloc(4096), stack = stackBase + 2048, pc = alloc(128);
     function call(entry, args) {
       const body = [], word = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); body.push(...b); };

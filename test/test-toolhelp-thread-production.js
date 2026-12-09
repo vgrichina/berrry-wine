@@ -2,6 +2,7 @@
 'use strict';
 // Actual PE imports, synthetic KERNEL32 EAT and x86 stdcall frames. Run both
 // dispatch modes; this compiles and therefore needs the native validation lane.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const {bootRenderHarness} = require('./render-helper');
 const {ThreadManager} = require('../lib/thread-manager');
@@ -36,7 +37,7 @@ const tailCalls = !process.argv.includes('--no-tail-calls');
   const importedSlot = BASE + 0x1900 + API.length * 4;
   pe.writeUInt32LE(0x1c00, raw(importedSlot - BASE));
   pe.write('CreateToolhelp32Snapshot\0', raw(0x1c02));
-  new Uint8Array(h.memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(h.memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const stack = e.get_esp(), read = p => e.guest_read32(p) >>> 0;
   const code = bytes => {
     const p = e.guest_alloc(bytes.length); bytes.forEach((b, i) => e.guest_write8(p + i, b)); return p;

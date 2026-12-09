@@ -11,6 +11,7 @@
 // the former site after, AddRef'd GetClientSite, Release on final Release --
 // through the real OLE guest-callback continuation (operations 2 and 39).
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -60,7 +61,7 @@ const extraWat = String.raw`
   });
   const exe = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE loads');
   e.init_dx_com_thunks();
 
   const guid = words => { const p = e.guest_alloc(16) >>> 0; words.forEach((w, i) => e.guest_write32(p + 4 * i, w)); return p; };

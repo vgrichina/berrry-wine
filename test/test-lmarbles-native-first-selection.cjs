@@ -1,6 +1,7 @@
 'use strict';
 // Independently authored public-SDL consumer. No LMarbles executable, level,
 // private SDL offsets, game state, or route is loaded by this fixture.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -107,7 +108,7 @@ async function main() {
   const bytes = new Uint8Array(host.memory.buffer);
   const wa = p => api.guest_to_wasm(p >>> 0) >>> 0;
   const fixture = makeFixture(); bytes.set(fixture, api.get_staging());
-  assert(api.load_pe(fixture.length)); api.init_dx_com_thunks();
+  assert(checkLoadPeEntry(api.load_pe(fixture.length))); api.init_dx_com_thunks();
   host.threadManager = new ThreadManager(compiled, host.memory, host.instance, threadId => {
     let instance;
     const table = host.getImports({ detached: true, threadId,

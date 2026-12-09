@@ -5,6 +5,7 @@
 // this regression checks undefined Play flag bits BEFORE any playback effect.
 // Defined DSBPLAY bits are 0x01..0x20 (including Buffer8 voice management):
 // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee418074(v=vs.85)
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -38,7 +39,7 @@ function equal(actual, expected, name) {
   const {exports:e, memory, hostCtx} = h;
   const pe = fs.readFileSync(require('node:path').join(__dirname,'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe,e.get_staging());
-  assert(e.load_pe(pe.length), 'fixture initializes process only');
+  assert(checkLoadPeEntry(e.load_pe(pe.length)), 'fixture initializes process only');
   e.init_dx_com_thunks();
   const alloc = n => { const p=e.guest_alloc(n)>>>0; assert(p); return p; };
   const wr=(p,v)=>e.guest_write32(p,v>>>0), rd=p=>e.guest_read32(p)>>>0;

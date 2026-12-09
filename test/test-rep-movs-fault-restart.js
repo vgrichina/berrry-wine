@@ -24,6 +24,7 @@
 // --observe checks native_store completions; --stos selects destination-fault
 // STOS cases (use --operand=destination without --matrix).
 // Source compilation appends setup exports only, never fault/REP transforms.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -155,7 +156,7 @@ async function boot(bytes) {
   ctx.exports = e;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  e.load_pe(exe.length);
+  checkLoadPeEntry(e.load_pe(exe.length));
   e.set_api_log(0);
   // Threaded is the default. Explicit optimized cases below require an
   // installed REP descriptor or actual compiled entry + COPY deoptimization.

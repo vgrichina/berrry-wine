@@ -4,6 +4,7 @@
 // QNaN gives C3/C2/C0=111; only ordered forms add IE. C1 clears.
 // Scope: this runtime's documented f64 quiet-NaN model, masked exceptions.
 // No SNaN, extended precision, Windows or hardware reference claim.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),crypto=require('crypto'),assert=require('assert/strict');
 const path=require('path'),root=path.join(__dirname,'..');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
@@ -42,7 +43,7 @@ async function main(){
  const mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};
  for(const i of WebAssembly.Module.imports(mod)){assert(['memory','function'].includes(i.kind));(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:()=>0;}
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer);
- const pe=fs.readFileSync(path.join(root,'test/binaries/notepad.exe'));mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const pe=fs.readFileSync(path.join(root,'test/binaries/notepad.exe'));mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const g=a=>e.guest_to_wasm(a)>>>0,stack=0x1100000,data=0xc80000,env=data+128,loaded=env+32,out=env+128;
  const mov=(a,v)=>[0xc6,5,...le(a),v];
  const setup=0x600000,init=[0xdb,0xe3,0xd9,0x25,...le(env)];

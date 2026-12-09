@@ -1,6 +1,7 @@
 'use strict';
 // Real instruction bytes through the complete production decoder. Independent
 // BigInt flags and literal traversal were frozen before baseline execution.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict');
 const root=path.resolve(__dirname,'..');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex'),le=x=>[x&255,x>>>8&255,x>>>16&255,x>>>24];
@@ -47,7 +48,7 @@ async function main(){
  const bytes=fs.readFileSync(process.env.WINE_ASSEMBLY_WASM||path.join(root,'build/wine-assembly.wasm')),mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};
  for(const i of WebAssembly.Module.imports(mod))(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:()=>0;
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer);
- const pe=fs.readFileSync(root+'/test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const pe=fs.readFileSync(root+'/test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const g=a=>e.guest_to_wasm(a)>>>0,stack=0x1100000,out=0xc80000,setup=0x480000,thunk=e.get_thunk_base()>>>0;
  const tw=g(thunk),old=dv.getUint32(tw+4,true),id=require(root+'/src/api_table.json').find(a=>a.name==='VirtualAlloc').id;
  function api(addr){

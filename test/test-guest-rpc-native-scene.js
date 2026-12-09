@@ -3,6 +3,7 @@
 // instance sharing the same memory. No original application or private focus
 // writes: ordinary imports create a hidden-console viewport or a modeless
 // owned dialog with a focused child, then poll real native USER input.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),assert=require('node:assert/strict'),path=require('node:path');
 const {Worker,isMainThread,parentPort,workerData}=require('node:worker_threads');
 function fixture(variant='viewport'){
@@ -62,7 +63,7 @@ if(!isMainThread){
  const rpc=require('../lib/guest-rpc').createWorkerImports(workerData.memory,workerData.sigs,
   m=>parentPort.postMessage(m),{slot:0,getExports:()=>e});
  e=new WebAssembly.Instance(workerData.module,rpc.imports).exports;
- const bytes=fixture(workerData.variant);new Uint8Array(workerData.memory.buffer).set(bytes,e.get_staging());assert(e.load_pe(bytes.length));
+ const bytes=fixture(workerData.variant);new Uint8Array(workerData.memory.buffer).set(bytes,e.get_staging());assert(checkLoadPeEntry(e.load_pe(bytes.length)));
  const run=()=>{try{e.run(2000);setImmediate(run);}catch(error){parentPort.postMessage({t:'error',error:error.stack});}};
  run();
 }

@@ -1,6 +1,7 @@
 'use strict';
 // Offline original Core byte fixtures through the shipped queued Worker/WASM.
 // Synthetic cache/stack/Engine objects and caller; no game or lifetime callbacks.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'), path=require('node:path'), crypto=require('node:crypto');
 const {Worker,MessageChannel,isMainThread,parentPort,workerData}=require('node:worker_threads');
@@ -31,7 +32,7 @@ async function physical() {
   const wa=a=>{const w=e.guest_to_wasm(a)>>>0;assert.notEqual(w,0xf0);return w;};
   const put=(a,b)=>bytes.set(b,wa(a)), u32=(a,v)=>dv.setUint32(wa(a),v>>>0,true),get=a=>e.guest_read32(a)>>>0;
   const exe=fs.readFileSync(path.join(ROOT,'test/binaries/notepad.exe'));
-  bytes.set(exe,e.get_staging());assert(e.load_pe(exe.length));e.set_api_log(0);
+  bytes.set(exe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(exe.length)));e.set_api_log(0);
   bytes.set(core,e.get_staging());e.load_dll(core.length,workerData.relocated?0x1100000:0x900000);
   const idx=e.get_last_loaded_dll_index(),table=e.get_dll_table(),life=e.get_dll_lifecycle_table(),stride=e.get_dll_lifecycle_stride();
   const base=dv.getUint32(table+idx*32,true);

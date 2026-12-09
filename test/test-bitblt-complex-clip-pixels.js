@@ -3,6 +3,7 @@
 // One ordinary SRCCOPY through a destination region made of two islands.
 // All GDI operations enter the compiled public x86 thunks; no private DC or
 // region exports, and no region-derived expected pixels.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -19,7 +20,7 @@ async function main() {
   });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.set_api_log(0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };
   const w = (p, v) => e.guest_write32(p, v);

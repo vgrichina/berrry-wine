@@ -12,6 +12,7 @@
 //   the guest heap, and registers its owner on the new desktop. Owned
 //   proxies are data (test/test-snapshot-com.js round-trips them); an open
 //   guest callback frame or a native automation object is a reason.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -36,7 +37,7 @@ const runtime = desktop => new ComInterfaceRuntime({ getExports: () => ex, getMe
 (async () => {
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(memory.buffer).set(exe, ex.get_staging());
-  assert(ex.load_pe(exe.length));
+  assert(checkLoadPeEntry(ex.load_pe(exe.length)));
   const desktops = [new ProcessDesktop(), new ProcessDesktop()];
   try {
     const a = runtime(desktops[0]);

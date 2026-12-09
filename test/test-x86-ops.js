@@ -2,6 +2,7 @@
 // Test x86 instruction correctness for operations used in calc.exe's bignum multiply loop.
 // Run: node test/test-x86-ops.js
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const { createHostImports } = require(path.join(__dirname, '..', 'lib/host-imports'));
@@ -41,7 +42,7 @@ async function main() {
   const dv = new DataView(e.memory.buffer);
   const mem = new Uint8Array(e.memory.buffer);
   mem.set(exeBytes, e.get_staging());
-  e.load_pe(exeBytes.length);
+  checkLoadPeEntry(e.load_pe(exeBytes.length));
 
   const imageBase = e.get_image_base();
   const g2w = addr => RegionMap.g2w(addr, imageBase);

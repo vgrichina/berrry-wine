@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const root=process.cwd(),req=n=>require(root+'/'+n),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const {AutomationValues}=req('lib/com-automation-types'),{HResult,HR}=req('lib/com-standard-marshaler');
@@ -10,7 +11,7 @@ const d32=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24&255];
  const ctx={getMemory:()=>memory.buffer,vfs,renderer:null,resourceJson:{}};
  const imports=req('lib/host-imports').createHostImports(ctx);imports.host.memory=memory;
  const e=new WebAssembly.Instance(new WebAssembly.Module(wasm),imports).exports;ctx.exports=e;
- const pe=req('tools/kernel32-native-fixture').makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const pe=req('tools/kernel32-native-fixture').makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  e.set_esp(0x074ff000);e.set_eip(0);e.set_yield_state(0,0);
  const {OwnedComAuthority}=req('lib/com-owned-channel'),{dispatchCom}=req('lib/com-owned-transport');
  const {ComInterfaceRuntime,comRuntimeSourcePin}=req('lib/com-interface-runtime');

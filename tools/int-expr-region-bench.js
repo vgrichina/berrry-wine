@@ -64,6 +64,7 @@
 //   node tools/int-expr-region-bench.js --no-jsc --no-calibrate
 //   INT_EXPR_JSON=/tmp/out.json node tools/int-expr-region-bench.js
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -1115,7 +1116,7 @@ async function calibrate(rounds) {
   const dv = new DataView(e.memory.buffer);
   const exe = fs.readFileSync(exePath);
   mem.set(exe, e.get_staging());
-  if (!e.load_pe(exe.length)) return { skipped: 'PE load failed' };
+  if (!checkLoadPeEntry(e.load_pe(exe.length))) return { skipped: 'PE load failed' };
   const imageBase = e.get_image_base() >>> 0;
   const guestBase = e.get_guest_base() >>> 0;
   const w = ga => (ga - imageBase + guestBase) >>> 0;

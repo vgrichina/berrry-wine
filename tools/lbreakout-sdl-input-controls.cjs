@@ -1,6 +1,7 @@
 'use strict';
 // Original SDL x86 consumers, executed by the shipped interpreter. No movement
 // implementation, browser, native browser fixture, clock edit, or live game.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),assert=require('assert/strict'),crypto=require('crypto');
 const root=require('path').resolve(__dirname,'..'),hash=b=>crypto.createHash('sha256').update(b).digest('hex');
 const {createHostImports}=require(root+'/lib/host-imports');
@@ -163,7 +164,7 @@ if(process.env.LB_OFFLINE_STARTUP==='1'){
  imports.host.log_eip=pc=>observer?.boundary(pc>>>0);
  for(const x of WebAssembly.Module.imports(module))if(x.kind==='function'&&!imports.host[x.name])imports.host[x.name]=()=>{throw Error('unexpected import '+x.name)};
  const e=(await WebAssembly.instantiate(module,imports)).exports;ctx.exports=e;
- const b=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),pe=fs.readFileSync(root+'/test/binaries/candidates/lbreakout2-251/game/LBREAKOUT/lbreakout2.exe');assert.equal(hash(pe),'cc1fd5c3d229cc1d4f910e658f5abefa80ef8ebf4b5e47801648f0be0e1ca244','original LBreakout EXE required');b.set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const b=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),pe=fs.readFileSync(root+'/test/binaries/candidates/lbreakout2-251/game/LBREAKOUT/lbreakout2.exe');assert.equal(hash(pe),'cc1fd5c3d229cc1d4f910e658f5abefa80ef8ebf4b5e47801648f0be0e1ca244','original LBreakout EXE required');b.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const mapped=loader.loadDll(e,memory.buffer,dll,'C:\\fixture\\SDL.dll'),base=mapped.loadAddr,wa=p=>e.guest_to_wasm(p)>>>0;
  const stack=e.guest_alloc(65536)+65520;let calls=0;
  function call(rva,args=[],absolute=false){

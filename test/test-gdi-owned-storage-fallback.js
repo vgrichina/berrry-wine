@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { bootRenderHarness } = require('./render-helper');
@@ -19,7 +20,7 @@ const regions = require('../lib/region-map.generated');
     } });
   const { exports: e, memory } = h;
   const pe = require('../tools/kernel32-native-fixture').makeFixture();
-  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const dv = new DataView(memory.buffer), bytes = new Uint8Array(memory.buffer);
   const alloc = n => { const p=e.guest_alloc(n)>>>0; assert(p); return p; };
   const str = text => { const p=alloc(64); Buffer.from(text+'\0').forEach((v,i)=>e.guest_write8(p+i,v)); return p; };

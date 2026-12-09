@@ -9,6 +9,7 @@
 // cannot end on its own, so that poll must not reach the host: in Worker mode
 // every host call here is a round trip to the page.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -76,7 +77,7 @@ const extraWat = String.raw`
   });
   const exe = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, wat.get_staging());
-  assert(wat.load_pe(exe.length), 'fixture PE initializes DirectSound vtables');
+  assert(checkLoadPeEntry(wat.load_pe(exe.length)), 'fixture PE initializes DirectSound vtables');
   wat.init_dx_com_thunks();
 
   const out = wat.guest_alloc(4) >>> 0;

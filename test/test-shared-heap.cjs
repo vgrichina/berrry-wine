@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -33,7 +34,7 @@ const create = e => e.probe_create(0x04000000, 4096, 0, 0) >>> 0;
 function loadImage(h) {
   const image = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(h.memory.buffer).set(image, h.exports.get_staging());
-  h.exports.load_pe(image.length);
+  checkLoadPeEntry(h.exports.load_pe(image.length));
 }
 function increments(h, ptr, tid = 0) {
   const e = h.exports, base = e.get_image_base();

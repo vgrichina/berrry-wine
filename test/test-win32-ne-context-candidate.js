@@ -1,6 +1,7 @@
 'use strict';
 // Explicit prebuilt full-module allocator proof. No compilation or guest API
 // dispatch substitutes; NE initialization/QT remain intentionally unactivated.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict'), fs = require('node:fs'), crypto = require('node:crypto');
 const { createHostImports } = require('../lib/host-imports');
 const R = require('../lib/region-map.generated');
@@ -35,7 +36,7 @@ async function main() {
   const memory = new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
   const bytes = new Uint8Array(memory.buffer), view = new DataView(memory.buffer);
   const first = await boot(module,memory), pe = fixture();
-  const load = () => { bytes.set(pe,first.get_staging()); return first.load_pe(pe.length); };
+  const load = () => { bytes.set(pe,first.get_staging()); return checkLoadPeEntry(first.load_pe(pe.length)); };
   assert.equal(load(),BASE+0x1000);
   const second = await boot(module,memory,[1,first.get_image_base(),first.get_code_start(),first.get_code_end(),first.get_thunk_base(),first.get_thunk_end(),first.get_num_thunks(),0]);
   // Use named region placement; MMX is a documented subregion of UOP_CSCRATCH.

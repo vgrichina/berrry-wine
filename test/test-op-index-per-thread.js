@@ -17,6 +17,7 @@
 // each decoding and folding an x87 block, must not share a byte of OP_INDEX,
 // and B's decode must leave A's list exactly as A's decoder wrote it.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -80,7 +81,7 @@ function runBlock(e, mem, dv, { code, data, output, stack, pairs }) {
 
   const a = await instantiate(memory);
   mem.set(exe, a.get_staging());
-  assert(a.load_pe(exe.length), 'fixture PE must load');
+  assert(checkLoadPeEntry(a.load_pe(exe.length)), 'fixture PE must load');
   const imageBase = a.get_image_base() >>> 0;
 
   const b = await instantiate(memory);

@@ -2,6 +2,7 @@
 
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -59,7 +60,7 @@ const extraWat = String.raw`
   ctx.exports = wat;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(guestMemory.buffer).set(exe, wat.get_staging());
-  assert(wat.load_pe(exe.length), 'fixture PE initializes the real loader and thunk table');
+  assert(checkLoadPeEntry(wat.load_pe(exe.length)), 'fixture PE initializes the real loader and thunk table');
   const image = wat.get_image_base() >>> 0;
   const stack = 0x074ff000;
   const id = name => realApiTable.find(e => e.name === name).id;

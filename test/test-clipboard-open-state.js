@@ -6,6 +6,7 @@
 // CloseClipboard transaction. EmptyClipboard changes ownership and notifies
 // the previous owner synchronously before SetClipboardData can publish data.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -94,7 +95,7 @@ const extraWat = String.raw`
 
   const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE initializes synchronous owner notification');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes synchronous owner notification');
   e.init_dx_com_thunks();
 
   const imageBase = e.get_image_base() >>> 0;

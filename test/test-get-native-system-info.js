@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('./render-helper');
 const { makeFixture } = require('../tools/kernel32-native-fixture');
@@ -33,7 +34,7 @@ const extraWat = String.raw`
     tailCalls: !process.argv.includes('--compat') });
   const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'initialize real PE loader and thunk arena');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'initialize real PE loader and thunk arena');
   e.set_winver(0x0a280105); // XP, matching the original setup session.
   const base = e.guest_alloc(512) >>> 0, stack = base + 384;
   const toWasm = g => (g - e.get_image_base() + e.get_guest_base()) >>> 0;

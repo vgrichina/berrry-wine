@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const inspection=require('./lbreakout-case-inspection.cjs');
 const assert=require('node:assert/strict'),cp=require('node:child_process'),vm=require('node:vm'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
@@ -54,7 +55,7 @@ async function compiledHandler(){
  for(const x of WebAssembly.Module.imports(module))if(x.kind==='function'&&!imports.host[x.name])imports.host[x.name]=()=>{throw Error('unexpected import '+x.name)};
  const e=(await WebAssembly.instantiate(module,imports)).exports;ctx.exports=e;
  const b=new Uint8Array(memory.buffer),v=new DataView(memory.buffer),wa=p=>e.guest_to_wasm(p)>>>0,w=(p,n)=>v.setUint32(wa(p),n>>>0,true),u=p=>v.getUint32(wa(p),true);
- b.set(pe,e.get_staging());assert(e.load_pe(pe.length));const base=loader.loadDll(e,memory.buffer,dll,'C:\\fixture\\SDL.dll').loadAddr;
+ b.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));const base=loader.loadDll(e,memory.buffer,dll,'C:\\fixture\\SDL.dll').loadAddr;
  loader.patchExeImports(e,memory.buffer,pe,[{name:'SDL.dll'}]);const stack=e.guest_alloc(65536)+65520;
  const call=(pc,args=[])=>{
   e.set_esp(stack);e.call_func(pc,...Array.from({length:4},(_,i)=>args[i]||0));const entry=e.get_esp()>>>0;

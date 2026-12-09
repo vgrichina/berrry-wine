@@ -2,6 +2,7 @@
 'use strict';
 // Full production module; only test exports are appended. Guest SEH code
 // runs in the interpreter, never as a modeled translation or host callback.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { compileSrcWasm } = require('./compile-src');
@@ -68,7 +69,7 @@ async function main() {
   const e = ctx.exports = instance.exports;
   const image = fs.readFileSync(require('node:path').join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(memory.buffer).set(image, e.get_staging());
-  assert(e.load_pe(image.length));
+  assert(checkLoadPeEntry(e.load_pe(image.length)));
   const base = e.get_image_base() >>> 0, code = base + 0x3000;
   const handler = code + 0x100, filter = code + 0x180, body = code + 0x200;
   const frame = base + 0x2100, scope = frame + 64, fsSlot = frame + 128;

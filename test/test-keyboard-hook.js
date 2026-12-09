@@ -7,6 +7,7 @@
 // snapshot in this hook, so returning a plausible HHOOK without calling it
 // makes every game key permanently up.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -140,7 +141,7 @@ function u32(value) {
   // the injected x86 hook a normal guest-code mapping.
   const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE initializes callback support');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes callback support');
   e.init_dx_com_thunks();
 
   const imageBase = e.get_image_base() >>> 0;

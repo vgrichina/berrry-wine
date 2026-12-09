@@ -7,6 +7,7 @@
 // No Wasm WC/non-temporal equivalent: memory results only. Segment limits,
 // permissions, CR0/CR4, pending x87 exceptions and precise partial faults are
 // outside the current memory model; no hardware/Windows oracle is claimed.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),assert=require('assert/strict'),crypto=require('crypto');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const le=x=>[x&255,x>>>8&255,x>>>16&255,x>>>24];
@@ -48,7 +49,7 @@ async function main(){
  const mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};let unmapped=0;
  for(const i of WebAssembly.Module.imports(mod)){assert(['memory','function'].includes(i.kind));(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:i.name==='unmapped_trace'?()=>{unmapped++;}:()=>0;}
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),g=a=>e.guest_to_wasm(a)>>>0;
- const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const write=(a,v)=>v.forEach((x,i)=>e.guest_write32(a+4*i,x));
  const read=(a,n)=>Array.from({length:n},(_,i)=>e.guest_read32(a+4*i)>>>0);
  const snap=(a,n)=>Buffer.from(Array.from({length:n},(_,i)=>mem[g(a+i)]));

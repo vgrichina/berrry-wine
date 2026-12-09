@@ -2,6 +2,7 @@
 
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -77,7 +78,7 @@ async function main() {
   // LPARAM and returns with the required stdcall `ret 12`.
   const exe = fs.readFileSync(path.join(root, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, wat.get_staging());
-  assert(wat.load_pe(exe.length));
+  assert(checkLoadPeEntry(wat.load_pe(exe.length)));
   const callback = wat.guest_alloc(64) >>> 0;
   const points = wat.guest_alloc(4 + 8 * 16) >>> 0;
   const callbackWa = RegionMap.g2w(callback, wat.get_image_base());

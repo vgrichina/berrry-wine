@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -103,7 +104,7 @@ const { parseNativeTls, fixture } = require('./test-tls-native-fixture');
   image.writeUInt32LE(8, offset + 16);
   image.writeUInt32LE(0x12345678, offset + 32);
   new Uint8Array(loader.memory.buffer).set(image, e.get_staging());
-  assert(e.load_pe(image.length));
+  assert(checkLoadPeEntry(e.load_pe(image.length)));
   const staticIndex = e.guest_read32(pe.imageBase + rva + 48) >>> 0;
   const staticVector = e.guest_read32((e.get_fs_base() >>> 0) + 0x2c) >>> 0;
   assert.strictEqual(staticVector, e.get_tls_slots() >>> 0);

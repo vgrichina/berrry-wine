@@ -3,6 +3,7 @@
 // ST1 times signed-zero ST0 has the XOR sign of the operands.
 // https://cdrdv2-public.intel.com/671110/325383-sdm-vol-2abcd.pdf
 // Finite in-domain controls only; this is not a transcendental accuracy test.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const { compileSrcWasm } = require('./compile-src');
@@ -65,7 +66,7 @@ async function main() {
  const e = ctx.exports = instance.exports;
  const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
  const exe = fs.readFileSync(__dirname + '/binaries/notepad.exe');
- mem.set(exe, e.get_staging()); assert(e.load_pe(exe.length), 'fixture PE load');
+ mem.set(exe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE load');
  const base = e.get_image_base() >>> 0, g = a => e.guest_to_wasm(a) >>> 0;
  const stack = base + 0xd00000;
  let code = base + 0x100000, calls = 0, failures = 0;

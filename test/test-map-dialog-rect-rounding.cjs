@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('./render-helper');
 const { makeFixture, BASE } = require('../tools/kernel32-native-fixture');
@@ -50,7 +51,7 @@ async function run({ expectParent = false } = {}) {
   pe.write('USER32.dll\0', raw(0x18b0));
   pe.write('MapDialogRect\0', raw(0x1c02));
   new Uint8Array(h.memory.buffer).set(pe, e.get_staging());
-  assert.ok(e.load_pe(pe.length)); e.set_api_log(0);
+  assert.ok(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const slot = BASE + 0x1940, thunk = e.guest_read32(slot) >>> 0;
   assert.ok(thunk && thunk !== 0x1c00, 'loader resolved USER32 IAT');
   assert.equal(e.guest_read32(thunk + 4), require('../src/api_table.json').find(r => r.name === 'MapDialogRect').id);

@@ -1,5 +1,6 @@
 
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),assert=require('assert/strict'),crypto=require('crypto');
 const root=process.env.WA_TEST_ROOT||require('path').resolve(__dirname,'..');
 const {createHostImports}=require(root+'/lib/host-imports');
@@ -13,7 +14,7 @@ const ctx={getMemory:()=>memory.buffer,renderer:null,resourceJson:{},guestNowMs:
 const imports=createHostImports(ctx);imports.host.memory=memory;
 for(const i of WebAssembly.Module.imports(mod)){assert.equal(i.module,'host');if(i.kind==='function'&&!imports.host[i.name])imports.host[i.name]=()=>{throw Error('unexpected dependency '+i.name)}}
 const e=(await WebAssembly.instantiate(mod,imports)).exports;ctx.exports=e;
-const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
 const dv=new DataView(memory.buffer),wa=p=>e.guest_to_wasm(p)>>>0,u8=new Uint8Array(memory.buffer);
 const alloc=n=>{const p=e.guest_alloc(n);assert(p);return p>>>0};const stack=alloc(65536)+65520;
 const get=p=>dv.getUint32(wa(p),true),put=(p,v)=>dv.setUint32(wa(p),v>>>0,true);

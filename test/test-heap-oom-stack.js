@@ -19,6 +19,7 @@
 //
 // Run: node test/test-heap-oom-stack.js
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -48,7 +49,7 @@ async function main() {
     const e = instance.exports;
     const dv = new DataView(e.memory.buffer);
     new Uint8Array(e.memory.buffer).set(exeBytes, e.get_staging());
-    e.load_pe(exeBytes.length);
+    checkLoadPeEntry(e.load_pe(exeBytes.length));
 
     const imageBase = e.get_image_base();
     const g2w = a => RegionMap.g2w(a, imageBase);

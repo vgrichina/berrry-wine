@@ -5,6 +5,7 @@
 // store-span fold.  It executes identical guest bytes with the decode-time
 // matcher off/on, rotating order to cancel JIT warmup and machine drift.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const { performance } = require('perf_hooks');
@@ -50,7 +51,7 @@ async function main() {
   const mem = new Uint8Array(memory.buffer);
   const dv = new DataView(memory.buffer);
   mem.set(exe, e.get_staging());
-  e.load_pe(exe.length);
+  checkLoadPeEntry(e.load_pe(exe.length));
   const imageBase = e.get_image_base() >>> 0;
   const g2w = ga => RegionMap.g2w(ga >>> 0, imageBase);
   const code = imageBase + 0x1800;

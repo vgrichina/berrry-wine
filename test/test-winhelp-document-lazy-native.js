@@ -1,5 +1,6 @@
 'use strict';
 // Generated PE calls the public stdcall API; HLP/CNT bytes cross real VFS imports.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -73,7 +74,7 @@ async function fixture(file, {wide=false, command=false, lazy='hlp', bad=null, a
   const moduleBytes=fs.readFileSync(path.join(ROOT,file));
   const result=await WebAssembly.instantiate(moduleBytes,{host});e=ctx.exports=result.instance.exports;
   const exe=image(wide,command),mem=new Uint8Array(memory.buffer);
-  mem.set(exe,e.get_staging());e.load_pe(exe.length);
+  mem.set(exe,e.get_staging());checkLoadPeEntry(e.load_pe(exe.length));
   return {e,vfs,memory,mem,get,snap,trace,reads,providers,exe,module:result.module,moduleSha256:sha256(moduleBytes)};
 }
 function drive(f) {
@@ -146,7 +147,7 @@ async function run(file,options={}) {
       }
       if(retire) {
         if(retire==='same') {
-          f.mem.set(f.exe,f.e.get_staging());f.e.load_pe(f.exe.length);
+          f.mem.set(f.exe,f.e.get_staging());checkLoadPeEntry(f.e.load_pe(f.exe.length));
           f.e.invalidate_code_range(B+0x1000,0x6000);
           f.e.run(1); // validated root replacement discards old document state
           assert.equal(f.vfs.getOpenFile(pending.handle),null);
@@ -157,7 +158,7 @@ async function run(file,options={}) {
         const host=createHostImports({vfs:f.vfs,getMemory:()=>f.memory.buffer}).host;
         Object.assign(host,{memory:f.memory,log(){},log_i32(){},exit(){}});
         const replacement=new WebAssembly.Instance(f.module,{host}).exports;
-        f.mem.set(f.exe,replacement.get_staging());replacement.load_pe(f.exe.length);
+        f.mem.set(f.exe,replacement.get_staging());checkLoadPeEntry(replacement.load_pe(f.exe.length));
         const state=[f.e.get_eip(),f.e.get_esp(),f.e.get_eax()];
         provider.resolve();await fill;
         assert.throws(()=>f.e.run(1000),WebAssembly.RuntimeError,'retired process cannot resume document continuation');

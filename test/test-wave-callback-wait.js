@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Private actual-source regression. Explicit compile grant is required.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('assert'),fs=require('fs'),path=require('path');
 
 const root=path.resolve(__dirname,'..');
@@ -38,7 +39,7 @@ const extra=String.raw`
  Object.assign(imports.host,{memory,log:()=>{},log_i32:()=>{},get_ticks:()=>1000});
  const e=(await WebAssembly.instantiate(bytes,imports)).instance.exports;ctx.exports=e;
  const exe=fs.readFileSync(path.join(root,'test/binaries/notepad.exe'));
- new Uint8Array(memory.buffer).set(exe,e.get_staging());assert(e.load_pe(exe.length));
+ new Uint8Array(memory.buffer).set(exe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(exe.length)));
  const alloc=n=>e.guest_alloc(n)>>>0;
  const stack=alloc(8192)+4096,out=alloc(4),cb=alloc(32),resume=alloc(16);
  const u32=n=>[n&255,(n>>>8)&255,(n>>>16)&255,n>>>24];

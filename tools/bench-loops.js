@@ -72,6 +72,7 @@
 // ALU, a FALLBACK per op until the split); every other shape is a null control
 // for it in the sense the calibration note above means.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
@@ -2573,7 +2574,7 @@ async function newInstance(wasmPath = WASM_PATH) {
   const e = instance.exports;
   const mem = new Uint8Array(e.memory.buffer);
   mem.set(exeBytes, e.get_staging());
-  e.load_pe(exeBytes.length);
+  checkLoadPeEntry(e.load_pe(exeBytes.length));
 
   const imageBase = e.get_image_base();
   // Use the module's translator so the same setup/verification code works for

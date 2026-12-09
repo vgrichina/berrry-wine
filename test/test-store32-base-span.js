@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -29,7 +30,7 @@ async function instantiate() {
   const e = instance.exports;
   const mem = new Uint8Array(memory.buffer);
   mem.set(exeBytes, e.get_staging());
-  e.load_pe(exeBytes.length);
+  checkLoadPeEntry(e.load_pe(exeBytes.length));
   const imageBase = e.get_image_base() >>> 0;
   const g2w = ga => RegionMap.g2w(ga >>> 0, imageBase);
   return { memory, e, mem, dv: new DataView(memory.buffer), imageBase, g2w };

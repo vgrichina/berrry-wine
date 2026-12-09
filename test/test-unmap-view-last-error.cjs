@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,7 +34,7 @@ async function run({ moduleBytes = null } = {}) {
  const { exports: e, memory, hostCtx } = await bootRenderHarness({
   extraWat: prebuiltModule ? '' : extraWat, prebuiltModule, fonts: 'none' });
  const fixture = makeFixture(); new Uint8Array(memory.buffer).set(fixture, e.get_staging());
- assert.ok(e.load_pe(fixture.length)); e.set_api_log(0);
+ assert.ok(checkLoadPeEntry(e.load_pe(fixture.length))); e.set_api_log(0);
  const regs = e.unmap_regs(), dv = new DataView(memory.buffer), mem = new Uint8Array(memory.buffer);
  const wa = p => e.guest_to_wasm(p) >>> 0;
  const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert.ok(p); return p; };

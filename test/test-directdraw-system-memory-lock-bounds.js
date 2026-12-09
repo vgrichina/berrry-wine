@@ -5,6 +5,7 @@
 // transforms, helper exports, synthetic surface records or Canvas pixels.
 // Bare SYSTEMMEMORY rectangle hypothesis. Original-game effect and Windows
 // reference remain separate gates; public COM calls only.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -27,7 +28,7 @@ const apis = require('../src/api_table.json');
   const { instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports);
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.init_dx_com_thunks();
   const read = p => e.guest_read32(p) >>> 0;
   const write = (p, n) => e.guest_write32(p, n >>> 0);

@@ -1,6 +1,7 @@
 'use strict';
 // Authored x86 only, against the entire production module. Run under one
 // weighted emulator-slot lock; 512 MB shared memory, sequential instances.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -124,7 +125,7 @@ for(const indirect of [true,false]) {
   b.e.configure_committed_returns(0,START,WAIT,1);assert.equal(b.status()[3],8);
   b.arm();b.e.init_thread(0,b.e.get_image_base(),b.e.get_code_start(),b.e.get_code_end(),b.e.get_thunk_base(),b.e.get_thunk_end(),b.e.get_num_thunks(),0);
   assert.equal(b.status()[3],8,'reused thread invalidates previous epoch');
-  b.arm();mem.set(fixture,b.e.get_staging());b.e.load_pe(fixture.length);assert.equal(b.status()[3],8,'PE replacement invalidates previous epoch');checks++;
+  b.arm();mem.set(fixture,b.e.get_staging());checkLoadPeEntry(b.e.load_pe(fixture.length));assert.equal(b.status()[3],8,'PE replacement invalidates previous epoch');checks++;
 }
 // Resident direct stack is the only supported N/D path: sparse stack fields
 // invalidate rather than invoking a translation/fault/callback.

@@ -5,6 +5,7 @@
 // QueueUserAPC and ReadFileEx supply the two production APC node classes. The
 // callback address is the loaded PE's existing entry; a zero-block grant means
 // no callback body runs. Additional exports only arrange/observe fixture state.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -75,7 +76,7 @@ async function main() {
   ctx.exports = e;
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const pc = e.get_eip() >>> 0;
   const area = e.guest_alloc(4096) >>> 0, esp = area + 2048;
   const shield = esp - 8, health = esp - 4, overlapped = area + 3000;

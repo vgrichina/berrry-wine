@@ -8,6 +8,7 @@
 
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const { bootRenderHarness } = require('./render-helper');
 // $GDI_LINE_DESC, from the map declared in src/00-regions.wat.
@@ -26,7 +27,7 @@ async function publicPatternOrigin() {
   });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };
   const w = (p, v) => e.guest_write32(p, v), r = p => e.guest_read32(p) >>> 0;
   const str = s => {

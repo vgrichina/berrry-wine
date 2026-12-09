@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),path=require('node:path');
 const root=process.cwd(),{bootRenderHarness}=require(path.join(root,'test/render-helper'));
 const apiTable=require(path.join(root,'src/api_table.json'));
@@ -135,7 +136,7 @@ async function publicPaddedColor(){
   ?fs.readFileSync(process.env.GETDIBITS_PADDED_MODULE):require('./compile-src').compileSrcWasm();
  const {exports:e,memory}=await bootRenderHarness({prebuiltModule:new WebAssembly.Module(wasm),width:3,height:2});
  const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());
- assert(e.load_pe(pe.length));e.set_api_log(0);
+ assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_api_log(0);
  const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;};
  const w=(p,v)=>e.guest_write32(p,v),r=p=>e.guest_read32(p)>>>0;
  const put=(p,b)=>b.forEach((v,i)=>e.guest_write8(p+i,v));

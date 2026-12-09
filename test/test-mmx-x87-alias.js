@@ -1,5 +1,6 @@
 'use strict';
 // Standalone architectural byte fixture, no application entrypoint or host FP oracle.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),a=require('assert/strict'),crypto=require('crypto');
 const le=x=>[x&255,x>>>8&255,x>>>16&255,x>>>24];
 const Q=0x8123456789abcdefn,ONE=0x8000000000000000n;
@@ -10,7 +11,7 @@ async function run(file=process.env.WINE_ASSEMBLY_WASM || 'build/wine-assembly.w
  // 1.0/2.0 images below detect a broken math bridge before trusting the probe.
  for(const i of WebAssembly.Module.imports(mod))(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:i.name==='math_log2'?Math.log2:i.name==='math_pow2'?x=>2**x:()=>0;
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),g=x=>e.guest_to_wasm(x)>>>0;
- const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());a(e.load_pe(pe.length));e.set_fault_unmapped(2);e.set_uop(0);e.set_esp(0x1108000);
+ const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());a(checkLoadPeEntry(e.load_pe(pe.length)));e.set_fault_unmapped(2);e.set_uop(0);e.set_esp(0x1108000);
  function write(at,b){b.forEach((v,i)=>e.guest_write8(at+i,v));}
  function execute(at,b){if(b)write(at,[...b,0xeb,0]);e.clear_yield();e.set_eip(at);e.run(1);}
  function init(top){

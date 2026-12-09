@@ -4,6 +4,7 @@
 // Authored guest GDI compatibility fixture, no game or reference binary.
 // https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-polypolyline
 // PolyPolyline neither uses nor changes the current position.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -18,7 +19,7 @@ async function main() {
   });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   assert.equal(memory.buffer.byteLength, 512 * 1024 * 1024);
   const allocations = [];
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };

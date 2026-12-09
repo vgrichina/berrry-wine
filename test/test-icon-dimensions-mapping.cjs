@@ -1,6 +1,7 @@
 'use strict';
 // DrawIconEx logical dimensions: https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawiconex
 // Positive integer 2x/3x scales and small coordinates avoid rounding ambiguity.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),http=require('node:http'),assert=require('node:assert/strict'),crypto=require('node:crypto'),zlib=require('node:zlib');
 const root=path.resolve(__dirname,'..'),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 // Keep disposable Chrome state on disk; this test must not consume /dev/shm.
@@ -80,7 +81,7 @@ async function lifetime(out,prebuiltBytes) {
  const bytes=prebuiltBytes||(file?(file.endsWith('.gz')?zlib.gunzipSync(fs.readFileSync(file)):fs.readFileSync(file)):require('./compile-src').compileSrcWasm());
  const {exports:e,memory}=await require('./render-helper').bootRenderHarness({fonts:'none',prebuiltModule:new WebAssembly.Module(bytes)});
  const {makeFixture,iat}=require('../tools/kernel32-native-fixture'),pe=makeFixture();
- new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_api_log(0);
+ new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_api_log(0);
  const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;},w=(p,v)=>e.guest_write32(p,v),r=p=>e.guest_read32(p)>>>0;
  const str=s=>{const p=alloc(s.length+1);Buffer.from(s+'\0').forEach((v,i)=>e.guest_write8(p+i,v));return p;};
  const stack=alloc(4096)+2048,entries={},dlls={};let calls=0,checks=0;

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('./render-helper');
 const { makeFixture } = require('../tools/kernel32-native-fixture');
@@ -23,7 +24,7 @@ async function main() {
  const { exports: e, memory } = await bootRenderHarness({ extraWat, fonts: 'none' });
  const fixture = makeFixture();
  new Uint8Array(memory.buffer).set(fixture, e.get_staging());
- assert.ok(e.load_pe(fixture.length)); e.set_api_log(0);
+ assert.ok(checkLoadPeEntry(e.load_pe(fixture.length))); e.set_api_log(0);
  const view = new DataView(memory.buffer), bytes = new Uint8Array(memory.buffer);
  const regs = e.test_regs() >>> 0, wa = p => e.guest_to_wasm(p) >>> 0;
  const stackBase = e.guest_alloc(256) >>> 0, stack = stackBase + 64;

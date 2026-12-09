@@ -2,6 +2,7 @@
 // Native instructions, transient stores, shared CPU instances, and lifecycle
 // loss. No retained-run dependency; optionally consumes an explicitly supplied
 // exact module. The authentic DLL and real Worker/render controls are separate.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),assert=require('node:assert/strict');
 const {create}=require('../tools/blood2-selective-native-watch.cjs');
 const moduleBytes=fs.readFileSync(process.env.BLOOD2_SELECTIVE_TEST_MODULE||'build/wine-assembly.wasm');
@@ -61,9 +62,9 @@ for(const c of cases){const arms=[];
 }
 {
   const h=boot();h.e.set_ecx(obj);h.arm();
-  h.e.load_pe(0);assert.equal(new DataView(h.memory.buffer).getUint32(h.e.selective_watch_base()+20,true),0,'first load before execution is not reset loss');
+  checkLoadPeEntry(h.e.load_pe(0));assert.equal(new DataView(h.memory.buffer).getUint32(h.e.selective_watch_base()+20,true),0,'first load before execution is not reset loss');
   h.put(pc,[0xeb,0xfe]);h.e.set_eip(pc);h.e.run(1);
-  h.e.load_pe(0);assert.equal(new DataView(h.memory.buffer).getUint32(h.e.selective_watch_base()+20,true),4);
+  checkLoadPeEntry(h.e.load_pe(0));assert.equal(new DataView(h.memory.buffer).getUint32(h.e.selective_watch_base()+20,true),4);
   h.put(pc,[0xeb,0xfe]);h.e.set_eip(pc);h.e.run(1);assert(h.events.some(r=>r.tag===-22));
   results.push('native reload permanently records loss');
 }

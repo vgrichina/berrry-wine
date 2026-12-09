@@ -1,5 +1,6 @@
 'use strict';
 // Offline original host/Worker installation control. No browser or native run.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.resolve(__dirname,'..'),run=process.argv[2];assert(run,'generated run directory required');
 const generated=fs.readFileSync(run+'/browser-corrected.cjs','utf8');
@@ -44,7 +45,7 @@ const bound=require(path.resolve(run,'bound-input.cjs'));
  const wine=Object.create(Wine.prototype);Object.assign(wine,{_processObject:{exited:false},renderer:{},processId:1,ensureUiFontsReady:async()=>{},loadFiles:async()=>{},loadSubstituteFonts:async()=>{},getImports:()=>({host:{}}),logToUI(){},_installProcessSendBroker(){},_schedArm:()=>false});
  await wine.init(null);assert(hostInitialized);assert.equal(worker.__lbNative.instance,worker.instance);
  const e=worker.instance.exports,pe=fs.readFileSync(root+'/test/binaries/candidates/lbreakout2-251/game/LBREAKOUT/lbreakout2.exe'),dll=fs.readFileSync(root+'/test/binaries/candidates/lbreakout2-251/game/LBREAKOUT/SDL.dll');
- new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const loaded=loader.loadDlls(e,memory.buffer,pe,[{name:'SDL.dll',bytes:dll},{name:'msvcrt.dll',bytes:fs.readFileSync(root+'/test/binaries/dlls/msvcrt.dll')}],()=>{});
  // Explicit isolated menu objects are only for offline arming validation.
  const v=new DataView(memory.buffer),w=(p,n)=>v.setUint32(e.guest_to_wasm(p),n,true),menu=e.guest_alloc(64),item=e.guest_alloc(128),target=e.guest_alloc(64);

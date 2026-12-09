@@ -2,6 +2,7 @@
 
 // Exercise USER's real controls, dialog key routing and modal interpreter
 // continuations. The only guest code is an isolated synthetic DLGPROC.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -56,7 +57,7 @@ const u32 = n => [n, n >>> 8, n >>> 16, n >>> 24].map(x => x & 255);
   const { exports: e, memory, canvas, renderer } = await bootRenderHarness({ extraWat });
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length), 'loader initializes real interpreter continuations');
+  assert(checkLoadPeEntry(e.load_pe(pe.length)), 'loader initializes real interpreter continuations');
   const addr = p => p - e.get_image_base() + e.get_guest_base();
   const bytes = new Uint8Array(memory.buffer), view = new DataView(memory.buffer);
   const alloc = n => e.guest_alloc(n) >>> 0;

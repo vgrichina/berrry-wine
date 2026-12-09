@@ -32,6 +32,7 @@
 //   The exit code is driven by mismatches, and a run that folded NOTHING fails
 //   too: it means the fuzzer stopped exercising the thing it exists to test.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -203,7 +204,7 @@ function makeVariant() {
   const fixture = fs.readFileSync(path.join(__dirname, '..', 'test', 'binaries', 'notepad.exe'));
   const bytes = new Uint8Array(memory.buffer);
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const imageBase = e.get_image_base() >>> 0;
   const wa = ga => e.test_lut_g2w(ga) >>> 0;

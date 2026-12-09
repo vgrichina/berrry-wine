@@ -2,6 +2,7 @@
 
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -143,7 +144,7 @@ const extraWat = String.raw`
   const root = path.join(__dirname, '..');
   const exe = fs.readFileSync(path.join(root, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'PE load initializes the guest heap');
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'PE load initializes the guest heap');
 
   const pid = e.guest_alloc(4) >>> 0;
   e.guest_write32(pid, 0);

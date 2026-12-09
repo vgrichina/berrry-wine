@@ -4,6 +4,7 @@
 // GetUpdateRgn copies even an empty update region into the caller's HRGN.
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getupdatergn
 // All GetUpdateRgn / InvalidateRect calls here use bErase=FALSE.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -19,7 +20,7 @@ async function main() {
     prebuiltModule: new WebAssembly.Module(bytes) });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => e.guest_alloc(n) >>> 0;
   const w = (p, v) => e.guest_write32(p, v);
   const r = p => e.guest_read32(p) | 0;

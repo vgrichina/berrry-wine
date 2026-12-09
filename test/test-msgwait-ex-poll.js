@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('assert'),fs=require('fs'),path=require('path');
 const {bootRenderHarness}=require('./render-helper');
 const extraWat=String.raw`
@@ -55,7 +56,7 @@ const extraWat=String.raw`
  for(const args of [[1,0,255,6],[0,1,255,6],[0,-1,255,6],[0,0,1,6],[0,0,255,0]])
    assert.throws(()=>e.mq_poll(...args),WebAssembly.RuntimeError);
  const pe=fs.readFileSync(path.join(__dirname,'binaries/calc.exe'));
- new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const alloc=n=>e.guest_alloc(n)>>>0,seen=alloc(8),answer=alloc(8),apc=alloc(32),ret=alloc(16);
  const u32=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24];
  e.guest_write32(seen,0);e.guest_write32(answer,0);

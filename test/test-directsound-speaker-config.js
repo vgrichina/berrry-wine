@@ -5,6 +5,7 @@
 // write-only hint. Exercise initialized and COM-created roots independently so
 // zero (DSSPEAKER_DIRECTOUT) cannot be confused with "not initialized".
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -70,7 +71,7 @@ async function main() {
   const e = instance.exports;
   const exe = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'fixture PE initializes guest memory and DX vtables');
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE initializes guest memory and DX vtables');
 
   const output = e.guest_alloc(4) >>> 0;
   const soundOutput = e.guest_alloc(4) >>> 0;

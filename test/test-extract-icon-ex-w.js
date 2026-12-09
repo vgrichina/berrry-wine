@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -59,7 +60,7 @@ const high = value => Number(value >> 32n) >>> 0;
   const { exports: e, memory, hostCtx } = harness;
   const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE initializes guest allocation');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes guest allocation');
 
   const iconExe = fs.readFileSync(path.join(
     ROOT, 'test', 'binaries', 'win98-apps', 'notepad98.exe'));

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('./render-helper');
 const apiTable = require('../src/api_table.json');
@@ -34,7 +35,7 @@ async function run({ expectParent = false } = {}) {
  const { exports: e, memory } = h;
  const fixture = makeFixture();
  new Uint8Array(memory.buffer).set(fixture, e.get_staging());
- assert.ok(e.load_pe(fixture.length), 'fresh actual PE load'); e.set_api_log(0);
+ assert.ok(checkLoadPeEntry(e.load_pe(fixture.length)), 'fresh actual PE load'); e.set_api_log(0);
  const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
  const regs = e.mc_regs() >>> 0, wa = p => e.guest_to_wasm(p) >>> 0;
  const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert.ok(p); return p; };

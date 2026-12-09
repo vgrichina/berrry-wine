@@ -1,6 +1,7 @@
 'use strict';
 // Original PE fragments with synthetic caller/data, actual shipped OS Worker.
 // No browser/game route, real DOM input, gameplay or natural callback claim.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {Worker,MessageChannel,isMainThread,parentPort,workerData}=require('node:worker_threads');
@@ -18,7 +19,7 @@ async function physical(){
   const {e,memory,host}=globalThis.fixtureAccess,bytes=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer);
   const wa=a=>{const w=e.guest_to_wasm(a)>>>0;assert.notEqual(w,0xf0);return w;};
   const put=(a,b)=>bytes.set(b,wa(a)),u32=(a,v)=>dv.setUint32(wa(a),v>>>0,true),get=a=>e.guest_read32(a)>>>0;
-  bytes.set(exe,e.get_staging());assert(e.load_pe(exe.length));e.set_api_log(0);
+  bytes.set(exe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(exe.length)));e.set_api_log(0);
   const options={host,getExports:()=>e,workerSlot:0,exeSha256:api.EXE_SHA256,wasmSha256:workerData.wasmHash,
     workerURL:'lib/guest-worker.js?v=fixture',expectedWorkerURL:'lib/guest-worker.js?v=fixture',deadline:performance.now()+10000};
   const h=workerData.observed?globalThis.fixturePreload.entries[0].observer:null;

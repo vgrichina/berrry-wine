@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {createHostImports}=require('../lib/host-imports'),{VirtualFS}=require('../lib/filesystem');
 const {ComInterfaceRuntime,comRuntimeSourcePin}=require('../lib/com-interface-runtime');
@@ -15,7 +16,7 @@ async function main(){
  const ctx={getMemory:()=>memory.buffer,vfs,renderer:null,resourceJson:{}};
  const imports=createHostImports(ctx);imports.host.memory=memory;
  const e=new WebAssembly.Instance(new WebAssembly.Module(wasm),imports).exports;ctx.exports=e;
- const pe=require('../tools/kernel32-native-fixture').makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const pe=require('../tools/kernel32-native-fixture').makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  e.set_esp(0x074ff000);e.set_eip(0);e.set_yield_state(0,0);
  const authority=new OwnedComAuthority(),session=authority.connect('owned-native-typeinfo');let retired=false;
  const runtime=new ComInterfaceRuntime({getExports:()=>e,getMemory:()=>memory.buffer,getVfs:()=>vfs,
@@ -287,7 +288,7 @@ async function main(){
  vfs2.files.set('c:\\sims.tlb',{data:resource.data,attrs:32});
  const ctx2={getMemory:()=>memory2.buffer,vfs:vfs2,renderer:null,resourceJson:{}},imports2=createHostImports(ctx2);imports2.host.memory=memory2;
  const e2=new WebAssembly.Instance(new WebAssembly.Module(wasm),imports2).exports;ctx2.exports=e2;
- new Uint8Array(memory2.buffer).set(pe,e2.get_staging());assert(e2.load_pe(pe.length));e2.set_esp(0x074ff000);e2.set_eip(0);e2.set_yield_state(0,0);
+ new Uint8Array(memory2.buffer).set(pe,e2.get_staging());assert(checkLoadPeEntry(e2.load_pe(pe.length)));e2.set_esp(0x074ff000);e2.set_eip(0);e2.set_yield_state(0,0);
  const displacement=e2.guest_alloc(100003),session2=authority.connect('independent-native-caller');let pumping,pumpError;
  const runtime2=new ComInterfaceRuntime({getExports:()=>e2,getMemory:()=>memory2.buffer,getVfs:()=>vfs2,
   desktop:{call:r=>{if(pumpError)throw pumpError;const value=dispatchCom(authority,session2,r);

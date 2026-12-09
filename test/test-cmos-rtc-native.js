@@ -1,6 +1,7 @@
 'use strict';
 // Original-free x86 fixture, using an explicitly supplied normal-build module.
 // --worker additionally executes the same port program in a real OS Worker.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), crypto = require('node:crypto');
 const { Worker } = require('node:worker_threads');
@@ -24,7 +25,7 @@ process.env.TZ = 'UTC';
   const instance = new WebAssembly.Instance(module, { host });
   ctx.exports = instance.exports;
   const e = instance.exports, pe = makeFixture();
-  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const stack = e.get_esp();
   const bytes = data => { const p = e.guest_alloc(data.length); data.forEach((v, i) => e.guest_write8(p + i, v)); return p; };
   const start = p => { e.set_esp(stack); e.clear_yield(); e.call_func(p, 0, 0, 0, 0); };

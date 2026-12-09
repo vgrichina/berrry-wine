@@ -1,6 +1,7 @@
 'use strict';
 // INTERNAL NATIVE CONSUMER fixture, not a public SDL_OpenAudio failure test.
 // Runtime acceptance is pending; see the October 24 report and resource denial.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('node:fs'), assert = require('node:assert/strict');
 const crypto = require('node:crypto'), path = require('node:path');
 const option = name => process.argv.find(a => a.startsWith('--' + name + '='))?.slice(name.length + 3);
@@ -45,7 +46,7 @@ const CONSUMER = Buffer.from('81ec00010000508d4c2404685c87520051ff15c86052008d44
   }
   const e = (await WebAssembly.instantiate(module, imports)).exports; ctx.exports = e;
   const b = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
-  const pe = makeFixture(); b.set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  const pe = makeFixture(); b.set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const mapped = loader.loadDll(e, memory.buffer, dll, 'C:\\fixture\\SDL.dll');
   loader.callDllMain(e, mapped.loadAddr, mapped.dllMain, undefined,
     { memoryBuffer: memory.buffer, requireCompletion: true });

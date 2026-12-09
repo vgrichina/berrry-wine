@@ -6,6 +6,7 @@
 // the line as written. Moorhuhn 3's bonus puzzles store `Version="1"` and put
 // up "lt_init: version not found" when the quotes come back.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const { compileSrcWasm } = require('./compile-src');
 const { createHostImports } = require('../lib/host-imports');
@@ -48,7 +49,7 @@ const extraWat = String.raw`
   const e = ctx.exports = instance.exports;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  e.load_pe(exe.length);
+  checkLoadPeEntry(e.load_pe(exe.length));
 
   const base = e.get_image_base() + 0x100000;
   const app = base, key = base + 0x100, def = base + 0x200, file = base + 0x300;

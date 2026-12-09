@@ -1,5 +1,6 @@
 'use strict';
 // Prepared real interpreter regression. Run only with the runtime owner's grant.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { createHostImports } = require('../lib/host-imports');
@@ -44,7 +45,7 @@ async function main() {
   }
   const primary = await instance(), e = primary.exports;
   const exe = pe([0xeb,0xfe], null, false);
-  new Uint8Array(memory.buffer,e.get_staging(),exe.length).set(exe); e.load_pe(exe.length);
+  new Uint8Array(memory.buffer,e.get_staging(),exe.length).set(exe); checkLoadPeEntry(e.load_pe(exe.length));
   const cs = e.guest_alloc(24) >>> 0, count = e.guest_alloc(16) >>> 0;
   const g32 = addr => new DataView(memory.buffer).getUint32(e.guest_to_wasm(addr) >>> 0,true);
   function load(code, api, name) { return loader.loadDll(e,memory.buffer,pe(code,api),name); }

@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {bootRenderHarness}=require('./render-helper');
 const {observe,qualified}=require('../lib/cli-native-common-controls');
@@ -10,7 +11,7 @@ async function run(out,modulePath,old=false){
  for(const worker of [false,true]){
   const h=await bootRenderHarness({prebuiltModule:module}),e=h.exports,memory=h.memory;
   let host,call=(n,...a)=>e[n](...a),slice=async()=>e.run(256);
-  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.set_process_id(1000);e.set_current_thread_id(1);
   if(worker){
    const ctx=h.hostCtx;

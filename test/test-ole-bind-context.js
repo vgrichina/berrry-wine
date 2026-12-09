@@ -4,6 +4,7 @@
 // Exercise the public IBindCtx and IEnumString vtables, including ownership of
 // both emulator-native and DLL-private guest COM objects.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -36,7 +37,7 @@ async function main() {
   const e = instance.exports;
   const exe = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'fixture PE should initialize continuation thunks');
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE should initialize continuation thunks');
   e.init_dx_com_thunks();
 
   const imageBase = e.get_image_base() >>> 0;

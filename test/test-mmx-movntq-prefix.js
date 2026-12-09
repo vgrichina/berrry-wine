@@ -4,6 +4,7 @@
 // https://cdrdv2-public.intel.com/835757/325383-sdm-vol-2abcd.pdf
 // Aligned destinations only; cache ordering, segment-limit/permission faults,
 // CR0/CR4 and pending x87 exceptions are outside this decoder regression.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),assert=require('assert/strict'),crypto=require('crypto');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const le=x=>[x&255,x>>>8&255,x>>>16&255,x>>>24];
@@ -55,7 +56,7 @@ async function main(){
  const mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};let unmapped=0;
  for(const i of WebAssembly.Module.imports(mod)){assert(['memory','function'].includes(i.kind));(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:i.name==='unmapped_trace'?()=>{unmapped++;}:()=>0;}
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),g=a=>e.guest_to_wasm(a)>>>0;
- const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_fault_unmapped(2);
+ const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_fault_unmapped(2);
  const regs=['eax','ecx','edx','ebx','esp','ebp','esi','edi'],input=0xc02000,out=0xc80000,stack=0x1108000,env=out+256;
  const write=(a,v)=>v.forEach((x,i)=>e.guest_write32(a+4*i,x));
  const read=(a,n)=>Array.from({length:n},(_,i)=>e.guest_read32(a+4*i)>>>0);

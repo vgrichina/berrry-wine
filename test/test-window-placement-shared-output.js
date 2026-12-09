@@ -5,6 +5,7 @@
 // RECT normal. Offsets 0,4,8,12,20,28; total 44 bytes (no modern rcDevice).
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-windowplacement
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowplacement
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,7 +28,7 @@ async function main() {
   try {
     const pe = makeFixture();
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'authored PE process'); e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'authored PE process'); e.set_api_log(0);
     const stackBase = alloc(4096), stack = stackBase + 2048, pc = alloc(128);
     call = (entry, args, callback = false) => {
       const body = [], word = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); body.push(...b); };

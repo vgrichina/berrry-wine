@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -74,7 +75,7 @@ async function main() {
   try {
     const pe = makeFixture();
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length)); e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
     stackArea = alloc(4096); stack = stackArea + 2048;
     dll = call(r(iat('LoadLibraryA')), [string('gdi32.dll')]); assert(dll);
     kernel = call(r(iat('GetModuleHandleA')), [string('kernel32.dll')]); assert(kernel);

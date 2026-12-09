@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const { createHostImports } = require('../lib/host-imports');
@@ -12,7 +13,7 @@ const RegionMap = require('../lib/region-map.generated');
   const e = ctx.exports = instance.exports;
   const bytes = new Uint8Array(memory.buffer);
   const pe = fs.readFileSync('test/binaries/notepad.exe');
-  bytes.set(pe, e.get_staging()); e.load_pe(pe.length);
+  bytes.set(pe, e.get_staging()); checkLoadPeEntry(e.load_pe(pe.length));
   const base = e.get_image_base(), pc = base + 0x1000;
   // outer: inc eax; mov ecx,100; inner: inc edx; dec ecx; jnz inner; jmp outer
   // Two blocks per inner iteration; cannot be replaced by a counted-copy fold.

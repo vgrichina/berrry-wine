@@ -1,6 +1,7 @@
 'use strict';
 // Compiled handler/ABI fixture. Requires the normal render harness; this is
 // deliberately separate from the allocation-light JavaScript VFS regression.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const { bootRenderHarness } = require('./render-helper');
 const extraWat = `
@@ -43,7 +44,7 @@ const extraWat = `
   const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
   const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture, wat.get_staging());
-  assert(wat.load_pe(fixture.length));
+  assert(checkLoadPeEntry(wat.load_pe(fixture.length)));
   const dv = new DataView(memory.buffer);
   const wa = p => wat.guest_to_wasm(p) >>> 0;
   const string = text => {

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -85,7 +86,7 @@ const extraWat = `
   // No EXE entry point or startup code runs.
   const image = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(memory.buffer).set(image, e.get_staging());
-  assert(e.load_pe(image.length));
+  assert(checkLoadPeEntry(e.load_pe(image.length)));
   e.set_api_log(0);
   const read = a => e.guest_read32(a) >>> 0;
   const write = (a, v) => e.guest_write32(a, v);

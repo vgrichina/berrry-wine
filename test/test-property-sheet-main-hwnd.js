@@ -8,6 +8,7 @@
 // layer over its client area, burying every label and button. A sheet that is
 // the app's only UI (Jazz2's demo installer) still becomes main.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -46,7 +47,7 @@ const extraWat = String.raw`
   const bytes = new Uint8Array(memory.buffer);
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const dlgProc = e.guest_alloc(16) >>> 0;
   bytes.set([

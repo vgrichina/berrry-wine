@@ -1,6 +1,7 @@
 'use strict';
 // Startup uses loadDlls rather than the dynamic LoadLibrary reply path. Real
 // DLL entry points must roll back only the failing startup transaction's roots.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {Worker,isMainThread,parentPort,workerData}=require('node:worker_threads');
 const {createHostImports}=require('../lib/host-imports');
@@ -16,7 +17,7 @@ async function exercise(module,detachFails=false,asyncMode=false){
  const exe=pe([[0x2000,new X86().store(0x70,1).emit(0xc3).finish()]]),raw=r=>r-0x1000+0x200,o=0x80+24;
  exe.writeUInt32LE(0x1c00,raw(0x1814));exe.writeUInt32LE(0x1c80,raw(0x1820));exe.writeUInt32LE(0x1c40,raw(0x1824));exe.writeUInt32LE(60,o+108);
  exe.writeUInt32LE(0x1cc0,raw(0x1c00));exe.writeUInt32LE(0x1cc0,raw(0x1c40));exe.write('graph-a.dll\0',raw(0x1c80));exe.write('Ping\0',raw(0x1cc2));
- new Uint8Array(memory.buffer,e.get_staging(),exe.length).set(exe);e.load_pe(exe.length);
+ new Uint8Array(memory.buffer,e.get_staging(),exe.length).set(exe);checkLoadPeEntry(e.load_pe(exe.length));
  const residentBytes=pe([[0x1000,new X86().emit(0x8b,0x44,0x24,8,0xff,0x04,0x85,u32(DATA+0x80),0xb8,1,0,0,0,0xc2,12,0).finish()]],true);
  const resident=loader.loadDll(e,memory.buffer,residentBytes,'resident.dll');
  const residentOutcome=loader.callDllMain(e,resident.loadAddr,resident.dllMain,null,{requireCompletion:true});
@@ -180,7 +181,7 @@ async function resourceBarrier(module){
   const imports=createHostImports(ctx);imports.host.memory=memory;
   const e=ctx.exports=(await WebAssembly.instantiate(module,imports)).exports;
   const exe=pe([[0x2000,[0xc3]]]);
-  new Uint8Array(memory.buffer,e.get_staging(),exe.length).set(exe);e.load_pe(exe.length);
+  new Uint8Array(memory.buffer,e.get_staging(),exe.length).set(exe);checkLoadPeEntry(e.load_pe(exe.length));
   const code=new X86().emit(0x8b,0x44,0x24,8,0xff,0x04,0x85,u32(DATA),0xb8,1,0,0,0,0xc2,12,0).finish();
   let entered,release,rows;
   const registered=new Promise(resolve=>{entered=resolve;});

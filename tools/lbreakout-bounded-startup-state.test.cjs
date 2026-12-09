@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const inspection=require('./lbreakout-case-inspection.cjs');
 // Offline original code and retained-frame interpretation. No browser or box.
 const assert=require('node:assert/strict'),fs=require('node:fs'),cp=require('node:child_process'),vm=require('node:vm'),crypto=require('node:crypto');
@@ -14,7 +15,7 @@ const scope={setTimeout,clearTimeout,Date,DataView};vm.createContext(scope);vm.r
  const media=root+'/test/binaries/candidates/lbreakout2-251/game/LBREAKOUT/',pe=fs.readFileSync(media+'lbreakout2.exe'),sdl=fs.readFileSync(media+'SDL.dll');
  assert.equal(sha(pe),'cc1fd5c3d229cc1d4f910e658f5abefa80ef8ebf4b5e47801648f0be0e1ca244');
  const b=new Uint8Array(memory.buffer),v=new DataView(memory.buffer),wa=p=>e.guest_to_wasm(p)>>>0,w=(p,n)=>v.setUint32(wa(p),n>>>0,true),u=p=>v.getUint32(wa(p),true);
- b.set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ b.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const loader=require('../lib/dll-loader'),loaded=loader.loadDlls(e,memory.buffer,pe,[{name:'SDL.dll',bytes:sdl},{name:'msvcrt.dll',bytes:fs.readFileSync(root+'/test/binaries/dlls/msvcrt.dll')}],()=>{});
  const hex=(pc,n)=>Buffer.from(b.subarray(wa(pc),wa(pc)+n)).toString('hex');
  for(const [pc,h] of [[0x451ae0,'ff2508054800'],[0x426c54,'e887ae0200'],[0x418682,'e829e50000'],[0x426d99,'ff00'],[0x426dca,'ff00']])assert.equal(hex(pc,h.length/2),h);

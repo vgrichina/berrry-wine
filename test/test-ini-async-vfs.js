@@ -2,6 +2,7 @@
 'use strict';
 // A normal profile read from an async-only provider must park before publishing
 // output, materialize the selected file, and retry with ordinary INI semantics.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const { VirtualFS } = require('../lib/filesystem');
 const { createStorageImports, setIniValue, exportStore } = require('../lib/storage');
@@ -184,7 +185,7 @@ async function compiled() {
   const { instance } = await WebAssembly.instantiate(wasm, imports);
   const e = ctx.exports = instance.exports;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
-  new Uint8Array(memory.buffer).set(exe, e.get_staging()); e.load_pe(exe.length);
+  new Uint8Array(memory.buffer).set(exe, e.get_staging()); checkLoadPeEntry(e.load_pe(exe.length));
   const base = e.get_image_base() + 0x100000;
   const app = base, key = base + 0x100, def = base + 0x200, file = base + 0x300;
   const buf = base + 0x1000, esp = base + 0x3000;

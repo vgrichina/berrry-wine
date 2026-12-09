@@ -5,6 +5,7 @@
 // dialogs own their lifetime regardless of that BOOL; only DialogBoxParamA's
 // modal pump supplies the dialog-manager IDOK fallback.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -44,7 +45,7 @@ const extraWat = String.raw`
   const { exports: e, memory } = harness;
   const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE initializes x86 continuation thunks');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes x86 continuation thunks');
 
   const imageBase = e.get_image_base() >>> 0;
   const guestBase = e.get_guest_base() >>> 0;

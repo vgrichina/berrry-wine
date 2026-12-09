@@ -4,6 +4,7 @@
 // AF is seeded clear: the existing POPFD implementation does not install AF=1.
 'use strict';
 // Independent bit-ring oracle: carry is bit W in a W+1-bit integer.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const crypto = require('crypto');
 const root = require('path').resolve(__dirname, '..');
@@ -50,7 +51,7 @@ async function main() {
   const e = (await WebAssembly.instantiate(module, imports)).exports;
   const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
   const pe = fs.readFileSync(`${root}/test/binaries/notepad.exe`);
-  mem.set(pe, e.get_staging()); e.load_pe(pe.length);
+  mem.set(pe, e.get_staging()); checkLoadPeEntry(e.load_pe(pe.length));
   const image = e.get_image_base();
   const g2w = a => require(`${root}/lib/region-map.generated.js`).g2w(a, image);
   const data = image + 0x800000, before = data + 0x100, after = before + 4;

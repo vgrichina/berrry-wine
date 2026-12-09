@@ -3,6 +3,7 @@
 // Windows 98 emulator compatibility: one authored VFS file through public x86 IAT.
 // Contract: SetFileAttributes replaces flags; preserve ARCHIVE explicitly while
 // toggling READONLY/HIDDEN. NORMAL (0x80) is used only alone.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -26,7 +27,7 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
   const { instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports);
   ctx.exports = e;
   new Uint8Array(memory.buffer, e.get_staging(), image.length).set(image);
-  assert(e.load_pe(image.length), 'authored PE load');
+  assert(checkLoadPeEntry(e.load_pe(image.length)), 'authored PE load');
   const allocations = [], inputs = [];
   const bytes = (p, n) => Buffer.from(Array.from({ length: n }, (_, i) => e.guest_read8(p + i)));
   const put = (p, b) => b.forEach((v, i) => e.guest_write8(p + i, v));

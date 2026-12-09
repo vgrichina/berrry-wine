@@ -3,6 +3,7 @@
 // Exhaust video storage through CreateSurface, without editing allocator state.
 // Unlocated OFFSCREENPLAIN surfaces may fall back to system memory; an explicit
 // VIDEOMEMORY request must still fail. All operations use production handlers.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { bootRenderHarness } = require('./render-helper');
@@ -35,7 +36,7 @@ const extraWat = String.raw`
  const pe = fs.readFileSync(__dirname + '/binaries/calc.exe');
  // Initialize the ordinary COM vtables rather than fabricating surface records.
  new Uint8Array(memory.buffer).set(pe, e.get_staging());
- assert(e.load_pe(pe.length)); e.init_dx_com_thunks(); e.fallback_init();
+ assert(checkLoadPeEntry(e.load_pe(pe.length))); e.init_dx_com_thunks(); e.fallback_init();
  const desc=e.guest_alloc(108), out=e.guest_alloc(4), query=e.guest_alloc(108);
  const read=p=>e.guest_read32(p)>>>0, write=(p,v)=>e.guest_write32(p,v);
  function create(caps, w=800, h=560) {

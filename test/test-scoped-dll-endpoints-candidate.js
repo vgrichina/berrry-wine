@@ -1,6 +1,7 @@
 'use strict';
 // Canonical native module + production endpoints. No compiler, export mocks or
 // direct beginScopedLibraryYield calls. Run only in an admitted runtime lane.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -57,7 +58,7 @@ async function context(module, twoWorkers, suppliedImages, workerUrl) {
   ctx.exports = ex;
   const files = suppliedImages || images();
   new Uint8Array(memory.buffer, ex.get_staging(), files.exe.length).set(files.exe);
-  ex.load_pe(files.exe.length);
+  checkLoadPeEntry(ex.load_pe(files.exe.length));
   for (const [hwnd, rva] of [[42, 0x2000], [43, 0x2100], [44, 0x2200]]) ex.test_wnd_table_set(hwnd, BASE + rva);
   const host = new GuestThreadHost({ memory, module, sigs, hostImports: imports.host,
     localMainExports: () => ex, clockIntervalMs: 0,

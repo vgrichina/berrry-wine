@@ -2,6 +2,7 @@
 'use strict';
 // Exercise WinMM thunks, the real gesture unlock and scheduled PCM consumption.
 // AudioContext suspension is independent of a guest's waveOutPause ownership.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const {bootRenderHarness} = require('./render-helper');
 const {makeFixture, iat} = require('../tools/kernel32-native-fixture');
@@ -62,7 +63,7 @@ async function run() {
     globalThis.setTimeout=fn=>{ const id=nextTimer++; timers.set(id,fn); return id; };
     globalThis.clearTimeout=id=>timers.delete(id);
     const mem=new Uint8Array(memory.buffer), dv=new DataView(memory.buffer);
-    const fixture=makeFixture(); mem.set(fixture,e.get_staging()); assert.ok(e.load_pe(fixture.length)); e.set_api_log(0);
+    const fixture=makeFixture(); mem.set(fixture,e.get_staging()); assert.ok(checkLoadPeEntry(e.load_pe(fixture.length))); e.set_api_log(0);
     const wa=p=>e.guest_to_wasm(p)>>>0;
     const alloc=n=>{ const p=e.guest_alloc(n)>>>0; assert.ok(p); return p; };
     const text=s=>{ const b=Buffer.from(s+'\0'), p=alloc(b.length); mem.set(b,wa(p)); return p; };

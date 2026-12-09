@@ -7,6 +7,7 @@
 // not claim to invoke th_mmx_rr with an artificially seeded redirect flag.
 // Literal extended images follow Intel SDM MMX/x87 alias semantics: MMn names
 // physical n independent of TOP; only a written destination gets SE=FFFF.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert/strict');
@@ -32,7 +33,7 @@ async function run(file = process.env.WINE_ASSEMBLY_WASM || 'build/wine-assembly
   const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
   // Only the ordinary PE loader fixture is used; its application never runs.
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
-  mem.set(pe, e.get_staging()); assert(e.load_pe(pe.length)); e.set_uop(0);
+  mem.set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_uop(0);
   e.set_fault_unmapped(3);
   const base = e.get_image_base(), init = base + 0x18000, env = base + 0x2000;
   const frame = env + 64, scope = env + 128, fsSlot = env + 256;

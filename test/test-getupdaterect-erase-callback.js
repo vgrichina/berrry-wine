@@ -2,6 +2,7 @@
 'use strict';
 // Public imports and real x86 stdcall callbacks; no private paint helpers.
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getupdaterect
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert'), fs = require('fs'), crypto = require('crypto');
 const {bootRenderHarness} = require('./render-helper');
 const {compileSrcWasm} = require('./compile-src');
@@ -13,7 +14,7 @@ async function main() {
   console.log(JSON.stringify({moduleSha256:crypto.createHash('sha256').update(bytes).digest('hex')}));
   const {exports:e, memory} = await bootRenderHarness({fonts:'none', prebuiltModule:new WebAssembly.Module(bytes)});
   const pe = makeFixture(); new Uint8Array(memory.buffer).set(pe,e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => e.guest_alloc(n) >>> 0, w = (p,v) => e.guest_write32(p,v);
   const r = p => e.guest_read32(p) >>> 0;
   const code = b => {const p=alloc(b.length); b.forEach((v,i)=>e.guest_write8(p+i,v)); return p;};

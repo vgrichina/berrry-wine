@@ -6,6 +6,7 @@
 // dispatch as IDirectSoundBuffer::Lock, whose eight-argument stack cleanup
 // destroys the caller's return frame (the post-loading MCM failure).
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -86,7 +87,7 @@ const extraWat = String.raw`
   });
   const exe = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, wat.get_staging());
-  assert(wat.load_pe(exe.length), 'fixture PE initializes DirectX vtables');
+  assert(checkLoadPeEntry(wat.load_pe(exe.length)), 'fixture PE initializes DirectX vtables');
   wat.init_dx_com_thunks();
 
   const iid = wat.guest_alloc(16) >>> 0;

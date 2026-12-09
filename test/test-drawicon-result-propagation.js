@@ -3,6 +3,7 @@
 // Public guest thunks, live CreateIcon pixels, and the documented BOOL contract:
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawicon
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawiconex
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const zlib = require('node:zlib');
@@ -25,7 +26,7 @@ async function main() {
   const { exports: e, memory } = await bootRenderHarness({ fonts: 'none', prebuiltModule: new WebAssembly.Module(bytes) });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => { const p=e.guest_alloc(n)>>>0; assert(p); return p; };
   const w=(p,v)=>e.guest_write32(p,v), r=p=>e.guest_read32(p)>>>0;
   const str=s=>{const p=alloc(s.length+1);Buffer.from(s+'\0').forEach((v,i)=>e.guest_write8(p+i,v));return p;};

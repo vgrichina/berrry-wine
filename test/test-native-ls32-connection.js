@@ -2,6 +2,7 @@
 
 // Generated originals for a PE-facing LS connection. These bytes are fixtures,
 // never edits to the selected proprietary COMCTL32/COMMCTRL pair.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const {makeFixture} = require('../tools/kernel32-native-fixture');
 const {thunkImage} = require('./test-ne-thunkconnect16');
@@ -260,7 +261,7 @@ async function compiledControls() {
   }
   {
     const f=pairingImages({name:'COOP'});
-    new Uint8Array(memory.buffer).set(f.bytes,e.get_staging());e.load_pe(f.bytes.length);
+    new Uint8Array(memory.buffer).set(f.bytes,e.get_staging());checkLoadPeEntry(e.load_pe(f.bytes.length));
     const secondary=(await WebAssembly.instantiate(module,imports)).exports;
     secondary.init_thread(1,e.get_image_base(),e.get_code_start(),e.get_code_end(),
       e.get_thunk_base(),e.get_thunk_end(),e.get_num_thunks(),0);

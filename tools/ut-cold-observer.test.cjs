@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
 const {createObserver} = require('./ut-passive-observer.cjs');
@@ -21,7 +22,7 @@ const {fencePage, finalize, verifyWorkers} = require('./ut-observer-scope.cjs');
   const wrapped = o.wrapImports({host})(native);
   host.log_eip(0x10a8964f);
   wrapped.exports.load_dll();
-  wrapped.exports.load_pe(); // failed PE load does not authorize guest reads
+  checkLoadPeEntry(wrapped.exports.load_pe()); // failed PE load does not authorize guest reads
   assert.equal(reads, 0);
   assert.equal(traces, 0);
   wrapped.exports.init_thread();

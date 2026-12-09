@@ -3,6 +3,7 @@
 
 // Public factories, QI, EnumSurfaces and callbacks through guest x86. Sparse
 // mapping rejection is emulator safety, not a claim about Windows faults.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -17,7 +18,7 @@ const { REGIONS } = require('../lib/region-map.generated');
   const hash = b => crypto.createHash('sha256').update(b).digest('hex');
   if (bytes) console.log('module sha256', hash(bytes));
   const mem = new Uint8Array(memory.buffer), pe = makeFixture();
-  mem.set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  mem.set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.init_dx_com_thunks(); e.set_api_log(0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };
   const w = (p, v) => e.guest_write32(p, v), r = p => e.guest_read32(p) >>> 0;

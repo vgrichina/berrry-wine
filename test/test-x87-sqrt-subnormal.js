@@ -2,6 +2,7 @@
 // Bounded production default; fourth argument full covers all 13320 rows.
 // declines records observational fallback preservation; no exception oracle.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),a=require('assert/strict'),crypto=require('crypto'),zlib=require('zlib');
 // Fixed odd-square literals, independently checked by exact multiplication.
 // Subnormal x=M*2^-16445. Root=R*2^(re-16446), hence
@@ -22,7 +23,7 @@ async function main(){
  const [file='build/wine-assembly.wasm',rf,out='x87-sqrt-subnormal.json',mode='bounded']=process.argv.slice(2),bytes=fs.readFileSync(file),mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};
  for(const i of WebAssembly.Module.imports(mod))(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:i.name==='math_log2'?Math.log2:i.name==='math_pow2'?x=>2**x:()=>0;
  const e=new WebAssembly.Instance(mod,imports).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),g=x=>e.guest_to_wasm(x)>>>0;
- const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());a(e.load_pe(pe.length));e.set_fault_unmapped(2);e.set_uop(0);e.set_esp(0x1108000);
+ const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());a(checkLoadPeEntry(e.load_pe(pe.length)));e.set_fault_unmapped(2);e.set_uop(0);e.set_esp(0x1108000);
  // MMX_FILE is a fixed subregion alias, not an allocated region-map entry.
  // Resolve its source-declared offset through the allocator's UOP_CSCRATCH base.
  const regions=(rf?JSON.parse(fs.readFileSync(rf)):require('../tools/region-layout').layout().regions),base=n=>regions.find(r=>r.name==='$'+n).base,fp=base('FPU_FILE'),meta=base('FPU_IMAGE_META'),mmx=base('UOP_CSCRATCH')+0x139800;

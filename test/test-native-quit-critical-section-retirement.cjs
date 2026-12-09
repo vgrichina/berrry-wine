@@ -2,6 +2,7 @@
 
 // Real compiled WAT, guest x86 and native Workers. A held-section diagnostic
 // at process exit is observable state, not evidence that the host crashed.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,7 +33,7 @@ async function fixture(module, remote, workerMain = false) {
   ctx.exports = e;
   const pe = makeFixture();
   new Uint8Array(memory.buffer, e.get_staging(), pe.length).set(pe);
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   if (remote) host = new GuestThreadHost({ module, memory, hostImports: imports.host, sigs,
     workerUrl: path.resolve(__dirname, '../lib/guest-worker.js'), clockIntervalMs: 0,
     localMainExports: workerMain ? undefined : () => e, log: line => logs.push(line) });

@@ -1,6 +1,7 @@
 'use strict';
 // Authored PE/x86 only: public imports, production cooperative ThreadManager.
 // This tests emulator compatibility, not the original MDK2 runtime or fairness.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -92,7 +93,7 @@ async function exercise(module, ms, lazy = false) {
   };
   const imports = make(), instance = await WebAssembly.instantiate(module,imports), e = instance.exports;
   imports.__setInstance(instance);
-  new Uint8Array(memory.buffer,e.get_staging(),bytes.length).set(bytes); assert(e.load_pe(bytes.length));
+  new Uint8Array(memory.buffer,e.get_staging(),bytes.length).set(bytes); assert(checkLoadPeEntry(e.load_pe(bytes.length)));
   e.call_func(0x400000+bytes.readUInt32LE(0x40+24+16),0,0,0,0);
   tm = new ThreadManager(module,memory,instance,make,{now:()=>clock,sleepNow:()=>clock,waitNow:()=>clock,getVfs:()=>vfs});
   tm._log = () => {};

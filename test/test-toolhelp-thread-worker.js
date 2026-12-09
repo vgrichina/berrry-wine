@@ -2,6 +2,7 @@
 'use strict';
 // Native validation lane only: actual OS Worker, compiled x86 API routes and
 // production synchronous import broker. No substitute snapshot implementation.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const {Worker} = require('node:worker_threads');
 const {bootRenderHarness} = require('./render-helper');
@@ -25,7 +26,7 @@ const tailCalls = !process.argv.includes('--no-tail-calls');
   // authority just as the backend does when installing a Worker link.
   manager.threads.set(0xe1000, {tid: 1, state: 'active', priority: 2});
   const pe = makeFixture();
-  new Uint8Array(h.memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(h.memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const stack = e.get_esp();
   const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0); return [...b]; };
   const bytes = data => { const p = e.guest_alloc(data.length); data.forEach((b, i) => e.guest_write8(p + i, b)); return p; };

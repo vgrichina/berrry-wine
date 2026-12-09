@@ -3,6 +3,7 @@
 
 // Windows 98 emulator compatibility: public compiled-x86 API and allocated
 // HEAP_SHARED memory. No game binary or real Windows installation is needed.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -15,7 +16,7 @@ async function main() {
   const { exports: e, memory } = await bootRenderHarness({ fonts: 'none', prebuiltModule: new WebAssembly.Module(wasm) });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const allocations = [], entries = {};
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
   const w = (p, v) => e.guest_write32(p, v), r = p => e.guest_read32(p) >>> 0;

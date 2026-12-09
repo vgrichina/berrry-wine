@@ -2,6 +2,7 @@
 'use strict';
 // Actual projection instructions copied from MW3; balanced ABBA fixed-work
 // timing after warmup. This measures a kernel, not whole-game FPS.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),path=require('path'),assert=require('assert'),crypto=require('crypto');
 const {createHostImports}=require('../lib/host-imports'),{readPE}=require('../lib/pe');
 const exe=fs.readFileSync(path.resolve(__dirname,'../test/binaries/shareware/mw3/ex/Program_Files/mech3demo.exe'));
@@ -14,7 +15,7 @@ async function arm(file,label){
   const ctx={exports:null,getMemory:()=>memory.buffer},host=createHostImports(ctx).host;
   Object.assign(host,{memory,log(){},log_i32(){},exit(){},crash_unimplemented(){throw Error('unimplemented');}});
   const bytes=fs.readFileSync(file),{instance}=await WebAssembly.instantiate(bytes,{host});
-  const e=instance.exports;ctx.exports=e;new Uint8Array(memory.buffer).set(exe,e.get_staging());assert(e.load_pe(exe.length));
+  const e=instance.exports;ctx.exports=e;new Uint8Array(memory.buffer).set(exe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(exe.length)));
   const code=e.guest_alloc(body.length+16),src=e.guest_alloc(n*12),dst=e.guest_alloc(n*12),stack=e.guest_alloc(64)+32;
   for(let i=0;i<body.length;i++)e.guest_write8(code+i,body[i]);
   const fbuf=new DataView(new ArrayBuffer(4));const fbits=x=>{fbuf.setFloat32(0,x,true);return fbuf.getUint32(0,true);};

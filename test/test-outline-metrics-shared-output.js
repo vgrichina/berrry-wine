@@ -6,6 +6,7 @@
 // https://learn.microsoft.com/en-us/windows/win32/api/wingdi/ns-wingdi-outlinetextmetricw
 // https://learn.microsoft.com/en-us/typography/opentype/spec/name
 // Numeric assertions intentionally exclude scaled dimensions/rounding policy.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -67,7 +68,7 @@ async function main() {
     hostCtx.vfs.files.set('c:\\windows\\fonts\\complex.ttf', { data: new Uint8Array(fontBytes), attrs: 0x20 });
     const pe = makeFixture();
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'authored PE loaded'); e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'authored PE loaded'); e.set_api_log(0);
     const stackBase = alloc(4096), stack = stackBase + 2048, pc = alloc(128);
     function call(entry, args) {
       const body = [], word = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); body.push(...b); };

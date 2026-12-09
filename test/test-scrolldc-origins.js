@@ -2,6 +2,7 @@
 
 // Contract: https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-scrolldc
 // Public PE import and GetProcAddress thunks; no private scroll entry points.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const { bootRenderHarness } = require('./render-helper');
@@ -24,7 +25,7 @@ async function main() {
   pe.writeUInt32LE(0x1bc0, raw(0x1b00));
   pe.write('ScrollDC\0', raw(0x1bc2));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => e.guest_alloc(n) >>> 0;
   const w = (p, v) => e.guest_write32(p, v);
   const r = p => e.guest_read32(p) | 0;

@@ -13,6 +13,7 @@
 // covered by test-wat-gdi-window-surface; what is only here is the
 // scroll-rect/clip-rect intersection, and that chrome stays put.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -155,7 +156,7 @@ async function publicFlags() {
     prebuiltModule: new WebAssembly.Module(testedModule()) });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => e.guest_alloc(n) >>> 0;
   const w = (p, v) => e.guest_write32(p, v);
   const r = p => e.guest_read32(p) >>> 0;

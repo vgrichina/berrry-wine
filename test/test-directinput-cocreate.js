@@ -8,6 +8,7 @@
 // its 3 arguments, so the EBP-framed caller restored EBX/ESI/EDI from slots four
 // bytes off and its next CreateDevice got a NULL out pointer.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -56,7 +57,7 @@ function writeGuid(wat, at, words) {
   });
   const exe = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, wat.get_staging());
-  assert(wat.load_pe(exe.length), 'fixture PE initializes the DirectX vtables');
+  assert(checkLoadPeEntry(wat.load_pe(exe.length)), 'fixture PE initializes the DirectX vtables');
   wat.init_dx_com_thunks();
 
   const clsid = wat.guest_alloc(16) >>> 0;

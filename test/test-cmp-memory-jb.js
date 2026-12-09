@@ -6,6 +6,7 @@
 // Keep the stack-relative CMP/JB pair honest, including its fused handler and
 // page-chain execution path, before blaming the guest's decompressor.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +33,7 @@ const { createHostImports } = require('../lib/host-imports');
   context.exports = e;
   const bytes = new Uint8Array(memory.buffer);
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const imageBase = e.get_image_base() >>> 0;
   const guestBase = e.get_guest_base() >>> 0;

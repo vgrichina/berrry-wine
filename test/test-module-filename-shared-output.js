@@ -3,6 +3,7 @@
 
 // Emulator guest resource-location compatibility. Tiny authored PE, public
 // loader-patched Kernel32 IAT calls, allocated HEAP_SHARED and linear controls.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -24,7 +25,7 @@ async function main() {
   const { instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports);
   ctx.exports = e;
   new Uint8Array(memory.buffer).set(image, e.get_staging());
-  assert(e.load_pe(image.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(image.length))); e.set_api_log(0);
   // The host launch metadata names this authored fixture; no real file/mount.
   const name = Buffer.from('Fixture\\PathProbe.exe', 'latin1');
   new Uint8Array(memory.buffer).set(name, e.get_staging());

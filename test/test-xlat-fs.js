@@ -1,5 +1,6 @@
 // Bounded authored XLAT FS, ordinary, code16 and unsupported address67 guards.
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),a=require('assert/strict'),z=require('zlib'),c=require('crypto'),d=__dirname;
 const sha=b=>c.createHash('sha256').update(b).digest('hex'),le=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24&255];
 function pe(){const b=Buffer.alloc(1024),p=128,o=p+24,s=o+224;b.writeUInt16LE(0x5a4d);b.writeUInt32LE(p,60);b.writeUInt32LE(0x4550,p);b.writeUInt16LE(0x14c,p+4);b.writeUInt16LE(1,p+6);b.writeUInt16LE(224,p+20);b.writeUInt16LE(0x102,p+22);b.writeUInt16LE(0x10b,o);for(const [k,v]of [[16,4096],[28,0x400000],[32,4096],[36,512],[56,8192],[60,512],[72,0x100000],[76,4096],[92,16]])b.writeUInt32LE(v,o+k);b.write('.text',s);for(const [k,v]of [[8,4096],[12,4096],[16,512],[20,512],[36,0xe0000020]])b.writeUInt32LE(v,s+k);b[512]=0xc3;return b;}
@@ -9,7 +10,7 @@ function address(v,fsBase,dsBase=0){const sum=BigInt(v.ebx)+BigInt(v.al),offset=
 const gp=['eax','ecx','edx','ebx','esp','ebp','esi','edi'];
 async function main(){const mode='candidate',kind='production',scope=process.argv[4]||'pe32',file=process.argv[2]||'build/wine-assembly.wasm',binary=fs.readFileSync(file),mod=await WebAssembly.compile(binary),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};let events=[];
 for(const x of WebAssembly.Module.imports(mod))(imports[x.module]||={})[x.name]=x.kind==='memory'?memory:(...args)=>{events.push({name:x.module+'.'+x.name,args:args.map(y=>typeof y==='bigint'?String(y):y)});return 0;};
-const e=new WebAssembly.Instance(mod,imports).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),g=x=>e.guest_to_wasm(x)>>>0,is16=scope==='code16',input=is16?ne():pe();mem.set(input,e.get_staging());a((is16?e.load_ne(input.length):e.load_pe(input.length))>=0);a.equal(e.is_code16(),Number(is16));e.set_uop(0);e.set_block_exec(0);e.set_fault_unmapped(2);
+const e=new WebAssembly.Instance(mod,imports).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),g=x=>e.guest_to_wasm(x)>>>0,is16=scope==='code16',input=is16?ne():pe();mem.set(input,e.get_staging());a((is16?e.load_ne(input.length):checkLoadPeEntry(e.load_pe(input.length)))>=0);a.equal(e.is_code16(),Number(is16));e.set_uop(0);e.set_block_exec(0);e.set_fault_unmapped(2);
 const regions=process.argv[3]?JSON.parse(fs.readFileSync(process.argv[3])):require('../tools/region-layout').layout().regions,base=n=>regions.find(x=>x.name==='$'+n).base,fp=base('FPU_FILE'),meta=base('FPU_IMAGE_META'),hex=(p,n)=>Buffer.from(mem.subarray(p,p+n)).toString('hex');
 const codeBase=is16?e.win16_seg_base_of(1):0x2000000,dsBase=is16?e.win16_seg_base_of(3):0,stack=is16?e.win16_seg_base_of(2)+0xf000:0x1108000,flagOut=is16?dsBase+0x6000:0xc07000,cwIn=flagOut+16,cwOut=flagOut+32,guard=flagOut+128;
 if(!is16){e.test_virtual_map_commit(0,0x20000);a.notEqual(g(0x200),0xf0);}

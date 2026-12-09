@@ -1,6 +1,7 @@
 'use strict';
 // Actual browser host methods + production scheduler/loader + interpreted PEs.
 // No DOM/rendering/gameplay claim; uses the ordinary prebuilt module.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const root = path.resolve(__dirname, '..');
@@ -104,7 +105,7 @@ async function interpreted(mode) {
   const imports = makeImports(), instance = await WebAssembly.instantiate(module, imports);
   imports.__setInstance(instance);
   const e = instance.exports;
-  new Uint8Array(memory.buffer, e.get_staging(), exe.length).set(exe); e.load_pe(exe.length);
+  new Uint8Array(memory.buffer, e.get_staging(), exe.length).set(exe); checkLoadPeEntry(e.load_pe(exe.length));
   manager = new ThreadManager(module, memory, instance, makeImports);
   manager._log = () => {};
   manager._serviceDllYield = exports => boot.serviceLoadLibraryYieldSync({ exports, memoryBuffer: memory.buffer,

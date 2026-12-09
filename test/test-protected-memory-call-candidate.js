@@ -2,6 +2,7 @@
 
 // Canonical artifact, unchanged original PE and original loaded import first.
 // Isolated encoding/mapping controls below never replace that original probe.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
 const crypto = require('crypto');
 const { createHostImports } = require('../lib/host-imports');
@@ -15,7 +16,7 @@ async function main() {
   ctx.exports = e;
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   assert.equal(sha(pe), 'e7b01ab85a35ba6f577067d13efa522dc3d605de7712340e4acaf7065f866340');
-  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const area = e.guest_alloc(8192) >>> 0, pc = area + 128, stack = area + 4096;
   const physical = p => (p - e.get_image_base() + e.get_guest_base()) >>> 0;
   const raw = (p, n) => Buffer.from(new Uint8Array(memory.buffer, physical(p), n)).toString('hex');

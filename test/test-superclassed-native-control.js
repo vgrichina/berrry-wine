@@ -8,6 +8,7 @@
 // marker named no control, so those fields had no edit state and the join
 // screen's name box swallowed every keystroke.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -72,7 +73,7 @@ const extraWat = String.raw`
 
   const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE initializes continuation thunks');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes continuation thunks');
   const imageBase = e.get_image_base() >>> 0;
 
   const ansi = text => {

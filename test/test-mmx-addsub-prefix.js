@@ -1,6 +1,7 @@
 'use strict';
 // Decoder fixture. Expected answers are literals frozen in oracle.json; no
 // production helper or generated arithmetic model computes expected results.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),crypto=require('crypto'),assert=require('assert/strict');
 // Frozen literal Intel oracle retained from prefix baseline.
 const oracle={
@@ -659,7 +660,7 @@ async function main(){
  const bytes=process.env.WINE_ASSEMBLY_WASM?fs.readFileSync(process.env.WINE_ASSEMBLY_WASM):require('./compile-src').compileSrcWasm((f,t)=>f==='13-exports.wat'?t+'\n'+setupWat:t),mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};let unmapped=0;
  for(const i of WebAssembly.Module.imports(mod))(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:i.name==='unmapped_trace'?()=>unmapped++:()=>0;
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),g=a=>e.guest_to_wasm(a)>>>0;
- const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_fault_unmapped(2);
+ const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_fault_unmapped(2);
  const seam=!!e.move_setup;assert(seam||(!mode&&!big));
  const pc=0x1800200,input=0xc02000,out=0xc80000,regs=['eax','ecx','edx','ebx','esp','ebp','esi','edi'];
  const write=(a,v)=>v.forEach((x,i)=>e.guest_write32(a+i*4,x));

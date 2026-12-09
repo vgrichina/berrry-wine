@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const inspection=require('./lbreakout-case-inspection.cjs');
 // Offline causal controls: actual original SDL fill and EXE display caller.
 const assert=require('node:assert/strict'),fs=require('node:fs'),cp=require('node:child_process'),vm=require('node:vm'),crypto=require('node:crypto');
@@ -14,7 +15,7 @@ const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
  const b=new Uint8Array(memory.buffer),v=new DataView(memory.buffer),wa=p=>native.guest_to_wasm(p)>>>0,w=(p,n)=>v.setUint32(wa(p),n>>>0,true),u=p=>v.getUint32(wa(p),true);
  const media=root+'/test/binaries/candidates/lbreakout2-251/game/LBREAKOUT/',pe=fs.readFileSync(media+'lbreakout2.exe'),sdlBytes=fs.readFileSync(media+'SDL.dll');
  assert.equal(hash(pe),'cc1fd5c3d229cc1d4f910e658f5abefa80ef8ebf4b5e47801648f0be0e1ca244');assert.equal(hash(sdlBytes),'0b5aeef9054872cce11992679ad05a5bc96e5a4cfb515da8983e2e1f2ecbbbd8');
- b.set(pe,native.get_staging());assert(native.load_pe(pe.length));
+ b.set(pe,native.get_staging());assert(checkLoadPeEntry(native.load_pe(pe.length)));
  const loader=require('../lib/dll-loader'),loaded=loader.loadDlls(native,memory.buffer,pe,[{name:'SDL.dll',bytes:sdlBytes},{name:'msvcrt.dll',bytes:fs.readFileSync(root+'/test/binaries/dlls/msvcrt.dll')}],()=>{}),sdl=loaded[0].loadAddr;
  const stack=native.guest_alloc(65536)+65000;
  const start=(pc,args=[])=>{native.set_esp(stack);native.call_func(pc,...Array.from({length:4},(_,i)=>args[i]||0));const esp=native.get_esp()>>>0;for(let i=4;i<args.length;i++)w(esp+4+i*4,args[i]);return esp;};

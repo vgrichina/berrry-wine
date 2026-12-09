@@ -2,6 +2,7 @@
 
 // One public guest Stop/replay lifetime; real worklet DSP, authored mono8 PCM.
 // No wall clock, hardware output, native Windows oracle, or test-only exports.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -73,7 +74,7 @@ class WorkletNode extends Node {
     const { exports: e, memory, hostCtx: ctx } = h;
     const pe = fs.readFileSync(require('node:path').join(__dirname, 'binaries/calc.exe'));
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'fixture initializes process only');
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'fixture initializes process only');
     e.init_dx_com_thunks();
     // Platform plumbing only; all buffer operations use guest COM vtables.
     ctx._voices._ac = new ClockContext();

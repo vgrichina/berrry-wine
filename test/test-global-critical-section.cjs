@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -29,7 +30,7 @@ function wrappers(promote) {
 }
 function load(h) {
   const image = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
-  new Uint8Array(h.memory.buffer).set(image, h.exports.get_staging()); h.exports.load_pe(image.length);
+  new Uint8Array(h.memory.buffer).set(image, h.exports.get_staging()); checkLoadPeEntry(h.exports.load_pe(image.length));
 }
 async function boot(module, memory, init) {
   const h = await bootRenderHarness({ prebuiltModule: module, memory, fonts: 'none' });

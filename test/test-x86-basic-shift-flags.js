@@ -4,6 +4,7 @@
 // dispatch modes can be selected with WINE_ASSEMBLY_WASM; no helper exports.
 // Nonzero shifts leave AF undefined, OF is checked only at masked count one,
 // and SHL/SHR CF is checked only below the operand width. SAR retains sign-out.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),assert=require('assert/strict');
 const root=process.cwd(),sha=b=>crypto.createHash('sha256').update(b).digest('hex'),le=x=>[x&255,x>>>8&255,x>>>16&255,x>>>24];
 function expected(bits,op,value,count,flags){
@@ -51,7 +52,7 @@ async function main(){
  const bytes=fs.readFileSync(process.env.WINE_ASSEMBLY_WASM||root+'/build/wine-assembly.wasm'),mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};
  for(const i of WebAssembly.Module.imports(mod)){assert(['memory','function'].includes(i.kind));(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:()=>0;}
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer);
- const pe=fs.readFileSync(root+'/test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const pe=fs.readFileSync(root+'/test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const g=a=>e.guest_to_wasm(a)>>>0,stack=0x1100000,out=0xc80000,seeddata=out+256,setup=0x480000,thunk=e.get_thunk_base()>>>0;
  const tw=g(thunk),old=dv.getUint32(tw+4,true),id=require(root+'/src/api_table.json').find(a=>a.name==='VirtualAlloc').id;
  dv.setUint32(tw+4,id,true);

@@ -4,6 +4,7 @@
 // Real import loading and dispatch, using authored PE images only. No fixture
 // entry point runs. Load several imports before invoking them so a shared
 // "last DLL" buffer cannot accidentally pass the diagnostic assertions.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -69,7 +70,7 @@ for (const dll of [false, true]) {
   ctx.exports = e;
   const stage = b => new Uint8Array(memory.buffer).set(b, e.get_staging());
   const exe = image(false, dll ? [] : cases);
-  stage(exe); assert(e.load_pe(exe.length));
+  stage(exe); assert(checkLoadPeEntry(e.load_pe(exe.length)));
   if (dll) { const b = image(true, cases); stage(b); e.load_dll(b.length, 0x600000); }
   const base = dll ? 0x600000 : 0x400000;
   const thunks = cases.map((_, i) => e.guest_read32(base + 0x1900 + i * 8) >>> 0);

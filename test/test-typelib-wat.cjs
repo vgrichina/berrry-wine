@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const {compile}=require('../tools/watx');
 const rawFragment=fs.readFileSync(require.resolve('../src/09a7j-typelib.wat'),'utf8');
@@ -124,7 +125,7 @@ async function nativeABI(){
  const currentClosure=require('../tools/watx-closure').watxSourceClosure();const rawSourcePins={};for(const [file,pin]of Object.entries(sourcePins)){assert.equal(sha(Buffer.from(currentClosure.vfs.get(file))),pin,'source stable through compile: '+file);rawSourcePins[file]=sha(fs.readFileSync(require('node:path').join(__dirname,'../src',file)));}
  console.log(JSON.stringify({nativeModuleBeforeExec:{modulePath,sha256:sha(wasm),sourcePins,rawSourcePins}}));
  const {instance}=await WebAssembly.instantiate(wasm,imports),w=instance.exports;ctx.exports=w;
- const calc=fs.readFileSync(require.resolve('./binaries/calc.exe'));new Uint8Array(memory.buffer).set(calc,w.get_staging());assert(w.load_pe(calc.length));
+ const calc=fs.readFileSync(require.resolve('./binaries/calc.exe'));new Uint8Array(memory.buffer).set(calc,w.get_staging());assert(checkLoadPeEntry(w.load_pe(calc.length)));
  const alloc=n=>w.guest_alloc(n)>>>0,read=p=>w.guest_read32(p)>>>0,write=(p,v)=>w.guest_write32(p,v),wide=s=>{const p=alloc((s.length+1)*2);for(let i=0;i<=s.length;i++)w.guest_write16(p+i*2,i<s.length?s.charCodeAt(i):0);return p;};
  const bstr=p=>{let s='';for(let i=0;i<read(p-4);i+=2)s+=String.fromCharCode(w.guest_read8(p+i)|(w.guest_read8(p+i+1)<<8));return s;};
  const stack=0x074ff000;
@@ -328,7 +329,7 @@ async function nativeClientMatrix(wasm){
  const ctx={getMemory:()=>memory.buffer,renderer:null,vfs,resourceJson:{},apiTable:require('../src/api_table.json'),onExit:c=>{exit=c>>>0;}};
    const imports=createHostImports(ctx);Object.assign(imports.host,{memory,create_thread:()=>0,exit_thread:()=>0,terminate_thread:()=>0,create_event:()=>0,set_event:()=>0,reset_event:()=>0,wait_single:()=>0,wait_multiple:()=>0,com_create_instance:()=>0x80004002});
    const instance=new WebAssembly.Instance(module,imports),w=instance.exports;ctx.exports=w;
-   new Uint8Array(memory.buffer).set(image,w.get_staging());assert(w.load_pe(image.length));
+   new Uint8Array(memory.buffer).set(image,w.get_staging());assert(checkLoadPeEntry(w.load_pe(image.length)));
    new Uint8Array(memory.buffer).set(Buffer.from('client.exe'),w.get_staging());w.set_exe_name(w.get_staging(),10);
    for(let i=0;i<1000&&exit===null;i++)w.run(10000);
    assert.equal(exit,0,'Sims complete guest client '+name);results.push({name,sha256:sha(image),exit});

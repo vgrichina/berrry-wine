@@ -27,6 +27,7 @@
 //
 // Run: node test/test-block-exec.js
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const { createHostImports } = require(path.join(__dirname, '..', 'lib/host-imports'));
@@ -141,7 +142,7 @@ async function main() {
   const mem = new Uint8Array(e.memory.buffer);
   const dv = new DataView(e.memory.buffer);
   mem.set(exeBytes, e.get_staging());
-  e.load_pe(exeBytes.length);
+  checkLoadPeEntry(e.load_pe(exeBytes.length));
 
   const imageBase = e.get_image_base();
   const g2w = a => RegionMap.g2w(a, imageBase);

@@ -4,6 +4,7 @@
 // Windows98 guest USER compatibility: one public move-only SetWindowPos
 // calls a size-only SetWindowPos on a same-parent sibling from CHANGING.
 // Consume CHANGED; no extra WM_MOVE/WM_SIZE notification order is assumed.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -20,7 +21,7 @@ const u32 = v => [v, v >>> 8, v >>> 16, v >>> 24].map(b => b & 255);
   });
   const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(fixture.length))); e.set_api_log(0);
   const allocations = [], codeImages = [], guarded = [];
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
   const raw = (p, n) => new Uint8Array(memory.buffer, e.guest_to_wasm(p) >>> 0, n);

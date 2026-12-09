@@ -1,6 +1,7 @@
 'use strict';
 // Real x86 WM_DESTROY -> FreeLibrary -> DllMain detach -> callback return.
 // The production Worker import owns this instance; no callback/export mocks.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {Worker,isMainThread,parentPort}=require('node:worker_threads');
 const {createHostImports}=require('../lib/host-imports'),RPC=require('../lib/guest-rpc');
@@ -18,7 +19,7 @@ async function exercise(){
  e=(await WebAssembly.instantiate(module,imports)).exports;ctx.exports=e;
  const callback=new X86().emit(0xff,0x35,u32(DATA)).api('FreeLibrary').eaxTo(4).store(8,1).emit(0x31,0xc0,0xc2,16,0).finish();
  const exe=pe([[0x2000,[0xc3]],[0x2200,callback]]);
- new Uint8Array(memory.buffer,e.get_staging(),exe.length).set(exe);e.load_pe(exe.length);
+ new Uint8Array(memory.buffer,e.get_staging(),exe.length).set(exe);checkLoadPeEntry(e.load_pe(exe.length));
  const dll=pe([[0x1000,new X86().emit(0x83,0x7c,0x24,8,0).branch([0x0f,0x85],'return').store(0x100,1).label('return').emit(0xb8,1,0,0,0,0xc2,12,0).finish()]],true);
  const row=loader.loadDll(e,memory.buffer,dll,'nested-close.dll');
  const attached=loader.callDllMain(e,row.loadAddr,row.dllMain,null,{requireCompletion:true});

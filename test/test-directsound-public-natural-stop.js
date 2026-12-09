@@ -3,6 +3,7 @@
 // One public x86 COM one-shot, linking STOP notification, status and cursor.
 // The established deterministic headless PCM-tap route uses no audio device
 // or DSP processor; it proves emulator completion, not audible output.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -44,7 +45,7 @@ const apis = require('../src/api_table.json');
     const { exports: e, memory, hostCtx } = h;
     const pe = fs.readFileSync(require('node:path').join(__dirname, 'binaries/calc.exe'));
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'fixture initializes process only; no application execution');
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'fixture initializes process only; no application execution');
     e.init_dx_com_thunks();
     const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };
     const wr = (p, v) => e.guest_write32(p, v >>> 0), rd = p => e.guest_read32(p) >>> 0;

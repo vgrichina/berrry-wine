@@ -3,6 +3,7 @@
 
 // Actual guest CALL/RET through placement, show and DefWindowProc thunks.
 // No game, synthetic posted WM_SIZE, or host resize intervention is involved.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -144,7 +145,7 @@ function procedure(obs, placement, def, destroy, p, opts) {
   // A PE is loaded only to initialize guest/thunk memory; none of its code
   // runs. Remote asset-minimal checkouts may name an already-preserved PE.
   const pe = fs.readFileSync(process.env.PLACEMENT_FIXTURE || path.join(__dirname, 'binaries/calc.exe'));
-  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length)); e.init_dx_com_thunks();
+  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length))); e.init_dx_com_thunks();
   const thunk = name => e.pn_thunk(apis.find(a => a.name === name).id) >>> 0;
   const placement = thunk('SetWindowPlacement'), def = thunk('DefWindowProcA'), destroy = thunk('DestroyWindow');
   const put = (p, v) => e.guest_write32(p, v), get = p => e.guest_read32(p) >>> 0;

@@ -3,6 +3,7 @@
 // Public x86 COM calls and caller-authored physical renderer input only.
 // Contract: https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee417894(v=vs.85)
 // NULL PEEK counts the same selected-object records as a record-producing PEEK.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -33,7 +34,7 @@ const apis = require('../src/api_table.json');
   const {exports: e, memory, renderer} = h;
   const pe = fs.readFileSync(require('node:path').join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); // Initializes the process; never runs the application.
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); // Initializes the process; never runs the application.
   e.init_dx_com_thunks();
   const wr = (p,v) => e.guest_write32(p,v>>>0), rd = p => e.guest_read32(p)>>>0;
   const alloc = n => {const p=e.guest_alloc(n)>>>0; assert(p); return p;};

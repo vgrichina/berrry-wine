@@ -2,6 +2,7 @@
 'use strict';
 // Full production loader, real PE import table, image exports and guest JMPs.
 // No handler substitution or private Beep entry/observation exports.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const {bootRenderHarness}=require('./render-helper');
 const {audioContext}=require('./test-beep-output');
@@ -16,7 +17,7 @@ const tailCalls=!process.argv.includes('--no-tail-calls');
  assert.equal(pe.readUInt32LE(raw(beepIat-BASE)),0);
  pe.writeUInt32LE(0x1c00,raw(beepIat-BASE));pe.writeUInt16LE(0,raw(0x1c00));
  pe.write('Beep\0',raw(0x1c02));
- new Uint8Array(h.memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ new Uint8Array(h.memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const stack=e.get_esp(),read=p=>e.guest_read32(p)>>>0;
  const start=(pointer,args=[])=>{
   e.set_esp(stack);e.clear_yield();e.call_func(pointer,...Array.from({length:4},(_,i)=>args[i]||0));

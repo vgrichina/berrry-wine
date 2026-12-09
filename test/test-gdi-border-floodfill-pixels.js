@@ -2,6 +2,7 @@
 
 // One public x86 FLOODFILLBORDER over an enclosed multicolor region.
 // DIB bytes are caller-owned; no private DC mutation or test_call adapters.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -18,7 +19,7 @@ async function main() {
   });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.set_api_log(0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };
   const w = (p, v) => e.guest_write32(p, v);

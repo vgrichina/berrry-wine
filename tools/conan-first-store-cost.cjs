@@ -1,6 +1,7 @@
 'use strict';
 // Local diagnostic ablations of the rejected observer. No original launch is
 // exposed here. Read historical helper inputs without rewriting their evidence.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
@@ -262,7 +263,7 @@ async function workload(moduleFile, repetitions = 5, capture = false, lifetimes 
   const {instance} = await WebAssembly.instantiate(moduleBytes, {host});
   const e = instance.exports; ctx.exports = e;
   const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
-  mem.set(fixture,e.get_staging()); assert(e.load_pe(fixture.length));
+  mem.set(fixture,e.get_staging()); assert(checkLoadPeEntry(e.load_pe(fixture.length)));
   const translate = a => require('../lib/region-map.generated').g2w(a,e.get_image_base());
   const times = [];
   for (let rep = 0; rep < repetitions + 1; rep++) {

@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -142,7 +143,7 @@ async function main() {
   imports.host.log_i32 = n => trace.push(n >>> 0);
   const e = (await WebAssembly.instantiate(module, imports)).exports;
   const pe = neGuestCaller();
-  new Uint8Array(memory.buffer).set(pe.bytes, e.get_staging()); e.load_pe(pe.bytes.length);
+  new Uint8Array(memory.buffer).set(pe.bytes, e.get_staging()); checkLoadPeEntry(e.load_pe(pe.bytes.length));
   e.set_eip(pe.entry); e.set_esp(0x7408000);
   const state = owner => ['get_eip','get_esp','get_sreg_cs','get_sreg_ds','get_sreg_ss','get_sync_msg_depth'].map(k=>owner[k]());
   const image = brushImage();

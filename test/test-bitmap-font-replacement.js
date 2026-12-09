@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -46,7 +47,7 @@ function repeated(count, malformedLast = false) {
   const h = await bootRenderHarness({ fonts: 'none', extraWat }), e = h.exports;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   const mem = new Uint8Array(h.memory.buffer), dv = new DataView(h.memory.buffer);
-  mem.set(exe, e.get_staging()); assert(e.load_pe(exe.length));
+  mem.set(exe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(exe.length)));
   const allocate = bytes => { const ga = e.guest_alloc(bytes.length); assert(ga); mem.set(bytes, e.replacement_wa(ga)); return ga; };
   const filename = 'c:\\replacement.fon', name = allocate(Buffer.from(filename + '\0'));
   function install(bytes, file = false) {

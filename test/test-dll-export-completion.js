@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {bootRenderHarness}=require('./render-helper');
 const loader=require('../lib/dll-loader');
@@ -19,7 +20,7 @@ const deadline=setTimeout(()=>{throw new Error('export initializer test deadline
    // A misleading success value precedes all failure controls too.
    const bytes=pe([[0x2000,[0xb8,7,0,0,0,...tail]]]);
    new Uint8Array(memory.buffer,e.get_staging(),bytes.length).set(bytes);
-   const entry=e.load_pe(bytes.length);
+   const entry=checkLoadPeEntry(e.load_pe(bytes.length));
    e.set_eax(91);e.set_ecx(92);e.set_yield_state(5,1);
    const state=()=>Object.fromEntries(['eip','esp','eax','ecx','edx','ebx','ebp','esi','edi','yield_reason','yield_flag']
     .map(key=>[key,e['get_'+key]()>>>0]));
@@ -39,7 +40,7 @@ const deadline=setTimeout(()=>{throw new Error('export initializer test deadline
     .emit(0xb8,7,0,0,0,0xc2,8,0).finish();
    const bytes=pe([[0x2000,code],[0x1400,Buffer.from('nested.dll\0')]]);
    new Uint8Array(memory.buffer,e.get_staging(),bytes.length).set(bytes);
-   const entry=e.load_pe(bytes.length),before=[e.get_eip(),e.get_esp()];
+   const entry=checkLoadPeEntry(e.load_pe(bytes.length)),before=[e.get_eip(),e.get_esp()];
    const owner=loader.bindDllCallbackOwner(e,71);
    let release,entered;
    const pending=new Promise(resolve=>{release=resolve;});

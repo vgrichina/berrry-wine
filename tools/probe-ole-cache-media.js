@@ -4,6 +4,7 @@
 // DLL-private COM layout is opaque to the host.
 // Exit 1 when cache-to-data-face copying writes private fields or leaves an
 // unbalanced reference. Covers both cache/face creation orders.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const { bootRenderHarness } = require('../test/render-helper');
@@ -12,7 +13,7 @@ const { bootRenderHarness } = require('../test/render-helper');
   const { exports: e, memory } = await bootRenderHarness({ fonts: 'none' });
   const exe = fs.readFileSync(path.join(__dirname, '../test/binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  if (!e.load_pe(exe.length)) throw Error('PE initialization failed');
+  if (!checkLoadPeEntry(e.load_pe(exe.length))) throw Error('PE initialization failed');
   e.init_dx_com_thunks();
   const alloc = n => e.guest_alloc(n) >>> 0;
   const read = p => e.guest_read32(p) >>> 0;

@@ -14,6 +14,7 @@
 //   on its next batch (the shared cursor stays where the save left it).
 //   A batch in flight is waited for by settle (nothing refuses); a save of
 //   state settle has not seen throws a snapshot invariant.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -51,7 +52,7 @@ const heapCursor = () => ex.guest_alloc(16) >>> 0;
 (async () => {
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(memory.buffer).set(exe, ex.get_staging());
-  assert(ex.load_pe(exe.length));
+  assert(checkLoadPeEntry(ex.load_pe(exe.length)));
 
   const ctx = { d3dCommands: newEncoder() };
   const reg = createRegistry();

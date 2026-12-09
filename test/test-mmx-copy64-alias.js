@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),a=require('assert/strict'),crypto=require('crypto');
 const [file=process.env.WINE_ASSEMBLY_WASM || 'build/wine-assembly.wasm',regionFile,out]=process.argv.slice(2);
 const le=x=>[x&255,x>>>8&255,x>>>16&255,x>>>24];
@@ -9,7 +10,7 @@ async function context(file,regions){
  const bytes=fs.readFileSync(file),mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};
  for(const i of WebAssembly.Module.imports(mod))(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:i.name==='math_log2'?Math.log2:i.name==='math_pow2'?x=>2**x:()=>0;
  const e=new WebAssembly.Instance(mod,imports).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),map=(regions?JSON.parse(fs.readFileSync(regions)):require('../tools/region-layout').layout().regions),base=n=>map.find(r=>r.name==='$'+n).base;
- mem.set(fs.readFileSync('test/binaries/notepad.exe'),e.get_staging());a(e.load_pe(fs.statSync('test/binaries/notepad.exe').size));
+ mem.set(fs.readFileSync('test/binaries/notepad.exe'),e.get_staging());a(checkLoadPeEntry(e.load_pe(fs.statSync('test/binaries/notepad.exe').size)));
  const g=x=>e.guest_to_wasm(x)>>>0,write=(at,b)=>b.forEach((v,i)=>e.guest_write8(at+i,v));
  function exec(at,code,budget=1){if(code)write(at,code);e.clear_yield();e.set_eip(at);e.run(budget);}
  let faultMode=null;

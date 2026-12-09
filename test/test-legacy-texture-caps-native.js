@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Original deterministic x86 guest; offline mode NEVER instantiates a module.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -271,7 +272,7 @@ async function native(f) {
       imports.host[i.name]=()=>{ throw Error(`Unexpected host dependency ${i.name}`); };
   }
   const e = (await WebAssembly.instantiate(module,imports)).exports; ctx.exports=e;
-  new Uint8Array(memory.buffer).set(f.pe,e.get_staging()); assert(e.load_pe(f.pe.length),'load original PE');
+  new Uint8Array(memory.buffer).set(f.pe,e.get_staging()); assert(checkLoadPeEntry(e.load_pe(f.pe.length)),'load original PE');
   // Match host.js/test/run.js: load_pe does not initialize COM method tables.
   // Without this host bootstrap DirectDrawCreate returns an object with lpVtbl=0.
   e.init_dx_com_thunks();

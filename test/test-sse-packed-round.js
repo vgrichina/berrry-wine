@@ -5,6 +5,7 @@
 // Opcode table and operation specify m64 despite the description's m128 typo.
 // Literal binary32 inputs, nearest-even outputs, truncation controls frozen
 // before originals. No host conversion or implementation-derived oracle.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),assert=require('assert/strict'),crypto=require('crypto');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const le=x=>[x&255,x>>>8&255,x>>>16&255,x>>>24];
@@ -39,7 +40,7 @@ async function main(){
   assert(['memory','function'].includes(i.kind));(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:()=>0;
  }
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),g=a=>e.guest_to_wasm(a)>>>0;
- const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const stack=0x1100000,input=0xc00003,out=0xc80003,env=out+256;
  const thunk=e.get_thunk_base()>>>0,tw=g(thunk),old=dv.getUint32(tw+4,true);
  dv.setUint32(tw+4,require('../src/api_table.json').find(x=>x.name==='VirtualAlloc').id,true);

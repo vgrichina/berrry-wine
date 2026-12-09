@@ -5,6 +5,7 @@
 // COM vtable. The callbacks are guest x86, not WAT test helpers, so this proves
 // the suspended API frame resumes through the continuation dispatcher.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -38,7 +39,7 @@ async function main() {
   // Loading a PE initializes the shared CACA continuation thunk block.
   const exe = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'fixture PE should initialize continuation thunks');
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE should initialize continuation thunks');
   e.init_dx_com_thunks();
 
   const imageBase = e.get_image_base() >>> 0;

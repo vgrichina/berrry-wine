@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -39,7 +40,7 @@ const extraWat = String.raw`
     com_create_instance: () => 0x80004002 });
   const { instance } = await WebAssembly.instantiate(wasm, imports), e = instance.exports;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
-  new Uint8Array(memory.buffer).set(exe, e.get_staging()); assert(e.load_pe(exe.length)); e.init_dx_com_thunks();
+  new Uint8Array(memory.buffer).set(exe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(exe.length))); e.init_dx_com_thunks();
   const alloc = n => e.guest_alloc(n) >>> 0;
   const desc = alloc(108), out = alloc(4), query = alloc(108), storage = alloc(32), caps = storage + 8, iid = alloc(16), stack = alloc(64);
   const guard = 0xa5a5a5a5;

@@ -7,6 +7,7 @@
 // restoring and activating it. Both browser and guest-visible state must move
 // together.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -120,7 +121,7 @@ const u32 = value => [value, value >>> 8, value >>> 16, value >>> 24]
 
   const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE initializes synchronous wndproc dispatch');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes synchronous wndproc dispatch');
   e.init_dx_com_thunks();
 
   assert.strictEqual(e.test_def_query_open(0), 1,

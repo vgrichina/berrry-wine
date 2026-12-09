@@ -1,6 +1,7 @@
 // Run after tools/build.sh. Complete production decoder and compiled WAT.
 'use strict';
 // Independent BigInt arithmetic oracle; production executes only x86 bytes.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),path=require('path'),crypto=require('crypto'),zlib=require('zlib');
 const root=path.resolve(__dirname,'..'),le32=x=>[x&255,(x>>>8)&255,(x>>>16)&255,x>>>24];
 function oracle(bits,sub,a,b,carry){
@@ -37,7 +38,7 @@ async function main(){
  const mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};
  for(const i of WebAssembly.Module.imports(mod))(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:()=>0;
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer);
- const pe=fs.readFileSync(path.join(root,'test/binaries/notepad.exe'));mem.set(pe,e.get_staging());e.load_pe(pe.length);
+ const pe=fs.readFileSync(path.join(root,'test/binaries/notepad.exe'));mem.set(pe,e.get_staging());checkLoadPeEntry(e.load_pe(pe.length));
  const image=e.get_image_base(),g2w=a=>require(path.join(root,'lib/region-map.generated.js')).g2w(a,image);
  const data=image+0x800000,out=data+0x100,stack=image+0xd00000,names=['eax','ecx','edx','ebx','esp','ebp','esi','edi'];
  const cache=new Map(),failures=[],categories={};let failed=0;

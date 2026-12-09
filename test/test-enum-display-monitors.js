@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -56,7 +57,7 @@ const extraWat = String.raw`
   const { exports: e, memory } = await bootRenderHarness({ extraWat, fonts: 'none', width: 800, height: 600 });
   const pe = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const out = e.guest_alloc(64), clip = e.guest_alloc(16);
   const stack = 0x07000000;
   const readRect = p => [0, 4, 8, 12].map(i => e.guest_read32(p + i) | 0);

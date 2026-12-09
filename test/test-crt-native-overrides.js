@@ -23,6 +23,7 @@
 // test/binaries tree when running from a checkout that has none; a build with
 // none of them prints SKIP.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -59,7 +60,7 @@ async function checkCrt(crt, exeBytes) {
   const dv = () => new DataView(memory.buffer);
 
   u8().set(exeBytes, e.get_staging());
-  e.load_pe(exeBytes.length);
+  checkLoadPeEntry(e.load_pe(exeBytes.length));
   const [loaded] = loadDlls(e, memory.buffer, exeBytes, [{ name: crt.name, bytes: dllBytes }], null);
   const dllBase = loaded.loadAddr >>> 0;
 

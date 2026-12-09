@@ -1,6 +1,7 @@
 'use strict';
 // Public calls made by synthetic x86, without game-specific state or addresses.
 // Contract: https://devblogs.microsoft.com/oldnewthing/20101008-01/?p=12573
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,7 +26,7 @@ const u32 = n => [n, n >>> 8, n >>> 16, n >>> 24].map(x => x & 255);
  const { exports:e, memory } = await bootRenderHarness({ extraWat });
  const pe = fs.readFileSync(path.join(root, 'test/binaries/calc.exe'));
  new Uint8Array(memory.buffer).set(pe, e.get_staging());
- assert(e.load_pe(pe.length));
+ assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const bytes = new Uint8Array(memory.buffer), view = new DataView(memory.buffer);
  const wa = p => p - e.get_image_base() + e.get_guest_base();
  const alloc = n => e.guest_alloc(n) >>> 0;

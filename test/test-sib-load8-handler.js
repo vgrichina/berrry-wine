@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const childProcess = require('child_process');
 const fs = require('fs');
@@ -39,7 +40,7 @@ async function main() {
 
   const exe = fs.readFileSync(path.join(__dirname, 'binaries', 'notepad.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  e.load_pe(exe.length);
+  checkLoadPeEntry(e.load_pe(exe.length));
   const imageBase = e.get_image_base() >>> 0;
   const g2w = guest => RegionMap.g2w(guest, imageBase);
   const mem = new Uint8Array(memory.buffer);

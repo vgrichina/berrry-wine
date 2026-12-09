@@ -2,6 +2,7 @@
 'use strict';
 // Win98 emulator compatibility: one authored save payload, public compiled-x86
 // WriteFile, and genuine HeapCreate/HeapAlloc HEAP_SHARED count storage.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -29,7 +30,7 @@ const payload = [0x93, 0x00, 0xe7, 0x4a];
   const { instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports);
   ctx.exports = e;
   new Uint8Array(memory.buffer, e.get_staging(), image.length).set(image);
-  assert(e.load_pe(image.length));
+  assert(checkLoadPeEntry(e.load_pe(image.length)));
   const read = p => e.guest_read32(p) >>> 0;
   const bytes = (p, n) => Array.from({ length: n }, (_, i) => e.guest_read8(p + i));
   const put = (p, values) => values.forEach((v, i) => e.guest_write8(p + i, v));

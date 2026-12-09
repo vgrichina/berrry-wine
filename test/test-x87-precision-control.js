@@ -7,6 +7,7 @@
 // setup_fpu does. GTA III's path builder needs both: it dedupes car-path links
 // by comparing register-held sums/quotients against the stored floats, and
 // at PC=53 they never match, so the link table overflows into the next array.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const assert = require('node:assert/strict');
@@ -23,7 +24,7 @@ async function arithmetic() {
   const e = new WebAssembly.Instance(mod, imports).exports, mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
   const g = x => e.guest_to_wasm(x) >>> 0;
   const pe = fs.readFileSync(path.join(ROOT, 'test/binaries/notepad.exe'));
-  mem.set(pe, e.get_staging()); assert(e.load_pe(pe.length)); e.set_fault_unmapped(2); e.set_uop(0); e.set_esp(0x1108000);
+  mem.set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_fault_unmapped(2); e.set_uop(0); e.set_esp(0x1108000);
   const CW = 0xc02000, OUT = 0xc02010, A = 0xc02020, B = 0xc02030, C = 0xc02040;
   let pc = 0x1820000;
   const exec = bytes => { const at = pc; pc += 256; mem.set([...bytes, 0xeb, 0xfe], g(at)); e.clear_yield(); e.set_eip(at); e.run(1); };

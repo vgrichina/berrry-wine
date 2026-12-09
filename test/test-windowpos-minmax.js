@@ -2,6 +2,7 @@
 'use strict';
 // Real x86 window procedures call real DefWindowProcA/W thunks. The host only
 // records committed sizes; it never supplies a fake WM_GETMINMAXINFO response.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const compiler=require('./compile-src'),originalCompile=compiler.compileSrcWasm;
 const before=process.env.WINDOWPOS_MINMAX_BASELINE;
@@ -79,7 +80,7 @@ const extraWat=String.raw`
     move_window(h,x,y,cx,cy,flags){h>>>=0;const old=sizes.get(h)||0;if(!(flags&1))sizes.set(h,(cx&65535)|cy<<16);moves.push({h,x,y,cx:flags&1?old&65535:cx,cy:flags&1?old>>>16:cy,flags});}
   }});
   const e=harness.exports,fixture=fs.readFileSync(path.join(__dirname,'binaries/calc.exe'));
-  new Uint8Array(harness.memory.buffer).set(fixture,e.get_staging());assert(e.load_pe(fixture.length));e.init_dx_com_thunks();
+  new Uint8Array(harness.memory.buffer).set(fixture,e.get_staging());assert(checkLoadPeEntry(e.load_pe(fixture.length)));e.init_dx_com_thunks();
   const thunk=n=>e.mm_thunk(apis.find(a=>a.name===n).id)>>>0;
   const defA=thunk('DefWindowProcA'),defW=thunk('DefWindowProcW'),move=thunk('MoveWindow'),destroyThunk=thunk('DestroyWindow');
   const put=(p,v)=>e.guest_write32(p,v),get=p=>e.guest_read32(p)>>>0;

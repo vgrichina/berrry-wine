@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('./render-helper');
 
@@ -140,7 +141,7 @@ const extraWat = String.raw`
  assert.notEqual(other.memory,h.memory);
  const msvcr70Pe=makePe('MsVcR70.DlL');
  new Uint8Array(other.memory.buffer).set(msvcr70Pe,o.get_staging());
- o.load_pe(msvcr70Pe.length);
+ checkLoadPeEntry(o.load_pe(msvcr70Pe.length));
  const otherIob=o.guest_read32(0x401140)>>>0;
  assert.equal(otherIob,o.t_iob()>>>0,'MSVCR70 static import resolves to FILE storage');
  assert(otherIob < (o.get_thunk_base()>>>0) || otherIob >= (o.get_thunk_end()>>>0),
@@ -195,7 +196,7 @@ const extraWat = String.raw`
  // push callback; call [atexit]; add esp,4 (twice); return saved argc.
  const code=Buffer.from('5589e583ec04c745fc010000006800134000ff154411400083c4046800134000ff154411400083c4048b45fcc9c3','hex');
  code.copy(msPe,0x200);msPe[0x500]=0xC3;
- new Uint8Array(ms.memory.buffer).set(msPe,m.get_staging());m.load_pe(msPe.length);
+ new Uint8Array(ms.memory.buffer).set(msPe,m.get_staging());checkLoadPeEntry(m.load_pe(msPe.length));
  const msIob=m.guest_read32(0x401140)>>>0,msThunk=m.get_thunk_base()>>>0;
  assert(msIob<msThunk||msIob>=(m.get_thunk_end()>>>0),'MSVCRT static data import outside thunk zone');
  for(let i=0;i<0x400;i++)m.guest_write8(0x501000+i,msPe[0x200+i]);

@@ -1,6 +1,7 @@
 'use strict';
 // Prepared native conformance: requires an explicitly built canonical module;
 // never builds one. This tests the lifecycle primitive, not callback transport.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -25,7 +26,7 @@ async function main() {
   const load = new X86().push(BASE + 0x1500).api('LoadLibraryA').emit(0xc3).finish();
   const free = new X86().emit(0x50).api('FreeLibrary').emit(0xc3).finish();
   const exe = pe([[0x2000, load], [0x2200, free], [0x1500, 'scoped.dll\0']]);
-  new Uint8Array(memory.buffer, ex.get_staging(), exe.length).set(exe); ex.load_pe(exe.length);
+  new Uint8Array(memory.buffer, ex.get_staging(), exe.length).set(exe); checkLoadPeEntry(ex.load_pe(exe.length));
   const dll = pe([[0x1000, new X86().emit(0x8b, 0x44, 0x24, 8,
     0xff, 0x04, 0x85, [DATA & 255, DATA >>> 8 & 255, DATA >>> 16 & 255, DATA >>> 24],
     0xb8, 1, 0, 0, 0, 0xc2, 12, 0).finish()]], true);

@@ -9,6 +9,7 @@
 // Locks each one it walks to, so a missing level was a NULL it called through.
 // Plain textures (and their levels) now fall back to heap storage; surfaces
 // that are scanned out still report DDERR_OUTOFVIDEOMEMORY.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -37,7 +38,7 @@ const extraWat = String.raw`
     com_create_instance: () => 0x80004002 });
   const { instance } = await WebAssembly.instantiate(wasm, imports), e = instance.exports;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
-  new Uint8Array(memory.buffer).set(exe, e.get_staging()); assert(e.load_pe(exe.length)); e.init_dx_com_thunks();
+  new Uint8Array(memory.buffer).set(exe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(exe.length))); e.init_dx_com_thunks();
 
   const dd = e.t_dd() >>> 0;
   const desc = e.guest_alloc(124) >>> 0, out = e.guest_alloc(4) >>> 0, caps = e.guest_alloc(16) >>> 0;

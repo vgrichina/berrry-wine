@@ -5,6 +5,7 @@
 // Public factory and x86 COM calls on ordinary allocated small PCM rings.
 // An independent sink consumes the samples acquired when each source starts;
 // the expected packets come only from the caller's writes and byte counts.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -62,7 +63,7 @@ class SinkContext {
     if (process.env.DS_PARTIAL_MODULE_OUT) fs.writeFileSync(process.env.DS_CIRC_MODULE_OUT,require('node:zlib').gzipSync(bytes));
     const {exports:e,memory,hostCtx:ctx} = await bootRenderHarness({fonts:'none',prebuiltModule:await WebAssembly.compile(bytes)});
     const pe = fs.readFileSync(require('node:path').join(__dirname,'binaries/calc.exe'));
-    new Uint8Array(memory.buffer).set(pe,e.get_staging()); assert(e.load_pe(pe.length)); e.init_dx_com_thunks(); e.set_api_log(0);
+    new Uint8Array(memory.buffer).set(pe,e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length))); e.init_dx_com_thunks(); e.set_api_log(0);
     const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;};
     const wr=(p,v)=>e.guest_write32(p,v>>>0), rd=p=>e.guest_read32(p)>>>0;
     const stack=alloc(8192)+4096;

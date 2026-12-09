@@ -10,6 +10,7 @@
 // music1.mid, then music2.mid ...). Before the fix only cdaudio posted it, and
 // with no AudioContext the sequencer stopped on the spot, so the music ended
 // after one track. No AudioContext here: the CLI's situation.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const { createAudioHost } = require('../lib/host-audio');
 
@@ -135,7 +136,7 @@ async function guestNotifications() {
   // Initialize the actual guest/thunk arena; no PE application code is run.
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(h.memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.init_dx_com_thunks();
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.init_dx_com_thunks();
   const put = (p, v) => e.guest_write32(p, v);
   const get = p => e.guest_read32(p) >>> 0;
   const bytes32 = v => [v & 255, v >>> 8 & 255, v >>> 16 & 255, v >>> 24 & 255];

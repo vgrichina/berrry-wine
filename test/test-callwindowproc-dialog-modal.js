@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const { bootRenderHarness } = require('./render-helper');
@@ -51,7 +52,7 @@ const u32 = n => [n, n >>> 8, n >>> 16, n >>> 24].map(x => x & 255);
   const { exports: e, memory, module, host } = await bootRenderHarness({extraWat});
   const pe = fs.readFileSync(require('path').join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const dialogThunk = e.test_dialog_thunk();
   assert(dialogThunk,'PE loader initializes the dialog continuation');
   e.test_clear_dialog_thunk();
