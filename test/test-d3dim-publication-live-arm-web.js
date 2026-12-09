@@ -11,7 +11,7 @@ const save=()=>{if(process.env.HANDOFF_RESULT)fs.writeFileSync(process.env.HANDO
  const baseline=process.env.HANDOFF_BASELINE?Object.fromEntries(baselineFiles.map(f=>[f,cp.execFileSync('git',['show',process.env.HANDOFF_BASELINE+':'+f])])):{};
  const wasm=require('./helpers/d3dim-command-wait-fixture')();report.moduleSHA256=require('crypto').createHash('sha256').update(wasm).digest('hex');
  server=await startStaticServer({root,crossOriginIsolated:true,handleRequest(req,res){const f=req.url.split('?')[0].slice(1);if(baseline[f]){res.setHeader('Cross-Origin-Opener-Policy','same-origin');res.setHeader('Cross-Origin-Embedder-Policy','require-corp');res.setHeader('Cache-Control','no-store');res.setHeader('Content-Type','text/javascript');res.end(baseline[f]);return true;}if(req.url==='/qualify-fixture.wasm'){res.writeHead(200,{'Content-Type':'application/wasm'});res.end(wasm);return true;}return false;}});
- browser=await puppeteer.launch({headless:true,executablePath:'/opt/google/chrome/chrome',args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:60000});
+ browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:60000});
  report.chromePid=browser.process().pid;report.version=await browser.version();
  browser.process().once('exit',(code,signal)=>{report.chromeExit={at:new Date().toISOString(),code,signal};save();});
  browser.on('targetdestroyed',t=>report.events.push({event:'targetdestroyed',at:new Date().toISOString(),type:t.type(),url:t.url()}));
