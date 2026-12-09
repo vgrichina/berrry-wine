@@ -451,3 +451,20 @@ authorized experiment: qualify commands against the final pinned runtime,
 repeat the eight proven moves, reobserve `(71,56)` and object107 hover at
 `(288,192)`, then balanced-click once and inspect approach to an adjacent
 cell plus the handler's flag/animation changes and visible opening.
+
+## Actual frozen-runtime full-state pair through 1735 (2026-12-09)
+
+[The 2460 continuation](diablo-exact-capture-suffix-through1735-20261209T2460.md)
+extends ordinary emulated Tristram walking with ORIGINAL and independent
+RECORD 1719..1727..1735, without rerunning completed 1703..1719. The accepted
+prefix has 31 authentic publications, 327822 crossings and 8326834 guest
+milliseconds. Full 512 MiB including zeros, 3 actual instances, 4466 twin globals
+(base 4465), 19 hosts, 23 snapshot chunks, crossings, input coverage, unchanged
+queues and actual same-process frame-layer copy receipts compare exactly.
+These are frozen 2fb host / 48de626 tools captures recovered from Git+patch with
+Node 24.22.1, not current-main captures or evidence for later rendering fixes.
+The preserved invalid fixed 8-publications inspection assumption was resolved
+by fresh retained-file inspection; actual final segment has 7 publications.
+No guest rerun, weaker field check or redraw was used. Recovery/resume lives
+in unique2460; whole 1847 / 100 publications / native 5 d8 + 5 SM remain incomplete.
+No deeper achievement, capture-CPU timing or prefix-native performance claim.
