@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { compile } = require('../tools/watx');
+const { complete } = require('./helpers/wat-closure-fixture');
 const root = path.join(__dirname, '..');
 const read = p => fs.readFileSync(path.join(root, p), 'utf8');
 const dx = process.argv[2] ? fs.readFileSync(process.argv[2], 'utf8')
@@ -44,7 +45,7 @@ function build(source) {
       return [n, extract(handlers, n)];
     }),
   ];
-  const result = compile(`
+  const text = `
     (memory 1) (export "memory" (memory 0))
     (global $reg_base i32 (i32.const 64))
     (func $g2w (param $p i32) (result i32) (local.get $p))
@@ -52,9 +53,15 @@ function build(source) {
     (func $gs32 (param $p i32) (param $v i32) (i32.store (local.get $p) (local.get $v)))
     (func $zero_memory (param $p i32) (param $n i32)
       (memory.fill (local.get $p) (i32.const 0) (local.get $n)))
+    ;; Harness device: no D3D device state record, hence no open immediate
+    ;; (Begin/End) sequence. GetCaps' production refusal chain
+    ;; ($d3dim_immediate_reject -> forbid -> desc) runs for real against it.
+    (func $d3ddev_state (param $this i32) (result i32) (i32.const 0))
     ${pieces.map(([n, body]) => `${body}\n(export "${n}" (func $${n}))`).join('\n')}
-  `, new Map(), { mode: 'production' });
-  assert(result.wasmBinary, 'extracted functions compile');
+  `;
+  const result = compile(text + complete(text, { real: ['$d3dim_immediate_reject', '$d3dim_immediate_forbid', '$d3dim_immediate_desc', '$d3dim_immediate_error'] }),
+    new Map(), { mode: 'production' });
+  assert(result.wasmBinary, 'extracted functions compile: ' + result.error);
   return new WebAssembly.Instance(new WebAssembly.Module(result.wasmBinary)).exports;
 }
 
@@ -92,7 +99,7 @@ function contract(source) {
     guarded(p, 56, () => e.fill_primcaps(p));
     caps(p, [44]);
     const expected = [56, 0x3f, 0x7ff, 0xff, 0x1fff, 0x1fff, 0xff, 0x1ffff,
-      0xf7df, 0xc3, 0xffff, 0xf7, 1, 1];
+      0xf3df, 0xc3, 0xffff, 0xf7, 1, 1]; // dwTextureCaps: no CUBEMAP/PROJECTED (466b129a1)
     assert.deepEqual(expected.map((_, i) => get(p + i * 4)), expected);
     for (const hal of [0, 1]) {
       guarded(p, 252, () => e.fill_d3d_device_desc(p, hal));
@@ -119,8 +126,10 @@ function contract(source) {
     assert.equal(get(64), 0); assert.equal(get(80), 4108);
     caps(p, [48, 104]);
     assert.equal(get(p + 40), 0x030003c3, 'line filters compose with MIPNEAREST/MIPLINEAR corrections');
-    assert.equal(get(p + 96), 0x030003c3, 'triangle filters compose with MIPNEAREST/MIPLINEAR corrections');
-    assert.equal(get(p + 180), 0x3ff, 'texture ops unchanged');
+    // Triangles also advertise the implemented mip filters (d86935e82).
+    assert.equal(get(p + 96), 0x030303ff, 'triangle filters compose with MIPNEAREST/MIPLINEAR corrections');
+    // DISABLE|SELECTARG1|SELECTARG2|MODULATE, the implemented ops (547460d4d).
+    assert.equal(get(p + 180), 0xf, 'texture ops unchanged');
     guarded(p, 236, () => e.d3dim_fill_device_desc7(p));
     caps(p, [48, 104]);
   }

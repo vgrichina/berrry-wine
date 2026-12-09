@@ -18,6 +18,7 @@ const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { compile } = require('../tools/watx');
+const { complete } = require('./helpers/wat-closure-fixture');
 const root = path.join(__dirname, '..');
 const read = name => fs.readFileSync(path.join(root, 'src', name), 'utf8');
 const dx = process.argv[2] ? fs.readFileSync(process.argv[2], 'utf8')
@@ -26,6 +27,11 @@ const core = read('09ab-handlers-d3dim-core.wat');
 const handlers = read('09aa-handlers-d3dim.wat');
 const CUBE = 0x800, SURFACE_CUBE = 0x200, ALL_FACES = 0xfc00;
 const BEFORE = 0xffdf;
+// 466b129a1 also stopped advertising PROJECTED (supplied-UV projection is not
+// implemented; test-legacy-texture-caps-native.js owns that contract). Every
+// other bit -- palette, NPOT and the rest -- must stay as it was.
+const PROJECTED = 0x400;
+const ADVERTISED = BEFORE & ~(CUBE | PROJECTED);
 
 // Balanced extraction, rejecting syntax this small scanner does not support.
 // Never use a regexp ending at the first closing parenthesis as a function.
@@ -66,7 +72,7 @@ function build(source) {
     ...['', '2', '7'].map(v => `handle_IDirect3DDevice${v}_GetCaps`),
     'handle_IDirectDraw_CreateSurface']
     .map(name => `(export "${name}" (func $${name}))`).join('\n');
-  const result = compile(`
+  const text = `
     (memory 1) (export "memory" (memory 0))
     (global $reg_base i32 (i32.const 64))
     (global $admitted (mut i32) (i32.const 0))
@@ -81,12 +87,18 @@ function build(source) {
     (func $dx_native_desc_size (param $version i32) (result i32)
       (if (result i32) (i32.ge_u (local.get $version) (i32.const 4))
         (then (i32.const 124)) (else (i32.const 108))))
+    ;; Harness device: no D3D device state record, hence no open immediate
+    ;; (Begin/End) sequence. GetCaps' production refusal chain
+    ;; ($d3dim_immediate_reject -> forbid -> desc) runs for real against it.
+    (func $d3ddev_state (param $this i32) (result i32) (i32.const 0))
     (func $dx_surface_desc_valid (param $version i32) (param $p i32) (result i32)
       (i32.eq (i32.load (local.get $p)) (call $dx_native_desc_size (local.get $version))))
     ${pieces.join('\n')}
     ${exports}
-  `, new Map(), { mode: 'production' });
-  assert(result.wasmBinary, 'extracted source compilation');
+  `;
+  const result = compile(text + complete(text, { real: ['$d3dim_immediate_reject', '$d3dim_immediate_forbid', '$d3dim_immediate_desc', '$d3dim_immediate_error'] }),
+    new Map(), { mode: 'production' });
+  assert(result.wasmBinary, 'extracted source compilation: ' + result.error);
   return new WebAssembly.Instance(new WebAssembly.Module(result.wasmBinary)).exports;
 }
 
@@ -118,7 +130,7 @@ function contract(source) {
     for (const offset of offsets) {
       const mask = get(p + offset);
       assert.equal(mask & CUBE, 0, 'CUBEMAP advertised despite rejected cube surface storage');
-      assert.equal(mask, BEFORE & ~CUBE, 'only CUBEMAP changes; PROJECTED/palette/NPOT stay unchanged');
+      assert.equal(mask, ADVERTISED, 'only CUBEMAP and PROJECTED are clear; palette/NPOT stay unchanged');
       checks++;
     }
   }
@@ -127,7 +139,7 @@ function contract(source) {
     guarded(p, 56, () => e.fill_primcaps(p));
     caps(p, [32]);
     const expected = [56, 0x3f, 0x7ff, 0xff, 0x1fff, 0x1fff, 0xff, 0x1ffff,
-      BEFORE & ~CUBE, 0xc3, 0xffff, 0xf7, 1, 1];
+      ADVERTISED, 0xc3, 0xffff, 0xf7, 1, 1];
     assert.deepEqual(expected.map((_, i) => get(p + i * 4)), expected);
     // EnumDevices' actual HW and HEL descriptor builders.
     for (const hal of [0, 1]) {
@@ -156,7 +168,8 @@ function contract(source) {
     assert.equal(get(64), 0); assert.equal(get(80), 4108);
     caps(p, [36, 92]);
     assert.equal(get(p + 40), 0x030003c3, 'D3D7 line filters compose with MIPNEAREST/MIPLINEAR corrections');
-    assert.equal(get(p + 96), 0x030003c3, 'D3D7 triangle filters compose with MIPNEAREST/MIPLINEAR corrections');
+    // Triangles also advertise the implemented mip filters (d86935e82).
+    assert.equal(get(p + 96), 0x030303ff, 'D3D7 triangle filters compose with MIPNEAREST/MIPLINEAR corrections');
     guarded(p, 236, () => e.d3dim_fill_device_desc7(p));
     caps(p, [36, 92]); // EnumDevices7 builder
   }
@@ -205,12 +218,12 @@ function contract(source) {
 const checks = contract(dx);
 // Sensitivity controls use the same checker and compile mutated production
 // source in memory. None touch disk or change the public unsupported path.
-const fixed = '(i32.const 0xF7DF)';
+const fixed = '(i32.const 0xF3DF)';
 assert.equal(dx.split(fixed).length, 2, 'unique corrected mask');
 assert.throws(() => contract(dx.replace(fixed, '(i32.const 0xFFDF)')),
   /CUBEMAP advertised/, 'old false advertisement must fail');
-assert.throws(() => contract(dx.replace(fixed, '(i32.const 0xF3DF)')),
-  /only CUBEMAP changes/, 'do not clear PROJECTED by mistake');
+assert.throws(() => contract(dx.replace(fixed, '(i32.const 0xF1DF)')),
+  /only CUBEMAP and PROJECTED are clear/, 'do not clear another texture cap by mistake');
 const prefix = extract(dx, 'handle_IDirectDraw_CreateSurface');
 const rejection = '(i32.const 0x80004001)';
 assert(prefix.includes(rejection));
