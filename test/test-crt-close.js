@@ -225,6 +225,20 @@ const extraWat = String.raw`
   ascii(mode, 'w');
   ascii(0x1200, 'callback output');
   const realFputs = e.test_stream_api(require('../src/api_table.json').find(row => row.name === 'fputs').id) >>> 0;
+  // A section outlives the file handle it was created from. Checked while the
+  // process is live: the normal-exit cleanup below runs host exit, which
+  // retires every disk handle of the VFS (fee8b2650), after which CreateFile
+  // correctly refuses new handles.
+  const mappedFile = actual.hostCtx.vfs.createFile('c:\\retained-map.bin', 0xc0000000, 2);
+  assert(mappedFile, 'a live process can create the mapping source file');
+  actual.hostCtx.vfs.writeFile(mappedFile, Uint8Array.of(5, 6, 7, 8), 4);
+  const section = actual.host.fs_create_file_mapping(mappedFile, 2, 0, 0, 0);
+  assert(section);
+  actual.host.fs_close_handle(mappedFile);
+  assert.strictEqual(actual.host.fs_create_file_mapping(mappedFile, 2, 0, 0, 0), 0);
+  const view = actual.host.fs_map_view_of_file(section, 4, 0, 0, 4) >>> 0;
+  assert(view, 'an existing mapping survives closure of its source file handle');
+  assert.strictEqual(e.guest_read32(view) >>> 0, 0x08070605);
   for (const normal of [0, 1]) {
     const file = e.test_fopen(filename, mode) >>> 0;
     assert.notStrictEqual(file, 0);
@@ -246,15 +260,8 @@ const extraWat = String.raw`
     assert.strictEqual(Buffer.from(vfs.files.get(filePath).data).toString(), 'callback output',
       'callback output survives stream closure in the real VFS');
   }
-  const mappedFile = actual.hostCtx.vfs.createFile('c:\\retained-map.bin', 0xc0000000, 2);
-  actual.hostCtx.vfs.writeFile(mappedFile, Uint8Array.of(5, 6, 7, 8), 4);
-  const section = actual.host.fs_create_file_mapping(mappedFile, 2, 0, 0, 0);
-  assert(section);
-  actual.host.fs_close_handle(mappedFile);
-  assert.strictEqual(actual.host.fs_create_file_mapping(mappedFile, 2, 0, 0, 0), 0);
-  const view = actual.host.fs_map_view_of_file(section, 4, 0, 0, 4) >>> 0;
-  assert(view, 'an existing mapping survives closure of its source file handle');
-  assert.strictEqual(e.guest_read32(view) >>> 0, 0x08070605);
+  assert.strictEqual(actual.hostCtx.vfs.createFile('c:\\after-exit.bin', 0xc0000000, 2), 0,
+    'after host exit the VFS refuses new disk handles');
   console.log('PASS  fclose/_close share raw close mechanics and preserve distinct CRT ABIs');
   console.log('PASS  CRT streams close after callbacks, including cross-instance ownership and reopen failures');
 })().catch(error => {
