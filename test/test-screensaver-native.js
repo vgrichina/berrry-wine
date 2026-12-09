@@ -16,8 +16,13 @@ const { inputEventHwnd } = require('../lib/host-window');
   let harness, now = 0;
   const hostSource = fs.readFileSync(path.join(__dirname, '../host.js'), 'utf8');
   const h = {}, ctx = {};
-  const self = { processId: 1, _multiApp: false, logToUI() {} };
-  vm.runInNewContext(hostSource.slice(hostSource.indexOf('    h.check_input = () => {'),
+  // check_input only answers for the live process incarnation it was built for.
+  const proc = { exited: false };
+  const self = { processId: 1, _multiApp: false, logToUI() {}, _processObject: proc };
+  ctx.windowLookupLifetime = proc;
+  const inputStart = hostSource.indexOf('    h.check_input = (');
+  assert(inputStart >= 0, 'host.js check_input import');
+  vm.runInNewContext(hostSource.slice(inputStart,
     hostSource.indexOf('    // Wire thread/event imports')), { h, self, ctx, inputEventHwnd, Object });
   const wasm = process.env.SCREENSAVER_WASM;
   const bytes = wasm ? fs.readFileSync(wasm) : null;
