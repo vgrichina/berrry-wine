@@ -7,7 +7,8 @@ the SafeDisc 2 loader.
 
 ## portable-1.0 (disc-free 1.0 executable), 2026-12-08
 
-Evidence `scratch/runs/20261208-gta3-gameplay/`. Not registered in
+Evidence `scratch/runs/20261208-gta3-gameplay/` and
+`scratch/runs/20261208-gta3-pending/` (pending overlapped reads, cutscene). Not registered in
 `lib/apps.js`; local candidate only.
 
 - Tree: `test/binaries/candidates/gta3/portable-1.0/`, staged by another
@@ -46,7 +47,9 @@ node test/run.js --exe=$G/gta3.exe '--vfs-include=**/*' "${MA[@]}" \
 | New game, loading screen | from ~6800 | Enter at 6550 and 6750 ("Start game", then "New game") |
 | Loading bar full; CPathFind preparation | ~62000-70000 | |
 | "Converting textures to optimal format" | ~95000-165000 | |
-| **Stop** (all threads blocked) | ~185000 | see "Current blocker" |
+| Title splash while main loads (old deadlock point ~185000 passes) | ~170000-235000 | |
+| Level splash (`loadsc`) | ~250000-285000 | |
+| Intro cutscene, 3D world | from ~290000 | slow: ~120 game-ms per 1000 batches; see "Current state" |
 
 - Speed: about 110-150 batches/s with software D3D on the loaded laptop.
 - Snapshots: save at the menu with `--snapshot-save=6500+300:F.wasnap`, and
@@ -78,6 +81,7 @@ node test/run.js --exe=$G/gta3.exe '--vfs-include=**/*' "${MA[@]}" \
 | `94646cffa` | New game: Reset with the CreateDevice block (SwapEffect FLIP) refused, device left lost, game parked in WaitMessage | The D3D8 Reset adapter maps FLIP to DISCARD, the single-back-buffer model CreateDevice already uses |
 | `8f87a4df1` | Loading hang: an infinite heap walk at `0x5bca50`, from a heap segment trailer overwritten with "t01\0" | See below |
 | `c938ff5d2` | Crash at ~70055: car-path-link table overflow | D3D CreateDevice sets PC=24 and x87 add/sub/div/sqrt honor it; see below |
+| `21b5f3194` | Deadlock at ~185000: CdStream sync race made likely by synchronous overlapped ReadFile | Overlapped ReadFile on FILE_FLAG_OVERLAPPED files is truly pending (ERROR_IO_PENDING, timed completion); see below |
 
 How the loading hang was found:
 - `CreateFile("DATA\MAPS\generic.IDE ")` failed: gta3.dat paths keep a
@@ -97,7 +101,8 @@ CreateFile failures are expected: `gta3.set`, `playback.dat`, `record.dat`,
 The title splash, main menu and loading screen render correctly in software
 D3D. Captures: `menu-6400.png`, `menu-rebased-6400.png`, `ld2-45000.png`,
 `ld3-70000.png`, `pc24-120k.png` (texture-conversion dialog). Headless GL
-has not been tried yet. No 3D world has been reached.
+has not been tried yet. The intro cutscene's 3D world renders from ~290000
+(`v-295000.png`).
 
 ### Fixed: CPathFind car-path-link overflow (batch ~70055), `c938ff5d2`
 
@@ -126,52 +131,96 @@ FMUL honored PC=24.
 `setup_fpu`), and `$fpu_pc24` rounds FADD/FSUB/FDIV/FSQRT as well as FMUL.
 The link count is now 2071 at batch 78000.
 
-### Current blocker: CdStream sync race, main waits forever (~batch 185000)
+### Fixed: CdStream sync race, main waited forever (~batch 185000)
 
-After the path data, loading runs "Converting textures to optimal format
-for your video card" (bar half full at 120000, full at 160000). Then the
-picture freezes on the bare title (`pc24-190k.png`, `pc24-220k.png`), and the
-guest clock races ahead because every thread is blocked:
+**Symptom.** After texture conversion the picture froze on the bare
+title and every thread blocked:
 - main: CdStreamSync (`0x406010`), in `WaitForSingleObject(channel
-  semaphore 0xe0000, INFINITE)` from `0x40604a`;
-- T1 (stream thread, `0x406140`): `WaitForSingleObject(gCdStreamSema
-  0xe0005)`, idle, with an empty queue;
+  semaphore, INFINITE)` from `0x40604a`;
+- T1 (stream thread, `0x406140`): waiting on gCdStreamSema, idle, with an
+  empty queue;
 - channel 0 (`0xb0cd0c`, 0x30 bytes: +4 nSectorsToRead, +0xd bLocked,
   +0xe bInUse, +0x10 status, +0x14 semaphore): nSectorsToRead = 0,
   bLocked = 1.
 
-The game's sync is racy:
+**Cause.** The game's sync is racy:
 - Main tests `nSectorsToRead != 0` (`0x40602c`) and only then sets bLocked
   (`0x406040`).
 - The thread clears nSectorsToRead (`0x406245`) and then releases the
   channel semaphore only if bLocked (`0x40624c`).
 
 If the thread's tail runs between main's test and its store, the release is
-skipped and main waits forever. In the 160k-192k trace
-(`run53-sema-tail.log`) there are 51 requests, 48 sync waits and only 47
-channel releases; the last ReadFile completes before main's wait with no
-release.
+skipped and main waits forever (51 requests, 48 sync waits, 47 releases in
+the old 160k-192k trace). `c38b978f0` completed positioned overlapped
+ReadFile synchronously, so the stream thread's whole tail ran at the first
+thread switch after ReadFile, and a cooperative switch can land between
+main's two instructions (the `jnz` at `0x406030` ends a block). On Windows
+the read takes milliseconds, so main is always parked in its wait first.
 
-Why we hit it and Windows practically does not:
-- Our positioned overlapped ReadFile completes synchronously (`c38b978f0`).
-  The stream thread's whole tail therefore runs at the first switch after
-  ReadFile, not milliseconds later.
-- A cooperative thread switch can land between main's two instructions,
-  which are in different blocks (the `jnz` at `0x406030` ends one).
+The game opens gta3.img with FILE_FLAG_OVERLAPPED only when
+`[0x6212bc]` = 1 (CdStreamInit sets it at `0x405cd2` together with
+FILE_FLAG_OVERLAPPED in the open flags `[0x6212c4]`; a fallback at
+`0x405d74` clears both), and its OVERLAPPED has no hEvent: it waits on the file
+handle through GetOverlappedResult(bWait=TRUE).
 
-**Next step options:**
-1. Overlapped ReadFile returns ERROR_IO_PENDING and completes after a modeled
-   transfer time. The thread would then block in GetOverlappedResult(bWait=1),
-   and main reaches its wait first. This is the "truly pending" design. It
-   needs a timed completion that sets Internal/InternalHigh and signals the
-   file handle or hEvent (GTA's OVERLAPPED has no hEvent).
-2. A Win98-faithful ReadFile, which refuses OVERLAPPED on disk files with
-   ERROR_INVALID_PARAMETER. GTA then picks its non-overlapped CdStream mode
-   (`[0x6212bc]` = 0). Check that mode's sync path (`0x406060`) first.
+**Fix (owner-approved option 1, generic).** Overlapped reads are truly
+pending (`src/09a7d-handlers-shell-file.wat`, `$ovl_*`):
+- ReadFile with an OVERLAPPED on a handle opened with FILE_FLAG_OVERLAPPED
+  (no completion port) returns FALSE / ERROR_IO_PENDING with Internal =
+  STATUS_PENDING. The hEvent, or else the file handle, is unsignalled.
+- The transfer completes on the guest clock after `1 + bytes/16384` ms
+  (~16 MB/s, a cached IDE disk, no seek model; a 2 KB sector read is 1 ms).
+  The bytes are copied at issue, and only the status is deferred: Win32
+  leaves the buffer undefined until completion, and copying at issue keeps
+  the lazy-mount park and any error on the issuing call.
+- Completion is polled on every API dispatch, by whichever thread runs.
+  It writes InternalHigh, then Internal, and signals hEvent (the file
+  handle needs no event: the waits ask the table).
+- GetOverlappedResult: bWait=FALSE gives ERROR_IO_INCOMPLETE; bWait=TRUE
+  parks the caller with Sleep until the deadline and retries.
+  WaitForSingleObject[Ex] and WaitForMultipleObjects[Ex] on a pending file
+  handle or op event do the same; a finite timeout shrinks, and a zero
+  timeout is WAIT_TIMEOUT. MsgWaitForMultipleObjects on a pending file
+  fails fast (crash_unimplemented), as does a zero-timeout
+  WaitForMultipleObjects.
+- CancelIo (new export) and CloseHandle complete pending ops with
+  STATUS_CANCELLED.
+- Test: `test/test-overlapped-pending.js`.
 
-Snapshots for this point (scratchpad only, module `gta3-pc24.wasm` =
-`c938ff5d2` build): 45k (loading), 85k (after path prep), 130k/160k
-(texture conversion), 190k/220k (deadlocked).
+### Current state: intro cutscene starts (~batch 290000)
+
+With pending reads, main no longer deadlocks at ~185000 (`p-185k.png`,
+`p-200k.png`): the game reaches gGameState 9 (GS_PLAYING_GAME, `0x8f5838`)
+by 200000. Afterwards:
+- 200000-230000: the title splash stays up while main loads data. CTimer
+  (`0x885b48`) advances only between loading steps. The CRecordDataForChase
+  files `data\paths\chase*.dat` are read with one SetFilePointer + 4 KB
+  ReadFile per 56-byte record (the CRT buffer is dropped by each seek);
+  this is slow but progressing.
+- ~240000: black; 250000-280000: the level splash (`loadsc`, blue-tinted
+  cast, `u-250000.png`).
+- ~290000: the 3D world fades in under the splash, letterboxed: the intro
+  cutscene (`u-290000.png`).
+
+- 295000-310000: the intro cutscene plays in 3D (the burning wreck on the
+  bridge, letterboxed; `v-295000.png`, `v-305000.png`). CTimer advances
+  ~120 game-ms per 1000 batches.
+
+**Next blocker: speed, not a fault.** No crash or hang was found up to
+310000. At ~100-150 batches/s on the laptop (software D3D, heavy 3D
+frames), the ~75 s intro cutscene needs roughly 500k more batches, about
+an hour of wall time, before the first controllable gameplay. Enter and
+Space at 300300/301000 did not skip it (CTimer `0x236b` at 306000, the
+same pace as without input), so the skip input path (DirectInput8
+keyboard, CPad) is unverified. Next steps: run the remaining cutscene on
+the box from the 300k snapshot, or find why the keys do not skip it, then
+check controllable gameplay.
+
+Snapshots for this point (local only, `scratch/gta3-snapshots/`, never in
+evidence): 45k (loading), 125k/165k (texture conversion), 200k (just past
+the old deadlock), 260k (level splash), 300k (cutscene). They are bound to
+the module of commit `8a777ebc8` (pre-rebase pending-overlapped build);
+the landed commit is a different module, so re-save after any rebuild.
 
 ## Retail install (SafeDisc 2)
 
