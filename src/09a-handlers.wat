@@ -571,7 +571,7 @@
             (i32.mul (i32.div_u (local.get $elapsed) (local.get $interval))
                      (local.get $interval)))))))
 
-  ;; $timer_check_due(msg_ptr, consume) — scan timer table, fill MSG with first due timer, return 1 if found
+  ;; $timer_check_due(msg_ptr, consume) — scan timer table, fill MSG with most overdue timer, return 1 if found
   ;; $consume: 0 = readiness probe, 1 = retrieve, 2 = generate for PM_NOREMOVE.
   ;; Generation advances the USER timer period but retains the resulting MSG
   ;; in the queue. KillTimer/SetTimer cannot retract that already generated MSG.
@@ -580,6 +580,9 @@
     (local $addr i32)
     (local $elapsed i32)
     (local $found i32)
+    (local $selected i32)
+    (local $overdue i32)
+    (local $oldest i32)
     ;; Update tick_count from host real time
     (global.set $tick_count (call $host_get_ticks))
     (local.set $i (i32.const 0))
@@ -603,32 +606,21 @@
             (local.set $elapsed (i32.sub (global.get $tick_count) (i32.load (i32.add (local.get $addr) (i32.const 12)))))
             (if (i32.ge_u (local.get $elapsed) (i32.load (i32.add (local.get $addr) (i32.const 8))))
               (then
-                ;; Timer is due — advance last_tick on retrieval/generation. It
-                ;; advances by whole intervals, not to the delivery time:
-                ;; USER's timer stays on its own period, so a 1000ms timer
-                ;; noticed 150ms late is next due 850ms later, not 1000ms.
-                ;; Restarting from delivery lost up to 40% of ticks at the
-                ;; CLI's 200ms batches (sol16's clock read 13 after 20s).
-                ;; Missed periods still coalesce into this one WM_TIMER.
-                (if (local.get $consume)
-                  (then (call $timer_consume_due_tick (local.get $addr) (local.get $elapsed))))
-                (call $gs32 (local.get $msg_ptr) (i32.load (local.get $addr)))                          ;; hwnd
-                (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0113))            ;; WM_TIMER
-                (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.load (i32.add (local.get $addr) (i32.const 4))))   ;; wParam=timerID
-                (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.load (i32.add (local.get $addr) (i32.const 16)))) ;; lParam=callback
-                ;; MSG.time participates in application-side queue ordering.
-                ;; SMAC peeks three disjoint ranges into three MSG structs and
-                ;; removes the one with the oldest timestamp. Leaving the tail
-                ;; untouched (the caller initializes it to UINT_MAX) makes a
-                ;; timer found in the second range lose a three-way tie to the
-                ;; empty first struct, so the due timer is never consumed.
-                (call $msg_store_input_tail
-                  (local.get $msg_ptr)
-                  (i32.load (local.get $addr))
-                  (i32.const 0x0113)
-                  (i32.load (i32.add (local.get $addr) (i32.const 16))))
-                (local.set $found (i32.const 1))
-                (br $break)
+                ;; Compare unsigned lateness, using the same wrap-safe elapsed
+                ;; arithmetic as the due predicate. A fixed slot-first scan can
+                ;; perpetually redeliver a short callback timer when guest work
+                ;; advances time between polls, starving overdue window timers.
+                ;; Equal deadlines retain table order. Selection is read-only;
+                ;; only retrieval/generation below consumes the chosen period.
+                (local.set $overdue (i32.sub (local.get $elapsed)
+                  (i32.load offset=8 (local.get $addr))))
+                (if (i32.or (i32.eqz (local.get $found))
+                      (i32.gt_u (local.get $overdue) (local.get $oldest)))
+                  (then
+                    (local.set $selected (local.get $addr))
+                    (local.set $oldest (local.get $overdue))
+                    (local.set $found (i32.const 1))))
+
               )
             )
           )
@@ -637,6 +629,35 @@
         (br $loop)
       )
     )
+    (if (local.get $found)
+      (then
+        (local.set $addr (local.get $selected))
+        ;; Timer is due — advance last_tick on retrieval/generation. It
+        ;; advances by whole intervals, not to the delivery time:
+        ;; USER's timer stays on its own period, so a 1000ms timer
+        ;; noticed 150ms late is next due 850ms later, not 1000ms.
+        ;; Restarting from delivery lost up to 40% of ticks at the
+        ;; CLI's 200ms batches (sol16's clock read 13 after 20s).
+        ;; Missed periods still coalesce into this one WM_TIMER.
+        (if (local.get $consume)
+          (then (call $timer_consume_due_tick (local.get $addr)
+            (i32.sub (global.get $tick_count) (i32.load offset=12 (local.get $addr))))))
+        (call $gs32 (local.get $msg_ptr) (i32.load (local.get $addr)))                          ;; hwnd
+        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0113))            ;; WM_TIMER
+        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.load (i32.add (local.get $addr) (i32.const 4))))   ;; wParam=timerID
+        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.load (i32.add (local.get $addr) (i32.const 16)))) ;; lParam=callback
+        ;; MSG.time participates in application-side queue ordering.
+        ;; SMAC peeks three disjoint ranges into three MSG structs and
+        ;; removes the one with the oldest timestamp. Leaving the tail
+        ;; untouched (the caller initializes it to UINT_MAX) makes a
+        ;; timer found in the second range lose a three-way tie to the
+        ;; empty first struct, so the due timer is never consumed.
+        (call $msg_store_input_tail
+          (local.get $msg_ptr)
+          (i32.load (local.get $addr))
+          (i32.const 0x0113)
+          (i32.load (i32.add (local.get $addr) (i32.const 16))))
+      ))
     (call $lock_wnd_release)
     (if (local.get $found)
       (then
