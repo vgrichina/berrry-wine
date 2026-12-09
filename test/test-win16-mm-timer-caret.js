@@ -42,6 +42,10 @@ const extraWat = String.raw`
   (func (export "w16_run_due") (result i32) (call $win16_mm_timer_run_due))
   (func (export "w16_cs") (result i32) (global.get $sreg_cs))
   (func (export "w16_eip") (result i32) (global.get $eip))
+  ;; A live window to own the caret, returned as its 16-bit handle.
+  (func (export "w16_window") (param $hwnd i32) (result i32)
+    (call $wnd_table_set (local.get $hwnd) (global.get $WNDPROC_CTRL_NATIVE))
+    (call $win16_h16 (local.get $hwnd)))
   (func (export "w16_caret") (param $i i32) (result i32)
     (if (i32.eq (local.get $i) (i32.const 0)) (then (return (global.get $caret_w))))
     (if (i32.eq (local.get $i) (i32.const 1)) (then (return (global.get $caret_h))))
@@ -138,7 +142,10 @@ let ticks = 1000;
 
   // --- USER.163-169, 183 caret; USER.21 GetDoubleClickTime ------------------
   e.w16_setup();
-  call(USER, 163, [0, 0, 2, 14]);
+  // The caret belongs to a window: ShowCaret refuses when no window owns one
+  // (CreateCaret with a NULL HWND creates nothing to show), so give it one.
+  const caretOwner = e.w16_window(0x18001);
+  call(USER, 163, [caretOwner, 0, 2, 14]);
   assert.deepStrictEqual([e.w16_caret(0), e.w16_caret(1), e.w16_caret(4)], [2, 14, 0],
     'CreateCaret sizes a hidden caret');
   call(USER, 165, [5, -3]);
