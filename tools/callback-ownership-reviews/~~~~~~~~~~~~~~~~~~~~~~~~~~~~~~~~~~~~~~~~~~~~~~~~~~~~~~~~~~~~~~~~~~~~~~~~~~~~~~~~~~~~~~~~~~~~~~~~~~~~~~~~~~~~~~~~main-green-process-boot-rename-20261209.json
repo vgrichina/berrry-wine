@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/process-boot.js",
+      "name": "host-file",
+      "baseSHA256": "e49382e8f1f384f0285304ed7c4b1197720d6a28a7845421248ddd5983dc53f6",
+      "sha256": "bb6b25001737f4c900ab16f120fb0f77a522a2a72ff094468944d3e331b3db0d",
+      "reason": "main-green: the region-size helper GUEST_BASE_SIZE() is renamed guestImageRegionSize() because a top-level GUEST_BASE_SIZE is also declared by lib/mem-utils.js in the shared page-script scope (test-page-script-globals; the browser refused to evaluate the second script). Rename only; no callback, EIP or ownership change."
+    }
+  ]
+}
