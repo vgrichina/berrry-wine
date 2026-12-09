@@ -57,7 +57,10 @@ try {
     ['fast-fail', [], js("console.error('fast-err'); process.exit(2)")],
     ['long', ['kill'], js('setTimeout(() => {}, 20000)')],
     ['dependent', ['after=fast-fail'], js("console.log('must-not-run')")],
-  ]));
+    // Three steps must be running at once for `long` to be in flight when
+    // fast-fail fails. The default is half the CPUs (2 on a 4-vCPU CI runner),
+    // where `long` was still queued and reported "not started", not cancelled.
+  ]), { WINE_BUILD_JOBS: '4' });
   assert.strictEqual(bad.status, 1);
   assert.ok(Date.now() - t0 < 15000, 'kill step was awaited instead of terminated');
   const all = bad.stdout + bad.stderr;
