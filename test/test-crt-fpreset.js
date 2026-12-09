@@ -16,6 +16,10 @@ const extra = `
    (global.set $fpu_sw (local.get $sw))
    (global.set $fpu_top (local.get $top))
    (global.set $fpu_tag (i32.const 255))
+   ;; Every raw-tag setter publishes stale 80-bit images first (06-fpu.wat,
+   ;; lazy image since 8378b816d): a stale slot's raw bit is always clear,
+   ;; so its image is derived from the f64, never from the raw shadow.
+   (call $phys80_sync)
    (global.set $fpu_raw_tag (i32.const 255))
    (i32.store offset=0 (global.get $reg_base) (i32.const 0x12345678))
    (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000)))
