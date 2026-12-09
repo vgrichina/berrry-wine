@@ -1,5 +1,23 @@
 # Heroes of Might and Magic III Demo
 
+## Fixed published-main active numbers and corrected prefix (2026-12-09)
+
+[Run2472](heroes3-fixed-transfer-order-active-numbers-and-capture-20261209T2472.md)
+earns fresh original-control seeds on published3c265875b with the actual
+upload-order fix. Five independently prepared200k-batch active minimap windows
+each complete136 publications: median18583.298ms USER, or136.6418971
+USERms/publication; abstract guest duration40484635ms gives
+fps=guestFps0.003359299151394103. Separate full23-chunk endpoint and complete
+pixel/actual-transfer checks match. Actual coverage is34 large terrain changes,
+38 terrain hashes; the inherited40-change diagnostic remains a caveat.
+Paired ORIGINAL/independent RECORD1945..1977 seals four eight-batch segments
+per phase,4 publications/46040 crossings, including large pan1958 and canonical
+provenance on post-restore publication1963. Full512MiB/8 instances/19 hosts/
+23 chunks/queues/input checks pass. Unique2472 retains executable phase-specific
+recovery;1016 batches per phase and actual native d8/SM remain open. The owned
+box is archived after evidence verification. A watchdog continuity gap is
+explicitly retained; historical numbers and chains remain unchanged.
+
 ## Canonical transfer order after restore: cause and fix (2026-12-09)
 
 [Run2468](heroes3-canonical-transfer-identity-restore-cause-and-fix-20261209T2468.md)
