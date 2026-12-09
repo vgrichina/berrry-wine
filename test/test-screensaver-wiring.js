@@ -94,13 +94,16 @@ async function main() {
   assert.match(controls, /Class 33 = USER's preregistered MDICLIENT/);
   assert.match(controls, /Class 34 = COMCTL32 SysAnimate32/);
   assert.match(controls, /i32\.const 35\)\)\s*\(then \(return \(call \$scrsave_wndproc/);
-  assert.match(shell, /wine = new WineAssembly\(\);\s*wine\._watAppRequested = !!app\.watApp/);
+  assert.match(shell, /wine = new WineAssembly\([^)]*\);\s*wine\._watAppRequested = !!app\.watApp/);
   assert.match(shell, /if \(!app.watApp && window.processBoot/);
   assert.ok(shell.indexOf('await wine.loadWatApp(app.watApp)') < shell.indexOf('const ok = await wine.loadExe(app.exe'));
   assert.match(host, /\/\\\.\(exe\|scr\)\$\/i\.test\(file\)/);
-  const fallback = host.match(/if \((\/.*?\/i\.test\(file\) && shell\.launchExe\(file, launchOpts\))\)/g)
-    .find(s => s.includes('(exe|scr)'));
-  const launch = new Function('file', 'shell', 'launchOpts', `return ${fallback.slice(4, -1)};`);
+  // The extension test and launch, wherever they sit in the shell-execute
+  // condition (a WinExec-command guard now precedes them).
+  const fallback = [...host.matchAll(/if \((?:[^()\n]*&& )?(\/[^\n]*?\/i\.test\(file\) && shell\.launchExe\(file, launchOpts\))\)/g)]
+    .map(m => m[1]).find(s => s.includes('(exe|scr)'));
+  assert.ok(fallback, 'shell-execute .exe/.scr fallback');
+  const launch = new Function('file', 'shell', 'launchOpts', `return ${fallback};`);
   const launched = [];
   for (const file of ['WIN98.SCR', 'win98.scr', 'notepad.exe']) {
     assert.equal(launch(file, { launchExe: f => { launched.push(f); return true; } }), true);
