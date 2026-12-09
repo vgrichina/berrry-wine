@@ -1,5 +1,16 @@
 # Heroes of Might and Magic III Demo
 
+## 2041 suffix attempt: upload blocker, paired2009 unchanged (2026-12-09)
+
+[Run2484](heroes3-fixed-runtime-capture-suffix-through2041-20261209T2484.md)
+verified/staged unique2480 minimal recovery and prepared own2009 indices8–11
+helper drafts. The finite180s archive upload failed; independent file inspection
+found no archive. No initialization or guest ran, and the closed upload was not
+retried. Paired boundary stays2009; no new publication/performance qualification.
+Unique2484 retains executable recovery and the precise blocker. Owned box archived
+after SHA/fsync diagnostics retrieval. Prepared136pub/fiveUSER numbers and caveats
+stay unchanged; full2993/100pub/native5d8+5SM/corpus remain incomplete.
+
 ## Fixed-runtime paired suffix through 2009 (2026-12-09)
 
 [Run2480](heroes3-fixed-runtime-capture-suffix-through2009-20261209T2480.md)
