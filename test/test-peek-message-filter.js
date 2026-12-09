@@ -261,8 +261,10 @@ const extraWat = String.raw`
   assert.strictEqual(msg.getUint32(4, true), 0x0201);
   assert.strictEqual(msg.getUint32(8, true), 1);
   assert.strictEqual(msg.getUint32(12, true), 0x0014000A);
-  assert.strictEqual(hardwarePolls, pollsBeforeHardware + 2,
-    'the later peek checks for newer hardware before scanning the retained event');
+  // Since 52325f854 retained hardware that matches the filter is delivered
+  // before any newer host edge is fetched, so a newer edge cannot overtake it.
+  assert.strictEqual(hardwarePolls, pollsBeforeHardware + 1,
+    'the later peek delivers the retained event without fetching newer hardware first');
   assert.strictEqual(e.test_call_PeekMessageA(0x3000, 0, 0, 0x0400, 1), 0,
     'PM_REMOVE consumes the retained hardware event after it matches');
 
@@ -338,16 +340,20 @@ const extraWat = String.raw`
   hardware.push(0x000D0100);
   e.test_call_GetMessageA(0x3000);
   e.test_input_owner(1);
+  // Since 52325f854 retained hardware input gets first refusal over posted
+  // messages (the same policy as freshly fetched hardware), so the key sitting
+  // behind 96 posts -- in the queue's heap overflow -- is found and delivered
+  // first, and must still carry its input provenance.
+  assert.strictEqual(e.test_call_PeekMessageA(0x3000, 0, 0, 0, 1), 1);
+  assert.strictEqual(msg.getUint32(4, true), 0x0100,
+    'hardware routed behind a grown owner queue is retained without loss');
+  assert.strictEqual(e.test_input_flags(), 1, 'overflow-resident input retains input provenance');
   for (let i = 0; i < filled; i++) {
     assert.strictEqual(e.test_call_PeekMessageA(0x3000, 0, 0, 0, 1), 1);
     assert.strictEqual(msg.getUint32(4, true), 0x0400);
     assert.strictEqual(msg.getUint32(8, true), i);
     assert.strictEqual(e.test_input_flags(), 0, 'ordinary posts do not inherit input provenance');
   }
-  assert.strictEqual(e.test_call_PeekMessageA(0x3000, 0, 0, 0, 1), 1);
-  assert.strictEqual(msg.getUint32(4, true), 0x0100,
-    'hardware routed behind a grown owner queue is retained without loss');
-  assert.strictEqual(e.test_input_flags(), 1, 'overflow-to-ring refill retains input provenance');
   assert.strictEqual(e.test_call_PeekMessageA(0x3000, 0, 0, 0, 1), 0);
   assert.strictEqual(e.test_input_flags(), 0, 'an empty read clears the last source');
 
