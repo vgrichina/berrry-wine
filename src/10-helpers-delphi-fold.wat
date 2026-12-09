@@ -1312,10 +1312,13 @@
       (br_if $bad (call $shared_heap_address (local.get $ga)))
       ;; the direct window is one affine span (as $gl32's fast path)
       (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base)) (global.get $GUEST_BASE)))
-      (if (i32.le_u (local.get $wa) (i32.sub (region.end $DIRECT_WINDOW) (local.get $n)))
+      ;; (minus an oversized image's page-backed tail, which the sparse case
+      ;; below answers)
+      (if (call $g2w_direct_span (local.get $wa) (local.get $n))
         (then
-          (if (i32.le_u (i32.sub (local.get $wa) (i32.and (local.get $ga) (i32.const 0xFFF)))
-                        (i32.sub (region.end $DIRECT_WINDOW) (i32.const 0x1000)))
+          (if (call $g2w_direct_span
+                (i32.sub (local.get $wa) (i32.and (local.get $ga) (i32.const 0xFFF)))
+                (i32.const 0x1000))
             (then (global.set $gmf_xpg (i32.and (local.get $ga) (i32.const 0xFFFFF000)))))
           (return (i32.sub (global.get $GUEST_BASE) (global.get $image_base)))))
       (br_if $bad (i32.lt_u (i32.sub (local.get $ga) (global.get $DIB_GUEST_BASE)) (global.get $DIB_GUEST_CAPACITY)))

@@ -299,7 +299,9 @@
       (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16)))
     (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base))
       (global.get $GUEST_BASE)))
-    (if (i32.lt_u (local.get $wa) (region.end $DIRECT_WINDOW))
+    ;; Past $g2w_direct_end: an oversized image's page-backed tail (or the
+    ;; window above it), which the page walk below answers.
+    (if (i32.lt_u (local.get $wa) (global.get $g2w_direct_end))
       (then
         ;; Exclude the emulator-private band between these two low windows.
         (if (i32.eqz (i32.or
@@ -542,11 +544,19 @@
   ;; The miss hands $g2w_slow the guest address rebuilt from wa, the exact
   ;; mod-2^32 inverse, so $GA is not evaluated a second time and no second
   ;; local is needed.
+  ;;
+  ;; The bound is $g2w_direct_end, not the span constant. It IS the constant
+  ;; (region.end $DIRECT_WINDOW) for every process except one whose EXE is
+  ;; larger than the GUEST_BASE region: there the image's tail would land on
+  ;; the emulator tables that follow GUEST_BASE, so $load_pe backs that tail
+  ;; through the page table ($pe_image_tail_map) and lowers the bound to
+  ;; GUEST_BASE's end. $g2w_slow then answers the rest of the window: a
+  ;; present PTE (the tail) wins, anything else above it is direct as before.
   (defmacro (g2w-fast $GA)
     (block (result i32)
       (local.set $g2w_wa
         (i32.add (i32.sub $GA (global.get $image_base)) (global.get $GUEST_BASE)))
-      (if (result i32) (i32.lt_u (local.get $g2w_wa) (region.end $DIRECT_WINDOW))
+      (if (result i32) (i32.lt_u (local.get $g2w_wa) (global.get $g2w_direct_end))
         (then (local.get $g2w_wa))
         (else (call $g2w_slow
           (i32.add (i32.sub (local.get $g2w_wa) (global.get $GUEST_BASE))
@@ -573,6 +583,12 @@
     (block $lazy
     (if (call $shared_heap_address (local.get $ga)) (then
       (drop (call $host_shared_heap (i32.const 12) (local.get $ga) (i32.const 0) (i32.const 0) (i32.const 0))) (unreachable)))
+    ;; Inside the direct window but at or past $g2w_direct_end: only a process
+    ;; with a page-backed image tail gets here (see the g2w-fast macro).
+    (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base))
+      (global.get $GUEST_BASE)))
+    (if (i32.lt_u (local.get $wa) (region.end $DIRECT_WINDOW))
+      (then (return (call $g2w_direct_past_end (local.get $ga) (local.get $wa)))))
     ;; CreateDIBSection pointers live in a dedicated high guest range backed by
     ;; the final 64MB of linear memory. Test it only after the normal direct
     ;; window misses so ordinary loads retain their original hot path.
@@ -597,6 +613,71 @@
         (i32.sub (local.get $ga) (global.get $DIB_GUEST_BASE))) (i32.const 1))
     (i32.add (global.get $DIB_BACKING_BASE)
       (i32.sub (local.get $ga) (global.get $DIB_GUEST_BASE))))
+
+  ;; ---- Images larger than the GUEST_BASE region (docs/memory-map.md) --------
+  ;; The direct window is [0, region.end $DIRECT_WINDOW) in linear memory, and
+  ;; $g2w answers it with image_base's affine delta. An EXE larger than the
+  ;; GUEST_BASE region would put its tail on the emulator tables that follow
+  ;; GUEST_BASE, so $load_pe ($pe_image_tail_map, 08-pe-loader.wat) backs that
+  ;; tail through the page table instead, and the linear range it would have
+  ;; covered becomes a HOLE in the direct window:
+  ;;
+  ;;   [$g2w_direct_end, $g2w_hole_end)  = [GUEST_BASE end, GUEST_BASE + image)
+  ;;
+  ;; Direct fast paths stop at $g2w_direct_end; $g2w_slow translates the hole
+  ;; through the PTEs and treats the window above it (stack, thunks, fixed
+  ;; pools) as direct again. With no tail both are (region.end $DIRECT_WINDOW),
+  ;; the hole is empty and every test below collapses to the old single bound.
+  ;; Per instance like $image_base: $g2w_direct_end_sync re-derives both from
+  ;; the shared map table wherever an instance sets its $image_base.
+  (global $g2w_direct_end (mut i32) (region.end $DIRECT_WINDOW))
+  (global $g2w_hole_end (mut i32) (region.end $DIRECT_WINDOW))
+
+  ;; A direct-window address at or past $g2w_direct_end: the hole is the
+  ;; tail's page-backed memory, anything above it is plain direct memory.
+  (func $g2w_direct_past_end (param $ga i32) (param $wa i32) (result i32)
+    (if (result i32) (i32.lt_u (local.get $wa) (global.get $g2w_hole_end))
+      (then (call $guest_page_translate (local.get $ga)))
+      (else (local.get $wa))))
+
+  ;; 1 when the linear span [$wa, $wa + $len) is plain affine direct-window
+  ;; memory and touches no part of the hole. Without a tail this is exactly
+  ;; "inside the window".
+  (func $g2w_direct_span (param $wa i32) (param $len i32) (result i32)
+    (if (i32.or (i32.ge_u (local.get $wa) (region.end $DIRECT_WINDOW))
+          (i32.gt_u (local.get $len) (i32.sub (region.end $DIRECT_WINDOW) (local.get $wa))))
+      (then (return (i32.const 0))))
+    (i32.or
+      (i32.le_u (i32.add (local.get $wa) (local.get $len)) (global.get $g2w_direct_end))
+      (i32.ge_u (local.get $wa) (global.get $g2w_hole_end))))
+
+  ;; Recompute the hole for this instance's $image_base from the shared map
+  ;; table: the tail is the record whose guest base is image_base +
+  ;; GUEST_BASE_SIZE ($pe_image_tail_map commits exactly that; no VirtualAlloc
+  ;; places a record that low, below $virtual_alloc_min).
+  (func $g2w_direct_end_sync
+    (local $tail i32) (local $i i32) (local $rec i32) (local $count i32)
+    (global.set $g2w_direct_end (region.end $DIRECT_WINDOW))
+    (global.set $g2w_hole_end (region.end $DIRECT_WINDOW))
+    (if (i32.eqz (global.get $image_base)) (then (return)))
+    (local.set $tail (i32.add (global.get $image_base) (global.get $GUEST_BASE_SIZE)))
+    (local.set $count (i32.atomic.load (global.get $VIRTUAL_MAP_STATE)))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $rec (i32.add (global.get $VIRTUAL_MAP_TABLE)
+        (i32.shl (local.get $i) (i32.const 4))))
+      (if (i32.eq (i32.load (local.get $rec)) (local.get $tail))
+        (then
+          (call $g2w_hole_set (i32.load offset=4 (local.get $rec)))
+          (return)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan))))
+
+  ;; Open the hole for a tail of $size bytes (page-rounded) starting at
+  ;; GUEST_BASE's end.
+  (func $g2w_hole_set (param $size i32)
+    (global.set $g2w_direct_end (region.end $GUEST_BASE))
+    (global.set $g2w_hole_end (i32.add (region.end $GUEST_BASE) (local.get $size))))
 
   ;; Would $g2w resolve $ga? The same three lookups with no miss side effect,
   ;; for a handler that has to decide whether an access faults before making it.
@@ -657,10 +738,22 @@
       (i32.add (i32.sub (local.get $ga) (global.get $image_base))
         (global.get $GUEST_BASE)))
     (if (i32.and
-          (i32.lt_u (local.get $wa) (region.end $DIRECT_WINDOW))
+          (i32.lt_u (local.get $wa) (global.get $g2w_direct_end))
           (i32.le_u (local.get $len)
-            (i32.sub (region.end $DIRECT_WINDOW) (local.get $wa))))
+            (i32.sub (global.get $g2w_direct_end) (local.get $wa))))
       (then (return (local.get $wa))))
+    ;; Only with a page-backed image tail: the rest of the window is either
+    ;; plain direct memory or the tail's pages, which the page walk proves.
+    (if (i32.lt_u (local.get $wa) (region.end $DIRECT_WINDOW))
+      (then
+        (if (call $g2w_direct_span (local.get $wa) (local.get $len))
+          (then (return (local.get $wa))))
+        ;; Wholly inside the hole: the tail's contiguous backing. Anything
+        ;; straddling one of its edges has two translations.
+        (if (i32.and (i32.ge_u (local.get $wa) (global.get $g2w_direct_end))
+              (i32.le_u (local.get $len) (i32.sub (global.get $g2w_hole_end) (local.get $wa))))
+          (then (return (call $guest_page_affine_span (local.get $ga) (local.get $len)))))
+        (return (global.get $NULL_SENTINEL))))
 
     (local.set $off
       (i32.sub (local.get $ga) (global.get $DIB_GUEST_BASE)))
@@ -741,7 +834,7 @@
     ;; Keep partial spans on the translating path below, including its SEH
     ;; redirect checks and synchronous remap retries.
     (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base)) (global.get $GUEST_BASE)))
-    (if (i32.le_u (local.get $wa) (i32.sub (region.end $DIRECT_WINDOW) (i32.const 4)))
+    (if (i32.le_u (local.get $wa) (i32.sub (global.get $g2w_direct_end) (i32.const 4)))
       (then (return (i32.load (local.get $wa)))))
     (local.set $redirected (global.get $eip_redirected))
     (local.set $wa (g2w-fast (local.get $ga)))
@@ -788,7 +881,7 @@
     (if (call $shared_heap_address (local.get $ga)) (then
       (return (call $gl32 (local.get $ga)))))
     (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base)) (global.get $GUEST_BASE)))
-    (if (i32.le_u (local.get $wa) (i32.sub (region.end $DIRECT_WINDOW) (i32.const 4)))
+    (if (i32.le_u (local.get $wa) (i32.sub (global.get $g2w_direct_end) (i32.const 4)))
       (then (return (i32.load (local.get $wa)))))
     (call $gl32 (local.get $ga)))
 
@@ -797,7 +890,7 @@
     (local $redirected i32) (local $lo i32) (local $hi i32)
     (if (call $shared_heap_address (local.get $ga)) (then (return (i64.or (i64.extend_i32_u (call $gl32 (local.get $ga))) (i64.shl (i64.extend_i32_u (call $gl32 (i32.add (local.get $ga) (i32.const 4)))) (i64.const 32))))))
     (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base)) (global.get $GUEST_BASE)))
-    (if (i32.le_u (local.get $wa) (i32.sub (region.end $DIRECT_WINDOW) (i32.const 8)))
+    (if (i32.le_u (local.get $wa) (i32.sub (global.get $g2w_direct_end) (i32.const 8)))
       (then (return (i64.load (local.get $wa)))))
     (local.set $redirected (global.get $eip_redirected))
     (local.set $wa (call $g2w (local.get $ga)))

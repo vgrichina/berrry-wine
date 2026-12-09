@@ -78,7 +78,7 @@
       (local.set $cur (i32.load8_u (local.get $wa)))
       (if (i32.eq (local.get $cur) (local.get $ch))
         (then
-          (i32.store offset=0 (global.get $reg_base) (i32.add (i32.sub (local.get $wa) (region.addr $GUEST_BASE 0)) (global.get $image_base)))
+          (i32.store offset=0 (global.get $reg_base) (i32.add (local.get $arg0) (i32.sub (local.get $wa) (call $g2w (local.get $arg0)))))
           (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
           (return)))
       (br_if $d (i32.eqz (local.get $cur)))
@@ -117,7 +117,7 @@
       (br $l)))
     ;; Convert WASM addr back to guest addr, or 0 if not found
     (if (local.get $last)
-      (then (i32.store offset=0 (global.get $reg_base) (i32.add (i32.sub (local.get $last) (region.addr $GUEST_BASE 0)) (global.get $image_base))))
+      (then (i32.store offset=0 (global.get $reg_base) (i32.add (local.get $arg0) (i32.sub (local.get $last) (call $g2w (local.get $arg0))))))
       (else (i32.store offset=0 (global.get $reg_base) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
   )
@@ -372,7 +372,7 @@
       (local.set $wa (i32.add (local.get $wa) (i32.const 1)))
       (br $l)))
     (if (local.get $last)
-      (then (i32.store offset=0 (global.get $reg_base) (i32.add (i32.sub (local.get $last) (region.addr $GUEST_BASE 0)) (global.get $image_base))))
+      (then (i32.store offset=0 (global.get $reg_base) (i32.add (local.get $arg0) (i32.sub (local.get $last) (call $g2w (local.get $arg0))))))
       (else (i32.store offset=0 (global.get $reg_base) (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
   )

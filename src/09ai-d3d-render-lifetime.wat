@@ -98,7 +98,11 @@
       ;; Aligned eight-byte headers cannot cross a page boundary. Mirror g2w's
       ;; direct, DIB and packed-page cases without its side-effecting slow path.
       (local.set $wa (i32.add (i32.sub (local.get $cur) (global.get $image_base)) (global.get $GUEST_BASE)))
-      (if (i32.ge_u (local.get $wa) (region.end $DIRECT_WINDOW)) (then
+      ;; An oversized image's page-backed tail (the direct window's hole,
+      ;; 03-registers.wat) translates like a sparse page.
+      (if (i32.or (i32.ge_u (local.get $wa) (region.end $DIRECT_WINDOW))
+            (i32.and (i32.ge_u (local.get $wa) (global.get $g2w_direct_end))
+              (i32.lt_u (local.get $wa) (global.get $g2w_hole_end)))) (then
         (if (i32.lt_u (i32.sub (local.get $cur) (global.get $DIB_GUEST_BASE)) (global.get $DIB_GUEST_CAPACITY))
           (then (local.set $wa (i32.add (global.get $DIB_BACKING_BASE)
             (i32.sub (local.get $cur) (global.get $DIB_GUEST_BASE)))))

@@ -5909,9 +5909,14 @@
   )
 
   ;; Is guest [$ga, $ga + $size) wholly inside one $GUEST_FIXED_POOL_* hole?
+  ;; Never while it is the EXE's own page-backed tail: an oversized image
+  ;; owns those guest addresses (docs/memory-map.md).
   (func $guest_fixed_pool_of (param $ga i32) (param $size i32) (result i32)
     (local $wa i32)
     (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base)) (global.get $GUEST_BASE)))
+    (if (i32.and (i32.lt_u (local.get $wa) (global.get $g2w_hole_end))
+          (i32.gt_u (i32.add (local.get $wa) (local.get $size)) (global.get $g2w_direct_end)))
+      (then (return (i32.const 0))))
     (i32.or (i32.or
       (i32.and (i32.ge_u (local.get $wa) (region.addr $GUEST_FIXED_POOL_A 0))
         (i32.le_u (i32.add (local.get $wa) (local.get $size)) (region.end $GUEST_FIXED_POOL_A)))

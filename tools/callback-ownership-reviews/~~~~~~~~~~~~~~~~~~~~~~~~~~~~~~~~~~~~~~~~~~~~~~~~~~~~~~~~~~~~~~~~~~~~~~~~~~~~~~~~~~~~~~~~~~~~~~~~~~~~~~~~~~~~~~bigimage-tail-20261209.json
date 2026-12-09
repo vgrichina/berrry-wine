@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/process-boot.js",
+      "name": "host-file",
+      "baseSHA256": "d8d90ea77ab2138a3644c047d4e16f12087bc50198166f1e7af7465be2685e17",
+      "sha256": "e49382e8f1f384f0285304ed7c4b1197720d6a28a7845421248ddd5983dc53f6",
+      "reason": "EXE images larger than the GUEST_BASE region (bigimage): $load_pe page-backs the image tail ($pe_image_tail_map) and calls helpers that touch no EIP/ESP; $load_ne and export:init_thread call $g2w_direct_end_sync (globals only); $th_jmp_tbl's direct-window bound is now $g2w_direct_end. No new guest callback entry, EIP write, continuation or ownership change. Covered by test-pe-large-image-backing.js.\n lib/process-boot.js: stagePe defers section bytes at RVAs past GUEST_BASE until load_pe returns and writes them through the translated tail base (finishPeTail); load_pe -10 is named; checkLoadPeEntry and loadPeFailureReason are exported for direct load_pe callers. Host file staging only, before any guest code runs; no callback, EIP or ownership change."
+    },
+    {
+      "file": "src/06b-core-handlers.wat",
+      "name": "$th_jmp_tbl",
+      "baseSHA256": "22c18ccee231b841d973dfb0df3aa8152f12269f4df70181d41305eec82ea258",
+      "sha256": "b507e66f44aab8aa536c8e2a8469d3460a07e682bfd0667e04d50f86784fc08a",
+      "reason": "EXE images larger than the GUEST_BASE region (bigimage): $load_pe page-backs the image tail ($pe_image_tail_map) and calls helpers that touch no EIP/ESP; $load_ne and export:init_thread call $g2w_direct_end_sync (globals only); $th_jmp_tbl's direct-window bound is now $g2w_direct_end. No new guest callback entry, EIP write, continuation or ownership change. Covered by test-pe-large-image-backing.js.\n lib/process-boot.js: stagePe defers section bytes at RVAs past GUEST_BASE until load_pe returns and writes them through the translated tail base (finishPeTail); load_pe -10 is named; checkLoadPeEntry and loadPeFailureReason are exported for direct load_pe callers. Host file staging only, before any guest code runs; no callback, EIP or ownership change."
+    },
+    {
+      "file": "src/08-pe-loader.wat",
+      "name": "$load_pe",
+      "baseSHA256": "27862a3aa2655d03abd917723366038978b4a8ee924b2864c5fa930a382f137c",
+      "sha256": "c34c61d762c186bd7243817b873145b1e912997b73f11120ea05fee985cf6378",
+      "reason": "EXE images larger than the GUEST_BASE region (bigimage): $load_pe page-backs the image tail ($pe_image_tail_map) and calls helpers that touch no EIP/ESP; $load_ne and export:init_thread call $g2w_direct_end_sync (globals only); $th_jmp_tbl's direct-window bound is now $g2w_direct_end. No new guest callback entry, EIP write, continuation or ownership change. Covered by test-pe-large-image-backing.js.\n lib/process-boot.js: stagePe defers section bytes at RVAs past GUEST_BASE until load_pe returns and writes them through the translated tail base (finishPeTail); load_pe -10 is named; checkLoadPeEntry and loadPeFailureReason are exported for direct load_pe callers. Host file staging only, before any guest code runs; no callback, EIP or ownership change."
+    },
+    {
+      "file": "src/08c-ne-loader.wat",
+      "name": "$load_ne",
+      "baseSHA256": "3eb0d953df91e79a1ff36ad4dc256360e48756b99f60ab2d254681a479271d6a",
+      "sha256": "c3b6926c34ebeecd5353506a2044ea15e4b67ed6da9b24b10ebdd5ac4e3dc757",
+      "reason": "EXE images larger than the GUEST_BASE region (bigimage): $load_pe page-backs the image tail ($pe_image_tail_map) and calls helpers that touch no EIP/ESP; $load_ne and export:init_thread call $g2w_direct_end_sync (globals only); $th_jmp_tbl's direct-window bound is now $g2w_direct_end. No new guest callback entry, EIP write, continuation or ownership change. Covered by test-pe-large-image-backing.js.\n lib/process-boot.js: stagePe defers section bytes at RVAs past GUEST_BASE until load_pe returns and writes them through the translated tail base (finishPeTail); load_pe -10 is named; checkLoadPeEntry and loadPeFailureReason are exported for direct load_pe callers. Host file staging only, before any guest code runs; no callback, EIP or ownership change."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:init_thread",
+      "baseSHA256": "743c24a033eeb2cf18c86b98d7d39aa79107b3c921250dd063d00e71cfb61570",
+      "sha256": "ae736d72944449389027646b15892dc29bdf122e59c71bf36c3a867818b99ce6",
+      "reason": "EXE images larger than the GUEST_BASE region (bigimage): $load_pe page-backs the image tail ($pe_image_tail_map) and calls helpers that touch no EIP/ESP; $load_ne and export:init_thread call $g2w_direct_end_sync (globals only); $th_jmp_tbl's direct-window bound is now $g2w_direct_end. No new guest callback entry, EIP write, continuation or ownership change. Covered by test-pe-large-image-backing.js.\n lib/process-boot.js: stagePe defers section bytes at RVAs past GUEST_BASE until load_pe returns and writes them through the translated tail base (finishPeTail); load_pe -10 is named; checkLoadPeEntry and loadPeFailureReason are exported for direct load_pe callers. Host file staging only, before any guest code runs; no callback, EIP or ownership change."
+    }
+  ]
+}
