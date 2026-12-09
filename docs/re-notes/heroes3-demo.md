@@ -1,5 +1,22 @@
 # Heroes of Might and Magic III Demo
 
+## Fresh current-main active numbers and new capture series (2026-12-09)
+
+[Run2456](heroes3-fixed-current-main-active-numbers-and-capture-20261209T2456.md)
+earns fresh gameplay on published c84476383, canonical ad3073dd / twin4841eeee,
+with genuine layer-copy receipts. Final200k-batch ordinary minimap scrolling
+completes146 publications in each of five quiet-box prepared USER windows:
+median15048.282ms, or103.0704247 USERms/publication. The abstract service5000
+clock advances43470139ms, giving fps=guestFps0.003358627401674515; this is not
+physical monitor FPS. Exact23-chunk endpoints and complete pixel/provenance
+chains match. Actual mouse release is verified;34 large terrain changes and one
+queued pointer move remain explicit diagnostic-gate caveats. The run note and
+unique2456 recipe retain the sealed paired16-batch1881..1897 full-state prefix
+(three publications; first large pan1906 is later) and remaining native/
+whole-route obligations. Preliminary2m109-publication numbers and unpaired
+ORIGINAL16 remain separate. Frozen paired1966 and diagnostic1974 are untouched,
+incomplete historical data.
+
 ## Restored layer provenance cause and maintained fix (2026-12-09)
 
 [Run2452](heroes3-restored-layer-provenance-cause-and-capture-fix-20261209T2452.md)
