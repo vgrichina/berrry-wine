@@ -189,9 +189,12 @@ function overlay(workerSource, helperSource) {
   return helperSource + '\n' + workerSource.replace(anchor, injected).replace(messageAnchor,handler);
 }
 function linkOverlay(source) {
-  const anchor = '    _onMessage(msg) {\n      switch (msg.t) {';
+  // Only the method header: the body now opens with lifecycle guards
+  // (Drakan observer, _stopped, typed timing) ahead of its switch; the
+  // probe's own replies are taken before any of them, as before.
+  const anchor = '    _onMessage(msg) {\n';
   if (source.split(anchor).length !== 2) throw Error('WorkerLink anchor drift');
-  return source.replace(anchor, `    _onMessage(msg) {\n      if(msg.t==='antaraActivationAck'){const p=this._pending.get(msg.seq);if(p){this._pending.delete(msg.seq);p.resolve(msg);}return;}\n      if(msg.t==='antaraWin16Receipt'){this.antaraWin16Ready=!!msg.ready||this.antaraWin16Ready;this.antaraWin16Receipt=msg.receipt;return;}\n      switch (msg.t) {`);
+  return source.replace(anchor, `    _onMessage(msg) {\n      if(msg.t==='antaraActivationAck'){const p=this._pending.get(msg.seq);if(p){this._pending.delete(msg.seq);p.resolve(msg);}return;}\n      if(msg.t==='antaraWin16Receipt'){this.antaraWin16Ready=!!msg.ready||this.antaraWin16Ready;this.antaraWin16Receipt=msg.receipt;return;}\n`);
 }
 async function activateExisting(wine, token, phase) {
   function links(){return [wine?.guestWorker?.link,...Array.from(wine?.threadManager?.threads||[]).map(([,t])=>t.link)].filter(Boolean);}
