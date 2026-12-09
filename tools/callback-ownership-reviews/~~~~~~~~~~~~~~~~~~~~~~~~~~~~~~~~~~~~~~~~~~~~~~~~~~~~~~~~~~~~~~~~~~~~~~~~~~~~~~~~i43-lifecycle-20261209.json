@@ -1,0 +1,61 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "86197664d6c828ea68036c27a394989522214a45540348e4986632873296fefb",
+      "sha256": "63a335ec2c17541615c4083d9adbf39f7284928fd43cab0eb0f5c10bb1bc6488",
+      "reason": "Issue #43 lifecycle: stop() settles outstanding render requests (Manager.settleRequests) before retiring; on the guest-retirement timeout of a STOPPED host, _forceGuestRuntimeRetirement force-terminates the guest Workers (pins void, memory released only after terminate succeeds); stop({releaseNow}) (pagehide) terminates guest and render Workers synchronously via _terminateAgentsNow and releases in the same task; run() after stop() throws; init() checks _throwIfStartupStopped at compile/fonts/instantiate/guest-worker-start; release closes closeGpsBridges instead of the undefined closeGLRender; _noteMemoryPinned/onMemoryPinned surface pinned memory; unserviced/unknown yields stop with an EYIELD error; wave callback owners carry the RPC slot generation. No new guest callback entry, EIP/ESP or continuation change. Covered by test-host-stop-terminal.js, test-guest-force-retire.js, test-yield-reasons.js, test-browser-lifecycle-engines-web.js --hold-guest."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "5a0ea70718836d38f4568bbf8738b9cd443afa20db0db8efd2aef960fb858fbe",
+      "sha256": "4c9170e137f614e160dd19bc34a4380d00e12173e340e98b484431608f87f686",
+      "reason": "Issue #43 lifecycle: an app that exited during init is not run(); onMemoryPinned writes a status-line warning. No guest callback or lifetime change."
+    },
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "38a801e282287c8d7ca5323769660621b4c9b3809f49ccf6ddcd44aea302c421",
+      "sha256": "df26c6ae56e8a045f6f90c31a39e88964e0814c9b111d83cdd889835e32af332",
+      "reason": "Issue #43 lifecycle: WorkerLink.forceTerminate / GuestThreadHost.forceRetire (process stop escalation, pins void), WorkerLink.terminateNow / GuestThreadHost.terminateNow (synchronous pagehide termination), RPC slot reuse through _allocRpcSlot/_releaseRpcSlot gated on _retirementComplete and a generation-tagging broker (broker.retireSlot). Termination still precedes any release; a failed terminate keeps the owner. Covered by test-guest-force-retire.js, test-rpc-slot-reuse.js, test-host-stop-terminal.js."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "9438d9405a1a30d3f0334494146d77416c69103cdf649f69c3a439a2b3097e6a",
+      "sha256": "fff87497a8f64fb5dc90213ab691e1512230344e224cf1a347f0d86b4731f22a",
+      "reason": "Issue #43 lifecycle: a $yield_reason the WAT does not define is reported as the slice trap (GuestRpc.yieldReasonError). No callback or lifetime change. Covered by test-yield-reasons.js."
+    },
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "25956f9daf89da7925b29931b6d148ef9aba664db3ebf9a4d3c25e78637fb16d",
+      "sha256": "e60dd749b18c09b9f29987f93f51da6bb94105f789e652b698deea0d9dd2cb6a",
+      "reason": "Issue #43 lifecycle: MIDI routing refuses a Worker owner whose RPC slot generation changed (slot reused), through the existing owning-transport-unavailable error. Covered by test-rpc-slot-reuse.js."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "c1c4edd4a9fe5ffece33e6363624551f97c53bfb729fe1f3ed23fdaedba289dc",
+      "sha256": "014cdf1dd44e55183cd8fedf3b87bb6b68908ea19038997daae5434fb75545fa",
+      "reason": "Issue #43 lifecycle: main context defines ctx.closeGpsBridges, closing the D3DIM/GL/D3D9 GPU-stream bridges it built via each bridge close(); never creates one; errors aggregate. Covered by test-host-stop-terminal.js."
+    },
+    {
+      "file": "lib/render-worker.js",
+      "name": "host-file",
+      "baseSHA256": "0b0a94b71aeef2c797f06800a7cf60a921c4883b6746ba29020f600e6999be4a",
+      "sha256": "9c53ba515cee834ad15fc959b73c583642c11a31e4c014577156203be9da8cdf",
+      "reason": "Issue #43 lifecycle: Manager.settleRequests rejects every outstanding endpoint request (endpoints stay open); Manager.terminateNow terminates the render Worker synchronously for pagehide, failing its ports and skipping the heap handoff because the Memory is being dropped. Covered by test-guest-force-retire.js, test-host-stop-terminal.js."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "b254b7fe6c7e42681feefd2e2224182823c0cb1105e4b6b497a969106bbe4de7",
+      "sha256": "37a3e9c6ec8f01edb78f6375c1832e420566fb9671a52d00b28890f65a48a98f",
+      "reason": "Issue #43 lifecycle: _runWorkerThread throws an EYIELD error for a $yield_reason the WAT does not define instead of re-slicing a parked thread forever. Covered by test-yield-reasons.js."
+    }
+  ]
+}

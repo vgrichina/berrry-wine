@@ -28,15 +28,21 @@ guest thread runs in slices on the page's (or the main Worker's) event loop.
 |---|---|---|---|
 | constructed | `running=false`, `_stopped=false` | `host.js:constructor` | nothing guest-side |
 | initialized | `memory`, `instance`, `hostCtx` set | `host.js:init` (≈3277) | the Memory, the instance, import closures (`_hostImports`, `_mainImports`), `hostCtx`, `threadManager` |
-| running | `running=true` | `host.js:run` (≈7949) sets `running=true`, `_stopped=false`, then calls `step` | the step chain (`_stepPort` MessageChannel or `_stepTimeoutId`), scheduled by `host.js:_scheduleStep` |
+| running | `running=true` | `host.js:run` sets `running=true` (it throws on a stopped host), then calls `step` | the step chain (`_stepPort` MessageChannel or `_stepTimeoutId`), scheduled by `host.js:_scheduleStep` |
 | yielded | `$yield_reason != 0` | WAT sets `$yield_reason` and returns from the slice | the async work named by the reason (below) |
 | parked | local in `step` | `ThreadManager.checkMainYield` (`lib/thread-manager.js` ≈5133) returns true, or yield 12/14/15 | same; the next step is delayed by `host.js:_parkedSleepMs` |
 | hidden-paused | `_pausedStep` | `host.js:_maybePauseForHidden` | nothing scheduled until the page is visible again |
 | stopped | `_stopped=true`, `running=false` | `host.js:stop` (≈5673) | the Memory is still referenced, retirement is in flight |
 | released | `memory=null`, `instance=null` | `host.js:_releaseGuestMemory` (≈5865) | nothing |
 
-**Yields.** `$yield_reason` is declared in `src/01-header.wat` with its codes
-listed. The step closure in `host.js:run` dispatches each one:
+**Yields.** `$yield_reason` is declared in `src/01-header.wat` with every code
+listed, and `lib/guest-rpc.js` `YIELD_REASONS` is the same table for the hosts.
+`test/test-yield-reasons.js` re-derives the set from every
+`(global.set $yield_reason (i32.const N))` and `$spin_park` call in `src/` and
+fails when the two drift. The set is 1, 2, 3, 5-15, 17, 18, 19 and 23. 4
+(help_load) is retired and never set; 16 and 20-22 are unused.
+
+The step closure in `host.js:run` dispatches each one:
 
 | Code | Meaning | Serviced by |
 |---|---|---|
@@ -49,14 +55,22 @@ listed. The step closure in `host.js:run` dispatches each one:
 | 13 | vblank | `host.js:_awaitVblank`, then `clear_yield` |
 | 14, 15 | clock / PeekMessage spin | `clear_yield` + parked sleep |
 | 18 | Win16 guest request (LoadLibrary-shaped) | `ProcessBoot.serviceLoadLibraryYieldSync` (`lib/process-boot.js`) |
+| 2 | exited | `stop()` already ran from the `exit` import |
+| 6 | modal dialog | nothing: the WAT drives the dialog |
+| 11 | self-suspend | the main-suspension gate |
 
-Three codes are missing from the header comment. Yield 18 is set by
-`$win16_guest_request_begin` and yield 19 by `$win16_nested_request_begin`, both
-in `src/09e-win16-api.wat`. Yield 23 is set by `$com_interface_bridge`
-(`src/09a7b-ole.wat`) and is serviced from the worker
-(`lib/com-interface-runtime.js`). Nothing in `src/` sets yield 4 (help_load).
-The cooperative step has no branch for yields 6, 19 or 23; the threaded loop
-`host.js:_runThreaded` handles yield 6.
+Where each code is serviced, by loop:
+
+| Code | Name | Browser cooperative step | Threads main loop (`_runThreaded`) | Guest Worker / thread scheduler | CLI (`test/run.js`) |
+|---|---|---|---|---|---|
+| 19 | win16_nested_loader | fail fast | fail fast | never leaves `lib/ne-invoke.js` | never leaves `lib/ne-invoke.js` |
+| 23 | com_interface | fail fast (the browser import never parks) | fail fast | `ComInterfaceRuntime.service` (Node Worker) | `ctx.comInterfaces.service` |
+| any other value | undefined | fail fast | fail fast | fail fast (reported as the slice's trap; thrown by `_runWorkerThread`) | fail fast (thrown) |
+
+"Fail fast" is `GuestRpc.yieldReasonError`: an `EYIELD` error naming the code
+and the loop. The browser loops record it as `wine.yieldFailure`, report it
+through `onFatal` and `stop()`, so a guest parked on a service nobody
+performs is a visible stop, not a silent hang.
 
 **Exits.** Every way out ends in `host.js:stop`:
 
@@ -84,10 +98,12 @@ The cooperative step has no branch for yields 6, 19 or 23; the threaded loop
 The CLI (`test/run.js`) has no `window` and never releases memory: the process
 exits instead.
 
-**Caveat.** `run()` resets `_stopped=false`, so calling `run()` after `stop()`
-revives the host. Nothing in the host forbids that. The launcher's
-`throwIfCancelled` (§4) is what keeps a cancelled launch from reaching `run()`.
-`_runThreaded` does not reset `_stopped`.
+**`stop()` is terminal.** `run()` on a stopped host throws ("a stopped host
+cannot be restarted"); a new run needs a new `WineAssembly`. Reviving would
+race the release already in flight (the deferred release skips a host that is
+no longer `_stopped`, which kept its 512 MB). `browser-shell.js` skips
+`run()` for an app that exited during `init()`. Pinned by
+`test-host-stop-terminal.js`.
 
 ## 2. Guest workers (real threads)
 
@@ -102,7 +118,7 @@ The scheduler's view of a thread is a record in `ThreadManager.threads`
 | State | Where recorded | Owns |
 |---|---|---|
 | pending | `ThreadManager._pendingThreads`, after `createThread` (≈1151) | a scheduler tid from `_allocWorkerSlot` (≈1308), the guest stack |
-| starting | `GuestThreadHost._startingLinks` | a `WorkerLink`, its Worker, an RPC slot (`_nextSlot++`), `_readyPromise` |
+| starting | `GuestThreadHost._startingLinks` | a `WorkerLink`, its Worker, an RPC slot (`_allocRpcSlot`), `_readyPromise` |
 | active | `threads` record `state:'active'`, link in `threadLinks` | Worker, RPC slot, tid, stack, TLS, the tid's thread-cache partition |
 | parked | Worker blocked in `Atomics.wait` on its RPC `SLOT.STATUS` (`lib/guest-rpc.js:createWorkerImports`) or `SLOT.STEP_EPOCH` (`waitStepEpoch`) | same; the main broker (`guest-rpc.js:createMainBroker` → `respond`) wakes it with `Atomics.notify` |
 | exited | `state:'exited'`, `_exitCleanup {done,running,complete}` | the stack and tid stay reserved until cleanup and retirement both complete |
@@ -133,9 +149,47 @@ Worker still booting) and `guestWorker`. It races them against
 3. Shut down beep, fail publications, clear the clock interval, retire local send waits.
 4. `link.stop()` on every link.
 
-**Known limit.** `GuestThreadHost._nextSlot` only grows. Scheduler tids are
-reused, but RPC slots are not, so the total number of threads spawned over one
-process is capped by `RPC_MAX_SLOTS` (`lib/guest-rpc.js`).
+### Ownership rule at stop
+
+A guest Worker can park on a host import that never settles -- most often a
+render-endpoint request the render Worker never answers. It then cannot answer
+the scoped-loader retirement ask, and `WorkerLink.stop` deliberately never
+kills an owner with retained pins. That used to pin 512 MB for good. The rule:
+
+1. **Settle first.** `stop()` calls `RenderWorker.Manager.settleRequests`
+   before retiring anything: every outstanding render request of this process
+   is rejected, the broker answers the parked import with `STATUS_ERR`, and the
+   guest unwinds. Endpoints stay open; later requests are unaffected.
+2. **Then force, only for a stopping process.** If `_stopGuestRuntime`'s
+   timeout still expires and the host is `_stopped`,
+   `host.js:_forceGuestRuntimeRetirement` calls `GuestThreadHost.forceRetire`,
+   which `WorkerLink.forceTerminate`s every link: pending retirement asks are
+   rejected and the Worker is terminated. The pins it held are **void**: they
+   live in this process's Memory, which no other process reads, and once every
+   agent that could write that Memory is terminated nothing can act on them.
+   Memory release still waits for each `terminate()` to succeed and for the
+   render manager to retire; a failed terminate keeps the memory pinned.
+   `wine._guestRuntimeForced` records that this happened.
+3. A single thread's retirement inside a live process, or a startup failure that
+   falls back to cooperative mode, never forces: there the Memory stays in use
+   and the pins matter.
+
+Reproduced by `test-browser-lifecycle-engines-web.js --hold-guest`; unit
+coverage in `test-guest-force-retire.js` and `test-host-stop-terminal.js`.
+
+### RPC slot reuse
+
+`GuestThreadHost._allocRpcSlot` takes a slot from `_freeSlots` first and only
+then grows `_nextSlot`, so `RPC_MAX_SLOTS - 1` bounds *live* Worker threads,
+not lifetime spawns. A slot returns to the free list (`_releaseRpcSlot`) only
+once its link is `_retirementComplete` (Worker terminated, writer detached),
+the host is not stopping, and no starting, live or retiring link uses it. The
+broker must support generations: `retireSlot` bumps the slot's generation,
+drops its pending answers, input, COM and MIDI state, and zeroes the slot
+block. A late async answer for the old owner checks its captured generation in
+`respond` and is dropped; wave and MIDI callback owners carry the generation
+too. Pinned by `test-rpc-slot-reuse.js` (8167 sequential spawns over 4079
+slots).
 
 ## 3. Render endpoints
 
@@ -198,20 +252,23 @@ that owns the allocator, so freeing would be unsafe.
 after §2 has succeeded:
 
 1. `flushGLCommands`.
-2. `allSettled` of `closeGlide` and `closeD3DIMRender`. `closeGLRender` is named in the code but nothing defines it.
+2. `allSettled` of `closeGlide`, `closeGpsBridges` and `closeD3DIMRender`.
 3. Await the manager.
 4. `manager.stop()`.
 5. `_renderWorkerRetired=true`, then re-enter `_releaseGuestMemory`.
 
-In the browser the GPS bridges (d3dim-gps, gl-gps, d3d9-gps) are never
-`close()`d explicitly. Only `test/run.js` calls `closeD3DIMGps`. Their
-endpoints are retired by the Worker's `render-stop` loop and `port._fail`.
+`closeGpsBridges` (defined by the main context in `lib/host-imports.js`)
+closes every GPU-stream bridge that context built -- d3dim-gps, gl-gps and
+d3d9-gps -- through each bridge's own `close()`, before the manager stops.
+Guest-thread contexts borrow the process bridges and never close them. The
+`closeGLRender` the release used to name belonged to the removed
+`lib/gl-render-host.js`; its 'd3dim'-labelled software-GL endpoint is what
+`closeD3DIMRender` retires.
 
-**Ordering hazard (not observed).** Guest-runtime retirement (§2) runs before
-the render manager stops. A `WorkerLink` legacy endpoint whose `ready` never
-resolves therefore stalls `link.stop()` until the 10 s guest-retirement timeout
-expires, and that pins memory. This happens only if the render Worker never
-answers `render-open`.
+**Ordering.** Guest-runtime retirement (§2) runs before the render manager
+stops. A `WorkerLink` legacy endpoint whose `ready` never resolves stalls
+`link.stop()` until the 10 s guest-retirement timeout; the ownership rule (§2)
+then force-terminates that Worker rather than pinning.
 
 ## 4. Startup cancellation
 
@@ -225,15 +282,14 @@ flag. Cancelling a launch is the launcher's job (`lib/browser-shell.js`):
 
 Inside the host, cancellation points are:
 
-- `init()` checks `_stopped` only for WAT applets (`_watAppRequested`), and so does `loadWatApp`. For x86 apps, the compile, font loading, Memory allocation and instantiate steps do not check it.
+- `init()` calls `_throwIfStartupStopped(stage)` after each await that x86 and applet boots share: `compile` (module + Memory), `fonts`, `instantiate`, and `guest worker start`. A stopped host throws an `AbortError` ("Startup canceled: host stopped during <stage>"; applets keep "Applet startup canceled"). `loadWatApp` has its own checks.
 - `_maybeStartGuestWorker` (≈4098) checks `_stopped` after its signature fetch, after `worker.start()`, in the lazy-sync loop and in its catch. A Worker still booting is held in `_guestWorkerStarting`, so `_stopGuestRuntime` retires it as well.
 - Asset fetches use `_manifestAssetAbort`, which `stop()` aborts. Background jobs check `signal.aborted`.
 - DLL callback admission throws "Browser stopped while waiting…" once `!running`.
 - `lib/process-boot.js` has no process-level cancellation. Only the scoped loader transaction `beginScopedLibraryYield` (≈980) has `cancel()`, which rolls back its DLL loads. See [iw-scoped-lifecycle-20261015.md](iw-scoped-lifecycle-20261015.md).
 
-So a stop during x86 `init()` completes `init()` and then stops. That is safe,
-because `stop()` and `_releaseGuestMemory` handle every partial state above,
-but it is not prompt.
+So a stop during x86 `init()` ends `init()` at the next of those points,
+and `stop()` / `_releaseGuestMemory` handle the partial state it leaves.
 
 ## 5. Memory retirement
 
@@ -265,11 +321,35 @@ itself until every stage is done:
 Worker-held references disappear with `worker.terminate()`. That is why
 termination has to *succeed* before step 6.
 
+**pagehide.** `releaseForPageHide` calls `stop({releaseNow:true})` whether or
+not the page is `persisted`. A page frozen into the back/forward cache may run
+no further task, so the asynchronous handshakes above would leave a Threads
+page holding its 512 MiB while cached. `host.js:_terminateAgentsNow` instead
+applies the ownership rule's forced step at once -- the whole document is
+leaving -- terminating every guest Worker (`GuestThreadHost.terminateNow` →
+`WorkerLink.terminateNow`) and the render Worker (`Manager.terminateNow`, the
+heap handoff skipped because its Memory is being dropped) inside the listener.
+Browser `terminate()` is synchronous, so both retirement stages are marked
+complete and `_releaseGuestMemory` drops every reference in the same task;
+`wine.syncReleased` reports it. Releasing was chosen over refusing the
+back/forward cache: a restored page simply shows no running app (the same as a
+reload), and blocking the cache would cost every navigation. A host whose
+`terminate()` is asynchronous (Node) keeps the asynchronous path. The browser
+test asserts `sync-release=true` with no live Worker in both modes.
+
 ### Pinned memory: the failure state
 
-A retirement that fails or times out leaves the process in **pinned**: the host
-keeps its Memory, module and allocator owner, and logs `[threads] guest worker
-retirement failed` or `[render] shared worker retirement failed`. This is
+A retirement that fails leaves the process in **pinned**: the host keeps its
+Memory, module and allocator owner. Since the ownership rule (§2) a timeout
+alone no longer pins; a failed `terminate()` or render retirement does.
+`host.js:_noteMemoryPinned` makes it state, not only a log line:
+`wine.memoryPinned = {owner, message, error, bytes, owners}` (`owner` is
+`guest-runtime` or `render-worker`), a `[lifecycle] guest memory stays
+pinned` log line, and the `wine.onMemoryPinned(pinned)` event, which
+`lib/browser-shell.js` turns into a status-line warning ("closed, but N MB of
+its memory could not be released... Reload the page") with
+`#status[data-memory-pinned="1"]`. The browser lifecycle test asserts neither
+is set. Keeping the memory is
 intentional. A Worker that might still be running could write into memory a
 new process has been given. The cost is one 512 MiB reservation until the page
 is reloaded, so pinned is a bug to fix, never a steady state.
@@ -291,7 +371,7 @@ is reloaded, so pinned is a bug to fix, never a steady state.
 
 | Area | Tests |
 |---|---|
-| host stop and memory | `test/test-host-worker-lifecycle.js`, `test-host-worker-lifecycle-independent.js`, `test-web-shutdown.js`, `test-process-shutdown-parameters.js` |
+| host stop and memory | `test/test-host-stop-terminal.js`, `test-guest-force-retire.js`, `test-rpc-slot-reuse.js`, `test-yield-reasons.js`, `test/test-host-worker-lifecycle.js`, `test-host-worker-lifecycle-independent.js`, `test-web-shutdown.js`, `test-process-shutdown-parameters.js` |
 | workers | `test-guest-host-stop-fanout.js`, `test-guest-thread-bootstrap-cleanup.js`, `test-guest-main-start-cleanup.js`, `test-guest-worker-retiring-callback.js`, `test-worker-bootstrap-retirement.js`, `test-thread-retired-stack-lease.js`, `test-thread-retirement-heap.cjs`, `test-native-quit-critical-section-retirement.cjs` |
 | render | `test-render-worker-lifecycle.js`, `test-render-manager-stop-frames.js`, `test-d3dim-current-stream-shutdown.js`, `test-gpu-stream-doorbell-retirement.js`, `test-gpu-stream-foreign-retirement.cjs` |
 | browsers (Chromium, Firefox, WebKit, WebKit iPhone) | `test-browser-lifecycle-engines-web.js`: launch, close, relaunch, visibility, pagehide, shutdown with an unresolved render-endpoint request; `--no-isolation` for the cooperative page, `--cycles=N` for close-while-booting races |
@@ -299,14 +379,12 @@ is reloaded, so pinned is a bug to fix, never a steady state.
 
 ## Open gaps
 
-These were found while writing this page. Each is a candidate issue, not a
-fixed bug.
+The eight gaps listed here before issue #43 are closed: `run()` after
+`stop()` (§1), x86 startup cancellation (§4), RPC slot reuse (§2), GPU-stream
+bridge close and the dangling `closeGLRender` (§3), yield-code coverage (§1),
+pinned-memory surfacing (§5), the guest parked on a never-answered render
+request (§2, ownership rule) and synchronous pagehide release (§5).
 
-1. `run()` after `stop()` revives the host (`_stopped=false`). Only the launcher prevents it.
-2. x86 `init()` does not observe `_stopped`, so cancelling during boot waits for compile and instantiate.
-3. RPC slots are monotonic per process (`_nextSlot`), which bounds lifetime thread spawns.
-4. In the browser, the GPS bridges have no explicit close. `closeGLRender` is referenced but not defined.
-5. Yield 4 is never set; yields 18, 19 and 23 are missing from the header comment; the cooperative step has no branch for 6, 19 or 23.
-6. A pinned process is reported only by a log line. Nothing on the page shows that 512 MiB is retained.
-7. A guest parked on a render-endpoint request that the render Worker never answers pins its process: the guest Worker cannot answer the scoped-loader retirement ask, the guest retirement times out (step 1), and the render Worker, the page's pending requests and the Memory are never released. Reproduce with `test-browser-lifecycle-engines-web.js --engines=chromium --hold-guest` (expected FAIL).
-8. A Threads host does not release on `pagehide` synchronously (`releaseNow`): release waits for the guest Worker retirement, so a page frozen into the back-forward cache right after `pagehide` keeps its 512 MiB until it is restored or discarded. The browser test reports this as `sync-release=false`.
+1. The AudioWorklet may read guest memory (`playRing`) and is not an agent
+   `terminate()` can end; pagehide release relies on the audio cleanup in
+   `stop()` having disconnected it.

@@ -100,7 +100,7 @@ async function scenario({probeBytes,options}){
   w._createRenderWorkerEndpoint=o=>manager.createEndpoint(o);
   w.guestWorker={};
   const h=w.getImports().host;
-  closeGL=()=>w.hostCtx.closeGLRender();
+  closeGL=()=>w.hostCtx.closeD3DIMRender(); // gl-render-host's endpoint became closeD3DIMRender's
   const broker=GuestRpc.createMainBroker(memory,h,sigs,{onError:(n,e)=>{throw Error(n+': '+e.stack);}});
   link=new GuestWorkerLink({slot:0,memory,module:await WebAssembly.compile(new Uint8Array(probeBytes)),sigs,broker,
    typedTiming:enabled?{capacity:512}:false,workerUrl:'/lib/typed-producer-fixture.js',log:()=>{}});

@@ -577,6 +577,9 @@
   "test/run.js#traceCategories": "unclassified",
   "test/run.js#verifiedBytesByPath": "unclassified",
   "test/run.js#vlanWire": "unclassified",
-  "test/run.js#wallNowMs": "unclassified"
+  "test/run.js#wallNowMs": "unclassified",
+  "lib/guest-rpc.js#slotGenerations": "threads",
+  "lib/guest-thread-host.js#_freeSlots": "threads",
+  "lib/host-imports.js#closeGpsBridges": "wiring"
  }
 }
