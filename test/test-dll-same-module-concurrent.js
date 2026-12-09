@@ -22,7 +22,7 @@ const { Worker, isMainThread, parentPort, workerData } = require('worker_threads
 const root = path.resolve(__dirname, '..');
 const assert = require('node:assert/strict');
 
-const A_MAPPED = 0, B_OBSERVED_INITIALIZING = 1;
+const A_MAPPED = 0, B_OBSERVED_INITIALIZING = 1, A_LOADER_DONE = 2;
 
 if (!isMainThread) {
   (async () => {
@@ -79,6 +79,7 @@ if (!isMainThread) {
           // A different file is a different module, whatever its bytes.
           const other = loadDll(e, memory.buffer, fixture, 'c:\\demo\\y.dll');
           out.other = { loadAddr: other.loadAddr >>> 0, existing: !!other.existing };
+          Atomics.store(ctl, A_LOADER_DONE, 1); Atomics.notify(ctl, A_LOADER_DONE);
         } else {
           while (Atomics.load(ctl, A_MAPPED) === 0) {
             if (Atomics.wait(ctl, A_MAPPED, 0, 10000) === 'timed-out') throw Error('A never mapped');
@@ -91,6 +92,14 @@ if (!isMainThread) {
           Atomics.store(ctl, B_OBSERVED_INITIALIZING, 1);
           Atomics.notify(ctl, B_OBSERVED_INITIALIZING);
           const got = loadDll(e, memory.buffer, fixture, 'c:\\demo\\x.dll');
+          // A still takes the loader lock after its initializer completes (the
+          // pin release in finishDllInitialization, then y.dll), and a guest
+          // LoadLibraryA that meets a held loader lock parks on it (yield 9) by
+          // design. Ask once A is out of the loader, so "parked" can only mean
+          // the initializer wait this case is about.
+          while (!Atomics.load(ctl, A_LOADER_DONE)) {
+            if (Atomics.wait(ctl, A_LOADER_DONE, 0, 10000) === 'timed-out') throw Error('A never left the loader');
+          }
           out.guestAfter = guestLoad('X.DLL');
           out.got = { loadAddr: got.loadAddr >>> 0, dllMain: got.dllMain >>> 0, existing: !!got.existing,
             afterInit: state(got.index) === 2 };
