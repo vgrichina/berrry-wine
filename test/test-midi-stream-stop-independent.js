@@ -10,7 +10,7 @@ const Module = require('node:module');
 const file = path.resolve(__dirname, '../lib/host-audio.js');
 const raw = fs.readFileSync(file, 'utf8');
 const sha = crypto.createHash('sha256').update(raw).digest('hex');
-assert.equal(sha, 'e60dd749b18c09b9f29987f93f51da6bb94105f789e652b698deea0d9dd2cb6a');
+assert.equal(sha, '80ff5db7fea9c50a76bff458860e708fc31e8e4e9d99c930409a83ac81d3eec2');
 const mode = process.argv.find(a => a.startsWith('--mutant='))?.split('=')[1];
 let createAudioHost;
 if (mode) {

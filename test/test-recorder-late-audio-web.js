@@ -10,6 +10,14 @@ const path = require('path');
 const { execFileSync } = require('child_process');
 const puppeteer = require('puppeteer');
 
+// The recorded file's streams are read back with ffprobe (an external host
+// tool, absent from GitHub's ubuntu runner image); without it nothing can be
+// verified.
+try { execFileSync('ffprobe', ['-version'], { stdio: 'ignore' }); } catch (_) {
+  console.log('SKIP ffprobe (ffmpeg) is not installed; it reads back the recorded audio/video streams');
+  process.exit(0);
+}
+
 (async () => {
   const browser = await puppeteer.launch({
     executablePath: process.env.CHROME || undefined,

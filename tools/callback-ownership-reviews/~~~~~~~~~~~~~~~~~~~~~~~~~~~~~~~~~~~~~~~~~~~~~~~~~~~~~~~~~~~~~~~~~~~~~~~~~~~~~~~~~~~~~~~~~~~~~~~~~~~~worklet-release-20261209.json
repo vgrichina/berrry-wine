@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "902281d07c4c22aa5fadec8f50a0a4f3c0600ac48fd2bce443efc46587293e61",
+      "sha256": "cf1d3a89f4ecb940fb2eaeaf05a780a417bd7b5726def33ee3b2b7c35e48051f",
+      "reason": "Issue #43 worklet release: _releaseGuestMemory runs _cleanupAudio once more before dropping memory (a Threads guest's brokered audio can arrive after stop()), and _cleanupAudio also closes a host-owned AudioContext the audio imports never adopted. Teardown only; no callback producer or invocation-ownership change."
+    },
+    {
+      "file": "lib/host-audio.js",
+      "name": "host-file",
+      "baseSHA256": "e60dd749b18c09b9f29987f93f51da6bb94105f789e652b698deea0d9dd2cb6a",
+      "sha256": "80ff5db7fea9c50a76bff458860e708fc31e8e4e9d99c930409a83ac81d3eec2",
+      "reason": "Issue #43 worklet release: stopAudio fences each teardown step and disposes the voice AudioWorklet router (release message, port close, disconnect, router views dropped) before closing the AudioContext. Teardown only; no callback producer or invocation-ownership change."
+    }
+  ]
+}

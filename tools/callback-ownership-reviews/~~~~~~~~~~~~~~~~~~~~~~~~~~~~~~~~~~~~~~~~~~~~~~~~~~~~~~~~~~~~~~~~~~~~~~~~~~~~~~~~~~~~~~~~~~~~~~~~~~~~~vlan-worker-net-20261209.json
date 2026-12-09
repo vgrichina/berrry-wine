@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "cf1d3a89f4ecb940fb2eaeaf05a780a417bd7b5726def33ee3b2b7c35e48051f",
+      "sha256": "fe23882b61418f7fd66feb943b1b4442eab3073f6e679be191e324c62ea311d0",
+      "reason": "joinVlan asks each RPC broker it owns (guest main Worker, thread Worker backend) to refresh the shared VLAN inbox publication synchronously after swapping the wire. No guest export is invoked, no new callback is registered by host.js, and the existing arrival-wake subscription and its guards are unchanged."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "f95264771dfdacf0d7e91b3c91bae0026dc29de52bcce6f0b38170f025dd9421",
+      "sha256": "76fc34e6beddeadccd7b25aa6d177095c7e068a882247dff6ad464d846c5ab59",
+      "reason": "The host table subscribes one arrival listener per attached broker to the current VLAN wire and only writes Atomics words (inbox depth, applied-commit count, valid flag) from it; it never calls a guest export or delivers into guest memory from the callback. The subscription is replaced (old one unsubscribed, VALID cleared first) whenever the table sees a different ctx.vlanWire; deferred Worker commits counted against a replaced wire are discarded, not applied to the new one. Non-enumerable vlanAttachShared/vlanRefresh/vlanSendBytes are broker-only helpers, not imports. test-vlan-worker-rpc proves ordering, no double delivery between Worker and page readers, and the no-listener fallback."
+    }
+  ]
+}

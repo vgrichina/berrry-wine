@@ -21,6 +21,15 @@
 //               the listener (issue #43), so the memory reference and every
 //               Worker are gone before the listener returns. Then a relaunch
 //               works.
+//   worklet     the voice AudioWorklet is the one audio object sharing the
+//               guest memory, and no agent terminate() can end (issue #43).
+//               Before close and before pagehide a looping DirectSound-shaped
+//               ring is routed to it through the host's own voice manager;
+//               after release the router must have dropped its views at once
+//               (synchronously, for pagehide) and every processor must report
+//               (RELEASED in its node-owned block) that it dropped its views of
+//               the memory. SKIP where the memory is not shared (Rule 4: the
+//               worklet never routes there).
 //   endpoint    Boids (D3D, Threads mode, software renderer) owns the process
 //               render Worker. A real request on the shared D3DIM bridge
 //               (render fence 0x20001 through RenderWorker.Endpoint.request)
@@ -85,7 +94,7 @@ const CYCLES = Math.max(1, Number(arg('cycles') || 1));
 // a visitor gets before isolation, where the endpoint case must SKIP.
 const NO_ISOLATION = process.argv.includes('--no-isolation');
 const HOLD_GUEST = process.argv.includes('--hold-guest');
-const CASES = ['launch', 'close', 'relaunch', 'visibility', 'pagehide', 'endpoint'];
+const CASES = ['launch', 'close', 'relaunch', 'visibility', 'pagehide', 'worklet', 'endpoint'];
 const SOL = path.join(ROOT, 'test/binaries/entertainment-pack/sol.exe');
 const BOIDS = path.join(ROOT, 'test/binaries/dx-sdk/bin/boids.exe');
 
@@ -263,6 +272,57 @@ async function runEngine(name, base, shotDir) {
     } catch (_) { throw new Error(`${label}: not released: ${JSON.stringify(await state())}`); }
     return state();
   };
+  // Route a looping ring on the current host's voice worklet (muted: the node
+  // feeds the voice gain, and the hook above puts a zero gain before the
+  // destination). Returns null when the worklet cannot route here.
+  const workletChecks = [];
+  const armWorklet = async () => {
+    const armed = await ev(async () => {
+      const w = window.__lcWine, shared = w && w._sharedAudio;
+      const voices = shared && shared.voices, router = shared && shared.voiceWorkletRouter;
+      const mem = w && w.memory && w.memory.buffer;
+      if (!voices || !router) return { skip: 'no voice manager / worklet router on this host' };
+      if (typeof SharedArrayBuffer !== 'function' || !(mem instanceof SharedArrayBuffer))
+        return { skip: 'guest memory is not shared: the worklet never routes (audio-worklet-host.js Rule 4)' };
+      const id = voices.open(22050, 2, 16);
+      // Any in-bounds ring will do: the processor only reads it (and the
+      // output is muted). Not a region address -- those are allocated.
+      const ring = mem.byteLength >>> 1;
+      const end = performance.now() + 10000;
+      // The first qualifying ring starts the module load; a later Play routes.
+      while (performance.now() < end) {
+        voices.playRing(id, ring, 8192, 0, 1);
+        if (voices._map[id].workletNode) break;
+        await new Promise(r => setTimeout(r, 50));
+      }
+      const v = voices._map[id];
+      if (!v.workletNode) return { fail: `ring never routed: module=${router.moduleState} ${router.loadError || ''}` };
+      window.__lcRouter = router;
+      return { context: v.audioContext && v.audioContext.state, sharesGuestMemory: router.sharesGuestMemory,
+        liveNodes: router.liveNodes };
+    });
+    if (armed.fail) throw new Error('worklet: ' + armed.fail);
+    return armed.skip ? null : armed;
+  };
+  // After a release: every retired processor reported its views dropped.
+  const workletReleased = async (label, armed) => {
+    if (!armed) return 'worklet=skip';
+    const t0 = Date.now();
+    try {
+      await waitFor(() => { const r = window.__lcRouter, rep = r.releaseReports();
+        return r.disposed && !r.controlBuffer && !r.sharesGuestMemory && r.liveNodes === 0 &&
+          rep.retired >= 1 && rep.released === rep.retired; }, null, 10000);
+    } catch (_) {
+      throw new Error(`${label}: worklet processor did not report dropping its views: ` + JSON.stringify(await ev(() => {
+        const r = window.__lcRouter;
+        return { disposed: r.disposed, control: !!r.controlBuffer, map: r.sharesGuestMemory, live: r.liveNodes, reports: r.releaseReports() };
+      })));
+    }
+    const rep = await ev(() => window.__lcRouter.releaseReports());
+    const detail = `worklet released ${rep.released}/${rep.retired} (context ${armed.context}, control-in-guest-memory=${armed.sharesGuestMemory}, ${Date.now() - t0}ms)`;
+    workletChecks.push(`${label}: ${detail}`);
+    return detail;
+  };
   const run = async (c, fn) => {
     const errBefore = (await errorsNow()).length;
     try {
@@ -298,11 +358,16 @@ async function runEngine(name, base, shotDir) {
       if (threaded) assert(s.guestWorker, 'isolated page must run the guest in a Worker');
       return `windows=${s.windows} composites=${s.composites} guestWorker=${s.guestWorker}`;
     });
+    let workletSkip = null;
     await run('close', async () => {
+      const armed = await armWorklet();
+      if (!armed) workletSkip = await ev(() => { const w = window.__lcWine, m = w.memory && w.memory.buffer;
+        return typeof SharedArrayBuffer === 'function' && m instanceof SharedArrayBuffer ? 'no router' : 'guest memory is not shared (Rule 4)'; });
       await ev(() => wineShell.stopAllApps());
       const s = await released('close');
       assert.deepStrictEqual(s.apps, []);
-      return `${s.workers.length} Workers ever, all terminated`;
+      const worklet = await workletReleased('close', armed);
+      return `${s.workers.length} Workers ever, all terminated; ${worklet}`;
     });
     await run('relaunch', async () => {
       const s = await launch('sol', 'relaunch');
@@ -332,13 +397,17 @@ async function runEngine(name, base, shotDir) {
     });
     for (let cycle = 0; cycle < CYCLES; cycle++) {
     await run('pagehide', async () => {
+      const armed = await armWorklet();
       const sync = await ev(() => {
-        const w = window.__lcWine;
+        const w = window.__lcWine, router = window.__lcRouter;
         window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
         return { apps: wineShell.runningApps.length, stopped: w._stopped, memory: !!w.memory,
           live: window.__lc.workers.filter(r => !r.terminated).map(r => r.url),
-          pinned: !!w.memoryPinned };
+          pinned: !!w.memoryPinned,
+          // The main-thread half of the worklet release is synchronous too.
+          workletMain: !router || (router.disposed && !router.controlBuffer && router.liveNodes === 0) };
       });
+      assert(sync.workletMain, 'pagehide must release the worklet router and its nodes synchronously');
       assert.strictEqual(sync.apps, 0, 'pagehide must clear runningApps');
       assert(sync.stopped, 'pagehide must stop the guest');
       // Every host releases inside the listener: a frozen cached page may
@@ -347,10 +416,16 @@ async function runEngine(name, base, shotDir) {
       assert.deepStrictEqual(sync.live, [], 'pagehide must terminate every Worker synchronously');
       assert(!sync.pinned, 'pagehide reported pinned memory');
       const s = await released('pagehide');
+      const worklet = await workletReleased('pagehide', armed);
       const again = await launch('sol', 'pagehide-relaunch');
       await ev(() => wineShell.stopAllApps());
       await released('pagehide-relaunch-close');
-      return `sync-release=${!sync.memory} threaded=${threaded}; ${s.workers.length} Workers ever, all terminated; relaunch composites=${again.composites}`;
+      return `sync-release=${!sync.memory} threaded=${threaded}; ${worklet}; ${s.workers.length} Workers ever, all terminated; relaunch composites=${again.composites}`;
+    });
+    await run('worklet', async () => {
+      if (workletSkip) return { skip: workletSkip };
+      assert(workletChecks.length >= 2, `worklet release checked on close and pagehide: ${JSON.stringify(workletChecks)}`);
+      return workletChecks.join('; ');
     });
     await run('endpoint', async () => {
       if (!result.info.crossOriginIsolated || !result.info.sharedArrayBuffer)
