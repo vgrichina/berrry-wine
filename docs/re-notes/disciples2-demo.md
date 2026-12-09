@@ -777,3 +777,7 @@ expiry15:28:41.833Z; evidence was verified before archive and watchdog disarmed.
 Numeric current-map snapshot and ordinary setup recipes are in
 `scratch/runs/disciples2-timer-starvation-fix-and-active-performance-20261209T2436/`.
 Frozen UT060935/Disciples1380 and shared predecessor artifacts remain preserved.
+
+Final strict publication merged concurrent host/event and D3D9 changes into
+8b348bcaf after capture. Those later runtime changes are unmeasured; the actual
+active numbers remain pinned to4057b2a55. Timer selection/regression are unchanged.

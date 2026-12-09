@@ -95,8 +95,11 @@ logical simulation frames. CPU reciprocal FPS is not used.
 
 ## Identity, validation and lifecycle
 
-Measured source is4057b2a55; subsequent e045db6f1 changes Heroes III documentation
-only. Canonical module SHA256:
+Measured source is4057b2a55; e045db6f1 at capture time adds Heroes III documentation
+only. The final strict publication merged concurrent4d8eac124 into8b348bcaf,
+including host/event and D3D9 runtime changes. Those later paths differ from the
+measured runtime and are unmeasured; these numbers remain pinned to4057b2a55.
+The timer selector and its regression are unchanged by that merge. Canonical module SHA256:
 `0e16939c28a2c5e711ce7e17855f714a5f593f5a688ba630793a86236391cad2`.
 Maintained snapshot twin SHA256:
 `18d6b910e45d18ad6d1a612bfb1d0dccad3bdf1d2d95c7c236a967f5460fa5c3`.
@@ -110,7 +113,9 @@ WARP replay, SpiderMonkey, browser hardware display and release qualification
 remain unmeasured caveats. They do not replace the actual native active window.
 Normal harness Quit proves process/pipe/custody closure, not guest ExitProcess.
 
-Locked full builds passed before commit and after the published merge. Focused
+Locked full builds passed before commit, after the measured publication, and
+after the final8b348bcaf merge. The advancing-clock starvation regression and
+full-module phase check pass again on that merged build. Focused
 starvation, full-module WM_TIMER phase, next-timer-due and message-pump tests
 passed. Known diagnostic failures are disclosed in `test-summary.json`:
 clock-lock11 and a peek-filter fixture missing shared_input_queue_peek were
