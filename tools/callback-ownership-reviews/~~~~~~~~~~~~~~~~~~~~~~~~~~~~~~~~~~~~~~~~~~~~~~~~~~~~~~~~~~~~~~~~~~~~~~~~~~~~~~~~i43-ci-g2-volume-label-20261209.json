@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "c1c4edd4a9fe5ffece33e6363624551f97c53bfb729fe1f3ed23fdaedba289dc",
+      "sha256": "200d723273f77407e36f0aa5976c98f3280c6c0babb322fc51befcff6817b7a0",
+      "reason": "Issue #43: fs_set_volume_label copies the already-validated label through the module's guest_read8 export ($gl8, the reader SetVolumeLabelA's WAT scan used), so a HEAP_SHARED label is readable; before exports exist it keeps the linear translation and bounds checks. Synchronous data reads only: no guest code, callback, EIP change, yield, timer or retained state; the bytes and partial string live only during the import, a throwing read propagates before vfs.volumeLabels is touched, and drive/media/length errors still precede any read."
+    }
+  ]
+}
