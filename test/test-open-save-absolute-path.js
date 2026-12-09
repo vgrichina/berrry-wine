@@ -42,8 +42,15 @@ const extraWat = String.raw`
     (drop (call $wnd_send_message (local.get $dlg) (i32.const 0x0111)
       (i32.const 1) (i32.const 0))))
 
+  ;; 0 = the parked API call completed. Since 2ff781be2 a 32-bit modal keeps
+  ;; a continuation frame and $modal_pump_step splices the caller back itself
+  ;; (returning 1, as it does while still waiting), so completion is the
+  ;; dialog released and EIP back at the caller's planted return address.
   (func (export "test_open_pump") (result i32)
-    (call $modal_pump_step (global.get $modal_loop_thunk)))
+    (if (i32.eqz (call $modal_pump_step (global.get $modal_loop_thunk)))
+      (then (return (i32.const 0))))
+    (i32.eqz (i32.and (i32.eqz (global.get $modal_dlg_hwnd))
+                      (i32.eq (global.get $eip) (i32.const 0x00401000)))))
   (func (export "test_open_result") (result i32) (global.get $modal_result))
   (func (export "test_open_error") (result i32) (global.get $common_dialog_error))
   (func (export "test_open_buf") (result i32) (global.get $test_open_buf))
