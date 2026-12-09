@@ -1321,8 +1321,10 @@
   ;; row of 6 x 13 seqs per texture-cache slot); a 2D texture keeps its 13
   ;; in the slot. Mip entry face * levels + level ($d3d9_cube_index).
 
-  ;; Executor id of the texture bound at $stage, or -reason.
-  (func $d9g_texture (param $stage i32) (result i32)
+  ;; Executor id of the texture bound at $stage, or -reason. $pinned counts
+  ;; the BIND staging rows (+2848) this draw has already filled: their ids are
+  ;; named by the BIND that follows, so a miss here must not evict them.
+  (func $d9g_texture (param $stage i32) (param $pinned i32) (result i32)
     (local $t i32) (local $levels i32) (local $fmt i32) (local $w i32) (local $hgt i32)
     (local $base i32) (local $i i32) (local $e i32) (local $slot i32) (local $id i32) (local $l i32)
     (local $mip i32) (local $fresh i32)
@@ -1381,9 +1383,18 @@
         (if (i32.eqz (i32.load (local.get $e))) (then (local.set $slot (local.get $e))))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br_if $free (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 8)))))
+      ;; A full probe window evicts its home slot -- unless an earlier stage
+      ;; of this draw sits there (GTA III: a car's env-map stage evicted its
+      ;; body texture, and the BIND named a released id: "BIND ...: slot 0
+      ;; texture N was never created or was released"). Then the next probe
+      ;; slot no earlier stage holds: at most 5 are pinned, the window is 8.
       (if (i32.eq (local.get $slot) (i32.const -1)) (then
-        (local.set $slot (i32.add (local.get $base)
-          (i32.mul (i32.and (i32.shr_u (local.get $t) (i32.const 6)) (i32.const 255)) (i32.const 80))))
+        (local.set $i (i32.const 0))
+        (loop $victim
+          (local.set $slot (i32.add (local.get $base)
+            (i32.mul (i32.and (i32.add (i32.shr_u (local.get $t) (i32.const 6)) (local.get $i)) (i32.const 255)) (i32.const 80))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $victim (call $d9g_tex_pinned (i32.load offset=4 (local.get $slot)) (local.get $pinned))))
         (call $d9g_release (i32.load offset=4 (local.get $slot)))))
       (local.set $fresh (i32.const 1))))
     (if (local.get $fresh) (then
@@ -1437,6 +1448,18 @@
       (local.set $f (i32.add (local.get $f) (i32.const 1)))
       (br_if $faces_loop (i32.lt_u (local.get $f) (local.get $faces))))
     (local.get $id))
+  ;; 1 if executor id $id is in the first $n BIND staging rows.
+  (func $d9g_tex_pinned (param $id i32) (param $n i32) (result i32)
+    (local $p i32)
+    (local.set $p (i32.add (call $d9g_m) (i32.const 2848)))
+    (block $no (loop $rows
+      (br_if $no (i32.eqz (local.get $n)))
+      (if (i32.eq (i32.load offset=4 (local.get $p)) (local.get $id)) (then (return (i32.const 1))))
+      (local.set $p (i32.add (local.get $p) (i32.const 12)))
+      (local.set $n (i32.sub (local.get $n) (i32.const 1)))
+      (br $rows)))
+    (i32.const 0))
+
   ;; ---- pixel shaders ---------------------------------------------------------
   ;; Publish canonical core IR as a SHADER record; its id, or 0 if the
   ;; canonicalizer declined.
@@ -4469,7 +4492,7 @@
           (if (i32.eq (local.get $xproj) (i32.add (local.get $i) (i32.const 1))) (then (local.set $set (i32.const 13))))
           (local.set $texmap (i32.and (local.get $texmap)
             (i32.xor (i32.shl (i32.xor (local.get $set) (i32.const 15)) (i32.shl (local.get $i) (i32.const 2))) (i32.const -1))))))
-        (local.set $tex (call $d9g_texture (local.get $i)))
+        (local.set $tex (call $d9g_texture (local.get $i) (local.get $nb)))
         (if (i32.lt_s (local.get $tex) (i32.const 0)) (then (return (i32.sub (i32.const 0) (local.get $tex)))))
         (local.set $slot (i32.add (i32.add (call $d9g_m) (i32.const 2848)) (i32.mul (local.get $nb) (i32.const 12))))
         (i32.store (local.get $slot) (local.get $i))
