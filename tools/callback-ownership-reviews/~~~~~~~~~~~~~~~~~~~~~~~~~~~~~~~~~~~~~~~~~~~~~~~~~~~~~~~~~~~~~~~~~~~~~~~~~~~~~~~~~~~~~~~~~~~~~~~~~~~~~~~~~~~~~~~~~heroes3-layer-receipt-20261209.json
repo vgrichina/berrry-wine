@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "76fc34e6beddeadccd7b25aa6d177095c7e068a882247dff6ad464d846c5ab59",
+      "sha256": "b3f827a9bf7116c19ea19eb1ae6d58490291e71418cf91479ca175eb195c7e9f",
+      "reason": "Persist plain numeric/source DirectDraw copy identity on the actual copied frame layer after decoding; remove it when an empty clip clears that layer. No additional guest calls, callbacks, retained contexts, promises, timers, closure owners, or async paths. Snapshot graph codec preserves this plain receipt with the existing layer. Existing observation notification and exception boundary remain in place. Frozen/current baseline restore fails the new regression; candidate preserves pixels, guest memory and all other host part digests, with only renderer receipt metadata differing (run heroes3-restored-layer-provenance-cause-and-capture-fix-20261209T2452). This review covers the synchronous metadata diff; broader ownership remains pending."
+    }
+  ]
+}

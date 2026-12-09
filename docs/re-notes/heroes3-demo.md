@@ -1,5 +1,18 @@
 # Heroes of Might and Magic III Demo
 
+## Restored layer provenance cause and maintained fix (2026-12-09)
+
+[Run2452](heroes3-restored-layer-provenance-cause-and-capture-fix-20261209T2452.md)
+reproduces2448's missing frame-layer entry: the observer's canvas-keyed copy
+WeakMap is lost while the layer's pixels survive snapshot restore. Maintained
+code now persists actual copy receipts with layers and retires them on empty
+clip clears. Frozen/current baseline fixtures fail and the fixed fixture passes
+with identical guest memory/pixels and only receipt metadata added to renderer
+state. Legacy1966 saves lack that association and remain unknown; no corrected
+game capture or source-compatible historical recovery proof was established.
+The paired prefix remains1966, sealed1974 stays diagnostic, and the frozen
+source chain is unchanged. Unique2452 records the precise runtime blocker.
+
 ## Final capture attempt: provenance mismatch at 1974 (2026-12-09)
 
 [Run 2448](heroes3-final-active-capture-suffix-through1985-20261209T2448.md)

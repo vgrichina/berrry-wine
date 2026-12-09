@@ -19,7 +19,7 @@ function upload(hwnd,id,color){const b=new Uint8Array(memory.buffer);for(let p=h
 function endpoint(batch){const enc=registry.get('renderer').save(),file=path.join(root,batch+'.wasnap');
   F.writeSnapshot(file,[{tag:'HOST',id:'renderer',data:Buffer.concat([Buffer.from('{"v":1}\0'),F.encodeHost(enc.json,enc.blobs)])}]);
   return {file,boundary:{batch,presentation:{directDraw:observer.endpoint(batch,file),rows:{main:{frameEnds:0}}}}};}
-try{
+(async()=>{try{
   make(7,0x200001);upload(7,0x200001,33);renderer.flushRepaint();const start=endpoint(2);
   upload(7,0x200001,66);upload(7,0x200001,99);renderer.flushRepaint();
   const end=endpoint(3),ledger=observer.finish(),boundaries=[start.boundary,end.boundary],snapshots=[start.file,end.file];
@@ -52,12 +52,40 @@ try{
   assert.equal(base.gdi.presentBestDxOffscreen(true),1);renderer.flushRepaint();const re=rawEndpoint(raw,7),rl=raw.finish();
   assert.equal(D.validateChain(rl,[rs.boundary,re.boundary],[rs.file,re.file]).presentations,1);
   assert.equal(rl.events[0].directDraw[0].kind,'directdraw-frame-layer');raw.release();
-  // A preexisting/restored DX canvas has no fresh selected-copy provenance.
+  // Restore the actual renderer/GDI parts, creating a different canvas. The
+  // next publication must retain the real earlier copy, with no new copy or
+  // guest-memory change. This is the resumed-capture failure, not a new upload.
+  const saved=registry.save(),oldCanvas=renderer.windows[9]._dxFrameLayer.canvas;
+  const before=registry.digests(),guestBefore=Buffer.from(memory.buffer).slice();
+  const copyBefore=base.gdi.dxPresentState.save().fallbackCopySequence;
+  await registry.restore(saved);
+  assert.notEqual(renderer.windows[9]._dxFrameLayer.canvas,oldCanvas);
+  assert.deepEqual(registry.digests(),before,'all saved host parts round trip');
   const restored=D.attach({renderer,ctx,...base,registry,identity:{authoredFixture:true}}),ss=rawEndpoint(restored,8);
   renderer.repaint();const se=rawEndpoint(restored,9),sl=restored.finish();
-  assert.equal(D.validateChain(sl,[ss.boundary,se.boundary],[ss.file,se.file]).presentations,0);restored.release();
+  assert.equal(D.validateChain(sl,[ss.boundary,se.boundary],[ss.file,se.file]).presentations,1);
+  assert.deepEqual(sl.events[0].directDraw,rl.events[0].directDraw);
+  assert.equal(sl.events[0].pixelsSha256,rl.events[0].pixelsSha256);
+  assert.equal(base.gdi.dxPresentState.save().fallbackCopySequence,copyBefore);
+  assert.deepEqual(Buffer.from(memory.buffer),guestBefore);restored.release();
+  // Older saves lack the association. Neither current slot/copy counters nor
+  // identical pixels authorize reconstructing a missing layer receipt.
+  delete renderer.windows[9]._dxFrameLayer.directDrawCopy;
+  const legacy=D.attach({renderer,ctx,...base,registry,identity:{authoredFixture:true}}),ls=rawEndpoint(legacy,10);
+  renderer.repaint();const le=rawEndpoint(legacy,11),ll=legacy.finish();
+  assert.equal(D.validateChain(ll,[ls.boundary,le.boundary],[ls.file,le.file]).presentations,0);legacy.release();
+  // An empty client intersection clears an existing layer. Its previous
+  // receipt must not survive the clear, even in the same observer process.
+  const clipped=D.attach({renderer,ctx,...base,registry,identity:{authoredFixture:true}});
+  assert.equal(base.gdi.presentBestDxOffscreen(true),1);
+  assert(renderer.windows[9]._dxFrameLayer.directDrawCopy);
+  renderer.windows[9].x=100;renderer.windows[9].y=100;
+  assert.equal(base.gdi.presentBestDxOffscreen(true),1);
+  assert.equal(renderer.windows[9]._dxFrameLayer.directDrawCopy,undefined);
+  const cs=rawEndpoint(clipped,12);renderer.repaint();const ce=rawEndpoint(clipped,13),cl=clipped.finish();
+  assert.equal(D.validateChain(cl,[cs.boundary,ce.boundary],[cs.file,ce.file]).presentations,0);clipped.release();
   const forged=D.attach({renderer,ctx,...base,registry,identity:{authoredFixture:true}});
   assert.throws(()=>renderer.observePresentationPublication({output:renderer.canvas},123),/forged publication/);
   renderer.observePresentationPublication=()=>{};assert.throws(()=>forged.endpoint(6,z.file),/hook drift/);
-  console.log('PASS actual DirectDraw composition/coalescing, GDI exclusion, ledger/endpoint tampering and forged-hook rejection');
-}finally{ctx.stopAudio();fs.rmSync(root,{recursive:true,force:true});}
+  console.log('PASS actual DirectDraw composition, snapshot-restored copy identity/pixels/all host digests/guest memory, legacy exclusion, empty-clip retirement and tamper rejection');
+}finally{ctx.stopAudio();fs.rmSync(root,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exitCode=1;});

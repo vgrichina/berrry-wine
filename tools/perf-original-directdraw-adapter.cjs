@@ -49,14 +49,16 @@ function attach({renderer,ctx,host,gdi,registry,identity}){
   let inRepaint=false,composed=false,closed=false,released=false,copyFailure=null,transfers=[];
   let cursor={publications:0,presentations:0,rendererSequence:renderer._immutablePublicationSequence||0,chain:'0'.repeat(64)};
   const events=[],endpoints=[],installed={};
-  const copied=new WeakMap(),fallback=gdi.fallbackObservation,priorCopy=fallback?.copy;
+  const fallback=gdi.fallbackObservation,priorCopy=fallback?.copy;
   check(fallback&&priorCopy===null,'unwrapped native DirectDraw fallback observer');
   const onCopy=row=>{
     try{
     check(row.source==='selected-fallback'&&row.memory===ctx.getMemory()&&row.window===renderer.windows[row.hwnd]&&
       row.layer===row.window?._dxFrameLayer&&row.destination===row.layer?.canvas,'actual DirectDraw fallback copy');
-    if(row.copied)copied.set(row.destination,{hwnd:row.hwnd,kind:'directdraw-frame-layer',slot:row.surface.slot,
-      allocationGeneration:row.allocationGeneration,copyGeneration:row.copyGeneration});
+    const receipt=row.layer.directDrawCopy;
+    if(row.copied)check(equal(receipt,{source:'selected-fallback',hwnd:row.hwnd,slot:row.surface.slot,
+      allocationGeneration:row.allocationGeneration,copyGeneration:row.copyGeneration}),'selected copy receipt');
+    else check(!receipt,'empty clip retained copy receipt');
     }catch(e){copyFailure=e;throw e;}
   };
   fallback.copy=onCopy;
@@ -71,8 +73,20 @@ function attach({renderer,ctx,host,gdi,registry,identity}){
     const p=source?._waCanonicalPresentation;
     if(p?.directDraw&&p.targetHwnd&&gdi.surfacePresentations.get(p.id)===p)
       transfers.push({hwnd:p.targetHwnd,kind:'canonical-directdraw'});
-    const copy=copied.get(source);
-    if(copy&&this.windows[copy.hwnd]?.visible&&this.windows[copy.hwnd]._dxFrameLayer?.canvas===source)transfers.push(copy);
+    // The host records this only at the actual copy. Renderer snapshots keep
+    // it on the owning layer; old snapshots without it remain unknown. Do not
+    // infer a receipt from current slot counters or pixel equality.
+    for(const win of Object.values(this.windows)){
+      const layer=win?._dxFrameLayer,copy=layer?.directDrawCopy;
+      if(win.visible&&layer?.canvas===source&&copy){
+        check(copy.source==='selected-fallback'&&copy.hwnd===win.hwnd&&
+          Number.isSafeInteger(copy.slot)&&copy.slot>=0&&
+          Number.isSafeInteger(copy.allocationGeneration)&&copy.allocationGeneration>=0&&
+          Number.isSafeInteger(copy.copyGeneration)&&copy.copyGeneration>0,'layer copy receipt');
+        transfers.push({hwnd:copy.hwnd,kind:'directdraw-frame-layer',slot:copy.slot,
+          allocationGeneration:copy.allocationGeneration,copyGeneration:copy.copyGeneration});
+      }
+    }
     return original.call(this,source,...args);
   });
   wrap('observePresentationPublication',original=>function(display,sequence){
