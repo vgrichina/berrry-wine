@@ -122,7 +122,7 @@ jobs:
   # own single "shard". Same build, sandbox and accounting as the unit job.
   e2e:
     name: build + ${{ matrix.tier }} ${{ matrix.shard }}/${{ matrix.count }}
-    if: github.event_name != 'pull_request'
+    if: true # TRIAL ONLY
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -182,7 +182,7 @@ jobs:
   e2e-summary:
     name: e2e + smoke summary
     needs: e2e
-    if: always() && github.event_name != 'pull_request'
+    if: always() # TRIAL ONLY
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
