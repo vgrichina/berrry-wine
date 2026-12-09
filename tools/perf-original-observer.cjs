@@ -12,12 +12,13 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const check=(v,m)=>{if(!v)throw Error('original observer: '+m);};
 const authoredOutputs=new WeakMap();
 const pin=file=>({path:path.resolve(file),sha256:sha(fs.readFileSync(file))});
-function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null,optimized=true,blockCrossings=false,windowPolicy}) {
+function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBatch,serializedWriters=false,display=null,optimized=true,blockCrossings=false,windowPolicy,captureSegment=false}) {
   check(serializedWriters===true,'exclusive serialized original writers required; concurrent Workers unsupported');
   check(memory instanceof WebAssembly.Memory,'actual memory required');
   check(Number.isSafeInteger(startBatch)&&startBatch>0&&Number.isSafeInteger(endBatch)&&endBatch>startBatch,'batch window');
   check(typeof optimized==='boolean','boolean optimization policy required');
   check(typeof blockCrossings==='boolean'&&(!blockCrossings||optimized),'explicit optimized block-crossing policy required');
+  check(typeof captureSegment==='boolean','explicit partial segment policy required');
   const importOwners=new WeakMap();
   const emptyMidi=optimized?require('../lib/midi-service-write-set.js').isEmptyService:null;
   const readonlyCalls=optimized?{
@@ -207,10 +208,13 @@ function create({sourceBytes,memory,input,sourceFiles,registry,startBatch,endBat
     const duration=boundaries[1].guestMilliseconds-boundaries[0].guestMilliseconds;
     const displayProof=displayObserver?.finish();
     const actualPresentations=displayProof?.report?.presentations??displayProof?.report?.gdiDisplayChanges??0;
-    require('./perf-active-window.cjs').validate({guestMilliseconds:duration,presentedFrames:windowPolicy?actualPresentations:1},windowPolicy);
+    // A sealed segment is deliberately NOT a qualifying whole-window original.
+    // Keep every byte/crossing check above and below; only defer corpus window
+    // admission until the complete, joined series has actually been captured.
+    if(!captureSegment)require('./perf-active-window.cjs').validate({guestMilliseconds:duration,presentedFrames:windowPolicy?actualPresentations:1},windowPolicy);
     check(proof.crossings.events===2*(imports+exports),'missing/truncated original crossing');
     state='closed';
-    const observation={schemaVersion:1,kind:'original-full-state-observation',inputSha256:inputPin.sha256,
+    const observation={schemaVersion:1,kind:captureSegment?'original-full-state-segment':'original-full-state-observation',inputSha256:inputPin.sha256,
       endpoints:proof.endpoints,crossings:proof.crossings,inputCoverage:{encoding:'compressed-input-coverage-v1',sha256:coverage.digest('hex')},
       producer:{schemaVersion:1,mode:'live-original-import-export-hooks-v1',adapterSha256:toolSha256[__filename],toolSha256,
         sourceSha256:sha(source),wasmSha256:sha(wasm),input:inputPin,sources,snapshots:snapshotPins,
@@ -237,10 +241,15 @@ function writeEvidence(directory,observation){
 // An explicit live capability, not a signature root supplied by a caller.
 // A recovered/serialized artifact can be inspected but cannot mint a new run.
 function authenticate(observation){
-  check(authoredOutputs.has(observation)&&authoredOutputs.get(observation)===sha(JSON.stringify(observation)),
+  check(observation?.kind==='original-full-state-observation'&&authoredOutputs.has(observation)&&authoredOutputs.get(observation)===sha(JSON.stringify(observation)),
     'unchanged live original adapter output required');
   if(observation.producer.d3dim)require('./perf-original-d3dim-adapter.cjs').authenticate(observation.producer.d3dim);
   if(observation.producer.opengl)require('./perf-original-opengl-adapter.cjs').authenticate(observation.producer.opengl);
   return observation;
 }
-module.exports={create,writeEvidence,authenticate};
+function authenticateSegment(observation){
+  check(observation?.kind==='original-full-state-segment'&&authoredOutputs.has(observation)&&authoredOutputs.get(observation)===sha(JSON.stringify(observation)),
+    'unchanged live partial segment required');
+  return observation;
+}
+module.exports={create,writeEvidence,authenticate,authenticateSegment};

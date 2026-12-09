@@ -16,10 +16,14 @@ function configure(args){
   check(flags.length===1,'one observation mode');
   const recording=flags[0].startsWith('--perf-record='),configFile=path.resolve(flags[0].slice(flags[0].indexOf('=')+1));
   const c=JSON.parse(fs.readFileSync(configFile));
+  const continuation=c.captureSegment?require('./perf-capture-continuation.cjs'):null;
+  if(continuation)check(c.presentation==='directdraw'&&c.quitBatch===undefined&&c.captureSegment.phase===(recording?'record':'original'),
+    'explicit DirectDraw segment phase without post-window guest work required');
+  const maxTimeout=continuation?9600000:900000;
   check(c.presentation===undefined||['gdi','directdraw','d3dim','opengl'].includes(c.presentation),'presentation adapter');
   check(path.isAbsolute(c.directory)&&Number.isSafeInteger(c.startBatch)&&c.startBatch>0&&
     Number.isSafeInteger(c.endBatch)&&c.endBatch>c.startBatch,'absolute NEW directory and batch window');
-  check(Number.isSafeInteger(c.timeoutMs)&&c.timeoutMs>0&&c.timeoutMs<=900000,'finite timeout <=900000');
+  check(Number.isSafeInteger(c.timeoutMs)&&c.timeoutMs>0&&c.timeoutMs<=maxTimeout,'finite capture timeout');
   if(c.quitBatch!==undefined)check(Number.isSafeInteger(c.quitBatch)&&c.quitBatch>c.endBatch&&
     args.some(a=>/^--max-batches=\d+$/.test(a)&&+a.split('=')[1]>c.quitBatch),'explicit CLI quit after window and before outer bound required');
   check(c.recordTimeoutMs===undefined||(Number.isSafeInteger(c.recordTimeoutMs)&&c.recordTimeoutMs>0&&c.recordTimeoutMs<=900000),'finite recording timeout <=900000');
@@ -34,7 +38,7 @@ function configure(args){
   check(args.includes('--no-build')&&args.some(a=>a.startsWith('--wasm='))&&
     args.includes('--live-present'),'pinned module, deterministic clock and live renderer required');
   check(args.some(a=>/^--max-batches=\d+$/.test(a)&&+a.split('=')[1]>c.endBatch)&&
-    args.some(a=>/^--max-seconds=\d+$/.test(a)&&+a.split('=')[1]>0&&+a.split('=')[1]<=900),'finite guest bounds required');
+    args.some(a=>/^--max-seconds=\d+$/.test(a)&&+a.split('=')[1]>0&&+a.split('=')[1]<=maxTimeout/1000),'finite guest bounds required');
   const invocationArgs=[...args];
   const executionArgs=args.filter(a=>!/^--perf-(original|record)=/.test(a));
   const loadArgs=executionArgs.filter(a=>a.startsWith('--snapshot-load='));
@@ -47,17 +51,33 @@ function configure(args){
   const root=path.resolve(c.directory),dir=path.join(root,recording?'record':'original');
   check(path.basename(root)===c.app,'app must match suite directory');
   if(!recording){fs.mkdirSync(root);write(path.join(root,'invocation.json'),{node:process.execPath,nodeVersion:process.version,args:[...args],configFile,configSha256:sha(fs.readFileSync(configFile)),config:c});}
-  else check(equal(JSON.parse(fs.readFileSync(path.join(root,'invocation.json'))).config,c),'record configuration drift');
+  else {
+    const original=JSON.parse(fs.readFileSync(path.join(root,'invocation.json'))).config;
+    if(continuation){
+      const common=v=>{const {captureSegment,snapshotLoad,...rest}=v;return rest;};
+      check(equal(common(original),common(c))&&original.captureSegment?.phase==='original'&&c.captureSegment.reference,
+        'independent segment configuration/reference required');
+    }else check(equal(original,c),'record configuration drift');
+  }
   fs.mkdirSync(dir);
   args.push('--snapshot-save='+c.startBatch+':'+path.join(dir,'start.wasnap')+','+c.endBatch+':'+path.join(dir,'end.wasnap'));
+  if(continuation)args.push('--snapshot-save-exit');
   let bridge,recorder,observation,source,wasm,input,actualMemory,actualInputSpec,lastTopBatch=null,quitReceipt=null;
   function attach({sourceBytes,memory,ctx,base,renderer,registry,exe,executableBytes,inputSpec}){
     check(memory.buffer.byteLength===536870912,'strict full512 memory required');
     source=Buffer.from(sourceBytes);wasm=require('../lib/snapshot/wasm-state.js').prepareModuleBytes(source);actualMemory=memory;actualInputSpec=inputSpec;
+    if(continuation){
+      continuation.admit({segment:c.captureSegment,startBatch:c.startBatch,endBatch:c.endBatch,inputSpec,
+        sourceSha256:sha(source),wasmSha256:sha(wasm)});
+      if(c.captureSegment.previous){
+        const previous=JSON.parse(fs.readFileSync(continuation.verified(c.captureSegment.previous)));
+        check(load&&equal(JSON.parse(fs.readFileSync(c.snapshotLoad.path)).snapshot,previous.snapshots[1]),'load exact preceding end snapshot');
+      }
+    }
     if(c.quitBatch!==undefined){const entries=(inputSpec||'').split(',');
       check(entries.at(-1)===c.quitBatch+':stop'&&entries.filter(e=>e.split(':')[1]==='stop').length===1,
         'one final explicit scheduled CLI stop matching quitBatch required');}
-    input=path.join(root,'input.json');
+    input=path.join(continuation?dir:root,'input.json');
     const fileArg=executionArgs.find(a=>a.startsWith('--input-file='));
     check(executableBytes && Buffer.from(executableBytes).equals(fs.readFileSync(exe)), 'loaded executable differs from source');
     load?.admitExecutable(exe,executableBytes);
@@ -66,7 +86,8 @@ function configure(args){
       input:fileArg?{path:path.resolve(fileArg.slice(13)),sha256:sha(fs.readFileSync(fileArg.slice(13)))}:
         {value:executionArgs.find(a=>a.startsWith('--input='))?.slice(8)||null},
       regionMap:process.env.WINE_REGION_MAP||null,...(load?{earnedSnapshotLoad:c.snapshotLoad}:{})};
-    if(recording)check(equal(JSON.parse(fs.readFileSync(input)),inputIdentity),'record runtime/input drift');
+    if(recording&&!continuation)check(equal(JSON.parse(fs.readFileSync(input)),inputIdentity),'record runtime/input drift');
+    else if(recording)write(input,inputIdentity);
     else {write(input,inputIdentity);fs.writeFileSync(path.join(root,'base.wasm'),source,{flag:'wx'});fs.writeFileSync(path.join(root,'module.wasm'),wasm,{flag:'wx'});}
     if(recording)check(source.equals(fs.readFileSync(path.join(root,'base.wasm'))),'record module drift');
     const repo=path.resolve(__dirname,'..'),sources=new Set([__filename,path.join(repo,'host.js'),path.join(repo,'test/run.js'),path.resolve(exe),configFile]);
@@ -104,11 +125,11 @@ function configure(args){
         files:[...sources].sort().map(f=>({path:f,sha256:sha(fs.readFileSync(f))})),node:process.execPath,nodeVersion:process.version});
     }
     bridge=O.create({sourceBytes:source,memory,input,sourceFiles:[...sources].sort(),registry,
-      startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,blockCrossings:c.memoryReader?.kind==='full-memory-sha256-block-crossings-v1',windowPolicy:c.windowPolicy,
+      startBatch:c.startBatch,endBatch:c.endBatch,serializedWriters:true,blockCrossings:c.memoryReader?.kind==='full-memory-sha256-block-crossings-v1',windowPolicy:c.windowPolicy,captureSegment:!!continuation,
       display:{kind:c.presentation,renderer,ctx,...base}});
     if(recording)recorder=require('./wasm-replay/record.js').create({file:path.join(dir,'window.warp.gz'),wasmBytes:wasm,memory,
       maxPages:8192,from:c.startBatch,to:c.endBatch,sync:'all',scanThreads:0,compression:'gzip',
-      outputBudget:c.outputBudget||8*1024*1024,segmentBytes:1024*1024,guest:null});
+      outputBudget:c.outputBudget||(continuation?128:8)*1024*1024,segmentBytes:1024*1024,guest:null});
     return api;
   }
   function instantiate(module,imports){
@@ -155,6 +176,16 @@ function configure(args){
   }
   async function complete({normalExit,exitCode,inputsReleased,terminationSignal}){
     check(observation&&bridge.state==='released','complete original window required');
+    if(continuation){
+      check(lastTopBatch===c.endBatch&&!normalExit&&exitCode===null&&!terminationSignal,'stop at exact sealed snapshot boundary required');
+      // Held buttons/queues are deliberately preserved IN the end WASNAP.
+      // No post-window input release or guest batch belongs to this interval.
+      write(path.join(dir,'closure.json'),{kind:'sealed-snapshot-stop',normalExit,exitCode,inputsReleased,
+        heldInputInSnapshot:true,lastTopBatch,observationFinished:true,wholeWindowQualified:false});
+      continuation.seal({segment:c.captureSegment,observation,observationFile:path.join(dir,'evidence/original.json'),
+        loadProof:path.join(dir,'load-proof.json'),output:path.join(dir,'segment.json')});
+      return;
+    }
     check((normalExit&&exitCode===0||quitReceipt&&lastTopBatch===c.quitBatch&&terminationSignal===null&&exitCode===null)&&inputsReleased,
       'normal guest exit or acknowledged CLI Quit, no signal and released input required');
     write(path.join(dir,'closure.json'),{normalExit,exitCode,inputsReleased,observationFinished:true,
