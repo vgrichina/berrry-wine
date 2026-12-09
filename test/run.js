@@ -5040,10 +5040,6 @@ async function main() {
     clockOrigin: CLOCK_ORIGIN,
     mapElapsed: startupClock.active && REAL_TICKS ? raw => startupClock.map(raw) : null,
   });
-  const vlanLatency = VLAN_LATENCY && ctx.vlanWire
-    ? require('../lib/vlan-wire').attachLatencyProbe(ctx.vlanWire,
-      () => ({ batch: batchesRun, ms: guestClock.ticks() }))
-    : null;
   // Device consumption and completion eligibility use the same selected time
   // as guest threads. Binding the raw batch clock here made --real-ticks audio
   // race ahead at host publication speed while GetTickCount used wall time.
@@ -6418,6 +6414,12 @@ async function main() {
         fixedWindowCounters.errors.add('thread lifecycle changed inside window');
     } : undefined,
   });
+  // Kept out of the clock-initialization block above, which
+  // test-input-consumption-clock-domain evaluates on its own.
+  const vlanLatency = VLAN_LATENCY && ctx.vlanWire
+    ? require('../lib/vlan-wire').attachLatencyProbe(ctx.vlanWire,
+      () => ({ batch: batchesRun, ms: guestClock.ticks() }))
+    : null;
   // A Worker thread parked in a blocking socket call retries when a frame
   // lands, as in the browser (WineAssembly.joinVlan), not only on its
   // NET_WAIT_RETRY_MS clock.
