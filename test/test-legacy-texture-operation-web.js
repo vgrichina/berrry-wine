@@ -214,8 +214,10 @@ function controls(){
 }
 
 async function runtime(){
-  const dir=process.env.LEGACY_OPERATION_EVIDENCE;assert(dir);fs.mkdirSync(dir,{recursive:true});
-  const hardClose=Date.parse(process.env.LEGACY_OPERATION_HARD_CLOSE);assert(Number.isFinite(hardClose),'explicit finite deadline required');
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_OPERATION_EVIDENCE');
+  // Unset, the hard close is 240 s from now: inside the test runner's 300 s cap.
+  const hardClose=process.env.LEGACY_OPERATION_HARD_CLOSE?Date.parse(process.env.LEGACY_OPERATION_HARD_CLOSE):Date.now()+240000;
+  assert(Number.isFinite(hardClose),'explicit finite deadline required');
   const state={status:'PREPARING',startedAt:new Date().toISOString(),source:cp.execFileSync('git',['rev-parse','HEAD'],{encoding:'utf8'}).trim(),
     preflight:controls(),results:[],negatives:[],injections:[],bootstrap:[],modules:{},limitations:[
       'Generated triangles only; no gameplay/full27/native-backend qualification',
@@ -267,7 +269,7 @@ async function runtime(){
     assert(Date.now()<hardClose-120000,'browser launch needs cleanup margin');
     timer=setTimeout(()=>{state.deadlineExceeded=true;if(browser)browser.close().catch(()=>{});},Math.min(1200000,hardClose-Date.now()-30000));
     state.browserOpenedAt=new Date().toISOString();
-    browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||'/usr/bin/google-chrome',
+    browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||undefined,
       args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});
     state.browser=await browser.version();state.browserPid=browser.process().pid;
     state.profile=browser.process().spawnargs.find(s=>s.startsWith('--user-data-dir='))?.slice(16);

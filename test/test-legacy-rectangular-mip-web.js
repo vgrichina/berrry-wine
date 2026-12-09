@@ -204,8 +204,7 @@ function controls(){
 
 async function runtime(){
   controls();
-  const dir=process.env.RECTANGULAR_MIP_EVIDENCE,moduleDir=process.env.RECTANGULAR_MIP_MODULE_DIR||path.join(ROOT,'build');
-  assert(dir,'RECTANGULAR_MIP_EVIDENCE required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('RECTANGULAR_MIP_EVIDENCE'),moduleDir=process.env.RECTANGULAR_MIP_MODULE_DIR||path.join(ROOT,'build');
   const result={status:'RUNNING',startedAt:new Date().toISOString(),source:process.env.RECTANGULAR_MIP_SOURCE||null,
     fixtureSha256:sha(fs.readFileSync(__filename)),adaptedFixtureSha256:sha(fixtureSource()),
     publicFixtureSha256:sha(fs.readFileSync(path.join(ROOT,'test/test-legacy-texture-rendered-contract.js'))),
@@ -250,7 +249,7 @@ async function runtime(){
             try{row=await vm.runInContext('('+fixtureSource()+')',context)(mode,cfg,oracle.toString(),process.env.RECTANGULAR_MIP_NEGATIVE||null);}
             catch(error){error.partial=context.legacyTextureEvidence;throw error;}
           }else{
-            if(!browser){browser=await require('puppeteer').launch({userDataDir:path.join(dir,'chrome-profile'),headless:true,executablePath:process.env.CHROME||'/usr/bin/google-chrome',args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});result.browser=await browser.version();result.browserPid=browser.process().pid;result.browserArgs=browser.process().spawnargs;browser.process().once('exit',(code,signal)=>{result.browserExit={code,signal};});}
+            if(!browser){browser=await require('puppeteer').launch({userDataDir:path.join(dir,'chrome-profile'),headless:true,executablePath:process.env.CHROME||undefined,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});result.browser=await browser.version();result.browserPid=browser.process().pid;result.browserArgs=browser.process().spawnargs;browser.process().once('exit',(code,signal)=>{result.browserExit={code,signal};});}
             page=await browser.newPage();await page.goto('http://127.0.0.1:'+server.address().port+'/legacy-render-fixture');
             row=await page.evaluate(fixture,mode,cfg,oracle.toString(),process.env.RECTANGULAR_MIP_NEGATIVE||null);
             if(row.status==='PASS')await page.screenshot({path:path.join(dir,name+'-'+format.name+'-'+mode+'-'+webglVersion+'.png')});

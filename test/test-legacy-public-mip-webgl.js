@@ -547,9 +547,13 @@ async function runtime(){
   const selectedFixture=combined?combinedFixtureSource():batched?batchedFixtureSource():fixtureSource();
   const oracleSource=batched?`(function(colors,state,sample){const base=${oracle.toString()};
     return sample.second?base(colors,{...state,n:-4,q:[1,1,1],offset:[.815,.867]},{x:sample.x-16,y:sample.y}):base(colors,state,sample);})`:oracle.toString();
-  const dir=process.env.LEGACY_PUBLIC_MIP_EVIDENCE,moduleDir=process.env.LEGACY_PUBLIC_MIP_MODULE_DIR;
+  const inputs=require('./evidence-inputs');
+  inputs.requireInputs({LEGACY_PUBLIC_MIP_MODULE_DIR:'prebuilt canonical+compat module directory',
+    LEGACY_PUBLIC_MIP_SOURCE:'40-hex Git source the modules were built from',
+    LEGACY_PUBLIC_MIP_MODULE_MANIFEST:'module pin manifest for that source'});
+  const dir=inputs.evidenceDir('LEGACY_PUBLIC_MIP_EVIDENCE'),moduleDir=process.env.LEGACY_PUBLIC_MIP_MODULE_DIR;
   const source=process.env.LEGACY_PUBLIC_MIP_SOURCE;
-  assert(dir&&moduleDir);assert.match(source||'',/^[0-9a-f]{40}$/);
+  assert.match(source,/^[0-9a-f]{40}$/);
   const pins=JSON.parse(fs.readFileSync(process.env.LEGACY_PUBLIC_MIP_MODULE_MANIFEST,'utf8'));
   assert.equal(pins.source,source,'module manifest source must match tested Git source');
   assert.deepEqual(pins.modules.map(m=>m.name).sort(),['wine-assembly.compat.wasm','wine-assembly.wasm']);
@@ -590,7 +594,7 @@ async function runtime(){
     evidence.serverAddress=server.address();
     save();
     evidence.browserOpenedAt=new Date().toISOString();
-    browser=await require('puppeteer').launch({headless:true,executablePath:process.env.CHROME||'/usr/bin/google-chrome',
+    browser=await require('puppeteer').launch({headless:true,executablePath:process.env.CHROME||undefined,
       args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],protocolTimeout:120000});
     evidence.browser=await browser.version();evidence.browserPid=browser.process().pid;
     evidence.browserProfile=browser.process().spawnargs.find(a=>a.startsWith('--user-data-dir='))?.slice('--user-data-dir='.length);

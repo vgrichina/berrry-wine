@@ -37,7 +37,7 @@ async function boot(module, memory, init) {
   return e;
 }
 async function main() {
-  assert(process.env.WA_TEST_WASM,'explicit prebuilt module required');
+  require('./evidence-inputs').defaultTestWasm();
   const module=await WebAssembly.compile(fs.readFileSync(process.env.WA_TEST_WASM));
   const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
   const bytes=new Uint8Array(memory.buffer),view=new DataView(memory.buffer),raw=await boot(module,memory),pe=fixture();

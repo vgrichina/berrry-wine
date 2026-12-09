@@ -69,7 +69,7 @@ async function run(cfg,negative=null){
   catch(error){error.partial=context.legacyTextureEvidence;throw error;}
 }
 async function main(){
-  const dir=process.env.LEGACY_PROCESSED_EVIDENCE;assert(dir,'LEGACY_PROCESSED_EVIDENCE required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_PROCESSED_EVIDENCE');
   const cfg=config(),results=[];
   // Save independent expected coordinates/pixels before executing the module.
   fs.writeFileSync(path.join(dir,'expected-plan.json'),JSON.stringify({oracle:oracle.toString(),states:cfg.states.map(s=>({state:s,uv:s.sets[s.selector].map(a=>[a[0],a[1]??0]),pixels:s.samples.map(p=>oracle(cfg.colors,s,p))}))}));

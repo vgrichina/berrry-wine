@@ -7,7 +7,7 @@ const {createNeLifecycle}=require('../lib/ne-lifecycle');
 const {neLifecycleImage}=require('./helpers/ne-lifecycle-image');
 const {makeFixture}=require('../tools/kernel32-native-fixture');
 async function main(){
-  assert(process.env.WA_TEST_WASM,'explicit prebuilt module required');
+  require('./evidence-inputs').defaultTestWasm();
   const module=await WebAssembly.compile(fs.readFileSync(process.env.WA_TEST_WASM));
   const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
   const imports=createHostImports({getMemory:()=>memory.buffer,renderer:null,resourceJson:{}});

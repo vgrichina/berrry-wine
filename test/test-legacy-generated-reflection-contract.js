@@ -76,7 +76,7 @@ async function run(c,negative=null){
   catch(e){e.partial=context.legacyTextureEvidence;throw e;}
 }
 async function main(){
-  const dir=process.env.LEGACY_REFLECTION_EVIDENCE;assert(dir,'LEGACY_REFLECTION_EVIDENCE required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_REFLECTION_EVIDENCE');
   const c=config(),cells=[];
   fs.writeFileSync(path.join(dir,'expected-plan.json'),JSON.stringify({oracle:oracle.toString(),reflection,states:c.states.map(s=>({state:s,pixels:s.samples.map(p=>oracle(c.colors,s,p))}))}));
   try{

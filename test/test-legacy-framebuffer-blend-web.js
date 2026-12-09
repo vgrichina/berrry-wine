@@ -303,9 +303,8 @@ async function runtime() {
   const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto'),cp=require('node:child_process');
   const ROOT=path.resolve(__dirname,'..'),base=require('./test-legacy-texture-rendered-contract');
   const offline=process.argv.includes('--offline');
-  const out=process.env.FRAMEBUFFER_EVIDENCE||(offline?null:undefined);
+  const out=offline?(process.env.FRAMEBUFFER_EVIDENCE||null):require('./evidence-inputs').evidenceDir('FRAMEBUFFER_EVIDENCE');
   const dependent=!!process.env.FRAMEBUFFER_DEPENDENT;
-  assert(out||offline,'FRAMEBUFFER_EVIDENCE must name an ignored run directory');
   if(out)fs.mkdirSync(out,{recursive:true});
   const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
   const scripts=['region-map.generated','gl-command-stream','d3d-command-stream','guest-rpc','guest-thread-host','render-worker','gpu-backend','d3d9-shader','d3d-shader-ir','render-clear',

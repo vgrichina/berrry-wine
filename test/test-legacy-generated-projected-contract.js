@@ -83,7 +83,7 @@ async function run(c,negative=null){
   catch(e){e.partial=context.legacyTextureEvidence;throw e;}
 }
 async function main(){
-  const dir=process.env.LEGACY_PROJECTED_EVIDENCE;assert(dir,'LEGACY_PROJECTED_EVIDENCE required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_PROJECTED_EVIDENCE');
   const c=config(),cells=[];
   fs.writeFileSync(path.join(dir,'expected-plan.json'),JSON.stringify({oracle:oracle.toString(),camera,geometricW,states:c.states.map(s=>({state:s,pixels:s.samples.map(p=>oracle(c.colors,s,p))}))}));
   for(const vb of [false,true])for(const indexed of [false,true])for(const queued of [false,true]){

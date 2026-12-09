@@ -40,8 +40,8 @@ function asyncLoaderFixture() {
 }
 
 async function main() {
-  const wasm = process.env.WA_TEST_WASM;
-  assert(wasm && fs.existsSync(wasm), 'WA_TEST_WASM must pin an existing module; no build permitted');
+  const wasm = require('./evidence-inputs').defaultTestWasm();
+  assert(fs.existsSync(wasm), 'WA_TEST_WASM must pin an existing module; no build permitted');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wa-cli-failure-drain-'));
   let child;
   try {

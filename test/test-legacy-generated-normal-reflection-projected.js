@@ -91,7 +91,7 @@ async function run(c,negative=null){
   catch(e){e.partial=context.legacyTextureEvidence;throw e;}
 }
 async function main(){
-  const dir=process.env.LEGACY_NORMAL_REFLECTION_PROJECTED_EVIDENCE;assert(dir,'LEGACY_NORMAL_REFLECTION_PROJECTED_EVIDENCE required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_NORMAL_REFLECTION_PROJECTED_EVIDENCE');
   const c=config(),cells=[];
   fs.writeFileSync(path.join(dir,'expected-plan.json'),JSON.stringify({oracle:oracle.toString(),normal,reflection,geometricW,states:c.states.map(s=>({state:s,pixels:s.samples.map(p=>oracle(c.colors,s,p))}))}));
   for(const mode of (process.env.LEGACY_NORMAL_REFLECTION_PROJECTED_BASELINE?[1,3]:[null]))

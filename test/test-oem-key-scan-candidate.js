@@ -13,8 +13,9 @@ const apiTable = require('../src/api_table.json');
 const option = name => process.argv.find(arg => arg.startsWith('--' + name + '='))?.split('=').slice(1).join('=');
 
 async function main() {
+  require('./evidence-inputs').requireArgs({wasm: 'explicitly selected prebuilt module',
+    fixture: 'PE fixture', 'fixture-sha256': 'its sealed SHA-256'});
   const wasmPath = option('wasm'), fixturePath = option('fixture');
-  assert.ok(wasmPath && fixturePath, '--wasm and --fixture are required');
   const bytes = fs.readFileSync(wasmPath);
   console.log('wasm SHA256 ' + crypto.createHash('sha256').update(bytes).digest('hex'));
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });

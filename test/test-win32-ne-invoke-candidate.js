@@ -40,7 +40,7 @@ function neFixture(code) {
   b.set([1,1,0,0,0,0],n+0x60);b.set(code,0x200);return b;
 }
 async function main() {
-  assert(process.env.WA_TEST_WASM,'explicit prebuilt module required');
+  require('./evidence-inputs').defaultTestWasm();
   const module=await WebAssembly.compile(fs.readFileSync(process.env.WA_TEST_WASM));
   const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
   const bytes=new Uint8Array(memory.buffer),view=new DataView(memory.buffer),e=await boot(module,memory),pe=fixture();

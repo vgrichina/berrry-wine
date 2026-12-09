@@ -35,6 +35,7 @@ function images() {
 const state = link => Promise.all(['eip','esp','eax','ebx','ecx','edx','esi','edi','yield_reason']
   .map(n => link.callExport('get_' + n)));
 async function main() {
+  require('./evidence-inputs').requireInputs({WA_TEST_WASM: 'the admitted canonical binary, sha256 ' + CANONICAL});
   const bytes = fs.readFileSync(process.env.WA_TEST_WASM);
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), CANONICAL);
   const module = await WebAssembly.compile(bytes);

@@ -120,7 +120,7 @@ async function run(config,negative=null){
   catch(error){error.partial=context.legacyTextureEvidence;throw error;}
 }
 async function main(){
-  const dir=process.env.LEGACY_PV_EVIDENCE;assert(dir,'LEGACY_PV_EVIDENCE required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_PV_EVIDENCE');
   const config=accepted.config();
   config.states=require('./test-legacy-coordinate-dimensions').plan().states.filter(s=>s.flags===0);
   // Different dimensional declarations exercise truncation and the standard

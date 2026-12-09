@@ -98,7 +98,7 @@ async function run(config,negative=null){
   catch(error){error.partial=context.legacyTextureEvidence;throw error;}
 }
 async function main(){
-  const dir=process.env.LEGACY_VB_EVIDENCE;assert(dir,'LEGACY_VB_EVIDENCE directory required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_VB_EVIDENCE');
   const config=accepted.config(),results=[];
   // All dimensions 3/4, mixed offsets/selectors, ordinary/projected COUNT2-4,
   // geometric w and mip gradients. No direct-path rerun is hidden here.

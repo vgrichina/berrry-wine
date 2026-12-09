@@ -153,7 +153,7 @@ async function run(cfg,negative=null){
   try{return await vm.runInContext('('+fixtureSource()+')',context)('software',cfg,oracle.toString(),negative);}catch(e){e.partial=context.legacyTextureEvidence;throw e;}
 }
 async function main(){
-  const dir=process.env.LEGACY_STRIDED_EVIDENCE;assert(dir,'LEGACY_STRIDED_EVIDENCE required');fs.mkdirSync(dir,{recursive:true});
+  const dir=require('./evidence-inputs').evidenceDir('LEGACY_STRIDED_EVIDENCE');
   const cfg=config(),baseline=process.argv.includes('--baseline');
   fs.writeFileSync(path.join(dir,'expected-plan.json'),JSON.stringify({oracle:oracle.toString(),states:cfg.states.map(state=>({state,uv:state.samples.map(p=>oracle(cfg.colors,state,p,true)),pixels:state.samples.map(p=>oracle(cfg.colors,state,p))}))}));
   try{
