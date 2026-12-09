@@ -105,3 +105,5 @@ also remain open.
 This was offline Node/Wasm work only. Box ID/state/expiry: not applicable.
 No Chrome, game runtime, boat API, workers, deployment or lifecycle action was
 used; the coordinator owns future runtime allocation and shutdown.
+
+> **2026-12-09 (issue #43):** test-legacy-positional-specular-lighting.js was deleted: it spliced into a test seam that 51ca79f5d removed with the old JS D3DIM GPU path, so it could no longer run. Recover it from git history if the contract is ever re-tested.

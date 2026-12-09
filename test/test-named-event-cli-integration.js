@@ -124,8 +124,8 @@ async function main() {
   assert.equal(p.h.close_event(manual), 0);
   assert.equal(p.h.set_event(recreated), 1);
   // Finite waits from an ordinary frame have been supported since the
-  // authority reserves finite wakes (26440fa1e; test-named-event-finite-single
-  // covers them). Still unsupported, and still non-consuming: INFINITE from
+  // authority reserves finite wakes (26440fa1e; test-named-event-cli-reservation-
+  // regressions covers them). Still unsupported, and still non-consuming: INFINITE from
   // any frame, and any non-zero timeout from a nested SendMessage frame,
   // which cannot park.
   for (const depth of [0, 1]) {

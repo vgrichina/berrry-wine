@@ -105,3 +105,5 @@ unadvertised. COUNT2, clipping, nonrigid normals, strided generation, native
 ProcessVertices output, native Windows, full27 and gameplay remain unqualified.
 Next is separately scoped native ProcessVertices evidence or a distinct
 demonstrated supported rendering failure; this single task stops here.
+
+> **2026-12-09 (issue #43):** test-legacy-generated-normal-reflection-projected.js was deleted (test-legacy-generated-projected-webgl.js was already gone): it spliced into a test seam that 51ca79f5d removed with the old JS D3DIM GPU path, so it could no longer run. Recover it from git history if the contract is ever re-tested.

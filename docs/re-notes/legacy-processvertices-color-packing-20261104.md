@@ -121,3 +121,5 @@ Windows parity, application gameplay and the broader legacy capability audit.
 Next is a separately scoped supported computed-lighting or other demonstrated
 positive-path failure; these passing preservation cases justify no producer
 change. This single assignment is complete and stops here.
+
+> **2026-12-09 (issue #43):** test-legacy-processvertices-color-packing.js was deleted: it spliced into a test seam that 51ca79f5d removed with the old JS D3DIM GPU path, so it could no longer run. Recover it from git history if the contract is ever re-tested.

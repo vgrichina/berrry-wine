@@ -75,3 +75,5 @@ publication joins. Full27, parity, audio and FPS remain open.
 Box ID/state: **not allocated**. Expiry and stop receipt: **not applicable**.
 No old box was resumed, stopped or deleted. No original, public deployment,
 subworker, private input handler or game/clock/configuration patch was used.
+
+> **2026-12-09 (issue #43):** test-d3dim-command-wait-handoff-web.js was deleted: it expected D3DIM to reach the legacy render endpoint (lib/guest-thread-host.js `_renderLegacyEndpoint`), which D3DIM no longer uses since it runs only through the WAT GPU stream. Recover it from git history if the contract is ever re-tested.

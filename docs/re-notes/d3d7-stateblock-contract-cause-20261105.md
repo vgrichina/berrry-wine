@@ -197,3 +197,5 @@ specifies the supplied matrix multiplied by the selected current matrix, but
 does not discuss recording. Its absence from the separate nine-method recording
 list remains insufficient to invent a recording error or no-op. No production
 change, build, COM fixture or game run was performed for this supplement.
+
+> **2026-12-09 (issue #43):** test-legacy-supported-computed-lighting.js was deleted: it spliced into a test seam that 51ca79f5d removed with the old JS D3DIM GPU path, so it could no longer run. Recover it from git history if the contract is ever re-tested.

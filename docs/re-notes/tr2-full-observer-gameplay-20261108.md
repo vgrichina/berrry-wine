@@ -164,3 +164,5 @@ blocker. Next is a separately authorized watched original using live boundary
 admission, followed by reviewed bounded movement and documented weapon
 consequence with exact publication joins. Full27, parity, audio, game FPS and
 simulation FPS remain open.
+
+> **2026-12-09 (issue #43):** test-d3dim-publication-live-arm-web.js was deleted: it expected D3DIM to reach the legacy render endpoint (lib/guest-thread-host.js `_renderLegacyEndpoint`), which D3DIM no longer uses since it runs only through the WAT GPU stream. Recover it from git history if the contract is ever re-tested.

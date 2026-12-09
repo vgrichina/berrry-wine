@@ -98,3 +98,18 @@ Free `/home` remained above 1.5 GB at sampled checks. Next is a separately
 authorized original run with fresh live/media identity and its real ordinary
 input/release caller; this task claims only offline current-module compatibility.
 Single-task STOP after the explicit-path commit and authenticated main publication.
+
+## 2026-12-09: structural admission replaces the hash allowlist (issue #43)
+
+The two-hash allowlist above refused every build after a331104e9, so the
+observer could never run on what ships and both observer tests failed forever.
+On owner decision, `lib/drakan-observer-worker.js` `verifyModuleShape` now
+parses the module and requires every export the observer and adapter call
+(`run`, `get_image_base`, `get_current_thread_id`, `null_diag_root/token`,
+`drakan_actor_observer_version/arm/cancel/get`), the wrapped
+`host.di_keyboard_buffer` import and the shared `host.memory` import, each with
+its exact signature (`REQUIRED_MODULE_SHAPE`); a miss throws
+`Drakan module structure: ...` naming it. `host.js` no longer hashes the
+compile bytes; the owning Worker refuses a bad build at init. The SHA-256 is
+still computed and still binds the owner to the exact bytes.
+`tools/drakan-real-caller*.cjs` still pin a320 for their live evidence run.

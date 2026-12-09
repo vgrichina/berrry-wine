@@ -2,8 +2,8 @@
 'use strict';
 
 // Expanded public COM fixture (the projected-coordinate-contract plan plus the
-// owning-Worker captured-matrix fault seam), consumed by
-// test-legacy-generated-coordinate-contract.js. The default run renders it in
+// owning-Worker captured-matrix fault seam). Its old consumer chain
+// (test-legacy-generated-*) was deleted in issue #43. The default run renders it in
 // node through the WAT rasterizer ('software') and the WAT GPU stream producer
 // into lib/gpu-stream-software.js ('gps'); --plan runs the analytic and
 // isolated captured-matrix controls. The browser WebGL runner, its served

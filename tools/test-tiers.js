@@ -121,9 +121,6 @@ const E2E_EXCEPTIONS = Object.freeze([
   'test-legacy-dimensional-vertex-buffer.js',
   'test-legacy-processvertices-dimensional.js',
   'test-legacy-processed-texture-transform.js',
-  'test-legacy-generated-reflection-contract.js',
-  'test-legacy-generated-projected-contract.js',
-  'test-legacy-generated-normal-reflection-projected.js',
   'test-legacy-strided-dimensions.js',
   'test-listbox-ownerdraw.js',
   'test-local-candidates-playability.js',
@@ -166,31 +163,11 @@ const SMOKE_TESTS = Object.freeze([
 // desired state.
 const QUARANTINE_REASONS = Object.freeze({
   'test-legacy-projection-fog-composition.js':
-    'Obsolete harness, pending owner decision to delete or rewrite (issue #43): it splices into the queued held-native-Worker ' +
-    'block of test-legacy-projected-coordinate-contract.js (seam "await setState({...state,flags:0,selector:0,matrix:identity});"), ' +
-    'which 51ca79f5d removed with the old JS D3DIM GPU path, and its --wasm route asserts held-command immutability and ' +
-    'queued records only that path produced. test-legacy-variable-q-fog.js reuses this fixture (SKIPs in CI for calc.exe).',
-  'test-named-event-reserved-cli.js':
-    'Obsolete pre-fix reproducer, pending owner decision (issue #43): its own banner says "BLOCKER reproducer, not reservation/CLI ' +
-    'acceptance"; it slices the old wh.wait_single = (handle, timeout) => { adapter, which e4cf85551 replaced (it now takes an entry), ' +
-    'and asserts the pre-fix behaviour. Current acceptance: test-named-event-cli-end-to-end.js, test-named-event-cli-reservation-regressions.js.',
-  'test-named-event-worker-entry-boundary.js':
-    'Obsolete consumer-boundary diagnostic, pending owner decision (issue #43): slices the same pre-e4cf85551 wh.wait_single adapter ' +
-    'and asserts the pre-fix behaviour; covered now by test-named-event-cli-end-to-end.js.',
-  'test-named-event-finite-single.js':
-    'Historical old-ABI suite (issue #43): standalone it slices the pre-e4cf85551 wh.wait_single adapter. Keep the file: ' +
-    'test-named-event-cli-reservation-regressions.js loads it as a module and rewrites it for the current ABI, which is where it runs.',
-  'test-legacy-count1-texture.js':
-    'Obsolete harness, pending owner decision (issue #43): same seam as test-legacy-projection-fog-composition.js ' +
-    '("setState({...state,flags:0,selector:0,matrix:identity})"), which no base fixture contains since 51ca79f5d deleted the JS D3DIM GPU path.',
-  'test-legacy-generated-coordinate-contract.js':
-    'Obsolete harness, pending owner decision (issue #43): same deleted 51ca79f5d seam as test-legacy-count1-texture.js.',
-  'test-d3dim-command-wait-handoff-web.js':
-    'Obsolete harness, pending owner decision (issue #43): expects a D3DIM flip to open link._renderLegacyEndpoint ("actual render ' +
-    'endpoint"), but D3DIM runs only through the GPU stream ($d3dim_gpu_call -> $d3dim_gps_call) and never reaches that endpoint ' +
-    '(lib/guest-thread-host.js). host.js armD3dimPublicationObservation still requires it, so that instrumentation is dead for D3DIM.',
-  'test-d3dim-publication-live-arm-web.js':
-    'Obsolete harness, pending owner decision (issue #43): same legacy render endpoint as test-d3dim-command-wait-handoff-web.js.',
+    'Standalone run is obsolete (issue #43): it splices into the queued held-native-Worker block of ' +
+    'test-legacy-projected-coordinate-contract.js (seam "await setState({...state,flags:0,selector:0,matrix:identity});"), which ' +
+    '51ca79f5d removed with the old JS D3DIM GPU path. Kept on owner review (2026-12-09) because its plan() is live: ' +
+    'test-legacy-variable-q-fog.js -> test-legacy-clipped-depth-fog.js builds its states from it, and clipped-depth-fog --wasm ' +
+    'still renders and passes against the current build. Delete only together with a rewrite of that plan chain.',
 });
 
 const unitExceptions = new Set(UNIT_EXCEPTIONS);
