@@ -468,3 +468,21 @@ by fresh retained-file inspection; actual final segment has 7 publications.
 No guest rerun, weaker field check or redraw was used. Recovery/resume lives
 in unique2460; whole 1847 / 100 publications / native 5 d8 + 5 SM remain incomplete.
 No deeper achievement, capture-CPU timing or prefix-native performance claim.
+
+## Actual frozen-runtime full-state pair through 1751 (2026-12-09)
+
+[The 2476 continuation](diablo-exact-capture-suffix-through1751-20261209T2476.md)
+seals ORIGINAL and independent RECORD 1735..1743..1751, indices 4/5, without
+rerunning completed 1703..1735. Each phase starts its own 1735 save and joins
+its own new 1743 endpoint. New suffix: 16 authentic publications, 144458
+crossings and 4331616 guest milliseconds. Joined prefix: 47 publications,
+472280 crossings and 12658450 guest milliseconds. All 512 MiB including zeros,
+3 actual instances, 4466 twin globals (base 4465), 19 hosts, 23 snapshot chunks,
+crossings, input coverage, unchanged queues, all publication fields and genuine
+same-process copy receipts compare exactly. Counts are ledger-derived; the
+ordinary 1748 release remains unchanged. Four guest and four finite inspection
+scopes closed 0/null/no leaks on distinct sequential quiet boxes, with SHA/fsync
+retention before archive. Frozen 2fb host / 48de626 tools / canonical7c3d / twin2666
+/ oldmap / Node24.22.1 remain distinct from current main and later rendering fixes.
+Recovery/resume is in unique2476. Whole1847/100 publications/fullcorpus/native
+5 d8 + 5 SM remain incomplete; no new performance claim or worker.
