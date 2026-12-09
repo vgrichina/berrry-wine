@@ -26,6 +26,8 @@ ${globalNames.map(n => `(global $${n} (mut i32) (i32.const 0))`).join('\n')}
 (func $invocation_current (result i64) (global.get $token))
 (func $gl32 (param $a i32) (result i32) (i32.load (local.get $a)))
 (func $th_ret_guard16) (func $cs_pop) (func $branch_end)
+;; Committed-return diagnostic: production returns at once unless $cr_on.
+(func $committed_return_record (param i32 i32 i32 i32))
 ${hook}
 ${returns}
 (export "ret" (func $th_ret)) (export "retImm" (func $th_ret_imm))
@@ -45,7 +47,12 @@ ${returns}
 (func (export "firstZero")
  (call $null_transfer_check)
  (call $null_diag_event (i32.const 5) (i32.const 0) (i32.const 0)))`;
-const built = compile(wat, new Map(), {mode:'production'});
+// Production regions the extracted prefix names (selective watch) at the arena top; its
+// unreached production callees are exact-signature traps.
+const built = compile(wat + require('./helpers/wat-closure-fixture').complete(wat, {
+  // RET's unconditional thread-exit bookkeeping, idle unless armed, is real.
+  real: ['$thread_return_record'], supplyOptions: {regionTop: 0x10000, regionFloor: 0xf000}}),
+  new Map(), {mode:'production'});
 assert(built.success, JSON.stringify(built.diagnostics));
 const events = [];
 const e = new WebAssembly.Instance(new WebAssembly.Module(built.wasmBinary),

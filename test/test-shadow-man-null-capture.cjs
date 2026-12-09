@@ -23,6 +23,10 @@ wat+=`(func (export "get_eip") (result i32) (global.get $eip))
 (func (export "event") (param $kind i32) (call $null_diag_event (local.get $kind) (i32.const 111) (i32.const 222)))
 (func (export "zero") (global.set $eip (i32.const 0)) (block $halt ${zero}) (i32.store (i32.const 64) (i32.const 1)))
 `;
+// The extracted 13-exports prefix also declares the selective-watch block,
+// whose base is a production region (placed at the arena top) and whose
+// unreached production callees are exact-signature traps.
+wat+=require('./helpers/wat-closure-fixture').complete(wat,{supplyOptions:{regionTop:0x800000,regionFloor:0x7f0000}});
 fs.writeFileSync(path.join(out,'fixture.wat'),wat);
 const compiled=compile(wat,new Map(),{mode:"production"});assert(compiled.success,JSON.stringify(compiled.diagnostics));const binary=compiled.wasmBinary;
 async function fixture(options={}) {
@@ -57,7 +61,9 @@ async function fixture(options={}) {
  const raw=await WebAssembly.instantiate(binary,{host:{log_eip:()=>{}}});raw.instance.exports.zero();raw.instance.exports.set_null_diag(1);assert.throws(()=>raw.instance.exports.zero(),WebAssembly.RuntimeError);
  const quota=await WebAssembly.instantiate(binary,{host:{log_eip:()=>{}}});quota.instance.exports.event(1);quota.instance.exports.set_null_diag(1);for(let i=0;i<32;i++)quota.instance.exports.event(1);assert.throws(()=>quota.instance.exports.event(1),WebAssembly.RuntimeError);
  let missing=createCapture({metadata:{},retain:()=>{},stop:()=>{}});assert.throws(()=>missing.arm({}),/missing export/);
- const pinned=fs.readFileSync(path.join(root,'test/run.js'),'utf8');assert(pinned.includes('const instance = await WebAssembly.instantiate(wasmModule, imports);'));assert(pinned.includes('h.log_eip = (eip) => {'));
+ const pinned=fs.readFileSync(path.join(root,'test/run.js'),'utf8');// The preload hooks exactly this two-argument Module form; run.js's default
+ // (unobserved) path must still instantiate through it, whatever it is bound to.
+ assert(/: await WebAssembly\.instantiate\(wasmModule, imports\);/.test(pinned),'run.js default instantiate form');assert(pinned.includes('h.log_eip = (eip) => {'));
  const fixturePath=path.join(out,'fixture.wasm');fs.writeFileSync(fixturePath,binary);
  const driver=path.join(out,'preload-driver.cjs');fs.writeFileSync(driver,`const fs=require('fs');process.env.SHADOW_NULL_PID=String(process.pid);process.argv[1]=${JSON.stringify(path.join(root,'test/run.js'))};require(${JSON.stringify(path.join(root,'tools/shadow-man-null-preload.cjs'))});(async()=>{const imports={host:{log_eip:()=>{}}};const wasmModule=await WebAssembly.compile(fs.readFileSync(process.argv.find(x=>x.startsWith('--wasm=')).slice(7)));const instance = await WebAssembly.instantiate(wasmModule, imports);new DataView(instance.exports.memory.buffer).setUint32(16,0x600000,true);const hook=globalThis[Symbol.for('wine.shadow-null.selected-send.v1')];hook({instance,pid:process.pid,runner:process.argv[1],action:'dlg-cmd',actionSequence:1,batch:17,cmdId:3,hwnd:8194,resolution:'resolved-dialog'},()=>{instance.exports.event(1);instance.exports.zero();});throw Error('continued');})();`);
  const output=path.join(out,'preload-record.jsonl');try{fs.unlinkSync(output);}catch(_){}
