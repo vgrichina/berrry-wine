@@ -1279,78 +1279,82 @@
       (then (return (i32.const 0))))
     (call $richedit_class_version_key (call $g2w (local.get $class_name))))
 
-  ;; First child of $parent in slot order (z-order proxy). 0 if none.
+  ;; Sibling traversal (GetTopWindow, GetWindow GW_HWNDFIRST/LAST/NEXT/PREV,
+  ;; dialog/MDI walks) follows the native z rank in $WND_Z_ORDER_TABLE, the
+  ;; same order the GDI WS_CLIPSIBLINGS visible regions use: highest rank is
+  ;; the top (first) sibling. Equal ranks fall back to slot order. A new
+  ;; WS_CHILD is ranked below its siblings, so without any reordering this is
+  ;; creation order, as before; SetWindowPos/BringWindowToTop reorders now
+  ;; show through traversal instead of only through clipping.
+  ;; $wnd_slot_z_above: is slot $a before (above) slot $b?
+  (func $wnd_slot_z_above (param $a i32) (param $b i32) (result i32)
+    (local $ra i32) (local $rb i32)
+    (local.set $ra (i32.load (call $wnd_z_addr_for_slot (local.get $a))))
+    (local.set $rb (i32.load (call $wnd_z_addr_for_slot (local.get $b))))
+    (if (result i32) (i32.ne (local.get $ra) (local.get $rb))
+      (then (i32.gt_s (local.get $ra) (local.get $rb)))
+      (else (i32.lt_u (local.get $a) (local.get $b)))))
+
+  ;; Child of $parent at one end of, or adjacent to $from_slot in, z order.
+  ;; $mode 0 = first (top), 1 = last (bottom), 2 = next below $from_slot,
+  ;; 3 = previous above $from_slot. Returns an HWND or 0.
+  (func $wnd_find_child_z (param $parent i32) (param $from_slot i32) (param $mode i32) (result i32)
+    (local $i i32) (local $ptr i32) (local $h i32) (local $best i32) (local $best_h i32)
+    (local $ok i32)
+    (local.set $best (i32.const -1))
+    (block $done (loop $scan
+      (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
+      (local.set $ptr (call $wnd_record_addr (local.get $i)))
+      (local.set $h (i32.atomic.load (local.get $ptr)))
+      (if (i32.and (i32.ne (local.get $h) (i32.const 0))
+                   (i32.eq (load.field.memarg WndRecord parent (local.get $ptr)) (local.get $parent)))
+        (then
+          (local.set $ok (i32.const 1))
+          (if (i32.eq (local.get $mode) (i32.const 2))
+            (then (local.set $ok (call $wnd_slot_z_above (local.get $from_slot) (local.get $i)))))
+          (if (i32.eq (local.get $mode) (i32.const 3))
+            (then (local.set $ok (call $wnd_slot_z_above (local.get $i) (local.get $from_slot)))))
+          (if (local.get $ok)
+            (then
+              (if (i32.lt_s (local.get $best) (i32.const 0))
+                (then (local.set $best (local.get $i)) (local.set $best_h (local.get $h)))
+                (else
+                  ;; first/next keep the highest candidate, last/prev the lowest.
+                  (if (select
+                        (call $wnd_slot_z_above (local.get $i) (local.get $best))
+                        (call $wnd_slot_z_above (local.get $best) (local.get $i))
+                        (i32.or (i32.eqz (local.get $mode)) (i32.eq (local.get $mode) (i32.const 2))))
+                    (then (local.set $best (local.get $i)) (local.set $best_h (local.get $h))))))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $scan)))
+    (local.get $best_h))
+
+  ;; First (topmost) child of $parent. 0 if none.
   ;; parent=0 means "find first top-level window".
   (func $wnd_find_first_child (param $parent i32) (result i32)
-    (local $i i32) (local $ptr i32) (local $h i32)
-    (local.set $i (i32.const 0))
-    (block $done (loop $scan
-      (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
-      (local.set $ptr (call $wnd_record_addr (local.get $i)))
-      (local.set $h (i32.atomic.load (local.get $ptr)))
-      (if (i32.and (i32.ne (local.get $h) (i32.const 0))
-                   (i32.eq (load.field.memarg WndRecord parent (local.get $ptr)) (local.get $parent)))
-        (then (return (local.get $h))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $scan)))
-    (i32.const 0)
-  )
+    (call $wnd_find_child_z (local.get $parent) (i32.const 0) (i32.const 0)))
 
-  ;; Last child of $parent in slot order. 0 if none.
+  ;; Last (bottommost) child of $parent. 0 if none.
   (func $wnd_find_last_child (param $parent i32) (result i32)
-    (local $i i32) (local $ptr i32) (local $h i32) (local $last i32)
-    (local.set $last (i32.const 0))
-    (local.set $i (i32.const 0))
-    (block $done (loop $scan
-      (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
-      (local.set $ptr (call $wnd_record_addr (local.get $i)))
-      (local.set $h (i32.atomic.load (local.get $ptr)))
-      (if (i32.and (i32.ne (local.get $h) (i32.const 0))
-                   (i32.eq (load.field.memarg WndRecord parent (local.get $ptr)) (local.get $parent)))
-        (then (local.set $last (local.get $h))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $scan)))
-    (local.get $last)
-  )
+    (call $wnd_find_child_z (local.get $parent) (i32.const 0) (i32.const 1)))
 
-  ;; Next sibling of $hwnd (same parent, later slot). 0 if none.
+  ;; Next sibling of $hwnd (same parent, next lower in z order). 0 if none.
   (func $wnd_find_next_sibling (param $hwnd i32) (result i32)
-    (local $idx i32) (local $parent i32) (local $i i32) (local $ptr i32) (local $h i32)
+    (local $idx i32)
     (local.set $idx (call $wnd_table_find (local.get $hwnd)))
     (if (i32.eq (local.get $idx) (i32.const -1)) (then (return (i32.const 0))))
-    (local.set $parent (load.field.memarg WndRecord parent (call $wnd_record_addr (local.get $idx))))
-    (local.set $i (i32.add (local.get $idx) (i32.const 1)))
-    (block $done (loop $scan
-      (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
-      (local.set $ptr (call $wnd_record_addr (local.get $i)))
-      (local.set $h (i32.atomic.load (local.get $ptr)))
-      (if (i32.and (i32.ne (local.get $h) (i32.const 0))
-                   (i32.eq (load.field.memarg WndRecord parent (local.get $ptr)) (local.get $parent)))
-        (then (return (local.get $h))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $scan)))
-    (i32.const 0)
-  )
+    (call $wnd_find_child_z
+      (load.field.memarg WndRecord parent (call $wnd_record_addr (local.get $idx)))
+      (local.get $idx) (i32.const 2)))
 
-  ;; Previous sibling of $hwnd (same parent, earlier slot). 0 if none.
+  ;; Previous sibling of $hwnd (same parent, next higher in z order). 0 if none.
   (func $wnd_find_prev_sibling (param $hwnd i32) (result i32)
-    (local $idx i32) (local $parent i32) (local $i i32) (local $ptr i32) (local $h i32)
+    (local $idx i32)
     (local.set $idx (call $wnd_table_find (local.get $hwnd)))
     (if (i32.eq (local.get $idx) (i32.const -1)) (then (return (i32.const 0))))
-    (if (i32.eqz (local.get $idx)) (then (return (i32.const 0))))
-    (local.set $parent (load.field.memarg WndRecord parent (call $wnd_record_addr (local.get $idx))))
-    (local.set $i (i32.sub (local.get $idx) (i32.const 1)))
-    (block $done (loop $scan
-      (local.set $ptr (call $wnd_record_addr (local.get $i)))
-      (local.set $h (i32.atomic.load (local.get $ptr)))
-      (if (i32.and (i32.ne (local.get $h) (i32.const 0))
-                   (i32.eq (load.field.memarg WndRecord parent (local.get $ptr)) (local.get $parent)))
-        (then (return (local.get $h))))
-      (br_if $done (i32.eqz (local.get $i)))
-      (local.set $i (i32.sub (local.get $i) (i32.const 1)))
-      (br $scan)))
-    (i32.const 0)
-  )
+    (call $wnd_find_child_z
+      (load.field.memarg WndRecord parent (call $wnd_record_addr (local.get $idx)))
+      (local.get $idx) (i32.const 3)))
 
   ;; Get window style (record+16)
   (func $wnd_get_style (param $hwnd i32) (result i32)
