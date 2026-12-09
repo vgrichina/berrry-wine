@@ -8438,15 +8438,6 @@ class WineAssembly {
           if (self.running) { self._scheduleStep(step); }
           return;
         }
-        if (yieldReason === 9) {
-          // cs_wait: EnterCriticalSection found the section held by another guest
-          // thread. EIP is still on the thunk, so clearing re-enters the same
-          // call next turn. Do not return here: the cooperative holder runs in
-          // the shared thread-manager block immediately below. Returning first
-          // lets the main thread retry and re-park forever without ever giving
-          // the critical-section owner a slice.
-          self.instance.exports.clear_yield();
-        }
         // 19 (nested NE loader) is serviced inside lib/ne-invoke.js's own
         // loop and 23 (COM interface operation) only where a
         // ComInterfaceRuntime exists (CLI, Node Worker); the browser's import
@@ -8455,6 +8446,15 @@ class WineAssembly {
         if (yieldReason && !WineAssembly.COOPERATIVE_MAIN_YIELDS.has(yieldReason)) {
           self._failUnservicedYield(yieldReason, 'the browser main loop', self.instance.exports.get_eip());
           return;
+        }
+        if (yieldReason === 9) {
+          // cs_wait: EnterCriticalSection found the section held by another guest
+          // thread. EIP is still on the thunk, so clearing re-enters the same
+          // call next turn. Do not return here: the cooperative holder runs in
+          // the shared thread-manager block immediately below. Returning first
+          // lets the main thread retry and re-park forever without ever giving
+          // the critical-section owner a slice.
+          self.instance.exports.clear_yield();
         }
         // Spawn and run worker threads
         if (self.threadManager) {

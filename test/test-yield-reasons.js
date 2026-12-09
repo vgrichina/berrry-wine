@@ -68,7 +68,7 @@ assert(!coop[1].split(',').map(Number).includes(19) && !coop[1].split(',').map(N
 const guards = {
   'host.js': /_failUnservicedYield\(yieldReason, 'the browser main loop'/,
   'lib/thread-manager.js': /yieldReasonError\(r\.yield, `guest thread/,
-  'lib/guest-worker.js': /yieldReasonError\(ex\.get_yield_reason\(\), 'the guest Worker'\)/,
+  'lib/guest-worker.js': /yieldTable\.yieldReasonError\(ex\.get_yield_reason\(\), 'the guest Worker'\)/,
   'test/run.js': /yieldReasonError\(instance\.exports\.get_yield_reason\(\), 'the CLI main loop'\)/,
 };
 for (const [file, re] of Object.entries(guards)) {

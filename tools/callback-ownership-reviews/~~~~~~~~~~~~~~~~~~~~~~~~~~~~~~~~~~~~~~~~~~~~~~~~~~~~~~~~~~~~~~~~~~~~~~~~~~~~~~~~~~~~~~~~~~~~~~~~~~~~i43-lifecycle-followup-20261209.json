@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "ff64e29827efd9b1d325771243be352cdfc270622beb64c05f8a827348c1b503",
+      "sha256": "902281d07c4c22aa5fadec8f50a0a4f3c0600ac48fd2bce443efc46587293e61",
+      "reason": "Issue #43 lifecycle follow-up: the cooperative step checks for an unserviced yield before the yield-9 branch, so the critical-section yield still falls straight through to the shared thread scheduler. Same set, same EYIELD stop; no lifetime change."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "fff87497a8f64fb5dc90213ab691e1512230344e224cf1a347f0d86b4731f22a",
+      "sha256": "f19dae7a85aaef9727bd880e8dbc85ad1181eba45b347a9bb5b173f56dde053d",
+      "reason": "Issue #43 lifecycle follow-up: the undefined-yield trap uses GuestRpc only when it is the real table (vm fixtures stub it). No callback or lifetime change."
+    }
+  ]
+}

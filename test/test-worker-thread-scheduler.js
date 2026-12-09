@@ -105,7 +105,7 @@ async function retrySliceProtocol(){
   yieldReason=0;
   await link.slice(100,null,null,true);
   assert.strictEqual(runs,2,'already cleared live yield still executes the admitted slice');
-  for(const reason of [1,2,3,7,10,15,16,17]){
+  for(const reason of [1,2,3,7,10,13,15,17]){
     yieldReason=reason;
     const before=runs,beforeSleep=sleepReads;
     const r=await link.slice(100,{vblank:true},{preWaitMs:10},true);
