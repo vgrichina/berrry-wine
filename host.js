@@ -3922,6 +3922,13 @@ class WineAssembly {
     if (this.threadManager && this.threadManager.setWasmGlobalAll) {
       this.threadManager.setWasmGlobalAll('set_vlan_local_ip', this.vlanLocalIp | 0);
     }
+    // Guest Workers read the inbox depth from shared memory (lib/guest-rpc.js
+    // SLOT.NET_*): move that publication to the new wire now, not at the next
+    // clock publish.
+    for (const broker of new Set([this.guestWorker && this.guestWorker.broker,
+      this.threadManager && this.threadManager.workerBackend && this.threadManager.workerBackend.broker])) {
+      if (broker && broker.refreshNet) broker.refreshNet();
+    }
     return this;
   }
 

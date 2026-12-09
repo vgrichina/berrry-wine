@@ -46,7 +46,33 @@ async function makeNode(wasm, wire, ip, opts = {}) {
     wait_multiple: () => 0,
     com_create_instance: () => 0x80004002,
   });
-  const { instance } = await WebAssembly.instantiate(wasm, imports);
+  // opts.workerNet: reach the wire the way a guest thread in a Worker does,
+  // through lib/guest-rpc.js -- createWorkerImports on the guest side, a
+  // createMainBroker serving the real table on the other. The "page" serves
+  // each request synchronously, so the run stays deterministic, and
+  // broker.stats() / workerNet.stats count every round trip.
+  let broker = null, workerNet = null;
+  if (opts.workerNet) {
+    const RPC = require('../lib/guest-rpc');
+    const sigs = {
+      net_frame_send: { params: ['i32', 'i32'], results: ['i32'] },
+      net_frame_peek: { params: ['i32', 'i32'], results: ['i32'] },
+      net_frame_commit: { params: [], results: [] },
+    };
+    broker = RPC.createMainBroker(memory, imports.host, sigs, { countCalls: true });
+    const posts = { rpc: 0, calls: 0 };
+    const rawPost = msg => {
+      if (msg.t === 'rpc') { posts.rpc++; broker.serveRpc(msg.slot | 0); return; }
+      if (msg.t === 'calls') { posts.calls++; broker.serveCalls(msg); return; }
+      throw new Error(`vlan-node: unexpected worker message ${msg.t}`);
+    };
+    workerNet = RPC.createWorkerImports(memory, sigs, rawPost, { slot: 0 });
+    workerNet.posts = posts;
+  }
+  const hostTable = imports.host;
+  const guestImports = !workerNet ? imports : { ...imports, host: Object.assign({}, hostTable,
+    ...['net_frame_send', 'net_frame_peek', 'net_frame_commit'].map(n => ({ [n]: workerNet.imports.host[n] }))) };
+  const { instance } = await WebAssembly.instantiate(wasm, guestImports);
   const wat = instance.exports;
   wat.set_vlan_local_ip(ip2int(ip) | 0);
 
@@ -66,7 +92,7 @@ async function makeNode(wasm, wire, ip, opts = {}) {
   }
 
   return {
-    ip, wat, wire, memory, wa, alloc,
+    ip, wat, wire, memory, wa, alloc, broker, workerNet, hostTable,
 
     sockaddr(addr, port) {
       const p = alloc(16);

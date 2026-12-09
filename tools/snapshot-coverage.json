@@ -190,6 +190,7 @@
   "lib/guest-rpc.js#inputEvents": "unclassified",
   "lib/guest-rpc.js#inputWitnessSequences": "unclassified",
   "lib/guest-rpc.js#midiSeen": "derived",
+  "lib/guest-rpc.js#netTables": "derived",
   "lib/guest-rpc.js#lockDepth": "unclassified",
   "lib/guest-rpc.js#pending": "unclassified",
   "lib/guest-rpc.js#rectCache": "unclassified",
