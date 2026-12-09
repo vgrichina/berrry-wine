@@ -14,7 +14,7 @@ const evidence = path.join(repo, 'docs/re-notes/enigma-lossless-independent-inte
 const historical = path.join(repo, 'docs/re-notes/enigma-terminal-capture-guard-20261024');
 const read = (dir, name) => zlib.gunzipSync(fs.readFileSync(path.join(dir, name + '.gz'))).toString();
 assert(Number(/^MemAvailable:\s+(\d+)/m.exec(fs.readFileSync('/proc/meminfo', 'utf8'))[1])*1024 >= 805306368);
-const standing = JSON.parse(fs.readFileSync(path.join(historical, 'png-standing.json'))).standingReadonlyPNG;
+const standing = require('./helpers/standing-png')(path.join(historical, 'png-standing.json')).standingReadonlyPNG;
 for (const p of standing) {
   const b = fs.readFileSync(p.path);
   assert.equal(b.length,p.bytes); assert.equal(crypto.createHash('sha256').update(b).digest('hex'),p.sha256);

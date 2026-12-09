@@ -8,7 +8,12 @@ const assert = require('node:assert/strict');
 const pins = Object.freeze({
   runner: '4d7b9587676db38fcf3314807acb2b2a42b5f09d2c98fcf3dccb8a6cde9e1809',
   historical: '4c255570c74512262849420c74fe73704fcfe006dc09fb963272c66c9ea0b27e',
+  // lib/filesystem.js at 7a34a10ed: the historical source with only the
+  // accepted matcher replaced. The adapted result must still equal it.
   accepted: '542ecac68e15882d9f5455e89c2c92198d3e3042b53b599b29706a6668fcb3b1',
+  // The accepted matcher span itself, taken from the live lib/filesystem.js.
+  // Only this span is pinned on the live file: it keeps evolving elsewhere.
+  matcher: '4207dbe538fd2ee68feefe3a134a5d91ceed8c1e0e3a0a36f2a0933990da9a50',
 });
 const sha256 = value => crypto.createHash('sha256').update(value).digest('hex');
 function check(source, pin) {
@@ -26,8 +31,8 @@ function matcherSpan(source) {
 }
 function transform(source, accepted = fs.readFileSync(path.join(__dirname, '../lib/filesystem.js'), 'utf8')) {
   check(source, 'historical');
-  check(accepted, 'accepted');
   const old = matcherSpan(source), current = matcherSpan(accepted);
+  check(current.text, 'matcher');
   const result = source.slice(0, old.from) + current.text + source.slice(old.to);
   // Proves that every historical byte outside the accepted matcher is retained.
   check(result, 'accepted');

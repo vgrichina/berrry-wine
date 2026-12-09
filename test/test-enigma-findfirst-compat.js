@@ -14,12 +14,18 @@ const runner = zlib.gunzipSync(fs.readFileSync(path.join(evidence, 'historical-r
 const accepted = fs.readFileSync(path.join(__dirname, '../lib/filesystem.js'), 'utf8');
 adapter.check(runner, 'runner');
 const adapted = adapter.transform(historical, accepted);
-assert.equal(adapted, accepted, 'complete actual source, with only accepted matcher replacement');
+// The live lib/filesystem.js keeps evolving outside the matcher (issue #43), so
+// the result is checked against the recorded accepted identity, and the only
+// part it takes from the live file is the matcher, byte for byte.
+adapter.check(adapted, 'accepted');
+assert.equal(adapter.matcherSpan(adapted).text, adapter.matcherSpan(accepted).text, 'live accepted matcher replacement');
+assert.equal(adapted.slice(0, adapter.matcherSpan(adapted).from), historical.slice(0, adapter.matcherSpan(historical).from), 'historical prefix retained');
+assert.equal(adapted.slice(adapter.matcherSpan(adapted).to), historical.slice(adapter.matcherSpan(historical).to), 'historical suffix retained');
 for (const [name, source] of [['missing', historical.replace('    const matchPat', '    const missingPat')], ['duplicate', historical + historical], ['wrong', historical + '\n']]) {
   assert.throws(() => adapter.transform(source, accepted), /identity/, name);
 }
-assert.throws(() => adapter.transform(historical, accepted + '\n'), /accepted identity/);
 const start = "    const matchPat = pat === '*.*' ? '*' : pat;\n";
+assert.throws(() => adapter.transform(historical, accepted.replace(start, start + '    void 0;\n')), /matcher identity/);
 const end = '\n    const collect = (searchDir) => {';
 for (const anchor of [start, end]) {
   assert.throws(() => adapter.matcherSpan(historical.replace(anchor, '')), /anchor/);

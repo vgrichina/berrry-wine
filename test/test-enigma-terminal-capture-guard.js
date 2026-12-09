@@ -10,7 +10,7 @@ const adapterFile = path.resolve(__dirname, '../tools/enigma-terminal-capture-gu
 const evidence = path.resolve(__dirname, '../docs/re-notes/enigma-terminal-capture-guard-20261024');
 const read = name => zlib.gunzipSync(fs.readFileSync(path.join(evidence, name + '.gz'))).toString();
 const runner = read('runner.js'), capture = read('capture.cjs');
-const pngManifest = JSON.parse(fs.readFileSync(path.join(evidence,'png-standing.json')));
+const pngManifest = require('./helpers/standing-png')(path.join(evidence,'png-standing.json'));
 for (const entry of pngManifest.standingReadonlyPNG) {
   const content = fs.readFileSync(entry.path);
   assert.equal(content.length,entry.bytes);
@@ -21,7 +21,9 @@ const noisy = Buffer.alloc(256*256*4); let seed = 0x12345678;
 for(let i=0;i<noisy.length;i++) { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; noisy[i]=seed&255; }
 const rejectingPNG = PNG.sync.write({width:256,height:256,data:noisy});
 const normalPNG = PNG.sync.write({width:2,height:2,data:Buffer.alloc(16,127)});
-const root = fs.mkdtempSync(path.join(os.tmpdir(), 'enigma-terminal-test-'));
+// Real path: the guard compares against resolved module filenames (macOS
+// TMPDIR is a /var -> /private/var symlink).
+const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'enigma-terminal-test-')));
 const quietFile = path.resolve(__dirname, '../tools/enigma-quiet-filesystem.cjs');
 fs.mkdirSync(path.join(root, 'test')); fs.mkdirSync(path.join(root, 'lib'));
 fs.writeFileSync(path.join(root, 'test/run.js'), runner);

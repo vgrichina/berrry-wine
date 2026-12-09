@@ -37,7 +37,7 @@ if (!process.argv[2]) {
   const runFile=path.join(root,'test/run.js'), fsFile=path.join(root,'lib/filesystem.js'), capFile=path.join(root,'capture.cjs'), receipt=path.join(root,'denial.json');
   fs.writeFileSync(runFile,runner);fs.writeFileSync(fsFile,historical);fs.writeFileSync(capFile,capture);
   for(const n of ['mem-utils.js','region-map.generated.js','byte-provider.js']) fs.writeFileSync(path.join(root,'lib',n),zlib.gunzipSync(fs.readFileSync(path.join(fe,n+'.gz'))));
-  const pins=JSON.parse(fs.readFileSync(path.join(ev,'png-standing.json'))).standingReadonlyPNG;
+  const pins=require('./helpers/standing-png')(path.join(ev,'png-standing.json')).standingReadonlyPNG;
   for(const p of pins) {const b=fs.readFileSync(p.path);assert.equal(b.length,p.bytes);assert.equal(sha(b),p.sha256);}
   const png=require(path.dirname(pins.find(p=>p.path.endsWith('/package.json')).path));
   const compiled=new Map(), io=[];
@@ -64,7 +64,7 @@ if (!process.argv[2]) {
    assert.ifError(rejection);
    const source=compiled.get(runFile), ff=adapters.F, terminal=adapters.T;
    assert.equal(source,terminal.transformRunner(adapters.Q.transform(runner)));
-   assert.equal(compiled.get(fsFile),fs.readFileSync(path.join(repo,'lib/filesystem.js'),'utf8'));
+   ff.check(compiled.get(fsFile),'accepted');
    assert.equal(compiled.get(capFile),terminal.transformCapture(capture));
    // Run unchanged literal/wildcard/path/metadata oracle on actual adapted VFS.
    const saved=process.argv;process.argv=[process.execPath,path.join(repo,'test/test-vfs-findfirst-literals.js'),fsFile];

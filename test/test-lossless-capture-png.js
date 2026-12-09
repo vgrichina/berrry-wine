@@ -8,7 +8,7 @@ const crypto = require('node:crypto');
 const Module = require('node:module');
 const { spawnSync } = require('node:child_process');
 const evidence = path.resolve(__dirname, '../docs/re-notes/enigma-terminal-capture-guard-20261024');
-const manifest = JSON.parse(fs.readFileSync(path.join(evidence, 'png-standing.json')));
+const manifest = require('./helpers/standing-png')(path.join(evidence, 'png-standing.json'));
 for (const e of manifest.standingReadonlyPNG) {
   const data = fs.readFileSync(e.path);
   assert.equal(data.length, e.bytes);
