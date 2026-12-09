@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09c3a-dialog-runtime.wat",
+      "name": "$dialog_native_mouse",
+      "baseSHA256": "7b871dd51133a2b33be6c686a54b14c42b0eb863d9519c9bf7d34349b4b1d7cf",
+      "sha256": "89028b999d27c62315701c3cacf85a9821713f48040dd5f60fe327c3b564f5a2",
+      "reason": "Issue #43 CI (messagebox-worker-shadow-input): the native BUTTON receipt bracket ($sync_depth_enter .. $sync_depth_leave with invocation identity) is now skipped on the browser's idle host shadow, which owns no guest thread or invocation slot; entering it lazily claimed the Worker's slot and trapped. On the shadow the press still runs the WAT-native button proc, whose WM_COMMAND reaches the owner through the shared modal result or its queue. Guest threads keep the identical bracket; no guest callback, await, run entry, EIP/ESP, continuation, worker or retirement-order change."
+    }
+  ]
+}

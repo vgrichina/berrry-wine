@@ -594,10 +594,18 @@
     (local $native_pid i32) (local $native_tid i32)
     (local $native_invocation i64) (local $native_root i64) (local $native_depth i32)
     (local $native_complete i32) (local $old_yield i32) (local $old_reason i32)
+              ;; The receipt below brackets a synchronous native BUTTON press
+              ;; with the caller's invocation identity. The browser's idle host
+              ;; shadow has no guest thread and owns no invocation slot (it
+              ;; must not lazily claim the Worker's), so it routes the press
+              ;; to the native proc without a receipt: its WM_COMMAND reaches
+              ;; the owner through the shared modal result or its queue.
               (local.set $native_button (i32.and
-                (i32.and (i32.eq (local.get $cls) (i32.const 1))
-                  (i32.eq (local.get $msg) (i32.const 0x0201)))
-                (i32.ge_u (call $wnd_table_get (local.get $ch)) (i32.const 0xFFFF0000))))
+                (i32.and
+                  (i32.and (i32.eq (local.get $cls) (i32.const 1))
+                    (i32.eq (local.get $msg) (i32.const 0x0201)))
+                  (i32.ge_u (call $wnd_table_get (local.get $ch)) (i32.const 0xFFFF0000)))
+                (i32.eqz (global.get $host_shadow))))
               (local.set $native_generation (call $wnd_lookup_generation (local.get $ch)))
               (local.set $native_pid (call $current_process_id))
               (local.set $native_tid (global.get $current_thread_id))
