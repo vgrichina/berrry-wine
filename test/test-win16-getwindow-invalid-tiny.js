@@ -55,7 +55,10 @@ const wat=`
  (func (export "sp") (result i32) (i32.load offset=16 (global.get $reg_base)))
  (func (export "ip") (result i32) (global.get $eip))
  (func (export "popped") (result i32) (global.get $popped))`;
-const result=compile(wat,new Map(),{mode:'production',standardWat:true,runtimeBuiltins:false,tailCalls:false,strictDeclarations:true});
+// Production globals the real functions read (yield state ...) and an
+// exact-signature trap for any production callee this check does not reach.
+const completed=wat+require('./helpers/wat-closure-fixture').complete(wat,{supplyOptions:{regionTop:0x10000,regionFloor:0x8000}});
+const result=compile(completed,new Map(),{mode:'production',standardWat:true,runtimeBuiltins:false,tailCalls:false,strictDeclarations:true});
 assert(result.success,result.error||result.message);
 const bytes=result.wasmBinary;
 assert(bytes,'compiler binary');
