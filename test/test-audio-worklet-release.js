@@ -212,13 +212,20 @@ check('host-audio stopAudio: every node released before the context closes; rout
   f.ctx.stopAudio();
   assertReleaseOrder(log, 2);
   made.forEach(assertDropped);
-  assert.strictEqual(f.sharedAudio.voiceWorkletRouter, undefined, 'sharedAudio no longer reaches the router');
+  assert(f.sharedAudio.voiceWorkletRouter.disposed, 'the router sharedAudio keeps is disposed (inert, no views)');
+  assert.strictEqual(f.sharedAudio.voiceWorkletRouter.activeSlots(), 0);
   assert.strictEqual(f.sharedAudio.voiceWorkletWatched, null, 'nor the closed context');
   assert.strictEqual(f.router.controlBuffer, null);
   assert.strictEqual(f.ctx._audioCtx, null);
   log = [];
   f.ctx.stopAudio();
   assert.deepStrictEqual(log, [], 'idempotent');
+  // A new audio host on the same state builds a fresh router.
+  const again = { _audioCtx: new StubAudioContext(), getMemory: () => f.memory, audioClockMs: () => 1000, sharedAudio: f.sharedAudio };
+  createAudioHost(again, { profileNow: () => 0, profileEvent: () => {}, getHost: () => null });
+  assert.notStrictEqual(f.sharedAudio.voiceWorkletRouter, f.router);
+  assert(!f.sharedAudio.voiceWorkletRouter.disposed);
+  again.stopAudio();
 });
 
 check('host-audio stopAudio: a throwing voice close cannot skip the release or the close', async () => {

@@ -355,7 +355,8 @@ the rest:
    node;
 2. `router.dispose()`: the same for any node whose voice record is gone, then
    drop the router's views of the control block and voice map and refuse every
-   later `route()`; the router leaves `sharedAudio`;
+   later `route()` (the disposed router stays on `sharedAudio` holding
+   nothing; a new audio host on that state builds a fresh one);
 3. close the AudioContext (and `host.js` closes a primed context the audio
    imports never adopted).
 

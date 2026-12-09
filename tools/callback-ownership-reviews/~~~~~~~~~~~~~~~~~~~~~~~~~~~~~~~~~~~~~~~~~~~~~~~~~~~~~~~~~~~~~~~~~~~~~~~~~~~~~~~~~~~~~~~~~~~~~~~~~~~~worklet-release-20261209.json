@@ -12,7 +12,7 @@
       "file": "lib/host-audio.js",
       "name": "host-file",
       "baseSHA256": "e60dd749b18c09b9f29987f93f51da6bb94105f789e652b698deea0d9dd2cb6a",
-      "sha256": "0c76dfcc6fb5184e267f5ea949f4bd9677382ca4eb5d16ae0fffc24f9a7d62d2",
+      "sha256": "80ff5db7fea9c50a76bff458860e708fc31e8e4e9d99c930409a83ac81d3eec2",
       "reason": "Issue #43 worklet release: stopAudio fences each teardown step and disposes the voice AudioWorklet router (release message, port close, disconnect, router views dropped) before closing the AudioContext. Teardown only; no callback producer or invocation-ownership change."
     }
   ]
