@@ -130,10 +130,32 @@ if (mode === 'actor' || workerData?.deadlineActor) {
         } finally { fs.readlinkSync = readlink; }
       }
       const version = Object.getOwnPropertyDescriptor(process.versions, 'node');
+      const uvVersion = Object.getOwnPropertyDescriptor(process.versions, 'uv');
       try {
         Object.defineProperty(process.versions, 'node', { value: 'unqualified' });
         assert.throws(() => c.waitClock({ callerEntry: true }), { code: 'ECLOCKSCOPE' });
-      } finally { Object.defineProperty(process.versions, 'node', version); }
+        // The gate (lib/named-event-authority.js qualifiedRuntime): the audited
+        // Node 24 line from the audited 24.18.1 / libuv 1.52.1 on. Later 24.x
+        // patches and minors are admitted; anything older, or another major,
+        // is refused.
+        Object.defineProperty(process.versions, 'uv', { value: '1.52.1', configurable: true });
+        for (const node of ['24.18.1', '24.18.2', '24.21.0', '24.99.9']) {
+          Object.defineProperty(process.versions, 'node', { value: node, configurable: true });
+          assert.equal(typeof c.waitClock({ callerEntry: true }).tick, 'string', 'admitted Node ' + node);
+        }
+        for (const node of ['24.18.0', '24.17.9', '22.20.0', '25.0.0', '24.18']) {
+          Object.defineProperty(process.versions, 'node', { value: node, configurable: true });
+          assert.throws(() => c.waitClock({ callerEntry: true }), { code: 'ECLOCKSCOPE' }, 'refused Node ' + node);
+        }
+        Object.defineProperty(process.versions, 'node', { value: '24.21.0', configurable: true });
+        for (const uv of ['1.52.0', '2.0.0']) {
+          Object.defineProperty(process.versions, 'uv', { value: uv, configurable: true });
+          assert.throws(() => c.waitClock({ callerEntry: true }), { code: 'ECLOCKSCOPE' }, 'refused libuv ' + uv);
+        }
+      } finally {
+        Object.defineProperty(process.versions, 'node', version);
+        Object.defineProperty(process.versions, 'uv', uvVersion);
+      }
       assert.ok(c.waitClock(), 'legacy still available');
       assert.equal(c.closed, false, 'explicit rejection is not an ambiguous operation');
       return;
