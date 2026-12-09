@@ -13,8 +13,21 @@ test('unsupported software vectors share an executable IRET entry', () => {
 });
 test('supported BIOS/DOS and hardware vectors keep dedicated service entries', () => {
   const m = machine();
-  for (const n of [0, 4, 6, 8, 9, 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x1a, 0x1c, 0x20, 0x21, 0x25, 0x26, 0x2d, 0x2f, 0x31, 0x33, 0x40, 0x5c, 0x67, 0x70, 0x77])
+  for (const n of [0, 4, 6, 8, 0xf, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x1a, 0x1c, 0x20, 0x21, 0x25, 0x26, 0x2d, 0x2f, 0x31, 0x33, 0x40, 0x5c, 0x67, 0x70, 0x77])
     assert.deepEqual(vector(m, n), { off: STUB_OFF + n, seg: STUB_SEG });
+});
+test('IRQ1 vector runs real BIOS keyboard code that chains through INT 15h', () => {
+  // Since 6522e9c49 the keyboard IRQ is real guest code in the ROM segment,
+  // outside the host stub window, so a program's INT 15h AH=4Fh intercept runs.
+  const m = machine(), v = vector(m, 9), at = (v.seg << 4) + v.off;
+  assert.equal(v.seg, STUB_SEG);
+  assert(v.off >= STUB_OFF + 256, 'IRQ1 entry is outside the host stub window');
+  assert.notEqual(m.mem[at], 0xcf);
+  const code = Array.from(m.mem.subarray(at, at + 32));
+  const iret = code.indexOf(0xcf);
+  assert(iret > 0, 'IRQ1 handler ends in IRET');
+  assert(code.slice(0, iret).some((x, i) => x === 0xcd && code[i + 1] === 0x15), 'IRQ1 calls INT 15h');
+  assert(code.slice(0, iret).some((x, i) => x === 0xe4 && code[i + 1] === 0x60), 'IRQ1 reads port 60h');
 });
 test('DOS get/set vector roundtrip preserves saved shared target', () => {
   const m = machine(), before = vector(m, 0xbd), regs = { ds: 0x100, dx: 0x456 };
