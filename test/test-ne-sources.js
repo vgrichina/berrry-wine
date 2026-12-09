@@ -47,8 +47,14 @@ const missingImport = neLifecycleImage({importEntry: {module: 'HELPER', symbol: 
 assert.throws(() => prepareNeSources('demo', file => file === 'demo.dll' ? missingImport : neLifecycleImage()),
   e => e instanceof NeLoadError && e.guestCode === null);
 assert.throws(() => prepareNeSources('demo', () => neLifecycleImage({dependencies: ['DEMO']})), /recursive/);
-const unsupported = neLifecycleImage(); unsupported.writeUInt16LE(0x400, 0x80 + 0x3e);
-assert.throws(() => prepareNeSources('demo', () => unsupported), e => !(e instanceof NeLoadError) && /not implemented/.test(e.message));
+// A Windows 4.0 NE DLL (DllEntryPoint lifecycle, 7a8a2c53d) is a supported image.
+const win4 = neLifecycleImage(); win4.writeUInt16LE(0x400, 0x80 + 0x3e);
+assert.deepEqual([...prepareNeSources('demo', () => win4).sources.keys()], ['DEMO']);
+// An image the bridge cannot run is still an explicit host error, never a
+// guest load-failure code: a multiple-data (non-SINGLEDATA) DLL.
+const unsupported = neLifecycleImage();
+unsupported.writeUInt16LE(unsupported.readUInt16LE(0x80 + 12) | 2, 0x80 + 12);
+assert.throws(() => prepareNeSources('demo', () => unsupported), e => !(e instanceof NeLoadError) && /single-data/.test(e.message));
 
 // Builtins have dispatcher identities, not files. An unknown ordinal must
 // remain admissible to the existing fail-fast dispatcher; CARDS is an image.
