@@ -35,12 +35,11 @@ const EXE = path.join(ROOT, 'test', 'binaries', 'win98-16bit', 'SOL.EXE');
 
 // The tableau as this deal lays it out. The shuffle follows the pinned guest
 // clock, so the deal moves when startup timing does; the current one is
-// AD AH 5D 6H 3S KH 3C (since Win16 ShowWindow sends the first WM_SIZE
-// synchronously). Column 1's ace of diamonds goes legally onto the first, empty
-// foundation; the double-click then flies column 2's ace of hearts to another.
-const COL1 = { x: 65, y: 200 };
-const FOUNDATION1 = { x: 318, y: 115 };
-const COL2 = { x: 155, y: 215 };
+// 5H KD QC 4H 6H TH 3S (no ace is showing). Column 3's queen of clubs goes
+// legally onto column 2's king of diamonds; the double-click then lands on
+// that queen, which has nowhere to fly.
+const SRC = { col: 3, x: 236, y: 200 };
+const TARGET = { x: 155, y: 215 };
 
 let pass = 0;
 function check(name, cond, detail) {
@@ -71,8 +70,8 @@ function columns(file) {
     return n;
   };
   return {
-    // The seven tableau columns start at x=28 and are 68 apart.
-    col: n => white(28 + (n - 1) * 68, 28 + (n - 1) * 68 + 60, 170, 290),
+    // The seven 70px-wide tableau columns start at x=38 and are 82 apart.
+    col: n => white(38 + (n - 1) * 82, 38 + (n - 1) * 82 + 70, 170, 290),
     all: white(20, 610, 60, 300),
   };
 }
@@ -94,7 +93,7 @@ function main() {
     [1, 2, 3, 4, 5, 6, 7].every(n => before.col(n) > 500),
     [1, 2, 3, 4, 5, 6, 7].map(n => `${n}:${before.col(n)}`).join(' '));
 
-  // Drag column 1's card onto column 3's. Whether that particular move is legal
+  // Drag column 3's card onto column 2's. Whether that particular move is legal
   // is the game's business; what this checks is that the game picked the card
   // up at all, which it shows by emptying the column it came from.
   // The double-click at the end is the one that used to kill the game. It asks
@@ -104,15 +103,15 @@ function main() {
   // which is what "it crashes after a while of playing" turned out to mean. It
   // is checked here rather than in a run of its own because the card need not
   // have anywhere to go for LineDDA to be called.
-  const log2 = run(`7000:mousedown:${COL1.x}:${COL1.y},` +
-    `7200:mousemove:120:205,7400:mousemove:180:210,` +
-    `7600:mousemove:${FOUNDATION1.x}:${FOUNDATION1.y},7800:mouseup:${FOUNDATION1.x}:${FOUNDATION1.y},` +
-    `11000:png:${moved},11500:dblclick:${COL2.x}:${COL2.y},` +
+  const log2 = run(`7000:mousedown:${SRC.x}:${SRC.y},` +
+    `7200:mousemove:210:205,7400:mousemove:180:210,` +
+    `7600:mousemove:${TARGET.x}:${TARGET.y},7800:mouseup:${TARGET.x}:${TARGET.y},` +
+    `11000:png:${moved},11500:dblclick:${TARGET.x}:${TARGET.y},` +
     `13500:png:${dbl}`, 14000);
   check('the drag did not crash', !/CRASH|UNIMPLEMENTED API/.test(log2));
   const after = columns(moved);
-  check(`the card left column 1 (${before.col(1)} -> ${after.col(1)} white px)`,
-    after.col(1) < before.col(1) / 2);
+  check(`the card left column ${SRC.col} (${before.col(SRC.col)} -> ${after.col(SRC.col)} white px)`,
+    after.col(SRC.col) < before.col(SRC.col) / 2);
   check('the rest of the table is still drawn', after.all > 20000);
   check('the double-click did not crash', !/CRASH|UNIMPLEMENTED API/.test(log2));
   const ddaed = columns(dbl);
