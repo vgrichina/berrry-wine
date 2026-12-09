@@ -14,6 +14,7 @@
 // restart re-translates both pages; the accessor must give the same answer,
 // and a store must land every byte.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -56,7 +57,7 @@ const MEM_COMMIT = 0x1000, MEM_RESERVE = 0x2000;
   const image = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   const pe = readPE(image);
   new Uint8Array(memory.buffer).set(image, e.get_staging());
-  assert(e.load_pe(image.length));
+  assert(checkLoadPeEntry(e.load_pe(image.length)));
   const apiNames = JSON.parse(fs.readFileSync(path.join(__dirname, '../src/api_table.json'), 'utf8'));
   assert.strictEqual(apiNames[VIRTUAL_ALLOC].name, 'VirtualAlloc');
   assert.strictEqual(apiNames[VIRTUAL_FREE].name, 'VirtualFree');

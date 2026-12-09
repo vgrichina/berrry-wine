@@ -5,6 +5,7 @@
 // row copier. H419 moves a private, rounded byte span; the final dword scratch
 // load and CMP/JB remain ordinary handlers after it.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -39,7 +40,7 @@ const LOOP = Uint8Array.from([
   let bytes = new Uint8Array(memory.buffer);
   let dv = new DataView(memory.buffer);
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   // load_pe/guest_alloc can grow memory, so refresh host views afterwards.
   const imageBase = e.get_image_base() >>> 0;

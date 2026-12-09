@@ -589,6 +589,7 @@ const TRACE_FPU = hasFlag('trace-fpu');
 // code), ranked by page and writer EIP. Slow: one host call per such write.
 const TRACE_CODE_WRITES = hasFlag('trace-code-writes') || getArg('trace-code-writes', null) !== null;
 const TRACE_CODE_WRITES_ALL = getArg('trace-code-writes', null) === 'all';
+const VLAN_LATENCY = hasFlag('vlan-latency'); // --vlan-latency: at exit, how many batches / guest ms frames waited in this process's inbox before the guest consumed them (lib/vlan-wire.js attachLatencyProbe)
 const TRACE_NET = hasFlag('trace-net');   // --trace-net: log every vln/1 frame on the virtual LAN wire
 // --vlan-ip=10.0.0.2: this process's room address (host of the room keeps
 // 10.0.0.1, which a guest can reach by typing "10.1"). --vlan-wire joins the
@@ -1905,8 +1906,16 @@ async function main() {
     const installed = require('../lib/installed-dll-closure').findInstalledDll(
       ctx.vfs, fullName || fileName, EXE_PROCESS_GUEST_PATH);
     if (installed) return installed.bytes;
-    // Explicit guest paths cannot resolve to unrelated same-basename files.
-    if (/[\\/:]/.test(fullName || '')) return null;
+    // Explicit guest paths cannot resolve to unrelated same-basename files --
+    // except the exe's own guest directory, which is its host directory (the
+    // besideExeGuestPath rule): C:\Outlaws\DEMO.DLL beside C:\Outlaws\x.exe.
+    if (/[\\/:]/.test(fullName || '')) {
+      const guestDir = EXE_PROCESS_GUEST_PATH && path.win32.dirname(EXE_PROCESS_GUEST_PATH).toLowerCase();
+      const requested = path.win32.normalize(String(fullName).replace(/\//g, '\\'));
+      if (!guestDir || path.win32.dirname(requested).toLowerCase() !== guestDir) return null;
+      const sp = findHostFileCi(path.dirname(EXE_PATH), path.win32.basename(requested));
+      return sp ? new Uint8Array(readAssetBytes(sp)) : null;
+    }
     const fromVfs = findVfsDllBytes(ctx.vfs, fileName, fullName);
     if (fromVfs) return fromVfs;
     for (const dir of [
@@ -5031,6 +5040,10 @@ async function main() {
     clockOrigin: CLOCK_ORIGIN,
     mapElapsed: startupClock.active && REAL_TICKS ? raw => startupClock.map(raw) : null,
   });
+  const vlanLatency = VLAN_LATENCY && ctx.vlanWire
+    ? require('../lib/vlan-wire').attachLatencyProbe(ctx.vlanWire,
+      () => ({ batch: batchesRun, ms: guestClock.ticks() }))
+    : null;
   // Device consumption and completion eligibility use the same selected time
   // as guest threads. Binding the raw batch clock here made --real-ticks audio
   // race ahead at host publication speed while GetTickCount used wall time.
@@ -6405,6 +6418,12 @@ async function main() {
         fixedWindowCounters.errors.add('thread lifecycle changed inside window');
     } : undefined,
   });
+  // A Worker thread parked in a blocking socket call retries when a frame
+  // lands, as in the browser (WineAssembly.joinVlan), not only on its
+  // NET_WAIT_RETRY_MS clock.
+  if (ctx.vlanWire && ctx.vlanWire.addArrivalListener) {
+    ctx.vlanWire.addArrivalListener(() => threadManager.netArrived());
+  }
   // Waits on a child process's handle (src/09d7-pipes.wat) ask the host
   // that started it.
   threadManager.processCtl = (op, pid, arg) => (ctx.processCtl ? ctx.processCtl(op, pid, arg) : -1);
@@ -13678,6 +13697,12 @@ if (VERBOSE) {
   // mode a blocking import costs that thread a postMessage and an Atomics.wait,
   // so this is the throughput question, and --host-census cannot answer it —
   // it wraps the main thread's table and never sees a worker's calls.
+  if (vlanLatency) {
+    const r = vlanLatency.report();
+    console.log(`\nVLAN inbox wait (--vlan-latency): ${r.consumed} frames consumed, ${r.unread} unread; `
+      + `batches p50 ${r.batches.p50} p95 ${r.batches.p95} max ${r.batches.max}; `
+      + `guest ms p50 ${r.guestMs.p50} p95 ${r.guestMs.p95} max ${r.guestMs.max}`);
+  }
   if (RPC_CENSUS && workerThreadHost && workerThreadHost.broker) {
     const { calls, served } = workerThreadHost.broker.stats();
     console.log(`\nBrokered host imports (${served} served, top ${Math.min(20, calls.length)}):`);

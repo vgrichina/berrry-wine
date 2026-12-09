@@ -1,5 +1,6 @@
 'use strict';
 // Finite, authored emulator engineering fixtures. No game files or real input.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -180,7 +181,7 @@ async function production() {
     for(let i=0;i<8;i++){seed();e.run(2);}r=o.read();assert.equal(r.validity,'invalid');assert.equal(r.statusAfter[2],1);assert.deepEqual(r.records,[]);
     o.stop();seed();o.arm();e.init_thread(0,e.get_image_base(),e.get_code_start(),e.get_code_end(),e.get_thunk_base(),e.get_thunk_end(),e.get_num_thunks(),0);
     assert.equal(o.read().validity,'invalid');o.stop();
-    o.arm();mem.set(bytes,e.get_staging());e.load_pe(bytes.length);assert.equal(o.read().validity,'invalid');o.dispose();
+    o.arm();mem.set(bytes,e.get_staging());checkLoadPeEntry(e.load_pe(bytes.length));assert.equal(o.read().validity,'invalid');o.dispose();
   });
 }
 main().catch(error=>{console.error(error);process.exitCode=1;});

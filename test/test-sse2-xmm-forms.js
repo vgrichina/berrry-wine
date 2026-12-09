@@ -6,6 +6,7 @@
 // EAX, and compares the full 128 bits so a form that clobbers the upper lanes
 // is caught as well as one that computes the wrong low lane.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -32,7 +33,7 @@ const qwords = (...qs) => qs.flatMap(q => [Number(BigInt.asUintN(64, q) & 0xffff
   const e = ctx.exports = instance.exports;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  e.load_pe(exe.length);
+  checkLoadPeEntry(e.load_pe(exe.length));
   const base = e.get_image_base();
   const A = base + 0x80000, B = A + 32, OUT = B + 32;
   let count = 0;

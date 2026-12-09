@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const inspection=require('./lbreakout-case-inspection.cjs');
 // Isolated original board-background work, through original SDL and CRT.
 // No browser, copied implementation, substituted blitter, or altered module.
@@ -18,7 +19,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
  const b=new Uint8Array(memory.buffer),v=new DataView(memory.buffer),wa=p=>e.guest_to_wasm(p)>>>0,w=(p,n)=>v.setUint32(wa(p),n>>>0,true);
  const pe=fs.readFileSync(root+'/test/binaries/candidates/lbreakout2-251/game/LBREAKOUT/lbreakout2.exe');
  assert.equal(sha(pe),'cc1fd5c3d229cc1d4f910e658f5abefa80ef8ebf4b5e47801648f0be0e1ca244');
- b.set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ b.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const loader=require(root+'/lib/dll-loader');
  const dlls=['SDL.dll','msvcrt.dll'].map(name=>({name,bytes:fs.readFileSync(root+(name==='SDL.dll'?'/test/binaries/candidates/lbreakout2-251/game/LBREAKOUT/SDL.dll':'/test/binaries/dlls/msvcrt.dll'))}));
  const loaded=loader.loadDlls(e,memory.buffer,pe,dlls,()=>{}),sdl=loaded[0].loadAddr;

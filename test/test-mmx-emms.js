@@ -2,6 +2,7 @@
 // Intel SDM 253666-060US EMMS and 253668-060US section12.2/Table12-2:
 // plain EMMS empties tags, resets TOP, preserves data/environment; LOCK #UD.
 // MMX entry and exact80 alias behavior are deliberately outside this regression.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),crypto=require('crypto'),a=require('assert/strict');
 const root=require('path').resolve(__dirname,'..');
 const {setupWat}=require('./test-mmx-move-prefix');
@@ -16,7 +17,7 @@ async function main(){
  const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};let reads=0;const logs=[];
  for(const i of WebAssembly.Module.imports(mod))(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:i.name==='unmapped_trace'?()=>reads++:i.name==='log_i32'?x=>logs.push(x):()=>0;
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),g=x=>e.guest_to_wasm(x)>>>0;
- const pe=fs.readFileSync(root+'/test/binaries/notepad.exe');mem.set(pe,e.get_staging());a(e.load_pe(pe.length));e.set_fault_unmapped(2);
+ const pe=fs.readFileSync(root+'/test/binaries/notepad.exe');mem.set(pe,e.get_staging());a(checkLoadPeEntry(e.load_pe(pe.length)));e.set_fault_unmapped(2);
  const fp=map.BASE.FPU_FILE,mm=map.BASE.UOP_CSCRATCH+0x139800,xm=map.BASE.XMM_FILE,env=0xc01000,inp=0xc02000,obs=0xc03000;
  const run=(pc,code)=>{if(code)code.forEach((b,i)=>e.guest_write8(pc+i,b));e.clear_yield();e.set_eip(pc);e.run(1);};
  const addr=(x)=>mode&&!big?[0x67,...le(x-0xc00000)]:le(mode?x-0xc00000:x);

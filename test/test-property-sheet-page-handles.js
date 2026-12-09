@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -125,7 +126,7 @@ const extraWat = String.raw`
   const bytes = new Uint8Array(memory.buffer);
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE initializes recursive API dispatch');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes recursive API dispatch');
   const apiTable = JSON.parse(fs.readFileSync(
     path.join(__dirname, '..', 'src', 'api_table.json'), 'utf8'));
 

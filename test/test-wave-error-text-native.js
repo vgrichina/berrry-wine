@@ -1,5 +1,6 @@
 'use strict';
 // Exact production module smoke: no compiler, transforms or test-only exports.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict'), fs = require('node:fs'), crypto = require('node:crypto');
 const { createHostImports } = require('../lib/host-imports');
 const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
@@ -29,7 +30,7 @@ const option = name => process.argv.find(a => a.startsWith('--' + name + '='))?.
   const e = (await WebAssembly.instantiate(module, imports)).exports;
   ctx.exports = e;
   const pe = makeFixture();
-  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const wa = p => e.guest_to_wasm(p) >>> 0, dv = new DataView(memory.buffer);
   const stack = e.guest_alloc(65536) + 65520;
   const put = text => {

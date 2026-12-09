@@ -11,6 +11,7 @@
 // Covers: a long RECEIVING list, a long INCOMING list, several exited threads
 // retired in one slot scan, and that a real cycle / double adoption is still
 // refused.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -32,7 +33,7 @@ const LONG = 70000; // > the old 65536-node walk bound
   ctx.exports = e;
   const pe = makeFixture();
   new Uint8Array(memory.buffer, e.get_staging(), pe.length).set(pe);
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const start = e.guest_alloc(8) >>> 0;
   [0x31,0xc0,0xc2,4,0].forEach((v,i)=>e.guest_write8(start+i,v));
   const tm = new ThreadManager(module, memory, main, ()=>imports);

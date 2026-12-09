@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -63,7 +64,7 @@ const extraWat = String.raw`
   const { exports: wat, memory } = await bootRenderHarness({ extraWat, fonts: 'none' });
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(exe, wat.get_staging());
-  assert(wat.load_pe(exe.length)); wat.init_dx_com_thunks();
+  assert(checkLoadPeEntry(wat.load_pe(exe.length))); wat.init_dx_com_thunks();
   const guid = words => {
     const p = wat.guest_alloc(16) >>> 0;
     words.forEach((word, i) => wat.guest_write32(p + i * 4, word));

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const {bootRenderHarness} = require('./render-helper');
 const {makeFixture, iat} = require('../tools/kernel32-native-fixture');
@@ -27,7 +28,7 @@ async function run({expectParent=false,prebuiltModule=null}={}) {
  try {
   const h=await bootRenderHarness({extraWat:prebuiltModule?'':extraWat,prebuiltModule,fonts:'none',width:8,height:8});
   const {exports:e,memory,hostCtx:ctx,host}=h,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer);
-  const fixture=makeFixture();mem.set(fixture,e.get_staging());assert.ok(e.load_pe(fixture.length));e.set_api_log(0);
+  const fixture=makeFixture();mem.set(fixture,e.get_staging());assert.ok(checkLoadPeEntry(e.load_pe(fixture.length)));e.set_api_log(0);
   const wa=p=>e.guest_to_wasm(p)>>>0,alloc=n=>{const p=e.guest_alloc(n)>>>0;assert.ok(p);return p;};
   const put=(p,b)=>b.forEach((x,i)=>mem[wa(p+i)]=x),text=s=>{const b=Buffer.from(s+'\0'),p=alloc(b.length);put(p,b);return p;};
   const stack=alloc(65536)+65520,regs=e.hp_regs()>>>0;

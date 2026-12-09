@@ -15,6 +15,7 @@
 // must park on the thunk, under the block clock and the branch clock, with
 // [esp] the return address and the four arguments still above it.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -52,7 +53,7 @@ function code(at, prefix, msg, thunk) {
   const { exports: e, memory } = await bootRenderHarness({ extraWat: EXTRA_WAT, fonts: 'none' });
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'notepad.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const imageBase = e.get_image_base() >>> 0;
   const guestBase = e.get_guest_base() >>> 0;

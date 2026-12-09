@@ -6,6 +6,7 @@
 // renderer shadow hit-tests and dispatches its WAT-built button. Private WASM
 // globals cannot carry modal completion between those instances.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -60,7 +61,7 @@ const extraWat = String.raw`
   const ui = shadow.exports;
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe, guest.get_staging());
-  assert(guest.load_pe(pe.length), 'loader initializes real guest continuation thunks');
+  assert(checkLoadPeEntry(guest.load_pe(pe.length)), 'loader initializes real guest continuation thunks');
   const stack = guest.guest_alloc(4096) + 2048;
   const ret = guest.guest_alloc(16);
   const begin = () => { guest.clear_yield(); guest.test_modal_begin(hwnd, stack, ret); };

@@ -5,6 +5,7 @@
 // COMCTL32 uses that result to decide whether its modal property sheet owns the
 // corresponding re-enable. DestroyWindow itself must not guess from ownership.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -95,7 +96,7 @@ const extraWat = String.raw`
   // Record real synchronous guest callbacks, including repeated disables.
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length));
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)));
   e.init_dx_com_thunks();
   const wa = p => (p - e.get_image_base() + e.get_guest_base()) >>> 0;
   const log = e.guest_alloc(256) >>> 0, proc = e.guest_alloc(128) >>> 0;

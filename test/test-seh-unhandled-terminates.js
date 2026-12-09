@@ -25,6 +25,7 @@
 //
 // Run: node test/test-seh-unhandled-terminates.js
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -64,7 +65,7 @@ async function boot() {
   const e = instance.exports;
   const mem = new Uint8Array(e.memory.buffer);
   mem.set(exeBytes, e.get_staging());
-  e.load_pe(exeBytes.length);
+  checkLoadPeEntry(e.load_pe(exeBytes.length));
   return { e, state };
 }
 

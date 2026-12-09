@@ -7,6 +7,7 @@
 // Default additionally covers directional keys together, aliasing and stretch.
 // RGNDATA valid lists never overlap; overlapping-list controls only preserve
 // the emulator's existing extension, without claiming Windows conformance.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -28,7 +29,7 @@ const apis = require('../src/api_table.json');
   const { instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports);
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.init_dx_com_thunks();
   const read = p => e.guest_read32(p) >>> 0;
   const write = (p, n) => e.guest_write32(p, n >>> 0);

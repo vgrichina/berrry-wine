@@ -27,6 +27,7 @@
 // rounding control, and register payloads drawn from a pool of specials
 // (signed zeros, infinities, NaNs, denormals, integer boundaries).
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -208,7 +209,7 @@ async function main() {
   const mem = new Uint8Array(memory.buffer);
   const dv = new DataView(memory.buffer);
   mem.set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'fixture PE must load');
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE must load');
   const g2w = ga => e.test_g2w(ga) >>> 0;
 
   const imageBase = e.get_image_base() >>> 0;

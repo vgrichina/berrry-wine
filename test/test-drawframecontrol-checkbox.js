@@ -2,6 +2,7 @@
 
 // Public thunks and actual DIB bytes. Contract, not a pixel-exact Windows oracle:
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-drawframecontrol
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const zlib = require('node:zlib');
@@ -19,7 +20,7 @@ async function main() {
   pe.writeUInt32LE(0x1b00, raw(0x1824)); pe.write('user32.dll\0', raw(0x1b80));
   pe.writeUInt32LE(0x1bc0, raw(0x1b00)); pe.write('DrawFrameControl\0', raw(0x1bc2));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };
   const w = (p,v) => e.guest_write32(p,v), r = p => e.guest_read32(p) >>> 0;
   const rect = (p,a) => a.forEach((v,i) => w(p+4*i,v));

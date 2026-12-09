@@ -6,6 +6,7 @@
 // and CACA0011 continuation, including browser-style input changes between
 // parked slices; WAT-only mocks would not exercise that boundary.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -101,7 +102,7 @@ function put32(bytes, offset, value) {
   const e = instance.exports;
   const exe = fs.readFileSync(path.join(ROOT, 'test/binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'fixture PE initializes callback thunks');
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE initializes callback thunks');
   e.init_dx_com_thunks();
 
   const imageBase = e.get_image_base() >>> 0;

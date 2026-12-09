@@ -1,6 +1,7 @@
 'use strict';
 // Windows 98 emulator rendering compatibility: public x86 polygon stipple on/off/restored.
 // Contract: https://learn.microsoft.com/en-us/windows/win32/opengl/glpolygonstipple
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -21,7 +22,7 @@ async function main() {
   assert.equal(memory.buffer.byteLength, 512 * 1024 * 1024);
   const e = h.exports, pe = makeFixture(), allocations = [], inputs = [];
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
   const put = (p, b) => b.forEach((v, i) => e.guest_write8(p + i, v));
   const read = (p, n) => Buffer.from(Array.from({length:n}, (_, i) => e.guest_read8(p + i)));

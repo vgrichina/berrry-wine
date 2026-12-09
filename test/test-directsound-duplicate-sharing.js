@@ -3,6 +3,7 @@
 // Literal duplicate contract, frozen before baseline. Complete shipped module, x86
 // indirect calls through published COM vtables, and the real host voice bridge.
 // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708944(v=vs.85)
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), crypto = require('node:crypto'), zlib = require('node:zlib');
 const {bootRenderHarness} = require('./render-helper');
@@ -41,7 +42,7 @@ function equal(actual, expected, name) {
   const {exports:e,memory,hostCtx} = h;
   const pe = fs.readFileSync(require('node:path').join(__dirname,'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe,e.get_staging());
-  assert(e.load_pe(pe.length),'fixture PE only initializes process; no application run');
+  assert(checkLoadPeEntry(e.load_pe(pe.length)),'fixture PE only initializes process; no application run');
   e.init_dx_com_thunks();
   const alloc = n => {const p=e.guest_alloc(n)>>>0;assert(p);return p;};
   const wr=(p,v)=>e.guest_write32(p,v>>>0), rd=p=>e.guest_read32(p)>>>0;
@@ -211,7 +212,7 @@ async function liveSamples(prebuilt) {
     const {exports:e,memory,hostCtx}=h;
     const pe=fs.readFileSync(path.join(__dirname,'binaries/calc.exe'));
     new Uint8Array(memory.buffer).set(pe,e.get_staging());
-    assert(e.load_pe(pe.length),'process initialization only; no application run'); e.init_dx_com_thunks();
+    assert(checkLoadPeEntry(e.load_pe(pe.length)),'process initialization only; no application run'); e.init_dx_com_thunks();
     const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;};
     const wr=(p,v)=>e.guest_write32(p,v>>>0), rd=p=>e.guest_read32(p)>>>0;
     const stack=alloc(8192)+4096, out=alloc(16), desc=alloc(20), fmt=alloc(20);

@@ -10,6 +10,7 @@
 // inside the MDICLIENT: a second title bar under the frame's, eating 24 rows
 // of map on a phone that has none to spare, with nothing in the menu bar.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -98,7 +99,7 @@ const wh = v => [v & 0xFFFF, v >>> 16];
   });
   const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE initializes USER state');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes USER state');
 
   const frame = e.tmmc_make_frame() >>> 0;
   const client = e.tmmc_make_client(frame) >>> 0;

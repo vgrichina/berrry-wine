@@ -6,6 +6,7 @@
 // bounded-runtime failure policy, not a claim about Windows last-error values.
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-invalidatergn
 // https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-getrgnbox
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('assert'),fs=require('fs'),crypto=require('crypto');
 const {bootRenderHarness}=require('./render-helper');
 const {compileSrcWasm}=require('./compile-src');
@@ -15,7 +16,7 @@ async function main(){
   const bytes=process.env.INVALIDATERGN_TEST_MODULE?fs.readFileSync(process.env.INVALIDATERGN_TEST_MODULE):compileSrcWasm();
   console.log(JSON.stringify({moduleSha256:crypto.createHash('sha256').update(bytes).digest('hex')}));
   const {exports:e,memory}=await bootRenderHarness({fonts:'none',prebuiltModule:new WebAssembly.Module(bytes)});
-  const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_api_log(0);
+  const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_api_log(0);
   const alloc=n=>e.guest_alloc(n)>>>0,w=(p,v)=>e.guest_write32(p,v),r=p=>e.guest_read32(p)>>>0;
   const code=b=>{const p=alloc(b.length);b.forEach((v,i)=>e.guest_write8(p+i,v));return p;};
   const str=s=>code([...Buffer.from(s),0]),put=(p,a)=>a.forEach((v,i)=>w(p+4*i,v));

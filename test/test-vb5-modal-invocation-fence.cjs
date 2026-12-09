@@ -1,12 +1,13 @@
 'use strict';
 // Real native effects and actual CPUWorker RPC. No original or shadow execution.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {createGuardedInput}=require('../lib/cli-guarded-input');
 const {bootRenderHarness}=require('./render-helper');
 async function buttons(module,worker){
  const pe=require('./test-vb5-native-dialog-identity.cjs').fixture({simpleButton:true});
  const h=await bootRenderHarness({prebuiltModule:module,fonts:'none'}),e=h.exports,memory=h.memory;
- new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_process_id(1000);
+ new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_process_id(1000);
  let host,call=async(n,...a)=>e[n](...a),slice=async()=>e.run(128);
  if(worker){
   const imports=require('../lib/host-imports').createHostImports({getMemory:()=>memory.buffer,resourceJson:{}}).host;imports.memory=memory;
@@ -50,7 +51,7 @@ async function run(out){
   const input={check_input:()=>{if(!edge)return 0;const value=edge;edge=null;token=guard.dequeued(value);return value.msg|(value.wParam<<16);},check_input_token:()=>token,check_input_hwnd:()=>initialFocus,check_input_lparam:()=>0};
   const pe=require('./test-vb5-installed-native.cjs').fixture();
   const h=await bootRenderHarness({prebuiltModule:module,fonts:'none',extraHostOverrides:input}),e=h.exports,memory=h.memory;
-  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.set_process_id(1000);e.set_current_thread_id(1);
   let host,call=async(n,...a)=>e[n](...a),slice=async()=>e.run(128),imports=h.host,ctx=h.hostCtx;
   if(worker){

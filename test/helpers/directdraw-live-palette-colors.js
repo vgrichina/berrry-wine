@@ -1,5 +1,6 @@
 'use strict';
 // Published COM vtables in the shipped module; real production conversion.
+const { checkLoadPeEntry } = require('../../lib/process-boot');
 const assert=require('assert/strict'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const root=path.resolve(__dirname,'../..');
 const regions=require(root+'/lib/region-map.generated'),apis=require(root+'/src/api_table.json');
@@ -11,7 +12,7 @@ const h=await require('../render-helper').bootRenderHarness({prebuiltModule:awai
 const upload=host.gdi_surface_upload;host.gdi_surface_upload=(...args)=>{uploads++;return upload(...args);};
 }});
 const e=h.exports,memory=h.memory;
-const pe=fs.readFileSync(root+'/test/binaries/calc.exe');new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));e.init_dx_com_thunks();
+const pe=fs.readFileSync(root+'/test/binaries/calc.exe');new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.init_dx_com_thunks();
   const read = p => e.guest_read32(p) >>> 0;
   const write = (p, n) => e.guest_write32(p, n >>> 0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -50,7 +51,7 @@ async function run(name) {
   const e = h.exports, dv = new DataView(memory.buffer), wa = p => e.guest_to_wasm(p) >>> 0;
   const pePath = path.join(root, 'test/binaries/calc.exe'), pe = fs.readFileSync(pePath);
   new Uint8Array(memory.buffer, e.get_staging(), pe.length).set(pe);
-  assert(e.load_pe(pe.length), 'ordinary PE initializes public thunk dispatch');
+  assert(checkLoadPeEntry(e.load_pe(pe.length)), 'ordinary PE initializes public thunk dispatch');
   const renderer = h.renderer;
   const stack = (e.guest_alloc(8192) >>> 0) + 4096, result = e.guest_alloc(8) >>> 0;
   let calls = 0;

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -19,7 +20,7 @@ async function main() {
   });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const allocations = [], sharedAllocations = [], entries = {};
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
   const put = (p, b) => b.forEach((v, i) => e.guest_write8(p + i, v));

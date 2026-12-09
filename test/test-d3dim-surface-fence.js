@@ -17,6 +17,7 @@
 // A CPU-source BltFast onto a GPU target is replayed on the GPU (upload, or a
 // keyed alpha-tested blit) instead of reading the target back, and five
 // Blt-presents exercise $d3g_park_merge (fits: GPU merge; too wide: land).
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const GS = require('../lib/gpu-stream');
 const { Executor: SoftwareExecutor } = require('../lib/gpu-stream-software');
@@ -217,7 +218,7 @@ async function main() {
   // to Surface4/7. Initialize COM and explicitly select Surface3 (108-byte ABI).
   const pe = require('fs').readFileSync(require('path').join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(wasmMemory.buffer).set(pe, ex.get_staging());
-  assert(ex.load_pe(pe.length));
+  assert(checkLoadPeEntry(ex.load_pe(pe.length)));
   ex.init_dx_com_thunks();
   const other = (await WebAssembly.instantiate(harness.module, { host: harness.host, gdi: harness.gdi })).exports;
 

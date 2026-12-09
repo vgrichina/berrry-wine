@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {compileSrcWasm}=require('./compile-src');
 const {bootRenderHarness}=require('./render-helper');
@@ -21,7 +22,7 @@ async function exercise(observed){
  const module=new WebAssembly.Module(bytes),observer=new CompactionObserver();
  const h=await bootRenderHarness({prebuiltModule:module,fonts:'none',width:8,height:8,extraHostOverrides:observed?{compaction_observer:()=>{}}:{}});
  const make=()=> (observed?observer.instantiate(module,{host:h.host}):new WebAssembly.Instance(module,{host:h.host})).exports;
- const e=make(),peer=make(),pe=makeFixture();new Uint8Array(h.memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const e=make(),peer=make(),pe=makeFixture();new Uint8Array(h.memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  peer.init_thread(1,e.get_image_base(),e.get_code_start(),e.get_code_end(),e.get_thunk_base(),e.get_thunk_end(),e.get_num_thunks(),e.get_rsrc_rva());
  const globals=()=>[e,peer].map(x=>Object.fromEntries(Object.entries(x).filter(([n])=>n.startsWith('hco_test_global_')).map(([n,f])=>[n,String(f())])));
  const checkpoints=[],results=[];

@@ -1,6 +1,7 @@
 'use strict';
 // WIN32.HLP 3165/6167 and 642/3057: logical destination, pixel source.
 // Positive integer scales, full-height sources, and both storage orientations.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),http=require('node:http'),assert=require('node:assert/strict'),crypto=require('node:crypto'),zlib=require('node:zlib');
 const root=process.cwd(),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const source=String.raw`
@@ -90,7 +91,7 @@ async function publicPaddedColor(){
   ?fs.readFileSync(process.env.STRETCHDIBITS_PADDED_MODULE):require('./compile-src').compileSrcWasm();
  const {exports:e,memory}=await bootRenderHarness({prebuiltModule:new WebAssembly.Module(wasm),width:5,height:4});
  const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());
- assert(e.load_pe(pe.length));e.set_api_log(0);
+ assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_api_log(0);
  const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;};
  const w=(p,v)=>e.guest_write32(p,v),r=p=>e.guest_read32(p)>>>0;
  const put=(p,b)=>b.forEach((v,i)=>e.guest_write8(p+i,v));

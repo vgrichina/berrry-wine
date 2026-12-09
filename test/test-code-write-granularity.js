@@ -16,6 +16,7 @@
 //   - the inline test in the store helpers agrees with $code_page_test;
 //   - --code-write-legacy still reproduces the span answer for the A/B.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -65,7 +66,7 @@ async function main() {
 
   const exe = fs.readFileSync(path.join(__dirname, 'binaries', 'notepad.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  e.load_pe(exe.length);
+  checkLoadPeEntry(e.load_pe(exe.length));
 
   const stack = (e.get_image_base() + 0xd00000) >>> 0;
   const le32 = v => [v, v >>> 8, v >>> 16, v >>> 24].map(b => b & 0xff);

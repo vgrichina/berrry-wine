@@ -19,6 +19,7 @@
 // calls $patch_caller_iat once per descriptor and the second pass must not
 // read an already-bound slot as a name RVA.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const { bootRenderHarness } = require('./render-helper');
 const { loadDlls } = require('../lib/dll-loader');
@@ -122,7 +123,7 @@ function exeImage() {
   const { exports: e, memory } = await bootRenderHarness({ fonts: 'none' });
   const exeBytes = exeImage();
   new Uint8Array(memory.buffer).set(exeBytes, e.get_staging());
-  e.load_pe(exeBytes.length);
+  checkLoadPeEntry(e.load_pe(exeBytes.length));
   const r32 = g => new DataView(memory.buffer).getUint32(e.guest_to_wasm(g) >>> 0, true) >>> 0;
   const base = e.get_image_base() >>> 0;
   const stub = r32(base + 0x1200);

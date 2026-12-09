@@ -6,6 +6,7 @@
 // Prove H418 mode 0x10 against ordinary x86 in both DF directions, including
 // architectural state, lazy flags, rollback gating and conservative misses.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -34,7 +35,7 @@ const EXTRA_WAT = `
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'notepad.exe'));
   const bytes = new Uint8Array(memory.buffer);
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
   if (process.env.XLAT_LUT_TRACE) e.set_loop_trace(1, 0);
 
   const imageBase = e.get_image_base() >>> 0;

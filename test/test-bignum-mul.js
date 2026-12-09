@@ -3,6 +3,7 @@
 // Base 2^31 = 0x80000000. Digits are in range [0, 0x7FFFFFFF].
 // BigNum_Multiply at 0x01011506: (ptr-to-ptr A, ptr B) → replaces *A with result, stdcall ret 8
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const { createHostImports } = require('../lib/host-imports');
 const { loadDlls, detectRequiredDlls } = require('../lib/dll-loader');
@@ -28,7 +29,7 @@ async function setup() {
   const e = inst.exports;
 
   new Uint8Array(memory.buffer).set(exeBytes, e.get_staging());
-  e.load_pe(exeBytes.length);
+  checkLoadPeEntry(e.load_pe(exeBytes.length));
   const dlls = detectRequiredDlls(exeBytes)
     .map(n => { try { return { name: n, bytes: fs.readFileSync('test/binaries/dlls/' + n) }; } catch (_) { return null; } })
     .filter(Boolean);

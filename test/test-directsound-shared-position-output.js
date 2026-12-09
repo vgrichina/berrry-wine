@@ -2,6 +2,7 @@
 
 // Original-game compatibility: public x86 DirectSound cursor output into real
 // HEAP_SHARED allocations. No private handlers, audio device or worklet needed.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const {createHostImports} = require('../lib/host-imports');
@@ -21,7 +22,7 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
     const {instance:{exports:e}} = await WebAssembly.instantiate(wasm, imports); ctx.exports = e;
     const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'initialize process only'); e.init_dx_com_thunks();
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'initialize process only'); e.init_dx_com_thunks();
     const rd = p => e.guest_read32(p) >>> 0, wr = (p,v) => e.guest_write32(p,v>>>0);
     const alloc = n => {const p=e.guest_alloc(n)>>>0;assert(p);return p;};
     const stack=alloc(8192)+4096, result=alloc(8), out=alloc(16);

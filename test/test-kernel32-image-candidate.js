@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Explicit prebuilt full-module integration. Never compiles or runs a game.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -110,7 +111,7 @@ async function main() {
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
   const c = await context(module, memory);
   new Uint8Array(memory.buffer).set(fixture, c.e.get_staging());
-  assert(c.e.load_pe(fixture.length));
+  assert(checkLoadPeEntry(c.e.load_pe(fixture.length)));
   const names = {};
   for (const [key, text] of Object.entries({ kernel: 'kernel32.dll', error: 'GetLastError',
     callback: 'FixtureExeCallback', qt: 'QT_Thunk', system: 'C:\\WINDOWS\\SYSTEM\\kernel32.dll',
@@ -177,7 +178,7 @@ async function main() {
     assert.equal(await c.api('GetModuleHandleA', [0]), BASE);
   } finally { await Promise.all(workers.map(w => w.terminate())); }
   new Uint8Array(memory.buffer).set(fixture, c.e.get_staging());
-  assert(c.e.load_pe(fixture.length));
+  assert(checkLoadPeEntry(c.e.load_pe(fixture.length)));
   assert.equal(new DataView(memory.buffer).getUint32(REGIONS.KERNEL32_MODULE.base, true), 0,
     'new process cannot retain an old heap-backed module pointer');
   const reloadedName = c.e.guest_alloc(13) >>> 0;

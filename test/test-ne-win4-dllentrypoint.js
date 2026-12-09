@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const {inspectNeDll}=require('../lib/ne-image');
 const {neLifecycleImage}=require('./helpers/ne-lifecycle-image');
@@ -61,7 +62,7 @@ async function compiledControls() {
   const imports=createHostImports({getMemory:()=>memory.buffer,renderer:null,resourceJson:{}});imports.host.memory=memory;let trace=false;const traceWords=[];imports.host.log_i32=value=>{if(trace){traceWords.push(value>>>0);}};imports.host.log=(ptr,len)=>{if(trace)console.log('WIN16',Buffer.from(memory.buffer,ptr,len).toString());};
   const raw=(await WebAssembly.instantiate(module,imports)).exports;
   const bytes=new Uint8Array(memory.buffer),view=new DataView(memory.buffer),fixture=neGuestCaller();
-  bytes.set(fixture.bytes,raw.get_staging());raw.load_pe(fixture.bytes.length);raw.set_eip(fixture.entry);raw.set_esp(0x7408000);
+  bytes.set(fixture.bytes,raw.get_staging());checkLoadPeEntry(raw.load_pe(fixture.bytes.length));raw.set_eip(fixture.entry);raw.set_esp(0x7408000);
   const snapshot=()=>[raw.get_eip(),raw.get_esp(),raw.get_sreg_cs(),raw.get_sreg_ds(),raw.get_sreg_ss(),raw.get_sync_msg_depth()];
   const original=snapshot(),events=[];let during,ds=0;
   const read=(offset)=>view.getUint16((raw.guest_to_wasm(raw.win16_seg_base(ds>>>3))>>>0)+offset,true);
@@ -181,7 +182,7 @@ async function compiledControls() {
     assert.equal(source.length,155136);assert.equal(crypto.createHash('sha256').update(source).digest('hex'),'39bbfafa8b759ebfcf6a00ee878fa494581a9144891bbd788bded61441de13f9');
     assert.equal(inspectNeDll(source).dllEntryOrdinal,300);
     const original=neGuestCaller(0x400000,{path:'COMMCTRL.DLL',calls:[[35,[0x402840]]]});
-    bytes.set(original.bytes,raw.get_staging());raw.load_pe(original.bytes.length);raw.set_eip(original.entry);raw.set_esp(0x7408000);
+    bytes.set(original.bytes,raw.get_staging());checkLoadPeEntry(raw.load_pe(original.bytes.length));raw.set_eip(original.entry);raw.set_esp(0x7408000);
     trace=true;raw.set_win16_trace(1);raw.run(1000);assert.equal(raw.get_yield_reason(),18);
     const before=[raw.get_eip(),raw.get_esp()],entries=[],resolved=[];
     const owner={...raw,win16_bridge_invoke_begin(...args){entries.push(args[1]&65535);return raw.win16_bridge_invoke_begin(...args);}};

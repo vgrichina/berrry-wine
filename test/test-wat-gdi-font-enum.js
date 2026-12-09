@@ -2,6 +2,7 @@
 
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -61,7 +62,7 @@ const RegionMap = require('../lib/region-map.generated.js');
   const root = path.join(__dirname, '..');
   const exe = fs.readFileSync(path.join(root, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, wat.get_staging());
-  assert(wat.load_pe(exe.length), 'PE load must initialize callback continuation thunks');
+  assert(checkLoadPeEntry(wat.load_pe(exe.length)), 'PE load must initialize callback continuation thunks');
   hostCtx.vfs.dirs.add('c:\\windows');
   hostCtx.vfs.dirs.add('c:\\windows\\fonts');
   for (const name of [

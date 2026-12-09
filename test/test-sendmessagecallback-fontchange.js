@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -68,7 +69,7 @@ const u32 = n => [n, n >>> 8, n >>> 16, n >>> 24].map(b => b & 255);
   });
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length));
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)));
   const toWasm = p => (p - e.get_image_base() + e.get_guest_base()) >>> 0;
   const write = code => {
     const p = e.guest_alloc(code.length);

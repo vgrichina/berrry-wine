@@ -2,6 +2,7 @@
 'use strict';
 // Authored public x86 imports: synchronous game-save reads into a linear
 // buffer with either linear or genuinely allocated HEAP_SHARED count storage.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -33,7 +34,7 @@ const filename = 'c:\\readfile-shared-count-owned.sav';
   const { instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports);
   ctx.exports = e;
   new Uint8Array(memory.buffer, e.get_staging(), image.length).set(image);
-  assert(e.load_pe(image.length));
+  assert(checkLoadPeEntry(e.load_pe(image.length)));
   const read = p => e.guest_read32(p) >>> 0;
   const stackAllocation = e.guest_alloc(8192) >>> 0;
   const code = e.guest_alloc(256) >>> 0;

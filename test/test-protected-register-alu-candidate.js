@@ -2,6 +2,7 @@
 
 // Execute the canonical artifact and unchanged original PE first. Synthetic
 // bytes below are isolated admission controls, never a substitute for the PE.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
 const crypto = require('crypto');
 const { createHostImports } = require('../lib/host-imports');
@@ -15,7 +16,7 @@ async function main() {
   ctx.exports = e;
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   assert.equal(sha(pe), 'e7b01ab85a35ba6f577067d13efa522dc3d605de7712340e4acaf7065f866340');
-  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const area = e.guest_alloc(8192) >>> 0, stack = area + 4096;
   const names = ['eax','ecx','edx','ebx','esp','ebp','esi','edi'];
   const flags = () => ['op','a','b','res','sign_shift'].map(n => e['get_flag_' + n]() >>> 0);

@@ -2,6 +2,7 @@
 // Intel SDM Vol. 2, FPREM and FPREM1: exact zero has the dividend sign.
 // Only small exact finite operands and complete reductions are covered here.
 // https://cdrdv2-public.intel.com/789581/325383-sdm-vol-2abcd.pdf
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const { compileSrcWasm } = require('./compile-src');
@@ -81,7 +82,7 @@ async function main() {
   const e = ctx.exports = instance.exports;
   const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
   const exe = fs.readFileSync(__dirname+'/binaries/notepad.exe');
-  mem.set(exe,e.get_staging()); assert(e.load_pe(exe.length),'fixture PE load');
+  mem.set(exe,e.get_staging()); assert(checkLoadPeEntry(e.load_pe(exe.length)),'fixture PE load');
   const base = e.get_image_base() >>> 0;
   const g = a => e.guest_to_wasm(a) >>> 0;
   const stack = base+0xd00000;

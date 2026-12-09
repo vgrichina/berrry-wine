@@ -9,6 +9,7 @@
 // alertable SleepEx (delivered at resumption, the sleep's 0 replaced by 0xC0),
 // a target parked in an alertable WaitForSingleObjectEx (apc_wake_wait), FIFO
 // order, and ExitThread dropping what is still queued.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('assert'),fs=require('fs'),path=require('path');
 const {bootRenderHarness}=require('./render-helper');
 const extraWat=`
@@ -77,7 +78,7 @@ const u32=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24&255];
       wait_single:()=>0xffff,
     }});
   const pe=fs.readFileSync(path.join(__dirname,'binaries/calc.exe'));
-  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert.ok(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert.ok(checkLoadPeEntry(e.load_pe(pe.length)));
   const alloc=n=>e.guest_alloc(n)>>>0,read=p=>e.guest_read32(p)>>>0,write=(p,n)=>e.guest_write32(p,n);
   const seen=alloc(64),after=alloc(16),apc=alloc(64),retcode=alloc(32);
   const reset=()=>{for(let i=0;i<64;i+=4)write(seen+i,0);write(after,0xdeadbeef);};

@@ -9,6 +9,7 @@
 // the last child Release frees the device it kept alive, Reset resizes the
 // target in place, and depth identities are shared across instances and
 // never wrap.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('assert'),fs=require('fs'),path=require('path');
 const {bootRenderHarness}=require('./render-helper');
 const {createCanvas}=require('../lib/canvas-compat');
@@ -59,7 +60,7 @@ const bytes=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24&255];
       (i32.store offset=16 (global.get $reg_base) (i32.const 0x07000000)) (call $gs32 (i32.load offset=16 (global.get $reg_base)) (i32.const 0)) (global.set $eip (local.get $code)))
   `});
   const pe=fs.readFileSync(path.join(__dirname,'binaries/calc.exe'));
-  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));e.init_dx_com_thunks();
+  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.init_dx_com_thunks();
   const alloc=n=>e.guest_alloc(n)>>>0,read=p=>e.guest_read32(p)>>>0;
   const pp=alloc(64),out=alloc(4),marker=alloc(4);
   // One x86 call through a COM thunk, run to its RET: it must finish in the

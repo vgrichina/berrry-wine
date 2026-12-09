@@ -4,6 +4,7 @@
 // nested LoadLibrary byte resolution while B requests a different DllMain.
 // The browser/main-style event loop must remain able to serve that lookup and
 // a cooperative pending loader operation must retain its guest continuation.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -83,7 +84,7 @@ async function main() {
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
   const e = await instantiate(module, memory);
   const exe = pe([0x68, ...u32(0x401300), 0xff, 0x15, ...u32(0x401100), 0xcc], false, 'cooperative.dll');
-  new Uint8Array(memory.buffer, e.get_staging(), exe.length).set(exe); e.load_pe(exe.length);
+  new Uint8Array(memory.buffer, e.get_staging(), exe.length).set(exe); checkLoadPeEntry(e.load_pe(exe.length));
   // A's callback owns an outstanding async lookup; B's guest code records any
   // overlap. This is a real interpreted callback, not a lock-helper assertion.
   const a = loader.loadDll(e, memory.buffer, pe([

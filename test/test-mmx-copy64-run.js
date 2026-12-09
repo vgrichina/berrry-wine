@@ -6,6 +6,7 @@
 // ordinary x86 for disjoint, overlapping, and page-split guest mappings and
 // must preserve the MMX/GPR/flag state visible after the loop.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -85,7 +86,7 @@ function i64le(bytes, off) {
   const bytes = new Uint8Array(memory.buffer);
   const dv = new DataView(memory.buffer);
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const imageBase = e.get_image_base() >>> 0;
   const guestBase = e.get_guest_base() >>> 0;

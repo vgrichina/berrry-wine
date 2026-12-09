@@ -225,7 +225,7 @@
     (block $done (loop $scan
     (local.set $j (i32.load8_u (local.get $i)))
     (if (i32.eq (local.get $j) (local.get $v))
-    (then (i32.store offset=0 (global.get $reg_base) (i32.add (i32.sub (local.get $i) (global.get $GUEST_BASE)) (global.get $image_base))) (br $done)))
+    (then (i32.store offset=0 (global.get $reg_base) (i32.add (local.get $arg0) (i32.sub (local.get $i) (call $g2w (local.get $arg0))))) (br $done)))
     (br_if $done (i32.eqz (local.get $j)))
     (local.set $i (i32.add (local.get $i) (i32.const 1)))
     (br $scan)))

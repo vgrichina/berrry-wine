@@ -5,6 +5,7 @@
 // recognizers remain intentionally narrow, but Heroes' counted loop and both
 // Diablo II bounded forms must execute through the same handler.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -28,7 +29,7 @@ function alignPageEnd(p, room) {
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'notepad.exe'));
   const bytes = new Uint8Array(memory.buffer);
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const imageBase = e.get_image_base() >>> 0;
   const guestBase = e.get_guest_base() >>> 0;

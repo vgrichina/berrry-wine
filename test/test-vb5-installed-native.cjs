@@ -1,6 +1,7 @@
 'use strict';
 // Ordinary authored x86 main-window, keyboard and common-file-dialog caller.
 // No original application bytes or host-created windows.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const raw=r=>r-0x1000+0x200,u32=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24];
 function fixture({nestedCommon=false}={}){
@@ -303,7 +304,7 @@ async function nestedProof(out){
    await host.start();link=host.link;await host.loadPe(fixture({nestedCommon:true}),'nested-common.exe');
   }else{
    ({exports:e,memory}=await require('./render-helper').bootRenderHarness({prebuiltModule:module,fonts:'none'}));
-   const pe=fixture({nestedCommon:true});new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+   const pe=fixture({nestedCommon:true});new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
   }
   const call=async(n,...a)=>worker?host.callExport(n,...a):e[n](...a);
   const until=async pred=>{for(let i=0;i<400;i++){

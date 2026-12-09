@@ -3,6 +3,7 @@
 // ordinary MMX executes with TOP=0/all x87 tags valid; LOCK rejects first.
 // Literal vectors test entry and preservation, not full opcode qualification.
 // Successful destinations alias x87; faults and read-only operands preserve payloads.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),a=require('assert/strict'),root=process.cwd();
 const map=require(root+'/lib/region-map.generated');
 const le=x=>[x&255,x>>>8&255,x>>>16&255,x>>>24];
@@ -45,7 +46,7 @@ async function run(bytes){
  const mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};
  for(const i of WebAssembly.Module.imports(mod))(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:()=>0;
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),g=x=>e.guest_to_wasm(x)>>>0;
- const pe=fs.readFileSync(root+'/test/binaries/notepad.exe');mem.set(pe,e.get_staging());a(e.load_pe(pe.length));e.set_fault_unmapped(2);e.set_uop(0);
+ const pe=fs.readFileSync(root+'/test/binaries/notepad.exe');mem.set(pe,e.get_staging());a(checkLoadPeEntry(e.load_pe(pe.length)));e.set_fault_unmapped(2);e.set_uop(0);
  const fp=map.BASE.FPU_FILE,xm=map.BASE.XMM_FILE,env=0xc01000,src=0xc08000,dst=0xc09000,stack=0x1108000;
  const regs=['eax','ecx','edx','ebx','esp','ebp','esi','edi'];let pc=0x1800200;const rows=[];
  const write=(at,code)=>code.forEach((b,i)=>e.guest_write8(at+i,b));

@@ -4,6 +4,7 @@
 // Finite-trip x87 region benchmark. Unlike x87-microregion-bench.js, this
 // includes architectural entry/exit, pressure locals and safepoint checks.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -421,7 +422,7 @@ async function productionBench(rounds) {
   if (!fs.existsSync(fixturePath)) throw new Error(`production fixture missing: ${fixturePath} (set X87_REAL_FIXTURE)`);
   const fixture = fs.readFileSync(fixturePath);
   let mem = new Uint8Array(h.memory.buffer), dv = new DataView(h.memory.buffer);
-  mem.set(fixture, e.get_staging()); if (!e.load_pe(fixture.length)) throw new Error('production fixture PE load failed');
+  mem.set(fixture, e.get_staging()); if (!checkLoadPeEntry(e.load_pe(fixture.length))) throw new Error('production fixture PE load failed');
   const imageBase=e.get_image_base()>>>0, guestBase=e.get_guest_base()>>>0, wa=ga=>(ga-imageBase+guestBase)>>>0;
   const codeBaseGuest=(imageBase+0x30000)>>>0, dataGuest=(imageBase+0x50000)>>>0, stackGuest=(imageBase+0xd00000)>>>0;
   for(let n=0;n<8;n++)dv.setFloat64(wa(dataGuest+n*8),1.25+n*0.75,true);

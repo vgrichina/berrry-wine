@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const {CliObservationLease, validateObservationArgs} = require('../lib/cli-observation-lease');
@@ -32,7 +33,7 @@ const le = n => [n&255,n>>>8&255,n>>>16&255,n>>>24&255];
   const instance=lease.instantiate(module,mainImports.imp);
   const e=instance.exports;mainImports.ctx.exports=e;
   const pe=fs.readFileSync('test/binaries/notepad.exe');
-  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
   tm=new ThreadManager(module,memory,instance,()=>{
     const {imp,ctx}=imports();imp.__setInstance=i=>{ctx.exports=i.exports;};return imp;
   },{instantiateCooperative:(mod,imp)=>lease.instantiate(mod,imp)});

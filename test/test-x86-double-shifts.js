@@ -2,6 +2,7 @@
 // Full production decoder + compiled WAT; run after tools/build.sh.
 // AF=1 cannot be installed by the current POPFD; AF is undefined for nonzero shifts.
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs'), crypto = require('crypto'), path = require('path');
 const root = path.resolve(__dirname, '..');
 // Independent mathematical concatenation. No production helper is imported.
@@ -64,7 +65,7 @@ async function main() {
   const e = (await WebAssembly.instantiate(module, imports)).exports;
   const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
   const pe = fs.readFileSync(`${root}/test/binaries/notepad.exe`);
-  mem.set(pe,e.get_staging()); e.load_pe(pe.length);
+  mem.set(pe,e.get_staging()); checkLoadPeEntry(e.load_pe(pe.length));
   const image = e.get_image_base(), g2w = a => require(`${root}/lib/region-map.generated.js`).g2w(a,image);
   const data = image+0x800000, before=data+0x100, after=before+4, stack=image+0xd00000;
   const le32 = x => [x&255,(x>>>8)&255,(x>>>16)&255,x>>>24];

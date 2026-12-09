@@ -1,5 +1,6 @@
 'use strict';
 // Original Core instructions in the shipped queued Worker; no Engine/Draw.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
 const {Worker,MessageChannel,isMainThread,parentPort,workerData}=require('node:worker_threads');
@@ -32,7 +33,7 @@ async function physical() {
   const wa=a=>{const w=e.guest_to_wasm(a)>>>0;assert.notEqual(w,0xf0);return w;};
   const put=(a,b)=>bytes.set(b,wa(a)),u32=(a,v)=>dv.setUint32(wa(a),v>>>0,true),get=a=>e.guest_read32(a)>>>0;
   const exe=fs.readFileSync(path.join(ROOT,'test/binaries/notepad.exe'));
-  bytes.set(exe,e.get_staging());assert(e.load_pe(exe.length));e.set_api_log(0);
+  bytes.set(exe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(exe.length)));e.set_api_log(0);
   // Attach with Core absent, then observe its INITIALIZING state. No fake Engine.
   const options={workerSlot:0,coreSha256:CORE_SHA256,maxBoundaries:1000000,maxRecords:256,maxMs:10000};
   const observer=new InlineEvictionObserver(e,options);

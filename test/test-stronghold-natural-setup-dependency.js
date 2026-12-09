@@ -1,5 +1,6 @@
 'use strict';
 // Diagnostic dependency contract: no application, browser or live route run.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 async function inputGate(){
 'use strict';
 // Bounded native instruction fragments, synthetic data and callee only.
@@ -11,7 +12,7 @@ const hash=x=>crypto.createHash('sha256').update(x).digest('hex'),le=v=>[v&255,v
 assert.equal(hash(exe),'9024c533095f2227b0105b7e8a9e4cf28ec4fb206b165629787b2c97cf99f13f');
 const results=[];for(const variant of ['wine-assembly.wasm','wine-assembly.compat.wasm']){
  const bytes=fs.readFileSync('build/'+variant),h=await bootRenderHarness({prebuiltModule:await WebAssembly.compile(bytes),fonts:'none',width:8,height:8}),e=h.exports,b=new Uint8Array(h.memory.buffer),dv=new DataView(b.buffer),wa=a=>g2w(a,0x400000,h.memory),put=(a,v)=>b.set(v,wa(a)),u=(a,v)=>dv.setUint32(wa(a),v>>>0,true),get=a=>dv.getUint32(wa(a),true);
- b.set(exe,e.get_staging());assert(e.load_pe(exe.length));e.set_api_log(0);e.set_stack_fusion(0);e.set_uop(0);
+ b.set(exe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(exe.length)));e.set_api_log(0);e.set_stack_fusion(0);e.set_uop(0);
  const gate=Buffer.from(b.subarray(wa(0x576b9a),wa(0x576bc5))),reset=Buffer.from(b.subarray(wa(0x576c51),wa(0x576c5c))),counter=0x580000,owner=counter+4;
  assert.equal(gate.toString('hex'),'391d9446fb007510391db4e4ef007508391db038d1007408391da431a401740b8b0d8c975001e82b2af7ff');
  assert.equal(reset.toString('hex'),'a1c037d100891db038d100');
@@ -57,7 +58,7 @@ async function arm(variant,observe,backend){
  const bytes=fs.readFileSync(ROOT+'/build/'+variant),module=await WebAssembly.compile(bytes);
  const h=await bootRenderHarness({prebuiltModule:module,width:32,height:24,fonts:'none'}),{memory,renderer,instance}=h;let {host,gdi,hostCtx}=h;
  const native=instance.exports,raw=new Uint8Array(memory.buffer),fixturePE=fs.readFileSync(ROOT+'/test/binaries/notepad.exe');
- raw.set(fixturePE,native.get_staging());assert(native.load_pe(fixturePE.length));native.set_api_log(0);
+ raw.set(fixturePE,native.get_staging());assert(checkLoadPeEntry(native.load_pe(fixturePE.length)));native.set_api_log(0);
  const hwnd=65537,slot=6,sid=0x200000+slot,guestBits=0x1800000,bits=native.guest_to_wasm(guestBits)>>>0,w=32,hh=24,pitch=w*2;
  // Synthetic fixture window/primary state; no application entry is executed.
  const real=instance.exports,facade={...real,get_main_hwnd:()=>hwnd,get_dx_present_hwnd:()=>hwnd,get_dx_scroll_hold_slot:()=>-1};

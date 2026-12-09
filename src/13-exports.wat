@@ -2478,6 +2478,8 @@
     (global.set $code_cache_generation_seen
       (i32.atomic.load offset=4 (global.get $SHARED_COUNTERS)))
     (global.set $image_base (local.get $img_base))
+    ;; and the direct window's hole for an oversized image (03-registers.wat)
+    (call $g2w_direct_end_sync)
     ;; Separate instances share the name bytes but not their pointer/length
     ;; globals. Without this, a new thread reports a seven-character default
     ;; image path, so games resolve their config files against the wrong root.

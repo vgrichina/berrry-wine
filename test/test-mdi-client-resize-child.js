@@ -17,6 +17,7 @@
 // DeferWindowPos, which EndDeferWindowPos replays through SetWindowPos, and
 // neither that nor MoveWindow delivers a WM_SIZE to $mdiclient_wndproc.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -123,7 +124,7 @@ function wh(packed) {
 
   const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE initializes USER state');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes USER state');
 
   const frame = e.tmcr_make_frame() >>> 0;
   const client = e.tmcr_make_client(frame) >>> 0;

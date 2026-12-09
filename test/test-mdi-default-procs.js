@@ -7,6 +7,7 @@
 // DefFrameProcA alone lets an MFC frame start, but CreateWindow("MDICLIENT")
 // then routes the built-in sentinel into the x86 decoder.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -183,7 +184,7 @@ const extraWat = String.raw`
 
   const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE initializes USER state');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE initializes USER state');
   e.init_dx_com_thunks();
 
   const imageBase = e.get_image_base() >>> 0;

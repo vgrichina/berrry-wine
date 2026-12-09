@@ -1,5 +1,6 @@
 'use strict';
 // Focused observation contract, not another broad surface-lifetime fixture.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict'), crypto = require('node:crypto');
 const {compileSrcWasm} = require('./compile-src');
 const {bootRenderHarness} = require('./render-helper');
@@ -20,7 +21,7 @@ async function exercise(observed) {
  // The harness boots normally; use fresh actual instances with the same host.
  const create = () => observed ? observer.instantiate(module, {host: h.host}) : new WebAssembly.Instance(module, {host: h.host});
  const main = create().exports, peer = create().exports, pe = makeFixture();
- new Uint8Array(h.memory.buffer).set(pe, main.get_staging()); assert(main.load_pe(pe.length));
+ new Uint8Array(h.memory.buffer).set(pe, main.get_staging()); assert(checkLoadPeEntry(main.load_pe(pe.length)));
  peer.init_thread(1,main.get_image_base(),main.get_code_start(),main.get_code_end(),main.get_thunk_base(),main.get_thunk_end(),main.get_num_thunks(),main.get_rsrc_rva());
  const pointers = [], checkpoints = [];
  const globals = e => Object.fromEntries(Object.entries(e).filter(([k])=>k.startsWith('hao_test_global_')).map(([k,v])=>[k,String(v())]));

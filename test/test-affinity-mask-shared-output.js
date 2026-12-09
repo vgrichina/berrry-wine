@@ -5,6 +5,7 @@
 // Explicit guest machine contract: one logical CPU (CPU 0), current process
 // runnable on that CPU. This is the emulator's fixed configuration, independent
 // of the physical host's CPU count. Do not change process or thread affinity.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const CPU = Object.freeze({ count: 1, systemMask: 1, processMask: 1 });
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -27,7 +28,7 @@ async function main() {
   try {
     const pe = makeFixture();
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'authored PE process'); e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'authored PE process'); e.set_api_log(0);
     const stackBase = alloc(4096), stack = stackBase + 2048, pc = alloc(128);
     call = (entry, args) => {
       const body = [], word = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); body.push(...b); };

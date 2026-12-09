@@ -17,6 +17,7 @@
 //      DC, wiping the panel frames that BeginPaint's clipped DC then could
 //      not redraw.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -90,7 +91,7 @@ const extraWat = String.raw`
   }
   const fixture = fs.readFileSync(EXE);
   new Uint8Array(harness.memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'winmine.exe loads into the harness');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'winmine.exe loads into the harness');
   // A registered app wndproc that must NOT become the dialog's procedure.
   // Executable (`xor eax,eax; ret 16`) because messages may reach it.
   const imageBase = e.get_image_base() >>> 0;

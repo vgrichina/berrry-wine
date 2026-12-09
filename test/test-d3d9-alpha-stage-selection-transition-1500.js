@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // Windows 98 emulator compatibility: independent ALPHAOP SELECTARG1 -> SELECTARG2 -> SELECTARG1, fixed COLOROP.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -22,7 +23,7 @@ async function main() {
   });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0); e.init_dx_com_thunks();
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0); e.init_dx_com_thunks();
   const allocations = [], libraries = [], entries = {};
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
   const r = p => e.guest_read32(p) >>> 0, w = (p, v) => e.guest_write32(p, v >>> 0);

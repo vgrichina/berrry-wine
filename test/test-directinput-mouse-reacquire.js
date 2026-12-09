@@ -3,6 +3,7 @@
 // Public LoadLibrary/GetProcAddress factory and guest x86 COM vtable calls.
 // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee417894(v=vs.85)
 // A successful mouse reacquire starts fresh motion and FIFO consumption.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -50,7 +51,7 @@ const signatures = require('../lib/host-import-sigs.generated.json').sigs;
       } });
     const pe = makeFixture();
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length)); e.init_dx_com_thunks(); e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(pe.length))); e.init_dx_com_thunks(); e.set_api_log(0);
     const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };
     const wr = (p, v) => e.guest_write32(p, v >>> 0), rd = p => e.guest_read32(p) >>> 0;
     const raw = (p, n) => new Uint8Array(memory.buffer, e.guest_to_wasm(p) >>> 0, n);

@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "fe23882b61418f7fd66feb943b1b4442eab3073f6e679be191e324c62ea311d0",
+      "sha256": "0a5a93ee3cff12040f54960f302597888632971a0ab6fe86fe0917f081c0cc72",
+      "reason": "net_wait (yield 8) no longer reschedules immediately or awaits setTimeout(0): the cooperative main falls through as a parked main thread (NET_WAIT_PARK_MS via _parkedSleepMs, threads still sliced), the worker-mode main parks through _workerParkMain unless an arrival epoch moved during the slice. The existing VLAN arrival listener additionally bumps that epoch and calls ThreadManager.netArrived (no guest export invoked). test-vlan-arrival-wake covers park and cancellation."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "37a3e9c6ec8f01edb78f6375c1832e420566fb9671a52d00b28890f65a48a98f",
+      "sha256": "bbd28c01b86422f585465b3312e7c66002401de372a8afcf8de02d367252a579",
+      "reason": "A Worker thread's net_wait records netWaitUntil (skipped by _workerSkipReason/_runWorkerThread, bounded in freeRunParkBound) unless a frame arrived since its slice began. netArrived clears the deadlines, resolves pending waitForWorkerSlice promises (each settles once; timer and slice-done chaining preserved) and free-run dispatches the released threads through the existing _freeRunDispatch guards. test-worker-thread-scheduler covers deadline, skip, arrival release, in-slice arrival and idle-wait wake."
+    }
+  ]
+}

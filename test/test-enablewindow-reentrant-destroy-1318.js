@@ -4,6 +4,7 @@
 // Guest Windows 98 USER compatibility only; no host input is captured.
 // EnableWindow returns the prior disabled state, independently of LRESULT:
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-enablewindow
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -20,7 +21,7 @@ const u32 = v => [v, v >>> 8, v >>> 16, v >>> 24].map(b => b & 255);
   });
   const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length));
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)));
   e.set_api_log(0);
   const allocations = [];
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };

@@ -4,6 +4,7 @@
 // Fixed-guest-work production benchmark for the four-op x87 folds. The loop
 // and all x87 instructions are real decoded x86; only the fusion gate changes.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -39,7 +40,7 @@ async function boot() {
   const mem = new Uint8Array(memory.buffer);
   const dv = new DataView(memory.buffer);
   mem.set(exe, e.get_staging());
-  assert(e.load_pe(exe.length));
+  assert(checkLoadPeEntry(e.load_pe(exe.length)));
   const imageBase = e.get_image_base() >>> 0;
   const g2w = ga => RegionMap.g2w(ga >>> 0, imageBase);
   const code = (imageBase + 0x30000) >>> 0;

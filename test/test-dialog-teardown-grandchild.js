@@ -10,6 +10,7 @@
 // wizard. Unreal Tournament's last setup-wizard page then sat over the game
 // window and won every hit test, and no click ever reached the game.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -35,7 +36,7 @@ const extraWat = String.raw`
   const { exports: e, renderer, memory } = await bootRenderHarness({ extraWat, fonts: 'none' });
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const dialog = e.test_tg_make(0) >>> 0;
   const frame = e.test_tg_make(dialog) >>> 0;

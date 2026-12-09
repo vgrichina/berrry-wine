@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -34,7 +35,7 @@ const extraWat = String.raw`
   const e = ctx.exports = instance.exports;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  e.load_pe(exe.length);
+  checkLoadPeEntry(e.load_pe(exe.length));
   const app = e.get_image_base() + 0x100000;
   const strings = app + 0x1000;
   const file = app + 0x2000;

@@ -5,6 +5,7 @@
 // LOCK causes #UD before operand access. No hardware/Windows claim.
 // https://www.intel.com/content/dam/www/public/us/en/documents/manuals/64-ia-32-architectures-software-developer-vol-2b-manual.pdf
 // Independently written literal oracle, frozen before original execution.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const boundary=[0,1,32767,32768,65534,65535];
 const high=[
  [0,0,0,0,0,0],
@@ -61,7 +62,7 @@ async function main(){
  const mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};let unmapped=0;
  for(const i of WebAssembly.Module.imports(mod)){assert(['memory','function'].includes(i.kind));(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:i.name==='unmapped_trace'?()=>unmapped++:()=>0;}
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),g=a=>e.guest_to_wasm(a)>>>0;
- const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_fault_unmapped(2);
+ const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_fault_unmapped(2);
  const regs=['eax','ecx','edx','ebx','esp','ebp','esi','edi'],input=0xc02000,out=0xc80000,pc=0x1800200;
  const write=(a,v)=>v.forEach((x,i)=>e.guest_write32(a+4*i,x));
  const read=(a,n)=>Array.from({length:n},(_,i)=>e.guest_read32(a+4*i)>>>0);

@@ -3,6 +3,7 @@
 // Real PE entry points through the interpreter, on the main instance and an
 // actual Worker. No callback/export mocks: RET, NULL jumps, Sleep and ExitThread
 // must be distinguished by the production callback runner.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -44,7 +45,7 @@ async function exercise(module) {
   imports.host.exit_thread = code => { exits.push(code >>> 0); };
   const { exports: e } = await WebAssembly.instantiate(module, imports); ctx.exports = e;
   const exe = pe([0xc3], null, false);
-  new Uint8Array(memory.buffer, e.get_staging(), exe.length).set(exe); e.load_pe(exe.length);
+  new Uint8Array(memory.buffer, e.get_staging(), exe.length).set(exe); checkLoadPeEntry(e.load_pe(exe.length));
   const g32 = g => new DataView(memory.buffer).getUint32(e.guest_to_wasm(g) >>> 0, true);
   const put32 = (g, v) => new DataView(memory.buffer).setUint32(e.guest_to_wasm(g) >>> 0, v, true);
   const savedEip = e.get_eip(), savedEsp = e.get_esp(), fsBase = e.get_fs_base();

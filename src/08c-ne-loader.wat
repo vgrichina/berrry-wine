@@ -678,6 +678,7 @@
     ;; A 16-bit image has no base to relocate to, so guest linear addresses
     ;; start at zero and every segment lives in its own 64KB arena slot.
     (global.set $image_base (i32.const 0))
+    (call $g2w_direct_end_sync)
     (call $win16_thunk_count_set (i32.const 0))
     (call $zero_memory (global.get $WIN16_SEG_TABLE) (global.get $WIN16_SEG_TABLE_SIZE))
     (call $win16_sub_next_set (global.get $WIN16_SUB_FIRST))
@@ -1273,6 +1274,7 @@
     (global.set $WIN16_THUNK_SEL (i32.load offset=8 (local.get $start)))
     (global.set $win16_thunk_index (i32.load offset=12 (local.get $start)))
     (global.set $image_base (i32.const 0))
+    (call $g2w_direct_end_sync)
     (global.set $is_win16 (i32.const 1))
 
     (local.set $rec (call $win16_dll_rec (local.get $id)))

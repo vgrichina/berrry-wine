@@ -5,6 +5,7 @@
 // handler. Allocation and list mutation deliberately remain on the ordinary
 // decoder at one of three semantic continuation boundaries.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -43,7 +44,7 @@ function pePrefix(file, entry, length) {
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'notepad.exe'));
   let bytes = new Uint8Array(memory.buffer);
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const imageBase = e.get_image_base() >>> 0;
   const guestBase = e.get_guest_base() >>> 0;

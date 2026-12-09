@@ -3,6 +3,7 @@
 // truncates a TAKEN EIP; address size selects CX/ECX. No flags change.
 // https://cdrdv2-public.intel.com/789581/325383-sdm-vol-2abcd.pdf
 // Full production decoder only. No source rewriting or helper exports.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),crypto=require('crypto'),assert=require('assert/strict');
 const root=process.cwd(),sha=b=>crypto.createHash('sha256').update(b).digest('hex'),le=x=>[x&255,x>>>8&255,x>>>16&255,x>>>24];
 // Frozen literal counter pairs: input, decremented ECX, decremented CX with
@@ -32,7 +33,7 @@ async function main(){
  const bytes=fs.readFileSync(process.env.WINE_ASSEMBLY_WASM||root+'/build/wine-assembly.wasm'),mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};
  for(const i of WebAssembly.Module.imports(mod)){assert(['memory','function'].includes(i.kind));(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:()=>0;}
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),pe=fs.readFileSync(root+'/test/binaries/notepad.exe');
- mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));const g=a=>e.guest_to_wasm(a)>>>0;
+ mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));const g=a=>e.guest_to_wasm(a)>>>0;
  const stack=0x1100000,out=0xc80000,data=out+256,observer=0x600000,setup=0x610000;
  const save8=(a,v)=>[0xc6,5,...le(a),v];
  const obs=[0x9c,0x8f,5,...le(out)];

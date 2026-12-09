@@ -5,6 +5,7 @@
 // synthetic descriptors, helper blits, browser or Canvas oracle.
 // Extents are logical units, including under MM_ANISOTROPIC:
 // https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-stretchblt
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert/strict');
 const fs = require('fs');
 const path = require('path');
@@ -26,7 +27,7 @@ const apis = require('../src/api_table.json');
   const { instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports);
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const read = p => e.guest_read32(p) >>> 0;
   const write = (p, n) => e.guest_write32(p, n >>> 0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };

@@ -1,6 +1,7 @@
 'use strict';
 // Requires a serialized private compile grant. This script never writes the
 // canonical module or source. --before runs exactly the frozen control.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const ROOT=path.resolve(__dirname,'..');
 const {compileSrcWasm}=require(ROOT+'/test/compile-src');
@@ -73,7 +74,7 @@ function imports(ctx){const i=createHostImports(ctx);i.host.memory=memory;
 const moduleObj=new WebAssembly.Module(bytes),ctx={getMemory:()=>memory.buffer,onExit:()=>{}};
 const e=new WebAssembly.Instance(moduleObj,imports(ctx)).exports;ctx.exports=e;
 const fixture=fs.readFileSync(ROOT+'/test/binaries/calc.exe');
-new Uint8Array(memory.buffer).set(fixture,e.get_staging());assert(e.load_pe(fixture.length));e.init_dx_com_thunks();
+new Uint8Array(memory.buffer).set(fixture,e.get_staging());assert(checkLoadPeEntry(e.load_pe(fixture.length)));e.init_dx_com_thunks();
 const base=e.get_image_base()>>>0,wa=e.get_guest_base()>>>0,view=new DataView(memory.buffer),mem=new Uint8Array(memory.buffer);
 const off=a=>(a-base+wa)>>>0,put=(a,v)=>view.setUint32(off(a),v>>>0,true),get=a=>view.getUint32(off(a),true);
 const u32=v=>[v&255,v>>>8&255,v>>>16&255,v>>>24&255];

@@ -1,6 +1,7 @@
 'use strict';
 // Shipped CPU, unmodified production Worker, pinned media, no startup/DllMain,
 // no guest instruction writes. Fixtures use public queued exports and data.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {Worker}=require('node:worker_threads');
 const api=require('./gltron-native-decode-ring.cjs');
@@ -146,7 +147,7 @@ async function cpuOverflow(observed) {
   const ctx={getMemory:()=>memory.buffer},imports=require('../lib/host-imports').createHostImports(ctx);
   Object.assign(imports.host,{memory,log:()=>{},log_i32:()=>{}});
   const e=(await WebAssembly.instantiate(bytes,imports)).instance.exports;ctx.exports=e;
-  new Uint8Array(memory.buffer).set(files[0],e.get_staging());assert(e.load_pe(files[0].length));e.set_api_log(0);
+  new Uint8Array(memory.buffer).set(files[0],e.get_staging());assert(checkLoadPeEntry(e.load_pe(files[0].length)));e.set_api_log(0);
   new Uint8Array(memory.buffer).set(files[1],e.get_staging());e.load_dll(files[1].length,0x765000);
   const stack=e.guest_alloc(8192)+4096;
   e.set_eip(0x413258);e.set_esp(stack);

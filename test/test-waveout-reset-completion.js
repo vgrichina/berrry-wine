@@ -5,6 +5,7 @@
 // No device: a deterministic AudioContext and manually dispatched late timers.
 // Contract: https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/nf-mmeapi-waveoutreset
 // https://learn.microsoft.com/en-us/windows/win32/multimedia/wom-done
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('./render-helper');
 const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
@@ -48,7 +49,7 @@ async function run() {
     globalThis.clearTimeout = id => timers.delete(id);
     const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
     const fixture = makeFixture(); mem.set(fixture, e.get_staging());
-    assert.ok(e.load_pe(fixture.length)); e.set_api_log(0);
+    assert.ok(checkLoadPeEntry(e.load_pe(fixture.length))); e.set_api_log(0);
     const wa = p => e.guest_to_wasm(p) >>> 0;
     const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert.ok(p); return p; };
     const text = s => { const b = Buffer.from(s + '\0'), p = alloc(b.length); mem.set(b, wa(p)); return p; };

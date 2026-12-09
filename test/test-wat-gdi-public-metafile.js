@@ -2,6 +2,7 @@
 
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -76,7 +77,7 @@ const { bootRenderHarness } = require('./render-helper');
   }
   const exe = fs.readFileSync(path.join(root, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, wat.get_staging());
-  assert(wat.load_pe(exe.length), 'PE load must initialize callback continuation thunks');
+  assert(checkLoadPeEntry(wat.load_pe(exe.length)), 'PE load must initialize callback continuation thunks');
   wat.init_dx_com_thunks();
   const bytes = new Uint8Array(memory.buffer);
   // Large recording streams can use allocated guest backing outside the

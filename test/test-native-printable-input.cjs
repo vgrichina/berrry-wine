@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), cp = require('node:child_process');
 const crypto = require('node:crypto'), net = require('node:net');
@@ -161,7 +162,7 @@ async function ownerNative(out) {
     };
     const h = await bootRenderHarness({ prebuiltModule: module, fonts: 'none', extraHostOverrides: input });
     const e = h.exports, memory = h.memory, pe = fixture();
-    new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+    new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
     let host, ctx = h.hostCtx, call = async (n, ...a) => e[n](...a), slice = async () => e.run(128);
     if (worker) {
       ctx = { getMemory: () => memory.buffer, resourceJson: {}, g2w: p => p - e.get_image_base() + e.get_guest_base() };

@@ -2,6 +2,7 @@
 'use strict';
 // Isolated native SDL consumer, never an original-game session. The original
 // public SDL video/event APIs run against production USER and renderer input.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -39,7 +40,7 @@ const hash = b => crypto.createHash('sha256').update(b).digest('hex');
   renderer.wasm = host.instance; renderer.wasmMemory = memory;
   const b = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
   const wa = p => e.guest_to_wasm(p >>> 0) >>> 0;
-  const pe = makeFixture(); b.set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  const pe = makeFixture(); b.set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.init_dx_com_thunks();
   host.threadManager = new ThreadManager(module, memory, host.instance, tid => {
     let instance;

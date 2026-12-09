@@ -11,6 +11,7 @@
 // gamma ramp runs in the present. Park-slot merging is covered by
 // test-d3dim-surface-fence.js.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const GS = require('../lib/gpu-stream');
 const { Executor: SoftwareExecutor } = require('../lib/gpu-stream-software');
@@ -108,7 +109,7 @@ const extraWat = `
   ex = harness.exports; wasmMemory = harness.memory;
   const pe = require('fs').readFileSync(require('path').join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(wasmMemory.buffer).set(pe, ex.get_staging());
-  assert(ex.load_pe(pe.length));
+  assert(checkLoadPeEntry(ex.load_pe(pe.length)));
   ex.init_dx_com_thunks();
 
   const W = 4, H = 4, PITCH = W * 2;

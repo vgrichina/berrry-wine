@@ -7,6 +7,7 @@
 // other threaded super-ops), but it must reach byte-for-byte identical memory,
 // registers, and lazy-flag state after the same guest work.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -42,7 +43,7 @@ async function runArm(enabled) {
   const mem = new Uint8Array(memory.buffer);
   const dv = new DataView(memory.buffer);
   mem.set(exe, e.get_staging());
-  e.load_pe(exe.length);
+  checkLoadPeEntry(e.load_pe(exe.length));
 
   const imageBase = e.get_image_base() >>> 0;
   const g2w = ga => RegionMap.g2w(ga >>> 0, imageBase);

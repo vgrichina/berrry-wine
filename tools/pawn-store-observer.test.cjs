@@ -1,5 +1,6 @@
 'use strict';
 // Real shipped interpreter, synthetic machine-code controls only. Never Pawn.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -16,7 +17,7 @@ async function main() {
   const ctx={exports:null,getMemory:()=>memory.buffer}, imports=createHostImports(ctx);
   imports.host.memory=memory; imports.host.log=()=>{}; imports.host.log_i32=()=>{};
   const e=(await WebAssembly.instantiate(wasm,{host:imports.host})).instance.exports; ctx.exports=e;
-  new Uint8Array(memory.buffer).set(pe,e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe,e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const area=e.guest_alloc(16384)>>>0, pc=area+128, data=area+2048, stack=area+8192;
   const put=(p,b)=>b.forEach((v,i)=>e.guest_write8(p+i,v));
   const seed=code=>{put(pc,code);e.invalidate_code_range(pc,128);e.set_eip(pc);e.set_esp(stack);};

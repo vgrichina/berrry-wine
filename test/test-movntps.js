@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('assert'),fs=require('fs'),path=require('path');
 const {compileSrcWasm}=require('./compile-src');
 const {createHostImports}=require('../lib/host-imports');
@@ -10,7 +11,7 @@ const {createHostImports}=require('../lib/host-imports');
  Object.assign(host,{memory,log(){},log_i32:v=>logs.push(v>>>0),exit:v=>exits.push(v>>>0)});
  const {instance}=await WebAssembly.instantiate(compileSrcWasm(),{host});
  const e=ctx.exports=instance.exports,exe=fs.readFileSync(path.join(__dirname,'binaries/notepad.exe'));
- new Uint8Array(memory.buffer).set(exe,e.get_staging());assert(e.load_pe(exe.length));
+ new Uint8Array(memory.buffer).set(exe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(exe.length)));
  const base=e.get_image_base(),src=base+0x80000,out=src+64,stack=base+0xd00000;
  const le32=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24];
  const put=(p,b)=>b.forEach((v,i)=>e.guest_write8(p+i,v));

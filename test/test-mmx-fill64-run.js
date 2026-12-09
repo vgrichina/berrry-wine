@@ -14,6 +14,7 @@
 // rewrites previously decoded code, a fill that rewrites the loop's own
 // bytes, and --branch-clock budget stops. Near-miss encodings must not match.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -49,7 +50,7 @@ const PATTERN_BYTES = Array.from({ length: 8 }, (_, i) => Number((PATTERN >> Big
   const bytes = new Uint8Array(memory.buffer);
   const dv = new DataView(memory.buffer);
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const imageBase = e.get_image_base() >>> 0;
   const guestBase = e.get_guest_base() >>> 0;

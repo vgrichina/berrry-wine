@@ -2,6 +2,7 @@
 
 // One public loop -> Stop -> chosen cursor -> finite completion. Authored PCM.
 // No wall clock, hardware output, native Windows oracle, or test-only exports.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -36,7 +37,7 @@ const apis = require('../src/api_table.json');
     const { exports: e, memory, hostCtx: ctx } = h;
     const pe = fs.readFileSync(require('node:path').join(__dirname, 'binaries/calc.exe'));
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'fixture initializes process only');
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'fixture initializes process only');
     e.init_dx_com_thunks();
     ctx._voices.notifyOnGuestClock(); // no device clock or autonomous timer
     assert.equal(ctx._voices._ac, null, 'headless route uses guest clock only');

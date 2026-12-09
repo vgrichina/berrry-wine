@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const { parseShellLink } = require('../lib/shell-link');
 const fs = require('fs');
@@ -100,7 +101,7 @@ async function main() {
   context.exports = e;
   const exe = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'fixture PE initializes COM thunks');
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE initializes COM thunks');
   e.init_dx_com_thunks();
 
   const imageBase = e.get_image_base() >>> 0;

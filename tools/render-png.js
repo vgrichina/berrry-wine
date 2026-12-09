@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Render a PE exe through wine-assembly using the shared Win98Renderer + node-canvas → PNG
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const { createCanvas } = require('../lib/canvas-compat');
@@ -52,7 +53,7 @@ async function main() {
   const { instance } = await WebAssembly.instantiate(wasmBytes, { host: base.host });
   const mem = new Uint8Array(memory.buffer);
   mem.set(exeBytes, instance.exports.get_staging());
-  const entry = instance.exports.load_pe(exeBytes.length);
+  const entry = checkLoadPeEntry(instance.exports.load_pe(exeBytes.length));
   console.log('PE loaded. Entry: 0x' + (entry >>> 0).toString(16).padStart(8, '0'));
 
   for (let batch = 0; batch < MAX_BATCHES && !stopped; batch++) {

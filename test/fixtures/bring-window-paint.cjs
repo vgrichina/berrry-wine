@@ -1,6 +1,7 @@
 'use strict';
 // Authored Win32 custom windows. Run real guest wndprocs through public API
 // thunks; a host z-order call alone cannot satisfy the pixel or traversal oracle.
+const { checkLoadPeEntry } = require('../../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('../render-helper');
 const { makeFixture, iat } = require('../../tools/kernel32-native-fixture');
@@ -9,7 +10,7 @@ module.exports = async function checkBringWindowPaint() {
   const { exports: e, memory, renderer, canvas } = await bootRenderHarness({ fonts: 'none' });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.set_api_log(0);
   const allocations = [], windows = [], bitmaps = [], dcs = [], brushes = [];
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };

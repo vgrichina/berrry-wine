@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Public-thunk diagnostic for static OLE controlling identity and lifetime.
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..');
@@ -9,7 +10,7 @@ const { bootRenderHarness } = require(root + '/test/render-helper');
   const { exports: e, memory } = await bootRenderHarness({ fonts: 'none' });
   const exe = fs.readFileSync(root + '/test/binaries/calc.exe');
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  if (!e.load_pe(exe.length)) throw Error('PE initialization failed');
+  if (!checkLoadPeEntry(e.load_pe(exe.length))) throw Error('PE initialization failed');
   e.init_dx_com_thunks();
   const alloc = n => e.guest_alloc(n) >>> 0;
   const read = p => e.guest_read32(p) >>> 0;

@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path'),Module=require('node:module'),crypto=require('node:crypto');
 const helper=require('./tr3-current-driver.cjs'),root=path.resolve(__dirname,'..');
 const source=helper.compose(root),boundSource=helper.composeBound(root),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
@@ -113,7 +114,7 @@ const m=new Module(path.join(root,'scratch/runs/control/bound-input.cjs'));m.fil
  const original=fs.readFileSync(root+'/lib/guest-worker.js','utf8'),x=original.indexOf('const result = await WebAssembly.instantiate(selectedModule, built.imports);'),y=original.indexOf('if (quake2LoadObservation) instance =',x);
  assert(x>=0&&y>x);await vm.runInContext('(async()=>{'+original.slice(x,y)+'})()',worker);
  const e=worker.instance.exports,pe=require('../lib/pe').readPE(path.join(root,require('../lib/apps.js').APPS.tomb_raider_3_demo.exe));
- new Uint8Array(memory.buffer).set(pe.buf,e.get_staging());assert(e.load_pe(pe.buf.length));
+ new Uint8Array(memory.buffer).set(pe.buf,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.buf.length)));
  const owner=vm.runInContext(bound.WORKER_READ,worker);assert.equal(owner.endpointIdentity,1);assert.equal(owner.slot,0);assert.equal(vm.runInContext(bound.WORKER_READ,worker).instance,owner.instance);
  const installed=worker.instance;worker.instance={exports:e};assert.notEqual(vm.runInContext(bound.WORKER_READ,worker).instance,owner.instance);worker.instance=installed;
  console.log(JSON.stringify({passed:true,exactEmittedCaller:true,endpoint100x100ms:true,ownedStderrArrivalClock:true,earlyAndLateStderr:true,foreignAndMalformedRefused:true,fileFallback:true,terminalStopsReadiness:true,pendingCDPRejected:true,diagnosticRejectAndPendingCannotDelayCancel:true,altAdmissionExecution:true,independentRelease:true,invalidDurationsZeroEffects:true,staleZeroEffects:true,firstFailureOwningCancel:true,noLaterProtocol:true,currentInstalledWorker:true,originalTR3PE:true,moduleSha256:sha(bytes),exeSha256:sha(pe.buf),browser:false}));

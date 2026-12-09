@@ -5,6 +5,7 @@
 // iterations before the final one; the original final body publishes scratch
 // registers and flags exactly as ordinary x86 does.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -80,7 +81,7 @@ const ROUND_LOOP = Uint8Array.from([
   let bytes = new Uint8Array(memory.buffer);
   let dv = new DataView(memory.buffer);
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const imageBase = e.get_image_base() >>> 0;
   const guestBase = e.get_guest_base() >>> 0;

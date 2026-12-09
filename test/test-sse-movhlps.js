@@ -4,6 +4,7 @@
 // https://cdrdv2-public.intel.com/671110/325383-sdm-vol-2abcd.pdf
 // The expected MOVHLPS bits below are literal, frozen before implementation.
 // No float conversion, host SIMD, emulator helper, or Windows/Wine oracle.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const crypto = require('crypto');
 const assert = require('assert/strict');
@@ -45,7 +46,7 @@ async function main() {
   }
   const e=(await WebAssembly.instantiate(mod,imports)).exports;
   const mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),g=a=>e.guest_to_wasm(a)>>>0;
-  const pe=fs.readFileSync('test/binaries/notepad.exe'); mem.set(pe,e.get_staging()); assert(e.load_pe(pe.length));
+  const pe=fs.readFileSync('test/binaries/notepad.exe'); mem.set(pe,e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const stack=0x1100000,input=0xc00003,out=0xc80003;
   const thunk=e.get_thunk_base()>>>0,tw=g(thunk),old=dv.getUint32(tw+4,true);
   dv.setUint32(tw+4,require('../src/api_table.json').find(x=>x.name==='VirtualAlloc').id,true);

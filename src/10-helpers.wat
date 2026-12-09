@@ -3541,13 +3541,15 @@
           (i32.gt_u (local.get $end) (i32.const 0x80000000)))
       (then (return (i32.const 0))))
     (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base)) (global.get $GUEST_BASE)))
+    ;; Past $g2w_direct_end the low heap window is an oversized image's tail.
     (if (i32.eqz (i32.or
           (i32.and (i32.ge_u (local.get $wa) (global.get $GUEST_BASE))
             (i32.and (i32.lt_u (local.get $wa) (region.end $GUEST_BASE))
               (i32.le_u (local.get $len) (i32.sub (region.end $GUEST_BASE) (local.get $wa)))))
+          (i32.and (i32.lt_u (local.get $wa) (global.get $g2w_direct_end))
           (i32.and (i32.ge_u (local.get $wa) (global.get $GUEST_HEAP_BASE))
             (i32.and (i32.lt_u (local.get $wa) (region.end $GUEST_HEAP_BASE))
-              (i32.le_u (local.get $len) (i32.sub (region.end $GUEST_HEAP_BASE) (local.get $wa)))))))
+              (i32.le_u (local.get $len) (i32.sub (region.end $GUEST_HEAP_BASE) (local.get $wa))))))))
       (then (return (i32.const 0))))
     (if (i64.gt_u (i64.add (i64.extend_i32_u (local.get $wa)) (i64.extend_i32_u (local.get $len)))
           (i64.shl (i64.extend_i32_u (memory.size)) (i64.const 16)))
@@ -12266,8 +12268,7 @@
     (if (local.get $participation) (then
       (local.set $wa (i32.add (i32.sub (local.get $guest) (global.get $image_base)) (global.get $GUEST_BASE)))
       (if (i32.and (i32.eq (local.get $wa) (local.get $back))
-        (i32.and (i32.lt_u (local.get $wa) (region.end $DIRECT_WINDOW))
-          (i32.le_u (local.get $size) (i32.sub (region.end $DIRECT_WINDOW) (local.get $wa)))))
+        (call $g2w_direct_span (local.get $wa) (local.get $size)))
         (then (local.set $answer (call $guest_page_publish_range_admitted (local.get $guest) (local.get $size) (local.get $back) (local.get $protect)))))
       (call $hx_publication_leave (local.get $participation))))
     (call $lock_release (global.get $LOCK_VIRTUAL_MAP))

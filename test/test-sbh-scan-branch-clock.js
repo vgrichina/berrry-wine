@@ -25,6 +25,7 @@
 // EIP, EAX/EDI/ESI and the lazy CMP flags. Two heaps are used, one that
 // allocates from its sixth descriptor and one that runs off the end.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -102,7 +103,7 @@ function flagsOf(f) {
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'notepad.exe'));
   let bytes = new Uint8Array(memory.buffer);
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const imageBase = e.get_image_base() >>> 0;
   const guestBase = e.get_guest_base() >>> 0;

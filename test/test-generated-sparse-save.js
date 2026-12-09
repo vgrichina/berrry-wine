@@ -1,6 +1,7 @@
 'use strict';
 // Original generated PE/x86. Both shipped modules, real host imports, durable
 // Node overlay and a fresh compiled-guest reader process. No game or browser.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -66,7 +67,7 @@ async function fixture(module, dir) {
   Object.assign(imports.host, {memory, exit() {}, log() {}, log_i32() {}, crash_unimplemented() {throw Error('unexpected unimplemented API');}, wait_multiple() {return 0;}, shell_execute() {return 33;}});
   const {instance} = await WebAssembly.instantiate(fs.readFileSync(module), imports), e = ctx.exports = instance.exports;
   const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer), img = pe();
-  mem.set(img, e.get_staging()); e.load_pe(img.length);
+  mem.set(img, e.get_staging()); checkLoadPeEntry(e.load_pe(img.length));
   const g2w = a => e.guest_to_wasm(a) >>> 0;
   const put = (a, bytes) => { for (let i = 0; i < bytes.length; i++) mem[g2w(a + i)] = bytes[i]; };
   const u = (a, n) => e.guest_write32(a, n), get = a => e.guest_read32(a) >>> 0;

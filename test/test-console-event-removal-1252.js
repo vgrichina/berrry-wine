@@ -2,6 +2,7 @@
 'use strict';
 // Emulated Windows guest input compatibility, never real-user capture.
 // Public x86 IAT calls only; the host input import is an inert empty stub.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -34,7 +35,7 @@ const sha = b => crypto.createHash('sha256').update(b).digest('hex');
   let api;
   try {
     new Uint8Array(memory.buffer, e.get_staging(), image.length).set(image);
-    assert(e.load_pe(image.length)); e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(image.length))); e.set_api_log(0);
     const stackBase = alloc(4096), stack = stackBase + 2048, pc = alloc(128);
     api = (name, args) => {
       const body = [], word = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); body.push(...b); };

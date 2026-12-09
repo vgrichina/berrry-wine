@@ -2,6 +2,7 @@
 // Execute the shipped browser Worker message handler with a real WebAssembly
 // instance and real PE APIs. The VM is only the message transport; DLL mapping,
 // DllMain, nested COM callbacks and their saved guest frames are genuine.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -60,7 +61,7 @@ async function run() {
   const release=new X86().emit(0x50).api('FreeLibrary').eaxTo(0x17c).emit(0xc3).finish();
   const load=new X86().push(BASE+0x1600).api('LoadLibraryA').eaxTo(0x178).emit(0xc3).finish();
   const exe=pe([[0x2000,direct],[0x2200,load],[0x2400,release],[0x1600,'outer.dll\0'],[0x15a0,u32(0x13572468)]]);
-  new Uint8Array(memory.buffer,e.get_staging(),exe.length).set(exe);e.load_pe(exe.length);
+  new Uint8Array(memory.buffer,e.get_staging(),exe.length).set(exe);checkLoadPeEntry(e.load_pe(exe.length));
   const files={'wmadmod.dll':server(0),'wmvdmod.dll':server(1),'nested-com.dll':server(2),'wmad2.dll':server(3),'outer.dll':outer()};
   const replies=[]; let sandbox;
   const resourceHost={registered:new Map(),registerModule(name,base,generation){this.registered.set(base,{name,generation});}};

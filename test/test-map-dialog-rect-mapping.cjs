@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('./render-helper');
 const { makeFixture } = require('../tools/kernel32-native-fixture');
@@ -64,7 +65,7 @@ async function run({ expectParent = false, moduleBytes = null } = {}) {
   extraWat: prebuiltModule ? '' : extraWat, prebuiltModule, width: 64, height: 64 });
  const fixture = makeFixture();fixture.fill(0,0x390,0x3b0);fixture.write('MapDialogRect\0',0x390);
  new Uint8Array(memory.buffer).set(fixture, e.get_staging());
- assert.ok(e.load_pe(fixture.length)); e.set_api_log(0);
+ assert.ok(checkLoadPeEntry(e.load_pe(fixture.length))); e.set_api_log(0);
  const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
  const regs = e.md_regs() >>> 0, wa = p => e.guest_to_wasm(p >>> 0) >>> 0;
  const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert.ok(p); return p; };

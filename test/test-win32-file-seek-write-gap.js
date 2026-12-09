@@ -2,6 +2,7 @@
 'use strict';
 // Original guest x86 calls through the loader-patched public KERNEL32 IAT.
 // No host mount/overlay. Gap byte values deliberately have no oracle.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -30,7 +31,7 @@ const filename = 'c:\\seek-write-gap-owned.sav';
   const { instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports);
   ctx.exports = e;
   new Uint8Array(memory.buffer, e.get_staging(), image.length).set(image);
-  assert(e.load_pe(image.length));
+  assert(checkLoadPeEntry(e.load_pe(image.length)));
   const read = p => e.guest_read32(p) >>> 0;
   const bytes = (p, n) => Array.from({ length: n }, (_, i) => e.guest_read8(p + i));
   const put = (p, values) => values.forEach((v, i) => e.guest_write8(p + i, v));

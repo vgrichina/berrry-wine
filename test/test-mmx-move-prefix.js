@@ -4,6 +4,7 @@
 // NP MOVD zero extends to MMX or stores low32; MOVQ copies all64.
 // ModRM reg is MMX, r/m is GPR for MOVD and MMX for MOVQ.
 // Literal [MMX A, r/m B, low32 A, low32 B, zero extended low32 B].
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const literal=[
  ['7766554433221100','ffeeddccbbaa9988','33221100','bbaa9988','00000000bbaa9988'],
  ['ffffffff00000000','00000000ffffffff','00000000','ffffffff','00000000ffffffff'],
@@ -63,7 +64,7 @@ async function main(){
  const mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};let unmapped=0;
  for(const i of WebAssembly.Module.imports(mod)){assert(['memory','function'].includes(i.kind));(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:i.name==='unmapped_trace'?()=>unmapped++:()=>0;}
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),g=a=>e.guest_to_wasm(a)>>>0;
- const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_fault_unmapped(2);
+ const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_fault_unmapped(2);
  const regs=['eax','ecx','edx','ebx','esp','ebp','esi','edi'],input=0xc02000,out=0xc80000,pc=0x1800200;
  const write=(a,v)=>v.forEach((x,i)=>e.guest_write32(a+4*i,x));
  const read=(a,n)=>Array.from({length:n},(_,i)=>e.guest_read32(a+4*i)>>>0);

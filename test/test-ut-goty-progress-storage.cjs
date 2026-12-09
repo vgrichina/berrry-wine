@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const progress=require('../lib/cli-native-progress');
 async function run(out,modulePath,old=false){
@@ -8,7 +9,7 @@ async function run(out,modulePath,old=false){
  for(const worker of [false,true]){
   const h=await require('./render-helper').bootRenderHarness({prebuiltModule:module}),e=h.exports,memory=h.memory;
   let host,call=(n,...a)=>e[n](...a),slice=async()=>e.run(256);
-  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_process_id(1000);e.set_current_thread_id(1);
+  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_process_id(1000);e.set_current_thread_id(1);
   if(worker){const imports=require('../lib/host-imports').createHostImports(h.hostCtx).host;imports.memory=memory;
    host=new(require('../lib/guest-thread-host').GuestThreadHost)({memory,module,hostImports:imports,sigs:require('../lib/host-import-sigs.generated.json').sigs,workerUrl:path.resolve(__dirname,'../lib/guest-worker.js'),clockIntervalMs:0});
    await host.start();await host.loadPe(pe,'progress-dialog.exe');call=(n,...a)=>host.callExport(n,...a);slice=async()=>{const r=await host.link.slice(256);assert(!r.trapped,JSON.stringify(r));};}

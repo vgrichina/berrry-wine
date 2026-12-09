@@ -2,6 +2,7 @@
 // Real PE API calls in two WebAssembly Workers sharing the registry. The
 // resolver handshake holds one DllMain in guest nested LoadLibrary while the
 // other worker attempts a competing operation; no loader methods are mocked.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -142,7 +143,7 @@ async function workerMain() {
 async function main() {
   const module = await WebAssembly.compile(fs.readFileSync(process.env.WA_TEST_WASM || path.join(__dirname, '../build/wine-assembly.wasm')));
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
-  const e = await instance(module, memory); new Uint8Array(memory.buffer, e.get_staging(), exe.length).set(exe); e.load_pe(exe.length);
+  const e = await instance(module, memory); new Uint8Array(memory.buffer, e.get_staging(), exe.length).set(exe); checkLoadPeEntry(e.load_pe(exe.length));
   const view = new DataView(memory.buffer), read = offset => view.getUint32(e.guest_to_wasm(DATA + offset), true);
   const write = (offset, value) => view.setUint32(e.guest_to_wasm(DATA + offset), value, true);
   const call = (rva, arg) => invoke(e, memory, BASE + rva, arg, async name => files[nameOf(name)]);

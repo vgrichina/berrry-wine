@@ -35,6 +35,7 @@
 //   B:dlg-cmd:CMD_ID                 WM_COMMAND to the topmost non-main window
 //   B:quit                           stop the loop cleanly
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const { createHostImports } = require('../lib/host-imports');
@@ -259,7 +260,7 @@ async function main() {
   // Load PE
   const mem = new Uint8Array(memory.buffer);
   mem.set(exeBytes, instance.exports.get_staging());
-  const entry = instance.exports.load_pe(exeBytes.length);
+  const entry = checkLoadPeEntry(instance.exports.load_pe(exeBytes.length));
   console.log('PE entry:', hex(entry));
   const requiredDlls = detectRequiredDlls(exeBytes);
 

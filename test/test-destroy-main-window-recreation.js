@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -138,7 +139,7 @@ const extraWat = String.raw`
 
   const fixture = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, wat.get_staging());
-  assert(wat.load_pe(fixture.length), 'fixture PE initializes continuation thunks');
+  assert(checkLoadPeEntry(wat.load_pe(fixture.length)), 'fixture PE initializes continuation thunks');
 
   const imageBase = wat.get_image_base() >>> 0;
   const guestBase = wat.get_guest_base() >>> 0;

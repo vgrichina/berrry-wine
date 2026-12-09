@@ -440,7 +440,7 @@
     (local $wa i32)
     (local.set $wa (i32.add (i32.sub (local.get $guest) (global.get $image_base)) (global.get $GUEST_BASE)))
     (if (i32.or (i32.lt_u (local.get $wa) (global.get $GUEST_BASE))
-                (i32.gt_u (local.get $wa) (i32.sub (region.end $DIRECT_WINDOW) (i32.const 4))))
+                (i32.eqz (call $g2w_direct_span (local.get $wa) (i32.const 4))))
       (then (call $dao_fail (i32.const 3)) (return (i32.const 0))))
     (i32.load (local.get $wa)))
   (func $dao_identity (result i32)
@@ -1490,7 +1490,7 @@
     (local.set $p (i32.add (i32.sub (local.get $post) (global.get $image_base)) (global.get $GUEST_BASE)))
     (if (i32.and (i32.ge_u (local.get $post) (global.get $image_base))
           (i32.and (i32.le_u (local.get $post) (i32.const -28))
-                   (i32.le_u (local.get $p) (i32.sub (region.end $DIRECT_WINDOW) (i32.const 28)))))
+                   (call $g2w_direct_span (local.get $p) (i32.const 28))))
       (then (local.set $n (i32.load offset=20 (local.get $p)))
             (local.set $d (i32.load offset=24 (local.get $p))))
       (else (global.set $cr_invalid (i32.or (global.get $cr_invalid) (i32.const 2)))))
@@ -1668,7 +1668,11 @@
     (global.set $sr_delta (i32.sub (local.get $wa) (local.get $lo)))
     (global.set $sr_fast
       (i32.and
-        (i32.lt_u (local.get $wa) (i32.sub (region.end $DIRECT_WINDOW) (i32.const 64)))
+        ;; The second test only bites with an oversized image's page-backed
+        ;; tail: the stack sits above that hole and stays fast.
+        (i32.and (i32.lt_u (local.get $wa) (i32.sub (region.end $DIRECT_WINDOW) (i32.const 64)))
+          (i32.or (i32.lt_u (local.get $wa) (i32.sub (global.get $g2w_direct_end) (i32.const 64)))
+                  (i32.ge_u (local.get $wa) (global.get $g2w_hole_end))))
         (i32.le_u (i32.add (i32.and (local.get $lo) (i32.const 0xFFF)) (local.get $bytes))
                   (i32.const 4096)))))
   ;; A slow-path slot raised a fault: the block is abandoned (see $g2w_miss).

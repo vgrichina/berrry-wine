@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),path=require('node:path');
 const root=process.cwd(),{bootRenderHarness}=require(path.join(root,'test/render-helper'));
 const apiTable=require(path.join(root,'src/api_table.json'));
@@ -50,7 +51,7 @@ async function run(options={}){
  fixture.writeUInt16LE(0,raw(0x1a00));fixture.write('waveOutGetPosition\0',raw(0x1a02));
  Buffer.from([0xff,0x25,0x00,0x19,0x40,0x00]).copy(fixture,raw(0x2100));
  new Uint8Array(memory.buffer).set(fixture,e.get_staging());
- assert.ok(e.load_pe(fixture.length),'actual PE load');e.wp_init();e.set_api_log(0);
+ assert.ok(checkLoadPeEntry(e.load_pe(fixture.length)),'actual PE load');e.wp_init();e.set_api_log(0);
  const mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),regs=e.wp_regs()>>>0;
  const wa=p=>e.guest_to_wasm(p)>>>0,alloc=n=>{const p=e.guest_alloc(n)>>>0;assert.ok(p);return p;};
  const put=(p,b)=>b.forEach((x,i)=>e.guest_write8(p+i,x));

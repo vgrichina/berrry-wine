@@ -1,6 +1,7 @@
 'use strict';
 // Actual current CPU and queued production Node Worker. Only initialized data,
 // caller and explicitly replaced dependencies are synthetic. No game startup.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {Worker,MessageChannel,isMainThread,parentPort,workerData}=require('node:worker_threads');
 const api=require('./gltron-native-decode-ring.cjs');
@@ -11,7 +12,7 @@ async function physical() {
   const {e,memory}=globalThis.gltronFixtureAccess(),mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer);
   const wa=a=>{const w=e.guest_to_wasm(a)>>>0;assert.notEqual(w,0xf0);return w;};
   const put=(a,b)=>{mem.set(b,wa(a));e.invalidate_code_range(a,b.length);},u=(a,v)=>dv.setUint32(wa(a),v>>>0,true);
-  mem.set(files[0],e.get_staging());assert(e.load_pe(files[0].length));e.set_api_log(0);
+  mem.set(files[0],e.get_staging());assert(checkLoadPeEntry(e.load_pe(files[0].length)));e.set_api_log(0);
   mem.set(files[1],e.get_staging());e.load_dll(files[1].length,workerData.base);
   const idx=e.get_last_loaded_dll_index(),base=dv.getUint32(e.get_dll_table()+idx*32,true);
   assert.equal(base,workerData.base);

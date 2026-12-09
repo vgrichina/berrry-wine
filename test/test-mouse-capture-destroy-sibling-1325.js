@@ -5,6 +5,7 @@
 // WM_ENABLE is synchronous. DestroyWindow finishes BEFORE the sibling captures.
 // No assertions about capture/destroy notification ordering, and no SetCapture
 // from WM_CAPTURECHANGED (Microsoft explicitly advises against that).
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -21,7 +22,7 @@ const u32 = v => [v, v >>> 8, v >>> 16, v >>> 24].map(b => b & 255);
   });
   const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length)); // Initialize the ordinary public thunk dispatcher.
+  assert(checkLoadPeEntry(e.load_pe(fixture.length))); // Initialize the ordinary public thunk dispatcher.
   e.set_api_log(0);
   const allocations = [], immutable = [], windows = [];
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };

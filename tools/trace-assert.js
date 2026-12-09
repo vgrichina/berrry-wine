@@ -2,6 +2,7 @@
 // Trace SkiFree assertion: watches field [esi+0x4a] and surrounding sprite state
 // at key code points to find where the invariant breaks.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const { createHostImports } = require('../lib/host-imports');
 
@@ -61,7 +62,7 @@ async function main() {
   ({ instance } = await WebAssembly.instantiate(wasmBytes, imports));
   const mem = new Uint8Array(memory.buffer);
   mem.set(exeBytes, instance.exports.get_staging());
-  instance.exports.load_pe(exeBytes.length);
+  checkLoadPeEntry(instance.exports.load_pe(exeBytes.length));
 
   const e = instance.exports;
   const imageBase = e.get_image_base();

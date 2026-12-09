@@ -35,6 +35,7 @@
 //   harness. That is fine and expected: the fold decision is made at decode
 //   time, before any of those addresses are touched.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const { findLoops } = require('./find-loops');
@@ -89,7 +90,7 @@ function loopExtent(pe, lp) {
   const host = fs.readFileSync(path.join(__dirname, '..', 'test', 'binaries', 'notepad.exe'));
   const bytes = new Uint8Array(memory.buffer);
   bytes.set(host, e.get_staging());
-  if (!e.load_pe(host.length)) throw new Error('host fixture PE failed to load');
+  if (!checkLoadPeEntry(e.load_pe(host.length))) throw new Error('host fixture PE failed to load');
 
   const imageBase = e.get_image_base() >>> 0;
   const wa = ga => e.test_lcr_g2w(ga) >>> 0;

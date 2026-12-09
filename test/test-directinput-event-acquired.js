@@ -6,6 +6,7 @@
 // Full production modules, x86 public COM calls, real host synchronization and
 // renderer input. Serial devices: the host currently owns one event per type,
 // globally per renderer, rather than one per COM device/process.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('node:fs'), path = require('node:path');
 const assert = require('node:assert/strict'), crypto = require('node:crypto');
 const { createHostImports } = require('../lib/host-imports');
@@ -26,7 +27,7 @@ function run(file) {
   ctx.exports = e; renderer.wasm = instance; renderer.wasmMemory = memory;
   // PE bootstrap only: its application entrypoint is never executed.
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
-  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.init_dx_com_thunks();
   const read = p => e.guest_read32(p) >>> 0, write = (p, v) => e.guest_write32(p, v >>> 0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };

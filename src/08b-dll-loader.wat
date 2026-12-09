@@ -1602,13 +1602,13 @@
 
   ;; Patch a caller's imports for a specific loaded DLL.
   ;; Walks the caller's import descriptor and resolves against DLL exports.
-  ;; SizeOfImage of a mapped module: the EXE (clamped to the GUEST_BASE region,
-  ;; as $process_imports bounds it) or a published DLL row; 0 if neither.
+  ;; SizeOfImage of a mapped module: the EXE or a published DLL row; 0 if
+  ;; neither. The whole EXE is guest memory now, the part past the GUEST_BASE
+  ;; region page-backed ($pe_image_tail_map), and every read below is a g2w.
   (func $pe_module_image_size (param $base i32) (result i32)
     (local $i i32)
     (if (i32.eq (local.get $base) (global.get $image_base))
-      (then (return (select (global.get $exe_size_of_image) (global.get $GUEST_BASE_SIZE)
-        (i32.lt_u (global.get $exe_size_of_image) (global.get $GUEST_BASE_SIZE))))))
+      (then (return (global.get $exe_size_of_image))))
     (local.set $i (call $dll_index_from_module (local.get $base)))
     (if (i32.lt_s (local.get $i) (i32.const 0)) (then (return (i32.const 0))))
     (i32.load offset=4 (i32.add (global.get $DLL_TABLE) (i32.shl (local.get $i) (i32.const 5)))))

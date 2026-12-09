@@ -6,6 +6,7 @@
 // immediately and continues. Exercise the WAT-to-browser voice boundary so a
 // constant-success stub cannot satisfy this test.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -80,7 +81,7 @@ const extraWat = String.raw`
   hostCtx.audioClockMs = () => clockMs;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, wat.get_staging());
-  assert(wat.load_pe(exe.length), 'fixture PE initializes DirectSound vtables');
+  assert(checkLoadPeEntry(wat.load_pe(exe.length)), 'fixture PE initializes DirectSound vtables');
   wat.init_dx_com_thunks();
   const playOut = wat.guest_alloc(4) >>> 0;
   const writeOut = wat.guest_alloc(4) >>> 0;

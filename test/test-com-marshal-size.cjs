@@ -1,5 +1,6 @@
 'use strict';
 // Real x86 imports, dynamic lookup, QI/Release and IStream serialization.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {createHostImports}=require('../lib/host-imports'),{VirtualFS}=require('../lib/filesystem');
 const {ComInterfaceRuntime,comRuntimeSourcePin}=require('../lib/com-interface-runtime');
@@ -23,7 +24,7 @@ async function main(){
  imports.host.com_uninitialize_thread=tid=>manager.uninitializeComApartment(tid);
  imports.host.com_is_initialized=tid=>manager.isComApartmentInitialized(tid);
  const e=new WebAssembly.Instance(new WebAssembly.Module(bytes),imports).exports;ctx.exports=e;
- const pe=fixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const pe=fixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  e.init_dx_com_thunks();
  const {ThreadManager}=require('../lib/thread-manager');
  manager=new ThreadManager(null,memory,{exports:e},()=>({host:{}}),{});manager._log=()=>{};

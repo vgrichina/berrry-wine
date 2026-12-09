@@ -1,6 +1,7 @@
 'use strict';
 
 // Production counter diagnostics. Offline fixtures are not gameplay samples.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -104,7 +105,7 @@ async function probeCompiled(wasmPath = 'build/wine-assembly.wasm') {
   const P = vm.runInContext('WineAssembly.prototype', hostContext);
   const owner = { instance };
   new Uint8Array(memory.buffer).set(bytes, e.get_staging());
-  assert(e.load_pe(bytes.length));
+  assert(checkLoadPeEntry(e.load_pe(bytes.length)));
   const game = e.guest_alloc(4096) >>> 0, stack = e.guest_alloc(4096) >>> 0;
   const liveGame = e.guest_alloc(4096) >>> 0, players = e.guest_alloc(4096) >>> 0, data = e.guest_alloc(4096) >>> 0;
   e.guest_write32(BOUNDARY.gamePointer, liveGame); e.guest_write32(liveGame, players);

@@ -14,6 +14,7 @@
 // style bit, and the renderer mirror, which takes its visibility from the
 // template.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -69,7 +70,7 @@ const extraWat = String.raw`
   assert(at >= 0 && fixture.indexOf(needle, at + 1) < 0, 'template style dword is unique');
   fixture.writeUInt32LE((0x80400040 | WS_VISIBLE) >>> 0, at);
   new Uint8Array(harness.memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'winmine.exe loads into the harness');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'winmine.exe loads into the harness');
 
   const owner = e.test_make_owner(OWNER.style) >>> 0;
   renderer.windows[owner] = {

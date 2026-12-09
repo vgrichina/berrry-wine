@@ -3,6 +3,7 @@
 // Public COM seek/Stop/Play on the page queue path. The sink acquires PCM
 // on start and consumes all active sources, independently of reported cursors.
 // Contract: https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708935(v=vs.85)
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -60,7 +61,7 @@ class SinkContext {
     if (process.env.DS_SEEK_MODULE_OUT) fs.writeFileSync(process.env.DS_SEEK_MODULE_OUT,require('node:zlib').gzipSync(bytes));
     const {exports:e,memory,hostCtx:ctx} = await bootRenderHarness({fonts:'none',prebuiltModule:await WebAssembly.compile(bytes)});
     const pe = fs.readFileSync(require('node:path').join(__dirname,'binaries/calc.exe'));
-    new Uint8Array(memory.buffer).set(pe,e.get_staging()); assert(e.load_pe(pe.length)); e.init_dx_com_thunks(); e.set_api_log(0);
+    new Uint8Array(memory.buffer).set(pe,e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length))); e.init_dx_com_thunks(); e.set_api_log(0);
     const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;};
     const wr=(p,v)=>e.guest_write32(p,v>>>0), rd=p=>e.guest_read32(p)>>>0;
     const stack=alloc(8192)+4096;

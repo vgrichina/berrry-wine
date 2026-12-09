@@ -2,6 +2,7 @@
 
 // One public x86 COM case: rejected live SetFrequency preserves playback.
 // Authored mono16 PCM, real production worklet, manually bounded quanta.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -54,7 +55,7 @@ class Context {
     ({ instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports)); ctx.exports = e;
     const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'fixture initializes process only; no calculator execution');
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'fixture initializes process only; no calculator execution');
     e.init_dx_com_thunks();
     const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
     const read = p => e.guest_read32(p) >>> 0, write = (p, n) => e.guest_write32(p, n >>> 0);

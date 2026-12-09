@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const {bootRenderHarness}=require('./render-helper');
 const {makeFixture}=require('../tools/kernel32-native-fixture');
@@ -34,7 +35,7 @@ const extraWat=String.raw`
  const {exports:e,memory}=await bootRenderHarness({extraWat,fonts:'none',tailCalls:!process.argv.includes('--compat')});
  const fixture=makeFixture();
  new Uint8Array(memory.buffer).set(fixture,e.get_staging());
- assert(e.load_pe(fixture.length),'initialize genuine PE loader and thunk region');
+ assert(checkLoadPeEntry(e.load_pe(fixture.length)),'initialize genuine PE loader and thunk region');
  e.set_winver(0x0a280105);
  const base=e.guest_alloc(512)>>>0,stack=base+256;
  const toWasm=g=>(g-e.get_image_base()+e.get_guest_base())>>>0;

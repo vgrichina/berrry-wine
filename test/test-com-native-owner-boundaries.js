@@ -2,6 +2,7 @@
 'use strict';
 // Execute the current production module; --offline only checks fixture/oracle bytes.
 // Public CoRegisterClassObject -> real storage.js -> exported COM -> x86 AddRef.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -217,7 +218,7 @@ async function native(evidence) {
     e.com_callback_leave(token); rows.push(frame.row); active.pop();
   };
   ctx.exports = facade;
-  new Uint8Array(memory.buffer).set(image, e.get_staging()); assert(e.load_pe(image.length));
+  new Uint8Array(memory.buffer).set(image, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(image.length)));
   const stack = e.guest_alloc(65536); assert(stack);
   e.set_esp(stack + 65520); e.call_func(ENTRY, 0, 0, 0, 0);
   try {
@@ -257,7 +258,7 @@ async function native(evidence) {
   // through that real loader, without editing ownership bytes or globals.
   const epochToken = replacement.com_callback_enter();
   replacement.com_callback_check(epochToken);
-  new Uint8Array(memory.buffer).set(image, e.get_staging()); assert(e.load_pe(image.length));
+  new Uint8Array(memory.buffer).set(image, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(image.length)));
   for (const name of ['com_callback_enter', 'com_callback_check', 'com_callback_leave'])
     reject(() => name.endsWith('enter') ? replacement[name]() : replacement[name](epochToken),
       'stale epoch ' + name);

@@ -4,6 +4,7 @@
 // invalid areas; an explicit RECT offsets neither. lpClipRect limits bits.
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-scrollwindow
 // 208-band failure is our bounded store's policy, not a Windows capacity claim.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -18,7 +19,7 @@ async function main() {
   const { exports: e, memory } = await bootRenderHarness({ fonts: 'none',
     prebuiltModule: new WebAssembly.Module(bytes) });
   const pe = makeFixture(); new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => e.guest_alloc(n) >>> 0;
   const w = (p, v) => e.guest_write32(p, v), r = p => e.guest_read32(p) | 0;
   const put = (p, a) => a.forEach((v, i) => w(p + 4 * i, v));

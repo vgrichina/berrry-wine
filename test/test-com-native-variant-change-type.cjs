@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const {createHostImports}=require('../lib/host-imports'),{VirtualFS}=require('../lib/filesystem');
 const {ComInterfaceRuntime,comRuntimeSourcePin}=require('../lib/com-interface-runtime');
@@ -9,7 +10,7 @@ async function main(){
  const ctx={getMemory:()=>memory.buffer,vfs:new VirtualFS(),renderer:null,resourceJson:{}};
  const imports=createHostImports(ctx);imports.host.memory=memory;
  const e=new WebAssembly.Instance(new WebAssembly.Module(bytes),imports).exports;ctx.exports=e;
- const pe=require('../tools/kernel32-native-fixture').makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const pe=require('../tools/kernel32-native-fixture').makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  e.set_esp(0x074ff000);e.set_eip(0);e.set_yield_state(0,0);
  const authority=new OwnedComAuthority(),session=authority.connect('native-coercion');
  const runtime=new ComInterfaceRuntime({getExports:()=>e,getMemory:()=>memory.buffer,getVfs:()=>ctx.vfs,

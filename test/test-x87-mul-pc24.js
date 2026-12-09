@@ -1,6 +1,7 @@
 'use strict';
 // Sanity's 5-bit color table needs PC24: 31 * 255 * float32(1/31)
 // truncates to 255 on native x87 PC24, versus 254 with PC53/64.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const { compileSrcWasm } = require('./compile-src');
@@ -30,7 +31,7 @@ const wasm = compileSrcWasm((f,s) => f === '13-exports.wat' ? s + `
  eq(e.test_mul(e.test_mul(31,255,0x3f),Math.fround(1/31),0x3f),255,'native PC24 color');
  eq(Math.trunc(e.test_mul(e.test_mul(31,255,0x23f),Math.fround(1/31),0x23f)),254,'native PC53 color');
  const mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),exe=fs.readFileSync(__dirname+'/binaries/notepad.exe');
- mem.set(exe,e.get_staging());assert(e.load_pe(exe.length));const base=e.get_image_base()>>>0,g=a=>e.test_g2w(a)>>>0,le=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24&255];
+ mem.set(exe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(exe.length)));const base=e.get_image_base()>>>0,g=a=>e.test_g2w(a)>>>0,le=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24&255];
  const data=base+0x50000,stack=base+0xd00000;let code=base+0x100000;
  // Run actual memory, reverse-register and pop-register multiplication forms.
  for(const arm of ['plain','generic','fast']) for(const pc of [0,0x200,0x300]) for(const form of ['mem','reg','pop']){

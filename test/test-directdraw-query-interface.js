@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert/strict');
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { bootRenderHarness } = require('./render-helper');
@@ -32,7 +33,7 @@ const d3dWords = [
   const { exports: e, memory } = await bootRenderHarness({prebuiltModule: await WebAssembly.compile(wasm), fonts: 'none'});
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'fixture PE initializes COM thunks'); e.init_dx_com_thunks();
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE initializes COM thunks'); e.init_dx_com_thunks();
   const read = p => e.guest_read32(p) >>> 0, write = (p, n) => e.guest_write32(p, n >>> 0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };
   const dv = new DataView(memory.buffer), waRead = p => dv.getUint32(p, true);

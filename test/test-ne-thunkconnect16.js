@@ -1,5 +1,6 @@
 'use strict';
 // Compiled FAR PASCAL registration, lifetime and execution controls.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const {neLifecycleImage}=require('./helpers/ne-lifecycle-image');
@@ -77,7 +78,7 @@ async function compiledControls() {
   const imports=createHostImports({getMemory:()=>memory.buffer,renderer:null,resourceJson:{}});
   imports.host.memory=memory;
   const e=(await WebAssembly.instantiate(wasm,imports)).instance.exports;
-  const pe=neGuestCaller();new Uint8Array(memory.buffer).set(pe.bytes,e.get_staging());e.load_pe(pe.bytes.length);
+  const pe=neGuestCaller();new Uint8Array(memory.buffer).set(pe.bytes,e.get_staging());checkLoadPeEntry(e.load_pe(pe.bytes.length));
   e.set_eip(pe.entry);e.set_esp(0x7408000);
   const state=()=>[e.get_eip(),e.get_esp(),e.get_sreg_cs(),e.get_sreg_ds(),e.get_sreg_ss(),e.get_sync_msg_depth()];
   const before=state();

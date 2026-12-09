@@ -2,6 +2,7 @@
 
 // Public USER thunks and the production renderer/host queue. The fixture PE is
 // loaded only to initialize continuations; its original entry point never runs.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
@@ -41,7 +42,7 @@ for (const button of [0, 2]) {
   r._buttonHoldFloorMs = -1;
   try {
     new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-    assert(e.load_pe(fixture.length));
+    assert(checkLoadPeEntry(e.load_pe(fixture.length)));
     e.init_dx_com_thunks();
     const image = e.get_image_base(), stack = image + 0x110000;
     const cls = image + 0x120000, wc = cls + 0x100, msg = cls + 0x200;

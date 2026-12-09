@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('./render-helper');
 const { makeFixture, BASE, API, iat } = require('../tools/kernel32-native-fixture');
@@ -39,7 +40,7 @@ const cases = [
   pe.writeUInt32LE(0x1c00, raw(slot - BASE));
   pe.write('MulDiv\0', raw(0x1c02));
   new Uint8Array(h.memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const stack = e.get_esp(), read = p => e.guest_read32(p) >>> 0;
   function call(pointer, args) {
     e.set_esp(stack); e.clear_yield();

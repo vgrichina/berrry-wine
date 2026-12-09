@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const {createBrowserNativeInput}=require('../lib/browser-native-input.js');
 function fixture(options={trusted:()=>true}){
@@ -138,7 +139,7 @@ async function dialogWorkerCases(){
     cp.execFileSync('clang',['--target=i686-pc-windows-msvc','-ffreestanding','-fno-stack-protector','-fno-builtin','-O1','-c',dir+'/wizard.c','-o',dir+'/wizard.obj']);
     cp.execFileSync('ld',['-mi386pe','--entry','_start','--subsystem','windows','--disable-dynamicbase','--no-insert-timestamp','-o',pePath,dir+'/wizard.obj',dir+'/kernel32.lib',dir+'/user32.lib',dir+'/gdi32.lib']);
     const pe=fs.readFileSync(pePath),h=await bootRenderHarness({prebuiltModule:module,fonts:'none'}),e=h.exports,memory=h.memory;
-    new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+    new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
     let guard,token=0,target=0,clock=1000,entry=false,returned=false,negativeCount=0;
     const renderer=h.renderer,instance={exports:e};renderer.wasm=instance;renderer.wasmMemory=memory;
     renderer.handleKeyDown=function(code){this.inputQueue.push({hwnd:0,msg:0x100,wParam:code,lParam:0});};

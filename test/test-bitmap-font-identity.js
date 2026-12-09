@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -33,7 +34,7 @@ function firstStrike(bytes) {
   const h = await bootRenderHarness({ fonts: 'none', extraWat }), e = h.exports;
   const mem = new Uint8Array(h.memory.buffer), dv = new DataView(h.memory.buffer);
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
-  mem.set(exe, e.get_staging()); assert(e.load_pe(exe.length));
+  mem.set(exe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(exe.length)));
   const held = [];
   const alloc = bytes => {
     const ga = e.guest_alloc(bytes.length); assert(ga); held.push(ga);

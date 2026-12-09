@@ -3,6 +3,7 @@
 // Canonical artifact and original notepad PUSH EBP. No WAT transform, synthetic
 // instruction, guest handler or callback. Optional --wasm supplies the retained
 // old module for the failing control, using the identical regression.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
 const crypto = require('crypto');
 const { createHostImports } = require('../lib/host-imports');
@@ -16,7 +17,7 @@ async function main() {
   const e = (await WebAssembly.instantiate(wasm, { host: imports.host })).instance.exports;
   ctx.exports = e;
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
-  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const pc = e.get_eip() >>> 0, area = e.guest_alloc(4096) >>> 0;
   assert.equal(pc, 0x4010cc); assert.equal(e.guest_read8(pc), 0x55);
   e.guest_write32(area, 0x42c80000); e.guest_write32(area + 4, 0x42c80000);

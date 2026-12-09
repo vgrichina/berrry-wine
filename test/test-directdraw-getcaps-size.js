@@ -7,6 +7,7 @@
 // Nitro never sets dwSize on its two stack DDCAPS: on Windows the call fails
 // and it logs stack garbage, while the 380-byte write ran over its frame and
 // the function returned into the CRT exit (docs/re-notes/interstate76-arsenal-demo.md).
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -30,7 +31,7 @@ const extraWat = String.raw`
     com_create_instance: () => 0x80004002 });
   const { instance } = await WebAssembly.instantiate(wasm, imports), e = instance.exports;
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
-  new Uint8Array(memory.buffer).set(exe, e.get_staging()); assert(e.load_pe(exe.length)); e.init_dx_com_thunks();
+  new Uint8Array(memory.buffer).set(exe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(exe.length))); e.init_dx_com_thunks();
 
   const SPAN = 512, GUARD = 0xa5a5a5a5;
   const hal = e.guest_alloc(SPAN) >>> 0, hel = e.guest_alloc(SPAN) >>> 0;

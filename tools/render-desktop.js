@@ -2,6 +2,7 @@
 // Render multiple EXEs into a single desktop screenshot
 // Each app runs in its own WASM instance but shares one renderer/canvas
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const { createCanvas } = require('../lib/canvas-compat');
@@ -89,7 +90,7 @@ async function runApp(wasmModule, app, renderer, appIndex) {
 
   const mem = new Uint8Array(memory.buffer);
   mem.set(exeBytes, instance.exports.get_staging());
-  instance.exports.load_pe(exeBytes.length);
+  checkLoadPeEntry(instance.exports.load_pe(exeBytes.length));
 
   for (let batch = 0; batch < MAX_BATCHES && !stopped; batch++) {
     // Inject click if configured

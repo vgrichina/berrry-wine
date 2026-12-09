@@ -3,6 +3,7 @@
 // Public x86 GL_BLEND, environment color A -> B -> A, no rebinding or upload.
 // OpenGL 1.1 table 3.11: Cv=Cf*(1-Ct)+Cc*Ct, Av=Af*At for RGBA.
 // https://registry.khronos.org/OpenGL/specs/gl/glspec11.pdf (printed page 104)
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -23,7 +24,7 @@ async function main() {
   assert.equal(memory.buffer.byteLength, 512 * 1024 * 1024, 'one weighted emulator slot');
   const e = h.exports, pe = makeFixture(), allocations = [], inputs = [];
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
   const put = (p, b) => b.forEach((v, i) => e.guest_write8(p + i, v));
   const read = (p, n) => Buffer.from(Array.from({length:n}, (_, i) => e.guest_read8(p + i)));

@@ -2,6 +2,7 @@
 
 // Full production x86 -> published COM vtables -> dispatcher -> real input host.
 // The RPC variant uses the production synchronous broker in process.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), crypto = require('node:crypto');
 const { bootRenderHarness } = require('./render-helper');
@@ -50,7 +51,7 @@ function equal(actual, expected, name) {
     const { exports: e, memory, renderer } = h;
     const pe = fs.readFileSync(require('node:path').join(__dirname, 'binaries/calc.exe'));
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'fixture PE initializes process; application is never run');
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'fixture PE initializes process; application is never run');
     e.init_dx_com_thunks();
     const wr = (p, v) => e.guest_write32(p, v >>> 0), rd = p => e.guest_read32(p) >>> 0;
     const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); return p; };

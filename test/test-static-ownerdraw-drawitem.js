@@ -6,6 +6,7 @@
 // draws its page artwork that way; before this the static filled itself with
 // the dialog face and drew its (empty) text, so the picture never appeared.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -34,7 +35,7 @@ const extraWat = String.raw`
   const bytes = new Uint8Array(memory.buffer);
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   bytes.set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'fixture PE loads');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'fixture PE loads');
 
   const le32 = v => [v, v >>> 8, v >>> 16, v >>> 24].map(b => b & 0xFF);
   const cap = e.guest_alloc(20) >>> 0;

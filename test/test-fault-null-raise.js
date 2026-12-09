@@ -24,6 +24,7 @@
 //
 // Run: node test/test-fault-null-raise.js
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const assert = require('assert');
@@ -58,7 +59,7 @@ async function main() {
   const dv = new DataView(e.memory.buffer);
   const mem = new Uint8Array(e.memory.buffer);
   mem.set(exeBytes, e.get_staging());
-  e.load_pe(exeBytes.length);
+  checkLoadPeEntry(e.load_pe(exeBytes.length));
 
   const imageBase = e.get_image_base();
   const g2w = a => RegionMap.g2w(a, imageBase);
@@ -201,7 +202,7 @@ async function memoryShifts() {
   const e = ctx.exports = instance.exports;
   const bytes = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
-  bytes.set(pe, e.get_staging()); assert(e.load_pe(pe.length));
+  bytes.set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const wa = a => e.guest_to_wasm(a) >>> 0;
   // Re-arm through guest stores so each changed opcode retires old decoding.
   const put = (a, data) => data.forEach((v, i) => e.guest_write8(a + i, v));

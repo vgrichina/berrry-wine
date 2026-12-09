@@ -5,6 +5,7 @@
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowplacement
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setwindowplacement
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-windowplacement
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -25,7 +26,7 @@ async function main() {
   const text = s => { const b = Buffer.from(s + '\0'), p = alloc(b.length); put(p, b); return p; };
   try {
     const pe = makeFixture(); new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'authored guest process'); e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'authored guest process'); e.set_api_log(0);
     const stackBase = alloc(4096), stack = stackBase + 2048, pc = alloc(128);
     call = (entry, args, callbacks = false) => {
       const code = [], word = n => { const b = Buffer.alloc(4); b.writeUInt32LE(n >>> 0); code.push(...b); };

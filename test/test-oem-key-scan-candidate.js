@@ -5,6 +5,7 @@
 // Requires an explicitly selected prebuilt wasm and a PE fixture. Never builds
 // or runs the fixture's application entry point.
 // node test/test-oem-key-scan-candidate.js --wasm=... --fixture=... [--expect-missing]
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -32,7 +33,7 @@ async function main() {
   assert.equal(fixtureSha, option('fixture-sha256'), 'sealed PE fixture hash');
   console.log('fixture SHA256 ' + fixtureSha);
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert.ok(e.load_pe(fixture.length), 'PE initializes guest stack and thunks');
+  assert.ok(checkLoadPeEntry(e.load_pe(fixture.length)), 'PE initializes guest stack and thunks');
   const wa = guest => e.guest_to_wasm(guest) >>> 0;
   const data = new DataView(memory.buffer);
   const string = text => {

@@ -27,6 +27,19 @@ done
 `1c54767bac878459615fa7dc913e1dbdd80bbd70cf40d6249a7c8098fa95fd1f`.
 Prepared remote game: `/home/user/nwn-fixture/game/` on `bx_gd476s95`.
 
+## Image size (issue #43)
+
+`nwmain.exe` has `SizeOfImage` 0x5da2000, 0x21a2000 bytes (33.6 MB) past the
+60 MB `GUEST_BASE` region: `.data` at RVA 0x43f000 is 0x592cd58 bytes (mostly
+BSS) and straddles the region's end, and `.rsrc` at RVA 0x5d6c000 lies wholly
+past it. Until 2026-12-09 that tail was copied and zeroed at
+`GUEST_BASE + rva`, on top of the emulator tables allocated after `GUEST_BASE`.
+It is now page-backed from `VIRTUAL_BACKING` at load ("Images larger than
+GUEST_BASE" in `docs/memory-map.md`); guest VAs are unchanged. A 200-batch
+headless boot from a copy of the exe (no data mount) reaches the same final
+EIP 0x7933a9 as before; the instruction traces differ, since the old build
+ran with clobbered tables (run `20261209-bigimage`).
+
 ## Exact first display lists
 
 The executable's preferred image base is `0x00400000`; the following are

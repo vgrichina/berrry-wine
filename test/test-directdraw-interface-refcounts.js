@@ -9,6 +9,7 @@
 // driver whose IDirectDraw::Release does not return 0, finds none, and exits.
 // The object's total still decides when it is freed.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -45,7 +46,7 @@ const extraWat = String.raw`
   const { exports: e, memory } = await bootRenderHarness({ extraWat, fonts: 'none' });
   const exe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(exe, e.get_staging());
-  assert(e.load_pe(exe.length)); e.init_dx_com_thunks();
+  assert(checkLoadPeEntry(e.load_pe(exe.length))); e.init_dx_com_thunks();
   const out = e.guest_alloc(8) >>> 0;
   const iidDD2 = e.guest_alloc(16) >>> 0;
   [0xB3A6F3E0, 0x11CF2B43, 0xAA00DEA2, 0x5633B900].forEach((w, i) => e.guest_write32(iidDD2 + i * 4, w));

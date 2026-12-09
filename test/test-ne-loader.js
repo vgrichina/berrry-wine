@@ -11,6 +11,7 @@
 // for, because "the loader ran" and "the loader linked the image" are very
 // different claims.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const path = require('path');
 const { execSync } = require('child_process');
@@ -274,7 +275,7 @@ function testExportPrologues(inst, memory) {
       });
       const m = new Uint8Array(memory.buffer), stage = inst.exports.get_staging();
       m.fill(0, stage, stage + 65536); m.set(b, stage);
-      check('synthetic NE load', inst.exports.load_pe(b.length), 0x000f0000);
+      check('synthetic NE load', checkLoadPeEntry(inst.exports.load_pe(b.length)), 0x000f0000);
       const code = inst.exports.win16_seg_base(1);
       cases.forEach(([flags, original, expected], i) => {
         const want = !moduleFlags && flags === 1 ? original : expected;

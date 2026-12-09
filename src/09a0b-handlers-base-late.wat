@@ -2786,7 +2786,7 @@
   (func $handle_VirtualProtect_dll_locked (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $old i32) (local $old_wa i32) (local $image i32)
     (local $page_base i32) (local $raw_end i32) (local $page_end i32)
-    (local $backing i32)
+    (local $backing i32) (local $tail i32) (local $tail_size i32)
     (if (i32.or
           (i32.eqz (local.get $arg0))
           (i32.or
@@ -2804,7 +2804,16 @@
             (global.set $last_error (i32.const 87))
             (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
           (else
-            (if (i32.ge_u (local.get $arg0) (call $virtual_alloc_min))
+            ;; An oversized EXE's page-backed tail is a map record like any
+            ;; sparse commit (docs/memory-map.md), so it takes the record path;
+            ;; a range starting in the direct head is clipped there and its
+            ;; tail part follows through the record path below.
+            (local.set $tail (call $pe_image_tail_ga))
+            (if (i32.or (i32.ge_u (local.get $arg0) (call $virtual_alloc_min))
+                  (i32.and (i32.ne (local.get $tail) (i32.const 0))
+                    (i32.and (i32.ge_u (local.get $arg0) (local.get $tail))
+                      (i32.lt_u (local.get $arg0)
+                        (i32.add (global.get $image_base) (global.get $exe_size_of_image))))))
               (then
                 (local.set $old (call $virtual_map_protect
                   (local.get $arg0) (local.get $arg1) (local.get $arg2))))
@@ -2818,6 +2827,13 @@
                     (local.set $page_end
                       (i32.and (i32.add (local.get $raw_end) (i32.const 0xFFF))
                         (i32.const 0xFFFFF000)))
+                    (if (i32.and (i32.ne (local.get $tail) (i32.const 0))
+                          (i32.and (i32.lt_u (local.get $page_base) (local.get $tail))
+                            (i32.gt_u (local.get $page_end) (local.get $tail))))
+                      (then
+                        (local.set $tail_size (i32.sub (local.get $raw_end) (local.get $tail)))
+                        (local.set $page_end (local.get $tail)))
+                      (else (local.set $tail_size (i32.const 0))))
                     (local.set $backing (call $g2w_affine_span
                       (local.get $page_base)
                       (i32.sub (local.get $page_end) (local.get $page_base))))
@@ -2840,7 +2856,14 @@
                               (local.get $page_base)
                               (i32.sub (local.get $page_end) (local.get $page_base))
                               (local.get $backing) (local.get $arg2)))
-                          (then (local.set $old (i32.const -1))))))))))
+                          (then (local.set $old (i32.const -1))))
+                        (if (i32.and (i32.ne (local.get $tail_size) (i32.const 0))
+                              (i32.ne (local.get $old) (i32.const -1)))
+                          (then
+                            (if (i32.eq (call $virtual_map_protect
+                                  (local.get $tail) (local.get $tail_size) (local.get $arg2))
+                                  (i32.const -1))
+                              (then (local.set $old (i32.const -1))))))))))))
             (if (i32.eq (local.get $old) (i32.const -1))
               (then
                 (global.set $last_error (i32.const 487)) ;; ERROR_INVALID_ADDRESS

@@ -1,5 +1,6 @@
 'use strict';
 // Synthetic guest programs on both shipped modules. No application/browser run.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
 const {test}=require('node:test');
 const bench=require('../tools/bench-loops.js');
@@ -81,7 +82,7 @@ for(const file of ['build/wine-assembly.wasm','build/wine-assembly.compat.wasm']
  for(const mode of ['late','foreign-epoch','foreign-thread','rearm','callback','nonlocal','untracked-entry','precompiled','aborted-run','raw-uop','raw-install','raw-range','stale-install','reload','reinit','foreign-arm'])test(file+' rejects '+mode,async()=>{
   const {e,put,valid}=await fixture(file,mode!=='late'&&mode!=='precompiled'&&mode!=='foreign-arm');put(C,[0xeb,0xfe]);
   if(mode==='foreign-arm'){e.set_current_thread_id(2);assert.equal(e.pending_context_arm(17),0);}
-  if(mode==='reload'){e.run(1);const exe=fs.readFileSync(path.join(ROOT,'test/binaries/notepad.exe'));new Uint8Array(e.memory.buffer).set(exe,e.get_staging());e.load_pe(exe.length);}
+  if(mode==='reload'){e.run(1);const exe=fs.readFileSync(path.join(ROOT,'test/binaries/notepad.exe'));new Uint8Array(e.memory.buffer).set(exe,e.get_staging());checkLoadPeEntry(e.load_pe(exe.length));}
   if(mode==='reinit'){e.run(1);e.init_thread(0,e.get_image_base(),0,0,0,0,0,0);}
   if(mode==='late'){e.run(1);assert.equal(e.pending_context_arm(17),0);}
   if(mode==='aborted-run'){put(C,[0x0f,0x0b]);assert.throws(()=>e.run(1));}
@@ -121,7 +122,7 @@ for(const file of ['build/wine-assembly.wasm','build/wine-assembly.compat.wasm']
  Object.assign(host,{memory:a.e.memory,exit(){},log(){},log_i32(){},crash_unimplemented(){}});
  const {instance}=await WebAssembly.instantiate(fs.readFileSync(path.join(ROOT,file)),{host}),b=ctx.exports=instance.exports;
  if(mode==='process'){
-  const exe=fs.readFileSync(path.join(ROOT,'test/binaries/notepad.exe'));new Uint8Array(a.e.memory.buffer).set(exe,b.get_staging());b.load_pe(exe.length);
+  const exe=fs.readFileSync(path.join(ROOT,'test/binaries/notepad.exe'));new Uint8Array(a.e.memory.buffer).set(exe,b.get_staging());checkLoadPeEntry(b.load_pe(exe.length));
  }else b.init_thread(0,a.e.get_image_base(),0,0,0,0,0,0);
  assert.equal(a.e.get_current_thread_id(),1);assert.equal(a.valid(),0);assert.equal(a.e.pending_context_reason(),2);
  assert.throws(()=>observer.pendingAbsence(a.e,17),/incomplete/);
@@ -136,7 +137,7 @@ for(const pin of integration.pinnedRuntime().pins.moduleFiles)for(const tier of 
   const ctx={exports:null,getMemory:()=>memory.buffer},host=require('../lib/host-imports.js').createHostImports(ctx).host;
   Object.assign(host,{memory,exit(){},log(){},log_i32(){},crash_unimplemented(){},wait_multiple(){return 0;},shell_execute(){return 33;}});
   const {instance}=await WebAssembly.instantiate(bytes,{host}),e=ctx.exports=instance.exports,b=new Uint8Array(memory.buffer);
-  const exe=fs.readFileSync(path.join(ROOT,'test/binaries/notepad.exe'));b.set(exe,e.get_staging());e.load_pe(exe.length);
+  const exe=fs.readFileSync(path.join(ROOT,'test/binaries/notepad.exe'));b.set(exe,e.get_staging());checkLoadPeEntry(e.load_pe(exe.length));
   const put=(a,code)=>{b.set(code,e.guest_to_wasm(a));e.invalidate_code_range(a,code.length);};
   e.set_api_log(0);e.set_stack_fusion(tier==='stack-run'?1:0);e.set_uop(tier==='uop'?1:0);e.set_eip(C);e.set_esp(S);e.set_ecx(9);e.set_eax(0);
   put(C,[...call(C,T),0x49,0x75,0xf8,...jmp(C+8,END)]);put(T,tier==='stack-run'?[0x56,0x57,0x40,0x5f,0x5e,0xc3]:[0x40,0xc3]);put(END,[0xeb,0xfe]);
@@ -164,7 +165,7 @@ async function liveFixture(file,mode='match'){
  const b=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),wa=a=>e.guest_to_wasm(a)>>>0;
  const u=(a,v)=>dv.setUint32(wa(a),v>>>0,true),put=(a,v)=>{b.set(v,wa(a));e.invalidate_code_range(a,v.length);};
  const exe=fs.readFileSync(path.join(ROOT,'test/binaries/candidates/mdk2-demo/installed/mdk2demo/mdk2Main.exe'));
- assert.equal(hash(exe),observer.EXE_SHA256);b.set(exe,e.get_staging());assert(e.load_pe(exe.length));e.set_api_log(0);e.set_stack_fusion(0);e.set_uop(0);
+ assert.equal(hash(exe),observer.EXE_SHA256);b.set(exe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(exe.length)));e.set_api_log(0);e.set_stack_fusion(0);e.set_uop(0);
  const object=0x1810000,output=0x1820000,seamESP=S-28,caller=0x47ca79;
  // Actual original decoder executes a real CALL/RET. Only its synthetic caller
  // and heap/stack inputs are supplied; original decoder and full GC stay intact.

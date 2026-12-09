@@ -1360,7 +1360,7 @@
                  (i32.const 2))))
     (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base)) (global.get $GUEST_BASE)))
     (local.set $target
-      (if (result i32) (i32.lt_u (local.get $wa) (i32.sub (region.end $DIRECT_WINDOW) (i32.const 3)))
+      (if (result i32) (i32.lt_u (local.get $wa) (i32.sub (global.get $g2w_direct_end) (i32.const 3)))
         (then (i32.load (local.get $wa)))
         (else (call $gl32 (local.get $ga)))))
     (if (i32.and (i32.ge_u (local.get $target) (global.get $thunk_guest_base))

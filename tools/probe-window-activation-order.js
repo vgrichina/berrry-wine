@@ -4,6 +4,7 @@
 // Read-only runtime diagnostic. Compiles current sources plus observation
 // exports, then exercises the real host and USER entry points in one process.
 // No success assertion pins today's bugs; compare the returned state/order.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const assert = require('assert');
 const path = require('path');
@@ -51,7 +52,7 @@ const extraWat = String.raw`
     await bootRenderHarness({ extraWat, fonts: 'none' });
   const fixture = fs.readFileSync(path.join(__dirname, '../test/binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  if (!e.load_pe(fixture.length)) throw Error('Cannot initialize the USER fixture');
+  if (!checkLoadPeEntry(e.load_pe(fixture.length))) throw Error('Cannot initialize the USER fixture');
   e.init_dx_com_thunks();
   const windows = ['A', 'B', 'C'].map((name, index) => {
     const hwnd = e.probe_create() >>> 0;

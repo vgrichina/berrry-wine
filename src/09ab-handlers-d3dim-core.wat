@@ -762,6 +762,8 @@
     ;; $lock_identity). One render worker per process hosts all endpoints.
     (global.set $lock_identity (i32.const 0x40000000))
     (global.set $image_base (local.get $img_base))
+    ;; and the direct window's hole for an oversized image (03-registers.wat)
+    (call $g2w_direct_end_sync)
     (global.set $heap_ptr (i32.const 0))
     (global.set $heap_end (i32.const 0))
     (global.set $heap_base

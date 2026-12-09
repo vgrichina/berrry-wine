@@ -17,8 +17,10 @@
     ;; Failure codes (lib/process-boot.js names each one): -1 no MZ, -2 no
     ;; PE/NE header, -3/-4 from the NE path, -5 imports, -6..-9 from
     ;; $pe_image_preflight (headers, file layout, SizeOfImage, guest window),
-    ;; 0 no static TLS slots. Everything up to -9 returns before any process
-    ;; state or guest byte is touched.
+    ;; -10 an oversized image's tail could not be page-backed
+    ;; ($pe_image_tail_map), 0 no static TLS slots. Everything up to -9 returns
+    ;; before any process state or guest byte is touched; -10 before any guest
+    ;; byte of the image is written.
     (if (i32.or (i32.lt_u (local.get $size) (i32.const 0x40))
                 (i32.gt_u (local.get $size) (global.get $PE_STAGING_SIZE)))
       (then (return (i32.const -6))))
@@ -91,6 +93,12 @@
       (global.get $GUEST_PAGE_TABLE_SIZE))
     (i32.store (region.addr $VIRTUAL_MAP_STATE 4)
       (global.get $VIRTUAL_BACKING_BASE))
+    ;; An image larger than the GUEST_BASE region gets its tail page-backed
+    ;; before any byte of it is written. The sparse pool was just emptied, so
+    ;; the only way this fails is a pool smaller than the tail, which the
+    ;; preflight's stack bound already rules out; fail the load rather than
+    ;; write the tail over the emulator tables that follow GUEST_BASE.
+    (if (i32.eqz (call $pe_image_tail_map)) (then (return (i32.const -10))))
 
     ;; Copy DOS+PE headers into guest memory (CRT startup reads MZ signature from image base)
     (call $memcpy (global.get $GUEST_BASE) (global.get $PE_STAGING)
@@ -142,14 +150,15 @@
           ;; on Windows, not whatever an earlier image left there.
           (if (i32.lt_u (local.get $size) (global.get $PE_STAGING_SIZE))
             (then (local.set $initialized_size (local.get $copy_size))))))
-      (local.set $dst (i32.add (global.get $GUEST_BASE) (local.get $vaddr)))
+      ;; Through $pe_image_copy/$pe_image_zero, never GUEST_BASE + vaddr: past
+      ;; GUEST_BASE's end the image is page-backed ($pe_image_tail_map).
       (local.set $src (i32.add (global.get $PE_STAGING) (local.get $raw_off)))
       (if (local.get $copy_size)
-        (then (call $memcpy (local.get $dst) (local.get $src) (local.get $copy_size))))
+        (then (call $pe_image_copy (local.get $vaddr) (local.get $src) (local.get $copy_size))))
       ;; Zero BSS/unbacked tail through the complete mapped section extent.
       (if (i32.gt_u (local.get $mapped_size) (local.get $initialized_size))
-        (then (call $zero_memory
-          (i32.add (local.get $dst) (local.get $initialized_size))
+        (then (call $pe_image_zero
+          (i32.add (local.get $vaddr) (local.get $initialized_size))
           (i32.sub (local.get $mapped_size) (local.get $initialized_size)))))
       (if (i32.and (local.get $characteristics) (i32.const 0x20))
         (then
@@ -209,6 +218,91 @@
       (then (call $static_tls_attach (i32.add (global.get $image_base) (local.get $tls_rva)))))
     (global.get $entry_point))
 
+  ;; ---- EXE images larger than the GUEST_BASE region (docs/memory-map.md) ----
+  ;; The EXE is placed at GUEST_BASE + rva, and GUEST_BASE is a fixed-size
+  ;; region with emulator tables (heap arena, page directory, regfile, uop
+  ;; arenas, FPU/XMM files...) right after it. An image whose SizeOfImage runs
+  ;; past the region would put its tail on top of them. Instead the part at
+  ;; rva >= GUEST_BASE_SIZE is committed as one sparse map record (backing
+  ;; from VIRTUAL_BACKING_BASE, PTEs published), and $g2w_direct_end drops to
+  ;; GUEST_BASE's end so every direct fast path stops before it. Guest
+  ;; addresses are unchanged: the image still sits at image_base.
+  ;;
+  ;; The preflight's -9 bound (image below GUEST_STACK's guest address) still
+  ;; holds, because the stack, the thunk zone and the fixed pools are
+  ;; addressed through the same guest window and must not share guest
+  ;; addresses with the image.
+  ;; 1 on success (or nothing to do), 0 if the tail could not be backed.
+  (func $pe_image_tail_map (result i32)
+    (local $start i32) (local $size i32)
+    (global.set $g2w_direct_end (region.end $DIRECT_WINDOW))
+    (global.set $g2w_hole_end (region.end $DIRECT_WINDOW))
+    (if (i32.le_u (global.get $exe_size_of_image) (global.get $GUEST_BASE_SIZE))
+      (then (return (i32.const 1))))
+    (local.set $start (i32.add (global.get $image_base) (global.get $GUEST_BASE_SIZE)))
+    (local.set $size (i32.and
+      (i32.add (i32.sub (global.get $exe_size_of_image) (global.get $GUEST_BASE_SIZE))
+        (i32.const 0xFFF))
+      (i32.const 0xFFFFF000)))
+    (if (i32.eqz (call $virtual_map_commit_protect
+          (local.get $start) (local.get $size) (i32.const 0x40)))
+      (then (return (i32.const 0))))
+    ;; A commit lowers the high allocator's cursors to its guest address; this
+    ;; one is not a VirtualAlloc and sits below $virtual_alloc_min, so put
+    ;; them back where a fresh process starts.
+    (global.set $virtual_alloc_top (global.get $VIRTUAL_ALLOC_TOP_INIT))
+    (i32.atomic.store (region.addr $VIRTUAL_MAP_STATE 8) (i32.const 0))
+    ;; $pe_image_copy/$pe_image_zero and $g2w_direct_end_sync rely on one
+    ;; contiguous backing for the whole tail.
+    (if (i32.eq (call $guest_page_affine_span (local.get $start) (local.get $size))
+          (global.get $NULL_SENTINEL))
+      (then (return (i32.const 0))))
+    (call $g2w_hole_set (local.get $size))
+    (i32.const 1))
+
+  ;; The guest address of the first page-backed byte of the EXE, or 0 when
+  ;; this process's image fits GUEST_BASE.
+  (func $pe_image_tail_ga (result i32)
+    (select (i32.add (global.get $image_base) (global.get $GUEST_BASE_SIZE))
+      (i32.const 0)
+      (i32.ne (global.get $g2w_direct_end) (region.end $DIRECT_WINDOW))))
+
+  ;; Linear address of EXE byte $rva for a span of $len that does not cross
+  ;; GUEST_BASE_SIZE (callers split there; the tail backing is contiguous).
+  (func $pe_image_rva_wa (param $rva i32) (result i32)
+    (if (result i32) (i32.lt_u (local.get $rva) (global.get $GUEST_BASE_SIZE))
+      (then (i32.add (global.get $GUEST_BASE) (local.get $rva)))
+      (else (call $guest_page_translate
+        (i32.add (global.get $image_base) (local.get $rva))))))
+
+  ;; Bytes of the EXE image before GUEST_BASE_SIZE among [$rva, $rva + $len).
+  (func $pe_image_head_len (param $rva i32) (param $len i32) (result i32)
+    (if (i32.ge_u (local.get $rva) (global.get $GUEST_BASE_SIZE))
+      (then (return (i32.const 0))))
+    (select (local.get $len) (i32.sub (global.get $GUEST_BASE_SIZE) (local.get $rva))
+      (i32.le_u (local.get $len) (i32.sub (global.get $GUEST_BASE_SIZE) (local.get $rva)))))
+
+  (func $pe_image_copy (param $rva i32) (param $src i32) (param $len i32)
+    (local $head i32)
+    (local.set $head (call $pe_image_head_len (local.get $rva) (local.get $len)))
+    (if (local.get $head)
+      (then (call $memcpy (call $pe_image_rva_wa (local.get $rva)) (local.get $src) (local.get $head))))
+    (if (i32.gt_u (local.get $len) (local.get $head))
+      (then (call $memcpy
+        (call $pe_image_rva_wa (i32.add (local.get $rva) (local.get $head)))
+        (i32.add (local.get $src) (local.get $head))
+        (i32.sub (local.get $len) (local.get $head))))))
+
+  (func $pe_image_zero (param $rva i32) (param $len i32)
+    (local $head i32)
+    (local.set $head (call $pe_image_head_len (local.get $rva) (local.get $len)))
+    (if (local.get $head)
+      (then (call $zero_memory (call $pe_image_rva_wa (local.get $rva)) (local.get $head))))
+    (if (i32.gt_u (local.get $len) (local.get $head))
+      (then (call $zero_memory
+        (call $pe_image_rva_wa (i32.add (local.get $rva) (local.get $head)))
+        (i32.sub (local.get $len) (local.get $head))))))
+
   ;; One module's static TLS (IMAGE_TLS_DIRECTORY at the guest VA $tls_dir,
   ;; already relocated): reserve a slot, write it to AddressOfIndex, and point
   ;; this thread's FS:[0x2c][slot] at a copy of the template plus zero fill.
@@ -257,7 +351,8 @@
     (local $ilt_ptr i32) (local $iat_ptr i32) (local $entry i32) (local $thunk_addr i32)
     (local $api_id i32) (local $data_addr i32) (local $image_size i32) (local $count i32)
     ;; The walk below addresses the image as GUEST_BASE + rva, so it may not
-    ;; reach past the GUEST_BASE region whatever SizeOfImage claims.
+    ;; reach past the GUEST_BASE region whatever SizeOfImage claims: an import
+    ;; directory in an oversized image's page-backed tail is refused (-5).
     (local.set $image_size
       (select (global.get $exe_size_of_image) (global.get $GUEST_BASE_SIZE)
         (i32.lt_u (global.get $exe_size_of_image) (global.get $GUEST_BASE_SIZE))))

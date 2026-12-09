@@ -56,6 +56,9 @@ async function main() {
     }));
     child = spawn(process.execPath, [path.join(__dirname, 'run.js'),
       `--exe=${path.join(dir, 'caller.exe')}`, `--wasm=${path.resolve(wasm)}`,
+      // The fixture loads C:\Outlaws\DEMO.DLL by explicit path; that resolves
+      // to the host directory only when it is the exe's own guest directory.
+      '--exe-guest-path=C:\\Outlaws\\caller.exe',
       '--no-build', '--control-stdin', '--quiet-api', '--quiet-blocks',
       '--trace-from=1000', // failure output must survive a closed trace window
       '--max-batches=100', '--batch-size=1000', '--max-seconds=10', '--no-close',

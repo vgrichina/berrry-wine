@@ -35,6 +35,7 @@
 // The guest clock is supplied here and advances only by the sleeps the guest
 // asks for, so the file is deterministic.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const path = require('path');
 const fs = require('fs');
 const RegionMap = require('../lib/region-map.generated.js');
@@ -114,7 +115,7 @@ async function boot() {
   const e = instance.exports;
   const exe = fs.readFileSync(NOTEPAD);
   new Uint8Array(e.memory.buffer).set(exe, e.get_staging());
-  e.load_pe(exe.length);
+  checkLoadPeEntry(e.load_pe(exe.length));
   const imageBase = e.get_image_base();
   return { e, clock, imageBase, g2w: (a) => RegionMap.g2w(a, imageBase) };
 }

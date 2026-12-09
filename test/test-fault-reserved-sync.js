@@ -10,6 +10,7 @@
 // faulting thread's registers, EIP and ESP come back unchanged, and a miss
 // outside any reservation stays the quiet sentinel without running a handler.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -53,7 +54,7 @@ const extraWat = String.raw`
   const image = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   const pe = readPE(image);
   new Uint8Array(memory.buffer).set(image, e.get_staging());
-  assert(e.load_pe(image.length));
+  assert(checkLoadPeEntry(e.load_pe(image.length)));
 
   // Scratch for handler code, frames and results: a section tail in the image.
   const section = pe.sections.find(s => s.name === '.rsrc' && s.rawSize >= 512);

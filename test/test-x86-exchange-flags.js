@@ -1,5 +1,6 @@
 // Complete production decoder regression. Frozen independent oracle before original baseline.
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),path=require('path'),crypto=require('crypto');
 const root=path.resolve(__dirname,'..');
 const oracle=(()=>{
@@ -66,7 +67,7 @@ async function main(){
  const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};
  for(const i of WebAssembly.Module.imports(module))(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:()=>0;
  const e=(await WebAssembly.instantiate(module,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer);
- const pe=fs.readFileSync(root+'/test/binaries/notepad.exe');mem.set(pe,e.get_staging());e.load_pe(pe.length);
+ const pe=fs.readFileSync(root+'/test/binaries/notepad.exe');mem.set(pe,e.get_staging());checkLoadPeEntry(e.load_pe(pe.length));
  const g=a=>require(root+'/lib/region-map.generated.js').g2w(a,e.get_image_base());
  const names=['eax','ecx','edx','ebx','esp','ebp','esi','edi'],cache=new Map(),failures=[],categories={},groups={};let failed=0;
  for(const t of cases){

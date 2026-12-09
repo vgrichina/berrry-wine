@@ -6,6 +6,7 @@
 // then
 // compares the stored result, the complete FNSAVE image, GPRs and lazy flags.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -37,7 +38,7 @@ async function runArm(testCase, mode) {
   const mem = new Uint8Array(memory.buffer);
   const dv = new DataView(memory.buffer);
   mem.set(exe, e.get_staging());
-  assert(e.load_pe(exe.length), 'fixture PE must load');
+  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE must load');
 
   const imageBase = e.get_image_base() >>> 0;
   const g2w = ga => e.test_g2w(ga) >>> 0;

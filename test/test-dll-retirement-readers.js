@@ -3,6 +3,7 @@
 // The PTE case uses the canonical artifact unchanged. Reader cases add only a
 // host pause at an existing function entry, so a second real instance can run
 // FreeLibrary at that precise interleaving. No lifecycle result is mocked.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -69,7 +70,7 @@ async function main() {
     imports.host.log_i32 = value => { if (value === PAUSE && pause) { const fn = pause; pause = null; fn(); } };
     const instance = await WebAssembly.instantiate(module, imports); ctx.exports = instance.exports; return instance.exports;
   };
-  const a = await make(); new Uint8Array(memory.buffer, a.get_staging(), exe.length).set(exe); a.load_pe(exe.length);
+  const a = await make(); new Uint8Array(memory.buffer, a.get_staging(), exe.length).set(exe); checkLoadPeEntry(a.load_pe(exe.length));
   const b = await make(); b.init_thread(1, a.get_image_base(), a.get_code_start(), a.get_code_end(), a.get_thunk_base(), a.get_thunk_end(), a.get_num_thunks(), 0);
   const stacks = new Map([a, b].map(e => [e, e.guest_alloc(0x10000) + 0xfff0]));
   let bytes = image();

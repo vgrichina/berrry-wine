@@ -4,6 +4,7 @@
 // NP 0F F5 is MMX; 66 selects SSE2; F2/F3 are reserved. LOCK is #UD.
 // https://cdrdv2-public.intel.com/929354/253667-093-sdm-vol-2b.pdf
 // Literal oracles are independent of the implementation and frozen before runs.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const literal={boundary:[-32768,-32767,-1,0,1,32766,32767],
  pairSums:[
  [2147483648,2147418112,65536,0,-65536,-2147352576,-2147418112],
@@ -61,7 +62,7 @@ async function main(){
  const mod=await WebAssembly.compile(bytes),memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),imports={};let unmapped=0;
  for(const i of WebAssembly.Module.imports(mod)){assert(['memory','function'].includes(i.kind));(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:i.name==='unmapped_trace'?()=>unmapped++:()=>0;}
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),g=a=>e.guest_to_wasm(a)>>>0;
- const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_fault_unmapped(2);
+ const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_fault_unmapped(2);
  const regs=['eax','ecx','edx','ebx','esp','ebp','esi','edi'],input=0xc02000,out=0xc80000,pc=0x1800200;
  const write=(a,v)=>v.forEach((x,i)=>e.guest_write32(a+4*i,x));
  const read=(a,n)=>Array.from({length:n},(_,i)=>e.guest_read32(a+4*i)>>>0);

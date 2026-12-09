@@ -108,6 +108,7 @@ classes in order:
 
 ```
 1. direct: guest_addr - image_base + GUEST_BASE, when result < 0x08000000
+           and outside the oversized-image hole (see below)
 2. DIB:    0x50000000..0x53FFFFFF -> 0x1C000000..0x1FFFFFFF
 3. sparse: one packed PTE load from GUEST_PAGE_TABLE ($guest_page_translate);
            a missing entry is authoritative (VIRTUAL_MAP_TABLE is allocation
@@ -127,6 +128,54 @@ Important translation classes are:
 | `0x50000000..0x53FFFFFF` | `0x1C000000..0x1FFFFFFF` | DIB section pixels |
 | sparse reservation | `0x08000000..0x1BFFFFFF` allocation | VirtualAlloc backing |
 | invalid/uncommitted | `0x000000F0` | zeroed read/write sink |
+
+### Images larger than GUEST_BASE
+
+`GUEST_BASE` holds `SizeOfImage` up to its region size (`RegionMap.SIZE.GUEST_BASE`,
+60 MB); the regions the compiler places right after it are emulator tables.
+An EXE larger than that (the Neverwinter Nights demo's `nwmain.exe`,
+`SizeOfImage` 0x5da2000, is 33.6 MB past it; `node tools/pe-image-extent.js`
+lists the corpus) still loads at its preferred `image_base`, but only its head
+is direct:
+
+- **head**, RVA `< GUEST_BASE size`: `GUEST_BASE + rva`, as for every image;
+- **tail**, the rest up to `SizeOfImage` rounded to a page: one committed
+  `VIRTUAL_BACKING` record made by `$pe_image_tail_map` inside `$load_pe`,
+  right after the sparse map is reset, with its PTEs published. `g2w` reaches
+  it through the page table.
+
+The direct window therefore has a **hole**: linear
+`[$g2w_direct_end, $g2w_hole_end)` (GUEST_BASE's end to GUEST_BASE's end plus
+the tail size) is the range the tail would have overlaid. The `g2w-fast` macro,
+`gl32`/`gs32` and every span check (`$g2w_direct_span`, `$g2w_affine_span`)
+treat it as not-direct and go through the PTE; above the hole (guest stack,
+thunks, fixed pools) is direct again. For a normal image both globals equal
+the `DIRECT_WINDOW` end and nothing changes. Threads, render workers and the
+NE loader re-derive the hole from the map record
+(`$g2w_direct_end_sync`); snapshots carry the globals.
+
+Rules that follow:
+
+- The stack bound (`load_pe` -9) still applies: the stack, thunks and fixed
+  pools share the direct window, so an image must end below the guest stack.
+  `-10` means the tail could not be page-backed (pool exhausted).
+- The image is not one linear run: guest bytes on either side of RVA
+  `GUEST_BASE size` are not adjacent in Wasm memory. Use `g2w` per access or a
+  span check; never `g2w(start) + len` across that edge.
+- An import directory in the tail is refused (`-5`); static TLS and resources
+  read through `g2w`.
+- The host stager (`lib/process-boot.js`) writes section bytes past the staging
+  prefix at `GUEST_BASE + rva` only for the head; tail bytes are written after
+  `load_pe` returns, through the translated tail base.
+- The guest heap's low reserve and DLL placement already spill to the sparse
+  pool when the image ends past the heap window.
+- `lib/mem-utils.js` (`g2w`, `g2wSpan`) applies the same hole from the page
+  table, so host readers agree with the module.
+
+`test/test-pe-large-image-backing.js` loads a synthetic image 16 MB past the
+region and checks that no emulator byte changes, that every page translates
+into image-owned memory, and that interpreted stores split correctly at the
+edge.
 
 ## What's Private vs What's Not
 

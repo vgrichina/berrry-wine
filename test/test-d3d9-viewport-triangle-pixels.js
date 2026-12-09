@@ -2,6 +2,7 @@
 'use strict';
 // ONE ordinary XYZ triangle through public x86 COM and software LockRect.
 // Literal whole-target oracle; no transformed POSITIONT/XYZRHW vertices.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('assert/strict'),fs=require('fs'),path=require('path'),crypto=require('crypto');
 const {createHostImports}=require('../lib/host-imports');
 const apis=require('../src/api_table.json');
@@ -17,7 +18,7 @@ const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
   create_event:()=>0,set_event:()=>0,reset_event:()=>0,wait_single:()=>0,wait_multiple:()=>0,com_create_instance:()=>0x80004002});
  const {instance:{exports:e}}=await WebAssembly.instantiate(wasm,imports);ctx.exports=e;
  const pe=fs.readFileSync(path.join(__dirname,'binaries/calc.exe'));
- new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));e.init_dx_com_thunks();
+ new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.init_dx_com_thunks();
  const read=p=>e.guest_read32(p)>>>0,write=(p,n)=>e.guest_write32(p,n>>>0);
  const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;};
  const stack=alloc(8192)+4096,out=alloc(64),lr=alloc(16),result=alloc(8);

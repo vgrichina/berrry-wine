@@ -2,6 +2,7 @@
 'use strict';
 // Compile the current production closure by default; --offline checks fixture oracles.
 // Direct host-bridge cases are deliberately NOT claimed as public activation.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -151,7 +152,7 @@ async function native() {
   };
   ctx.exports = observed;
   const f = fixtures(process.argv.includes('--bad-ret'));
-  new Uint8Array(memory.buffer).set(f.exe, e.get_staging()); assert(e.load_pe(f.exe.length));
+  new Uint8Array(memory.buffer).set(f.exe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(f.exe.length)));
   new Uint8Array(memory.buffer).set(f.dll, e.get_staging());
   assert.equal(e.load_dll(f.dll.length, 0x600000), 0, 'fixture has no DllMain');
   const dllIndex = e.get_last_loaded_dll_index(); assert(dllIndex >= 0, 'DLL mapping succeeded');

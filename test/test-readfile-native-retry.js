@@ -1,5 +1,6 @@
 'use strict';
 // Generated PE/x86, actual filesystem lazy fill, both shipped modules. No game/browser.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -65,7 +66,7 @@ async function fixture(file,{nested=false,tracked=false,postCallback=false,eager
  host.log_api_exit=()=>{snap('api-exit');if(hook)hook('exit',e,[]);};
  const result=await WebAssembly.instantiate(fs.readFileSync(path.join(ROOT,file)),{host});e=ctx.exports=result.instance.exports;
  const img=pe(),mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer);
- mem.set(img,e.get_staging());e.load_pe(img.length);
+ mem.set(img,e.get_staging());checkLoadPeEntry(e.load_pe(img.length));
  const g2w=a=>e.guest_to_wasm(a)>>>0,put=(a,b)=>{mem.set(b,g2w(a));e.invalidate_code_range(a,b.length);};
  const u=(a,v)=>dv.setUint32(g2w(a),v>>>0,true),get=a=>dv.getUint32(g2w(a),true);
  const finish=c=>c.emit(0xa3,d32(DONE),0xeb,0xfe);
@@ -171,7 +172,7 @@ for(const file of ['build/wine-assembly.wasm','build/wine-assembly.compat.wasm']
    const host=require(path.join(ROOT,'lib/host-imports')).createHostImports(ctx).host;
    Object.assign(host,{memory:f.e.memory,exit(){},log(){},log_i32(){},crash_unimplemented(){}});
    const {instance}=await WebAssembly.instantiate(fs.readFileSync(path.join(ROOT,file)),{host}),other=ctx.exports=instance.exports;
-   if(mode==='process'){const img=pe();new Uint8Array(f.e.memory.buffer).set(img,other.get_staging());other.load_pe(img.length);}
+   if(mode==='process'){const img=pe();new Uint8Array(f.e.memory.buffer).set(img,other.get_staging());checkLoadPeEntry(other.load_pe(img.length));}
    else other.init_thread(0,B,0,0,0,0,0,0);
    assert.equal(f.e.get_current_thread_id(),1);assert.equal(f.e.pending_context_status(EPOCH),0);
    assert.equal(f.e.pending_context_reason(),2);f.snap('replaced-'+mode);

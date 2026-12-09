@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -39,7 +40,7 @@ const extraWat = String.raw`
   });
   const exe = fs.readFileSync(path.join(__dirname, 'binaries', 'calc.exe'));
   new Uint8Array(memory.buffer).set(exe, wat.get_staging());
-  assert(wat.load_pe(exe.length));
+  assert(checkLoadPeEntry(wat.load_pe(exe.length)));
 
   const clsid = wat.guest_alloc(16) >>> 0;
   const iid = wat.guest_alloc(16) >>> 0;

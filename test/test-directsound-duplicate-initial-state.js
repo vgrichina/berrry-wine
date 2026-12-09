@@ -5,6 +5,7 @@
 // explicitly specify initial cursor/status in either DuplicateSoundBuffer page.
 // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/mt708944(v=vs.85)
 // https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee418041(v=vs.85)
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs'), crypto = require('node:crypto');
 const {bootRenderHarness} = require('./render-helper');
@@ -28,7 +29,7 @@ const apis = require('../src/api_table.json');
   try {
     const pe = fs.readFileSync(require('node:path').join(__dirname,'binaries/calc.exe'));
     new Uint8Array(memory.buffer).set(pe,e.get_staging());
-    assert(e.load_pe(pe.length),'process initialization only; no application run');
+    assert(checkLoadPeEntry(e.load_pe(pe.length)),'process initialization only; no application run');
     e.init_dx_com_thunks();
     const alloc = n => {const p=e.guest_alloc(n)>>>0;assert(p);return p;};
     const wr=(p,v)=>e.guest_write32(p,v>>>0), rd=p=>e.guest_read32(p)>>>0;

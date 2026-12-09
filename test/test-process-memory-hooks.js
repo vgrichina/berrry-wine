@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const { makeFixture } = require('../tools/kernel32-native-fixture');
 const { bootRenderHarness } = require('./render-helper');
@@ -23,7 +24,7 @@ for (const name of ['WriteProcessMemory', 'ReadProcessMemory', 'GetModuleHandleA
   const { exports: e, module, memory, host } = await bootRenderHarness({ extraWat, fonts: 'none', extraHostOverrides: { get_ticks: () => 777 } });
   const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length));
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)));
   const bytes = (p, data) => [...data].forEach((v, i) => e.guest_write8(p + i, v));
   const string = s => { const p = e.guest_alloc(s.length + 1) >>> 0; bytes(p, Buffer.from(s + '\0')); return p; };
   const kernel = e.test_GetModuleHandleA(string('kernel32.dll')) >>> 0;
@@ -110,7 +111,7 @@ for (const name of ['WriteProcessMemory', 'ReadProcessMemory', 'GetModuleHandleA
   }
   assert.strictEqual(e.test_WriteProcessMemory(-1, tickEntry, src, 6, count), 1);
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length));
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)));
   const reloadedKernel = e.test_GetModuleHandleA(string('kernel32.dll')) >>> 0;
   e.test_GetProcAddress(reloadedKernel, string('WriteProcessMemory'));
   const reloadedTick = e.test_GetProcAddress(reloadedKernel, string('GetTickCount')) >>> 0;

@@ -1,6 +1,7 @@
 'use strict';
 // Real generated PE + DLL, public RegisterRoutine / HELP_COMMAND, actual host I/O.
 // Explicit invocation only: no build or VM is started by requiring this fixture.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -104,7 +105,7 @@ async function fixture(file,{eager=false,terminate=false,sleepFirst=false,nested
   const get=a=>dv.getUint32(e.guest_to_wasm(a),true);
   // load_pe resets the next DLL address, so generate its code only afterwards.
   const initial=images(h,0x10000000,{terminate,sleepFirst,nested,wide});
-  mem.set(initial.exe,e.get_staging());e.load_pe(initial.exe.length);
+  mem.set(initial.exe,e.get_staging());checkLoadPeEntry(e.load_pe(initial.exe.length));
   const native=images(h,e.get_next_dll_addr()>>>0,{terminate,sleepFirst,nested,wide});
   loadDlls(e,memory.buffer,native.exe,[{name:'ew-native.dll',path:'c:\\ew-native.dll',bytes:native.dll}],()=>{});
   e.set_api_log(1);
@@ -307,7 +308,7 @@ async function rejectStale(file,mode) {
     if(mode==='thread-retirement') replacement.init_thread(0,B,f.e.get_code_start(),f.e.get_code_end(),
       f.e.get_thunk_base(),f.e.get_thunk_end(),f.e.get_num_thunks(),0);
     else {
-      f.mem.set(f.native.exe,replacement.get_staging());replacement.load_pe(f.native.exe.length);
+      f.mem.set(f.native.exe,replacement.get_staging());checkLoadPeEntry(replacement.load_pe(f.native.exe.length));
     }
   }
   const names=['eax','ecx','edx','ebx','esp','ebp','esi','edi','eip'];
@@ -332,7 +333,7 @@ async function replaceInPlace(file,{terminated=false}={}) {
   if(terminated) {f.e.exit_thread_after_dll_unload(89);f.e.run(1000);tm.noteMainSleep();}
   const next=buildPe({imageBase:B,entryRva:0x2000,codeRva:0x2000,
     imports:[],code(){return new X86().set(D+8,0x51a7e001).emit(0xeb,0xfe).finish();}}).img;
-  f.mem.set(next,f.e.get_staging());const entry=f.e.load_pe(next.length);
+  f.mem.set(next,f.e.get_staging());const entry=checkLoadPeEntry(f.e.load_pe(next.length));
   // This fixture reuses the instance and writes code from the host. Invalidate
   // that old decoded range explicitly, just as a host code replacement must.
   f.e.invalidate_code_range(B+0x1000,0x6000);

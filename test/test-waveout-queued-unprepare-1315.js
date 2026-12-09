@@ -4,6 +4,7 @@
 // Windows 98 emulator WinMM compatibility; authored PCM and a frozen audio
 // clock. No sound device, real timers, game media, or wall-clock oracle.
 // https://learn.microsoft.com/en-us/windows/win32/api/mmeapi/nf-mmeapi-waveoutunprepareheader
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('./render-helper');
 const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
@@ -44,7 +45,7 @@ async function run() {
     globalThis.clearTimeout = id => timers.delete(id);
     const mem = new Uint8Array(memory.buffer), dv = new DataView(memory.buffer);
     const fixture = makeFixture(); mem.set(fixture, e.get_staging());
-    assert.ok(e.load_pe(fixture.length)); e.set_api_log(0);
+    assert.ok(checkLoadPeEntry(e.load_pe(fixture.length))); e.set_api_log(0);
     const wa = p => e.guest_to_wasm(p) >>> 0;
     const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert.ok(p); return p; };
     const bytes = (p, n) => Buffer.from(mem.slice(wa(p), wa(p) + n));

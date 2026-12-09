@@ -4,6 +4,7 @@
 // https://learn.microsoft.com/en-us/windows/win32/opengl/glstencilop
 // https://learn.microsoft.com/en-us/windows/win32/opengl/glstencilfunc
 // Public x86 exports only; one initial full stencil clear, no internal state setters.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -24,7 +25,7 @@ async function main() {
   assert.equal(memory.buffer.byteLength,512*1024*1024,'one weighted emulator slot');
   const e = h.exports, pe = makeFixture(), allocations = [], inputs = [];
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
   const put = (p,b) => b.forEach((v,i) => e.guest_write8(p+i,v));
   const read = (p,n) => Buffer.from(Array.from({length:n}, (_,i) => e.guest_read8(p+i)));

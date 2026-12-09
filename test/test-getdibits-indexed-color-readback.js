@@ -8,6 +8,7 @@
 //   struct Report { U dc,bitmap,bits,old,deselected,lines,deleted,dcDeleted;
 //     B sourceInfo[104],outputInfo[72],output[56],pointer[36],sourceAfter[8]; };
 // filled with 0xa5 guards, BITMAPINFO headers at +16 of each guarded buffer.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -27,7 +28,7 @@ async function main() {
     prebuiltModule: new WebAssembly.Module(wasm), width: 3, height: 2,
   });
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const read = (p, n) => Buffer.from(Array.from({ length: n }, (_, i) => e.guest_read8(p + i)));
   const wr = (p, v) => e.guest_write32(p, v >>> 0);
   const str = s => { const p = e.guest_alloc(s.length + 1) >>> 0; [...s, '\0'].forEach((c, i) => e.guest_write8(p + i, c.charCodeAt(0))); return p; };

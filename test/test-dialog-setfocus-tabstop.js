@@ -7,6 +7,7 @@
 
 'use strict';
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -107,7 +108,7 @@ const extraWat = String.raw`
   const { exports: e, memory } = await bootRenderHarness({ extraWat });
   const fixture = fs.readFileSync(path.join(__dirname, 'binaries', 'entertainment-pack', 'sol.exe'));
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'initialize real x86 API/callback frames');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'initialize real x86 API/callback frames');
 
   // A dialog whose first child is not a tab stop: the focus skips it.
   const dlg = e.test_setfocus_make_dialog() >>> 0;

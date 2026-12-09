@@ -3,6 +3,7 @@
 // SW_ERASE only applies together with SW_INVALIDATE. Exercise actual public
 // thunks; expected damage and exposure are literal rectangles, never helpers.
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-scrollwindowex
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const { bootRenderHarness } = require('./render-helper');
@@ -16,7 +17,7 @@ async function main() {
     prebuiltModule: new WebAssembly.Module(bytes) });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => e.guest_alloc(n) >>> 0;
   const w = (p, v) => e.guest_write32(p, v);
   const r = p => e.guest_read32(p) | 0;

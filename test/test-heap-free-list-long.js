@@ -14,6 +14,7 @@
 // All three now validate with $heap_chain_tail / Brent cycle detection.
 // Real PE, production allocator, ThreadManager and software Device. Each part
 // reports separately, so a pre-fix image shows all three failures.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -37,7 +38,7 @@ const SMALL = 264;  // need 272: above the 256-byte bin ceiling, stays on the li
   ctx.exports = e;
   const pe = makeFixture();
   new Uint8Array(memory.buffer, e.get_staging(), pe.length).set(pe);
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const tm = new ThreadManager(module, memory, main, ()=>imports);
   tm._log = ()=>{};
 

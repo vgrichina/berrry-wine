@@ -3,6 +3,7 @@
 
 // Windows 98 emulator compatibility: authored colors, CPU DIB bytes only.
 // https://learn.microsoft.com/en-us/windows/win32/api/wingdi/nf-wingdi-setpixelv
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -18,7 +19,7 @@ async function main() {
   assert.equal(memory.buffer.byteLength, 512 * 1024 * 1024);
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const allocations = [];
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
   const w = (p, v) => e.guest_write32(p, v), r = p => e.guest_read32(p) >>> 0;

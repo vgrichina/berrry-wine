@@ -2,6 +2,7 @@
 'use strict';
 // Waveaudio command-string endpoints, public compiled x86, authored 500ms PCM.
 // https://learn.microsoft.com/en-us/windows/win32/multimedia/play
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -63,7 +64,7 @@ async function main() {
   };
   try {
     const pe = makeFixture(); new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length)); e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
     const stackBase = alloc(4096), stack = stackBase + 2048, pc = alloc(128);
     call = (entry, args) => {
       const body = [], word = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); body.push(...b); };

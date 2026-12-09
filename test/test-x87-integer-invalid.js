@@ -3,6 +3,7 @@
 // stores integer indefinite and raises IE, without ES (unmasked summary).
 // Literal IEEE-754 inputs and little-endian integer bytes, frozen before baseline.
 // Exact valid values avoid this engine's separate precision-flag limitation.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -53,7 +54,7 @@ async function main() {
  const {instance}=await WebAssembly.instantiate(bytes,{host}); const e=ctx.exports=instance.exports;
  const mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer);
  const exe=fs.readFileSync(path.join(root,'test/binaries/notepad.exe'));
- mem.set(exe,e.get_staging()); assert(e.load_pe(exe.length));
+ mem.set(exe,e.get_staging()); assert(checkLoadPeEntry(e.load_pe(exe.length)));
  const base=e.get_image_base()>>>0,g=a=>e.guest_to_wasm(a)>>>0;
  const input=base+0x200000,out=input+32,cwp=input+64,swp=input+80,stack=base+0xd00000;
  const le=a=>[a&255,(a>>>8)&255,(a>>>16)&255,a>>>24];

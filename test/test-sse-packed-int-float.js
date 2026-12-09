@@ -8,6 +8,7 @@
 // Independently frozen integer inputs and literal binary32 expectations;
 // integer zero produces positive zero, including a negative-zero-looking
 // integer bit pattern (0x80000000 is INT32_MIN, not floating negative zero).
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('fs'),assert=require('assert/strict'),crypto=require('crypto');
 const sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const le=x=>[x&255,x>>>8&255,x>>>16&255,x>>>24];
@@ -65,7 +66,7 @@ async function main(){
   assert(['memory','function'].includes(i.kind));(imports[i.module]||={})[i.name]=i.kind==='memory'?memory:()=>0;
  }
  const e=(await WebAssembly.instantiate(mod,imports)).exports,mem=new Uint8Array(memory.buffer),dv=new DataView(memory.buffer),g=a=>e.guest_to_wasm(a)>>>0;
- const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(e.load_pe(pe.length));
+ const pe=fs.readFileSync('test/binaries/notepad.exe');mem.set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  if(process.env.CVT_CODE16_ONLY){
   const failures=[];let count=0,failed=0;
   for(let row=0;row<vectors.length;row++)for(let dst=0;dst<8;dst++)for(const form of ['rr','abs16','bxsi','addr32'])

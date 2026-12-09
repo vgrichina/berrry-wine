@@ -7,6 +7,7 @@
 // Bounded structure output and rejected cbSize values are asserted below;
 // text/callback/show behavior remains covered by test-tooltip.js.
 // Reserved V3 storage is initialized to NULL.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process'),http=require('node:http'),assert=require('node:assert/strict'),crypto=require('node:crypto'),zlib=require('node:zlib');
 const root=path.resolve(__dirname,'..'),sha=b=>crypto.createHash('sha256').update(b).digest('hex');
 const cases=[];
@@ -98,7 +99,7 @@ async function runPublic({expectOld=false,moduleBytes=null}={}) {
  const {exports:e,memory}=await require('./render-helper').bootRenderHarness({
   extraWat:prebuiltModule?'':extraWat,prebuiltModule,fonts:'none'});
  const pe=require('../tools/kernel32-native-fixture').makeFixture();
- new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_api_log(0);
+ new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_api_log(0);
  const dv=new DataView(memory.buffer),mem=new Uint8Array(memory.buffer),regs=e.tc_regs()>>>0;
  const wa=p=>e.guest_to_wasm(p>>>0)>>>0,alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);return p;};
  const str=s=>{const p=alloc(s.length+1);Buffer.from(s+'\0').forEach((v,i)=>e.guest_write8(p+i,v));return p;};

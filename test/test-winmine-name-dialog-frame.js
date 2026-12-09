@@ -25,6 +25,7 @@
 // Both assertions run the real $handle_DialogBoxParamA against winmine's own
 // resource, so the template is ground truth rather than a hand-built fixture.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -88,7 +89,7 @@ const extraWat = String.raw`
 
   const fixture = fs.readFileSync(EXE);
   new Uint8Array(harness.memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length), 'winmine.exe loads into the harness');
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)), 'winmine.exe loads into the harness');
 
   // Owner: WAT record + the renderer window $host_get_window_rect reads.
   const owner = e.test_make_owner(OWNER.style) >>> 0;

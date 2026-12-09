@@ -9,6 +9,7 @@
 // base left the second page, the one it had just touched, unmapped, and the
 // game faulted on it until it died with 0xC0000005.
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -30,7 +31,7 @@ const extraWat = String.raw`
   const { exports: e, memory } = await bootRenderHarness({ extraWat, fonts: 'none' });
   const image = fs.readFileSync(path.join(__dirname, 'binaries/notepad.exe'));
   new Uint8Array(memory.buffer).set(image, e.get_staging());
-  assert(e.load_pe(image.length));
+  assert(checkLoadPeEntry(e.load_pe(image.length)));
   const MEM_COMMIT = 0x1000, MEM_RESERVE = 0x2000;
   const mapped = ga => (e.t_g2w(ga) >>> 0) !== (e.t_sentinel() >>> 0);
 

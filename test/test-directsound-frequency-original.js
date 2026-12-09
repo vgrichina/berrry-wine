@@ -2,6 +2,7 @@
 
 // One public x86 COM sequence and three manually bounded production PCM
 // quanta. The AudioContext is an inert adapter; no device or clock advances.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -55,7 +56,7 @@ class Context {
     ({ instance: { exports: e } } = await WebAssembly.instantiate(wasm, imports)); ctx.exports = e;
     const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'initialize process only; never execute calculator');
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'initialize process only; never execute calculator');
     e.init_dx_com_thunks();
     const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
     const read = p => e.guest_read32(p) >>> 0, write = (p, n) => e.guest_write32(p, n >>> 0);

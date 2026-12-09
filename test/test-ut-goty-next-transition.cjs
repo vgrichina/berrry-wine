@@ -1,4 +1,5 @@
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const {createGuardedInput}=require('../lib/cli-guarded-input');
 function units(){
@@ -65,7 +66,7 @@ async function native(out,modulePath){
   let guard,edge,token=0,target=0,initialFocus=0,context=0,clock=1000,ups=0;
   const input={check_input:()=>{if(!edge)return 0;const v=edge;edge=null;token=guard.dequeued(v);return v.msg|(v.wParam<<16);},check_input_token:()=>token,check_input_hwnd:()=>target,check_input_lparam:()=>0};
   const h=await bootRenderHarness({prebuiltModule:module,fonts:'none',extraHostOverrides:input}),e=h.exports,memory=h.memory;
-  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));
+  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
   e.set_process_id(1000);e.set_current_thread_id(1);
   let host,ctx=h.hostCtx,call=async(n,...a)=>e[n](...a),slice=async()=>e.run(128);
   if(worker){

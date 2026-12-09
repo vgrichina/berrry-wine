@@ -6,6 +6,7 @@
 // Or for interactive bignum testing:
 //   node test/call-func.js --exe=test/binaries/calc.exe --boot=8000 --bignum-test
 
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const fs = require('fs');
 const { createHostImports } = require('../lib/host-imports');
 
@@ -53,7 +54,7 @@ async function main() {
   const e = instance.exports;
   const mem = new Uint8Array(e.memory.buffer);
   mem.set(exeBytes, e.get_staging());
-  const entry = e.load_pe(exeBytes.length);
+  const entry = checkLoadPeEntry(e.load_pe(exeBytes.length));
   console.log('PE loaded. Entry: ' + hex(entry));
 
   // Boot: run until message loop or specified batch count

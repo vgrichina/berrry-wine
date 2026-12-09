@@ -3,6 +3,7 @@
 
 // Authored native Surface4/7 ABI guest candidate; source-only until run.
 // Run only in the coordinator's serialized runtime lane. See the design note.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
@@ -25,7 +26,7 @@ const tailCalls = !process.argv.includes('--compat');
   });
   const pe = fs.readFileSync(path.join(__dirname, 'binaries/calc.exe'));
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length), 'PE initializes normal API and continuation thunks');
+  assert(checkLoadPeEntry(e.load_pe(pe.length)), 'PE initializes normal API and continuation thunks');
   e.init_dx_com_thunks();
   const read = p => e.guest_read32(p) >>> 0;
   const write = (p, n) => e.guest_write32(p, n >>> 0);

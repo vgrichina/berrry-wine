@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 'use strict';
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const { bootRenderHarness } = require('./render-helper');
 const { makeFixture } = require('../tools/kernel32-native-fixture');
@@ -47,7 +48,7 @@ const extraWat = String.raw`
     } });
   const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length));
+  assert(checkLoadPeEntry(e.load_pe(fixture.length)));
   e.set_winver(0x0a280105); // Actual setup profile: XP SP2.
   e.set_process_id(0x321);
   const base = e.guest_alloc(4096) >>> 0, stack = base + 3500;

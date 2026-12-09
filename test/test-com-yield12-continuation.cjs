@@ -1,6 +1,7 @@
 'use strict';
 // Actual x86 ReadFile -> lazy VFS -> native Automation -> owned channel/stub.
 // Metadata is authored; unchanged real typelib parsing is qualified separately.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const {createHostImports}=require('../lib/host-imports');
 const {VirtualFS}=require('../lib/filesystem');
@@ -44,7 +45,7 @@ async function main(){
  const imports=createHostImports(ctx);imports.host.memory=memory;
  const e=new WebAssembly.Instance(mod,imports).exports;ctx.exports=e;
  const image=fs.readFileSync(require.resolve('./binaries/calc.exe'));
- new Uint8Array(memory.buffer).set(image,e.get_staging());assert(e.load_pe(image.length));
+ new Uint8Array(memory.buffer).set(image,e.get_staging());assert(checkLoadPeEntry(e.load_pe(image.length)));
  e.set_esp(0x074ff000);e.set_eip(0);e.set_yield_state(0,0);
  const authority=new OwnedComAuthority(),session=authority.connect('yield12-native');
  let retired=false;
@@ -184,7 +185,7 @@ async function main(){
  const replacementData=allocRaw(8),replacementPath='C:\\replacement.dat';let replacement;
  function allocRaw(n){return e.guest_alloc(n)>>>0;}
  vfs.setProviderFile(replacementPath,{attrs:0x20,provider:{size:4,readRange:async()=>{
-  new Uint8Array(memory.buffer).set(image,e.get_staging());assert(e.load_pe(image.length));
+  new Uint8Array(memory.buffer).set(image,e.get_staging());assert(checkLoadPeEntry(e.load_pe(image.length)));
   replacement=snapshot();return Uint8Array.from([1,2,3,4]);
  }}});
  const replacementHandle=vfs.createFile(replacementPath,0x80000000,3);

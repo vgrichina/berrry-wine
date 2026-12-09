@@ -3,6 +3,7 @@
 // Real PE + real ThreadProc RET, production ThreadManager and allocator. No
 // game assets or retained-run dependencies. An optional module path supports
 // checking the same contract against a historical module.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -23,7 +24,7 @@ const regions = require('../lib/region-map.generated');
   ctx.exports = e;
   const pe = makeFixture();
   new Uint8Array(memory.buffer, e.get_staging(), pe.length).set(pe);
-  assert(e.load_pe(pe.length));
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));
   const start = e.guest_alloc(8) >>> 0;
   [0x31,0xc0,0xc2,4,0].forEach((v,i)=>e.guest_write8(start+i,v));
   const tm = new ThreadManager(module, memory, main, ()=>imports);
