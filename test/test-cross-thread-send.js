@@ -98,7 +98,18 @@ function check(ok, label, detail) {
     check(afterDeferred.get_eip === before.get_eip && afterDeferred.get_esp === before.get_esp
       && afterDeferred.get_yield_reason === 0 && afterDeferred.get_incoming_send_pending === 1,
       'deferral preserves receiver registers and arms its next message point');
-    for (const reason of [7, 10, 15, 17]) {
+    // Yield 10 is the receiver's OWN outgoing SendMessage. With no send frame
+    // or root wait of its own yet, the scheduler has not captured that request,
+    // and a callback here could overwrite its send-argument globals first
+    // (8cad41987), so the Worker defers rather than admitting.
+    await ex('set_yield_state')(10, 1);
+    const outgoing = await dispatchGuarded(guarded);
+    const keptOutgoing = await host.readExports(['get_eip', 'get_esp', 'get_yield_reason']);
+    check(outgoing.deferred === true && !outgoing.done
+      && keptOutgoing.get_eip === before.get_eip && keptOutgoing.get_esp === before.get_esp
+      && keptOutgoing.get_yield_reason === 10,
+      'guarded send defers at an uncaptured outgoing-send yield 10 and leaves it intact');
+    for (const reason of [7, 15, 17]) {
       await ex('set_yield_state')(reason, 1);
       const admitted = await dispatchGuarded(guarded);
       const restored = await host.readExports(['get_eip', 'get_esp', 'get_yield_reason']);
@@ -283,6 +294,8 @@ function check(ok, label, detail) {
         calls.push(['B-resume', value]);
         return { done: true, result: 88 };
       },
+      // The driver acknowledges every resume it consumed (8cad41987).
+      acknowledgeThreadSendResume: async () => {},
     };
     host.link = a;
     host.threadLinks.set(1, b);
