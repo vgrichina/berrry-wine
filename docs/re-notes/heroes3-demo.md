@@ -1,5 +1,23 @@
 # Heroes of Might and Magic III Demo
 
+## Slim transfer and fixed-runtime paired capture through 2041 (2026-12-09)
+
+[Run2488](heroes3-slim-transfer-and-capture-through2041-20261209T2488.md)
+actually advances ORIGINAL and independent RECORD from their own2009 through
+2017/2025/2033/2041, indices8–11 only. Joined1945–2041 has 12 authentic
+publications/136454 crossings/3704551 abstract guestms per phase.
+All512MiB zeros/8instances/live4469vs4468+depth0/19HOST/23chunks/joins/
+crossings/inputcoverage/pixel+genuinecanonical/layercopy/exactheldmouse1+queues
+pass; all8newguestnative0/null/noleaks. Slim exact334572974B payload (335400960B
+tar transport) in36
+boundedparts replaces the failed2484 wholearchive approach in a separately
+authorized new scope; failed2484 was untouched. Runtime3c/ad3073dd/twin4841/
+map0004/Node24.22.1 and136pub/fiveUSER numbers, abstractclock,40diagnosticFAIL
+and priorwatchdogGAP stay unchanged; captureCPU is not prepared performance.
+Unique2488 has executable slim recovery and phase-specific2041 ends. Ownedbox
+archived after SHA/fsync retention. Full2993/100pub/native5d8+5SM/corpus remain
+incomplete;952b/119segments each remain.
+
 ## 2041 suffix attempt: upload blocker, paired2009 unchanged (2026-12-09)
 
 [Run2484](heroes3-fixed-runtime-capture-suffix-through2041-20261209T2484.md)
