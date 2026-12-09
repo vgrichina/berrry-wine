@@ -8,7 +8,10 @@ const vm = require('node:vm');
 const loader = require(process.env.WA_DLL_LOADER || '../lib/dll-loader');
 const context = { URL, performance, setTimeout, clearTimeout, importScripts() {},
   location: { href: 'https://example.invalid/guest-worker.js' }, postMessage() {},
-  ThreadSendWaits: require('../lib/thread-send-waits') };
+  ThreadSendWaits: require('../lib/thread-send-waits'),
+  // importScripts is a no-op here; the Worker's top level reads these page
+  // script globals (WORKER_SCRIPTS in lib/guest-worker.js).
+  RenderWorker: require('../lib/render-worker'), GuestRpc: require('../lib/guest-rpc') };
 context.self = context;
 vm.createContext(context);
 vm.runInContext(fs.readFileSync(process.env.WA_GUEST_WORKER || require.resolve('../lib/guest-worker'), 'utf8'), context);
