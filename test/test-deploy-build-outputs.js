@@ -11,7 +11,8 @@
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
-const { BINARY_DIRS, BUILD_OUTPUTS, desktopAssetPaths } = require('../tools/deploy-berrry');
+const { BINARY_DIRS, BUILD_OUTPUTS, PUBLISHABLE_OUTSIDE_BINARIES, desktopAssetPaths, neverPublish } =
+  require('../tools/deploy-berrry');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -31,7 +32,19 @@ for (const f of shipped) {
   for (const m of text.matchAll(/\bbuild\/([A-Za-z0-9_.-]+\.(?:wasm|json|png|bin|dat))\b/g)) named.add('build/' + m[1]);
 }
 const registry = desktopAssetPaths();
-const unshipped = [...named].filter(p => !BUILD_OUTPUTS.includes(p) && !registry.has(p));
+// A registry `localFileManifest` under build/ (build/nfs2se-browser.json) is
+// not a build output: it is generated from gitignored local game media, and
+// desktopAssetPaths() ships it only where it exists. Where it is absent (a
+// clean checkout) it still counts as covered if the deploy *would* ship it --
+// listed app, publishable root, not blocked. Where it exists, registry.has()
+// above must already hold it, so a box with the media still checks the real set.
+const { APPS, DESKTOP_APPS, LOCAL_CANDIDATE_APPS, DEBUG_ONLY_APPS } = require('../lib/apps');
+const listedIds = new Set([...DESKTOP_APPS, ...LOCAL_CANDIDATE_APPS, ...DEBUG_ONLY_APPS].map(([id]) => id));
+const absentLocalManifest = p => !fs.existsSync(path.join(ROOT, p)) &&
+  [...listedIds].some(id => APPS[id] && APPS[id].localFileManifest === p) &&
+  PUBLISHABLE_OUTSIDE_BINARIES.some(root => p.startsWith(root)) && !neverPublish(p);
+const unshipped = [...named].filter(p => !BUILD_OUTPUTS.includes(p) && !registry.has(p) &&
+  !absentLocalManifest(p));
 assert.deepStrictEqual(unshipped, [], 'page code names build/ files the deploy would not ship');
 
 // A test artifact left in build/ is invisible to the deploy.
