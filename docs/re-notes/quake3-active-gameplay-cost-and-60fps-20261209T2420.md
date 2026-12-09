@@ -63,3 +63,11 @@ Use --snapshot=ABS_MATCHING_START.wasnap to resume, and --optimized-wasm for the
 Unique retained evidence was retrieved, checked against 216 per-file hashes and synced before remote task files were removed. The owned box is archived: stop_056131e3ec256d5d completed 2026-12-09T12:14:16.153Z, forced=false; original expiry 2026-12-09T14:18:32.954Z. The independent watchdog was disarmed only after verified archival. No other box or foreign/frozen evidence was changed.
 
 Automatic approval review subsequently rejected the final local cleanup/patch batch because an rm -f style command was prohibited. The entire batch was not retried, split or reached by another route. Verified local transfer/PNG duplicates and the temporary board-read file remain. Existing candidate source patch, binary differences and exact Git source are retained; the new recipe/report are archived by their explicit-path Git commit. This rejection did not affect completed measurements, remote cleanup or archival.
+
+## Concurrent publication changes
+
+The recipe/report commit is 5cc363cd8. Strict pull/push published merge 2c013058efec12b904ca85da4c7fdd7642ab8177, which also brought concurrent changes to host.js, host-imports, guest-rpc and the host audio/worklet files. Those runtime changes were not part of this benchmark. All numbers remain pinned to admission runtime 010355ff723c5652009c70d2811e27daf9fdd3a2, even though its Wasm still matches. Published-main build validation is separate from performance measurement.
+
+Retained snapshots require the matching admission host parts and source module. Recover selective runtime files from that Git revision using source-inventory.json's paths and hashes; add the recipe from 5cc363cd8. Do not recover host files from the latest checkout and call it the measured runtime. The perf-suite entry records the exact unmeasured runtime paths.
+
+The locked full build also passes on publication merge 2c013058e. This is build validation only; the later runtime has no new gameplay CPU/FPS measurement in this task.
