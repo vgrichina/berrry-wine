@@ -77,6 +77,8 @@ files['large.dll'].writeUInt32LE(0x09000000, 0x80 + 24 + 56);
 const load = name => new X86().push(BASE + name).api('LoadLibraryA').emit(0xc3).finish();
 const exe = pe([[0x2000, load(0x1500)], [0x2200, new X86().emit(0x50).api('FreeLibrary').emit(0xc3).finish()],
   [0x2d00, load(0x15e0)], [0x15e0, 'graph-a.dll\0'], [0x2e00, load(0x1600)], [0x1600, 'edge-importer.dll\0'],
+  // The row records the resolved module path, not the name LoadLibrary was given.
+  [0x1640, 'C:\\flip.dll\0'],
   [0x2800, load(0x1580)], [0x1580, 'flip.dll\0'], [0x2a00, load(0x15a0)], [0x15a0, 'importer.dll\0'],
   [0x2c00, load(0x15c0)], [0x15c0, 'provider.dll\0'], [0x2600, load(0x1560)], [0x1560, 'large.dll\0'],
   [0x2700, new X86().push(28).push(DATA + 0x1c0).emit(0x50).api('VirtualQuery').emit(0xc3).finish()],
@@ -176,7 +178,7 @@ async function main() {
     // A real INITIALIZING waiter must retry lookup after FALSE rollback,
     // rather than accepting the retired generation's completion as success.
     const flipLookup = wait(workers[0], 'lookup'), failedAttach = start(workers[0], 0x2800); await flipLookup;
-    const flipIndex = e.find_loaded_dll_path(BASE + 0x1580), flipGeneration = e.get_dll_generation(flipIndex);
+    const flipIndex = e.find_loaded_dll_path(BASE + 0x1640), flipGeneration = e.get_dll_generation(flipIndex);
     assert(flipIndex >= 0);
     assert.equal(view.getUint32(e.get_dll_lifecycle_table() + flipIndex * e.get_dll_lifecycle_stride(), true), 1);
     const flipAttempt = wait(workers[1], 'attempt'), flipWaiter = start(workers[1], 0x2800); await flipAttempt;

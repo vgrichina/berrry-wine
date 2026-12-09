@@ -123,7 +123,10 @@ async function createBatchMachineRunner(options) {
         if (!executable || !image) throw Error('launcher executable not found: ' + command);
         state.activeName = executable; state.activeArgs = args;
         state.childIndex = state.count;
-        state.childRecipe = { image: Uint8Array.from(image), name: executable.replace(/\//g, '\\'), args,
+        // Spelled out in full: the runner normalizes a missing cpu/floppies into
+        // its own recipe, and restore compares that recipe with this one.
+        // A batch child runs on the default 386 with no floppy mounted.
+        state.childRecipe = { image: Uint8Array.from(image), name: executable.replace(/\//g, '\\'), args, cpu: 386, floppies: [],
           files: [...state.files].map(([k, r]) => [k, r.data.subarray(0, r.len)]), directories: state.directories.filter(Boolean),
           currentDirectory: state.currentDirectory, machineOptions: recipe.machineOptions, sessionOptions: recipe.sessionOptions,
           budget: Math.max(1, recipe.budget - state.dispatched) };

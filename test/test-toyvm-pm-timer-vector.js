@@ -95,6 +95,10 @@ function build(hookSel) {
   for (let v = 0; v < 16; v++) put(0x40 + v * 8, gate(SEL_CODE, HANDLER & 0xFFFF));
 
   // --- the protected-mode code ---------------------------------------------
+  // It runs at EIP 0x801xx through a D=0 selector, so every near branch carries
+  // 0x66: at a 16-bit operand size a taken JMP/Jcc clears EIP's upper half
+  // (Intel SDM, JMP/Jcc; ToyVM since 327525d79) and would land in the IVT.
+  // rel8 counts from the end of the three-byte instruction.
   const c = [];
   const w = (...x) => c.push(...x);
   w(0xB8, lo(SEL_DATA), hi(SEL_DATA));      // mov ax, 10h
@@ -115,7 +119,7 @@ function build(hookSel) {
   const delayTop = c.length;
   w(0x67, 0x88, 0x0F);                      // mov [edi], cl
   w(0x66, 0x49);                            // dec ecx
-  w(0x75, (delayTop - (c.length + 2)) & 0xFF);  // jnz delayTop
+  w(0x66, 0x75, (delayTop - (c.length + 3)) & 0xFF);  // o32 jnz delayTop
 
   // "DPMI 0205": rewrite gate 8 in place.
   w(0x66, 0xBF, ...d32(IDT + 8 * 8));       // mov edi, &IDT[8]
@@ -133,7 +137,7 @@ function build(hookSel) {
   w(0x66, 0xBF, ...d32(COUNTER));           // mov edi, COUNTER
   const waitTop = c.length;
   w(0x67, 0x80, 0x3F, TICKS);               // cmp byte [edi], TICKS
-  w(0x72, (waitTop - (c.length + 2)) & 0xFF);   // jb waitTop
+  w(0x66, 0x72, (waitTop - (c.length + 3)) & 0xFF);  // o32 jb waitTop
 
   // The two cells, written only once the ticks arrived.
   w(0x66, 0xBF, ...d32(TEXT));              // mov edi, 0B8000h
@@ -141,7 +145,7 @@ function build(hookSel) {
   w(0x67, 0x89, 0x07);                      // mov [edi], ax
   w(0xB8, lo(CH1), hi(CH1));                // mov ax, 0742h
   w(0x67, 0x89, 0x47, 0x02);                // mov [edi+2], ax
-  w(0xEB, 0xFE);                            // jmp $
+  w(0x66, 0xEB, 0xFD);                      // o32 jmp $
   assert.ok(c.length <= 0x100, `pm code overran its slot: ${c.length}`);
   put(0x100, c);
 

@@ -11,7 +11,14 @@ const {withAdmission, trySlots, weightFor} = require('../tools/emu-slot-runner.c
 const {startControlSession} = require('./control-session');
 const now = () => Date.now() / 1000;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
-const write = (dir, name, value) => fs.writeFileSync(path.join(dir, name), JSON.stringify(value));
+// Readiness is polled by existence, so a file must appear whole: a plain
+// writeFileSync is seen by the poller after create and before the bytes land,
+// and JSON.parse('') fails. Write a private temp file and rename it into place.
+const write = (dir, name, value) => {
+  const tmp = path.join(dir, `.${name}.${process.pid}.tmp`);
+  fs.writeFileSync(tmp, JSON.stringify(value));
+  fs.renameSync(tmp, path.join(dir, name));
+};
 const read = (dir, name) => JSON.parse(fs.readFileSync(path.join(dir, name), 'utf8'));
 const incoming = r => r.events.filter(e => e.kind === 'incoming-signal');
 const outgoing = r => r.events.filter(e => e.kind === 'signal');
@@ -45,8 +52,12 @@ async function fixture(role, mode, dir) {
     return;
   }
   if (role === 'controller') {
+    // Only the timeout arm is about the ACK deadline. The output-limit arm must
+    // end on the over-long line, so its ACK deadline must not be able to fire
+    // first on a loaded runner (CONTROL_ACK_TIMEOUT instead of
+    // CONTROL_LINE_TOO_LONG); it stays below the 4 s watchdog.
     const s = startControlSession([__filename, 'cli', mode, dir], {
-      ackTimeoutMs: 200, maxLineBytes: mode === 'output-limit' ? 64 : 1024,
+      ackTimeoutMs: mode === 'timeout' ? 200 : 3000, maxLineBytes: mode === 'output-limit' ? 64 : 1024,
     });
     const closed = new Promise(resolve => s.child.once('close', (code, signal) => resolve({
       code, signal, stdoutEOF: s.child.stdout.readableEnded, stderrEOF: s.child.stderr.readableEnded,

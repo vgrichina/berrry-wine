@@ -34,10 +34,10 @@ const extraWat = String.raw`
       (i32.const 0) (i32.const 0) (i32.const 0)
       (i32.const 0) (i32.const 0) (i32.const 0))
     (i32.load offset=0 (global.get $reg_base)))
-  (func (export "test_get_proc_address") (param $name i32) (result i32)
+  (func (export "test_get_proc_address") (param $module i32) (param $name i32) (result i32)
     (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000))
     (call $handle_GetProcAddress
-      (i32.const 0x00400000) (local.get $name) (i32.const 0)
+      (local.get $module) (local.get $name) (i32.const 0)
       (i32.const 0) (i32.const 0) (i32.const 0))
     (i32.load offset=0 (global.get $reg_base)))
 `;
@@ -98,7 +98,10 @@ const checkCommandLine = async (extraText, expectedArgv, expectedRaw, exeName = 
     '__p__acmdln points at the same full command line');
   const acmdlnName = 0x00600100;
   memory.set(Buffer.from('_acmdln\0', 'ascii'), guestBase + acmdlnName);
-  assert.strictEqual(e.test_get_proc_address(acmdlnName) >>> 0, acmdlnCell,
+  // GetProcAddress admits only real module handles (22422c794): the
+  // executable's, a known system alias or a pinned DLL. This harness maps no
+  // PE, so its executable handle is its own image base, not 0x400000.
+  assert.strictEqual(e.test_get_proc_address(e.get_image_base() >>> 0, acmdlnName) >>> 0, acmdlnCell,
     'GetProcAddress returns the exported _acmdln data cell, not a call thunk');
   assert.strictEqual(readCString(first), expectedRaw,
     'GetCommandLineA preserves the raw command line');

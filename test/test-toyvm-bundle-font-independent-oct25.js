@@ -11,12 +11,23 @@ const base = 'd9012a86a91c13dbe70dbcc4dceff2d7895c18a4';
 let passes = 0, failures = 0;
 for (const file of ['toyvm-bundle.js', 'toyvm-jit-bundle.js']) {
   const rel = 'docs/dos-corpus/live/' + file;
-  const old = spawnSync('git', ['cat-file', 'blob', base + ':' + rel], {
-    encoding: 'utf8', maxBuffer: 4 * 1024 * 1024, timeout: 10000,
-  });
-  assert.strictEqual(old.status, 0, 'baseline bundle must be readable');
-  for (const [revision, js] of [['base', old.stdout], ['candidate',
-    fs.readFileSync(path.join(__dirname, '..', rel), 'utf8')]]) {
+  // The baseline is a control from history; a shallow clone (CI checks out
+  // depth 1) does not have that commit. The candidate -- the bundle this
+  // checkout ships -- is checked either way.
+  const haveBase = spawnSync('git', ['cat-file', '-e', base + '^{commit}'],
+    { cwd: path.join(__dirname, '..'), timeout: 10000 }).status === 0;
+  const revisions = [];
+  if (haveBase) {
+    const old = spawnSync('git', ['cat-file', 'blob', base + ':' + rel], {
+      cwd: path.join(__dirname, '..'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 10000,
+    });
+    assert.strictEqual(old.status, 0, 'baseline bundle must be readable');
+    revisions.push(['base', old.stdout]);
+  } else {
+    console.log('NOTE baseline ' + base.slice(0, 9) + ' not in this clone; candidate only');
+  }
+  revisions.push(['candidate', fs.readFileSync(path.join(__dirname, '..', rel), 'utf8')]);
+  for (const [revision, js] of revisions) {
     const sandbox = {};
     new Function('self', 'atob', js)(sandbox, s => Buffer.from(s, 'base64').toString('binary'));
     try {
