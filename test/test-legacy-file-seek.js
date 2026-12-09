@@ -84,16 +84,21 @@ const extraWat = String.raw`
   assert.strictEqual(badHandle.called, true,
     'LZSeek distinguishes a bad handle from a bad origin');
 
-  const mmio = apiTable.find(entry => entry.name === 'mmioSeek');
-  assert.strictEqual(mmio.handler, '_llseek',
-    'mmioSeek dispatches to the canonical compatible handler');
+  // mmioSeek has had its own handler since memory files (3c7b023e1): a
+  // FOURCC_MEM handle seeks inside its buffer, and every other handle is
+  // handed to _llseek. The property is unchanged: file seeks share one
+  // host-backed core and mmioSeek holds no copy of it.
   const source = readWatSourceClosure();
   assert.match(source, /\(func \$legacy_file_seek[\s\S]*?\$host_fs_set_file_pointer/,
     'the legacy seek family owns one host-backed seek core');
-  assert.doesNotMatch(source, /\(func \$handle_mmioSeek\b/,
-    'mmioSeek does not retain a copied handler body');
+  const mmioBody = source.match(/\(func \$handle_mmioSeek\b[\s\S]*?(?=\n {2}\(func |\n {2};;)/);
+  assert(mmioBody, 'mmioSeek has a handler');
+  assert.match(mmioBody[0], /\(call \$handle__llseek\b/,
+    'mmioSeek hands file handles to the canonical _llseek handler');
+  assert.doesNotMatch(mmioBody[0], /\$host_fs_set_file_pointer|\$legacy_file_seek/,
+    'mmioSeek does not retain a copied host seek body');
 
-  console.log('PASS  _llseek/mmioSeek share one handler and LZSeek preserves its distinct errors');
+  console.log('PASS  _llseek/mmioSeek share one seek core and LZSeek preserves its distinct errors');
 })().catch(error => {
   console.error(error && error.stack || error);
   process.exit(1);
