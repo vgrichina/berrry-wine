@@ -1815,9 +1815,13 @@
     (if (i32.and (call $loadlib_name_is_qualified (local.get $name))
           (i32.eqz (call $loadlib_path_in_system_dirs (local.get $name))))
       (then (return (i32.const 0))))
+    ;; ADVPACK ships with every Win98 box (IE4) and has emulated exports
+    ;; (IsNTAdmin, which genuine DXSETUP looks up dynamically); a bare
+    ;; LoadLibrary of it must not fail just because its file is not mounted.
     (i32.or (call $dll_name_match (local.get $name) "shell32.dll")
       (i32.or (call $dll_name_match (local.get $name) "shlwapi.dll")
-              (call $dll_name_match (local.get $name) "setupapi.dll"))))
+        (i32.or (call $dll_name_match (local.get $name) "setupapi.dll")
+                (call $dll_name_match (local.get $name) "advpack.dll")))))
 
   (func $loadlib_absent_on_win98 (param $name i32) (result i32)
     (i32.or (call $dll_name_match (local.get $name) "msi.dll")
