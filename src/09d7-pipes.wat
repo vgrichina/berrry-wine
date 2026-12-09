@@ -319,6 +319,10 @@
       (then
         (call $vsock_destroy (local.get $r) (i32.const 1))
         (call $pipe_ret (i32.const 0) (i32.const 4) (i32.const 20)) (return)))
+    ;; The ring's size follows the record's type (09d-winsock $vsock_alloc_ring:
+    ;; only a stream gets the 16 KB VSOCK_RX_CAP ring and no datagram hold
+    ;; header), so the type is set before the ring exists.
+    (store.field VSock type (call $vsock_rec (local.get $r)) (i32.const 1))
     (if (i32.eqz (call $vsock_alloc_ring (local.get $r)))
       (then
         (call $vsock_destroy (local.get $w) (i32.const 1))
@@ -401,6 +405,8 @@
     (local.set $x (call $vsock_alloc))
     (if (i32.lt_s (local.get $x) (i32.const 0)) (then (return (i32.const 0))))
     (local.set $rec (call $vsock_rec (local.get $x)))
+    ;; A stream record before its ring: the ring size follows the type.
+    (store.field VSock type (local.get $rec) (i32.const 1))
     (if (i32.eqz (local.get $end))
       (then (if (i32.eqz (call $vsock_alloc_ring (local.get $x)))
         (then (call $vsock_destroy (local.get $x) (i32.const 1)) (return (i32.const 0))))))
