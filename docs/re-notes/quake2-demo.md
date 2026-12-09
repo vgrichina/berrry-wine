@@ -2032,3 +2032,5 @@ floor. Personally viewed original/restored F1 retains HP101, kills1/21,
 goals0/1. Authentic F6 saves are retained; new S9689 normally restores with
 byte-identical S9690/S9695 screenshots. Low passage and base elevator remain
 unverified; no further kill or level transition is claimed.
+
+2026-12-09 active performance: [225-presentation process-CPU baseline, browser publication audit and negative shader-dispatch result](quake2-active-gameplay-cost-and-60fps-20261209T2416.md). Published main at task admission was pinned before transfer. Browser active play completed 261 canvas publications in 8.0149 seconds (32.56435 FPS); steady native USER medians were 375.80587 versus 375.88653 ms/presentation, so the candidate was discarded. The bounded sample does not establish sustained 60 FPS.
