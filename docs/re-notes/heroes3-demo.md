@@ -1,5 +1,18 @@
 # Heroes of Might and Magic III Demo
 
+## Fixed-runtime paired suffix through 2009 (2026-12-09)
+
+[Run2480](heroes3-fixed-runtime-capture-suffix-through2009-20261209T2480.md)
+extends each phase's own 1977 state through 1985/1993/2001/2009, indices 4–7 only.
+Joined paired 1945–2009 has 8 authentic publications/91656 crossings;
+all 512 MiB zeros/8 instances/19 hosts/23 chunks/queues/input/pixel+genuine
+canonical/layer-copy checks pass. No completed prefix or numerical window
+was rerun. Runtime 3c/ad3073dd/twin4841/map0004/Node24.22.1 and 136-publication
+five USER numbers/caveats remain unchanged; capture CPU is not prepared timing.
+Unique2480 retains executable recovery and separate 2009 phase ends. The sole
+owned box is archived after SHA/fsync evidence retrieval. Through 2993/native
+five d8+five SM/corpus remain incomplete; 984 batches per phase remain.
+
 ## Fixed published-main active numbers and corrected prefix (2026-12-09)
 
 [Run2472](heroes3-fixed-transfer-order-active-numbers-and-capture-20261209T2472.md)
