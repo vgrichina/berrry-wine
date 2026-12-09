@@ -1906,8 +1906,16 @@ async function main() {
     const installed = require('../lib/installed-dll-closure').findInstalledDll(
       ctx.vfs, fullName || fileName, EXE_PROCESS_GUEST_PATH);
     if (installed) return installed.bytes;
-    // Explicit guest paths cannot resolve to unrelated same-basename files.
-    if (/[\\/:]/.test(fullName || '')) return null;
+    // Explicit guest paths cannot resolve to unrelated same-basename files --
+    // except the exe's own guest directory, which is its host directory (the
+    // besideExeGuestPath rule): C:\Outlaws\DEMO.DLL beside C:\Outlaws\x.exe.
+    if (/[\\/:]/.test(fullName || '')) {
+      const guestDir = EXE_PROCESS_GUEST_PATH && path.win32.dirname(EXE_PROCESS_GUEST_PATH).toLowerCase();
+      const requested = path.win32.normalize(String(fullName).replace(/\//g, '\\'));
+      if (!guestDir || path.win32.dirname(requested).toLowerCase() !== guestDir) return null;
+      const sp = findHostFileCi(path.dirname(EXE_PATH), path.win32.basename(requested));
+      return sp ? new Uint8Array(readAssetBytes(sp)) : null;
+    }
     const fromVfs = findVfsDllBytes(ctx.vfs, fileName, fullName);
     if (fromVfs) return fromVfs;
     for (const dir of [

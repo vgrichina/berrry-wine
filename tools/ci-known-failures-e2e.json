@@ -1,5 +1,4 @@
 {
   "//": "e2e and smoke tests that FAIL on a clean checkout on the CI host (GitHub ubuntu-24.04, no gitignored fixtures) for reasons other than a missing fixture. Same contract as tools/ci-known-failures.json (the unit tier's list): each value is the measured failure (platform @ commit: error); CI reports them as KNOWN-FAIL, never as passes; remove an entry when its test passes again.",
-  "test/test-cli-failure-drain.js": "current reason (issue #43, 2026-12-09): with the build module (it no longer refuses for want of WA_TEST_WASM) the CLI QT path fails: QT_Thunk -> win16_bridge_qt_begin returns 0 (\"QT target or caller stack ownership rejected\") in default and --normal modes, while test-ne-qt-gateway-candidate driving the same gateway passes. Suspected regression from the LS32 QT changes 601bc0859/57c40c5c3 (win16_ls_qt_bind); loader area, needs a bisect.",
   "test/test-web-hearts-lan.js": "current reason (issue #43, 2026-12-09): drives the \"Both players here\" lobby at launch, which never opens since 27c290df3 moved Hearts to lan:{room:\"auto\",onDemand:true}; Hearts is also DEBUG_ONLY since 398aa19b7. Needs a rewrite for the room flow."
 }
