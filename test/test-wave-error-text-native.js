@@ -5,7 +5,11 @@ const { createHostImports } = require('../lib/host-imports');
 const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
 const option = name => process.argv.find(a => a.startsWith('--' + name + '='))?.slice(name.length + 3);
 (async () => {
-  const file = option('wasm'), expected = option('sha256');
+  // Bare (the unit tier): the module this checkout's build produced, by its
+  // own digest. --wasm=PATH --sha256=HASH pins an exact archived module.
+  const file = option('wasm') || require('node:path').join(__dirname, '..', 'build', 'wine-assembly.wasm');
+  const expected = option('sha256') || (option('wasm') ? undefined
+    : crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex'));
   assert(file); assert.match(expected || '', /^[a-f0-9]{64}$/);
   const bytes = fs.readFileSync(file);
   assert.equal(crypto.createHash('sha256').update(bytes).digest('hex'), expected);
