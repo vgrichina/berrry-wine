@@ -151,6 +151,23 @@ async function main() {
         ['$hx_reader_enter', '$hg_apply', '$hx_reader_leave', '$hx_publication_enter', '$hg_apply', '$hx_publication_leave']);
       assert.doesNotMatch(globalBoundary, /\((?:call_indirect|return_call|loop|global\.set|memory\.(?:grow|copy|fill)|[if]\d+\.(?:store|atomic\.wait))/);
       text = text.replace(globalBoundary, '');
+      // The resident Local (6eae6f43e) and Heap (e2c06266f) API transactions
+      // are the same shape of bounded boundary: a checked query takes one
+      // balanced reader, every other kind one publication writer, nothing
+      // binds control or admits a compactor.
+      for (const [name, end, calls] of [
+        ['$hl_transition', '  (func $hl_apply ',
+          ['$hx_reader_enter', '$hl_apply', '$hx_reader_leave', '$hx_publication_enter', '$hl_apply', '$hx_publication_leave']],
+        ['$hh_transition', '  ;; Exact LIVE UNTAGGED',
+          ['$hx_reader_enter', '$hx_publication_enter', '$hh_apply', '$hx_reader_leave', '$hx_publication_leave']],
+      ]) {
+        const m = `  (func ${name} `;
+        assert.equal(text.split(m).length, 2, `one bounded ${name} entry`);
+        const boundary = m + text.split(m)[1].split(end)[0];
+        assert.deepEqual([...boundary.matchAll(/\(call\s+(\$[^\s()]+)/g)].map(x => x[1]), calls, name);
+        assert.doesNotMatch(boundary, /\((?:call_indirect|return_call|loop|global\.set|memory\.(?:grow|copy|fill)|[if]\d+\.(?:store|atomic\.wait))/);
+        text = text.replace(boundary, '');
+      }
     }
     if (f === '09a0b-handlers-base-late.wat') {
       const marker = '  (func $heap_validation_read ';
