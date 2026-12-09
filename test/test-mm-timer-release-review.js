@@ -33,6 +33,8 @@ bodies.push('(global $event_calls (mut i32) (i32.const 0)) (export "event_calls"
 bodies.push('(func $branch_end) (func $host_log_i32 (param i32))');
 bodies.push('(func $thread_return_record (param i32 i32 i32))');
 bodies.push('(func $null_transfer_record (param i32 i32 i32 i32 i32 i32 i32))');
+// Committed-return diagnostic: production returns at once unless $cr_on.
+bodies.push('(func $committed_return_record (param i32 i32 i32 i32))');
 bodies.push('(func $pending_pop (param i32 i32) (unreachable))');
 bodies.push('(defmacro (thunk-contains $target) (i32.and (i32.ge_u $target (i32.const 0x500000)) (i32.lt_u $target (i32.const 0x500200))))');
 bodies.push('(func $thunk_patch_changed (param i32) (result i32) (i32.const 0))');
@@ -44,6 +46,21 @@ bodies.push('(func $pending_dispatch_callback (param i32 i32 i32))');
 bodies.push('(func $dx_sync_thread_vtables_if_needed) (func $edge_hist_record (param i32 i32))');
 bodies.push('(func $spin_is_clock_read (param i32) (result i32) (i32.const 0))');
 bodies.push('(func $pop_rsrc_ctx) (func $rsrc_release_api_pins) (func $dll_unload_yield (param i32 i32 i32))');
+// Every other production callee the dispatcher slices reach is an
+// exact-signature (unreachable) trap, so a path outside this review's claim
+// fails loudly; the globals those name are production declarations.
+{
+  const { complete } = require('./helpers/wat-closure-fixture');
+  const templateOwn = ['$host_beep_process_begin', '$host_beep_thread_begin', '$host_get_ticks',
+    '$host_set_event', '$host_reset_event', '$pending_gap', '$gl32', '$gs32', '$thunk_metadata_addr'];
+  // The fixture template declares these two regions itself.
+  const templateRegions = '(region.declare-fixed $CALLBACK_OWNERSHIP) (region.declare-fixed $MM_CALLBACK_CONTEXTS)';
+  // The dispatcher prefix calls these unconditionally; both are compiled for
+  // real (no overlapped I/O in flight, so the poll returns at once).
+  bodies.push(complete(templateRegions + '\\n' + ownership + '\\n' + bodies.join('\\n'), {
+    real: ['$ovl_poll', '$spin_is_poll'], passthrough: templateOwn,
+    supplyFor: 'added', supplyOptions: { regionTop: 0x20000, regionFloor: 0xc000 } }));
+}
 `;
 fixture = fixture.replace("let joined = bodies.join('\\n');", () => additions + "\nlet joined = bodies.join('\\n');");
 fixture = fixture.replace('(memory 2 2 shared)', '(import "env" "memory" (memory 2 2 shared))');
