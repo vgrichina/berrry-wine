@@ -3,6 +3,8 @@
 'use strict';
 
 const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
 const { createHostImports } = require('../lib/host-imports');
 const { compileSrcWasm } = require('./compile-src');
 // $GUEST_BASE, from the map declared in src/00-regions.wat.
@@ -46,12 +48,19 @@ async function main() {
     'WSAStartup negotiates the requested WinSock 1.1 version');
   assert.strictEqual(dv.getUint16(2, true), 0x0202,
     'WSAStartup advertises the provider high version');
-  assert.strictEqual(dv.getUint16(390, true), 64,
-    'WSADATA.iMaxSockets reports the real 64-entry virtual socket table');
+  // The table grew to 128 records for SimCity 2000 Network Edition
+  // (2b1e1bb09), and datagrams travel the virtual LAN in frames of at most
+  // VLN_MAX_PAYLOAD bytes. Read both from the source, not a copy of them.
+  const winsock = fs.readFileSync(path.join(__dirname, '../src/09d-winsock.wat'), 'utf8');
+  const constant = name => Number(new RegExp('\\(global \\$' + name + ' i32 \\(i32\\.const (\\d+)\\)\\)').exec(winsock)[1]);
+  const VSOCK_MAX = constant('VSOCK_MAX'), VLN_MAX_PAYLOAD = constant('VLN_MAX_PAYLOAD');
+  assert(VSOCK_MAX >= 65, 'the table holds 64 players plus a listener');
+  assert.strictEqual(dv.getUint16(390, true), VSOCK_MAX,
+    'WSADATA.iMaxSockets reports the real virtual socket table size');
   assert(dv.getUint16(390, true) > 12,
     'Half-Life Uplink socket-capacity check accepts the provider');
-  assert.strictEqual(dv.getUint16(392, true), 0,
-    'WSADATA.iMaxUdpDg is zero because the provider exposes no UDP transport');
+  assert.strictEqual(dv.getUint16(392, true), VLN_MAX_PAYLOAD,
+    'WSADATA.iMaxUdpDg reports the largest datagram the virtual LAN carries');
   assert.strictEqual(dv.getUint32(396, true), 0,
     'WSADATA.lpVendorInfo is NULL');
   assert.strictEqual(bytes[4], 0,
