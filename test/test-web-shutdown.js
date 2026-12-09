@@ -63,7 +63,8 @@ async function main() {
   const browser = await puppeteer.launch({
     executablePath: CHROME,
     headless: true,
-    args: ['--disable-gpu', '--no-sandbox', '--no-first-run'],
+    // Never audible on a shared machine, whatever the guest does.
+    args: ['--mute-audio', '--disable-gpu', '--no-sandbox', '--no-first-run'],
   });
   let failed = 0;
   const check = (ok, text) => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${text}`); if (!ok) failed++; };

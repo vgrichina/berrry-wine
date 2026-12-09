@@ -92,7 +92,7 @@ performs is a visible stop, not a silent hang.
 6. Set `_stopped=true`.
 7. `vfs.closeAllDiskHandles`.
 8. `_stopGuestRuntime()` (§2).
-9. Audio cleanup, renderer window removal, `onStopped`.
+9. Audio cleanup (`_cleanupAudio` → `hostCtx.stopAudio`, including the voice AudioWorklet release in §5), renderer window removal, `onStopped`.
 10. Memory release (§5): at once with `{releaseNow:true}`, otherwise a `setTimeout(0)` that releases only if the host is still `_stopped`.
 
 The CLI (`test/run.js`) has no `window` and never releases memory: the process
@@ -306,6 +306,7 @@ with `initial === maximum`: 8192 pages, or a `bigMemory` ladder
 | import closures | registered in `_importMemoryReleases` |
 | guest Workers | each holds the Memory from `init`. `WorkerLink.memory` is never cleared and becomes unreachable with the link. |
 | render Worker | holds the Memory from `render-init`, as does the Manager's `options.memory` |
+| voice AudioWorklet | each `wine-voice` processor's `processorOptions.memory` (the guest ring) and `control` (in worker mode a region of the Memory, `GuestRpc.AUDIO_BASE`); the main-thread router (`sharedAudio.voiceWorkletRouter`) holds the same control block and voice map |
 | page | `window.wineShell`, which keeps only a `WeakRef` to a stopped host (`lib/browser-shell.js`) |
 
 **`_releaseGuestMemory`** is the only transition into *released*. It re-enters
@@ -313,7 +314,7 @@ itself until every stage is done:
 
 1. Guest runtime retired (§2). On failure: `_guestRuntimeRetirementError`, and stop here for good.
 2. Render manager retired (§3). On failure: `_renderWorkerRetirementError`; `_renderWorkerRetirement` stays set, so every later call returns early.
-3. `closeGlide`, the final GL flush, and `_deleteOwnSurfacePresentations`.
+3. Audio teardown once more (`_cleanupAudio`: a Threads guest's brokered DirectSound call can open a context or voice between `stop()` and here), then `closeGlide`, the final GL flush, and `_deleteOwnSurfacePresentations`.
 4. Drop every renderer window record that still names *this* host's instance or Memory (a Threads guest keeps creating windows through brokered calls until its Worker retires, after `stop()` already removed its windows; a leftover record failed the next launch's first repaint), then clear the renderer fields that still point at them, so a replacement host is not disturbed. Pinned by `test-release-late-guest-windows.js`.
 5. Run `_importMemoryReleases`.
 6. Null `_hostImports`, `_mainImports`, `threadManager`, `guestWorker`, `_guestWorkerStarting`, `instance`, `memory`, `_wasmModule`, `hostCtx`, `_helpCtx`.
@@ -336,6 +337,36 @@ back/forward cache: a restored page simply shows no running app (the same as a
 reload), and blocking the cache would cost every navigation. A host whose
 `terminate()` is asynchronous (Node) keeps the asynchronous path. The browser
 test asserts `sync-release=true` with no live Worker in both modes.
+
+**The voice AudioWorklet.** It is the only audio object that shares the
+Memory: waveOut, one-shot DirectSound buffers and the BufferSource fallback
+decode *copies*, and the MIDI synth (TinySynth) and MCI devices are plain Web
+Audio nodes with no view of guest memory. An AudioWorkletGlobalScope is not an
+agent `terminate()` can end, so release is a message
+(`lib/audio-worklet-host.js` Rule 5). `ctx.stopAudio` (`lib/host-audio.js`),
+which every path above reaches -- `stop()` for a guest exit or a shell close,
+`stop({releaseNow:true})` for pagehide (persisted or not) and a failed launch,
+and `_releaseGuestMemory` itself, also the shell's fallback when `stop()`
+throws -- runs, each step fenced so one throwing MCI/MIDI teardown cannot skip
+the rest:
+
+1. close every voice: `router.release(v)` clears the node-owned ACTIVE word,
+   posts `{t:'release'}` on the node's port, closes the port, disconnects the
+   node;
+2. `router.dispose()`: the same for any node whose voice record is gone, then
+   drop the router's views of the control block and voice map and refuse every
+   later `route()`; the router leaves `sharedAudio`;
+3. close the AudioContext (and `host.js` closes a primed context the audio
+   imports never adopted).
+
+The processor (`lib/audio-voice-worklet.js`) answers the message by setting
+RELEASED in its node-owned progress block (a small side buffer, never guest
+memory), nulling its memory/control/progress views and closing its port;
+`process()` returns false from then on, as it also does -- dropping the views
+-- when a node lifetime ends on its own. The message is posted before the port
+closes and before the context closes; Chromium, Firefox and WebKit all deliver
+it (`router.releaseReports()`, asserted by the browser test on close and on
+pagehide, within ~110 ms of release; the browser run in issue #43 saw every context `running`, so a never-resumed context is covered only by the main-thread half). Pinned by `test-audio-worklet-release.js`.
 
 ### Pinned memory: the failure state
 
@@ -374,17 +405,16 @@ is reloaded, so pinned is a bug to fix, never a steady state.
 | host stop and memory | `test/test-host-stop-terminal.js`, `test-guest-force-retire.js`, `test-rpc-slot-reuse.js`, `test-yield-reasons.js`, `test/test-host-worker-lifecycle.js`, `test-host-worker-lifecycle-independent.js`, `test-web-shutdown.js`, `test-process-shutdown-parameters.js` |
 | workers | `test-guest-host-stop-fanout.js`, `test-guest-thread-bootstrap-cleanup.js`, `test-guest-main-start-cleanup.js`, `test-guest-worker-retiring-callback.js`, `test-worker-bootstrap-retirement.js`, `test-thread-retired-stack-lease.js`, `test-thread-retirement-heap.cjs`, `test-native-quit-critical-section-retirement.cjs` |
 | render | `test-render-worker-lifecycle.js`, `test-render-manager-stop-frames.js`, `test-d3dim-current-stream-shutdown.js`, `test-gpu-stream-doorbell-retirement.js`, `test-gpu-stream-foreign-retirement.cjs` |
-| browsers (Chromium, Firefox, WebKit, WebKit iPhone) | `test-browser-lifecycle-engines-web.js`: launch, close, relaunch, visibility, pagehide, shutdown with an unresolved render-endpoint request; `--no-isolation` for the cooperative page, `--cycles=N` for close-while-booting races |
+| audio | `test-audio-worklet-release.js` (worklet release order on every path), `test-audio-worklet-connect-failure.cjs`, `test-directsound-duplicate-sharing.js` |
+| browsers (Chromium, Firefox, WebKit, WebKit iPhone) | `test-browser-lifecycle-engines-web.js`: launch, close, relaunch, visibility, pagehide, voice-worklet release (processor reports its views dropped), shutdown with an unresolved render-endpoint request; `--no-isolation` for the cooperative page, `--cycles=N` for close-while-booting races |
 | startup cancellation | `test-asset-load-cancellation.js`, `test-asset-integrity-bundle-cancellation.cjs` |
 
 ## Open gaps
 
-The eight gaps listed here before issue #43 are closed: `run()` after
+None. The eight gaps listed here before issue #43 are closed: `run()` after
 `stop()` (§1), x86 startup cancellation (§4), RPC slot reuse (§2), GPU-stream
 bridge close and the dangling `closeGLRender` (§3), yield-code coverage (§1),
 pinned-memory surfacing (§5), the guest parked on a never-answered render
-request (§2, ownership rule) and synchronous pagehide release (§5).
-
-1. The AudioWorklet may read guest memory (`playRing`) and is not an agent
-   `terminate()` can end; pagehide release relies on the audio cleanup in
-   `stop()` having disconnected it.
+request (§2, ownership rule) and synchronous pagehide release (§5). So is the
+ninth, the voice AudioWorklet reading guest memory with no `terminate()` to end
+it (§5, *The voice AudioWorklet*).

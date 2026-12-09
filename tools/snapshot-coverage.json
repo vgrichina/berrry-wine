@@ -17,6 +17,7 @@
   "lib/app-files.js#claimed": "unclassified",
   "lib/app-files.js#expected": "unclassified",
   "lib/app-files.js#seen": "unclassified",
+  "lib/audio-worklet-host.js#liveNodes": "transient",
   "lib/audio-worklet-host.js#modules": "transient",
   "lib/audio-worklet-host.js#slotIds": "derived",
   "lib/byte-provider.js#_cancelInflight": "transient",

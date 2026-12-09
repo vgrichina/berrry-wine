@@ -5614,7 +5614,10 @@ class WineAssembly {
   _cleanupAudio() {
     if (this.hostCtx && typeof this.hostCtx.stopAudio === 'function') {
       try { this.hostCtx.stopAudio(); } catch (_) {}
-    } else if (this._audioCtx) {
+    }
+    // stopAudio closes the context it knows about; a host that never built
+    // its audio imports (a failed launch) may still hold one primeAudio made.
+    if (this._audioCtx) {
       try {
         if (this._audioCtx.close) this._audioCtx.close();
         else if (this._audioCtx.suspend) this._audioCtx.suspend();
@@ -6128,6 +6131,14 @@ class WineAssembly {
       }
       return;
     }
+    // stop() already ran the audio teardown, but a Threads guest's brokered
+    // DirectSound calls keep arriving until its Worker retired (above), and
+    // one could have opened a new AudioContext or voice. The voice AudioWorklet
+    // is the one audio object that shares this memory and it is no agent
+    // terminate() can end, so tear audio down once more -- worklet released
+    // by message, port closed, node disconnected, context closed -- before
+    // the references go (docs/lifecycle.md §5). Idempotent.
+    this._cleanupAudio();
     if (this.hostCtx && this.hostCtx.closeGlide) {
       try { this.hostCtx.closeGlide(); }
       catch (error) { this.logToUI(`[Glide] teardown failed: ${error && error.message}`); }
