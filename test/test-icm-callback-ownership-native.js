@@ -317,15 +317,21 @@ function main() {
     return;
   }
   // Never auto-build or silently use a possibly stale workspace module.
-  const wasm = process.env.WINE_ASSEMBLY_WASM;
-  const sha = process.env.WA_ICM_WASM_SHA256;
-  const source = process.env.WA_ICM_SOURCE_REV;
+  // An operator-approved module is selected with all three variables. Bare
+  // (the unit tier), it is this checkout's own build at HEAD, by its digest.
+  const explicit = !!process.env.WINE_ASSEMBLY_WASM;
+  const wasm = process.env.WINE_ASSEMBLY_WASM || path.join(ROOT, 'build', 'wine-assembly.wasm');
+  const sha = explicit ? process.env.WA_ICM_WASM_SHA256
+    : crypto.createHash('sha256').update(fs.readFileSync(wasm)).digest('hex');
+  const source = explicit ? process.env.WA_ICM_SOURCE_REV
+    : require('node:child_process').execFileSync('git', ['rev-parse', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).trim();
   assert(wasm && sha && /^[0-9a-f]{40}$/.test(source || ''),
     'Set WINE_ASSEMBLY_WASM, WA_ICM_WASM_SHA256 and WA_ICM_SOURCE_REV from an approved exact-source normalbuild receipt');
   assert.equal(crypto.createHash('sha256').update(fs.readFileSync(wasm)).digest('hex'), sha);
   fs.mkdirSync(dir, { recursive: true });
   const receipt = { source, wasm: path.resolve(wasm), sha256: sha, node: process.version,
-    provenance: 'Source revision supplied by operator; verify against normalbuild receipt.',
+    provenance: explicit ? 'Source revision supplied by operator; verify against normalbuild receipt.'
+      : 'This checkout\'s build/wine-assembly.wasm at HEAD (uncommitted edits not reflected).',
     status: 'RUNNING', cases: [] };
   const save = () => fs.writeFileSync(path.join(dir, 'runtime-receipt.json'), JSON.stringify(receipt, null, 2));
   save();

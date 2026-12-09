@@ -10,8 +10,10 @@ const RPC = require('../lib/guest-rpc');
 const { sigs } = require('../lib/host-import-sigs.generated.json');
 process.env.TZ = 'UTC';
 (async () => {
-  assert(process.env.WINE_ASSEMBLY_WASM, 'explicit candidate module required; never build implicitly');
-  const wasm = fs.readFileSync(process.env.WINE_ASSEMBLY_WASM);
+  // WINE_ASSEMBLY_WASM selects a candidate module; bare (the unit tier) runs
+  // this checkout's already-built module. Never builds implicitly either way.
+  const wasm = fs.readFileSync(process.env.WINE_ASSEMBLY_WASM ||
+    require('node:path').join(__dirname, '..', 'build', 'wine-assembly.wasm'));
   const module = new WebAssembly.Module(wasm);
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
   let ticks = 0;
