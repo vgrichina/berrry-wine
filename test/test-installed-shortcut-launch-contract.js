@@ -91,7 +91,8 @@ let host;
     assert.equal(host._extraArgs, '-profile "Player One" -level "First Room"');
     assert.equal(host._helpCtx.vfs.getCurrentDirectory(), 'c:\\program files\\example game\\game data');
     assert.equal(shell.bootsInFlight, 0);
-    assert.equal(elements.status.textContent, 'Failed to load');
+    // A declined image is a named launch error, not a bare 'Failed to load' (issue #43).
+    assert.match(elements.status.textContent, /PE loader rejected image \(load_pe 0\)/);
     console.log('PASS restored spaced installed path, distinct spaced CWD and exact quoted args reach production load_pe boundary');
     console.log('LIMIT guest exports are stand-ins; no GetCommandLine or argument parsing executed');
   } finally {

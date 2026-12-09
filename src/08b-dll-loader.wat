@@ -346,72 +346,18 @@
     ;; Validate the staged file before reading optional/section headers. Without
     ;; these checks a short file can reuse stale bytes left in PE_STAGING by the
     ;; prior module, and a truncated raw section can leave stale guest memory in
-    ;; place as if it were part of this DLL.
-    (if (i32.or (i32.lt_u (local.get $size) (i32.const 0x40))
-                (i32.gt_u (local.get $size) (global.get $PE_STAGING_SIZE)))
-      (then (br $map_fail)))
+    ;; place as if it were part of this DLL. $pe_image_preflight checks the
+    ;; headers and every section before anything is mapped; the EXE loader
+    ;; shares it (issue #43).
     (if (i32.ne (i32.load16_u (global.get $PE_STAGING)) (i32.const 0x5A4D))
       (then (br $map_fail)))
-    (local.set $pe_off (i32.load (i32.add (global.get $PE_STAGING) (i32.const 0x3C))))
-    ;; The COFF fields used below reach PE+0x58. Require that much of the file
-    ;; before dereferencing them, then require a PE32 optional header through
-    ;; the TLS directory fields consumed below.
-    (if (i32.or (i32.lt_u (local.get $size) (i32.const 0x58))
-                (i32.gt_u (local.get $pe_off) (i32.sub (local.get $size) (i32.const 0x58))))
-      (then (br $map_fail)))
-    (local.set $pe_off (i32.add (global.get $PE_STAGING) (local.get $pe_off)))
-    (if (i32.ne (i32.load (local.get $pe_off)) (i32.const 0x00004550))
-      (then (br $map_fail)))
-    (if (i32.ne (i32.load16_u (i32.add (local.get $pe_off) (i32.const 4))) (i32.const 0x014C))
-      (then (br $map_fail)))
-
+    (br_if $map_fail (call $pe_image_preflight (local.get $size) (i32.const 0)))
+    (local.set $pe_off (i32.add (global.get $PE_STAGING)
+      (i32.load (region.addr $PE_STAGING 0x3C))))
     (local.set $num_sections (i32.load16_u (i32.add (local.get $pe_off) (i32.const 6))))
     (local.set $opt_hdr_size (i32.load16_u (i32.add (local.get $pe_off) (i32.const 20))))
-    (if (i32.or (i32.ne (i32.load16_u (i32.add (local.get $pe_off) (i32.const 24))) (i32.const 0x010B))
-                (i32.lt_u (local.get $opt_hdr_size) (i32.const 172)))
-      (then (br $map_fail)))
-    ;; Headers themselves are copied into the image, so reject a declared
-    ;; header extent that escapes either the file or SizeOfImage.
     (local.set $image_size (i32.load (i32.add (local.get $pe_off) (i32.const 80))))
     (local.set $hdr_image_size (local.get $image_size))
-    (if (i32.or (i32.eqz (local.get $image_size))
-          (i32.or
-            (i32.gt_u (i32.load (i32.add (local.get $pe_off) (i32.const 84))) (local.get $size))
-            (i32.gt_u (i32.load (i32.add (local.get $pe_off) (i32.const 84))) (local.get $image_size))))
-      (then (br $map_fail)))
-    (local.set $section_off (i32.add (local.get $pe_off)
-      (i32.add (i32.const 24) (local.get $opt_hdr_size))))
-    (if (i32.or
-          (i32.gt_u (local.get $section_off) (i32.add (global.get $PE_STAGING) (local.get $size)))
-          (i32.gt_u (i32.mul (local.get $num_sections) (i32.const 40))
-            (i32.sub (i32.add (global.get $PE_STAGING) (local.get $size)) (local.get $section_off))))
-      (then (br $map_fail)))
-    ;; Preflight every section before mapping anything. A truncated raw range is
-    ;; malformed input; rejecting it avoids exposing old bytes or partial code.
-    (local.set $i (i32.const 0))
-    (block $preflight_done (loop $preflight
-      (br_if $preflight_done (i32.ge_u (local.get $i) (local.get $num_sections)))
-      (local.set $vaddr (i32.load (i32.add (local.get $section_off) (i32.const 12))))
-      (local.set $vsize (i32.load (i32.add (local.get $section_off) (i32.const 8))))
-      (local.set $raw_size (i32.load (i32.add (local.get $section_off) (i32.const 16))))
-      (local.set $raw_off (i32.load (i32.add (local.get $section_off) (i32.const 20))))
-      (local.set $mapped_size (select (local.get $vsize) (local.get $raw_size)
-        (i32.gt_u (local.get $vsize) (local.get $raw_size))))
-      (if (i32.or
-            (i32.gt_u (local.get $vaddr) (i32.load (i32.add (local.get $pe_off) (i32.const 80))))
-            (i32.gt_u (local.get $mapped_size)
-              (i32.sub (i32.load (i32.add (local.get $pe_off) (i32.const 80))) (local.get $vaddr))))
-        (then (br $map_fail)))
-      (if (i32.and (i32.and (i32.ne (local.get $raw_off) (i32.const 0))
-                           (i32.ne (local.get $raw_size) (i32.const 0)))
-                   (i32.or
-                     (i32.gt_u (local.get $raw_off) (local.get $size))
-                     (i32.gt_u (local.get $raw_size)
-                       (i32.sub (local.get $size) (local.get $raw_off)))))
-        (then (br $map_fail)))
-      (local.set $section_off (i32.add (local.get $section_off) (i32.const 40)))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br $preflight)))
     (local.set $preferred_base (i32.load (i32.add (local.get $pe_off) (i32.const 52))))
     (local.set $entry_rva (i32.load (i32.add (local.get $pe_off) (i32.const 40))))
     ;; Only this row owns its retired direct reservation. The heap watermark
@@ -512,6 +458,12 @@
         (i32.gt_u (local.get $vsize) (local.get $raw_size))))
       (if (i32.eqz (local.get $raw_off))
         (then (local.set $raw_size (i32.const 0))))
+      ;; Raw bytes past VirtualSize may run past SizeOfImage; the preflight
+      ;; bounded $vaddr and the declared extent, so clamp only the tail.
+      (if (i32.gt_u (local.get $mapped_size) (i32.sub (local.get $hdr_image_size) (local.get $vaddr)))
+        (then (local.set $mapped_size (i32.sub (local.get $hdr_image_size) (local.get $vaddr)))))
+      (if (i32.gt_u (local.get $raw_size) (local.get $mapped_size))
+        (then (local.set $raw_size (local.get $mapped_size))))
       (local.set $dst (call $g2w (i32.add (local.get $load_addr) (local.get $vaddr))))
       (if (i32.and (i32.gt_u (local.get $raw_size) (i32.const 0))
                    (i32.le_u (i32.add (local.get $raw_off) (local.get $raw_size)) (local.get $size)))
@@ -750,6 +702,103 @@
     (i32.store (local.get $flags_ptr) (i32.or (local.get $flags) (i32.const 2)))
     (i32.const 1))
 
+  ;; ---- PE image preflight (issues #21, #43) ---------------------------------
+  ;; Validate the staged file's headers and section table before either
+  ;; loader writes a byte of the image. Returns 0, or the load_pe failure code
+  ;; lib/process-boot.js names (load_dll treats any nonzero as a rejection):
+  ;;   -2  no 'PE\0\0' signature
+  ;;   -6  headers: file < 0x40 or > PE_STAGING_SIZE, e_lfanew leaves no room
+  ;;       for the COFF header, not i386 (0x14C) PE32 (0x10B), optional header
+  ;;       < 172 bytes, SizeOfImage 0, SizeOfHeaders past the file or image
+  ;;   -7  file layout: section table past the file, or a section's raw data
+  ;;       outside the file
+  ;;   -8  a section's VirtualSize (SizeOfRawData when VirtualSize is 0, the
+  ;;       Watcom form) reaches past SizeOfImage, or VirtualAddress does
+  ;;   -9  (EXE) SizeOfImage reaches the guest stack, or image_base+SizeOfImage
+  ;;       wraps
+  ;; Every comparison is a subtraction against an already-bounded value, so
+  ;; none can wrap. Raw bytes past VirtualSize are not an error: the loops
+  ;; clamp the copy to SizeOfImage (Alien Shooter's .rsrc raw size passes its
+  ;; image end by 0x14 bytes). Raw data is checked strictly for a DLL. An EXE
+  ;; tolerates a raw tail past the end of the file, which it zero fills
+  ;; (Windows ME's Traditional Chinese calc.exe and mspaint.exe are 240 and
+  ;; 1264 bytes short); when $size is the whole staging buffer the file may be
+  ;; longer, its tails are prehydrated by the host, and lib/process-boot.js
+  ;; checks them against the real length instead.
+  ;; The EXE bound is the guest stack, not the end of the GUEST_BASE region:
+  ;; the Neverwinter Nights demo's .data BSS runs ~37 MB past that region over
+  ;; emulator tables and still reaches gameplay, so refusing it would remove a
+  ;; working app; process-boot warns about such an image instead. Past the
+  ;; stack the copy would overrun the thunk zone and PE_STAGING itself.
+  ;; A scan of the 3622 PE images under test/binaries (3620 PE32) rejects four,
+  ;; none of them a registered app's executable: two x86-64 images (-6) and
+  ;; the 192 MB and 260 MB Dungeon Siege demo installers, whose images would
+  ;; have overrun PE_STAGING while being copied out of it (-9) (issue #43).
+  (func $pe_image_preflight (param $size i32) (param $exe i32) (result i32)
+    (local $pe i32) (local $pe_wa i32) (local $opt i32) (local $img i32) (local $base i32)
+    (local $st i32) (local $nsec i32) (local $i i32) (local $sec i32)
+    (local $va i32) (local $vs i32) (local $rs i32) (local $rp i32) (local $extent i32)
+    (if (i32.or (i32.lt_u (local.get $size) (i32.const 0x58))
+                (i32.gt_u (local.get $size) (global.get $PE_STAGING_SIZE)))
+      (then (return (i32.const -6))))
+    (local.set $pe (i32.load (region.addr $PE_STAGING 0x3C)))
+    (if (i32.gt_u (local.get $pe) (i32.sub (local.get $size) (i32.const 0x58)))
+      (then (return (i32.const -6))))
+    (local.set $pe_wa (i32.add (global.get $PE_STAGING) (local.get $pe)))
+    (if (i32.ne (i32.load (local.get $pe_wa)) (i32.const 0x00004550))
+      (then (return (i32.const -2))))
+    (local.set $opt (i32.load16_u offset=20 (local.get $pe_wa)))
+    (if (i32.or
+          (i32.ne (i32.load16_u offset=4 (local.get $pe_wa)) (i32.const 0x014C))
+          (i32.or (i32.ne (i32.load16_u offset=24 (local.get $pe_wa)) (i32.const 0x010B))
+                  (i32.lt_u (local.get $opt) (i32.const 172))))
+      (then (return (i32.const -6))))
+    (local.set $img (i32.load offset=80 (local.get $pe_wa)))
+    (if (i32.or (i32.eqz (local.get $img))
+          (i32.or (i32.gt_u (i32.load offset=84 (local.get $pe_wa)) (local.get $size))
+                  (i32.gt_u (i32.load offset=84 (local.get $pe_wa)) (local.get $img))))
+      (then (return (i32.const -6))))
+    ;; $pe <= 8 MB and $opt <= 0xFFFF: the sum cannot wrap.
+    (local.set $st (i32.add (local.get $pe) (i32.add (i32.const 24) (local.get $opt))))
+    (local.set $nsec (i32.load16_u offset=6 (local.get $pe_wa)))
+    (if (i32.or (i32.gt_u (local.get $st) (local.get $size))
+          (i32.gt_u (i32.mul (local.get $nsec) (i32.const 40))
+            (i32.sub (local.get $size) (local.get $st))))
+      (then (return (i32.const -7))))
+    (if (local.get $exe)
+      (then
+        (local.set $base (i32.load offset=52 (local.get $pe_wa)))
+        (if (i32.or
+              (i32.gt_u (local.get $img) (i32.sub (global.get $GUEST_STACK) (global.get $GUEST_BASE)))
+              (i32.lt_u (i32.add (local.get $base) (local.get $img)) (local.get $base)))
+          (then (return (i32.const -9))))))
+    (local.set $sec (i32.add (global.get $PE_STAGING) (local.get $st)))
+    (block $done (loop $each
+      (br_if $done (i32.ge_u (local.get $i) (local.get $nsec)))
+      (local.set $vs (i32.load offset=8 (local.get $sec)))
+      (local.set $va (i32.load offset=12 (local.get $sec)))
+      (local.set $rs (i32.load offset=16 (local.get $sec)))
+      (local.set $rp (i32.load offset=20 (local.get $sec)))
+      (local.set $extent (select (local.get $vs) (local.get $rs) (i32.ne (local.get $vs) (i32.const 0))))
+      (if (i32.or (i32.gt_u (local.get $va) (local.get $img))
+                  (i32.gt_u (local.get $extent) (i32.sub (local.get $img) (local.get $va))))
+        (then (return (i32.const -8))))
+      (if (i32.and (i32.ne (local.get $rp) (i32.const 0)) (i32.ne (local.get $rs) (i32.const 0)))
+        (then
+          (if (i32.eqz (local.get $exe))
+            (then
+              (if (i32.or (i32.gt_u (local.get $rp) (local.get $size))
+                          (i32.gt_u (local.get $rs) (i32.sub (local.get $size) (local.get $rp))))
+                (then (return (i32.const -7)))))
+            (else
+              (if (i32.and (i32.lt_u (local.get $size) (global.get $PE_STAGING_SIZE))
+                           (i32.gt_u (local.get $rp) (local.get $size)))
+                (then (return (i32.const -7))))))))
+      (local.set $sec (i32.add (local.get $sec) (i32.const 40)))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $each)))
+    (i32.const 0))
+
   ;; ---- PE subparser bounds (issue #22) --------------------------------------
   ;; The import and relocation walks below read RVAs out of the image itself,
   ;; so every one is checked against SizeOfImage before it is dereferenced.
@@ -836,19 +885,28 @@
       (br $walk)))
     (local.get $count))
 
-  ;; Apply $delta to every HIGHLOW fixup. Returns 0, having changed nothing,
+  ;; Apply $delta to every base relocation. Returns 0, having changed nothing,
   ;; when the directory is malformed: pass 0 validates the whole walk and only
   ;; pass 1 writes. Rejected: a directory outside SizeOfImage; fewer than 8
   ;; bytes left for a block header; SizeOfBlock 1..7 (whose (size-8)>>1 entry
-  ;; count used to underflow) or larger than the bytes remaining; a HIGHLOW
-  ;; fixup whose 4 bytes end past SizeOfImage. A zero SizeOfBlock still ends
-  ;; the walk, as before. Types other than HIGHLOW (3) and ABSOLUTE (0) are
-  ;; skipped as they always were; none occur in the test/binaries corpus.
+  ;; count used to underflow) or larger than the bytes remaining; a fixup whose
+  ;; bytes end past SizeOfImage; a HIGHADJ with no following entry; and any
+  ;; type a PE32 image cannot use (5 and above: MIPS/ARM/IA64 forms, DIR64),
+  ;; which used to be skipped silently (issue #43). A zero SizeOfBlock still
+  ;; ends the walk, as before. Types, as the NT loader applies them:
+  ;;   0 ABSOLUTE  padding
+  ;;   1 HIGH      u16 += delta >> 16
+  ;;   2 LOW       u16 += delta & 0xFFFF
+  ;;   3 HIGHLOW   u32 += delta
+  ;;   4 HIGHADJ   u16 = ((u16 << 16) + (s16)next + delta + 0x8000) >> 16;
+  ;;               the next entry is that low half, not a fixup
+  ;; A scan of the 3620 PE32 images under test/binaries finds only types 0 and
+  ;; 3, so the 16-bit forms are covered by test/test-pe-section-bounds.js alone.
   (func $process_relocations (param $load_addr i32) (param $reloc_rva i32) (param $reloc_size i32)
       (param $delta i32) (param $image_size i32) (result i32)
     (local $pass i32) (local $pos i32) (local $end i32) (local $block_va i32) (local $block_size i32)
     (local $block_wa i32) (local $num_entries i32) (local $j i32) (local $entry i32) (local $offset i32)
-    (local $fixup_wa i32)
+    (local $fixup_wa i32) (local $type i32) (local $width i32) (local $low i32)
     (if (i32.or (i32.gt_u (local.get $reloc_rva) (local.get $image_size))
           (i32.gt_u (local.get $reloc_size) (i32.sub (local.get $image_size) (local.get $reloc_rva))))
       (then (return (i32.const 0))))
@@ -875,21 +933,54 @@
           (local.set $entry (i32.load16_u (i32.add (local.get $block_wa)
             (i32.add (i32.const 8) (i32.shl (local.get $j) (i32.const 1))))))
           (local.set $offset (i32.and (local.get $entry) (i32.const 0xFFF)))
-          ;; Type 3 = IMAGE_REL_BASED_HIGHLOW (32-bit fixup)
-          (if (i32.eq (i32.shr_u (local.get $entry) (i32.const 12)) (i32.const 3))
+          (local.set $type (i32.shr_u (local.get $entry) (i32.const 12)))
+          (if (i32.ne (local.get $type) (i32.const 0))
             (then
+              (if (i32.gt_u (local.get $type) (i32.const 4))
+                (then (return (i32.const 0))))
+              (local.set $width (select (i32.const 4) (i32.const 2)
+                (i32.eq (local.get $type) (i32.const 3))))
               (if (i32.eqz (local.get $pass))
                 (then
                   (if (i32.or (i32.gt_u (local.get $block_va) (local.get $image_size))
-                        (i32.gt_u (i32.add (local.get $offset) (i32.const 4))
+                        (i32.gt_u (i32.add (local.get $offset) (local.get $width))
                           (i32.sub (local.get $image_size) (local.get $block_va))))
+                    (then (return (i32.const 0))))
+                  (if (i32.and (i32.eq (local.get $type) (i32.const 4))
+                        (i32.ge_u (i32.add (local.get $j) (i32.const 1)) (local.get $num_entries)))
                     (then (return (i32.const 0)))))
                 (else
                   (local.set $fixup_wa (call $g2w (i32.add (local.get $load_addr)
                     (i32.add (local.get $block_va) (local.get $offset)))))
-                  (i32.store (local.get $fixup_wa)
-                    (i32.add (i32.load (local.get $fixup_wa)) (local.get $delta)))))))
-          ;; Type 0 = IMAGE_REL_BASED_ABSOLUTE (padding, skip)
+                  (block $applied
+                    (if (i32.eq (local.get $type) (i32.const 3))
+                      (then
+                        (i32.store (local.get $fixup_wa)
+                          (i32.add (i32.load (local.get $fixup_wa)) (local.get $delta)))
+                        (br $applied)))
+                    (if (i32.eq (local.get $type) (i32.const 1))
+                      (then
+                        (i32.store16 (local.get $fixup_wa)
+                          (i32.add (i32.load16_u (local.get $fixup_wa))
+                            (i32.shr_u (local.get $delta) (i32.const 16))))
+                        (br $applied)))
+                    (if (i32.eq (local.get $type) (i32.const 2))
+                      (then
+                        (i32.store16 (local.get $fixup_wa)
+                          (i32.add (i32.load16_u (local.get $fixup_wa)) (local.get $delta)))
+                        (br $applied)))
+                    ;; HIGHADJ: the next entry is the sign-extended low half.
+                    (local.set $low (i32.load16_s (i32.add (local.get $block_wa)
+                      (i32.add (i32.const 10) (i32.shl (local.get $j) (i32.const 1))))))
+                    (i32.store16 (local.get $fixup_wa)
+                      (i32.shr_u
+                        (i32.add (i32.add (i32.add
+                          (i32.shl (i32.load16_u (local.get $fixup_wa)) (i32.const 16))
+                          (local.get $low)) (local.get $delta)) (i32.const 0x8000))
+                        (i32.const 16))))))
+              ;; HIGHADJ consumed its low-half entry.
+              (if (i32.eq (local.get $type) (i32.const 4))
+                (then (local.set $j (i32.add (local.get $j) (i32.const 1)))))))
           (local.set $j (i32.add (local.get $j) (i32.const 1)))
           (br $el)))
         (local.set $pos (i32.add (local.get $pos) (local.get $block_size)))
