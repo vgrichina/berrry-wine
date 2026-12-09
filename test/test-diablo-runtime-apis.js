@@ -50,16 +50,22 @@ const extraWat = String.raw`
     (global.set $atexit_count (local.get $count))
     (global.set $atexit_capacity (local.get $capacity))
     (local.get $result))
+  ;; exit(0) through the retained CRT callback frame (mode 1), as the exit
+  ;; thunk does after its API return word is consumed (see test_crt_exit_begin).
   (func (export "test_diablo_atexit_begin") (param $first i32) (param $second i32) (result i32)
     (i32.store offset=16 (global.get $reg_base) (i32.const 0x00300000))
-    (global.set $atexit_exit_code (i32.const 0))
+    (call $gs32 (i32.const 0x00300000) (i32.const 0))
     (global.set $atexit_ret_thunk (i32.const 0x0040DEAD))
     (drop (call $crt_atexit_register (local.get $first)))
     (drop (call $crt_atexit_register (local.get $second)))
-    (call $crt_atexit_run_next)
+    (call $crt_callback_begin (i32.const 1) (i32.const 0) (i32.const 0) (i32.const 0))
     (global.get $eip))
+  ;; The callback RETs into the CACA002C continuation: pop its return word,
+  ;; then continue the exit walk exactly as that thunk does.
   (func (export "test_diablo_atexit_next") (result i32)
-    (call $crt_atexit_run_next)
+    (i32.store offset=16 (global.get $reg_base)
+      (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
+    (call $crt_callback_continue (i32.const 1))
     (global.get $eip))
 `;
 
