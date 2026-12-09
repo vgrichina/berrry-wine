@@ -1855,6 +1855,14 @@
       (if (i32.eq (i32.load (local.get $e)) (local.get $buf)) (then (local.set $slot (local.get $e))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $scan (i32.and (i32.eq (local.get $slot) (i32.const -1)) (i32.lt_u (local.get $i) (i32.const 64)))))
+    ;; An indexed draw looks up its index buffer and then its vertex buffer,
+    ;; and emits a DRAW naming both. If the first one is found in the slot the
+    ;; round-robin pointer names, a miss on the second would evict it and
+    ;; RELEASE its id ahead of that DRAW (GTA III: "ibuf N was never created
+    ;; or was released"). A slot just used moves the pointer past itself.
+    (if (i32.and (i32.ne (local.get $slot) (i32.const -1))
+          (i32.eq (local.get $i) (i32.add (global.get $d9g_rr_buffer) (i32.const 1))))
+      (then (global.set $d9g_rr_buffer (i32.and (local.get $i) (i32.const 63)))))
     (if (i32.ne (local.get $slot) (i32.const -1)) (then
       (if (i32.eq (i32.load offset=8 (local.get $slot)) (local.get $len)) (then
         (local.set $id (i32.load offset=12 (local.get $slot)))
