@@ -39,6 +39,9 @@ helpers.push('win16_GetModuleUsage','win16_module_usage','win16_arg16','win16_ap
  'win16_bridge_fixed_load_api','win16_bridge_fixed_free_api','win16_bridge_fixed_api_stack',
  'win16_cstr_to_pstr','win16_far_to_guest','win16_name_scratch',
  'win16_dynamic_module_is_toolhelp','win16_module_is_ver','win16_module_is_lzexpand','win16_dynamic_module_is7');
+// Inside a bridge frame, KERNEL.95/96 fall back from the fixed API to the
+// invocation-owned nested image request (57c40c5c3) before the explicit guard.
+helpers.push('win16_nested_request_begin','win16_nested_owner');
 const cache = fs.readFileSync(path.join(dir,'04-cache.wat'),'utf8');
 const ownership = cache.slice(cache.indexOf(';; BEGIN CALLBACK INVOCATION OWNERSHIP'),
  cache.indexOf(';; END CALLBACK INVOCATION OWNERSHIP'));
@@ -69,7 +72,8 @@ const declared=new Set([...code.matchAll(/\(global \$([^\s)]+)/g)].map(m=>m[1]))
 const mutable=[];
 const globals=globalNames.filter(n=>!declared.has(n)).map(n=>{
  const def=all.match(new RegExp('\\(global \\$'+n+'\\s+(?:\\(mut (i32|i64)\\)|(i32|i64))\\s+\\(([^\\n]+)'));assert(def,n);
- const type=def[1]||def[2],mut=!!def[1];if(mut)mutable.push(n);
+ // i32 probes only: an i64 production global (nested request serials) is not probed.
+ const type=def[1]||def[2],mut=!!def[1];if(mut&&type==='i32')mutable.push(n);
  const constant=def[3].match(/^(?:i32|i64)\.const\s+(0x[0-9a-f]+|-?\d+)/i);
  const value=fixture[n]??(constant?Number(constant[1]):0);
  return `(global $${n} ${mut?'(mut '+type+')':type} (${type}.const ${value}))`;
@@ -91,6 +95,11 @@ const source=`
 (func $host_log_i32 (param i32) (nop))
 (func (export "win16_app_dll_staging_size") (result i32) (global.get $WIN16_APP_DLL_STAGING_SIZE))
 (func $dbg_recompute (nop))
+;; Host Beep-service epoch notices (imports in production); nothing beeps here.
+(func $host_beep_process_begin (param i32 i32) (result i32) (i32.const 1))
+(func $host_beep_thread_begin (param i32 i32 i32 i32 i32) (result i32) (i32.const 1))
+;; The fixture's translation is the host g2w import; a span translates by its start.
+(func $g2w_affine_span (param $p i32) (param $n i32) (result i32) (call $g2w (local.get $p)))
 (func $win16_dll_path_forget (param i32) (nop))
 (export "win16_bridge_module_provisional" (func $win16_bridge_module_provisional))
 (export "win16_bridge_module_record" (func $win16_bridge_module_record))
@@ -106,7 +115,20 @@ const source=`
 (func $page_watch_write (param i32 i32) (nop))
 (func $process_code_cache_invalidate (param i32 i32) (nop))
 ${globals}\n${code}\n${probes}\n${exportedHelpers}`;
-const compiled=compileClosure({source,vfs:new Map()},{tailCalls:true});assert(compiled.success,compiled.error);
+// The bridge frame also settles flat-thunk/LS32 pairing records; those helpers
+// compile for real (no pairing is open here) together with the ownership block's
+// pending-gap diagnostic. Production regions the block names (LS32 connection
+// table ...) are placed above the synthetic areas, and every other production
+// callee off these paths is an exact-signature trap.
+const traps=require('./helpers/wat-closure-fixture').complete(source,{
+ real:['$win16_ft_frame_end','$win16_ls32_frame_end','$win16_ls32_cancel','$win16_ls_qt_return_valid',
+  '$win16_ls_qt_bind','$win16_ft_capture_return','$win16_ls32_has_pairs',
+  '$win16_ls32_row','$win16_ls32_span','$win16_ft_target','$win16_ft_connection','$win16_ls_call_target',
+  '$pending_gap','$pending_gap_at',
+  // Fixed-API stack validation's selector check, factored out of the listed helper.
+  '$win16_bridge_fixed_api_stack_selector','$win16_bridge_selector_valid','$win16_bridge_qt_alias_valid'],
+ supplyOptions:{regionTop:0x800000,regionFloor:0x400000}});
+const compiled=compileClosure({source:source+'\n'+traps,vfs:new Map()},{tailCalls:true});assert(compiled.success,compiled.error);
 const moduleUnderTest=new WebAssembly.Module(compiled.wasmBinary),memory=new WebAssembly.Memory({initial:1024,maximum:1024,shared:true});
 const bytes=new Uint8Array(memory.buffer),view=new DataView(memory.buffer);
 const BASE=0x30000000,BACKING=0x100000,shared=BACKING+943*65536+0xf000;
