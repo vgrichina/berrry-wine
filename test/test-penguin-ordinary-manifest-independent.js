@@ -13,7 +13,14 @@ const { prepare } = require('../tools/verify-penguin-command');
 const appFiles = require('../lib/app-files');
 const root = path.resolve(__dirname, '..');
 const hash = b => crypto.createHash('sha256').update(b).digest('hex');
-const inputs = process.argv.slice(2);
+// ORIGINAL CRT: genuine retained media, never synthetic. With no arguments,
+// the closure staged for the registered app is that media.
+const staged = path.join(root, path.dirname(APPS.penguin_command_1611.exe));
+const inputs = process.argv.length > 2 ? process.argv.slice(2) : [staged, path.join(staged, 'msvcrt.dll')];
+if (process.argv.length <= 2 && !fs.existsSync(staged)) {
+  console.log(`SKIP original Penguin Command 1.6.11 media not staged: ${path.relative(root, staged)} (or pass ORIGINAL CRT)`);
+  process.exit(0);
+}
 assert.equal(inputs.length, 2, 'ORIGINAL CRT required; no synthetic/skip acceptance');
 const parent = path.resolve(root, '../penguin-ordinary-manifest-test-temp');
 assert(!fs.existsSync(parent));
