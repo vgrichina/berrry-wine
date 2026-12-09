@@ -153,6 +153,18 @@ function pageInstrumentation() {
       return connect.call(this, target, ...rest);
     };
   }
+  // <audio>/<video> bypass the AudioNode graph: force them silent at play().
+  let mediaMuted = false;
+  if (window.HTMLMediaElement) {
+    const play = HTMLMediaElement.prototype.play;
+    HTMLMediaElement.prototype.play = function (...args) {
+      this.muted = true; this.volume = 0;
+      return play.apply(this, args);
+    };
+    mediaMuted = true;
+  }
+  // The runner refuses to drive a page whose audio paths were not all muted.
+  lc.muted = !!(desc && desc.get && window.AudioNode) && mediaMuted;
   const hookRenderer = () => {
     const R = window.Win98Renderer;
     if (!R || R.prototype.__lcHooked) return !!R;
@@ -264,6 +276,11 @@ async function runEngine(name, base, shotDir) {
   };
   try {
     await page.goto(`${base}/index.html?debug&no-log&lc=${Date.now()}`, { waitUntil: 'load', timeout: 60000 });
+    // Never run audibly: without a verified mute every case fails, untested.
+    if (!(await ev(() => !!(window.__lc && window.__lc.muted)))) {
+      for (const c of CASES) mark(c, 'FAIL', 'audio mute not installed (AudioNode/HTMLMediaElement hooks missing); refusing to run audibly');
+      return result;
+    }
     await waitFor(() => window.wineShell && window.wineApps && window.wineApps.APPS.sol && window.Win98Renderer, null, 60000);
     Object.assign(result.info, await ev(() => ({ crossOriginIsolated: !!self.crossOriginIsolated,
       sharedArrayBuffer: typeof SharedArrayBuffer === 'function', threads: !!window.WINE_THREADS,
