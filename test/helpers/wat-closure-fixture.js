@@ -150,7 +150,9 @@ function complete(text, { real = [], seams, excluded, passthrough = [], supplyOp
   const own = new Set([...text.matchAll(/\(func (\$[\w?]+)/g)].map(m => m[1]));
   const roots = [...new Set([...text.matchAll(/\(call (\$[\w?]+)/g)].map(m => m[1]))]
     .filter(n => !own.has(n) && !passthrough.includes(n));
-  const { selected, traps } = closure({ real, roots, seams, excluded, passthrough });
+  // The text's own definitions (fixture stand-ins) are never re-supplied.
+  const { selected, traps } = closure({ real, roots, seams, excluded,
+    passthrough: [...own, ...passthrough] });
   const funcs = [...selected.values(), ...traps.values()].join('\n');
   return funcs + '\n' + supply(text + '\n' + funcs, supplyOptions);
 }

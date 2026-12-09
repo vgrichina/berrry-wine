@@ -6,7 +6,14 @@
 const fs = require('fs');
 const { sourceFunction } = require('./wat-source-function');
 const { compile } = require('../tools/watx');
-const { GUEST_BASE } = require('../lib/region-map.generated');
+const { GUEST_BASE, REGIONS } = require('../lib/region-map.generated');
+const { complete } = require('./helpers/wat-closure-fixture');
+
+// $patch_caller_iat first re-checks the caller's import directory against its
+// image (issue #22). That check is production code and runs for real; every
+// other callee the fixture does not define is an exact-signature trap.
+const RECHECK = ['$pe_import_recheck', '$pe_module_image_size', '$pe_import_preflight',
+  '$pe_image_u32', '$pe_image_cstr_in'];
 
 function compileBindingFixture() {
   const source = fs.readFileSync(require.resolve('../src/08b-dll-loader.wat'), 'utf8');
@@ -26,6 +33,8 @@ function compileBindingFixture() {
     (global $GUEST_BASE i32 (i32.const ${GUEST_BASE}))
     (global $image_base i32 (i32.const 0x400000))
     (global $num_thunks (mut i32) (i32.const 0))
+    (global $GUEST_BASE_SIZE i32 (i32.const ${REGIONS.GUEST_BASE.size}))
+    (global $exe_size_of_image (mut i32) (i32.const 0))
     (func $g2w (param $p i32) (result i32)
       (i32.add (i32.sub (local.get $p) (global.get $image_base)) (global.get $GUEST_BASE)))
     (func $gl8 (param $p i32) (result i32) (i32.load8_u (call $g2w (local.get $p))))
@@ -41,13 +50,14 @@ function compileBindingFixture() {
       (i32.store (i32.const 0x1300) (i32.const 2))
       (i32.store (global.get $DLL_TABLE) (local.get $base))
       (call $parse_exports (global.get $DLL_TABLE) (local.get $base) (local.get $exp)))
+    (func (export "set_exe_size_of_image") (param i32) (global.set $exe_size_of_image (local.get 0)))
     (func (export "get_image_base") (result i32) (global.get $image_base))
     (func (export "get_guest_base") (result i32) (global.get $GUEST_BASE))
     (func (export "get_dll_count") (result i32) (i32.load (global.get $DLL_SHARED)))
     (func (export "get_dll_table") (result i32) (global.get $DLL_TABLE))
     (func (export "ordinal") (param $n i32) (result i32) (call $resolve_ordinal (i32.const 0) (local.get $n)))
   `;
-  const r = compile(wat, new Map(), {mode: 'production', standardWat: true,
+  const r = compile(wat + complete(wat, { real: RECHECK }), new Map(), {mode: 'production', standardWat: true,
     runtimeBuiltins: false, strictDeclarations: true});
   if (!r.success) throw new Error(JSON.stringify(r));
   return r.wasmBinary;
