@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "63a335ec2c17541615c4083d9adbf39f7284928fd43cab0eb0f5c10bb1bc6488",
+      "sha256": "ff64e29827efd9b1d325771243be352cdfc270622beb64c05f8a827348c1b503",
+      "reason": "VLAN packet-arrival subscription is owned by each WineAssembly; rejoin unsubscribes previous endpoint after address validation and stop unsubscribes before guest retirement. Wire close clears subscriptions without replacing onDeliver diagnostics or onFrame routing. Running/current-wire/terminal guards reject stale callbacks. A single-use pending-arrival latch survives in-flight Worker slices until _scheduleStep; wake scheduling still respects frozen/publication handling. No guest export is invoked on packet arrival and no Worker is sliced concurrently. test-vlan-arrival-wake proves timer cancellation, in-flight arrival ordering, per-instance rejoin/stop/close, GONE, routing, drops, diagnostic exceptions and frozen semantics. TCP reliability and Jazz2 pacing unchanged."
+    }
+  ]
+}

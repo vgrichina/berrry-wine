@@ -3888,8 +3888,24 @@ class WineAssembly {
   // ctx at instantiate time, the address because the guest may bind a socket
   // on its first slice.
   joinVlan(wire, ip) {
+    const address = WineAssembly.parseRoomAddress(ip);
+    this._removeVlanWake();
     this.vlanWire = wire || null;
-    this.vlanLocalIp = WineAssembly.parseRoomAddress(ip);
+    this.vlanLocalIp = address;
+    if (!this._stopped && wire && wire.addArrivalListener) {
+      this._vlanWakeUnsubscribe = wire.addArrivalListener(() => {
+        if (this._stopped || !this.running || this.vlanWire !== wire) return;
+        // A Worker slice may still be in flight, with no delayed step yet.
+        // Keep the arrival until its tail schedules; otherwise that tail can
+        // install a fresh 50ms park after this wake found nothing to cancel.
+        this._vlanWakePending = true;
+        this._wakeStep();
+      });
+      if (wire.pending && this.running) {
+        this._vlanWakePending = true;
+        this._wakeStep();
+      }
+    }
     // hostCtx reads this object's wire through a getter, so every thread that
     // already exists sees the new one; the address is a WASM global and has
     // to be written into each instance.
@@ -3907,6 +3923,12 @@ class WineAssembly {
       this.threadManager.setWasmGlobalAll('set_vlan_local_ip', this.vlanLocalIp | 0);
     }
     return this;
+  }
+
+  _removeVlanWake() {
+    if (this._vlanWakeUnsubscribe) this._vlanWakeUnsubscribe();
+    this._vlanWakeUnsubscribe = null;
+    this._vlanWakePending = false;
   }
 
   static parseRoomAddress(ip) {
@@ -5764,6 +5786,7 @@ class WineAssembly {
     this._cancelPresentFrame();
     this.running = false;
     if (this._gameWait) this._gameWait.reset();
+    this._removeVlanWake();
     this.hostCtx?.retireWaveCallbacks?.();
     this._waveMainWaitSaved=null;
     // A pending parked-sleep timeout and the visibilitychange listener both
@@ -7215,6 +7238,10 @@ class WineAssembly {
   // and being told "no" every time. The cap is deliberate — a wake source we
   // forgot to hook up degrades to 20Hz polling, never to a hang.
   _scheduleStep(step, delayMs = 0) {
+    if (this._vlanWakePending) {
+      this._vlanWakePending = false;
+      delayMs = 0;
+    }
     if (this._d3dimPublicationArmBoundary) {
       this._cancelDelayedStep();
       this._d3dimPublicationArmBoundary.enter(step, delayMs);
