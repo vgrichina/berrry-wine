@@ -112,7 +112,9 @@ const extraWat = String.raw`
 
   (func (export "test_button_state_id")
     (param $hwnd i32) (result i32)
-    (i32.load offset=12 (call $g2w (call $wnd_get_state_ptr (local.get $hwnd)))))
+    ;; ButtonState no longer keeps its own id copy: the id BUTTON notifies
+    ;; with (WM_COMMAND / BN_CLICKED) is read from CONTROL_TABLE+4.
+    (call $ctrl_table_get_id (local.get $hwnd)))
 `;
 
 (async () => {
