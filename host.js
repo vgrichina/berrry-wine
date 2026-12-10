@@ -3510,6 +3510,11 @@ class WineAssembly {
     // ?uop-sse: kind 34, the XMM forms in the tier (opt-in, compile-time).
     const uopSse = (uop && window.WineSuperops && window.WineSuperops.uopSse === true) ? 1 : 0;
     if (uopSse && this.instance.exports.set_uop_sse) this.instance.exports.set_uop_sse(1);
+    // ?uop-mmx=decline (2) / ?no-uop-mmx (0): kind 27, MMX in the tier
+    // (compile-time, default 1 = lowered).
+    const uopMmxArg = window.WineSuperops && window.WineSuperops.uopMmx;
+    const uopMmx = (uop && (uopMmxArg === 0 || uopMmxArg === 2)) ? uopMmxArg : 1;
+    if (uopMmx !== 1 && this.instance.exports.set_uop_mmx) this.instance.exports.set_uop_mmx(uopMmx);
     // ?uop-opt=MASK: the stacked optimizer passes (07d $uop_opt; opt-in,
     // compile-time, default 0).
     const uopOpt = (uop && window.WineSuperops && Number.isFinite(window.WineSuperops.uopOpt))
@@ -3608,6 +3613,9 @@ class WineAssembly {
       }
       if (uopSse && this.instance.exports.set_uop_sse) {
         await this.guestWorker.callExport('set_uop_sse', uopSse);
+      }
+      if (uopMmx !== 1 && this.instance.exports.set_uop_mmx) {
+        await this.guestWorker.callExport('set_uop_mmx', uopMmx);
       }
       if (uopOpt && this.instance.exports.set_uop_opt) {
         await this.guestWorker.callExport('set_uop_opt', uopOpt);
@@ -3806,6 +3814,7 @@ class WineAssembly {
     this.threadManager.recordInheritedWasmGlobal('set_uop', uop);
     this.threadManager.recordInheritedWasmGlobal('set_aggressive_stack', aggressiveStack);
     this.threadManager.recordInheritedWasmGlobal('set_uop_sse', uopSse);
+    this.threadManager.recordInheritedWasmGlobal('set_uop_mmx', uopMmx);
     this.threadManager.recordInheritedWasmGlobal('set_uop_opt', uopOpt);
     this.threadManager.recordInheritedWasmGlobal('set_uop_sse_native', uopSseNative);
     this.threadManager.recordInheritedWasmGlobal('set_branch_clock', branchClock);
