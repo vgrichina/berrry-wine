@@ -620,3 +620,40 @@ full-screen quads (conback, fade) cost VM dispatch, step and output, so the
 state-keyed fixed-function kernels and tiles of quads above are the next
 lever. Details:
 [re-notes/quake2-menu-software-20261210.md](re-notes/quake2-menu-software-20261210.md).
+
+## Point quad sampler and step-2 trims (landed 2026-12-10)
+
+Two more exact changes, after the quad output.
+
+**Point quad sampler (505b8f315).** `$d3d_shader_vm_sample_quad` sent every
+POINT-filtered lane through `$d3d_shader_vm_sample4`. It now computes the four
+texel indices at once and reads in-range RGBA8 lanes inline; other lanes keep
+the per-lane call. bench-raster point arm 0.295G -> 0.274G instructions per
+draw (-7%); q2conback under `sw-quality=fast` 0.408G -> 0.386G. Exact mode
+samples bilinear, so the q0 game windows do not move.
+`test/test-d3d-software-quad-sampler.js` covers every filter, mip filter and
+address mode with the batch off and on.
+
+**Trims in `src/09ah-d3d-software.wat` (6c0c4b69e):**
+
+- `$d3d_software_quantize_depth4` quantizes the quad's four depth lanes with
+  the scalar function's own f32 clamp and f64 multiply/floor/divide.
+- Depth lanes are interpolated only when a depth test or depth write is on,
+  and vertex-fog lanes only when fog blending is on.
+- `$d3d_software_write_quad` stores the packed `output4` word whole when no
+  scissor, alpha test, stencil or depth test is armed and the colour mask is
+  full (then every covered lane passes); depth write and sample count stay.
+
+Box, fixed windows, q0, kn = before (two runs = noise arm):
+
+| window | before | after | change | rt hash |
+|---|---|---|---|---|
+| Q2 menu | 800.8G, 777.2G | 754.1G, 758.5G, 764.9G | -3.8% | 698e81e6956093b6 |
+| Q2 gameplay | 405.7G, 406.2G | 396.5G, 394.3G, 395.2G | -2.6% | 952bf400d270c0b0 |
+| Q3 q3dm1 (whole process) | 473.8G, 466.5G | 465.5G, 457.6G | -1.8% (noise 1.6%) | 4258365c2e950430 |
+
+Native x86-64: TurboFan `write_quad` 5184 -> 6400 bytes with calls 11 -> 6
+and frame stores 41 -> 22; Ion 841 -> 1353 bytes, calls unchanged.
+`quantize_depth4` has no calls or frame stores in either engine. Per-step
+totals for the whole phase are in
+[re-notes/quake2-menu-software-20261210.md](re-notes/quake2-menu-software-20261210.md#phase-2-execution-shape-summary-2026-12-10).
