@@ -670,6 +670,57 @@ coalescing pool. GTA III is the case that sized it:
      already re-checks them.
 - Check the on-foot mouse camera.
 
+### Browser (Threads): three traps fixed, gameplay reached (2026-12-10, evidence `scratch/runs/20261210T1906Z-gta3-safari/`)
+
+Owner report: Safari 26.4, Threads, `guest trapped in worker: Unreachable`
+a few seconds after launch, EIP=0xafcd24 prev_eip=0xafcd1f esp=0x74ffe10
+esi=0xb0cd0c ebp=0x70000001. Reproduced bit-identical in Playwright WebKit
+(Threads, own dev server) at 2 s. Each fix below is generic.
+
+1. **ReadFile OVERLAPPED lazy park (`db4ac23b5`).** 0xafcd24 is not code:
+   it is in the guest heap (`heap_base` 0xade000, just above Mss32 at
+   0xa82000-0xade000), the CdStream read buffer. The call is CdStreamRead's
+   `ReadFile(h=0x70000001, buf, n, NULL, &ovl)` at `0x405f31` (esi = the
+   channel, ebp = the gta3.img handle). In the page gta3.img is streamed, so
+   the first read parks on IO_WAIT; both OVERLAPPED branches of
+   `$handle_ReadFile` parked with `$io_block(24)` before popping anything,
+   so ESP went 24 below the frame and the retry "returned" into the buffer.
+   **The CLI hides it** because it mounts files eagerly: add
+   `--lazy-ranges=5` and the registered CLI run traps at batch 470 with the
+   same registers. Test: `test/test-readfile-overlapped-lazy-park.js`.
+2. **Guest heap never armed for coalesce-on-miss in the browser.** With (1)
+   fixed, both WebKit and Chromium reached Callahan Bridge in ~2 min and then
+   died: `[heap] OOM ... sparse arena: reserved range could not be
+   committed`, trap after DrawIndexedPrimitive (EIP 0x5bb117). Headless,
+   the software executor's Device arms merge-on-miss on main's instance (the
+   one GTA allocates from); in the page that Device is on the render worker,
+   and the WebGL executor has none, so GTA's own heap churn grew the heap
+   until the 288 MB sparse pool was gone (the "unarmed" case predicted in
+   "Software D3D render arena" above). `$d9g_open` now arms it on the guest
+   instance whatever the executor. Test: `test/test-d3d9-gps-arms-guest-heap.js`.
+3. **GetOverlappedResult race under real threads.** Next run: worker T1
+   (CdStream thread, `0x4061e0`) hit `crash_unimplemented` in
+   GetOverlappedResult(bWait=TRUE): it read Internal = STATUS_PENDING, then
+   main's per-API `$ovl_poll` published the request before T1's
+   `$ovl_remaining_ms`, which found no slot. It now re-reads Internal after
+   the locked lookup and only fails when the status is still pending.
+   Not covered by a deterministic test (the window is inside one handler);
+   verified by the browser runs.
+
+**How far the browser gets now** (headless Playwright, muted, Threads,
+WebGL, Enter pressed every 8 s, loaded laptop): main menu at ~30 s
+(HUD PRESENT ~175/s), New Game, loading, intro, player control on Callahan
+Bridge by ~120 s, then the Kuruma tutorial ("This is the radar...") and
+still running at 225 s in both WebKit and Chromium. Gameplay HUD: PRESENT
+2-4/s with `threads 100%` (guest-worker bound; machine load high). The
+held Enter also makes the player exit/enter the car; it is not a bug.
+
+**CLI default is stuck at the logos.** The registered skip plan waits for
+presents P1..P4, but the logo state (no DirectShow) presents nothing, so a
+plain `node test/run.js --app=gta3` shows 0 presents. Use explicit input,
+e.g. `--input=1000:keydown:13,1100:keyup:13,2000:keydown:13,2100:keyup:13,3000:keydown:13,3100:keyup:13,4000:keydown:13,4100:keyup:13,5100:keydown:13,5200:keyup:13`
+(173 presents by batch 6144 with `--threads`).
+
 ## Retail install (SafeDisc 2)
 
 Bring-up experiment, not in the owner's game tiers. First session 2026-12-08,
