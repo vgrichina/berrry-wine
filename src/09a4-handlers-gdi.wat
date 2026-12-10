@@ -1140,9 +1140,14 @@
 
   ;; TranslateCharsetInfo(src, CHARSETINFO*, flags) — ANSI/Western defaults.
   (func $handle_TranslateCharsetInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $i i32)
     (if (local.get $arg1)
       (then
-        (call $zero_memory (call $g2w (local.get $arg1)) (i32.const 32))
+        ;; The caller's CHARSETINFO may live in the shared guest heap.
+        (loop $zero_charset_info
+          (call $gs8 (i32.add (local.get $arg1) (local.get $i)) (i32.const 0))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $zero_charset_info (i32.lt_u (local.get $i) (i32.const 32))))
         (call $gs32 (local.get $arg1) (i32.const 0))       ;; ciCharset = ANSI_CHARSET
         (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (i32.const 1252)))) ;; ciACP
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
