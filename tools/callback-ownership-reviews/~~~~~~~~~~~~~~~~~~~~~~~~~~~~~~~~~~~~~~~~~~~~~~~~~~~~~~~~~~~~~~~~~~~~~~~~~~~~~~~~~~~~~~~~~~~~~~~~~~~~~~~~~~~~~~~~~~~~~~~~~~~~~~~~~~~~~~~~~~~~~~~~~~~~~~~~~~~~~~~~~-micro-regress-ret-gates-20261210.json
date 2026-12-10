@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/05-alu.wat",
+      "name": "$th_ret",
+      "baseSHA256": "8b4ae3f6c7795cb692bd549946d5a453a89ea0bd29215cde731df6764df416c0",
+      "sha256": "4fda18e07ec2907ce03e8f9cbfaa508d6df18b3d16d9609ea562718405f222df",
+      "reason": "Review 20261210 micro-regress: each RET observer call ($thread_return_record, $null_transfer_record, $committed_return_record, $cs_pop) is now guarded at the call site by the same enable global its callee tests first and returns on ($thread_return_slot, $null_transfer_on, $cr_on, $cs_enabled), so a disabled observer costs one global test instead of a call. Order, arguments and enabled behaviour are unchanged; no callback registration, delivery, guest entry, EIP commit, budget or yield change. Tested by test/test-committed-return-events.cjs and test/test-thread-return-sentinel.js; run 20261210T0930Z-micro-regression."
+    }
+  ]
+}
