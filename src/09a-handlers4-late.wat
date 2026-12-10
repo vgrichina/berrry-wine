@@ -1128,20 +1128,19 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
 
   ;; 391: InflateRect(lprc, dx, dy) → BOOL — 3 args stdcall
   (func $handle_InflateRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32)
-    (local.set $wa (call $g2w (local.get $arg0)))
+    ;; Guest LONGs may straddle separately backed pages or use shared authority.
     ;; left -= dx
-    (store.field Rect left (local.get $wa)
-      (i32.sub (load.field Rect left (local.get $wa)) (local.get $arg1)))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect left))
+      (i32.sub (call $gl32 (i32.add (local.get $arg0) (offset-of Rect left))) (local.get $arg1)))
     ;; top -= dy
-    (store.field Rect top (local.get $wa)
-      (i32.sub (load.field Rect top (local.get $wa)) (local.get $arg2)))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect top))
+      (i32.sub (call $gl32 (i32.add (local.get $arg0) (offset-of Rect top))) (local.get $arg2)))
     ;; right += dx
-    (store.field Rect right (local.get $wa)
-      (i32.add (load.field Rect right (local.get $wa)) (local.get $arg1)))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect right))
+      (i32.add (call $gl32 (i32.add (local.get $arg0) (offset-of Rect right))) (local.get $arg1)))
     ;; bottom += dy
-    (store.field Rect bottom (local.get $wa)
-      (i32.add (load.field Rect bottom (local.get $wa)) (local.get $arg2)))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect bottom))
+      (i32.add (call $gl32 (i32.add (local.get $arg0) (offset-of Rect bottom))) (local.get $arg2)))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
