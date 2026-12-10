@@ -2181,3 +2181,10 @@ assets, INI or save-byte edits were made. No browser, input, server, profile,
 runtime lock or test box was created; no foreign process was signalled.
 Boat ID/state/expiry are N/A. This attempt stops at the documented first
 dependency without spending another runtime.
+
+## 2026-12-10: ISScript8.Msi through the real msiexec
+
+The disc's InstallShield script engine package installs completely in the
+emulator. It runs through msiexec 2.0 from `windows_installer_20`'s saved
+image (run 20261210T1630Z-msi `box/iss1`); see windows-installer-2.0.md
+"Second package". The main `Pirates!.msi` install was not attempted.

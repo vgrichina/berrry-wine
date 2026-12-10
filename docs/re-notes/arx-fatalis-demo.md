@@ -71,3 +71,45 @@ All twelve files mounted; original `ARX Fatalis` window creation occurred. Four 
 OLE32/SHELL32 are listed as app-local native candidates, absent from this original media; the loader reported its existing builtin fallback. Neither that fallback nor the missing installer EAX action has been established as the cause. Do not force the hidden window visible or seed state. Next work is original startup-path inspection and bounded **owning Worker** evidence after CreateWindow; another unchanged quiet launch would not identify the boundary.
 
 Evidence: `scratch/wt-diehard-20261007/scratch/arx-fatalis-preparation/browser-attempt2/{finding,identity,cleanup,validation}.json`, four PNG/state pairs and command log. Validation SHA256 `c1b72ea582b1e61ba4d6a6ef5459b8f86d433a1c58d2d537266ffa915b17e00c` covers15 artifacts. No gameplay, input-response, audio or FPS qualification.
+
+## 2026-12-10: the original Setup.msi installs end to end (run 20261210T1630Z-msi)
+
+The route is the real installer, no hand-made tree. It uses the msiexec that
+`windows_installer_20` (instmsi 2.0) installs: the s1 base image's `--save-vfs`
+tree plus its `--reg-export`. On the box:
+
+```
+node test/run.js --exe=$B/vfs/windows/system/msiexec.exe --vfs-tree=$B/vfs \
+  --exe-guest-path='c:\windows\system\msiexec.exe' --cwd='c:\windows' \
+  --vfs-mount=<each source file>=d:\<path> \
+  --args='/i d:\Setup.msi /qb /L*v c:\arx.log' --reg-import=$B/reg.json \
+  --spawn-processes --quiet-api --no-close --cpu-blocks-per-second=500000 \
+  --max-seconds=1500 --max-batches=2000000000 --save-vfs=OUT/vfs --reg-export=OUT/reg.json
+```
+
+msi.log reports "Arx Fatalis -- Installation operation completed
+successfully". msiexec exits 0 after about 13 wall minutes. All 12 files land in
+`C:\Program Files\JoWood\Arx Fatalis` with their full sizes, including the
+three PAKs extracted from Setup1-3.cab. The install also wrote the shortcuts,
+the font, the product icons under `Application Data\Microsoft\Installer\{96443F45-...}`
+and the HKLM `Arkane Studios\Installed Apps\arx fatalis\Folder` value.
+`Action_EAX_install` returned 1. The before/after history:
+- Before 3671ffb99, InstallFiles failed with Note 2352 and then crashed
+  through a NULL vtable, because the INFINITE named wait for msi's FDI
+  server failed (see windows-installer-2.0.md).
+- InstallFinalize takes about one guest hour (12:00:45 to 13:03:39). That is the
+  "Invoke wait timed out" storm: 578k log lines, 23 MB of arx.log.
+  `MsgWaitForMultipleObjects` with a finite timeout answers WAIT_TIMEOUT at
+  once when nothing is ready (`$msgwait_idle_result`, 09a5b). So msi's engine
+  thread, which waits 30 s for the main thread's Invoke completion, gets a
+  timeout on every poll, logs it, and posts that line to the main thread. The
+  fix is a real parked finite message-aware wait, which needs scheduler
+  support for "handles OR message" waits. It is not done.
+
+Launching the installed `arx.exe` from that saved tree and registry (100 s,
+box) creates "ARX Fatalis" and draws the splash from the installed
+`misc\Logo.bmp` (`box/arxl1/end.png`). It goes no further than the
+2026-10-07 browser attempt: the renderer window stays hidden and there is no
+menu. The real ole32/shell32 are absent, which the loader warns about. Not
+registered as an app: no playable state, and the 190 MB installed tree lives
+only on the box.

@@ -143,7 +143,80 @@ renderer and never reach it. An `--after-launch` probe that sends
 exits 0 and merges 18 files back, msiinst runs `/regserver`, exits and merges
 36 files into the top level, which exits 0.
 
+## Re-baseline after 47ba1dda8 (2026-12-10, run 20261210T1630Z-msi)
+
+CLI (box, `--spawn-processes`, `--input=B:dlg-cmd:3001`): the whole chain
+exits 0 in about 18 s. msiexec /i finishes, /D and /Y each ExitProcess 0
+(so SELFREG_E_TYPELIB no longer reproduces: LoadTypeLib/RegisterTypeLib are
+implemented and /Y now succeeds), and the system /regserver runs. The
+`--save-vfs` tree has msi.dll, msiexec.exe and friends under
+`C:\WINDOWS\SYSTEM`, and the reg export has msiexec's registration. That
+tree plus its reg.json is the base image the Arx install below runs on.
+
+Browser (box Chrome, muted, `tools/profile-web-frames.js`):
+- web1 crashed in the msiexec /i child with "Cooperative DLL yield
+  requires unavailable bytes". The engine thread's LoadLibrary needed a
+  lazy VFS entry, which only an async lookup can provide, and runSlice
+  threw instead of parking. Fixed in 3671ffb99: yield 5/3 is left parked for
+  the post-slice LoadLibrary/COM pump (`test/test-cooperative-dll-async-bytes.js`).
+- web2 hit msi error 2381 ("directory does not exist") during
+  RemoveIniValues once. It did not repeat and the cause is not established.
+- web3: "Windows Installer Setup completed successfully", and /D and /Y both
+  exit 0.
+
+## MSI cabinet extraction needed INFINITE named waits (3671ffb99)
+
+The first real package (Arx Fatalis demo, see arx-fatalis-demo.md) failed
+InstallFiles with Note 2352 and then called through a NULL vtable. msi.dll
+(runtime base 0x1118000 = orig + 0xD18000) starts its FDI server at orig
+`0x525200`:
+1. It creates the named events "MsiFDIServer" and "MsiFDIInterface".
+2. It starts the thread at `0x5259d1`.
+3. It does `WaitForSingleObject(MsiFDIServer, INFINITE)`.
+
+The CLI routes named events through the cross-process authority, which only
+registered finite waits, so INFINITE answered WAIT_FAILED at once. msi then
+closed the event before the FDI thread's OpenEventA ran (ERROR_FILE_NOT_FOUND).
+
+INFINITE now parks: the authority gets the largest finite budget, renewed
+if it expires, and a local wait has no deadline. Nested (SendMessage-frame)
+INFINITE waits are still refused.
+
+## Invoke wait storm (open)
+
+msi's engine thread hands work to the main thread with
+`MsgWaitForMultipleObjects(1, &[esi+0x430], FALSE, 30000, QS_ALLINPUT)` at
+orig `0x4bb914`. On WAIT_TIMEOUT it logs "Invoke wait timed out", posts that
+log line to the main thread (msg 1147, global atom) and waits again.
+
+That wait never actually waits. When neither a message nor a handle is
+ready, `$msgwait_idle_result` (09a5b, and the direct path in 09b) answers
+WAIT_TIMEOUT at once for every finite timeout and only yields the slice.
+Raising the modeled CPU (`--cpu-blocks-per-second=500000`) did not change
+it: Arx still logged 578k timeouts and ISScript 215k, though the guest clock
+moved only minutes.
+
+Installs still complete. msi's longest phase (Arx's InstallFinalize, about
+one guest hour) is that storm, and the log is mostly that line. The real fix
+is a parked finite message-aware wait, woken by a handle, a new message or
+the deadline. The scheduler's handle-wait path (`waitMultiple`, 20/24-byte
+frames) has no "or a message" condition, and the 24-byte frame is shared
+with WaitForMultipleObjectsEx, so it needs its own flag. Not done.
+
+## Second package: InstallShield ISScript 8 (Pirates! 2004 disc)
+
+`ISScript8.Msi` (713 KB, 6 files, 1 custom action) through the same route:
+"ISScript -- Installation operation completed successfully", exit 0. Its
+files land in `Program Files\Common Files\InstallShield\Driver\8\Intel 32`
+(idriver.exe, idriver2.exe, iscript8.dll, isrt.dll, iuser8.dll, objps8.dll,
+_isres1033.dll) and SelfRegModules returns 1. Notes 2262 (absent optional
+tables) and 2360 are routine. The Pirates! main MSI (`Pirates!.msi` plus the
+830 MB of cabs) and its InstallShield script custom actions were not run.
+
 ## Open
 
 - Why the CLI never showed 1722 before be3d5da3 is not established.
-- An MSI-based corpus installer as acceptance (The Movies demo is deferred).
+- The one-off browser 2381 (web2) is not explained.
+- The browser probe cannot reach the msiexec child instance to press OK on
+  a second-level child; `after-launch.js` looked for `w._children`, which
+  does not exist.
