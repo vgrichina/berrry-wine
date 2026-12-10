@@ -88,9 +88,9 @@ async function gameJob(job) {
     : await run(process.execPath, args, { cwd: b.dir, env }, 900e3);
   const text = r.out + '\n' + r.err;
   const row = { build: job.build, workload: job.workload, rep: job.rep, group: w.group, exit: r.code, signal: r.signal, jobWallMs: r.wallMs };
-  const m = /\[cpu-window\] batches (\d+)\.\.(\d+): user ([\d.]+)s sys ([\d.]+)s wall ([\d.]+)s d3d9-presents (\d+)(?: draws (\d+))?(?: blocks (\d+))?/.exec(text);
+  const m = /\[cpu-window\] batches (\d+)\.\.(\d+): user ([\d.]+)s sys ([\d.]+)s wall ([\d.]+)s(?: d3d9-presents (\d+))?(?: draws (\d+))?(?: blocks (\d+))?/.exec(text);
   if (m) Object.assign(row, { winUserMs: +m[3] * 1000, winSysMs: +m[4] * 1000, winWallMs: +m[5] * 1000,
-    presents: +m[6], draws: m[7] ? +m[7] : null, blocks: m[8] ? +m[8] : null });
+    presents: m[6] ? +m[6] : null, draws: m[7] ? +m[7] : null, blocks: m[8] ? +m[8] : null });
   const s = /Stats: (\d+) API calls, (\d+) batches/.exec(text);
   if (s) Object.assign(row, { apiCalls: +s[1], batches: +s[2] });
   if (wrap && fs.existsSync(wrap.csv)) row.perf = parsePerf(fs.readFileSync(wrap.csv, 'utf8'));

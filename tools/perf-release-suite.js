@@ -18,7 +18,9 @@
 //   --no-perf           skip hardware counters (CPU and emulator counters only)
 //   --publish           commit results to perf-history, refresh the story data
 //   --issues            with --publish: open a GitHub issue per regression (off by default)
-//   --report-only=DIR   re-analyse an existing evidence dir (rows.jsonl + run.json)
+//   --report-only=DIR   re-analyse an existing evidence dir (results.json)
+//   --republish         re-render perf-history's index.html/history.json and the story
+//                       block from the results already on the branch (no new run)
 //
 // The box keeps a cache between runs (~/perf-suite): one clone, one built
 // checkout per commit (built once, reused forever), and game files rsynced
@@ -186,15 +188,19 @@ function publish(result, outDir, { issues }) {
       'One file per run in `results/`; `index.html` charts every series over releases. Method: docs/perf-suite.md on main.\n');
   }
   try {
-    const name = `${result.builds.candidate.label.replace(/[^\w.@-]+/g, '_')}-${result.runId}`;
     fs.mkdirSync(path.join(wt, 'results'), { recursive: true });
     fs.mkdirSync(path.join(wt, 'summaries'), { recursive: true });
-    fs.writeFileSync(path.join(wt, 'results', `${name}.json`), `${JSON.stringify(result, null, 1)}\n`);
-    fs.writeFileSync(path.join(wt, 'summaries', `${name}.md`), report.summaryMarkdown(result));
+    if (result) {
+      const name = `${result.builds.candidate.label.replace(/[^\w.@-]+/g, '_')}-${result.runId}`;
+      fs.writeFileSync(path.join(wt, 'results', `${name}.json`), `${JSON.stringify(result, null, 1)}\n`);
+      fs.writeFileSync(path.join(wt, 'summaries', `${name}.md`), report.summaryMarkdown(result));
+    }
     const runs = fs.readdirSync(path.join(wt, 'results')).filter(f => f.endsWith('.json'))
       .map(f => ({ f, j: JSON.parse(fs.readFileSync(path.join(wt, 'results', f), 'utf8')) }));
-    const boxCpu = result.box.cpuModel;
-    const data = { generatedAt: new Date().toISOString(), box: `${boxCpu}, ${result.box.vcpu} vCPU, Node ${result.box.node}`,
+    // Charts use runs from the newest run's CPU model only.
+    const newest = result || runs.map(r => r.j).sort((a, b) => String(b.finishedAt).localeCompare(String(a.finishedAt)))[0];
+    const boxCpu = newest.box.cpuModel;
+    const data = { generatedAt: new Date().toISOString(), box: `${boxCpu}, ${newest.box.vcpu} vCPU, Node ${newest.box.node}`,
       series: report.history(runs.map(r => r.j), { boxCpu }) };
     fs.writeFileSync(path.join(wt, 'history.json'), `${JSON.stringify(data, null, 1)}\n`);
     const index = runs.map(({ f, j }) => ({ finishedAt: j.finishedAt, baseline: j.builds.baseline.label, candidate: j.builds.candidate.label,
@@ -204,20 +210,26 @@ function publish(result, outDir, { issues }) {
     fs.writeFileSync(path.join(wt, 'index.html'), report.historyPage(data, index));
     sh('git', ['add', 'README.md', 'results', 'summaries', 'history.json', 'index.html'], { cwd: wt, allowFail: true });
     sh('git', ['add', 'results', 'summaries', 'history.json', 'index.html'], { cwd: wt });
-    sh('git', ['commit', '-q', '-m', `perf: ${result.builds.candidate.label} vs ${result.builds.baseline.label} (${result.runId})\n\n` +
-      'Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>'], { cwd: wt });
-    for (let i = 0; i < 3; i++) {
-      const r = sh('git', ['push', '-q', 'origin', 'HEAD:refs/heads/perf-history'], { cwd: wt, allowFail: true });
-      if (r.status === 0) break;
-      sh('git', ['fetch', '-q', 'origin', 'perf-history'], { cwd: wt });
-      sh('git', ['rebase', '-q', 'origin/perf-history'], { cwd: wt });
+    const subject = result ? `perf: ${result.builds.candidate.label} vs ${result.builds.baseline.label} (${result.runId})` : 'perf: regenerate charts';
+    const staged = sh('git', ['diff', '--cached', '--quiet'], { cwd: wt, allowFail: true }).status !== 0;
+    if (staged) {
+      sh('git', ['commit', '-q', '-m', `${subject}\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`], { cwd: wt });
+      let pushed = false;
+      for (let i = 0; i < 3 && !pushed; i++) {
+        pushed = sh('git', ['push', '-q', 'origin', 'HEAD:refs/heads/perf-history'], { cwd: wt, allowFail: true }).status === 0;
+        if (!pushed) {
+          sh('git', ['fetch', '-q', 'origin', 'perf-history'], { cwd: wt });
+          sh('git', ['rebase', '-q', 'origin/perf-history'], { cwd: wt });
+        }
+      }
+      if (!pushed) throw new Error('could not push to perf-history after 3 attempts; the result is still in the evidence dir');
     }
     // Story data + block: written into THIS checkout for the operator to commit.
     fs.mkdirSync(path.join(ROOT, 'docs', 'stats'), { recursive: true });
     fs.writeFileSync(path.join(ROOT, 'docs', 'stats', 'perf-history.json'), `${JSON.stringify(data, null, 1)}\n`);
     updateStory(data);
-    fs.copyFileSync(path.join(wt, 'index.html'), path.join(outDir, 'perf-history-index.html'));
-    if (issues) openIssues(result);
+    if (outDir) fs.copyFileSync(path.join(wt, 'index.html'), path.join(outDir, 'perf-history-index.html'));
+    if (issues && result) openIssues(result);
   } finally {
     sh('git', ['worktree', 'remove', '--force', wt], { cwd: ROOT, allowFail: true });
     sh('git', ['branch', '-D', 'perf-history-new'], { cwd: ROOT, allowFail: true });
@@ -269,6 +281,7 @@ function finish(result, outDir) {
 }
 
 async function main() {
+  if (flag('republish')) { publish(null, null, {}); return; }
   if (opt('report-only')) {
     const dir = path.resolve(opt('report-only'));
     const result = JSON.parse(fs.readFileSync(path.join(dir, 'results.json'), 'utf8'));
@@ -308,7 +321,7 @@ async function main() {
   const prep = prepareBox(c, builds);
   phases.buildSeconds = (Date.now() - p0) / 1000;
   const binDir = `${REMOTE}/bin/${runId}`;
-  c.ssh(`mkdir -p ${binDir} && for d in ${builds.map(b => b.dir).join(' ')}; do cp -as --update=none ${REMOTE}/files/test/binaries/. $d/test/binaries/ 2>/dev/null || true; done`);
+  c.ssh(`mkdir -p ${binDir} && for d in ${builds.map(b => b.dir).join(' ')}; do cp -as --update=none ${REMOTE}/files/test/binaries/. $d/test/binaries/ 2>/dev/null || true; [ -e $d/binaries ] || ln -s test/binaries $d/binaries; done`);
   c.scp(REMOTE_BIN_FILES.map(f => path.join(__dirname, f)), binDir.replace('~/', ''));
   const home = c.ssh('echo $HOME').stdout.trim();
   const abs = p => p.replace(/^~/, home);

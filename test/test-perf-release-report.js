@@ -76,6 +76,13 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
   assert.match(svg, /^<svg viewBox=/);
   assert.match(svg, /lower is better/);
   assert.equal((svg.match(/<circle/g) || []).length, 3);
+  assert.ok(!g.points.some(p => p.workChanged));
+  const D = { commit: 'd'.repeat(40), label: 'next', commitDate: '2026-12-05' };
+  const r3 = { finishedAt: '2026-12-06', box: { cpuModel: 'X' }, builds: { baseline: C, candidate: D },
+    series: R.analyze({ workloads, rows: [game('baseline', 0, 800e6, 1), game('candidate', 0, 700e6, 1, { frameSha: 'zz' })] }) };
+  const g2 = R.history([run('2026-12-02', B, C, 900e6, 800e6), run('2026-12-01', A, B, 1000e6, 950e6), r3], { boxCpu: 'X' }).find(x => x.id === 'g');
+  assert.deepEqual(g2.points.map(p => !!p.workChanged), [false, false, false, true]);
+  assert.match(R.svgChart(g2), /stroke-dasharray/);
   const block = R.storyBlock({ generatedAt: '2026-12-10T00:00:00Z', box: 'X', series: h });
   assert.match(block, /^<!-- perf-history:start/);
   assert.match(block, /<!-- perf-history:end -->$/);

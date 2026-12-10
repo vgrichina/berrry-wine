@@ -112,22 +112,27 @@ expectations with `node test/test-perf-micro.js --update`.
 
 | workload | what | window (batches) | job wall, baseline / candidate |
 |---|---|---|---|
-| heroes2 | Heroes II adventure map (GDI, 8bpp) | 2000..5000 | 14.2 s / 13.8 s |
-| moorhuhn | Moorhuhn shooting round (DirectDraw) | 800..5900 | 65.3 s / 11.1 s |
-| castle_gm5 | GameMaker 5 (Delphi runner) platformer level 1-1 | 4600..4900 | 0.1 s / 35.5 s |
-| jazz2 | Jazz Jackrabbit 2 level (MMX blitters) | 14500..25000 | 67.9 s / 38.6 s |
-| quake2_soft | Quake II demo1, software renderer, walking/firing | 1200..2400 | 24.6 s / 16.9 s |
-| starcraft | StarCraft Terran mission 1 (Tips dialog over live map) | 4800..5300 | 60.2 s / 58.6 s |
-| heroes3 | Heroes III adventure-map minimap drag (Miles audio thread) | 1945..2445 | 37.1 s / 36.8 s |
-| startup_notepad | notepad.exe boot to its first painted window (whole process: node + wasm compile + PE load) | whole run to batch 60 | 0.6 s / 0.6 s |
-| startup_calc | calc.exe boot to its first painted window (whole process) | whole run to batch 60 | 0.6 s / 0.7 s |
-| micro | tools/perf-micro.js synthetic x86 hot loops (one row per shape) | whole tool run | 10.0 s / 9.7 s |
-| api_storm | synthetic PE: GetTickCount + PeekMessageA loop (Win32 dispatch cost per API call) | 50..2000 | 1.1 s / 3.2 s |
-| thread_pingpong | synthetic PE: two threads ping-pong auto-reset events (thread switch per round trip) | 50..4000 | 1.2 s / 1.2 s |
-| raster | software D3D9 rasterizer, one 640x480 quad: sliver (setup only), flat8 (8-op pixel shader VM), bilinear (texture sampling) | whole tool run | 11.9 s / 12.7 s |
-| gdi_blit | WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600 | whole tool run | 11.1 s / 11.4 s |
+| heroes2 | Heroes II adventure map (GDI, 8bpp) | 2000..5000 | 9.8 s / 9.0 s |
+| moorhuhn | Moorhuhn shooting round (DirectDraw) | 800..5900 | 46.9 s / 7.4 s |
+| castle_gm5 | GameMaker 5 (Delphi runner) platformer level 1-1 | 4600..4900 | 1.2 s / 29.3 s |
+| jazz2 | Jazz Jackrabbit 2 level (MMX blitters) | 14500..25000 | 54.7 s / 31.4 s |
+| quake2_soft | Quake II demo1, software renderer, walking/firing | 1200..2400 | 17.5 s / 12.4 s |
+| starcraft | StarCraft Terran mission 1 (Tips dialog over live map) | 4800..5300 | 57.5 s / 55.3 s |
+| heroes3 | Heroes III adventure-map minimap drag (Miles audio thread) | 1945..2445 | 28.4 s / 27.0 s |
+| startup_notepad | notepad.exe boot to its first painted window (whole process: node + wasm compile + PE load) | whole run to batch 60 | 0.5 s / 0.4 s |
+| startup_calc | calc.exe boot to its first painted window (whole process) | whole run to batch 60 | 0.4 s / 0.5 s |
+| micro | tools/perf-micro.js synthetic x86 hot loops (one row per shape) | whole tool run | 7.0 s / 7.0 s |
+| api_storm | synthetic PE: GetTickCount + PeekMessageA loop (Win32 dispatch cost per API call) | 50..2000 | 0.9 s / 2.5 s |
+| thread_pingpong | synthetic PE: two threads ping-pong auto-reset events (thread switch per round trip) | 50..4000 | 0.8 s / 1.0 s |
+| raster | software D3D9 rasterizer, one 640x480 quad: sliver (setup only), flat8 (8-op pixel shader VM), bilinear (texture sampling) | whole tool run | 8.3 s / 8.0 s |
+| gdi_blit | WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600 | whole tool run | 7.8 s / 8.2 s |
 
-Sum of job wall over all 56 jobs: 18.6 lane-minutes.
+Sum of job wall over all 56 jobs: 14.7 lane-minutes.
+
+Timeline of the headline run (2026-11-25 vs main, `--reps=2 --lanes=4`): file sync 5 s (rsync, nothing changed),
+box prep + building the new main commit 33 s, 56 jobs on 4 lanes 233 s, analysis + publish ~35 s: **5.1 min wall** by the suite's clock and 5.7 min
+by `time` including the laptop-side git fetch. When both builds are new, add one ~20-40 s build (the two build in parallel). A first
+run on a fresh box also pays the clone, `npm install`, and the game-file upload (294 MB; upload-bound, minutes on a home uplink).
 
 Dropped, with reasons:
 - **Spelunky Classic**: 70-135 s of GameMaker boot before its window. The
@@ -175,6 +180,9 @@ is one more reason it is secondary.
 4. tells you to run `node tools/gen-site-pages.js` and commit `story.html` with
    the two files above.
 
+`--republish` re-renders `history.json`, `index.html` and the story block from the results already on the branch. Use it after changing
+the chart code; it adds no new result.
+
 It never deploys. GitHub Pages is not enabled for this repository; the branch's
 `index.html` is ready if it ever is.
 
@@ -197,4 +205,55 @@ Each run writes `scratch/runs/<UTC>-perf-suite/`. It holds:
 
 ## Results
 
-The latest run's table is the newest file under `summaries/` on the `perf-history` branch.
+First published run, 2026-12-10, run `20261210T065006Z` (results: `results/main@2a2222d8c-20261210T065006Z.json` on the
+`perf-history` branch). Back-points 2026-10-05 -> 2026-10-23-uplink -> 2026-11-25 were run the same day. Most game rows are void across
+those older pairs, because a month of compatibility work changes what the scripted input reaches. The micro group compares cleanly
+all the way back.
+
+Box: AMD EPYC (4 vCPU), Node v24.22.1, V8 13.6.233.17-node.58. Baseline `0b9673de5`, candidate `2a2222d8c`. 2 reps per build, suite wall time 5.1 min.
+
+Lower is better everywhere. **Instructions** = native instructions retired (perf `instructions:u`) inside the fixed measured window; they do not move with box load, so a change past max(1%, 2x noise band) is real. **CPU** = task-clock ms in the same window, the noisier secondary signal (threshold max(3%, 2x band)). Micro rows are native instructions per guest x86 instruction. "void" means the work was not identical (reps disagreed, or the candidate produced different output), so no delta is claimed.
+
+| workload | primary | baseline | candidate | delta | band | CPU delta | verdict |
+|---|---|---:|---:|---:|---:|---:|---|
+| castle_gm5 | instructions | - | 78.578 G | - | - | - | void (baseline: 2 rep(s) failed: guest exited before the window closed (at batch 4123, window 4600..4900): this build does not run the route) |
+| heroes2 | instructions | 86.393 G | 81.090 G | -6.14% | 0.04% | -9.92% | improved |
+| heroes3 | instructions | 109.336 G | 102.254 G | -6.48% | 0.29% | -5.17% | void (output changed: frameSha baseline 0c669bed107d9fde vs candidate 3024e808bf8a70d0) |
+| jazz2 | instructions | 396.678 G | 89.011 G | -77.56% | 0.11% | -77.01% | void (output changed: frameSha baseline 50d7d62231e4f42c vs candidate 7bf147e34accd37c) |
+| moorhuhn | instructions | 699.891 G | 83.578 G | -88.06% | 0.00% | -87.72% | void (output changed: frameSha baseline 408d52cc62163c9f vs candidate 6fbe5fd7487f8834) |
+| quake2_soft | instructions | 146.714 G | 102.725 G | -29.98% | 0.05% | -29.74% | void (output changed: frameSha baseline 4d92887c91797066 vs candidate 70b982e1c3d71131) |
+| starcraft | instructions | 133.338 G | 127.975 G | -4.02% | 0.06% | -4.96% | improved |
+| startup_calc | instructions | 3.156 G | 3.692 G | +16.96% | 16.63% | +7.52% | same |
+| startup_notepad | instructions | 3.464 G | 3.384 G | -2.29% | 3.91% | -5.27% | void (output changed: frameSha baseline a20d659e25aefb1b vs candidate fe7c69982f6a21dc) |
+| api_storm | instructions | 6.496 G | 32.946 G | +407.19% | 1.23% | +390.43% | **regressed** |
+| micro/alu_flags | nativeInsnPerInsn | 86.04 | 85.88 | -0.19% | 0.00% | +5.97% | same |
+| micro/branchy | nativeInsnPerInsn | 105 | 100 | -4.17% | 0.00% | -4.31% | improved |
+| micro/call_ret | nativeInsnPerInsn | 177 | 151 | -14.59% | 0.00% | -18.62% | improved |
+| micro/gdi-1-1-800x600-16bpp | cpuMs | 0.02 ms | 0.02 ms | +16.29% | 41.22% | +16.29% | same |
+| micro/gdi-1-1-800x600-24bpp | cpuMs | 0.02 ms | 0.02 ms | -0.31% | 10.86% | -0.31% | same |
+| micro/gdi-1-1-800x600-32bpp | cpuMs | 0.14 ms | 0.14 ms | +1.81% | 2.44% | +1.81% | same |
+| micro/gdi-1-1-800x600-8bpp | cpuMs | 15.25 ms | 13.01 ms | -14.69% | 7.25% | -14.69% | improved |
+| micro/gdi-downscale-800x600-517x389-24bpp | cpuMs | 0.27 ms | 0.25 ms | -5.48% | 0.76% | -5.48% | improved |
+| micro/gdi-upscale-517x389-800x600-24bpp | cpuMs | 0.63 ms | 0.63 ms | +0.75% | 9.55% | +0.75% | same |
+| micro/mem_direct | nativeInsnPerInsn | 88.61 | 88.86 | +0.28% | 0.10% | -4.08% | same |
+| micro/mem_sparse | nativeInsnPerInsn | 103 | 106 | +2.39% | 0.08% | -5.36% | **regressed** |
+| micro/mmx | nativeInsnPerInsn | 145 | 174 | +20.17% | 0.01% | -0.06% | **regressed** |
+| micro/page_walk | nativeInsnPerInsn | 124 | 108 | -12.76% | 0.12% | -2.66% | improved |
+| micro/raster-bilinear | cpuMs | 45.00 ms | 36.24 ms | -19.47% | 24.87% | -19.47% | same |
+| micro/raster-flat8 | cpuMs | 43.75 ms | 40.55 ms | -7.30% | 8.33% | -7.30% | same |
+| micro/raster-sliver | cpuMs | 6.31 ms | 1.66 ms | -73.77% | 7.25% | -73.77% | improved |
+| micro/rep_string | nativeInsnPerInsn | 403 | 403 | +0.07% | 10.31% | -18.92% | same |
+| micro/smc | nativeInsnPerInsn | 820 | 931 | +13.53% | 0.33% | -18.26% | **regressed** |
+| micro/sse | nativeInsnPerInsn | 128 | 128 | -0.19% | 0.35% | -11.11% | same |
+| micro/x87_chain | nativeInsnPerInsn | 168 | 453 | +169.86% | 0.00% | +108.02% | **regressed** |
+| thread_pingpong | instructions | 6.101 G | 4.443 G | -27.17% | 1.93% | +26.42% | improved |
+
+Wasm: 2026-11-25 2471 KB (build ? s) -> main@2a2222d8c 2671 KB (build 18.3 s).
+
+Read with care:
+- **api_storm +407%** is real and load-proof. It is the same 1.33M GetTickCount/PeekMessageA calls in the same blocks, at 4.9k -> 24.7k
+  native instructions per call.
+- **x87_chain +170%** is the x87 fuse pass being off on main (x87-refold is restoring it).
+- jazz2 / moorhuhn / quake2 drop 30-88%, but each ends on a different frame than the release. Part of that is behaviour, not speed, so
+  they are void.
+- `startup_*` counts all threads, including V8's background compile. Its band is 2-17%, which is why it rarely gives a verdict.
