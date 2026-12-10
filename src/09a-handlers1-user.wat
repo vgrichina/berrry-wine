@@ -749,7 +749,7 @@
 
   (func $copy_control_class_name
     (param $hwnd i32) (param $buf i32) (param $max i32) (result i32)
-    (local $src i32) (local $len i32) (local $buf_wa i32)
+    (local $src i32) (local $len i32) (local $i i32)
     (local.set $src (call $wnd_registered_class_name (local.get $hwnd)))
     (if (i32.eqz (local.get $src))
       (then (local.set $src (call $control_class_name_ptr (local.get $hwnd)))))
@@ -758,13 +758,56 @@
     (local.set $len (call $strlen (local.get $src)))
     (if (i32.ge_u (local.get $len) (local.get $max))
       (then (local.set $len (i32.sub (local.get $max) (i32.const 1)))))
-    (local.set $buf_wa (call $g2w (local.get $buf))) (call $memcpy (local.get $buf_wa) (local.get $src) (local.get $len))
-    (i32.store8 (i32.add (local.get $buf_wa) (local.get $len)) (i32.const 0))
+    (block $done (loop $copy
+      (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
+      (call $gs8 (i32.add (local.get $buf) (local.get $i))
+        (i32.load8_u (i32.add (local.get $src) (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $copy)))
+    (call $gs8 (i32.add (local.get $buf) (local.get $len)) (i32.const 0))
+    (local.get $len))
+
+  ;; The host needs linear storage, but neither caller capacity nor an
+  ;; internal heap allocation proves a contiguous physical span. Start with
+  ;; enough staging for a Win32 class name, growing only if the host fills it.
+  ;; Scatter just the returned bytes and NUL, never the caller's unused tail.
+  (func $host_class_name_to_guest (param $hwnd i32) (param $buf i32)
+    (param $max i32) (result i32)
+    (local $capacity i32) (local $tmp i32) (local $span i32)
+    (local $len i32) (local $i i32)
+    (call $gs8 (local.get $buf) (i32.const 0))
+    (local.set $capacity (select (local.get $max) (i32.const 512)
+      (i32.lt_u (local.get $max) (i32.const 512))))
+    (loop $retry
+      (local.set $tmp (call $heap_alloc (local.get $capacity)))
+      (if (i32.eqz (local.get $tmp)) (then (return (i32.const 0))))
+      (local.set $span (call $guest_span_in (local.get $tmp) (local.get $capacity)))
+      (local.set $len (call $host_get_window_class
+        (local.get $hwnd) (local.get $span) (local.get $capacity)))
+      (if (i32.and
+            (i32.eq (local.get $len) (i32.sub (local.get $capacity) (i32.const 1)))
+            (i32.lt_u (local.get $capacity) (local.get $max)))
+        (then
+          (call $guest_span_release (local.get $span) (local.get $capacity))
+          (call $heap_free (local.get $tmp))
+          ;; capacity + min(capacity, max-capacity) cannot wrap.
+          (local.set $capacity (i32.add (local.get $capacity)
+            (select (local.get $capacity) (i32.sub (local.get $max) (local.get $capacity))
+              (i32.lt_u (local.get $capacity) (i32.sub (local.get $max) (local.get $capacity))))))
+          (br $retry)))
+      (block $done (loop $copy
+        (br_if $done (i32.gt_u (local.get $i) (local.get $len)))
+        (call $gs8 (i32.add (local.get $buf) (local.get $i))
+          (i32.load8_u (i32.add (local.get $span) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $copy)))
+      (call $guest_span_release (local.get $span) (local.get $capacity))
+      (call $heap_free (local.get $tmp)))
     (local.get $len))
 
   ;; GetClassNameA(hwnd, lpClassName, nMaxCount) → chars copied
   (func $handle_GetClassNameA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $len i32) (local $src i32) (local $i i32) (local $span i32)
+    (local $len i32) (local $src i32) (local $i i32)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
     (if (i32.or (i32.eqz (local.get $arg1)) (i32.le_s (local.get $arg2) (i32.const 0)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
@@ -787,12 +830,8 @@
         (call $gs8 (i32.add (local.get $arg1) (local.get $len)) (i32.const 0))
         (i32.store offset=0 (global.get $reg_base) (local.get $len))
         (return)))
-    ;; The host import consumes linear storage. Gather/scatter the caller's
-    ;; output so unknown and renderer-owned HWNDs also support shared memory.
-    (local.set $span (call $guest_span_in (local.get $arg1) (local.get $arg2)))
-    (i32.store offset=0 (global.get $reg_base) (call $host_get_window_class
-      (local.get $arg0) (local.get $span) (local.get $arg2)))
-    (call $guest_span_writeback (local.get $arg1) (local.get $span) (local.get $arg2))
+    (i32.store offset=0 (global.get $reg_base) (call $host_class_name_to_guest
+      (local.get $arg0) (local.get $arg1) (local.get $arg2)))
   )
 
   ;; A local WND_RECORDS entry, the permanent desktop, or a top-level window

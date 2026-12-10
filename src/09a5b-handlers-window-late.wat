@@ -2723,8 +2723,8 @@ GetTopWindow(hWnd) — 1 arg stdcall
     (if (i32.ge_s (local.get $control_len) (i32.const 0))
       (then (local.set $len (local.get $control_len)))
       (else
-        (local.set $len (call $host_get_window_class
-          (local.get $arg0) (call $g2w (local.get $tmp)) (local.get $arg2)))))
+        (local.set $len (call $host_class_name_to_guest
+          (local.get $arg0) (local.get $tmp) (local.get $arg2)))))
     (drop (call $ansi_to_wide (local.get $tmp) (local.get $arg1) (local.get $arg2)))
     (call $heap_free (local.get $tmp))
     (i32.store offset=0 (global.get $reg_base) (local.get $len))
