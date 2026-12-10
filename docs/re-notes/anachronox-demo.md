@@ -127,3 +127,13 @@ is still possible.
 - `ui.dll` (base 0x10000000) `0x1000de20`: sweeps the 8192-entry widget table
   at `0x100e8f60` (then `0x10055de0`) freeing every entry owned by its
   argument; the hottest code on the Whitendon loading screen.
+
+## 2026-12-10: Miles import from the plugin DLL
+
+`_AIL_set_redist_directory@4` "unimplemented" at batch 11231 was a loader bug,
+not a missing API. `ANOXDATA\PLUGINS\anoxsnd.dll` imports `mss32.dll`, which
+lives in the game directory; the dependency walk only looked beside the
+importer, so the imports fell to WAT stubs. ba75c9afb adds the standard-search
+fallback (`dependencyLookups` in lib/process-boot.js). Now anoxsnd.dll and
+mp3dec.asi bind the real mss32.dll and a 60 s run is on "One Moment......"
+loading the game DLLs. Evidence `scratch/runs/20261210T0630Z-corpus-fixes/`.

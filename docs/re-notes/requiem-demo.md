@@ -51,3 +51,11 @@ fires), Fire shoots (shells 60 -> 54).
 ## Not checked
 
 Audio (Miles), the 3Dfx and software renderers, mouse look, angelic powers.
+
+## 2026-12-10: DirectX version check
+
+`ReqDemo_D3D.exe` around 0x464640-0x4647c8 reads HKLM\Software\Microsoft\DirectX
+`Version` and strstr's it against "4.07"/"4.7" down to "4.03"/"4.3"; anything
+else (including the 9.0c default "4.09.00.0904") reads as "Sorry, DirectX 6 or
+later is required." lib/apps.js gives it `Version` "4.07.00.0700" via
+`startupRegistry` (bbfafec74); it then reaches its title screen. Evidence `scratch/runs/20261210T0630Z-corpus-fixes/`.
