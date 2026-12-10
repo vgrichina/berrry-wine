@@ -4981,18 +4981,18 @@
   ;; help callback/context, and language affect decoration/notifications but
   ;; not the owner/text/caption/button behavior this renderer implements.
   (func $handle_MessageBoxIndirectA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $p i32)
     (if (i32.eqz (local.get $arg0))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
         (return)))
-    (local.set $p (call $g2w (local.get $arg0)))
+    ;; Read only the consumed fields through guest authority before entering
+    ;; the modal core; no linear alias or span survives the dialog yield.
     (call $handle_MessageBox_core
-      (i32.load offset=4 (local.get $p))
-      (i32.load offset=12 (local.get $p))
-      (i32.load offset=16 (local.get $p))
-      (i32.load offset=20 (local.get $p))
+      (call $gl32 (i32.add (local.get $arg0) (i32.const 4)))
+      (call $gl32 (i32.add (local.get $arg0) (i32.const 12)))
+      (call $gl32 (i32.add (local.get $arg0) (i32.const 16)))
+      (call $gl32 (i32.add (local.get $arg0) (i32.const 20)))
       (i32.const 8) (i32.const 0)))
 
   ;; 70: MessageBeep(uType) — play system sound via host
