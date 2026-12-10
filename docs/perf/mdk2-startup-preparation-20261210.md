@@ -12,11 +12,16 @@ are API observations, not performance measurements.
 Evidence: `scratch/runs/mdk2-startup-contract-20261210T2684/`.
 Source at preparation was published main
 `9dca6598fe9dbfb8d9b28b0740bb9b7c83d2cfa9`; Node 24.22.1 locked full build
-passed, with its wall-budget warning only. Every actual game compile used
-module SHA-256 `ba27df4c6310d8bab61fce8bf660c3396fb442584f24a4fe64140611f8901410`.
-The run retains that module compressed, source hashes and relevant before/after
-diffs. Concurrent main moved afterwards; the later raster changes are not
-claimed as tested by this module. Root's snapshot VFS work was not exercised.
+passed, with its wall-budget warning only. Both diagnostic boots actually
+compiled `ba27df4c6310d8bab61fce8bf660c3396fb442584f24a4fe64140611f8901410`.
+The subsequent ordinary boot actually compiled the shared build after the
+laptop's raster update on main `716832148`:
+`c470fbc6ded08149477f7d692a65bfcde33cfbbc492c18971862408fdfa0dae8`.
+The run retains both modules compressed, source hashes, published runtime
+progression and relevant before/after diffs. A second Node 24 locked build
+also passes for the ordinary module. Root's snapshot VFS work was not exercised.
+Initial documentation incorrectly assigned the first module to every boot;
+the actual-compile audit caught this and the correction preserves each scope.
 
 ## Fresh ordinary consequence
 
