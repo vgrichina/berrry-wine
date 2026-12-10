@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "f7c0bbeea9df8ae365b30143aca0443aca3ca142ad23e7ee80ba4bcf70a6c0c3",
+      "sha256": "f6dff3261f37f4c7f9920a72b1e738a95ff413e89968595db110f06ce5b20c98",
+      "reason": "h3-cursor: run() reports last_run_blocks from $run_budget_start (equal to max_blocks unless the new end_run_slice export gave back the unspent budget); guest Worker ends a plain slice run() at the first empty check_input after a present; host publishes a waiting frame at the slice boundary when the display has been idle >=20 ms. No callback, EIP or ownership change."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "f19dae7a85aaef9727bd880e8dbc85ad1181eba45b347a9bb5b173f56dde053d",
+      "sha256": "ed9284bce89a0ea4dcc0c86a49c4a84752e47e3d1070a775859a9e52eaf9ac97",
+      "reason": "h3-cursor: run() reports last_run_blocks from $run_budget_start (equal to max_blocks unless the new end_run_slice export gave back the unspent budget); guest Worker ends a plain slice run() at the first empty check_input after a present; host publishes a waiting frame at the slice boundary when the display has been idle >=20 ms. No callback, EIP or ownership change."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "$run",
+      "baseSHA256": "6ce2417213c3bde7ea169157c0aab8d365e99ec49e90759b2e21928e9569934e",
+      "sha256": "1a6c73799dbdcc771499ea393fcc7cc676ba734001f0ed5f95cb4d027d6b798a",
+      "reason": "h3-cursor: run() reports last_run_blocks from $run_budget_start (equal to max_blocks unless the new end_run_slice export gave back the unspent budget); guest Worker ends a plain slice run() at the first empty check_input after a present; host publishes a waiting frame at the slice boundary when the display has been idle >=20 ms. No callback, EIP or ownership change."
+    }
+  ]
+}

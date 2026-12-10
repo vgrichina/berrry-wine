@@ -222,6 +222,13 @@ const WORKER_MAIN_ASLEEP_HOLD_MS = 16;
 // ends after this long at the latest, so per-instance state that is only
 // synced at slice boundaries -- the loaded-DLL count -- is never staler.
 const WORKER_FREE_RUN_SLICE_MS = 50;
+// A boundary that finds a frame waiting publishes it at once, instead of
+// arming a rAF, when nothing has been uploaded for this long: the display is
+// idle, so there is nothing to coalesce with, and the rAF would only add up
+// to a display frame plus (Worker mode) the rest of whichever slice it lands
+// in. Longer than one 60 Hz frame, so a guest presenting every display frame
+// stays on the rAF path and keeps one upload per frame.
+const PRESENT_IDLE_DISPLAY_MS = 20;
 
 // ---------------------------------------------------------------------------
 // Frozen (agent-stepped) mode — docs/design-agent-control.md
@@ -1260,6 +1267,8 @@ class WineAssembly {
     // Keep the following few slices short as well so dequeue, dispatch, paint,
     // and presentation cannot disappear inside a fresh 100k-block slice.
     this._workerInputBurstSlices = 0;
+    // When _presentNow last moved pixels (see PRESENT_IDLE_DISPLAY_MS).
+    this._lastPresentUploadAt = -Infinity;
     // Real-Worker block cost changes drastically between a loader, a menu and
     // gameplay. Learn a presentation-sized budget from completed slices rather
     // than forcing every phase through one app-wide block count.
@@ -7625,7 +7634,29 @@ class WineAssembly {
       if (uploaded || this._dxLockDeferred) this._queuePresentFrame();
       return;
     }
-    if (this._presentWanted()) this._queuePresentFrame();
+    if (!this._presentWanted()) return;
+    // The display has been idle: this frame has nothing to coalesce with, and
+    // waiting for the rAF would cost up to a display frame plus, in Worker
+    // mode, the rest of the slice that frame lands in (publication is held
+    // while one runs). Heroes III's software cursor presents a small rect
+    // every 33 ms while the mouse moves; publishing at the boundary took the
+    // ~26 ms median from its present to the canvas (WebKit, Worker mode).
+    // The canvas shows it at the next display frame, as a rAF upload would.
+    const idleFor = WineAssembly._wallNow() - this._lastPresentUploadAt;
+    if (idleFor >= PRESENT_IDLE_DISPLAY_MS) {
+      let uploaded;
+      try {
+        uploaded = this._presentNow();
+      } catch (error) {
+        console.error('[present] boundary frame failed:', error);
+        return;
+      }
+      if (uploaded) return;
+      // Held by another writer or a locked surface: the rAF retries it.
+      if (this._dxLockDeferred || this._presentWanted()) this._queuePresentFrame();
+      return;
+    }
+    this._queuePresentFrame();
   }
 
   // The renderer arms a rAF of its own on every scheduleRepaint(). While a
@@ -7767,6 +7798,7 @@ class WineAssembly {
       }
     }
     const uploaded = (dx || composited) ? 1 : 0;
+    if (uploaded) this._lastPresentUploadAt = WineAssembly._wallNow();
     if (perf && perf.frameUpload) perf.frameUpload(performance.now() - t0, uploaded);
     return uploaded;
   }

@@ -922,8 +922,10 @@
     ;; What this call actually got through. $block_budget can end up negative --
     ;; a fold retires k blocks in one go and subtracts all k -- so this can read
     ;; slightly above the budget it was given; that is honest, not a wrap.
+    ;; $run_budget_start is $max_blocks unless end_run_slice gave back the
+    ;; unspent part of the budget.
     (global.set $last_run_blocks
-      (i32.sub (local.get $max_blocks) (global.get $block_budget)))
+      (i32.sub (global.get $run_budget_start) (global.get $block_budget)))
     ;; Bank this call's blocks and give an outer (re-entrant) call its own
     ;; start back, so $blocks_now stays monotonic across nesting.
     (global.set $blocks_retired_base
@@ -990,6 +992,20 @@
   (func (export "get_last_run_blocks") (result i32) (global.get $last_run_blocks))
   (func (export "get_last_run_halt")   (result i32) (global.get $last_run_halt))
   (func (export "get_block_budget")    (result i32) (global.get $block_budget))
+  ;; End the current run() at the next block boundary, as if its budget had
+  ;; run out, without claiming the unspent blocks: the start moves down by
+  ;; what was left, so get_last_run_blocks still reports what actually ran
+  ;; (the Worker's adaptive slice sizing reads it as a speed sample). Called
+  ;; from a host import, i.e. mid-block; the block finishes normally. The
+  ;; guest Worker uses it to end a slice at the guest's first empty input
+  ;; poll after a present, so the frame reaches the page now rather than at
+  ;; the end of a ~12 ms slice (lib/guest-rpc.js check_input).
+  (func (export "end_run_slice")
+    (if (i32.gt_s (global.get $block_budget) (i32.const 0))
+      (then
+        (global.set $run_budget_start
+          (i32.sub (global.get $run_budget_start) (global.get $block_budget)))
+        (global.set $block_budget (i32.const 0)))))
 
   ;; Diagnostic switch, see $virtual_leak_small_releases in 01-header.wat. The
   ;; argument is the largest release, in bytes, to turn into a no-op; 0 restores

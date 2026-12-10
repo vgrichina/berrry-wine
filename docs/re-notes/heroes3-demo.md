@@ -1144,3 +1144,46 @@ AFTER independent byte-exact recovery proof and executable recovery tests; recip
 no closed helper is retried. Actual paired2297, prepared136pub/fiveUSER/sourceabstractclock/40diagnosticFAIL/priorwatchdogGAP
 and full2993/native5+5/corpus incompleteness remain unchanged. No new timing;
 new box ID/state/expiry/stop receipt null; no archived contact/workers.
+
+## Software cursor latency in the browser (2026-12-10, run 20261210T1600Z-h3-cursor)
+
+**The cursor is software.** h3demo.exe imports only LoadCursorA, SetCursor, ShowCursor and GetCursorPos. It calls LoadCursorA(0, IDC_ARROW) and SetCursor, then ShowCursor(FALSE) (ret 0x4e2de8), so the page shows `cursor: none` and the arrow is blitted into the primary. It is **not** driven by WM_MOUSEMOVE:
+- The idle hook 0x4c8650 calls the cursor manager tick 0x4e38f0.
+- That tick keeps a 33 ms deadline: `[0x5ff6a4]`, `add eax,0x21`, `max(now, deadline+33)`.
+- When the deadline passes, the tick calls 0x4e2f60. That function reads the live position with GetCursorPos (call at 0x4e2fc8 through `[0x5b41c8]`, then ScreenToClient through `[0x5b41c4]`) and Blts the cursor rect to the primary (0x58dd20).
+- The cursor object keeps x/y at `[esi+0x6c]`/`[esi+0x70]` (clamped against 800/600). The object is on the heap.
+
+So the game's redraw cadence is a 0–33 ms floor, mean about 16 ms, and moving the cursor presents nothing in between. The CLI shows the same: input → blit was p50 6 batches / max 14 batches at 2 ms per batch.
+
+**Ruled out:**
+- *GetCursorPos in Worker mode.* It is answered locally from SLOT.MOUSE_X/Y, which the page publishes on every pointer move (renderer `_setMousePoint` → broker). It needs no round trip and is never stale; bab608167 does not touch it.
+- *The clock spin park.* It parks for about 1 ms.
+- *The per-present cost.* Each upload converts the full 800×600 surface, but that takes 2–3 ms and runs at most once per display frame. It is not where the latency is.
+
+**Where the time went before the fix** (`tools/web-mouse-latency.js`, menu, 40 moves, headful):
+- *DIB change → page upload: 21–24 ms p50.* The present waited out the rest of its ~12 ms Worker slice, because the page composites only between slices. It then waited for a rAF. That rAF usually landed inside the next slice, so it also waited for the next slice boundary.
+
+**The fix:**
+- *Worker.* After a present (gdi_surface_upload or dx_trace 5/6), the guest's next *empty* local check_input ends the slice through the new WAT export `end_run_slice`. That is the point where the game is back in its message loop and the frame is finished. The cut runs at most once per 16 ms and only inside a plain slice run().
+- *Page.* `host._presentAtBoundary` publishes a waiting frame immediately when nothing has been uploaded for 20 ms (`PRESENT_IDLE_DISPLAY_MS`). A guest presenting every display frame stays on the rAF path.
+
+The result: d2 dropped to 1–3 ms.
+
+| Engine (Playwright, headful) | Load (1 min) | Base p50 / p90 / mean (ms) | Fix p50 / p90 / mean (ms) |
+|---|---|---|---|
+| WebKit r1 | 71 / 81 | 47.2 / 66.9 / 55.6 | 35.7 / 47.0 / 36.4 |
+| WebKit r2 | 23 / 20 | 53.8 / 72.2 / 61.4 | 27.2 / 37.3 / 29.5 |
+| Chromium r1 | 15 / 16 | 66.6 / 82.1 / 65.5 | 38.7 / 57.4 / 38.1 |
+| Chromium r2 | 18 / 18 | 66.2 / 80.0 / 63.2 | 44.4 / 60.2 / 41.1 |
+
+The figures are pointer event to the first rAF after the composite that shows the new cursor position.
+
+**What remains after the fix:**
+- *The game's 33 ms timer.* This is the floor. Do not fake the cursor in the page.
+- *The upload and composite.* About 4 ms.
+- *Waiting for the next vsync.* Up to one display frame.
+- *Chromium's own pointermove delivery.* Chromium aligns pointermove to frames, about 9–12 ms from event timestamp to the handler; WebKit takes 0.2 ms.
+
+Main Worker slices went from 64–68 to 66–94 per second, with slice p50 unchanged at about 11 ms.
+
+Real Safari was not driven. The owner's Safari was left alone, so the WebKit numbers come from Playwright's WebKit 26 build.

@@ -63,6 +63,10 @@ function driveHost(memory, configured = 100000) {
     displays.push(r.inputQueue.length);
   };
   wine.renderer = r;
+  // A display that was just fed (the clock here never moves), so completed
+  // slices publish through the display frame this test drives. A boundary
+  // after an idle display publishes at once instead: test-host-raf-present.js.
+  wine._lastPresentUploadAt = 100;
   wine.memory = memory;
   wine.instance = { exports: {} };
   r.wasm = r.mainWasm = wine.instance;

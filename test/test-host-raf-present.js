@@ -16,6 +16,10 @@
 //   - stop() flushes a pending frame and drops the rAF
 //   - an idle loop arms no rAF at all
 //   - with no rAF (a non-DOM host) the boundary presents synchronously
+//   - a frame that finds the display idle (nothing uploaded for 20 ms) is
+//     published at its boundary, without waiting for a rAF; the rest of this
+//     file starts each host with a display that was just fed, so it tests the
+//     coalescing path
 // plus the perf HUD's upload counter, which is what keeps "PRESENT/s" (guest
 // presents) and "upload/s" (canvas uploads) apart.
 
@@ -31,13 +35,14 @@ const { createCanvas } = require('../lib/raster-canvas');
 const hostPath = path.join(__dirname, '..', 'host.js');
 const hostSource = fs.readFileSync(hostPath, 'utf8');
 
-function makeHost({ withRaf, actualRenderer = false }) {
+function makeHost({ withRaf, actualRenderer = false, displayIdle = false }) {
+  const clock = { now: 100 };
   const rafQueue = new Map();
   let rafSeq = 0;
   const metrics = [];
   const errors = [];
   const context = { URLSearchParams, console: { ...console, error: (...args) => errors.push(args) }, setTimeout, clearTimeout,
-    performance: { now: () => 100 },
+    performance: { now: () => clock.now },
     window: { WinePerf: { enabled: true, stepBegin() {}, stepEnd() {}, mark() {}, countBlocks() {},
       frameUpload: (ms, uploaded) => metrics.push(uploaded) } } };
   if (!actualRenderer) {
@@ -54,6 +59,8 @@ function makeHost({ withRaf, actualRenderer = false }) {
   const wine = new context.WineAssembly();
   wine.logToUI = message => { throw new Error(message); };
   wine._releaseGuestMemory = () => {}; // No runtime/memory owner in this fixture.
+  // A display that has just been given a frame: boundaries coalesce into rAF.
+  if (!displayIdle) wine._lastPresentUploadAt = clock.now;
   if (withRaf) wine.__rafForTest = context.requestAnimationFrame;
   const log = { uploads: [], composites: 0, pacedCalls: 0, unpacedCalls: 0,
     sliceSync: [], publications: [] };
@@ -101,7 +108,7 @@ function makeHost({ withRaf, actualRenderer = false }) {
     for (const cb of cbs) cb();
     return cbs.length;
   };
-  return { wine, log, metrics, errors, present, fireRaf, rafQueue, isHeld: () => held };
+  return { wine, log, metrics, errors, present, fireRaf, rafQueue, clock, isHeld: () => held };
 }
 
 // Drive host.js's own Worker loop (_runThreaded) with a controllable slice.
@@ -265,6 +272,46 @@ function driveWorkerLoop(h) {
     try { h.wine.stop({ repaint: false }); } catch (_) {}
     assert.deepStrictEqual(h.log.uploads, [6, 8, 9, 10, 11, 12, 13, 14], 'stop() puts the final frame on the canvas');
     assert.strictEqual(h.rafQueue.size, 0, 'stop() drops the pending rAF (it would hold the host alive)');
+  }
+
+  // ---- an idle display: the boundary publishes at once ---------------------
+  // Heroes III's software cursor presents a small rect every 33 ms; arming a
+  // rAF made each one wait up to a display frame plus the rest of the slice
+  // that frame landed in.
+  {
+    const h = makeHost({ withRaf: true, displayIdle: true });
+    const loop = driveWorkerLoop(h);
+    await loop.finishSlice({ presents: 1 });
+    assert.deepStrictEqual(h.log.uploads, [1], 'an idle display takes the frame at its boundary');
+    assert.strictEqual(h.rafQueue.size, 0, 'and arms no rAF for it');
+    // Another frame inside the same display frame coalesces as before.
+    await loop.finishSlice({ presents: 2 });
+    assert.deepStrictEqual(h.log.uploads, [1], 'a frame within 20 ms of the last upload waits');
+    assert.strictEqual(h.rafQueue.size, 1, 'for the rAF');
+    // The display goes idle with that rAF still pending (a hidden page, a long
+    // frame): the next dirty boundary publishes and drops the stale rAF.
+    h.clock.now += 25;
+    await loop.finishSlice({ presents: 1 });
+    assert.deepStrictEqual(h.log.uploads, [1, 4], 'idle again: published at the boundary, newest frame');
+    assert.strictEqual(h.rafQueue.size, 0, 'the pending rAF is cancelled, not run as a second upload');
+    // An idle boundary that cannot publish (a surface locked mid-write)
+    // falls back to the rAF retry.
+    h.clock.now += 25;
+    const upload = h.wine._presentDxIfDirty;
+    h.wine._presentDxIfDirty = () => { h.wine._dxLockDeferred = true; return 0; };
+    await loop.finishSlice({ presents: 1 });
+    assert.deepStrictEqual(h.log.uploads, [1, 4], 'a locked surface is not published');
+    assert.strictEqual(h.rafQueue.size, 1, 'the rAF retries it');
+    h.wine._presentDxIfDirty = upload;
+    h.wine.renderer.endWorkerGuestSlice();
+    h.fireRaf();
+    assert.deepStrictEqual(h.log.uploads, [1, 4, 5], 'and publishes it');
+    // Nothing dirty: an idle boundary does nothing at all.
+    h.clock.now += 25;
+    await loop.finishSlice({ presents: 0 });
+    assert.deepStrictEqual(h.log.uploads, [1, 4, 5]);
+    assert.strictEqual(h.rafQueue.size, 0, 'a clean idle boundary arms nothing');
+    h.wine.running = false;
   }
 
   // ---- a trap stops the loop before its boundary: stop still flushes -------
