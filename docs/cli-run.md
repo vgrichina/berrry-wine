@@ -7,7 +7,9 @@ explicit idle/pacing charges. Reads do not manufacture time. This is an
 abstract CPU service model, not an x86 frequency or a presentation rate.
 `--clock=batch` selects the legacy batch clock; an explicit
 `--tick-ms-per-batch=N` or an app's finite `cliTickMsPerBatch` selects it when
-`--clock` is omitted. Explicit `--clock` wins that selection, and `--real-ticks`
+`--clock` is omitted, and so does a usable startup mapping (an app's
+`startupClock` or `--startup-clock=`), which the service clock refuses
+(Comanche Gold). Explicit `--clock` wins that selection, and `--real-ticks`
 uses elapsed wall time. Separately, `--branch-clock` activates branch-based
 block charging through `test/runner-experiments.js`; it does not select the
 clock source or set milliseconds per batch. For the retained GTA2 window,

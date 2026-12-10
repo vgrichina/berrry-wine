@@ -126,4 +126,18 @@ for (const [raw, endedAtRaw, offset, reason, guestAt50] of [
   assert.strictEqual(disabled.map(50), 50);
   assert.strictEqual(disabled.unmap(50), 50);
 }
+// The CLI's default clock honours a startup mapping (Comanche Gold): the
+// service clock refuses one, so without --clock the run must pick batch.
+{
+  const { defaultCliClockMode } = require('../lib/startup-clock');
+  assert.strictEqual(defaultCliClockMode({}), 'service', 'plain app: service clock');
+  assert.strictEqual(defaultCliClockMode({ explicitTickMsPerBatch: true }), 'batch');
+  assert.strictEqual(defaultCliClockMode({ appTickMsPerBatch: 2 }), 'batch');
+  const comanche = require('../lib/apps').APPS.comanche_gold_demo;
+  assert(comanche && comanche.startupClock, 'comanche_gold_demo registers a startupClock');
+  assert.strictEqual(defaultCliClockMode({ startupClock: comanche.startupClock }), 'batch',
+    'an app startupClock selects the batch clock');
+  assert.strictEqual(defaultCliClockMode({ startupClock: { factor: 1 } }), 'service',
+    'an unusable mapping (no dilation) keeps the service clock');
+}
 console.log('PASS test-startup-clock');

@@ -138,7 +138,7 @@ const { createBatchClock, createServiceClock } = require('../lib/batch-clock');
 const { cooperative: snapCooperative } = require('../lib/snapshot/session.js');
 const { createGuestClockSource } = require('../lib/guest-clock');
 const { createInputConsumptionTrace } = require('./input-consumption-trace');
-const { createStartupClock } = require('../lib/startup-clock');
+const { createStartupClock, defaultCliClockMode } = require('../lib/startup-clock');
 const { parseShellLaunchCommand, resolveShellLaunchPath, createWinExecReadiness } = require('../host.js');
 // Fixed memory-map addresses, from the map declared in src/00-regions.wat.
 const RegionMap = require('../lib/region-map.generated.js');
@@ -5002,8 +5002,9 @@ async function main() {
   // the overall simulated pace realistic.
   const tickCallStepMs = Math.max(1, parseInt(process.env.TICK_CALL_STEP_MS || '1', 10) || 1);
   // Explicit legacy flags/registry settings retain their batch contract.
-  const clockMode = getArg('clock', args.some(a => a.startsWith('--tick-ms-per-batch=')) ||
-    Number.isFinite(APP_ENTRY?.cliTickMsPerBatch) ? 'batch' : 'service');
+  const clockMode = getArg('clock', defaultCliClockMode({
+    explicitTickMsPerBatch: args.some(a => a.startsWith('--tick-ms-per-batch=')),
+    appTickMsPerBatch: APP_ENTRY?.cliTickMsPerBatch, startupClock: STARTUP_CLOCK_CFG }));
   if (!['batch', 'service'].includes(clockMode)) throw new Error('Unknown --clock mode');
   const serviceClock = !REAL_TICKS && clockMode === 'service';
   const batchClock = serviceClock
