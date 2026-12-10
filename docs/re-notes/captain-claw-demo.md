@@ -346,3 +346,17 @@ CPU or native five-plus-five rerun occurred. All105 unique evidence files were
 SHA/length verified and recursively fsynced before `bx_5uzmcc9r` was verified
 archived unforced at13:34:51.291Z, receipt `stop_12f63713f3e69e76`,
 expiry15:40:06.587Z/deleteTime=null. All2471 protected pins remain unchanged.
+
+## Desktop startup evidence boundary (2026-12-10,2612)
+
+[Startup investigation2612](claw-process-desktop-startup-timeout-cause-and-fix-20261210T2612.md)
+locates ORIGINAL7's timeout in authenticated desktop `hello` before PE/snapshot
+load. No worker-local/IPC/scheduling evidence was retained to distinguish
+scheduling, bootstrap error/exit or transport/resource loss. Cause remains
+unresolved; no speculative runtime fix. Eight maintained real-Worker fixtures
+cover delayed readiness, error, exit, spurious notifications, bounded waiting
+and cleanup, alongside existing transport/lifecycle tests and locked build.
+No guest/capture/CPU rerun, remote box or closed endpoint contact; paired1567,
+all historical pins and prepared USER/FPS numbers remain unchanged. The linked
+note specifies the necessary observations for a future fresh minimal startup
+investigation; ORIGINAL7 stays closed and must never be retried.
