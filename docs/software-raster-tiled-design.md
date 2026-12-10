@@ -1,6 +1,7 @@
 # Tiled, deferred and multi-worker software rasterization (experiment)
 
-Status: **on main, default off.** Measured on Quake II and Quake III software
+Status: **on main. Browser default ON for the software renderer** (with
+helpers, by core count; see "Default" below); **CLI default off.** Measured on Quake II and Quake III software
 GL (`gl-gps=software`); evidence in `scratch/runs/20261210T1040Z-raster-tiles/`
 (first cut) and `scratch/runs/20261210T1520Z-raster-tiles-browser/` (browser
 helpers, binning, clone trim, snapshot quiesce). Code:
@@ -8,12 +9,40 @@ helpers, binning, clone trim, snapshot quiesce). Code:
 `lib/d3d-raster-tiles-worker.js`, plus a 4-line bbox clamp in
 `$d3d_software_prepare`.
 
-Enable it:
+### Default
 
-- Browser: `?raster-tiles[=SIZE]` (default 64) and `?raster-helpers=N`
-  (default `min(3, hardwareConcurrency - 2)`). Helpers are Web Workers owned
-  by the render Worker, so they need Threads' render Worker, shared memory
-  and `crossOriginIsolated`; anywhere else tiles run on one thread.
+The browser default is decided in one place, `D3DRasterTiles.resolve()`
+(`lib/d3d-raster-tiles.js`), asked by the render Worker when the software
+executor (`lib/gpu-stream-software.js`, the only caller of `install()`)
+draws. That executor is what runs for `?gl-gps=software`,
+`?d3d-renderer=software` (GPU select "Software"; D3D8/9, DX2-7 GPS, Glide,
+GL) and the automatic fallback when no WebGL context exists. WebGL users
+never reach it, so they are unchanged.
+
+| Case | Result |
+|---|---|
+| WebGL executor | off |
+| software, `navigator.hardwareConcurrency` ≥ 6 | 64-px tiles, 3 helpers |
+| software, 4–5 cores | 64-px tiles, 1 helper |
+| software, < 4 cores | off |
+| software, helpers cannot run: no SharedArrayBuffer / shared memory, not `crossOriginIsolated`, no Threads render Worker (`helperRefusal()`) | off |
+| `?raster-tiles=0` or `?raster-helpers=0` (alone) | off |
+| `?raster-tiles[=SIZE]` and/or `?raster-helpers=N` | as given; a missing size is 64, a missing count is the core rule (so `?raster-tiles=64&raster-helpers=0` still forces tiles on one thread for A/B) |
+
+Tiles on one thread are never the default: they cost +3% CPU on the box and
+−9% presents/s in the browser. The core thresholds come from the box
+(4 vCPU, 3 helpers −52–54% wall) and the M1 laptop (8 cores, 2.7×
+presents/s). **Phones are unmeasured**; they take the same core rule
+(most report 6–8, so 3 helpers). The page sends only the request
+(`D3DRasterTiles.request(location.search)`, `{}` when no flag is given) in
+`render-init`; a context the host did not configure (no render Worker)
+honours only an explicit URL. The perf HUD (`?perf`) shows the live state
+as `raster: tiles×3` (size, `url` source, or "1 thread" and the refusal
+when they differ). Pinned by `test-raster-tiles-default.js`.
+
+The headless CLI default stays **off**, so CI and snapshot/frame hashes do
+not move:
+
 - CLI: `test/run.js --raster-tiles[=SIZE] [--raster-helpers=N]`, or
   `WA_RASTER_TILES=SIZE`, `WA_RASTER_TILES_HELPERS=N`;
   `WA_RASTER_TILES_BIN=0` turns per-tile binning off (A/B only).
@@ -202,15 +231,16 @@ How the helpers work:
 ### Browser helpers
 
 `lib/d3d-render-worker.js` loads `lib/d3d-raster-tiles.js` when `render-init`
-carries a `rasterTiles` config (the page's `host.js` reads it from
-`location.search` through `D3DRasterTiles.fromSearch`). It publishes
+carries a `rasterTiles` request (the page's `host.js` reads it from
+`location.search` through `D3DRasterTiles.request`, `{}` when absent; the
+library resolves it, see "Default"). It publishes
 `{module, memory, sigs, workerUrl}` for the library, which starts the helpers
 lazily at the first flush with `new Worker('d3d-raster-tiles-worker.js')` and
 one `postMessage` each. The protocol is the Node one unchanged: the
 coordinator (the render Worker) may `Atomics.wait`; the page never runs a
 coordinator. `helperRefusal()` names why helpers are off (no shared memory,
-not a dedicated Worker, not `crossOriginIsolated`, no `Worker`), and the
-Device then tiles on one thread. Lifecycle: [lifecycle.md](lifecycle.md) §3
+not a dedicated Worker, not `crossOriginIsolated`, no `Worker`); the
+default is then off, and an explicit URL request tiles on one thread. Lifecycle: [lifecycle.md](lifecycle.md) §3
 (helpers stop and leave the job inside `Device.destroy`, before
 `d3d_render_retire_heap`).
 

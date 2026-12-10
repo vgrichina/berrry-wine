@@ -51,12 +51,18 @@ node tools/profile-web-frames.js --app=blobby_volley --seconds=20 --query='?debu
 
 **Rule:** before adding a `console.log` to source, check that none of the above already covers it. If tracing a new primitive that isn't wrapped yet, add a `wrap(...)` entry to the `gdi` block (or the appropriate one) — that investment pays off on every future session. Source stays clean between sessions; tracing is a runtime flag, not an edit.
 
-### Tiled software raster helpers (experiment, off by default)
+### Tiled software raster helpers (on by default for the software renderer)
 
-`?raster-tiles[=SIZE]&raster-helpers=N` splits the native software executor's
-raster (`?gl-gps=software`, `?d3d9-gps=software`) into SIZE×SIZE tiles
-replayed by the render Worker plus N helper Web Workers
-([software-raster-tiled-design.md](software-raster-tiled-design.md)). It
+Whenever the native software executor rasterizes (`?gl-gps=software`,
+`?d3d-renderer=software`, `?d3d9-gps=software`, or the fallback when WebGL is
+unavailable) the render Worker splits its raster into 64×64 tiles replayed by
+itself plus helper Web Workers: 3 helpers at ≥ 6 cores, 1 at 4–5, off below 4
+or without shared memory / `crossOriginIsolated` / Threads. WebGL is
+unaffected. `?raster-tiles[=SIZE]` / `?raster-helpers=N` override it;
+`?raster-tiles=0` or `?raster-helpers=0` turn it off (the A/B control).
+Phones are unmeasured and follow the same core rule. The CLI stays off
+unless `--raster-tiles`. The perf HUD shows `raster: tiles×N` when it runs
+([software-raster-tiled-design.md](software-raster-tiled-design.md#default)). It
 shortens the render Worker's raster pole, so it shows up as guest presents/s
 only when the guest is waiting on the drain; the executor's
 `stats().rasterTiles` (on the GPU-stream bridge's `device.stats`) counts

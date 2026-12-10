@@ -97,7 +97,7 @@ self.onmessage = async () => {
       for (const [name, sig] of Object.entries(sigs)) host[name] = sig.results?.length ? () => 0 : () => {};
       const e = (await WebAssembly.instantiate(module, { host })).exports;
       e.d3dim_worker_init(0x400000);
-      const config = D3DRasterTiles.fromSearch('?raster-tiles=32&raster-helpers=2');
+      const config = D3DRasterTiles.request('?raster-tiles=32&raster-helpers=2');
       let terminations = 0;
       const manager = new RenderWorker.Manager({ module, memory, sigs, imageBase: 0x400000, sourceVersion: 'raster-tiles-test',
         rasterTiles: config,

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "c6d146149b70f2579c4751af6f64caee6892acd3ffcd0792f22e7bdc9c7be786",
+      "sha256": "2ddb8d2bf3ffd7ef944415021b0fa5d6b872da9437e603bd9d27ac0d59523bea",
+      "reason": "Review 20261210 raster-default: _getRenderWorkerManager passes the pure request value D3DRasterTiles.request(location.search) ({} when the page names no raster flag) instead of fromSearch's config; the render Worker resolves the default. No callback registration, delivery, guest entry, scheduling or lifetime change; helper Workers stay owned by the render Worker and stopped by Device.destroy inside endpoint close."
+    }
+  ]
+}

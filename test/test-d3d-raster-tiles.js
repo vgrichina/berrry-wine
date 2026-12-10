@@ -84,12 +84,13 @@ async function render(arm) {
 
 (async () => {
   // --- C. configuration -----------------------------------------------------
-  assert.strictEqual(Tiles.fromSearch('?foo=1'), null);
-  assert.deepStrictEqual(Tiles.fromSearch('?raster-tiles&raster-helpers=2'), { size: 64, helpers: 2 });
-  assert.deepStrictEqual(Tiles.fromSearch('?raster-tiles=32&raster-helpers=0'), { size: 32, helpers: 0 });
-  assert.strictEqual(Tiles.fromSearch('?raster-tiles=0'), null);
-  assert.throws(() => Tiles.fromSearch('?raster-tiles=33'), /even integer/);
-  assert(Tiles.defaultHelpers() >= 0 && Tiles.defaultHelpers() <= 3);
+  // Default resolution itself: test-raster-tiles-default.js.
+  assert.deepStrictEqual(Tiles.request('?foo=1'), {});
+  assert.deepStrictEqual(Tiles.request('?raster-tiles&raster-helpers=2'), { size: 64, helpers: 2 });
+  assert.deepStrictEqual(Tiles.request('?raster-tiles=32&raster-helpers=0'), { size: 32, helpers: 0 });
+  assert.deepStrictEqual(Tiles.request('?raster-tiles=0'), { size: 0 });
+  assert.throws(() => Tiles.request('?raster-tiles=33'), /even integer/);
+  assert(Tiles.recommendedHelpers(8) === 3 && Tiles.recommendedHelpers(2) === 0);
   assert.strictEqual(Tiles.helperRefusal(new ArrayBuffer(8)), 'memory is not shared');
   console.log('PASS C ?raster-tiles / ?raster-helpers parsing; unshared memory refuses helpers');
 
