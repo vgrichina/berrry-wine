@@ -356,6 +356,22 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // batch clock on timing-driven apps. So A/B a fold as MASK=0 vs MASK=31, both
   // with this flag, never as the flag against no flag.
   const X87_FUSE_DEBUG = getArg('x87-fuse-debug', '');
+  // Every x87 fold and the MMX copy64 line fast path probe each access of a
+  // run before folding it (07b $fold_probe), so a fault can only happen on the
+  // per-instruction path. --no-fold-probe skips that probe: an A/B knob for
+  // the probe's own cost, NOT a safe configuration (a fault inside a run then
+  // sees the half-published state d1c848083 removed the folds over).
+  const NO_FOLD_PROBE = hasFlag('no-fold-probe');
+  // The x87 fold families themselves are opt-in (07b $x87_folds_on): they are
+  // exact and probed but measured no faster on the box (Heroes III, MCM:
+  // scratch/runs/20261210T0630Z-x87-refold). --x87-folds or `x87Folds: true`
+  // in lib/apps.js turns them on; --no-x87-fusion still wins over both.
+  const x87FoldsWanted = () => x87Wanted() &&
+    (hasFlag('x87-folds') || (appPolicy() || {}).x87Folds === true);
+  // `mmxCopy64: false` in lib/apps.js is the per-app twin of
+  // --no-fold=mmx-copy64, as `x87Fusion: false` is of --no-x87-fusion.
+  const mmxCopy64Off = () => NO_FOLDS.includes('mmx-copy64') ||
+    (appPolicy() || {}).mmxCopy64 === false;
   // --loopmatch-stats: print the self-loop/match counts at exit.
   const LOOPMATCH_STATS = hasFlag('loopmatch-stats');
   // --tree-fold: the general decode-time integer-expression fold, H448.
@@ -430,6 +446,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       inheritWasm('set_x87_pipeline4_fusion', 1);
       inheritWasm('set_x87_affine_fusion', 1);
     }
+    if (x87FoldsWanted()) inheritWasm('set_x87_folds', 1);
+    if (NO_FOLD_PROBE) inheritWasm('set_fold_probe', 0);
+    if (mmxCopy64Off()) inheritWasm('set_mmx_copy64', 0);
     // The bisect mask, for the same reason as the fold flags right above it:
     // applyMain() sets it on the main instance only, and a guest thread
     // decodes in its own. Without this line --x87-fuse-debug restricts the
@@ -643,6 +662,15 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       set('set_x87_pipeline4_fusion', 1);
       set('set_x87_affine_fusion', 1);
     }
+    if (x87FoldsWanted()) {
+      if (!available('set_x87_folds')) throw new Error('--x87-folds: this module has no set_x87_folds');
+      set('set_x87_folds', 1);
+    }
+    if (NO_FOLD_PROBE) {
+      if (!available('set_fold_probe')) throw new Error('--no-fold-probe: this module has no set_fold_probe');
+      set('set_fold_probe', 0);
+    }
+    if (mmxCopy64Off() && available('set_mmx_copy64')) set('set_mmx_copy64', 0);
     if (X87_FUSE_DEBUG && available('set_x87_fuse_debug')) {
       const [mask, lo = '0', hi = '0xFFFFFFFF'] = X87_FUSE_DEBUG.split(',');
       set('set_x87_fuse_debug', Number(mask) | 0, Number(lo) | 0, Number(hi) | 0);

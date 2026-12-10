@@ -69,6 +69,7 @@ async function runArm(testCase, mode) {
   mem.set([...body, 0xDD, 0x35, ...le32(state), 0xC3], g2w(code));
   dv.setUint32(g2w(stack), 0, true);
 
+  e.set_x87_folds(mode >= 1 ? 1 : 0);
   e.set_x87_pipeline4_fusion(mode >= 1 ? 1 : 0);
   e.set_x87_affine_fusion(mode >= 2 ? 1 : 0);
   e.reset_handler_hist();
@@ -303,9 +304,25 @@ const cases = [
     assert.strictEqual(scalar.islandRuns, 0, `${testCase.name}: disabled arm island-fused`);
     assert.strictEqual(scalar.affinePrepareRuns, 0, `${testCase.name}: disabled arm compiled prefix`);
     assert.strictEqual(scalar.affineFinishRuns, 0, `${testCase.name}: disabled arm compiled suffix`);
-    // Folding is deliberately declined until intermediate physical images are coherent.
-    for (const key of ['fusedRuns','treeRuns','islandRuns','matches','treeMatches']) {
-      assert.strictEqual(fused[key], 0, testCase.name+': fallback must decline '+key);
+    // The folds run again (probe before fold, canonical image publication).
+    // A sparse-split case may fall back per instruction on its probe, which
+    // still counts the fused handler's run.
+    assert.strictEqual(fused.fusedRuns, testCase.handler === 449 ? 1 : 0,
+      `${testCase.name}: unexpected pipeline execution count`);
+    assert.strictEqual(fused.treeRuns, testCase.handler === 450 ? 1 : 0,
+      `${testCase.name}: unexpected tree execution count`);
+    assert.strictEqual(fused.islandRuns,
+      testCase.handler === 451 ? testCase.expectedRuns : (testCase.expectedIslandRuns || 0),
+      `${testCase.name}: unexpected island execution count`);
+    if (testCase.decline) {
+      assert.strictEqual(fused.matches, 0, `${testCase.name}: should not pipeline-match`);
+      assert.strictEqual(fused.treeMatches, 0, `${testCase.name}: should not tree-match`);
+    } else if (testCase.handler === 449) {
+      assert(fused.matches >= 1, `${testCase.name}: pipeline matcher did not identify shape`);
+    } else if (testCase.handler === 450) {
+      assert(fused.treeMatches >= 1, `${testCase.name}: tree matcher did not identify shape`);
+    } else {
+      assert(fused.islandRuns >= 1, `${testCase.name}: island matcher did not execute shape`);
     }
     if (semantic) {
       assert.deepStrictEqual(semantic.output, scalar.output,
@@ -316,11 +333,11 @@ const cases = [
         `${testCase.name}: semantic GPRs differ`);
       assert.deepStrictEqual(semantic.flags, scalar.flags,
         `${testCase.name}: semantic lazy flags differ`);
-      assert.strictEqual(semantic.affinePrepareRuns, 0,
+      assert.strictEqual(semantic.affinePrepareRuns, 1,
         `${testCase.name}: semantic prefix did not execute once`);
-      assert.strictEqual(semantic.affineFinishRuns, 0,
+      assert.strictEqual(semantic.affineFinishRuns, 1,
         `${testCase.name}: semantic suffix did not execute once`);
-      assert.strictEqual(semantic.islandRuns, 0,
+      assert.strictEqual(semantic.islandRuns, 1,
         `${testCase.name}: only the final store/save island should remain`);
     }
   }

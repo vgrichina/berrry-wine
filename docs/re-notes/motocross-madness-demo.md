@@ -391,3 +391,14 @@ helper, test, config, registration or backend edit/rebuild occurred. Own
 runtime/driver/groups, publication watcher and new temporary directories were
 verified absent. Local box ID/state/expiry are N/A. This attempt adds no
 scored-stunt, clean-landing, GPU, FPS, audio or full-playthrough acceptance.
+
+## x87 folds, fault-exact restore (2026-12-10)
+
+MCM is the "FPU_FILE app" of the x87 fusion history (MCM race, -16% from the
+memory-backed register file in 1e76839a). With the folds restored and probed
+(`--x87-folds`), the d3d-backend-coverage route (200000 batches, `--dx-surfaces`)
+runs 12.6M island and 123k pipeline4 folds on the main thread, 0 probe
+fallbacks, identical end frame. Whole-run user CPU on box bx_4g8duhhn, 5 reps
+A/B/A2: B is about +3% against the per-rep A/A2 mean (31.8/32.9/31.6 s in rep 1;
+later reps drifted up on all arms, one B outlier at 46 s), i.e. no win. MCM
+does not opt in. Evidence: `scratch/runs/20261210T0630Z-x87-refold/`.

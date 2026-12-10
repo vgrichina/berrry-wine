@@ -393,8 +393,12 @@ function reportExperiments({ BLOCK_EXEC, BLOCK_EXEC_STATS, BLOCK_CHAIN, TRACE_LO
           '| affine', e.get_x87_affine_prepare_matches()
             + e.get_x87_affine_finish_matches(),
           'runs', e.get_x87_affine_prepare_runs()
-            + e.get_x87_affine_finish_runs());
+            + e.get_x87_affine_finish_runs(),
+          // Runs (x87) or copy64 lines the probe refused and sent through
+          // the per-instruction path (07b $fold_probe).
+          '| probe fallbacks', e.get_fold_probe_fallbacks ? e.get_fold_probe_fallbacks() : '-');
       }
+      if (e.get_mmx_copy64_runs) log(`loopmatch: ${label} MMX copy64 fold entries`, e.get_mmx_copy64_runs());
       if (e.get_loop_aoe_fill_runs) {
         log(`loopmatch: ${label} AoE grid fills`,
           e.get_loop_aoe_fill_matches(), 'runs', e.get_loop_aoe_fill_runs(),

@@ -820,3 +820,29 @@ No gameplay, guest/native replay, new performance numbers, boxes or endpoint
 contact occurred. Prior failed scopes stay immutable and unready. Full2993,
 native5+5 and corpus completion remain incomplete. See
 [the schema audit and recovery note](heroes3-staged-snapshot-schema-inspector-fix-20261210T2544.md).
+
+## x87 folds restored, fault-exact, measured neutral (2026-12-10)
+
+The x87 fold families (H449 pipeline4/short, H450 tree4, H451 island, H452/453
+affine) are back, made fault-exact by probing every access of a run before
+folding it (`$fold_probe` in `src/07b-loop-match.wat`) and publishing through
+the canonical image helpers. On T1 they fire hard: in the 1945..2993 window,
+**31.6M pipeline4 runs and 12.4M island runs, 0 probe fallbacks** (`--x87-folds
+--loopmatch-stats`). They are still not faster. Box bx_4g8duhhn (Zen 5, node
+v24.22.1), main 4e3174346 against main+folds, alternating A/B/N/A2, identical
+pubs and end frame in every rep:
+
+| clock | reps | B vs A (paired median) | A2 vs A (null) | N = B without probe |
+|---|---|---|---|---|
+| `--branch-clock` | 7 | +2.48% | -0.69% (medians +4.18%) | +0.35% |
+| default | 5 | +3.04% | -2.70% | +6.47% (noise) |
+
+So the probe costs nothing measurable, and the folds themselves do not pay
+on this route: with exact image publication every folded op still calls the
+same `$fpu_*`/phys80 helpers, so only the dispatch is saved, and the larger
+fold bodies spill more (arm64 TurboFan capture; no x86-64 capture was taken). **The x87 folds are therefore opt-in**
+(`--x87-folds`, `x87Folds: true`); Heroes III does not opt in. Evidence:
+`scratch/runs/20261210T0630Z-x87-refold/`. A win here needs the helpers
+themselves cheaper (a direct FMUL/FDIV path in `$fpu_exec_mem` was not added:
+the 20261129-slowdowns split shows inlined multiply/divide bodies cost H3
++3.4%, so it needs its own A/B), not another fold.
