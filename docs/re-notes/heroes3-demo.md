@@ -1,5 +1,25 @@
 # Heroes of Might and Magic III Demo
 
+## Fixed-runtime actual paired capture through 2201 (2026-12-10)
+
+[Run2524](heroes3-exact-capture-suffix-through2201-20261210T2524.md) advances actual ORIGINAL and independent RECORD from their
+own2169 through2177/2185/2193/2201, indices28–31 only. Joined1945–2201:
+35 genuine publications/374430 crossings/10078758 abstract guestms each.
+All512MiB zeros/8instances/live4469vs4468+depth0/19HOST/23chunks/joins/
+crossings/inputcoverage/pixel+genuinecanonical/layercopy/exactheldmouse1+queues
+pass; all8newguestnative0/null/noleaks. Frozen3c/ad3073dd/twin4841/map0004/
+Node24.22.1/419runtime and136pub/fiveUSER numbers, source/abstractclock,
+40diagnosticFAIL/priorwatchdogGAP unchanged; captureCPU is not prepared timing.
+Exact deduplicated transport 723545634B/77 boundedSHAparts; no historical
+WARPs or source-tree copy. Unique2524 retains own2201
+phase pins; recovery is incomplete after a CLOSED900000ms postarchive writer
+timeout (never retried), with continuationReady=false; verify/staging not attempted. Box bx_fgymptn7 archived after SHA/fsync retention. Full2993/
+100pub/native5d8+5SM/corpus incomplete;792b/99segments each remain.
+Closed2516/2508/2504 diagnostics+1989origin audit preserved; initial2524 local
+planner closed on current-source mismatch, separate exact Git-origin recovery
+passed unchanged pins. Failed2484/Diablo2520 untouched; no prefix/numerical
+rerun or workers.
+
 ## Fixed-runtime actual paired capture through 2169 (2026-12-10)
 
 [Run2516](heroes3-exact-capture-suffix-through2169-20261210T2516.md) advances actual ORIGINAL and independent RECORD from their
