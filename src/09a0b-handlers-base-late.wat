@@ -3064,9 +3064,16 @@
 
   ;; GetDeviceGammaRamp(hdc, lpRamp) — retrieve WAT-owned display LUT state.
   (func $handle_GetDeviceGammaRamp (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $gdi_gamma_ramp_get (local.get $arg0)
-      (if (result i32) (local.get $arg1)
-        (then (call $g2w (local.get $arg1))) (else (i32.const 0)))))
+    (local $span i32) (local $ok i32)
+    ;; Validate before acquiring output memory, including shared-heap authority.
+    (if (i32.and (i32.ne (local.get $arg1) (i32.const 0))
+          (i32.ne (call $gdi_dc_state_entry (local.get $arg0) (i32.const 0)) (i32.const 0)))
+      (then
+        ;; The producer writes exactly three channels of 256 WORDs.
+        (local.set $span (call $guest_span_in (local.get $arg1) (i32.const 1536)))
+        (local.set $ok (call $gdi_gamma_ramp_get (local.get $arg0) (local.get $span)))
+        (call $guest_span_writeback (local.get $arg1) (local.get $span) (i32.const 1536))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $ok))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; 533: FindResourceExW(hModule, lpType, lpName, wLanguage) → HRSRC
