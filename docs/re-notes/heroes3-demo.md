@@ -1,5 +1,18 @@
 # Heroes of Might and Magic III Demo
 
+## Atomic recovery metadata writer; 2528 integration incomplete (2026-12-10)
+
+[Run2528](heroes3-atomic-recovery-metadata-writer-20261210T2528.md) adds a
+bounded deduplicated pin-closure writer and fsynced atomic metadata generations,
+with interruption/conflict fixtures. Static2524 analysis finds 57,024 Git reads
+for297 unique Git paths and20.86GB implied hashing before deduplication.
+The one2528 integration attempt rejected conflicting historical2524 resume
+pins reached through a mistakenly traversable timeout diagnostic in its suite
+draft. It CLOSED before any generation became visible and was never retried.
+No new recovery/staging proof or continuation readiness is claimed. Exact drafts
+and blocker are retained; original2524 failure/metadata/prearchive copies and
+sealed2201 pair remain unchanged. No guest/native replay, timing, box or workers.
+
 ## Fixed-runtime actual paired capture through 2201 (2026-12-10)
 
 [Run2524](heroes3-exact-capture-suffix-through2201-20261210T2524.md) advances actual ORIGINAL and independent RECORD from their
