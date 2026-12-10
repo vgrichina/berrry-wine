@@ -1707,6 +1707,155 @@
   (f32x4.add (f32x4.mul (local.get $a) (f32x4.splat (f32.sub (f32.const 1) (local.get $fraction))))
     (f32x4.mul (local.get $b) (f32x4.splat (local.get $fraction)))))
 
+;; Quad twins of $d3d_shader_vm_sample4 / $d3d_shader_vm_sample_lod4 for the
+;; op-major batch's TEXLD: the four lanes of one quad in one call, writing
+;; lane k's {c0,c1,c2,c3} to $out+16k. Address mode, scale, floor, fraction
+;; and the interior test run on all four lanes at once (f32x4 floor/min/max/
+;; mul and i32x4.trunc_sat are lane-wise the scalar ops), then each interior
+;; lane reads its 2x2 footprint and lerps in the scalar path's order. A lane
+;; that is not finite, not interior or not RGBA8 takes $d3d_shader_vm_sample4
+;; with its original coordinates, so every lane is the one-lane result.
+(func $d3d_shader_vm_uv4 (param $u v128) (param $mode i32) (result v128)
+  (if (i32.eq (local.get $mode) (i32.const 1)) (then (return (f32x4.sub (local.get $u) (f32x4.floor (local.get $u))))))
+  (if (i32.eq (local.get $mode) (i32.const 2)) (then
+    (local.set $u (f32x4.sub (local.get $u) (f32x4.mul (f32x4.floor (f32x4.mul (local.get $u) (f32x4.splat (f32.const 0.5)))) (f32x4.splat (f32.const 2)))))
+    (return (v128.bitselect (f32x4.sub (f32x4.splat (f32.const 2)) (local.get $u)) (local.get $u)
+      (f32x4.gt (local.get $u) (f32x4.splat (f32.const 1)))))))
+  (if (i32.eq (local.get $mode) (i32.const 5)) (then (return (f32x4.min (f32x4.abs (local.get $u)) (f32x4.splat (f32.const 1))))))
+  (f32x4.min (f32x4.max (local.get $u) (f32x4.splat (select (f32.const 0) (f32.const -1) (i32.eq (local.get $mode) (i32.const 3)))))
+    (f32x4.splat (select (f32.const 1) (f32.const 2) (i32.eq (local.get $mode) (i32.const 3))))))
+
+(defmacro (vm-quad-lane $k $off)
+  (if (i32x4.extract_lane $k (local.get $inside))
+    (then
+      (local.set $p (i32.add (local.get $base)
+        (i32.add (i32.mul (i32x4.extract_lane $k (local.get $yi)) (local.get $pitch))
+          (i32.shl (i32x4.extract_lane $k (local.get $xi)) (i32.const 2)))))
+      (local.set $fa (f32x4.splat (f32x4.extract_lane $k (local.get $fx))))
+      (local.set $fb (f32x4.splat (f32x4.extract_lane $k (local.get $fy))))
+      (local.set $top (f32x4.add
+        (f32x4.mul (vm-texel-word (i32.load (local.get $p)) (local.get $format)) (f32x4.sub (f32x4.splat (f32.const 1)) (local.get $fa)))
+        (f32x4.mul (vm-texel-word (i32.load offset=4 (local.get $p)) (local.get $format)) (local.get $fa))))
+      (local.set $p (i32.add (local.get $p) (local.get $pitch)))
+      (local.set $bottom (f32x4.add
+        (f32x4.mul (vm-texel-word (i32.load (local.get $p)) (local.get $format)) (f32x4.sub (f32x4.splat (f32.const 1)) (local.get $fa)))
+        (f32x4.mul (vm-texel-word (i32.load offset=4 (local.get $p)) (local.get $format)) (local.get $fa))))
+      (v128.store (i32.add (local.get $out) (i32.const $off)) (f32x4.add (f32x4.mul (local.get $top) (f32x4.sub (f32x4.splat (f32.const 1)) (local.get $fb)))
+        (f32x4.mul (local.get $bottom) (local.get $fb)))))
+    (else
+      (v128.store (i32.add (local.get $out) (i32.const $off)) (call $d3d_shader_vm_sample4 (local.get $desc)
+        (f32x4.extract_lane $k (local.get $u0)) (f32x4.extract_lane $k (local.get $v0)))))))
+
+(func $d3d_shader_vm_sample_quad (param $desc i32) (param $u0 v128) (param $v0 v128) (param $out i32)
+  (local $u v128) (local $v v128) (local $fx v128) (local $fy v128) (local $xi v128) (local $yi v128) (local $inside v128)
+  (local $fa v128) (local $fb v128) (local $top v128) (local $bottom v128)
+  (local $format i32) (local $base i32) (local $pitch i32) (local $p i32) (local $w i32)
+  (local.set $format (i32.load offset=16 (local.get $desc)))
+  ;; Point filtering, non-RGBA8 formats and any non-finite lane: per lane.
+  (if (i32.or (i32.eq (i32.load offset=28 (local.get $desc)) (i32.const 1))
+      (i32.or (i32.eqz (i32.or (i32.eqz (local.get $format))
+          (i32.or (i32.eq (local.get $format) (i32.const 21)) (i32.eq (local.get $format) (i32.const 22)))))
+        (i32.eqz (v128.any_true (v128.and
+          (f32x4.lt (f32x4.abs (local.get $u0)) (f32x4.splat (f32.const inf)))
+          (f32x4.lt (f32x4.abs (local.get $v0)) (f32x4.splat (f32.const inf))))))))
+    (then (local.set $inside (v128.const i32x4 0 0 0 0)))
+    (else
+      (local.set $u (f32x4.mul (call $d3d_shader_vm_uv4 (local.get $u0) (i32.load offset=20 (local.get $desc)))
+        (f32x4.splat (f32.convert_i32_u (i32.load offset=4 (local.get $desc))))))
+      (local.set $v (f32x4.mul (call $d3d_shader_vm_uv4 (local.get $v0) (i32.load offset=24 (local.get $desc)))
+        (f32x4.splat (f32.convert_i32_u (i32.load offset=8 (local.get $desc))))))
+      (local.set $u (f32x4.sub (local.get $u) (f32x4.splat (f32.const 0.5))))
+      (local.set $v (f32x4.sub (local.get $v) (f32x4.splat (f32.const 0.5))))
+      (local.set $xi (i32x4.trunc_sat_f32x4_s (f32x4.floor (local.get $u))))
+      (local.set $yi (i32x4.trunc_sat_f32x4_s (f32x4.floor (local.get $v))))
+      (local.set $fx (f32x4.sub (local.get $u) (f32x4.floor (local.get $u))))
+      (local.set $fy (f32x4.sub (local.get $v) (f32x4.floor (local.get $v))))
+      ;; The scalar interior test, per lane, and only for finite lanes.
+      (local.set $inside (v128.and (v128.and
+          (f32x4.lt (f32x4.abs (local.get $u0)) (f32x4.splat (f32.const inf)))
+          (f32x4.lt (f32x4.abs (local.get $v0)) (f32x4.splat (f32.const inf))))
+        (v128.and
+          (v128.and (i32x4.ge_s (local.get $xi) (v128.const i32x4 0 0 0 0)) (i32x4.ge_s (local.get $yi) (v128.const i32x4 0 0 0 0)))
+          (v128.and (i32x4.lt_u (local.get $xi) (i32x4.splat (i32.sub (i32.load offset=4 (local.get $desc)) (i32.const 1))))
+            (i32x4.lt_u (local.get $yi) (i32x4.splat (i32.sub (i32.load offset=8 (local.get $desc)) (i32.const 1))))))))))
+  (local.set $base (i32.load (local.get $desc)))
+  (local.set $pitch (i32.load offset=12 (local.get $desc)))
+  (vm-quad-lane 0 0) (vm-quad-lane 1 16) (vm-quad-lane 2 32) (vm-quad-lane 3 48))
+
+;; $d3d_shader_vm_sample_lod4 for a quad. Each lane's level, filter and
+;; trilinear fraction are decided by _sample_lod4's own arithmetic; when all
+;; four lanes land on the same level with the same filter (perspective makes
+;; the LODs differ in the last bits, rarely in the level), that level -- and
+;; the next, if any lane blends -- is sampled once with the quad sampler and
+;; each lane takes a, or a*(1-f)+b*f with its own f, exactly as per lane.
+;; Lanes on different levels, a cube or refused state: per lane, as before.
+(defmacro (vm-lod-lane $k)
+  (block (result i32)
+    (local.set $lod (f32.add (f32x4.extract_lane $k (local.get $lods)) (f32.load offset=40 (local.get $mip))))
+    (local.set $f (select (i32.load offset=32 (local.get $mip)) (i32.load offset=28 (local.get $mip))
+      (f32.le (local.get $lod) (f32.const 0))))
+    (local.set $lod (f32.min (f32.max (local.get $lod) (f32.convert_i32_u (local.get $low))) (f32.convert_i32_u (local.get $last))))
+    (if (i32.eqz (local.get $mode)) (then (local.set $lod (f32.convert_i32_u (local.get $low)))))
+    (if (i32.eq (local.get $mode) (i32.const 1)) (then (local.set $lod (f32.floor (f32.add (local.get $lod) (f32.const 0.5))))))
+    (local.set $fr (f32x4.replace_lane $k (local.get $fr) (f32.sub (local.get $lod) (f32.floor (local.get $lod)))))
+    (i32.or (i32.shl (local.get $f) (i32.const 16)) (i32.sub (i32.trunc_sat_f32_u (local.get $lod)) (local.get $first)))))
+(func $d3d_shader_vm_sample_lod_quad (param $ctx i32) (param $stage i32) (param $u v128) (param $v v128) (param $lods v128) (param $out i32)
+  (local $old i32) (local $mip i32) (local $first i32) (local $last i32) (local $low i32) (local $lod f32)
+  (local $f i32) (local $mode i32) (local $key i32) (local $level i32) (local $fr v128) (local $blend v128) (local $k i32)
+  (block $per_lane
+    (br_if $per_lane (i32.ge_u (local.get $stage) (i32.const 6)))
+    ;; Any non-finite LOD lane is refused per lane (NaN), as in _sample_lod4.
+    (br_if $per_lane (i32.eqz (i32x4.all_true (v128.and
+      (i32x4.ne (v128.and (local.get $lods) (i32x4.splat (i32.const 0x7f800000))) (i32x4.splat (i32.const 0x7f800000)))
+      (i32x4.splat (i32.const -1))))))
+    (local.set $old (call $d3d_shader_vm_sampler (local.get $ctx) (local.get $stage)))
+    (br_if $per_lane (i32.eqz (i32.load (local.get $old))))
+    (local.set $mip (i32.load offset=36 (local.get $old)))
+    (if (i32.eqz (local.get $mip)) (then
+      (call $d3d_shader_vm_sample_quad (local.get $old) (local.get $u) (local.get $v) (local.get $out)) (return)))
+    (br_if $per_lane (i32.load offset=60 (local.get $mip)))
+    (i32.store offset=8 (local.get $mip) (i32.add (local.get $mip) (i32.const 64)))
+    (local.set $first (i32.load offset=48 (local.get $mip)))
+    (local.set $last (i32.sub (i32.add (local.get $first) (i32.load offset=4 (local.get $mip))) (i32.const 1)))
+    (local.set $low (i32.load offset=44 (local.get $mip)))
+    (local.set $low (select (local.get $first) (local.get $low) (i32.lt_u (local.get $low) (local.get $first))))
+    (local.set $low (select (local.get $last) (local.get $low) (i32.gt_u (local.get $low) (local.get $last))))
+    (local.set $mode (i32.load offset=36 (local.get $mip)))
+    (local.set $key (vm-lod-lane 0))
+    (br_if $per_lane (i32.ne (vm-lod-lane 1) (local.get $key)))
+    (br_if $per_lane (i32.ne (vm-lod-lane 2) (local.get $key)))
+    (br_if $per_lane (i32.ne (vm-lod-lane 3) (local.get $key)))
+    (local.set $level (i32.and (local.get $key) (i32.const 0xffff)))
+    (local.set $f (i32.shr_u (local.get $key) (i32.const 16)))
+    (memory.copy (local.get $old) (i32.add (i32.load offset=8 (local.get $mip)) (i32.shl (local.get $level) (i32.const 4))) (i32.const 16))
+    (i32.store offset=28 (local.get $old) (local.get $f))
+    (call $d3d_shader_vm_sample_quad (local.get $old) (local.get $u) (local.get $v) (local.get $out))
+    ;; Lanes that blend: mode 2 and a non-zero fraction.
+    (local.set $blend (v128.and (i32x4.splat (i32.sub (i32.const 0) (i32.eq (local.get $mode) (i32.const 2))))
+      (f32x4.ne (local.get $fr) (f32x4.splat (f32.const 0)))))
+    (if (i32.eqz (v128.any_true (local.get $blend))) (then (return)))
+    (memory.copy (local.get $old) (i32.add (i32.load offset=8 (local.get $mip)) (i32.shl (i32.add (local.get $level) (i32.const 1)) (i32.const 4))) (i32.const 16))
+    (i32.store offset=28 (local.get $old) (local.get $f))
+    (call $d3d_shader_vm_sample_quad (local.get $old) (local.get $u) (local.get $v) (i32.add (local.get $out) (i32.const 64)))
+    (loop $lanes
+      (if (i32x4.extract_lane 0 (local.get $blend)) (then
+        (v128.store (i32.add (local.get $out) (local.get $k))
+          (f32x4.add (f32x4.mul (v128.load (i32.add (local.get $out) (local.get $k))) (f32x4.splat (f32.sub (f32.const 1) (f32x4.extract_lane 0 (local.get $fr)))))
+            (f32x4.mul (v128.load offset=64 (i32.add (local.get $out) (local.get $k))) (f32x4.splat (f32x4.extract_lane 0 (local.get $fr))))))))
+      (local.set $blend (i8x16.shuffle 4 5 6 7 8 9 10 11 12 13 14 15 0 1 2 3 (local.get $blend) (local.get $blend)))
+      (local.set $fr (i8x16.shuffle 4 5 6 7 8 9 10 11 12 13 14 15 0 1 2 3 (local.get $fr) (local.get $fr)))
+      (local.set $k (i32.add (local.get $k) (i32.const 16)))
+      (br_if $lanes (i32.lt_u (local.get $k) (i32.const 64))))
+    (return))
+  (v128.store (local.get $out) (call $d3d_shader_vm_sample_lod4 (local.get $ctx) (local.get $stage)
+    (f32x4.extract_lane 0 (local.get $u)) (f32x4.extract_lane 0 (local.get $v)) (f32x4.extract_lane 0 (local.get $lods))))
+  (v128.store offset=16 (local.get $out) (call $d3d_shader_vm_sample_lod4 (local.get $ctx) (local.get $stage)
+    (f32x4.extract_lane 1 (local.get $u)) (f32x4.extract_lane 1 (local.get $v)) (f32x4.extract_lane 1 (local.get $lods))))
+  (v128.store offset=32 (local.get $out) (call $d3d_shader_vm_sample_lod4 (local.get $ctx) (local.get $stage)
+    (f32x4.extract_lane 2 (local.get $u)) (f32x4.extract_lane 2 (local.get $v)) (f32x4.extract_lane 2 (local.get $lods))))
+  (v128.store offset=48 (local.get $out) (call $d3d_shader_vm_sample_lod4 (local.get $ctx) (local.get $stage)
+    (f32x4.extract_lane 3 (local.get $u)) (f32x4.extract_lane 3 (local.get $v)) (f32x4.extract_lane 3 (local.get $lods)))))
+
 ;; Cube face convention: +X,-X,+Y,-Y,+Z,-Z, matching D3DCUBEMAP_FACES.
 ;; Projection table is OpenGL 2.1 table 3.19 (same D3D face orientation).
 ;; Exact-axis ties use X then Y then Z; zero/nonfinite directions return NaN.
@@ -2844,7 +2993,8 @@
 ;;   +2240 slot map, one byte per slot 0..511: 0 uniform, k+1 per-quad k
 ;;   +2752 quad records, 32 * 64 bytes, owned by the rasterizer
 ;;   +4800 per-quad registers: register k of quad q at +4800 + k*Q*64 + q*64,
-;;         each the usual four 16-byte component rows.
+;;         each the usual four 16-byte component rows; K*Q <= 307
+;;   +24448 (ctx+57248) 128 bytes: the TEXLD quad sampler's lane results.
 ;; One unmodified source row of the current component ($ao/$bo/$co: the
 ;; swizzled row offset) and one op's quad loop, for $d3d_shader_vm_run_batch.
 (defmacro (vm-batch-a) (v128.load (i32.add (local.get $s0) (local.get $ao))))
@@ -3023,8 +3173,8 @@
       (br_if $temps (i32.lt_u (local.get $slot) (i32.const 128))))
     (local.set $q (local.get $maxq))
     (if (local.get $count) (then
-      (if (i32.gt_u (local.get $q) (i32.div_u (i32.const 309) (local.get $count)))
-        (then (local.set $q (i32.div_u (i32.const 309) (local.get $count)))))))
+      (if (i32.gt_u (local.get $q) (i32.div_u (i32.const 307) (local.get $count)))
+        (then (local.set $q (i32.div_u (i32.const 307) (local.get $count)))))))
     (br_if $bad (i32.lt_u (local.get $q) (i32.const 2)))
     ;; Operand addresses, once.
     (local.set $i (i32.const 0))
@@ -3135,15 +3285,15 @@
                   (select (i32.const 48) (i32.const 32) (i32.eq (local.get $m0) (i32.const 10))))))))
               (local.set $lod (call $d3d_shader_vm_quad_plane_lod (local.get $mip) (local.get $u) (local.get $t)
                 (i32.and (local.get $flags) (i32.const 65536)) (local.get $qv)))
-              (local.set $r0 (call $d3d_shader_vm_sample_lod4 (local.get $ctx) (local.get $stage) (f32x4.extract_lane 0 (local.get $u)) (f32x4.extract_lane 0 (local.get $t)) (f32x4.extract_lane 0 (local.get $lod))))
-              (local.set $r1 (call $d3d_shader_vm_sample_lod4 (local.get $ctx) (local.get $stage) (f32x4.extract_lane 1 (local.get $u)) (f32x4.extract_lane 1 (local.get $t)) (f32x4.extract_lane 1 (local.get $lod))))
-              (local.set $r2 (call $d3d_shader_vm_sample_lod4 (local.get $ctx) (local.get $stage) (f32x4.extract_lane 2 (local.get $u)) (f32x4.extract_lane 2 (local.get $t)) (f32x4.extract_lane 2 (local.get $lod))))
-              (local.set $r3 (call $d3d_shader_vm_sample_lod4 (local.get $ctx) (local.get $stage) (f32x4.extract_lane 3 (local.get $u)) (f32x4.extract_lane 3 (local.get $t)) (f32x4.extract_lane 3 (local.get $lod)))))
+              (call $d3d_shader_vm_sample_lod_quad (local.get $ctx) (local.get $stage) (local.get $u) (local.get $t) (local.get $lod)
+                (i32.add (local.get $ctx) (i32.const 57248))))
             (else
-              (local.set $r0 (call $d3d_shader_vm_sample4 (local.get $desc) (f32x4.extract_lane 0 (local.get $u)) (f32x4.extract_lane 0 (local.get $t))))
-              (local.set $r1 (call $d3d_shader_vm_sample4 (local.get $desc) (f32x4.extract_lane 1 (local.get $u)) (f32x4.extract_lane 1 (local.get $t))))
-              (local.set $r2 (call $d3d_shader_vm_sample4 (local.get $desc) (f32x4.extract_lane 2 (local.get $u)) (f32x4.extract_lane 2 (local.get $t))))
-              (local.set $r3 (call $d3d_shader_vm_sample4 (local.get $desc) (f32x4.extract_lane 3 (local.get $u)) (f32x4.extract_lane 3 (local.get $t))))))
+              (call $d3d_shader_vm_sample_quad (local.get $desc) (local.get $u) (local.get $t) (i32.add (local.get $ctx) (i32.const 57248)))))
+          ;; The quad sampler's four lanes: $d3d_shader_vm_sample_quad.
+          (local.set $r0 (v128.load offset=57248 (local.get $ctx)))
+          (local.set $r1 (v128.load offset=57264 (local.get $ctx)))
+          (local.set $r2 (v128.load offset=57280 (local.get $ctx)))
+          (local.set $r3 (v128.load offset=57296 (local.get $ctx)))
           (local.set $u (i8x16.shuffle 0 1 2 3 16 17 18 19 4 5 6 7 20 21 22 23 (local.get $r0) (local.get $r1)))
           (local.set $t (i8x16.shuffle 0 1 2 3 16 17 18 19 4 5 6 7 20 21 22 23 (local.get $r2) (local.get $r3)))
           (local.set $r0 (i8x16.shuffle 8 9 10 11 24 25 26 27 12 13 14 15 28 29 30 31 (local.get $r0) (local.get $r1)))

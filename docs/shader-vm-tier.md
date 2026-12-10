@@ -512,6 +512,47 @@ are identical to main (rt 4258365c2e950430, png bdd78f9018e3ef4f).
 across budgets, depth functions and alpha test, and compares them.
 
 
+## Quad sampler (step 3, landed 2026-12-10)
+
+Inside an op-major batch, TEXLD no longer calls `$d3d_shader_vm_sample4` (or
+`_sample_lod4`) once per lane. `$d3d_shader_vm_sample_quad` takes the quad's
+four coordinates as one f32x4. It runs the address mode, scale, -0.5, floor,
+integer texel and fraction on all four lanes at once, using
+`$d3d_shader_vm_uv4` (the lane-wise twin of `$d3d_shader_vm_uv`), f32x4
+floor and i32x4.trunc_sat. These are lane-wise identical to the scalar ops.
+Then it tests the interior footprint per lane. An interior RGBA8 lane reads
+its 2x2 taps through one row pointer and lerps in the scalar order. Any other
+lane (point filter, non-RGBA8, non-finite, edge or border) calls
+`$d3d_shader_vm_sample4` with its original coordinates. So every lane gets
+the one-lane result.
+
+`$d3d_shader_vm_sample_lod_quad` handles mipmapped samplers. It works out
+each lane's level, filter and trilinear fraction with `_sample_lod4`'s own
+arithmetic. When all four lanes land on the same level with the same filter,
+it samples that level once with the quad sampler. If any lane blends, it also
+samples the next level, and each blending lane takes a*(1-f)+b*f with its own
+f. Lanes on different levels, non-finite LODs, cubes and refused state go per
+lane, as before. The lane results pass through 128 bytes at ctx+57248, so the
+batch capacity is now K*Q <= 307.
+
+Box measurements (bench-raster, instructions per covering draw):
+
+| arm | before | after | change |
+|---|---|---|---|
+| q2conback | 0.465G | 0.426G | -8.4% |
+| trilinear | 0.353G | 0.313G | -11% |
+
+The trilinear row was taken on a first version that only shared work when
+all four LODs had identical bits. Pixel and depth hashes match main on every
+arm.
+
+In the game windows, menu instructions went from 846.0G to 813.0G (-3.9%).
+Gameplay moved from 431.3G to 436.5G, which is within run-to-run spread; the
+gameplay window samples mostly lightmapped walls through the generic path.
+Render-target hashes are unchanged: menu 698e81e6956093b6, gameplay
+952bf400d270c0b0, Quake III rt 4258365c2e950430.
+
+
 ## Interior bilinear fast path (landed 2026-12-10)
 
 The "Texture sampling" item above, in its smallest exact form. When the 2x2
