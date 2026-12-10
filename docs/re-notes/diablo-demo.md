@@ -544,6 +544,23 @@ Whole1847/100pub/fullcorpus/native5d8+5SM remain incomplete; no new performance 
 
 [Task2532](diablo-exact-capture-suffix-through1831-20261210T2532.md) seals own1815..1823..1831 ORIGINAL and independentRECORD, indices14/15, without rerunning completed1703..1815. NEW16b=15authenticpub/139420crossings/4385056abstractguestms each; joined1703..1831=123pub/1230728crossings/33978478abstractguestms. Full512zeros/3instances/4466live4465base/19HOST/23chunks/alljoins/crossings/inputcoverage/allrawpubfields/prior2328prefix/genuinecopy/exactqueues pass. Ordinary1820release/1824press unchanged. Frozen2fb/48de626/terminalpatch/7c3d+twin2666/oldmap/Node24.22.1 unchanged; exactFour2520 shared+retained copies preserved, old2512 failed outputs immutable. Distinct sequential new boxes archived after SHA/fsync; all capture/inspection scopes0/null/no leaks. Unique2532 recovery/resume retained. No prefixrerun/newCPU/workers/Heroes2528 edit. Whole1847/fullcorpus/native5d8+5SM remain incomplete.
 
+## Full-route native replay attempt2560, 2026-12-10: incomplete
+
+[Task2560](diablo-full-route-native-cross-engine-replay-20261210T2560.md) ended
+before native execution: NEW file-only installer9157 exited1 before extraction,
+closed/no retry. Static review found shell-quoting error; exact remote exception
+UNKNOWN. Native full-route samples remain0/5d8+0/5SM, intervals0/180; corpus
+INCOMPLETE, CPU/medians null. Sealed2552 full18interval capture remains unchanged.
+All exactinputs/minimal frozen tools/38SHA-pinned transport parts are retained;
+no capture, prefix replay, gameplay change, workers or Heroes2556 edits.
+NEWownedquiet bx_53w5u2q4 archived08:58:30.214Z after SHA/fsync retention,
+unforcedstop_c3977c1933a4cbad completed, expiry11:55:04.997Z/deleteTime=null.
+Lockedbuild+three PINNED24 gzip/accounting/custody tests PASS. Separate file-only
+tar recovery refused unsupported type/no retry, so original parts are preserved.
+Local resume.cjs verifies exact recovery inputs and reports next unattempted
+d8/sample1/index0; a later assignment needs a reviewed fresh file-based installer
+and NEWbox. No native performance/readiness or full acceptance is claimed.
+
 ## Sealed actual frozen-runtime full-state pair through1847, 2026-12-10
 
 [Task2552](diablo-final-capture-suffix-through1847-20261210T2552.md) seals own1831..1839..1847 ORIGINAL and independent RECORD, indices16/17, on distinct sequential NEWquietboxes without rerunning completed1703..1831. NEW16b=16authenticpub/160558crossings/4122032abstractguestms each; joined18segments1703..1847=139pub/137distinctpixels/1391286crossings/38100510abstractguestms. Entire prior2328 walking publication payload ledger, full512zeros/3instances/4466live4465base+runDepth0/19HOST/23chunks/alljoins/crossings/inputcoverage/genuine advancing sameprocesscopy/exactqueues pass; ACTIVE>=100+ordinarygameplay capture criteria PASS. Ordinary1844release/1848stop unchanged; end1847 keeps exact futurestopqueue. Frozen2fb/48de626/terminalpatch/7c3d+twin2666/oldmap/Node24.22.1 unchanged; exactFour2328shared+2520recoverycopies and old2512 failed metadata/2532 diagnostics immutable. SHAfsync beforearchive, allguest/inspection0nullnoleaks, lockedbuild+focusedtestsPASS. Local nonexistent-test-path and post-successful-remote-install wrapper143 diagnostics retained/closed/no rerun; NEWread-only preflight passed beforeguest. Unique2552 recovery/resume/suite + exact18interval native replay recipe retained. No prefixrerun/newCPU/workers/Heroes2548/sharededit. Fullnative5d8+5SM/corpus INCOMPLETE; priorprefix2+2 is not full5+5/captureCPU is not performance.
