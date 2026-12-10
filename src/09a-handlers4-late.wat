@@ -1429,24 +1429,86 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
 
   ;; SubtractRect(lprcDst, lprcSrc1, lprcSrc2) → BOOL.
   (func $handle_SubtractRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dst i32) (local $s1 i32) (local $s2 i32)
+    (local $il i32) (local $it i32) (local $ir i32) (local $ib i32)
     (local $s1l i32) (local $s1t i32) (local $s1r i32) (local $s1b i32)
     (local $s2l i32) (local $s2t i32) (local $s2r i32) (local $s2b i32)
-    (local.set $dst (call $g2w (local.get $arg0)))
-    (local.set $s1 (call $g2w (local.get $arg1)))
-    (local.set $s2 (call $g2w (local.get $arg2)))
-    (local.set $s1l (load.field Rect left (local.get $s1)))
-    (local.set $s1t (load.field.memarg Rect top (local.get $s1)))
-    (local.set $s1r (load.field.memarg Rect right (local.get $s1)))
-    (local.set $s1b (load.field.memarg Rect bottom (local.get $s1)))
-    (local.set $s2l (load.field Rect left (local.get $s2)))
-    (local.set $s2t (load.field.memarg Rect top (local.get $s2)))
-    (local.set $s2r (load.field.memarg Rect right (local.get $s2)))
-    (local.set $s2b (load.field.memarg Rect bottom (local.get $s2)))
-    (i32.store offset=0 (global.get $reg_base) (call $rect_subtract_to_wa
-        (local.get $dst)
-        (local.get $s1l) (local.get $s1t) (local.get $s1r) (local.get $s1b)
-        (local.get $s2l) (local.get $s2t) (local.get $s2r) (local.get $s2b)))
+    (local.set $s1l (call $gl32 (i32.add (local.get $arg1) (offset-of Rect left))))
+    (local.set $s1t (call $gl32 (i32.add (local.get $arg1) (offset-of Rect top))))
+    (local.set $s1r (call $gl32 (i32.add (local.get $arg1) (offset-of Rect right))))
+    (local.set $s1b (call $gl32 (i32.add (local.get $arg1) (offset-of Rect bottom))))
+    (local.set $s2l (call $gl32 (i32.add (local.get $arg2) (offset-of Rect left))))
+    (local.set $s2t (call $gl32 (i32.add (local.get $arg2) (offset-of Rect top))))
+    (local.set $s2r (call $gl32 (i32.add (local.get $arg2) (offset-of Rect right))))
+    (local.set $s2b (call $gl32 (i32.add (local.get $arg2) (offset-of Rect bottom))))
+    ;; Preload both RECTs before any guest write, including either dst alias.
+    ;; Keep rect_subtract_to_wa for WAT-owned linear RECTs; callers here may
+    ;; instead use shared-heap authority or separately backed guest pages.
+    (i32.store offset=0 (global.get $reg_base)
+      (block $rect_done (result i32)
+        (call $gs32 (i32.add (local.get $arg0) (offset-of Rect left)) (local.get $s1l))
+        (call $gs32 (i32.add (local.get $arg0) (offset-of Rect top)) (local.get $s1t))
+        (call $gs32 (i32.add (local.get $arg0) (offset-of Rect right)) (local.get $s1r))
+        (call $gs32 (i32.add (local.get $arg0) (offset-of Rect bottom)) (local.get $s1b))
+        (if (i32.or
+              (i32.ge_s (local.get $s1l) (local.get $s1r))
+              (i32.ge_s (local.get $s1t) (local.get $s1b)))
+          (then
+            (call $gs32 (i32.add (local.get $arg0) (offset-of Rect left)) (i32.const 0))
+            (call $gs32 (i32.add (local.get $arg0) (offset-of Rect top)) (i32.const 0))
+            (call $gs32 (i32.add (local.get $arg0) (offset-of Rect right)) (i32.const 0))
+            (call $gs32 (i32.add (local.get $arg0) (offset-of Rect bottom)) (i32.const 0))
+            (br $rect_done (i32.const 0))))
+        (local.set $il
+          (select (local.get $s1l) (local.get $s2l)
+            (i32.gt_s (local.get $s1l) (local.get $s2l))))
+        (local.set $it
+          (select (local.get $s1t) (local.get $s2t)
+            (i32.gt_s (local.get $s1t) (local.get $s2t))))
+        (local.set $ir
+          (select (local.get $s1r) (local.get $s2r)
+            (i32.lt_s (local.get $s1r) (local.get $s2r))))
+        (local.set $ib
+          (select (local.get $s1b) (local.get $s2b)
+            (i32.lt_s (local.get $s1b) (local.get $s2b))))
+        ;; No intersection: the result is the source rectangle copied above.
+        (if (i32.or
+              (i32.ge_s (local.get $il) (local.get $ir))
+              (i32.ge_s (local.get $it) (local.get $ib)))
+          (then (br $rect_done (i32.const 1))))
+        ;; Complete coverage has an empty geometric difference.
+        (if (i32.and
+              (i32.and (i32.eq (local.get $il) (local.get $s1l))
+                       (i32.eq (local.get $it) (local.get $s1t)))
+              (i32.and (i32.eq (local.get $ir) (local.get $s1r))
+                       (i32.eq (local.get $ib) (local.get $s1b))))
+          (then
+            (call $gs32 (i32.add (local.get $arg0) (offset-of Rect left)) (i32.const 0))
+            (call $gs32 (i32.add (local.get $arg0) (offset-of Rect top)) (i32.const 0))
+            (call $gs32 (i32.add (local.get $arg0) (offset-of Rect right)) (i32.const 0))
+            (call $gs32 (i32.add (local.get $arg0) (offset-of Rect bottom)) (i32.const 0))
+            (br $rect_done (i32.const 0))))
+        ;; A full-height intersection can trim a left or right strip.
+        (if (i32.and
+              (i32.eq (local.get $it) (local.get $s1t))
+              (i32.eq (local.get $ib) (local.get $s1b)))
+          (then
+            (if (i32.eq (local.get $il) (local.get $s1l))
+              (then (call $gs32 (i32.add (local.get $arg0) (offset-of Rect left)) (local.get $ir)))
+              (else
+                (if (i32.eq (local.get $ir) (local.get $s1r))
+                  (then (call $gs32 (i32.add (local.get $arg0) (offset-of Rect right)) (local.get $il)))))))
+          (else
+            ;; A full-width intersection can trim a top or bottom strip.
+            (if (i32.and
+                  (i32.eq (local.get $il) (local.get $s1l))
+                  (i32.eq (local.get $ir) (local.get $s1r)))
+              (then
+                (if (i32.eq (local.get $it) (local.get $s1t))
+                  (then (call $gs32 (i32.add (local.get $arg0) (offset-of Rect top)) (local.get $ib)))
+                  (else
+                    (if (i32.eq (local.get $ib) (local.get $s1b))
+                      (then (call $gs32 (i32.add (local.get $arg0) (offset-of Rect bottom)) (local.get $it))))))))))
+        (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))  ;; stdcall, 3 args
   )
 
