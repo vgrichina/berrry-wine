@@ -54,6 +54,8 @@ const wanted = new Set([
   'listbox_hscroll_to', 'listbox_hscroll_supported', 'listbox_hscroll_max', 'listbox_hscroll_page',
   'set_focus', 'focus_target_allowed', 'focus_notify_transfer', 'focus_publish',
   'focus_transfer_current', 'ctrl_style_disabled', 'active_window_transition_reason',
+  // Activation's closing focus step moves focus into the activated window.
+  'focus_set_core',
   'active_window_publish',
 ]);
 // Include the production state accessors, including layout.field instructions.

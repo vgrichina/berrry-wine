@@ -1422,8 +1422,15 @@
     (if (local.get $hwnd)
       (then
         (local.set $top (call $wnd_top_level (local.get $hwnd)))
+        ;; SetFocus activates without activation's own closing focus step
+        ;; (Wine SetFocus: set_active_window(top, NULL, FALSE, FALSE)); the
+        ;; transfer below is the focus change. The transition consumes the
+        ;; flag on entry, so a nested activation inside WM_ACTIVATE keeps it.
         (if (i32.ne (global.get $active_hwnd) (local.get $top))
-          (then (drop (call $activate_window_with_host (local.get $top)))))
+          (then
+            (global.set $activation_skip_focus (i32.const 1))
+            (drop (call $activate_window_with_host (local.get $top)))
+            (global.set $activation_skip_focus (i32.const 0))))
         (if (i32.or (i32.ne (global.get $active_hwnd) (local.get $top))
               (i32.eqz (call $focus_target_allowed (local.get $hwnd))))
           (then (return (i32.const 0))))))
@@ -1446,8 +1453,18 @@
       (then (drop (call $wnd_send_message (local.get $hwnd) (i32.const 7) (local.get $old) (i32.const 0)))))
     (local.get $old))
 
+  ;; USER's QF_FOCUSNULLSINCEACTIVE: the application called SetFocus(NULL)
+  ;; since the last activation was published. Activation's closing focus step
+  ;; ($active_window_transition_reason) leaves such a queue without focus.
+  (global $focus_null_since_active (mut i32) (i32.const 0))
+  ;; Set by $focus_set_core for the activation it starts; read and cleared at
+  ;; the entry of $active_window_transition_reason.
+  (global $activation_skip_focus (mut i32) (i32.const 0))
+
   ;; 107: SetFocus(hwnd) — synchronous USER transaction, not posted messages.
   (func $handle_SetFocus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (if (i32.eqz (local.get $arg0))
+      (then (global.set $focus_null_since_active (i32.const 1))))
     (i32.store (global.get $reg_base) (call $focus_set_core (local.get $arg0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 

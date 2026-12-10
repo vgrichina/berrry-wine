@@ -13,7 +13,7 @@ const { bootRenderHarness } = require('./render-helper');
     (func (export "quad_varyings") (param $vm i32) (param $vertices i32) (param $weights i32) (param $mask i32)
       (call $d3d_software_quad_varyings (local.get $vm) (local.get $vertices)
         (i32.add (local.get $vertices) (i32.const 160)) (i32.add (local.get $vertices) (i32.const 320))
-        (local.get $mask) (v128.load (local.get $weights)) (v128.load offset=16 (local.get $weights))
+        (local.get $mask) (i32.const -1) (v128.load (local.get $weights)) (v128.load offset=16 (local.get $weights))
         (v128.load offset=32 (local.get $weights)) (v128.load offset=48 (local.get $weights))
         (v128.load offset=64 (local.get $weights))))
     (func (export "scalar_varying") (param $vertices i32) (param $weights i32) (param $offset i32) (param $lane i32) (result i32)
