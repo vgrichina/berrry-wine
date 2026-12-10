@@ -4803,10 +4803,46 @@
 
   ;; 776: GetTempFileNameA(lpPathName, lpPrefixString, uUnique, lpTempFileName) — 4 args
   (func $handle_GetTempFileNameA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $host_fs_get_temp_file_name
-      (call $g2w (local.get $arg0)) (call $g2w (local.get $arg1)) (local.get $arg2) (local.get $arg3) (i32.const 0)))
+    (i32.store offset=0 (global.get $reg_base) (call $temp_file_name_output
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 0)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
+
+  ;; GetTempFileName A/W client adapter: the host producer requires guest-linear
+  ;; output. Publish its exact encoded name through authority stores instead.
+  (func $temp_file_name_output (param $path_g i32) (param $prefix_g i32)
+    (param $unique i32) (param $out i32) (param $wide i32) (result i32)
+    (local $path i32) (local $prefix i32) (local $scratch i32)
+    (local $size i32) (local $len i32) (local $i i32) (local $result i32)
+    (local.set $path (call $g2w (local.get $path_g)))
+    (local.set $prefix (call $g2w (local.get $prefix_g)))
+    ;; Preserve the provider's full path/prefix behavior, including long names.
+    ;; Separator, hex UINT, suffix, default prefix and NUL fit in 32 TCHARs.
+    (local.set $size (i32.shl (i32.add (i32.const 32)
+      (if (result i32) (local.get $wide)
+        (then (i32.add (call $strlen_w (local.get $path)) (call $strlen_w (local.get $prefix))))
+        (else (i32.add (call $strlen_a (local.get $path)) (call $strlen_a (local.get $prefix))))))
+      (local.get $wide)))
+    (local.set $scratch (call $heap_alloc (local.get $size)))
+    (if (i32.eqz (local.get $scratch))
+      (then
+        (global.set $last_error (i32.const 8)) ;; ERROR_NOT_ENOUGH_MEMORY
+        (return (i32.const 0))))
+    (local.set $result (call $host_fs_get_temp_file_name
+      (local.get $path) (local.get $prefix) (local.get $unique) (local.get $scratch) (local.get $wide)))
+    (if (local.get $result)
+      (then
+        (local.set $len (i32.shl (i32.add (i32.const 1)
+          (if (result i32) (local.get $wide)
+            (then (call $strlen_w (call $g2w (local.get $scratch))))
+            (else (call $strlen_a (call $g2w (local.get $scratch)))))) (local.get $wide)))
+        (loop $copy_name
+          (call $gs8 (i32.add (local.get $out) (local.get $i))
+            (call $gl8 (i32.add (local.get $scratch) (local.get $i))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br_if $copy_name (i32.lt_u (local.get $i) (local.get $len))))))
+    (call $heap_free (local.get $scratch))
+    (local.get $result))
 
   ;; 777: CreateFileMappingA(hFile, lpAttr, flProtect, dwMaxHi, dwMaxLo, lpName) — 6 args
   (func $handle_CreateFileMappingA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
