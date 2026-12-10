@@ -160,3 +160,11 @@ test('notifier: rejection retries after the gap, ambiguity is recorded and never
  assert.match(sends[0].steps[0].text,/3 runs[\s\S]*\+1 more: c$/);
  r=await notify.tick(o,state,{now:now+3*o.minGapMs,send:async()=>assert.fail('resent'),log:()=>{}});assert.equal(r.sent,0);
 });
+
+test('records without samples or string routes: performance leaves are quoted, objects are never printed',async t=>{
+ const {root,add}=runFixture(t);
+ assert.deepEqual(notify.keyNumbers({performance:{fps:0.05,cpuScope:'loop top',guestCounter:{before:[1]},userCpuMsPerCompletedPresentation:36.4}}),['performance.fps: 0.05','performance.userCpuMsPerCompletedPresentation: 36.4']);
+ add('obj',{task:'x',status:'complete',route:{stage:'Great Wall',batches:4},performance:{fps:1.5},summary:{nested:true}},{'end.png':[10,10]});
+ const d=await notify.describe(root,'obj');
+ assert.equal(d.text,'obj\ncomplete · unreviewed\nMeasured: Great Wall\n- performance.fps: 1.5');
+});

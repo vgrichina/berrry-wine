@@ -63,6 +63,12 @@ Manual: `--once` runs one pass, `--runs ID,ID` sends a digest of named runs now 
 Laptop agents and the Boat write evidence into their own checkouts, so one notifier runs on each side with the same bot and owner chat (identity checked with `getMe`/`getChat`, never printed). Each runs from `scratch/svc/tg-evidence/ops/`, the two files `telegram-evidence-notify.js` and `telegram-media.js` exported from `origin/main` with `git show`, and points `--root` at the live checkout, so neither checkout's HEAD or index changes:
 
 - **Boat:** tmux session `wine-tg-evidence` running `node scratch/svc/tg-evidence/ops/telegram-evidence-notify.js --root ~/wine-assembly --label Boat` in a restart loop, logging to `scratch/telegram/evidence-notify.log`. Stop with `tmux kill-session -t wine-tg-evidence`. It does not poll `getUpdates`, so it never competes with the bot service.
-- **Laptop:** launchd agent `wine.berrry.telegram-evidence-notify` (`~/Library/LaunchAgents/wine.berrry.telegram-evidence-notify.plist`, KeepAlive) running the same script with `--label laptop`, logging to `scratch/telegram/evidence-notify.log`. Stop with `launchctl bootout gui/$(id -u)/wine.berrry.telegram-evidence-notify`.
+- **Laptop:** tmux session `wine-tg-evidence` running the same script with `--label laptop` in the same restart loop and log. Stop with `tmux kill-session -t wine-tg-evidence`. It survives the agent session but not a reboot or logout; restart it with the same command. A launchd agent was tried and is not used: a background `node` reading a checkout under `~/Documents` waits on macOS privacy (TCC) consent and never starts.
+
+Start (from the checkout root; `LABEL` is `Boat` or `laptop`):
+
+```sh
+tmux new-session -d -s wine-tg-evidence "while true; do node scratch/svc/tg-evidence/ops/telegram-evidence-notify.js --root $PWD --label LABEL >> scratch/telegram/evidence-notify.log 2>&1; sleep 60; done"
+```
 
 To update either, fetch, re-export both files with `git show origin/main:ops/NAME`, and restart it. The notifier lock (`scratch/telegram/evidence-notify.lock`) keeps one per checkout.

@@ -68,7 +68,8 @@ function keyNumbers(r,limit=6){
   if(ms>0)lines.push(`${p.metric||'presents'}: ${(frames*1000/ms).toFixed(1)}/s over ${(ms/1000).toFixed(0)} s`+(p95.length?`, p95 ${Math.max(...p95)} ms`:'')+(p.renderer?` (${short(p.renderer,30)})`:''));
  }
  const leaves=[];
- for(const k of Object.keys(r))if(NUMBER_FIELDS.includes(k)||(k!=='performance'&&PERF_KEY.test(k)&&!NOISE_KEY.test(k)))flatten(r[k],k,leaves,0);
+ const sampled=lines.length>0;
+ for(const k of Object.keys(r))if(NUMBER_FIELDS.includes(k)||(k==='performance'&&!sampled)||(k!=='performance'&&PERF_KEY.test(k)&&!NOISE_KEY.test(k)))flatten(r[k],k,leaves,0);
  const picked=leaves.filter(([k,v])=>{const parts=k.split('.');return !parts.some(x=>NOISE_KEY.test(x))&&(PERF_KEY.test(parts.slice(1).join('.')||k)||(typeof v==='string'&&PERF_TEXT.test(v)));});
  const rank=k=>/delta/i.test(k)?0:/fps|presents|median/i.test(k)?1:2;
  picked.sort((a,b)=>rank(a[0])-rank(b[0]));
@@ -117,12 +118,13 @@ async function describe(root,id){
  const skip=skipReason(r);if(skip)return {id,skip,mtime:st.mtimeMs};
  const numbers=keyNumbers(r),photos=await pickPhotos(dir,r,DEFAULTS.photosPerRun);
  if(!photos.length&&!isPerf(r,numbers))return {id,skip:'no images or numbers',mtime:st.mtimeMs};
- const app=r.candidateId||r.app||(Array.isArray(r.apps)?r.apps.join(', '):null)||(r.results&&typeof r.results==='object'&&!Array.isArray(r.results)?Object.keys(r.results).slice(0,4).join(', '):null)||r.kind||'unknown app';
- const commit=r.build?.commit||r.commit||r.builds&&Object.values(r.builds)[0]?.source||null;
+ const str=v=>typeof v==='string'&&v.trim()?v:null;
+ const app=str(r.candidateId)||str(r.app)||(Array.isArray(r.apps)?r.apps.join(', '):null)||(r.results&&typeof r.results==='object'&&!Array.isArray(r.results)?Object.keys(r.results).slice(0,4).join(', '):null)||null;
+ const commit=str(r.build?.commit)||str(r.commit)||(r.builds&&typeof r.builds==='object'?str(Object.values(r.builds)[0]?.source):null);
  const reviewed=r.verification==='reviewed'||r.reviewed===true;
- const what=r.question||r.route||r.kind||'';
- const summary=r.summary||r.verdict||(Array.isArray(r.findings)?r.findings[0]:'')||r.note||'';
- const lines=[id,[app,r.outcome,reviewed?'reviewed':'unreviewed',commit&&'commit '+String(commit).slice(0,9)].filter(Boolean).join(' · ')];
+ const what=str(r.question)||str(r.route)||str(r.route?.stage)||str(r.kind)||str(r.purpose)||'';
+ const summary=str(r.summary)||str(r.verdict)||(Array.isArray(r.findings)?str(r.findings[0]):null)||str(r.note)||'';
+ const lines=[id,[app,str(r.outcome)||str(r.status),reviewed?'reviewed':'unreviewed',commit&&'commit '+String(commit).slice(0,9)].filter(Boolean).join(' · ')];
  if(what)lines.push('Measured: '+short(what,160));
  for(const n of numbers)lines.push('- '+n);
  if(summary)lines.push(short(summary,numbers.length?240:420));
