@@ -1203,6 +1203,16 @@
         (i32.shl (local.get $component) (i32.const 1))) (i32.const 3)) (i32.const 4)))))))
   (call $d3d_shader_vm_source_row (local.get $regs) (local.get $src) (local.get $component) (i32.const 0)))
 
+;; Software quality (lib/d3d9-software-backend.js softwareQuality): opt-in
+;; fidelity-for-speed relaxations, applied when a draw binds its samplers so
+;; no pixel ever tests them. 0 is exact and the default (CI, frame hashes).
+;; bit0 point magnification/minification filter; bit1 point mip selection
+;; (LINEAR mip becomes POINT); bit2 +1 LOD bias (one level coarser).
+(global $d3d_sw_quality (mut i32) (i32.const 0))
+(func (export "d3d_shader_vm_set_quality") (param $flags i32) (result i32)
+  (if (i32.gt_u (local.get $flags) (i32.const 7)) (then (return (i32.const 0))))
+  (global.set $d3d_sw_quality (local.get $flags)) (i32.const 1))
+
 (func $d3d_shader_vm_bind_texture (export "d3d_shader_vm_bind_texture") (param $ctx i32) (param $stage i32) (param $desc i32) (result i32)
   (local $w i32) (local $h i32) (local $pitch i32) (local $format i32) (local $bytes i64)
   (if (i32.or (i32.ge_u (local.get $stage) (i32.const 6))
@@ -1235,6 +1245,8 @@
     (local.get $desc) (i32.const 36))
   (i32.store offset=36 (call $d3d_shader_vm_sampler (local.get $ctx) (local.get $stage)) (i32.const 0))
   (i32.store offset=40 (call $d3d_shader_vm_sampler (local.get $ctx) (local.get $stage)) (i32.const 0))
+  (if (i32.and (global.get $d3d_sw_quality) (i32.const 1)) (then
+    (i32.store offset=28 (call $d3d_shader_vm_sampler (local.get $ctx) (local.get $stage)) (i32.const 1))))
   (i32.const 1))
 
 (func $d3d_shader_vm_bind_texture_mips (export "d3d_shader_vm_bind_texture_mips")
@@ -1310,6 +1322,12 @@
   (memory.copy (local.get $record) (local.get $desc) (i32.const 64))
   (memory.copy (i32.add (local.get $record) (i32.const 64)) (local.get $table) (i32.shl (i32.mul (local.get $count) (local.get $faces)) (i32.const 4)))
   (i32.store offset=8 (local.get $record) (i32.add (local.get $record) (i32.const 64)))
+  (if (i32.and (global.get $d3d_sw_quality) (i32.const 1)) (then
+    (i32.store offset=28 (local.get $record) (i32.const 1)) (i32.store offset=32 (local.get $record) (i32.const 1))))
+  (if (i32.and (i32.ne (i32.and (global.get $d3d_sw_quality) (i32.const 2)) (i32.const 0)) (i32.eq (i32.load offset=36 (local.get $record)) (i32.const 2)))
+    (then (i32.store offset=36 (local.get $record) (i32.const 1))))
+  (if (i32.and (global.get $d3d_sw_quality) (i32.const 4)) (then
+    (f32.store offset=40 (local.get $record) (f32.add (f32.load offset=40 (local.get $record)) (f32.const 1)))))
   (local.set $old (call $d3d_shader_vm_sampler (local.get $ctx) (local.get $stage)))
   (memory.copy (local.get $old) (local.get $table) (i32.const 16))
   (i32.store offset=16 (local.get $old) (local.get $format))
@@ -1579,8 +1597,23 @@
   (f32x4.div (f32x4.convert_i32x4_u (i32x4.extend_low_i16x8_u (i16x8.extend_low_i8x16_u (i32x4.splat (local.get $border)))))
     (f32x4.splat (f32.const 255))))
 
+;; One RGBA8 texel word as $d3d_shader_vm_texel4 converts it for formats 0
+;; (bytes 0,1,2,3), 21 BGRA and 22 BGRX (bytes 2,1,0,3; BGRX alpha one).
+(defmacro (vm-texel-word $word $format)
+  (block (result v128)
+    (local.set $w $word)
+    (if (i32.ne $format (i32.const 0)) (then
+      (local.set $w (i32.or (i32.or (i32.and (local.get $w) (i32.const 0xff00ff00))
+        (i32.and (i32.shr_u (local.get $w) (i32.const 16)) (i32.const 0xff)))
+        (i32.shl (i32.and (local.get $w) (i32.const 0xff)) (i32.const 16))))))
+    (local.set $w (select (i32.or (local.get $w) (i32.const 0xff000000)) (local.get $w)
+      (i32.eq $format (i32.const 22))))
+    (f32x4.div (f32x4.convert_i32x4_u (i32x4.extend_low_i16x8_u (i16x8.extend_low_i8x16_u (i32x4.splat (local.get $w)))))
+      (f32x4.splat (f32.const 255)))))
+
 (func $d3d_shader_vm_sample4 (param $desc i32) (param $u f32) (param $v f32) (result v128)
   (local $x i32) (local $y i32) (local $fx v128) (local $fy v128) (local $top v128) (local $bottom v128)
+  (local $format i32) (local $p i32) (local $pitch i32) (local $w i32)
   (if (i32.or (f32.ne (local.get $u) (local.get $u)) (i32.or (f32.ne (local.get $v) (local.get $v))
         (i32.or (f32.eq (f32.abs (local.get $u)) (f32.const inf)) (f32.eq (f32.abs (local.get $v)) (f32.const inf)))))
     (then (return (f32x4.splat (f32.const 0)))))
@@ -1595,6 +1628,30 @@
   (local.set $x (i32.trunc_sat_f32_s (f32.floor (local.get $u)))) (local.set $y (i32.trunc_sat_f32_s (f32.floor (local.get $v))))
   (local.set $fx (f32x4.splat (f32.sub (local.get $u) (f32.floor (local.get $u)))))
   (local.set $fy (f32x4.splat (f32.sub (local.get $v) (f32.floor (local.get $v)))))
+  ;; Interior 2x2 footprint of an RGBA8 format: every address mode leaves the
+  ;; four taps unchanged, so read them straight from one row pointer. Same
+  ;; texels, same conversion and the same lerp order as the general path.
+  (local.set $format (i32.load offset=16 (local.get $desc)))
+  (if (i32.and
+        (i32.and (i32.ge_s (local.get $x) (i32.const 0)) (i32.ge_s (local.get $y) (i32.const 0)))
+        (i32.and
+          ;; x < width-1 rather than x+1 < width: a saturated x must not wrap.
+          (i32.and (i32.lt_u (local.get $x) (i32.sub (i32.load offset=4 (local.get $desc)) (i32.const 1)))
+            (i32.lt_u (local.get $y) (i32.sub (i32.load offset=8 (local.get $desc)) (i32.const 1))))
+          (i32.or (i32.eqz (local.get $format))
+            (i32.or (i32.eq (local.get $format) (i32.const 21)) (i32.eq (local.get $format) (i32.const 22)))))) (then
+    (local.set $pitch (i32.load offset=12 (local.get $desc)))
+    (local.set $p (i32.add (i32.load (local.get $desc))
+      (i32.add (i32.mul (local.get $y) (local.get $pitch)) (i32.shl (local.get $x) (i32.const 2)))))
+    (local.set $top (f32x4.add
+      (f32x4.mul (vm-texel-word (i32.load (local.get $p)) (local.get $format)) (f32x4.sub (f32x4.splat (f32.const 1)) (local.get $fx)))
+      (f32x4.mul (vm-texel-word (i32.load offset=4 (local.get $p)) (local.get $format)) (local.get $fx))))
+    (local.set $p (i32.add (local.get $p) (local.get $pitch)))
+    (local.set $bottom (f32x4.add
+      (f32x4.mul (vm-texel-word (i32.load (local.get $p)) (local.get $format)) (f32x4.sub (f32x4.splat (f32.const 1)) (local.get $fx)))
+      (f32x4.mul (vm-texel-word (i32.load offset=4 (local.get $p)) (local.get $format)) (local.get $fx))))
+    (return (f32x4.add (f32x4.mul (local.get $top) (f32x4.sub (f32x4.splat (f32.const 1)) (local.get $fy)))
+      (f32x4.mul (local.get $bottom) (local.get $fy))))))
   (local.set $top (f32x4.add
     (f32x4.mul (call $d3d_shader_vm_texel4 (local.get $desc) (local.get $x) (local.get $y)) (f32x4.sub (f32x4.splat (f32.const 1)) (local.get $fx)))
     (f32x4.mul (call $d3d_shader_vm_texel4 (local.get $desc) (i32.add (local.get $x) (i32.const 1)) (local.get $y)) (local.get $fx))))
@@ -1616,9 +1673,10 @@
   (param $ctx i32) (param $stage i32) (param $u f32) (param $v f32) (param $lod f32) (result v128)
   (local $old i32) (local $mip i32) (local $first i32) (local $last i32) (local $low i32)
   (local $filter i32) (local $mode i32) (local $level i32) (local $a v128) (local $b v128) (local $fraction f32)
-  (if (i32.or (i32.ge_u (local.get $stage) (i32.const 6))
-    (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (call $d3d_shader_vm_context_bytes)))) (then (return (f32x4.splat (f32.const nan)))))
-  (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44534358)) (then (return (f32x4.splat (f32.const nan)))))
+  ;; Called four times per sampled quad, only from $d3d_shader_vm_component
+  ;; under $d3d_shader_vm_run, which has already bounded and identified $ctx;
+  ;; re-proving the context per lane was 3% of a textured full-screen quad.
+  (if (i32.ge_u (local.get $stage) (i32.const 6)) (then (return (f32x4.splat (f32.const nan)))))
   (if (i32.eq (i32.and (i32.reinterpret_f32 (local.get $lod)) (i32.const 0x7f800000)) (i32.const 0x7f800000)) (then (return (f32x4.splat (f32.const nan)))))
   (local.set $old (call $d3d_shader_vm_sampler (local.get $ctx) (local.get $stage)))
   (if (i32.eqz (i32.load (local.get $old))) (then (return (f32x4.splat (f32.const nan)))))

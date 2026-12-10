@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "f6dff3261f37f4c7f9920a72b1e738a95ff413e89968595db110f06ce5b20c98",
+      "sha256": "c6d146149b70f2579c4751af6f64caee6892acd3ffcd0792f22e7bdc9c7be786",
+      "reason": "Review 20261210 software quality: the ctx literal gains softwareQuality (page WineD3D.softwareQuality, else the app default). A string passed to the GPU stream bridges; no callback registration, delivery, guest entry, scheduling or lifetime change."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "6dbe39957071591ddc101a1a8b77cf886afb3a0fa1612a418043e1e5d01af595",
+      "sha256": "03e953c27be0f07e8b314880d830f6d8df9c49ec11f2f6ae601ca8e8b34d8cf4",
+      "reason": "Review 20261210 software quality: launch copies the app entry softwareQuality onto the wine host, beside d3d9Programmable. No callback registration, delivery, guest entry, scheduling or lifetime change."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "4c904d7453e4ef020223b046ca65c273c33f5ab4230d7b4c076897467f50fcbb",
+      "sha256": "2c87b5379faec5d6b4c1776c78d04f961faf5655dd604fbb13cab19aecb4d7c0",
+      "reason": "Review 20261210 software quality: each GPU stream Bridge receives softwareQuality: ctx.softwareQuality for its software executor. No callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

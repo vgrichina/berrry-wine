@@ -2007,6 +2007,10 @@ class WineAssembly {
       glideBackend: self.d3d9Backend ||
         (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.renderer) || null,
       d3d9Programmable: self.d3d9Programmable === true,
+      // Software-executor quality: the page's ?sw-quality= / toolbar select
+      // (window.WineD3D.softwareQuality), else the app's lib/apps.js default.
+      softwareQuality: (typeof window !== 'undefined' && window.WineD3D && window.WineD3D.softwareQuality)
+        || self.softwareQuality || null,
       // `wallClock` in lib/apps.js: the calendar (GetLocalTime and friends)
       // is moved back a whole number of days onto that date, for demos that
       // refuse to run after an expiry date. Only the date moves: the time of

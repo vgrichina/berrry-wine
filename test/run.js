@@ -3030,6 +3030,9 @@ async function main() {
     d3d9GpsBackend: D3D9_GPS_ARG || D3D9_RENDERER
       || (HEADLESS_GL ? 'webgl' : APP_ENTRY?.d3d9WithoutGpu === 'software' ? 'software' : 'none'),
     glGps: GL_GPS,
+    // --sw-quality=exact|fast|fastest (lib/d3d9-software-backend.js), else
+    // the app's lib/apps.js softwareQuality, else exact.
+    softwareQuality: getArg('sw-quality', null) || APP_ENTRY?.softwareQuality || null,
     gpuStreamDump: GPU_STREAM_DUMP,
     d3d9Programmable: D3D9_PROGRAMMABLE || APP_ENTRY?.d3d9Programmable === true,
     renderer,
