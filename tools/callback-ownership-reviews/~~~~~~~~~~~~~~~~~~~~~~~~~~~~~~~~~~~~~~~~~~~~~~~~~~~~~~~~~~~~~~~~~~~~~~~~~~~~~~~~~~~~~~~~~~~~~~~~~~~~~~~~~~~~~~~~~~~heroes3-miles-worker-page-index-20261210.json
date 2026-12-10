@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "4f0e6e1f281876bc78cb2c87ce66cff97c2825c69374856dada6ae5dfd97530f",
+      "sha256": "4f920bff3ca0a82d76479948aeb40e3032ad239dec379e01af3a0e5da55ef402",
+      "reason": "8be0516e7: heroes3_demo gains expandedWorkerCodeCache: true (page-index layout 2, 32 worker code-page indexes) so the Miles service thread's 21-page working set stops thrashing. Registry data only; no callback, EIP or ownership change."
+    }
+  ]
+}
