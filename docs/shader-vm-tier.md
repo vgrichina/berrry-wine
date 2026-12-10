@@ -200,6 +200,152 @@ What is still left in the code:
 These are the next levers if the VM is attacked again. A smaller dedicated
 straight-line function would relieve the register pressure.
 
+## Chained packets (measured, not landed)
+
+This variant was built and measured on main `b82fdb43b`, and it is not in the
+tree. Its patch is in run `20261210T0725Z-shader-tier-chain`.
+
+The variant carries one packet's result into the next packet without going
+back to the loop head. It does this when the next packet meets all of these:
+
+- It is a MOV..MAX (not DP3/DP4).
+- Its operand a is the result just computed: same register, identity
+  swizzle, no modifier.
+- It uses the same write mask.
+- Neither packet has result flags.
+- Its other operands are plain and do not name the carried register.
+- It has no coissue partner.
+- There is budget left for it.
+
+If the next packet writes the same register with the same masks, the first
+result is never stored. Otherwise each packet stores exactly what it stored
+before.
+
+**Why it is exact.** Every operation is lane-wise. So the lanes a masked
+commit would have kept from the old register are lanes whose results the next
+masked commit throws away again. The retired count, budget, status and PC are
+the same as when unchained.
+
+**Census.** Adjacent op pairs and triples, weighted by shaded samples
+(`tools/census.js` in the run):
+
+| Window | MAX,MIN | MIN,MOV | MAX,MIN,MOV | Dispatches removed |
+|---|---|---|---|---|
+| Quake II | 25.0% of pairs | 20.0% | 20.0% of triples | 45.0% |
+| Quake III | 24.2% | 20.7% | 20.7% | 44.7% |
+
+The 20-packet program becomes 11 loop iterations, and the 38-packet program
+becomes 21.
+
+**Tests.** These landed, because they test the tier as it is. `test/test-d3d-shader-vm-tier.js` adds:
+
+- 1500 chain-biased random programs, with near misses mixed in: wrong
+  swizzle, a modifier on a, a different write mask, flags on either side,
+  aliasing of the other operand, coissue partners, and 1–3 packet budgets.
+- 200 MAX,MIN,MOV clamp programs.
+- The seven real Quake II/III pixel programs on random inputs and textures.
+
+With the variant built, three hand mutants of its conditions each fail the
+test: dropping the alias check, the swizzle check, or the flags check.
+
+**Result: no gain.** Measured on box `bx_k7k3p4yv` against main
+`b82fdb43b` (A), with A2 a copy of A as the noise arm. The metric is USER CPU
+over the fixed window, median per arm, in both tiering modes:
+
+| Window | Tiering | A median | B vs A | A2 vs A |
+|---|---|---|---|---|
+| Quake II, 5 reps | normal | 39.7 s | +0.6% | +5.4% |
+| Quake II, 5 reps | eager | 43.8 s | +4.8% | +4.4% |
+| Quake III, 3 reps | normal | 52.5 s | -1.7% | -8.4% |
+| Quake III, 3 reps | eager | 48.8 s | -0.1% | -2.4% |
+
+The render-target hashes were identical in every run (Q2 `952bf400`, Q3
+`af3f498c`).
+
+**Native code.** Modules A `57ff9c84` and B `1f71b54c`. The second inlined
+copy of the operand-apply code costs more than the loop head it skips:
+
+- **V8 TurboFan:** `$d3d_shader_vm_run` grows from 23.4 KB to 26.6 KB, and
+  frame-slot references from 591 to 672.
+- **SpiderMonkey Ion:** the function grows from 10.7 KB to 14.0 KB, frame-slot
+  references from 768 to 939, and calls from 81 to 93.
+
+So cutting 45% of dispatches is worth nothing here. The loop head is about ten
+instructions per packet. What remains per packet is operand fetch, the
+arithmetic and the store, and the chain keeps every one of those. The next
+step that could pay is a different execution shape, not fewer loop
+iterations: a whole recognised program as one hand-written loop over many
+quads (see below).
+
+## Saturate fold (measured, not landed)
+
+The fixed-function cascade saturates each stage result `r` as two packets:
+`MAX r,r,k0` then `MIN r,r,k1`, where `k0` and `k1` are DEF'd constant
+components holding exactly +0.0 and 1.0.
+
+The variant (`scratch/runs/20261210T0725Z-shader-tier-chain/fold-variant.patch`)
+added `$d3d_shader_vm_fold_saturate` at the end of
+`$d3d_shader_vm_compile_profile`. When the packet before such a pair is a
+plain MOV..MAX writing `r` with no flags, it sets that packet's saturate flag
+and deletes the pair.
+
+`$d3d_shader_vm_write` saturates as `min(max(v, +0), 1)` with the same
+operand order, so the result is identical, NaN and -0 included. The tier
+inlines the saturate-only commit for full lanes.
+
+The fold leaves a pair alone when any of these holds:
+
+- The program has a flow or typed-uniform packet (60..72, which carry packet
+  indices).
+- A packet has a coissue partner.
+- Either operand has a modifier.
+- The write masks differ.
+- The swizzle on `r` is not the identity.
+- The constant is written by anything other than its single flag-free DEF.
+- The bit pattern is not exactly +0.0 or 1.0.
+
+Fewer packets retire, and nothing else observable changes. `$d3d_vm_fold`
+set to 0 skips the pass.
+
+**Effect on the Quake programs.** The pairs after a TEXLD and after the input
+clamp (±1 rather than 0/1) stay. The pairs after MOV/MUL/ADD fold: the
+20-packet Quake II program becomes 14 packets.
+
+**Tests (in the variant).** The tier test, extended, ran:
+
+- 2000 random fold candidates with near misses: -0, 1±ulp, flagged DEF, a
+  second writer of the constant, other masks, swizzles and modifiers, flags
+  on the op, coissue.
+- The seven real Quake programs, each folded and unfolded, run to completion
+  on the same inputs and compared register for register.
+
+Each of four hand mutants fails the test: no constant-bits check, no modifier
+check, no op-flags check, no single-writer check.
+
+**Results (box, x86-64, Node V8, fixed windows).** Module A 4b360b9e, B f2998fa4. Frames were identical
+(Quake II 952bf400, Quake III af3f498c). All 11 shader-VM, pipeline and
+fixed-function suites passed, and 14 more compiler-dependent tests passed on
+the laptop. But the fold does not pay in the games.
+
+| Measure | B (fold) vs A | A2 (noise) vs A |
+|---|---|---|
+| VM alone, 200k quads, 7 Quake programs (ns/quad) | -16.6% .. -22.4% | — |
+| Quake II user CPU, normal tiering, 5 reps | +2.81% | +3.54% |
+| Quake II user CPU, eager TurboFan, 5 reps | -6.40% | -7.28% |
+| Quake III user CPU, normal, 3 reps | +6.46% | +2.29% |
+| Quake III user CPU, eager, 3 reps | +3.78% | -3.06% |
+| Quake II `instructions:u`, normal, 3 reps (mean) | +1.92% | +0.25% |
+| Quake II `instructions:u`, eager, 3 reps (mean) | +0.57% | +0.52% |
+
+Instruction counts are the low-noise measure here, and they say neutral
+(eager) to worse (normal). The VM's ALU packets are no longer where the
+frame goes once the tier runs them inline: MAX/MIN are a load, one SIMD op
+and a store each. Sampling, setup and the rasterizer dominate. Natively the
+inlined saturate commit grows `$d3d_shader_vm_run` (SpiderMonkey listing 2517
+-> 2883 lines, V8 5689 -> 5991). So the fold stays a patch, and the tier test
+keeps only the parts that do not need it: dependent runs, clamp programs and
+the real Quake programs.
+
 ## Candidates not built
 
 - **Wider batches (N quads per dispatch).** A context holds one quad, and
@@ -213,9 +359,56 @@ straight-line function would relieve the register pressure.
   amortize. It is worth revisiting jointly with the rasterizer's quad loop.
 - **Fused clamp pairs and DEF hoisting.** 10 of the 20 Quake packets are
   MAX/MIN saturate pairs. Fusing a pair saves one loop iteration, not a call,
-  now that the tier has removed the calls. DEF re-runs per quad because the
+  now that the tier has removed the calls. The chain variant above measured
+  exactly that and found nothing. DEF re-runs per quad because the
   caller reuses the context. Skipping it would need proof that nothing else
   writes c8/c9, and that is not worth the risk for 2 packets in 20.
 - **Relative gather.** Only vertex shaders use relative operands (bit 8).
   They do not appear in either Quake window, so the four-call per-lane gather
   stays on the generic path.
+
+## Next: execution shape, not dispatch count
+
+The owner's directions of 2026-12-10, and what the measurements above say
+about each.
+
+**Tiles of quads (8x8 px = 16 quads, 16x4, 4 quads).** This amortises the
+whole per-packet decode over N quads. That is more than the loop head the
+chain removed: the swizzle/modifier/mask resolution, the source address
+arithmetic and the op `br_table` are paid once per tile row. It needs a new
+context contract:
+
+- registers stored as N-quad SoA runs, only for the registers the program
+  touches (the temp-span code already computes the reachable prefix);
+- 09ah's `$d3d_software_step` filling N quads of inputs and running early-Z
+  per quad first;
+- per-quad lane masks for coverage, texkill and helpers;
+- per-quad fallback for flow-control programs.
+
+TEXLD has to become a tile sampler too, or the tile serialises on
+`$d3d_shader_vm_component` (24.6% of the window by q2-profile).
+
+**State-keyed fixed-function kernels.** The Quake programs are the
+fixed-function cascade from `src/09aj-d3d-fixed.wat`
+(`d3d_fixed_compile_cascade*`). Each stage is lowered to op, `MAX`, `MIN`,
+which is the clamp-pair shape. Recognition by state therefore belongs where
+the cascade is compiled. 09aj would emit a kernel id next to the packets
+(e.g. MODULATE(tex, diffuse) + saturate, + fog, + alpha test), and the run
+loop would call a hand-written loop over the quad's lanes for that id.
+
+The saturate itself must stay `min(max(x, 0), 1)` with wasm NaN propagation
+to remain exact. The VM's saturate flag is exactly that, in the same operand
+order, which is why the fold above is exact.
+
+**Fast mode (FMA, plain min/max, approximate RCP/RSQ, 8-bit colour).** This
+needs relaxed-simd ops the vendored WATX compiler would have to learn, which
+needs the owner's sign-off. Headless determinism and recorded hashes need the
+exact mode to stay the default.
+
+**Texture sampling.** q2-profile measured 178 ns per quad for sampling. A
+per-quad RGBA8 bilinear path that decides format, wrap and mip once per quad
+and gathers 16 texels with SIMD is the largest single item left in 09ag.
+
+None of these were built in this pass. The tier landed. The chain variant was
+measured and found neutral, and that result is what moved the next step from
+"fewer packets" to "different execution shape".

@@ -128,6 +128,34 @@ const extraWat = String.raw`
     assert.strictEqual(wat.test_last_error() >>> 0, 127, 'ERROR_PROC_NOT_FOUND');
   }
 
+  // Data directory 0 is not always an export directory. DungeonSiegeDemo.exe's
+  // points at arbitrary .rdata (NumberOfNames 0xfd9269c0, table RVAs past the
+  // image), and our shell32 handle aliases the EXE, so shfolder's
+  // GetProcAddress(shell32, "SHGetFolderPathW") walked it: a ~60 s loop that
+  // then translated base+garbage into the Win98 shared arena and trapped with
+  // ESHAREDHEAP_LINEAR_ACCESS. Every table RVA is bounded by SizeOfImage.
+  const shared = 0x80000000;
+  const malformed = [
+    ['name table in the shared arena', () => { put(0x800 + 24, 0xfd9269c0); put(0x800 + 32, shared - image); }],
+    ['name table fits, name RVA in the shared arena', () => { put(0x910, shared - image); }],
+    ['ordinal table in the shared arena', () => { put(0x800 + 36, shared - image); }],
+    ['address table in the shared arena', () => { put(0x800 + 28, shared - image); }],
+    ['directory itself past the image', () => { put(0x80 + 120, shared - image); }],
+  ];
+  const sizeOfImage = 0x20000;
+  for (const [what, corrupt] of malformed) {
+    put(0x80 + 80, sizeOfImage);
+    corrupt();
+    wat.test_clear_last_error();
+    assert.strictEqual(lookup(image + 0x10100), 0, `${what}: no export, no trap`);
+    if (what.startsWith('address')) assert.strictEqual(lookup(2229), 0, `${what}: ordinal lookup is NULL`);
+    // Restore the well-formed directory.
+    put(0x80 + 120, 0x800); put(0x800 + 24, 1);
+    put(0x800 + 28, 0x900); put(0x800 + 32, 0x910); put(0x800 + 36, 0x920); put(0x910, 0x10000);
+    assert.strictEqual(lookup(image + 0x10000), image + 0x2000, `${what}: restored export resolves within SizeOfImage`);
+  }
+  put(0x80 + 80, 0);
+
   string(0x850, 'KERNEL32.GetTickCount');
   put(0x900, 0x850);
   for (const name of [image + 0x10000, 2229]) {

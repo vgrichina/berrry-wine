@@ -50,9 +50,10 @@
 (func (export "d3d_fixed_cache_create") (param $capacity i32) (result i32)
   (local $p i32)
   (if (i32.gt_u (local.get $capacity) (i32.const 1048576)) (then (return (i32.const 0))))
-  (local.set $p (call $heap_alloc (i32.const 32)))
+  ;; The cache and its nodes outlive every draw: the render arena's pool.
+  (local.set $p (call $d3d_render_alloc_persistent (i32.const 32)))
   (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
-  (local.set $p (call $g2w (local.get $p))) (memory.fill (local.get $p) (i32.const 0) (i32.const 32))
+  (memory.fill (local.get $p) (i32.const 0) (i32.const 32))
   (i32.store (local.get $p) (i32.const 0x44464331)) (i32.store offset=4 (local.get $p) (local.get $capacity)) (local.get $p))
 (func $d3d_fixed_cache_evict (param $cache i32)
   (local $p i32) (local $prev i32)
@@ -95,9 +96,8 @@
     (if (i32.eq (i32.load offset=8 (local.get $p)) (local.get $bytes)) (then
       (if (call $d3d_fixed_semantic_equal (local.get $ir) (i32.add (local.get $p) (i32.const 16)) (local.get $bytes)) (then
         (local.set $packetbytes (i32.load offset=12 (local.get $p)))
-        (local.set $out (call $heap_alloc (local.get $packetbytes)))
+        (local.set $out (call $d3d_render_alloc (local.get $packetbytes)))
         (if (i32.eqz (local.get $out)) (then (return (i32.const 0))))
-        (local.set $out (call $g2w (local.get $out)))
         (memory.copy (local.get $out) (i32.add (local.get $p) (i32.add (i32.const 16) (local.get $bytes))) (local.get $packetbytes))
         ;; DEF packets are the immutable VM prologue, in original DEF order.
         (local.set $pkt (i32.add (local.get $out) (i32.const 16)))
@@ -127,9 +127,8 @@
   (loop $room
     (if (i32.or (i32.gt_u (i32.add (i32.load offset=8 (local.get $cache)) (local.get $nodebytes)) (i32.load offset=4 (local.get $cache)))
       (i32.ge_u (i32.load offset=28 (local.get $cache)) (i32.const 64))) (then (call $d3d_fixed_cache_evict (local.get $cache)) (br $room))))
-  (local.set $p (call $heap_alloc (local.get $nodebytes)))
+  (local.set $p (call $d3d_render_alloc_persistent (local.get $nodebytes)))
   (if (i32.eqz (local.get $p)) (then (return (local.get $out))))
-  (local.set $p (call $g2w (local.get $p)))
   (i32.store (local.get $p) (i32.load offset=12 (local.get $cache))) (i32.store offset=4 (local.get $p) (local.get $nodebytes))
   (i32.store offset=8 (local.get $p) (local.get $bytes)) (i32.store offset=12 (local.get $p) (local.get $packetbytes))
   (memory.copy (i32.add (local.get $p) (i32.const 16)) (local.get $ir) (local.get $bytes))
@@ -153,9 +152,8 @@
 ;; DLT1 ABI2 lowers into an IR sized to its own worst case (at most 512 records).
 (func $d3d_fixed_ir_sized (param $stage i32) (param $bytes i32) (result i32)
   (local $p i32)
-  (local.set $p (call $heap_alloc (local.get $bytes)))
+  (local.set $p (call $d3d_render_alloc (local.get $bytes)))
   (if (i32.eqz (local.get $p)) (then (return (i32.const 0))))
-  (local.set $p (call $g2w (local.get $p)))
   (memory.fill (local.get $p) (i32.const 0) (local.get $bytes))
   (i32.store (local.get $p) (i32.const 0x44534952))
   (i32.store offset=4 (local.get $p) (i32.const 1))
@@ -297,8 +295,8 @@
 (func $d3d_fixed_normal_matrix (param $desc i32) (param $ir i32) (result i32)
   (local $guest i32) (local $p i32) (local $r i32) (local $c i32) (local $k i32) (local $pivot i32) (local $a i32) (local $b i32)
   (local $sum f64) (local $divisor f64) (local $scale f64) (local $swap f64)
-  (local.set $guest (call $heap_alloc (i32.const 256))) (if (i32.eqz (local.get $guest)) (then (return (i32.const 0))))
-  (local.set $p (call $g2w (local.get $guest)))
+  (local.set $guest (call $d3d_render_alloc (i32.const 256))) (if (i32.eqz (local.get $guest)) (then (return (i32.const 0))))
+  (local.set $p (local.get $guest))
   (block $failure
     (loop $rows
       (local.set $c (i32.const 0))
@@ -357,8 +355,8 @@
       (call $d3d_fixed_def (local.get $ir) (i32.add (i32.const 40) (local.get $r))
         (f32.demote_f64 (f64.load (local.get $a))) (f32.demote_f64 (f64.load offset=8 (local.get $a))) (f32.demote_f64 (f64.load offset=16 (local.get $a))) (f32.const 0))
       (local.set $r (i32.add (local.get $r) (i32.const 1))) (br_if $constants (i32.lt_u (local.get $r) (i32.const 3))))
-    (call $heap_free (local.get $guest)) (return (i32.const 1)))
-  (call $heap_free (local.get $guest)) (i32.const 0))
+    (call $d3d_render_free (local.get $guest)) (return (i32.const 1)))
+  (call $d3d_render_free (local.get $guest)) (i32.const 0))
 
 (func $d3d_fixed_normalize (param $ir i32) (param $reg i32)
 ;; CND selects values rather than multiplying invalid data by zero. Squared
@@ -505,9 +503,9 @@
       (if (i32.eqz (f32.le (f32.abs (f32.load (i32.add (i32.add (local.get $desc) (i32.const 96)) (i32.shl (local.get $i) (i32.const 2))))) (f32.const 3.4028234663852886e38))) (then (return (i32.const 0))))
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br_if $matrices (i32.lt_u (local.get $i) (i32.const 48))))))
   ))
-  (local.set $bundle (call $heap_alloc (i32.const 32)))
+  (local.set $bundle (call $d3d_render_alloc (i32.const 32)))
   (if (i32.eqz (local.get $bundle)) (then (return (i32.const 0))))
-  (local.set $bundle (call $g2w (local.get $bundle))) (memory.fill (local.get $bundle) (i32.const 0) (i32.const 32))
+  (memory.fill (local.get $bundle) (i32.const 0) (i32.const 32))
   (i32.store (local.get $bundle) (i32.const 0x44464231))
   (block $failure
     (if (i32.and (local.get $stages) (i32.const 1)) (then

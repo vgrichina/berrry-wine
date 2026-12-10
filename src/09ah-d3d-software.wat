@@ -302,9 +302,8 @@
   (local.set $capacity (i32.mul (local.get $count) (select (i32.const 2) (i32.const 1) (local.get $mask))))
   (local.set $bytes (i32.add (i32.const 288) (i32.mul (local.get $capacity)
     (select (i32.const 1162) (i32.const 1134) (i32.ne (i32.and (i32.load offset=100 (local.get $desc)) (i32.const 8)) (i32.const 0))))))
-  (local.set $ctx (call $d3d_private_alloc (local.get $bytes)))
+  (local.set $ctx (call $d3d_render_alloc (local.get $bytes)))
   (if (i32.eqz (local.get $ctx)) (then (return (i32.const 0))))
-  (local.set $ctx (call $g2w (local.get $ctx)))
   (memory.fill (local.get $ctx) (i32.const 0) (local.get $bytes))
   (memory.copy (local.get $ctx) (local.get $desc) (i32.const 128))
   (if (i32.and (i32.load offset=100 (local.get $ctx)) (i32.const 8)) (then
@@ -316,11 +315,10 @@
   (i32.store offset=152 (local.get $ctx) (i32.add (local.get $ctx) (i32.const 288)))
   (i32.store offset=156 (local.get $ctx) (i32.add (i32.add (local.get $ctx) (i32.const 288)) (i32.mul (local.get $capacity) (i32.const 1120))))
   (block $failure
-    (local.set $out (call $d3d_private_alloc (i32.add (local.get $scratch_bytes)
+    (local.set $out (call $d3d_render_alloc (i32.add (local.get $scratch_bytes)
       (i32.add (i32.mul (local.get $n) (select (i32.const 164) (i32.const 160)
         (i32.ne (i32.and (i32.load offset=100 (local.get $ctx)) (i32.const 8)) (i32.const 0)))) (i32.shl (local.get $count) (i32.const 1))))))
     (br_if $failure (i32.eqz (local.get $out)))
-    (local.set $out (call $g2w (local.get $out)))
     (i32.store offset=200 (local.get $ctx) (local.get $out))
     (local.set $point_base (i32.add (local.get $out) (i32.add (local.get $scratch_bytes)
       (i32.add (i32.mul (local.get $n) (i32.const 160)) (i32.shl (local.get $count) (i32.const 1))))))
@@ -353,10 +351,9 @@
     ;; Pending-only tagged setup owner in160; raster triangle pointers are
     ;; unavailable until setup finishes. Status2 rejects all geometry binders.
     (local.set $stride (i32.shl (i32.add (i32.add (local.get $uvs) (i32.const 2)) (local.get $psize)) (i32.const 4)))
-    (local.set $setup (call $d3d_private_alloc (i32.add (select (i32.const 160) (i32.const 64) (local.get $mask))
+    (local.set $setup (call $d3d_render_alloc (i32.add (select (i32.const 160) (i32.const 64) (local.get $mask))
       (select (i32.mul (local.get $n) (local.get $stride)) (i32.const 0) (local.get $deferred)))))
     (br_if $failure (i32.eqz (local.get $setup)))
-    (local.set $setup (call $g2w (local.get $setup)))
     (memory.fill (local.get $setup) (i32.const 0) (i32.const 64))
     (i32.store (local.get $setup) (i32.const 0x44535050))
     (i32.store offset=12 (local.get $setup) (local.get $n))
@@ -797,10 +794,10 @@
       (i32.shl (local.get $emitted) (i32.const 2)))))
   (local.set $bytes (i32.add (i32.const 288) (i32.mul (local.get $capacity)
     (select (i32.const 1162) (i32.const 1134) (local.get $point)))))
-  ;; An armed instance keeps the block whole: it returns to the private-block
-  ;; cache at retirement ($d3d_private_free) and serves the next clipped draw's
-  ;; worst case; a shrink would leave a tail on the guest's free list instead.
-  (if (i32.eqz (global.get $heap_miss_coalesce)) (then
+  ;; A render-arena context stays whole: the draw-transient stack hands the
+  ;; same bytes to the next draw, so a shrink would only cut the stack in two.
+  ;; A guest-heap context (built outside a draw scope) gives its tail back.
+  (if (i32.eqz (call $d3d_render_owns (local.get $ctx))) (then
     (if (i32.eqz (call $heap_shrink (call $w2g (local.get $ctx)) (local.get $bytes))) (then (return (i32.const 0))))))
   (i32.store offset=156 (local.get $ctx) (local.get $indices))
   (i32.store offset=196 (local.get $ctx) (local.get $bytes))
@@ -1054,8 +1051,7 @@
     (if (i32.or (i32.lt_u (local.get $pitch) (i32.load offset=8 (local.get $ctx))) (i32.gt_u (local.get $pitch) (i32.const 2048))) (then (return (i32.const 0))))
     (if (i32.eqz (call $d3d_shader_vm_range (i32.load offset=8 (local.get $desc))
       (i32.mul (local.get $pitch) (i32.load offset=12 (local.get $ctx))))) (then (return (i32.const 0))))))
-  (local.set $copy (call $heap_alloc (i32.const 64))) (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
-  (local.set $copy (call $g2w (local.get $copy)))
+  (local.set $copy (call $d3d_render_alloc (i32.const 64))) (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
   (memory.copy (local.get $copy) (local.get $desc) (i32.const 64))
   (call $d3d_shader_vm_free (i32.load offset=248 (local.get $ctx)))
   (i32.store offset=248 (local.get $ctx) (local.get $copy)) (i32.const 1))
@@ -1161,8 +1157,8 @@
   (local.set $min (f32.load offset=12 (local.get $desc))) (local.set $max (f32.load offset=16 (local.get $desc))) (local.set $cap (f32.load offset=20 (local.get $desc)))
   (if (i32.or (f32.eq (local.get $cap) (f32.const 0)) (i32.or (f32.gt (local.get $min) (local.get $max)) (f32.gt (local.get $min) (local.get $cap)))) (then (return (i32.const 0))))
   (local.set $size (f32.min (f32.min (local.get $max) (local.get $cap)) (f32.max (local.get $min) (f32.load offset=8 (local.get $desc)))))
-  (local.set $copy (call $heap_alloc (i32.const 32))) (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
-  (local.set $copy (call $g2w (local.get $copy))) (memory.copy (local.get $copy) (local.get $desc) (i32.const 32))
+  (local.set $copy (call $d3d_render_alloc (i32.const 32))) (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
+  (memory.copy (local.get $copy) (local.get $desc) (i32.const 32))
   (i32.store (local.get $copy) (i32.const 0x44535053)) (f32.store offset=8 (local.get $copy) (local.get $size))
   (call $d3d_shader_vm_free (local.get $old)) (i32.store offset=200 (local.get $ctx) (local.get $copy)) (i32.const 1))
 
@@ -1639,9 +1635,8 @@
       (i32.or (i32.lt_s (local.get $right) (local.get $left)) (i32.or (i32.lt_s (local.get $bottom) (local.get $top))
         (i32.or (i32.gt_u (local.get $right) (i32.load offset=8 (local.get $ctx)))
           (i32.gt_u (local.get $bottom) (i32.load offset=12 (local.get $ctx)))))))) (then (return (i32.const 0))))
-    (local.set $copy (call $heap_alloc (i32.const 16)))
+    (local.set $copy (call $d3d_render_alloc (i32.const 16)))
     (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
-    (local.set $copy (call $g2w (local.get $copy)))
     (i32.store (local.get $copy) (local.get $left)) (i32.store offset=4 (local.get $copy) (local.get $top))
     (i32.store offset=8 (local.get $copy) (local.get $right)) (i32.store offset=12 (local.get $copy) (local.get $bottom))))
   (call $d3d_shader_vm_free (i32.load offset=284 (local.get $ctx)))
@@ -1804,8 +1799,8 @@
       (i32.and (i32.and (i32.ge_u (local.get $copy) (i32.const 32)) (i32.le_u (local.get $copy) (i32.const 112)))
         (i32.eqz (i32.and (local.get $copy) (i32.const 15)))))) (then (return (i32.const 0))))
   (if (i32.eqz (f32.le (f32.abs (f32.load offset=16 (local.get $desc))) (f32.const 65535))) (then (return (i32.const 0))))
-  (local.set $copy (call $heap_alloc (i32.const 96))) (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
-  (local.set $copy (call $g2w (local.get $copy))) (memory.copy (local.get $copy) (local.get $desc) (i32.const 96))
+  (local.set $copy (call $d3d_render_alloc (i32.const 96))) (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
+  (memory.copy (local.get $copy) (local.get $desc) (i32.const 96))
   (call $d3d_shader_vm_free (i32.load offset=280 (local.get $ctx)))
   (i32.store offset=280 (local.get $ctx) (local.get $copy))
   ;; A W-buffer descriptor without fog keeps the vertex fog bound before it.
@@ -1834,8 +1829,8 @@
       (f32.le (f32.abs (f32.load offset=20 (local.get $desc))) (f32.const 3.4028234663852886e38)))
       (f32.ne (f32.load offset=16 (local.get $desc)) (f32.load offset=20 (local.get $desc))))) (then (return (i32.const 0)))))
   (else (if (i32.eqz (f32.le (f32.abs (f32.load offset=24 (local.get $desc))) (f32.const 3.4028234663852886e38))) (then (return (i32.const 0))))))
-  (local.set $copy (call $heap_alloc (i32.const 32))) (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
-  (local.set $copy (call $g2w (local.get $copy))) (memory.copy (local.get $copy) (local.get $desc) (i32.const 32))
+  (local.set $copy (call $d3d_render_alloc (i32.const 32))) (if (i32.eqz (local.get $copy)) (then (return (i32.const 0))))
+  (memory.copy (local.get $copy) (local.get $desc) (i32.const 32))
   (call $d3d_shader_vm_free (i32.load offset=280 (local.get $ctx)))
   (i32.store offset=280 (local.get $ctx) (local.get $copy)) (i32.store offset=256 (local.get $ctx) (i32.const 1))
   (i32.store offset=260 (local.get $ctx) (i32.load offset=8 (local.get $copy))) (i32.const 1))

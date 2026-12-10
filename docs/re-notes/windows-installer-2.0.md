@@ -19,6 +19,26 @@ box (OK = control id 3001). Headless, press it: `--input=B:dlg-cmd:3001`. An
 unanswered box looks exactly like a hang — the engine thread sits in
 MsgWaitForMultipleObjects forever and msi logs `Invoke wait timed out`.
 
+## ESHAREDHEAP_ACCESS in msiinst's StgOpenStorage fixed (2026-12-10)
+
+The 2026-12-10 corpus sweep stopped in child `msiinst.exe` at its
+`StgOpenStorage("instmsi.msi")` with `ESHAREDHEAP_ACCESS` (a read of
+`0x80010004`). The stack was `$ole_cfb_load_tree` -> `$ole_obj_release` ->
+`$ole_bindctx_has_guest_refs` -> `$ole_interface_is_local` -> `$gl32`.
+`$ole_obj_release` guarded the bind-context list walk with
+`(i32.and (kind == 12) (i32.and (rc == 1) (call $ole_bindctx_has_guest_refs)))`;
+wasm evaluates every operand, so every final Release of *any* OLE object walked
+its +12/+16 words as bind-context lists. For the CFB objects those words are
+data, and here they led into the Win98 shared arena (the parent instmsi had
+created a HEAP_SHARED heap at `0x80000000`, so some reads even succeeded).
+Before the shared heap those reads returned garbage harmlessly; since
+2ef390475 an access outside an allocated shared block faults. The walk is now
+nested under the kind/refcount test. After (box, 60 s coop): msiinst ->
+msiexec /regserver -> msiexec /i ... INSTALLSDB=1 -> two system msiexec runs,
+all exit 0, 19 files merged back. Test: `test/test-ole-storage.js` (final
+Release of a lockbytes whose +12/+16 point into the shared arena). Evidence
+`scratch/runs/20261210T1050Z-heap-zuma/`.
+
 ## What it needed
 
 - **Real child processes** for an ordinary CreateProcess:

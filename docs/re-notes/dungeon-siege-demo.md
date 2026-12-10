@@ -13,6 +13,29 @@ The experimental local registration uses the extracted executable, original
 BinkW32.dll and Mss32.dll, and a generated companion-file manifest. The GAS file
 is required at startup; other companions load lazily. This is not a public app.
 
+## ESHAREDHEAP_LINEAR_ACCESS in GetProcAddress fixed (2026-12-10)
+
+The 2026-12-10 corpus sweep trapped at batch 535 with
+`ESHAREDHEAP_LINEAR_ACCESS` from `$g2w_slow` <- `$resolve_image_export` <-
+`$handle_GetProcAddress`. The route: the EXE `LoadLibraryExA("SHFOLDER.DLL")`,
+shfolder's `SHGetFolderPathW` stub does `LoadLibraryA("shell32.dll")`, which
+returns our built-in alias `0x400000` (the EXE's own base), then
+`GetProcAddress(0x400000, "SHGetFolderPathW")`. That takes the main-EXE export
+path, and **DungeonSiegeDemo.exe's data directory 0 is not an export
+directory**: RVA `0x3001b0` (size `0x27f53`) points at arbitrary .rdata, so
+NumberOfNames reads `0xfd9269c0` and every table RVA lies past SizeOfImage
+(`0x37d000`). Before the shared heap (2ef390475~1) the name walk ran for about
+60 s (536 batches in 121 s) and then fell through to the API-by-name thunk;
+from 2ef390475 on, base+garbage reached the Win98 shared arena and
+`$g2w_slow` refused it. 2ef390475's refusal is correct; the bug is the
+unbounded walk. `$resolve_image_export` now bounds the directory, the three
+tables, each name RVA and the function RVA by SizeOfImage, as the Windows
+loader does, so a malformed directory exports nothing and GetProcAddress
+falls through at once. After (box, 60 s coop): the EULA dialog, no trap.
+Test: `test/test-getprocaddress-sparse-name.js` (five malformed-directory
+shapes; traps with ESHAREDHEAP_LINEAR_ACCESS before the fix). Evidence
+`scratch/runs/20261210T1050Z-heap-zuma/`.
+
 ## Startup blockers
 
 - ANSI resource enumeration and nested callbacks were fixed in main77cca122f.

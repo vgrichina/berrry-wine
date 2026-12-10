@@ -2060,8 +2060,6 @@
     (if (i32.eq (local.get $i) (i32.const 5)) (then (return (i64.extend_i32_u (global.get $heap_stat_miss_skips)))))
     ;; 7: coalesce-on-miss merges (src/09ai-d3d-render-lifetime.wat)
     (if (i32.eq (local.get $i) (i32.const 7)) (then (return (i64.extend_i32_u (global.get $heap_stat_miss_merges)))))
-    (if (i32.eq (local.get $i) (i32.const 8)) (then (return (i64.extend_i32_u (global.get $d3d_keep_hits)))))
-    (if (i32.eq (local.get $i) (i32.const 9)) (then (return (i64.extend_i32_u (global.get $d3d_keep_steps)))))
     (global.get $heap_stat_miss_steps))
 
   ;; Validated walk to a free chain's terminal block, or -1 (0 for an empty
@@ -4174,7 +4172,6 @@
                   (if (i32.eqz (local.get $retried))
                     (then
                       (local.set $retried (i32.const 1))
-                      (drop (call $d3d_private_flush))
                       (local.set $largest (call $heap_compact_free_list_bounded
                         (i32.const 262144)))
                       (if (i32.and

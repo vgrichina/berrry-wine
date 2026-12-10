@@ -5237,7 +5237,7 @@ real cause:
 
 | code | name | meaning |
 |---|---|---|
-| 28 | `mmx-declined` | `--uop-mmx=decline` (`set_uop_mmx(2)`): every MMX instruction refused, the tier as it was from `d1c848083` to this change. The A/B control. |
+| 28 | `mmx-declined` | `--uop-mmx=decline` (`set_uop_mmx(2)`): every MMX instruction refused, the tier as it was from `d1c848083` to this change. The A/B control; in the browser `?uop-mmx=decline` (and `?no-uop-mmx` for 0), reaching the main instance, the guest Worker and spawned threads (`test/test-browser-uop-mmx-param.js`). |
 | 29 | `mmx-form` | a subop with no MXOP arm (`psadbw`); `$uc_mx_sub_ok` checks the arm mask |
 | 30 | `stack-fwd` | an instruction that cannot take a stack slot forwarded to an elided push's temp (was lumped into 22) |
 

@@ -2423,3 +2423,7 @@ gone from `ut2003_demo`). Route note: with the software D3D9 renderer this demo
 now crashes at batch 319 (298 under `--branch-clock`) with "D3D9 software:
 missing vertex input v3", on 208dcdabd and ba75c9afb (posted on the board).
 Evidence: `scratch/runs/20261210T0745Z-fold-vs-uop/`, docs/uop-tier-design.md §35.
+
+## Unreal SE where the time goes; GlideDrv init assert (2026-12-10)
+
+See [deus-ex-unreal-where-time-goes-20261210.md](deus-ex-unreal-where-time-goes-20261210.md). Nyleve gameplay on windowed SoftDrv costs ~63 ms CPU per frame on the box, and the browser shows ~10 frames/s. Fullscreen SoftDrv gives no gain. Unreal SE GlideDrv asserts `CacheItems!=NULL` (`FGlideTMU::Flush` <- `UGlideRenderDevice::Init`). The fire.dll `mov r8,r/m8` and softdrv `rol r32,cl` loop heads stay threaded.

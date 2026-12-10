@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "e01285e3a1957251f2d8ef26a5d57aa3c60cc845d71bdad2d5085800a7e50b71",
+      "sha256": "a5ee06bf08391632bfbbdb772e80357ff0cbdc9fd52a4df44f26ffda483a062c",
+      "reason": "Review 20261210 ?uop-mmx=decline / ?no-uop-mmx: launch-time set_uop_mmx call (main instance, guest Worker callExport, thread inherited global), same shape as set_uop_sse. No callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

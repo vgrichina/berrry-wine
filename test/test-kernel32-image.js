@@ -35,7 +35,7 @@ const selected = [
   'guest_name_tail_is_dll', 'guest_name_has_dll_ext',
   'guest_name_is_static_system_dll', 'static_sys_dll_name_at', 'static_sys_dll_from_handle',
   'static_sys_dll_file_name',
-  'emit_path_part', 'store_char', 'resolve_image_export',
+  'emit_path_part', 'store_char', 'resolve_image_export', 'image_rva_span_ok',
   'dll_name_match', 'thunk_reserve', 'thunk_capacity', 'thunk_publish', 'update_thunk_end',
   'dll_load_lock_begin', 'lock_acquire', 'lock_release',
   'handle_GetModuleFileNameA_locked', 'handle_GetModuleFileNameW_locked',

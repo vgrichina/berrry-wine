@@ -1960,3 +1960,7 @@ Actual earned-load/producer configure and suite preparation pass; full faithful
 capture/replay/native game closure/quiet V8+SM medians remain open. Capture-only
 runtime/media authorization is pending; CPU/FPS null. Published eb3/module065bad,
 explicitly local9c observation overlay; 2056/e8 legacy-clock evidence stays historical.
+
+## 2026-12-10: where the time goes (profile)
+
+See [deus-ex-unreal-where-time-goes-20261210.md](deus-ex-unreal-where-time-goes-20261210.md). In short, SoftDrv is the frame: Training costs ~130 ms CPU per frame on the box, and the browser shows 7 frames/s. **GlideDrv on WebGL runs Training at ~20 frames/s (2.8x)**. A command-line map and `[URL] LocalMap` do not skip the intro, but Esc does.

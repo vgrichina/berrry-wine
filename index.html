@@ -2688,6 +2688,12 @@ Resource-aware Win98 emulator
     // ?uop-sse: the uop tier also takes the XMM forms (07e kind 34; opt-in,
     // compile-time; read at launch, host.js).
     if (new URLSearchParams(location.search).has('uop-sse')) window.WineSuperops.uopSse = true;
+    // ?uop-mmx=decline / ?no-uop-mmx: MMX in the uop tier (07e kind 27, on by
+    // default). decline refuses every MMX instruction (reason 28, the CLI's
+    // --uop-mmx=decline A/B control); no-uop-mmx turns kind 27 off. Read at
+    // launch, host.js.
+    if (new URLSearchParams(location.search).has('no-uop-mmx')) window.WineSuperops.uopMmx = 0;
+    else if (new URLSearchParams(location.search).get('uop-mmx') === 'decline') window.WineSuperops.uopMmx = 2;
     // ?uop-opt=MASK: the stacked uop optimizer passes (07d $uop_opt, hex or
     // decimal; opt-in, compile-time; read at launch, host.js).
     if (new URLSearchParams(location.search).has('uop-opt')) {

@@ -37,14 +37,17 @@ const HEAP_LARGE=0x7F000;
 
   // Through the backend: 256 indexed triangles over three vertices give one
   // 768-index context, 288 + 768 * 1134 bytes -- the size B&W2 draws with.
+  // Since 2026-12-10 a draw's context is a render-arena transient
+  // (09ai1-d3d-render-arena.wat), kept whole, and the next draw gets the same
+  // bytes back off the transient stack without touching the guest heap.
   const live=new Map();
-  const track=name=>(desc,...rest)=>{const p=e[name](desc,...rest)>>>0;if(p)live.set(p,e.reverse_pointer(p)>>>0);return p;};
+  const track=name=>(desc,...rest)=>{const p=e[name](desc,...rest)>>>0;if(p)live.set(p,p);return p;};
   const ex={...e};
   for(const name of ['d3d_software_create','d3d_software_create_typed',
     'd3d_software_create_deferred','d3d_software_create_deferred_clipped'])
     if(typeof e[name]==='function')ex[name]=track(name);
   const sizes=[];
-  ex.d3d_software_free=p=>{sizes.push(header(live.get(p>>>0)));e.d3d_software_free(p);};
+  ex.d3d_software_free=p=>{sizes.push(word(live.get(p>>>0)-16));e.d3d_software_free(p);};
   function source(green){
     const vertices=new Uint8Array(3*24),v=new DataView(vertices.buffer);
     for(let j=0;j<3;j++){
@@ -69,7 +72,7 @@ const HEAP_LARGE=0x7F000;
     assert.strictEqual(live.size,1,'one context per draw');contexts.push(...live.values());
     pixels.push(Array.from(new Uint32Array(d.readPixels().buffer)));
   }
-  assert(sizes.every(size=>size>=HEAP_LARGE),`every context had a whole large arena at free (${sizes})`);
+  assert(sizes.every(size=>size>=288+768*1134),`every context kept its whole arena block at free (${sizes})`);
   assert.strictEqual(contexts[1],contexts[0],'second draw reuses the first context block');
   assert.strictEqual(contexts[2],contexts[0],'third draw reuses it too');
   assert.notDeepStrictEqual(pixels[1],pixels[0],'draws rendered their own colours');

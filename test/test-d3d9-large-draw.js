@@ -28,8 +28,6 @@ const {Device}=require('../lib/d3d9-software-backend');
     'd3d_software_create_deferred','d3d_software_create_deferred_clipped'])
     if(typeof e[name]==='function')ex[name]=track(name);
   const options={width:8,height:8,getExports:()=>ex,getMemory:()=>memory.buffer};
-  // --no-coalesce leaves the allocator's coalesce-on-miss unarmed.
-  if(process.argv.includes('--no-coalesce'))ex.d3d_render_heap_miss_coalesce=()=>0;
   function source(){
     const count=2950,vertices=new Uint8Array(count*3*24),v=new DataView(vertices.buffer);
     for(let i=0;i<count;i++)for(let j=0;j<3;j++){
@@ -94,16 +92,14 @@ const {Device}=require('../lib/d3d9-software-backend');
         freeBytes+=words[0];largest=Math.max(largest,words[0]);head=words[1];assert(++blocks<65536);}
       const state={heap:e.get_heap_ptr()>>>0,sparse:e.get_heap_sparse_ptr()>>>0,freeBytes,largest,blocks};
       if(frame===16)warmState=state;
-      // No growth after warm-up. Which free block is largest may alternate:
-      // merging happens on a miss, not at a fixed point in every draw. Warm-up
-      // is 16 frames: the private-block cache fills one size class at a time
-      // and a merge waits for enough freed bytes, so the heap settles by ~14.
-      if(frame>16&&!process.argv.includes('--no-coalesce')){
+      // No growth after warm-up: every native block is a render-arena
+      // transient (09ai1), so the guest heap does not move at all.
+      if(frame>16){
         assert.deepStrictEqual({heap:state.heap,sparse:state.sparse},{heap:warmState.heap,sparse:warmState.sparse},
           'identical repeated draws reuse native storage after warm-up');
         assert(state.blocks<=warmState.blocks*2,'free list does not grow');
       }
-      if(process.argv.includes('--stress-mips')||process.argv.includes('--no-coalesce'))
+      if(process.argv.includes('--stress-mips'))
         console.log('stress',JSON.stringify({frame,...state,owned:d.bytes}));
       d.draw(repeated);assert.strictEqual(d.bytes,base);assert.strictEqual(live.size,0);
     }

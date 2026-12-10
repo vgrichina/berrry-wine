@@ -13,7 +13,9 @@ const IR=require('../lib/d3d-shader-ir');
  (global $test_private_ir (mut i32) (i32.const 0))
  (func $test_finalize_alloc (param $size i32) (param $shader i32) (param $ir i32) (result i32)
    (global.set $test_private_shader (local.get $shader))
-   (global.set $test_private_ir (i32.load (i32.sub (local.get $ir) (i32.const 12))))
+   ;; The IR node records its block's wasm address (09af $d3d_render_alloc);
+   ;; outside a render draw scope that block is the guest heap's.
+   (global.set $test_private_ir (call $w2g (i32.load (i32.sub (local.get $ir) (i32.const 12)))))
    (if (global.get $test_fail_finalize) (then (return (i32.const 0))))
    (call $heap_alloc (local.get $size)))
  (func (export "set_failure") (param i32) (global.set $test_fail_finalize (local.get 0)))

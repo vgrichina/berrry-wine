@@ -1744,13 +1744,35 @@
   ;;
   ;; Pass $name_wa = 0 for an ordinal import; otherwise $ordinal is ignored.
   ;; Returns the guest address, or 0 when the export is absent.
+  ;;
+  ;; Every RVA the directory hands out is checked against the image's
+  ;; SizeOfImage before it is followed, as the Windows loader does. A data
+  ;; directory 0 that is not an export directory is real: DungeonSiegeDemo.exe
+  ;; carries one (RVA 0x3001b0 holds arbitrary .rdata, NumberOfNames
+  ;; 0xfd9269c0), and our shell32 handle aliases the EXE, so its
+  ;; GetProcAddress("shell32", "SHGetFolderPathW") walked it. Unchecked, that
+  ;; walk ran ~60 s and then translated base+garbage into the Win98 shared
+  ;; arena, which $g2w_slow (correctly) refuses with
+  ;; ESHAREDHEAP_LINEAR_ACCESS. A malformed directory exports nothing.
   (func $resolve_image_export
     (param $base i32) (param $exp_rva i32) (param $ordinal i32) (param $name_wa i32)
     (result i32)
     (local $exp_wa i32) (local $idx i32) (local $aof_rva i32) (local $aon_rva i32)
     (local $ano_rva i32) (local $num_names i32) (local $i i32) (local $name_rva i32)
-    (local $func_rva i32) (local $found i32)
+    (local $func_rva i32) (local $found i32) (local $size i32) (local $pe i32)
     (if (i32.eqz (local.get $exp_rva)) (then (return (i32.const 0))))
+    ;; SizeOfImage from the mapped headers; no header, no bound to check.
+    (local.set $size (i32.const -1))
+    (if (i32.eq (call $gl16 (local.get $base)) (i32.const 0x5a4d))
+      (then
+        (local.set $pe (i32.add (local.get $base)
+          (call $gl32 (i32.add (local.get $base) (i32.const 0x3c)))))
+        (if (i32.eq (call $gl32 (local.get $pe)) (i32.const 0x4550))
+          (then (local.set $size (call $gl32 (i32.add (local.get $pe) (i32.const 80))))))))
+    ;; A zero SizeOfImage is no image at all; treat it as unknown, not empty.
+    (if (i32.eqz (local.get $size)) (then (local.set $size (i32.const -1))))
+    (if (i32.eqz (call $image_rva_span_ok (local.get $exp_rva) (i32.const 40) (local.get $size)))
+      (then (return (i32.const 0))))
     (local.set $exp_wa (call $g2w (i32.add (local.get $base) (local.get $exp_rva))))
     (local.set $aof_rva (i32.load (i32.add (local.get $exp_wa) (i32.const 28))))
     (if (local.get $name_wa)
@@ -1758,10 +1780,25 @@
         (local.set $aon_rva (i32.load (i32.add (local.get $exp_wa) (i32.const 32))))
         (local.set $ano_rva (i32.load (i32.add (local.get $exp_wa) (i32.const 36))))
         (local.set $num_names (i32.load (i32.add (local.get $exp_wa) (i32.const 24))))
+        ;; Both name tables must fit: 4 bytes a name pointer, 2 an ordinal.
+        (if (i32.or
+              (i32.eqz (call $image_rva_span_ok (local.get $aon_rva)
+                (i32.const 0) (local.get $size)))
+              (i32.eqz (call $image_rva_span_ok (local.get $ano_rva)
+                (i32.const 0) (local.get $size))))
+          (then (return (i32.const 0))))
+        (if (i32.or
+              (i32.gt_u (local.get $num_names)
+                (i32.shr_u (i32.sub (local.get $size) (local.get $aon_rva)) (i32.const 2)))
+              (i32.gt_u (local.get $num_names)
+                (i32.shr_u (i32.sub (local.get $size) (local.get $ano_rva)) (i32.const 1))))
+          (then (return (i32.const 0))))
         (block $done (loop $search
           (br_if $done (i32.ge_u (local.get $i) (local.get $num_names)))
           (local.set $name_rva (i32.load (call $g2w (i32.add (local.get $base)
             (i32.add (local.get $aon_rva) (i32.shl (local.get $i) (i32.const 2)))))))
+          (if (i32.eqz (call $image_rva_span_ok (local.get $name_rva) (i32.const 1) (local.get $size)))
+            (then (return (i32.const 0))))
           (if (call $str_eq (local.get $name_wa)
                 (call $g2w (i32.add (local.get $base) (local.get $name_rva))))
             (then
@@ -1779,11 +1816,24 @@
                     (i32.ge_u (local.get $idx)
                               (i32.load (i32.add (local.get $exp_wa) (i32.const 20)))))
           (then (return (i32.const 0))))))
+    ;; The EAT slot itself ($idx is a u16 from the ordinal table on the name
+    ;; path, so the shift cannot wrap).
+    (if (i32.or
+          (i32.eqz (call $image_rva_span_ok (local.get $aof_rva) (i32.const 0) (local.get $size)))
+          (i32.ge_u (local.get $idx)
+            (i32.shr_u (i32.sub (local.get $size) (local.get $aof_rva)) (i32.const 2))))
+      (then (return (i32.const 0))))
     (local.set $func_rva (i32.load (call $g2w (i32.add (local.get $base)
       (i32.add (local.get $aof_rva) (i32.shl (local.get $idx) (i32.const 2)))))))
-    (if (result i32) (i32.eqz (local.get $func_rva))
+    (if (result i32) (i32.or (i32.eqz (local.get $func_rva))
+                             (i32.ge_u (local.get $func_rva) (local.get $size)))
       (then (i32.const 0))
       (else (i32.add (local.get $base) (local.get $func_rva)))))
+
+  ;; [$rva, $rva + $len) lies inside an image of $size bytes (no wrap).
+  (func $image_rva_span_ok (param $rva i32) (param $len i32) (param $size i32) (result i32)
+    (i32.and (i32.le_u (local.get $rva) (local.get $size))
+             (i32.le_u (local.get $len) (i32.sub (local.get $size) (local.get $rva)))))
 
   ;; Patch one import descriptor of $caller_base against a mapped image that is
   ;; not a loaded DLL — the EXE. Same walk as $patch_caller_iat, but every

@@ -12971,7 +12971,13 @@ if (VERBOSE) {
       const buckets = [];
       for (let b = 4; b < 31; b++) { const n = census(b); if (n) buckets.push(`${1 << b}:${n}`); }
       console.log(`heap stats: allocs=${st(0)} frees=${st(1)} steps=${st(2)} (${(st(2) / Math.max(1, st(0))).toFixed(1)}/alloc)`
-        + ` misses=${st(3)} missSteps=${st(4)} missSkips=${st(5)} cycleCuts=${st(6)} missMerges=${st(7)} keepHits=${st(8)} keepSteps=${st(9)} freeList=${census(32)} [${buckets.join(' ')}]`);
+        + ` misses=${st(3)} missSteps=${st(4)} missSkips=${st(5)} cycleCuts=${st(6)} missMerges=${st(7)} freeList=${census(32)} [${buckets.join(' ')}]`);
+    }
+    if (instance.exports.d3d_render_arena_stat) {
+      // The software D3D renderer's arena (src/09ai1-d3d-render-arena.wat) on this instance.
+      const ra = i => instance.exports.d3d_render_arena_stat(i) >>> 0;
+      if (ra(0)) console.log(`render arena: transients=${ra(9)} persistent=${ra(10)} transientPeak=${ra(2)} poolLive=${ra(5)}`
+        + ` chunks=${ra(13)} chunkBytes=${ra(14)} oom=${ra(7)} leakyScopes=${ra(8)}`);
     }
     if (instance.exports.get_heap_sparse_ptr) console.log('heap_sparse_ptr:', hex(instance.exports.get_heap_sparse_ptr()));
     if (instance.exports.get_heap_sparse_end) console.log('heap_sparse_end:', hex(instance.exports.get_heap_sparse_end()));

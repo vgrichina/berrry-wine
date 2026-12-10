@@ -365,7 +365,7 @@ async function main() {
     // --disable-gpu only in headless: forcing software compositing in a visible
     // window would measure a browser nobody runs, which is the whole reason
     // --headful exists.
-    args: ['--no-sandbox', '--no-first-run', '--no-default-browser-check']
+    args: ['--no-sandbox', '--no-first-run', '--no-default-browser-check', '--mute-audio']
       .concat(SOFTWARE_BROWSER ? ['--disable-gpu', '--enable-unsafe-swiftshader'] : [])
       .concat(HEADFUL || SOFTWARE_BROWSER ? [] : (SWIFTSHADER
         // Headless Chrome has no GPU and, since Chrome 120, refuses to fall

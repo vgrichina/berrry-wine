@@ -230,7 +230,7 @@ transferred: the render Worker draws into its own `OffscreenCanvas` and returns
 **What shutdown does with an endpoint whose `ready` has not resolved:**
 
 1. `Manager.stop` marks it `closed`, so nothing more can be posted to it.
-2. The Worker gets `render-stop`. It closes every endpoint it knows, retires the native render heap (`d3d_render_retire_heap`) and replies `render-stopped {heapHead}` (`lib/d3d-render-worker.js`, the `render-stop` handler).
+2. The Worker gets `render-stop`. It closes every endpoint it knows, retires the native render heap (`d3d_render_retire_heap`, which first unmaps the instance's software render arena: its 32 MB slot and any overflow chunks go back to the sparse pool, see [memory-map.md](memory-map.md)) and replies `render-stopped {heapHead}` (`lib/d3d-render-worker.js`, the `render-stop` handler).
 3. The host adopts the returned free list through the `reclaimHeap` callback (`d3d_render_adopt_free_list`).
 4. In `finally`, the finalizer rejects `_ready` and calls `port._fail(stoppedError)` on every port. That rejects the pending `ready` and every pending request.
 5. The Worker is terminated.
