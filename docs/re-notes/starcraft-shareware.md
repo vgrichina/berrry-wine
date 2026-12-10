@@ -1350,6 +1350,9 @@ main and was not bisected.
 
 `tools/perf-release-workloads.json` `starcraft` now passes
 `--tick-ms-per-batch=200` (the old default, a no-op on releases before
-11-10). heroes2, heroes3, castle_gm5, mcm and ut2003 have the same clock
-break across 11-10 and are not pinned yet. Evidence:
-`scratch/runs/20261210T1500Z-step-regress/`.
+11-10). heroes2, heroes3, castle_gm5, mcm and ut2003 had the same clock
+break across 11-10 and are pinned the same way; the suite now refuses a game
+workload with no explicit clock (docs/perf-suite.md "Clock"). Evidence:
+`scratch/runs/20261210T1500Z-step-regress/`, route checks under the pin in
+`scratch/runs/20261210T1715Z-clockpin-verify-1125-main/` and
+`scratch/runs/20261210T1730Z-clockpin-verify-1005-1023/`.
