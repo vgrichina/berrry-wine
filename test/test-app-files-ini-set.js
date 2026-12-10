@@ -84,8 +84,9 @@ assert.strictEqual(iniEntry.iniSet['Engine.Engine'].GameRenderDevice, 'SoftDrv.S
 assert.strictEqual(iniEntry.iniSet['WinDrv.WindowsClient'].StartupFullscreen, 'True');
 assert(deus.dlls.some(d => /d3ddrv\.dll$/.test(d)), 'D3DDrv.dll is mounted');
 
-// Renderer host split: the page draws GlideDrv through WebGL, the CLI has no
-// WebGL and would run it on the software executor (2-7x slower than SoftDrv),
+// Renderer host split: the page draws D3DDrv (Deus Ex) or GlideDrv (Unreal SE)
+// through WebGL, the CLI has no WebGL and would run them on the software
+// executor (2-7x slower than SoftDrv),
 // so browserIniSet layers on top of iniSet in the browser only.
 const { iniSetForHost } = require('../lib/app-files');
 assert.strictEqual(iniSetForHost({}, 'cli'), null);
@@ -93,11 +94,15 @@ assert.strictEqual(iniSetForHost({ browserIniSet: { A: { k: '1' } } }, 'cli'), n
 assert.deepStrictEqual(iniSetForHost({ iniSet: { A: { k: '1', j: '2' } }, browserIniSet: { A: { k: '3' }, B: { x: '4' } } }, 'browser'),
   { A: { k: '3', j: '2' }, B: { x: '4' } });
 assert.throws(() => iniSetForHost({}, 'phone'));
-const GLIDE = 'GlideDrv.GlideRenderDevice', SOFT = 'SoftDrv.SoftwareRenderDevice';
+const GLIDE = 'GlideDrv.GlideRenderDevice', D3D = 'D3DDrv.D3DRenderDevice', SOFT = 'SoftDrv.SoftwareRenderDevice';
 const devices = s => s && s['Engine.Engine'] &&
   [s['Engine.Engine'].GameRenderDevice, s['Engine.Engine'].WindowedRenderDevice, s['Engine.Engine'].RenderDevice];
 assert.deepStrictEqual(devices(iniSetForHost(iniEntry, 'cli')), [SOFT, SOFT, SOFT], 'Deus Ex CLI: SoftDrv');
-assert.deepStrictEqual(devices(iniSetForHost(iniEntry, 'browser')), [GLIDE, GLIDE, GLIDE], 'Deus Ex browser: GlideDrv');
+const deusBrowser = iniSetForHost(iniEntry, 'browser');
+assert.deepStrictEqual(devices(deusBrowser), [D3D, D3D, D3D], 'Deus Ex browser: D3DDrv');
+// 32-bit: UE1's 16-bit 565 path bands its gamma-brightened darks green.
+assert.deepStrictEqual(deusBrowser['WinDrv.WindowsClient'],
+  { StartupFullscreen: 'True', FullscreenColorBits: '32', WindowedColorBits: '32' }, 'Deus Ex browser: 32-bit colour');
 const unreal = (apps.APPS || apps.apps || apps).unreal_special_demo;
 const unrealIni = unreal.files.find(f => typeof f === 'object' && /unreal\.ini$/i.test(f.url));
 assert(unrealIni && unrealIni.vfsPaths.includes('c:\\system\\unreal.ini'), 'Unreal SE mounts its own unreal.ini');

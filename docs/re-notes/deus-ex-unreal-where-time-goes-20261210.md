@@ -192,10 +192,10 @@ two DirectDraw presents).
 | Deus Ex demo, Training walk | frames/s | Correct? |
 |---|---|---|
 | GlideDrv (WebGL) | **11.5** (9.7, 11.6, 11.5) | yes: textures, HUD, Esc menu |
-| D3DDrv (WebGL) | 14.2 (12.8, 14.2, 16.6) | **no**: world green and posterized, HUD fine |
+| D3DDrv (WebGL) | 14.2 (12.8, 14.2, 16.6) | **no**: world green and posterized, HUD fine (fixed later the same day, see below) |
 | SoftDrv | 3.9 (4.2, 3.7, 3.9) | yes |
 | GlideDrv on our software executor (`?d3d-renderer=software`) | 2.4 (1 rep) | yes |
-| OpenGlDrv | — | **fails**: MessageBox "Critical Error: Ran out of virtual memory" |
+| OpenGlDrv | — | **fails**: MessageBox "Critical Error: Ran out of virtual memory" (fixed later the same day, see below) |
 | MeTaLDrv, SGLDrv | — | no backend |
 
 | Unreal SE, Nyleve | frames/s | Correct? |
@@ -204,6 +204,12 @@ two DirectDraw presents).
 | SoftDrv, `-window` | 9.6 (12.6, 8.2, 9.6) | yes |
 | GlideDrv on our software executor | 2.5 (1 rep) | yes |
 | SglDrv | — | no backend |
+
+**Superseded for Deus Ex (2026-12-10, `scratch/runs/20261210T1740Z-deusex-d3d/`).**
+The green world was a dropped stage-1 lightmap, and the OpenGlDrv OOM was
+heap churn in the GL upload path; both are fixed (details in `deus-ex-demo.md`).
+Re-measured: D3DDrv 32-bit 30.3 vs GlideDrv 22.8 frames/s, so the Deus Ex
+page default is now D3DDrv at 32-bit colour. Unreal SE stays on GlideDrv.
 
 Defaults: `lib/apps.js` `browserIniSet` (page only, `lib/app-files.js`
 `iniSetForHost`) selects GlideDrv for both games; the CLI keeps SoftDrv
