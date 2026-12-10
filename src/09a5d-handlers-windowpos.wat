@@ -1,13 +1,17 @@
- 139: OffsetRect — STUB: unimplemented
+  ;; 139: OffsetRect
   (func $handle_OffsetRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; OffsetRect(lprc, dx, dy) → BOOL. Moves rect by (dx, dy)
     ;; RECT: left, top, right, bottom (4 DWORDs)
-    (local $wa i32)
-    (local.set $wa (call $g2w (local.get $arg0)))
-    (store.field Rect left (local.get $wa) (i32.add (load.field Rect left (local.get $wa)) (local.get $arg1)))                        ;; left += dx
-    (store.field Rect top (local.get $wa) (i32.add (load.field Rect top (local.get $wa)) (local.get $arg2)))  ;; top += dy
-    (store.field Rect right (local.get $wa) (i32.add (load.field Rect right (local.get $wa)) (local.get $arg1)))  ;; right += dx
-    (store.field Rect bottom (local.get $wa) (i32.add (load.field Rect bottom (local.get $wa)) (local.get $arg2))) ;; bottom += dy
+    ;; Caller RECTs may span separately backed pages or shared-heap memory.
+    ;; Keep each LONG access under the guest scalar memory authority.
+    (call $gs32 (local.get $arg0)
+      (i32.add (call $gl32 (local.get $arg0)) (local.get $arg1)))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect top))
+      (i32.add (call $gl32 (i32.add (local.get $arg0) (offset-of Rect top))) (local.get $arg2)))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect right))
+      (i32.add (call $gl32 (i32.add (local.get $arg0) (offset-of Rect right))) (local.get $arg1)))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect bottom))
+      (i32.add (call $gl32 (i32.add (local.get $arg0) (offset-of Rect bottom))) (local.get $arg2)))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))  ;; stdcall, 3 args
   )
