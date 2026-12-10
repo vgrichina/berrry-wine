@@ -19,6 +19,7 @@ if (require.main !== module && fixtureArg) {
     return reuse;
   };
 } else if (require.main === module) {
+  if (!evidenceArg) fs.mkdirSync(path.join(ROOT, 'scratch/runs'), { recursive: true }); // untracked since 237a6f72f
   const out = evidenceArg ? path.resolve(evidenceArg.slice(11)) : fs.mkdtempSync(path.join(ROOT, 'scratch/runs/watx-reuse-'));
   fs.mkdirSync(out,{recursive:true});
   const {spawnSync} = require('child_process');
