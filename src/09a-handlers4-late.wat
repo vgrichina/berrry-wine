@@ -1233,13 +1233,17 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
 
   ;; 399: CopyRect(lprcDst, lprcSrc) → BOOL — 2 args stdcall
   (func $handle_CopyRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dst i32) (local $src i32)
-    (local.set $dst (call $g2w (local.get $arg0)))
-    (local.set $src (call $g2w (local.get $arg1)))
-    (store.field Rect left (local.get $dst) (load.field Rect left (local.get $src)))
-    (store.field Rect top (local.get $dst) (load.field Rect top (local.get $src)))
-    (store.field Rect right (local.get $dst) (load.field Rect right (local.get $src)))
-    (store.field Rect bottom (local.get $dst) (load.field Rect bottom (local.get $src)))
+    (local $left i32) (local $top i32) (local $right i32) (local $bottom i32)
+    ;; Guest RECTs may cross separately backed pages, including within a LONG.
+    ;; Read all coordinates before writing so source/destination aliases work.
+    (local.set $left (call $gl32 (i32.add (local.get $arg1) (offset-of Rect left))))
+    (local.set $top (call $gl32 (i32.add (local.get $arg1) (offset-of Rect top))))
+    (local.set $right (call $gl32 (i32.add (local.get $arg1) (offset-of Rect right))))
+    (local.set $bottom (call $gl32 (i32.add (local.get $arg1) (offset-of Rect bottom))))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect left)) (local.get $left))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect top)) (local.get $top))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect right)) (local.get $right))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect bottom)) (local.get $bottom))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
