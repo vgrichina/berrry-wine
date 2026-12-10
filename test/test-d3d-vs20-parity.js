@@ -278,8 +278,15 @@ const IR=require('../lib/d3d-shader-ir'),Shader=require('../lib/d3d9-shader');
    assert.deepStrictEqual(rgba,Array.from({length:64},()=>color.map(v=>Math.round(v*255))).flat());
    frames.push({address,base,index,rgba,vector});
   }
-  const browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||undefined,args:['--no-first-run','--no-default-browser-check']});
-  try{const page=await browser.newPage();for(const file of['d3d-shader-ir.js','d3d9-shader.js'])await page.addScriptTag({path:path.join(__dirname,'../lib',file)});
+  // CI's headless Chrome has no GPU, so pin SwiftShader on every host, as
+  // test-d3d-vs20-glsl.js does. WA_TEST_NATIVE_GL=1 uses the host GPU.
+  const glArgs=process.env.WA_TEST_NATIVE_GL?[]:['--use-angle=swiftshader','--enable-unsafe-swiftshader'];
+  const browser=await puppeteer.launch({headless:true,executablePath:process.env.CHROME||undefined,
+   args:['--no-first-run','--no-default-browser-check','--mute-audio',...glArgs]});
+  try{const page=await browser.newPage();
+   // Relative constant reads index the d3d_vs_c[] uniform array; the old
+   // 256-way d3d_relative() if-chain took SwiftShader 15-26 s per program.
+   for(const file of['d3d-shader-ir.js','d3d9-shader.js'])await page.addScriptTag({path:path.join(__dirname,'../lib',file)});
    const results=await page.evaluate(({programs,frames,inputs})=>{
     const results=[];
     for(const version of[1,2]){const canvas=document.createElement('canvas');canvas.width=canvas.height=8;

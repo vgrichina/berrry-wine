@@ -41,54 +41,85 @@ const aliases=[
 function edge(a,side,down){renderer[down?'handleKeyDown':'handleKeyUp'](a.vk,{code:a.codes[side],location:side?2:1});}
 function tap(a,side){edge(a,side,true);edge(a,side,false);dispatch();}
 function space(){renderer.handleKeyDown(32);renderer.handleKeyUp(32);dispatch();}
+// Physical-key contract (0be9db900 buffered, a7cc0afe6 immediate): each side of
+// a shared-VK key is its own DirectInput object. A press is reported at the
+// requested offset of the DIK for the side physically pressed, never at the
+// other side's offset, and an omitted side reports nothing.
+const sideDik=(a,side)=>side?a.right:a.left;
+const sorted=list=>[...list].sort((x,y)=>x-y);
 for(const a of aliases)for(const selection of ['left','right','both','omitted']){
  const selected=[[57,3]];
- // Reverse caller order and offset order: representative is lowest requested DIK.
+ // Caller order and offset order are reversed against DIK order on purpose.
  if(selection==='right'||selection==='both')selected.push([a.right,7]);
  if(selection==='left'||selection==='both')selected.push([a.left,11]);
+ const ofsFor=side=>{const hit=selected.find(([dik])=>dik===sideDik(a,side));return hit?hit[1]:null;};
+ const want=side=>ofsFor(side)===null?[]:[[ofsFor(side),128],[ofsFor(side),0]];
  configure(selected);
- const expected=selection==='omitted'?[]:[[selection==='right'?7:11,128],[selection==='right'?7:11,0]];
- // Observe the host registration set directly, including absence of unsupported VKs.
+ // Observe the host registration directly: a physical stage (op 12) carrying
+ // the strict VKs (op 9) and the exact requested DIKs (op 13), nothing else.
  const buffers=[...renderer._diKeyboardClients].flatMap(ref=>[...(ref.deref()?.values()||[])]);
  assert.equal(buffers.length,1);const buffer=buffers[0];assert.equal(buffer.capacity,2);
- assert.deepEqual([...buffer.selected].sort((x,y)=>x-y),selection==='omitted'?[32]:[a.vk,32].sort((x,y)=>x-y));
+ assert.equal(buffer.physical,true,'Acquire stages a physical filter');
+ assert.deepEqual(sorted(buffer.selected),sorted(selection==='omitted'?[32]:[a.vk,32]));
+ assert.deepEqual(sorted(buffer.selectedDiks),sorted(selected.map(([dik])=>dik)));
  for(const side of [0,1]){
-  tap(a,side);assert.equal(buffer.length,expected.length);
+  const expected=want(side);
+  tap(a,side);assert.equal(buffer.length,expected.length,a.name+' '+selection+' side '+side);
   const p=poll(1);expect(p,expected);assert.deepEqual(poll(1),p);
   if(expected.length){expect(poll(0,1),expected.slice(0,1));expect(poll(),expected.slice(1));}
   else expect(poll(),[]);
   expect(poll(),[]);
  }
- // Omitted noise cannot steal capacity; shared aliases must consume just two slots.
- renderer.handleKeyDown(65);renderer.handleKeyUp(65);tap(a,1);
- if(selection==='omitted'){space();expect(poll(),[[3,128],[3,0]]);}
- else expect(poll(),expected);
- // Preserve real bounded overflow instead of silently increasing buffer capacity.
+ // Omitted noise (an unrequested VK and every unrequested side) is filtered
+ // before capacity, so a later requested key still fits without overflow.
+ renderer.handleKeyDown(65);renderer.handleKeyUp(65);
+ for(const side of [0,1])if(ofsFor(side)===null)tap(a,side);
+ space();expect(poll(),[[3,128],[3,0]]);
  if(selection!=='omitted'){
-  tap(a,0);tap(a,1);const p=poll(1);expect(p,expected,1);assert.deepEqual(poll(1),p);
-  expect(poll(),expected,1);expect(poll(),[]);assert.equal(buffer.capacity,2);
-  // Cross-key order and record metadata with a larger explicitly requested format.
-  configure(selected,5);edge(a,1,true);renderer.handleKeyDown(32);edge(a,1,false);renderer.handleKeyUp(32);dispatch();
-  const ordered=poll();const ofs=selection==='right'?7:11;
+  const s=ofsFor(1)!==null?1:0,ofs=ofsFor(s);
+  // Real bounded overflow: the first two records survive, hr is DI_BUFFEROVERFLOW,
+  // and capacity is not silently increased. With both sides requested the
+  // overflowing edges are the other side's, so the cut is across objects.
+  const first=selection==='both'?0:s;
+  tap(a,first);tap(a,s);const p=poll(1);expect(p,want(first),1);assert.deepEqual(poll(1),p);
+  expect(poll(),want(first),1);expect(poll(),[]);assert.equal(buffer.capacity,2);
+  // Cross-key order and consecutive sequence numbers with a larger buffer.
+  configure(selected,5);edge(a,s,true);renderer.handleKeyDown(32);edge(a,s,false);renderer.handleKeyUp(32);dispatch();
+  const ordered=poll();
   expect(ordered,[[ofs,128],[3,128],[ofs,0],[3,0]]);
   assert.deepEqual(ordered.records.map(x=>x[3]-ordered.records[0][3]),[0,1,2,3]);
-  // Immediate state retains the existing shared VK semantics, independently of buffered reads.
-  edge(a,1,true);dispatch();e.getState(obj,16,buf);assert.equal(rd(e.reg()),0);
-  selected.filter(([dik])=>dik!==57).forEach(([,ofs])=>assert.equal(dv.getUint8(e.g2w(buf)+ofs),128));
-  edge(a,1,false);dispatch();poll();e.getState(obj,16,buf);
-  selected.filter(([dik])=>dik!==57).forEach(([,ofs])=>assert.equal(dv.getUint8(e.g2w(buf)+ofs),0));
+  if(selection==='both'){
+   // Per-side edges while the shared VK stays down: each side's press and
+   // release is its own record although the aggregate VK changes only twice.
+   edge(a,0,true);edge(a,1,true);edge(a,0,false);edge(a,1,false);dispatch();
+   const sides=poll();expect(sides,[[11,128],[7,128],[11,0],[7,0]]);
+   assert.deepEqual(sides.records.map(x=>x[3]-sides.records[0][3]),[0,1,2,3]);
+  }
+  // Immediate state is physical too: only the held side's offset reads 0x80.
+  edge(a,s,true);dispatch();e.getState(obj,16,buf);assert.equal(rd(e.reg()),0);
+  selected.forEach(([dik,o])=>assert.equal(dv.getUint8(e.g2w(buf)+o),dik===sideDik(a,s)?128:0,a.name+' state dik '+dik));
+  edge(a,s,false);dispatch();poll();e.getState(obj,16,buf);
+  selected.forEach(([,o])=>assert.equal(dv.getUint8(e.g2w(buf)+o),0));
  }
- results.push({alias:a.name,selection,registeredVKs:selection==='omitted'?[32]:[a.vk,32],expected,capacity:2,pass:true});
+ results.push({alias:a.name,selection,registeredVKs:selection==='omitted'?[32]:[a.vk,32],
+  registeredDIKs:sorted(selected.map(([dik])=>dik)),left:want(0),right:want(1),capacity:2,pass:true});
 }
-// Side owners aggregate before the buffering contract: releasing only one held side
-// cannot invent an up event, nor can a second side invent a second down event.
+// Side owners: with only the right side requested, a held left side neither
+// adds a record nor, when released, ends the right side's press.
 for(const a of aliases.slice(0,3)){
  configure([[a.right,7]]);edge(a,0,true);edge(a,1,true);edge(a,0,false);dispatch();
  expect(poll(),[[7,128]]);edge(a,1,false);dispatch();expect(poll(),[[7,0]]);
 }
+// A numeric release (no side identity) resets every held side, and each held
+// side gets its own up record, left before right.
+for(const a of aliases){
+ configure([[a.right,7],[a.left,11]],5);edge(a,0,true);edge(a,1,true);renderer.handleKeyUp(a.vk);dispatch();
+ expect(poll(),[[11,128],[7,128],[11,0],[7,0]]);
+ edge(a,0,true);dispatch();expect(poll(),[[11,128]]);edge(a,0,false);dispatch();expect(poll(),[[11,0]]);
+}
 e.unacquire(obj);
-console.log(JSON.stringify({group:'acquired-format shared-VK representative selection',results,overlappingModifierOwners:3,rejectedOracleControls:oracleControls.map(x=>x[0]),
- semantics:'one FIFO record per aggregate VK edge at the lowest requested DIK; no physical-side fidelity in the buffered host contract',
+console.log(JSON.stringify({group:'acquired-format physical shared-VK selection',results,overlappingModifierOwners:3,numericReleaseAliases:aliases.length,rejectedOracleControls:oracleControls.map(x=>x[0]),
+ semantics:'one FIFO record per physical side edge at that side\'s requested DIK offset; omitted sides are filtered before capacity; immediate state is per side',
  boundary:'exact pinned production WAT SetDataFormat/Acquire/GetDeviceData and renderer/host; optional in-process production sync RPC, not OS Worker'}));
 `;
 

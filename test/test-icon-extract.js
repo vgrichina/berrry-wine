@@ -16,6 +16,7 @@ const path = require('path');
 const { PNG } = require('pngjs');
 const {
   extractIconRgba,
+  extractIcoFileRgba,
   preExtractedIconUrl,
   loadAppIcon,
 } = require('../lib/resources-icon');
@@ -54,7 +55,9 @@ function distinctColors(icon) {
 
 for (const [label, file, expect] of [['NE (16-bit)', NE, 32], ['PE (32-bit)', PE, 32]]) {
   if (!fs.existsSync(file)) {
-    console.log(`SKIP  ${label}: ${path.relative(ROOT, file)} not present`);
+    // Not "SKIP": run-core-tests turns any leading SKIP line into a skipped
+    // test, and the manifest and loader checks below still run without it.
+    console.log(`NOTE  ${label} decode not checked: ${path.relative(ROOT, file)} not present`);
     continue;
   }
   const icon = extractIconRgba(fs.readFileSync(file));
@@ -95,7 +98,12 @@ for (const [id] of [...DESKTOP_APPS, ...LOCAL_CANDIDATE_APPS]) {
   if (app && app.preExtractIcon === false) continue;
   const present = !!(app && app.exe && fs.existsSync(path.join(ROOT, app.exe)));
   if (app && !present) unverifiable.add(`${encodeURIComponent(id)}.png`);
-  const icon = present ? extractIconRgba(fs.readFileSync(path.join(ROOT, app.exe))) : null;
+  // Same source order as tools/extract-app-icons.js: the exe's own RT_ICON,
+  // else the registry's iconFile (an exe with no .rsrc, e.g. quake2.exe).
+  const icon = present
+    ? extractIconRgba(fs.readFileSync(path.join(ROOT, app.exe)))
+      || (app.iconFile ? extractIcoFileRgba(fs.readFileSync(path.join(ROOT, app.iconFile))) : null)
+    : null;
   if (!icon) continue;
   const name = `${encodeURIComponent(id)}.png`;
   expectedFastIcons.add(name);

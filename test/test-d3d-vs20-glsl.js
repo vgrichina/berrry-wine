@@ -44,7 +44,7 @@ assert.strictEqual(IR.read(projection.buffer,0,{experimentalVS20:true}).instruct
 assert.throws(()=>Shader.compileIR(shader),/invalid D3D shader IR/);
 assert.throws(()=>Shader.compile(new Uint32Array([0xfffe0200,65535])),/unsupported shader version/);
 const lowered=Shader.compileIR(shader,{experimentalVS20:true});
-assert(lowered.uniforms.includes('d3d_vs_c255'));
+assert(lowered.uniforms.includes('d3d_vs_c[255]'));
 assert.strictEqual(lowered.uniforms.length,256);
 assert(lowered.source.includes('tie * mod(base, vec4(2.0))'));
 const point=make(0);point.instructions.push({opcode:1,offset:10,args:[d(4,2,1)|0x00100000,s(1)]});
@@ -93,10 +93,13 @@ assert.throws(()=>IR.read(bytes.buffer,0),/layout bounds/);
 assert.strictEqual(IR.read(bytes.buffer,0,{experimentalVS20:true}).version,0xfffe0200);
 assert.throws(()=>Shader.compileNativeIR({irVersion:1,nativeBytes:new Uint8Array(bytes.buffer)},
  {experimentalVS20:true}),/layout bounds|not enabled/);
+// CI's headless Chrome has no GPU, so pin SwiftShader on every host: the same
+// software rasterizer locally and in CI. WA_TEST_NATIVE_GL=1 uses the host GPU.
+const glArgs=process.env.WA_TEST_NATIVE_GL?[]:['--use-angle=swiftshader','--enable-unsafe-swiftshader'];
 (async()=>{
  const browser=await puppeteer.launch({headless:true,
   executablePath:process.env.CHROME||undefined,
-  args:['--no-first-run','--no-default-browser-check']});
+  args:['--no-first-run','--no-default-browser-check','--mute-audio',...glArgs]});
  try{
   const page=await browser.newPage();
   await page.addScriptTag({path:path.join(__dirname,'../lib/d3d9-shader.js')});
@@ -122,7 +125,7 @@ assert.throws(()=>Shader.compileNativeIR({irVersion:1,nativeBytes:new Uint8Array
      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,0,1,3,-1,0,1,-1,3,0,1]),gl.STATIC_DRAW);
      const pos=gl.getAttribLocation(p,'d3d_v0');gl.enableVertexAttribArray(pos);gl.vertexAttribPointer(pos,4,gl.FLOAT,false,0,0);
      const addr=gl.getAttribLocation(p,'d3d_v1');gl.disableVertexAttribArray(addr);gl.vertexAttrib4f(addr,address,0,0,0);
-     for(let i=0;i<256;i++)gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c'+i),i/255,0,0,1);
+     for(let i=0;i<256;i++)gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c['+i+']'),i/255,0,0,1);
      gl.drawArrays(gl.TRIANGLES,0,3);const pixels=new Uint8Array(64);gl.readPixels(0,0,4,4,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
      results.push({version,address,base,expected,red:Array.from(pixels).filter((_,i)=>i%4===0),error:gl.getError()});
      gl.deleteBuffer(buffer);gl.deleteProgram(p);gl.deleteShader(v);gl.deleteShader(f);
@@ -172,17 +175,27 @@ assert.throws(()=>Shader.compileNativeIR({irVersion:1,nativeBytes:new Uint8Array
     // LRP: equal finite endpoints must remain finite even with weight2.
     // The legacy weighted-sum evaluation overflows its first product here.
     const scale=kind==='lrp'?2e38:kind==='log'?1e-37:.25;
-    gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c0'),scale,scale,scale,scale);
+    gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c[0]'),scale,scale,scale,scale);
     const threshold=kind==='lrp'?3e38:-35;
-    gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c1'),threshold,threshold,threshold,threshold);
+    gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c[1]'),threshold,threshold,threshold,threshold);
     gl.drawArrays(gl.TRIANGLES,0,3);const pixels=new Uint8Array(64);gl.readPixels(0,0,4,4,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-    results.push({kind,version,negativeZero,old,error:gl.getError(),pixels:Array.from(pixels)});
+    const debug=gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer=String(gl.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:gl.RENDERER));
+    results.push({kind,version,negativeZero,old,renderer,error:gl.getError(),pixels:Array.from(pixels)});
     gl.deleteBuffer(buffer);gl.deleteProgram(p);gl.deleteShader(v);gl.deleteShader(f);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
    }return results;
   });
   for(const result of logResults){assert.strictEqual(result.error,0);
-   if(result.kind==='log'||result.kind==='lrp')assert.deepStrictEqual(result.pixels,Array(64).fill(result.old?0:255),JSON.stringify(result));
+   // GLSL leaves log2(0) undefined. GPUs return -Infinity, which is what makes
+   // the old unguarded LOG a red control; SwiftShader (CI's headless Chrome,
+   // and any host run with --use-angle=swiftshader) returns a finite value, so
+   // there the old expression happens to agree with D3D and the control is
+   // inapplicable: it must still be uniform, but either verdict is allowed.
+   // The guarded (current) lowering is held to D3D on every implementation.
+   if(result.kind==='log'&&result.old&&/SwiftShader/i.test(result.renderer)){
+    assert(result.pixels.every(v=>v===result.pixels[0])&&(result.pixels[0]===0||result.pixels[0]===255),JSON.stringify(result));
+   }else if(result.kind==='log'||result.kind==='lrp')assert.deepStrictEqual(result.pixels,Array(64).fill(result.old?0:255),JSON.stringify(result));
    else{
     const value=result.negativeZero?-1.5:1.5;
     const expected=(result.old?[2**Math.floor(value),value-Math.floor(value),2**value,1]:Array(4).fill(2**value))
@@ -321,27 +334,27 @@ assert.throws(()=>Shader.compileNativeIR({irVersion:1,nativeBytes:new Uint8Array
     gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,0,1,3,-1,0,1,-1,3,0,1]),gl.STATIC_DRAW);
     const position=gl.getAttribLocation(p,'d3d_v0');gl.enableVertexAttribArray(position);gl.vertexAttribPointer(position,4,gl.FLOAT,false,0,0);
     const input=gl.getAttribLocation(p,'d3d_v1');if(input>=0){gl.disableVertexAttribArray(input);gl.vertexAttrib4f(input,...(fixture.input||[0,0,0,0]));}
-    const scalar=(n,x)=>gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c'+n),x,x,x,x);
+    const scalar=(n,x)=>gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c['+n+']'),x,x,x,x);
     scalar(0,fixture.op===32?(fixture.infinite?3.4028234663852886e38:fixture.scale??1):[33,34,37].includes(fixture.op)?.5:fixture.zero?1e-37:.25);
     scalar(1,[33,34,37].includes(fixture.op)?.5:fixture.zero?.025:fixture.bias);
-    gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c2'),.2,.3,.4,.6);
-    if(fixture.matrix)gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c3'),...fixture.matrix);
+    gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c[2]'),.2,.3,.4,.6);
+    if(fixture.matrix)gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c[3]'),...fixture.matrix);
     if(fixture.op===32)scalar(3,fixture.exponent);
     if(fixture.op===38){
      scalar(2,0);scalar(3,1/1024);
      if(fixture.dynamic&&!fixture.unbound)gl.uniform4iv(gl.getUniformLocation(p,'d3d_vs_i15'),new Int32Array([fixture.count,-2147483648,2147483647,-1]));
     }
     if(fixture.op===40){
-     gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c3'),.8,.7,.6,.4);
-     gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c4'),.1,.2,.3,.4);
+     gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c[3]'),.8,.7,.6,.4);
+     gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c[4]'),.1,.2,.3,.4);
      if(fixture.boolUniform!==undefined)gl.uniform1i(gl.getUniformLocation(p,'d3d_vs_b0'),fixture.boolUniform);
     }
     if(fixture.op===37){
      // Signed half-angle Taylor coefficients derived from the DDI's
      // mathematical expansion, NOT independently verified SDK macro bytes.
      // Its coefficient table conflicts with its Taylor formula at -1/8.
-     gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c3'),-1/(5040*128),-1/(720*64),1/(24*16),1/(120*32));
-     gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c4'),-1/(6*8),-1/8,1,.5);
+     gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c[3]'),-1/(5040*128),-1/(720*64),1/(24*16),1/(120*32));
+     gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c[4]'),-1/(6*8),-1/8,1,.5);
     }
     gl.drawArrays(gl.TRIANGLES,0,3);const pixels=new Uint8Array(64);gl.readPixels(0,0,4,4,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
     results.push({version,name:fixture.name,expected:fixture.expected.map(x=>Math.round(x*255)),pixels:Array.from(pixels),error:gl.getError()});

@@ -65,7 +65,7 @@ assert.ok(pair.indexOf('vec4 result4') < pair.indexOf('r0.xyz ='),
 const declaration = compile(u32([0xfffe0101, 31, 0x80000000, 0x900f0000,
   20, 0xc00f0000, 0x90e40000, 0xa0e40000, 0xffff]));
 assert.deepStrictEqual(declaration.semantics[0], { usage: 0, index: 0 });
-assert.deepStrictEqual(declaration.uniforms, ['d3d_vs_c0', 'd3d_vs_c1', 'd3d_vs_c2', 'd3d_vs_c3']);
+assert.deepStrictEqual(declaration.uniforms, ['d3d_vs_c[0]', 'd3d_vs_c[1]', 'd3d_vs_c[2]', 'd3d_vs_c[3]']);
 const relative=compile(u32([0xfffe0101,1,0xb0010000,0x90550001,
   1,0xc00f0000,0x90e40000,1,0xd00f0000,0xa0e42002,0xffff]));
 assert.match(relative.source,/a0.x = result1.x/);

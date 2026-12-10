@@ -191,3 +191,121 @@ BLOBBY_HOST_ARGS="--threads --rpc-census --vlan-latency" \
 BLOBBY_GUEST_ARGS="--threads --rpc-census --vlan-latency" \
   timeout 500 node test/test-blobby-vlan.js
 ```
+
+## Quiet-box timing (2026-12-10)
+
+Run: `scratch/runs/20261210T0141Z-vlan-quietbox-ab-claude/`. Box
+`bx_n7zs55xb` (ascii.dev, AMD EPYC, 4 vCPU, load ~0, one workload at a time),
+headful Chrome 151.0.7922.108 on the box's display, Node 24.22.1.
+
+Arms:
+
+- **A** = `ee32596c7` (`55d3ae0c6~1`; contains `dd326e1a0`).
+- **A2** = the same commit, separate tree, compiled again. The module is
+  byte-identical to A's, so A2 measures run-to-run noise.
+- **B** = `a226aa7ac` (origin/main; contains both fixes).
+
+The harness is the Boat's from `vlan-arrival-wake-overhead-20261209.md`: two
+real RTCPeerConnections in one page, the production WAT `recvfrom` fed by the
+arm's own `net_frame_*` imports (and, in B, the shared-depth prelude), the real
+Worker and GuestRpc broker, real visibility, and `/proc` USER summed over the
+Chrome tree. Changes from the Boat run:
+
+- each arm is served from its own checkout;
+- one repetition per browser launch, and the arm order rotates per round;
+- 200 packets per repetition at 20/s;
+- 10 repetitions per arm per case (two passes of five rounds);
+- a **poll** workload. The Worker guest calls a non-blocking `recvfrom` every
+  2 ms (about 24 polls per packet), the way `$vsock_pump` peeks on every
+  socket call and Get/PeekMessage. The one-shot workload consumes once per
+  arrival, so it barely has empty peeks, which are what `55d3ae0c6` removes.
+
+Medians over 10 repetitions (min–max). Arrival→consume is pooled over 2,000
+samples.
+
+| mode, consumer, tab | arm | Chrome USER ms/packet | renderer USER | arrival→consume p50 / p95 ms | RPC msgs/packet |
+|---|---|---|---|---|---|
+| cooperative, one-shot, visible | A | 2.60 (2.20–3.30) | 1.35 | 0.08 / 0.17 | 0 |
+| | A2 | 2.45 (2.20–3.70) | 1.30 | 0.08 / 0.19 | 0 |
+| | B | 2.50 (2.35–3.35) | 1.35 | 0.07 / 0.17 | 0 |
+| cooperative, one-shot, hidden | A | 2.50 (2.10–3.05) | 1.25 | 0.07 / 0.17 | 0 |
+| | A2 | 2.45 (2.00–3.10) | 1.25 | 0.07 / 0.17 | 0 |
+| | B | 2.35 (2.15–2.90) | 1.20 | 0.07 / 0.16 | 0 |
+| Worker, one-shot, visible | A | 2.95 (2.50–3.30) | 1.60 | 0.35 / 0.56 | 3.0 |
+| | A2 | 3.10 (2.55–3.65) | 1.70 | 0.37 / 0.62 | 3.0 |
+| | B | 2.80 (2.40–3.30) | 1.60 | 0.28 / 0.43 | 1.0 |
+| Worker, one-shot, hidden | A | 2.80 (2.60–3.35) | 1.55 | 0.35 / 0.72 | 3.0 |
+| | A2 | 2.90 (2.35–3.25) | 1.60 | 0.35 / 0.64 | 3.0 |
+| | B | 2.70 (2.65–3.15) | 1.50 | 0.28 / 0.44 | 1.0 |
+| Worker, poll 2 ms, visible | A | 4.30 (3.75–4.85) | 3.05 | 1.18 / 2.18 | 25.1 |
+| | A2 | 4.30 (3.65–5.20) | 3.00 | 1.25 / 2.22 | 25.2 |
+| | B | **3.15** (2.85–3.75) | 1.80 | 1.17 / 2.15 | 1.0 |
+| Worker, poll 2 ms, hidden | A | 4.25 (3.80–5.30) | 2.95 | 1.19 / 2.20 | 25.1 |
+| | A2 | 4.10 (3.65–5.05) | 2.95 | 1.20 / 2.19 | 25.1 |
+| | B | **2.95** (2.60–3.45) | 1.70 | 1.23 / 2.10 | 1.0 |
+
+What the table shows:
+
+- **Worker poll: B costs 27% less CPU per packet visible and 31% less
+  hidden.** The A/A2 noise band is 0% and 3.5%. RPCs fall from 25 to 1 per
+  packet, and renderer USER from 3.0 to 1.8 ms. With the poller running and no
+  packets, the tree idles at 50–60 ms/s on A and 20–25 ms/s on B. Latency
+  does not change, because the 2 ms poll period bounds it.
+- **Worker one-shot: B is faster.** The consume takes 1 RPC instead of 3,
+  arrival→consume p50 drops from 0.35 to 0.28 ms, and p95 drops from 0.56 to
+  0.43 ms visible and from 0.72 to 0.44 ms hidden (A2 0.64). CPU is 4–5%
+  lower, which is inside the ±5% A/A2 band.
+- **Cooperative: no change**, as expected. `55d3ae0c6` only changes the
+  Worker path, and `cd9f61725` only changes cooperative mode on yield 8.
+- **B is not slower than A beyond noise anywhere.** No fix was needed.
+- **The d3a2c1bbc baseline did not reproduce.** That run had Worker-hidden
+  at 7.8 vs cooperative 3.6 ms per packet, and a Worker-hidden p95 of 3.08 ms.
+  On this box arm A gives 2.80 vs 2.50 and p95 0.72. The method differs (one
+  launch per repetition, 200 packets, no 5 s idle before each repetition), and
+  the cause was not established. Compare arms within one run, not across runs.
+
+**Blocking recv (yield 8, `cd9f61725`): not measured.** No harness or test app
+drives a blocking socket call:
+
+- The microharness consumes through a non-blocking socket and has no guest run
+  loop to yield from.
+- Blobby polls DirectPlay (`waitPolls=0`).
+- No corpus game is known to block in `recv`.
+
+The fix's only evidence is still its unit tests
+(`test-worker-thread-scheduler`, `test-vlan-arrival-wake`). Timing it needs a
+guest that blocks in `recv`/`select`, for example a small Winsock test EXE.
+
+**Blobby census on the box.** `test/test-blobby-vlan.js` ran with both seats
+`--threads --rpc-census`, 5 A and 5 B runs in alternating order, plus one B run
+with `--vlan-latency` (A predates the probe). All 11 runs passed 18/18 checks.
+
+| | A (5 runs) | B (5 runs) |
+|---|---|---|
+| host T1 sync RPCs | 93,169–109,440 | 7,765–10,627 |
+| host peeks per frame received | 8.6–10.4 | 1.01 |
+| guest T1 sync RPCs | 41,685–57,278 | 1,424–1,819 |
+| guest peeks per frame received | 21.7–24.0 | 1.00 |
+| frames the host received per run, median | 9,447 | 9,470 |
+| USER+SYS for the whole test, median | 205.5 s | 204.5 s |
+| SYS | 12.2–13.7 s | 10.2–11.6 s |
+| host T1 `guestMs` (thread census) | 69.8–70.1 s | 67.1–67.3 s |
+
+- The ratios from the laptop census hold on the box.
+- Total CPU is not a cost measure here. The match is wall-clock bound and the
+  game paces itself with a GetTickCount spin, so both seats use a core each
+  whatever the per-call cost. Only the mix moves: SYS falls about 16% (the
+  `Atomics.wait` futexes) and USER rises by the same amount of spinning.
+- Host T1's `guestMs` is about 2.8 s lower in B. That is consistent with A
+  spending it blocked in ~100k RPC round trips (about 28 µs each), but this
+  was not measured directly.
+
+`--vlan-latency` on B in `--threads` mode:
+
+- host seat: p50 1 batch / 20 guest ms, p95 1 batch / 43 guest ms;
+- guest seat: p50 2 batches / 8 guest ms, p95 2 batches / 12 guest ms.
+
+In batches the host waits 1 (p50) here, against 16 in section 3's run. That
+is not a before/after: section 3 was cooperative CLI on the laptop. The
+guest-ms wait is still the game's own DirectPlay poll cadence, as section 3
+explains.

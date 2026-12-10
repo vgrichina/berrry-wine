@@ -9087,3 +9087,29 @@ Run `scratch/runs/20261023T1720Z-black_white_2_demo-claude84e-drawctx-reuse` (bo
 What remains of the allocator is `$heap_free` (4.8%) plus `$heap_arena_find` validation. The worker is now mostly rasterizing.
 
 `test/test-d3d-software-compaction.js` fails identically on the control (main's code) and the fix, at line 91. When a context constructor is made to fail mid-draw (`failAt`), the multi-batch draw has already written pixels, so `readPixels()` differs from `before`. That failure is already on main, not caused by this change.
+
+## Arena re-capture, Dec 2026: the primary pool is no longer fragmented, it is full (issue #45)
+
+`test/fixtures/bw-alloc-capture-221408.json` (run 89033) went stale when the thread cache was carved from the pool's tail: 17 of its 170 records fell outside the 301,989,888-byte pool, and `test/test-bw-arena-commit-replay.js` SKIPped. Re-captured on 42d00410d (box bx_ksx9q5ub, run `scratch/runs/20261210T0400Z-bw2-recapture`); the fixture is now `test/fixtures/bw-alloc-capture-3389.json`.
+
+**Route (about 6 minutes of wall time on the box).**
+- `node test/run.js --app=black_white_2_demo --no-build --d3d9-renderer=software --d3d9-programmable --memory-mb=2048 --control=8123 --real-ticks --quiet-api --quiet-blocks --batch-size=200000 --trace-eip-range=0x00526d93-0x00526d97 --trace-eip-detail --trace-eip-stream --trace-at=0x009a81c1 --trace-at-start-batch=1`. The box also needs `test/binaries/dlls/msvcrt.dll`; without it `setlocale` crashes at batch 192.
+- Over `tools/ctl.js eval`: install the capture hook, then `exports.clear_bp()` until the menu. The first `[EIP] 0x526d93` line names the intro object in ESI (`0x074d6bdc` again). Write `[o+36] = [o+32]-1` and the profile dialog is up by batch ~3000.
+- `relmousemove:-2000:-2000`, `relmousemove:250:277`, `di-mousedown:1`/`di-mouseup:1` accepts the profile and shows the main menu.
+- `exports.set_bp(0x009a81c1)`, then Enter (`keydown:13`/`keyup:13`). New Game starts loading at once; there is no tutorial Continue screen on this route. The 0xa58780 request is the 2nd hit of the site, at batch 3389.
+
+**How the capture works now.** `test/run.js`'s main owner keeps the `instance.exports` it saw at startup, so `installBwAllocationObserver`'s `exports.run` shadow never sees a slice. `--trace-at` calls `reportTraceAt()` synchronously after the slice that halted on the bp. A `console.log` wrapper installed over eval waits for the `[TRACE-AT` line with EIP `0x009a81c1` and EDI `0xa58780`. It then calls the observer with a stand-in exports object whose `run()` is a no-op, so the observer's own `capture()` serializes the state and no guest code runs. Hook: `hook.js` in the run folder.
+- `0x009a81c1` is the block that pushes EDI and calls the allocator, so this is the state **before** the allocation. 89033 read the return block, which showed the same thing only because that allocation failed and was rolled back.
+- The observer now accepts records in the extension window and reports its census and cursor (state+24).
+
+**512MB can no longer reach the arena.** At `--memory-mb=512` the game fills the primary pool at boot: 301,211,648 of 301,989,888 bytes live, largest gap 48KB, by batch ~1460. The `logo.png` load then gets a NULL file object and calls through it to EIP 0, from return `0x0052679a`; this is the same symptom as the Sep 9 note above. So the capture is at the registry's bigMemory size.
+
+**What the state is now** (batch 3389, 418 records, no overlap, stateChanged false):
+- Primary pool: 249 records, 301,457,408 bytes live, **532,480 bytes free in total**, largest gap 73,728. That is not fragmentation: the 10,878,976-byte arena cannot fit even split.
+- Extension window: 169 records, 154,759,168 bytes live, largest gap 1,450,909,696. The pool's bump cursor (state+4) is `0x2984e000`, the end of the top extension record. So the next commit takes the extension wilderness directly, contiguously.
+- Shared reservation top (state+8) is `0x083f0000`, while the instance cursor is `0x73910000`. In 89033 they were equal. An arena below the shared top would be inside the direct window, so the replay anchors on the instance cursor.
+- Main free list: 4354 blocks, 7,585,408 bytes, largest 362,544. 104 heap arenas.
+
+**What the test asserts now.** It replays at the capture's memory size (2GB). It re-derives the precondition from the records: pool free < arena ≤ largest extension gap. It then requires the arena placed whole: one new record in the extension window, overlapping no captured backing, every page translating to `backing + offset`, zeroed, and fully released afterwards. The split fallback is no longer what this state exercises; `test/test-virtual-map-split-commit.js` still pins it. Negative control: with the extension window disarmed in `src/10-helpers.wat` (`$virtual_backing_limit` returns the pool end, `$virtual_backing_ext_take` returns 0), the commit is refused (0).
+
+Not captured: the hole list. A replay starts with it empty, so a released extension extent the live game might have reused is not modelled.
