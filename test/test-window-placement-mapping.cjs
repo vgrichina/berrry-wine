@@ -94,6 +94,8 @@ async function main() {
  window(0x10010);window(0x10011,true);window(0x10012);
  const globals=['flag_op','flag_a','flag_b','flag_res','flag_sign_shift','saved_cf','current_thread_id','yield_reason','last_error','guest_span_cursor','windowpos_depth','capture_hwnd'];
  function invoke(name,hwnd,p,label,checkState=true) {
+  // WINDOWPLACEMENT is in/out: even output-only callers must supply length.
+  if(name==='GetWindowPlacement')e.guest_write32(p,44);
   const esp=stack+(calls%2)*4;
   // Position callbacks may use stack below ESP. The ABI must preserve the call
   // frame and bytes above it; other direct allocations have separate canaries.
@@ -185,6 +187,7 @@ async function main() {
  const nestedStack=alloc(128)+64;
  nested=()=>{
   const registers=Buffer.from(bytes.subarray(regs,regs+32)),oldEip=e.get_eip();
+  e.guest_write32(nestedOut,44);
   e.guest_write32(nestedStack,0);e.guest_write32(nestedStack+4,0x10012);e.guest_write32(nestedStack+8,nestedOut);
   dv.setUint32(regs+16,nestedStack,true);e.wp_call(thunks.GetWindowPlacement);
   assert.equal(e.get_esp()>>>0,nestedStack+12);bytes.set(registers,regs);e.set_eip(oldEip);

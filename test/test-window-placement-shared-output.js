@@ -5,6 +5,11 @@
 // RECT normal. Offsets 0,4,8,12,20,28; total 44 bytes (no modern rcDevice).
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/ns-winuser-windowplacement
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindowplacement
+// Optional documented-contract diagnostic (currently fails; Win98 reference
+// needed before selecting the legacy-version/failure-side-effect policy):
+// WINDOWPLACEMENT_LENGTH_PROBE=both node test/test-window-placement-shared-output.js
+// Windows 95 version exception: Programmer's Guide to Microsoft Windows 95,
+// Microsoft Press (1995), p.70, "Parameter Validation".
 const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -27,6 +32,10 @@ async function main() {
   const str = s => { const b = Buffer.from(s + '\0'); const p = alloc(b.length); put(p, b); return p; };
   try {
     const pe = makeFixture();
+    // Explicit Windows 4.0 subsystem: the Win95 guide p.70 documents a
+    // length-validation exception for version 3.x applications. Do not let
+    // this fixture's otherwise zero version accidentally exercise that case.
+    pe.writeUInt16LE(4, pe.readUInt32LE(0x3c) + 0x48);
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
     assert(checkLoadPeEntry(e.load_pe(pe.length)), 'authored PE process'); e.set_api_log(0);
     const stackBase = alloc(4096), stack = stackBase + 2048, pc = alloc(128);
@@ -111,6 +120,53 @@ async function main() {
         }
       }
       assert.equal(queries, 4);
+      // Keep the original four complete-output checks above. Extend valid
+      // transport coverage to every DWORD alignment and seed LastError only
+      // as an emulator preservation check, not a native default-value claim.
+      for (const [label, p, other] of [['linear', linear, shared], ['shared', shared, linear]]) {
+        for (const skew of [0, 1, 2, 3]) {
+          const expected = Buffer.from(Array.from({ length: 76 }, (_, i) => (i * 13 + skew * 23 + 0x37) & 255));
+          expected.writeUInt32LE(44, 16 + skew); put(p, expected);
+          const inactive = bytes(other, 76);
+          call(e.guest_read32(iat('SetLastError')), [0x12345678]);
+          assert.equal(api('GetWindowPlacement', hwnd, p + 16 + skew), 1, label + ' valid aligned/skewed BOOL');
+          assert.equal(call(e.guest_read32(iat('GetLastError')), []), 0x12345678, 'existing successful LastError preservation');
+          contract.copy(expected, 16 + skew);
+          assert.deepEqual(bytes(p, 76), expected, label + ' all44 bytes and complete guards skew=' + skew);
+          assert.deepEqual(bytes(other, 76), inactive, 'entire other allocation');
+          queries++;
+        }
+      }
+      assert.equal(queries, 12);
+      // Public, fully allocated guest buffers only: a wrong length is not an
+      // invalid pointer. The probe checks the documented FALSE result, while
+      // reporting (not prescribing) undocumented failure bytes/LastError.
+      // Select a mapping to give each baseline failure its own closed run.
+      const probe = process.env.WINDOWPLACEMENT_LENGTH_PROBE;
+      if (probe) {
+        assert(['linear', 'shared', 'both'].includes(probe));
+        const failures = [];
+        for (const [label, p, other] of [['linear', linear, shared], ['shared', shared, linear]]) {
+          if (probe !== 'both' && probe !== label) continue;
+          for (const length of [0, 1, 4, 40, 43, 45, 48, 60, 0xffffffff]) {
+            const before = Buffer.from(Array.from({ length: 76 }, (_, i) => (i * 19 + 0x71) & 255));
+            before.writeUInt32LE(length, 16); put(p, before);
+            const inactive = bytes(other, 76);
+            call(e.guest_read32(iat('SetLastError')), [0x12345678]);
+            const result = api('GetWindowPlacement', hwnd, p + 16);
+            const lastError = call(e.guest_read32(iat('GetLastError')), []);
+            const after = bytes(p, 76);
+            assert.deepEqual(after.subarray(0, 16), before.subarray(0, 16), 'full prefix guard');
+            assert.deepEqual(after.subarray(60), before.subarray(60), 'full suffix guard');
+            assert.deepEqual(bytes(other, 76), inactive, 'entire other allocation');
+            const observation = { label, length, result, lastError,
+              before: before.toString('hex'), after: after.toString('hex') };
+            console.log(JSON.stringify(observation));
+            if (result !== 0) failures.push({ label, length, result });
+          }
+        }
+        assert.deepEqual(failures, [], 'documented version4 invalid length must return FALSE');
+      }
     } finally {
       const errors = [], clean = f => { try { f(); } catch (error) { errors.push(error); } };
       if (hwnd) clean(() => {
