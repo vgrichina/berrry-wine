@@ -32,7 +32,10 @@ const outPath = opt('out');
 const lanes = +opt('lanes', String(os.cpus().length));
 const BIN = plan.binDir || __dirname;
 const EVENTS = 'instructions:u,cycles:u,branch-misses:u,task-clock';
-const W = Object.fromEntries(plan.workloads.map(w => [w.id, w]));
+// A step-pinned twin ("from": base id) runs its base workload's route; the
+// suite already resolves it, this covers a hand-written plan.
+const W = Object.fromEntries(plan.workloads.map(w => [w.id,
+  w.from && !w.args ? { ...plan.workloads.find(x => x.id === w.from), window: null, ...w } : w]));
 
 function parsePerf(text) {
   const out = {};
@@ -69,8 +72,78 @@ function perfWrap(tmp, windowed) {
   return { pre, env, csv };
 }
 
+// A step-pinned job (workload.pin, docs/perf-comparable-design.md): the window
+// is the game's own steps start..start+frames, opened and closed by the preload
+// (PERF_PIN), not batches. No --cpu-window and no end PNG (a batch-numbered
+// frame says nothing here); identity is the preload's per-edge record: steps,
+// guest branches (blocks under --branch-clock) and the EXE's writable sections.
+async function pinnedJob(job) {
+  const w = W[job.workload];
+  const b = plan.builds[job.build];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `prs-${job.workload}-`));
+  const pinOut = path.join(tmp, 'pin.json');
+  const dump = path.join(tmp, 'data');
+  const args = ['--require', path.join(BIN, 'perf-window-preload.cjs'), 'test/run.js', '--no-build', '--quiet-api',
+    '--quiet-blocks', '--stuck-after=0', '--no-close', '--max-seconds=600', ...w.args.map(a => a.split('${BIN}').join(BIN)),
+    ...(b.args || []), ...(w.input.length ? [`--input=${w.input.join(',')}`] : []), `--max-batches=${w.pin.maxBatches}`];
+  const usePerf = plan.perf !== false;
+  const wrap = usePerf ? perfWrap(tmp, true) : null;
+  const env = { ...process.env, ...(wrap ? wrap.env : {}),
+    PERF_PIN: `addr=${w.pin.addr},start=${w.pin.start},frames=${w.pin.frames},data=1,exit=1,out=${pinOut},dump=${dump}` };
+  const r = usePerf
+    ? await run('perf', [...wrap.pre, process.execPath, ...args], { cwd: b.dir, env }, 900e3)
+    : await run(process.execPath, args, { cwd: b.dir, env }, 900e3);
+  const text = r.out + '\n' + r.err;
+  const row = { build: job.build, workload: job.workload, rep: job.rep, group: w.group, class: w.class, exit: r.code, signal: r.signal, jobWallMs: r.wallMs };
+  const s = /Stats: (\d+) API calls, (\d+) batches/.exec(text);
+  if (s) Object.assign(row, { apiCallsRun: +s[1], batches: +s[2] });
+  let pin = null;
+  try { pin = JSON.parse(fs.readFileSync(pinOut, 'utf8')); } catch (e) { /* reported below */ }
+  if (pin) {
+    row.pin = { framesCounted: pin.framesCounted ?? null, blocks: pin.blocks ?? null, apiCalls: pin.apiCalls ?? null,
+      openFrames: pin.open?.frames ?? null, openRuns: pin.open?.runs ?? null,
+      openData: pin.open?.data?.sha ?? null, closeData: pin.close?.data?.sha ?? null, stepsAtExit: pin.stepsAtExit };
+    if (pin.closed) Object.assign(row, { winUserMs: pin.userMs, winSysMs: pin.sysMs, winWallMs: pin.wallMs, blocks: pin.blocks ?? null });
+    // Keep the edge dumps' differing-dword census portable: hex of the bytes is
+    // too big for a row, so store a hash per 4 KB page; the report compares them.
+    for (const edge of ['open', 'close']) {
+      const f = `${dump}.${edge}.bin`;
+      if (fs.existsSync(f)) row.pin[`${edge}Pages`] = pageHashes(fs.readFileSync(f));
+    }
+  }
+  if (wrap && fs.existsSync(wrap.csv)) row.perf = parsePerf(fs.readFileSync(wrap.csv, 'utf8'));
+  if (!pin || !pin.closed) {
+    row.error = !pin ? 'no [perf-pin] result (the preload did not arm: this build lacks set_logical_frame?)'
+      : !pin.opened ? `the game never reached step ${w.pin.start} (${pin.stepsAtExit} steps by batch ${row.batches ?? '?'}): this build does not run the route`
+      : `the window never closed (${pin.stepsAtExit} of ${w.pin.start + w.pin.frames} steps by batch ${row.batches ?? '?'})`;
+  }
+  if (r.code !== 0 && !row.error) row.error = `exit ${r.code}${r.signal ? ` ${r.signal}` : ''}`;
+  if (row.error) row.tail = text.split('\n').filter(Boolean).slice(-8).join('\n');
+  fs.rmSync(tmp, { recursive: true, force: true });
+  return row;
+}
+
+// Per-section, per-4KB-page sha1 prefixes of a preload dump (u32 VA, u32 len,
+// bytes per section): { "0xVA": "hash" } for pages that are not all zero.
+function pageHashes(buf) {
+  const out = {};
+  let o = 0;
+  while (o + 8 <= buf.length) {
+    const va = buf.readUInt32LE(o), n = buf.readUInt32LE(o + 4);
+    const sec = buf.subarray(o + 8, o + 8 + n);
+    for (let p = 0; p < n; p += 4096) {
+      const pg = sec.subarray(p, Math.min(n, p + 4096));
+      if (pg.every(x => x === 0)) continue;
+      out[`0x${(va + p).toString(16)}`] = crypto.createHash('sha1').update(pg).digest('hex').slice(0, 12);
+    }
+    o += 8 + n;
+  }
+  return out;
+}
+
 async function gameJob(job) {
   const w = W[job.workload];
+  if (w.pin) return pinnedJob(job);
   const b = plan.builds[job.build];
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `prs-${job.workload}-`));
   const png = path.join(tmp, 'end.png');
