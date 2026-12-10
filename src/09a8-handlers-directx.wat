@@ -11767,13 +11767,12 @@
   ;; GetCapabilities — preserve the caller-selected DX3/full structure size
   ;; and report the pre-DX8 device type when used through a Win98-era face.
   (func $handle_IDirectInputDevice_GetCapabilities (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $entry i32) (local $size i32) (local $version i32)
+    (local $offset i32) (local $entry i32) (local $size i32) (local $version i32)
     (if (i32.eqz (local.get $arg1))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x80004003)) ;; E_POINTER
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
-    (local.set $wa (call $g2w (local.get $arg1)))
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (local.set $size (call $gl32 (local.get $arg1)))
     (if (i32.and (i32.ne (local.get $size) (i32.const 24))
@@ -11784,28 +11783,33 @@
         (return)))
     (local.set $version (i32.load offset=16 (local.get $entry)))
     (if (i32.eqz (local.get $version)) (then (local.set $version (i32.const 0x0700))))
-    (call $zero_memory (local.get $wa) (local.get $size))
-    (i32.store (local.get $wa) (local.get $size))
+    ;; The caller buffer can belong to HEAP_SHARED or span sparse pages.
+    ;; Keep every write in guest authority; no linear alias is valid there.
+    (loop $clear_caps
+      (call $gs32 (i32.add (local.get $arg1) (local.get $offset)) (i32.const 0))
+      (local.set $offset (i32.add (local.get $offset) (i32.const 4)))
+      (br_if $clear_caps (i32.lt_u (local.get $offset) (local.get $size))))
+    (call $gs32 (local.get $arg1) (local.get $size))
     ;; DIDEVCAPS: flags4, type8, axes12, buttons16, POVs20. The browser
     ;; exposes attached system devices; Hype gates all polling on this flag.
     ;; https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416607(v=vs.85)
     (if (i32.or
       (i32.eq (load.field DxObject misc0 (local.get $entry)) (i32.const 1))
       (i32.eq (load.field DxObject misc0 (local.get $entry)) (i32.const 2)))
-      (then (i32.store offset=4 (local.get $wa) (i32.const 1)))) ;; DIDC_ATTACHED
+      (then (call $gs32 (i32.add (local.get $arg1) (i32.const 4)) (i32.const 1)))) ;; DIDC_ATTACHED
     (if (i32.eq (load.field DxObject misc0 (local.get $entry)) (i32.const 1))
       (then
-        (i32.store (i32.add (local.get $wa) (i32.const 8))
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 8))
           (select (i32.const 0x0413) (i32.const 0x0403)
             (i32.ge_u (local.get $version) (i32.const 0x0800))))
-        (i32.store (i32.add (local.get $wa) (i32.const 16)) (i32.const 256)))) ;; 256 keys
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 16)) (i32.const 256)))) ;; 256 keys
     (if (i32.eq (load.field DxObject misc0 (local.get $entry)) (i32.const 2))
       (then
-        (i32.store (i32.add (local.get $wa) (i32.const 8))
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 8))
           (select (i32.const 0x0212) (i32.const 0x0202)
             (i32.ge_u (local.get $version) (i32.const 0x0800))))
-        (i32.store (i32.add (local.get $wa) (i32.const 12)) (i32.const 3)) ;; 3 axes
-        (i32.store (i32.add (local.get $wa) (i32.const 16)) (i32.const 3)))) ;; 3 buttons
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 12)) (i32.const 3)) ;; 3 axes
+        (call $gs32 (i32.add (local.get $arg1) (i32.const 16)) (i32.const 3)))) ;; 3 buttons
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
