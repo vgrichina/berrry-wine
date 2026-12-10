@@ -1,5 +1,14 @@
 # MDK2 demo (BioWare/Interplay, 2000)
 
+The [2026-12-10 current-main default startup check](../perf/mdk2-startup-preparation-20261210.md)
+reproduces the original guard on fresh ordinary execution: **480 guest ms**
+against 300, mode 3, count 11, QPF 1 MHz, fatal modal over the Interplay logo.
+A separate diagnostic accounts for all 33 QPC reads and eleven completed
+presentations; its last frame is 478 ms with only 1 ms around SwapBuffers.
+No causal API/renderer-lifecycle defect or runtime fix is supported. Default
+service-clock affordability remains the blocker; menu/gameplay and CPU/FPS
+are unqualified. No clock/rate/guest-state override or old checkpoint was used.
+
 The [default-service guard cause investigation](../perf/mdk2-default-service-video-card-guard-cause-and-fix-20261208T2108.md)
 explains terminal2104’s literal476ms>300/mode3/count11/caller0x4022a0 as
 conserved abstract CPU-service work. All33 QPC samples and both native counters
