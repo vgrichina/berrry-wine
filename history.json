@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-10T14:59:00.419Z",
+ "generatedAt": "2026-12-10T14:59:14.445Z",
  "box": "AMD EPYC, 4 vCPU, Node v24.22.1",
  "series": [
   {
@@ -1353,6 +1353,17 @@
      "value": 217004353.92000002,
      "cpuMs": 16619.235,
      "runId": "20261210T110815Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
+    },
+    {
+     "commit": "17d4c0ce115507c26c686023c7a6499e905f2bfc",
+     "label": "main@17d4c0ce1",
+     "date": "2026-12-10T03:03:02-08:00",
+     "value": 218530912.15466666,
+     "cpuMs": 16276.244999999999,
+     "runId": "20261210T110513Z",
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
