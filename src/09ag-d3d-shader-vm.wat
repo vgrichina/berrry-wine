@@ -1210,7 +1210,7 @@
 ;; (LINEAR mip becomes POINT); bit2 +1 LOD bias (one level coarser).
 (global $d3d_sw_quality (mut i32) (i32.const 0))
 (func (export "d3d_shader_vm_set_quality") (param $flags i32) (result i32)
-  (if (i32.gt_u (local.get $flags) (i32.const 7)) (then (return (i32.const 0))))
+  (if (i32.gt_u (local.get $flags) (i32.const 31)) (then (return (i32.const 0))))
   (global.set $d3d_sw_quality (local.get $flags)) (i32.const 1))
 
 (func $d3d_shader_vm_bind_texture (export "d3d_shader_vm_bind_texture") (param $ctx i32) (param $stage i32) (param $desc i32) (result i32)
@@ -1746,6 +1746,38 @@
       (v128.store (i32.add (local.get $out) (i32.const $off)) (call $d3d_shader_vm_sample4 (local.get $desc)
         (f32x4.extract_lane $k (local.get $u0)) (f32x4.extract_lane $k (local.get $v0)))))))
 
+;; sw-quality bit 16 (not bit-exact): lerp the 2x2 taps as 0..255 values
+;; and scale by 1/255 once, instead of dividing every tap by 255 first.
+(defmacro (vm-texel-raw $word $format)
+  (block (result v128)
+    (local.set $w $word)
+    (if (i32.ne $format (i32.const 0)) (then
+      (local.set $w (i32.or (i32.or (i32.and (local.get $w) (i32.const 0xff00ff00))
+        (i32.and (i32.shr_u (local.get $w) (i32.const 16)) (i32.const 0xff)))
+        (i32.shl (i32.and (local.get $w) (i32.const 0xff)) (i32.const 16))))))
+    (local.set $w (select (i32.or (local.get $w) (i32.const 0xff000000)) (local.get $w)
+      (i32.eq $format (i32.const 22))))
+    (f32x4.convert_i32x4_u (i32x4.extend_low_i16x8_u (i16x8.extend_low_i8x16_u (i32x4.splat (local.get $w)))))))
+(defmacro (vm-quad-lane-fast $k $off)
+  (if (i32x4.extract_lane $k (local.get $inside))
+    (then
+      (local.set $p (i32.add (local.get $base)
+        (i32.add (i32.mul (i32x4.extract_lane $k (local.get $yi)) (local.get $pitch))
+          (i32.shl (i32x4.extract_lane $k (local.get $xi)) (i32.const 2)))))
+      (local.set $fa (f32x4.splat (f32x4.extract_lane $k (local.get $fx))))
+      (local.set $fb (f32x4.splat (f32x4.extract_lane $k (local.get $fy))))
+      (local.set $top (vm-texel-raw (i32.load (local.get $p)) (local.get $format)))
+      (local.set $top (f32x4.add (local.get $top) (f32x4.mul (f32x4.sub (vm-texel-raw (i32.load offset=4 (local.get $p)) (local.get $format)) (local.get $top)) (local.get $fa))))
+      (local.set $p (i32.add (local.get $p) (local.get $pitch)))
+      (local.set $bottom (vm-texel-raw (i32.load (local.get $p)) (local.get $format)))
+      (local.set $bottom (f32x4.add (local.get $bottom) (f32x4.mul (f32x4.sub (vm-texel-raw (i32.load offset=4 (local.get $p)) (local.get $format)) (local.get $bottom)) (local.get $fa))))
+      (v128.store (i32.add (local.get $out) (i32.const $off)) (f32x4.mul
+        (f32x4.add (local.get $top) (f32x4.mul (f32x4.sub (local.get $bottom) (local.get $top)) (local.get $fb)))
+        (f32x4.splat (f32.const 0.003921568859368563)))))
+    (else
+      (v128.store (i32.add (local.get $out) (i32.const $off)) (call $d3d_shader_vm_sample4 (local.get $desc)
+        (f32x4.extract_lane $k (local.get $u0)) (f32x4.extract_lane $k (local.get $v0)))))))
+
 ;; POINT filtering: sample4 reads texel4(floor(u*w), floor(v*h)); for an
 ;; in-range texel of an RGBA8 format that is the word's conversion.
 (defmacro (vm-quad-point-lane $k $off)
@@ -1808,7 +1840,9 @@
           (v128.and (i32x4.ge_s (local.get $xi) (v128.const i32x4 0 0 0 0)) (i32x4.ge_s (local.get $yi) (v128.const i32x4 0 0 0 0)))
           (v128.and (i32x4.lt_u (local.get $xi) (i32x4.splat (i32.sub (i32.load offset=4 (local.get $desc)) (i32.const 1))))
             (i32x4.lt_u (local.get $yi) (i32x4.splat (i32.sub (i32.load offset=8 (local.get $desc)) (i32.const 1))))))))))
-  (vm-quad-lane 0 0) (vm-quad-lane 1 16) (vm-quad-lane 2 32) (vm-quad-lane 3 48))
+  (if (i32.and (global.get $d3d_sw_quality) (i32.const 16))
+    (then (vm-quad-lane-fast 0 0) (vm-quad-lane-fast 1 16) (vm-quad-lane-fast 2 32) (vm-quad-lane-fast 3 48))
+    (else (vm-quad-lane 0 0) (vm-quad-lane 1 16) (vm-quad-lane 2 32) (vm-quad-lane 3 48))))
 
 ;; $d3d_shader_vm_sample_lod4 for a quad. Each lane's level, filter and
 ;; trilinear fraction are decided by _sample_lod4's own arithmetic; when all

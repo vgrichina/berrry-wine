@@ -51,7 +51,7 @@ function texture(levels, sampler) {
       getExports: () => h.exports, getMemory: () => h.memory.buffer }));
     return devices.get(quality);
   };
-  const render = (quality, tex, repeat) => {
+  const pixels = (quality, tex, repeat) => {
     const d = device(quality), { stride, vertices } = quad(repeat);
     d.clear([0, 0, 0, 1], 1);
     d.draw({ primitive: 4, primitiveCount: 2, stride, vertices, vertexShader: null, fixedFunction: FIXED,
@@ -60,14 +60,16 @@ function texture(levels, sampler) {
         { register: 2, usage: 5, usageIndex: 0, type: 1, offset: 20 }],
       state: { cull: 1, zenable: false }, pixelShader: PS_TEX, textures: [tex] });
     d.present();
-    return crypto.createHash('sha256').update(d.readPixels()).digest('hex');
+    return Buffer.from(d.readPixels());
   };
+  const render = (quality, tex, repeat) => crypto.createHash('sha256').update(pixels(quality, tex, repeat)).digest('hex');
+  const maxError = (a, b) => { let m = 0; for (let i = 0; i < a.length; i++) m = Math.max(m, Math.abs(a[i] - b[i])); return m; };
 
   assert.equal(softwareQualityFlags(undefined), 0, 'exact is the default');
   assert.equal(softwareQualityFlags('fast'), 1);
   assert.equal(softwareQualityFlags('fastest'), 7);
   assert.throws(() => softwareQualityFlags('turbo'), /exact, fast, fastest/);
-  assert.equal(h.exports.d3d_shader_vm_set_quality(8), 0, 'unknown flags are refused');
+  assert.equal(h.exports.d3d_shader_vm_set_quality(32), 0, 'unknown flags are refused');
 
   // Magnified single level: fast = the exact rasterizer with POINT filters.
   const linear = texture(1, { mag: 2, min: 2, mip: 0 }), point = texture(1, { mag: 1, min: 1, mip: 0 });
@@ -88,6 +90,16 @@ function texture(levels, sampler) {
   assert.equal(fastest, render('exact', relaxed, 4), 'fastest is exact POINT/POINT/+1 bias');
   assert.equal(render(2, trilinear, 4), render('exact', texture(8, { mag: 2, min: 2, mip: 1 }), 4),
     'flag 2 alone is POINT mip selection');
+  // Bits 8 and 16 relax arithmetic, not state: a constant-W triangle's 1/W
+  // and constant varyings skip interpolation (8), and bilinear taps are
+  // lerped as 0..255 then scaled once (16). Both stay within one step.
+  for (const flag of [8, 16, 24]) {
+    const relaxedPixels = pixels(flag, linear, 0.5), exactPixels = pixels(0, linear, 0.5);
+    assert.ok(maxError(relaxedPixels, exactPixels) <= 1, 'flag ' + flag + ' is within one step of exact');
+    assert.ok(maxError(pixels(flag, trilinear, 4), pixels(0, trilinear, 4)) <= 1, 'flag ' + flag + ' trilinear within one step');
+  }
+  render(24, linear, 0.5);
+  assert.equal(render('exact', linear, 0.5), exact, 'exact after flags 8|16 is exact');
   for (const d of devices.values()) d.destroy();
   console.log('PASS test-d3d-software-quality');
 })().catch(error => { console.error(error); process.exit(1); });

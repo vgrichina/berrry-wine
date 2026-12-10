@@ -88,6 +88,8 @@ async function main() {
     '--stuck-after=0', '--control-stdin', '--frozen', '--snapshot-control',
     '--max-seconds=600', '--max-batches=5200'];
   if (snapshot) args.push('--snapshot-load=' + snapshot);
+  // --sw-quality=exact|fast|fastest|0..31: the software executor's quality arm.
+  if (arg('sw-quality')) args.push('--sw-quality=' + arg('sw-quality'));
   if (process.argv.includes('--profile')) args.push('--cpu-prof-window=4800:5102:' + out + '/active.cpuprofile');
   // Optional steady-tier comparison: compile outside the measured window.
   if (process.argv.includes('--optimized-wasm'))

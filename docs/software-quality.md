@@ -10,7 +10,7 @@ draw at sampler bind time. No per-pixel branch tests them.
 
 | Where | Form |
 |---|---|
-| URL | `?sw-quality=exact` \| `fast` \| `fastest` \| a flag number `0`..`7` |
+| URL | `?sw-quality=exact` \| `fast` \| `fastest` \| a flag number `0`..`31` |
 | index.html | "Software quality" select next to the GPU select (app default / exact / fast / fastest) |
 | per app | `softwareQuality: 'fast'` in the app's `lib/apps.js` entry (no app sets one) |
 | CLI | `node test/run.js --app=... --gl-gps=software --sw-quality=fast` |
@@ -22,7 +22,7 @@ The order of precedence:
 2. the app entry;
 3. `exact`.
 
-An unknown name or a number outside 0..7 throws. It does not fall back
+An unknown name or a number outside 0..31 throws. It does not fall back
 quietly. The value goes through `host-imports` into every GPU-stream bridge,
 then to the local software executor or the render Worker's (`open.softwareQuality`).
 
@@ -33,6 +33,15 @@ then to the local software executor or the render Worker's (`open.softwareQualit
 | 1 | POINT mag/min filter instead of LINEAR | `$d3d_shader_vm_bind_texture`, `..._bind_texture_mips` |
 | 2 | LINEAR mip filter becomes POINT (nearest mip level) | `..._bind_texture_mips` |
 | 4 | +1 LOD bias (one mip level smaller) | `..._bind_texture_mips` |
+| 8 | constant-W triangles: one 1/W for the whole triangle, and a varying with the same bits at all three vertices is that value times 1/W, skipping interpolation | 09ah `$d3d_software_step` (op-major batch path) |
+| 16 | bilinear taps lerped as 0..255 and scaled by 1/255 once, instead of dividing every tap by 255 first | 09ag `$d3d_shader_vm_sample_quad` |
+
+Bits 1, 2 and 4 rewrite sampler state, so they equal the exact rasterizer
+drawing the relaxed state. Bits 8 and 16 relax arithmetic instead. Their
+pixels are within one 8-bit step of exact, except where a 1-ulp texture
+coordinate lands on a texel boundary under nearest sampling; see the table
+below. They are **flag numbers only**. No preset includes them, because
+neither one measured a gain.
 
 The Device sets the flags at the start of every `prepareBatch`, before any
 sampler bind, so an exact draw that follows a fast one is exact again. The
@@ -90,6 +99,42 @@ What the numbers say:
   option touches those.
 - **Browser (laptop M1, load 22-55, single sample each):** menu presents/s
   were 7.06 for exact and 7.19 for `fast`, within noise.
+
+### Bits 8 and 16 (measured 2026-12-10, after the op-major batch work)
+
+Box, same module (k1), own boot per arm. Instructions are over the same
+fixed windows. Image difference is the window-end render target against
+the exact arm of that module. Q3 is q3dm1 (`tools/perf-quake3-active.cjs`).
+
+| Flags | Menu instructions | Gameplay instructions | Menu image | Gameplay image | Q3 image |
+|---|---|---|---|---|---|
+| 0 | 781.7G | 404.2G | reference | reference | reference |
+| 8 | 797.7G | 403.4G | max err 1, 38 px, PSNR 92.0 dB | max err 87, 7 px, PSNR 63.2 dB | identical |
+| 16 | 799.8G | 401.0G | max err 1, 29 px, PSNR 93.2 dB | identical | max err 1, 1 px, PSNR 107.8 dB |
+
+Separate boots of the same module differ by about 2-3% in window
+instructions here, so neither bit moves the game windows. bench-raster
+(`--sw-quality=N`, instructions and cycles per covering draw, median of 3,
+(reps5-reps1)/4) agrees:
+
+| Arm | flags 0 | 8 | 16 | 24 |
+|---|---|---|---|---|
+| q2conback instructions | 0.415G | 0.404G | 0.411G | 0.402G |
+| trilinear instructions | 0.304G | 0.292G | 0.295G | 0.293G |
+| q2fade instructions | 0.257G | 0.252G | 0.254G | 0.255G |
+
+These are 1-4% fewer instructions per draw. Cycles per draw on the shared
+box (0.087-0.126G) scatter by more than that, both up and down.
+
+- **Bit 8** saves one interpolation and one divide per quad, and one
+  interpolation per constant varying. That is small next to the coverage,
+  batch and output work that every quad still pays for.
+- **Bit 16** trades three divides per lane for one multiply. The divides
+  were not on the critical path of the batch.
+
+The 87-level gameplay outliers under bit 8 are the 1-ulp boundary case. A
+constant texture coordinate that interpolates to x.0 - 1 ulp exactly snaps
+to the other texel.
 
 So the presets exist and are correct, but today they buy ~2%. They become
 worth more when the rest of the per-pixel path is cheaper, for example
