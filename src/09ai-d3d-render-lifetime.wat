@@ -167,8 +167,13 @@
   ;; every bump. A run that never misses never pays.
   ;;
   ;; $heap_miss_coalesce is set by a software D3D device on the instance it
-  ;; allocates from and never cleared (idempotent under snapshot replay);
-  ;; other instances and apps without one keep the plain allocator.
+  ;; allocates from, and by $d9g_open on the guest instance that opens the
+  ;; D3D9 GPU-stream ring (any executor), and never cleared (idempotent under
+  ;; snapshot replay); other instances and apps without one keep the plain
+  ;; allocator. The ring-open arm is the one that covers the game's own heap
+  ;; in the browser: there the software Device runs on the render worker's
+  ;; instance and the WebGL executor has none, so GTA III's guest heap was
+  ;; never armed and exhausted the sparse pool ~2 minutes into gameplay.
   (global $heap_miss_coalesce (mut i32) (i32.const 0))
   (global $heap_freed_since_merge (mut i64) (i64.const 0))
   (global $heap_stat_miss_merges (mut i32) (i32.const 0))

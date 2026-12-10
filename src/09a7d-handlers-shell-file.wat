@@ -1443,10 +1443,19 @@
             (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
             (return)))
         (local.set $left (call $ovl_remaining_ms (local.get $arg1)))
-        (if (i32.lt_s (local.get $left) (i32.const 0))
-          (then (call $crash_unimplemented (local.get $name_ptr))))
-        (call $ovl_sleep_retry (local.get $left))
-        (return)))
+        (if (i32.ge_s (local.get $left) (i32.const 0))
+          (then
+            (call $ovl_sleep_retry (local.get $left))
+            (return)))
+        ;; Not in flight any more. Under real threads another thread's
+        ;; $ovl_poll can publish the request between the status read above
+        ;; and $ovl_remaining_ms (GTA III's CdStream thread, Threads mode,
+        ;; main polling on every API call). The publish writes Internal
+        ;; before it frees the slot, under the lock $ovl_remaining_ms just
+        ;; took, so a re-read now sees the final status.
+        (local.set $status (call $gl32 (local.get $arg1)))
+        (if (i32.eq (local.get $status) (i32.const 0x103))
+          (then (call $crash_unimplemented (local.get $name_ptr))))))
     (if (local.get $arg2)
       (then (call $gs32 (local.get $arg2)
         (call $gl32 (i32.add (local.get $arg1) (i32.const 4))))))
