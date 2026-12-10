@@ -1182,17 +1182,15 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
 
   ;; 395: PtInRect(lprc, pt.x, pt.y) -> BOOL — 3 args stdcall
   (func $handle_PtInRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $rect_w i32)
-    (local.set $rect_w (call $g2w (local.get $arg0)))
     ;; Check: left <= x < right && top <= y < bottom
     (if (i32.and
       (i32.and
-        (i32.le_s (load.field Rect left (local.get $rect_w)) (local.get $arg1))                          ;; left <= x
-        (i32.lt_s (local.get $arg1) (load.field Rect right (local.get $rect_w)))   ;; x < right
+        (i32.le_s (call $gl32 (local.get $arg0)) (local.get $arg1))                          ;; left <= x
+        (i32.lt_s (local.get $arg1) (call $gl32 (i32.add (local.get $arg0) (i32.const 8))))   ;; x < right
       )
       (i32.and
-        (i32.le_s (load.field Rect top (local.get $rect_w)) (local.get $arg2))   ;; top <= y
-        (i32.lt_s (local.get $arg2) (load.field Rect bottom (local.get $rect_w)))  ;; y < bottom
+        (i32.le_s (call $gl32 (i32.add (local.get $arg0) (i32.const 4))) (local.get $arg2))   ;; top <= y
+        (i32.lt_s (local.get $arg2) (call $gl32 (i32.add (local.get $arg0) (i32.const 12))))  ;; y < bottom
       )
     )
     (then (i32.store offset=0 (global.get $reg_base) (i32.const 1)))
