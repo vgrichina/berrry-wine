@@ -125,15 +125,16 @@ async function main() {
   assert.equal(p.h.set_event(recreated), 1);
   // Finite waits from an ordinary frame have been supported since the
   // authority reserves finite wakes (26440fa1e; test-named-event-cli-reservation-
-  // regressions covers them). Still unsupported, and still non-consuming: INFINITE from
-  // any frame, and any non-zero timeout from a nested SendMessage frame,
-  // which cannot park.
-  for (const depth of [0, 1]) {
-    p.ctx.exports.get_sync_msg_depth = () => depth;
-    for (const timeout of depth ? [1, 500, -1] : [-1]) {
-      assert.equal(p.h.wait_single(recreated, timeout), 0xFFFFFFFF,
-        `unsupported wait (depth ${depth}, timeout ${timeout}) fails`);
-    }
+  // regressions covers them), and INFINITE from an ordinary frame acquires a
+  // set event. Still unsupported, and still non-consuming: any non-zero
+  // timeout from a nested SendMessage frame, which cannot park.
+  p.ctx.exports.get_sync_msg_depth = () => 0;
+  assert.equal(p.h.wait_single(recreated, -1), 0, 'INFINITE acquires a set named event');
+  p.h.set_event(recreated);
+  p.ctx.exports.get_sync_msg_depth = () => 1;
+  for (const timeout of [1, 500, -1]) {
+    assert.equal(p.h.wait_single(recreated, timeout), 0xFFFFFFFF,
+      `unsupported nested wait (timeout ${timeout}) fails`);
   }
   assert.equal(p.h.wait_single(recreated, 0), 0, 'unsupported waits did not consume');
   const local = p.h.create_event(0, 1, 0, 0);

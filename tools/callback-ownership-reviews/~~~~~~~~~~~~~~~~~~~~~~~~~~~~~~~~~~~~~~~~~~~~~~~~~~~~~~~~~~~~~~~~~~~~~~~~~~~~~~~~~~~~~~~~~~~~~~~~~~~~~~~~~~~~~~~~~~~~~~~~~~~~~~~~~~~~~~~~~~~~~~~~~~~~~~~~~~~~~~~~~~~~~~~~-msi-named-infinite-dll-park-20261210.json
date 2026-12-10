@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "bbd28c01b86422f585465b3312e7c66002401de372a8afcf8de02d367252a579",
+      "sha256": "cff34e97fd4b2dbae2dc8da24972ce0d93485e258c9e979b15ef3e21e53b629d",
+      "reason": "msi: waitSingle parks INFINITE named-event waits (authority registers the max finite budget, renewed on expiry; local guest-clock wait has no deadline) instead of returning WAIT_FAILED; runSlice leaves a cooperative thread's LoadLibrary/COM yield (5/3) parked for the host's async pump when its bytes need an async lookup instead of throwing. No callback, EIP or ownership change."
+    }
+  ]
+}

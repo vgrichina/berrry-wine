@@ -174,4 +174,4 @@ if (require.main === module) (async () => {
 })().catch(error => {
   console.error(error); process.exit(1);
 });
-module.exports = { browserClass, interpreted };
+module.exports = { browserClass, interpreted, image, assembler };

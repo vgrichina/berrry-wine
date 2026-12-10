@@ -180,8 +180,8 @@ async function timing() {
       Atomics.store(words, RPC.SLOT.WAIT_VERSION, 1);
       f.tm.setEvent(h); assert.equal((await f.call(h, 0)).result, 0);
       assert.equal((await f.call(0x12345, 50)).result, 0, 'nonnamed legacy route remains unchanged');
-      f.tm.setEvent(h); assert.equal((await f.call(h, -1)).result, 0xffffffff);
-      assert.equal(f.tm.waitSingle(h, 0), 0);
+      f.tm.setEvent(h); assert.equal((await f.call(h, -1)).result, 0, 'INFINITE acquires a set named event');
+      assert.equal(f.tm.waitSingle(h, 0), 0x102);
       assert.equal(f.tm._authorityWaits.size, 0);
       // Actual production Worker completion body, over Worker transport, with
       // explicit register fixtures. Stale/duplicate completion cannot pop ESP.

@@ -34,11 +34,21 @@ replace(`  for(const timeout of [1,50,-1]){
     p.ctx.exports.get_sync_msg_depth=()=>0;
     assert.equal(p.h.wait_multiple(2,70000,1,timeout),0xffffffff,'wait-all with a named event is unsupported');
   }
-  assert.equal(p.h.wait_single(h,-1),0xffffffff);
+  // INFINITE from an ordinary frame acquires a set named event (msi.dll's
+  // MsiFDIServer handshake); it no longer fails.
+  assert.equal(p.h.wait_single(h,-1),0,'INFINITE acquires a set named event');
+  p.h.set_event(h);
   assert.equal(p.h.wait_multiple(2,70000,0,50),0,'wait-any takes the ready local event first');
   assert.equal(p.h.wait_multiple(2,70000,0,50),1,'then the ready named event');
   assert.equal(p.h.wait_multiple(2,70000,0,50),0xffffffff,'nothing ready: remote wait-any is unsupported');
-  assert.equal(p.h.wait_single(h,0),0x102);assert.equal(p.h.wait_single(local,0),0x102);`);
+  assert.equal(p.h.wait_single(h,0),0x102);assert.equal(p.h.wait_single(local,0),0x102);
+  // An unsignaled INFINITE wait parks main like a finite one, never times
+  // out, and completes when another holder sets the event.
+  {const w=beginMain(p,h,-1);await delay(30);
+   assert.equal(p.tm.checkMainYield(),true,'INFINITE wait stays parked');
+   assert.equal(await finishMain(p,w,()=>p.h.set_event(h)),0,'INFINITE wait wakes on Set');
+   assert.equal(p.h.wait_single(h,0),0x102,'the wake consumed the auto-reset signal');}
+  console.log('PASS INFINITE single named wait parks and wakes');`);
 const replay = new Module(__filename, module);
 // Child forks execute this NEW adapter, never change the historical suite.
 replay.filename = __filename; replay.paths = Module._nodeModulePaths(__dirname);
