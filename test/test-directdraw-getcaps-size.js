@@ -16,8 +16,10 @@ const { createHostImports } = require('../lib/host-imports');
 
 const extraWat = String.raw`
  (func (export "test_getcaps") (param $hal i32) (param $hel i32) (result i32)
+  (local $dd i32)
+  (local.set $dd (call $dx_create_com_obj (i32.const 1) (global.get $DX_VTBL_DDRAW)))
   (i32.store offset=16 (global.get $reg_base) (i32.const 0x300000))
-  (call $handle_IDirectDraw_GetCaps (i32.const 0) (local.get $hal) (local.get $hel) (i32.const 0) (i32.const 0) (i32.const 0))
+  (call $handle_IDirectDraw_GetCaps (local.get $dd) (local.get $hal) (local.get $hel) (i32.const 0) (i32.const 0) (i32.const 0))
   (i32.load offset=0 (global.get $reg_base)))
 `;
 

@@ -4394,22 +4394,48 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
-  ;; Is the DDCAPS at guest $p sized outside what any DirectDraw accepts? The
-  ;; bounds stay as wide as the old clamp (16..380, DDCAPS_DX7), so every size
-  ;; that used to be honoured still is; only the sizes that used to be
-  ;; replaced by 380 -- 0, stack garbage -- now fail as they do on Windows.
+  ;; GetCaps output validation is side-effect free: reject a partial dwSize or
+  ;; output before reading it, and validate both outputs before writing either.
+  ;; Shared scalars belong to the system-heap authority. Probe all bytes there
+  ;; before output so its live-allocation checks precede any mutation. Invalid
+  ;; shared accesses retain the authority fault contract used by gl8/gl32.
+  (func $ddcaps_span_valid (param $p i32) (param $size i32) (result i32)
+    (local $i i32)
+    (if (call $shared_heap_address (local.get $p)) (then
+      (if (i32.gt_u (local.get $size) (i32.sub (i32.const 0x81000000) (local.get $p)))
+        (then (return (i32.const 0))))
+      (block $done (loop $probe
+        (br_if $done (i32.ge_u (local.get $i) (local.get $size)))
+        (drop (call $gl8 (i32.add (local.get $p) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $probe)))
+      (return (i32.const 1))))
+    (call $vbdd_guest_span_mapped (local.get $p) (local.get $size)))
+
+  ;; Keep the established 16..380 byte compatibility range, including odd
+  ;; prefixes. Microsoft's DDCAPS contract requires caller-initialized dwSize;
+  ;; header versions are selected by DIRECTDRAW_VERSION, not the COM view.
   (func $ddcaps_size_invalid (param $p i32) (result i32)
     (local $sz i32)
+    (if (i32.eqz (call $ddcaps_span_valid (local.get $p) (i32.const 4)))
+      (then (return (i32.const 1))))
     (local.set $sz (call $gl32 (local.get $p)))
-    (i32.or (i32.lt_u (local.get $sz) (i32.const 16))
-            (i32.gt_u (local.get $sz) (i32.const 380))))
+    (if (i32.or (i32.lt_u (local.get $sz) (i32.const 16))
+                (i32.gt_u (local.get $sz) (i32.const 380)))
+      (then (return (i32.const 1))))
+    (i32.eqz (call $ddcaps_span_valid (local.get $p) (local.get $sz))))
 
   ;; GetCaps(this, lpDDDriverCaps, lpDDHELCaps)
   (func $handle_IDirectDraw_GetCaps (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $sz i32)
+    (local $wa i32) (local $sz i32) (local $driver_size i32) (local $hel_size i32) (local $i i32)
+    (if (i32.eqz (call $ddraw_entry_checked (local.get $arg0))) (then
+      (i32.store (global.get $reg_base) (i32.const 0x88760082)) ;; DDERR_INVALIDOBJECT
+      (i32.store offset=16 (global.get $reg_base)
+        (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+      (return)))
     ;; Fill driver caps if requested. CRITICAL: respect caller's dwSize —
-    ;; DDraw v1 = 316, DDraw v5 = 380. Writing past it clobbers the caller's
-    ;; stack frame (and return address).
+    ;; DDCAPS_DX1 = 172, DX3 = 316, DX5 = 364, DX6/7 = 380. Writing past
+    ;; it clobbers the caller's stack frame (and return address).
     ;;
     ;; A dwSize that is not a DDCAPS size at all is DDERR_INVALIDPARAMS, and
     ;; DirectDraw writes neither structure. Interstate '76 Nitro (0x486910)
@@ -4428,15 +4454,22 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x80070057)) ;; DDERR_INVALIDPARAMS
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
         (return)))
+    ;; Capture independently before output, including when both pointers alias.
+    (if (local.get $arg1) (then (local.set $driver_size (call $gl32 (local.get $arg1)))))
+    (if (local.get $arg2) (then (local.set $hel_size (call $gl32 (local.get $arg2)))))
     (if (local.get $arg1) (then
-      (local.set $wa (call $g2w (local.get $arg1)))
-      (local.set $sz (i32.load (local.get $wa)))
-      (call $zero_memory (local.get $wa) (local.get $sz))
-      (i32.store (local.get $wa) (local.get $sz)) ;; preserve dwSize
+      (local.set $wa (local.get $arg1)) ;; guest address; scalar stores handle split/shared backing
+      (local.set $sz (local.get $driver_size))
+      (local.set $i (i32.const 0))
+      (loop $clear
+        (call $gs8 (i32.add (local.get $wa) (local.get $i)) (i32.const 0))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $clear (i32.lt_u (local.get $i) (local.get $sz))))
+      (call $gs32 (local.get $wa) (local.get $sz)) ;; preserve dwSize
       ;; dwCaps = DDCAPS_3D | DDCAPS_BLT | DDCAPS_BLTCOLORFILL | DDCAPS_COLORKEY.
       ;; DDCAPS_3D (bit 0) is required — MCM's acceptability gate at 0x00465441
       ;; tests `[DDCAPS.dwCaps] & 1` to decide whether the driver offers 3D.
-      (i32.store (i32.add (local.get $wa) (i32.const 4)) (i32.const 0x24041))
+      (call $gs32 (i32.add (local.get $wa) (i32.const 4)) (i32.const 0x24041))
       ;; dwCaps2 = DDCAPS2_CANRENDERWINDOWED: every D3D device here draws
       ;; into a window's canvas. Deus Ex's D3DDrv reads this bit and, without
       ;; it, refuses a -windowed viewport ("D3D Device: Fullscreen only").
@@ -4450,52 +4483,56 @@
       ;; | $dx_flip_caps: DDCAPS2_FLIPINTERVAL (0x200000) / DDCAPS2_FLIPNOVSYNC
       ;; (0x400000), both off by default -- the Flip flags they announce are
       ;; honoured exactly when they are reported (see $flip_frame_end).
-      (if (i32.gt_u (local.get $sz) (i32.const 8))
-        (then (i32.store (i32.add (local.get $wa) (i32.const 8))
+      (if (i32.ge_u (local.get $sz) (i32.const 12))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 8))
           (i32.or (i32.const 0xA0001) (global.get $dx_flip_caps)))))
       ;; DDSCAPS_ZBUFFER: real attached depth surfaces are implemented.
       ;; DX1-5 ddsCaps / DX6+ ddsOldCaps is at 132; DX6+ ddsCaps at 364.
       ;; SS2 reads the latter before attempting EnumZBufferFormats.
       (if (i32.ge_u (local.get $sz) (i32.const 136))
-        (then (i32.store offset=132 (local.get $wa) (i32.const 0x20000))))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 132)) (i32.const 0x20000))))
       (if (i32.ge_u (local.get $sz) (i32.const 368))
-        (then (i32.store offset=364 (local.get $wa) (i32.const 0x20000))))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 364)) (i32.const 0x20000))))
       ;; dwZBufferBitDepths = DDBD_16 (0x400) — MCM checks
-      (if (i32.gt_u (local.get $sz) (i32.const 0x38))
-        (then (i32.store (i32.add (local.get $wa) (i32.const 0x38)) (i32.const 0x400))))
+      (if (i32.ge_u (local.get $sz) (i32.const 0x3c))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 0x38)) (i32.const 0x400))))
       ;; dwVidMemTotal / dwVidMemFree — MCM caches [caps+0x3c] as budget
-      (if (i32.gt_u (local.get $sz) (i32.const 0x3c))
-        (then (i32.store (i32.add (local.get $wa) (i32.const 0x3c)) (global.get $DX_VIDMEM_TOTAL))))
-      (if (i32.gt_u (local.get $sz) (i32.const 0x40))
-        (then (i32.store (i32.add (local.get $wa) (i32.const 0x40)) (global.get $DX_VIDMEM_TOTAL))))))
+      (if (i32.ge_u (local.get $sz) (i32.const 0x40))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 0x3c)) (global.get $DX_VIDMEM_TOTAL))))
+      (if (i32.ge_u (local.get $sz) (i32.const 0x44))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 0x40)) (global.get $DX_VIDMEM_TOTAL))))))
     ;; HEL describes the CPU Blt implementation, independently of hardware.
     ;; Public COM fixtures qualify packed 8/16/24/32-bit copies in all three
     ;; system-memory directions, including caller-owned padded storage. Do
     ;; not add CANBLTSYSMEM to HAL: these tests establish no hardware path.
     (if (local.get $arg2) (then
-      (local.set $wa (call $g2w (local.get $arg2)))
-      (local.set $sz (i32.load (local.get $wa)))
-      (call $zero_memory (local.get $wa) (local.get $sz))
-      (i32.store (local.get $wa) (local.get $sz))
-      (i32.store (i32.add (local.get $wa) (i32.const 4)) (i32.const 0x80024041))
+      (local.set $wa (local.get $arg2)) ;; guest address; scalar stores handle split/shared backing
+      (local.set $sz (local.get $hel_size))
+      (local.set $i (i32.const 0))
+      (loop $clear
+        (call $gs8 (i32.add (local.get $wa) (local.get $i)) (i32.const 0))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br_if $clear (i32.lt_u (local.get $i) (local.get $sz))))
+      (call $gs32 (local.get $wa) (local.get $sz))
+      (call $gs32 (i32.add (local.get $wa) (i32.const 4)) (i32.const 0x80024041))
       ;; Directional capabilities promise ordinary copies only. Keep effects,
       ;; ROP arrays and other optional operations clear unless qualified.
       (if (i32.ge_u (local.get $sz) (i32.const 176))
-        (then (i32.store offset=172 (local.get $wa) (i32.const 0x40)))) ;; SVB
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 172)) (i32.const 0x40)))) ;; SVB
       (if (i32.ge_u (local.get $sz) (i32.const 220))
-        (then (i32.store offset=216 (local.get $wa) (i32.const 0x40)))) ;; VSB
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 216)) (i32.const 0x40)))) ;; VSB
       (if (i32.ge_u (local.get $sz) (i32.const 264))
-        (then (i32.store offset=260 (local.get $wa) (i32.const 0x40)))) ;; SSB
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 260)) (i32.const 0x40)))) ;; SSB
       (if (i32.ge_u (local.get $sz) (i32.const 136))
-        (then (i32.store offset=132 (local.get $wa) (i32.const 0x20000))))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 132)) (i32.const 0x20000))))
       (if (i32.ge_u (local.get $sz) (i32.const 368))
-        (then (i32.store offset=364 (local.get $wa) (i32.const 0x20000))))
-      (if (i32.gt_u (local.get $sz) (i32.const 0x38))
-        (then (i32.store (i32.add (local.get $wa) (i32.const 0x38)) (i32.const 0x400))))
-      (if (i32.gt_u (local.get $sz) (i32.const 0x3c))
-        (then (i32.store (i32.add (local.get $wa) (i32.const 0x3c)) (global.get $DX_VIDMEM_TOTAL))))
-      (if (i32.gt_u (local.get $sz) (i32.const 0x40))
-        (then (i32.store (i32.add (local.get $wa) (i32.const 0x40)) (global.get $DX_VIDMEM_TOTAL))))))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 364)) (i32.const 0x20000))))
+      (if (i32.ge_u (local.get $sz) (i32.const 0x3c))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 0x38)) (i32.const 0x400))))
+      (if (i32.ge_u (local.get $sz) (i32.const 0x40))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 0x3c)) (global.get $DX_VIDMEM_TOTAL))))
+      (if (i32.ge_u (local.get $sz) (i32.const 0x44))
+        (then (call $gs32 (i32.add (local.get $wa) (i32.const 0x40)) (global.get $DX_VIDMEM_TOTAL))))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))))
 
