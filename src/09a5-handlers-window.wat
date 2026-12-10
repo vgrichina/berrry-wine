@@ -7400,15 +7400,15 @@
   ;; Match WM_KEYDOWN/WM_SYSKEYDOWN and synchronously deliver the command.
   ;; Accelerator-originated commands carry notification code 1 in HIWORD.
   (func $handle_TranslateAcceleratorA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $msg_wa i32) (local $message i32) (local $match i32) (local $cmd i32)
+    (local $message i32) (local $match i32) (local $cmd i32)
     (local $command_message i32)
     (local $shift i32) (local $ctrl i32) (local $alt i32)
     (local $wndproc i32) (local $owner_tid i32) (local $ret_addr i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (if (i32.eqz (local.get $arg2))
       (then (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) (return)))
-    (local.set $msg_wa (call $g2w (local.get $arg2)))
-    (local.set $message (i32.load offset=4 (local.get $msg_wa)))
+    ;; MSG may belong to HEAP_SHARED; read scalars through guest authority.
+    (local.set $message (call $gl32 (i32.add (local.get $arg2) (i32.const 4))))
     (if (i32.and (i32.ne (local.get $message) (i32.const 0x0100))
                  (i32.ne (local.get $message) (i32.const 0x0104)))
       (then (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) (return)))
@@ -7423,10 +7423,10 @@
     ;; and the accelerator is missed (StarCraft's Alt+L in Chrome).
     (local.set $alt
       (if (result i32) (i32.eq (local.get $message) (i32.const 0x0104))
-        (then (i32.and (i32.shr_u (i32.load offset=12 (local.get $msg_wa)) (i32.const 29)) (i32.const 1)))
+        (then (i32.and (i32.shr_u (call $gl32 (i32.add (local.get $arg2) (i32.const 12))) (i32.const 29)) (i32.const 1)))
         (else (i32.and (call $host_get_key_down_state (i32.const 0x12)) (i32.const 0x8000)))))
     (local.set $match (call $accel_table_match
-      (local.get $arg1) (i32.load offset=8 (local.get $msg_wa))
+      (local.get $arg1) (call $gl32 (i32.add (local.get $arg2) (i32.const 8)))
       (local.get $shift) (local.get $ctrl) (local.get $alt)))
     (if (local.get $match)
       (then

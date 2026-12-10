@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_TranslateAcceleratorA",
+      "baseSHA256": "e4f4b3c417fbf65567986deca2cd7b4ac427893cd5575b5550ffd71b7789319e",
+      "sha256": "7a0d6f8f63152a56c1d084f2ea2813bc5f84ed33260e693c4bcd64e42b5fcf88",
+      "reason": "TranslateAcceleratorA MSG client compatibility: replace only message/wParam/lParam linear loads with scalar guest-authority reads so allocated HEAP_SHARED input works. No span or allocation survives a callback. NULL/non-key rejection, modifier/matcher policy, EIP target, synchronous send, TACC continuation and Win16 handoff are unchanged. Public x86 literal callback and reentry coverage is test/test-translate-accelerator-shared-msg.js; general invocation ownership remains pending."
+    }
+  ]
+}
