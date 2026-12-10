@@ -57,6 +57,7 @@
 //                    (a boat fork has no test/binaries)
 //   --jobs=N         runs at once (default 1). Each run holds a 512 MB guest;
 //                    keep N small, and run long sweeps on a separate box
+//   --keep=DIR       keep each run's exit PNG and log head+tail in DIR (<id>.<mode>.png/.log)
 //   --rerun          ignore results already in --jsonl
 //   --no-build       reuse build/wine-assembly.wasm (the sweep builds once first otherwise)
 //   --md             print the summary / comparison as a Markdown table
@@ -119,6 +120,10 @@ async function waitForMemory() {
     await new Promise(r => setTimeout(r, 30000));
   }
 }
+// --keep=DIR: keep each run's exit PNG and log head+tail as DIR/<id>.<mode>.*
+// instead of deleting them (the per-app evidence behind a status table).
+const KEEP = opt('keep', null);
+if (KEEP) fs.mkdirSync(KEEP, { recursive: true });
 const fed = new Set();
 function feedApp(id) {
   if (!FEED || fed.has(id)) return;
@@ -275,6 +280,12 @@ function runOne(id, mode) {
       if (batches) out.batches = +batches[1];
       const apis = /Stats: (\d+) API calls/.exec(log);
       if (apis) out.apis = +apis[1];
+      if (KEEP) {
+        // Evidence for a status table: the exit frame and the head+tail of
+        // the log (where the crash dump, STUCK line and stats live).
+        fs.writeFileSync(path.join(KEEP, `${tag}.log`), log);
+        if (fs.existsSync(pngFile)) fs.copyFileSync(pngFile, path.join(KEEP, `${tag}.png`));
+      }
       for (const f of [logFile, pngFile, pcmFile]) fs.rmSync(f, { force: true });
       resolve(out);
     });
