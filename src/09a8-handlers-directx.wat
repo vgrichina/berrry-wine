@@ -13081,7 +13081,7 @@
   ;; They are legacy non-HID devices and consequently have no BYUSAGE match.
   (func $handle_IDirectInputDevice_GetObjectInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $kind i32) (local $size i32)
-    (local $index i32) (local $match i32)
+    (local $index i32) (local $match i32) (local $wa i32)
     (if (i32.eqz (local.get $arg1))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0x80004003)) ;; E_POINTER
@@ -13117,8 +13117,12 @@
                     (call $di_object_type (local.get $kind) (local.get $index))))))
             (if (local.get $match)
               (then
+                ;; The formatter uses linear stores. Gather shared or split
+                ;; caller memory, then scatter through guest authority.
+                (local.set $wa (call $guest_span_in (local.get $arg1) (local.get $size)))
                 (call $di_fill_object_instance_size
-                  (local.get $arg1) (local.get $kind) (local.get $index) (local.get $size))
+                  (call $w2g (local.get $wa)) (local.get $kind) (local.get $index) (local.get $size))
+                (call $guest_span_writeback (local.get $arg1) (local.get $wa) (local.get $size))
                 (i32.store offset=0 (global.get $reg_base) (i32.const 0)) ;; DI_OK
                 (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
                 (return)))))
