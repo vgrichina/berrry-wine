@@ -163,7 +163,7 @@ const GAMES = {
   },
   mh3: {
     // DirectDraw 16bpp; its FPU MP3 synthesis filter (0x43030b) is the hottest
-    // gameplay block, so this is also an x87 case (see the fold arms). Play
+    // gameplay block, so this is also an x87 case. Play
     // runs 1740 to 0:01 at 2260; the highscore banner slides in at 2280.
     app: 'moorhuhn_3', split: 1740,
     args: ['--batch-size=200000', '--max-batches=2270'],
@@ -176,7 +176,7 @@ const GAMES = {
     env: { DIABLO2_FULL_ROUTE: '1', DIABLO2_AFTER_WORLD: '1500' },
   },
   mw3: {
-    // MechWarrior 3 demo into a mission (the MW3 fold A/B route: menus by
+    // MechWarrior 3 demo into a mission (menus by
     // relative mouse moves, then a pixel wait for the cockpit). --copy-superops
     // is the app's own registry setting (copySuperops: true), spelled out so
     // an arm cannot lose it.
@@ -370,17 +370,6 @@ async function main() {
   for (const g of games) if (!GAMES[g]) throw new Error(`unknown game ${g}; --list`);
   // The tier is on by default since 2026-09-28, so "off" has to say so.
   const ARMS = { off: ['--branch-clock', '--no-uop'], uop: ['--branch-clock', '--uop'], base: ['--no-uop'] };
-  // nofold / uopnofold: the same two arms with the semantic x87 folds off.
-  // The folds are on by default, so off/uop already carry them; these are the
-  // x87 A/B partners. The uop tier does not lower x87, and Heroes III keeps
-  // its x87 on a guest thread the tier barely touches, so the fold is the x87
-  // lever to A/B there. (Arm names lose trailing digits to the off2/uop2
-  // null-band convention, so not "x87".) fold / uopfold are kept as explicit
-  // aliases of off / uop for old command lines.
-  ARMS.nofold = [...ARMS.off, '--no-x87-fusion'];
-  ARMS.uopnofold = [...ARMS.uop, '--no-x87-fusion'];
-  ARMS.fold = [...ARMS.off, '--x87-fusion'];
-  ARMS.uopfold = [...ARMS.uop, '--x87-fusion'];
   // nostk: the uop arm with the exact stack-run fusion (472-475) off -- its
   // A/B partner is uop. aggr: the uop arm plus the opt-in --aggressive-stack
   // elision tier.
@@ -391,9 +380,6 @@ async function main() {
   // same flag on the off arm, the threaded-tier-only half of the A/B.
   ARMS.nojt = [...ARMS.uop, '--no-jump-table'];
   ARMS.nojtoff = [...ARMS.off, '--no-jump-table'];
-  // nopre: the uop arm with the H451 x87 island run by the old per-op walk
-  // ($x87_island_generic) instead of the predecoded body -- its partner is uop.
-  ARMS.nopre = [...ARMS.uop, '--no-x87-island-predecode'];
   // trace: the uop arm plus --uop-trace-heads (07e $uc_form_trace). The hot
   // threshold is an arm too, so a K sweep runs in one interleaved sweep:
   // uopkN / tracekN add --block-exec-walk-k=N (a name, not trailing digits,

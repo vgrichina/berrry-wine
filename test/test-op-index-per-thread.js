@@ -2,19 +2,20 @@
 'use strict';
 
 // OP_INDEX -- the decoder's list of op-start addresses for the block it just
-// emitted -- is scratch that every loop matcher and every x87 fuser reads
-// straight after $te fills it. Guest threads are separate wasm instances over
-// ONE shared memory, and in worker mode they decode truly in parallel, so a
-// single fixed OP_INDEX lets thread B's decoder overwrite thread A's list
-// between A's $te and A's fuser. A's fuser then rewrites B's records (in B's
-// own thread-cache partition) or packs a run length that spans records from
-// two unrelated blocks. Warcraft III with ?x87-fold under --threads died that
-// way in the Miles MP3 thread: an H451 island whose count ran past its real
-// x87 records, fed a non-x87 record to $fpu_exec_reg, FPU_UNIMPL.
+// emitted -- is scratch that every loop matcher reads straight after $te
+// fills it (and, until they were deleted 2026-12-10, every x87 fuser did).
+// Guest threads are separate wasm instances over ONE shared memory, and in
+// worker mode they decode truly in parallel, so a single fixed OP_INDEX lets
+// thread B's decoder overwrite thread A's list between A's $te and A's
+// matcher, which then rewrites B's records (in B's own thread-cache
+// partition) or packs a run that spans records from two unrelated blocks.
+// Warcraft III with the (since deleted) x87 fold under --threads died that way
+// in the Miles MP3 thread: an H451 island whose count ran past its real x87
+// records fed a non-x87 record to $fpu_exec_reg, FPU_UNIMPL.
 //
 // The cooperative scheduler runs one instance at a time and can never show
 // it, so this checks the invariant directly: two instances on one memory,
-// each decoding and folding an x87 block, must not share a byte of OP_INDEX,
+// each decoding an x87 block, must not share a byte of OP_INDEX,
 // and B's decode must leave A's list exactly as A's decoder wrote it.
 
 const { checkLoadPeEntry } = require('../lib/process-boot');
@@ -64,7 +65,6 @@ function runBlock(e, mem, dv, { code, data, output, stack, pairs }) {
   for (let k = 0; k <= pairs; k++) dv.setFloat32(g2w(data + 4 * k), k + 0.5, true);
   mem.set(x87Body(pairs), g2w(code));
   dv.setUint32(g2w(stack), 0, true);
-  e.set_x87_pipeline4_fusion(1);
   e.set_esi(data); e.set_edi(output); e.set_esp(stack); e.set_eip(code);
   e.run(100000);
   assert.strictEqual(e.get_eip() >>> 0, 0, 'x87 block must return');
@@ -93,8 +93,8 @@ function runBlock(e, mem, dv, { code, data, output, stack, pairs }) {
   const baseB = b.test_op_index_base() >>> 0;
   const bytes = 0x2000;
 
-  // Thread A decodes and folds a short block; thread B then decodes and
-  // folds a longer one. A's list has to survive B's decode untouched.
+  // Thread A decodes a short block; thread B then decodes a longer one.
+  // A's list has to survive B's decode untouched.
   runBlock(a, mem, dv, { code: imageBase + 0x30000, data: imageBase + 0x50000,
     output: imageBase + 0x50800, stack: imageBase + 0xD00000, pairs: 3 });
   const nA = a.test_op_index_n() >>> 0;

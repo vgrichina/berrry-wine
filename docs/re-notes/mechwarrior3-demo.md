@@ -2143,3 +2143,11 @@ Frames (`verify/mw3/`): b895 cockpit, 0 km/h, target Clanner Zeta; b917
 laser beam firing, waypoint 449 -> 441 m. Window ~34 s user; whole run
 ~116 s, of which mission loading (645-880) is ~75 s. Stats `2007901 API calls,
 945 batches`, end sha `995ed51a...3813`, equal across D, D, XCN and X.
+
+## Island fold deleted: the µop tier compiles the projection loop (2026-12-10)
+
+The projection loop at 0x4fd394 (the island fold's design target) compiles in
+the µop tier (one install); 20 rounds × 50k vertices on box bx_x6wssaer, medians
+of 5: tier 3.14 G instructions:u vs threaded 5.07 G; folds on with the tier
++1.6% (the fold only covers the 256 pre-hot iterations), without it +9.8%
+instructions / −4.1% cycles. The x87 folds are deleted. Evidence: `scratch/runs/20261210T0745Z-fold-vs-uop/`, docs/uop-tier-design.md §35.

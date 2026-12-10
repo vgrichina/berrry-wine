@@ -136,7 +136,7 @@ async function run(bytes){
  // A copy has executed MMX loads before a destination fault; fill has not
  // executed any MMX store when its first destination faults.
  for(const [name,body,fill]of [['copy',copy],['stream',stream],['pipeline',pipe],['fill',[0x0f,0x7f,7,0x83,0xc7,8,0x49,0x75,0xf7],true]]){
-  init();e.set_mmx_copy64(1);e.set_loop_mmx_fill_emit(1);e.set_edi(0xe0000000);e.set_ecx(1);e.set_eax(1);const at=pc;pc+=256;write(at,[...body,0xc3]);const before=snap();let trap=false;
+  init();e.set_edi(0xe0000000);e.set_ecx(1);e.set_eax(1);const at=pc;pc+=256;write(at,[...body,0xc3]);const before=snap();let trap=false;
   try{execute(at,null,100);}catch(err){a(err instanceof WebAssembly.RuntimeError);trap=true;}
   const after=snap(),issues=[];if(!trap)issues.push('missing bulk fault');
   if(fill){if(after.top!==before.top||after.tag!==before.tag)issues.push('faulting fill entered');rows.push({name:'fault '+name,before,after,issues});}
@@ -148,33 +148,32 @@ async function run(bytes){
   init();const page=0xe1000000+(unaligned?0x10000:0);
   a(e.test_virtual_map_commit(page,unaligned?8192:4096));
   const target=page+4096-(unaligned?4:8),at=pc;pc+=128;
-  e.set_mmx_copy64(1);e.set_loop_mmx_fill_emit(1);e.set_edi(target);e.set_ecx(unaligned?514:2);
+  e.set_edi(target);e.set_ecx(unaligned?514:2);
   write(at,[0x0f,0x7f,7,0x83,0xc7,8,0x49,0x75,0xf7,0xc3]);
-  const before=snap(),runs=e.get_mmx_fill64_runs();let trap=false;
+  const before=snap();let trap=false;
   try{execute(at,null,2000);}catch(err){a(err instanceof WebAssembly.RuntimeError);trap=true;}
   const after=snap(),issues=[];
   if(!trap)issues.push('missing later fill trap');
-  if(e.get_mmx_fill64_runs()!==runs)issues.push('declined fill fold entered');
   if(dv.getBigUint64(g(target),true)!==A)issues.push('first fill store missing');
   check('fill later-page trap unaligned='+unaligned,before,after,issues);
  }
- // One or two lines are enough to distinguish each fused handler. Same
- // address is reentered with nonzero TOP: cached code cannot hide stale state.
+ // One or two lines of each MSVC/UE1 line loop (their folds were deleted
+ // 2026-12-10; these now pin the plain path). Same address is reentered with
+ // nonzero TOP: cached code cannot hide stale state.
  for(const [name,body,fill]of [['copy',copy],['stream',stream],['pipeline',pipe],['fill',[0x0f,0x7f,7,0x83,0xc7,8,0x49,0x75,0xf7],true]])for(const overlap of [false,true]){
-  const at=pc;pc+=256;write(at,[...body,0xc3]);e.set_mmx_copy64(1);e.set_loop_mmx_fill_emit(1);
+  const at=pc;pc+=256;write(at,[...body,0xc3]);
   for(const cached of [false,true]){
    init();const target=overlap?src+3:dst;
    // Uniform bytes make both forward overlap ordering and all final MMX
    // values literal, including the pipelined register allocation.
    mem.fill(0x10,g(src),g(src)+128);e.set_edi(target);e.set_ecx(1);e.set_eax(1);e.guest_write32(stack,0);
-   const before=snap(),runs=fill?e.get_mmx_fill64_runs():e.entry_copy_runs?.(),wantGP=before.gp.slice(),wantMem=Buffer.from(mem.subarray(g(src)-8,g(dst)+80));execute(at,null,100);const after=snap(),issues=[];
+   const before=snap(),wantGP=before.gp.slice(),wantMem=Buffer.from(mem.subarray(g(src)-8,g(dst)+80));execute(at,null,100);const after=snap(),issues=[];
    wantGP[4]+=4;wantGP[7]+=(fill?8:64);if(!fill)wantGP[6]+=64;
    wantGP[name==='stream'?0:1]=0;
    if(JSON.stringify(after.gp)!==JSON.stringify(wantGP))issues.push('bulk GPR literal');
    if(after.flags!==18)issues.push('bulk flags literal');
    wantMem.fill(0x10,g(target)-(g(src)-8),g(target)-(g(src)-8)+(fill?8:64));
    if(!Buffer.from(mem.subarray(g(src)-8,g(dst)+80)).equals(wantMem))issues.push('bulk memory/guards');
-   if(runs!==undefined&&(fill?e.get_mmx_fill64_runs():e.entry_copy_runs())!==runs)issues.push('declined fold entered');
    if(!Buffer.from(mem.subarray(g(target),g(target)+(fill?8:64))).equals(Buffer.alloc(fill?8:64,0x10)))issues.push('bulk literal bytes');
    const changed=fill?0:name==='copy'?4:name==='stream'?8:3;
    for(let i=0;i<8;i++)if(after.mm[i]!== (i<changed?A.toString(16):before.mm[i]))issues.push('bulk MMX '+i);

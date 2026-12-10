@@ -15,7 +15,7 @@
 //   node tools/perf-micro.js --list
 //   node tools/perf-micro.js [--wasm=build/wine-assembly.wasm] [--shapes=a,b] [--json]
 //   node tools/perf-micro.js --child --shape=alu_flags --wasm=PATH   (one shape, one JSON line)
-//   --set=set_x87_folds:1,set_mmx_copy64:0   call these exports after load (same-build A/B)
+//   --set=set_rle_run:0,set_jump_table:0   call these exports after load (same-build A/B)
 //
 // Parent mode runs every shape in its own child process. With --perf it wraps
 // each child in `perf stat --delay=-1 --control=fifo:...` and adds the
@@ -232,7 +232,7 @@ const SHAPES = {
     },
   },
   mmx: {
-    describe: 'MMX: MOVQ loads, PADDW, PMADDWD, PADDD accumulate, MOVQ store (copy64)',
+    describe: 'MMX: MOVQ loads, PADDW, PMADDWD, PADDD accumulate, MOVQ store',
     emit(L) {
       const n = 1_000_000;
       const s = L.data, t = L.data + 0x20000;
@@ -434,7 +434,7 @@ async function instantiate(wasmPath) {
   const entry = e.load_pe(pe.length);
   if (entry < 0) throw new Error(`load_pe rejected the micro PE (${entry})`);
   // --set=export:value,...: runtime switches for a same-build A/B (perf-suite
-  // --variant), e.g. set_x87_folds:1. An export this build lacks is an error,
+  // --variant), e.g. set_rle_run:0. An export this build lacks is an error,
   // so an arm never silently measures the default.
   for (const kv of (opt('set', '') || '').split(',').filter(Boolean)) {
     const [name, value] = kv.split(':');

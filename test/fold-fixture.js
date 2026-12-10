@@ -1,10 +1,10 @@
 'use strict';
 
-// Shared boot for the x87/MMX fold tests (test-x87-fold-exact.js,
-// test-fold-probe-fault.js, test-fold-switches.js): the shipped module
-// (build/wine-assembly.wasm, or WINE_ASSEMBLY_WASM) on a synthetic one-section
-// PE, so the tests run in CI with no gitignored binary. The tests write their
-// own guest code and data into the image's direct window and call run().
+// Shared boot for the fold tests (test-fold-uop-priority.js): the shipped
+// module (build/wine-assembly.wasm, or WINE_ASSEMBLY_WASM) on a synthetic
+// one-section PE, so the tests run in CI with no gitignored binary. The tests
+// write their own guest code and data into the image's direct window and call
+// run().
 
 const assert = require('assert');
 const fs = require('fs');
@@ -83,7 +83,7 @@ async function bootFixture({ wasmPath } = {}) {
 
 const le32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
 
-// Every piece of x87/MMX state a fold could get wrong, as comparable strings.
+// Every piece of x87/MMX state, as comparable strings.
 // $run's epilogue has already published every stale 80-bit image
 // ($phys80_sync), so the image bytes are the architectural ones.
 function fpuState(fx) {

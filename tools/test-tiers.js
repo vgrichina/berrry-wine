@@ -10,8 +10,8 @@ const TEST_NAME = /^(?:test-[A-Za-z0-9._-]+|[A-Za-z0-9._-]+\.test)\.js$/;
 
 // test-mmx-x87-alias.js and test-mmx-x87-images.js exercise literal opcode
 // fixtures against the normal build module; both belong to the default unit tier.
-// test-x87-fist-precision-status.js and test-mmx-copy64-alias.js also use
-// normal production defaults and belong to the default unit tier.
+// test-x87-fist-precision-status.js also uses normal production defaults and
+// belongs to the default unit tier.
 // test-x87-frndint-image.js, test-x87-image-compare.js and
 // test-x87-adjacent-compare.js use embedded literals and production defaults.
 // test-x87-sign-exchange.js and test-x87-scale-image.js use literal images

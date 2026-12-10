@@ -1819,7 +1819,6 @@
         <label title="Write emulator runtime messages to the browser console and debug log pane"><input id="runtime-log-toggle" type="checkbox" onchange="setRuntimeLogging(this.checked)">Runtime log</label>
         <label><input id="perf-hud-toggle" type="checkbox" onchange="setPerfHud(this.checked)">FPS graph</label>
         <label title="Fold Caesar III's run-length sprite blit into one dispatch (handler 424). Decode-time, so it steers blocks decoded after the toggle — relaunch for a clean A/B."><input id="rle-run-toggle" type="checkbox" checked onchange="setRleRun(this.checked)">RLE fold</label>
-        <label title="Compile proven x87 expression regions and fold contiguous x87 islands. On by default; ?no-x87-fold starts it off. Decode-time, so relaunch for a clean A/B."><input id="x87-fold-toggle" type="checkbox" checked onchange="setX87Fusion(this.checked)">x87 fold</label>
         <label title="Micro-op tier, on by default (?no-uop starts it off): a hot loop head is compiled from x86 into a micro-op program and run in one br_table loop (src/07d, 07e). Applies to running apps immediately, every guest thread included; turning it off drops every program."><input id="uop-toggle" type="checkbox" checked onchange="setUop(this.checked)">uop tier</label>
         <label title="WebGL accelerates Direct3D and Glide when available, with software fallback. Choose Software to use CPU rendering. Relaunch the app after changing this.">GPU: <select id="d3d-renderer-select" onchange="setD3DRenderer(this.value)"><option value="webgl">WebGL</option><option value="software">Software</option></select></label>
         <label><input id="perf-stream-toggle" type="checkbox" onchange="setPerfStream(this.checked)">Stream</label>
@@ -2648,12 +2647,9 @@ Resource-aware Win98 emulator
     // Decode-time superop switches. The flag is read when an instance is
     // created (host.js), so the honest A/B is toggle-then-relaunch; toggling
     // mid-run only steers blocks decoded from here on, which is why the
-    // checkbox says so. ?no-rle-run starts it off, for a scripted comparison;
-    // The x87 catalog/island fold is on by default; ?no-x87-fold starts it off
-    // (?x87-fold is still accepted and changes nothing).
+    // checkbox says so. ?no-rle-run starts it off, for a scripted comparison.
     window.WineSuperops = window.WineSuperops || {};
     if (typeof window.WineSuperops.rleRun !== 'boolean') window.WineSuperops.rleRun = true;
-    if (typeof window.WineSuperops.x87Fusion !== 'boolean') window.WineSuperops.x87Fusion = true;
     function setRleRun(on) {
       window.WineSuperops.rleRun = !!on;
       const box = document.getElementById('rle-run-toggle');
@@ -2664,19 +2660,6 @@ Resource-aware Win98 emulator
       window.WineSuperops.rleRun = false;
       window.addEventListener('load', () => {
         const box = document.getElementById('rle-run-toggle');
-        if (box) box.checked = false;
-      });
-    }
-    function setX87Fusion(on) {
-      window.WineSuperops.x87Fusion = !!on;
-      const box = document.getElementById('x87-fold-toggle');
-      if (box) box.checked = !!on;
-      appendDebugLog(`[superop] x87 fold ${on ? 'on' : 'off'} — takes effect on the next launch`);
-    }
-    if (new URLSearchParams(location.search).has('no-x87-fold')) {
-      window.WineSuperops.x87Fusion = false;
-      window.addEventListener('load', () => {
-        const box = document.getElementById('x87-fold-toggle');
         if (box) box.checked = false;
       });
     }
@@ -2739,28 +2722,6 @@ Resource-aware Win98 emulator
         if (box) box.checked = false;
       });
     }
-    // ?x87-fuse-debug=MASK[,LO,HI] bisects a fold divergence WITHOUT giving up
-    // the fold entirely: MASK picks families (1 pipeline4, 2 short, 4 tree4,
-    // 8 affine, 16 island) and only blocks starting in [LO,HI) are offered.
-    // It implies ?x87-fold, because a mask is meaningless with the fold off,
-    // and that is the whole point -- "off" and "every family but the island"
-    // are different experiments and only the second one names a culprit.
-    // Compare MASK=0 against MASK=31, both with the parameter present: setting
-    // it clears the code cache and block extents depend on cache history, so
-    // parameter-vs-no-parameter is two decode shapes, not one variable.
-    (() => {
-      const raw = new URLSearchParams(location.search).get('x87-fuse-debug');
-      if (raw === null) return;
-      const [mask = '31', lo = '0', hi = '0xFFFFFFFF'] = raw.split(',');
-      window.WineSuperops.x87Fusion = true;
-      window.WineSuperops.x87FuseDebug = [Number(mask) | 0, Number(lo) | 0, Number(hi) | 0];
-      window.addEventListener('load', () => {
-        const box = document.getElementById('x87-fold-toggle');
-        if (box) box.checked = true;
-        appendDebugLog(`[superop] x87 fold families=0x${(Number(mask) | 0).toString(16)} ` +
-          `range=[${lo},${hi})`);
-      });
-    })();
     // One control for both Direct3D generations. They really are separate code
     // paths — D3D8/9 goes to the WAT GPU stream producer (src/09akg-d3d9-gps.wat)
     // run by the WebGL or software executor, DX2-7 immediate mode to the WAT GPU stream producer

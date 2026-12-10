@@ -8041,23 +8041,15 @@ async function main() {
       const pct = total ? (row.hits * 100 / total).toFixed(2) : '0.00';
       console.log(`  H${row.id} ${handlerNames[row.id] || '$handler_' + row.id} ${row.hits} (${pct}%)`);
     }
-    // The x87 split, named rather than left to the top-24 cut. A fused family
-    // retires ONE dispatch for a whole region, so the two columns are not
-    // comparable as work: read `raw` against the same run with --x87-fusion
-    // off to see how many x87 dispatches the fold actually absorbed. Printed
+    // The x87 split, named rather than left to the top-24 cut. Printed
     // unconditionally because an app with no x87 prints zeros, which is itself
-    // the answer to "is the x87 fold relevant here".
+    // the answer to "is x87 dispatch relevant here".
     const sumIds = ids => ids.reduce((a, id) => a + ((u32[base + id] >>> 0) || 0), 0);
     const rawX87 = sumIds([188, 189, 190]);
-    const fusedX87 = sumIds([449, 450, 451, 452, 453]);
     const pctOf = v => (total ? (v * 100 / total).toFixed(2) : '0.00');
     console.log(`  x87: raw ${rawX87} (${pctOf(rawX87)}%)`
       + ` [H188 ${u32[base + 188] >>> 0} H189 ${u32[base + 189] >>> 0}`
       + ` H190 ${u32[base + 190] >>> 0}]`
-      + ` fused-dispatches ${fusedX87} (${pctOf(fusedX87)}%)`
-      + ` [H449 ${u32[base + 449] >>> 0} H450 ${u32[base + 450] >>> 0}`
-      + ` H451 ${u32[base + 451] >>> 0} H452 ${u32[base + 452] >>> 0}`
-      + ` H453 ${u32[base + 453] >>> 0}]`
       + ` H439 ${u32[base + 439] >>> 0}`);
     if (pairBase) {
       const pairs = [];

@@ -158,13 +158,14 @@ To measure a runtime switch rather than a commit, give both roles the same
 commit and the flags per role:
 
 ```sh
-node tools/perf-suite.js --box=bx_ID --baseline=SHA --candidate=SHA --variant=x87-folds --reps=3
-node tools/perf-suite.js --box=bx_ID --baseline=SHA --candidate=SHA --candidate-args="--no-uop" --candidate-set=set_uop:0
+node tools/perf-suite.js --box=bx_ID --baseline=SHA --candidate=SHA --variant=null --reps=3
+node tools/perf-suite.js --box=bx_ID --baseline=SHA --candidate=SHA --candidate-args="--no-fold=rle-run" --reps=3
 ```
 
-- `--variant=NAME` picks a preset (`VARIANTS` in `tools/perf-release-suite.js`):
-  `null` (identical flags: the noise arm, run it alongside), `x87-folds`,
-  `no-copy64`, `both`, `folds` (every fold off vs every fold on).
+- `--variant=NAME` picks a preset (`VARIANTS` in `tools/perf-release-suite.js`).
+  `null` (identical flags) is the noise arm: run it alongside every A/B. The
+  fold presets used for docs/uop-tier-design.md §35 (`x87-folds`, `no-copy64`)
+  went with the folds they switched.
 - `--baseline-args` / `--candidate-args` append `test/run.js` flags to that
   role's game and startup jobs; `--baseline-set` / `--candidate-set` pass
   `perf-micro.js --set=export:value,...` to the micro group, which calls those
@@ -172,7 +173,7 @@ node tools/perf-suite.js --box=bx_ID --baseline=SHA --candidate=SHA --candidate-
   runs the threaded tier only (`$uop_enabled` is 0 in a raw instance), so it
   measures what a fold does to threaded code, not what reaches the µop tier.
 - A variant also runs the workloads marked `"extra": true` (`mcm`,
-  `ut2003`): apps a fold targets that are not in the release set. Name them in
+  `ut2003`): x87- and MMX-heavy apps outside the release set (the fold targets of uop-tier-design.md §35). Name them in
   `--workloads` to include them without a variant.
 - The commit is built once. A run with role flags is never `--publish`ed:
   perf-history is one point per build.

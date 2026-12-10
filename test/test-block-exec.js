@@ -279,11 +279,9 @@ async function main() {
       movelim: e.get_bx_pass_movelim(), immfold: e.get_bx_pass_immfold(),
       stlf: e.get_bx_pass_stlf(),
       x87: e.get_bx_x87_uops(),
-      // Round 15 (section 24). `x87run` is the cheap kind -- a FUSED run that
-      // went in as TU_X87RUN -- and is a subset of `x87`. `x87native` is the
-      // other round-15 path and is disjoint from both: a BARE H188-H190 that
-      // $tree_uop_classify turned into one of 07b's own native x87 micro-ops.
-      x87run: e.get_bx_x87run_uops(),
+      // Round 15 (section 24). `x87native` is disjoint from `x87`: a BARE
+      // H188-H190 that $tree_uop_classify turned into one of 07b's own native
+      // x87 micro-ops rather than a fallback.
       x87native: e.get_bx_x87_native_uops(),
       rmw: e.get_bx_pass_rmw(),
     };
@@ -311,7 +309,6 @@ async function main() {
       fallbacks: Number(e.get_block_exec_fallback_ops() - fbBefore),
       natives: Number(e.get_block_exec_native_ops() - natBefore),
       x87uops: Number(e.get_bx_x87_uops() - passBefore.x87),
-      x87run: Number(e.get_bx_x87run_uops() - passBefore.x87run),
       x87native: Number(e.get_bx_x87_native_uops() - passBefore.x87native),
       pass: {
         split: Number(e.get_bx_pass_split() - passBefore.split),
@@ -1629,13 +1626,13 @@ async function main() {
   // ------------------------------------------------------------------
   // Round 12 (OPEN-6): x87-carrying blocks are no longer declined.
   //
-  // The executor runs AFTER the x87 fusers now, and an x87 op -- fused or bare
-  // -- is a FALLBACK micro-op: spill eight, call the real handler with $ip at
-  // its inline words, reload eight. The x87 stack, tag word and status word
+  // An x87 op is a native x87 micro-op where 07b has a kind for it and
+  // otherwise a FALLBACK micro-op: spill eight, call the real handler with $ip
+  // at its inline words, reload eight. The x87 stack, tag word and status word
   // are globals the executor never models, so they survive by not being
-  // touched. Every case below is run with the fold ARMED, because that is the
-  // configuration the ordering change exists for and the one where a wrong
-  // span turns a fused op's inline address words into a handler index.
+  // touched. A wrong span would turn an op's inline address words into a
+  // handler index. (Until 2026-12-10 these cases also ran with the x87
+  // fusers armed; the fusers are deleted.)
   //
   // FNINIT opens every body: the x87 stack is global state that outlives an
   // arm, so without it the second arm of a case starts on whatever depth the
@@ -1673,9 +1670,6 @@ async function main() {
     ...movMI(EBX, 0x90, 1234), ...movMI(EBX, 0x94, (-77) >>> 0),
   ];
 
-  if (e.set_x87_folds) e.set_x87_folds(1);   // the x87 folds are opt-in
-  e.set_x87_pipeline4_fusion(1);
-  e.set_x87_affine_fusion(1);
   // Lever A is OFF by default (section 17.5), so every case in this section has
   // to arm it explicitly -- otherwise the two arms run the same threaded code
   // and the section proves nothing. Restored at the end of the section.
@@ -1700,8 +1694,8 @@ async function main() {
        ...aluRR(ADD, EDX, ECX)]);
     check('  the block installed with x87 inside it', r.on.installs >= 1,
       `installs=${r.on.installs} declWhy=${r.on.declWhy}`);
-    check('  and the x87 arrived as a fallback micro-op', r.on.x87uops >= 1,
-      `x87uops=${r.on.x87uops}`);
+    check('  and the x87 arrived as micro-ops', r.on.x87uops + r.on.x87native >= 1,
+      `x87uops=${r.on.x87uops} x87native=${r.on.x87native}`);
   }
 
   // (2) fild / fistp -- the int->float->int trip through a stack slot, which
@@ -1713,8 +1707,8 @@ async function main() {
        ...load32(ECX, EBX, 0xA4), ...aluRR(ADD, EAX, ECX)]);
     check('  fild/fistp installed', r.on.installs >= 1,
       `installs=${r.on.installs} declWhy=${r.on.declWhy}`);
-    check('  and counted an x87 micro-op', r.on.x87uops >= 1,
-      `x87uops=${r.on.x87uops}`);
+    check('  and counted an x87 micro-op', r.on.x87uops + r.on.x87native >= 1,
+      `x87uops=${r.on.x87uops} x87native=${r.on.x87native}`);
   }
 
   // (3) fcomp + fnstsw ax + sahf + Jcc as the block's terminator. §4c's
@@ -1744,19 +1738,19 @@ async function main() {
       (off.edx >>> 0) === 0x22222222, `edx=${off.edx.toString(16)}`);
   }
 
-  // (4) An fxch chain. §4c found fxch is inside the island's accepted set
-  //     wherever it is contiguous, so this is the case that proves a FUSED run
-  //     (H451) is walked past by its span and not op by op — a wrong span here
-  //     runs an address word as a handler index and the arms diverge loudly.
+  // (4) An fxch chain. Each bare op is walked past by its own span (op plus
+  //     inline words) — a wrong span here runs an address word as a handler
+  //     index and the arms diverge loudly. (This was the fused-island case
+  //     until the x87 fusers were deleted 2026-12-10.)
   {
-    const r = x87equiv('an fxch chain inside a fused island',
+    const r = x87equiv('an fxch chain inside an integer block',
       [...fldM(EBX, 0x80), ...fldM(EBX, 0x84), ...FXCH1, ...FLDST0,
        ...FXCH1, ...faddM(EBX, 0x88), ...fstpM(EBX, 0xA8), ...fstpM(EBX, 0xAC),
        ...load32(EAX, EBX, 0xA8), ...aluRR(XOR, ECX, EAX)]);
     check('  the fxch chain installed', r.on.installs >= 1,
       `installs=${r.on.installs} declWhy=${r.on.declWhy}`);
-    check('  and it went in as one or more x87 fallbacks', r.on.x87uops >= 1,
-      `x87uops=${r.on.x87uops}`);
+    check('  and it went in as x87 micro-ops', r.on.x87uops + r.on.x87native >= 1,
+      `x87uops=${r.on.x87uops} x87native=${r.on.x87native}`);
   }
 
   // (5) THE ALIAS CASE. An x87 op between two loads of one address must kill
@@ -1775,7 +1769,7 @@ async function main() {
       `installs=${r.on.installs} declWhy=${r.on.declWhy}`);
   }
 
-  // (6) The control: with the fold DISARMED the same block still has to work.
+  // (6) Bare x87 ops (there is no x87 fold any more; this was its control).
   //
   //     ROUND 15 CHANGED WHAT THIS ASSERTS. A bare 188/189/190 used to be a
   //     span-1 TU_FALLBACK, so the case checked `x87uops >= 4`. It now goes to
@@ -1784,13 +1778,11 @@ async function main() {
   //     at zero -- which is the improvement, not a regression. The bare-op
   //     fallback residue still exists and case (6b) is what exercises it.
   {
-    e.set_x87_pipeline4_fusion(0);
-    e.set_x87_affine_fusion(0);
-    const r = x87equiv('bare x87 ops with the fold disarmed',
+    const r = x87equiv('bare x87 ops inside an integer block',
       [...load32(EAX, EBX, 0x10), ...fldM(EBX, 0x80), ...faddM(EBX, 0x84),
        ...fmulM(EBX, 0x88), ...fstpM(EBX, 0xB0), ...aluRI(0, EAX, 7),
        ...load32(ECX, EBX, 0xB0), ...aluRR(XOR, EDX, ECX)]);
-    check('  it installed with the fold off too', r.on.installs >= 1,
+    check('  it installed', r.on.installs >= 1,
       `installs=${r.on.installs} declWhy=${r.on.declWhy}`);
     check('  and every bare x87 op is a NATIVE micro-op (round 15)',
       r.on.x87native >= 4 && r.on.x87uops === 0,
@@ -1833,35 +1825,31 @@ async function main() {
       check('  the fnstsw block installed', r3.on.installs >= 1,
         `installs=${r3.on.installs} declWhy=${r3.on.declWhy}`);
     }
-    e.set_x87_pipeline4_fusion(1);
-    e.set_x87_affine_fusion(1);
   }
 
   // ------------------------------------------------------------------
-  // Round 15 (section 24): the FUSED run as a cheap native micro-op.
-  //
-  // Everything above ran through the round-12 TU_FALLBACK arm. These cases
-  // are about TU_X87RUN: the fused body called directly, with only the
-  // registers it reads published and none reloaded.
+  // Round 15 (section 24) priced the FUSED x87 run as a cheap micro-op kind
+  // (TU_X87RUN). The fusers and that kind were deleted 2026-12-10; the shapes
+  // stay, now as bare-op cases, because what they catch -- a stale base
+  // register, x87 state the executor clobbers, a declined form taking the
+  // native path -- is a property of the executor, not of the fold.
   // ------------------------------------------------------------------
-  console.log('\n-- round 15: the fused x87 run as TU_X87RUN --');
+  console.log('\n-- round 15 shapes: x87 runs as bare ops --');
 
   // (8) BASE REGISTER READ. Every address in these bodies is `R[base] + disp`
   //     and the base register lives in an executor LOCAL, not in the global
-  //     the body reads -- so if the publish mask were wrong the body would
-  //     form its addresses off a stale EBX and read the wrong floats. EBX is
-  //     written by the block BEFORE the fused run so a stale global is a
+  //     the x87 ops read -- so if the publish were wrong they would form
+  //     their addresses off a stale EBX and read the wrong floats. EBX is
+  //     written by the block BEFORE the x87 run so a stale global is a
   //     different number and not a coincidence.
   {
-    const r = x87equiv('the fused run reads its base register through the mask',
+    const r = x87equiv('an x87 run reads its base register as the block left it',
       [...load32(EAX, EBX, 0x10), ...aluRI(0, EBX, 0),
        ...fldM(EBX, 0x80), ...faddM(EBX, 0x84), ...fmulM(EBX, 0x88),
        ...fstpM(EBX, 0xB4),
        ...load32(ECX, EBX, 0xB4), ...aluRR(XOR, EDX, ECX)]);
-    check('  the fused run installed', r.on.installs >= 1,
+    check('  the x87 run installed', r.on.installs >= 1,
       `installs=${r.on.installs} declWhy=${r.on.declWhy}`);
-    check('  and it went in as the CHEAP kind', r.on.x87run >= 1,
-      `x87run=${r.on.x87run} x87uops=${r.on.x87uops}`);
   }
 
   // (9) The same block with a base register the block MOVES between the two
@@ -1880,8 +1868,8 @@ async function main() {
 
   // (10) THE X87 STATE IS UNTOUCHED BY THE EXECUTOR. The stack, the tag word
   //      and the status word are globals neither arm's executor models; the
-  //      fused body produces them through $fpu_* exactly as the threaded path
-  //      does. Read them back directly rather than inferring them from a
+  //      x87 micro-ops produce them through $fpu_* exactly as the threaded
+  //      path does. Read them back directly rather than inferring them from a
   //      stored float: a fold that got TOP right and the tags wrong would
   //      still store the right number.
   {
@@ -1912,19 +1900,17 @@ async function main() {
       `\n         off ${hexRegs(off)}\n         on  ${hexRegs(on)}`);
   }
 
-  // (11) THE ISLAND'S DECLINE. $th_x87_island forwards whatever (group, reg,
-  //      rm) it finds to $fpu_exec_reg, and FCOMIP writes EFLAGS -- a form
-  //      $tree_x87_reg_ok declines. So a fused island holding one must fall
-  //      back to the trampoline arm rather than take the partial publish, and
-  //      the two arms must still agree.
+  // (11) A DECLINED FORM IN A RUN. FCOMIP writes EFLAGS -- a form
+  //      $tree_x87_reg_ok declines -- so it must go in as a trampoline
+  //      fallback rather than a native kind, and the two arms must still agree.
   {
     const FCOMIP = [0xDF, 0xF1];
-    const r = x87equiv('an island holding a declined form stays on the trampoline',
+    const r = x87equiv('an x87 run holding a declined form stays on the trampoline',
       [...load32(EAX, EBX, 0x10),
        ...fldM(EBX, 0x80), ...fldM(EBX, 0x84), ...FXCH1, ...FCOMIP,
        ...fstpM(EBX, 0xC0),
        ...aluRI(0, EAX, 3), ...load32(ECX, EBX, 0x14)]);
-    check('  the island block still installed', r.on.installs >= 1,
+    check('  the block still installed', r.on.installs >= 1,
       `installs=${r.on.installs} declWhy=${r.on.declWhy}`);
   }
 
@@ -1950,8 +1936,6 @@ async function main() {
       r !== undefined, 'region() returned nothing');
   }
 
-  e.set_x87_pipeline4_fusion(0);
-  e.set_x87_affine_fusion(0);
   e.set_block_exec_x87(0);   // back to the shipped default
 
   // ======================================================================
@@ -2216,11 +2200,12 @@ async function main() {
   // ROUND 16 -- x87 AS A REGION MEMBER OP.
   // docs/block-executor-design.md section 26.
   //
-  // Round 15 taught the ONE-BLOCK installer the fused x87 run (TU_X87RUN) and
-  // 07b's bare native kinds (50..53). The region classifier kept refusing all
-  // of it as $bx_op_unsafe, so a hot loop whose body held one fld/fstp pair was
-  // truncated at that member and usually fell under the two-block minimum.
-  // Round 16 gives $bx_rg_classify_block the same $x87_fused_span arithmetic.
+  // Round 15 taught the ONE-BLOCK installer 07b's bare native x87 kinds
+  // (50..53). The region classifier kept refusing them as $bx_op_unsafe, so a
+  // hot loop whose body held one fld/fstp pair was truncated at that member and
+  // usually fell under the two-block minimum. Round 16 gives
+  // $bx_rg_classify_block the same classification. (The fused x87 run kind it
+  // also carried, TU_X87RUN, was deleted with the fusers 2026-12-10.)
   //
   // The claim under test is NOT "x87 works in the executor" -- section 24
   // already established that for the one-block family. It is the narrower
@@ -2228,21 +2213,19 @@ async function main() {
   // and the SAME publish mask, because a one-block descriptor is a one-member
   // region to $th_block_exec and the micro-op arrays are interchangeable by
   // construction. So each case below pins the KIND the member went in as, via
-  // the per-family counters ($bx_rg_x87run_uops and friends), and not merely
+  // the per-family counters ($bx_rg_x87_native_uops and friends), and not merely
   // that the two arms agreed -- two identical threaded compilations always
   // agree, and a case that only checks agreement would pass with the whole
   // round 16 arm deleted.
   //
   // The alias case is the one the design asks for explicitly rather than
-  // assumes: $bx_mem_shape gives kinds 50..53 and 60 shape 3 ("not understood"),
+  // assumes: $bx_mem_shape gives kinds 50..53 shape 3 ("not understood"),
   // which kills every fact -- but that is a property of a shared table, not of
   // anything the region path does, so it is asserted here rather than reasoned
   // about.
   // ======================================================================
   console.log('\n-- round 16: x87 inside a region member --');
   {
-    e.set_x87_pipeline4_fusion(1);
-    e.set_x87_affine_fusion(1);
     e.set_block_exec_x87(1);
     check('  region x87 is armed by default', e.get_block_exec_x87_regions() === 1,
       `x87Regions lever = ${e.get_block_exec_x87_regions()}`);
@@ -2251,7 +2234,6 @@ async function main() {
     // uop counters are i64 exports, so they arrive as BigInt.
     const rgX87 = () => ({
       regions: e.get_block_exec_rg_x87_regions(),
-      run: Number(e.get_block_exec_rg_x87run()),
       native: Number(e.get_block_exec_rg_x87_native()),
       fb: Number(e.get_block_exec_rg_x87_fb()),
     });
@@ -2261,7 +2243,6 @@ async function main() {
       const after = rgX87();
       r.rg = {
         regions: after.regions - before.regions,
-        run: after.run - before.run,
         native: after.native - before.native,
         fb: after.fb - before.fb,
       };
@@ -2282,40 +2263,20 @@ async function main() {
       JOIN,
     ]);
 
-    // (1) THE FUSED RUN INSIDE A MEMBER. fld/fadd/fmul/fstp over one base
-    //     register is the shape $x87_fused_span reports a span for, and the
-    //     member must carry it as ONE micro-op of the cheap kind -- not as
-    //     four, and not as a trampoline fallback. `run` moving is the whole
-    //     assertion; `fb` staying put is what separates "it went in cheap"
-    //     from "it went in at all".
+    // (2) BARE x87 INSIDE A MEMBER. The four instructions reach the
+    //     classifier as raw 188..190, go through $tree_uop_classify, and come
+    //     back as 07b's own NATIVE kinds -- so `native` moves and `fb` does
+    //     not. This is the round-15 one-block case (6) reproduced on the region
+    //     path, and it is a different code path in $bx_rg_classify_block.
+    //     (Case (1), the fused run as one member micro-op, went with the
+    //     fusers.)
     {
-      const r = x87region('a fused x87 run inside a region member',
-        loop([...fldM(EBX, 0x80), ...faddM(EBX, 0x84), ...fmulM(EBX, 0x88),
-              ...fstpM(EBX, 0xB0)]));
-      check('  the member went in as the CHEAP fused kind (TU_X87RUN)',
-        r.rg.run >= 1 && r.rg.fb === 0,
-        `rgX87run=${r.rg.run} rgX87fb=${r.rg.fb} rgX87native=${r.rg.native}`);
-      check('  and the region was counted as holding x87',
-        r.rg.regions >= 1, `x87Regions=${r.rg.regions} installs=${r.installs}`);
-    }
-
-    // (2) BARE x87 INSIDE A MEMBER. With both fusers disarmed the same four
-    //     instructions reach the classifier as raw 188..190, go through
-    //     $tree_uop_classify, and come back as 07b's own NATIVE kinds -- so
-    //     `native` moves and `run` does not. This is the round-15 one-block
-    //     case (6) reproduced on the region path, and it is a different code
-    //     path in $bx_rg_classify_block, not the same one with a flag off.
-    {
-      e.set_x87_pipeline4_fusion(0);
-      e.set_x87_affine_fusion(0);
       const r = x87region('bare x87 ops inside a region member',
         loop([...fldM(EBX, 0x80), ...faddM(EBX, 0x84), ...fmulM(EBX, 0x88),
               ...fstpM(EBX, 0xB4)]));
       check('  every bare op is a NATIVE member micro-op, none a fallback',
         r.rg.native >= 4 && r.rg.fb === 0,
-        `rgX87native=${r.rg.native} rgX87fb=${r.rg.fb} rgX87run=${r.rg.run}`);
-      e.set_x87_pipeline4_fusion(1);
-      e.set_x87_affine_fusion(1);
+        `rgX87native=${r.rg.native} rgX87fb=${r.rg.fb}`);
     }
 
     // (3) THE FACT IS KILLED ACROSS THE x87 MEMBER. Two loads of one absolute
@@ -2343,8 +2304,8 @@ async function main() {
       check('  the fact was killed (rle stayed at zero)', r.on.pass.rle === 0,
         `rle=${r.on.pass.rle}`);
       check('  and the x87 still went in as a member micro-op',
-        r.rg.run + r.rg.native + r.rg.fb >= 1,
-        `run=${r.rg.run} native=${r.rg.native} fb=${r.rg.fb}`);
+        r.rg.native + r.rg.fb >= 1,
+        `native=${r.rg.native} fb=${r.rg.fb}`);
     }
 
     // (4) THE REFUSAL. The region classifier must refuse exactly what the
@@ -2368,15 +2329,15 @@ async function main() {
         loop([...fldM(EBX, 0x80), ...fldM(EBX, 0x84), ...FCOMIP,
               ...fstpM(EBX, 0xB8)]), { mayDecline: true });
       check('  the declined form is a member FALLBACK, not a native kind',
-        r.rg.fb >= 1, `rgX87fb=${r.rg.fb} rgX87run=${r.rg.run} ` +
+        r.rg.fb >= 1, `rgX87fb=${r.rg.fb} ` +
         `rgX87native=${r.rg.native} installs=${r.installs}`);
 
       const r2 = x87region('fnstsw ax writes EAX from inside a region member',
         loop([...fldM(EBX, 0x80), ...fcompM(EBX, 0x84), ...FNSTSW,
               ...aluRI(4, EAX, 0x4700)]));
       check('  and it went in as a member micro-op rather than declining',
-        r2.rg.run + r2.rg.native + r2.rg.fb >= 1,
-        `run=${r2.rg.run} native=${r2.rg.native} fb=${r2.rg.fb}`);
+        r2.rg.native + r2.rg.fb >= 1,
+        `native=${r2.rg.native} fb=${r2.rg.fb}`);
     }
 
     // (5) THE SUB-LEVER. --no-block-exec-x87-regions puts the region path back
@@ -2390,15 +2351,12 @@ async function main() {
         loop([...fldM(EBX, 0x80), ...faddM(EBX, 0x84), ...fmulM(EBX, 0x88),
               ...fstpM(EBX, 0xBC)]), { mayDecline: true });
       check('  no x87 reached any region member',
-        r.rg.run === 0 && r.rg.native === 0 && r.rg.fb === 0
-          && r.rg.regions === 0,
-        `run=${r.rg.run} native=${r.rg.native} fb=${r.rg.fb} ` +
+        r.rg.native === 0 && r.rg.fb === 0 && r.rg.regions === 0,
+        `native=${r.rg.native} fb=${r.rg.fb} ` +
         `regions=${r.rg.regions}`);
       e.set_block_exec_x87_regions(1);
     }
 
-    e.set_x87_pipeline4_fusion(0);
-    e.set_x87_affine_fusion(0);
     e.set_block_exec_x87(0);   // back to the shipped default
     check('  the round-16 sub-lever is left at its default',
       e.get_block_exec_x87_regions() === 1);

@@ -98,7 +98,6 @@ const common = (ip, maxSeconds, render, batchSize = 20000) => [
   '--app=ut2003_demo', '--vlan-wire', `--vlan-ip=${ip}`,
   ...(render ? ['--headless-gl'] : []),
   '--quiet-api', '--quiet-blocks', '--trace-net',
-  '--x87-fusion',
   '--control-stdin', '--vlan-max-waits=100000000',
   '--tick-ms-per-batch=5', `--batch-size=${batchSize}`,
   '--max-batches=100000000', `--max-seconds=${maxSeconds}`,

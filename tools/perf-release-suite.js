@@ -23,9 +23,9 @@
 //                       block from the results already on the branch (no new run)
 //
 // Same-build A/B (runtime flags, not commits): --baseline may equal --candidate.
-//   --variant=NAME      a preset from VARIANTS below (e.g. x87-folds, no-copy64,
-//                       folds, null = the noise arm); also adds the workloads
-//                       marked "extra" (apps a fold targets) unless --workloads
+//   --variant=NAME      a preset from VARIANTS below (null = the noise arm);
+//                       also adds the workloads marked "extra" (x87/MMX-heavy
+//                       apps kept for same-build A/Bs) unless --workloads
 //   --baseline-args="..." / --candidate-args="..."   extra test/run.js flags
 //   --baseline-set=..   / --candidate-set=..         perf-micro --set= exports
 //                       (the micro group runs the threaded tier only)
@@ -54,18 +54,11 @@ const sh = (cmd, args, o = {}) => {
   return r;
 };
 const git = (args, o) => sh('git', args, { cwd: ROOT, ...o }).stdout.trim();
-// Same-build arms. Defaults on main: x87 folds off (opt-in), MMX copy64 on.
-// docs/perf-suite.md "Same-build A/B"; docs/uop-tier-design.md §35.
-// run.js arms pipeline4/affine fusion by default; a raw perf-micro instance does not.
-const X87ON = 'set_x87_pipeline4_fusion:1,set_x87_affine_fusion:1,set_x87_folds:1';
+// Same-build arms. docs/perf-suite.md "Same-build A/B". The x87 and MMX copy64
+// fold arms went with the folds (deleted 2026-12-10); a one-off arm is now
+// --baseline-args/--candidate-args plus --baseline-set/--candidate-set.
 const VARIANTS = {
   null: { what: 'noise arm: identical flags in both roles' },
-  'x87-folds': { what: 'x87 fuse pass on (--x87-folds)', candidate: ['--x87-folds'], candidateSet: X87ON },
-  'no-copy64': { what: 'MMX copy64 fold off', candidate: ['--no-fold=mmx-copy64'], candidateSet: 'set_mmx_copy64:0' },
-  both: { what: 'x87 folds on and MMX copy64 off', candidate: ['--x87-folds', '--no-fold=mmx-copy64'],
-    candidateSet: `${X87ON},set_mmx_copy64:0` },
-  folds: { what: 'every x87/MMX fold off (baseline) vs every one on (candidate)', baseline: ['--no-fold=mmx-copy64'],
-    baselineSet: 'set_mmx_copy64:0', candidate: ['--x87-folds'], candidateSet: X87ON },
 };
 const splitArgs = s => (s ? s.split(/\s+/).filter(Boolean) : []);
 const REMOTE_BIN_FILES = ['perf-micro.js', 'perf-window.cjs', 'perf-window-preload.cjs', 'perf-release-runner.js', 'perf-release-workloads.json'];

@@ -3500,15 +3500,6 @@
   ;; set_loop_copy_emit for exact byte-proved folds and never enables this.
   (func (export "set_loop_generic_copy_emit") (param $flag i32)
     (call $loop_generic_copy_emit_set (local.get $flag)))
-  ;; UE1 SoftDrv MMX qword fill (07b $try_emit_mmx_fill64). On by default;
-  ;; decode-time, so the cache is dropped and both A/B arms decode from scratch.
-  (func (export "set_loop_mmx_fill_emit") (param $flag i32)
-    (global.set $mmx_fill64_enabled (i32.ne (local.get $flag) (i32.const 0)))
-    (call $clear_cache))
-  (func (export "get_mmx_fill64_matches") (result i32) (global.get $mmx_fill64_matches))
-  (func (export "get_mmx_fill64_runs") (result i32) (global.get $mmx_fill64_runs))
-  (func (export "get_mmx_fill64_qwords") (result i64) (global.get $mmx_fill64_qwords))
-  (func (export "get_mmx_fill64_bulk_qwords") (result i64) (global.get $mmx_fill64_bulk_qwords))
   (func (export "set_loop_aoe_fill_emit") (param $flag i32)
     (global.set $loop_aoe_fill_emit_enabled (local.get $flag))
     (call $clear_cache))
@@ -3549,39 +3540,6 @@
     (global.set $stack_fusion_enabled (local.get $flag))
     (call $clear_cache))
 
-  (func (export "set_x87_pipeline4_fusion") (param $flag i32)
-    (global.set $x87_pipeline4_emit_enabled (local.get $flag))
-    (call $clear_cache))
-  (func (export "get_x87_pipeline4_matches") (result i32)
-    (global.get $x87_pipeline4_matches))
-  (func (export "get_x87_pipeline4_runs") (result i32)
-    (global.get $x87_pipeline4_runs))
-  (func (export "get_x87_tree4_matches") (result i32)
-    (global.get $x87_tree4_matches))
-  (func (export "get_x87_tree4_runs") (result i32)
-    (global.get $x87_tree4_runs))
-  (func (export "get_x87_island_matches") (result i32)
-    (global.get $x87_island_matches))
-  (func (export "get_x87_island_runs") (result i32)
-    (global.get $x87_island_runs))
-  ;; --no-x87-island-predecode: run H451 islands through the original
-  ;; per-op $fpu_exec_* walk. Run-time only, so no cache clear.
-  (func (export "set_x87_island_predecode") (param $flag i32)
-    (global.set $x87_island_predecode (local.get $flag)))
-  (func (export "get_x87_island_predecode") (result i32)
-    (global.get $x87_island_predecode))
-  (func (export "set_x87_affine_fusion") (param $flag i32)
-    (global.set $x87_affine_emit_enabled (local.get $flag))
-    (call $clear_cache))
-  (func (export "get_x87_affine_prepare_matches") (result i32)
-    (global.get $x87_affine_prepare_matches))
-  (func (export "get_x87_affine_prepare_runs") (result i32)
-    (global.get $x87_affine_prepare_runs))
-  (func (export "get_x87_affine_finish_matches") (result i32)
-    (global.get $x87_affine_finish_matches))
-  (func (export "get_x87_affine_finish_runs") (result i32)
-    (global.get $x87_affine_finish_runs))
-
   ;; The run-length blit fold ($th_rle_run). Decode-time, so this only steers
   ;; blocks decoded after it is called -- set it before the first decode for a
   ;; clean A/B, and on every per-thread instance.
@@ -3605,10 +3563,6 @@
   (func (export "set_fold_off_mask") (param $mask i32)
     (global.set $fold_off_mask (local.get $mask)))
   (func (export "get_fold_off_mask") (result i32) (global.get $fold_off_mask))
-  (func (export "set_mmx_copy64") (param $flag i32)
-    (global.set $mmx_copy64_enabled (i32.ne (local.get $flag) (i32.const 0))))
-  ;; Entries into any of the three MMX copy64 folds (07b $mmx_copy64_runs).
-  (func (export "get_mmx_copy64_runs") (result i32) (global.get $mmx_copy64_runs))
 
   ;; TREE_FOLD ($th_tree_fold, src/07b-loop-match.wat). The general integer
   ;; expression fold; OFF by default. Decode-time, so the same rule as the
@@ -3760,7 +3714,6 @@
   (func (export "get_bx_pass_movelim") (result i64) (global.get $bx_pass_movelim))
   (func (export "get_bx_pass_immfold") (result i64) (global.get $bx_pass_immfold))
   (func (export "get_bx_x87_uops") (result i64) (global.get $bx_x87_uops))
-  (func (export "get_bx_x87run_uops") (result i64) (global.get $bx_x87run_uops))
   ;; Round 15 (section 24): the x87 machine state the executor deliberately
   ;; does NOT model, exported so a test can assert that directly instead of
   ;; inferring it from a stored float. Getters only -- nothing sets these from
@@ -4010,7 +3963,6 @@
   ;; the region classifier's own x87 split.
   (func (export "get_block_exec_rg_x87_regions") (result i32)
     (global.get $bx_rg_x87_regions))
-  (func (export "get_block_exec_rg_x87run") (result i64) (global.get $bx_rg_x87run_uops))
   (func (export "get_block_exec_rg_x87_native") (result i64)
     (global.get $bx_rg_x87_native_uops))
   (func (export "get_block_exec_rg_x87_fb") (result i64) (global.get $bx_rg_x87_fb_uops))

@@ -1540,7 +1540,7 @@
    "id": "mcm",
    "group": "game",
    "extra": true,
-   "what": "Motocross Madness trial race (x87 island folds; D3DIM, --dx-surfaces)",
+   "what": "Motocross Madness trial race (x87-heavy; D3DIM, --dx-surfaces)",
    "args": [
     "--app=mcm",
     "--dx-surfaces",
@@ -1575,7 +1575,7 @@
    "id": "ut2003",
    "group": "game",
    "extra": true,
-   "what": "Unreal Tournament 2003 boot and intro (MSVC MMX copy64 fold)",
+   "what": "Unreal Tournament 2003 boot and intro (MSVC MMX line copies)",
    "args": [
     "--app=ut2003_demo",
     "--d3d9-renderer=software",

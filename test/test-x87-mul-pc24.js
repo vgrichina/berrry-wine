@@ -34,8 +34,7 @@ const wasm = compileSrcWasm((f,s) => f === '13-exports.wat' ? s + `
  mem.set(exe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(exe.length)));const base=e.get_image_base()>>>0,g=a=>e.test_g2w(a)>>>0,le=n=>[n&255,n>>>8&255,n>>>16&255,n>>>24&255];
  const data=base+0x50000,stack=base+0xd00000;let code=base+0x100000;
  // Run actual memory, reverse-register and pop-register multiplication forms.
- for(const arm of ['plain','generic','fast']) for(const pc of [0,0x200,0x300]) for(const form of ['mem','reg','pop']){
-  e.set_x87_affine_fusion(0);e.set_x87_pipeline4_fusion(arm==='plain'?0:1);e.set_x87_island_predecode(arm==='fast'?1:0);e.set_x87_fuse_debug(16,0,-1);
+ for(const arm of ['plain']) for(const pc of [0,0x200,0x300]) for(const form of ['mem','reg','pop']){
   dv.setUint16(g(data),0x3f|pc,true);dv.setFloat64(g(data+8),31,true);dv.setFloat32(g(data+16),255,true);dv.setFloat32(g(data+20),Math.fround(1/31),true);
   const mult=addr=>form==='mem'?[0xd8,0x0d,...le(addr)]:[0xd9,0x05,...le(addr),...(form==='pop'?[0xde,0xc9]:[0xdc,0xc9,0xdd,0xd8])];
   const bytes=[0xdb,0xe3,0xd9,0x2d,...le(data),0xdd,0x05,...le(data+8),...mult(data+16),...mult(data+20),0xdd,0x1d,...le(data+24),0xc3];

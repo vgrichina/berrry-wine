@@ -2410,3 +2410,16 @@ Evidence is reproducible with absolute Node24 running the run-local
 reference hashes without duplicating screenshots or media. No full locked
 build is required for this documentation-only change. Boxes and expiry/stop
 receipts are null.
+
+## Folds deleted: MMX copy64 and the x87 families (2026-12-10)
+
+The MSVC 64-byte MMX copy fold (H419 0x80000001) fired 24,619 times in UT2003's
+boot window (batches 100..290, `--branch-clock`) and moved instructions:u by
+−0.11% when turned off (null band 0.22%): neutral. The exact body exists only in
+UT2003/UT2004 modules. Deleted, with its disabled stream/pipelined/fill64
+siblings; the "+21% farther at map load" x87 claim above predates the µop
+tier's native x87 and is withdrawn with the x87 folds (`x87Fusion: true` is
+gone from `ut2003_demo`). Route note: with the software D3D9 renderer this demo
+now crashes at batch 319 (298 under `--branch-clock`) with "D3D9 software:
+missing vertex input v3", on 208dcdabd and ba75c9afb (posted on the board).
+Evidence: `scratch/runs/20261210T0745Z-fold-vs-uop/`, docs/uop-tier-design.md §35.

@@ -217,9 +217,9 @@
   ;; 0x80 xlat-stosb (H418); 0x01 was storm-bitreader (H396), 0x02
   ;; smack-huff (H395), 0x04 lut-span (H431), 0x10 mw3-blit
   ;; (H436/H440/H441) and 0x20
-  ;; lut16-counted (H418's Heroes III u16 forms), all retired. The MMX exact copies already
-  ;; had globals and now have setters (set_mmx_copy64; Jazz 2's masked row
-  ;; copy and its set_mmx_mask_copy are retired).
+  ;; lut16-counted (H418's Heroes III u16 forms), all retired. The MMX exact
+  ;; copies (Jazz 2's masked row, MSVC copy64 and siblings, UE1 fill64) are
+  ;; retired too, with their setters.
   (global $fold_off_mask (mut i32) (i32.const 0))
   (func $fold_off (param $bit i32) (result i32)
     (i32.ne (i32.and (global.get $fold_off_mask) (local.get $bit)) (i32.const 0)))
@@ -4015,37 +4015,6 @@
             (then (if (call $try_emit_locked (local.get $op) (local.get $prefix_66))
                     (then (br $decode)))))))
 
-      ;; MSVC's 64-byte MMX memcpy body starts with unprefixed PREFETCHNTA.
-      ;; Recognize it at any instruction boundary in an enclosing decoded block.  The byte-proof matcher owns
-      ;; the loop's fall-through and back edge on success.
-      (if (i32.and
-            (i32.and (i32.eqz (global.get $instruction_watch))
-                     (i32.eq (local.get $op) (i32.const 0x0F)))
-            (i32.and
-              (i32.eqz (local.get $prefix_rep))
-              (i32.and
-                (i32.eqz (local.get $prefix_66))
-                (i32.and
-                  (i32.eqz (local.get $prefix_67))
-                  (i32.eqz (local.get $prefix_seg))))))
-        (then
-          (if (call $try_emit_mmx_pipelined_copy64 (local.get $insn_start))
-            (then
-              (local.set $done (i32.const 1))
-              (br $decode)))
-          (if (call $try_emit_mmx_stream_copy64 (local.get $insn_start))
-            (then
-              (local.set $done (i32.const 1))
-              (br $decode)))
-          (if (call $try_emit_mmx_copy64 (local.get $insn_start))
-            (then
-              (local.set $done (i32.const 1))
-              (br $decode)))
-          (if (call $try_emit_mmx_fill64 (local.get $insn_start))
-            (then
-              (local.set $done (i32.const 1))
-              (br $decode)))))
-
       ;; ---- NOP (0x90) ----
       (if (i32.eq (local.get $op) (i32.const 0x90)) (then (call $te (i32.const 0) (i32.const 0)) (br $decode)))
 
@@ -6594,20 +6563,11 @@
     ;; Loop-idiom matcher runs on the ops just emitted, before the block is
     ;; published. See src/07b-loop-match.wat.
     (call $loop_match_block (local.get $start_eip) (local.get $tstart))
-    (call $x87_fuse_pass (local.get $start_eip))
     ;; The per-block executor runs LAST among the matchers that can claim a
     ;; whole block. After $loop_match_block, so every specialised family keeps
     ;; priority -- a block one of them took set $op_index_n to 0 and is
-    ;; declined on the first test.
-    ;;
-    ;; Round 12 moved it AFTER the x87 fusers (OPEN-6). It used to run before
-    ;; them and decline any block holding an x87 op outright, which cost the
-    ;; INTEGER half of every x87-carrying block -- 23.0% of quake2-gameplay's
-    ;; retired ops, 39.5% of mw3's. Now the fold runs first and the executor
-    ;; sees the fused op: a run of x87 work is ONE fallback micro-op rather
-    ;; than a decline, and $x87_fused_span (07b-loop-match.wat) is how the
-    ;; classifier walks past the ops the fuser absorbed, which are still in the
-    ;; stream as that op's inline data. Fold and executor compose.
+    ;; declined on the first test. (The x87 fusers that used to run between
+    ;; the two, H449..H453, were deleted 2026-12-10.)
     ;; Default OFF; see docs/block-executor-design.md section 17.
     (drop (call $block_exec_try_install (local.get $start_eip) (local.get $tstart)))
     (call $publish_block (local.get $start_eip) (local.get $tstart) (global.get $d_pc))

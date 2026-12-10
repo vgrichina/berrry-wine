@@ -402,3 +402,11 @@ fallbacks, identical end frame. Whole-run user CPU on box bx_4g8duhhn, 5 reps
 A/B/A2: B is about +3% against the per-rep A/A2 mean (31.8/32.9/31.6 s in rep 1;
 later reps drifted up on all arms, one B outlier at 46 s), i.e. no win. MCM
 does not opt in. Evidence: `scratch/runs/20261210T0630Z-x87-refold/`.
+
+## x87 folds deleted (2026-12-10)
+
+Perf-suite workload `mcm` (the trial race, window 150000..185000,
+`--branch-clock`, extra workload): folds on ran 1587 island sites / 12.1M runs
+but changed no µop decision (872 installs, 9,484,097 enters in both arms) and
+cost +0.3–0.4% instructions:u (null band 0.38%). The folds are deleted.
+Evidence: `scratch/runs/20261210T0745Z-fold-vs-uop/`, docs/uop-tier-design.md §35.

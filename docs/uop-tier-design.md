@@ -5357,3 +5357,100 @@ select pair for the f64, an and-not for the raw tag, a store16, an
 or-into-mask and two global sets. `$uop_mx_svc` (242 B Ion / 832 B
 TurboFan on x86-64) is cold: it is reached only from `$uop_run`, and its 4
 calls are `$phys80_materialize`.
+
+## 35. Folds vs the µop tier: who takes a hot loop, and the x87/MMX folds deleted (2026-12-10)
+
+Question: with x87 lowered natively (X87N) and MMX back (§34), does a
+decode-time loop fold still earn its keep, and if a loop is both foldable and
+µop-compilable, which one runs it? Evidence:
+`scratch/runs/20261210T0745Z-fold-vs-uop/` (box bx_x6wssaer, main 208dcdabd).
+
+### 35.1 The tier has priority by construction
+
+- **Compile does not see the fold.** A head is compiled when its hot counter
+  trips at a taken transfer (`$bx_hot_bump` in 07c, from `$branch_end_at` /
+  `$chain_hot_ok` in 04), through `$uop_try` → `$uop_compile`. 07e lowers the
+  **guest bytes**, not the threaded stream, so a fold in the threaded block
+  cannot hide a loop from it or change what it lowers.
+- **Enter comes first.** `$uop_install` retires the page, so the block is
+  re-decoded, and `$decode_block` emits the enter op (H470) ahead of
+  everything else whenever `$uop_map_get(start)` has a program. A fold behind
+  it runs only as the threaded fallback: iterations before the head got hot,
+  and exits.
+- **A program never enters a fold handler.** A form 07e does not lower
+  natively goes to `$svc` (06's per-instruction executor); exits land in
+  threaded blocks.
+
+So a fold runs in steady state **only in loops the tier refuses**, and there
+is no refusal reason "fold" (none exists in the 07e reason table, §34.2).
+
+### 35.2 Counts (folds on vs off, same build, `--branch-clock`)
+
+| run | µop installs | enters | API calls / end frame | fold activity (folds on) |
+|---|---|---|---|---|
+| Heroes III, window 1945..2445 | 905 = | 20,973,509 = (T1 10,470,482 =) | 12,944,125 = / = | T1 pipeline4 7033 sites / 35.6M runs, island 3801 / 9.7M; main island 30 / 17.9k; 0 probe fallbacks |
+| Motocross Madness, 150000..185000 | 872 = | 9,484,097 = | 2,057,957 = / = | pipeline4 316 / 90.9k runs, island 1587 / 12.1M |
+
+Every µop counter is identical between the arms (installs, enters, blocks,
+every decline reason), so the folds changed no tier decision. On Heroes III's
+T1 (Miles mixer thread) the folded loops are the ones the tier **declines for
+non-x87 reasons**: `bswap` (10 heads in mp3dec.dll), one-operand
+`imul m32` (mss32.dll's integer resampler, weight 2.83M; needs `--uop-muldiv`),
+`lock inc/dec`, no-backedge and retired-poor heads. T1 handler mix in the
+window: 144.6M dispatches, raw x87 29.6M (20.5%), fused 14.5M (H449 11.49M,
+H451 3.02M), H470 enters 8.68M.
+
+MW3's projection loop (mech3demo.exe 0x4fd394, the loop the island fold was
+built for, the body the deleted `tools/bench-mw3-mixed-kernel.js` ran; harness `mw3k.js` in the evidence dir), 20 rounds × 50k
+vertices, `perf stat` medians of 5, whole process:
+
+| arm | instructions:u | cycles:u | island runs |
+|---|---|---|---|
+| tier on, folds off | 3.14 G | 0.941 G | 0 |
+| tier on, folds on | 3.19 G (+1.6%) | 0.931 G (−1.1%, noise) | 256 (pre-hot only) |
+| tier off, folds off | 5.07 G | 1.427 G | 0 |
+| tier off, folds on | 5.57 G (+9.8%) | 1.369 G (−4.1%) | 1,000,000 |
+
+The tier compiles it (one install) and runs it at ~0.6× the threaded
+instructions; with the tier on the fold only covers the 256 iterations before
+the head got hot. `test/test-fold-uop-priority.js` pins the ordering on a fold that stays (LUT_RUN): tier off, the fold runs every call; tier on, it runs only until the head is hot (255 of 3000 calls) and the compiled program runs the rest, with the same guest state in every arm.
+
+### 35.3 Suite A/B (`tools/perf-suite.js --variant=…`, reps 3, 4 lanes)
+
+Instructions:u, candidate vs baseline (same build); band = the null arm.
+
+| workload | null | x87 folds on | MMX copy64 off | all folds on vs all off |
+|---|---|---|---|---|
+| heroes3 | −0.06% (1.74) | **+2.53%** (0.40) | +0.03% | **+2.65%** (0.25) |
+| quake2_soft | +0.06% (0.06) | **+1.01%** (0.06) | −0.00% | **+1.01%** (0.10) |
+| castle_gm5 | +0.00% (0.22) | **+1.06%** (0.30) | −0.01% | **+1.25%** (0.19) |
+| mcm | −0.09% (0.38) | +0.31% (0.47) | −0.07% | +0.41% (0.14) |
+| jazz2 | +0.93% (2.68) | −0.90% (3.62) | +1.83% (1.69) | +0.94% (2.13) |
+| ut2003 (boot, 100..290) | −0.01% (0.22) | +0.04% | −0.11% (0.04) | +0.11% (0.23) |
+| starcraft / heroes2 / moorhuhn | ≤0.01% | ≤0.07% | ≤0.01% | ≤0.08% |
+| micro x87_chain (threaded only) | 0.00% | **+3.29%** | 0.00% | **+3.55%** |
+
+Cycles:u spreads were 5–20% at 4 lanes, so no cycles delta is significant;
+none points the other way. Every series had identical end frames and API
+counts. UT2003 copy64 fired 24,619 times in its window; turning it off moved
+nothing beyond the null band.
+
+### 35.4 Verdicts (applied)
+
+- **x87 folds (H449–H453), `$x87_fuse_pass`: deleted.** They win nowhere:
+  they lose 1–2.7% instructions wherever they fire, and the one loop they were
+  built for is compiled by the tier. The recognizers, handlers (slots retired,
+  not renumbered), the 07c region-JIT span plumbing, the switches
+  (`--x87-folds`, `--x87-fusion`, `--x87-fuse-debug`,
+  `--no-x87-island-predecode`, `x87Folds`/`x87Fusion` app keys) and their tests
+  are gone.
+- **MMX copy64 (H419 0x80000001): deleted**, neutral on UT2003, its only user
+  (the exact 78-byte body exists only in UT2003/UT2004 modules in the 7089-file
+  corpus scan). Its disabled siblings (stream, pipelined, fill64) were dead and
+  went with it, as did `$fold_probe` and `--no-fold-probe`, which only they
+  used.
+- **Policy for any future fold: tier first.** A fold is only worth adding for
+  a loop the tier refuses, and the measurement is fold-on vs fold-off *with
+  the tier on*. Before writing one for such a loop, check whether teaching 07e
+  the refused form is cheaper: Heroes III's Miles loops are refused for
+  `bswap` and one-operand `imul m32`, not for anything x87.

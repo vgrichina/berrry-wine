@@ -867,3 +867,15 @@ fold bodies spill more (arm64 TurboFan capture; no x86-64 capture was taken). **
 themselves cheaper (a direct FMUL/FDIV path in `$fpu_exec_mem` was not added:
 the 20261129-slowdowns split shows inlined multiply/divide bodies cost H3
 +3.4%, so it needs its own A/B), not another fold.
+
+## x87 folds deleted: the µop tier owns the loops they could matter for (2026-12-10)
+
+Same build, folds on vs off, window 1945..2445, `--branch-clock`: every µop
+counter identical (905 installs, 20,973,509 enters; T1 10,470,482), same
+12,944,125 API calls and end frame. The folds ran only in T1 loops the tier
+refuses for non-x87 reasons (mp3dec `bswap` heads, mss32's one-operand
+`imul [0x210414e0+ebx*4]` resampler at 0x210192bf..0x210192f9, `lock`
+inc/dec, no-backedge/poor heads), and cost +2.5% instructions:u there (perf
+suite, reps 3, null band 0.4%). Deleted with the recognizers. The lever left on
+this route is 07e lowering `bswap` and one-operand `imul m32` (or
+`--uop-muldiv`), so the Miles loops enter the tier. Evidence: `scratch/runs/20261210T0745Z-fold-vs-uop/`, docs/uop-tier-design.md §35.
