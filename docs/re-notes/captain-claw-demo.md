@@ -308,3 +308,19 @@ pixels and three-part RECORD gzip chain verify. Exact continuation at1519 is
 retained and unexecuted. Full240-batch/native5d8+5SM corpus remains incomplete
 (0/5+0/5). Evidence SHA/fsync preceded verified unforced archive of
 `bx_cq66q79y` at10:18:53.797Z; historical2572/2292 and other games unchanged.
+
+## Actual active capture continuation (2026-12-10,2584)
+
+[Continuation2584](captain-claw-active-capture-suffix-through1751-20261210T2584.md)
+extends actual ORIGINAL and independent RECORD from their separate1519 saves
+through1527,1535,1543 and1551, without boot/prefix/CPU reruns or input changes.
+Each joined1511..1551 chain has39 genuine publications/166990 crossings/
+361684 abstract guest ms, with full512MiB zeros/two actual instances/all4465
+globals/depth0/19HOST23chunks/exact joins, input, pixels, canonical layer
+copies, held Right/queues and complete RECORD gzip EOF checks passing.
+The derived ledger exactly matches the measured239-publication window prefix.
+The three-hour lease admission guard refused index5; separate OWN1551 saves
+and exact recovery are retained in unique2584. Full1751/native5d8+5SM remains
+incomplete at0/5+0/5. Prepared USER/FPS/source caveats from2576 are unchanged.
+SHA/fsync copyback preceded unforced verified archive of `bx_5xv75mt8` at
+12:26:46.421Z, receipt `stop_b4a836ce30d7de88`; no old scope was contacted.
