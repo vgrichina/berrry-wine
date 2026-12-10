@@ -41,7 +41,8 @@ time(424);assert.equal(r(0x61)&32,0);w(0x61,0xfe);assert.equal(r(0x61),46,'high 
 // Independent latch state on multiple channels via read-back; status-first.
 w(0x43,0xd6);const c0=count(0x40),c1=r(0x41);assert.equal(r(0x42),1);assert.equal(c0,(-424)&65535);assert.equal(c1,7-((424-412)%7));
 // Unsupported modes, BCD, widths fail loudly before accepting a fake result.
-for(const control of [0xb0,0xb2,0xb6,0xb8,0xba,0xb5])assert.throws(()=>w(0x43,control),/only binary mode 2/);
+// Mode 4 (0xb8) is covered by test-pit-mode4.js.
+for(const control of [0xb0,0xb2,0xb6,0xba,0xb5])assert.throws(()=>w(0x43,control),/only binary modes 2 and 4/);
 for(const width of [2,4])assert.throws(()=>main.pit_io(0x42,0,0,width),/only byte/);
 assert.throws(()=>createHostImports({getMemory:()=>memory,pitNowMs:()=>NaN}),/non-finite/);assert.throws(()=>w(0x43,0xc1),/reserved/);
 w(0x43,0x94);assert.throws(()=>w(0x42,1),/illegal/);
