@@ -1,5 +1,29 @@
 # Heroes of Might and Magic III Demo
 
+## Actual paired capture through 2297; recovery publication blocked (2026-12-10)
+
+[Run2580](heroes3-exact-capture-suffix-through2297-20261210T2580.md) seals actual ORIGINAL and independent RECORD each from
+own2265 through2273/2281/2289/2297, indices40–43 only. Joined1945–2297:
+49 genuine publications/522120 crossings/13878504 abstract guestms each;
+44 segments, new4pub/45598cross/1193008ms each (interval publications0,1,1,2).
+All eight native closures0/null/noleaks, full512zeros/8instances/live4469vs4468
+plusdepth0/19HOST23chunks/alljoins/inputcoverage/pixels/genuinecanonical+
+layercopy/exactheldmouse1queues and complete independent RECORD gzip audits pass.
+All16 endpoint schemas and joined chains pass. Frozen3c/419runtime/ad3073dd+
+twin4841/map0004/Node24.22.1 unchanged; no prefix/numericalrerun/deeperachievement.
+The local pre-archive finalizer CLOSED on a relative-path ENOENT; a mandatory
+cleanup helper then CLOSED on idle!==running. Neither was retried. Existing
+Boat client performed the first stop: bx_q8gc5f8x verified ARCHIVED unforced
+AFTER twiceSHA/fsync evidence retention. All owned tar/object and eight evidence
+tar+gzip byte recovery proofs pass. NEWunique2580 has PARTIAL.json only:
+continuationReady=false, no candidate/integration/staging/CURRENT selection.
+The successful selected recovery remains unique2556/v1-proved-sealed2265.
+Unselected inventory preserves all1942parent/986original pins/721installed2504
+inputs/988objects;53 historical deleted container bytes remain UNVERIFIED.
+Prepared136pub/fiveUSER/sourceabstractclock/40diagnosticFAIL/priorwatchdogGAP
+unchanged; captureCPU is not prepared performance. Full2993/100pub/native5d8+
+5SM/corpus remain incomplete;696b/87segments each remain. Single bounded task stops.
+
 ## Frozen-runtime actual paired capture through 2265 (2026-12-10)
 
 [Run2556](heroes3-exact-capture-suffix-through2265-20261210T2556.md) advances actual ORIGINAL and independent RECORD from their
