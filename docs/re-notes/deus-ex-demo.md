@@ -1976,3 +1976,106 @@ selecting GlideDrv; the CLI keeps SoftDrv (no WebGL there). Esc menu, Training
 HUD and the walk are correct under Glide. Table and causes in
 [deus-ex-unreal-where-time-goes-20261210.md](deus-ex-unreal-where-time-goes-20261210.md), "Outcome: renderer defaults".
 No phone check was possible in this session.
+
+## 2026-12-10: D3DDrv draws correctly (stage-1 lightmaps); OpenGlDrv loads Training
+
+Evidence: `scratch/runs/20261210T1740Z-deusex-d3d/`.
+
+**D3DDrv is DirectX 7**: DirectDraw7 + `IDirect3DDevice7`. World surfaces are
+`DrawPrimitiveVB` fans with FVF 0x244/0x1C4 (XYZRHW|DIFFUSE|SPECULAR|TEX2).
+With `UseMultitexture=True` (the shipped ini), each surface is one draw:
+- stage 0: `MODULATE(TEXTURE, DIFFUSE)`;
+- stage 1: `MODULATE(TEXTURE, CURRENT)` on the lightmap, `TEXCOORDINDEX` 1.
+
+Stage 1's COLOROP is set per draw (4 = MODULATE, or 1 = DISABLE for unlit).
+
+**Cause of the green, unlit world:** stage 1 was dropped on the floor.
+`SetTexture(1, lightmap)` was ignored, the TL vertex we built carried only
+TEXCOORD0, and the GPS producer cut any stage>0 texture read. So every
+surface drew as base texture × diffuse, with no lightmap. Fix:
+- **`src/09ab-handlers-d3dim-core.wat`**: stage-1 SetTexture/GetTexture
+  hold an owned reference at device state +3960/+3964, read through
+  `$d3dim_stage1_texture_entry`. D7 DrawPrimitive, DrawIndexedPrimitive and
+  the VB draws build vertex type 7 with `$d3dim_d7_uv1_vertices`: a 40-byte
+  TL record with stage-1 uv at +32/+36, in a grow-only buffer.
+- **`src/09abg-d3dim-gps.wat`**: the producer describes stage 1
+  (`$d3dim_gpu_describe_stage1`) and binds slot 1. The cascade samples slot 1
+  with TEXCOORD1. Test: `test/test-d3dim-gps-stage1-lightmap.js`
+  (software + WebGL executors). It fails on the base commit.
+
+What remains is faithful to D3DDrv, not an emulator bug:
+- **Darker than Glide.** Multitexture uses a 1x MODULATE. The multipass path
+  (`UseMultitexture=False`) blends the lightmap with DESTCOLOR/SRCCOLOR, i.e.
+  2x. The diffuse is `texMaxColor × lmMaxColor` from `FTextureInfo.MaxColor`
+  (Engine `FTextureInfo::CacheMaxColor`, Engine.dll VA 0x103f13e0, which only
+  scales RGBA7 lightmaps ×2).
+- **Gamma.** D3DDrv's `SetGammaRamp` is `65535·(i/255)^(1/(2.5·Brightness))`
+  (Brightness 0.6). We advertise `DDCAPS2_PRIMARYGAMMA` and apply the ramp at
+  present.
+- **Green posterized darks at 16 bit.** The shipped ini asks for a 16-bit
+  primary (`WindowedColorBits`/`FullscreenColorBits=16`). 565 truncation
+  without dithering puts greys 4..7 at (0,4,0), and the brightening ramp
+  lifts that to (0,16,0). With 32-bit colour the darks are neutral. Honouring
+  `DITHERENABLE` with an ordered dither at present is the open follow-up.
+
+Spot checks of other D3D7 games, before/after on headless GL:
+- UT 348 on D3DDrv (DM-MorpheusDEMO): lit and correct.
+- Giants (D3D7 VB): pixel-identical.
+
+**OpenGlDrv "Ran out of virtual memory"** (loading 00_Training). The failing
+call is Core FMallocWindows: `VirtualAlloc(0, 0x19F000, MEM_COMMIT,
+PAGE_READWRITE)`, ret 0x109023d4, inside `UTexture::Lock` ←
+`UWetTexture::PostLoad`.
+- `--trace-vm-rejections` (new; `docs/tracing.md`) names branch 1, "split
+  minimum exhausted": not even 64 KB of the sparse pool was left.
+- `--dump-virtual-maps` + `tools/virtual-map-census.js`: 287 MB live, but the
+  guest's own VirtualAllocs were only 64.5 MB. About 230 MB was emulator heap
+  arenas at 0x70000000–0x7Exxxxxx.
+- Heap stats: 42k allocs, 41k frees, 20k blocks on the free list.
+
+The churn was the GL upload path. Two allocations per call — `$gl_2d_upload`'s
+canonical image and `$gl_g2_emit_prepare`'s staging block — were each a
+`heap_alloc` + `heap_free`. Unreal uploads every mip of every texture it
+touches, 256² down to 1². The first-fit heap split each freed 256 KB block for
+the small mips' surfaces, which stay live, so the next large upload grew a new
+arena.
+
+Fix (`src/09a8t-gl-texture.wat`, `src/09a8b-handlers-opengl.wat`):
+`$gl_g2_staging` keeps one grow-only block per slot per context, at texture
+block +312 and +320, freed in `$gl_texture_free`. After the fix:
+- the heap free list is 478 blocks;
+- OpenGlDrv loads 00_Training and plays (`ogl-cli-after.png`);
+- the pool high-water is 214 MB of 288 MB.
+
+`test/test-opengl-texture-allocation.js` now loads sixty live 256² chains:
+- 20 MiB of heap after the fix, 40 MiB before;
+- the test fails on the base commit.
+
+### Browser default is now D3DDrv at 32-bit colour
+
+Measured in headful Chromium on the M1 with Threads, muted, on the Training walk
+(Esc, Down×3, Enter, hold Up). Each run is 20 s after a 40 s warmup, with 3
+alternating reps per arm. Laptop load (1-minute) was 6–22.
+
+| Arm | frames/s, median (reps) | Correct? |
+|---|---|---|
+| D3DDrv (WebGL), 32-bit | **30.3** (30.7, 25.2, 30.3) | yes: lit, neutral greys, HUD |
+| GlideDrv (WebGL) | 22.8 (27.5, 22.8, 22.0) | yes |
+
+D3D's figure is the page guestFps, where a flip is two DirectDraw presents.
+Glide's is grBufferSwap/s.
+
+- Table: `browser/fps-table.json`.
+- Still frames of the same view: `browser/png/still-{d3d32,glide,d3d16}.png`.
+  D3D at 16 bit is slightly greener in the darks, as described above.
+
+Both numbers are higher than the 1500Z run because of lower load and a newer
+main; the ratio is what matters.
+
+`lib/apps.js` now sets `browserIniSet` for `DeusEx.ini` to D3DDrv with
+`FullscreenColorBits`/`WindowedColorBits=32`. The CLI keeps SoftDrv, and
+`test/test-app-files-ini-set.js` pins this.
+
+A worktree needs `test/binaries/dlls/*` (msvcrt.dll …) for the page to launch
+Deus Ex. Without it, render.dll's DllMain hits an unimplemented msvcrt stub
+(`$handle_fallback`), and the page reports "DLL initializer did not return".

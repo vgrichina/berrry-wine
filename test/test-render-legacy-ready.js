@@ -61,6 +61,37 @@ function browserDependencyOrder() {
   packetOwnership(context.D3DCommandStream.Encoder);
 }
 
+// The render Worker's failure store can land between two reads of ERROR. A
+// strict producer must still throw, never return a silent 0 or count a local
+// fallback (CI flake on 5dd9c6534/5c68efcea: fence-error came back with no
+// error). Atomics here models that store landing before the k-th read of
+// ERROR, for every k a fence can make; waits return at once.
+function errorStoreBetweenReads() {
+  const vm = require('vm'), fs = require('fs');
+  const source = fs.readFileSync(require.resolve('../lib/d3d-command-stream'), 'utf8');
+  for (let flipAt = 0; flipAt < 8; flipAt++) {
+    let errorReads = 0;
+    const atomics = Object.assign(Object.create(Atomics), {
+      load(view, index) {
+        if (index === CTRL.ERROR) return errorReads++ < flipAt ? 0 : 1;
+        return Atomics.load(view, index);
+      },
+      wait() { return 'timed-out'; },
+    });
+    const context = vm.createContext({ SharedArrayBuffer, ArrayBuffer, Uint8Array, Int32Array,
+      DataView, Atomics: atomics, performance, RenderWorker: { SharedPacketPool, SubmissionQueue } });
+    vm.runInContext(source, context);
+    const encoder = new context.D3DCommandStream.Encoder({ strictReady: true, explicitFence: true,
+      workerFactory: () => ({ postMessage() {}, terminate() {} }) });
+    Atomics.store(encoder.control, CTRL.READY, 1);
+    let outcome;
+    try { outcome = 'returned ' + encoder.fence(); } catch (error) { outcome = error.message; }
+    assert.strictEqual(outcome, 'Shared render worker failed',
+      `failure stored before ERROR read ${flipAt} must throw`);
+    assert.strictEqual(encoder.stats.fallbacks, 0);
+  }
+}
+
 // A real parked producer: its event loop cannot deliver render error events.
 // The main thread must wake startup and fence waits through shared control.
 async function probe(mode) {
@@ -110,6 +141,7 @@ async function probe(mode) {
 (async () => {
   packetOwnership();
   browserDependencyOrder();
+  errorStoreBetweenReads();
   const ready = await probe('ready');
   assert.strictEqual(ready.result, 1); assert.strictEqual(ready.fallbacks, 0);
   for (const mode of ['startup-error', 'fence-error']) {

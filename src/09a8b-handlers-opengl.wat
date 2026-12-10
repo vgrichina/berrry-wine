@@ -1372,7 +1372,7 @@
     (if (i32.eqz (local.get $ctx)) (then (return (i32.const 0))))
     (local.set $p (i32.load offset=760 (local.get $ctx)))
     (if (i32.eqz (local.get $p)) (then
-      (local.set $p (call $gl_list_alloc (i32.const 312)))
+      (local.set $p (call $gl_list_alloc (i32.const 328)))
       (if (i32.eqz (local.get $p)) (then (unreachable)))
       (call $gl_texture_object_init (i32.add (local.get $p) (i32.const 80)) (i32.const 0xde0))
       (call $gl_texture_object_init (i32.add (local.get $p) (i32.const 136)) (i32.const 0xde1))
@@ -1753,6 +1753,9 @@
     (if (i32.load offset=292 (local.get $b)) (then (call $heap_free (call $w2g (i32.load offset=292 (local.get $b))))))
     (if (i32.load offset=200 (local.get $b)) (then (call $heap_free (call $w2g (i32.load offset=200 (local.get $b))))))
     (if (i32.load offset=296 (local.get $b)) (then (call $heap_free (call $w2g (i32.load offset=296 (local.get $b))))))
+    ;; +312 and +320 are the upload staging blocks, guest pointers ($gl_g2_staging).
+    (if (i32.load offset=312 (local.get $b)) (then (call $heap_free (i32.load offset=312 (local.get $b)))))
+    (if (i32.load offset=320 (local.get $b)) (then (call $heap_free (i32.load offset=320 (local.get $b)))))
     (call $heap_free (call $w2g (local.get $b))))
 
   ;; Reclaim deleted generations only after their final context/attribute
@@ -2991,8 +2994,7 @@
     (local.set $size (i32.shl (i32.mul (local.get $w) (local.get $h))
       (select (i32.const 2) (i32.const 4) (local.get $fast))))
     (if (i32.eq (i32.load offset=4 (local.get $s)) (i32.const 0x8064)) (then (local.set $size (i32.const 0))))
-    (local.set $g (call $gl_alloc_affine (i32.add (local.get $size) (i32.const 40))))
-    (if (i32.eqz (local.get $g)) (then (unreachable)))
+    (local.set $g (call $gl_g2_staging (local.get $ctx) (i32.const 320) (i32.add (local.get $size) (i32.const 40))))
     (local.set $out (call $g2w (local.get $g)))
     ;; The fast path writes every texel of every row when there is a source.
     (memory.fill (local.get $out) (i32.const 0) (i32.add (i32.const 40)
@@ -3031,8 +3033,7 @@
           (br_if $pixels (i32.lt_u (local.get $x) (local.get $w))))
         (local.set $row (i32.add (local.get $row) (i32.const 1)))
         (br_if $rows (i32.lt_u (local.get $row) (local.get $h))))))
-    (drop (call $gl_wat_encode_call (select (i32.const 159) (i32.const 158) (local.get $sub)) (local.get $out) (i32.const 0)))
-    (call $heap_free (local.get $g)))
+    (drop (call $gl_wat_encode_call (select (i32.const 159) (i32.const 158) (local.get $sub)) (local.get $out) (i32.const 0))))
 
   (func $gl_2d_store (param $sub i32) (param $s i32) (result i32)
     (local $ctx i32) (local $error i32) (local $record i32) (local $object i32)

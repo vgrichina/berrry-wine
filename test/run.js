@@ -842,6 +842,9 @@ const PEEK_SPIN_STACK_BYTES = parseInt(getArg('peek-spin-stack-bytes', ''), 10);
 // app's virtualAllocTop; see lib/process-boot.js applyVirtualAllocTop).
 const VIRTUAL_ALLOC_TOP_ARG = getArg('virtual-alloc-top', null);
 const TRACE_HOST = getArg('trace-host', null); // --trace-host=fn1,fn2: wrap arbitrary host fns to log args+return
+// --trace-vm-rejections[=N]: print the first N (max 16) refused sparse VirtualAlloc commits with the
+// refusal branch ([vm-rejection] lines, src/10-helpers.wat $virtual_commit_report_refusal).
+const TRACE_VM_REJECTIONS = args.includes('--trace-vm-rejections') ? 16 : parseInt(getArg('trace-vm-rejections', '0'), 10) || 0;
 // --host-census[=N]: count every host import, print a histogram every N calls
 // straight to stdout. For batches that never return, where buffered logs never
 // get drained. Default 1M keeps a healthy run nearly silent.
@@ -3021,7 +3024,8 @@ async function main() {
   if (AUDIO_STATS) traceCategories.add('audio-stats');
   if (TRACE_NET) traceCategories.add('net');
   if (TRACE_WIN16) traceCategories.add('win16');
-  const traceHostNames = TRACE_HOST ? new Set(TRACE_HOST.split(',').map(s => s.trim()).filter(Boolean)) : null;
+  const traceHostNames = (TRACE_HOST || TRACE_VM_REJECTIONS) ? new Set((TRACE_HOST || '').split(',').map(s => s.trim()).filter(Boolean)) : null;
+  if (TRACE_VM_REJECTIONS) traceHostNames.add('heap_oom_trace');
 
   const apiTable = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'src', 'api_table.json'), 'utf8'));
   const apiByName = new Map(apiTable.map(e => [e.name, e]));
@@ -12126,6 +12130,9 @@ async function main() {
           if (te && te.set_bp) te.set_bp(traceAtAddr);
         }
       }
+    }
+    if (TRACE_VM_REJECTIONS && batch === 0 && instance.exports.set_virtual_rejection_trace) {
+      instance.exports.set_virtual_rejection_trace(TRACE_VM_REJECTIONS);
     }
     // --trace-esp: arm range once
     if (traceEspOn && batch === 0 && instance.exports.set_trace_esp) {

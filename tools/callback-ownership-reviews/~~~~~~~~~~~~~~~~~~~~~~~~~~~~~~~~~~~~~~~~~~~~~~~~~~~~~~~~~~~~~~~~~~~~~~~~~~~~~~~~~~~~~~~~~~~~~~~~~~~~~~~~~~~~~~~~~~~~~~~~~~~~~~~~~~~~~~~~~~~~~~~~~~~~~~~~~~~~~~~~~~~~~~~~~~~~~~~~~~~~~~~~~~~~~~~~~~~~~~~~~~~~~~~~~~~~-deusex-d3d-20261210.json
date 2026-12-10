@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "5fbb96f4d5ac20ace192418f8872b99b663feaf26d4747a28790ede66e1548cc",
+      "sha256": "959a82db521cbdf310345021cf8f06489db28d85ae89d5c75c1a9dec58a35f84",
+      "reason": "Deus Ex demo browserIniSet: D3DDrv at 32-bit colour replaces GlideDrv (data only, no callbacks); renderer comment updated"
+    }
+  ]
+}

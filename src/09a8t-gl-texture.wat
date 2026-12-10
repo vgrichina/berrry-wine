@@ -241,9 +241,8 @@
     (local.set $bytes (i32.shl (i32.mul (local.get $w) (local.get $h)) (i32.const 2)))
     ;; +8 bytes per row of slack: the record's extent may be computed with
     ;; the guest's UNPACK_ALIGNMENT even though the rows are tight.
-    (local.set $g (call $gl_alloc_affine (i32.add (i32.add (i32.const 64) (local.get $bytes))
+    (local.set $g (call $gl_g2_staging (local.get $ctx) (i32.const 312) (i32.add (i32.add (i32.const 64) (local.get $bytes))
       (i32.shl (local.get $h) (i32.const 3)))))
-    (if (i32.eqz (local.get $g)) (then (unreachable)))
     (local.set $s (call $g2w (local.get $g)))
     (memory.fill (local.get $s) (i32.const 0) (i32.add (i32.add (i32.const 64) (local.get $bytes))
       (i32.shl (local.get $h) (i32.const 3))))
@@ -341,11 +340,47 @@
     (call $heap_free (local.get $g)))
 
   ;; After the flush: glReadPixels' tight RGBA8 is put through pixel
-  ;; transfer and PACK into the guest's buffer; then the block is freed.
+  ;; transfer and PACK into the guest's buffer. The block stays with the
+  ;; context for the next call (see $gl_g2_staging).
   (func $gl_g2_emit_done (param $op i32) (param $stack i32) (param $g i32)
     (if (i32.eq (local.get $op) (i32.const 17)) (then
-      (call $gl_g2_pack_read_pixels (local.get $stack) (i32.add (local.get $g) (i32.const 64)))))
-    (call $heap_free (local.get $g)))
+      (call $gl_g2_pack_read_pixels (local.get $stack) (i32.add (local.get $g) (i32.const 64))))))
+
+  ;; A context's staging block, at least $need bytes: guest pointer at texture
+  ;; block +$slot, capacity at +$slot+4. Two slots, because both blocks are
+  ;; live at once: +312 is $gl_g2_emit_prepare's, held until
+  ;; $gl_g2_emit_done inside one locked encode (a borrowed record is flushed
+  ;; before done); +320 is $gl_2d_upload's canonical image, held across the
+  ;; encode it feeds. Neither outlives its call, so one block per slot per
+  ;; context serves every call. It grows by doubling and is released with the
+  ;; context ($gl_texture_free).
+  ;;
+  ;; A heap_alloc + heap_free per call is what these replace. Deus Ex on
+  ;; OpenGlDrv uploads every mip of every texture it touches -- 42k blocks
+  ;; from 256KB down while 00_Training loads -- and the first-fit heap split
+  ;; the freed large blocks for the small mips, so each large mip grew a new
+  ;; arena. The sparse pool held 230MB of such arenas, 99.8% full, and the
+  ;; next VirtualAlloc failed: "Ran out of virtual memory".
+  (func $gl_g2_staging (param $ctx i32) (param $slot i32) (param $need i32) (result i32)
+    (local $b i32) (local $cap i32) (local $g i32)
+    (local.set $b (i32.add (call $gl_texture_block_for (local.get $ctx)) (local.get $slot)))
+    (local.set $cap (i32.load offset=4 (local.get $b)))
+    (if (i32.ge_u (local.get $cap) (local.get $need))
+      (then (return (i32.load (local.get $b)))))
+    (if (i32.load (local.get $b))
+      (then (call $heap_free (i32.load (local.get $b)))))
+    (i32.store (local.get $b) (i32.const 0))
+    (i32.store offset=4 (local.get $b) (i32.const 0))
+    (if (i32.lt_u (local.get $cap) (i32.const 0x10000)) (then (local.set $cap (i32.const 0x10000))))
+    (block $sized (loop $double
+      (br_if $sized (i32.ge_u (local.get $cap) (local.get $need)))
+      (local.set $cap (i32.shl (local.get $cap) (i32.const 1)))
+      (br $double)))
+    (local.set $g (call $gl_alloc_affine (local.get $cap)))
+    (if (i32.eqz (local.get $g)) (then (unreachable)))
+    (i32.store (local.get $b) (local.get $g))
+    (i32.store offset=4 (local.get $b) (local.get $cap))
+    (local.get $g))
 
   (func $gl_g2_pack_read_pixels (param $stack i32) (param $rgba i32)
     (local $w i32) (local $h i32) (local $format i32) (local $type i32) (local $out i32)

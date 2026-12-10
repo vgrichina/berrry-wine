@@ -51,9 +51,12 @@ const extraWat = String.raw`
     (call $handle_IDirectDrawSurface_GetAttachedSurface (local.get $surface) (local.get $caps)
       (local.get $out) (i32.const 0) (i32.const 0) (i32.const 0))
     (i32.load offset=0 (global.get $reg_base)))
-  (func (export "fv_caps") (param $driver i32)
-    (call $handle_IDirectDraw_GetCaps (i32.const 0) (local.get $driver) (i32.const 0)
-      (i32.const 0) (i32.const 0) (i32.const 0)))
+  ;; GetCaps validates its this pointer (DDERR_INVALIDOBJECT otherwise), so
+  ;; the fixture passes the live IDirectDraw and returns EAX.
+  (func (export "fv_caps") (param $ddraw i32) (param $driver i32) (result i32)
+    (call $handle_IDirectDraw_GetCaps (local.get $ddraw) (local.get $driver) (i32.const 0)
+      (i32.const 0) (i32.const 0) (i32.const 0))
+    (i32.load offset=0 (global.get $reg_base)))
   ;; Every guest-call fixture passes a non-zero name_ptr: the Lock/Blt gates
   ;; only apply to guest calls (internal callers pass 0).
   (func (export "fv_flip") (param $surface i32) (param $flags i32)
@@ -250,9 +253,10 @@ const ok = (name, cond, detail = '') => { assert(cond, `${name} ${detail}`); pas
 
   // ---- 4. NOVSYNC / INTERVALn need the driver caps ---------------------------
   for (let i = 0; i < 380; i += 4) wat.guest_write32(caps + i, 0);
-  wat.guest_write32(caps, 380); wat.fv_esp(ESP0); wat.fv_caps(caps);
+  wat.guest_write32(caps, 380); wat.fv_esp(ESP0);
+  ok('GetCaps on the live IDirectDraw succeeds', wat.fv_caps(ddraw, caps) === S_OK);
   ok('GetCaps reports neither DDCAPS2_FLIPNOVSYNC nor DDCAPS2_FLIPINTERVAL by default',
-    (r32(caps + 8) & 0x00600000) === 0);
+    (r32(caps + 8) & 0x00600000) === 0 && (r32(caps + 8) & 0xA0001) === 0xA0001);
   flipDone(); call(wat.fv_flip, front, WAIT);
   flipDone();
   r = call(wat.fv_flip, front, NOVSYNC);
@@ -263,7 +267,7 @@ const ok = (name, cond, detail = '') => { assert(cond, `${name} ${detail}`); pas
   ok('without the cap INTERVAL2 flips at the next blank',
     (wat.test_flip_pending_due_ms() >>> 0) === (wat.test_vblank_next_boundary(t0) >>> 0));
   wat.set_flip_caps(0x00600000);
-  wat.fv_esp(ESP0); wat.fv_caps(caps);
+  wat.fv_esp(ESP0); wat.fv_caps(ddraw, caps);
   ok('with them, GetCaps reports both', (r32(caps + 8) & 0x00600000) === 0x00600000 && (r32(caps + 8) & 0xA0001) === 0xA0001);
   flipDone();
   const t1 = clock.now;
