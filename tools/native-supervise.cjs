@@ -298,6 +298,12 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   let cleanupTimer;
   const cleanupReached = new Promise(r => { cleanupTimer = setTimeout(r, Math.min(2 ** 31 - 1, cleanup_deadline * 1000 - Date.now())); });
   await Promise.race([exited, cleanupReached]);
+  // A cancellation delivered before the child exited can still be queued
+  // behind the exit callback in the same poll (macOS reports child exit by
+  // kqueue, not SIGCHLD order). Everything below up to removing the listeners
+  // can finish in that callback's microtasks, which silently dropped it from
+  // the receipt. Let already-delivered signal callbacks run first.
+  await new Promise(resolve => setImmediate(resolve));
   if (status) note('exit', status);
 
   // The direct child is gone (or the cleanup deadline passed): sweep whatever

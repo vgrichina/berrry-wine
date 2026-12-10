@@ -26,10 +26,13 @@ const outgoing = r => r.events.filter(e => e.kind === 'signal');
 async function fixture(role, mode, dir) {
   if (role === 'cli' || role === 'witness') {
     const timer = setTimeout(() => process.exit(90), 7000);
+    // Nested scopes deliver TERM twice (outer directly and via the inner
+    // supervisor). Node restores SIG_DFL while a naturally draining process
+    // tears down, so a late second TERM there kills it by signal (inner
+    // receipt signal SIGTERM -> exit 143). Exit from the handler instead.
     process.on('SIGTERM', () => {
       write(dir, role + '-term.json', {pid: process.pid, signal: 'SIGTERM'});
-      clearTimeout(timer); process.exitCode = 0; process.stdin.pause();
-      process.stdin.destroy();
+      process.exit(0);
     });
     if (role === 'witness') {
       write(dir, 'witness-ready.json', {pid: process.pid});
@@ -115,7 +118,9 @@ async function fixture(role, mode, dir) {
       ? [process.execPath, __filename, 'controller', mode, dir]
       : [process.execPath, __filename, 'cli', mode, dir];
   const pending = supervise(path.join(dir, role === 'inner' ? 'inner' : 'native'), command, {
-    level: 'pgid', stdio: 'inherit', pollMs: 10, grace: 0.1,
+    // Orderly exits never wait for grace; it only bounds KILL escalation. At
+    // 0.1 s a loaded runner escalated before the nested scope could close.
+    level: 'pgid', stdio: 'inherit', pollMs: 10, grace: 1,
     deadline: now() + (mode === 'runtime' ? 0.9 : 4), cleanup_deadline: now() + 5,
   });
   if (mode === 'local-event') {
@@ -168,10 +173,13 @@ async function main() {
         assert.equal(waited.signal, null, stderr);
         assert(waited.stdoutEOF && waited.stderrEOF, 'actual close and both output EOFs');
         if (mode.startsWith('admission-')) {
+          // A fixture that threw (e.g. no flock(1) on macOS) never writes the
+          // close file; report its stderr rather than a bare ENOENT.
+          assert.equal(waited.code, 0, stderr);
           const a = read(dir, 'admission-close.json');
           assert.equal(a.status, mode === 'admission-expiry' ? 'queue-timeout' : 'cancelled');
           assert.equal(a.exit, mode === 'admission-expiry' ? 75 : 130);
-          assert.deepEqual(a.slots, []); assert.equal(waited.code, 0);
+          assert.deepEqual(a.slots, []);
           assert(!fs.existsSync(path.join(dir, 'unexpected-entry.json')));
           assert(!fs.existsSync(path.join(dir, 'native')), 'no native scope or guest entered');
           console.log(JSON.stringify({mode, waited, admission: a, sender: null}));
