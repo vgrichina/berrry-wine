@@ -11,7 +11,12 @@ const { makeFixture, iat } = require('../tools/kernel32-native-fixture');
 async function main() {
   const moduleBytes = process.argv[2] ? fs.readFileSync(process.argv[2]) : require('./compile-src').compileSrcWasm();
   console.log('module sha256', crypto.createHash('sha256').update(moduleBytes).digest('hex'));
-  const { exports: e, memory } = await bootRenderHarness({ fonts: 'none', prebuiltModule: new WebAssembly.Module(moduleBytes) });
+  const { exports: e, memory } = await bootRenderHarness({ fonts: 'none', prebuiltModule: new WebAssembly.Module(moduleBytes),
+    // In-process system-heap authority, as the sibling shared-input tests use.
+    // The default CLI route is one named-event Worker round trip per guest
+    // word; read()/put() move a 33 KB HEAP_SHARED buffer several times per
+    // query, so that route made this test 150-300 s on CI (timeout at 300).
+    beforeInstantiate: ctx => { ctx.sharedHeapOperation = require('../lib/shared-heap').systemOperation; } });
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
   assert(require('../lib/process-boot').checkLoadPeEntry(e.load_pe(pe.length)));
