@@ -8887,13 +8887,20 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   (func $handle_IDirectDrawPalette_GetEntries (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $entry i32) (local $pal_wa i32)
+    (local $entry i32) (local $pal_wa i32) (local $src_wa i32) (local $len i32) (local $i i32)
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (local.set $pal_wa (load.field DxObject misc1 (local.get $entry)))
     (if (local.get $pal_wa) (then
-      (call $memcpy (call $g2w (local.get $arg4))
-        (i32.add (local.get $pal_wa) (i32.mul (local.get $arg2) (i32.const 4)))
-        (i32.mul (local.get $arg3) (i32.const 4)))))
+      (local.set $src_wa (i32.add (local.get $pal_wa) (i32.mul (local.get $arg2) (i32.const 4))))
+      (local.set $len (i32.mul (local.get $arg3) (i32.const 4)))
+      ;; The palette is emulator-owned; the caller's output may be HEAP_SHARED.
+      ;; Guest stores preserve its authority without exposing a linear alias.
+      (block $done (loop $copy
+        (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
+        (call $gs8 (i32.add (local.get $arg4) (local.get $i))
+          (i32.load8_u (i32.add (local.get $src_wa) (local.get $i))))
+        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+        (br $copy)))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
 
