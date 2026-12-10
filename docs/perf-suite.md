@@ -152,6 +152,33 @@ III's from `scratch/runs/20261210T0500Z-h3-profile`. Windows were shortened to
 5-10 s of CPU on the box. Instructions do not need long windows; CPU would, which
 is one more reason it is secondary.
 
+### Same-build A/B (runtime switches)
+
+To measure a runtime switch rather than a commit, give both roles the same
+commit and the flags per role:
+
+```sh
+node tools/perf-suite.js --box=bx_ID --baseline=SHA --candidate=SHA --variant=x87-folds --reps=3
+node tools/perf-suite.js --box=bx_ID --baseline=SHA --candidate=SHA --candidate-args="--no-uop" --candidate-set=set_uop:0
+```
+
+- `--variant=NAME` picks a preset (`VARIANTS` in `tools/perf-release-suite.js`):
+  `null` (identical flags: the noise arm, run it alongside), `x87-folds`,
+  `no-copy64`, `both`, `folds` (every fold off vs every fold on).
+- `--baseline-args` / `--candidate-args` append `test/run.js` flags to that
+  role's game and startup jobs; `--baseline-set` / `--candidate-set` pass
+  `perf-micro.js --set=export:value,...` to the micro group, which calls those
+  exports after load and refuses one the build does not have. The micro group
+  runs the threaded tier only (`$uop_enabled` is 0 in a raw instance), so it
+  measures what a fold does to threaded code, not what reaches the µop tier.
+- A variant also runs the workloads marked `"extra": true` (`mcm`,
+  `ut2003`): apps a fold targets that are not in the release set. Name them in
+  `--workloads` to include them without a variant.
+- The commit is built once. A run with role flags is never `--publish`ed:
+  perf-history is one point per build.
+- Identity still voids a series: a switch that changes the end frame or API
+  counts is a correctness finding, not a speed one.
+
 ## Speed
 
 - **Builds are cached** on the box per commit (`~/perf-suite/builds/<sha>`) and

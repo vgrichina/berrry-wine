@@ -6,7 +6,8 @@
 //
 //   node perf-release-runner.js --plan=plan.json --out=rows.jsonl [--lanes=4]
 //
-// plan.json: { builds: { <label>: { dir, wasm } }, workloads: [...], jobs: [{ build, workload, rep }],
+// plan.json: { builds: { <label>: { dir, wasm, args?, microSet? } }, workloads: [...], jobs: [{ build, workload, rep }],
+//   (args: extra test/run.js flags for that role's game jobs; microSet: perf-micro --set=)
 //              perf: true|false, binDir }
 //
 // A game job is test/run.js in the build's own checkout, wrapped in
@@ -77,7 +78,8 @@ async function gameJob(job) {
   const end = windowed ? w.window[1] : w.maxBatches;
   const input = [...w.input, `${end + 1}:png:${png}`].join(',');
   const args = ['--require', path.join(BIN, 'perf-window-preload.cjs'), 'test/run.js', '--no-build', '--quiet-api',
-    '--quiet-blocks', '--stuck-after=0', '--no-close', '--max-seconds=600', ...w.args.map(a => a.split('${BIN}').join(BIN)), `--input=${input}`,
+    '--quiet-blocks', '--stuck-after=0', '--no-close', '--max-seconds=600', ...w.args.map(a => a.split('${BIN}').join(BIN)),
+    ...(b.args || []), `--input=${input}`,
     `--max-batches=${end + 2}`];
   if (windowed) args.push(`--cpu-window=${w.window[0]}:${w.window[1]}`);
   const usePerf = plan.perf !== false;
@@ -108,7 +110,8 @@ async function gameJob(job) {
 
 async function microJob(job) {
   const b = plan.builds[job.build];
-  const args = [path.join(BIN, 'perf-micro.js'), `--wasm=${b.wasm}`, '--json', ...(plan.perf !== false ? ['--perf'] : [])];
+  const args = [path.join(BIN, 'perf-micro.js'), `--wasm=${b.wasm}`, '--json', ...(plan.perf !== false ? ['--perf'] : []),
+    ...(b.microSet ? [`--set=${b.microSet}`] : [])];
   const r = await run(process.execPath, args, { cwd: b.dir }, 600e3);
   const row = { build: job.build, workload: job.workload, rep: job.rep, group: 'micro', exit: r.code, jobWallMs: r.wallMs };
   try { row.shapes = JSON.parse(r.out.trim().split('\n').pop()).rows; } catch (e) { row.error = `perf-micro output: ${e.message}`; row.tail = r.err.slice(-2000); }

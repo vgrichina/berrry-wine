@@ -1535,6 +1535,62 @@
    ],
    "jsonStart": "[",
    "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600"
+  },
+  {
+   "id": "mcm",
+   "group": "game",
+   "extra": true,
+   "what": "Motocross Madness trial race (x87 island folds; D3DIM, --dx-surfaces)",
+   "args": [
+    "--app=mcm",
+    "--dx-surfaces",
+    "--branch-clock"
+   ],
+   "input": [
+    "200:dlg-cmd:1",
+    "10000:keydown:65",
+    "10005:keypress:65",
+    "10010:keyup:65",
+    "10400:mousedown:221:236",
+    "10440:mouseup:221:236",
+    "12000:mousedown:445:45",
+    "12040:mouseup:445:45",
+    "14000:mousedown:445:45",
+    "14040:mouseup:445:45",
+    "24000:mousedown:338:442",
+    "24040:mouseup:338:442",
+    "26000:mousedown:338:442",
+    "26040:mouseup:338:442",
+    "28000:mousedown:338:442",
+    "28040:mouseup:338:442"
+   ],
+   "window": [
+    150000,
+    185000
+   ],
+   "source": "docs/d3d-backend-coverage.md mcm route; scratch/runs/20261210T0630Z-x87-refold",
+   "note": "extra: runs only with --variant or --workloads=mcm"
+  },
+  {
+   "id": "ut2003",
+   "group": "game",
+   "extra": true,
+   "what": "Unreal Tournament 2003 boot and intro (MSVC MMX copy64 fold)",
+   "args": [
+    "--app=ut2003_demo",
+    "--d3d9-renderer=software",
+    "--d3d9-programmable",
+    "--batch-size=200000",
+    "--screen=1100x840",
+    "--branch-clock"
+   ],
+   "input": [],
+   "window": [
+    100,
+    290
+   ],
+   "source": "docs/re-notes/unreal-family-demos.md route; window ends before the software-D3D crash (batch 298 under --branch-clock, main 208dcdabd)",
+   "note": "extra: runs only with --variant or --workloads=ut2003"
   }
  ]
 }

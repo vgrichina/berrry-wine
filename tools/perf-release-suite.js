@@ -22,6 +22,15 @@
 //   --republish         re-render perf-history's index.html/history.json and the story
 //                       block from the results already on the branch (no new run)
 //
+// Same-build A/B (runtime flags, not commits): --baseline may equal --candidate.
+//   --variant=NAME      a preset from VARIANTS below (e.g. x87-folds, no-copy64,
+//                       folds, null = the noise arm); also adds the workloads
+//                       marked "extra" (apps a fold targets) unless --workloads
+//   --baseline-args="..." / --candidate-args="..."   extra test/run.js flags
+//   --baseline-set=..   / --candidate-set=..         perf-micro --set= exports
+//                       (the micro group runs the threaded tier only)
+//   A run with role args is never --publish'ed: history is per build.
+//
 // The box keeps a cache between runs (~/perf-suite): one clone, one built
 // checkout per commit (built once, reused forever), and game files rsynced
 // from this machine (rsync's size+mtime check: unchanged files cost nothing).
@@ -45,6 +54,20 @@ const sh = (cmd, args, o = {}) => {
   return r;
 };
 const git = (args, o) => sh('git', args, { cwd: ROOT, ...o }).stdout.trim();
+// Same-build arms. Defaults on main: x87 folds off (opt-in), MMX copy64 on.
+// docs/perf-suite.md "Same-build A/B"; docs/uop-tier-design.md §35.
+// run.js arms pipeline4/affine fusion by default; a raw perf-micro instance does not.
+const X87ON = 'set_x87_pipeline4_fusion:1,set_x87_affine_fusion:1,set_x87_folds:1';
+const VARIANTS = {
+  null: { what: 'noise arm: identical flags in both roles' },
+  'x87-folds': { what: 'x87 fuse pass on (--x87-folds)', candidate: ['--x87-folds'], candidateSet: X87ON },
+  'no-copy64': { what: 'MMX copy64 fold off', candidate: ['--no-fold=mmx-copy64'], candidateSet: 'set_mmx_copy64:0' },
+  both: { what: 'x87 folds on and MMX copy64 off', candidate: ['--x87-folds', '--no-fold=mmx-copy64'],
+    candidateSet: `${X87ON},set_mmx_copy64:0` },
+  folds: { what: 'every x87/MMX fold off (baseline) vs every one on (candidate)', baseline: ['--no-fold=mmx-copy64'],
+    baselineSet: 'set_mmx_copy64:0', candidate: ['--x87-folds'], candidateSet: X87ON },
+};
+const splitArgs = s => (s ? s.split(/\s+/).filter(Boolean) : []);
 const REMOTE_BIN_FILES = ['perf-micro.js', 'perf-window.cjs', 'perf-window-preload.cjs', 'perf-release-runner.js', 'perf-release-workloads.json'];
 
 // -------------------------------------------------------------------- box --
@@ -116,7 +139,8 @@ function prepareBox(c, builds) {
   log('box: perf counters, clone, builds');
   // perf needs user-space counters; the box's default paranoid level is 4.
   const paranoid = c.ssh('sudo -n sysctl -qw kernel.perf_event_paranoid=1 2>/dev/null; cat /proc/sys/kernel/perf_event_paranoid', { allowFail: true }).stdout.trim();
-  const shas = builds.map(b => b.commit).join(' ');
+  // A same-build A/B names one commit twice: build it once.
+  const shas = [...new Set(builds.map(b => b.commit))].join(' ');
   const script = [
     'set -e', `mkdir -p ${REMOTE}/builds ${REMOTE}/files ${REMOTE}/bin`, `cd ${REMOTE}`,
     '[ -d repo/.git ] || git clone -q https://github.com/vgrichina/berrry-wine.git repo',
@@ -142,8 +166,7 @@ function prepareBox(c, builds) {
   const out = c.ssh(`bash ${REMOTE}/prepare.sh`).stdout.trim().split('\n');
   for (const line of out) {
     const [commit, sha, bytes, secs] = line.split(' ');
-    const b = builds.find(x => x.commit === commit);
-    if (b) Object.assign(b, { wasmSha256: sha, wasmBytes: +bytes, buildSeconds: secs === 'null' ? null : +secs, dir: `${REMOTE}/builds/${commit}` });
+    for (const b of builds.filter(x => x.commit === commit)) Object.assign(b, { wasmSha256: sha, wasmBytes: +bytes, buildSeconds: secs === 'null' ? null : +secs, dir: `${REMOTE}/builds/${commit}` });
   }
   return { paranoid: Number(paranoid) };
 }
@@ -164,7 +187,7 @@ function syncFiles(c, workloads, filesRoot) {
 }
 
 // Longest jobs first, builds interleaved, so the lanes finish together.
-const COST_HINT = { starcraft: 60, castle_gm5: 36, jazz2: 34, heroes3: 30, quake2_soft: 17, micro: 12, heroes2: 9, moorhuhn: 8, raster: 8, gdi_blit: 7 };
+const COST_HINT = { starcraft: 60, castle_gm5: 36, jazz2: 34, heroes3: 30, mcm: 28, ut2003: 14, quake2_soft: 17, micro: 12, heroes2: 9, moorhuhn: 8, raster: 8, gdi_blit: 7 };
 function planJobs(workloads, builds, reps) {
   const jobs = [];
   for (let rep = 0; rep < reps; rep++) {
@@ -307,10 +330,21 @@ async function main() {
   const filesRoot = path.resolve(opt('files-root', path.dirname(path.resolve(ROOT, git(['rev-parse', '--git-common-dir'])))));
   const allW = JSON.parse(fs.readFileSync(path.join(__dirname, 'perf-release-workloads.json'), 'utf8')).workloads;
   const pick = opt('workloads');
-  const workloads = pick ? allW.filter(w => pick.split(',').includes(w.id)) : allW;
+  const variantName = opt('variant');
+  const variant = variantName ? VARIANTS[variantName] : {};
+  if (!variant) throw new Error(`unknown --variant=${variantName}; one of ${Object.keys(VARIANTS).join(', ')}`);
+  const workloads = pick ? allW.filter(w => pick.split(',').includes(w.id)) : allW.filter(w => !w.extra || variantName);
 
   git(['fetch', '-q', 'origin']);
   const builds = [{ role: 'baseline', ...resolveBuild(opt('baseline')) }, { role: 'candidate', ...resolveBuild(opt('candidate')) }];
+  for (const b of builds) {
+    b.args = [...(variant[b.role] || []), ...splitArgs(opt(`${b.role}-args`))];
+    b.microSet = [variant[`${b.role}Set`], opt(`${b.role}-set`)].filter(Boolean).join(',');
+    if (b.args.length || b.microSet) b.label += ` [${b.args.join(' ') || b.microSet}]`;
+  }
+  const armed = Boolean(variantName) || builds.some(b => b.args.length || b.microSet);
+  if (armed && flag('publish')) throw new Error('--publish takes a release comparison, not a same-build A/B (role args or --variant)');
+  if (variantName) log(`variant ${variantName}: ${variant.what}`);
   log(`baseline ${builds[0].label} ${builds[0].commit.slice(0, 9)}, candidate ${builds[1].label} ${builds[1].commit.slice(0, 9)}`);
   const c = await connect(boxId, stateDir);
   const phases = {};
@@ -326,7 +360,8 @@ async function main() {
   const home = c.ssh('echo $HOME').stdout.trim();
   const abs = p => p.replace(/^~/, home);
   const plan = {
-    builds: Object.fromEntries(builds.map(b => [b.role, { dir: abs(b.dir), wasm: abs(`${b.dir}/build/wine-assembly.wasm`) }])),
+    builds: Object.fromEntries(builds.map(b => [b.role, { dir: abs(b.dir), wasm: abs(`${b.dir}/build/wine-assembly.wasm`),
+      args: b.args, microSet: b.microSet }])),
     workloads, jobs: planJobs(workloads, builds, reps), perf: !flag('no-perf') && prep.paranoid <= 1, binDir: abs(binDir),
   };
   if (!plan.perf) log(`WARNING: perf counters unavailable (paranoid=${prep.paranoid}); CPU and emulator counters only`);
@@ -350,8 +385,8 @@ async function main() {
       perf: boxInfo[5], perfParanoid: prep.paranoid },
     files: sync,
     builds: Object.fromEntries(builds.map(b => [b.role, { ref: b.ref, label: b.label, commit: b.commit, commitDate: b.commitDate,
-      wasmSha256: b.wasmSha256, wasmBytes: b.wasmBytes, buildSeconds: b.buildSeconds }])),
-    workloads, rows,
+      wasmSha256: b.wasmSha256, wasmBytes: b.wasmBytes, buildSeconds: b.buildSeconds, args: b.args, microSet: b.microSet }])),
+    variant: variantName || null, workloads, rows,
   };
   finish(result, outDir);
   // Evidence record for the ops dashboard: written last.
@@ -373,5 +408,5 @@ async function main() {
   log(`done in ${(result.wallSeconds / 60).toFixed(1)} min; evidence ${outDir}`);
 }
 
-module.exports = { planJobs, resolveBuild, main };
+module.exports = { planJobs, resolveBuild, main, VARIANTS };
 if (require.main === module) main().catch(e => { console.error(`perf-suite: ${e.stack || e.message}`); process.exitCode = 1; });
