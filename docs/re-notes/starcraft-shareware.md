@@ -6,7 +6,84 @@ Registry id `starcraft_shareware` (`lib/apps.js`) mounts
 early investigations below is a different executable; its addresses and media
 must not be silently substituted for the registered demo.
 
-## Current-main loading investigation prerequisite (2026-12-10)
+## Restored official demo: Loading is progressing under an overloaded service clock (2026-12-10)
+
+Run `scratch/runs/starcraft-loading-20261210T2672/` is a fresh investigation
+after the laptop delivery at 18:24:30 UTC. All eleven registered source files
+are present and individually size/SHA-256 audited in `inputs.json`. The EXE is
+970,752 bytes, SHA-256
+`b2461f58aca73df0af402009f2a33fae85ce57626eb938479effd12e972c1c26`;
+the MPQ is 29,005,415 bytes, SHA-256
+`499655e14b20b7d63c4d4c34a126eee941dc56fb6be84322cf02cacf4aefebe3`.
+No earlier failed process or endpoint was resumed. The rebuilt module is
+`ba27df4c6310d8bab61fce8bf660c3396fb442584f24a4fe64140611f8901410`.
+
+The ordinary registered route reproduces the reported Loading screen:
+
+```sh
+node test/run.js --app=starcraft_shareware --no-build --quiet-api \
+  --quiet-blocks --max-batches=10000000 --max-seconds=60 \
+  --frame-stats --batch-stats --handler-hist --png=PATH
+```
+
+It reached 11,682 batches before the time bound, still displaying Loading
+(`noinput60.png`). The first exploratory invocation accidentally retained the
+default 200-batch limit and ended before window creation; its `ordinary.log`
+is retained but is **not** a 60-second observation. No frame-stat output here
+is a benchmark or a logical-game-frame measurement.
+
+The concrete guest milestones distinguish this from an input/API deadlock:
+
+- The main thread is in the asset loader at `0x004405bc`, returning
+  `WAIT_TIMEOUT` from `WaitForMultipleObjects(63, handles, TRUE, 50)` and
+  pumping messages/redrawing Loading between polls. The loader has 755 asset
+  entries. This is not a completed title waiting for a click.
+- A separate controlled run dispatched balanced mouse down/up at `(320,240)`
+  to window `0x10001` (`WM_LBUTTONDOWN/UP`, batches 5010/5030). The Loading
+  image stayed identical. The queued input reached the guest window procedure.
+- Storm's asynchronous file worker at original VA `0x15010140` actually runs,
+  reads MPQ bytes and signals completion events. Its current job at batch
+  5000 was `unit\bullet\blastcan.grp`; at 6500 and 10600 it was
+  `music\title.wav`. Among 422 live synchronization entries, the number of
+  signaled manual-reset events rose from 1 to 3 to 9 at those observations.
+  These are read-only observations, not injected signals or guest edits.
+- The MPQ reads advance through title-music data and wrap to its beginning
+  around batch 10035. Storm's queue selector (`0x15011370`) considers timed
+  jobs; its worker services the streaming audio while asset completion advances
+  slowly. `SmackDoFrame`/`SmackNextFrame` and the registered logical-step
+  verifier remained at zero in the earlier controlled Loading window, so this
+  is not a slowly advancing intro movie.
+
+With no clock flag, this app selects the service clock's default **5000
+blocks/guest-second**. At batch 10600, the shared guest time was 17,106,298 ms,
+with no injected idle milliseconds. The looping DirectSound voice was mono
+22,050 Hz/16-bit with a 262,144-byte ring. Audio consumption and guest clocks
+share that service time; the modeled CPU cannot keep up with the recurring
+music work while loading assets. This accounts for the observed Loading
+behavior without establishing a missing Win32, DirectDraw or input contract.
+
+A fresh bounded diagnostic changed only clock selection (`--real-ticks`,
+75-second maximum, no frozen start or counters). It reached the ordinary
+Strongarm mission card (`wall-now.png`). A normal down/up at `(320,240)` was
+dequeued and dispatched at batch 40908 and produced the visible animated
+briefing, objectives and Start/Cancel controls (`wall-click-response.png`).
+It exited on the control quit before Start; no mission gameplay was attempted.
+This is a diagnostic clock override, **not** proof that the default route is
+fixed, a performance comparison, or a recommendation to change its CPU price.
+
+The remaining blocker is a justified service-clock/audio-work affordability
+policy for this registered startup. The default route remains Loading at the
+tested bound, although it is making progress. No arbitrary CPU rate, wait,
+threshold, success stub, guest-state edit or speculative runtime fix was added;
+the laptop's clock/per-step performance work remains separate. Existing focused
+`test-guest-clock-source.js` (including actual CLI audio binding),
+`test-thread-manager.js` (manual events and atomic wait-all), and source-only
+`test-cli-tick-ms-input.js` pass. The Node 24.18.1 locked full build passes.
+Every owned emulator scope is closed with no leaked processes. The preparation
+recipe records default Loading and diagnostic briefing separately, with no new
+performance measurement or capture chain.
+
+## Closed pre-delivery prerequisite attempt (2656, 2026-12-10)
 
 Run `scratch/runs/starcraft-loading-20261210T2656/` attempted an ordinary,
 bounded registered launch with `--no-build --quiet-api --quiet-blocks
