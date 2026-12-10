@@ -1521,12 +1521,12 @@
   ;; 181: EndPaint(hwnd, lpPaintStruct) — release the paint DC. BeginPaint has
   ;; already validated its damage; subsequent invalidations must survive.
   (func $handle_EndPaint (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $hdc i32)
+    (local $hdc i32)
     (if (i32.and (i32.ne (local.get $arg1) (i32.const 0)) (i32.ne (local.get $arg0) (i32.const 0)))
       (then
-        (local.set $wa (call $g2w (local.get $arg1)))
-        ;; PAINTSTRUCT.hdc is at +0
-        (local.set $hdc (i32.load (local.get $wa)))
+        ;; PAINTSTRUCT.hdc is the only input field consumed. Read through the
+        ;; guest scalar client so shared-heap inputs need no linear pointer.
+        (local.set $hdc (call $gl32 (local.get $arg1)))
         (drop (call $host_release_dc (local.get $hdc)))
         ;; Child controls share the top-level canonical surface. Their queued
         ;; paint must run after the parent finishes, otherwise the parent's
