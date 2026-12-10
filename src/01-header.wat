@@ -3719,6 +3719,24 @@
   (global $wait_all (mut i32) (i32.const 0)) ;; WaitForMultipleObjects bWaitAll
   (global $wait_timeout (mut i32) (i32.const 0xFFFFFFFF))
   (global $wait_stack_bytes (mut i32) (i32.const 12))
+  ;; A parked finite MsgWaitForMultipleObjects(Ex) (yield 1, 24-byte frame):
+  ;; bit 31 marks the wait message-aware, bits 16-23 hold the MWMO_* flags and
+  ;; bits 0-15 the QS_* wake mask. WaitForMultipleObjectsEx parks with the
+  ;; same 24-byte frame, so the frame size cannot tell them apart; 0 = not a
+  ;; message wait. The scheduler wakes it on a handle, a queued message the
+  ;; mask accepts (msgwait_ready), or the deadline.
+  (global $wait_msg_mask (mut i32) (i32.const 0))
+  ;; How this instance's host can park a finite message-aware wait, set by
+  ;; the host (set_msgwait_park): 0 = it cannot (answer WAIT_TIMEOUT at once,
+  ;; the pre-park behaviour), 1 = its scheduler resolves yield 1 with
+  ;; $wait_msg_mask (ThreadManager: cooperative threads and the in-process
+  ;; main), 2 = re-enter the call each slice as a peek-spin park (yield 15)
+  ;; and keep the deadline here (a guest Worker, whose queue the page cannot
+  ;; see). The style-2 record: frame ESP (0 = none), start tick, timeout.
+  (global $msgwait_park_style (mut i32) (i32.const 0))
+  (global $msgwait_retry_esp (mut i32) (i32.const 0))
+  (global $msgwait_retry_start (mut i32) (i32.const 0))
+  (global $msgwait_retry_timeout (mut i32) (i32.const 0))
   ;; COM yield state — saved when yielding for async DLL fetch
   (global $com_clsid_ptr (mut i32) (i32.const 0))   ;; guest addr of CLSID
   (global $com_iid_ptr   (mut i32) (i32.const 0))   ;; guest addr of IID
@@ -4638,6 +4656,7 @@
   (global $wave_callback_saved_wait_all (mut i32) (i32.const 0))
   (global $wave_callback_saved_wait_timeout (mut i32) (i32.const 0))
   (global $wave_callback_saved_wait_stack_bytes (mut i32) (i32.const 0))
+  (global $wave_callback_saved_wait_msg_mask (mut i32) (i32.const 0))
   (global $wave_callback_saved_yield_reason (mut i32) (i32.const 0))
   (global $wave_callback_saved_yield_flag (mut i32) (i32.const 0))
 

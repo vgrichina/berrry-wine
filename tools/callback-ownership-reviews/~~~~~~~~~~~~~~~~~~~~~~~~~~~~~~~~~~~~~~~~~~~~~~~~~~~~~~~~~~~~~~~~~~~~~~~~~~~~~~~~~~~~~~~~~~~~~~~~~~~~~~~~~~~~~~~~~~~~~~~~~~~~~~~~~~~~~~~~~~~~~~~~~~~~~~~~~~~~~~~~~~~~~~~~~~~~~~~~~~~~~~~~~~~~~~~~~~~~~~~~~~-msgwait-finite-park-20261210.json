@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "df26c6ae56e8a045f6f90c31a39e88964e0814c9b111d83cdd889835e32af332",
+      "sha256": "ca7058850c6421317cc008a1fe31ac7d3e63e394fd6b0cd92958a758e3cb9a74",
+      "reason": "Review 20261210 msgwait (finite MsgWaitForMultipleObjects(Ex) park, 09a5b $msgwait_run): a wait with nothing ready now parks until a handle signals, a queued message its QS_* mask accepts, or the guest deadline, instead of answering WAIT_TIMEOUT at once. Hosts choose the park via set_msgwait_park: ThreadManager (in-process main and cooperative threads) resolves a yield-1 frame marked by the new $wait_msg_mask (polls handles through waitMultiple, the queue through the msgwait_ready export, completes with _completeWait); a guest Worker re-enters the call each slice as a peek-spin park (yield 15, $spin_park, EIP on $current_thunk_eip) with the deadline kept in WAT. $wait_msg_mask is saved/restored with the other wait globals (help macro frame +216, waveOut callback save) and cleared by clear_yield; slice results carry it as waitMsgMask. No new callback, continuation thunk or invocation lifetime; ownership remains pending. Covered by test/test-msgwait-park.js and test/test-msgwait-infinite.js."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "ed9284bce89a0ea4dcc0c86a49c4a84752e47e3d1070a775859a9e52eaf9ac97",
+      "sha256": "71e910a252ef8f36e6f24d4b3106381582d7863cdd48948eb5d810360bdbc1f8",
+      "reason": "Review 20261210 msgwait (finite MsgWaitForMultipleObjects(Ex) park, 09a5b $msgwait_run): a wait with nothing ready now parks until a handle signals, a queued message its QS_* mask accepts, or the guest deadline, instead of answering WAIT_TIMEOUT at once. Hosts choose the park via set_msgwait_park: ThreadManager (in-process main and cooperative threads) resolves a yield-1 frame marked by the new $wait_msg_mask (polls handles through waitMultiple, the queue through the msgwait_ready export, completes with _completeWait); a guest Worker re-enters the call each slice as a peek-spin park (yield 15, $spin_park, EIP on $current_thunk_eip) with the deadline kept in WAT. $wait_msg_mask is saved/restored with the other wait globals (help macro frame +216, waveOut callback save) and cleared by clear_yield; slice results carry it as waitMsgMask. No new callback, continuation thunk or invocation lifetime; ownership remains pending. Covered by test/test-msgwait-park.js and test/test-msgwait-infinite.js."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "fdd2552920a518c89878411f8ee64a215b8ee06b1ff74a4235688cccc3213596",
+      "sha256": "696c8bc9a081dfc85b1f5c818294d5f1d264d0922f878ff049a1b439bd29665a",
+      "reason": "Review 20261210 msgwait (finite MsgWaitForMultipleObjects(Ex) park, 09a5b $msgwait_run): a wait with nothing ready now parks until a handle signals, a queued message its QS_* mask accepts, or the guest deadline, instead of answering WAIT_TIMEOUT at once. Hosts choose the park via set_msgwait_park: ThreadManager (in-process main and cooperative threads) resolves a yield-1 frame marked by the new $wait_msg_mask (polls handles through waitMultiple, the queue through the msgwait_ready export, completes with _completeWait); a guest Worker re-enters the call each slice as a peek-spin park (yield 15, $spin_park, EIP on $current_thunk_eip) with the deadline kept in WAT. $wait_msg_mask is saved/restored with the other wait globals (help macro frame +216, waveOut callback save) and cleared by clear_yield; slice results carry it as waitMsgMask. No new callback, continuation thunk or invocation lifetime; ownership remains pending. Covered by test/test-msgwait-park.js and test/test-msgwait-infinite.js."
+    },
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch_inner",
+      "baseSHA256": "967f52b05dde4c8c7ed5142b761795ff4d9a8e85a3e43702d03288a4de281497",
+      "sha256": "f24b89daaa4ed21cc5793089ce9a55086c995a73682015782f922991c1ac0770",
+      "reason": "Review 20261210 msgwait (finite MsgWaitForMultipleObjects(Ex) park, 09a5b $msgwait_run): a wait with nothing ready now parks until a handle signals, a queued message its QS_* mask accepts, or the guest deadline, instead of answering WAIT_TIMEOUT at once. Hosts choose the park via set_msgwait_park: ThreadManager (in-process main and cooperative threads) resolves a yield-1 frame marked by the new $wait_msg_mask (polls handles through waitMultiple, the queue through the msgwait_ready export, completes with _completeWait); a guest Worker re-enters the call each slice as a peek-spin park (yield 15, $spin_park, EIP on $current_thunk_eip) with the deadline kept in WAT. $wait_msg_mask is saved/restored with the other wait globals (help macro frame +216, waveOut callback save) and cleared by clear_yield; slice results carry it as waitMsgMask. No new callback, continuation thunk or invocation lifetime; ownership remains pending. Covered by test/test-msgwait-park.js and test/test-msgwait-infinite.js."
+    },
+    {
+      "file": "src/09c9-winhelp-ui.wat",
+      "name": "$help_macro_frame_save",
+      "baseSHA256": "44aee3bc65769721ff5d8b77b1a7230215f478a5a9edfcf75b2f9d8dcf1786c4",
+      "sha256": "e631089e85bb7451c2bf2212e925476588f4912ede5d0ba9c9d699eb600df363",
+      "reason": "Review 20261210 msgwait (finite MsgWaitForMultipleObjects(Ex) park, 09a5b $msgwait_run): a wait with nothing ready now parks until a handle signals, a queued message its QS_* mask accepts, or the guest deadline, instead of answering WAIT_TIMEOUT at once. Hosts choose the park via set_msgwait_park: ThreadManager (in-process main and cooperative threads) resolves a yield-1 frame marked by the new $wait_msg_mask (polls handles through waitMultiple, the queue through the msgwait_ready export, completes with _completeWait); a guest Worker re-enters the call each slice as a peek-spin park (yield 15, $spin_park, EIP on $current_thunk_eip) with the deadline kept in WAT. $wait_msg_mask is saved/restored with the other wait globals (help macro frame +216, waveOut callback save) and cleared by clear_yield; slice results carry it as waitMsgMask. No new callback, continuation thunk or invocation lifetime; ownership remains pending. Covered by test/test-msgwait-park.js and test/test-msgwait-infinite.js."
+    },
+    {
+      "file": "src/09c9-winhelp-ui.wat",
+      "name": "$help_macro_resume_boundary",
+      "baseSHA256": "bf0606dde845fab97534d3ccee78a190d93eafc764da3c987b7c75fbede2c34c",
+      "sha256": "d0cb5bc564de708839560c0e7e9d572f7b2b6aa3f2b45797f91d4947170bdf20",
+      "reason": "Review 20261210 msgwait (finite MsgWaitForMultipleObjects(Ex) park, 09a5b $msgwait_run): a wait with nothing ready now parks until a handle signals, a queued message its QS_* mask accepts, or the guest deadline, instead of answering WAIT_TIMEOUT at once. Hosts choose the park via set_msgwait_park: ThreadManager (in-process main and cooperative threads) resolves a yield-1 frame marked by the new $wait_msg_mask (polls handles through waitMultiple, the queue through the msgwait_ready export, completes with _completeWait); a guest Worker re-enters the call each slice as a peek-spin park (yield 15, $spin_park, EIP on $current_thunk_eip) with the deadline kept in WAT. $wait_msg_mask is saved/restored with the other wait globals (help macro frame +216, waveOut callback save) and cleared by clear_yield; slice results carry it as waitMsgMask. No new callback, continuation thunk or invocation lifetime; ownership remains pending. Covered by test/test-msgwait-park.js and test/test-msgwait-infinite.js."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "$fire_audio_callback_bound",
+      "baseSHA256": "232aaed6c01a8870a55cc5b794b01fec5d9eee00ea93819d1cfb878c7ca427be",
+      "sha256": "1488fa6befb746797e4f2614f461a37a93e3f5f50a3e32993df3c5475aeca033",
+      "reason": "Review 20261210 msgwait (finite MsgWaitForMultipleObjects(Ex) park, 09a5b $msgwait_run): a wait with nothing ready now parks until a handle signals, a queued message its QS_* mask accepts, or the guest deadline, instead of answering WAIT_TIMEOUT at once. Hosts choose the park via set_msgwait_park: ThreadManager (in-process main and cooperative threads) resolves a yield-1 frame marked by the new $wait_msg_mask (polls handles through waitMultiple, the queue through the msgwait_ready export, completes with _completeWait); a guest Worker re-enters the call each slice as a peek-spin park (yield 15, $spin_park, EIP on $current_thunk_eip) with the deadline kept in WAT. $wait_msg_mask is saved/restored with the other wait globals (help macro frame +216, waveOut callback save) and cleared by clear_yield; slice results carry it as waitMsgMask. No new callback, continuation thunk or invocation lifetime; ownership remains pending. Covered by test/test-msgwait-park.js and test/test-msgwait-infinite.js."
+    }
+  ],
+  "additions": [
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$msgwait_complete",
+      "writes": 1,
+      "boundaryCalls": [],
+      "exports": [],
+      "targets": [
+        [
+          "call",
+          "$gl32",
+          [
+            "local.get",
+            "$sp"
+          ]
+        ]
+      ],
+      "sha256": "54e4c7798b40a7195191d0d3859b681163f7680904a2afa22dbdabd4c6f9b6a7",
+      "kind": "mixed-dispatch",
+      "reason": "Review 20261210 msgwait: $msgwait_complete finishes a MsgWaitForMultipleObjects(Ex) call: EAX = result, EIP = the return address read from [ESP] (handler_set_eip), ESP += 24 (5 args + return). It is the ordinary stdcall completion the old direct path in $win32_dispatch_inner did inline, now shared by both handlers and that path; it also ends a style-2 park record. No callback, continuation or new control target beyond the caller's own return address; ownership remains pending. Covered by test/test-msgwait-park.js.",
+      "ownership": "pending"
+    }
+  ]
+}

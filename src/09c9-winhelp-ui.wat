@@ -2081,7 +2081,8 @@
   ;; Frames are a per-instance LIFO; suspended children may outlive the Wasm
   ;; wrapper that entered them. +0 parent,+4 args,+8 suspended,+12 public API,
   ;; +16 child i64,+24 root i64,+32 depth,+36 returned,+40 GPRs,
-  ;; +72 interpreter/wait/flags snapshot,+212 invocation depth.
+  ;; +72 interpreter/wait/flags snapshot,+212 invocation depth,
+  ;; +216 $wait_msg_mask.
   ;; No decoded stream pointer is retained.
   (global $help_macro_frames (mut i32) (i32.const 0))
   (global $help_macro_public_entry (mut i32) (i32.const 0))
@@ -2094,7 +2095,7 @@
       (then (unreachable))))
   (func $help_macro_frame_save (param $args i32) (result i32)
     (local $frame i32) (local $wa i32)
-    (local.set $frame (call $heap_alloc (i32.const 216)))
+    (local.set $frame (call $heap_alloc (i32.const 220)))
     (if (i32.eqz (local.get $frame)) (then (unreachable)))
     (local.set $wa (call $g2w (local.get $frame)))
     (i32.store (local.get $wa) (global.get $help_macro_frames))
@@ -2142,6 +2143,7 @@
     (i32.store offset=204 (local.get $wa) (global.get $df))
     (i32.store offset=208 (local.get $wa) (global.get $eflags_extra))
     (i32.store offset=212 (local.get $wa) (global.get $invocation_depth))
+    (i32.store offset=216 (local.get $wa) (global.get $wait_msg_mask))
     (global.set $help_macro_frames (local.get $frame))
     (i64.store offset=32 (global.get $HELP_STATE) (global.get $invocation_root))
     (global.set $help_macro_public_entry (i32.const 0))
@@ -2252,6 +2254,7 @@
     (global.set $wait_all (i32.load offset=116 (local.get $wa)))
     (global.set $wait_timeout (i32.load offset=120 (local.get $wa)))
     (global.set $wait_stack_bytes (i32.load offset=124 (local.get $wa)))
+    (global.set $wait_msg_mask (i32.load offset=216 (local.get $wa)))
     (global.set $cs_wait_addr (i32.load offset=128 (local.get $wa)))
     (global.set $cs_wait_owner (i32.load offset=132 (local.get $wa)))
     (global.set $cs_wait_spins (i32.load offset=136 (local.get $wa)))
