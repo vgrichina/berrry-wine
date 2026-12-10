@@ -6,6 +6,10 @@ const cp=require('node:child_process');
 const {createRequire}=require('node:module');
 const local=require('../tools/mdk2-local-runtime.cjs');
 const integration=require('../tools/mdk2-construction-driver-integration.cjs');
+// scratch/ is untracked since 237a6f72f: a clean checkout has no scratch/runs
+// until something creates it, and mkdtemp below would fail before the run
+// reaches its gitignored fixtures (which make the runner SKIP it).
+fs.mkdirSync(local.BASE,{recursive:true});
 const run=fs.mkdtempSync(path.join(local.BASE,'mdk2-local-contract-test-'));
 after(()=>fs.rmSync(run,{recursive:true,force:true}));
 const now=Date.parse('2026-11-04T17:50:00Z');
