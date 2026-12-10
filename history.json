@@ -1,0 +1,773 @@
+{
+ "generatedAt": "2026-12-10T06:55:25.535Z",
+ "box": "AMD EPYC, 4 vCPU, Node v24.22.1",
+ "series": [
+  {
+   "id": "castle_gm5",
+   "group": "game",
+   "what": "GameMaker 5 (Delphi runner) platformer level 1-1",
+   "unit": "batches 4600..4900",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 78577988017,
+     "cpuMs": 4864.764999999999,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "heroes2",
+   "group": "game",
+   "what": "Heroes II adventure map (GDI, 8bpp)",
+   "unit": "batches 2000..5000",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 86392870450.5,
+     "cpuMs": 5506.38,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 81089541144.5,
+     "cpuMs": 4960.360000000001,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "heroes3",
+   "group": "game",
+   "what": "Heroes III adventure-map minimap drag (Miles audio thread)",
+   "unit": "batches 1945..2445",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 109335953605,
+     "cpuMs": 5561.68,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 102253975826,
+     "cpuMs": 5274.39,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "jazz2",
+   "group": "game",
+   "what": "Jazz Jackrabbit 2 level (MMX blitters)",
+   "unit": "batches 14500..25000",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 396678227993,
+     "cpuMs": 21532.4,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 89011458014.5,
+     "cpuMs": 4949.32,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "moorhuhn",
+   "group": "game",
+   "what": "Moorhuhn shooting round (DirectDraw)",
+   "unit": "batches 800..5900",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 699890955118,
+     "cpuMs": 37494.43,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 83577675434,
+     "cpuMs": 4604.0599999999995,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "quake2_soft",
+   "group": "game",
+   "what": "Quake II demo1, software renderer, walking/firing",
+   "unit": "batches 1200..2400",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 146713590954.5,
+     "cpuMs": 9369.46,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 102724652835.5,
+     "cpuMs": 6583.18,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "starcraft",
+   "group": "game",
+   "what": "StarCraft Terran mission 1 (Tips dialog over live map)",
+   "unit": "batches 4800..5300",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 133338038246.5,
+     "cpuMs": 8444.8,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 127974820276.5,
+     "cpuMs": 8025.665,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "startup_calc",
+   "group": "startup",
+   "what": "calc.exe boot to its first painted window (whole process)",
+   "unit": "whole process to batch 60",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 3156378421,
+     "cpuMs": 432.47,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 3691645088.5,
+     "cpuMs": 464.975,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "startup_notepad",
+   "group": "startup",
+   "what": "notepad.exe boot to its first painted window (whole process: node + wasm compile + PE load)",
+   "unit": "whole process to batch 60",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 3463729261.5,
+     "cpuMs": 467.07500000000005,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 3384323842.5,
+     "cpuMs": 442.46500000000003,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "api_storm",
+   "group": "micro",
+   "what": "synthetic PE: GetTickCount + PeekMessageA loop (Win32 dispatch cost per API call)",
+   "unit": "batches 50..2000",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 6495740993.5,
+     "cpuMs": 388.555,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 32945637901.5,
+     "cpuMs": 1905.575,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/alu_flags",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 86.04173330833333,
+     "cpuMs": 4.764229629166667,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 85.87500627916666,
+     "cpuMs": 5.048732508333334,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/branchy",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 104.58381191809714,
+     "cpuMs": 6.759948540664833,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 100.22435831921642,
+     "cpuMs": 6.4687896732370955,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/call_ret",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 176.81779871999998,
+     "cpuMs": 9.88111739,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 151.0191178,
+     "cpuMs": 8.04132062,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/gdi-1-1-800x600-16bpp",
+   "group": "micro",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 0.019794199999999998,
+     "cpuMs": 0.019794199999999998,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 0.023018975,
+     "cpuMs": 0.023018975,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/gdi-1-1-800x600-24bpp",
+   "group": "micro",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 0.024769,
+     "cpuMs": 0.024769,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 0.024692875000000003,
+     "cpuMs": 0.024692875000000003,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/gdi-1-1-800x600-32bpp",
+   "group": "micro",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 0.135160875,
+     "cpuMs": 0.135160875,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 0.137607275,
+     "cpuMs": 0.137607275,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/gdi-1-1-800x600-8bpp",
+   "group": "micro",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 15.247469600000002,
+     "cpuMs": 15.247469600000002,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 13.008147750000001,
+     "cpuMs": 13.008147750000001,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/gdi-downscale-800x600-517x389-24bpp",
+   "group": "micro",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 0.267000325,
+     "cpuMs": 0.267000325,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 0.252355825,
+     "cpuMs": 0.252355825,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/gdi-upscale-517x389-800x600-24bpp",
+   "group": "micro",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 0.627490325,
+     "cpuMs": 0.627490325,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 0.632215425,
+     "cpuMs": 0.632215425,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/mem_direct",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 88.61308838571429,
+     "cpuMs": 4.7248269,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 88.86326337142857,
+     "cpuMs": 4.531871242857143,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/mem_sparse",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 103.44641779285715,
+     "cpuMs": 5.155312978571429,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 105.91780837142858,
+     "cpuMs": 4.879121785714286,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/mmx",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 144.81344286596715,
+     "cpuMs": 7.487323333802999,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 174.01721200483638,
+     "cpuMs": 7.482489955253014,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/page_walk",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 123.85990633720931,
+     "cpuMs": 7.38308742248062,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 108.05970846899226,
+     "cpuMs": 7.1867181007751935,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/raster-bilinear",
+   "group": "micro",
+   "what": "software D3D9 rasterizer, one 640x480 quad: sliver (setup only), flat8 (8-op pixel shader VM), bilinear (texture sampling)",
+   "unit": "CPU ms per 640x480 frame",
+   "primary": "cpuMs",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 44.9995,
+     "cpuMs": 44.9995,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 36.2375,
+     "cpuMs": 36.2375,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/raster-flat8",
+   "group": "micro",
+   "what": "software D3D9 rasterizer, one 640x480 quad: sliver (setup only), flat8 (8-op pixel shader VM), bilinear (texture sampling)",
+   "unit": "CPU ms per 640x480 frame",
+   "primary": "cpuMs",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 43.7485,
+     "cpuMs": 43.7485,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 40.555,
+     "cpuMs": 40.555,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/raster-sliver",
+   "group": "micro",
+   "what": "software D3D9 rasterizer, one 640x480 quad: sliver (setup only), flat8 (8-op pixel shader VM), bilinear (texture sampling)",
+   "unit": "CPU ms per 640x480 frame",
+   "primary": "cpuMs",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 6.3149999999999995,
+     "cpuMs": 6.3149999999999995,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 1.6564999999999999,
+     "cpuMs": 1.6564999999999999,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/rep_string",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 403.01723206919826,
+     "cpuMs": 38.29020274493138,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 403.30456738581535,
+     "cpuMs": 31.044246393840154,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/smc",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 819.7080908333334,
+     "cpuMs": 59.168245,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 930.614595,
+     "cpuMs": 48.36500916666667,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/sse",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 127.79291126515827,
+     "cpuMs": 6.172217135418574,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 127.5488869066674,
+     "cpuMs": 5.486694942489397,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "micro/x87_chain",
+   "group": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 167.7803809109524,
+     "cpuMs": 7.878854564366154,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 452.7742790662726,
+     "cpuMs": 16.38923610170718,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  },
+  {
+   "id": "thread_pingpong",
+   "group": "micro",
+   "what": "synthetic PE: two threads ping-pong auto-reset events (thread switch per round trip)",
+   "unit": "batches 50..4000",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 6101103674,
+     "cpuMs": 494.28000000000003,
+     "runId": "20261210T065006Z"
+    },
+    {
+     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+     "label": "main@2a2222d8c",
+     "date": "2026-12-09T22:49:52-08:00",
+     "value": 4443129998.5,
+     "cpuMs": 624.885,
+     "runId": "20261210T065006Z"
+    }
+   ]
+  }
+ ]
+}
