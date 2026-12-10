@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-10T17:48:41.064Z",
+ "generatedAt": "2026-12-10T18:18:54.120Z",
  "box": "AMD EPYC, 4 vCPU, Node v24.22.1",
  "series": [
   {
@@ -1300,9 +1300,18 @@
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 27364707790,
-     "cpuMs": 3840.7200000000003,
-     "runId": "20261210T172955Z",
+     "value": 27359795986,
+     "cpuMs": 3030.1949999999997,
+     "runId": "20261210T180123Z",
+     "workChanged": true
+    },
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 30262469038,
+     "cpuMs": 3433.87,
+     "runId": "20261210T180123Z",
      "workChanged": true
     }
    ]
@@ -1327,9 +1336,18 @@
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 81539935979.5,
-     "cpuMs": 8093.215,
-     "runId": "20261210T172955Z",
+     "value": 81585912181,
+     "cpuMs": 6095.49,
+     "runId": "20261210T180123Z",
+     "workChanged": true
+    },
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 81754100316.5,
+     "cpuMs": 6305.79,
+     "runId": "20261210T180123Z",
      "workChanged": true
     }
    ]
@@ -1354,9 +1372,18 @@
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 58306991849,
-     "cpuMs": 6756.2,
-     "runId": "20261210T172955Z",
+     "value": 58295000005,
+     "cpuMs": 6252.2,
+     "runId": "20261210T180123Z",
+     "workChanged": true
+    },
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 61430767658.5,
+     "cpuMs": 7057.79,
+     "runId": "20261210T180123Z",
      "workChanged": true
     }
    ]
@@ -1384,11 +1411,22 @@
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 39702058.58833334,
-     "cpuMs": 7355.82,
-     "runId": "20261210T172955Z",
+     "value": 39668472.082666665,
+     "cpuMs": 5683.975,
+     "runId": "20261210T180123Z",
      "workChanged": false,
-     "work": "equivalent",
+     "work": "exact",
+     "class": "gameplay"
+    },
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 42217654.958333336,
+     "cpuMs": 5060.4400000000005,
+     "runId": "20261210T180123Z",
+     "workChanged": false,
+     "work": "exact",
      "class": "gameplay"
     }
    ]
