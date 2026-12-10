@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-10T18:18:54.120Z",
+ "generatedAt": "2026-12-10T18:32:54.200Z",
  "box": "AMD EPYC, 4 vCPU, Node v24.22.1",
  "series": [
   {
@@ -1309,9 +1309,18 @@
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
      "label": "2026-11-25",
      "date": "2026-11-25T14:56:06-08:00",
-     "value": 30262469038,
-     "cpuMs": 3433.87,
-     "runId": "20261210T180123Z",
+     "value": 30242273272.5,
+     "cpuMs": 2035.675,
+     "runId": "20261210T181924Z",
+     "workChanged": true
+    },
+    {
+     "commit": "0d4ef73743b44ed418a7de61320de0bc02297873",
+     "label": "main@0d4ef7374",
+     "date": "2026-12-10T18:17:30+00:00",
+     "value": 27376608266.5,
+     "cpuMs": 1843.9250000000002,
+     "runId": "20261210T181924Z",
      "workChanged": true
     }
    ]
@@ -1345,9 +1354,18 @@
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
      "label": "2026-11-25",
      "date": "2026-11-25T14:56:06-08:00",
-     "value": 81754100316.5,
-     "cpuMs": 6305.79,
-     "runId": "20261210T180123Z",
+     "value": 77952074174,
+     "cpuMs": 4563.98,
+     "runId": "20261210T181924Z",
+     "workChanged": true
+    },
+    {
+     "commit": "0d4ef73743b44ed418a7de61320de0bc02297873",
+     "label": "main@0d4ef7374",
+     "date": "2026-12-10T18:17:30+00:00",
+     "value": 51383320958,
+     "cpuMs": 2411.84,
+     "runId": "20261210T181924Z",
      "workChanged": true
     }
    ]
@@ -1381,9 +1399,18 @@
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
      "label": "2026-11-25",
      "date": "2026-11-25T14:56:06-08:00",
-     "value": 61430767658.5,
-     "cpuMs": 7057.79,
-     "runId": "20261210T180123Z",
+     "value": 61427337716.5,
+     "cpuMs": 5175.42,
+     "runId": "20261210T181924Z",
+     "workChanged": true
+    },
+    {
+     "commit": "0d4ef73743b44ed418a7de61320de0bc02297873",
+     "label": "main@0d4ef7374",
+     "date": "2026-12-10T18:17:30+00:00",
+     "value": 58353337360.5,
+     "cpuMs": 4814.200000000001,
+     "runId": "20261210T181924Z",
      "workChanged": true
     }
    ]
@@ -1422,12 +1449,41 @@
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
      "label": "2026-11-25",
      "date": "2026-11-25T14:56:06-08:00",
-     "value": 42217654.958333336,
-     "cpuMs": 5060.4400000000005,
-     "runId": "20261210T180123Z",
+     "value": 42218816.92333333,
+     "cpuMs": 4087.695,
+     "runId": "20261210T181924Z",
      "workChanged": false,
-     "work": "exact",
+     "work": "equivalent",
      "class": "gameplay"
+    },
+    {
+     "commit": "0d4ef73743b44ed418a7de61320de0bc02297873",
+     "label": "main@0d4ef7374",
+     "date": "2026-12-10T18:17:30+00:00",
+     "value": 38025461.99733333,
+     "cpuMs": 4005.87,
+     "runId": "20261210T181924Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
+    }
+   ]
+  },
+  {
+   "id": "castle_gm5",
+   "group": "game",
+   "what": "GameMaker 5 (Delphi runner) platformer level 1-1",
+   "unit": "batches 4600..4900",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "0d4ef73743b44ed418a7de61320de0bc02297873",
+     "label": "main@0d4ef7374",
+     "date": "2026-12-10T18:17:30+00:00",
+     "value": 13409418599,
+     "cpuMs": 1278.55,
+     "runId": "20261210T181924Z",
+     "workChanged": false
     }
    ]
   }
