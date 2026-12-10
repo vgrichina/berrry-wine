@@ -142,6 +142,28 @@ const extraWat = `
       assert.strictEqual(call('glGetError'), 0);
       assert(new Uint8Array(memory.buffer, wa(output), 256 * 256 * 4).every(x => x === 173), `retained pixels ${n}`);
     }
+    // Deus Ex on OpenGlDrv uploads whole mip chains, 256x256 down to 1x1, for
+    // every texture a level touches. The per-call upload staging blocks used
+    // to be heap_alloc + heap_free each time, so every freed 256KB staging
+    // block was split by the small mips' surfaces that stay live, and the next
+    // large upload grew a new arena. Loading 00_Training filled the sparse
+    // pool with such arenas ("Ran out of virtual memory"). The staging is now
+    // one grow-only block per slot per context ($gl_g2_staging): sixty live
+    // chains (20 MiB) cost 20 MiB of heap here, and 40 MiB before.
+    const chainLive = 60 * ((256 * 256 * 4 * 4 - 4) / 3);
+    const chainSparse = e.get_heap_sparse_ptr();
+    for (let i = 0; i < 60; i++) {
+      call('glBindTexture', [T, 5000 + i]);
+      for (let level = 0, s = 256; s >= 1; level++, s >>= 1) image(s, s, level);
+    }
+    call('glFinish');
+    assert.strictEqual(call('glGetError'), 0);
+    const chainGrowth = chainSparse - e.get_heap_sparse_ptr();
+    assert(chainGrowth <= chainLive * 1.25, `live mip chains cost ${chainGrowth} bytes of heap for ${chainLive} live`);
+    const chainNames = e.guest_alloc(60 * 4);
+    for (let i = 0; i < 60; i++) dv.setUint32(wa(chainNames) + i * 4, 5000 + i, true);
+    call('glDeleteTextures', [60, chainNames]);
+    call('glBindTexture', [T, count]); // the cases below continue on the last readback's name
     // Redefinition replaces storage; subimage retains storage and changes data.
     const records = e.allocation_records();
     for (let i = 0; i < 20; i++) image(i % 2 ? 128 : 256, 128);
