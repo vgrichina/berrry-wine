@@ -142,6 +142,12 @@
   ;;   75 MXSHI sub d a n                     cell d = op(cell a, n)   (n imm)
   ;;   76 MXFROM32 d a                        cell d = zero-extended i32 slot a
   ;;   77 MXTO32 d a                          i32 slot d = low half of cell a
+  ;;  114 MXST32 s base idx sc disp w x       the 4 bytes at the address = the
+  ;;                                          low half of cell s (73's arm)
+  ;; Every one keeps 06c's physical-image contract (see "MMX" at the X87N
+  ;; macros): a register written gets its f64, SE 0xFFFF and valid bit, the
+  ;; instruction's last op sets TOP 0 / all tags valid, and a read of a
+  ;; register without a valid image is a service op ($uop_mx_svc).
   ;; sub is 06c's $mmx_opcode_subop numbering and every arm is $mmx_binop /
   ;; $mmx_shift inlined, so the two tiers compute the same bits.
   ;;   78 STRSTEP4 src dst                    advance both pointers by DF ? -4 : 4
@@ -1555,9 +1561,10 @@
       (if (i32.eq (global.get $uop_io_kind) (i32.const 2))
         (then
           (if (call $uop_reguard (global.get $uop_io_w) (global.get $uop_io_ga)
-                ;; access size: 32-bit forms 4, LDX64/STX64 8, 16-bit 2, byte 1
-                (if (result i32) (i32.or (i32.or (i32.eq (local.get $op) (i32.const 13))
-                                                 (i32.eq (local.get $op) (i32.const 17)))
+                ;; access size: 32-bit forms (and MXST32) 4, LDX64/STX64 8, 16-bit 2, byte 1
+                (if (result i32) (i32.or (i32.or (i32.or (i32.eq (local.get $op) (i32.const 13))
+                                                         (i32.eq (local.get $op) (i32.const 17)))
+                                                 (i32.eq (local.get $op) (i32.const 114)))
                                          (i32.or (i32.eq (local.get $op) (i32.const 33))
                                                  (i32.eq (local.get $op) (i32.const 38))))
                   (then (i32.const 4))
@@ -1582,6 +1589,10 @@
                                              (i32.eq (local.get $op) (i32.const 16)))
                       (then (i32.const 24)) (else (i32.const 20))))))))
           (br $L)))
+      ;; 73-77 / 114: an MX op met a register whose 80-bit image is not valid
+      (if (i32.or (i32.lt_u (i32.sub (local.get $op) (i32.const 73)) (i32.const 5))
+                  (i32.eq (local.get $op) (i32.const 114)))
+        (then (call $uop_mx_svc (local.get $pc)) (br $L)))
       ;; 147-149: the call-chain service ops (--uop-opt 0x200000, census)
       (if (i32.lt_u (i32.sub (local.get $op) (i32.const 147)) (i32.const 4))
         (then
@@ -1694,6 +1705,31 @@
       (br $L))
     (unreachable))
 
+  ;; An MX op's register read found no valid 80-bit image (07d "MMX" above
+  ;; the X87N macros): materialize exactly what 06c's handler reads through
+  ;; $mmx_get -- 73/114 s, 77 a, 75 a, 74 b and, unless movq, a -- and let
+  ;; $uop_run re-enter the same op, which then passes its check.
+  (global $uop_mx_svcs (mut i32) (i32.const 0))
+  (func (export "uop_mx_svcs") (result i32) (global.get $uop_mx_svcs))
+  (func $uop_mx_ready (param $cell i32)
+    (local $k i32)
+    (local.set $k (i32.shr_u (i32.sub (local.get $cell) (global.get $mmx_base)) (i32.const 3)))
+    (if (i32.lt_u (local.get $k) (i32.const 8)) (then (call $phys80_materialize (local.get $k)))))
+  (func $uop_mx_svc (param $pc i32)
+    (local $op i32)
+    (local.set $op (i32.load (local.get $pc)))
+    (global.set $uop_mx_svcs (i32.add (global.get $uop_mx_svcs) (i32.const 1)))
+    (if (i32.or (i32.eq (local.get $op) (i32.const 73)) (i32.eq (local.get $op) (i32.const 114)))
+      (then (call $uop_mx_ready (i32.load offset=4 (local.get $pc)))))
+    (if (i32.eq (local.get $op) (i32.const 77))
+      (then (call $uop_mx_ready (i32.load offset=8 (local.get $pc)))))
+    (if (i32.or (i32.eq (local.get $op) (i32.const 75))
+                (i32.and (i32.eq (local.get $op) (i32.const 74))
+                         (i32.ne (i32.load offset=4 (local.get $pc)) (i32.const 0))))
+      (then (call $uop_mx_ready (i32.load offset=12 (local.get $pc)))))
+    (if (i32.eq (local.get $op) (i32.const 74))
+      (then (call $uop_mx_ready (i32.load offset=16 (local.get $pc))))))
+
   ;; ---- native x87 (ops 91-107, 07e $uc_x87_native_op, --uop-opt 0x80000) --
   ;; The hot x87 forms run here on the per-thread register file ($fpu_base,
   ;; physical slot p at +p*8, the exact-integer shadow at +64+p*8), the
@@ -1768,6 +1804,53 @@
           (else (if (result f32) (i32.eq (local.get $k) (i32.const 13))
             (then (f32.div (f32.load (local.get $n)) (local.get $fs)))
             (else (f32.sub (f32.load (local.get $n)) (local.get $fs))))))))))
+  ;; ---- MMX (72-77, 114): 06c's physical-image contract, call-free ----
+  ;; MMn IS physical x87 slot n: its mantissa is the MMX_FILE cell, its
+  ;; sign/exponent and image-valid bit live at $fpu_image_base (06
+  ;; $phys80_*). 06c reads a register through $mmx_get ($phys80_materialize
+  ;; first) and writes one through $mmx_commit ($phys80_write with SE
+  ;; 0xFFFF), then $mmx_complete ($mmx_enter: TOP 0, every tag valid). The
+  ;; arms below leave exactly that, per instruction, so every exit a program
+  ;; can take -- a budget CHK, a window miss's deopt, a fault -- sees the
+  ;; state threaded code would have left at that instruction boundary.
+  ;; A read of a register whose image is not valid (x87 wrote it: a stale
+  ;; or missing image, or a live FILD shadow) goes to $svc BEFORE anything
+  ;; is written; $uop_run's $uop_mx_svc materializes exactly the registers
+  ;; 06c's handler would have read and re-enters the op. Cell 8 (staging,
+  ;; never a register) has no image. Locals $k (i32) and $q (i64) are the
+  ;; macros' scratch; mx-put stores $q.
+  ;; Non-zero when cell address A is a register whose image is not valid.
+  (defmacro (mx-bad $A)
+    (i32.and
+      (i32.lt_u (local.tee $k (i32.shr_u (i32.sub $A (global.get $mmx_base)) (i32.const 3))) (i32.const 8))
+      (i32.eqz (i32.and (i32.shr_u (i32.load offset=16 (global.get $fpu_image_base)) (local.get $k))
+                        (i32.const 1)))))
+  ;; $mmx_enter
+  (defmacro (mx-enter)
+    (global.set $fpu_top (i32.const 0))
+    (global.set $fpu_tag (i32.const 255)))
+  ;; cell D = $q; for a register also $phys80_write(n, $q, 0xFFFF) -- the
+  ;; f64 $phys80_decode gives SE 0xFFFF (-0 for a zero mantissa, -inf for
+  ;; 0x8000..., else the -NaN 0xFFF8...), the shadow bit cleared, SE and the
+  ;; valid bit published -- and $mmx_enter. Staging (cell 8) is the first
+  ;; half of a memory-source instruction: its MXOP publishes and enters.
+  (defmacro (mx-put $D)
+    (local.set $k (i32.shr_u (i32.sub (local.tee $v $D) (global.get $mmx_base)) (i32.const 3)))
+    (i64.store (local.get $v) (local.get $q))
+    (if (i32.lt_u (local.get $k) (i32.const 8))
+      (then
+        (f64.store (ux-slot (local.get $k))
+          (f64.reinterpret_i64
+            (select (i64.const 0x8000000000000000)
+                    (select (i64.const 0xFFF0000000000000) (i64.const 0xFFF8000000000000)
+                            (i64.eqz (i64.shl (local.get $q) (i64.const 1))))
+                    (i64.eqz (local.get $q)))))
+        (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
+          (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $k)))))
+        (i32.store16 (i32.add (global.get $fpu_image_base) (i32.shl (local.get $k) (i32.const 1))) (i32.const 0xFFFF))
+        (i32.store offset=16 (global.get $fpu_image_base)
+          (i32.or (i32.load offset=16 (global.get $fpu_image_base)) (i32.shl (i32.const 1) (local.get $k))))
+        (mx-enter))))
   ;; ---- --uop-opt 0x80000 X87N: the exact native x87 arms ----
   ;; What 06's $fpu_set / $fpu_push / $fpu_pop / $fpu_raw_set leave, written
   ;; out call-free. A write to physical slot P stores the f64, drops P's
@@ -3085,8 +3168,8 @@
                   ;; 112 RETX (a service op only while a pending observer
                   ;; is armed), 113 EXITR
                   $c112 $c113
-                  ;; 114-119 not emitted here
-                  $c0 $c0 $c0 $c0 $c0 $c0
+                  ;; 114 MXST32 (73's arm); 115-119 not emitted here
+                  $c73 $c0 $c0 $c0 $c0 $c0
                   ;; 120-142 native SSE (--uop-sse-native). The forms that
                   ;; need a call (122-126, 128, 129, 132, 141) are service
                   ;; ops: $uop_run's $uop_cold_op runs the same arm.
@@ -3609,29 +3692,39 @@
                               (i32.sub (local.get $v) (i32.const 8)))
                     (i32.lt_u (local.get $v) (i32.const 8)))
           (then (br $miss)))
-        (i64.store (i32.load offset=4 (local.get $pc))
-          (i64.load (i32.add (local.get $ga) $WDL)))
+        (local.set $q (i64.load (i32.add (local.get $ga) $WDL)))
+        (mx-put (i32.load offset=4 (local.get $pc)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
-        ;; 73 STX64 s base idx sc disp w x
+        ;; 73 STX64 / 114 MXST32 s base idx sc disp w x: 8 / 4 bytes of
+        ;; register s (movq / movntq m64,mm; movd m32,mm), then $mmx_enter
+        (br_if $svc (mx-bad (i32.load offset=4 (local.get $pc))))
+        (local.set $n (select (i32.const 4) (i32.const 8) (i32.eq (i32.load (local.get $pc)) (i32.const 114))))
         (local.set $ga (i32.add (i32.add (i32.load (i32.load offset=8 (local.get $pc)))
                                          (i32.shl (i32.load (i32.load offset=12 (local.get $pc)))
                                                   (i32.load offset=16 (local.get $pc))))
                                 (i32.load offset=20 (local.get $pc))))
         (local.set $w (i32.load offset=24 (local.get $pc))) $WREF
-        ;; eight bytes: a span under 8 (a poisoned slot has 4) always misses
         (local.set $v $WSPAN)
         (if (i32.or (i32.gt_u (i32.sub (local.get $ga) $WLO)
-                              (i32.sub (local.get $v) (i32.const 8)))
-                    (i32.lt_u (local.get $v) (i32.const 8)))
+                              (i32.sub (local.get $v) (local.get $n)))
+                    (i32.lt_u (local.get $v) (local.get $n)))
           (then (br $miss)))
-        (i64.store (i32.add (local.get $ga) $WDL)
-          (i64.load (i32.load offset=4 (local.get $pc))))
+        (if (i32.eq (local.get $n) (i32.const 8))
+          (then (i64.store (i32.add (local.get $ga) $WDL)
+                  (i64.load (i32.load offset=4 (local.get $pc)))))
+          (else (i32.store (i32.add (local.get $ga) $WDL)
+                  (i32.load (i32.load offset=4 (local.get $pc))))))
+        (mx-enter)
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
-        ;; 74 MXOP sub d a b
+        ;; 74 MXOP sub d a b. movq (sub 0) reads only b, as 06c does.
+        (br_if $svc (mx-bad (i32.load offset=16 (local.get $pc))))
+        (if (i32.load offset=4 (local.get $pc))
+          (then (br_if $svc (mx-bad (i32.load offset=12 (local.get $pc))))))
         (local.set $x (i64.load (i32.load offset=12 (local.get $pc))))
         (local.set $y (i64.load (i32.load offset=16 (local.get $pc))))
         (br $mxcore))
         ;; 75 MXSHI sub d a n
+        (br_if $svc (mx-bad (i32.load offset=12 (local.get $pc))))
         (local.set $x (i64.load (i32.load offset=12 (local.get $pc))))
         (local.set $y (i64.extend_i32_u (i32.load offset=16 (local.get $pc)))))
         ;; MXOP and MXSHI meet here with x, y the operands; a br_table on the
@@ -3838,15 +3931,17 @@
           (local.set $q (i64x2.extract_lane 0 (i32x4.shr_s (i64x2.splat (local.get $x)) (local.get $ga))))
           (br $mxd))
         (unreachable))
-        (i64.store (i32.load offset=8 (local.get $pc)) (local.get $q))
+        (mx-put (i32.load offset=8 (local.get $pc)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 20))) (br $L))
         ;; 76 MXFROM32 d a
-        (i64.store (i32.load offset=4 (local.get $pc))
-          (i64.extend_i32_u (i32.load (i32.load offset=8 (local.get $pc)))))
+        (local.set $q (i64.extend_i32_u (i32.load (i32.load offset=8 (local.get $pc)))))
+        (mx-put (i32.load offset=4 (local.get $pc)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
-        ;; 77 MXTO32 d a
+        ;; 77 MXTO32 d a (movd r32,mm; 07e emits it for nothing else)
+        (br_if $svc (mx-bad (i32.load offset=8 (local.get $pc))))
         (i32.store (i32.load offset=4 (local.get $pc))
           (i32.wrap_i64 (i64.load (i32.load offset=8 (local.get $pc)))))
+        (mx-enter)
         (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
         ;; 78 STRSTEP4 src dst. Reading DF at execution time also covers an
         ;; existing program entered later with the opposite direction flag.
@@ -3888,7 +3983,8 @@
         ;; needs both extents inside their windows and no overlap -- then the
         ;; order cannot show and it is one memory.copy -- else $uop_mcopy_slow.
         $A85)
-        ;; 86 EMMS: the x87 tag word cleared, as $th_emms does
+        ;; 86 EMMS: TOP 0 and the x87 tag word cleared, as $th_emms does
+        (global.set $fpu_top (i32.const 0))
         (global.set $fpu_tag (i32.const 0))
         (local.set $pc (i32.add (local.get $pc) (i32.const 4))) (br $L))
         ;; 91 XFLD32 code base idx sc disp w x: FLD m32 (with 0x80000 X87N:

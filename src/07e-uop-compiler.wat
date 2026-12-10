@@ -65,6 +65,11 @@
   ;;   19 kind 20 too-many-windows 21 label 22 arg 23 too-many-temps
   ;;   24 program-too-big 25 ranges-full 26 scratch-overflow
   ;;   27 call-indirect (a 1/3/4 whose scan met an unlowered FF /2)
+  ;;   28 mmx-declined (set_uop_mmx 2, --uop-mmx=decline: every MMX
+  ;;   instruction refused, the tier as it was from d1c848083 to 2026-12-10)
+  ;;   29 mmx-form (an MMX subop with no 07d MXOP arm: psadbw)
+  ;;   30 stack-fwd (an instruction that cannot take a stack slot
+  ;;   forwarded to an elided push's temp; was lumped into 22 arg)
   ;; Kinds 25 mul/imul (+12 0 mul 1 imul) and 26 div/idiv (+12 0/1), 32-bit
   ;; one-operand F7 forms, O0 the r/m ($uc_muldiv). A kind-23 call with
   ;; +12 != 0 is FF /2: +12 1 icall, 2 IAT, O2 the r/m, +24 the guarded
@@ -1378,7 +1383,7 @@
         ;; MMX (kind 27): what 07-decoder lowers to 06c's handlers, minus
         ;; pmovmskb. A 66/F2/F3 prefix makes these the xmm forms: v is 16
         ;; under 66, and F2/F3 never reach here.
-        (if (i32.and (global.get $uc_mmx) (i32.eq (local.get $v) (i32.const 32)))
+        (if (i32.and (i32.ne (global.get $uc_mmx) (i32.const 0)) (i32.eq (local.get $v) (i32.const 32)))
           (then
             ;; EMMS (form 4). Before this the tier declined every loop that
             ;; ends its MMX run with one -- Collapse's particle blend (0x4287b0)
@@ -4456,7 +4461,7 @@
     ;; leaves at the instruction, before it reads anything.
     (if (i32.ne (i32.and (i32.load offset=40 (local.get $R)) (i32.const 0x100)) (i32.const 0))
       (then
-        (if (global.get $uc_fwd_kind) (then (return (i32.const 22))))
+        (if (global.get $uc_fwd_kind) (then (return (i32.const 30))))
         (local.set $vx (call $uc_scratch))
         (call $uc_o5 (i32.const 32) (local.get $vx) (call $uc_mbase (local.get $O0)) (call $uc_midx (local.get $O0))
           (call $uc_aN (i32.load offset=12 (local.get $O0))) (call $uc_aN (i32.load offset=16 (local.get $O0))))
@@ -4521,7 +4526,7 @@
     ;; stub is this instruction, taken before anything is written.
     (if (i32.eq (local.get $k) (i32.const 30))
       (then
-        (if (global.get $uc_fwd_kind) (then (return (i32.const 22))))
+        (if (global.get $uc_fwd_kind) (then (return (i32.const 30))))
         (local.set $w (i32.shr_u (i32.load offset=16 (local.get $R)) (i32.const 3)))
         (if (i32.load offset=12 (local.get $R))
           (then
@@ -4569,7 +4574,7 @@
     ;; instruction is lowered once per copy.
     (if (i32.eq (local.get $k) (i32.const 31))
       (then
-        (if (global.get $uc_fwd_kind) (then (return (i32.const 22))))
+        (if (global.get $uc_fwd_kind) (then (return (i32.const 30))))
         (local.set $n (i32.load offset=16 (local.get $O1)))
         (if (i32.eqz (i32.load offset=12 (local.get $R)))
           (then
@@ -4646,7 +4651,7 @@
             (return (i32.const 0))))
     (if (i32.and (i32.eq (local.get $k) (i32.const 8)) (call $uc_is_mem (local.get $O0)))
       (then
-        (if (global.get $uc_fwd_kind) (then (return (i32.const 22))))
+        (if (global.get $uc_fwd_kind) (then (return (i32.const 30))))
         (local.set $t (call $uc_scratch))
         (call $uc_load (local.get $O0) (i32.const 32) (i32.const 0) (local.get $t))
         (call $uc_store (local.get $O0) (i32.const 32) (call $uc_aR (i32.load offset=4 (local.get $O1))))
@@ -4931,7 +4936,7 @@
     ;; with nothing changed), then ESP and EBP
     (if (i32.eq (local.get $k) (i32.const 33))
       (then
-        (if (global.get $uc_fwd_kind) (then (return (i32.const 22))))
+        (if (global.get $uc_fwd_kind) (then (return (i32.const 30))))
         (local.set $v (call $uc_scratch))
         (call $uc_load (local.get $O1) (i32.const 32) (i32.const 0) (local.get $v))
         (call $uc_o3 (i32.const 8) (call $uc_aR (i32.const 4)) (call $uc_aR (i32.const 5)) (call $uc_aN (i32.const 4)))
@@ -5051,7 +5056,7 @@
     (local.set $O0 (i32.add (local.get $R) (i32.const 56)))
     (local.set $form (i32.load offset=28 (local.get $R)))
     ;; $uc_sp_role gives kind 32 no role, so no slot is forwarded to it
-    (if (global.get $uc_fwd_kind) (then (return (i32.const 22))))
+    (if (global.get $uc_fwd_kind) (then (return (i32.const 30))))
     (local.set $code (i32.load offset=12 (local.get $R)))
     (if (global.get $uc_x87_native)
       (then (local.set $nat (call $uc_x87_native_op (local.get $code) (i32.ne (local.get $form) (i32.const 0))))))
@@ -5195,7 +5200,7 @@
   (func $uc_sse_insn (param $R i32) (result i32)
     (local $O i32) (local $form i32) (local $code i32) (local $h i32) (local $nat i32) (local $w i32)
     (local $sub i32) (local $a i64) (local $b i64)
-    (if (global.get $uc_fwd_kind) (then (return (i32.const 22))))
+    (if (global.get $uc_fwd_kind) (then (return (i32.const 30))))
     (local.set $form (i32.load offset=28 (local.get $R)))
     (local.set $h (i32.load offset=32 (local.get $R)))
     (local.set $code (i32.or (i32.and (i32.load offset=12 (local.get $R)) (i32.const 0xFFFFFF))
@@ -5239,13 +5244,34 @@
   ;; Kind 27. Each form makes at most one guest memory access, and makes it
   ;; first, so its deopt stub re-runs the whole instruction in threaded code
   ;; with nothing yet changed. A memory source is staged in cell 8 so the
-  ;; destination is written only after the load succeeded.
-  ;; Emit entry after all memory operations of one instruction. Window misses
-  ;; leave before this marker; threaded fallback owns their entry transition.
+  ;; destination is written only after the load succeeded. The 07d ops keep
+  ;; 06c's physical-image contract themselves: the op that completes an
+  ;; instruction publishes the destination's image and sets TOP 0 / all tags
+  ;; valid, after the instruction's last possible exit (07d "MMX").
   (func $uc_mmx_insn (param $R i32) (result i32)
-    (local $reason i32)
-    ;; Type7 direct stores cannot publish exact80 metadata at fault boundaries.
-    (i32.const 22))
+    (local $sub i32) (local $form i32)
+    ;; --uop-mmx=decline: the tier as it was from d1c848083 until the 07d
+    ;; ops published the image (every MMX instruction refused)
+    (if (i32.eq (global.get $uc_mmx) (i32.const 2)) (then (return (i32.const 28))))
+    (local.set $sub (i32.load offset=12 (local.get $R)))
+    (local.set $form (i32.load offset=28 (local.get $R)))
+    ;; a form lowered to MXOP whose subop 07d's br_table has no arm for
+    (if (i32.and (i32.lt_u (local.get $form) (i32.const 2))
+                 (i32.and (i32.ne (local.get $sub) (i32.const 1)) (i32.ne (local.get $sub) (i32.const 2))))
+      (then (if (i32.eqz (call $uc_mx_sub_ok (local.get $sub))) (then (return (i32.const 29))))))
+    (call $uc_mmx_body (local.get $R)))
+
+  ;; The subops 07d's MXOP/MXSHI br_table has an arm for: under 64 a bit of
+  ;; the mask, then pminub..pavgw and the shift groups.
+  (func $uc_mx_sub_ok (param $sub i32) (result i32)
+    (if (i32.lt_u (local.get $sub) (i32.const 64))
+      (then (return (i32.wrap_i64 (i64.and (i64.shr_u (i64.const 0x773333FF000FFFF9)
+                                                      (i64.extend_i32_u (local.get $sub))) (i64.const 1))))))
+    (i32.or (i32.or (i32.or (i32.eq (local.get $sub) (i32.const 64)) (i32.eq (local.get $sub) (i32.const 68)))
+                    (i32.or (i32.eq (local.get $sub) (i32.const 73)) (i32.eq (local.get $sub) (i32.const 77))))
+            (i32.or (i32.lt_u (i32.sub (local.get $sub) (i32.const 80)) (i32.const 2))
+                    (i32.and (i32.lt_u (i32.sub (local.get $sub) (i32.const 129)) (i32.const 10))
+                             (i32.ne (i32.and (i32.sub (local.get $sub) (i32.const 128)) (i32.const 3)) (i32.const 0))))))
 
   (func $uc_mmx_body (param $R i32) (result i32)
     (local $O0 i32) (local $O1 i32) (local $sub i32) (local $form i32) (local $t i64)
@@ -5255,7 +5281,7 @@
     (local.set $form (i32.load offset=28 (local.get $R)))
     ;; a stack slot forwarded to an elided push's temp: the MMX forms do not
     ;; take one ($uc_sp_role gives kind 27 no role, so this does not happen)
-    (if (global.get $uc_fwd_kind) (then (return (i32.const 22))))
+    (if (global.get $uc_fwd_kind) (then (return (i32.const 30))))
     ;; EMMS
     (if (i32.eq (local.get $form) (i32.const 4))
       (then
@@ -5302,14 +5328,9 @@
         (if (local.get $sub)
           (then (call $uc_mx_op (local.get $sub) (i32.load offset=4 (local.get $O0)) (call $uc_aM (i32.const 8)))))
         (return (i32.const 0))))
-    ;; mem, mm: movd m32 / movq m64 / movntq m64
-    (if (i32.eq (local.get $sub) (i32.const 2))
-      (then
-        (local.set $t (call $uc_scratch))
-        (call $uc_o2 (i32.const 77) (local.get $t) (call $uc_aM (i32.load offset=4 (local.get $O1))))
-        (call $uc_store (local.get $O0) (i32.const 32) (local.get $t))
-        (return (i32.const 0))))
-    (call $uc_emit (i32.const 73) (i32.const 7) (call $uc_aM (i32.load offset=4 (local.get $O1)))
+    ;; mem, mm: movd m32 (MXST32) / movq m64 / movntq m64 (STX64), one op
+    ;; each so that the store is the instruction's last possible exit
+    (call $uc_emit (select (i32.const 114) (i32.const 73) (i32.eq (local.get $sub) (i32.const 2))) (i32.const 7) (call $uc_aM (i32.load offset=4 (local.get $O1)))
       (call $uc_mbase (local.get $O0)) (call $uc_midx (local.get $O0))
       (call $uc_aN (i32.load offset=12 (local.get $O0))) (call $uc_aN (i32.load offset=16 (local.get $O0)))
       (call $uc_win (local.get $O0) (i32.const 1)) (call $uc_xstub))
@@ -7196,7 +7217,8 @@
   (func $uc_is_store (param $op i32) (result i32)
     (i32.or (i32.or (i32.lt_u (i32.sub (local.get $op) (i32.const 17)) (i32.const 3))
                     (i32.lt_u (i32.sub (local.get $op) (i32.const 38)) (i32.const 3)))
-            (i32.or (i32.or (i32.eq (local.get $op) (i32.const 73)) (i32.eq (local.get $op) (i32.const 89)))
+            (i32.or (i32.or (i32.or (i32.eq (local.get $op) (i32.const 73)) (i32.eq (local.get $op) (i32.const 114)))
+                            (i32.eq (local.get $op) (i32.const 89)))
                     ;; native x87 stores: 94-97 FST/FIST m32/m64, 101 FNSTCW
                     (i32.or (i32.or (i32.lt_u (i32.sub (local.get $op) (i32.const 94)) (i32.const 4))
                                     (i32.eq (local.get $op) (i32.const 101)))
@@ -7958,8 +7980,11 @@
     (call $uop_flush))
   (func (export "get_uop_sse_native") (result i32) (global.get $uc_sse_native))
   ;; --no-uop-mmx: kind 27 off for programs compiled from now on.
+  ;; 0 off, 1 lowered (default), 2 every MMX instruction declined
+  ;; (reason 28; the A/B control for the pre-2026-12-10 tier)
   (func (export "set_uop_mmx") (param $flag i32)
-    (global.set $uc_mmx (i32.ne (local.get $flag) (i32.const 0)))
+    (global.set $uc_mmx (select (i32.const 2) (i32.ne (local.get $flag) (i32.const 0))
+                                (i32.eq (local.get $flag) (i32.const 2))))
     (call $uop_flush))
   (func (export "get_uop_mmx") (result i32) (global.get $uc_mmx))
   ;; --no-uop-x87: kind 32, segment prefixes and FWAIT off for programs
