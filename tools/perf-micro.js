@@ -430,7 +430,8 @@ async function instantiate(wasmPath) {
   const e = instance.exports;
   const pe = tinyPe();
   new Uint8Array(e.memory.buffer).set(pe, e.get_staging());
-  e.load_pe(pe.length);
+  const entry = e.load_pe(pe.length);
+  if (entry < 0) throw new Error(`load_pe rejected the micro PE (${entry})`);
   return e;
 }
 
