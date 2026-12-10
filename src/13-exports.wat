@@ -2599,8 +2599,20 @@
   (func (export "get_wait_all") (result i32) (global.get $wait_all))
   (func (export "get_wait_timeout") (result i32) (global.get $wait_timeout))
   (func (export "get_wait_stack_bytes") (result i32) (global.get $wait_stack_bytes))
+  ;; Nonzero (bit 31) while yield 1 is a parked MsgWaitForMultipleObjects(Ex);
+  ;; low 16 bits are its QS_* wake mask. See $wait_msg_mask.
+  (func (export "get_wait_msg_mask") (result i32) (global.get $wait_msg_mask))
+  ;; Would a QS_* mask accept the work queued for this thread right now?
+  ;; Non-consuming; the scheduler's message half of a parked MsgWait.
+  (func (export "msgwait_ready") (param $mask i32) (result i32)
+    (call $msgwait_ready (local.get $mask)))
+  ;; The host says how it parks a finite message-aware wait ($msgwait_park_style).
+  (func (export "set_msgwait_park") (param $style i32)
+    (global.set $msgwait_park_style (local.get $style)))
+  (func (export "get_msgwait_park") (result i32) (global.get $msgwait_park_style))
   (func (export "clear_yield")
     (global.set $yield_reason (i32.const 0))
+    (global.set $wait_msg_mask (i32.const 0))
     (global.set $wait_handles_ptr (i32.const 0))
     (global.set $wait_all (i32.const 0))
     (global.set $wait_timeout (i32.const 0xFFFFFFFF))
@@ -3152,7 +3164,9 @@
     ;; A playing MCI avivideo device wants its next frame.
     ;; A TrackMouseEvent hover deadline, or the leave check's poll interval.
     (local.set $best (call $tme_due_ms (local.get $best)))
-    (call $mciavi_due_ms (local.get $best)))
+    (local.set $best (call $mciavi_due_ms (local.get $best)))
+    ;; A MsgWait parked by re-entry (style 2) is due at its own deadline.
+    (call $msgwait_due_ms (local.get $best)))
 
   (func (export "get_com_dll_name") (result i32) (global.get $com_dll_name))
   (func (export "get_loadlib_name") (result i32) (global.get $loadlib_name_ptr))
@@ -4489,6 +4503,8 @@
     (global.set $wave_callback_saved_wait_all (global.get $wait_all))
     (global.set $wave_callback_saved_wait_timeout (global.get $wait_timeout))
     (global.set $wave_callback_saved_wait_stack_bytes (global.get $wait_stack_bytes))
+    (global.set $wave_callback_saved_wait_msg_mask (global.get $wait_msg_mask))
+    (global.set $wait_msg_mask (i32.const 0))
     (global.set $wave_callback_saved_yield_reason (global.get $yield_reason))
     (global.set $wave_callback_saved_yield_flag (global.get $yield_flag))
     (global.set $wave_callback_saved (i32.const 1))
@@ -4535,6 +4551,7 @@
     (global.set $wait_all (global.get $wave_callback_saved_wait_all))
     (global.set $wait_timeout (global.get $wave_callback_saved_wait_timeout))
     (global.set $wait_stack_bytes (global.get $wave_callback_saved_wait_stack_bytes))
+    (global.set $wait_msg_mask (global.get $wave_callback_saved_wait_msg_mask))
     (global.set $yield_reason (global.get $wave_callback_saved_yield_reason))
     (global.set $yield_flag (global.get $wave_callback_saved_yield_flag))
     (global.set $wave_callback_saved (i32.const 0))

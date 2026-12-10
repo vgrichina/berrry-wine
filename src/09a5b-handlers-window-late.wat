@@ -2,148 +2,243 @@
   ;; LATE USER/GDI WINDOW HANDLERS\nMessage, placement, scrolling, dialogs, clipboard, cursor and window-enumeration APIs.
   ;; ============================================================
 
-  ;; Is there queued work a following PeekMessage could hand back? This is the
-  ;; message half of $win32_dispatch's MsgWaitForMultipleObjects fast path.
+  ;; ---- MsgWaitForMultipleObjects(Ex) --------------------------------------
   ;;
-  ;; NC work counts only for the two bits PeekMessage/GetMessage turn into a
-  ;; MSG: 1 (WM_NCPAINT) and 4 (WM_NCCALCSIZE). It used to test
-  ;; $nc_flags_count, which is nonzero whenever any window holds ANY NC bit --
-  ;; including a pending erase (2), which only BeginPaint consumes, and the
-  ;; persistent default-erase ownership bit (8), which never goes away. So the
-  ;; wait reported "a message" forever while the peek that followed found none
-  ;; of it. SDL 1.2's DX5_CheckInput (ScummVM) loops while MsgWait says
-  ;; message; each of its one-per-batch waits let a 10ms timeSetEvent come due,
-  ;; the peek then found THAT, the pump never returned 0, and ScummVM's
-  ;; pollEvent ran once in 11,000 batches: black screen, then no mouse.
-  ;; $has_pending_message fixed the same test for GetMessage's wake.
-  (func $msgwait_queue_ready (result i32)
-    (if (global.get $quit_flag) (then (return (i32.const 1))))
-    (if (i32.gt_u (call $post_queue_total_count) (i32.const 0))
-      (then (return (i32.const 1))))
-    (if (i32.gt_u (call $shared_post_queue_total_count) (i32.const 0))
-      (then (return (i32.const 1))))
-    (if (global.get $paint_pending) (then (return (i32.const 1))))
-    (if (call $nc_flags_scan (i32.const 5)) (then (return (i32.const 1))))
-    (call $paint_flag_any))
+  ;; The QS_* classes of the work queued for this thread that a following
+  ;; PeekMessage/GetMessage could hand back. NC work counts only for the two
+  ;; bits PeekMessage/GetMessage turn into a MSG: 1 (WM_NCPAINT) and 4
+  ;; (WM_NCCALCSIZE). It used to test $nc_flags_count, which is nonzero
+  ;; whenever any window holds ANY NC bit -- including a pending erase (2),
+  ;; which only BeginPaint consumes, and the persistent default-erase
+  ;; ownership bit (8), which never goes away. So the wait reported "a
+  ;; message" forever while the peek that followed found none of it. SDL
+  ;; 1.2's DX5_CheckInput (ScummVM) loops while MsgWait says message; the
+  ;; pump never returned 0 and ScummVM's pollEvent ran once in 11,000
+  ;; batches. $has_pending_message fixed the same test for GetMessage.
+  ;;
+  ;; Classes: posted messages and WM_QUIT are QS_POSTMESSAGE|QS_ALLPOSTMESSAGE
+  ;; (0x108); the deferred child WM_CREATE/WM_SIZE and main WM_SIZE are sends
+  ;; (QS_SENDMESSAGE 0x40); paint 0x20; a due WM_TIMER 0x10; cached host input
+  ;; QS_KEY 1 / QS_MOUSEMOVE 2 / QS_MOUSEBUTTON 4 by its message number.
+  (func $msgwait_queue_bits (result i32)
+    (local $bits i32) (local $msg i32)
+    (if (i32.or (i32.ne (global.get $quit_flag) (i32.const 0))
+          (i32.or (i32.gt_u (call $post_queue_total_count) (i32.const 0))
+                  (i32.gt_u (call $shared_post_queue_total_count) (i32.const 0))))
+      (then (local.set $bits (i32.const 0x108))))
+    (if (i32.or (i32.ne (global.get $pending_child_create) (i32.const 0))
+          (i32.or (i32.ne (global.get $pending_child_size) (i32.const 0))
+                  (i32.ne (global.get $pending_wm_size) (i32.const 0))))
+      (then (local.set $bits (i32.or (local.get $bits) (i32.const 0x40)))))
+    (if (global.get $pending_input_packed)
+      (then
+        (local.set $msg (i32.and (global.get $pending_input_packed) (i32.const 0xFFFF)))
+        (local.set $bits (i32.or (local.get $bits)
+          (if (result i32) (i32.le_u (i32.sub (local.get $msg) (i32.const 0x100)) (i32.const 9))
+            (then (i32.const 1))                       ;; QS_KEY
+            (else (if (result i32) (i32.eq (local.get $msg) (i32.const 0x200))
+              (then (i32.const 2))                     ;; QS_MOUSEMOVE
+              (else (if (result i32) (i32.le_u (i32.sub (local.get $msg) (i32.const 0x201)) (i32.const 13))
+                (then (i32.const 4))                   ;; QS_MOUSEBUTTON
+                (else (i32.const 0x10F)))))))))))      ;; anything else: every input class
+    (if (i32.or (i32.ne (global.get $paint_pending) (i32.const 0))
+          (i32.or (i32.ne (call $nc_flags_scan (i32.const 5)) (i32.const 0))
+                  (i32.ne (call $paint_flag_any) (i32.const 0))))
+      (then (local.set $bits (i32.or (local.get $bits) (i32.const 0x20)))))
+    (if (call $timer_check_due (call $paint_scratch_take) (i32.const 0))
+      (then (local.set $bits (i32.or (local.get $bits) (i32.const 0x10)))))
+    ;; A WM_MOUSELEAVE/WM_MOUSEHOVER the next GetMessage would post.
+    (if (call $tme_poll (i32.const 0))
+      (then (local.set $bits (i32.or (local.get $bits) (i32.const 0x108)))))
+    (local.get $bits))
 
-  ;; What MsgWaitForMultipleObjects answers once neither a message nor a
-  ;; handle is ready. An INFINITE wait never times out on Windows, so it must
-  ;; not answer WAIT_TIMEOUT: report a message wake (WAIT_OBJECT_0 + nCount),
-  ;; the one result every correct caller already loops on (pump, wait again),
+  ;; Does the dwWakeMask accept something queued now? Queued input counts
+  ;; whether or not a previous peek already saw it: this is MWMO_INPUTAVAILABLE
+  ;; for every caller. Without that flag Windows wakes only for input that
+  ;; arrived since the thread last looked; no per-class "new" latch is
+  ;; modelled, so such a caller can see an extra wake, never a missed one.
+  (func $msgwait_ready (param $mask i32) (result i32)
+    (i32.ne (i32.and (call $msgwait_queue_bits) (local.get $mask)) (i32.const 0)))
+
+  ;; QS_ALLINPUT readiness (kept for tests that probe the queue predicate).
+  (func $msgwait_queue_ready (result i32)
+    (call $msgwait_ready (i32.const 0x4FF)))
+
+  ;; What a wait that cannot park answers once neither a message nor a handle
+  ;; is ready. An INFINITE wait never times out on Windows, so it must not
+  ;; answer WAIT_TIMEOUT: report a message wake (WAIT_OBJECT_0 + nCount), the
+  ;; one result every correct caller already loops on (pump, wait again),
   ;; while the caller's yield lets the object's owner run first. Windows
   ;; Installer waits for each custom-action EXE with
   ;; MsgWaitForMultipleObjects(1, &hProcess, FALSE, INFINITE, QS_ALLINPUT)
   ;; (msi.dll 0x4b96d6) and treats anything but 1 or WAIT_OBJECT_0 as
   ;; "finished": on WAIT_TIMEOUT it read STILL_ACTIVE from GetExitCodeProcess,
   ;; logged Info 1722 and ran `msiexec /Y` before `msiexec /D` had exited.
-  ;; A finite timeout keeps the immediate WAIT_TIMEOUT.
+  ;; A finite timeout answers WAIT_TIMEOUT here, which is only right when the
+  ;; wait cannot park (nested in a SendMessage, or a host with no park).
+  ;; $msgwait_run has already answered nCount for queued work its wake mask
+  ;; accepts, so work outside the mask must not end a finite wait here.
   (func $msgwait_idle_result (param $count i32) (param $timeout i32) (result i32)
     (select (local.get $count) (i32.const 0x102) ;; WAIT_TIMEOUT
-      (i32.or (call $msgwait_queue_ready)
-              (i32.eq (local.get $timeout) (i32.const -1)))))
+      (i32.eq (local.get $timeout) (i32.const -1))))
 
-  ;; 607: MsgWaitForMultipleObjects(nCount, pHandles, fWaitAll, dwMilliseconds, dwWakeMask) → DWORD
-  ;; 5 args stdcall = 24 bytes. Returns WAIT_OBJECT_0+i for signaled handle, or nCount for messages.
-  (func $handle_MsgWaitForMultipleObjects (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $result i32) (local $packed i32)
-    (if (call $incoming_send_yield) (then (return)))
-    ;; Check if messages are pending first (post queue, paint, timers, host input).
-    ;; host_check_input is destructive, so cache the event for the next
-    ;; GetMessage/PeekMessage call instead of using it as a throwaway probe.
-    (if (i32.eqz (global.get $pending_input_packed))
+  ;; Complete the 24-byte stdcall frame (5 args + return address) with
+  ;; $result and resume at the return address. Ends any style-2 park.
+  (func $msgwait_complete (param $result i32)
+    (local $sp i32)
+    (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+    (global.set $msgwait_retry_esp (i32.const 0))
+    (i32.store offset=0 (global.get $reg_base) (local.get $result))
+    (global.set $eip (call $gl32 (local.get $sp)))
+    (global.set $handler_set_eip (i32.const 1))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $sp) (i32.const 24))))
+
+  ;; The host probe removes an event. Keep all its fields for the following
+  ;; PeekMessage/GetMessage and do not probe again while that event is cached.
+  (func $msgwait_probe_input
+    (local $packed i32)
+    (if (global.get $pending_input_packed) (then (return)))
+    (call $native_user_event (i32.const 3) (i32.const 0))
+    (local.set $packed (call $host_check_input))
+    (global.set $pending_input_token (call $host_check_input_token))
+    (call $native_user_event (i32.const 4) (local.get $packed))
+    (if (local.get $packed)
       (then
-        (call $native_user_event (i32.const 3) (i32.const 0))
-        (local.set $packed (call $host_check_input))
-        (global.set $pending_input_token (call $host_check_input_token))
-        (call $native_user_event (i32.const 4) (local.get $packed))
-        (if (i32.ne (local.get $packed) (i32.const 0))
-          (then
-            (global.set $pending_input_packed (local.get $packed))
-            (global.set $pending_input_hwnd (call $host_check_input_hwnd (global.get $focus_hwnd)))
-            (global.set $pending_input_lparam (call $host_check_input_lparam))))))
-    (if (i32.or
-          (i32.or
-            (i32.or (global.get $quit_flag)
-                    (i32.gt_u (call $post_queue_total_count) (i32.const 0)))
-            (i32.or (call $shared_post_queue_read
-                      (call $w2g (call $paint_scratch_take)) (i32.const 0))
-                    (global.get $pending_input_packed)))
-          (i32.or
-            (i32.or (global.get $paint_pending)
-                    (call $nc_flags_scan (i32.const 5)))
-            (i32.or (call $paint_flag_any)
-                    (call $timer_check_due (call $paint_scratch_take) (i32.const 0)))))
-      (then
-        ;; Message available: return WAIT_OBJECT_0 + nCount
-        (i32.store offset=0 (global.get $reg_base) (local.get $arg0))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
-        (return)))
-    ;; A signaled handle is a result, not just a wake source: Win32 reports it
-    ;; as WAIT_OBJECT_0+i and a successful wait consumes an auto-reset event,
-    ;; exactly as WaitForMultipleObjects would. msi.dll's cross-thread Invoke
-    ;; loop waits here for the main thread's completion event and only leaves
-    ;; on WAIT_OBJECT_0; reporting WAIT_TIMEOUT forever stranded its engine
-    ;; thread, so the installer wizard's Next button never advanced.
-    (if (i32.gt_u (local.get $arg0) (i32.const 0))
+        (global.set $pending_input_packed (local.get $packed))
+        (global.set $pending_input_hwnd (call $host_check_input_hwnd (global.get $focus_hwnd)))
+        (global.set $pending_input_lparam (call $host_check_input_lparam)))))
+
+  ;; One MsgWaitForMultipleObjects(Ex) call, shared by both handlers and
+  ;; $win32_dispatch's direct path. Returns 1 when the call completed (EAX,
+  ;; frame popped, EIP at the return address), 0 when it parked or something
+  ;; else took EIP (an incoming send, an APC).
+  ;;
+  ;; Order is Win32's: a signaled handle is WAIT_OBJECT_0+i (and a successful
+  ;; wait consumes an auto-reset event, exactly as WaitForMultipleObjects
+  ;; would), then queued input the mask accepts is WAIT_OBJECT_0+nCount. With
+  ;; bWaitAll/MWMO_WAITALL the objects only count once input is also there.
+  ;;
+  ;; A finite wait with nothing ready PARKS until a handle signals, a
+  ;; qualifying message arrives, or the guest clock passes the deadline. It
+  ;; used to answer WAIT_TIMEOUT at once: msi.dll's engine thread waits 30 s
+  ;; for each cross-thread Invoke (orig 0x4bb914), logged "Invoke wait timed
+  ;; out" and re-posted on every poll -- 578k log lines, and Arx Fatalis'
+  ;; InstallFinalize took a guest hour. A zero timeout stays a poll; INFINITE
+  ;; keeps the message-wake answer above; a wait nested in a synchronous
+  ;; SendMessage cannot yield its frame and keeps WAIT_TIMEOUT.
+  (func $msgwait_run (param $count i32) (param $handles i32) (param $wait_all i32)
+      (param $timeout i32) (param $mask i32) (param $flags i32) (param $name_ptr i32) (result i32)
+    (local $result i32) (local $ready i32) (local $esp i32) (local $now i32)
+    (if (call $incoming_send_yield) (then (return (i32.const 0))))
+    ;; MWMO_ALERTABLE: a queued APC runs and the call answers WAIT_IO_COMPLETION.
+    (if (i32.and (local.get $flags) (i32.const 2))
+      (then (if (call $io_apc_start (i32.const 24))
+        (then (global.set $msgwait_retry_esp (i32.const 0)) (return (i32.const 0))))))
+    (call $msgwait_probe_input)
+    (local.set $ready (call $msgwait_ready (local.get $mask)))
+    (local.set $result (i32.const 0xFFFF))
+    (if (i32.gt_u (local.get $count) (i32.const 0))
       (then
         ;; The scheduler reports any file handle signalled; one with an
         ;; overlapped read in flight (09a7d) is not, and is not modelled here.
-        (if (i32.ge_s (call $ovl_related_ms (call $g2w (local.get $arg1)) (local.get $arg0)) (i32.const 0))
+        (if (i32.ge_s (call $ovl_related_ms (call $g2w (local.get $handles)) (local.get $count)) (i32.const 0))
           (then (if (global.get $ovl_gate_file) (then (call $crash_unimplemented (local.get $name_ptr))))))
-        (local.set $result (call $host_wait_multiple
-          (local.get $arg0) (call $g2w (local.get $arg1))
-          (local.get $arg2) (i32.const 0)))
-        (if (i32.and (i32.ne (local.get $result) (i32.const 0xFFFF))
-                     (i32.ne (local.get $result) (i32.const 0x102)))
+        (if (i32.or (i32.eqz (local.get $wait_all)) (local.get $ready))
           (then
-            (i32.store offset=0 (global.get $reg_base) (local.get $result))
-            (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
-            (return)))))
-    ;; Nothing ready — if timeout is 0, return WAIT_TIMEOUT
-    (if (i32.eqz (local.get $arg3))
+            (local.set $result (call $host_wait_multiple
+              (local.get $count) (call $g2w (local.get $handles))
+              (local.get $wait_all) (i32.const 0)))
+            (if (i32.eq (local.get $result) (i32.const 0x102))
+              (then (local.set $result (i32.const 0xFFFF))))))))
+    (if (i32.and (i32.eq (local.get $result) (i32.const 0xFFFF))
+          (i32.and (local.get $ready)
+            (i32.or (i32.eqz (local.get $wait_all)) (i32.eqz (local.get $count)))))
+      (then (local.set $result (local.get $count))))
+    (if (i32.ne (local.get $result) (i32.const 0xFFFF))
+      (then (call $msgwait_complete (local.get $result)) (return (i32.const 1))))
+    (if (i32.eqz (local.get $timeout))
+      (then (call $msgwait_complete (i32.const 0x102)) (return (i32.const 1))))
+    (if (i32.or (i32.eq (local.get $timeout) (i32.const -1))
+          (i32.or (i32.eqz (global.get $msgwait_park_style))
+                  (i32.ne (global.get $sync_msg_depth) (i32.const 0))))
       (then
-        (i32.store offset=0 (global.get $reg_base) (i32.const 0x102))  ;; WAIT_TIMEOUT
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
-        (return)))
-    ;; Message-aware waits are commonly embedded in private PeekMessage loops.
-    ;; Complete the stdcall frame before yielding the emulator slice so host
-    ;; input cannot synchronously re-enter guest code with this frame live.
-    (i32.store offset=0 (global.get $reg_base)
-      (call $msgwait_idle_result (local.get $arg0) (local.get $arg3)))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
-    (global.set $yield_flag (i32.const 1))
-    (global.set $steps (i32.const 0)))
+        ;; Complete the frame before yielding the slice so host input cannot
+        ;; synchronously re-enter guest code with this frame live.
+        (call $msgwait_complete (call $msgwait_idle_result (local.get $count) (local.get $timeout)))
+        (global.set $yield_flag (i32.const 1))
+        (global.set $steps (i32.const 0))
+        (return (i32.const 1))))
+    (if (i32.eq (global.get $msgwait_park_style) (i32.const 1))
+      (then
+        ;; Scheduler park: the 24-byte yield-1 frame of WaitForMultipleObjectsEx
+        ;; plus $wait_msg_mask, which is what tells the two apart.
+        (global.set $yield_reason (i32.const 1))
+        (global.set $wait_handle (local.get $count))
+        (global.set $wait_handles_ptr
+          (if (result i32) (local.get $count)
+            (then (call $g2w (local.get $handles))) (else (i32.const 0))))
+        (global.set $wait_all (i32.ne (local.get $wait_all) (i32.const 0)))
+        (global.set $wait_timeout (local.get $timeout))
+        (global.set $wait_stack_bytes (i32.const 24))
+        (global.set $wait_alertable (i32.ne (i32.and (local.get $flags) (i32.const 2)) (i32.const 0)))
+        (global.set $wait_msg_mask
+          (i32.or (i32.const 0x80000000)
+            (i32.or (i32.shl (i32.and (local.get $flags) (i32.const 0xFF)) (i32.const 16))
+                    (i32.and (local.get $mask) (i32.const 0xFFFF)))))
+        (global.set $steps (i32.const 0))
+        (return (i32.const 0))))
+    ;; Style 2: re-enter this call every slice (peek-spin park, EIP on the
+    ;; thunk, frame intact) and keep the deadline here. The record is keyed
+    ;; by the frame's ESP, so the re-entry of the same call continues its
+    ;; deadline and a callback's own wait at another depth starts afresh.
+    (local.set $esp (i32.load offset=16 (global.get $reg_base)))
+    (local.set $now (call $host_get_ticks))
+    (if (i32.ne (global.get $msgwait_retry_esp) (local.get $esp))
+      (then
+        (global.set $msgwait_retry_esp (local.get $esp))
+        (global.set $msgwait_retry_start (local.get $now))
+        (global.set $msgwait_retry_timeout (local.get $timeout)))
+      (else
+        (if (i32.ge_u (i32.sub (local.get $now) (global.get $msgwait_retry_start))
+                      (global.get $msgwait_retry_timeout))
+          (then (call $msgwait_complete (i32.const 0x102)) (return (i32.const 1))))))
+    (call $spin_park (i32.const 15))
+    (i32.const 0))
 
-  ;; MsgWaitForMultipleObjectsEx: immediate all-input polling with no object
-  ;; handles and MWMO_INPUTAVAILABLE. This is a real non-consuming queue poll,
-  ;; not the legacy handler's synthetic INFINITE wake. Other modes still need
-  ;; masked queue/change-latch and scheduler support and remain fail-fast.
+  ;; Milliseconds until a style-2 parked MsgWait's deadline, folded into
+  ;; next_timer_due_ms so a host sleeping out the peek-spin park wakes for it.
+  (func $msgwait_due_ms (param $best i32) (result i32)
+    (local $elapsed i32) (local $remain i32)
+    (if (i32.or (i32.eqz (global.get $msgwait_retry_esp))
+                (i32.ne (global.get $yield_reason) (i32.const 15)))
+      (then (return (local.get $best))))
+    (local.set $elapsed (i32.sub (call $host_get_ticks) (global.get $msgwait_retry_start)))
+    (local.set $remain (select (i32.const 0)
+      (i32.sub (global.get $msgwait_retry_timeout) (local.get $elapsed))
+      (i32.ge_u (local.get $elapsed) (global.get $msgwait_retry_timeout))))
+    (if (result i32) (i32.or (i32.lt_s (local.get $best) (i32.const 0))
+                             (i32.lt_u (local.get $remain) (local.get $best)))
+      (then (local.get $remain)) (else (local.get $best))))
+
+  ;; 607: MsgWaitForMultipleObjects(nCount, pHandles, fWaitAll, dwMilliseconds, dwWakeMask) → DWORD
+  ;; 5 args stdcall = 24 bytes. $win32_dispatch takes this API on its direct
+  ;; path; this entry serves the generated table and tests.
+  ;; It is the Ex form with fWaitAll as MWMO_WAITALL; $msgwait_run pops 24.
+  (func $handle_MsgWaitForMultipleObjects (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $handle_MsgWaitForMultipleObjectsEx (local.get $arg0) (local.get $arg1)
+      (local.get $arg3) (local.get $arg4)
+      (select (i32.const 1) (i32.const 0) (local.get $arg2)) (local.get $name_ptr)))
+
+  ;; MsgWaitForMultipleObjectsEx(nCount, pHandles, dwMilliseconds, dwWakeMask,
+  ;; dwFlags): the same wait; MWMO_WAITALL (1), MWMO_ALERTABLE (2) and
+  ;; MWMO_INPUTAVAILABLE (4, see $msgwait_ready) are modelled. Other flag
+  ;; bits remain fail-fast.
   (func $handle_MsgWaitForMultipleObjectsEx (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $packed i32)
-    (if (i32.or (local.get $arg0) (i32.or (local.get $arg2)
-      (i32.or (i32.eqz (i32.and (local.get $arg4) (i32.const 4)))
-      (i32.or (i32.ne (i32.and (local.get $arg4) (i32.const -8)) (i32.const 0))
-        (i32.and (i32.ne (local.get $arg3) (i32.const 255))
-          (i32.ne (local.get $arg3) (i32.const 1279)))))))
+    (if (i32.and (local.get $arg4) (i32.const -8))
       (then (call $crash_unimplemented (local.get $name_ptr)) (return)))
-    (if (call $incoming_send_yield) (then (return)))
-    (if (i32.and (local.get $arg4) (i32.const 2)) (then
-      (if (call $io_apc_start (i32.const 24)) (then (return)))))
-    ;; The host probe removes an event. Keep all its fields for the following
-    ;; PeekMessage/GetMessage and do not probe again while that event is cached.
-    (if (i32.eqz (global.get $pending_input_packed)) (then
-      (call $native_user_event (i32.const 3) (i32.const 0))
-        (local.set $packed (call $host_check_input))
-        (global.set $pending_input_token (call $host_check_input_token))
-        (call $native_user_event (i32.const 4) (local.get $packed))
-      (if (local.get $packed) (then
-        (global.set $pending_input_packed (local.get $packed))
-        (global.set $pending_input_hwnd (call $host_check_input_hwnd (global.get $focus_hwnd)))
-        (global.set $pending_input_lparam (call $host_check_input_lparam))))))
-    (i32.store (global.get $reg_base)
-      (select (i32.const 0) (i32.const 258) (call $has_pending_message)))
-    (i32.store offset=16 (global.get $reg_base)
-      (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+    (drop (call $msgwait_run (local.get $arg0) (local.get $arg1)
+      (i32.and (local.get $arg4) (i32.const 1)) (local.get $arg2) (local.get $arg3)
+      (local.get $arg4) (local.get $name_ptr))))
 
   ;; 608: GetWindowPlacement(hWnd, lpwndpl) — 2 args stdcall
   ;; WINDOWPLACEMENT's normal rect describes the requested window, not the

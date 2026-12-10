@@ -182,26 +182,53 @@ INFINITE now parks: the authority gets the largest finite budget, renewed
 if it expires, and a local wait has no deadline. Nested (SendMessage-frame)
 INFINITE waits are still refused.
 
-## Invoke wait storm (open)
+## Invoke wait storm (fixed 2026-12-10, run 20261210T1900Z-msgwait)
 
 msi's engine thread hands work to the main thread with
 `MsgWaitForMultipleObjects(1, &[esi+0x430], FALSE, 30000, QS_ALLINPUT)` at
 orig `0x4bb914`. On WAIT_TIMEOUT it logs "Invoke wait timed out", posts that
 log line to the main thread (msg 1147, global atom) and waits again.
 
-That wait never actually waits. When neither a message nor a handle is
-ready, `$msgwait_idle_result` (09a5b, and the direct path in 09b) answers
-WAIT_TIMEOUT at once for every finite timeout and only yields the slice.
+That wait used to never wait. When neither a message nor a handle was
+ready, `$msgwait_idle_result` (09a5b, and the direct path in 09b) answered
+WAIT_TIMEOUT at once for every finite timeout and only yielded the slice.
 Raising the modeled CPU (`--cpu-blocks-per-second=500000`) did not change
-it: Arx still logged 578k timeouts and ISScript 215k, though the guest clock
-moved only minutes.
+it: Arx logged 578k timeouts and ISScript 215k.
 
-Installs still complete. msi's longest phase (Arx's InstallFinalize, about
-one guest hour) is that storm, and the log is mostly that line. The real fix
-is a parked finite message-aware wait, woken by a handle, a new message or
-the deadline. The scheduler's handle-wait path (`waitMultiple`, 20/24-byte
-frames) has no "or a message" condition, and the 24-byte frame is shared
-with WaitForMultipleObjectsEx, so it needs its own flag. Not done.
+A finite MsgWait (both forms, and the 09b direct path, all through
+`$msgwait_run`) now parks until a handle signals, a message its QS mask
+accepts is queued, or the guest clock passes the deadline:
+- The host picks the park with `set_msgwait_park`. ThreadManager (the
+  in-process main thread and cooperative threads) gets style 1: a yield-1
+  24-byte frame, told apart from WaitForMultipleObjectsEx by bit 31 of the
+  new `$wait_msg_mask` (`get_wait_msg_mask`). The scheduler polls handles
+  through `waitMultiple`, the queue through the `msgwait_ready(mask)` export,
+  and host input for the main thread. A guest Worker gets style 2: the call
+  re-enters every slice as a yield-15 peek-spin park, with its deadline kept
+  in WAT and folded into `next_timer_due_ms`.
+- A zero timeout stays a poll. INFINITE keeps its message-wake answer (the
+  custom-action wait above). A wait nested in a synchronous SendMessage, or
+  on a host with no park (style 0), keeps the immediate WAIT_TIMEOUT.
+- Tests: `test/test-msgwait-park.js` (each wake reason, both styles, the
+  scheduler side), `test-msgwait-infinite.js`, `test-msgwait-ex-poll.js`.
+
+Box bx_4cqdgsar, same s1 base image, `--cpu-blocks-per-second=500000
+--no-close`:
+
+| route | before | after |
+|---|---|---|
+| Arx `msiexec /i` storm lines | 578,236 (arx4) | 0 (mw-arx3) |
+| Arx InstallFinalize, guest | 12:00:45 to 13:03:39 (62.9 min) | 12:00:10 to 12:51:16 (51.1 min) |
+| Arx run, wall / API calls | 779.7 s / 9.52 M | 276.9 s / 238 k |
+| ISScript8 storm lines | 215,623 (iss1) | 0 (mw-iss1) |
+| ISScript8 InstallFinalize, guest | 3 min 20 s | 30 s |
+| ISScript8 run, wall | 83.2 s | 9.9 s |
+| instmsi chain (s1) msi.log storm lines | 4,495 | 0, exit 0 in 16.2 s |
+
+Arx's InstallFinalize is still 51 guest minutes. Nearly all of it is
+InstallFiles (12:00:10 to 12:51:14), which extracts the 185 MB Setup1.cab;
+that is modeled CPU time at 500k blocks/s, not waiting. With no storm, the
+log for the whole install is 6.4k lines.
 
 ## Second package: InstallShield ISScript 8 (Pirates! 2004 disc)
 

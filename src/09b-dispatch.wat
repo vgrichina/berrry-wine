@@ -1957,33 +1957,22 @@
         (if (global.get $api_log_on) (then (call $host_log_api_exit)))
         (return)))
     ;; Keep the message-aware wait out of the generated page dispatch. Its
-    ;; private-pump semantics require a completed stdcall frame before the
-    ;; slice yields, just like the hot PeekMessage paths above.
+    ;; private-pump semantics need the frame either completed (EIP at the
+    ;; return address) or parked whole before the slice yields; $msgwait_run
+    ;; (09a5b) does one or the other and owns EIP either way.
     (if (i32.eq (local.get $api_id) (global.get $API_ID_MsgWaitForMultipleObjects))
       (then
-        (local.set $arg4 (i32.const 0xFFFF))
-        (if (local.get $arg0)
-          (then
-            (local.set $arg4 (call $host_wait_multiple
-              (local.get $arg0) (call $g2w (local.get $arg1))
-              (local.get $arg2) (i32.const 0)))))
-        (if (i32.and
-              (i32.ne (local.get $arg4) (i32.const 0xFFFF))
-              (i32.ne (local.get $arg4) (i32.const 0x102)))
-          (then (i32.store offset=0 (global.get $reg_base) (local.get $arg4)))
-          (else
-            (i32.store offset=0 (global.get $reg_base)
-              (call $msgwait_idle_result (local.get $arg0) (local.get $arg3)))))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
-        (global.set $yield_flag (i32.const 1))
-        (global.set $steps (i32.const 0))
+        (local.set $arg4 (call $msgwait_run (local.get $arg0) (local.get $arg1)
+          (i32.ne (local.get $arg2) (i32.const 0)) (local.get $arg3) (local.get $arg4)
+          (select (i32.const 1) (i32.const 0) (local.get $arg2)) (local.get $name_ptr)))
         (call $restore_win32_nonvolatile
           (local.get $saved_ebx) (local.get $saved_esi)
           (local.get $saved_edi) (local.get $saved_ebp))
         (if (global.get $api_log_on) (then (call $host_log_api_exit)))
-        ;; This direct handler deliberately completes its own stdcall frame,
-        ;; so resume at the return address instead of relying on thunk auto-pop.
-        (global.set $eip (call $gl32 (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
+        ;; A completed call resumes at its return address (the frame is
+        ;; popped); a parked one keeps whatever EIP the park chose.
+        (if (local.get $arg4)
+          (then (global.set $eip (call $gl32 (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))))
         (return)))
 
     ;; _EH_prolog's job is to build the caller's frame: it leaves EBP pointing

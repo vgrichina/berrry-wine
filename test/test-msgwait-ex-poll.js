@@ -51,10 +51,17 @@ const extraWat=String.raw`
  assert.strictEqual(e.mq_lparam(),0x00350001);e.mq_clear_input();assert.strictEqual(poll(),258);
  e.test_timer_set(0,77,100,0);now=99;assert.strictEqual(poll(),258);now=100;
  assert.strictEqual(poll(),0);assert.strictEqual(poll(),0,'due timer remains pending after poll');
- // Modes requiring the queue changed-bit latch, masked host-queue inspection,
- // object waits or parking must not silently pretend to implement them.
- for(const args of [[1,0,255,6],[0,1,255,6],[0,-1,255,6],[0,0,1,6],[0,0,255,0]])
-   assert.throws(()=>e.mq_poll(...args),WebAssembly.RuntimeError);
+ // The wake mask filters by QS class; without MWMO_INPUTAVAILABLE queued
+ // input still counts (a possible extra wake, never a missed one). A finite
+ // wait parks only under a host that resolves the park (test-msgwait-park.js);
+ // this harness has none, so it answers at once. Unknown flag bits fail fast.
+ // The timer above is still due, so the empty cases leave QS_TIMER (0x10) out.
+ e.mq_paint(1);assert.strictEqual(e.mq_poll(0,0,1,6),258,'QS_KEY ignores a pending paint');
+ assert.strictEqual(e.mq_poll(0,0,255,0),0,'no INPUTAVAILABLE: queued paint still wakes');e.mq_paint(0);
+ assert.strictEqual(e.mq_poll(0,0,0xEF,0),258);
+ assert.strictEqual(e.mq_poll(0,1,0xEF,6),258,'finite wait with no park host times out');
+ assert.strictEqual(e.mq_poll(0,-1,255,6),0,'INFINITE idle keeps its message wake');
+ assert.throws(()=>e.mq_poll(0,0,255,8),WebAssembly.RuntimeError);
  const pe=fs.readFileSync(path.join(__dirname,'binaries/calc.exe'));
  new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));
  const alloc=n=>e.guest_alloc(n)>>>0,seen=alloc(8),answer=alloc(8),apc=alloc(32),ret=alloc(16);
@@ -67,5 +74,5 @@ const extraWat=String.raw`
  assert.strictEqual(e.guest_read32(seen),42,'alertable poll actually invokes the queued APC');
  assert.strictEqual(e.guest_read32(answer),0xc0,'APC returns WAIT_IO_COMPLETION');
  assert.strictEqual(e.get_esp()>>>0,0x0700001c,'five-argument wait and callback preserve the caller stack');
- console.log('PASS MsgWaitEx immediate all-input poll: queue retention, input fields, timers, APC and explicit unsupported modes');
+ console.log('PASS MsgWaitEx immediate poll: queue retention, input fields, timers, wake mask, APC and fail-fast unknown flags');
 })().catch(e=>{console.error(e);process.exitCode=1;});
