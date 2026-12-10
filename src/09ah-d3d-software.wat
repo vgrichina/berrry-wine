@@ -870,6 +870,14 @@
   (if (f32.ne (local.get $v) (local.get $v)) (then (return (i32.const 0))))
   (i32.trunc_f32_u (f32.add (f32.mul (f32.min (f32.max (local.get $v) (f32.const 0)) (f32.const 1)) (f32.const 255)) (f32.const 0.5))))
 
+;; Inclusive pixel rectangle every prepared triangle is clamped to. The
+;; defaults leave $d3d_software_prepare exactly as it was. Set by the tiled replay
+;; (09ah2-d3d-tiles.wat, docs/software-raster-tiled-design.md).
+(global $d3d_tile_x0 (mut i32) (i32.const 0))
+(global $d3d_tile_y0 (mut i32) (i32.const 0))
+(global $d3d_tile_x1 (mut i32) (i32.const 0x7fffffff))
+(global $d3d_tile_y1 (mut i32) (i32.const 0x7fffffff))
+
 (func $d3d_software_prepare (param $ctx i32) (result i32)
   (local $a i32) (local $b i32) (local $c i32) (local $tmp i32) (local $idx i32) (local $base i32)
   (local $area f32) (local $lo f32) (local $hi f32) (local $size f32) (local $edges i32) (local $edge i32) (local $wire i32) (local $point i32) (local $outline i32)

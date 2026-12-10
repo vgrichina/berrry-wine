@@ -44,12 +44,8 @@
 ;; +60 helpers that have left (atomic; the coordinator waits on it at stop).
 ;; ============================================================
 
-;; Inclusive pixel rectangle every prepared triangle is clamped to. The
-;; defaults leave $d3d_software_prepare exactly as it was.
-(global $d3d_tile_x0 (mut i32) (i32.const 0))
-(global $d3d_tile_y0 (mut i32) (i32.const 0))
-(global $d3d_tile_x1 (mut i32) (i32.const 0x7fffffff))
-(global $d3d_tile_y1 (mut i32) (i32.const 0x7fffffff))
+;; The clamp rectangle ($d3d_tile_x0/y0/x1/y1) lives in 09ah-d3d-software.wat,
+;; beside its only reader, so fragment-built test modules without this file compile.
 
 (func (export "d3d_tiles_clone_bytes") (result i32)
   (i32.add (i32.const 288) (call $d3d_shader_vm_context_bytes)))
