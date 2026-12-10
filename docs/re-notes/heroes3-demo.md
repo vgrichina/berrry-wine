@@ -957,3 +957,20 @@ receipts/pins remain unchanged; unique2592 is explicitly PARTIAL/unready and
 selected authority remains unique2556/sealed2265. Seven focused tests and locked
 build pass; no guest, boxes, CPU reruns or new performance claims. See
 [the exact-origin repair and blocker note](heroes3-exact-transport-origin-and-current-boundary-repair-20261210T2592.md).
+
+## Observed-media contract and sealed2297 recovery (2026-12-10, 2596)
+
+Maintained `35f59f8a4` separates explicitly pinned immutable observations and
+diagnostic evidence from strict runtime inputs. The erroneous2580 MSS32 SHA
+was caused by the producer's global `728`→`696` text substitution; its receipt
+bytes/declarations remain unchanged and explicitly invalid. The whole-reference
+audit found that single observation conflict; authoritative inputs stay strict.
+ONE NEW file-only integration proved all44 segments per phase/full512MiB zeros/
+8instances/4469 live vs4468 saved globals+depth0/19HOST23chunks/all joins,
+crossings, input, genuine publication pixels/layer copies and heldmouse1 queues
+before atomically selecting NEWunique2596/sealed2297. Selected bytes and
+index44/OWN2297..2305 were verified without a guest. All prior pins/evidence,
+110 verified permanent origins and53 historical UNVERIFIED containers remain
+separate and unchanged. Seven Node24 focused checks and locked build pass.
+No guest, box, CPU replay, new performance or full2993/native5+5/corpus claim.
+See [the observed-media contract and recovery note](heroes3-observed-media-identity-contract-and-recovery-20261210T2596.md).
