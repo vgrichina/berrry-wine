@@ -44,6 +44,8 @@
   ;;   +3948  initialized light-parameter membership mask (never captured)
   ;;   +3952  defined light-enable membership mask (never captured)
   ;;   +3956  scene bracket (new Device2/3 immediate draws require it)
+  ;;   +3960  stage-1 SetTexture DX slot (i32, 4)
+  ;;   +3964  owned stage-1 SetTexture reference (guest interface ptr; never captured)
   ;;   +3968  render Worker producer descriptor scratch (32)
   ;;   +4000  D3DCLIPSTATUS round-trip storage          (24)
   ;;   +4024  texture-transform block guest ptr        (i32, 4)  ($d3dim_tex_block)
@@ -591,7 +593,8 @@
     ;; texture inputs and depth-tested primitives before their snapshot.
     (if (i32.and (i32.and (i32.ge_u (local.get $primitive) (i32.const 1))
         (i32.le_u (local.get $primitive) (i32.const 6)))
-      (i32.or (i32.ne (global.get $d3dim_supplied_projection) (i32.const 0))
+      (i32.or (i32.and (i32.ne (global.get $d3dim_supplied_projection) (i32.const 0))
+                       (i32.ne (global.get $d3dim_supplied_projection) (i32.const 4)))
         (i32.ne (call $d3dim_d7_rs (call $g2w (call $d3ddev_state (local.get $this))) (i32.const 7)) (i32.const 0))))
       (then (if (call $d3dim_route_depth_clipped (local.get $this) (local.get $primitive)
         (local.get $vertices) (local.get $count)) (then (return)))))
@@ -1097,6 +1100,43 @@
     (i32.store offset=172 (local.get $out) (call $d3dim_tss_load (local.get $state) (i32.const 0) (i32.const 5)))
     (i32.store offset=176 (local.get $out) (call $d3dim_tss_load (local.get $state) (i32.const 0) (i32.const 6)))
     (local.get $out))
+
+  ;; Stage 1's texture into a describe copy $out (the producer's own, made
+  ;; from $d3dim_gpu_describe): fields 7-15 and 39 for the stage-1 surface
+  ;; (13 keyed = 0),
+  ;; 24/25 its ADDRESSU/V and 45-47 its MIN/MAG/MIP filters (D3D7 enums:
+  ;; MIN/MAG POINT 1, LINEAR 2, ANISOTROPIC 3 -> linear; MIP NONE 1, POINT 2,
+  ;; LINEAR 3). Result: 1 with a stage-1 texture, else 0 ($out untouched).
+  (func $d3dim_gpu_describe_stage1 (param $this i32) (param $out i32) (result i32)
+    (local $state i32) (local $tex i32) (local $v i32)
+    (local.set $state (call $d3ddev_state (local.get $this)))
+    (local.set $tex (call $d3dim_stage1_texture_entry (local.get $state)))
+    (if (i32.eqz (local.get $tex)) (then (return (i32.const 0))))
+    (i32.store offset=28 (local.get $out) (local.get $tex))
+    (i32.store offset=32 (local.get $out) (i32.load16_u offset=12 (local.get $tex)))
+    (i32.store offset=36 (local.get $out) (i32.load16_u offset=14 (local.get $tex)))
+    (i32.store offset=40 (local.get $out) (i32.load16_u offset=16 (local.get $tex)))
+    (i32.store offset=44 (local.get $out) (i32.load16_u offset=18 (local.get $tex)))
+    (i32.store offset=48 (local.get $out) (i32.load offset=20 (local.get $tex)))
+    ;; Colour keying stays a stage-0 property (the producer's kill key).
+    (i32.store offset=52 (local.get $out) (i32.const 0))
+    (i32.store offset=56 (local.get $out) (i32.load offset=24 (local.get $tex)))
+    (i32.store offset=60 (local.get $out)
+      (select (call $dx_surf_pal_get (local.get $tex)) (i32.const 0)
+        (i32.eq (i32.load16_u offset=16 (local.get $tex)) (i32.const 8))))
+    (i32.store offset=156 (local.get $out) (call $dx_surf_pal_alpha (local.get $tex)))
+    (local.set $v (call $d3dim_tss_load (local.get $state) (i32.const 1) (i32.const 13)))
+    (i32.store offset=96 (local.get $out) (select (local.get $v) (i32.const 1) (local.get $v)))
+    (local.set $v (call $d3dim_tss_load (local.get $state) (i32.const 1) (i32.const 14)))
+    (i32.store offset=100 (local.get $out) (select (local.get $v) (i32.const 1) (local.get $v)))
+    (local.set $v (call $d3dim_tss_load (local.get $state) (i32.const 1) (i32.const 17)))
+    (i32.store offset=180 (local.get $out) (select (i32.const 2) (i32.const 1) (i32.ge_u (local.get $v) (i32.const 2))))
+    (local.set $v (call $d3dim_tss_load (local.get $state) (i32.const 1) (i32.const 16)))
+    (i32.store offset=184 (local.get $out) (select (i32.const 2) (i32.const 1) (i32.ge_u (local.get $v) (i32.const 2))))
+    (local.set $v (call $d3dim_tss_load (local.get $state) (i32.const 1) (i32.const 18)))
+    (i32.store offset=188 (local.get $out) (select (i32.sub (local.get $v) (i32.const 1)) (i32.const 0)
+      (i32.and (i32.ge_u (local.get $v) (i32.const 2)) (i32.le_u (local.get $v) (i32.const 3)))))
+    (i32.const 1))
 
   ;; A validated mip successor and its own upload metadata. Reuses the clear
   ;; part (+0..39) of the seam after JS has copied describe. No guest pointers
@@ -2603,6 +2643,73 @@
                 (i32.eq (local.get $mode) (i32.const 3))) (then (return (i32.const 0))))
     (call $d3dim_d7_supplied_type (local.get $this)))
 
+  ;; Stage 1's texture when the cascade reaches it: COLOROP is an operation
+  ;; (not DISABLE) and SetTexture(1) bound a live surface. 0 otherwise.
+  (func $d3dim_stage1_texture_entry (param $state i32) (result i32)
+    (local $op i32)
+    (if (i32.eqz (local.get $state)) (then (return (i32.const 0))))
+    (if (i32.eq (call $d3dim_tss_load (local.get $state) (i32.const 0) (i32.const 1)) (i32.const 1))
+      (then (return (i32.const 0))))
+    (local.set $op (call $d3dim_tss_load (local.get $state) (i32.const 1) (i32.const 1)))
+    (if (i32.or (i32.lt_u (local.get $op) (i32.const 2)) (i32.gt_u (local.get $op) (i32.const 26)))
+      (then (return (i32.const 0))))
+    (call $d3dim_texture_entry_from_slot (call $gl32 (i32.add (local.get $state) (i32.const 3960)))))
+
+  ;; Internal vertex type 7: a 40-byte TL record whose +32/+36 carry stage
+  ;; 1's (u,v), for a pretransformed FVF draw whose stage 1 samples a bound
+  ;; texture (Unreal D3DDrv's world: stage 0 base texture, stage 1 lightmap
+  ;; MODULATE, TEXCOORDINDEX 1 of FVF 0x244). The 32-byte canonical record
+  ;; holds only the stage-0 set, so without this the lightmap was dropped and
+  ;; the world drew unlit. Result: a per-instance grow-only buffer (the caller
+  ;; does not free it), or 0 when the draw needs no second set.
+  (global $d3dim_uv1_buf (mut i32) (i32.const 0))
+  (global $d3dim_uv1_cap (mut i32) (i32.const 0))
+  (func $d3dim_d7_uv1_vertices
+    (param $this i32) (param $fvf i32) (param $original i32)
+    (param $packed i32) (param $count i32) (param $type i32) (result i32)
+    (local $state i32) (local $tci i32) (local $sets i32) (local $stride i32)
+    (local $offset i32) (local $dim i32) (local $size i32) (local $i i32)
+    (local $ow i32) (local $pw i32) (local $src i32) (local $dst i32) (local $v i32)
+    (if (i32.or (i32.eqz (local.get $packed)) (i32.ne (local.get $type) (i32.const 3)))
+      (then (return (i32.const 0))))
+    (if (i32.gt_u (local.get $count) (i32.const 104857)) (then (return (i32.const 0))))
+    (local.set $state (call $d3ddev_state (local.get $this)))
+    (if (i32.eqz (call $d3dim_stage1_texture_entry (local.get $state))) (then (return (i32.const 0))))
+    ;; Generated coordinates (TCI high word) have no supplied set to carry.
+    (local.set $tci (call $d3dim_tss_load (local.get $state) (i32.const 1) (i32.const 11)))
+    (if (i32.gt_u (local.get $tci) (i32.const 7)) (then (return (i32.const 0))))
+    (local.set $sets (i32.and (i32.shr_u (local.get $fvf) (i32.const 8)) (i32.const 15)))
+    (if (i32.ge_u (local.get $tci) (local.get $sets)) (then (return (i32.const 0))))
+    (local.set $stride (call $d3dim_fvf_stride (local.get $fvf)))
+    (local.set $dim (call $d3dim_fvf_tex_size (local.get $fvf) (local.get $tci)))
+    (local.set $offset (i32.add (i32.sub (local.get $stride)
+      (call $d3dim_fvf_tex_offset (local.get $fvf) (local.get $sets)))
+      (call $d3dim_fvf_tex_offset (local.get $fvf) (local.get $tci))))
+    (local.set $size (i32.mul (local.get $count) (i32.const 40)))
+    (if (i32.gt_u (local.get $size) (global.get $d3dim_uv1_cap)) (then
+      (if (global.get $d3dim_uv1_buf) (then (call $heap_free (global.get $d3dim_uv1_buf))))
+      (global.set $d3dim_uv1_cap (i32.const 0x10000))
+      (block $sized (loop $grow
+        (br_if $sized (i32.ge_u (global.get $d3dim_uv1_cap) (local.get $size)))
+        (global.set $d3dim_uv1_cap (i32.shl (global.get $d3dim_uv1_cap) (i32.const 1)))
+        (br $grow)))
+      (global.set $d3dim_uv1_buf (call $heap_alloc (global.get $d3dim_uv1_cap)))
+      (if (i32.eqz (global.get $d3dim_uv1_buf)) (then
+        (global.set $d3dim_uv1_cap (i32.const 0)) (return (i32.const 0))))))
+    (local.set $ow (call $g2w (global.get $d3dim_uv1_buf)))
+    (local.set $pw (call $g2w (local.get $packed)))
+    (local.set $src (i32.add (call $g2w (local.get $original)) (local.get $offset)))
+    (block $done (loop $lp
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (local.set $dst (i32.add (local.get $ow) (i32.mul (local.get $i) (i32.const 40))))
+      (memory.copy (local.get $dst) (i32.add (local.get $pw) (i32.shl (local.get $i) (i32.const 5))) (i32.const 32))
+      (local.set $v (i32.add (local.get $src) (i32.mul (local.get $i) (local.get $stride))))
+      (i32.store offset=32 (local.get $dst) (i32.load (local.get $v)))
+      (i32.store offset=36 (local.get $dst)
+        (select (i32.load offset=4 (local.get $v)) (i32.const 0) (i32.ge_u (local.get $dim) (i32.const 2))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $lp)))
+    (global.get $d3dim_uv1_buf))
+
   (func $d3dim_d7_supplied_vertices
     (param $this i32) (param $fvf i32) (param $original i32)
     (param $packed i32) (param $count i32) (param $type i32) (result i32)
@@ -3806,7 +3913,7 @@
     (param $this i32) (param $primType i32) (param $vb i32) (param $start i32) (param $count i32)
     (local $entry i32) (local $data_g i32) (local $size i32) (local $fvf i32)
     (local $stride i32) (local $max_count i32) (local $vtxType i32) (local $packed i32)
-    (local $supplied i32) (local $extended i32) (local $clip_records i32) (local $hr i32)
+    (local $supplied i32) (local $extended i32) (local $clip_records i32) (local $hr i32) (local $uv1 i32)
     (if (i32.or (i32.eqz (local.get $vb)) (i32.eqz (local.get $count)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
     (local.set $entry (call $dx_from_this (local.get $vb)))
@@ -3854,6 +3961,11 @@
         (i32.const 0) (i32.const 0)))
       (if (local.get $extended) (then (call $heap_free (local.get $extended))))
       (i32.store (global.get $reg_base) (local.get $hr)) (return)))
+    ;; A stage-1 texture coordinate set rides in a type-7 record (borrowed).
+    (local.set $uv1 (call $d3dim_d7_uv1_vertices (local.get $this) (local.get $fvf)
+      (i32.add (local.get $data_g) (i32.mul (local.get $start) (local.get $stride)))
+      (local.get $packed) (local.get $count) (local.get $vtxType)))
+    (if (local.get $uv1) (then (local.set $packed (local.get $uv1)) (local.set $vtxType (i32.const 7))))
     (if (local.get $packed) (then
       (call $d3dim_draw_primitive
         (local.get $this) (local.get $primType) (local.get $vtxType)
@@ -3867,7 +3979,7 @@
     (local $entry i32) (local $data_g i32) (local $size i32) (local $fvf i32)
     (local $stride i32) (local $max_count i32) (local $vtxType i32) (local $packed i32)
     (local $supplied i32) (local $extended i32) (local $clip_records i32) (local $hr i32)
-    (local $dbg_key i32) (local $ibase_wa i32) (local $i i32) (local $idx i32) (local $need i32)
+    (local $dbg_key i32) (local $ibase_wa i32) (local $i i32) (local $idx i32) (local $need i32) (local $uv1 i32)
     (if (i32.or
           (i32.or (i32.eqz (local.get $vb)) (i32.eqz (local.get $count)))
           (i32.or (i32.eqz (local.get $indices)) (i32.eqz (local.get $index_count))))
@@ -3958,6 +4070,10 @@
         (local.get $indices) (local.get $index_count)))
       (if (local.get $extended) (then (call $heap_free (local.get $extended))))
       (i32.store (global.get $reg_base) (local.get $hr)) (return)))
+    (local.set $uv1 (call $d3dim_d7_uv1_vertices (local.get $this) (local.get $fvf)
+      (i32.add (local.get $data_g) (i32.mul (local.get $start) (local.get $stride)))
+      (local.get $packed) (local.get $count) (local.get $vtxType)))
+    (if (local.get $uv1) (then (local.set $packed (local.get $uv1)) (local.set $vtxType (i32.const 7))))
     (if (local.get $packed) (then
       (call $d3dim_draw_indexed_primitive
         (local.get $this) (local.get $primType) (local.get $vtxType)
@@ -5550,11 +5666,28 @@
                   (i32.ne (local.get $entry) (i32.const 0))))))
     (local.get $entry))
 
-  ;; SetTexture(stage, lpTex). Phase 0: store DX slot of lpTex on stage 0
-  ;; only (multi-stage TSS stored separately by Phase 3).
+  ;; SetTexture(stage, lpTex). Stage 0 stores its DX slot at TEX_STAGE with
+  ;; an owned reference at +3944; stage 1 the same at +3960/+3964. Stage 1
+  ;; is what a two-texture cascade (Unreal D3DDrv: base * lightmap) samples;
+  ;; see $d3dim_d7_uv1_vertices. Stages 2-7 are still not stored, and a
+  ;; stage-1 bind is not recorded into a state block.
   (func $d3dim_set_texture (param $this i32) (param $stage i32) (param $lpTex i32)
     (local $state i32) (local $slot i32) (local $old i32) (local $entry i32)
     (if (call $d3dim_immediate_forbid (local.get $this)) (then (return)))
+    (if (i32.eq (local.get $stage) (i32.const 1)) (then
+      (local.set $state (call $d3ddev_state (local.get $this)))
+      (if (i32.and (i32.ne (local.get $state) (i32.const 0))
+            (i32.eqz (call $d3dim_sb_find (local.get $this) (i32.const 0)))) (then
+        (if (local.get $lpTex) (then
+          (local.set $entry (call $dx_from_this (local.get $lpTex)))
+          (local.set $slot (call $dx_slot_of (local.get $entry)))
+          (drop (call $dx_com_addref (call $d3dim_primary_guest (local.get $entry))))))
+        (local.set $old (call $gl32 (i32.add (local.get $state) (i32.const 3964))))
+        (call $gs32 (i32.add (local.get $state) (i32.const 3964))
+          (select (call $d3dim_primary_guest (local.get $entry)) (i32.const 0) (i32.ne (local.get $slot) (i32.const 0))))
+        (call $gs32 (i32.add (local.get $state) (i32.const 3960)) (local.get $slot))
+        (if (local.get $old) (then (drop (call $dx_surface_release (local.get $old)))))))
+      (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
     (if (i32.ne (local.get $stage) (i32.const 0)) (then
       (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
     (if (call $d3dim_sb_record (local.get $this) (i32.const 8) (i32.const 0) (local.get $lpTex) (i32.const 0)) (then (return)))
@@ -5576,7 +5709,7 @@
   (func $d3dim_get_texture (param $this i32) (param $stage i32) (param $ppTex i32)
     (local $state i32) (local $slot i32) (local $tex_entry i32) (local $tex_guest i32)
     (if (i32.eqz (local.get $ppTex)) (then (i32.store offset=0 (global.get $reg_base) (i32.const 0x80004003)) (return)))
-    (if (i32.ne (local.get $stage) (i32.const 0)) (then
+    (if (i32.gt_u (local.get $stage) (i32.const 1)) (then
       (call $gs32 (local.get $ppTex) (i32.const 0))
       (i32.store offset=0 (global.get $reg_base) (i32.const 0))
       (return)))
@@ -5585,7 +5718,8 @@
       (call $gs32 (local.get $ppTex) (i32.const 0))
       (i32.store offset=0 (global.get $reg_base) (i32.const 0))
       (return)))
-    (local.set $slot (call $gl32 (i32.add (local.get $state) (global.get $D3DIM_OFF_TEX_STAGE))))
+    (local.set $slot (call $gl32 (i32.add (local.get $state)
+      (select (i32.const 3960) (global.get $D3DIM_OFF_TEX_STAGE) (local.get $stage)))))
     (if (i32.eqz (local.get $slot)) (then
       (call $gs32 (local.get $ppTex) (i32.const 0))
       (i32.store offset=0 (global.get $reg_base) (i32.const 0))
@@ -8253,7 +8387,7 @@
     (if (i32.or (i32.eqz (local.get $lpvVertices)) (i32.eqz (local.get $dwVertexCount)))
       (then (return)))
     (if (i32.or (i32.lt_u (local.get $vtxType) (i32.const 1))
-                (i32.gt_u (local.get $vtxType) (i32.const 6)))
+                (i32.gt_u (local.get $vtxType) (i32.const 7)))
       (then (return)))
     (if (i32.lt_u (local.get $vtxType) (i32.const 3))
       (then

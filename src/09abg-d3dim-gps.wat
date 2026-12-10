@@ -25,7 +25,10 @@
   ;; ================================================================
   (global $D3DIM_GPS i32 (region.addr $D3DIM_GPS 0))
   (global $D3DIM_GPS_SIZE i32 (region.size $D3DIM_GPS))
-  (global $D3G_PB_SIZE i32 (i32.const 28560))
+  ;; +28560: the stage-1 describe copy (192 bytes, $d3g_draw).
+  (global $D3G_PB_SIZE i32 (i32.const 28752))
+  ;; Stage 1 has a texture in the stream for the draw being keyed.
+  (global $d3g_tex1_bound (mut i32) (i32.const 0))
   ;; The CPU-access site asking for the next readback (stats 16 + site).
   (global $d3dim_fence_site (mut i32) (i32.const 0))
   (global $D3G_RING_BYTES i32 (i32.const 1048576))
@@ -140,7 +143,8 @@
     (if (i32.eq (i32.load offset=68 (local.get $pb)) (local.get $id))
       (then (i32.store offset=64 (local.get $pb) (i32.const -1))
             (i32.store offset=68 (local.get $pb) (i32.const -1))))
-    (if (i32.eq (i32.load offset=584 (local.get $pb)) (local.get $id))
+    (if (i32.or (i32.eq (i32.load offset=584 (local.get $pb)) (local.get $id))
+                (i32.eq (i32.load offset=600 (local.get $pb)) (local.get $id)))
       (then (i32.store offset=576 (local.get $pb) (i32.const -1))))
     (call $gps_release (call $d3g_h) (local.get $id)))
 
@@ -330,13 +334,16 @@
       (i64.lt_u (i64.extend_i32_u (local.get $b)) (i64.add (i64.extend_i32_u (local.get $a)) (i64.extend_i32_u (local.get $al))))))
 
   ;; ---- Open --------------------------------------------------------------
-  (func $d3g_layout (param $pb i32) (param $stride i32) (param $tex_type i32) (result i32)
-    (local $id i32) (local $p i32) (local $e i32) (local $i i32)
+  ;; POSITIONT, COLOR0, COLOR1 and TEXCOORD0 ($tex_type) at 24; $uv1 adds a
+  ;; FLOAT2 TEXCOORD1 at 32 (internal vertex type 7, stage 1's set).
+  (func $d3g_layout (param $pb i32) (param $stride i32) (param $tex_type i32) (param $uv1 i32) (result i32)
+    (local $id i32) (local $p i32) (local $e i32) (local $i i32) (local $n i32)
+    (local.set $n (select (i32.const 5) (i32.const 4) (local.get $uv1)))
     (local.set $id (call $d3g_new_id (local.get $pb)))
     (local.set $p (call $d3g_begin (local.get $pb) (global.get $GPS_OP_LAYOUT)
-      (i32.add (size-of GpsLayout) (i32.mul (i32.const 4) (size-of GpsLayoutElem)))))
+      (i32.add (size-of GpsLayout) (i32.mul (local.get $n) (size-of GpsLayoutElem)))))
     (store.field GpsLayout id (local.get $p) (local.get $id))
-    (store.field GpsLayout count (local.get $p) (i32.const 4))
+    (store.field GpsLayout count (local.get $p) (local.get $n))
     (store.field GpsLayout stride (local.get $p) (local.get $stride))
     (loop $elems
       (local.set $e (i32.add (i32.add (local.get $p) (size-of GpsLayout)) (i32.mul (local.get $i) (size-of GpsLayoutElem))))
@@ -356,6 +363,14 @@
       (store.field GpsLayoutElem pad (local.get $e) (i32.const 0))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $elems (i32.lt_u (local.get $i) (i32.const 4))))
+    (if (local.get $uv1) (then
+      (local.set $e (i32.add (i32.add (local.get $p) (size-of GpsLayout)) (i32.mul (i32.const 4) (size-of GpsLayoutElem))))
+      (store.field GpsLayoutElem slot (local.get $e) (i32.const 0))
+      (store.field GpsLayoutElem type (local.get $e) (global.get $GPS_VTYPE_FLOAT2))
+      (store.field GpsLayoutElem usage (local.get $e) (global.get $GPS_USAGE_TEXCOORD))
+      (store.field GpsLayoutElem index (local.get $e) (i32.const 1))
+      (store.field GpsLayoutElem offset (local.get $e) (i32.const 32))
+      (store.field GpsLayoutElem pad (local.get $e) (i32.const 0))))
     (drop (call $d3g_end (local.get $p)))
     (local.get $id))
 
@@ -382,8 +397,9 @@
         (global.get $D3G_RING_BYTES) (global.get $D3G_ARENA_BYTES)))
       (if (i32.eqz (local.get $h)) (then (call $d3g_fail)))
       (i32.store offset=16 (global.get $D3DIM_GPS) (local.get $h))))
-    (i32.store offset=4 (local.get $pb) (call $d3g_layout (local.get $pb) (i32.const 32) (global.get $GPS_VTYPE_FLOAT2)))
-    (i32.store offset=8 (local.get $pb) (call $d3g_layout (local.get $pb) (i32.const 40) (global.get $GPS_VTYPE_FLOAT4)))
+    (i32.store offset=4 (local.get $pb) (call $d3g_layout (local.get $pb) (i32.const 32) (global.get $GPS_VTYPE_FLOAT2) (i32.const 0)))
+    (i32.store offset=8 (local.get $pb) (call $d3g_layout (local.get $pb) (i32.const 40) (global.get $GPS_VTYPE_FLOAT4) (i32.const 0)))
+    (i32.store offset=596 (local.get $pb) (call $d3g_layout (local.get $pb) (i32.const 40) (global.get $GPS_VTYPE_FLOAT2) (i32.const 1)))
     ;; No executor took the opening kick: D3DIM has no other renderer.
     (if (i32.ne (call $d3g_kick (local.get $pb) (global.get $GPS_KICK_SYNC)) (i32.const 1))
       (then (call $d3g_fail)))
@@ -766,26 +782,39 @@
     (drop (call $d3g_end (local.get $p))))
 
   ;; BIND slot 0 (texture 0 = nothing bound).
-  (func $d3g_bind (param $pb i32) (param $tex i32) (param $sampler i32)
-    (local $p i32) (local $n i32)
-    (local.set $n (i32.ne (local.get $tex) (i32.const 0)))
-    (if (i32.and (i32.eq (i32.load offset=576 (local.get $pb)) (local.get $n))
+  ;; Slot 0 ($tex) and, with $tex1, slot 1. Cached at +576 (count, -1 =
+  ;; resend), +584/+588 slot 0 and +600/+604 slot 1.
+  (func $d3g_bind (param $pb i32) (param $tex i32) (param $sampler i32) (param $tex1 i32) (param $sampler1 i32)
+    (local $p i32) (local $n i32) (local $e i32)
+    (local.set $n (i32.add (i32.ne (local.get $tex) (i32.const 0))
+      (i32.and (i32.ne (local.get $tex) (i32.const 0)) (i32.ne (local.get $tex1) (i32.const 0)))))
+    (if (i32.eqz (local.get $n)) (then (local.set $tex1 (i32.const 0)) (local.set $sampler1 (i32.const 0))))
+    (if (i32.and (i32.and (i32.eq (i32.load offset=576 (local.get $pb)) (local.get $n))
           (i32.and (i32.eq (i32.load offset=584 (local.get $pb)) (local.get $tex))
                    (i32.eq (i32.load offset=588 (local.get $pb)) (local.get $sampler))))
+          (i32.or (i32.lt_u (local.get $n) (i32.const 2))
+            (i32.and (i32.eq (i32.load offset=600 (local.get $pb)) (local.get $tex1))
+                     (i32.eq (i32.load offset=604 (local.get $pb)) (local.get $sampler1)))))
       (then (return)))
     (local.set $p (call $d3g_begin (local.get $pb) (global.get $GPS_OP_BIND)
       (i32.add (size-of GpsBind) (i32.mul (local.get $n) (size-of GpsBindEntry)))))
     (store.field GpsBind count (local.get $p) (local.get $n))
+    (local.set $e (i32.add (local.get $p) (size-of GpsBind)))
     (if (local.get $n) (then
-      (local.set $p (i32.add (local.get $p) (size-of GpsBind)))
-      (store.field GpsBindEntry slot (local.get $p) (i32.const 0))
-      (store.field GpsBindEntry texture (local.get $p) (local.get $tex))
-      (store.field GpsBindEntry sampler (local.get $p) (local.get $sampler))
-      (local.set $p (i32.sub (local.get $p) (size-of GpsBind)))))
+      (store.field GpsBindEntry slot (local.get $e) (i32.const 0))
+      (store.field GpsBindEntry texture (local.get $e) (local.get $tex))
+      (store.field GpsBindEntry sampler (local.get $e) (local.get $sampler))))
+    (if (i32.eq (local.get $n) (i32.const 2)) (then
+      (local.set $e (i32.add (local.get $e) (size-of GpsBindEntry)))
+      (store.field GpsBindEntry slot (local.get $e) (i32.const 1))
+      (store.field GpsBindEntry texture (local.get $e) (local.get $tex1))
+      (store.field GpsBindEntry sampler (local.get $e) (local.get $sampler1))))
     (drop (call $d3g_end (local.get $p)))
     (i32.store offset=576 (local.get $pb) (local.get $n))
     (i32.store offset=584 (local.get $pb) (local.get $tex))
-    (i32.store offset=588 (local.get $pb) (local.get $sampler)))
+    (i32.store offset=588 (local.get $pb) (local.get $sampler))
+    (i32.store offset=600 (local.get $pb) (select (local.get $tex1) (i32.const 0) (i32.eq (local.get $n) (i32.const 2))))
+    (i32.store offset=604 (local.get $pb) (select (local.get $sampler1) (i32.const 0) (i32.eq (local.get $n) (i32.const 2)))))
 
   ;; D3DCOLOR $color as four floats r, g, b, a at $c.
   (func $d3g_argb4 (param $c i32) (param $color i32)
@@ -1036,7 +1065,8 @@
       (if (i32.or (i32.or (i32.lt_u (local.get $cop) (i32.const 2)) (i32.gt_u (local.get $cop) (i32.const 24)))
                   (i32.or (i32.lt_u (local.get $aop) (i32.const 1)) (i32.gt_u (local.get $aop) (i32.const 24))))
         (then (call $d3g_decline (local.get $pb) (i32.const 7))))
-      (local.set $bound (i32.and (i32.eqz (local.get $s)) (i32.ne (local.get $textured) (i32.const 0))))
+      (local.set $bound (select (i32.ne (local.get $textured) (i32.const 0))
+        (i32.and (i32.eq (local.get $s) (i32.const 1)) (global.get $d3g_tex1_bound)) (i32.eqz (local.get $s))))
       ;; D3D ends the cascade at a stage whose raw COLORARG1 is TEXTURE with
       ;; nothing bound (also 09aj's rule). Past stage 0 that is also the
       ;; texture the stream does not carry, so it counts as a cut (47).
@@ -1646,7 +1676,7 @@
       (i32.const 0) (i32.const 2) (i32.const 1) (local.get $afunc) (i32.const 0)
       (local.get $sl) (local.get $st) (local.get $sr) (local.get $sb) (i32.const 0))
     (call $d3g_bind (local.get $pb) (local.get $tex)
-      (call $d3g_sampler (local.get $pb) (i32.const 0x01133)))
+      (call $d3g_sampler (local.get $pb) (i32.const 0x01133)) (i32.const 0) (i32.const 0))
     (local.set $pos (call $d3g_arena (i32.const 192)))
     (call $d3g_quad (call $d3g_aptr (local.get $pos)) (local.get $x0) (local.get $y0) (local.get $x1) (local.get $y1)
       (f32.const 0) (i32.const -1) (local.get $u0) (local.get $v0) (local.get $u1) (local.get $v1))
@@ -1717,7 +1747,7 @@
       (i32.and (local.get $zen) (i32.ne (i32.load offset=72 (local.get $d)) (i32.const 0)))
       (i32.const 1) (i32.const 0) (i32.const 2) (i32.const 1) (i32.const 8) (i32.const 0)
       (i32.const 0) (i32.const 0) (i32.load offset=8 (local.get $t)) (i32.load offset=12 (local.get $t)) (i32.const 0))
-    (call $d3g_bind (local.get $pb) (i32.const 0) (i32.const 0))
+    (call $d3g_bind (local.get $pb) (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
     (local.set $cr (i32.load offset=8 (local.get $t)))
     (local.set $cb (i32.load offset=12 (local.get $t)))
     (if (i32.load offset=136 (local.get $d)) (then
@@ -1794,7 +1824,7 @@
     (local $l40 i32) (local $os i32) (local $ds i32) (local $ps i32) (local $wrap i32) (local $m i32)
     (local $nprim i32) (local $per i32) (local $k i32) (local $done i32) (local $chunk i32)
     (local $pos i32) (local $out i32) (local $src i32) (local $j i32) (local $vi i32) (local $s i32)
-    (local $o i32) (local $prov i32) (local $i0 i32)
+    (local $o i32) (local $prov i32) (local $i0 i32) (local $uv1 i32) (local $d1 i32) (local $tex1 i32) (local $smp1 i32)
     (local $x f32) (local $y f32) (local $z f32) (local $rhw f32) (local $u f32) (local $v f32)
     (local $ru f32) (local $rv f32) (local $zz f32) (local $ww f32) (local $c i32)
     (local $bl f32) (local $bt f32) (local $br f32) (local $bb f32) (local $bounded i32)
@@ -1805,8 +1835,10 @@
     (local.set $count (i32.load offset=16 (local.get $desc)))
     (local.set $istride (select (i32.const 40) (i32.const 32) (i32.ge_u (local.get $vtype) (i32.const 5))))
     (local.set $lines (i32.or (i32.eq (local.get $prim) (i32.const 2)) (i32.eq (local.get $prim) (i32.const 3))))
-    (if (i32.or (i32.lt_u (local.get $vtype) (i32.const 3)) (i32.gt_u (local.get $vtype) (i32.const 6)))
+    (if (i32.or (i32.lt_u (local.get $vtype) (i32.const 3)) (i32.gt_u (local.get $vtype) (i32.const 7)))
       (then (return (i32.const 0))))
+    ;; Type 7: a type-3 record with stage 1's (u,v) at +32/+36.
+    (local.set $uv1 (i32.and (i32.eq (local.get $vtype) (i32.const 7)) (i32.eqz (local.get $lines))))
     (if (i32.eq (local.get $prim) (i32.const 1))
       (then (if (i32.lt_u (local.get $count) (i32.const 1)) (then (return (i32.const 0)))))
       (else (if (local.get $lines)
@@ -1850,9 +1882,23 @@
       (local.set $key (i32.or (local.get $key) (i32.const 1)))
       (if (i32.and (i32.ne (i32.load offset=52 (local.get $d)) (i32.const 0)) (i32.eqz (i32.load offset=160 (local.get $d))))
         (then (local.set $key (i32.or (local.get $key) (i32.const 0x2000)))))
-      (local.set $l40 (i32.ge_u (local.get $vtype) (i32.const 4)))
+      (local.set $l40 (i32.and (i32.ge_u (local.get $vtype) (i32.const 4)) (i32.le_u (local.get $vtype) (i32.const 6))))
       (if (i32.and (local.get $l40) (i32.ne (local.get $vtype) (i32.const 6)))
-        (then (local.set $key (i32.or (local.get $key) (i32.const 0x8000)))))))
+        (then (local.set $key (i32.or (local.get $key) (i32.const 0x8000)))))
+      ;; Stage 1's texture and sampler (slot 1, TEXCOORD1).
+      (if (local.get $uv1) (then
+        (local.set $d1 (i32.add (local.get $pb) (i32.const 28560)))
+        (memory.copy (local.get $d1) (local.get $d) (i32.const 192))
+        (if (call $d3dim_gpu_describe_stage1 (local.get $this) (local.get $d1)) (then
+          (local.set $tex1 (call $d3g_texture (local.get $pb) (local.get $d1) (i32.load (local.get $t))))
+          (if (i32.eqz (local.get $tex1)) (then (call $d3g_decline (local.get $pb) (i32.const 1)) (return (i32.const 0))))
+          (local.set $smp1 (call $d3g_sampler (local.get $pb)
+            (i32.or (i32.or (call $d3g_addr (i32.load offset=96 (local.get $d1)))
+                (i32.shl (call $d3g_addr (i32.load offset=100 (local.get $d1))) (i32.const 4)))
+              (i32.or (i32.or
+                  (i32.shl (i32.load offset=180 (local.get $d1)) (i32.const 8))
+                  (i32.shl (i32.load offset=184 (local.get $d1)) (i32.const 12)))
+                (i32.shl (i32.load offset=188 (local.get $d1)) (i32.const 16))))))))))))
     (if (i32.and (i32.eqz (local.get $lines)) (i32.ne (i32.load offset=124 (local.get $d)) (i32.const 0)))
       (then (local.set $key (i32.or (local.get $key) (i32.const 0x4000)))))
     ;; Depth, cull, blend, alpha test.
@@ -1894,15 +1940,17 @@
       (local.get $cull) (local.get $blend) (local.get $sb) (local.get $db) (local.get $afunc)
       (i32.and (i32.load offset=120 (local.get $d)) (i32.const 255)) (i32.ne (i32.and (local.get $key) (i32.const 0x8000)) (i32.const 0)))
     (local.set $state (call $d3ddev_state (local.get $this)))
+    (global.set $d3g_tex1_bound (i32.ne (local.get $tex1) (i32.const 0)))
     (local.set $ps (call $d3g_fixed_shader (local.get $pb)
       (call $d3g_stage_key (local.get $pb) (local.get $d) (local.get $state) (local.get $textured) (local.get $key))))
-    (call $d3g_bind (local.get $pb) (local.get $tex) (local.get $smp))
+    (global.set $d3g_tex1_bound (i32.const 0))
+    (call $d3g_bind (local.get $pb) (local.get $tex) (local.get $smp) (local.get $tex1) (local.get $smp1))
     (call $d3g_consts (local.get $pb) (call $gl32 (i32.add (local.get $state) (i32.const 496)))
       (i32.load offset=128 (local.get $d)))
     ;; Vertices: expanded per primitive, so each keeps its provoking colour
     ;; and its own wrap correction.
     (local.set $flat (i32.or (local.get $lines) (i32.eq (i32.load offset=112 (local.get $d)) (i32.const 1))))
-    (local.set $depthless (i32.and (i32.lt_u (local.get $vtype) (i32.const 4))
+    (local.set $depthless (i32.and (i32.or (i32.lt_u (local.get $vtype) (i32.const 4)) (i32.eq (local.get $vtype) (i32.const 7)))
       (i32.and (i32.eqz (i32.load offset=64 (local.get $d))) (i32.eqz (i32.load offset=72 (local.get $d))))))
     (local.set $per (select (i32.const 2) (i32.const 3) (local.get $lines)))
     (local.set $nprim
@@ -1910,7 +1958,7 @@
         (else (if (result i32) (i32.eq (local.get $prim) (i32.const 3)) (then (i32.sub (local.get $count) (i32.const 1)))
           (else (if (result i32) (i32.eq (local.get $prim) (i32.const 4)) (then (i32.div_u (local.get $count) (i32.const 3)))
             (else (i32.sub (local.get $count) (i32.const 2)))))))))
-    (local.set $os (select (i32.const 40) (i32.const 32) (local.get $l40)))
+    (local.set $os (select (i32.const 40) (i32.const 32) (i32.or (local.get $l40) (local.get $uv1))))
     (if (local.get $l40) (then
       (local.set $m (call $d3dim_supplied_matrix (call $d3ddev_state (local.get $this))))))
     (local.set $src (call $g2w (local.get $verts)))
@@ -2001,7 +2049,10 @@
                 (br_if $comps (i32.lt_u (local.get $c) (i32.const 4)))))
             (else
               (f32.store offset=24 (local.get $o) (local.get $u))
-              (f32.store offset=28 (local.get $o) (local.get $v))))
+              (f32.store offset=28 (local.get $o) (local.get $v))
+              (if (local.get $uv1) (then
+                (i32.store offset=32 (local.get $o) (i32.load offset=32 (local.get $s)))
+                (i32.store offset=36 (local.get $o) (i32.load offset=36 (local.get $s)))))))
           ;; Projected U/Q and V/Q already cancel the geometric perspective
           ;; denominator. Carry U/w,V/w,Q/w explicitly with linear varyings:
           ;; the ratios stay rational while diffuse and vertex fog stay affine.
@@ -2018,7 +2069,8 @@
         (br $prims)))
       (call $d3g_draw_up (local.get $pb)
         (select (global.get $GPS_PRIM_LINELIST) (global.get $GPS_PRIM_TRIANGLELIST) (local.get $lines))
-        (local.get $ps) (select (i32.load offset=8 (local.get $pb)) (i32.load offset=4 (local.get $pb)) (local.get $l40))
+        (local.get $ps) (select (i32.load offset=596 (local.get $pb))
+          (select (i32.load offset=8 (local.get $pb)) (i32.load offset=4 (local.get $pb)) (local.get $l40)) (local.get $uv1))
         (local.get $os) (local.get $pos) (i32.mul (local.get $chunk) (local.get $per)))
       (local.set $done (i32.add (local.get $done) (local.get $chunk)))
       (br $chunks)))

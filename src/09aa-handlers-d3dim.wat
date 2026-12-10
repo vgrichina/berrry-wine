@@ -1168,7 +1168,7 @@
   ;; records into legacy layouts, extending supplied texture inputs to 40-byte
   ;; TL records when an untransformed draw enables a texture transform.
   (func $handle_IDirect3DDevice7_DrawPrimitive (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dwVertexCount i32) (local $vtxType i32) (local $packed i32) (local $extended i32) (local $supplied i32)
+    (local $dwVertexCount i32) (local $vtxType i32) (local $packed i32) (local $extended i32) (local $supplied i32) (local $uv1 i32)
     (if (i32.eqz (call $d3dim_fvf_supplied_valid (local.get $arg0) (local.get $arg2))) (then
       (i32.store (global.get $reg_base) (i32.const 0x80070057))
       (i32.store offset=16 (global.get $reg_base)
@@ -1190,9 +1190,13 @@
       (call $heap_free (local.get $packed))
       (local.set $packed (local.get $extended))
       (local.set $vtxType (local.get $supplied))))
+    ;; Stage 1's coordinate set: a borrowed type-7 copy of the packed records.
+    (local.set $uv1 (call $d3dim_d7_uv1_vertices (local.get $arg0) (local.get $arg2)
+      (local.get $arg3) (local.get $packed) (local.get $dwVertexCount) (local.get $vtxType)))
     (if (local.get $packed) (then
-      (call $d3dim_draw_primitive (local.get $arg0) (local.get $arg1) (local.get $vtxType)
-        (local.get $packed) (local.get $dwVertexCount))
+      (call $d3dim_draw_primitive (local.get $arg0) (local.get $arg1)
+        (select (i32.const 7) (local.get $vtxType) (local.get $uv1))
+        (select (local.get $uv1) (local.get $packed) (local.get $uv1)) (local.get $dwVertexCount))
       (call $heap_free (local.get $packed))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))
     ;; 6 dwords with `this` (primType, fvf, lpvVerts, dwVtxCount, dwFlags), so
@@ -1201,7 +1205,7 @@
 
   ;; IDirect3DDevice7_DrawIndexedPrimitive — 7 args (incl. this)
   (func $handle_IDirect3DDevice7_DrawIndexedPrimitive (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $dwVertexCount i32) (local $lpwIndices i32) (local $dwIndexCount i32) (local $vtxType i32) (local $packed i32) (local $extended i32) (local $supplied i32)
+    (local $dwVertexCount i32) (local $lpwIndices i32) (local $dwIndexCount i32) (local $vtxType i32) (local $packed i32) (local $extended i32) (local $supplied i32) (local $uv1 i32)
     (if (i32.eqz (call $d3dim_fvf_supplied_valid (local.get $arg0) (local.get $arg2))) (then
       (i32.store (global.get $reg_base) (i32.const 0x80070057))
       (i32.store offset=16 (global.get $reg_base)
@@ -1225,10 +1229,12 @@
       (call $heap_free (local.get $packed))
       (local.set $packed (local.get $extended))
       (local.set $vtxType (local.get $supplied))))
+    (local.set $uv1 (call $d3dim_d7_uv1_vertices (local.get $arg0) (local.get $arg2)
+      (local.get $arg3) (local.get $packed) (local.get $dwVertexCount) (local.get $vtxType)))
     (if (local.get $packed) (then
       (call $d3dim_draw_indexed_primitive
-        (local.get $arg0) (local.get $arg1) (local.get $vtxType)
-        (local.get $packed) (local.get $dwVertexCount)
+        (local.get $arg0) (local.get $arg1) (select (i32.const 7) (local.get $vtxType) (local.get $uv1))
+        (select (local.get $uv1) (local.get $packed) (local.get $uv1)) (local.get $dwVertexCount)
         (local.get $lpwIndices) (local.get $dwIndexCount))
       (call $heap_free (local.get $packed))))
     (i32.store offset=0 (global.get $reg_base) (i32.const 0))

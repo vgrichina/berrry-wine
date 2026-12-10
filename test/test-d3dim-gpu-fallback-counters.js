@@ -146,12 +146,12 @@ const extraWat = String.raw`
 
   // Shape predicates: dropped before describe, never a state decline.
   for (const [prim, vtype, count] of [[4, 2, 3], [2, 3, 1], [3, 3, 0], [0, 3, 3], [7, 3, 3],
-    [4, 3, 2], [0, 2, 0], [6, 3, 2], [4, 7, 3], [0xffffffff, 0xffffffff, 0xffffffff]])
+    [4, 3, 2], [0, 2, 0], [6, 3, 2], [4, 8, 3], [0xffffffff, 0xffffffff, 0xffffffff]])
     draw(`shape ${prim}/${vtype}/${count}`, prim, vtype, count, { declined: 1 });
   // Accepted minimum for each primitive, and every vertex type.
   for (const prim of [2, 3, 4, 5, 6])
     draw(`primitive ${prim}`, prim, 3, prim <= 3 ? 2 : 3, { drawn: 1 });
-  for (const vtype of [4, 5, 6]) draw(`vertex type ${vtype}`, 4, vtype, 3, { drawn: 1 });
+  for (const vtype of [4, 5, 6, 7]) draw(`vertex type ${vtype}`, 4, vtype, 3, { drawn: 1 });
 
   ex.test_set_rs(dev, 7, 1); ex.test_set_rs(dev, 23, 4);
   draw('ZFUNC LESSEQUAL', 4, 3, 3, { drawn: 1 });
