@@ -7167,19 +7167,29 @@
           (i32.ne (global.get $paint_pending) (i32.const 0))
           (i32.ne (global.get $main_hwnd) (i32.const 0)))
       (then (call $paint_flag_set (global.get $main_hwnd))))
+    ;; Nothing dirty and no internal paint owed on any thread: the walk below
+    ;; cannot select or clear anything. This is the common answer for a game
+    ;; polling PeekMessage, and the walk costs ~256 slots x 4 calls per poll
+    ;; (5x the whole GetTickCount+PeekMessageA cost when it ran every time).
+    (if (i32.and (i32.eqz (call $paint_dirty_count))
+                 (i32.eqz (call $internalpaint_pending_count)))
+      (then (return (i32.const 0))))
     ;; Internal requests need no PAINT_FLAGS/update entry. Scan their shared
     ;; slot state too, respecting the same owner and public message filters.
+    ;; The message filter is a window-tree walk when hwnd-filtered, so it is
+    ;; asked only of a slot that is already a candidate.
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
       (local.set $hwnd (i32.load (call $wnd_record_addr (local.get $i))))
       (local.set $internal (call $internalpaint_pending_slot (local.get $i)))
-      (if (i32.and
+      (if (if (result i32)
             (i32.or (call $paint_flag_mine (local.get $i))
               (i32.and (local.get $internal)
                 (i32.or (i32.eqz (i32.load (call $wnd_thread_addr (local.get $i))))
                   (i32.eq (i32.load (call $wnd_thread_addr (local.get $i))) (global.get $current_thread_id)))))
-            (call $shared_post_queue_matches (local.get $hwnd) (i32.const 15)
+            (then (call $shared_post_queue_matches (local.get $hwnd) (i32.const 15)
               (local.get $filter) (local.get $min) (local.get $max)))
+            (else (i32.const 0)))
         (then
           (local.set $hwnd (i32.load (call $wnd_record_addr (local.get $i))))
           (local.set $style (call $wnd_get_style (local.get $hwnd)))
@@ -7887,16 +7897,23 @@
   ;; 0..3 transition into the shared per-bit counts ($nc_flags_bits_pending).
   ;; $nc_flags_count keeps its historical per-instance meaning; callers still
   ;; maintain it themselves from the returned old value.
+  ;; Bit 4 (16, internal WM_PAINT pending) is counted too, at +20, so the
+  ;; paint selector can skip its walk when no window anywhere owes one.
   (func $nc_flags_xchg (param $addr i32) (param $new i32) (result i32)
     (local $old i32)
     (local.set $old (i32.atomic.rmw.xchg (local.get $addr) (local.get $new)))
-    (if (i32.ne (i32.and (i32.xor (local.get $old) (local.get $new)) (i32.const 0xF)) (i32.const 0))
+    (if (i32.ne (i32.and (i32.xor (local.get $old) (local.get $new)) (i32.const 0x1F)) (i32.const 0))
       (then
         (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 1) (i32.const 4))
         (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 2) (i32.const 8))
         (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 4) (i32.const 12))
-        (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 8) (i32.const 16))))
+        (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 8) (i32.const 16))
+        (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 16) (i32.const 20))))
     (local.get $old))
+
+  ;; Number of window slots, on any thread, with an internal WM_PAINT pending.
+  (func $internalpaint_pending_count (result i32)
+    (i32.atomic.load offset=20 (global.get $PAINT_WORK_COUNTS)))
 
   ;; Does any window, on any thread, hold an NC_FLAGS bit in $mask? Exact for
   ;; bits 0..3; a mask reaching past them answers 1 so the caller scans.
@@ -7918,12 +7935,13 @@
 
   ;; Debug consistency check for PAINT_WORK_COUNTS: recompute every count by
   ;; walking PAINT_FLAGS and NC_FLAGS and compare. Returns 0 when all agree,
-  ;; else a mask: bit 0 = paint dirty count, bits 1..4 = NC bit 0..3 counts.
+  ;; else a mask: bit 0 = paint dirty count, bits 1..4 = NC bit 0..3 counts,
+  ;; bit 5 = NC bit 4 (internal WM_PAINT pending) count.
   ;; Exported as paint_work_audit; run.js checks it at exit and, under
   ;; --paint-audit, after every batch.
   (func $paint_work_audit (result i32)
     (local $i i32) (local $flags i32) (local $bad i32)
-    (local $p i32) (local $b0 i32) (local $b1 i32) (local $b2 i32) (local $b3 i32)
+    (local $p i32) (local $b0 i32) (local $b1 i32) (local $b2 i32) (local $b3 i32) (local $b4 i32)
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
       (if (i32.load8_u (i32.add (global.get $PAINT_FLAGS) (local.get $i)))
@@ -7933,6 +7951,7 @@
       (local.set $b1 (i32.add (local.get $b1) (i32.and (i32.shr_u (local.get $flags) (i32.const 1)) (i32.const 1))))
       (local.set $b2 (i32.add (local.get $b2) (i32.and (i32.shr_u (local.get $flags) (i32.const 2)) (i32.const 1))))
       (local.set $b3 (i32.add (local.get $b3) (i32.and (i32.shr_u (local.get $flags) (i32.const 3)) (i32.const 1))))
+      (local.set $b4 (i32.add (local.get $b4) (i32.and (i32.shr_u (local.get $flags) (i32.const 4)) (i32.const 1))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $scan)))
     (if (i32.ne (local.get $p) (i32.atomic.load (global.get $PAINT_WORK_COUNTS)))
@@ -7945,6 +7964,8 @@
       (then (local.set $bad (i32.or (local.get $bad) (i32.const 8)))))
     (if (i32.ne (local.get $b3) (i32.atomic.load offset=16 (global.get $PAINT_WORK_COUNTS)))
       (then (local.set $bad (i32.or (local.get $bad) (i32.const 16)))))
+    (if (i32.ne (local.get $b4) (call $internalpaint_pending_count))
+      (then (local.set $bad (i32.or (local.get $bad) (i32.const 32)))))
     (local.get $bad))
 
   (func $nc_flags_set (param $hwnd i32) (param $bits i32)
