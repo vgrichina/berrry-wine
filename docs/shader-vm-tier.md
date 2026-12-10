@@ -412,3 +412,23 @@ and gathers 16 texels with SIMD is the largest single item left in 09ag.
 None of these were built in this pass. The tier landed. The chain variant was
 measured and found neutral, and that result is what moved the next step from
 "fewer packets" to "different execution shape".
+
+## Interior bilinear fast path (landed 2026-12-10)
+
+The "Texture sampling" item above, in its smallest exact form. When the 2x2
+footprint lies inside the level and the format is RGBA8-family,
+`$d3d_shader_vm_sample4` loads the four texels directly. It converts them
+with texel4's own sequence (the `vm-texel-word` macro, including the divide
+by 255) and lerps in the same order. `sample_lod4` drops the per-lane context
+re-validation.
+
+The result is bit-exact, at -3.1% instructions on the Quake II menu window
+and -4.5% on the gameplay window. The opt-in quality flags (POINT filter,
+POINT mip, LOD bias) in [software-quality.md](software-quality.md) add at
+most ~2.4% on top.
+
+After this, the sampler is no longer what the menu waits on. The two
+full-screen quads (conback, fade) cost VM dispatch, step and output, so the
+state-keyed fixed-function kernels and tiles of quads above are the next
+lever. Details:
+[re-notes/quake2-menu-software-20261210.md](re-notes/quake2-menu-software-20261210.md).
