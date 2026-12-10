@@ -501,12 +501,100 @@ reverb; on the street the same run did 1.7-2.6.
   over the control channel; the alley at (856.2, -302.6, 9) reproduces the
   reverb load from the mission-start snapshot.
 
+#### Fixed: per-draw heap work in the software D3D executor (2026-12-10, evidence `scratch/runs/20261210-d3d-heap/`)
+
+Software executor only. The WebGL executor never called
+`d3d_render_coalesce_heap` and allocates nothing per draw on the guest heap.
+The software executor runs headless (CLI and CI, on main's instance and main's
+guest free list) and is the browser's no-WebGL fallback (on the render
+worker's own instance).
+
+- **Why it ran per draw.** `prepare` called `d3d_render_coalesce_heap`
+  before every draw. This was a guard from when a fragmented list made the
+  next large context allocation fail. The guard walked, sorted and coalesced
+  main's whole free list (~990 blocks here). Then every context, output and
+  shader-VM block was a first-fit walk over the guest's own list: ~200 steps
+  per allocation in GTA III, ~680 in Spelunky Classic.
+- **What replaced it** (`src/09ai-d3d-render-lifetime.wat`,
+  `src/10-helpers.wat`):
+  - **Merge on a miss.** `$heap_alloc` coalesces only when a fit misses,
+    and only if at least the requested bytes were freed since the last
+    merge. It then retries once. A Device arms this on its instance
+    (`d3d_render_heap_miss_coalesce`).
+  - **Private-block cache.** Per-draw blocks go through
+    `$d3d_private_alloc` / `$d3d_private_free`: contexts, outputs, setup,
+    VM contexts, and shader IR/canon. Freed blocks are kept on 16
+    power-of-two size-class LIFOs (at most 8 deep, 64 MB in total) instead
+    of returning to the guest list. They are flushed back before any merge,
+    before OOM compaction, on retire and on `Device.destroy`.
+  - **No shrink.** Clipped contexts stay whole on an armed instance. Only
+    one draw is in flight per Device, so at most one worst-case context is
+    held.
+  - The guest's own `HeapAlloc` semantics are unchanged. Kept blocks are
+    allocated blocks, so no guest-visible free block is ever lost.
+  - `checkFreeList` (the old coalesce plus diagnostic) now runs only after
+    a failed allocation.
+- **The snapshot deep copy is gone too.** `draw()` runs prepare, every step
+  and release before it returns, so `copyPayload` was protecting nothing
+  (~5% of CPU).
+- **Box `bx_kjzntzep`, fixed work, user CPU.**
+  - Setup: 4 vCPU x86-64, Node 24.22.1, one module
+    (`251e0716...7e20`) for all arms. The A arms set `D3D_HEAP_LEGACY=1`,
+    a box-only patch restoring origin/main's per-draw coalesce, first fit,
+    shrink and copy.
+  - Arm C is the heap fix with the copy kept.
+  - "Net" subtracts the zero-window load cost (5.97 s for GTA III, 0.82 s
+    for Spelunky).
+
+  | | A (origin/main) | A2 (null) | C (heap fix) | B (heap fix + no copy) |
+  |---|---|---|---|---|
+  | GTA III alley at 5M, 2000 batches from b228801, n=5, net s | 24.93 ± 0.57 | 24.81 (-0.5%) | 17.51 (-29.8%) | **16.62 (-33.3%)** |
+  | Spelunky Classic title room, 300 batches from b29000, n=6, net s | 14.35 ± 0.13 | 14.39 (+0.3%) | 6.29 (-56.2%) | **5.92 (-58.8%)** |
+
+  Heap work in the window:
+
+  | | A | B |
+  |---|---|---|
+  | GTA III (9265 draws) | 3950 free-list steps/draw, 19.8 heap allocs/draw | 41 steps/draw, 4.0 allocs/draw, 15.8 cache hits/draw |
+  | Spelunky Classic (13904 draws) | 12300 steps/draw, 18.0 heap allocs/draw | 3 steps/draw, 3.0 allocs/draw, 15.0 cache hits/draw |
+
+  Every arm produced the same draw-stream counters. The final frames are
+  byte-identical between A and B in both games.
+- **Profiles** (V8 `--cpu-prof`, same windows; percentages are of all
+  samples, including the snapshot load):
+  - GTA III A: `$d3d_render_coalesce` 9.5%, `$heap_alloc` 9.2%,
+    `$heap_chain_tail` 3.0% and `$heap_free_impl` 1.9% self. `checkFreeList`
+    is 13.1% inclusive.
+  - GTA III B: none of these appear. `prepare` is 2.3% inclusive; the shader
+    VM and the rasterizer lead.
+  - Spelunky A: `$d3d_render_coalesce` 32.8% self.
+  - Spelunky B: the shader VM, the rasterizer and `$d3d9_stretch_pixels`
+    make up 52%.
+  - Per-draw JS left in Spelunky B: `prepare` is 6.7% inclusive. Inside it,
+    `program()` re-reads the shader IR on every draw (2.3%) and
+    `prepareBatch` copies vertices and indices into guest memory (0.6%).
+- **Snapshot route note.** Without the eight big radio WAVs
+  (`CHAT/CLASS/FLASH/GAME/KJAH/LIPS/MSX/RISE.wav`) the frontend stops at
+  "insert disc 2" (`gGameState` 5). That run spins at ~45 batches/s, which
+  looks like a slow load. The intro has `cutsceneRunning` = 0 gaps (CTimer
+  ~6.2 s), so detect control as `gGameState` 9, ped set and CTimer > 16 s.
+
 #### Next
 
 - Play "Luigi's Girls" at 5M (mission 1 has to be replayed: the old
   snapshots went with box 1).
-- Cut the per-draw `d3d_render_coalesce_heap` + first-fit walks (~30% of
-  wasm in headless GTA III).
+- Pure-WAT per-draw prep for the software executor. JS would keep only
+  device open/close, ownership and present. In order of measured cost:
+  1. Cache the decoded shader descriptor per IR block, keyed by address and
+     generation, instead of `IR.read` on every draw. Or let
+     `d3d_software_create_*` read the IR in place.
+  2. Have the WAT setup step read the GPU-stream draw record (vertex/index
+     ranges, attribute table, constants, texture handles) where it already
+     sits. This replaces `prepareBatch`'s JS copy into a guest block and
+     `Geometry.split`.
+  3. Move the per-draw validation in `prepare` (texture feedback,
+     mip-layout checks, typed-constant shapes) into the WAT bind step, which
+     already re-checks them.
 - Check the on-foot mouse camera.
 
 ## Retail install (SafeDisc 2)

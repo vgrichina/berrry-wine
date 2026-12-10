@@ -15,6 +15,10 @@ const allocator=`(memory 128 128)(export "memory" (memory 0))
   (if (i32.gt_u (global.get $cursor) (i32.const 8388608)) (then (unreachable))) (local.get $p))
  (func $heap_free (export "guest_free") (param $p i32))
  (func $heap_shrink (param $p i32)(param $n i32)(result i32)(i32.const 1))
+ ;; 09ai's private-block cache is not in this fragment: pass straight through, unarmed.
+ (global $heap_miss_coalesce (mut i32) (i32.const 0))
+ (func $d3d_private_alloc (param $n i32) (result i32) (call $heap_alloc (local.get $n)))
+ (func $d3d_private_free (param $p i32) (call $heap_free (local.get $p)))
  (func $g2w (export "guest_to_wasm") (param $p i32)(result i32)(local.get $p))
  (func $w2g (param $p i32)(result i32)(local.get $p))`;
 async function boot(){

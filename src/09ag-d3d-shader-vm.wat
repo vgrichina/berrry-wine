@@ -91,7 +91,7 @@
     (i32.lt_u (local.get $stage) (i32.const 4))))
 
 (func $d3d_shader_vm_free (export "d3d_shader_vm_free") (param $p i32)
-  (if (local.get $p) (then (call $heap_free (call $w2g (local.get $p))))))
+  (if (local.get $p) (then (call $d3d_private_free (call $w2g (local.get $p))))))
 
 (func $d3d_shader_vm_arity (param $op i32) (result i32)
   (if (i32.eq (local.get $op) (i32.const 84)) (then (return (i32.const 2))))
@@ -1120,7 +1120,7 @@
   (if (i32.ne (i32.load offset=12 (local.get $program))
     (i32.add (i32.const 16) (i32.shl (i32.load offset=8 (local.get $program)) (i32.const 6)))) (then (return (i32.const 0))))
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $program) (i32.load offset=12 (local.get $program)))) (then (return (i32.const 0))))
-  (local.set $ctx (call $heap_alloc (call $d3d_shader_vm_context_bytes)))
+  (local.set $ctx (call $d3d_private_alloc (call $d3d_shader_vm_context_bytes)))
   (if (i32.eqz (local.get $ctx)) (then (return (i32.const 0))))
   (local.set $ctx (call $g2w (local.get $ctx)))
   (memory.fill (local.get $ctx) (i32.const 0) (call $d3d_shader_vm_context_bytes))

@@ -302,7 +302,7 @@
   (local.set $capacity (i32.mul (local.get $count) (select (i32.const 2) (i32.const 1) (local.get $mask))))
   (local.set $bytes (i32.add (i32.const 288) (i32.mul (local.get $capacity)
     (select (i32.const 1162) (i32.const 1134) (i32.ne (i32.and (i32.load offset=100 (local.get $desc)) (i32.const 8)) (i32.const 0))))))
-  (local.set $ctx (call $heap_alloc (local.get $bytes)))
+  (local.set $ctx (call $d3d_private_alloc (local.get $bytes)))
   (if (i32.eqz (local.get $ctx)) (then (return (i32.const 0))))
   (local.set $ctx (call $g2w (local.get $ctx)))
   (memory.fill (local.get $ctx) (i32.const 0) (local.get $bytes))
@@ -316,7 +316,7 @@
   (i32.store offset=152 (local.get $ctx) (i32.add (local.get $ctx) (i32.const 288)))
   (i32.store offset=156 (local.get $ctx) (i32.add (i32.add (local.get $ctx) (i32.const 288)) (i32.mul (local.get $capacity) (i32.const 1120))))
   (block $failure
-    (local.set $out (call $heap_alloc (i32.add (local.get $scratch_bytes)
+    (local.set $out (call $d3d_private_alloc (i32.add (local.get $scratch_bytes)
       (i32.add (i32.mul (local.get $n) (select (i32.const 164) (i32.const 160)
         (i32.ne (i32.and (i32.load offset=100 (local.get $ctx)) (i32.const 8)) (i32.const 0)))) (i32.shl (local.get $count) (i32.const 1))))))
     (br_if $failure (i32.eqz (local.get $out)))
@@ -353,7 +353,7 @@
     ;; Pending-only tagged setup owner in160; raster triangle pointers are
     ;; unavailable until setup finishes. Status2 rejects all geometry binders.
     (local.set $stride (i32.shl (i32.add (i32.add (local.get $uvs) (i32.const 2)) (local.get $psize)) (i32.const 4)))
-    (local.set $setup (call $heap_alloc (i32.add (select (i32.const 160) (i32.const 64) (local.get $mask))
+    (local.set $setup (call $d3d_private_alloc (i32.add (select (i32.const 160) (i32.const 64) (local.get $mask))
       (select (i32.mul (local.get $n) (local.get $stride)) (i32.const 0) (local.get $deferred)))))
     (br_if $failure (i32.eqz (local.get $setup)))
     (local.set $setup (call $g2w (local.get $setup)))
@@ -797,7 +797,11 @@
       (i32.shl (local.get $emitted) (i32.const 2)))))
   (local.set $bytes (i32.add (i32.const 288) (i32.mul (local.get $capacity)
     (select (i32.const 1162) (i32.const 1134) (local.get $point)))))
-  (if (i32.eqz (call $heap_shrink (call $w2g (local.get $ctx)) (local.get $bytes))) (then (return (i32.const 0))))
+  ;; An armed instance keeps the block whole: it returns to the private-block
+  ;; cache at retirement ($d3d_private_free) and serves the next clipped draw's
+  ;; worst case; a shrink would leave a tail on the guest's free list instead.
+  (if (i32.eqz (global.get $heap_miss_coalesce)) (then
+    (if (i32.eqz (call $heap_shrink (call $w2g (local.get $ctx)) (local.get $bytes))) (then (return (i32.const 0))))))
   (i32.store offset=156 (local.get $ctx) (local.get $indices))
   (i32.store offset=196 (local.get $ctx) (local.get $bytes))
   (i32.const 1))

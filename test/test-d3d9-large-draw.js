@@ -28,7 +28,8 @@ const {Device}=require('../lib/d3d9-software-backend');
     'd3d_software_create_deferred','d3d_software_create_deferred_clipped'])
     if(typeof e[name]==='function')ex[name]=track(name);
   const options={width:8,height:8,getExports:()=>ex,getMemory:()=>memory.buffer};
-  if(process.argv.includes('--no-coalesce'))ex.d3d_render_coalesce_heap=()=>0;
+  // --no-coalesce leaves the allocator's coalesce-on-miss unarmed.
+  if(process.argv.includes('--no-coalesce'))ex.d3d_render_heap_miss_coalesce=()=>0;
   function source(){
     const count=2950,vertices=new Uint8Array(count*3*24),v=new DataView(vertices.buffer);
     for(let i=0;i<count;i++)for(let j=0;j<3;j++){
@@ -62,7 +63,9 @@ const {Device}=require('../lib/d3d9-software-backend');
   assert.strictEqual(d.sampleCount(),samplesPerDraw,'failed preflight publishes no samples');
   assert.deepStrictEqual(d.readPixels(),before,'late preflight failure writes no pixels');
   assert.strictEqual(live.size,0);assert.strictEqual(d.bytes,base);failAt=0;
-  const budget=d.budget;d.budget=2*1024*1024;
+  // 1 MB: the draw no longer charges a private snapshot copy (~0.9 MB here),
+  // so the native reservation alone has to exceed the budget.
+  const budget=d.budget;d.budget=1024*1024;
   assert.throws(()=>d.draw(source()),/budget exceeded/);
   assert.strictEqual(d.sampleCount(),samplesPerDraw,'budget failure publishes no samples');
   assert.deepStrictEqual(d.readPixels(),before,'budget failure before any batch output');
@@ -90,9 +93,16 @@ const {Device}=require('../lib/d3d9-software-backend');
       while(head){const p=e.guest_to_wasm(head)>>>0,words=new Uint32Array(memory.buffer,p,2);
         freeBytes+=words[0];largest=Math.max(largest,words[0]);head=words[1];assert(++blocks<65536);}
       const state={heap:e.get_heap_ptr()>>>0,sparse:e.get_heap_sparse_ptr()>>>0,freeBytes,largest,blocks};
-      if(frame===8)warmState=state;
-      if(frame>8&&!process.argv.includes('--no-coalesce'))assert.deepStrictEqual(state,warmState,
-        'identical repeated draws reuse native storage after warm-up');
+      if(frame===16)warmState=state;
+      // No growth after warm-up. Which free block is largest may alternate:
+      // merging happens on a miss, not at a fixed point in every draw. Warm-up
+      // is 16 frames: the private-block cache fills one size class at a time
+      // and a merge waits for enough freed bytes, so the heap settles by ~14.
+      if(frame>16&&!process.argv.includes('--no-coalesce')){
+        assert.deepStrictEqual({heap:state.heap,sparse:state.sparse},{heap:warmState.heap,sparse:warmState.sparse},
+          'identical repeated draws reuse native storage after warm-up');
+        assert(state.blocks<=warmState.blocks*2,'free list does not grow');
+      }
       if(process.argv.includes('--stress-mips')||process.argv.includes('--no-coalesce'))
         console.log('stress',JSON.stringify({frame,...state,owned:d.bytes}));
       d.draw(repeated);assert.strictEqual(d.bytes,base);assert.strictEqual(live.size,0);

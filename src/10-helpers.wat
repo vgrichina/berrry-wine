@@ -2058,6 +2058,10 @@
     (if (i32.eq (local.get $i) (i32.const 2)) (then (return (global.get $heap_stat_steps))))
     (if (i32.eq (local.get $i) (i32.const 3)) (then (return (i64.extend_i32_u (global.get $heap_stat_misses)))))
     (if (i32.eq (local.get $i) (i32.const 5)) (then (return (i64.extend_i32_u (global.get $heap_stat_miss_skips)))))
+    ;; 7: coalesce-on-miss merges (src/09ai-d3d-render-lifetime.wat)
+    (if (i32.eq (local.get $i) (i32.const 7)) (then (return (i64.extend_i32_u (global.get $heap_stat_miss_merges)))))
+    (if (i32.eq (local.get $i) (i32.const 8)) (then (return (i64.extend_i32_u (global.get $d3d_keep_hits)))))
+    (if (i32.eq (local.get $i) (i32.const 9)) (then (return (i64.extend_i32_u (global.get $d3d_keep_steps)))))
     (global.get $heap_stat_miss_steps))
 
   ;; Validated walk to a free chain's terminal block, or -1 (0 for an empty
@@ -3879,6 +3883,7 @@
     (local $idx_ok i32) (local $walked i32) (local $seen_n i32)
     (local $m1 i32) (local $c1 i32) (local $m2 i32) (local $c2 i32) (local $m3 i32)
     (local $moved i32) (local $saved i32) (local $power i32) (local $lam i32) (local $cycle i32)
+    (local $merged i32)
     (if (i32.or (global.get $hx_control) (i32.or (global.get $hx_retired) (i64.ne (global.get $hx_ticket) (i64.const 0))))
       (then (return (call $hp_direct_transition (i32.const 0) (local.get $size)))))
     ;; Refuse huge/overflowing allocations before adding the block header.
@@ -4127,6 +4132,19 @@
           (i32.add (global.get $heap_stat_miss_skips) (i32.const 1)))))
       (global.set $heap_stat_misses (i32.add (global.get $heap_stat_misses) (i32.const 1)))
       (global.set $heap_stat_miss_steps (i64.add (global.get $heap_stat_miss_steps) (i64.extend_i32_u (local.get $steps))))
+      ;; Coalesce-on-miss (src/09ai-d3d-render-lifetime.wat): merge adjacent
+      ;; free blocks once and walk again before growing the heap.
+      (if (i32.eqz (local.get $merged))
+        (then
+          (if (call $heap_miss_should_merge (local.get $need))
+            (then
+              (local.set $merged (i32.const 1))
+              (if (call $heap_miss_merge)
+                (then
+                  (local.set $prev_w (i32.const 0))
+                  (local.set $scan_steps (i32.add (local.get $scan_steps) (local.get $steps)))
+                  (local.set $steps (i32.const 0))
+                  (br $pressure_retry)))))))
       ;; No free block found — bump allocate inside this instance's arena.
       ;; When the arena is exhausted (or was never reserved) take another chunk
       ;; from the shared cursor. If the low window itself is spent, spill to the
@@ -4156,6 +4174,7 @@
                   (if (i32.eqz (local.get $retried))
                     (then
                       (local.set $retried (i32.const 1))
+                      (drop (call $d3d_private_flush))
                       (local.set $largest (call $heap_compact_free_list_bounded
                         (i32.const 262144)))
                       (if (i32.and
@@ -4164,7 +4183,7 @@
                               (i32.sub (local.get $need) (i32.const 4))))
                         (then
                           (local.set $prev_w (i32.const 0))
-                          (local.set $scan_steps (local.get $steps))
+                          (local.set $scan_steps (i32.add (local.get $scan_steps) (local.get $steps)))
                           (local.set $steps (i32.const 0))
                           (br $pressure_retry)))))
                   (call $host_heap_oom_trace (local.get $need) (i32.const 1) (i32.const 0) (i32.const 0))
@@ -4431,6 +4450,7 @@
           (local.set $steps (i32.add (local.get $steps) (i32.const 1)))
           (br $bin_scan)))
         (call $heap_bin_push (local.get $block) (local.get $size))
+        (call $heap_note_freed (local.get $size))
         (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))
         (call $heap_arena_charge (local.get $rec) (i32.sub (i32.const 0) (local.get $size)))
         (return (i32.const 1))))
@@ -4458,6 +4478,7 @@
     ;; Prepend to free list: store next = old head
     (i32.store (i32.add (local.get $w) (i32.const 4)) (global.get $free_list))
     (global.set $free_list (local.get $block))
+    (call $heap_note_freed (local.get $size))
     (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))
     (call $heap_arena_charge (local.get $rec) (i32.sub (i32.const 0) (local.get $size)))
     (i32.const 1))
