@@ -27,12 +27,88 @@ try {
     latest: {kind: 'sealed-full-state-capture-segment', phase: 'original', startBatch: 0, endBatch: 8}}).nextSegment, null);
   const live = path.join(temp, 'live.bin'); fs.writeFileSync(live, 'live');
   const pin = T.pin(live), contradictory = {...pin, sha256: '0'.repeat(64)};
+  // Observations retain their literal contradictory bytes. The explicit role
+  // affects only this exact receipt's media array, independent of visit order.
+  const observation = {...contradictory, mtime: 'old', ctime: 'old', observedAfterRun: true};
+  const observedFile = path.join(temp, 'observed.json');
+  fs.writeFileSync(observedFile, T.json({media: [observation], otherRuntimeInput: pin}));
+  const observedBytes = fs.readFileSync(observedFile), observedPin = T.pin(observedFile);
+  const contract = {kind: 'observed-media-receipt-v1', receipt: observedPin,
+    authoritativeMedia: [pin], caveat: B.observedMediaCaveat,
+    explanation: 'A retained producer declaration disagrees with the frozen installed input; preserve the error.'};
+  for (const first of [true, false]) {
+    const c = new T.Closure(); if (first) c.add(pin);
+    const report = B.retainObservedMedia(c, contract);
+    if (!first) c.add(pin);
+    c.scan({ordinaryReceiptReference: observedPin}); c.assertUnchanged();
+    assert.equal(report.conflicts.length, 1);
+    assert.deepEqual(report.conflicts[0].observation, {kind: 'unverified-media-observation',
+      declaredFile: observation.path, declaredBytes: observation.bytes,
+      declaredSha256: observation.sha256, mtime: observation.mtime, ctime: observation.ctime,
+      observedAfterRun: true});
+    assert.deepEqual(report.conflicts[0].authoritative, pin);
+    assert.equal(report.observationCorrectnessAsserted, false);
+    c.scan(report); c.assertUnchanged();
+    assert.deepEqual(fs.readFileSync(observedFile), observedBytes);
+    assert.throws(() => c.add(contradictory), /conflicting pin/,
+      'ordinary media reference remains strict even after explicit receipt role');
+  }
+  assert.throws(() => new T.Closure().add(observedPin), /conflicting pin|artifact drift/,
+    'observedAfterRun alone is never permission');
+  const second = path.join(temp, 'second.bin'); fs.writeFileSync(second, 'second');
+  const secondPin = T.pin(second), secondObservation = {...observation, path: second,
+    bytes: secondPin.bytes, sha256: '1'.repeat(64)};
+  for (const media of [[observation, secondObservation], [secondObservation, observation]]) {
+    const f = path.join(temp, 'all-observations.json'); fs.writeFileSync(f, T.json({media}));
+    const c = new T.Closure(), report = B.retainObservedMedia(c,
+      {...contract, receipt: T.pin(f), authoritativeMedia: [secondPin, pin]});
+    assert.equal(report.conflicts.length, 2, 'report every observation conflict, not first visit');
+    assert.deepEqual(report.conflicts.map(x => x.authoritative.path).sort(), [live, second].sort());
+    c.assertUnchanged();
+  }
+  for (const change of [{kind: 'unknown'}, {caveat: 'all valid'}, {explanation: ''},
+    {authoritativeMedia: []}, {authoritativeMedia: [contradictory]},
+    {receipt: {...observedPin, sha256: 'f'.repeat(64)}}]) {
+    const c = new T.Closure();
+    assert.throws(() => B.retainObservedMedia(c, {...contract, ...change}));
+    assert.throws(() => c.assertUnchanged(), /failed closure/);
+  }
+  const badOutside = path.join(temp, 'bad-outside.json');
+  fs.writeFileSync(badOutside, T.json({media: [observation], runtime: contradictory}));
+  assert.throws(() => B.retainObservedMedia(new T.Closure(),
+    {...contract, receipt: T.pin(badOutside)}), /conflicting pin/);
+  const badSchema = path.join(temp, 'bad-schema.json');
+  fs.writeFileSync(badSchema, T.json({media: [{...observation, role: 'skip'}]}));
+  assert.throws(() => B.retainObservedMedia(new T.Closure(),
+    {...contract, receipt: T.pin(badSchema)}), /observed media schema/);
+  fs.appendFileSync(observedFile, ' ');
+  assert.throws(() => B.retainObservedMedia(new T.Closure(), contract), /artifact drift/);
+  fs.writeFileSync(observedFile, observedBytes);
   const diagnostic = path.join(temp, 'closed.json');
   // Preserve whitespace and bytes, including contradictory historical versions.
   const bytes = Buffer.from(' { "expected": ' + JSON.stringify(pin) +
     ',\n "actual": ' + JSON.stringify(contradictory) + ' }\n\n');
   fs.writeFileSync(diagnostic, bytes);
   const evidence = T.pin(diagnostic), closure = new T.Closure();
+  const leaf = {kind: 'immutable-evidence-leaf-v1', receipt: evidence,
+    explanation: 'A historical diagnostic compares incompatible identities; both declarations remain literal.',
+    caveat: B.evidenceLeafCaveat};
+  for (const first of [true, false]) {
+    const c = new T.Closure(); if (first) c.add(pin);
+    B.retainEvidenceLeaf(c, leaf); c.add(evidence); if (!first) c.add(pin);
+    c.assertUnchanged(); assert.deepEqual(fs.readFileSync(diagnostic), bytes);
+    assert.throws(() => c.add(contradictory), /conflicting pin/);
+  }
+  for (const change of [{kind: 'diagnostic'}, {explanation: ''}, {caveat: 'valid'},
+    {receipt: {...evidence, bytes: 0}}, {receipt: {...evidence, sha256: '0'.repeat(64)}}]) {
+    const c = new T.Closure(); assert.throws(() => B.retainEvidenceLeaf(c, {...leaf, ...change}));
+    assert.throws(() => c.assertUnchanged(), /failed closure/);
+  }
+  const wrongLeaf = new T.Closure(); B.retainEvidenceLeaf(wrongLeaf, leaf);
+  assert.throws(() => wrongLeaf.add({...evidence, sha256: '0'.repeat(64)}), /conflicting pin/);
+  const plain = path.join(temp, 'plain.json'); fs.writeFileSync(plain, '{}');
+  const late = new T.Closure(); late.add(T.pin(plain));
+  assert.throws(() => B.retainEvidenceLeaf(late, {...leaf, receipt: T.pin(plain)}), /precede traversal/);
   const runtime = {state: pin, criteria: {zeros: true, queues: [1, 2]}};
   const built = B.buildDocuments({closure, resume: runtime, suite: runtime,
     diagnostics: {closedFailure: evidence}});

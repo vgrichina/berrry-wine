@@ -95,6 +95,65 @@ function verifiedBytes(closure, pin) {
   closure.guard();
   return bytes;
 }
+
+const observedMediaCaveat = 'Media declarations in this immutable receipt are observations, not runtime input authority. Receipt bytes are verified; observation correctness is not asserted. Authoritative media inputs are validated separately and strictly.';
+const evidenceLeafCaveat = 'This complete immutable diagnostic receipt is evidence, not a runtime dependency manifest. Its bytes are verified; declarations inside are not asserted as current inputs. Runtime dependencies require separate strict pins.';
+function retainEvidenceLeaf(closure, reference) {
+  try {
+    check(reference && reference.kind === 'immutable-evidence-leaf-v1' &&
+      Object.keys(reference).sort().join(',') === 'caveat,explanation,kind,receipt' &&
+      reference.caveat === evidenceLeafCaveat && typeof reference.explanation === 'string' &&
+      reference.explanation.trim().length > 0, 'explicit evidence leaf contract');
+    exactPin(reference.receipt);
+    closure.evidenceLeaf(reference.receipt);
+    return closure.add(reference.receipt);
+  } catch (error) { closure.failed = true; throw error; }
+}
+// Explicit complete-byte contract, registered before any root traversal. This
+// never changes the receipt, promotes an observation, or exempts an ordinary
+// input. Non-media dependencies inside the receipt retain normal semantics.
+function retainObservedMedia(closure, reference) {
+  try {
+    check(reference && reference.kind === 'observed-media-receipt-v1' &&
+      Object.keys(reference).sort().join(',') ===
+        'authoritativeMedia,caveat,explanation,kind,receipt' &&
+      reference.caveat === observedMediaCaveat &&
+      typeof reference.explanation === 'string' && reference.explanation.trim().length > 0,
+    'explicit observed media contract');
+    exactPin(reference.receipt);
+    const value = JSON.parse(verifiedBytes(closure, reference.receipt));
+    check(Array.isArray(value.media) && value.media.length &&
+      value.media.every(row => row &&
+        Object.keys(row).sort().join(',') === 'bytes,ctime,mtime,observedAfterRun,path,sha256' &&
+        row.observedAfterRun === true && typeof row.mtime === 'string' && typeof row.ctime === 'string'),
+    'observed media schema');
+    const authority = reference.authoritativeMedia;
+    check(Array.isArray(authority) && authority.length === value.media.length,
+      'complete authoritative media');
+    const byPath = new Map();
+    for (const pin of authority) {
+      exactPin(pin); check(!byPath.has(pin.path), 'duplicate authoritative media');
+      byPath.set(pin.path, pin);
+    }
+    const seen = new Set(), conflicts = [];
+    for (const [index, row] of value.media.entries()) {
+      const {path, bytes, sha256} = row; exactPin({path, bytes, sha256});
+      check(!seen.has(path) && byPath.has(path), 'observed media authority coverage'); seen.add(path);
+      const authoritative = byPath.get(path);
+      if (bytes !== authoritative.bytes || sha256 !== authoritative.sha256)
+        conflicts.push({pointer: '$.media[' + index + ']', observation: {
+          kind: 'unverified-media-observation', declaredFile: path, declaredBytes: bytes,
+          declaredSha256: sha256, mtime: row.mtime, ctime: row.ctime,
+          observedAfterRun: row.observedAfterRun}, authoritative});
+    }
+    closure.observedMediaReceipt(reference.receipt, value.media);
+    for (const pin of authority) closure.add(pin);
+    closure.add(reference.receipt);
+    return {kind: reference.kind, receipt: reference.receipt, media: seen.size,
+      conflicts, observationCorrectnessAsserted: false, caveat: reference.caveat,
+      explanation: reference.explanation};
+  } catch (error) { closure.failed = true; throw error; }
+}
 // Explicit opt-in for this installed-object transport format. The original
 // receipt remains byte-identical. No filename heuristic or ENOENT exception.
 // Call before traversing roots, and retain the reference in the recovery map.
@@ -169,4 +228,5 @@ function retainHistoricalTransport(closure, reference) {
 }
 
 module.exports = {buildDocuments, currentContinuation, diagnosticPin, retainDiagnostic,
-  retainHistoricalTransport, transportCaveat};
+  retainHistoricalTransport, transportCaveat, retainObservedMedia, observedMediaCaveat,
+  retainEvidenceLeaf, evidenceLeafCaveat};

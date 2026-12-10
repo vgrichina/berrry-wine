@@ -54,6 +54,8 @@ class Closure {
     this.deadline = Date.now() + timeoutMs;
     this.files = new Map(); this.identities = new Map(); this.scanned = new Set();
     this.transportReceipts = new Map();
+    this.observedMediaReceipts = new Map();
+    this.evidenceLeaves = new Map();
     this.stats = {references: 0, nodes: 0, hashedFiles: 0, hashedBytes: 0, jsonFiles: 0};
   }
   guard() { check(Date.now() <= this.deadline, 'closure deadline'); }
@@ -129,7 +131,17 @@ class Closure {
       check(data && data.length === record.bytes && (record.json || sha(data) === record.sha256), 'JSON identity');
       const value = JSON.parse(data); this.scanned.add(x.path); this.stats.jsonFiles++;
       const historical = this.transportReceipts.get(x.path);
-      if (historical) {
+      const observed = this.observedMediaReceipts.get(x.path);
+      const leaf = this.evidenceLeaves.get(x.path);
+      if (leaf) {
+        check(leaf.sha256 === x.sha256 && leaf.bytes === record.bytes, 'evidence leaf identity');
+      } else if (observed) {
+        check(observed.sha256 === x.sha256 && observed.bytes === record.bytes &&
+          sha(json(value.media)) === observed.mediaSha256, 'observed receipt identity');
+        // Only the explicitly contracted media array is observational. Every
+        // other field, and every ordinary media pin elsewhere, stays strict.
+        this.scan(Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'media')));
+      } else if (historical) {
         check(historical.sha256 === x.sha256 && historical.bytes === record.bytes,
           'transport receipt identity');
         // Only this exact receipt's declarations are historical. An ordinary
@@ -150,6 +162,23 @@ class Closure {
     check(!previous || (previous.bytes === f.bytes && previous.sha256 === f.sha256),
       'conflicting transport role');
     this.transportReceipts.set(x.path, {bytes: f.bytes, sha256: f.sha256});
+  }
+  observedMediaReceipt(x, media) {
+    check(!this.scanned.has(x.path) && !this.transportReceipts.has(x.path) && !this.evidenceLeaves.has(x.path),
+      'observed role must precede traversal');
+    const f = this.add(x, false);
+    const role = {bytes: f.bytes, sha256: f.sha256, mediaSha256: sha(json(media))};
+    const previous = this.observedMediaReceipts.get(x.path);
+    check(!previous || JSON.stringify(previous) === JSON.stringify(role), 'conflicting observed role');
+    this.observedMediaReceipts.set(x.path, role);
+  }
+  evidenceLeaf(x) {
+    check(!this.scanned.has(x.path) && !this.transportReceipts.has(x.path) &&
+      !this.observedMediaReceipts.has(x.path), 'evidence role must precede traversal');
+    const f = this.add(x, false), previous = this.evidenceLeaves.get(x.path);
+    check(!previous || (previous.bytes === f.bytes && previous.sha256 === f.sha256),
+      'conflicting evidence role');
+    this.evidenceLeaves.set(x.path, {bytes: f.bytes, sha256: f.sha256});
   }
   scan(value) {
     check(!this.failed, 'failed closure cannot be reused');
