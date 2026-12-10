@@ -1,5 +1,26 @@
 # Heroes of Might and Magic III Demo
 
+## Frozen-runtime actual paired capture through 2233 (2026-12-10)
+
+[Run2548](heroes3-exact-capture-suffix-through2233-20261210T2548.md) advances actual ORIGINAL and independent RECORD from their
+own2201 through2209/2217/2225/2233, indices32–35 only. Joined1945–2233:
+39 genuine publications/419928 crossings/11310570 abstract guestms each;
+36 segments and new4pub/45498cross/1231812ms per phase. All eight native guest
+closures0/null/noleaks; full512zeros/8instances/live4469vs4468+depth0/19HOST/
+23chunks/alljoins/crossings/inputcoverage/pixel+genuinecanonical/layercopy/
+exactheldmouse1+queues pass. Frozen3c/419runtime/ad3073dd+twin4841/map0004/
+Node24.22.1 unchanged; no recent expanded-worker/code-cache runtime migration.
+NEWunique2548 atomically selects v1-proved-sealed2233 AFTER executable candidate
+recovery and full staged schema proof; selected verify/resume pass. All986
+original pins/1417parent pins/721installed2504inputs/988objects remain;
+53 historical deleted container bytes remain explicitly UNVERIFIED. Owned box
+bx_xe2zgguq archived after SHA/fsync retention; exact owned transport/header
+recovery precedes duplicate cleanup. Prepared136pub/fiveUSER/sourceabstractclock/
+40diagnosticFAIL/priorwatchdogGAP unchanged; captureCPU is not prepared timing.
+760b/95segments each remain; full2993/100pub/native5d8+5SM/corpus incomplete.
+No completedprefix/numericalrerun/deeperachievement/workers/oldfailedscope retry;
+Diablo2532 and shared historical evidence untouched. Bounded task stops here.
+
 ## Disposable transport dependency fixed; 2540 integration partial (2026-12-10)
 
 [Run2540](heroes3-disposable-transport-dependency-fix-20261210T2540.md) publishes
