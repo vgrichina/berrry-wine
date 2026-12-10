@@ -118,11 +118,14 @@ const {startStaticServer,closeServer}=require('./static-server');
         const glide=[await glidePool('webgl'),await glidePool('software')];
         if(adoptions!==0||terminations!==0)throw new Error('endpoint close retired the shared process');
         const stopped=await manager.stop();await manager.stop();
-        if(workers!==1||terminations!==1||adoptions!==1)throw new Error('physical worker/heap lifecycle counts '+[workers,terminations,adoptions]);
+        // Rendering allocates from the render arena (09ai1), which retirement
+        // unmaps; the worker heap's free list is handed back (and adopted) only
+        // when something in the worker used that heap.
+        if(workers!==1||terminations!==1||adoptions!==(stopped.heapHead?1:0))throw new Error('physical worker/heap lifecycle counts '+[workers,terminations,adoptions,stopped.heapHead]);
         return {workers,terminations,adoptions,glide,heapHead:stopped.heapHead,heapAdopted:stopped.heapAdopted};
       }finally{for(const bitmap of bitmaps)bitmap?.close();await manager.stop();}
     });
-    assert.strictEqual(result.workers,1);assert.strictEqual(result.adoptions,1);
+    assert.strictEqual(result.workers,1);assert.strictEqual(result.adoptions,result.heapHead?1:0);
     assert.deepStrictEqual(result.glide.map(run=>[run.backend,run.kicks,run.readbacks,run.presents,run.doorbells]),
       [['webgl',8,2,2,1],['software',8,2,2,1]]);
     console.log('PASS actual shared worker Glide WebGL/native software:',JSON.stringify(result));
