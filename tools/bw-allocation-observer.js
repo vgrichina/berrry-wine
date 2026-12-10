@@ -1,6 +1,13 @@
 'use strict';
 // Serialized into the existing CLI eval scope: keep this function self-contained.
 // Supplied BW2Demo.exe's aligned-allocation return block, not Wine source.
+// test/run.js's main owner now captures instance.exports once at startup, so
+// shadowing instance.exports.run no longer sees its slices. To drive it from
+// a live CLI run, start run.js with --trace-at=0x009a81c1 and, from a
+// console.log wrapper installed over --control eval, call this installer
+// with a stand-in exports object whose run() is a no-op when the [TRACE-AT
+// line for the request prints; docs/re-notes/black-white-2.md ("Arena
+// re-capture, Dec 2026") has the recipe.
 function installBwAllocationObserver(instance, exports, ctx, tickState,
   {address=0x009a81c9,request=0x00a58780,regionMap,layoutHash}={}) {
   const original=Object.getOwnPropertyDescriptor(instance,'exports');
@@ -57,22 +64,39 @@ function installBwAllocationObserver(instance, exports, ctx, tickState,
         const count=u(state.base),backingCursor=u(state.base+4),reservationTop=u(state.base+8),capacity=Math.floor(table.size/16);
         if(count>capacity||count>2048)return {count,capacity,backingCursor,reservationTop,
           error:'virtual map count exceeds bounded capacity'};
-        const intervals=[],records=[];let activeBytes=0;
+        // A bigMemory host (memory above the region map's end, 0x20000000 =
+        // THREAD_RPC's end) has a second sparse window there,
+        // $VIRTUAL_BACKING_EXT, with its own bump cursor at state+24. Records
+        // may live in either window; the free-space census is per window.
+        const rpc=regions.THREAD_RPC,extBase=rpc?rpc.base+rpc.size:0;
+        const extEnd=extBase&&dv.byteLength>extBase?dv.byteLength:0;
+        const intervals=[],extIntervals=[],records=[];let activeBytes=0,extActiveBytes=0;
         for(let i=0;i<count;i++){
           const p=table.base+i*16,size=u(p+4),backing=u(p+8);
-          if(!size||backing<pool.base||backing+size>pool.base+pool.size)throw Error('invalid virtual backing record '+i);
-          activeBytes+=size;intervals.push([backing,backing+size]);
+          const inPool=backing>=pool.base&&backing+size<=pool.base+pool.size;
+          const inExt=extEnd&&backing>=extBase&&backing+size<=extEnd;
+          if(!size||!(inPool||inExt))throw Error('invalid virtual backing record '+i);
+          if(inPool){activeBytes+=size;intervals.push([backing,backing+size]);}
+          else{extActiveBytes+=size;extIntervals.push([backing,backing+size]);}
           records.push([u(p),size,backing,u(p+12)]);
         }
-        intervals.sort((a,b)=>a[0]-b[0]);
-        let cursor=pool.base,freeBackingBytes=0,largestFreeBackingGap=0,overlap=false;
-        for(const [start,end]of [...intervals,[pool.base+pool.size,pool.base+pool.size]]){
-          const gap=Math.max(0,start-cursor);freeBackingBytes+=gap;largestFreeBackingGap=Math.max(largestFreeBackingGap,gap);
-          if(start<cursor)overlap=true;cursor=Math.max(cursor,end);
-        }
+        let overlap=false;
+        const census=(list,lo,hi)=>{
+          list.sort((a,b)=>a[0]-b[0]);
+          let cursor=lo,free=0,largest=0;
+          for(const [start,end]of [...list,[hi,hi]]){
+            const gap=Math.max(0,start-cursor);free+=gap;largest=Math.max(largest,gap);
+            if(start<cursor)overlap=true;cursor=Math.max(cursor,end);
+          }
+          return [free,largest];
+        };
+        const [freeBackingBytes,largestFreeBackingGap]=census(intervals,pool.base,pool.base+pool.size);
+        const ext=extEnd?(()=>{const [free,largest]=census(extIntervals,extBase,extEnd);
+          return {base:extBase,bytes:extEnd-extBase,cursor:u(state.base+24),activeBytes:extActiveBytes,
+            freeBytes:free,largestFreeGap:largest,records:extIntervals.length};})():null;
         return {count,capacity,backingCursor,reservationTop,activeBytes,freeBackingBytes,largestFreeBackingGap,overlap,
           recordFields:['guest','size','backing','protect'],records,
-          backingBase:pool.base,backingBytes:pool.size,consistency:'best-effort',
+          backingBase:pool.base,backingBytes:pool.size,memoryBytes:dv.byteLength,ext,consistency:'best-effort',
           stateChanged:u(state.base)!==count||u(state.base+4)!==backingCursor||u(state.base+8)!==reservationTop};
       });
       section('arenas',()=>{

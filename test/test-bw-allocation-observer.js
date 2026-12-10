@@ -78,6 +78,16 @@ try{
  assert.strictEqual(broken.virtualMaps.count,0xffffffff);
  assert.strictEqual(broken.arenas.count,3,'one optional section failure leaves other sections intact');
  const outOfPool=mapped();outOfPool.put(136,4000);assert(outOfPool.hit().virtualMaps.error);
+ assert.strictEqual(capture.virtualMaps.ext,null,'no THREAD_RPC region, no extension window');
+ // bigMemory host: memory above THREAD_RPC's end is the extension window, a
+ // record there is valid and counted per window (B&W2's re-capture has 169).
+ const extRegions={...regions,THREAD_RPC:{base:2048,size:1024}};
+ const inExt=mapped({regionMap:extRegions});inExt.put(136,3200);inExt.put(88,3328);
+ const extMaps=inExt.hit().virtualMaps;
+ assert(!extMaps.error,extMaps.error);assert.strictEqual(extMaps.activeBytes,128);
+ assert.deepStrictEqual(extMaps.ext,{base:3072,bytes:1024,cursor:3328,activeBytes:256,
+  freeBytes:768,largestFreeGap:640,records:1});
+ const pastExt=mapped({regionMap:extRegions});pastExt.put(136,3900);assert(pastExt.hit().virtualMaps.error);
  const missing=mapped({regionMap:{}}).hit();assert(missing.virtualMaps.error);assert.strictEqual(missing.regs.eax,123);
  const failedRead=mapped();failedRead.t.e.guest_read32=()=>{throw Error('guest read unavailable');};
  const partial=failedRead.hit();assert.strictEqual(partial.regs.eax,123);assert.strictEqual(partial.virtualMaps.activeBytes,384);
