@@ -4,26 +4,22 @@
 
   ;; 702: SetRectEmpty — zeroes out RECT
   (func $handle_SetRectEmpty (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32)
-    (local.set $wa (call $g2w (local.get $arg0)))
     ;; Zero out RECT at arg0: left, top, right, bottom = 0
-    (i32.store (local.get $wa) (i32.const 0))
-    (i32.store offset=4 (local.get $wa) (i32.const 0))
-    (i32.store offset=8 (local.get $wa) (i32.const 0))
-    (i32.store offset=12 (local.get $wa) (i32.const 0))
+    (call $gs32 (local.get $arg0) (i32.const 0))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect top)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect right)) (i32.const 0))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect bottom)) (i32.const 0))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))) ;; stdcall 1 param
   )
 
   ;; 703: SetRect — stores left, top, right, bottom into RECT
   (func $handle_SetRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32)
-    (local.set $wa (call $g2w (local.get $arg0)))
     ;; Store left, top, right, bottom into RECT at arg0
-    (i32.store (local.get $wa) (local.get $arg1))
-    (i32.store offset=4 (local.get $wa) (local.get $arg2))
-    (i32.store offset=8 (local.get $wa) (local.get $arg3))
-    (i32.store offset=12 (local.get $wa) (local.get $arg4))
+    (call $gs32 (local.get $arg0) (local.get $arg1))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect top)) (local.get $arg2))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect right)) (local.get $arg3))
+    (call $gs32 (i32.add (local.get $arg0) (offset-of Rect bottom)) (local.get $arg4))
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))) ;; stdcall 5 params
   )
