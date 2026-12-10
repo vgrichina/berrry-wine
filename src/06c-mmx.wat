@@ -31,13 +31,36 @@
   ;; ---- Register file ----
   ;; MMn is the i64 at $mmx_base + n*8 in this thread's $MMX_FILE slice. The
   ;; &7 keeps a stray index inside the slice.
+  ;;
+  ;; Every MMX operand goes through these two, so they are kept small enough
+  ;; for V8 to inline into the handlers (perf micro mmx: the generic
+  ;; $phys80_materialize / $phys80_write calls they used to make cost +20%
+  ;; native instructions per MMX instruction after d1c848083).
   (func $mmx_get (param $i i32) (result i64)
     (local.set $i (i32.and (local.get $i) (i32.const 7)))
-    (call $phys80_materialize (local.get $i))
-    (i64.load (call $phys80_mant_addr (local.get $i))))
+    ;; A current image (the common case: MMX code reads what MMX wrote) is
+    ;; just the mantissa; anything else is derived by the generic path.
+    (if (i32.eqz (i32.and (i32.load offset=16 (global.get $fpu_image_base))
+          (i32.shl (i32.const 1) (local.get $i))))
+      (then (call $phys80_materialize (local.get $i))))
+    (i64.load (i32.add (global.get $mmx_base) (i32.shl (local.get $i) (i32.const 3)))))
 
+  ;; $phys80_write with SE fixed at 0xFFFF, which is what an MMX write leaves in
+  ;; the x87 register. The f64 approximation is the value $phys80_decode gives
+  ;; for that SE, spelled out: -0.0 for a zero mantissa, else -inf when the low
+  ;; 63 bits are clear, else the negated default NaN. test-mmx-set-f64.js checks
+  ;; it against FLD m80 of the same image, i.e. $phys80_decode.
   (func $mmx_set (param $i i32) (param $v i64)
-    (call $phys80_write (i32.and (local.get $i) (i32.const 7)) (local.get $v) (i32.const 65535)))
+    (local.set $i (i32.and (local.get $i) (i32.const 7)))
+    (f64.store (i32.add (global.get $fpu_base) (i32.shl (local.get $i) (i32.const 3)))
+      (f64.reinterpret_i64
+        (select (i64.const 0x8000000000000000)
+          (select (i64.const 0xFFF0000000000000) (i64.const 0xFFF8000000000000)
+            (i64.eqz (i64.and (local.get $v) (i64.const 0x7FFFFFFFFFFFFFFF))))
+          (i64.eqz (local.get $v)))))
+    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
+      (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $i)))))
+    (call $phys80_publish (local.get $i) (local.get $v) (i32.const 65535)))
 
   ;; ============================================================
   ;; SSE base used by SDL2

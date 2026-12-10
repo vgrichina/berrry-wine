@@ -658,7 +658,15 @@
         (return)))
   )
 
+  ;; Every CALL and RET handler calls these. While neither observer is armed
+  ;; (always, outside the MDK2/Stronghold proof runs) they must cost one
+  ;; global test: with the observer bodies reachable from here, V8 inlined
+  ;; them into $th_call_* / $th_ret and every call/ret paid the frame
+  ;; (perf micro call_ret 128 -> 155 native insns per x86 insn at 0265956f9).
   (func $pending_push (param $target i32) (param $ret i32) (param $esp i32)
+    (if (i32.or (global.get $dao_status) (global.get $pending_armed))
+      (then (call $pending_push_armed (local.get $target) (local.get $ret) (local.get $esp)))))
+  (func $pending_push_armed (param $target i32) (param $ret i32) (param $esp i32)
     (if (global.get $dao_status)
       (then (call $dao_call (local.get $target) (local.get $ret) (local.get $esp))))
     (if (i32.eqz (call $pending_valid)) (then (return)))
@@ -755,6 +763,9 @@
       (i32.store offset=20 (local.get $p) (local.get $parent_esp))
       (global.set $pending_callback_entries (i32.add (global.get $pending_callback_entries) (i32.const 1))))))
   (func $pending_pop (param $ret i32) (param $esp i32)
+    (if (i32.or (global.get $dao_status) (global.get $pending_armed))
+      (then (call $pending_pop_armed (local.get $ret) (local.get $esp)))))
+  (func $pending_pop_armed (param $ret i32) (param $esp i32)
     (local $p i32) (local $entry i32)
     (if (global.get $dao_status)
       (then (call $dao_ret (local.get $ret) (local.get $esp))))
@@ -1607,17 +1618,23 @@
     (call $th_ret_guard16)
     (local.set $esp (i32.load offset=16 (global.get $reg_base)))
     (local.set $ret (call $gl32 (local.get $esp)))
-    (call $thread_return_record (local.get $ret) (local.get $esp)
-      (i32.add (local.get $esp) (i32.const 4)))
-    (call $null_transfer_record (i32.const 2) (local.get $ret)
-      (i32.add (local.get $esp) (i32.const 4)) (local.get $esp) (local.get $ret)
-      (i32.const 0) (i32.const 0))
+    ;; The observers below are off outside their own tests and tools; test
+    ;; each one's enable here so a plain RET does not pay four calls
+    ;; (perf micro call_ret).
+    (if (global.get $thread_return_slot)
+      (then (call $thread_return_record (local.get $ret) (local.get $esp)
+        (i32.add (local.get $esp) (i32.const 4)))))
+    (if (global.get $null_transfer_on)
+      (then (call $null_transfer_record (i32.const 2) (local.get $ret)
+        (i32.add (local.get $esp) (i32.const 4)) (local.get $esp) (local.get $ret)
+        (i32.const 0) (i32.const 0))))
     (global.set $eip (local.get $ret))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
-    (call $committed_return_record (i32.const 1) (local.get $cr_source) (local.get $ret) (local.get $esp))
+    (if (global.get $cr_on)
+      (then (call $committed_return_record (i32.const 1) (local.get $cr_source) (local.get $ret) (local.get $esp))))
     (if (i32.or (global.get $dao_status) (global.get $pending_armed))
       (then (call $pending_pop (local.get $ret) (local.get $esp))))
-    (call $cs_pop)
+    (if (global.get $cs_enabled) (then (call $cs_pop)))
     (if (global.get $callback_feed_enabled) (then (call $callback_feed_ret (local.get $ret))))
     (return_call $branch_end))
   (func $th_ret_imm (param $op i32)

@@ -1787,10 +1787,31 @@
       (then (call $fpu_set_exc (i32.and (local.get $status) (i32.const 0x3F)))))
     (if (local.get $pop) (then (drop (call $fpu_pop)))))
 
+  ;; floor(sqrt(n)) for any unsigned 64-bit n, exactly. The f64 estimate is
+  ;; within one of the answer (n rounds to 53 bits before the root); the two
+  ;; integer steps settle it. Replaces 32/64-digit restoring loops in the
+  ;; FSQRT guards below, whose results it reproduces bit for bit.
+  (func $isqrt_u64 (param $n i64) (result i64)
+    (local $s i64)
+    (local.set $s (i64.trunc_sat_f64_u (f64.sqrt (f64.convert_i64_u (local.get $n)))))
+    (if (i64.gt_u (local.get $s) (i64.const 0xFFFFFFFF)) (then (local.set $s (i64.const 0xFFFFFFFF))))
+    (block $lo (loop $dn
+      (br_if $lo (i64.le_u (i64.mul (local.get $s) (local.get $s)) (local.get $n)))
+      (local.set $s (i64.sub (local.get $s) (i64.const 1)))
+      (br $dn)))
+    (block $hi (loop $up
+      (br_if $hi (i64.eq (local.get $s) (i64.const 0xFFFFFFFF)))
+      (br_if $hi (i64.gt_u
+        (i64.mul (i64.add (local.get $s) (i64.const 1)) (i64.add (local.get $s) (i64.const 1)))
+        (local.get $n)))
+      (local.set $s (i64.add (local.get $s) (i64.const 1)))
+      (br $up)))
+    (local.get $s))
+
   ;; Exact positive canonical subnormal squares; every rejection keeps old FSQRT.
   (func $phys80_sqrt_subnormal_exact (result i32)
     (local $p i32) (local $s i32) (local $k i32) (local $pc i32)
-    (local $m i64) (local $n i64) (local $r i64) (local $b i64) (local $t i64)
+    (local $m i64) (local $n i64) (local $r i64) (local $t i64)
     (if (i32.ne (i32.and (global.get $fpu_cw) (i32.const 63)) (i32.const 63))
       (then (return (i32.const 0))))
     (if (i32.eqz (call $fpu_is_valid (i32.const 0))) (then (return (i32.const 0))))
@@ -1808,16 +1829,9 @@
     (local.set $k (i32.sub (i32.wrap_i64 (local.get $t)) (i32.const 16445)))
     (if (i32.and (local.get $k) (i32.const 1)) (then (return (i32.const 0))))
     (local.set $n (i64.shr_u (local.get $m) (local.get $t)))
-    (local.set $b (i64.const 0x4000000000000000))
-    ;; Unsigned restoring integer square root,32 bounded base4 digits.
-    (loop $digit
-      (local.set $t (i64.add (local.get $r) (local.get $b)))
-      (if (i64.ge_u (local.get $n) (local.get $t))
-        (then (local.set $n (i64.sub (local.get $n) (local.get $t)))
-          (local.set $r (i64.add (i64.shr_u (local.get $r) (i64.const 1)) (local.get $b))))
-        (else (local.set $r (i64.shr_u (local.get $r) (i64.const 1)))))
-      (local.set $b (i64.shr_u (local.get $b) (i64.const 2)))
-      (br_if $digit (i64.ne (local.get $b) (i64.const 0))))
+    ;; Integer square root and its remainder (was 32 restoring base-4 digits).
+    (local.set $r (call $isqrt_u64 (local.get $n)))
+    (local.set $n (i64.sub (local.get $n) (i64.mul (local.get $r) (local.get $r))))
     (if (i64.ne (local.get $n) (i64.const 0)) (then (return (i32.const 0))))
     (if (i32.and (i32.eqz (local.get $pc)) (i64.ge_u (local.get $r) (i64.const 0x1000000)))
       (then (return (i32.const 0))))
@@ -1831,7 +1845,7 @@
   ;; Exact roots fitting PC remain exclusively in the existing guards.
   (func $phys80_sqrt_rounded_bounded (result i32)
     (local $p i32) (local $s i32) (local $pc i32) (local $rc i32)
-    (local $e i32) (local $i i32) (local $up i32) (local $nz i32)
+    (local $e i32) (local $up i32) (local $nz i32)
     (local $m i64) (local $nh i64) (local $nl i64) (local $rh i64) (local $rl i64)
     (local $r i64) (local $th i64) (local $tl i64) (local $d i64) (local $lost i64) (local $half i64)
     (if (i32.ne (i32.and (global.get $fpu_cw) (i32.const 63)) (i32.const 63)) (then (return (i32.const 0))))
@@ -1851,23 +1865,41 @@
       (then (local.set $nh (local.get $m)))
       (else (local.set $nh (i64.shr_u (local.get $m) (i64.const 1)))
         (local.set $nl (i64.shl (local.get $m) (i64.const 63)))))
-    ;; Exactly64 base4 longhand digits. Two limbs retain the entire remainder.
-    (loop $digit
-      (local.set $rh (i64.or (i64.shl (local.get $rh) (i64.const 2)) (i64.shr_u (local.get $rl) (i64.const 62))))
-      (local.set $rl (i64.or (i64.shl (local.get $rl) (i64.const 2)) (i64.shr_u (local.get $nh) (i64.const 62))))
-      (local.set $nh (i64.or (i64.shl (local.get $nh) (i64.const 2)) (i64.shr_u (local.get $nl) (i64.const 62))))
-      (local.set $nl (i64.shl (local.get $nl) (i64.const 2)))
-      (local.set $th (i64.shr_u (local.get $r) (i64.const 62)))
-      (local.set $tl (i64.or (i64.shl (local.get $r) (i64.const 2)) (i64.const 1)))
-      (if (i32.or (i64.gt_u (local.get $rh) (local.get $th))
-            (i32.and (i64.eq (local.get $rh) (local.get $th)) (i64.ge_u (local.get $rl) (local.get $tl))))
-        (then (local.set $rh (i64.sub (i64.sub (local.get $rh) (local.get $th))
-                  (i64.extend_i32_u (i64.lt_u (local.get $rl) (local.get $tl)))))
-          (local.set $rl (i64.sub (local.get $rl) (local.get $tl)))
-          (local.set $r (i64.or (i64.shl (local.get $r) (i64.const 1)) (i64.const 1))))
-        (else (local.set $r (i64.shl (local.get $r) (i64.const 1)))))
-      (local.set $i (i32.add (local.get $i) (i32.const 1)))
-      (br_if $digit (i32.lt_u (local.get $i) (i32.const 64))))
+    ;; r = floor(sqrt(N)) and the remainder rh:rl = N - r^2, exactly what
+    ;; 64 base-4 longhand digits produce, in a fixed handful of steps (the
+    ;; longhand loop cost ~3600 native instructions per FSQRT; perf micro
+    ;; x87_chain 247 -> 548 per x86 insn, scratch/runs/*-micro-regression).
+    ;; nh >= 2^62, so s = floor(sqrt(nh)) >= 2^31 is r's top half exactly.
+    ;; With r = s*2^32 + t, X = rem1*2^64 + nl = 2^33*s*t + t^2 + R, so
+    ;; q = floor(X / 2^33 s) lies in [t, t+3] (t^2 < 2^64, R <= 2r < 2^65,
+    ;; 2^33 s >= 2^64); step r down while N - r^2 < 0. rem1 <= 2s, so
+    ;; rem1<<31 + nl>>33 fits in 64 bits.
+    (local.set $th (call $isqrt_u64 (local.get $nh)))
+    (local.set $tl (i64.div_u
+      (i64.add (i64.shl (i64.sub (local.get $nh) (i64.mul (local.get $th) (local.get $th))) (i64.const 31))
+        (i64.shr_u (local.get $nl) (i64.const 33)))
+      (local.get $th)))
+    (if (i64.gt_u (local.get $tl) (i64.const 0xFFFFFFFF)) (then (local.set $tl (i64.const 0xFFFFFFFF))))
+    (local.set $r (i64.or (i64.shl (local.get $th) (i64.const 32)) (local.get $tl)))
+    ;; r^2 = th^2*2^64 + th*tl*2^33 + tl^2 as rh:rl, then rh:rl = N - r^2.
+    (local.set $half (i64.mul (local.get $th) (local.get $tl)))
+    (local.set $lost (i64.shl (local.get $half) (i64.const 33)))
+    (local.set $rl (i64.add (i64.mul (local.get $tl) (local.get $tl)) (local.get $lost)))
+    (local.set $rh (i64.add (i64.add (i64.mul (local.get $th) (local.get $th))
+        (i64.shr_u (local.get $half) (i64.const 31)))
+      (i64.extend_i32_u (i64.lt_u (local.get $rl) (local.get $lost)))))
+    (local.set $rh (i64.sub (i64.sub (local.get $nh) (local.get $rh))
+      (i64.extend_i32_u (i64.lt_u (local.get $nl) (local.get $rl)))))
+    (local.set $rl (i64.sub (local.get $nl) (local.get $rl)))
+    ;; (r-1)^2 = r^2 - r - (r-1): add r, step down, add r.
+    (block $floor (loop $down
+      (br_if $floor (i64.ge_s (local.get $rh) (i64.const 0)))
+      (local.set $rl (i64.add (local.get $rl) (local.get $r)))
+      (local.set $rh (i64.add (local.get $rh) (i64.extend_i32_u (i64.lt_u (local.get $rl) (local.get $r)))))
+      (local.set $r (i64.sub (local.get $r) (i64.const 1)))
+      (local.set $rl (i64.add (local.get $rl) (local.get $r)))
+      (local.set $rh (i64.add (local.get $rh) (i64.extend_i32_u (i64.lt_u (local.get $rl) (local.get $r)))))
+      (br $down)))
     (local.set $d (if (result i64) (i32.eqz (local.get $pc)) (then (i64.const 40))
       (else (if (result i64) (i32.eq (local.get $pc) (i32.const 2)) (then (i64.const 11)) (else (i64.const 0))))))
     (local.set $lost (i64.and (local.get $r) (i64.sub (i64.shl (i64.const 1) (local.get $d)) (i64.const 1))))
@@ -1896,7 +1928,7 @@
   ;; Exact positive normal squares only; every rejection keeps old FSQRT.
   (func $phys80_sqrt_exact (result i32)
     (local $p i32) (local $s i32) (local $k i32) (local $pc i32)
-    (local $m i64) (local $n i64) (local $r i64) (local $b i64) (local $t i64)
+    (local $m i64) (local $n i64) (local $r i64) (local $t i64)
     (if (i32.ne (i32.and (global.get $fpu_cw) (i32.const 63)) (i32.const 63))
       (then (return (i32.const 0))))
     (if (i32.eqz (call $fpu_is_valid (i32.const 0))) (then (return (i32.const 0))))
@@ -1914,16 +1946,9 @@
     (local.set $k (i32.add (i32.sub (local.get $s) (i32.const 16446)) (i32.wrap_i64 (local.get $t))))
     (if (i32.and (local.get $k) (i32.const 1)) (then (return (i32.const 0))))
     (local.set $n (i64.shr_u (local.get $m) (local.get $t)))
-    (local.set $b (i64.const 0x4000000000000000))
-    ;; Unsigned restoring integer square root,32 bounded base4 digits.
-    (loop $digit
-      (local.set $t (i64.add (local.get $r) (local.get $b)))
-      (if (i64.ge_u (local.get $n) (local.get $t))
-        (then (local.set $n (i64.sub (local.get $n) (local.get $t)))
-          (local.set $r (i64.add (i64.shr_u (local.get $r) (i64.const 1)) (local.get $b))))
-        (else (local.set $r (i64.shr_u (local.get $r) (i64.const 1)))))
-      (local.set $b (i64.shr_u (local.get $b) (i64.const 2)))
-      (br_if $digit (i64.ne (local.get $b) (i64.const 0))))
+    ;; Integer square root and its remainder (was 32 restoring base-4 digits).
+    (local.set $r (call $isqrt_u64 (local.get $n)))
+    (local.set $n (i64.sub (local.get $n) (i64.mul (local.get $r) (local.get $r))))
     (if (i64.ne (local.get $n) (i64.const 0)) (then (return (i32.const 0))))
     (if (i32.and (i32.eqz (local.get $pc)) (i64.ge_u (local.get $r) (i64.const 0x1000000)))
       (then (return (i32.const 0))))
