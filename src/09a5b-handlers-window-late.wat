@@ -2713,7 +2713,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
     (if (i32.or (i32.eqz (local.get $arg1)) (i32.le_s (local.get $arg2) (i32.const 0)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
-    (i32.store16 (call $g2w (local.get $arg1)) (i32.const 0))
+    (call $gs16 (local.get $arg1) (i32.const 0))
     (local.set $tmp (call $heap_alloc (local.get $arg2)))
     (if (i32.eqz (local.get $tmp))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))

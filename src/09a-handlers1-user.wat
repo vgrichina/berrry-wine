@@ -764,17 +764,35 @@
 
   ;; GetClassNameA(hwnd, lpClassName, nMaxCount) → chars copied
   (func $handle_GetClassNameA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $len i32)
-    (local.set $len (call $copy_control_class_name
-      (local.get $arg0) (local.get $arg1) (local.get $arg2)))
-    (if (i32.ge_s (local.get $len) (i32.const 0))
-      (then
-        (i32.store offset=0 (global.get $reg_base) (local.get $len))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
-        (return)))
-    (i32.store offset=0 (global.get $reg_base) (call $host_get_window_class
-      (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)))
+    (local $len i32) (local $src i32) (local $i i32) (local $span i32)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+    (if (i32.or (i32.eqz (local.get $arg1)) (i32.le_s (local.get $arg2) (i32.const 0)))
+      (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+    ;; Preserve registered-class precedence, but write through guest memory
+    ;; authority: a HEAP_SHARED destination has no linear WASM address.
+    (local.set $src (call $wnd_registered_class_name (local.get $arg0)))
+    (if (i32.eqz (local.get $src))
+      (then (local.set $src (call $control_class_name_ptr (local.get $arg0)))))
+    (if (local.get $src)
+      (then
+        (local.set $len (call $strlen (local.get $src)))
+        (if (i32.ge_u (local.get $len) (local.get $arg2))
+          (then (local.set $len (i32.sub (local.get $arg2) (i32.const 1)))))
+        (block $done (loop $copy
+          (br_if $done (i32.ge_u (local.get $i) (local.get $len)))
+          (call $gs8 (i32.add (local.get $arg1) (local.get $i))
+            (i32.load8_u (i32.add (local.get $src) (local.get $i))))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $copy)))
+        (call $gs8 (i32.add (local.get $arg1) (local.get $len)) (i32.const 0))
+        (i32.store offset=0 (global.get $reg_base) (local.get $len))
+        (return)))
+    ;; The host import consumes linear storage. Gather/scatter the caller's
+    ;; output so unknown and renderer-owned HWNDs also support shared memory.
+    (local.set $span (call $guest_span_in (local.get $arg1) (local.get $arg2)))
+    (i32.store offset=0 (global.get $reg_base) (call $host_get_window_class
+      (local.get $arg0) (local.get $span) (local.get $arg2)))
+    (call $guest_span_writeback (local.get $arg1) (local.get $span) (local.get $arg2))
   )
 
   ;; A local WND_RECORDS entry, the permanent desktop, or a top-level window
