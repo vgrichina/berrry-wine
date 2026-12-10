@@ -1,0 +1,7357 @@
+{
+ "schema": 1,
+ "runId": "20261210T071015Z",
+ "startedAt": "2026-12-10T07:10:15.481Z",
+ "finishedAt": "2026-12-10T07:18:00.241Z",
+ "wallSeconds": 464.76,
+ "phases": {
+  "syncSeconds": 5.117,
+  "buildSeconds": 33.793,
+  "runSeconds": 393.416
+ },
+ "reps": 2,
+ "lanes": 4,
+ "tool": {
+  "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
+  "dirty": true
+ },
+ "box": {
+  "id": "bx_x6wssaer",
+  "cpuModel": "AMD EPYC",
+  "vcpu": 4,
+  "node": "v24.22.1",
+  "v8": "13.6.233.17-node.58",
+  "kernel": "6.8.0-117-generic",
+  "loadBefore": "2.05 3.26 2.71 1/398 50217",
+  "loadAfter": "3.88 3.94 3.25 1/391 54241",
+  "perf": "perf version 6.8.12",
+  "perfParanoid": 1
+ },
+ "files": {
+  "files": 221,
+  "apps": [
+   "heroes2_demo",
+   "moorhuhn",
+   "castle_gm5",
+   "jazz2_demo",
+   "quake2_demo",
+   "starcraft_shareware",
+   "heroes3_demo",
+   "notepad",
+   "calc"
+  ],
+  "rsyncSeconds": 2.836
+ },
+ "builds": {
+  "baseline": {
+   "ref": "origin/release/2026-10-05",
+   "label": "2026-10-05",
+   "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+   "commitDate": "2026-10-05T16:16:12-07:00",
+   "wasmSha256": "b23cda63fbd286c88644bad859145a6f02b989c51b0c9566f5f0f0e2fbe1b38c",
+   "wasmBytes": 1672099,
+   "buildSeconds": 20.8
+  },
+  "candidate": {
+   "ref": "origin/release/2026-10-23-uplink",
+   "label": "2026-10-23-uplink",
+   "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
+   "commitDate": "2026-10-29T19:48:03-07:00",
+   "wasmSha256": "3d4b51591ebb7a5684ddc673383aebd648c3043a677b461a8f1a7a81bad557d9",
+   "wasmBytes": 1881222,
+   "buildSeconds": 24.5
+  }
+ },
+ "workloads": [
+  {
+   "id": "heroes2",
+   "group": "game",
+   "args": [
+    "--app=heroes2_demo",
+    "--quiet-blocks",
+    "--batch-size=20000",
+    "--branch-clock"
+   ],
+   "input": [
+    "400:click:535:225",
+    "700:click:528:68",
+    "1200:click:283:373"
+   ],
+   "source": "scratch/runs/20261130-bench-more-apps/routes-all.json#h2g",
+   "note": "tier-stack route: Heroes II adventure map",
+   "what": "Heroes II adventure map (GDI, 8bpp)",
+   "window": [
+    2000,
+    5000
+   ]
+  },
+  {
+   "id": "moorhuhn",
+   "group": "game",
+   "args": [
+    "--app=moorhuhn",
+    "--batch-size=100000",
+    "--tick-ms-per-batch=1",
+    "--branch-clock"
+   ],
+   "input": [
+    "400:keydown:32",
+    "430:keyup:32",
+    "460:keypress:65",
+    "465:keypress:66",
+    "470:keypress:67",
+    "490:keydown:13",
+    "492:keypress:13",
+    "520:keyup:13",
+    "760:mousemove:80:80",
+    "762:mousedown:80:80",
+    "764:mouseup:80:80",
+    "800:mousemove:354:258",
+    "802:mousedown:354:258",
+    "804:mouseup:354:258",
+    "840:mousemove:148:136",
+    "842:mousedown:148:136",
+    "844:mouseup:148:136",
+    "880:mousemove:422:314",
+    "882:mousedown:422:314",
+    "884:mouseup:422:314",
+    "920:mousemove:216:192",
+    "922:mousedown:216:192",
+    "924:mouseup:216:192",
+    "960:mousemove:490:370",
+    "962:mousedown:490:370",
+    "964:mouseup:490:370",
+    "1000:mousemove:284:248",
+    "1002:mousedown:284:248",
+    "1004:mouseup:284:248",
+    "1040:mousemove:558:126",
+    "1042:mousedown:558:126",
+    "1044:mouseup:558:126",
+    "1080:mousemove:352:304",
+    "1082:mousedown:352:304",
+    "1084:mouseup:352:304",
+    "1120:mousemove:146:182",
+    "1122:mousedown:146:182",
+    "1124:mouseup:146:182",
+    "1160:mousemove:420:360",
+    "1162:mousedown:420:360",
+    "1164:mouseup:420:360",
+    "1200:mousemove:214:238",
+    "1202:mousedown:214:238",
+    "1204:mouseup:214:238",
+    "1240:mousemove:488:116",
+    "1242:mousedown:488:116",
+    "1244:mouseup:488:116",
+    "1280:mousemove:282:294",
+    "1282:mousedown:282:294",
+    "1284:mouseup:282:294",
+    "1320:mousemove:556:172",
+    "1322:mousedown:556:172",
+    "1324:mouseup:556:172",
+    "1360:mousemove:350:350",
+    "1362:mousedown:350:350",
+    "1364:mouseup:350:350",
+    "1400:mousemove:144:228",
+    "1402:mousedown:144:228",
+    "1404:mouseup:144:228",
+    "1440:mousemove:418:106",
+    "1442:mousedown:418:106",
+    "1444:mouseup:418:106",
+    "1480:mousemove:212:284",
+    "1482:mousedown:212:284",
+    "1484:mouseup:212:284",
+    "1520:mousemove:486:162",
+    "1522:mousedown:486:162",
+    "1524:mouseup:486:162",
+    "1560:mousemove:280:340",
+    "1562:mousedown:280:340",
+    "1564:mouseup:280:340",
+    "1600:mousemove:554:218",
+    "1602:mousedown:554:218",
+    "1604:mouseup:554:218",
+    "1640:mousemove:348:96",
+    "1642:mousedown:348:96",
+    "1644:mouseup:348:96",
+    "1680:mousemove:142:274",
+    "1682:mousedown:142:274",
+    "1684:mouseup:142:274",
+    "1720:mousemove:416:152",
+    "1722:mousedown:416:152",
+    "1724:mouseup:416:152",
+    "1760:mousemove:210:330",
+    "1762:mousedown:210:330",
+    "1764:mouseup:210:330",
+    "1800:mousemove:484:208",
+    "1802:mousedown:484:208",
+    "1804:mouseup:484:208",
+    "1840:mousemove:278:86",
+    "1842:mousedown:278:86",
+    "1844:mouseup:278:86",
+    "1880:mousemove:552:264",
+    "1882:mousedown:552:264",
+    "1884:mouseup:552:264",
+    "1920:mousemove:346:142",
+    "1922:mousedown:346:142",
+    "1924:mouseup:346:142",
+    "1960:mousemove:140:320",
+    "1962:mousedown:140:320",
+    "1964:mouseup:140:320",
+    "2000:mousemove:414:198",
+    "2002:mousedown:414:198",
+    "2004:mouseup:414:198",
+    "2040:mousemove:208:376",
+    "2042:mousedown:208:376",
+    "2044:mouseup:208:376",
+    "2080:mousemove:482:254",
+    "2082:mousedown:482:254",
+    "2084:mouseup:482:254",
+    "2120:mousemove:276:132",
+    "2122:mousedown:276:132",
+    "2124:mouseup:276:132",
+    "2160:mousemove:550:310",
+    "2162:mousedown:550:310",
+    "2164:mouseup:550:310",
+    "2200:mousemove:344:188",
+    "2202:mousedown:344:188",
+    "2204:mouseup:344:188",
+    "2240:mousemove:138:366",
+    "2242:mousedown:138:366",
+    "2244:mouseup:138:366",
+    "2280:mousemove:412:244",
+    "2282:mousedown:412:244",
+    "2284:mouseup:412:244",
+    "2320:mousemove:206:122",
+    "2322:mousedown:206:122",
+    "2324:mouseup:206:122",
+    "2360:mousemove:480:300",
+    "2362:mousedown:480:300",
+    "2364:mouseup:480:300",
+    "2400:mousemove:274:178",
+    "2402:mousedown:274:178",
+    "2404:mouseup:274:178",
+    "2440:mousemove:548:356",
+    "2442:mousedown:548:356",
+    "2444:mouseup:548:356",
+    "2480:mousemove:342:234",
+    "2482:mousedown:342:234",
+    "2484:mouseup:342:234",
+    "2520:mousemove:136:112",
+    "2522:mousedown:136:112",
+    "2524:mouseup:136:112",
+    "2560:mousemove:410:290",
+    "2562:mousedown:410:290",
+    "2564:mouseup:410:290",
+    "2600:mousemove:204:168",
+    "2602:mousedown:204:168",
+    "2604:mouseup:204:168",
+    "2640:mousemove:478:346",
+    "2642:mousedown:478:346",
+    "2644:mouseup:478:346",
+    "2680:mousemove:272:224",
+    "2682:mousedown:272:224",
+    "2684:mouseup:272:224",
+    "2720:mousemove:546:102",
+    "2722:mousedown:546:102",
+    "2724:mouseup:546:102",
+    "2760:mousemove:340:280",
+    "2762:mousedown:340:280",
+    "2764:mouseup:340:280",
+    "2800:mousemove:134:158",
+    "2802:mousedown:134:158",
+    "2804:mouseup:134:158",
+    "2840:mousemove:408:336",
+    "2842:mousedown:408:336",
+    "2844:mouseup:408:336",
+    "2880:mousemove:202:214",
+    "2882:mousedown:202:214",
+    "2884:mouseup:202:214",
+    "2920:mousemove:476:92",
+    "2922:mousedown:476:92",
+    "2924:mouseup:476:92",
+    "2960:mousemove:270:270",
+    "2962:mousedown:270:270",
+    "2964:mouseup:270:270",
+    "3000:mousemove:544:148",
+    "3002:mousedown:544:148",
+    "3004:mouseup:544:148",
+    "3040:mousemove:338:326",
+    "3042:mousedown:338:326",
+    "3044:mouseup:338:326",
+    "3080:mousemove:132:204",
+    "3082:mousedown:132:204",
+    "3084:mouseup:132:204",
+    "3120:mousemove:406:82",
+    "3122:mousedown:406:82",
+    "3124:mouseup:406:82",
+    "3160:mousemove:200:260",
+    "3162:mousedown:200:260",
+    "3164:mouseup:200:260",
+    "3200:mousemove:474:138",
+    "3202:mousedown:474:138",
+    "3204:mouseup:474:138",
+    "3240:mousemove:268:316",
+    "3242:mousedown:268:316",
+    "3244:mouseup:268:316",
+    "3280:mousemove:542:194",
+    "3282:mousedown:542:194",
+    "3284:mouseup:542:194",
+    "3320:mousemove:336:372",
+    "3322:mousedown:336:372",
+    "3324:mouseup:336:372",
+    "3360:mousemove:130:250",
+    "3362:mousedown:130:250",
+    "3364:mouseup:130:250",
+    "3400:mousemove:404:128",
+    "3402:mousedown:404:128",
+    "3404:mouseup:404:128",
+    "3440:mousemove:198:306",
+    "3442:mousedown:198:306",
+    "3444:mouseup:198:306",
+    "3480:mousemove:472:184",
+    "3482:mousedown:472:184",
+    "3484:mouseup:472:184",
+    "3520:mousemove:266:362",
+    "3522:mousedown:266:362",
+    "3524:mouseup:266:362",
+    "3560:mousemove:540:240",
+    "3562:mousedown:540:240",
+    "3564:mouseup:540:240",
+    "3600:mousemove:334:118",
+    "3602:mousedown:334:118",
+    "3604:mouseup:334:118",
+    "3640:mousemove:128:296",
+    "3642:mousedown:128:296",
+    "3644:mouseup:128:296",
+    "3680:mousemove:402:174",
+    "3682:mousedown:402:174",
+    "3684:mouseup:402:174",
+    "3720:mousemove:196:352",
+    "3722:mousedown:196:352",
+    "3724:mouseup:196:352",
+    "3760:mousemove:470:230",
+    "3762:mousedown:470:230",
+    "3764:mouseup:470:230",
+    "3800:mousemove:264:108",
+    "3802:mousedown:264:108",
+    "3804:mouseup:264:108",
+    "3840:mousemove:538:286",
+    "3842:mousedown:538:286",
+    "3844:mouseup:538:286",
+    "3880:mousemove:332:164",
+    "3882:mousedown:332:164",
+    "3884:mouseup:332:164",
+    "3920:mousemove:126:342",
+    "3922:mousedown:126:342",
+    "3924:mouseup:126:342",
+    "3960:mousemove:400:220",
+    "3962:mousedown:400:220",
+    "3964:mouseup:400:220",
+    "4000:mousemove:194:98",
+    "4002:mousedown:194:98",
+    "4004:mouseup:194:98",
+    "4040:mousemove:468:276",
+    "4042:mousedown:468:276",
+    "4044:mouseup:468:276",
+    "4080:mousemove:262:154",
+    "4082:mousedown:262:154",
+    "4084:mouseup:262:154",
+    "4120:mousemove:536:332",
+    "4122:mousedown:536:332",
+    "4124:mouseup:536:332",
+    "4160:mousemove:330:210",
+    "4162:mousedown:330:210",
+    "4164:mouseup:330:210",
+    "4200:mousemove:124:88",
+    "4202:mousedown:124:88",
+    "4204:mouseup:124:88",
+    "4240:mousemove:398:266",
+    "4242:mousedown:398:266",
+    "4244:mouseup:398:266",
+    "4280:mousemove:192:144",
+    "4282:mousedown:192:144",
+    "4284:mouseup:192:144",
+    "4320:mousemove:466:322",
+    "4322:mousedown:466:322",
+    "4324:mouseup:466:322",
+    "4360:mousemove:260:200",
+    "4362:mousedown:260:200",
+    "4364:mouseup:260:200",
+    "4400:mousemove:534:378",
+    "4402:mousedown:534:378",
+    "4404:mouseup:534:378",
+    "4440:mousemove:328:256",
+    "4442:mousedown:328:256",
+    "4444:mouseup:328:256",
+    "4480:mousemove:122:134",
+    "4482:mousedown:122:134",
+    "4484:mouseup:122:134",
+    "4520:mousemove:396:312",
+    "4522:mousedown:396:312",
+    "4524:mouseup:396:312",
+    "4560:mousemove:190:190",
+    "4562:mousedown:190:190",
+    "4564:mouseup:190:190",
+    "4600:mousemove:464:368",
+    "4602:mousedown:464:368",
+    "4604:mouseup:464:368",
+    "4640:mousemove:258:246",
+    "4642:mousedown:258:246",
+    "4644:mouseup:258:246",
+    "4680:mousemove:532:124",
+    "4682:mousedown:532:124",
+    "4684:mouseup:532:124",
+    "4720:mousemove:326:302",
+    "4722:mousedown:326:302",
+    "4724:mouseup:326:302",
+    "4760:mousemove:120:180",
+    "4762:mousedown:120:180",
+    "4764:mouseup:120:180",
+    "4800:mousemove:394:358",
+    "4802:mousedown:394:358",
+    "4804:mouseup:394:358",
+    "4840:mousemove:188:236",
+    "4842:mousedown:188:236",
+    "4844:mouseup:188:236",
+    "4880:mousemove:462:114",
+    "4882:mousedown:462:114",
+    "4884:mouseup:462:114",
+    "4920:mousemove:256:292",
+    "4922:mousedown:256:292",
+    "4924:mouseup:256:292",
+    "4960:mousemove:530:170",
+    "4962:mousedown:530:170",
+    "4964:mouseup:530:170",
+    "5000:mousemove:324:348",
+    "5002:mousedown:324:348",
+    "5004:mouseup:324:348",
+    "5040:mousemove:118:226",
+    "5042:mousedown:118:226",
+    "5044:mouseup:118:226",
+    "5080:mousemove:392:104",
+    "5082:mousedown:392:104",
+    "5084:mouseup:392:104",
+    "5120:mousemove:186:282",
+    "5122:mousedown:186:282",
+    "5124:mouseup:186:282",
+    "5160:mousemove:460:160",
+    "5162:mousedown:460:160",
+    "5164:mouseup:460:160",
+    "5200:mousemove:254:338",
+    "5202:mousedown:254:338",
+    "5204:mouseup:254:338",
+    "5240:mousemove:528:216",
+    "5242:mousedown:528:216",
+    "5244:mouseup:528:216",
+    "5280:mousemove:322:94",
+    "5282:mousedown:322:94",
+    "5284:mouseup:322:94",
+    "5320:mousemove:116:272",
+    "5322:mousedown:116:272",
+    "5324:mouseup:116:272",
+    "5360:mousemove:390:150",
+    "5362:mousedown:390:150",
+    "5364:mouseup:390:150",
+    "5400:mousemove:184:328",
+    "5402:mousedown:184:328",
+    "5404:mouseup:184:328",
+    "5440:mousemove:458:206",
+    "5442:mousedown:458:206",
+    "5444:mouseup:458:206",
+    "5480:mousemove:252:84",
+    "5482:mousedown:252:84",
+    "5484:mouseup:252:84",
+    "5520:mousemove:526:262",
+    "5522:mousedown:526:262",
+    "5524:mouseup:526:262",
+    "5560:mousemove:320:140",
+    "5562:mousedown:320:140",
+    "5564:mouseup:320:140",
+    "5600:mousemove:114:318",
+    "5602:mousedown:114:318",
+    "5604:mouseup:114:318",
+    "5640:mousemove:388:196",
+    "5642:mousedown:388:196",
+    "5644:mouseup:388:196",
+    "5680:mousemove:182:374",
+    "5682:mousedown:182:374",
+    "5684:mouseup:182:374",
+    "5720:mousemove:456:252",
+    "5722:mousedown:456:252",
+    "5724:mouseup:456:252",
+    "5760:mousemove:250:130",
+    "5762:mousedown:250:130",
+    "5764:mouseup:250:130",
+    "5800:mousemove:524:308",
+    "5802:mousedown:524:308",
+    "5804:mouseup:524:308",
+    "5840:mousemove:318:186",
+    "5842:mousedown:318:186",
+    "5844:mouseup:318:186",
+    "1080:rclick:320:240",
+    "1400:rclick:320:240",
+    "1720:rclick:320:240",
+    "2040:rclick:320:240",
+    "2360:rclick:320:240",
+    "2680:rclick:320:240",
+    "3000:rclick:320:240",
+    "3320:rclick:320:240",
+    "3640:rclick:320:240",
+    "3960:rclick:320:240",
+    "4280:rclick:320:240",
+    "4600:rclick:320:240",
+    "4920:rclick:320:240",
+    "5240:rclick:320:240",
+    "5560:rclick:320:240",
+    "5880:rclick:320:240"
+   ],
+   "source": "scratch/runs/20261130-bench-more-apps/routes-all.json#moorhuhn",
+   "note": "One shooting round, timer 1:28 -> 0:03; shots every 80 batches, right-click reloads. SHORT window (~7 s): at 1 ms/batch one batch is one 16.7 ms frame and the round is only 90 guest-s.",
+   "what": "Moorhuhn shooting round (DirectDraw)",
+   "window": [
+    800,
+    5900
+   ]
+  },
+  {
+   "id": "castle_gm5",
+   "group": "game",
+   "args": [
+    "--exe=test/binaries/candidates/gm-remar-castle/extracted/castle gm5.exe",
+    "--batch-size=100000",
+    "--branch-clock"
+   ],
+   "input": [
+    "4100:keydown:13",
+    "4105:keyup:13",
+    "4400:mousemove:160:122",
+    "4402:mousedown:160:122",
+    "4406:mouseup:160:122",
+    "4500:keydown:39",
+    "4540:keyup:39",
+    "4510:keydown:38",
+    "4514:keyup:38",
+    "4550:keydown:37",
+    "4590:keyup:37",
+    "4560:keydown:38",
+    "4564:keyup:38",
+    "4620:keydown:39",
+    "4660:keyup:39",
+    "4630:keydown:38",
+    "4634:keyup:38",
+    "4670:keydown:37",
+    "4710:keyup:37",
+    "4680:keydown:38",
+    "4684:keyup:38",
+    "4740:keydown:39",
+    "4780:keyup:39",
+    "4750:keydown:38",
+    "4754:keyup:38",
+    "4790:keydown:37",
+    "4830:keyup:37",
+    "4800:keydown:38",
+    "4804:keyup:38",
+    "4860:keydown:39",
+    "4900:keyup:39",
+    "4870:keydown:38",
+    "4874:keyup:38",
+    "4910:keydown:37",
+    "4950:keyup:37",
+    "4920:keydown:38",
+    "4924:keyup:38",
+    "4980:keydown:39",
+    "5020:keyup:39",
+    "4990:keydown:38",
+    "4994:keyup:38",
+    "5030:keydown:37",
+    "5070:keyup:37",
+    "5040:keydown:38",
+    "5044:keyup:38",
+    "5100:keydown:39",
+    "5140:keyup:39",
+    "5110:keydown:38",
+    "5114:keyup:38",
+    "5150:keydown:37",
+    "5190:keyup:37",
+    "5160:keydown:38",
+    "5164:keyup:38",
+    "5220:keydown:39",
+    "5260:keyup:39",
+    "5230:keydown:38",
+    "5234:keyup:38",
+    "5270:keydown:37",
+    "5310:keyup:37",
+    "5280:keydown:38",
+    "5284:keyup:38",
+    "4595:mousemove:250:230",
+    "4596:mousedown:250:230",
+    "4599:mouseup:250:230",
+    "4607:rclick:250:230",
+    "4715:mousemove:250:230",
+    "4716:mousedown:250:230",
+    "4719:mouseup:250:230",
+    "4727:rclick:250:230",
+    "4835:mousemove:250:230",
+    "4836:mousedown:250:230",
+    "4839:mouseup:250:230",
+    "4847:rclick:250:230",
+    "4955:mousemove:250:230",
+    "4956:mousedown:250:230",
+    "4959:mouseup:250:230",
+    "4967:rclick:250:230",
+    "5075:mousemove:250:230",
+    "5076:mousedown:250:230",
+    "5079:mouseup:250:230",
+    "5087:rclick:250:230",
+    "5195:mousemove:250:230",
+    "5196:mousedown:250:230",
+    "5199:mouseup:250:230",
+    "5207:rclick:250:230"
+   ],
+   "source": "scratch/runs/20261130-bench-more-apps/routes-all.json#castle_gm5",
+   "note": "Title ~4000, Enter -> level select, click Easy 1 -> \"1-1: The basics\". Window: walk/jump left-right, place and destroy bricks with mouse. Window blocks 274819973. Exact D x2, XC+no-fpu-direct, X. userAll is wall (box loaded). Runs by --exe, not --app: castle_gm5 was registered after release 2026-11-25; its dlls and music sit beside the exe.",
+   "what": "GameMaker 5 (Delphi runner) platformer level 1-1",
+   "window": [
+    4600,
+    4900
+   ],
+   "syncApps": [
+    "castle_gm5"
+   ]
+  },
+  {
+   "id": "jazz2",
+   "group": "game",
+   "args": [
+    "--app=jazz2_demo",
+    "--no-threads",
+    "--batch-size=10000",
+    "--tick-ms-per-batch=10",
+    "--repaint-every=10",
+    "--wall-clock-ms=1790673326000",
+    "--png-canvas",
+    "--branch-clock"
+   ],
+   "input": [
+    "1800:keydown:27",
+    "1805:keyup:27",
+    "2800:keydown:27",
+    "2805:keyup:27",
+    "5500:keydown:27",
+    "5505:keyup:27",
+    "7500:keydown:27",
+    "7505:keyup:27",
+    "9000:keydown:38",
+    "9020:keyup:38",
+    "9050:keydown:38",
+    "9070:keyup:38",
+    "9100:keydown:38",
+    "9120:keyup:38",
+    "9150:keydown:38",
+    "9170:keyup:38",
+    "9200:keydown:38",
+    "9220:keyup:38",
+    "9250:keydown:13",
+    "9270:keyup:13",
+    "9570:keydown:13",
+    "9590:keyup:13",
+    "9890:keydown:13",
+    "9910:keyup:13",
+    "10210:keydown:13",
+    "10230:keyup:13",
+    "10530:keydown:13",
+    "10550:keyup:13",
+    "14100:keydown:39",
+    "14120:keydown:17",
+    "14180:keyup:17",
+    "14220:keydown:32",
+    "14225:keyup:32",
+    "14320:keydown:17",
+    "14380:keyup:17",
+    "14420:keydown:32",
+    "14425:keyup:32",
+    "14500:keyup:39",
+    "14600:keydown:39",
+    "14620:keydown:17",
+    "14680:keyup:17",
+    "14720:keydown:32",
+    "14725:keyup:32",
+    "14820:keydown:17",
+    "14880:keyup:17",
+    "14920:keydown:32",
+    "14925:keyup:32",
+    "15000:keyup:39",
+    "15100:keydown:39",
+    "15120:keydown:17",
+    "15180:keyup:17",
+    "15220:keydown:32",
+    "15225:keyup:32",
+    "15320:keydown:17",
+    "15380:keyup:17",
+    "15420:keydown:32",
+    "15425:keyup:32",
+    "15500:keyup:39",
+    "15600:keydown:37",
+    "15620:keydown:17",
+    "15680:keyup:17",
+    "15720:keydown:32",
+    "15725:keyup:32",
+    "15820:keydown:17",
+    "15880:keyup:17",
+    "15920:keydown:32",
+    "15925:keyup:32",
+    "16000:keyup:37",
+    "16100:keydown:39",
+    "16120:keydown:17",
+    "16180:keyup:17",
+    "16220:keydown:32",
+    "16225:keyup:32",
+    "16320:keydown:17",
+    "16380:keyup:17",
+    "16420:keydown:32",
+    "16425:keyup:32",
+    "16500:keyup:39",
+    "16600:keydown:39",
+    "16620:keydown:17",
+    "16680:keyup:17",
+    "16720:keydown:32",
+    "16725:keyup:32",
+    "16820:keydown:17",
+    "16880:keyup:17",
+    "16920:keydown:32",
+    "16925:keyup:32",
+    "17000:keyup:39",
+    "17100:keydown:39",
+    "17120:keydown:17",
+    "17180:keyup:17",
+    "17220:keydown:32",
+    "17225:keyup:32",
+    "17320:keydown:17",
+    "17380:keyup:17",
+    "17420:keydown:32",
+    "17425:keyup:32",
+    "17500:keyup:39",
+    "17600:keydown:37",
+    "17620:keydown:17",
+    "17680:keyup:17",
+    "17720:keydown:32",
+    "17725:keyup:32",
+    "17820:keydown:17",
+    "17880:keyup:17",
+    "17920:keydown:32",
+    "17925:keyup:32",
+    "18000:keyup:37",
+    "18100:keydown:39",
+    "18120:keydown:17",
+    "18180:keyup:17",
+    "18220:keydown:32",
+    "18225:keyup:32",
+    "18320:keydown:17",
+    "18380:keyup:17",
+    "18420:keydown:32",
+    "18425:keyup:32",
+    "18500:keyup:39",
+    "18600:keydown:39",
+    "18620:keydown:17",
+    "18680:keyup:17",
+    "18720:keydown:32",
+    "18725:keyup:32",
+    "18820:keydown:17",
+    "18880:keyup:17",
+    "18920:keydown:32",
+    "18925:keyup:32",
+    "19000:keyup:39",
+    "19100:keydown:39",
+    "19120:keydown:17",
+    "19180:keyup:17",
+    "19220:keydown:32",
+    "19225:keyup:32",
+    "19320:keydown:17",
+    "19380:keyup:17",
+    "19420:keydown:32",
+    "19425:keyup:32",
+    "19500:keyup:39",
+    "19600:keydown:37",
+    "19620:keydown:17",
+    "19680:keyup:17",
+    "19720:keydown:32",
+    "19725:keyup:32",
+    "19820:keydown:17",
+    "19880:keyup:17",
+    "19920:keydown:32",
+    "19925:keyup:32",
+    "20000:keyup:37",
+    "20100:keydown:39",
+    "20120:keydown:17",
+    "20180:keyup:17",
+    "20220:keydown:32",
+    "20225:keyup:32",
+    "20320:keydown:17",
+    "20380:keyup:17",
+    "20420:keydown:32",
+    "20425:keyup:32",
+    "20500:keyup:39",
+    "20600:keydown:39",
+    "20620:keydown:17",
+    "20680:keyup:17",
+    "20720:keydown:32",
+    "20725:keyup:32",
+    "20820:keydown:17",
+    "20880:keyup:17",
+    "20920:keydown:32",
+    "20925:keyup:32",
+    "21000:keyup:39",
+    "21100:keydown:39",
+    "21120:keydown:17",
+    "21180:keyup:17",
+    "21220:keydown:32",
+    "21225:keyup:32",
+    "21320:keydown:17",
+    "21380:keyup:17",
+    "21420:keydown:32",
+    "21425:keyup:32",
+    "21500:keyup:39",
+    "21600:keydown:37",
+    "21620:keydown:17",
+    "21680:keyup:17",
+    "21720:keydown:32",
+    "21725:keyup:32",
+    "21820:keydown:17",
+    "21880:keyup:17",
+    "21920:keydown:32",
+    "21925:keyup:32",
+    "22000:keyup:37",
+    "22100:keydown:39",
+    "22120:keydown:17",
+    "22180:keyup:17",
+    "22220:keydown:32",
+    "22225:keyup:32",
+    "22320:keydown:17",
+    "22380:keyup:17",
+    "22420:keydown:32",
+    "22425:keyup:32",
+    "22500:keyup:39",
+    "22600:keydown:39",
+    "22620:keydown:17",
+    "22680:keyup:17",
+    "22720:keydown:32",
+    "22725:keyup:32",
+    "22820:keydown:17",
+    "22880:keyup:17",
+    "22920:keydown:32",
+    "22925:keyup:32",
+    "23000:keyup:39",
+    "23100:keydown:39",
+    "23120:keydown:17",
+    "23180:keyup:17",
+    "23220:keydown:32",
+    "23225:keyup:32",
+    "23320:keydown:17",
+    "23380:keyup:17",
+    "23420:keydown:32",
+    "23425:keyup:32",
+    "23500:keyup:39",
+    "23600:keydown:37",
+    "23620:keydown:17",
+    "23680:keyup:17",
+    "23720:keydown:32",
+    "23725:keyup:32",
+    "23820:keydown:17",
+    "23880:keyup:17",
+    "23920:keydown:32",
+    "23925:keyup:32",
+    "24000:keyup:37",
+    "24100:keydown:39",
+    "24120:keydown:17",
+    "24180:keyup:17",
+    "24220:keydown:32",
+    "24225:keyup:32",
+    "24320:keydown:17",
+    "24380:keyup:17",
+    "24420:keydown:32",
+    "24425:keyup:32",
+    "24500:keyup:39",
+    "24600:keydown:39",
+    "24620:keydown:17",
+    "24680:keyup:17",
+    "24720:keydown:32",
+    "24725:keyup:32",
+    "24820:keydown:17",
+    "24880:keyup:17",
+    "24920:keydown:32",
+    "24925:keyup:32",
+    "25000:keyup:39",
+    "25100:keydown:39",
+    "25120:keydown:17",
+    "25180:keyup:17",
+    "25220:keydown:32",
+    "25225:keyup:32",
+    "25320:keydown:17",
+    "25380:keyup:17",
+    "25420:keydown:32",
+    "25425:keyup:32",
+    "25500:keyup:39",
+    "25600:keydown:37",
+    "25620:keydown:17",
+    "25680:keyup:17",
+    "25720:keydown:32",
+    "25725:keyup:32",
+    "25820:keydown:17",
+    "25880:keyup:17",
+    "25920:keydown:32",
+    "25925:keyup:32",
+    "26000:keyup:37",
+    "26100:keydown:39",
+    "26120:keydown:17",
+    "26180:keyup:17",
+    "26220:keydown:32",
+    "26225:keyup:32",
+    "26320:keydown:17",
+    "26380:keyup:17",
+    "26420:keydown:32",
+    "26425:keyup:32",
+    "26500:keyup:39",
+    "26600:keydown:39",
+    "26620:keydown:17",
+    "26680:keyup:17",
+    "26720:keydown:32",
+    "26725:keyup:32",
+    "26820:keydown:17",
+    "26880:keyup:17",
+    "26920:keydown:32",
+    "26925:keyup:32",
+    "27000:keyup:39",
+    "27100:keydown:39",
+    "27120:keydown:17",
+    "27180:keyup:17",
+    "27220:keydown:32",
+    "27225:keyup:32",
+    "27320:keydown:17",
+    "27380:keyup:17",
+    "27420:keydown:32",
+    "27425:keyup:32",
+    "27500:keyup:39",
+    "27600:keydown:37",
+    "27620:keydown:17",
+    "27680:keyup:17",
+    "27720:keydown:32",
+    "27725:keyup:32",
+    "27820:keydown:17",
+    "27880:keyup:17",
+    "27920:keydown:32",
+    "27925:keyup:32",
+    "28000:keyup:37",
+    "28100:keydown:39",
+    "28120:keydown:17",
+    "28180:keyup:17",
+    "28220:keydown:32",
+    "28225:keyup:32",
+    "28320:keydown:17",
+    "28380:keyup:17",
+    "28420:keydown:32",
+    "28425:keyup:32",
+    "28500:keyup:39",
+    "28600:keydown:39",
+    "28620:keydown:17",
+    "28680:keyup:17",
+    "28720:keydown:32",
+    "28725:keyup:32",
+    "28820:keydown:17",
+    "28880:keyup:17",
+    "28920:keydown:32",
+    "28925:keyup:32",
+    "29000:keyup:39",
+    "29100:keydown:39",
+    "29120:keydown:17",
+    "29180:keyup:17",
+    "29220:keydown:32",
+    "29225:keyup:32",
+    "29320:keydown:17",
+    "29380:keyup:17",
+    "29420:keydown:32",
+    "29425:keyup:32",
+    "29500:keyup:39",
+    "29600:keydown:37",
+    "29620:keydown:17",
+    "29680:keyup:17",
+    "29720:keydown:32",
+    "29725:keyup:32",
+    "29820:keydown:17",
+    "29880:keyup:17",
+    "29920:keydown:32",
+    "29925:keyup:32",
+    "30000:keyup:37",
+    "30100:keydown:39",
+    "30120:keydown:17",
+    "30180:keyup:17",
+    "30220:keydown:32",
+    "30225:keyup:32",
+    "30320:keydown:17",
+    "30380:keyup:17",
+    "30420:keydown:32",
+    "30425:keyup:32",
+    "30500:keyup:39",
+    "30600:keydown:39",
+    "30620:keydown:17",
+    "30680:keyup:17",
+    "30720:keydown:32",
+    "30725:keyup:32",
+    "30820:keydown:17",
+    "30880:keyup:17",
+    "30920:keydown:32",
+    "30925:keyup:32",
+    "31000:keyup:39",
+    "31100:keydown:39",
+    "31120:keydown:17",
+    "31180:keyup:17",
+    "31220:keydown:32",
+    "31225:keyup:32",
+    "31320:keydown:17",
+    "31380:keyup:17",
+    "31420:keydown:32",
+    "31425:keyup:32",
+    "31500:keyup:39",
+    "31600:keydown:37",
+    "31620:keydown:17",
+    "31680:keyup:17",
+    "31720:keydown:32",
+    "31725:keyup:32",
+    "31820:keydown:17",
+    "31880:keyup:17",
+    "31920:keydown:32",
+    "31925:keyup:32",
+    "32000:keyup:37",
+    "32100:keydown:39",
+    "32120:keydown:17",
+    "32180:keyup:17",
+    "32220:keydown:32",
+    "32225:keyup:32",
+    "32320:keydown:17",
+    "32380:keyup:17",
+    "32420:keydown:32",
+    "32425:keyup:32",
+    "32500:keyup:39",
+    "32600:keydown:39",
+    "32620:keydown:17",
+    "32680:keyup:17",
+    "32720:keydown:32",
+    "32725:keyup:32",
+    "32820:keydown:17",
+    "32880:keyup:17",
+    "32920:keydown:32",
+    "32925:keyup:32",
+    "33000:keyup:39",
+    "33100:keydown:39",
+    "33120:keydown:17",
+    "33180:keyup:17",
+    "33220:keydown:32",
+    "33225:keyup:32",
+    "33320:keydown:17",
+    "33380:keyup:17",
+    "33420:keydown:32",
+    "33425:keyup:32",
+    "33500:keyup:39",
+    "33600:keydown:37",
+    "33620:keydown:17",
+    "33680:keyup:17",
+    "33720:keydown:32",
+    "33725:keyup:32",
+    "33820:keydown:17",
+    "33880:keyup:17",
+    "33920:keydown:32",
+    "33925:keyup:32",
+    "34000:keyup:37",
+    "34100:keydown:39",
+    "34120:keydown:17",
+    "34180:keyup:17",
+    "34220:keydown:32",
+    "34225:keyup:32",
+    "34320:keydown:17",
+    "34380:keyup:17",
+    "34420:keydown:32",
+    "34425:keyup:32",
+    "34500:keyup:39",
+    "34600:keydown:39",
+    "34620:keydown:17",
+    "34680:keyup:17",
+    "34720:keydown:32",
+    "34725:keyup:32",
+    "34820:keydown:17",
+    "34880:keyup:17",
+    "34920:keydown:32",
+    "34925:keyup:32",
+    "35000:keyup:39",
+    "35100:keydown:39",
+    "35120:keydown:17",
+    "35180:keyup:17",
+    "35220:keydown:32",
+    "35225:keyup:32",
+    "35320:keydown:17",
+    "35380:keyup:17",
+    "35420:keydown:32",
+    "35425:keyup:32",
+    "35500:keyup:39",
+    "35600:keydown:37",
+    "35620:keydown:17",
+    "35680:keyup:17",
+    "35720:keydown:32",
+    "35725:keyup:32",
+    "35820:keydown:17",
+    "35880:keyup:17",
+    "35920:keydown:32",
+    "35925:keyup:32",
+    "36000:keyup:37",
+    "36100:keydown:39",
+    "36120:keydown:17",
+    "36180:keyup:17",
+    "36220:keydown:32",
+    "36225:keyup:32",
+    "36320:keydown:17",
+    "36380:keyup:17",
+    "36420:keydown:32",
+    "36425:keyup:32",
+    "36500:keyup:39",
+    "36600:keydown:39",
+    "36620:keydown:17",
+    "36680:keyup:17",
+    "36720:keydown:32",
+    "36725:keyup:32",
+    "36820:keydown:17",
+    "36880:keyup:17",
+    "36920:keydown:32",
+    "36925:keyup:32",
+    "37000:keyup:39",
+    "37100:keydown:39",
+    "37120:keydown:17",
+    "37180:keyup:17",
+    "37220:keydown:32",
+    "37225:keyup:32",
+    "37320:keydown:17",
+    "37380:keyup:17",
+    "37420:keydown:32",
+    "37425:keyup:32",
+    "37500:keyup:39",
+    "37600:keydown:37",
+    "37620:keydown:17",
+    "37680:keyup:17",
+    "37720:keydown:32",
+    "37725:keyup:32",
+    "37820:keydown:17",
+    "37880:keyup:17",
+    "37920:keydown:32",
+    "37925:keyup:32",
+    "38000:keyup:37",
+    "38100:keydown:39",
+    "38120:keydown:17",
+    "38180:keyup:17",
+    "38220:keydown:32",
+    "38225:keyup:32",
+    "38320:keydown:17",
+    "38380:keyup:17",
+    "38420:keydown:32",
+    "38425:keyup:32",
+    "38500:keyup:39",
+    "38600:keydown:39",
+    "38620:keydown:17",
+    "38680:keyup:17",
+    "38720:keydown:32",
+    "38725:keyup:32",
+    "38820:keydown:17",
+    "38880:keyup:17",
+    "38920:keydown:32",
+    "38925:keyup:32",
+    "39000:keyup:39",
+    "39100:keydown:39",
+    "39120:keydown:17",
+    "39180:keyup:17",
+    "39220:keydown:32",
+    "39225:keyup:32",
+    "39320:keydown:17",
+    "39380:keyup:17",
+    "39420:keydown:32",
+    "39425:keyup:32",
+    "39500:keyup:39"
+   ],
+   "source": "scratch/runs/20261130-bench-more-apps/routes-all.json#jazz2_demo",
+   "note": "Single Player / Jazz / Medium, Darn Ratz real level (no DEMO banner); Jazz runs, jumps (Control) and fires (Space); score 0 -> 7700, loses a life on the way.",
+   "what": "Jazz Jackrabbit 2 level (MMX blitters)",
+   "window": [
+    14500,
+    25000
+   ]
+  },
+  {
+   "id": "quake2_soft",
+   "group": "game",
+   "args": [
+    "--app=quake2_demo",
+    "--args=+set vid_ref soft +map demo1",
+    "--batch-size=100000",
+    "--tick-ms-per-batch=20",
+    "--branch-clock"
+   ],
+   "input": [
+    "1000:keydown:192",
+    "1003:keyup:192",
+    "1010:keydown:71",
+    "1013:keyup:71",
+    "1016:keydown:79",
+    "1019:keyup:79",
+    "1022:keydown:68",
+    "1025:keyup:68",
+    "1030:keydown:13",
+    "1033:keyup:13",
+    "1045:keydown:192",
+    "1048:keyup:192",
+    "1100:keydown:87",
+    "1190:keyup:87",
+    "1195:keydown:39",
+    "1225:keyup:39",
+    "1230:keydown:13",
+    "1250:keyup:13",
+    "1260:keydown:83",
+    "1320:keyup:83",
+    "1325:keydown:37",
+    "1355:keyup:37",
+    "1360:keydown:65",
+    "1400:keyup:65",
+    "1405:keydown:13",
+    "1415:keyup:13",
+    "1420:keydown:87",
+    "1510:keyup:87",
+    "1515:keydown:39",
+    "1545:keyup:39",
+    "1550:keydown:13",
+    "1570:keyup:13",
+    "1580:keydown:83",
+    "1640:keyup:83",
+    "1645:keydown:37",
+    "1675:keyup:37",
+    "1680:keydown:65",
+    "1720:keyup:65",
+    "1725:keydown:13",
+    "1735:keyup:13",
+    "1740:keydown:87",
+    "1830:keyup:87",
+    "1835:keydown:39",
+    "1865:keyup:39",
+    "1870:keydown:13",
+    "1890:keyup:13",
+    "1900:keydown:83",
+    "1960:keyup:83",
+    "1965:keydown:37",
+    "1995:keyup:37",
+    "2000:keydown:65",
+    "2040:keyup:65",
+    "2045:keydown:13",
+    "2055:keyup:13",
+    "2060:keydown:87",
+    "2150:keyup:87",
+    "2155:keydown:39",
+    "2185:keyup:39",
+    "2190:keydown:13",
+    "2210:keyup:13",
+    "2220:keydown:83",
+    "2280:keyup:83",
+    "2285:keydown:37",
+    "2315:keyup:37",
+    "2320:keydown:65",
+    "2360:keyup:65",
+    "2365:keydown:13",
+    "2375:keyup:13",
+    "2380:keydown:87",
+    "2470:keyup:87",
+    "2475:keydown:39",
+    "2505:keyup:39",
+    "2510:keydown:13",
+    "2530:keyup:13",
+    "2540:keydown:83",
+    "2600:keyup:83",
+    "2605:keydown:37",
+    "2635:keyup:37",
+    "2640:keydown:65",
+    "2680:keyup:65",
+    "2685:keydown:13",
+    "2695:keyup:13",
+    "2700:keydown:87",
+    "2790:keyup:87",
+    "2795:keydown:39",
+    "2825:keyup:39",
+    "2830:keydown:13",
+    "2850:keyup:13",
+    "2860:keydown:83",
+    "2920:keyup:83",
+    "2925:keydown:37",
+    "2955:keyup:37",
+    "2960:keydown:65",
+    "3000:keyup:65",
+    "3005:keydown:13",
+    "3015:keyup:13",
+    "3020:keydown:87",
+    "3110:keyup:87",
+    "3115:keydown:39",
+    "3145:keyup:39",
+    "3150:keydown:13",
+    "3170:keyup:13",
+    "3180:keydown:83",
+    "3240:keyup:83",
+    "3245:keydown:37",
+    "3275:keyup:37",
+    "3280:keydown:65",
+    "3320:keyup:65",
+    "3325:keydown:13",
+    "3335:keyup:13",
+    "3340:keydown:87",
+    "3430:keyup:87",
+    "3435:keydown:39",
+    "3465:keyup:39",
+    "3470:keydown:13",
+    "3490:keyup:13",
+    "3500:keydown:83",
+    "3560:keyup:83",
+    "3565:keydown:37",
+    "3595:keyup:37",
+    "3600:keydown:65",
+    "3640:keyup:65",
+    "3645:keydown:13",
+    "3655:keyup:13",
+    "3660:keydown:87",
+    "3750:keyup:87",
+    "3755:keydown:39",
+    "3785:keyup:39",
+    "3790:keydown:13",
+    "3810:keyup:13",
+    "3820:keydown:83",
+    "3880:keyup:83",
+    "3885:keydown:37",
+    "3915:keyup:37",
+    "3920:keydown:65",
+    "3960:keyup:65",
+    "3965:keydown:13",
+    "3975:keyup:13"
+   ],
+   "source": "scratch/runs/20261130-bench-more-apps/routes-all.json#quake2_demo",
+   "note": "Service clock makes each frame ~7-9 guest s, so the loopback handshake never finishes (\"Outer Base\" console stall, not an emulator bug); --tick-ms-per-batch=20 loads demo1. God mode typed at 1000-1048; window is base1 gameplay, walk/turn/fire blaster. Exact D x2, XC+no-fpu-direct, X.",
+   "what": "Quake II demo1, software renderer, walking/firing",
+   "window": [
+    1200,
+    2400
+   ]
+  },
+  {
+   "id": "starcraft",
+   "group": "game",
+   "args": [
+    "--app=starcraft_shareware",
+    "--no-threads",
+    "--batch-size=100000",
+    "--branch-clock"
+   ],
+   "input": [
+    "100:focus-main-window",
+    "120:keydown:27",
+    "125:keyup:27",
+    "300:keydown:27",
+    "305:keyup:27",
+    "600:keydown:27",
+    "605:keyup:27",
+    "900:keydown:13",
+    "905:keyup:13",
+    "1200:keydown:27",
+    "1205:keyup:27",
+    "4400:mousemove:545:393",
+    "4410:mousedown:545:393",
+    "4420:mouseup:545:393",
+    "4800:mousemove:198:261",
+    "4810:mousedown:198:261",
+    "4820:mouseup:198:261"
+   ],
+   "source": "scratch/runs/20261130-bench-more-apps/routes-all.json#sc",
+   "note": "tier-stack route: StarCraft Terran mission (Tips dialog at window start)",
+   "what": "StarCraft Terran mission 1 (Tips dialog over live map)",
+   "window": [
+    4800,
+    5300
+   ]
+  },
+  {
+   "id": "heroes3",
+   "group": "game",
+   "what": "Heroes III adventure-map minimap drag (Miles audio thread)",
+   "args": [
+    "--app=heroes3_demo",
+    "--batch-size=200000",
+    "--thread-slices=1",
+    "--screen=800x600",
+    "--live-present",
+    "--repaint-every=1",
+    "--branch-clock"
+   ],
+   "input": [
+    "700:mousedown:400:300",
+    "702:mouseup:400:300",
+    "1002:mousedown:650:80",
+    "1004:mouseup:650:80",
+    "1764:set-batch-size:25000",
+    "1765:mousedown:400:414",
+    "1767:mouseup:400:414",
+    "1787:mousedown:400:414",
+    "1827:mouseup:400:414",
+    "1867:mousemove:650:80",
+    "1873:set-batch-size:200000",
+    "1873:mousedown:680:85",
+    "1875:mousemove:720:105",
+    "1885:mousemove:680:85",
+    "1893:mousemove:680:85",
+    "1903:mousemove:682:86",
+    "1913:mousemove:684:87",
+    "1923:mousemove:686:88",
+    "1933:mousemove:688:89",
+    "1943:mousemove:690:90",
+    "1953:mousemove:692:91",
+    "1963:mousemove:694:92",
+    "1973:mousemove:696:93",
+    "1983:mousemove:698:94",
+    "1993:mousemove:700:95",
+    "2003:mousemove:702:96",
+    "2013:mousemove:704:97",
+    "2023:mousemove:706:98",
+    "2033:mousemove:708:99",
+    "2043:mousemove:710:100",
+    "2053:mousemove:712:101",
+    "2063:mousemove:714:102",
+    "2073:mousemove:716:103",
+    "2083:mousemove:718:104",
+    "2093:mousemove:720:105",
+    "2103:mousemove:718:104",
+    "2113:mousemove:716:103",
+    "2123:mousemove:714:102",
+    "2133:mousemove:712:101",
+    "2143:mousemove:710:100",
+    "2153:mousemove:708:99",
+    "2163:mousemove:706:98",
+    "2173:mousemove:704:97",
+    "2183:mousemove:702:96",
+    "2193:mousemove:700:95",
+    "2203:mousemove:698:94",
+    "2213:mousemove:696:93",
+    "2223:mousemove:694:92",
+    "2233:mousemove:692:91",
+    "2243:mousemove:690:90",
+    "2253:mousemove:688:89",
+    "2263:mousemove:686:88",
+    "2273:mousemove:684:87",
+    "2283:mousemove:682:86",
+    "2293:mousemove:680:85",
+    "2303:mousemove:682:86",
+    "2313:mousemove:684:87",
+    "2323:mousemove:686:88",
+    "2333:mousemove:688:89",
+    "2343:mousemove:690:90",
+    "2353:mousemove:692:91",
+    "2363:mousemove:694:92",
+    "2373:mousemove:696:93",
+    "2383:mousemove:698:94",
+    "2393:mousemove:700:95",
+    "2403:mousemove:702:96",
+    "2413:mousemove:704:97",
+    "2423:mousemove:706:98",
+    "2433:mousemove:708:99",
+    "2443:mousemove:710:100",
+    "2453:mousemove:712:101",
+    "2463:mousemove:714:102",
+    "2473:mousemove:716:103",
+    "2483:mousemove:718:104",
+    "2493:mousemove:720:105",
+    "2503:mousemove:718:104",
+    "2513:mousemove:716:103",
+    "2523:mousemove:714:102",
+    "2533:mousemove:712:101",
+    "2543:mousemove:710:100",
+    "2553:mousemove:708:99",
+    "2563:mousemove:706:98",
+    "2573:mousemove:704:97",
+    "2583:mousemove:702:96",
+    "2593:mousemove:700:95",
+    "2603:mousemove:698:94",
+    "2613:mousemove:696:93",
+    "2623:mousemove:694:92",
+    "2633:mousemove:692:91",
+    "2643:mousemove:690:90",
+    "2653:mousemove:688:89",
+    "2663:mousemove:686:88",
+    "2673:mousemove:684:87",
+    "2683:mousemove:682:86",
+    "2693:mousemove:680:85",
+    "2703:mousemove:682:86",
+    "2713:mousemove:684:87",
+    "2723:mousemove:686:88",
+    "2733:mousemove:688:89",
+    "2743:mousemove:690:90",
+    "2753:mousemove:692:91",
+    "2763:mousemove:694:92",
+    "2773:mousemove:696:93",
+    "2783:mousemove:698:94",
+    "2793:mousemove:700:95",
+    "2803:mousemove:702:96",
+    "2813:mousemove:704:97",
+    "2823:mousemove:706:98",
+    "2833:mousemove:708:99",
+    "2843:mousemove:710:100",
+    "2853:mousemove:712:101",
+    "2863:mousemove:714:102",
+    "2873:mousemove:716:103",
+    "2883:mousemove:718:104",
+    "2893:mousemove:720:105",
+    "2903:mousemove:718:104",
+    "2913:mousemove:716:103",
+    "2923:mousemove:714:102",
+    "2933:mousemove:712:101",
+    "2943:mousemove:710:100",
+    "2953:mouseup:700:95",
+    "2963:mousemove:400:300"
+   ],
+   "window": [
+    1945,
+    2445
+   ],
+   "source": "scratch/runs/20261210T0500Z-h3-profile (h3.js seed route + active-window-config.json route)",
+   "note": ""
+  },
+  {
+   "id": "startup_notepad",
+   "group": "startup",
+   "what": "notepad.exe boot to its first painted window (whole process: node + wasm compile + PE load)",
+   "args": [
+    "--app=notepad"
+   ],
+   "input": [],
+   "window": null,
+   "maxBatches": 60
+  },
+  {
+   "id": "startup_calc",
+   "group": "startup",
+   "what": "calc.exe boot to its first painted window (whole process)",
+   "args": [
+    "--app=calc"
+   ],
+   "input": [],
+   "window": null,
+   "maxBatches": 60
+  },
+  {
+   "id": "micro",
+   "group": "micro",
+   "kind": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)"
+  },
+  {
+   "id": "api_storm",
+   "group": "micro",
+   "what": "synthetic PE: GetTickCount + PeekMessageA loop (Win32 dispatch cost per API call)",
+   "args": [
+    "--exe=${BIN}/pe/api_storm.exe"
+   ],
+   "input": [],
+   "window": [
+    50,
+    2000
+   ],
+   "perApiCall": true
+  },
+  {
+   "id": "thread_pingpong",
+   "group": "micro",
+   "what": "synthetic PE: two threads ping-pong auto-reset events (thread switch per round trip)",
+   "args": [
+    "--exe=${BIN}/pe/thread_pingpong.exe"
+   ],
+   "input": [],
+   "window": [
+    50,
+    4000
+   ],
+   "perApiCall": true
+  },
+  {
+   "id": "raster",
+   "group": "micro",
+   "kind": "tool",
+   "tool": "tools/bench-raster.js",
+   "args": [
+    "--arms=sliver,flat8,bilinear",
+    "--reps=3",
+    "--json"
+   ],
+   "jsonStart": "{",
+   "what": "software D3D9 rasterizer, one 640x480 quad: sliver (setup only), flat8 (8-op pixel shader VM), bilinear (texture sampling)"
+  },
+  {
+   "id": "gdi_blit",
+   "group": "micro",
+   "kind": "tool",
+   "tool": "tools/bench-gdi-blit.js",
+   "args": [
+    "--reps=3",
+    "--json"
+   ],
+   "jsonStart": "[",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600"
+  }
+ ],
+ "rows": [
+  {
+   "build": "baseline",
+   "workload": "starcraft",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 187772,
+   "winUserMs": 4924,
+   "winSysMs": 26,
+   "winWallMs": 4989,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 8829483,
+   "batches": 5302,
+   "perf": {
+    "instructions": 53893222022,
+    "cycles": 23363600653,
+    "branch-misses": 81531086,
+    "task-clock": 4965.58
+   },
+   "frameSha": "35d81680d5d6ca23",
+   "lane": 0,
+   "startedMs": 0,
+   "load1": 4.02
+  },
+  {
+   "build": "baseline",
+   "workload": "starcraft",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 188104,
+   "winUserMs": 5046,
+   "winSysMs": 17,
+   "winWallMs": 5090,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 8829483,
+   "batches": 5302,
+   "perf": {
+    "instructions": 53950500450,
+    "cycles": 23554918282,
+    "branch-misses": 82774581,
+    "task-clock": 5066.42
+   },
+   "frameSha": "35d81680d5d6ca23",
+   "lane": 3,
+   "startedMs": 11,
+   "load1": 4.02
+  },
+  {
+   "build": "baseline",
+   "workload": "castle_gm5",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 777,
+   "apiCalls": 34270,
+   "batches": 4112,
+   "perf": {},
+   "error": "guest exited before the window closed (at batch 4112, window 4600..4900): this build does not run the route",
+   "tail": "Events disabled\n[dll] ole32.dll is loaded as a real PE but is not on disk (ole32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] shell32.dll is loaded as a real PE but is not on disk (shell32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] shell32.dll is loaded as a real PE but is not on disk (shell32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] ole32.dll is loaded as a real PE but is not on disk (ole32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n=== UNHANDLED EXCEPTION: code 0x0eedfade ===\n  at 0x00401228  flags 0x00000001  no top-level filter\n  reported from EIP 0x00401250 ESP 0x074ff81c",
+   "lane": 0,
+   "startedMs": 187780,
+   "load1": 4.02
+  },
+  {
+   "build": "candidate",
+   "workload": "castle_gm5",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 921,
+   "apiCalls": 34398,
+   "batches": 4114,
+   "perf": {},
+   "error": "guest exited before the window closed (at batch 4114, window 4600..4900): this build does not run the route",
+   "tail": "Events disabled\n[dll] ole32.dll is loaded as a real PE but is not on disk (ole32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] shell32.dll is loaded as a real PE but is not on disk (shell32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] shell32.dll is loaded as a real PE but is not on disk (shell32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] ole32.dll is loaded as a real PE but is not on disk (ole32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n=== UNHANDLED EXCEPTION: code 0x0eedfade ===\n  at 0x00401228  flags 0x00000001  no top-level filter\n  reported from EIP 0x00401250 ESP 0x074ff80c",
+   "lane": 3,
+   "startedMs": 188120,
+   "load1": 4.02
+  },
+  {
+   "build": "candidate",
+   "workload": "castle_gm5",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 1081,
+   "apiCalls": 34398,
+   "batches": 4114,
+   "perf": {},
+   "error": "guest exited before the window closed (at batch 4114, window 4600..4900): this build does not run the route",
+   "tail": "Events disabled\n[dll] ole32.dll is loaded as a real PE but is not on disk (ole32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] shell32.dll is loaded as a real PE but is not on disk (shell32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] shell32.dll is loaded as a real PE but is not on disk (shell32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] ole32.dll is loaded as a real PE but is not on disk (ole32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n=== UNHANDLED EXCEPTION: code 0x0eedfade ===\n  at 0x00401228  flags 0x00000001  no top-level filter\n  reported from EIP 0x00401250 ESP 0x074ff80c",
+   "lane": 0,
+   "startedMs": 188563,
+   "load1": 4.02
+  },
+  {
+   "build": "baseline",
+   "workload": "castle_gm5",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 980,
+   "apiCalls": 34270,
+   "batches": 4112,
+   "perf": {},
+   "error": "guest exited before the window closed (at batch 4112, window 4600..4900): this build does not run the route",
+   "tail": "Events disabled\n[dll] ole32.dll is loaded as a real PE but is not on disk (ole32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] shell32.dll is loaded as a real PE but is not on disk (shell32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] shell32.dll is loaded as a real PE but is not on disk (shell32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n[dll] ole32.dll is loaded as a real PE but is not on disk (ole32.dll); its imports fall to WAT stubs and an ordinal import from it crashes as \"<ord>\". test/binaries/dlls is gitignored: copy it into a fresh worktree.\n=== UNHANDLED EXCEPTION: code 0x0eedfade ===\n  at 0x00401228  flags 0x00000001  no top-level filter\n  reported from EIP 0x00401250 ESP 0x074ff81c",
+   "lane": 3,
+   "startedMs": 189049,
+   "load1": 4.02
+  },
+  {
+   "build": "candidate",
+   "workload": "starcraft",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 195392,
+   "winUserMs": 5831,
+   "winSysMs": 36,
+   "winWallMs": 6604,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 8911054,
+   "batches": 5302,
+   "perf": {
+    "instructions": 58260757190,
+    "cycles": 27482117894,
+    "branch-misses": 91270432,
+    "task-clock": 5884.03
+   },
+   "frameSha": "87ec51d25af54c48",
+   "lane": 2,
+   "startedMs": 8,
+   "load1": 4.33
+  },
+  {
+   "build": "candidate",
+   "workload": "starcraft",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 197827,
+   "winUserMs": 6286,
+   "winSysMs": 37,
+   "winWallMs": 6459,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 8911054,
+   "batches": 5302,
+   "perf": {
+    "instructions": 58258330917,
+    "cycles": 28402750406,
+    "branch-misses": 95882245,
+    "task-clock": 6329.75
+   },
+   "frameSha": "87ec51d25af54c48",
+   "lane": 1,
+   "startedMs": 6,
+   "load1": 4.33
+  },
+  {
+   "build": "baseline",
+   "workload": "jazz2",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 77245,
+   "winUserMs": 33865,
+   "winSysMs": 141,
+   "winWallMs": 34927,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 3691051,
+   "batches": 25002,
+   "perf": {
+    "instructions": 475021022006,
+    "cycles": 161265154304,
+    "branch-misses": 291498219,
+    "task-clock": 34068.92
+   },
+   "frameSha": "5c5537b89fbf26ac",
+   "lane": 0,
+   "startedMs": 189650,
+   "load1": 4.1
+  },
+  {
+   "build": "candidate",
+   "workload": "jazz2",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 77822,
+   "winUserMs": 33418,
+   "winSysMs": 181,
+   "winWallMs": 34399,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 4295935,
+   "batches": 25002,
+   "perf": {
+    "instructions": 472459940996,
+    "cycles": 158536121245,
+    "branch-misses": 297371614,
+    "task-clock": 33644.71
+   },
+   "frameSha": "9ea44da4cea4b416",
+   "lane": 3,
+   "startedMs": 190038,
+   "load1": 4.1
+  },
+  {
+   "build": "candidate",
+   "workload": "jazz2",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 76248,
+   "winUserMs": 32579,
+   "winSysMs": 155,
+   "winWallMs": 33667,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 4295935,
+   "batches": 25002,
+   "perf": {
+    "instructions": 472005172259,
+    "cycles": 154163675182,
+    "branch-misses": 292300409,
+    "task-clock": 32781.48
+   },
+   "frameSha": "9ea44da4cea4b416",
+   "lane": 2,
+   "startedMs": 195405,
+   "load1": 4.09
+  },
+  {
+   "build": "baseline",
+   "workload": "jazz2",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 74903,
+   "winUserMs": 31764,
+   "winSysMs": 135,
+   "winWallMs": 32712.000000000004,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 3691051,
+   "batches": 25002,
+   "perf": {
+    "instructions": 474310494581,
+    "cycles": 151948759304,
+    "branch-misses": 284039922,
+    "task-clock": 31942.52
+   },
+   "frameSha": "5c5537b89fbf26ac",
+   "lane": 1,
+   "startedMs": 197837,
+   "load1": 4.09
+  },
+  {
+   "build": "baseline",
+   "workload": "heroes3",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 21320,
+   "winUserMs": 4873,
+   "winSysMs": 19,
+   "winWallMs": 4950,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 21807825,
+   "batches": 2447,
+   "perf": {
+    "instructions": 85205755316,
+    "cycles": 23598985043,
+    "branch-misses": 39487552,
+    "task-clock": 4910.23
+   },
+   "frameSha": "9ede4156b19f0cb9",
+   "lane": 0,
+   "startedMs": 266899,
+   "load1": 4.07
+  },
+  {
+   "build": "candidate",
+   "workload": "heroes3",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 22490,
+   "winUserMs": 4951,
+   "winSysMs": 26,
+   "winWallMs": 5047,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 21836497,
+   "batches": 2447,
+   "perf": {
+    "instructions": 87827322649,
+    "cycles": 23428419524,
+    "branch-misses": 40711940,
+    "task-clock": 4981.55
+   },
+   "frameSha": "277ec292a184fe6d",
+   "lane": 3,
+   "startedMs": 267867,
+   "load1": 4.07
+  },
+  {
+   "build": "candidate",
+   "workload": "heroes3",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 21825,
+   "winUserMs": 4649,
+   "winSysMs": 28,
+   "winWallMs": 4716,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 21836497,
+   "batches": 2447,
+   "perf": {
+    "instructions": 84321421401,
+    "cycles": 22294428112,
+    "branch-misses": 40187580,
+    "task-clock": 4681.58
+   },
+   "frameSha": "277ec292a184fe6d",
+   "lane": 2,
+   "startedMs": 271659,
+   "load1": 4.07
+  },
+  {
+   "build": "baseline",
+   "workload": "heroes3",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 21140,
+   "winUserMs": 4597,
+   "winSysMs": 30,
+   "winWallMs": 4700,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 21807825,
+   "batches": 2447,
+   "perf": {
+    "instructions": 83693695452,
+    "cycles": 22135135223,
+    "branch-misses": 39807755,
+    "task-clock": 4632.76
+   },
+   "frameSha": "9ede4156b19f0cb9",
+   "lane": 1,
+   "startedMs": 272748,
+   "load1": 4.07
+  },
+  {
+   "build": "baseline",
+   "workload": "quake2_soft",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 14174,
+   "winUserMs": 7625,
+   "winSysMs": 26,
+   "winWallMs": 7741,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 253295,
+   "batches": 2402,
+   "perf": {
+    "instructions": 92233263301,
+    "cycles": 35170363176,
+    "branch-misses": 106188252,
+    "task-clock": 7659.8
+   },
+   "frameSha": "8efabb1b6013db5f",
+   "lane": 0,
+   "startedMs": 288223,
+   "load1": 4.06
+  },
+  {
+   "build": "candidate",
+   "workload": "quake2_soft",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 15217,
+   "winUserMs": 8508,
+   "winSysMs": 25,
+   "winWallMs": 8601,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 122968,
+   "batches": 2402,
+   "perf": {
+    "instructions": 111556447444,
+    "cycles": 39143764466,
+    "branch-misses": 116830126,
+    "task-clock": 8539.57
+   },
+   "frameSha": "dde78c58c38e56ef",
+   "lane": 3,
+   "startedMs": 290362,
+   "load1": 4.05
+  },
+  {
+   "build": "baseline",
+   "workload": "quake2_soft",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 13592,
+   "winUserMs": 6654,
+   "winSysMs": 22,
+   "winWallMs": 6767,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 253295,
+   "batches": 2402,
+   "perf": {
+    "instructions": 92245057888,
+    "cycles": 31212935974,
+    "branch-misses": 104151825,
+    "task-clock": 6681.18
+   },
+   "frameSha": "8efabb1b6013db5f",
+   "lane": 1,
+   "startedMs": 293893,
+   "load1": 4.05
+  },
+  {
+   "build": "candidate",
+   "workload": "quake2_soft",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 15153,
+   "winUserMs": 8280,
+   "winSysMs": 49,
+   "winWallMs": 8510,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 122968,
+   "batches": 2402,
+   "perf": {
+    "instructions": 111554817197,
+    "cycles": 38544590083,
+    "branch-misses": 112431536,
+    "task-clock": 8340.9
+   },
+   "frameSha": "dde78c58c38e56ef",
+   "lane": 2,
+   "startedMs": 293491,
+   "load1": 4.05
+  },
+  {
+   "build": "baseline",
+   "workload": "micro",
+   "rep": 0,
+   "group": "micro",
+   "exit": 0,
+   "jobWallMs": 7067,
+   "shapes": [
+    {
+     "shape": "alu_flags",
+     "insnsPerRep": 24000000,
+     "reps": 5,
+     "checksum": "0d4e6c89105f46cc",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000416666666,
+     "blocksPerInsn": 0.083333375,
+     "nsPerInsn": 5.391109583333333,
+     "ns": 646933150,
+     "nativeInsnPerInsn": 78.528602175,
+     "cyclesPerInsn": 25.024365125,
+     "branchMissesPerKInsn": 21.8101
+    },
+    {
+     "shape": "branchy",
+     "insnsPerRep": 19876277,
+     "reps": 5,
+     "checksum": "18aeafa3ee712545",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0943978593174164,
+     "blocksPerInsn": 0.39626525631535525,
+     "nsPerInsn": 6.606203304572582,
+     "ns": 656533634,
+     "nativeInsnPerInsn": 99.4392667198188,
+     "cyclesPerInsn": 31.01195828574939,
+     "branchMissesPerKInsn": 97.0435358694186
+    },
+    {
+     "shape": "call_ret",
+     "insnsPerRep": 10000000,
+     "reps": 5,
+     "checksum": "923b4ff68569d0a7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.1000001,
+     "blocksPerInsn": 0.5000001,
+     "nsPerInsn": 7.78539356,
+     "ns": 389269678,
+     "nativeInsnPerInsn": 128.34305252,
+     "cyclesPerInsn": 36.07894294,
+     "branchMissesPerKInsn": 2.39076
+    },
+    {
+     "shape": "mem_direct",
+     "insnsPerRep": 14000000,
+     "reps": 5,
+     "checksum": "32302663b153ee2f",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000714285715,
+     "blocksPerInsn": 0.1428572142857143,
+     "nsPerInsn": 5.130735871428572,
+     "ns": 359151511,
+     "nativeInsnPerInsn": 84.79953658571428,
+     "cyclesPerInsn": 24.175002628571427,
+     "branchMissesPerKInsn": 1.3751
+    },
+    {
+     "shape": "mem_sparse",
+     "insnsPerRep": 14000000,
+     "reps": 5,
+     "checksum": "bb7de0f403b2eda8",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000714285715,
+     "blocksPerInsn": 0.1428572142857143,
+     "nsPerInsn": 5.222587228571428,
+     "ns": 365581106,
+     "nativeInsnPerInsn": 91.61772738571429,
+     "cyclesPerInsn": 24.71825972857143,
+     "branchMissesPerKInsn": 2.3760285714285714
+    },
+    {
+     "shape": "rep_string",
+     "insnsPerRep": 40001,
+     "reps": 5,
+     "checksum": "c93954c475db24be",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000499987500313,
+     "blocksPerInsn": 0.10004749881252968,
+     "nsPerInsn": 19.967110822229444,
+     "ns": 3993522,
+     "nativeInsnPerInsn": 314.9223519412015,
+     "cyclesPerInsn": 128.6470388240294,
+     "branchMissesPerKInsn": 531.4117147071323
+    },
+    {
+     "shape": "x87_chain",
+     "insnsPerRep": 7200003,
+     "reps": 5,
+     "checksum": "ad150cad63019a36",
+     "check": "ok",
+     "dispatchesPerInsn": 1.000000277777662,
+     "blocksPerInsn": 0.08333357638878762,
+     "nsPerInsn": 8.694150849659367,
+     "ns": 312989561,
+     "nativeInsnPerInsn": 159.77686512075064,
+     "cyclesPerInsn": 38.56353204297276,
+     "branchMissesPerKInsn": 1.5978048898035182
+    },
+    {
+     "shape": "mmx",
+     "insnsPerRep": 10000003,
+     "reps": 5,
+     "checksum": "6d59589db12f6fa7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.300000109999967,
+     "blocksPerInsn": 0.100000169999949,
+     "nsPerInsn": 6.265637340308798,
+     "ns": 313281961,
+     "nativeInsnPerInsn": 128.24821280553616,
+     "cyclesPerInsn": 28.960732951780116,
+     "branchMissesPerKInsn": 1.288359613492116
+    },
+    {
+     "shape": "sse",
+     "insnsPerRep": 8000003,
+     "reps": 5,
+     "checksum": "a4d6c342d947dd3b",
+     "check": "ok",
+     "dispatchesPerInsn": 1.2500002812498945,
+     "blocksPerInsn": 0.12500020312492383,
+     "nsPerInsn": 8.310927633402137,
+     "ns": 332437230,
+     "nativeInsnPerInsn": 104.13462732451475,
+     "cyclesPerInsn": 29.611666970624885,
+     "branchMissesPerKInsn": 1.2981495131939325
+    },
+    {
+     "shape": "smc",
+     "insnsPerRep": 120000,
+     "reps": 5,
+     "checksum": "051c34b8277748d8",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000083333333334,
+     "blocksPerInsn": 0.5000083333333334,
+     "nsPerInsn": 72.854145,
+     "ns": 43712487,
+     "nativeInsnPerInsn": 695.3876533333333,
+     "cyclesPerInsn": 196.96219166666666,
+     "branchMissesPerKInsn": 513.795
+    },
+    {
+     "shape": "page_walk",
+     "insnsPerRep": 5160000,
+     "reps": 5,
+     "checksum": "a9184a60812fa8f7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000001937984495,
+     "blocksPerInsn": 0.5000001937984496,
+     "nsPerInsn": 8.64876968992248,
+     "ns": 223138258,
+     "nativeInsnPerInsn": 106.98994321705426,
+     "cyclesPerInsn": 37.43115058139535,
+     "branchMissesPerKInsn": 7.167403100775194
+    }
+   ],
+   "lane": 0,
+   "startedMs": 302400,
+   "load1": 4.05
+  },
+  {
+   "build": "baseline",
+   "workload": "heroes2",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 2850,
+   "winUserMs": 1192,
+   "winSysMs": 35,
+   "winWallMs": 1258,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 172058,
+   "batches": 5002,
+   "perf": {
+    "instructions": 12880077946,
+    "cycles": 5432226254,
+    "branch-misses": 23626128,
+    "task-clock": 1229.25
+   },
+   "frameSha": "c461fb5f3cb08420",
+   "lane": 0,
+   "startedMs": 309468,
+   "load1": 4.05
+  },
+  {
+   "build": "candidate",
+   "workload": "micro",
+   "rep": 0,
+   "group": "micro",
+   "exit": 0,
+   "jobWallMs": 7736,
+   "shapes": [
+    {
+     "shape": "alu_flags",
+     "insnsPerRep": 24000000,
+     "reps": 5,
+     "checksum": "0d4e6c89105f46cc",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000416666666,
+     "blocksPerInsn": 0.083333375,
+     "nsPerInsn": 5.061502025,
+     "ns": 607380243,
+     "nativeInsnPerInsn": 78.52877943333333,
+     "cyclesPerInsn": 23.604811391666665,
+     "branchMissesPerKInsn": 21.812733333333334
+    },
+    {
+     "shape": "branchy",
+     "insnsPerRep": 19876277,
+     "reps": 5,
+     "checksum": "18aeafa3ee712545",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0943978593174164,
+     "blocksPerInsn": 0.39626525631535525,
+     "nsPerInsn": 7.728544384846317,
+     "ns": 768073445,
+     "nativeInsnPerInsn": 99.4393846996598,
+     "cyclesPerInsn": 35.20277914219046,
+     "branchMissesPerKInsn": 97.65298601946431
+    },
+    {
+     "shape": "call_ret",
+     "insnsPerRep": 10000000,
+     "reps": 5,
+     "checksum": "923b4ff68569d0a7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.1000001,
+     "blocksPerInsn": 0.5000001,
+     "nsPerInsn": 8.86418808,
+     "ns": 443209404,
+     "nativeInsnPerInsn": 128.44335794,
+     "cyclesPerInsn": 35.79726246,
+     "branchMissesPerKInsn": 2.55936
+    },
+    {
+     "shape": "mem_direct",
+     "insnsPerRep": 14000000,
+     "reps": 5,
+     "checksum": "32302663b153ee2f",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000714285715,
+     "blocksPerInsn": 0.1428572142857143,
+     "nsPerInsn": 7.1123359,
+     "ns": 497863513,
+     "nativeInsnPerInsn": 84.23686795714286,
+     "cyclesPerInsn": 25.411689585714285,
+     "branchMissesPerKInsn": 1.7277
+    },
+    {
+     "shape": "mem_sparse",
+     "insnsPerRep": 14000000,
+     "reps": 5,
+     "checksum": "bb7de0f403b2eda8",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000714285715,
+     "blocksPerInsn": 0.1428572142857143,
+     "nsPerInsn": 6.8633371,
+     "ns": 480433597,
+     "nativeInsnPerInsn": 91.95910698571429,
+     "cyclesPerInsn": 27.379206442857143,
+     "branchMissesPerKInsn": 1.6723285714285714
+    },
+    {
+     "shape": "rep_string",
+     "insnsPerRep": 40001,
+     "reps": 5,
+     "checksum": "c93954c475db24be",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000499987500313,
+     "blocksPerInsn": 0.10004749881252968,
+     "nsPerInsn": 46.1976050598735,
+     "ns": 9239752,
+     "nativeInsnPerInsn": 356.7531361715957,
+     "cyclesPerInsn": 235.42950926226845,
+     "branchMissesPerKInsn": 1002.839929001775
+    },
+    {
+     "shape": "x87_chain",
+     "insnsPerRep": 7200003,
+     "reps": 5,
+     "checksum": "ad150cad63019a36",
+     "check": "ok",
+     "dispatchesPerInsn": 1.000000277777662,
+     "blocksPerInsn": 0.08333357638878762,
+     "nsPerInsn": 8.866716222201575,
+     "ns": 319201917,
+     "nativeInsnPerInsn": 161.51097881486993,
+     "cyclesPerInsn": 39.805664580973094,
+     "branchMissesPerKInsn": 1.9551380742480247
+    },
+    {
+     "shape": "mmx",
+     "insnsPerRep": 10000003,
+     "reps": 5,
+     "checksum": "6d59589db12f6fa7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.300000109999967,
+     "blocksPerInsn": 0.100000169999949,
+     "nsPerInsn": 8.059462142161358,
+     "ns": 402973228,
+     "nativeInsnPerInsn": 128.8435140069458,
+     "cyclesPerInsn": 34.32052342384297,
+     "branchMissesPerKInsn": 1.22081963375411
+    },
+    {
+     "shape": "sse",
+     "insnsPerRep": 8000003,
+     "reps": 5,
+     "checksum": "a4d6c342d947dd3b",
+     "check": "ok",
+     "dispatchesPerInsn": 1.2500002812498945,
+     "blocksPerInsn": 0.12500020312492383,
+     "nsPerInsn": 7.292000290499891,
+     "ns": 291680121,
+     "nativeInsnPerInsn": 105.70800923449654,
+     "cyclesPerInsn": 31.81562421914092,
+     "branchMissesPerKInsn": 1.3275745021595617
+    },
+    {
+     "shape": "smc",
+     "insnsPerRep": 120000,
+     "reps": 5,
+     "checksum": "051c34b8277748d8",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000083333333334,
+     "blocksPerInsn": 0.5000083333333334,
+     "nsPerInsn": 64.58787833333334,
+     "ns": 38752727,
+     "nativeInsnPerInsn": 717.6627816666667,
+     "cyclesPerInsn": 274.1128233333333,
+     "branchMissesPerKInsn": 441.77
+    },
+    {
+     "shape": "page_walk",
+     "insnsPerRep": 5160000,
+     "reps": 5,
+     "checksum": "a9184a60812fa8f7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000001937984495,
+     "blocksPerInsn": 0.5000001937984496,
+     "nsPerInsn": 9.702054534883722,
+     "ns": 250313007,
+     "nativeInsnPerInsn": 106.92187155038759,
+     "cyclesPerInsn": 36.35263476744186,
+     "branchMissesPerKInsn": 6.407984496124031
+    }
+   ],
+   "lane": 3,
+   "startedMs": 305583,
+   "load1": 4.05
+  },
+  {
+   "build": "candidate",
+   "workload": "micro",
+   "rep": 1,
+   "group": "micro",
+   "exit": 0,
+   "jobWallMs": 8225,
+   "shapes": [
+    {
+     "shape": "alu_flags",
+     "insnsPerRep": 24000000,
+     "reps": 5,
+     "checksum": "0d4e6c89105f46cc",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000416666666,
+     "blocksPerInsn": 0.083333375,
+     "nsPerInsn": 5.537870216666667,
+     "ns": 664544426,
+     "nativeInsnPerInsn": 78.52874298333333,
+     "cyclesPerInsn": 24.699203758333333,
+     "branchMissesPerKInsn": 21.82535
+    },
+    {
+     "shape": "branchy",
+     "insnsPerRep": 19876277,
+     "reps": 5,
+     "checksum": "18aeafa3ee712545",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0943978593174164,
+     "blocksPerInsn": 0.39626525631535525,
+     "nsPerInsn": 8.22575747963263,
+     "ns": 817487171,
+     "nativeInsnPerInsn": 99.45923045850085,
+     "cyclesPerInsn": 33.527682000004326,
+     "branchMissesPerKInsn": 98.02058001103526
+    },
+    {
+     "shape": "call_ret",
+     "insnsPerRep": 10000000,
+     "reps": 5,
+     "checksum": "923b4ff68569d0a7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.1000001,
+     "blocksPerInsn": 0.5000001,
+     "nsPerInsn": 9.79034192,
+     "ns": 489517096,
+     "nativeInsnPerInsn": 128.44305888,
+     "cyclesPerInsn": 42.49094158,
+     "branchMissesPerKInsn": 3.20686
+    },
+    {
+     "shape": "mem_direct",
+     "insnsPerRep": 14000000,
+     "reps": 5,
+     "checksum": "32302663b153ee2f",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000714285715,
+     "blocksPerInsn": 0.1428572142857143,
+     "nsPerInsn": 6.880807257142857,
+     "ns": 481656508,
+     "nativeInsnPerInsn": 84.22925772857143,
+     "cyclesPerInsn": 25.4242087,
+     "branchMissesPerKInsn": 1.6308571428571428
+    },
+    {
+     "shape": "mem_sparse",
+     "insnsPerRep": 14000000,
+     "reps": 5,
+     "checksum": "bb7de0f403b2eda8",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000714285715,
+     "blocksPerInsn": 0.1428572142857143,
+     "nsPerInsn": 6.2987256714285715,
+     "ns": 440910797,
+     "nativeInsnPerInsn": 91.95934305714286,
+     "cyclesPerInsn": 26.793409228571427,
+     "branchMissesPerKInsn": 1.5753
+    },
+    {
+     "shape": "rep_string",
+     "insnsPerRep": 40001,
+     "reps": 5,
+     "checksum": "c93954c475db24be",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000499987500313,
+     "blocksPerInsn": 0.10004749881252968,
+     "nsPerInsn": 33.615269618259546,
+     "ns": 6723222,
+     "nativeInsnPerInsn": 325.961650958726,
+     "cyclesPerInsn": 189.48626784330392,
+     "branchMissesPerKInsn": 576.2855928601784
+    },
+    {
+     "shape": "x87_chain",
+     "insnsPerRep": 7200003,
+     "reps": 5,
+     "checksum": "ad150cad63019a36",
+     "check": "ok",
+     "dispatchesPerInsn": 1.000000277777662,
+     "blocksPerInsn": 0.08333357638878762,
+     "nsPerInsn": 9.617569798234806,
+     "ns": 346232657,
+     "nativeInsnPerInsn": 161.51141409246634,
+     "cyclesPerInsn": 41.84267609332941,
+     "branchMissesPerKInsn": 1.5642215704632345
+    },
+    {
+     "shape": "mmx",
+     "insnsPerRep": 10000003,
+     "reps": 5,
+     "checksum": "6d59589db12f6fa7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.300000109999967,
+     "blocksPerInsn": 0.100000169999949,
+     "nsPerInsn": 8.848326745501977,
+     "ns": 442416470,
+     "nativeInsnPerInsn": 128.8480727255782,
+     "cyclesPerInsn": 35.39611050116685,
+     "branchMissesPerKInsn": 1.145859656242103
+    },
+    {
+     "shape": "sse",
+     "insnsPerRep": 8000003,
+     "reps": 5,
+     "checksum": "a4d6c342d947dd3b",
+     "check": "ok",
+     "dispatchesPerInsn": 1.2500002812498945,
+     "blocksPerInsn": 0.12500020312492383,
+     "nsPerInsn": 6.654093529714927,
+     "ns": 266163841,
+     "nativeInsnPerInsn": 105.70803930948526,
+     "cyclesPerInsn": 30.490455341079247,
+     "branchMissesPerKInsn": 1.1301245762032839
+    },
+    {
+     "shape": "smc",
+     "insnsPerRep": 120000,
+     "reps": 5,
+     "checksum": "051c34b8277748d8",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000083333333334,
+     "blocksPerInsn": 0.5000083333333334,
+     "nsPerInsn": 38.926988333333334,
+     "ns": 23356193,
+     "nativeInsnPerInsn": 717.882125,
+     "cyclesPerInsn": 191.84127,
+     "branchMissesPerKInsn": 450.05833333333334
+    },
+    {
+     "shape": "page_walk",
+     "insnsPerRep": 5160000,
+     "reps": 5,
+     "checksum": "a9184a60812fa8f7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000001937984495,
+     "blocksPerInsn": 0.5000001937984496,
+     "nsPerInsn": 7.7481251550387595,
+     "ns": 199901629,
+     "nativeInsnPerInsn": 106.92114282945737,
+     "cyclesPerInsn": 35.3785007751938,
+     "branchMissesPerKInsn": 6.280077519379845
+    }
+   ],
+   "lane": 1,
+   "startedMs": 307490,
+   "load1": 4.12
+  },
+  {
+   "build": "baseline",
+   "workload": "micro",
+   "rep": 1,
+   "group": "micro",
+   "exit": 0,
+   "jobWallMs": 7903,
+   "shapes": [
+    {
+     "shape": "alu_flags",
+     "insnsPerRep": 24000000,
+     "reps": 5,
+     "checksum": "0d4e6c89105f46cc",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000416666666,
+     "blocksPerInsn": 0.083333375,
+     "nsPerInsn": 7.093614808333333,
+     "ns": 851233777,
+     "nativeInsnPerInsn": 78.52847050833333,
+     "cyclesPerInsn": 25.010949316666668,
+     "branchMissesPerKInsn": 21.990641666666665
+    },
+    {
+     "shape": "branchy",
+     "insnsPerRep": 19876277,
+     "reps": 5,
+     "checksum": "18aeafa3ee712545",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0943978593174164,
+     "blocksPerInsn": 0.39626525631535525,
+     "nsPerInsn": 7.474498921503257,
+     "ns": 742826055,
+     "nativeInsnPerInsn": 99.43941432291369,
+     "cyclesPerInsn": 32.783217611628174,
+     "branchMissesPerKInsn": 97.55523129406981
+    },
+    {
+     "shape": "call_ret",
+     "insnsPerRep": 10000000,
+     "reps": 5,
+     "checksum": "923b4ff68569d0a7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.1000001,
+     "blocksPerInsn": 0.5000001,
+     "nsPerInsn": 8.40115436,
+     "ns": 420057718,
+     "nativeInsnPerInsn": 128.34338964,
+     "cyclesPerInsn": 37.55277552,
+     "branchMissesPerKInsn": 2.68482
+    },
+    {
+     "shape": "mem_direct",
+     "insnsPerRep": 14000000,
+     "reps": 5,
+     "checksum": "32302663b153ee2f",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000714285715,
+     "blocksPerInsn": 0.1428572142857143,
+     "nsPerInsn": 6.005667042857143,
+     "ns": 420396693,
+     "nativeInsnPerInsn": 84.80068862857142,
+     "cyclesPerInsn": 27.2092734,
+     "branchMissesPerKInsn": 1.5568
+    },
+    {
+     "shape": "mem_sparse",
+     "insnsPerRep": 14000000,
+     "reps": 5,
+     "checksum": "bb7de0f403b2eda8",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000000714285715,
+     "blocksPerInsn": 0.1428572142857143,
+     "nsPerInsn": 5.414795028571429,
+     "ns": 379035652,
+     "nativeInsnPerInsn": 91.53341602857142,
+     "cyclesPerInsn": 24.2205427,
+     "branchMissesPerKInsn": 1.4433
+    },
+    {
+     "shape": "rep_string",
+     "insnsPerRep": 40001,
+     "reps": 5,
+     "checksum": "c93954c475db24be",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000499987500313,
+     "blocksPerInsn": 0.10004749881252968,
+     "nsPerInsn": 56.11780705482363,
+     "ns": 11223842,
+     "nativeInsnPerInsn": 370.705622359441,
+     "cyclesPerInsn": 198.8282992925177,
+     "branchMissesPerKInsn": 1155.4411139721508
+    },
+    {
+     "shape": "x87_chain",
+     "insnsPerRep": 7200003,
+     "reps": 5,
+     "checksum": "ad150cad63019a36",
+     "check": "ok",
+     "dispatchesPerInsn": 1.000000277777662,
+     "blocksPerInsn": 0.08333357638878762,
+     "nsPerInsn": 7.961030571792818,
+     "ns": 286597220,
+     "nativeInsnPerInsn": 159.76097384959422,
+     "cyclesPerInsn": 37.25332133889388,
+     "branchMissesPerKInsn": 0.8408052052200534
+    },
+    {
+     "shape": "mmx",
+     "insnsPerRep": 10000003,
+     "reps": 5,
+     "checksum": "6d59589db12f6fa7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.300000109999967,
+     "blocksPerInsn": 0.100000169999949,
+     "nsPerInsn": 7.133014140095758,
+     "ns": 356650814,
+     "nativeInsnPerInsn": 128.243526586942,
+     "cyclesPerInsn": 34.24054142783757,
+     "branchMissesPerKInsn": 1.1862796441161068
+    },
+    {
+     "shape": "sse",
+     "insnsPerRep": 8000003,
+     "reps": 5,
+     "checksum": "a4d6c342d947dd3b",
+     "check": "ok",
+     "dispatchesPerInsn": 1.2500002812498945,
+     "blocksPerInsn": 0.12500020312492383,
+     "nsPerInsn": 5.693723214853795,
+     "ns": 227749014,
+     "nativeInsnPerInsn": 104.08299531887675,
+     "cyclesPerInsn": 27.161151589568153,
+     "branchMissesPerKInsn": 1.1350745743470345
+    },
+    {
+     "shape": "smc",
+     "insnsPerRep": 120000,
+     "reps": 5,
+     "checksum": "051c34b8277748d8",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000083333333334,
+     "blocksPerInsn": 0.5000083333333334,
+     "nsPerInsn": 39.13356,
+     "ns": 23480136,
+     "nativeInsnPerInsn": 684.9916116666667,
+     "cyclesPerInsn": 183.70706,
+     "branchMissesPerKInsn": 422.045
+    },
+    {
+     "shape": "page_walk",
+     "insnsPerRep": 5160000,
+     "reps": 5,
+     "checksum": "a9184a60812fa8f7",
+     "check": "ok",
+     "dispatchesPerInsn": 1.0000001937984495,
+     "blocksPerInsn": 0.5000001937984496,
+     "nsPerInsn": 9.607292674418604,
+     "ns": 247868151,
+     "nativeInsnPerInsn": 106.92112372093024,
+     "cyclesPerInsn": 43.67129251937985,
+     "branchMissesPerKInsn": 6.549341085271318
+    }
+   ],
+   "lane": 2,
+   "startedMs": 308650,
+   "load1": 4.12
+  },
+  {
+   "build": "candidate",
+   "workload": "heroes2",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 4502,
+   "winUserMs": 2188,
+   "winSysMs": 35,
+   "winWallMs": 2316,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 414005,
+   "batches": 5002,
+   "perf": {
+    "instructions": 27314866016,
+    "cycles": 10244795586,
+    "branch-misses": 46994265,
+    "task-clock": 2230.14
+   },
+   "frameSha": "aeefcc429d3109e9",
+   "lane": 0,
+   "startedMs": 312326,
+   "load1": 4.12
+  },
+  {
+   "build": "candidate",
+   "workload": "heroes2",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 4347,
+   "winUserMs": 2276,
+   "winSysMs": 35,
+   "winWallMs": 2419,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 414005,
+   "batches": 5002,
+   "perf": {
+    "instructions": 27404317356,
+    "cycles": 10811890902,
+    "branch-misses": 48629337,
+    "task-clock": 2316.34
+   },
+   "frameSha": "aeefcc429d3109e9",
+   "lane": 3,
+   "startedMs": 313321,
+   "load1": 4.12
+  },
+  {
+   "build": "baseline",
+   "workload": "heroes2",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 2625,
+   "winUserMs": 1093,
+   "winSysMs": 21,
+   "winWallMs": 1160,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 172058,
+   "batches": 5002,
+   "perf": {
+    "instructions": 12909506020,
+    "cycles": 5054868155,
+    "branch-misses": 21676652,
+    "task-clock": 1117.43
+   },
+   "frameSha": "c461fb5f3cb08420",
+   "lane": 1,
+   "startedMs": 315715,
+   "load1": 4.12
+  },
+  {
+   "build": "baseline",
+   "workload": "raster",
+   "rep": 0,
+   "group": "micro",
+   "jobWallMs": 5884,
+   "exit": 0,
+   "result": {
+    "width": 640,
+    "height": 480,
+    "reps": 3,
+    "rows": [
+     {
+      "arm": "sliver",
+      "ms": 54.25,
+      "nsPerPixel": 176.6,
+      "spread": 1.33
+     },
+     {
+      "arm": "flat8",
+      "ms": 97.39,
+      "nsPerPixel": 317,
+      "spread": 1.5
+     },
+     {
+      "arm": "bilinear",
+      "ms": 142.3,
+      "nsPerPixel": 463.2,
+      "spread": 1.05
+     }
+    ]
+   },
+   "lane": 0,
+   "startedMs": 316833,
+   "load1": 4.35
+  },
+  {
+   "build": "candidate",
+   "workload": "raster",
+   "rep": 0,
+   "group": "micro",
+   "jobWallMs": 7028,
+   "exit": 0,
+   "result": {
+    "width": 640,
+    "height": 480,
+    "reps": 3,
+    "rows": [
+     {
+      "arm": "sliver",
+      "ms": 43.24,
+      "nsPerPixel": 140.7,
+      "spread": 1.32
+     },
+     {
+      "arm": "flat8",
+      "ms": 94.14,
+      "nsPerPixel": 306.5,
+      "spread": 1.17
+     },
+     {
+      "arm": "bilinear",
+      "ms": 74.42,
+      "nsPerPixel": 242.3,
+      "spread": 1.02
+     }
+    ]
+   },
+   "lane": 1,
+   "startedMs": 318346,
+   "load1": 4.32
+  },
+  {
+   "build": "candidate",
+   "workload": "raster",
+   "rep": 1,
+   "group": "micro",
+   "jobWallMs": 6736,
+   "exit": 0,
+   "result": {
+    "width": 640,
+    "height": 480,
+    "reps": 3,
+    "rows": [
+     {
+      "arm": "sliver",
+      "ms": 40.6,
+      "nsPerPixel": 132.2,
+      "spread": 1.12
+     },
+     {
+      "arm": "flat8",
+      "ms": 82.86,
+      "nsPerPixel": 269.7,
+      "spread": 1.15
+     },
+     {
+      "arm": "bilinear",
+      "ms": 71.29,
+      "nsPerPixel": 232.1,
+      "spread": 1.11
+     }
+    ]
+   },
+   "lane": 1,
+   "startedMs": 325375,
+   "load1": 4.46
+  },
+  {
+   "build": "candidate",
+   "workload": "moorhuhn",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 51970,
+   "winUserMs": 41582,
+   "winSysMs": 157,
+   "winWallMs": 43572,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 1481332,
+   "batches": 5902,
+   "perf": {
+    "instructions": 668634015922,
+    "cycles": 194177074525,
+    "branch-misses": 407911061,
+    "task-clock": 41797.74
+   },
+   "frameSha": "9a88d0535c67b2ec",
+   "lane": 3,
+   "startedMs": 317674,
+   "load1": 4.43
+  },
+  {
+   "build": "baseline",
+   "workload": "moorhuhn",
+   "rep": 0,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 55259,
+   "winUserMs": 45570,
+   "winSysMs": 166,
+   "winWallMs": 47192,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 1479233,
+   "batches": 5902,
+   "perf": {
+    "instructions": 695873233343,
+    "cycles": 209814643613,
+    "branch-misses": 425555775,
+    "task-clock": 45809.94
+   },
+   "frameSha": "681c6d830343fae4",
+   "lane": 2,
+   "startedMs": 316557,
+   "load1": 4.63
+  },
+  {
+   "build": "candidate",
+   "workload": "moorhuhn",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 53692,
+   "winUserMs": 43430,
+   "winSysMs": 194,
+   "winWallMs": 45788,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 1481332,
+   "batches": 5902,
+   "perf": {
+    "instructions": 668611001048,
+    "cycles": 202549999164,
+    "branch-misses": 421949308,
+    "task-clock": 43691.44
+   },
+   "frameSha": "9a88d0535c67b2ec",
+   "lane": 0,
+   "startedMs": 322718,
+   "load1": 4.66
+  },
+  {
+   "build": "baseline",
+   "workload": "raster",
+   "rep": 1,
+   "group": "micro",
+   "jobWallMs": 7580,
+   "exit": 0,
+   "result": {
+    "width": 640,
+    "height": 480,
+    "reps": 3,
+    "rows": [
+     {
+      "arm": "sliver",
+      "ms": 57.84,
+      "nsPerPixel": 188.3,
+      "spread": 1.63
+     },
+     {
+      "arm": "flat8",
+      "ms": 106.44,
+      "nsPerPixel": 346.5,
+      "spread": 1.18
+     },
+     {
+      "arm": "bilinear",
+      "ms": 130.91,
+      "nsPerPixel": 426.1,
+      "spread": 1.18
+     }
+    ]
+   },
+   "lane": 3,
+   "startedMs": 369651,
+   "load1": 4.66
+  },
+  {
+   "build": "baseline",
+   "workload": "gdi_blit",
+   "rep": 0,
+   "group": "micro",
+   "jobWallMs": 7058,
+   "exit": 0,
+   "result": [
+    {
+     "shape": "1:1 800x600 8bpp (control: generic path)",
+     "px": 480000,
+     "medianMs": 17.5377388,
+     "minMs": 13.7008273,
+     "maxMs": 19.9580713,
+     "mpxPerSec": 27.369548918130768
+    },
+    {
+     "shape": "1:1 800x600 16bpp",
+     "px": 480000,
+     "medianMs": 0.023757900000000002,
+     "minMs": 0.020006799999999998,
+     "maxMs": 0.0457109,
+     "mpxPerSec": 20203.80589193489
+    },
+    {
+     "shape": "1:1 800x600 24bpp",
+     "px": 480000,
+     "medianMs": 0.0296806,
+     "minMs": 0.02758465,
+     "maxMs": 0.03992545,
+     "mpxPerSec": 16172.179807685827
+    },
+    {
+     "shape": "1:1 800x600 32bpp",
+     "px": 480000,
+     "medianMs": 0.14785845,
+     "minMs": 0.12158225,
+     "maxMs": 0.2332478,
+     "mpxPerSec": 3246.348111994952
+    },
+    {
+     "shape": "upscale 517x389->800x600 24bpp",
+     "px": 480000,
+     "medianMs": 0.6505714499999999,
+     "minMs": 0.6313752,
+     "maxMs": 1.1270935,
+     "mpxPerSec": 737.8128874238181
+    },
+    {
+     "shape": "downscale 800x600->517x389 24bpp",
+     "px": 201113,
+     "medianMs": 0.27757960000000004,
+     "minMs": 0.25582345,
+     "maxMs": 0.6133210499999999,
+     "mpxPerSec": 724.5237041915182
+    }
+   ],
+   "lane": 2,
+   "startedMs": 371823,
+   "load1": 4.66
+  },
+  {
+   "build": "candidate",
+   "workload": "gdi_blit",
+   "rep": 0,
+   "group": "micro",
+   "jobWallMs": 9666,
+   "exit": 0,
+   "result": [
+    {
+     "shape": "1:1 800x600 8bpp (control: generic path)",
+     "px": 480000,
+     "medianMs": 29.088153,
+     "minMs": 23.63910385,
+     "maxMs": 31.197857900000002,
+     "mpxPerSec": 16.501563368427004
+    },
+    {
+     "shape": "1:1 800x600 16bpp",
+     "px": 480000,
+     "medianMs": 0.0300939,
+     "minMs": 0.0251395,
+     "maxMs": 0.0617702,
+     "mpxPerSec": 15950.076261302123
+    },
+    {
+     "shape": "1:1 800x600 24bpp",
+     "px": 480000,
+     "medianMs": 0.029310399999999997,
+     "minMs": 0.028482800000000003,
+     "maxMs": 0.04208305,
+     "mpxPerSec": 16376.439761995745
+    },
+    {
+     "shape": "1:1 800x600 32bpp",
+     "px": 480000,
+     "medianMs": 0.21886160000000002,
+     "minMs": 0.21756864999999997,
+     "maxMs": 0.21892070000000002,
+     "mpxPerSec": 2193.1668232344095
+    },
+    {
+     "shape": "upscale 517x389->800x600 24bpp",
+     "px": 480000,
+     "medianMs": 0.72946045,
+     "minMs": 0.6490345,
+     "maxMs": 0.77596685,
+     "mpxPerSec": 658.0205959075641
+    },
+    {
+     "shape": "downscale 800x600->517x389 24bpp",
+     "px": 201113,
+     "medianMs": 0.27437195000000003,
+     "minMs": 0.27254100000000003,
+     "maxMs": 0.29318705,
+     "mpxPerSec": 732.9940250816455
+    }
+   ],
+   "lane": 0,
+   "startedMs": 376421,
+   "load1": 4.79
+  },
+  {
+   "build": "baseline",
+   "workload": "startup_notepad",
+   "rep": 0,
+   "group": "startup",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 659,
+   "apiCalls": 140,
+   "batches": 62,
+   "perf": {
+    "instructions": 2469171391,
+    "cycles": 2026531815,
+    "branch-misses": 8731071,
+    "task-clock": 548.48
+   },
+   "frameSha": "a20d659e25aefb1b",
+   "lane": 0,
+   "startedMs": 386088,
+   "load1": 4.79
+  },
+  {
+   "build": "candidate",
+   "workload": "gdi_blit",
+   "rep": 1,
+   "group": "micro",
+   "jobWallMs": 9865,
+   "exit": 0,
+   "result": [
+    {
+     "shape": "1:1 800x600 8bpp (control: generic path)",
+     "px": 480000,
+     "medianMs": 24.9210079,
+     "minMs": 23.22862485,
+     "maxMs": 29.06662485,
+     "mpxPerSec": 19.260858225561574
+    },
+    {
+     "shape": "1:1 800x600 16bpp",
+     "px": 480000,
+     "medianMs": 0.05337135,
+     "minMs": 0.01453095,
+     "maxMs": 0.0986519,
+     "mpxPerSec": 8993.589257157633
+    },
+    {
+     "shape": "1:1 800x600 24bpp",
+     "px": 480000,
+     "medianMs": 0.031002099999999998,
+     "minMs": 0.0294592,
+     "maxMs": 0.0339461,
+     "mpxPerSec": 15482.822131404002
+    },
+    {
+     "shape": "1:1 800x600 32bpp",
+     "px": 480000,
+     "medianMs": 0.17715775,
+     "minMs": 0.17310209999999998,
+     "maxMs": 0.18063735,
+     "mpxPerSec": 2709.449628932406
+    },
+    {
+     "shape": "upscale 517x389->800x600 24bpp",
+     "px": 480000,
+     "medianMs": 0.7056755,
+     "minMs": 0.70079725,
+     "maxMs": 0.7098563999999999,
+     "mpxPerSec": 680.1993267443747
+    },
+    {
+     "shape": "downscale 800x600->517x389 24bpp",
+     "px": 201113,
+     "medianMs": 0.3172811,
+     "minMs": 0.31141445,
+     "maxMs": 0.32424620000000004,
+     "mpxPerSec": 633.8637882937244
+    }
+   ],
+   "lane": 3,
+   "startedMs": 377232,
+   "load1": 4.79
+  },
+  {
+   "build": "baseline",
+   "workload": "startup_calc",
+   "rep": 0,
+   "group": "startup",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 420,
+   "apiCalls": 1145,
+   "batches": 62,
+   "perf": {
+    "instructions": 2081978455,
+    "cycles": 1661697859,
+    "branch-misses": 7850955,
+    "task-clock": 435.2
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 0,
+   "startedMs": 386755,
+   "load1": 4.79
+  },
+  {
+   "build": "baseline",
+   "workload": "api_storm",
+   "rep": 0,
+   "group": "micro",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 393,
+   "winUserMs": 66,
+   "winSysMs": 2,
+   "winWallMs": 60,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 274286,
+   "batches": 2002,
+   "perf": {
+    "instructions": 788751103,
+    "cycles": 299577009,
+    "branch-misses": 719838,
+    "task-clock": 68.62
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 3,
+   "startedMs": 387101,
+   "load1": 4.79
+  },
+  {
+   "build": "baseline",
+   "workload": "thread_pingpong",
+   "rep": 0,
+   "group": "micro",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 498,
+   "winUserMs": 158,
+   "winSysMs": 13,
+   "winWallMs": 133,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 32018,
+   "batches": 4002,
+   "perf": {
+    "instructions": 1354842816,
+    "cycles": 730444559,
+    "branch-misses": 2884869,
+    "task-clock": 174.5
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 0,
+   "startedMs": 387178,
+   "load1": 4.79
+  },
+  {
+   "build": "baseline",
+   "workload": "gdi_blit",
+   "rep": 1,
+   "group": "micro",
+   "jobWallMs": 8952,
+   "exit": 0,
+   "result": [
+    {
+     "shape": "1:1 800x600 8bpp (control: generic path)",
+     "px": 480000,
+     "medianMs": 18.322593599999998,
+     "minMs": 16.95868825,
+     "maxMs": 22.042452750000002,
+     "mpxPerSec": 26.197164576089275
+    },
+    {
+     "shape": "1:1 800x600 16bpp",
+     "px": 480000,
+     "medianMs": 0.02673205,
+     "minMs": 0.0162232,
+     "maxMs": 0.11910155,
+     "mpxPerSec": 17955.974195768747
+    },
+    {
+     "shape": "1:1 800x600 24bpp",
+     "px": 480000,
+     "medianMs": 0.029882449999999998,
+     "minMs": 0.0279949,
+     "maxMs": 0.0333816,
+     "mpxPerSec": 16062.939953049367
+    },
+    {
+     "shape": "1:1 800x600 32bpp",
+     "px": 480000,
+     "medianMs": 0.15147075000000002,
+     "minMs": 0.14968185,
+     "maxMs": 0.1706655,
+     "mpxPerSec": 3168.928654542213
+    },
+    {
+     "shape": "upscale 517x389->800x600 24bpp",
+     "px": 480000,
+     "medianMs": 0.7373734,
+     "minMs": 0.70847235,
+     "maxMs": 0.8878568,
+     "mpxPerSec": 650.959201945717
+    },
+    {
+     "shape": "downscale 800x600->517x389 24bpp",
+     "px": 201113,
+     "medianMs": 0.3046542,
+     "minMs": 0.3005059,
+     "maxMs": 0.31485094999999996,
+     "mpxPerSec": 660.1353272004785
+    }
+   ],
+   "lane": 2,
+   "startedMs": 378883,
+   "load1": 4.79
+  },
+  {
+   "build": "candidate",
+   "workload": "startup_notepad",
+   "rep": 0,
+   "group": "startup",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 458,
+   "apiCalls": 140,
+   "batches": 62,
+   "perf": {
+    "instructions": 2667869718,
+    "cycles": 1641474196,
+    "branch-misses": 9402018,
+    "task-clock": 413.15
+   },
+   "frameSha": "a20d659e25aefb1b",
+   "lane": 3,
+   "startedMs": 387499,
+   "load1": 4.79
+  },
+  {
+   "build": "candidate",
+   "workload": "startup_calc",
+   "rep": 0,
+   "group": "startup",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 421,
+   "apiCalls": 1058,
+   "batches": 62,
+   "perf": {
+    "instructions": 2291215606,
+    "cycles": 1565471865,
+    "branch-misses": 8696582,
+    "task-clock": 405.89
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 0,
+   "startedMs": 387683,
+   "load1": 4.79
+  },
+  {
+   "build": "candidate",
+   "workload": "api_storm",
+   "rep": 0,
+   "group": "micro",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 467,
+   "winUserMs": 84,
+   "winSysMs": 9,
+   "winWallMs": 85,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 274286,
+   "batches": 2002,
+   "perf": {
+    "instructions": 972472512,
+    "cycles": 425183374,
+    "branch-misses": 1009803,
+    "task-clock": 94.51
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 2,
+   "startedMs": 387835,
+   "load1": 4.79
+  },
+  {
+   "build": "candidate",
+   "workload": "startup_notepad",
+   "rep": 1,
+   "group": "startup",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 508,
+   "apiCalls": 140,
+   "batches": 62,
+   "perf": {
+    "instructions": 2643216584,
+    "cycles": 1773525749,
+    "branch-misses": 9242307,
+    "task-clock": 439.64
+   },
+   "frameSha": "a20d659e25aefb1b",
+   "lane": 0,
+   "startedMs": 388105,
+   "load1": 4.79
+  },
+  {
+   "build": "candidate",
+   "workload": "startup_calc",
+   "rep": 1,
+   "group": "startup",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 438,
+   "apiCalls": 1058,
+   "batches": 62,
+   "perf": {
+    "instructions": 2343432101,
+    "cycles": 1785727292,
+    "branch-misses": 8864232,
+    "task-clock": 456.4
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 2,
+   "startedMs": 388307,
+   "load1": 4.79
+  },
+  {
+   "build": "candidate",
+   "workload": "thread_pingpong",
+   "rep": 0,
+   "group": "micro",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 1019,
+   "winUserMs": 574,
+   "winSysMs": 35,
+   "winWallMs": 609,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 32012,
+   "batches": 4002,
+   "perf": {
+    "instructions": 5214718441,
+    "cycles": 2658356124,
+    "branch-misses": 6937628,
+    "task-clock": 611.91
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 3,
+   "startedMs": 387958,
+   "load1": 4.79
+  },
+  {
+   "build": "candidate",
+   "workload": "api_storm",
+   "rep": 1,
+   "group": "micro",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 516,
+   "winUserMs": 89,
+   "winSysMs": 3,
+   "winWallMs": 90,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 274286,
+   "batches": 2002,
+   "perf": {
+    "instructions": 960628280,
+    "cycles": 399742474,
+    "branch-misses": 974992,
+    "task-clock": 93.1
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 0,
+   "startedMs": 388615,
+   "load1": 4.79
+  },
+  {
+   "build": "baseline",
+   "workload": "startup_notepad",
+   "rep": 1,
+   "group": "startup",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 437,
+   "apiCalls": 140,
+   "batches": 62,
+   "perf": {
+    "instructions": 2498845550,
+    "cycles": 1566585532,
+    "branch-misses": 8228904,
+    "task-clock": 395.16
+   },
+   "frameSha": "a20d659e25aefb1b",
+   "lane": 3,
+   "startedMs": 388982,
+   "load1": 4.79
+  },
+  {
+   "build": "baseline",
+   "workload": "startup_calc",
+   "rep": 1,
+   "group": "startup",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 386,
+   "apiCalls": 1145,
+   "batches": 62,
+   "perf": {
+    "instructions": 2051214389,
+    "cycles": 1438823522,
+    "branch-misses": 7749875,
+    "task-clock": 359.8
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 0,
+   "startedMs": 389141,
+   "load1": 4.79
+  },
+  {
+   "build": "candidate",
+   "workload": "thread_pingpong",
+   "rep": 1,
+   "group": "micro",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 935,
+   "winUserMs": 544,
+   "winSysMs": 31,
+   "winWallMs": 525,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 32012,
+   "batches": 4002,
+   "perf": {
+    "instructions": 5210304798,
+    "cycles": 2549334360,
+    "branch-misses": 6722767,
+    "task-clock": 576.3
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 2,
+   "startedMs": 388747,
+   "load1": 4.79
+  },
+  {
+   "build": "baseline",
+   "workload": "api_storm",
+   "rep": 1,
+   "group": "micro",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 414,
+   "winUserMs": 61,
+   "winSysMs": 5,
+   "winWallMs": 52,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 274286,
+   "batches": 2002,
+   "perf": {
+    "instructions": 800290785,
+    "cycles": 278382594,
+    "branch-misses": 786432,
+    "task-clock": 65.95
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 3,
+   "startedMs": 389423,
+   "load1": 4.79
+  },
+  {
+   "build": "baseline",
+   "workload": "thread_pingpong",
+   "rep": 1,
+   "group": "micro",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 454,
+   "winUserMs": 199,
+   "winSysMs": 26,
+   "winWallMs": 131,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 32018,
+   "batches": 4002,
+   "perf": {
+    "instructions": 1603367487,
+    "cycles": 923603932,
+    "branch-misses": 3403029,
+    "task-clock": 229.32
+   },
+   "frameSha": "cf54108b7650531a",
+   "lane": 0,
+   "startedMs": 389527,
+   "load1": 4.79
+  },
+  {
+   "build": "baseline",
+   "workload": "moorhuhn",
+   "rep": 1,
+   "group": "game",
+   "exit": 0,
+   "signal": null,
+   "jobWallMs": 59122,
+   "winUserMs": 47763,
+   "winSysMs": 237,
+   "winWallMs": 52139,
+   "presents": null,
+   "draws": null,
+   "blocks": null,
+   "apiCalls": 1479233,
+   "batches": 5902,
+   "perf": {
+    "instructions": 695876371638,
+    "cycles": 221395584088,
+    "branch-misses": 451683658,
+    "task-clock": 48105.3
+   },
+   "frameSha": "681c6d830343fae4",
+   "lane": 1,
+   "startedMs": 332112,
+   "load1": 4.49
+  }
+ ],
+ "series": [
+  {
+   "id": "castle_gm5",
+   "group": "game",
+   "workload": "castle_gm5",
+   "what": "GameMaker 5 (Delphi runner) platformer level 1-1",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 0,
+     "metrics": {},
+     "identity": {}
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 0,
+     "metrics": {},
+     "identity": {}
+    }
+   },
+   "void": [
+    "baseline: 2 rep(s) failed: guest exited before the window closed (at batch 4112, window 4600..4900): this build does not run the route",
+    "candidate: 2 rep(s) failed: guest exited before the window closed (at batch 4114, window 4600..4900): this build does not run the route"
+   ],
+   "verdict": "void"
+  },
+  {
+   "id": "heroes2",
+   "group": "game",
+   "workload": "heroes2",
+   "what": "Heroes II adventure map (GDI, 8bpp)",
+   "unit": "batches 2000..5000",
+   "primary": "instructions",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        12880077946,
+        12909506020
+       ],
+       "median": 12894791983,
+       "bandPct": 0.22821674082681478
+      },
+      "cpuMs": {
+       "values": [
+        1229.25,
+        1117.43
+       ],
+       "median": 1173.3400000000001,
+       "bandPct": 9.530059488298354
+      },
+      "cycles": {
+       "values": [
+        5432226254,
+        5054868155
+       ],
+       "median": 5243547204.5,
+       "bandPct": 7.196618706438882
+      },
+      "branchMisses": {
+       "values": [
+        23626128,
+        21676652
+       ],
+       "median": 22651390,
+       "bandPct": 8.606429892381879
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        172058,
+        172058
+       ],
+       "median": 172058,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "c461fb5f3cb08420",
+      "apiCalls": 172058,
+      "blocks": null
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        27314866016,
+        27404317356
+       ],
+       "median": 27359591686,
+       "bandPct": 0.32694691144010224
+      },
+      "cpuMs": {
+       "values": [
+        2230.14,
+        2316.34
+       ],
+       "median": 2273.24,
+       "bandPct": 3.7919445373123946
+      },
+      "cycles": {
+       "values": [
+        10244795586,
+        10811890902
+       ],
+       "median": 10528343244,
+       "bandPct": 5.38636804345434
+      },
+      "branchMisses": {
+       "values": [
+        46994265,
+        48629337
+       ],
+       "median": 47811801,
+       "bandPct": 3.41980842763066
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        414005,
+        414005
+       ],
+       "median": 414005,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "aeefcc429d3109e9",
+      "apiCalls": 414005,
+      "blocks": null
+     }
+    }
+   },
+   "void": [
+    "output changed: frameSha baseline c461fb5f3cb08420 vs candidate aeefcc429d3109e9",
+    "output changed: apiCalls baseline 172058 vs candidate 414005"
+   ],
+   "verdict": "void",
+   "compare": {
+    "instructions": {
+     "deltaPct": 112.17551800812171,
+     "bandPct": 0.32694691144010224,
+     "thresholdPct": 1,
+     "change": "regressed"
+    },
+    "cpuMs": {
+     "deltaPct": 93.74094465372352,
+     "bandPct": 9.530059488298354,
+     "thresholdPct": 19.06011897659671,
+     "change": "regressed"
+    },
+    "cycles": {
+     "deltaPct": 100.78665898086318,
+     "bandPct": 7.196618706438882,
+     "thresholdPct": 14.393237412877763,
+     "change": "regressed"
+    },
+    "branchMisses": {
+     "deltaPct": 111.07667564771964,
+     "bandPct": 8.606429892381879,
+     "thresholdPct": 17.212859784763758,
+     "change": "regressed"
+    },
+    "apiCalls": {
+     "deltaPct": 140.61944228109127,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "regressed"
+    }
+   }
+  },
+  {
+   "id": "heroes3",
+   "group": "game",
+   "workload": "heroes3",
+   "what": "Heroes III adventure-map minimap drag (Miles audio thread)",
+   "unit": "batches 1945..2445",
+   "primary": "instructions",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        85205755316,
+        83693695452
+       ],
+       "median": 84449725384,
+       "bandPct": 1.7904852350016969
+      },
+      "cpuMs": {
+       "values": [
+        4910.23,
+        4632.76
+       ],
+       "median": 4771.495,
+       "bandPct": 5.815158561415224
+      },
+      "cycles": {
+       "values": [
+        23598985043,
+        22135135223
+       ],
+       "median": 22867060133,
+       "bandPct": 6.401565446042989
+      },
+      "branchMisses": {
+       "values": [
+        39487552,
+        39807755
+       ],
+       "median": 39647653.5,
+       "bandPct": 0.8076215658008614
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        21807825,
+        21807825
+       ],
+       "median": 21807825,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "9ede4156b19f0cb9",
+      "apiCalls": 21807825,
+      "blocks": null
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        87827322649,
+        84321421401
+       ],
+       "median": 86074372025,
+       "bandPct": 4.0731069719355295
+      },
+      "cpuMs": {
+       "values": [
+        4981.55,
+        4681.58
+       ],
+       "median": 4831.5650000000005,
+       "bandPct": 6.208547334041873
+      },
+      "cycles": {
+       "values": [
+        23428419524,
+        22294428112
+       ],
+       "median": 22861423818,
+       "bandPct": 4.960283405914328
+      },
+      "branchMisses": {
+       "values": [
+        40711940,
+        40187580
+       ],
+       "median": 40449760,
+       "bandPct": 1.2963241314657985
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        21836497,
+        21836497
+       ],
+       "median": 21836497,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "277ec292a184fe6d",
+      "apiCalls": 21836497,
+      "blocks": null
+     }
+    }
+   },
+   "void": [
+    "output changed: frameSha baseline 9ede4156b19f0cb9 vs candidate 277ec292a184fe6d",
+    "output changed: apiCalls baseline 21807825 vs candidate 21836497"
+   ],
+   "verdict": "void",
+   "compare": {
+    "instructions": {
+     "deltaPct": 1.9238033440755375,
+     "bandPct": 4.0731069719355295,
+     "thresholdPct": 8.146213943871059,
+     "change": "same"
+    },
+    "cpuMs": {
+     "deltaPct": 1.2589345687253286,
+     "bandPct": 6.208547334041873,
+     "thresholdPct": 12.417094668083745,
+     "change": "same"
+    },
+    "cycles": {
+     "deltaPct": -0.02464818375085348,
+     "bandPct": 6.401565446042989,
+     "thresholdPct": 12.803130892085978,
+     "change": "same"
+    },
+    "branchMisses": {
+     "deltaPct": 2.023086940063174,
+     "bandPct": 1.2963241314657985,
+     "thresholdPct": 2.592648262931597,
+     "change": "same"
+    },
+    "apiCalls": {
+     "deltaPct": 0.13147574322519556,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "jazz2",
+   "group": "game",
+   "workload": "jazz2",
+   "what": "Jazz Jackrabbit 2 level (MMX blitters)",
+   "unit": "batches 14500..25000",
+   "primary": "instructions",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        475021022006,
+        474310494581
+       ],
+       "median": 474665758293.5,
+       "bandPct": 0.14969005296578813
+      },
+      "cpuMs": {
+       "values": [
+        34068.92,
+        31942.52
+       ],
+       "median": 33005.72,
+       "bandPct": 6.442519660228584
+      },
+      "cycles": {
+       "values": [
+        161265154304,
+        151948759304
+       ],
+       "median": 156606956804,
+       "bandPct": 5.948902392414054
+      },
+      "branchMisses": {
+       "values": [
+        291498219,
+        284039922
+       ],
+       "median": 287769070.5,
+       "bandPct": 2.5917646351086923
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        3691051,
+        3691051
+       ],
+       "median": 3691051,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "5c5537b89fbf26ac",
+      "apiCalls": 3691051,
+      "blocks": null
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        472459940996,
+        472005172259
+       ],
+       "median": 472232556627.5,
+       "bandPct": 0.0963018603053928
+      },
+      "cpuMs": {
+       "values": [
+        33644.71,
+        32781.48
+       ],
+       "median": 33213.095,
+       "bandPct": 2.599065218101462
+      },
+      "cycles": {
+       "values": [
+        158536121245,
+        154163675182
+       ],
+       "median": 156349898213.5,
+       "bandPct": 2.7965774925093374
+      },
+      "branchMisses": {
+       "values": [
+        297371614,
+        292300409
+       ],
+       "median": 294836011.5,
+       "bandPct": 1.7200086835389847
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        4295935,
+        4295935
+       ],
+       "median": 4295935,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "9ea44da4cea4b416",
+      "apiCalls": 4295935,
+      "blocks": null
+     }
+    }
+   },
+   "void": [
+    "output changed: frameSha baseline 5c5537b89fbf26ac vs candidate 9ea44da4cea4b416",
+    "output changed: apiCalls baseline 3691051 vs candidate 4295935"
+   ],
+   "verdict": "void",
+   "compare": {
+    "instructions": {
+     "deltaPct": -0.5126136915263811,
+     "bandPct": 0.14969005296578813,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuMs": {
+     "deltaPct": 0.6283001855435967,
+     "bandPct": 6.442519660228584,
+     "thresholdPct": 12.885039320457167,
+     "change": "same"
+    },
+    "cycles": {
+     "deltaPct": -0.16414251048995182,
+     "bandPct": 5.948902392414054,
+     "thresholdPct": 11.897804784828107,
+     "change": "same"
+    },
+    "branchMisses": {
+     "deltaPct": 2.455768087835555,
+     "bandPct": 2.5917646351086923,
+     "thresholdPct": 5.1835292702173845,
+     "change": "same"
+    },
+    "apiCalls": {
+     "deltaPct": 16.387852673940294,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "regressed"
+    }
+   }
+  },
+  {
+   "id": "moorhuhn",
+   "group": "game",
+   "workload": "moorhuhn",
+   "what": "Moorhuhn shooting round (DirectDraw)",
+   "unit": "batches 800..5900",
+   "primary": "instructions",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        695873233343,
+        695876371638
+       ],
+       "median": 695874802490.5,
+       "bandPct": 0.0004509855779758376
+      },
+      "cpuMs": {
+       "values": [
+        45809.94,
+        48105.3
+       ],
+       "median": 46957.62,
+       "bandPct": 4.888152338214757
+      },
+      "cycles": {
+       "values": [
+        209814643613,
+        221395584088
+       ],
+       "median": 215605113850.5,
+       "bandPct": 5.371366322521549
+      },
+      "branchMisses": {
+       "values": [
+        425555775,
+        451683658
+       ],
+       "median": 438619716.5,
+       "bandPct": 5.956841887658281
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        1479233,
+        1479233
+       ],
+       "median": 1479233,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "681c6d830343fae4",
+      "apiCalls": 1479233,
+      "blocks": null
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        668634015922,
+        668611001048
+       ],
+       "median": 668622508485,
+       "bandPct": 0.00344213269938344
+      },
+      "cpuMs": {
+       "values": [
+        41797.74,
+        43691.44
+       ],
+       "median": 42744.59,
+       "bandPct": 4.430268251491018
+      },
+      "cycles": {
+       "values": [
+        194177074525,
+        202549999164
+       ],
+       "median": 198363536844.5,
+       "bandPct": 4.220999873360625
+      },
+      "branchMisses": {
+       "values": [
+        407911061,
+        421949308
+       ],
+       "median": 414930184.5,
+       "bandPct": 3.3832792899645026
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        1481332,
+        1481332
+       ],
+       "median": 1481332,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "9a88d0535c67b2ec",
+      "apiCalls": 1481332,
+      "blocks": null
+     }
+    }
+   },
+   "void": [
+    "output changed: frameSha baseline 681c6d830343fae4 vs candidate 9a88d0535c67b2ec",
+    "output changed: apiCalls baseline 1479233 vs candidate 1481332"
+   ],
+   "verdict": "void",
+   "compare": {
+    "instructions": {
+     "deltaPct": -3.916263946900426,
+     "bandPct": 0.00344213269938344,
+     "thresholdPct": 1,
+     "change": "improved"
+    },
+    "cpuMs": {
+     "deltaPct": -8.971983673789271,
+     "bandPct": 4.888152338214757,
+     "thresholdPct": 9.776304676429515,
+     "change": "same"
+    },
+    "cycles": {
+     "deltaPct": -7.996831196664131,
+     "bandPct": 5.371366322521549,
+     "thresholdPct": 10.742732645043098,
+     "change": "same"
+    },
+    "branchMisses": {
+     "deltaPct": -5.4009272973482485,
+     "bandPct": 5.956841887658281,
+     "thresholdPct": 11.913683775316562,
+     "change": "same"
+    },
+    "apiCalls": {
+     "deltaPct": 0.1418978619325015,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "quake2_soft",
+   "group": "game",
+   "workload": "quake2_soft",
+   "what": "Quake II demo1, software renderer, walking/firing",
+   "unit": "batches 1200..2400",
+   "primary": "instructions",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        92233263301,
+        92245057888
+       ],
+       "median": 92239160594.5,
+       "bandPct": 0.012786962634938899
+      },
+      "cpuMs": {
+       "values": [
+        7659.8,
+        6681.18
+       ],
+       "median": 7170.49,
+       "bandPct": 13.647881804451298
+      },
+      "cycles": {
+       "values": [
+        35170363176,
+        31212935974
+       ],
+       "median": 33191649575,
+       "bandPct": 11.922960300776193
+      },
+      "branchMisses": {
+       "values": [
+        106188252,
+        104151825
+       ],
+       "median": 105170038.5,
+       "bandPct": 1.936318583738086
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        253295,
+        253295
+       ],
+       "median": 253295,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "8efabb1b6013db5f",
+      "apiCalls": 253295,
+      "blocks": null
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        111556447444,
+        111554817197
+       ],
+       "median": 111555632320.5,
+       "bandPct": 0.0014613757872092828
+      },
+      "cpuMs": {
+       "values": [
+        8539.57,
+        8340.9
+       ],
+       "median": 8440.235,
+       "bandPct": 2.3538444130998726
+      },
+      "cycles": {
+       "values": [
+        39143764466,
+        38544590083
+       ],
+       "median": 38844177274.5,
+       "bandPct": 1.5425075906893757
+      },
+      "branchMisses": {
+       "values": [
+        116830126,
+        112431536
+       ],
+       "median": 114630831,
+       "bandPct": 3.8371788476348043
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        122968,
+        122968
+       ],
+       "median": 122968,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "dde78c58c38e56ef",
+      "apiCalls": 122968,
+      "blocks": null
+     }
+    }
+   },
+   "void": [
+    "output changed: frameSha baseline 8efabb1b6013db5f vs candidate dde78c58c38e56ef",
+    "output changed: apiCalls baseline 253295 vs candidate 122968"
+   ],
+   "verdict": "void",
+   "compare": {
+    "instructions": {
+     "deltaPct": 20.941725403290146,
+     "bandPct": 0.012786962634938899,
+     "thresholdPct": 1,
+     "change": "regressed"
+    },
+    "cpuMs": {
+     "deltaPct": 17.707925120877384,
+     "bandPct": 13.647881804451298,
+     "thresholdPct": 27.295763608902597,
+     "change": "same"
+    },
+    "cycles": {
+     "deltaPct": 17.0299691997155,
+     "bandPct": 11.922960300776193,
+     "thresholdPct": 23.845920601552386,
+     "change": "same"
+    },
+    "branchMisses": {
+     "deltaPct": 8.995710788866926,
+     "bandPct": 3.8371788476348043,
+     "thresholdPct": 7.674357695269609,
+     "change": "regressed"
+    },
+    "apiCalls": {
+     "deltaPct": -51.45265402001618,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "improved"
+    }
+   }
+  },
+  {
+   "id": "starcraft",
+   "group": "game",
+   "workload": "starcraft",
+   "what": "StarCraft Terran mission 1 (Tips dialog over live map)",
+   "unit": "batches 4800..5300",
+   "primary": "instructions",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        53893222022,
+        53950500450
+       ],
+       "median": 53921861236,
+       "bandPct": 0.10622487185542298
+      },
+      "cpuMs": {
+       "values": [
+        4965.58,
+        5066.42
+       ],
+       "median": 5016,
+       "bandPct": 2.010366826156303
+      },
+      "cycles": {
+       "values": [
+        23363600653,
+        23554918282
+       ],
+       "median": 23459259467.5,
+       "bandPct": 0.8155314078223471
+      },
+      "branchMisses": {
+       "values": [
+        81531086,
+        82774581
+       ],
+       "median": 82152833.5,
+       "bandPct": 1.5136361669132203
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        8829483,
+        8829483
+       ],
+       "median": 8829483,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "35d81680d5d6ca23",
+      "apiCalls": 8829483,
+      "blocks": null
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        58260757190,
+        58258330917
+       ],
+       "median": 58259544053.5,
+       "bandPct": 0.004164593182830169
+      },
+      "cpuMs": {
+       "values": [
+        5884.03,
+        6329.75
+       ],
+       "median": 6106.889999999999,
+       "bandPct": 7.298641370648568
+      },
+      "cycles": {
+       "values": [
+        27482117894,
+        28402750406
+       ],
+       "median": 27942434150,
+       "bandPct": 3.294747003993566
+      },
+      "branchMisses": {
+       "values": [
+        91270432,
+        95882245
+       ],
+       "median": 93576338.5,
+       "bandPct": 4.928396509123938
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        8911054,
+        8911054
+       ],
+       "median": 8911054,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "87ec51d25af54c48",
+      "apiCalls": 8911054,
+      "blocks": null
+     }
+    }
+   },
+   "void": [
+    "output changed: frameSha baseline 35d81680d5d6ca23 vs candidate 87ec51d25af54c48",
+    "output changed: apiCalls baseline 8829483 vs candidate 8911054"
+   ],
+   "verdict": "void",
+   "compare": {
+    "instructions": {
+     "deltaPct": 8.044386299121332,
+     "bandPct": 0.10622487185542298,
+     "thresholdPct": 1,
+     "change": "regressed"
+    },
+    "cpuMs": {
+     "deltaPct": 21.748205741626784,
+     "bandPct": 7.298641370648568,
+     "thresholdPct": 14.597282741297136,
+     "change": "regressed"
+    },
+    "cycles": {
+     "deltaPct": 19.110469743134487,
+     "bandPct": 3.294747003993566,
+     "thresholdPct": 6.589494007987132,
+     "change": "regressed"
+    },
+    "branchMisses": {
+     "deltaPct": 13.905186849093889,
+     "bandPct": 4.928396509123938,
+     "thresholdPct": 9.856793018247876,
+     "change": "regressed"
+    },
+    "apiCalls": {
+     "deltaPct": 0.9238479761499059,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "startup_calc",
+   "group": "startup",
+   "workload": "startup_calc",
+   "what": "calc.exe boot to its first painted window (whole process)",
+   "unit": "whole process to batch 60",
+   "primary": "instructions",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        2081978455,
+        2051214389
+       ],
+       "median": 2066596422,
+       "bandPct": 1.4886344364337625
+      },
+      "cpuMs": {
+       "values": [
+        435.2,
+        359.8
+       ],
+       "median": 397.5,
+       "bandPct": 18.96855345911949
+      },
+      "cycles": {
+       "values": [
+        1661697859,
+        1438823522
+       ],
+       "median": 1550260690.5,
+       "bandPct": 14.37657152540694
+      },
+      "branchMisses": {
+       "values": [
+        7850955,
+        7749875
+       ],
+       "median": 7800415,
+       "bandPct": 1.295828491176431
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        1145,
+        1145
+       ],
+       "median": 1145,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "cf54108b7650531a",
+      "apiCalls": 1145,
+      "blocks": null
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        2291215606,
+        2343432101
+       ],
+       "median": 2317323853.5,
+       "bandPct": 2.2533102104453007
+      },
+      "cpuMs": {
+       "values": [
+        405.89,
+        456.4
+       ],
+       "median": 431.145,
+       "bandPct": 11.715316192928132
+      },
+      "cycles": {
+       "values": [
+        1565471865,
+        1785727292
+       ],
+       "median": 1675599578.5,
+       "bandPct": 13.144872428123493
+      },
+      "branchMisses": {
+       "values": [
+        8696582,
+        8864232
+       ],
+       "median": 8780407,
+       "bandPct": 1.909364793682115
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        1058,
+        1058
+       ],
+       "median": 1058,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "cf54108b7650531a",
+      "apiCalls": 1058,
+      "blocks": null
+     }
+    }
+   },
+   "void": [
+    "output changed: apiCalls baseline 1145 vs candidate 1058"
+   ],
+   "verdict": "void",
+   "compare": {
+    "instructions": {
+     "deltaPct": 12.132384863869662,
+     "bandPct": 2.2533102104453007,
+     "thresholdPct": 4.506620420890601,
+     "change": "regressed"
+    },
+    "cpuMs": {
+     "deltaPct": 8.464150943396222,
+     "bandPct": 18.96855345911949,
+     "thresholdPct": 37.93710691823898,
+     "change": "same"
+    },
+    "cycles": {
+     "deltaPct": 8.085020072306348,
+     "bandPct": 14.37657152540694,
+     "thresholdPct": 28.75314305081388,
+     "change": "same"
+    },
+    "branchMisses": {
+     "deltaPct": 12.56333156633333,
+     "bandPct": 1.909364793682115,
+     "thresholdPct": 3.81872958736423,
+     "change": "regressed"
+    },
+    "apiCalls": {
+     "deltaPct": -7.598253275109171,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "improved"
+    }
+   }
+  },
+  {
+   "id": "startup_notepad",
+   "group": "startup",
+   "workload": "startup_notepad",
+   "what": "notepad.exe boot to its first painted window (whole process: node + wasm compile + PE load)",
+   "unit": "whole process to batch 60",
+   "primary": "instructions",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        2469171391,
+        2498845550
+       ],
+       "median": 2484008470.5,
+       "bandPct": 1.19460780236498
+      },
+      "cpuMs": {
+       "values": [
+        548.48,
+        395.16
+       ],
+       "median": 471.82000000000005,
+       "bandPct": 32.49544317748293
+      },
+      "cycles": {
+       "values": [
+        2026531815,
+        1566585532
+       ],
+       "median": 1796558673.5,
+       "bandPct": 25.601517489208792
+      },
+      "branchMisses": {
+       "values": [
+        8731071,
+        8228904
+       ],
+       "median": 8479987.5,
+       "bandPct": 5.921789389430114
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        140,
+        140
+       ],
+       "median": 140,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "a20d659e25aefb1b",
+      "apiCalls": 140,
+      "blocks": null
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        2667869718,
+        2643216584
+       ],
+       "median": 2655543151,
+       "bandPct": 0.928365031112989
+      },
+      "cpuMs": {
+       "values": [
+        413.15,
+        439.64
+       ],
+       "median": 426.395,
+       "bandPct": 6.212549396686173
+      },
+      "cycles": {
+       "values": [
+        1641474196,
+        1773525749
+       ],
+       "median": 1707499972.5,
+       "bandPct": 7.733619626749364
+      },
+      "branchMisses": {
+       "values": [
+        9402018,
+        9242307
+       ],
+       "median": 9322162.5,
+       "bandPct": 1.7132398196233973
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        140,
+        140
+       ],
+       "median": 140,
+       "bandPct": 0
+      }
+     },
+     "identity": {
+      "frameSha": "a20d659e25aefb1b",
+      "apiCalls": 140,
+      "blocks": null
+     }
+    }
+   },
+   "void": [],
+   "verdict": "regressed",
+   "compare": {
+    "instructions": {
+     "deltaPct": 6.905559402761304,
+     "bandPct": 1.19460780236498,
+     "thresholdPct": 2.38921560472996,
+     "change": "regressed"
+    },
+    "cpuMs": {
+     "deltaPct": -9.627612225001073,
+     "bandPct": 32.49544317748293,
+     "thresholdPct": 64.99088635496587,
+     "change": "same"
+    },
+    "cycles": {
+     "deltaPct": -4.957182991774969,
+     "bandPct": 25.601517489208792,
+     "thresholdPct": 51.203034978417584,
+     "change": "same"
+    },
+    "branchMisses": {
+     "deltaPct": 9.93132360159729,
+     "bandPct": 5.921789389430114,
+     "thresholdPct": 11.843578778860229,
+     "change": "same"
+    },
+    "apiCalls": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "api_storm",
+   "group": "micro",
+   "workload": "api_storm",
+   "what": "synthetic PE: GetTickCount + PeekMessageA loop (Win32 dispatch cost per API call)",
+   "unit": "batches 50..2000",
+   "primary": "instructions",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        788751103,
+        800290785
+       ],
+       "median": 794520944,
+       "bandPct": 1.4524075277240267
+      },
+      "cpuMs": {
+       "values": [
+        68.62,
+        65.95
+       ],
+       "median": 67.285,
+       "bandPct": 3.9681949914542645
+      },
+      "cycles": {
+       "values": [
+        299577009,
+        278382594
+       ],
+       "median": 288979801.5,
+       "bandPct": 7.334220208466716
+      },
+      "branchMisses": {
+       "values": [
+        719838,
+        786432
+       ],
+       "median": 753135,
+       "bandPct": 8.842239439144377
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        274286,
+        274286
+       ],
+       "median": 274286,
+       "bandPct": 0
+      },
+      "instructionsPerApiCall": {
+       "values": [
+        2875.6520675499296,
+        2917.723781016895
+       ],
+       "median": 2896.687924283412,
+       "bandPct": 1.4524075277240331
+      }
+     },
+     "identity": {
+      "frameSha": "cf54108b7650531a",
+      "apiCalls": 274286,
+      "blocks": null
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        972472512,
+        960628280
+       ],
+       "median": 966550396,
+       "bandPct": 1.225412771958556
+      },
+      "cpuMs": {
+       "values": [
+        94.51,
+        93.1
+       ],
+       "median": 93.805,
+       "bandPct": 1.5031181706732166
+      },
+      "cycles": {
+       "values": [
+        425183374,
+        399742474
+       ],
+       "median": 412462924,
+       "bandPct": 6.168045300478934
+      },
+      "branchMisses": {
+       "values": [
+        1009803,
+        974992
+       ],
+       "median": 992397.5,
+       "bandPct": 3.5077678047355016
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        274286,
+        274286
+       ],
+       "median": 274286,
+       "bandPct": 0
+      },
+      "instructionsPerApiCall": {
+       "values": [
+        3545.4690068031177,
+        3502.2869559510877
+       ],
+       "median": 3523.8779813771025,
+       "bandPct": 1.2254127719585455
+      }
+     },
+     "identity": {
+      "frameSha": "cf54108b7650531a",
+      "apiCalls": 274286,
+      "blocks": null
+     }
+    }
+   },
+   "void": [],
+   "verdict": "regressed",
+   "compare": {
+    "instructions": {
+     "deltaPct": 21.651971958589428,
+     "bandPct": 1.4524075277240267,
+     "thresholdPct": 2.9048150554480534,
+     "change": "regressed"
+    },
+    "cpuMs": {
+     "deltaPct": 39.414431151073806,
+     "bandPct": 3.9681949914542645,
+     "thresholdPct": 7.936389982908529,
+     "change": "regressed"
+    },
+    "cycles": {
+     "deltaPct": 42.73071054068116,
+     "bandPct": 7.334220208466716,
+     "thresholdPct": 14.668440416933432,
+     "change": "regressed"
+    },
+    "branchMisses": {
+     "deltaPct": 31.768872778452735,
+     "bandPct": 8.842239439144377,
+     "thresholdPct": 17.684478878288754,
+     "change": "regressed"
+    },
+    "apiCalls": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "instructionsPerApiCall": {
+     "deltaPct": 21.651971958589424,
+     "bandPct": 1.4524075277240331,
+     "thresholdPct": 2.9048150554480663,
+     "change": "regressed"
+    }
+   }
+  },
+  {
+   "id": "micro/alu_flags",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        78.528602175,
+        78.52847050833333
+       ],
+       "median": 78.52853634166667,
+       "bandPct": 0.00016766728734435795
+      },
+      "cyclesPerInsn": {
+       "values": [
+        25.024365125,
+        25.010949316666668
+       ],
+       "median": 25.017657220833335,
+       "bandPct": 0.053625358341544326
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000000416666666,
+        1.0000000416666666
+       ],
+       "median": 1.0000000416666666,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.083333375,
+        0.083333375
+       ],
+       "median": 0.083333375,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        5.391109583333333,
+        7.093614808333333
+       ],
+       "median": 6.2423621958333335,
+       "bandPct": 27.27341303803859
+      }
+     },
+     "identity": {
+      "checksum": "0d4e6c89105f46cc",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        78.52877943333333,
+        78.52874298333333
+       ],
+       "median": 78.52876120833332,
+       "bandPct": 0.000046416114854250226
+      },
+      "cyclesPerInsn": {
+       "values": [
+        23.604811391666665,
+        24.699203758333333
+       ],
+       "median": 24.152007575,
+       "bandPct": 4.531268728979222
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000000416666666,
+        1.0000000416666666
+       ],
+       "median": 1.0000000416666666,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.083333375,
+        0.083333375
+       ],
+       "median": 0.083333375,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        5.061502025,
+        5.537870216666667
+       ],
+       "median": 5.299686120833334,
+       "bandPct": 8.98861141594856
+      }
+     },
+     "identity": {
+      "checksum": "0d4e6c89105f46cc",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": 0.00028635025830309,
+     "bandPct": 0.00016766728734435795,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": -3.4601547146967495,
+     "bandPct": 4.531268728979222,
+     "thresholdPct": 9.062537457958443,
+     "change": "same"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": -15.101271688932425,
+     "bandPct": 27.27341303803859,
+     "thresholdPct": 54.54682607607718,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/branchy",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        99.4392667198188,
+        99.43941432291369
+       ],
+       "median": 99.43934052136625,
+       "bandPct": 0.00014843531153166885
+      },
+      "cyclesPerInsn": {
+       "values": [
+        31.01195828574939,
+        32.783217611628174
+       ],
+       "median": 31.89758794868878,
+       "bandPct": 5.552956946864052
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0943978593174164,
+        1.0943978593174164
+       ],
+       "median": 1.0943978593174164,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.39626525631535525,
+        0.39626525631535525
+       ],
+       "median": 0.39626525631535525,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        6.606203304572582,
+        7.474498921503257
+       ],
+       "median": 7.04035111303792,
+       "bandPct": 12.333129456039368
+      }
+     },
+     "identity": {
+      "checksum": "18aeafa3ee712545",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        99.4393846996598,
+        99.45923045850085
+       ],
+       "median": 99.44930757908033,
+       "bandPct": 0.019955653110281
+      },
+      "cyclesPerInsn": {
+       "values": [
+        35.20277914219046,
+        33.527682000004326
+       ],
+       "median": 34.36523057109739,
+       "bandPct": 4.874395178931113
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0943978593174164,
+        1.0943978593174164
+       ],
+       "median": 1.0943978593174164,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.39626525631535525,
+        0.39626525631535525
+       ],
+       "median": 0.39626525631535525,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        7.728544384846317,
+        8.22575747963263
+       ],
+       "median": 7.977150932239473,
+       "bandPct": 6.232965867260177
+      }
+     },
+     "identity": {
+      "checksum": "18aeafa3ee712545",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": 0.010023254037909544,
+     "bandPct": 0.019955653110281,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": 7.736141762123581,
+     "bandPct": 5.552956946864052,
+     "thresholdPct": 11.105913893728104,
+     "change": "same"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": 13.30615198248718,
+     "bandPct": 12.333129456039368,
+     "thresholdPct": 24.666258912078735,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/call_ret",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        128.34305252,
+        128.34338964
+       ],
+       "median": 128.34322107999998,
+       "bandPct": 0.0002626706710139373
+      },
+      "cyclesPerInsn": {
+       "values": [
+        36.07894294,
+        37.55277552
+       ],
+       "median": 36.81585923,
+       "bandPct": 4.003254605012787
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.1000001,
+        1.1000001
+       ],
+       "median": 1.1000001,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.5000001,
+        0.5000001
+       ],
+       "median": 0.5000001,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        7.78539356,
+        8.40115436
+       ],
+       "median": 8.09327396,
+       "bandPct": 7.6083029320806475
+      }
+     },
+     "identity": {
+      "checksum": "923b4ff68569d0a7",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        128.44335794,
+        128.44305888
+       ],
+       "median": 128.44320841,
+       "bandPct": 0.0002328344205235174
+      },
+      "cyclesPerInsn": {
+       "values": [
+        35.79726246,
+        42.49094158
+       ],
+       "median": 39.14410202,
+       "bandPct": 17.100096245866055
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.1000001,
+        1.1000001
+       ],
+       "median": 1.1000001,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.5000001,
+        0.5000001
+       ],
+       "median": 0.5000001,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        8.86418808,
+        9.79034192
+       ],
+       "median": 9.327265,
+       "bandPct": 9.92953282661101
+      }
+     },
+     "identity": {
+      "checksum": "923b4ff68569d0a7",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": 0.07790620272628827,
+     "bandPct": 0.0002626706710139373,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": 6.3240213285659,
+     "bandPct": 17.100096245866055,
+     "thresholdPct": 34.20019249173211,
+     "change": "same"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": 15.247118114360743,
+     "bandPct": 9.92953282661101,
+     "thresholdPct": 19.85906565322202,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/gdi-1-1-800x600-16bpp",
+   "group": "micro",
+   "workload": "gdi_blit",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        0.023757900000000002,
+        0.02673205
+       ],
+       "median": 0.025244975000000003,
+       "bandPct": 11.781156447966369
+      }
+     },
+     "identity": {}
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        0.0300939,
+        0.05337135
+       ],
+       "median": 0.041732624999999995,
+       "bandPct": 55.777584084394405
+      }
+     },
+     "identity": {}
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "cpuMs": {
+     "deltaPct": 65.31062122263933,
+     "bandPct": 55.777584084394405,
+     "thresholdPct": 111.55516816878881,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/gdi-1-1-800x600-24bpp",
+   "group": "micro",
+   "workload": "gdi_blit",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        0.0296806,
+        0.029882449999999998
+       ],
+       "median": 0.029781525,
+       "bandPct": 0.6777691874408597
+      }
+     },
+     "identity": {}
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        0.029310399999999997,
+        0.031002099999999998
+       ],
+       "median": 0.030156249999999996,
+       "bandPct": 5.6097823834196925
+      }
+     },
+     "identity": {}
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "cpuMs": {
+     "deltaPct": 1.2582465135683814,
+     "bandPct": 5.6097823834196925,
+     "thresholdPct": 11.219564766839385,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/gdi-1-1-800x600-32bpp",
+   "group": "micro",
+   "workload": "gdi_blit",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        0.14785845,
+        0.15147075000000002
+       ],
+       "median": 0.1496646,
+       "bandPct": 2.413596802450287
+      }
+     },
+     "identity": {}
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        0.21886160000000002,
+        0.17715775
+       ],
+       "median": 0.198009675,
+       "bandPct": 21.06152136252939
+      }
+     },
+     "identity": {}
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "cpuMs": {
+     "deltaPct": 32.30227789336956,
+     "bandPct": 21.06152136252939,
+     "thresholdPct": 42.12304272505878,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/gdi-1-1-800x600-8bpp",
+   "group": "micro",
+   "workload": "gdi_blit",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        17.5377388,
+        18.322593599999998
+       ],
+       "median": 17.9301662,
+       "bandPct": 4.377286809533299
+      }
+     },
+     "identity": {}
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        29.088153,
+        24.9210079
+       ],
+       "median": 27.00458045,
+       "bandPct": 15.431252885841444
+      }
+     },
+     "identity": {}
+    }
+   },
+   "void": [],
+   "verdict": "regressed",
+   "compare": {
+    "cpuMs": {
+     "deltaPct": 50.60976094019698,
+     "bandPct": 15.431252885841444,
+     "thresholdPct": 30.862505771682887,
+     "change": "regressed"
+    }
+   }
+  },
+  {
+   "id": "micro/gdi-downscale-800x600-517x389-24bpp",
+   "group": "micro",
+   "workload": "gdi_blit",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        0.27757960000000004,
+        0.3046542
+       ],
+       "median": 0.2911169,
+       "bandPct": 9.300250174414453
+      }
+     },
+     "identity": {}
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        0.27437195000000003,
+        0.3172811
+       ],
+       "median": 0.295826525,
+       "bandPct": 14.504835223954293
+      }
+     },
+     "identity": {}
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "cpuMs": {
+     "deltaPct": 1.6177779441866806,
+     "bandPct": 14.504835223954293,
+     "thresholdPct": 29.009670447908587,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/gdi-upscale-517x389-800x600-24bpp",
+   "group": "micro",
+   "workload": "gdi_blit",
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "unit": "ms per blit",
+   "primary": "cpuMs",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        0.6505714499999999,
+        0.7373734
+       ],
+       "median": 0.6939724249999999,
+       "bandPct": 12.50798257582065
+      }
+     },
+     "identity": {}
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "cpuMs": {
+       "values": [
+        0.72946045,
+        0.7056755
+       ],
+       "median": 0.717567975,
+       "bandPct": 3.314661583106468
+      }
+     },
+     "identity": {}
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "cpuMs": {
+     "deltaPct": 3.400070254952873,
+     "bandPct": 12.50798257582065,
+     "thresholdPct": 25.0159651516413,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/mem_direct",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        84.79953658571428,
+        84.80068862857142
+       ],
+       "median": 84.80011260714285,
+       "bandPct": 0.0013585393010975189
+      },
+      "cyclesPerInsn": {
+       "values": [
+        24.175002628571427,
+        27.2092734
+       ],
+       "median": 25.692138014285714,
+       "bandPct": 11.810113933458611
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000000714285715,
+        1.0000000714285715
+       ],
+       "median": 1.0000000714285715,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.1428572142857143,
+        0.1428572142857143
+       ],
+       "median": 0.1428572142857143,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        5.130735871428572,
+        6.005667042857143
+       ],
+       "median": 5.568201457142857,
+       "bandPct": 15.712994189644741
+      }
+     },
+     "identity": {
+      "checksum": "32302663b153ee2f",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        84.23686795714286,
+        84.22925772857143
+       ],
+       "median": 84.23306284285715,
+       "bandPct": 0.009034728543154647
+      },
+      "cyclesPerInsn": {
+       "values": [
+        25.411689585714285,
+        25.4242087
+       ],
+       "median": 25.417949142857143,
+       "bandPct": 0.04925304640179534
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000000714285715,
+        1.0000000714285715
+       ],
+       "median": 1.0000000714285715,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.1428572142857143,
+        0.1428572142857143
+       ],
+       "median": 0.1428572142857143,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        7.1123359,
+        6.880807257142857
+       ],
+       "median": 6.996571578571428,
+       "bandPct": 3.3091727892308147
+      }
+     },
+     "identity": {
+      "checksum": "32302663b153ee2f",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": -0.6686898718079475,
+     "bandPct": 0.009034728543154647,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": -1.0672092422830373,
+     "bandPct": 11.810113933458611,
+     "thresholdPct": 23.620227866917222,
+     "change": "same"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": 25.65227088894685,
+     "bandPct": 15.712994189644741,
+     "thresholdPct": 31.425988379289482,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/mem_sparse",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        91.61772738571429,
+        91.53341602857142
+       ],
+       "median": 91.57557170714286,
+       "bandPct": 0.0920675192861392
+      },
+      "cyclesPerInsn": {
+       "values": [
+        24.71825972857143,
+        24.2205427
+       ],
+       "median": 24.469401214285714,
+       "bandPct": 2.0340384474992894
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000000714285715,
+        1.0000000714285715
+       ],
+       "median": 1.0000000714285715,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.1428572142857143,
+        0.1428572142857143
+       ],
+       "median": 0.1428572142857143,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        5.222587228571428,
+        5.414795028571429
+       ],
+       "median": 5.3186911285714285,
+       "bandPct": 3.613817673440011
+      }
+     },
+     "identity": {
+      "checksum": "bb7de0f403b2eda8",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        91.95910698571429,
+        91.95934305714286
+       ],
+       "median": 91.95922502142858,
+       "bandPct": 0.0002567131557701596
+      },
+      "cyclesPerInsn": {
+       "values": [
+        27.379206442857143,
+        26.793409228571427
+       ],
+       "median": 27.086307835714287,
+       "bandPct": 2.162706035236448
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000000714285715,
+        1.0000000714285715
+       ],
+       "median": 1.0000000714285715,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.1428572142857143,
+        0.1428572142857143
+       ],
+       "median": 0.1428572142857143,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        6.8633371,
+        6.2987256714285715
+       ],
+       "median": 6.581031385714286,
+       "bandPct": 8.57937601995112
+      }
+     },
+     "identity": {
+      "checksum": "bb7de0f403b2eda8",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": 0.4189472226421259,
+     "bandPct": 0.0920675192861392,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": 10.694608333532786,
+     "bandPct": 2.162706035236448,
+     "thresholdPct": 4.325412070472896,
+     "change": "regressed"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": 23.73403957153487,
+     "bandPct": 8.57937601995112,
+     "thresholdPct": 17.15875203990224,
+     "change": "regressed"
+    }
+   }
+  },
+  {
+   "id": "micro/mmx",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        128.24821280553616,
+        128.243526586942
+       ],
+       "median": 128.24586969623908,
+       "bandPct": 0.003654089293670565
+      },
+      "cyclesPerInsn": {
+       "values": [
+        28.960732951780116,
+        34.24054142783757
+       ],
+       "median": 31.600637189808843,
+       "bandPct": 16.707917768696714
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.300000109999967,
+        1.300000109999967
+       ],
+       "median": 1.300000109999967,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.100000169999949,
+        0.100000169999949
+       ],
+       "median": 0.100000169999949,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        6.265637340308798,
+        7.133014140095758
+       ],
+       "median": 6.699325740202278,
+       "bandPct": 12.947225339139443
+      }
+     },
+     "identity": {
+      "checksum": "6d59589db12f6fa7",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        128.8435140069458,
+        128.8480727255782
+       ],
+       "median": 128.845793366262,
+       "bandPct": 0.0035381198821312337
+      },
+      "cyclesPerInsn": {
+       "values": [
+        34.32052342384297,
+        35.39611050116685
+       ],
+       "median": 34.858316962504915,
+       "bandPct": 3.0855966984316203
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.300000109999967,
+        1.300000109999967
+       ],
+       "median": 1.300000109999967,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.100000169999949,
+        0.100000169999949
+       ],
+       "median": 0.100000169999949,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        8.059462142161358,
+        8.848326745501977
+       ],
+       "median": 8.453894443831668,
+       "bandPct": 9.331375126362133
+      }
+     },
+     "identity": {
+      "checksum": "6d59589db12f6fa7",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": 0.46779180603935727,
+     "bandPct": 0.003654089293670565,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": 10.308905333550264,
+     "bandPct": 16.707917768696714,
+     "thresholdPct": 33.41583553739343,
+     "change": "same"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": 26.190228265813705,
+     "bandPct": 12.947225339139443,
+     "thresholdPct": 25.894450678278886,
+     "change": "regressed"
+    }
+   }
+  },
+  {
+   "id": "micro/page_walk",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        106.98994321705426,
+        106.92112372093024
+       ],
+       "median": 106.95553346899226,
+       "bandPct": 0.06434402586937964
+      },
+      "cyclesPerInsn": {
+       "values": [
+        37.43115058139535,
+        43.67129251937985
+       ],
+       "median": 40.551221550387595,
+       "bandPct": 15.388295837723915
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000001937984495,
+        1.0000001937984495
+       ],
+       "median": 1.0000001937984495,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.5000001937984496,
+        0.5000001937984496
+       ],
+       "median": 0.5000001937984496,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        8.64876968992248,
+        9.607292674418604
+       ],
+       "median": 9.128031182170542,
+       "bandPct": 10.50087324820245
+      }
+     },
+     "identity": {
+      "checksum": "a9184a60812fa8f7",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        106.92187155038759,
+        106.92114282945737
+       ],
+       "median": 106.92150718992248,
+       "bandPct": 0.0006815475664141485
+      },
+      "cyclesPerInsn": {
+       "values": [
+        36.35263476744186,
+        35.3785007751938
+       ],
+       "median": 35.86556777131783,
+       "bandPct": 2.7160701831328358
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000001937984495,
+        1.0000001937984495
+       ],
+       "median": 1.0000001937984495,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.5000001937984496,
+        0.5000001937984496
+       ],
+       "median": 0.5000001937984496,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        9.702054534883722,
+        7.7481251550387595
+       ],
+       "median": 8.725089844961241,
+       "bandPct": 22.394375468504325
+      }
+     },
+     "identity": {
+      "checksum": "a9184a60812fa8f7",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": -0.031813481702321164,
+     "bandPct": 0.06434402586937964,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": -11.554901677246713,
+     "bandPct": 15.388295837723915,
+     "thresholdPct": 30.77659167544783,
+     "change": "same"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": -4.414329105233029,
+     "bandPct": 22.394375468504325,
+     "thresholdPct": 44.78875093700865,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/rep_string",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        314.9223519412015,
+        370.705622359441
+       ],
+       "median": 342.8139871503213,
+       "bandPct": 16.27216872973709
+      },
+      "cyclesPerInsn": {
+       "values": [
+        128.6470388240294,
+        198.8282992925177
+       ],
+       "median": 163.73766905827355,
+       "bandPct": 42.86201267682092
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000499987500313,
+        1.0000499987500313
+       ],
+       "median": 1.0000499987500313,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.10004749881252968,
+        0.10004749881252968
+       ],
+       "median": 0.10004749881252968,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        19.967110822229444,
+        56.11780705482363
+       ],
+       "median": 38.042458938526536,
+       "bandPct": 95.02723336315016
+      }
+     },
+     "identity": {
+      "checksum": "c93954c475db24be",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        356.7531361715957,
+        325.961650958726
+       ],
+       "median": 341.35739356516086,
+       "bandPct": 9.020307101387564
+      },
+      "cyclesPerInsn": {
+       "values": [
+        235.42950926226845,
+        189.48626784330392
+       ],
+       "median": 212.4578885527862,
+       "bandPct": 21.624634289608743
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000499987500313,
+        1.0000499987500313
+       ],
+       "median": 1.0000499987500313,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.10004749881252968,
+        0.10004749881252968
+       ],
+       "median": 0.10004749881252968,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        46.1976050598735,
+        33.615269618259546
+       ],
+       "median": 39.90643733906653,
+       "bandPct": 31.529588408776448
+      }
+     },
+     "identity": {
+      "checksum": "c93954c475db24be",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "same",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": -0.42489327733343457,
+     "bandPct": 16.27216872973709,
+     "thresholdPct": 32.54433745947418,
+     "change": "same"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": 29.75504645615378,
+     "bandPct": 42.86201267682092,
+     "thresholdPct": 85.72402535364184,
+     "change": "same"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": 4.899731648661372,
+     "bandPct": 95.02723336315016,
+     "thresholdPct": 190.05446672630032,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/smc",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        695.3876533333333,
+        684.9916116666667
+       ],
+       "median": 690.1896325,
+       "bandPct": 1.5062587406609058
+      },
+      "cyclesPerInsn": {
+       "values": [
+        196.96219166666666,
+        183.70706
+       ],
+       "median": 190.33462583333335,
+       "bandPct": 6.964119959062787
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000083333333334,
+        1.0000083333333334
+       ],
+       "median": 1.0000083333333334,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.5000083333333334,
+        0.5000083333333334
+       ],
+       "median": 0.5000083333333334,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        72.854145,
+        39.13356
+       ],
+       "median": 55.9938525,
+       "bandPct": 60.22194132829135
+      }
+     },
+     "identity": {
+      "checksum": "051c34b8277748d8",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        717.6627816666667,
+        717.882125
+       ],
+       "median": 717.7724533333333,
+       "bandPct": 0.030558895415209016
+      },
+      "cyclesPerInsn": {
+       "values": [
+        274.1128233333333,
+        191.84127
+       ],
+       "median": 232.97704666666667,
+       "bandPct": 35.31315831771352
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.0000083333333334,
+        1.0000083333333334
+       ],
+       "median": 1.0000083333333334,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.5000083333333334,
+        0.5000083333333334
+       ],
+       "median": 0.5000083333333334,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        64.58787833333334,
+        38.926988333333334
+       ],
+       "median": 51.75743333333334,
+       "bandPct": 49.579139357116496
+      }
+     },
+     "identity": {
+      "checksum": "051c34b8277748d8",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "regressed",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": 3.996411932967313,
+     "bandPct": 1.5062587406609058,
+     "thresholdPct": 3.0125174813218116,
+     "change": "regressed"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": 22.403921854278465,
+     "bandPct": 35.31315831771352,
+     "thresholdPct": 70.62631663542705,
+     "change": "same"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": -7.565864782507443,
+     "bandPct": 60.22194132829135,
+     "thresholdPct": 120.4438826565827,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/sse",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        104.13462732451475,
+        104.08299531887675
+       ],
+       "median": 104.10881132169575,
+       "bandPct": 0.049594270631383476
+      },
+      "cyclesPerInsn": {
+       "values": [
+        29.611666970624885,
+        27.161151589568153
+       ],
+       "median": 28.38640928009652,
+       "bandPct": 8.632706436650095
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.2500002812498945,
+        1.2500002812498945
+       ],
+       "median": 1.2500002812498945,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.12500020312492383,
+        0.12500020312492383
+       ],
+       "median": 0.12500020312492383,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        8.310927633402137,
+        5.693723214853795
+       ],
+       "median": 7.0023254241279655,
+       "bandPct": 37.37621804222668
+      }
+     },
+     "identity": {
+      "checksum": "a4d6c342d947dd3b",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        105.70800923449654,
+        105.70803930948526
+       ],
+       "median": 105.7080242719909,
+       "bandPct": 0.000028450998797557316
+      },
+      "cyclesPerInsn": {
+       "values": [
+        31.81562421914092,
+        30.490455341079247
+       ],
+       "median": 31.153039780110085,
+       "bandPct": 4.253738599556297
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.2500002812498945,
+        1.2500002812498945
+       ],
+       "median": 1.2500002812498945,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.12500020312492383,
+        0.12500020312492383
+       ],
+       "median": 0.12500020312492383,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        7.292000290499891,
+        6.654093529714927
+       ],
+       "median": 6.973046910107408,
+       "bandPct": 9.148178249888442
+      }
+     },
+     "identity": {
+      "checksum": "a4d6c342d947dd3b",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "regressed",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": 1.536097598265318,
+     "bandPct": 0.049594270631383476,
+     "thresholdPct": 1,
+     "change": "regressed"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": 9.746320757636024,
+     "bandPct": 8.632706436650095,
+     "thresholdPct": 17.26541287330019,
+     "change": "same"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": -0.41812558324799026,
+     "bandPct": 37.37621804222668,
+     "thresholdPct": 74.75243608445336,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "micro/x87_chain",
+   "group": "micro",
+   "workload": "micro",
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "unit": "native insn per x86 insn",
+   "primary": "nativeInsnPerInsn",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        159.77686512075064,
+        159.76097384959422
+       ],
+       "median": 159.76891948517243,
+       "bandPct": 0.00994640960684138
+      },
+      "cyclesPerInsn": {
+       "values": [
+        38.56353204297276,
+        37.25332133889388
+       ],
+       "median": 37.908426690933325,
+       "bandPct": 3.456251863895591
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.000000277777662,
+        1.000000277777662
+       ],
+       "median": 1.000000277777662,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.08333357638878762,
+        0.08333357638878762
+       ],
+       "median": 0.08333357638878762,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        8.694150849659367,
+        7.961030571792818
+       ],
+       "median": 8.327590710726092,
+       "bandPct": 8.80350996263874
+      }
+     },
+     "identity": {
+      "checksum": "ad150cad63019a36",
+      "check": "ok"
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "nativeInsnPerInsn": {
+       "values": [
+        161.51097881486993,
+        161.51141409246634
+       ],
+       "median": 161.51119645366813,
+       "bandPct": 0.0002695030474461526
+      },
+      "cyclesPerInsn": {
+       "values": [
+        39.805664580973094,
+        41.84267609332941
+       ],
+       "median": 40.82417033715125,
+       "bandPct": 4.989719314644766
+      },
+      "dispatchesPerInsn": {
+       "values": [
+        1.000000277777662,
+        1.000000277777662
+       ],
+       "median": 1.000000277777662,
+       "bandPct": 0
+      },
+      "blocksPerInsn": {
+       "values": [
+        0.08333357638878762,
+        0.08333357638878762
+       ],
+       "median": 0.08333357638878762,
+       "bandPct": 0
+      },
+      "cpuNsPerInsn": {
+       "values": [
+        8.866716222201575,
+        9.617569798234806
+       ],
+       "median": 9.24214301021819,
+       "bandPct": 8.124236718725095
+      }
+     },
+     "identity": {
+      "checksum": "ad150cad63019a36",
+      "check": "ok"
+     }
+    }
+   },
+   "void": [],
+   "verdict": "regressed",
+   "compare": {
+    "nativeInsnPerInsn": {
+     "deltaPct": 1.0904980606427623,
+     "bandPct": 0.00994640960684138,
+     "thresholdPct": 1,
+     "change": "regressed"
+    },
+    "cyclesPerInsn": {
+     "deltaPct": 7.691544864127252,
+     "bandPct": 4.989719314644766,
+     "thresholdPct": 9.979438629289533,
+     "change": "same"
+    },
+    "dispatchesPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "blocksPerInsn": {
+     "deltaPct": 0,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "cpuNsPerInsn": {
+     "deltaPct": 10.982195586463405,
+     "bandPct": 8.80350996263874,
+     "thresholdPct": 17.60701992527748,
+     "change": "same"
+    }
+   }
+  },
+  {
+   "id": "thread_pingpong",
+   "group": "micro",
+   "workload": "thread_pingpong",
+   "what": "synthetic PE: two threads ping-pong auto-reset events (thread switch per round trip)",
+   "unit": "batches 50..4000",
+   "primary": "instructions",
+   "builds": {
+    "baseline": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        1354842816,
+        1603367487
+       ],
+       "median": 1479105151.5,
+       "bandPct": 16.80236667068359
+      },
+      "cpuMs": {
+       "values": [
+        174.5,
+        229.32
+       ],
+       "median": 201.91,
+       "bandPct": 27.150710712693773
+      },
+      "cycles": {
+       "values": [
+        730444559,
+        923603932
+       ],
+       "median": 827024245.5,
+       "bandPct": 23.355950451394598
+      },
+      "branchMisses": {
+       "values": [
+        2884869,
+        3403029
+       ],
+       "median": 3143949,
+       "bandPct": 16.48118337797464
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        32018,
+        32018
+       ],
+       "median": 32018,
+       "bandPct": 0
+      },
+      "instructionsPerApiCall": {
+       "values": [
+        42315.03579236679,
+        50077.06561933912
+       ],
+       "median": 46196.050705852955,
+       "bandPct": 16.80236667068359
+      }
+     },
+     "identity": {
+      "frameSha": "cf54108b7650531a",
+      "apiCalls": 32018,
+      "blocks": null
+     }
+    },
+    "candidate": {
+     "reps": 2,
+     "okReps": 2,
+     "metrics": {
+      "instructions": {
+       "values": [
+        5214718441,
+        5210304798
+       ],
+       "median": 5212511619.5,
+       "bandPct": 0.08467401748302232
+      },
+      "cpuMs": {
+       "values": [
+        611.91,
+        576.3
+       ],
+       "median": 594.105,
+       "bandPct": 5.9938899689448855
+      },
+      "cycles": {
+       "values": [
+        2658356124,
+        2549334360
+       ],
+       "median": 2603845242,
+       "bandPct": 4.186952520890257
+      },
+      "branchMisses": {
+       "values": [
+        6937628,
+        6722767
+       ],
+       "median": 6830197.5,
+       "bandPct": 3.145750909838259
+      },
+      "blocks": {
+       "values": [
+        null,
+        null
+       ],
+       "median": null,
+       "bandPct": 0
+      },
+      "apiCalls": {
+       "values": [
+        32012,
+        32012
+       ],
+       "median": 32012,
+       "bandPct": 0
+      },
+      "instructionsPerApiCall": {
+       "values": [
+        162898.8642071723,
+        162760.9895664126
+       ],
+       "median": 162829.92688679247,
+       "bandPct": 0.08467401748300803
+      }
+     },
+     "identity": {
+      "frameSha": "cf54108b7650531a",
+      "apiCalls": 32012,
+      "blocks": null
+     }
+    }
+   },
+   "void": [
+    "output changed: apiCalls baseline 32018 vs candidate 32012"
+   ],
+   "verdict": "void",
+   "compare": {
+    "instructions": {
+     "deltaPct": 252.4098076606557,
+     "bandPct": 16.80236667068359,
+     "thresholdPct": 33.60473334136718,
+     "change": "regressed"
+    },
+    "cpuMs": {
+     "deltaPct": 194.24248427517213,
+     "bandPct": 27.150710712693773,
+     "thresholdPct": 54.301421425387545,
+     "change": "regressed"
+    },
+    "cycles": {
+     "deltaPct": 214.84509144296905,
+     "bandPct": 23.355950451394598,
+     "thresholdPct": 46.711900902789196,
+     "change": "regressed"
+    },
+    "branchMisses": {
+     "deltaPct": 117.24899163440628,
+     "bandPct": 16.48118337797464,
+     "thresholdPct": 32.96236675594928,
+     "change": "regressed"
+    },
+    "apiCalls": {
+     "deltaPct": -0.018739459054281964,
+     "bandPct": 0,
+     "thresholdPct": 1,
+     "change": "same"
+    },
+    "instructionsPerApiCall": {
+     "deltaPct": 252.47585973006613,
+     "bandPct": 16.80236667068359,
+     "thresholdPct": 33.60473334136718,
+     "change": "regressed"
+    }
+   }
+  }
+ ]
+}

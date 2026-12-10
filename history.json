@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-10T07:09:56.357Z",
+ "generatedAt": "2026-12-10T07:18:02.998Z",
  "box": "AMD EPYC, 4 vCPU, Node v24.22.1",
  "series": [
   {
@@ -28,13 +28,22 @@
    "primary": "instructions",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 12894791983,
+     "cpuMs": 1173.3400000000001,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 27316769130.5,
-     "cpuMs": 2970.615,
-     "runId": "20261210T070322Z",
-     "workChanged": false
+     "value": 27359591686,
+     "cpuMs": 2273.24,
+     "runId": "20261210T071015Z",
+     "workChanged": true
     },
     {
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
@@ -64,13 +73,22 @@
    "primary": "instructions",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 84449725384,
+     "cpuMs": 4771.495,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 81822590136,
-     "cpuMs": 4589.035,
-     "runId": "20261210T070322Z",
-     "workChanged": false
+     "value": 86074372025,
+     "cpuMs": 4831.5650000000005,
+     "runId": "20261210T071015Z",
+     "workChanged": true
     },
     {
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
@@ -100,13 +118,22 @@
    "primary": "instructions",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 474665758293.5,
+     "cpuMs": 33005.72,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 470067024195,
-     "cpuMs": 27459.574999999997,
-     "runId": "20261210T070322Z",
-     "workChanged": false
+     "value": 472232556627.5,
+     "cpuMs": 33213.095,
+     "runId": "20261210T071015Z",
+     "workChanged": true
     },
     {
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
@@ -136,13 +163,22 @@
    "primary": "instructions",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 695874802490.5,
+     "cpuMs": 46957.62,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 668635528322,
-     "cpuMs": 47390.44,
-     "runId": "20261210T070322Z",
-     "workChanged": false
+     "value": 668622508485,
+     "cpuMs": 42744.59,
+     "runId": "20261210T071015Z",
+     "workChanged": true
     },
     {
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
@@ -172,13 +208,22 @@
    "primary": "instructions",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 92239160594.5,
+     "cpuMs": 7170.49,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 111552503722,
-     "cpuMs": 9020.275,
-     "runId": "20261210T070322Z",
-     "workChanged": false
+     "value": 111555632320.5,
+     "cpuMs": 8440.235,
+     "runId": "20261210T071015Z",
+     "workChanged": true
     },
     {
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
@@ -208,13 +253,22 @@
    "primary": "instructions",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 53921861236,
+     "cpuMs": 5016,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 58319284602,
-     "cpuMs": 4434.97,
-     "runId": "20261210T070322Z",
-     "workChanged": false
+     "value": 58259544053.5,
+     "cpuMs": 6106.889999999999,
+     "runId": "20261210T071015Z",
+     "workChanged": true
     },
     {
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
@@ -244,13 +298,22 @@
    "primary": "instructions",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 2066596422,
+     "cpuMs": 397.5,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 2325399849.5,
-     "cpuMs": 402.33000000000004,
-     "runId": "20261210T070322Z",
-     "workChanged": false
+     "value": 2317323853.5,
+     "cpuMs": 431.145,
+     "runId": "20261210T071015Z",
+     "workChanged": true
     },
     {
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
@@ -280,12 +343,21 @@
    "primary": "instructions",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 2484008470.5,
+     "cpuMs": 471.82000000000005,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 2726364870.5,
-     "cpuMs": 410.115,
-     "runId": "20261210T070322Z",
+     "value": 2655543151,
+     "cpuMs": 426.395,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -316,12 +388,21 @@
    "primary": "instructions",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 794520944,
+     "cpuMs": 67.285,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 1004688773.5,
-     "cpuMs": 74.84,
-     "runId": "20261210T070322Z",
+     "value": 966550396,
+     "cpuMs": 93.805,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -352,12 +433,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 78.52853634166667,
+     "cpuMs": 6.2423621958333335,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 78.52860093333334,
-     "cpuMs": 5.573921583333333,
-     "runId": "20261210T070322Z",
+     "value": 78.52876120833332,
+     "cpuMs": 5.299686120833334,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -388,12 +478,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 99.43934052136625,
+     "cpuMs": 7.04035111303792,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 99.43929585002262,
-     "cpuMs": 8.356941146473256,
-     "runId": "20261210T070322Z",
+     "value": 99.44930757908033,
+     "cpuMs": 7.977150932239473,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -424,12 +523,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 128.34322107999998,
+     "cpuMs": 8.09327396,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 128.44685303,
-     "cpuMs": 9.79111798,
-     "runId": "20261210T070322Z",
+     "value": 128.44320841,
+     "cpuMs": 9.327265,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -460,12 +568,21 @@
    "primary": "cpuMs",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 0.025244975000000003,
+     "cpuMs": 0.025244975000000003,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 0.04361745,
-     "cpuMs": 0.04361745,
-     "runId": "20261210T070322Z",
+     "value": 0.041732624999999995,
+     "cpuMs": 0.041732624999999995,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -496,12 +613,21 @@
    "primary": "cpuMs",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 0.029781525,
+     "cpuMs": 0.029781525,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 0.029569475,
-     "cpuMs": 0.029569475,
-     "runId": "20261210T070322Z",
+     "value": 0.030156249999999996,
+     "cpuMs": 0.030156249999999996,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -532,12 +658,21 @@
    "primary": "cpuMs",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 0.1496646,
+     "cpuMs": 0.1496646,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 0.175767825,
-     "cpuMs": 0.175767825,
-     "runId": "20261210T070322Z",
+     "value": 0.198009675,
+     "cpuMs": 0.198009675,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -568,12 +703,21 @@
    "primary": "cpuMs",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 17.9301662,
+     "cpuMs": 17.9301662,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 16.138528549999997,
-     "cpuMs": 16.138528549999997,
-     "runId": "20261210T070322Z",
+     "value": 27.00458045,
+     "cpuMs": 27.00458045,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -604,12 +748,21 @@
    "primary": "cpuMs",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 0.2911169,
+     "cpuMs": 0.2911169,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 0.265864475,
-     "cpuMs": 0.265864475,
-     "runId": "20261210T070322Z",
+     "value": 0.295826525,
+     "cpuMs": 0.295826525,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -640,12 +793,21 @@
    "primary": "cpuMs",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 0.6939724249999999,
+     "cpuMs": 0.6939724249999999,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 0.703981525,
-     "cpuMs": 0.703981525,
-     "runId": "20261210T070322Z",
+     "value": 0.717567975,
+     "cpuMs": 0.717567975,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -676,12 +838,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 84.80011260714285,
+     "cpuMs": 5.568201457142857,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 84.27217439285714,
-     "cpuMs": 5.595240628571428,
-     "runId": "20261210T070322Z",
+     "value": 84.23306284285715,
+     "cpuMs": 6.996571578571428,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -712,12 +883,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 91.57557170714286,
+     "cpuMs": 5.3186911285714285,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 91.96636529285715,
-     "cpuMs": 5.97415125,
-     "runId": "20261210T070322Z",
+     "value": 91.95922502142858,
+     "cpuMs": 6.581031385714286,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -748,12 +928,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 128.24586969623908,
+     "cpuMs": 6.699325740202278,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 128.8491856452443,
-     "cpuMs": 7.735142639457209,
-     "runId": "20261210T070322Z",
+     "value": 128.845793366262,
+     "cpuMs": 8.453894443831668,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -784,12 +973,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 106.95553346899226,
+     "cpuMs": 9.128031182170542,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 106.92130294573643,
-     "cpuMs": 9.394715077519379,
-     "runId": "20261210T070322Z",
+     "value": 106.92150718992248,
+     "cpuMs": 8.725089844961241,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -901,12 +1099,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 342.8139871503213,
+     "cpuMs": 38.042458938526536,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 373.2637134071648,
-     "cpuMs": 44.02720931976701,
-     "runId": "20261210T070322Z",
+     "value": 341.35739356516086,
+     "cpuMs": 39.90643733906653,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -937,12 +1144,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 690.1896325,
+     "cpuMs": 55.9938525,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 716.0709941666667,
-     "cpuMs": 54.440019166666666,
-     "runId": "20261210T070322Z",
+     "value": 717.7724533333333,
+     "cpuMs": 51.75743333333334,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -973,12 +1189,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 104.10881132169575,
+     "cpuMs": 7.0023254241279655,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 105.72035749236593,
-     "cpuMs": 8.350903805911074,
-     "runId": "20261210T070322Z",
+     "value": 105.7080242719909,
+     "cpuMs": 6.973046910107408,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -1009,12 +1234,21 @@
    "primary": "nativeInsnPerInsn",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 159.76891948517243,
+     "cpuMs": 8.327590710726092,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 161.51118209256302,
-     "cpuMs": 8.47756177323815,
-     "runId": "20261210T070322Z",
+     "value": 161.51119645366813,
+     "cpuMs": 9.24214301021819,
+     "runId": "20261210T071015Z",
      "workChanged": false
     },
     {
@@ -1045,13 +1279,22 @@
    "primary": "instructions",
    "points": [
     {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 1479105151.5,
+     "cpuMs": 201.91,
+     "runId": "20261210T071015Z",
+     "workChanged": false
+    },
+    {
      "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
      "label": "2026-10-23-uplink",
      "date": "2026-10-29T19:48:03-07:00",
-     "value": 5244034913.5,
-     "cpuMs": 513.55,
-     "runId": "20261210T070322Z",
-     "workChanged": false
+     "value": 5212511619.5,
+     "cpuMs": 594.105,
+     "runId": "20261210T071015Z",
+     "workChanged": true
     },
     {
      "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
