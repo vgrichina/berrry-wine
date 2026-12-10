@@ -222,7 +222,8 @@ const FIXED = { lighting: false, specular: false, fog: false, textureFactor: 0xf
     const bytes = file ? fs.readFileSync(file) : null;
     const h = await bootRenderHarness({ fonts: 'none',
       prebuiltModule: bytes ? await WebAssembly.compile(bytes) : null });
-    variants.push({ file, bytes, ...h, device: new Device({ width, height,
+    // --sw-quality=exact|fast|fastest|0..31 (docs/software-quality.md); exact by default.
+    variants.push({ file, bytes, ...h, device: new Device({ width, height, softwareQuality: flag('sw-quality', 'exact'),
       getExports: () => h.exports, getMemory: () => h.memory.buffer }) });
   }
   // D3DCOLOR bytes are B,G,R,A: the fade is black at alpha 0.8.

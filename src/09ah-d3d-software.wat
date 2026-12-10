@@ -1260,7 +1260,7 @@
 ;; arithmetic, stored at $base + the plan's table entry (skipped when -1).
 (func $d3d_software_quad_varyings_batch
   (param $base i32) (param $table i32) (param $a i32) (param $b i32) (param $c i32) (param $vmask i32) (param $imask i32)
-  (param $u v128) (param $v v128) (param $w v128) (param $iw v128) (param $riw v128)
+  (param $u v128) (param $v v128) (param $w v128) (param $iw v128) (param $riw v128) (param $kmask i32)
   (local $j i32) (local $offset i32) (local $dest i32) (local $value v128) (local $finite v128)
   (if (i32.eqz (local.get $imask)) (then (return)))
   (local.set $finite (f32x4.le (f32x4.abs (local.get $riw)) (f32x4.splat (f32.const 3.4028234663852886e38))))
@@ -1274,7 +1274,11 @@
         (i32.add (i32.const 144) (i32.shl (i32.sub (local.get $j) (i32.const 28)) (i32.const 2)))
         (i32.lt_u (local.get $j) (i32.const 28))))
       (local.set $value (v128.const i32x4 0 0 0 0))
-      (if (i32.and (i32.shr_u (local.get $vmask) (local.get $j)) (i32.const 1)) (then
+      ;; sw-quality bit 8: a varying with the same bits at all three
+      ;; vertices of a constant-W triangle is that value times 1/W.
+      (if (i32.and (i32.shr_u (local.get $kmask) (local.get $j)) (i32.const 1)) (then
+        (local.set $value (f32x4.mul (v128.load32_splat (i32.add (local.get $a) (local.get $offset))) (local.get $riw))))
+      (else (if (i32.and (i32.shr_u (local.get $vmask) (local.get $j)) (i32.const 1)) (then
         (local.set $value (f32x4.add (f32x4.add
           (f32x4.mul (local.get $u) (v128.load32_splat (i32.add (local.get $a) (local.get $offset))))
           (f32x4.mul (local.get $v) (v128.load32_splat (i32.add (local.get $b) (local.get $offset)))))
@@ -1282,7 +1286,7 @@
         (local.set $value (if (result v128) (i32.eq (i32x4.bitmask (local.get $finite)) (i32.const 15))
           (then (f32x4.mul (local.get $value) (local.get $riw)))
           (else (v128.bitselect (f32x4.mul (local.get $value) (local.get $riw))
-            (f32x4.div (local.get $value) (local.get $iw)) (local.get $finite)))))))
+            (f32x4.div (local.get $value) (local.get $iw)) (local.get $finite)))))))))
       (v128.store (i32.add (local.get $base) (local.get $dest)) (local.get $value))))
     (br_if $varyings (i32.ne (local.get $imask) (i32.const 0)))))
 
@@ -1461,7 +1465,7 @@
   (local $top0 i32) (local $top1 i32) (local $top2 i32)
   (local $qu v128) (local $qv v128) (local $qw v128) (local $qiw v128) (local $qriw v128)
   (local $qx v128) (local $qy v128) (local $cover v128) (local $qe0 v128) (local $qe1 v128) (local $qe2 v128) (local $simd i32) (local $ez_ok i32) (local $ez_ran i32) (local $imask i32)
-  (local $bq i32) (local $nq i32) (local $was_simd i32)
+  (local $bq i32) (local $nq i32) (local $was_simd i32) (local $kmask i32) (local $kw i32) (local $kiw v128) (local $kriw v128)
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 256))) (then (return (i32.const -1))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031)) (then (return (i32.const -1))))
   (if (i32.le_s (i32.load offset=140 (local.get $ctx)) (i32.const 0)) (then (return (i32.load offset=140 (local.get $ctx)))))
@@ -1552,6 +1556,30 @@
           (i32.eqz (i32.load (i32.add (local.get $c) (local.get $offset))))))
         (then (local.set $vmask (i32.or (local.get $vmask) (i32.shl (i32.const 1) (i32.add (local.get $j) (i32.const 28)))))))
       (local.set $j (i32.add (local.get $j) (i32.const 1))) (br_if $scan_specular (i32.lt_u (local.get $j) (i32.const 4))))
+    ;; sw-quality bit 8 (not bit-exact): a triangle whose three 1/W are the
+    ;; same bits has 1/W = that value at every pixel, and a varying with the
+    ;; same bits at its three vertices is that value times W. The exact path
+    ;; interpolates both, which differs from the constant in the last bits.
+    (local.set $kw (i32.const 0)) (local.set $kmask (i32.const 0))
+    (if (i32.and (global.get $d3d_sw_quality) (i32.const 8)) (then
+      (local.set $kw (i32.and (i32.eq (i32.load offset=12 (local.get $a)) (i32.load offset=12 (local.get $b)))
+        (i32.eq (i32.load offset=12 (local.get $a)) (i32.load offset=12 (local.get $c)))))
+      (if (local.get $kw) (then
+        (local.set $kiw (v128.load32_splat offset=12 (local.get $a)))
+        (local.set $kriw (f32x4.div (f32x4.splat (f32.const 1)) (local.get $kiw)))
+        (local.set $kw (i32.eq (i32x4.bitmask (f32x4.le (f32x4.abs (local.get $kriw)) (f32x4.splat (f32.const 3.4028234663852886e38)))) (i32.const 15)))))
+      (if (local.get $kw) (then
+        (local.set $j (i32.const 0))
+        (loop $kscan
+          (local.set $offset (select
+            (i32.add (i32.const 16) (i32.shl (local.get $j) (i32.const 2)))
+            (i32.add (i32.const 144) (i32.shl (i32.sub (local.get $j) (i32.const 28)) (i32.const 2)))
+            (i32.lt_u (local.get $j) (i32.const 28))))
+          (if (i32.and (i32.eq (i32.load (i32.add (local.get $a) (local.get $offset))) (i32.load (i32.add (local.get $b) (local.get $offset))))
+              (i32.eq (i32.load (i32.add (local.get $a) (local.get $offset))) (i32.load (i32.add (local.get $c) (local.get $offset)))))
+            (then (local.set $kmask (i32.or (local.get $kmask) (i32.shl (i32.const 1) (local.get $j))))))
+          (local.set $j (i32.add (local.get $j) (i32.const 1))) (br_if $kscan (i32.lt_u (local.get $j) (i32.const 32))))
+        (local.set $kmask (i32.and (local.get $kmask) (local.get $vmask)))))))
     (local.set $vmask_valid (i32.const 1))))
     (block $quad
     ;; Coverage first: a solid-fill quad with no covered lane (most of a
@@ -1587,8 +1615,10 @@
         (f32.store offset=212 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 1 (local.get $cover))))
         (f32.store offset=216 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 2 (local.get $cover))))
         (f32.store offset=220 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 3 (local.get $cover))))
+        (if (local.get $kw) (then (local.set $qiw (local.get $kiw)) (local.set $qriw (local.get $kriw)))
+        (else
         (local.set $qiw (call $d3d_software_interp4 (local.get $a) (local.get $b) (local.get $c) (i32.const 12) (local.get $qu) (local.get $qv) (local.get $qw)))
-        (local.set $qriw (f32x4.div (f32x4.splat (f32.const 1)) (local.get $qiw)))
+        (local.set $qriw (f32x4.div (f32x4.splat (f32.const 1)) (local.get $qiw)))))
         (local.set $cover (call $d3d_software_interp4 (local.get $a) (local.get $b) (local.get $c) (i32.const 128) (local.get $qu) (local.get $qv) (local.get $qw)))
         (v128.store offset=264 (local.get $ctx) (v128.bitselect
           (f32x4.mul (local.get $cover) (local.get $qriw)) (f32x4.div (local.get $cover) (local.get $qiw))
@@ -1769,7 +1799,7 @@
           (i32.add (local.get $vm) (i32.add (i32.const 37600) (i32.shl (local.get $nq) (i32.const 6))))
           (i32.add (local.get $vm) (i32.const 32864))
           (local.get $a) (local.get $b) (local.get $c) (local.get $vmask) (local.get $imask)
-          (local.get $qu) (local.get $qv) (local.get $qw) (local.get $qiw) (local.get $qriw))
+          (local.get $qu) (local.get $qv) (local.get $qw) (local.get $qiw) (local.get $qriw) (local.get $kmask))
         (local.set $nq (i32.add (local.get $nq) (i32.const 1)))
         (if (i32.eq (local.get $nq) (local.get $bq)) (then
           (if (local.get $nq) (then
