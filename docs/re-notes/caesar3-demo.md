@@ -1,5 +1,55 @@
 # Caesar III demo
 
+## Current headless startup diagnosis (2026-12-10)
+
+Run `caesar3-title-input-20261210T2664` reproduced ordinary title → main
+menu → Start new game → name entry on current main, accepting a typed `C`.
+No missing Win32, DirectDraw or input contract was reproduced, so no runtime
+change is justified by this investigation. This does not identify the cause of
+an unspecified earlier title-click failure.
+
+CLI pointer coordinates are **canvas pixels**. Without `--screen`, the canvas
+is 640×480; Caesar's DirectDraw mode and guest client are 800×600. The visible
+Start new game button is therefore at canvas `(320,138)`, mapped to guest
+`(400,172)`. Sending canvas `(400,172)` instead delivers guest `(500,215)`;
+the trace confirms delivery to the wrong menu position, and name entry does
+not open. Alternatively, use `--screen=800x600` with the existing gameplay
+test's `(400,172)` coordinates. The scaling itself works correctly.
+
+The first observed batch-700 frame was still the initialization background
+with a blank white panel, not the title or ready menu. Its early press/release
+(750/790) were both consumed at batch 799. Later input on the actual title
+works: in the fresh default-canvas run, move `(320,400)` at 1040, down at
+1080, and up at 1120 dismiss the title; batch 1400 shows the menu. Move
+`(320,138)` at 1440, down at 1480, and up at 1520 open name entry. Ordinary
+keydown/keypress/keyup `67` at 1930/1931/1932 enter `C`; batch 2000 shows
+the name dialog and a read-only dump of `0x57eb3c` is `43 00 … 00`.
+These are observed brackets for this bounded route, not new readiness delays
+or universal batch thresholds. Keep separate mouse press/release execution
+slices, as in the existing gameplay test.
+
+All edges were dequeued and entered `DispatchMessageA` for hwnd `0x10001`;
+pointer-state observations agree with the mapped positions. Dispatch tracing
+observes entry, not wndproc completion; the reviewed menu/name images and
+typed buffer independently demonstrate guest response. The normal existing
+empty-name compatibility profile was active, with no additional guest writes,
+snapshot restore, forced redraw or media change.
+
+Validation used Node 24.18.1 and the normal locked full build (PASS), module
+SHA-256 `ba27df4c6310d8bab61fce8bf660c3396fb442584f24a4fe64140611f8901410`,
+rebuilt at `13c089f3bd326320fbbba3f60ef948cf985af096`. The focused
+`test-cli-tick-ms-input.js --source-only` and
+`test-renderer-input-button-hold.js` passed (89 input-hold checks).
+Three bounded guest scopes exited 0 with no leaked processes. An initial
+occupied-lock attempt launched nothing; an invalid relative supervisor
+deadline was rejected before launch and is retained separately.
+
+Evidence is `scratch/runs/caesar3-title-input-20261210T2664/` (selected PNGs,
+input logs, native closure receipts, module and source recovery metadata).
+`scratch/perf-suite/caesar3_demo/title-input-preparation-20261210T2664.json`
+is preparation only: no CPU/FPS measurement, replay/capture reconstruction,
+city gameplay or performance promotion. No box was created.
+
 ## Payload
 
 The playable payload is produced by the original Sierra/Impressions demo
