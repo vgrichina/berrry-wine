@@ -1512,34 +1512,29 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
   ;; 403: IsRectEmpty — STUB: unimplemented
   ;; IsRectEmpty(lpRect=arg0) → BOOL. Empty iff right<=left OR bottom<=top.
   (func $handle_IsRectEmpty (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $r i32)
     (if (i32.eqz (local.get $arg0))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 1))
             (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
             (return)))
-    (local.set $r (call $g2w (local.get $arg0)))
     (i32.store offset=0 (global.get $reg_base) (i32.or
-        (i32.le_s (load.field Rect right (local.get $r))   ;; right
-                  (load.field Rect left (local.get $r)))                             ;; left
-        (i32.le_s (load.field Rect bottom (local.get $r))  ;; bottom
-                  (load.field Rect top (local.get $r)))))  ;; top
+        (i32.le_s (call $gl32 (i32.add (local.get $arg0) (offset-of Rect right)))   ;; right
+                  (call $gl32 (i32.add (local.get $arg0) (offset-of Rect left))))                             ;; left
+        (i32.le_s (call $gl32 (i32.add (local.get $arg0) (offset-of Rect bottom)))  ;; bottom
+                  (call $gl32 (i32.add (local.get $arg0) (offset-of Rect top))))))  ;; top
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
   ;; 404: EqualRect(lprc1, lprc2) → BOOL. Compares 4 LONGs (16 bytes).
   (func $handle_EqualRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $a i32) (local $b i32)
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (if (i32.or (i32.eqz (local.get $arg0)) (i32.eqz (local.get $arg1)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
       (else
-        (local.set $a (call $g2w (local.get $arg0)))
-        (local.set $b (call $g2w (local.get $arg1)))
         (if (i32.or
-              (i32.or (i32.ne (load.field Rect left (local.get $a)) (load.field Rect left (local.get $b)))
-                      (i32.ne (load.field.memarg Rect top (local.get $a)) (load.field.memarg Rect top (local.get $b))))
-              (i32.or (i32.ne (load.field.memarg Rect right (local.get $a)) (load.field.memarg Rect right (local.get $b)))
-                      (i32.ne (load.field.memarg Rect bottom (local.get $a)) (load.field.memarg Rect bottom (local.get $b)))))
+              (i32.or (i32.ne (call $gl32 (i32.add (local.get $arg0) (offset-of Rect left))) (call $gl32 (i32.add (local.get $arg1) (offset-of Rect left))))
+                      (i32.ne (call $gl32 (i32.add (local.get $arg0) (offset-of Rect top))) (call $gl32 (i32.add (local.get $arg1) (offset-of Rect top)))))
+              (i32.or (i32.ne (call $gl32 (i32.add (local.get $arg0) (offset-of Rect right))) (call $gl32 (i32.add (local.get $arg1) (offset-of Rect right))))
+                      (i32.ne (call $gl32 (i32.add (local.get $arg0) (offset-of Rect bottom))) (call $gl32 (i32.add (local.get $arg1) (offset-of Rect bottom))))))
           (then (i32.store offset=0 (global.get $reg_base) (i32.const 0))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))  ;; stdcall, 2 args
   )
