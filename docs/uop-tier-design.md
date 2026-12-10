@@ -5286,3 +5286,74 @@ Full boots without snapshots (ctl twice, mmx twice on Deus Ex) gave the same
 PNG and API counts. Deus Ex's guest hash differs between two boots of the
 *same* arm, so it cannot decide; Heroes III's is stable and identical across
 arms.
+
+### 34.4 A/B on bx_65zfka6v
+
+- **Box and module.** bx_65zfka6v: AMD EPYC KVM, 4 vCPU, node v24.22.1.
+  The module was built on the box from c1e448052 plus the change, sha256
+  `8b82e1b1…`, byte-identical to the laptop build.
+- **Arms.** Runtime flags on that one module:
+  - `ctl` = `--uop-mmx=decline`;
+  - `mmx` = defaults;
+  - `nul` = ctl again, from ctl's snapshot (null band).
+- **Method.** As in §33.2: per-arm `--branch-clock` snapshots, a fixed-work
+  replay to the end batch, arm order rotated per rep, one run at a time,
+  n = 10.
+- **Workloads.**
+  - Jazz2: 14400 → 22000.
+  - H3: 4700 → 5540.
+  - Deus Ex: 450 → 800, with the §16.4 flags.
+  - Unreal SE: 900 → 1800, with the §16.4 flags.
+- **Columns.** Each cell is the median of the paired per-rep change vs ctl,
+  with [min, max]. Evidence: `scratch/runs/20261210-uop-mmx/`.
+
+| workload | arm | instructions:u | cycles:u | user CPU |
+|---|---|---|---|---|
+| Jazz2 | mmx | **−6.81%** [−8.04, −4.24] | −0.86% [−12.6, +12.6] | +3.7% [−20.6, +17.7] |
+| | nul | +0.13% [−1.35, +0.99] | +4.88% [−15.6, +16.8] | +5.8% [−21.6, +20.3] |
+| Heroes III | mmx | −0.32% [−0.65, −0.07] | +0.47% [−11.6, +20.7] | +0.1% [−10.5, +26.1] |
+| | nul | −0.10% [−0.33, +0.30] | −3.13% [−25.7, +31.6] | −1.6% [−28.9, +53.5] |
+| Deus Ex | mmx | **−40.52%** [−40.58, −40.44] | **−36.42%** [−49.5, −32.4] | **−34.3%** [−51.5, −31.2] |
+| | nul | +0.04% [−0.12, +0.12] | +2.86% [−17.6, +27.8] | +4.8% [−20.1, +40.4] |
+| Unreal SE | mmx | **−39.86%** [−39.87, −39.85] | **−37.25%** [−49.4, −33.0] | **−36.4%** [−50.3, −31.1] |
+| | nul | −0.00% [−0.02, +0.01] | −2.50% [−13.7, +22.9] | −3.0% [−16.2, +27.6] |
+
+- **Deus Ex and Unreal SE.** These get §16.4's win back: −50% / −35% user
+  CPU then, −34% / −36% now, with the new image publishing in every MX op.
+- **Jazz2.** −6.8% instructions. Cycles are within the null band.
+- **Heroes III.** Neutral. The window's MMX (36 heads, the Miles service
+  thread and Smacker) was not a large share. Per thread, the tier's enters
+  on the Miles thread (`tid=1`) are unchanged at 24.9M. The 36 refused
+  heads became installs, plus 3 `head-unsupported` and 1 `call-indirect`.
+  `mx-svc` = 0 on every thread of every app: no app loop met a
+  stale-image read. Only the unit test's mixed loops did (956 services).
+
+Refused heads, ctl → mmx (decline counters at the end of each replay):
+
+| app | `mmx-declined` (ctl) | after |
+|---|---|---|
+| Jazz2 | 72 | 0; no-backedge 31→30, call-indirect 10→9, program-too-big 2→3 |
+| Heroes III | 36 | 0; head-unsupported 36→39, call-indirect 18→19 |
+| Deus Ex | 89 | 0; no-backedge 164→165 |
+| Unreal SE | 197 | 0; no-backedge 67→65 |
+
+No head was refused with 29 `mmx-form` (psadbw) or 30 `stack-fwd` in these
+windows.
+
+### 34.5 Native code
+
+The program is `$uop_fast`, which stays call-free with no added spills.
+Captures are in `native/`, made with `tools/wasm-native.js`.
+
+| | base c1e448052 (`bd223f3e…`) | this change (`8b82e1b1…`) |
+|---|---|---|
+| x86-64 SM 163.0b2 Ion | 21160 B | 22168 B, 0 calls, no rsp/rbp spills |
+| x86-64 V8 16.1.127 TurboFan | 21952 B | 23168 B, only the 4 out-of-line trap/stack-guard stubs |
+| arm64 SM 155.0b4 Ion | 20632 B | 21672 B, 0 calls, sp refs 5 = base |
+| arm64 V8 15.4.49 TurboFan | 17440 B | 18528 B, 4 stub `bl` = base, 52/30 sp stores/loads = base |
+
+`mx-put`'s publish is about 1 KB of code across the five writer arms: a
+select pair for the f64, an and-not for the raw tag, a store16, an
+or-into-mask and two global sets. `$uop_mx_svc` (242 B Ion / 832 B
+TurboFan on x86-64) is cold: it is reached only from `$uop_run`, and its 4
+calls are `$phys80_materialize`.
