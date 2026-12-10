@@ -529,6 +529,7 @@
   "lib/vfs-overlay.js#drives": "unclassified",
   "lib/vfs-overlay.js#failedPaths": "unclassified",
   "lib/vfs-overlay.js#originals": "unclassified",
+  "lib/vfs-overlay.js#revisions": "derived",
   "lib/vlan-wire.js#_arrivalListeners": "wiring",
   "lib/vlan-wire.js#children": "unclassified",
   "lib/vlan-wire.js#endpoints": "unclassified",

@@ -701,6 +701,14 @@ normalized path, last-write-wins, in three kinds:
   `readOnlyDrives` drive is never recorded — `D:\` is the mounted disc, and
   its content is content, not state.
 
+Snapshot restore also queues its saved dirty files and deleted paths for the
+overlay journal after continuation and mapping restore succeeds. Clean mounted
+inputs are not queued. The normal flush, failure and retry rules still apply,
+so a successful checkpoint followed by fresh hydration preserves restored save
+bytes and deletions. Detaching the overlay releases its restore notification hook.
+Failed batches retain their obligations, but retry marks cannot replace a newer
+change already consumed by a queued flush, including file or directory recreation.
+
 **Read-only mounts refuse writes.** `VirtualFS` already declines
 `createFile`-for-write, `writeFile`, `setEndOfFile`, `deleteFile`,
 `createDirectory`, `removeDirectory`, `moveFile` and `copyFile` onto a
