@@ -1998,3 +1998,13 @@ pass. No further quest/Den/loot/kill progress. LOCAL9c observation tools are not
 published runtime. CPU/FPS stay null: full original/record/replay and quiet CPU
 remain pending the runtime/media capture-placement exception. See the
 [2116 window, exact recipe and literal negative scopes](../perf/diablo2-current-main-service-gameplay-performance-window-20261208T2116.md).
+
+## 2026-12-10 2568: exact ACTIVE WARP prefix blocked by missing bytes
+
+The requested paired2271..2303 full-state capture did not start: the retained
+2332 capture5-start and boot seed WASNAPs, config and raw numeric proof are
+absent locally. The surviving exact module pair and51 files remain unchanged.
+The missing64,035,206-byte2332 evidence archive is pinned by its original
+SHA-256; offline executable recovery and an explicitly incomplete unique2568
+suite are retained. No box/runtime, new CPU sample, substitute boot or guest
+state/input change occurred. See the [precise blocker and recovery target](diablo2-active-full-capture-prefix-20261210T2568.md).
