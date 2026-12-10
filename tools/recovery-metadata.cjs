@@ -46,17 +46,31 @@ class Closure {
   constructor({resolve = x => x.path, gitRoot, maxFiles = 10000,
     maxReferences = 200000, maxNodes = 20000000, maxDepth = 256,
     maxJsonBytes = 64 * 1024 * 1024, maxBytes = 16 * 1024 ** 3,
-    timeoutMs = 120000} = {}) {
+    maxBodyBytes = 256 * 1024 * 1024,
+    timeoutMs = 120000, jsonCacheDirectory, jsonOrigins = [], retainJson = true} = {}) {
     this.resolve = resolve; this.gitRoot = gitRoot;
-    this.limits = {maxFiles, maxReferences, maxNodes, maxDepth, maxJsonBytes, maxBytes};
+    this.limits = {maxFiles, maxReferences, maxNodes, maxDepth, maxJsonBytes, maxBytes, maxBodyBytes};
     check(Object.values(this.limits).every(n => Number.isSafeInteger(n) && n > 0), 'finite positive limits');
     check(Number.isSafeInteger(timeoutMs) && timeoutMs > 0, 'finite timeout');
     this.deadline = Date.now() + timeoutMs;
-    this.files = new Map(); this.identities = new Map(); this.scanned = new Set();
+    // Optional disk cache keeps a large shared JSON DAG out of the JS heap.
+    // Non-JSON inputs retain their streamed actual identity, never their body.
+    this.jsonCacheDirectory = jsonCacheDirectory;
+    this.retainJson = retainJson;
+    this.jsonOrigins = new Set(jsonOrigins);
+    this.jsonIdentities = new Set(jsonOrigins.filter(f => !f.startsWith('git:'))
+      .map(f => fingerprint(stat(f))));
+    if (jsonCacheDirectory) {
+      check(path.isAbsolute(jsonCacheDirectory), 'absolute JSON cache directory');
+      fs.mkdirSync(jsonCacheDirectory); // Private, exclusive task-owned directory.
+    }
+    this.files = new Map(); this.identities = new Map(); this.origins = new Map(); this.scanned = new Set();
     this.transportReceipts = new Map();
     this.observedMediaReceipts = new Map();
     this.evidenceLeaves = new Map();
-    this.stats = {references: 0, nodes: 0, hashedFiles: 0, hashedBytes: 0, jsonFiles: 0};
+    this.stats = {references: 0, nodes: 0, hashedFiles: 0, hashedBytes: 0, jsonFiles: 0,
+      localReads: 0, gitReads: 0, cacheReads: 0, cacheBytes: 0,
+      bodyReads: 0, bodyBytes: 0};
   }
   guard() { check(Date.now() <= this.deadline, 'closure deadline'); }
   add(x, scan = true) {
@@ -76,50 +90,73 @@ class Closure {
       'conflicting pin ' + x.path);
     const origin = this.resolve(x);
     check(typeof origin === 'string', 'origin ' + x.path);
+    if (old) check(old.origin === origin, 'origin changed ' + x.path);
+    const wantsJson = this.retainJson && (x.path.endsWith('.json') || this.jsonOrigins.has(origin));
     let b, identity, record;
-    const git = /^git:([a-f0-9]{40}):(.+)$/.exec(origin);
+    const git = /^git:([a-f0-9]{40}):([\s\S]+)$/.exec(origin);
     if (git) {
-      check(this.gitRoot && !git[2].startsWith('/') && !git[2].split('/').includes('..'), 'Git origin');
+      check(this.gitRoot && path.posix.normalize(git[2]) === git[2] &&
+        !git[2].startsWith('/') && !git[2].split('/').includes('..'), 'Git origin');
       identity = origin;
       record = this.identities.get(identity);
-      if (!record) b = cp.execFileSync('git', ['show', git[1] + ':' + git[2]],
-        {cwd: this.gitRoot, maxBuffer: this.limits.maxJsonBytes, timeout: Math.max(1, this.deadline - Date.now())});
+      if (!record) {
+        this.stats.gitReads++;
+        b = cp.execFileSync('git', ['show', git[1] + ':' + git[2]],
+          {cwd: this.gitRoot, maxBuffer: this.limits.maxJsonBytes, timeout: Math.max(1, this.deadline - Date.now())});
+      }
     } else {
-      check(path.isAbsolute(origin), 'absolute permanent origin');
+      check(path.isAbsolute(origin) && path.normalize(origin) === origin, 'absolute permanent origin');
       const before = stat(origin);
       check(before.isFile(), 'regular origin ' + origin);
       identity = fingerprint(before);
+      check(!this.origins.has(origin) || this.origins.get(origin) === identity,
+        'frozen origin changed ' + origin);
       record = this.identities.get(identity);
       if (!record) {
         const size = Number(before.size);
         check(Number.isSafeInteger(size) && this.stats.hashedBytes + size <= this.limits.maxBytes, 'byte bound');
-        const isJson = x.path.endsWith('.json');
+        const isJson = wantsJson || (this.retainJson && this.jsonIdentities.has(identity));
         check(!isJson || size <= this.limits.maxJsonBytes, 'JSON byte bound');
         const fd = fs.openSync(origin, 'r'), h = crypto.createHash('sha256');
         const buf = Buffer.allocUnsafe(Math.min(8 * 1024 * 1024, Math.max(1, size)));
         const parts = []; let bytes = 0;
+        const cacheFile = isJson && this.jsonCacheDirectory ?
+          path.join(this.jsonCacheDirectory, String(this.identities.size)) : undefined;
+        const cacheFd = cacheFile ? fs.openSync(cacheFile, 'wx', 0o600) : undefined;
+        this.stats.localReads++;
         try {
           for (;;) {
             this.guard(); const n = fs.readSync(fd, buf, 0, buf.length, null); if (!n) break;
             bytes += n; check(bytes <= size, 'origin grew'); h.update(buf.subarray(0, n));
-            if (isJson) parts.push(Buffer.from(buf.subarray(0, n)));
+            if (cacheFd !== undefined) fs.writeFileSync(cacheFd, buf.subarray(0, n));
+            else if (isJson) parts.push(Buffer.from(buf.subarray(0, n)));
           }
           check(fingerprint(fs.fstatSync(fd, {bigint: true})) === identity && bytes === size,
             'origin changed while hashing ' + origin);
           fs.fsyncSync(fd);
-        } finally { fs.closeSync(fd); }
+          if (cacheFd !== undefined) fs.fsyncSync(cacheFd);
+        } finally { fs.closeSync(fd); if (cacheFd !== undefined) fs.closeSync(cacheFd); }
         check(fingerprint(stat(origin)) === identity, 'origin replaced ' + origin);
-        record = {bytes, sha256: h.digest('hex'), json: isJson ? Buffer.concat(parts) : undefined};
+        record = {bytes, sha256: h.digest('hex'), cacheFile,
+          json: isJson && !cacheFile ? Buffer.concat(parts) : undefined};
       }
     }
-    if (!record) record = {bytes: b.length, sha256: sha(b), json: x.path.endsWith('.json') ? b : undefined};
+    if (!record) {
+      record = {bytes: b.length, sha256: sha(b), json: wantsJson ? b : undefined};
+      if (wantsJson && this.jsonCacheDirectory) {
+        record.cacheFile = path.join(this.jsonCacheDirectory, String(this.identities.size));
+        durableWrite(record.cacheFile, b); record.json = undefined;
+      }
+    }
     check(record.sha256 === x.sha256 && (x.bytes === undefined || record.bytes === x.bytes), 'artifact drift ' + x.path);
     // Memoize only after the actual length/hash have satisfied this pin.
     if (!this.identities.has(identity)) {
       check(this.stats.hashedBytes + record.bytes <= this.limits.maxBytes, 'byte bound');
       this.stats.hashedFiles++; this.stats.hashedBytes += record.bytes;
+      if (record.cacheFile) this.stats.cacheBytes += record.bytes;
       this.identities.set(identity, record);
     }
+    this.origins.set(origin, identity);
     if (!old) {
       check(this.files.size < this.limits.maxFiles, 'file bound');
       this.files.set(x.path, {path: x.path, bytes: record.bytes, sha256: record.sha256, origin});
@@ -127,7 +164,7 @@ class Closure {
     if (scan && x.path.endsWith('.json') && !this.scanned.has(x.path)) {
       check(record.bytes <= this.limits.maxJsonBytes, 'JSON byte bound');
       // A hardlink first visited as a non-JSON file may have no retained JSON bytes.
-      const data = record.json || (git ? b : fs.readFileSync(origin));
+      const data = record.json || (record.cacheFile ? this.cachedBytes(record) : this.readBytes(x));
       check(data && data.length === record.bytes && (record.json || sha(data) === record.sha256), 'JSON identity');
       const value = JSON.parse(data); this.scanned.add(x.path); this.stats.jsonFiles++;
       const historical = this.transportReceipts.get(x.path);
@@ -154,6 +191,46 @@ class Closure {
       } else this.scan(value);
     }
     return this.files.get(x.path);
+  }
+  cachedBytes(record) {
+    this.guard(); this.stats.cacheReads++;
+    const data = fs.readFileSync(record.cacheFile);
+    check(data.length === record.bytes && sha(data) === record.sha256, 'JSON cache identity');
+    return data;
+  }
+  readBytes(x) {
+    check(!this.failed, 'failed closure cannot be reused');
+    try { return this.readBytesValidated(x); }
+    catch (error) { this.failed = true; throw error; }
+  }
+  readBytesValidated(x) {
+    const f = this.add(x, false), git = /^git:/.test(f.origin);
+    const record = this.identities.get(git ? f.origin : fingerprint(stat(f.origin)));
+    check(record, 'missing actual identity');
+    if (record.json) return record.json;
+    if (record.cacheFile) return this.cachedBytes(record);
+    // Used by historical object reconstruction, never the traversal fast path.
+    check(f.bytes <= this.limits.maxBodyBytes, 'body byte bound');
+    this.stats.bodyReads++; this.stats.bodyBytes += f.bytes;
+    let b;
+    if (git) b = cp.execFileSync('git', ['show', f.origin.slice(4)],
+      {cwd: this.gitRoot, maxBuffer: this.limits.maxBodyBytes, timeout: Math.max(1, this.deadline - Date.now())});
+    else {
+      const fd = fs.openSync(f.origin, 'r');
+      try {
+        check(fingerprint(fs.fstatSync(fd, {bigint: true})) === this.origins.get(f.origin), 'frozen body changed');
+        b = Buffer.allocUnsafe(f.bytes); let offset = 0;
+        while (offset < b.length) {
+          this.guard();
+          const n = fs.readSync(fd, b, offset, Math.min(8 * 1024 * 1024, b.length - offset), null);
+          check(n > 0, 'body truncated'); offset += n;
+        }
+        check(fs.readSync(fd, Buffer.alloc(1), 0, 1, null) === 0 &&
+          fingerprint(fs.fstatSync(fd, {bigint: true})) === this.origins.get(f.origin), 'body changed');
+      } finally { fs.closeSync(fd); }
+    }
+    check(b.length === f.bytes && sha(b) === f.sha256, 'read identity');
+    return b;
   }
   historicalTransportReceipt(x) {
     check(!this.scanned.has(x.path), 'transport role must precede traversal');
@@ -189,6 +266,7 @@ class Closure {
     if (!this.queue) this.queue = [];
     this.queue.push([value, 0]);
     if (this.draining) return;
+    this.scanObjects = new WeakSet();
     this.draining = true;
     const stack = this.queue;
     try {
@@ -197,6 +275,10 @@ class Closure {
       if (!v || typeof v !== 'object') continue;
       check(++this.stats.nodes <= this.limits.maxNodes && depth <= this.limits.maxDepth, 'JSON traversal bound');
       if (typeof v.path === 'string' && path.isAbsolute(v.path) && /^[a-f0-9]{64}$/.test(v.sha256 || '')) this.add(v);
+      // Validate every declaration edge even for an already seen JS object;
+      // expand its children once. JSON files are independently scanned by path.
+      if (this.scanObjects.has(v)) continue;
+      this.scanObjects.add(v);
       for (const x of Object.values(v)) stack.push([x, depth + 1]);
     }
     } finally { this.draining = false; }
@@ -204,7 +286,9 @@ class Closure {
   assertUnchanged() {
     check(!this.failed, 'failed closure cannot be reused');
     for (const f of this.files.values()) if (!f.origin.startsWith('git:')) {
-      this.guard(); const record = this.identities.get(fingerprint(stat(f.origin)));
+      this.guard(); const identity = fingerprint(stat(f.origin));
+      const record = this.identities.get(identity);
+      check(identity === this.origins.get(f.origin), 'origin changed after validation ' + f.origin);
       check(record && record.sha256 === f.sha256 && record.bytes === f.bytes,
         'origin changed after validation ' + f.origin);
     }

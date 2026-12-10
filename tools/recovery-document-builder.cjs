@@ -87,6 +87,7 @@ function exactPin(pin) {
   return pin;
 }
 function verifiedBytes(closure, pin) {
+  if (typeof closure.readBytes === 'function') return closure.readBytes(pin);
   const file = closure.add(pin, false), git = /^git:([a-f0-9]{40}):(.+)$/.exec(file.origin);
   const bytes = git ? cp.execFileSync('git', ['show', git[1] + ':' + git[2]],
     {cwd: closure.gitRoot, maxBuffer: closure.limits.maxBytes,
