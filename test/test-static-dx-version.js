@@ -161,7 +161,9 @@ async function main() {
     belowSize === 92 && e.test_call_GetFileVersionInfoA(buf, 0, belowSize, block) === 1 &&
     e.test_call_VerQueryValueA(block, writeAscii('\\'), outPtr, outLen) === 1 &&
     dv.getUint32(wa(dv.getUint32(wa(outPtr), true)) + 8, true) === 0x00040005);
-  ctx.vfs.files.set(filename.toLowerCase(), {data: boot.directXModuleStub('DDRAW.DLL'), attrs: 0x20});
+  // An unversioned module (D3DRM's placeholder bytes; DDRAW/DSOUND's are
+  // versioned now) installed under DPLAYX's name, without staticModule.
+  ctx.vfs.files.set(filename.toLowerCase(), {data: boot.directXModuleStub('D3DRM.DLL'), attrs: 0x20});
   boot.mountDirectXSystemModules(ctx.vfs);
   check('installed unversioned DPLAYX never inherits emulator identity', e.test_call_GetFileVersionInfoSizeA(buf, 0) === 0);
 
