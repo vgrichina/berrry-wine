@@ -144,6 +144,10 @@
   ;;   77 MXTO32 d a                          i32 slot d = low half of cell a
   ;;  114 MXST32 s base idx sc disp w x       the 4 bytes at the address = the
   ;;                                          low half of cell s (73's arm)
+  ;;  115 BSWAP d a                           d = a byte-reversed (07e kind 36)
+  ;;  116 ROTF cf of n                        unless n is 0, the record
+  ;;                                          $set_flags_rotate writes over the
+  ;;                                          one in the globals (07e kind 38)
   ;; Every one keeps 06c's physical-image contract (see "MMX" at the X87N
   ;; macros): a register written gets its f64, SE 0xFFFF and valid bit, the
   ;; instruction's last op sets TOP 0 / all tags valid, and a read of a
@@ -3124,7 +3128,7 @@
       (block $miss
       (block $c146 (block $c145 (block $c144 (block $c143
       (block $n142 (block $n140 (block $n139 (block $n138 (block $n137 (block $n136 (block $n135 (block $n134 (block $n133 (block $n131 (block $n130 (block $n127 (block $n121 (block $n120
-      (block $c113 (block $c112 (block $c109 (block $c108
+      (block $c116 (block $c115 (block $c113 (block $c112 (block $c109 (block $c108
       (block $c107 (block $c106 (block $xar (block $c105 (block $c104 (block $c103 (block $c102
       (block $c101 (block $c100 (block $c99 (block $c98 (block $c97 (block $c96 (block $c95
       (block $c94 (block $c93 (block $xlo (block $c92 (block $c91
@@ -3167,8 +3171,8 @@
                   ;; 112 RETX (a service op only while a pending observer
                   ;; is armed), 113 EXITR
                   $c112 $c113
-                  ;; 114 MXST32 (73's arm); 115-119 not emitted here
-                  $c73 $c0 $c0 $c0 $c0 $c0
+                  ;; 114 MXST32 (73's arm); 115 BSWAP; 116 ROTF; 117-119 not emitted here
+                  $c73 $c115 $c116 $c0 $c0 $c0
                   ;; 120-142 native SSE (--uop-sse-native). The forms that
                   ;; need a call (122-126, 128, 129, 132, 141) are service
                   ;; ops: $uop_run's $uop_cold_op runs the same arm.
@@ -4341,6 +4345,47 @@
                 (global.set $uop_bexit (i32.const 1))
                 (global.set $uop_io_budget (i32.const 0))))
         (return (local.get $pc)))
+        ;; 115 BSWAP d a -- d = a with its bytes reversed ($th_bswap; no
+        ;; flags). Two rotates and a mask pair.
+        (local.set $v (i32.load (i32.load offset=8 (local.get $pc))))
+        (i32.store (i32.load offset=4 (local.get $pc))
+          (i32.or (i32.and (i32.rotl (local.get $v) (i32.const 8)) (i32.const 0x00FF00FF))
+                  (i32.and (i32.rotr (local.get $v) (i32.const 8)) (i32.const 0xFF00FF00))))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 12))) (br $L))
+        ;; 116 ROTF cf of n -- a rotate's flags ($set_flags_rotate): CF and OF
+        ;; are cf and of, ZF/SF/PF/AF the incoming record's, read as $get_zf /
+        ;; $get_sf / $get_pf / $get_af read them, packed into exact raw mode 9.
+        ;; A count n of 0 leaves the incoming record alone.
+        (if (i32.load (i32.load offset=12 (local.get $pc)))
+          (then
+            (local.set $k (global.get $flag_op))
+            (local.set $t (global.get $flag_res))
+            (local.set $v (global.get $flag_a))
+            ;; SF into bit 3, PF bit 1, AF bit 2 of $p
+            (local.set $p
+              (if (result i32) (i32.eq (local.get $k) (i32.const 9))
+                (then (i32.and (local.get $v) (i32.const 14)))
+                (else
+                  (i32.or
+                    (i32.or (i32.shl (i32.and (i32.shr_u (local.get $t) (global.get $flag_sign_shift)) (i32.const 1)) (i32.const 3))
+                            (i32.shl (i32.eqz (i32.and (i32.popcnt (i32.and (local.get $t) (i32.const 0xFF))) (i32.const 1)))
+                                     (i32.const 1)))
+                    (select
+                      (i32.and (i32.shr_u (i32.xor (i32.xor (local.get $v) (global.get $flag_b)) (local.get $t)) (i32.const 2))
+                               (i32.const 4))
+                      (i32.const 0)
+                      (i32.or (i32.lt_u (i32.sub (local.get $k) (i32.const 1)) (i32.const 2))
+                              (i32.lt_u (i32.sub (local.get $k) (i32.const 4)) (i32.const 2))))))))
+            (global.set $flag_op (i32.const 9))
+            (global.set $flag_sign_shift (i32.const 31))
+            (global.set $flag_a (i32.or (local.get $p)
+                                        (i32.and (i32.load (i32.load offset=4 (local.get $pc))) (i32.const 1))))
+            (global.set $flag_b (i32.and (i32.load (i32.load offset=8 (local.get $pc))) (i32.const 1)))
+            (global.set $flag_res
+              (select (i32.const 0)
+                      (select (i32.const 0x80008081) (i32.const 1) (i32.and (local.get $p) (i32.const 8)))
+                      (i32.eqz (local.get $t))))))
+        (local.set $pc (i32.add (local.get $pc) (i32.const 16))) (br $L))
         ;; ---- native SSE (07e $uc_ssen_op, --uop-sse-native) ----
         ;; Each arm is the 06c handler's arm for that subop on the XMM file,
         ;; the same helpers in the same order (see 06c $th_sse_rr / the
@@ -5635,6 +5680,9 @@
       (i32.or (i32.or (call $get_cf) (i32.shl (call $get_zf) (i32.const 1)))
               (i32.or (i32.shl (call $get_sf) (i32.const 2)) (i32.shl (call $get_of) (i32.const 3))))
       (i32.shl (call $get_pf) (i32.const 4))))
+  ;; AF alone (test-uop-compiler compares it beside uop_flags: kind 38's
+  ;; ROTF keeps the incoming record's AF)
+  (func (export "uop_af") (result i32) (call $get_af))
   (func (export "uop_stats") (param $which i32) (result i32)
     (if (i32.eq (local.get $which) (i32.const 0)) (then (return (global.get $uop_guard_fails))))
     (if (i32.eq (local.get $which) (i32.const 1)) (then (return (global.get $uop_reguards))))

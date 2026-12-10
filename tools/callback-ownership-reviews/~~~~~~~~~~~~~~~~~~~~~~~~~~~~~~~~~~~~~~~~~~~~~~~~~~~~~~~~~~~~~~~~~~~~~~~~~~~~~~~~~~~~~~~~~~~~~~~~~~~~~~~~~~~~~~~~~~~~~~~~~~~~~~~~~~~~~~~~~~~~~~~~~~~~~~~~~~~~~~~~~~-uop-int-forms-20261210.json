@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "87c82c7e4c3a797a2102b6f09dd468260dd9314dd8dc44b263b2f2dcd08703e1",
+      "sha256": "6482433dd917dffbccfd9c53a6ae986b7736d4121c41617af45b8b4dc2b58d32",
+      "reason": "uop-int-forms: set_uop_muldiv becomes a mask (bit0 mul/imul default, bit1 div/idiv opt-in) and set_uop_intx (kinds 36/37/38) is inherited by workers; comment-only change to the setter list plus the new set_uop_intx entry"
+    }
+  ]
+}

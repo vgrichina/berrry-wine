@@ -944,6 +944,22 @@ suite, reps 3, null band 0.4%). Deleted with the recognizers. The lever left on
 this route is 07e lowering `bswap` and one-operand `imul m32` (or
 `--uop-muldiv`), so the Miles loops enter the tier. Evidence: `scratch/runs/20261210T0745Z-fold-vs-uop/`, docs/uop-tier-design.md §35.
 
+## Miles loops in the µop tier: bswap, imul m32 (2026-12-10)
+
+07e now lowers `bswap r32` (kind 36), `shld/shrd imm` (37), `rol/ror r32`
+(38) and one-operand `mul/imul r/m32` (kind 25, default on; div stays
+opt-in). On the 1945..2445 route T1 dispatches fell 229.7 M → 138.4 M,
+threaded block entries 16.97 M → 4.30 M, H470 enters 8.67 M → 2.49 M; the
+mss32 resampler (`0x210192bf..0x210192f9`) and the mp3dec bswap heads
+(`0x220039f9`, `0x22003b34`, `0x22003bd7`, `0x22003cca`, ...) compile. The
+no-backedge/poor heads listed before were side effects of those two
+refusals (poor programs exiting at the refused imul/bswap) and went with
+them. Left declined: `lock inc/dec` at `mss32+0x2100e174/e2af/e2e6`,
+~17 k entries per window. Whole route, commit A/B vs 47aa4a602, 5 reps:
+instructions:u −5.83% (null −0.06%), cycles −6.0%, same frame and
+12,944,125 API calls. Evidence `scratch/runs/20261210T1240Z-uop-int-forms/`,
+docs/uop-tier-design.md §36.
+
 ## Exact2580 transport origins and current boundary (2026-12-10, 2592)
 
 Maintained `2e692a1bf` preserves ordinary pin identities across explicitly mapped
