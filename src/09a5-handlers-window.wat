@@ -4921,6 +4921,8 @@
                                 (param $stack_advance i32) (param $wide i32)
     (local $dlg i32) (local $cap_wa i32) (local $text_wa i32)
     (local $cap_gp i32) (local $text_gp i32) (local $n i32)
+    (local $input i32) (local $wa i32) (local $copy i32)
+    (local $which i32) (local $i i32)
     (call $modal_capture_nonvolatile)
     (if (local.get $wide)
       (then
@@ -4943,8 +4945,54 @@
                   (local.get $caption) (local.get $cap_gp) (local.get $n)))
                 (local.set $cap_wa (call $g2w (local.get $cap_gp))))))))
       (else
-        (local.set $cap_wa (call $g2w (local.get $caption)))
-        (local.set $text_wa (call $g2w (local.get $text)))))
+        (block $ansi_ready
+          (block $ansi_failed
+            (loop $stage
+              (local.set $input (select (local.get $caption) (local.get $text) (local.get $which)))
+              (local.set $copy (i32.const 0))
+              (local.set $wa (call $g2w_affine_span (local.get $input) (i32.const 1)))
+              ;; Preserve g2w's ordinary NULL/unmapped sentinel effects. Shared
+              ;; authority has no linear alias, even for a single byte.
+              (if (i32.and
+                    (i32.eq (local.get $wa) (global.get $NULL_SENTINEL))
+                    (i32.eqz (call $shared_heap_address (local.get $input))))
+                (then (local.set $wa (call $g2w (local.get $input))))
+                (else
+                  ;; Size the whole NUL-terminated input, without guest_strlen's
+                  ;; bounded-caller cap. Refuse address/count overflow before
+                  ;; allocation or copying; never truncate a dialog string.
+                  (local.set $n (i32.const 0))
+                  (block $sized (loop $scan
+                    (br_if $ansi_failed (i32.or
+                      (i32.ge_u (local.get $n) (i32.const 0x7FFFFFF0))
+                      (i32.gt_u (local.get $n) (i32.sub (i32.const -1) (local.get $input)))))
+                    (br_if $sized (i32.eqz (call $gl8 (i32.add (local.get $input) (local.get $n)))))
+                    (local.set $n (i32.add (local.get $n) (i32.const 1)))
+                    (br $scan)))
+                  (local.set $n (i32.add (local.get $n) (i32.const 1)))
+                  (local.set $wa (call $g2w_affine_span (local.get $input) (local.get $n)))
+                  (if (i32.eq (local.get $wa) (global.get $NULL_SENTINEL))
+                    (then
+                      (local.set $copy (call $heap_alloc (local.get $n)))
+                      (br_if $ansi_failed (i32.eqz (local.get $copy)))
+                      (local.set $wa (call $g2w (local.get $copy)))
+                      (local.set $i (i32.const 0))
+                      (loop $gather
+                        (i32.store8 (i32.add (local.get $wa) (local.get $i))
+                          (call $gl8 (i32.add (local.get $input) (local.get $i))))
+                        (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                        (br_if $gather (i32.lt_u (local.get $i) (local.get $n))))))))
+              (if (local.get $which)
+                (then (local.set $cap_wa (local.get $wa)) (local.set $cap_gp (local.get $copy)))
+                (else (local.set $text_wa (local.get $wa)) (local.set $text_gp (local.get $copy))))
+              (local.set $which (i32.add (local.get $which) (i32.const 1)))
+              (br_if $stage (i32.lt_u (local.get $which) (i32.const 2))))
+            (br $ansi_ready))
+          (if (local.get $text_gp) (then (call $heap_free (local.get $text_gp))))
+          (i32.store (global.get $reg_base) (i32.const 0))
+          (i32.store offset=16 (global.get $reg_base)
+            (i32.add (i32.load offset=16 (global.get $reg_base)) (local.get $stack_advance)))
+          (return))))
     ;; Log via existing host hook so traces still show the text.
     (drop (call $host_message_box (local.get $owner)
       (local.get $text_wa) (local.get $cap_wa) (local.get $type)))
