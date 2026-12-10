@@ -88,16 +88,88 @@ function nameTable(watPath, wasmPath = DEFAULT_WASM) {
       : `${watPath} is missing (--wat=)`);
     process.exit(1);
   }
-  // The shipped build is named from the compiler's own table (see facts() in
-  // tools/func-index.js); the text walk misnames every index past the first
-  // compiler-generated function. `--wat=` modules keep the walk.
-  const { imports, defined } = (watPath === COMBINED && facts()) || scan(fs.readFileSync(watPath, 'utf8'));
+  // Every build writes its compiler's own function table, watx-facts.json,
+  // beside its combined.wat (see facts() in tools/func-index.js). The text
+  // walk misnames every index past the first compiler-generated function, so
+  // a WAT with its build's facts beside it is named from those facts --
+  // never from this checkout's build/, which an older --wat used to borrow
+  // nothing from yet still fell back to the walk ($d3d_software_write_quad
+  // came back as #9511 instead of #9940). A plain WAT (toyvm, fixtures) with
+  // no facts keeps the walk. Either way the table must describe the module
+  // it is naming: checkTableMatchesModule refuses one that does not.
+  const factsPath = path.join(path.dirname(watPath), 'watx-facts.json');
+  const table = facts(factsPath) || scan(fs.readFileSync(watPath, 'utf8'));
+  const { imports, defined } = table;
+  if (fs.existsSync(wasmPath)) checkTableMatchesModule(table, watPath, wasmPath, factsPath);
   const byIndex = new Map();
   imports.forEach((f, i) => byIndex.set(i, f.name));
   defined.forEach((f, i) => byIndex.set(imports.length + i, f.name));
   const byName = new Map();
   for (const [i, n] of byIndex) if (!byName.has(n)) byName.set(n, i);
   return { byIndex, byName, importCount: imports.length };
+}
+
+// Function-index facts of a wasm binary: imported and defined function counts
+// and each exported function's index. Enough to tell whether a name table was
+// produced for this module.
+function moduleFunctionFacts(bytes) {
+  let p = 8;
+  const u32 = () => {
+    let r = 0, s = 0, b;
+    do { b = bytes[p++]; r += (b & 0x7f) * 2 ** s; s += 7; } while (b & 0x80);
+    return r;
+  };
+  const name = () => { const n = u32(); const t = bytes.toString('utf8', p, p + n); p += n; return t; };
+  const limits = () => { const f = bytes[p++]; u32(); if (f & 1) u32(); };
+  let imports = 0, defined = 0;
+  const exports = new Map();
+  while (p < bytes.length) {
+    const id = bytes[p++]; const size = u32(); const end = p + size;
+    if (id === 2) {
+      for (let n = u32(); n > 0; n--) {
+        name(); name();
+        const kind = bytes[p++];
+        if (kind === 0) { u32(); imports++; }
+        else if (kind === 1) { p++; limits(); }
+        else if (kind === 2) limits();
+        else if (kind === 3) p += 2;
+        else if (kind === 4) { p++; u32(); }
+        else throw Error(`unknown import kind ${kind}`);
+      }
+    } else if (id === 3) {
+      defined = u32();
+    } else if (id === 7) {
+      for (let n = u32(); n > 0; n--) {
+        const field = name(); const kind = bytes[p++]; const index = u32();
+        if (kind === 0) exports.set(field, index);
+      }
+    }
+    p = end;
+  }
+  return { imports, defined, exports };
+}
+
+function checkTableMatchesModule(table, watPath, wasmPath, factsPath) {
+  const mod = moduleFunctionFacts(fs.readFileSync(wasmPath));
+  const source = table.fromFacts ? factsPath : watPath;
+  const fail = why => {
+    throw Error(`${path.relative(ROOT, source) || source} does not name ${path.relative(ROOT, wasmPath) || wasmPath}: ` +
+      `${why}. Pass the --wat= (with its watx-facts.json beside it) of the build that produced this module, ` +
+      'or use --index=N for unnamed disassembly');
+  };
+  if (table.imports.length !== mod.imports || table.defined.length !== mod.defined) {
+    fail(`it has ${table.imports.length} imported + ${table.defined.length} defined functions, ` +
+      `the module ${mod.imports} + ${mod.defined}`);
+  }
+  if (table.fromFacts) {
+    const recorded = JSON.parse(fs.readFileSync(factsPath, 'utf8')).module.exports || [];
+    for (const e of recorded) {
+      if (e.kind !== 'func' || !mod.exports.has(e.name)) continue;
+      if (mod.exports.get(e.name) !== e.index) {
+        fail(`export ${e.name} is #${e.index} there and #${mod.exports.get(e.name)} in the module`);
+      }
+    }
+  }
 }
 
 function extract(smPath, wasmPath, tier, outBin) {

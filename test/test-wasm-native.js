@@ -32,7 +32,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'wasm-native-test-'));
 const failures = [];
 try {
   fs.writeFileSync(path.join(dir, 'tiny.wasm'), Buffer.from('0061736d01000000010401600000030201000a040102000b', 'hex'));
-  fs.writeFileSync(path.join(dir, 'tiny.wat'), '(module (func $tiny))');
+  fs.writeFileSync(path.join(dir, 'tiny.wat'), '(module\n (func $tiny)\n)\n');
   const stub = path.join(dir, 'shell');
   fs.writeFileSync(stub, `#!${process.execPath}
 const fs = require('node:fs');
@@ -100,7 +100,7 @@ console.log(process.env.DISASM);
     '0061736d01000000010401600000020c0104686f737403706164000003030200000a070202000b02000b', 'hex'));
   fs.writeFileSync(path.join(dir, 'tiny.wat'),
     '(module\n (import "host" "pad" (func $pad))\n (func $tiny)\n (func $other)\n)\n');
-  assert.equal(nameTable(path.join(dir, 'tiny.wat')).byName.get('$tiny'), 1);
+  assert.equal(nameTable(path.join(dir, 'tiny.wat'), path.join(dir, 'tiny.wasm')).byName.get('$tiny'), 1);
   assert.equal(nameTable(undefined, path.join(dir, 'tiny.wasm')).byIndex.size, 0);
   // Keep the existing default-build API and explicit-WAT API compatible.
   if (fs.existsSync(COMBINED)) {
@@ -131,6 +131,50 @@ console.log(process.env.DISASM);
     const indexed = run(engine + ' alternate explicit WAT index',
       [...args, '--wat=' + path.join(dir, 'tiny.wat'), '--index=1'], env, true, false);
     assert.match(indexed.stdout, /#1 \$tiny/);
+  }
+  // An older build named from its own WAT. The compiler generated #1, which
+  // the text walk cannot see: the walk says $tiny is #1, the module (and the
+  // build's watx-facts.json beside its combined.wat) say #2. Names must come
+  // from that build's facts, never from the walk or this checkout's build/.
+  // (Reported: $d3d_software_write_quad resolved to #9511, not #9940.)
+  {
+    const tinyBytes = fs.readFileSync(path.join(dir, 'tiny.wasm'));
+    const old = path.join(dir, 'old-build');
+    fs.mkdirSync(old);
+    fs.writeFileSync(path.join(dir, 'tiny.wasm'), Buffer.from('0061736d01000000' + '010401600000' +
+      '020c0104686f7374037061640000' + '030403000000' + '0708010474696e790002' +
+      '0a0a03020' + '00b02000b02000b', 'hex'));
+    assert.equal(WebAssembly.validate(fs.readFileSync(path.join(dir, 'tiny.wasm'))), true);
+    fs.writeFileSync(path.join(old, 'combined.wat'),
+      '(module\n (import "host" "pad" (func $pad))\n (gen)\n (func $tiny)\n (func $other)\n)\n');
+    const factsJson = idx => JSON.stringify({ module: {
+      imports: [{ kind: 'func', module: 'host', name: 'pad', target: '$pad', index: 0 }],
+      functions: [{ name: '$__anonymous_0', index: 1 }, { name: '$tiny', index: 2 }, { name: '$other', index: 3 }],
+      exports: [{ name: 'tiny', kind: 'func', index: idx, target: '$tiny' }] } });
+    fs.writeFileSync(path.join(old, 'watx-facts.json'), factsJson(2));
+    const oldWat = path.join(old, 'combined.wat');
+    assert.equal(nameTable(oldWat, path.join(dir, 'tiny.wasm')).byName.get('$tiny'), 2);
+    for (const engine of ['sm', 'v8']) {
+      const env = { SEGMENTS: '[[2,0,1],[3,1,2]]',
+        DUMP: dump([['JS:tiny-2-turbofan', Buffer.from([0x90])],
+          ['JS:other-3-turbofan', Buffer.from([0xc3])]]).toString('base64'),
+        DISASM: '   0:\t90\tcall 0x1\n   1:\tc3\tret' };
+      const named = run(engine + ' older build named from its own facts',
+        ['--engine=' + engine, '--wat=' + oldWat, '--func=$tiny'], env, true, false);
+      assert.match(named.stdout, /#2 \$tiny/);
+      assert.match(named.stdout, /; \$other/);
+      // A WAT/facts that does not describe the module is refused, not guessed.
+      const walked = run(engine + ' walk that cannot see generated functions refused',
+        ['--engine=' + engine, '--wat=' + path.join(dir, 'tiny.wat'), '--func=$tiny'], env, false, false);
+      assert.match(walked.stderr, /does not name/);
+    }
+    fs.writeFileSync(path.join(old, 'watx-facts.json'), factsJson(3));
+    assert.throws(() => nameTable(oldWat, path.join(dir, 'tiny.wasm')), /export tiny is #3 there and #2/);
+    if (fs.existsSync(COMBINED)) {
+      assert.throws(() => nameTable(COMBINED, path.join(dir, 'tiny.wasm')), /does not name/);
+    }
+    fs.writeFileSync(path.join(dir, 'tiny.wasm'), tinyBytes);
+    console.log('PASS older-build naming from its own facts; mismatched WAT/facts refused');
   }
   const census = run('census alternate implicit name rejects', ['--funcs=$tiny'], {}, false, false, 'indirect-census.js');
   assert.match(census.stderr, /requires explicit --wat/);
