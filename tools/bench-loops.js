@@ -580,7 +580,7 @@ const SHAPES = {
 
   mmx_fill: {
     describe: 'movq [edi],mm0 / add edi,8 / dec ecx / jnz (UE1 SoftDrv surface clear)',
-    real: 'Deus Ex demo softdrv+0x10d3ed70 (24.6% of block entries), Unreal SE softdrv+0x10931ed0; --toggle=mmx_fill',
+    real: 'Deus Ex demo softdrv+0x10d3ed70 (24.6% of block entries), Unreal SE softdrv+0x10931ed0 (its fill64 fold is deleted; the uop tier owns it)',
     emit(a) {
       const n = Math.floor(a.bufBytes / 8);
       const dst = a.buf;
@@ -1751,7 +1751,8 @@ SHAPES.blk_x87mix = {
   },
 };
 
-// --- ROUND 15: two more x87 shapes, for the TU_X87RUN price -----------------
+// --- ROUND 15: two more x87 shapes, for the fused-x87-run price ------------
+// (the fused x87 run kind these priced was deleted 2026-12-10; the shapes stay)
 //
 // blk_x87mix prices the lever on a block that is MOSTLY x87 -- two x87 ops
 // against three integer ones. That is the shape the cost model is meant to
@@ -1837,7 +1838,7 @@ SHAPES.blk_x87sw = {
 // --- ROUND 16: the x87 op as a REGION MEMBER --------------------------------
 //
 // Every shape above is one block, so none of them can price round 16 at all:
-// the question there is not what a TU_X87RUN costs (blk_x87long answers that)
+// the question there is not what a fused x87 run costs (blk_x87long answers that)
 // but what happens to the REGION when a member holds one. Round 15 refused such
 // a member, which truncated the chain at that block and usually dropped the
 // closure under the two-block minimum -- so the off arm here is not "the same
@@ -2334,7 +2335,6 @@ const TOGGLES = {
   region: 'set_region_fold',
   tree_fold: 'set_tree_fold',
   lut_superops: 'set_loop_lut_emit',
-  mmx_fill: 'set_loop_mmx_fill_emit',
   rle_run: 'set_rle_run',
   // ck_lut16/ck_blend16/ck_shadow16 were the SimGolf keyed-blit folds, retired
   // to the uop tier (docs/uop-tier-design.md section 18); their shapes stay.
@@ -2771,12 +2771,10 @@ function countOps(inst, shape, a, repIndex) {
     bxSplit: e.get_bx_pass_split ? Number(e.get_bx_pass_split()) : 0,
     bxRle: e.get_bx_pass_rle ? Number(e.get_bx_pass_rle()) : 0,
     bxMovelim: e.get_bx_pass_movelim ? Number(e.get_bx_pass_movelim()) : 0,
-    // Round 15 (section 24): x87 descriptor entries, split into the CHEAP
-    // fused kind (TU_X87RUN), the bare ops that became one of 07b's native
-    // x87 micro-ops, and -- by subtraction -- the residue still on the
-    // trampoline. Cumulative like the pass counters: they are install-time.
+    // Round 15 (section 24): x87 ops that went in as trampoline fallbacks,
+    // and the bare ops that became one of 07b's native x87 micro-ops instead.
+    // Cumulative like the pass counters: they are install-time.
     bxX87: e.get_bx_x87_uops ? Number(e.get_bx_x87_uops()) : 0,
-    bxX87Run: e.get_bx_x87run_uops ? Number(e.get_bx_x87run_uops()) : 0,
     bxX87Native: e.get_bx_x87_native_uops ? Number(e.get_bx_x87_native_uops()) : 0,
     top: perHandler.slice(0, TOP_N), all: perHandler,
     lutRuns: e.get_loop_lut_runs ? e.get_loop_lut_runs() - lutRuns0 : 0,
@@ -2983,7 +2981,6 @@ async function main() {
           bxRle: ops.bxRle,
           bxMovelim: ops.bxMovelim,
           bxX87: ops.bxX87,
-          bxX87Run: ops.bxX87Run,
           bxX87Native: ops.bxX87Native,
           topHandlers: ops.top,
           guestMBps: built.bytesTouched ? (built.bytesTouched / (min / 1e9)) / (1024 * 1024) : null,
@@ -3053,8 +3050,7 @@ async function main() {
           `pass split/rle/movelim: ${fmt(arm.bxSplit)}/${fmt(arm.bxRle)}/${fmt(arm.bxMovelim)}` +
           (arm.bxInstalls ? '' : `  declWhy ${arm.bxDeclWhy}`));
         if (arm.bxX87 || arm.bxX87Native) {
-          console.log(`    ${' '.repeat(ARM_W)} x87 entries: ${fmt(arm.bxX87)} ` +
-            `(cheap ${fmt(arm.bxX87Run)}, trampoline ${fmt(arm.bxX87 - arm.bxX87Run)})  ` +
+          console.log(`    ${' '.repeat(ARM_W)} x87 fallbacks: ${fmt(arm.bxX87)}  ` +
             `bare-native ${fmt(arm.bxX87Native)}`);
         }
       }

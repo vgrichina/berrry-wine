@@ -98,7 +98,7 @@
   (global $BX_HANDLER i32 (i32.const 458))
   (global $BX_RESUME_HANDLER i32 (i32.const 459))
   ;; ROUND 16 (section 25): the one-block leaf. A descriptor that is one block,
-  ;; ends in a threaded tail and holds neither a TU_FALLBACK nor a TU_X87RUN is
+  ;; ends in a threaded tail and holds no TU_FALLBACK is
   ;; emitted under THIS handler instead, and runs in $th_block_exec_leaf, which
   ;; carries none of the region machinery. The descriptor bytes are identical
   ;; either way -- only the first word of the stream differs -- so every reader
@@ -115,7 +115,7 @@
   ;; the split section 25 reports per window.
   (global $block_exec_leaf_runs (mut i32) (i32.const 0))
   ;; ROUND 17 (section 27): the SECOND leaf. Same contract as H463 except that
-  ;; it may carry TU_FALLBACK and TU_X87RUN micro-ops, which section 25.3
+  ;; it may carry TU_FALLBACK micro-ops, which section 25.3
   ;; measured at 73% of executor entries on both real windows. A separate
   ;; function rather than an arm on H463, so the pure leaf's code size and
   ;; indirect-site count -- the two things section 25 attributed its win to --
@@ -253,29 +253,10 @@
   ;; 58 and 59 are $TU_CMP_RR / $TU_CMP_RI, declared in 07b beside the rest of
   ;; the shared vocabulary because the classifier emits them.
   ;;
-  ;; ROUND 15 (design doc section 24). A FUSED x87 run -- one of H449..H453 --
-  ;; as a native micro-op instead of a TU_FALLBACK. `a` is the fused handler
-  ;; index, `imm` its packed operand word, `b` the byte offset of its inline
-  ;; words in the trailing pool, and `d` the 8-bit mask of general registers
-  ;; the run READS (computed at install time by $x87_run_reads, or by the
-  ;; island walk). It differs from TU_FALLBACK in three ways, all of them the
-  ;; point:
-  ;;
-  ;;   * it calls the fused BODY (07b's $x87_run_body) rather than the thread
-  ;;     table's wrapper, so there is no `return_call $next`, no H459 resume
-  ;;     handler and no second indirect dispatch;
-  ;;   * it publishes only the registers in `d` and reloads NONE, because no
-  ;;     fused x87 body writes a general register (proved family by family in
-  ;;     section 24.1) -- against eight stores and eight loads;
-  ;;   * it is priced at $BX_C_X87RUN rather than $BX_C_X87FB.
-  ;;
-  ;; `d` therefore does NOT name a destination register here. That is safe
-  ;; because $bx_mem_shape gives this kind shape 3 -- the "not modelled" shape
-  ;; -- and the optimisation pass's walk 1 leaves on shape 3 before it ever
-  ;; reads `d`, while the executor arm clears $wrote so the writeback br_table
-  ;; never runs. Both are asserted by test-block-exec.js rather than left to
-  ;; the reading.
-  (global $TU_X87RUN   i32 (i32.const 60))
+  ;; 60 is RETIRED. It was TU_X87RUN (ROUND 15, design doc section 24): a
+  ;; fused x87 run (H449..H453) called as its body instead of a TU_FALLBACK.
+  ;; The folds were deleted 2026-12-10; nothing emits kind 60 and every
+  ;; executor's arm for it is `unreachable`. Not renumbered.
   (global $TU_STORE_CHECKPOINT i32 (i32.const 61))
   (global $TU_MAX_KIND i32 (i32.const 61))
 
@@ -322,15 +303,8 @@
   (global $bx_pass_movelim     (mut i64) (i64.const 0))
   (global $bx_pass_immfold     (mut i64) (i64.const 0))
   ;; Round 12 (OPEN-6): x87 micro-ops the classifier accepted as fallbacks
-  ;; rather than declining the whole block over. One per FUSED region or per
-  ;; bare x87 op, so it is a count of descriptor entries, not of guest x87
-  ;; instructions.
+  ;; rather than declining the whole block over, one per bare x87 op.
   (global $bx_x87_uops         (mut i64) (i64.const 0))
-  ;; Round 15 (section 24): of those, how many are the CHEAP kind -- a fused
-  ;; run that went in as TU_X87RUN. `x87 - x87run` is the residue still paying
-  ;; the trampoline: a bare op the native classifier declined, or an island
-  ;; carrying a form $fpu_exec_* does not implement.
-  (global $bx_x87run_uops      (mut i64) (i64.const 0))
   ;; And how many bare H188..H190 went in as one of 07b's own native x87 kinds
   ;; (TU_X87_MEM / _MRO / _REG / _SW_AX) rather than as a fallback. Those are
   ;; real dispatches saved and DO bump $nat, which is why they are counted
@@ -443,13 +417,10 @@
                                           (i32.eq (local.get $fn) (i32.const 468))))))
       (then (return (i32.const 1))))
     ;; The three x87 handlers, 188..190. Not because they set $eip -- they do
-    ;; not -- but because the x87 fusers ($x87_fuse_block and friends) run
-    ;; AFTER this matcher and rewrite an op IN PLACE, leaving the ops it
-    ;; absorbed in the stream as inline data with stale OP_INDEX entries. A
-    ;; block claimed here never reaches them, so an x87 block would silently
-    ;; lose its fusion AND take the expensive fallback for every one of its
-    ;; x87 ops. Standing down is both correct and faster. Widening the
-    ;; executor to the x87 micro-op kinds H454 already has is OPEN-6.
+    ;; not. They were unsafe because the x87 fusers (deleted 2026-12-10) ran
+    ;; after this matcher and rewrote ops in place; now it is because an x87
+    ;; op is a fallback the cost model must price, which the dedicated x87
+    ;; arms above the unsafe test do (--block-exec-x87, OPEN-6).
     (if (i32.and (i32.ge_u (local.get $fn) (i32.const 188))
                  (i32.le_u (local.get $fn) (i32.const 190)))
       (then (return (i32.const 1))))
@@ -516,14 +487,6 @@
   ;; uops' worth: enough that an x87-DENSE block declines, while a long integer
   ;; block carrying one stray x87 op still installs.
   (global $BX_C_X87FB    i32 (i32.const 96))
-  ;; ROUND 15 (section 24). A fused x87 run that went in as TU_X87RUN. It is
-  ;; still worth nothing on the BENEFIT side -- the fold already made the run
-  ;; one dispatch, so the executor saves zero of them and $nat is not bumped --
-  ;; but it no longer costs a trampoline either, so it must not be priced like
-  ;; one. Set from tools/bench-loops.js --shapes=blk_x87mix,blk_x87long,
-  ;; blk_x87sw --toggle=block_exec_x87 (section 24.3); see that table before
-  ;; changing it.
-  (global $BX_C_X87RUN   i32 (i32.const 16))
 
   ;; Where the descriptor is BUILT. Writing it forward from $tstart would
   ;; overwrite the very ops still being read -- a 24-byte micro-op over an
@@ -870,9 +833,8 @@
   ;; Regions installed holding at least one x87 member micro-op (round 16).
   (global $bx_rg_x87_regions (mut i32) (i32.const 0))
   ;; x87 micro-ops the REGION classifier emitted, split the same way the
-  ;; one-block path splits them: cheap fused runs, bare native kinds, and the
-  ;; residue still on the trampoline.
-  (global $bx_rg_x87run_uops    (mut i64) (i64.const 0))
+  ;; one-block path splits them: bare native kinds, and the residue still on
+  ;; the trampoline.
   (global $bx_rg_x87_native_uops(mut i64) (i64.const 0))
   (global $bx_rg_x87_fb_uops    (mut i64) (i64.const 0))
 
@@ -1055,14 +1017,10 @@
     (local $nat i32) (local $nfb i32) (local $up i32) (local $u0 i32)
     (local $k i32) (local $fbp i32)
     ;; ROUND 16 (section 26): the x87 arm, the same shape the one-block path
-    ;; has. $span is the fused run's op count (1 for a bare op), $cheap whether
-    ;; it can take TU_X87RUN, $rmask the registers it reads, $absorbed the ops
-    ;; a fused run swallowed -- which never dispatched on the threaded path and
-    ;; so must not be billed as steps -- and the three counters the cost model
-    ;; and the stats line read.
-    (local $span i32) (local $cheap i32) (local $rmask i32)
-    (local $pe i32) (local $peop i32) (local $absorbed i32)
-    (local $nx87run i32) (local $nx87fb i32) (local $nx87nat i32)
+    ;; has. $pe is the next op's address and the two counters are what the
+    ;; cost model and the stats line read.
+    (local $pe i32)
+    (local $nx87fb i32) (local $nx87nat i32)
     ;; Round 11: the scan's op index and its micro-op index are no longer the
     ;; same number, because the split emits two micro-ops for one op. $nops is
     ;; the op count the terminator analysis produced, $ui the micro-ops written
@@ -1247,130 +1205,48 @@
 
         ;; ---- ROUND 16 (section 26): x87 AS A REGION MEMBER OP.
         ;;
-        ;; Section 17.4 named this the "smaller change" of the two ways to lift
-        ;; the region path's x87 refusal, and it is the one taken: teach THIS
-        ;; classifier the same $x87_fused_span arithmetic the one-block
-        ;; installer learned in round 12, rather than moving collection to run
-        ;; after the fusers (which would change what discovery sees at every
-        ;; head, x87 or not).
+        ;; A bare H188..H190 op. It sits above $bx_op_unsafe for the same reason
+        ;; the one-block arm does: 188..190 are "unsafe" to that function
+        ;; because the x87 fusers used to run after the matcher, and that reason
+        ;; no longer exists (the fusers, H449..H453, were deleted 2026-12-10).
+        ;; None of these handlers touches $eip.
         ;;
-        ;; It sits above $bx_op_unsafe for the same reason the one-block arm
-        ;; does: 188..190 and 449..453 are both "unsafe" to that function, the
-        ;; first because the fusers used to run after the matcher and the second
-        ;; because everything at 418 and up is a fold unless stated otherwise.
-        ;; Neither reason survives -- the fusers run FIRST, and none of these
-        ;; five handlers touches $eip.
-        ;;
-        ;; A member is emitted with exactly the kinds and the publish mask the
-        ;; one-block path emits, because there is only one executor: a one-block
-        ;; descriptor IS a one-member region to $th_block_exec, so a micro-op
-        ;; array that runs in one runs in the other by construction. What is
-        ;; genuinely new here is the OP-INDEX BOOKKEEPING, and it has two
-        ;; hazards the one-block scan does not have:
-        ;;
-        ;;  * the flag producer is LIFTED OUT of the body at op index $tidx, so
-        ;;    scan index i maps to op index i or i+1. A span is a run of
-        ;;    CONSECUTIVE op indices, so a producer sitting strictly inside one
-        ;;    would make `i += span` step over it -- and over the $tpos
-        ;;    assignment at the top of this loop. Declined rather than repaired:
-        ;;    a flag producer is a cmp/test/sub and an absorbed entry is checked
-        ;;    below to be 188..190/449..453, so the two cannot overlap in
-        ;;    practice and this is a guard, not a path.
-        ;;  * the member's `cost` word is an OP COUNT, not $nat, so a fused run
-        ;;    would bill one step per absorbed entry. The threaded arm bills
-        ;;    one -- the absorbed ops are inline data and never dispatch -- so
-        ;;    $absorbed is subtracted at the commit below.
-        (local.set $span (i32.const 0))
-        (if (i32.and (i32.ne (global.get $block_exec_x87) (i32.const 0))
-                     (i32.ne (global.get $block_exec_x87_regions) (i32.const 0)))
+        ;; A member is emitted with exactly the kinds the one-block path emits,
+        ;; because there is only one executor: a one-block descriptor IS a
+        ;; one-member region to $th_block_exec, so a micro-op array that runs in
+        ;; one runs in the other by construction.
+        (if (i32.and (i32.and (i32.ne (global.get $block_exec_x87) (i32.const 0))
+                              (i32.ne (global.get $block_exec_x87_regions) (i32.const 0)))
+                     (i32.and (i32.ge_u (local.get $fn) (i32.const 188))
+                              (i32.le_u (local.get $fn) (i32.const 190))))
           (then
-            (if (i32.and (i32.ge_u (local.get $fn) (i32.const 188))
-                         (i32.le_u (local.get $fn) (i32.const 190)))
+            ;; 07b's own native kinds (TU_X87_MEM/_MRO/_REG/_SW_AX, 50..53) are
+            ;; real saved dispatches and bump $nat, exactly as in the one-block
+            ;; path.
+            (if (call $tree_uop_classify (local.get $p))
               (then
-                (local.set $span (i32.const 1))
-                ;; A BARE x87 op the fuser refused. 07b's own native kinds
-                ;; (TU_X87_MEM/_MRO/_REG/_SW_AX, 50..53) are real saved
-                ;; dispatches and bump $nat, exactly as in the one-block path.
-                (if (call $tree_uop_classify (local.get $p))
-                  (then
-                    (local.set $up
-                      (call $bx_rg_uop_at (i32.add (local.get $u0) (local.get $ui))))
-                    (local.set $extra
-                      (i32.add (local.get $extra) (global.get $tu_extra)))
-                    (i32.store           (local.get $up) (global.get $tu_kind))
-                    (i32.store offset=4  (local.get $up) (global.get $tu_d))
-                    (i32.store offset=8  (local.get $up) (global.get $tu_a))
-                    (i32.store offset=12 (local.get $up) (global.get $tu_imm))
-                    (i32.store offset=16 (local.get $up) (global.get $tu_fn))
-                    (i32.store offset=20 (local.get $up) (global.get $tu_b))
-                    (local.set $ui (i32.add (local.get $ui) (i32.const 1)))
-                    (local.set $nat (i32.add (local.get $nat) (i32.const 1)))
-                    (local.set $nx87nat (i32.add (local.get $nx87nat) (i32.const 1)))
-                    (global.set $bx_rg_x87_native_uops
-                      (i64.add (global.get $bx_rg_x87_native_uops) (i64.const 1)))
-                    (local.set $i (i32.add (local.get $i) (i32.const 1)))
-                    (br $scan))))
-              (else
-                (local.set $span
-                  (call $x87_fused_span (local.get $fn)
-                        (i32.load offset=4 (local.get $p))))))))
-        (if (local.get $span)
-          (then
-            ;; The span must stay inside the BODY -- the terminator is not in
-            ;; this scan's range at all.
-            (if (i32.gt_u (i32.add (local.get $i) (local.get $span))
-                          (local.get $nops))
-              (then (return (call $bx_rg_nofit (i32.const 6)))))
-            ;; ...and must not straddle the lifted flag producer.
-            (if (i32.and (i32.ge_s (local.get $tidx) (i32.const 0))
-                  (i32.and (i32.gt_u (local.get $tidx) (local.get $i))
-                           (i32.lt_u (local.get $tidx)
-                                     (i32.add (local.get $i) (local.get $span)))))
-              (then (return (call $bx_rg_nofit (i32.const 6)))))
-            ;; The absorbed walk, identical to the one-block path's: every
-            ;; absorbed entry must be a plain x87 op or a fused one an earlier
-            ;; fuser left behind (section 24.2), and for the ISLAND family the
-            ;; same walk decides $cheap and collects the read mask.
-            (local.set $cheap (i32.const 1))
-            (local.set $rmask (call $x87_run_reads (local.get $fn)
-                                (i32.load offset=4 (local.get $p))))
-            (if (i32.eq (local.get $fn) (i32.const 451))
-              (then
-                (local.set $peop (i32.load offset=4 (local.get $p)))
-                (local.set $pe
-                  (i32.and (i32.shr_u (local.get $peop) (i32.const 12)) (i32.const 0xFF)))
-                (local.set $peop (i32.and (local.get $peop) (i32.const 0xFFF)))
-                (if (i32.eqz (call $x87_island_op_ok (local.get $pe) (local.get $peop)))
-                  (then (local.set $cheap (i32.const 0))))
-                (local.set $rmask (i32.or (local.get $rmask)
-                  (call $x87_island_op_base (local.get $pe) (local.get $peop))))))
-            (local.set $j (i32.const 1))
-            (block $rab_done
-              (loop $rab
-                (br_if $rab_done (i32.ge_u (local.get $j) (local.get $span)))
-                (local.set $pe
-                  (call $loop_op_at (i32.add (local.get $oi) (local.get $j))))
-                (local.set $peop (i32.load offset=4 (local.get $pe)))
-                (local.set $pe (i32.load (local.get $pe)))
-                (if (i32.eqz (i32.or
-                      (i32.and (i32.ge_u (local.get $pe) (i32.const 188))
-                               (i32.le_u (local.get $pe) (i32.const 190)))
-                      (i32.and (i32.ge_u (local.get $pe) (i32.const 449))
-                               (i32.le_u (local.get $pe) (i32.const 453)))))
-                  (then (return (call $bx_rg_nofit (i32.const 6)))))
-                (if (i32.eq (local.get $fn) (i32.const 451))
-                  (then
-                    (if (i32.eqz (call $x87_island_op_ok
-                                   (local.get $pe) (local.get $peop)))
-                      (then (local.set $cheap (i32.const 0))))
-                    (local.set $rmask (i32.or (local.get $rmask)
-                      (call $x87_island_op_base (local.get $pe) (local.get $peop))))))
-                (local.set $j (i32.add (local.get $j) (i32.const 1)))
-                (br $rab)))
-            ;; Inline words: this op's word 2 up to the start of the op the span
-            ;; ends at, plus the two-word H459 resume trampoline.
+                (local.set $up
+                  (call $bx_rg_uop_at (i32.add (local.get $u0) (local.get $ui))))
+                (local.set $extra
+                  (i32.add (local.get $extra) (global.get $tu_extra)))
+                (i32.store           (local.get $up) (global.get $tu_kind))
+                (i32.store offset=4  (local.get $up) (global.get $tu_d))
+                (i32.store offset=8  (local.get $up) (global.get $tu_a))
+                (i32.store offset=12 (local.get $up) (global.get $tu_imm))
+                (i32.store offset=16 (local.get $up) (global.get $tu_fn))
+                (i32.store offset=20 (local.get $up) (global.get $tu_b))
+                (local.set $ui (i32.add (local.get $ui) (i32.const 1)))
+                (local.set $nat (i32.add (local.get $nat) (i32.const 1)))
+                (local.set $nx87nat (i32.add (local.get $nx87nat) (i32.const 1)))
+                (global.set $bx_rg_x87_native_uops
+                  (i64.add (global.get $bx_rg_x87_native_uops) (i64.const 1)))
+                (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                (br $scan)))
+            ;; Otherwise a TU_FALLBACK. Inline words: this op's word 2 up to
+            ;; the start of the next op, plus the two-word H459 resume
+            ;; trampoline.
             (local.set $pe
-              (call $loop_op_at (i32.add (local.get $oi) (local.get $span))))
+              (call $loop_op_at (i32.add (local.get $oi) (i32.const 1))))
             (local.set $nw (i32.shr_u
               (i32.sub (i32.sub (local.get $pe) (local.get $p)) (i32.const 8))
               (i32.const 2)))
@@ -1378,19 +1254,11 @@
                                    (i32.add (local.get $nw) (i32.const 2)))
                           (global.get $BX_RG_FB_MAX))
               (then (return (call $bx_rg_nofit (i32.const 7)))))
-            ;; A BARE op never takes the cheap arm: $tree_uop_classify had first
-            ;; refusal on it above, and $x87_run_body only knows 449..453.
-            (if (i32.and (i32.ge_u (local.get $fn) (i32.const 188))
-                         (i32.le_u (local.get $fn) (i32.const 190)))
-              (then (local.set $cheap (i32.const 0))))
             (local.set $up
               (call $bx_rg_uop_at (i32.add (local.get $u0) (local.get $ui))))
-            (i32.store           (local.get $up)
-              (select (global.get $TU_X87RUN) (global.get $TU_FALLBACK)
-                      (local.get $cheap)))
-            ;; `d` is the read mask for TU_X87RUN and inert for TU_FALLBACK,
-            ;; which publishes all eight regardless.
-            (i32.store offset=4  (local.get $up) (local.get $rmask))
+            (i32.store           (local.get $up) (global.get $TU_FALLBACK))
+            ;; `d` is inert for TU_FALLBACK, which publishes all eight.
+            (i32.store offset=4  (local.get $up) (i32.const 0))
             (i32.store offset=8  (local.get $up) (local.get $fn))
             (i32.store offset=12 (local.get $up) (i32.load offset=4 (local.get $p)))
             (i32.store offset=16 (local.get $up) (local.get $fn))
@@ -1415,19 +1283,11 @@
               (i32.const 0))
             (global.set $bx_rg_fw (i32.add (global.get $bx_rg_fw) (i32.const 2)))
             (local.set $ui (i32.add (local.get $ui) (i32.const 1)))
-            (local.set $absorbed
-              (i32.add (local.get $absorbed) (i32.sub (local.get $span) (i32.const 1))))
-            (if (local.get $cheap)
-              (then
-                (local.set $nx87run (i32.add (local.get $nx87run) (i32.const 1)))
-                (global.set $bx_rg_x87run_uops
-                  (i64.add (global.get $bx_rg_x87run_uops) (i64.const 1))))
-              (else
-                (local.set $nfb (i32.add (local.get $nfb) (i32.const 1)))
-                (local.set $nx87fb (i32.add (local.get $nx87fb) (i32.const 1)))
-                (global.set $bx_rg_x87_fb_uops
-                  (i64.add (global.get $bx_rg_x87_fb_uops) (i64.const 1)))))
-            (local.set $i (i32.add (local.get $i) (local.get $span)))
+            (local.set $nfb (i32.add (local.get $nfb) (i32.const 1)))
+            (local.set $nx87fb (i32.add (local.get $nx87fb) (i32.const 1)))
+            (global.set $bx_rg_x87_fb_uops
+              (i64.add (global.get $bx_rg_x87_fb_uops) (i64.const 1)))
+            (local.set $i (i32.add (local.get $i) (i32.const 1)))
             (br $scan)))
 
         (if (call $bx_op_unsafe (local.get $fn)) (then (return (call $bx_rg_nofit (i32.const 6)))))
@@ -1497,7 +1357,7 @@
             (if (i32.eq (local.get $k) (global.get $TU_STORE_CHECKPOINT))
               (then
                 (i32.store offset=20 (local.get $up)
-                  (i32.add (i32.add (local.get $nat) (local.get $nx87run)) (i32.const 1)))))
+                  (i32.add (local.get $nat) (i32.const 1)))))
             (local.set $ui (i32.add (local.get $ui) (i32.const 1)))
             (local.set $nat (i32.add (local.get $nat) (i32.const 1)))
             (local.set $i (i32.add (local.get $i) (i32.const 1)))
@@ -1638,20 +1498,13 @@
     ;; cost: one $steps per x86 op the unfolded block billed, plus whatever the
     ;; ops charged on their own account ($tu_extra).
     ;;
-    ;; ROUND 16: minus $absorbed. An op a fuser swallowed is still an OP_INDEX
-    ;; entry -- that is how the fused body finds its address words -- but it is
-    ;; inline data on the threaded path and never dispatches, so the arm this
-    ;; cost is compared against bills ONE step for the whole run. Without the
-    ;; subtraction `--block-exec-x87` would silently give the guest fewer ops
-    ;; per batch inside a region than outside one.
-    ;;
     ;; ROUND 18: minus one more for a term_kind 10 member. Its terminator is
     ;; NOT folded -- it dispatches through $next on the way out and bills its
     ;; own step there, exactly as it does on the threaded path -- so counting
     ;; it here would charge the guest twice for one instruction.
     (i32.store offset=36 (local.get $rec)
       (i32.sub
-        (i32.sub (i32.add (local.get $n) (local.get $extra)) (local.get $absorbed))
+        (i32.add (local.get $n) (local.get $extra))
         (i32.eq (local.get $term_kind) (i32.const 10))))
     (i32.store offset=40 (local.get $rec) (i32.const 0))          ;; succ_taken, later
     (i32.store offset=44 (local.get $rec) (i32.const 0))          ;; succ_fall, later
@@ -1663,12 +1516,11 @@
     (i32.store offset=64 (local.get $rec) (local.get $nat))
     (i32.store offset=68 (local.get $rec) (local.get $nfb))
     ;; ROUND 16, builder-only (the emit copies $REGION_BLOCK_WORDS = 13 words,
-    ;; so nothing at or past offset 52 reaches the descriptor). 76 is the
-    ;; member's TU_X87RUN count and 80 the x87 FALLBACK share of $nfb; the
-    ;; region cost model needs both to price an x87 member the way the
-    ;; one-block model prices one, and 76+80+$nx87nat is what decides whether
-    ;; the installed region gets counted as an x87 region.
-    (i32.store offset=76 (local.get $rec) (local.get $nx87run))
+    ;; so nothing at or past offset 52 reaches the descriptor). 80 is the x87
+    ;; FALLBACK share of $nfb; the region cost model needs it to price an x87
+    ;; member the way the one-block model prices one, and 80+84 is what
+    ;; decides whether the installed region gets counted as an x87 region.
+    ;; 76 held the retired TU_X87RUN count and is unused.
     (i32.store offset=80 (local.get $rec) (local.get $nx87fb))
     (i32.store offset=84 (local.get $rec) (local.get $nx87nat))
     (global.set $bx_rg_uops (i32.add (local.get $u0) (local.get $nuops)))
@@ -1998,7 +1850,7 @@
     (local $rawoff i32) (local $rawsrc i32) (local $rawlen i32)
     (local $rawn i32) (local $extra i32) (local $save i32)
     ;; Round 16: the region's x87 split, summed from the member records.
-    (local $nx87run i32) (local $nx87fb i32) (local $nx87nat i32)
+    (local $nx87fb i32) (local $nx87nat i32)
 
     (if (i32.eqz (global.get $bx_rg_active)) (then (return (i32.const 0))))
     (global.set $bx_rg_active (i32.const 0))
@@ -2042,7 +1894,6 @@
             (i32.store offset=44 (local.get $rec) (i32.const -1))
             (local.set $nat (i32.add (local.get $nat) (i32.load offset=64 (local.get $rec))))
             (local.set $nfb (i32.add (local.get $nfb) (i32.load offset=68 (local.get $rec))))
-            (local.set $nx87run (i32.add (local.get $nx87run) (i32.load offset=76 (local.get $rec))))
             (local.set $nx87fb  (i32.add (local.get $nx87fb)  (i32.load offset=80 (local.get $rec))))
             (local.set $nx87nat (i32.add (local.get $nx87nat) (i32.load offset=84 (local.get $rec))))
             (local.set $i (i32.add (local.get $i) (i32.const 1)))
@@ -2066,7 +1917,6 @@
             (i32.store offset=40 (local.get $rec) (local.get $e))))
         (local.set $nat (i32.add (local.get $nat) (i32.load offset=64 (local.get $rec))))
         (local.set $nfb (i32.add (local.get $nfb) (i32.load offset=68 (local.get $rec))))
-        (local.set $nx87run (i32.add (local.get $nx87run) (i32.load offset=76 (local.get $rec))))
         (local.set $nx87fb  (i32.add (local.get $nx87fb)  (i32.load offset=80 (local.get $rec))))
         (local.set $nx87nat (i32.add (local.get $nx87nat) (i32.load offset=84 (local.get $rec))))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
@@ -2117,8 +1967,7 @@
         (i32.mul (i32.sub (local.get $n) (i32.const 1)) (global.get $BX_C_TRANSFER))))
     ;; ROUND 16: price the x87 members the way the one-block model prices them.
     ;; $nfb carries the x87 FALLBACK micro-ops too, so bill those at the higher
-    ;; $BX_C_X87FB and the rest at the plain fallback price; a TU_X87RUN is NOT
-    ;; in $nfb and is billed at its own, much smaller, $BX_C_X87RUN. With
+    ;; $BX_C_X87FB and the rest at the plain fallback price. With
     ;; --block-exec-x87 off every one of these is zero and the expression is
     ;; the round-10 one, unchanged.
     ;;
@@ -2132,11 +1981,9 @@
       (i32.add (i32.mul (global.get $bx_rg_tail_n) (global.get $BX_C_TRANSFER))
       (i32.add (global.get $BX_C_ENTRY)
         (i32.add
-          (i32.mul (local.get $nx87run) (global.get $BX_C_X87RUN))
-          (i32.add
-            (i32.mul (i32.sub (local.get $nfb) (local.get $nx87fb))
-                     (global.get $BX_C_FALLBACK))
-            (i32.mul (local.get $nx87fb) (global.get $BX_C_X87FB)))))))
+          (i32.mul (i32.sub (local.get $nfb) (local.get $nx87fb))
+                   (global.get $BX_C_FALLBACK))
+          (i32.mul (local.get $nx87fb) (global.get $BX_C_X87FB))))))
     (if (global.get $block_exec_min_uops)
       (then
         (if (i32.lt_u (local.get $total) (global.get $block_exec_min_uops))
@@ -2381,8 +2228,7 @@
     ;; Round 16: regions that actually carry x87. Counted at INSTALL and not at
     ;; classify, because a member that was classified into a region nobody
     ;; installed is not coverage.
-    (if (i32.or (local.get $nx87run)
-                (i32.or (local.get $nx87fb) (local.get $nx87nat)))
+    (if (i32.or (local.get $nx87fb) (local.get $nx87nat))
       (then (global.set $bx_rg_x87_regions
               (i32.add (global.get $bx_rg_x87_regions) (i32.const 1)))))
     (global.set $bx_region_blocks
@@ -3833,10 +3679,7 @@
     (local $words i32) (local $nuops i32) (local $k i32) (local $nw i32)
     (local $j i32) (local $total i32) (local $extra i32)
     (local $nat i32) (local $nfb i32) (local $up i32)
-    (local $span i32) (local $pe i32) (local $nx87 i32)
-    ;; Round 15 (section 24): TU_X87RUN micro-ops, their read mask, and the
-    ;; walk's verdict on whether this run may take the cheap arm.
-    (local $nx87run i32) (local $rmask i32) (local $cheap i32) (local $peop i32)
+    (local $nx87 i32)
     ;; Round 13: the displaced threaded stream, saved with the descriptor.
     (local $rawlen i32) (local $save i32) (local $extra i32) (local $rawoff i32)
 
@@ -3910,166 +3753,53 @@
 
         ;; ---- ROUND 12 (OPEN-6): x87, as ONE fallback micro-op.
         ;;
-        ;; This runs before the safety test on purpose. 188..190 and the fused
-        ;; families 449..453 are all "unsafe" to $bx_op_unsafe -- 188..190
-        ;; because the x87 fusers used to run after this matcher, 449..453
-        ;; because everything at 418 and up is a fold unless stated otherwise.
-        ;; Neither reason survives round 12: the fusers now run FIRST
-        ;; (07-decoder.wat), and none of these five handlers touches $eip. What
-        ;; makes them safe here is exactly what makes any fallback safe -- the
-        ;; executor spills all eight registers, sets $ip at the op's inline
-        ;; words in the pool, call_indirects the real handler, and reloads. The
-        ;; x87 stack, tags and status word are globals the executor never
-        ;; touches, so they are preserved by not being modelled at all.
+        ;; This runs before the safety test on purpose. 188..190 are "unsafe"
+        ;; to $bx_op_unsafe because the x87 fusers used to run after this
+        ;; matcher; the fusers (H449..H453) were deleted 2026-12-10 and none of
+        ;; these three handlers touches $eip. What makes them safe here is
+        ;; exactly what makes any fallback safe -- the executor spills all eight
+        ;; registers, sets $ip at the op's inline words in the pool,
+        ;; call_indirects the real handler, and reloads. The x87 stack, tags and
+        ;; status word are globals the executor never touches, so they are
+        ;; preserved by not being modelled at all.
         ;;
-        ;; A fused op's absorbed ops are STILL in the stream as its inline
-        ;; data with their original handler words, so the span comes from
-        ;; $x87_fused_span and the inline words run from this op's second word
-        ;; to wherever the op $span entries later starts. A bare x87 op (a run
-        ;; the fuser refused, or --no-x87-fusion) is span 1 and the generic
-        ;; `nw` arithmetic below already gets it right; it is here only so the
-        ;; unsafe test does not decline the block first.
-        ;;
-        ;; ---- ROUND 15 (section 24) adds two cheaper outcomes ahead of that.
-        ;;
-        ;; (a) A BARE H188..H190 goes to $tree_uop_classify first. That
-        ;;     function already emits 07b's own native x87 kinds -- TU_X87_MEM,
-        ;;     TU_X87_MRO, TU_X87_REG and TU_X87_SW_AX -- which the executor
-        ;;     has run since the H454 merge, so the only reason a bare x87 op
-        ;;     was ever a fallback here is that this arm ran before the
-        ;;     classifier did. Those are real saved dispatches and bump $nat.
-        ;;     A form the classifier declines still falls through to (c).
-        ;;
-        ;; (b) A FUSED H449..H453 whose absorbed ops all pass the island
-        ;;     predicates becomes ONE TU_X87RUN: the fused body is called
-        ;;     directly, with only the registers it reads published and none
-        ;;     reloaded. It saves no dispatch -- the fold already made the run
-        ;;     one -- so $nat is still not bumped; what it saves is the
-        ;;     trampoline, and it is priced at $BX_C_X87RUN instead of
-        ;;     $BX_C_X87FB.
-        ;;
-        ;; (c) Anything else keeps the round-12 TU_FALLBACK exactly as it was.
-        (local.set $span (i32.const 0))
-        (if (global.get $block_exec_x87)
+        ;; ROUND 15 (section 24): a bare H188..H190 goes to $tree_uop_classify
+        ;; first. That function emits 07b's own native x87 kinds -- TU_X87_MEM,
+        ;; TU_X87_MRO, TU_X87_REG and TU_X87_SW_AX -- which the executor has
+        ;; run since the H454 merge. Those are real saved dispatches and bump
+        ;; $nat. A form the classifier declines keeps the round-12 TU_FALLBACK.
+        (if (i32.and (i32.ne (global.get $block_exec_x87) (i32.const 0))
+                     (i32.and (i32.ge_u (local.get $fn) (i32.const 188))
+                              (i32.le_u (local.get $fn) (i32.const 190))))
           (then
-            (if (i32.and (i32.ge_u (local.get $fn) (i32.const 188))
-                         (i32.le_u (local.get $fn) (i32.const 190)))
+            ;; The emit is the same six stores the generic classify path below
+            ;; does; it is repeated rather than jumped to because this arm sits
+            ;; above the $bx_op_unsafe test that would otherwise have declined
+            ;; the block already.
+            (if (call $tree_uop_classify (local.get $p))
               (then
-                (local.set $span (i32.const 1))
-                ;; (a). The emit is the same six stores the generic classify
-                ;; path below does; it is repeated rather than jumped to
-                ;; because this arm sits above the $bx_op_unsafe test that
-                ;; would otherwise have declined the block already.
-                (if (call $tree_uop_classify (local.get $p))
-                  (then
-                    (if (i32.gt_u (i32.add (local.get $sc) (global.get $TREE_UOP_WORDS))
-                                  (local.get $ucap))
-                      (then (global.set $block_exec_decl_why (i32.const 5))
-                            (global.set $block_exec_declines
-                              (i32.add (global.get $block_exec_declines) (i32.const 1)))
-                            (return (i32.const 0))))
-                    (local.set $up
-                      (i32.add (local.get $base) (i32.shl (local.get $sc) (i32.const 2))))
-                    (local.set $extra (i32.add (local.get $extra) (global.get $tu_extra)))
-                    (i32.store           (local.get $up) (global.get $tu_kind))
-                    (i32.store offset=4  (local.get $up) (global.get $tu_d))
-                    (i32.store offset=8  (local.get $up) (global.get $tu_a))
-                    (i32.store offset=12 (local.get $up) (global.get $tu_imm))
-                    (i32.store offset=16 (local.get $up) (global.get $tu_fn))
-                    (i32.store offset=20 (local.get $up) (global.get $tu_b))
-                    (local.set $sc (i32.add (local.get $sc) (global.get $TREE_UOP_WORDS)))
-                    (local.set $nuops (i32.add (local.get $nuops) (i32.const 1)))
-                    (local.set $nat (i32.add (local.get $nat) (i32.const 1)))
-                    (global.set $bx_x87_native_uops
-                      (i64.add (global.get $bx_x87_native_uops) (i64.const 1)))
-                    (local.set $i (i32.add (local.get $i) (i32.const 1)))
-                    (br $scan))))
-              (else
-                (local.set $span
-                  (call $x87_fused_span (local.get $fn)
-                        (i32.load offset=4 (local.get $p))))))))
-        (if (local.get $span)
-          (then
-            ;; The span must stay inside the body: the terminator is op n-1 and
-            ;; is emitted separately. Anything else means the fuser and this
-            ;; walk disagree, and guessing is how a block runs its own inline
-            ;; data as handlers.
-            (if (i32.gt_u (i32.add (local.get $i) (local.get $span))
-                          (i32.sub (local.get $n) (i32.const 1)))
-              (then (global.set $block_exec_decl_why (i32.const 3))
-                    (global.set $block_exec_declines
-                      (i32.add (global.get $block_exec_declines) (i32.const 1)))
-                    (return (i32.const 0))))
-            ;; Every absorbed entry must be a plain x87 op. Checked rather than
-            ;; assumed, because this is the one place a wrong span silently
-            ;; turns inline address words into a handler index.
-            ;;
-            ;; ROUND 15: the same walk now also answers the TU_X87RUN question
-            ;; for the ISLAND family, whose base registers and (group, reg, rm)
-            ;; forms live in the absorbed records rather than in the packed
-            ;; word. $cheap starts at 1 and only ever falls to 0, so a walk
-            ;; that finds one unimplemented form -- or an FNSTSW AX, which
-            ;; $tree_x87_reg_ok declines and which WRITES EAX -- puts the whole
-            ;; run back on the old trampoline rather than half of it.
-            ;;
-            ;; The other four families are shape-matched by their fusers: they
-            ;; call $fpu_arith / $fpu_push / $fpu_set directly and never reach
-            ;; $fpu_exec_mem's default arm, so they are cheap by construction
-            ;; and their mask comes from $x87_run_reads.
-            (local.set $cheap (i32.const 1))
-            (local.set $rmask (call $x87_run_reads (local.get $fn)
-                                (i32.load offset=4 (local.get $p))))
-            (if (i32.eq (local.get $fn) (i32.const 451))
-              (then
-                ;; op 0 is the one the fuser overwrote; the packed word kept
-                ;; its handler at bits 12..19 and its operand at bits 0..11.
-                (local.set $peop (i32.load offset=4 (local.get $p)))
-                (local.set $pe
-                  (i32.and (i32.shr_u (local.get $peop) (i32.const 12)) (i32.const 0xFF)))
-                (local.set $peop (i32.and (local.get $peop) (i32.const 0xFFF)))
-                (if (i32.eqz (call $x87_island_op_ok (local.get $pe) (local.get $peop)))
-                  (then (local.set $cheap (i32.const 0))))
-                (local.set $rmask (i32.or (local.get $rmask)
-                  (call $x87_island_op_base (local.get $pe) (local.get $peop))))))
-            (local.set $j (i32.const 1))
-            (block $ab_done
-              (loop $ab
-                (br_if $ab_done (i32.ge_u (local.get $j) (local.get $span)))
-                (local.set $pe (call $loop_op_at (i32.add (local.get $i) (local.get $j))))
-                (local.set $peop (i32.load offset=4 (local.get $pe)))
-                (local.set $pe (i32.load (local.get $pe)))
-                ;; 188..190 is the ordinary case. 449..453 is the one ROUND 15
-                ;; found: the five fusers run in a fixed order and none of them
-                ;; skips ops an earlier one already absorbed, so
-                ;; $x87_island_fuse_block -- which runs LAST -- re-fuses the
-                ;; TAIL of an H449/H450/H452/H453 region into an H451. Only the
-                ;; first op's handler word is rewritten, and an outer fused
-                ;; body reads its inline stream by ADDRESS WORD only (H449 takes
-                ;; $tp+0/+12/+24/+36, i.e. the address slot of each absorbed
-                ;; 12-byte record) -- so the rewritten handler and operand words
-                ;; are dead data on the threaded path and nothing observes them.
-                ;; They were NOT dead here: this check declined the whole block
-                ;; over them, which is why an H449 mode-0 region -- the four-op
-                ;; FLD/arith/arith/FSTP pipeline, the commonest shape the fold
-                ;; has -- never installed at all before round 15.
-                (if (i32.eqz (i32.or
-                      (i32.and (i32.ge_u (local.get $pe) (i32.const 188))
-                               (i32.le_u (local.get $pe) (i32.const 190)))
-                      (i32.and (i32.ge_u (local.get $pe) (i32.const 449))
-                               (i32.le_u (local.get $pe) (i32.const 453)))))
-                  (then (global.set $block_exec_decl_why (i32.const 3))
+                (if (i32.gt_u (i32.add (local.get $sc) (global.get $TREE_UOP_WORDS))
+                              (local.get $ucap))
+                  (then (global.set $block_exec_decl_why (i32.const 5))
                         (global.set $block_exec_declines
                           (i32.add (global.get $block_exec_declines) (i32.const 1)))
                         (return (i32.const 0))))
-                (if (i32.eq (local.get $fn) (i32.const 451))
-                  (then
-                    (if (i32.eqz (call $x87_island_op_ok
-                                   (local.get $pe) (local.get $peop)))
-                      (then (local.set $cheap (i32.const 0))))
-                    (local.set $rmask (i32.or (local.get $rmask)
-                      (call $x87_island_op_base (local.get $pe) (local.get $peop))))))
-                (local.set $j (i32.add (local.get $j) (i32.const 1)))
-                (br $ab)))
+                (local.set $up
+                  (i32.add (local.get $base) (i32.shl (local.get $sc) (i32.const 2))))
+                (local.set $extra (i32.add (local.get $extra) (global.get $tu_extra)))
+                (i32.store           (local.get $up) (global.get $tu_kind))
+                (i32.store offset=4  (local.get $up) (global.get $tu_d))
+                (i32.store offset=8  (local.get $up) (global.get $tu_a))
+                (i32.store offset=12 (local.get $up) (global.get $tu_imm))
+                (i32.store offset=16 (local.get $up) (global.get $tu_fn))
+                (i32.store offset=20 (local.get $up) (global.get $tu_b))
+                (local.set $sc (i32.add (local.get $sc) (global.get $TREE_UOP_WORDS)))
+                (local.set $nuops (i32.add (local.get $nuops) (i32.const 1)))
+                (local.set $nat (i32.add (local.get $nat) (i32.const 1)))
+                (global.set $bx_x87_native_uops
+                  (i64.add (global.get $bx_x87_native_uops) (i64.const 1)))
+                (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                (br $scan)))
             ;; room for one micro-op, before anything is written
             (if (i32.gt_u (i32.add (local.get $sc) (global.get $TREE_UOP_WORDS))
                           (local.get $ucap))
@@ -4078,11 +3808,9 @@
                       (i32.add (global.get $block_exec_declines) (i32.const 1)))
                     (return (i32.const 0))))
             (local.set $up (i32.add (local.get $base) (i32.shl (local.get $sc) (i32.const 2))))
-            ;; Inline words: from this op's word 2 to the start of the op the
-            ;; span ends at. $pe is that op's address.
-            (local.set $pe (call $loop_op_at (i32.add (local.get $i) (local.get $span))))
+            ;; Inline words: from this op's word 2 to the start of the next op.
             (local.set $nw (i32.shr_u
-              (i32.sub (i32.sub (local.get $pe) (local.get $p)) (i32.const 8))
+              (i32.sub (i32.sub (local.get $pn) (local.get $p)) (i32.const 8))
               (i32.const 2)))
             (if (i32.gt_u (i32.add (local.get $fbw) (i32.add (local.get $nw) (i32.const 2)))
                           (i32.sub (local.get $cap) (local.get $ucap)))
@@ -4090,19 +3818,9 @@
                     (global.set $block_exec_declines
                       (i32.add (global.get $block_exec_declines) (i32.const 1)))
                     (return (i32.const 0))))
-            ;; A BARE op never takes the cheap arm here: path (a) above already
-            ;; had first refusal on it through $tree_uop_classify, and this is
-            ;; the residue that function declined. TU_X87RUN's body dispatch
-            ;; only knows 449..453.
-            (if (i32.and (i32.ge_u (local.get $fn) (i32.const 188))
-                         (i32.le_u (local.get $fn) (i32.const 190)))
-              (then (local.set $cheap (i32.const 0))))
-            (i32.store           (local.get $up)
-              (select (global.get $TU_X87RUN) (global.get $TU_FALLBACK)
-                      (local.get $cheap)))
-            ;; `d` is the read mask for TU_X87RUN and inert for TU_FALLBACK,
-            ;; which publishes all eight regardless.
-            (i32.store offset=4  (local.get $up) (local.get $rmask))
+            (i32.store           (local.get $up) (global.get $TU_FALLBACK))
+            ;; `d` is inert for TU_FALLBACK, which publishes all eight.
+            (i32.store offset=4  (local.get $up) (i32.const 0))
             (i32.store offset=8  (local.get $up) (local.get $fn))
             (i32.store offset=12 (local.get $up) (i32.load offset=4 (local.get $p)))
             (i32.store offset=16 (local.get $up) (local.get $fn))
@@ -4118,11 +3836,7 @@
                 (local.set $fbw (i32.add (local.get $fbw) (i32.const 1)))
                 (local.set $j (i32.add (local.get $j) (i32.const 1)))
                 (br $x87cp)))
-            ;; The H459 resume trampoline. TU_X87RUN does not need one -- it
-            ;; never calls $next -- but the two words are written for it all
-            ;; the same, so the pool layout is one shape and the size check
-            ;; above is one arithmetic. Two words per fused run, once, at
-            ;; install time.
+            ;; The H459 resume trampoline.
             (i32.store (i32.add (local.get $fbb) (i32.shl (local.get $fbw) (i32.const 2)))
                        (global.get $BX_RESUME_HANDLER))
             (i32.store offset=4 (i32.add (local.get $fbb) (i32.shl (local.get $fbw) (i32.const 2)))
@@ -4131,21 +3845,10 @@
             (local.set $nuops (i32.add (local.get $nuops) (i32.const 1)))
             (global.set $bx_x87_uops
               (i64.add (global.get $bx_x87_uops) (i64.const 1)))
-            (if (local.get $cheap)
-              (then
-                ;; Cheap arm. NOT counted in $nfb: a fallback bills itself a
-                ;; step through the parked counter (its handler ends in
-                ;; $next), and this one does not call $next at all -- so its
-                ;; one step has to be in the descriptor's `cost` instead, via
-                ;; $nx87run. $nat stays where it is: no dispatch was saved.
-                (local.set $nx87run (i32.add (local.get $nx87run) (i32.const 1)))
-                (global.set $bx_x87run_uops
-                  (i64.add (global.get $bx_x87run_uops) (i64.const 1))))
-              (else
-                (local.set $nfb (i32.add (local.get $nfb) (i32.const 1)))
-                ;; counted separately so the cost model can charge it $BX_C_X87FB
-                (local.set $nx87 (i32.add (local.get $nx87) (i32.const 1)))))
-            (local.set $i (i32.add (local.get $i) (local.get $span)))
+            (local.set $nfb (i32.add (local.get $nfb) (i32.const 1)))
+            ;; counted separately so the cost model can charge it $BX_C_X87FB
+            (local.set $nx87 (i32.add (local.get $nx87) (i32.const 1)))
+            (local.set $i (i32.add (local.get $i) (i32.const 1)))
             (br $scan)))
 
         ;; A terminator in the body means the block does not have the shape
@@ -4244,7 +3947,7 @@
             (if (i32.eq (local.get $k) (global.get $TU_STORE_CHECKPOINT))
               (then
                 (i32.store offset=20 (local.get $up)
-                  (i32.add (i32.add (local.get $nat) (local.get $nx87run)) (i32.const 1)))))
+                  (i32.add (local.get $nat) (i32.const 1)))))
             (local.set $sc (i32.add (local.get $sc) (global.get $TREE_UOP_WORDS)))
             (local.set $nuops (i32.add (local.get $nuops) (i32.const 1)))
             (local.set $nat (i32.add (local.get $nat) (i32.const 1)))
@@ -4350,15 +4053,12 @@
                          (i32.mul (i32.const 0) (global.get $BX_C_TRANSFER)))
                 ;; $nfb counts the x87 FALLBACK micro-ops too; bill those at
                 ;; the higher $BX_C_X87FB and the rest at the plain fallback
-                ;; price. $nx87run is NOT in $nfb (round 15) and is billed at
-                ;; its own, much smaller, $BX_C_X87RUN.
+                ;; price.
                 (i32.add (global.get $BX_C_ENTRY)
                   (i32.add
-                    (i32.mul (local.get $nx87run) (global.get $BX_C_X87RUN))
-                    (i32.add
-                      (i32.mul (i32.sub (local.get $nfb) (local.get $nx87))
-                               (global.get $BX_C_FALLBACK))
-                      (i32.mul (local.get $nx87) (global.get $BX_C_X87FB))))))
+                    (i32.mul (i32.sub (local.get $nfb) (local.get $nx87))
+                             (global.get $BX_C_FALLBACK))
+                    (i32.mul (local.get $nx87) (global.get $BX_C_X87FB)))))
               (i32.const 0))
           (then (global.set $block_exec_decl_why (i32.const 1))
                 (global.set $block_exec_declines
@@ -4502,8 +4202,7 @@
     ;; ROUND 16 (section 25): WHICH entry point. The descriptor bytes are the
     ;; same either way; only this word differs. The leaf takes it when the
     ;; block carries no micro-op that leaves the frame -- no TU_FALLBACK
-    ;; (`$nfb`, which includes the x87 trampoline ones) and no TU_X87RUN
-    ;; (`$nx87run`, which calls a fused body directly). Both counts are final
+    ;; (`$nfb`, which includes the x87 trampoline ones). The count is final
     ;; here: the round-11 pass rewrites kinds and lanes but never introduces a
     ;; fallback, and a descriptor is immutable after this point. term_kind is
     ;; the literal 5 below and nexits the literal 0, so the leaf's other two
@@ -4511,8 +4210,8 @@
     ;;
     ;; ROUND 17 (section 27): three entry points, not two. The pure leaf still
     ;; takes only the block that carries nothing leaving the frame; a block
-    ;; that does now takes H464, which is the same leaf with arms 57 and 60
-    ;; made real, instead of the whole region function. The two gates are
+    ;; that does now takes H464, which is the same leaf with arm 57 made
+    ;; real, instead of the whole region function. The two gates are
     ;; separate globals so an A/B can move one without the other --
     ;; `--no-block-exec-leaf-fb` reproduces round 16 exactly on this build.
     (call $te
@@ -4521,7 +4220,7 @@
           (i32.and (i32.ne (global.get $block_exec_leaf) (i32.const 0))
                    (i32.ne (global.get $block_exec_leaf_fb) (i32.const 0))))
         (i32.and (i32.ne (global.get $block_exec_leaf) (i32.const 0))
-                 (i32.eqz (i32.or (local.get $nfb) (local.get $nx87run)))))
+                 (i32.eqz (local.get $nfb))))
       (local.get $rawoff))
     (call $te_raw (i32.const 1))                    ;; nblocks
     (call $te_raw (i32.const 0))                    ;; nexits
@@ -4548,14 +4247,7 @@
     ;; copy was rare (round 13 made it only for blocks discovery had asked
     ;; for), and would have billed the guest clock several hundred steps per
     ;; block now that every install carries one.
-    ;;
-    ;; ROUND 15: `+ $nx87run`. A TU_X87RUN calls the fused body WITHOUT going
-    ;; through $next, so unlike every other fallback-shaped micro-op it charges
-    ;; the guest nothing through the parked counter. The threaded arm this is
-    ;; compared against spends exactly one step on the fused op's own dispatch,
-    ;; so one step per run belongs here or `--block-exec-x87` silently buys the
-    ;; guest more work per batch than `--block-exec` did.
-    (call $te_raw (i32.add (local.get $nat) (local.get $nx87run)))
+    (call $te_raw (local.get $nat))
     (call $te_raw (i32.const 0))                    ;; succ_taken (unused)
     (call $te_raw (i32.const 0))                    ;; succ_fall  (unused)
     (call $te_raw (local.get $start_eip))           ;; entry_eip
@@ -5644,48 +5336,11 @@
               (local.set $wrote (i32.const 0))
               (br $kdone))
 
-              ;; 60 X87RUN (and the unreachable default) -- a FUSED x87 run,
-              ;; H449..H453, called as the body it is instead of routed through
-              ;; the trampoline. Section 24.
-              ;;
-              ;; PUBLISH: only the registers `d` names. Every address a fused
-              ;; body forms goes through $x87_pipeline_addr or, in the island,
-              ;; through one $get_reg, and the install-time walk collected
-              ;; exactly those. Nothing else in these five bodies reads the
-              ;; register file: $fpu_exec_mem/$fpu_exec_reg do not, $gs32's
-              ;; $invalidate_code_write does not, and the only other consumer
-              ;; of a stale global -- a crash report out of $fpu_crash_op --
-              ;; is unreachable here, because $x87_island_op_ok declined every
-              ;; form that could reach it and the other four families never
-              ;; call those two functions at all.
-              ;;
-              ;; RELOAD: none. No fused x87 body writes a general register.
-              ;; FNSTSW AX is the one x87 instruction that does, and it cannot
-              ;; be inside one of these runs: four of the five families are
-              ;; shape-matched to FLD/arith/FSTP, and in the fifth
-              ;; $tree_x87_reg_ok declines group 7 outright.
-              ;;
-              ;; $ip: set to this run's pool copy, exactly as the TU_FALLBACK
-              ;; arm does. The body walks its inline words through that global
-              ;; and leaves it past them; nothing downstream of here reads it
-              ;; before the exit path rewrites it.
-              (if (i32.and (local.get $d) (i32.const 0x01)) (then (i32.store offset=0 (global.get $reg_base) (local.get $r0))))
-              (if (i32.and (local.get $d) (i32.const 0x02)) (then (i32.store offset=4 (global.get $reg_base) (local.get $r1))))
-              (if (i32.and (local.get $d) (i32.const 0x04)) (then (i32.store offset=8 (global.get $reg_base) (local.get $r2))))
-              (if (i32.and (local.get $d) (i32.const 0x08)) (then (i32.store offset=12 (global.get $reg_base) (local.get $r3))))
-              (if (i32.and (local.get $d) (i32.const 0x10)) (then (i32.store offset=16 (global.get $reg_base) (local.get $r4))))
-              (if (i32.and (local.get $d) (i32.const 0x20)) (then (i32.store offset=20 (global.get $reg_base) (local.get $r5))))
-              (if (i32.and (local.get $d) (i32.const 0x40)) (then (i32.store offset=24 (global.get $reg_base) (local.get $r6))))
-              (if (i32.and (local.get $d) (i32.const 0x80)) (then (i32.store offset=28 (global.get $reg_base) (local.get $r7))))
-              ;; The H149 pair, one direction only: an island's FIRST op may be
-              ;; an H188 whose address word is $SIB_SENTINEL, and $th_x87_island
-              ;; reads $ea_temp for it. Nothing in these bodies WRITES $ea_temp,
-              ;; so there is no reload to match.
-              (global.set $ea_temp (local.get $ea_hold))
-              (global.set $ip (i32.add (local.get $fbp) (local.get $b)))
-              (call $x87_run_body (local.get $a) (local.get $imm))
-              (global.set $block_exec_last_fallback_fn (local.get $a))
-              (local.set $wrote (i32.const 0)))
+              ;; 60 (retired X87RUN) and the default -- cannot occur. Kind 60
+              ;; was the fused x87 run (H449..H453), called as its body instead
+              ;; of through the trampoline; the folds were deleted 2026-12-10
+              ;; and nothing emits it.
+              (unreachable))
 
             ;; Writeback R[d], fifteen arms as above.
             (if (local.get $wrote)
@@ -5929,7 +5584,7 @@
   ;;
   ;; THE CONTRACT, which $block_exec_try_install enforces at emit time:
   ;;   nblocks == 1, nexits == 0, term_kind == 5 (threaded tail),
-  ;;   no TU_FALLBACK and no TU_X87RUN micro-op.
+  ;;   no TU_FALLBACK micro-op.
   ;; Every one of those is a property of the descriptor's bytes, and a
   ;; descriptor is immutable once emitted -- an SMC write drops the whole page
   ;; rather than editing it -- so the two arms this function cannot run are
@@ -6646,7 +6301,7 @@
 
               ;; 57 FALLBACK -- cannot occur here. $block_exec_try_install
               ;; only emits $BX_LEAF_HANDLER when the descriptor carries no
-              ;; TU_FALLBACK and no TU_X87RUN, and a descriptor is immutable
+              ;; TU_FALLBACK, and a descriptor is immutable
               ;; once emitted (an SMC write drops the whole page), so this arm
               ;; is unreachable by construction rather than by hope. Failing
               ;; fast here is the project's stub rule: a silent wrong answer
@@ -6669,8 +6324,8 @@
               (local.set $wrote (i32.const 0))
               (br $kdone))
 
-              ;; 60 X87RUN (and the unreachable default) -- cannot occur
-              ;; here, for the same reason arm 57 cannot; see there.
+              ;; 60 (retired X87RUN) and the default
+              ;; -- cannot occur.
               (unreachable))
             ;; Writeback R[d], fifteen arms as above.
             (if (local.get $wrote)
@@ -6777,7 +6432,7 @@
   ;;
   ;; THE CONTRACT, which $block_exec_try_install enforces at emit time:
   ;;   nblocks == 1, nexits == 0, term_kind == 5 (threaded tail).
-  ;; It MAY carry TU_FALLBACK and TU_X87RUN micro-ops; those are the point.
+  ;; It MAY carry TU_FALLBACK micro-ops; those are the point.
   ;; Everything else is the pure leaf's contract, unchanged.
   (func $th_block_exec_leaf_fb (param $op i32)
     (local $smc_pc i32)
@@ -7562,24 +7217,10 @@
               (local.set $wrote (i32.const 0))
               (br $kdone))
 
-              ;; 60 X87RUN (and the unreachable default) -- a FUSED x87 run,
-              ;; H449..H453, called as the body it is rather than routed
-              ;; through the trampoline. Identical to $th_block_exec's arm 60;
-              ;; see there for why the publish is the d mask alone, why there
-              ;; is no reload, and why $ea_temp moves one way only.
-              (if (i32.and (local.get $d) (i32.const 0x01)) (then (i32.store offset=0 (global.get $reg_base) (local.get $r0))))
-              (if (i32.and (local.get $d) (i32.const 0x02)) (then (i32.store offset=4 (global.get $reg_base) (local.get $r1))))
-              (if (i32.and (local.get $d) (i32.const 0x04)) (then (i32.store offset=8 (global.get $reg_base) (local.get $r2))))
-              (if (i32.and (local.get $d) (i32.const 0x08)) (then (i32.store offset=12 (global.get $reg_base) (local.get $r3))))
-              (if (i32.and (local.get $d) (i32.const 0x10)) (then (i32.store offset=16 (global.get $reg_base) (local.get $r4))))
-              (if (i32.and (local.get $d) (i32.const 0x20)) (then (i32.store offset=20 (global.get $reg_base) (local.get $r5))))
-              (if (i32.and (local.get $d) (i32.const 0x40)) (then (i32.store offset=24 (global.get $reg_base) (local.get $r6))))
-              (if (i32.and (local.get $d) (i32.const 0x80)) (then (i32.store offset=28 (global.get $reg_base) (local.get $r7))))
-              (global.set $ea_temp (local.get $ea_hold))
-              (global.set $ip (i32.add (local.get $fbp) (local.get $b)))
-              (call $x87_run_body (local.get $a) (local.get $imm))
-              (global.set $block_exec_last_fallback_fn (local.get $a))
-              (local.set $wrote (i32.const 0)))
+              ;; 60 (retired X87RUN) and the default -- cannot occur. Kind 60
+              ;; was the fused x87 run (H449..H453), deleted 2026-12-10;
+              ;; nothing emits it.
+              (unreachable))
             ;; Writeback R[d], fifteen arms as above.
             (if (local.get $wrote)
               (then

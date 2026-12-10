@@ -15,7 +15,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   appPolicy = () => null }) {
   // appPolicy() is the --app registry entry (or null), read lazily because
   // run.js resolves it after building this object. An app opts out of a
-  // default-on tier with `uop: false` / `x87Fusion: false` in lib/apps.js.
+  // default-on tier with `uop: false` in lib/apps.js.
   // --trace-loopmatch[=0xEIP]: at decode time, dump the emitted op sequence of
   // every self-loop block (or just the one at 0xEIP). Prints the block's entry,
   // op count and each (handler index, operand) -- the input the Design A matcher
@@ -262,8 +262,8 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   const NO_BLOCK_EXEC_SPLIT = hasFlag('no-block-exec-split');
   // Round 12's x87 widening (design doc section 17). Also ON whenever the
   // executor is on, so this too is only a negative switch: it restores round 11's
-  // behaviour of declining any block that holds an H188-H190 or a fused
-  // H449-H453, which is the `before` arm of section 17's coverage table.
+  // behaviour of declining any block that holds an H188-H190, which is the
+  // `before` arm of section 17's coverage table.
   // Round 12 lever A. OFF by default -- see section 17.5 of
   // docs/block-executor-design.md; ONE is the meaningful value here.
   const BLOCK_EXEC_X87 = hasFlag('block-exec-x87');
@@ -296,9 +296,16 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   })();
   const NO_AOE_FILL = hasFlag('no-aoe-fill');
   const NO_AOE_SPAN = hasFlag('no-aoe-span');
-  // --no-mmx-fill-superops: decode UE1 SoftDrv's `movq [r],mmN / add r,8 /
-  // dec c / jnz` clear as ordinary MMX blocks again (07b $try_emit_mmx_fill64).
-  const NO_MMX_FILL = hasFlag('no-mmx-fill-superops');
+  // Flags of folds deleted 2026-12-10 (x87 H449..H453, MMX copy64/fill64 and
+  // the probe-before-fold contract): measured no win anywhere, so the code is
+  // gone. A stale flag fails loudly rather than silently A/B-ing a build
+  // against itself.
+  for (const flag of ['x87-folds', 'x87-fusion', 'no-x87-fusion', 'x87-fuse-debug',
+    'no-fold-probe', 'no-x87-island-predecode', 'no-mmx-fill-superops']) {
+    if (hasFlag(flag) || getArg(flag, null) !== null) {
+      throw new Error(`--${flag} is retired: the x87/MMX line folds it steered were deleted (2026-12-10)`);
+    }
+  }
   // --no-sib-fusion: decode indexed SIB memory operands as the unfused
   // compute_ea_sib + consumer pair. On by default in the module; this is the
   // A/B partner, so a fusion's op-count delta and its wall-clock effect can be
@@ -308,10 +315,6 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // --no-stack-fusion: PUSH/POP runs and their CALL/RET decoded one op per
   // instruction again (07-decoder.wat $try_emit_stack_run), the same-build A/B.
   const NO_STACK_FUSION = hasFlag('no-stack-fusion');
-  // --no-x87-island-predecode: H451 islands run the original per-op
-  // $fpu_exec_* walk instead of $x87_island_fast (07b-loop-match.wat). A
-  // run-time switch, so both arms decode identically.
-  const NO_X87_ISLAND_PREDECODE = hasFlag('no-x87-island-predecode');
   const NO_JUMP_TABLE = hasFlag('no-jump-table');
   const NO_RLE_RUN = hasFlag('no-rle-run');
   // Prototype folds under measurement, both off unless asked for.
@@ -325,7 +328,6 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   const FOLD_SETTERS = {
     'rle-run': 'set_rle_run',
     'aoe-fill': 'set_loop_aoe_fill_emit', 'aoe-span': 'set_loop_aoe_span_emit',
-    'mmx-fill': 'set_loop_mmx_fill_emit', 'mmx-copy64': 'set_mmx_copy64',
   };
   const FOLD_BITS = {
     'colorkey8': 0x08, 'xlat-stosb': 0x80,
@@ -338,40 +340,6 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   }
   const FOLD_OFF_MASK = NO_FOLDS.reduce((m, n) => m | (FOLD_BITS[n] || 0), 0);
   const FOLD_OFF_SETTERS = NO_FOLDS.map(n => FOLD_SETTERS[n]).filter(Boolean);
-  // The semantic x87 families (H449 pipeline4/short, H450 balanced tree, H451
-  // island, H452/453 affine prefix+suffix) are ON by default since 2026-09-28:
-  // pixel-exact on MCM and Heroes III, -4.3% user CPU on Heroes III gameplay,
-  // and the Worker-mode crash (shared $OP_INDEX) is fixed. The module global
-  // still defaults to 0, so the runner sets it explicitly on every instance.
-  // --no-x87-fusion is the A/B partner; --x87-fusion is accepted and a no-op.
-  // The match COUNTERS increment either way (the emit gate is checked after the
-  // predicate), so `--loopmatch-stats` answers "how many blocks would match"
-  // even with the fold off.
-  const x87Wanted = () => !hasFlag('no-x87-fusion') && (appPolicy() || {}).x87Fusion !== false;
-  // --x87-fuse-debug=MASK,LO,HI: with --x87-fusion, offer only the families in
-  // MASK (1 pipeline4, 2 short, 4 tree4, 8 affine, 16 island) and only blocks
-  // whose guest start is in [LO,HI). The bisect knob for a fold divergence.
-  // Setting it clears the code cache, and block extents depend on cache history
-  // (the decoder stops at any already-cached block start), which moves the
-  // batch clock on timing-driven apps. So A/B a fold as MASK=0 vs MASK=31, both
-  // with this flag, never as the flag against no flag.
-  const X87_FUSE_DEBUG = getArg('x87-fuse-debug', '');
-  // Every x87 fold and the MMX copy64 line fast path probe each access of a
-  // run before folding it (07b $fold_probe), so a fault can only happen on the
-  // per-instruction path. --no-fold-probe skips that probe: an A/B knob for
-  // the probe's own cost, NOT a safe configuration (a fault inside a run then
-  // sees the half-published state d1c848083 removed the folds over).
-  const NO_FOLD_PROBE = hasFlag('no-fold-probe');
-  // The x87 fold families themselves are opt-in (07b $x87_folds_on): they are
-  // exact and probed but measured no faster on the box (Heroes III, MCM:
-  // scratch/runs/20261210T0630Z-x87-refold). --x87-folds or `x87Folds: true`
-  // in lib/apps.js turns them on; --no-x87-fusion still wins over both.
-  const x87FoldsWanted = () => x87Wanted() &&
-    (hasFlag('x87-folds') || (appPolicy() || {}).x87Folds === true);
-  // `mmxCopy64: false` in lib/apps.js is the per-app twin of
-  // --no-fold=mmx-copy64, as `x87Fusion: false` is of --no-x87-fusion.
-  const mmxCopy64Off = () => NO_FOLDS.includes('mmx-copy64') ||
-    (appPolicy() || {}).mmxCopy64 === false;
   // --loopmatch-stats: print the self-loop/match counts at exit.
   const LOOPMATCH_STATS = hasFlag('loopmatch-stats');
   // --tree-fold: the general decode-time integer-expression fold, H448.
@@ -432,33 +400,14 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     }
     if (NO_AOE_FILL) inheritWasm('set_loop_aoe_fill_emit', 0);
     if (NO_AOE_SPAN) inheritWasm('set_loop_aoe_span_emit', 0);
-    if (NO_MMX_FILL) inheritWasm('set_loop_mmx_fill_emit', 0);
     if (NO_SIB_FUSION) inheritWasm('set_sib_fusion', 0);
     if (NO_STACK_FUSION) inheritWasm('set_stack_fusion', 0);
-    if (NO_X87_ISLAND_PREDECODE) inheritWasm('set_x87_island_predecode', 0);
     if (NO_JUMP_TABLE) inheritWasm('set_jump_table', 0);
     if (NO_RLE_RUN) inheritWasm('set_rle_run', 0);
     if (ALU8_SIB) inheritWasm('set_alu8_sib', 1);
     if (IMPLODE_CMP_RUN) inheritWasm('set_implode_cmp_run', 1);
     for (const s of FOLD_OFF_SETTERS) inheritWasm(s, 0);
     if (FOLD_OFF_MASK) inheritWasm('set_fold_off_mask', FOLD_OFF_MASK);
-    if (x87Wanted()) {
-      inheritWasm('set_x87_pipeline4_fusion', 1);
-      inheritWasm('set_x87_affine_fusion', 1);
-    }
-    if (x87FoldsWanted()) inheritWasm('set_x87_folds', 1);
-    if (NO_FOLD_PROBE) inheritWasm('set_fold_probe', 0);
-    if (mmxCopy64Off()) inheritWasm('set_mmx_copy64', 0);
-    // The bisect mask, for the same reason as the fold flags right above it:
-    // applyMain() sets it on the main instance only, and a guest thread
-    // decodes in its own. Without this line --x87-fuse-debug restricts the
-    // families on the one instance and leaves every thread folding under the
-    // default -1 (all families, all addresses), so the arm that is supposed to
-    // have the island switched off still runs islands wherever the work is.
-    if (X87_FUSE_DEBUG) {
-      const [mask, lo = '0', hi = '0xFFFFFFFF'] = X87_FUSE_DEBUG.split(',');
-      inheritWasm('set_x87_fuse_debug', Number(mask) | 0, Number(lo) | 0, Number(hi) | 0);
-    }
     if (BRANCH_CLOCK) inheritWasm('set_branch_clock', 1);
     if (CODE_WRITE_LEGACY) inheritWasm('set_code_write_legacy', 1);
     if (smcWanted()) inheritWasm('set_smc_same_block', 1);
@@ -627,9 +576,6 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (NO_AOE_SPAN && available('set_loop_aoe_span_emit')) {
       set('set_loop_aoe_span_emit', 0);
     }
-    if (NO_MMX_FILL && available('set_loop_mmx_fill_emit')) {
-      set('set_loop_mmx_fill_emit', 0);
-    }
     // Per-instance, not once: worker threads are separate WASM instances over
     // one shared memory, so a mut global set only on the main instance leaves
     // every worker decoding with the other setting and makes the A/B meaningless.
@@ -638,9 +584,6 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     }
     if (NO_STACK_FUSION && available('set_stack_fusion')) {
       set('set_stack_fusion', 0);
-    }
-    if (NO_X87_ISLAND_PREDECODE && available('set_x87_island_predecode')) {
-      set('set_x87_island_predecode', 0);
     }
     if (NO_JUMP_TABLE && available('set_jump_table')) {
       set('set_jump_table', 0);
@@ -655,26 +598,6 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       set(s, 0);
     }
     if (FOLD_OFF_MASK) set('set_fold_off_mask', FOLD_OFF_MASK);
-    // Per-instance, like every other decode-time setting: a guest thread decodes
-    // in its own instance, so arming only the main one would leave the workers
-    // running the scalar x87 handlers and make the share unreadable.
-    if (x87Wanted() && available('set_x87_pipeline4_fusion')) {
-      set('set_x87_pipeline4_fusion', 1);
-      set('set_x87_affine_fusion', 1);
-    }
-    if (x87FoldsWanted()) {
-      if (!available('set_x87_folds')) throw new Error('--x87-folds: this module has no set_x87_folds');
-      set('set_x87_folds', 1);
-    }
-    if (NO_FOLD_PROBE) {
-      if (!available('set_fold_probe')) throw new Error('--no-fold-probe: this module has no set_fold_probe');
-      set('set_fold_probe', 0);
-    }
-    if (mmxCopy64Off() && available('set_mmx_copy64')) set('set_mmx_copy64', 0);
-    if (X87_FUSE_DEBUG && available('set_x87_fuse_debug')) {
-      const [mask, lo = '0', hi = '0xFFFFFFFF'] = X87_FUSE_DEBUG.split(',');
-      set('set_x87_fuse_debug', Number(mask) | 0, Number(lo) | 0, Number(hi) | 0);
-    }
     if ((TREE_FOLD || TRACE_TREE_FOLD) && available('set_tree_fold')) {
       set('set_tree_fold', 1);
     }
@@ -834,7 +757,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
             .filter(([, n]) => n).map(([k, n]) => `${k}=${n}`).join(' ') : ''));
       }
     }
-    reportExperiments({ BLOCK_EXEC, BLOCK_EXEC_STATS, BLOCK_CHAIN, TRACE_LOOPMATCH, LOOPMATCH_STATS, X87_FUSION: x87Wanted(), VERBOSE: verbose }, instance, threadManager, log);
+    reportExperiments({ BLOCK_EXEC, BLOCK_EXEC_STATS, BLOCK_CHAIN, TRACE_LOOPMATCH, LOOPMATCH_STATS, VERBOSE: verbose }, instance, threadManager, log);
   }
 
   return { traceLoopmatch: TRACE_LOOPMATCH, uopCensus: UOP_CENSUS, copySuperopsRequested: COPY_SUPEROPS_ARG,

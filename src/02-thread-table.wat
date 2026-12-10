@@ -512,11 +512,11 @@
     $th_add_esi_eax2_disp     ;; 446: ADD ESI,[EAX*2+disp32]
     $th_verr                  ;; 447: VERR r/m16 (selector readability -> ZF)
     $th_store32_base_span     ;; 448: contiguous MOV [base+disp],same-r32 span
-    $th_x87_pipeline4         ;; 449: bounded straight-line x87 expression region
-    $th_x87_tree4             ;; 450: balanced FLD + FLD + arithmetic-pop + FSTP
-    $th_x87_island            ;; 451: contiguous x87 micro-op island
-    $th_x87_affine_prepare    ;; 452: compiled affine x87 prefix
-    $th_x87_affine_finish     ;; 453: compiled affine x87 suffix
+    $th_retired_fold          ;; 449: retired (was X87_PIPELINE4/short x87 expression fold; no win, deleted)
+    $th_retired_fold          ;; 450: retired (was X87_TREE4 balanced FLD/FLD/arith/FSTP fold; deleted)
+    $th_retired_fold          ;; 451: retired (was X87_ISLAND contiguous x87 run fold; deleted)
+    $th_retired_fold          ;; 452: retired (was X87_AFFINE_PREPARE fold; deleted)
+    $th_retired_fold          ;; 453: retired (was X87_AFFINE_FINISH fold; deleted)
     ;; 454 and 458 are THE SAME FUNCTION. There is one region executor and one
     ;; descriptor format: a self-loop fold is a 1-block region with a back edge,
     ;; a plain block is a 1-block region whose terminator stayed threaded, and a

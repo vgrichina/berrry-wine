@@ -1,7 +1,7 @@
 'use strict';
 
 // Exit-only diagnostics for CLI experiments; kept off the runner's hot path.
-function reportExperiments({ BLOCK_EXEC, BLOCK_EXEC_STATS, BLOCK_CHAIN, TRACE_LOOPMATCH, LOOPMATCH_STATS, X87_FUSION, VERBOSE }, instance, threadManager, log = console.log) {
+function reportExperiments({ BLOCK_EXEC, BLOCK_EXEC_STATS, BLOCK_CHAIN, TRACE_LOOPMATCH, LOOPMATCH_STATS, VERBOSE }, instance, threadManager, log = console.log) {
   if ((BLOCK_EXEC || BLOCK_EXEC_STATS) && instance.exports.get_block_exec_runs) {
     // Per instance, because a worker thread is its own module instance with
     // its own decoder and its own counters -- a main-only read reports zero
@@ -84,19 +84,12 @@ function reportExperiments({ BLOCK_EXEC, BLOCK_EXEC_STATS, BLOCK_CHAIN, TRACE_LO
           'movelim', String(e.get_bx_pass_movelim()),
           'immfold', String(e.get_bx_pass_immfold()),
           // Round 12: x87 micro-ops accepted as fallbacks instead of
-          // declining the whole block. One per FUSED region (H449-H453) or
-          // per bare x87 op, so it counts descriptor entries and not guest
-          // x87 instructions -- a single `x87` here can stand for a run of
-          // 255.
+          // declining the whole block, one per bare x87 op.
           'x87', e.get_bx_x87_uops ? String(e.get_bx_x87_uops()) : '-',
-          // Round 15 section 24. `x87run` is the share of `x87` that went in
-          // as the CHEAP kind (TU_X87RUN -- the fused body called directly,
-          // partial publish, no trampoline); `x87 - x87run` is the residue
-          // still paying one. `x87native` is separate and counts BARE
-          // H188-H190 that became one of 07b's own native x87 micro-ops
-          // instead of a fallback -- those are real saved dispatches and are
-          // inside `opsNative`, which the other two are not.
-          'x87run', e.get_bx_x87run_uops ? String(e.get_bx_x87run_uops()) : '-',
+          // Round 15 section 24. `x87native` counts BARE H188-H190 that
+          // became one of 07b's own native x87 micro-ops instead of a
+          // fallback -- those are real saved dispatches and are inside
+          // `opsNative`, which `x87` is not.
           'x87native',
             e.get_bx_x87_native_uops ? String(e.get_bx_x87_native_uops()) : '-',
           // Round 12 section 18: the cross-edge carry. `carryRle` is the share
@@ -204,8 +197,6 @@ function reportExperiments({ BLOCK_EXEC, BLOCK_EXEC_STATS, BLOCK_CHAIN, TRACE_LO
             ? e.get_block_exec_memo_locked() : '-',
           'x87Regions', e.get_block_exec_rg_x87_regions
             ? e.get_block_exec_rg_x87_regions() : '-',
-          'rgX87run', e.get_block_exec_rg_x87run
-            ? String(e.get_block_exec_rg_x87run()) : '-',
           'rgX87native', e.get_block_exec_rg_x87_native
             ? String(e.get_block_exec_rg_x87_native()) : '-',
           'rgX87fb', e.get_block_exec_rg_x87_fb
@@ -375,40 +366,10 @@ function reportExperiments({ BLOCK_EXEC, BLOCK_EXEC_STATS, BLOCK_CHAIN, TRACE_LO
           'lastX87', e.get_tree_decl_x87_op
             ? '0x' + (e.get_tree_decl_x87_op() >>> 0).toString(16) : '-');
       }
-      if (e.get_x87_pipeline4_matches) {
-        // `matches` counts the blocks each x87 family's predicate ACCEPTED,
-        // whether or not --x87-fusion armed the emit; `runs` is entries into
-        // the fused handler and is zero unless it did. The two together say
-        // "this many shapes matched, and they were entered this often" --
-        // which is the only way to tell a family that never matches from one
-        // that matches cold code.
-        log(`loopmatch: ${label} x87 armed`,
-          X87_FUSION ? 'yes' : 'no',
-          'pipeline4', e.get_x87_pipeline4_matches(),
-          'runs', e.get_x87_pipeline4_runs(),
-          '| tree4', e.get_x87_tree4_matches(),
-          'runs', e.get_x87_tree4_runs(),
-          '| island', e.get_x87_island_matches(),
-          'runs', e.get_x87_island_runs(),
-          '| affine', e.get_x87_affine_prepare_matches()
-            + e.get_x87_affine_finish_matches(),
-          'runs', e.get_x87_affine_prepare_runs()
-            + e.get_x87_affine_finish_runs(),
-          // Runs (x87) or copy64 lines the probe refused and sent through
-          // the per-instruction path (07b $fold_probe).
-          '| probe fallbacks', e.get_fold_probe_fallbacks ? e.get_fold_probe_fallbacks() : '-');
-      }
-      if (e.get_mmx_copy64_runs) log(`loopmatch: ${label} MMX copy64 fold entries`, e.get_mmx_copy64_runs());
       if (e.get_loop_aoe_fill_runs) {
         log(`loopmatch: ${label} AoE grid fills`,
           e.get_loop_aoe_fill_matches(), 'runs', e.get_loop_aoe_fill_runs(),
           'bytes', String(e.get_loop_aoe_fill_bytes()));
-      }
-      if (e.get_mmx_fill64_runs) {
-        log(`loopmatch: ${label} MMX qword fills`,
-          e.get_mmx_fill64_matches(), 'runs', e.get_mmx_fill64_runs(),
-          'qwords', String(e.get_mmx_fill64_qwords()),
-          'bulk', String(e.get_mmx_fill64_bulk_qwords()));
       }
       if (e.get_loop_aoe_span_runs) {
         log(`loopmatch: ${label} AoE span prefixes`,

@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "7ce3678e8c1a1afbb80057763123c1ba880e5e6199c0bb267fb5e2d7682437b0",
+      "sha256": "e01285e3a1957251f2d8ef26a5d57aa3c60cc845d71bdad2d5085800a7e50b71",
+      "reason": "Fold deletion: removed the x87-fold/MMX-copy64 setter calls (set_x87_pipeline4_fusion, set_x87_affine_fusion, set_x87_folds, set_mmx_copy64, set_x87_fuse_debug) and their app/page policy fields. Only synchronous decode-time setter calls were removed; no guest calls, callbacks, retained contexts, promises, timers or lifetime changes added."
+    },
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "6b7764db512d829761fa931d10a1e46458227c449127e54fa9d7f8446fa337a9",
+      "sha256": "ed72079984d8699eba116c9d122f5128a3156fad3a9c1b6b734d68d6424329f8",
+      "reason": "Fold deletion: dropped ut2003_demo x87Fusion: true (the policy key no longer exists). Static app data only; no lifetime change."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "d26c11d6197a35f46a6ed0a755d6b900d62d5a44b497c74a13ddfc60497ad27c",
+      "sha256": "f03904f5289dc16eeb6fea45adde764571d192dbf1813852e36c495dab75237f",
+      "reason": "Fold deletion: stopped copying the retired x87Fusion/mmxCopy64/x87Folds app traits onto the wine instance, installed children and shortcut traits. Plain property copies removed; no callbacks, contexts, promises, timers or lifetime changes."
+    },
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "587d1ffc9930191f654bb768ac0fe7806d06e63f44630b722aa6f1a8eddfec86",
+      "sha256": "87c82c7e4c3a797a2102b6f09dd468260dd9314dd8dc44b263b2f2dcd08703e1",
+      "reason": "Fold deletion: removed the inherited-global entries for exports that no longer exist (set_loop_mmx_fill_emit, set_x87_*_fusion, set_x87_island_predecode, set_x87_fuse_debug, set_fold_probe, set_x87_folds, set_mmx_copy64). List data only; no lifetime change."
+    },
+    {
+      "file": "src/07b-loop-match.wat",
+      "name": "$th_copy_run",
+      "baseSHA256": "32d387efca732c06c93b7ce8c2249972e08e367de101edee06373a9277e75d7a",
+      "sha256": "b531bba495e24654ca2927744d74d2f1bd74ebc6ec50dbdbb182514642e147cf",
+      "reason": "Fold deletion: the negative-operand arms that dispatched to the deleted MMX copy64/stream/pipelined/fill64 handlers are gone; a negative operand is now unreachable (nothing emits one). The positive COPY_RUN path is unchanged; no new calls, callbacks or retained state."
+    },
+    {
+      "file": "src/07c-block-exec.wat",
+      "name": "$th_block_exec",
+      "baseSHA256": "63ba349e778e3f303b95a315e4125f5b10bc3287e438ea2c0c47b8bd38fba7ac",
+      "sha256": "d5f938fd1b4d44b8f40581b87acc58ce622df55f1119ca422bf1934e4e7cf028",
+      "reason": "Fold deletion: micro-op kind 60 (TU_X87RUN, which called the deleted fused x87 run bodies) is retired and its executor arm is unreachable, since no installer emits it. No new calls, callbacks or retained state."
+    }
+  ]
+}

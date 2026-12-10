@@ -30,7 +30,7 @@ function uniqueSlice(source, start, end) {
 }
 const launchPolicy = uniqueSlice(shellSource,
   'wine.asyncMultimediaTimer = !!app.asyncMultimediaTimer;',
-  'wine.x87Fusion = app.x87Fusion !== false;');
+  'wine.nullPageFaults = app.nullPageFaults === true;');
 const bootPolicy = uniqueSlice(hostSource,
   '// ?mm-thread[=0] and ?async-mm[=0] override',
   'this._wasmModule = wasmModule;');

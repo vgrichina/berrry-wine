@@ -1307,16 +1307,6 @@ class WineAssembly {
     // asyncMultimediaTimer at all (Jardinains' menu froze). An app opts out
     // with `mmTimerThread: false` in lib/apps.js; ?mm-thread=0 for one load.
     this.mmTimerThread = true;
-    // Decode-time x87 fusion is on by default. An app opts out with
-    // `x87Fusion: false` in lib/apps.js (browser-shell copies it here), and the
-    // page opts out with ?no-x87-fold or the debug toolbar box.
-    this.x87Fusion = true;
-    // The MMX copy64 fold (07b $th_mmx_copy64) likewise; `mmxCopy64: false`
-    // in lib/apps.js turns it off for one app, as --no-fold=mmx-copy64 does.
-    this.mmxCopy64 = true;
-    // The x87 fold families are opt-in (`x87Folds: true` in lib/apps.js;
-    // 07b $x87_folds_on): exact, but no faster on the measured apps.
-    this.x87Folds = false;
     // `nullPageFaults: true` in lib/apps.js: reads and writes in the 4KB NULL
     // guard page raise an access violation into the guest's own SEH, as on
     // Win98, instead of answering 0 (set_fault_unmapped mode 4; Dark Reign).
@@ -3505,18 +3495,6 @@ class WineAssembly {
     if (window.WineSuperops && this.instance.exports.set_rle_run) {
       this.instance.exports.set_rle_run(window.WineSuperops.rleRun === false ? 0 : 1);
     }
-    const x87Fusion = (this.x87Fusion !== false &&
-      !(window.WineSuperops && window.WineSuperops.x87Fusion === false)) ? 1 : 0;
-    if (this.instance.exports.set_x87_pipeline4_fusion) {
-      this.instance.exports.set_x87_pipeline4_fusion(x87Fusion);
-    }
-    if (this.instance.exports.set_x87_affine_fusion) {
-      this.instance.exports.set_x87_affine_fusion(x87Fusion);
-    }
-    const mmxCopy64 = this.mmxCopy64 !== false ? 1 : 0;
-    const x87Folds = x87Fusion && this.x87Folds === true ? 1 : 0;
-    if (this.instance.exports.set_x87_folds) this.instance.exports.set_x87_folds(x87Folds);
-    if (this.instance.exports.set_mmx_copy64) this.instance.exports.set_mmx_copy64(mmxCopy64);
     if ((this.reservedPageFaults || this.nullPageFaults) && this.instance.exports.set_fault_unmapped) {
       this.instance.exports.set_fault_unmapped(this.reservedPageFaults ? 5 : 4);
     }
@@ -3557,21 +3535,6 @@ class WineAssembly {
     // ?no-uop-trace-heads turns them off.
     const uopTraceHeads = (uop && !(window.WineSuperops && window.WineSuperops.uopTraceHeads === false)) ? 1 : 0;
     if (this.instance.exports.set_uop_trace_heads) this.instance.exports.set_uop_trace_heads(uopTraceHeads);
-    // ?x87-fuse-debug=MASK[,LO,HI] -- the bisect knob for a fold divergence.
-    // MASK picks families (1 pipeline4, 2 short, 4 tree4, 8 affine, 16 island)
-    // and only blocks whose guest start is in [LO,HI) are offered to them.
-    // A fold that only misbehaves in the browser cannot be bisected from the
-    // CLI at all, and until now this gate was exported by the guest and
-    // reachable from no host, so the only browser-side control was the whole
-    // fold on or off. A/B it as MASK=0 against MASK=31, both with the flag
-    // set: it clears the code cache, and block extents depend on cache
-    // history, so flag-vs-no-flag compares two different decode shapes.
-    const x87FuseDebug = this.x87FuseDebug ||
-      (window.WineSuperops && window.WineSuperops.x87FuseDebug) || null;
-    if (x87FuseDebug && this.instance.exports.set_x87_fuse_debug) {
-      this.instance.exports.set_x87_fuse_debug(
-        x87FuseDebug[0] | 0, x87FuseDebug[1] | 0, x87FuseDebug[2] | 0);
-    }
     const cpuSSE = this.cpuSSE === true ? 1 : 0;
     if (this.instance.exports.set_cpu_sse) this.instance.exports.set_cpu_sse(cpuSSE);
     const presentCap = Math.max(0, this.presentCap | 0);
@@ -3634,18 +3597,6 @@ class WineAssembly {
     // Configure that live decoder too; the browser-thread instance above is
     // then only an ownership token and host-call mirror.
     if (this.guestWorker) {
-      if (this.instance.exports.set_x87_pipeline4_fusion) {
-        await this.guestWorker.callExport('set_x87_pipeline4_fusion', x87Fusion);
-      }
-      if (this.instance.exports.set_x87_affine_fusion) {
-        await this.guestWorker.callExport('set_x87_affine_fusion', x87Fusion);
-      }
-      if (this.instance.exports.set_mmx_copy64) {
-        await this.guestWorker.callExport('set_mmx_copy64', mmxCopy64);
-      }
-      if (this.instance.exports.set_x87_folds) {
-        await this.guestWorker.callExport('set_x87_folds', x87Folds);
-      }
       if ((this.reservedPageFaults || this.nullPageFaults) && this.instance.exports.set_fault_unmapped) {
         await this.guestWorker.callExport('set_fault_unmapped', this.reservedPageFaults ? 5 : 4);
       }
@@ -3675,10 +3626,6 @@ class WineAssembly {
       }
       if (this.instance.exports.set_uop_trace_heads) {
         await this.guestWorker.callExport('set_uop_trace_heads', uopTraceHeads);
-      }
-      if (x87FuseDebug && this.instance.exports.set_x87_fuse_debug) {
-        await this.guestWorker.callExport('set_x87_fuse_debug',
-          x87FuseDebug[0] | 0, x87FuseDebug[1] | 0, x87FuseDebug[2] | 0);
       }
       if (this.instance.exports.set_cpu_sse) {
         await this.guestWorker.callExport('set_cpu_sse', cpuSSE);
@@ -3856,10 +3803,6 @@ class WineAssembly {
     }
     // Future CreateThread instances need the same decoder configuration. A
     // mutable WASM global is instance-local, including the meaningful OFF=0.
-    this.threadManager.recordInheritedWasmGlobal('set_x87_pipeline4_fusion', x87Fusion);
-    this.threadManager.recordInheritedWasmGlobal('set_x87_affine_fusion', x87Fusion);
-    this.threadManager.recordInheritedWasmGlobal('set_mmx_copy64', mmxCopy64);
-    this.threadManager.recordInheritedWasmGlobal('set_x87_folds', x87Folds);
     this.threadManager.recordInheritedWasmGlobal('set_uop', uop);
     this.threadManager.recordInheritedWasmGlobal('set_aggressive_stack', aggressiveStack);
     this.threadManager.recordInheritedWasmGlobal('set_uop_sse', uopSse);
@@ -3869,14 +3812,6 @@ class WineAssembly {
     this.threadManager.recordInheritedWasmGlobal('set_smc_same_block', smcSameBlock);
     this.threadManager.recordInheritedWasmGlobal('set_delphi_fold', delphiFold);
     this.threadManager.recordInheritedWasmGlobal('set_uop_trace_heads', uopTraceHeads);
-    // The bisect mask has to reach every guest thread for the same reason the
-    // fold flags do: a thread decodes in its own instance, so a mask set only
-    // here leaves the threads folding under the default (every family on) and
-    // the bisect silently reports on the one thread that is not doing the work.
-    if (x87FuseDebug) {
-      this.threadManager.recordInheritedWasmGlobal('set_x87_fuse_debug',
-        x87FuseDebug[0] | 0, x87FuseDebug[1] | 0, x87FuseDebug[2] | 0);
-    }
     this.threadManager.recordInheritedWasmGlobal('set_cpu_sse', cpuSSE);
     this.threadManager.recordInheritedWasmGlobal('set_present_cap', presentCap);
     if (spinParkK !== null) this.threadManager.recordInheritedWasmGlobal('set_spin_park_k', spinParkK);
