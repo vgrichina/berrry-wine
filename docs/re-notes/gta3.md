@@ -579,6 +579,28 @@ worker's own instance).
   looks like a slow load. The intro has `cutsceneRunning` = 0 gaps (CTimer
   ~6.2 s), so detect control as `gGameState` 9, ped set and CTimer > 16 s.
 
+#### Software D3D render arena (2026-12-10)
+
+The software renderer no longer allocates from the guest heap
+(`src/09ai1-d3d-render-arena.wat`, run `scratch/runs/20261210-d3d-arena`).
+Each instance maps a 32 MB slot from the sparse backing pool on first render,
+plus 4 MB-or-larger overflow chunks. Draw transients use a stack down from the
+slot end and are released at draw end. Per-device and per-shader blocks use a
+coalescing pool. GTA III is the case that sized it:
+
+- **Pool:** at the alley, the persistent pool holds 9-34 MB. It runs 4-5
+  chunks (21-28 MB) above the slot, because one 8.3 MB texture and the
+  fixed-function cache stay resident. A fixed region big enough for that
+  would cost every app; a 24 MB fixed slot failed with "render arena
+  exhausted" at the menu.
+- **Transients:** the peak is only ~0.5 MB.
+- **Guest heap allocations:** 4.6k per 2000-batch window, down from 36k.
+  Over the whole boot to batch 219000: 72k, down from 544k.
+- **Merge-on-miss in `$heap_alloc` stays armed.** It is for GTA's *own*
+  churn, not the renderer's. With it unarmed, the boot spends the whole
+  288 MB sparse pool by batch ~221000 (guest heap OOM, then `$d9g_fail`).
+  Armed, it peaks at 193.5 MB; origin peaks at 194.5 MB.
+
 #### Next
 
 - Play "Luigi's Girls" at 5M (mission 1 has to be replayed: the old

@@ -15,15 +15,15 @@ const fixtures=require('./fixtures/d3d9-triangle-edge-cases');
   if(p){const emitted=word(p+48),point=!!(word(p+100)&8),capacity=Math.ceil(emitted/7),bytes=288+capacity*(point?1162:1134);
    assert.strictEqual(word(p+196),bytes,'minimal compatible capacity');
    assert.strictEqual(word(p+156),p+288+capacity*1120,'relocated indices');
-   assert.strictEqual(word(p-4),(bytes+11)&~7,'actual heap block shrunk');
+   // A draw's context is a render-arena transient (09ai1): kept whole, its
+   // bytes reused by the next draw, so the guest heap never sees it.
+   assert(p>=e.d3d_render_arena_stat(15)>>>0&&p<e.d3d_render_arena_stat(16)>>>0,'context in the render arena slot');
+   assert(word(p-16)>=bytes,'arena block holds the compacted capacity');
    assert(e.d3d_software_retained_bound(p)<=e.d3d_software_allocation_bound(n,count));
    records.push({p,bytes,count,emitted,point});
   }
  }
- // Unarmed (no d3d_render_heap_miss_coalesce): the shrink contract below is
- // the plain allocator's. An armed instance keeps the context block whole in
- // its private-block cache (test-d3d-render-heap-miss-coalesce.js).
- const ex={...e,d3d_render_heap_miss_coalesce:undefined,d3d_software_create(desc){
+ const ex={...e,d3d_software_create(desc){
   if(++creates===failAt)return 0;
   const p=e.d3d_software_create(desc);if(p)live.add(p);record(desc,p);return p;
  },d3d_software_create_deferred(desc,typed){
@@ -68,19 +68,13 @@ const fixtures=require('./fixtures/d3d9-triangle-edge-cases');
  for(let i=0;i<indices.length;i+=3){const bits=indices[i]>>>13;edges+=(bits&1)+((bits>>>1)&1)+((bits>>>2)&1);}
  assert.strictEqual(edges,3,'only original wire edges survive; no clipping cap or fan diagonal');
  d.release(wd);tests++;
- // A live prepared context owns only the retained prefix. Its old tail is a
- // genuine allocator block and may be overwritten before raster execution.
- d.clear([0,0,0,1],1,1,null,null);const draw=d.prepare(triangle()),r=records.at(-1);
- const tailGuest=e.reverse_pointer(r.p)-4+word(r.p-4);let cursor=e.free_head()>>>0,tail=0;
- while(cursor){if(cursor===tailGuest){tail=word(e.guest_to_wasm(cursor));break;}cursor=word(e.guest_to_wasm(cursor)+4);}
- assert(tail>=16,'released clipping capacity is allocator-visible');
- // Claim the free tail through the allocator, never overwrite a free header.
- const allocations=[];let claimed=false;
- for(let i=0;i<128&&!claimed;i++){const p=e.guest_alloc(tail-4)>>>0;assert(p);allocations.push(p);
-  if(p===tailGuest+4){new Uint8Array(memory.buffer,e.guest_to_wasm(p),tail-4).fill(0xa5);claimed=true;}}
- assert(claimed,'freed clipping tail reused while context live');
+ // A live prepared context owns only the retained prefix of its arena block;
+ // the guest heap is not involved at all: its list and counters stay put.
+ d.clear([0,0,0,1],1,1,null,null);const headBefore=e.free_head()>>>0,allocsBefore=e.heap_stat(0);
+ const draw=d.prepare(triangle());
+ assert.strictEqual(e.free_head()>>>0,headBefore,'prepare leaves the guest free list alone');
+ assert.strictEqual(e.heap_stat(0),allocsBefore,'and allocates nothing from the guest heap');
  let status=1;while(status===1)status=d.step(draw);assert.strictEqual(status,0);d.completeDraw(draw);d.release(draw);
- for(const p of allocations)e.guest_free(p);
  assert.strictEqual(d.lastDrawSamples,36n);tests++;
  // Compact contexts retain less storage, but admission conservatively reserves
  // every deferred peak. A constrained draw can therefore select streaming.

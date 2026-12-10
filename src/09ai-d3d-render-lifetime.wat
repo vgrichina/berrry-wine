@@ -4,7 +4,8 @@
 ;; host lifecycle exports, not guest APIs. Forced-death orphan recovery is separate.
   (func (export "d3d_render_retire_heap") (result i32)
     (local $head i32)
-    (drop (call $d3d_private_flush))
+    ;; The render arena slot first: nothing on a retired instance renders again.
+    (drop (call $d3d_render_arena_release))
     ;; Bins first, so each freed tail still lands at the head; flush again for
     ;; a tail small enough to have been binned itself.
     (call $heap_bins_flush)
@@ -189,149 +190,6 @@
     (global.set $heap_stat_miss_merges (i32.add (global.get $heap_stat_miss_merges) (i32.const 1)))
     (i32.gt_s (call $d3d_render_coalesce) (i32.const 0)))
 
-  ;; Per-draw private blocks. Every software draw allocates the same few
-  ;; large emulator-private blocks -- the draw context (up to ~1.8 MB), its
-  ;; vertex output, the setup record, two 74 KB shader-VM contexts, shader
-  ;; IR, the JS-side vertex and index copies -- once per chunk, and frees
-  ;; them when the draw retires. On the guest's free list each one was a
-  ;; first-fit walk past every block the guest keeps there, or a miss that
-  ;; grew the heap. An armed instance keeps them instead, in power-of-two
-  ;; size classes of its own (class k holds blocks of 2^(k+9) up to 2^(k+10)
-  ;; bytes; 0 and 15 are open-ended), each a LIFO linked through the
-  ;; payload's first word and at most 8 deep. A request looks in its own
-  ;; class (first fit), then takes the head of either of the next two, whose
-  ;; blocks all fit: at most 10 nodes, no split, no growth. Blocks a bin
-  ;; serves anyway (block size <= 264) are not kept, nor beyond 64 MB in all.
-  ;; Kept blocks are live to the allocator, so nothing a guest allocation can
-  ;; reach moves; they are released ($d3d_private_flush) before any merge,
-  ;; before the allocator's out-of-memory compaction, on device destroy and
-  ;; on retire.
-  (global $d3d_keep0 (mut i32) (i32.const 0)) (global $d3d_keep1 (mut i32) (i32.const 0)) (global $d3d_keep2 (mut i32) (i32.const 0)) (global $d3d_keep3 (mut i32) (i32.const 0))
-  (global $d3d_keep4 (mut i32) (i32.const 0)) (global $d3d_keep5 (mut i32) (i32.const 0)) (global $d3d_keep6 (mut i32) (i32.const 0)) (global $d3d_keep7 (mut i32) (i32.const 0))
-  (global $d3d_keep8 (mut i32) (i32.const 0)) (global $d3d_keep9 (mut i32) (i32.const 0)) (global $d3d_keep10 (mut i32) (i32.const 0)) (global $d3d_keep11 (mut i32) (i32.const 0))
-  (global $d3d_keep12 (mut i32) (i32.const 0)) (global $d3d_keep13 (mut i32) (i32.const 0)) (global $d3d_keep14 (mut i32) (i32.const 0)) (global $d3d_keep15 (mut i32) (i32.const 0))
-  (global $d3d_keep_bytes (mut i32) (i32.const 0))
-  (global $d3d_keep_hits (mut i32) (i32.const 0))    ;; heap_stat 8
-  (global $d3d_keep_steps (mut i32) (i32.const 0))   ;; nodes looked at, heap_stat 9
-  (func $d3d_keep_get (param $k i32) (result i32)
-    (block $k15 (block $k14 (block $k13 (block $k12 (block $k11 (block $k10 (block $k9 (block $k8 (block $k7 (block $k6 (block $k5 (block $k4 (block $k3 (block $k2 (block $k1 (block $k0
-      (br_table $k0 $k1 $k2 $k3 $k4 $k5 $k6 $k7 $k8 $k9 $k10 $k11 $k12 $k13 $k14 $k15 (local.get $k)))
-      (return (global.get $d3d_keep0)))
-      (return (global.get $d3d_keep1)))
-      (return (global.get $d3d_keep2)))
-      (return (global.get $d3d_keep3)))
-      (return (global.get $d3d_keep4)))
-      (return (global.get $d3d_keep5)))
-      (return (global.get $d3d_keep6)))
-      (return (global.get $d3d_keep7)))
-      (return (global.get $d3d_keep8)))
-      (return (global.get $d3d_keep9)))
-      (return (global.get $d3d_keep10)))
-      (return (global.get $d3d_keep11)))
-      (return (global.get $d3d_keep12)))
-      (return (global.get $d3d_keep13)))
-      (return (global.get $d3d_keep14)))
-    (global.get $d3d_keep15))
-  (func $d3d_keep_set (param $k i32) (param $p i32)
-    (block $k15 (block $k14 (block $k13 (block $k12 (block $k11 (block $k10 (block $k9 (block $k8 (block $k7 (block $k6 (block $k5 (block $k4 (block $k3 (block $k2 (block $k1 (block $k0
-      (br_table $k0 $k1 $k2 $k3 $k4 $k5 $k6 $k7 $k8 $k9 $k10 $k11 $k12 $k13 $k14 $k15 (local.get $k)))
-      (global.set $d3d_keep0 (local.get $p)) (return))
-      (global.set $d3d_keep1 (local.get $p)) (return))
-      (global.set $d3d_keep2 (local.get $p)) (return))
-      (global.set $d3d_keep3 (local.get $p)) (return))
-      (global.set $d3d_keep4 (local.get $p)) (return))
-      (global.set $d3d_keep5 (local.get $p)) (return))
-      (global.set $d3d_keep6 (local.get $p)) (return))
-      (global.set $d3d_keep7 (local.get $p)) (return))
-      (global.set $d3d_keep8 (local.get $p)) (return))
-      (global.set $d3d_keep9 (local.get $p)) (return))
-      (global.set $d3d_keep10 (local.get $p)) (return))
-      (global.set $d3d_keep11 (local.get $p)) (return))
-      (global.set $d3d_keep12 (local.get $p)) (return))
-      (global.set $d3d_keep13 (local.get $p)) (return))
-      (global.set $d3d_keep14 (local.get $p)) (return))
-    (global.set $d3d_keep15 (local.get $p)))
-  (func $d3d_keep_class (param $bytes i32) (result i32)
-    (local $k i32)
-    (local.set $k (i32.sub (i32.sub (i32.const 31) (i32.clz (local.get $bytes))) (i32.const 9)))
-    (select (i32.const 0) (select (i32.const 15) (local.get $k) (i32.gt_s (local.get $k) (i32.const 15)))
-      (i32.lt_s (local.get $k) (i32.const 0))))
-  ;; Guest pointer, as $heap_alloc returns.
-  (func $d3d_private_alloc (export "d3d_private_alloc") (param $size i32) (result i32)
-    (local $need i32) (local $k i32) (local $p i32) (local $prev i32) (local $next i32) (local $last i32)
-    (if (i32.and (i32.ne (global.get $d3d_keep_bytes) (i32.const 0))
-          (i32.lt_u (local.get $size) (i32.const 0x7FFFFFF0)))
-      (then
-        (local.set $need (i32.and (i32.add (local.get $size) (i32.const 11)) (i32.const -8)))
-        (local.set $k (call $d3d_keep_class (local.get $need)))
-        (local.set $p (call $d3d_keep_get (local.get $k)))
-        (block $found
-          (block $class (loop $walk
-            (br_if $class (i32.eqz (local.get $p)))
-            (global.set $d3d_keep_steps (i32.add (global.get $d3d_keep_steps) (i32.const 1)))
-            (br_if $found (i32.ge_u (call $heap_block_size_unchecked (local.get $p)) (local.get $need)))
-            (local.set $prev (local.get $p))
-            (local.set $p (i32.load (call $g2w (local.get $p))))
-            (br $walk)))
-          ;; Every block of a higher class fits; take a head, at most 8x over.
-          (local.set $prev (i32.const 0))
-          (local.set $last (select (i32.const 15) (i32.add (local.get $k) (i32.const 2))
-            (i32.gt_u (local.get $k) (i32.const 13))))
-          (block $none (loop $up
-            (br_if $none (i32.ge_u (local.get $k) (local.get $last)))
-            (local.set $k (i32.add (local.get $k) (i32.const 1)))
-            (local.set $p (call $d3d_keep_get (local.get $k)))
-            (global.set $d3d_keep_steps (i32.add (global.get $d3d_keep_steps) (i32.const 1)))
-            (br_if $found (local.get $p))
-            (br $up)))
-          (return (call $heap_alloc (local.get $size))))
-        (local.set $next (i32.load (call $g2w (local.get $p))))
-        (if (local.get $prev)
-          (then (i32.store (call $g2w (local.get $prev)) (local.get $next)))
-          (else (call $d3d_keep_set (local.get $k) (local.get $next))))
-        (global.set $d3d_keep_bytes (i32.sub (global.get $d3d_keep_bytes)
-          (call $heap_block_size_unchecked (local.get $p))))
-        (global.set $d3d_keep_hits (i32.add (global.get $d3d_keep_hits) (i32.const 1)))
-        (return (local.get $p))))
-    (call $heap_alloc (local.get $size)))
-  ;; Takes a guest pointer from $d3d_private_alloc or $heap_alloc.
-  (func $d3d_private_free (export "d3d_private_free") (param $p i32)
-    (local $cap i32) (local $k i32) (local $q i32) (local $n i32)
-    (if (i32.eqz (local.get $p)) (then (return)))
-    (if (global.get $heap_miss_coalesce) (then
-      (local.set $cap (call $heap_block_size_unchecked (local.get $p)))
-      (if (i32.and (i32.gt_u (local.get $cap) (i32.const 264))
-            (i32.le_u (local.get $cap) (i32.sub (i32.const 0x4000000) (global.get $d3d_keep_bytes))))
-        (then
-          (local.set $k (call $d3d_keep_class (local.get $cap)))
-          (local.set $q (call $d3d_keep_get (local.get $k)))
-          (block $full (loop $count
-            (br_if $full (i32.eqz (local.get $q)))
-            (local.set $n (i32.add (local.get $n) (i32.const 1)))
-            (local.set $q (i32.load (call $g2w (local.get $q))))
-            (br $count)))
-          (if (i32.lt_u (local.get $n) (i32.const 8)) (then
-            (i32.store (call $g2w (local.get $p)) (call $d3d_keep_get (local.get $k)))
-            (call $d3d_keep_set (local.get $k) (local.get $p))
-            (global.set $d3d_keep_bytes (i32.add (global.get $d3d_keep_bytes) (local.get $cap)))
-            (return)))))))
-    (call $heap_free (local.get $p)))
-  ;; Releases every kept block to the allocator. Returns how many.
-  (func $d3d_private_flush (export "d3d_private_flush") (result i32)
-    (local $k i32) (local $p i32) (local $n i32)
-    (loop $classes
-      (block $empty (loop $walk
-        (local.set $p (call $d3d_keep_get (local.get $k)))
-        (br_if $empty (i32.eqz (local.get $p)))
-        (call $d3d_keep_set (local.get $k) (i32.load (call $g2w (local.get $p))))
-        (call $heap_free (local.get $p))
-        (local.set $n (i32.add (local.get $n) (i32.const 1)))
-        (br $walk)))
-      (local.set $k (i32.add (local.get $k) (i32.const 1)))
-      (br_if $classes (i32.lt_u (local.get $k) (i32.const 16))))
-    (global.set $d3d_keep_bytes (i32.const 0))
-    (local.get $n))
-
   ;; The free list is instance-local; other instances own disjoint lists even
   ;; though arena records are shared. No allocations, live-block moves,
   ;; retired-tail adoption or guest CPU state changes. Bottom-up merge sort
@@ -346,7 +204,6 @@
     (local $psize i32) (local $qsize i32) (local $item i32) (local $tail i32)
     (local $newhead i32) (local $merges i32) (local $cur i32) (local $next i32)
     (local $wa i32) (local $size i32) (local $joined i32) (local $by_size i32)
-    (drop (call $d3d_private_flush))
     (call $heap_bins_flush)
     (call $heap_fl_forget) ;; coalescing grows blocks in place
     (global.set $heap_freed_since_merge (i64.const 0))

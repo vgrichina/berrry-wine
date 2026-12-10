@@ -15,10 +15,12 @@ const allocator=`(memory 128 128)(export "memory" (memory 0))
   (if (i32.gt_u (global.get $cursor) (i32.const 8388608)) (then (unreachable))) (local.get $p))
  (func $heap_free (export "guest_free") (param $p i32))
  (func $heap_shrink (param $p i32)(param $n i32)(result i32)(i32.const 1))
- ;; 09ai's private-block cache is not in this fragment: pass straight through, unarmed.
- (global $heap_miss_coalesce (mut i32) (i32.const 0))
- (func $d3d_private_alloc (param $n i32) (result i32) (call $heap_alloc (local.get $n)))
- (func $d3d_private_free (param $p i32) (call $heap_free (local.get $p)))
+ ;; 09ai1's render arena is not in this fragment: its entry points take this
+ ;; bump allocator (identity-mapped, so wasm address == guest address).
+ (func $d3d_render_alloc (param $n i32) (result i32) (call $heap_alloc (local.get $n)))
+ (func $d3d_render_alloc_persistent (param $n i32) (result i32) (call $heap_alloc (local.get $n)))
+ (func $d3d_render_free (param $p i32))
+ (func $d3d_render_owns (param $p i32) (result i32) (i32.const 0))
  (func $g2w (export "guest_to_wasm") (param $p i32)(result i32)(local.get $p))
  (func $w2g (param $p i32)(result i32)(local.get $p))`;
 async function boot(){
@@ -28,7 +30,8 @@ async function boot(){
  assert(r.success,r.error);assert(WebAssembly.validate(r.wasmBinary));
  console.log('fragment module',r.wasmBinary.length,'bytes sha256',require('crypto').createHash('sha256').update(r.wasmBinary).digest('hex'),'memory=8388608');
  const {instance}=await WebAssembly.instantiate(r.wasmBinary),e=instance.exports;
- return {e:{...e,guest_map_alloc:e.guest_alloc,guest_map_free:()=>1,d3d_render_coalesce_heap:()=>0},memory:e.memory};
+ return {e:{...e,guest_map_alloc:e.guest_alloc,guest_map_free:()=>1,d3d_render_arena_alloc:n=>e.guest_alloc(n),d3d_render_arena_free:()=>{},
+  d3d_render_arena_scope_begin:()=>1,d3d_render_arena_scope_end:()=>0,d3d_render_arena_stat:()=>0x7fffffff},memory:e.memory};
 }
 function snapshot(color=[1,.5,.25,.5],z=.5,rhw=1){
  const vertices=Float32Array.from([[0,0],[4,0],[0,4]].flatMap(([x,y])=>[x,y,z,rhw,...color,.25,.25,0,1]));

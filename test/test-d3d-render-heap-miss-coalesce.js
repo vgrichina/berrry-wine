@@ -7,26 +7,19 @@
 // the draw's own allocations then re-walked every small block the sort put in
 // front: ~30% of wasm time in GTA III (docs/re-notes/gta3.md, Perf).
 //
-// Per-draw private blocks (draw context, vertex output, setup, shader-VM
-// contexts, shader IR, the Device's vertex/index copies) no longer touch the
-// guest's free list per draw at all: an armed instance keeps them on a list
-// of its own ($d3d_private_alloc / $d3d_private_free).
+// Since 2026-12-10 the renderer's own blocks live in its render arena
+// (src/09ai1-d3d-render-arena.wat) and never touch the guest's free list; the
+// Device still arms coalesce-on-miss for the game's own heap churn.
 //
-//   K  private list: armed reuse returns the same block with no heap
-//      allocation; smallest fit; bins' sizes are not kept; unarmed is a
-//      plain heap_free; flush releases everything back to a valid list.
 //   A  allocator: an armed instance merges freed neighbours on a miss instead
 //      of growing; an unarmed one is unchanged; no merge without new frees;
 //      merged lists keep their invariants (no adjacent free pair, bytes
 //      conserved, diagnostic valid).
 //   R  random property run on an armed instance: live blocks never overlap
 //      and never change, the heap stays bounded.
-//   D  Device: many draws over a guest-like fragmented list, no leak (heap and
-//      sparse cursors flat after warm-up, Device bytes back to base), and a
-//      counter perf bound: heap allocations and free-list steps per draw,
-//      kept-list steps per hit, merges per draw.
-//      The legacy per-draw coalesce is run on the same scenario as the
-//      reference the bound must beat.
+//   D  Device: many draws over a guest-like fragmented list leave the guest
+//      heap exactly as it was: no allocation, no free-list step, no merge,
+//      cursors flat; the Device arms the instance.
 const assert = require('assert');
 const { compileSrcWasm } = require('./compile-src');
 const sigs = require('../lib/host-import-sigs.generated.json').sigs;
@@ -47,7 +40,7 @@ async function instance() {
   return { e, memory };
 }
 const stat = (e, i) => Number(e.heap_stat(i));
-const stats = e => ({ allocs: stat(e, 0), steps: stat(e, 2), misses: stat(e, 3), merges: stat(e, 7), keeps: stat(e, 8), keepSteps: stat(e, 9) });
+const stats = e => ({ allocs: stat(e, 0), frees: stat(e, 1), steps: stat(e, 2), misses: stat(e, 3), merges: stat(e, 7) });
 
 // Every free block of the instance: the list after a flush (get_free_list
 // splices the bins back). Returns [{at, size}] in list order.
@@ -136,33 +129,6 @@ const sum = blocks => blocks.reduce((n, b) => n + b.size, 0);
     console.log(`PASS R random: 12000 ops, ${s.merges} merges, ${s.misses} misses, no overlap or corruption`);
   }
 
-  // --- K. private-block list -----------------------------------------------
-  {
-    const { e } = await instance();
-    const a = e.d3d_private_alloc(70000) >>> 0;
-    e.d3d_private_free(a);                            // unarmed: a plain free
-    assert.strictEqual(e.d3d_private_flush(), 0, 'unarmed instance keeps nothing');
-    e.d3d_render_heap_miss_coalesce();
-    const big = e.d3d_private_alloc(200000) >>> 0, mid = e.d3d_private_alloc(70000) >>> 0, small = e.d3d_private_alloc(100) >>> 0;
-    e.d3d_private_free(big); e.d3d_private_free(mid); e.d3d_private_free(small);
-    const before = stats(e);
-    assert.strictEqual(e.d3d_private_alloc(60000) >>> 0, mid, 'smallest kept block that fits');
-    assert.strictEqual(e.d3d_private_alloc(150000) >>> 0, big, 'the larger one serves the larger request');
-    assert.strictEqual(stats(e).allocs, before.allocs, 'kept blocks served without a heap allocation');
-    assert.strictEqual(stats(e).keeps - before.keeps, 2);
-    assert.notStrictEqual(e.d3d_private_alloc(100) >>> 0, 0);
-    assert.strictEqual(stats(e).allocs, before.allocs + 1, 'a bin-sized block was not kept');
-    e.d3d_private_free(big); e.d3d_private_free(mid);
-    assert.strictEqual(e.d3d_private_flush(), 2, 'flush releases the kept blocks');
-    assert.strictEqual(e.d3d_private_flush(), 0);
-    assert.strictEqual(e.d3d_render_free_list_diagnostic(0), 0, 'list validates after flush');
-    // A merge (or retire) flushes first, so kept blocks can merge too.
-    e.d3d_private_free(e.d3d_private_alloc(70000) >>> 0);
-    assert(e.d3d_render_coalesce_heap() >= 0);
-    assert.strictEqual(e.d3d_private_flush(), 0, 'coalesce released the kept block');
-    console.log('PASS K private list: smallest-fit reuse without heap allocation, bins not kept, unarmed plain, flush');
-  }
-
   // --- D. Device: many draws, no leak, counter perf bound ---------------------
   const draw = count => {
     const vertices = new Uint8Array(count * 3 * 24), v = new DataView(vertices.buffer);
@@ -179,7 +145,7 @@ const sum = blocks => blocks.reduce((n, b) => n + b.size, 0);
       pixelShader: new Uint32Array([0xffff0101, 66, 0xb00f0000, 5, 0x800f0000, 0xb0e40000, 0x90e40000, 0xffff]),
       state: { cull: 1 }, textures: [{ width: 16, height: 16, pixels: new Uint8Array(16 * 16 * 4).fill(200), sampler: { min: 1, mag: 1, mip: 0 } }] };
   };
-  const scenario = async legacy => {
+  {
     const { e, memory } = await instance();
     // A guest-like heap: ~1000 free blocks of mixed sizes that cannot merge
     // (every other block stays live), like GTA III's main list.
@@ -187,42 +153,18 @@ const sum = blocks => blocks.reduce((n, b) => n + b.size, 0);
     const guest = [];
     for (let i = 0; i < 2000; i++) guest.push(e.guest_alloc([24, 40, 56, 120, 500, 2000, 9000][rand(7)]) >>> 0);
     for (let i = 0; i < guest.length; i += 2) e.guest_free(guest[i]);
-    const options = { width: 8, height: 8, getExports: () => legacy
-      ? { ...e, d3d_render_heap_miss_coalesce: () => 0, d3d_private_alloc: undefined, d3d_private_free: undefined, d3d_private_flush: undefined } : e, getMemory: () => memory.buffer };
-    const d = new Device(options), base = d.bytes;
-    const draws = 240, warm = 40;
-    let warmCursor, s0;
-    for (let i = 0; i < draws; i++) {
-      if (i === warm) { warmCursor = { heap: e.get_heap_ptr() >>> 0, sparse: e.get_heap_sparse_ptr() >>> 0 }; s0 = stats(e); }
-      if (legacy) assert(e.d3d_render_coalesce_heap() >= 0);   // origin/main's prepare
+    const d = new Device({ width: 8, height: 8, getExports: () => e, getMemory: () => memory.buffer }), base = d.bytes;
+    assert.strictEqual(e.d3d_render_heap_miss_coalesce(), 0, 'the Device armed the instance');
+    const s0 = stats(e), cursor0 = { heap: e.get_heap_ptr() >>> 0, sparse: e.get_heap_sparse_ptr() >>> 0 }, free0 = freeBlocks(e, memory).length;
+    for (let i = 0; i < 240; i++) {
       assert.strictEqual(d.draw(draw(1 + (i * 37) % 300)), 1);
       assert.strictEqual(d.bytes, base, 'draw released everything it owned');
     }
-    const s1 = stats(e), n = draws - warm;
-    const out = { stepsPerDraw: (s1.steps - s0.steps + s1.keepSteps - s0.keepSteps) / n, stepsPerAlloc: (s1.steps - s0.steps) / Math.max(1, s1.allocs - s0.allocs),
-      allocsPerDraw: (s1.allocs - s0.allocs) / n, mergesPerDraw: (s1.merges - s0.merges) / n, missesPerDraw: (s1.misses - s0.misses) / n,
-      keepsPerDraw: (s1.keeps - s0.keeps) / n, keepStepsPerHit: (s1.keepSteps - s0.keepSteps) / Math.max(1, s1.keeps - s0.keeps),
-      cursor: { heap: e.get_heap_ptr() >>> 0, sparse: e.get_heap_sparse_ptr() >>> 0 }, warmCursor,
-      freeBlocks: freeBlocks(e, memory).length, diagnostic: e.d3d_render_free_list_diagnostic(0) };
+    assert.deepStrictEqual(stats(e), s0, 'no guest-heap allocation, free, step or merge across 240 draws');
+    assert.deepStrictEqual({ heap: e.get_heap_ptr() >>> 0, sparse: e.get_heap_sparse_ptr() >>> 0 }, cursor0, 'cursors flat');
+    assert.strictEqual(freeBlocks(e, memory).length, free0, 'the guest free list is untouched');
     d.destroy();
-    out.keptAfterDestroy = e.d3d_private_flush ? e.d3d_private_flush() : 0;
-    out.destroyDiagnostic = e.d3d_render_free_list_diagnostic(0);
-    return out;
-  };
-  const now = await scenario(false), old = await scenario(true);
-  const fmt = r => `${r.stepsPerDraw.toFixed(0)} heap+kept steps/draw, ${r.keepsPerDraw.toFixed(1)} kept/draw (${r.keepStepsPerHit.toFixed(1)} list steps each), ${r.missesPerDraw.toFixed(3)} misses/draw, heap+${r.cursor.heap - r.warmCursor.heap} sparse+${r.cursor.sparse - r.warmCursor.sparse}, `+`${r.stepsPerAlloc.toFixed(1)} steps/alloc, ${r.allocsPerDraw.toFixed(1)} allocs/draw, ${r.mergesPerDraw.toFixed(3)} merges/draw, ${r.freeBlocks} free blocks`;
-  console.log(`  coalesce-on-miss: ${fmt(now)}`);
-  console.log(`  legacy per-draw:  ${fmt(old)}`);
-  assert.deepStrictEqual(now.cursor, now.warmCursor, 'no heap growth across 200 draws after warm-up');
-  assert.strictEqual(now.diagnostic, 0, 'list validates after the draws');
-  assert.strictEqual(now.keptAfterDestroy, 0, 'device destroy released every kept block');
-  assert.strictEqual(now.destroyDiagnostic, 0, 'list validates after destroy');
-  assert(now.freeBlocks < 1600, 'free list stays bounded');
-  assert(now.stepsPerDraw <= 200, `heap + kept-list steps per draw bounded (${now.stepsPerDraw.toFixed(0)})`);
-  assert(now.keepsPerDraw >= 20, `per-draw private blocks come from the kept list (${now.keepsPerDraw.toFixed(1)}/draw)`);
-  assert(now.keepStepsPerHit <= 4, `kept-list walk bounded (${now.keepStepsPerHit.toFixed(1)})`);
-  assert(now.allocsPerDraw <= 4, `heap allocations per draw bounded (${now.allocsPerDraw.toFixed(1)})`);
-  assert(now.mergesPerDraw <= 0.05, `merges per draw bounded (${now.mergesPerDraw.toFixed(3)})`);
-  assert(old.stepsPerDraw > 10 * now.stepsPerDraw, 'the counter separates the legacy per-draw coalesce');
-  console.log('PASS D device: 240 draws, no leak, per-draw heap work bounded (legacy reference walks far more)');
+    assert.strictEqual(e.d3d_render_free_list_diagnostic(0), 0, 'list validates after destroy');
+    console.log('PASS D device: 240 draws over an armed fragmented guest heap, zero guest-heap work');
+  }
 })().catch(error => { console.error(error); process.exitCode = 1; });

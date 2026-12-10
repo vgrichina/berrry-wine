@@ -6,9 +6,9 @@ const fixtures=require('./fixtures/d3d9-lighting-cases');
  // fault hook is shipped, and all normal paths run the production allocator.
  const wasm=compileSrcWasm((file,source)=>{
   if(file==='09aj-d3d-fixed.wat'){
-   for(const [kind,site]of[[1,'(local.set $out (call $heap_alloc (local.get $packetbytes)))'],[2,'(local.set $p (call $heap_alloc (local.get $nodebytes)))']]){
+   for(const [kind,site]of[[1,'(local.set $out (call $d3d_render_alloc (local.get $packetbytes)))'],[2,'(local.set $p (call $d3d_render_alloc_persistent (local.get $nodebytes)))']]){
     assert.strictEqual(source.split(site).length,2,'one precise cache allocation site');
-    source=source.replace(site,site.replace('$heap_alloc','$cache_test_alloc').replace(')))',`) (i32.const ${kind})))`));
+    source=source.replace(site,site.replace(/\$d3d_render_alloc(_persistent)?/,'$cache_test_alloc').replace(')))',`) (i32.const ${kind})))`));
    }return source;
   }
   if(file==='13-exports.wat')return source+`
@@ -16,7 +16,9 @@ const fixtures=require('./fixtures/d3d9-lighting-cases');
    (func (export "cache_failure") (param i32) (global.set $cache_test_failure (local.get 0)))
    (func $cache_test_alloc (param $bytes i32) (param $kind i32) (result i32)
      (if (i32.eq (global.get $cache_test_failure) (local.get $kind)) (then (return (i32.const 0))))
-     (call $heap_alloc (local.get $bytes)))`;
+     (if (result i32) (i32.eq (local.get $kind) (i32.const 2))
+       (then (call $d3d_render_alloc_persistent (local.get $bytes)))
+       (else (call $d3d_render_alloc (local.get $bytes)))))`;
   return source;
  });
  const memory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true}),ctx={getMemory:()=>memory.buffer};

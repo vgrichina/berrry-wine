@@ -32,6 +32,8 @@ Two things that used to be in this list and are gone: **CACHE_INDEX no longer ex
 
 Why the map is allocated rather than hand-placed: [watx-region-safety-design.md](watx-region-safety-design.md).
 
+**The software D3D renderer's arena is deliberately not a region** (`src/09ai1-d3d-render-arena.wat`, 2026-12-10). Each instance that renders through the software executor (headless: main's; in the browser: the render Worker's) maps a 32 MB slot from the sparse backing pool on its first draw, plus page-backed overflow chunks (at least 4 MB each, at most 63) once its resident textures outgrow the slot's pool half. Each is a `$virtual_alloc_committed` range registered in `$MAPPED_VIEW_TABLE`, the same as the Device's render targets, so a guest `VirtualFree` refuses it. Draw-transient blocks live on a stack at the slot's top; resident textures and the fixed-function cache in a first-fit pool at its bottom and in the chunks. Nothing rendering allocates comes from the guest heap any more. `d3d_render_retire_heap` unmaps the slot and every chunk. A fixed region was tried first: a 48 MB and then a 32 MB carve from the pool's tail. Neither held GTA III's resident set, which is 30 MB+ at its menu. The 32 MB carve also left a 256 MB pool, which refuses Black & White 2's HeapReAlloc growth series (`test-heap-arena-release`). And every app would have paid for it, rendering or not.
+
 ## WASM Linear Memory Layout (512 MB)
 
 The shared memory is fixed at 8192 WebAssembly pages. This diagram shows the
