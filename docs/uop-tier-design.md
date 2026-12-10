@@ -5151,7 +5151,8 @@ listings are §30.4's, unchanged since; this box only measured x86-64.
   program): the other D9 register forms (FCHS, FABS, FLD1/FLDZ, FSQRT,
   transcendental), m80 forms, FMUL under PC 24, and NaN, Inf or denormal
   operands. A live FILD m64 shadow also sends the native arms to 06.
-- **MMX does not run in the tier at all.** Since `d1c848083`,
+- **MMX does not run in the tier at all** (until §34, which restores it with
+  option (a) below). Since `d1c848083`,
   `$uc_mmx_insn` returns 22 for every MMX instruction, so any loop that
   contains one stays threaded (06c, one dispatch per instruction).
   - The ops built in §16 (`$uc_mmx_body`, 07d 72–77/86) are still in the
@@ -5187,3 +5188,101 @@ listings are §30.4's, unchanged since; this box only measured x86-64.
   already never touched after a partial commit. What `d1c848083` needed
   was not an address probe but the register-image metadata at every exit.
   That is (a) or (b) above, owned by 07d/07e, not by 06/06c/07b.
+
+## 34. MMX back in the tier, on the physical-image contract (2026-12-10)
+
+§33.4's option (a): the 07d MX ops keep 06c's 80-bit register-image contract
+themselves, inline, and `$uc_mmx_insn` lowers MMX again. `$uop_fast` stays
+call-free.
+
+### 34.1 What the ops do
+
+MMn is physical x87 slot n. Its mantissa is the `$MMX_FILE` cell; its SE and
+the image-valid / stale masks are at `$fpu_image_base` (06 `$phys80_*`).
+
+- **Write** (`mx-put`, every op that writes a register: 72 LDX64, 74 MXOP,
+  75 MXSHI, 76 MXFROM32). The same stores `$phys80_write(n, v, 0xFFFF)`
+  makes, inline:
+  - the cell;
+  - the f64 slot, as `$phys80_decode` gives it for SE 0xFFFF: −0 for a zero
+    mantissa, −inf for `0x8000…`, otherwise the −NaN `0xFFF8…`;
+  - the raw-shadow bit cleared, SE 0xFFFF, the valid bit set (the stale bit
+    untouched, as in 06).
+
+  Then `$mmx_enter`: TOP 0, every tag valid. Cell 8 (staging for a memory
+  source) is not a register and does neither; the MXOP that consumes it
+  does both.
+- **Stores** (73 STX64, new 114 MXST32 for `movd m32,mm`, 77 MXTO32): the
+  enter comes after the store, so a fault or window miss leaves the
+  instruction to threaded code with nothing changed. `movd m32,mm` used to
+  be MXTO32 into a scratch slot plus a 32-bit store; the staging op set
+  TOP/tags before the store could miss. MXST32 is 73's arm with size 4.
+- **Reads.** 06c reads through `$mmx_get` = `$phys80_materialize` first. In
+  the tier an op checks the valid bit of every register it reads (`mx-bad`)
+  and, when one is clear (x87 wrote that slot: a stale image, a live FILD
+  shadow, or none), goes to `$svc` before writing anything. `$uop_run`'s
+  `$uop_mx_svc` materializes exactly the registers 06c's handler would
+  read (73/114 s, 77 a, 75 a, 74 b, and 74 a unless movq) and re-enters the
+  same op. `uop_mx_svcs()` counts these; `run.js` prints `mx-svc=`.
+- **EMMS** (86) now also sets TOP 0, as `$th_emms` does.
+
+So every exit a program can take — a budget check, a window-miss deopt, a
+fault, a side exit — leaves the image state threaded code would have left at
+that instruction boundary.
+
+### 34.2 Compiler and refusal reasons
+
+`$uc_mmx_insn` lowers through `$uc_mmx_body` again. Reason 22 was split by
+real cause:
+
+| code | name | meaning |
+|---|---|---|
+| 28 | `mmx-declined` | `--uop-mmx=decline` (`set_uop_mmx(2)`): every MMX instruction refused, the tier as it was from `d1c848083` to this change. The A/B control. |
+| 29 | `mmx-form` | a subop with no MXOP arm (`psadbw`); `$uc_mx_sub_ok` checks the arm mask |
+| 30 | `stack-fwd` | an instruction that cannot take a stack slot forwarded to an elided push's temp (was lumped into 22) |
+
+`--no-uop-mmx` (0) still turns the family off. Per-thread `uop[thread …]`
+lines now carry `mx-svc=` and the thread's decline counts (the decline
+counters are shared memory, so they read the same on every thread).
+
+### 34.3 Exactness
+
+- `test/test-uop-mmx-image.js` (new, unit tier): 160 random MMX loops (every
+  lowered form, register and memory; x87 FLD/FILD/FADD/FSTP mixed in so MMX
+  meets stale, shadowed and pushed slots; epilogues FNSAVE/FRSTOR, FXAM,
+  FSTP m80/m64 with and without EMMS), threaded vs installed tier, batch
+  budget 1–4 under `--branch-clock` so budget exits land mid-loop. It
+  compares after every batch: registers, EIP, CW/SW/TOP/tags/raw tags, the
+  FPU file (f64 slots and live shadows), image metadata, the MMX file and
+  output memory. Plus 10 cases where a walking load or store leaves its
+  page, trapping and SEH-redirected. 956 `$uop_mx_svc` calls across the
+  run. A mutation (no SE store in `mx-put`) fails 38 of 50.
+  - Two things are masked. A shadow whose raw-tag bit is clear is
+    unreadable, and x87N's FLD1 leaves a 1 there that threaded code does not
+    (pre-existing; no MMX involved). And at a hard trap, threaded code's EIP
+    is its block entry while the tier's is the faulting instruction's
+    boundary; every other field must match.
+- `test-uop-compiler.js`: the §16.3 `mmx-*` cases run in the tier again
+  (`d1c848083` forced them to `declines:true`). The two `mmx-sat` copies
+  first failed `mmx-form`: the subop mask missed `psubusb`/`psubusw`
+  (40/41); fixed.
+- `test-mmx-entry.js`: the uop blocks again require the loop to compile and
+  enter, with the same literal results and fault state.
+  `test-mmx-x87-images.js`: the mixed x87/MMX loop compiles and keeps the
+  full images.
+- The seven `test-mmx-*-prefix.js` tests fail identically on c1e448052
+  without this change (66-prefixed SSE2 forms now accepted); not touched.
+
+Real apps, box bx_65zfka6v, `--branch-clock`, per-arm snapshots (§34.4):
+
+| app | API calls | batches | end PNG | guest hash |
+|---|---|---|---|---|
+| Jazz2 demo | 774311 = | 22000 = | = | varies boot-to-boot in both arms |
+| Heroes III demo | 86265678 = | 5540 = | = | **= (4a739e339cadc21e in every run)** |
+| Deus Ex demo | 1265978 = | 800 = | = | varies: two ctl boots differ, two mmx boots differ |
+| Unreal SE | 5788882 = | 1800 = | = | varies boot-to-boot |
+
+Full boots without snapshots (ctl twice, mmx twice on Deus Ex) gave the same
+PNG and API counts. Deus Ex's guest hash differs between two boots of the
+*same* arm, so it cannot decide; Heroes III's is stable and identical across
+arms.

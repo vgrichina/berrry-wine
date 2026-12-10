@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "050b6e2b4f3533842dee724e7528ac11ea2aa45b6315687aa821e53c0908d740",
+      "sha256": "7ce3678e8c1a1afbb80057763123c1ba880e5e6199c0bb267fb5e2d7682437b0",
+      "reason": "Fold switches: set_mmx_copy64 (per-app mmxCopy64, default on) and set_x87_folds (per-app x87Folds opt-in, default off) on the main instance, the guest Worker and inherited thread instances, beside the existing x87Fusion setters. Synchronous decode-time setter calls before the first run; no guest calls, callbacks, retained contexts, promises, timers or lifetime changes."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "c7f9b10945a05c584449800377ef3d372b5ae11c1bafefe64ec897a2e92052b5",
+      "sha256": "d26c11d6197a35f46a6ed0a755d6b900d62d5a44b497c74a13ddfc60497ad27c",
+      "reason": "Fold switches: copy the per-app mmxCopy64 and x87Folds traits onto wine, child processes and installed shortcuts exactly like x87Fusion. Plain boolean data; no guest calls, callbacks or lifetime changes."
+    },
+    {
+      "file": "lib/worker-imports.js",
+      "name": "host-file",
+      "baseSHA256": "8e2066d80a54d3e0a0252450daac57eb3ce47cee9cb0019531253dfbefa19ff4",
+      "sha256": "587d1ffc9930191f654bb768ac0fe7806d06e63f44630b722aa6f1a8eddfec86",
+      "reason": "Fold switches: set_fold_probe and set_x87_folds join the inherited decode-time setters so thread instances get --no-fold-probe and --x87-folds. Data-table entries only; no guest calls, callbacks or lifetime changes."
+    }
+  ]
+}

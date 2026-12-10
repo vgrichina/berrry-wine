@@ -2058,6 +2058,10 @@
     (if (i32.eq (local.get $i) (i32.const 2)) (then (return (global.get $heap_stat_steps))))
     (if (i32.eq (local.get $i) (i32.const 3)) (then (return (i64.extend_i32_u (global.get $heap_stat_misses)))))
     (if (i32.eq (local.get $i) (i32.const 5)) (then (return (i64.extend_i32_u (global.get $heap_stat_miss_skips)))))
+    ;; 7: coalesce-on-miss merges (src/09ai-d3d-render-lifetime.wat)
+    (if (i32.eq (local.get $i) (i32.const 7)) (then (return (i64.extend_i32_u (global.get $heap_stat_miss_merges)))))
+    (if (i32.eq (local.get $i) (i32.const 8)) (then (return (i64.extend_i32_u (global.get $d3d_keep_hits)))))
+    (if (i32.eq (local.get $i) (i32.const 9)) (then (return (i64.extend_i32_u (global.get $d3d_keep_steps)))))
     (global.get $heap_stat_miss_steps))
 
   ;; Validated walk to a free chain's terminal block, or -1 (0 for an empty
@@ -3879,6 +3883,7 @@
     (local $idx_ok i32) (local $walked i32) (local $seen_n i32)
     (local $m1 i32) (local $c1 i32) (local $m2 i32) (local $c2 i32) (local $m3 i32)
     (local $moved i32) (local $saved i32) (local $power i32) (local $lam i32) (local $cycle i32)
+    (local $merged i32)
     (if (i32.or (global.get $hx_control) (i32.or (global.get $hx_retired) (i64.ne (global.get $hx_ticket) (i64.const 0))))
       (then (return (call $hp_direct_transition (i32.const 0) (local.get $size)))))
     ;; Refuse huge/overflowing allocations before adding the block header.
@@ -4127,6 +4132,19 @@
           (i32.add (global.get $heap_stat_miss_skips) (i32.const 1)))))
       (global.set $heap_stat_misses (i32.add (global.get $heap_stat_misses) (i32.const 1)))
       (global.set $heap_stat_miss_steps (i64.add (global.get $heap_stat_miss_steps) (i64.extend_i32_u (local.get $steps))))
+      ;; Coalesce-on-miss (src/09ai-d3d-render-lifetime.wat): merge adjacent
+      ;; free blocks once and walk again before growing the heap.
+      (if (i32.eqz (local.get $merged))
+        (then
+          (if (call $heap_miss_should_merge (local.get $need))
+            (then
+              (local.set $merged (i32.const 1))
+              (if (call $heap_miss_merge)
+                (then
+                  (local.set $prev_w (i32.const 0))
+                  (local.set $scan_steps (i32.add (local.get $scan_steps) (local.get $steps)))
+                  (local.set $steps (i32.const 0))
+                  (br $pressure_retry)))))))
       ;; No free block found — bump allocate inside this instance's arena.
       ;; When the arena is exhausted (or was never reserved) take another chunk
       ;; from the shared cursor. If the low window itself is spent, spill to the
@@ -4156,6 +4174,7 @@
                   (if (i32.eqz (local.get $retried))
                     (then
                       (local.set $retried (i32.const 1))
+                      (drop (call $d3d_private_flush))
                       (local.set $largest (call $heap_compact_free_list_bounded
                         (i32.const 262144)))
                       (if (i32.and
@@ -4164,7 +4183,7 @@
                               (i32.sub (local.get $need) (i32.const 4))))
                         (then
                           (local.set $prev_w (i32.const 0))
-                          (local.set $scan_steps (local.get $steps))
+                          (local.set $scan_steps (i32.add (local.get $scan_steps) (local.get $steps)))
                           (local.set $steps (i32.const 0))
                           (br $pressure_retry)))))
                   (call $host_heap_oom_trace (local.get $need) (i32.const 1) (i32.const 0) (i32.const 0))
@@ -4431,6 +4450,7 @@
           (local.set $steps (i32.add (local.get $steps) (i32.const 1)))
           (br $bin_scan)))
         (call $heap_bin_push (local.get $block) (local.get $size))
+        (call $heap_note_freed (local.get $size))
         (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))
         (call $heap_arena_charge (local.get $rec) (i32.sub (i32.const 0) (local.get $size)))
         (return (i32.const 1))))
@@ -4458,6 +4478,7 @@
     ;; Prepend to free list: store next = old head
     (i32.store (i32.add (local.get $w) (i32.const 4)) (global.get $free_list))
     (global.set $free_list (local.get $block))
+    (call $heap_note_freed (local.get $size))
     (global.set $heap_stat_frees (i32.add (global.get $heap_stat_frees) (i32.const 1)))
     (call $heap_arena_charge (local.get $rec) (i32.sub (i32.const 0) (local.get $size)))
     (i32.const 1))
@@ -7146,19 +7167,29 @@
           (i32.ne (global.get $paint_pending) (i32.const 0))
           (i32.ne (global.get $main_hwnd) (i32.const 0)))
       (then (call $paint_flag_set (global.get $main_hwnd))))
+    ;; Nothing dirty and no internal paint owed on any thread: the walk below
+    ;; cannot select or clear anything. This is the common answer for a game
+    ;; polling PeekMessage, and the walk costs ~256 slots x 4 calls per poll
+    ;; (5x the whole GetTickCount+PeekMessageA cost when it ran every time).
+    (if (i32.and (i32.eqz (call $paint_dirty_count))
+                 (i32.eqz (call $internalpaint_pending_count)))
+      (then (return (i32.const 0))))
     ;; Internal requests need no PAINT_FLAGS/update entry. Scan their shared
     ;; slot state too, respecting the same owner and public message filters.
+    ;; The message filter is a window-tree walk when hwnd-filtered, so it is
+    ;; asked only of a slot that is already a candidate.
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
       (local.set $hwnd (i32.load (call $wnd_record_addr (local.get $i))))
       (local.set $internal (call $internalpaint_pending_slot (local.get $i)))
-      (if (i32.and
+      (if (if (result i32)
             (i32.or (call $paint_flag_mine (local.get $i))
               (i32.and (local.get $internal)
                 (i32.or (i32.eqz (i32.load (call $wnd_thread_addr (local.get $i))))
                   (i32.eq (i32.load (call $wnd_thread_addr (local.get $i))) (global.get $current_thread_id)))))
-            (call $shared_post_queue_matches (local.get $hwnd) (i32.const 15)
+            (then (call $shared_post_queue_matches (local.get $hwnd) (i32.const 15)
               (local.get $filter) (local.get $min) (local.get $max)))
+            (else (i32.const 0)))
         (then
           (local.set $hwnd (i32.load (call $wnd_record_addr (local.get $i))))
           (local.set $style (call $wnd_get_style (local.get $hwnd)))
@@ -7866,16 +7897,23 @@
   ;; 0..3 transition into the shared per-bit counts ($nc_flags_bits_pending).
   ;; $nc_flags_count keeps its historical per-instance meaning; callers still
   ;; maintain it themselves from the returned old value.
+  ;; Bit 4 (16, internal WM_PAINT pending) is counted too, at +20, so the
+  ;; paint selector can skip its walk when no window anywhere owes one.
   (func $nc_flags_xchg (param $addr i32) (param $new i32) (result i32)
     (local $old i32)
     (local.set $old (i32.atomic.rmw.xchg (local.get $addr) (local.get $new)))
-    (if (i32.ne (i32.and (i32.xor (local.get $old) (local.get $new)) (i32.const 0xF)) (i32.const 0))
+    (if (i32.ne (i32.and (i32.xor (local.get $old) (local.get $new)) (i32.const 0x1F)) (i32.const 0))
       (then
         (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 1) (i32.const 4))
         (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 2) (i32.const 8))
         (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 4) (i32.const 12))
-        (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 8) (i32.const 16))))
+        (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 8) (i32.const 16))
+        (call $nc_flags_note_bit (local.get $old) (local.get $new) (i32.const 16) (i32.const 20))))
     (local.get $old))
+
+  ;; Number of window slots, on any thread, with an internal WM_PAINT pending.
+  (func $internalpaint_pending_count (result i32)
+    (i32.atomic.load offset=20 (global.get $PAINT_WORK_COUNTS)))
 
   ;; Does any window, on any thread, hold an NC_FLAGS bit in $mask? Exact for
   ;; bits 0..3; a mask reaching past them answers 1 so the caller scans.
@@ -7897,12 +7935,13 @@
 
   ;; Debug consistency check for PAINT_WORK_COUNTS: recompute every count by
   ;; walking PAINT_FLAGS and NC_FLAGS and compare. Returns 0 when all agree,
-  ;; else a mask: bit 0 = paint dirty count, bits 1..4 = NC bit 0..3 counts.
+  ;; else a mask: bit 0 = paint dirty count, bits 1..4 = NC bit 0..3 counts,
+  ;; bit 5 = NC bit 4 (internal WM_PAINT pending) count.
   ;; Exported as paint_work_audit; run.js checks it at exit and, under
   ;; --paint-audit, after every batch.
   (func $paint_work_audit (result i32)
     (local $i i32) (local $flags i32) (local $bad i32)
-    (local $p i32) (local $b0 i32) (local $b1 i32) (local $b2 i32) (local $b3 i32)
+    (local $p i32) (local $b0 i32) (local $b1 i32) (local $b2 i32) (local $b3 i32) (local $b4 i32)
     (block $done (loop $scan
       (br_if $done (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
       (if (i32.load8_u (i32.add (global.get $PAINT_FLAGS) (local.get $i)))
@@ -7912,6 +7951,7 @@
       (local.set $b1 (i32.add (local.get $b1) (i32.and (i32.shr_u (local.get $flags) (i32.const 1)) (i32.const 1))))
       (local.set $b2 (i32.add (local.get $b2) (i32.and (i32.shr_u (local.get $flags) (i32.const 2)) (i32.const 1))))
       (local.set $b3 (i32.add (local.get $b3) (i32.and (i32.shr_u (local.get $flags) (i32.const 3)) (i32.const 1))))
+      (local.set $b4 (i32.add (local.get $b4) (i32.and (i32.shr_u (local.get $flags) (i32.const 4)) (i32.const 1))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $scan)))
     (if (i32.ne (local.get $p) (i32.atomic.load (global.get $PAINT_WORK_COUNTS)))
@@ -7924,6 +7964,8 @@
       (then (local.set $bad (i32.or (local.get $bad) (i32.const 8)))))
     (if (i32.ne (local.get $b3) (i32.atomic.load offset=16 (global.get $PAINT_WORK_COUNTS)))
       (then (local.set $bad (i32.or (local.get $bad) (i32.const 16)))))
+    (if (i32.ne (local.get $b4) (call $internalpaint_pending_count))
+      (then (local.set $bad (i32.or (local.get $bad) (i32.const 32)))))
     (local.get $bad))
 
   (func $nc_flags_set (param $hwnd i32) (param $bits i32)

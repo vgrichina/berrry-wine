@@ -214,7 +214,7 @@ const WAT_REASONS = [null, 'scan-limit', 'overlap', 'head-unsupported', 'no-back
   'seam-ambiguous', 'long-block', 'unreached-block', 'demand-no-fixpoint', 'branch-mid-block',
   'dead-flags-consumed', 'dead-cf', 'cf-no-recipe', 'cf-kind', 'dead-flags-rec', 'rec-no-recipe', 'rec-kind',
   'dead-flags-jcc', 'kind', 'too-many-windows', 'label', 'arg', 'too-many-temps', 'program-too-big',
-  'ranges-full', 'scratch-overflow', 'call-indirect'];
+  'ranges-full', 'scratch-overflow', 'call-indirect', 'mmx-declined', 'mmx-form', 'stack-fwd'];
 
 async function main() {
   bench.ensureBuilt();

@@ -1,0 +1,57 @@
+{
+ "alu_flags": {
+  "checksum": "0d4e6c89105f46cc",
+  "dispatchesPerInsn": 1,
+  "blocksPerInsn": 0.0833
+ },
+ "branchy": {
+  "checksum": "18aeafa3ee712545",
+  "dispatchesPerInsn": 1.0944,
+  "blocksPerInsn": 0.3963
+ },
+ "call_ret": {
+  "checksum": "923b4ff68569d0a7",
+  "dispatchesPerInsn": 1.1,
+  "blocksPerInsn": 0.5
+ },
+ "mem_direct": {
+  "checksum": "32302663b153ee2f",
+  "dispatchesPerInsn": 1,
+  "blocksPerInsn": 0.1429
+ },
+ "mem_sparse": {
+  "checksum": "bb7de0f403b2eda8",
+  "dispatchesPerInsn": 1,
+  "blocksPerInsn": 0.1429
+ },
+ "rep_string": {
+  "checksum": "c93954c475db24be",
+  "dispatchesPerInsn": 1,
+  "blocksPerInsn": 0.1
+ },
+ "x87_chain": {
+  "checksum": "ad150cad63019a36",
+  "dispatchesPerInsn": 1,
+  "blocksPerInsn": 0.0833
+ },
+ "mmx": {
+  "checksum": "6d59589db12f6fa7",
+  "dispatchesPerInsn": 1.3,
+  "blocksPerInsn": 0.1
+ },
+ "sse": {
+  "checksum": "a4d6c342d947dd3b",
+  "dispatchesPerInsn": 1.25,
+  "blocksPerInsn": 0.125
+ },
+ "smc": {
+  "checksum": "051c34b8277748d8",
+  "dispatchesPerInsn": 1,
+  "blocksPerInsn": 0.5
+ },
+ "page_walk": {
+  "checksum": "a9184a60812fa8f7",
+  "dispatchesPerInsn": 1,
+  "blocksPerInsn": 0.5
+ }
+}

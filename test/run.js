@@ -12979,7 +12979,7 @@ if (VERBOSE) {
       const buckets = [];
       for (let b = 4; b < 31; b++) { const n = census(b); if (n) buckets.push(`${1 << b}:${n}`); }
       console.log(`heap stats: allocs=${st(0)} frees=${st(1)} steps=${st(2)} (${(st(2) / Math.max(1, st(0))).toFixed(1)}/alloc)`
-        + ` misses=${st(3)} missSteps=${st(4)} missSkips=${st(5)} cycleCuts=${st(6)} freeList=${census(32)} [${buckets.join(' ')}]`);
+        + ` misses=${st(3)} missSteps=${st(4)} missSkips=${st(5)} cycleCuts=${st(6)} missMerges=${st(7)} keepHits=${st(8)} keepSteps=${st(9)} freeList=${census(32)} [${buckets.join(' ')}]`);
     }
     if (instance.exports.get_heap_sparse_ptr) console.log('heap_sparse_ptr:', hex(instance.exports.get_heap_sparse_ptr()));
     if (instance.exports.get_heap_sparse_end) console.log('heap_sparse_end:', hex(instance.exports.get_heap_sparse_end()));

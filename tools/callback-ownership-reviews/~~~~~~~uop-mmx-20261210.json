@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_run",
+      "baseSHA256": "38ab3e3199b4dd6049fe3fa8c8fe1894574dc6306003ce53593c621c0b4eaa4f",
+      "sha256": "5456a3e2c01c3c01231a6088b98567596312d6f710047e0cb2bd6a3f7a7e8738",
+      "reason": "Review 20261210 uop-mmx (docs/uop-tier-design.md 34): $uop_run gains a service case for the MX ops 73-77/114 whose register read met an 80-bit image that is not valid -- $uop_mx_svc calls $phys80_materialize on exactly the registers 06c's $mmx_get would read and re-enters the same op -- and the re-guard size for the new 4-byte MXST32 (114). No EIP write, callback, continuation or invocation lifetime change; ownership remains pending."
+    }
+  ]
+}

@@ -15,37 +15,31 @@
 //   fast     island family only, $x87_island_fast
 //   generic  island family only, $x87_island_generic
 //   plain    no x87 folding at all: the ordinary H188/H189/H190 handlers
+//   folds    every x87 fold family on (pipeline4/short/tree4/affine/island,
+//            fast island body), as the restored default ships
 //
 // and requires, after every sequence, byte-identical FPU_FILE (all eight f64
 // payloads and exact-integer shadows), TOP, tag bytes, status and control
 // words, the guest scratch buffer, EAX and the lazy EFLAGS record, and the
 // same --trace-fpu event stream (so sticky exception flags are raised at the
-// same points and in the same order).
+// same points and in the same order) -- and the physical 80-bit images
+// (MMX_FILE mantissas, sign/exponent words, valid mask) that d1c848083 made
+// architectural, which the folds now publish through the stale protocol.
+//
+// It boots the shipped module on test/x87-fold-fixture.js's synthetic PE, so
+// it needs no gitignored binary and runs in CI.
 //
 // Each sequence starts from an FRSTOR of a random image: random TOP, random
 // valid/empty tags (so push overflow and pop underflow both fire), random
 // rounding control, and register payloads drawn from a pool of specials
 // (signed zeros, infinities, NaNs, denormals, integer boundaries).
 
-const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const { createHostImports } = require('../lib/host-imports');
-const { compileSrcWasm } = require('./compile-src');
+const { bootFixture, fpuState } = require('./x87-fold-fixture');
 
-const ROOT = path.join(__dirname, '..');
 const CASES = Number(process.env.X87_FUZZ_CASES || 400);
 const SEED = Number(process.env.X87_FUZZ_SEED || 0x5eed87);
 
-const wasm = compileSrcWasm((file, source) => file === '13-exports.wat' ? source + `
-  (func (export "test_g2w") (param $guest i32) (result i32)
-    (call $g2w (local.get $guest)))
-  (func (export "test_fpu_base") (result i32) (global.get $fpu_base))
-  (func (export "test_fpu_raw_tag") (result i32) (global.get $fpu_raw_tag))
-  (func (export "test_fpu_cw") (result i32) (global.get $fpu_cw))
-` : source);
-const exe = fs.readFileSync(path.join(ROOT, 'test', 'binaries', 'notepad.exe'));
 
 // mulberry32
 let seed = SEED >>> 0;
@@ -183,6 +177,26 @@ const rare = [
   () => [0xDB, pick([0xE2, 0xE3])],                 // FNCLEX / FNINIT
 ];
 
+// Directed templates for the straight-line fold families, so the folds arm
+// runs every fused body on random state, not only the island.
+const fld = () => pick([[0xD9, ...memOperand(0, 4)], [0xDD, ...memOperand(0, 8)]]);
+const fstp = () => pick([[0xD9, ...memOperand(3, 4)], [0xDD, ...memOperand(3, 8)]]);
+const farith = () => {
+  const r = pick([0, 1, 4, 5, 6, 7]);
+  return pick([[0xD8, ...memOperand(r, 4)], [0xDC, ...memOperand(r, 8)]]);
+};
+const m32 = reg => [...memOperand(reg, 4)];
+const templates = [
+  () => [fld(), farith(), farith(), fstp()],                 // H449 mode 0
+  () => [fld(), farith(), fstp()],                           // H449 mode 1
+  () => [fld(), fstp()],                                     // H449 mode 2
+  () => [fld(), [0xD9, pick([0xE0, 0xE1])], fstp()],         // H449 mode 3
+  () => [fld(), fld(), [0xDE, pick([0xC1, 0xC9, 0xE9, 0xF9, 0xE1, 0xF1])], fstp()], // H450
+  () => [[0xDB, ...m32(0)], [0xDB, ...m32(0)], [0xD9, 0xC0], [0xD8, ...m32(1)],   // H452
+    [0xD9, 0xCA], [0xDC, 0xC1], [0xD8, ...m32(1)], [0xD9, 0xC9], [0xD8, ...m32(1)]],
+  () => [[0xDC, 0xC1], [0xDE, 0xEA], [0xD8, ...m32(0)], [0xD9, 0xC9], [0xD8, ...m32(0)]], // H453
+];
+
 function genSequence() {
   const n = 3 + ri(ri(3) === 0 ? 60 : 14);
   const out = [];
@@ -191,26 +205,17 @@ function genSequence() {
   if (ri(5) === 0) {
     out.push([pick([0xD9, 0xDD, 0xD8, 0xDC]), (1 << 6) | (0 << 3) | 4, 0x0E, ri(16) * 8]);
   }
-  while (out.length < n) out.push(ri(12) === 0 ? pick(rare)() : pick(common)());
+  while (out.length < n) {
+    if (ri(6) === 0) out.push(...pick(templates)());
+    else out.push(ri(12) === 0 ? pick(rare)() : pick(common)());
+  }
   return out;
 }
 
 // ---- one instance, three arms per case ------------------------------------
 async function main() {
-  const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
-  const ctx = { exports: null, getMemory: () => memory.buffer };
-  const host = createHostImports(ctx).host;
-  let logs = [];
-  Object.assign(host, { memory, exit() {}, log() {}, log_i32(v) { logs.push(v >>> 0); },
-    crash_unimplemented() {}, wait_multiple: () => 0, shell_execute: () => 33 });
-  const { instance } = await WebAssembly.instantiate(wasm, { host });
-  ctx.exports = instance.exports;
-  const e = instance.exports;
-  const mem = new Uint8Array(memory.buffer);
-  const dv = new DataView(memory.buffer);
-  mem.set(exe, e.get_staging());
-  assert(checkLoadPeEntry(e.load_pe(exe.length)), 'fixture PE must load');
-  const g2w = ga => e.test_g2w(ga) >>> 0;
+  const fx = await bootFixture();
+  const { e, mem, dv, g2w, state } = fx;
 
   const imageBase = e.get_image_base() >>> 0;
   DATA = (imageBase + 0x50000) >>> 0;
@@ -219,21 +224,33 @@ async function main() {
   let codeCursor = (imageBase + 0x100000) >>> 0;
 
   e.set_fpu_trace(1);
-  e.set_x87_affine_fusion(0);
-  e.set_x87_fuse_debug(16, 0, -1);   // the island family alone
 
   const bufImage = new Uint8Array(512);
   const stateImage = new Uint8Array(108);
   const fileImage = new Uint8Array(128);
 
+  const foldRuns = () => (e.get_x87_pipeline4_runs() + e.get_x87_tree4_runs() +
+    e.get_x87_affine_prepare_runs() + e.get_x87_affine_finish_runs()) >>> 0;
+  // An integer shadow whose raw-tag bit is clear is dead storage: no reader
+  // consults it ($fpu_raw_valid gates every one), and the canonical helpers
+  // leave whatever bytes they computed there. Compare it only when live.
+  const liveFile = (hex, raw) => {
+    const b = Buffer.from(hex, 'hex');
+    for (let p = 0; p < 8; p++) if (!((raw >> p) & 1)) b.fill(0, 64 + p * 8, 72 + p * 8);
+    return b.toString('hex');
+  };
   function runArm(bytes, arm) {
     // identical starting world for every arm
     mem.set(bufImage, g2w(DATA));
     mem.set(stateImage, g2w(stateAddr));
-    const fb = e.test_fpu_base() >>> 0;
+    const fb = e.get_fpu_file_addr() >>> 0;
+    const folds = arm === 'folds';
+    e.set_x87_affine_fusion(folds ? 1 : 0);
+    e.set_x87_fuse_debug(folds ? 31 : 16, 0, -1);   // island family alone, or all
     mem.set(fileImage, fb);
+    e.set_x87_folds(1);   // the opt-in gate; the per-family gate below picks the arm
     e.set_x87_pipeline4_fusion(arm === 'plain' || arm === 'nodirect' ? 0 : 1);
-    e.set_x87_island_predecode(arm === 'fast' ? 1 : 0);
+    e.set_x87_island_predecode(arm === 'fast' || folds ? 1 : 0);
     // 'nodirect': the plain walk with 06 $fpu_exec_mem's direct-f64 memory
     // forms off (--no-fpu-direct), so the inline forms meet the calls they
     // replaced on every random state, empty and full slots included
@@ -249,22 +266,25 @@ async function main() {
     e.set_eax(0x12345678); e.set_ecx(8); e.set_edx(0x10203040);
     e.set_ebx(caseEbx); e.set_ebp(0x66778899);
     e.set_esi((DATA + 128) >>> 0); e.set_edi(DATA); e.set_esp(stack); e.set_eip(code);
-    logs = [];
+    state.logs.length = 0;
     const runs0 = e.get_x87_island_runs() >>> 0;
+    const straight0 = foldRuns();
     e.run(100000);
     assert.strictEqual(e.get_eip() >>> 0, 0, `${arm}: code must return`);
     return {
       islands: (e.get_x87_island_runs() >>> 0) - runs0,
-      file: Buffer.from(mem.slice(fb, fb + 128)).toString('hex'),
-      top: e.get_fpu_top(), tag: e.get_fpu_tags(), raw: e.test_fpu_raw_tag(),
-      sw: e.get_fpu_sw(), cw: e.test_fpu_cw(),
+      straight: foldRuns() - straight0,
+      file: liveFile(Buffer.from(mem.slice(fb, fb + 128)).toString('hex'), e.get_fpu_raw_tags()),
+      top: e.get_fpu_top(), tag: e.get_fpu_tags(), raw: e.get_fpu_raw_tags(),
+      sw: e.get_fpu_sw(), cw: e.get_fpu_cw(),
+      images: fpuState(fx).images, mmx: fpuState(fx).mmx,
       buf: Buffer.from(mem.slice(g2w(DATA), g2w(DATA) + 512)).toString('hex'),
       eax: e.get_eax() >>> 0,
       flags: [e.get_flag_res(), e.get_flag_op(), e.get_flag_a(), e.get_flag_b(),
         e.get_flag_sign_shift()].map(v => v >>> 0),
       // [0xCAF00001, bits, raised, eip] records; the arms run at different
       // code addresses, so the EIP is reported relative to this arm's code.
-      trace: logs.map((v, i) => (i % 4 === 3 ? ((v - code) | 0) : v)).join(','),
+      trace: state.logs.map((v, i) => (i % 4 === 3 ? ((v - code) | 0) : v)).join(','),
     };
   }
 
@@ -274,24 +294,30 @@ async function main() {
     const generic = runArm(bytes, 'generic');
     const plain = runArm(bytes, 'plain');
     const nodirect = runArm(bytes, 'nodirect');
+    const folds = runArm(bytes, 'folds');
     if (generic.islands !== fast.islands) {
       return { fast, msg: `island count ${fast.islands} vs ${generic.islands}` };
     }
-    for (const [name, ref] of [['generic', generic], ['plain', plain], ['nodirect', nodirect]]) {
-      for (const key of ['file', 'top', 'tag', 'raw', 'sw', 'cw', 'buf', 'eax', 'flags', 'trace']) {
+    const arms = [['fast', fast, generic], ['fast', fast, plain], ['fast', fast, nodirect],
+      ['folds', folds, plain]];
+    for (const [aname, armv, ref] of arms) {
+      const name = ref === generic ? 'generic' : ref === plain ? 'plain' : 'nodirect';
+      for (const key of ['file', 'images', 'mmx', 'top', 'tag', 'raw', 'sw', 'cw', 'buf', 'eax', 'flags', 'trace']) {
+        const fast = armv;
         const a = JSON.stringify(fast[key]);
         const b = JSON.stringify(ref[key]);
         if (a !== b) {
-          return { fast, msg: `fast vs ${name} differ in ${key}\n  fast: ${a}\n  ${name}: ${b}\n` +
-            `  fpu trace fast: ${fast.trace}\n  fpu trace ${name}: ${ref.trace}` };
+          return { fast: armv, msg: `${aname} vs ${name} differ in ${key}\n  fast: ${a}\n  ${name}: ${b}\n` +
+            `  fpu trace ${aname}: ${fast.trace}\n  fpu trace ${name}: ${ref.trace}` };
         }
       }
     }
-    return { fast, msg: null };
+    return { fast, folds, msg: null };
   }
 
   let caseEbx = 0;
   let islandsSeen = 0;
+  let straightSeen = 0;
   let totalOps = 0;
   for (let c = 0; c < CASES; c++) {
     const caseSeed = seed;
@@ -303,6 +329,7 @@ async function main() {
     caseEbx = pick([0x10203040, 0x10203041, 0x0F000000, 0x90000000]);
     let r = compare(seq);
     if (r.fast.islands > 0) islandsSeen++;
+    if (!r.msg) straightSeen += r.folds.straight;
     if (r.msg) {
       // Shrink: drop ops one at a time while the case still fails. The
       // starting images are kept, so every retry starts from the same world.
@@ -322,9 +349,10 @@ async function main() {
         `  ops (shrunk):\n    ${hex.join('\n    ')}`);
     }
   }
-  assert.strictEqual(islandsSeen, 0, 'physical-image repair routes every sequence through ordinary x87');
+  assert(straightSeen > CASES / 8, `straight-line folds must fire (${straightSeen})`);
+  assert(islandsSeen > CASES / 4, `islands must fire (${islandsSeen}/${CASES})`);
   console.log(`PASS x87 island fast == generic == unfused: ${CASES} sequences, ` +
-    `${totalOps} ops, ${islandsSeen} with islands`);
+    `${totalOps} ops, ${islandsSeen} with islands, ${straightSeen} straight-line fold runs`);
 }
 
 main().catch(err => { console.error(err && err.stack || err); process.exit(1); });

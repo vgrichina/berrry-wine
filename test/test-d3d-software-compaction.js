@@ -20,7 +20,10 @@ const fixtures=require('./fixtures/d3d9-triangle-edge-cases');
    records.push({p,bytes,count,emitted,point});
   }
  }
- const ex={...e,d3d_software_create(desc){
+ // Unarmed (no d3d_render_heap_miss_coalesce): the shrink contract below is
+ // the plain allocator's. An armed instance keeps the context block whole in
+ // its private-block cache (test-d3d-render-heap-miss-coalesce.js).
+ const ex={...e,d3d_render_heap_miss_coalesce:undefined,d3d_software_create(desc){
   if(++creates===failAt)return 0;
   const p=e.d3d_software_create(desc);if(p)live.add(p);record(desc,p);return p;
  },d3d_software_create_deferred(desc,typed){

@@ -1173,6 +1173,46 @@ the actual error text.
 `test/binaries/dlls` everywhere. The page 404s on them and falls back to the
 built-in WAT implementations, and the game runs the same way in Chrome.
 
+## Safari Threads trap at 0x881337: `_CIlog` with no msvcrt.dll (2026-12-09)
+
+Run `scratch/runs/20261209T2330-spelunky-safari-trap/`.
+
+**Report.** Safari 26.4 with Threads on, build c1e448052:
+`guest trapped in worker: Unreachable code should not be executed`.
+The state was EIP=prev_eip=0x881337, eax=0x80 ecx=0x500 edx=0 edi=0x40
+ebp=0x100. 0x881337 is supersound VA 0x1001F337, `jmp [0x1002FB50]`, the
+`MSVCRT!_CIlog` import thunk. The Vorbis setup reaches it when `title.ogg`
+opens, the moment the streaming thread (0x865d06) starts.
+
+**Cause.** `msvcrt.dll` was not loaded as a real PE, so supersound's CRT
+imports bound to the built-in WAT CRT. That CRT had no handler for any `_CI*`
+x87-stack helper except `_CIpow`/`_CIfmod`, so the thunk hit
+`$crash_unimplemented`. No JSC or Threads bug is involved:
+- `node test/run.js` with `test/binaries/dlls/msvcrt.dll` hidden traps at the
+  same EIP with the same eax/ecx/edx/edi/ebp at batch 22049.
+- Playwright WebKit 26.0 in Threads mode traps at 86 s with the identical
+  state, but only when msvcrt.dll is not served.
+
+The page fetches it from `binaries/dlls/`, which is gitignored. In the owner's
+`scratch/wt/devserve` tree the game files were linked at 22:03:50, the server
+started at 22:05, and `binaries/dlls/` was linked only at 22:06:12. A launch in
+that window gets exactly this trap. With msvcrt.dll present, oleaut32 loads at
+0x994000 (msvcrt's usual slot) and the game runs in both engines.
+
+**Fix.** Handlers for `_CIsqrt _CIsin _CIcos _CItan _CIatan _CIasin _CIacos
+_CIlog _CIlog10 _CIexp _CIatan2` in `09a6-handlers-crt.wat`. Each computes
+what the matching cdecl handler computes. They pop the operand(s) from the x87
+stack, push one result, and pop only the return address. When the real
+msvcrt.dll is loaded its authentic exports still run: these are not native
+overrides. Test: `test/test-crt-ci-x87-helpers.cjs`. After the fix:
+- WebKit Threads without msvcrt.dll reaches the title room (Start/Scores) at
+  260 s with no trap.
+- The CLI without msvcrt.dll reaches the title at 40k batches.
+
+`node tools/unimplemented-imports.js .../supersound.dll` still lists `fseek`,
+`perror` and `__CxxFrameHandler` for a msvcrt-less launch; none was reached in
+these runs.
+
 ## Safari speed: JSC split and the object-filter fold (2026-12-08)
 
 Run `scratch/runs/20261208-spelunky-speed/`; box timing on a Boat x86 box.

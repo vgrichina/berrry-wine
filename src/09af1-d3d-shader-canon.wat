@@ -559,7 +559,7 @@
     (local.set $bytes (i32.add (i32.const 32) (i32.shl (global.get $cn_cap) (i32.const 7))))
     (if (i32.gt_u (i32.add (global.get $d3d_ir_live_bytes) (local.get $bytes)) (i32.const 4194304))
       (then (drop (call $cn_decline (i32.const 0x40004))) (return (i32.const 0))))
-    (local.set $guest (call $heap_alloc (i32.add (local.get $bytes) (i32.const 16))))
+    (local.set $guest (call $d3d_private_alloc (i32.add (local.get $bytes) (i32.const 16))))
     (if (i32.eqz (local.get $guest)) (then (drop (call $cn_decline (i32.const 0x40004))) (return (i32.const 0))))
     (local.set $base (call $g2w (local.get $guest)))
     (global.set $cn_out (i32.add (local.get $base) (i32.const 16)))
@@ -654,7 +654,7 @@
       (global.set $d3d_ir_head (local.get $base))
       (return (global.get $cn_out)))
     (if (i32.eq (local.get $r) (i32.const 1)) (then (drop (call $cn_decline (i32.const 0x40005)))))
-    (call $heap_free (local.get $guest))
+    (call $d3d_private_free (local.get $guest))
     (i32.const 0))
 
 ;; vs_1_x / vs_2_0 -> core VERTEX shader IR (GPU stream v2 slice 9.4b), and
@@ -1066,7 +1066,7 @@
     (local $bytes i32) (local $guest i32)
     (local.set $bytes (i32.add (i32.const 32) (i32.shl (local.get $cap) (i32.const 7))))
     (if (i32.gt_u (i32.add (global.get $d3d_ir_live_bytes) (local.get $bytes)) (i32.const 4194304)) (then (return (i32.const 0))))
-    (local.set $guest (call $heap_alloc (i32.add (local.get $bytes) (i32.const 16))))
+    (local.set $guest (call $d3d_private_alloc (i32.add (local.get $bytes) (i32.const 16))))
     (if (i32.eqz (local.get $guest)) (then (return (i32.const 0))))
     (global.set $vc_out (i32.add (call $g2w (local.get $guest)) (i32.const 16)))
     (global.set $vc_cap (local.get $cap))
@@ -1183,7 +1183,7 @@
       (return (call $vc_publish (local.get $guest) (local.get $ir) (i32.const 0) (i32.const 0xfffe0200)
         (i32.or (i32.const 8) (i32.and (local.get $flags) (i32.const 1))))))
     (if (i32.eqz (local.get $r)) (then (drop (call $cn_decline (i32.const 0x40005)))))
-    (call $heap_free (local.get $guest))
+    (call $d3d_private_free (local.get $guest))
     (i32.const 0))
 
   ;; Core pixel IR at version 0xffff0200 (texld names its sampler 0..7, t0..7):

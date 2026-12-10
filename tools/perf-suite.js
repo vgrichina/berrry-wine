@@ -826,6 +826,10 @@ function parseArgs(argv) {
   return { command, options };
 }
 async function main(argv = process.argv.slice(2)) {
+  // `perf-suite.js --box=... --baseline=... --candidate=...` is the release perf
+  // suite (tools/perf-release-suite.js, docs/perf-suite.md); the subcommands
+  // below are the replay/recipe protocol.
+  if (argv[0] && argv[0].startsWith('--')) return require('./perf-release-suite.js').main();
   const { command, options } = parseArgs(argv);
   if (command === 'schema') { console.log(JSON.stringify(RECIPE_SCHEMA, null, 2)); return; }
   if (command === 'preparation-schema') { console.log(JSON.stringify(PREPARATION_SCHEMA, null, 2)); return; }

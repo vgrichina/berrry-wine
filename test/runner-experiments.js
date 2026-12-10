@@ -9,7 +9,7 @@ const UOP_REASONS = [null, 'scan-limit', 'overlap', 'head-unsupported', 'no-back
   'seam-ambiguous', 'long-block', 'unreached-block', 'demand-no-fixpoint', 'branch-mid-block',
   'dead-flags-consumed', 'dead-cf', 'cf-no-recipe', 'cf-kind', 'dead-flags-rec', 'rec-no-recipe', 'rec-kind',
   'dead-flags-jcc', 'kind', 'too-many-windows', 'label', 'arg', 'too-many-temps', 'program-too-big',
-  'ranges-full', 'scratch-overflow', 'call-indirect'];
+  'ranges-full', 'scratch-overflow', 'call-indirect', 'mmx-declined', 'mmx-form', 'stack-fwd'];
 
 function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = console.log,
   appPolicy = () => null }) {
@@ -89,8 +89,11 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     ['set_uop_sse', sseWanted], ['set_uop_sse_native', sseNativeWanted]];
   // MMX (07e kind 27, on by default; --no-uop-mmx or `uopMmx: false` on the
   // app turns it off): MMX instructions lowered into the program over the
-  // per-thread $MMX_FILE instead of declining the head.
+  // per-thread $MMX_FILE instead of declining the head. --uop-mmx=decline
+  // (set_uop_mmx 2) refuses every MMX instruction as reason 28, the tier as
+  // it was from d1c848083 to 2026-12-10: the A/B control.
   const mmxWanted = () => uopWanted() && !hasFlag('no-uop-mmx') && (appPolicy() || {}).uopMmx !== false;
+  const mmxMode = () => (mmxWanted() ? (getArg('uop-mmx', null) === 'decline' ? 2 : 1) : 0);
   // REP MOVS/STOS as bulk COPY/FILL ops (07e kind 30, 07d 82/83; on by
   // default, --no-uop-rep turns it off and the tier declines such heads).
   const repWanted = () => uopWanted() && !hasFlag('no-uop-rep') && (appPolicy() || {}).uopRep !== false;
@@ -353,6 +356,22 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // batch clock on timing-driven apps. So A/B a fold as MASK=0 vs MASK=31, both
   // with this flag, never as the flag against no flag.
   const X87_FUSE_DEBUG = getArg('x87-fuse-debug', '');
+  // Every x87 fold and the MMX copy64 line fast path probe each access of a
+  // run before folding it (07b $fold_probe), so a fault can only happen on the
+  // per-instruction path. --no-fold-probe skips that probe: an A/B knob for
+  // the probe's own cost, NOT a safe configuration (a fault inside a run then
+  // sees the half-published state d1c848083 removed the folds over).
+  const NO_FOLD_PROBE = hasFlag('no-fold-probe');
+  // The x87 fold families themselves are opt-in (07b $x87_folds_on): they are
+  // exact and probed but measured no faster on the box (Heroes III, MCM:
+  // scratch/runs/20261210T0630Z-x87-refold). --x87-folds or `x87Folds: true`
+  // in lib/apps.js turns them on; --no-x87-fusion still wins over both.
+  const x87FoldsWanted = () => x87Wanted() &&
+    (hasFlag('x87-folds') || (appPolicy() || {}).x87Folds === true);
+  // `mmxCopy64: false` in lib/apps.js is the per-app twin of
+  // --no-fold=mmx-copy64, as `x87Fusion: false` is of --no-x87-fusion.
+  const mmxCopy64Off = () => NO_FOLDS.includes('mmx-copy64') ||
+    (appPolicy() || {}).mmxCopy64 === false;
   // --loopmatch-stats: print the self-loop/match counts at exit.
   const LOOPMATCH_STATS = hasFlag('loopmatch-stats');
   // --tree-fold: the general decode-time integer-expression fold, H448.
@@ -427,6 +446,9 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       inheritWasm('set_x87_pipeline4_fusion', 1);
       inheritWasm('set_x87_affine_fusion', 1);
     }
+    if (x87FoldsWanted()) inheritWasm('set_x87_folds', 1);
+    if (NO_FOLD_PROBE) inheritWasm('set_fold_probe', 0);
+    if (mmxCopy64Off()) inheritWasm('set_mmx_copy64', 0);
     // The bisect mask, for the same reason as the fold flags right above it:
     // applyMain() sets it on the main instance only, and a guest thread
     // decodes in its own. Without this line --x87-fuse-debug restricts the
@@ -447,7 +469,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     if (NO_UOP_NOBUMP) inheritWasm('set_uop_nobump', 0);
     if (aggrWanted()) inheritWasm('set_aggressive_stack', 1);
     inheritWasm('set_uop_trace_heads', traceWanted() ? 1 : 0);
-    inheritWasm('set_uop_mmx', mmxWanted() ? 1 : 0);
+    inheritWasm('set_uop_mmx', mmxMode());
     inheritWasm('set_uop_rep', repWanted() ? 1 : 0);
     inheritWasm('set_uop_x87', uopX87Wanted() ? 1 : 0);
     inheritWasm('set_uop_x87_native', uopX87NativeWanted() ? 1 : 0);
@@ -515,7 +537,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (aggrWanted() && available('set_aggressive_stack')) set('set_aggressive_stack', 1);
       for (const [setter, wanted] of WIDEN) if (wanted() && available(setter)) set(setter, 1);
       if (available('set_uop_trace_heads')) set('set_uop_trace_heads', traceWanted() ? 1 : 0);
-      if (available('set_uop_mmx')) set('set_uop_mmx', mmxWanted() ? 1 : 0);
+      if (available('set_uop_mmx')) set('set_uop_mmx', mmxMode());
       if (available('set_uop_rep')) set('set_uop_rep', repWanted() ? 1 : 0);
       if (available('set_uop_x87')) set('set_uop_x87', uopX87Wanted() ? 1 : 0);
       if (available('set_uop_x87_native')) set('set_uop_x87_native', uopX87NativeWanted() ? 1 : 0);
@@ -640,6 +662,15 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       set('set_x87_pipeline4_fusion', 1);
       set('set_x87_affine_fusion', 1);
     }
+    if (x87FoldsWanted()) {
+      if (!available('set_x87_folds')) throw new Error('--x87-folds: this module has no set_x87_folds');
+      set('set_x87_folds', 1);
+    }
+    if (NO_FOLD_PROBE) {
+      if (!available('set_fold_probe')) throw new Error('--no-fold-probe: this module has no set_fold_probe');
+      set('set_fold_probe', 0);
+    }
+    if (mmxCopy64Off() && available('set_mmx_copy64')) set('set_mmx_copy64', 0);
     if (X87_FUSE_DEBUG && available('set_x87_fuse_debug')) {
       const [mask, lo = '0', hi = '0xFFFFFFFF'] = X87_FUSE_DEBUG.split(',');
       set('set_x87_fuse_debug', Number(mask) | 0, Number(lo) | 0, Number(hi) | 0);
@@ -691,7 +722,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
         .filter(([, n]) => n).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, n]) => `${k}=${n}`).join(' ');
       log(`uop: installs=${st(2)} kills=${st(3)} retired-poor=${st(7)} enters=${st(4)} ` +
         `blocks=${st(5)} head-exits=${st(6)} reguards=${st(1)} rg-pages=${st(14)} rg-nonadj=${st(15)} ${UOP_REGUARD_LAZY && x.uop_rg_lazy_one ? `rg-lazy-one=${x.uop_rg_lazy_one() >>> 0} ` : ''}win-kept=${st(9)} win-reset=${st(10)} gen=${st(8)} | compiled=${cs(0)} declined=${cs(1)} ` +
-        `insns=${cs(2)} uops=${cs(3)} flushes=${cs(4)}` + (traceWanted() ? ` traces=${cs(26)}` : '') + (why ? `\n  declines: ${why}` : ''));
+        `insns=${cs(2)} uops=${cs(3)} flushes=${cs(4)}` + (x.uop_mx_svcs ? ` mx-svc=${x.uop_mx_svcs() >>> 0}` : '') + (traceWanted() ? ` traces=${cs(26)}` : '') + (why ? `\n  declines: ${why}` : ''));
       // $uop_cstat 32..36: the retry ladder (07e $uc_lower_head, section 24)
       if (x.get_uop_retry_ladder) log(`uop ladder: mask=${x.get_uop_retry_ladder()} retried=${cs(32)} ok-halved=${cs(33)} ` +
         `ok-icut=${cs(34)} ok-nocall-head=${cs(35)} ok-nocall=${cs(36)}`);
@@ -797,7 +828,10 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
         // tid= is what the census records are tagged with (`[i32 TN]`), and
         // tools/uop-census.js --thread takes either it or this handle.
         log(`uop[thread 0x${(handle >>> 0).toString(16)}]: tid=${thread.tid | 0} ${where} ` +
-          `installs=${c[0]} kills=${c[1]} enters=${c[2]} blocks=${c[3]}`);
+          `installs=${c[0]} kills=${c[1]} enters=${c[2]} blocks=${c[3]}` +
+          (tx && tx.uop_mx_svcs ? ` mx-svc=${tx.uop_mx_svcs() >>> 0}` : '') +
+          (tx && tx.uop_decline_count ? ' declines: ' + UOP_REASONS.map((name, k) => [name, k && tx.uop_decline_count(k) >>> 0])
+            .filter(([, n]) => n).map(([k, n]) => `${k}=${n}`).join(' ') : ''));
       }
     }
     reportExperiments({ BLOCK_EXEC, BLOCK_EXEC_STATS, BLOCK_CHAIN, TRACE_LOOPMATCH, LOOPMATCH_STATS, X87_FUSION: x87Wanted(), VERBOSE: verbose }, instance, threadManager, log);

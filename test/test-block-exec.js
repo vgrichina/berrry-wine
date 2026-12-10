@@ -1673,6 +1673,7 @@ async function main() {
     ...movMI(EBX, 0x90, 1234), ...movMI(EBX, 0x94, (-77) >>> 0),
   ];
 
+  if (e.set_x87_folds) e.set_x87_folds(1);   // the x87 folds are opt-in
   e.set_x87_pipeline4_fusion(1);
   e.set_x87_affine_fusion(1);
   // Lever A is OFF by default (section 17.5), so every case in this section has

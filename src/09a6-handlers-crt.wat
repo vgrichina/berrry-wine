@@ -1320,6 +1320,78 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
   )
 
+  ;; The rest of MSVC's x87-stack ("intrinsic") math helpers. /Oi code loads
+  ;; the operand(s) with FLD and calls _CIxxx with no integer-stack
+  ;; arguments: a unary helper replaces ST(0) with its result, _CIatan2 takes
+  ;; ST(1)=y, ST(0)=x and leaves one result. Only the return address is popped.
+  ;; Each one computes what the matching cdecl handler above computes.
+  ;; Spelunky Classic's supersound.dll (Vorbis) calls _CIlog, _CIexp, _CIsqrt,
+  ;; _CIsin, _CIcos, _CIatan and _CIacos; with msvcrt.dll not served as a real
+  ;; PE they bind here, and a missing handler trapped the guest at the thunk.
+  ;; $kind: 0 sqrt, 1 sin, 2 cos, 3 tan, 4 atan, 5 asin, 6 acos, 7 log,
+  ;; 8 log10, 9 exp.
+  (func $crt_math_unary (param $kind i32) (param $x f64) (result f64)
+    (local $root f64)
+    (block $k9 (block $k8 (block $k7 (block $k6 (block $k5
+    (block $k4 (block $k3 (block $k2 (block $k1 (block $k0
+      (br_table $k0 $k1 $k2 $k3 $k4 $k5 $k6 $k7 $k8 $k9 (local.get $kind)))
+      (return (f64.sqrt (local.get $x))))
+      (return (call $host_math_sin (local.get $x))))
+      (return (call $host_math_cos (local.get $x))))
+      (return (call $host_math_tan (local.get $x))))
+      (return (call $host_math_atan2 (local.get $x) (f64.const 1))))
+      ;; asin / acos: 1 - x*x < 0 is outside the domain.
+      (local.set $root (f64.sub (f64.const 1) (f64.mul (local.get $x) (local.get $x))))
+      (if (f64.lt (local.get $root) (f64.const 0)) (then (local.set $root (f64.const nan))))
+      (return (call $host_math_atan2 (local.get $x) (f64.sqrt (local.get $root)))))
+      (local.set $root (f64.sub (f64.const 1) (f64.mul (local.get $x) (local.get $x))))
+      (if (f64.lt (local.get $root) (f64.const 0)) (then (local.set $root (f64.const nan))))
+      (return (call $host_math_atan2 (f64.sqrt (local.get $root)) (local.get $x))))
+      (return (f64.mul (call $host_math_log2 (local.get $x)) (f64.const 0.69314718055994530942))))
+      (return (f64.div (call $host_math_log2 (local.get $x)) (f64.const 3.32192809488736234787))))
+    (call $host_math_pow2 (f64.div (local.get $x) (f64.const 0.69314718055994530942))))
+
+  (func $crt_ci_unary (param $kind i32)
+    (call $fpu_push (call $crt_math_unary (local.get $kind) (call $fpu_pop))))
+
+  (func $handle__CIsqrt (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $crt_ci_unary (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+  (func $handle__CIsin (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $crt_ci_unary (i32.const 1))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+  (func $handle__CIcos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $crt_ci_unary (i32.const 2))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+  (func $handle__CItan (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $crt_ci_unary (i32.const 3))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+  (func $handle__CIatan (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $crt_ci_unary (i32.const 4))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+  (func $handle__CIasin (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $crt_ci_unary (i32.const 5))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+  (func $handle__CIacos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $crt_ci_unary (i32.const 6))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+  (func $handle__CIlog (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $crt_ci_unary (i32.const 7))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+  (func $handle__CIlog10 (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $crt_ci_unary (i32.const 8))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+  (func $handle__CIexp (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $crt_ci_unary (i32.const 9))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
+  (func $handle__CIatan2 (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $x f64) (local $y f64)
+    (local.set $x (call $fpu_pop))
+    (local.set $y (call $fpu_pop))
+    (call $fpu_push (call $host_math_atan2 (local.get $y) (local.get $x)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
+
   ;; 759: _ftol — cdecl MSVC helper, ST(0) -> signed i64 in EDX:EAX.
   ;;
   ;; Win98 MSVCRT saves the caller's control word, temporarily selects truncate

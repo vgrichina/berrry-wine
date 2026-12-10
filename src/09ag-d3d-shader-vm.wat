@@ -91,7 +91,7 @@
     (i32.lt_u (local.get $stage) (i32.const 4))))
 
 (func $d3d_shader_vm_free (export "d3d_shader_vm_free") (param $p i32)
-  (if (local.get $p) (then (call $heap_free (call $w2g (local.get $p))))))
+  (if (local.get $p) (then (call $d3d_private_free (call $w2g (local.get $p))))))
 
 (func $d3d_shader_vm_arity (param $op i32) (result i32)
   (if (i32.eq (local.get $op) (i32.const 84)) (then (return (i32.const 2))))
@@ -1120,7 +1120,7 @@
   (if (i32.ne (i32.load offset=12 (local.get $program))
     (i32.add (i32.const 16) (i32.shl (i32.load offset=8 (local.get $program)) (i32.const 6)))) (then (return (i32.const 0))))
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $program) (i32.load offset=12 (local.get $program)))) (then (return (i32.const 0))))
-  (local.set $ctx (call $heap_alloc (call $d3d_shader_vm_context_bytes)))
+  (local.set $ctx (call $d3d_private_alloc (call $d3d_shader_vm_context_bytes)))
   (if (i32.eqz (local.get $ctx)) (then (return (i32.const 0))))
   (local.set $ctx (call $g2w (local.get $ctx)))
   (memory.fill (local.get $ctx) (i32.const 0) (call $d3d_shader_vm_context_bytes))
@@ -1177,6 +1177,13 @@
       (local.set $v (v128.load (i32.add (i32.add (local.get $regs) (i32.shl (local.get $slot) (i32.const 6)))
       (i32.shl (local.get $select) (i32.const 4)))))))
   (local.set $mod (i32.and (i32.load offset=8 (local.get $src)) (i32.const 255)))
+  (if (result v128) (local.get $mod)
+    (then (call $d3d_shader_vm_modify (local.get $v) (local.get $mod)))
+    (else (local.get $v))))
+
+;; Source modifier (low byte of the operand's modifier word); zero is identity.
+;; The one definition, shared by the generic operand path and the tier below.
+(func $d3d_shader_vm_modify (param $v v128) (param $mod i32) (result v128)
   (if (i32.or (i32.eq (local.get $mod) (i32.const 2)) (i32.eq (local.get $mod) (i32.const 3)))
     (then (local.set $v (f32x4.sub (local.get $v) (f32x4.splat (f32.const 0.5))))))
   (if (i32.or (i32.eq (local.get $mod) (i32.const 4)) (i32.eq (local.get $mod) (i32.const 5)))
@@ -2303,6 +2310,49 @@
     (then (if (i32.eq (i32.load (local.get $ctx)) (i32.const 0x44534358))
       (then (i32.atomic.store offset=12 (local.get $ctx) (i32.const -2)))))))
 
+;; Tier switch: 1 runs plain ALU packets inline in $d3d_shader_vm_run, 0 sends
+;; every packet through the generic path (tests compare the two bit for bit).
+;; Design and measurements: docs/shader-vm-tier.md.
+(global $d3d_vm_tier (mut i32) (i32.const 1))
+
+;; Operand component load for the tier: register row chosen by the swizzle
+;; field at bit $shift (2*component), then the low-byte source modifier.
+(defmacro (vm-tier-fetch $base $swz $mod $shift)
+  (block (result v128)
+    (local.set $fv (v128.load (i32.add $base
+      (i32.shl (i32.and (i32.shr_u $swz (i32.const $shift)) (i32.const 3)) (i32.const 4)))))
+    (if (result v128) $mod
+      (then (if (result v128) (i32.eq $mod (i32.const 1))
+        (then (f32x4.neg (local.get $fv)))
+        (else (call $d3d_shader_vm_modify (local.get $fv) $mod))))
+      (else (local.get $fv)))))
+
+;; One component of MOV0,ADD1,SUB2,MAD3,MUL4,MIN7,MAX8: the arithmetic of
+;; $d3d_shader_vm_alu, reading only the operands the op names.
+(defmacro (vm-tier-alu $shift)
+  (block (result v128)
+    (local.set $fa (vm-tier-fetch (local.get $s0) (local.get $q0) (local.get $m0) $shift))
+    (if (result v128) (i32.eqz (local.get $op)) (then (local.get $fa)) (else
+      (local.set $fb (vm-tier-fetch (local.get $s1) (local.get $q1) (local.get $m1) $shift))
+      (block $tier_done (result v128)
+        (block $tier_max (block $tier_min (block $tier_mul (block $tier_mad (block $tier_sub (block $tier_add
+          (br_table $tier_add $tier_add $tier_sub $tier_mad $tier_mul $tier_add $tier_add $tier_min $tier_max (local.get $op)))
+          (br $tier_done (f32x4.add (local.get $fa) (local.get $fb))))
+          (br $tier_done (f32x4.sub (local.get $fa) (local.get $fb))))
+          (br $tier_done (f32x4.add (f32x4.mul (local.get $fa) (local.get $fb))
+            (vm-tier-fetch (local.get $s2) (local.get $q2) (local.get $m2) $shift))))
+          (br $tier_done (f32x4.mul (local.get $fa) (local.get $fb))))
+          (br $tier_done (f32x4.min (local.get $fa) (local.get $fb))))
+        (f32x4.max (local.get $fa) (local.get $fb)))))))
+
+;; Masked commit of one destination row ($off bytes into the register), with
+;; the packet's result modifiers. A full lane mask selects every bit of the
+;; new value, so it is a plain store; anything else is $d3d_shader_vm_write.
+(defmacro (vm-tier-put $off $v)
+  (if (i32.and (i32.eqz (local.get $flags)) (local.get $full))
+    (then (v128.store (i32.add (local.get $dst) (i32.const $off)) $v))
+    (else (call $d3d_shader_vm_write (i32.add (local.get $dst) (i32.const $off)) $v (local.get $mask) (local.get $flags)))))
+
 (func $d3d_shader_vm_run (export "d3d_shader_vm_run") (param $ctx i32) (param $budget i32) (result i32)
   (local $program i32) (local $n i32) (local $pc i32) (local $pkt i32) (local $regs i32)
   (local $dst i32) (local $bits i32) (local $mask v128) (local $wm i32)
@@ -2310,6 +2360,9 @@
   (local $nextpc i32)
   (local $x2 v128) (local $y2 v128) (local $z2 v128) (local $w2 v128)
   (local $x v128) (local $y v128) (local $z v128) (local $w v128)
+  (local $fa v128) (local $fb v128) (local $fv v128)
+  (local $s0 i32) (local $s1 i32) (local $s2 i32) (local $q0 i32) (local $q1 i32) (local $q2 i32)
+  (local $m0 i32) (local $m1 i32) (local $m2 i32) (local $flags i32) (local $full i32)
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (call $d3d_shader_vm_context_bytes))) (then (return (i32.const -1))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44534358)) (then (return (i32.const -1))))
   (if (i32.eq (i32.atomic.load offset=12 (local.get $ctx)) (i32.const -2)) (then (return (i32.const -2))))
@@ -2333,6 +2386,7 @@
   (if (i32.load offset=24 (local.get $ctx)) (then
     (local.set $bits (i32.or (local.get $bits) (i32.load offset=24 (local.get $ctx))))))
   (local.set $mask (i32x4.ne (v128.and (i32x4.splat (local.get $bits)) (v128.const i32x4 1 2 4 8)) (v128.const i32x4 0 0 0 0)))
+  (local.set $full (i32.eq (i32.and (local.get $bits) (i32.const 15)) (i32.const 15)))
   (block $done (loop $next
     (if (i32.eq (i32.atomic.load offset=12 (local.get $ctx)) (i32.const -2)) (then (return (i32.const -2))))
     (br_if $done (i32.ge_u (local.get $pc) (local.get $n)))
@@ -2348,6 +2402,63 @@
       (then (return (call $d3d_shader_vm_status (local.get $ctx) (i32.const 1)))))
     (local.set $nextpc (i32.add (local.get $pc) (local.get $step)))
     (block $execute
+    ;; Tier: MOV..MAX and DP3/DP4 with absolute operands, and DEF, with no
+    ;; coissue partner. Same operands, same arithmetic in the same order and
+    ;; the same masked commit as the generic path below, but decoded once per
+    ;; packet and run inside this loop: no call per component, operand or
+    ;; register write.
+    (block $generic
+      (br_if $generic (i32.or (i32.eqz (global.get $d3d_vm_tier)) (i32.ne (local.get $partner) (i32.const 0))))
+      ;; DEF: each named component is its immediate word, splatted to all lanes.
+      (if (i32.eq (local.get $op) (i32.const 14)) (then
+        (local.set $wm (i32.load offset=8 (local.get $pkt)))
+        (local.set $flags (i32.load offset=12 (local.get $pkt)))
+        (local.set $dst (i32.add (local.get $regs) (i32.shl (i32.load offset=4 (local.get $pkt)) (i32.const 6))))
+        (i32.store offset=74108 (local.get $ctx) (i32.const 0))
+        (if (i32.and (local.get $wm) (i32.const 1)) (then (vm-tier-put 0 (v128.load32_splat offset=16 (local.get $pkt)))))
+        (if (i32.and (local.get $wm) (i32.const 2)) (then (vm-tier-put 16 (v128.load32_splat offset=20 (local.get $pkt)))))
+        (if (i32.and (local.get $wm) (i32.const 4)) (then (vm-tier-put 32 (v128.load32_splat offset=24 (local.get $pkt)))))
+        (if (i32.and (local.get $wm) (i32.const 8)) (then (vm-tier-put 48 (v128.load32_splat offset=28 (local.get $pkt)))))
+        (br $execute)))
+      (br_if $generic (i32.gt_u (local.get $op) (i32.const 8)))
+      (local.set $m0 (i32.load offset=24 (local.get $pkt)))
+      (local.set $m1 (select (i32.load offset=40 (local.get $pkt)) (i32.const 0) (i32.ne (local.get $op) (i32.const 0))))
+      (local.set $m2 (select (i32.load offset=56 (local.get $pkt)) (i32.const 0) (i32.eq (local.get $op) (i32.const 3))))
+      ;; Relative (bit8) and VS2-constant (bit9) operands keep the generic gather.
+      (br_if $generic (i32.ne (i32.and (i32.or (local.get $m0) (i32.or (local.get $m1) (local.get $m2))) (i32.const -256)) (i32.const 0)))
+      (local.set $s0 (i32.add (local.get $regs) (i32.shl (i32.load offset=16 (local.get $pkt)) (i32.const 6))))
+      (local.set $s1 (i32.add (local.get $regs) (i32.shl (i32.load offset=32 (local.get $pkt)) (i32.const 6))))
+      (local.set $s2 (i32.add (local.get $regs) (i32.shl (i32.load offset=48 (local.get $pkt)) (i32.const 6))))
+      (local.set $q0 (i32.load offset=20 (local.get $pkt)))
+      (local.set $q1 (i32.load offset=36 (local.get $pkt)))
+      (local.set $q2 (i32.load offset=52 (local.get $pkt)))
+      (local.set $wm (i32.load offset=8 (local.get $pkt)))
+      (local.set $flags (i32.load offset=12 (local.get $pkt)))
+      (local.set $dst (i32.add (local.get $regs) (i32.shl (i32.load offset=4 (local.get $pkt)) (i32.const 6))))
+      (i32.store offset=74108 (local.get $ctx) (i32.const 0))
+      (if (i32.or (i32.eq (local.get $op) (i32.const 5)) (i32.eq (local.get $op) (i32.const 6)))
+        (then
+          (if (local.get $wm) (then
+            (local.set $x (f32x4.mul (vm-tier-fetch (local.get $s0) (local.get $q0) (local.get $m0) 0)
+              (vm-tier-fetch (local.get $s1) (local.get $q1) (local.get $m1) 0)))
+            (local.set $x (f32x4.add (local.get $x) (f32x4.mul (vm-tier-fetch (local.get $s0) (local.get $q0) (local.get $m0) 2)
+              (vm-tier-fetch (local.get $s1) (local.get $q1) (local.get $m1) 2))))
+            (local.set $x (f32x4.add (local.get $x) (f32x4.mul (vm-tier-fetch (local.get $s0) (local.get $q0) (local.get $m0) 4)
+              (vm-tier-fetch (local.get $s1) (local.get $q1) (local.get $m1) 4))))
+            (if (i32.eq (local.get $op) (i32.const 6)) (then
+              (local.set $x (f32x4.add (local.get $x) (f32x4.mul (vm-tier-fetch (local.get $s0) (local.get $q0) (local.get $m0) 6)
+                (vm-tier-fetch (local.get $s1) (local.get $q1) (local.get $m1) 6))))))
+            (local.set $y (local.get $x)) (local.set $z (local.get $x)) (local.set $w (local.get $x)))))
+        (else
+          (if (i32.and (local.get $wm) (i32.const 1)) (then (local.set $x (vm-tier-alu 0))))
+          (if (i32.and (local.get $wm) (i32.const 2)) (then (local.set $y (vm-tier-alu 2))))
+          (if (i32.and (local.get $wm) (i32.const 4)) (then (local.set $z (vm-tier-alu 4))))
+          (if (i32.and (local.get $wm) (i32.const 8)) (then (local.set $w (vm-tier-alu 6))))))
+      (if (i32.and (local.get $wm) (i32.const 1)) (then (vm-tier-put 0 (local.get $x))))
+      (if (i32.and (local.get $wm) (i32.const 2)) (then (vm-tier-put 16 (local.get $y))))
+      (if (i32.and (local.get $wm) (i32.const 4)) (then (vm-tier-put 32 (local.get $z))))
+      (if (i32.and (local.get $wm) (i32.const 8)) (then (vm-tier-put 48 (local.get $w))))
+      (br $execute))
     (block $special
     ;; Plain ALU packets need no flow, phase, kill or sampler prologue. Keep
     ;; common source snapshots, coissue and retirement on the existing path.
@@ -2550,6 +2661,18 @@
     ;; filtered fetch per unwritten channel. A co-issued pair pays this worst:
     ;; the alpha packet of the pair names one component and computed four.
     ;; Skipping is invisible because $d3d_shader_vm_component only reads.
+    ;; Tier: once x has sampled a 2D TEXLD into the per-packet cache, an
+    ;; unprojected component call would only recompute the coordinates and
+    ;; return that cache row, so read the rows directly.
+    (if (i32.and (i32.ne (global.get $d3d_vm_tier) (i32.const 0))
+          (i32.and (i32.eq (local.get $op) (i32.const 51))
+            (i32.eq (i32.load offset=74108 (local.get $ctx)) (local.get $pkt)))) (then
+      (if (i32.eqz (i32.and (i32.ne (i32.load offset=40 (local.get $desc)) (i32.const 0))
+            (call $d3d_shader_vm_core_raw (local.get $pkt) (call $d3d_shader_vm_tex_stage (local.get $pkt))))) (then
+        (local.set $y (v128.load offset=74128 (local.get $ctx)))
+        (local.set $z (v128.load offset=74144 (local.get $ctx)))
+        (local.set $w (v128.load offset=74160 (local.get $ctx)))
+        (local.set $wm (i32.and (local.get $wm) (i32.const 1)))))))
     (if (i32.and (local.get $wm) (i32.const 2))
       (then (local.set $y (call $d3d_shader_vm_component (local.get $regs) (local.get $pkt) (i32.const 1)))))
     (if (i32.and (local.get $wm) (i32.const 4))

@@ -4,7 +4,8 @@
 // (Morrowind's main list holds 150-170K blocks), not a broken list. Three
 // places used to treat it as one:
 //
-//   A. d3d_render_coalesce_heap, run by the software D3D9 backend's prepare,
+//   A. d3d_render_coalesce_heap, run by the software D3D9 backend (then on
+//      every draw, now checkFreeList after a failed allocation),
 //      refused the list as "invalid native free list": Morrowind without GL
 //      died at batch 234411 on it.
 //   B. d3d_render_adopt_free_list (render-worker heap handoff) refused it.
@@ -79,12 +80,12 @@ const SMALL = 264;  // need 272: above the 256-byte bin ceiling, stays on the li
   for (let i = 0; i < small.length; i += 2) assert(e.guest_free(small[i]));
   assert(nodes(e, e.get_free_list()).length > 65536);
 
-  // --- A. software D3D9 prepare (d3d_render_coalesce_heap) ------------------
-  part('A software prepare/coalesce', () => {
+  // --- A. software D3D9 checkFreeList (d3d_render_coalesce_heap) ------------
+  part('A software checkFreeList/coalesce', () => {
     const device = Object.create(Device.prototype);
     device.options = {getExports: () => e};
     const len = nodes(e, e.get_free_list()).length;
-    try { device.prepare({}); }
+    try { device.checkFreeList(); }
     catch (err) { assert.doesNotMatch(String(err?.message || err), /invalid native free list/); }
     assert.equal(device.nativeFreeListFailure, undefined, 'no free-list failure recorded');
     const joined = e.d3d_render_coalesce_heap();
@@ -94,7 +95,7 @@ const SMALL = 264;  // need 272: above the 256-byte bin ceiling, stays on the li
     const sorted = nodes(e, e.get_free_list());
     assert.equal(validated, sorted.length, 'diagnostic validates every node');
     for (let i = 1; i < sorted.length; i++) assert(sorted[i - 1].size <= sorted[i].size, 'sorted by size');
-    return `${len}-node list accepted by prepare and coalesce, diagnostic validated ${validated}`;
+    return `${len}-node list accepted by checkFreeList and coalesce, diagnostic validated ${validated}`;
   });
 
   // --- C. $heap_alloc first fit past node 65536 -----------------------------
@@ -175,5 +176,5 @@ const SMALL = 264;  // need 272: above the 256-byte bin ceiling, stays on the li
   });
 
   if (failed) { console.log(`${failed} part(s) failed`); process.exitCode = 1; }
-  else console.log('PASS heap free lists past 65536 nodes: software prepare, render adopt, first fit');
+  else console.log('PASS heap free lists past 65536 nodes: software checkFreeList, render adopt, first fit');
 })().catch(err=>{console.error(err); process.exitCode=1;});

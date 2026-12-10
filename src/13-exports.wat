@@ -1942,11 +1942,11 @@
   ;; PAINT_WORK_COUNTS diagnostics: 0 when the shared paint/NC counts agree
   ;; with a full walk of PAINT_FLAGS/NC_FLAGS, else the mismatch mask
   ;; ($paint_work_audit). paint_work_count(k): k=0 dirty paint slots,
-  ;; k=1..4 NC bit 0..3 holders.
+  ;; k=1..4 NC bit 0..3 holders, k=5 internal-WM_PAINT (NC bit 4) holders.
   (func (export "paint_work_audit") (result i32)
     (call $paint_work_audit))
   (func (export "paint_work_count") (param $k i32) (result i32)
-    (if (i32.gt_u (local.get $k) (i32.const 4)) (then (return (i32.const -1))))
+    (if (i32.gt_u (local.get $k) (i32.const 5)) (then (return (i32.const -1))))
     (i32.atomic.load (i32.add (global.get $PAINT_WORK_COUNTS)
       (i32.shl (local.get $k) (i32.const 2)))))
   ;; Is this window still owed a WM_PAINT? Pairs with nc_flags_test above: those
@@ -3607,6 +3607,8 @@
   (func (export "get_fold_off_mask") (result i32) (global.get $fold_off_mask))
   (func (export "set_mmx_copy64") (param $flag i32)
     (global.set $mmx_copy64_enabled (i32.ne (local.get $flag) (i32.const 0))))
+  ;; Entries into any of the three MMX copy64 folds (07b $mmx_copy64_runs).
+  (func (export "get_mmx_copy64_runs") (result i32) (global.get $mmx_copy64_runs))
 
   ;; TREE_FOLD ($th_tree_fold, src/07b-loop-match.wat). The general integer
   ;; expression fold; OFF by default. Decode-time, so the same rule as the

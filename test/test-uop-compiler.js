@@ -1464,8 +1464,8 @@ CASES.push({
 // -0, infinities, NaNs and denormal; an FLD m80 of seeded bytes (unnormals,
 // pseudo-denormals, 64-bit mantissas no f64 holds); FILD m64's live shadow;
 // the ninth push and the empty pop. Then reads of images the native writes
-// left stale: a register compare and FISTP. (No MMX op can meet a stale
-// image inside a program: 07e declines every MMX form, $uc_mmx_insn.)
+// left stale: a register compare and FISTP. (mmx-x87-* below cover an MMX
+// op meeting such an image: 07d's MX ops send it to $uop_mx_svc.)
 CASES.push({
   name: 'x87n-moves', regs: { ecx: 600 }, head: 'l', setup: v2cSetup, want: { x87svc: '>0' },
   code: [[0xDB, 0xE3],
@@ -2676,7 +2676,7 @@ const WAT_REASONS = [null, 'scan-limit', 'overlap', 'head-unsupported', 'no-back
   'seam-ambiguous', 'long-block', 'unreached-block', 'demand-no-fixpoint', 'branch-mid-block',
   'dead-flags-consumed', 'dead-cf', 'cf-no-recipe', 'cf-kind', 'dead-flags-rec', 'rec-no-recipe', 'rec-kind',
   'dead-flags-jcc', 'kind', 'too-many-windows', 'label', 'arg', 'too-many-temps', 'program-too-big',
-  'ranges-full', 'scratch-overflow', 'call-indirect'];
+  'ranges-full', 'scratch-overflow', 'call-indirect', 'mmx-declined', 'mmx-form', 'stack-fwd'];
 
 async function main() {
   bench.ensureBuilt();
@@ -2724,9 +2724,6 @@ async function main() {
       }
       c = { ...c, want };
     }
-    // Direct MMX lowering cannot publish an exact physical image on intermediate faults.
-    // Preserve ordinary execution/state comparisons and require the tier to decline.
-    if (c0.name.startsWith('mmx-')) c = { ...c, declines: true, trace: false };
     const at = () => { const x = a.code + 0x1000 * slot; slot += c.pages || 1; return x; };
     const off = runCase(inst, c, a, at(), 'off');
     if (c.foldCheck) {

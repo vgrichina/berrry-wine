@@ -114,7 +114,7 @@ function rng(seed) {
 
 (async () => {
   const { exports: wat } = await bootRenderHarness({ extraWat, fonts: 'none' });
-  const counts = () => [0, 1, 2, 3, 4].map(k => wat.paint_work_count(k));
+  const counts = () => [0, 1, 2, 3, 4, 5].map(k => wat.paint_work_count(k));
   const audit = (what) => {
     const bad = wat.paint_work_audit();
     assert.strictEqual(bad, 0,
@@ -122,7 +122,7 @@ function rng(seed) {
   };
 
   audit('boot');
-  assert.deepStrictEqual(counts(), [0, 0, 0, 0, 0], 'a fresh module owes no paint work');
+  assert.deepStrictEqual(counts(), [0, 0, 0, 0, 0, 0], 'a fresh module owes no paint work');
   wat.test_pw_setup();
   audit('setup');
 
@@ -144,7 +144,15 @@ function rng(seed) {
   wat.test_pw_op(4, 0x10003, 1);
   wat.test_pw_op(4, 0x10002, 2);
   audit('nc cleanup');
-  assert.deepStrictEqual(counts().slice(1), [0, 0, 0, 0]);
+  // Internal WM_PAINT (NC bit 4, RedrawWindow RDW_INTERNALPAINT) is counted
+  // at k=5: the selector's early-out must see it, or the paint is lost.
+  wat.test_pw_op(3, 0x10002, 16);
+  audit('internal paint set');
+  assert.strictEqual(counts()[5], 1, 'an internal paint request is counted');
+  wat.test_pw_op(4, 0x10002, 16);
+  audit('internal paint clear');
+  assert.strictEqual(counts()[5], 0);
+  assert.deepStrictEqual(counts().slice(1), [0, 0, 0, 0, 0]);
 
   // A dirty window owned by another thread keeps the count non-zero, and the
   // walk (not the count) still decides it is not this thread's to paint.
@@ -172,13 +180,13 @@ function rng(seed) {
   audit('before destroy');
   wat.test_pw_op(12, 0x10006, 0);
   audit('destroy');
-  assert.deepStrictEqual(counts(), [0, 0, 0, 0, 0], 'a destroyed window owes nothing');
+  assert.deepStrictEqual(counts(), [0, 0, 0, 0, 0, 0], 'a destroyed window owes nothing');
   wat.test_pw_readd(0x10006, 0x10005);
   audit('recycle');
 
   // --- random walk over every writer --------------------------------------
   const next = rng(0x5eed1234);
-  const NC_BITS = [1, 2, 4, 8, 3, 7, 5];
+  const NC_BITS = [1, 2, 4, 8, 3, 7, 5, 16, 17, 48];
   const SCAN_MASKS = [1, 4, 5];
   const opsSeen = new Set();
   for (let step = 0; step < 6000; step++) {
@@ -208,10 +216,10 @@ function rng(seed) {
   wat.test_pw_op(13, 0, 0);
   for (const h of HWNDS) {
     wat.test_pw_op(1, h, 0);
-    wat.test_pw_op(4, h, 0xF);
+    wat.test_pw_op(4, h, 0x3F);
   }
   audit('drained');
-  assert.deepStrictEqual(counts(), [0, 0, 0, 0, 0]);
+  assert.deepStrictEqual(counts(), [0, 0, 0, 0, 0, 0]);
   assert.strictEqual(wat.test_pw_op(11, 0, 1), 0, 'an idle PeekMessage returns nothing');
 
   console.log('PASS  PAINT_WORK_COUNTS stay equal to a table walk across every writer');

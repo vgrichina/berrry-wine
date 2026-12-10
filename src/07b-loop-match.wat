@@ -89,6 +89,29 @@
   (global $x87_fuse_dbg_mask (mut i32) (i32.const -1))
   (global $x87_fuse_dbg_lo (mut i32) (i32.const 0))
   (global $x87_fuse_dbg_hi (mut i32) (i32.const -1))
+  ;; Probe-before-fold. A fold runs several guest instructions as one native
+  ;; step and publishes their state at its end, so an access that faults,
+  ;; pages in through a guest SEH filter or traps in the middle of it would
+  ;; show that filter (or the trap) a machine state no instruction boundary
+  ;; ever had. Every fused x87 body and every MMX line fold therefore asks
+  ;; $fold_probe about each access BEFORE it starts: if all of them are plain
+  ;; memory, nothing can interrupt the run; if any is not, that run takes the
+  ;; ordinary per-instruction path, which faults exactly where the unfused
+  ;; code would. 0 disables the probe (test/A-B only: it reintroduces the
+  ;; staged-state hazard), and the counter records how often a run fell back.
+  (global $fold_probe_on (mut i32) (i32.const 1))
+  ;; The x87 fold families are OPT-IN (set_x87_folds; --x87-folds, or
+  ;; `x87Folds: true` in lib/apps.js). Exact and probed, but on the box they
+  ;; did not pay: Heroes III's Miles thread runs 31.6M pipeline4 + 12.4M island
+  ;; folds per window at +2.5% (branch clock) / +3.0% (default clock) user CPU
+  ;; against a +-4% null band, Motocross Madness about +3%
+  ;; (scratch/runs/20261210T0630Z-x87-refold). Off, $x87_fuse_pass returns
+  ;; before any matcher, exactly as it did while the folds were disabled, so
+  ;; block extents and cache history are the same as that build's. The
+  ;; per-family emit gates (set_x87_pipeline4_fusion / _affine_fusion) still
+  ;; apply on top of this one.
+  (global $x87_folds_on (mut i32) (i32.const 0))
+  (global $fold_probe_fallbacks (mut i32) (i32.const 0))
   ;; LUT_RUN and COPY_RUN have independent gates. The role-proved LUT lowering
   ;; is on by default; COPY remains off while its historical Storm divergence
   ;; is investigated. set_loop_emit still controls both for compatibility.
@@ -458,8 +481,120 @@
   ;; Every x87 fuser, in the order the decoder has always run them, behind the
   ;; bisect gate above.
   (func $x87_fuse_pass (param $eip i32)
-    ;; Preserve per-instruction physical payload and fault boundaries.
-    (return))
+    ;; Every family is fault-exact through $fold_probe (see its globals) and
+    ;; publishes the physical images through the canonical writers, so the
+    ;; per-family emit gates ($x87_pipeline4_emit_enabled for 449/450/451,
+    ;; $x87_affine_emit_enabled for 452/453) apply under the opt-in gate.
+    (if (i32.eqz (global.get $x87_folds_on)) (then (return)))
+    (if (i32.or (i32.lt_u (local.get $eip) (global.get $x87_fuse_dbg_lo))
+                (i32.ge_u (local.get $eip) (global.get $x87_fuse_dbg_hi)))
+      (then (return)))
+    (if (i32.and (global.get $x87_fuse_dbg_mask) (i32.const 1))
+      (then (call $x87_fuse_block)))
+    (if (i32.and (global.get $x87_fuse_dbg_mask) (i32.const 2))
+      (then (call $x87_short_fuse_block)))
+    (if (i32.and (global.get $x87_fuse_dbg_mask) (i32.const 4))
+      (then (call $x87_tree4_fuse_block)))
+    (if (i32.and (global.get $x87_fuse_dbg_mask) (i32.const 8))
+      (then (call $x87_affine_fuse_block)))
+    (if (i32.and (global.get $x87_fuse_dbg_mask) (i32.const 16))
+      (then (call $x87_island_fuse_block))))
+
+  ;; Decode-time: set before the first decode, on every instance (guest
+  ;; threads inherit it through lib/worker-imports.js).
+  (func (export "set_x87_folds") (param $on i32)
+    (global.set $x87_folds_on (i32.ne (local.get $on) (i32.const 0))))
+  (func (export "get_x87_folds") (result i32) (global.get $x87_folds_on))
+  (func (export "set_fold_probe") (param $on i32)
+    (global.set $fold_probe_on (i32.ne (local.get $on) (i32.const 0))))
+  (func (export "get_fold_probe_fallbacks") (result i32)
+    (global.get $fold_probe_fallbacks))
+
+  ;; 1 when a $len-byte access at guest $ga reaches linear memory without any
+  ;; fault, pager, SEH filter, host call or code invalidation: outside the
+  ;; shared heap, inside one affine mapping ($gl*/$gs* then never reach
+  ;; $g2w_miss), and -- for a write -- on no page that holds decoded code.
+  ;; The direct-window test is the one the $glN fast paths make; everything
+  ;; else asks $g2w_affine_span, which has no miss side effect. Page-watch
+  ;; observers need no refusal: the folds write through $gsN (or notify the
+  ;; page themselves), which bumps the watch exactly as the unfused store.
+  (func $fold_probe (param $ga i32) (param $len i32) (param $write i32) (result i32)
+    (local $wa i32)
+    (if (i32.eqz (global.get $fold_probe_on)) (then (return (i32.const 1))))
+    (if (call $shared_heap_address (local.get $ga)) (then (return (i32.const 0))))
+    (if (local.get $write)
+      (then
+        (if (call $store_span_touches_code (local.get $ga) (local.get $len))
+          (then (return (i32.const 0))))))
+    (local.set $wa (i32.add (i32.sub (local.get $ga) (global.get $image_base))
+      (global.get $GUEST_BASE)))
+    (if (i32.le_u (local.get $wa) (i32.sub (global.get $g2w_direct_end) (local.get $len)))
+      (then (return (i32.const 1))))
+    (i32.ne (call $g2w_affine_span (local.get $ga) (local.get $len))
+            (global.get $NULL_SENTINEL)))
+
+  ;; Byte width of an x87 memory operand that $x87_pipeline_load/the 449..453
+  ;; stores use: 8 for the m64 forms, 4 otherwise.
+  (func $x87_w (param $wide i32) (result i32)
+    (select (i32.const 8) (i32.const 4) (local.get $wide)))
+
+  ;; The per-instruction path for a fused straight-line run whose probe
+  ;; failed. Op 0's record was overwritten by the fused handler, so the
+  ;; caller names it: a memory op (g, r, base nibble; its address word is at
+  ;; $cursor) or, with $base = -1, a register op (g, r, rm = $rm). Ops 1..N-1
+  ;; are the original threaded records that follow, executed exactly as the
+  ;; H188/H189/H190 handlers would, stopping after one that redirected EIP
+  ;; (the unfused block would not dispatch past it either). The caller has
+  ;; already left $ip past the whole run.
+  (func $x87_fold_fallback (param $cursor i32) (param $g i32) (param $r i32)
+                           (param $base i32) (param $rm i32) (param $count i32)
+    (local $i i32) (local $fn i32) (local $op i32) (local $addr i32)
+    (global.set $fold_probe_fallbacks
+      (i32.add (global.get $fold_probe_fallbacks) (i32.const 1)))
+    (if (i32.lt_s (local.get $base) (i32.const 0))
+      (then (call $fpu_exec_reg (local.get $g) (local.get $r) (local.get $rm)))
+      (else
+        (call $fpu_exec_mem (local.get $g) (local.get $r)
+          (call $x87_pipeline_addr (local.get $base) (i32.load (local.get $cursor))))
+        (local.set $cursor (i32.add (local.get $cursor) (i32.const 4)))))
+    (local.set $i (i32.const 1))
+    (block $done (loop $each
+      (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      (br_if $done (global.get $eip_redirected))
+      (local.set $fn (i32.load (local.get $cursor)))
+      (local.set $op (i32.load offset=4 (local.get $cursor)))
+      (local.set $cursor (i32.add (local.get $cursor) (i32.const 8)))
+      ;; The island pass runs after this family's and may have made an
+      ;; absorbed record the head of an H451 (never dispatched, since the
+      ;; fused handler skips it); H451 keeps the original fn/op in its word.
+      (if (i32.eq (local.get $fn) (i32.const 451))
+        (then
+          (local.set $fn (i32.and (i32.shr_u (local.get $op) (i32.const 12)) (i32.const 0xFF)))
+          (local.set $op (i32.and (local.get $op) (i32.const 0xFFF)))))
+      (if (i32.eq (local.get $fn) (i32.const 188))
+        (then
+          (local.set $addr (i32.load (local.get $cursor)))
+          (if (i32.eq (local.get $addr) (global.get $SIB_SENTINEL))
+            (then (local.set $addr (global.get $ea_temp))))
+          (local.set $cursor (i32.add (local.get $cursor) (i32.const 4)))
+          (call $fpu_exec_mem (i32.shr_u (local.get $op) (i32.const 4))
+            (i32.and (local.get $op) (i32.const 0xF)) (local.get $addr)))
+        (else (if (i32.eq (local.get $fn) (i32.const 190))
+          (then
+            (local.set $addr (i32.add
+              (i32.load (i32.add (global.get $reg_base)
+                (i32.shl (i32.and (local.get $op) (i32.const 0xF)) (i32.const 2))))
+              (i32.load (local.get $cursor))))
+            (local.set $cursor (i32.add (local.get $cursor) (i32.const 4)))
+            (call $fpu_exec_mem (i32.shr_u (local.get $op) (i32.const 8))
+              (i32.and (i32.shr_u (local.get $op) (i32.const 4)) (i32.const 0xF))
+              (local.get $addr)))
+          (else
+            (call $fpu_exec_reg (i32.shr_u (local.get $op) (i32.const 8))
+              (i32.and (i32.shr_u (local.get $op) (i32.const 4)) (i32.const 0xF))
+              (i32.and (local.get $op) (i32.const 0xF)))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $each))))
 
   (func (export "set_x87_fuse_debug") (param $mask i32) (param $lo i32) (param $hi i32)
     (global.set $x87_fuse_dbg_mask (local.get $mask))
@@ -734,6 +869,30 @@
       (then (f64.reinterpret_i64 (call $gl64 (local.get $addr))))
       (else (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $addr)))))))
 
+  ;; $fold_probe over the accesses H449's mode makes: the FLD, the arithmetic
+  ;; operands (mode 0: two, mode 1: one) and the FSTP.
+  (func $x87_pipeline4_probe (param $op i32) (param $mode i32)
+      (param $a0 i32) (param $a1 i32) (param $a2 i32) (param $a3 i32) (result i32)
+    (if (i32.eqz (call $fold_probe (local.get $a0)
+          (call $x87_w (i32.and (i32.shr_u (local.get $op) (i32.const 22)) (i32.const 1)))
+          (i32.const 0)))
+      (then (return (i32.const 0))))
+    (if (i32.le_u (local.get $mode) (i32.const 1))
+      (then
+        (if (i32.eqz (call $fold_probe (local.get $a1)
+              (call $x87_w (i32.and (i32.shr_u (local.get $op) (i32.const 23)) (i32.const 1)))
+              (i32.const 0)))
+          (then (return (i32.const 0))))))
+    (if (i32.eqz (local.get $mode))
+      (then
+        (if (i32.eqz (call $fold_probe (local.get $a2)
+              (call $x87_w (i32.and (i32.shr_u (local.get $op) (i32.const 24)) (i32.const 1)))
+              (i32.const 0)))
+          (then (return (i32.const 0))))))
+    (call $fold_probe (local.get $a3)
+      (call $x87_w (i32.and (i32.shr_u (local.get $op) (i32.const 25)) (i32.const 1)))
+      (i32.const 1)))
+
   ;; 449: a bounded straight-line expression pipeline. Mode 0 is the original
   ;; four-op/two-arithmetic form; modes 1/2/3 are memory-arithmetic, copy, and
   ;; unary three-op regions. Preserve source evaluation order and use
@@ -796,6 +955,16 @@
               (i32.load offset=20 (local.get $tp))))
             (global.set $ip (i32.add (local.get $tp) (i32.const 24)))))))))
 
+    ;; Probe every access first; any refusal runs the original records.
+    (if (i32.eqz (call $x87_pipeline4_probe (local.get $op) (local.get $mode)
+                   (local.get $a0) (local.get $a1) (local.get $a2) (local.get $a3)))
+      (then
+        (return (call $x87_fold_fallback (local.get $tp)
+          (select (i32.const 5) (i32.const 1)
+            (i32.and (i32.shr_u (local.get $op) (i32.const 22)) (i32.const 1)))
+          (i32.const 0) (i32.and (local.get $op) (i32.const 0xF)) (i32.const 0)
+          (call $x87_fused_span (i32.const 449) (local.get $op))))))
+
     ;; FLD reads memory before it mutates TOP. Delay materializing ST(0) until
     ;; the final store: no instruction inside this proven region observes it.
     (local.set $v
@@ -822,15 +991,16 @@
         (local.set $v
           (call $fpu_arith (local.get $v) (local.get $rhs)
             (i32.and (i32.shr_u (local.get $op) (i32.const 19)) (i32.const 7))))))
-    (if (i32.eq (local.get $mode) (i32.const 3))
-      (then
-        (if (i32.eqz (i32.and (i32.shr_u (local.get $op) (i32.const 16)) (i32.const 1)))
-          (then (local.set $v (f64.neg (local.get $v))))
-          (else (local.set $v (f64.abs (local.get $v)))))))
-
     ;; Use the scalar handler's guest stores for sparse page boundaries and
     ;; decoded-code invalidation, with the same FSTP operand evaluation order.
     (call $fpu_set (i32.const 0) (local.get $v))
+    ;; Mode 3's FCHS/FABS is the canonical one: $phys80_sign rewrites the
+    ;; image and the integer shadow exactly as $fpu_exec_reg D9 E0/E1, and
+    ;; clears C1.
+    (if (i32.eq (local.get $mode) (i32.const 3))
+      (then
+        (call $phys80_sign (i32.and (i32.shr_u (local.get $op) (i32.const 16)) (i32.const 1)))
+        (global.set $fpu_sw (i32.and (global.get $fpu_sw) (i32.const 0xFDFF)))))
     (if (i32.and (i32.shr_u (local.get $op) (i32.const 25)) (i32.const 1))
       (then (call $gs64 (local.get $a3) (i64.reinterpret_f64 (call $fpu_pop))))
       (else (call $gs32 (local.get $a3)
@@ -930,17 +1100,22 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $scan))))
 
+  ;; ST(1) = ST(1) <op> ST(0) as $fpu_exec_reg group 6 computes it (v =
+  ;; ST(1) = older, st0 = top) -- including its absence of a ZE test on the
+  ;; register divides, which $fpu_arith would add.
   (func $x87_tree_arith (param $older f64) (param $top f64)
                         (param $op i32) (result f64)
-    (if (i32.or (i32.eqz (local.get $op)) (i32.eq (local.get $op) (i32.const 1)))
-      (then (return (call $fpu_arith (local.get $older) (local.get $top) (local.get $op)))))
-    (if (i32.or (i32.eq (local.get $op) (i32.const 4))
-                (i32.eq (local.get $op) (i32.const 6)))
-      (then (return (call $fpu_arith (local.get $top) (local.get $older) (local.get $op)))))
-    ;; FSUBP/FDIVP use the older ST(1) as the left operand. Normalize their
-    ;; opcode to the non-reversed $fpu_arith operation.
-    (call $fpu_arith (local.get $older) (local.get $top)
-      (i32.sub (local.get $op) (i32.const 1))))
+    (if (i32.eqz (local.get $op))
+      (then (return (call $fpu_pc24 (f64.add (local.get $older) (local.get $top))))))
+    (if (i32.eq (local.get $op) (i32.const 1))
+      (then (return (call $fpu_mul (local.get $older) (local.get $top)))))
+    (if (i32.eq (local.get $op) (i32.const 4))
+      (then (return (call $fpu_pc24 (f64.sub (local.get $top) (local.get $older))))))
+    (if (i32.eq (local.get $op) (i32.const 5))
+      (then (return (call $fpu_pc24 (f64.sub (local.get $older) (local.get $top))))))
+    (if (i32.eq (local.get $op) (i32.const 6))
+      (then (return (call $fpu_pc24 (f64.div (local.get $top) (local.get $older))))))
+    (call $fpu_pc24 (f64.div (local.get $older) (local.get $top))))
 
   ;; 450: balanced binary expression tree leaf.
   (func $th_x87_tree4 (param $op i32)
@@ -963,6 +1138,24 @@
         (i32.and (i32.shr_u (local.get $op) (i32.const 8)) (i32.const 0xF))
         (i32.load offset=32 (local.get $tp))))
     (global.set $ip (i32.add (local.get $tp) (i32.const 36)))
+    (if (i32.eqz
+          (i32.and
+            (i32.and
+              (call $fold_probe (local.get $a0)
+                (call $x87_w (i32.and (i32.shr_u (local.get $op) (i32.const 15)) (i32.const 1)))
+                (i32.const 0))
+              (call $fold_probe (local.get $a1)
+                (call $x87_w (i32.and (i32.shr_u (local.get $op) (i32.const 16)) (i32.const 1)))
+                (i32.const 0)))
+            (call $fold_probe (local.get $a3)
+              (call $x87_w (i32.and (i32.shr_u (local.get $op) (i32.const 17)) (i32.const 1)))
+              (i32.const 1))))
+      (then
+        (return (call $x87_fold_fallback (local.get $tp)
+          (select (i32.const 5) (i32.const 1)
+            (i32.and (i32.shr_u (local.get $op) (i32.const 15)) (i32.const 1)))
+          (i32.const 0) (i32.and (local.get $op) (i32.const 0xF)) (i32.const 0)
+          (i32.const 4)))))
 
     ;; First FLD: read before changing TOP. Its physical payload is replaced by
     ;; the arithmetic result before exit, so it need not be materialized now.
@@ -1132,18 +1325,14 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $scan))))
 
-  ;; H451: direct semantic evaluation of the affine prefix. The three pushes
-  ;; retain exact overflow/status behavior; symbolic FLD-ST and FXCH compile to
-  ;; local renaming. Materialize at each following memory boundary so faults
-  ;; would observe the same architectural stack as the scalar sequence.
+  ;; H452: the affine prefix as one handler after one probe of its five
+  ;; loads: nine dispatches become one, every op the canonical one.
   (func $th_x87_affine_prepare (param $op i32)
      (local $nx_fn i32) (local $nx_op i32) (call $x87_affine_prepare_body (local.get $op))
     (dispatch-next))
   (func $x87_affine_prepare_body (param $op i32)
     (local $tp i32) (local $a0 i32) (local $a1 i32) (local $a3 i32)
     (local $a6 i32) (local $a8 i32)
-    (local $x f64) (local $y f64) (local $sum f64)
-    (local $t0 f64) (local $t1 f64) (local $t2 f64) (local $c f64)
     (local.set $tp (global.get $ip))
     (local.set $a0 (call $x87_pipeline_addr (i32.and (local.get $op) (i32.const 0xF)) (i32.load (local.get $tp))))
     (local.set $a1 (call $x87_pipeline_addr (i32.and (i32.shr_u (local.get $op) (i32.const 4)) (i32.const 0xF)) (i32.load offset=12 (local.get $tp))))
@@ -1153,65 +1342,65 @@
     ;; $ip already passed H451's 8-byte handler/operand record. The matched
     ;; prefix occupies 92 bytes in total, so 84 bytes remain to consume.
     (global.set $ip (i32.add (local.get $tp) (i32.const 84)))
-    (local.set $x (f64.convert_i32_s (call $gl32 (local.get $a0))))
-    (call $fpu_push (local.get $x))
-    (local.set $y (f64.convert_i32_s (call $gl32 (local.get $a1))))
-    (call $fpu_push (local.get $y))
-    (call $fpu_push (local.get $y))
-    (local.set $c (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $a3)))))
-    (local.set $t0 (call $fpu_mul (local.get $y) (local.get $c)))
-    (local.set $sum (call $fpu_pc24 (f64.add (local.get $y) (local.get $x))))
-    (call $fpu_set (i32.const 0) (local.get $x))
-    (call $fpu_set (i32.const 1) (local.get $sum))
-    (call $fpu_set (i32.const 2) (local.get $t0))
-    (local.set $c (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $a6)))))
-    (local.set $t1 (call $fpu_mul (local.get $x) (local.get $c)))
-    (call $fpu_set (i32.const 0) (local.get $sum))
-    (call $fpu_set (i32.const 1) (local.get $t1))
-    (call $fpu_set (i32.const 2) (local.get $t0))
-    (local.set $c (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $a8)))))
-    (local.set $t2 (call $fpu_mul (local.get $sum) (local.get $c)))
-    (call $fpu_set (i32.const 0) (local.get $t2))
+    (if (i32.eqz
+          (i32.and
+            (i32.and
+              (i32.and (call $fold_probe (local.get $a0) (i32.const 4) (i32.const 0))
+                       (call $fold_probe (local.get $a1) (i32.const 4) (i32.const 0)))
+              (i32.and (call $fold_probe (local.get $a3) (i32.const 4) (i32.const 0))
+                       (call $fold_probe (local.get $a6) (i32.const 4) (i32.const 0))))
+            (call $fold_probe (local.get $a8) (i32.const 4) (i32.const 0))))
+      (then
+        ;; Op 0 is FILD m32 (DB /0).
+        (return (call $x87_fold_fallback (local.get $tp) (i32.const 3) (i32.const 0)
+          (i32.and (local.get $op) (i32.const 0xF)) (i32.const 0) (i32.const 9)))))
+    ;; FILD a0; FILD a1; FLD ST(0); FMUL a3; FXCH ST(2); FADD ST(1),ST(0);
+    ;; FMUL a6; FXCH ST(1); FMUL a8. The register ops are the canonical ones:
+    ;; FLD ST(i) and FXCH move the physical 80-bit images and integer shadows
+    ;; ($phys80_push_copy, $phys80_exchange), which symbolic renaming of the
+    ;; f64 values cannot reproduce once an image is not the f64's own.
+    (call $fpu_push (f64.convert_i32_s (call $gl32 (local.get $a0))))
+    (call $fpu_push (f64.convert_i32_s (call $gl32 (local.get $a1))))
+    (call $fpu_exec_reg (i32.const 1) (i32.const 0) (i32.const 0))
+    (call $fpu_set (i32.const 0) (call $fpu_mul (call $fpu_get (i32.const 0))
+      (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $a3))))))
+    (call $fpu_exec_reg (i32.const 1) (i32.const 1) (i32.const 2))
+    (call $fpu_exec_reg (i32.const 4) (i32.const 0) (i32.const 1))
+    (call $fpu_set (i32.const 0) (call $fpu_mul (call $fpu_get (i32.const 0))
+      (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $a6))))))
+    (call $fpu_exec_reg (i32.const 1) (i32.const 1) (i32.const 1))
+    (call $fpu_set (i32.const 0) (call $fpu_mul (call $fpu_get (i32.const 0))
+      (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $a8))))))
     (global.set $x87_affine_prepare_runs
       (i32.add (global.get $x87_affine_prepare_runs) (i32.const 1))))
 
-  ;; H452: direct semantic suffix. The pop remains architecturally visible;
-  ;; FXCH is only a local permutation, materialized before the next load.
+  ;; H453: the affine suffix, likewise.
   (func $th_x87_affine_finish (param $op i32)
      (local $nx_fn i32) (local $nx_op i32) (call $x87_affine_finish_body (local.get $op))
     (dispatch-next))
   (func $x87_affine_finish_body (param $op i32)
     (local $tp i32) (local $a2 i32) (local $a4 i32)
-    (local $top f64) (local $mid f64) (local $old f64)
-    (local $r0 f64) (local $r1 f64) (local $bias f64)
     (local.set $tp (global.get $ip))
     (local.set $a2 (call $x87_pipeline_addr (i32.and (local.get $op) (i32.const 0xF)) (i32.load offset=16 (local.get $tp))))
     (local.set $a4 (call $x87_pipeline_addr (i32.and (i32.shr_u (local.get $op) (i32.const 4)) (i32.const 0xF)) (i32.load offset=36 (local.get $tp))))
     ;; As above, $next already consumed the first 8 bytes of this 48-byte
     ;; region; advance over only the remaining 40 bytes.
     (global.set $ip (i32.add (local.get $tp) (i32.const 40)))
-    (local.set $top (call $fpu_get (i32.const 0)))
-    (local.set $mid (call $fpu_get (i32.const 1)))
-    (local.set $old (call $fpu_get (i32.const 2)))
-    (local.set $r1 (call $fpu_pc24 (f64.add (local.get $mid) (local.get $top))))
-    (local.set $r0 (call $fpu_pc24 (f64.sub (local.get $old) (local.get $top))))
-    (if (i32.eqz (call $fpu_is_valid (i32.const 0)))
-      (then (call $fpu_set_exc (i32.const 0x41))))
-    (call $fpu_mark_empty (i32.const 0))
-    (global.set $fpu_top
-      (i32.and (i32.add (global.get $fpu_top) (i32.const 1)) (i32.const 7)))
-    (call $fpu_set (i32.const 0) (local.get $r1))
-    (call $fpu_set (i32.const 1) (local.get $r0))
-    (local.set $bias (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $a2)))))
-    (local.set $r1 (call $fpu_pc24 (f64.add (local.get $r1) (local.get $bias))))
-    (call $fpu_set (i32.const 0) (local.get $r1))
-    ;; Compiled FXCH ST(1): swap symbolic names, then expose the exact state at
-    ;; the following memory boundary without invoking the generic FXCH helper.
-    (call $fpu_set (i32.const 0) (local.get $r0))
-    (call $fpu_set (i32.const 1) (local.get $r1))
-    (local.set $bias (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $a4)))))
-    (local.set $r0 (call $fpu_pc24 (f64.add (local.get $r0) (local.get $bias))))
-    (call $fpu_set (i32.const 0) (local.get $r0))
+    (if (i32.eqz (i32.and (call $fold_probe (local.get $a2) (i32.const 4) (i32.const 0))
+                          (call $fold_probe (local.get $a4) (i32.const 4) (i32.const 0))))
+      (then
+        ;; Op 0 is FADD ST(1),ST(0) (DC C1), a register record with no word.
+        (return (call $x87_fold_fallback (local.get $tp) (i32.const 4) (i32.const 0)
+          (i32.const -1) (i32.const 1) (i32.const 5)))))
+    ;; FADD ST(1),ST(0); FSUBP ST(2),ST(0); FADD a2; FXCH ST(1); FADD a4,
+    ;; register ops canonical (see the prepare body).
+    (call $fpu_exec_reg (i32.const 4) (i32.const 0) (i32.const 1))
+    (call $fpu_exec_reg (i32.const 6) (i32.const 5) (i32.const 2))
+    (call $fpu_set (i32.const 0) (call $fpu_pc24 (f64.add (call $fpu_get (i32.const 0))
+      (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $a2)))))))
+    (call $fpu_exec_reg (i32.const 1) (i32.const 1) (i32.const 1))
+    (call $fpu_set (i32.const 0) (call $fpu_pc24 (f64.add (call $fpu_get (i32.const 0))
+      (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $a4)))))))
     (global.set $x87_affine_finish_runs
       (i32.add (global.get $x87_affine_finish_runs) (i32.const 1))))
 
@@ -1357,6 +1546,9 @@
               (i32.and (local.get $op) (i32.const 0xF)))))))
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      ;; Every op is the canonical one on published state, so a fault inside
+      ;; one is already exact; stop after it as the unfused block would.
+      (br_if $done (global.get $eip_redirected))
       (local.set $fn (i32.load (local.get $cursor)))
       (local.set $op (i32.load offset=4 (local.get $cursor)))
       (local.set $cursor (i32.add (local.get $cursor) (i32.const 8)))
@@ -1422,6 +1614,7 @@
   ;; $fpu_set 0: value, drop the exact shadow, tag valid.
   (defmacro (x87i-set0 $V)
     (local.set $st0 $V)
+    (local.set $dirty (i32.or (local.get $dirty) (i32.shl (i32.const 1) (local.get $top))))
     (local.set $raw (i32.and (local.get $raw)
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $top)))))
     (local.set $tag (i32.or (local.get $tag)
@@ -1431,6 +1624,7 @@
     (local.set $w $V)
     (local.set $p (x87i-phys (local.get $rm)))
     (f64.store (x87i-slot (local.get $p)) (local.get $w))
+    (local.set $dirty (i32.or (local.get $dirty) (i32.shl (i32.const 1) (local.get $p))))
     (local.set $raw (i32.and (local.get $raw)
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p)))))
     (local.set $tag (i32.or (local.get $tag)
@@ -1443,6 +1637,7 @@
     (local.set $top (i32.and (i32.sub (local.get $top) (i32.const 1)) (i32.const 7)))
     (if (i32.and (i32.shr_u (local.get $tag) (local.get $top)) (i32.const 1))
       (then (call $fpu_set_exc (i32.const 0x41))))
+    (local.set $dirty (i32.or (local.get $dirty) (i32.shl (i32.const 1) (local.get $top))))
     (local.set $raw (i32.and (local.get $raw)
       (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $top)))))
     (local.set $tag (i32.or (local.get $tag)
@@ -1462,11 +1657,23 @@
       (local.set $top (i32.and (i32.add (local.get $top) (i32.const 1)) (i32.const 7)))
       (local.set $st0 (f64.load (x87i-slot (local.get $top))))
       (local.get $w2)))
+  ;; Publish also marks the 80-bit image of every slot an inline arm wrote
+  ;; STALE, exactly what $fpu_set/$fpu_push's $phys80_stale does per write:
+  ;; valid bit off, stale bit on, so the next image reader (or $run's
+  ;; $phys80_sync) derives it from the f64 just stored.
   (defmacro (x87i-publish)
     (f64.store (x87i-slot (local.get $top)) (local.get $st0))
     (global.set $fpu_top (local.get $top))
     (global.set $fpu_tag (local.get $tag))
-    (global.set $fpu_raw_tag (local.get $raw)))
+    (global.set $fpu_raw_tag (local.get $raw))
+    (if (local.get $dirty)
+      (then
+        (i32.store offset=16 (global.get $fpu_image_base)
+          (i32.or
+            (i32.and (i32.load offset=16 (global.get $fpu_image_base))
+              (i32.xor (i32.const -1) (local.get $dirty)))
+            (i32.shl (local.get $dirty) (i32.const 8))))
+        (local.set $dirty (i32.const 0)))))
   (defmacro (x87i-reload)
     (local.set $top (global.get $fpu_top))
     (local.set $tag (global.get $fpu_tag))
@@ -1481,7 +1688,7 @@
     (local $p i32) (local $m i32) (local $q i32)
     (local $st0 f64) (local $v f64) (local $w f64) (local $w2 f64)
     (local $r0 i64) (local $ri i64)
-    (local $g2w_wa i32)
+    (local $g2w_wa i32) (local $dirty i32) (local $sel i32)
     (local.set $cursor (global.get $ip))
     (local.set $fn (i32.and (i32.shr_u (local.get $packed) (i32.const 12)) (i32.const 0xFF)))
     (local.set $op (i32.and (local.get $packed) (i32.const 0xFFF)))
@@ -1519,6 +1726,21 @@
           (local.set $cursor (i32.add (local.get $cursor) (i32.const 4)))))
       ;; $g now holds group | (8 if register form): 0..7 memory D8..DF,
       ;; 8..15 register D8..DF.
+      ;; Probe before the inline access: a memory operand that is not plain
+      ;; memory (or a store onto a code page) goes to the $generic arm, which
+      ;; publishes first, so the canonical op faults on exact state. Odd
+      ;; groups with reg 2/3/6/7 are the stores; 8 bytes covers every width
+      ;; the inline arms touch.
+      (local.set $sel (local.get $g))
+      (if (i32.lt_u (local.get $g) (i32.const 8))
+        (then
+          (if (i32.eqz (call $fold_probe (local.get $addr) (i32.const 8)
+                (i32.and (i32.and (local.get $g) (i32.const 1))
+                         (i32.shr_u (i32.and (local.get $r) (i32.const 2)) (i32.const 1)))))
+            (then
+              (global.set $fold_probe_fallbacks
+                (i32.add (global.get $fold_probe_fallbacks) (i32.const 1)))
+              (local.set $sel (i32.const 16))))))
       (block $next_op
       (block $generic
       (block $arith                 ;; ST(0) = ST(0) <r> $v, D8 semantics
@@ -1528,7 +1750,7 @@
       (block $k3 (block $k2 (block $k1 (block $k0
         (br_table $k0 $k1 $k2 $k3 $k4 $k5 $k6 $k7
                   $k8 $k9 $k10 $k11 $k12 $k13 $k14 $k15 $generic
-                  (local.get $g)))
+                  (local.get $sel)))
         ;; k0: D8 mem, float32 operand
         (local.set $v (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (local.get $addr)))))
         (br $arith))
@@ -1562,14 +1784,7 @@
           (then
             (x87i-push (f64.convert_i32_s (call $gl32 (local.get $addr))))
             (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 3))
-          (then
-            (call $gs32 (local.get $addr) (call $fpu_to_i32 (x87i-pop)))
-            (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 2))
-          (then
-            (call $gs32 (local.get $addr) (call $fpu_to_i32 (local.get $st0)))
-            (br $next_op)))
+        ;; FIST/FISTP m32 round through $phys80_fist (exact image).
         (br $generic))
         ;; k4: DC mem, float64 operand
         (local.set $v (f64.reinterpret_i64 (call $gl64 (local.get $addr))))
@@ -1602,63 +1817,14 @@
           (then
             (x87i-push (f64.convert_i32_s (i32.extend16_s (call $gl16 (local.get $addr)))))
             (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 5))
-          (then
-            (local.set $r0 (call $gl64 (local.get $addr)))
-            (x87i-push (f64.convert_i64_s (local.get $r0)))
-            ;; $fpu_raw_set 0
-            (i64.store offset=64 (x87i-slot (local.get $top)) (local.get $r0))
-            (local.set $raw (i32.or (local.get $raw)
-              (i32.shl (i32.const 1) (local.get $top))))
-            (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 7))
-          (then
-            (if (i32.and (i32.shr_u (local.get $raw) (local.get $top)) (i32.const 1))
-              (then
-                (call $gs64 (local.get $addr)
-                  (i64.load offset=64 (x87i-slot (local.get $top))))
-                (drop (x87i-pop))
-                (br $next_op)))
-            (call $gs64 (local.get $addr) (call $fpu_to_i64 (x87i-pop)))
-            (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 3))
-          (then
-            (call $gs16 (local.get $addr) (call $fpu_to_i16 (x87i-pop)))
-            (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 2))
-          (then
-            (call $gs16 (local.get $addr) (call $fpu_to_i16 (local.get $st0)))
-            (br $next_op)))
+        ;; FILD m64 (raw shadow), FIST*/FISTP m64 ($phys80_fist), BCD: generic.
         (br $generic))
         ;; k8: D8 reg -- ST(0) <r> ST(rm)
         (local.set $v (x87i-get-rm))
         (br $arith))
         ;; k9: D9 reg
-        (if (i32.eqz (local.get $r))            ;; FLD ST(i)
-          (then (x87i-push (x87i-get-rm)) (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 1))  ;; FXCH ST(i), shadows move too
-          (then
-            (local.set $v (x87i-get-rm))
-            (local.set $p (x87i-phys (local.get $rm)))
-            (local.set $m (i32.and (i32.shr_u (local.get $raw) (local.get $top)) (i32.const 1)))
-            (local.set $q (i32.and (i32.shr_u (local.get $raw) (local.get $p)) (i32.const 1)))
-            (if (local.get $m)
-              (then (local.set $r0 (i64.load offset=64 (x87i-slot (local.get $top))))))
-            (if (local.get $q)
-              (then (local.set $ri (i64.load offset=64 (x87i-slot (local.get $p))))))
-            (x87i-set-rm (local.get $st0))
-            (x87i-set0 (local.get $v))
-            (if (local.get $m)
-              (then
-                (i64.store offset=64 (x87i-slot (local.get $p)) (local.get $r0))
-                (local.set $raw (i32.or (local.get $raw)
-                  (i32.shl (i32.const 1) (local.get $p))))))
-            (if (local.get $q)
-              (then
-                (i64.store offset=64 (x87i-slot (local.get $top)) (local.get $ri))
-                (local.set $raw (i32.or (local.get $raw)
-                  (i32.shl (i32.const 1) (local.get $top))))))
-            (br $next_op)))
+        ;; FLD ST(i) and FXCH carry the physical images ($phys80_push_copy,
+        ;; $phys80_exchange): generic.
         (if (i32.eq (local.get $r) (i32.const 5))  ;; constants; D9 EF is reserved
           (then
             (br_if $generic (i32.eq (local.get $rm) (i32.const 7)))
@@ -1671,32 +1837,8 @@
             (if (i32.eq (local.get $rm) (i32.const 5)) (then (local.set $v (f64.const 0.6931471805599453))))
             (x87i-push (local.get $v))
             (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 4))
-          (then
-            (if (i32.eqz (local.get $rm))            ;; FCHS
-              (then (x87i-set0 (f64.neg (local.get $st0))) (br $next_op)))
-            (if (i32.eq (local.get $rm) (i32.const 1))  ;; FABS
-              (then (x87i-set0 (f64.abs (local.get $st0))) (br $next_op)))
-            (if (i32.eq (local.get $rm) (i32.const 4))  ;; FTST
-              (then (call $fpu_compare (local.get $st0) (f64.const 0)) (br $next_op)))
-            (br $generic)))
-        (if (i32.eq (local.get $r) (i32.const 7))
-          (then
-            (if (i32.eq (local.get $rm) (i32.const 2))  ;; FSQRT
-              (then
-                (if (f64.lt (local.get $st0) (f64.const 0))
-                  (then (call $fpu_set_exc (i32.const 0x01))))
-                (x87i-set0 (call $fpu_pc24 (f64.sqrt (local.get $st0))))
-                (br $next_op)))
-            (if (i32.eq (local.get $rm) (i32.const 4))  ;; FRNDINT
-              (then
-                (local.set $v (call $fpu_round (local.get $st0)))
-                (if (f64.gt (local.get $v) (local.get $st0))
-                  (then (global.set $fpu_sw (i32.or (global.get $fpu_sw) (i32.const 0x0200))))
-                  (else (global.set $fpu_sw (i32.and (global.get $fpu_sw) (i32.const 0xFDFF)))))
-                (x87i-set0 (local.get $v))
-                (br $next_op)))
-            (br $generic)))
+        ;; FCHS/FABS ($phys80_sign), FTST ($fpu_image_compare), FSQRT (exact
+        ;; image paths) and FRNDINT: generic.
         (if (i32.eq (local.get $r) (i32.const 6))
           (then
             (if (i32.eq (local.get $rm) (i32.const 6))  ;; FDECSTP
@@ -1718,14 +1860,7 @@
         ;; k10: DA reg -- FCMOVcc read EFLAGS, FUCOMPP is rare: generic
         (br $generic))
         ;; k11: DB reg -- FUCOMI / FCOMI
-        (if (i32.eq (local.get $r) (i32.const 5))
-          (then
-            (call $fpu_compare_eflags_unord (local.get $st0) (x87i-get-rm))
-            (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 6))
-          (then
-            (call $fpu_compare_eflags (local.get $st0) (x87i-get-rm))
-            (br $next_op)))
+        ;; FUCOMI/FCOMI compare the images: generic.
         (br $generic))
         ;; k12: DC reg -- ST(rm) = ST(rm) <r> ST(0), no ZE check (as $fpu_exec_reg)
         (local.set $v (x87i-get-rm))
@@ -1742,22 +1877,8 @@
         (if (i32.eq (local.get $r) (i32.const 7))
           (then (x87i-set-rm (call $fpu_pc24 (f64.div (local.get $v) (local.get $st0)))) (br $next_op)))
         (br $generic))
-        ;; k13: DD reg -- FFREE, FST/FSTP ST(i), FUCOM/FUCOMP
-        (if (i32.eq (local.get $r) (i32.const 3))
-          (then (x87i-set-rm (local.get $st0)) (drop (x87i-pop)) (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 2))
-          (then (x87i-set-rm (local.get $st0)) (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 4))
-          (then (call $fpu_compare_unord (local.get $st0) (x87i-get-rm)) (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 5))
-          (then (call $fpu_compare_unord (local.get $st0) (x87i-get-rm)) (drop (x87i-pop)) (br $next_op)))
-        (if (i32.eqz (local.get $r))
-          (then
-            (local.set $m (i32.xor (i32.const 0xFF)
-              (i32.shl (i32.const 1) (x87i-phys (local.get $rm)))))
-            (local.set $raw (i32.and (local.get $raw) (local.get $m)))
-            (local.set $tag (i32.and (local.get $tag) (local.get $m)))
-            (br $next_op)))
+        ;; k13: DD reg -- FFREE ($fpu_mark_empty), FST/FSTP ST(i)
+        ;; ($phys80_copy_logical carries the image), FUCOM/FUCOMP: generic.
         (br $generic))
         ;; k14: DE reg -- ST(rm) = ST(rm) <r> ST(0), pop; FCOMPP
         (local.set $v (x87i-get-rm))
@@ -1773,24 +1894,8 @@
           (then (x87i-set-rm (call $fpu_pc24 (f64.div (local.get $st0) (local.get $v)))) (drop (x87i-pop)) (br $next_op)))
         (if (i32.eq (local.get $r) (i32.const 7))
           (then (x87i-set-rm (call $fpu_pc24 (f64.div (local.get $v) (local.get $st0)))) (drop (x87i-pop)) (br $next_op)))
-        (if (i32.and (i32.eq (local.get $r) (i32.const 3)) (i32.eq (local.get $rm) (i32.const 1)))
-          (then
-            (call $fpu_compare (local.get $st0)
-              (f64.load (x87i-slot (x87i-phys (i32.const 1)))))
-            (drop (x87i-pop)) (drop (x87i-pop))
-            (br $next_op)))
         (br $generic))
         ;; k15: DF reg -- FNSTSW AX, FUCOMIP, FCOMIP
-        (if (i32.eq (local.get $r) (i32.const 5))
-          (then
-            (call $fpu_compare_eflags_unord (local.get $st0) (x87i-get-rm))
-            (drop (x87i-pop))
-            (br $next_op)))
-        (if (i32.eq (local.get $r) (i32.const 6))
-          (then
-            (call $fpu_compare_eflags (local.get $st0) (x87i-get-rm))
-            (drop (x87i-pop))
-            (br $next_op)))
         (if (i32.and (i32.eq (local.get $r) (i32.const 4)) (i32.eqz (local.get $rm)))
           (then
             (global.set $fpu_sw (i32.or (i32.and (global.get $fpu_sw) (i32.const 0xC7FF))
@@ -1802,10 +1907,8 @@
       ;; $fpu_exec_mem / $fpu_exec_reg group 0: compare, compare-and-pop, or
       ;; ST(0) = $fpu_arith(ST(0), $v, r) -- inlined here with $fpu_arith's
       ;; own ZE tests.
-      (if (i32.eq (local.get $r) (i32.const 2))
-        (then (call $fpu_compare (local.get $st0) (local.get $v)) (br $next_op)))
-      (if (i32.eq (local.get $r) (i32.const 3))
-        (then (call $fpu_compare (local.get $st0) (local.get $v)) (drop (x87i-pop)) (br $next_op)))
+      ;; FCOM/FCOMP compare the images ($fpu_image_compare): generic.
+      (br_if $generic (i32.eq (i32.and (local.get $r) (i32.const 6)) (i32.const 2)))
       (if (i32.eqz (local.get $r))
         (then (x87i-set0 (call $fpu_pc24 (f64.add (local.get $st0) (local.get $v)))) (br $next_op)))
       (if (i32.eq (local.get $r) (i32.const 1))
@@ -1833,6 +1936,9 @@
       ;; $next_op
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+      ;; Only the $generic arm can fault (the inline arms were probed), and
+      ;; it ran on published state: stop after it as the unfused block would.
+      (br_if $done (global.get $eip_redirected))
       (local.set $fn (i32.load (local.get $cursor)))
       (local.set $op (i32.load offset=4 (local.get $cursor)))
       (local.set $cursor (i32.add (local.get $cursor) (i32.const 8)))
@@ -3947,14 +4053,33 @@
       (i32.div_u (local.get $off) (i32.sub (i32.const 0) (local.get $stride)))
       (i32.const 1)))
 
+  ;; 1 when a whole copy64 line may run without per-access checkpoints: both
+  ;; spans pass $fold_probe and no store observer needs each store separately
+  ;; (native-store notes, a writer session, a selective --watch).
+  (func $mmx_copy_line_clean (param $src i32) (param $dst i32) (result i32)
+    (if (i32.or (i32.or (global.get $native_store_on) (global.get $selective_watch_on))
+                (i32.ne (i32.atomic.load offset=4 (global.get $WRITER_SESSION)) (i32.const 0)))
+      (then (return (i32.const 0))))
+    (if (call $fold_probe (local.get $src) (i32.const 64) (i32.const 0))
+      (then
+        (if (call $fold_probe (local.get $dst) (i32.const 64) (i32.const 1))
+          (then (return (i32.const 1))))))
+    (global.set $fold_probe_fallbacks
+      (i32.add (global.get $fold_probe_fallbacks) (i32.const 1)))
+    (i32.const 0))
+
   ;; Execute only the literal straight-copy body, in original instruction order.
   ;; Successful loads publish canonical physical images before any next access.
   ;; EIP names each access for restart; GPRs/flags commit each completed line.
   ;; A batch is at most 256 lines and stops after a line touching its own code.
+  ;; A line $mmx_copy_line_clean proves fault-free skips the per-access
+  ;; checkpoints and commits its registers lazily (see $line_done).
   (func $th_mmx_copy64 (param $op i32)
     (local $tp i32) (local $fall i32) (local $back i32)
     (local $src i32) (local $dst i32) (local $count i32) (local $q i64)
     (local $new i32) (local $done i32) (local $want i32) (local $stop i32)
+    (local $ws i32) (local $wd i32) (local $pend i32)
+    (local $q0 i64) (local $q1 i64) (local $q2 i64) (local $q3 i64)
     (local.set $tp (global.get $ip))
     (global.set $ip (i32.add (local.get $tp) (i32.const 8)))
     (local.set $fall (i32.load (local.get $tp)))
@@ -3969,6 +4094,47 @@
         (local.set $src (i32.load offset=24 (global.get $reg_base)))
         (local.set $dst (i32.load offset=28 (global.get $reg_base)))
         (local.set $stop (call $mmx_fill64_hits_code (local.get $dst) (i32.const 64) (local.get $back) (local.get $fall)))
+        (block $line_done
+        ;; Probed line: both 64-byte spans are plain memory and the store
+        ;; touches no code, so none of the 16 accesses can fault, page in or
+        ;; invalidate. The line then runs as straight wasm loads and stores in
+        ;; the original order (an overlapping src/dst reads what the earlier
+        ;; stores wrote, exactly as the guest's own sequence does), and the
+        ;; four MMX registers commit once, before anything can observe them:
+        ;; ahead of the next slow line or at exit.
+        (if (i32.and (i32.eqz (local.get $stop))
+                     (call $mmx_copy_line_clean (local.get $src) (local.get $dst)))
+          (then
+            (local.set $ws (call $g2w (local.get $src)))
+            (local.set $wd (call $g2w (local.get $dst)))
+            (local.set $q0 (i64.load (local.get $ws)))
+            (local.set $q1 (i64.load offset=8 (local.get $ws)))
+            (i64.store (local.get $wd) (local.get $q0))
+            (i64.store offset=8 (local.get $wd) (local.get $q1))
+            (local.set $q2 (i64.load offset=16 (local.get $ws)))
+            (local.set $q3 (i64.load offset=24 (local.get $ws)))
+            (i64.store offset=16 (local.get $wd) (local.get $q2))
+            (i64.store offset=24 (local.get $wd) (local.get $q3))
+            (local.set $q0 (i64.load offset=32 (local.get $ws)))
+            (local.set $q1 (i64.load offset=40 (local.get $ws)))
+            (i64.store offset=32 (local.get $wd) (local.get $q0))
+            (i64.store offset=40 (local.get $wd) (local.get $q1))
+            (local.set $q2 (i64.load offset=48 (local.get $ws)))
+            (local.set $q3 (i64.load offset=56 (local.get $ws)))
+            (i64.store offset=48 (local.get $wd) (local.get $q2))
+            (i64.store offset=56 (local.get $wd) (local.get $q3))
+            (call $page_watch_write (local.get $wd) (i32.const 64))
+            (local.set $pend (i32.const 1))
+            (call $mmx_enter)
+            (global.set $mmx_exec_count (i32.add (global.get $mmx_exec_count) (i32.const 16)))
+            (br $line_done)))
+        (if (local.get $pend)
+          (then
+            (call $mmx_set (i32.const 0) (local.get $q0))
+            (call $mmx_set (i32.const 1) (local.get $q1))
+            (call $mmx_set (i32.const 2) (local.get $q2))
+            (call $mmx_set (i32.const 3) (local.get $q3))
+            (local.set $pend (i32.const 0))))
 
         (global.set $eip (i32.add (local.get $back) (i32.const 7)))
         (local.set $q (call $mmx_load64 (i32.add (local.get $src) (i32.const 0))))
@@ -4057,7 +4223,7 @@
         (call $mmx_store64 (i32.add (local.get $dst) (i32.const 56)) (call $mmx_get (i32.const 3)))
         (if (global.get $eip_redirected) (then (return)))
         (call $mmx_enter)
-        (global.set $mmx_exec_count (i32.add (global.get $mmx_exec_count) (i32.const 1)))
+        (global.set $mmx_exec_count (i32.add (global.get $mmx_exec_count) (i32.const 1))))
         ;; Original ADD ESI,64; ADD EDI,64; DEC ECX, committed individually.
         (local.set $new (i32.add (local.get $src) (i32.const 64)))
         (i32.store offset=24 (global.get $reg_base) (local.get $new))
@@ -4074,6 +4240,12 @@
         (global.set $mmx_copy64_bytes (i64.add (global.get $mmx_copy64_bytes) (i64.const 64)))
         (br_if $lines (i32.and (i32.eqz (local.get $stop))
           (i32.and (i32.ne (local.get $count) (i32.const 0)) (i32.lt_u (local.get $done) (local.get $want))))))
+    (if (local.get $pend)
+      (then
+        (call $mmx_set (i32.const 0) (local.get $q0))
+        (call $mmx_set (i32.const 1) (local.get $q1))
+        (call $mmx_set (i32.const 2) (local.get $q2))
+        (call $mmx_set (i32.const 3) (local.get $q3))))
     (global.set $eip (select (local.get $back) (local.get $fall) (i32.ne (local.get $count) (i32.const 0)))))
 
   ;; Does the guest byte range [ga, ga+len) touch the loop's own code bytes

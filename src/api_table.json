@@ -42572,5 +42572,82 @@
     "nargs": 1,
     "convention": "stdcall",
     "hash": 4017605211
+  },
+  {
+    "id": 5013,
+    "name": "_CIsqrt",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 2576295584
+  },
+  {
+    "id": 5014,
+    "name": "_CIsin",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 2369003352
+  },
+  {
+    "id": 5015,
+    "name": "_CIcos",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 2055234749
+  },
+  {
+    "id": 5016,
+    "name": "_CItan",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 3496809741
+  },
+  {
+    "id": 5017,
+    "name": "_CIatan",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 78959340
+  },
+  {
+    "id": 5018,
+    "name": "_CIasin",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 3243683673
+  },
+  {
+    "id": 5019,
+    "name": "_CIacos",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 108695848
+  },
+  {
+    "id": 5020,
+    "name": "_CIlog",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 773583536
+  },
+  {
+    "id": 5021,
+    "name": "_CIlog10",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 1443498521
+  },
+  {
+    "id": 5022,
+    "name": "_CIexp",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 185437581
+  },
+  {
+    "id": 5023,
+    "name": "_CIatan2",
+    "nargs": 0,
+    "convention": "cdecl",
+    "hash": 1185411962
   }
 ]

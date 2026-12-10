@@ -113,7 +113,7 @@ async function run(bytes){
  // m32 load/store, memory arithmetic. Require actual installed-tier entry.
  for(const [body,value,action]of [[[0x0f,0xfc,0xc1],0x1212121212121212n],[[0x0f,0x71,0xf0,1],0x4040404040404040n],[[0x0f,0x6e,0xc0],0x71000000n],[[0x0f,0x7e,0xc0],0x10101010,'eax'],[[0x0f,0x6f,0x06],B],[[0x0f,0x7f,0x07],A,'storeQ'],[[0x0f,0x6e,0x06],0x01010101n],[[0x0f,0x7e,0x07],0x10101010,'storeD'],[[0x0f,0xfc,0x06],0x1212121212121212n]]){
   const at=pc;pc+=128;write(at,[...body,0x49,0x75,256-(body.length+3),0xc3]);
-  init();e.set_ecx(2);e.set_uop(1);const program=e.uop_compile(at);a.equal(program,0,'MMX lowering must decline until image-aware');
+  init();e.set_ecx(2);e.set_uop(1);const program=e.uop_compile(at);a(program,'MMX loop must compile');e.uop_install(at,program);
   for(const cached of [false,true]){
    init(true);e.set_ecx(2);e.guest_write32(stack,0);const before=snap(),entered=e.uop_stats(4),want=structuredClone(before),wantMem=Buffer.from(mem.subarray(g(dst)-8,g(dst)+80));execute(at,null,100);const after=snap(),issues=[];
    want.gp[1]=0;want.gp[4]+=4;
@@ -121,17 +121,17 @@ async function run(bytes){
    for(const k of ['gp','mm'])if(JSON.stringify(after[k])!==JSON.stringify(want[k]))issues.push('uop '+k+' literal');
    if(after.flags!==19)issues.push('uop literal flags');
    if(!Buffer.from(mem.subarray(g(dst)-8,g(dst)+80)).equals(wantMem))issues.push('uop memory/guards');
-   if(e.uop_stats(4)!==entered)issues.push('declined MMX unexpectedly entered uop');if(e.get_ecx()!==0)issues.push('loop count');
+   if(e.uop_stats(4)<=entered)issues.push('uop never entered');if(e.get_ecx()!==0)issues.push('loop count');
    check('uop '+body.join(',')+' cached='+cached,before,after,issues);
   }
  }
  // A lowered memory instruction that misses its window falls back before
  // its completion marker, including MOVD store's register staging operation.
  for(const [name,body,reg]of [['load',[0x0f,0x6f,6],'esi'],['storeD',[0x0f,0x7e,7],'edi']]){
-  init();const at=pc;pc+=128;write(at,[...body,0x49,0x75,256-(body.length+3),0xc3]);e.set_uop(1);const program=e.uop_compile(at);a.equal(program,0,'faulting MMX lowering must decline');
+  init();const at=pc;pc+=128;write(at,[...body,0x49,0x75,256-(body.length+3),0xc3]);e.set_uop(1);const program=e.uop_compile(at);a(program,'MMX loop must compile');e.uop_install(at,program);
   init(true);e.set_ecx(1);e['set_'+reg](0xe0000000);const before=snap(),entered=e.uop_stats(4);let trap=false;
   try{execute(at,null,100);}catch(err){a(err instanceof WebAssembly.RuntimeError);trap=true;}
-  const after=snap(),issues=[];if(!trap)issues.push('missing uop memory trap');if(e.uop_stats(4)!==entered)issues.push('faulting declined MMX entered uop');if(JSON.stringify(before)!==JSON.stringify(after))issues.push('uop fault mutation');rows.push({name:'uop fault '+name,before,after,issues});
+  const after=snap(),issues=[];if(!trap)issues.push('missing uop memory trap');if(e.uop_stats(4)<=entered)issues.push('fault uop never entered');if(JSON.stringify(before)!==JSON.stringify(after))issues.push('uop fault mutation');rows.push({name:'uop fault '+name,before,after,issues});
  }
  // A copy has executed MMX loads before a destination fault; fill has not
  // executed any MMX store when its first destination faults.
