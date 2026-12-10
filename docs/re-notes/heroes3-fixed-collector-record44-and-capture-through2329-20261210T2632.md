@@ -75,7 +75,7 @@ recovery, preceded its **unforced archive at16:26:15.801Z**. Stop receipt:
 after archive nor historical archived `bx_j2d6b9pr` was contacted.
 
 The strict5003-path preservation check failed and its original log is preserved.
-An exhaustive new audit found5002 paths unchanged and one concurrent owner change:
+The first exhaustive end-of-task audit found5002 paths unchanged and one changed path:
 commit `76398a31d262e3c144eff16a0292855f4eb95729` added965 bytes to
 `docs/re-notes/heroes3-demo.md` (63486 → 64451 bytes). This task never edited or
 reverted that file. Its expected historical bytes (SHA256 `24bee0a12eb79f88d8d788ce10a7fc43003d95b4191f0f830c8557bee70b5543`)
@@ -84,6 +84,10 @@ compared byte-for-byte, SHA/length checked and fsynced before removing those two
 owned duplicate samples. The exact executable recovery recipe is retained.
 **All5003 physical paths unchanged is false**; original historical bytes remain
 recoverable. The sealed2622-file map and its strict old mappings are unaffected.
+Publication pulled further owner updates to this same app note, so a subsequent
+check against the first observed owner version also failed and is retained.
+`preservation-post-publication.json` records the final observed version and the
+other5002 exact paths, without declaring the original5003 physical paths unchanged.
 
 Frozen source
 `3c265875b`,419 runtime inputs, canonical `ad3073dd`, twin `4841eeee`, map
