@@ -1,0 +1,47 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch",
+      "baseSHA256": "dc432e59979f08a775888a86c90a88d28b20e2bd0ec9a300e348f168a07379f9",
+      "sha256": "2f58b7459ba89d72d77836c20211b714f7c9fd8da3f8e1bf80319e2bcf9fba33",
+      "reason": "Review 20261210 lazy MMX x87 image (06c $mmx_pend): one added call, (if (global.get $mmx_pend) (then (call $mmx_flush))) or a $mmx_pend reset, which writes only the per-thread FPU_FILE/FPU_IMAGE_META/$fpu_raw_tag bytes an eager MMX write used to; no callback registration, delivery, guest entry, EIP write, scheduling or lifetime change."
+    },
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_bridge_frame_close",
+      "baseSHA256": "e9568d3ed837e8116d5d4deec37a634b40497ba6f3cd6fc6f6fde6c138c48774",
+      "sha256": "c0e4962daf553e59636013648e586e1d8f71bb006a58b4441680a91e53e6b4cc",
+      "reason": "Review 20261210 lazy MMX x87 image (06c $mmx_pend): one added call, (if (global.get $mmx_pend) (then (call $mmx_flush))) or a $mmx_pend reset, which writes only the per-thread FPU_FILE/FPU_IMAGE_META/$fpu_raw_tag bytes an eager MMX write used to; no callback registration, delivery, guest entry, EIP write, scheduling or lifetime change. Also reopens 06 $fpu_direct from $fpu_direct_on, the gate pending MMX writes close."
+    },
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dispatch",
+      "baseSHA256": "6afd4ba9e6326709db4f35208e1c8b75469d7db337c14c4e4be3397b99b9c590",
+      "sha256": "3d55beca8fc0c84c08c6108562d7aecb24fcfe6df36a4a6385ad5aeee36dbc2f",
+      "reason": "Review 20261210 lazy MMX x87 image (06c $mmx_pend): one added call, (if (global.get $mmx_pend) (then (call $mmx_flush))) or a $mmx_pend reset, which writes only the per-thread FPU_FILE/FPU_IMAGE_META/$fpu_raw_tag bytes an eager MMX write used to; no callback registration, delivery, guest entry, EIP write, scheduling or lifetime change."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:init_thread",
+      "baseSHA256": "ae736d72944449389027646b15892dc29bdf122e59c71bf36c3a867818b99ce6",
+      "sha256": "c68df8454f4d6dd782639d40c1a19163f42bdd9f0a2af83d07e3cd4b11b46537",
+      "reason": "Review 20261210 lazy MMX x87 image (06c $mmx_pend): one added call, (if (global.get $mmx_pend) (then (call $mmx_flush))) or a $mmx_pend reset, which writes only the per-thread FPU_FILE/FPU_IMAGE_META/$fpu_raw_tag bytes an eager MMX write used to; no callback registration, delivery, guest entry, EIP write, scheduling or lifetime change. Also reopens 06 $fpu_direct from $fpu_direct_on, the gate pending MMX writes close."
+    },
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "30b94ab9fe920f9fe62604132b3741f5c67425defb89af5fb338f7eba345cfd2",
+      "sha256": "a9183b68d3fd6e0a81631aa88256eac8939fe0d25684b29f6c062c5e49ed1478",
+      "reason": "Review 20261210 lazy MMX x87 image: $uop_fast / $uop_fast_hist gain a local copy of 06c $mmx_pend read at entry (and in the hist hook); x87 arms test it to take $svc. No callback registration, delivery, guest entry, EIP write, scheduling or lifetime change."
+    },
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast_hist",
+      "baseSHA256": "69f8836a123a87d99bd88249d8462651d963e9c21950a23e7464e34c578c62bd",
+      "sha256": "c06af408cc27b55357d4de02f0d01b78204f91647c1c13b27e8f36648e2d557d",
+      "reason": "Review 20261210 lazy MMX x87 image: $uop_fast / $uop_fast_hist gain a local copy of 06c $mmx_pend read at entry (and in the hist hook); x87 arms test it to take $svc. No callback registration, delivery, guest entry, EIP write, scheduling or lifetime change."
+    }
+  ]
+}

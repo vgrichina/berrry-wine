@@ -2439,6 +2439,8 @@
     (global.set $mmx_base (i32.add (global.get $MMX_FILE)
       (i32.mul (local.get $tid) (global.get $MMX_FILE_STRIDE))))
     (memory.fill (global.get $mmx_base) (i32.const 0) (global.get $MMX_FILE_STRIDE))
+    (global.set $mmx_pend (i32.const 0))   ;; 06c: nothing owed on a fresh bank
+    (global.set $fpu_direct (global.get $fpu_direct_on))
     ;; Decode scratch too: worker instances decode in parallel, and a shared
     ;; op-start list lets one thread's fuser rewrite another's code.
     (global.set $OP_INDEX (i32.add (global.get $OP_INDEX_REGION)

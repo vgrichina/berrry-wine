@@ -8013,7 +8013,8 @@
   (func (export "get_uop_rep") (result i32) (global.get $uc_rep))
   ;; MMn of this instance's file, for tests.
   (func (export "get_mmx") (param $i i32) (result i64) (call $mmx_get (local.get $i)))
-  (func (export "set_mmx") (param $i i32) (param $v i64) (call $mmx_set (local.get $i) (local.get $v)))
+  (func (export "set_mmx") (param $i i32) (param $v i64)
+    (call $mmx_set (local.get $i) (local.get $v)) (call $mmx_flush))   ;; the host sees eager bytes
   (func (export "uop_decline_count") (param $why i32) (result i32)
     (i32.load (i32.add (i32.add (global.get $UC_MISC) (i32.const 0xC00))
                        (i32.shl (i32.and (local.get $why) (i32.const 63)) (i32.const 2)))))

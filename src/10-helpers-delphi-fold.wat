@@ -1727,6 +1727,7 @@
     (call $set_flags_dec (i32.add (local.get $rem) (i32.const 1)) (local.get $rem))
     (if (local.get $fpu)
       (then
+        (if (global.get $mmx_pend) (then (call $mmx_flush)))   ;; 06c lazy MMX image
         (call $fpu_set_phys (local.get $p) (local.get $lastx))
         (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
           (i32.xor (i32.const 0xFF) (i32.shl (i32.const 1) (local.get $p)))))

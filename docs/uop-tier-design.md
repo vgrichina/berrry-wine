@@ -5358,6 +5358,51 @@ or-into-mask and two global sets. `$uop_mx_svc` (242 B Ion / 832 B
 TurboFan on x86-64) is cold: it is reached only from `$uop_run`, and its 4
 calls are `$phys80_materialize`.
 
+### 34.6 The MMX write's x87 side is lazy (2026-12-10)
+
+The question was whether MMX↔x87 coherence (d1c848083) could be switched
+off. The census answered it: across ten MMX apps (Deus Ex 2.4 G MMX
+instructions, Unreal 2.6 G, Jazz2, Comanche Gold, Outcast, UT, Heroes III,
+Age of Wonders 2, UT2003, Serious Sam), no x87 instruction ever read an MMX-written
+register without an intervening EMMS or FINIT. No FSAVE or FRSTOR ran with MMX
+state live, and no MMX instruction read an x87-written register other than the
+PXOR/PSUBD zeroing idiom. So no app depends on the aliasing. Dropping the image
+outright is still not exact, though: Unreal's run diverged without it.
+`scratch/runs/20261210T1020Z-mmx-x87-sync/` has the evidence.
+
+So the eager x87 side of an MMX write was made lazy instead. Turning it off per
+app was rejected. An MMX write stores only the mantissa (06c `$mmx_set`, 07d
+`mx-put`). It sets bit n of `$mmx_pend` and closes 06's `$fpu_direct` gate;
+`$fpu_direct_on` holds the user setting. `$mmx_flush` then writes the eager
+bytes: the f64, a cleared raw-tag bit, SE 0xFFFF and the valid bit.
+
+The flush runs wherever code can observe the x87 side:
+- `$fpu_exec_mem_plain`, which pending state reaches because the gate is closed;
+- `$fpu_exec_reg` and `$th_ftol_native`;
+- the 07d native x87 arms, through `$mp` → `$svc`;
+- `$win32_dispatch` and `$win16_dispatch`;
+- the win16 bridge save, before its raw-tag word;
+- the Delphi gmf fold;
+- `$phys80_sync`, which every return to the host runs. Between `run()` calls,
+  memory therefore holds exactly the eager bytes.
+
+MMX reads treat a pending slot as a current image. In `$uop_fast`, `$mp` is the
+loop's local copy of `$mmx_pend`. The loop makes no calls, and the hist hook
+re-reads the global.
+
+Checks:
+- `test-mmx-x87-lazy-fuzz.js` compares one-block execution against per-instruction
+  stepping, and uop loops against stepped execution, over random MMX/x87
+  interleavings. Its dumps are byte-identical to the eager build.
+- A mutant that never closes the gate fails 14 of 400 cases.
+
+Results:
+- Box instruction counts: Deus Ex −8.6% (530.7 G → 484.8 G) and Unreal −8.0%
+  (1156.3 G → 1063.6 G). Guest hashes and API counts are identical to main.
+- perf-suite: micro/mmx −4.45%, heroes3 −0.34%, mcm −0.11%.
+- The one regression is micro/x87_chain at +0.66%, the `$mmx_pend` test still
+  paid by `$fpu_exec_reg`.
+
 ## 35. Folds vs the µop tier: who takes a hot loop, and the x87/MMX folds deleted (2026-12-10)
 
 Question: with x87 lowered natively (X87N) and MMX back (§34), does a
