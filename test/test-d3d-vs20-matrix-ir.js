@@ -24,7 +24,7 @@ const IR=require('../lib/d3d-shader-ir'),Shader=require('../lib/d3d9-shader');
     assert.strictEqual(record[0],op);assert.strictEqual(record[2],3);
     assert.deepStrictEqual(Array.from(record.slice(12,16)),[2,base,228,0]);
     const lowered=Shader.compileIR(IR.read(memory.buffer,p,{experimentalVS20:true}),{experimentalVS20:true});
-    for(let row=0;row<rows;row++)assert(lowered.uniforms.includes('d3d_vs_c'+(base+row)),'GLSL preserves logical row '+(base+row));
+    for(let row=0;row<rows;row++)assert(lowered.uniforms.includes('d3d_vs_c['+(base+row)+']'),'GLSL preserves logical row '+(base+row));
    });
    good(shader(address,I(op,D(0,0,mask),S(1),S(2,base,228,true),S(3,0,0))),p=>{
     assert.strictEqual(new Uint32Array(memory.buffer,p,8)[7],1);

@@ -38,7 +38,7 @@ assert.throws(()=>Shader.compileIR(make(1,0,0)),/invalid D3D shader IR/);
      const v=compile(gl.VERTEX_SHADER,vs),f=compile(gl.FRAGMENT_SHADER,ps),p=gl.createProgram();gl.attachShader(p,v);gl.attachShader(p,f);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.useProgram(p);
      const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,0,1,3,-1,0,1,-1,3,0,1]),gl.STATIC_DRAW);
      const a=gl.getAttribLocation(p,'d3d_v0');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,4,gl.FLOAT,false,0,0);
-     for(let i=1;i<256;i++)gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c'+i),i/255,0,0,1);
+     for(let i=1;i<256;i++)gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c['+i+']'),i/255,0,0,1);
      gl.drawArrays(gl.TRIANGLES,0,3);const pixels=new Uint8Array(64);gl.readPixels(0,0,4,4,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
      out.push({version,k,error:gl.getError(),red:Array.from(pixels).filter((_,i)=>i%4===0)});
      gl.deleteBuffer(b);gl.deleteProgram(p);gl.deleteShader(v);gl.deleteShader(f);
