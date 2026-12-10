@@ -301,3 +301,11 @@ and the measured shader-dispatch experiment. The bench browser is SwiftShader;
 a reported Intel renderer string from its fingerprinted launcher is not
 hardware-GPU evidence. Virtual guest time and the older logo timing are not
 arena FPS.
+
+### Intro skip (2026-12-10)
+
+Nothing to skip headless. The canvas stays gray until the main menu at
+**~5.1 s** (batch ~106k); no `idlogo.RoQ` frame is ever presented. Esc at
+batches 20000 and 40000, inside that gray span, leaves the menu at the same
+batch, so the span is engine init, not a cinematic. Startup commands only
+gate `intro.RoQ`, and the demo's pak has none. Evidence `scratch/runs/20261210T1230Z-skip-intro/`.

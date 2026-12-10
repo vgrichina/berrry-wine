@@ -131,7 +131,7 @@ const {
 } = require('../lib/mem-utils');
 const { formatCall: fmtApiCall, formatRet: fmtApiRet, formatOutParams: fmtApiOutParams, walkFrames } = require('../lib/api-format');
 const { fontMounts, optionalFontMounts, BUNDLED_BITMAP_FONTS } = require('../lib/font-substitutions');
-const { APPS, resolveCopySuperops } = require('../lib/apps');
+const { APPS, resolveCopySuperops, resolveSkipIntro, withSkipIntroFiles } = require('../lib/apps');
 const { CliVideoRecorder } = require('../lib/cli-recorder');
 const { renderTinySynthNotes } = require('../lib/tinysynth-offline');
 const { createBatchClock, createServiceClock } = require('../lib/batch-clock');
@@ -1442,7 +1442,9 @@ const MATCHED_APP = (() => {
 const ASSET_ENTRY = MATCHED_APP && MATCHED_APP.entry;
 const ASSET_ENTRY_ID = MATCHED_APP && MATCHED_APP.id;
 const getAssetFiles = entry => {
-  const files = [...((entry && entry.files) || [])];
+  // skipIntro INI edits replace the app's (and the manifest's) copy.
+  const files = entry && entry === APP_ENTRY && SKIP_INTRO
+    ? withSkipIntroFiles(entry.files, SKIP_INTRO) : ((entry && entry.files) || []);
   if (!entry || !entry.localFileManifest) return files;
   const manifestPath = appAsset(entry.localFileManifest);
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -1527,7 +1529,27 @@ const VIDEO_START_BATCH = Math.max(0, parseInt(getArg('video-start-batch', '0'),
 const FFMPEG_PATH = getArg('ffmpeg', 'ffmpeg'); // --ffmpeg=FILE: ffmpeg executable used by --video
 const INPUT_SPEC = getArg('input', null); // --input=batch:msg:wParam[:lParam],...  e.g. --input=50:0x111:11
 const SEED_WINDOW = getArg('seed-window', null); // --seed-window=TITLE[|TITLE...]: add foreign top-level windows for shell tests
-const EXTRA_ARGS = getArg('args', (APP_ENTRY && APP_ENTRY.args) || null); // --args="-quick -fullscreen": extra cmdline args appended after exe name
+// The app's skipIntro (lib/apps.js, docs/skip-intro.md): on by default for a
+// registered app; --no-skip-intro keeps the real intro. An explicit --input is
+// a route written against the real intro's timeline (most tests and every
+// perf-release workload), so it turns the whole skip off -- flags, INI and
+// registry too -- unless --skip-intro asks for it. Scripted presses never run
+// after --snapshot-load: the restore is already past the intro. A snapshot
+// fingerprints the command line, so load with the same skip flags you saved
+// with.
+const SKIP_INTRO = APP_ENTRY && !hasFlag('no-skip-intro') && (!getArg('input', null) || hasFlag('skip-intro'))
+  ? resolveSkipIntro(APP_ENTRY) : null;
+const SKIP_INTRO_INPUT = !!SKIP_INTRO && SKIP_INTRO.input.length > 0 && !getArg('snapshot-load', null);
+if (SKIP_INTRO) {
+  console.log(`[skip-intro] ${APP_ID}: ${SKIP_INTRO.method} -- ${SKIP_INTRO.why} [--no-skip-intro keeps the intro]`);
+} else if (APP_ENTRY && APP_ENTRY.skipIntro && !hasFlag('no-skip-intro')) {
+  console.log(`[skip-intro] ${APP_ID}: off beside an explicit --input (--skip-intro applies it anyway)`);
+} else if (hasFlag('skip-intro') && APP_ENTRY && !APP_ENTRY.skipIntro) {
+  console.log(`[skip-intro] ${APP_ID} has no skipIntro entry`);
+}
+// skipIntro args go first: Unreal reads the first bare token as its map URL.
+const EXTRA_ARGS = getArg('args', [SKIP_INTRO ? SKIP_INTRO.args : '', (APP_ENTRY && APP_ENTRY.args) || '']
+  .filter(Boolean).join(' ') || null); // --args="-quick -fullscreen": extra cmdline args appended after exe name (replaces app + skipIntro args)
 const AUDIO_OUT = getArg('audio-out', null); // --audio-out=file.pcm: write raw PCM to file
 // --audio-out-max=N: stop writing --audio-out after N bytes (the byte count
 // keeps running). The headless clock is batch-driven, so a fast app can render
@@ -2708,6 +2730,32 @@ async function main() {
     scheduledInput.push(...parseInputEntries(INPUT_SPEC.split(',')));
     scheduledInput.sort((a, b) => a.batch - b.batch);
   }
+  // skipIntro presses: absolute ones join the schedule now; `P<n>+<d>` ones
+  // wait for the guest's nth presented frame and are scheduled d batches after
+  // it. A frame is what host-imports reports through ctx.onGuestFrame for a
+  // DirectDraw, Glide or GPU (GL/D3D) present -- the surfaces a video plays
+  // on. GDI surface flushes are not counted: a launcher, log or splash window
+  // flushes many times before any video, so they would make n meaningless.
+  const skipIntroByPresent = [];
+  if (SKIP_INTRO_INPUT) {
+    for (const step of SKIP_INTRO.input) {
+      if (step.present) skipIntroByPresent.push(step);
+      else scheduledInput.push(...parseInputEntries([`${step.batch}:${step.action}`]));
+    }
+    scheduledInput.sort((a, b) => a.batch - b.batch);
+    skipIntroByPresent.sort((a, b) => a.present - b.present);
+  }
+  let skipIntroPresents = 0;
+  const skipIntroOnPresent = (batch) => {
+    skipIntroPresents++;
+    while (skipIntroByPresent.length && skipIntroByPresent[0].present <= skipIntroPresents) {
+      const step = skipIntroByPresent.shift();
+      const evs = parseInputEntries([`${batch + step.delay}:${step.action}`]);
+      console.log(`[skip-intro] present #${skipIntroPresents} at batch ${batch}: ${step.action} at batch ${batch + step.delay}`);
+      scheduledInput.push(...evs);
+      scheduledInput.sort((a, b) => a.batch - b.batch);
+    }
+  };
   // --auto-mouse=X0,Y0,X1,Y1[,PERIOD][,START]: a hand on the mouse, scripted.
   // The browser HUD can only measure what a person does live, which is not a
   // benchmark: nobody moves the pointer the same way twice. This sweeps it
@@ -3487,6 +3535,13 @@ async function main() {
     presentDxIfDirty(0);
     if (renderer && typeof renderer.repaint === 'function') renderer.repaint();
   };
+  if (skipIntroByPresent.length) {
+    const prevFrameHook = ctx.onGuestFrame;
+    ctx.onGuestFrame = frame => {
+      if (prevFrameHook) prevFrameHook(frame);
+      if (frame && frame.kind !== 'gdi' && skipIntroByPresent.length) skipIntroOnPresent(tickStateRef.batch);
+    };
+  }
   if (typeof h.dx_trace === 'function') {
     const rawDxTrace = h.dx_trace;
     // kind 5 = Present, 6 = Flip. Every other kind (Lock/Unlock/Blt/SetEntries)
@@ -7093,13 +7148,15 @@ async function main() {
         console.log(`[reg] imported ${n} entries from ${APP_ENTRY.localFileManifest}`);
       }
     }
-    if (APP_ENTRY && (APP_ENTRY.startupRegistry || APP_ENTRY.startupIni)) {
+    if (APP_ENTRY && (APP_ENTRY.startupRegistry || APP_ENTRY.startupIni || SKIP_INTRO)) {
       try {
         const { setRegValue, setIniValue } = require('../lib/storage');
-        for (const entry of APP_ENTRY.startupRegistry || []) {
+        const reg = [...(APP_ENTRY.startupRegistry || []), ...(SKIP_INTRO ? SKIP_INTRO.startupRegistry : [])];
+        const ini = [...(APP_ENTRY.startupIni || []), ...(SKIP_INTRO ? SKIP_INTRO.startupIni : [])];
+        for (const entry of reg) {
           setRegValue(entry.keyPath, entry.valueName, entry.type, entry.data);
         }
-        for (const entry of APP_ENTRY.startupIni || []) {
+        for (const entry of ini) {
           setIniValue(entry.fileName, entry.section, entry.key, entry.value);
         }
       } catch (_) {}

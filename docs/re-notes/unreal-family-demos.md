@@ -2427,3 +2427,36 @@ Evidence: `scratch/runs/20261210T0745Z-fold-vs-uop/`, docs/uop-tier-design.md §
 ## Unreal SE where the time goes; GlideDrv init assert (2026-12-10)
 
 See [deus-ex-unreal-where-time-goes-20261210.md](deus-ex-unreal-where-time-goes-20261210.md). Nyleve gameplay on windowed SoftDrv costs ~63 ms CPU per frame on the box, and the browser shows ~10 frames/s. Fullscreen SoftDrv gives no gain. Unreal SE GlideDrv asserts `CacheItems!=NULL` (`FGlideTMU::Flush` <- `UGlideRenderDevice::Init`). The fire.dll `mov r8,r/m8` and softdrv `rol r32,cl` loop heads stay threaded.
+
+### Intro skip (skipIntro, 2026-12-10)
+
+`lib/apps.js` `skipIntro`, applied by `test/run.js` by default and by the page
+with `?skip-intro` ([docs/skip-intro.md](../skip-intro.md)). Measured headless
+on box bx_3c5zy4sb, `--no-threads`, wall seconds from spawn, evidence
+`scratch/runs/20261210T1230Z-skip-intro/`.
+
+- **Deus Ex demo:** the intro is the in-engine map DX.dx: Eidos logo, then
+  ION Storm, then the rotating 3D logo, which loops. Nothing reaches the main
+  menu without Esc, which was still true at 300 s. A map argument and
+  `[URL] LocalMap` are both ignored. `LocalMap=DXOnly.dx` was retested
+  here: the frames were identical. Esc during the logo opens "Welcome to
+  DEUS EX" over it.
+  - The skip is `P8+0:keydown:27,P8+20:keyup:27`, Esc 8 DirectDraw presents
+    after the game window. That puts the menu up by 16 s.
+  - Present #1, at 12.2 s and batch ~83k, is too early: the press is lost.
+  - Present #20 gives the menu by 19 s, and #40 by 29 s.
+- **Unreal SE:** the castle flyby (Unreal.unr) is the menu background, and
+  "Press ESC to begin" is live from about 10 s. It does not block. The skip
+  puts the map URL `Nyleve.unr?game=UnrealI.SinglePlayer` before `-window`;
+  after `-window` it is ignored and the flyby still plays.
+  - With the URL, Nyleve gameplay is on screen by 16-20 s, with no flyby and
+    no menu.
+  - The cost is the map load, about 6 s more than the flyby.
+- **UT2003:** cannot be measured headless. It crashes at about 13 s with
+  "D3D9 software: missing vertex input v3", with or without
+  `--d3d9-renderer=software --d3d9-programmable`. That leaves the
+  `ut2003.ini` `LocalMap=Entry.ut2` (no NvidiaLogo) skip untested.
+- **Startup split:** for both UE1 demos the emulator-side load is small: node
+  start, wasm compile, VFS, DLL loads and DllMain total about 0.43 s. Before
+  the first game frame, Deus Ex spends about 11.6 s in guest engine init and
+  Unreal about 9 s; that time is spent in UE package loading.

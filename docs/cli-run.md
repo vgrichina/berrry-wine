@@ -1,5 +1,11 @@
 ## Run
 
+**Intro skips are on by default for registered apps.** An app's `skipIntro`
+(`lib/apps.js`, [skip-intro.md](skip-intro.md)) adds its game-side lever or
+scripted Esc. `--no-skip-intro` keeps the real intro. Any explicit `--input`
+turns the skip off unless `--skip-intro` is also given. One
+`[skip-intro]` line says what was applied.
+
 **Current deterministic clock selection (2026-12-03):** `test/run.js`
 defaults to `--clock=service --cpu-blocks-per-second=5000`. Guest milliseconds
 are `floor(total retired blocks across all instances * 1000 / rate)` plus
