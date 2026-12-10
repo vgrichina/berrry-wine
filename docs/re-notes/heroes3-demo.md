@@ -700,3 +700,62 @@ The ABBA timings were taken on a loaded laptop (load average about 7).
 Final `heap_ptr`, `free_list` and size census are identical between the arms, and so is the frame at batch 5580. Sol, Pinball, MSPaint and the Heroes II demo also give identical frames and heap state.
 
 In the browser (Threads mode, hardware WebGL), the load completes and the map is verified in both arms. The timings (control 8.1/8.6 s, patch 15.7/8.2 s) came at load averages of 14–38 from other agents, so they are smoke only.
+
+## Where the adventure-map CPU goes (2026-12-10, run 20261210T0500Z-h3-profile)
+
+Window: the Boat's fixed adventure-map window (held minimap drag from batch
+1873, `--cpu-window=1945:2993`, `--batch-size=200000 --thread-slices=1
+--screen=800x600 --live-present --repaint-every=1`), reproduced from a batch-1945
+snapshot on main 1980763f2, box bx_4g8duhhn (Zen 5, Node v24.22.1). Default
+clock: 143 publications, 67.6–70.1 ms user CPU per publication (the Boat's
+136.6 ms/pub over 136 publications was a Zen 4c E-core box; the scripts that
+drive it are in the run directory).
+
+`--cpu-prof-window=1945:2993`, 9405 ms sampled, bucketed by function name:
+
+| Rank | Bucket | Share | Notes |
+|---|---|---|---|
+| 1 | µop tier (`$uop_*`), game thread T0 | 37.5% | default on; the biggest single lever, owned by the µop-tier work |
+| 2 | x87 threaded handlers, Miles thread T1 | 19.2% | `$th_fpu_mem_ro` 8.3%, `$fpu_exec_mem_plain` 4.8%, `$fpu_exec_reg` 2.6%; x87 is 58% of T1 handler executions and **0 are fused**: `$x87_fuse_pass` has been `(return)` since d1c848083 |
+| 3 | threaded x86 handlers + memory helpers | 15.3% | |
+| 4 | headless JS renderer / present | 14.6% | `drawImage` 8.6%, `fillRect` 3.1%, `putImageData` 1.6%; harness-only |
+| 5 | other JS (host imports, run loop, threads) | 6.2% | |
+| 6 | other wasm (Win32, GDI, DirectDraw, audio) | 3.6% | |
+| 7 | decode / page cache / SMC watch | 3.3% | `$decode_block` 1.3%; almost all of it T1 re-decoding, see below |
+
+T1 (MSS32's mixer at 0x840000 plus MP3DEC.ASI at 0xcb0000) executes 21
+distinct code pages per audio tick: 0x841, 0x842, 0x844, 0x84d-0x84f,
+0x857-0x859, 0x85c, 0x85e, 0x86e, 0x86f, 0xcb4-0xcba, 0xcbc. A worker gets 16
+page indexes by default, so every tick evicted live pages and re-decoded them.
+Over the branch-clock run that is 950,323 T1 block decodes and 40,127 live
+evictions; with `expandedWorkerCodeCache: true` (layout 2, 32 worker indexes,
+already Warcraft III's setting for the same Miles worker) it is 4,667 decodes
+and 0 evictions. The re-decode cost is spread over decode, page publish, SMC
+watch and the cold first run of every fresh block, which is why it is bigger
+than the 3.3% decode bucket.
+
+A/B, same box, same module (sha256 bd223f3e…, byte-identical between arms;
+only the per-app layout differs), arms A / B (fix) / A2 (A again) alternating:
+
+| Clock | Reps | A median | B median | A2 median | B vs A | A2 vs A (null) | Paired B/A median |
+|---|---|---|---|---|---|---|---|
+| `--branch-clock` (identical work: 174 pubs every arm, one end-frame md5 across all 26 A/B frames) | 13 | 12628 ms | 11688 ms | 12645 ms | **−7.44%** | +0.13% | −5.99% (12 of 13 reps negative) |
+| default block-budget clock | 5 | 9692 ms (143 pubs) | 9183 ms (140 pubs) | 9969 ms | −5.25% | +2.86% | −5.25% |
+
+Per-pair A2/A spreads from −6.8% to +26% on this box, so the call rests on the
+medians and the 12-of-13 sign, not a single pair. Under the default clock the
+publication count moves (143 → 140) because block boundaries follow decode
+history; per publication that is 67.8 → 65.6 ms (−3.2%).
+
+`test/test-miles-worker-page-index.js` replays the measured 21-page set through
+`$page_create`'s clock eviction in a worker instance (layout 0: about 1,000
+evictions per 50 ticks; layout 2: none) and pins the policy for both Miles
+apps.
+
+Next levers, in order: the µop tier on T0 (owned elsewhere); re-enabling the
+x87 fold for T1's FMUL/FADD chains, which needs `$x87_fuse_pass` to keep the
+per-instruction phys80 payload and fault boundaries that d1c848083 requires.
+
+The layout is applied before any decode, so it changes cache behaviour from
+boot onward. Captures and snapshots recorded before this change reproduce the
+old cache with `--no-expanded-worker-code-cache`.
