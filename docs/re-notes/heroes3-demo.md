@@ -943,3 +943,17 @@ inc/dec, no-backedge/poor heads), and cost +2.5% instructions:u there (perf
 suite, reps 3, null band 0.4%). Deleted with the recognizers. The lever left on
 this route is 07e lowering `bswap` and one-operand `imul m32` (or
 `--uop-muldiv`), so the Miles loops enter the tier. Evidence: `scratch/runs/20261210T0745Z-fold-vs-uop/`, docs/uop-tier-design.md §35.
+
+## Exact2580 transport origins and current boundary (2026-12-10, 2592)
+
+Maintained `2e692a1bf` preserves ordinary pin identities across explicitly mapped
+permanent origins and derives phase continuation fields from the actual latest
+sealed chain. All102 missing2580 tar parts and8evidence gzip archives were
+reconstructed and SHA/length/fsync verified before one NEW strict integration.
+Both new drafts accurately name index44/OWN2297..2305 and696b/87segments to2993.
+Integration then CLOSED on a distinct contradictory MSS32.DLL SHA in retained
+identity.json, before staging or selection, and was never retried. All old
+receipts/pins remain unchanged; unique2592 is explicitly PARTIAL/unready and
+selected authority remains unique2556/sealed2265. Seven focused tests and locked
+build pass; no guest, boxes, CPU reruns or new performance claims. See
+[the exact-origin repair and blocker note](heroes3-exact-transport-origin-and-current-boundary-repair-20261210T2592.md).
