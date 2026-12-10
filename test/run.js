@@ -138,7 +138,7 @@ const { createBatchClock, createServiceClock } = require('../lib/batch-clock');
 const { cooperative: snapCooperative } = require('../lib/snapshot/session.js');
 const { createGuestClockSource } = require('../lib/guest-clock');
 const { createInputConsumptionTrace } = require('./input-consumption-trace');
-const { createStartupClock, defaultCliClockMode } = require('../lib/startup-clock');
+const { createStartupClock, defaultCliClockMode, defaultCpuBlocksPerSecond } = require('../lib/startup-clock');
 const { parseShellLaunchCommand, resolveShellLaunchPath, createWinExecReadiness } = require('../host.js');
 // Fixed memory-map addresses, from the map declared in src/00-regions.wat.
 const RegionMap = require('../lib/region-map.generated.js');
@@ -5069,7 +5069,8 @@ async function main() {
   if (!['batch', 'service'].includes(clockMode)) throw new Error('Unknown --clock mode');
   const serviceClock = !REAL_TICKS && clockMode === 'service';
   const batchClock = serviceClock
-    ? createServiceClock(Number(getArg('cpu-blocks-per-second', '5000')))
+    ? createServiceClock(Number(getArg('cpu-blocks-per-second', String(defaultCpuBlocksPerSecond({
+      appCpuBlocksPerSecond: APP_ENTRY?.cliCpuBlocksPerSecond })))))
     : createBatchClock(TICK_MS_PER_BATCH, tickCallStepMs);
   const tickState = batchClock.state;
   if (gameplayBench) {

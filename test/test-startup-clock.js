@@ -140,4 +140,32 @@ for (const [raw, endedAtRaw, offset, reason, guestAt50] of [
   assert.strictEqual(defaultCliClockMode({ startupClock: { factor: 1 } }), 'service',
     'an unusable mapping (no dilation) keeps the service clock');
 }
+// The service clock's modeled CPU: 5000 blocks/s unless the app registers
+// `cliCpuBlocksPerSecond`. Zuma Deluxe's BASS update thread costs ~9000 blocks
+// per wake; at 5000 blocks/s it is always overdue, starves the loading main
+// thread, and the title never draws (corpus sweep 2026-12-10). run.js must
+// read the registry, and every registered rate must be a usable one.
+{
+  const fs = require('fs'), path = require('path');
+  const { defaultCpuBlocksPerSecond } = require('../lib/startup-clock');
+  const { createServiceClock } = require('../lib/batch-clock');
+  assert.strictEqual(defaultCpuBlocksPerSecond({}), 5000, 'plain app: 5000 blocks/s');
+  assert.strictEqual(defaultCpuBlocksPerSecond({ appCpuBlocksPerSecond: 250000 }), 250000);
+  for (const bad of [0, -1, 1.5, '200000', NaN, Infinity])
+    assert.strictEqual(defaultCpuBlocksPerSecond({ appCpuBlocksPerSecond: bad }), 5000,
+      `unusable registered rate ${String(bad)} falls back to the default`);
+  const { APPS } = require('../lib/apps');
+  for (const [id, app] of Object.entries(APPS)) {
+    if (!app || app.cliCpuBlocksPerSecond === undefined) continue;
+    assert(Number.isSafeInteger(app.cliCpuBlocksPerSecond) && app.cliCpuBlocksPerSecond > 0,
+      `${id}.cliCpuBlocksPerSecond must be a positive safe integer`);
+    assert.doesNotThrow(() => createServiceClock(defaultCpuBlocksPerSecond({
+      appCpuBlocksPerSecond: app.cliCpuBlocksPerSecond })), `${id}: service clock accepts its rate`);
+  }
+  assert(APPS.zuma_deluxe && APPS.zuma_deluxe.cliCpuBlocksPerSecond >= 200000,
+    'zuma_deluxe registers a CPU that can pay for BASS (>= 200000 blocks/s drew the title)');
+  const runJs = fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8');
+  assert(/getArg\('cpu-blocks-per-second', String\(defaultCpuBlocksPerSecond\(\{\s*appCpuBlocksPerSecond: APP_ENTRY\?\.cliCpuBlocksPerSecond/.test(runJs),
+    'test/run.js takes the service clock rate default from the app registry');
+}
 console.log('PASS test-startup-clock');

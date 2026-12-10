@@ -1,5 +1,54 @@
 # Zuma Deluxe: current ordinary launch
 
+## Headless title black after one Flip: CLI CPU too slow for BASS, 2026-12-10
+
+Corpus sweep 2026-12-10 (`crash-sweep --seconds=60 --no-threads`, default
+service clock) ended Zuma on a black frame after one Flip; the 2026-10-06
+sweep drew the title. Headless CLI only; the browser runs its own clock.
+
+**Bisect** (title drawn by batch 30000, `--no-threads`, laptop): first bad
+`5d02d4d2e` "Repair CLI retired-work CPU/device service accounting", which
+introduced the aggregate service clock (5000 blocks/s by default). The batch
+clock still draws the title on current main (`--clock=batch`, 0% black). An
+earlier break, `c7e568b90` (DirectDraw display bpp defaults to the desktop's
+32), also blacked the title at that time (with WM_DISPLAYCHANGE/WM_MOVE/WM_SIZE
+neutralised it was still black; restoring a 16 default fixed it then), but it
+no longer matters: current main with the 32 default draws the title on the
+batch clock and with the fix below.
+
+**Cause.** Under the service clock a guest millisecond is 5 retired blocks
+summed over every thread. BASS (packed, loaded at 0x85f000 here, orig base
+0x10000000) runs an update thread (T3, `SleepEx(ms, TRUE)` loop returning to
+bass+0x22372) that costs ~9000 blocks per wake = 1.8 guest seconds at 5000
+blocks/s, far longer than its sleep period, so it is always overdue. In 30000
+batches it retired 47.9M of ~105M blocks (5269 wakes); with the batch clock
+12.0M (1329), at 500000 blocks/s 2.0M (478). The main thread, decoding
+resources through BASS/msvcrt, never reached the frame loop: `--count` on the
+frame-loop blocks 0x4687a0/0x468809/0x468849 = 0 under the service clock vs
+1267 frames under the batch clock. Rates 200000, 500000, 1000000 and 5000000
+(with `--stuck-after=0`) all draw the title by batch 30000; 50000 does not.
+
+**Fix.** `lib/apps.js` `zuma_deluxe.cliCpuBlocksPerSecond: 500000`, read by
+`test/run.js` through `lib/startup-clock.js` `defaultCpuBlocksPerSecond`
+(the flag still wins). The service clock itself is unchanged. 500000, not
+higher: at 1000000+ the **default** stuck detector ends the run near batch
+9290 (STUCK at 0x44be1a / 0x44beb2, a binary search in the image palettizer):
+main is parked for 12 batches while the cooperative BASS threads run, and
+those threads end every slice at the same EIP (0x88113b / 0x881372), which
+the detector's fingerprint cannot tell from idle. That detector gap is not
+fixed here. Test: `test/test-startup-clock.js` (registry default, invalid
+rates, Zuma's rate >= 200000, run.js reads the registry). Evidence
+`scratch/runs/20261210T1050Z-heap-zuma/` (`zuma/before.png` 100% black,
+`zuma/after*.png` title; sweep command on the fix: `ok content`, 6341 colours,
+47444 batches in 61 s on the laptop).
+
+Frame loop (SexyAppBase::Process-like, app object in esi): 0x46872b tests
+`[esi+0x4a8]`, frame time `[esi+0x488]/[esi+0x4a0]`, last time `[esi+0x48c]`,
+catch-up count `[esi+0x484]` (>= 10 with `[esi+0x502]` forces a draw),
+update `call [vtbl+0x14]` at 0x4687a4, draw `call [vtbl+0x18]` at 0x468813,
+Sleep at 0x468843. Message drain loop 0x468900 (PeekMessage PM_REMOVE /
+Translate / Dispatch); wndproc 0x470610 (GWL_USERDATA = app).
+
 ## D3DIM CPU presentation input ownership, 2026-11-21
 
 The retained native-play title run drew a visible title window but rejected
