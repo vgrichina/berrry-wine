@@ -1,5 +1,22 @@
 # Heroes of Might and Magic III Demo
 
+## Diagnostic-reference builder fixed; 2536 integration partial (2026-12-10)
+
+[Run2536](heroes3-diagnostic-reference-builder-fix-20261210T2536.md) publishes
+`f5c4ca953`: one reusable builder gives suite and resume identical explicit
+diagnostic references, verifies and retains each diagnostic's own exact bytes,
+and leaves ordinary runtime-pin traversal/conflict rejection unchanged.
+Node20/retained Node24 fixtures and locked build pass. The single NEW2536
+integration CLOSED before publication on a missing ordinary inherited pin:
+2504 `part-052.tar`, 7659520 bytes, SHA256 `d58f817e…0e7a6bc`.
+No pin was discarded or reclassified after failure; no retry, selected atomic
+generation, recovery map, staging or full-state inspection occurred.
+`unique2536/PARTIAL.json` explicitly says continuationReady=false; draft flags
+have no authority. All460 files in the prior2524/2528 scopes were checked
+unchanged twice by SHA/length and fsynced. Their failures and the sealed2201
+pair remain intact. Full recoverability is not proved. No guest/native replay,
+timing, new box, source/runtime migration or workers; Diablo2532 untouched.
+
 ## Atomic recovery metadata writer; 2528 integration incomplete (2026-12-10)
 
 [Run2528](heroes3-atomic-recovery-metadata-writer-20261210T2528.md) adds a
