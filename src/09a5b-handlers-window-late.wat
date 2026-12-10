@@ -3833,12 +3833,44 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
 
   ;; 695: LoadStringW — load UTF-16 string resource
   (func $handle_LoadStringW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $tmp i32) (local $wa i32) (local $chars i32)
+    (local $ret i32) (local $j i32)
     (call $push_rsrc_ctx (local.get $arg0))
-    (i32.store offset=0 (global.get $reg_base) (call $string_load_w
-      (local.get $arg1)                ;; string ID
-      (call $g2w (local.get $arg2))    ;; buffer (WASM ptr)
-      (local.get $arg3)))              ;; max chars
+    (if (call $shared_heap_address (local.get $arg2))
+      (then
+        ;; The consumer returns without accessing output for nonpositive counts.
+        ;; Its resource length is u16, so even INT_MAX consumes at most 65536
+        ;; output units including NUL. Bound before converting units to bytes.
+        (if (i32.gt_s (local.get $arg3) (i32.const 0))
+          (then
+            (local.set $chars (local.get $arg3))
+            (if (i32.gt_u (local.get $chars) (i32.const 65536))
+              (then (local.set $chars (i32.const 65536))))
+            (local.set $tmp (call $heap_alloc (i32.shl (local.get $chars) (i32.const 1))))
+            (if (local.get $tmp)
+              (then
+                (local.set $wa (call $g2w (local.get $tmp)))
+                ;; A miss/empty entry writes nothing, whereas count=1 on a
+                ;; nonempty entry writes NUL and also returns zero.
+                (i32.store16 (local.get $wa) (i32.const 0xffff))
+                (local.set $ret (call $string_load_w
+                  (local.get $arg1) (local.get $wa) (local.get $arg3)))
+                (if (i32.or (i32.ne (local.get $ret) (i32.const 0))
+                      (i32.eqz (i32.load16_u (local.get $wa))))
+                  (then
+                    (loop $scatter
+                      (call $gs16
+                        (i32.add (local.get $arg2) (i32.shl (local.get $j) (i32.const 1)))
+                        (i32.load16_u (i32.add (local.get $wa) (i32.shl (local.get $j) (i32.const 1)))))
+                      (local.set $j (i32.add (local.get $j) (i32.const 1)))
+                      (br_if $scatter (i32.le_u (local.get $j) (local.get $ret))))))
+                ;; The loader is synchronous; no span or temporary survives it.
+                (call $heap_free (local.get $tmp)))))))
+      (else
+        (local.set $ret (call $string_load_w
+          (local.get $arg1) (call $g2w (local.get $arg2)) (local.get $arg3)))))
     (call $pop_rsrc_ctx)
+    (i32.store offset=0 (global.get $reg_base) (local.get $ret))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
 
