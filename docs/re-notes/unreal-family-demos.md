@@ -2609,3 +2609,67 @@ Validation: the focused semantic-pixel regression (including original failure),
 GPS vertex test and broader software-backend test pass. The locked full build
 passes using supported Node 24.18.1; the final rebuilt-module headless retest
 again reaches decline 11 at batch 326. No renderer/raster/compiler edits.
+
+## UT2003 browser indexed-draw decline identified (2026-12-10, task 2680)
+
+The browser reason left UNKNOWN by task 2644 is now independently **decline
+11, table/pixel fog**, rather than an index/resource-linkage finding. Two fresh
+ordinary Chromium/SwiftShader WebGL launches from main
+`e8b3a6ca16f75253e7ef1dfd55db88fc51045bec`, using its installed original
+fixtures and module `ba27df4c6310d8bab61fce8bf660c3396fb442584f24a4fe64140611f8901410`,
+reproduce EIP `0x118eefec`, EAX `0x8876086c`, caller `0x118eeff5`.
+Guest reads solely diagnose the Win98 emulator's DirectX implementation.
+
+A run-local observer wraps the existing Wasm `host.log_i32` import, preserving
+the call, and reads the main instance synchronously when `$d9g_fail` logs its
+code. It records marker `0x44394750`, code `0x10b`, decline count 1 and reason
+counter 27 = 1 (all other reason counters zero). The corrected observation is:
+
+```
+IDirect3DDevice8::DrawIndexedPrimitive(
+  this=0x18722048, Type=4 /* TRIANGLELIST */, MinIndex=0,
+  NumVertices=6, StartIndex=3855, PrimitiveCount=4)
+SetIndices retained BaseVertexIndex=0; index format=101 /* INDEX16 */
+stream 0: buffer=0x11c79e1c, offset=0, stride=40
+FOGENABLE(28)=1, FOGTABLEMODE(35)=3 /* LINEAR */, FOGCOLOR(34)=0
+FOGSTART(36)=0.9999847412109375, FOGEND(37)=1
+FOGVERTEXMODE(140)=0; bound guest VS=0, PS=0
+```
+
+The native descriptor agrees on triangle/primitive count, minimum/vertex
+count and index format. The decline occurs in `src/09akg-d3d9-gps.wat`'s
+`$d9g_draw_try`: enabled fog plus nonzero render state 35 returns 11 before
+pixel-stage lowering. `$d3d9_draw_buffer` initializes EAX to INVALIDCALL before
+this call and clears it only on successful return. Thus the crash's EAX is
+the initialized failure value left by a fail-fast renderer trap; it does not
+prove invalid guest arguments. Individual index values were not retained, so
+their range is not independently asserted.
+
+Microsoft's [D3D8 indexed-draw contract](https://learn.microsoft.com/en-us/previous-versions/windows/embedded/ms889293(v=msdn.10))
+defines the five arguments and retained SetIndices base.
+Its [fog-state contract](https://learn.microsoft.com/en-us/windows/win32/direct3d9/fog-state)
+and [pixel-fog procedure](https://learn.microsoft.com/en-us/windows/win32/direct3d9/pixel-fog)
+identify enabled LINEAR table mode as pixel fog, with floating-point start/end
+bits carried in DWORD states. This matches the exact producer refusal.
+Static D3D8 `RasterCaps=0x00600190` also includes FOGTABLE (`0x100`), despite
+that explicit unsupported lowering. Removing that capability has not been
+tested and is not claimed to fix the original rendered route.
+
+This closes task 2680 with a precise evidenced **renderer-core blocker**.
+No renderer fallback, fog-state patch, capability change, software table-fog
+implementation, shader/raster edit, or gameplay/performance acceptance was
+made. Laptop core ownership remains protected; the board reports the exact
+condition. The separate headless batch-326 failure remains separate evidence.
+
+Evidence: `scratch/runs/ut2003-browser-contract-20261210T2680/`, including
+`observation.json`, the synchronous observer, browser logs, selected fatal
+dialog PNG and finite native-supervisor receipts. The first observer used
+the slow-only address translator: its zero argument fields are invalid and
+explicitly excluded; its decline code agrees with the corrected fresh run.
+The run-local assertion checks exact call/caller/state/decline agreement.
+No snapshots, capture/seal chain, benchmark box or timing result was produced.
+Validation: the run-local API/state assertions and Node 24.18.1 locked full
+build pass (build wall-time warning only); both actual browser scopes exit 0
+with `leaked:false`, while their guest runtime outcome remains failed. The
+extra focused-suite attempt did not launch because all weighted emulator
+slots were occupied; it is not counted as a test pass.
