@@ -3,6 +3,9 @@
 // Only this explicit builder API admits their own bytes without traversing the
 // historical declarations inside them. Closure's runtime-pin rules stay intact.
 const path = require('node:path');
+const fs = require('node:fs');
+const cp = require('node:child_process');
+const zlib = require('node:zlib');
 const T = require('./recovery-metadata.cjs');
 const check = (v, m) => { if (!v) throw Error('recovery documents: ' + m); };
 
@@ -25,19 +28,29 @@ function retainDiagnostic(closure, reference) {
   return closure.add(diagnosticPin(reference), false);
 }
 
-function buildDocuments({closure, resume, suite, diagnostics}) {
+function buildDocuments({closure, resume, suite, diagnostics, historicalFields = []}) {
   check(resume && suite && diagnostics && Object.keys(diagnostics).length,
     'resume, suite and named diagnostics required');
   const references = {};
+  check(Array.isArray(historicalFields) && new Set(historicalFields).size === historicalFields.length &&
+    historicalFields.every(name => Object.hasOwn(diagnostics, name)), 'explicit historical fields');
   for (const [name, pin] of Object.entries(diagnostics)) {
     check(/^[A-Za-z][A-Za-z0-9_]*$/.test(name) &&
-      !Object.hasOwn(resume, name) && !Object.hasOwn(suite, name) &&
+      (historicalFields.includes(name) || (!Object.hasOwn(resume, name) && !Object.hasOwn(suite, name))) &&
       !Object.hasOwn(Object.prototype, name), 'diagnostic field collision');
     check(pin && Object.keys(pin).sort().join(',') === 'bytes,path,sha256',
       'exact diagnostic pin required');
     const reference = {kind: 'immutable-diagnostic', evidenceFile: pin.path,
       bytes: pin.bytes, sha256: pin.sha256};
     retainDiagnostic(closure, reference);
+    if (historicalFields.includes(name)) {
+      check(Object.hasOwn(resume, name) || Object.hasOwn(suite, name), 'missing historical field');
+      for (const document of [resume, suite]) if (Object.hasOwn(document, name)) {
+        const bytes = T.json(document[name]);
+        check(bytes.length === pin.bytes && T.sha(bytes) === pin.sha256,
+          'historical field must retain exact complete value');
+      }
+    }
     references[name] = reference;
   }
   // Both outputs get the same classification; no field-specific hand assembly.
@@ -45,4 +58,94 @@ function buildDocuments({closure, resume, suite, diagnostics}) {
     diagnostics: Object.values(references)};
 }
 
-module.exports = {buildDocuments, diagnosticPin, retainDiagnostic};
+const transportCaveat = 'Container bytes are not verified; original declarations are historical. Required installed inputs and every recoverable object are verified separately.';
+function exactPin(pin) {
+  check(pin && Object.keys(pin).sort().join(',') === 'bytes,path,sha256', 'exact transport evidence pin');
+  diagnosticPin({kind: 'immutable-diagnostic', evidenceFile: pin.path,
+    bytes: pin.bytes, sha256: pin.sha256});
+  return pin;
+}
+function verifiedBytes(closure, pin) {
+  const file = closure.add(pin, false), git = /^git:([a-f0-9]{40}):(.+)$/.exec(file.origin);
+  const bytes = git ? cp.execFileSync('git', ['show', git[1] + ':' + git[2]],
+    {cwd: closure.gitRoot, maxBuffer: closure.limits.maxBytes,
+      timeout: Math.max(1, closure.deadline - Date.now())}) : fs.readFileSync(file.origin);
+  check(bytes.length === file.bytes && T.sha(bytes) === file.sha256, 'transport input changed');
+  closure.guard();
+  return bytes;
+}
+// Explicit opt-in for this installed-object transport format. The original
+// receipt remains byte-identical. No filename heuristic or ENOENT exception.
+// Call before traversing roots, and retain the reference in the recovery map.
+function retainHistoricalTransport(closure, reference) {
+  try {
+    check(reference && reference.kind === 'historical-disposable-transport-v1' &&
+      Object.keys(reference).sort().join(',') ===
+        'caveat,cleanupReceipt,declarations,installReceipt,kind,objectManifest' &&
+      reference.caveat === transportCaveat, 'explicit transport role');
+    for (const key of ['declarations', 'objectManifest', 'installReceipt', 'cleanupReceipt']) exactPin(reference[key]);
+    const rows = JSON.parse(verifiedBytes(closure, reference.declarations));
+    const plan = JSON.parse(verifiedBytes(closure, reference.objectManifest));
+    const installed = JSON.parse(verifiedBytes(closure, reference.installReceipt));
+    const cleaned = JSON.parse(verifiedBytes(closure, reference.cleanupReceipt));
+    check(Array.isArray(rows) && rows.length && rows.every(row => row &&
+      Object.keys(row).sort().join(',') === 'bytes,objects,path,sha256' &&
+      Array.isArray(row.objects) && row.objects.length), 'transport declaration schema');
+    for (const {objects, ...pin} of rows) exactPin(pin);
+    check(plan.schemaVersion === 1 && Array.isArray(plan.files) && plan.files.length &&
+      Array.isArray(plan.objects) && plan.objects.length, 'object manifest schema');
+    check(installed.identity?.pass === true && installed.identity.source === plan.sourceCommit &&
+      installed.reconstruction?.pass === true && installed.reconstruction.files === plan.files.length &&
+      installed.reconstruction.objects === plan.objects.length &&
+      installed.reconstruction.logicalBytes === plan.logicalBytes &&
+      installed.reconstruction.transportBytes === plan.transportBytes &&
+      cleaned.pass === true && cleaned.allTransferredFilesRecoveredFromPinnedGitOrOriginals === true &&
+      cleaned.exactReconstructionProvenOfflineAndRemote === true && cleaned.noUniqueArtifactRemoved === true &&
+      cleaned.parts === rows.length && cleaned.objects === plan.objects.length,
+    'installation and cleanup receipts');
+    const objects = new Map(plan.objects.map(o => [o.name, o]));
+    check(objects.size === plan.objects.length, 'duplicate objects');
+    const declared = rows.flatMap(row => row.objects);
+    check(new Set(rows.map(row => row.path)).size === rows.length &&
+      declared.length === objects.size && new Set(declared).size === objects.size &&
+      declared.every(name => objects.has(name)), 'complete container object declarations');
+    closure.historicalTransportReceipt(reference.declarations);
+    const recovered = new Set(), inputs = new Set(); let logicalBytes = 0;
+    for (const file of plan.files) {
+      closure.guard();
+      check(Object.keys(file).sort().join(',') === 'bytes,origin,parts,path,sha256',
+        'unknown required input role or schema');
+      const {path: name, bytes, sha256} = file, pin = exactPin({path: name, bytes, sha256});
+      check(!inputs.has(name) && Array.isArray(file.parts) && file.parts.length, 'required input schema');
+      inputs.add(name); logicalBytes += bytes;
+      const raw = verifiedBytes(closure, pin); let offset = 0;
+      for (const part of file.parts) {
+        const o = objects.get(part);
+        check(o && Object.keys(o).sort().join(',') === 'bytes,name,rawBytes,rawSha256,sha256' &&
+          Number.isSafeInteger(o.rawBytes) && o.rawBytes > 0 && offset + o.rawBytes <= raw.length,
+        'unknown object or object bounds');
+        const piece = raw.subarray(offset, offset + o.rawBytes); offset += o.rawBytes;
+        check(T.sha(piece) === o.rawSha256, 'required object drift');
+        if (!recovered.has(part)) {
+          const gzip = zlib.gzipSync(piece);
+          check(gzip.length === o.bytes && T.sha(gzip) === o.sha256, 'object recipe drift');
+          recovered.add(part);
+        }
+      }
+      check(offset === raw.length, 'complete required input');
+      closure.add(pin); // Its live dependencies still undergo ordinary traversal.
+    }
+    check(recovered.size === objects.size && logicalBytes === plan.logicalBytes &&
+      plan.objects.reduce((sum, o) => sum + o.bytes, 0) === plan.transportBytes,
+    'complete required object recovery');
+    closure.add(reference.declarations);
+    closure.add(reference.objectManifest);
+    closure.add(reference.installReceipt); closure.add(reference.cleanupReceipt);
+    return {kind: reference.kind, containers: rows.length, requiredInputs: inputs.size,
+      recoveredObjects: recovered.size, logicalBytes, containerBytesVerified: false,
+      caveat: transportCaveat};
+  } catch (error) { closure.failed = true; throw error; }
+}
+
+module.exports = {buildDocuments, diagnosticPin, retainDiagnostic,
+  retainHistoricalTransport, transportCaveat};

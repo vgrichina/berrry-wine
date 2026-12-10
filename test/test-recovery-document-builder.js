@@ -62,6 +62,84 @@ try {
     suite: runtime, diagnostics: {closedFailure: evidence}}), /field collision/);
   assert.throws(() => B.buildDocuments({closure: new T.Closure(), resume: runtime,
     suite: runtime, diagnostics: {closedFailure: {...evidence, bytes: evidence.bytes + 1}}}), /artifact drift/);
+  // A deleted container is admitted only by a complete installed-object proof.
+  const zlib = require('node:zlib');
+  const object = zlib.gzipSync(Buffer.from('live'));
+  const name = pin.sha256 + '.gz';
+  const container = {path: path.join(temp, 'deleted.tar'), bytes: 10240,
+    sha256: 'a'.repeat(64), objects: [name]};
+  const put = (name, value) => {
+    const file = path.join(temp, name); fs.writeFileSync(file, T.json(value)); return T.pin(file);
+  };
+  const declarations = put('transport.json', [container]);
+  const plan = {schemaVersion: 1, sourceCommit: 'f'.repeat(40),
+    files: [{...pin, origin: live, parts: [name]}], objects: [{name, bytes: object.length,
+      sha256: T.sha(object), rawBytes: pin.bytes, rawSha256: pin.sha256}],
+    logicalBytes: pin.bytes, transportBytes: object.length};
+  const objectManifest = put('objects.json', plan);
+  const installReceipt = put('installed.json', {identity: {pass: true, source: plan.sourceCommit},
+    reconstruction: {pass: true, files: 1, objects: 1,
+      logicalBytes: plan.logicalBytes, transportBytes: plan.transportBytes}});
+  const cleanupReceipt = put('cleanup.json', {pass: true,
+    allTransferredFilesRecoveredFromPinnedGitOrOriginals: true,
+    exactReconstructionProvenOfflineAndRemote: true, noUniqueArtifactRemoved: true,
+    parts: 1, objects: 1});
+  const transport = {kind: 'historical-disposable-transport-v1', declarations,
+    objectManifest, installReceipt, cleanupReceipt, caveat: B.transportCaveat};
+  const tc = new T.Closure(), proof = B.retainHistoricalTransport(tc, transport);
+  tc.add(declarations); tc.assertUnchanged();
+  assert.equal(proof.recoveredObjects, 1); assert.equal(proof.containerBytesVerified, false);
+  assert(!tc.files.has(container.path));
+  assert.deepEqual(JSON.parse(fs.readFileSync(declarations.path)), [container]);
+  // An ordinary pin, regardless of its name or prior transport evidence, stays live.
+  assert.throws(() => tc.scan({runtime: container}), /ENOENT/);
+  assert.throws(() => tc.assertUnchanged(), /failed closure/);
+  for (const change of [{kind: 'unknown-role'}, {caveat: 'verified tar'}]) {
+    const c = new T.Closure();
+    assert.throws(() => B.retainHistoricalTransport(c, {...transport, ...change}), /explicit transport role/);
+    assert.throws(() => c.assertUnchanged(), /failed closure/);
+  }
+  const dc = new T.Closure(); B.retainHistoricalTransport(dc, transport);
+  assert.throws(() => dc.scan({required: contradictory}), /conflicting pin/);
+  for (const [label, changed, error] of [
+    ['unknown-input-role', {...plan, files: [{...plan.files[0], role: 'disposable'}]}, /unknown required input role/],
+    ['unknown-object', {...plan, files: [{...plan.files[0], parts: ['unknown']}]}, /unknown object/],
+    ['tampered-object', {...plan, objects: [{...plan.objects[0], rawSha256: '0'.repeat(64)}]}, /required object drift/],
+    ['tampered-recipe', {...plan, objects: [{...plan.objects[0], sha256: '0'.repeat(64)}]}, /object recipe drift/]
+  ]) {
+    const c = new T.Closure();
+    const manifest = put(label + '.json', changed);
+    assert.throws(() => B.retainHistoricalTransport(c, {...transport, objectManifest: manifest}), error);
+    assert.throws(() => c.assertUnchanged(), /failed closure/);
+  }
+  const historical = {closed: true, expected: pin, actual: contradictory};
+  const fieldPin = put('old-field.json', historical);
+  const hc = new T.Closure();
+  const fields = B.buildDocuments({closure: hc, resume: runtime,
+    suite: {...runtime, inventory: historical}, diagnostics: {inventory: fieldPin},
+    historicalFields: ['inventory']});
+  assert.deepEqual(fields.suite.inventory, fields.resume.inventory);
+  hc.scan(fields.suite); hc.assertUnchanged();
+  assert.deepEqual(JSON.parse(fs.readFileSync(fieldPin.path)), historical);
+  assert.throws(() => B.buildDocuments({closure: new T.Closure(), resume: runtime,
+    suite: {...runtime, inventory: {...historical, closed: false}},
+    diagnostics: {inventory: fieldPin}, historicalFields: ['inventory']}), /exact complete value/);
+  const td = path.join(temp, 'transport-generation');
+  const selectedTransport = T.publish({directory: td, generation: 'installed', files: {
+    'resume.json': T.json({...fields.resume, transport}),
+    'suite.json': T.json({...fields.suite, transport}), 'receipt.json': fs.readFileSync(declarations.path)},
+    validate: pending => {
+      const c = new T.Closure(); B.retainHistoricalTransport(c, transport);
+      B.retainDiagnostic(c, fields.diagnostics[0]);
+      for (const doc of ['resume', 'suite']) c.scan(JSON.parse(fs.readFileSync(path.join(pending, doc + '.json'))));
+      c.assertUnchanged();
+    }});
+  assert.equal(T.readGeneration(td).directory, selectedTransport.directory);
+  fs.unlinkSync(live);
+  assert.throws(() => B.retainHistoricalTransport(new T.Closure(), transport), /ENOENT/);
+  fs.writeFileSync(live, 'evil');
+  assert.throws(() => B.retainHistoricalTransport(new T.Closure(), transport), /artifact drift/);
+  fs.writeFileSync(live, 'live');
   fs.appendFileSync(diagnostic, 'tampered');
   assert.throws(() => closure.assertUnchanged(), /origin changed after validation/);
   assert.throws(() => B.buildDocuments({closure: new T.Closure(), resume: runtime,

@@ -33,6 +33,7 @@ class Closure {
     check(Number.isSafeInteger(timeoutMs) && timeoutMs > 0, 'finite timeout');
     this.deadline = Date.now() + timeoutMs;
     this.files = new Map(); this.identities = new Map(); this.scanned = new Set();
+    this.transportReceipts = new Map();
     this.stats = {references: 0, nodes: 0, hashedFiles: 0, hashedBytes: 0, jsonFiles: 0};
   }
   guard() { check(Date.now() <= this.deadline, 'closure deadline'); }
@@ -107,9 +108,28 @@ class Closure {
       const data = record.json || (git ? b : fs.readFileSync(origin));
       check(data && data.length === record.bytes && (record.json || sha(data) === record.sha256), 'JSON identity');
       const value = JSON.parse(data); this.scanned.add(x.path); this.stats.jsonFiles++;
-      this.scan(value);
+      const historical = this.transportReceipts.get(x.path);
+      if (historical) {
+        check(historical.sha256 === x.sha256 && historical.bytes === record.bytes,
+          'transport receipt identity');
+        // Only this exact receipt's declarations are historical. An ordinary
+        // pin for any container elsewhere still takes the normal strict path.
+        check(Array.isArray(value) && value.every(row => row &&
+          Object.keys(row).sort().join(',') === 'bytes,objects,path,sha256' &&
+          Array.isArray(row.objects) && row.objects.every(n => typeof n === 'string')),
+        'transport declaration schema');
+        this.scan(value.map(({path: containerFile, ...row}) => ({containerFile, ...row})));
+      } else this.scan(value);
     }
     return this.files.get(x.path);
+  }
+  historicalTransportReceipt(x) {
+    check(!this.scanned.has(x.path), 'transport role must precede traversal');
+    const f = this.add(x, false);
+    const previous = this.transportReceipts.get(x.path);
+    check(!previous || (previous.bytes === f.bytes && previous.sha256 === f.sha256),
+      'conflicting transport role');
+    this.transportReceipts.set(x.path, {bytes: f.bytes, sha256: f.sha256});
   }
   scan(value) {
     check(!this.failed, 'failed closure cannot be reused');
