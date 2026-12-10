@@ -1,5 +1,44 @@
 # Crusaders of Might and Magic (demo)
 
+## Current-main startup investigation, 2026-12-10
+
+The bounded registered Node 24.18.1 launch
+`node test/run.js --app=crusaders_mm_demo --no-build --quiet-api --max-seconds=30 --max-batches=50000`
+fails before PE loading with `ENOENT` for `installed/crusaders demo.exe`.
+The installed directory contains zero files; its manifest is also absent.
+The native supervisor closed with exit 1 and `leaked:false`. No Wasm module,
+guest dialog, DLL enumeration or title/menu transition was executed in this
+run. The current prompt problem's runtime cause remains unknown.
+
+Laptop sync requested on the messageboard: the exact complete
+`test/binaries/win98-games-a-d/Crusaders MM demo-D3D/installed/` tree and
+`.wine-assembly-browser.json`, including `crusaders demo.exe`, `gfx_d3d.dll`,
+`gfx_sw.dll`, `uz.dll`, `mss32.dll` and the original data directories. The
+historical browser run counted 358 fixture files; the missing manifest
+prevents verifying today's complete mounted-file list. No substitute binary
+or protection change was used.
+
+Source review finds `MessageBoxA` calls the common native modal implementation
+(`src/09a5-handlers-window.wat`), `MB_YESNO` creates IDYES=6 and IDNO=7
+buttons (`src/09c3-controls.wat`), and modal completion restores the chosen
+result to EAX (`src/09c3a-dialog-runtime.wat`). CLI `dlg-cmd` sends
+`WM_COMMAND` to the active native modal. These are source observations, not
+an execution trace of this game's enumeration or response branch. Historical
+No/Yes software selection and browser Yes D3D selection below remain separate
+ordinary choices; they do not justify adding automatic prompt answers.
+
+The existing IDNO regression initially failed compilation because its helper
+still referenced retired `$esp`. Migrating that helper to the current
+`reg_base` stack register makes it pass: IDNO closes the modal and returns 7
+despite a visible edit control competing for command 7. The existing Worker
+shadow click/Enter regression also passes. This repairs regression coverage,
+not the game's runtime. No guest runtime or registered configuration changed.
+
+Evidence: `scratch/runs/crusaders-startup-20261210T2668/` (fixture audit,
+ordinary launch failure and supervisor receipt, before/after focused logs).
+The [performance preparation entry](../perf/crusaders-startup-preparation-20261210.md)
+records the remaining route prerequisites; no timing or current menu claim.
+
 3DO, 1999. Fixture: `test/binaries/win98-games-a-d/Crusaders MM demo-D3D`,
 installed tree at `installed/` (`crusaders demo.exe`, `gfx_d3d.dll`,
 `gfx_sw.dll`, `uz.dll` = Info-ZIP UnZip32 5.4, Miles `mss32.dll`;
