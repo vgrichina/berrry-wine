@@ -17,7 +17,7 @@ const extraWat = String.raw`
     (call $fpu_exec_mem (local.get $group) (local.get $op) (local.get $guest))
     (call $fpu_pop))
   (func (export "test_pipeline_read") (param $guest i32) (result f64)
-    (call $x87_pipeline_load (local.get $guest) (i32.const 1)))
+    (f64.reinterpret_i64 (call $gl64 (local.get $guest))))
   (func (export "test_x87_store")
       (param $guest i32) (param $group i32) (param $op i32) (param $value f64)
     (local $i i32)

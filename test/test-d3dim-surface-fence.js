@@ -71,12 +71,12 @@ async function main() {
       (func (export "test_lazy_float") (param $wa i32) (param $pipeline i32) (result i32)
         (if (local.get $pipeline) (then
           (return (i32.reinterpret_f32 (f32.demote_f64
-            (call $x87_pipeline_load (call $w2g (local.get $wa)) (i32.const 0)))))))
+            (f64.promote_f32 (f32.reinterpret_i32 (call $gl32_native (call $w2g (local.get $wa))))))))))
         (call $fpu_exec_mem (i32.const 1) (i32.const 0) (call $w2g (local.get $wa)))
         (i32.reinterpret_f32 (f32.demote_f64 (call $fpu_pop))))
       (func (export "test_lazy_wide") (param $wa i32) (param $pipeline i32) (result i64)
         (if (local.get $pipeline) (then
-          (return (i64.reinterpret_f64 (call $x87_pipeline_load (call $w2g (local.get $wa)) (i32.const 1))))))
+          (return (i64.reinterpret_f64 (f64.reinterpret_i64 (call $gl64 (call $w2g (local.get $wa))))))))
         (call $fpu_exec_mem (i32.const 5) (i32.const 0) (call $w2g (local.get $wa)))
         (i64.reinterpret_f64 (call $fpu_pop)))
       (func (export "test_lazy_arm") (param $this i32) (param $on i32)
