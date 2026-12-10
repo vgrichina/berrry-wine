@@ -15,6 +15,20 @@ raw globals confirm branch charging was active in both instances.
 See the [GTA2 clock diagnosis](re-notes/gta2-presenting-window-clock-diagnosis-20261203.md)
 for original ledger evidence and bounded presentation-window selection.
 
+**The rate is the CPU the guest believes it has, and it can be changed
+mid-run:** `--input=B:cpu-rate:N` or, in a `--control --frozen` session,
+`{"action":"cpu-rate","rate":N}` re-prices every later block at `1000/N` ms and
+keeps the current millisecond (the ledger's paused offset absorbs the
+difference; WAT readers re-attach). A snapshot saved afterwards carries the
+rate in its `clock` part and restores it under the original launch flag.
+Reach for it when real-time work paid per guest second -- a software audio
+mixer -- outgrows the modeled CPU: GTA III's Miles mixer + reverb3 cost ~3M
+blocks per guest second in an alley, 15x a 200000 blocks/s CPU, so the mixer
+holds Miles' lock and the game gets a frame every few dozen guest seconds.
+Booting at 200000 and switching to 5000000 at first control keeps a boot cheap
+and the game unstarved ([GTA III notes](re-notes/gta3.md)). Refused under
+`--threads` (Worker clocks keep the launch rate).
+
 `--trace-input-dispatch` adds bounded CLI input timing observations (at most
 1,000 records plus one suppression notice per process). It works with
 `--quiet-api --quiet-blocks`; without the trace flag, existing output stays

@@ -2190,6 +2190,15 @@ async function main() {
         const ms = Number(parts[2]);
         if (!Number.isFinite(ms) || ms <= 0) throw new Error(`tick-ms needs a positive ms value, got ${parts[2]}`);
         scheduledInput.push({ batch, action: 'tick-ms', ms });
+      } else if (kind === 'cpu-rate') {
+        // B:cpu-rate:N — from this batch on, the service clock prices a block
+        // at 1000/N ms (--cpu-blocks-per-second, changed mid-run; the current
+        // millisecond is kept). Boot cheaply on a slow modeled CPU, then give
+        // real-time work paid per guest second (a software audio mixer) a CPU
+        // it can keep up on. Control: {"action":"cpu-rate","rate":N}.
+        const rate = Number(parts[2]);
+        if (!Number.isSafeInteger(rate) || rate <= 0) throw new Error(`cpu-rate needs a positive integer, got ${parts[2]}`);
+        scheduledInput.push({ batch, action: 'cpu-rate', rate });
       } else if (kind === 'spin-park-k') {
         // B:spin-park-k:N — from this batch on, the spin-park threshold is N
         // (0 = off) on every guest thread. --spin-park-k/--no-spin-park are
@@ -5008,6 +5017,15 @@ async function main() {
   const startupClock = createStartupClock(STARTUP_CLOCK_CFG);
   if (serviceClock && (startupClock.active || gameplayBench))
     throw new Error('Scripted clock mappings require --clock=batch');
+  // B:cpu-rate:N / control {"action":"cpu-rate"}: re-price a block mid-run,
+  // keeping the current guest millisecond (lib/batch-clock.js). A --threads
+  // Worker builds its own clock from the launch rate, so it is refused there.
+  const setCpuRate = rate => {
+    if (!serviceClock || !batchClock.setBlocksPerSecond)
+      throw new Error('cpu-rate needs the service clock (--clock=service)');
+    if (WORKER_THREADS) throw new Error('cpu-rate: --threads Worker clocks keep the launch rate');
+    return batchClock.setBlocksPerSecond(rate);
+  };
   ctx.startupClock = startupClock;
   if (startupClock.active && !REAL_TICKS) {
     const ticks = batchClock.getTicks, peek = batchClock.batchTicks;
@@ -8750,6 +8768,13 @@ async function main() {
       return { batch: tickState.batch | 0, tickMs: batchClock.getTickMsPerBatch(),
         guestMs: batchClock.batchTicks() };
     }
+    if (cmd.action === 'cpu-rate') {
+      if (!controlFrozen) throw new Error('cpu-rate requires frozen mode');
+      const before = batchClock.batchTicks();
+      setCpuRate(Number(cmd.rate));
+      return { batch: tickState.batch | 0, rate: batchClock.getBlocksPerSecond(),
+        guestMsBefore: before, guestMs: batchClock.batchTicks() };
+    }
     if (cmd.action === 'step') {
       if (!controlFrozen) throw new Error('step requires frozen mode (launch with --frozen or send frozen on)');
       if (controlStepWaiter) throw new Error('another step command is still running');
@@ -9488,6 +9513,9 @@ async function main() {
       } else if (ev.action === 'tick-ms') {
         batchClock.setTickMsPerBatch(ev.ms);
         logs.push(`[input] tick-ms ${batchClock.getTickMsPerBatch()} at batch ${batch} (guest ${batchClock.batchTicks()}ms)`);
+      } else if (ev.action === 'cpu-rate') {
+        setCpuRate(ev.rate);
+        logs.push(`[input] cpu-rate ${ev.rate} at batch ${batch} (guest ${batchClock.batchTicks()}ms)`);
       } else if (ev.action === 'spin-park-k') {
         if (instance.exports.set_spin_park_k) instance.exports.set_spin_park_k(ev.k);
         threadManager.setWasmGlobalAll('set_spin_park_k', ev.k);

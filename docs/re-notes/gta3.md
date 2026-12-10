@@ -429,14 +429,84 @@ a full window skips slots whose id is in them. Test:
   samples were in mss32/reverb3, and game speed fell from ~3.3 batches per
   game-ms early on to ~30 (about 12 game-ms per wall second at ~400
   batches/s). Mission 1 took ~2.06M batches, ~25 wall hours at the early
-  rate. Turning the reverb off (game audio options) or making the Miles
-  mixer cheaper is the next lever.
+  rate. **Superseded below:** the cause is the modeled CPU, not a slow or
+  over-firing Miles.
+
+### Perf: the "10x slowdown" is the 200000 blocks/s CPU model (2026-12-10, evidence `scratch/runs/20261210-gta3-perf/`)
+
+Box `bx_ksx9q5ub` (4 vCPU / 8 GB x86-64, Node 24.22.1), build `626485504`
+(wasm sha256 `bd223f3e...76ce7`), same flags as the play runs. The slow
+stretches of mission 1 (30-80 batches per game-ms near the hideout,
+840-890,-300..-318) are where 8-Ball's hideout alley turns on Miles' room
+reverb; on the street the same run did 1.7-2.6.
+
+- **What the guest is doing.** GTA III picks the provider "Miles Fast 2D
+  Positional Audio" (id 9 in its provider table at `0x730118`, stride
+  `0x54`; `[0x942fb8]` = 9). v1.0 has no DS3D-hardware autodetect (only the
+  EAX 3 and Miles Fast 2D strings exist in the exe), so on real Windows
+  with no `gta3.set` it mixes in software too. Mixing is ADPCM decode
+  (`mss32` `0x2113d68c` loop, MMX), resampling (`0x2113c840`) and, in the
+  alley, `reverb3.flt` (x87 comb filter, `0x24601d9b`, loaded at
+  `0x12fb000`). It runs on the MSS timer thread (T2, 5 ms wait) and on main
+  from the Miles `SetTimer` callback, both under Miles' global mutex
+  (main's `0x211105aa` wait). Output is one 32 kHz stereo 16-bit 96 KB
+  DirectSound buffer, filled in 1 KB `Lock`s; the 64 KB voice is never
+  locked by the guest.
+- **Demand, measured where the mixer is not starved** (alley at 5M/s): T2
+  alone retires 2.9-3.6M blocks per guest second, about 74 blocks per
+  output frame. Street: ~0.5M/s.
+- **Why 200000 blocks/s falls over.** That is ~15x more than the whole
+  modeled CPU. At 200k in the alley the mixer produced ~9.5 KB of output per
+  guest second (123 KB in 300 batches, ~13 guest s), 7% of real time, so
+  every service finds the ring behind and fills up to the play cursor while
+  holding the lock. Main gets a frame every 4-60 guest seconds. Per 1000
+  batches: 40-150 guest s pass, but only 0-600 game ms (3.3-33 batches per
+  game-ms), with main's share as low as 22%.
+- **Not the other suspects.** The timer cadence and DirectSound cursor
+  follow guest time (on the street 19 Miles `SetTimer` callbacks per ~35
+  guest s at 200k). No voice is mixed that real DirectSound would skip. The
+  cost is legitimate DSP on a CPU modeled ~50x slower than the hardware
+  GTA III targets. On the host it is cheap: Miles blocks run at ~70 ns, x86
+  execution is ~10% of wasm time even in the alley.
+- **What the wall clock pays for instead.** Headless wall time is the
+  software D3D path:
+  - shader VM and raster: ~50% of wasm.
+  - `d3d_render_coalesce_heap`, which is called before every draw
+    (`lib/d3d9-software-backend.js` `prepare`). It Brent-walks, merge-sorts
+    and coalesces main's whole guest free list (~985 blocks): ~15%.
+  - first-fit `heap_alloc` walks for its per-draw contexts: 182 steps per
+    alloc, ~15%.
+
+  That cost is per rendered frame, which is why a slow modeled CPU (big
+  60 ms timesteps, fewer frames per game second) looked fast on the street.
+  The browser clock is wall time, so there the same mixer costs about
+  3M blocks/s of real host work in the alley.
+- **Fix: re-price the clock mid-run** (`B:cpu-rate:N`, control
+  `{"action":"cpu-rate","rate":N}`, `docs/cli-run.md`). This lets a run boot
+  at 200k and play at a CPU the mixer fits in, without moving the current
+  millisecond. Same alley snapshot (teleported to 856.2,-302.6) and same
+  windows, game-ms per wall second:
+
+  | rate | alley | street (b225k) | batches per game-ms, alley |
+  |---|---|---|---|
+  | 200k | 32 avg (windows 0-38) | 37-62 | 3.3-33 |
+  | 5M | 34-43 | 33-41 | 2.1-3.3 |
+  | 10M | 34-42 | 23-26 | 1.9-2.4 |
+
+  5M is the balance: frames stay at the game's 60 ms timestep cap and the
+  mixer keeps up (T2 ~60% in the alley). 10M makes game time equal guest
+  time but renders more frames per game second.
+- **Teleport for perf repro:** write the ped (or `[ped+0x310]` vehicle when
+  `[ped+0x314]`) position floats at `+0x34/+0x38/+0x3c` and zero `+0x70..`
+  over the control channel; the alley at (856.2, -302.6, 9) reproduces the
+  reverb load from the mission-start snapshot.
 
 #### Next
 
-- Play "Luigi's Girls" (snapshot `x-luigis-girls`).
-- Measure the Miles/reverb3 share with a profile and try audio with reverb
-  disabled; check whether the cost grows with the number of voices.
+- Play "Luigi's Girls" at 5M (mission 1 has to be replayed: the old
+  snapshots went with box 1).
+- Cut the per-draw `d3d_render_coalesce_heap` + first-fit walks (~30% of
+  wasm in headless GTA III).
 - Check the on-foot mouse camera.
 
 ## Retail install (SafeDisc 2)
