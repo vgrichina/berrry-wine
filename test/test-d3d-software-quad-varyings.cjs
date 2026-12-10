@@ -4,7 +4,9 @@ const { bootRenderHarness } = require('./render-helper');
 
 (async () => {
   const { exports: e, memory } = await bootRenderHarness({ fonts: 'none', extraWat: `
-    (export "fragment_output" (func $d3d_software_output))
+    (func (export "fragment_output") (param $ctx i32) (param $src i32) (param $dest i32) (result i32)
+      (call $d3d_software_output (local.get $ctx) (local.get $src)
+        (i32.add (local.get $ctx) (i32.const 264)) (local.get $dest)))
     (func (export "scalar_output") (param $src i32) (result i32)
       (i32.or (i32.shl (call $d3d_software_channel (f32.load (local.get $src))) (i32.const 16))
         (i32.or (i32.shl (call $d3d_software_channel (f32.load offset=16 (local.get $src))) (i32.const 8))
