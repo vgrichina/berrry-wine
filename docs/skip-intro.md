@@ -54,11 +54,15 @@ and would make `n` meaningless. The trigger line is logged:
     the intro); a snapshot fingerprints the command line, so load with the
     same skip flags you saved with.
   - An explicit `--args=` replaces both the app's and the skip's arguments.
-- **Browser: opt-in**, `?skip-intro` on the page URL. Args, INI and registry
-  levers apply; scripted presses do not (the user presses the key). Not a
-  user default; that is the owner's call. A user who wants the intro can
-  still see it in-game (Deus Ex "Play Intro"), so the args/INI/registry
-  levers would be safe defaults; scripted presses never apply in the page.
+- **Browser: on by default** (owner-approved 2026-12-10). Only the levers a
+  player sets before launch apply in the page: arguments, INI and registry
+  values. Scripted presses never do (lib/browser-shell.js `browserSkipIntro`
+  drops them, so the Deus Ex demo's Esc-only entry is a no-op there and the
+  player presses Esc). `?skip-intro=0` (or `false`/`off`/`no`) or
+  `?no-skip-intro` keeps the intro for one page load; a bare `?skip-intro`
+  forces it; otherwise the launcher's **Skip intro** checkbox (debug options
+  row, stored as `wine-assembly.skip-intro` = `'0'` when unchecked) decides.
+  `test/test-skip-intro.js` section 3b pins all of this.
 
 ### Measuring startup
 

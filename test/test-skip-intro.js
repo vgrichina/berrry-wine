@@ -67,6 +67,38 @@ assert.deepStrictEqual(edited.map(f => typeof f === 'string' ? f : f.url + (f.in
 assert.deepStrictEqual(edited[1].vfsPaths, ['c:\\game.ini'], 'the app copy keeps only the path the edit does not claim');
 assert.strictEqual(withSkipIntroFiles(appFiles, null), appFiles);
 
+// 3b. The page: on by default, the URL then the checkbox opt out, and only
+// args/INI/registry ever apply -- an input-only entry is nothing there.
+const shell = require('../lib/browser-shell');
+const wanted = shell.skipIntroWanted;
+assert.strictEqual(wanted('', null), true, 'default on');
+assert.strictEqual(wanted('?app=x', '1'), true);
+assert.strictEqual(wanted('', '0'), false, 'checkbox off is remembered');
+for (const q of ['?skip-intro=0', '?skip-intro=false', '?skip-intro=off', '?no-skip-intro', '?skip-intro&no-skip-intro'])
+  assert.strictEqual(wanted(q, null), false, `${q} keeps the intro`);
+assert.strictEqual(wanted('?skip-intro', '0'), true, 'the URL wins over the checkbox for one load');
+assert.strictEqual(wanted('?skip-intro=1', '0'), true);
+const wineApps = { resolveSkipIntro };
+assert.strictEqual(shell.browserSkipIntro(APPS.deus_ex_demo, wineApps), null, 'scripted presses never run in the page');
+assert.strictEqual(shell.browserSkipIntro({ args: '-x' }, wineApps), null);
+assert.strictEqual(shell.browserSkipIntro(APPS.unreal_special_demo, null), null);
+const pageSkip = shell.browserSkipIntro(APPS.unreal_special_demo, wineApps);
+assert.strictEqual(pageSkip.args, 'Nyleve.unr?game=UnrealI.SinglePlayer');
+assert.deepStrictEqual(pageSkip.input, []);
+const mixed = shell.browserSkipIntro({ skipIntro: { method: 'args', why: 'flag plus a press for the second movie',
+  args: '-nointro', input: 'P1+0:keydown:27' } }, wineApps);
+assert.deepStrictEqual([mixed.args, mixed.input], ['-nointro', []], 'a mixed entry keeps its args, drops its presses');
+for (const [id, app] of Object.entries(APPS)) {
+  const s = shell.browserSkipIntro(app, wineApps);
+  if (s) assert.deepStrictEqual(s.input, [], `${id}: page skip carries no presses`);
+}
+const src = fs.readFileSync(path.join(ROOT, 'lib/browser-shell.js'), 'utf8');
+assert(/skipIntroWanted\(location\.search, storedSkip\)/.test(src) && /browserSkipIntro\(registryApp, window\.wineApps\)/.test(src),
+  'launchAppInner goes through skipIntroWanted and browserSkipIntro');
+assert(!/resolveSkipIntro\(registryApp\)/.test(src), 'launchAppInner never takes the unfiltered entry');
+const page = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+assert(/id="skip-intro-toggle" type="checkbox" checked onchange="setSkipIntro\(this\.checked\)"/.test(page), 'launcher checkbox');
+
 if (process.argv.includes('--source-only') || !fs.existsSync(path.join(ROOT, 'build/wine-assembly.wasm'))) {
   console.log(`PASS test-skip-intro (${n} entries; runner launches skipped)`);
   process.exit(0);
