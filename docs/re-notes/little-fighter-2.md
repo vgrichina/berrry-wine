@@ -1,5 +1,18 @@
 # Little Fighter 2 v1.9
 
+## Fresh-main active performance evidence (2026-12-10)
+
+The [2616 evidence note](little-fighter2-fresh-main-active-window-and-capture-prefix-20261210T2616.md)
+records a new ordinary two-human, zero-CPU Great Wall route on published
+`a5e34ea5`: 120 completed compositor presentations over 2400 guest seconds,
+fps 0.05, explicit guest-counter guestFps 0.18875. Five prepared observer-free
+USER samples have actual median 4373.700 ms, or 36.4475 ms per presentation;
+five separate observer windows match all endpoints and publication chains.
+Actual full-state ORIGINAL and independent RECORD both seal batches
+6790–6794, four presentations each. This source-specific sealedpartial
+does not qualify the entire 120-presentation window or the replay corpus.
+The old 2336 evidence and its frozen source identities remain unchanged.
+
 Local-only app ids `little_fighter_2` and `little_fighter_2_installer`.
 The pinned original installer is
 `test/binaries/candidates/little-fighter-2-installer/lf2_v19.exe`; a prepared
