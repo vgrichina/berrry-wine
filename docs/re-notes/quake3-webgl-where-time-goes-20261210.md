@@ -144,3 +144,55 @@ guest worker, about 4.5-5M blocks/s at gameplay against 12-25M during load,
 with `uop_fast` the biggest single function. That is CPU-tier work, not GL
 glue. In the GL front end, the next cost is `$gl_finish_immediate` /
 `$gl_sw_draw` (7%), the WAT T&L of every vertex.
+
+## x86 hot code: Q_rsqrt, VectorNormalize, QVM JIT vs quake3.exe
+
+This was the owner's question: is the fast inverse square root worth a
+dedicated µop or fold? Evidence: `rsqrt/`. Everything comes from one headless
+window on the fix build: q3dm1, batches 4801-5101 (batch size 200000, 20 ms
+per batch), the same input schedule as `tools/perf-quake3-active.cjs` (fire,
+W/right/S/A), and 225 `SwapBuffers` in the window. There are three runs of
+that window:
+- `cnt`: `--count`, from the batch-4800 snapshot;
+- `nou`: `--no-uop` histogram;
+- `cen`: `--uop-census` histogram.
+
+`nou` and `cen` boot straight through, because `--no-uop`, `--edge-hist` and
+`--uop-census` are snapshot-fingerprinted. These are counts, so laptop load
+does not affect them.
+
+| question | result |
+|---|---|
+| Q_rsqrt 0x425150: hits | **0** in the window (`cnt` and `nou` agree). Its single caller at 0x46fdc8 does not run at gameplay. |
+| VectorNormalize 0x425800: hits | 49,359 (`cnt`) / 49,094 (`nou`), so **~218 calls per frame** |
+| VectorNormalize share | about 33 instructions per call (20 + 10 + tail) gives ~1.6M of 504.5M guest ops: **~0.3%**; 0.33% of block entries |
+| VectorNormalize in the tier? | Head 0x425800 is **installed** as a 20-instruction trace (`fsqrt` and `fdiv` lowered; 21,236 enters, 1 block per enter). The tail runs threaded: 0x425831 is declined no-backedge, and 0x42584d (`ret`) is head-unsupported. |
+| tier coverage, whole window | 42.9M blocks ran in µop programs and 20.0M threaded: 68% in the tier |
+| quake3.exe vs heap (QVM JIT), tier off | exe **94.2%** of block entries (4,947 blocks); heap **5.8%** (4,708 blocks at 0x7b16xxxx); no DLL code (system DLLs are WAT) |
+| heap code in the tier | almost none: 3.33M of its 3.47M entries stay threaded; 86% of those are `no-verdict`, never compiled |
+
+Top exe blocks with the tier off, by block entries: `0x42d118` 3.44% (8-bit
+sample × volume `imul`, likely the sound mixer's paint loop), `0x463589` 2.11%
+(dword copy loop), `0x42ce17`/`0x42ce26`/`0x42ce39`/`0x42ce49`/`0x42ce5d`
+1.22% each (`sar 8` / clamp to 0x7fff, the 16-bit transfer clamp), `0x468be9`
+1.11%, `0x468d36` 1.03%, `0x44c29d` 1.02%. None of these is threaded in the
+tier-on window, so they run in µop programs.
+
+Top heap blocks: `0x7b160069`, `0x7b16099b`, `0x7b160a15` and `0x7b16011e` at
+0.10% each, then `0x7b160a5f`, `0x7b160f86`, `0x7b16102e`, `0x7b16136b`,
+`0x7b160afa` and `0x7b160b45` at 0.05%. The heap profile is flat: 4,708 blocks
+and no hot loop.
+
+Top threaded blocks with the tier on, i.e. what the tier did not take:
+`exe+0x43c040` 1.89% (poor), `0x4254dd`/`0x425675` 1.21% each (no-backedge),
+and `0x43c049`/`0x43c054`/`0x43c055`/`0x43c0ab`, which belong to the same
+function as 0x43c040. 64.9% of threaded entries are `no-verdict` heads in
+hot-table slots shared with another listed block. The 512-slot hot table saw
+613K slot takeovers.
+
+**Verdict.** Q_rsqrt is not worth a µop or fold: it never runs at gameplay.
+VectorNormalize is ~0.3% of guest instructions and its head is already in the
+tier, so we record it and leave it. Being refused by the tier is not the gap.
+The gap is heads that never get a verdict: 65% of threaded entries, including
+nearly all QVM JIT code. That points at hot-table aliasing, which is a tier
+question, not an idiom question.
