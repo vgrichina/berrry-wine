@@ -3415,7 +3415,6 @@
   ;; 375: TextOutW(hdc, x, y, lpString, c) — 5 args stdcall, host reads UTF-16 LE.
   (func $handle_TextOutW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $text i32) (local $len i32) (local $copy_g i32) (local $i i32) (local $result i32)
-    (local.set $text (call $g2w (local.get $arg3)))
     (block $done
       ;; Preserve canonical count validation; copy only a valid counted input.
       (if (i32.and (i32.ne (local.get $arg3) (i32.const 0))
@@ -3438,7 +3437,9 @@
           (call $gl8 (i32.add (local.get $arg3) (local.get $i))))
         (local.set $i (i32.add (local.get $i) (i32.const 1)))
         (br $copy_text)))
-            ))))
+            )))
+        ;; Shared input must reach the counted gather before any g2w call.
+        (else (local.set $text (call $g2w (local.get $arg3)))))
       (local.set $result (call $gdi_native_text_out
         (local.get $arg0) (local.get $arg1) (local.get $arg2)
         (local.get $text) (local.get $arg4) (i32.const 1))))
