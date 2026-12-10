@@ -18,6 +18,29 @@
 
 const INSN_MIN_PCT = 1;
 const CPU_MIN_PCT = 3;
+// Step-pinned rows: guest branches per window may differ by this much and the
+// row still compares per step, marked EQUIVALENT rather than EXACT.
+const PIN_BRANCH_EPS = 5;
+// ...and the counted steps may differ by this much (run()-granular edges).
+const PIN_STEP_EPS = 1;
+
+// How many of the EXE's writable 4 KB pages differ between the builds' first
+// reps at each window edge. Evidence only: identical guest execution still
+// differs in a few emulator-chosen values (heap/DLL addresses, handles).
+function pageDiff(samples, builds) {
+  const [x, y] = builds.map(b => (samples[b] || []).find(s => !s.error && s.pages));
+  if (!x || !y) return null;
+  const out = {};
+  for (const edge of ['open', 'close']) {
+    const a = x.pages[edge], b = y.pages[edge];
+    if (!a || !b) continue;
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    let diff = 0;
+    for (const k of keys) if (a[k] !== b[k]) diff++;
+    out[edge] = { differ: diff, pages: keys.size };
+  }
+  return out;
+}
 
 const median = xs => {
   const v = xs.filter(x => Number.isFinite(x)).sort((a, b) => a - b);
@@ -68,6 +91,21 @@ function rowSamples(row, workload) {
   }
   const p = row.perf || {};
   const cpuMs = p['task-clock'] ?? (row.winUserMs !== undefined ? row.winUserMs + row.winSysMs : null);
+  if (workload?.pin && row.pin) {
+    // Step-pinned (docs/perf-comparable-design.md): the work unit is one game
+    // step; edges are run()-granular, so divide by the steps actually counted.
+    const steps = row.pin.framesCounted;
+    const per = v => (v !== null && v !== undefined && steps ? v / steps : null);
+    const insn = p.instructions ?? null;
+    out.push({ id: row.workload, group: row.group || workload?.group, cls: workload.class,
+      primary: insn !== null ? 'instructionsPerStep' : 'cpuMsPerStep',
+      unit: `per game step, steps ${workload.pin.start}..${workload.pin.start + workload.pin.frames}`,
+      metrics: { instructionsPerStep: per(insn), cpuMsPerStep: per(cpuMs), instructions: insn, cpuMs,
+        branchesPerStep: per(row.pin.blocks), apiCallsPerStep: per(row.pin.apiCalls ?? null), nativePerGuestBranch: insn !== null && row.pin.blocks ? insn / row.pin.blocks : null },
+      identity: { pinSteps: steps, pinOpen: row.pin.openFrames, guestBranches: row.pin.blocks ?? null },
+      pages: { open: row.pin.openPages || null, close: row.pin.closePages || null } });
+    return out;
+  }
   const metrics = { instructions: p.instructions ?? null, cpuMs, cycles: p.cycles ?? null,
     branchMisses: p['branch-misses'] ?? null, blocks: row.blocks ?? null, apiCalls: row.apiCalls ?? null };
   if (workload?.perApiCall && row.apiCalls) {
@@ -84,7 +122,7 @@ function analyze({ rows, workloads, builds = ['baseline', 'candidate'] }) {
   const by = new Map();
   for (const row of rows) {
     for (const s of rowSamples(row, W[row.workload])) {
-      if (!by.has(s.id)) by.set(s.id, { id: s.id, group: s.group, workload: row.workload, unit: s.unit, primary: s.primary, samples: {} });
+      if (!by.has(s.id)) by.set(s.id, { id: s.id, group: s.group, cls: s.cls, workload: row.workload, unit: s.unit, primary: s.primary, samples: {} });
       const e = by.get(s.id);
       if (s.unit) e.unit = s.unit;
       if (s.primary) e.primary = s.primary;
@@ -116,7 +154,28 @@ function analyze({ rows, workloads, builds = ['baseline', 'candidate'] }) {
       out.builds[b] = { reps: ss.length, okReps: ok.length, metrics, identity };
     }
     const [B, C] = builds.map(b => out.builds[b]);
+    if (e.cls) out.class = e.cls;
     if (B && C && B.okReps && C.okReps) {
+      // Step-pinned rows: the same steps must have been counted; the guest
+      // branches executed over them (architectural under --branch-clock) decide
+      // EXACT (equal: the same x86 execution) vs EQUIVALENT (within
+      // PIN_BRANCH_EPS: the same game steps, slightly different guest work, e.g.
+      // a spin the newer build parks). Beyond that the steps did different work.
+      // Edges are run()-granular, so the counted steps may overshoot K by a
+      // few; compare branches PER STEP unless the step counts are equal.
+      const xb = B.identity.guestBranches, yb = C.identity.guestBranches;
+      const xs = B.identity.pinSteps, ys = C.identity.pinSteps;
+      if (xb !== undefined && yb !== undefined && !Array.isArray(xb) && !Array.isArray(yb) && xb && yb && xs && ys
+        && !Array.isArray(xs) && !Array.isArray(ys)) {
+        const stepsPct = Math.abs(ys - xs) / xs * 100;
+        if (stepsPct > PIN_STEP_EPS) out.void.push(`work changed: steps counted baseline ${xs} vs candidate ${ys}`);
+        const ratio = (yb / ys) / (xb / xs);
+        out.branchDeltaPct = (ratio - 1) * 100;
+        out.work = xb === yb && xs === ys ? 'exact' : Math.abs(out.branchDeltaPct) <= PIN_BRANCH_EPS ? 'equivalent' : 'different';
+        if (out.work === 'different') out.void.push(`work changed: guest branches per step baseline ${(xb / xs).toFixed(0)} vs candidate ${(yb / ys).toFixed(0)} (${out.branchDeltaPct.toFixed(1)}%)`);
+        const pg = pageDiff(e.samples, builds);
+        if (pg) out.dataPages = pg;
+      }
       for (const k of ['frameSha', 'apiCalls', 'checksum', 'output']) {
         const x = B.identity[k], y = C.identity[k];
         if (x !== undefined && x !== null && y !== undefined && y !== null && JSON.stringify(x) !== JSON.stringify(y)) {
@@ -152,6 +211,7 @@ const fmtVal = (k, v) => {
   if (k === 'instructions' || k === 'cycles') return `${(v / 1e9).toFixed(3)} G`;
   if (k === 'cpuMs') return `${v >= 100 ? v.toFixed(0) : v.toFixed(2)} ms`;
   if (k === 'instructionsPerApiCall') return v.toFixed(0);
+  if (k === 'instructionsPerStep') return `${(v / 1e6).toFixed(2)} M`;
   return v >= 100 ? v.toFixed(0) : v.toFixed(2);
 };
 const fmtDelta = c => (c ? `${c.deltaPct >= 0 ? '+' : ''}${c.deltaPct.toFixed(2)}%` : '-');
@@ -177,7 +237,9 @@ function summaryMarkdown(result) {
     const bv = s.builds.baseline?.metrics?.[p]?.median, cv = s.builds.candidate?.metrics?.[p]?.median;
     const cmp = s.compare?.[p];
     const cpu = s.compare?.cpuMs || s.compare?.cpuNsPerInsn;
-    const verdict = s.verdict === 'regressed' ? '**regressed**' : s.verdict === 'void' ? `void (${s.void[0] || ''})` : s.verdict;
+    let verdict = s.verdict === 'regressed' ? '**regressed**' : s.verdict === 'void' ? `void (${s.void[0] || ''})` : s.verdict;
+    if (s.work && s.verdict !== 'void') verdict += s.work === 'exact' ? ' (exact work)'
+      : ` (equivalent work: guest branches ${s.branchDeltaPct >= 0 ? '+' : ''}${s.branchDeltaPct.toFixed(1)}%)`;
     L.push(`| ${s.id} | ${p || '-'} | ${fmtVal(p, bv)} | ${fmtVal(p, cv)} | ${fmtDelta(cmp)} | ${cmp ? `${cmp.bandPct.toFixed(2)}%` : '-'} | ${fmtDelta(cpu)} | ${verdict.replace(/\|/g, '/')} |`);
   }
   L.push('');
@@ -209,7 +271,9 @@ function history(runs, { boxCpu } = {}) {
         const prev = e.points.get(build.commit);
         e.points.set(build.commit, { commit: build.commit, label: build.label, date: build.commitDate, value: val,
           cpuMs: m.metrics?.cpuMs?.median ?? m.metrics?.cpuNsPerInsn?.median ?? null, runId: run.runId,
-          workChanged: changed || (role === 'baseline' && !!prev?.workChanged) });
+          workChanged: changed || (role === 'baseline' && !!prev?.workChanged),
+          // Step-pinned rows: 'exact' or 'equivalent' work against the run's other build.
+          ...(s.work ? { work: s.work, class: s.class } : {}) });
       }
     }
   }

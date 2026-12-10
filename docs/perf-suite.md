@@ -152,6 +152,24 @@ III's from `scratch/runs/20261210T0500Z-h3-profile`. Windows were shortened to
 5-10 s of CPU on the box. Instructions do not need long windows; CPU would, which
 is one more reason it is secondary.
 
+### Step-pinned windows (cross-release comparability)
+
+A batch is emulator time: a build that parks a spin or boots differently
+reaches a different game state at batch `A`. That is why most game rows are
+void before 11-25. A workload with `"pin": {addr, start, frames, maxBatches}`
+(usually a `_steps` twin with `"from": <base id>`, reusing the base route)
+is measured over the game's own steps instead:
+- `tools/perf-window-preload.cjs` (`PERF_PIN=`) arms the decoder's step marker
+  at `addr` (`lib/apps.js` `perf.logicalFrame`) on every instance and opens and
+  closes perf at steps `start` and `start+frames`. It needs no run.js change
+  and works on every release since 2026-10-05.
+- The primary metric is native instructions per counted step.
+- Rows are **exact** (equal guest branches over the window), **equivalent**
+  (within 5%), or void.
+
+Every workload carries a `class`: `gameplay`, `intro`, `startup` or `micro`.
+Design, evidence and migration: [perf-comparable-design.md](perf-comparable-design.md).
+
 ### Same-build A/B (runtime switches)
 
 To measure a runtime switch rather than a commit, give both roles the same
