@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "ed72079984d8699eba116c9d122f5128a3156fad3a9c1b6b734d68d6424329f8",
+      "sha256": "38916afa7cad10feb0294026a4bda9433affe47193cc72e6187fa7204e6cdf52",
+      "reason": "Review 20261210 skip-intro: per-app skipIntro data (deus_ex_demo, unreal_special_demo) plus pure resolveSkipIntro / withSkipIntroFiles helpers that validate and merge launch config. No callback registration, delivery, guest entry, scheduling or lifetime change."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "f03904f5289dc16eeb6fea45adde764571d192dbf1813852e36c495dab75237f",
+      "sha256": "e7c93a293fa23ef1c0eadb0db3a9fc80281f71aa50e1b233695b0f8bea824db2",
+      "reason": "Review 20261210 skip-intro: ?skip-intro in launchAppInner merges the app skipIntro args/INI/registry into launch config before boot (same paths as the app own args, startupIni, startupRegistry and files). No callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

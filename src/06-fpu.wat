@@ -869,8 +869,17 @@
     (call $gs8 (i32.add (local.get $addr) (i32.const 9)) (local.get $sign)))
 
   ;; --no-fpu-direct: $fpu_exec_mem's direct-f64 memory forms off (A/B)
+  ;; $fpu_direct is the gate $fpu_exec_mem tests; $fpu_direct_on is the
+  ;; setting. They differ only while MMX writes are pending (06c
+  ;; $mmx_pend): the first pending write closes the gate and $mmx_flush
+  ;; reopens it, so the direct forms (which read ST(0) and push straight
+  ;; into the file) never run on an unflushed image, and the threaded x87
+  ;; memory path pays no test of its own.
   (global $fpu_direct (mut i32) (i32.const 1))
-  (func (export "set_fpu_direct") (param $on i32) (global.set $fpu_direct (i32.ne (local.get $on) (i32.const 0))))
+  (global $fpu_direct_on (mut i32) (i32.const 1))
+  (func (export "set_fpu_direct") (param $on i32)
+    (global.set $fpu_direct_on (i32.ne (local.get $on) (i32.const 0)))
+    (if (i32.eqz (global.get $mmx_pend)) (then (global.set $fpu_direct (global.get $fpu_direct_on)))))
   ;; The --fpu-direct forms, $fpu_exec_mem's first steps when they apply:
   ;; one small function per form, each the same calls the plain path makes
   ;; less its operand-size and opcode dispatch. They used to be one function
@@ -929,6 +938,8 @@
   ;; made every x87 memory op slower with the forms off (Heroes III,
   ;; GameMaker; scratch/runs/20261127-uop-tax).
   (func $fpu_exec_mem (param $group i32) (param $reg i32) (param $addr i32)
+    ;; 06c lazy MMX image: pending writes keep $fpu_direct 0 (above), so
+    ;; they reach the plain body, which flushes first.
     (if (global.get $fpu_direct)
       (then
         (if (i32.eqz (i32.and (local.get $group) (i32.const 3)))
@@ -946,6 +957,7 @@
     (return_call $fpu_exec_mem_plain (local.get $group) (local.get $reg) (local.get $addr)))
   (func $fpu_exec_mem_plain (param $group i32) (param $reg i32) (param $addr i32)
     (local $val f64) (local $raw i64)
+    (if (global.get $mmx_pend) (then (call $mmx_flush)))   ;; 06c lazy MMX image
     ;; Group 0 (D8) / Group 4 (DC) with --no-fpu-direct
     (if (i32.or (i32.eq (local.get $group) (i32.const 0)) (i32.eq (local.get $group) (i32.const 4)))
       (then
@@ -1071,6 +1083,7 @@
     (local $v f64) (local $st0 f64)
     (local $raw0 i64) (local $rawi i64)
     (local $raw0_valid i32) (local $rawi_valid i32)
+    (if (global.get $mmx_pend) (then (call $mmx_flush)))   ;; 06c lazy MMX image
     (local.set $st0 (call $fpu_get (i32.const 0)))
     ;; Group 0 (D8): arith ST(0), ST(rm) — every reg value (0..7) is a valid op
     (if (i32.eq (local.get $group) (i32.const 0))
@@ -1413,6 +1426,7 @@
   (func $th_ftol_native (param $op i32)
     (local $nx_fn i32) (local $nx_op i32)
     (local $saved_cw i32)
+    (if (global.get $mmx_pend) (then (call $mmx_flush)))   ;; 06c lazy MMX image
     (local.set $saved_cw (global.get $fpu_cw))
     (global.set $fpu_cw (i32.or (local.get $saved_cw) (i32.const 0x0C00)))
     ;; This existing register-return path must publish the same conversion
@@ -1516,6 +1530,7 @@
   ;; Publish every stale image of this instance's thread; clear the stale byte.
   (func $phys80_sync
     (local $m i32)
+    (call $mmx_flush)
     (local.set $m (i32.and (i32.shr_u (i32.load offset=16 (global.get $fpu_image_base))
                                       (i32.const 8)) (i32.const 255)))
     (if (i32.eqz (local.get $m)) (then (return)))

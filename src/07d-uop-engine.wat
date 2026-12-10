@@ -1819,37 +1819,36 @@
   ;; 06c's handler would have read and re-enters the op. Cell 8 (staging,
   ;; never a register) has no image. Locals $k (i32) and $q (i64) are the
   ;; macros' scratch; mx-put stores $q.
-  ;; Non-zero when cell address A is a register whose image is not valid.
+  ;; Non-zero when cell address A is a register that is neither pending
+  ;; (06c $mmx_pend: MMX wrote it, its x87 side not yet flushed) nor has a
+  ;; valid image. $mp is the function's copy of $mmx_pend, read at entry:
+  ;; the loop makes no calls ($uop_fast_hist re-reads it in its hook), so
+  ;; only mx-put raises the global in there, and it raises $mp with it --
+  ;; a register test on the x87 arms instead of a global load.
   (defmacro (mx-bad $A)
     (i32.and
       (i32.lt_u (local.tee $k (i32.shr_u (i32.sub $A (global.get $mmx_base)) (i32.const 3))) (i32.const 8))
-      (i32.eqz (i32.and (i32.shr_u (i32.load offset=16 (global.get $fpu_image_base)) (local.get $k))
+      (i32.eqz (i32.and (i32.shr_u (i32.or (local.get $mp)
+                                           (i32.load offset=16 (global.get $fpu_image_base)))
+                                   (local.get $k))
                         (i32.const 1)))))
   ;; $mmx_enter
   (defmacro (mx-enter)
     (global.set $fpu_top (i32.const 0))
     (global.set $fpu_tag (i32.const 255)))
-  ;; cell D = $q; for a register also $phys80_write(n, $q, 0xFFFF) -- the
-  ;; f64 $phys80_decode gives SE 0xFFFF (-0 for a zero mantissa, -inf for
-  ;; 0x8000..., else the -NaN 0xFFF8...), the shadow bit cleared, SE and the
-  ;; valid bit published -- and $mmx_enter. Staging (cell 8) is the first
-  ;; half of a memory-source instruction: its MXOP publishes and enters.
+  ;; cell D = $q; for a register also 06c $mmx_set's pending bit (the x87
+  ;; side -- SE 0xFFFF, the f64 $phys80_decode gives, the shadow bit
+  ;; cleared, the valid bit -- is owed to $mmx_flush, which every x87 arm
+  ;; below forces first through $svc) and $mmx_enter. Staging (cell 8) is the
+  ;; first half of a memory-source instruction: its MXOP marks and enters.
   (defmacro (mx-put $D)
     (local.set $k (i32.shr_u (i32.sub (local.tee $v $D) (global.get $mmx_base)) (i32.const 3)))
     (i64.store (local.get $v) (local.get $q))
     (if (i32.lt_u (local.get $k) (i32.const 8))
       (then
-        (f64.store (ux-slot (local.get $k))
-          (f64.reinterpret_i64
-            (select (i64.const 0x8000000000000000)
-                    (select (i64.const 0xFFF0000000000000) (i64.const 0xFFF8000000000000)
-                            (i64.eqz (i64.shl (local.get $q) (i64.const 1))))
-                    (i64.eqz (local.get $q)))))
-        (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
-          (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $k)))))
-        (i32.store16 (i32.add (global.get $fpu_image_base) (i32.shl (local.get $k) (i32.const 1))) (i32.const 0xFFFF))
-        (i32.store offset=16 (global.get $fpu_image_base)
-          (i32.or (i32.load offset=16 (global.get $fpu_image_base)) (i32.shl (i32.const 1) (local.get $k))))
+        (if (i32.eqz (local.get $mp)) (then (global.set $fpu_direct (i32.const 0))))   ;; 06's gate
+        (local.set $mp (i32.or (local.get $mp) (i32.shl (i32.const 1) (local.get $k))))
+        (global.set $mmx_pend (local.get $mp))
         (mx-enter))))
   ;; ---- --uop-opt 0x80000 X87N: the exact native x87 arms ----
   ;; What 06's $fpu_set / $fpu_push / $fpu_pop / $fpu_raw_set leave, written
@@ -3989,10 +3988,12 @@
         (local.set $pc (i32.add (local.get $pc) (i32.const 4))) (br $L))
         ;; 91 XFLD32 code base idx sc disp w x: FLD m32 (with 0x80000 X87N:
         ;; every 91-107 arm is 06's exact state change -- "native x87" above)
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN)) (br_if $svc (ux-npush-bad))
         (local.set $fa (f64.promote_f32 (f32.load (ux-wa $WDL))))
         (br $xlo))
         ;; 92 XFLD64: FLD m64
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN)) (br_if $svc (ux-npush-bad))
         (local.set $fa (f64.load (ux-wa $WDL))))
         ;; $xlo: 91 / 92's push of $fa into slot $p. --uop-opt 0x8000000
@@ -4039,6 +4040,7 @@
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 93 XFILD: FILD m32, or (bit 16) FILD m64 -- $fpu_push of the
         ;; rounded f64, then $fpu_raw_set's exact shadow and its image
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (if (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10000))
           (then
             (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN)) (br_if $svc (ux-npush-bad))
@@ -4064,6 +4066,7 @@
         (ux-wr (local.get $p) (local.get $fa))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 94 XFST32: FST / FSTP (bit 16) m32; FST reads the f64 whatever the tag
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN))
         (local.set $c (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10000)))
         (local.set $t (global.get $fpu_top))
@@ -4072,6 +4075,7 @@
         (if (local.get $c) (then (ux-npop)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 95 XFST64: FST / FSTP (bit 16) m64
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN))
         (local.set $c (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10000)))
         (local.set $t (global.get $fpu_top))
@@ -4082,6 +4086,7 @@
         ;; 96 XFIST32: FIST / FISTP (bit 16) m32 from ST(0)'s image as
         ;; $phys80_fist; IE, a PE under --trace-fpu, a missing image or an
         ;; empty pop is 06's
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN))
         (local.set $k (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10000)))
         (local.set $t (global.get $fpu_top))
@@ -4094,6 +4099,7 @@
         (if (local.get $k) (then (ux-npop)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 97 XFISTP64: FISTP m64, the same
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN))
         (local.set $t (global.get $fpu_top))
         (br_if $svc (ux-img-get (local.get $t)))
@@ -4105,10 +4111,12 @@
         (ux-npop)
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 98 XARM32: ST(0) op= m32 (D8 /r), or a compare: the operand, then $xar
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (br_if $svc (ux-ea-miss (i32.const 4) $WREF $WLO $WSPAN))
         (local.set $fb (f64.promote_f32 (f32.load (ux-wa $WDL))))
         (br $xar))
         ;; 99 XARM64: the same with m64 (DC /r)
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (br_if $svc (ux-ea-miss (i32.const 8) $WREF $WLO $WSPAN))
         (local.set $fb (f64.load (ux-wa $WDL)))
         (br $xar))
@@ -4122,6 +4130,7 @@
         (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L))
         ;; 102 XFLDR code: FLD ST(i) ($phys80_push_copy), the move exact
         ;; (ux-mv-bad) and no overflow; the source's image is left as it is
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (local.set $k (i32.and (i32.add (global.get $fpu_top) (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 7)))
                                (i32.const 7)))
         (br_if $svc (ux-mv-bad (local.get $k)))
@@ -4133,6 +4142,7 @@
         ;; 103 XFXCH code: FXCH ST(i) ($phys80_exchange): the values swap,
         ;; tags stay, both images stale, C1 cleared; the shadow words swap
         ;; too, live bits clear (06 moves them whatever the bit says)
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (local.set $t (global.get $fpu_top))
         (local.set $k (i32.and (i32.add (local.get $t) (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 7)))
                                (i32.const 7)))
@@ -4151,6 +4161,7 @@
         ;; 104 XFSTR code: FST ST(i), or FSTP ST(i) (reg 3, code bit 4)
         ;; ($phys80_copy_logical, then $fpu_pop): ST(i) gets ST(0), tagged,
         ;; and ST(0)'s (dead) shadow word
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (local.set $c (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 0x10)))
         (local.set $t (global.get $fpu_top))
         (br_if $svc (ux-mv-bad (local.get $t)))
@@ -4161,6 +4172,7 @@
         (if (local.get $c) (then (ux-npop)))
         (local.set $pc (i32.add (local.get $pc) (i32.const 8))) (br $L))
         ;; 105 XARR code: register arithmetic or compare with ST(rm), then $xar
+        (br_if $svc (local.get $mp))   ;; 06c lazy MMX image ($mp): 06 flushes
         (local.set $fb (f64.load (ux-slot (i32.and (i32.add (global.get $fpu_top)
                                                             (i32.and (i32.load offset=4 (local.get $pc)) (i32.const 7)))
                                                    (i32.const 7))))))
@@ -4499,6 +4511,8 @@
     (local $t i32) (local $k i32) (local $p i32) (local $c i32) (local $fa f64) (local $fb f64)
     (local $fs f32)
     (local $xe i32) (local $xs i32) (local $xm i32) (local $xr i32) (local $xu i64) (local $xz i64) (local $xh i64)
+    (local $mp i32)
+    (local.set $mp (global.get $mmx_pend))
     (uop-fast-loop
       (nop) (i32.load (local.get $w)) (i32.load offset=4 (local.get $w)) (i32.load offset=8 (local.get $w)) (nop)
       (global.set $eip (i32.load offset=4 (local.get $pc)))
@@ -4516,12 +4530,15 @@
     (local $t i32) (local $k i32) (local $p i32) (local $c i32) (local $fa f64) (local $fb f64)
     (local $fs f32)
     (local $xe i32) (local $xs i32) (local $xm i32) (local $xr i32) (local $xu i64) (local $xz i64) (local $xh i64)
+    (local $mp i32)
+    (local.set $mp (global.get $mmx_pend))
     (uop-fast-loop
       (nop) (i32.load (local.get $w)) (i32.load offset=4 (local.get $w)) (i32.load offset=8 (local.get $w)) (nop)
       (global.set $eip (i32.load offset=4 (local.get $pc)))
       (global.set $eip (i32.load offset=4 (local.get $pc)))
       (global.set $eip (i32.load (i32.load offset=4 (local.get $pc))))
-      (if (global.get $uop_hist_on) (then (call $uop_hist_note (i32.load (local.get $pc)))))
+      (block (if (global.get $uop_hist_on) (then (call $uop_hist_note (i32.load (local.get $pc)))))
+             (local.set $mp (global.get $mmx_pend)))
       (uop-arm-82) (uop-arm-83) (uop-arm-85) (uop-arm-108) (uop-arm-109)))
 
   ;; The arms $uop_fast hands over whole: the arm $uop_fast_hist runs,

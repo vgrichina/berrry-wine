@@ -3274,3 +3274,17 @@ an entire playthrough or a bandwidth improvement.
   this one was recorded by stepping a `--control --frozen` session.
 - Box E-core: window about 18 s user, whole run about 122 s. Every arm gives
   54095497 API calls, 6600 batches and the same end frame.
+
+### Intro skip (2026-12-10)
+
+Measured with no scripted input, headless on the box at the default
+`--clock=service` (evidence `scratch/runs/20261210T1230Z-skip-intro/`). The Blizzard logo (`logo.smk`)
+shows at about 1 s, then black, and the main menu appears at **5.0 s**
+(batch ~33k). The shareware has no `diablo1.smk` intro.
+
+Esc on the logo (at present #1 + 100 batches, or at batch 3000) brings the
+menu up at **4.0 s** (batch ~31k): the rest is loading. That saving was too
+small to justify a default `skipIntro`. It would also have shifted the fixed
+Diablo windows in `tools/snapshot-corpus.js`, `uop-game-ab.js`,
+`code-region-census.js`, `block-length-cdf.js` and `loopmatch-sweep.js`,
+none of which pass `--input`. So Diablo has no `skipIntro` entry.

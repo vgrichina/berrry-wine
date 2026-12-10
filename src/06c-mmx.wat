@@ -36,31 +36,68 @@
   ;; for V8 to inline into the handlers (perf micro mmx: the generic
   ;; $phys80_materialize / $phys80_write calls they used to make cost +20%
   ;; native instructions per MMX instruction after d1c848083).
+  ;;
+  ;; ---- lazy x87 side of an MMX write ($mmx_pend) ----
+  ;; MMn IS physical x87 slot n: an MMX write leaves the mantissa n in
+  ;; $MMX_FILE, SE 0xFFFF, the f64 approximation $phys80_decode gives for
+  ;; it, the slot's signed-integer shadow dropped and its image valid. Only
+  ;; the mantissa is stored here; bit n of $mmx_pend records that the rest
+  ;; is owed, and $mmx_flush writes it -- exactly the bytes the eager write
+  ;; left, computed from the latest mantissa. Nothing but MMX code can run
+  ;; between the write and the flush: MMX reads ask $mmx_pend first, and
+  ;; every path that can look at the x87 side of a register flushes before
+  ;; it does: 06's x87 entries ($fpu_exec_mem / $fpu_exec_reg, 
+  ;; $th_ftol_native), 07d's native x87 arms (pend -> $svc -> $uop_x87 ->
+  ;; 06), API dispatch (09b $win32_dispatch, 09e $win16_dispatch: CRT math
+  ;; handlers read ST(0)), the win16 bridge save, the Delphi gmf fold, and
+  ;; $phys80_sync, which every return to the host runs -- so between run()
+  ;; calls (tests, snapshots, guest hashes, the host) memory holds exactly
+  ;; the eager bytes and $mmx_pend is 0. FSAVE/FRSTOR/FSTENV/FLDENV/FNINIT
+  ;; are x87 instructions, so they see the flushed image.
+  (global $mmx_pend (mut i32) (i32.const 0))
+
   (func $mmx_get (param $i i32) (result i64)
     (local.set $i (i32.and (local.get $i) (i32.const 7)))
-    ;; A current image (the common case: MMX code reads what MMX wrote) is
-    ;; just the mantissa; anything else is derived by the generic path.
-    (if (i32.eqz (i32.and (i32.load offset=16 (global.get $fpu_image_base))
+    ;; MMX code reads what MMX wrote (pending), or a current image; anything
+    ;; else (an x87-written register) is derived by the generic path.
+    (if (i32.eqz (i32.and (i32.or (global.get $mmx_pend)
+                                  (i32.load offset=16 (global.get $fpu_image_base)))
           (i32.shl (i32.const 1) (local.get $i))))
       (then (call $phys80_materialize (local.get $i))))
     (i64.load (i32.add (global.get $mmx_base) (i32.shl (local.get $i) (i32.const 3)))))
 
-  ;; $phys80_write with SE fixed at 0xFFFF, which is what an MMX write leaves in
-  ;; the x87 register. The f64 approximation is the value $phys80_decode gives
-  ;; for that SE, spelled out: -0.0 for a zero mantissa, else -inf when the low
-  ;; 63 bits are clear, else the negated default NaN. test-mmx-set-f64.js checks
-  ;; it against FLD m80 of the same image, i.e. $phys80_decode.
   (func $mmx_set (param $i i32) (param $v i64)
     (local.set $i (i32.and (local.get $i) (i32.const 7)))
-    (f64.store (i32.add (global.get $fpu_base) (i32.shl (local.get $i) (i32.const 3)))
-      (f64.reinterpret_i64
-        (select (i64.const 0x8000000000000000)
-          (select (i64.const 0xFFF0000000000000) (i64.const 0xFFF8000000000000)
-            (i64.eqz (i64.and (local.get $v) (i64.const 0x7FFFFFFFFFFFFFFF))))
-          (i64.eqz (local.get $v)))))
-    (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
-      (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $i)))))
-    (call $phys80_publish (local.get $i) (local.get $v) (i32.const 65535)))
+    (i64.store (i32.add (global.get $mmx_base) (i32.shl (local.get $i) (i32.const 3))) (local.get $v))
+    (if (i32.eqz (global.get $mmx_pend)) (then (global.set $fpu_direct (i32.const 0))))   ;; 06's gate
+    (global.set $mmx_pend (i32.or (global.get $mmx_pend) (i32.shl (i32.const 1) (local.get $i)))))
+
+  ;; Pay what the pending MMX writes owe the x87 side: for each slot, the
+  ;; eager MMX write's $phys80_write with SE fixed at 0xFFFF minus the
+  ;; mantissa store. The f64 approximation is the value $phys80_decode gives
+  ;; for that SE, spelled out: -0.0 for a zero mantissa, else -inf when the
+  ;; low 63 bits are clear, else the negated default NaN (test-mmx-set-f64.js
+  ;; checks it against FLD m80 of the same image).
+  (func $mmx_flush
+    (local $m i32) (local $i i32) (local $v i64)
+    (local.set $m (global.get $mmx_pend))
+    (if (i32.eqz (local.get $m)) (then (return)))
+    (global.set $mmx_pend (i32.const 0))
+    (global.set $fpu_direct (global.get $fpu_direct_on))   ;; 06's gate reopens
+    (loop $each
+      (local.set $i (i32.ctz (local.get $m)))
+      (local.set $v (i64.load (i32.add (global.get $mmx_base) (i32.shl (local.get $i) (i32.const 3)))))
+      (f64.store (i32.add (global.get $fpu_base) (i32.shl (local.get $i) (i32.const 3)))
+        (f64.reinterpret_i64
+          (select (i64.const 0x8000000000000000)
+            (select (i64.const 0xFFF0000000000000) (i64.const 0xFFF8000000000000)
+              (i64.eqz (i64.and (local.get $v) (i64.const 0x7FFFFFFFFFFFFFFF))))
+            (i64.eqz (local.get $v)))))
+      (global.set $fpu_raw_tag (i32.and (global.get $fpu_raw_tag)
+        (i32.xor (i32.const 255) (i32.shl (i32.const 1) (local.get $i)))))
+      (call $phys80_publish (local.get $i) (local.get $v) (i32.const 65535))
+      (local.set $m (i32.and (local.get $m) (i32.sub (local.get $m) (i32.const 1))))
+      (br_if $each (local.get $m))))
 
   ;; ============================================================
   ;; SSE base used by SDL2

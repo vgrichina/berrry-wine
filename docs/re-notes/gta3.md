@@ -722,3 +722,20 @@ Even with an unprotected executable, the Play disc is still needed for the
 music streams and for the game's own "insert Play CD" check; plan on mounting
 its image with `cdAudio`/`--iso` (as Morrowind and Myth do) with the volume
 label the game expects.
+
+### Intro skip (2026-12-10)
+
+GTA III is still not registered, so there is no `skipIntro` entry. To
+register it, add an app id in `lib/apps.js` that carries the candidate's:
+
+- exe and files;
+- CD audio `D:\AUDIO` mounts;
+- `--d3d9-gps=software` equivalent;
+- `skipIntro: { method: 'input', input: ... }`, pressing Enter once per logo
+  movie. With no DirectShow, each movie sits in GS_LOGO_MPEG until a key
+  arrives; the `P<n>` trigger counts presents, so Enter goes at a present
+  count instead of the fixed 1000/2000/3000 batches.
+
+The bridge intro after New Game is mission script, not CCutsceneMgr, so no
+key skips it ("Input and the intro scene" above). See
+[docs/skip-intro.md](../skip-intro.md).

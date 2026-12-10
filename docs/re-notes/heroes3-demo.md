@@ -975,6 +975,18 @@ separate and unchanged. Seven Node24 focused checks and locked build pass.
 No guest, box, CPU replay, new performance or full2993/native5+5/corpus claim.
 See [the observed-media contract and recovery note](heroes3-observed-media-identity-contract-and-recovery-20261210T2596.md).
 
+### Intro skip (2026-12-10)
+
+No `skipIntro` entry. Headless on the box (evidence `scratch/runs/20261210T1230Z-skip-intro/`), the 3DO and
+NWC logos run from about 3 s to 7 s, and the main menu is up at **~8 s**
+(batch ~32k). Neither candidate lever changed that:
+
+- `Show Intro=0` under `HKLM\SOFTWARE\New World Computing\Heroes of Might
+  and Magic® III Demo\1.0` (registry, as the options screen writes it):
+  menu at 8 s.
+- Held clicks at present #1 + 30 and #1 + 400: menu at 8 s. Present #1 is at
+  batch ~5.6k, before the logos, so a press would need a later trigger.
+
 ## Suffix2329 preparation stopped at finite planner guard (2026-12-10, 2604)
 
 [Run2604](heroes3-exact-capture-suffix-through2329-20261210T2604.md) starts from

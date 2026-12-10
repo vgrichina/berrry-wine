@@ -632,6 +632,9 @@
     (i32.store offset=200 (local.get $frame) (global.get $win16_last_is_name))
     (i32.store offset=204 (local.get $frame) (global.get $WIN16_THUNK_SEL))
     (i32.store offset=208 (local.get $frame) (global.get $win16_thunk_index))
+    ;; Save the eager x87 state: pay pending MMX writes' x87 side (06c) before
+    ;; the raw-tag word and the files below are copied.
+    (if (global.get $mmx_pend) (then (call $mmx_flush)))
     (i32.store offset=212 (local.get $frame) (global.get $fpu_top))
     (i32.store offset=216 (local.get $frame) (global.get $fpu_cw))
     (i32.store offset=220 (local.get $frame) (global.get $fpu_sw))
@@ -819,6 +822,9 @@
     (global.set $resume_ip (i32.load offset=244 (local.get $frame)))
     (global.set $eip_redirected (i32.load offset=248 (local.get $frame)))
     (global.set $current_thunk_eip (i32.load offset=252 (local.get $frame)))
+    ;; The saved bytes were flushed; what the inner code still owed dies here.
+    (global.set $mmx_pend (i32.const 0))
+    (global.set $fpu_direct (global.get $fpu_direct_on))
     (memory.copy (global.get $fpu_base) (i32.add (local.get $frame) (i32.const 512)) (i32.const 128))
     (memory.copy (global.get $mmx_base) (i32.add (local.get $frame) (i32.const 640)) (i32.const 128))
     (memory.copy (global.get $xmm_base) (i32.add (local.get $frame) (i32.const 768)) (i32.const 128))
@@ -19108,6 +19114,7 @@
     (if (i32.eq (local.get $thunk_off) (global.get $WIN16_BRIDGE_RETURN))
       (then (call $win16_bridge_invoke_return (local.get $ret_lin)) (return)))
     (global.set $win16_api_calls (i32.add (global.get $win16_api_calls) (i32.const 1)))
+    (if (global.get $mmx_pend) (then (call $mmx_flush)))   ;; 06c lazy MMX image (WIN87EM reads ST(0))
     ;; The linear twin of this selector:offset import. Win16 file reads use it
     ;; to park on an async cache miss, then the run loop recognizes CS as the
     ;; thunk selector and dispatches this same offset after the host fills it.

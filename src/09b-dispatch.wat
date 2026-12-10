@@ -145,6 +145,9 @@
     ;; REP debugger mode has no resumable API continuation. Reject the entry
     ;; before hooks, resource pins, callbacks, argument cleanup or guest writes.
     (if (global.get $rep_store_step) (then (unreachable)))
+    ;; CRT math handlers read and write ST(i): pay any pending MMX writes'
+    ;; x87 side first (06c $mmx_pend).
+    (if (global.get $mmx_pend) (then (call $mmx_flush)))
     ;; Immediate-mode glColor/glTexCoord/glVertex inside Begin/End (09a8c).
     (if (call $gl_imm_dispatch (local.get $thunk_idx)) (then (return)))
     ;; Reject an unauthenticated CACA000A return before resource scope, thunk
