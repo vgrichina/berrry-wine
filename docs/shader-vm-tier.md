@@ -553,6 +553,54 @@ Render-target hashes are unchanged: menu 698e81e6956093b6, gameplay
 952bf400d270c0b0, Quake III rt 4258365c2e950430.
 
 
+## Quad output (step 4, landed 2026-12-10)
+
+`$d3d_software_write_quad` used to call `$d3d_software_output` once per
+covered lane. Each call:
+
+- converted the destination with four scalar divides;
+- converted the blend constant again, for every pixel;
+- made two `blend_eval` calls with two `blend_factor` calls each.
+
+`$d3d_software_output4` now runs the same operations channel-major for the
+whole quad. The batch's r0 rows are already laid out as {r0..r3},
+{g0..g3}, {b0..b3}, {a0..a3}, and processing goes like this:
+
+- The four destination words are converted with one f32x4 divide per
+  channel.
+- Factors come from `$d3d_software_factor4`, which is `blend_factor` per
+  channel, with unknown kinds giving 1-K, the same as `blend_factor`.
+- Then s*fs, d*fd, the op, the clamp, *255+0.5 and the truncation run
+  lane-wise, in the per-pixel order.
+
+The per-lane loop keeps the rest: scissor, alpha, depth/stencil, the sample
+count, the masked store and the depth write. It takes each lane's word from
+the packed vector. A quad's lanes are distinct pixels, so reading all four
+destinations first reads exactly what the per-lane loop read.
+
+Admitted state: no fog, no RGB565 expansion, no logic op, no separate alpha
+blend. Any other combination goes through the quad path, with blend on or
+off and any factors and op.
+
+Box measurements (instructions per covering draw):
+
+| arm | before | after | change |
+|---|---|---|---|
+| q2fade (blended) | 0.276G | 0.253G | -8.3% |
+| flat | 0.195G | 0.184G | -5.4% |
+| q2conback | 0.426G | 0.421G | -1.2% |
+
+In the game windows, menu instructions went from 813.0G to 789.0G (-3.0%),
+and gameplay from 436.5G to 431.5G. All render-target hashes match main.
+Quake III rt and png also match (4258365c2e950430 / bdd78f9018e3ef4f).
+
+Native code:
+
+- SpiderMonkey keeps `output4` as one function with no calls except
+  `factor4`.
+- V8 inlines `factor4`.
+
+
 ## Interior bilinear fast path (landed 2026-12-10)
 
 The "Texture sampling" item above, in its smallest exact form. When the 2x2

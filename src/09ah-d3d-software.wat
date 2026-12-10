@@ -1286,11 +1286,104 @@
       (v128.store (i32.add (local.get $base) (local.get $dest)) (local.get $value))))
     (br_if $varyings (i32.ne (local.get $imask) (i32.const 0)))))
 
+;; $d3d_software_output for all four lanes of a quad at once, channel-major:
+;; $out's rows are already {r0..r3}, {g0..g3}, {b0..b3}, {a0..a3}. Every lane
+;; gets the per-pixel function's operations in its order -- the destination's
+;; byte/255, the blend factor, s*fs, d*fd, the op, the clamp, *255+.5 and the
+;; truncation -- so each packed word equals $d3d_software_output's. A quad's
+;; lanes are distinct pixels, so reading all four destinations before any
+;; lane is written reads what the per-lane loop would. Admitted state: no
+;; fog, no RGB565 expansion, no logic op, no separate alpha blend; any one
+;; blend state (unknown factor kinds are 1-K there and here).
+(func $d3d_software_output4_ok (param $ctx i32) (result i32)
+  (local $state i32)
+  (local.set $state (i32.load offset=224 (local.get $ctx)))
+  (i32.and (i32.eqz (i32.load offset=256 (local.get $ctx)))
+    (i32.eqz (i32.and (local.get $state) (i32.const 0x800001f2)))))
+;; One channel of $d3d_software_blend_factor: $sc/$dc/$kc this channel,
+;; $sa/$da alpha. Kinds 0, 12, 13 and 15 fall through to 1-K, as there.
+(func $d3d_software_factor4 (param $kind i32) (param $c i32) (param $sc v128) (param $sa v128)
+  (param $dc v128) (param $da v128) (param $kc v128) (result v128)
+  (block $k15 (block $k14 (block $k11 (block $k10 (block $k9 (block $k8 (block $k7 (block $k6 (block $k5 (block $k4 (block $k3 (block $k2 (block $k1
+    (br_table $k15 $k1 $k2 $k3 $k4 $k5 $k6 $k7 $k8 $k9 $k10 $k11 $k15 $k15 $k14 $k15 (i32.and (local.get $kind) (i32.const 15))))
+    (return (v128.const f32x4 0 0 0 0)))
+    (return (v128.const f32x4 1 1 1 1)))
+    (return (local.get $sc)))
+    (return (f32x4.sub (v128.const f32x4 1 1 1 1) (local.get $sc))))
+    (return (local.get $sa)))
+    (return (f32x4.sub (v128.const f32x4 1 1 1 1) (local.get $sa))))
+    (return (local.get $da)))
+    (return (f32x4.sub (v128.const f32x4 1 1 1 1) (local.get $da))))
+    (return (local.get $dc)))
+    (return (f32x4.sub (v128.const f32x4 1 1 1 1) (local.get $dc))))
+    (if (i32.eq (local.get $c) (i32.const 3)) (then (return (v128.const f32x4 1 1 1 1))))
+    (return (f32x4.min (local.get $sa) (f32x4.sub (v128.const f32x4 1 1 1 1) (local.get $da)))))
+    (return (local.get $kc)))
+  (f32x4.sub (v128.const f32x4 1 1 1 1) (local.get $kc)))
+(defmacro (sw-dest-channel $shift)
+  (f32x4.div (f32x4.convert_i32x4_u (v128.and (i32x4.shr_u (local.get $dw) (i32.const $shift)) (i32x4.splat (i32.const 255))))
+    (f32x4.splat (f32.const 255))))
+(defmacro (sw-blend-channel $c $sc $dc $kc)
+  (block (result v128)
+    (local.set $fs (call $d3d_software_factor4 (local.get $state) (i32.const $c) $sc (local.get $sa) $dc (local.get $da) $kc))
+    (local.set $fd (call $d3d_software_factor4 (i32.shr_u (local.get $state) (i32.const 4)) (i32.const $c) $sc (local.get $sa) $dc (local.get $da) $kc))
+    (local.set $fs (f32x4.mul $sc (local.get $fs)))
+    (local.set $fd (f32x4.mul $dc (local.get $fd)))
+    (if (result v128) (i32.eq (local.get $op) (i32.const 4)) (then (f32x4.min $sc $dc)) (else
+    (if (result v128) (i32.eq (local.get $op) (i32.const 5)) (then (f32x4.max $sc $dc)) (else
+    (if (result v128) (i32.eq (local.get $op) (i32.const 2)) (then (f32x4.sub (local.get $fs) (local.get $fd))) (else
+    (if (result v128) (i32.eq (local.get $op) (i32.const 3)) (then (f32x4.sub (local.get $fd) (local.get $fs)))
+      (else (f32x4.add (local.get $fs) (local.get $fd))))))))))))
+(defmacro (sw-quantize $v)
+  (i32x4.trunc_sat_f32x4_s (f32x4.add
+    (f32x4.mul (f32x4.min (f32x4.max $v (v128.const f32x4 0 0 0 0)) (v128.const f32x4 1 1 1 1)) (v128.const f32x4 255 255 255 255))
+    (v128.const f32x4 0.5 0.5 0.5 0.5))))
+(func $d3d_software_output4 (param $ctx i32) (param $out i32) (param $x0 i32) (param $y0 i32) (param $bits i32) (result v128)
+  (local $r v128) (local $g v128) (local $b v128) (local $a v128) (local $dw v128) (local $p i32) (local $pitch i32)
+  (local $dr v128) (local $dg v128) (local $db v128) (local $da v128) (local $sa v128) (local $k i32)
+  (local $kr v128) (local $kg v128) (local $kb v128) (local $ka v128) (local $fs v128) (local $fd v128) (local $state i32) (local $op i32)
+  (local.set $r (v128.load (local.get $out))) (local.set $g (v128.load offset=16 (local.get $out)))
+  (local.set $b (v128.load offset=32 (local.get $out))) (local.set $a (v128.load offset=48 (local.get $out)))
+  (if (i32.and (i32.load offset=224 (local.get $ctx)) (i32.const 1)) (then
+    ;; Only covered lanes read the destination (the rest are not drawn).
+    (local.set $pitch (i32.load offset=20 (local.get $ctx)))
+    (local.set $p (i32.add (i32.load offset=16 (local.get $ctx))
+      (i32.add (i32.mul (local.get $y0) (local.get $pitch)) (i32.shl (local.get $x0) (i32.const 2)))))
+    (if (i32.and (local.get $bits) (i32.const 1)) (then (local.set $dw (i32x4.replace_lane 0 (local.get $dw) (i32.load (local.get $p))))))
+    (if (i32.and (local.get $bits) (i32.const 2)) (then (local.set $dw (i32x4.replace_lane 1 (local.get $dw) (i32.load offset=4 (local.get $p))))))
+    (local.set $p (i32.add (local.get $p) (local.get $pitch)))
+    (if (i32.and (local.get $bits) (i32.const 4)) (then (local.set $dw (i32x4.replace_lane 2 (local.get $dw) (i32.load (local.get $p))))))
+    (if (i32.and (local.get $bits) (i32.const 8)) (then (local.set $dw (i32x4.replace_lane 3 (local.get $dw) (i32.load offset=4 (local.get $p))))))
+    (local.set $r (f32x4.min (v128.const f32x4 1 1 1 1) (f32x4.max (v128.const f32x4 0 0 0 0) (local.get $r))))
+    (local.set $g (f32x4.min (v128.const f32x4 1 1 1 1) (f32x4.max (v128.const f32x4 0 0 0 0) (local.get $g))))
+    (local.set $b (f32x4.min (v128.const f32x4 1 1 1 1) (f32x4.max (v128.const f32x4 0 0 0 0) (local.get $b))))
+    (local.set $a (f32x4.min (v128.const f32x4 1 1 1 1) (f32x4.max (v128.const f32x4 0 0 0 0) (local.get $a))))
+    (local.set $dr (sw-dest-channel 16)) (local.set $dg (sw-dest-channel 8))
+    (local.set $db (sw-dest-channel 0)) (local.set $da (sw-dest-channel 24))
+    (local.set $k (i32.load offset=236 (local.get $ctx)))
+    (local.set $kr (f32x4.splat (f32.div (f32.convert_i32_u (i32.and (i32.shr_u (local.get $k) (i32.const 16)) (i32.const 255))) (f32.const 255))))
+    (local.set $kg (f32x4.splat (f32.div (f32.convert_i32_u (i32.and (i32.shr_u (local.get $k) (i32.const 8)) (i32.const 255))) (f32.const 255))))
+    (local.set $kb (f32x4.splat (f32.div (f32.convert_i32_u (i32.and (local.get $k) (i32.const 255))) (f32.const 255))))
+    (local.set $ka (f32x4.splat (f32.div (f32.convert_i32_u (i32.shr_u (local.get $k) (i32.const 24))) (f32.const 255))))
+    (local.set $state (i32.load offset=228 (local.get $ctx)))
+    (local.set $op (i32.shr_u (local.get $state) (i32.const 8)))
+    (local.set $sa (local.get $a))
+    (local.set $r (sw-blend-channel 0 (local.get $r) (local.get $dr) (local.get $kr)))
+    (local.set $g (sw-blend-channel 1 (local.get $g) (local.get $dg) (local.get $kg)))
+    (local.set $b (sw-blend-channel 2 (local.get $b) (local.get $db) (local.get $kb)))
+    (local.set $a (sw-blend-channel 3 (local.get $sa) (local.get $da) (local.get $ka)))))
+  (v128.or (v128.or (i32x4.shl (sw-quantize (local.get $r)) (i32.const 16)) (i32x4.shl (sw-quantize (local.get $g)) (i32.const 8)))
+    (v128.or (sw-quantize (local.get $b)) (i32x4.shl (sw-quantize (local.get $a)) (i32.const 24)))))
+
 ;; The per-lane tests and framebuffer write of one shaded quad at ($x0,$y0):
 ;; $out is its r0 (four 16-byte component rows, lane i at +4i); depth and fog
 ;; lanes are at ctx+208 and ctx+264.
 (func $d3d_software_write_quad (param $ctx i32) (param $x0 i32) (param $y0 i32) (param $bits i32) (param $out i32)
   (local $lane i32) (local $x i32) (local $y i32) (local $dst i32) (local $output i32) (local $j i32) (local $offset i32)
+  (local $soa i32) (local $packed v128)
+      (local.set $soa (call $d3d_software_output4_ok (local.get $ctx)))
+      (if (local.get $soa) (then
+        (local.set $packed (call $d3d_software_output4 (local.get $ctx) (local.get $out) (local.get $x0) (local.get $y0) (local.get $bits)))))
       (local.set $lane (i32.const 0))
       (loop $write
         (if (i32.ne (i32.and (local.get $bits) (i32.shl (i32.const 1) (local.get $lane))) (i32.const 0)) (then
@@ -1306,10 +1399,15 @@
             (i64.add (i64.load offset=240 (local.get $ctx)) (i64.const 1)))
           (local.set $dst (i32.add (i32.load offset=16 (local.get $ctx))
             (i32.add (i32.mul (local.get $y) (i32.load offset=20 (local.get $ctx))) (i32.shl (local.get $x) (i32.const 2)))))
-          (local.set $output (call $d3d_software_output (local.get $ctx)
-            (i32.add (local.get $out) (i32.shl (local.get $lane) (i32.const 2)))
-            (i32.add (i32.add (local.get $ctx) (i32.const 264)) (i32.shl (local.get $lane) (i32.const 2)))
-            (i32.load (local.get $dst))))
+          (local.set $output (if (result i32) (local.get $soa)
+            (then (select
+              (select (i32x4.extract_lane 3 (local.get $packed)) (i32x4.extract_lane 2 (local.get $packed)) (i32.and (local.get $lane) (i32.const 1)))
+              (select (i32x4.extract_lane 1 (local.get $packed)) (i32x4.extract_lane 0 (local.get $packed)) (i32.and (local.get $lane) (i32.const 1)))
+              (i32.and (local.get $lane) (i32.const 2))))
+            (else (call $d3d_software_output (local.get $ctx)
+              (i32.add (local.get $out) (i32.shl (local.get $lane) (i32.const 2)))
+              (i32.add (i32.add (local.get $ctx) (i32.const 264)) (i32.shl (local.get $lane) (i32.const 2)))
+              (i32.load (local.get $dst))))))
           ;; The common full mask needs no per-channel state dispatch. Keep
           ;; the original byte-store order (R,G,B,A), including shared memory
           ;; access widths; partial masks still use the general path below.
