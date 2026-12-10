@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "b8566fc12d3f4d57135e9734d55667c05e44eff9dbee773abd05365da22fb90e",
+      "sha256": "302504a9cd326830f5f754a343f57445249e29971c89fdcf9a48cb985aa9987d",
+      "reason": "GTA III local-only registration: portable executable/DLL paths, full-tree local manifest reference, software executor fallback and two balanced presented-frame guest Enter presses with explicitly uncalibrated counts pending media sync. Adds only APPS and LOCAL_CANDIDATE_APPS data; existing skipIntro resolver/host scheduling is unchanged. No new callback producer, EIP/stack writes, continuation, worker or lifecycle authority. General callback ownership remains pending."
+    }
+  ]
+}

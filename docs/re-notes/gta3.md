@@ -9,8 +9,59 @@ install (the sections after it) stops in the SafeDisc 2 loader.
 ## portable-1.0 (disc-free 1.0 executable), 2026-12-08
 
 Evidence `scratch/runs/20261208-gta3-gameplay/` and
-`scratch/runs/20261208-gta3-pending/` (pending overlapped reads, cutscene). Not registered in
-`lib/apps.js`; local candidate only.
+`scratch/runs/20261208-gta3-pending/` (pending overlapped reads, cutscene).
+Registered locally as `gta3` in `lib/apps.js` on 2026-12-10; assets are not published.
+
+### Local registration and current-box prerequisite (2026-12-10)
+
+`node test/run.js --app=gta3 --quiet-api --quiet-blocks --max-seconds=170 --max-batches=9000`
+uses the owner-provided portable executable, real `Mss32.dll`, a complete
+tree manifest and the maintained software D3D8/9 executor when no GPU is
+requested. In the local browser select **Grand Theft Auto III (portable
+1.0, local)**. The browser uses its normal GPU renderer; its documented
+`browserSkipIntro` policy omits scripted input, so press and release Enter
+manually for each logo. This registration does not publish or host assets.
+
+The entire `test/binaries/candidates/gta3/portable-1.0/` tree is absent on
+this box. The older `unpacked/App_Executables/gta3.exe` is the protected
+retail build and is not a substitute. Laptop sync must restore the exact
+portable tree, including `gta3.exe` and `Mss32.dll` with the hashes below,
+`audio/`, `models/`, `data/`, `text/`, `txd/`, `movies/`, Miles plugins and
+the original source README. The exact tree path was requested on the board.
+After sync run:
+
+```sh
+node tools/gen-gta3-manifest.js
+node tools/gen-gta3-manifest.js --check
+```
+
+The generator verifies the documented EXE and DLL identities and refuses
+missing essential data. It includes every non-hidden original file under
+its installed C: path, including nested files and plugins, excluding only
+the separately mounted main EXE and host dot metadata. Every direct
+`audio/*` file also mounts at `D:\AUDIO\<UPPERCASE NAME>`; the same bytes
+remain available at `C:\audio\...`. `HEAD.WAV` is required. Existing
+`lib/app-files.js` policy keeps DLLs/Miles plugins eager and streams audio
+and game data by declared size. No executable or protection is modified.
+
+CLI `skipIntro` records two balanced guest Enter presses at P1/P2 and
+P3/P4 (down/up), with no fixed batch guesses or guest-clock change. These
+present counts are **provisional and uncalibrated**: the missing portable
+fixture prevents confirming that those presents correspond to the two
+logo states. This is a registration contract, not evidence that the route
+reaches the menu. It must be calibrated against the real candidate after
+sync; `--no-skip-intro` plus manual Enter remains available. The earlier
+gameplay proof used fixed-batch manual input and does not validate these
+new triggers. Explicit CLI `--input` disables the skip plan by default.
+
+Current registered CLI launch fails with ENOENT on the absent
+`portable-1.0/gta3.exe` before guest execution (the manifest is also absent).
+No current title/menu, browser run,
+mission play, timing, snapshot, WARP or seal is claimed. Evidence:
+`scratch/runs/gta3-registration-20261210T2660/`. Focused synthetic tests
+check full-tree inclusion, both audio aliases, required-media and identity
+refusals, eager/streamed classes, local-only browser registry parity,
+software executor selection and the balanced present-only input plan.
 
 - Tree: `test/binaries/candidates/gta3/portable-1.0/`, staged by another
   session (see the candidate README for its source).

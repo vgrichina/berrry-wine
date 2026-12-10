@@ -144,8 +144,15 @@ Dropped, with reasons:
   was measured in that investigation; `castle_gm5` covers GameMaker/Delphi.
 - **Crusaders of Might and Magic**: no recorded route; the level load is
   about 240k batches.
-- **GTA III**: not a registered app. The world appears at about 290k batches, and
-  the alley needs ctl-driven input.
+- **GTA III**: registered locally as `gta3` (portable 1.0), but the complete
+  `test/binaries/candidates/gta3/portable-1.0/` tree is absent on this box;
+  registered CLI launch fails before the guest on its missing `gta3.exe`.
+  Full-tree/CD-audio manifest generation and software D3D selection are
+  prepared. The two present-keyed logo presses await media calibration.
+  Prior gameplay is documented in [the GTA note](re-notes/gta3.md), but no
+  current fixed-work route, CPU window, timing, capture or seal was produced.
+  `scratch/perf-suite/gta3/recipe.json` records preparation only; GTA remains
+  excluded from measured suite workloads pending fixture sync and route verification.
 - **Quake II/III active tools**: 84-112 s windows. `quake2_soft` covers Quake II
   in budget.
 - **VLAN packet cost**: only a headful two-browser harness exists. The headless
