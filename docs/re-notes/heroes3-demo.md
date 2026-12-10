@@ -805,3 +805,18 @@ per-instruction phys80 payload and fault boundaries that d1c848083 requires.
 The layout is applied before any decode, so it changes cache behaviour from
 boot onward. Captures and snapshots recorded before this change reproduce the
 old cache with `--no-expanded-worker-code-cache`.
+
+## File-only staged snapshot schema recovery (2026-12-10, 2544)
+
+The maintained schema inspector fixes the closed 2540 inspector's unvalidated
+MEM lookup and other serialization assumptions. Real-serializer small fixtures,
+Node 20/24 checks and a locked build passed; code is published as `f5733c7bd`.
+NEWunique2544 atomically selected its immutable sealed2201 generation only
+after executable staged recovery and full-state inspection passed. All 986
+original pins, 721 installed inputs and 988 recoverable objects remain required;
+53 absent disposable tar containers remain explicitly unverified. Frozen
+source419/3c, module/twin/map/Node and every original criterion remain intact.
+No gameplay, guest/native replay, new performance numbers, boxes or endpoint
+contact occurred. Prior failed scopes stay immutable and unready. Full2993,
+native5+5 and corpus completion remain incomplete. See
+[the schema audit and recovery note](heroes3-staged-snapshot-schema-inspector-fix-20261210T2544.md).
