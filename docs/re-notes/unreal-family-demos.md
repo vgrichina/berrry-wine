@@ -2499,4 +2499,56 @@ Esc and the console key changed nothing on screen. That was true under SoftDrv
 on the CLI (`--input` keydown 38 then 27) as well as under both renderers in
 the page. So both fps numbers are for a standing view; they measure the same
 scene, but no walk took place. Unreal SE keyboard input in-level needs its own
-investigation. No phone check was possible.
+investigation (done: see "focus left on the hidden log edit" below). No phone check was possible.
+
+## Unreal SE keyboard in-level: focus left on the hidden log edit (2026-12-10)
+
+Resolves the "Open" item above. **Cause:** WinDrv reads keys from WM_KEYDOWN/
+WM_CHAR in the viewport wndproc. It has no DirectInput import, and GetKeyState
+is only a modifier check. At boot, focus sits on the log window's edit child
+(0x10002, class UnrealWEditTerminal, inside UnrealWLog 0x10001). Near batch
+1400 the viewport (0x10003, UnrealUWindowsViewport) is created, then
+ShowWindow(SW_SHOWNORMAL) and SetActiveWindow are called on it, and the log
+window is hidden. The viewport wndproc **consumes WM_ACTIVATE** without calling
+DefWindowProc, and our USER left focus to DefWindowProc (79586433b). So every
+key went to the hidden edit control (`--trace-input`:
+`[check_input_hwnd] keyboard → focus 0x10002`).
+
+**Fix:** activation now ends with USER's closing focus step, as in Wine
+`set_active_window`, ReactOS `co_IntSetActiveWindow` and NT
+`xxxActivateThisWindow`. If focus is not inside the window that is still
+active, focus moves to that window, even when its wndproc consumed
+WM_ACTIVATE.
+- An explicit SetFocus(NULL) since the activation is respected (NT
+  QF_FOCUSNULLSINCEACTIVE, `$focus_null_since_active`).
+- SetFocus's own activation skips the step (Wine `set_active_window(top,
+  NULL, FALSE, FALSE)`, `$activation_skip_focus`); otherwise SetFocus returns
+  the wrong previous focus.
+
+Code: `$active_window_transition_reason` (09a-handlers4-late.wat) and
+`$focus_set_core`/`$handle_SetFocus` (09a-handlers1-user.wat). Test:
+`test/test-active-window.js` ("Consuming WM_ACTIVATE" cases: handled, child,
+null, disabled).
+
+**Headless route.** `node test/run.js --app=unreal_special_demo --skip-intro
+--max-batches=1800 --input=1440:png:..,1450:keydown:38,1550:png:..,
+1551:keyup:38,1600:keydown:27,...`. The level is up at about batch 1440.
+- Up walks.
+- Esc opens the GAME/MULTIPLAYER/... menu.
+- Backquote opens the console.
+- `relmousemove:300,0` turns the view, and `0,-150` looks up.
+
+Pass `--skip-intro` explicitly with `--input`, or `--snapshot-load` refuses on
+an args mismatch.
+
+**Deus Ex** is unaffected: its focus is also the viewport, and Esc opens and
+closes the menu.
+
+**Browser** (GlideDrv fullscreen, threads, headful Chromium):
+- ArrowUp walks, Escape opens the menu, and Backquote opens the console.
+- Mouse look was **not** shown in automation. The click's `requestPointerLock`
+  got `pointerlockerror` because the automated window has no document focus
+  (`document.hasFocus()` false). Without the lock, absolute moves are dropped
+  by design (`relativeMouse: true`). Mouse look needs a check by hand.
+
+Evidence: `scratch/runs/20261210T1735Z-unreal-input`.

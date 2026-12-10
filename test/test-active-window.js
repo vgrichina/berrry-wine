@@ -539,12 +539,22 @@ const extraWat = String.raw`
       0x75, onActive.length, ...onActive], false), toWasm(hook));
     e.test_set_active(target, stack);
     assert.strictEqual(e.test_get_active(), target, `${mode}: active window is independent of focus`);
-    const expected = mode.includes('null') ? 0 : mode === 'child' ? child : focusA;
-    assert.strictEqual(e.test_focus(), expected, `${mode}: no second default focus after callback`);
+    // USER's closing activation step (Wine set_active_window, ReactOS
+    // co_IntSetActiveWindow): focus left outside the active window moves to
+    // it even when the wndproc consumed WM_ACTIVATE. Kept: focus the callback
+    // put inside the window, and an explicit SetFocus(NULL)
+    // (QF_FOCUSNULLSINCEACTIVE). A SetFocus the callback made that failed
+    // (foreign thread, dead HWND) leaves focus outside, so it moves too.
+    // 'handled' is Unreal SE's viewport: it consumes WM_ACTIVATE, and every key
+    // went to the hidden log window's edit control
+    // (docs/re-notes/unreal-family-demos.md, in-level keyboard).
+    const expected = mode.includes('null') ? 0 : mode === 'child' ? child : target;
+    assert.strictEqual(e.test_focus(), expected, `${mode}: closing activation focus step`);
     if (mode === 'already-null') assert.strictEqual(e.test_focus_serial(), serial,
       'already-NULL intent survives without a focus publication');
-    assert(!records().some(r => r.hwnd === target && r.msg === 7),
-      `${mode}: consumed activation does not synthesize top-level SETFOCUS`);
+    const targetSetFocus = records().filter(r => r.hwnd === target && r.msg === 7).length;
+    assert.strictEqual(targetSetFocus, expected === target ? 1 : 0,
+      `${mode}: one top-level SETFOCUS exactly when focus moved to the target`);
     if (replacement) assert(!records().some(r => r.hwnd === replacement && r.msg === 7),
       'a stale HWND cannot focus the new generation in its old slot');
   }

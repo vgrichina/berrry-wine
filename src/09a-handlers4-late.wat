@@ -1554,13 +1554,14 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
   ;; Change this thread queue's active top-level and synchronously deliver the
   ;; documented WM_ACTIVATE pair. Deactivation sees the old active HWND;
   ;; publication occurs before the new window's activation callback. If it picks
-  ;; focus itself (including NULL), preserve that choice. DefWindowProc owns
-  ;; WM_ACTIVATE's default focus handling, inside the notification.
+  ;; focus itself (inside the window, or an explicit NULL), preserve that
+  ;; choice; otherwise focus outside the active window moves to it afterwards.
   ;; Queue-instance generation advances only when a different HWND is
   ;; published. This catches nested A->C->A without cancelling on SetActive(A).
   (global $active_transition_serial (mut i32) (i32.const 0))
   (func $active_window_publish (param $target i32)
     (global.set $active_transition_serial (i32.add (global.get $active_transition_serial) (i32.const 1)))
+    (global.set $focus_null_since_active (i32.const 0))
     (global.set $active_hwnd (local.get $target))
     (call $wnd_note_active_popup (local.get $target)))
 
@@ -1570,7 +1571,9 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
   ;; The cause belongs to this invocation, not a global: a mouse activation
   ;; callback may call SetActiveWindow, whose nested notification is WA_ACTIVE.
   (func $active_window_transition_reason (param $target i32) (param $reason i32) (result i32)
-    (local $previous i32) (local $old_focus i32) (local $serial i32)
+    (local $previous i32) (local $old_focus i32) (local $serial i32) (local $skip_focus i32)
+    (local.set $skip_focus (global.get $activation_skip_focus))
+    (global.set $activation_skip_focus (i32.const 0))
     (local.set $previous (global.get $active_hwnd))
     (if (i32.and
           (i32.ne (local.get $previous) (i32.const 0))
@@ -1616,12 +1619,32 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
           (i32.ne (global.get $active_hwnd) (local.get $target)))
       (then (return (local.get $previous))))
 
-    ;; Do not repeat DefWindowProc's focus policy after WM_ACTIVATE returns.
-    ;; A handled notification may deliberately keep another focus or NULL;
-    ;; even SetFocus(NULL) while already NULL must survive. Publication serials
-    ;; cannot distinguish that same-value choice from no focus call at all.
-    ;; Default processing already validates disabled/foreign/dead targets in
-    ;; focus_set_core and preserves reentrant focus notification winners.
+    ;; USER's own closing step, after WM_ACTIVATE returns: when the keyboard
+    ;; focus is not inside the window that is still active, it moves to that
+    ;; window -- whether or not the wndproc passed WM_ACTIVATE to
+    ;; DefWindowProc (Wine set_active_window "now change focus if
+    ;; necessary"; ReactOS co_IntSetActiveWindow; NT xxxActivateThisWindow).
+    ;; Two choices the callback made survive: focus it put inside the window
+    ;; (DefWindowProc's own SetFocus included, so no second SETFOCUS), and an
+    ;; explicit SetFocus(NULL), which USER records as QF_FOCUSNULLSINCEACTIVE
+    ;; even when focus was already NULL. Unreal's viewport consumes
+    ;; WM_ACTIVATE; without this step every key went to the edit control of
+    ;; the log window it had just hidden.
+    ;; focus_set_core still refuses a disabled, minimized or foreign target.
+    ;; Not for the activation SetFocus starts ($activation_skip_focus): that
+    ;; caller moves the focus itself.
+    (if (i32.and
+          (i32.and (i32.ne (local.get $target) (i32.const 0))
+                   (i32.eqz (i32.or (local.get $skip_focus)
+                                    (global.get $focus_null_since_active))))
+          (i32.and
+            (i32.ge_s (call $wnd_table_find (local.get $target)) (i32.const 0))
+            (i32.or (i32.eqz (global.get $focus_hwnd))
+              (i32.or
+                (i32.lt_s (call $wnd_table_find (global.get $focus_hwnd)) (i32.const 0))
+                (i32.ne (call $wnd_top_level (global.get $focus_hwnd))
+                        (local.get $target))))))
+      (then (drop (call $focus_set_core (local.get $target)))))
     (local.set $old_focus (global.get $focus_hwnd))
     (if (i32.eqz (local.get $target))
       (then
