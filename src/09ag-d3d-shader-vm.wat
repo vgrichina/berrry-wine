@@ -1746,12 +1746,42 @@
       (v128.store (i32.add (local.get $out) (i32.const $off)) (call $d3d_shader_vm_sample4 (local.get $desc)
         (f32x4.extract_lane $k (local.get $u0)) (f32x4.extract_lane $k (local.get $v0)))))))
 
+;; POINT filtering: sample4 reads texel4(floor(u*w), floor(v*h)); for an
+;; in-range texel of an RGBA8 format that is the word's conversion.
+(defmacro (vm-quad-point-lane $k $off)
+  (v128.store (i32.add (local.get $out) (i32.const $off))
+    (if (result v128) (i32x4.extract_lane $k (local.get $inside))
+      (then (vm-texel-word (i32.load (i32.add (local.get $base)
+        (i32.add (i32.mul (i32x4.extract_lane $k (local.get $yi)) (local.get $pitch))
+          (i32.shl (i32x4.extract_lane $k (local.get $xi)) (i32.const 2))))) (local.get $format)))
+      (else (call $d3d_shader_vm_sample4 (local.get $desc)
+        (f32x4.extract_lane $k (local.get $u0)) (f32x4.extract_lane $k (local.get $v0)))))))
+
 (func $d3d_shader_vm_sample_quad (param $desc i32) (param $u0 v128) (param $v0 v128) (param $out i32)
   (local $u v128) (local $v v128) (local $fx v128) (local $fy v128) (local $xi v128) (local $yi v128) (local $inside v128)
   (local $fa v128) (local $fb v128) (local $top v128) (local $bottom v128)
   (local $format i32) (local $base i32) (local $pitch i32) (local $p i32) (local $w i32)
   (local.set $format (i32.load offset=16 (local.get $desc)))
-  ;; Point filtering, non-RGBA8 formats and any non-finite lane: per lane.
+  (local.set $base (i32.load (local.get $desc)))
+  (local.set $pitch (i32.load offset=12 (local.get $desc)))
+  (if (i32.and (i32.eq (i32.load offset=28 (local.get $desc)) (i32.const 1))
+      (i32.or (i32.eqz (local.get $format))
+        (i32.or (i32.eq (local.get $format) (i32.const 21)) (i32.eq (local.get $format) (i32.const 22))))) (then
+    (local.set $xi (i32x4.trunc_sat_f32x4_s (f32x4.floor (f32x4.mul (call $d3d_shader_vm_uv4 (local.get $u0) (i32.load offset=20 (local.get $desc)))
+      (f32x4.splat (f32.convert_i32_u (i32.load offset=4 (local.get $desc))))))))
+    (local.set $yi (i32x4.trunc_sat_f32x4_s (f32x4.floor (f32x4.mul (call $d3d_shader_vm_uv4 (local.get $v0) (i32.load offset=24 (local.get $desc)))
+      (f32x4.splat (f32.convert_i32_u (i32.load offset=8 (local.get $desc))))))))
+    (local.set $inside (v128.and (v128.and
+        (f32x4.lt (f32x4.abs (local.get $u0)) (f32x4.splat (f32.const inf)))
+        (f32x4.lt (f32x4.abs (local.get $v0)) (f32x4.splat (f32.const inf))))
+      (v128.and
+        (v128.and (i32x4.ge_s (local.get $xi) (v128.const i32x4 0 0 0 0)) (i32x4.ge_s (local.get $yi) (v128.const i32x4 0 0 0 0)))
+        (v128.and (i32x4.lt_s (local.get $xi) (i32x4.splat (i32.load offset=4 (local.get $desc))))
+          (i32x4.lt_s (local.get $yi) (i32x4.splat (i32.load offset=8 (local.get $desc))))))))
+    (vm-quad-point-lane 0 0) (vm-quad-point-lane 1 16) (vm-quad-point-lane 2 32) (vm-quad-point-lane 3 48)
+    (return)))
+  ;; Point filtering of other formats, non-RGBA8 formats and any non-finite
+  ;; lane: per lane.
   (if (i32.or (i32.eq (i32.load offset=28 (local.get $desc)) (i32.const 1))
       (i32.or (i32.eqz (i32.or (i32.eqz (local.get $format))
           (i32.or (i32.eq (local.get $format) (i32.const 21)) (i32.eq (local.get $format) (i32.const 22)))))
@@ -1778,8 +1808,6 @@
           (v128.and (i32x4.ge_s (local.get $xi) (v128.const i32x4 0 0 0 0)) (i32x4.ge_s (local.get $yi) (v128.const i32x4 0 0 0 0)))
           (v128.and (i32x4.lt_u (local.get $xi) (i32x4.splat (i32.sub (i32.load offset=4 (local.get $desc)) (i32.const 1))))
             (i32x4.lt_u (local.get $yi) (i32x4.splat (i32.sub (i32.load offset=8 (local.get $desc)) (i32.const 1))))))))))
-  (local.set $base (i32.load (local.get $desc)))
-  (local.set $pitch (i32.load offset=12 (local.get $desc)))
   (vm-quad-lane 0 0) (vm-quad-lane 1 16) (vm-quad-lane 2 32) (vm-quad-lane 3 48))
 
 ;; $d3d_shader_vm_sample_lod4 for a quad. Each lane's level, filter and
