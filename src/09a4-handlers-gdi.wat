@@ -4092,17 +4092,44 @@
   ;; 456: Polyline(hdc, lppt, cPoints) — MoveTo first, LineTo rest
   (func $handle_Polyline (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $p i32) (local $n i32) (local $ok i32)
+    (local $len i32) (local $copy_g i32) (local $offset i32)
     (local.set $n (local.get $arg2))
     (if (i32.lt_s (local.get $n) (i32.const 1))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) (return)))
-    (local.set $p (call $g2w (local.get $arg1)))
-    (if (call $gdi_dc_path_is_open (local.get $arg0))
-      (then (local.set $ok (call $gdi_dc_path_record_polyline
-        (local.get $arg0) (local.get $p) (local.get $n) (i32.const 0))))
-      (else (local.set $ok (call $gdi_polyline_try
-        (local.get $arg0) (local.get $p) (local.get $n) (i32.const 0)))))
+    (block $done
+      ;; Both consumers already reject these counts/DCs without reading POINTs.
+      ;; Match their admission before sizing a read-only contiguous input copy.
+      (br_if $done (i32.lt_u (local.get $n) (i32.const 2)))
+      (br_if $done (i32.gt_u (local.get $n) (i32.const 4096)))
+      (br_if $done (i32.eqz (call $gdi_dc_state_entry (local.get $arg0) (i32.const 0))))
+      (if (i32.eqz (local.get $arg1))
+        ;; Preserve the existing NULL sentinel delegation to the consumers.
+        (then (local.set $p (call $g2w (local.get $arg1))))
+        (else
+          ;; The admitted count makes count * sizeof(POINT) representable.
+          (local.set $len (i32.shl (local.get $n) (i32.const 3)))
+          (br_if $done (i32.gt_u (local.get $arg1)
+            (i32.sub (i32.const -1) (i32.sub (local.get $len) (i32.const 1)))))
+          (local.set $p (call $g2w_affine_span (local.get $arg1) (local.get $len)))
+          (if (i32.eq (local.get $p) (global.get $NULL_SENTINEL))
+            (then
+              (local.set $copy_g (call $heap_alloc (local.get $len)))
+              (br_if $done (i32.eqz (local.get $copy_g)))
+              (local.set $p (call $g2w_affine_span (local.get $copy_g) (local.get $len)))
+              (br_if $done (i32.eq (local.get $p) (global.get $NULL_SENTINEL)))
+              (loop $copy
+                (i32.store (i32.add (local.get $p) (local.get $offset))
+                  (call $gl32 (i32.add (local.get $arg1) (local.get $offset))))
+                (local.set $offset (i32.add (local.get $offset) (i32.const 4)))
+                (br_if $copy (i32.lt_u (local.get $offset) (local.get $len))))))))
+      (if (call $gdi_dc_path_is_open (local.get $arg0))
+        (then (local.set $ok (call $gdi_dc_path_record_polyline
+          (local.get $arg0) (local.get $p) (local.get $n) (i32.const 0))))
+        (else (local.set $ok (call $gdi_polyline_try
+          (local.get $arg0) (local.get $p) (local.get $n) (i32.const 0))))))
+    (if (local.get $copy_g) (then (call $heap_free (local.get $copy_g))))
     (i32.store offset=0 (global.get $reg_base) (local.get $ok))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
