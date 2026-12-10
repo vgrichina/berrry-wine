@@ -43,3 +43,88 @@ The corrected experimental WAT passed the 899-case shader VM test and 375-case s
 All 296 unique output files (102,619,705 bytes before compaction) were downloaded, SHA-256/size verified and fsynced before cleanup and stop. Owned runtime/source/media transfer copies were removed from the box. Box `bx_pjsy92pt` is **archived**, stop receipt `stop_05b5e21c2d982c53` completed at `2026-12-09T11:03:45.875Z`; created `2026-12-09T10:16:00.410Z`, expiry `2026-12-09T12:16:00.108Z`. The independent finite watchdog was disarmed only after verified archival. No other box was changed. Lossless profile compression, selected screenshots, snapshots and duplicate cleanup are recorded in the run's cleanup manifest.
 
 The benchmark runtime was pinned and byte-verified against published main at task admission, before transfer. During the bounded experiment, other published commits changed `host.js`, `lib/guest-worker.js`, `src/09c0-window-table.wat` and `src/09c3a-dialog-runtime.wat`. The subsequent strict pull merged them before publication of this report/tool (`0668f08f0`). The measured module and source remain the admission revision above; no performance equivalence with those later runtime changes is asserted. The retained source inventory, module hashes and candidate patch define the measured builds exactly.
+
+## Rasterizer quad loop: coverage first, early depth reject, SIMD setup (2026-12-10)
+
+**Scope first:** in the browser, Quake's GL-GPS draws go to the WebGL executor. Everything below is the native software executor (`$d3d_software_step` + the WAT shader VM). It runs headless and in the browser only when there is no WebGL (software fallback). These numbers say nothing about browser WebGL frames.
+
+Evidence: `scratch/runs/20261210T0430Z-quake2-raster/`. Box `bx_7bnrnv2c`: 4-vCPU x86-64, Node 24 / V8 13.6. Measured on main `1980763f2` with this same `perf-quake2-active.cjs` window (batches 1006–1507, 225 presentations), each module resuming from its own batch-1001 snapshot.
+
+**Where the time went (A, normal tiering, 326 ms USER/presentation, `--profile`).** Self time by function:
+
+| Function | Share |
+|---|---|
+| `$d3d_shader_vm_component` | 23.3% |
+| `$d3d_software_step` (quad loop, helpers inlined) | 21.8% |
+| `$d3d_shader_vm_run` | 18.3% |
+| `sample_lod4` | 7.9% |
+| `quad_plane_lod` | 3.5% |
+| coalesce | 3.5% |
+| `texel4` | 3.2% |
+| output/blend | 2.7% |
+| `heap_alloc` | 2.0% |
+
+Counters over the window, taken with a temporary build that is not shipped:
+
+- The loop visited 222.9M bounding-box quads. Only 62.1M (27.9%) covered a pixel, yet each of them paid three edge functions, three divides, depth, 1/W and fog for all four lanes before coverage was known.
+- Of the covered quads, 61.9M had depth on and stencil off. In 15.8M of them (25%), every covered lane already failed the depth test before the shader ran.
+- The pixel shader averaged about 20 VM steps per covered quad. One 20-packet program carries about 95% of the shaded samples.
+
+**Changes in `src/09ah-d3d-software.wat`:**
+
+1. **Coverage first.** For solid fill, the three edge functions, top-left ownership and the viewport test run on all four lanes at once (`$d3d_software_edge4`, `$d3d_software_inside4`). They use the same splatted scalar deltas and the same sub/mul/sub order, so each lane is bit-identical to `$d3d_software_edge`. An empty quad goes straight to the cursor advance. Wireframe and points keep the scalar loop.
+2. **SIMD per-quad setup.** When there is no Glide/table-fog descriptor (`ctx+280` = 0), the barycentrics, interpolated Z, 1/W and vertex-fog lane are computed as f32x4, with the same operation order as the scalar code (`$d3d_software_interp4`). Depth quantization stays per lane through `$d3d_software_quantize_depth`.
+3. **Early depth reject.** Before running the pixel program on a covered quad, the depth test is applied per lane against the current buffer. If every covered lane fails, the quad is skipped. This is exact because a failing lane writes nothing and adds nothing to the sample count. The skip requires all of:
+   - depth test on and stencil off, since a failing stencil or depth test writes stencil;
+   - a program with no flow-control packets (60..72);
+   - an earlier successful run in the same step call whose `$d3d_shader_vm_depth_valid` was 0, so a program writing oDepth or texdepth is never skipped and error paths behave as before.
+
+**Results (USER ms per presentation, 5 alternating reps per arm; A2 is A's module again as a noise arm):**
+
+| Tiering | A | A2 (noise) | coverage + early-Z | + SIMD setup (landed) |
+|---|---|---|---|---|
+| default | 322.1 | 320.4 (−0.5%; paired −2.9..+2.3%) | 248.2 (−23.0%; paired −22.9..−24.2%) | **237.7 (−26.2%; paired −26.1..−27.7%)** |
+| eager TurboFan | 353.3 | 344.1 (−2.6%; paired −4.9..+1.6%) | 267.8 (−24.2%; paired −22.1..−26.3%) | **260.4 (−26.3%; paired −21.7..−29.3%)** |
+
+Single reps attribute the parts:
+
+| Arm | default | eager |
+|---|---|---|
+| coverage first only | 284 (−9%) | 324 (−6%) |
+| early-Z only | 275 (−12%) | 300 (−13%) |
+| both | 242 | 265 |
+
+Every rep of every arm has the same `end.png` and final render-target hash as A, and all 225 publications.
+
+Not checked: the end-of-window full-memory hash. The VM temps of a skipped quad are not rewritten, so freed guest-heap scratch can differ. Pixels, depth, stencil and the sample count are unchanged, and `test/test-d3d-software-early-depth.js` proves that against the late-test-only path.
+
+**Profile after the change (landed build, `--profile`, 245 ms/presentation; sampled wasm+JS 51.1 s against A's 69.5 s for the same window):**
+
+| Function | A (ms) | Landed (ms) | Share after |
+|---|---|---|---|
+| `$d3d_software_step` | 15,149 | 6,059 | 11.9% |
+| `$d3d_shader_vm_component` | 16,182 | 12,540 | 24.6% |
+| `$d3d_shader_vm_run` | 12,710 | 9,696 | 19.0% |
+| `sample_lod4` | 5,525 | 4,234 | 8.3% |
+| `quad_plane_lod` | 2,424 | 1,832 | 3.6% |
+| `texel4` | 2,200 | 1,643 | 3.2% |
+| coalesce (`protected_impl`) | 2,419 | 2,404 | 4.7% |
+| `$d3d_software_output` | 1,887 | 1,829 | 3.6% |
+
+The shader VM and sampling are now about 59% of the window. They are the next target, and the shader-tier work owns them.
+
+**Native code (x86-64 on the box):**
+
+| Engine | A | Landed | What changed |
+|---|---|---|---|
+| SpiderMonkey Ion (`sm` from jsvu) | 5,988 B | 7,210 B | Ion does not inline wasm calls: `edge4`/`inside4`/`interp4` stay out-of-line, 3 calls each, and `quantize_depth` call sites go from 3 to 7. The SIMD path emits `divps` ×5 and a single `movmskps`. Frame-slot references go from 454 to 572. |
+| V8 TurboFan (`d8` 16.1 from jsvu) | 26,560 B | 26,240 B | The helpers are inlined: `vdivps` ×3 for u/v/w, then 1/W and fog, and `vmovmskps` for the coverage mask. The function was already spill-heavy, and `%rbp` frame-slot references go from 959 to 970 (one `vdivps` takes its divisor from a stack slot). |
+
+Caveat: `d8` 16.1 is not the V8 13.6 inside the measured Node, so the TurboFan listing shows structure, not the exact measured code. Listings are in the run folder.
+
+**Negatives:** none measured worse. The two single-change arms (coverage first only, early-Z only) were not landed on their own, because the combined build beats both.
+
+**Not done:**
+
+- GTA III: its 614 MB media and module-bound snapshots live on another agent's box.
+- SpiderMonkey timing.

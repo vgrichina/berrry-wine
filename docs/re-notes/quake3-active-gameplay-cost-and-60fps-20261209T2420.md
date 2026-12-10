@@ -71,3 +71,33 @@ The recipe/report commit is 5cc363cd8. Strict pull/push published merge 2c013058
 Retained snapshots require the matching admission host parts and source module. Recover selective runtime files from that Git revision using source-inventory.json's paths and hashes; add the recipe from 5cc363cd8. Do not recover host files from the latest checkout and call it the measured runtime. The perf-suite entry records the exact unmeasured runtime paths.
 
 The locked full build also passes on publication merge 2c013058e. This is build validation only; the later runtime has no new gameplay CPU/FPS measurement in this task.
+
+## Rasterizer quad loop: coverage first, early depth reject, SIMD setup (2026-12-10)
+
+**Scope:** this changes the native software executor only. The browser draws Quake III through WebGL unless no WebGL is available. The change and its Quake II breakdown are written up in `quake2-active-gameplay-cost-and-60fps-20261209T2416.md` (same date's section). Briefly, `$d3d_software_step` now:
+
+- tests coverage for a whole 2x2 quad with SIMD before any per-lane setup;
+- does barycentrics, Z, 1/W and fog as f32x4 with the scalar operation order;
+- skips the pixel program for a covered quad whose every covered lane already fails depth, when depth is on, stencil is off, the program has no flow control, and an earlier run in the same step call wrote no shader depth.
+
+Evidence: `scratch/runs/20261210T0540Z-quake3-raster/`. Box `bx_7bnrnv2c`: x86-64, Node 24 / V8 13.6. Window: `perf-quake3-active.cjs` (194 presentations), main `1980763f2`, each module resuming from its own batch-4800 snapshot.
+
+USER ms per presentation, 5 alternating reps; A2 is A's module run again as a noise arm:
+
+| Tiering | A | A2 (noise) | landed build |
+|---|---|---|---|
+| default | 421.6 | 424.1 (+0.6%; paired −2.5..+7.5%) | **347.5 (−17.6%; paired −12.7..−19.8%)** |
+| eager TurboFan | 452.7 | 461.4 (+1.9%; paired −4.8..+8.3%) | **391.0 (−13.6%; paired −6.2..−23.0%)** |
+
+This window is noisier than Quake II's: A alone spans 386–433. Even so, every default-tier rep beats every A2 rep, and the eager median sits well outside the A2 band.
+
+Every rep has A's `end.png` and final render-target hash.
+
+End-of-window full memory (`tools/snapshot-mem-diff.js`, default rep 1):
+
+- A against A2: identical.
+- A against the landed build: 44 bytes in 7 guest-heap pages, all 4-byte words. Mutable globals are identical.
+
+These words are consistent with the shader VM's scratch state, which a skipped quad leaves unwritten (its temps and its cumulative step counter `vm+20`), but the individual words were not traced. Pixels and the render target match.
+
+Quake III gains less than Quake II. The occlusion and coverage counters were taken only for Quake II, so the reason is not measured here.

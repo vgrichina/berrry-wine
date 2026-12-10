@@ -1184,6 +1184,52 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $vertices)))))
   (i32.store offset=252 (local.get $ctx) (i32.or (i32.shl (local.get $mode) (i32.const 4)) (i32.shl (local.get $last) (i32.const 6)))) (i32.const 1))
 
+
+;; Four-lane form of $d3d_software_edge for one 2x2 quad: the same scalar
+;; edge deltas, splatted, then the same sub/mul/sub per lane, so each lane is
+;; bit-identical to the scalar call at that pixel.
+(func $d3d_software_edge4 (param $a i32) (param $b i32) (param $x v128) (param $y v128) (result v128)
+  (f32x4.sub (f32x4.mul (f32x4.splat (f32.sub (f32.load (local.get $b)) (f32.load (local.get $a))))
+      (f32x4.sub (local.get $y) (f32x4.splat (f32.load offset=4 (local.get $a)))))
+    (f32x4.mul (f32x4.splat (f32.sub (f32.load offset=4 (local.get $b)) (f32.load offset=4 (local.get $a))))
+      (f32x4.sub (local.get $x) (f32x4.splat (f32.load (local.get $a)))))))
+(func $d3d_software_inside4 (param $e v128) (param $top i32) (result v128)
+  (v128.or (f32x4.gt (local.get $e) (f32x4.splat (f32.const 0)))
+    (v128.and (f32x4.eq (local.get $e) (f32x4.splat (f32.const 0)))
+      (i32x4.splat (i32.sub (i32.const 0) (local.get $top))))))
+
+;; Early depth reject is exact only when nothing between it and the late test
+;; can change the outcome or leave a trace: depth test on, stencil off (a
+;; failing stencil/depth test would write stencil), and a pixel program with
+;; no flow control (packets 60..72), whose step count, budget/error status and
+;; depth output could depend on the lane data. A program that writes depth is
+;; excluded at run time instead: $ez_ran stays 0 while depth_valid is set.
+(func $d3d_software_early_depth_ok (param $ctx i32) (param $vm i32) (result i32)
+  (local $s i32) (local $program i32) (local $n i32) (local $i i32) (local $op i32)
+  (if (i32.eqz (i32.and (i32.load offset=100 (local.get $ctx)) (i32.const 1))) (then (return (i32.const 0))))
+  (local.set $s (i32.load offset=248 (local.get $ctx)))
+  (if (local.get $s) (then (if (i32.and (i32.load offset=4 (local.get $s)) (i32.const 1)) (then (return (i32.const 0))))))
+  (local.set $program (i32.load offset=4 (local.get $vm)))
+  (if (i32.eqz (call $d3d_shader_vm_range (local.get $program) (i32.const 16))) (then (return (i32.const 0))))
+  (if (i32.or (i32.ne (i32.load (local.get $program)) (i32.const 0x4453564d))
+    (i32.ne (i32.load offset=4 (local.get $program)) (i32.const 2))) (then (return (i32.const 0))))
+  (local.set $n (i32.load offset=8 (local.get $program)))
+  (if (i32.gt_u (local.get $n) (i32.const 4096)) (then (return (i32.const 0))))
+  (if (i32.eqz (call $d3d_shader_vm_range (local.get $program) (i32.add (i32.const 16) (i32.shl (local.get $n) (i32.const 6))))) (then (return (i32.const 0))))
+  (block $done (loop $scan
+    (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+    (local.set $op (i32.load offset=16 (i32.add (local.get $program) (i32.shl (local.get $i) (i32.const 6)))))
+    (if (i32.le_u (i32.sub (local.get $op) (i32.const 60)) (i32.const 12)) (then (return (i32.const 0))))
+    (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+  (i32.const 1))
+
+
+;; Four-lane form of $d3d_software_interp: (u*a + v*b) + w*c in each lane.
+(func $d3d_software_interp4 (param $a i32) (param $b i32) (param $c i32) (param $offset i32) (param $u v128) (param $v v128) (param $w v128) (result v128)
+  (f32x4.add (f32x4.add (f32x4.mul (local.get $u) (v128.load32_splat (i32.add (local.get $a) (local.get $offset))))
+    (f32x4.mul (local.get $v) (v128.load32_splat (i32.add (local.get $b) (local.get $offset)))))
+    (f32x4.mul (local.get $w) (v128.load32_splat (i32.add (local.get $c) (local.get $offset))))))
+
 (func $d3d_software_step (export "d3d_software_step") (param $ctx i32) (param $budget i32) (result i32)
   (local $vm i32) (local $a i32) (local $b i32) (local $c i32) (local $lane i32)
   (local $x i32) (local $y i32) (local $bits i32) (local $j i32) (local $dst i32)
@@ -1193,12 +1239,14 @@
   (local $vmask i32) (local $vmask_valid i32) (local $glide i32) (local $glide_q f32)
   (local $top0 i32) (local $top1 i32) (local $top2 i32)
   (local $qu v128) (local $qv v128) (local $qw v128) (local $qiw v128) (local $qriw v128)
+  (local $qx v128) (local $qy v128) (local $cover v128) (local $qe0 v128) (local $qe1 v128) (local $qe2 v128) (local $simd i32) (local $ez_ok i32) (local $ez_ran i32)
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 256))) (then (return (i32.const -1))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031)) (then (return (i32.const -1))))
   (if (i32.le_s (i32.load offset=140 (local.get $ctx)) (i32.const 0)) (then (return (i32.load offset=140 (local.get $ctx)))))
   (if (i32.eq (i32.load offset=140 (local.get $ctx)) (i32.const 2)) (then (return (i32.const 1))))
   (local.set $vm (i32.load offset=148 (local.get $ctx)))
   (local.set $glide (i32.load offset=280 (local.get $ctx)))
+  (local.set $ez_ok (call $d3d_software_early_depth_ok (local.get $ctx) (local.get $vm)))
   (if (local.get $glide) (then
     (if (i32.ne (i32.load offset=4 (local.get $glide)) (i32.const 4)) (then (local.set $glide (i32.const 0))))))
   (block $done (loop $tiles
@@ -1273,6 +1321,47 @@
         (then (local.set $vmask (i32.or (local.get $vmask) (i32.shl (i32.const 1) (i32.add (local.get $j) (i32.const 28)))))))
       (local.set $j (i32.add (local.get $j) (i32.const 1))) (br_if $scan_specular (i32.lt_u (local.get $j) (i32.const 4))))
     (local.set $vmask_valid (i32.const 1))))
+    (block $quad
+    ;; Coverage first: a solid-fill quad with no covered lane (most of a
+    ;; triangle's bounding box) needs none of the per-lane depth, fog and 1/W
+    ;; setup below. Same edges, ownership and viewport test, four lanes at once.
+    (if (i32.eqz (i32.or (local.get $wire) (local.get $point))) (then
+      (local.set $qx (i32x4.add (i32x4.splat (i32.load offset=132 (local.get $ctx))) (v128.const i32x4 0 1 0 1)))
+      (local.set $qy (i32x4.add (i32x4.splat (i32.load offset=136 (local.get $ctx))) (v128.const i32x4 0 0 1 1)))
+      (local.set $qe0 (call $d3d_software_edge4 (local.get $b) (local.get $c) (f32x4.convert_i32x4_u (local.get $qx)) (f32x4.convert_i32x4_u (local.get $qy))))
+      (local.set $qe1 (call $d3d_software_edge4 (local.get $c) (local.get $a) (f32x4.convert_i32x4_u (local.get $qx)) (f32x4.convert_i32x4_u (local.get $qy))))
+      (local.set $qe2 (call $d3d_software_edge4 (local.get $a) (local.get $b) (f32x4.convert_i32x4_u (local.get $qx)) (f32x4.convert_i32x4_u (local.get $qy))))
+      (local.set $bits (i32x4.bitmask (v128.and
+        (v128.and
+          (v128.and (i32x4.ge_u (local.get $qx) (i32x4.splat (i32.load offset=76 (local.get $ctx))))
+            (i32x4.ge_u (local.get $qy) (i32x4.splat (i32.load offset=80 (local.get $ctx)))))
+          (v128.and (i32x4.lt_u (local.get $qx) (i32x4.splat (i32.add (i32.load offset=76 (local.get $ctx)) (i32.load offset=84 (local.get $ctx)))))
+            (i32x4.lt_u (local.get $qy) (i32x4.splat (i32.add (i32.load offset=80 (local.get $ctx)) (i32.load offset=88 (local.get $ctx)))))))
+        (v128.and (call $d3d_software_inside4 (local.get $qe0) (local.get $top0))
+          (v128.and (call $d3d_software_inside4 (local.get $qe1) (local.get $top1))
+            (call $d3d_software_inside4 (local.get $qe2) (local.get $top2)))))))
+      (br_if $quad (i32.eqz (local.get $bits)))
+      ;; Fixed-function fog and the Glide/table-fog fragment keep the scalar
+      ;; per-lane path below. Otherwise do the same per-lane arithmetic for all
+      ;; four lanes at once: barycentrics, depth, 1/W and the vertex fog lane.
+      (if (i32.eqz (i32.load offset=280 (local.get $ctx))) (then
+        (local.set $simd (i32.const 1))
+        (local.set $qu (f32x4.div (local.get $qe0) (f32x4.splat (f32.load offset=172 (local.get $ctx)))))
+        (local.set $qv (f32x4.div (local.get $qe1) (f32x4.splat (f32.load offset=172 (local.get $ctx)))))
+        (local.set $qw (f32x4.div (local.get $qe2) (f32x4.splat (f32.load offset=172 (local.get $ctx)))))
+        (local.set $cover (call $d3d_software_interp4 (local.get $a) (local.get $b) (local.get $c) (i32.const 8) (local.get $qu) (local.get $qv) (local.get $qw)))
+        (local.set $j (i32.shr_u (i32.load offset=204 (local.get $ctx)) (i32.const 16)))
+        (f32.store offset=208 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 0 (local.get $cover))))
+        (f32.store offset=212 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 1 (local.get $cover))))
+        (f32.store offset=216 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 2 (local.get $cover))))
+        (f32.store offset=220 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 3 (local.get $cover))))
+        (local.set $qiw (call $d3d_software_interp4 (local.get $a) (local.get $b) (local.get $c) (i32.const 12) (local.get $qu) (local.get $qv) (local.get $qw)))
+        (local.set $qriw (f32x4.div (f32x4.splat (f32.const 1)) (local.get $qiw)))
+        (local.set $cover (call $d3d_software_interp4 (local.get $a) (local.get $b) (local.get $c) (i32.const 128) (local.get $qu) (local.get $qv) (local.get $qw)))
+        (v128.store offset=264 (local.get $ctx) (v128.bitselect
+          (f32x4.mul (local.get $cover) (local.get $qriw)) (f32x4.div (local.get $cover) (local.get $qiw))
+          (f32x4.le (f32x4.abs (local.get $qriw)) (f32x4.splat (f32.const 3.4028234663852886e38)))))))))
+    (if (i32.eqz (local.get $simd)) (then
     (local.set $lane (i32.const 0)) (local.set $bits (i32.const 0))
     (loop $lanes
       (local.set $x (i32.add (i32.load offset=132 (local.get $ctx)) (i32.and (local.get $lane) (i32.const 1))))
@@ -1407,8 +1496,27 @@
             (i32.or (f32.gt (local.get $e1) (f32.const 0)) (i32.and (f32.eq (local.get $e1) (f32.const 0)) (local.get $top1)))
             (i32.or (f32.gt (local.get $e2) (f32.const 0)) (i32.and (f32.eq (local.get $e2) (f32.const 0)) (local.get $top2)))))))))))
         (local.set $bits (i32.or (local.get $bits) (i32.shl (i32.const 1) (local.get $lane)))))
-      (local.set $lane (i32.add (local.get $lane) (i32.const 1))) (br_if $lanes (i32.lt_u (local.get $lane) (i32.const 4))))
-    (if (local.get $bits) (then
+      (local.set $lane (i32.add (local.get $lane) (i32.const 1))) (br_if $lanes (i32.lt_u (local.get $lane) (i32.const 4))))))
+    (local.set $simd (i32.const 0))
+    (if (local.get $bits) (then (block $occluded
+    ;; Early depth reject: once this call has run the program successfully
+    ;; without a depth write, a quad whose every covered lane fails the depth
+    ;; test cannot change a pixel, depth, stencil or the sample count, so skip
+    ;; its shader run. Lanes are tested in order against the current buffer,
+    ;; exactly as the late test after the program would see it.
+    (if (i32.and (local.get $ez_ok) (local.get $ez_ran)) (then
+      (local.set $lane (i32.const 0))
+      (block $visible (loop $early_depth
+        (if (i32.and (local.get $bits) (i32.shl (i32.const 1) (local.get $lane))) (then
+          (local.set $x (i32.add (i32.load offset=132 (local.get $ctx)) (i32.and (local.get $lane) (i32.const 1))))
+          (local.set $y (i32.add (i32.load offset=136 (local.get $ctx)) (i32.shr_u (local.get $lane) (i32.const 1))))
+          (br_if $visible (call $d3d_software_depth_pass (i32.load offset=104 (local.get $ctx))
+            (f32.load (i32.add (i32.add (local.get $ctx) (i32.const 208)) (i32.shl (local.get $lane) (i32.const 2))))
+            (f32.load (i32.add (i32.load offset=24 (local.get $ctx))
+              (i32.add (i32.mul (local.get $y) (i32.load offset=28 (local.get $ctx))) (i32.shl (local.get $x) (i32.const 2)))))))))
+        (local.set $lane (i32.add (local.get $lane) (i32.const 1)))
+        (br_if $early_depth (i32.lt_u (local.get $lane) (i32.const 4))))
+        (br $occluded))))
     ;; An empty coverage mask cannot execute a shader or write a fragment.
     ;; Defer the temp reset and SIMD varying bank setup until coverage is
     ;; known. A covered quad still initializes ALL four lanes, including
@@ -1425,6 +1533,7 @@
       (i32.store offset=24 (local.get $vm) (i32.const 15))
       (if (i32.ne (call $d3d_shader_vm_run (local.get $vm) (i32.const 8192)) (i32.const 0))
         (then (i32.store offset=140 (local.get $ctx) (i32.const -1)) (return (i32.const -1))))
+      (local.set $ez_ran (i32.eqz (call $d3d_shader_vm_depth_valid (local.get $vm))))
       (local.set $bits (i32.and (local.get $bits) (call $d3d_shader_vm_live_mask (local.get $vm))))
       ;; Shader-written PS1.3 depth replaces interpolated Z before the existing
       ;; post-shader alpha/stencil/depth tests and their sample accounting.
@@ -1475,7 +1584,7 @@
             (f32.store (i32.add (i32.load offset=24 (local.get $ctx))
               (i32.add (i32.mul (local.get $y) (i32.load offset=28 (local.get $ctx))) (i32.shl (local.get $x) (i32.const 2))))
               (f32.load (i32.add (i32.add (local.get $ctx) (i32.const 208)) (i32.shl (local.get $lane) (i32.const 2))))))))))
-        (local.set $lane (i32.add (local.get $lane) (i32.const 1))) (br_if $write (i32.lt_u (local.get $lane) (i32.const 4))))))
+        (local.set $lane (i32.add (local.get $lane) (i32.const 1))) (br_if $write (i32.lt_u (local.get $lane) (i32.const 4))))))))
     (i32.store offset=132 (local.get $ctx) (i32.add (i32.load offset=132 (local.get $ctx)) (i32.const 2)))
     (if (i32.gt_u (i32.load offset=132 (local.get $ctx)) (i32.load offset=180 (local.get $ctx))) (then
       (i32.store offset=132 (local.get $ctx) (i32.load offset=176 (local.get $ctx)))
