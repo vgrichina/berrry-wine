@@ -2465,12 +2465,12 @@ GetTopWindow(hWnd) — 1 arg stdcall
   ;; 652: InvertRect(hdc, lpRect) — 2 args stdcall
   ;; Inverts pixels in the rectangle. Equivalent to BitBlt with DSTINVERT.
   (func $handle_InvertRect (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $wa i32) (local $left i32) (local $top i32) (local $right i32) (local $bottom i32)
-    (local.set $wa (call $g2w (local.get $arg1)))
-    (local.set $left (load.field Rect left (local.get $wa)))
-    (local.set $top (load.field Rect top (local.get $wa)))
-    (local.set $right (load.field Rect right (local.get $wa)))
-    (local.set $bottom (load.field Rect bottom (local.get $wa)))
+    (local $left i32) (local $top i32) (local $right i32) (local $bottom i32)
+    ;; RECT belongs to the guest, including HEAP_SHARED authority storage.
+    (local.set $left (call $gl32 (i32.add (local.get $arg1) (offset-of Rect left))))
+    (local.set $top (call $gl32 (i32.add (local.get $arg1) (offset-of Rect top))))
+    (local.set $right (call $gl32 (i32.add (local.get $arg1) (offset-of Rect right))))
+    (local.set $bottom (call $gl32 (i32.add (local.get $arg1) (offset-of Rect bottom))))
     (i32.store offset=0 (global.get $reg_base) (call $gdi_native_bitblt
       (local.get $arg0) (local.get $left) (local.get $top)
       (i32.sub (local.get $right) (local.get $left))
