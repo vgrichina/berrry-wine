@@ -1,115 +1,7 @@
 {
- "generatedAt": "2026-12-10T14:59:59.725Z",
+ "generatedAt": "2026-12-10T17:48:41.064Z",
  "box": "AMD EPYC, 4 vCPU, Node v24.22.1",
  "series": [
-  {
-   "id": "castle_gm5",
-   "group": "game",
-   "what": "GameMaker 5 (Delphi runner) platformer level 1-1",
-   "unit": "batches 4600..4900",
-   "primary": "instructions",
-   "points": [
-    {
-     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
-     "label": "main@2a2222d8c",
-     "date": "2026-12-09T22:49:52-08:00",
-     "value": 78577988017,
-     "cpuMs": 4864.764999999999,
-     "runId": "20261210T065006Z",
-     "workChanged": false
-    }
-   ]
-  },
-  {
-   "id": "heroes2",
-   "group": "game",
-   "what": "Heroes II adventure map (GDI, 8bpp)",
-   "unit": "batches 2000..5000",
-   "primary": "instructions",
-   "points": [
-    {
-     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
-     "label": "2026-10-05",
-     "date": "2026-10-05T16:16:12-07:00",
-     "value": 12894791983,
-     "cpuMs": 1173.3400000000001,
-     "runId": "20261210T071015Z",
-     "workChanged": false
-    },
-    {
-     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
-     "label": "2026-10-23-uplink",
-     "date": "2026-10-29T19:48:03-07:00",
-     "value": 27359591686,
-     "cpuMs": 2273.24,
-     "runId": "20261210T071015Z",
-     "workChanged": true
-    },
-    {
-     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
-     "label": "2026-11-25",
-     "date": "2026-11-25T14:56:06-08:00",
-     "value": 86157182106.5,
-     "cpuMs": 8450.755000000001,
-     "runId": "20261210T070322Z",
-     "workChanged": true
-    },
-    {
-     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
-     "label": "main@2a2222d8c",
-     "date": "2026-12-09T22:49:52-08:00",
-     "value": 81089541144.5,
-     "cpuMs": 4960.360000000001,
-     "runId": "20261210T065006Z",
-     "workChanged": false
-    }
-   ]
-  },
-  {
-   "id": "heroes3",
-   "group": "game",
-   "what": "Heroes III adventure-map minimap drag (Miles audio thread)",
-   "unit": "batches 1945..2445",
-   "primary": "instructions",
-   "points": [
-    {
-     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
-     "label": "2026-10-05",
-     "date": "2026-10-05T16:16:12-07:00",
-     "value": 84449725384,
-     "cpuMs": 4771.495,
-     "runId": "20261210T071015Z",
-     "workChanged": false
-    },
-    {
-     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
-     "label": "2026-10-23-uplink",
-     "date": "2026-10-29T19:48:03-07:00",
-     "value": 86074372025,
-     "cpuMs": 4831.5650000000005,
-     "runId": "20261210T071015Z",
-     "workChanged": true
-    },
-    {
-     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
-     "label": "2026-11-25",
-     "date": "2026-11-25T14:56:06-08:00",
-     "value": 109221270229,
-     "cpuMs": 7298.975,
-     "runId": "20261210T070322Z",
-     "workChanged": true
-    },
-    {
-     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
-     "label": "main@2a2222d8c",
-     "date": "2026-12-09T22:49:52-08:00",
-     "value": 102253975826,
-     "cpuMs": 5274.39,
-     "runId": "20261210T065006Z",
-     "workChanged": true
-    }
-   ]
-  },
   {
    "id": "jazz2",
    "group": "game",
@@ -251,60 +143,6 @@
      "cpuMs": 6583.18,
      "runId": "20261210T065006Z",
      "workChanged": true
-    }
-   ]
-  },
-  {
-   "id": "starcraft",
-   "group": "game",
-   "what": "StarCraft Terran mission 1 (Tips dialog over live map)",
-   "unit": "batches 4800..5300",
-   "primary": "instructions",
-   "points": [
-    {
-     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
-     "label": "2026-10-05",
-     "date": "2026-10-05T16:16:12-07:00",
-     "value": 53921861236,
-     "cpuMs": 5016,
-     "runId": "20261210T071015Z",
-     "workChanged": false
-    },
-    {
-     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
-     "label": "2026-10-23-uplink",
-     "date": "2026-10-29T19:48:03-07:00",
-     "value": 58259544053.5,
-     "cpuMs": 6106.889999999999,
-     "runId": "20261210T071015Z",
-     "workChanged": true
-    },
-    {
-     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
-     "label": "2026-11-25",
-     "date": "2026-11-25T14:56:06-08:00",
-     "value": 133298369022,
-     "cpuMs": 7924.15,
-     "runId": "20261210T105521Z",
-     "workChanged": true
-    },
-    {
-     "commit": "2a2222d8c61d92180e06ca3823a0eb87a557baa9",
-     "label": "main@2a2222d8c",
-     "date": "2026-12-09T22:49:52-08:00",
-     "value": 127974820276.5,
-     "cpuMs": 8025.665,
-     "runId": "20261210T065006Z",
-     "workChanged": false
-    },
-    {
-     "commit": "7067561007d59fbe2739f48d589806293f81abec",
-     "label": "main@706756100",
-     "date": "2026-12-10T02:50:42-08:00",
-     "value": 126187038895.5,
-     "cpuMs": 7408.3099999999995,
-     "runId": "20261210T105521Z",
-     "workChanged": false
     }
    ]
   },
@@ -1389,60 +1227,6 @@
    ]
   },
   {
-   "id": "starcraft_steps",
-   "group": "game",
-   "class": "gameplay",
-   "what": "StarCraft Terran mission 1, window pinned to the game step (0x4b29f0) steps 500..2000",
-   "unit": "per game step, steps 500..2000",
-   "primary": "instructionsPerStep",
-   "points": [
-    {
-     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
-     "label": "2026-10-05",
-     "date": "2026-10-05T16:16:12-07:00",
-     "value": 36520344.73233333,
-     "cpuMs": 3293.9300000000003,
-     "runId": "20261210T111520Z",
-     "workChanged": false,
-     "work": "equivalent",
-     "class": "gameplay"
-    },
-    {
-     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
-     "label": "2026-10-23-uplink",
-     "date": "2026-10-29T19:48:03-07:00",
-     "value": 39662102.73066667,
-     "cpuMs": 3693.075,
-     "runId": "20261210T111520Z",
-     "workChanged": false,
-     "work": "equivalent",
-     "class": "gameplay"
-    },
-    {
-     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
-     "label": "2026-11-25",
-     "date": "2026-11-25T14:56:06-08:00",
-     "value": 71350880.38333333,
-     "cpuMs": 6728.120000000001,
-     "runId": "20261210T110815Z",
-     "workChanged": false,
-     "work": "equivalent",
-     "class": "gameplay"
-    },
-    {
-     "commit": "7067561007d59fbe2739f48d589806293f81abec",
-     "label": "main@706756100",
-     "date": "2026-12-10T02:50:42-08:00",
-     "value": 67602787.979,
-     "cpuMs": 6502.28,
-     "runId": "20261210T105521Z",
-     "workChanged": false,
-     "work": "exact",
-     "class": "gameplay"
-    }
-   ]
-  },
-  {
    "id": "jazz2_steps",
    "group": "game",
    "class": "gameplay",
@@ -1490,6 +1274,119 @@
      "value": 218530912.15466666,
      "cpuMs": 16276.244999999999,
      "runId": "20261210T110513Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
+    }
+   ]
+  },
+  {
+   "id": "heroes2",
+   "group": "game",
+   "what": "Heroes II adventure map (GDI, 8bpp)",
+   "unit": "batches 2000..5000",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 12864331739,
+     "cpuMs": 1897.23,
+     "runId": "20261210T172955Z",
+     "workChanged": false
+    },
+    {
+     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
+     "label": "2026-10-23-uplink",
+     "date": "2026-10-29T19:48:03-07:00",
+     "value": 27364707790,
+     "cpuMs": 3840.7200000000003,
+     "runId": "20261210T172955Z",
+     "workChanged": true
+    }
+   ]
+  },
+  {
+   "id": "heroes3",
+   "group": "game",
+   "what": "Heroes III adventure-map minimap drag (Miles audio thread)",
+   "unit": "batches 1945..2445",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 84519344814,
+     "cpuMs": 7696.525,
+     "runId": "20261210T172955Z",
+     "workChanged": false
+    },
+    {
+     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
+     "label": "2026-10-23-uplink",
+     "date": "2026-10-29T19:48:03-07:00",
+     "value": 81539935979.5,
+     "cpuMs": 8093.215,
+     "runId": "20261210T172955Z",
+     "workChanged": true
+    }
+   ]
+  },
+  {
+   "id": "starcraft",
+   "group": "game",
+   "what": "StarCraft Terran mission 1 (Tips dialog over live map)",
+   "unit": "batches 4800..5300",
+   "primary": "instructions",
+   "points": [
+    {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 53888151683.5,
+     "cpuMs": 5782.845,
+     "runId": "20261210T172955Z",
+     "workChanged": false
+    },
+    {
+     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
+     "label": "2026-10-23-uplink",
+     "date": "2026-10-29T19:48:03-07:00",
+     "value": 58306991849,
+     "cpuMs": 6756.2,
+     "runId": "20261210T172955Z",
+     "workChanged": true
+    }
+   ]
+  },
+  {
+   "id": "starcraft_steps",
+   "group": "game",
+   "class": "gameplay",
+   "what": "StarCraft Terran mission 1, window pinned to the game step (0x4b29f0) steps 500..2000",
+   "unit": "per game step, steps 500..2000",
+   "primary": "instructionsPerStep",
+   "points": [
+    {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 36591165.79833333,
+     "cpuMs": 6885.945,
+     "runId": "20261210T172955Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
+    },
+    {
+     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
+     "label": "2026-10-23-uplink",
+     "date": "2026-10-29T19:48:03-07:00",
+     "value": 39702058.58833334,
+     "cpuMs": 7355.82,
+     "runId": "20261210T172955Z",
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
