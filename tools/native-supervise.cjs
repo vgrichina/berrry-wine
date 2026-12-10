@@ -302,8 +302,11 @@ async function supervise(run, command, {deadline, cleanup_deadline, grace = 5, l
   // behind the exit callback in the same poll (macOS reports child exit by
   // kqueue, not SIGCHLD order). Everything below up to removing the listeners
   // can finish in that callback's microtasks, which silently dropped it from
-  // the receipt. Let already-delivered signal callbacks run first.
-  await new Promise(resolve => setImmediate(resolve));
+  // the receipt. Let already-delivered signal callbacks run first: a 0 ms
+  // timer fires only after the rest of this poll phase. (setTimeout, not
+  // setImmediate: test-native-supervise runs this file in a vm context that
+  // provides only setTimeout/clearTimeout.)
+  await sleep(0);
   if (status) note('exit', status);
 
   // The direct child is gone (or the cleanup deadline passed): sweep whatever
