@@ -829,12 +829,20 @@
 ;; Four quad lanes already occupy one VM SIMD vector per varying. Interpolate
 ;; directly into that layout, retaining the scalar multiply/add order and the
 ;; direct-division fallback for nonfinite reciprocals (including helper lanes).
+;; $imask names the varyings the pixel program can read
+;; ($d3d_shader_vm_input_mask); the others are neither interpolated nor stored,
+;; because no instruction of this program reads their registers. Bits are
+;; visited in ascending order, so the stores that do happen are the same
+;; stores in the same order as before.
 (func $d3d_software_quad_varyings
-  (param $vm i32) (param $a i32) (param $b i32) (param $c i32) (param $vmask i32)
+  (param $vm i32) (param $a i32) (param $b i32) (param $c i32) (param $vmask i32) (param $imask i32)
   (param $u v128) (param $v v128) (param $w v128) (param $iw v128) (param $riw v128)
   (local $j i32) (local $offset i32) (local $bank i32) (local $value v128) (local $finite v128)
+  (if (i32.eqz (local.get $imask)) (then (return)))
   (local.set $finite (f32x4.le (f32x4.abs (local.get $riw)) (f32x4.splat (f32.const 3.4028234663852886e38))))
   (loop $varyings
+    (local.set $j (i32.ctz (local.get $imask)))
+    (local.set $imask (i32.and (local.get $imask) (i32.sub (local.get $imask) (i32.const 1))))
     (local.set $offset (select
       (i32.add (i32.const 16) (i32.shl (local.get $j) (i32.const 2)))
       (i32.add (i32.const 144) (i32.shl (i32.sub (local.get $j) (i32.const 28)) (i32.const 2)))
@@ -855,8 +863,7 @@
         (else (v128.bitselect (f32x4.mul (local.get $value) (local.get $riw))
           (f32x4.div (local.get $value) (local.get $iw)) (local.get $finite)))))))
     (v128.store (i32.add (local.get $vm) (local.get $bank)) (local.get $value))
-    (local.set $j (i32.add (local.get $j) (i32.const 1)))
-    (br_if $varyings (i32.lt_u (local.get $j) (i32.const 32)))))
+    (br_if $varyings (i32.ne (local.get $imask) (i32.const 0)))))
 
 (func $d3d_software_depth_pass (param $fn i32) (param $z f32) (param $old f32) (result i32)
   (block $always (block $ge (block $ne (block $gt (block $le (block $eq (block $lt (block $never
@@ -1252,7 +1259,7 @@
   (local $vmask i32) (local $vmask_valid i32) (local $glide i32) (local $glide_q f32)
   (local $top0 i32) (local $top1 i32) (local $top2 i32)
   (local $qu v128) (local $qv v128) (local $qw v128) (local $qiw v128) (local $qriw v128)
-  (local $qx v128) (local $qy v128) (local $cover v128) (local $qe0 v128) (local $qe1 v128) (local $qe2 v128) (local $simd i32) (local $ez_ok i32) (local $ez_ran i32)
+  (local $qx v128) (local $qy v128) (local $cover v128) (local $qe0 v128) (local $qe1 v128) (local $qe2 v128) (local $simd i32) (local $ez_ok i32) (local $ez_ran i32) (local $imask i32)
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 256))) (then (return (i32.const -1))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031)) (then (return (i32.const -1))))
   (if (i32.le_s (i32.load offset=140 (local.get $ctx)) (i32.const 0)) (then (return (i32.load offset=140 (local.get $ctx)))))
@@ -1260,6 +1267,7 @@
   (local.set $vm (i32.load offset=148 (local.get $ctx)))
   (local.set $glide (i32.load offset=280 (local.get $ctx)))
   (local.set $ez_ok (call $d3d_software_early_depth_ok (local.get $ctx) (local.get $vm)))
+  (local.set $imask (call $d3d_shader_vm_input_mask (i32.load offset=4 (local.get $vm))))
   (if (local.get $glide) (then
     (if (i32.ne (i32.load offset=4 (local.get $glide)) (i32.const 4)) (then (local.set $glide (i32.const 0))))))
   (block $done (loop $tiles
@@ -1538,7 +1546,7 @@
     (memory.fill (i32.add (local.get $vm) (i32.const 32)) (i32.const 0)
       (call $d3d_shader_vm_temp_bytes (local.get $vm)))
     (if (i32.eqz (local.get $sprite)) (then
-      (call $d3d_software_quad_varyings (local.get $vm) (local.get $a) (local.get $b) (local.get $c) (local.get $vmask)
+      (call $d3d_software_quad_varyings (local.get $vm) (local.get $a) (local.get $b) (local.get $c) (local.get $vmask) (local.get $imask)
         (local.get $qu) (local.get $qv) (local.get $qw) (local.get $qiw) (local.get $qriw))))
       (i32.store offset=8 (local.get $vm) (i32.const 0)) (i32.store offset=12 (local.get $vm) (i32.const 1))
       (i32.store offset=16 (local.get $vm) (local.get $bits))

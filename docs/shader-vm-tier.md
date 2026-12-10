@@ -413,6 +413,32 @@ None of these were built in this pass. The tier landed. The chain variant was
 measured and found neutral, and that result is what moved the next step from
 "fewer packets" to "different execution shape".
 
+## Step 1: setup specialisation, the exact part (landed 2026-12-10)
+
+The first item of the execution-shape plan was to classify each triangle at
+setup (constant W, constant attributes, depth off) and skip the perspective
+divide and the constant attributes. Neither shortcut is exact. With constant
+W the interpolated `iw = u*k + v*k + w*k` is not exactly `k` in f32, so
+`a*riw` differs from the plain attribute in the last bit, and the frame
+hashes move. They were not built.
+
+The exact part is skipping varyings the program never reads.
+`$d3d_shader_vm_input_mask` (09ag) scans the packets once per step and
+returns a bit per varying component: v0 is bits 0..3, t_k is bits 4+4k..7+4k,
+v1 is bits 28..31. Every source slot counts as a read, and a TEXLD adds the
+coordinates of its stage. A relative source, an unknown op or an invalid
+program returns -1 (all bits). `$d3d_software_quad_varyings` then iterates
+only the set bits with `ctz`. The values it does store are the same, stored
+in the same order. Quake II's fade program reads only v0, and the console
+background reads v0 and t0, so 32 interpolated varyings per quad become 4
+and 8.
+
+Box (bx_7bnrnv2c, `perf stat`, `tools/perf-quake2-active.cjs` windows, two
+runs per arm): menu 1388.1G/1385.4G -> 1294.3G/1295.1G instructions (-6.6%),
+ms/present 158.3/151.2 -> 143.6/143.4. Gameplay 646.0G/644.2G ->
+619.3G/625.1G (-3.6%). Render-target hashes are unchanged on both windows
+(menu 698e81e6956093b6, gameplay 952bf400d270c0b0).
+
 ## Interior bilinear fast path (landed 2026-12-10)
 
 The "Texture sampling" item above, in its smallest exact form. When the 2x2

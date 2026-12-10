@@ -2761,6 +2761,58 @@
     (br $next)))
   (call $d3d_shader_vm_status (local.get $ctx) (i32.const 0)))
 
+;; Which interpolated input components a pixel program can read, in the
+;; rasterizer's varying index space ($d3d_software_quad_varyings): bits 0..3 v0
+;; (slot 128), 4+4k..7+4k t_k (slot 384+k, or its private copy 144+k), 28..31
+;; v1 (slot 129). An over-approximation by construction: every packet's three
+;; source slot words count as reads whatever the op (a DEF immediate that
+;; happens to look like an input slot only adds a bit), a relative source
+;; reads everything, and any op other than the explicit-source ALU set
+;; (MOV..MAX 0..8, DEF14, NOP15) and core TEXLD51 reads everything, since the
+;; other texture ops read their coordinate registers implicitly and matrices
+;; read row runs. TEXLD51 reads its source operand (coord14) and, projected or
+;; cube, the private copy 144+stage of t_stage, so it adds t_stage. An
+;; unreadable program reads everything. A varying outside the mask is never
+;; read by this program, so the rasterizer need not interpolate it.
+(func $d3d_shader_vm_input_mask (param $program i32) (result i32)
+  (local $n i32) (local $i i32) (local $pkt i32) (local $op i32) (local $k i32) (local $slot i32) (local $mask i32)
+  (if (i32.eqz (call $d3d_shader_vm_range (local.get $program) (i32.const 16))) (then (return (i32.const -1))))
+  (if (i32.or (i32.ne (i32.load (local.get $program)) (i32.const 0x4453564d))
+    (i32.ne (i32.load offset=4 (local.get $program)) (i32.const 2))) (then (return (i32.const -1))))
+  (local.set $n (i32.load offset=8 (local.get $program)))
+  (if (i32.gt_u (local.get $n) (i32.const 4096)) (then (return (i32.const -1))))
+  (if (i32.eqz (call $d3d_shader_vm_range (local.get $program) (i32.add (i32.const 16) (i32.shl (local.get $n) (i32.const 6))))) (then (return (i32.const -1))))
+  (block $done (loop $scan
+    (br_if $done (i32.ge_u (local.get $i) (local.get $n)))
+    (local.set $pkt (i32.add (i32.add (local.get $program) (i32.const 16)) (i32.shl (local.get $i) (i32.const 6))))
+    (local.set $op (i32.load (local.get $pkt)))
+    (if (i32.and (i32.gt_u (local.get $op) (i32.const 8))
+          (i32.and (i32.ne (local.get $op) (i32.const 14))
+            (i32.and (i32.ne (local.get $op) (i32.const 15)) (i32.ne (local.get $op) (i32.const 51)))))
+      (then (return (i32.const -1))))
+    (if (i32.eq (local.get $op) (i32.const 51)) (then
+      (local.set $slot (call $d3d_shader_vm_tex_stage (local.get $pkt)))
+      (if (i32.ge_u (local.get $slot) (i32.const 6)) (then (return (i32.const -1))))
+      (local.set $mask (i32.or (local.get $mask)
+        (i32.shl (i32.const 0xf0) (i32.shl (local.get $slot) (i32.const 2)))))))
+    (local.set $k (i32.const 0))
+    (loop $sources
+      (local.set $slot (i32.load offset=16 (i32.add (local.get $pkt) (i32.shl (local.get $k) (i32.const 4)))))
+      (if (i32.and (i32.load offset=24 (i32.add (local.get $pkt) (i32.shl (local.get $k) (i32.const 4)))) (i32.const 0x100))
+        (then (return (i32.const -1))))
+      (if (i32.eq (local.get $slot) (i32.const 128)) (then (local.set $mask (i32.or (local.get $mask) (i32.const 0xf)))))
+      (if (i32.eq (local.get $slot) (i32.const 129)) (then (local.set $mask (i32.or (local.get $mask) (i32.const 0xf0000000)))))
+      (if (i32.lt_u (i32.sub (local.get $slot) (i32.const 384)) (i32.const 6)) (then
+        (local.set $mask (i32.or (local.get $mask)
+          (i32.shl (i32.const 0xf0) (i32.shl (i32.sub (local.get $slot) (i32.const 384)) (i32.const 2)))))))
+      (if (i32.lt_u (i32.sub (local.get $slot) (i32.const 144)) (i32.const 6)) (then
+        (local.set $mask (i32.or (local.get $mask)
+          (i32.shl (i32.const 0xf0) (i32.shl (i32.sub (local.get $slot) (i32.const 144)) (i32.const 2)))))))
+      (local.set $k (i32.add (local.get $k) (i32.const 1)))
+      (br_if $sources (i32.lt_u (local.get $k) (i32.const 3))))
+    (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $scan)))
+  (local.get $mask))
+
 (func $d3d_shader_vm_depth_valid (export "d3d_shader_vm_depth_valid") (param $ctx i32) (result i32)
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (call $d3d_shader_vm_context_bytes))) (then (return (i32.const 0))))
   (if (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44534358)) (then (return (i32.const 0))))
