@@ -16,6 +16,7 @@ const path = require('path');
 const { PNG } = require('pngjs');
 const {
   extractIconRgba,
+  extractIcoFileRgba,
   preExtractedIconUrl,
   loadAppIcon,
 } = require('../lib/resources-icon');
@@ -95,7 +96,12 @@ for (const [id] of [...DESKTOP_APPS, ...LOCAL_CANDIDATE_APPS]) {
   if (app && app.preExtractIcon === false) continue;
   const present = !!(app && app.exe && fs.existsSync(path.join(ROOT, app.exe)));
   if (app && !present) unverifiable.add(`${encodeURIComponent(id)}.png`);
-  const icon = present ? extractIconRgba(fs.readFileSync(path.join(ROOT, app.exe))) : null;
+  // Same source order as tools/extract-app-icons.js: the exe's own RT_ICON,
+  // else the registry's iconFile (an exe with no .rsrc, e.g. quake2.exe).
+  const icon = present
+    ? extractIconRgba(fs.readFileSync(path.join(ROOT, app.exe)))
+      || (app.iconFile ? extractIcoFileRgba(fs.readFileSync(path.join(ROOT, app.iconFile))) : null)
+    : null;
   if (!icon) continue;
   const name = `${encodeURIComponent(id)}.png`;
   expectedFastIcons.add(name);

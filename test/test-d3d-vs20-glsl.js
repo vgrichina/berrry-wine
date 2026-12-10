@@ -93,10 +93,13 @@ assert.throws(()=>IR.read(bytes.buffer,0),/layout bounds/);
 assert.strictEqual(IR.read(bytes.buffer,0,{experimentalVS20:true}).version,0xfffe0200);
 assert.throws(()=>Shader.compileNativeIR({irVersion:1,nativeBytes:new Uint8Array(bytes.buffer)},
  {experimentalVS20:true}),/layout bounds|not enabled/);
+// CI's headless Chrome has no GPU, so pin SwiftShader on every host: the same
+// software rasterizer locally and in CI. WA_TEST_NATIVE_GL=1 uses the host GPU.
+const glArgs=process.env.WA_TEST_NATIVE_GL?[]:['--use-angle=swiftshader','--enable-unsafe-swiftshader'];
 (async()=>{
  const browser=await puppeteer.launch({headless:true,
   executablePath:process.env.CHROME||undefined,
-  args:['--no-first-run','--no-default-browser-check']});
+  args:['--no-first-run','--no-default-browser-check','--mute-audio',...glArgs]});
  try{
   const page=await browser.newPage();
   await page.addScriptTag({path:path.join(__dirname,'../lib/d3d9-shader.js')});
@@ -176,13 +179,23 @@ assert.throws(()=>Shader.compileNativeIR({irVersion:1,nativeBytes:new Uint8Array
     const threshold=kind==='lrp'?3e38:-35;
     gl.uniform4f(gl.getUniformLocation(p,'d3d_vs_c1'),threshold,threshold,threshold,threshold);
     gl.drawArrays(gl.TRIANGLES,0,3);const pixels=new Uint8Array(64);gl.readPixels(0,0,4,4,gl.RGBA,gl.UNSIGNED_BYTE,pixels);
-    results.push({kind,version,negativeZero,old,error:gl.getError(),pixels:Array.from(pixels)});
+    const debug=gl.getExtension('WEBGL_debug_renderer_info');
+    const renderer=String(gl.getParameter(debug?debug.UNMASKED_RENDERER_WEBGL:gl.RENDERER));
+    results.push({kind,version,negativeZero,old,renderer,error:gl.getError(),pixels:Array.from(pixels)});
     gl.deleteBuffer(buffer);gl.deleteProgram(p);gl.deleteShader(v);gl.deleteShader(f);
     gl.getExtension('WEBGL_lose_context')?.loseContext();
    }return results;
   });
   for(const result of logResults){assert.strictEqual(result.error,0);
-   if(result.kind==='log'||result.kind==='lrp')assert.deepStrictEqual(result.pixels,Array(64).fill(result.old?0:255),JSON.stringify(result));
+   // GLSL leaves log2(0) undefined. GPUs return -Infinity, which is what makes
+   // the old unguarded LOG a red control; SwiftShader (CI's headless Chrome,
+   // and any host run with --use-angle=swiftshader) returns a finite value, so
+   // there the old expression happens to agree with D3D and the control is
+   // inapplicable: it must still be uniform, but either verdict is allowed.
+   // The guarded (current) lowering is held to D3D on every implementation.
+   if(result.kind==='log'&&result.old&&/SwiftShader/i.test(result.renderer)){
+    assert(result.pixels.every(v=>v===result.pixels[0])&&(result.pixels[0]===0||result.pixels[0]===255),JSON.stringify(result));
+   }else if(result.kind==='log'||result.kind==='lrp')assert.deepStrictEqual(result.pixels,Array(64).fill(result.old?0:255),JSON.stringify(result));
    else{
     const value=result.negativeZero?-1.5:1.5;
     const expected=(result.old?[2**Math.floor(value),value-Math.floor(value),2**value,1]:Array(4).fill(2**value))
