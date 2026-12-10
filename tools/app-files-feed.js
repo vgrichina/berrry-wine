@@ -150,9 +150,60 @@ async function fetchMode() {
   if (missing.length > 20) console.log(`  (+${missing.length - 20} more)`);
 }
 
+// The same file set, read from this checkout, for a host the feed cannot
+// reach but ssh can: `list --apps=..|--all [--exclude=a,b] [--root=DIR] > files.txt`,
+// then `rsync -aL --files-from=files.txt . box:repo/`. Prints one existing
+// repo-relative path per line (test/binaries/dlls included) on stdout; the
+// total size, and every path this checkout lacks, go to stderr.
+async function listMode() {
+  const { APPS } = require(path.join(ROOT, 'lib', 'apps.js'));
+  const skip = new Set((opt('exclude', '') || '').split(',').filter(Boolean));
+  const ids = (flag('all') ? Object.keys(APPS) : (opt('apps', '') || '').split(',').filter(Boolean))
+    .filter(id => !skip.has(id));
+  const unknown = ids.filter(id => !APPS[id]);
+  if (unknown.length) { console.error(`app-files-feed: unknown app id(s): ${unknown.join(', ')}`); process.exit(2); }
+  // --root: read the files from another checkout (a worktree has no binaries).
+  const FROM = path.resolve(opt('root', ROOT));
+  const abs = rel => path.join(FROM, rel);
+  const get = async rel => (fs.existsSync(abs(rel)) ? fs.readFileSync(abs(rel)) : null);
+  const want = new Set();
+  const dlls = abs('test/binaries/dlls');
+  if (fs.existsSync(dlls)) {
+    for (const e of fs.readdirSync(dlls, { withFileTypes: true })) if (!e.isDirectory()) want.add(`test/binaries/dlls/${e.name}`);
+  }
+  // run.js's runtime DLL search also reads the exe's own directory and its
+  // dlls/ and plugins/ subdirectories (a Win16 app's CARDS.DLL, HyperTerminal's
+  // hypertrm.dll), which no registry field names; take the loadable modules
+  // there too. Copy with `rsync -L`: some of these are symlinks.
+  const MODULE = /\.(dll|drv|ocx|exe|acm|ax|flt|cpl|tlb|fon|ttf|iw)$/i;
+  for (const id of ids) {
+    for (const p of await pathsFor(id, APPS[id], get)) want.add(p);
+    if (!APPS[id].exe) continue;
+    const exeDir = path.posix.dirname(canonical(APPS[id].exe));
+    for (const sub of ['', '/dlls', '/plugins']) {
+      let ents = [];
+      try { ents = fs.readdirSync(abs(exeDir + sub), { withFileTypes: true }); } catch (_) {}
+      for (const e of ents) if (!e.isDirectory() && MODULE.test(e.name)) want.add(`${exeDir}${sub}/${e.name}`);
+    }
+  }
+  let bytes = 0;
+  const missing = [];
+  for (const rel of [...want].sort()) {
+    let st = null;
+    try { st = fs.statSync(abs(rel)); } catch (_) {}
+    if (!st || !st.isFile()) { missing.push(rel); continue; }
+    bytes += st.size;
+    console.log(rel);
+  }
+  console.error(`app-files-feed: ${ids.length} app(s), ${want.size - missing.length} file(s) present ` +
+    `(${(bytes / 1048576).toFixed(1)} MB), ${missing.length} missing in this checkout`);
+  for (const m of missing) console.error(`  missing: ${m}`);
+}
+
 if (mode === 'serve') serve();
 else if (mode === 'fetch') fetchMode().catch(e => { console.error(e); process.exit(1); });
+else if (mode === 'list') listMode().catch(e => { console.error(e); process.exit(1); });
 else {
-  console.error('usage: app-files-feed.js serve [--port=N] | fetch --base=URL --apps=a,b|--all [--dry-run]');
+  console.error('usage: app-files-feed.js serve [--port=N] | fetch --base=URL --apps=a,b|--all [--dry-run] | list --apps=a,b|--all [--exclude=a,b]');
   process.exit(2);
 }
