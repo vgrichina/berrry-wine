@@ -63,10 +63,13 @@ assert.strictEqual(presentation.flushCount, 0,
   'attaching must retain deferred canonical pixels');
 const uploadedSequence = presentation.writeSeq;
 const newerPrimarySequence = renderer.nextSurfaceWriteSeq();
+const windowSequenceBeforeFlush = renderer.windows[0x77]._gdiWriteSeq;
 assert.strictEqual(presentation.canvas._waFlushCanonicalSurface(), 1);
-assert.strictEqual(renderer.windows[0x77]._gdiWriteSeq, uploadedSequence,
+assert.strictEqual(renderer.windows[0x77]._gdiWriteSeq, windowSequenceBeforeFlush,
+  'reading a cache must not assign window upload order to earlier unattached writes');
+assert.strictEqual(presentation.writeSeq, uploadedSequence,
   'reading a cached window after a primary present must not revive its old pixels');
-assert(renderer.windows[0x77]._gdiWriteSeq < newerPrimarySequence);
+assert(presentation.writeSeq < newerPrimarySequence);
 assert.strictEqual(conversionCalls, 1);
 assert.strictEqual(presentation.flushCount, 1);
 assert.strictEqual(presentation.flushedPixels, 20,
@@ -83,12 +86,18 @@ assert.strictEqual(conversionCalls, 1,
 
 writeBgra(bytes, bits, 32, 2, 6, 0, 0, 255);
 assert.strictEqual(host.gdi_surface_upload(id, 2, 6, 3, 7), 1);
+const attachedUploadSequence = presentation.writeSeq;
+assert(attachedUploadSequence > newerPrimarySequence);
+assert.strictEqual(renderer.windows[0x77]._gdiWriteSeq, attachedUploadSequence,
+  'an actual attached guest upload assigns the window write order');
 assert.strictEqual(conversionCalls, 1);
 assert.deepStrictEqual(Array.from(ctx.getImageData(2, 6, 1, 1).data),
   [0, 0, 255, 255],
   'an explicit Canvas read must act as a presentation boundary');
 assert.strictEqual(conversionCalls, 2);
 assert.strictEqual(presentation.flushCount, 2);
+assert.strictEqual(renderer.windows[0x77]._gdiWriteSeq, attachedUploadSequence,
+  'converting uploaded pixels must preserve their actual guest write order');
 
 assert.strictEqual(host.gdi_surface_delete(id), 1);
 assert.strictEqual(gdi.surfacePresentations.has(id), false);
