@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-10T07:19:43.581Z",
+ "generatedAt": "2026-12-10T14:56:59.637Z",
  "box": "AMD EPYC, 4 vCPU, Node v24.22.1",
  "series": [
   {
@@ -1313,6 +1313,102 @@
      "cpuMs": 624.885,
      "runId": "20261210T065006Z",
      "workChanged": false
+    }
+   ]
+  },
+  {
+   "id": "jazz2_steps",
+   "group": "game",
+   "class": "gameplay",
+   "what": "Jazz Jackrabbit 2 level, window pinned to the per-frame Blt return (0x496a75) steps 3000..4500",
+   "unit": "per game step, steps 3000..4500",
+   "primary": "instructionsPerStep",
+   "points": [
+    {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 189378402.56433332,
+     "cpuMs": 13206.08,
+     "runId": "20261210T111520Z",
+     "workChanged": false,
+     "work": "different",
+     "class": "gameplay"
+    },
+    {
+     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
+     "label": "2026-10-23-uplink",
+     "date": "2026-10-29T19:48:03-07:00",
+     "value": 264446042.84133333,
+     "cpuMs": 18021.68,
+     "runId": "20261210T111520Z",
+     "workChanged": true,
+     "work": "different",
+     "class": "gameplay"
+    }
+   ]
+  },
+  {
+   "id": "moorhuhn_steps",
+   "group": "game",
+   "class": "gameplay",
+   "what": "Moorhuhn shooting round, window pinned to the game step (0x408780) steps 200..1200",
+   "unit": "per game step, steps 200..1200",
+   "primary": "instructionsPerStep",
+   "points": [
+    {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 13760270.38273453,
+     "cpuMs": 676.81,
+     "runId": "20261210T111520Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
+    },
+    {
+     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
+     "label": "2026-10-23-uplink",
+     "date": "2026-10-29T19:48:03-07:00",
+     "value": 13175467.176823176,
+     "cpuMs": 665.6,
+     "runId": "20261210T111520Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
+    }
+   ]
+  },
+  {
+   "id": "starcraft_steps",
+   "group": "game",
+   "class": "gameplay",
+   "what": "StarCraft Terran mission 1, window pinned to the game step (0x4b29f0) steps 500..2000",
+   "unit": "per game step, steps 500..2000",
+   "primary": "instructionsPerStep",
+   "points": [
+    {
+     "commit": "c46cff081ad25bec1a9f03eb6941768e649b30d0",
+     "label": "2026-10-05",
+     "date": "2026-10-05T16:16:12-07:00",
+     "value": 36520344.73233333,
+     "cpuMs": 3293.9300000000003,
+     "runId": "20261210T111520Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
+    },
+    {
+     "commit": "14b05c8d817469485eac59f748ffaf32eb9d3619",
+     "label": "2026-10-23-uplink",
+     "date": "2026-10-29T19:48:03-07:00",
+     "value": 39662102.73066667,
+     "cpuMs": 3693.075,
+     "runId": "20261210T111520Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
     }
    ]
   }
