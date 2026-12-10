@@ -334,3 +334,8 @@ capture directories preserve the recipe and original assets. The two local
 archives verify all 108 plus 37 remote files by SHA256. No public deployment
 or SSH/scp was used; explicit sole-fork shutdown delegation is fulfilled and
 recovery ownership returns to the coordinator.
+
+**2026-12-10:** `glLockArraysEXT`/`glUnlockArraysEXT` are now implemented, and
+`GL_EXT_compiled_vertex_array` is advertised (`src/09a8e-gl-state.wat`, for
+Quake III's draw path). The 0x0041e46b trap above should no longer fire, but
+the tuxracer route has not been re-run.

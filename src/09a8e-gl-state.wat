@@ -134,6 +134,48 @@
   (global $gl_edge_flag (mut i32) (i32.const 1))
   (global $gl_ep_stride (mut i32) (i32.const 0))
   (global $gl_ep_guest (mut i32) (i32.const 0))
+  ;; EXT_compiled_vertex_array lock range; count 0 = unlocked. Client state
+  ;; of the current context, saved with the rest at offsets 392/396.
+  (global $gl_lock_first (mut i32) (i32.const 0))
+  (global $gl_lock_count (mut i32) (i32.const 0))
+
+  ;; glLockArraysEXT(first, count) / glUnlockArraysEXT(). Locking promises the
+  ;; app will not change the locked array elements until unlock, so a driver
+  ;; MAY cache them; it never has to. Every draw here reads its elements from
+  ;; guest memory at draw time, which is what an unlocked draw does, so a
+  ;; locked draw's output is the same by construction. The extension still
+  ;; matters: Quake III (r_primitives 0) draws with one glDrawElements per
+  ;; surface only when glLockArraysEXT exists, and otherwise with
+  ;; R_DrawStripElements -- an x86 glArrayElement call per index inside
+  ;; glBegin/glEnd strips, about a quarter of its gameplay CPU here.
+  ;; Per the extension: not compiled into display lists (executes now);
+  ;; INVALID_VALUE for first < 0 or count <= 0; INVALID_OPERATION inside
+  ;; Begin/End, when locking twice, or unlocking with no lock.
+  (func $gl_lock_arrays (param $lock i32) (param $first i32) (param $count i32)
+    (local $ctx i32) (local $error i32)
+    (local.set $ctx (call $gl_list_context))
+    (if (i32.eqz (local.get $ctx)) (then (return)))
+    (if (i32.ge_s (global.get $gl_immediate_mode) (i32.const 0))
+      (then (local.set $error (i32.const 0x502)))
+      (else (if (local.get $lock)
+        (then
+          (if (i32.or (i32.lt_s (local.get $first) (i32.const 0)) (i32.le_s (local.get $count) (i32.const 0)))
+            (then (local.set $error (i32.const 0x501)))
+            (else (if (global.get $gl_lock_count) (then (local.set $error (i32.const 0x502)))))))
+        (else (if (i32.eqz (global.get $gl_lock_count)) (then (local.set $error (i32.const 0x502))))))))
+    (if (local.get $error) (then (call $gl_list_error (local.get $ctx) (local.get $error)) (return)))
+    (global.set $gl_lock_first (select (local.get $first) (i32.const 0) (local.get $lock)))
+    (global.set $gl_lock_count (select (local.get $count) (i32.const 0) (local.get $lock))))
+
+  (func $handle_glLockArraysEXT (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $gl_lock_arrays (i32.const 1) (local.get $arg0) (local.get $arg1))
+    (i32.store (global.get $reg_base) (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
+
+  (func $handle_glUnlockArraysEXT (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (call $gl_lock_arrays (i32.const 0) (i32.const 0) (i32.const 0))
+    (i32.store (global.get $reg_base) (i32.const 0))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4))))
 
   (func $gl_edge_array_value (param $index i32) (result i32)
     (local $p i32)
@@ -181,11 +223,11 @@
         (local.set $guest (call $heap_alloc (i32.const 16)))
         (if (i32.eqz (local.get $guest)) (then (unreachable)))
         (local.set $p (call $g2w (local.get $guest)))
-        (local.set $guest (call $heap_alloc (i32.const 392)))
+        (local.set $guest (call $heap_alloc (i32.const 400)))
         (if (i32.eqz (local.get $guest)) (then
           (call $heap_free (call $w2g (local.get $p))) (unreachable)))
         (local.set $state (call $g2w (local.get $guest)))))
-    (memory.fill (local.get $state) (i32.const 0) (i32.const 392))
+    (memory.fill (local.get $state) (i32.const 0) (i32.const 400))
     (i32.store (local.get $p) (local.get $context))
     (i32.store offset=12 (local.get $p) (global.get $current_thread_id))
     (i32.store offset=4 (local.get $p) (i32.atomic.load (region.addr $GL_MTX_BLOCKS 12)))
@@ -261,10 +303,14 @@
     (i32.store offset=140 (local.get $p) (global.get $gl_state_attrib_depth))
     (i32.store offset=144 (local.get $p) (global.get $gl_state_pointer_bits))
     (i32.store offset=168 (local.get $p) (global.get $gl_ep_stride))
-    (i32.store offset=172 (local.get $p) (global.get $gl_ep_guest)))
+    (i32.store offset=172 (local.get $p) (global.get $gl_ep_guest))
+    (i32.store offset=392 (local.get $p) (global.get $gl_lock_first))
+    (i32.store offset=396 (local.get $p) (global.get $gl_lock_count)))
 
   (func $gl_native_query_count (param $p i32) (result i32)
     (if (call $gl_index_query_offset (local.get $p)) (then (return (i32.const 1))))
+    ;; ARRAY_ELEMENT_LOCK_FIRST_EXT / ARRAY_ELEMENT_LOCK_COUNT_EXT
+    (if (i32.le_u (i32.sub (local.get $p) (i32.const 0x81a8)) (i32.const 1)) (then (return (i32.const 1))))
     (if (i32.or (i32.eq (local.get $p) (i32.const 0xb43)) (i32.eq (local.get $p) (i32.const 0x808c))) (then (return (i32.const 1))))
     (if (i32.or (i32.eq (local.get $p) (i32.const 0x8038)) (i32.eq (local.get $p) (i32.const 0x2a00))) (then (return (i32.const 1))))
     (if (call $gl_hint_target (local.get $p)) (then (return (i32.const 1))))
@@ -307,6 +353,8 @@
       (return (call $gl_g1_query_value (local.get $p) (local.get $i)))))
     (if (call $gl_index_query_offset (local.get $p)) (then
       (return (call $gl_index_query_value (local.get $p)))))
+    (if (i32.eq (local.get $p) (i32.const 0x81a8)) (then (return (f64.convert_i32_s (global.get $gl_lock_first)))))
+    (if (i32.eq (local.get $p) (i32.const 0x81a9)) (then (return (f64.convert_i32_s (global.get $gl_lock_count)))))
     (if (i32.eq (local.get $p) (i32.const 0xb43)) (then (return (f64.convert_i32_u (global.get $gl_edge_flag)))))
     (if (i32.eq (local.get $p) (i32.const 0x808c)) (then (return (f64.convert_i32_u (global.get $gl_ep_stride)))))
     (if (i32.eq (local.get $p) (i32.const 0x8038)) (then (return (f64.promote_f32 (f32.load offset=4124 (global.get $gl_sw_st))))))
@@ -726,6 +774,7 @@
     (global.set $gl_tp1_guest (i32.const 0))
     (global.set $gl_state_attrib_head (i32.const 0))
     (global.set $gl_state_attrib_depth (i32.const 0))
+    (global.set $gl_lock_first (i32.const 0)) (global.set $gl_lock_count (i32.const 0))
     (global.set $gl_state_pointer_bits (i32.const 0)))
 
   (func $gl_state_context_changed (param $context i32)
@@ -778,7 +827,9 @@
       (global.set $gl_tex1_q (f32.load offset=160 (local.get $p)))
       (global.set $gl_edge_flag (i32.load offset=164 (local.get $p)))
       (global.set $gl_ep_stride (i32.load offset=168 (local.get $p)))
-      (global.set $gl_ep_guest (i32.load offset=172 (local.get $p)))))
+      (global.set $gl_ep_guest (i32.load offset=172 (local.get $p)))
+      (global.set $gl_lock_first (i32.load offset=392 (local.get $p)))
+      (global.set $gl_lock_count (i32.load offset=396 (local.get $p)))))
     (global.set $gl_current_context (local.get $context))
     (call $gl_sw_context_load)
     (if (local.get $context) (then (call $gl_texture_sync_sampling)))
@@ -812,7 +863,7 @@
             (else (i32.atomic.store (region.addr $GL_MTX_BLOCKS 12) (local.get $next))))
           (local.set $state (i32.load offset=8 (local.get $node)))
           (call $gl_state_free_attribs (i32.load offset=136 (local.get $state)))
-          (memory.fill (local.get $state) (i32.const 0) (i32.const 392))
+          (memory.fill (local.get $state) (i32.const 0) (i32.const 400))
           (i32.store offset=4 (local.get $node) (global.get $gl_state_free_contexts))
           (global.set $gl_state_free_contexts (local.get $node))
           (br $done)))

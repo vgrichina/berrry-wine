@@ -36926,7 +36926,7 @@
     "nargs": 2,
     "convention": "stdcall",
     "hash": 818055582,
-    "handler": "gl_unimplemented"
+    "handler": "glLockArraysEXT"
   },
   {
     "id": 4326,
@@ -37842,7 +37842,7 @@
     "nargs": 0,
     "convention": "stdcall",
     "hash": 1414930011,
-    "handler": "gl_unimplemented"
+    "handler": "glUnlockArraysEXT"
   },
   {
     "id": 4447,
