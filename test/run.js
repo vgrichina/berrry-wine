@@ -9293,6 +9293,7 @@ async function main() {
       }
     }
     const serviceAtBatchStart = serviceClock ? batchClock.retiredBlocks() : null;
+    const finiteWaitAtBatchStart = threadManager.mainFiniteWaitRemaining();
     tickState.batch = batch;
     if (gameplayBench && batch === 0) gameplayBench.init(instance.exports, memory);
     tickStateRef.batch = batch;
@@ -12866,6 +12867,7 @@ if (VERBOSE) {
         dumpStack();
       }
       const apiNow = apiTotal();
+      const finiteWaitRemaining = threadManager.mainFiniteWaitRemaining();
       if (injectedInputThisBatch || eip !== prevEip || apiNow !== prevApiCount
           || regFp !== prevRegFp || win16Calls !== prevWin16Calls
           || workerFp !== prevWorkerFp || workerStepsTotal !== prevWorkerSteps) {
@@ -12876,6 +12878,12 @@ if (VERBOSE) {
         prevEip = eip;
         prevApiCount = apiNow;
         prevRegFp = regFp;
+        stuckCount = 0;
+      } else if (finiteWaitAtBatchStart !== null && finiteWaitRemaining !== null &&
+          finiteWaitRemaining < finiteWaitAtBatchStart) {
+        // A parked finite WaitFor* keeps EIP/registers/API counts unchanged.
+        // Its decreasing remainder is real scheduler progress toward timeout;
+        // an infinite, frozen, or overdue wait supplies no such evidence.
         stuckCount = 0;
       } else if (threadManager.isMainNamedEventWaiting()) {
         // An owned finite authority continuation is intentional inactivity.

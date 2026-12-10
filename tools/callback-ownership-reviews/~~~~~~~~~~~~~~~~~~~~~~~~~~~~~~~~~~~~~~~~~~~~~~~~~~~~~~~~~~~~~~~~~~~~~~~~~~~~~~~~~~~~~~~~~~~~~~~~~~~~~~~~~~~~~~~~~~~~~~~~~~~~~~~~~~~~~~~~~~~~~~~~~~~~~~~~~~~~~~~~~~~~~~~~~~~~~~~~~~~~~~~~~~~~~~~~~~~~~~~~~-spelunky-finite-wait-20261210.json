@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "cff34e97fd4b2dbae2dc8da24972ce0d93485e258c9e979b15ef3e21e53b629d",
+      "sha256": "fdd2552920a518c89878411f8ee64a215b8ee06b1ff74a4235688cccc3213596",
+      "reason": "Add mainFiniteWaitRemaining read-only query of already-observed main WaitFor* state and its existing clock domain. Does not acquire synchronization objects, resume or inject guest frames, change wait completion/clock advancement, callback ownership, worker admission or lifecycle. Used only by CLI stuck detection to recognize a decreasing positive finite remainder; frozen/infinite/overdue waits remain detectable. General invocation ownership remains pending."
+    }
+  ]
+}

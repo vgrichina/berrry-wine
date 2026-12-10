@@ -5,6 +5,53 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## CLI finite frame wait detection (2026-12-10, task 2676)
+
+Evidence: `scratch/runs/spelunky-finite-wait-20261210T2676/`. A fresh
+ordinary startup reproduces task 2648's 138 presentations and false STUCK at
+batch 18910. A read-only scheduler observation establishes the actual wait:
+`WaitForSingleObject(0xe0004, 32)` at `0x4081c0`, called by GM8's pacing
+routine at `0x49a6ba`. The scheduler records guest tick **376903459** as
+the origin, hence deadline **376903491**. At poll 10 the guest clock is
+376903461 and the remainder is still 30 ms. The unchanged CPU sample is an
+incomplete finite wait, not evidence that the deadline or scheduler froze.
+
+The fix adds a non-consuming `ThreadManager.mainFiniteWaitRemaining()`
+query of an already-observed wait, using the same clock and origin as its
+ordinary timeout completion. The CLI compares its positive remainder at
+the start and end of each batch. A decrease resets the stuck count; merely
+being finite does not. Infinite, unobserved, frozen and overdue waits supply
+no such progress. No guest state, API result, scheduler advancement, wait
+duration, app setting or detector threshold changes.
+
+`test/test-cli-finite-wait-stuck.js` runs authored PE fixtures through the
+actual unattended CLI without scheduled actions. A 32 ms wait with a dormant
+sibling completes after 162 batches and the guest checks both WAIT_TIMEOUT
+and elapsed guest ticks. An infinite semaphore wait, a fixed-register spin
+and a finite wait with a deliberately frozen scheduler clock each still
+terminate after 11 identical batches. Disabling the new progress query makes
+the positive regression fail with the original false STUCK. Probe tests also
+check due/overdue waits and the unsigned INFINITE sentinel.
+
+A fresh ordinary acceptance run reaches its **20500-batch bound** with
+**1196 presentations, 320301 draws, 2082200 API calls and zero declines**.
+It resumes the formerly fatal wait at batch **19058**, then repeatedly
+resumes subsequent frame waits. The final display has progressed from the
+intro text to the moonlit cave entrance. This run uses no scheduled input,
+future PNG, control session, renderer override or stuck-threshold override;
+`--png` only saves the final display after the run. Node 24.18.1 locked build
+and focused regressions pass. The tested module is
+`ba27df4c6310d8bab61fce8bf660c3396fb442584f24a4fe64140611f8901410`;
+the fix is in the host harness, so the module is unchanged from task 2648.
+This verifies unattended intro continuation only, without a gameplay or
+performance claim. Reproduce with:
+
+```sh
+node test/run.js --app=spelunky_classic --no-build --quiet-api --quiet-blocks \
+  --screen=1024x768 --batch-size=100000 --max-batches=20500 \
+  --max-seconds=180 --no-close --trace-sched=1000 --trace-api-counts --png=OUT.png
+```
+
 ## Headless loader and missing executor (2026-12-10)
 
 Run `scratch/runs/spelunky-loader-20261210T2648/`, investigated on main
