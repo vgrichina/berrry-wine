@@ -499,6 +499,10 @@ const PRESENT_DISTINCT = {
 // instead, so captures are unchanged.
 // Implied by the flags that measure presentation itself, and by an explicit
 // --repaint-every/--dx-present-min-ms, which only mean anything when it is on.
+// --raster-tiles[=SIZE]: experimental tiled software raster replay
+// (lib/d3d-raster-tiles.js); the env var reaches every worker_thread.
+{ const rt = args.find(a => a === '--raster-tiles' || a.startsWith('--raster-tiles='));
+  if (rt) process.env.WA_RASTER_TILES = rt.includes('=') ? rt.split('=')[1] : '64'; }
 const LIVE_PRESENT = hasFlag('live-present') || FRAME_STATS || LATENCY_STATS
   || args.some(a => a.startsWith('--repaint-every=') || a.startsWith('--dx-present-min-ms='));
 const FRAME_STATS_FROM = Math.max(0, parseInt(FRAME_STATS_ARG, 10) || 0);
@@ -5527,6 +5531,8 @@ async function main() {
     console.error(`run.js: ${e && e.message ? e.message : e}`);
     process.exit(1);
   }
+  // Experimental tiled raster helpers (lib/d3d-raster-tiles.js) instantiate this module too.
+  if (process.env.WA_RASTER_TILES_HELPERS) globalThis.__waRasterTilesHost = { module: wasmModule, memory };
 
   // THE WASM AND THE MIRROR ARE ONE MAP IN TWO PLACES. Since wave 3 the bases
   // in both are the allocator's output, so a shaken artifact paired with the

@@ -118,6 +118,7 @@
 (include "09af1-d3d-shader-canon.wat")
 (include "09ag-d3d-shader-vm.wat")
 (include "09ah-d3d-software.wat")
+(include "09ah2-d3d-tiles.wat")
 (include "09ai-d3d-render-lifetime.wat")
 (include "09ai1-d3d-render-arena.wat")
 (include "09aj-d3d-fixed.wat")
