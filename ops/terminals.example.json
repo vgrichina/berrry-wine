@@ -1,0 +1,12 @@
+{
+  "terminals": [
+    {
+      "id": "orchestrator",
+      "agentId": "codex:00000000-0000-0000-0000-000000000000",
+      "label": "Codex coordinator · Telegram",
+      "session": "wine-orchestrator",
+      "pane": "%0",
+      "panePid": 0
+    }
+  ]
+}

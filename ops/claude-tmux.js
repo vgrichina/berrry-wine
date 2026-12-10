@@ -9,6 +9,8 @@ const {execFile}=require('node:child_process');
 const exec=require('node:util').promisify(execFile);
 const root=path.resolve(__dirname,'..');
 const quote=s=>"'"+s.replaceAll("'","'\\''")+"'";
+// ops/terminals.json is machine-local (gitignored); a fresh checkout has none.
+const readRegistry=file=>fs.readFile(file,'utf8').catch(e=>{if(e.code==='ENOENT')return '';throw e;});
 function options(args){
   const get=k=>{const n=args.indexOf(k);return n<0?null:args[n+1];};
   const fresh=args.includes('--new'),prompt=get('--prompt');
@@ -44,7 +46,7 @@ async function main(){
   try{await exec('tmux',['has-session','-t','='+o.session]);throw Error('tmux session already exists; inspect before replacing');}catch(e){if(!e.code)throw e;}
   const lock=path.join(root,'scratch/ops-terminal-write.lock');await fs.mkdir(lock);
   try{
-    const file=path.join(root,'ops/terminals.json'),source=await fs.readFile(file,'utf8'),config=JSON.parse(source);
+    const file=path.join(root,'ops/terminals.json'),source=await readRegistry(file),config=source?JSON.parse(source):{terminals:[]};
     const args=claudeArgs(o,promptText);
     await exec('tmux',['new-session','-d','-s',o.session,'-x','160','-y','45','-c',root,'exec '+args.map(quote).join(' ')]);
     await exec('tmux',['set-window-option','-t',o.session+':0','remain-on-exit','on']);
@@ -52,7 +54,7 @@ async function main(){
     const [pane,panePid]=stdout.trim().split(' ');
     const entry={id:o.id,agentId:'claude:'+o.sessionId,label:o.label,session:o.session,pane,panePid:+panePid,permissionMode:o.bypass?'bypass':'default'};
     config.terminals=config.terminals.filter(t=>t.id!==o.id);config.terminals.push(entry);
-    if(await fs.readFile(file,'utf8')!==source)throw Error('Registration changed during launch; reconcile current pane before retrying');
+    if(await readRegistry(file)!==source)throw Error('Registration changed during launch; reconcile current pane before retrying');
     await fs.writeFile(file+'.claude.tmp',JSON.stringify(config,null,2)+'\n');await fs.rename(file+'.claude.tmp',file);
     console.log(JSON.stringify(entry));
   }finally{await fs.rmdir(lock);}

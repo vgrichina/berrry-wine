@@ -1,3 +1,0 @@
-nouop      Stats: 198278 API calls, 1500 batches png=42f2b00aa575 first-diff: same
-0          Stats: 198278 API calls, 1500 batches png=42f2b00aa575 first-diff: same
-0x8000     Stats: 198278 API calls, 1500 batches png=42f2b00aa575 first-diff: same

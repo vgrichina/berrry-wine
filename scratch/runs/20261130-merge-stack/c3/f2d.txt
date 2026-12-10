@@ -1,2 +1,0 @@
-0x2000     Stats: 838582 API calls, 7000 batches png=ba9a5e257dde first-diff: same
-0x4000     Stats: 838582 API calls, 7000 batches png=ba9a5e257dde first-diff: same

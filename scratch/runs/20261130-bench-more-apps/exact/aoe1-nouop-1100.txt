@@ -1,2 +1,0 @@
-0          Stats: 13861 API calls, 1100 batches first-diff: same
-0x2        Stats: 13861 API calls, 1100 batches first-diff: same
