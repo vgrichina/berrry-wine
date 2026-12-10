@@ -426,3 +426,28 @@ Frames: b805 timer 1:28, score -25; b3350 0:45, score 5; b5390 0:11; end
 0:03. Box: window only ~7.4 s user (the round is 90 guest-s at ~1.4 ms per
 frame), run 10.4 s; `Stats: 58969 API calls, 5900 batches`; end sha
 `c7b6426d...`, identical over two plain runs and both uop-opt arms.
+
+## Per-step cost regression and fix (step-pinned window, 2026-12-10)
+
+Suite row `moorhuhn_steps` (route above, window = game steps 200..1200 of
+`0x408780`, box x86-64 V8, `perf instructions:u`): 11-25 13.9 M native insns
+per step, main 16.9 M. Guest work is exact across the whole range (40,722,3xx
+x86 branches per 1000 steps). Bisect: **08b38967e** (uop dispatch histogram)
+14.25 -> 16.45 M. V8 inlined `$uop_hist_note` (152-way br_table) into
+`$uop_fast`'s dispatch head, so every dispatch paid stack reloads even with
+the histogram off. Moorhuhn runs ~486k uop dispatches per step, so ~5
+insns/dispatch is the whole +2.2 M.
+
+071a3f9d7 moved the hook out (`$uop_fast_hist`), but it also sent every
+COPY (op 82, REP MOVS) to `$svc` and round-tripped it through `$uop_run` /
+`$uop_cold_arm`, because `memory.copy` is an instance call. Moorhuhn issues
+**16.7k COPYs per step**, nearly all small, so the round trips cost about
+what the hook had. Main stayed at 16.7-16.9 M.
+
+The fix (`uop-arm-82-inline` in 07d): `$uop_fast` copies a disjoint COPY of
+<= 1 KB in place with a 16-byte v128 walk plus a byte tail. That needs no call,
+and only bigger copies go to `$svc`. Result: **14.56 M/step** (-13.7% vs
+main, exact work), with no calls in `$uop_fast`. Op mix per step (laptop,
+the `uop_hist_*` exports between pinned steps): 33 82.3k, 2 74.4k, 3 42.5k,
+8 41.9k, 58 39.8k, 4 33.5k, ..., 82 COPY 16.7k, 83 FILL 1. Evidence:
+`scratch/runs/20261210T1500Z-step-regress/`.

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/07d-uop-engine.wat",
+      "name": "$uop_fast",
+      "baseSHA256": "a9183b68d3fd6e0a81631aa88256eac8939fe0d25684b29f6c062c5e49ed1478",
+      "sha256": "5cfa8d623ba3092b6a80df0ca29fb3ed29124621bfc18c79eb39b176f8205c1b",
+      "reason": "Review 20261210 step-regress: $uop_fast's 82 COPY slot expands uop-arm-82-inline (a disjoint copy of <= 1 KB done in place by a v128/byte walk, larger to $svc as before) and gains a $cp scratch local. Guest memory writes only, the same bytes memory.copy wrote; no call, callback registration, delivery, guest entry, EIP write, scheduling or lifetime change."
+    }
+  ]
+}

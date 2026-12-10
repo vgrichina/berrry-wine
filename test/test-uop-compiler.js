@@ -2037,7 +2037,12 @@ function repOracleCase(inst, a, nextCode) {
     // exact alias, a zero count, one element, and a run across a page seam
     configs.push([f, df, 0x1000, 0x9000, 40], [f, df, 0x2000, 0x2000 + (df ? -3 : 3), 57],
                  [f, df, 0x3000, 0x3000 + (df ? 5 : -5), 33], [f, df, 0x4000, 0x4000, 9],
-                 [f, df, 0x5000, 0x6000, 0], [f, df, 0x5000, 0x6000, 1], [f, df, 0x7FF0, 0xAFF3, 900]);
+                 [f, df, 0x5000, 0x6000, 0], [f, df, 0x5000, 0x6000, 1], [f, df, 0x7FF0, 0xAFF3, 900],
+                 // $uop_fast copies a disjoint COPY of <= 1 KB in place (16-byte
+                 // chunks + byte tail) and sends a bigger one to $svc: both
+                 // sides of that line, and a tail of every length class
+                 [f, df, 0x1003, 0x9001, 1024 / f.w], [f, df, 0x1003, 0x9001, 1024 / f.w + 1],
+                 [f, df, 0x1001, 0x9007, 17], [f, df, 0x1001, 0x9007, 63]);
   }
   e.set_uop_trace_heads(0);
   // DF is set by a separate call, so the program can be entered at its
