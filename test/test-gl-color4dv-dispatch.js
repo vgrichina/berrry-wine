@@ -224,8 +224,9 @@ function combined(h) {
     assert.deepStrictEqual(Array.from(a.slice(3,7)),rgba,'production color setter feeds production vertex route');
   }
   const n=e.count();e.mode(-1);e.invokeVertex(cases[0][0]);assert.strictEqual(e.count(),n);
-  // glMap1d is real since 4ec8732ba (evaluators); glLockArraysEXT is still unimplemented.
-  for(const name of ['glLockArraysEXT']) {
+  // glMap1d is real since 4ec8732ba (evaluators) and glLockArraysEXT since
+  // EXT_compiled_vertex_array (09a8e); glColorTableEXT is still unimplemented.
+  for(const name of ['glColorTableEXT']) {
     const row=api.find(a=>a.name===name);assert.strictEqual(row.handler,'gl_unimplemented');
     assert.throws(()=>e.other(row.id),WebAssembly.RuntimeError,name+' stays fail-fast');
   }

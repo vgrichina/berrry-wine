@@ -102,7 +102,7 @@ async function main() {
   }
   const lookup = name => e.lookup_gl_test(string(name)) >>> 0;
   for (const name of ['wglSwapIntervalEXT',
-    'glLockArraysEXT', 'glUnlockArraysEXT',
+    'glColorTableEXT', 'glColorSubTableEXT',
     'GetTickCount', 'gluPerspective', 'glNotARealFunction', 'glactivetextureARB']) {
     assert.strictEqual(lookup(name), 0, `${name} must not be advertised`);
   }
@@ -147,7 +147,7 @@ async function main() {
   }
   assert.strictEqual(evaluatorApis.length, 23, 'complete evaluator family');
   assert.strictEqual(unsupportedMdk2.length + fontWglApis.length + indexApis.length + edgeApis.length + selectionApis.length + evaluatorApis.length, 50, 'retain the complete MDK2 inventory, including implemented edge and evaluator APIs');
-  for (const name of [...unsupportedMdk2, 'glLockArraysEXT','glUnlockArraysEXT','wglSwapIntervalEXT']) {
+  for (const name of [...unsupportedMdk2, 'glColorTableEXT','glColorSubTableEXT','wglSwapIntervalEXT']) {
     const before=e.lookup_thunks();
     assert.strictEqual(lookup(name),0,`${name}: WGL must reject unsupported GL`);
     assert.strictEqual(e.lookup_thunks(),before,'WGL rejection allocates no thunk');

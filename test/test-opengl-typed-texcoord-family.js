@@ -269,7 +269,7 @@ const extraWat=`
   call('glClear',[0x4000]);call('glCallList',[id]);pixels('RRBBBBBB','literal list projective '+mode);}
  // glMap1d/glGetMapiv are real since the evaluator family (4ec8732ba); the
  // compiled-vertex-array EXT pair is still unavailable.
- for(const name of ['glLockArraysEXT','glUnlockArraysEXT']){assert.strictEqual(call('wglGetProcAddress',[str(name)]),0,'unsupported control '+name);assert.strictEqual(resolve(name),0,'static unsupported control '+name);checks++;}
+ for(const name of ['glColorTableEXT','glColorSubTableEXT']){assert.strictEqual(call('wglGetProcAddress',[str(name)]),0,'unsupported control '+name);assert.strictEqual(resolve(name),0,'static unsupported control '+name);checks++;}
  assert.strictEqual(call('glGetError'),0);if(encoder){encoder.fence();assert(encoder.snapshot().glQueued>0,'actual queue used');}
  call('wglDeleteContext',[context2]);call('wglDeleteContext',[fresh]);
  const result={passed:true,route:queued?'queued':'direct',checks,missingImplemented:names.length,mutation:mutation||null,observations};

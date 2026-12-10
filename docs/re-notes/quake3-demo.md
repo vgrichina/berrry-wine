@@ -309,3 +309,22 @@ Nothing to skip headless. The canvas stays gray until the main menu at
 batches 20000 and 40000, inside that gray span, leaves the menu at the same
 batch, so the span is engine init, not a cinematic. Startup commands only
 gate `intro.RoQ`, and the demo's pak has none. Evidence `scratch/runs/20261210T1230Z-skip-intro/`.
+
+### WebGL on a real GPU: where the time goes (2026-12-10)
+
+In headful Chrome on the M1 (ANGLE Metal), the guest worker is the bottleneck
+at 86-88% busy. The render worker is about 5% busy, the page about 13%, there
+are no readbacks, and the present copy is not a cost off SwiftShader.
+
+A quarter of the guest worker was the WAT GL front end. We did not advertise
+`GL_EXT_compiled_vertex_array`, so Quake III drew through
+`R_DrawStripElements`, with one `glArrayElement` call per index and
+4,000-12,000 GL calls per frame. The extension is now real
+(`src/09a8e-gl-state.wat`), so Quake III uses `glDrawElements`:
+- about 8x fewer GL calls per frame;
+- half the WebGL draws;
+- about -30% guest-worker time per frame;
+- presents/s about 18 → 24 at load 35-110.
+
+The rest of the guest worker's time is x86 emulation of the engine. Breakdown,
+A/B and counts: [quake3-webgl-where-time-goes-20261210.md](quake3-webgl-where-time-goes-20261210.md).

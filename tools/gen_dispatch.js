@@ -471,6 +471,8 @@ const nativeGlApis = new Set([
   'glAreTexturesResident', 'glPrioritizeTextures', 'glColor4d',
   'glPixelStoref',
   'glGetClipPlane',
+  // EXT_compiled_vertex_array (09a8e): advertised in GL_EXTENSIONS.
+  'glLockArraysEXT', 'glUnlockArraysEXT',
   ...nativeTextureSetApis.keys(), ...nativeTextureQueryApis.keys(),
   'glRectd', 'glRectdv', 'glRectfv', 'glRecti', 'glRectiv', 'glRects', 'glRectsv',
   'glLoadMatrixd', 'glTranslated', 'glScaled',
