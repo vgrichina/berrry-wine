@@ -439,6 +439,168 @@ ms/present 158.3/151.2 -> 143.6/143.4. Gameplay 646.0G/644.2G ->
 619.3G/625.1G (-3.6%). Render-target hashes are unchanged on both windows
 (menu 698e81e6956093b6, gameplay 952bf400d270c0b0).
 
+## Op-major batches (step 2, landed 2026-12-10)
+
+`$d3d_software_step` no longer runs the pixel program once per quad when the
+program is admitted. It collects up to Q covered quads of one triangle
+(default 16, `d3d_software_set_batch_quads`; below 2 turns batching off).
+`$d3d_shader_vm_run_batch` then decodes each packet once and runs it over all
+of them before the next packet. Each quad still executes the same packets in
+the same order with the same arithmetic, because only the loop nest is
+swapped, so output is bit-identical. The layout is described at
+`$d3d_shader_vm_batch_plan` in 09ag:
+
+- **Admission.** Straight-line DEF into the constant bank, tier ALU ops 0..8
+  with absolute operands, and core TEXLD on a bound, unprojected, non-cube 2D
+  sampler. No coissue.
+- **Registers.** A register is per-quad if it is an input, a TEXLD result, or
+  written from a per-quad source. Those live as Q-quad runs in the unused
+  register banks 4..6 (K*Q <= 309). Every other register is uniform: it stays
+  in the context's own bank, and an op that writes it runs once per batch.
+  In Quake II's fade program, the DEF/MAX/MIN constant chain is uniform, so 5
+  of its 8 packets run once per 16 quads.
+- **ALU kernel.** MOV..MAX with no source or result modifier goes to
+  `$d3d_shader_vm_batch_alu`, a small function per op with the swizzle rows
+  decoded once. It has to be a separate function: inside `run_batch`, Ion
+  kept every local in a stack slot, and TurboFan spilled the four results
+  around the `$d3d_shader_vm_write` call arm. In the separate function, both
+  engines keep the quad loop in registers (V8 13.6 and SM Ion, arm64,
+  checked: loads, `fmax`, stores, pointer bumps, one interrupt check).
+- **Flushes.** A batch is flushed when it is full, at triangle end, before
+  the budget return, and before any quad that takes the per-quad path
+  (sprites, a quad that is not on the SIMD path). Each quad's coverage,
+  depth and fog lanes are kept with it. The output and depth/stencil/blend
+  code is the same `$d3d_software_write_quad` the per-quad path calls.
+- **Early depth.** Early depth reject is armed from the first quad, because
+  the plan has already shown that the program writes no depth. The per-quad
+  path waits for one shader run to learn that. Pixels, depth and sample
+  counts are the same either way. The VM's retired-step counter can be lower.
+
+TEXLD still samples one quad at a time inside the batch (step 3 is the tile
+sampler).
+
+Bench (`tools/bench-raster.js`, box `perf stat` instructions per 640x480
+covering draw, (reps5 - reps1)/4):
+
+| arm | step 1 | batch, ALU inline | batch, ALU kernel |
+|---|---|---|---|
+| q2fade | 0.413G | 0.308G | 0.282G |
+| q2conback | 0.80G | 0.554G | 0.49G |
+
+The kernel column is from just before the kernel moved into its own
+function. The native check above was taken on that function.
+
+Game windows (box, `tools/perf-quake2-active.cjs`, own boot per arm,
+render-target hash):
+
+| window | step 1 | step 2 | rt hash |
+|---|---|---|---|
+| menu instructions | 1294.3G | 846.0G / 851.1G (-35%) | 698e81e6956093b6 (unchanged) |
+| gameplay instructions | 619.3G / 625.1G | 431.3G (-31%) | 952bf400d270c0b0 (unchanged) |
+
+Q sweep on the menu: Q=4 948.7G, Q=8 899.4G, Q=16 878.9G, Q=32 864.3G
+instructions. Q=32 cost more cycles (266G vs 251G) and more L1 misses (2.92G
+vs 2.62G), so 16 stays.
+
+L1 data misses fell with the instruction count (menu 2.85G -> 2.77G). The
+working set is about 20 KB of per-quad registers at Q=16 for the console
+background program, which fits L1.
+
+Quake III q3dm1 (`tools/perf-quake3-active.cjs`): the render target and PNG
+are identical to main (rt 4258365c2e950430, png bdd78f9018e3ef4f).
+`test/test-d3d-software-op-major.js` draws random scenes at Q=0, 3, 16 and 32
+across budgets, depth functions and alpha test, and compares them.
+
+
+## Quad sampler (step 3, landed 2026-12-10)
+
+Inside an op-major batch, TEXLD no longer calls `$d3d_shader_vm_sample4` (or
+`_sample_lod4`) once per lane. `$d3d_shader_vm_sample_quad` takes the quad's
+four coordinates as one f32x4. It runs the address mode, scale, -0.5, floor,
+integer texel and fraction on all four lanes at once, using
+`$d3d_shader_vm_uv4` (the lane-wise twin of `$d3d_shader_vm_uv`), f32x4
+floor and i32x4.trunc_sat. These are lane-wise identical to the scalar ops.
+Then it tests the interior footprint per lane. An interior RGBA8 lane reads
+its 2x2 taps through one row pointer and lerps in the scalar order. Any other
+lane (point filter, non-RGBA8, non-finite, edge or border) calls
+`$d3d_shader_vm_sample4` with its original coordinates. So every lane gets
+the one-lane result.
+
+`$d3d_shader_vm_sample_lod_quad` handles mipmapped samplers. It works out
+each lane's level, filter and trilinear fraction with `_sample_lod4`'s own
+arithmetic. When all four lanes land on the same level with the same filter,
+it samples that level once with the quad sampler. If any lane blends, it also
+samples the next level, and each blending lane takes a*(1-f)+b*f with its own
+f. Lanes on different levels, non-finite LODs, cubes and refused state go per
+lane, as before. The lane results pass through 128 bytes at ctx+57248, so the
+batch capacity is now K*Q <= 307.
+
+Box measurements (bench-raster, instructions per covering draw):
+
+| arm | before | after | change |
+|---|---|---|---|
+| q2conback | 0.465G | 0.426G | -8.4% |
+| trilinear | 0.353G | 0.313G | -11% |
+
+The trilinear row was taken on a first version that only shared work when
+all four LODs had identical bits. Pixel and depth hashes match main on every
+arm.
+
+In the game windows, menu instructions went from 846.0G to 813.0G (-3.9%).
+Gameplay moved from 431.3G to 436.5G, which is within run-to-run spread; the
+gameplay window samples mostly lightmapped walls through the generic path.
+Render-target hashes are unchanged: menu 698e81e6956093b6, gameplay
+952bf400d270c0b0, Quake III rt 4258365c2e950430.
+
+
+## Quad output (step 4, landed 2026-12-10)
+
+`$d3d_software_write_quad` used to call `$d3d_software_output` once per
+covered lane. Each call:
+
+- converted the destination with four scalar divides;
+- converted the blend constant again, for every pixel;
+- made two `blend_eval` calls with two `blend_factor` calls each.
+
+`$d3d_software_output4` now runs the same operations channel-major for the
+whole quad. The batch's r0 rows are already laid out as {r0..r3},
+{g0..g3}, {b0..b3}, {a0..a3}, and processing goes like this:
+
+- The four destination words are converted with one f32x4 divide per
+  channel.
+- Factors come from `$d3d_software_factor4`, which is `blend_factor` per
+  channel, with unknown kinds giving 1-K, the same as `blend_factor`.
+- Then s*fs, d*fd, the op, the clamp, *255+0.5 and the truncation run
+  lane-wise, in the per-pixel order.
+
+The per-lane loop keeps the rest: scissor, alpha, depth/stencil, the sample
+count, the masked store and the depth write. It takes each lane's word from
+the packed vector. A quad's lanes are distinct pixels, so reading all four
+destinations first reads exactly what the per-lane loop read.
+
+Admitted state: no fog, no RGB565 expansion, no logic op, no separate alpha
+blend. Any other combination goes through the quad path, with blend on or
+off and any factors and op.
+
+Box measurements (instructions per covering draw):
+
+| arm | before | after | change |
+|---|---|---|---|
+| q2fade (blended) | 0.276G | 0.253G | -8.3% |
+| flat | 0.195G | 0.184G | -5.4% |
+| q2conback | 0.426G | 0.421G | -1.2% |
+
+In the game windows, menu instructions went from 813.0G to 789.0G (-3.0%),
+and gameplay from 436.5G to 431.5G. All render-target hashes match main.
+Quake III rt and png also match (4258365c2e950430 / bdd78f9018e3ef4f).
+
+Native code:
+
+- SpiderMonkey keeps `output4` as one function with no calls except
+  `factor4`.
+- V8 inlines `factor4`.
+
+
 ## Interior bilinear fast path (landed 2026-12-10)
 
 The "Texture sampling" item above, in its smallest exact form. When the 2x2
