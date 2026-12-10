@@ -1,5 +1,5 @@
 {
- "generatedAt": "2026-12-10T14:56:59.637Z",
+ "generatedAt": "2026-12-10T14:59:00.419Z",
  "box": "AMD EPYC, 4 vCPU, Node v24.22.1",
  "series": [
   {
@@ -1345,6 +1345,17 @@
      "workChanged": true,
      "work": "different",
      "class": "gameplay"
+    },
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 217004353.92000002,
+     "cpuMs": 16619.235,
+     "runId": "20261210T110815Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
     }
    ]
   },
@@ -1377,6 +1388,17 @@
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
+    },
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 13848430.353792414,
+     "cpuMs": 752.25,
+     "runId": "20261210T110815Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
     }
    ]
   },
@@ -1406,6 +1428,17 @@
      "value": 39662102.73066667,
      "cpuMs": 3693.075,
      "runId": "20261210T111520Z",
+     "workChanged": false,
+     "work": "equivalent",
+     "class": "gameplay"
+    },
+    {
+     "commit": "0b9673de560fb44459a0f4f6ff9c43e4e5e0b3de",
+     "label": "2026-11-25",
+     "date": "2026-11-25T14:56:06-08:00",
+     "value": 71350880.38333333,
+     "cpuMs": 6728.120000000001,
+     "runId": "20261210T110815Z",
      "workChanged": false,
      "work": "equivalent",
      "class": "gameplay"
