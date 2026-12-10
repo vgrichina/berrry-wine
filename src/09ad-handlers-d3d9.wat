@@ -1769,14 +1769,30 @@
     (call $d3d9_viewport (local.get $arg0) (local.get $arg1) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
+  ;; Adapt authority-owned caller storage to the existing material/state-block
+  ;; implementation. The gathered span is private linear scratch; w2g gives
+  ;; that implementation its ordinary guest-view pointer. Copy bytes without
+  ;; interpreting floats, and release the span on both success and failure.
+  (func $d3d9_material_client (param $device i32) (param $data i32) (param $get i32)
+    (local $span i32)
+    (if (i32.eqz (call $shared_heap_address (local.get $data))) (then
+      (call $d3d9_material (local.get $device) (local.get $data) (local.get $get))
+      (return)))
+    (local.set $span (call $guest_span_in (local.get $data) (i32.const 68)))
+    (call $d3d9_material (local.get $device) (call $w2g (local.get $span)) (local.get $get))
+    (if (i32.and (i32.ne (local.get $get) (i32.const 0))
+          (i32.eqz (i32.load (global.get $reg_base))))
+      (then (call $guest_span_writeback (local.get $data) (local.get $span) (i32.const 68)))
+      (else (call $guest_span_release (local.get $span) (i32.const 68)))))
+
   ;; IDirect3DDevice9_SetMaterial — 2 args (incl. this)
   (func $handle_IDirect3DDevice9_SetMaterial (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $d3d9_material (local.get $arg0) (local.get $arg1) (i32.const 0))
+    (call $d3d9_material_client (local.get $arg0) (local.get $arg1) (i32.const 0))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; IDirect3DDevice9_GetMaterial — 2 args (incl. this)
   (func $handle_IDirect3DDevice9_GetMaterial (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (call $d3d9_material (local.get $arg0) (local.get $arg1) (i32.const 1))
+    (call $d3d9_material_client (local.get $arg0) (local.get $arg1) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))))
 
   ;; IDirect3DDevice9_SetLight — 3 args (incl. this)
