@@ -1604,8 +1604,8 @@
     100,
     290
    ],
-   "source": "docs/re-notes/unreal-family-demos.md route; window ends before the software-D3D crash (batch 298 under --branch-clock, main 208dcdabd)",
-   "note": "extra: runs only with --variant or --workloads=ut2003",
+   "source": "docs/re-notes/unreal-family-demos.md; startup contract retest scratch/runs/ut2003-startup-contract-20261210T2644: unused-v3 linkage fixed, next software decline 11 (table fog) at batch 326 without branch-clock; browser INVALIDCALL remains open",
+   "note": "extra: runs only with --variant or --workloads=ut2003; retained 100..290 startup window only, no current replay/CPU/FPS evidence from the contract investigation",
    "class": "intro"
   },
   {

@@ -2552,3 +2552,60 @@ closes the menu.
   by design (`relativeMouse: true`). Mouse look needs a check by hand.
 
 Evidence: `scratch/runs/20261210T1735Z-unreal-input`.
+
+## UT2003 unused vertex declaration contract (2026-12-10)
+
+Fresh main `5dd9c653403720a30cf717232baae458864cf898`, module SHA-256
+`4a62a547f94ad3970b12d10fec6edcf68ac5001dcc87a1b6ad15cf76174ffc95`,
+reproduces `D3D9 software: missing vertex input v3` at batch 319 with the
+ordinary registered app, `--no-build --batch-size=200000 --max-batches=500`.
+The initially absent installed payload was laptop-synced; EXE SHA-256 remains
+`97e027dc9765f048beacfa461bc93c71ba1831cd3e8dff0cd7d71c1b478f88a2`.
+Its generated browser inventory maps `installed/` to `c:\`; no INI/guest edits.
+
+A diagnostic that rethrows the original draw error shows a cached internal
+core VS 2.0 declaring POSITION0/v0, COLOR0/v1, TEXCOORD0/v2 and TEXCOORD1/v3.
+Only v0, v1 and v2 are read; the layout supplies exactly those semantics.
+The software backend mistakenly counted DCL's destination as an input read.
+The WebGL core compiler already treats DCL as metadata. The native contract
+was checked before editing against Microsoft's [declaration/FVF mapping](https://learn.microsoft.com/en-us/windows/win32/direct3d9/mapping-fvf-codes-to-a-directx-9-declaration)
+and [D3D8/9 declaration mapping](https://learn.microsoft.com/en-us/windows/win32/direct3d9/mapping-between-a-directx-9-declaration-and-directx-8):
+usage/index links attributes to shader inputs; VS 2.0 permits absent input
+semantics (an actual read would be undefined). This fix only ignores DCL
+metadata; an actual absent input read still fails explicitly.
+
+`lib/d3d9-software-backend.js` now excludes DCL from the read scan.
+`test/test-d3d9-generic-vertex-semantics.js` compiles/canonicalizes retained
+native IR and checks all 64 rendered pixels carry COLOR0 through semantic
+binding despite the unused missing TEXCOORD1. Reading that missing v3 still
+throws. The regression fails with the original backend and passes with the fix.
+
+Ordinary headless retest passes batch 319, then traps at batch 326 with GPS
+`0x44394750, 0x10b`: decline 11, table/pixel fog (`FOGENABLE` and nonzero
+`FOGTABLEMODE`, `src/09akg-d3d9-gps.wat`). That unimplemented lowering remains
+explicit; this is startup progress, not a headless gameplay/performance result.
+
+Fresh Chromium/SwiftShader with the ordinary GPU executor independently
+reproduces `EAX=0x8876086c` at EIP `0x118eefec` (the laptop's relocated
+`0x119eefec`), stack return `0x118eeff5`. Runtime D3DDrv base is `0x118da000`
+from DllMain `0x119071d3` minus entry RVA `0x2d1d3`; the guest's original
+`0x10014fef` is the DrawIndexedPrimitive vtable call at offset `0x11c`.
+These guest instructions were read only to identify the missing emulator
+behavior. The error's producer is not yet isolated. A separate bounded API
+trace reaches the correctly textured Nvidia splash and many indexed draws;
+that trace's altered progress does not establish a browser fix. A fresh
+untraced 50-second retest reproduces the same INVALIDCALL/EIP, so the browser
+blocker remains open after this software-only change. The rebuilt module
+stack maps functions 10116/10142/10258 to `$d9g_fail`/`$d9g_decline`/
+`$d9g_draw_call`, also the headless trap path; browser decline reason was not
+independently decoded, so the HRESULT alone is not a native contract finding.
+
+Small logs, selected PNGs and terminal process receipts are in
+`scratch/runs/ut2003-startup-contract-20261210T2644/`. The release workload
+keeps its existing 100..290 startup window and records these limits; no new
+capture/replay, FPS, timing benchmark or benchmark box was produced.
+
+Validation: the focused semantic-pixel regression (including original failure),
+GPS vertex test and broader software-backend test pass. The locked full build
+passes using supported Node 24.18.1; the final rebuilt-module headless retest
+again reaches decline 11 at batch 326. No renderer/raster/compiler edits.

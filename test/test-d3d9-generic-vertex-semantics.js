@@ -18,6 +18,7 @@
 const assert = require('assert');
 const { bootRenderHarness } = require('./render-helper');
 const { Device } = require('../lib/d3d9-software-backend');
+const IR = require('../lib/d3d-shader-ir');
 
 const W = 8, H = 8, STRIDE = 100;
 
@@ -103,6 +104,45 @@ const village = () => {
   const { exports: e, memory } = await bootRenderHarness({ fonts: 'none' });
   const device = new Device({ getExports: () => e, getMemory: () => memory.buffer, width: W, height: H });
   try {
+    // UT2003's fixed-function core VS declares TEXCOORD1 at v3 even when
+    // the current layout only supplies TEXCOORD0. A DCL is metadata, not a
+    // read. Use retained core IR, as the GPS executor does, and prove that
+    // the supplied COLOR0 still reaches every pixel through semantic binding.
+    const coreVertex = readMissing => {
+      const code = Uint32Array.from([0xfffe0101,
+        31, 0x80000000, 0x900f0000,
+        31, 0x8000000a, 0x900f0001,
+        31, 0x80010005, 0x900f0003,
+        1, 0xc00f0000, 0x90e40000,
+        1, 0xd00f0000, readMissing ? 0x90e40003 : 0x90e40001, 0xffff]);
+      const guest = e.guest_alloc(code.byteLength) >>> 0, at = e.guest_to_wasm(guest);
+      let raw = 0, core = 0;
+      try {
+        new Uint32Array(memory.buffer, at, code.length).set(code);
+        raw = e.d3d_shader_ir_compile(at, code.length) >>> 0;
+        assert(raw, 'native guest VS validation');
+        core = e.d3d_shader_ir_canonicalize(raw) >>> 0;
+        assert(core, 'native VS canonicalization');
+        return IR.read(memory.buffer, core);
+      } finally {
+        if (core) e.d3d_shader_ir_free(core);
+        if (raw) e.d3d_shader_ir_free(raw);
+        e.guest_free(guest);
+      }
+    };
+    const linkage = village();
+    linkage.attributes = linkage.attributes.filter(a => a.usage !== 5 || a.usageIndex === 0);
+    // Source order/register hints differ from shader registers deliberately.
+    linkage.vertexShader = coreVertex(false);
+    device.clear([0, 0, 0, 1], 1);
+    device.draw(linkage);
+    const linked = [...device.present().pixels];
+    for (let i = 0; i < W * H; i++)
+      assert.deepStrictEqual(linked.slice(i * 4, i * 4 + 4), [51, 102, 204, 255],
+        `pixel ${i} carries COLOR0 despite an unused missing TEXCOORD1 DCL`);
+    assert.throws(() => device.draw({ ...linkage, vertexShader: coreVertex(true) }),
+      /missing vertex input v3/, 'an actual read of absent vertex data still fails');
+
     device.clear([0, 0, 0, 1], 1);
     device.draw(snapshot(false));
     const pixels = [...device.present().pixels];
