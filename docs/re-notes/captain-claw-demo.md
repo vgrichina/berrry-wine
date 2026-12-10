@@ -284,3 +284,27 @@ results and frozen cleanup remain unchanged. Actual logs/supervisor closure
 and executable file-only recovery are retained; all unique evidence was
 SHA-verified/fsynced before owned `bx_2w3nqdj6` was verified archived with
 completed unforced `stop_9c6d127c047707d3`. No new performance claim.
+
+## Complete runtime package and fresh active numbers (2026-12-10,2576)
+
+[Fresh task2576](captain-claw-runtime-assets-and-active-20261210T2576.md)
+fixes the omitted26 font assets with loader-derived inventories and local plus
+remote file-only checks before a new ordinary boot. Published `a94930e2b`,
+canonical `16944aa6`, twin `0530c980`, Node24.22.1 freshly reach La Roca and
+execute ordinary movement/jump/Ctrl input. Five prepared all-thread USER
+samples each measure239 real compositor publications over2183175 abstract
+service-clock milliseconds: FPS=guestFps **0.10947358777926643**, USER median
+**3014.309ms**, **12.612171548ms/publication** (range11.273502092..13.424121339).
+Separate publication capture and every CPU sample have exact23-chunk endpoint
+agreement. Inspected images show scrolling and score0→600/health100/ammo10;
+no enemy defeat or checkpoint claim. Historical2292/2572 remain unchanged.
+The linked closeout distinguishes bounded full-state capture from the whole
+prepared window and records box retention/archive receipts.
+
+2576 closeout: independent ORIGINAL+RECORD1511..1519 each sealed7 actual
+publications/29,964 crossings/70,144 abstract guest ms; all109 copied files,
+full512MiB/two-instance globals/depth0/19HOST23chunks/exact joins/input/queues/
+pixels and three-part RECORD gzip chain verify. Exact continuation at1519 is
+retained and unexecuted. Full240-batch/native5d8+5SM corpus remains incomplete
+(0/5+0/5). Evidence SHA/fsync preceded verified unforced archive of
+`bx_cq66q79y` at10:18:53.797Z; historical2572/2292 and other games unchanged.
