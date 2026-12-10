@@ -1,7 +1,40 @@
 # StarCraft shareware
 
-`test/binaries/candidates/starcraft-shareware/installed/`, registry id
-`starcraft_shareware` (`lib/apps.js`).
+Registry id `starcraft_shareware` (`lib/apps.js`) mounts
+`test/binaries/candidates/starcraft-demo-official/installed/` and its sibling
+`SCDemo.exe`. The older `starcraft-shareware/installed/` build used in some
+early investigations below is a different executable; its addresses and media
+must not be silently substituted for the registered demo.
+
+## Current-main loading investigation prerequisite (2026-12-10)
+
+Run `scratch/runs/starcraft-loading-20261210T2656/` attempted an ordinary,
+bounded registered launch with `--no-build --quiet-api --quiet-blocks
+--max-seconds=60 --frame-stats --batch-stats --png=...`. It failed before PE
+loading with ENOENT for the registered `installed/starcraft.exe`. A subsequent
+manifest audit found all eleven registered source files absent. No guest
+execution, API, input or display milestone was reached; no PNG was produced.
+This does **not** reproduce or explain the reported title still saying Loading
+after 60 seconds. Slow advancing load versus a compatibility stall remains
+unresolved until the registered inputs are restored.
+
+The exact paths were requested on the messageboard. The available older
+shareware executable is 971,776 bytes, whereas the registered demo's generated
+size inventory says 970,752 bytes. The earlier
+[recovery investigation](../perf/uop-six-arm-20261202.md#exact-external-prerequisite)
+also established that the documented archive download reproduces nine installed
+files but differs in the mounted installer and `stardated.mpq`; use the recorded
+original pins there when restoring those inputs. Missing fixtures are not an
+emulator regression. No runtime workaround or performance result is justified
+by this pre-execution failure.
+
+The locked full build passed under Node 24.18.1, and
+`node test/test-cli-tick-ms-input.js --source-only` passed its production CLI
+input-hook controls. These are infrastructure checks, not StarCraft execution
+or a regression test for the unobserved loading issue. The existing
+`scratch/perf-suite/starcraft_shareware/recipe.json` records this attempt as
+missing inputs with no current performance measurement. CI inspection through
+`gh` was unavailable because this host has no GitHub CLI authentication.
 
 ## DirectDraw present counter investigation (2026-08-31)
 
