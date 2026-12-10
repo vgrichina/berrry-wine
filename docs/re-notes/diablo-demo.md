@@ -535,3 +535,7 @@ boxes after SHA/fsync retention. Frozen2fb/48de626/terminalpatch/7c3d/twin2666/o
 Node24.22.1 remain distinct from current main. Recovery/resume is in unique2512.
 Historical2328 input recovery is INCOMPLETE (four local files disappeared); exact pair/runtime retained, continuation DISABLED pending original SHA-pinned recovery.
 Whole1847/100pub/fullcorpus/native5d8+5SM remain incomplete; no new performance claim.
+
+## Exact historical input recovery and paired suffix through1815, 2026-12-10
+
+[Task2520](diablo-recover-exact-inputs-and-capture-through1815-20261210T2520.md) recovered allfour exact historical2328 inputs from a NEW bounded file-only fork of successful owned archivedRECORD, preserving the source archive. A NEW complete proof passes all original checks and pins before gameplay; old2512 failed result/resume continuationReady=false remain immutable. ORIGINAL+independentRECORD own1799..1807..1815, indices12/13, are sealed with all full512/3instances/4466liveglobals/19HOST/23chunks/joins/crossings/inputcoverage/allrawpublications/prior2328prefix/genuinecopy/exactqueues and ordinary1800press unchanged. NEW16b=15pub/147020crossings/4290431abstractguestms each; joined1703..1815=108pub/1091308crossings/29593422abstractguestms. Frozen2fb/48de626/terminalpatch/7c3d+twin2666/oldmap/Node24.22.1 unchanged. Unique2520 recovery/resume and retained exactinputs protected; allnew scopes0/null/no leaks and boxes archived after SHA/fsync. No prefixrerun/newCPU/workers. Whole1847/fullcorpus/native5d8+5SM remain incomplete.
