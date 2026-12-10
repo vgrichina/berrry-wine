@@ -1,0 +1,334 @@
+'use strict';
+// tl;dr: the pure half of the release perf suite. Turns the runner's raw rows
+// into per-workload series with medians, noise bands, correctness verdicts and a
+// candidate-vs-baseline delta; renders the "vs previous release" markdown, the
+// history charts (inline SVG, no libraries) for the perf-history page and the
+// story section. No I/O here, so test/test-perf-release-report.js covers it.
+//
+// Metric policy (docs/perf-suite.md):
+//   primary  instructions:u retired inside the measured window. Load-proof, so
+//            1-2 reps resolve ~0.1%; regression = delta > max(1%, 2 x band).
+//   cpu      task-clock ms inside the window (all threads). Moves with box
+//            load; regression = delta > max(3%, 2 x band).
+//   band     the larger max-min spread (as % of median) of either build's reps.
+// A series is VOID when its own reps disagree (frame hash, API calls, guest
+// blocks, micro checksum: the work was not fixed) or when the candidate's
+// output differs from the baseline's (the builds did different work, so a delta
+// compares nothing). Void rows keep their per-build values for history.
+
+const INSN_MIN_PCT = 1;
+const CPU_MIN_PCT = 3;
+
+const median = xs => {
+  const v = xs.filter(x => Number.isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return null;
+  const m = v.length >> 1;
+  return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2;
+};
+const spreadPct = xs => {
+  const v = xs.filter(x => Number.isFinite(x));
+  const m = median(v);
+  return v.length > 1 && m ? ((Math.max(...v) - Math.min(...v)) / m) * 100 : 0;
+};
+const allEqual = xs => xs.every(x => x === xs[0]);
+
+// Flatten one runner row into { seriesId -> { metrics, identity } } entries.
+function rowSamples(row, workload) {
+  const out = [];
+  if (row.error) {
+    out.push({ id: row.workload, group: row.group || workload?.group, error: row.error });
+    return out;
+  }
+  if (row.group === 'micro' && row.shapes) {
+    for (const s of row.shapes) {
+      const id = `micro/${s.shape}`;
+      if (s.error || s.unsupported) { out.push({ id, group: 'micro', error: s.error || s.unsupported }); continue; }
+      out.push({ id, group: 'micro', unit: 'native insn per x86 insn', primary: 'nativeInsnPerInsn',
+        metrics: { nativeInsnPerInsn: s.nativeInsnPerInsn ?? null, cyclesPerInsn: s.cyclesPerInsn ?? null,
+          dispatchesPerInsn: s.dispatchesPerInsn, blocksPerInsn: s.blocksPerInsn, cpuNsPerInsn: s.nsPerInsn },
+        identity: { checksum: s.checksum, check: s.check } });
+    }
+    return out;
+  }
+  if (workload?.kind === 'tool' && row.result) {
+    const r = row.result;
+    if (r.cpuSamples) {
+      for (const [arm, samples] of Object.entries(r.cpuSamples)) {
+        out.push({ id: `micro/raster-${arm}`, group: 'micro', unit: 'CPU ms per 640x480 frame', primary: 'cpuMs',
+          metrics: { cpuMs: median(samples) }, identity: { output: r.outputs?.[arm]?.pixels || null } });
+      }
+    } else if (Array.isArray(r)) {
+      for (const s of r) {
+        const slug = String(s.shape).toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+        out.push({ id: `micro/gdi-${slug}`, group: 'micro', unit: 'ms per blit', primary: 'cpuMs',
+          metrics: { cpuMs: s.medianMs }, identity: {} });
+      }
+    }
+    return out;
+  }
+  const p = row.perf || {};
+  const cpuMs = p['task-clock'] ?? (row.winUserMs !== undefined ? row.winUserMs + row.winSysMs : null);
+  const metrics = { instructions: p.instructions ?? null, cpuMs, cycles: p.cycles ?? null,
+    branchMisses: p['branch-misses'] ?? null, blocks: row.blocks ?? null, apiCalls: row.apiCalls ?? null };
+  if (workload?.perApiCall && row.apiCalls) {
+    metrics.instructionsPerApiCall = metrics.instructions !== null ? metrics.instructions / row.apiCalls : null;
+  }
+  out.push({ id: row.workload, group: row.group || workload?.group, primary: metrics.instructions !== null ? 'instructions' : 'cpuMs',
+    unit: workload?.window ? `batches ${workload.window[0]}..${workload.window[1]}` : `whole process to batch ${workload?.maxBatches}`,
+    metrics, identity: { frameSha: row.frameSha || null, apiCalls: row.apiCalls ?? null, blocks: row.blocks ?? null } });
+  return out;
+}
+
+function analyze({ rows, workloads, builds = ['baseline', 'candidate'] }) {
+  const W = Object.fromEntries(workloads.map(w => [w.id, w]));
+  const by = new Map();
+  for (const row of rows) {
+    for (const s of rowSamples(row, W[row.workload])) {
+      if (!by.has(s.id)) by.set(s.id, { id: s.id, group: s.group, workload: row.workload, unit: s.unit, primary: s.primary, samples: {} });
+      const e = by.get(s.id);
+      if (s.unit) e.unit = s.unit;
+      if (s.primary) e.primary = s.primary;
+      (e.samples[row.build] ||= []).push(s);
+    }
+  }
+  const series = [];
+  for (const e of by.values()) {
+    const out = { id: e.id, group: e.group, workload: e.workload, what: W[e.workload]?.what || '', unit: e.unit,
+      primary: e.primary, builds: {}, void: [], verdict: null };
+    for (const b of builds) {
+      const ss = e.samples[b] || [];
+      const errs = ss.filter(s => s.error);
+      const ok = ss.filter(s => !s.error);
+      const metrics = {};
+      for (const k of Object.keys(ok[0]?.metrics || {})) {
+        const vals = ok.map(s => s.metrics[k]);
+        metrics[k] = { values: vals, median: median(vals), bandPct: spreadPct(vals) };
+      }
+      const identity = {};
+      for (const k of Object.keys(ok[0]?.identity || {})) {
+        const vals = ok.map(s => s.identity[k]);
+        identity[k] = allEqual(vals) ? vals[0] : vals;
+        if (!allEqual(vals) && k !== 'check') out.void.push(`${b}: ${k} differs between reps (${vals.join(' / ')})`);
+      }
+      if (identity.check && identity.check !== 'ok') out.void.push(`${b}: check failed: ${[].concat(identity.check).join(' / ')}`);
+      if (errs.length) out.void.push(`${b}: ${errs.length} rep(s) failed: ${errs[0].error}`);
+      if (!ss.length) out.void.push(`${b}: not measured`);
+      out.builds[b] = { reps: ss.length, okReps: ok.length, metrics, identity };
+    }
+    const [B, C] = builds.map(b => out.builds[b]);
+    if (B && C && B.okReps && C.okReps) {
+      for (const k of ['frameSha', 'apiCalls', 'checksum', 'output']) {
+        const x = B.identity[k], y = C.identity[k];
+        if (x !== undefined && x !== null && y !== undefined && y !== null && JSON.stringify(x) !== JSON.stringify(y)) {
+          out.void.push(`output changed: ${k} baseline ${x} vs candidate ${y}`);
+        }
+      }
+      const cmp = {};
+      for (const k of Object.keys(B.metrics)) {
+        const bm = B.metrics[k].median, cm = C.metrics[k]?.median;
+        if (bm === null || cm === null || cm === undefined || !bm) continue;
+        const band = Math.max(B.metrics[k].bandPct, C.metrics[k].bandPct);
+        const deltaPct = ((cm - bm) / bm) * 100;
+        const floor = k === 'cpuMs' || k === 'cpuNsPerInsn' ? CPU_MIN_PCT : INSN_MIN_PCT;
+        const threshold = Math.max(floor, 2 * band);
+        cmp[k] = { deltaPct, bandPct: band, thresholdPct: threshold,
+          change: deltaPct > threshold ? 'regressed' : deltaPct < -threshold ? 'improved' : 'same' };
+      }
+      out.compare = cmp;
+      const p = cmp[out.primary];
+      out.verdict = out.void.length ? 'void' : p ? p.change : 'void';
+      if (!p && !out.void.length) out.void.push('no primary metric');
+    } else out.verdict = 'void';
+    series.push(out);
+  }
+  const order = { game: 0, startup: 1, micro: 2 };
+  series.sort((a, b) => (order[a.group] ?? 9) - (order[b.group] ?? 9) || a.id.localeCompare(b.id));
+  return series;
+}
+
+// ----------------------------------------------------------------- markdown --
+const fmtVal = (k, v) => {
+  if (v === null || v === undefined) return '-';
+  if (k === 'instructions' || k === 'cycles') return `${(v / 1e9).toFixed(3)} G`;
+  if (k === 'cpuMs') return `${v >= 100 ? v.toFixed(0) : v.toFixed(2)} ms`;
+  if (k === 'instructionsPerApiCall') return v.toFixed(0);
+  return v >= 100 ? v.toFixed(0) : v.toFixed(2);
+};
+const fmtDelta = c => (c ? `${c.deltaPct >= 0 ? '+' : ''}${c.deltaPct.toFixed(2)}%` : '-');
+
+function summaryMarkdown(result) {
+  const { builds, series, box } = result;
+  const b = builds.baseline, c = builds.candidate;
+  const L = [];
+  L.push(`### Performance vs previous release: ${c.label} vs ${b.label}`);
+  L.push('');
+  L.push(`Box: ${box.cpuModel} (${box.vcpu} vCPU), Node ${box.node}, V8 ${box.v8}. ` +
+    `Baseline \`${b.commit.slice(0, 9)}\`, candidate \`${c.commit.slice(0, 9)}\`. ` +
+    `${result.reps} reps per build, suite wall time ${(result.wallSeconds / 60).toFixed(1)} min.`);
+  L.push('');
+  L.push('Lower is better everywhere. **Instructions** = native instructions retired (perf `instructions:u`) inside the fixed measured window; ' +
+    'they do not move with box load, so a change past max(1%, 2x noise band) is real. **CPU** = task-clock ms in the same window, the noisier secondary signal (threshold max(3%, 2x band)). ' +
+    'Micro rows are native instructions per guest x86 instruction. "void" means the work was not identical (reps disagreed, or the candidate produced different output), so no delta is claimed.');
+  L.push('');
+  L.push('| workload | primary | baseline | candidate | delta | band | CPU delta | verdict |');
+  L.push('|---|---|---:|---:|---:|---:|---:|---|');
+  for (const s of series) {
+    const p = s.primary;
+    const bv = s.builds.baseline?.metrics?.[p]?.median, cv = s.builds.candidate?.metrics?.[p]?.median;
+    const cmp = s.compare?.[p];
+    const cpu = s.compare?.cpuMs || s.compare?.cpuNsPerInsn;
+    const verdict = s.verdict === 'regressed' ? '**regressed**' : s.verdict === 'void' ? `void (${s.void[0] || ''})` : s.verdict;
+    L.push(`| ${s.id} | ${p || '-'} | ${fmtVal(p, bv)} | ${fmtVal(p, cv)} | ${fmtDelta(cmp)} | ${cmp ? `${cmp.bandPct.toFixed(2)}%` : '-'} | ${fmtDelta(cpu)} | ${verdict.replace(/\|/g, '/')} |`);
+  }
+  L.push('');
+  L.push(`Wasm: ${b.label} ${(b.wasmBytes / 1024).toFixed(0)} KB (build ${b.buildSeconds ?? '?'} s) -> ${c.label} ${(c.wasmBytes / 1024).toFixed(0)} KB (build ${c.buildSeconds ?? '?'} s).`);
+  return L.join('\n') + '\n';
+}
+
+// ------------------------------------------------------------------ history --
+// runs: parsed results files. Returns one point list per series id, one point
+// per build commit (latest run wins), ordered by commit date.
+function history(runs, { boxCpu } = {}) {
+  const pts = new Map();
+  const sorted = runs.slice().sort((a, b) => String(a.finishedAt).localeCompare(String(b.finishedAt)));
+  for (const run of sorted) {
+    if (boxCpu && run.box?.cpuModel !== boxCpu) continue;
+    for (const s of run.series || []) {
+      for (const [role, build] of Object.entries(run.builds || {})) {
+        const m = s.builds?.[role];
+        if (!m || !m.okReps) continue;
+        const selfVoid = (s.void || []).some(v => v.startsWith(`${role}:`));
+        if (selfVoid) continue;
+        if (!pts.has(s.id)) pts.set(s.id, { id: s.id, group: s.group, what: s.what, unit: s.unit, primary: s.primary, points: new Map() });
+        const e = pts.get(s.id);
+        const val = m.metrics?.[s.primary]?.median;
+        if (val === null || val === undefined) continue;
+        e.points.set(build.commit, { commit: build.commit, label: build.label, date: build.commitDate, value: val,
+          cpuMs: m.metrics?.cpuMs?.median ?? m.metrics?.cpuNsPerInsn?.median ?? null, runId: run.runId });
+      }
+    }
+  }
+  return [...pts.values()].map(e => ({ ...e, points: [...e.points.values()].sort((a, b) => String(a.date).localeCompare(String(b.date))) }));
+}
+
+// ---------------------------------------------------------------------- svg --
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function scaleLabel(primary) {
+  if (primary === 'instructions') return { div: 1e9, unit: 'G instructions' };
+  if (primary === 'cpuMs') return { div: 1, unit: 'CPU ms' };
+  return { div: 1, unit: 'native insn / x86 insn' };
+}
+
+// A small line chart, sized by viewBox so it scales to any column width.
+function svgChart(h, { width = 320, height = 170 } = {}) {
+  const pts = h.points;
+  const { div, unit } = scaleLabel(h.primary);
+  const vals = pts.map(p => p.value / div);
+  const lo = Math.min(...vals), hi = Math.max(...vals);
+  const pad = (hi - lo) * 0.15 || Math.abs(hi) * 0.05 || 1;
+  const y0 = Math.max(0, lo - pad), y1 = hi + pad;
+  const L = 46, R = 10, T = 22, B = 34;
+  const X = i => L + (pts.length === 1 ? (width - L - R) / 2 : (i * (width - L - R)) / (pts.length - 1));
+  const Y = v => T + (1 - (v - y0) / (y1 - y0)) * (height - T - B);
+  const fmt = v => (Math.abs(v) >= 100 ? v.toFixed(0) : Math.abs(v) >= 10 ? v.toFixed(1) : v.toFixed(2));
+  const parts = [];
+  parts.push(`<svg viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(`${h.id}: ${unit} per release, lower is better`)}" style="width:100%;height:auto;display:block">`);
+  parts.push(`<text x="${L}" y="13" font-size="11" fill="#333">${esc(h.id)} <tspan fill="#777">(${esc(unit)}, lower is better)</tspan></text>`);
+  for (const v of [y0, (y0 + y1) / 2, y1]) {
+    parts.push(`<line x1="${L}" x2="${width - R}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="#d8d2c4" stroke-width="1"/>`);
+    parts.push(`<text x="${L - 4}" y="${(Y(v) + 3).toFixed(1)}" font-size="9" fill="#777" text-anchor="end">${fmt(v)}</text>`);
+  }
+  if (pts.length > 1) {
+    parts.push(`<polyline fill="none" stroke="#008080" stroke-width="2" points="${pts.map((p, i) => `${X(i).toFixed(1)},${Y(vals[i]).toFixed(1)}`).join(' ')}"/>`);
+  }
+  pts.forEach((p, i) => {
+    parts.push(`<circle cx="${X(i).toFixed(1)}" cy="${Y(vals[i]).toFixed(1)}" r="3" fill="#008080"><title>${esc(`${p.label} (${p.commit.slice(0, 9)}): ${fmt(vals[i])} ${unit}`)}</title></circle>`);
+    const anchor = pts.length === 1 ? 'middle' : i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle';
+    parts.push(`<text x="${X(i).toFixed(1)}" y="${height - 18}" font-size="9" fill="#555" text-anchor="${anchor}">${esc(p.label)}</text>`);
+  });
+  parts.push(`<text x="${L}" y="${height - 4}" font-size="9" fill="#999">x: release / commit, oldest left</text>`);
+  parts.push('</svg>');
+  return parts.join('');
+}
+
+// Geometric mean of the micro shapes, each normalised to its own first point,
+// so one chart can say "the interpreter's hot loops got cheaper" honestly.
+function microGeomean(hist) {
+  const micro = hist.filter(h => h.group === 'micro' && h.primary === 'nativeInsnPerInsn' && h.points.length);
+  if (!micro.length) return null;
+  const commits = new Map();
+  for (const h of micro) for (const p of h.points) if (!commits.has(p.commit)) commits.set(p.commit, p);
+  const points = [];
+  for (const [commit, p] of commits) {
+    let logSum = 0, n = 0;
+    for (const h of micro) {
+      const first = h.points[0], here = h.points.find(q => q.commit === commit);
+      if (first && here && first.value > 0) { logSum += Math.log(here.value / first.value); n++; }
+    }
+    if (n === micro.length) points.push({ ...p, value: Math.exp(logSum / n) });
+  }
+  points.sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return { id: `micro geomean (${micro.length} shapes, 1.0 = ${points[0]?.label || 'first'})`, group: 'micro', primary: 'ratio', points };
+}
+
+function chartGrid(hists) {
+  return `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:12px 0">` +
+    hists.filter(h => h && h.points.length).map(h => `<figure style="margin:0;background:#fff;border:1px solid #d8d2c4;border-radius:6px;padding:6px">${svgChart(h)}</figure>`).join('') +
+    '</div>';
+}
+
+// The block tools/perf-release-suite.js --publish writes between the
+// <!-- perf-history:start/end --> markers in PROJECT_STORY.md. Block HTML
+// passes through marked, so the story page carries the charts statically.
+function storyBlock(data) {
+  const hist = data.series;
+  const games = hist.filter(h => h.group === 'game');
+  const startup = hist.filter(h => h.group === 'startup');
+  const geo = microGeomean(hist);
+  const releases = new Set(hist.flatMap(h => h.points.map(p => p.commit))).size;
+  return [
+    '<!-- perf-history:start (generated by tools/perf-release-suite.js --publish from the perf-history branch; edit the generator, not this block) -->',
+    '',
+    `Every release is measured by the same suite on one benchmark machine (${esc(data.box || 'unknown box')}), ` +
+    'against the release before it. Each game runs a fixed, scripted window of gameplay, the same guest work in every build, ' +
+    'and the chart shows the native **instructions retired** to execute that window (Linux `perf`, user space). ' +
+    'That count does not move with machine load, so a step in a line is a real change in the emulator. **Lower is better.** ' +
+    `The x-axis is releases, oldest on the left (${releases} measured so far). ` +
+    'CPU time per window and the raw numbers are in the [perf-history branch](https://github.com/vgrichina/berrry-wine/tree/perf-history); ' +
+    'the method is in [docs/perf-suite.md](docs/perf-suite.md).',
+    '',
+    chartGrid([...games, ...startup, geo]),
+    '',
+    `<p style="font-size:13px;color:#555">Updated ${esc(String(data.generatedAt).slice(0, 10))}. Startup charts count the whole process (Node, wasm compile, boot). ` +
+    'The micro chart is the geometric mean, over synthetic x86 hot loops (ALU, branches, calls, memory, string ops, x87, MMX, SSE, self-modifying code), ' +
+    'of native instructions per emulated x86 instruction, relative to the first release measured.</p>',
+    '',
+    '<!-- perf-history:end -->',
+  ].join('\n');
+}
+
+function historyPage(data, runsIndex) {
+  const hist = data.series;
+  const groups = ['game', 'startup', 'micro'];
+  const sections = groups.map(g => {
+    const hs = hist.filter(h => h.group === g);
+    return hs.length ? `<h2>${g}</h2>${chartGrid(hs)}` : '';
+  }).join('\n');
+  const rows = runsIndex.map(r => `<tr><td>${esc(r.finishedAt)}</td><td>${esc(r.baseline)}</td><td>${esc(r.candidate)}</td>` +
+    `<td>${r.regressed}</td><td>${r.improved}</td><td>${r.void}</td><td><a href="${esc(r.file)}">json</a> · <a href="${esc(r.summary)}">summary</a></td></tr>`).join('\n');
+  return `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Berrry Wine performance history</title>
+<style>body{background:#f5f2ea;color:#1a1a1a;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;margin:0}
+.wrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px}table{border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #d8d2c4;padding:4px 8px;text-align:left}</style></head>
+<body><div class="wrap"><h1>Berrry Wine performance history</h1>
+<p>Generated ${esc(data.generatedAt)} by <code>tools/perf-release-suite.js --publish</code>. Box: ${esc(data.box || 'unknown')}. Lower is better.
+Games and startup: native instructions retired (perf <code>instructions:u</code>) in a fixed window. Micro: native instructions per emulated x86 instruction, or CPU ms for the rasterizer/GDI primitives.
+Method: <a href="https://github.com/vgrichina/berrry-wine/blob/main/docs/perf-suite.md">docs/perf-suite.md</a>.</p>
+${sections}
+<h2>Runs</h2><table><tr><th>finished</th><th>baseline</th><th>candidate</th><th>regressed</th><th>improved</th><th>void</th><th></th></tr>
+${rows}</table></div></body></html>
+`;
+}
+
+module.exports = { analyze, summaryMarkdown, history, svgChart, microGeomean, storyBlock, historyPage, median, spreadPct, rowSamples };
