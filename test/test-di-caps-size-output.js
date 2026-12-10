@@ -4,6 +4,7 @@
 // Authored unacquired keyboard/mouse at DX3, DX7 and DX8; no host input is used.
 // Standalone size, alignment, rejection and full-output regression.
 // DIDEVCAPS: https://learn.microsoft.com/en-us/previous-versions/windows/desktop/ee416607(v=vs.85)
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -27,7 +28,7 @@ async function main(version, mouse) {
   try {
     const pe = makeFixture();
     new Uint8Array(memory.buffer).set(pe, e.get_staging());
-    assert(e.load_pe(pe.length), 'authored PE process'); e.set_api_log(0); e.init_dx_com_thunks();
+    assert(checkLoadPeEntry(e.load_pe(pe.length)), 'authored PE process'); e.set_api_log(0); e.init_dx_com_thunks();
     const stackBase = alloc(4096), stack = stackBase + 2048, pc = alloc(128);
     call = (entry, args) => {
       const body = [], word = v => { const b = Buffer.alloc(4); b.writeUInt32LE(v >>> 0); body.push(...b); };

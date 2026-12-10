@@ -12,9 +12,11 @@ const assert = require('assert');
 const { bootRenderHarness } = require('./render-helper');
 
 const extraWat = String.raw`
-  (func (export "test_cs_caps") (param $driver i32) (param $hel i32)
-    (call $handle_IDirectDraw_GetCaps (i32.const 0)
-      (local.get $driver) (local.get $hel) (i32.const 0) (i32.const 0) (i32.const 0)))
+  ;; GetCaps validates its this pointer (DDERR_INVALIDOBJECT otherwise).
+  (func (export "test_cs_caps") (param $ddraw i32) (param $driver i32) (param $hel i32) (result i32)
+    (call $handle_IDirectDraw_GetCaps (local.get $ddraw)
+      (local.get $driver) (local.get $hel) (i32.const 0) (i32.const 0) (i32.const 0))
+    (i32.load offset=0 (global.get $reg_base)))
   (func (export "test_cs_seed") (param $ddraw_vtbl i32) (param $surface_vtbl i32)
     (global.set $DX_VTBL_DDRAW (local.get $ddraw_vtbl))
     (global.set $DX_VTBL_DDSURF2 (local.get $surface_vtbl)))
@@ -105,7 +107,7 @@ const extraWat = String.raw`
       for (let n = 0; n < 400; n += 4) wat.guest_write32(p + n, 0xa5a5a5a5);
       wat.guest_write32(p, size);
     }
-    wat.test_cs_caps(0x411000, 0x412000);
+    assert.strictEqual(wat.test_cs_caps(ddraw, 0x411000, 0x412000), 0, `GetCaps(${size}) succeeds`);
     for (const p of [0x411000, 0x412000]) {
       assert.strictEqual(wat.guest_read32(p), size);
       assert.strictEqual(wat.guest_read32(p + size) >>> 0, 0xa5a5a5a5,
