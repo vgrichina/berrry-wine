@@ -1,0 +1,13 @@
+CORRECTION: this commit's message is wrong (an unrelated old message file was reused). Its real content:
+
+skipIntro: per-app intro skip applied by run.js (default) and ?skip-intro; startup-phases tool
+
+lib/apps.js: validated skipIntro entries (method args/ini/registry/input, docs/skip-intro.md) +
+resolveSkipIntro/withSkipIntroFiles. test/run.js applies it by default for a registered --app;
+--no-skip-intro keeps the intro; any explicit --input turns the whole skip off unless --skip-intro.
+Presses fire N presents (DirectDraw/Glide/GPU via onGuestFrame) after drawing starts; never after
+--snapshot-load. Browser ?skip-intro applies args/INI/registry (opt-in).
+Entries: deus_ex_demo Esc at present #8 (menu by 16 s; never in 300 s without), unreal_special_demo
+Nyleve.unr?game=UnrealI.SinglePlayer (gameplay by 16-20 s, no flyby). tools/startup-phases.js,
+test/test-skip-intro.js, re-notes; evidence scratch/runs/20261210T1230Z-skip-intro/.
+It contains NO x87/MMX fold changes.
