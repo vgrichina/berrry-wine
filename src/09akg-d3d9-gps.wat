@@ -566,6 +566,9 @@
       (call $d9g_stat (i32.const 15) (i32.const 1))
       (return (i32.const 0))))
     (i32.store offset=768 (call $d9g_m) (i32.const -1))
+    ;; A D3D9 game churns its own heap; arm coalesce-on-miss on this (the
+    ;; guest's) instance whatever the executor ($heap_miss_coalesce).
+    (global.set $heap_miss_coalesce (i32.const 1))
     ;; The consumer wrote its capability block before it ran the SYNC.
     (global.set $d9g_caps (i32.atomic.load (i32.add (local.get $h) (offset-of GpsRing caps_flags))))
     (i32.const 1))
