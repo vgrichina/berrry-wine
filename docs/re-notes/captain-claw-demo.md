@@ -270,3 +270,17 @@ hashes: `scratch/runs/captain-claw-prepared-window-performance-numbers-20261208T
 numeric suite: `scratch/perf-suite/captain_claw_demo/prepared-window-performance-numbers-20261208T2208.json`.
 All49small evidence files were SHA-verified and fsynced before box
 `bx_8cbqwj8s` archived; completed receipt `stop_e353a14c695513f1`.
+
+## Fresh published-main boot blocked by task transport (2026-12-10,2572)
+
+[Fresh attempt2572](captain-claw-fresh-main-active-20261210T2572.md) pinned
+published `0dfa8c962`, canonical `4b360b9e`, snapshot twin `de456a35` and exact
+Node24.22.1. The quiet-box CLI exited before guest execution because this task's
+transport omitted required `fonts/System.fon` (and 25 other required font
+assets). This is a packaging error, not an emulator regression. No retry,
+snapshot, ORIGINAL/independent RECORD, active counts or CPU samples occurred;
+unique2572 is explicitly incomplete with new numerical fields null. Old2292
+results and frozen cleanup remain unchanged. Actual logs/supervisor closure
+and executable file-only recovery are retained; all unique evidence was
+SHA-verified/fsynced before owned `bx_2w3nqdj6` was verified archived with
+completed unforced `stop_9c6d127c047707d3`. No new performance claim.
