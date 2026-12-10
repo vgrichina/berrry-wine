@@ -1,5 +1,26 @@
 # Heroes of Might and Magic III Demo
 
+## Frozen-runtime actual paired capture through 2265 (2026-12-10)
+
+[Run2556](heroes3-exact-capture-suffix-through2265-20261210T2556.md) advances actual ORIGINAL and independent RECORD from their
+own2233 through2241/2249/2257/2265, indices36–39 only. Joined1945–2265:
+45 genuine publications/476522 crossings/12685496 abstract guestms each;
+40 segments and new6pub/56594cross/1374926ms per phase. All eight native guest
+closures0/null/noleaks; full512zeros/8instances/live4469vs4468+depth0/19HOST/
+23chunks/alljoins/crossings/inputcoverage/pixel+genuinecanonical/layercopy/
+exactheldmouse1+queues pass. Frozen3c/419runtime/ad3073dd+twin4841/map0004/
+Node24.22.1 unchanged; no recent expanded-worker/code-cache runtime migration.
+NEWunique2556 atomically selects v1-proved-sealed2265 AFTER executable candidate
+recovery and full staged schema proof; selected verify/resume pass. All986
+original pins/1680parent pins/721installed2504inputs/988objects remain;
+53 historical deleted container bytes remain explicitly UNVERIFIED. Owned box
+bx_v26dznxq archived after SHA/fsync retention; exact owned transport/header
+recovery precedes duplicate cleanup. Prepared136pub/fiveUSER/sourceabstractclock/
+40diagnosticFAIL/priorwatchdogGAP unchanged; captureCPU is not prepared timing.
+728b/91segments each remain; full2993/100pub/native5d8+5SM/corpus incomplete.
+No completedprefix/numericalrerun/deeperachievement/workers/oldfailedscope retry;
+Diablo2552/2532 and shared historical evidence untouched. Bounded task stops here.
+
 ## Frozen-runtime actual paired capture through 2233 (2026-12-10)
 
 [Run2548](heroes3-exact-capture-suffix-through2233-20261210T2548.md) advances actual ORIGINAL and independent RECORD from their
