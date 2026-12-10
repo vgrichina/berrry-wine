@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "f31777f66e78acab853e292430f40c9694987819d630d4688dd4a3c9cd2d6a9b",
+      "sha256": "b8566fc12d3f4d57135e9734d55667c05e44eff9dbee773abd05365da22fb90e",
+      "reason": "Review 20261210 Spelunky Classic headless fallback: only its existing APPS entry gains d3d9WithoutGpu software and an explanatory comment. CLI uses the established software GPU-stream executor when no headless GL is requested; explicit executor options still take precedence. No new callback producer, EIP/stack write, owner, continuation, worker or lifecycle path. No renderer implementation or guest state is changed; general callback ownership remains pending."
+    }
+  ]
+}

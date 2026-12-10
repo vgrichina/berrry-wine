@@ -5,6 +5,74 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## Headless loader and missing executor (2026-12-10)
+
+Run `scratch/runs/spelunky-loader-20261210T2648/`, investigated on main
+`5dd9c6534`. Two different phases must be distinguished:
+
+- During the splash, the main thread is runnable and moves through guest
+  decoding, string comparison and script construction. The software probe's
+  scheduler samples at batches 4035..18035 change EIP; its batch-18000 PNG
+  still shows the splash. A static image at 60 seconds is insufficient to
+  diagnose a stalled loader. This is the CPU-bound startup described below.
+- The unfixed **plain CLI launch** passes loading around batch 18194 but
+  then shows **"Failed to initialize drawing surfaces"** over the splash.
+  It ends via the stuck detector at batch 18208, with 21,709 API calls and
+  zero GPU presentations. The CLI's default D3D8/9 executor is `none` unless
+  an app opts into software rendering or the caller requests a renderer.
+  That is a real post-load initialization failure, not more loading.
+
+The maintained fix sets `d3d9WithoutGpu: 'software'` on `spelunky_classic`.
+GM8 has no alternate non-D3D rendering path. This selects the existing
+software GPU-stream executor; it does not change guest state, API results,
+clock speed, loading deadlines or renderer code. Explicit CLI renderer flags
+retain their normal precedence.
+
+The diagnostic software launch reaches the cave intro with 1,518 authentic
+presentations, 405,995 draws and zero GPU-stream declines. Its repeated
+`0x49a6bf` / WaitForSingleObject samples after load are the known **frame
+pacing** loop (see the November 30 route), not texture initialization or a
+deadlock. The run stops at its 240-second investigative bound, normally with
+exit 0 and no tracked descendant leaks. These are progress observations on a
+shared box, not performance measurements or proof of gameplay/input support.
+
+A fresh **plain launch after the fix**, with no renderer flag or scheduled
+input, reaches the intro text "MY MEMORY SLIPPING AWAY FROM ME" at batch
+18910: 324,291 API calls, 138 presentations, 36,011 draws, 72,022 primitives,
+zero GPU-stream declines and no dead GPU executor. Thus ordinary visible
+progress after loading is verified. That scope then exits via the CLI's
+11-identical-batches stuck detector at WaitForSingleObject thunk
+`0x004081c0`. The guest's caller is the documented GM8 frame-pacing loop;
+the longer diagnostic run resumes that same finite wait repeatedly while
+frames advance. The CLI detector does not exempt ordinary finite waits.
+This remaining harness termination is recorded rather than hidden with a
+larger stuck threshold, scheduled input or modified guest state; this task
+makes no claim that an unattended plain run reaches gameplay.
+
+Focused D3D8 render-target/client-rect and D3D9 presentation/no-executor
+regressions are recorded alongside the launch. The first focused attempt
+refused concurrent render-input mutation during harness compilation; a fresh
+scope passes all four against stable inputs. Reproduce without a headless GL dependency
+or a renderer override:
+
+```sh
+node test/run.js --app=spelunky_classic --no-build --quiet-api --quiet-blocks \
+  --screen=1024x768 --batch-size=100000 --max-batches=19000 \
+  --max-seconds=180 --no-close --trace-sched=2000 --trace-api-counts --png=OUT.png
+```
+
+The original EXE and audio DLL match the hashes in `test/binaries/SOURCES.md`.
+The official ZIP URL returned captcha HTML during recovery; a mirror supplied
+matching files, followed by the laptop's original tree/manifest sync. The first
+launch failed PE preflight during that recovery window; its cause is unknown
+and its failed scope was closed. Later fresh launches accept the original
+image. Missing `ole32.dll`/`shell32.dll` warnings are not blockers (see below).
+The locked build passes with the installed Node 24.18.1; Node 20.20.2 exceeded
+the compiler RSS budget. No build budget or compiler change was made.
+
+The perf-suite entry remains preparation only: no new capture/seal record,
+snapshot, WARP or CPU benchmark was collected.
+
 ## What the binary is
 
 - `Spelunky.exe` is the **Game Maker 8 runner** (Delphi VCL) with the game data
