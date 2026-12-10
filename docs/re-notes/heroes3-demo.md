@@ -1,5 +1,21 @@
 # Heroes of Might and Magic III Demo
 
+## Disposable transport dependency fixed; 2540 integration partial (2026-12-10)
+
+[Run2540](heroes3-disposable-transport-dependency-fix-20261210T2540.md) publishes
+`ec3cbed2f`: explicit historical transport evidence retains original declarations
+and verifies all721 installed inputs/all988 reconstructed gzip objects; absent
+tars are honestly NOT verified. Full graph audit distinguishes closed finalizer
+custody inventories from required inputs. Required closure1389/all986 original
+map pins pass; Node20/24 focused fixtures and locked build pass.
+The single NEWunique2540 candidate1413-file integration CLOSED during staged
+inspection: an unvalidated `MEM` chunk lookup fails (frozen format uses `MEMM`).
+No retry, selected generation or full staged proof; PARTIAL readiness is false.
+Exact failed source/drafts/logs and prior2524/2528/2536 scopes remain unchanged.
+Byte-only recovery proof precedes owned duplicate cleanup. All capture criteria,
+frozen419 runtime pins and inherited numerical caveats remain. No replay,
+new gameplay/timing/box/endpoint contact/workers; Diablo2532 untouched.
+
 ## Diagnostic-reference builder fixed; 2536 integration partial (2026-12-10)
 
 [Run2536](heroes3-diagnostic-reference-builder-fix-20261210T2536.md) publishes
