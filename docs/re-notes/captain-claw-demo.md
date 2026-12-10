@@ -324,3 +324,25 @@ and exact recovery are retained in unique2584. Full1751/native5d8+5SM remains
 incomplete at0/5+0/5. Prepared USER/FPS/source caveats from2576 are unchanged.
 SHA/fsync copyback preceded unforced verified archive of `bx_5xv75mt8` at
 12:26:46.421Z, receipt `stop_b4a836ce30d7de88`; no old scope was contacted.
+
+## Exact capture suffix and closed startup failure (2026-12-10,2600)
+
+[Continuation2600](claw-exact-capture-suffix-through1583-20261210T2600.md)
+extends actual ORIGINAL and independent RECORD from their separate OWN1551
+saves through1559 and1567 (indices5,6), four native0/null/no-leak closures.
+Each joined1511..1567 chain has55 genuine publications/234910 crossings/
+506947 abstract guest ms, with full512MiB zeros/two actual instances/all4465
+globals versus4464 saved plus depth0/19HOST23chunks/all joins, input, queues,
+pixels, genuine canonical/layer copies and21 complete gzip members passing.
+The derived ledger exactly matches the measured239-event prefix.
+
+ORIGINAL7 failed before PE/snapshot load with `Process desktop: ETIMEDOUT`,
+native1/null/no-leaks; that scope is closed and never retried. RECORD7 and
+both8 never started. The timeout's cause remains uninvestigated. Target1583,
+full1751 and actual native5d8+5SM remain incomplete; exact separate OWN1567
+saves retain held Left/Space and every scheduled queue for a future fresh task.
+Prepared USER/FPS/source caveats from2576 remain unchanged; no prefix, prepared
+CPU or native five-plus-five rerun occurred. All105 unique evidence files were
+SHA/length verified and recursively fsynced before `bx_5uzmcc9r` was verified
+archived unforced at13:34:51.291Z, receipt `stop_12f63713f3e69e76`,
+expiry15:40:06.587Z/deleteTime=null. All2471 protected pins remain unchanged.
