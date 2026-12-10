@@ -769,6 +769,7 @@ are displayed explicitly. Pending observations live in memory, not a database,
 and disappear when the dashboard server restarts.
 
 For private orchestrator chat and approval buttons, see [Telegram setup and watchdog](TELEGRAM.md).
+New finished runs under `scratch/runs/` (screenshots, FPS and other perf numbers) are pushed to the owner's chat by the evidence notifier; mark a run `"notify": false` or `"private": true` to keep it out. See [Media updates](TELEGRAM.md#media-updates).
 
 ### Work continuation watchdog
 
