@@ -59,26 +59,28 @@ try {
     'lazy policy preserves installed and CD aliases');
   const steps = apps.resolveSkipIntro(app).input;
   assert.deepEqual(steps, [
-    { present: 1, delay: 0, action: 'keydown:13' },
-    { present: 2, delay: 0, action: 'keyup:13' },
-    { present: 3, delay: 0, action: 'keydown:13' },
-    { present: 4, delay: 0, action: 'keyup:13' },
-  ], 'exactly two balanced guest Enter presses, frame triggers only; calibration still needs real media');
-  // Execute the runner's actual present scheduler with the real registry plan.
-  // Uneven batch distances demonstrate that no fixed boot batch emits a key.
+    { dinput: 1, delay: 0, action: 'keydown:13' },
+    { dinput: 3, delay: 0, action: 'keyup:13' },
+    { dinput: 5, delay: 0, action: 'keydown:13' },
+    { dinput: 7, delay: 0, action: 'keyup:13' },
+  ], 'two balanced guest Enter presses on DirectInput reads: the logo states present nothing');
+  // Execute the runner's actual DirectInput-read scheduler with the real
+  // registry plan. Uneven batch distances show no fixed boot batch emits a key.
   const runner = fs.readFileSync(path.join(__dirname, 'run.js'), 'utf8');
   const start = runner.indexOf('  const skipIntroByPresent = [];');
   const end = runner.indexOf('  // --auto-mouse=', start);
-  assert(start >= 0 && end > start, 'runner present scheduling boundary');
+  assert(start >= 0 && end > start, 'runner skip-intro scheduling boundary');
   const scheduledInput = [];
   const scheduler = { SKIP_INTRO_INPUT: true, SKIP_INTRO: { input: steps }, scheduledInput,
     parseInputEntries: specs => specs.map(spec => {
       const colon = spec.indexOf(':');
       return { batch: Number(spec.slice(0, colon)), action: spec.slice(colon + 1) };
     }), console: { log() {} } };
-  vm.runInNewContext(runner.slice(start, end) + '\nglobalThis.present = skipIntroOnPresent;', scheduler);
+  vm.runInNewContext(runner.slice(start, end) + '\nglobalThis.dinput = skipIntroOnDinput;', scheduler);
   assert.equal(scheduledInput.length, 0, 'boot batches alone cannot send Enter');
-  for (const batch of [701, 912, 1705, 8001, 9000]) scheduler.present(batch);
+  // (batch, reads so far): no read yet, then the count as each batch starts.
+  for (const [batch, reads] of [[500, 0], [701, 1], [705, 2], [912, 3], [1705, 6], [8001, 9], [9000, 40]])
+    scheduler.dinput(batch, reads);
   assert.deepEqual(scheduledInput, [
     { batch: 701, action: 'keydown:13' }, { batch: 912, action: 'keyup:13' },
     { batch: 1705, action: 'keydown:13' }, { batch: 8001, action: 'keyup:13' },
@@ -88,6 +90,15 @@ try {
   assert.throws(() => createManifest(dir, pins), /incomplete.*audio\/head.wav/);
   fs.writeFileSync(path.join(dir, 'audio/head.wav'), 'head');
   fs.writeFileSync(path.join(dir, 'audio/HEAD.wav'), 'duplicate');
-  assert.throws(() => createManifest(dir, pins), /duplicate guest path/);
-  console.log('PASS GTA III complete local manifest, CD aliases, lazy policy, software selection and balanced present-only input contract (runtime calibration unverified)');
+  // Only a case-sensitive filesystem can hold both names. On a folding one
+  // (macOS APFS/HFS+ default, Windows) the second write lands on the first
+  // file, so there is one file and one guest path, which is what must come out.
+  const audioNames = fs.readdirSync(path.join(dir, 'audio'));
+  if (audioNames.includes('head.wav') && audioNames.includes('HEAD.wav')) {
+    assert.throws(() => createManifest(dir, pins), /duplicate guest path/);
+  } else {
+    const heads = createManifest(dir, pins).files.filter(row => /^audio\/head\.wav$/i.test(row.url));
+    assert.equal(heads.length, 1, 'case-folding filesystem: one HEAD.WAV file, one manifest row');
+  }
+  console.log('PASS GTA III complete local manifest, CD aliases, lazy policy, software selection and balanced DirectInput-read input contract');
 } finally { fs.rmSync(dir, { recursive: true, force: true }); }
