@@ -2742,15 +2742,31 @@ async function main() {
   // DirectDraw, Glide or GPU (GL/D3D) present -- the surfaces a video plays
   // on. GDI surface flushes are not counted: a launcher, log or splash window
   // flushes many times before any video, so they would make n meaningless.
+  // `D<n>+<d>` ones wait for the main thread's nth DirectInput device read
+  // (src/09a8 get_di_device_reads): the game polling input. GTA III's logo
+  // states show a DirectShow movie we do not have, so they present nothing,
+  // yet they read the DirectInput mouse every frame. The count is read at the
+  // top of each batch, before that batch's input is injected.
   const skipIntroByPresent = [];
+  const skipIntroByDinput = [];
   if (SKIP_INTRO_INPUT) {
     for (const step of SKIP_INTRO.input) {
       if (step.present) skipIntroByPresent.push(step);
+      else if (step.dinput) skipIntroByDinput.push(step);
       else scheduledInput.push(...parseInputEntries([`${step.batch}:${step.action}`]));
     }
     scheduledInput.sort((a, b) => a.batch - b.batch);
     skipIntroByPresent.sort((a, b) => a.present - b.present);
+    skipIntroByDinput.sort((a, b) => a.dinput - b.dinput);
   }
+  const skipIntroOnDinput = (batch, reads) => {
+    while (skipIntroByDinput.length && skipIntroByDinput[0].dinput <= reads) {
+      const step = skipIntroByDinput.shift();
+      console.log(`[skip-intro] dinput read #${reads} at batch ${batch}: ${step.action} at batch ${batch + step.delay}`);
+      scheduledInput.push(...parseInputEntries([`${batch + step.delay}:${step.action}`]));
+      scheduledInput.sort((a, b) => a.batch - b.batch);
+    }
+  };
   let skipIntroPresents = 0;
   const skipIntroOnPresent = (batch) => {
     skipIntroPresents++;
@@ -9338,6 +9354,9 @@ async function main() {
     }
     batchesRun = batch + 1;
     let injectedInputThisBatch = false;
+    if (skipIntroByDinput.length && instance.exports.get_di_device_reads) {
+      skipIntroOnDinput(batch, instance.exports.get_di_device_reads() >>> 0);
+    }
     // Inject scheduled input events at the right batch
     while (scheduledInput.length && scheduledInput[0].batch <= batch) {
       const ev = scheduledInput.shift();

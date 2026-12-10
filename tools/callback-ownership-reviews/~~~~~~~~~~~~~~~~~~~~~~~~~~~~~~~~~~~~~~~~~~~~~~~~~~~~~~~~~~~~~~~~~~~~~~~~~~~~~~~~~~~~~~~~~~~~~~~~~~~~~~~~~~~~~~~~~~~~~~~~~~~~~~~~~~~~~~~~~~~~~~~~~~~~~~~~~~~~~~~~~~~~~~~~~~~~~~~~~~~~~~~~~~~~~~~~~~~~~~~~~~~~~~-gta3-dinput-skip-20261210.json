@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "302504a9cd326830f5f754a343f57445249e29971c89fdcf9a48cb985aa9987d",
+      "sha256": "17686be4d7c90d2a75b310216b6373dd349698a20150cb6a48512480906d7533",
+      "reason": "GTA III skip-intro: resolveSkipIntro accepts a D<n>+<d> trigger (nth DirectInput device read on the main instance, read by test/run.js at the top of a batch) and the gta3 entry presses Enter on DirectInput reads instead of presents its logo states never make. Data and parser only; no new callback producer, EIP/stack writes, continuation, worker or lifecycle authority. The page still drops scripted presses."
+    }
+  ]
+}

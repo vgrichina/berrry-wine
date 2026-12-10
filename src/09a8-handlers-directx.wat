@@ -12541,12 +12541,22 @@
       (local.set $i (i32.add (local.get $i) (i32.const 1)))
       (br $mouse_buttons))))
 
+  ;; DirectInput device reads (GetDeviceState + GetDeviceData calls, any
+  ;; result) on this instance: the guest asking for input, usually once per
+  ;; frame of its main loop. test/run.js's skip-intro `D<n>` trigger reads it
+  ;; to press a key once the game is polling -- GTA III's logo-movie states
+  ;; draw nothing without DirectShow, so they have no present to count, but
+  ;; they read the DirectInput mouse every frame. Per instance.
+  (global $di_device_reads (mut i32) (i32.const 0))
+  (func (export "get_di_device_reads") (result i32) (global.get $di_device_reads))
+
   ;; GetDeviceState(this, cbData, lpvData)
   ;; For keyboard: fill 256-byte DirectInput DIK array with 0x80 for each pressed key
   ;; For mouse: fill DIMOUSESTATE (dx, dy, dz, rgbButtons[4]) = 16 bytes
   (func $handle_IDirectInputDevice_GetDeviceState (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $entry i32) (local $dev_type i32) (local $wa i32) (local $i i32)
     (local $dx i32) (local $dy i32) (local $buttons i32)
+    (global.set $di_device_reads (i32.add (global.get $di_device_reads) (i32.const 1)))
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (if (i32.eqz (call $di_device_is_acquired (local.get $entry)))
       (then
@@ -12715,6 +12725,7 @@
     (local $abs i32) (local $ax i32) (local $ay i32)
     (local $producer_sequence i32) (local $lineage i32) (local $in_ring i32)
     (local $peek_sequence i32) (local $receipt_active i32)
+    (global.set $di_device_reads (i32.add (global.get $di_device_reads) (i32.const 1)))
     (local.set $entry (call $dx_from_this (local.get $arg0)))
     (if (i32.eqz (call $di_device_is_acquired (local.get $entry)))
       (then

@@ -44,15 +44,13 @@ remain available at `C:\audio\...`. `HEAD.WAV` is required. Existing
 `lib/app-files.js` policy keeps DLLs/Miles plugins eager and streams audio
 and game data by declared size. No executable or protection is modified.
 
-CLI `skipIntro` records two balanced guest Enter presses at P1/P2 and
-P3/P4 (down/up), with no fixed batch guesses or guest-clock change. These
-present counts are **provisional and uncalibrated**: the missing portable
-fixture prevents confirming that those presents correspond to the two
-logo states. This is a registration contract, not evidence that the route
-reaches the menu. It must be calibrated against the real candidate after
-sync; `--no-skip-intro` plus manual Enter remains available. The earlier
-gameplay proof used fixed-batch manual input and does not validate these
-new triggers. Explicit CLI `--input` disables the skip plan by default.
+CLI `skipIntro` presses Enter down/up at DirectInput reads 1/3 and 5/7
+(`D<n>` triggers), with no fixed batch guesses or guest-clock change; a
+plain `node test/run.js --app=gta3 --max-batches=6000` reaches the main
+menu (see "CLI skip-intro" below). The first plan (present triggers
+P1..P4, written before the tree was here) never fired, because the logo
+states present nothing. Explicit CLI `--input` disables the skip plan by
+default.
 
 Current registered CLI launch fails with ENOENT on the absent
 `portable-1.0/gta3.exe` before guest execution (the manifest is also absent).
@@ -715,11 +713,46 @@ still running at 225 s in both WebKit and Chromium. Gameplay HUD: PRESENT
 2-4/s with `threads 100%` (guest-worker bound; machine load high). The
 held Enter also makes the player exit/enter the car; it is not a bug.
 
-**CLI default is stuck at the logos.** The registered skip plan waits for
-presents P1..P4, but the logo state (no DirectShow) presents nothing, so a
-plain `node test/run.js --app=gta3` shows 0 presents. Use explicit input,
-e.g. `--input=1000:keydown:13,1100:keyup:13,2000:keydown:13,2100:keyup:13,3000:keydown:13,3100:keyup:13,4000:keydown:13,4100:keyup:13,5100:keydown:13,5200:keyup:13`
-(173 presents by batch 6144 with `--threads`).
+**CLI default was stuck at the logos** (fixed the same day, next section).
+
+### CLI skip-intro (2026-12-10, evidence `scratch/runs/20261210T1945Z-gta3-skip/`)
+
+The registered plan pressed Enter at presents P1..P4, and a plain
+`node test/run.js --app=gta3` sat at 0 presents for 100000 batches.
+
+How the logos are shown: they are not drawn by anything we emulate.
+`GS_INIT_LOGO_MPEG` calls `CoCreateInstance(CLSID_FilterGraph)` (API
+~#2913, return `0x5823ed`), which gets `REGDB_E_CLASSNOTREG`, so no
+DirectShow graph renders `movies\Logo.mpg` into the window. There is no
+Bink, no D3D draw, no GDI paint: the D3D8 device exists, but
+`[d3d9-gps]` reports draws=0 clears=0 presents=0 for the whole logo phase.
+On real Windows DirectShow would paint the movie into the window. That is a
+missing component (DirectShow), not a present our counter misses, so there
+was nothing in the present path to fix.
+
+What the logo states do every frame (main loop, `--trace-api` around batch
+1100): `PeekMessageA` (ret `0x582a23`), then
+`IDirectInputDevice_GetDeviceState(mouse, cb=0x14)` (DIMOUSESTATE2, ret
+`0x5838ab`). Keyboard input comes from `WM_KEYDOWN` through the wndproc, not
+from DirectInput. The first `GetDeviceState` of the run is the first frame of
+`GS_LOGO_MPEG`: nothing reads DirectInput before it.
+
+Fix: a skip-intro trigger `D<n>+<d>` = the main instance's nth DirectInput
+device read (`get_di_device_reads`, counted in
+`src/09a8-handlers-directx.wat` GetDeviceState/GetDeviceData), checked at
+the top of each batch in `test/run.js`. The gta3 plan is
+`D1 keydown, D3 keyup, D5 keydown, D7 keyup` (Enter). Run results:
+
+| Run | Presses fired (batch) | Result |
+|---|---|---|
+| plain, no threads | 1099 / 1102 / 1105 / 2199 | leaves the logos; main menu drawing in at 6000 (22.6 s run, 528 presents), complete at 12442 (55 s cap, 1469 presents) |
+| `--threads` | 1727 / 1733 / 1739 / 3158 | blank at 3000, main menu at 5000/7000/8999 (same md5) |
+
+Between read #5 and #7 the game is in `GS_INIT_ONCE` loading, so the
+release lands during loading, long before the menu takes input. The page is
+unchanged: `browserSkipIntro` still drops scripted presses. Test:
+`test/test-skip-intro-dinput.js` (counter, parser, and with the tree
+present a real 3000-batch run that must fire all four and present).
 
 ## Retail install (SafeDisc 2)
 
@@ -827,16 +860,9 @@ label the game expects.
 
 ### Intro skip (2026-12-10)
 
-GTA III is still not registered, so there is no `skipIntro` entry. To
-register it, add an app id in `lib/apps.js` that carries the candidate's:
-
-- exe and files;
-- CD audio `D:\AUDIO` mounts;
-- `--d3d9-gps=software` equivalent;
-- `skipIntro: { method: 'input', input: ... }`, pressing Enter once per logo
-  movie. With no DirectShow, each movie sits in GS_LOGO_MPEG until a key
-  arrives; the `P<n>` trigger counts presents, so Enter goes at a present
-  count instead of the fixed 1000/2000/3000 batches.
+Superseded: `gta3` is registered (portable-1.0 section) and its
+`skipIntro` presses Enter on DirectInput reads (`D<n>`), not presents; see
+"CLI skip-intro" above for why a present count can never fire here.
 
 The bridge intro after New Game is mission script, not CCutsceneMgr, so no
 key skips it ("Input and the intro scene" above). See

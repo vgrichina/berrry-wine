@@ -37,8 +37,20 @@ present as `lib/host-imports.js` reports it; GDI flushes are not counted,
 because a launcher, log or splash window flushes many times before any video
 and would make `n` meaningless. The trigger line is logged:
 `[skip-intro] present #40 at batch 1234: keydown:27 at batch 1234`.
+
+`D<n>+<d>` is `d` batches after the main thread's `n`th DirectInput device
+read (`GetDeviceState` or `GetDeviceData`, any result; WAT export
+`get_di_device_reads`, read at the top of each batch). It is for a waiting
+state that presents nothing but polls input every frame: GTA III's logo
+states would show a DirectShow movie we do not have, so they present no
+frame, yet read the DirectInput mouse once per frame, and the first read of
+the run is the first logo frame. Logged as
+`[skip-intro] dinput read #3 at batch 1102: keyup:13 at batch 1102`. Put a
+press and its release on different reads, so the game sees the key down on
+one poll and up on a later one.
 `lib/apps.js` `resolveSkipIntro` validates the entry (both hosts call it);
-`test/test-skip-intro.js` checks every entry and the runner's behaviour.
+`test/test-skip-intro.js` checks every entry and the runner's behaviour,
+`test/test-skip-intro-dinput.js` the DirectInput-read trigger.
 
 ### Where it applies
 
@@ -90,6 +102,7 @@ the detail.
 | app | entry | before -> after |
 |---|---|---|
 | deus_ex_demo | `input`: Esc at present #8 | menu never (the 3D logo loops; still logo at 300 s) -> menu by 16 s |
+| gta3 (local, laptop) | `input`: Enter down/up at DirectInput reads 1/3 and 5/7 | blank logo window forever (0 presents in 100000 batches) -> main menu by batch ~6000, 23 s run (2026-12-10, `scratch/runs/20261210T1945Z-gta3-skip/`) |
 | unreal_special_demo | `args`: `Nyleve.unr?game=UnrealI.SinglePlayer` first | flyby + "Press ESC" from ~10 s -> Nyleve gameplay by 16-20 s, no flyby |
 | diablo_shareware | none (measured) | Esc on the logo: menu 5.0 -> 4.0 s; too small to shift 5 perf tools' windows |
 | heroes3_demo | none (measured) | menu ~8 s; `Show Intro=0` and early clicks changed nothing |
