@@ -954,6 +954,9 @@
   (if (local.get $point) (then (local.set $lo (f32.sub (local.get $lo) (f32.mul (local.get $size) (f32.const 0.5)))) (local.set $hi (f32.sub (f32.ceil (f32.add (local.get $hi) (f32.mul (local.get $size) (f32.const 0.5)))) (f32.const 1)))))
   (local.set $lo (f32.max (f32.ceil (local.get $lo)) (f32.convert_i32_u (i32.load offset=76 (local.get $ctx)))))
   (local.set $hi (f32.min (local.get $hi) (f32.convert_i32_u (i32.sub (i32.add (i32.load offset=76 (local.get $ctx)) (i32.load offset=84 (local.get $ctx))) (i32.const 1)))))
+  ;; Tiled replay (09ah2): the tile rectangle; even x0, so the quad grid holds.
+  (local.set $lo (f32.max (local.get $lo) (f32.convert_i32_u (global.get $d3d_tile_x0))))
+  (local.set $hi (f32.min (local.get $hi) (f32.convert_i32_u (global.get $d3d_tile_x1))))
   (if (f32.gt (local.get $lo) (local.get $hi)) (then
     (if (local.get $outline) (then
       (i32.store offset=252 (local.get $ctx) (i32.add (i32.load offset=252 (local.get $ctx)) (i32.const 128))) (br $retry_prepare)))
@@ -966,6 +969,8 @@
   (if (local.get $point) (then (local.set $lo (f32.sub (local.get $lo) (f32.mul (local.get $size) (f32.const 0.5)))) (local.set $hi (f32.sub (f32.ceil (f32.add (local.get $hi) (f32.mul (local.get $size) (f32.const 0.5)))) (f32.const 1)))))
   (local.set $lo (f32.max (f32.ceil (local.get $lo)) (f32.convert_i32_u (i32.load offset=80 (local.get $ctx)))))
   (local.set $hi (f32.min (local.get $hi) (f32.convert_i32_u (i32.sub (i32.add (i32.load offset=80 (local.get $ctx)) (i32.load offset=88 (local.get $ctx))) (i32.const 1)))))
+  (local.set $lo (f32.max (local.get $lo) (f32.convert_i32_u (global.get $d3d_tile_y0))))
+  (local.set $hi (f32.min (local.get $hi) (f32.convert_i32_u (global.get $d3d_tile_y1))))
   (if (f32.gt (local.get $lo) (local.get $hi)) (then
     (if (local.get $outline) (then
       (i32.store offset=252 (local.get $ctx) (i32.add (i32.load offset=252 (local.get $ctx)) (i32.const 128))) (br $retry_prepare)))

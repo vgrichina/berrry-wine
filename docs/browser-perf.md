@@ -51,6 +51,17 @@ node tools/profile-web-frames.js --app=blobby_volley --seconds=20 --query='?debu
 
 **Rule:** before adding a `console.log` to source, check that none of the above already covers it. If tracing a new primitive that isn't wrapped yet, add a `wrap(...)` entry to the `gdi` block (or the appropriate one) — that investment pays off on every future session. Source stays clean between sessions; tracing is a runtime flag, not an edit.
 
+### Tiled software raster helpers (experiment, off by default)
+
+`?raster-tiles[=SIZE]&raster-helpers=N` splits the native software executor's
+raster (`?gl-gps=software`, `?d3d9-gps=software`) into SIZE×SIZE tiles
+replayed by the render Worker plus N helper Web Workers
+([software-raster-tiled-design.md](software-raster-tiled-design.md)). It
+shortens the render Worker's raster pole, so it shows up as guest presents/s
+only when the guest is waiting on the drain; the executor's
+`stats().rasterTiles` (on the GPU-stream bridge's `device.stats`) counts
+flushes and parallel flushes, and names why helpers were refused.
+
 ### Guest Worker dispatch and RPC (Threads)
 
 In Threads mode the guest runs in a Worker and every *synchronous* host import

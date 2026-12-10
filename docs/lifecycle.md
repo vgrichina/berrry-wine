@@ -265,6 +265,28 @@ Guest-thread contexts borrow the process bridges and never close them. The
 `lib/gl-render-host.js`; its 'd3dim'-labelled software-GL endpoint is what
 `closeD3DIMRender` retires.
 
+**Tiled-raster helper Workers** (experimental, off unless `?raster-tiles`;
+[software-raster-tiled-design.md](software-raster-tiled-design.md)). The
+render Worker may own up to `?raster-helpers=N` nested helper Workers
+(`lib/d3d-raster-tiles-worker.js`) per software Device. They are its children,
+never the page's: the page main thread refuses helpers (it may not block), and
+so does a host without shared memory or `crossOriginIsolated`, which then
+tiles on one thread. Helpers share the Memory and touch only their own mapped
+job and clone slabs (`guest_map_alloc`), never the guest heap or the render
+arena's transient stack. **Retirement:** step 2's endpoint close destroys each
+software Device, and `Device.destroy` (wrapped by `lib/d3d-raster-tiles.js`)
+flushes parked draws, sets the job's stop flag, wakes the helpers and waits
+(`Atomics.wait`, at most 2 s) until each has *left* the job (`job+60`), then
+terminates them and only then frees the job and slabs -- all before
+`d3d_render_retire_heap`. A helper that does not leave in time is terminated
+and its slabs are leaked deliberately (`rasterTiles.helperLeak`) rather than
+freed under it. A forced `terminate()` of the render Worker takes its nested
+helpers with it. A snapshot save quiesces the same way (flush, stop helpers,
+uninstall) so nothing of the experiment is serialized; it reinstalls at the
+next draw. Pinned by `test-d3d-raster-tiles.js` (Node) and
+`test-raster-tiles-helpers-web.js` (Chromium: nested Web Workers, page refusal,
+`render-init` config).
+
 **Ordering.** Guest-runtime retirement (§2) runs before the render manager
 stops. A `WorkerLink` legacy endpoint whose `ready` never resolves stalls
 `link.stop()` until the 10 s guest-retirement timeout; the ownership rule (§2)
@@ -405,7 +427,7 @@ is reloaded, so pinned is a bug to fix, never a steady state.
 |---|---|
 | host stop and memory | `test/test-host-stop-terminal.js`, `test-guest-force-retire.js`, `test-rpc-slot-reuse.js`, `test-yield-reasons.js`, `test/test-host-worker-lifecycle.js`, `test-host-worker-lifecycle-independent.js`, `test-web-shutdown.js`, `test-process-shutdown-parameters.js` |
 | workers | `test-guest-host-stop-fanout.js`, `test-guest-thread-bootstrap-cleanup.js`, `test-guest-main-start-cleanup.js`, `test-guest-worker-retiring-callback.js`, `test-worker-bootstrap-retirement.js`, `test-thread-retired-stack-lease.js`, `test-thread-retirement-heap.cjs`, `test-native-quit-critical-section-retirement.cjs` |
-| render | `test-render-worker-lifecycle.js`, `test-render-manager-stop-frames.js`, `test-d3dim-current-stream-shutdown.js`, `test-gpu-stream-doorbell-retirement.js`, `test-gpu-stream-foreign-retirement.cjs` |
+| render | `test-raster-tiles-helpers-web.js`, `test-d3d-raster-tiles.js`, `test-render-worker-lifecycle.js`, `test-render-manager-stop-frames.js`, `test-d3dim-current-stream-shutdown.js`, `test-gpu-stream-doorbell-retirement.js`, `test-gpu-stream-foreign-retirement.cjs` |
 | audio | `test-audio-worklet-release.js` (worklet release order on every path), `test-audio-worklet-connect-failure.cjs`, `test-directsound-duplicate-sharing.js` |
 | browsers (Chromium, Firefox, WebKit, WebKit iPhone) | `test-browser-lifecycle-engines-web.js`: launch, close, relaunch, visibility, pagehide, voice-worklet release (processor reports its views dropped), shutdown with an unresolved render-endpoint request; `--no-isolation` for the cooperative page, `--cycles=N` for close-while-booting races |
 | startup cancellation | `test-asset-load-cancellation.js`, `test-asset-integrity-bundle-cancellation.cjs` |
