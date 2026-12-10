@@ -64,8 +64,15 @@ try {
   const wine = new browser.WineAssembly(); wine.memory = { buffer };
   const bm = wine.getImports().host;
   const bw = wine.getImports({ ...processSharedCtx(wine.hostCtx), detached: true }).host;
-  assert.equal(bw.wall_clock(256, 4), 1);
-  assert.deepEqual(read(bm, 0), read(bw, 0));
+  // The browser calendar's base is real Date.now(); two sequential reads can
+  // straddle a millisecond (CI saw wMilliseconds 0 vs 1). Freeze the base so
+  // this checks that main and worker share one offset, not wall-clock jitter.
+  const realDateNow = Date.now, frozenNow = realDateNow();
+  Date.now = () => frozenNow;
+  try {
+    assert.equal(bw.wall_clock(256, 4), 1);
+    assert.deepEqual(read(bm, 0), read(bw, 0));
+  } finally { Date.now = realDateNow; }
   const table = require('../src/api_table.json');
   assert.equal(table[627].name, 'SetLocalTime'); assert.equal(table[627].nargs, 1);
   assert(require('../src/kernel32-exports.json').exports.some(e => e.name === 'SetLocalTime' && e.ordinal === 593));
