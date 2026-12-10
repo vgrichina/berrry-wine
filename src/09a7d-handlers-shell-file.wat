@@ -1328,9 +1328,10 @@
           (call $gl32 (i32.add (local.get $arg4) (i32.const 8)))
           (call $gl32 (i32.add (local.get $arg4) (i32.const 12)))))
         ;; 997 here is the lazy-mount park, not the guest's pending status:
-        ;; re-run this exact call once the host has the bytes.
+        ;; re-run this exact call once the host has the bytes. The frame has
+        ;; not been popped yet, so there is nothing to put back: unpop 0.
         (if (i32.eq (local.get $err) (i32.const 997))
-          (then (call $io_block (i32.const 24)) (return)))
+          (then (call $io_block (i32.const 0)) (return)))
         (if (i32.and (i32.ne (local.get $err) (i32.const 0))
                      (i32.ne (local.get $err) (i32.const 38)))
           (then
@@ -1357,8 +1358,13 @@
           (i32.add (local.get $arg4) (i32.const 4))
           (call $gl32 (i32.add (local.get $arg4) (i32.const 8)))
           (call $gl32 (i32.add (local.get $arg4) (i32.const 12)))))
+        ;; Lazy-mount park, frame still unpopped (as above): unpop 0. An
+        ;; unpop of 24 here moved ESP 24 below the caller's frame, so the
+        ;; retry read stale stack as its frame and returned into the read
+        ;; buffer (GTA III's first streamed gta3.img read, browser only,
+        ;; because only a streamed file parks).
         (if (i32.eq (local.get $err) (i32.const 997))
-          (then (call $io_block (i32.const 24)) (return)))
+          (then (call $io_block (i32.const 0)) (return)))
         ;; 6 = not a VFS file (console, device): keep the ordinary path.
         (if (i32.ne (local.get $err) (i32.const 6))
           (then
