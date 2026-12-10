@@ -1824,6 +1824,7 @@
         <label><input id="perf-stream-toggle" type="checkbox" onchange="setPerfStream(this.checked)">Stream</label>
         <label title="Real guest threads, on by default (?no-threads starts this page without them): the guest main thread and every CreateThread target run in Workers. Needs cross-origin isolation, which the page installs once (sw-coi.js) and reloads for. An app with `threads: false` in lib/apps.js always runs cooperatively."><input id="threads-toggle" type="checkbox" checked onchange="setThreads(this.checked)">Threads</label>
         <span id="threads-status" style="color:#606060"></span>
+        <label title="Skip intro, on by default: the app's own command-line flag, INI or registry value that skips its logo movies (lib/apps.js skipIntro, docs/skip-intro.md). Uncheck, or open the page with ?skip-intro=0 / ?no-skip-intro, to see the real intro. Applies to the next launch."><input id="skip-intro-toggle" type="checkbox" checked onchange="setSkipIntro(this.checked)">Skip intro</label>
       </span>
       <span class="debug-profile">
         <label title="Delay Direct3D surface readback until pixels are accessed. Applies to running apps using shared WebGL. Disable if a game shows stale graphics."><input id="lazy-sync-toggle" type="checkbox" checked onchange="setLazySync(this.checked)">Lazy sync</label>
@@ -2892,6 +2893,18 @@ Resource-aware Win98 emulator
         + 'Cross-thread SendMessage still runs the target wndproc on the caller thread.';
     }
 
+    // Skip intro (lib/browser-shell.js skipIntroWanted): on by default, the
+    // URL overrides for one page load, the checkbox stores '0' to opt out.
+    function setSkipIntro(on) {
+      try { localStorage.setItem(window.browserShell.SKIP_INTRO_KEY, on ? '1' : '0'); } catch (_) {}
+      appendDebugLog(`[skip-intro] ${on ? 'on' : 'off'} for later launches`);
+    }
+    window.addEventListener('load', () => {
+      const box = document.getElementById('skip-intro-toggle');
+      let stored = null;
+      try { stored = localStorage.getItem(window.browserShell.SKIP_INTRO_KEY); } catch (_) {}
+      if (box) box.checked = window.browserShell.skipIntroWanted(location.search, stored);
+    });
     async function setThreads(on) {
       localStorage.setItem(THREADS_KEY, on ? '1' : '0');
       if (!on) {

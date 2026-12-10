@@ -92,6 +92,19 @@
   ;; forms decline. With it the decoder takes FWAIT (kind 7) and the
   ;; ES/CS/SS/DS prefixes, which reach x87 memory forms only; a segment
   ;; prefix on a string op or a rep declines.
+  ;; Kind 36 BSWAP r32 ($uc_intx, --no-uop-intx): O0 the register, 07d
+  ;; BSWAP (115), no flags. Kind 37 SHLD/SHRD r32,r32,imm8 ($uc_intx):
+  ;; +12 0 shld 1 shrd, +28 the count (1..31; a count that masks to 0 and
+  ;; a memory destination decline), O0 the destination register, O1 the
+  ;; source. Flag class 3: $set_flags_double_shift's raw record (flag_op 8)
+  ;; as one REC when the flags are live after it, else skipped (state D).
+  ;; Kind 38 ROL/ROR r32 by imm8, 1 or CL ($uc_intx): +12 0 rol 1 ror, +28
+  ;; the count (1..31), 0 for CL; O0 the register. Flag class 3: a rotate
+  ;; keeps ZF/SF/PF/AF, so when its flags are live after it the incoming
+  ;; record goes to the globals ($uc_rec) and 07d ROTF (116) writes
+  ;; $set_flags_rotate's record over it (a CL count of 0: no change).
+  ;; Kinds 25/26 are on by default since 2026-12-10 (--no-uop-muldiv;
+  ;; set_uop_muldiv is a mask: bit 0 mul/imul, bit 1 div/idiv).
   ;; Kind 33 LEAVE ($uc_leave, --no-uop-leave): O1 = [ebp], loaded into a
   ;; scratch before ESP/EBP change, so a deopt re-runs the whole leave.
   ;; Kind 34 SSE ($uc_sse, --uop-sse): one XMM instruction, +12 the operand
@@ -210,7 +223,11 @@
   ;; whose target is guarded (07d ICG) against the one the slot held when
   ;; the head was compiled. --uop-iat: the same for FF /2 [abs] (an import
   ;; slot) whose target is guest code in a loaded image, not the thunk zone.
-  (global $uc_muldiv   (mut i32) (i32.const 0))
+  ;; A mask: bit 0 mul/imul (default on), bit 1 div/idiv (opt-in: it cost
+  ;; StarCraft +2% instructions, uop-tier-design.md §36).
+  (global $uc_muldiv   (mut i32) (i32.const 1))
+  ;; --no-uop-intx turns kinds 36 (bswap), 37 (shld/shrd imm), 38 (rol/ror r32) off
+  (global $uc_intx     (mut i32) (i32.const 1))
   (global $uc_icall    (mut i32) (i32.const 0))
   (global $uc_iat      (mut i32) (i32.const 0))
   ;; --uop-sse: the XMM forms 06c runs (kind 34, $uc_sse_decode). Off by
@@ -1152,7 +1169,23 @@
           (then (local.set $op (i32.const 0))))
         (if (i32.eq (local.get $reg) (i32.const 5)) (then (local.set $op (i32.const 1))))
         (if (i32.eq (local.get $reg) (i32.const 7)) (then (local.set $op (i32.const 2))))
-        ;; rol / ror (3 / 4) are declined: a rotate writes only CF and OF and
+        ;; rol / ror r32 (kind 38): a register destination, by CL (+28 0)
+        ;; or by a count that masks to 1..31 (0 declines below)
+        (if (i32.and (i32.and (i32.ne (global.get $uc_intx) (i32.const 0)) (i32.lt_u (local.get $reg) (i32.const 2)))
+                     (i32.and (i32.eq (local.get $w) (i32.const 32)) (i32.eq (i32.load (local.get $O0)) (i32.const 1))))
+          (then
+            (local.set $n (i32.const 0))
+            (if (i32.le_u (local.get $b) (i32.const 0xD1)) (then (local.set $n (i32.const 1))))
+            (if (i32.le_u (local.get $b) (i32.const 0xC1))
+              (then (local.set $n (i32.and (call $uc_rd8 (local.get $e)) (i32.const 31)))
+                    (local.set $e (i32.add (local.get $e) (i32.const 1)))
+                    (if (i32.eqz (local.get $n)) (then (call $uc_unsup (local.get $R)) (return)))))
+            (i32.store offset=12 (local.get $R) (local.get $reg))
+            (i32.store offset=16 (local.get $R) (i32.const 32))
+            (i32.store offset=28 (local.get $R) (local.get $n))
+            (call $uc_fin (local.get $R) (i32.const 38) (local.get $e))
+            (return)))
+        ;; rol / ror (3 / 4) are otherwise declined: a rotate writes only CF and OF and
         ;; leaves ZF/SF/PF from the instruction before it ($set_flags_rotate),
         ;; which this compiler's one-result flag record cannot express. It
         ;; used to model them as a result-producing op, so a `cmp / ror / jz`
@@ -1200,7 +1233,11 @@
         (if (i32.eq (local.get $reg) (i32.const 3))
           (then (call $uc_fin (local.get $R) (i32.const 13) (local.get $e)) (return)))
         ;; mul/imul/div/idiv r/m32: EDX:EAX (kinds 25/26)
-        (if (i32.and (global.get $uc_muldiv) (i32.eq (local.get $w) (i32.const 32)))
+        ;; $uc_muldiv bit 0 takes mul/imul (/4 /5), bit 1 div/idiv (/6 /7)
+        (if (i32.and (i32.ne (i32.and (global.get $uc_muldiv)
+                                      (select (i32.const 1) (i32.const 2) (i32.lt_u (local.get $reg) (i32.const 6))))
+                             (i32.const 0))
+                     (i32.eq (local.get $w) (i32.const 32)))
           (then
             (i32.store offset=12 (local.get $R) (i32.and (local.get $reg) (i32.const 1)))
             (call $uc_fin (local.get $R)
@@ -1373,6 +1410,31 @@
             (call $uc_opr (local.get $O1) (global.get $uc_mr_reg) (i32.const 32))
             (i32.store offset=16 (local.get $R) (i32.const 32))
             (call $uc_fin (local.get $R) (i32.const 14) (local.get $e))
+            (return)))
+        ;; bswap r32 (kind 36)
+        (if (i32.and (global.get $uc_intx)
+                     (i32.and (i32.ge_u (local.get $b2) (i32.const 0xC8)) (i32.le_u (local.get $b2) (i32.const 0xCF))))
+          (then
+            (if (i32.ne (local.get $v) (i32.const 32)) (then (call $uc_unsup (local.get $R)) (return)))
+            (call $uc_opr (local.get $O0) (i32.and (local.get $b2) (i32.const 7)) (i32.const 32))
+            (i32.store offset=16 (local.get $R) (i32.const 32))
+            (call $uc_fin (local.get $R) (i32.const 36) (local.get $p))
+            (return)))
+        ;; shld / shrd r32, r32, imm8 (kind 37): register destination, a
+        ;; count that masks to 1..31
+        (if (i32.and (global.get $uc_intx)
+                     (i32.or (i32.eq (local.get $b2) (i32.const 0xA4)) (i32.eq (local.get $b2) (i32.const 0xAC))))
+          (then
+            (if (i32.ne (local.get $v) (i32.const 32)) (then (call $uc_unsup (local.get $R)) (return)))
+            (local.set $e (call $uc_modrm (local.get $p) (i32.const 32) (local.get $O0)))
+            (local.set $n (i32.and (call $uc_rd8 (local.get $e)) (i32.const 31)))
+            (if (i32.or (i32.ne (i32.load (local.get $O0)) (i32.const 1)) (i32.eqz (local.get $n)))
+              (then (call $uc_unsup (local.get $R)) (return)))
+            (call $uc_opr (local.get $O1) (global.get $uc_mr_reg) (i32.const 32))
+            (i32.store offset=12 (local.get $R) (i32.eq (local.get $b2) (i32.const 0xAC)))
+            (i32.store offset=16 (local.get $R) (i32.const 32))
+            (i32.store offset=28 (local.get $R) (local.get $n))
+            (call $uc_fin (local.get $R) (i32.const 37) (i32.add (local.get $e) (i32.const 1)))
             (return)))
         (if (i32.eq (local.get $b2) (i32.const 0x1F))
           (then
@@ -1677,6 +1739,9 @@
                                                 (i32.or (i32.eq (local.get $k) (i32.const 19))
                                                         (i32.eq (local.get $k) (i32.const 20))))))))
       (then (return (call $uc_regbit (i32.add (local.get $R) (i32.const 56))))))
+    (if (i32.or (i32.or (i32.eq (local.get $k) (i32.const 36)) (i32.eq (local.get $k) (i32.const 37)))
+                (i32.eq (local.get $k) (i32.const 38)))
+      (then (return (call $uc_regbit (i32.add (local.get $R) (i32.const 56))))))
     (if (i32.eq (local.get $k) (i32.const 8))
       (then (return (i32.or (call $uc_regbit (i32.add (local.get $R) (i32.const 56)))
                             (call $uc_regbit (i32.add (local.get $R) (i32.const 80)))))))
@@ -1750,8 +1815,9 @@
   (func $uc_flag_class (param $R i32) (result i32)
     (local $k i32)
     (local.set $k (call $uc_kind (local.get $R)))
-    (if (i32.or (i32.or (i32.eq (local.get $k) (i32.const 18)) (i32.eq (local.get $k) (i32.const 20)))
-                (i32.or (i32.eq (local.get $k) (i32.const 25)) (i32.eq (local.get $k) (i32.const 35))))
+    (if (i32.or (i32.or (i32.or (i32.eq (local.get $k) (i32.const 18)) (i32.eq (local.get $k) (i32.const 20)))
+                        (i32.or (i32.eq (local.get $k) (i32.const 25)) (i32.eq (local.get $k) (i32.const 35))))
+                (i32.or (i32.eq (local.get $k) (i32.const 37)) (i32.eq (local.get $k) (i32.const 38))))
       (then (return (i32.const 3))))
     ;; (U)COMISS / (U)COMISD write the whole record into the globals
     (if (i32.eq (local.get $k) (i32.const 34))
@@ -1903,6 +1969,8 @@
                           (i32.const 6) (i32.const 0) (i32.const 0))
         (call $uc_ref_set (i32.add (local.get $R) (i32.const 196)) (i32.const 1) (local.get $a)
                           (i32.const 8) (i32.const 0) (i32.const 0))
+        (call $uc_ref_set (i32.add (local.get $R) (i32.const 216)) (i32.const 1) (local.get $a)
+                          (i32.const 9) (i32.const 0) (i32.const 0))
         (return)))
     (if (i32.eq (local.get $k) (i32.const 14))
       (then
@@ -2958,8 +3026,8 @@
       (br $l)))
     (i32.const 0))
 
-  ;; Does R (flag class 3) skip writing its flag record? Shift-by-CL (18)
-  ;; and mul (25) drop the record when no consumer reads the flags after
+  ;; Does R (flag class 3) skip writing its flag record? Shift-by-CL (18),
+  ;; shld/shrd imm (37) and mul (25) drop the record when no consumer reads the flags after
   ;; them (their lowerings test the same $uc_live_out). $uc_step then marks
   ;; the state D, not G, so a consumer the liveness pass missed declines
   ;; instead of reading an older record out of the globals. adc/sbb (20)
@@ -2967,7 +3035,8 @@
   (func $uc_rec_skip (param $R i32) (result i32)
     (local $k i32)
     (local.set $k (call $uc_kind (local.get $R)))
-    (if (i32.eqz (i32.or (i32.eq (local.get $k) (i32.const 18)) (i32.eq (local.get $k) (i32.const 25))))
+    (if (i32.eqz (i32.or (i32.or (i32.eq (local.get $k) (i32.const 18)) (i32.eq (local.get $k) (i32.const 25)))
+                         (i32.or (i32.eq (local.get $k) (i32.const 37)) (i32.eq (local.get $k) (i32.const 38)))))
       (then (return (i32.const 0))))
     (i32.eqz (call $uc_live_out (local.get $R))))
 
@@ -3000,7 +3069,10 @@
           (i32.or (i32.or (call $uc_is_branch (local.get $R)) (call $uc_touches_mem (local.get $R)))
                   (i32.or (i32.or (call $uc_flag (local.get $R) (i32.const 4)) (call $uc_flag (local.get $R) (i32.const 16)))
                           (i32.and (i32.ne (local.get $out) (i32.const 0))
-                                   (i32.ne (call $uc_flag_class (local.get $R)) (i32.const 2))))))
+                                   (i32.and (i32.ne (call $uc_flag_class (local.get $R)) (i32.const 2))
+                                            ;; shld/shrd imm (37) overwrites the
+                                            ;; whole record and reads none of it
+                                            (i32.ne (call $uc_kind (local.get $R)) (i32.const 37)))))))
         (if (i32.ne (local.get $li) (call $uc_flag (local.get $R) (i32.const 8)))
           (then
             (i32.store offset=40 (local.get $R) (i32.xor (i32.load offset=40 (local.get $R)) (i32.const 8)))
@@ -4665,6 +4737,95 @@
         (call $uc_o2 (i32.const 2) (call $uc_aR (i32.load offset=4 (local.get $O0))) (call $uc_aR (i32.load offset=4 (local.get $O1))))
         (call $uc_o2 (i32.const 2) (call $uc_aR (i32.load offset=4 (local.get $O1))) (local.get $t))
         (return (i32.const 0))))
+    ;; bswap r32: 07d BSWAP straight into the register ($th_bswap, no flags)
+    (if (i32.eq (local.get $k) (i32.const 36))
+      (then
+        (local.set $A (call $uc_read (local.get $O0) (local.get $R) (i32.const 1)))
+        (call $uc_o2 (i32.const 115) (call $uc_aR (i32.load offset=4 (local.get $O0))) (call $uc_rawof (local.get $A)))
+        (return (i32.const 0))))
+    ;; rol / ror r32 by n (an immediate 1..31, or CL & 31), as $do_shift:
+    ;;   rol r = x<<n | x>>(32-n)   CF = bit 0 of r   OF = bit 31 of r ^ CF
+    ;;   ror r = x>>n | x<<(32-n)   CF = bit 31 of r  OF = bit 31 ^ bit 30 of r
+    ;; The engine's variable shifts mask their count like wasm's, so a CL
+    ;; count of 0 gives x | x = x. ZF/SF/PF/AF are the incoming record's: when
+    ;; the flags are live after it, that record is written to the globals
+    ;; and ROTF packs the four with the new CF/OF ($set_flags_rotate); a
+    ;; count of 0 leaves it as it was. Else no record (state D).
+    (if (i32.eq (local.get $k) (i32.const 38))
+      (then
+        (local.set $op (i32.load offset=12 (local.get $R)))
+        (local.set $n (i32.load offset=28 (local.get $R)))
+        (local.set $A (call $uc_read (local.get $O0) (local.get $R) (i32.const 1)))
+        (local.set $src (call $uc_rawof (local.get $A)))
+        (local.set $vx (call $uc_scratch))
+        (local.set $vy (call $uc_scratch))
+        (local.set $t (call $uc_aT (i32.const 6) (local.get $a)))
+        (if (local.get $n)
+          (then
+            (call $uc_o3 (select (i32.const 11) (i32.const 10) (local.get $op)) (local.get $vx) (local.get $src) (call $uc_aN (local.get $n)))
+            (call $uc_o3 (select (i32.const 10) (i32.const 11) (local.get $op)) (local.get $vy) (local.get $src)
+                         (call $uc_aN (i32.sub (i32.const 32) (local.get $n))))
+            (call $uc_o3 (i32.const 6) (local.get $t) (local.get $vx) (local.get $vy))
+            (local.set $vl1 (call $uc_aC (local.get $n))))
+          (else
+            (local.set $vl1 (call $uc_scratch))
+            (call $uc_o3 (i32.const 9) (local.get $vl1) (call $uc_aR (i32.const 1)) (call $uc_aN (i32.const 31)))
+            (call $uc_o3 (i32.const 4) (local.get $vy) (call $uc_aC (i32.const 32)) (local.get $vl1))
+            (call $uc_o3 (select (i32.const 44) (i32.const 43) (local.get $op)) (local.get $vx) (local.get $src) (local.get $vl1))
+            (call $uc_o3 (select (i32.const 43) (i32.const 44) (local.get $op)) (local.get $vy) (local.get $src) (local.get $vy))
+            (call $uc_o3 (i32.const 6) (local.get $t) (local.get $vx) (local.get $vy))))
+        (if (call $uc_live_out (local.get $R))
+          (then
+            (local.set $n (call $uc_rec (global.get $uc_x_m) (global.get $uc_x_md)
+                                        (global.get $uc_x_c) (global.get $uc_x_cd)))
+            (if (local.get $n) (then (return (local.get $n))))
+            (local.set $v (call $uc_scratch))
+            (local.set $vx (call $uc_scratch))
+            (if (local.get $op)
+              (then
+                (call $uc_o3 (i32.const 11) (local.get $v) (local.get $t) (call $uc_aN (i32.const 31)))
+                (call $uc_o3 (i32.const 11) (local.get $vx) (local.get $t) (call $uc_aN (i32.const 30)))
+                (call $uc_o3 (i32.const 7) (local.get $vx) (local.get $vx) (local.get $v)))
+              (else
+                (call $uc_o3 (i32.const 9) (local.get $v) (local.get $t) (call $uc_aN (i32.const 1)))
+                (call $uc_o3 (i32.const 11) (local.get $vx) (local.get $t) (call $uc_aN (i32.const 31)))
+                (call $uc_o3 (i32.const 7) (local.get $vx) (local.get $vx) (local.get $v))))
+            (call $uc_o3 (i32.const 116) (local.get $v) (local.get $vx) (local.get $vl1))))
+        (call $uc_write (local.get $O0) (local.get $t))
+        (return (i32.const 0))))
+    ;; shld / shrd r32, r32, n (1 <= n <= 31), as $th_shld / $th_shrd:
+    ;;   shrd r = dst>>n | src<<(32-n)   CF = bit n-1 of dst
+    ;;   shld r = dst<<n | src>>(32-n)   CF = bit 32-n of dst
+    ;; and $set_flags_double_shift's record: flag_op 8, a CF, b OF =
+    ;; ((dst^r)>>31)&1, res r, sign shift 31 -- the five fields REC writes,
+    ;; so no incoming record is needed. Only when the flags are live after
+    ;; it ($uc_rec_skip says the same).
+    (if (i32.eq (local.get $k) (i32.const 37))
+      (then
+        (local.set $op (i32.load offset=12 (local.get $R)))
+        (local.set $n (i32.load offset=28 (local.get $R)))
+        (local.set $A (call $uc_read (local.get $O0) (local.get $R) (i32.const 1)))
+        (local.set $B (call $uc_read (local.get $O1) (local.get $R) (i32.const 2)))
+        (local.set $src (call $uc_rawof (local.get $A)))
+        (local.set $vx (call $uc_scratch))
+        (local.set $vy (call $uc_scratch))
+        (call $uc_o3 (select (i32.const 11) (i32.const 10) (local.get $op)) (local.get $vx) (local.get $src) (call $uc_aN (local.get $n)))
+        (call $uc_o3 (select (i32.const 10) (i32.const 11) (local.get $op)) (local.get $vy) (call $uc_rawof (local.get $B))
+                     (call $uc_aN (i32.sub (i32.const 32) (local.get $n))))
+        (local.set $t (call $uc_aT (i32.const 6) (local.get $a)))
+        (call $uc_o3 (i32.const 6) (local.get $t) (local.get $vx) (local.get $vy))
+        (if (call $uc_live_out (local.get $R))
+          (then
+            (local.set $v (call $uc_scratch))
+            (call $uc_o3 (i32.const 11) (local.get $v) (local.get $src)
+                         (call $uc_aN (select (i32.sub (local.get $n) (i32.const 1)) (i32.sub (i32.const 32) (local.get $n)) (local.get $op))))
+            (call $uc_o3 (i32.const 9) (local.get $v) (local.get $v) (call $uc_aN (i32.const 1)))
+            (local.set $vx (call $uc_scratch))
+            (call $uc_o3 (i32.const 7) (local.get $vx) (local.get $src) (local.get $t))
+            (call $uc_o3 (i32.const 11) (local.get $vx) (local.get $vx) (call $uc_aN (i32.const 31)))
+            (call $uc_o5 (i32.const 28) (call $uc_aN (i32.const 8)) (local.get $v) (local.get $vx) (local.get $t) (call $uc_aN (i32.const 31)))))
+        (call $uc_write (local.get $O0) (local.get $t))
+        (return (i32.const 0))))
     (if (i32.eq (local.get $k) (i32.const 12))
       (then
         (local.set $A (call $uc_read (local.get $O0) (local.get $R) (i32.const 1)))
@@ -4753,6 +4914,16 @@
         (call $uc_o3 (select (i32.const 10) (select (i32.const 11) (i32.const 12) (i32.eq (local.get $op) (i32.const 1)))
                              (i32.eqz (local.get $op)))
                      (local.get $t) (local.get $src) (call $uc_aN (i32.load offset=28 (local.get $R))))
+        ;; OF as $do_shift records it (flag_b of $set_flags_basic_shift):
+        ;; shl bit w-1 of the result ^ CF, shr bit w-1 of the operand, sar 0.
+        ;; Only shr's needs the operand, which the result no longer holds, so
+        ;; only shr pays here (one op: src is zero-extended at w); $uc_rec's
+        ;; kind 9 derives shl's and sar's when it writes the record.
+        (if (i32.and (i32.eq (local.get $op) (i32.const 1))
+                     (call $uc_demand_has (i32.const 3) (i32.const 0) (local.get $a)))
+          (then
+            (call $uc_o3 (i32.const 11) (call $uc_aT (i32.const 9) (local.get $a)) (local.get $src)
+                         (call $uc_aN (i32.sub (local.get $w) (i32.const 1))))))
         (call $uc_write (local.get $O0) (local.get $t))
         (return (i32.const 0))))
     ;; shl/shr/sar r/m, cl, as $do_shift computes it for every masked count:
@@ -4799,7 +4970,17 @@
             (if (i32.lt_u (local.get $w) (i32.const 32))
               (then (local.set $vx (call $uc_scratch))
                     (call $uc_o3 (i32.const 9) (local.get $vx) (local.get $t) (call $uc_aN (call $uc_mask (local.get $w))))))
-            (call $uc_o5 (i32.const 28) (call $uc_aN (i32.const 7)) (call $uc_aC (i32.const 0)) (local.get $v)
+            ;; OF ($set_flags_basic_shift's flag_b): shl bit w-1 of the
+            ;; result ^ CF, shr bit w-1 of the operand, sar 0
+            (local.set $vy (call $uc_aC (i32.const 0)))
+            (if (i32.lt_u (local.get $op) (i32.const 2))
+              (then
+                (local.set $vy (call $uc_scratch))
+                (call $uc_o3 (i32.const 11) (local.get $vy) (select (local.get $vx) (local.get $src) (i32.eqz (local.get $op)))
+                             (call $uc_aN (i32.sub (local.get $w) (i32.const 1))))
+                ;; (vx is the w-bit result, src zero-extended: already 0/1)
+                (if (i32.eqz (local.get $op)) (then (call $uc_o3 (i32.const 7) (local.get $vy) (local.get $vy) (local.get $v))))))
+            (call $uc_o5 (i32.const 28) (call $uc_aN (i32.const 8)) (local.get $v) (local.get $vy)
                          (local.get $vx) (call $uc_aN (i32.sub (local.get $w) (i32.const 1))))
             (call $uc_label (local.get $vl2))))
         (call $uc_write (local.get $O0) (local.get $t))
@@ -5473,7 +5654,7 @@
   ;; Write the lazy flag record for state (m, md, c, cd) into the globals.
   (func $uc_rec (param $m i32) (param $md i32) (param $c i32) (param $cd i32) (result i32)
     (local $rk i32) (local $w i32) (local $sh i64) (local $Z i64) (local $A i64) (local $B i64)
-    (local $Rv i64) (local $cf i64) (local $err i32) (local $pa i32) (local $pb i32)
+    (local $Rv i64) (local $cf i64) (local $err i32) (local $pa i32) (local $pb i32) (local $op i32)
     (if (i32.eq (local.get $m) (global.get $UC_G)) (then (return (i32.const 0))))
     (if (i32.eq (local.get $m) (global.get $UC_D)) (then (return (i32.const 15))))
     (local.set $rk (call $uc_rkind (local.get $m)))
@@ -5569,11 +5750,24 @@
         (return (i32.const 0))))
     (if (i32.eq (local.get $rk) (i32.const 9))
       (then
-        ;; $set_flags_shift records 31; the 8/16-bit handlers then set 7/15.
+        ;; $set_flags_basic_shift: raw mode 8, flag_a CF, flag_b OF, sign
+        ;; shift 31; the 8/16-bit handlers then set 7/15.
+        ;; OF: sar 0; shr the shift's own temp (bit w-1 of the operand);
+        ;; shl bit w-1 of the result ^ CF, derived here so a loop whose
+        ;; record is only written at its exits pays nothing per iteration.
         (call $uc_demand_add (i32.const 2) (i32.const 0) (local.get $m))
         (local.set $Rv (call $uc_valof (call $uc_pref (local.get $m) (i32.const 3) (local.get $md)) (local.get $w) (i32.const 0)))
-        (call $uc_o5 (i32.const 28) (call $uc_aN (i32.const 7)) (local.get $Z) (call $uc_aT (i32.const 8) (local.get $m))
-                     (local.get $Rv) (local.get $sh))
+        (local.set $op (i32.load offset=12 (call $uc_prod_rec (local.get $m))))
+        (local.set $B (local.get $Z))
+        (if (i32.eq (local.get $op) (i32.const 1))
+          (then (call $uc_demand_add (i32.const 3) (i32.const 0) (local.get $m))
+                (local.set $B (call $uc_aT (i32.const 9) (local.get $m)))))
+        (if (i32.eqz (local.get $op))
+          (then (local.set $B (call $uc_scratch))
+                (call $uc_o3 (i32.const 11) (local.get $B) (local.get $Rv) (local.get $sh))
+                (call $uc_o3 (i32.const 7) (local.get $B) (local.get $B) (call $uc_aT (i32.const 8) (local.get $m)))))
+        (call $uc_o5 (i32.const 28) (call $uc_aN (i32.const 8)) (call $uc_aT (i32.const 8) (local.get $m))
+                     (local.get $B) (local.get $Rv) (local.get $sh))
         (return (i32.const 0))))
     (if (i32.eq (local.get $rk) (i32.const 10))
       (then
@@ -7934,9 +8128,14 @@
   ;; --uop-muldiv / --uop-icall / --uop-iat ($uc_muldiv and friends): each
   ;; takes effect for programs compiled from now on (drops the rest).
   (func (export "set_uop_muldiv") (param $flag i32)
-    (global.set $uc_muldiv (i32.ne (local.get $flag) (i32.const 0)))
+    (global.set $uc_muldiv (i32.and (local.get $flag) (i32.const 3)))
     (call $uop_flush))
   (func (export "get_uop_muldiv") (result i32) (global.get $uc_muldiv))
+  ;; --no-uop-intx: kinds 36/37/38 (bswap, shld/shrd imm, rol/ror r32) off, from now on
+  (func (export "set_uop_intx") (param $flag i32)
+    (global.set $uc_intx (i32.ne (local.get $flag) (i32.const 0)))
+    (call $uop_flush))
+  (func (export "get_uop_intx") (result i32) (global.get $uc_intx))
   (func (export "set_uop_icall") (param $flag i32)
     (global.set $uc_icall (i32.ne (local.get $flag) (i32.const 0)))
     (call $uop_flush))

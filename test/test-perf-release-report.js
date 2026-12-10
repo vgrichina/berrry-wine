@@ -97,4 +97,49 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
   assert.match(md, /\| g \| instructions \| 1\.000 G \| 1\.100 G \| \+10\.00% \|/);
   assert.match(md, /\| micro\/alu \|/);
 }
+// 8. Step-pinned rows (docs/perf-comparable-design.md): primary is native
+// instructions per counted step; equal guest branches = exact work, within 5% =
+// equivalent (still compared), beyond = void; unequal steps = void.
+{
+  const pw = [{ id: 'p', group: 'game', class: 'gameplay', pin: { addr: '0x1', start: 10, frames: 100, maxBatches: 50 } }];
+  const pinned = (build, insns, steps, branches, pages = {}) => ({ build, workload: 'p', rep: 0, group: 'game', exit: 0,
+    perf: { instructions: insns, 'task-clock': 10 }, blocks: branches,
+    pin: { framesCounted: steps, blocks: branches, openFrames: 10, openPages: pages, closePages: pages } });
+  const exact = R.analyze({ workloads: pw, rows: [pinned('baseline', 100e6, 100, 5000, { a: '1', b: '2' }), pinned('candidate', 90e6, 100, 5000, { a: '1', b: '3' })] });
+  assert.equal(exact[0].primary, 'instructionsPerStep');
+  assert.equal(exact[0].builds.baseline.metrics.instructionsPerStep.median, 1e6);
+  assert.equal(exact[0].work, 'exact');
+  assert.equal(exact[0].class, 'gameplay');
+  assert.equal(exact[0].verdict, 'improved');
+  assert.deepEqual(exact[0].dataPages.open, { differ: 1, pages: 2 });
+    const eq = R.analyze({ workloads: pw, rows: [pinned('baseline', 100e6, 100, 5000), pinned('candidate', 101e6, 100, 5150)] });
+  assert.equal(eq[0].work, 'equivalent');
+  assert.equal(eq[0].verdict, 'same');
+  const diff = R.analyze({ workloads: pw, rows: [pinned('baseline', 100e6, 100, 5000), pinned('candidate', 50e6, 100, 2500)] });
+  assert.equal(diff[0].work, 'different');
+  assert.equal(diff[0].verdict, 'void');
+  const near = R.analyze({ workloads: pw, rows: [pinned('baseline', 100e6, 100, 5000), pinned('candidate', 101e6, 101, 5050)] });
+  assert.equal(near[0].work, 'equivalent');
+  assert.equal(near[0].verdict, 'same');
+  const steps = R.analyze({ workloads: pw, rows: [pinned('baseline', 100e6, 100, 5000), pinned('candidate', 100e6, 110, 5500)] });
+  assert.equal(steps[0].verdict, 'void');
+  const md = R.summaryMarkdown({ series: exact, reps: 1, wallSeconds: 1, box: { cpuModel: 'X', vcpu: 4, node: 'v24', v8: '13' },
+    builds: { baseline: { label: 'r1', commit: 'a'.repeat(40), wasmBytes: 1 }, candidate: { label: 'main', commit: 'b'.repeat(40), wasmBytes: 1 } } });
+  assert.match(md, /\| p \| instructionsPerStep \| 1\.00 M \| 0\.90 M \| -10\.00% \|.*improved \(exact work\)/);
+  // History and story: a "work changed" void marks the candidate point; a game
+  // with a `_steps` twin is charted by the twin only, pinned charts first.
+  const B2 = { label: 'r1', commit: 'a'.repeat(40), commitDate: '2026-10-01' };
+  const C2 = { label: 'r2', commit: 'b'.repeat(40), commitDate: '2026-10-02' };
+  const steprun = { finishedAt: '2026-12-10', box: { cpuModel: 'X' }, builds: { baseline: B2, candidate: C2 },
+    series: diff.map(s => ({ ...s, id: 'g_steps', group: 'game' })) };
+  const hs = R.history([steprun], { boxCpu: 'X' });
+  assert.equal(hs[0].class, 'gameplay');
+  assert.deepEqual(hs[0].points.map(q => q.workChanged), [false, true]);
+  const batch = { id: 'g', group: 'game', primary: 'instructions', points: [{ commit: 'a', label: 'r1', value: 1e9, workChanged: false }] };
+  const other = { id: 'h', group: 'game', primary: 'instructions', points: batch.points };
+  assert.deepEqual(R.storyGames([batch, other, ...hs]).map(x => x.id), ['g_steps', 'h']);
+  const sb = R.storyBlock({ generatedAt: '2026-12-10', box: 'X', series: [batch, other, ...hs] });
+  assert.match(sb, /M instructions per game step/);
+  assert.doesNotMatch(sb, /aria-label="g: /);
+}
 console.log('PASS test-perf-release-report');

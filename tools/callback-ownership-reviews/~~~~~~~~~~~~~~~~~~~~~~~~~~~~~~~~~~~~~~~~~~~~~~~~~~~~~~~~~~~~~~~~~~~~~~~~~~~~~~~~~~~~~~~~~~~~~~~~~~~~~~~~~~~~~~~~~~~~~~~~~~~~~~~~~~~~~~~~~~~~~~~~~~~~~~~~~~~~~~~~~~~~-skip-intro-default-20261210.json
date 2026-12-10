@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "e7c93a293fa23ef1c0eadb0db3a9fc80281f71aa50e1b233695b0f8bea824db2",
+      "sha256": "6dbe39957071591ddc101a1a8b77cf886afb3a0fa1612a418043e1e5d01af595",
+      "reason": "Review 20261210 skip-intro default: launchAppInner applies the app skipIntro args/INI/registry by default (pure skipIntroWanted URL/localStorage decision, browserSkipIntro drops scripted presses) before boot, through the same paths as before. No callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

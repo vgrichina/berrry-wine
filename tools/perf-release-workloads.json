@@ -21,7 +21,8 @@
    "window": [
     2000,
     5000
-   ]
+   ],
+   "class": "gameplay"
   },
   {
    "id": "moorhuhn",
@@ -448,7 +449,8 @@
    "window": [
     800,
     5900
-   ]
+   ],
+   "class": "gameplay"
   },
   {
    "id": "castle_gm5",
@@ -554,7 +556,8 @@
    ],
    "syncApps": [
     "castle_gm5"
-   ]
+   ],
+   "class": "gameplay"
   },
   {
    "id": "jazz2",
@@ -1115,7 +1118,8 @@
    "window": [
     14500,
     25000
-   ]
+   ],
+   "class": "gameplay"
   },
   {
    "id": "quake2_soft",
@@ -1273,7 +1277,8 @@
    "window": [
     1200,
     2400
-   ]
+   ],
+   "class": "gameplay"
   },
   {
    "id": "starcraft",
@@ -1309,7 +1314,8 @@
    "window": [
     4800,
     5300
-   ]
+   ],
+   "class": "gameplay"
   },
   {
    "id": "heroes3",
@@ -1453,7 +1459,8 @@
     2445
    ],
    "source": "scratch/runs/20261210T0500Z-h3-profile (h3.js seed route + active-window-config.json route)",
-   "note": ""
+   "note": "",
+   "class": "gameplay"
   },
   {
    "id": "startup_notepad",
@@ -1464,7 +1471,8 @@
    ],
    "input": [],
    "window": null,
-   "maxBatches": 60
+   "maxBatches": 60,
+   "class": "startup"
   },
   {
    "id": "startup_calc",
@@ -1475,13 +1483,15 @@
    ],
    "input": [],
    "window": null,
-   "maxBatches": 60
+   "maxBatches": 60,
+   "class": "startup"
   },
   {
    "id": "micro",
    "group": "micro",
    "kind": "micro",
-   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)"
+   "what": "tools/perf-micro.js synthetic x86 hot loops (one row per shape)",
+   "class": "micro"
   },
   {
    "id": "api_storm",
@@ -1495,7 +1505,8 @@
     50,
     2000
    ],
-   "perApiCall": true
+   "perApiCall": true,
+   "class": "micro"
   },
   {
    "id": "thread_pingpong",
@@ -1509,7 +1520,8 @@
     50,
     4000
    ],
-   "perApiCall": true
+   "perApiCall": true,
+   "class": "micro"
   },
   {
    "id": "raster",
@@ -1522,7 +1534,8 @@
     "--json"
    ],
    "jsonStart": "{",
-   "what": "software D3D9 rasterizer, one 640x480 quad: sliver (setup only), flat8 (8-op pixel shader VM), bilinear (texture sampling)"
+   "what": "software D3D9 rasterizer, one 640x480 quad: sliver (setup only), flat8 (8-op pixel shader VM), bilinear (texture sampling)",
+   "class": "micro"
   },
   {
    "id": "gdi_blit",
@@ -1534,7 +1547,8 @@
     "--json"
    ],
    "jsonStart": "[",
-   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600"
+   "what": "WAT GDI rasterizer BitBlt/StretchBlt paths, 800x600",
+   "class": "micro"
   },
   {
    "id": "mcm",
@@ -1569,7 +1583,8 @@
     185000
    ],
    "source": "docs/d3d-backend-coverage.md mcm route; scratch/runs/20261210T0630Z-x87-refold",
-   "note": "extra: runs only with --variant or --workloads=mcm"
+   "note": "extra: runs only with --variant or --workloads=mcm",
+   "class": "gameplay"
   },
   {
    "id": "ut2003",
@@ -1590,7 +1605,50 @@
     290
    ],
    "source": "docs/re-notes/unreal-family-demos.md route; window ends before the software-D3D crash (batch 298 under --branch-clock, main 208dcdabd)",
-   "note": "extra: runs only with --variant or --workloads=ut2003"
+   "note": "extra: runs only with --variant or --workloads=ut2003",
+   "class": "intro"
+  },
+  {
+   "id": "starcraft_steps",
+   "from": "starcraft",
+   "group": "game",
+   "class": "gameplay",
+   "what": "StarCraft Terran mission 1, window pinned to the game step (0x4b29f0) steps 500..2000",
+   "pin": {
+    "addr": "0x4b29f0",
+    "start": 500,
+    "frames": 1500,
+    "maxBatches": 6000
+   },
+   "note": "step-pinned twin of starcraft (docs/perf-comparable-design.md)"
+  },
+  {
+   "id": "moorhuhn_steps",
+   "from": "moorhuhn",
+   "group": "game",
+   "class": "gameplay",
+   "what": "Moorhuhn shooting round, window pinned to the game step (0x408780) steps 200..1200",
+   "pin": {
+    "addr": "0x408780",
+    "start": 200,
+    "frames": 1000,
+    "maxBatches": 3000
+   },
+   "note": "step-pinned twin of moorhuhn (docs/perf-comparable-design.md)"
+  },
+  {
+   "id": "jazz2_steps",
+   "from": "jazz2",
+   "group": "game",
+   "class": "gameplay",
+   "what": "Jazz Jackrabbit 2 level, window pinned to the per-frame Blt return (0x496a75) steps 3000..4500",
+   "pin": {
+    "addr": "0x496a75",
+    "start": 3000,
+    "frames": 1500,
+    "maxBatches": 26000
+   },
+   "note": "step-pinned twin of jazz2; 0x496a75 = return of the one Blt per frame (docs/re-notes/jazz2-demo.md, 2026-10-10)"
   }
  ]
 }

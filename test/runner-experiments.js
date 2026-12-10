@@ -67,15 +67,24 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   // push's temp (07e $uc_sp_block). Opt-in: an elided slot is not in guest
   // memory while the pair is open. docs/uop-tier-design.md.
   const aggrWanted = () => uopWanted() && (hasFlag('aggressive-stack') || (appPolicy() || {}).aggressiveStack === true);
+  // mul/imul r/m32 (F7 /4 /5, 07e kind 25) on by default since 2026-12-10;
+  // --no-uop-muldiv or `uopMuldiv: false` turns it off. div/idiv (/6 /7,
+  // kind 26) stays opt-in: --uop-muldiv-mask=3 (bit 0 mul/imul, bit 1
+  // div/idiv). A divide that would fault leaves the program at the div,
+  // threaded code raises. docs/uop-tier-design.md §36.
+  const muldivWanted = () => uopWanted() && !hasFlag('no-uop-muldiv') && (appPolicy() || {}).uopMuldiv !== false;
+  // --uop-muldiv-mask=N: bit 0 mul/imul, bit 1 div/idiv; bare --uop-muldiv
+  // (the old opt-in) still means both
+  const muldivMask = () => (muldivWanted() ? +getArg('uop-muldiv-mask', hasFlag('uop-muldiv') ? 3 : 1) : 0);
+  // bswap r32 and shld/shrd r32,r32,imm8 (07e kinds 36/37; on by default,
+  // --no-uop-intx or `uopIntx: false`). docs/uop-tier-design.md §36.
+  const intxWanted = () => uopWanted() && !hasFlag('no-uop-intx') && (appPolicy() || {}).uopIntx !== false;
   // Opt-in tier widenings, each its own A/B arm (07e):
-  //   --uop-muldiv  mul/imul/div/idiv r/m32 (F7 /4-/7); a divide that would
-  //                 fault leaves the program at the div, threaded code raises.
   //   --uop-icall   call [reg+disp] / call [reg] / call reg (FF /2) with a
   //                 guarded inline cache of the target the slot held at
   //                 compile time; a mismatch leaves at the call.
   //   --uop-iat     call [abs] into a guest DLL, the same guard; a target in
   //                 the thunk zone stays an exit.
-  const muldivWanted = () => uopWanted() && (hasFlag('uop-muldiv') || (appPolicy() || {}).uopMuldiv === true);
   const icallWanted = () => uopWanted() && (hasFlag('uop-icall') || (appPolicy() || {}).uopIcall === true);
   const iatWanted = () => uopWanted() && (hasFlag('uop-iat') || (appPolicy() || {}).uopIat === true);
   //   --uop-sse     the XMM forms (07e kind 34): each instruction one 07d op
@@ -85,7 +94,7 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
   //   --uop-sse-native (with --uop-sse) the hot XMM forms as 07d ops of
   //                 their own (120-142), the 06c arm inline, no handler call
   const sseNativeWanted = () => sseWanted() && (hasFlag('uop-sse-native') || (appPolicy() || {}).uopSseNative === true);
-  const WIDEN = [['set_uop_muldiv', muldivWanted], ['set_uop_icall', icallWanted], ['set_uop_iat', iatWanted],
+  const WIDEN = [['set_uop_icall', icallWanted], ['set_uop_iat', iatWanted],
     ['set_uop_sse', sseWanted], ['set_uop_sse_native', sseNativeWanted]];
   // MMX (07e kind 27, on by default; --no-uop-mmx or `uopMmx: false` on the
   // app turns it off): MMX instructions lowered into the program over the
@@ -423,6 +432,8 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
     inheritWasm('set_uop_x87', uopX87Wanted() ? 1 : 0);
     inheritWasm('set_uop_x87_native', uopX87NativeWanted() ? 1 : 0);
     inheritWasm('set_uop_leave', uopLeaveWanted() ? 1 : 0);
+    inheritWasm('set_uop_muldiv', muldivMask());
+    inheritWasm('set_uop_intx', intxWanted() ? 1 : 0);
     for (const [setter, wanted] of WIDEN) if (wanted()) inheritWasm(setter, 1);
     if (traceWanted()) {
       if (TRACE_LIMITS[0] || TRACE_LIMITS[1]) inheritWasm('set_uop_trace_limits', TRACE_LIMITS[0], TRACE_LIMITS[1]);
@@ -491,6 +502,8 @@ function createRunnerExperiments({ hasFlag, getArg, env = process.env, log = con
       if (available('set_uop_x87')) set('set_uop_x87', uopX87Wanted() ? 1 : 0);
       if (available('set_uop_x87_native')) set('set_uop_x87_native', uopX87NativeWanted() ? 1 : 0);
       if (available('set_uop_leave')) set('set_uop_leave', uopLeaveWanted() ? 1 : 0);
+      if (available('set_uop_muldiv')) set('set_uop_muldiv', muldivMask());
+      if (available('set_uop_intx')) set('set_uop_intx', intxWanted() ? 1 : 0);
       if (traceWanted() && available('set_uop_trace_limits')) {
         if (TRACE_LIMITS[0] || TRACE_LIMITS[1]) set('set_uop_trace_limits', TRACE_LIMITS[0], TRACE_LIMITS[1]);
       }

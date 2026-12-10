@@ -194,6 +194,7 @@ The CLI has no WebGL, so CLI Glide, OpenGL and D3D runs use the software GPU exe
 3. **µop tier: accept `rol/ror r32,cl` and `mov r8,r/m8` heads.**
    - In Unreal these are 36% of all executed blocks, still threaded: the fire.dll texture loops and the softdrv span setup.
    - Threaded handlers, decode and translation are about 20% of Unreal CPU. Expect **~10–15% on Unreal SoftDrv** and ~3–5% on Deus Ex.
+   - **Outcome (2026-12-10, uop-tier-design.md §36.4):** `rol/ror r32,cl` is lowered (kind 38, exact rotate flags). Measured −0.44% instructions on Unreal Nyleve, +0.02% on Deus Training (3 reps, same frames). The 36% was the whole threaded share, not these heads (~15% of threaded entries). The softdrv span heads now decline loop-too-big (132–160 insns); retry-ladder bit 8 compiles them but does not pay (+0.2%). `fire.dll`'s `mov r8,r/m8` is not a missing form: the texture code patches its own disp32 operands, so the volatile-code table refuses them; it needs a run-time-displacement operand (follow-up). Evidence `scratch/runs/20261210T1240Z-uop-int-forms/`.
 4. **The engine and UnrealScript path: call-heavy and poorly covered.**
    - This path is threaded (Deus Ex `core.dll` is 44% of threaded entries) and full of x87 outside the tier.
    - Under Glide it becomes the frame: 55% threaded + x87, plus 13% decode.

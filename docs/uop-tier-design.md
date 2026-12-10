@@ -5006,7 +5006,8 @@ of the µop stack still had to be landed default-on.
 | FS push m32 (0x4000000) | not landed (patch only) | §31.4 |
 | zero-idiom fold | not landed (patch only) | §32.2 |
 | `--uop-sse --uop-sse-native`, ladder bit 8 | off | §25, this section |
-| `--uop-icall`, `--uop-muldiv`, `--uop-iat`, `--aggressive-stack` | off | §15, §24 |
+| `--uop-icall`, `--uop-iat`, `--aggressive-stack` | off | §15, §24 |
+| mul/imul r/m32 (muldiv mask bit 0); bswap, shld/shrd imm, rol/ror r32 (`--no-uop-intx`) | **on** since 2026-12-10; div/idiv (mask bit 1, `--uop-muldiv-mask=3`) off | §36 |
 | `--branch-clock` | off: a measurement clock, not a speed lever | below |
 | MMX in the tier | **declined**: `$uc_mmx_insn` returns 22 (`arg`) for every MMX form since `d1c848083` (2026-11-25) | below |
 
@@ -5498,4 +5499,200 @@ nothing beyond the null band.
   a loop the tier refuses, and the measurement is fold-on vs fold-off *with
   the tier on*. Before writing one for such a loop, check whether teaching 07e
   the refused form is cheaper: Heroes III's Miles loops are refused for
-  `bswap` and one-operand `imul m32`, not for anything x87.
+  `bswap` and one-operand `imul m32`, not for anything x87. Done in §36
+  (T1 dispatches −40%, Heroes III −5.8% instructions).
+
+## 36. Integer forms the Miles and SoftDrv loops were refused for (2026-12-10)
+
+§35.4 left one lever on Heroes III's Miles thread: teach 07e the forms its
+loops are refused for, instead of folding them. This section also covers two
+forms from the Deus Ex / Unreal profile
+(`docs/re-notes/deus-ex-unreal-where-time-goes-20261210.md`, lever 3).
+Evidence: `scratch/runs/20261210T1240Z-uop-int-forms/` (boxes bx_4g8duhhn
+and bx_65zfka6v). The commit A/B was against main 47aa4a602.
+
+### 36.1 What 07e lowers now
+
+| form | 07e kind | 07d | flags | switch |
+|---|---|---|---|---|
+| `bswap r32` | 36 | new op 115 BSWAP | none | `--no-uop-intx` |
+| `shld/shrd r32,r32,imm8` | 37 | existing shifts + OR | `$set_flags_double_shift`'s raw record (mode 8: CF, OF = sign change, result) | `--no-uop-intx` |
+| `rol/ror r32` by imm8, 1 or CL | 38 | new op 116 ROTF | exact mode 9 as `$set_flags_rotate` writes it | `--no-uop-intx` |
+| `mul/imul r/m32` (F7 /4 /5) | 25 | existing MULW/SETMULF | as before | `--uop-muldiv-mask` bit 0, **now default on** |
+| `div/idiv r/m32` (F7 /6 /7) | 26 | existing DIVW | as before | mask bit 1, **stays opt-in** (`--uop-muldiv-mask=3`; bare `--uop-muldiv` means 3) |
+
+- **Rotates.** A rotate writes CF and OF and keeps ZF/SF/PF/AF from the
+  record before it. That is why rotates were declined (§21: Indeo 4's
+  `cmp / ror / jz`).
+  - Kind 38 writes the incoming record to the globals first (`$uc_rec`; the
+    program declines if it cannot). ROTF then packs the old ZF/SF/PF/AF with
+    the new CF/OF into raw mode 9, exactly as `$set_flags_rotate` does.
+  - A CL count of 0 leaves the value (the engine's variable shifts mask like
+    wasm's, so `x<<0 | x>>32` is `x`) and the record (ROTF tests the count)
+    untouched.
+  - OF is computed for every count, as `$do_shift` does: rol `msb ^ CF`, ror
+    `bit31 ^ bit30`.
+  - Kind 38 skips the record entirely when no consumer reads it
+    (`$uc_rec_skip`).
+- **muldiv as a mask.** `$uc_muldiv` was a flag that was off. The A/B below
+  shows mul wins and div loses, so it is now a mask: `set_uop_muldiv(1)` is
+  the initializer, and the worker inheritance passes the mask through.
+
+### 36.2 A pre-existing shift-OF bug, and what fixing it cheaply took
+
+The fuzz cases found a divergence from threaded code: the tier's shift
+records (kinds 11 and 18) wrote **OF = 0**, while `$do_shift` has recorded
+mode 8 with `flag_b = OF` since 5113f1363. So `shl r,1; jl/jg/seto` read the
+wrong flag after a compiled shift. The new `shift-of` case pins it for
+shl/shr/sar by 1, by an immediate and by CL, through seto/setl/jg.
+
+The first fix computed OF at every shift whose record could be written
+anywhere. That cost **Heroes II +3.6% instructions** (attribution run: the
+same tree with the OF code disabled came out at +0.08%).
+
+The landed version computes OF only where it is needed:
+- **shl:** OF is bit w-1 of the result ^ CF. It is derived inside
+  `$uc_rec` from the result and the CF temp, so a loop pays nothing per
+  iteration; the two ops run only when a record is written.
+- **sar:** OF is the constant 0.
+- **shr:** OF is bit w-1 of the operand, which the result no longer holds.
+  It costs one SHRI at the shift, because `$uc_valof` zero-extends at w, so
+  no mask is needed.
+- **Kind 18:** dropped a redundant mask.
+
+After this change Heroes II is −0.03%.
+
+### 36.3 Census: Heroes III T1, window 1945..2445, `--branch-clock`
+
+c0 is main and c1 is the candidate. Both runs had the same 12,944,125 API
+calls and the same end frame.
+
+| | c0 | c1 |
+|---|---|---|
+| T1 dispatches | 229.7 M | 138.4 M |
+| threaded block entries in window | 16.97 M | 4.30 M |
+| raw x87 handlers | 129.5 M | 107.8 M |
+| H470 enters | 8.67 M | 2.49 M |
+| refused forms (weight) | imul 2.83 M, bswap 1.78 M (10 heads), lock inc/dec ~5.5 k each | lock dec 11.1 k, lock inc 5.6 k |
+| not taken: installed / no-verdict / live / no-backedge / poor / head-unsupported | 25.5 / 11.8 / 18.1 / 11.2 / 16.0 / 17.4 % | 48.3 / 32.3 / 11.6 / 5.1 / 2.2 / 0.4 % |
+
+- **No-backedge and poor heads.** The task listed these as their own
+  refusal. In c0 they were not: they were consequences of the imul/bswap
+  refusals.
+  - The mss32 resampler's `0x210192bf` was retired poor with its exit at the
+    refused `imul` (`+0x210192cd`).
+  - mp3dec's poor heads all exited at a refused bswap (`+0x220039f9`,
+    `+0x22003cca`).
+  - They went away with those forms; nothing was done for them directly.
+- **`lock` forms.** What remains is `lock inc/dec`: about 17 k entries in
+  the window, a single increment or decrement of a refcount. They are not
+  worth lowering (atomic RMW on shared guest memory), so they are left
+  declined.
+
+### 36.4 Unreal Nyleve and Deus Ex Training (gameplay windows 1550..2290, 1600..1990)
+
+These are full-boot censuses with the profile's gp.sh routes. Arms:
+`--no-uop-intx` vs default, same wasm.
+
+| | Unreal base | Unreal cand | Deus base | Deus cand |
+|---|---|---|---|---|
+| threaded block entries | 243.5 M | 238.2 M (−2.2%) | 56.5 M | 55.8 M (−1.3%) |
+| `rol cl` refusals (weight) | 10.2 M (4 heads) | 0 | 1.12 M (5 heads) | 0 |
+| loop-too-big (share of not-taken) | 0 | 5.1% (5 heads) | 2.5% | 3.5% |
+
+- **SoftDrv's span-setup heads** (`softdrv+0x1091f32e/37a/395/6e1/70a`) now
+  scan and are declined **loop-too-big**. The outer span loop is 132–160
+  instructions.
+  - `--uop-retry-ladder=15` (§24 bit 8, halve on loop-too-big) compiles them:
+    threaded entries fall to 230.4 M (−5.4%).
+  - But whole-process instructions **rose** 0.2% on Unreal and fell 0.3% on
+    Deus (2 reps each), so bit 8 stays off.
+- **fire.dll** (`+0x10412e00/2e/50`, 17.3 M weight, 7% of threaded entries)
+  is the other half of lever 3. It is **not** a missing decode form: the
+  procedural texture code patches the disp32 operands of its own
+  `mov r8,[ebp+disp32]`. `$uop_vol_note` therefore marks those dwords
+  volatile, and the scan declines any instruction overlapping one; the
+  census names the decline by the opcode.
+  - `--no-uop-volatile` makes it worse (+0.48% instructions, code-write
+    kills and recompiles).
+  - Compiling it needs operands whose displacement is read from guest code at
+    run time, which is a new operand class, not a form. Left as follow-up.
+- **Expected vs measured.** The profile expected ~10–15% on Unreal SoftDrv,
+  from "36% of executed blocks". That 36% is the whole threaded share
+  (241 M of 673 M blocks), not these heads; the rol and fire.dll heads are
+  ~15% of threaded entries.
+  - Measured whole-process (3 reps, null band 0.01–0.18%): Unreal −0.44%
+    instructions, Deus +0.02%, same frames and API counts.
+  - Cycles at 3 lanes were noise (null arm −7.5%/+1.4%).
+
+### 36.5 Commit A/B (perf-release-runner, 5 reps, 2 lanes, null = control again)
+
+Control is main 47aa4a602 (wasm `25af4778…`). The candidate is the landed
+patch (wasm `eb8429a1…`). All runs used `--branch-clock` workloads from
+`tools/perf-release-workloads.json`. Values are instructions:u medians;
+cycles and user CPU are window medians.
+
+| workload | instructions | null | cycles | user |
+|---|---|---|---|---|
+| heroes3 | **−5.83%** | −0.06% | −6.01% (null +1.78%) | −3.90% |
+| starcraft | **−0.78%** | −0.00% | noise (null −10.8%) | noise |
+| heroes2 | −0.03% | 0.00% | noise | noise |
+| mcm | **+0.40%** | +0.09% | noise (34–59 G within one arm) | noise |
+| micro (11 shapes, native insns per guest insn) | ≤0.1% except rep_string +0.74% | rep_string +0.96% | | |
+
+Every arm had identical end frames, API counts and block counts.
+
+- **mul vs div** (same-wasm A/B: off / mask 1 / mask 3, 5 reps):
+
+  | workload | mask 1 | mask 3 |
+  |---|---|---|
+  | heroes3 | −4.92% | −3.94% |
+  | starcraft | −0.53% | +1.44% |
+  | heroes2 | +0.01% | +0.36% |
+
+  Hence div stays off by default.
+- **MCM's +0.40%.** About 0.2 points of it is unconditional: it is there
+  with every lever off. The rest is the shift-OF exactness. It is not
+  attributed further.
+
+### 36.6 Native code
+
+`$uop_fast` was disassembled for control and candidate with V8 TurboFan
+(node 24.21) and SpiderMonkey Ion (C155): arm64 on the laptop, x86-64 on
+bx_65zfka6v.
+- The two new arms add 80–100 instructions in total.
+- No calls on either engine; the 4 V8 `bl`s are the trap stubs, present in
+  control too.
+- V8 frame traffic is identical to control: arm64 51 stores / 31 loads to
+  `[sp]`; x64 120/133 `(%rbp)`.
+- SpiderMonkey's x64 `-0x4(%rbp)` pc store at each arm's tail is +2, one per
+  new arm, the same pattern as every existing arm.
+- ROTF's PF is a `popcnt` on x64 (both engines). On arm64, V8 uses
+  `cnt/addv` and Ion uses a 12-instruction SWAR sequence. It sits on the
+  record-write path only (flags live out).
+
+### 36.7 Tests
+
+- **`test/test-uop-compiler.js`**, compared bit-for-bit against threaded
+  code. The state compare now includes AF (new `uop_af` export).
+  - New cases: `intx-bswap-shxd`, `intx-shrd/shld-N`, `intx-mss32-resample`,
+    `shift-of`, `intx-rotate` (CL counts 0..31, imm, by-1, over
+    add/inc/logic/rotate/byte-cmp records) and `intx-rotate-exit` (a rotate
+    between `dec` and `jnz`).
+  - Result: all modes PASS, 1288 compiled.
+- **Other suites, all pass:** `test-x86-basic-shift-flags` (81,840),
+  `test-uop-fast-callfree`, `test-uop-fast-entry-state`,
+  `test-fold-uop-priority`, `test-uop-mmx-image`, `test-uop-opt-identity`.
+- **Block-clock note.** Back-to-back jcc diamonds in a fuzz body trip a
+  hot-stop mismatch under the block clock that predates this work, so the
+  cases use setcc/add.
+
+### 36.8 Left
+
+- **fire.dll's patched-displacement loads:** needs a run-time displacement
+  operand (§36.4).
+- **div/idiv:** find why DIVW loses on StarCraft (+1.4–2%) before turning
+  mask bit 1 on.
+- **SoftDrv span setup:** compiles under ladder bit 8 but does not pay. The
+  span body's x87 service exits (re-notes lever 5) are the larger cost.
+- **`lock` RMW and `shld/shrd` by CL:** weight ≈ 0 in every census here.

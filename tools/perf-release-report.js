@@ -18,6 +18,29 @@
 
 const INSN_MIN_PCT = 1;
 const CPU_MIN_PCT = 3;
+// Step-pinned rows: guest branches per window may differ by this much and the
+// row still compares per step, marked EQUIVALENT rather than EXACT.
+const PIN_BRANCH_EPS = 5;
+// ...and the counted steps may differ by this much (run()-granular edges).
+const PIN_STEP_EPS = 1;
+
+// How many of the EXE's writable 4 KB pages differ between the builds' first
+// reps at each window edge. Evidence only: identical guest execution still
+// differs in a few emulator-chosen values (heap/DLL addresses, handles).
+function pageDiff(samples, builds) {
+  const [x, y] = builds.map(b => (samples[b] || []).find(s => !s.error && s.pages));
+  if (!x || !y) return null;
+  const out = {};
+  for (const edge of ['open', 'close']) {
+    const a = x.pages[edge], b = y.pages[edge];
+    if (!a || !b) continue;
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    let diff = 0;
+    for (const k of keys) if (a[k] !== b[k]) diff++;
+    out[edge] = { differ: diff, pages: keys.size };
+  }
+  return out;
+}
 
 const median = xs => {
   const v = xs.filter(x => Number.isFinite(x)).sort((a, b) => a - b);
@@ -68,6 +91,21 @@ function rowSamples(row, workload) {
   }
   const p = row.perf || {};
   const cpuMs = p['task-clock'] ?? (row.winUserMs !== undefined ? row.winUserMs + row.winSysMs : null);
+  if (workload?.pin && row.pin) {
+    // Step-pinned (docs/perf-comparable-design.md): the work unit is one game
+    // step; edges are run()-granular, so divide by the steps actually counted.
+    const steps = row.pin.framesCounted;
+    const per = v => (v !== null && v !== undefined && steps ? v / steps : null);
+    const insn = p.instructions ?? null;
+    out.push({ id: row.workload, group: row.group || workload?.group, cls: workload.class,
+      primary: insn !== null ? 'instructionsPerStep' : 'cpuMsPerStep',
+      unit: `per game step, steps ${workload.pin.start}..${workload.pin.start + workload.pin.frames}`,
+      metrics: { instructionsPerStep: per(insn), cpuMsPerStep: per(cpuMs), instructions: insn, cpuMs,
+        branchesPerStep: per(row.pin.blocks), apiCallsPerStep: per(row.pin.apiCalls ?? null), nativePerGuestBranch: insn !== null && row.pin.blocks ? insn / row.pin.blocks : null },
+      identity: { pinSteps: steps, pinOpen: row.pin.openFrames, guestBranches: row.pin.blocks ?? null },
+      pages: { open: row.pin.openPages || null, close: row.pin.closePages || null } });
+    return out;
+  }
   const metrics = { instructions: p.instructions ?? null, cpuMs, cycles: p.cycles ?? null,
     branchMisses: p['branch-misses'] ?? null, blocks: row.blocks ?? null, apiCalls: row.apiCalls ?? null };
   if (workload?.perApiCall && row.apiCalls) {
@@ -84,7 +122,7 @@ function analyze({ rows, workloads, builds = ['baseline', 'candidate'] }) {
   const by = new Map();
   for (const row of rows) {
     for (const s of rowSamples(row, W[row.workload])) {
-      if (!by.has(s.id)) by.set(s.id, { id: s.id, group: s.group, workload: row.workload, unit: s.unit, primary: s.primary, samples: {} });
+      if (!by.has(s.id)) by.set(s.id, { id: s.id, group: s.group, cls: s.cls, workload: row.workload, unit: s.unit, primary: s.primary, samples: {} });
       const e = by.get(s.id);
       if (s.unit) e.unit = s.unit;
       if (s.primary) e.primary = s.primary;
@@ -116,7 +154,28 @@ function analyze({ rows, workloads, builds = ['baseline', 'candidate'] }) {
       out.builds[b] = { reps: ss.length, okReps: ok.length, metrics, identity };
     }
     const [B, C] = builds.map(b => out.builds[b]);
+    if (e.cls) out.class = e.cls;
     if (B && C && B.okReps && C.okReps) {
+      // Step-pinned rows: the same steps must have been counted; the guest
+      // branches executed over them (architectural under --branch-clock) decide
+      // EXACT (equal: the same x86 execution) vs EQUIVALENT (within
+      // PIN_BRANCH_EPS: the same game steps, slightly different guest work, e.g.
+      // a spin the newer build parks). Beyond that the steps did different work.
+      // Edges are run()-granular, so the counted steps may overshoot K by a
+      // few; compare branches PER STEP unless the step counts are equal.
+      const xb = B.identity.guestBranches, yb = C.identity.guestBranches;
+      const xs = B.identity.pinSteps, ys = C.identity.pinSteps;
+      if (xb !== undefined && yb !== undefined && !Array.isArray(xb) && !Array.isArray(yb) && xb && yb && xs && ys
+        && !Array.isArray(xs) && !Array.isArray(ys)) {
+        const stepsPct = Math.abs(ys - xs) / xs * 100;
+        if (stepsPct > PIN_STEP_EPS) out.void.push(`work changed: steps counted baseline ${xs} vs candidate ${ys}`);
+        const ratio = (yb / ys) / (xb / xs);
+        out.branchDeltaPct = (ratio - 1) * 100;
+        out.work = xb === yb && xs === ys ? 'exact' : Math.abs(out.branchDeltaPct) <= PIN_BRANCH_EPS ? 'equivalent' : 'different';
+        if (out.work === 'different') out.void.push(`work changed: guest branches per step baseline ${(xb / xs).toFixed(0)} vs candidate ${(yb / ys).toFixed(0)} (${out.branchDeltaPct.toFixed(1)}%)`);
+        const pg = pageDiff(e.samples, builds);
+        if (pg) out.dataPages = pg;
+      }
       for (const k of ['frameSha', 'apiCalls', 'checksum', 'output']) {
         const x = B.identity[k], y = C.identity[k];
         if (x !== undefined && x !== null && y !== undefined && y !== null && JSON.stringify(x) !== JSON.stringify(y)) {
@@ -152,6 +211,7 @@ const fmtVal = (k, v) => {
   if (k === 'instructions' || k === 'cycles') return `${(v / 1e9).toFixed(3)} G`;
   if (k === 'cpuMs') return `${v >= 100 ? v.toFixed(0) : v.toFixed(2)} ms`;
   if (k === 'instructionsPerApiCall') return v.toFixed(0);
+  if (k === 'instructionsPerStep') return `${(v / 1e6).toFixed(2)} M`;
   return v >= 100 ? v.toFixed(0) : v.toFixed(2);
 };
 const fmtDelta = c => (c ? `${c.deltaPct >= 0 ? '+' : ''}${c.deltaPct.toFixed(2)}%` : '-');
@@ -177,7 +237,9 @@ function summaryMarkdown(result) {
     const bv = s.builds.baseline?.metrics?.[p]?.median, cv = s.builds.candidate?.metrics?.[p]?.median;
     const cmp = s.compare?.[p];
     const cpu = s.compare?.cpuMs || s.compare?.cpuNsPerInsn;
-    const verdict = s.verdict === 'regressed' ? '**regressed**' : s.verdict === 'void' ? `void (${s.void[0] || ''})` : s.verdict;
+    let verdict = s.verdict === 'regressed' ? '**regressed**' : s.verdict === 'void' ? `void (${s.void[0] || ''})` : s.verdict;
+    if (s.work && s.verdict !== 'void') verdict += s.work === 'exact' ? ' (exact work)'
+      : ` (equivalent work: guest branches ${s.branchDeltaPct >= 0 ? '+' : ''}${s.branchDeltaPct.toFixed(1)}%)`;
     L.push(`| ${s.id} | ${p || '-'} | ${fmtVal(p, bv)} | ${fmtVal(p, cv)} | ${fmtDelta(cmp)} | ${cmp ? `${cmp.bandPct.toFixed(2)}%` : '-'} | ${fmtDelta(cpu)} | ${verdict.replace(/\|/g, '/')} |`);
   }
   L.push('');
@@ -199,17 +261,20 @@ function history(runs, { boxCpu } = {}) {
         if (!m || !m.okReps) continue;
         const selfVoid = (s.void || []).some(v => v.startsWith(`${role}:`));
         if (selfVoid) continue;
-        if (!pts.has(s.id)) pts.set(s.id, { id: s.id, group: s.group, what: s.what, unit: s.unit, primary: s.primary, points: new Map() });
+        if (!pts.has(s.id)) pts.set(s.id, { id: s.id, group: s.group, ...(s.class ? { class: s.class } : {}), what: s.what, unit: s.unit, primary: s.primary, points: new Map() });
         const e = pts.get(s.id);
         const val = m.metrics?.[s.primary]?.median;
         if (val === null || val === undefined) continue;
         // The candidate of a run whose output differed from its baseline did
         // not do identical work: the step into it is not a pure speed change.
-        const changed = role === 'candidate' && (s.void || []).some(v => v.startsWith('output changed'));
+        // Step-pinned rows: guest branches per step outside the band likewise.
+        const changed = role === 'candidate' && (s.void || []).some(v => v.startsWith('output changed') || v.startsWith('work changed'));
         const prev = e.points.get(build.commit);
         e.points.set(build.commit, { commit: build.commit, label: build.label, date: build.commitDate, value: val,
           cpuMs: m.metrics?.cpuMs?.median ?? m.metrics?.cpuNsPerInsn?.median ?? null, runId: run.runId,
-          workChanged: changed || (role === 'baseline' && !!prev?.workChanged) });
+          workChanged: changed || (role === 'baseline' && !!prev?.workChanged),
+          // Step-pinned rows: 'exact' or 'equivalent' work against the run's other build.
+          ...(s.work ? { work: s.work, class: s.class } : {}) });
       }
     }
   }
@@ -221,6 +286,7 @@ const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(
 
 function scaleLabel(primary) {
   if (primary === 'instructions') return { div: 1e9, unit: 'G instructions' };
+  if (primary === 'instructionsPerStep') return { div: 1e6, unit: 'M instructions per game step' };
   if (primary === 'ratio') return { div: 1, unit: 'vs first' };
   if (primary === 'cpuMs') return { div: 1, unit: 'CPU ms' };
   return { div: 1, unit: 'native insn / x86 insn' };
@@ -250,7 +316,7 @@ function svgChart(h, { width = 320, height = 170 } = {}) {
     parts.push(`<line x1="${X(i - 1).toFixed(1)}" y1="${Y(vals[i - 1]).toFixed(1)}" x2="${X(i).toFixed(1)}" y2="${Y(vals[i]).toFixed(1)}" stroke="#008080" stroke-width="2"${dash}/>`);
   }
   pts.forEach((p, i) => {
-    const note = p.workChanged ? ' (different end frame than the release before: not identical work)' : '';
+    const note = p.workChanged ? ' (did not do the same guest work as the release before: not a pure speed change)' : '';
     const fill = p.workChanged ? 'fill="#fff" stroke="#008080" stroke-width="1.5"' : 'fill="#008080"';
     parts.push(`<circle cx="${X(i).toFixed(1)}" cy="${Y(vals[i]).toFixed(1)}" r="3" ${fill}><title>${esc(`${p.label} (${p.commit.slice(0, 9)}): ${fmt(vals[i])} ${unit}${note}`)}</title></circle>`);
     const anchor = pts.length === 1 ? 'middle' : i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle';
@@ -293,9 +359,18 @@ function chartGrid(hists) {
 // The block tools/perf-release-suite.js --publish writes between the
 // <!-- perf-history:start/end --> markers in PROJECT_STORY.md. Block HTML
 // passes through marked, so the story page carries the charts statically.
+// A game with a step-pinned `_steps` twin is charted by the twin only: its
+// batch-window row measured different guest work on different builds
+// (docs/perf-comparable-design.md). Pinned charts come first.
+function storyGames(hist) {
+  const ids = new Set(hist.map(h => h.id));
+  const games = hist.filter(h => h.group === 'game' && !ids.has(`${h.id}_steps`));
+  return [...games.filter(h => h.primary === 'instructionsPerStep'), ...games.filter(h => h.primary !== 'instructionsPerStep')];
+}
+
 function storyBlock(data) {
   const hist = data.series;
-  const games = hist.filter(h => h.group === 'game');
+  const games = storyGames(hist);
   const startup = hist.filter(h => h.group === 'startup');
   const geo = microGeomean(hist);
   const releases = new Set(hist.flatMap(h => h.points.map(p => p.commit))).size;
@@ -303,11 +378,14 @@ function storyBlock(data) {
     '<!-- perf-history:start (generated by tools/perf-release-suite.js --publish from the perf-history branch; edit the generator, not this block) -->',
     '',
     `Every release is measured by the same suite on one benchmark machine (${esc(data.box || 'unknown box')}), ` +
-    'against the release before it. Each game runs a fixed, scripted window of gameplay, ' +
-    'and the chart shows the native **instructions retired** to execute that window (Linux `perf`, user space). ' +
-    'That count does not move with machine load. **Lower is better.** Every build replays the same scripted input; ' +
-    'a hollow dot on a dashed segment means that release ended the window on a different frame than the one before it, ' +
-    'so the two did not do identical work (usually a behaviour fix) and the step is not a pure speed change. ' +
+    'against the release before it, replaying the same scripted input. The charts show native **instructions retired** ' +
+    '(Linux `perf`, user space), a count that does not move with machine load. **Lower is better.** ' +
+    'Charts marked *per game step* (`_steps`) measure a window pinned to the game\'s own logic ticks, the same span of play on every build, ' +
+    'and show instructions per tick; a hollow dot on a dashed segment marks a release whose guest work over that window ' +
+    'did not match the release before it (guest branches per tick more than 5% apart). ' +
+    'The other game charts are a fixed window of emulator batches, which builds that boot or wait differently fill with different play: ' +
+    'there a hollow dot on a dashed segment means the release ended the window on a different frame, so the step is not a pure speed change. ' +
+    'Why and how: [docs/perf-comparable-design.md](docs/perf-comparable-design.md). ' +
     `The x-axis is releases, oldest on the left (${releases} measured so far). ` +
     'CPU time per window and the raw numbers are in the [perf-history branch](https://github.com/vgrichina/berrry-wine/tree/perf-history); ' +
     'the method is in [docs/perf-suite.md](docs/perf-suite.md).',
@@ -337,7 +415,7 @@ function historyPage(data, runsIndex) {
 .wrap{max-width:1100px;margin:0 auto;padding:20px 16px 60px}table{border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #d8d2c4;padding:4px 8px;text-align:left}</style></head>
 <body><div class="wrap"><h1>Berrry Wine performance history</h1>
 <p>Generated ${esc(data.generatedAt)} by <code>tools/perf-release-suite.js --publish</code>. Box: ${esc(data.box || 'unknown')}. Lower is better.
-Games and startup: native instructions retired (perf <code>instructions:u</code>) in a fixed window. Micro: native instructions per emulated x86 instruction, or CPU ms for the rasterizer/GDI primitives.
+Games and startup: native instructions retired (perf <code>instructions:u</code>) in a fixed window; <code>_steps</code> rows per game step over a step-pinned window. Micro: native instructions per emulated x86 instruction, or CPU ms for the rasterizer/GDI primitives.
 A hollow dot on a dashed segment: that release ended the window on a different frame than the release before it, so the step is not a pure speed change.
 Method: <a href="https://github.com/vgrichina/berrry-wine/blob/main/docs/perf-suite.md">docs/perf-suite.md</a>.</p>
 ${sections}
@@ -346,4 +424,4 @@ ${rows}</table></div></body></html>
 `;
 }
 
-module.exports = { analyze, summaryMarkdown, history, svgChart, microGeomean, storyBlock, historyPage, median, spreadPct, rowSamples };
+module.exports = { analyze, summaryMarkdown, history, svgChart, microGeomean, storyGames, storyBlock, historyPage, median, spreadPct, rowSamples };

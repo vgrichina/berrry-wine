@@ -321,7 +321,9 @@ async function main() {
   const reps = +opt('reps', '2');
   const lanes = +opt('lanes', '4');
   const filesRoot = path.resolve(opt('files-root', path.dirname(path.resolve(ROOT, git(['rev-parse', '--git-common-dir'])))));
-  const allW = JSON.parse(fs.readFileSync(path.join(__dirname, 'perf-release-workloads.json'), 'utf8')).workloads;
+  // A step-pinned twin ("from": base id) runs its base workload's route.
+  const rawW = JSON.parse(fs.readFileSync(path.join(__dirname, 'perf-release-workloads.json'), 'utf8')).workloads;
+  const allW = rawW.map(w => (w.from ? { args: [], input: [], ...rawW.find(x => x.id === w.from), window: null, extra: false, ...w } : w));
   const pick = opt('workloads');
   const variantName = opt('variant');
   const variant = variantName ? VARIANTS[variantName] : {};
