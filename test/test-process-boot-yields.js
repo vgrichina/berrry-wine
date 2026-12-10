@@ -413,6 +413,32 @@ function fakeGuest(name, { nameGetter }) {
       findDllSync: fileName => files[fileName] || null }), true);
     assert.strictEqual(calls.filter(c => c[0] === 'map').length, 3,
       'the synchronous pump maps the same dependency closure');
+
+    // A dependency that is not beside the importing module is found by the
+    // standard search (bare name: the application directory, system, cwd).
+    // Anachronox: ANOXDATA\PLUGINS\anoxsnd.dll imports the game directory's
+    // mss32.dll; beside-only lookup left Miles on the stubs.
+    bases['anoxsnd.dll'] = 0x34000000; bases['mss32.dll'] = 0x35000000;
+    const plugin = { 'anoxsnd.dll': withImports('anoxsnd.dll', ['mss32.dll', 'KERNEL32.dll']) };
+    const gameDir = { 'mss32.dll': withImports('mss32.dll', ['KERNEL32.dll']) };
+    const pluginPath = 'C:\\ANOXDEMO\\ANOXDATA\\PLUGINS\\anoxsnd.dll';
+    // Answers only for a module's actual location (beside it) or a bare name.
+    const lookup = (fileName, fullName) => fullName === pluginPath ? plugin[fileName]
+      : fullName === fileName ? gameDir[fileName] || null : null;
+    for (const sync of [false, true]) {
+      calls.length = 0;
+      const a = fakeGuest(pluginPath, { nameGetter: 'get_loadlib_name' });
+      a.exports.get_yield_reason = () => a.state.yield;
+      const asked = [];
+      const find = (fileName, fullName) => { asked.push(fullName); return lookup(fileName, fullName); };
+      if (sync) assert.strictEqual(serviceLoadLibraryYieldSync({ exports: a.exports, memoryBuffer: a.memory, findDllSync: find }), true);
+      else await handleLoadLibraryYield({ exports: a.exports, memoryBuffer: a.memory, findDll: find });
+      assert.deepStrictEqual(asked, [pluginPath, 'C:\\ANOXDEMO\\ANOXDATA\\PLUGINS\\mss32.dll', 'mss32.dll'],
+        'beside the importer first, then the standard search by bare name');
+      assert.deepStrictEqual(calls.filter(c => c[0] === 'map').map(c => c[1]), ['mss32.dll', 'anoxsnd.dll'],
+        `the real Miles PE is mapped before its importer (${sync ? 'sync' : 'async'} pump)`);
+      assert.strictEqual(a.state.eax, 0x34000000);
+    }
   } finally {
     Object.assign(loader, saved);
   }

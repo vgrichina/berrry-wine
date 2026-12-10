@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/process-boot.js",
+      "name": "host-file",
+      "baseSHA256": "594d09523da41aafd6032486be87bf284e54a4cf19125ff8c8a3d3313fded380",
+      "sha256": "921ceab39cbdc725122dbe267bb27cd9e45ba6035862c88e7080c63e312c5a8a",
+      "reason": "LoadLibrary dependency walk searches beside the importer, then the standard search (dependencyLookups); no new callback boundary."
+    }
+  ]
+}
