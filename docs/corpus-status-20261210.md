@@ -5,6 +5,11 @@ app was run headless for 60 s. The goal is to see which apps work today and
 to pick the next compatibility fixes from measured failures, not from
 remembered ones.
 
+**Follow-up, 2026-12-10 (`corpus-fixes`):** causes 1 and 3 and the
+anachronox/comanche rows are fixed (bbfafec74, 58fe573c4, adbd2089a,
+ba75c9afb); all eight apps get past their blocker. Evidence
+`scratch/runs/20261210T0630Z-corpus-fixes/`.
+
 - **Evidence:** `scratch/runs/20261210T0225Z-corpus-sweep/` (local, not in git).
   - `summary.json` and `summary.md` hold the full per-app table.
   - `keep/` and `gl/keep/` hold each run's log and exit PNG.
@@ -64,9 +69,9 @@ error. 36 do not.
 
 | # | cause | apps | fix size | notes |
 |---|---|---|---|---|
-| 1 | **DirectX version registry key absent** (`HKLM\SOFTWARE\Microsoft\DirectX` `Version`/`InstalledVersion`) | 4: descent3_demo, freespace_demo, requiem_demo, diablo2_demo_installer | S, needs a policy decision | Each app reads the key and shows "DirectX N required" or "Failed to retrieve DirectX version". Under `--headless-gl` all four draw their window first. `lib/storage.js` leaves the key out on purpose (58e90870a, `test/test-directx-registry-metadata.js`) unless an installer or the app's `startupRegistry` supplies it, as `pirates_2004` does. The fix is either four `startupRegistry` entries or a default key; the second needs sign-off on the policy. |
+| 1 | **DirectX version registry key absent** (`HKLM\SOFTWARE\Microsoft\DirectX` `Version`/`InstalledVersion`) | 4: descent3_demo, freespace_demo, requiem_demo, diablo2_demo_installer | **fixed** bbfafec74 | **Fixed 2026-12-10, bbfafec74.** `lib/storage.js` seeds DirectX 9.0c (`Version` 4.09.00.0904, `InstalledVersion` 00 00 00 09 00 00 00 00) and the DDRAW/DSOUND placeholders carry file version 4.9.0.904 (the Diablo II installer reads the files, not the key). `directx: 'absent'` / `--directx=absent` restores 58e90870a's machine (Shadow Man DSETUP). requiem_demo overrides `Version` to 4.07.00.0700: it only recognises "4.03".."4.07". After (60 s, box): descent3 Enter Pilot Name, freespace Choose Pilot, requiem title, D2 installer menu; run `20261210T0630Z-corpus-fixes`. |
 | 2 | **Black or blank frame, no error** | 4: zuma_deluxe, jazz2_demo, dark_reign2_demo, tachyon_demo | ? (one investigation each) | zuma_deluxe flips once in 60 s and stays black with `--clock=batch` and with GL too. It drew content in the 2026-10-06 sweep, so this is **likely a regression**. jazz2 flips about 1000 times but stays black. dark_reign2 and tachyon stay white under GL. |
-| 3 | **PIT binary mode 4** (`control 0xb8`) unimplemented | 2: i76_arsenal_demo, battlezone_demo | S (~40 lines + test) | `createPolledPIT` in `lib/host-imports.js` only does modes 2 and 6. A tested mode-4 patch exists only in notes (`docs/re-notes/battlezone-demo.md`, 2026-12-01; run `20261201-pit-binary-mode4-battlezone`). The patch itself was never committed and is lost. |
+| 3 | **PIT binary mode 4** (`control 0xb8`) unimplemented | 2: i76_arsenal_demo, battlezone_demo | **fixed** 58fe573c4 | **Fixed 2026-12-10, 58fe573c4** (`createPolledPIT` mode 4 + `test/test-pit-mode4.js`). After: i76_arsenal_demo reaches the in-car driving view in 60 s; battlezone_demo follows the documented route (ad click, Single Player, Stars and Stripes, Launch) to the Luna Outpost 3 mission by batch 1800; run `20261210T0630Z-corpus-fixes`. |
 | 4 | **Shared-heap authority** | 2: dungeon_siege_demo, windows_installer_20 | M | dungeon_siege: `ESHAREDHEAP_LINEAR_ACCESS` from `$g2w_slow` ← `$resolve_image_export` ← `$handle_GetProcAddress`. windows_installer_20: `ESHAREDHEAP_ACCESS` in child `msiinst.exe`. Both errors come from the shared-heap authority work (2ef390475, 2026-11-21), so this is possibly a regression from it; not bisected. |
 | 5 | **MCI `cdaudio` open fails** with 0x107 (MCIERR_INVALID_DEVICE_NAME) | 2: messiah_demo, outwars_trial | M | Both apps treat a failed CD-audio open as fatal: "Error opening MCI Device", "Another program has the CDAUDIO device locked". A cdaudio device that opens and reports no audio tracks would satisfy both. |
 | 6 | UT2003 D3D9 path | 2: ut2003_demo, ut2003_demo_server | M–L | Coop: "missing vertex input v3" and "allocation budget exceeded". GL: `RuntimeError: unreachable` at about 65k API calls. |
@@ -77,8 +82,8 @@ Single-app crashes and blocks:
 
 | app | class | cause | fix size |
 |---|---|---|---|
-| anachronox_demo | CRASH | `unimpl:_AIL_set_redist_directory@4` (Miles) | S |
-| comanche_gold_demo | CRASH | Harness: the app has `startupClock` but no `cliTickMsPerBatch`, and the default service clock refuses it ("Scripted clock mappings require --clock=batch"). It runs with `--clock=batch`; the default-clock choice in `test/run.js` should honour `startupClock`. | S |
+| anachronox_demo | ~~CRASH~~ fixed ba75c9afb | Not a missing handler: Miles is the app's own mss32.dll, but the LoadLibrary dependency walk looked for it only beside `ANOXDATA\PLUGINS\anoxsnd.dll`, so the import fell to the WAT stub table. The walk now falls back to the standard search. After: binds the real mss32, loads its game DLLs, "One Moment......" at 60 s; run `20261210T0630Z-corpus-fixes`. | S |
+| comanche_gold_demo | ~~CRASH~~ fixed adbd2089a | Harness: `startupClock` without `cliTickMsPerBatch` picked the service clock, which refuses mappings. `defaultCliClockMode` (lib/startup-clock.js) now picks batch. After: Pilot Roster at 60 s with no flags; run `20261210T0630Z-corpus-fixes`. | S |
 | daytona_usa_deluxe_demo | CRASH | wasm "operation does not support unaligned accesses" in `$page_watch_write_one` ← `$gs32` ← `$th_unary_m32` | S–M |
 | kkrieger_beta | CRASH | PE loader rejects the kkrunchy-packed headers (`load_pe -6`) | M |
 | explorer98 | CRASH | "DLL initializer did not return" (NE thunk gap, known since 2026-08) | L |

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "d7f87c3bd8753acc5d179538b6e9d36485f7fefc2c61f1c2aa152cdb366bf321",
+      "sha256": "4c904d7453e4ef020223b046ca65c273c33f5ab4230d7b4c076897467f50fcbb",
+      "reason": "PIT binary mode 4 (software-triggered strobe) in createPolledPIT; no new callback boundary."
+    }
+  ]
+}

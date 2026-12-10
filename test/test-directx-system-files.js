@@ -6,7 +6,9 @@
 // version. File presence keeps those lookups working. Only the modules listed
 // in DIRECTX_MODULE_VERSIONS carry a version resource: each is the version of
 // the API set the emulator implements (D3D8 = DirectX 8.1's 4.08.01.0881,
-// which the DirectX SDK's GetDXVersion reads; OPENGL32/COMCTL32 = Win98 SE's).
+// which the DirectX SDK's GetDXVersion reads; DDRAW/DSOUND = the DirectX 9.0c
+// runtime's 4.09.00.0904, unless the app opts out with `directx: 'absent'`;
+// OPENGL32/COMCTL32 = Win98 SE's).
 // The others report no version.
 //
 // Checks the shared boot helper mounts each one, that a version read through
@@ -49,6 +51,23 @@ async function main() {
   assert.strictEqual(boot.mountDirectXSystemModules(refreshed), 0);
   for (const file of ['dpnet.dll', 'dplay8.dll']) assert(!refreshed.files.has('c:\\windows\\system\\' + file),
     'legacy DirectPlay provisioning must not advertise DirectPlay8');
+  // DDRAW/DSOUND carry the DirectX 9.0c runtime version by default; an app
+  // with `directx: 'absent'` gets them unversioned (no runtime installed), and
+  // a retained placeholder follows the launch's policy either way.
+  const hasVersion = bytes => Buffer.from(bytes).includes(Buffer.from('VS_VERSION_INFO', 'utf16le'));
+  assert.deepStrictEqual([...boot.DIRECTX_RUNTIME_VERSION], [4, 9, 0, 904]);
+  for (const file of boot.DIRECTX_RUNTIME_FILES) {
+    assert.deepStrictEqual(boot.DIRECTX_MODULE_VERSIONS[file], boot.DIRECTX_RUNTIME_VERSION, file);
+    assert(hasVersion(boot.directXModuleStub(file)), `${file} versioned by default`);
+    assert(!hasVersion(boot.directXModuleStub(file, {directx: 'absent'})), `${file} unversioned when absent`);
+  }
+  const policyVfs = {files: new Map()}, ddrawPath = 'c:\\windows\\system\\ddraw.dll';
+  boot.mountSystemDataFiles(policyVfs, [], {directx: 'absent'});
+  assert(!hasVersion(policyVfs.files.get(ddrawPath).data), 'absent policy reaches the boot mount');
+  assert(hasVersion(policyVfs.files.get('c:\\windows\\system\\d3d8.dll').data),
+    'absent touches only the runtime files, not D3D8/DPLAYX/OPENGL32 identities');
+  assert.strictEqual(boot.mountDirectXSystemModules(policyVfs), 2, 'default launch refreshes both placeholders');
+  assert(hasVersion(policyVfs.files.get(ddrawPath).data));
 
   const memory = new WebAssembly.Memory({ initial: 8192, maximum: 8192, shared: true });
   const ctx = { getMemory: () => memory.buffer, renderer: null, resourceJson: {} };

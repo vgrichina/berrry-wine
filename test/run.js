@@ -138,7 +138,7 @@ const { createBatchClock, createServiceClock } = require('../lib/batch-clock');
 const { cooperative: snapCooperative } = require('../lib/snapshot/session.js');
 const { createGuestClockSource } = require('../lib/guest-clock');
 const { createInputConsumptionTrace } = require('./input-consumption-trace');
-const { createStartupClock } = require('../lib/startup-clock');
+const { createStartupClock, defaultCliClockMode } = require('../lib/startup-clock');
 const { parseShellLaunchCommand, resolveShellLaunchPath, createWinExecReadiness } = require('../host.js');
 // Fixed memory-map addresses, from the map declared in src/00-regions.wat.
 const RegionMap = require('../lib/region-map.generated.js');
@@ -1296,6 +1296,10 @@ const CALENDAR_ORIGIN_MS = WALL_CLOCK_MS ||
 const TZ_ARG = getArg('tz', '');
 if (TZ_ARG) process.env.TZ = TZ_ARG;
 else if (!(hasFlag('real-timezone') || REAL_CALENDAR || REAL_TICKS)) process.env.TZ = 'UTC';
+// lib/apps.js `directx` / --directx=absent: a machine with no DirectX runtime
+// (no version key, no version on the DDRAW/DSOUND placeholders). The one part
+// of the app manifest a direct --exe run can also select, via the flag.
+const DIRECTX_POLICY = getArg('directx', APP_ENTRY ? APP_ENTRY.directx : undefined);
 // lib/apps.js `startupClock` (lib/startup-clock.js): the guest clock runs
 // `factor` times real speed until the app's startup ends, for a game whose
 // timer thread races its own initialisation (Comanche Gold). --startup-clock=
@@ -3110,7 +3114,7 @@ async function main() {
       .map(file => ({
         ...file,
         bytes: new Uint8Array(fs.readFileSync(path.join(ROOT, file.url))),
-      })));
+      })), { directx: DIRECTX_POLICY });
     for (const name of BUNDLED_BITMAP_FONTS) {
       const bundledFon = path.join(ROOT, 'fonts', name);
       if (!fs.existsSync(bundledFon)) {
@@ -4998,8 +5002,9 @@ async function main() {
   // the overall simulated pace realistic.
   const tickCallStepMs = Math.max(1, parseInt(process.env.TICK_CALL_STEP_MS || '1', 10) || 1);
   // Explicit legacy flags/registry settings retain their batch contract.
-  const clockMode = getArg('clock', args.some(a => a.startsWith('--tick-ms-per-batch=')) ||
-    Number.isFinite(APP_ENTRY?.cliTickMsPerBatch) ? 'batch' : 'service');
+  const clockMode = getArg('clock', defaultCliClockMode({
+    explicitTickMsPerBatch: args.some(a => a.startsWith('--tick-ms-per-batch=')),
+    appTickMsPerBatch: APP_ENTRY?.cliTickMsPerBatch, startupClock: STARTUP_CLOCK_CFG }));
   if (!['batch', 'service'].includes(clockMode)) throw new Error('Unknown --clock mode');
   const serviceClock = !REAL_TICKS && clockMode === 'service';
   const batchClock = serviceClock
@@ -7070,6 +7075,15 @@ async function main() {
     // `--app` is the CLI spelling of selecting the same dropdown entry in the
     // browser, so apply its installed-state manifest too. Direct `--exe` runs
     // intentionally retain their no-startup-behavior contract.
+    // The DirectX version key is a seeded machine fact (lib/storage.js);
+    // `directx: 'absent'` / --directx=absent removes it for a launch that must
+    // see no DirectX installed. Before any installer registry or
+    // startupRegistry below, which may still supply values. This is the one
+    // part of the app manifest a direct --exe run also honours, via the flag.
+    {
+      const removed = require('../lib/storage').applyDirectXPolicy(DIRECTX_POLICY);
+      if (DIRECTX_POLICY === 'absent') console.log(`[reg] DirectX key absent (removed ${removed} keys)`);
+    }
     // A local media manifest may carry the registry its installer would have
     // written (tools/prepare-morrowind.js: DirectShow's self-registration).
     if (APP_ENTRY && APP_ENTRY.localFileManifest) {

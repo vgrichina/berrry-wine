@@ -1338,3 +1338,12 @@ Ad screen visibility (black headless), audio, the AVIs, multiplayer, the
 individual Scavenger harvesting/delivery or escort mechanics beyond the
 resource gains, Recycler deployment and Turret build above, mission 2 victory,
 WebKit.
+
+## 2026-12-10: PIT mode 4 committed
+
+The 2026-12-01 mode-4 patch is on main as 58fe573c4 (`createPolledPIT`,
+`test/test-pit-mode4.js`). Before it, the 2026-12-10 sweep crashed at batch 153
+on control 0xb8. After, with `--batch-size=100000 --headless-gl --no-threads`
+and the route above (click 320,240 at 280; Single Player 670/695; Stars and
+Stripes 920/945; Launch 1020/1045), batch 1800 is in the Luna Outpost 3
+mission (Recycler, light tank, scrap field, HUD). Evidence `scratch/runs/20261210T0630Z-corpus-fixes/`.

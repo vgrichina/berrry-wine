@@ -89,3 +89,9 @@ The notes below were the investigation before that:
   DLLs in `dlls`, working directory = the data dir.
 - Controls are in `Install\Data\KEYBOARD.MAP` / `INPUT.MAP`; use the driving
   touch template (`drivingTouchControls`) with the fire key from the map.
+
+## 2026-12-10: PIT mode 4
+
+Programs PIT counter 0 with control 0xb8 (binary mode 4) at batch 5; that
+crashed until 58fe573c4. Now a 60 s `--headless-gl --no-threads` run reaches
+the in-car driving view (gauges, weapons panel, desert road). Evidence `scratch/runs/20261210T0630Z-corpus-fixes/`.

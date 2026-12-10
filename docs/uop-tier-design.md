@@ -4426,7 +4426,9 @@ uop-opt existed. Not touched here.
 
 - Make it default once a headful browser run confirms the Spelunky CPU
   gain: SM's listing is the same shape as V8's, but no browser timing was
-  taken.
+  taken. **§33 (2026-12-10):** re-measured on another box; it still cuts
+  instructions by 2.1% on Spelunky, but Spelunky's cycles did not move
+  (n=10), so it stays off.
 - Extend it to `fld; op; fstp` (ldopst, +43.3 M in Spelunky). The FSTP
   then needs its own window check before commit.
 
@@ -4982,3 +4984,206 @@ and the counters. It runs once per compile, not per block.
 - JSC.
 - The A arms on x64 (captured on the old base only, `native/base-3894fd7cf/`).
 - A profile of thread 2 alone: the CPU profiles cover the whole process.
+
+## 33. What is default-on, and the remaining off-by-default levers measured (2026-12-10)
+
+Evidence: `scratch/runs/20261210-uop-land/` (`result.json`, `scripts/`,
+`timing/`, `native/`). Base main `1980763f2`. The question was which parts
+of the µop stack still had to be landed default-on.
+
+### 33.1 State on main
+
+| piece | state on main | where |
+|---|---|---|
+| µop tier (07d engine, 07e compiler) | **on** since 2026-09-28 (CLI and browser); `--no-uop`, `uop:false`, `?no-uop` | §8, `runner-experiments.js`, `host.js` |
+| trace heads, retry ladder (mask 7), MMX/x87/LEAVE/REP kinds | **on** | §13, §24 |
+| stacked optimizer `--uop-opt` | **on**, `$uop_opt` initializer `0x26ffdb7` since 2026-11-30 (`028eb9578`); `--uop-opt=0` is the old tier | uop-optimizer-pipeline §10.15 |
+| X87N native x87 arms (bit 0x80000), call-free `$uop_fast`, lazy 80-bit images, stale-stamp kill | **on** (in the default mask or unconditional) | §27, §28, §32 |
+| Delphi RTTI/LStr fold (fold-bench "arm D", handler 395) | **on** since 2026-11-25 (`28b658ece`, `bc5f3b2fb`); `--no-delphi-fold` | known-routine-framework.md |
+| GM8 folds (`--gm-fold`, default 0x7F) | **on** | `017daefe9`, `088db1f91`, `95e835326` |
+| XLDOP (bit 0x8000000) | off | §30.4, this section |
+| M2 store forwarding (0x1000000) | off, neutral | uop-optimizer-pipeline §10.15 |
+| FS push m32 (0x4000000) | not landed (patch only) | §31.4 |
+| zero-idiom fold | not landed (patch only) | §32.2 |
+| `--uop-sse --uop-sse-native`, ladder bit 8 | off | §25, this section |
+| `--uop-icall`, `--uop-muldiv`, `--uop-iat`, `--aggressive-stack` | off | §15, §24 |
+| `--branch-clock` | off: a measurement clock, not a speed lever | below |
+| MMX in the tier | **declined**: `$uc_mmx_insn` returns 22 (`arg`) for every MMX form since `d1c848083` (2026-11-25) | below |
+
+Branches: `uop-opt`, `opt/uop-flags`, `opt/uop-sse`, `fix-uopgate` and
+`opt/gm-fold3` are fully merged. `perf/uop-x87-fast`, `perf/uop-coverage`,
+`claude/uop-emms`, `uop-sse-bench` and `uop-trace-default` are merged by
+patch or superseded on main. Two are not merged:
+- `uop-loop-opts` (2026-12-02, 5 commits, ~2600 behind): bits A/B/C/D. They
+  were never measured (`docs/perf/uop-bits-quiet-bench-20261202.md`), and
+  its B bit is 0x8000000, which main now uses for XLDOP. A port would need
+  new bit numbers.
+- `uop-opt-rglazy-main` (`--uop-reguard-lazy`): off on the branch and not
+  re-measured.
+
+**`--branch-clock`.** It charges one budget block per executed x86 branch,
+not one per threaded block cut. A threaded cut depends on decode history,
+and a fold charges its own way. So under the default block clock, a batch
+stops on a different instruction with the tier on or off, and two arms'
+guest timing drifts apart (§8). The branch clock makes the stop point a
+property of the guest program, which is what lets an A/B demand the same
+API counts and frames. It is not a speed-up. "H3 −51%" was measured with
+`--branch-clock` in both arms, and the tier does not need it to run.
+
+Turning it on by default would:
+- change how much guest work a batch is, so every app's `--batch-size` /
+  `cliTickMsPerBatch` tuning, every recorded route, snapshot fingerprint and
+  frame hash would shift;
+- switch off the RLE_RUN fold, which cannot stop mid-row (Caesar III's
+  sprite rows, uop-optimizer-pipeline §10.15);
+- change how LUT_RUN is charged.
+
+The browser has no use for cross-tier exactness, so it stays a test and
+benchmark flag.
+
+### 33.2 Box A/B
+
+Box `bx_65zfka6v`, AMD EPYC 4 vCPU (KVM), Node 24.22.1. Snapshots per arm
+were saved under `--branch-clock`, because the fingerprint covers execution
+flags. Every arm replays a fixed range from its own snapshot. The measures
+are whole-process `/usr/bin/time` user CPU and `perf stat`
+`instructions:u` / `cycles:u`. The end guest hash, the `Stats:` line and
+the end PNG were recorded too. The arms are runtime flags on one module,
+so they are the same wasm:
+- `ctl`: defaults;
+- `nul`: `ctl` again (null band);
+- `xl`: `--uop-opt=0xA6FFDB7`;
+- `sse`: `--uop-sse --uop-sse-native --uop-retry-ladder=15`.
+
+Workloads (routes from `scratch/runs/20261130-bench-more-apps/routes-all.json`):
+
+| key | app, snapshot → end batch | why |
+|---|---|---|
+| spel | Spelunky Classic 28400 → 28900 | GM8 (Delphi runner), x87 mixer |
+| h3 | Heroes III 4700 → 5540 | Miles audio thread, x87 polyphase (§30.1) |
+| sc | StarCraft 4700 → 6000 | integer |
+| castle | Castle (GM5) 4560 → 5300 | Delphi app |
+| jazz2 | Jazz Jackrabbit 2 14400 → 22000 | MMX |
+
+**Sweep:** n=6, interleaved, arm order rotated per rep. The table gives
+the paired per-rep median Δ against `ctl`.
+
+| wl | nul user / ins | xl user / ins | sse user / ins |
+|---|---|---|---|
+| castle | −4.97% / −0.03% | −5.88% / **−0.25%** | −2.81% / +0.21% |
+| h3 | +0.60% / −0.06% | +8.96% / **−1.63%** | −2.02% / +0.03% |
+| sc | −6.99% / −0.02% | −3.77% / −0.02% | −12.17% / −0.16% |
+| jazz2 | −11.28% / −1.07% | −3.63% / −0.86% | −19.23% / −0.78% |
+| spel | +1.34% / +0.00% | +0.47% / **−2.06%** | +1.10% / −0.00% |
+
+User CPU does not resolve anything on this box:
+- The `nul` per-rep ranges reach [−23%, +31%].
+- IPC on identical instruction counts moved from 1.84 to 2.38 (sc).
+- `--no-wasm-dynamic-tiering` did not help: it took +20% instructions and
+  was still ±8% (`timing/tier.jsonl`).
+
+`instructions:u` is stable to about ±0.1% on spel/sc/h3 and ±1% on
+jazz2/castle.
+
+**Focused XLDOP runs** (`cycles:u` median, minimum in brackets, G):
+
+| wl, n | ctl | nul | xl | xl instructions |
+|---|---|---|---|---|
+| spel, 10 | 65.0 [62.2] | 64.0 [61.3] | 65.1 [63.4] | −2.09% [−2.20, −1.94] |
+| h3, 10 | 55.4 [52.4] | 55.3 [52.7] | 53.4 [51.0] | −1.66% |
+| h3, 12 | 53.9 [51.8] | 54.0 [51.9] | 52.6 [50.8] | −1.69% [−2.47, −1.23] |
+
+**Correctness.** Within each workload, every arm gave the same `Stats:`
+line (API calls, batches) and the same end PNG; castle's and spel's PNGs
+equal the shas recorded for those routes on 2026-11-30. The end guest hash
+is equal across all arms on h3 and sc. On castle, jazz2 and spel it differs
+between arms, but a second boot of `ctl` itself (`ctl2`,
+`timing/ghash.jsonl`) also differs from `ctl` with identical Stats and PNG.
+So that is boot-to-boot variance in a snapshot taken from a fresh boot,
+not divergence caused by an arm. Spelunky's boot-constant dword is §32.4.
+
+**Native code** (x64, this box; module `bd223f3e…`, `native/`):
+
+| function | SM C163.0 Ion | V8 16.1.127 TurboFan |
+|---|---|---|
+| `$uop_fast` | 21160 B, 0 calls | 21952 B, 4 calls (V8's out-of-line stubs, as in §30.4) |
+| `$uop_run` | 2053 B | 14528 B |
+
+Each listing is shared by all four arms, which differ only at run time.
+XLDOP's fused tail is already compiled into `$uop_fast` on main. The arm64
+listings are §30.4's, unchanged since; this box only measured x86-64.
+
+### 33.3 Verdicts
+
+- **XLDOP: stays off.**
+  - It is exact, and it cuts instructions by 2.1% on Spelunky and 1.7% on
+    H3.
+  - Spelunky, the app it was built for, shows no cycle gain: median
+    65.1 G against 65.0 G.
+  - H3's −2.4% / −3.5% median cycles sits inside the per-run spread.
+  - Re-measure on a box with a ~2% null band before flipping. If it
+    flips, change only `$uop_opt`'s initializer to `0xa6ffdb7`.
+- **`--uop-sse --uop-sse-native` + ladder 15: stays off.** No measurable
+  effect on these five non-SSE workloads (instructions within ±0.2%), so
+  ladder bit 8 costs nothing here. §25.6's other preconditions still stand:
+  a second SSE-heavy app in gameplay.
+- **Nothing else is pending.** The Delphi fold and the stacked optimizer
+  are default-on and have been since 2026-11-25 and 2026-11-30.
+
+### 33.4 MMX and x87 in the tier (for the Miles audio folds)
+
+- **Registers are not in locals.** GPRs, MMX registers and x87 registers
+  all live in memory across a program; nothing is held in wasm locals.
+  - Operands are absolute vreg addresses.
+  - §26.3 measured promotion as a no-go for now (~1–2% on H3).
+  - §27.2's window-slot locals were slower.
+  - x87 values are the f64 slots in `$fpu_base`, with lazy 80-bit images
+    (§28).
+- **x87 runs natively** in `$uop_fast` under X87N (0x80000, in the default
+  mask). `d1c848083` had turned it off; it came back on 2026-11-27 and
+  2026-12-08. The native forms (07e `$uc_x87_native_op`):
+  - FLD/FST/FSTP m32/m64, FILD m16/m32/m64, FIST/FISTP;
+  - D8/DC arithmetic and compares on m32/m64 and registers, DE pops;
+  - FLD/FXCH/FST/FSTP ST(i);
+  - FUCOM(P)(P), FCOMPP, FNSTSW AX, FLDCW/FNSTCW.
+
+  These go to `$svc` (06's executor, one service op each, still inside the
+  program): the other D9 register forms (FCHS, FABS, FLD1/FLDZ, FSQRT,
+  transcendental), m80 forms, FMUL under PC 24, and NaN, Inf or denormal
+  operands. A live FILD m64 shadow also sends the native arms to 06.
+- **MMX does not run in the tier at all.** Since `d1c848083`,
+  `$uc_mmx_insn` returns 22 for every MMX instruction, so any loop that
+  contains one stays threaded (06c, one dispatch per instruction).
+  - The ops built in §16 (`$uc_mmx_body`, 07d 72–77/86) are still in the
+    source, but nothing reaches them.
+  - That undid §16's −50% Deus Ex / −35% Unreal SE.
+  - On this box, jazz2's replay declined 72 heads and h3's 36 with reason
+    22. Reason 22 also covers stack-slot forwarding, so not all of those
+    are MMX.
+  - It is the likeliest reason why a Miles thread's MMX ADPCM loop, and
+    any x87 code in the same loop, runs threaded.
+- **Why it was disabled, and what re-enabling needs.** Since `d1c848083`,
+  an MMX register write is `$phys80_write`: it writes the f64 slot, clears
+  the raw-shadow bit, and publishes the mantissa, SE = 0xFFFF and the
+  image-valid bit. Completion is `$mmx_enter` (TOP = 0, tags all valid),
+  and only when the instruction did not redirect. A read is
+  `$phys80_materialize`. 07d's MXOP family wrote the cells directly
+  ("Type7 direct stores cannot publish exact80 metadata at fault
+  boundaries"). Re-enabling needs MX ops that keep the same contract
+  without calls in `$uop_fast`. Either:
+  - (a) inline the publish: three stores plus the mask word, and TOP/tag
+    once per MMX op; or
+  - (b) a lazy form like §28's: mark the f64 slot stale and let
+    `$phys80_sync` in the run() epilogue, and any x87 reader through
+    `ux-img-get`, derive it.
+
+  Then flip `$uc_mmx_insn` back to `$uc_mmx_body`, run the §16.3 `mmx-*`
+  cases plus `test-mmx-x87-alias`/`-images` against the tier, and finish
+  with an exactness pass on Jazz2, Deus Ex and Unreal.
+- **Probe-before-run already exists in the tier.** A program's memory
+  windows are guarded before the µops that use them, and a window miss or
+  a fault exits through a deopt stub at the instruction boundary before
+  any write of that µop (§3, §9). So an address that could fault is
+  already never touched after a partial commit. What `d1c848083` needed
+  was not an address probe but the register-image metadata at every exit.
+  That is (a) or (b) above, owned by 07d/07e, not by 06/06c/07b.

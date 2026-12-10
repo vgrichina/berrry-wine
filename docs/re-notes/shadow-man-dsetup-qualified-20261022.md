@@ -118,3 +118,11 @@ retained source/modules/evidence root is
 bx_m4xrrj5a installed snapshot remains stopped (completed
 2026-10-22T20:31:48.291Z, stop_58ff8c00e35a74e8). Coordinator owns lifecycle.
 This integration neither queried nor changed runtime state.
+
+## 2026-12-10: defaults restored, absence is an opt-out
+
+bbfafec74 seeds the DirectX 9.0c key and versions the DDRAW/DSOUND placeholders
+by default again (four corpus apps refused to start without them). The
+machine this note qualified, with no key and unversioned placeholders, is
+`directx: 'absent'` in lib/apps.js or `--directx=absent` on the CLI; the
+Shadow Man runs are installed snapshots with no app id, so they use the flag.

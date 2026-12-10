@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "4f920bff3ca0a82d76479948aeb40e3032ad239dec379e01af3a0e5da55ef402",
+      "sha256": "6b7764db512d829761fa931d10a1e46458227c449127e54fa9d7f8446fa337a9",
+      "reason": "DirectX 9.0c default registry key, per-app directx:'absent' opt-out (applyDirectXPolicy), DDRAW/DSOUND placeholder versions; no new callback boundary."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "4c9170e137f614e160dd19bc34a4380d00e12173e340e98b484431608f87f686",
+      "sha256": "c7f9b10945a05c584449800377ef3d372b5ae11c1bafefe64ec897a2e92052b5",
+      "reason": "DirectX 9.0c default registry key, per-app directx:'absent' opt-out (applyDirectXPolicy), DDRAW/DSOUND placeholder versions; no new callback boundary."
+    },
+    {
+      "file": "lib/process-boot.js",
+      "name": "host-file",
+      "baseSHA256": "bb6b25001737f4c900ab16f120fb0f77a522a2a72ff094468944d3e331b3db0d",
+      "sha256": "594d09523da41aafd6032486be87bf284e54a4cf19125ff8c8a3d3313fded380",
+      "reason": "DirectX 9.0c default registry key, per-app directx:'absent' opt-out (applyDirectXPolicy), DDRAW/DSOUND placeholder versions; no new callback boundary."
+    },
+    {
+      "file": "lib/storage.js",
+      "name": "host-file",
+      "baseSHA256": "7cb0e39c05443d0f88657f90bfc0e0442e8f237f6898e789501177102ad967d2",
+      "sha256": "8d63fcf68b0aaea0bb62fc93082c18a4784d272ac815ce3ae42308a42299434b",
+      "reason": "DirectX 9.0c default registry key, per-app directx:'absent' opt-out (applyDirectXPolicy), DDRAW/DSOUND placeholder versions; no new callback boundary."
+    }
+  ]
+}
