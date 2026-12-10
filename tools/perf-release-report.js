@@ -247,15 +247,56 @@ function summaryMarkdown(result) {
   return L.join('\n') + '\n';
 }
 
+// ---------------------------------------------------------------- workloads --
+// A step-pinned twin ("from": base id) runs its base workload's route.
+function resolveWorkloads(raw) {
+  return raw.map(w => {
+    if (!w.from) return w;
+    const base = raw.find(x => x.id === w.from);
+    if (!base) throw new Error(`workload ${w.id}: "from" names unknown workload ${w.from}`);
+    return { args: [], input: [], ...base, window: null, extra: false, ...w };
+  });
+}
+
+// The guest clock is part of what a game workload measures. Without an explicit
+// one, test/run.js picks its default, and that default changed on 2026-11-10
+// (5d02d4d2e: batch -> service clock): the same StarCraft build then did
+// different work per game step (+79% native instructions), so rows on either
+// side of that date measured two workloads under one name. Every gameplay and
+// intro workload therefore names its clock. --tick-ms-per-batch=N is the form
+// every release understands (pre-11-10 builds ignore --clock=).
+const CLOCK_ARG = /^--(tick-ms-per-batch|clock)=\S/;
+const workloadClock = w => (w.args || []).find(a => CLOCK_ARG.test(a)) || null;
+function validateWorkloads(raw) {
+  const bad = resolveWorkloads(raw).filter(w => (w.class === 'gameplay' || w.class === 'intro') && !workloadClock(w))
+    .map(w => w.id);
+  if (bad.length) throw new Error(`perf workloads with no explicit guest clock (add --tick-ms-per-batch=N or --clock=..., ` +
+    `docs/perf-suite.md "Clock"): ${bad.join(', ')}`);
+  return true;
+}
+
+// What a series measures: route, window and flags. A point measured under a
+// different definition is a different workload, not an earlier value.
+const workloadFingerprint = w => JSON.stringify({ args: w.args || [], input: w.input || [], window: w.window || null, pin: w.pin || null });
+
 // ------------------------------------------------------------------ history --
 // runs: parsed results files. Returns one point list per series id, one point
-// per build commit (latest run wins), ordered by commit date.
+// per build commit (latest run wins), ordered by commit date. Points from runs
+// whose definition of the workload differs from the newest run's are dropped.
 function history(runs, { boxCpu } = {}) {
   const pts = new Map();
   const sorted = runs.slice().sort((a, b) => String(a.finishedAt).localeCompare(String(b.finishedAt)));
+  const defOf = (run, id) => { const w = (run.workloads || []).find(x => x.id === id); return w ? workloadFingerprint(w) : null; };
+  const current = new Map();
+  for (const run of sorted) {
+    if (boxCpu && run.box?.cpuModel !== boxCpu) continue;
+    for (const w of run.workloads || []) current.set(w.id, workloadFingerprint(w));
+  }
   for (const run of sorted) {
     if (boxCpu && run.box?.cpuModel !== boxCpu) continue;
     for (const s of run.series || []) {
+      const def = defOf(run, s.workload);
+      if (def && current.has(s.workload) && def !== current.get(s.workload)) continue;
       for (const [role, build] of Object.entries(run.builds || {})) {
         const m = s.builds?.[role];
         if (!m || !m.okReps) continue;
@@ -424,4 +465,4 @@ ${rows}</table></div></body></html>
 `;
 }
 
-module.exports = { analyze, summaryMarkdown, history, svgChart, microGeomean, storyGames, storyBlock, historyPage, median, spreadPct, rowSamples };
+module.exports = { analyze, summaryMarkdown, history, resolveWorkloads, validateWorkloads, workloadClock, workloadFingerprint, svgChart, microGeomean, storyGames, storyBlock, historyPage, median, spreadPct, rowSamples };

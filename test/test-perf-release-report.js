@@ -142,4 +142,40 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
   assert.match(sb, /M instructions per game step/);
   assert.doesNotMatch(sb, /aria-label="g: /);
 }
+// 9. Every gameplay/intro workload names its guest clock (run.js's default
+// changed batch -> service on 2026-11-10 and changed what a StarCraft step
+// does); a step twin inherits its base's args. The shipped file passes.
+{
+  const wl = (extra = {}) => [{ id: 'g', group: 'game', class: 'gameplay', args: ['--app=x', '--branch-clock'], ...extra },
+    { id: 'g_steps', from: 'g', class: 'gameplay', pin: { addr: '0x1', start: 1, frames: 2, maxBatches: 3 } },
+    { id: 'm', group: 'micro', class: 'micro', kind: 'micro' }, { id: 's', group: 'startup', class: 'startup', args: ['--app=y'] }];
+  assert.throws(() => R.validateWorkloads(wl()), /no explicit guest clock.*: g, g_steps$/);
+  assert.throws(() => R.validateWorkloads([{ id: 'i', class: 'intro', args: ['--app=z'] }]), /: i$/);
+  assert.throws(() => R.validateWorkloads([{ id: 'i', class: 'intro', args: ['--tick-ms-per-batch='] }]), /: i$/);
+  assert.equal(R.validateWorkloads(wl({ args: ['--app=x', '--tick-ms-per-batch=200', '--branch-clock'] })), true);
+  assert.equal(R.validateWorkloads(wl({ args: ['--app=x', '--clock=service'] })), true);
+  assert.deepEqual(R.resolveWorkloads(wl({ args: ['--tick-ms-per-batch=200'] }))[1].args, ['--tick-ms-per-batch=200']);
+  assert.throws(() => R.resolveWorkloads([{ id: 't', from: 'nope' }]), /unknown workload nope/);
+  const shipped = JSON.parse(require('fs').readFileSync(path.join(__dirname, '..', 'tools', 'perf-release-workloads.json'), 'utf8')).workloads;
+  assert.equal(R.validateWorkloads(shipped), true);
+}
+// 10. History drops points measured under an older definition of the workload
+// (here: before the clock pin), so a changed route or clock never charts as an
+// earlier value of the same series.
+{
+  const A = { commit: 'a'.repeat(40), label: 'r1', commitDate: '2026-11-01' };
+  const B = { commit: 'b'.repeat(40), label: 'r2', commitDate: '2026-11-10' };
+  const C = { commit: 'c'.repeat(40), label: 'main', commitDate: '2026-12-01' };
+  const old = workloads.map(w => ({ ...w, args: ['--branch-clock'] }));
+  const pinned = workloads.map(w => ({ ...w, args: ['--tick-ms-per-batch=200', '--branch-clock'] }));
+  const run = (finishedAt, b, c, bv, cv, wls) => ({ finishedAt, box: { cpuModel: 'X' }, builds: { baseline: b, candidate: c }, workloads: wls,
+    series: R.analyze({ workloads: wls, rows: [game('baseline', 0, bv, 1), game('candidate', 0, cv, 1)] }) });
+  const h = R.history([run('2026-12-01', A, B, 1000e6, 1900e6, old), run('2026-12-02', B, C, 1900e6, 1800e6, old),
+    run('2026-12-03', B, C, 1100e6, 1000e6, pinned)], { boxCpu: 'X' }).find(x => x.id === 'g');
+  assert.deepEqual(h.points.map(p => [p.label, p.value]), [['r2', 1100e6], ['main', 1000e6]]);
+  // Runs from before workloads were recorded, and unchanged definitions, still count.
+  const legacy = R.history([{ ...run('2026-12-01', A, B, 1000e6, 950e6, old), workloads: undefined },
+    run('2026-12-02', B, C, 950e6, 900e6, old)], { boxCpu: 'X' }).find(x => x.id === 'g');
+  assert.deepEqual(legacy.points.map(p => p.label), ['r1', 'r2', 'main']);
+}
 console.log('PASS test-perf-release-report');

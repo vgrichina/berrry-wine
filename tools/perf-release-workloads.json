@@ -8,6 +8,7 @@
     "--app=heroes2_demo",
     "--quiet-blocks",
     "--batch-size=20000",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [
@@ -458,6 +459,7 @@
    "args": [
     "--exe=test/binaries/candidates/gm-remar-castle/extracted/castle gm5.exe",
     "--batch-size=100000",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [
@@ -1329,6 +1331,7 @@
     "--screen=800x600",
     "--live-present",
     "--repaint-every=1",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [
@@ -1559,6 +1562,7 @@
    "args": [
     "--app=mcm",
     "--dx-surfaces",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [
@@ -1598,6 +1602,7 @@
     "--d3d9-programmable",
     "--batch-size=200000",
     "--screen=1100x840",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [],

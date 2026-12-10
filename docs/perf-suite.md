@@ -164,6 +164,22 @@ III's from `scratch/runs/20261210T0500Z-h3-profile`. Windows were shortened to
 5-10 s of CPU on the box. Instructions do not need long windows; CPU would, which
 is one more reason it is secondary.
 
+### Clock
+
+Every `gameplay` and `intro` workload names its guest clock in `args`
+(`--tick-ms-per-batch=N`, or `--clock=...` for builds that know it); the suite
+refuses to start otherwise (`validateWorkloads` in
+`tools/perf-release-report.js`, tested by `test/test-perf-release-report.js`).
+Without one, `test/run.js` picks its default, and that default changed on
+2026-11-10 (5d02d4d2e: batch clock -> 5000 blocks/s service clock). The same
+StarCraft build then did different work per game step (+79% native
+instructions per step, different data digest and µop op mix), so every row
+across that date compared two workloads under one name
+(`docs/re-notes/starcraft-shareware.md`, 2026-12-10). The games that had no
+clock now pin `--tick-ms-per-batch=200`, the pre-11-10 default, which every
+release understands. A changed definition (args, route, window, pin) starts a
+new series: `history()` drops points measured under an older definition.
+
 ### Step-pinned windows (cross-release comparability)
 
 A batch is emulator time: a build that parks a spin or boots differently
