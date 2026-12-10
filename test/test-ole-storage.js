@@ -851,6 +851,18 @@ async function main() {
   e.test_ole_release(owningGlobalClone);
 
   e.test_ole_release(lockbytes);
+
+  // Release reads the bind-context lists only for a bind context. They were
+  // an eager i32.and operand, so every final Release walked any object's
+  // +12/+16 words as lists. Windows Installer 2.0's StgOpenStorage released a
+  // CFB object whose words reached the Win98 shared arena: ESHAREDHEAP_ACCESS.
+  const plainLockbytes = e.test_ole_create_lockbytes(0, 0) >>> 0;
+  dv.setUint32(wa(plainLockbytes) + 12, 0x80010004, true);
+  dv.setUint32(wa(plainLockbytes) + 16, 0x80000002, true);
+  let plainRelease;
+  try { plainRelease = e.test_ole_release(plainLockbytes); } catch (error) { plainRelease = error; }
+  check('final Release of a non-bind-context object never walks its words as bind-context lists',
+    plainRelease === 0, String(plainRelease && plainRelease.message || plainRelease));
   console.log(`\n${passed}/${passed + failed} checks passed`);
   if (failed) process.exit(1);
 }

@@ -6047,11 +6047,15 @@
     (if (i32.eqz (local.get $rc)) (then (return (i32.const 0))))
     ;; A final bind-context release containing DLL-private interfaces must go
     ;; through its API continuation so guest Release methods actually run.
-    (if (i32.and
-          (i32.eq (local.get $kind) (i32.const 12))
-          (i32.and (i32.eq (local.get $rc) (i32.const 1))
-            (call $ole_bindctx_has_guest_refs (local.get $obj))))
-      (then (return (i32.const 1))))
+    ;; The list walk is nested, not an i32.and operand: wasm evaluates every
+    ;; operand, and walking another kind's +12/+16 words as bind-context
+    ;; lists dereferenced CFB stream fields (Windows Installer 2.0's
+    ;; StgOpenStorage reached the Win98 shared arena that way and trapped).
+    (if (i32.and (i32.eq (local.get $kind) (i32.const 12))
+                 (i32.eq (local.get $rc) (i32.const 1)))
+      (then
+        (if (call $ole_bindctx_has_guest_refs (local.get $obj))
+          (then (return (i32.const 1))))))
     (local.set $rc (i32.sub (local.get $rc) (i32.const 1)))
     (call $gs32 (i32.add (local.get $obj) (i32.const 4)) (local.get $rc))
     (if (local.get $rc) (then (return (local.get $rc))))
