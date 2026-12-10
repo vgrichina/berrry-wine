@@ -22,6 +22,26 @@ function pin(file) {
   return {path: path.resolve(file), bytes: b.length, sha256: sha(b)};
 }
 
+// Preserve the declared identity when transport bytes have moved. Resolution
+// never makes an absent or corrupt origin acceptable: Closure still hashes it.
+function originResolver(files, fallback = x => x.path) {
+  check(Array.isArray(files) && typeof fallback === 'function', 'origin map');
+  const mapped = new Map();
+  for (const f of files) {
+    check(f && path.isAbsolute(f.path) && path.normalize(f.path) === f.path &&
+      Number.isSafeInteger(f.bytes) && f.bytes >= 0 && /^[a-f0-9]{64}$/.test(f.sha256) &&
+      typeof f.origin === 'string' && !mapped.has(f.path), 'unique exact origin entry');
+    mapped.set(f.path, {...f});
+  }
+  return x => {
+    const f = mapped.get(x.path);
+    if (!f) return fallback(x);
+    check(f.sha256 === x.sha256 && (x.bytes === undefined || f.bytes === x.bytes),
+      'conflicting mapped pin ' + x.path);
+    return f.origin;
+  };
+}
+
 class Closure {
   constructor({resolve = x => x.path, gitRoot, maxFiles = 10000,
     maxReferences = 200000, maxNodes = 20000000, maxDepth = 256,
@@ -217,4 +237,4 @@ function readGeneration(directory) {
   }
   return {directory: dir, manifest};
 }
-module.exports = {Closure, publish, readGeneration, pin, sha, json, durableWrite, syncDirectory};
+module.exports = {Closure, originResolver, publish, readGeneration, pin, sha, json, durableWrite, syncDirectory};

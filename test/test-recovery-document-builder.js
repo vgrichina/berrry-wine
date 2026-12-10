@@ -7,6 +7,24 @@ const T = require('../tools/recovery-metadata.cjs');
 const B = require('../tools/recovery-document-builder.cjs');
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'recovery-document-test-'));
 try {
+  const series = {startBatch: 1945, endBatch: 2993};
+  const chain = {segments: 44, nextBatch: 2297, endBatch: 2993, complete: false};
+  for (const phase of ['original', 'record']) {
+    const latest = {kind: 'sealed-full-state-capture-segment', phase, startBatch: 2289, endBatch: 2297};
+    const inherited = {nextSegment: {index: 32, startBatch: 2201, endBatch: 2209},
+      remaining: {endBatch: 2993, batches: 792, segments: 99}};
+    const input = {chain, latest, series, segmentBatches: 8};
+    const current = {...inherited, ...B.currentContinuation(input)};
+    assert.deepEqual(current.nextSegment, {index: 44, startBatch: 2297, endBatch: 2305});
+    assert.deepEqual(current.remaining, {endBatch: 2993, batches: 696, segments: 87});
+    assert.equal(current.nextBatch, 2297); assert.equal(current.segments, 44);
+    assert.throws(() => B.currentContinuation({...input, chain: {...chain, segments: 32}}), /boundary/);
+    assert.throws(() => B.currentContinuation({...input, latest: {...latest, endBatch: 2201}}), /boundary/);
+    assert.throws(() => B.currentContinuation({...input, segmentBatches: 0}), /current sealed/);
+  }
+  assert.deepEqual(B.currentContinuation({series: {startBatch: 0, endBatch: 8},
+    chain: {segments: 1, nextBatch: 8, endBatch: 8, complete: true}, segmentBatches: 8,
+    latest: {kind: 'sealed-full-state-capture-segment', phase: 'original', startBatch: 0, endBatch: 8}}).nextSegment, null);
   const live = path.join(temp, 'live.bin'); fs.writeFileSync(live, 'live');
   const pin = T.pin(live), contradictory = {...pin, sha256: '0'.repeat(64)};
   const diagnostic = path.join(temp, 'closed.json');

@@ -14,6 +14,27 @@ if (process.argv[2] === 'interrupt') {
 }
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'recovery-metadata-test-'));
 try {
+  {
+  // An ordinary nested pin keeps its original path/bytes/SHA after deletion.
+  // Only the explicit permanent-origin map supplies the reconstructed bytes.
+  const deleted = path.join(temp, 'deleted-part.tar');
+  fs.writeFileSync(deleted, 'exact recoverable transport');
+  const declared = T.pin(deleted), recovered = path.join(temp, 'new-part.tar');
+  fs.renameSync(deleted, recovered);
+  const receipt = path.join(temp, 'transport.json');
+  fs.writeFileSync(receipt, T.json({ordinary: declared}));
+  const origins = [{...declared, origin: recovered}];
+  const resolved = new T.Closure({resolve: T.originResolver(origins)});
+  resolved.add(T.pin(receipt)); resolved.assertUnchanged();
+  assert.deepEqual(resolved.files.get(declared.path), {...declared, origin: recovered});
+  assert(!fs.existsSync(deleted));
+  assert.throws(() => new T.Closure().add(T.pin(receipt)), /ENOENT/);
+  assert.throws(() => T.originResolver([...origins, ...origins]), /unique exact/);
+  assert.throws(() => T.originResolver(origins)({...declared, bytes: 1}), /conflicting mapped/);
+  assert.throws(() => T.originResolver(origins)({...declared, sha256: '0'.repeat(64)}), /conflicting mapped/);
+  fs.writeFileSync(recovered, 'corrupt');
+  assert.throws(() => new T.Closure({resolve: T.originResolver(origins)}).add(T.pin(receipt)), /artifact drift/);
+  }
   const raw = path.join(temp, 'raw.bin'); fs.writeFileSync(raw, Buffer.alloc(1048576, 73));
   const alias = path.join(temp, 'alias.bin'); fs.linkSync(raw, alias);
   const p = T.pin(raw), aliasPin = {...p, path: alias};

@@ -9,6 +9,27 @@ const zlib = require('node:zlib');
 const T = require('./recovery-metadata.cjs');
 const check = (v, m) => { if (!v) throw Error('recovery documents: ' + m); };
 
+// Derive every continuation boundary from the current sealed chain. Callers
+// verify that chain independently before making a generation visible.
+function currentContinuation({chain, latest, series, segmentBatches}) {
+  check(Number.isSafeInteger(segmentBatches) && segmentBatches > 0 &&
+    Number.isSafeInteger(chain?.segments) && chain.segments > 0 &&
+    Number.isSafeInteger(series?.startBatch) && Number.isSafeInteger(series.endBatch) &&
+    series.endBatch > series.startBatch && latest?.kind === 'sealed-full-state-capture-segment' &&
+    ['original', 'record'].includes(latest.phase), 'current sealed chain');
+  const next = latest.endBatch, end = series.endBatch;
+  check(Number.isSafeInteger(next) && next <= end &&
+    latest.startBatch === next - segmentBatches && chain.nextBatch === next &&
+    chain.endBatch === end && chain.complete === (next === end) &&
+    next === series.startBatch + chain.segments * segmentBatches,
+  'current chain boundary');
+  return {nextBatch: next, segments: chain.segments, chain,
+    nextSegment: next === end ? null : {index: chain.segments, startBatch: next,
+      endBatch: Math.min(end, next + segmentBatches)},
+    remaining: {endBatch: end, batches: end - next,
+      segments: Math.ceil((end - next) / segmentBatches)}};
+}
+
 function diagnosticPin(reference) {
   check(reference && reference.kind === 'immutable-diagnostic' &&
     Object.keys(reference).sort().join(',') === 'bytes,evidenceFile,kind,sha256',
@@ -147,5 +168,5 @@ function retainHistoricalTransport(closure, reference) {
   } catch (error) { closure.failed = true; throw error; }
 }
 
-module.exports = {buildDocuments, diagnosticPin, retainDiagnostic,
+module.exports = {buildDocuments, currentContinuation, diagnosticPin, retainDiagnostic,
   retainHistoricalTransport, transportCaveat};
