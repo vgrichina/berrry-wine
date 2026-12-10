@@ -2460,3 +2460,43 @@ on box bx_3c5zy4sb, `--no-threads`, wall seconds from spawn, evidence
   start, wasm compile, VFS, DLL loads and DllMain total about 0.43 s. Before
   the first game frame, Deus Ex spends about 11.6 s in guest engine init and
   Unreal about 9 s; that time is spent in UE package loading.
+
+## Unreal SE on GlideDrv: startup fixed, browser default (2026-12-10)
+
+`CacheItems!=NULL [UnCache.cpp:414]` from `FGlideTMU::Flush` in
+`UGlideRenderDevice::Init` was not a TMU memory report problem: our
+`grSstQueryHardware` already answers a Voodoo Graphics (Type=0 fbRam=4
+nTexelfx=1 tmuRam=4, texture span 4194296). There were two causes:
+
+- **Triple buffering.** Unreal SE opens with
+  `grSstWinOpen(hwnd, 3, 6, 1, 0, nColBuffers=3, nAuxBuffers=1)`. We refused
+  `nColBuffers=3`. The 1998 GlideDrv then retries only other refresh rates, and
+  its failure path flushes a cache it never built. `$glide_open` now allocates
+  a spare colour buffer, and `$glide_swap` rotates front, back and spare
+  (`test/test-glide-abi.js` replays Unreal's exact open).
+- **First-show WM_SIZE.** WinDrv's WM_SIZE handler calls `SetFrameBufferSize`
+  only while the viewport is not fullscreen. We *posted* WM_SIZE on the first
+  ShowWindow of an overlapped window, so it arrived after GlideDrv had marked
+  the viewport fullscreen, and Lock asserted `ScreenPointer`
+  (WinViewport.cpp:470). Wine (`WIN_NEED_SIZE`) sends WM_SIZE and then WM_MOVE
+  synchronously from that first show, and we now do the same
+  (`test/test-showwindow-secondary-top-size.js`). Popups and children still get
+  the queued message.
+
+In the page, the Glide frame was composited at the captioned window's client
+origin, so the HUD rows fell off the bottom. A Glide layer on the window that
+holds the display now starts at the window origin (`lib/renderer.js`).
+
+Browser default is now GlideDrv with `StartupFullscreen=True` (a
+`browserIniSet` on `system\unreal.ini`). The CLI keeps the shipped SoftDrv INI.
+Measured with headful Chromium on the M1 (Threads, Nyleve, median of 3,
+`scratch/runs/20261210T1500Z-unreal-renderers/`): GlideDrv 19.4 frames/s,
+SoftDrv 9.6, GlideDrv on the software executor 2.5. The install ships only
+SoftDrv, GlideDrv and SglDrv, and SGL has no backend.
+
+**Open (pre-existing, renderer-independent).** In these Nyleve runs, held Up,
+Esc and the console key changed nothing on screen. That was true under SoftDrv
+on the CLI (`--input` keydown 38 then 27) as well as under both renderers in
+the page. So both fps numbers are for a standing view; they measure the same
+scene, but no walk took place. Unreal SE keyboard input in-level needs its own
+investigation. No phone check was possible.

@@ -1964,3 +1964,15 @@ explicitly local9c observation overlay; 2056/e8 legacy-clock evidence stays hist
 ## 2026-12-10: where the time goes (profile)
 
 See [deus-ex-unreal-where-time-goes-20261210.md](deus-ex-unreal-where-time-goes-20261210.md). In short, SoftDrv is the frame: Training costs ~130 ms CPU per frame on the box, and the browser shows 7 frames/s. **GlideDrv on WebGL runs Training at ~20 frames/s (2.8x)**. A command-line map and `[URL] LocalMap` do not skip the intro, but Esc does.
+
+## 2026-12-10: GlideDrv is the browser default
+
+Measured in headful Chromium on the M1 (Threads, Training walk, median of 3,
+`scratch/runs/20261210T1500Z-unreal-renderers/`): GlideDrv on WebGL 11.5
+frames/s, SoftDrv 3.9, D3DDrv 14.2 with wrong colours (green, posterized world
+textures), OpenGlDrv fails at startup ("Ran out of virtual memory"), GlideDrv on
+our software executor 2.4. `lib/apps.js` gives `DeusEx.ini` a `browserIniSet`
+selecting GlideDrv; the CLI keeps SoftDrv (no WebGL there). Esc menu, Training
+HUD and the walk are correct under Glide. Table and causes in
+[deus-ex-unreal-where-time-goes-20261210.md](deus-ex-unreal-where-time-goes-20261210.md), "Outcome: renderer defaults".
+No phone check was possible in this session.

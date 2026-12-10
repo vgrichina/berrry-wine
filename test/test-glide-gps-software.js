@@ -605,7 +605,8 @@ function ok(label, fn) { fn(); check.push(label); }
   const S = session('B');
   const { call } = S;
   call('_grGlideInit@0');
-  assert.strictEqual(call('_grSstWinOpen@28', [0, 1, 0, 0, 0, 3, 1]), 0, 'triple buffering is refused');
+  assert.strictEqual(call('_grSstWinOpen@28', [0, 1, 0, 0, 0, 3, 1]), 1, 'triple buffering opens');
+  call('_grSstWinClose@0');
   assert.strictEqual(call('_grSstWinOpen@28', [0, 1, 0, 0, 0, 1, 1]), 1, 'single-buffered open');
   ok('single buffer: never-written TMU RAM reads 0, swap only presents', () => {
     call('_grBufferClear@12', [0x000000FF, 255, 65535]);

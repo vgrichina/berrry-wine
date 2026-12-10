@@ -2067,7 +2067,7 @@
       "file": "src/09a8h-glide.wat",
       "frozen": null,
       "frozenNote": null,
-      "size": 9120,
+      "size": 9124,
       "fields": [
         {
           "name": "next_id",
@@ -2507,6 +2507,14 @@
           "offset": 9112,
           "size": 8,
           "count": 2,
+          "stride": 4
+        },
+        {
+          "name": "spare",
+          "type": "i32",
+          "offset": 9120,
+          "size": 4,
+          "count": 1,
           "stride": 4
         }
       ]

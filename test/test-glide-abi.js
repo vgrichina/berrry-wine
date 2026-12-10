@@ -381,20 +381,53 @@ const fans = primitives(rec.recordsSince(beforePoly)).filter(p => p.op === 5).ma
 assert.deepStrictEqual(fans, [[100, 101, 102], [100, 102, 103], [100, 103, 104]],
   'five vertices draw exactly three fan triangles; a two-vertex list draws none');
 // Myth opens single-buffered with two aux buffers, which the release Glide 2.4
-// driver accepts on a 4 MiB board; triple buffering has no surface and fails.
+// driver accepts on a 4 MiB board.
 call('_grSstWinClose@0');
 m = rec.mark();
 assert.strictEqual(call('_grSstWinOpen@28', [0, 7, 0, 0, 0, 1, 2]), 1, 'single-buffered open accepted');
 assert.strictEqual(openRts({records: rec.recordsSince(m)}).length, 1, 'backend is told there is one color buffer');
 call('_grSstWinClose@0');
-// Triple buffering has no surface: FXFALSE with nothing opened, as a board
-// short of frame-buffer memory answers. Deus Ex's GlideDrv then retries with 2.
-const beforeTriple = rec.mark();
-assert.strictEqual(call('_grSstWinOpen@28', [0, 7, 0, 0, 0, 3, 0]), 0,
-  'triple buffering is refused, not silently double-buffered');
-assert.strictEqual(rec.kicksSince(beforeTriple).length, 0, 'a refused open reaches no backend');
-assert.strictEqual(rec.recordsSince(beforeTriple).length, 0, 'and creates nothing');
-assert.strictEqual(call('_grSstWinOpen@28', [0, 7, 0, 0, 0, 2, 1]), 1, 'the double-buffered retry opens');
+// Unreal SE's GlideDrv (1998) init, exactly as traced: it reads the board,
+// sizes its texture cache from grTexMaxAddress - grTexMinAddress, then opens
+// 512x384 @ 100 Hz, ABGR, upper-left, THREE colour buffers and one aux
+// buffer; on failure it retries only other refresh rates (never fewer
+// buffers) and then flushes a cache it never built: "Assertion failed:
+// CacheItems!=NULL [UnCache.cpp:414]". A 4 MiB Voodoo Graphics has the
+// frame-buffer memory for that (3 x 512x384 + aux = 1.5 MiB), so it opens.
+{
+  const hw = sparseBase + 4072;
+  assert.strictEqual(call('_grSstQueryHardware@4', [hw]), 1, 'one board found');
+  assert.deepStrictEqual([0, 4, 8, 12, 16, 20, 24, 28].map(o => view.getUint32(wa(hw + o), true)),
+    [1, 0, 4, 2, 1, 0, 1, 4], 'Unreal log: Type=0, fbRam=4 fbiRev=2 nTexelfx=1 Sli=0, tmuRev=1 tmuRam=4');
+  assert.strictEqual(call('_grTexMaxAddress@4', [0]) - call('_grTexMinAddress@4', [0]), 4194296,
+    'Unreal log: Glide tmu 0 Space=4194296');
+  const beforeTriple = rec.mark();
+  assert.strictEqual(call('_grSstWinOpen@28', [0, 3, 6, 1, 0, 3, 1]), 1,
+    'triple-buffered open (Unreal SE GlideDrv) is accepted');
+  const rts = openRts({records: rec.recordsSince(beforeTriple)});
+  assert.deepStrictEqual(rts.map(r => [r.fields.width, r.fields.height]), [[512, 384], [512, 384], [512, 384]],
+    'three 512x384 colour buffers');
+  const [front, back, spare] = rts.map(r => r.fields.id);
+  // Each swap rotates front <- back <- spare <- front: four swaps present
+  // back, spare, front, back, and the next draw always targets the buffer
+  // that was displayed two swaps ago.
+  const presented = [], targets = [];
+  for (let i = 0; i < 4; ++i) {
+    const s = rec.mark();
+    call('_grDrawTriangle@12', [vertices, vertices + 60, vertices + 120]);
+    call('_grBufferSwap@4', [0]);
+    // Records reach the recorder at the swap's kick: the draw's TARGETS
+    // precedes the PRESENT in the same window.
+    const recs = rec.recordsSince(s), at = recs.findIndex(r => r.name === 'PRESENT');
+    presented.push(recs[at].fields.rt);
+    targets.push(recs.slice(0, at).filter(r => r.name === 'TARGETS').map(r => r.fields.color).at(-1));
+  }
+  assert.deepStrictEqual(presented, [back, spare, front, back], 'triple-buffer swaps rotate all three buffers');
+  assert.deepStrictEqual(targets.slice(1), [spare, front, back],
+    'draws after each swap target the new back buffer');
+  call('_grSstWinClose@0');
+}
+assert.strictEqual(call('_grSstWinOpen@28', [0, 7, 0, 0, 0, 2, 1]), 1, 'double-buffered open');
 // gu.c presets: guColorCombineFunction -> grColorCombine state (+0..+16),
 // guAlphaSource -> grAlphaCombine state (+20..+36).
 const glideState = (from, n) => Array.from({length: n}, (_, i) =>

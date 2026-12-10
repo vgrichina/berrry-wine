@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$show_window_core",
+      "baseSHA256": "6f65067139dbe4bc184ecba600faed7613f8900330ef6f7f4d952b20ebf35d4a",
+      "sha256": "8f1cece7f47ec382884a0a2db1cb501c103f828eb5c11590b879fd0c537a36ae",
+      "reason": "Review 20261210 unreal-viewport-size: the first show of a non-main overlapped (neither WS_CHILD nor WS_POPUP) top-level now SENDS WM_SIZE then WM_MOVE through $wnd_send_message after activation (Wine show_window WIN_NEED_SIZE) instead of posting WM_SIZE; children and popups keep the post; a window promoted to main keeps the post. Same bounded synchronous-send helper UpdateWindow uses, which saves/restores the caller's registers and stack and posts instead for Win16 and the idle host shadow; WM_MOVE is skipped if WM_SIZE destroyed the window. No callback registration, continuation frame, generation or lifetime change."
+    },
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "a4ddf93651027018db166a4c0a040ffdbb0596622c79a70ee5bceda40fa544b5",
+      "sha256": "f7c0bbeea9df8ae365b30143aca0443aca3ca142ad23e7ee80ba4bcf70a6c0c3",
+      "reason": "Review 20261210 unreal-renderers: the registry INI edit in the file mount now also fires for an item carrying only browserIniSet and applies appFiles.iniSetForHost(item, \"browser\") (iniSet with browserIniSet layered over it) instead of item.iniSet. Same synchronous byte transform before VFS registration; no callback registration, delivery, guest entry, scheduling or lifetime change."
+    },
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "7b0d2d573201ca68dbb8b1e5cfa752cc967a2cdd68f1bea14695c44953cbd3c1",
+      "sha256": "f31777f66e78acab853e292430f40c9694987819d630d4688dd4a3c9cd2d6a9b",
+      "reason": "Review 20261210 unreal-renderers: registry data only. Deus Ex DeusEx.ini gains browserIniSet (GlideDrv) beside its SoftDrv iniSet, via a ue1Renderer helper; Unreal SE gains a files entry for system\\\\unreal.ini whose browserIniSet selects GlideDrv + StartupFullscreen. Comments updated with the 2026-12-10 measurements. No callback registration, delivery, guest entry, scheduling or lifetime change."
+    },
+    {
+      "file": "lib/renderer.js",
+      "name": "host-file",
+      "baseSHA256": "2222610d17498c925e693eea8901839a4c61fe0f757dea004e085aae2607bb85",
+      "sha256": "73578e5497c18999be66490659f832f8b34ac9cb5343bc3e15989c6093689270",
+      "reason": "Review 20261210 unreal-renderers: _frameLayerOffset returns the window origin for a Glide GPU layer on the window that holds the DirectDraw/Glide display (get_dx_exclusive_hwnd), instead of the client origin, so a captioned exclusive window no longer crops the Glide frame. Pure geometry in an existing compositor helper; no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

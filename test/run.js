@@ -6904,10 +6904,13 @@ async function main() {
         const decodedImage = (typeof item === 'object' && item.decodeImage)
           ? await decodeMountedImage(hostPath)
           : null;
-        if (typeof item === 'object' && item.iniSet) {
-          // Registry INI edits (lib/app-files.js applyIniSet), as the page does.
+        const cliIniSet = require('../lib/app-files').iniSetForHost(item, 'cli');
+        if (cliIniSet) {
+          // Registry INI edits (lib/app-files.js applyIniSet), as the page
+          // does -- minus browserIniSet: no WebGL here, so a GPU renderer the
+          // page picks would run on the software executor (iniSetForHost).
           const edited = require('../lib/app-files').applyIniSet(
-            new Uint8Array(fs.readFileSync(hostPath)), item.iniSet);
+            new Uint8Array(fs.readFileSync(hostPath)), cliIniSet);
           for (const p of paths) {
             let vfsPath = String(p).toLowerCase().replace(/\//g, '\\');
             if (!/^[a-z]:/.test(vfsPath)) vfsPath = 'c:\\' + vfsPath.replace(/^\\+/, '');

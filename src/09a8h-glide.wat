@@ -119,7 +119,12 @@
     ;; origin of a buffer whose executor pixels are exactly the stage's
     ;; RGB565 expanded, 0 = nothing. A DRAW_UP/CLEAR on that id, or an
     ;; UPLOAD/RELEASE of it, forgets it ($glide_lfb_forget).
-    (field lfb_tag i32 2))
+    (field lfb_tag i32 2)
+    ;; Triple buffering (nColBuffers 3): the third color buffer, the one
+    ;; that is neither displayed nor drawn; 0 = one or two buffers. Each
+    ;; swap rotates front <- back <- spare <- front, so the new back holds
+    ;; the frame before last, as on the board.
+    (field spare i32))
 
   (func $glide_pb (result i32)
     (local $pb i32)
@@ -273,8 +278,9 @@
   ;; UPLOAD rows [y, y+hgt) of level $level from arena position $src.
   (func $glide_upload (param $pb i32) (param $id i32) (param $level i32)
       (param $y i32) (param $w i32) (param $hgt i32) (param $pitch i32) (param $src i32)
-    (if (i32.or (i32.eq (local.get $id) (i32.load (elem-addr GlideGps color (local.get $pb) (i32.const 0))))
+    (if (i32.or (i32.or (i32.eq (local.get $id) (i32.load (elem-addr GlideGps color (local.get $pb) (i32.const 0))))
           (i32.eq (local.get $id) (i32.load (elem-addr GlideGps color (local.get $pb) (i32.const 1)))))
+          (i32.eq (local.get $id) (load.field GlideGps spare (local.get $pb))))
       (then
         (call $glide_stat (i32.const 5) (i32.const 1))
         (call $glide_stat (i32.const 6) (local.get $hgt)))
@@ -450,11 +456,16 @@
     (call $glide_create (local.get $pb) (local.get $id) (global.get $GPS_KIND_RT)
       (global.get $GPS_FMT_A8B8G8R8) (i32.const 1) (local.get $w) (local.get $hgt))
     (i32.store (elem-addr GlideGps color (local.get $pb) (i32.const 0)) (local.get $id))
-    (if (i32.eq (local.get $cbuf) (i32.const 2)) (then
+    (if (i32.ge_u (local.get $cbuf) (i32.const 2)) (then
       (local.set $id (call $glide_new_id (local.get $pb)))
       (call $glide_create (local.get $pb) (local.get $id) (global.get $GPS_KIND_RT)
         (global.get $GPS_FMT_A8B8G8R8) (i32.const 1) (local.get $w) (local.get $hgt))))
     (i32.store (elem-addr GlideGps color (local.get $pb) (i32.const 1)) (local.get $id))
+    (if (i32.eq (local.get $cbuf) (i32.const 3)) (then
+      (local.set $id (call $glide_new_id (local.get $pb)))
+      (call $glide_create (local.get $pb) (local.get $id) (global.get $GPS_KIND_RT)
+        (global.get $GPS_FMT_A8B8G8R8) (i32.const 1) (local.get $w) (local.get $hgt))
+      (store.field GlideGps spare (local.get $pb) (local.get $id))))
     (local.set $id (call $glide_new_id (local.get $pb)))
     (call $glide_create (local.get $pb) (local.get $id) (global.get $GPS_KIND_DS)
       (global.get $GPS_FMT_D16) (i32.const 1) (local.get $w) (local.get $hgt))
@@ -2108,18 +2119,15 @@
     ;; 2.4 driver (Voodoo Graphics, Win95, from Myth's disc) checks only their
     ;; sum against frame-buffer memory, and skips that check above 2 MB; this
     ;; board reports 4 MB. Myth opens with one color buffer and two aux
-    ;; buffers. Triple buffering (3) has no backend surface yet: answer it as
-    ;; a board without frame-buffer memory for a third buffer does, FXFALSE
-    ;; with nothing opened. Deus Ex's GlideDrv asks for three first and then
-    ;; retries with two; trapping there ended the game.
+    ;; buffers. Triple buffering (3) opens three color buffers, as the 4 MB
+    ;; board does (three 640x480 buffers plus aux are 2.4 MB). It used to be
+    ;; refused with FXFALSE: Deus Ex's GlideDrv then retried with two, but
+    ;; Unreal SE's (1998) GlideDrv retries only other refresh rates, never
+    ;; fewer buffers, so every open failed (grSstOpen failed (2, 3)) and its
+    ;; error path flushed a texture cache it had not built yet: "Assertion
+    ;; failed: CacheItems!=NULL [UnCache.cpp:414]" in UGlideRenderDevice::Init.
     (local.set $cbuf (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))))
-    (if (i32.eq (local.get $cbuf) (i32.const 3))
-      (then
-        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
-        (call $lock_release (global.get $GLIDE_STATE))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 32)))
-        (return)))
-    (if (i32.or (i32.gt_u (local.get $arg3) (i32.const 3)) (i32.or (i32.gt_u (local.get $arg4) (i32.const 1)) (i32.or (i32.or (i32.lt_s (local.get $cbuf) (i32.const 1)) (i32.gt_s (local.get $cbuf) (i32.const 2))) (i32.gt_u (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))) (i32.const 2))))) (then (call $glide_fail)))
+    (if (i32.or (i32.gt_u (local.get $arg3) (i32.const 3)) (i32.or (i32.gt_u (local.get $arg4) (i32.const 1)) (i32.or (i32.or (i32.lt_s (local.get $cbuf) (i32.const 1)) (i32.gt_s (local.get $cbuf) (i32.const 3))) (i32.gt_u (call $gl32 (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 28))) (i32.const 2))))) (then (call $glide_fail)))
     (if (i32.eq (local.get $arg1) (i32.const 0)) (then (local.set $w (i32.const 320)) (local.set $h (i32.const 200))))
     (if (i32.eq (local.get $arg1) (i32.const 1)) (then (local.set $w (i32.const 320)) (local.set $h (i32.const 240))))
     (if (i32.eq (local.get $arg1) (i32.const 2)) (then (local.set $w (i32.const 400)) (local.set $h (i32.const 256))))
@@ -2853,7 +2861,7 @@
     (call $lock_release (global.get $GLIDE_STATE))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))))
 
-  ;; grBufferSwap: back becomes front (double-buffered) and the front is
+  ;; grBufferSwap: back becomes front (double- or triple-buffered) and the front is
   ;; presented when the board is active; otherwise it waits for activation.
   (func $glide_swap
     (local $pb i32) (local $t i32)
@@ -2863,7 +2871,12 @@
       (local.set $t (i32.load (elem-addr GlideGps color (local.get $pb) (i32.const 0))))
       (i32.store (elem-addr GlideGps color (local.get $pb) (i32.const 0))
         (i32.load (elem-addr GlideGps color (local.get $pb) (i32.const 1))))
-      (i32.store (elem-addr GlideGps color (local.get $pb) (i32.const 1)) (local.get $t))
+      (if (load.field GlideGps spare (local.get $pb))
+        (then
+          (i32.store (elem-addr GlideGps color (local.get $pb) (i32.const 1))
+            (load.field GlideGps spare (local.get $pb)))
+          (store.field GlideGps spare (local.get $pb) (local.get $t)))
+        (else (i32.store (elem-addr GlideGps color (local.get $pb) (i32.const 1)) (local.get $t))))
       (store.field GlideGps pipe_valid (local.get $pb) (i32.const 0))))
     (if (i32.load offset=244 (call $glide_state))
       (then (call $glide_present (local.get $pb)))

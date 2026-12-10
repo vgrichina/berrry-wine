@@ -5025,6 +5025,7 @@
     (local $was_zoomed i32)
     (local $rect i32)
     (local $frame i32)
+    (local $send_size i32)
     (if (i32.or (i32.eqz (local.get $arg0))
           (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0)))
       (then
@@ -5161,9 +5162,23 @@
                    (i32.eqz (call $wnd_show_sized_get (local.get $arg0)))))
       (then
         (call $wnd_show_sized_set (local.get $arg0))
-        (drop (call $post_queue_push
-          (local.get $arg0) (i32.const 0x0005)
-          (i32.const 0) (local.get $client_size)))))
+        ;; A top-level window is sized SYNCHRONOUSLY, after ShowWindow's
+        ;; activation (Wine show_window: WIN_NEED_SIZE -> send WM_SIZE then
+        ;; WM_MOVE). See $send_size below the activation work. Unreal SE's
+        ;; GlideDrv viewport is why: OpenWindow -> grSstWinOpen marks the
+        ;; viewport fullscreen and paints before the pump runs; a posted
+        ;; WM_SIZE arrived after WinDrv stopped allocating its DIB on it,
+        ;; and Lock asserted ScreenPointer (WinViewport.cpp:470).
+        ;; Overlapped windows only: Wine sets WIN_NEED_SIZE for neither
+        ;; WS_CHILD nor WS_POPUP, which creation already sized; those keep
+        ;; the queued notification.
+        (if (i32.eqz (i32.and (call $wnd_get_style (local.get $arg0))
+                              (i32.const 0xC0000000)))
+          (then (local.set $send_size (local.get $client_size)))
+          (else
+            (drop (call $post_queue_push
+              (local.get $arg0) (i32.const 0x0005)
+              (i32.const 0) (local.get $client_size)))))))
     ;; Some VCL apps create hidden utility/application HWNDs before showing the
     ;; real form. If the stored main window is still invisible, promote the
     ;; first shown app wndproc window so activation/focus reaches the form.
@@ -5430,6 +5445,30 @@
             (drop (call $post_queue_push (local.get $arg0) (i32.const 0x0007)
               (i32.const 0) (i32.const 0)))))))
     (call $show_window_activate_top_level (local.get $arg0) (local.get $arg1))
+    ;; First show of a non-main top-level: WM_SIZE then WM_MOVE, sent. A
+    ;; window promoted to main above is sized by the main path instead
+    ;; (pending_wm_size / activation chain), so it keeps the queued form.
+    (if (local.get $send_size)
+      (then
+        (if (i32.eq (local.get $arg0) (global.get $main_hwnd))
+          (then
+            (drop (call $post_queue_push
+              (local.get $arg0) (i32.const 0x0005)
+              (i32.const 0) (local.get $send_size))))
+          (else
+            (call $nc_flags_set (local.get $arg0) (i32.const 4))
+            (drop (call $wnd_send_message (local.get $arg0) (i32.const 0x0005)
+              (i32.const 0) (local.get $send_size)))
+            (if (i32.ge_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))
+              (then
+                (local.set $rect (call $paint_scratch_take))
+                (call $host_get_window_rect (local.get $arg0) (local.get $rect))
+                (drop (call $wnd_send_message (local.get $arg0) (i32.const 0x0003)
+                  (i32.const 0)
+                  (i32.or
+                    (i32.and (load.field PaintRect left (local.get $rect)) (i32.const 0xFFFF))
+                    (i32.shl (load.field.memarg PaintRect top (local.get $rect))
+                      (i32.const 16)))))))))))
     (i32.store offset=0 (global.get $reg_base)
       (call $show_window_result (local.get $placement) (local.get $was_visible)))
     (return (i32.const 1)))

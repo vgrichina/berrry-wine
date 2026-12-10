@@ -84,6 +84,31 @@ assert.strictEqual(iniEntry.iniSet['Engine.Engine'].GameRenderDevice, 'SoftDrv.S
 assert.strictEqual(iniEntry.iniSet['WinDrv.WindowsClient'].StartupFullscreen, 'True');
 assert(deus.dlls.some(d => /d3ddrv\.dll$/.test(d)), 'D3DDrv.dll is mounted');
 
+// Renderer host split: the page draws GlideDrv through WebGL, the CLI has no
+// WebGL and would run it on the software executor (2-7x slower than SoftDrv),
+// so browserIniSet layers on top of iniSet in the browser only.
+const { iniSetForHost } = require('../lib/app-files');
+assert.strictEqual(iniSetForHost({}, 'cli'), null);
+assert.strictEqual(iniSetForHost({ browserIniSet: { A: { k: '1' } } }, 'cli'), null);
+assert.deepStrictEqual(iniSetForHost({ iniSet: { A: { k: '1', j: '2' } }, browserIniSet: { A: { k: '3' }, B: { x: '4' } } }, 'browser'),
+  { A: { k: '3', j: '2' }, B: { x: '4' } });
+assert.throws(() => iniSetForHost({}, 'phone'));
+const GLIDE = 'GlideDrv.GlideRenderDevice', SOFT = 'SoftDrv.SoftwareRenderDevice';
+const devices = s => s && s['Engine.Engine'] &&
+  [s['Engine.Engine'].GameRenderDevice, s['Engine.Engine'].WindowedRenderDevice, s['Engine.Engine'].RenderDevice];
+assert.deepStrictEqual(devices(iniSetForHost(iniEntry, 'cli')), [SOFT, SOFT, SOFT], 'Deus Ex CLI: SoftDrv');
+assert.deepStrictEqual(devices(iniSetForHost(iniEntry, 'browser')), [GLIDE, GLIDE, GLIDE], 'Deus Ex browser: GlideDrv');
+const unreal = (apps.APPS || apps.apps || apps).unreal_special_demo;
+const unrealIni = unreal.files.find(f => typeof f === 'object' && /unreal\.ini$/i.test(f.url));
+assert(unrealIni && unrealIni.vfsPaths.includes('c:\\system\\unreal.ini'), 'Unreal SE mounts its own unreal.ini');
+assert.strictEqual(iniSetForHost(unrealIni, 'cli'), null, 'Unreal SE CLI keeps the shipped SoftDrv INI');
+const unrealBrowser = iniSetForHost(unrealIni, 'browser');
+assert.deepStrictEqual(devices(unrealBrowser), [GLIDE, GLIDE, GLIDE], 'Unreal SE browser: GlideDrv');
+assert.strictEqual(unrealBrowser['WinDrv.WindowsClient'].StartupFullscreen, 'True');
+assert(!/Nyleve/.test(unreal.args || ''), 'skipIntro args stay out of app.args');
+assert(/iniSetForHost\(item, 'browser'\)/.test(read('host.js')), 'host.js applies the browser layer');
+assert(/iniSetForHost\(item, 'cli'\)/.test(read('test/run.js')), 'run.js applies the cli layer');
+
 // A registry entry with a guest path replaces the local media manifest's entry
 // for that path (Tachyon's Tachyon.cfg carries the D3D renderer choice; the
 // generated manifest mounts the shipped one), compared case-insensitively.

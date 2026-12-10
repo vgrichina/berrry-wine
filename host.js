@@ -4935,11 +4935,13 @@ class WineAssembly {
             checkCancelled();
           }
         }
-        if (typeof item === 'object' && item.iniSet) {
-          // Registry INI edits; test/run.js applies the same helper.
+        if (typeof item === 'object' && (item.iniSet || item.browserIniSet)) {
+          // Registry INI edits; test/run.js applies the same helper with
+          // host 'cli', which leaves out browserIniSet (the GPU renderers).
           const appFiles = typeof window !== 'undefined' ? window.appFiles : null;
           if (!appFiles || !data) throw new Error('iniSet needs lib/app-files.js and an eager file: ' + url);
-          data = appFiles.applyIniSet(data instanceof Uint8Array ? data : new Uint8Array(data), item.iniSet);
+          data = appFiles.applyIniSet(data instanceof Uint8Array ? data : new Uint8Array(data),
+            appFiles.iniSetForHost(item, 'browser'));
         }
         const decodedImage = (typeof item === 'object' && item.decodeImage)
           ? await this._decodeMountedImage(data, url)

@@ -83,6 +83,19 @@ assert.deepStrictEqual({ x: gpuBlit.x, y: gpuBlit.y },
   { x: framed.clientRect.x, y: framed.clientRect.y },
   'windowed compositor blits the GPU layer at the client origin, not the window origin');
 
+// A Glide layer on the window that holds the display (grSstWinOpen took it,
+// $glide_display_take) is the whole screen, caption included: Unreal SE's HUD
+// sat in the rows a client-origin offset pushed off the bottom. A Glide layer
+// on a window that does not hold the display keeps the client origin.
+win._dxFrameLayer = { canvas: gpu, kind: 'gpu', api: 'glide', writeSeq: 1 };
+win.wasm = { exports: { get_dx_exclusive_hwnd: () => hwnd } };
+assert.deepStrictEqual(renderer._frameLayerOffset(win, win._dxFrameLayer), { x: 0, y: 0 },
+  'Glide layer on the display-owning window starts at the window origin');
+win.wasm = { exports: { get_dx_exclusive_hwnd: () => 0 } };
+assert.deepStrictEqual(renderer._frameLayerOffset(win, win._dxFrameLayer), { x: 2, y: 4 },
+  'Glide layer without the display keeps the client origin');
+delete win.wasm;
+
 // DirectDraw layer: window-sized and window-local, unchanged.
 win._dxFrameLayer = { canvas: solid(20, 16, '#0000ff'), writeSeq: 2 };
 assert.deepStrictEqual(renderer._frameLayerOffset(win, win._dxFrameLayer), { x: 0, y: 0 },

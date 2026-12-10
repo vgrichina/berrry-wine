@@ -152,7 +152,7 @@ The frame is now engine, game and UnrealScript code, and the tier covers it poor
 | | Deus Ex demo | Unreal SE |
 |---|---|---|
 | Drivers on disk | SoftDrv, D3DDrv, GlideDrv, OpenGlDrv, MeTaLDrv, SGLDrv | SoftDrv, GlideDrv, SglDrv |
-| Current default | SoftDrv, forced by `lib/apps.js` `deusExRenderer` | SoftDrv from its own INI, `-window` |
+| Current default | **Browser GlideDrv, CLI SoftDrv** (`browserIniSet`, since the renderers outcome below) | **Browser GlideDrv + StartupFullscreen, CLI SoftDrv** |
 | Faster option | **GlideDrv: 2.8× in gameplay, measured** | GlideDrv, which needs a fix to `CacheItems!=NULL` at init |
 | Other | OpenGlDrv plays the intro but crashes on Esc (open, see `unreal-family-demos.md`). D3DDrv reads back every Flip (earlier 11.2/s menu, 5.8/s Training). | Fullscreen SoftDrv gives no gain |
 
@@ -182,13 +182,60 @@ The CLI has no WebGL, so CLI Glide, OpenGL and D3D runs use the software GPU exe
 - Deus Ex: a scripted Esc after the first DirectDraw flip.
 - Benchmarks and `perf-*` windows should use gameplay snapshots, not intro batches.
 
+### Outcome: renderer defaults (2026-12-10, scratch/runs/20261210T1500Z-unreal-renderers/)
+
+Headful Chromium on the M1, Threads, muted, laptop load 20–80 (numbers are
+floors). Game frames/s over a 20 s sample, median of 3 alternating reps. A Glide
+arm counts `grBufferSwap`; other arms use the page guestFps (a D3DDrv flip is
+two DirectDraw presents).
+
+| Deus Ex demo, Training walk | frames/s | Correct? |
+|---|---|---|
+| GlideDrv (WebGL) | **11.5** (9.7, 11.6, 11.5) | yes: textures, HUD, Esc menu |
+| D3DDrv (WebGL) | 14.2 (12.8, 14.2, 16.6) | **no**: world green and posterized, HUD fine |
+| SoftDrv | 3.9 (4.2, 3.7, 3.9) | yes |
+| GlideDrv on our software executor (`?d3d-renderer=software`) | 2.4 (1 rep) | yes |
+| OpenGlDrv | — | **fails**: MessageBox "Critical Error: Ran out of virtual memory" |
+| MeTaLDrv, SGLDrv | — | no backend |
+
+| Unreal SE, Nyleve | frames/s | Correct? |
+|---|---|---|
+| GlideDrv (WebGL), fullscreen | **19.4** (23.7, 18.2, 19.4) | yes after the fixes below (HUD visible) |
+| SoftDrv, `-window` | 9.6 (12.6, 8.2, 9.6) | yes |
+| GlideDrv on our software executor | 2.5 (1 rep) | yes |
+| SglDrv | — | no backend |
+
+Defaults: `lib/apps.js` `browserIniSet` (page only, `lib/app-files.js`
+`iniSetForHost`) selects GlideDrv for both games; the CLI keeps SoftDrv
+because it has no WebGL and would run Glide on the software executor at ~2.5
+frames/s. `test/test-app-files-ini-set.js` pins the split.
+
+The Unreal SE Glide startup assert had two causes, neither of them the TMU
+memory report (that was already Type=0 fbRam=4 nTexelfx=1 tmuRam=4
+Space=4194296, as on a Voodoo Graphics):
+
+- `grSstWinOpen` refused three colour buffers (Unreal asks for
+  `nColBuffers=3`). The 1998 GlideDrv retries only other refresh rates, and its
+  failure path flushes the never-built texture cache: `CacheItems!=NULL`.
+  Glide now triple-buffers (`src/09a8h-glide.wat`, `test/test-glide-abi.js`).
+- WinDrv's WM_SIZE handler builds the viewport's frame buffer only while it is
+  not fullscreen. Our first ShowWindow *posted* WM_SIZE to an overlapped window,
+  so it arrived after GlideDrv had marked the viewport fullscreen, and Lock
+  asserted `ScreenPointer`. Like Wine, the first show of an overlapped window
+  now *sends* WM_SIZE then WM_MOVE (`$show_window_core`,
+  `test/test-showwindow-secondary-top-size.js`).
+- In the page the Glide frame was drawn at the window's client origin and lost
+  its bottom rows (the HUD). A Glide layer on the window that holds the display
+  now starts at the window origin (`lib/renderer.js` `_frameLayerOffset`,
+  `test/test-gpu-layer-client-origin.js`).
+
 ## Top levers (ranked by expected gain)
 
-1. **Deus Ex: make GlideDrv the default.** This is an `apps.js` iniSet change.
+1. **Deus Ex: make GlideDrv the default.** This is an `apps.js` iniSet change. **Done 2026-12-10 for the browser (outcome above).**
    - Measured **2.8× in Training** (7.1 → 20 frames/s) and 4.7× in the intro, on M1 under load.
    - Before switching, check Esc, menus and a Training walk-through on Glide, and check phone WebGL.
    - Headless tests of the app become slow, because the CLI has a software executor only. Keep a SoftDrv CLI arm for regression tests.
-2. **Unreal SE: fix the GlideDrv init assert, then default to Glide fullscreen.**
+2. **Unreal SE: fix the GlideDrv init assert, then default to Glide fullscreen.** **Done 2026-12-10 (outcome above): 2.0× in the browser.**
    - The assert path is `FGlideTMU::Flush`, called from `UGlideRenderDevice::Init`, on an empty `FMemCache`. Check our `grSstQueryHardware`/`grGet` TMU RAM and `grTexMinAddress`/`grTexMaxAddress` answers to this 1998 Glide2 driver.
    - Expected about 2–3×, like Deus Ex. `fire.dll` and engine work remain.
 3. **µop tier: accept `rol/ror r32,cl` and `mov r8,r/m8` heads.**
