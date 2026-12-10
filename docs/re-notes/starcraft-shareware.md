@@ -1316,3 +1316,40 @@ What the numbers say:
   run on, and the sleep then landed at the next `$run` halt, inside the step.
   Before the fix, 145 of 269 step sleeps were at the step; after, 263 of 263.
   `$present_pump` still uses the same flag test.
+
+## Per-step cost "regression" was the CLI clock model (step-pinned window, 2026-12-10)
+
+The step-pinned perf window (`starcraft_steps`: game step 0x4b29f0, steps
+500..2000, box bx_x6wssaer, `instructions:u`) showed 10-05 36.5 M, 10-23
+39.7 M, 11-25 71.3 M and main 67.6 M native instructions per step. Bisect
+(oracle = instructions per step, 1 rep; route never reaches step 500 on
+e4169ae32, 069433f5e, 712aa9d22, 52bc287fb, 23afa7f96, skipped) and a
+direct parent/child pair put the whole jump on **5d02d4d2e** (2026-11-10,
+"Repair CLI retired-work CPU/device service accounting"): e75c3ea2d 45.09 M
+-> 5d02d4d2e 76.49 M.
+
+It is not an emulator cost. 5d02d4d2e made the CLI default to the service
+clock (5000 blocks/s) for any app without `--tick-ms-per-batch` or a
+registry `cliTickMsPerBatch`; StarCraft's workload had neither, so from that
+commit on the suite measured a different game:
+
+| build | default clock | `--clock=batch` / `--tick-ms-per-batch=200` |
+|---|---:|---:|
+| 5d02d4d2e | 76.49 M, 130,759,943 blocks | 45.12 M, 126,006,022 blocks (= parent) |
+| 11-25 (0b9673de5) | 71.3 M, 130,483,011 | 42.23 M, 126,006,022 |
+| main 8e3deea34 | 67.6 M | 38.02 M, 126,006,006 |
+
+Blocks move only 3.6%, but the open-edge data digest differs and the uop op
+mix per step shifts by up to 3x per op (op 116 12,352 -> 127 per step, op 5
+16,060 -> 48,280): the step does different work. `$uop_fast` is 56-60% of
+the window in both modes. Under the batch clock the release series is
+10-23 39.68 M -> 11-25 42.23 M -> main 38.02 M, i.e. main is the cheapest
+release since 10-05 and nothing is left to fix. The intermediate ramp
+(10-23 39.7 -> b764f6def 44.8 M, all batch clock) was already recovered on
+main and was not bisected.
+
+`tools/perf-release-workloads.json` `starcraft` now passes
+`--tick-ms-per-batch=200` (the old default, a no-op on releases before
+11-10). heroes2, heroes3, castle_gm5, mcm and ut2003 have the same clock
+break across 11-10 and are not pinned yet. Evidence:
+`scratch/runs/20261210T1500Z-step-regress/`.
