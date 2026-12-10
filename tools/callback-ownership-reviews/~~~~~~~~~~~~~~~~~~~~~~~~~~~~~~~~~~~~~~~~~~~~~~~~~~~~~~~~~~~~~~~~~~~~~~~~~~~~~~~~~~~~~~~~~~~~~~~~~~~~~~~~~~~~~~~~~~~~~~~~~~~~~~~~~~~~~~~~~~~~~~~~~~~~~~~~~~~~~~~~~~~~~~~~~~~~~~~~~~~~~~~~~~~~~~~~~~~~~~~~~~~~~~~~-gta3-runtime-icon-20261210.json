@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "17686be4d7c90d2a75b310216b6373dd349698a20150cb6a48512480906d7533",
+      "sha256": "5fbb96f4d5ac20ace192418f8872b99b663feaf26d4747a28790ede66e1548cc",
+      "reason": "GTA III registration data: preExtractIcon false, so the owner-provided retail icon stays out of tracked assets and the desktop icon manifest puts gta3 in its runtime bucket (test-icon-extract). Data only; no callback producer, EIP/stack writes, continuation, worker or lifecycle authority."
+    }
+  ]
+}
