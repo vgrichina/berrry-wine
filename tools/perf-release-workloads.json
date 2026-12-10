@@ -8,6 +8,7 @@
     "--app=heroes2_demo",
     "--quiet-blocks",
     "--batch-size=20000",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [
@@ -458,6 +459,7 @@
    "args": [
     "--exe=test/binaries/candidates/gm-remar-castle/extracted/castle gm5.exe",
     "--batch-size=100000",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [
@@ -1287,6 +1289,7 @@
     "--app=starcraft_shareware",
     "--no-threads",
     "--batch-size=100000",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [
@@ -1309,7 +1312,7 @@
     "4820:mouseup:198:261"
    ],
    "source": "scratch/runs/20261130-bench-more-apps/routes-all.json#sc",
-   "note": "tier-stack route: StarCraft Terran mission (Tips dialog at window start)",
+   "note": "tier-stack route: StarCraft Terran mission (Tips dialog at window start). --tick-ms-per-batch=200 pins the batch clock every release before 2026-11-10 ran by default; 5d02d4d2e made the CLI default the service clock, which changes what a game step does (+79% native insns/step on the same build), so without it rows across that date measure two different workloads (docs/re-notes/starcraft-shareware.md, 2026-12-10).",
    "what": "StarCraft Terran mission 1 (Tips dialog over live map)",
    "window": [
     4800,
@@ -1328,6 +1331,7 @@
     "--screen=800x600",
     "--live-present",
     "--repaint-every=1",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [
@@ -1558,6 +1562,7 @@
    "args": [
     "--app=mcm",
     "--dx-surfaces",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [
@@ -1597,6 +1602,7 @@
     "--d3d9-programmable",
     "--batch-size=200000",
     "--screen=1100x840",
+    "--tick-ms-per-batch=200",
     "--branch-clock"
    ],
    "input": [],
