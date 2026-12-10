@@ -4755,8 +4755,19 @@
 
   ;; 605: GetClipBox(hdc, lpRect) → regionType — 2 args stdcall
   (func $handle_GetClipBox (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $gdi_dc_clip_get_box
-      (local.get $arg0) (call $g2w (local.get $arg1))))
+    (local $rect_wa i32) (local $result i32)
+    ;; The core takes a contiguous RECT; guest output can be authority-backed.
+    ;; Keep the existing NULL sentinel path and publish only successful output.
+    (local.set $rect_wa (if (result i32) (local.get $arg1)
+      (then (call $guest_span_in (local.get $arg1) (i32.const 16)))
+      (else (call $g2w (local.get $arg1)))))
+    (local.set $result (call $gdi_dc_clip_get_box
+      (local.get $arg0) (local.get $rect_wa)))
+    (if (local.get $arg1) (then
+      (if (local.get $result)
+        (then (call $guest_span_writeback (local.get $arg1) (local.get $rect_wa) (i32.const 16)))
+        (else (call $guest_span_release (local.get $rect_wa) (i32.const 16))))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
@@ -4918,11 +4929,17 @@
   ;; GetRgnBox(hrgn, lprc) → complexity. Writes bbox into lprc and returns
   ;; SIMPLEREGION/COMPLEXREGION/NULLREGION (1/2/3) like the real GDI.
   (func $handle_GetRgnBox (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $rect_wa i32)
+    (local $rect_wa i32) (local $result i32)
     (local.set $rect_wa (if (result i32) (local.get $arg1)
-      (then (call $g2w (local.get $arg1))) (else (i32.const 0))))
-    (i32.store offset=0 (global.get $reg_base) (call $gdi_rgn_get_box
+      (then (call $guest_span_in (local.get $arg1) (i32.const 16))) (else (i32.const 0))))
+    (local.set $result (call $gdi_rgn_get_box
       (local.get $arg0) (local.get $rect_wa)))
+    ;; Invalid regions leave the caller's bytes alone. NULL stays a core NULL.
+    (if (local.get $arg1) (then
+      (if (local.get $result)
+        (then (call $guest_span_writeback (local.get $arg1) (local.get $rect_wa) (i32.const 16)))
+        (else (call $guest_span_release (local.get $rect_wa) (i32.const 16))))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
