@@ -2,18 +2,33 @@
 'use strict';
 // Send a text message to the owner's Telegram chat.
 // Usage: node ops/telegram-send.js "<text>"   (or pipe the text on stdin)
-// Uses the same bot token and owner chat as ops/telegram.js.
+//        node ops/telegram-send.js --photo FILE [--photo FILE2] [--caption TEXT] [--key KEY]
+// Uses the same bot token and owner chat as ops/telegram.js. Photos go through
+// telegram-media.js: receipts in scratch/telegram/deliveries/media/, identical
+// content is not resent, an oversize image is downscaled or sent as a document.
 const fs=require('node:fs/promises'),path=require('node:path');
 const root=path.resolve(__dirname,'..');
 (async()=>{
-  const args=process.argv.slice(2);let consumer,inboxId,textFile,pending=false;
+  const args=process.argv.slice(2);let consumer,inboxId,textFile,pending=false,caption,key;const photos=[];
   while(args[0]?.startsWith('--')){
-    const key=args.shift();
-    if(key==='--consumer')consumer=args.shift();
-    else if(key==='--reply-to')inboxId=Number(args.shift());
-    else if(key==='--text-file')textFile=args.shift();
-    else if(key==='--pending')pending=true;
-    else throw Error('Unknown option: '+key);
+    const opt=args.shift();
+    if(opt==='--consumer')consumer=args.shift();
+    else if(opt==='--reply-to')inboxId=Number(args.shift());
+    else if(opt==='--text-file')textFile=args.shift();
+    else if(opt==='--pending')pending=true;
+    else if(opt==='--photo')photos.push(path.resolve(args.shift()||''));
+    else if(opt==='--caption')caption=args.shift();
+    else if(opt==='--key')key=args.shift();
+    else throw Error('Unknown option: '+opt);
+  }
+  if(photos.length){
+    if(consumer!==undefined||inboxId!==undefined||pending)throw Error('--photo is a milestone send; it cannot be an inbox reply');
+    const extra=(textFile?await fs.readFile(textFile,'utf8'):args.join(' ')).trim();
+    const text=[caption,extra].filter(Boolean).join('\n\n');
+    // One caption on the first photo; telegram-media moves a caption over 1024 characters into a follow-up text.
+    const steps=photos.map((file,i)=>({kind:'photo',file,...(i===0&&text?{caption:text}:{})}));
+    const r=await require('./telegram-media').sendMedia({root,key,steps});
+    console.log(JSON.stringify({key:r.key,status:r.status,duplicate:!!r.duplicate,messages:r.messageIds.length,...(r.notes?{notes:Object.values(r.notes)}:{})}));return;
   }
   const dir=path.join(root,'scratch/telegram'),inbox=require('./telegram-inbox');
   if(pending){

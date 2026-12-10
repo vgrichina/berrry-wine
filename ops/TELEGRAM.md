@@ -49,3 +49,26 @@ The sender persists each acknowledged chunk and deduplicates repeats with the sa
 Set a Codex consumer to `deliveryMode: "codex-queue"` to notify its registered full thread through `codex queue`, including while it is working, compacting, or has a terminal draft or approval open. This never types into the pane or answers approvals. The work watchdog checks every 30 seconds; queued consumers use `queueStaleMs` (default zero), so new pending requests do not wait for idle. A new pending-ID set bypasses the previous set's cooldown; unchanged requests retain the cooldown, including uncertain queue failures. Global and per-terminal pauses still apply. The `codex` executable must be on the watchdog PATH, or set `CODEX_BIN`.
 
 The queued notification prioritizes replying before autonomous work or worker closeouts, using the receipt-aware sender. Queue acknowledgement is not a Telegram reply: the inbox remains pending until confirmed delivery. Legacy consumers retain guarded terminal nudges.
+
+## Media updates
+
+Photos: `node ops/telegram-send.js --photo FILE [--photo FILE2] [--caption TEXT] [--key KEY]` (legacy milestone path, never an inbox reply). `ops/telegram-media.js` uploads with native `FormData` (no npm). Bot API limits: a photo over 10 MB, over 10000 px in width+height or past a 20:1 ratio is downscaled to a 2560 px JPEG (`sips` on macOS, ImageMagick `convert` on Linux), else sent as a document (50 MB). Only the first photo carries the caption; a caption over 1024 characters becomes a follow-up text. Receipts follow the reply rules: `scratch/telegram/deliveries/media/KEY.json` records each acknowledged message id, the default key is derived from the photo bytes and caption so an identical repeat sends nothing, a rejection resumes after the acknowledged steps (one in-process wait on a 429 up to 60 s), and an uncertain network failure is never resent automatically.
+
+**Evidence notifier.** `node ops/telegram-evidence-notify.js [--root CHECKOUT] [--label NAME]` scans `CHECKOUT/scratch/runs/*/result.json` every minute. A run is new when its `result.json` (written last by convention) is newer than the notifier's first start (`since` in `scratch/telegram/evidence-notify.json`, so runs landing during downtime still go out) and has been settled for 30 s. It is sent when it has images or numbers: `performance.samples` rates, perf-looking leaves of `results`/`metrics`/`measurements`, else a perf `kind` or a summary that quotes fps/ms/%/CPU. Each digest is one text (run id, app, outcome, reviewed, commit, what was measured, up to six numbers, summary) plus up to three images, round-robin over runs, preferring recorded `screenshots`, after/end/gameplay frames, then a before/after pair, and skipping near-empty (blank) PNGs. At most one digest per 10 minutes; up to eight runs are described and the rest are listed by id. Every run id is recorded once in the state file (`sent`, `skipped` with a reason, `invalid`, or `uncertain`); none is sent twice.
+
+**Opting out:** a run with `"private": true`, `"sensitive": true`, `"notify": false` or `"telegram": {"notify": false}` (or `outcome: "running"`) is recorded as skipped and never sent. Images must be regular files inside the run folder.
+
+Manual: `--once` runs one pass, `--runs ID,ID` sends a digest of named runs now (ignores the gap and `since`), and `--dry-run` prints the planned messages without sending. `scratch/telegram/evidence-notify-health.json` shows the last pass, pending count and last error; an `uncertain` run needs a look at Telegram and its receipt, not a resend.
+
+Laptop agents and the Boat write evidence into their own checkouts, so one notifier runs on each side with the same bot and owner chat (identity checked with `getMe`/`getChat`, never printed). Each runs from `scratch/svc/tg-evidence/ops/`, the two files `telegram-evidence-notify.js` and `telegram-media.js` exported from `origin/main` with `git show`, and points `--root` at the live checkout, so neither checkout's HEAD or index changes:
+
+- **Boat:** tmux session `wine-tg-evidence` running `node scratch/svc/tg-evidence/ops/telegram-evidence-notify.js --root ~/wine-assembly --label Boat` in a restart loop, logging to `scratch/telegram/evidence-notify.log`. Stop with `tmux kill-session -t wine-tg-evidence`. It does not poll `getUpdates`, so it never competes with the bot service.
+- **Laptop:** tmux session `wine-tg-evidence` running the same script with `--label laptop` in the same restart loop and log. Stop with `tmux kill-session -t wine-tg-evidence`. It survives the agent session but not a reboot or logout; restart it with the same command. A launchd agent was tried and is not used: a background `node` reading a checkout under `~/Documents` waits on macOS privacy (TCC) consent and never starts.
+
+Start (from the checkout root; `LABEL` is `Boat` or `laptop`):
+
+```sh
+tmux new-session -d -s wine-tg-evidence "while true; do node scratch/svc/tg-evidence/ops/telegram-evidence-notify.js --root $PWD --label LABEL >> scratch/telegram/evidence-notify.log 2>&1; sleep 60; done"
+```
+
+To update either, fetch, re-export both files with `git show origin/main:ops/NAME`, and restart it. The notifier lock (`scratch/telegram/evidence-notify.lock`) keeps one per checkout.

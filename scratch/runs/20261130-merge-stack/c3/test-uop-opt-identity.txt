@@ -1,3 +1,0 @@
-mask unset vs set_uop_opt(0): ok (arena 2c471e4d68fbd17a, 412 lines)
-control vs mask 0: SKIP (set UOP_OPT_CONTROL_WASM to a build without --uop-opt)
-PASS

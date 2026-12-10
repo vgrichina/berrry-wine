@@ -165,6 +165,56 @@ function scanTop(source) {
   return forms;
 }
 
+// scanTop's traversal (same tokens, same errors), keeping only the handful of
+// facts protectClosure reads per top-level form instead of every direct child.
+// protectClosure holds one scan of every file at once (~25 MB of source), and
+// the children arrays were most of the compiler process's heap peak:
+// {start, end, head, list, name, nameEnd, exportChild, child2Head}, where
+// name/nameEnd are children[1]'s atom and end, exportChild says some child is
+// a list headed `export`, and child2Head is children[2]'s head.
+function scanTopSummary(source) {
+  const forms = [], n = source.length;
+  let i = skipTrivia(source, 0);
+  while (i < n) {
+    const c = source.charCodeAt(i);
+    if (c === CLOSE) throw Error('invalid WAT form');
+    if (c !== OPEN) {
+      const end = tokenEnd(source, i);
+      forms.push({ start: i, end, list: false });
+      i = skipTrivia(source, end);
+      continue;
+    }
+    const start = i;
+    let count = 0, head, name, nameEnd, child2Head, exportChild = false;
+    i = skipTrivia(source, i + 1);
+    while (i < n && source.charCodeAt(i) !== CLOSE) {
+      let end;
+      if (source.charCodeAt(i) === OPEN) {
+        const first = skipTrivia(source, i + 1);
+        let childHead;
+        if (first < n) {
+          const d = source.charCodeAt(first);
+          if (d !== OPEN && d !== CLOSE) childHead = source.slice(first, tokenEnd(source, first));
+        }
+        end = skipList(source, i);
+        if (childHead === 'export') exportChild = true;
+        if (count === 1) nameEnd = end;
+        else if (count === 2) child2Head = childHead;
+      } else {
+        end = tokenEnd(source, i);
+        if (count === 0) head = source.slice(i, end);
+        else if (count === 1) { name = source.slice(i, end); nameEnd = end; }
+      }
+      count++;
+      i = skipTrivia(source, end);
+    }
+    if (i >= n) throw Error('unclosed WAT form');
+    forms.push({ start, end: i + 1, head, list: true, name, nameEnd, exportChild, child2Head });
+    i = skipTrivia(source, i + 1);
+  }
+  return forms;
+}
+
 const head = node => node.items && node.items[0] && node.items[0].atom;
 const atom = node => node && node.atom;
 const declarations = new Set(['export', 'param', 'result', 'local', 'type']);
@@ -239,7 +289,7 @@ function protectClosure(closure) {
     if (text === undefined) throw Error('missing protected-entry source ' + file);
     const hit = scans.get(file);
     if (hit && hit.text === text) return hit.forms;
-    const forms = scanTop(text);
+    const forms = scanTopSummary(text);
     scans.set(file, { text, forms });
     return forms;
   };
@@ -248,8 +298,8 @@ function protectClosure(closure) {
   const definitions = new Map(), external = [], normalization = new Map();
   for (const file of included) for (const form of scanFile(file)) {
     if (form.head === 'include' || form.head === 'module') throw Error('nested protected-entry source requires explicit policy: ' + file);
-    if (form.head === 'func' && atom(form.children[1])?.startsWith('$')) definitions.set(atom(form.children[1]), { file, form });
-    if (form.head === 'export' && form.children[2] && form.children[2].head === 'func') external.push({ file, form: deep(file, form) });
+    if (form.head === 'func' && form.name?.startsWith('$')) definitions.set(form.name, { file, form });
+    if (form.head === 'export' && form.child2Head === 'func') external.push({ file, form: deep(file, form) });
   }
   const addEdit = (file, edit) => {
     if (!normalization.has(file)) normalization.set(file, []);
@@ -259,7 +309,7 @@ function protectClosure(closure) {
     const target = definitions.get(atom(form.items[2].items[1]));
     if (!target) throw Error('unresolved external function export: ' + file);
     addEdit(file, { start: form.start, end: form.end, text: '' });
-    const nameEnd = target.form.children[1].end;
+    const nameEnd = target.form.nameEnd;
     addEdit(target.file, { start: nameEnd, end: nameEnd, text: ' (export ' + atom(form.items[1]) + ')' });
   }
   for (const [file, edits] of normalization) {
@@ -273,17 +323,17 @@ function protectClosure(closure) {
     // Out-of-line function/table/global exports are rejected rather than left
     // outside the contract. The actual tree currently uses inline functions.
     for (const top of forms) {
-      if (!top.children) continue;
-      if (top.head !== 'func' && top.children.some(n => n.head === 'export')) {
+      if (!top.list) continue;
+      if (top.head !== 'func' && top.exportChild) {
         throw Error('inline nonfunction export requires explicit policy: ' + file);
       }
-      if (top.head === 'global' && atom(top.children[1]) === '$rep_store_step') armedDefined = true;
+      if (top.head === 'global' && top.name === '$rep_store_step') armedDefined = true;
       if (top.head === 'export') {
-        if (!top.children[2] || top.children[2].head !== 'memory' || atom(top.children[1]) !== '"memory"') throw Error('nonfunction export requires explicit policy: ' + file);
+        if (top.child2Head !== 'memory' || top.name !== '"memory"') throw Error('nonfunction export requires explicit policy: ' + file);
         inventory.push({ file, name: 'memory', policy: 'external-memory-requires-exclusive-controller' });
         continue;
       }
-      if (top.head !== 'func' || !top.children.some(n => n.head === 'export')) continue;
+      if (top.head !== 'func' || !top.exportChild) continue;
       const form = parseNode(source, top.start)[0];
       const inline = form.items.filter(n => head(n) === 'export');
       const id = serial++;

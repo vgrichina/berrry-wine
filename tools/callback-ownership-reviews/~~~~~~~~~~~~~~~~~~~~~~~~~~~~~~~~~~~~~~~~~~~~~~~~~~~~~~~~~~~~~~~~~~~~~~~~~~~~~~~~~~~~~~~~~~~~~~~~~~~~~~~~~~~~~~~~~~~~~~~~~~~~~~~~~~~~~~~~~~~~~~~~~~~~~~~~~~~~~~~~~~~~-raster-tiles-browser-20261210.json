@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "a5ee06bf08391632bfbbdb772e80357ff0cbdc9fd52a4df44f26ffda483a062c",
+      "sha256": "a4ddf93651027018db166a4c0a040ffdbb0596622c79a70ee5bceda40fa544b5",
+      "reason": "Review 20261210 raster-tiles-browser: _getRenderWorkerManager passes a pure {size, helpers} value parsed from ?raster-tiles/?raster-helpers (D3DRasterTiles.fromSearch) as a Manager option. No callback registration, delivery, guest entry, scheduling or lifetime change; helper Workers are owned by the render Worker and stopped by Device.destroy inside endpoint close."
+    },
+    {
+      "file": "lib/render-worker.js",
+      "name": "host-file",
+      "baseSHA256": "9c53ba515cee834ad15fc959b73c583642c11a31e4c014577156203be9da8cdf",
+      "sha256": "0e2496c65c865c97c08499cc7d12b0290fc488c2e7d2703cab90108ea564f126",
+      "reason": "Review 20261210 raster-tiles-browser: Manager forwards options.rasterTiles (plain data, default null) in the render-init message. No callback, port, delivery or lifetime change."
+    }
+  ]
+}

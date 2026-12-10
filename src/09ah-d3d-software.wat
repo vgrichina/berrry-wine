@@ -870,6 +870,14 @@
   (if (f32.ne (local.get $v) (local.get $v)) (then (return (i32.const 0))))
   (i32.trunc_f32_u (f32.add (f32.mul (f32.min (f32.max (local.get $v) (f32.const 0)) (f32.const 1)) (f32.const 255)) (f32.const 0.5))))
 
+;; Inclusive pixel rectangle every prepared triangle is clamped to. The
+;; defaults leave $d3d_software_prepare exactly as it was. Set by the tiled replay
+;; (09ah2-d3d-tiles.wat, docs/software-raster-tiled-design.md).
+(global $d3d_tile_x0 (mut i32) (i32.const 0))
+(global $d3d_tile_y0 (mut i32) (i32.const 0))
+(global $d3d_tile_x1 (mut i32) (i32.const 0x7fffffff))
+(global $d3d_tile_y1 (mut i32) (i32.const 0x7fffffff))
+
 (func $d3d_software_prepare (param $ctx i32) (result i32)
   (local $a i32) (local $b i32) (local $c i32) (local $tmp i32) (local $idx i32) (local $base i32)
   (local $area f32) (local $lo f32) (local $hi f32) (local $size f32) (local $edges i32) (local $edge i32) (local $wire i32) (local $point i32) (local $outline i32)
@@ -954,6 +962,9 @@
   (if (local.get $point) (then (local.set $lo (f32.sub (local.get $lo) (f32.mul (local.get $size) (f32.const 0.5)))) (local.set $hi (f32.sub (f32.ceil (f32.add (local.get $hi) (f32.mul (local.get $size) (f32.const 0.5)))) (f32.const 1)))))
   (local.set $lo (f32.max (f32.ceil (local.get $lo)) (f32.convert_i32_u (i32.load offset=76 (local.get $ctx)))))
   (local.set $hi (f32.min (local.get $hi) (f32.convert_i32_u (i32.sub (i32.add (i32.load offset=76 (local.get $ctx)) (i32.load offset=84 (local.get $ctx))) (i32.const 1)))))
+  ;; Tiled replay (09ah2): the tile rectangle; even x0, so the quad grid holds.
+  (local.set $lo (f32.max (local.get $lo) (f32.convert_i32_u (global.get $d3d_tile_x0))))
+  (local.set $hi (f32.min (local.get $hi) (f32.convert_i32_u (global.get $d3d_tile_x1))))
   (if (f32.gt (local.get $lo) (local.get $hi)) (then
     (if (local.get $outline) (then
       (i32.store offset=252 (local.get $ctx) (i32.add (i32.load offset=252 (local.get $ctx)) (i32.const 128))) (br $retry_prepare)))
@@ -966,6 +977,8 @@
   (if (local.get $point) (then (local.set $lo (f32.sub (local.get $lo) (f32.mul (local.get $size) (f32.const 0.5)))) (local.set $hi (f32.sub (f32.ceil (f32.add (local.get $hi) (f32.mul (local.get $size) (f32.const 0.5)))) (f32.const 1)))))
   (local.set $lo (f32.max (f32.ceil (local.get $lo)) (f32.convert_i32_u (i32.load offset=80 (local.get $ctx)))))
   (local.set $hi (f32.min (local.get $hi) (f32.convert_i32_u (i32.sub (i32.add (i32.load offset=80 (local.get $ctx)) (i32.load offset=88 (local.get $ctx))) (i32.const 1)))))
+  (local.set $lo (f32.max (local.get $lo) (f32.convert_i32_u (global.get $d3d_tile_y0))))
+  (local.set $hi (f32.min (local.get $hi) (f32.convert_i32_u (global.get $d3d_tile_y1))))
   (if (f32.gt (local.get $lo) (local.get $hi)) (then
     (if (local.get $outline) (then
       (i32.store offset=252 (local.get $ctx) (i32.add (i32.load offset=252 (local.get $ctx)) (i32.const 128))) (br $retry_prepare)))

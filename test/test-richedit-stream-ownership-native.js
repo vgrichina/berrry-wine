@@ -551,6 +551,8 @@ function offline(dir) {
 
 async function main() {
   const arg = prefix => process.argv.find(a => a.startsWith(prefix))?.slice(prefix.length);
+  // scratch/runs is untracked (237a6f72f), so a clean checkout has no such folder.
+  if (!arg('--artifacts=')) fs.mkdirSync(path.join(ROOT, 'scratch/runs'), { recursive: true });
   const dir = path.resolve(arg('--artifacts=') || fs.mkdtempSync(
     path.join(ROOT, 'scratch/runs/richedit-native-')));
   if (process.argv.includes('--offline')) return offline(dir);

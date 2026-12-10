@@ -1,7 +1,0 @@
--- block clock (threaded cuts charge)
-c3-rle-rows        hot: FAIL never entered (enters=0 blocks=0) | pre: ok (enters=24 blocks=556 mcopyRuns=4 optSvc=17)
--- branch clock (a block = an executed x86 branch)
-c3-rle-rows        hot: FAIL never entered (enters=0 blocks=0) | pre: FAIL batch 0 stops at +0x2 vs +0x96 (39 vs 24 batches) (enters=24 blocks=564 mcopyRuns=2 optSvc=23)
-uop compiler: compiled=2 declined=0 insns=94 uops=445 flushes=0
-reguards=4 guard-fails=0 kills=0
-FAIL: 3

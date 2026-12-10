@@ -3005,7 +3005,36 @@
     (if (i32.eq (local.get $k) (i32.const 1)) (then (return (global.get $uop_hist_blocks))))
     (global.get $uop_hist_enters))
 
+  ;; 82 COPY (REP MOVS). $COPY moves $bw bytes $sw -> $dw once every check
+  ;; has passed and before any state is written, so a $COPY that leaves
+  ;; through $svc leaves the op untouched for the full arm to redo.
   (defmacro (uop-arm-82)
+    (uop-arm-82-with (memory.copy (local.get $dw) (local.get $sw) (local.get $bw))))
+  ;; $uop_fast's COPY: call-free. memory.copy is an instance call, and one
+  ;; call site in $uop_fast spills its loop state at every dispatch, so a
+  ;; copy up to 1 KB is done in place, 16 bytes at a time with a byte tail
+  ;; (the ranges are disjoint, checked above, so a forward walk is exactly
+  ;; memory.copy); a bigger one goes to $svc and $uop_run runs uop-arm-82.
+  ;; Moorhuhn issues ~16.7k COPYs per game step, nearly all small: sending
+  ;; every one through $uop_run cost ~2.4 M native insns per step (x86-64).
+  (defmacro (uop-arm-82-inline)
+    (uop-arm-82-with
+      (block $cpd
+        (br_if $svc (i32.gt_u (local.get $bw) (i32.const 1024)))
+        (local.set $cp (i32.const 0))
+        (block $c16 (loop $l16
+          (br_if $c16 (i32.gt_u (i32.add (local.get $cp) (i32.const 16)) (local.get $bw)))
+          (v128.store (i32.add (local.get $dw) (local.get $cp))
+            (v128.load (i32.add (local.get $sw) (local.get $cp))))
+          (local.set $cp (i32.add (local.get $cp) (i32.const 16)))
+          (br $l16)))
+        (loop $l1
+          (br_if $cpd (i32.ge_u (local.get $cp) (local.get $bw)))
+          (i32.store8 (i32.add (local.get $dw) (local.get $cp))
+            (i32.load8_u (i32.add (local.get $sw) (local.get $cp))))
+          (local.set $cp (i32.add (local.get $cp) (i32.const 1)))
+          (br $l1)))))
+  (defmacro (uop-arm-82-with $COPY)
         (local.set $n (i32.load (i32.load offset=12 (local.get $pc))))
         (if (i32.eqz (local.get $n))
           (then (local.set $pc (i32.add (local.get $pc) (i32.const 32))) (br $L)))
@@ -3027,7 +3056,7 @@
         (local.set $sw (i32.add (local.get $ga) (i32.load offset=8 (local.get $w))))
         (br_if $svc (i32.and (i32.lt_u (local.get $dw) (i32.add (local.get $sw) (local.get $bw)))
                              (i32.lt_u (local.get $sw) (i32.add (local.get $dw) (local.get $bw)))))
-        (memory.copy (local.get $dw) (local.get $sw) (local.get $bw))
+        $COPY
         (local.set $v (select (i32.sub (i32.const 0) (local.get $bw)) (local.get $bw) (global.get $df)))
         (i32.store (i32.load offset=4 (local.get $pc))
           (i32.add (i32.load (i32.load offset=4 (local.get $pc))) (local.get $v)))
@@ -4549,14 +4578,16 @@
   ;; a call site to spill $pc / $budget around. COPY / FILL / MCOPY
   ;; (memory.copy and memory.fill are instance calls in both engines) and
   ;; SSER / SSEM / SSEMS go to $svc, where $uop_run runs the very same arm
-  ;; ($uop_cold_arm, the uop-arm-N macros) or 109's service.
+  ;; ($uop_cold_arm, the uop-arm-N macros) or 109's service. A COPY of up
+  ;; to 1 KB is the exception: copied in place without a call
+  ;; (uop-arm-82-inline), only a bigger one goes to $svc.
   (func $uop_fast (param $pc i32) (param $budget i32) (result i32)
     (local $ga i32) (local $w i32) (local $v i32) (local $x i64) (local $y i64) (local $q i64)
     (local $n i32) (local $bw i32) (local $dw i32) (local $sw i32)
     (local $t i32) (local $k i32) (local $p i32) (local $c i32) (local $fa f64) (local $fb f64)
     (local $fs f32)
     (local $xe i32) (local $xs i32) (local $xm i32) (local $xr i32) (local $xu i64) (local $xz i64) (local $xh i64)
-    (local $mp i32)
+    (local $mp i32) (local $cp i32)
     (local.set $mp (global.get $mmx_pend))
     (uop-fast-loop
       (nop) (i32.load (local.get $w)) (i32.load offset=4 (local.get $w)) (i32.load offset=8 (local.get $w)) (nop)
@@ -4564,7 +4595,7 @@
       (global.set $eip (i32.load offset=4 (local.get $pc)))
       (global.set $eip (i32.load (i32.load offset=4 (local.get $pc))))
       (nop)
-      (br $svc) (br $svc) (br $svc) (br $svc) (br $svc)))
+      (uop-arm-82-inline) (br $svc) (br $svc) (br $svc) (br $svc)))
 
   ;; The loop while the op histogram is on ($uop_hist_on): $uop_hist_note at
   ;; the head of every dispatch, and every arm in place, the calling ones too

@@ -6234,6 +6234,10 @@ class WineAssembly {
       return this._renderWorkerManager = new RenderWorker.Manager({ module, memory, sigs,
         workerUrl: WineAssembly.versionedUrl('lib/d3d-render-worker.js'),
         imageBase: e.get_image_base() >>> 0, sourceVersion: globalThis.WINE_SOURCE_VERSION,
+        // Experimental tiled software raster + helper Workers (?raster-tiles[=SIZE],
+        // ?raster-helpers=N; docs/software-raster-tiled-design.md).
+        rasterTiles: typeof D3DRasterTiles !== 'undefined' && typeof location !== 'undefined'
+          ? D3DRasterTiles.fromSearch(location.search) : null,
         reclaimHeap: head => e.d3d_render_adopt_free_list(head) });
     });
     return this._renderWorkerManagerReady;

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "38916afa7cad10feb0294026a4bda9433affe47193cc72e6187fa7204e6cdf52",
+      "sha256": "7b0d2d573201ca68dbb8b1e5cfa752cc967a2cdd68f1bea14695c44953cbd3c1",
+      "reason": "Review 20261210 heap-zuma: zuma_deluxe registers cliCpuBlocksPerSecond (headless CLI service-clock rate default, read once by test/run.js at clock creation). Static registry data only: no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

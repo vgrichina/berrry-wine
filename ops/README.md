@@ -47,9 +47,12 @@ pane; **Enable control** sends keyboard input to that pane. Only one browser can
 control a mapping at a time. Reconnect starts in View. Closing the drawer detaches
 the web client and leaves the agent running.
 
-`ops/terminals.json` explicitly links an agent ID to a tmux session, pane ID and
-pane PID. A stale PID disables attachment; update the mapping after deliberately
-replacing the orchestrator. Find those values with:
+`ops/terminals.json` is a Git-ignored, machine-local file that links an agent ID
+to a tmux session, pane ID and pane PID. A stale PID disables attachment; update
+the mapping after deliberately replacing the orchestrator. On a new machine,
+start from `cp ops/terminals.example.json ops/terminals.json` or let
+`ops/claude-tmux.js` create it; while it is absent the dashboard lists no
+terminals and the Telegram bridge keeps its current transcript. Find the values with:
 
 ```sh
 tmux list-panes -a -F '#{session_name} #{pane_id} #{pane_pid}'
@@ -311,7 +314,7 @@ billing stop lost them. Each path belongs to exactly one tier:
 
 | Tier | What | Survives |
 |---|---|---|
-| **Git** (pushed) | source, tests, docs, `ops/`, tracked screenshots, reviewed run evidence committed with its `result.json` | anything, on any machine |
+| **Git** (pushed) | source, tests, docs, `ops/` (not `ops/terminals.json`), tracked screenshots, reviewed run evidence published under `ops/runs/<id>/` with its `result.json` | anything, on any machine |
 | **Boat snapshot** (not git) | `scratch/` (runs until pruned, `usage-watch`, `telegram` state, `telegram-token.txt`, `work-watchdog`), `messageboard.txt`, `.env`, live `ops/terminals.json`, `~/.codex` (sessions, sqlite), `~/.config/wine-ops` | a stop and resume of this box; not a lost box |
 | **Discardable** (in `.boatignore`) | `build/`, `test/binaries/` (fetch a game on demand), `test/output/`, `*-opcodes.log`, `apps/*.log`, `.cache/` | nothing; rebuilt or re-fetched |
 
@@ -326,11 +329,41 @@ Incremental snapshots pick up files by **mtime**: after removing an ignore line,
 `touch -m` the newly included files, or they stay out of every snapshot until
 they next change (an atime/ctime-only touch is not enough).
 
+### Replay storage on Boat
+
+Keep the current qualified recipe for each workload runnable. Preserve its
+exact module, snapshot, input sequence and complete replay segment chain at
+the paths and hashes the recipe names. Keep any additional exact inputs
+pinned by an open comparison, including a distinct control build.
+
+On handoff, review closed recordings superseded by a qualified replacement
+and recordings explicitly excluded from measurement. For each verified
+archive under `scratch/perf-replay-archive/`, record the original path, raw
+and compressed SHA-256 hashes, sizes and disposition in the ledger. Reclaim
+the raw copy after reopening the archive and checking its decompressed size
+and hash. Keep the reviewed result, selected captures, source recovery
+references and recipe metadata. Restore an archived recording to its original
+path with the recorded hash when a historical comparison needs it.
+
+Use temporary boxes for heavy captures, replay staging and benchmarks. Return
+the compact results and the recovery references needed for follow-up work.
+Before refilling worker slots, budget the expected writes of the whole batch
+above the 6 GB launcher floor. At marginal headroom, run work that fits its
+disk budget and continue storage recovery before admitting heavier tasks.
+
 ## Runs: one folder per execution
 
 Create a folder such as `scratch/runs/R-0085/` with a `result.json` and its
-outputs. `scratch/` is already gitignored. This is a file convention, not a new
-capture API: use your existing shell, browser-control, and test tools.
+outputs. This is a file convention, not a new capture API: use your existing
+shell, browser-control, and test tools. Keep all of `scratch/` untracked (two
+launcher files under `scratch/usage-watch/` are the only tracked exception).
+Publish reviewed evidence that must travel with the repository under
+`ops/runs/<id>/`, and put data required by tracked tests under `test/fixtures/`.
+
+Until 2026-12-10, 1,366 `scratch/` files (mostly October-November run folders)
+were tracked. Older links to them resolve at commit
+`714c8b50f7f3d2f5ff9f53ad1c0a26f0d38cd0aa`: `git show 714c8b50f:scratch/<path>`
+for one file, `git archive 714c8b50f scratch/runs/<id> | tar x` for a run.
 
 ### Agent capture workflow
 
@@ -769,6 +802,7 @@ are displayed explicitly. Pending observations live in memory, not a database,
 and disappear when the dashboard server restarts.
 
 For private orchestrator chat and approval buttons, see [Telegram setup and watchdog](TELEGRAM.md).
+New finished runs under `scratch/runs/` (screenshots, FPS and other perf numbers) are pushed to the owner's chat by the evidence notifier; mark a run `"notify": false` or `"private": true` to keep it out. See [Media updates](TELEGRAM.md#media-updates).
 
 ### Work continuation watchdog
 

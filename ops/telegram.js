@@ -85,8 +85,10 @@ async function main(){
             state.pending=null;state.notified=null;await save();
           }
         }catch(e){state.approvalError={at:Date.now(),message:e.message};await save();}
-        const terminal=JSON.parse(await fs.readFile(path.join(root,'ops/terminals.json'),'utf8')).terminals?.find(t=>t.id==='orchestrator');
-        if(terminal?.agentId!==logId){logId=terminal?.agentId;log=await findLog(logId);if(state.logId!==logId){state.logId=logId;state.logOffset=log?(await fs.stat(log)).size:0;}await save();}
+        // Machine-local and gitignored: while it is absent, keep the current log.
+        const registry=await fs.readFile(path.join(root,'ops/terminals.json'),'utf8').catch(e=>{if(e.code==='ENOENT')return null;throw e;});
+        const terminal=registry===null?null:JSON.parse(registry).terminals?.find(t=>t.id==='orchestrator');
+        if(registry!==null&&terminal?.agentId!==logId){logId=terminal?.agentId;log=await findLog(logId);if(state.logId!==logId){state.logId=logId;state.logOffset=log?(await fs.stat(log)).size:0;}await save();}
         if(log){
           const size=(await fs.stat(log)).size;
           // Recover recent Telegram turn identities without replaying historical output.

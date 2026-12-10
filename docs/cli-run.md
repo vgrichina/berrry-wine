@@ -37,6 +37,13 @@ Booting at 200000 and switching to 5000000 at first control keeps a boot cheap
 and the game unstarved ([GTA III notes](re-notes/gta3.md)). Refused under
 `--threads` (Worker clocks keep the launch rate).
 
+**An app that always needs a faster CPU registers it:** `cliCpuBlocksPerSecond`
+in `lib/apps.js` replaces the 5000 default (the flag still wins; the browser
+never reads it; `lib/startup-clock.js` `defaultCpuBlocksPerSecond`). Zuma
+Deluxe registers 500000: BASS's update thread costs ~9000 blocks per wake, so
+at 5000 blocks/s it was always overdue, took 46% of all blocks and starved the
+loading main thread -- the title never drew ([Zuma notes](re-notes/zuma-deluxe.md)).
+
 `--trace-input-dispatch` adds bounded CLI input timing observations (at most
 1,000 records plus one suppression notice per process). It works with
 `--quiet-api --quiet-blocks`; without the trace flag, existing output stays

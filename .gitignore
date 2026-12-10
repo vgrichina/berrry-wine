@@ -3,7 +3,15 @@ node_modules/
 .env*
 .DS_Store
 .claude/
+# Per-machine evidence and work dirs (ops/README.md "Storage tiers"): Boat
+# snapshots still keep scratch/ because .boatignore does not list it.
+# scratch/usage-watch/start-worker.cjs and stream-root-ref-digest.cjs stay
+# tracked (test/test-worker-cancel-lifetime.cjs loads them).
 scratch/
+# Machine-local registry and agent-session index; see ops/terminals.example.json
+# and docs/stats/README.md.
+/ops/terminals.json
+/docs/stats/agent-sessions.json
 .cache/v86-reference/
 # tools/fetch-fonts.js: the pinned font tarball cache and everything built from
 # it (and from a user's MINGLIU.TTC). Optional, never committed.

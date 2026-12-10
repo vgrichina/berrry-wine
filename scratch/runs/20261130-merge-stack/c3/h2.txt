@@ -1,3 +1,0 @@
-0x6ffdb7   Stats: 87813823 API calls, 6000 batches png=19f66c4cc234 first-diff: same
-0x6ffdb3   Stats: 87813823 API calls, 6000 batches png=19f66c4cc234 first-diff: same
-0x26ffdb7  Stats: 87813823 API calls, 6000 batches png=19f66c4cc234 first-diff: same

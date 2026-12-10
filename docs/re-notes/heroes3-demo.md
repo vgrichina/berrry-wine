@@ -627,6 +627,65 @@ was +3.6% in the same session. The real replay processed 8,229,384 RGB565
 pixels in 533,773 H418 chunks; `0x004714bc` fell to 448,144 chunk entries.
 These are primitive-local and deterministic-work results, not browser FPS.
 
+The 32-pixel arm selected by `0x47227c` is a different shape. It takes the
+`0x47229d` arm and runs four groups of seven unrolled pixels plus one tested
+pixel before the row tail at `0x472320`. An isolated uop prototype at
+`648a6b87c` kept that tail in the compiled trace and folded 360,693 spans on
+the 30-guest-second walk and pan replay. It preserved the guest-state hash,
+301 markers, 900 run calls, and all replay import and export crossings.
+
+Median paired process CPU fell 4.8% in V8 and 4.0% in SpiderMonkey on the
+ARM64 Mac, and 8.3% in V8 and 2.7% in SpiderMonkey on the x86-64 bench box.
+The SpiderMonkey x86 change fell within the spread of the three duplicate
+control pairs. Both engines' native code was captured on both architectures.
+The prototype uses the exact demo instruction bytes and remains outside the
+shared runtime. These measurements cover replay CPU. Evidence and patch were
+in `/private/tmp/h3-span32-20261205` (since lost, see the note below).
+
+The follow-up matcher recognizes the decoded register, memory, and branch
+pattern without using executable addresses. It found the forward arms at
+`0x47229d` and `0x4726d6` and the reverse destination arms at `0x4724b6` and
+`0x4728ef`. The three siblings added 33,558, 26,398, and 20,111 successful
+folds in jump-table order, for 440,760 total on the same replay. Separate
+fixtures exercised relocated code, alternate registers and palette offsets,
+cross-page destinations, overlap, short budgets, and a changed branch.
+
+The generic fold preserved the replay hash and every crossing. In three
+paired Mac rounds, median CPU fell 6.4% in V8 and 5.6% in SpiderMonkey versus
+the unoptimized control, and 1.3% and 1.4% versus the address-specific fold.
+The x86-64 duplicate controls varied enough that the incremental gain there
+remains inconclusive. Patches, replay results, and native captures from both
+architectures were in `/private/tmp/h3-palette-matcher-20261205`.
+
+A second recognizer matched the counted literal loop around `0x4714bc` and
+reused the 32-pixel kernel when the remaining count was 32. It also accepted
+counts from 16 through 31 with a bounded scalar loop. It guards the stack slot
+that supplies the palette and falls back when the output could overwrite
+that slot. This added 261,726 folds with the same guest-state hash and replay
+crossings. With the four-arm fold active in both arms, the Mac CPU median fell
+another 4.9% in V8 and 2.2% in SpiderMonkey. One SpiderMonkey pair was slower.
+The counted extension was measured on the Mac.
+
+The combined matcher and counted fold also ran in headful Chrome 158 on the
+M1's ANGLE Metal WebGL backend with FSR1. Four 23-second samples used the
+same authentic save and a fixed walk, left-edge pan, and recenter sequence.
+Run order was control, folds, folds, control. The final captured frames
+matched pixel-for-pixel in both pairs. Browser animation cadence averaged
+60.1 FPS in both arms. Guest DirectDraw updates averaged 11.08/s for control
+and 12.06/s with the folds. During the pan they averaged 27.11/s and 31.02/s.
+The main guest Worker's `$uop_fast` sample share fell from 31.6% to 24.1%,
+while its total busy fraction stayed near 97%. The test used an isolated
+prototype with the option mask and guest counters read back from the Worker.
+Raw profiles, captures and summary were in `/private/tmp/h3-browser-generic-20261206`.
+
+**Status (2026-12-10):** none of these span/counted folds is on main; the
+`0x47227c` switch loop is still listed as H3's largest head-unsupported case
+in `docs/uop-tier-design.md`. The `/private/tmp/*-2026120[5-7]` evidence and
+patch directories cited here and in "Palette span fold in the browser" below
+no longer exist (tmp was cleared), so the prototypes must be rebuilt from
+this description; only `scratch/runs/20261203-heroes3-local-webgl-codex/`
+survives.
+
 The earlier isolated blank middle frame did not recur spontaneously. Deliberate
 left-edge panning can produce a mostly starfield/shroud map view with intact
 chrome, but that transition was input-driven and stable after the cursor moved
@@ -765,6 +824,69 @@ counting itself (RCT counted 80 of 36,866).
 - Frames: hero walking on the adventure map with edge pans in the window.
 - Box E-core: window about 21 s user, whole run about 147 s. Every arm gives
   87813823 API calls, 6000 batches and the same end frame.
+
+## Palette span fold in the browser (2026-12-04..07)
+
+Prototype measurements of the span fold described under "RGB565 LUT renderer
+loops"; that fold is not on main.
+
+### Headful Chrome movement and hardware WebGL presentation (2026-12-04 UTC)
+
+On an Apple M1, Chrome 158 reached the real 800x600 adventure map with the
+guest in a Worker. The driver checked the menu, objective dialog and map
+against their captured pixels. It dismissed the objective and clicked
+`(400,340)` twice to plot and walk. Both optimization arms reached the same
+visible map location. Starting army and gold differed after New Game.
+
+Nearest used Canvas2D. FSR1 opened hardware WebGL through ANGLE Metal on the
+M1 and scaled the output of the same DirectDraw renderer. In the repeated
+walk diagnostic, the main guest Worker was busy for 92% of wall time and
+`$uop_fast` accounted for 64% of its sampled busy time. The browser page
+was busy for 14%. This profile points at the guest redraw as the hot path
+for the tested scene. It includes early WebGL shader compilation and several
+different walk destinations.
+
+On the exact `648a6b87c` module, both browser comparison arms used FSR1 and
+the same input. The HUD's steady guest-present samples read 5.11/s with
+`0x26ffdb7` and 5.53/s with all four candidate bits (`0x3e6ffdb7`). Across
+the full 12 s captures, which include path plotting, motion and idle screen
+updates, the main DirectDraw slot recorded 72 and 93 presents, respectively.
+The 1-minute host load also fell from 12.0 to 9.9 between sample starts.
+These single laptop runs establish browser compatibility for both arms.
+They leave the size of any walk-speed gain unresolved.
+
+Evidence: `scratch/runs/20261203-heroes3-local-webgl-codex/`.
+
+### Walk and edge-pan split, 2026-12-07
+
+Five headful M1 hardware WebGL runs used the same authenticated save, FSR1,
+and Wasm module with the mask verified in the Worker. The two initial
+control passes produced 27.15 and 29.39 guest redraws/s on the repeated
+left pan. In the four-run control/fold/fold/control bracket the means were
+28.58 and 33.06/s for that pan, 31.07 and 32.06/s for the initial pan, and
+7.68 and 7.66/s walking. The two candidate end frames and the duplicate
+control end frame matched their controls exactly. The 32-pixel fold alone
+was enabled. This supports a pan-specific gain with no walking win.
+
+The exact guest replay showed 224,661 span folds through 151 marks and
+450 calls. At the sampled 0x47229d trace, control has 1,104 words, while
+the fold prefixes four words (opcode 151 plus operands) and retains the
+fallback. ARM64 TurboFan and Ion both lower the pixel body to byte index,
+halfword palette load, XOR for direction, scaled address, and halfword
+store. Resolve direction once per span before testing paired stores. The
+span guards and guest final flags/registers still need to agree exactly.
+Measurements, raw uops and both native dumps were in
+`/private/tmp/wa-perf-followup-20261206/` (lost).
+
+A separate fixed-work CPU replay used the same diagnostic Wasm for both
+arms, with the counted matcher omitted at build time to isolate the span
+fold. Candidate runs each recorded 224,661 span folds and zero counted
+folds. All ten runs matched the recorded guest hash with no mismatches.
+In the four-run bracket, V8 process CPU fell 4.7% while walking and 4.6%
+while panning. SpiderMonkey fell 6.7% and 13.0%, respectively, with walking
+inside baseline variation. Both engines still emit the per-pixel direction
+XOR in the diagnostic build. Raw CPU samples and native dumps were under
+`/private/tmp/wa-perf-followup-20261206/h3/` (lost).
 
 ## Spin park (2026-12-08, run 20261208-h3-spin-park)
 

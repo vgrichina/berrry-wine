@@ -1,17 +1,20 @@
 # Agent usage statistics
 
-Two files, produced by `tools/agent-usage-stats.js` on 2026-11-04 (refreshed
-incrementally on 2026-11-18, below) and committed
-because the session logs they summarise were deleted afterwards to free disk:
+`tools/agent-usage-stats.js` produced these files on 2026-11-04 and refreshed
+them incrementally on 2026-11-18 (below). The session logs they summarise were
+deleted afterwards to free disk.
 
-- `agent-usage-daily.json` — one row per UTC day from 2026-03-26: commits on
+- `agent-usage-daily.json` (Git-tracked aggregate) — one row per UTC day from 2026-03-26: commits on
   `origin/main` by author class (`codex`, `claude`, `ops` = the "Wine Ops"
   identity on the ops box, `human` = everything else), Codex and Claude tokens
   (input, cached, output, reasoning; Codex split by role), tokens per commit,
   and peak concurrent sessions. `coverage` and `sources` say what was scanned.
-- `agent-sessions.json` — one row per agent thread: vendor, id, host, role,
-  main model, start / first and last token use, total and output tokens, and the
-  log file names it came from. No transcript text.
+- `agent-sessions.json` (Git-ignored local index since 2026-12-10) — one row per
+  agent thread: vendor, id, host, role, main model, start / first and last token
+  use, total and output tokens, and the log file names it came from. No
+  transcript text. Keep a private copy and restore it to this path before an
+  incremental refresh on another machine; the last tracked copy is
+  `git show 714c8b50f:docs/stats/agent-sessions.json`.
 
 ## How it was produced
 
