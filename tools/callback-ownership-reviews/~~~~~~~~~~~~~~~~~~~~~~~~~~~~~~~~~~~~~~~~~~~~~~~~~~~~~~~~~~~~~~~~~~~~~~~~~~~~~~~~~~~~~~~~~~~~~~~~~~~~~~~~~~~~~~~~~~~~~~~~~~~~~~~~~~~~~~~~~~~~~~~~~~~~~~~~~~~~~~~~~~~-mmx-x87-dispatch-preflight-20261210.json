@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch",
+      "baseSHA256": "2f58b7459ba89d72d77836c20211b714f7c9fd8da3f8e1bf80319e2bcf9fba33",
+      "sha256": "8eb1855b1126abf85b02e148b2c80022cb523b2ec7d4fbd4bfa16ce7f5626e97",
+      "reason": "Review 20261210 mmx-x87-dispatch-preflight: the lazy-MMX flush ($mmx_flush when $mmx_pend) moves below the CACA000A/CACA003B preflight so the preflight still precedes every dispatch effect. Same flush, still before any API handler reads ST(i); no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

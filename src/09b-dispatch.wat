@@ -145,9 +145,6 @@
     ;; REP debugger mode has no resumable API continuation. Reject the entry
     ;; before hooks, resource pins, callbacks, argument cleanup or guest writes.
     (if (global.get $rep_store_step) (then (unreachable)))
-    ;; CRT math handlers read and write ST(i): pay any pending MMX writes'
-    ;; x87 side first (06c $mmx_pend).
-    (if (global.get $mmx_pend) (then (call $mmx_flush)))
     ;; Immediate-mode glColor/glTexCoord/glVertex inside Begin/End (09a8c).
     (if (call $gl_imm_dispatch (local.get $thunk_idx)) (then (return)))
     ;; Reject an unauthenticated CACA000A return before resource scope, thunk
@@ -157,6 +154,10 @@
       (else
         (if (i32.eq (i32.load (call $thunk_metadata_addr (local.get $thunk_idx))) (i32.const 0xCACA003B))
           (then (call $mm_timer_thread_check)))))
+    ;; CRT math handlers read and write ST(i): pay any pending MMX writes'
+    ;; x87 side first (06c $mmx_pend). After the preflight, which must come
+    ;; before any effect (test-mm-timer-ownership.js).
+    (if (global.get $mmx_pend) (then (call $mmx_flush)))
     ;; Only the already authenticated multimedia return has a supported
     ;; context transition. Other services may use raw/bulk writers.
     (if (i32.atomic.load offset=4 (global.get $WRITER_SESSION)) (then
