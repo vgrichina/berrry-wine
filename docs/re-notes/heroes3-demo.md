@@ -1,5 +1,24 @@
 # Heroes of Might and Magic III Demo
 
+## Sealed2297 publication path repair; new integration closed (2026-12-10)
+
+[Run2588](heroes3-sealed2297-recovery-publication-fix-20261210T2588.md) publishes
+`1ee26deea`: explicit run-anchored evidence paths with unrelated-cwd/decoy/
+hostile-name fixtures; five Node24 focused checks and locked build pass.
+ONE fresh file-only integration CLOSED before staging/selection on ordinary
+missing2580 `part-101.tar`, reached through the new stopReceipt/prearchive-seal/
+transport-batches dependency. No retry, reclassification or weakened checks.
+Exact failed sources/drafts/logs remain; unselected inherited nextSegment32
+fields are also recorded as stale. Separate preparation names index44/OWN2297,
+696b/87segments each, with continuationReady=false. No CURRENT/generation in
+unique2588; selected authority remains unique2556/v1-proved-sealed2265.
+All1940final2580/1512protected older files and old generations pass before/after
+SHA/length/fsync checks (3456unique); all1942parent/986original/721inputs988objects
+and53historical-container-byte UNVERIFIED caveat remain. Actual44segment pair2297
+and retained full-state proofs unchanged. No guest/capture/CPU rerun, box/contact,
+workers or guest/input-state edits; no new performance/full2993/native5+5/corpus
+claim. Bounded partial result; closed helper never retried.
+
 ## Actual paired capture through 2297; recovery publication blocked (2026-12-10)
 
 [Run2580](heroes3-exact-capture-suffix-through2297-20261210T2580.md) seals actual ORIGINAL and independent RECORD each from
