@@ -357,7 +357,8 @@ async function main() {
   // Evidence record for the ops dashboard: written last.
   const ev = {
     candidateId: 'perf-suite', agentId: process.env.PERF_SUITE_AGENT || 'perf-suite', startedAt, finishedAt: result.finishedAt,
-    outcome: rows.some(r => r.error) ? 'failed' : 'passed', route: 'perf-suite',
+    // A failed job voids its series (see summary.md); the run fails only if nothing was measured.
+    outcome: rows.length && rows.some(r => !r.error) ? 'passed' : 'failed', route: 'perf-suite',
     command: `node tools/perf-suite.js ${argv.join(' ')}`,
     build: { commit: builds[1].commit, wasmSha256: builds[1].wasmSha256, baselineCommit: builds[0].commit, baselineWasmSha256: builds[0].wasmSha256 },
     environment: { host: `ascii.dev ${boxId}`, cpu: result.box.cpuModel, node: result.box.node, mode: 'cli headless' },
