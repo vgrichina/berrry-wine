@@ -2378,15 +2378,15 @@ GetTopWindow(hWnd) — 1 arg stdcall
   ;; Translate the documented MDI Ctrl+F4 / Ctrl+F6 system accelerators. Key-up
   ;; is consumed too, but only key-down sends the WM_SYSCOMMAND.
   (func $handle_TranslateMDISysAccel (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $msg i32) (local $message i32) (local $vk i32)
+    (local $message i32) (local $vk i32)
     (local $active i32) (local $command i32)
     (if (i32.and
           (i32.ne (local.get $arg1) (i32.const 0))
           (i32.ne (call $mdi_client_state (local.get $arg0)) (i32.const 0)))
       (then
-        (local.set $msg (call $g2w (local.get $arg1)))
-        (local.set $message (i32.load offset=4 (local.get $msg)))
-        (local.set $vk (i32.load offset=8 (local.get $msg)))
+        ;; Read caller MSG fields through guest authority, including HEAP_SHARED.
+        (local.set $message (call $gl32 (i32.add (local.get $arg1) (i32.const 4))))
+        (local.set $vk (call $gl32 (i32.add (local.get $arg1) (i32.const 8))))
         (if (i32.and
               (i32.or
                 (i32.eq (local.get $message) (i32.const 0x0100))
