@@ -2973,11 +2973,46 @@
 
   ;; 254: GetTextExtentPoint32A — font-aware via host
   (func $handle_GetTextExtentPoint32A (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; ExPoint with no fit/dx outputs shares the same string extent contract.
-    (i32.store offset=0 (global.get $reg_base) (call $gdi_text_extent_ex
-      (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)
-      (i32.const 0) (i32.const 0) (i32.const 0)
-      (call $g2w (local.get $arg3)) (i32.const 0)))
+    (local $text i32) (local $size i32) (local $length i32)
+    (local $copy i32) (local $i i32) (local $result i32)
+    ;; Preserve the original NULL translations, including the sentinel's
+    ;; DWORD clear and the core's successful NULL-SIZE writes.
+    (if (i32.eqz (local.get $arg1))
+      (then (local.set $text (call $g2w (local.get $arg1)))))
+    (if (i32.eqz (local.get $arg3))
+      (then (local.set $size (call $g2w (local.get $arg3)))))
+    (block $done
+      ;; Validate before multiplying or consuming a counted guest input.
+      (br_if $done (i32.gt_u (local.get $arg2) (i32.const 65536)))
+      (if (i32.and (i32.ne (local.get $arg1) (i32.const 0))
+            (i32.gt_u (local.get $arg2) (i32.const 0)))
+        (then
+          (local.set $length (local.get $arg2))
+          (local.set $text (call $g2w_affine_span (local.get $arg1) (local.get $length)))
+          (if (i32.eq (local.get $text) (global.get $NULL_SENTINEL))
+            (then
+              ;; Bounded private storage keeps long counted input separate
+              ;; from the SIZE span and leaves the measurement core unchanged.
+              (local.set $copy (call $heap_alloc (local.get $length)))
+              (br_if $done (i32.eqz (local.get $copy)))
+              (local.set $text (call $g2w (local.get $copy)))
+              (loop $copy_text
+                (i32.store8 (i32.add (local.get $text) (local.get $i))
+                  (call $gl8 (i32.add (local.get $arg1) (local.get $i))))
+                (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                (br_if $copy_text (i32.lt_u (local.get $i) (local.get $length))))))))
+      (if (local.get $arg3)
+        (then (local.set $size (call $guest_span_in (local.get $arg3) (i32.const 8)))))
+      (local.set $result (call $gdi_text_extent_ex
+        (local.get $arg0) (local.get $text) (local.get $arg2)
+        (i32.const 0) (i32.const 0) (i32.const 0)
+        (local.get $size) (i32.const 0))))
+    (if (local.get $copy) (then (call $heap_free (local.get $copy))))
+    (if (local.get $arg3) (then
+      (if (local.get $result)
+        (then (call $guest_span_writeback (local.get $arg3) (local.get $size) (i32.const 8)))
+        (else (call $guest_span_release (local.get $size) (i32.const 8))))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
 
@@ -4781,10 +4816,46 @@
 
   ;; 604: GetTextExtentPoint32W — font-aware wide text measurement
   (func $handle_GetTextExtentPoint32W (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $gdi_text_extent_ex
-      (local.get $arg0) (call $g2w (local.get $arg1)) (local.get $arg2)
-      (i32.const 0) (i32.const 0) (i32.const 0)
-      (call $g2w (local.get $arg3)) (i32.const 1)))
+    (local $text i32) (local $size i32) (local $length i32)
+    (local $copy i32) (local $i i32) (local $result i32)
+    ;; Preserve the original NULL translations, including the sentinel's
+    ;; DWORD clear and the core's successful NULL-SIZE writes.
+    (if (i32.eqz (local.get $arg1))
+      (then (local.set $text (call $g2w (local.get $arg1)))))
+    (if (i32.eqz (local.get $arg3))
+      (then (local.set $size (call $g2w (local.get $arg3)))))
+    (block $done
+      ;; Validate before multiplying or consuming a counted guest input.
+      (br_if $done (i32.gt_u (local.get $arg2) (i32.const 65536)))
+      (if (i32.and (i32.ne (local.get $arg1) (i32.const 0))
+            (i32.gt_u (local.get $arg2) (i32.const 0)))
+        (then
+          (local.set $length (i32.shl (local.get $arg2) (i32.const 1)))
+          (local.set $text (call $g2w_affine_span (local.get $arg1) (local.get $length)))
+          (if (i32.eq (local.get $text) (global.get $NULL_SENTINEL))
+            (then
+              ;; Bounded private storage keeps long counted input separate
+              ;; from the SIZE span and leaves the measurement core unchanged.
+              (local.set $copy (call $heap_alloc (local.get $length)))
+              (br_if $done (i32.eqz (local.get $copy)))
+              (local.set $text (call $g2w (local.get $copy)))
+              (loop $copy_text
+                (i32.store8 (i32.add (local.get $text) (local.get $i))
+                  (call $gl8 (i32.add (local.get $arg1) (local.get $i))))
+                (local.set $i (i32.add (local.get $i) (i32.const 1)))
+                (br_if $copy_text (i32.lt_u (local.get $i) (local.get $length))))))))
+      (if (local.get $arg3)
+        (then (local.set $size (call $guest_span_in (local.get $arg3) (i32.const 8)))))
+      (local.set $result (call $gdi_text_extent_ex
+        (local.get $arg0) (local.get $text) (local.get $arg2)
+        (i32.const 0) (i32.const 0) (i32.const 0)
+        (local.get $size) (i32.const 1))))
+    (if (local.get $copy) (then (call $heap_free (local.get $copy))))
+    (if (local.get $arg3) (then
+      (if (local.get $result)
+        (then (call $guest_span_writeback (local.get $arg3) (local.get $size) (i32.const 8)))
+        (else (call $guest_span_release (local.get $size) (i32.const 8))))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
   )
 
