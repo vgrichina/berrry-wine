@@ -360,14 +360,84 @@ Test: `test/test-d3d9-gps-buffer-cache-pin.js` (DIP, 62 DrawPrimitive
 misses that wrap the pointer, a DIP whose index buffer hits at the pointer;
 the CLI crashed with the same message before the fix).
 
+### First mission "Give Me Liberty" completes (2026-12-09, evidence `scratch/runs/20261209-gta3-m1/`)
+
+Same box, same command, module built from `4d8eac124` + the texture-cache
+fix below (the f*k snapshots above do not load on it; the new ones are
+`x53k`, `x203k`, `x225k`, `x-incar`, `x-marker`, `x-hideout`,
+`x-luigi-start`, `x-luigis-girls` and the drive loop's `m1-<batch>`).
+The car was steered by `drive.js` in the evidence folder: each iteration it
+reads the vehicle matrix, plans over ThePaths car nodes (Dijkstra; or
+follows a `WAYPOINTS` list) to the target, and holds Up/Down/Left/Right/
+Space through `ctl.js` for 300-400 batches.
+
+| Milestone | Batch | CTimer ms | Where |
+|---|---|---|---|
+| In the Kuruma, 8-Ball aboard | ~232k | | Callahan Bridge |
+| Hideout sphere reached, handbrake | 1163830 | | (872.7,-307.6) |
+| Sphere blip cleared, end scene + safehouse/garage tutorial | 1181k-1403k | | |
+| Back in the car, "his name's Luigi", new sphere | 1415330 | | blip (906.19,-426) |
+| Out of the dead-end alley west (waypoints) | 2155230 | 195540 | (837.7,-315.4) |
+| Luigi's sphere reached (road plan S then E) | 2291430 | 223140 | (907.0,-429.8) |
+| Blip cleared, "This is Luigi's club. Let's go round the back" | ~2297k | 223680 | |
+| "Luigi's Girls" title, mission-2 intro cutscene | ~2335k | 230476 | |
+| Control again, "Get a vehicle!" | 2340431 | 233176 | (896.5,-426.1) |
+
+So mission 1 passes and chains into mission 2 with no emulator stop after
+the fix. Route and the steering waypoints (the alley behind the hideout has
+no east exit in the ped graph; leave west):
+`880,-309; 871,-301.6; 864.9,-301.4; 855.8,-300.1; 843.5,-300.1; 838,-305`,
+then car nodes 894, 888, 895, 975, 828, 879, 834, 833, 890.
+
+Addresses used (1.0): radar blips `CRadar::ms_RadarTrace` at `0x6ed5e0`,
+32 x 0x30 (+4 type, +20/24 x/y, +35 in use); ThePaths `0x8f6754` (32-byte
+nodes: x,y,z floats, +0x18 int16 first link, +0x1a u8 link count, +0x1b
+flags bit 3 = disabled; links int16 at +0x3434a; 1964 car nodes first of
+4904); entity matrix forward +0x14, position +0x34; vehicle ped+0x310,
+in-vehicle ped+0x314; cutscene running `0x95ccf5`; CTimer ms `0x885b48`.
+
+#### Fixed: a texture-cache miss evicted an earlier stage's texture (`18753717a`)
+
+**Symptom.** At batch ~674k (old build, driving toward the hideout) the CLI
+aborted: `software executor: BIND seq N: slot 0 texture M was never created
+or was released`.
+
+**Cause.** `$d9g_texture` (`src/09akg-d3d9-gps.wat`) hashes textures into
+256 slots with an 8-slot probe window; a miss on a full window evicted its
+home slot and RELEASEd that id. A car draws its body texture on stage 0 and
+the env map on stage 1; when stage 1 missed and its home slot held stage
+0's texture, the BIND that follows named a released id.
+
+**Fix.** The draw loop passes the number of BIND rows already staged, and
+a full window skips slots whose id is in them. Test:
+`test/test-d3d9-gps-texture-cache-pin.js` (synthetic PE, no binaries).
+
+#### Audio, mouse, radio
+
+- **DirectSound is fed.** In the car, voice `720898` (32 kHz stereo 16-bit,
+  96 KB ring, mode `snapshot`) is refilled continuously with non-silent PCM
+  (peak 24k-28k, contents change between samples); voice `720897` (64 KB)
+  stays all zeros. Head Radio shows in the HUD on entering each car.
+- **DirectInput mouse reaches the game.** Eleven `relmousemove:15:5` moves
+  in one frame showed up in `CPad::PCTempMouseControllerState`
+  (`0x6f1e60`) as x = 165.0 at +8, y = -55.0 at +0xc (the game flips Y).
+  The camera turning on foot was not checked; in the car the mouse does
+  not steer.
+- **Perf is the blocker, and it is audio.** The Miles timer callback
+  (`mss32` `0x21112b30`, waits on a mutex at `0x21112b5b`, then the mixer)
+  and `reverb3` take the main thread: in the alley 60/60 main-thread EIP
+  samples were in mss32/reverb3, and game speed fell from ~3.3 batches per
+  game-ms early on to ~30 (about 12 game-ms per wall second at ~400
+  batches/s). Mission 1 took ~2.06M batches, ~25 wall hours at the early
+  rate. Turning the reverb off (game audio options) or making the Miles
+  mixer cheaper is the next lever.
+
 #### Next
 
-- No blocker seen to 245620 (CTimer 28.3 s into the level). The mission
-  (drive 8-Ball to the hideout) was not played further.
-- Speed is the limit: about 22 game-ms per wall second on the box, so real
-  play needs the browser/GL path or a faster interpreter, not headless.
-- Not checked: audio output, the mouse (DirectInput8), radio streaming in
-  later cars.
+- Play "Luigi's Girls" (snapshot `x-luigis-girls`).
+- Measure the Miles/reverb3 share with a profile and try audio with reverb
+  disabled; check whether the cost grows with the number of voices.
+- Check the on-foot mouse camera.
 
 ## Retail install (SafeDisc 2)
 
