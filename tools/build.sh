@@ -634,7 +634,17 @@ COMPILE_AFTER=manifest,fragments,watx-provenance,region-decls,api-table,api-tabl
 # heap limit. The two artifact passes fit in 384 MiB; collecting within that
 # heap keeps Linux RSS within the unchanged cross-host build budget. This
 # applies only to the compiler, and still fails on genuine live-heap growth.
-step compile after=$COMPILE_AFTER early kill -- node --max-old-space-size=384 tools/build-compile-wat.js
+# The young generation is capped too: V8's default new space grows with the
+# allocation rate (Node 24: --scavenger-max-new-space-capacity-mb=32, doubled
+# without pointer compression, which Node ships), and the compiler drives it to
+# the top, so peak heapTotal was ~310 MiB against ~140 MiB at a small cap, the
+# difference nursery garbage. With protectClosure's summary scan this cuts
+# compiler peak RSS ~510 -> ~350 MB (M1) and ~505 -> ~305 MB (linux-x64).
+# 8, not smaller: 4 MiB measured the same RSS but ~1100 scavenges instead of
+# ~600 and +10-15% compile CPU on linux-x64; 8 adds ~0.45 s of scavenge
+# pause on the M1 (~2%) and measured +2-4% CPU, inside the shared box's noise.
+# (scratch/runs/20261210T1500Z-watx-memory)
+step compile after=$COMPILE_AFTER early kill -- node --max-old-space-size=384 --max-semi-space-size=8 tools/build-compile-wat.js
 # The budget gate's yardstick: a fixed CPU workload measured in the same minute
 # as the compile, so compile CPU can be judged in units that a loaded box does
 # not move. `last`: it waits for every gate and runs beside the compile's
