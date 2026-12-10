@@ -211,8 +211,11 @@ assert.deepStrictEqual(orderMessages.map(m => m.t), ['calls', 'rpc'],
     messages.push(message);
   }, { slot: 0 });
   messages.length = 0;
-  unmarked.imports.host.check_input_token();
-  assert.deepStrictEqual(messages.map(m => m.t), ['rpc'], 'without the mark it still asks the page');
+  assert.strictEqual(unmarked.imports.host.check_input_token(), 0);
+  // An armed (unmarked) token is token(this slot's event): with no event
+  // taken it is 0 in every guard, so it too stays local until check_input
+  // takes one (test/test-guest-rpc-input-poll-local.js covers the asking side).
+  assert.deepStrictEqual(messages.map(m => m.t), [], 'without the mark, no open event: still local');
   assert.strictEqual(createWindowHost({ getMemory: () => memory.buffer }, { readStr: () => '', readStrW: () => '' })
     .imports.check_input_token.constantResult, 0,
     'host-window marks its unarmed token import');

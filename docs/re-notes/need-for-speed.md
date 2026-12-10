@@ -312,3 +312,104 @@ unchanged. Chromium captures showed the seam gone; that particular edge
 correction had not yet been rechecked in Safari. The earlier Safari26.4
 default-WebGL race run recorded234,894 triangles and zero executor errors;
 it is separate from the edge-correction validation.
+
+### Published Glide path on M1 Chrome, 2026-12-06
+
+The desktop shortcut uses the original `voodooa.dll`. A 20-second profiled
+window on Rocky Pass used seed 12345 and hardware ANGLE/Metal. The race ran
+with the throttle released after a ten-second warmup. The original Glide
+counter recorded 430 swaps at **21.49/s** and **97.95 browser-process CPU
+ms/swap**. The machine was contended (one-minute load 27.7–33.6), so this is
+an attribution run. Each swap submitted about 199 draw packets and six
+upload packets. The active renderer recorded zero readbacks.
+
+The render worker's top sampled self-time entry was `_linearSample`
+(23.6%), followed by `bufferData` (13.5%). `uniform4fv` and
+`setUniform` together took 15.1%. The first small test is to cache the
+layout's attribute offsets and reuse scratch storage for the existing
+per-triangle coverage correction. A larger experiment would carry its
+correction values with the vertices and combine draws while retaining
+triangle order and pixel parity. The guest-main worker also spent 23.8%
+of its sampled self time in `$uop_fast` and 4.5% in the `math_pow2`
+import, with several x87 handlers in its top entries.
+
+The Direct3D arm loaded its original DLL and produced frames. The harness
+failed to capture the active context's renderer string, so no hardware
+Direct3D FPS comparison is available. The standalone harness adapted the
+worker instantiation hook, launch option, DLL mapping log and frame
+readiness check. It served the current Wasm build from `bd68b7059`, with
+the palette experiment disabled by the default optimizer mask. Evidence is
+in `/private/tmp/nfs3-fps-20261206/verified/`.
+
+### Shared WebGL draw-state experiment, 2026-12-06
+
+The isolated candidate uploaded one index buffer per screen-linear draw
+packet without a destination snapshot or occlusion query. It still submitted
+one GL draw per triangle, in order. Other draw routes shared the second
+change, a per-program revision check for pixel-shader constants.
+
+On M1 Chrome with hardware ANGLE/Metal and identical Wasm, four profiled
+20-second windows in control/candidate/candidate/control order produced
+32.19, 29.39, 22.98, and 31.54 Glide swaps/s. At about 1,420 triangles per
+swap, sampled render-worker time fell from 14.73 to 13.20 ms/swap and
+`bufferData` from 2.18 to 0.59 ms/swap. Total browser-process CPU rose from
+76.88 to 81.25 ms/swap. Host load varied across the four windows. The
+combined patch stays isolated pending a gameplay throughput win.
+
+The Chrome scenario passed 128/128 checks on each of WebGL 1 and 2. The
+Chrome Direct3D palette oracle, native OpenGL mip-chain test, subpixel
+coverage, and Glide chroma pixel tests also passed. The patch, trial
+summaries, raw profiles, and test logs are in
+`/private/tmp/nfs3-fps-20261206/shared-webgl/`.
+
+### Coverage-only follow-up, 2026-12-06
+
+The separate candidate caches attribute locations and shift uniform names
+per layout and pixel shader. It opens one vertex DataView per packet and
+reuses the four-lane uniform scratch array. Index uploads, draw order and
+triangle coverage math follow the existing path.
+
+A bounded capture from the original NFS III Glide renderer replayed the
+same race. All 72 measured frame images matched byte for byte in Chrome
+on the Apple M1 Metal backend. The window replayed 22,402 records, 10,626
+draw packets and 90,886 triangles. Across four fixed-work trials per arm,
+median Chrome renderer-process CPU fell from 692 to 485 ms. Median wall
+time through GL completion fell from 578 to 372 ms. Frame hashing ran in
+a separate pass.
+
+Four unprofiled 20-second live windows in control/candidate/candidate/control
+order recorded 45.24, 46.64, 37.99 and 39.04 Glide swaps/s. The averages
+were 42.14 and 42.32 swaps/s, while total browser-process CPU averaged
+55.59 and 51.63 ms/swap. Host load varied. The replay establishes renderer
+savings, and the live comparison leaves overall FPS unresolved.
+
+Six regression suites passed, including the 25,441-check native WebGL
+suite, browser WebGL 1 and 2, Direct3D palettes, OpenGL mipmaps and Glide
+chroma/pixel coverage. Replay, live measurements and test outputs are
+under `/private/tmp/nfs3-coverage-20261206/`.
+
+### Longer live Glide and legacy Direct3D, 2026-12-07
+
+The same coverage-only candidate ran on M1 Chrome with the original DLLs
+and hardware ANGLE/Metal identity confirmed from the active renderer
+Worker and CDP. Seed 12345 and the original coast-in-race route were
+held constant. Four 60-second Glide windows in control, candidate,
+candidate, control order averaged 31.17 and 29.80 swaps/s. Total browser
+CPU was 70.21 and 70.11 ms/swap. Renderer frame interval p95 averaged
+60.45 and 57.93 ms.
+
+One 45-second legacy Direct3D hardware pair recorded 34.53 and 43.93
+guest flips/s, 53.17 and 42.59 browser CPU ms/flip, and renderer interval
+p95 of 43.40 and 31.70 ms. The first control timed out during page
+navigation. The successful retry waited for the launcher to be ready,
+and measured the same game path. Host load varied in both comparisons,
+so the Direct3D pair is directional evidence, with no broad live FPS
+claim. The summary of all attempts was
+`/private/tmp/wa-perf-followup-20261206/nfs/summary.json`.
+
+**Status (2026-12-10):** the coverage-only change is on main as
+`2b15dd21e` ("Reuse WebGL triangle coverage inputs and scratch storage",
+`lib/gpu-stream-webgl.js`); the shared draw-state experiment (per-packet
+index buffer, per-program constant revision) is not. Every
+`/private/tmp/nfs3-*` and `/private/tmp/wa-perf-followup-20261206` path
+cited in the three sections above was lost when tmp was cleared.

@@ -329,6 +329,28 @@ Incremental snapshots pick up files by **mtime**: after removing an ignore line,
 `touch -m` the newly included files, or they stay out of every snapshot until
 they next change (an atime/ctime-only touch is not enough).
 
+### Replay storage on Boat
+
+Keep the current qualified recipe for each workload runnable. Preserve its
+exact module, snapshot, input sequence and complete replay segment chain at
+the paths and hashes the recipe names. Keep any additional exact inputs
+pinned by an open comparison, including a distinct control build.
+
+On handoff, review closed recordings superseded by a qualified replacement
+and recordings explicitly excluded from measurement. For each verified
+archive under `scratch/perf-replay-archive/`, record the original path, raw
+and compressed SHA-256 hashes, sizes and disposition in the ledger. Reclaim
+the raw copy after reopening the archive and checking its decompressed size
+and hash. Keep the reviewed result, selected captures, source recovery
+references and recipe metadata. Restore an archived recording to its original
+path with the recorded hash when a historical comparison needs it.
+
+Use temporary boxes for heavy captures, replay staging and benchmarks. Return
+the compact results and the recovery references needed for follow-up work.
+Before refilling worker slots, budget the expected writes of the whole batch
+above the 6 GB launcher floor. At marginal headroom, run work that fits its
+disk budget and continue storage recovery before admitting heavier tasks.
+
 ## Runs: one folder per execution
 
 Create a folder such as `scratch/runs/R-0085/` with a `result.json` and its
