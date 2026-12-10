@@ -1387,7 +1387,38 @@
   (local $soa i32) (local $packed v128)
       (local.set $soa (call $d3d_software_output4_ok (local.get $ctx)))
       (if (local.get $soa) (then
-        (local.set $packed (call $d3d_software_output4 (local.get $ctx) (local.get $out) (local.get $x0) (local.get $y0) (local.get $bits)))))
+        (local.set $packed (call $d3d_software_output4 (local.get $ctx) (local.get $out) (local.get $x0) (local.get $y0) (local.get $bits)))
+        ;; No scissor, alpha test, stencil or depth test, and a full colour
+        ;; mask: every covered lane passes and stores its packed word whole
+        ;; (the same four bytes), then its depth if depth writes are on.
+        (if (i32.and (i32.and (i32.eqz (i32.load offset=284 (local.get $ctx)))
+              (i32.eqz (i32.and (i32.load offset=204 (local.get $ctx)) (i32.const 1))))
+            (i32.and (i32.and (i32.eqz (i32.and (i32.load offset=100 (local.get $ctx)) (i32.const 1)))
+                (i32.eq (i32.and (i32.load offset=108 (local.get $ctx)) (i32.const 15)) (i32.const 15)))
+              (i32.or (i32.eqz (i32.load offset=248 (local.get $ctx)))
+                (i32.eqz (i32.and (i32.load offset=4 (i32.load offset=248 (local.get $ctx))) (i32.const 1)))))) (then
+          (i64.store offset=240 (local.get $ctx)
+            (i64.add (i64.load offset=240 (local.get $ctx)) (i64.extend_i32_u (i32.popcnt (local.get $bits)))))
+          (local.set $dst (i32.add (i32.load offset=16 (local.get $ctx))
+            (i32.add (i32.mul (local.get $y0) (i32.load offset=20 (local.get $ctx))) (i32.shl (local.get $x0) (i32.const 2)))))
+          (if (i32.eq (local.get $bits) (i32.const 15)) (then
+            (v128.store64_lane 0 (local.get $dst) (local.get $packed))
+            (v128.store64_lane 1 (i32.add (local.get $dst) (i32.load offset=20 (local.get $ctx))) (local.get $packed)))
+          (else
+            (if (i32.and (local.get $bits) (i32.const 1)) (then (v128.store32_lane 0 (local.get $dst) (local.get $packed))))
+            (if (i32.and (local.get $bits) (i32.const 2)) (then (v128.store32_lane 1 (i32.add (local.get $dst) (i32.const 4)) (local.get $packed))))
+            (local.set $dst (i32.add (local.get $dst) (i32.load offset=20 (local.get $ctx))))
+            (if (i32.and (local.get $bits) (i32.const 4)) (then (v128.store32_lane 2 (local.get $dst) (local.get $packed))))
+            (if (i32.and (local.get $bits) (i32.const 8)) (then (v128.store32_lane 3 (i32.add (local.get $dst) (i32.const 4)) (local.get $packed))))))
+          (if (i32.and (i32.load offset=100 (local.get $ctx)) (i32.const 2)) (then
+            (local.set $dst (i32.add (i32.load offset=24 (local.get $ctx))
+              (i32.add (i32.mul (local.get $y0) (i32.load offset=28 (local.get $ctx))) (i32.shl (local.get $x0) (i32.const 2)))))
+            (if (i32.and (local.get $bits) (i32.const 1)) (then (f32.store (local.get $dst) (f32.load offset=208 (local.get $ctx)))))
+            (if (i32.and (local.get $bits) (i32.const 2)) (then (f32.store offset=4 (local.get $dst) (f32.load offset=212 (local.get $ctx)))))
+            (local.set $dst (i32.add (local.get $dst) (i32.load offset=28 (local.get $ctx))))
+            (if (i32.and (local.get $bits) (i32.const 4)) (then (f32.store (local.get $dst) (f32.load offset=216 (local.get $ctx)))))
+            (if (i32.and (local.get $bits) (i32.const 8)) (then (f32.store offset=4 (local.get $dst) (f32.load offset=220 (local.get $ctx)))))))
+          (return)))))
       (local.set $lane (i32.const 0))
       (loop $write
         (if (i32.ne (i32.and (local.get $bits) (i32.shl (i32.const 1) (local.get $lane))) (i32.const 0)) (then
@@ -1609,20 +1640,22 @@
         (local.set $qu (f32x4.div (local.get $qe0) (f32x4.splat (f32.load offset=172 (local.get $ctx)))))
         (local.set $qv (f32x4.div (local.get $qe1) (f32x4.splat (f32.load offset=172 (local.get $ctx)))))
         (local.set $qw (f32x4.div (local.get $qe2) (f32x4.splat (f32.load offset=172 (local.get $ctx)))))
-        (local.set $cover (call $d3d_software_interp4 (local.get $a) (local.get $b) (local.get $c) (i32.const 8) (local.get $qu) (local.get $qv) (local.get $qw)))
-        (local.set $j (i32.shr_u (i32.load offset=204 (local.get $ctx)) (i32.const 16)))
-        (f32.store offset=208 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 0 (local.get $cover))))
-        (f32.store offset=212 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 1 (local.get $cover))))
-        (f32.store offset=216 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 2 (local.get $cover))))
-        (f32.store offset=220 (local.get $ctx) (call $d3d_software_quantize_depth (local.get $j) (f32x4.extract_lane 3 (local.get $cover))))
+        ;; Depth lanes are read only by the depth test, early depth and the
+        ;; depth write; with neither test nor write they are never read.
+        (if (i32.and (i32.load offset=100 (local.get $ctx)) (i32.const 3)) (then
+          (v128.store offset=208 (local.get $ctx) (call $d3d_software_quantize_depth4
+            (i32.shr_u (i32.load offset=204 (local.get $ctx)) (i32.const 16))
+            (call $d3d_software_interp4 (local.get $a) (local.get $b) (local.get $c) (i32.const 8) (local.get $qu) (local.get $qv) (local.get $qw))))))
         (if (local.get $kw) (then (local.set $qiw (local.get $kiw)) (local.set $qriw (local.get $kriw)))
         (else
         (local.set $qiw (call $d3d_software_interp4 (local.get $a) (local.get $b) (local.get $c) (i32.const 12) (local.get $qu) (local.get $qv) (local.get $qw)))
         (local.set $qriw (f32x4.div (f32x4.splat (f32.const 1)) (local.get $qiw)))))
+        ;; The vertex fog lanes are read only by fog blending (ctx+256).
+        (if (i32.load offset=256 (local.get $ctx)) (then
         (local.set $cover (call $d3d_software_interp4 (local.get $a) (local.get $b) (local.get $c) (i32.const 128) (local.get $qu) (local.get $qv) (local.get $qw)))
         (v128.store offset=264 (local.get $ctx) (v128.bitselect
           (f32x4.mul (local.get $cover) (local.get $qriw)) (f32x4.div (local.get $cover) (local.get $qiw))
-          (f32x4.le (f32x4.abs (local.get $qriw)) (f32x4.splat (f32.const 3.4028234663852886e38)))))))))
+          (f32x4.le (f32x4.abs (local.get $qriw)) (f32x4.splat (f32.const 3.4028234663852886e38)))))))))))
     (if (i32.eqz (local.get $simd)) (then
     (local.set $lane (i32.const 0)) (local.set $bits (i32.const 0))
     (loop $lanes
@@ -1928,6 +1961,22 @@
   (if (f64.eq (local.get $scale) (f64.const 0)) (then (return (local.get $z))))
   (f32.demote_f64 (f64.div (f64.floor (f64.add (f64.const 0.5)
     (f64.mul (f64.promote_f32 (f32.min (f32.const 1) (f32.max (f32.const 0) (local.get $z)))) (local.get $scale)))) (local.get $scale))))
+;; $d3d_software_quantize_depth for four lanes: the same clamp in f32, the
+;; same f64 multiply, +0.5, floor and divide per lane, then the demote.
+(func $d3d_software_quantize_depth4 (param $format i32) (param $z v128) (result v128)
+  (local $scale f64) (local $c v128)
+  (if (i32.or (i32.eq (local.get $format) (i32.const 80)) (i32.eq (local.get $format) (i32.const 70)))
+    (then (local.set $scale (f64.const 65535))))
+  (if (i32.or (i32.eq (local.get $format) (i32.const 75)) (i32.eq (local.get $format) (i32.const 77)))
+    (then (local.set $scale (f64.const 16777215))))
+  (if (f64.eq (local.get $scale) (f64.const 0)) (then (return (local.get $z))))
+  (local.set $c (f32x4.min (f32x4.splat (f32.const 1)) (f32x4.max (f32x4.splat (f32.const 0)) (local.get $z))))
+  (i8x16.shuffle 0 1 2 3 4 5 6 7 16 17 18 19 20 21 22 23
+    (f32x4.demote_f64x2_zero (f64x2.div (f64x2.floor (f64x2.add (f64x2.splat (f64.const 0.5))
+      (f64x2.mul (f64x2.promote_low_f32x4 (local.get $c)) (f64x2.splat (local.get $scale))))) (f64x2.splat (local.get $scale))))
+    (f32x4.demote_f64x2_zero (f64x2.div (f64x2.floor (f64x2.add (f64x2.splat (f64.const 0.5))
+      (f64x2.mul (f64x2.promote_low_f32x4 (i8x16.shuffle 8 9 10 11 12 13 14 15 0 1 2 3 4 5 6 7 (local.get $c) (local.get $c)))
+        (f64x2.splat (local.get $scale))))) (f64x2.splat (local.get $scale))))))
 (func (export "d3d_software_bind_depth_format") (param $ctx i32) (param $format i32) (result i32)
   (if (i32.eqz (call $d3d_shader_vm_range (local.get $ctx) (i32.const 256))) (then (return (i32.const 0))))
   (if (i32.or (i32.ne (i32.load (local.get $ctx)) (i32.const 0x44535031))

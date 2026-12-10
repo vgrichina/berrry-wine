@@ -164,3 +164,31 @@ are the measurement.
   few ns/px. It needs 09aj to emit a kernel id beside the cascade packets.
 - Triangle setup for tiny character quads (the 652 ns/sample row). This
   belongs with the tiled raster work (`src/09ah2-d3d-tiles.wat`).
+
+## Phase 2 (execution shape) summary, 2026-12-10
+
+All steps are bit-exact in the default (exact) mode. Box bx_7bnrnv2c,
+`perf stat` instructions over the fixed `tools/perf-quake2-active.cjs`
+windows, own boot per arm. Boot-to-boot spread is 2-3% on the menu and well
+under 1% on gameplay, so rows measured on different boots are comparable only
+to that precision.
+
+| step | commit | menu | gameplay |
+|---|---|---|---|
+| before phase 2 | 5dd9c6534 (main) | 1388.1G | 646.0G |
+| 1: read-varying mask | e2f44f607 | 1294.3G | 619.3G |
+| 2: op-major batches | 149a7e2a4 | 846.0G | 431.3G |
+| 3: quad sampler | cf940351b | 813.0G | 436.5G |
+| 4: channel-major quad output | e97894185 | 789.0G | 431.5G |
+| point quad sampler (POINT only) | 505b8f315 | POINT path only, not run at q0 (in kn) | same |
+| opt-in quality bits 8/16 | c5cdb5885 | off in every preset (in kn) | same |
+| step-2 trims | 6c0c4b69e | 759.2G (kn 789.0G) | 395.3G (kn 405.95G) |
+
+Menu 1388G -> 759G (-45%). The render-target hashes never moved: menu
+698e81e6956093b6, gameplay 952bf400d270c0b0, Quake III q3dm1
+4258365c2e950430 (png bdd78f9018e3ef4f).
+
+Not done: the state-keyed fixed-function kernels (conback MODULATE +
+saturate, fade constant blend). Estimated upside after these steps is 8-11%
+of the menu window, so they were left for a later pass. Evidence:
+`scratch/runs/20261210T1945Z-q2-phase2/`.
