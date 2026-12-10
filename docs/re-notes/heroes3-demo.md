@@ -974,3 +974,23 @@ index44/OWN2297..2305 were verified without a guest. All prior pins/evidence,
 separate and unchanged. Seven Node24 focused checks and locked build pass.
 No guest, box, CPU replay, new performance or full2993/native5+5/corpus claim.
 See [the observed-media contract and recovery note](heroes3-observed-media-identity-contract-and-recovery-20261210T2596.md).
+
+## Suffix2329 preparation stopped at finite planner guard (2026-12-10, 2604)
+
+[Run2604](heroes3-exact-capture-suffix-through2329-20261210T2604.md) starts from
+selected2596/sealed2297/index44 but its ONE NEW file-only planner hits1200s:
+statusnull/SIGTERM/ETIMEDOUT before authoritative plan or tar batches.
+The helper is CLOSED, immutable and never retried. No box/guest/capture/native
+replay/integration/generation selection occurred; NEWunique2604 is PARTIAL,
+and selected2596 remains authority. Static review finds byte reads/Git calls
+precede the visited check; JSON parsing is memoized and no causal timing or
+optimization is claimed. Typed identity avoids serialized numeric replacement.
+All frozen pins,2357 strict map entries, old invalid receipt/contracts,
+110 exact permanent origins and53 historical UNVERIFIED containers remain.
+All3772 protected paths including3677 older+92final2596 are preserved.
+Eight Node24 focused checks, hostile quoting/actualstdoutstderr fixtures and
+locked build pass. All1623 partial duplicate objects926620725B were removed
+AFTER independent byte-exact recovery proof and executable recovery tests; recipes remain and
+no closed helper is retried. Actual paired2297, prepared136pub/fiveUSER/sourceabstractclock/40diagnosticFAIL/priorwatchdogGAP
+and full2993/native5+5/corpus incompleteness remain unchanged. No new timing;
+new box ID/state/expiry/stop receipt null; no archived contact/workers.
