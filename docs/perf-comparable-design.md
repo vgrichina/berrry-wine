@@ -1,8 +1,9 @@
 # Comparable performance across builds
 
 Status: design plus a working core (step-pinned windows), 2026-12-10.
-Evidence: `scratch/runs/<id>-perf-comparable/`. Owner decisions still pending
-are listed in §10. The story charts stay unpublished.
+Evidence: `scratch/runs/<id>-perf-comparable/`. Landed on main 2026-12-10
+with owner approval. The story's gameplay charts now show the `_steps` rows;
+the remaining owner decisions are listed in §10.
 
 The release suite ([perf-suite.md](perf-suite.md)) counts native
 instructions in a fixed **batch** window `A..B` after booting each build.
@@ -381,27 +382,30 @@ Heroes III, Quake II, GTA III (`0x582a50`).
 
 | step | what | effort |
 |---|---|---|
-| 1 (done) | preload pinned mode, runner `pinnedJob`, report tiers, `class` on every workload, two pinned twins | landed with this doc |
-| 2 | find step addresses for jazz2, heroes2, heroes3, quake2_soft, castle_gm5; add `_steps` twins | ~1-2 h each |
+| 1 (done) | preload pinned mode, runner `pinnedJob`, report tiers, `class` on every workload, pinned twins for StarCraft, Moorhuhn, Jazz2 | landed with this doc |
+| 2 | find step addresses for heroes2, heroes3, quake2_soft, castle_gm5; add `_steps` twins | ~1-2 h each |
 | 3 | `--input-clock=step` in run.js; re-record routes in steps (makes pinned rows exact going forward) | 1 day |
 | 4 | edges exact to the step: a `stop_at_step` export that parks like the pacer does (09a8 `$th_logical_frame` already parks at the step entry) | ½ day, future builds |
 | 5 | module-relative pins for intros (`module+RVA`); intro class rows (Smacker/Bink games, UT2003 flyby) | 1-2 days |
 | 6 | report/charts: chart by class; gameplay class as the story headline; hollow points for equivalent | 1 day |
-| 7 | back-fill history: run pinned twins for 10-05, 10-23, 11-25, main once | box time only (~10 min per pair) |
+| 7 (done for 3 games) | back-fill history: pinned twins run for 10-05, 10-23, 11-25, main and published to `perf-history` | box time only (~10 min per pair) |
 | 8 (optional) | retired-x86-instruction counter | 1-2 days plus perf A/B |
 | – (not recommended) | portable snapshot | 3-6 months plus ongoing tax |
 
-**Story charts** (still unpublished; owner decision): the "Performance over
-time" block should show **gameplay-class, pinned rows only**, as native
-instructions per game step, one panel per game, exact points solid and
-equivalent points hollow, plus a separate micro panel. The batch-window game
-rows stay in the per-run tables as "legacy" and are dropped from the charts,
-because they mix spin elision and trajectory changes into a speed line.
+**Story charts** (done, 2026-12-10): a game with a `_steps` twin is charted
+by the twin only, as native instructions per game step, and pinned charts
+come first (`storyGames` in `perf-release-report.js`). A point whose guest
+work differs from the release before it (outside the 5% band) is hollow on
+a dashed segment. The StarCraft, Moorhuhn and Jazz2 batch rows stay on the
+`perf-history` page and in the per-run tables, but are off the story. Games
+with no twin yet (Heroes II/III, Quake II, castle_gm5) keep their batch
+charts, with the old "different end frame" marker, until step 2 pins them.
 
 ## 10. Open decisions for the owner
 
 1. Is "equivalent" (same steps, guest branches within 5%) good enough to
    chart, or exact only?
-2. Drop batch-window game rows from the story charts (recommended) or keep
-   them with a "work changed" marker?
+2. Drop the remaining batch-window game rows (Heroes II/III, Quake II,
+   castle_gm5) from the story now, or keep them, marked, until they are
+   pinned (current behaviour)?
 3. Approve the run.js `--input-clock=step` change (§4.4).

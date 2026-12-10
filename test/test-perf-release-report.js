@@ -126,5 +126,20 @@ const micro = (build, rep, native, checksum = 'c1', check = 'ok') => ({ build, w
   const md = R.summaryMarkdown({ series: exact, reps: 1, wallSeconds: 1, box: { cpuModel: 'X', vcpu: 4, node: 'v24', v8: '13' },
     builds: { baseline: { label: 'r1', commit: 'a'.repeat(40), wasmBytes: 1 }, candidate: { label: 'main', commit: 'b'.repeat(40), wasmBytes: 1 } } });
   assert.match(md, /\| p \| instructionsPerStep \| 1\.00 M \| 0\.90 M \| -10\.00% \|.*improved \(exact work\)/);
+  // History and story: a "work changed" void marks the candidate point; a game
+  // with a `_steps` twin is charted by the twin only, pinned charts first.
+  const B2 = { label: 'r1', commit: 'a'.repeat(40), commitDate: '2026-10-01' };
+  const C2 = { label: 'r2', commit: 'b'.repeat(40), commitDate: '2026-10-02' };
+  const steprun = { finishedAt: '2026-12-10', box: { cpuModel: 'X' }, builds: { baseline: B2, candidate: C2 },
+    series: diff.map(s => ({ ...s, id: 'g_steps', group: 'game' })) };
+  const hs = R.history([steprun], { boxCpu: 'X' });
+  assert.equal(hs[0].class, 'gameplay');
+  assert.deepEqual(hs[0].points.map(q => q.workChanged), [false, true]);
+  const batch = { id: 'g', group: 'game', primary: 'instructions', points: [{ commit: 'a', label: 'r1', value: 1e9, workChanged: false }] };
+  const other = { id: 'h', group: 'game', primary: 'instructions', points: batch.points };
+  assert.deepEqual(R.storyGames([batch, other, ...hs]).map(x => x.id), ['g_steps', 'h']);
+  const sb = R.storyBlock({ generatedAt: '2026-12-10', box: 'X', series: [batch, other, ...hs] });
+  assert.match(sb, /M instructions per game step/);
+  assert.doesNotMatch(sb, /aria-label="g: /);
 }
 console.log('PASS test-perf-release-report');

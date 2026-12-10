@@ -226,6 +226,10 @@ node tools/perf-suite.js --box=bx_ID --baseline=SHA --candidate=SHA --candidate-
 4. tells you to run `node tools/gen-site-pages.js` and commit `story.html` with
    the two files above.
 
+The story charts a game by its step-pinned `_steps` twin when one exists, and
+drops that game's batch-window row from the story. The row stays on the
+`perf-history` page.
+
 `--republish` re-renders `history.json`, `index.html` and the story block from the results already on the branch. Use it after changing
 the chart code; it adds no new result.
 
