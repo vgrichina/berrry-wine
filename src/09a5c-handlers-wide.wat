@@ -356,18 +356,35 @@
   ;; The same read as GetWindowTextA, staged through an ANSI buffer of the
   ;; same character count and widened into the caller's. It used to answer
   ;; "" for every window, which is a wrong answer rather than a missing one.
+  ;; Size temporary ANSI storage by the available text, not an arbitrarily
+  ;; large caller capacity. These are the same three sources as the read.
+  (func $window_text_buffer_size (param $hwnd i32) (param $max i32) (result i32)
+    (local $len i32)
+    (if (call $ctrl_table_get_class (local.get $hwnd))
+      (then (local.set $len (call $control_wndproc_dispatch
+        (local.get $hwnd) (i32.const 0x000E) (i32.const 0) (i32.const 0))))
+      (else
+        (if (call $title_table_get_ptr (local.get $hwnd))
+          (then (local.set $len (call $title_table_get_len (local.get $hwnd))))
+          (else (local.set $len (call $host_get_window_text_length (local.get $hwnd)))))))
+    ;; $max is positive at both client call sites; clamp before adding NUL.
+    (if (i32.ge_u (local.get $len) (local.get $max))
+      (then (return (local.get $max))))
+    (i32.add (local.get $len) (i32.const 1)))
+
   (func $handle_GetWindowTextW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $tmp i32) (local $len i32)
+    (local $tmp i32) (local $len i32) (local $size i32)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
     (if (i32.or (i32.eqz (local.get $arg1)) (i32.le_s (local.get $arg2) (i32.const 0)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
     (call $gs16 (local.get $arg1) (i32.const 0))
-    (local.set $tmp (call $heap_alloc (local.get $arg2)))
+    (local.set $size (call $window_text_buffer_size (local.get $arg0) (local.get $arg2)))
+    (local.set $tmp (call $heap_alloc (local.get $size)))
     (if (i32.eqz (local.get $tmp))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
     (call $gs8 (local.get $tmp) (i32.const 0))
     (local.set $len (call $window_text_ansi
-      (local.get $arg0) (local.get $tmp) (local.get $arg2)))
+      (local.get $arg0) (local.get $tmp) (local.get $size)))
     (drop (call $ansi_to_wide (local.get $tmp) (local.get $arg1) (local.get $arg2)))
     (call $heap_free (local.get $tmp))
     (i32.store offset=0 (global.get $reg_base) (local.get $len)))

@@ -700,10 +700,36 @@
       (local.get $hwnd) (call $g2w (local.get $buf)) (local.get $max)))
 
   (func $handle_GetWindowTextA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $window_text_ansi
-      (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+    (local $tmp i32) (local $size i32) (local $len i32) (local $i i32)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
-  )
+    (if (i32.or (i32.eqz (local.get $arg1)) (i32.le_s (local.get $arg2) (i32.const 0)))
+      (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+    ;; USER's retained-title path already uses guest stores. Native control
+    ;; WM_GETTEXT and the host fallback write linear buffers, so give those
+    ;; internal heap storage and scatter only the returned text and NUL.
+    (if (i32.and (i32.eqz (call $ctrl_table_get_class (local.get $arg0)))
+          (i32.ne (call $title_table_get_ptr (local.get $arg0)) (i32.const 0)))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (call $window_text_ansi
+          (local.get $arg0) (local.get $arg1) (local.get $arg2)))
+        (return)))
+    (local.set $size (call $window_text_buffer_size (local.get $arg0) (local.get $arg2)))
+    (local.set $tmp (call $heap_alloc (local.get $size)))
+    (if (i32.eqz (local.get $tmp))
+      (then
+        (call $gs8 (local.get $arg1) (i32.const 0))
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+    (call $gs8 (local.get $tmp) (i32.const 0))
+    (local.set $len (call $window_text_ansi
+      (local.get $arg0) (local.get $tmp) (local.get $size)))
+    (block $done (loop $copy
+      (br_if $done (i32.gt_u (local.get $i) (local.get $len)))
+      (call $gs8 (i32.add (local.get $arg1) (local.get $i))
+        (call $gl8 (i32.add (local.get $tmp) (local.get $i))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $copy)))
+    (call $heap_free (local.get $tmp))
+    (i32.store offset=0 (global.get $reg_base) (local.get $len)))
 
   ;; Return the canonical Win32 name for a WAT-owned standard control. These
   ;; children deliberately do not have renderer.windows entries, so the host
