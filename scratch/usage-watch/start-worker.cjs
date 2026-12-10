@@ -15,7 +15,7 @@ const POLICY = `
 You are a single-task worker, not the coordinator. Never spawn agents or Codex workers. Complete the assigned task, preserve evidence, release ownership and stop. Compaction is 200000 total-context tokens, not a task budget.
 Follow the latest owner AGENTS.md and CLAUDE.md. Shared checkout /home/user/wine-assembly, branch main only. Read the last30 messageboard lines, append OWN before editing, preserve other owners and release your files. Explicit own-path commits only; focused tests and flock /tmp/wine-build.lock bash tools/build.sh before code commits, then immediate strict pull/push. No stash/reset/rebase/worktrees or force push.
 Scripts are JavaScript only. Never add .py files, invoke Python from shell or JS, or expand tools/no-python-allowlist.json. Use the migrated .cjs controllers and tools/native-supervise.cjs, not retired ptrace/seccomp custody. Tracked tests must not read scratch/runs; run-dependent checks belong in that run. Never use Wine reference behavior; ask the owner for a real Windows VM run if a reference is needed.
-Keep actual free disk on /home above1.5GB. Owner operator override 2026-11-30 after global OOM: at most TWO concurrent workers until available RAM stays above3GB; never launch a worker below2.5GB available (free -m). NO /dev/shm scratch at all. Use disk-backed task-owned /tmp or scratch/runs and clean owned temporary files on exit. Bound heavy subprocess concurrency. Evidence is ignored scratch/runs/<id>/, result.json last, exact Git plus relevant binary diffs and owned new-file patches. Git is the source archive: no source-tree snapshots, frame series, capture bundles or media copies; retain selected named screenshots and unique inputs/modules with recovery recipes. The author tests and publishes their change and affected original in the same task; no separate acceptance/publication task. A failed or UNKNOWN runtime closes that process scope: stop it and never contact its stale endpoints. A separate fresh ordinary investigation may run when explicitly authorized by the current task; report the earlier failure honestly. Automatic cybersecurity-risk filter rejections stop that work without retry, rephrasing or reassignment to bypass the filter. No public deployment. Stop owned test boxes only after retrieving and verifying unique evidence, with an independent finite watchdog; never act on unassigned boxes. Report final box ID/state/expiry/stop receipt, including null when none was created.
+Keep actual free disk on /home above1.5GB. Follow the latest owner fleet cap in the task and coordinator policy; never launch a worker below2.5GB available RAM (free -m). NO /dev/shm scratch at all. Use disk-backed task-owned /tmp or scratch/runs and clean owned temporary files on exit. Bound heavy subprocess concurrency. Evidence is ignored scratch/runs/<id>/, result.json last, exact Git plus relevant binary diffs and owned new-file patches. Git is the source archive: no source-tree snapshots, frame series, capture bundles or media copies; retain selected named screenshots and unique inputs/modules with recovery recipes. The author tests and publishes their change and affected original in the same task; no separate acceptance/publication task. A failed or UNKNOWN runtime closes that process scope: stop it and never contact its stale endpoints. A separate fresh ordinary investigation may run when explicitly authorized by the current task; report the earlier failure honestly. Automatic cybersecurity-risk filter rejections stop that work without retry, rephrasing or reassignment to bypass the filter. No public deployment. Stop owned test boxes only after retrieving and verifying unique evidence, with an independent finite watchdog; never act on unassigned boxes. Report final box ID/state/expiry/stop receipt, including null when none was created.
 `;
 
 function writeJSON(file, value) { fs.writeFileSync(file, JSON.stringify(value, null, 2) + '\n'); }
@@ -201,16 +201,23 @@ async function launchWorker(taskFile, outputDirectory, {codexBin = CODEX, refCom
   writeJSON(path.join(outputDirectory, 'notification.json'), notification);
   return exitCode;
 }
-module.exports = {launchWorker, threadId, POLICY};
+function assertWorkerLaunchAllowed({availableMB, liveCount, workerTarget = 2}) {
+  if (!Number.isInteger(workerTarget) || workerTarget < 1 || workerTarget > 7) throw new Error('Invalid owner workerTarget');
+  if (!Number.isInteger(liveCount) || liveCount < 0) throw new Error('Invalid live worker count');
+  if (!Number.isFinite(availableMB) || availableMB < 2500) throw new Error('Owner RAM launch gate: available ' + availableMB + ' MB; require at least 2500 MB');
+  if (liveCount >= workerTarget) throw new Error('Owner worker cap: ' + liveCount + ' workers already live; target ' + workerTarget);
+}
+module.exports = {launchWorker, threadId, POLICY, assertWorkerLaunchAllowed};
 if (require.main === module) {
   if (process.argv.length !== 4) { console.error('usage: start-worker.cjs TASK_FILE OUTPUT_DIRECTORY'); process.exitCode = 2; }
   else {
     try {
       const mem = cp.execFileSync('free', ['-m'], {encoding: 'utf8'}).split('\n').find(line => /^Mem:/.test(line));
       const availableMB = Number(mem?.trim().split(/\s+/).at(-1));
-      if (!Number.isFinite(availableMB) || availableMB < 2500) throw new Error('Owner RAM launch gate: available ' + availableMB + ' MB; require at least 2500 MB');
       const live = cp.execFileSync('ps', ['-eo', 'args='], {encoding: 'utf8'}).split('\n').filter(line => /^\S*\/bin\/codex exec /.test(line) && /--profile wine-worker(?: |$)/.test(line));
-      if (live.length >= 2) throw new Error('Owner two-worker cap: ' + live.length + ' workers already live; retain cap until sustained >3GB available is established');
+      const policyPath = path.join(__dirname, 'coordinator-worker-policy.json');
+      const policy = fs.existsSync(policyPath) ? JSON.parse(fs.readFileSync(policyPath, 'utf8')) : {};
+      assertWorkerLaunchAllowed({availableMB, liveCount: live.length, workerTarget: policy.workerTarget});
       launchWorker(process.argv[2], process.argv[3]).then(code => { process.exitCode = code; }, error => { console.error(error.message); process.exitCode = 1; });
     } catch (error) { console.error(error.message); process.exitCode = 1; }
   }
