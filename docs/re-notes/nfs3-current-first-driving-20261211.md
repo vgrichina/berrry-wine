@@ -49,8 +49,8 @@ threshold.
 A third fresh scope's interactive pulse tool exited 143 before its final
 step/release/capture receipt. That scope is **UNKNOWN**, not a driving success
 or normal closure. No further endpoint commands were sent. Its verified owned
-supervisor group received TERM; the native receipt records exit 143 and no
-tracked leaks. Game/driver/launcher terminal receipts are missing. The final
+supervisor group received TERM; the native receipt records SIGTERM, a null
+exit code and no tracked leaks. Game/driver/launcher terminal receipts are missing. The final
 fresh scope moved the complete press/release/capture/Quit sequence inside the
 supervised driver, removing the interactive pulse parent's role in completing
 the sequence. An earlier slot-2 admission also failed before any guest launch.
