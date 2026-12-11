@@ -1,5 +1,19 @@
 # Crusaders of Might and Magic (demo)
 
+## Original browser renderer/title/menu route verified, 2026-12-11
+
+On source main `1cee7abbd`, a fresh headful browser with the registered original
+media and default Worker/WebGL/audio accepts the offered `gfx_d3d.dll` with
+balanced trusted Enter, displays the illustrated title, then reaches the stable
+**Play Game / Options / Quit** menu after one balanced trusted title click.
+The actual Crusaders selector is asserted before Launch on a desktop-first URL.
+The live DLL table confirms the original D3D guest branch. Input drains and
+the guest/render workers retire with memory released, supervisor exit 0 and
+no tracked leaks. No runtime defect, code fix, menu-item selection, deeper
+play or performance result is claimed. This does not isolate a cause for any
+CLI observation. Details: [browser startup note](crusaders-browser-startup-20261211.md).
+Evidence: `scratch/runs/crusaders-browser-startup-20261211T3084/`.
+
 ## Original software DLL title verified, 2026-12-11
 
 A fresh supervised Node 24.18.1 registered CLI run on `7695bf48b` reached
