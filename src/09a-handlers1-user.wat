@@ -1431,9 +1431,19 @@
   (func $handle_SetDlgItemInt (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $ctrl i32) (local $buf i32) (local $buf_w i32)
     (local $val i32) (local $neg i32) (local $tmp i32)
-    (local $digits i32) (local $i i32)
-    (local.set $ctrl (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))
-    (if (local.get $ctrl)
+    (local $digits i32) (local $i i32) (local $valid i32) (local $result i32)
+    ;; Match SetDlgItemText's lifetime admission before lookup or formatting:
+    ;; NULL/ID zero can match a root row, and retired rows can remain published.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (local.get $valid)
+      (then (local.set $ctrl (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))))
+    (if (call $wnd_lookup_live (local.get $ctrl))
       (then
         (local.set $val (local.get $arg2))
         (local.set $neg (i32.const 0))
@@ -1473,13 +1483,21 @@
               (br $emit)))
             ;; NUL terminator
             (i32.store8 (i32.add (local.get $buf_w) (local.get $digits)) (i32.const 0))
-            (drop (call $wnd_send_message (local.get $ctrl)
-                    (i32.const 0x000C)          ;; WM_SETTEXT
-                    (i32.const 0)
-                    (local.get $buf)))
+            ;; The formatter produces ANSI digits; a Unicode child needs the
+            ;; established SETTEXT conversion. Its procedure owns the result
+            ;; and caption, including refusal or explicit default forwarding.
+            ;; If conversion cannot allocate, no send starts; its zero result
+            ;; can release this formatter without inheriting an older status.
+            (global.set $wnd_send_completed (i32.const 1))
+            (local.set $result (call $wnd_send_settext_ansi
+              (local.get $ctrl) (i32.const 0) (local.get $buf)))
+            ;; A bounded incomplete send is not a return from the procedure.
+            ;; Keep its input alive for host-quiescent recovery, as the shared
+            ;; conversion helper does for its own temporary input.
+            (if (i32.eqz (global.get $wnd_send_completed)) (then (unreachable)))
             (call $heap_free (local.get $buf)))))
       )
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))  ;; stdcall, 4 args
   )
 
