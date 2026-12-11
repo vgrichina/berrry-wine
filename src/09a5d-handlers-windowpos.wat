@@ -528,6 +528,17 @@
             ;; owns both updates in its existing continuation bridge.
             (if (i32.eqz (global.get $code16))
               (then
+                ;; CHANGING can retire the insertion sibling while this
+                ;; target survives. Preserve the registry's existing TOP
+                ;; fallback, but publish that same live insertion to the
+                ;; compositor instead of handing it the retired HWND. This
+                ;; is project policy, not a native Windows ordering claim.
+                (if (i32.and
+                      (i32.gt_u (local.get $insert_after) (i32.const 1))
+                      (i32.and
+                        (i32.lt_u (local.get $insert_after) (i32.const -2))
+                        (i32.lt_s (call $wnd_table_find (local.get $insert_after)) (i32.const 0))))
+                  (then (local.set $insert_after (i32.const 0))))
                 (call $wnd_z_set_after (local.get $arg0) (local.get $insert_after))
                 ;; A pure reorder also changes retained DC sibling occlusion.
                 (call $gdi_refresh_window_dc_system_clips)
