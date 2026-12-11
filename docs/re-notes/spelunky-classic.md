@@ -5,6 +5,47 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## WebKit first cave and normal input (2026-12-11, task 3504)
+
+Evidence: `scratch/runs/spelunky-webkit-first-level-compatibility-fix-20261211T3504/`.
+A fresh maintained Playwright 1.58.2 WebKit/WPE 26.0 browser, registered
+`spelunky_classic` and original media passed Loading, the intro screens,
+the SPELUNKY title room and the START door into the first actual tutorial
+cave. Navigation followed reviewed screens: Enter advanced the intros,
+Left approached START until “PRESS UP TO ENTER!” appeared, and Up entered.
+Default Workers, audio, renderer and clock settings were retained. No guest
+code, media or saved state was patched; no clock or execution cap was changed.
+
+Reviewed cave screenshots show the player at approximately (454,390) on entry
+and (598,486) on the lower floor after normal Right input. The original
+“PRESS Z TO JUMP” prompt was visible. Normal Z then lifted the player to
+approximately (604,460), with the feet visibly above the floor. The key was
+released and the run stopped immediately after this bounded proof. The fresh
+scope's audio Worker 2 became ready both before the title and at cave entry;
+this is a worker-lifecycle observation, not an audible-output claim.
+
+The served Wasm SHA-256 was
+`72fb2663391bc40ff2eac5e6dfc0c68cdfa965c02f4369878e36df3a79ca45c9`,
+compiled canonically from all committed WAT inputs at `89e228f4e`, retaining
+`fdf3c5b58` unchanged. The shared checkout also contained unrelated foreign
+getter WIP. Intended JS interception used unversioned patterns, so it does
+not establish exclusion of that WIP from versioned host-JS requests. The
+launch-time foreign diff and exact driver are retained; this proof must not
+be described as a wholly clean committed-JS run. No new emulator repair was
+justified by the successful route.
+
+Earlier scopes remain separate: one failed before guest launch because the
+maintained WebKit executable was absent; after recovery, another reached
+START but logged a Worker 2 readiness timeout and became unresponsive around
+cave entry. That scope was terminated, closed without leaks and never reused;
+its runtime/harness cause remains unproved. The successful fresh scope had
+no such readiness failure. Its normal Stop released memory and retired guest
+and renderer, then closed browser and server; two worker cancellation errors
+occurred after Stop. Native supervision exited 0 with no leaks. Node 24 locked
+build, browser-thread fatal-report regression and LoadPE caller gate passed.
+This establishes the bounded WPE cave/input route only, with the source and
+earlier-failure limits above.
+
 ## WebKit loading: exact LStrCmp fold (2026-12-11, task 3484)
 
 Evidence: `scratch/runs/spelunky-webkit-loading-string-compare-fix-20261211T3484/`.
