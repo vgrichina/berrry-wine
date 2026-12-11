@@ -1,5 +1,53 @@
 # Crusaders of Might and Magic (demo)
 
+## Original software DLL title verified, 2026-12-11
+
+A fresh supervised Node 24.18.1 registered CLI run on `7695bf48b` reached
+the illustrated **Crusaders of Might and Magic Demo title** at batch
+150104, personally reviewed. It used the original installation, default
+batch size, guest clock, audio and headless renderer. Native mouse No at
+(355,277), down 100/up 101, opened the actual `gfx_sw.dll` prompt at 102;
+focused Enter down 102/up 103 selected Yes. The guest loaded original
+`gfx_sw.dll`, not `gfx_d3d.dll`. This independently exercises the supported
+software branch; the already working default D3D branch was not changed.
+
+The earlier blank checkpoint at 109104 was insufficient to diagnose a stall.
+In this fresh run the original texture ZIP reads reached offset `0xd5c000`
+at 97570. At 100104 and 120104 the stack returns into original software
+conversion code at `0x10003018`; the enclosing 640-pixel conversion's
+remaining-row value decreased from 462 to 154 while source/destination
+pointers advanced. The DLL calls its original `0x10005550` color conversion
+for pixels and writes 16-bit results. By 150104 the title was displayed and
+the native window had a painted back canvas. No API, palette, stride, pixel
+decode or resource failure is demonstrated; no runtime fix is warranted.
+The exact first-title batch was not sampled.
+
+`get_flip_vsync_stat(0)` is a **cumulative flips-queued counter**, not a
+current display queue length: it advanced from 2 to 6. The separately read
+pending-flip flag was 1 at both samples. A pending flip therefore did not
+prevent the reviewed title. The optional `ctx.gdi` probe was absent and
+does not establish an empty canonical surface table. Final input was empty,
+mouse buttons 0 and Enter released. The run quit at 150104 with guest,
+controller and supervisor exit 0, `leaked:false`. No title click, menu,
+gameplay, audio audibility or performance claim is made.
+
+The first scope ended at 115104 after a read-only observer incorrectly used
+absent `exports.g2w` instead of the controller's supported `g2w` parameter.
+Controller/supervisor exit 1 and guest exit 0 are preserved; its endpoints
+closed and were never reused. The independent fresh scope above completed
+normally. Both scopes' 143 tracked host-source reads, all 157 WAT build
+inputs and all 356 installed payload hashes pass audit against the pinned
+launch sources and released2884 manifest. Both loaded module SHA-256
+`c68a2157c2fd170488fdbfa549087182bf85c7ec00c5902bfea0f7fb7490e8cd`,
+already retained in the 2916 run. Longest ACKs were 1816 and 1745 ms,
+below the unchanged 60000-ms deadline; all steps used the default batch
+budget. All recorded runtime and supervisor PIDs are absent. No media or
+module copy, recovery download, guest patch or Boat box was needed.
+
+Evidence: `scratch/runs/crusaders-software-20261211T2944/`, especially both
+command journals, load-time pins, audits and supervisor receipts, the
+original conversion disassembly and reviewed `fresh/02-at150104.png`.
+
 ## Window-scoped native pump acknowledgement fixed, 2026-12-11
 
 Commit `0beea565a8800cee5e33e0fb253829305fd99952` fixes the demonstrated
