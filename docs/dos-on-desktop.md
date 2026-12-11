@@ -106,6 +106,11 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_keen4` | Commander Keen 4 | EGA, INT 9 chaining, AdLib | world map, walking |
 | `dos_duke3d` | Duke Nukem 3D 1.3d shareware | DOS/4GW, Build, SB16 + OPL, seeded `DUKE3D.CFG` with SETUP's `[KeyDefinitions]` | E1L1 moving, turning, firing |
 | `dos_heretic` | Heretic 1.2 shareware | DOS/4GW, DOOM engine, seeded `HERETIC.CFG` (SB 220h/IRQ 7/DMA 1) | E1M1 moving, firing, SB + OPL |
+| `dos_cosmo1` | Cosmo's Cosmic Adventure ep. 1 | EGA, AdLib + speaker | level 1 in play |
+| `dos_duke2` | Duke Nukem II shareware | EGA mode 0Dh page flipping (fix 14), AdLib | level 1 moving, firing |
+| `dos_blakestone` | Blake Stone: Aliens of Gold 2.1 shareware | Wolf3D engine, AdLib | mission 1 floor 1 |
+| `dos_rott` | Rise of the Triad 1.3 shareware | DOS/4GW, seeded `SOUND.ROT` (SB16 for music and effects) | E1A1 moving, firing, SB + OPL |
+| `dos_hexen_demo` | Hexen 4-level demo | DOS/4GW, blocking key read under an INT 15h hook (fix 13), seeded `HEXEN.CFG` | Winnowing Hall in play, SB + OPL |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
@@ -221,6 +226,22 @@ All of these are pinned by tests. None is specific to a game.
    as if same-ring. HLT at CPL > 0 raises #GP at the HLT, which is how
    DPMI16BI's ring-3 callbacks reach its ring-0 host. `--trace-pm` prints
    each one.
+13. **A key on its way satisfies a blocking read** (`dos.js` `waitForKey` /
+   `keyOnItsWay`, `dos-loop.js serviceInterrupt`). With an INT 15h hook
+   installed, a key reaches the INT 16h queue only through the BIOS IRQ 1
+   handler. A program parked in INT 21h AH=08h stopped the session, so the
+   IRQ never ran and the key was stranded. The Hexen demo's DOS/4GW
+   "Press any key" ignored every key. IRQ 1 is now delivered into the wait
+   (a BIOS waits with interrupts on), and the driver and page resume on a
+   deferred keystroke, not only a queued one.
+14. **INT 10h AH=05h in EGA graphics modes** (`dos.js` `setGraphicsPage`).
+   The text-mode page formula (4 KB pages, start in words) put page 1 of
+   mode 0Dh at CRTC start 800h, not 2000h. Duke Nukem II's playfield came out
+   shifted after its first page flip.
+15. **MOV DRn** (`decode.js` 0F 21/0F 23, `emit.js` `mov_dr_r`/`mov_r_dr`).
+   The debug registers are plain registers: DR4/DR5 alias DR6/DR7, and DR6
+   reads with its reserved bits set. Enabling a breakpoint in DR7 stops
+   with `unsupportedSystem`. CWSDPMI (Quake) clears them at startup.
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook
@@ -231,4 +252,10 @@ give the wrong sums), `test/test-toyvm-pic-isr.js` (fix 6), `test/test-toyvm-exe
 `test/test-toyvm-pit-inslice.js` (fix 9; sixteen latched reads with interrupts
 off count down, identically run to run) and `test/test-toyvm-pm-np-ldt.js`
 (fixes 10-12; an LDT selector past the GDT limit, #NP with its error code
-delivered by the host, the MOV restarted).
+delivered by the host, the MOV restarted), `test/test-toyvm-key-wait-irq.js`
+(fix 13; AH=08h with INT 15h hooked takes a key pressed after it blocked) and
+`test/test-toyvm-int10-page-dr.js` (fixes 14-15).
+
+`dos-app-run.js` also gained `--trace-io[=ports]` and `--trace-int[=vectors]`
+(with `--trace-from=SECONDS`), and records the CRTC geometry (start, stride,
+split row) with each `png:` in `--json`.

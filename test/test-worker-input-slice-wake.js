@@ -336,8 +336,8 @@ const watchdog = setTimeout(() => { console.error('FAIL missing protocol event')
   heldPump.resolve();
   slice = await changed.slices.next();
   assert.strictEqual(slice.steps, 1000, 'input during service await selects short quantum');
-  assert.strictEqual(changed.wine._workerAdaptiveCeiling, 23000,
-    'latest configured quantum is observed after services');
+  assert.strictEqual(changed.wine._workerAdaptiveCeiling, 23000 * 8,
+    'latest configured quantum is observed after services (Auto may grow 8x)');
   slice.finish({ blocks: 0, ms: 300 });
   await changed.schedules.next();
   assert.strictEqual(changed.wine._workerAdaptiveSteps, 23000);
@@ -359,6 +359,43 @@ const watchdog = setTimeout(() => { console.error('FAIL missing protocol event')
   slice.finish();
   await changed.schedules.next();
   await changed.stopAtPump();
+
+  // A fast guest grows past the configured block count to the 12ms target:
+  // each slice is a page round trip the Worker sits idle for (UT2003 on
+  // x86-64 Chrome: 100k blocks = 6.5ms, 11% of wall idle). The growth is
+  // bounded, and a slice size the user chose stays a hard cap.
+  const fast = driveHost(memory);
+  (await fast.pumps.next()).resolve();
+  slice = await fast.slices.next();
+  assert.strictEqual(slice.steps, 100000);
+  slice.finish({ ms: 6 });
+  await fast.schedules.next();
+  fast.dispatch();
+  (await fast.pumps.next()).resolve();
+  slice = await fast.slices.next();
+  assert.strictEqual(slice.steps, 200000, 'a 6ms 100k slice grows to the 12ms budget');
+  slice.finish({ ms: 0.1 });
+  await fast.schedules.next();
+  fast.dispatch();
+  (await fast.pumps.next()).resolve();
+  slice = await fast.slices.next();
+  assert.strictEqual(slice.steps, 800000, 'growth stops at 8x the configured count');
+  slice.finish({ ms: 0.1 });
+  await fast.schedules.next();
+  fast.wine.stepsPerSliceFixed = true;
+  fast.dispatch();
+  (await fast.pumps.next()).resolve();
+  slice = await fast.slices.next();
+  assert.strictEqual(slice.steps, 100000, 'a chosen slice size is a hard cap');
+  slice.finish({ ms: 0.1 });
+  await fast.schedules.next();
+  fast.dispatch();
+  (await fast.pumps.next()).resolve();
+  slice = await fast.slices.next();
+  assert.strictEqual(slice.steps, 100000, 'and stays one after fast slices');
+  slice.finish();
+  await fast.schedules.next();
+  await fast.stopAtPump();
 
   // Adverse result ordering: the guest already returned GetMessage wait when
   // a browser key arrives. The reply is still in flight, so no park exists

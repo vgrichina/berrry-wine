@@ -978,6 +978,15 @@ function decodeOne(rd, cs, ip, base = (cs << 4), mask = 0xFFFFF, d32 = false, be
         }
         break;
       }
+      // MOV r32, DRn and MOV DRn, r32. CWSDPMI clears and restores the debug
+      // registers around every client it starts (Quake).
+      if (op2 === 0x21 || op2 === 0x23) {
+        const m = modrm();
+        if (!m.isReg) return null;
+        words.push(op2 === 0x21 ? H.mov_r_dr : H.mov_dr_r,
+          (m.rm & 7) | ((m.reg & 7) << 4));
+        break;
+      }
       return null;
     }
 

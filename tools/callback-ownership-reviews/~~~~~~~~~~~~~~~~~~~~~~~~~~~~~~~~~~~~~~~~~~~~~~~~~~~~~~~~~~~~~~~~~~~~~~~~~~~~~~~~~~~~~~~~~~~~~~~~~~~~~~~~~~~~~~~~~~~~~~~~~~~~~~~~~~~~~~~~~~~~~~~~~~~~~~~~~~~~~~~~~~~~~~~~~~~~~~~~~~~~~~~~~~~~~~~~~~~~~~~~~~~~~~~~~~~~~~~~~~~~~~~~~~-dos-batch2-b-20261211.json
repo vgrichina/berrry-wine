@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "d3f84cc80b9f3acc9195560c71fc8246bc5d8c78810dbdf19ec7bde42d188259",
+      "sha256": "8ae5567a1b4d7e1b258251e633c543bea2a1032262bc43cdfaa7058d897ec1cb",
+      "reason": "DOS desktop batch 2 registration is static registry data only: five dosApp entries (Cosmo 1, Duke Nukem II, Blake Stone, ROTT, Hexen demo) with file lists and seeded SOUND.ROT/HEXEN.CFG text, plus five LOCAL_CANDIDATE_APPS rows. No callback implementation, timer, service ledger, guest EIP/stack, ownership or invocation lifetime change."
+    }
+  ]
+}

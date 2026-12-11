@@ -3012,6 +3012,42 @@ function gen386() {
       (i32.eqz (local.get $t1))))
 `);
 
+  // MOV DRn, r32 and MOV r32, DRn. The debug registers are kept as registers
+  // (DR4/DR5 alias DR6/DR7, as on the 386/486 with CR4.DE clear). Breakpoints
+  // are not modelled: a DR7 write that enables one (L0-G3, the low byte) stops
+  // the machine rather than silently never firing. DR6 reads with its reserved
+  // bits set, as the 486 returns them.
+  h('mov_dr_r', 1, `
+  ${ops(1)}
+  (local.set $t1 (i32.and (i32.shr_u (local.get $t0) (i32.const 4)) (i32.const 7)))
+  (local.set $t2 (call $rget32 (i32.and (local.get $t0) (i32.const 7))))
+  (if (i32.ge_u (local.get $t1) (i32.const 4)) (then
+    (local.set $t1 (i32.or (local.get $t1) (i32.const 2)))))
+  (if (i32.and (i32.eq (local.get $t1) (i32.const 7))
+               (i32.ne (i32.and (local.get $t2) (i32.const 0xFF)) (i32.const 0))) (then
+    (drop (call $pm_stop (i32.const ${pmTransfer.STOP.unsupportedSystem}) (i32.const 0))) (return)))
+  (if (i32.eqz (local.get $t1)) (then (global.set $dr0 (local.get $t2))))
+  (if (i32.eq (local.get $t1) (i32.const 1)) (then (global.set $dr1 (local.get $t2))))
+  (if (i32.eq (local.get $t1) (i32.const 2)) (then (global.set $dr2 (local.get $t2))))
+  (if (i32.eq (local.get $t1) (i32.const 3)) (then (global.set $dr3 (local.get $t2))))
+  (if (i32.eq (local.get $t1) (i32.const 6)) (then (global.set $dr6 (local.get $t2))))
+  (if (i32.eq (local.get $t1) (i32.const 7)) (then (global.set $dr7 (local.get $t2))))
+`);
+  h('mov_r_dr', 1, `
+  ${ops(1)}
+  (local.set $t1 (i32.and (i32.shr_u (local.get $t0) (i32.const 4)) (i32.const 7)))
+  (if (i32.ge_u (local.get $t1) (i32.const 4)) (then
+    (local.set $t1 (i32.or (local.get $t1) (i32.const 2)))))
+  (call $rset32 (i32.and (local.get $t0) (i32.const 7))
+    (if (result i32) (i32.eqz (local.get $t1)) (then (global.get $dr0))
+    (else (if (result i32) (i32.eq (local.get $t1) (i32.const 1)) (then (global.get $dr1))
+    (else (if (result i32) (i32.eq (local.get $t1) (i32.const 2)) (then (global.get $dr2))
+    (else (if (result i32) (i32.eq (local.get $t1) (i32.const 3)) (then (global.get $dr3))
+    (else (if (result i32) (i32.eq (local.get $t1) (i32.const 6))
+      (then (i32.or (global.get $dr6) (i32.const 0xFFFF0FF0)))
+      (else (i32.or (global.get $dr7) (i32.const 0x400)))))))))))))
+`);
+
   // The segment limit out of the descriptor whose address is in $t7: twenty
   // bits split across bytes 0-1 and the low nibble of byte 6, scaled by a page
   // when the granularity bit above them is set. The low twelve bits read back
@@ -6471,6 +6507,8 @@ ${[...Array(8).keys()].map(i => `(global $st${i} (mut f64) (f64.const 0))`).join
 (global $cr0 (mut i32) (i32.const 0x0010))
 (global $cr2 (mut i32) (i32.const 0))
 (global $cr3 (mut i32) (i32.const 0))
+;; Debug registers: storage only (see mov_dr_r).
+${[0, 1, 2, 3, 6, 7].map(i => `(global $dr${i} (mut i32) (i32.const 0))`).join('\n')}
 ;; EFLAGS.VM, kept out of \$flags on purpose.
 ;;
 ;; Virtual-8086 mode is protected mode -- PE stays set -- with segmentation put

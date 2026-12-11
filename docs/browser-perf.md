@@ -38,6 +38,19 @@ Read it like this:
 
 The CPU profiler counts `Atomics.wait` as busy, so do not read a Worker's "self time" as work.
 
+**The main guest slice is sized by time.** `_runThreaded` in `host.js`
+re-learns the block count that fills `WORKER_SLICE_TARGET_MS` (12 ms) after
+each full slice. An Auto budget may grow up to `WORKER_SLICE_GROWTH` (8×) the
+app's configured `stepsPerSlice`; a slice size chosen in the toolbar is a hard
+cap. Every slice is a page round trip that the Worker sits idle for.
+
+UT2003 on x86-64 Chrome at the old 100k cap made 127–196 round trips a
+second, with 5.8–13.8% idle. Grown, it makes ~76, the idle falls to ~4.5%,
+and the 2311-frame benchmark's median span drops 18%
+([ut2003-browser-frame-20261211.md](re-notes/ut2003-browser-frame-20261211.md)).
+`?d3d9-gps=null` / `?gl-gps=null` work in Threads mode too, for the same
+guest-only split.
+
 Measured on Deus Ex, D3DDrv at 32-bit, 2026-12-11 (`scratch/runs/20261211T0250Z-deusex-perf/`):
 - The quiet M1 (load 3–6) gives Chromium 40/31/32/24 fps on intro/menu/Training-walk/Training-turn. Playwright WebKit gives 40/31/34/23.
 - The guest Worker is busy 86–96% in both browsers, with 22–40 ms of guest CPU per frame.

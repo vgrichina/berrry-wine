@@ -343,6 +343,9 @@ const EGA_MODES = new Map([
   [0x10, { hde: 0x4F, offset: 40, maxScan: 0, vde: 0x5D }],
   [0x12, { hde: 0x4F, offset: 40, maxScan: 0, vde: 0xDF }],
 ]);
+// The regen (page) size the BIOS uses for INT 10h AH=05h in the multi-page
+// EGA graphics modes, in plane bytes: 8 pages of 0Dh, 4 of 0Eh, 2 of 10h.
+const EGA_PAGE_BYTES = new Map([[0x0D, 0x2000], [0x0E, 0x4000], [0x10, 0x8000]]);
 
 // The attribute palette the BIOS leaves behind. A 4-bit pixel indexes these 16
 // registers; the register's value then indexes the DAC. Note it does NOT point
@@ -2728,6 +2731,28 @@ class Machine {
     return !(bios && (this.pic.imr[0] & 2));
   }
 
+  // A blocking key read (INT 16h AH=00h, INT 21h AH=01h/07h/08h) found the
+  // queue empty. The call is run again rather than answered (keyRetry). The
+  // session stops for the person only if no key is on its way. A scancode
+  // still waiting for its IRQ 1 is on its way: when INT 15h is hooked
+  // (biosKeyboardIntercept) a key reaches the INT 16h queue only through the
+  // BIOS IRQ handler. Stopping there left it stranded, because the guest is
+  // halted and the IRQ never runs. The Hexen demo's DOS/4GW hooks INT 15h,
+  // and its "Press any key" (AH=08h) ignored every key. A real BIOS waits with
+  // interrupts enabled. DosSession delivers the IRQ into the retry.
+  waitForKey() {
+    this.keyRetry = true;
+    this.blockedOnKey = !this.keyOnItsWay();
+  }
+
+  // Whether a key will reach a blocking read without more input from the person:
+  // one is in the queue, or a deferred keystroke is still on the wire. A bare
+  // modifier or a release is never a keystroke, so it never satisfies the wait.
+  keyOnItsWay() {
+    return this.keys.length > 0 || (this.keyboard.scanning
+      && this.kbBiosQueue.some(i => i && i.key && i.deferred && i.deliver));
+  }
+
   biosKeyboardIntercept() {
     // An extender owns its protected IRQ gates; do not run real BIOS code in
     // an unrelated protected selector. Existing custom INT 9 delivery stays.
@@ -3912,6 +3937,22 @@ class Machine {
     v.crtc[CRTC_START_LO] = start & 0xFF;
   }
 
+  // INT 10h AH=05h in a graphics mode. The page is the mode's regen size, and
+  // the EGA modes address the CRTC in bytes, so page 1 of mode 0Dh starts at
+  // 2000h. Applying the text formula (4 KB pages, start in words) showed
+  // 800h instead -- a picture shifted 51 rows and 64 pixels, which is how
+  // Duke Nukem II looked after its first page flip. A mode with a single page
+  // (12h, 13h, CGA) ignores any other page, as the BIOS does.
+  setGraphicsPage(page) {
+    const size = EGA_PAGE_BYTES.get(this.videoMode);
+    if (!size || page >= 0x10000 / size) return;
+    const at = page * size;
+    this.mem[0x462] = page;
+    this.mem[0x44E] = at & 0xFF; this.mem[0x44F] = (at >> 8) & 0xFF;
+    this.vga.crtc[CRTC_START_HI] = (at >> 8) & 0xFF;
+    this.vga.crtc[CRTC_START_LO] = at & 0xFF;
+  }
+
   // One character, through the cursor, with ANSI sequences interpreted rather
   // than printed. Everything that writes text -- DOS teletype, DOS string
   // print, the BIOS TTY call -- funnels here so there is one cursor and one
@@ -4375,7 +4416,8 @@ class Machine {
     if (ah === 0x10 && al === 0x03) return true;    // blink/intensity bit
     if (ah === 0x01) return true;                   // cursor shape
     if (ah === 0x05) {                              // active display page
-      this.setTextPage(al & 0x07);
+      if (TEXT_MODES.has(this.videoMode)) this.setTextPage(al & 0x07);
+      else this.setGraphicsPage(al);
       return true;
     }
     // The BIOS text calls. These used to all be accepted and dropped, which is
@@ -4758,7 +4800,7 @@ class Machine {
         // run gets past the prompt; a demo that treats any key as "quit" will
         // quit, which is itself the answer to whether it can be benchmarked.
         || (this.autoKeyNext());
-      if (!k) { this.blockedOnKey = this.keyRetry = true; return true; }
+      if (!k) { this.waitForKey(); return true; }
       this.syncKbBda();
       r.set('ax', ((k.ah & 0xFF) << 8) | (k.al & 0xFF));
       return true;
@@ -5505,7 +5547,7 @@ class Machine {
         // a wrong answer, not a pause -- 0 is DOS's extended-key prefix, so a
         // menu reading AH=07 took the NEXT key as an extended scancode: the
         // Lemmings demo's machine-type menu ignored every key pressed at it.
-        if (!k) { this.blockedOnKey = this.keyRetry = true; return true; }
+        if (!k) { this.waitForKey(); return true; }
         r.set('ax', (r.get('ax') & 0xFF00) | this.dosConChar(k));
         return true;
       }
