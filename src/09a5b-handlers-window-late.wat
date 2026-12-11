@@ -439,7 +439,23 @@
   ;; negative child dimensions.
   (func $handle_GetWindowPlacement (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $x i32) (local $y i32) (local $right i32) (local $bottom i32)
-    (local $rect_guest i32) (local $rect i32)
+    (local $rect_guest i32) (local $rect i32) (local $valid i32)
+    ;; Admit a live target before caller writes or invocation-owned allocation.
+    ;; NULL/retired rows cannot borrow a remaining renderer publication.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (i32.or
+          (i32.eq (local.get $arg0) (i32.const 0x10000))
+          (call $wnd_lookup_live (local.get $arg0))))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (i32.eqz (local.get $valid))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     ;; length = 44
     (call $gs32 (local.get $arg1) (i32.const 44))
     ;; flags: WPF_RESTORETOMAXIMIZED (0x0002) when this icon will come back
