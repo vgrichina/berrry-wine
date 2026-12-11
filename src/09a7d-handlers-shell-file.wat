@@ -1881,6 +1881,12 @@
       (param $arrows i32) (result i32)
     (local $slot i32) (local $vert i32) (local $changed i32)
     (local $class i32) (local $style i32)
+    ;; NULL matches an unused table row; a retired row may still be present.
+    ;; Admit a live guest window before arrow state or repaint can change.
+    (if (i32.eqz (call $wnd_lookup_live (local.get $hwnd)))
+      (then
+        (global.set $last_error (i32.const 1400))
+        (return (i32.const 0))))
     (local.set $slot (call $wnd_table_find (local.get $hwnd)))
     (if (i32.lt_s (local.get $slot) (i32.const 0))
       (then
