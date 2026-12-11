@@ -553,6 +553,13 @@
 
   ;; 743: SetClassLongA(hWnd, nIndex, dwNewLong) — return old value (0)
   (func $handle_SetClassLongA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; Teardown retains the class mapping after HWND retirement. Do not let
+    ;; that stale target mutate its live siblings' shared class record.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     ;; SetClassLongA(hwnd, nIndex, dwNewLong) -> previous value. Writes the
     ;; hwnd's own class record, so the change is visible to every window of
     ;; that class -- which is the whole point of the call.
