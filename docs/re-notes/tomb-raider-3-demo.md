@@ -62,8 +62,10 @@ TL `sz` in 0.97-0.99, `rhw` 0.2-2.6 and specular 0.
 - The INDIA loading picture is cross-faded over the first seconds of the
   level, and stays visible longer when input dismisses the Controls overlay
   early. Not yet compared with real hardware.
-- Passport pages on the title ring draw as untextured pastel gradients.
-- FPS not measured; browser not tried.
+- Passport pages have pastel lighting. The old missing-texture diagnosis was
+  ruled out on current main (2026-12-11); see the producer/sampling check below.
+- FPS not measured. The ordinary browser title-ring/passport route was checked
+  on 2026-12-11; no new gameplay validation was performed.
 
 Evidence: `scratch/runs/20261005T222600Z-tomb-raider-3-demo-claude202b4b39-jungle`
 (dirty tree) and `...-jungle-c0081348` (committed build, byte-identical PNGs).
@@ -72,7 +74,7 @@ Evidence: `scratch/runs/20261005T222600Z-tomb-raider-3-demo-claude202b4b39-jungl
 
 Partly investigated, not fixed:
 
-- **Passport pages untextured.** The open passport is a TRIANGLELIST under
+- **Passport pages untextured (historical hypothesis, superseded below).** The open passport is a TRIANGLELIST under
   `TEXTUREHANDLE` 0x18. TR3 creates 32 video-memory textures up front
   (`GetHandle` returns handles 0x0-0x1f, DX slots 16-47) and by the passport
   has made only 14 `IDirect3DTexture2_Load` calls. Slots 16-24 (handles
@@ -87,6 +89,46 @@ Partly investigated, not fixed:
   use seen yet on the passport route.
 
 Repro for the passport: `--app=tomb_raider_3_demo --input=8:dlg-cmd:1,40:dlg-cmd:1,18000:keydown:13,18100:keyup:13,18500:png:out.png --dx-surfaces`.
+
+## Passport producer and sampling check (2026-12-11)
+
+Fresh ordinary Chromium/WebGL route: accept both startup dialogs with the
+default HAL/640x480x16/ZBuffer setup, press Enter on the title ring, and wait
+six seconds for the passport to open. The pages still look pastel, but the
+claim that they sample an empty video-memory texture does **not** reproduce.
+No emulator repair was made, and this is not a Windows-reference comparison.
+
+- `IDirect3DTexture2::GetHandle` returns the DX surface slot itself on current
+  main: `0x18` is slot **24**, not slot 40 or the 25th texture allocation.
+  The old note conflated an allocation ordinal with the returned handle.
+- All 14 `Texture2::Load` calls succeed. Five initial bitmap tiles and five
+  replacement title tiles load into slots 16–20. The four `TITLE.TR2` atlases
+  load as `21 <- 65`, `22 <- 64`, `23 <- 62`, `24 <- 63`. The remaining
+  preallocated slots 25–47 have not been needed on this route.
+- The game fills system-memory surfaces 62–65 through Lock/Unlock, then loads
+  them into the video surfaces. Source 63 is the producer for passport handle
+  `0x18`; the load occurs before its first draw. Full 131072-byte FNV-1a hashes
+  of all four original 16-bit atlas pages match both their live source and
+  destination surfaces. No failed load, premature release, or direct video
+  surface Lock producer was observed.
+- The open page faces use original atlas page 1, an approximately 8x32-pixel
+  grayscale paper strip at texels x=248..255, y=128..159. Their TL vertices
+  already contain pink, blue and yellow lighting. The game selects legacy
+  `D3DTBLEND_MODULATE`, so that lighting colors the grayscale paper.
+- A run-local check of 31 interior pixels against the original paper texels
+  and the submitted vertices gives mean absolute RGB error 1.89 for texture
+  modulation, versus 36.85 for diffuse color alone. The image and vertex dump
+  came from separate ordinary CLI runs one batch apart; this distinguishes
+  active texture sampling, rather than asserting exact rasterization.
+
+Evidence: `scratch/runs/tr3-passport-texture-runtime-fix-20261211T3500/`,
+including `passport-settled-before.png`, `paper-check.json`, producer trace,
+and the actual browser-loaded module. Node 24.18.1 locked full build passed;
+all three finite runtime scopes closed with exit 0 and no leaked processes.
+No guest media/code patches, renderer/clock/cap overrides, deeper level play,
+or new exact-capture records were used. A real Windows VM comparison would
+be needed to establish a remaining visual difference before changing the
+emulator merely to remove the pastel appearance.
 
 ## Page route (claude:202b4b39, 2026-10-06)
 
