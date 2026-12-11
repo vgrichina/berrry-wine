@@ -1021,3 +1021,65 @@ startup report is resolved for the registered default CLI headless-GL route,
 with those limits retained. The final Node 24 locked full build and focused
 clock, real-native hidden-window/pixel, existing GL and LoadPe-caller checks
 pass. Original failures and the interrupted build are retained separately.
+
+### Remaining opening geometry: guest/GL boundary (2026-12-11, task 3568)
+
+Evidence: `scratch/runs/dark-reign2-intro-geometry-runtime-fix-20261211T3568/`.
+The hidden-window and registered 500,000-block CPU repairs above remain intact.
+No runtime code, guest file, setting, clock policy, thread policy or renderer
+was changed. The fresh registered default original uses the same module SHA
+`7c4477ae03f996c6ea0865f5c08aeba61a5c2497539dfb9b43174d8c6c1c08e5`.
+Ordinary balanced menu input starts Demo Mission 1 / Normal. The selected
+92,002 and 101,502 captures read the owning WebGL executor canvas, not the
+CLI surface chooser. The latter is byte-identical to the earlier sparse
+opening view; its last owning present was at batch 100,313.
+
+A read-only API-entry observer and GPU-stream observer delimit that present.
+The original calls `IDirect3DDevice7_DrawIndexedPrimitive` 24 times, on real
+thread 1, with triangle lists and FVF `0x1c4` (XYZRHW, diffuse, specular,
+one texture coordinate set; stride 32). Every index is in bounds. All indexed
+positions are finite, have positive reciprocal W, and already lie at
+`y <= 268.807923` in the guest-supplied transformed vertices. The 22 emitted
+GPU draws expand to exactly the original indexed vertex bytes, including
+positions, colors and texture coordinates: 1,039 triangles, fixed POSITIONT
+vertex processing, full color masks, culling NONE and zero per-draw GL errors.
+The other two calls each contain 64 triangles entirely at
+`z = 1.006089..1.007518`, beyond the far plane; their omission is consistent
+with the shared TL depth clipper. They also supply no lower-screen geometry.
+World/view/projection or lighting cannot restore missing lower geometry in
+these already transformed, precolored draws. Recorded raster, texture/sampler
+bindings, layouts and constants are retained with the vertex/index evidence.
+This excludes GL culling or a lost/reordered vertex expansion as the cause
+of the large empty lower region in this specific frame. It does not establish
+that the guest's software transformation or intended scene is correct.
+
+The independent literal native GL control uses its own shader and hand-written
+triangle, with nonuniform positive W, far-plane equality, both windings with
+culling disabled, nearer/farther depth overlap and near/far rejection. Its
+literal pixel assertions pass without using game geometry or expected art.
+The relevant primary contracts are OpenGL 2.1 sections 2.12, 3.5.1 and 4.1.6
+([Khronos specification](https://registry.khronos.org/OpenGL/specs/gl/glspec21.pdf))
+and Microsoft's definition of
+[transformed XYZRHW vertices](https://learn.microsoft.com/en-us/windows/win32/direct3d9/d3dfvf).
+This is a passing control, not a RED/GREEN repair or proof of Windows parity.
+
+No demonstrable generic GL contract fault was found, so no implementation fix
+is justified. The incomplete opening geometry remains an **unqualified visual
+difference**. A real Windows VM run of the original demo with default shipped
+settings, Demo Mission 1 / Normal, through the sparse opening camera and next
+transition is requested. Intentional scene geometry, rendering parity and an
+upstream emulator fault remain UNKNOWN until that reference exists. No deeper
+mission, movement, additional units or combat route was attempted.
+
+The first display scope and its replacement received incoming SIGTERM from
+an unknown sender before their deadlines; the dependent first original closed
+with XIO/exit 1, and the later dependent scope was terminated and retired.
+A separate preload attempt failed with observer recursion; another completed
+but produced no raw vertices because of an observer buffer mistake. These
+failures are retained and are not acceptance evidence. The final fresh scope
+owns its Xvfb in the same native-supervise process scope and exits zero on
+requested quit at 101,502, with no tracked leaks. No endpoint was reused after its failure was known.
+Node 24 locked full builds pass, as do the existing registered CPU, native
+hidden-window/pixel, fresh GPU depth (six executor runs), GL-error handling
+(78 checks) and LoadPe-caller checks. No new tracked test or runtime source
+change was made, and no benchmark box was created.
