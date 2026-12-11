@@ -90,7 +90,13 @@ function workerTime() {
       const st = b && b.device && b.device.stats;
       if (st) { render = { bridge: name, drainMs: st.drainMs, draws: st.draws, uploads: st.uploads,
         uploadBytes: st.uploadBytes, presents: st.presents, records: st.records, kicks: st.kicks,
-        doorbellDrains: st.doorbellDrains, triangles: st.triangles, programs: st.programs }; break; }
+        doorbellDrains: st.doorbellDrains, triangles: st.triangles, programs: st.programs,
+        // The executor's own sync points: readPixels (readbacks, copyReads,
+        // occlusion queries) and getError calls each stall the GPU pipeline.
+        readbacks: st.readbacks, readbackBytes: st.readbackBytes, copyReads: st.copyReads || 0,
+        copyDraws: st.copyDraws || 0, copyBlits: st.copyBlits || 0, occlusionQueries: st.occlusionQueries,
+        glErrorChecks: st.glErrorChecks, glErrors: st.glErrors, clears: st.clears,
+        programReuses: st.programReuses, counts: st.counts }; break; }
     } catch (_) {}
   }
   const tm = wine.threadManager || (wine.hostCtx && wine.hostCtx.threadManager);
