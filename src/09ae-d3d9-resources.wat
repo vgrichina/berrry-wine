@@ -1817,8 +1817,10 @@
   ;; Decode the band of a texture level that starts at row $y0 into the band
   ;; (A8B8G8R8, width*4 per row) and return how many rows it holds; 0 for an
   ;; undecodable format. $mip is the level record's wasm address. The host
-  ;; copies the band out before calling again.
-  (func $d3d9_texture_decode_rows (export "d3d9_texture_decode_rows") (param $mip i32) (param $format i32) (param $y0 i32) (result i32)
+  ;; copies the band out before calling again. $palette is the wasm address of
+  ;; the device's current 256-entry texture palette (0: none set), read only
+  ;; for D3DFMT_P8; the caller keys its cache on the palette's version.
+  (func $d3d9_texture_decode_rows (param $mip i32) (param $format i32) (param $y0 i32) (param $palette i32) (result i32)
     (local $w i32) (local $h i32) (local $band i32) (local $held i32)
     (local.set $w (i32.load (local.get $mip)))
     (local.set $h (i32.load offset=4 (local.get $mip)))
@@ -1839,6 +1841,11 @@
     (if (i32.eqz (local.get $band)) (then (unreachable)))
     (if (i32.gt_u (local.get $band) (i32.sub (local.get $h) (local.get $y0)))
       (then (local.set $band (i32.sub (local.get $h) (local.get $y0)))))
+    (if (i32.eq (local.get $format) (i32.const 41)) (then
+      (call $d3d9_tex_decode_p8 (call $g2w (i32.load offset=16 (local.get $mip))) (i32.load offset=8 (local.get $mip))
+        (local.get $w) (local.get $h) (local.get $y0) (local.get $band) (call $d3d9_texture_decode_scratch)
+        (local.get $palette))
+      (return (local.get $band))))
     (if (i32.eqz (call $d3d9_tex_decode (call $g2w (i32.load offset=16 (local.get $mip))) (i32.load offset=8 (local.get $mip))
         (local.get $format) (local.get $w) (local.get $h) (local.get $y0) (local.get $band)
         (call $d3d9_texture_decode_scratch)))
@@ -1855,9 +1862,10 @@
 
   ;; Uncompressed texel width. The luminance family is narrower than four bytes:
   ;; L8 is one, A8L8 and L16 are two; everything else we store is four. The
-  ;; 16-bit colour family (A4R4G4B4) is two as well.
+  ;; 16-bit colour family (A4R4G4B4) is two as well. P8 (41) is one index byte.
   (func $d3d9_texture_texel_bytes (param $format i32) (result i32)
-    (if (i32.eq (local.get $format) (i32.const 50)) (then (return (i32.const 1))))
+    (if (i32.or (i32.eq (local.get $format) (i32.const 50)) (i32.eq (local.get $format) (i32.const 41)))
+      (then (return (i32.const 1))))
     (if (i32.or (i32.or (i32.eq (local.get $format) (i32.const 23))
                         (i32.eq (local.get $format) (i32.const 51)))
                 (i32.or (i32.or (i32.eq (local.get $format) (i32.const 81))
@@ -1878,8 +1886,14 @@
   ;; 0x00938af6 with no CheckDeviceFormat ahead of it, so a truthful "no" here
   ;; is not a fallback the game will take -- it dereferences the NULL slot
   ;; thirty instructions later at 0x0093907b.
+  ;; P8 (41) samples through the device's current texture palette
+  ;; (SetPaletteEntries / SetCurrentTexturePalette), decoded at upload. Every
+  ;; 2001 card GTA III targeted (GeForce 256 through FX) supported it; refused,
+  ;; GTA III's RenderWare expanded all 6,578 of its 8-bit TXD textures to
+  ;; 32 bits on the "Converting textures" screen and wrote a 264 MB txd.img.
   (func $d3d9_texture_format_supported (param $format i32) (result i32)
     (if (call $d3d9_texture_block_bytes (local.get $format)) (then (return (i32.const 1))))
+    (if (i32.eq (local.get $format) (i32.const 41)) (then (return (i32.const 1))))
     (i32.or
       (i32.or
         (i32.or (i32.eq (local.get $format) (i32.const 20))

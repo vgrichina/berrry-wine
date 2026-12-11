@@ -137,7 +137,7 @@
   ;; shows the source rect moved and/or stretched, not the whole back buffer
   ;; at 0,0 -- d3d9_gps_present_placed), +4096 fixed scratch (DFX1 288 +
   ;; 6 x 192 rows), +5632 fixed PS cache 32 x {id, len, key 1440}, +52224
-  ;; texture cache 256 x 80 {t, id, w, h, levels, fmt, seq[13], -},
+  ;; texture cache 256 x 80 {t, id, w, h, levels, fmt, seq[13], P8 palette version},
   ;; +72704 buffer cache 64 x {buf, seq, len, id}, +73728 VS constant
   ;; shadow 256 x 16, +77824 shadow valid, +77840 fixed VS c0..c11
   ;; staging, +78080 fixed T&L cache 16 x {vs, ps, len, key 1440},
@@ -1314,15 +1314,16 @@
   ;; ---- textures --------------------------------------------------------------
   ;; Decode mip entry $idx of texture object $t (wasm) into level $level,
   ;; face $face of executor texture $id (a cube's entry is face * levels +
-  ;; level, $d3d9_cube_index).
-  (func $d9g_upload_level (param $id i32) (param $t i32) (param $idx i32) (param $level i32) (param $face i32) (result i32)
+  ;; level, $d3d9_cube_index). $palette: the current texture palette's
+  ;; entries (wasm), read for P8 only.
+  (func $d9g_upload_level (param $id i32) (param $t i32) (param $idx i32) (param $level i32) (param $face i32) (param $palette i32) (result i32)
     (local $mip i32) (local $w i32) (local $hgt i32) (local $y i32) (local $n i32) (local $pos i32) (local $p i32)
     (local.set $mip (i32.add (local.get $t) (i32.add (i32.const 64) (i32.shl (local.get $idx) (i32.const 5)))))
     (local.set $w (i32.load (local.get $mip)))
     (local.set $hgt (i32.load offset=4 (local.get $mip)))
     (block $done (loop $bands
       (br_if $done (i32.ge_u (local.get $y) (local.get $hgt)))
-      (local.set $n (call $d3d9_texture_decode_rows (local.get $mip) (i32.load offset=36 (local.get $t)) (local.get $y)))
+      (local.set $n (call $d3d9_texture_decode_rows (local.get $mip) (i32.load offset=36 (local.get $t)) (local.get $y) (local.get $palette)))
       (if (i32.eqz (local.get $n)) (then
         (if (local.get $y) (then (call $d3d9_texture_decode_release)))
         (return (i32.const 0))))
@@ -1351,7 +1352,7 @@
   (func $d9g_texture (param $stage i32) (param $pinned i32) (result i32)
     (local $t i32) (local $levels i32) (local $fmt i32) (local $w i32) (local $hgt i32)
     (local $base i32) (local $i i32) (local $e i32) (local $slot i32) (local $id i32) (local $l i32)
-    (local $mip i32) (local $fresh i32)
+    (local $mip i32) (local $fresh i32) (local $pal i32) (local $pver i32)
     (local $cube i32) (local $faces i32) (local $f i32) (local $n i32) (local $idx i32) ;; d9cpu
     (local.set $t (call $g2w (call $d9g_tex_ptr (local.get $stage))))
     (local.set $cube (i32.eq (i32.load offset=12 (local.get $t)) (i32.const 5)))
@@ -1364,6 +1365,14 @@
       (if (i32.and (i32.eq (local.get $levels) (i32.const 1)) (i32.eqz (local.get $cube)))
         (then (return (call $d9r_rt_texture (local.get $t)))))))
     (local.set $fmt (i32.load offset=36 (local.get $t)))
+    ;; A P8 texture's colours are the device's current palette at draw time,
+    ;; so that palette's version is part of the slot's content key (+76): a
+    ;; different palette, or new entries in the same one, re-uploads every
+    ;; level. Version 0 is "never set" (decodes black).
+    (if (i32.eq (local.get $fmt) (i32.const 41)) (then
+      (local.set $pal (call $d3d9_palette_record (global.get $d9g_pw)
+        (i32.load offset=25700 (global.get $d9g_pw)) (i32.const 0)))
+      (if (local.get $pal) (then (local.set $pver (i32.load offset=1024 (local.get $pal)))))))
     (if (i32.or (i32.eqz (local.get $levels)) (i32.gt_u (local.get $levels) (i32.const 13)))
       (then (return (i32.const -10))))
     (local.set $w (i32.load offset=64 (local.get $t)))
@@ -1431,7 +1440,11 @@
       (i32.store offset=8 (local.get $slot) (local.get $w))
       (i32.store offset=12 (local.get $slot) (local.get $hgt))
       (i32.store offset=16 (local.get $slot) (local.get $levels))
-      (i32.store offset=20 (local.get $slot) (local.get $fmt))))
+      (i32.store offset=20 (local.get $slot) (local.get $fmt))
+      (i32.store offset=76 (local.get $slot) (local.get $pver))))
+    (if (i32.ne (i32.load offset=76 (local.get $slot)) (local.get $pver)) (then
+      (local.set $fresh (i32.const 1))
+      (i32.store offset=76 (local.get $slot) (local.get $pver))))
     (local.set $id (i32.load offset=4 (local.get $slot)))
     (local.set $f (i32.const 0))
     (loop $faces_loop
@@ -1460,7 +1473,7 @@
         ;; uploads. Store seq+1 so a zero-content level still counts as sent.
         (if (i32.or (local.get $fresh) (i32.ne (i32.load (local.get $e)) (i32.add (i32.load offset=28 (local.get $mip)) (i32.const 1))))
           (then
-            (if (i32.eqz (call $d9g_upload_level (local.get $id) (local.get $t) (local.get $idx) (local.get $l) (local.get $f)))
+            (if (i32.eqz (call $d9g_upload_level (local.get $id) (local.get $t) (local.get $idx) (local.get $l) (local.get $f) (local.get $pal)))
               (then
                 (i32.store (local.get $slot) (i32.const 0))
                 (call $d9g_release (local.get $id))

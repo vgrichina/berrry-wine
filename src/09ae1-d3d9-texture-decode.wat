@@ -233,6 +233,37 @@
       (then (return (i32.const 4))))
     (i32.const 0))
 
+  ;; Decode rows [$y0, $y0+$rows) of a D3DFMT_P8 (41) level through $palette,
+  ;; the wasm address of 256 PALETTEENTRYs (bytes R, G, B, flags -- already
+  ;; this decoder's output byte order), or 0 for a palette never set (every
+  ;; index then reads black). The flags byte is not alpha: the device does
+  ;; not advertise D3DPTEXTURECAPS_ALPHAPALETTE, and without it a P8 texture
+  ;; samples opaque, so alpha is forced to 255. Same clipping as below.
+  (func $d3d9_tex_decode_p8 (export "d3d9_tex_decode_p8")
+    (param $src i32) (param $pitch i32) (param $width i32) (param $height i32)
+    (param $y0 i32) (param $rows i32) (param $dst i32) (param $palette i32)
+    (local $x i32) (local $y i32) (local $y_end i32) (local $s i32) (local $d i32)
+    (local.set $y_end (i32.add (local.get $y0) (local.get $rows)))
+    (if (i32.gt_u (local.get $y_end) (local.get $height)) (then (local.set $y_end (local.get $height))))
+    (if (i32.ge_u (local.get $y0) (local.get $y_end)) (then (return)))
+    (if (i32.eqz (local.get $width)) (then (return)))
+    (local.set $d (local.get $dst))
+    (local.set $y (local.get $y0))
+    (loop $rows_loop
+      (local.set $s (i32.add (local.get $src) (i32.mul (local.get $y) (local.get $pitch))))
+      (local.set $x (i32.const 0))
+      (loop $cols
+        (i32.store (local.get $d) (i32.or (i32.const 0xFF000000)
+          (if (result i32) (local.get $palette)
+            (then (i32.load (i32.add (local.get $palette)
+              (i32.shl (i32.load8_u (i32.add (local.get $s) (local.get $x))) (i32.const 2)))))
+            (else (i32.const 0)))))
+        (local.set $d (i32.add (local.get $d) (i32.const 4)))
+        (local.set $x (i32.add (local.get $x) (i32.const 1)))
+        (br_if $cols (i32.lt_u (local.get $x) (local.get $width))))
+      (local.set $y (i32.add (local.get $y) (i32.const 1)))
+      (br_if $rows_loop (i32.lt_u (local.get $y) (local.get $y_end)))))
+
   ;; Decode rows [$y0, $y0+$rows) of one level (clipped to $height) into $dst,
   ;; packed at $width*4 per row. $pitch is the source row pitch (a block row for
   ;; DXT). Returns 1, or 0 for a format this decoder does not know -- the caller

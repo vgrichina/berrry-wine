@@ -7,7 +7,7 @@
 // gen-fixture.js slices the old code out of the file verbatim).
 const assert = require('assert');
 const path = require('path');
-const { decode } = require('./helpers/wat-texture-decoder');
+const { decode, decodeP8 } = require('./helpers/wat-texture-decoder');
 const fixture = require(path.join(__dirname, 'fixtures/d3d9-texture-decode-js.json'));
 
 const DXT1 = 0x31545844, DXT2 = 0x32545844, DXT3 = 0x33545844, DXT4 = 0x34545844, DXT5 = 0x35545844;
@@ -50,4 +50,14 @@ for (const c of fixture.cases.filter(c => c.format === DXT3 || c.format === DXT5
 }
 assert.deepStrictEqual(Array.from(decode(new Uint8Array([0, 0x80, 0xff]), 3, 1, 28)), [0,0,0,0, 0,0,0,0x80, 0,0,0,0xff]);
 assert.throws(() => decode(new Uint8Array(4), 1, 1, 41), /refused format 41/, 'P8 is not decoded without a palette');
-console.log(`PASS test-d3d9-texture-decode-wat: ${checked} fixture levels bit-exact (${formats.size} formats), DXT2/DXT4/A8`);
+// P8 through a palette: entries are R,G,B,flags; flags is not alpha (no
+// ALPHAPALETTE cap), so every texel is opaque. A band starting at row 1
+// reads only that row; no palette (never set) reads black.
+const pal = new Uint8Array(1024);
+pal.set([10, 20, 30, 0], 0); pal.set([200, 100, 50, 0x7f], 4 * 255); pal.set([1, 2, 3, 0xff], 4 * 9);
+assert.deepStrictEqual(Array.from(decodeP8(new Uint8Array([0, 255, 9, 0]), 2, 2, pal)),
+  [10,20,30,255, 200,100,50,255, 1,2,3,255, 10,20,30,255]);
+assert.deepStrictEqual(Array.from(decodeP8(new Uint8Array([0, 255, 9, 0]), 2, 2, pal, { y0: 1, rows: 4 })),
+  [1,2,3,255, 10,20,30,255]);
+assert.deepStrictEqual(Array.from(decodeP8(new Uint8Array([9]), 1, 1, null)), [0,0,0,255]);
+console.log(`PASS test-d3d9-texture-decode-wat: ${checked} fixture levels bit-exact (${formats.size} formats), DXT2/DXT4/A8, P8`);
