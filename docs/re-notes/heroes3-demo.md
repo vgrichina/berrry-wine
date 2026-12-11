@@ -1,5 +1,87 @@
 # Heroes of Might and Magic III Demo
 
+## Browser audio delivery: graph output and repeated menu refill observed (2026-12-11)
+
+Run `scratch/runs/heroes3-browser-audio-20261211T2984/` reaches the visible
+original main menu in headful Chrome 151.0.7922.108 on this Linux box. **The observed
+browser graph delivers nonzero post-gain output and repeatedly refills the
+original menu ring; no sink/API fault was demonstrated, and no production
+repair was made.** This extends the CLI source/tap result below without
+qualifying physical speakers, sample-perfect continuity, tempo, sync or
+Windows parity. No decoder proof was repeated.
+
+The registered app is selected through a restored cosmetic launcher option
+(the existing browser tools use the same remedy for apps removed from the
+desktop picker), then Launch receives trusted pointerdown/click events.
+No guest menu button, New Scenario or gameplay input is sent. Original
+media, INI/registry defaults, gains, clock, caps, driver and browser thread
+selection remain in use. The default Skip intro checkbox has no applicable
+`skipIntro` entry for this app. Scope 4 observes the original 45056-byte
+stereo intro ring before the menu. Node is 24.18.1, guest memory 512 MiB;
+the page has real guest Workers and shared memory. There is no mute flag,
+forced resume/Play/gain, microphone access, graph replacement or recording.
+Only the existing generated-game master analyser is sampled (256 floats,
+once per second); retained output is small numeric summaries, not PCM media.
+
+- In scope 2, the running AudioContext advances 45.371791 seconds across 46
+  observed menu samples. Its existing master analyser, downstream of the
+  voice, pan, wave bus and master gain and connected to `ac.destination`,
+  has RMS 0.015842..0.151349. Wave/master/voice gains are 1. This is actual
+  browser graph output before the device, distinct from the earlier
+  synthetic pre-gain/pre-device tap and from physical sound.
+- The original 22050 Hz mono s16 menu ring is 8832 bytes (0.200272 seconds).
+  Scope 2 records 460 changing, nonzero ring fingerprints at 4416-byte
+  refreshes over 45.957355 seconds. Offsets strictly alternate 0/4416;
+  refresh gaps are 64.310..135.125 ms, median 99.830 ms. Worklet progress
+  advances from 851968 to 2852864 bytes in one epoch, at 44100 bytes per
+  AudioContext second. That is a consumption-domain check, not a game-speed
+  or music-tempo claim. Cursor values remain aligned and inside the ring.
+- Fresh scope 4 independently observes 219 worklet menu refreshes, the
+  BufferSource-to-worklet promotion and continued graph output. The first
+  promoted descriptor has cursor 0 with **null progress** before its first
+  render acknowledgement; it is not an audible position. Subsequent
+  acknowledged observations have monotonic consumption and no refreshed
+  half containing the sampled play cursor. Separate reads can straddle an
+  audio quantum; this is not sample-perfect underrun detection.
+
+The loaded DirectSound code connects Unlock's written offset/length to
+`voice_refresh_ring` and then `playRing(..., loop=2, write)`. Routed refreshes
+update the descriptor rather than restarting a BufferSource. The browser
+observations cover that refill boundary and host/worklet play cursors.
+**Browser Lock/Unlock EAX returns and guest write-cursor outputs were not
+captured:** the attempted Worker import observer attached after instantiate
+(`instances=0`). The loaded WAT computes the write cursor as an aligned
+15 ms lead, 660 bytes for this format, modulo the ring; this is source
+inspection, not a measured browser return or a Windows hardware oracle.
+Earlier CLI paired Lock/Unlock evidence remains separately qualified below.
+No lost-refill, cursor-wrap, retired-callback or gain fault is demonstrated
+by the retained browser observations. Gapless delivery and protected service
+calibration remain unqualified; no clock/service-price tuning was attempted.
+
+Identity is pinned at actual page `WebAssembly.compile` and instantiate:
+scope 2 SHA-256 `157013e6bf75e986861bef210af1d0340f18e4fc1369959d654cec9951d4e3b5`,
+scope 4 `0285018077c86703387793fd7993c84b154fe3f15888b9bd824903a44dda0998`.
+Both source-compile from the shared checkout at Git `621d276f9`, with another
+worker's pending message-queue edits; **neither is claimed as clean main**.
+Actual page source-response hashes and relevant diffs are retained. The
+AudioWorklet script body is absent from the page response observer, so its
+exact executed source hash is unknown; page/module pins do not close that gap.
+
+Scope 1 failed the pre-guest region-layout guard (old artifact versus pending
+generated mirror); it also lacked the cosmetic H3 option and proves no H3
+execution. Scope 2's constructor observer missed a cached function and was
+attached live at 53.516 seconds; earlier audio is unobserved. Scope 3 closed
+UNKNOWN when an authored polling diagnostic contacted a naturally retired
+intro Worker; its partial graph data is excluded. No stale endpoint was reused.
+The later scope-3 helper stopped at its dead-PID check before any connection.
+Scopes 2/4 close normally; all four browser exits are 0/drained, all local
+servers are stopped/drained, and tracked PIDs are absent. The run-local audit
+checks the bounded evidence. Its initial assertion incorrectly treated the
+unacknowledged seed cursor as audible; the retained first-render record and
+router source justify the corrected distinction. No tracked tests/build
+claim accompanies this documentation-only result. No Boat box was created;
+box ID/state/expiry/stop receipt are null.
+
 ## Original startup audio: initial PCM verified, pacing unqualified (2026-12-11)
 
 Run `scratch/runs/heroes3-original-audio-20261211T2976/` starts the registered
