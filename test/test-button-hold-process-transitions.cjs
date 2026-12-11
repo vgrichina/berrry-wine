@@ -5,13 +5,18 @@
 // window registry and process ownership predicates supplied by this fixture.
 // Overlapping quick clicks must preserve each process's FIFO without starving
 // another process; staggered releases share one wake timer, then re-arm it.
+// Browser time is mocked through performance.now, without selecting the
+// custom-clock policy. Custom clocks expose deadlines instead of host timers;
+// run the same event/FIFO oracles under that policy too.
 const assert = require('node:assert/strict');
 const { installInputHandlers } = require('../lib/renderer-input');
 class Renderer {}
 installInputHandlers(Renderer);
 const savedTimeout = global.setTimeout;
+const savedNow = Object.getOwnPropertyDescriptor(performance, 'now');
 const A = 0x10001, A2 = 0x10002, B = 0x20001;
-let now, nextId, timers, scheduled;
+let now, nextId, timers, scheduled, customClock;
+Object.defineProperty(performance, 'now', { configurable: true, value: () => now });
 global.setTimeout = (fn, delay) => {
   const id = ++nextId;
   scheduled.push(delay);
@@ -23,7 +28,7 @@ function fixture() {
   const r = new Renderer();
   r.inputQueue = [];
   r.windows = { [A]: { processId: 1 }, [A2]: { processId: 1 }, [B]: { processId: 2 } };
-  r._inputNowMs = () => now;
+  if (customClock) r._inputNowMs = () => now;
   r._buttonHoldFloorMs = 30;
   r.wakes = 0;
   r._stepWakeHooks = new Set([() => r.wakes++]);
@@ -47,9 +52,14 @@ const view = e => e && [e.hwnd, e.msg, e.wParam, e.lParam];
 const queue = r => r.inputQueue.map(view);
 function take(r, owner, expected) {
   assert.deepEqual(view(r.takeInput(owner)), expected);
+  if (customClock) {
+    assert.deepEqual(scheduled, [], 'custom clocks must never arm host timers');
+    assert.equal(r.wakes, 0, 'custom-clock progress must not depend on host wakes');
+  }
 }
 let scenarios = 0;
-try {
+function runScenarios(useCustomClock) {
+  customClock = useCustomClock;
   // Explicit message oracles: left, right and middle, including double-click
   // presses. No replica of the production button/hold classification.
   for (const [down, up, mask] of [
@@ -71,28 +81,31 @@ try {
       [A, up, 0, 0x0049001d], [A, 0x200, 0, 0x0049001d],
       [B, up, 0, 0x0049001d], [B, 0x200, 0, 0x0049001d],
     ]);
-    assert.deepEqual(scheduled, [20]);
+    assert.equal(r.inputHoldDeadlineMs(), 1030);
+    assert.deepEqual(scheduled, customClock ? [] : [20]);
     advance(19);
     assert.equal(r.wakes, 0);
     take(r, a, null); take(r, b, null);
     advance(1);
-    assert.equal(r.wakes, 1);
-    // A's shared wake is too early for B: B must schedule the remaining 10ms.
+    assert.equal(r.wakes, customClock ? 0 : 1);
+    // At A's deadline B still waits 10ms (and re-arms the browser wake).
     take(r, b, null);
-    assert.deepEqual(scheduled, [20, 10]);
+    assert.deepEqual(scheduled, customClock ? [] : [20, 10]);
     take(r, a, [A, up, 0, 0x0049001d]);
     take(r, a, [A, 0x200, 0, 0x0049001d]);
+    assert.equal(r.inputHoldDeadlineMs(), 1040);
     advance(9); take(r, b, null);
-    assert.equal(r.wakes, 1);
+    assert.equal(r.wakes, customClock ? 0 : 1);
     advance(1);
-    assert.equal(r.wakes, 2);
+    assert.equal(r.wakes, customClock ? 0 : 2);
     take(r, b, [B, up, 0, 0x0049001d]);
     take(r, b, [B, 0x200, 0, 0x0049001d]);
     take(r, a, null); take(r, b, null);
     assert.deepEqual(queue(r), []);
     assert.equal(timers.size, 0);
-    advance(100); assert.equal(r.wakes, 2);
-    console.log(`PASS staggered process holds down=0x${down.toString(16)} up=0x${up.toString(16)} wakes=2`);
+    assert.equal(r.inputHoldDeadlineMs(), Infinity);
+    advance(100); assert.equal(r.wakes, customClock ? 0 : 2);
+    console.log(`PASS ${customClock ? 'custom-clock deadlines' : 'browser-clock wakes=2'} staggered process holds down=0x${down.toString(16)} up=0x${up.toString(16)}`);
     scenarios++;
   }
   {
@@ -110,20 +123,27 @@ try {
     take(r, a, null);
     assert.deepEqual(queue(r), [[A, 0x202, 0, 0x0049001d],
       [A2, 0x205, 0, 0x0049001d], [A, 0x201, 1, 0x0049001d]]);
+    assert.equal(r.inputHoldDeadlineMs(), 1030);
     take(r, a, [A, 0x202, 0, 0x0049001d]);
     // A's held-release poll did not end the sibling window/button's pump.
     take(r, a, null);
     take(r, a, [A2, 0x205, 0, 0x0049001d]);
     take(r, a, [A, 0x201, 1, 0x0049001d]);
-    assert.deepEqual(scheduled, [0]);
-    advance(0); assert.equal(r.wakes, 1);
+    assert.deepEqual(scheduled, customClock ? [] : [0]);
+    advance(0); assert.equal(r.wakes, customClock ? 0 : 1);
     take(r, a, null); take(r, b, null);
     assert.deepEqual(queue(r), []);
     assert.equal(timers.size, 0);
-    console.log('PASS sibling windows/buttons retain separate pumps and FIFO wakes=1');
+    assert.equal(r.inputHoldDeadlineMs(), Infinity);
+    console.log(`PASS ${customClock ? 'custom-clock deadlines' : 'browser-clock wakes=1'} sibling windows/buttons retain separate pumps and FIFO`);
     scenarios++;
   }
+}
+try {
+  for (const useCustomClock of [false, true]) runScenarios(useCustomClock);
   console.log(`${scenarios} scenarios passed; mocked clock/timers/owners; no gameplay or FPS measurement`);
 } finally {
   global.setTimeout = savedTimeout;
+  if (savedNow) Object.defineProperty(performance, 'now', savedNow);
+  else delete performance.now;
 }
