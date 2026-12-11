@@ -23,7 +23,9 @@ function closure() {
   const layout = registry.match(/\(layout WndRecord[\s\S]*?\(field state_ptr i32\)\)/)[0];
   const hints = ['wnd_find_hint0', 'wnd_find_hint1'].map(n =>
     registry.match(new RegExp(`\\(global \\$${n} \\(mut i32\\) \\(i32.const -1\\)\\)`))[0]);
-  const imports = {host_get_window_info: '(param i32 i32) (result i32)', gs32: '(param i32 i32)',
+  // Retirement is a read-only seam here; public lifetime coverage lives in
+  // test-window-thread-pid-retired-target.js. Preserve these creator fixtures.
+  const imports = {wnd_lookup_retired: '(param i32) (result i32)', host_get_window_info: '(param i32 i32) (result i32)', gs32: '(param i32 i32)',
     lock_wnd_acquire: '', lock_wnd_release: '', wnd_slot_reset: '(param i32)', wnd_z_init_slot: '(param i32)'};
   const constants = {reg_base: REGS, WND_RECORDS: WINDOWS, WND_THREAD_TABLE: THREADS,
     SHARED_PROCESS_ID: PID, MAX_WINDOWS: 8};
@@ -48,6 +50,7 @@ function fixture(module) {
   const host = new Map(), trace = [];
   let write;
   const e = new WebAssembly.Instance(module, {seam: {
+    wnd_lookup_retired: () => 0,
     host_get_window_info: (h, prop) => {assert.equal(prop, 3); trace.push(['host', h, prop]); return host.get(h >>> 0) || 0;},
     gs32: (p, v) => {trace.push(['store', p, v >>> 0]); write(p, v);},
     lock_wnd_acquire: () => {}, lock_wnd_release: () => {},

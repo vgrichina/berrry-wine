@@ -2180,6 +2180,13 @@ GetTopWindow(hWnd) — 1 arg stdcall
   (func $handle_GetWindowThreadProcessId (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $pid i32) (local $tid i32)
     ;; GetWindowThreadProcessId(hWnd, lpdwProcessId) → threadId
+    ;; A retired local row can outlive its renderer publication. Reject it
+    ;; before consulting that publication or writing the optional PID output.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     ;; Renderer-owned top-level enumeration can return an HWND from another
     ;; emulator instance, so ask the shared host window registry first.
     (local.set $pid (call $host_get_window_info (local.get $arg0) (i32.const 3)))
