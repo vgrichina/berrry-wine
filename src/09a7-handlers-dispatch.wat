@@ -2091,9 +2091,16 @@
     ;; off the form: 0 -> 124 -> 248 -> ...).
     (if (i32.eq (local.get $arg1) (i32.const -8))   ;; GWL_HWNDPARENT
       (then
-        (i32.store offset=0 (global.get $reg_base) (call $wnd_get_parent (local.get $arg0)))
-        (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
-          (then (i32.store offset=0 (global.get $reg_base) (call $wnd_get_owner (local.get $arg0)))))
+        ;; Foreign live USER authority: child parent or top-level owner.
+        ;; GetParent's selector 15 excludes plain overlapped owners.
+        (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+              (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0)))
+          (then (i32.store offset=0 (global.get $reg_base)
+            (call $host_get_window_info (local.get $arg0) (i32.const 19))))
+          (else
+            (i32.store offset=0 (global.get $reg_base) (call $wnd_get_parent (local.get $arg0)))
+            (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
+              (then (i32.store offset=0 (global.get $reg_base) (call $wnd_get_owner (local.get $arg0)))))))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)))
     (if (i32.eq (local.get $arg1) (i32.const -16))  ;; GWL_STYLE
       (then
