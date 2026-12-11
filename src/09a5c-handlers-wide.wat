@@ -418,10 +418,51 @@
     (i32.add (local.get $len) (i32.const 1)))
 
   (func $handle_GetWindowTextW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $tmp i32) (local $len i32) (local $size i32)
+    (local $tmp i32) (local $len i32) (local $size i32) (local $wp i32) (local $valid i32)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
     (if (i32.or (i32.eqz (local.get $arg1)) (i32.le_s (local.get $arg2) (i32.const 0)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+    ;; A live current-thread guest procedure owns WM_GETTEXT, independently
+    ;; of its caption. Reuse synchronous message/callback dispatch, including
+    ;; subclasses and native DLL procedures; Win16 and foreign threads retain
+    ;; their existing routes. No HWND state is consulted after the callback.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (i32.eqz (local.get $valid))
+      (then
+        (call $gs16 (local.get $arg1) (i32.const 0))
+        (i32.store (global.get $reg_base) (i32.const 0)) (return)))
+    (local.set $wp (call $wnd_table_get (local.get $arg0)))
+    (if (i32.and
+          (i32.and (i32.ne (local.get $wp) (i32.const 0))
+                   (i32.lt_u (local.get $wp) (global.get $WNDPROC_BUILTIN)))
+          (i32.and (i32.eqz (global.get $code16))
+            (i32.eq (call $wnd_get_thread (local.get $arg0))
+                    (global.get $current_thread_id))))
+      (then
+        ;; ANSI procedures use existing message conversion storage sized by
+        ;; the caller's capacity, never by the old caption. Locals own it across
+        ;; nested queries, procedure replacement and target destruction.
+        (if (i32.eqz (call $wnd_unicode_get (local.get $arg0)))
+          (then
+            (local.set $tmp (call $wmsg_narrow_in
+              (i32.const 0) (i32.const 0x000D) (local.get $arg2) (local.get $arg1)))
+            (if (i32.eqz (local.get $tmp))
+              (then
+                (call $gs16 (local.get $arg1) (i32.const 0))
+                (i32.store (global.get $reg_base) (i32.const 0)) (return)))))
+        (local.set $len (call $wnd_send_message
+          (local.get $arg0) (i32.const 0x000D) (local.get $arg2)
+          (select (local.get $tmp) (local.get $arg1) (local.get $tmp))))
+        (call $wmsg_widen_out
+          (i32.const 0x000D) (local.get $arg2) (local.get $arg1) (local.get $tmp))
+        (i32.store (global.get $reg_base) (local.get $len))
+        (return)))
     (call $gs16 (local.get $arg1) (i32.const 0))
     (local.set $size (call $window_text_buffer_size (local.get $arg0) (local.get $arg2)))
     (local.set $tmp (call $heap_alloc (local.get $size)))

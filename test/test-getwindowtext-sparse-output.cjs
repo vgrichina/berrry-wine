@@ -28,6 +28,13 @@ function closure(read = p => fs.readFileSync(path.join(root,p),'utf8')) {
     heap_alloc:'(param i32) (result i32)', heap_free:'(param i32)',
     host_get_window_text:'(param i32 i32 i32) (result i32)',
     host_get_window_text_length:'(param i32) (result i32)',
+    host_get_window_info:'(param i32 i32) (result i32)',
+    // This closure tests stored titles and native Button text. Executable
+    // custom procedures and encoding temporaries run in the full-module test.
+    wnd_send_message:'(param i32 i32 i32 i32) (result i32)',
+    wmsg_narrow_in:'(param i32 i32 i32 i32) (result i32)',
+    wmsg_widen_out:'(param i32 i32 i32 i32)',
+    wide_to_ansi:'(param i32 i32 i32) (result i32)',
     lock_wnd_acquire:'', lock_wnd_release:'', wnd_slot_reset:'(param i32)',
     wnd_z_init_slot:'(param i32)', uop_win_bump:'',
     host_shared_heap:'(param i32 i32 i32 i32 i32) (result i32)',
@@ -87,6 +94,7 @@ function closure(read = p => fs.readFileSync(path.join(root,p),'utf8')) {
     DIB_BACKING_BASE:0x1f0000,CODE_PAGE_BITMAP:0xc0000,WRITER_SESSION:0xc3000,
     WND_RECORDS:0xd0000,WND_CLASS_SLOT_TABLE:0xd1000,WND_THREAD_TABLE:0xd2000,
     CONTROL_TABLE:0xd3000,TITLE_TABLE:0xd4000,SHARED_COUNTERS:0xd5000,
+    WNDPROC_BUILTIN:0xfffe0001,
     MAX_WINDOWS:16,current_thread_id:1,last_error:0,GUEST_SPAN_SCRATCH:0x90000,
     GUEST_SPAN_SCRATCH_SIZE:0x4000,wnd_find_hint0:-1,wnd_find_hint1:-1};
   const globals=new Set([...body.matchAll(/\(global\.(?:get|set) \$(\w+)/g)].map(m=>m[1]));
@@ -101,6 +109,7 @@ function closure(read = p => fs.readFileSync(path.join(root,p),'utf8')) {
     (memory 128 128 shared) (export "memory" (memory 0))
     (region.declare-fixed $DIRECT_WINDOW (base 0) (size 524288) (align 4096))
     (region.declare-fixed $GPS_LAZY (base 720896) (size 16) (align 8))
+    (region.declare-fixed $WND_LOOKUP_RETIRED (base 917504) (size 16) (align 8))
     ${layouts.join('\n')}
     ${declarations}
     ${[...globals].filter(n=>!declarations.includes(`(global $${n} `)).map(n=>`(global $${n} (mut i32) (i32.const ${constants[n]??0}))`).join('\n')}
@@ -135,6 +144,7 @@ function run(artifacts,read) {
     seam.ansi_char_decode=(cp,p)=>0x10000|bytes[e.translate(p)];
     seam.host_get_window_text=(...args)=>{hostCalls++;return host.get_window_text(...args);};
     seam.host_get_window_text_length=h=>host.get_window_text_length(h);
+    seam.host_get_window_info=(h,key)=>host.get_window_info(h,key);
     e=new WebAssembly.Instance(module,{seam}).exports;
     const bytes=new Uint8Array(e.memory.buffer),view=new DataView(e.memory.buffer);
     const host=createWindowHost({getMemory:()=>e.memory.buffer,renderer:{windows:{
@@ -144,7 +154,8 @@ function run(artifacts,read) {
     assert.notEqual(e.translate(0x20000fff)+1,e.translate(0x20001000));
     // Populate actual USER title storage via its production owning setter.
     bytes.set(Buffer.from('Local title\0'),0x20000);
-    e.create(0x10001,0x401000);e.title(0x10001,0x20000,11);
+    // A stored title without executable guest code uses the builtin marker.
+    e.create(0x10001,0xfffe0001);e.title(0x10001,0x20000,11);
     e.create(0x10002,0xffff0002);e.control(e.find(0x10002),1,11);
     // The creation/input/paint lanes are outside this closure. Set up the
     // real ButtonState using production setters; GETTEXT reads it verbatim.
@@ -193,7 +204,7 @@ function run(artifacts,read) {
           for(let i=-8;i<Math.max(cap*width,0)+8;i++)if(i<0||i>=expected.length)assert.equal(bytes[e.translate(out+i)],0xcc,'caller canary');
           for(let i=0;i<34;i++)assert.deepEqual(bytes.slice(0x101000+i*8192,0x102000+i*8192),guards[i],'physical neighbor');
           for(let i=0;i<34;i++)assert.deepEqual(bytes.slice(0x181000+i*8192,0x182000+i*8192),stageGuards[i],'physical scratch neighbor');
-          if(cap>0)assert.equal(f.counts().hostCalls-beforeCalls,hwnd>=0x20001?1:0,'local/native lookup precedes host');
+          if(cap>0)assert.equal(f.counts().hostCalls-beforeCalls,hwnd===0x20001?1:0,'only admitted host window reads host text');
           assert.deepEqual(f.live,f.retained,'scratch allocations released');outputs.push(actual);
         }
         assert.deepEqual(outputs[0],outputs[1],'contiguous vs split');

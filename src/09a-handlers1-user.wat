@@ -740,10 +740,63 @@
       (local.get $hwnd) (call $g2w (local.get $buf)) (local.get $max)))
 
   (func $handle_GetWindowTextA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $tmp i32) (local $size i32) (local $len i32) (local $i i32)
+    (local $tmp i32) (local $size i32) (local $len i32) (local $i i32) (local $wp i32) (local $valid i32) (local $unicode i32)
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
     (if (i32.or (i32.eqz (local.get $arg1)) (i32.le_s (local.get $arg2) (i32.const 0)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+    ;; A live current-thread guest procedure owns WM_GETTEXT, independently
+    ;; of its caption. Reuse synchronous message/callback dispatch, including
+    ;; subclasses and native DLL procedures; Win16 and foreign threads retain
+    ;; their existing routes. No HWND state is consulted after the callback.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (i32.eqz (local.get $valid))
+      (then
+        (call $gs8 (local.get $arg1) (i32.const 0))
+        (i32.store (global.get $reg_base) (i32.const 0)) (return)))
+    (local.set $wp (call $wnd_table_get (local.get $arg0)))
+    (if (i32.and
+          (i32.and (i32.ne (local.get $wp) (i32.const 0))
+                   (i32.lt_u (local.get $wp) (global.get $WNDPROC_BUILTIN)))
+          (i32.and (i32.eqz (global.get $code16))
+            (i32.eq (call $wnd_get_thread (local.get $arg0))
+                    (global.get $current_thread_id))))
+      (then
+        (local.set $unicode (call $wnd_unicode_get (local.get $arg0)))
+        ;; A Unicode procedure writes WCHARs. Keep its temporary local to this
+        ;; invocation, and use the existing bounded code-page conversion for
+        ;; the ANSI caller. Capacity depends only on nMaxCount, not caption.
+        (if (local.get $unicode)
+          (then
+            (local.set $tmp (call $heap_alloc (i32.shl (local.get $arg2) (i32.const 1))))
+            (if (i32.eqz (local.get $tmp))
+              (then
+                (call $gs8 (local.get $arg1) (i32.const 0))
+                (i32.store (global.get $reg_base) (i32.const 0)) (return)))
+            (call $gs16 (local.get $tmp) (i32.const 0))))
+        (local.set $len (call $wnd_send_message
+          (local.get $arg0) (i32.const 0x000D) (local.get $arg2)
+          (select (local.get $tmp) (local.get $arg1) (local.get $tmp))))
+        (if (local.get $tmp)
+          (then
+            (local.set $len (call $wide_to_ansi
+              (local.get $tmp) (local.get $arg1) (local.get $arg2)))
+            (call $heap_free (local.get $tmp)))
+          (else
+            ;; Native ANSI procedures can fill capacity while returning the
+            ;; truncated count. Enforce GetWindowText's terminating NUL.
+            (if (i32.lt_s (local.get $len) (i32.const 0))
+              (then (local.set $len (i32.const 0))))
+            (if (i32.ge_u (local.get $len) (local.get $arg2))
+              (then (local.set $len (i32.sub (local.get $arg2) (i32.const 1)))))
+            (call $gs8 (i32.add (local.get $arg1) (local.get $len)) (i32.const 0))))
+        (i32.store (global.get $reg_base) (local.get $len))
+        (return)))
     ;; USER's retained-title path already uses guest stores. Native control
     ;; WM_GETTEXT and the host fallback write linear buffers, so give those
     ;; internal heap storage and scatter only the returned text and NUL.

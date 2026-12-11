@@ -68,7 +68,7 @@ async function main() {
           [/^Heap/.test(name) ? kernel : dll, str(name)]);
         assert(entries[name], name + ' public export');
       }
-      return call(entries[name], args, /^(CreateWindowExA|ShowWindow|DestroyWindow)$/.test(name));
+      return call(entries[name], args, /^(CreateWindowExA|ShowWindow|DestroyWindow|GetWindowTextA|GetWindowTextW)$/.test(name));
     };
     try {
       cls = str('WindowTextOutput_47'); const wc = alloc(40), wndproc = alloc(7);
