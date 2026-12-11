@@ -6,6 +6,77 @@ Registry id `starcraft_shareware` (`lib/apps.js`) mounts
 early investigations below is a different executable; its addresses and media
 must not be silently substituted for the registered demo.
 
+## Default Loading: quantified guest audio demand, not host catch-up (2026-12-11)
+
+Run `scratch/runs/starcraft-loading-20261211T2876/` narrows the remaining
+blocker from 2672 without changing CPU pricing or guest state. All eleven
+official inputs still match that run's size/SHA-256 inventory. The registered
+`ophelia terran1` route uses cooperative threads, sound enabled and the default
+5000 blocks/guest-second throughout. These are bounded compatibility
+diagnostics on the shared ops box, **not final performance measurements**.
+
+A fresh 60-second run ended on Loading after 136,203 batches. A subsequent
+60-second diagnostic pins its actual module, adds bounded read-only audio
+observations and sends ordinary balanced mouse input. It ended on Loading
+after 127,527 batches. At its last sample (batch 126,067), the ledger held
+709,244,509 blocks / 141,848,901 guest milliseconds and **zero injected idle
+milliseconds**. Live synchronization entries reached 422; signaled manual
+events grew from zero to 149. The main thread still returned `WAIT_TIMEOUT`
+at `0x004405bc`. Mouse down/up at `(320,240)` reached `DispatchMessageA` at
+batches 5511/5530; they did not dismiss Loading. This does not demonstrate
+briefing or gameplay, and no longer timeout is presented as a fix.
+
+The new causal observation is the cost of **24 actual 16,384-byte ring
+refills**. Between each observed `voice_get_pos` and its following
+`voice_refresh_ring`, the Storm worker retired 226,229–284,115 blocks.
+That is 45.2458–56.823 guest seconds at the unchanged default CPU price,
+to supply only **0.371519 seconds of PCM** (22,050 Hz, mono, 16-bit).
+Even the worker's own block count, excluding other guest threads, is
+121.79–152.95 times the available service budget for that amount of audio.
+Those spans include the worker's refill path; they are not isolated decoder
+benchmarks or a calibrated replacement CPU rate.
+
+Read-only worker-PC samples land in Storm's sample decoder at original
+`0x15007c70` (runtime base `0x79b000`); the existing API trace identifies the
+ring-copy helper `0x15011470`. The ring remains 262,144 bytes, looping, with
+an unchanged playback origin. All 24 actual cursor returns exactly match the
+sample-frame cursor derived from the service ledger. A run-local check also
+replays those observations through the production headless voice manager:
+repeated position reads stay stable, all cursor values match, refreshes retain
+the playback origin, and the host never advances the supplied guest clock.
+The analysis initially multiplied milliseconds before converting to seconds;
+matching the production operation order corrects a one-sample floating-point
+boundary difference in that diagnostic oracle.
+
+In the pinned batch-4000..6000 CPU sample, WASM accounts for 76.5% of sampled
+time and `host-audio.js` self samples for about 0.14%. These are diagnostic
+attributions, not speed comparisons. Removing host audio overhead cannot
+repair the demonstrated guest-service deficit: the guest block charge itself
+already exceeds the audio interval by more than two orders of magnitude.
+No unnecessary host catch-up loop or incorrect cursor contract was established.
+The next dependency is the laptop-owned CPU service/per-step calibration or
+a separately justified equivalent guest-work reduction. This worker leaves
+compiler, uop and clock calibration untouched; no API/runtime fix is justified
+by these observations, and the requested default route beyond Loading remains
+unresolved.
+
+The pinned module is SHA-256
+`04160ae19f0adaf6e4857ccc02194f715e2c663bcb67fab97eeb63f7c61c3f34`.
+Its compiler facts match Git `4d22f916d` except the two explicitly retained
+foreign UT table-fog WAT inputs (`09a8gs` / `09akg`); their exact patch and
+hashes are retained for reconstruction, not committed by this worker. Earlier
+exploratory runs read the shared build without recording its hash at load;
+their exact module identity is therefore not asserted. Do not compare their
+timings as an optimization A/B.
+
+The five maintained focused tests pass: `test-guest-clock-source.js`,
+`test-thread-manager.js`, `test-directsound-play-cursor.js`,
+`test-directsound-ring-wrap.js`, and `test-directsound-ring-refresh-seam.js`.
+The locked full build passes with the established Node 24.18.1 (310.5 MB
+compiler RSS); the initial default Node 20 build failed the compiler memory
+budget at 428.6 MB, with no gate or budget edits. No production code or new
+tracked regression test was added. Every supervised emulator scope is closed.
+
 ## Restored official demo: Loading is progressing under an overloaded service clock (2026-12-10)
 
 Run `scratch/runs/starcraft-loading-20261210T2672/` is a fresh investigation
