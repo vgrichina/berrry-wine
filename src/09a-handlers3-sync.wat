@@ -732,11 +732,45 @@
     (call $gs32 (i32.add (local.get $out_guest) (i32.const 36)) (local.get $name_guest))
     (i32.const 1))
 
+  ;; Query-only adapter: class table helpers consume contiguous byte keys,
+  ;; whereas a caller's name can live in shared memory or across sparse pages.
+  ;; Keep their ATOM, affine-name and existing W conversion policies intact.
+  (func $class_info_name_key (param $guest i32) (param $wide i32) (result i32)
+    (local $len i32) (local $i i32) (local $ch i32)
+    (if (i32.lt_u (local.get $guest) (i32.const 0x10000))
+      (then (return (local.get $guest))))
+    (local.set $len
+      (if (result i32) (local.get $wide)
+        (then (call $guest_wcslen (local.get $guest)))
+        (else (call $guest_strlen (local.get $guest)))))
+    (if (i32.ne (call $g2w_affine_span (local.get $guest)
+          (i32.shl (i32.add (local.get $len) (i32.const 1)) (local.get $wide)))
+          (global.get $NULL_SENTINEL))
+      (then
+        (return (if (result i32) (local.get $wide)
+          (then (call $class_wide_name_key (local.get $guest)))
+          (else (call $class_name_key (local.get $guest)))))))
+    ;; Valid class names have at most 256 characters. W retains its existing
+    ;; 255-code-unit low-byte canonicalization; no new encoding policy here.
+    (block $done (loop $copy
+      (br_if $done (i32.ge_u (local.get $i)
+        (select (i32.const 255) (i32.const 256) (local.get $wide))))
+      (local.set $ch (call $gl_char
+        (i32.add (local.get $guest) (i32.shl (local.get $i) (local.get $wide)))
+        (local.get $wide)))
+      (br_if $done (i32.eqz (local.get $ch)))
+      (i32.store8 (i32.add (global.get $TEXT_SCRATCH) (local.get $i)) (local.get $ch))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $copy)))
+    (i32.store8 (i32.add (global.get $TEXT_SCRATCH) (local.get $i)) (i32.const 0))
+    (global.get $TEXT_SCRATCH))
+
   (func $handle_GetClassInfoA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; GetClassInfoA(hInstance, lpClassName, lpWndClass) → BOOL
     ;; Look up class in our class table; if found, copy saved WNDCLASS to output
-    (local $slot i32) (local $src i32) (local $i i32)
-    (local.set $slot (call $class_find_slot (call $class_name_key (local.get $arg1))))
+    (local $slot i32) (local $src i32) (local $i i32) (local $key i32)
+    (local.set $key (call $class_info_name_key (local.get $arg1) (i32.const 0)))
+    (local.set $slot (call $class_find_slot (local.get $key)))
     (if (i32.ge_s (local.get $slot) (i32.const 0))
       (then
         ;; Class records are internal; the guest output need not be affine.
@@ -751,7 +785,7 @@
         (return)))
     ;; Not one of the app's own classes — it may be one of USER's.
     (if (call $system_class_describe
-          (call $class_name_key (local.get $arg1))
+          (local.get $key)
           (local.get $arg1) (local.get $arg2) (local.get $arg0))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 1))
@@ -765,7 +799,7 @@
   ;; 306: GetClassInfoW(hInstance, lpClassName, lpWndClass)
   (func $handle_GetClassInfoW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $slot i32) (local $src i32) (local $i i32) (local $key i32)
-    (local.set $key (call $class_wide_name_key (local.get $arg1)))
+    (local.set $key (call $class_info_name_key (local.get $arg1) (i32.const 1)))
     (local.set $slot (call $class_find_slot (local.get $key)))
     (if (i32.ge_s (local.get $slot) (i32.const 0))
       (then
@@ -799,10 +833,7 @@
     (local $key i32) (local $slot i32) (local $src i32) (local $i i32)
     (if (i32.or (i32.eqz (local.get $name_guest)) (i32.eqz (local.get $out_guest)))
       (then (return (i32.const 0))))
-    (local.set $key
-      (if (result i32) (local.get $wide)
-        (then (call $class_wide_name_key (local.get $name_guest)))
-        (else (call $class_name_key (local.get $name_guest)))))
+    (local.set $key (call $class_info_name_key (local.get $name_guest) (local.get $wide)))
     (local.set $slot (call $class_find_slot (local.get $key)))
     (if (i32.ge_s (local.get $slot) (i32.const 0))
       (then

@@ -81,9 +81,9 @@ async function main(){
  for(const api of ['GetClassInfoA','GetClassInfoW','GetClassInfoExA','GetClassInfoExW']){
   const wide=api.endsWith('W'),size=api.includes('Ex')?48:40;
   const cases=registered.map(r=>({name:text(r.wide?'MappingRegisteredW':'MappingRegisteredA',wide),saved:r,instance:0x63f000,valid:true,label:'registered-'+(r.wide?'W':'A')}));
-  // A's existing registered-atom lookup first translates the small key; leave
-  // that input-name path out of scope. Other entries use the existing atom key.
-  if(api!=='GetClassInfoA')for(const r of registered)cases.push({name:r.atom,saved:r,instance:0x63f000,valid:true,label:'registered-atom'});
+  // Independent full-module public proof: every returned registration ATOM
+  // is accepted by all four APIs (test-classinfo-registered-atom.js).
+  for(const r of registered)cases.push({name:r.atom,saved:r,instance:0x63f000,valid:true,label:'registered-atom'});
   cases.push({name:text('BUTTON',wide),id:1,instance:0,valid:true,label:'system-name'},{name:0x80,id:1,instance:0,valid:true,label:'system-atom'},
    {name:text('BUTTON',wide),id:1,instance:0x63f000,valid:true,label:'system-instance'},
    {name:text('msctls_trackbar32',wide),id:19,instance:0,valid:true,label:'common-NULL-fallback'});
@@ -100,9 +100,6 @@ async function main(){
    c.valid=false;for(const p of [direct+16,base+4096-size,base+4096])query(api,c,p,'control',api+' '+c.label);
    for(let n=1;n<size;n++)query(api,c,base+4096-n,'control',api+' '+c.label+' split '+n);
   }
-  // Preserve this pre-existing A-only input conversion behavior without
-  // presenting it as a Windows contract or changing the input lookup path.
-  if(api==='GetClassInfoA')for(const r of registered)query(api,{name:r.atom,instance:0x63f000,valid:false},base+4091,'control','existing A registered-atom input route');
   if(api.includes('Ex')){
    for(const [name,out] of [[text('BUTTON',wide),0],[0,base+4091]]){
     for(const [s,n] of spans)mem.fill(0xa5,s,s+n);const before=snap();assert.equal(invoke(api,[0,name,out]),0);snap().forEach((b,i)=>assert.deepEqual(b,before[i],'Ex NULL early exit no output'));
