@@ -1314,7 +1314,12 @@
 
 GetTopWindow(hWnd) — 1 arg stdcall
   (func $handle_GetTopWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $wnd_find_first_child (local.get $arg0)))
+    ;; NULL selects the desktop's global Z order, not this process's roots.
+    ;; Keep actual child traversal local; the host resolves desktop authority.
+    (i32.store offset=0 (global.get $reg_base)
+      (if (result i32) (local.get $arg0)
+        (then (call $wnd_find_first_child (local.get $arg0)))
+        (else (i32.const 0))))
     (if (i32.eqz (i32.load offset=0 (global.get $reg_base)))
       (then (i32.store offset=0 (global.get $reg_base) (call $host_get_window_related (local.get $arg0) (i32.const 5)))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))  ;; stdcall, 1 arg
