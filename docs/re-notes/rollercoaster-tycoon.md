@@ -1,5 +1,53 @@
 # RollerCoaster Tycoon (shareware/demo)
 
+## Fresh default first interaction (2026-12-11)
+
+`scratch/runs/rct-current-first-interaction-runtime-fix-20261211T3688/`
+completed one ordinary path purchase without an emulator change. A fresh
+registered `rct` process used the shipped settings/scenario/audio and default
+cooperative threads, rendering, 1,000-block batch budget and service clock
+(5,000 blocks/s). Frozen control only bounded execution; no clock/rate override,
+snapshot, imported save, guest-memory observation/write or disassembly was used.
+The license restriction was respected through ordinary UI and emulator/host
+diagnostics only. Historical notes supplied UI coordinates, not runtime state.
+
+The title was visible at batch 153000. New Game `(198,430)` and Forest Frontiers
+`(310,166)` reached the first park by 164400; `(428,157)` closed the objective.
+Path Construction `(382,15)`, tarmac `(62,77)`, directional mode `(83,411)`,
+existing-path anchor `(306,246)` and direction `(34,162)` offered one adjoining
+flat segment for **£12**. `07-quote.png` shows **£10,000.00** at 169900.
+One Add this click `(58,309)` built it: `08-first-debit.png` shows **£9,988.00**
+at 171100. After closing the panel `(111,39)` and withdrawing the pointer,
+`09-persistent-segment.png` shows the solid adjoining tile with the same funds
+at 172800, 1,700 batches after the debit capture, without its construction
+preview. Final host input state was physically up. No further construction,
+ride/guest interaction or progression was attempted. This establishes that
+bounded first response, not long-term simulation or the demo's time limit.
+
+Node v24.18.1 locked full build and six focused clock/input/lifetime checks
+passed. The newly built module SHA-256 was
+`080a9482eade4953e08277d88cb5ae1a2cbb82bfbaeb2a09d80358bc341e755b`.
+Its source was main `ef40094f94a04b6b74b237363418e583d331d801` plus the
+concurrent SetWindowPos3684 changes in `src/09a5d-handlers-windowpos.wat` and
+`lib/host-window.js`; exact diffs and compiler-input/runtime identities are
+retained. This is a current shared-tree result, not a clean-commit isolation
+claim for those foreign changes. They were preserved and not published here.
+No actual blocker appeared, so no repair or artificial RED/GREEN was invented.
+
+The fixture planner reported local-complete (presence/recorded sizes only).
+All 76 unique registered media inputs and 82 VFS mappings were hashed; EXE and
+SC.IDX matched the existing gameplay test's SHA-256 anchors. Other media hashes
+record this local fixture, without claiming a complete independently authenticated
+source-package pinset. No download or media archive was made. Native installer
+acceptance and source-package verification were not performed.
+
+Quit was acknowledged at 172800; runtime, driver and native supervisor all
+exited 0, both runtime pipes reached EOF, and the supervisor reported
+`leaked:false`. No failed native execution scope occurred. Box ID/state/expiry/
+stop receipt are null; no box or public deployment was created. Publication,
+bounded CI observations, exact recovery recipes and final evidence hashes are
+recorded in the run's `result.json` and supporting artifacts.
+
 ## File-access trace (2026-10-15)
 
 `scratch/runs/20261015-game-file-reads/rct/` reaches Forest Frontiers with
