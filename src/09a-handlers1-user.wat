@@ -982,7 +982,10 @@
     (local $allocation i32) (local $stage i32)
     (local $left i32) (local $top i32) (local $right i32) (local $bottom i32)
     ;; GetWindowRect(hwnd, lpRect) — fills RECT with screen coords
-    (if (i32.eqz (call $window_handle_valid (local.get $arg0)))
+    ;; A retired row can still have renderer publication during teardown.
+    (if (i32.or
+          (i32.eqz (call $window_handle_valid (local.get $arg0)))
+          (call $wnd_lookup_retired (local.get $arg0)))
       (then
         (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
