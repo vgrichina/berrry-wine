@@ -11617,6 +11617,7 @@
 
   (func $win16_GetMessage
     (local $dst i32) (local $tmp i32) (local $waited i32) (local $ask i32)
+    (local $hwnd i32) (local $min i32) (local $max i32)
     (local.set $dst (call $win16_far_to_guest
       (call $win16_arg16 (i32.const 4)) (call $win16_arg16 (i32.const 3))))
     ;; A DDEML server owes its application an XTYP_CONNECT before it agrees to
@@ -11637,9 +11638,14 @@
         (call $win16_dde_ask_enter (local.get $ask))
         (return)))
     (if (call $win16_mm_timer_run_due) (then (return)))
+    ;; Decode the far-Pascal words before call32 replaces the guest ESP.
+    ;; As in PeekMessage, HWND uses the handle map and ranges stay unsigned.
+    (local.set $hwnd (call $win16_h32 (call $win16_arg16 (i32.const 2))))
+    (local.set $min (call $win16_arg16 (i32.const 1)))
+    (local.set $max (call $win16_arg16 (i32.const 0)))
     (local.set $tmp (global.get $GUEST_STACK))
     (call $win16_call32_begin (i32.const 4))
-    (call $handle_GetMessageA (local.get $tmp) (i32.const 0) (i32.const 0) (i32.const 0)
+    (call $handle_GetMessageA (local.get $tmp) (local.get $hwnd) (local.get $min) (local.get $max)
       (i32.const 0) (i32.const 0))
     (local.set $waited (call $win16_call32_waited))
     (if (local.get $waited)

@@ -1,5 +1,44 @@
 # Message / event handling
 
+## Win16 GetMessage and PeekMessage bridge
+
+Microsoft's [Windows 3.0 SDK Reference, GetMessage and PeekMessage](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#getmessage)
+specifies window/child selection, NULL for the application's windows, inclusive
+WORD message bounds, and zero/zero for no range filter. GetMessage returns
+nonzero for an ordinary message and zero for WM_QUIT. PeekMessage additionally
+documents -1 for messages posted without a window; that historical GetMessage
+sentinel meaning is not established by this source.
+
+The SDK's Windows Calling Convention section specifies left-to-right Pascal
+arguments and callee stack cleanup. Microsoft's [C 6.0 Advanced Programming
+Techniques, sections 12.8.6–12.8.7](https://www.pcjs.org/documents/books/mspl13/c/cadvprg/)
+documents the four-byte far return address, segment-before-offset pointer
+pushes, and AX for short results (DX:AX for longs/far pointers). Thus USER.108
+has IP/CS at SP+0/+2, max/min/HWND at +4/+6/+8 and lpMsg offset/selector at
++10/+12. It returns past fourteen bytes in total. USER.109 adds the removal
+WORD nearest the return address and returns past sixteen bytes.
+
+`win16_GetMessage` reads those unsigned WORDs and maps HWND before the call32
+bridge replaces ESP, as `win16_PeekMessage` already does. The shared Win32
+handler owns filtering; the adapter narrows the resulting MSG to eighteen
+bytes and keeps the existing low-WORD return and empty-query WM_NULL bridge.
+That idle bridge is existing emulator behavior, not a Windows blocking parity
+claim. Invalid-HWND/error ordering and undocumented Win16 sentinel outcomes
+are not extended here.
+
+`test-win16-getmessage-filter.js` runs the full production source module through
+far USER thunks, checking HWND/child and high-WORD endpoint filtering, retained
+FIFO order, excluded timers, scoped idle reporting, quit, guarded MSG writes
+and Pascal stack/register restoration. Its `.cjs` companion checks actual
+adapter arguments and result narrowing through an explicit handler seam.
+The timer-lifetime extraction fixture also needs its real filtered helper and
+current dependency signatures. Once compiled, five existing assertions expose
+a separate dependency: direct `wnd_table_remove` does not cancel timers,
+including the modal `win16_destroy_finish` route and numeric-reuse cleanup.
+Those assertions remain unchanged; fixing that production lifetime behavior
+is outside the wiring-only repair. Evidence:
+`scratch/runs/win16-message-regressions-20261211T2996/`.
+
 ## WaitMessage observes new work
 
 [Microsoft WaitMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-waitmessage)
