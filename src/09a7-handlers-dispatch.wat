@@ -6010,6 +6010,13 @@
   ;; 816: GetPropA(hwnd, lpString) → HANDLE
   (func $handle_GetPropA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $idx i32)
+    ;; A retired guest row is no longer a property target, even while its
+    ;; renderer publication remains. Live destruction callbacks precede this.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     (local.set $idx (call $prop_find (local.get $arg0)
                      (call $prop_key (local.get $arg1))))
     (if (i32.lt_s (local.get $idx) (i32.const 0))
@@ -6021,6 +6028,13 @@
   ;; 817: SetPropA(hwnd, lpString, hData) → BOOL
   (func $handle_SetPropA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $key i32) (local $idx i32) (local $p i32)
+    ;; Reject before storing a key: stale admission must not add global atoms
+    ;; or recreate caller-owned properties. Absence retains its existing policy.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     (local.set $key (call $prop_key_store (local.get $arg1)))
     (local.set $idx (call $prop_find (local.get $arg0) (local.get $key)))
     (if (i32.lt_s (local.get $idx) (i32.const 0))
@@ -6482,6 +6496,13 @@
   ;; 852: RemovePropA(hwnd, lpString) → HANDLE (removed value)
   (func $handle_RemovePropA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $idx i32) (local $p i32)
+    ;; Keep retained entries under their caller's cleanup policy; admission
+    ;; after retirement must neither return nor remove their values.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     (local.set $idx (call $prop_find (local.get $arg0)
                      (call $prop_key (local.get $arg1))))
     (if (i32.lt_s (local.get $idx) (i32.const 0))
