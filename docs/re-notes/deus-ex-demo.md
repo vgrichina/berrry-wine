@@ -2079,3 +2079,69 @@ main; the ratio is what matters.
 A worktree needs `test/binaries/dlls/*` (msvcrt.dll …) for the page to launch
 Deus Ex. Without it, render.dll's DllMain hits an unimplemented msvcrt stub
 (`$handle_fallback`), and the page reports "DLL initializer did not return".
+
+## 2026-12-11: "Safari shows 10 fps" — it is the machine, not Safari
+
+The report was about 10 fps in Safari against the 30 fps measured in Chrome (D3DDrv, 32-bit). This was measured with `tools/web-hold.js` on its own dev server with Threads on, muted, using the route Esc → menu → Down×3 Enter → Training → hold Up (walk) → hold Left (turn). Playwright WebKit stands in for Safari, because Safari automation is not enabled.
+
+The ini does apply: `d3ddrv.dll` loads (softdrv loads too, as the engine always does), and d3dim draws and presents run. Evidence is in `scratch/runs/20261211T0250Z-deusex-perf/`.
+
+**Quiet laptop, load 3–6**
+
+| Scene | Chromium fps | WebKit fps | Guest CPU per present (Chromium) | Draws per present |
+|---|---|---|---|---|
+| Intro flyby (default start) | 40 | 40 | 22.5 ms | 477 |
+| Menu over the flyby | 31 | 31 | 30.8 ms | 630 |
+| Training, walking at a wall | 32 | 33.6 | 29.4 ms | 127 |
+| Training, turning in the room | 23.8 | 23.2 | 40.3 ms | 286 |
+
+In both browsers the guest Worker is busy 86–96% of the time, so the frame is guest x86 time. The other parts, per second of wall time:
+
+| Part | Chromium | WebKit |
+|---|---|---|
+| Page gap (from a slice reply to the next post) | 24–73 ms | 55–106 ms |
+| Render-Worker drain | 85 ms | 190 ms |
+| RPC wait | under 17 ms | under 17 ms |
+
+The D3D front end in WAT is under 1% of the guest Worker.
+
+Under load, as on the laptop earlier (load 40–118 from other agents' builds), Training ran at 4–10 fps in Chromium and 4–8 fps in WebKit:
+- Chromium dropped to 3.6M blocks/s, against 12.9M on the quiet laptop.
+- WebKit's page gaps grew to 250–430 ms/s, and rAF ran at 27 Hz.
+
+**Why 10 vs 30:**
+- The guest Worker is a single thread that needs 25–40 ms of CPU per frame, so on a contended laptop it gets a fraction of a core.
+- Turning in a room costs about 35% more than the walk the 30 fps figure was taken on.
+
+JavaScriptCore runs this workload as fast as V8 does. Its page and render Worker take about twice Chrome's time, but neither is on the critical path when the machine is quiet.
+
+**Profile** (Chrome, turn scene, guest Worker):
+
+| Bucket | Share | Main items |
+|---|---|---|
+| µop tier | 34% | `$uop_fast` 28.9% |
+| x87 outside the tier | ~14% | `th_fpu_mem_ro`, `fpu_exec_mem_plain`, `fpu_pc24`, `phys80` |
+| Threaded handlers | 20–25% | |
+| Hot gate | 6.8% | `branch_end_at`, `bx_hot_bump` |
+| Translation | 2.6% | |
+| D3D WAT | under 1% | |
+
+The page is 7.7% (`rgbaRect` 11% of it), and the render Worker 4.5%.
+
+**Fix: x87 under PC=24 stays in the µop tier.**
+- Direct3D sets PC=24 at CreateDevice. The guest control word read in Training is `0x003F`; during the intro it is `0x033F`.
+- Every native x87 arithmetic arm in `$uop_fast` used to send PC=24 to `$uop_x87`.
+- Now `ux-pc24-bad` (07d) does the 24-bit rounding as an f32 round trip when RC=nearest and the result is an exact zero or an f32 normal ≥ 2^-125. Otherwise it still declines.
+
+Measured on the box (fixed work: batches 340000..377000 of the Training walk, null executor):
+- Instructions: −2.23% (395.76G → 386.93G; the spread within an arm is 0.04%).
+- Cycles: median −2.5% (91.0G → 88.7G), with pairs ranging from +2.3% to −6.2% on a shared host.
+- The tests are `test-uop-compiler` `x87n-pc24` / `-rc-up` / `pc53` / `-edges`. `x87n-cw` caught a tiny product that demotes to 0 and is not exactly zero.
+
+**Next levers**, in the order the profile ranks them:
+1. Threaded x87 in `core.dll` / UnrealScript (`th_fpu_mem_ro`, `fpu_exec_mem_plain`). It runs outside any program because the code is call-heavy and has no back-edge.
+2. Hot-gate overhead (6.8%).
+3. `load32_rop` / `store32_rop` threaded memory ops.
+4. The page's `rgbaRect` and HUD.
+
+For the owner: close the agents' builds, or run them under `taskpolicy -b` / `nice`, before judging fps on the laptop.

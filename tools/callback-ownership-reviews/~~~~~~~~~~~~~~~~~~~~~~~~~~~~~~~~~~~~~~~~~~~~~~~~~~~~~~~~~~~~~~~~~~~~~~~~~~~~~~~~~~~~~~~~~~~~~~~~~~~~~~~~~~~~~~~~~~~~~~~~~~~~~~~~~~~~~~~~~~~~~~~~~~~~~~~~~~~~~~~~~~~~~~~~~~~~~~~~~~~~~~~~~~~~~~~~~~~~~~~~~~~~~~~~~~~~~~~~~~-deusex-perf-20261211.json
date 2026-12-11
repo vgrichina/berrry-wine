@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/guest-thread-host.js",
+      "name": "host-file",
+      "baseSHA256": "ca7058850c6421317cc008a1fe31ac7d3e63e394fd6b0cd92958a758e3cb9a74",
+      "sha256": "029fc9a1f1c603238c8a05db8a5befcc92f81eb0cb4339eebd0c9e27d08a1004",
+      "reason": "deusex-perf: slice() times its own post->reply round trip and the page gap since the previous reply into sliceStats (roundTripMs, gapMs), and copies the Worker's rpc.waitMs. Measurement only: no import, callback, message or lifetime change."
+    },
+    {
+      "file": "lib/guest-worker.js",
+      "name": "host-file",
+      "baseSHA256": "71e910a252ef8f36e6f24d4b3106381582d7863cdd48948eb5d810360bdbc1f8",
+      "sha256": "b592e2e87253c40b29801edce58ce2e96f9bd2c5e491fa9cf4bd0449eeb32d99",
+      "reason": "deusex-perf: the sliceDone rpc summary also carries stats.waitMs (Atomics.wait time on page answers, lib/guest-rpc.js). Measurement only: no import, callback, message or lifetime change."
+    }
+  ]
+}
