@@ -1330,25 +1330,25 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
-    ;; showCmd used to be read and dropped, so an app that saved "I was
-    ;; maximized" and set the placement back at startup got its normal rect and
-    ;; nothing else.
-    ;; Windows applies showCmd the way ShowWindow does (Wine: WINPOS_SetPlacement
-    ;; ends in ShowWindow(hwnd, showCmd)), so a hidden window given anything but
-    ;; SW_HIDE comes on screen here. WinBoard never calls ShowWindow on its main
-    ;; window: it creates it hidden, sizes the board, and shows it with
-    ;; SetWindowPlacement(SW_SHOWNORMAL) -- treating that as "not yet shown"
-    ;; left its whole board drawn into an invisible window. Same arity as
-    ;; ShowWindow, so its handler completes this call.
-    (if (i32.and
+    ;; showCmd used to be read here after callbacks; retain the early snapshot.
+    ;; WINDOWPLACEMENT accepts the ShowWindow command family. The visible
+    ;; min/max shortcut below implements 1/2/3/9 only; hide, minimize aliases
+    ;; and the remaining commands must reach the ordinary show transaction too.
+    ;; Keep the normal position transaction above and its pre-callback locals.
+    (if (i32.or
           (i32.eqz (i32.and (call $wnd_get_style (local.get $arg0)) (i32.const 0x10000000)))
-          (i32.ne (local.get $show) (i32.const 0)))
+          (i32.and
+            (i32.and (i32.ne (local.get $show) (i32.const 1))
+                     (i32.ne (local.get $show) (i32.const 2)))
+            (i32.and (i32.ne (local.get $show) (i32.const 3))
+                     (i32.ne (local.get $show) (i32.const 9)))))
       (then
         (if (call $show_window_core (local.get $arg0) (local.get $show)
               (i32.const 0) (i32.const 0) (i32.const 0) (local.get $name_ptr) (i32.const 1) (i32.const 0))
           (then
             (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))))
-        (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+        ;; The core owns placement's BOOL, including destruction failure and
+        ;; redirected WM_SHOWWINDOW/startup continuations. Do not overwrite it.
         (return)))
     ;; A window already on screen: only a command that changes the min/max
     ;; state needs forwarding.
