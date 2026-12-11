@@ -20,6 +20,31 @@ with the default (`gl-gps` unset). Exclude loading and verify gameplay
 independently of the blank image; the difference is executor CPU work and
 presentation, not a GPU timing measurement.
 
+### Threads mode: where a frame's time goes
+
+With threads on, the guest runs in a Worker and the page only orchestrates, so the HUD's `guest` bar is not the guest's CPU. The split comes from four counters, which `tools/web-hold.js` logs:
+
+- `GuestThreadHost.sliceStats` (`lib/guest-thread-host.js`):
+  - `guestMs`: time the Worker spent running x86.
+  - `roundTripMs`: post to reply, which is ≥ `guestMs` (test-worker-guest asserts this).
+  - `gapMs`: from a reply to the next slice post. This is page time: the page's own work and any idle wait for the event loop.
+  - `rpcWaitMs`: time the Worker sat in `Atomics.wait` on page RPCs (`lib/guest-rpc.js` `stats.waitMs`).
+- The render Worker's `drainMs` (`lib/gpu-stream-render-worker.js`).
+
+Read it like this:
+- If `guestMs` is near 1000 ms/s, the frame is interpreter-bound.
+- If `gapMs` is large, the page or the machine is starving the loop.
+- If `rpcWaitMs` is large, a host call is the bottleneck.
+
+The CPU profiler counts `Atomics.wait` as busy, so do not read a Worker's "self time" as work.
+
+Measured on Deus Ex, D3DDrv at 32-bit, 2026-12-11 (`scratch/runs/20261211T0250Z-deusex-perf/`):
+- The quiet M1 (load 3–6) gives Chromium 40/31/32/24 fps on intro/menu/Training-walk/Training-turn. Playwright WebKit gives 40/31/34/23.
+- The guest Worker is busy 86–96% in both browsers, with 22–40 ms of guest CPU per frame.
+- `rpcWaitMs` is under 17 ms/s. The WebKit page gap is 55–106 ms/s against 24–73 in Chromium. The render drain is 190 ms/s against 85.
+
+**JavaScriptCore is not the bottleneck for this workload.** The same Training walk at load 40–118 (other agents' builds) gave 4–10 fps in either browser. That is the "Safari 10 fps" report: a single-thread-bound Worker on a contended laptop.
+
 ### Streaming a real session
 
 `?debug&perf&perf-stream` posts batched samples to `tools/dev-server.js`, which prints one line per second and can append NDJSON. Use it when someone reports jank *they* experienced — a scripted run is a different session on a different machine load:

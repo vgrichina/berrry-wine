@@ -5804,6 +5804,10 @@ async function main() {
   // D3D9/D3D8 presents so far (09akg stat 4), for --cpu-window.
   const d3d9Frames = () => instance.exports.d3d9_gps_stat
     ? instance.exports.d3d9_gps_stat(4) >>> 0 : 0;
+  // D3DIM (DX2-7) presents so far (09abg d3dim_gps_stat 6), for --cpu-window:
+  // the per-frame denominator of a DX7 game (Deus Ex D3DDrv, Giants).
+  const d3dimFrames = () => instance.exports.d3dim_gps_stat
+    ? instance.exports.d3dim_gps_stat(6) >>> 0 : 0;
   // D3D9/D3D8 draws so far (stat 0): draws per present, for --cpu-window.
   const d3d9Draws = () => instance.exports.d3d9_gps_stat
     ? instance.exports.d3d9_gps_stat(0) >>> 0 : 0;
@@ -9215,11 +9219,11 @@ async function main() {
       break;
     }
     for (const w of CPU_WINDOWS) {
-      if (!w.cpu && !w.done && batch >= w.start) { w.cpu = process.cpuUsage(); w.wall = performance.now(); w.d9 = d3d9Frames(); w.draws = d3d9Draws(); w.blocks = guestBlocks(); }
+      if (!w.cpu && !w.done && batch >= w.start) { w.cpu = process.cpuUsage(); w.wall = performance.now(); w.d9 = d3d9Frames(); w.dim = d3dimFrames(); w.draws = d3d9Draws(); w.blocks = guestBlocks(); }
       else if (w.cpu && !w.done && batch >= w.stop) {
         const d = process.cpuUsage(w.cpu);
         w.done = true;
-        console.log(`[cpu-window] batches ${w.start}..${w.stop}: user ${(d.user / 1e6).toFixed(3)}s sys ${(d.system / 1e6).toFixed(3)}s wall ${((performance.now() - w.wall) / 1000).toFixed(3)}s d3d9-presents ${d3d9Frames() - w.d9} draws ${d3d9Draws() - w.draws} blocks ${(guestBlocks() - w.blocks) >>> 0}`);
+        console.log(`[cpu-window] batches ${w.start}..${w.stop}: user ${(d.user / 1e6).toFixed(3)}s sys ${(d.system / 1e6).toFixed(3)}s wall ${((performance.now() - w.wall) / 1000).toFixed(3)}s d3d9-presents ${d3d9Frames() - w.d9} d3dim-presents ${d3dimFrames() - (w.dim | 0)} draws ${d3d9Draws() - w.draws} blocks ${(guestBlocks() - w.blocks) >>> 0}`);
       }
     }
     if (cpuProf) {
@@ -12940,7 +12944,7 @@ if (VERBOSE) {
     if (!w.cpu || w.done) continue;
     const d = process.cpuUsage(w.cpu);
     w.done = true;
-    console.log(`[cpu-window] batches ${w.start}..run end (asked ${w.stop}): user ${(d.user / 1e6).toFixed(3)}s sys ${(d.system / 1e6).toFixed(3)}s wall ${((performance.now() - w.wall) / 1000).toFixed(3)}s d3d9-presents ${d3d9Frames() - w.d9} draws ${d3d9Draws() - w.draws} blocks ${(guestBlocks() - w.blocks) >>> 0}`);
+    console.log(`[cpu-window] batches ${w.start}..run end (asked ${w.stop}): user ${(d.user / 1e6).toFixed(3)}s sys ${(d.system / 1e6).toFixed(3)}s wall ${((performance.now() - w.wall) / 1000).toFixed(3)}s d3d9-presents ${d3d9Frames() - w.d9} d3dim-presents ${d3dimFrames() - (w.dim | 0)} draws ${d3d9Draws() - w.draws} blocks ${(guestBlocks() - w.blocks) >>> 0}`);
   }
   // The control server would otherwise hold the process open; unref lets a
   // reply resolved in the final batch still flush while the exit path prints.

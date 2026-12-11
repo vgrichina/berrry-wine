@@ -253,6 +253,10 @@ async function launch(browser, port, app, { threaded }) {
       threaded: !!gw,
       broker: gw && gw.broker ? gw.broker.stats() : null,
       slices: gw ? gw.sliceStats.slices : 0,
+      // The time split tools/web-hold.js reads: Worker-reported guest ms, the
+      // page's post->reply round trip, page-side gap, Atomics.wait on answers.
+      split: gw ? { guestMs: gw.sliceStats.guestMs, roundTripMs: gw.sliceStats.roundTripMs,
+        gapMs: gw.sliceStats.gapMs, rpcWaitMs: gw.sliceStats.rpcWaitMs } : null,
       windows: wine && wine.renderer && wine.renderer.windows
         ? Object.keys(wine.renderer.windows).length : 0,
       titles: wine && wine.renderer && wine.renderer.windows
@@ -477,6 +481,12 @@ async function comLoadDllProbe(browser, port) {
       check(!single.state.threaded, `${app}: control run is single-threaded`);
       check(worker.state.slices > 10, `${app}: worker executed slices`,
         `slices=${worker.state.slices}`);
+      {
+        const sp = worker.state.split || {};
+        check(sp.roundTripMs >= sp.guestMs && sp.guestMs > 0 && sp.gapMs >= 0
+          && Number.isFinite(sp.rpcWaitMs) && sp.rpcWaitMs >= 0,
+        `${app}: slice time split is consistent (round trip covers guest time)`, JSON.stringify(sp));
+      }
       check(!!worker.state.broker && worker.state.broker.missing.length === 0,
         `${app}: every host import the guest called was found`,
         worker.state.broker ? `served=${worker.state.broker.served} missing=${JSON.stringify(worker.state.broker.missing)}` : '');
