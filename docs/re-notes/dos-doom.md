@@ -56,3 +56,32 @@ seeds the lines SETUP.EXE writes for "Sound Blaster" (`dos.config` in
 IRQ 7, not SETUP's usual 5, because that is the line the toy VM's card raises
 (`SB_IRQ_VEC`). Result: 285 SB IRQs and 348 OPL key-ons in a 17 s route to
 E1M1, peak 0.34 (run `20261211T123134Z-dos-doom-dosdesk`). No game file changed.
+
+## Speed (2026-12-11, doom-speed)
+
+"Pretty slow" (11-16 fps) was two things, the first a host bug:
+
+- **Code-arena thrash.** At 10 MIPS the attract demo ran 2.5-3.5 effective
+  MIPS headless: `compileProgram` was 41% of host time, wasm 13%. Each
+  `entryFor` miss compiles the entry's reachable subgraph (~12 KB of words a
+  program here), the per-frame working set is a few MB, and the 1 MB arena
+  (`isa.THREAD_SIZE`) was recycled 40-50 times a guest second, each recycle
+  recompiling the frame loop. 8 MB: zero recycles in 30 guest s (~5.6 MB
+  held), gameplay host cost per guest second 2.8-4.1 s -> 0.22-0.33 s.
+  Commit 16f6a4bc6. Probe: count `cache.arenaResets` per guest second.
+- **Machine speed.** DOOM's game logic runs on 35 Hz tics off the PIT, so
+  MIPS only decides how many tics get drawn: changed fps in E1M1 13 at 10
+  MIPS, 25.5 at 20, 31 at 30 (quiet x86-64 box). The entry now asks for a
+  20 MIPS 486 (`mips: 20, cpu: 486`; 486 costs the host the same as 386).
+  The desktop page in Chrome on that box holds 20.1 MIPS with 317 ms guest +
+  23 ms paint per second, 66% headroom; 30 would cost 0.56 s of CPU per guest
+  s headless, and a host that falls behind slows the guest clock and the
+  sound, not just the picture. Table for every DOS title:
+  docs/dos-on-desktop.md "Machine speed per title".
+- What stays: the column drawers patch their own immediates, ~9000 SMC
+  breaks a guest second, all repaired in place by remembered plans
+  (`fastRepairs`); each is still a handback. No faster tier helps (300M
+  dispatches of attract mode, box wall s): threaded 7.8, +tree fold 12.3,
+  +region JIT 8.6 (declines: "a block of this region has no covered span"),
+  +µop 10.7 (12 heads, 30% of steps, same frame), µop-only 57.5 and a
+  different frame.

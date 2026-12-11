@@ -32,8 +32,11 @@ for (const id of dosIds) {
   // What is fetched: `#` and `%` in a DOS name (Tyrian's NEWSH#.SHP) escaped.
   assert(spec.files.every(f => decodeURIComponent(f.href) === f.url && !/[#?]/.test(f.href)), `${id}: every href is the escaped url`);
   assert.strictEqual(new Set(spec.files.map(f => f.name.toLowerCase())).size, spec.files.length, `${id}: no duplicate file`);
-  assert.strictEqual(spec.mips, 10);
-  assert.strictEqual(spec.cpu, 386);
+  // A 10 MIPS 386 unless the entry names its machine (DOOM: 20 MIPS 486).
+  assert.strictEqual(spec.mips, app.dos.mips || 10, `${id}: mips`);
+  assert.strictEqual(spec.cpu, app.dos.cpu || 386, `${id}: cpu`);
+  assert([386, 486].includes(spec.cpu), `${id}: cpu is a level the toy VM decodes`);
+  assert(spec.mips >= 1 && spec.mips <= 60, `${id}: mips is a machine speed`);
 }
 
 // Listed on the private desktop only where it is registered as DOS.

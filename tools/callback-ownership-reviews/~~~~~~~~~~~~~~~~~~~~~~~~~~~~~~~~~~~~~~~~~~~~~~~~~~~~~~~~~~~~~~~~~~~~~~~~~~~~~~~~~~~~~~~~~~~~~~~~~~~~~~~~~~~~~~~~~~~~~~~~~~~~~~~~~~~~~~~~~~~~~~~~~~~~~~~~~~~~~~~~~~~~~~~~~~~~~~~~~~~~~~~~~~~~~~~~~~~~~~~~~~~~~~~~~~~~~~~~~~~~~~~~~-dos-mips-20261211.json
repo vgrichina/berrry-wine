@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "f9195a7fb6d12160c9f7e37e6141281503c73b3d98e9fbe7d1c921a19de7bb10",
+      "sha256": "e79e19bd41fce3f35f8bb952a9f14e7816a79e0eee9a45aafc3ae7f87d38db6a",
+      "reason": "Review 20261211 doom-speed: dos_doom and dos_tyrian2000 become 20 MIPS 486 machines, six other measured dos: entries state the 10 MIPS 386 defaults; comments otherwise. Static registry data read once by lib/dos-app.js dosLaunchSpec at launch: no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}

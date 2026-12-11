@@ -110,6 +110,52 @@ in `docs/re-notes/dos-<slug>.md`.
 Only titles that reach gameplay or a usable menu are listed on the desktop.
 The rest stay registered, so that `dos-app-run.js --app=` can reach them.
 
+### Machine speed per title
+
+`dos.mips` (default 10) and `dos.cpu` (default 386; the toy VM decodes 386
+and 486) are the emulated machine; each title measured below names both. Every guest
+clock derives from `mips`, so a title paced by the PIT or the retrace keeps
+its game speed at any setting and only draws more of its frames; a title
+that times itself by counting instructions runs faster. Measured 2026-12-11
+on a quiet 4-vCPU x86-64 box (node 24 / Chrome 152, both V8): each title's
+gameplay route headless at 10/20/30 MIPS (`dos-app-run.js --mips=N
+--cpu=N`), then the desktop page itself in headless Chrome, paced, reading
+the perf HUD's per-tick guest and paint ms (run
+`20261211T1830Z-doom-speed-dos-mips`).
+
+| App id | cpu | mips | changed fps in play, 10 / 20 / 30 | Chrome: achieved MIPS, host ms per s (guest + paint), headroom | Why |
+|---|---|---|---|---|---|
+| `dos_doom` | **486** | **20** | 13 / 25.5 / 31 | 20.1, 317 + 23, 66% | 35 Hz tics, so MIPS is drawn frames. 30 costs 0.56 s of CPU per guest s headless; 20 keeps headroom for slower hosts. 486 costs the same as 386. |
+| `dos_tyrian2000` | **486** | **20** | 22.5 / 35 / 37 | 20.0, 222 + 27, 75% | Paced at ~35; at 10 it could not hold that and the game ran slow. 486 costs 22% less host than 386 (166 vs 212 ms per guest s). |
+| `dos_wolf3d` | 386 | 10 | 37 / 36 / 36 | 10.0, 290 + 23, 69% | Already at its rate; 486 costs 40% more host (742 vs 531 ms at 20). |
+| `dos_keen1` | 386 | 10 | 9 / 11 / 9 | 10.0, 71 + 60, 87% | Timer-paced. |
+| `dos_jill1` | 386 | 10 | 20 / 18 / 18 | 10.0, 117 + 28, 85% | Timer-paced. |
+| `dos_epic_pinball` | 386 | 10 | 36 / 34 / 34 | 10.0, 68 + 30, 90% | Timer-paced. |
+| `dos_lemmings` | 386 | 10 | 24 / 26 / 25 | 10.0, 64 + 72, 86% | Timer-paced. |
+| `dos_scorch` | 386 | 10 | 8.5 / 8.5 / 8 | **9.2**, 760 + 64, **18%** | Calibrates on the CPU; host cost grows with MIPS (0.72 / 1.47 / 2.74 s per guest s). Falls slightly behind even at 10: see below. |
+
+`dos_omf2097` was not re-measured and keeps the defaults.
+
+Faster toy VM tiers do not help these titles. Same fixed work per arm
+(attract mode, N dispatches, `run-dos.js`, frame hash checked equal), wall
+seconds on the same box:
+
+| Title, work | threaded (the desktop's) | +tree fold hot | +region JIT | +µop | µop-only |
+|---|---|---|---|---|---|
+| DOOM, 300M, 2 reps | **7.8** / 9.4 | 12.3 / 14.2 | 8.6 / 8.7 (declined: "no covered span") | 10.7 / 10.9 (12 heads, 30% of steps) | 57.5, **different frame** |
+| Wolf3D, 150M | **3.9** | 4.7 | 5.3 | 5.2 | 15.8 |
+| Scorch, 60M | **5.3** | 7.1 | 5.9 | 6.1 | 70.7 |
+
+Wasm is only 36-67% of these runs' wall; the rest is host work around the
+dispatch loop (handbacks, self-modifying-code repair, DOS services), which no
+compiled tier removes, and each tier adds its own profiling and build cost.
+Scorch's 18% headroom is that: its menus and turns poll through a rewritten
+`intr()` stub, ~170k handbacks a guest second, so its fix is the handback
+path, not a tier.
+
+Any `mips` change is also a host-capacity question: a page that cannot run
+the guest at its speed slows the guest clock, and the sound with it.
+
 ## Toy VM fixes this needed
 
 All of these are pinned by tests. None is specific to a game.
