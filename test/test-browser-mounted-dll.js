@@ -93,5 +93,29 @@ async function resolver(app, vfs, requests) {
   assert.deepStrictEqual(uploadRequests,[],'unrelated and builtin-only modules never fetch through private admission');
   assert.equal(uploadLoad.isMountedPrivateDll('..\\Elsewhere\\Missing.dll'),false,'private admission cannot escape the application directory');
   assert.equal(parentLoad.isMountedPrivateDll('Core.dll'),false,'a registered URL launch needs its explicit registry configuration');
+  // Registered HTTP media has the same guest application directory as an
+  // uploaded executable. Its mounted, lazy private imports must enter the
+  // graph before the loader replaces unresolved functions with API thunks.
+  const registered = new VirtualFS();
+  let privateLoads = 0;
+  registered.setLazyFile('C:\\System\\vorbisfile.dll', {size:1,
+    load:()=>{ privateLoads++; return Uint8Array.of(2); }});
+  registered.setLazyFile('C:\\System\\vorbis.dll', {size:1,load:()=>Uint8Array.of(3)});
+  registered.setLazyFile('C:\\Other\\unrelated.dll', {size:1,load:()=>Uint8Array.of(4)});
+  registered.files.set('c:\\system\\user32.dll', {data:Uint8Array.of(9)});
+  registered.files.set('c:\\system\\placeholder.dll', {data:Uint8Array.of(9),staticModule:true});
+  const registeredRequests = [], registeredLoad = await resolver({
+    exe:'test/binaries/example/installed/system/game.exe',
+    exeGuestPath:'C:\\System\\game.exe',files:[]},registered,registeredRequests);
+  const registeredGraph = await processBoot.resolveDllGraph({exeBytes:Uint8Array.of(1),
+    isLoadable:n=>dllRegistry.isLoadableDll(n)||registeredLoad.isMountedPrivateDll(n),
+    detectRequiredDlls:b=>b[0]===1?['vorbisfile.dll','user32.dll','unrelated.dll','placeholder.dll']:
+      b[0]===2?['vorbis.dll']:[],loadSpec:registeredLoad});
+  assert.deepEqual(registeredGraph.map(c=>c.name.toLowerCase()),['vorbisfile.dll','vorbis.dll'],
+    'registered URL executable must resolve mounted direct and transitive private audio imports');
+  assert.deepEqual(registeredGraph.map(c=>c.path),['c:\\system\\vorbisfile.dll','c:\\system\\vorbis.dll']);
+  assert.equal(privateLoads,1,'lazy private module materializes once for the real graph');
+  assert.deepEqual(registeredRequests,[],'mounted private audio modules need no fallback fetch');
+  assert.equal(registeredLoad.isMountedPrivateDll('..\\Other\\unrelated.dll'),false);
   console.log('PASS production child registration/mount + browser DLL resolver/graph: lazy sibling, module path, explicit paths, absent fallback, unrelated parent');
 })().catch(error => { console.error(error); process.exitCode = 1; });

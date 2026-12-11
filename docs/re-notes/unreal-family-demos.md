@@ -2839,3 +2839,16 @@ ACK are retained separately; their endpoints were closed and never reused.
 The final diagnostic quits normally at batch 401 with no tracked leaks.
 The reviewed main menu and accepted upstream PCM do **not** establish
 nonzero DirectSound output or audible playback. Investigation stops here.
+
+## UT2003 original browser audio startup (2026-12-11, task 3076)
+
+The distinct browser route exposed a private-DLL binding defect: registered
+HTTP executables' `exeGuestPath` was ignored when admitting mounted native
+dependencies, leaving Core's `ov_open` import as a fatal stub. The minimal
+browser resolver fix passes a FAIL-before/PASS-after regression. The original
+audio-enabled browser then reaches the visible menu with completed native
+three-second fade, OpenAL gain 0.1 and nonzero DirectSound/browser graph output.
+Production `-nosound` default and protected clock calibration remain unchanged.
+See [ut2003-browser-audio-20261211.md](ut2003-browser-audio-20261211.md) for
+actual module/source/media identities, concurrent-build limits, closed scopes
+and the distinction from the established CLI fade guard. No match is started.

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "03e953c27be0f07e8b314880d830f6d8df9c49ec11f2f6ae601ca8e8b34d8cf4",
+      "sha256": "18e7e91a1f11fc80c19dbadabc0611b8253877058efdbfe433cf33ebd24d3abc",
+      "reason": "Review 20261211 UT2003 browser audio startup: resolve the mounted application directory from the declared exeGuestPath for URL-backed registered executables, retaining the existing drive-qualified app.exe fallback. Existing native static dependency admission, lazy materialization, builtin-only exclusion, exact explicit path and loader initialization paths are unchanged. No callback registration, execution boundary, context restoration, guest state, clock, gain, driver selection or resource retirement changes. Production resolver/graph regression fails before and passes after for mounted direct/transitive private audio DLLs. General callback ownership remains pending."
+    }
+  ]
+}
