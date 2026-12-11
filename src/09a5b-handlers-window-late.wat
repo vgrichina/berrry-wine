@@ -1969,15 +1969,21 @@ GetTopWindow(hWnd) — 1 arg stdcall
 
   ;; 640: IsWindowEnabled
   (func $handle_IsWindowEnabled (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; Require a live row, including when its WNDPROC is zero.
-    (if (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
+    (local $enabled i32)
+    ;; Own flag, not effective input eligibility inherited from a parent.
+    ;; A retired local row cannot borrow a remaining desktop publication.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
       (then
-        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
-        (return)))
-    (i32.store offset=0 (global.get $reg_base) (select (i32.const 0) (i32.const 1)
-        (call $ctrl_style_disabled (call $wnd_get_style (local.get $arg0)))))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8))) (return)
+        (if (call $wnd_lookup_live (local.get $arg0))
+          (then (local.set $enabled
+            (i32.eqz (call $ctrl_style_disabled (call $wnd_get_style (local.get $arg0))))))
+          ;; Selector 6 requires live USER authority; a surface or an unknown
+          ;; HWND with a missing/default style must not imply enabled.
+          (else (local.set $enabled
+            (call $host_get_window_info (local.get $arg0) (i32.const 6)))))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $enabled))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
   ;; 641: GetDesktopWindow — STUB: unimplemented
