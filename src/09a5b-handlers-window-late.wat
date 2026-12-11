@@ -440,6 +440,7 @@
   (func $handle_GetWindowPlacement (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $x i32) (local $y i32) (local $right i32) (local $bottom i32)
     (local $rect_guest i32) (local $rect i32) (local $valid i32)
+    (local $minimized i32) (local $maximized i32)
     ;; Admit a live target before caller writes or invocation-owned allocation.
     ;; NULL/retired rows cannot borrow a remaining renderer publication.
     (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
@@ -462,22 +463,32 @@
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
+    ;; Preserve local/desktop placement semantics. A foreign live USER row's
+    ;; explicit show bits come from the same authority as IsIconic/IsZoomed;
+    ;; renderer existence alone cannot supply minimized/restore-to-max state.
+    (local.set $minimized (call $wnd_min_get (local.get $arg0)))
+    (local.set $maximized (call $wnd_max_get (local.get $arg0)))
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0x10000))
+                 (i32.eqz (call $wnd_lookup_live (local.get $arg0))))
+      (then
+        (local.set $minimized (call $host_get_window_info (local.get $arg0) (i32.const 7)))
+        (local.set $maximized (call $host_get_window_info (local.get $arg0) (i32.const 8)))))
     ;; length = 44
     (call $gs32 (local.get $arg1) (i32.const 44))
     ;; flags: WPF_RESTORETOMAXIMIZED (0x0002) when this icon will come back
     ;; maximized. That is the one thing an app cannot work out from showCmd.
     (call $gs32 (i32.add (local.get $arg1) (i32.const 4))
       (select (i32.const 2) (i32.const 0)
-        (i32.and (call $wnd_min_get (local.get $arg0))
-                 (call $wnd_max_get (local.get $arg0)))))
+        (i32.and (i32.ne (local.get $minimized) (i32.const 0))
+                 (i32.ne (local.get $maximized) (i32.const 0)))))
     ;; showCmd: SW_SHOWMINIMIZED(2) / SW_SHOWMAXIMIZED(3) / SW_SHOWNORMAL(1).
     ;; It was the constant 1, so an app restoring its own window from its saved
     ;; placement — how Win9x apps persist "start maximized" — always came back
     ;; normal no matter what it had been.
     (call $gs32 (i32.add (local.get $arg1) (i32.const 8))
       (select (i32.const 2)
-        (select (i32.const 3) (i32.const 1) (call $wnd_max_get (local.get $arg0)))
-        (call $wnd_min_get (local.get $arg0))))
+        (select (i32.const 3) (i32.const 1) (local.get $maximized))
+        (local.get $minimized)))
     ;; ptMinPosition = (0,0)
     (call $gs32 (i32.add (local.get $arg1) (i32.const 12)) (i32.const 0))
     (call $gs32 (i32.add (local.get $arg1) (i32.const 16)) (i32.const 0))
