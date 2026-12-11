@@ -1799,15 +1799,10 @@
   ;; 11 mul, 13 div, else (14) sub -- 06c's dedicated scalar handlers.
   (defmacro (ux-ss-arith $K $B)
     (local.set $k $K)
-    (local.set $fs $B)
-    (f32.store (local.get $n)
-      (if (result f32) (i32.eq (local.get $k) (i32.const 10))
-        (then (f32.add (f32.load (local.get $n)) (local.get $fs)))
-        (else (if (result f32) (i32.eq (local.get $k) (i32.const 11))
-          (then (f32.mul (f32.load (local.get $n)) (local.get $fs)))
-          (else (if (result f32) (i32.eq (local.get $k) (i32.const 13))
-            (then (f32.div (f32.load (local.get $n)) (local.get $fs)))
-            (else (f32.sub (f32.load (local.get $n)) (local.get $fs))))))))))
+    (local.set $xr (i32.reinterpret_f32 $B))
+    (local.set $xm (i32.load (local.get $n)))
+    (i32.store (local.get $n)
+      (sse-ss-result (local.get $k) (local.get $xm) (local.get $xr) $t)))
   ;; ---- MMX (72-77, 114): 06c's physical-image contract, call-free ----
   ;; MMn IS physical x87 slot n: its mantissa is the MMX_FILE cell, its
   ;; sign/exponent and image-valid bit live at $fpu_image_base (06

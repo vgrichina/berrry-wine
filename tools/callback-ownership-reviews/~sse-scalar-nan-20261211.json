@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/06c-mmx.wat",
+      "name": "$th_sse_rm",
+      "baseSHA256": "8fa6c37501975e6656242deb1cdc144fd02ca7fbae5bfb5a8c2143e9c3d69e93",
+      "sha256": "a2192b56cac7ca879681bd688711d4aa91040aa3169424a7d5ace8aa37253eaf",
+      "reason": "ADDSS/MULSS/SUBSS/DIVSS now pass raw operand bits to synchronous scalar value arithmetic, preserving the first NaN and quieting it under the supported reset masked environment. The existing gl32 m32 read completes before the XMM low-lane write; upper96 and all existing alignment-fault EIP writes, targets, exception boundaries and dispatch remain intact. The pure helper introduces no guest entry, callback, retained pointer or invocation state. General invocation ownership remains pending."
+    }
+  ]
+}

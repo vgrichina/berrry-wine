@@ -733,19 +733,23 @@
       (local.set $v (f32x4.mul (local.get $d) (local.get $s)))
       (br $wr))
       ;; addss
-      (local.set $v (f32x4.replace_lane 0 (local.get $d) (f32.add (f32x4.extract_lane 0 (local.get $d)) (f32x4.extract_lane 0 (local.get $s)))))
+      (local.set $v (i32x4.replace_lane 0 (local.get $d)
+        (call $sse_ss_result (i32.const 10) (i32x4.extract_lane 0 (local.get $d)) (i32x4.extract_lane 0 (local.get $s)))))
       (br $wr))
       ;; mulss
-      (local.set $v (f32x4.replace_lane 0 (local.get $d) (f32.mul (f32x4.extract_lane 0 (local.get $d)) (f32x4.extract_lane 0 (local.get $s)))))
+      (local.set $v (i32x4.replace_lane 0 (local.get $d)
+        (call $sse_ss_result (i32.const 11) (i32x4.extract_lane 0 (local.get $d)) (i32x4.extract_lane 0 (local.get $s)))))
       (br $wr))
       ;; comiss
       (call $sse_compare_flags (f32x4.extract_lane 0 (local.get $d)) (f32x4.extract_lane 0 (local.get $s)))
       (dispatch-next))
       ;; divss
-      (local.set $v (f32x4.replace_lane 0 (local.get $d) (f32.div (f32x4.extract_lane 0 (local.get $d)) (f32x4.extract_lane 0 (local.get $s)))))
+      (local.set $v (i32x4.replace_lane 0 (local.get $d)
+        (call $sse_ss_result (i32.const 13) (i32x4.extract_lane 0 (local.get $d)) (i32x4.extract_lane 0 (local.get $s)))))
       (br $wr))
       ;; subss
-      (local.set $v (f32x4.replace_lane 0 (local.get $d) (f32.sub (f32x4.extract_lane 0 (local.get $d)) (f32x4.extract_lane 0 (local.get $s)))))
+      (local.set $v (i32x4.replace_lane 0 (local.get $d)
+        (call $sse_ss_result (i32.const 14) (i32x4.extract_lane 0 (local.get $d)) (i32x4.extract_lane 0 (local.get $s)))))
       (br $wr))
       ;; divps
       (local.set $v (f32x4.div (local.get $d) (local.get $s)))
@@ -983,19 +987,23 @@
       (local.set $v (f32x4.mul (local.get $d) (local.get $s)))
       (br $wr))
       ;; addss
-      (local.set $v (f32x4.replace_lane 0 (local.get $d) (f32.add (f32x4.extract_lane 0 (local.get $d)) (f32.reinterpret_i32 (call $gl32 (local.get $addr))))))
+      (local.set $v (i32x4.replace_lane 0 (local.get $d)
+        (call $sse_ss_result (i32.const 10) (i32x4.extract_lane 0 (local.get $d)) (call $gl32 (local.get $addr)))))
       (br $wr))
       ;; mulss
-      (local.set $v (f32x4.replace_lane 0 (local.get $d) (f32.mul (f32x4.extract_lane 0 (local.get $d)) (f32.reinterpret_i32 (call $gl32 (local.get $addr))))))
+      (local.set $v (i32x4.replace_lane 0 (local.get $d)
+        (call $sse_ss_result (i32.const 11) (i32x4.extract_lane 0 (local.get $d)) (call $gl32 (local.get $addr)))))
       (br $wr))
       ;; comiss
       (call $sse_compare_flags (f32x4.extract_lane 0 (local.get $d)) (f32.reinterpret_i32 (call $gl32 (local.get $addr))))
       (dispatch-next))
       ;; divss
-      (local.set $v (f32x4.replace_lane 0 (local.get $d) (f32.div (f32x4.extract_lane 0 (local.get $d)) (f32.reinterpret_i32 (call $gl32 (local.get $addr))))))
+      (local.set $v (i32x4.replace_lane 0 (local.get $d)
+        (call $sse_ss_result (i32.const 13) (i32x4.extract_lane 0 (local.get $d)) (call $gl32 (local.get $addr)))))
       (br $wr))
       ;; subss
-      (local.set $v (f32x4.replace_lane 0 (local.get $d) (f32.sub (f32x4.extract_lane 0 (local.get $d)) (f32.reinterpret_i32 (call $gl32 (local.get $addr))))))
+      (local.set $v (i32x4.replace_lane 0 (local.get $d)
+        (call $sse_ss_result (i32.const 14) (i32x4.extract_lane 0 (local.get $d)) (call $gl32 (local.get $addr)))))
       (br $wr))
       ;; divps
       (local.set $s (call $gl128 (local.get $addr)))
@@ -1097,6 +1105,33 @@
     (call $gs128 (local.get $addr) (local.get $v))
     (dispatch-next))
 
+  ;; Scalar single arithmetic, with the same masked NaN contract as double
+  ;; arithmetic above (Intel SDM vol.1 table 4-8, formerly 4-7). Inputs are
+  ;; raw bits: Wasm arithmetic may choose either NaN, even across JIT tiers.
+  ;; R is an i32 scratch local. Inline this in the call-free uop engine too.
+  (defmacro (sse-ss-result $K $A $B $R)
+    (block (result i32)
+      (local.set $R
+        (i32.reinterpret_f32
+          (if (result f32) (i32.eq $K (i32.const 10))
+            (then (f32.add (f32.reinterpret_i32 $A) (f32.reinterpret_i32 $B)))
+            (else (if (result f32) (i32.eq $K (i32.const 11))
+              (then (f32.mul (f32.reinterpret_i32 $A) (f32.reinterpret_i32 $B)))
+              (else (if (result f32) (i32.eq $K (i32.const 13))
+                (then (f32.div (f32.reinterpret_i32 $A) (f32.reinterpret_i32 $B)))
+                (else (f32.sub (f32.reinterpret_i32 $A) (f32.reinterpret_i32 $B))))))))))
+      (if (result i32) (i32.gt_u (i32.and $A (i32.const 0x7fffffff)) (i32.const 0x7f800000))
+        (then (i32.or $A (i32.const 0x00400000)))
+        (else (if (result i32) (i32.gt_u (i32.and $B (i32.const 0x7fffffff)) (i32.const 0x7f800000))
+          (then (i32.or $B (i32.const 0x00400000)))
+          (else (if (result i32) (i32.gt_u (i32.and (local.get $R) (i32.const 0x7fffffff)) (i32.const 0x7f800000))
+            (then (i32.const 0xffc00000))
+            (else (local.get $R)))))))))
+
+  (func $sse_ss_result (param $k i32) (param $a i32) (param $b i32) (result i32)
+    (local $r i32)
+    (sse-ss-result (local.get $k) (local.get $a) (local.get $b) $r))
+
   ;; ---- Dedicated scalar handlers (478..490) ----
   ;; The decoder picks one of these instead of $th_sse_rr/rm/mr for the hot
   ;; scalar subops, so the dispatch that reached the handler already names the
@@ -1107,57 +1142,57 @@
   (func $th_addss_rr (param $op i32)
     (local $nx_fn i32) (local $nx_op i32) (local $dp i32)
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp)
-      (f32.add (f32.load (local.get $dp)) (f32.load (call $xmm_addr (local.get $op)))))
+    (i32.store (local.get $dp)
+      (call $sse_ss_result (i32.const 10) (i32.load (local.get $dp)) (i32.load (call $xmm_addr (local.get $op)))))
     (dispatch-next))
 
   (func $th_addss_rm (param $op i32)
-    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b f32)
-    (local.set $b (f32.reinterpret_i32 (call $gl32 (call $read_addr))))
+    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b i32)
+    (local.set $b (call $gl32 (call $read_addr)))
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp) (f32.add (f32.load (local.get $dp)) (local.get $b)))
+    (i32.store (local.get $dp) (call $sse_ss_result (i32.const 10) (i32.load (local.get $dp)) (local.get $b)))
     (dispatch-next))
 
   (func $th_subss_rr (param $op i32)
     (local $nx_fn i32) (local $nx_op i32) (local $dp i32)
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp)
-      (f32.sub (f32.load (local.get $dp)) (f32.load (call $xmm_addr (local.get $op)))))
+    (i32.store (local.get $dp)
+      (call $sse_ss_result (i32.const 14) (i32.load (local.get $dp)) (i32.load (call $xmm_addr (local.get $op)))))
     (dispatch-next))
 
   (func $th_subss_rm (param $op i32)
-    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b f32)
-    (local.set $b (f32.reinterpret_i32 (call $gl32 (call $read_addr))))
+    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b i32)
+    (local.set $b (call $gl32 (call $read_addr)))
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp) (f32.sub (f32.load (local.get $dp)) (local.get $b)))
+    (i32.store (local.get $dp) (call $sse_ss_result (i32.const 14) (i32.load (local.get $dp)) (local.get $b)))
     (dispatch-next))
 
   (func $th_mulss_rr (param $op i32)
     (local $nx_fn i32) (local $nx_op i32) (local $dp i32)
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp)
-      (f32.mul (f32.load (local.get $dp)) (f32.load (call $xmm_addr (local.get $op)))))
+    (i32.store (local.get $dp)
+      (call $sse_ss_result (i32.const 11) (i32.load (local.get $dp)) (i32.load (call $xmm_addr (local.get $op)))))
     (dispatch-next))
 
   (func $th_mulss_rm (param $op i32)
-    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b f32)
-    (local.set $b (f32.reinterpret_i32 (call $gl32 (call $read_addr))))
+    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b i32)
+    (local.set $b (call $gl32 (call $read_addr)))
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp) (f32.mul (f32.load (local.get $dp)) (local.get $b)))
+    (i32.store (local.get $dp) (call $sse_ss_result (i32.const 11) (i32.load (local.get $dp)) (local.get $b)))
     (dispatch-next))
 
   (func $th_divss_rr (param $op i32)
     (local $nx_fn i32) (local $nx_op i32) (local $dp i32)
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp)
-      (f32.div (f32.load (local.get $dp)) (f32.load (call $xmm_addr (local.get $op)))))
+    (i32.store (local.get $dp)
+      (call $sse_ss_result (i32.const 13) (i32.load (local.get $dp)) (i32.load (call $xmm_addr (local.get $op)))))
     (dispatch-next))
 
   (func $th_divss_rm (param $op i32)
-    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b f32)
-    (local.set $b (f32.reinterpret_i32 (call $gl32 (call $read_addr))))
+    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b i32)
+    (local.set $b (call $gl32 (call $read_addr)))
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp) (f32.div (f32.load (local.get $dp)) (local.get $b)))
+    (i32.store (local.get $dp) (call $sse_ss_result (i32.const 13) (i32.load (local.get $dp)) (local.get $b)))
     (dispatch-next))
 
   ;; MOVSS xmm,xmm keeps the destination's upper lanes.
@@ -1322,31 +1357,31 @@
     (dispatch-next))
 
   (func $th_addss_ro (param $op i32)
-    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b f32)
-    (local.set $b (f32.reinterpret_i32 (call $gl32 (call $sse_ro_addr (local.get $op)))))
+    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b i32)
+    (local.set $b (call $gl32 (call $sse_ro_addr (local.get $op))))
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp) (f32.add (f32.load (local.get $dp)) (local.get $b)))
+    (i32.store (local.get $dp) (call $sse_ss_result (i32.const 10) (i32.load (local.get $dp)) (local.get $b)))
     (dispatch-next))
 
   (func $th_subss_ro (param $op i32)
-    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b f32)
-    (local.set $b (f32.reinterpret_i32 (call $gl32 (call $sse_ro_addr (local.get $op)))))
+    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b i32)
+    (local.set $b (call $gl32 (call $sse_ro_addr (local.get $op))))
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp) (f32.sub (f32.load (local.get $dp)) (local.get $b)))
+    (i32.store (local.get $dp) (call $sse_ss_result (i32.const 14) (i32.load (local.get $dp)) (local.get $b)))
     (dispatch-next))
 
   (func $th_mulss_ro (param $op i32)
-    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b f32)
-    (local.set $b (f32.reinterpret_i32 (call $gl32 (call $sse_ro_addr (local.get $op)))))
+    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b i32)
+    (local.set $b (call $gl32 (call $sse_ro_addr (local.get $op))))
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp) (f32.mul (f32.load (local.get $dp)) (local.get $b)))
+    (i32.store (local.get $dp) (call $sse_ss_result (i32.const 11) (i32.load (local.get $dp)) (local.get $b)))
     (dispatch-next))
 
   (func $th_divss_ro (param $op i32)
-    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b f32)
-    (local.set $b (f32.reinterpret_i32 (call $gl32 (call $sse_ro_addr (local.get $op)))))
+    (local $nx_fn i32) (local $nx_op i32) (local $dp i32) (local $b i32)
+    (local.set $b (call $gl32 (call $sse_ro_addr (local.get $op))))
     (local.set $dp (call $xmm_addr (i32.shr_u (local.get $op) (i32.const 4))))
-    (f32.store (local.get $dp) (f32.div (f32.load (local.get $dp)) (local.get $b)))
+    (i32.store (local.get $dp) (call $sse_ss_result (i32.const 13) (i32.load (local.get $dp)) (local.get $b)))
     (dispatch-next))
 
   (func $th_comiss_ro (param $op i32)
