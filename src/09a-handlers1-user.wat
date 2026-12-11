@@ -1115,8 +1115,10 @@
   ;; Returns NULL if hDlg is 0 or child not found; otherwise real control HWND
   (func $handle_GetDlgItem (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $result i32)
-    ;; NULL parent → no dialog → return NULL
-    (if (i32.eqz (local.get $arg0))
+    ;; A retired parent cannot supply controls while its row is still linked.
+    ;; Keep the existing policy for absent/renderer-only parent handles.
+    (if (i32.or (i32.eqz (local.get $arg0))
+                (call $wnd_lookup_retired (local.get $arg0)))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
@@ -1125,6 +1127,10 @@
     ;; makes later APIs like SetWindowTextA report success against a non-window,
     ;; which hides missing-template/control bugs from the app.
     (local.set $result (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))
+    ;; DestroyWindow retires a control before unlinking its ID record. Keep
+    ;; the helper's current ID/duplicate ordering, but never return that HWND.
+    (if (call $wnd_lookup_retired (local.get $result))
+      (then (local.set $result (i32.const 0))))
     (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))  ;; stdcall, 2 args
   )
