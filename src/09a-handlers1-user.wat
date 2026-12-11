@@ -1591,15 +1591,24 @@
 
   ;; CloseWindow(hWnd) — despite the name, Win32 minimizes the window.
   (func $handle_CloseWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $top i32) (local $slot i32)
-    (local.set $slot (call $wnd_table_find (local.get $arg0)))
-    (if (i32.and (i32.lt_s (local.get $slot) (i32.const 0))
-                 (i32.eqz (call $host_get_window_info (local.get $arg0) (i32.const 4))))
+    (local $top i32) (local $slot i32) (local $valid i32)
+    ;; NULL can find an empty slot, not a window. A retired guest row also
+    ;; outranks a lingering host mirror; a live row needs no nonzero WNDPROC.
+    ;; Preserve the supported renderer-only fallback before any minimize effect.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (i32.eqz (local.get $valid))
       (then
         (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
         (return)))
+    (local.set $slot (call $wnd_table_find (local.get $arg0)))
     ;; Use the same browser-side transition as SC_MINIMIZE and retain the
     ;; guest-visible bit queried by IsIconic/GetWindowPlacement.
     (call $host_sys_command (local.get $arg0) (i32.const 0xF020)) ;; SC_MINIMIZE
