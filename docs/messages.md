@@ -71,6 +71,36 @@ messages in FIFO order. Existing full DX:AX, callback reentry, nested destinatio
 and Pascal frame assertions remain in place. Evidence:
 `scratch/runs/win16-mouseactivate-filter-20261211T3008/`.
 
+## Win16 modal TIMERPROC dispatch
+
+Microsoft's [Windows 3.0 SDK, DispatchMessage and SetTimer](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#settimer)
+specifies that a callback-bearing WM_TIMER calls the callback instead of the
+window procedure, permits timers without an associated window, and defines a
+far Pascal callback with HWND, WORD message, integer ID and DWORD current time.
+The [TIMERPROC reference](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nc-winuser-timerproc)
+defines that time in the GetTickCount millisecond domain.
+
+The Win16 modal pump reaches `win16_dlg_route` through the shared GetMessage
+bridge, bypassing USER.114 DispatchMessage. Its TIMERPROC exception must precede
+HWND lookup, dialog selection and native dispatch, including for NULL HWND.
+The route recognizes the same nonzero far-selector callback representation as
+USER.114, samples `host_get_ticks` once, and reuses `win16_dlg_send` and its
+invocation's modal continuation. The existing entry narrows HWND/ID to WORDs
+and pushes the tick DWORD; the guest's RETF 10 removes the Pascal arguments.
+Callback-free window timers and opaque non-timer payloads retain their routing.
+
+`test-win16-modal-timer-routing.js` loads a generated NE guest into the whole
+canonical module without added exports or source replacement. Actual far USER
+calls exercise queued NULL/dialog/child callbacks, a generated NULL-HWND timer,
+GetTickCount comparison, nested DispatchMessage callback entry, RETF cleanup,
+EndDialog and register restoration. Ordinary dialog/child timers and thread
+messages without callable callbacks are negative controls. The `.cjs` companion
+retains the original routing/frame assertions and adds NULL/no-procedure
+controls. Before the fix no TIMERPROC runs and callback-bearing window timers
+reach WNDPROC; after the fix both suites pass. The separate legacy WM_NULL
+DispatchMessage fixture remains unpromoted with its failures unchanged.
+Evidence: `scratch/runs/win16-modal-timerproc-20261211T3012/`.
+
 ## Window timer retirement
 
 [DestroyWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-destroywindow)

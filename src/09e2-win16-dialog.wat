@@ -453,6 +453,17 @@
         ;; being handed the same message shows up here as a count that never
         ;; falls.
         (call $host_log_i32 (global.get $post_queue_count))))
+    ;; DispatchMessage's WM_TIMER exception precedes all window routing,
+    ;; including NULL-HWND thread timers. A valid Win16 callback has a far
+    ;; selector (offset zero is valid). TIMERPROC uses the same ten Pascal
+    ;; argument bytes as WNDPROC, with current ticks replacing the pointer;
+    ;; its RETF 10 resumes this invocation's ordinary modal pump frame.
+    (if (i32.and (i32.eq (local.get $msg) (i32.const 0x0113))
+          (i32.ne (i32.shr_u (local.get $lparam) (i32.const 16)) (i32.const 0)))
+      (then
+        (call $win16_dlg_send (local.get $lparam) (local.get $hwnd) (local.get $msg)
+          (local.get $wparam) (call $host_get_ticks))
+        (return (i32.const 1))))
     (if (i32.eq (local.get $hwnd) (local.get $dlg))
       (then
         ;; A DLGPROC is not a window procedure: USER's DefDlgProc is, and it
