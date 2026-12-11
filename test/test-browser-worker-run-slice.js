@@ -42,8 +42,20 @@ assert.strictEqual(shell.selectedRunSlice('jazz2_demo', true), 100000,
   'a confirmed Jazz guest Worker uses 100k');
 assert.strictEqual(shell.selectedRunSlice('halflife_uplink', false), 10000,
   'cooperative Uplink gives OpenGL enough work per slice for gameplay');
-assert.strictEqual(shell.selectedRunSlice('halflife_uplink', true), 10000,
-  'the Worker override is app-scoped');
+// A cooperative-only budget below the default protects the page thread; it
+// must not cap a guest Worker, whose slices are page round trips. Quake II/III
+// at 10k ran ~0.8ms Worker slices, ~25 round trips per frame.
+assert.strictEqual(shell.selectedRunSlice('halflife_uplink', true), 100000,
+  'a cooperative-only budget does not cap the Worker (renderer policy refines it later)');
+for (const id of ['quake2_demo', 'quake3_demo']) {
+  assert.strictEqual(resolveRunSlice(id, false, false), 10000, `${id} keeps its cooperative 10k`);
+  assert.strictEqual(resolveRunSlice(id, false, true), 100000, `${id} Worker slices use the default`);
+  assert.strictEqual(shell.selectedRunSlice(id, true), 100000, `${id} Auto in Threads mode`);
+}
+assert.strictEqual(resolveRunSlice('cue:speed-demons', false, true), 500000,
+  'a cooperative budget above the default still applies to the Worker');
+assert.strictEqual(resolveRunSlice('jazz2_demo', false, true), 100000,
+  'an explicit worker budget wins');
 assert.strictEqual(shell.selectedRunSlice('cue:speed-demons', false), 500000,
   'Speed Demons Auto uses the measured installer/gameplay budget');
 assert.strictEqual(shell.selectedRunSlice(

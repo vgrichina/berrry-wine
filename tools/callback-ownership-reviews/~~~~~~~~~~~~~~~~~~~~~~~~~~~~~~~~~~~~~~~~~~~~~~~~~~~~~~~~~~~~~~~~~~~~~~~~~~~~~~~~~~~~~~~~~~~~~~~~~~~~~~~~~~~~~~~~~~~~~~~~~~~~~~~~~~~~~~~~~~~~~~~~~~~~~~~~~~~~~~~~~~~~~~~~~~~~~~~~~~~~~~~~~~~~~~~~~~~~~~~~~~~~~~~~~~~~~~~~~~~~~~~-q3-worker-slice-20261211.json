@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "ed7ab220b18356b283c65adbf1cc068214625deb4ce66b117ab4ff891395738f",
+      "sha256": "3dc6675cc6694a0b6aa63aa9a25471ce1fe112473b700beaedfaba4174bda00a",
+      "reason": "Review 20261211 q3-fps: resolveRunSlice() no longer returns a cooperative budget below DEFAULT_RUN_SLICE in Worker mode (Quake II/III and Uplink ran 10k-block guest-Worker slices). Pure slice-budget policy: no callback registration, delivery, guest entry or lifetime change; slice boundaries stay invisible to the guest."
+    }
+  ]
+}
