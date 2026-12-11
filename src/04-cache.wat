@@ -2168,9 +2168,47 @@
   ;; could read the target's no-bump mark -- debug/yield guards, budget, SBH,
   ;; nothing compiled yet -- so every taken transfer still counts once, as it
   ;; did from $branch_end_diag (a run under --handler-hist or --break still
-  ;; finds the same heads).
+  ;; finds the same heads). Under --uop-desk-bump the desk counts these, once,
+  ;; when the target is entered.
   (func $uop_fast_bump
-    (if (global.get $uop_fast) (then (call $bx_hot_bump (global.get $eip)))))
+    (if (i32.and (global.get $uop_fast) (i32.eqz (global.get $uop_desk_bump)))
+      (then (call $bx_hot_bump (global.get $eip)))))
+
+  ;; --uop-desk-bump (set_uop_desk_bump): $run's desk counts its entries
+  ;; toward the hot gate too. OFF by default, because counting them is
+  ;; measured to cost more than it buys (docs/uop-tier-design.md section 37.8).
+  ;;
+  ;; The gate counts only taken transfers through $branch_end_at. Every
+  ;; transfer that does not dispatch its target itself comes through the desk
+  ;; instead and is never counted: the indirect jmp/call forms that set $eip
+  ;; and return ($th_jmp_ind, $th_call_ind_ro, $th_call_r, $th_jmp_r ...), an
+  ;; API call's return address, the first block of a batch. A head reached
+  ;; mostly that way stays cold whatever its entry rate -- Quake III's QVM
+  ;; heads 0x7b160a5f/0x7b16102e take 74%/95% of their entries through
+  ;; `jmp [mem]` and sat at a count of 0-1. Counting them does lift those to a
+  ;; median of ~109, still under the 256 threshold at the 32K age, and Q3's
+  ;; window does not move; but it changes which heads win the race in
+  ;; StarCraft, whose function-entry heads then beat the loop heads inside
+  ;; them: +1.7% instructions with the same compile count, +1.3% when only the
+  ;; indirect forms count (through $branch_end), and +13.9% when desk entries
+  ;; also leave the age clock alone. Kept as a knob for the day attempts are
+  ;; cheap enough to admit more heads (section 37.7).
+  (global $uop_desk_bump (mut i32) (i32.const 0))
+  (func (export "set_uop_desk_bump") (param $on i32)
+    (global.set $uop_desk_bump (i32.ne (local.get $on) (i32.const 0))))
+
+  ;; The desk's bump ($run, after $page_resolve, under $uop_fast and
+  ;; $uop_desk_bump). $t is the resolve of $eip, unmarked (bit 0 clear) or 0
+  ;; for nothing compiled yet; the result is the resolve to run, done again
+  ;; when the bump reached $uop_try, which may have installed a program and
+  ;; retired the block $t named.
+  (func $desk_hot_bump (param $t i32) (result i32)
+    (local $p i32)
+    (local.set $p (global.get $bx_walk_hot_probes))
+    (call $bx_hot_bump (global.get $eip))
+    (if (i32.ne (local.get $p) (global.get $bx_walk_hot_probes))
+      (then (local.set $t (call $page_resolve (global.get $eip)))))
+    (local.get $t))
 
   (func $branch_end_at (param $patch_at i32) (param $shift i32) (param $tag i32)
      (local $nx_fn i32) (local $nx_op i32) (local $t i32)

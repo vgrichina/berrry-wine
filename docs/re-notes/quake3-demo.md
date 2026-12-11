@@ -328,3 +328,15 @@ A quarter of the guest worker was the WAT GL front end. We did not advertise
 
 The rest of the guest worker's time is x86 emulation of the engine. Breakdown,
 A/B and counts: [quake3-webgl-where-time-goes-20261210.md](quake3-webgl-where-time-goes-20261210.md).
+
+### QVM heads and the µop hot gate (2026-12-11)
+
+The hot QVM heads in q3dm1's window (`0x7b160a5f`, `0x7b16102e`, in the heap
+code Q3 JIT-compiles) are entered mostly through `jmp [mem]`: 74% and 95% of
+their entries. That handler returns to `$run`'s desk, which does not count
+toward the µop hot gate, so their count sat at 0–1. `--uop-desk-bump` counts
+desk entries: the count then reaches a median of ~109, still under the 256
+threshold at the default 32K age, and the window's instructions do not move.
+The knob is off by default because it costs StarCraft. Per-path table and
+arms: [uop-tier-design.md §37.8](../uop-tier-design.md); evidence
+`scratch/runs/20261211T0200Z-uop-bump/`.
