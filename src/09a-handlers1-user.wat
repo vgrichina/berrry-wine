@@ -941,6 +941,10 @@
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
     (if (i32.or (i32.eqz (local.get $arg1)) (i32.le_s (local.get $arg2) (i32.const 0)))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
+    ;; Retirement precedes class-row unlinking and renderer unpublication.
+    ;; Neither retained metadata nor the host may revive this HWND's name.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)) (return)))
     ;; Preserve registered-class precedence, but write through guest memory
     ;; authority: a HEAP_SHARED destination has no linear WASM address.
     (local.set $src (call $wnd_registered_class_name (local.get $arg0)))
