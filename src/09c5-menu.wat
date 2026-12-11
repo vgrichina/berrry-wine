@@ -5509,8 +5509,18 @@
   ;; 650: DrawMenuBar. Menu chrome is WAT-owned, so redraw it synchronously and
   ;; tell the renderer that the non-client surface changed.
   (func $handle_DrawMenuBar (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $src i32)
-    (if (i32.eq (call $wnd_table_find (local.get $arg0)) (i32.const -1))
+    (local $src i32) (local $valid i32)
+    ;; Lookup finds empty slots for NULL; it is not target admission. Retired
+    ;; guest rows also outrank lingering host windows. Keep renderer-only
+    ;; lifetimes supported, as for SetMenu, before touching menu or paint state.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (i32.eqz (local.get $valid))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
       (else
         ;; A bar built from CreateMenu/AppendMenu is a snapshot taken at

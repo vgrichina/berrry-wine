@@ -425,3 +425,13 @@ parent with a foreign-thread child. No real Windows reference trace or Win98
 numeric foreign-thread error mapping is claimed.
 
 Evidence: `scratch/runs/destroywindow-guest-thread-20261211T3044/`.
+
+## DrawMenuBar target admission
+
+`handle_DrawMenuBar` validates the target lifetime before reading or publishing
+menu snapshots, painting chrome or invalidating the host frame. NULL is not a
+window even though `wnd_table_find(0)` locates an empty slot. Retired local rows
+are rejected; live rows and existing renderer-only registrations remain
+supported, including windows without menus. Public guest lifecycle and changed
+menu controls precede the supplementary extraction checks. See the
+[contract, reproduction and fixture corrections](re-notes/drawmenubar-invalid-window-20261211.md).
