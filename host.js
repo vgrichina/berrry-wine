@@ -222,6 +222,18 @@ const WORKER_MAIN_ASLEEP_HOLD_MS = 16;
 // ends after this long at the latest, so per-instance state that is only
 // synced at slice boundaries -- the loaded-DLL count -- is never staler.
 const WORKER_FREE_RUN_SLICE_MS = 50;
+// The guest main thread's Worker slice is sized by time: each completed slice
+// re-learns how many blocks fill WORKER_SLICE_TARGET_MS. Every slice is a
+// round trip through the page (post, the page's step work, reply), which
+// leaves the Worker idle for it, so the app's configured block count may only
+// start the controller off, not cap it -- an auto budget may grow up to
+// WORKER_SLICE_GROWTH times it. UT2003 on x86-64 Chrome (2026-12-11): 100k
+// blocks was 5-8 ms, 127-196 round trips/s, the Worker idle 5.8-13.8% of
+// wall; growing to 12 ms halved the trips and cut the benchmark's median
+// span 18% (docs/re-notes/ut2003-browser-frame-20261211.md). An explicitly
+// chosen slice size stays a hard cap.
+const WORKER_SLICE_TARGET_MS = 12;
+const WORKER_SLICE_GROWTH = 8;
 // A boundary that finds a frame waiting publishes it at once, instead of
 // arming a rAF, when nothing has been uploaded for this long: the display is
 // idle, so there is nothing to coalesce with, and the rAF would only add up
@@ -1283,6 +1295,9 @@ class WineAssembly {
     this.moduleMap = [];
     this._wasmModule = null;
     this.stepsPerSlice = 100000;
+    // True when the user chose the slice size (debug toolbar): Worker mode
+    // then never grows past it (WORKER_SLICE_GROWTH).
+    this.stepsPerSliceFixed = false;
     this.guestTickPollStride = WineAssembly.GUEST_TICK_POLL_STRIDE;
     // Browser-shell may tune cooperative scheduling when a game replaces its
     // renderer in-process. The GL bridge reports context lifetime without
@@ -6708,13 +6723,15 @@ class WineAssembly {
           });
         }
         const configuredSteps = Math.max(1000, (self.stepsPerSlice | 0) || stepsPerSlice);
-        if (self._workerAdaptiveCeiling !== configuredSteps) {
-          self._workerAdaptiveCeiling = configuredSteps;
+        const sliceCeiling = self.stepsPerSliceFixed
+          ? configuredSteps : configuredSteps * WORKER_SLICE_GROWTH;
+        if (self._workerAdaptiveCeiling !== sliceCeiling) {
+          self._workerAdaptiveCeiling = sliceCeiling;
           self._workerAdaptiveSteps = configuredSteps;
         }
         const inputBurstSlice = (self._workerInputBurstSlices | 0) > 0;
         const adaptiveSteps = Math.max(1000,
-          Math.min(configuredSteps, self._workerAdaptiveSteps | 0 || configuredSteps));
+          Math.min(sliceCeiling, self._workerAdaptiveSteps | 0 || configuredSteps));
         const steps = inputBurstSlice ? Math.min(adaptiveSteps, 1000) : adaptiveSteps;
         // The guest's main thread and every thread it created run AT THE SAME
         // TIME — that is the whole of phase 2. Awaiting them together rather
@@ -6900,8 +6917,8 @@ class WineAssembly {
         const ranBlocks = r.trapped ? 0 : r.blocks | 0;
         const ranMs = Number(r.ms) || 0;
         if (!inputBurstSlice && ranBlocks >= steps * 0.75 && ranMs > 0) {
-          const measured = Math.round((ranBlocks * 12 / ranMs) / 1000) * 1000;
-          self._workerAdaptiveSteps = Math.max(1000, Math.min(configuredSteps, measured));
+          const measured = Math.round((ranBlocks * WORKER_SLICE_TARGET_MS / ranMs) / 1000) * 1000;
+          self._workerAdaptiveSteps = Math.max(1000, Math.min(sliceCeiling, measured));
         }
         // Nothing ran this step while threads are still mid-slice: park until
         // one of them finishes (or the main thread's Sleep is up) rather than

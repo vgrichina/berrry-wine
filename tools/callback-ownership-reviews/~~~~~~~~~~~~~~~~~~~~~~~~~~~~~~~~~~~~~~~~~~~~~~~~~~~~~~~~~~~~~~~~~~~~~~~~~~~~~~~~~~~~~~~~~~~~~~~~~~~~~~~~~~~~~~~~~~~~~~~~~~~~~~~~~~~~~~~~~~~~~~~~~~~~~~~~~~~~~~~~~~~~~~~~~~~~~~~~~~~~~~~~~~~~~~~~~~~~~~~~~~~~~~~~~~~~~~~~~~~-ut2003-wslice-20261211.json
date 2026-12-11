@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "d5bb525917c2bd00de0e51f90171e7c73658be8df20fa9361574c07db400869c",
+      "sha256": "7787c4fdda29559cbf4151ef9e006a30c887840a3e50643e32d5d04bde9f23f7",
+      "reason": "Review 20261211 ut2003-browser: _runThreaded's adaptive guest-main Worker slice may grow up to WORKER_SLICE_GROWTH (8x) the configured stepsPerSlice to reach its 12ms target, unless stepsPerSliceFixed. Pure slice-budget policy: no callback registration, delivery, guest entry or lifetime change; slice boundaries stay invisible to the guest."
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "97c7e0817e07ed68700b09b95910b0601e960645d16559877f71c93e6ff5169a",
+      "sha256": "a996d4609d671a216575162c9914e75c96e8a16276f4f06561c0d81cabba22d2",
+      "reason": "Review 20261211 ut2003-browser: sets wine.stepsPerSliceFixed from the toolbar slice-size select (non-Auto = hard cap) at launch and in applyRunSlice. Configuration flag only: no callback registration, delivery, guest entry or lifetime change."
+    }
+  ]
+}
