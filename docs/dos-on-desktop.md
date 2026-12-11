@@ -101,7 +101,7 @@ in `docs/re-notes/dos-<slug>.md`.
 | `dos_lemmings` | Lemmings demo | mouse, AdLib | level running, mouse works |
 | `dos_scorch` | Scorched Earth 1.5 | mode X 360x480, keyboard menus | a round played (slow under host load) |
 | `dos_doom` | DOOM 1.9 shareware | DOS/4GW, 8259 ISR | E1M1 gameplay with SB effects and OPL music, from a seeded `DEFAULT.CFG` (SB 220h/IRQ 7/DMA 1) |
-| `dos_omf2097` | One Must Fall 2097 | DOS/4GW, SB setup | setup and launcher; the game stalls after "Regular Game" |
+| `dos_omf2097` | One Must Fall 2097 | DOS/4GW, SB setup, EXEC chain | setup, launcher, DOS/4GW intro and title; a fight not yet reached |
 | `dos_tyrian2000` | Tyrian 2000 | Borland RTM / DPMI16 | see `docs/re-notes/dos-tyrian2000.md` |
 
 Only titles that reach gameplay or a usable menu are listed on the desktop.
@@ -136,9 +136,17 @@ All of these are pinned by tests. None is specific to a game.
    the exception path, unwound a frame 4 bytes off and IRETD'd into V86 mode.
    Delivery is unchanged (the ISR does not gate it); only reads are now real.
 7. **F11/F12** scancodes (57h/58h) in `live.js`.
+8. **Host writes drop compiled code** (`dos.js` `hostWrites`/`noteHostWrite`,
+   `dos-loop.js` `dropHostWrites`). Only the guest's own stores into compiled
+   code dropped it. An EXEC'd image and a file read are host writes, so a
+   second child loaded at the segment a first child had just exited from ran
+   the first child's cached traces. One Must Fall's launcher runs SETUP.EXE
+   and then FILE0001.EXE at the same PSP, and FILE0001 ran off into SETUP's
+   code after one INT 21h: the "stall after Regular Game".
 
 Tests: `test/test-dos-app-spec.js` (registry, spec, fit, script, routing),
 `test/test-toyvm-dos-keyboard-chain.js` (fixes 1-4, with a real INT 9 hook
 guest), and `test/test-toyvm-volatile-memo.js` (fix 5; a stale reuse would
-give the wrong sums), `test/test-toyvm-pic-isr.js` (fix 6), and `test/test-toyvm-seed-files.js`
+give the wrong sums), `test/test-toyvm-pic-isr.js` (fix 6), `test/test-toyvm-exec-stale-code.js`
+(fix 8; two children at one PSP), and `test/test-toyvm-seed-files.js`
 (`dos.config` seeding, and DOOM's `DEFAULT.CFG` naming the card the VM has).

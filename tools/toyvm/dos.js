@@ -1028,6 +1028,15 @@ class Machine {
     // exited with. `transfer` is how a service hands control somewhere else.
     this.execStack = []; this.lastExitCode = 0; this.transfer = null;
     this.codeReloaded = false;
+    // Linear [lo, hi] ranges the HOST wrote into guest memory during the
+    // service being run: a file read, an EXEC'd image. The guest's own stores
+    // into compiled code end their block ($smc) and drop it; these do not pass
+    // through the module, so the session drains this list after every service
+    // and drops whatever it had compiled there (DosSession.dropHostWrites).
+    // Without it a second EXEC into the paragraphs a first child ran from runs
+    // the first child's traces: One Must Fall's FILE0001.EXE, loaded at the
+    // segment SETUP.EXE had just exited from, jumped into SETUP's code.
+    this.hostWrites = [];
     // How the last child ended, in AH=4Dh's terms: 0 normal, 1 Ctrl-C, 2
     // critical error, 3 terminate-and-stay-resident. See AH=4Dh.
     this.lastExitType = 0;
@@ -2369,6 +2378,7 @@ class Machine {
 
   guestWrite(linear, bytes, realWrap = false) {
     const e = this.vmExports;
+    if (bytes.length) this.noteHostWrite(linear, linear + bytes.length - 1, realWrap);
     if (!(e && e.get_cr0() < 0)) {
       if (realWrap) for (let i = 0; i < bytes.length; i++) this.mem[(linear + i) & 0xfffff] = bytes[i];
       else this.mem.set(bytes, linear);
@@ -2380,6 +2390,20 @@ class Machine {
     // state or guest bytes; no contiguous-physical-buffer assumption survives.
     for (let i = 0; i < bytes.length; i++) physical[i] = e.pg_probe((linear + i) >>> 0, 1, user);
     for (let i = 0; i < bytes.length; i++) e.pg_phys_write(physical[i], bytes[i]);
+  }
+
+  // Record a host write over [lo, hi] (linear, inclusive) for the session to
+  // invalidate compiled code under; see `hostWrites`. A real-mode write that
+  // wraps at 1MB is two ranges.
+  noteHostWrite(lo, hi, realWrap = false) {
+    // Created on first use: the tests' Object.create(Machine.prototype)
+    // fixtures never ran the constructor.
+    if (!this.hostWrites) this.hostWrites = [];
+    if (realWrap && hi > 0xFFFFF) {
+      this.hostWrites.push([lo & 0xFFFFF, 0xFFFFF], [0, hi & 0xFFFFF]);
+      return;
+    }
+    this.hostWrites.push([lo >>> 0, hi >>> 0]);
   }
 
   installIvt() {
@@ -5330,6 +5354,8 @@ class Machine {
         const childEnv = start + 1;
         const pspSeg = childEnv + envParas + 1;
         const info = loadExe(this.mem, img, { loadSeg: pspSeg + 0x10, pspSeg });
+        // The new image replaces whatever ran here before, without a guest store.
+        this.noteHostWrite(pspSeg << 4, (info.minTop << 4) - 1);
         // Max-allocation requests stop at the next held MCB, not at the global
         // DOS ceiling. COM's minimum 64KiB span was checked above as well.
         info.allocTop = Math.min(info.allocTop ?? DEFAULT_ALLOC_TOP, ceiling);

@@ -1492,6 +1492,7 @@ class DosSession {
       this.cache.flush();
       machine.codeReloaded = false;
     }
+    this.dropHostWrites();
 
     if (wsnap) {
       for (let i = 0; i < this.cache.watch.length; i++) {
@@ -1545,6 +1546,37 @@ class DosSession {
     }
   }
 
+  // Drop compiled code under every range the host wrote (Machine.hostWrites):
+  // an EXEC'd image, a file read into a code buffer. Same narrow drop as a
+  // guest self-modify break, in 512-paragraph pieces because invalidateRange
+  // takes anything wider for a program moving its image and flushes the whole
+  // cache -- which a 64KB file read into a data buffer must not cost. A range
+  // nothing was compiled over costs one map lookup per paragraph.
+  dropHostWrites() {
+    const writes = this.machine.hostWrites;
+    if (!writes || !writes.length) return;
+    const mask = this.vm.exports.get_linmask ? this.vm.exports.get_linmask() >>> 0 : 0xFFFFFFFF;
+    const { byPara } = this.cache;
+    const drop = (a, b) => {
+      for (let p = a; p <= b; p += 512 * 16) {
+        const end = Math.min(b, p + 511 * 16 + 15);
+        // Only where something is compiled: invalidateRange itself would
+        // flush everything under --smc-flush, on every file read.
+        for (let q = p >>> 4; q <= end >>> 4; q++) {
+          if (byPara.has(q)) { this.cache.invalidateRange(p, end); break; }
+        }
+      }
+    };
+    for (const [lo, hi] of writes) {
+      // The cache is keyed on masked linear addresses; a range the A20 mask
+      // folds over 1MB is two pieces.
+      const a = (lo & mask) >>> 0, b = (hi & mask) >>> 0;
+      if (b >= a) drop(a, b);
+      else { drop(a, (mask & 0xFFFFF) >>> 0); drop(0, b); }
+    }
+    writes.length = 0;
+  }
+
   // One turn of the cycle. Returns 'int' if it serviced one, 'ran' if it ran a
   // slice of guest code, 'done' if there was nothing to do.
   step() {
@@ -1571,6 +1603,9 @@ class DosSession {
     // resolve turns into hundreds of thousands of them.
     if (this.hooks.onEntry) this.hooks.onEntry(cs, ip, this.handbacks, this.dispatched);
 
+    // Host writes from anywhere other than a serviced INT (a mouse callback's
+    // frame, say) are dropped here, before the entry lookup can find them.
+    if (machine.hostWrites && machine.hostWrites.length) this.dropHostWrites();
     // CS's linear base and the address bus width, read fresh each slice: both
     // change under the guest's feet when it switches to protected mode or opens
     // A20, and both decide which bytes get decoded.

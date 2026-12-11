@@ -39,7 +39,10 @@ function fixture() {
   for (const n of ['ax', 'bx', 'cx', 'dx', 'si', 'di', 'bp', 'sp']) {
     registers.exports['set_' + n] = v => { values[n] = v; };
   }
-  const session = { vm: registers, machine: m, ints: 0, hooks: {}, cache: { watch: [] } };
+  // No compiled code here, so dropping the host's writes (the EXEC'd image)
+  // only consumes the list, as DosSession.dropHostWrites does.
+  const session = { vm: registers, machine: m, ints: 0, hooks: {}, cache: { watch: [] },
+    dropHostWrites() { if (m.hostWrites) m.hostWrites.length = 0; } };
   function interrupt(ax, flags, { cs = 0x110, ip = 0x2ee1, sp = 0xee0, ss = 0x100 } = {}) {
     Object.assign(values, { ax, ss, sp, gip: 0x121, cs: 0xf000,
       // INT clears live IF/TF; a caller's flags belong to its saved frame.
