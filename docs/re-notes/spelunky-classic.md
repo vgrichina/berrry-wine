@@ -5,6 +5,40 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## CLI loading register-array removal (2026-12-11, task 2924)
+
+The always-run CLI stuck detector constructed an eight-register array and
+iterated it once per batch. The released 2880 CPU profile has samples at this
+fold; a fresh original 1000-block/640x480 Loading probe counted **100000 array
+iterations in 100000 batches**. `lib/cli-register-fingerprint.js` now computes
+the same ordered i32 fold directly, with the same eight live export reads in
+the same order. The corresponding fresh probe counts **zero** register-array
+iterations. This removes one concrete piece of repeated host work; it does
+not establish how much of the earlier CLI self time it accounted for.
+
+There is no retained register, memory, process or export-function cache.
+The regression compares 10000 register sets with the former implementation,
+checks signed boundaries and equal-register cancellation, then changes live
+memory, grows its buffer, replaces a facade function and switches export
+sources. It also compares the real service-clock facade's ordered calls,
+retired work, clock readings and modeled input/publication effects. Four
+deliberate regressions (XOR, stale source cache, extra read and reordered
+registers) are rejected. Existing actual CLI input-event, finite-wait stuck,
+service-clock/WAT-clock and guest-clock tests pass, as does the Node 24 locked
+full build.
+
+Evidence: `scratch/runs/spelunky-host-overhead-20261211T2924/`. Both bounded
+original Loading runs load module
+`c68a2157c2fd170488fdbfa549087182bf85c7ec00c5902bfea0f7fb7490e8cd`
+and finish 100000 batches at the unchanged default budget, screen and service
+rate. Scheduler EIP samples, guest execution counters, Delphi fold counters
+and **18804 API calls** match exactly; the suspended sibling stays suspended.
+Both native supervisors report exit 0 and `leaked=false`. These short smokes
+show continued loading work, with zero presentations; they do not repeat or
+extend the existing first-play verdict. The after-run CPU profile is retained
+for diagnosis only. Shared-box elapsed times, especially with the before
+array probe collecting stacks, cannot support a CPU or speedup claim.
+
 ## Fresh-main native initial gameplay (2026-12-11, task 2892)
 
 **PASS: title → START → tutorial cave, first movement and jump.** Evidence:

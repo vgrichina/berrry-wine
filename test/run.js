@@ -135,6 +135,7 @@ const { APPS, resolveCopySuperops, resolveSkipIntro, withSkipIntroFiles } = requ
 const { CliVideoRecorder } = require('../lib/cli-recorder');
 const { renderTinySynthNotes } = require('../lib/tinysynth-offline');
 const { createBatchClock, createServiceClock } = require('../lib/batch-clock');
+const { cliRegisterFingerprint } = require('../lib/cli-register-fingerprint');
 const { cooperative: snapCooperative } = require('../lib/snapshot/session.js');
 const { createGuestClockSource } = require('../lib/guest-clock');
 const { createInputConsumptionTrace } = require('./input-consumption-trace');
@@ -12832,11 +12833,7 @@ if (VERBOSE) {
       // every batch at 0x4935a4 with EAX == ESI == the element pointer, so a
       // 56,640-element array walking forward read as an unchanged CPU and was
       // reported STUCK while it was making steady progress.
-      let regFp = 0;
-      for (const v of [ex.get_eax(), ex.get_ecx(), ex.get_edx(), ex.get_ebx(),
-                       ex.get_esi(), ex.get_edi(), ex.get_ebp(), ex.get_esp()]) {
-        regFp = (Math.imul(regFp, 0x01000193) ^ (v | 0)) | 0;
-      }
+      const regFp = cliRegisterFingerprint(ex);
       // A 16-bit task makes none of the calls `apiCount` counts -- that is the
       // 32-bit dispatch path, which is why every Win16 run reports "0 API
       // calls" -- so its only evidence of life was EIP and the registers, and
