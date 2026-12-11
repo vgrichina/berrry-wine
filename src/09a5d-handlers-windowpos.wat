@@ -411,13 +411,14 @@
     (local $original_flags i32)
     (local $screen i32) (local $insert_after i32) (local $windowpos i32)
     (local $old_wh i32) (local $new_wh i32) (local $old_xy i32) (local $new_xy i32)
+    (local $generation i64)
     ;; A missing target is not a successful host no-op. Reject it before
     ;; looking up geometry or sending notifications (NULL is an empty slot).
-    (if (i32.or (i32.eqz (local.get $arg0))
-          (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0)))
+    (if (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
       (then
         (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
         (return (i32.const 0))))
+    (local.set $generation (call $wnd_lookup_generation (local.get $arg0)))
     (local.set $insert_after (local.get $arg1))
     (local.set $x (local.get $arg2))
     (local.set $y (local.get $arg3))
@@ -485,11 +486,17 @@
             (i32.and (local.get $original_flags) (i32.const 0x00000210))))
         ;; A wndproc is allowed to destroy the target while processing the
         ;; synchronous changing message. Never apply its stale HWND afterward.
-        (if (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))
+        (if (i32.or (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
+              (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $arg0))))
           (then
             (call $windowpos_message_cancel (local.get $windowpos))
             (global.set $last_error (i32.const 1400)) ;; ERROR_INVALID_WINDOW_HANDLE
             (return (i32.const 0))))))
+    ;; Inserting after oneself retains the existing order. Normalize before
+    ;; SHOW reaches the host, whose visibility path can otherwise raise the
+    ;; surface while USER's self insertion retains its prior sibling rank.
+    (if (i32.eq (local.get $insert_after) (local.get $arg0))
+      (then (local.set $uFlags (i32.or (local.get $uFlags) (i32.const 4)))))
     ;; Child controls own their geometry in CONTROL_GEOM. Top-level frames do
     ;; not: their renderer window can still be at the resource-template size
     ;; while the compatibility record and client rectangle already contain
@@ -627,7 +634,11 @@
     (if (i32.eqz (local.get $result_pos))
       (then
         (call $windowpos_message_end (local.get $windowpos) (local.get $arg0))
-        (call $windowpos_finish_paint (local.get $arg0) (local.get $uFlags))))
+        ;; CHANGED can destroy/recreate the numeric HWND too. Its completed
+        ;; commit still succeeds, but paint belongs only to that lifetime.
+        (if (i32.and (call $wnd_lookup_live (local.get $arg0))
+              (i64.eq (local.get $generation) (call $wnd_lookup_generation (local.get $arg0))))
+          (then (call $windowpos_finish_paint (local.get $arg0) (local.get $uFlags))))))
     (i32.const 1))
 
   ;; Run after CHANGED returns, whether it used Win32 synchronous dispatch or
