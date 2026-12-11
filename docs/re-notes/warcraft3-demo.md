@@ -3307,3 +3307,53 @@ The locked build and controller/renderer controls pass. No new guest behavior,
 compatibility defect, snapshot, WARP or CPU result was observed; the December 4
 incomplete transition remains the last guest boundary. No identical retry.
 [Admission evidence and exclusions](warcraft3-current-prologue-gameplay-20261205.md).
+
+## First mission and ordinary movement verified, 11 December 2026
+
+Fresh execution from the current shared checkout reaches the original demo's
+**Chapter One: Chasing Visions** and accepts two opposing ordinary right-click
+move orders. The owner-authorized bounded gameplay condition is satisfied;
+no emulator compatibility change was needed or justified by this run.
+Evidence: `scratch/runs/warcraft3-first-mission-runtime-blocker-fix-20261211T3488/`.
+
+The successful `browser-02` scope starts a fresh Chrome profile and launches
+registered `warcraft3_demo`, retaining `-opengl -window`, default Worker
+execution, original audio/configuration and `expandedWorkerCodeCache: true`.
+Chrome 151 uses SwiftShader WebGL. There are no clock, timer, renderer-cap or
+guest-memory overrides, and all twelve original media hashes remain unchanged.
+The original browser route is Single Player → create/select profile `a` →
+Campaign → Prologue: Exodus of the Horde → completed chapter loading screen →
+Space. Ordinary Escape skips the visible opening cinematic through the game.
+DOM mouse/keyboard events drive the route; controls are chosen from reviewed
+composited screenshots. Raw backing-canvas PNGs can omit the browser's separate
+presentation canvas, so the retained gameplay images capture the visible DOM.
+
+`04-thrall-selected.png` shows Thrall, Level 1 Far Seer, selected near image
+`(334,476)`, with 500/500 health and 285/285 mana. A right-click at DOM
+`(480,580)` moves him to approximately image `(466,380)` in
+`05-thrall-moved.png`; the game also displays its right-click movement hint.
+A second right-click at DOM `(344,670)` returns him near `(334,476)` in
+`06-thrall-returned.png`. The Prophet's stone circle, rocks and camera remain
+fixed across these images. The HUD, health and mana remain intact. This proves
+bounded first-mission selection and movement, not combat or campaign completion.
+All physical inputs are released before normal Stop All/browser closure;
+the requested AudioContext is running, without a sound-quality claim.
+
+The actual served module is SHA-256
+`57042bbe14251cf420db5ea197e78540aca58a046fb3b1158103181c130a3834`.
+The retained compiler facts, initial Git `17f5119b` plus binary dirty patch,
+module and media hashes identify the tested shared-tree state, including foreign
+USER32 WIP. This is not an assertion that the later publication HEAD produced
+that module. The Node 24.18.1 locked full build and ten existing controller/input
+test cases pass. The initial full build's foreign EnumWindows callback-census
+failure was separately fixed by the coordinator before the passing full build.
+
+Two earlier scopes remain failures rather than gameplay evidence. A CLI run
+reached the profile panel at batch 902, then a task-local query called an
+unavailable `ctx.getThreadManager`; the guest quit normally and the driver
+reported failure. The first browser reached chapter loading before its native
+supervisor received an unexplained SIGTERM; cleanup escalated and left no
+tracked live processes. No closed endpoint was reused. The subsequent detached
+`browser-02` scope completed normally with exit 0 and `leaked:false`; all 29
+tracked process identities were independently nonlive afterward. No benchmark
+box was created (box ID/state/expiry/stop receipt are null).
