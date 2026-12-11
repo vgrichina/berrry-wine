@@ -1,5 +1,122 @@
 # Cave Story current execution, 2026-12-02
 
+## Original startup audio: initial PCM verified, 2026-12-11 (2960)
+
+**Initial Organya source PCM and passive host-output PCM tap PASS. No
+demonstrated emulator contract defect; no runtime fix. Physical speaker output,
+device mixing, real-time continuity and audiovisual synchronization remain
+unverified.** This is original Windows 98 guest sound compatibility inspection,
+not real-system input capture or exploitation. Only the original startup/title
+ran; no keys, menu selection, route, checkpoint or guest-state patch.
+
+Evidence: `scratch/runs/cave-story-original-audio-20261211T2960/`.
+Read `verification.json`, `guest3.log.gz`, `audio3.jsonl`, `state3.json`,
+`initial-audio.png` and `native3/receipt.json`. The personally viewed 640×480
+primary image shows the original Japanese title and New/Continue menu.
+
+The tested source is committed main
+`cfa8a5230907e9e53fce63257e8b80d88c0cf919`; 157 WAT inputs are individually
+verified against Git. The canonical compiler/protection/layout helper compiled
+them **in memory**, yielding module SHA-256
+`c68a2157c2fd170488fdbfa549087182bf85c7ec00c5902bfea0f7fb7490e8cd`
+(2,755,328 bytes), supplied at the normal module-read boundary. No module or
+media copy was retained. This excludes the other worker's pending message-filter
+WAT changes without editing their files or the shared build. The 15 relevant
+host/compiler files inventoried at verification match that commit; this is not
+an exhaustive runtime-read audit. All 436 manifest/media inventory paths match
+their before-run hashes, including the registered manifest. `Doukutsu.exe`
+remains `e02cc98f5914ec80abe2b6190cf158b889db08ae3fa3eb8074283495e8ad770b`.
+
+Node 24.18.1, registered `cave_story`, ACP932 and existing Japanese font,
+512 MiB, cooperative threads, default 1,000-block batches and service CPU rate
+5,000 were preserved. No locale, DLL, manifest, renderer, sound option, gain,
+clock, service price, RAM, batch budget or runtime bound was changed. Normal
+startup probes find no `Config.dat` or `mute`; no replacement was supplied.
+
+### Actual original contract
+
+- `DirectSoundCreate(NULL,...)` and cooperative level 3 return success.
+  All **472** buffer creations return S_OK: one primary plus **471** PCM
+  secondaries, each PCM tag 1, mono, 22,050 Hz, block alignment 1, unsigned
+  8-bit. Sizes vary with the original instrument/effect synthesis.
+- All **471** Lock/Unlock pairs are ordered on the same object and owner and
+  return zero. Actual locks start at offset zero, fit their allocated buffer,
+  and their Unlock byte totals equal the requested spans. No wrap/refill is
+  requested in this bounded initial path. There are **zero** host
+  `voice_refresh_ring` calls: these are prefilled instruments, not a software
+  mixer continuously refilling one output ring.
+- Original `0x41b380` loads `WAVE`/`WAVE100` and copies 0x6400 waveform bytes.
+  Organya buffer construction returns through `0x41a9d4`, Lock through
+  `0x41aab8`, Unlock through `0x41ab3d`. PixTone construction uses
+  `0x42095e`/`0x420ba4`; its initial 1,000-byte loop is valid unsigned-8 silence
+  (all 128), not evidence that the later musical voices are silent.
+- Original resource loads request `ORG`/`XXXX`, then title `ORG`/`Curly`.
+  `timeBeginPeriod` and periodic `timeSetEvent(128,10,0x41c230,0,1)` followed
+  by `(92,10,0x41c230,0,1)` succeed. The actual T1 trace calls DirectSound
+  Play/Stop/SetCurrentPosition. There are **9,889** Play entries and matching
+  total completed host play calls (one initial silent loop plus 9,888 music
+  calls). No waveOut, mmio or MCI calls were observed in the selected API trace.
+  WinMM is the note timer here; it is not a waveOut PCM stream.
+
+First non-silent source: voice 720898, 128 bytes, 122 non-silent samples,
+range 94..158, format 22,050/mono/8, selected frequency 26,560 Hz,
+SHA-256 `3d29984e5aa5059a49a4775027b5b6c313547a7c10219d45e15880bee51da055`.
+The real host Play completes with zero and marks the voice playing. Other
+initial voices include a 64-byte waveform (63 non-silent samples) and a
+10,000-byte percussion sample (8,987 non-silent samples).
+
+The existing passive host PCM tap was attached only to hash output submissions;
+it creates no AudioContext, recorder, fake driver or output device and does not
+change playback scheduling. Its first emitted span has **20,291 bytes**, 19,341
+non-silent samples, range 94..158 and SHA-256
+`aa57cd7ad7d79352f29a2390c0b7fbbaad722a31e8befbd1626c94b345f7cee3`.
+The accompanying actual gains are L 0.3050174122152026 / R 0.2672106857276376.
+Of the first 64 tap records, 63 contain non-silent samples; the remaining
+record is one sample equal to midpoint 128. All 64 have nonzero gains.
+These are **pre-gain, pre-device PCM bytes with gain metadata**, not mixed
+speaker PCM. The headless AudioContext is null. The 998 ordered diagnostic
+records preserve synchronous host completions; their `thread:0` field is a
+missing-context-ID fallback and must not be used to attribute cooperative T1.
+
+This establishes actual initial nonzero audio data beyond successful init or
+title pixels. It does not establish correct tempo, hardware consumption,
+callback timing relative to Windows, uninterrupted playback or sound-effect
+audibility. The large default-service guest-time advances and rapid note work
+are not a calibration result; any timing-quality claim still needs the owner's
+laptop/real-Windows reference work, without a rate hack here.
+
+### Failed scopes, checks and closure
+
+Scope 1's oversized 100,000-STEP request exceeded the unchanged 60-second
+controller ACK deadline; completion is UNKNOWN. It ended at batch 64,832 with
+native/controller exit 1 and no tracked leaks. Its first observer wrapped the
+outer audio-host object instead of its imports, so its empty counters are not
+PCM evidence. Its shared-build inventory was `e8f3110c...`, already different
+from committed-main `c68a...`; it is excluded from current-main qualification.
+There is no proof of a change between inventory and the actual module read.
+
+Scope 2 compiled canonical main successfully but failed before guest startup:
+the authored preload also compiled in the desktop Worker, delaying readiness
+until `Process desktop: ETIMEDOUT`. It exits 1/no tracked leaks. Scope 3 fixes
+only that authored observer setup by excluding helper Workers. Every ordinary
+STEP grants 1,000 batches; at the first returned boundary with nonzero PCM it
+captures title at 60,000, advances ten more batches, acknowledges Quit and
+exits 0/no tracked leaks. Both failed endpoints remain closed and were never
+contacted again. All recorded native identities are absent; slot 1 is released.
+
+Run-local `verify.cjs` passes Git/media identity, actual formats, valid ordered
+Lock/Unlock completions, nonzero source and tap checksums/gains, host completion
+order, normal final Quit and all three receipts. Two earlier checker assumptions
+are retained as failures: equating the foreign shared-build inventory with the
+intentional main compile, and requiring every PCM span to contain a nonzero
+sample (the one-byte midpoint span disproves that). Neither was an emulator
+regression. No tracked regression or new full-build claim is appropriate for
+this documentation-only result; no production files changed.
+
+The recovered launchers retain finite native/disk watchdogs. No snapshots,
+WARP, replay, benchmark, box, deeper cave, input qualification or public
+deployment. Box ID/state/expiry/create/delete/stop receipt are all null.
+
 Task `T-c2cdfca7-6fdf-4927-aa08-823742849143`. Evidence lives in
 `scratch/runs/20261202-cavestory-current-exec/`. This is Windows 98 emulator
 compatibility work: ordinary JP guest input exercises the original game,
