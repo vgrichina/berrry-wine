@@ -49,3 +49,91 @@ back-buffer (`0x08011020`) Lock/Unlock, and all 921 presents changed the
 picture. Elasto renders unthrottled (~3.7 frames per 200,000-block batch,
 ~54k guest blocks per frame), so a per-guest-second rate only reflects the
 batch budget. `--frame-stats` records each Flip twice; halve its raw series.
+
+## Neutral service-clock return: original collision/death path (2026-12-11)
+
+The named unresolved return from `0x41ef30` is locally explained by the
+original game's collision/death condition. Fresh current-main execution
+reached New Wave through its menus, ran neutral physics, and returned `-1`
+to `0x42c23b`. No emulator API or x86 contract defect was demonstrated.
+This establishes the local cause, **not Windows parity** of the physics or
+the abstract service clock. The established 2168 palette finding was not
+repeated, and no palette/rendering change was made.
+
+Evidence: `scratch/runs/elasto-mania-neutral-return-20261211T2952/`.
+Runtime HEAD was `5f41194dd4b1381781c8e23b95432c5a131af9ef`; the canonical
+module checked before launch and during execution was
+`c68a2157c2fd170488fdbfa549087182bf85c7ec00c5902bfea0f7fb7490e8cd`.
+Node 24.18.1, original registered EXE/manifest/settings, cooperative 512 MiB,
+640x480, default service 5000 and **unchanged default 1000-block budget**.
+No clock/rate/budget/RAM/feature adjustment, snapshot, replay, guest-state
+patch, riding input, collection, finish or new checkpoint was used.
+Disassembly and input inspection concern the Win98 x86 guest emulator only.
+
+The fresh route used balanced Enter presses: title, existing player `san`,
+Play, selected `16 New Wave`; no arrow or Space input was sent. The initial
+one-batch title pulse was consumed but missed by the game's polling; a longer
+Enter hold advanced normally. Initial level loading ended in the failure
+menu after one physics catch-up pass. One ordinary **Play again on the same
+track** supplied the finer branch/key/clock diagnosis below. Commands and
+actual replies are retained in `scope2/`.
+
+The decisive second-loop chain is:
+
+| Original site | Actual observation |
+| --- | --- |
+| `0x422874` calls `0x435ae0` for actor point `actor+0x138` | Batch 292233: collision result 1; `0x422880` executes and returns status 0. Point coordinates are `(-43.94539958640204, 23.931824247226153)`. |
+| `0x41f96d` receives `0x422810`'s result | 1693 statuses of 2, then one 0 at physics time `9.302451199997698`. |
+| `0x41fb8a` | Original instruction writes 1 through done-output pointer `0x074ff88c`, the caller's local at `esp+0x14`. |
+| `0x41f363` → `0x41f610` | Single-player mode 1; `ecx=1` is the first actor's done flag, `eax=0` the other actor's flag. Both finish-time locals are 0. |
+| `0x41f631`, then `0x41f6fa`…`0x41f722` | Clear outcome flag `0x45e4f0`, take the no-finish return, return `eax=0xffffffff`. |
+| `0x42c23b`, batch 292239 | Caller receives `-1`, outcome flags `0x45e4f0=0`, `0x45e4f4=0`. Original menu says **You Failed to Finish!** |
+
+The six actual game control-return sites `0x41f878`, `0x41f891`,
+`0x41f8d8`, `0x41f8f1`, `0x41f93e`, `0x41f94a` each returned **0 on all
+1694 calls**. Their configured DirectInput scan codes were `cd/cb/d0/c8`.
+The separate Escape exit at `0x41f723` had zero hits. All 12 host key edges
+were Enter; all were actually dequeued/routed/dispatched. At closure the
+observed input queues were empty, physical keys released, the same live
+focused HWND `0x10001`/thread 1 remained, and there were no guest child
+threads. Unknown guest-post-queue coverage stays unknown. The positive
+collision/done branch identifies this exit without requiring absence claims
+about every possible API or message.
+
+The apparently static picture does not describe the physics state. The
+original timer helper `0x43ad70` saves `timeGetTime * 0.182`; `0x43ad40`
+subtracts that baseline, and `0x41f1ad` multiplies by `0.0024`. Actual baseline
+`58005244` ms and later timeGetTime returns `58005248`, `58017903`,
+`58287647` give target physics times `0.001747200000286102`,
+`5.529451199997961`, `123.35363039999753`. These are **game physics units**,
+not seconds inferred from batches. The original loop advances in at most
+`0.0055` increments until its target, checking collision each increment.
+The small collision circle (radius `0.238`, consistent with the rider)
+started at `(-33.357740140604314, 53.45781023598107)` and moved to the
+terminal coordinates above with all control reads zero. Death occurs during
+catch-up, before the next draw section at `0x41f3c0`. An earlier upright
+render can therefore remain visible while the guest advances its physics
+and takes its death return. The first entry separately returned `-1`
+at physics time `9.305999999999658`, with catch-up target
+`58.01708640000074`, corroborating the same status path.
+
+ValueProbe disables uop/chaining while armed, so these batch placements and
+service-clock samples are specific to this traced execution. Sparse
+synchronous observer records preserve the terminal branch after the built-in
+256 ordered-record allowance was spent; complete per-site histograms retain
+all control returns. No historical capture was loaded and no equivalence to
+historical batch 2526 is claimed. No real Windows reference is needed to name
+this local branch; claiming a neutral real-Windows run must die identically
+would require one.
+
+No production change or synthetic regression/build claim was warranted.
+Run-local assertions check the positive collision/status/caller chain,
+control returns, timer arithmetic and actual input/closure records. The
+guest acknowledged CLI Quit and exited 0; controller PASS, both pipe EOFs
+and gzip fsyncs, inner native supervisor exit 0 with `leaked:false`.
+The outer launch command returned 143 without its terminal receipt; its
+cause is unknown and it is **not** reported as a successful outer wrapper.
+All recorded own runtime/controller/supervisor identities were subsequently
+absent and the emulator lock released; no closed endpoint was reused.
+An earlier controller require-path setup error launched no guest and has
+separate exit-1/no-leak receipts. Box ID/state/expiry/stop receipt are null.
