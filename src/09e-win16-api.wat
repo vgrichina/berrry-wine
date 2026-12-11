@@ -11904,8 +11904,10 @@
       (then
         (local.set $proc (local.get $lparam))
         (local.set $lparam (call $host_get_ticks))))
-    ;; WM_NULL is the idle message and has no window procedure to reach.
-    (if (i32.or (i32.eqz (local.get $message)) (i32.eqz (local.get $proc)))
+    ;; Message zero is WM_NULL and still reaches a registered window's proc.
+    ;; An idle/thread MSG has no HWND/proc; the TIMERPROC exception above may
+    ;; supply a callback even without a window.
+    (if (i32.eqz (local.get $proc))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=8 (global.get $reg_base) (i32.const 0))

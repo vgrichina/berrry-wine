@@ -71,6 +71,38 @@ messages in FIFO order. Existing full DX:AX, callback reentry, nested destinatio
 and Pascal frame assertions remain in place. Evidence:
 `scratch/runs/win16-mouseactivate-filter-20261211T3008/`.
 
+## Win16 DispatchMessage and WM_NULL
+
+Microsoft's [WM_NULL reference](https://learn.microsoft.com/en-us/windows/win32/winmsg/wm-null)
+specifies delivery through WindowProc; unused parameters do not suppress that
+delivery. The [Windows 3.0 SDK DispatchMessage contract](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#dispatchmessage)
+forwards MSG to the specified window and returns its LONG result. Its Pascal
+calling convention and the [Microsoft C return convention](https://www.pcjs.org/documents/books/mspl13/c/cadvprg/)
+require callee stack cleanup and DX:AX for LONG. The historical SDK does not
+list a separate WM_NULL exception; this is not a measured Windows VM claim.
+
+A registered nonzero HWND with message zero therefore enters its retained
+procedure just like another message. The empty-query idle MSG bridge has no
+HWND/procedure and returns without a callback. Likewise, ordinary
+[thread messages](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-postthreadmessagea)
+have no target window. DispatchMessage's documented WM_TIMER/non-NULL lParam
+exception may supply a TIMERPROC even with NULL HWND; an opaque far-looking
+lParam on WM_NULL or another message never supplies a callback. Invalid HWND
+tests establish absence of callbacks, without claiming a documented historical
+error return. Malformed far callback pointers are outside this repair.
+
+`test-win16-dispatch-null-message.js` loads the whole canonical module and a
+generated NE executable. Real RegisterClass/CreateWindow calls establish the
+WNDPROC, and loader-relocated USER.114 calls exercise actual far Pascal frames,
+RETF 10, nested dispatch, zero payloads and untouched eighteen-byte MSG16s.
+Synthetic WNDPROC return sentinels verify zero, high-WORD-only, mixed and
+negative LONG results; WM_NULL's normal handled result remains zero. Independent
+thread/invalid HWND and ordinary/callback timer cases distinguish the routes.
+The maintained `.cjs` companion adds modeless DLGPROC and native call32 boundary
+checks with explicit seams and modeled returns. Before the guard repair its
+original assertions report 22 PASS / 16 FAIL; after it they all pass.
+Evidence: `scratch/runs/win16-wm-null-dispatch-20261211T3020/`.
+
 ## Win16 modal TIMERPROC dispatch
 
 Microsoft's [Windows 3.0 SDK, DispatchMessage and SetTimer](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#settimer)
