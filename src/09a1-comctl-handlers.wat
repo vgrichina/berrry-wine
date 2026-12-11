@@ -423,13 +423,21 @@
   ;; 941: GetClassLongA(hwnd, nIndex) — 2 args stdcall
   ;; GCL_HICON=-14, GCL_HICONSM=-34, GCL_HCURSOR=-12, GCL_HBRBACKGROUND=-10
   ;; GCL_STYLE=-26, GCL_WNDPROC=-24, GCL_CBWNDEXTRA=-18, GCL_CBCLSEXTRA=-20
+  ;; Read-only owner lookup for desktop class-style publication.
+  (export "class_long_get" (func $class_long_get))
   (func $handle_GetClassLongA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; Retirement can retain the class slot until host teardown completes.
     ;; Live destruction callbacks and unknown HWND policy still use the helper.
     (if (call $wnd_lookup_retired (local.get $arg0))
       (then (i32.store offset=0 (global.get $reg_base) (i32.const 0)))
-      (else (i32.store offset=0 (global.get $reg_base)
-        (call $class_long_get (local.get $arg0) (local.get $arg1)))))
+      (else
+        (if (i32.and (i32.eq (local.get $arg1) (i32.const -26))
+              (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                (i32.eqz (call $wnd_lookup_live (local.get $arg0)))))
+          (then (i32.store offset=0 (global.get $reg_base)
+            (call $host_get_window_info (local.get $arg0) (i32.const 22))))
+          (else (i32.store offset=0 (global.get $reg_base)
+            (call $class_long_get (local.get $arg0) (local.get $arg1)))))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
