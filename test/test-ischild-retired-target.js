@@ -113,7 +113,9 @@ async function main(module) {
   const last=a.call(a.rd(iat('GetLastError')));
   check(label+' BOOL',()=>assert.equal(result,expected));
   check(label+' no mutation',()=>assert.deepEqual(after,before));
-  check(label+' no host effects',()=>assert.deepEqual(effects,[]));
+  const foreignQuery=parent&&child&&parent!==child&&!e.wnd_lookup_retired(parent)&&!e.wnd_lookup_retired(child)&&
+    !(e.wnd_lookup_live(parent)&&e.wnd_lookup_live(child));
+  check(label+' readonly query effects',()=>assert.deepEqual(effects,foreignQuery?[['is_child',parent|0,child|0]]:[]));
   // Existing emulator policy, not a numeric Windows 98 LastError claim.
   check(label+' inherited LastError',()=>assert.equal(last,0x12345678));
   console.log('OBS '+JSON.stringify({label,parent,child,result,last}));

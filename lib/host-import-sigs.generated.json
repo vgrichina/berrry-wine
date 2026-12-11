@@ -1,6 +1,6 @@
 {
   "generated_from": "src/main.watx include closure",
-  "count": 312,
+  "count": 313,
   "sigs": {
     "log": {
       "params": [
@@ -2893,6 +2893,15 @@
     },
     "net_link_open": {
       "params": [
+        "i32"
+      ],
+      "results": [
+        "i32"
+      ]
+    },
+    "is_child": {
+      "params": [
+        "i32",
         "i32"
       ],
       "results": [

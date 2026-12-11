@@ -2606,14 +2606,26 @@
 
   ;; 133: IsChild
   (func $handle_IsChild (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    ;; Public endpoints must still denote windows. Retired rows retain their
-    ;; hierarchy during teardown; internal callback/filter walks still need it.
-    (i32.store offset=0 (global.get $reg_base)
-      (if (result i32) (i32.or
-            (call $wnd_lookup_retired (local.get $arg0))
-            (call $wnd_lookup_retired (local.get $arg1)))
-        (then (i32.const 0))
-        (else (call $wnd_is_child (local.get $arg0) (local.get $arg1)))))
+    (local $answer i32)
+    ;; Retired rows retain hierarchy for internal callback/filter walks.
+    ;; Public queries keep those endpoint guards, NULL and self exclusion.
+    (if (i32.and
+          (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                   (i32.ne (local.get $arg1) (i32.const 0)))
+          (i32.and (i32.ne (local.get $arg0) (local.get $arg1))
+                   (i32.eqz (i32.or
+                     (call $wnd_lookup_retired (local.get $arg0))
+                     (call $wnd_lookup_retired (local.get $arg1))))))
+      (then
+        (local.set $answer (call $wnd_is_child (local.get $arg0) (local.get $arg1)))
+        ;; Missing local endpoints may be live in another desktop process.
+        ;; Keep the shared helper and all wholly local walks unchanged.
+        (if (i32.and (i32.eqz (local.get $answer))
+              (i32.eqz (i32.and (call $wnd_lookup_live (local.get $arg0))
+                               (call $wnd_lookup_live (local.get $arg1)))))
+          (then (local.set $answer
+            (call $host_is_child (local.get $arg0) (local.get $arg1)))))))
+    (i32.store (global.get $reg_base) (local.get $answer))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12))) (return)
   )
 

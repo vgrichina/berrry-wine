@@ -709,6 +709,7 @@
   ;; ever and no guest waits. Answering 1 with no wire at all is also correct:
   ;; that is a machine with no cable, and the search simply finds nobody.
   (import "host" "net_link_open" (func $host_net_link_open (param i32) (result i32)))
+  (import "host" "is_child" (func $host_is_child (param i32 i32) (result i32)))
 
   ;; Minimum 8192 pages (512MB) and maximum 32768 (2GB): a host that creates
   ;; the 512MB memory every platform has always used still satisfies this
