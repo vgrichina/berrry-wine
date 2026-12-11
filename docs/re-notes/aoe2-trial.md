@@ -355,8 +355,10 @@ The run stops at this first response, before production or economic play.
 Node 24 locked full build, both new controls, original native consumer/hover
 and callback-readiness controls, service-clock/audio/rate/WAT-tick tests, USER
 timer starvation and the LoadPE caller gate pass. Final original quit is
-acknowledged, child/controller/native/outer exit 0, both gzip streams reach EOF
-and fsync, and the native scope reports no leak. Earlier invalid-command,
+acknowledged, child/controller/native and the recorded supervisor wrapper exit
+0, both gzip streams reach EOF and fsync, and the native scope reports no leak.
+The enclosing execution-service session later returned 143; its cause is
+unknown and that outer layer is not certified as a clean exit. Earlier invalid-command,
 unavailable-lock and pre-fix incomplete scopes remain recorded as such; they
 are closed and their endpoints were retired. This establishes first ordinary
 selection and movement, not gathering delivery, production or deeper gameplay.
