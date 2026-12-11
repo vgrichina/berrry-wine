@@ -36,6 +36,56 @@ briefing: one 880K-batch scripted run takes ~80 s of wall clock.
 
 Evidence: `scratch/runs/20261006-commandos-demo-move`.
 
+## Fresh current-main first movement (2026-12-11)
+
+Run `scratch/runs/commandos-current-first-movement-runtime-fix-20261211T3668/`
+started from the installed original media and a fresh full Node 24.18.1 build
+of main `bbfed4f3d5edf105bf1947a74a4a3e0f5366e25e`. All 157 compiler inputs
+matched that commit; actual loaded tracked JavaScript was also hash checked.
+Module SHA-256: `14cb59b661c574a00f87c2fd0ac541ac333412e0a64e3431c2f095430c900346`.
+No historical module, save, snapshot or state was loaded. The renderer was
+loaded from that same launch commit through an in-memory require hook to
+exclude concurrent foreign edits; other agents' source changes were preserved.
+
+Normal registered defaults were retained: service clock at 5000 blocks/s,
+default block budget, cooperative threads, software DirectDraw, audio and
+unchanged media/settings. The fresh route reached welcome at batch 160100,
+main menu 260200, New Game 275400, and the Mission 1 briefing at 335700.
+An Escape press during loading was ineffective; the briefing's ordinary
+Escape at 365700 entered the first map by 375800. The scripted camera tour
+must finish before portrait selection: the press at 385900 had no visible
+selection. After the tour, one successful first-portrait press at 516100
+selected the Green Beret and centred the camera by 526200.
+
+Exactly one ground order followed: hover `(450,320)` for 100 batches, left
+button down at 526300, release at 526400. At 529400 the selected commando had
+walked from beneath the trees (roughly `(420,275)`) onto open snow (roughly
+`(445,300)`). With the pointer withdrawn, his new position near `(450,310)`
+persisted at 532400; the input observation reported `physicalUp:true`.
+Then the run stopped: no second order, combat, stance changes or objective
+play. Guest, controller and native supervisor all closed with status 0,
+both output EOFs, quit ACK and `leaked:false`. One auxiliary step requester
+had status 143 of unknown origin; its completed 365700 ACK was retained,
+and the supervised runtime itself did not fail. No generic emulator blocker
+was demonstrated, so there is no repair or invented RED/GREEN claim.
+
+Fixture checks covered all 31 manifest member sizes and actual SHA-256 of
+all 33 installed files, unchanged after the run. Executable SHA-256:
+`9eecc4e856bf95fe626c7651f42d89c6799b1a2e9244c904f8b7dc2e87a1b155`;
+manifest SHA-256:
+`cd05192a64fd66dcdf2049ea41fab8e98a924cb2000b87cc5f2384f02427a1c9`.
+The documented original wrapper was absent locally, so its package hash
+could not be rechecked. Historical extracted-payload recovery is distinct
+from native installer acceptance, which this task did not validate. No
+download, extraction, substitute or settings edit was made. Browser output,
+audible playback and deeper gameplay remain outside this bounded result.
+
+Validation: full Node 24 locked build, batch clock, cooperative deadlines,
+CLI input timing (source-only), control-input command lifetime, host terminal
+shutdown and `check-load-pe-callers` passed. This is a documentation-only
+first-response result; the retained logs and selected menu/briefing/selection/
+movement images establish the stated scope.
+
 ## Audio (CLI, data level)
 
 Two DirectSound users, and the first one is a trap when measuring:
