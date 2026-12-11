@@ -500,12 +500,20 @@ const PRESENT_DISTINCT = {
 // instead, so captures are unchanged.
 // Implied by the flags that measure presentation itself, and by an explicit
 // --repaint-every/--dx-present-min-ms, which only mean anything when it is on.
-// --raster-tiles[=SIZE] [--raster-helpers=N]: experimental tiled software raster replay
-// (lib/d3d-raster-tiles.js); the env var reaches every worker_thread.
+// --raster-tiles[=SIZE] [--raster-helpers=N] [--raster-order=NAME] [--raster-tile-h=N]
+// [--raster-stats[=items]]: tiled software raster replay (lib/d3d-raster-tiles.js;
+// order names and stats in docs/software-raster-tiled-design.md); the env
+// vars reach every worker_thread.
 { const rt = args.find(a => a === '--raster-tiles' || a.startsWith('--raster-tiles='));
   if (rt) process.env.WA_RASTER_TILES = rt.includes('=') ? rt.split('=')[1] : '64';
   const rh = args.find(a => a.startsWith('--raster-helpers='));
-  if (rh) process.env.WA_RASTER_TILES_HELPERS = rh.split('=')[1]; }
+  if (rh) process.env.WA_RASTER_TILES_HELPERS = rh.split('=')[1];
+  const ro = args.find(a => a.startsWith('--raster-order='));
+  if (ro) process.env.WA_RASTER_ORDER = ro.split('=')[1];
+  const rth = args.find(a => a.startsWith('--raster-tile-h='));
+  if (rth) process.env.WA_RASTER_TILE_H = rth.split('=')[1];
+  const rs = args.find(a => a === '--raster-stats' || a.startsWith('--raster-stats='));
+  if (rs) process.env.WA_RASTER_STATS = rs.includes('=') ? rs.split('=')[1] : '1'; }
 const LIVE_PRESENT = hasFlag('live-present') || FRAME_STATS || LATENCY_STATS
   || args.some(a => a.startsWith('--repaint-every=') || a.startsWith('--dx-present-min-ms='));
 const FRAME_STATS_FROM = Math.max(0, parseInt(FRAME_STATS_ARG, 10) || 0);

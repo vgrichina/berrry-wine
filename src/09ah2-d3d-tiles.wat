@@ -42,6 +42,27 @@
 ;; +48 bin table (0 = unbinned; tile t's runs: first +t*8, count +t*8+4),
 ;; +52 runs (12 bytes: context index, first index, end index), +56 tile size,
 ;; +60 helpers that have left (atomic; the coordinator waits on it at stop).
+;;
+;; Scheduling (docs/software-raster-tiled-design.md "Assignment and
+;; partitioning"). A job's tiles are work ITEMS: rectangles, each optionally
+;; with a row mask. Which participant runs which item never changes a pixel:
+;; every pixel belongs to exactly one item and sees its fragments in
+;; submission order there.
+;; +64 policy: 0 = one shared cursor (+0) over the claim order; 1 = a
+;;     contiguous range of the claim order per participant (+76).
+;; +68 steal: policy 1 only -- a participant whose range is empty takes the
+;;     LAST slot of another participant's range (the owner takes the first).
+;; +72 claim order (0 = identity): u32 per claim slot -> item index.
+;; +76 ranges: participant p at +p*8 = {next, end} claim slots, one i64 so
+;;     the owner (front) and a thief (back) race by compare-exchange.
+;; +80 row shift (0 = off): item k walks only quad rows y with
+;;     ((y >> shift) mod (+84)) = k mod (+84) -- scanline interleave.
+;; +88 bin tile height (0 = the width, +56).
+;; +92 cost table (0 = none): u32 per item, filled by the bin count pass with
+;;     the clamped bounding-box area of every triangle filed there.
+;; +96 context bounds (0 = none): f32 x0,y0,x1,y1 per context
+;;     (d3d_tiles_bounds); an unbinned item skips a context they miss.
+;; The job block is 128 bytes.
 ;; ============================================================
 
 ;; The clamp rectangle ($d3d_tile_x0/y0/x1/y1) lives in 09ah-d3d-software.wat,
@@ -126,9 +147,13 @@
   (local $count i32) (local $list i32) (local $i i32) (local $c i32) (local $t i32) (local $end i32)
   (local $r i32) (local $tx i32) (local $ty i32) (local $tx0 i32) (local $tx1 i32) (local $ty1 i32)
   (local $b i32) (local $run i32) (local $total i32) (local $key i32) (local $at i32)
+  (local $sizey i32) (local $cost i32) (local $rect i32) (local $w i32) (local $h i32)
   (local.set $bins (i32.load offset=48 (local.get $job)))
   (local.set $runs (i32.load offset=52 (local.get $job)))
   (local.set $size (i32.load offset=56 (local.get $job)))
+  (local.set $sizey (select (i32.load offset=88 (local.get $job)) (local.get $size) (i32.load offset=88 (local.get $job))))
+  (local.set $cost (select (i32.load offset=92 (local.get $job)) (i32.const 0) (i32.eqz (local.get $fill))))
+  (if (local.get $cost) (then (memory.fill (local.get $cost) (i32.const 0) (i32.shl (i32.load offset=4 (local.get $job)) (i32.const 2)))))
   (local.set $tiles (i32.load offset=4 (local.get $job)))
   (local.set $cols (call $d3d_tiles_cols (local.get $job)))
   (if (i32.eqz (local.get $cols)) (then (return (i32.const 0))))
@@ -164,9 +189,9 @@
         (if (call $d3d_software_prepare (local.get $c))
           (then
             (i32.store16 (local.get $r) (i32.div_u (i32.load offset=176 (local.get $c)) (local.get $size)))
-            (i32.store16 offset=2 (local.get $r) (i32.div_u (i32.load offset=184 (local.get $c)) (local.get $size)))
+            (i32.store16 offset=2 (local.get $r) (i32.div_u (i32.load offset=184 (local.get $c)) (local.get $sizey)))
             (i32.store16 offset=4 (local.get $r) (i32.div_u (i32.load offset=180 (local.get $c)) (local.get $size)))
-            (i32.store16 offset=6 (local.get $r) (i32.div_u (i32.load offset=188 (local.get $c)) (local.get $size))))
+            (i32.store16 offset=6 (local.get $r) (i32.div_u (i32.load offset=188 (local.get $c)) (local.get $sizey))))
           (else (i32.store16 (local.get $r) (i32.const 0xffff))))
         ;; As $d3d_software_step leaves a rejected or finished triangle.
         (i32.store offset=252 (local.get $c) (i32.and (i32.load offset=252 (local.get $c)) (i32.const 127)))
@@ -193,7 +218,23 @@
                 (if (i32.ne (i32.load (local.get $at)) (i32.sub (local.get $key) (i32.const 3))) (then
                   (i32.store offset=4 (local.get $at) (i32.add (i32.load offset=4 (local.get $at)) (i32.const 1)))
                   (local.set $total (i32.add (local.get $total) (i32.const 1)))))
-                (i32.store (local.get $at) (local.get $key)))
+                (i32.store (local.get $at) (local.get $key))
+                ;; Cost: the triangle's clamped bounding box inside this tile.
+                (if (local.get $cost) (then
+                  (local.set $rect (i32.add (i32.load offset=8 (local.get $job))
+                    (i32.shl (i32.add (i32.mul (local.get $ty) (local.get $cols)) (local.get $tx)) (i32.const 4))))
+                  ;; Area of [max(lo), min(hi)] on each axis (f32: exact for screen coordinates).
+                  (local.set $w (i32.trunc_sat_f32_s (f32.sub
+                    (f32.min (f32.convert_i32_s (i32.load offset=180 (local.get $c))) (f32.convert_i32_s (i32.load offset=8 (local.get $rect))))
+                    (f32.max (f32.convert_i32_s (i32.load offset=176 (local.get $c))) (f32.convert_i32_s (i32.load (local.get $rect)))))))
+                  (local.set $h (i32.trunc_sat_f32_s (f32.sub
+                    (f32.min (f32.convert_i32_s (i32.load offset=188 (local.get $c))) (f32.convert_i32_s (i32.load offset=12 (local.get $rect))))
+                    (f32.max (f32.convert_i32_s (i32.load offset=184 (local.get $c))) (f32.convert_i32_s (i32.load offset=4 (local.get $rect)))))))
+                  (if (i32.and (i32.ge_s (local.get $w) (i32.const 0)) (i32.ge_s (local.get $h) (i32.const 0))) (then
+                    (local.set $at (i32.add (local.get $cost)
+                      (i32.shl (i32.add (i32.mul (local.get $ty) (local.get $cols)) (local.get $tx)) (i32.const 2))))
+                    (i32.store (local.get $at) (i32.add (i32.load (local.get $at))
+                      (i32.mul (i32.add (local.get $w) (i32.const 1)) (i32.add (local.get $h) (i32.const 1))))))))))
               (else
                 (local.set $run (i32.add (local.get $runs)
                   (i32.mul (i32.add (i32.load (local.get $at)) (i32.load offset=4 (local.get $at))) (i32.const 12))))
@@ -237,17 +278,22 @@
   (i32.store offset=48 (local.get $c) (local.get $saved))
   (local.get $status))
 
-;; One tile: every context in order, each clamped to the tile -- binned, only
-;; the tile's own runs; unbinned, every triangle of every context. 0, or the
-;; first failing step status.
+;; One item: every context in order, each clamped to the item's rectangle (and
+;; row mask) -- binned, only the item's own runs; unbinned, every triangle of
+;; every context whose bounds (job +96) touch it. 0, or the first failing step
+;; status.
 (func $d3d_tiles_run_tile (param $job i32) (param $index i32) (param $list i32) (result i32)
   (local $tile i32) (local $i i32) (local $c i32) (local $status i32) (local $count i32)
-  (local $bins i32) (local $run i32) (local $end i32)
+  (local $bins i32) (local $run i32) (local $end i32) (local $bounds i32) (local $b i32)
   (local.set $tile (i32.add (i32.load offset=8 (local.get $job)) (i32.shl (local.get $index) (i32.const 4))))
   (global.set $d3d_tile_x0 (i32.load (local.get $tile)))
   (global.set $d3d_tile_y0 (i32.load offset=4 (local.get $tile)))
   (global.set $d3d_tile_x1 (i32.load offset=8 (local.get $tile)))
   (global.set $d3d_tile_y1 (i32.load offset=12 (local.get $tile)))
+  (if (i32.load offset=80 (local.get $job)) (then
+    (global.set $d3d_row_shift (i32.load offset=80 (local.get $job)))
+    (global.set $d3d_row_mod (i32.load offset=84 (local.get $job)))
+    (global.set $d3d_row_sel (i32.rem_u (local.get $index) (i32.load offset=84 (local.get $job))))))
   (local.set $bins (i32.load offset=48 (local.get $job)))
   (if (local.get $bins)
     (then
@@ -263,35 +309,127 @@
         (local.set $run (i32.add (local.get $run) (i32.const 12))) (br $runs))))
     (else
       (local.set $count (i32.load offset=12 (local.get $job)))
+      (local.set $bounds (i32.load offset=96 (local.get $job)))
       (block $done (loop $contexts
         (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
         (local.set $c (i32.load (i32.add (local.get $list) (i32.shl (local.get $i) (i32.const 2)))))
-        (local.set $status (call $d3d_tiles_run_range (local.get $c) (i32.const 0) (i32.load offset=48 (local.get $c))))
-        (br_if $done (i32.ne (local.get $status) (i32.const 0)))
+        (local.set $b (i32.add (local.get $bounds) (i32.shl (local.get $i) (i32.const 4))))
+        ;; A context whose vertices all lie outside the item is skipped
+        ;; whole (NaN bounds compare false and run as before).
+        (if (i32.or (i32.eqz (local.get $bounds)) (i32.eqz (i32.or
+              (i32.or (f32.gt (f32.load (local.get $b)) (f32.convert_i32_s (global.get $d3d_tile_x1)))
+                (f32.lt (f32.load offset=8 (local.get $b)) (f32.convert_i32_s (global.get $d3d_tile_x0))))
+              (i32.or (f32.gt (f32.load offset=4 (local.get $b)) (f32.convert_i32_s (global.get $d3d_tile_y1)))
+                (f32.lt (f32.load offset=12 (local.get $b)) (f32.convert_i32_s (global.get $d3d_tile_y0)))))))
+          (then
+            (local.set $status (call $d3d_tiles_run_range (local.get $c) (i32.const 0) (i32.load offset=48 (local.get $c))))
+            (br_if $done (i32.ne (local.get $status) (i32.const 0)))))
         (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $contexts)))))
   (global.set $d3d_tile_x0 (i32.const 0))
   (global.set $d3d_tile_y0 (i32.const 0))
   (global.set $d3d_tile_x1 (i32.const 0x7fffffff))
   (global.set $d3d_tile_y1 (i32.const 0x7fffffff))
+  (global.set $d3d_row_shift (i32.const 0))
   (local.get $status))
 
-;; A participant's whole share of a job: claim tiles until none are left.
-;; Returns the number of tiles it ran.
-(func $d3d_tiles_work (export "d3d_tiles_work") (param $job i32) (param $part i32) (result i32)
-  (local $t i32) (local $n i32) (local $list i32) (local $status i32)
-  (local.set $list (i32.add (i32.load offset=16 (local.get $job))
-    (i32.shl (i32.mul (local.get $part) (i32.load offset=12 (local.get $job))) (i32.const 2))))
-  (block $done (loop $claim
+;; Bounds of every queued context (job +96 must point at 16 bytes per
+;; context): min/max x and y over every vertex its indices name, as f32.
+;; The coordinator runs this once per unbinned flush.
+(func (export "d3d_tiles_bounds") (param $job i32)
+  (local $count i32) (local $list i32) (local $out i32) (local $i i32) (local $c i32)
+  (local $idx i32) (local $stop i32) (local $base i32) (local $v i32)
+  (local $x0 f32) (local $y0 f32) (local $x1 f32) (local $y1 f32)
+  (local.set $count (i32.load offset=12 (local.get $job)))
+  (local.set $list (i32.load offset=16 (local.get $job)))
+  (local.set $out (i32.load offset=96 (local.get $job)))
+  (block $done (loop $contexts
+    (br_if $done (i32.ge_u (local.get $i) (local.get $count)))
+    (local.set $c (i32.load (i32.add (local.get $list) (i32.shl (local.get $i) (i32.const 2)))))
+    (local.set $base (i32.load offset=152 (local.get $c)))
+    (local.set $idx (i32.load offset=156 (local.get $c)))
+    (local.set $stop (i32.add (local.get $idx) (i32.shl (i32.load offset=48 (local.get $c)) (i32.const 1))))
+    (local.set $x0 (f32.const inf)) (local.set $y0 (f32.const inf))
+    (local.set $x1 (f32.const -inf)) (local.set $y1 (f32.const -inf))
+    (block $vdone (loop $verts
+      (br_if $vdone (i32.ge_u (local.get $idx) (local.get $stop)))
+      (local.set $v (i32.add (local.get $base) (i32.mul (i32.and (i32.load16_u (local.get $idx)) (i32.const 8191)) (i32.const 160))))
+      (local.set $x0 (f32.min (local.get $x0) (f32.load (local.get $v))))
+      (local.set $x1 (f32.max (local.get $x1) (f32.load (local.get $v))))
+      (local.set $y0 (f32.min (local.get $y0) (f32.load offset=4 (local.get $v))))
+      (local.set $y1 (f32.max (local.get $y1) (f32.load offset=4 (local.get $v))))
+      (local.set $idx (i32.add (local.get $idx) (i32.const 2))) (br $verts)))
+    (f32.store (local.get $out) (local.get $x0)) (f32.store offset=4 (local.get $out) (local.get $y0))
+    (f32.store offset=8 (local.get $out) (local.get $x1)) (f32.store offset=12 (local.get $out) (local.get $y1))
+    (local.set $out (i32.add (local.get $out) (i32.const 16)))
+    (local.set $i (i32.add (local.get $i) (i32.const 1))) (br $contexts))))
+
+(func $d3d_tiles_slot (param $job i32) (param $t i32) (result i32)
+  (if (result i32) (i32.load offset=72 (local.get $job))
+    (then (i32.load (i32.add (i32.load offset=72 (local.get $job)) (i32.shl (local.get $t) (i32.const 2)))))
+    (else (local.get $t))))
+
+;; Next item for participant $part under the job's policy, or -1.
+(func $d3d_tiles_claim (export "d3d_tiles_claim") (param $job i32) (param $part i32) (result i32)
+  (local $t i32) (local $r i32) (local $v i64) (local $next i32) (local $end i32) (local $k i32) (local $n i32)
+  (if (i32.eqz (i32.load offset=64 (local.get $job))) (then
     (local.set $t (i32.atomic.rmw.add (local.get $job) (i32.const 1)))
-    (br_if $done (i32.ge_u (local.get $t) (i32.load offset=4 (local.get $job))))
-    (local.set $status (call $d3d_tiles_run_tile (local.get $job) (local.get $t) (local.get $list)))
-    (if (local.get $status) (then
-      (drop (i32.atomic.rmw.cmpxchg offset=24 (local.get $job) (i32.const 0) (local.get $status)))))
-    (drop (i32.atomic.rmw.add offset=28 (local.get $job) (i32.const 1)))
+    (if (i32.ge_u (local.get $t) (i32.load offset=4 (local.get $job))) (then (return (i32.const -1))))
+    (return (call $d3d_tiles_slot (local.get $job) (local.get $t)))))
+  ;; Own range, from the front.
+  (local.set $r (i32.add (i32.load offset=76 (local.get $job)) (i32.shl (local.get $part) (i32.const 3))))
+  (block $own_empty (loop $own
+    (local.set $v (i64.atomic.load (local.get $r)))
+    (local.set $next (i32.wrap_i64 (local.get $v)))
+    (local.set $end (i32.wrap_i64 (i64.shr_u (local.get $v) (i64.const 32))))
+    (br_if $own_empty (i32.ge_s (local.get $next) (local.get $end)))
+    (br_if $own (i64.ne (i64.atomic.rmw.cmpxchg (local.get $r) (local.get $v) (i64.add (local.get $v) (i64.const 1))) (local.get $v)))
+    (return (call $d3d_tiles_slot (local.get $job) (local.get $next)))))
+  (if (i32.eqz (i32.load offset=68 (local.get $job))) (then (return (i32.const -1))))
+  ;; Steal: the last slot of the next non-empty range.
+  (local.set $n (i32.load offset=36 (local.get $job)))
+  (local.set $k (i32.const 1))
+  (block $none (loop $victims
+    (br_if $none (i32.ge_u (local.get $k) (local.get $n)))
+    (local.set $r (i32.add (i32.load offset=76 (local.get $job))
+      (i32.shl (i32.rem_u (i32.add (local.get $part) (local.get $k)) (local.get $n)) (i32.const 3))))
+    (block $empty (loop $try
+      (local.set $v (i64.atomic.load (local.get $r)))
+      (local.set $next (i32.wrap_i64 (local.get $v)))
+      (local.set $end (i32.wrap_i64 (i64.shr_u (local.get $v) (i64.const 32))))
+      (br_if $empty (i32.ge_s (local.get $next) (local.get $end)))
+      (br_if $try (i64.ne (i64.atomic.rmw.cmpxchg (local.get $r) (local.get $v)
+        (i64.sub (local.get $v) (i64.const 0x100000000))) (local.get $v)))
+      (return (call $d3d_tiles_slot (local.get $job) (i32.sub (local.get $end) (i32.const 1))))))
+    (local.set $k (i32.add (local.get $k) (i32.const 1))) (br $victims)))
+  (i32.const -1))
+
+;; Run item $t as participant $part (its clone list) and account for it.
+(func $d3d_tiles_run_one (export "d3d_tiles_run_one") (param $job i32) (param $part i32) (param $t i32) (result i32)
+  (local $status i32)
+  (local.set $status (call $d3d_tiles_run_tile (local.get $job) (local.get $t)
+    (i32.add (i32.load offset=16 (local.get $job))
+      (i32.shl (i32.mul (local.get $part) (i32.load offset=12 (local.get $job))) (i32.const 2)))))
+  (if (local.get $status) (then
+    (drop (i32.atomic.rmw.cmpxchg offset=24 (local.get $job) (i32.const 0) (local.get $status)))))
+  (drop (i32.atomic.rmw.add offset=28 (local.get $job) (i32.const 1)))
+  (local.get $status))
+
+;; A participant is done with the job.
+(func $d3d_tiles_checkout (export "d3d_tiles_checkout") (param $job i32)
+  (drop (i32.atomic.rmw.add offset=20 (local.get $job) (i32.const 1)))
+  (drop (memory.atomic.notify offset=20 (local.get $job) (i32.const 1))))
+
+;; A participant's whole share of a job: claim items until none are left.
+;; Returns the number it ran.
+(func $d3d_tiles_work (export "d3d_tiles_work") (param $job i32) (param $part i32) (result i32)
+  (local $t i32) (local $n i32)
+  (block $done (loop $claim
+    (local.set $t (call $d3d_tiles_claim (local.get $job) (local.get $part)))
+    (br_if $done (i32.lt_s (local.get $t) (i32.const 0)))
+    (drop (call $d3d_tiles_run_one (local.get $job) (local.get $part) (local.get $t)))
     (local.set $n (i32.add (local.get $n) (i32.const 1)))
     (br $claim)))
-  (drop (i32.atomic.rmw.add offset=20 (local.get $job) (i32.const 1)))
-  (drop (memory.atomic.notify offset=20 (local.get $job) (i32.const 1)))
+  (call $d3d_tiles_checkout (local.get $job))
   (local.get $n))
 
 ;; Helper loop: wait for a new generation, take part, repeat until stopped.
