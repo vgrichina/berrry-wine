@@ -5175,6 +5175,14 @@
 
   ;; 87: GetMenu(hwnd) — return the attached menu's stable resource key.
   (func $handle_GetMenu (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    ;; Retirement precedes menu cleanup and renderer unpublication. A known
+    ;; retired row cannot expose its retained source or legacy fake handle.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+        (return)))
     ;; Named class menus use a guest string pointer rather than a low-word
     ;; resource ID. Preserve that identity so SetMenu can reattach the menu
     ;; after an app temporarily removes it (Pinball fullscreen). menu_set's
