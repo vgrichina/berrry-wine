@@ -108,7 +108,11 @@ async function main(module) {
   const last=a.call(a.rd(iat('GetLastError')));
   check(label+' BOOL',()=>assert.equal(result,expected));
   check(label+' no mutation',()=>assert.deepEqual(after,before));
-  check(label+' no host effects',()=>assert.deepEqual(effects,[]));
+  // Absent local rows may consult the live desktop authority. Live, retired
+  // and NULL local queries still have no host effects.
+  const expectedEffects = h && !e.wnd_lookup_live(h) && !e.wnd_lookup_retired(h)
+    ? [['get_window_info', h | 0, 9]] : [];
+  check(label+' read-only desktop query',()=>assert.deepEqual(effects,expectedEffects));
   check(label+' inherited LastError',()=>assert.equal(last,0x12345678));
   console.log('OBS '+JSON.stringify({label,h,result,last}));
  }
