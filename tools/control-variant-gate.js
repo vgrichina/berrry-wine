@@ -276,8 +276,6 @@ add('ListViewState', [
 ], '13-exports ListView renderer/test readers receive a ListView hwnd');
 add('StaticState', ['export:static_get_image_ordinal'],
   '13-exports receives a STATIC hwnd and reads the resource ordinal used by its icon branch');
-add('ControlTextState', ['$handle_GetDlgItemInt'],
-  '09a resolves a dialog child by id and may read any of the four text-bearing control variants');
 add('ControlTextState', ['$combobox_wndproc'],
   'the combo wndproc reads the shared text prefix of its inner EDIT child');
 

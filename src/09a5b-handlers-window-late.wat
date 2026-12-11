@@ -3065,83 +3065,95 @@ GetTopWindow(hWnd) — 1 arg stdcall
     (i32.store offset=0 (global.get $reg_base) (local.get $len))
   )
 
-  ;; 666: GetDlgItemInt(hDlg, nIDDlgItem, lpTranslated, bSigned) → UINT
-  ;; Reads the child Edit control's WAT-side text buffer directly (via
-  ;; state_ptr offsets that match $handle_edit_wndproc WM_GETTEXT) and
-  ;; parses a decimal integer. bSigned lets a leading '-' flip the sign.
-  ;; *lpTranslated receives TRUE iff digits were consumed without positive overflow.
+  ;; 666: GetDlgItemInt(hDlg, nIDDlgItem, lpTranslated, bSigned) → UINT.
+  ;; The control procedure owns WM_GETTEXT, independently of native text state
+  ;; or its caption. Reuse GetDlgItemTextW's encoding-aware synchronous route.
+  ;; Decimal acceptance and arithmetic below retain the established parser.
   (func $handle_GetDlgItemInt (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $child i32) (local $state i32) (local $state_w ptr<ControlTextState>)
-    (local $buf_wa i32) (local $text_len i32)
+    (local $buf i32) (local $text_len i32) (local $capacity i32)
+    (local $child i32) (local $generation i64)
     (local $i i32) (local $c i32) (local $val i32)
     (local $neg i32) (local $ok i32)
-    (local.set $val (i32.const 0))
-    (local.set $neg (i32.const 0))
-    (local.set $ok  (i32.const 0))
+    (local.set $capacity (i32.const 64))
     (local.set $child (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))
-    (if (local.get $child)
+    (local.set $generation (call $wnd_lookup_generation (local.get $child)))
+    (block $read_done
+      (loop $read
+        (local.set $buf (call $heap_alloc (i32.shl (local.get $capacity) (i32.const 1))))
+        (br_if $read_done (i32.eqz (local.get $buf)))
+        ;; A conversion allocation refusal can return before any send. Actual
+        ;; sends overwrite this seed; incomplete callbacks must retain output.
+        (global.set $wnd_send_completed (i32.const 1))
+        (local.set $text_len (call $dlg_item_text_encoded
+          (local.get $arg0) (local.get $arg1) (local.get $buf)
+          (local.get $capacity) (i32.const 1)))
+        (if (i32.eqz (global.get $wnd_send_completed)) (then (unreachable)))
+        (br_if $read_done (i32.lt_u (local.get $text_len)
+          (i32.sub (local.get $capacity) (i32.const 1))))
+        ;; Do not introduce a fixed truncation point into the old parser. A
+        ;; full response is retried in larger invocation-owned storage. Never
+        ;; continue that read against a replacement or destroyed child.
+        (call $heap_free (local.get $buf))
+        (local.set $buf (i32.const 0))
+        (br_if $read_done (i32.gt_u (local.get $capacity) (i32.const 0x1FFFFFFF)))
+        (br_if $read_done (i32.eqz (call $wnd_lookup_live (local.get $child))))
+        (br_if $read_done (i64.ne (call $wnd_lookup_generation (local.get $child)) (local.get $generation)))
+        (br_if $read_done (i32.ne (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)) (local.get $child)))
+        (local.set $capacity (i32.shl (local.get $capacity) (i32.const 1)))
+        (br $read)))
+    (if (local.get $buf)
       (then
-        (local.set $state (call $wnd_get_state_ptr (local.get $child)))
-        (if (local.get $state)
+        (local.set $i (i32.const 0))
+        (block $skip_done (loop $skip
+          (br_if $skip_done (i32.ge_u (local.get $i) (local.get $text_len)))
+          (br_if $skip_done (i32.ne
+            (call $gl16 (i32.add (local.get $buf) (i32.shl (local.get $i) (i32.const 1))))
+            (i32.const 0x20)))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $skip)))
+        (if (i32.and (i32.ne (local.get $arg3) (i32.const 0))
+                     (i32.lt_u (local.get $i) (local.get $text_len)))
           (then
-            (local.set $state_w (cast ptr<ControlTextState> (call $g2w (local.get $state))))
-            (local.set $text_len (load.field.memarg ControlTextState text_len (local.get $state_w)))
-            (if (i32.and
-                  (i32.ne (i32.const 0) (load.field ControlTextState text_buf_ptr (local.get $state_w)))
-                  (i32.ne (i32.const 0) (local.get $text_len)))
+            (if (i32.eq
+                  (call $gl16 (i32.add (local.get $buf) (i32.shl (local.get $i) (i32.const 1))))
+                  (i32.const 0x2D))
               (then
-                (local.set $buf_wa (call $g2w (load.field ControlTextState text_buf_ptr (local.get $state_w))))
-                (local.set $i (i32.const 0))
-                (block $skip_done (loop $skip
-                  (br_if $skip_done (i32.ge_u (local.get $i) (local.get $text_len)))
-                  (br_if $skip_done (i32.ne
-                    (i32.load8_u (i32.add (local.get $buf_wa) (local.get $i)))
-                    (i32.const 0x20)))
-                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
-                  (br $skip)))
-                (if (i32.and (i32.ne (local.get $arg3) (i32.const 0))
-                             (i32.lt_u (local.get $i) (local.get $text_len)))
-                  (then
-                    (if (i32.eq
-                          (i32.load8_u (i32.add (local.get $buf_wa) (local.get $i)))
-                          (i32.const 0x2D))
-                      (then
-                        (local.set $neg (i32.const 1))
-                        (local.set $i (i32.add (local.get $i) (i32.const 1)))))))
-                (block $parse_done (loop $parse
-                  (br_if $parse_done (i32.ge_u (local.get $i) (local.get $text_len)))
-                  (local.set $c (i32.load8_u (i32.add (local.get $buf_wa) (local.get $i))))
-                  (br_if $parse_done (i32.lt_u (local.get $c) (i32.const 0x30)))
-                  (br_if $parse_done (i32.gt_u (local.get $c) (i32.const 0x39)))
-                  ;; Check the next positive digit before multiply/add can wrap.
-                  ;; Preserve the existing negative-input arithmetic unchanged.
-                  (if (i32.eqz (local.get $neg))
-                    (then
-                      (if (i32.or
-                            (i32.gt_u (local.get $val)
-                              (select (i32.const 214748364) (i32.const 429496729) (local.get $arg3)))
-                            (i32.and
-                              (i32.eq (local.get $val)
-                                (select (i32.const 214748364) (i32.const 429496729) (local.get $arg3)))
-                              (i32.gt_u (local.get $c)
-                                (select (i32.const 0x37) (i32.const 0x35) (local.get $arg3)))))
-                        (then
-                          (local.set $val (i32.const 0))
-                          (local.set $ok (i32.const 0))
-                          (br $parse_done)))))
-                  (local.set $val (i32.add
-                    (i32.mul (local.get $val) (i32.const 10))
-                    (i32.sub (local.get $c) (i32.const 0x30))))
-                  (local.set $ok (i32.const 1))
-                  (local.set $i (i32.add (local.get $i) (i32.const 1)))
-                  (br $parse)))
-                (if (local.get $neg)
-                  (then (local.set $val (i32.sub (i32.const 0) (local.get $val)))))))))))
+                (local.set $neg (i32.const 1))
+                (local.set $i (i32.add (local.get $i) (i32.const 1)))))))
+        (block $parse_done (loop $parse
+          (br_if $parse_done (i32.ge_u (local.get $i) (local.get $text_len)))
+          (local.set $c (call $gl16 (i32.add (local.get $buf) (i32.shl (local.get $i) (i32.const 1)))))
+          (br_if $parse_done (i32.lt_u (local.get $c) (i32.const 0x30)))
+          (br_if $parse_done (i32.gt_u (local.get $c) (i32.const 0x39)))
+          ;; Check the next positive digit before multiply/add can wrap.
+          ;; Preserve the existing negative-input arithmetic unchanged.
+          (if (i32.eqz (local.get $neg))
+            (then
+              (if (i32.or
+                    (i32.gt_u (local.get $val)
+                      (select (i32.const 214748364) (i32.const 429496729) (local.get $arg3)))
+                    (i32.and
+                      (i32.eq (local.get $val)
+                        (select (i32.const 214748364) (i32.const 429496729) (local.get $arg3)))
+                      (i32.gt_u (local.get $c)
+                        (select (i32.const 0x37) (i32.const 0x35) (local.get $arg3)))))
+                (then
+                  (local.set $val (i32.const 0))
+                  (local.set $ok (i32.const 0))
+                  (br $parse_done)))))
+          (local.set $val (i32.add
+            (i32.mul (local.get $val) (i32.const 10))
+            (i32.sub (local.get $c) (i32.const 0x30))))
+          (local.set $ok (i32.const 1))
+          (local.set $i (i32.add (local.get $i) (i32.const 1)))
+          (br $parse)))
+        (if (local.get $neg)
+          (then (local.set $val (i32.sub (i32.const 0) (local.get $val)))))))
+    (if (local.get $buf) (then (call $heap_free (local.get $buf))))
     (if (local.get $arg2)
       (then (call $gs32 (local.get $arg2) (local.get $ok))))
     (i32.store offset=0 (global.get $reg_base) (local.get $val))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))  ;; stdcall, 4 args
-  )
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))))
 
   ;; 667: GetDlgItemTextW(hDlg, nIDDlgItem, lpString, cchMax).
   ;; Resolve the child before sending WM_GETTEXT in its procedure's encoding.
