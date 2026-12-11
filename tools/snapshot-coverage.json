@@ -98,6 +98,7 @@
   "lib/crossing-census.js#importMs": "unclassified",
   "lib/crossing-census.js#imports": "unclassified",
   "lib/d3d-command-stream.js#_asks": "transient",
+  "lib/d3d-raster-tiles.js#profiles": "transient",
   "lib/d3d-geometry-batches.js#map": "unclassified",
   "lib/d3d-shader-ir.js#entries": "unclassified",
   "lib/d3d9-software-backend.js#ancestors": "gps",

@@ -46,6 +46,12 @@ not move:
 - CLI: `test/run.js --raster-tiles[=SIZE] [--raster-helpers=N]`, or
   `WA_RASTER_TILES=SIZE`, `WA_RASTER_TILES_HELPERS=N`;
   `WA_RASTER_TILES_BIN=0` turns per-tile binning off (A/B only).
+- Assignment/partitioning (A/B only, see "Assignment and partitioning"):
+  `?raster-order=NAME` / `--raster-order=NAME` / `WA_RASTER_ORDER`,
+  `?raster-tile-h=N` (non-square tiles), `?raster-stats[=items]` (per-flush
+  rows on `dev.rasterTiles.rows`), `WA_RASTER_REGIONS=N` (that many regions
+  or interleave groups whatever the participant count, to price the
+  redundant walk on one thread). The default order is `dynamic`.
 
 The questions were:
 
@@ -432,6 +438,202 @@ The Amdahl limit:
   to about 63–65 ms.
 - On a phone with 4–6 big+little cores, expect about 2× rather than 4×.
 
+## Assignment and partitioning (2026-12-11 study)
+
+The question: does it matter how a flush's pixels are split between the
+coordinator and its helpers, and is tiling the right split at all? Every
+scheme below is in the code behind `?raster-order=` / `WA_RASTER_ORDER`
+(names in `parseOrder()`, `lib/d3d-raster-tiles.js`). None changes a pixel:
+each pixel belongs to exactly one item and sees its fragments in submission
+order, so all of them are exact — **all 289 Quake III and all
+375 Quake II timed runs below have the render target and end PNG of
+the untiled run**, and `test-d3d-raster-tiles.js` covers every scheme with
+0, 2 and 3 helpers.
+
+| Family | Names | How work is cut and handed out |
+|---|---|---|
+| Tiles, binned (today) | `dynamic` (default) | 64-px tiles, row-major, one shared atomic cursor |
+| | `morton`, `hilbert`, `col`, `cost` + `/dynamic` | same cursor, other claim orders (`cost` = largest estimated area first, from the bin pass) |
+| | `bands` (`row/static`), `cols` | contiguous equal-count chunks of tiles, no sharing |
+| | `chunked-steal`, `hilbert-steal` (`ORDER/steal`) | chunks, then take the *last* tile of another participant's chunk (owner front, thief back, one i64 CAS) |
+| | `cost-balanced` (`row/balanced`) | chunks of equal estimated area, then steal |
+| Regions, unbinned — the owner's candidate | `split` (horizontal bands), `split-v` (vertical strips), `split-grid` (rows × cols; primes degenerate to strips) | one rectangle per participant; it replays **every** parked draw in order, clipped to its rectangle; a draw whose precomputed vertex bbox (`d3d_tiles_bounds`, once per flush by the coordinator) misses it is skipped whole, then each triangle's clamped bbox rejects before any edge setup (the existing `$d3d_software_prepare` clamp) |
+| | `split-balanced` | horizontal bands cut from the measured per-row cost (8-row buckets) of the same flush ordinal in earlier frames (a readback = present ends a frame) |
+| | `split-est` | horizontal bands cut from *this* flush's estimate: rows covered by each draw's vertex bbox, weighted by its width |
+| Scanline interleave | `interleave-N` | every participant walks the whole flush; participant k owns quad rows with `(y / N) mod P = k` (N even, so a 2×2 quad never straddles owners) |
+
+Per-draw parallelism was dropped (owner's direction). Pipeline overlap is
+answered by the serial-fraction numbers below rather than built.
+
+Instrumentation (always on, a few clock reads per flush): `binMs`,
+`cloneMs`, `parMs` (coordinator's notify → last participant checked out),
+`mergeMs`, `busyMs` / `idleMs` / `slotMs` (per-participant start/end
+stamps; **imbalance = idle tail ÷ (P × parallel time)**). `?raster-stats`
+adds one row per flush (contexts, triangles, blended contexts, per
+participant busy, end lag, contexts touched); `=items` adds per-item times.
+
+### Method
+
+Two 8-vCPU boxes (`bx_6sdnskv2` steady; `bx_sjytwg39` drifted ±30% between
+reps, so Quake II was re-run on the steady box), Node 24.22, `--no-threads`
+CLI, the existing fixed-work drivers (Quake II demo1, 229 presents; Quake
+III q3dm1, 197 presents), each run restoring one snapshot pinned to the
+wasm. Arms interleaved round-robin, 3 reps, medians. CPU is
+`process.cpuUsage` user time over all threads. M = main `16f6a4bc6`
+(`348ab75f…`), everything else this build (`1075a306…`), N = this build
+with tiles off. Evidence: `scratch/runs/20261211T1800Z-raster-order/`.
+
+### Quake III (q3dm1): wall ms/present (vs N) / CPU vs N / imbalance
+
+N = 115.9 ms wall, 122.2 ms CPU (3 reps; a second N in the follow-up pass:
+119.1 / 124.7).
+
+| layout | 1 helper | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| **dynamic 64** | 79.4 (−31%) / +2% / 1% | 67.3 (−42%) / +3% / 1% | 62.5 (−46%) / +8% / 2% | 57.8 (−50%) / +7% / 4% | 60.4 (−48%) / +18% / 5% | 55.5 (−52%) / +16% / 6% | 58.7 (−49%) / +30% / 7% |
+| interleave-2 | 78.8 (−32%) / +0% / 2% | 68.5 (−41%) / +5% / 5% | 65.2 (−44%) / +9% / 7% | 60.5 (−48%) / +11% / 15% | 59.7 (−48%) / +17% / 19% | 58.8 (−49%) / +21% / 19% | 58.1 (−50%) / +26% / 19% |
+| interleave-8 | 79.3 (−32%) / +1% / 3% | 68.2 (−41%) / +3% / 5% | 62.6 (−46%) / +6% / 9% | 60.7 (−48%) / +8% / 16% | 59.7 (−49%) / +14% / 20% | 64.7 (−44%) / +35% / 18% | 58.0 (−50%) / +25% / 22% |
+| split (h-bands) | 98.1 (−15%) / +1% / 33% | 81.7 (−30%) / +1% / 38% | 74.4 (−36%) / +6% / 41% | 69.3 (−40%) / +5% / 43% | 67.9 (−41%) / +10% / 46% | 69.7 (−40%) / +20% / 47% | 68.4 (−41%) / +25% / 47% |
+| split-v | 87.4 (−25%) / +2% / 17% | 73.7 (−36%) / +3% / 22% | 68.6 (−41%) / +5% / 27% | 65.8 (−43%) / +9% / 30% | 63.1 (−46%) / +13% / 33% | 63.2 (−45%) / +19% / 34% | 64.1 (−45%) / +29% / 34% |
+| split-grid | 84.8 (−27%) / −1% / 17% | 73.2 (−37%) / +2% / 22% | 76.5 (−34%) / +5% / 44% | 64.4 (−44%) / +9% / 29% | 67.3 (−42%) / +8% / 47% | 62.9 (−46%) / +19% / 34% | 72.3 (−38%) / +30% / 50% |
+| split-balanced, first cut (one EMA over all flushes) | 104.6 (−10%) / −1% / 41% | 95.3 (−18%) / +2% / 53% | 86.5 (−25%) / +2% / 58% | 85.6 (−26%) / +7% / 62% | 80.0 (−31%) / +7% / 64% | 75.7 (−35%) / +7% / 65% | 84.7 (−27%) / +25% / 67% |
+
+Follow-up pass (its own N, same box, 3 reps), the two balanced region
+layouts against controls:
+
+| layout | 1 helper | 2 | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|---|---|
+| dynamic 64 | 81.4 (−32%) / +2% / 1% | 68.0 (−43%) / +2% / 1% | 64.0 (−46%) / +9% / 2% | 59.4 (−50%) / +8% / 4% | 58.8 (−51%) / +15% / 5% | 56.8 (−52%) / +19% / 6% | 56.9 (−52%) / +21% / 8% |
+| interleave-2 | 82.6 (−31%) / +3% / 3% | 67.7 (−43%) / +2% / 4% | 66.0 (−45%) / +10% / 8% | 62.7 (−47%) / +11% / 16% | 63.3 (−47%) / +25% / 17% | 60.0 (−50%) / +21% / 19% | 58.5 (−51%) / +24% / 20% |
+| split-balanced (per flush ordinal) | 83.4 (−30%) / +0% / 9% | 70.2 (−41%) / −0% / 13% | 68.2 (−43%) / +6% / 17% | 64.8 (−46%) / +10% / 21% | 63.9 (−46%) / +18% / 23% | 60.6 (−49%) / +17% / 25% | 58.9 (−51%) / +18% / 27% |
+| split-est | 86.9 (−27%) / −1% / 17% | 78.3 (−34%) / +9% / 25% | 73.1 (−39%) / +7% / 32% | 72.0 (−40%) / +14% / 37% | 68.9 (−42%) / +18% / 38% | 65.0 (−45%) / +15% / 40% | 61.8 (−48%) / +16% / 40% |
+
+Tile orders at 3 / 7 helpers (wall, vs N, CPU vs N, imbalance):
+`hilbert-steal` 60.3 (−48%) +3% 5% / 54.9 (−53%) +15% 12%;
+`cost-balanced` 60.7 (−48%) +3% 5% / 56.6 (−51%) +23% 11%;
+`bands` 77.0 (−34%) +11% 42% / 65.5 (−44%) +14% 49%;
+32-px dynamic 61.5 (−47%) +7% 1% / 55.1 (−52%) +26% 4%;
+128-px dynamic 61.8 (−47%) +2% 10% / 58.5 (−50%) +20% 23%.
+Box spread is ±5–10% per arm, so the orders and sizes that stay within
+±3 ms of `dynamic` are ties.
+
+One thread (P = 1), pricing the partitioning itself: tiles 116.9 ms
+(+0.9%, CPU +0.2%); 4 regions (`split-grid` with `WA_RASTER_REGIONS=4`)
+112.8 (−2.7%, CPU −3.0%); 8 bands 115.2 (−0.6%, −1.2%); interleave-2 in 4
+groups 115.6 (−0.3%, −0.9%). Walking every draw once per region costs
+nothing measurable: the per-draw bbox skip and the per-triangle bbox reject
+are noise next to shading, and the smaller footprint per pass may even help.
+
+### Quake II (demo1)
+
+Steady box, 31 arms × 3 reps (the noisy box's full 1–7 sweep agreed on
+the order and on imbalance, but its walls moved ±30% between reps and its
+helpers often never joined, so its walls are not reported). N = 96.3 ms
+wall, 99.9 ms CPU; M (main) 94.5 / 98.0, i.e. the instrumented build is
+within noise of main.
+
+| layout | 1 helper | 3 | 5 | 7 |
+|---|---|---|---|---|
+| **dynamic 64** | 74.2 (−23%) / +24% / 0% | 52.6 (−45%) / +20% / 2% | 47.1 (−51%) / +23% / 3% | 45.9 (−52%) / +31% / 5% |
+| interleave-2 | 78.3 (−19%) / +26% / 8% | 55.4 (−42%) / +21% / 12% | 49.1 (−49%) / +24% / 17% | 49.3 (−49%) / +39% / 17% |
+| split | 76.0 (−21%) / +18% / 13% | 58.2 (−40%) / +19% / 24% | 51.0 (−47%) / +20% / 28% | 51.8 (−46%) / +36% / 29% |
+| split-grid | 80.3 (−17%) / +20% / 18% | 58.7 (−39%) / +16% / 29% | 54.6 (−43%) / +27% / 33% | 52.3 (−46%) / +30% / 37% |
+| split-est | 72.0 (−25%) / +12% / 13% | 57.0 (−41%) / +14% / 25% | 53.5 (−44%) / +25% / 31% | 51.1 (−47%) / +33% / 33% |
+| split-balanced | 69.1 (−28%) / +12% / 8% | 53.8 (−44%) / +13% / 17% | 51.7 (−46%) / +26% / 23% | 49.3 (−49%) / +33% / 27% |
+
+`hilbert-steal` at 3 helpers 52.8 (−45%, 3.5%), 32-px dynamic 53.4 (−45%,
+0.7%): ties. Quake II's flushes are heavier (858 triangles on average,
+against 476) and its screen more uniform, so the regions' imbalance is
+lower than in Quake III (13–37% against 17–50%) and `split-balanced` comes
+within noise of `dynamic` at 1–3 helpers — but never ahead of it.
+
+One thread here is not free for regions: tiles 94.2 ms (−2%, CPU +6%),
+4 regions 99.8 (+4%, CPU +12%), 8 bands 104.6 (+9%, CPU +18%) — the rep
+ranges overlap N's, but the direction is consistent: with ~860 triangles
+per flush, every extra walk of the draw list pays per-triangle setup up to
+the bbox reject, about 1 ms per present per extra region.
+
+### Why regions lose: per-flush cost is not spread like the screen
+
+Per-flush rows (`--raster-stats`, Quake III, 1210 parallel flushes, 18.6
+draws and 476 triangles per flush on average; "draw-heavy" = top quartile,
+1058 triangles):
+
+| scheme, P | all flushes: parallel ms / imbalance | draw-heavy: parallel ms / imbalance / min–max participant busy | blended-majority flushes: imbalance |
+|---|---|---|---|
+| dynamic 64, 4 | 3.56 / 2% | 9.02 / 1% / 8.71–8.96 | 8% |
+| interleave-2, 4 | 3.79 / 9% | 9.65 / 9% / 8.14–9.60 | 9% |
+| split-est, 4 | 4.77 / 31% | 10.41 / 21% / 6.53–10.35 | 42% |
+| split, 4 | 5.35 / 41% | 12.95 / 38% / 1.14–12.91 | 54% |
+| split-grid, 4 | 5.87 / 44% | 15.04 / 45% / 3.14–15.00 | 47% |
+| dynamic 64, 8 | 2.26 / 8% | 5.54 / 5% / 4.71–5.43 | 23% |
+| interleave-2, 8 | 2.90 / 19% | 7.19 / 19% / 4.36–6.97 | 24% |
+| split, 8 | 4.50 / 49% | 10.62 / 46% / 0.61–10.46 | 62% |
+
+- A frame is ~6 flushes, and each is a different *pass* (sky, world,
+  lightmaps/effects, weapon, HUD), each concentrated somewhere else on the
+  screen. A fixed rectangle per participant is therefore wrong for most
+  flushes, whatever its shape: 33–50% of the parallel slot time is
+  participants idling behind the one whose rectangle holds this pass.
+  Balancing by *last frame's same flush* recovers most of it (imbalance
+  41–67% → 9–27%) but never beats small dynamic tiles, which balance any
+  distribution on the spot; balancing by this flush's draw bboxes is too
+  coarse (a draw's bbox is not its cost).
+- **The redundant walk is cheap.** A region participant that owns none of a
+  draw-heavy flush finishes in 0.6 ms (split, 8) against 10.5 ms for the
+  busiest — that 0.6 ms is the whole cost of skipping 32 draws / 1058
+  triangles it does not own. In Quake III the one-thread pricing arms say
+  the same; in Quake II (heavier flushes) one thread walking 8 bands pays
+  ≈ +9% (above), so the walk is cheap, not free.
+- Interleave is load-balanced by construction but **every participant sets
+  up every triangle** (100% of draws touched); its floor (min busy, 4.4 ms of
+  7.2 at P = 8 on draw-heavy flushes) is that duplicated setup, which grows
+  with P. It ties `dynamic` up to 3 helpers and falls behind after.
+- Blended (lightmap/effect) flushes are small (0.9 ms parallel on average)
+  and imbalanced under every scheme; opaque flushes carry 90% of the
+  parallel time. No scheme wins on one class and loses on the other, so
+  there is no case for picking a scheme per flush.
+
+### Serial fraction (Amdahl) and pipeline overlap
+
+On one thread the flushes take 78 ms of Quake III's 116 ms per present
+(67%) and 63 of 94 ms for Quake II (67%); the rest (≈38 / ≈32 ms) is x86, the GL
+front end, draw setup and present, all serial in `--no-threads`. The
+ceiling is therefore 116 / 38 ≈ **3.0×** with infinitely many helpers and
+116 / (38 + 78/8) ≈ 2.4× with 8 participants; the measured best is 2.1×
+(55 ms; Quake II 2.1×, 46 ms, against a 2.9× ceiling). Inside a flush the serial part is tiny: binning 0.25 ms, clones
+and merge < 0.1 ms, notify/join ≈ 0.6 ms per present. Overlapping the
+coordinator's setup/binning with the helpers' raster (pipeline split) could
+recover at most ≈ 1 ms of 55, so it was not built. The 38 ms serial part
+is what the browser's Threads mode already overlaps (guest Worker runs x86
+while the render Worker rasterizes), which is why the browser gain is
+larger than these `--no-threads` numbers.
+
+### Verdict
+
+- **Tiling is worth it** — but only with helpers (−45…−52% wall per
+  present at 3–7 helpers in both games). On one thread it buys nothing
+  (Quake III ±3%; Quake II tiles −2% wall, +6% CPU), so it stays off when
+  no helper can run.
+- **Keep dynamic 64-px tiles as the default.** It is the best or tied-best
+  layout at every helper count in both games, with the lowest imbalance
+  (1–8%). No order (Morton/Hilbert/cost/steal) or tile size beats it
+  beyond the box's noise. Region-per-worker, the primary candidate, loses
+  5–30% wall at equal helper counts in its static forms (Quake III worst,
+  where passes sit in different screen areas) and still trails when
+  balanced from the previous frame's same flush (ties within noise in
+  Quake II at 1–3 helpers); interleave ties up to 3 helpers and loses
+  above, because every participant repeats triangle setup.
+- **Helpers:** wall gains flatten after 4 participants (3 helpers: −46%;
+  4: −50%; 5–7: −48…−52%) while total CPU climbs to +15–30%. The core
+  rule (≥ 6 cores → 3 helpers) stays.
+- Not covered: no D3D8/9 title with heavy pixel shaders runs the tiled
+  executor in a fixed-work route yet (MechWarrior 3 is D3D3 with its own
+  span rasterizer; the d3d9 chess title is a static board), so the
+  heavy-shader class is unmeasured. Browser: `test-raster-tiles-helpers-web.js`
+  (headless Chromium, real Workers) stays exact with the changed job layout;
+  no new browser timing was taken (laptop load 8–18 during this study).
+
 ## Next steps
 
 1. Measure on a phone (needs the owner to open the page on the device; the
@@ -442,6 +644,9 @@ The Amdahl limit:
 3. Cache triangle setup between the bin pass and the tile replay (or bin at
    draw-parse time), so single-threaded tiling is free and spanning
    triangles are set up once.
-4. Visibility-buffer resolve (idea 1) only together with the shader-tier
+4. If a balanced split is ever revisited: the only variant within noise was
+   `split-balanced` keyed by flush ordinal; anything static per frame
+   loses to the pass structure of a Quake frame.
+5. Visibility-buffer resolve (idea 1) only together with the shader-tier
    owner: it needs a masked quad entry in the VM. The ceiling is about 7% on
    Quake II.

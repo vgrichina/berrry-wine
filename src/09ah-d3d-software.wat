@@ -884,6 +884,21 @@
 (global $d3d_tile_y0 (mut i32) (i32.const 0))
 (global $d3d_tile_x1 (mut i32) (i32.const 0x7fffffff))
 (global $d3d_tile_y1 (mut i32) (i32.const 0x7fffffff))
+;; Row interleave (09ah2): when $d3d_row_shift is non-zero, only quad rows y
+;; with ((y >> shift) mod $d3d_row_mod) = $d3d_row_sel are walked. shift >= 1,
+;; so a 2x2 quad never straddles an owned and a foreign row group.
+(global $d3d_row_shift (mut i32) (i32.const 0))
+(global $d3d_row_mod (mut i32) (i32.const 1))
+(global $d3d_row_sel (mut i32) (i32.const 0))
+;; The first owned (even) row at or after $y.
+(func $d3d_row_next (param $y i32) (result i32)
+  (local $g i32) (local $d i32)
+  (local.set $g (i32.shr_u (local.get $y) (global.get $d3d_row_shift)))
+  (local.set $d (i32.rem_u (i32.sub (i32.add (global.get $d3d_row_sel) (global.get $d3d_row_mod))
+    (i32.rem_u (local.get $g) (global.get $d3d_row_mod))) (global.get $d3d_row_mod)))
+  (if (result i32) (local.get $d)
+    (then (i32.shl (i32.add (local.get $g) (local.get $d)) (global.get $d3d_row_shift)))
+    (else (local.get $y))))
 
 (func $d3d_software_prepare (param $ctx i32) (result i32)
   (local $a i32) (local $b i32) (local $c i32) (local $tmp i32) (local $idx i32) (local $base i32)
@@ -994,6 +1009,9 @@
   (i32.store offset=188 (local.get $ctx) (i32.trunc_f32_u (local.get $hi)))
   (i32.store offset=132 (local.get $ctx) (i32.load offset=176 (local.get $ctx)))
   (i32.store offset=136 (local.get $ctx) (i32.load offset=184 (local.get $ctx)))
+  (if (global.get $d3d_row_shift) (then
+    (i32.store offset=136 (local.get $ctx) (call $d3d_row_next (i32.load offset=184 (local.get $ctx))))
+    (if (i32.gt_u (i32.load offset=136 (local.get $ctx)) (i32.load offset=188 (local.get $ctx))) (then (return (i32.const 0))))))
   (i32.store offset=192 (local.get $ctx) (i32.const 1)) (return (i32.const 1))) (i32.const 0))
 
 (func $d3d_software_samples (export "d3d_software_samples") (param $ctx i32) (result i64)
@@ -1873,7 +1891,9 @@
     (i32.store offset=132 (local.get $ctx) (i32.add (i32.load offset=132 (local.get $ctx)) (i32.const 2)))
     (if (i32.gt_u (i32.load offset=132 (local.get $ctx)) (i32.load offset=180 (local.get $ctx))) (then
       (i32.store offset=132 (local.get $ctx) (i32.load offset=176 (local.get $ctx)))
-      (i32.store offset=136 (local.get $ctx) (i32.add (i32.load offset=136 (local.get $ctx)) (i32.const 2)))))
+      (i32.store offset=136 (local.get $ctx) (i32.add (i32.load offset=136 (local.get $ctx)) (i32.const 2)))
+      (if (global.get $d3d_row_shift) (then
+        (i32.store offset=136 (local.get $ctx) (call $d3d_row_next (i32.load offset=136 (local.get $ctx))))))))
     (if (i32.gt_u (i32.load offset=136 (local.get $ctx)) (i32.load offset=188 (local.get $ctx))) (then
       (if (local.get $nq) (then
         (if (call $d3d_software_batch_flush (local.get $ctx) (local.get $vm) (local.get $nq))
