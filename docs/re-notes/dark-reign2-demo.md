@@ -928,3 +928,96 @@ runtime free disk stayed above 2,240,622,592 bytes. No second original, tracked
 source/helper/test/config/registration/backend edit, synthetic state or test
 box was used. Owned processes/groups and new runtime temporary directories
 are checked in the run cleanup record; local box ID/state/expiry are N/A.
+
+### Current-main blank-GL investigation (2026-12-11)
+
+Fresh evidence is in `scratch/runs/dr2-current-white-20261211T3548/`.
+The registered `dark_reign2_demo` uses Direct3D 7; `--headless-gl` selects
+its WebGL GPU-stream executor, rather than a guest OpenGL API. Historical
+native-mip, WebGL-mip and selected-unit results above are not current proof.
+
+The 27-entry registered manifest initially lacked seven shipped files,
+including the shell and mission packs. They were restored from the original
+IA archive, SHA1 `0e58ef5409e5ba006e072633083b2354b7e8e1a8`, after checking
+for an existing archive. Cabinet membership includes the empty settings and
+shipped profile; no guest state was fabricated. `media-complete.json` pins
+all entries; `recovery.txt` records the source and extraction recipe. The
+download and temporary cabinet copies were removed after recovery.
+
+On the existing display, the fresh default original first stalls at batch
+5981 while creating its native drawable. A native V8 sample identifies
+`recvmsg` under GLFW's `waitForVisibilityNotify`/window creation. There are
+no D3D draws, texture uploads or shader programs at that boundary. The
+wrapper's `visible:false` option is ignored by provider GLFW 7.3.1, whose
+constructor unconditionally hints VISIBLE=TRUE. Set VISIBLE=FALSE in the
+existing pre-window callback so headless contexts actually remain hidden.
+The new bounded real-native regression fails against the old implementation
+(timeout on the existing display; explicit visible=1 on a fresh display)
+and passes with all 16 literal red/green RGBA pixels after this change.
+
+That correction passes the context boundary, then the original fails at
+batch 18230 because the existing display does not resize its first drawable.
+A raw GLFW control stays at 1x1 after requesting 640x480 there. The identical
+provider/control on a fresh task-owned Xvfb display reaches 640x480 at once.
+No resize implementation change is justified by that difference. Both failed
+guest scopes were closed and their endpoints were not reused. The correction
+is a native headless-window contract repair; by itself it does not establish
+the corpus report's white-frame cause or original gameplay success.
+
+The producer investigation then reproduced the corpus-style **white final
+CLI capture** (its chooser selected DX slot 9), while direct reads of both
+the owning GL default framebuffer and render target were literal opaque
+black. A chooser-selected surface is not independent proof of the displayed
+front buffer. The important observation is that the producer stopped issuing
+frames: at 50,000, 60,000 and 80,000 default batches the executor stayed at
+37 draws, 49 uploads, one program and one present, with zero GL errors.
+The default run exited normally on requested quit. Its guest log had reached
+shell SimInit, and the main thread repeatedly executed Miles PCM mixing.
+
+The fresh selective API trace shows **eight 720-byte DirectSound Locks per
+GetCurrentPosition cycle**, in 4,801 consecutive main-thread cycles. A bounded
+read-only host observer records 5,677–5,821 retired main-instance blocks per
+cycle (median 5,756). The 44,100-Hz, stereo, 16-bit stream produces 5,760 bytes
+or 32.65 ms per cycle. At the old default 5,000 blocks/s, that refill costs
+1,151.2 guest ms; it cannot catch the advancing DMA cursor. This is producer
+starvation, not a stale mip capability rejection or a shader failure.
+
+Register `cliCpuBlocksPerSecond: 500000` through the existing generic service
+clock policy, paying the same median refill in 11.512 ms. No clock flag,
+clock mapping, audio disable, cap override, guest patch or renderer fallback
+is used. The new capacity regression drives the real headless voice cursor
+from the paid service ledger: the old registration fails, 150,000 blocks/s
+also fails, and the registered CPU catches the cursor while charging all
+5,756 blocks and adding no paused time. The fixture has no PE loader call.
+
+The first default run after this change reaches the original Demo Mission 1 /
+Normal menu at batch 40,000: 7,103 draws, 92 presents and zero GL errors.
+An ordinary balanced mouse click subsequently starts the original mission;
+the guest log records `PreOpenMission: [missions\\demo][Demo Mission 1]`.
+Incoming SIGTERM terminated the live game, its private display and the build
+shell together at 19:03:19 UTC, before their own deadlines. Sender is unknown;
+terminal receipts report no leaked tracked processes. The selected loading
+capture is retained, and this interrupted scope does not prove unit input.
+
+A separate fresh ordinary scope then completes the bounded route with the
+same original media and published-main module `7c4477ae03f996c6ea0865f5c08aeba61a5c2497539dfb9b43174d8c6c1c08e5`.
+The original menu is visible at batch 40,002; balanced ordinary mouse input
+starts Demo Mission 1 at 41,598. Loading and the opening cinematic advance to
+the actual mission HUD, soldiers and vehicles at 151,502. A subsequent drag
+is dispatched at 162,048 (down), 162,547 (move) and 163,212 (up). The reviewed
+164,002 capture shows selection brackets and health bars on the soldiers and
+vehicles, plus Guard/Explore commands; the before capture has none. Owning
+WebGL counters reach 17,270 draws, 262 uploads and 562 presents with zero GL
+errors. The process exits zero on requested quit at 164,002; its native scope
+and the task-owned Xvfb both close without tracked leaks. This is fresh
+menu-to-unit-input evidence, not reuse of the historical selected-unit run.
+
+The final input-state query omitted its required id and returned an error;
+no empty-queue claim is made. Input dispatch logs and the visible selection
+response establish consumption. This task does not establish movement,
+mission completion, audio fidelity, browser behavior or rendering parity;
+the opening camera also shows visibly incomplete scene geometry. The white
+startup report is resolved for the registered default CLI headless-GL route,
+with those limits retained. The final Node 24 locked full build and focused
+clock, real-native hidden-window/pixel, existing GL and LoadPe-caller checks
+pass. Original failures and the interrupted build are retained separately.
