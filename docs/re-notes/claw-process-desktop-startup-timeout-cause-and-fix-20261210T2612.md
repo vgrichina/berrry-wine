@@ -102,3 +102,61 @@ FPS=guestFps0.10947358777926643 are inherited2576 numbers, not new measurements.
 Full1751/native5d8+5SM/corpus remain incomplete. The unique2612 suite entry is a
 startup diagnosis with unresolved cause and null new CPU/FPS fields. New box
 ID/state/expiry/stop receipt/delete time are all null; no watchdog was allocated.
+
+## Fresh minimal startup, 2026-12-11 (2992)
+
+One separately authorized, fresh transport-only startup **succeeded** on
+Node24.18.1. No lifecycle/IPC defect was reproduced, so production and
+maintained tests were left unchanged. This does not resolve ORIGINAL7 or
+establish that Claw itself loads. No PE, game, snapshot, capture, replay or
+performance run was attempted; no historical endpoint/controller or box was
+contacted. Evidence is `scratch/runs/claw-desktop-hello-20261211T2992/`.
+
+The run used the production `ProcessDesktop({endpoint:null})` constructor,
+with inherited endpoint/claim and `NODE_OPTIONS` removed and
+`WINE_PROCESS_DESKTOP_OBSERVE` set to its new owned directory. It created its
+own authority and client, using a fresh mode0700 temporary socket directory;
+authentication and the unchanged monotonic3000ms waits remained active.
+Construction took62.231246ms including authority readiness and authenticated
+hello. Hello submission through main return took27.574000ms. These are the
+observed startup boundaries of this single launch, not benchmark results.
+
+All nine matching hello phase records survived with the same client/sequence:
+main submission → bridge receipt → socket write → authority receipt → handler
+completion → reply write → bridge frame receipt → shared notification → main
+return. Authority listening/readiness notification and all three main/worker
+identities were also retained. Main's immediate successful hello response words
+were `[1,67]`; ordinary snapshot and foreground queries then returned empty
+rows and0. No first-error record was present. A token exclusion check passed;
+no endpoint credential was retained.
+
+An independent parent-process sampler was ready before construction, and
+retained25 OS samples across05:10:14.767..05:10:15.016 UTC, including Linux
+task status/stat/schedstat/wchan, process memory, host memory/CPU pressure,
+and cgroup membership. Main/authority/client TIDs2398521/2398532/2398533 each
+had samples during construction (6/6/3 respectively). The sampled cgroup
+mount-root CPU counters are not this process's own cgroup counters. Memory
+event/limit and PID controller files at that sampled root returned `ENOENT`:
+**no same-interval cgroup OOM-event/limit evidence was obtained**. Sampled task
+states are not a complete scheduler trace; none of these resource observations
+can select a cause for the different historical run.
+
+Production `close()` joined both Workers and removed its socket directory.
+Parent-side exit records show code1 for each explicitly terminated Worker,
+following `Worker.terminate()` cleanup, rather than a bootstrap failure.
+Worker-local reserved exit slots were empty: forced termination
+does not guarantee execution/draining of those hooks. This specific diagnostic
+gap remains explicit, rather than treating an absent record as no exit.
+The native supervisor recorded process exit0/signalnull/leakedfalse, no deadline
+or disk termination, and minimum sampled free disk17,855,950,848bytes. The
+owned process identity was absent after closure; no endpoint was reused.
+
+Maintained startup-bounds (eight cases), constructor-retirement, observation
+(including worker-local uncaught-error/exit and lost reply), and observer-stall
+tests all passed on Node24.18.1. Observer-stall's own historical slow-sink
+negative control is a separate synthetic fixture, not an ORIGINAL7 reproduction.
+Production transport/dependency hashes matched Git
+`f4d1759c859e1b75d9a5ae3a9eb0c44099002f2f`; no source archive or module copy
+was needed. This is a documentation-only bounded result, with no new full-build
+or runtime-repair claim. Box ID/state/expiry/create/delete/stop receipt are all
+null; no box or emulator slot was allocated.
