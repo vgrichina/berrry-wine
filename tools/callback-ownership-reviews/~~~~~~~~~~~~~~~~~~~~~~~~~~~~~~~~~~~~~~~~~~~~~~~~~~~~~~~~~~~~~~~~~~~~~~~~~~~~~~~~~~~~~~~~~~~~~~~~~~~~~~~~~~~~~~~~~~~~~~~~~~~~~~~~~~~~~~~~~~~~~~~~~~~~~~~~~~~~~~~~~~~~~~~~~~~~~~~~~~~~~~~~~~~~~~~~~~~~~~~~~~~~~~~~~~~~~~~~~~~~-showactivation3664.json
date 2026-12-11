@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$show_window_core",
+      "baseSHA256": "ae044fecbda3974443a164f897c6c61b8470c1f990c7cd76ca5b23caeb7fd1e6",
+      "sha256": "1859923fc56265860137385ceb99ef7698a17ae4397c15ce477fae5617c90060",
+      "reason": "Review ShowWindow activation batch 3664: SWND owns its target generation as well as result and command on the guest stack. The existing callback and return thunk remain; completion releases the expanded frame and restores the original API frame before rejecting destroyed/retired/reused generations. Nested shows retain their own frame. Public PE ABI, callback destruction/reuse and complete placement/ShowWindow controls cover the lifetime. No nonlocal invocation ownership claim."
+    },
+    {
+      "file": "src/09b-dispatch.wat",
+      "name": "$win32_dispatch_inner",
+      "baseSHA256": "f24b89daaa4ed21cc5793089ce9a55086c995a73682015782f922991c1ac0770",
+      "sha256": "c8df05cb779fc4ae306604e45e2ab0fd508cc2403c83fac5d4b4819d271b4831",
+      "reason": "Review ShowWindow activation batch 3664: SWND owns its target generation as well as result and command on the guest stack. The existing callback and return thunk remain; completion releases the expanded frame and restores the original API frame before rejecting destroyed/retired/reused generations. Nested shows retain their own frame. Public PE ABI, callback destruction/reuse and complete placement/ShowWindow controls cover the lifetime. No nonlocal invocation ownership claim."
+    }
+  ]
+}

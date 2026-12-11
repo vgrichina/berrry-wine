@@ -18,6 +18,9 @@ foreign setter permission, numeric LastError, undocumented message ordering or
 legacy parity is inferred. Telegram 4352's foreign-extra reference is unrelated
 and is not duplicated here.
 
+The following table records the initial state/renderer audit at `e9cf39deb`.
+The activation gaps in its last column are addressed by the follow-up below.
+
 | Commands | Audited state behavior | Activation boundary |
 |---|---|---|
 | 0, HIDE | Clears visible, retains min/max | Successor selection remains an existing gap. |
@@ -102,3 +105,89 @@ and is retained, not relabeled as a runtime failure. An early run-script import 
 initial two-process attempt timed out acquiring weights and admitted no guest;
 neither is compatibility RED. No game, reference VM, worker, benchmark box or
 deployment belongs to this batch.
+
+## Documented activation and lifetime follow-up (3664)
+
+The remaining documented gaps are one activation batch: hiding an active
+top-level (0) selects another eligible window, minimizing it (6) selects the
+next eligible top-level in existing Z order, and ordinary secondary
+SHOWMINIMIZED (2) activates its target. Commands 4/7/8 remain nonactivating;
+all twelve command values retain the state/visibility/placement matrix above,
+including the published command-4 and renderer-5/8 repair.
+
+The [ShowWindow contract](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-showwindow)
+provides these three activation expectations. [SetActiveWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setactivewindow)
+distinguishes the calling input queue's active window from foreground process
+ownership. [WM_ACTIVATE](https://learn.microsoft.com/en-us/windows/win32/inputdev/wm-activate)
+describes same-queue deactivation before activation, partner HWNDs, minimized
+high words, and default focus only for a nonminimized target. The tests assert
+those bounded facts and focus loss before gain when both notifications exist;
+they do not impose an undocumented complete cross-message order.
+[SetForegroundWindow](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setforegroundwindow)
+restrictions remain a separate authority boundary. No Windows VM observation
+or Wine oracle is claimed or needed for these documented failures.
+
+Successor lookup walks and wraps the existing USER top-level Z order, stays on
+the actual creator input queue, and excludes hidden, disabled, child, retired
+and iconic candidates. Iconic exclusion and wrap are the emulator's conservative
+eligibility policy, not a claim about every Windows 98 selection edge case.
+An inactive hide/minimize does not displace a different active window; no
+eligible successor releases activation and focus. Owned popups retain their
+existing top-level treatment. New queue activation publishes only after
+callbacks and only while foreground is absent or belongs to this process;
+foreground ownership is re-read after callbacks. It does not create foreign
+input authority or change the existing foreign setter admission policy.
+
+The shared activation transaction now captures a live generation across old
+window deactivation callbacks. A destroyed/reused destination cannot become
+active merely because its numeric HWND still exists. Host publication also
+checks the original lifetime. ShowWindow admission rejects retired rows, and
+its SWND continuation carries its invocation's generation alongside entry
+visibility. A WM_SHOWWINDOW callback that destroys and recreates the numeric
+target cannot apply the older invocation's state to the new window. Existing
+nested activation serials still make callback-selected activation win. The
+SWND argument order and public stdcall continuation remain unchanged; the
+private callback frame adds eight bytes for generation. The callback ownership
+review records the exact producer/consumer hashes.
+
+The same tracked public-PE fixture now covers active/inactive ANSI, Unicode,
+builtin, zero-procedure, owned and child windows across all commands and hidden,
+normal, iconic and maximized starting states. It adds public Z-order eligibility,
+no-successor/wrap, disabled, destroyed, host-retired and reused lifetimes, actual
+WM_ACTIVATE/WM_SHOWWINDOW destruction, nested SetActiveWindow, and public
+CreateWindowExA replacement from a guest callback. Allocator steering changes
+only the next numeric handle; generation, creator IDs and callback dispatch are
+real. A second initialized thread shares actual process memory and uses a real
+TID in 1..16. Independent process memories exercise both socket and shared
+renderer topologies, known foreign setter refusal, foreground and keyboard
+input-owner preservation. Every public call retains the existing ABI,
+nonvolatile-register, allocated-canary, code-integrity and continuation checks.
+
+Evidence and recovery scripts are in
+`scratch/runs/showwindow-activation-api-batch-fix-20261211T3664/`.
+
+Final local original: 12,627 passing / 415 failing public assertions; candidate:
+13,062 passing. Final two-process original: 27,384 passing / 822 failing;
+candidate: 28,246 passing. Disabling hide succession, minimize succession,
+ordinary secondary-2 activation, shared activation generation validation,
+SWND generation validation and retired admission separately produces
+135/144/114/3/5/19 local public failures. Disabling foreground authority produces
+9 failures in the two-process matrix. All complete assertion reporting and
+native closure without leaks; admission-only exits are not compatibility RED.
+
+The complete placement and SetWindowLong batches pass 16,140 and 36,480
+assertions. All 23 focused regressions pass, including native Win16 show,
+position, focus and lifetime coverage. The async fixture first exposed its old
+private frame-size assertion, then an unmapped placeholder WNDPROC reached by
+the newly correct hide deactivation. It now loads real executable PE callback
+bytes and checks the extended private frame while retaining the same public
+DispatchMessage stack/result assertions. Those earlier fixture failures are
+retained separately. No production workaround suppresses activation callbacks.
+
+The Node 24 locked full build passes. Exactly three of 157 compiler inputs
+change. The tested canonical candidate matches the final full-build module;
+compiling with all three source changes disabled and applying the canonical
+region-layout stamp reproduces the original module byte for byte. Initial
+callback-census and compile failures, superseded fixture assertions and
+admission-only waits remain named failed scopes, not successful runs or RED
+contract proof. No game, performance run, worker or external box was created.

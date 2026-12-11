@@ -5075,7 +5075,7 @@
     (local $frame i32)
     (local $send_size i32)
     (if (i32.or (i32.eqz (local.get $arg0))
-          (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0)))
+          (i32.eqz (call $wnd_lookup_live (local.get $arg0))))
       (then
         ;; A WM_SHOWWINDOW continuation still owns its entry visibility even
         ;; if the callback destroyed the target. Complete that invocation
@@ -5117,7 +5117,7 @@
                 (i32.ne (local.get $wndproc) (global.get $WNDPROC_BUILTIN)))
               (i32.lt_u (local.get $wndproc) (i32.const 0xFFFF0000)))
           (then
-            (local.set $frame (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 40)))
+            (local.set $frame (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 48)))
             (call $gs32 (local.get $frame) (global.get $createwnd_ret_thunk))
             (call $gs32 (i32.add (local.get $frame) (i32.const 4)) (local.get $arg0))
             (call $gs32 (i32.add (local.get $frame) (i32.const 8)) (i32.const 0x18))
@@ -5128,6 +5128,7 @@
             (call $gs32 (i32.add (local.get $frame) (i32.const 28)) (local.get $arg1))
             (call $gs32 (i32.add (local.get $frame) (i32.const 32)) (local.get $placement))
             (call $gs32 (i32.add (local.get $frame) (i32.const 36)) (local.get $was_visible))
+            (i64.store offset=40 (call $g2w (local.get $frame)) (call $wnd_lookup_generation (local.get $arg0)))
             (i32.store offset=16 (global.get $reg_base) (local.get $frame))
             (global.set $eip (local.get $wndproc))
             (global.set $steps (i32.const 0))
@@ -9032,27 +9033,91 @@
         (i32.le_s (call $wnd_screen_w (global.get $main_hwnd)) (i32.const 0))
         (i32.le_s (call $wnd_screen_h (global.get $main_hwnd)) (i32.const 0)))))
 
+  ;; Successors stay on this input queue and in existing USER Z order. Do not
+  ;; delegate a foreign window's activation or treat a retired row as input.
+  (func $show_window_successor (param $hwnd i32) (result i32)
+    (local $h i32) (local $count i32) (local $wrapped i32)
+    (local.set $h (call $find_window_z_next (i32.const 0) (local.get $hwnd)))
+    (loop $scan
+      (if (i32.eqz (local.get $h))
+        (then
+          (if (local.get $wrapped) (then (return (i32.const 0))))
+          (local.set $wrapped (i32.const 1))
+          (local.set $h (call $find_window_z_first (i32.const 0)))))
+      (if (i32.or (i32.eqz (local.get $h))
+            (i32.ge_u (local.get $count) (global.get $MAX_WINDOWS)))
+        (then (return (i32.const 0))))
+      (if (i32.and
+            (i32.and (i32.ne (local.get $h) (local.get $hwnd))
+                     (call $wnd_lookup_live (local.get $h)))
+            (i32.and
+              (i32.eq (call $wnd_get_thread (local.get $h)) (global.get $current_thread_id))
+              (i32.and
+                (i32.eq (i32.and (call $wnd_get_style (local.get $h))
+                                  (i32.const 0x58000000)) (i32.const 0x10000000))
+                (i32.eqz (call $wnd_min_get (local.get $h))))))
+        (then (return (local.get $h))))
+      (local.set $h (call $find_window_z_next (i32.const 0) (local.get $h)))
+      (local.set $count (i32.add (local.get $count) (i32.const 1)))
+      (br $scan))
+    (i32.const 0))
+
+  (func $show_window_activate_queue (param $hwnd i32)
+    (local $foreground i32) (local $generation i64)
+    (local.set $generation (call $wnd_lookup_generation (local.get $hwnd)))
+    (drop (call $active_window_transition (local.get $hwnd)))
+    ;; Callback-selected activation/lifetime wins. Check foreground authority
+    ;; after notifications too: a callback can hand it to another process.
+    (if (i32.or (i32.ne (global.get $active_hwnd) (local.get $hwnd))
+          (i32.or (i32.eqz (call $wnd_lookup_live (local.get $hwnd)))
+            (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))))
+      (then (return)))
+    (local.set $foreground (call $host_foreground_window))
+    (if (i32.or (i32.eqz (local.get $foreground))
+          (i32.eq (call $host_get_window_info (local.get $foreground) (i32.const 3))
+                  (call $current_process_id)))
+      (then (drop (call $host_activate_window (local.get $hwnd))))))
+
   (func $show_window_activate_top_level (param $hwnd i32) (param $cmd i32)
-    (local $activating i32)
+    (local $activating i32) (local $next i32)
+    (if (i32.or (i32.eqz (call $wnd_lookup_live (local.get $hwnd)))
+          (i32.or
+            (i32.ne (call $wnd_get_thread (local.get $hwnd)) (global.get $current_thread_id))
+            (i32.ne (i32.and (call $wnd_get_style (local.get $hwnd))
+                              (i32.const 0x40000000)) (i32.const 0))))
+      (then (return)))
+    ;; Hiding/minimizing an inactive window must not steal a different active
+    ;; window's queue. No candidate means deactivate, including focus release.
+    (if (i32.and
+          (i32.or (i32.eqz (local.get $cmd)) (i32.eq (local.get $cmd) (i32.const 6)))
+          (i32.eq (global.get $active_hwnd) (local.get $hwnd)))
+      (then
+        (local.set $next (call $show_window_successor (local.get $hwnd)))
+        (if (local.get $next)
+          (then (call $show_window_activate_queue (local.get $next)))
+          (else (drop (call $active_window_transition (i32.const 0)))))
+      (return)))
     (local.set $activating
       (i32.or
         (i32.or (i32.eq (local.get $cmd) (i32.const 1))
-                (i32.eq (local.get $cmd) (i32.const 3)))
-        (i32.or (i32.eq (local.get $cmd) (i32.const 5))
-          (i32.or (i32.eq (local.get $cmd) (i32.const 9))
-                  (i32.eq (local.get $cmd) (i32.const 10))))))
-    (if (i32.and
-          (local.get $activating)
-          (i32.eqz (call $wnd_get_parent (local.get $hwnd))))
+                (i32.eq (local.get $cmd) (i32.const 2)))
+        (i32.or (i32.eq (local.get $cmd) (i32.const 3))
+          (i32.or (i32.eq (local.get $cmd) (i32.const 5))
+            (i32.or (i32.eq (local.get $cmd) (i32.const 9))
+                    (i32.eq (local.get $cmd) (i32.const 10)))))))
+    (if (i32.and (local.get $activating)
+          (i32.or (i32.ne (local.get $cmd) (i32.const 2))
+            (i32.eqz (call $ctrl_style_disabled (call $wnd_get_style (local.get $hwnd))))))
       (then
         (if (i32.ne (global.get $active_hwnd) (local.get $hwnd))
-          (then (drop (call $activate_window_with_host (local.get $hwnd))))
+          (then
+            (if (i32.eq (local.get $cmd) (i32.const 2))
+              (then (call $show_window_activate_queue (local.get $hwnd)))
+              (else (drop (call $activate_window_with_host (local.get $hwnd))))))
           (else
-            ;; Hiding a window revokes the host's accepted foreground record
-            ;; without necessarily changing USER's active_hwnd. An activating
-            ;; ShowWindow must publish that activation again, even for the
-            ;; same guest HWND. Do not repeat guest activation callbacks.
-            (drop (call $host_activate_window (local.get $hwnd))))))))
+            (if (i32.eq (local.get $cmd) (i32.const 2))
+              (then (call $show_window_activate_queue (local.get $hwnd)))
+              (else (drop (call $host_activate_window (local.get $hwnd))))))))))
 
   ;; ---- TrackMouseEvent / comctl32 _TrackMouseEvent ----
   ;; USER keeps one tracking record per thread queue: the window, which of

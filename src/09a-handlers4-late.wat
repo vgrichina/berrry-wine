@@ -1635,7 +1635,9 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
   ;; The cause belongs to this invocation, not a global: a mouse activation
   ;; callback may call SetActiveWindow, whose nested notification is WA_ACTIVE.
   (func $active_window_transition_reason (param $target i32) (param $reason i32) (result i32)
+    (local $generation i64)
     (local $previous i32) (local $old_focus i32) (local $serial i32) (local $skip_focus i32)
+    (local.set $generation (call $wnd_lookup_generation (local.get $target)))
     (local.set $skip_focus (global.get $activation_skip_focus))
     (global.set $activation_skip_focus (i32.const 0))
     (local.set $previous (global.get $active_hwnd))
@@ -1665,7 +1667,8 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
     (if (i32.ne (global.get $active_transition_serial) (local.get $serial))
       (then (return (local.get $previous))))
     (if (i32.and (i32.ne (local.get $target) (i32.const 0))
-          (i32.lt_s (call $wnd_table_find (local.get $target)) (i32.const 0)))
+          (i32.or (i32.eqz (call $wnd_lookup_live (local.get $target)))
+            (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $target)))))
       (then (return (local.get $previous))))
     (call $active_window_publish (local.get $target))
     (local.set $serial (global.get $active_transition_serial))
@@ -1733,7 +1736,8 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
   ;; queue, finish guest notifications first, then publish only if callbacks
   ;; still select this top-level. Foreign-thread targets retain host delegation.
   (func $activate_window_with_host (param $hwnd i32) (result i32)
-    (local $top i32)
+    (local $top i32) (local $generation i64)
+    (local.set $generation (call $wnd_lookup_generation (local.get $hwnd)))
     (local.set $top (call $wnd_top_level (local.get $hwnd)))
     (if (i32.and
           (i32.ge_s (call $wnd_table_find (local.get $top)) (i32.const 0))
@@ -1742,6 +1746,10 @@ rushOrgEx(hdc, x, y, lppt) — canonical WAT-owned brush origin.
         (drop (call $active_window_transition (local.get $top)))
         (if (i32.ne (global.get $active_hwnd) (local.get $top))
           (then (return (i32.const 0))))))
+    (if (i32.and (i64.ne (local.get $generation) (i64.const 0))
+          (i32.or (i32.eqz (call $wnd_lookup_live (local.get $hwnd)))
+            (i64.ne (local.get $generation) (call $wnd_lookup_generation (local.get $hwnd)))))
+      (then (return (i32.const 0))))
     (call $host_activate_window (local.get $hwnd)))
 
   ;; 406: SetActiveWindow(hwnd) — previous active top-level for this thread.

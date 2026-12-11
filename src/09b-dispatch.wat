@@ -250,6 +250,7 @@
     (global.set $api_handler_depth (i32.sub (global.get $api_handler_depth) (i32.const 1))))
 
   (func $win32_dispatch_inner (param $thunk_idx i32)
+    (local $show_generation i64)
     (local $esp i32)
     (local $api_id i32) (local $name_rva i32) (local $name_ptr i32)
     (local $arg0 i32) (local $arg1 i32) (local $arg2 i32) (local $arg3 i32)
@@ -453,8 +454,20 @@
             (local.set $arg1 (call $gl32 (i32.add (local.get $esp) (i32.const 8))))
             (local.set $arg2 (call $gl32 (i32.add (local.get $esp) (i32.const 12))))
             (local.set $arg3 (call $gl32 (i32.add (local.get $esp) (i32.const 16))))
+            (local.set $show_generation (i64.load offset=20 (call $g2w (local.get $esp))))
+            (local.set $esp (i32.add (local.get $esp) (i32.const 8)))
             (i32.store offset=16 (global.get $reg_base) (i32.add (local.get $esp) (i32.const 20)))
             (global.set $eip (call $gl32 (i32.add (local.get $esp) (i32.const 20))))
+            (if (i32.or
+                  (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
+                  (i64.ne (local.get $show_generation)
+                    (call $wnd_lookup_generation (local.get $arg0))))
+              (then
+                (i32.store (global.get $reg_base)
+                  (select (i32.const 0) (local.get $arg3) (local.get $arg2)))
+                (i32.store offset=16 (global.get $reg_base)
+                  (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+                (return)))
             (if (call $show_window_core (local.get $arg0) (local.get $arg1)
                   (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0)
                   (local.get $arg2) (i32.or (i32.const 1) (i32.shl (local.get $arg3) (i32.const 1))))

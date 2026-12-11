@@ -8,6 +8,8 @@
 const assert = require('assert');
 const { bootRenderHarness } = require('./render-helper');
 const apiTable = require('../src/api_table.json');
+const { makeFixture } = require('../tools/kernel32-native-fixture');
+const { checkLoadPeEntry } = require('../lib/process-boot');
 
 const ESP0 = 0x07390000;
 const MSG = 0x00510000;
@@ -67,7 +69,7 @@ const extraWat = String.raw`
 
 (async () => {
   const hostShows = [];
-  const { exports: e } = await bootRenderHarness({
+  const { exports: e, memory } = await bootRenderHarness({
     extraWat,
     fonts: 'none',
     extraHostOverrides: {
@@ -83,6 +85,14 @@ const extraWat = String.raw`
   assert.strictEqual(api.convention, 'stdcall');
   assert.strictEqual(e.test_show_window_async_api_id(), api.id,
     'runtime import hashing resolves ShowWindowAsync');
+
+  // SW_HIDE now deactivates the active window after WM_SHOWWINDOW. Give the
+  // existing callback address real executable PE bytes for those synchronous
+  // notifications, rather than an unmapped placeholder.
+  const pe = makeFixture();
+  Buffer.from([0xb8, 1, 0, 0, 0, 0xc2, 16, 0]).copy(pe, 0x200 + 0x234);
+  new Uint8Array(memory.buffer).set(pe, e.get_staging());
+  checkLoadPeEntry(e.load_pe(pe.length));
 
   const hwnd = e.test_create_hidden_iconic_window() >>> 0;
   e.set_post_queue_count(0);
@@ -160,7 +170,9 @@ const extraWat = String.raw`
     e.test_dispatch_first_post();
     assert.strictEqual(e.get_eip(),0x401234,'owner dispatch enters guest WM_SHOWWINDOW');
     assert.strictEqual(hostShows.length,before,'visibility waits for guest callback');
-    assert.strictEqual(e.get_esp()>>>0,ESP0-44);
+    // DispatchMessage's saved call plus the 48-byte SWND callback frame,
+    // including the invocation-owned 64-bit window generation.
+    assert.strictEqual(e.get_esp()>>>0,ESP0-52);
     e.test_guest_return();
     assert.strictEqual(e.get_eax(),0,'private DispatchMessage result survives guest callback');
     assert.strictEqual(e.get_esp()>>>0,ESP0+8);
