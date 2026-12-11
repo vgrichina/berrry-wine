@@ -3359,6 +3359,34 @@
   (func $find_window_core (param $parent i32) (param $after i32)
                           (param $class_g i32) (param $title_g i32)
                           (param $wide i32) (result i32)
+    (local $class_span i32) (local $class_bytes i32)
+    (local $title_span i32) (local $title_bytes i32) (local $result i32)
+    ;; Wide filters can live in the shared heap or across nonadjacent pages.
+    ;; Lend the existing search/conversion code contiguous read-only inputs;
+    ;; NULL and class atoms remain untouched. No encoding conversion here.
+    (if (local.get $wide)
+      (then
+        (if (i32.ge_u (local.get $class_g) (i32.const 0x10000))
+          (then
+            (local.set $class_bytes (i32.shl
+              (i32.add (call $lstr_len (local.get $class_g) (i32.const 1)) (i32.const 1)) (i32.const 1)))
+            (local.set $class_span (call $guest_span_in (local.get $class_g) (local.get $class_bytes)))
+            (local.set $class_g (call $w2g (local.get $class_span)))))
+        (if (local.get $title_g)
+          (then
+            (local.set $title_bytes (i32.shl
+              (i32.add (call $lstr_len (local.get $title_g) (i32.const 1)) (i32.const 1)) (i32.const 1)))
+            (local.set $title_span (call $guest_span_in (local.get $title_g) (local.get $title_bytes)))
+            (local.set $title_g (call $w2g (local.get $title_span)))))))
+    (local.set $result (call $find_window_search
+      (local.get $parent) (local.get $after) (local.get $class_g) (local.get $title_g) (local.get $wide)))
+    (call $guest_span_release (local.get $title_span) (local.get $title_bytes))
+    (call $guest_span_release (local.get $class_span) (local.get $class_bytes))
+    (local.get $result))
+
+  (func $find_window_search (param $parent i32) (param $after i32)
+                          (param $class_g i32) (param $title_g i32)
+                          (param $wide i32) (result i32)
     (local $cur i32) (local $class_wa i32) (local $encoding i32)
     (local $slot i32) (local $name i32)
     (if (i32.eq (local.get $parent) (i32.const 0x10000))
@@ -3434,6 +3462,14 @@
     (i32.store offset=0 (global.get $reg_base) (call $find_window_core
       (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)
       (i32.const 0)))
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))  ;; stdcall, 4 args
+  )
+
+  ;; FindWindowExW uses the maintained search core with UTF-16 filters.
+  (func $handle_FindWindowExW (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (i32.store offset=0 (global.get $reg_base) (call $find_window_core
+      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)
+      (i32.const 1)))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))  ;; stdcall, 4 args
   )
 

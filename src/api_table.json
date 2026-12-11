@@ -42649,5 +42649,12 @@
     "nargs": 0,
     "convention": "cdecl",
     "hash": 1185411962
+  },
+  {
+    "id": 5024,
+    "name": "FindWindowExW",
+    "nargs": 4,
+    "convention": "stdcall",
+    "hash": 3525481372
   }
 ]
