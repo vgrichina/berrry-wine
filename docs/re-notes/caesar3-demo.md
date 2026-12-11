@@ -678,3 +678,15 @@ Two things to know about these runs:
   a byte-for-byte prefix of r2.
 
 Evidence: `scratch/runs/20261201-branch-clock-exact/i3/`.
+
+## Original registered browser startup (2026-12-11)
+
+Run `caesar3-browser-startup-20261211T3092` reaches the original title and
+stable main-menu choices with one balanced trusted click, using the default
+guest Workers, 2D presentation and audio path. The browser AudioContext,
+AudioWorklet progress and nonzero graph output advance normally. No defect
+or runtime fix was demonstrated; no New Game or city play was attempted.
+See [the browser startup note](caesar3-browser-startup-20261211.md) for actual
+module/source/media pins, the EXE/DLL response-body limitation, ordinary
+input, reviewed screenshots and complete supervised cleanup. Browser success
+does not identify a sole cause for a CLI or historical failure.
