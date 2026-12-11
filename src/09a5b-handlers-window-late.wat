@@ -1378,6 +1378,13 @@ GetTopWindow(hWnd) — 1 arg stdcall
   ;; 625: SetScrollRange(hwnd, nBar, nMinPos, nMaxPos, bRedraw) → BOOL
   (func $handle_SetScrollRange (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $slot i32) (local $base i32)
+    ;; NULL can match an empty row; retired rows may still be published.
+    ;; Reject before changing range state or triggering a control redraw.
+    (if (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24)))
+        (return)))
     (local.set $slot (call $wnd_table_find (local.get $arg0)))
     (if (i32.ge_s (local.get $slot) (i32.const 0))
       (then
