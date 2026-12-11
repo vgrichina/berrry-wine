@@ -1037,9 +1037,58 @@
     (i32.const 0))
 
   (func $handle_GetDlgItemTextA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $dlg_item_text_encoded
-      (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 0)))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)
+    (local $ctrl i32) (local $valid i32) (local $wp i32) (local $len i32) (local $guest i32)
+    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+    ;; Preserve the shared Win16 byte helper and its existing adapter route.
+    (if (global.get $code16)
+      (then
+        (i32.store (global.get $reg_base) (call $dlg_item_text_encoded
+          (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 0)))
+        (return)))
+    (i32.store (global.get $reg_base) (i32.const 0))
+    (if (i32.or (i32.eqz (local.get $arg2)) (i32.le_s (local.get $arg3) (i32.const 0)))
+      (then (return)))
+    (call $gs8 (local.get $arg2) (i32.const 0))
+    ;; As for the W entry, NULL/retired parents cannot select a child through
+    ;; an unrelated top-level row or a renderer publication awaiting teardown.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (i32.eqz (local.get $valid)) (then (return)))
+    (local.set $ctrl (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))
+    (if (i32.eqz (call $wnd_lookup_live (local.get $ctrl))) (then (return)))
+    (local.set $wp (call $wnd_table_get (local.get $ctrl)))
+    ;; Only a current-thread Unicode guest/subclass/native DLL procedure
+    ;; receives owned WCHAR scratch. Capacity and bounded ACP conversion are
+    ;; shared with SendMessageA; never size output from the child's caption.
+    (local.set $guest (i32.and
+          (i32.and (i32.ne (local.get $wp) (i32.const 0))
+                   (i32.lt_u (local.get $wp) (global.get $WNDPROC_BUILTIN)))
+          (i32.and (i32.eqz (global.get $host_shadow))
+            (i32.eq (call $wnd_get_thread (local.get $ctrl)) (global.get $current_thread_id)))))
+    (if (i32.and (local.get $guest)
+                 (i32.ne (call $wnd_unicode_get (local.get $ctrl)) (i32.const 0)))
+      (then
+        (local.set $len (call $wnd_send_gettext_ansi
+          (local.get $ctrl) (local.get $arg3) (local.get $arg2))))
+      (else
+        (local.set $len (call $dlg_item_text_ansi
+          (local.get $arg0) (local.get $arg1) (local.get $arg2) (local.get $arg3)))
+        (if (local.get $guest)
+          (then
+            (if (i32.eqz (global.get $wnd_send_completed)) (then (unreachable)))
+            ;; As in GetWindowTextA, a native ANSI procedure may fill capacity
+            ;; and return the truncated count without supplying the NUL.
+            (if (i32.lt_s (local.get $len) (i32.const 0))
+              (then (local.set $len (i32.const 0))))
+            (if (i32.ge_u (local.get $len) (local.get $arg3))
+              (then (local.set $len (i32.sub (local.get $arg3) (i32.const 1)))))
+            (call $gs8 (i32.add (local.get $arg2) (local.get $len)) (i32.const 0))))))
+    (i32.store (global.get $reg_base) (local.get $len))
   )
 
   ;; 96: GetDlgItem(hDlg, nIDDlgItem) → HWND of child control
