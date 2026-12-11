@@ -55,7 +55,7 @@ public positioning; this test does not assume creation already synchronized
 the renderer's independent ranks.
 
 The exact pre-fix core substituted into the current full closure fails 41
-of 59 checks; the repaired module passes all 59. Separate whole-module
+of 60 checks; the repaired module passes all 60. Separate whole-module
 negative controls remove registry update, host publication or DC refresh
 individually; they must fail their corresponding public-query, mirror or
 pixel assertions. No assertion is waived.
