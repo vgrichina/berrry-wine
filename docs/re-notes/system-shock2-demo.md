@@ -182,3 +182,55 @@ The browser and private server closed after capture. Audio is not qualified
 (autoplay warnings occurred before user gestures, and headless Chrome mutes
 output); no logical FPS counter was measured. Registration `2b27aa2a8` and
 the prerequisite fixes still require main integration, not user approval.
+
+## Fresh current-main first movement (2026-12-11, T3676)
+
+Evidence: `scratch/runs/systemshock2-current-first-movement-runtime-fix-20261211T3676/`.
+Freshly compiled main `8b2064c9e1f88132b765fd993e00b2a2e0ee151a`
+already completes this bounded route; no emulator repair or RED/GREEN claim
+was invented. Module SHA-256 is
+`14cb59b661c574a00f87c2fd0ac541ac333412e0a64e3431c2f095430c900346`.
+All 157 compiler inputs and the tracked JavaScript actually loaded match that
+Git commit. Read-only Git source selection during compilation preserved the
+other workers' uncommitted window changes. Runtime provenance is retained.
+
+The 36 registered manifest payload sizes and SHA-256 values match the local
+original `shock/` extraction. The executable additionally matches the pinned
+`029d79335d77d5d1e60cee53b27018ad8178a3e8e4de5a3c29d1b29f462b528c`.
+Manifest, executable and payload hashes were unchanged after the run. The
+original outer installer was absent at the documented fixture location;
+historical CAB recovery is distinct from native installer acceptance, which
+was not tested. No download, duplicate archive or media modification occurred.
+
+The registered app retained cwd `c:\shock`, original settings, enabled audio,
+cooperative threads, software rendering, default batch budget and default
+service clock at 5000 blocks/s. No clock override, guest patch, imported save,
+snapshot or historical module/state continuation was used. Historical notes
+supplied route text only. All inspection/input concerns the Win98 guest.
+
+Personally inspected complete canvases show the original menu at batch 11100,
+default Normal difficulty at 22300, Welcome to UNN at 32500 and the key card
+at 42700. Ordinary hover/down/up selected New Game `(480,50)`, Start Game
+`(375,296)` and both Continue buttons `(490,435)`. Transfer/loading samples
+were not counted as gameplay. The first earned textured training corridor
+was inspected at 132900. Exactly one numeric VK87 press, down at 132900 and
+up at 133000, visibly moved forward through the entrance by 134000; the
+displacement persisted at 135000 with all physical input up. The later
+caption reads “4 Years Earlier — Ramsey Recruitment Ctr.” The doorway frame,
+floor threshold and wall scale establish displacement independently of that
+caption. No doors, objectives, loot, combat or deeper play followed.
+
+Immediate quit was acknowledged. Game/controller/native supervisor and outer
+launcher exited 0, both output streams reached EOF, and the supervisor reported
+no tracked leaks. Slot 2 was released. Node 24 locked full build and six focused
+clock/input/controller/lifetime controls passed. One initial helper invocation
+named a nonexistent controller test; its failure was retained and the actual
+`tools/homeworld-controller.test.cjs` passed. Two preflight helper failures
+assumed the manifest listed the executable; the corrected verifier hashes it
+separately. A nonblocking slot-1 admission refusal launched no process. No
+runtime failed scope occurred. Final publication, finite CI observations and
+process/media postflight are recorded in the run's `result.json`.
+
+This establishes fresh CLI first movement only. Audible output, browser play,
+native installer acceptance and performance remain unqualified. No Boat box
+was created; box ID/state/expiry/stop receipt are null.
