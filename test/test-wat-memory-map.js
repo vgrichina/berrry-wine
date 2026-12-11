@@ -235,6 +235,8 @@ const highFixedAliases = new Map(Object.entries({
   // LOCK-prefix atomic mode (+32) and its split-lock mutex (+36).
   LOCK_MODE: { owner: 'SHARED_COUNTERS' },
   LOCK_MUTEX: { owner: 'SHARED_COUNTERS' },
+  // The µop hot table's shared epoch, word 4096 of BX_RG_BASE (07c).
+  BX_HOT_EPOCH: { owner: 'BX_RG_BASE' },
 }));
 
 const regionByName = new Map(regions.map(region => [region.name, region]));
