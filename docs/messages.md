@@ -238,3 +238,30 @@ The existing pointer generation, window object, process lifetime and hover time
 floor still apply. Worker batching collapses only identical complete scopes;
 CLI observers forward all arguments. `test-disciples2-native-hover-pump.cjs
 --unit` covers real API/callback/button ordering and scoped/lifetime negatives.
+
+## Win16 KillTimer result
+
+Microsoft's [Windows 3.0 SDK KillTimer reference](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#killtimer)
+returns nonzero when the timer is killed and zero when no matching timer exists.
+[SDK data types](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr2/#71-data-types)
+define BOOL as 16 bits. The [Win32 KillTimer contract](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-killtimer)
+also returns zero on failure and requires the original HWND/ID pair, or the
+returned SetTimer ID for a NULL HWND.
+
+`timer_kill` already returns matching/removal status under its existing lock,
+and `handle_KillTimer` propagates it to EAX. `win16_KillTimer` must normalize
+that full DWORD to zero/one after the call32 bridge, rather than overwrite it
+with success or truncate a potentially nonzero high WORD to zero. This changes
+only the returned BOOL; matching, owner checks, registration and retirement
+remain in the shared helpers.
+
+`test-win16-killtimer-result.js` runs the full canonical module through an NE
+guest with loader-relocated USER.10/12 far calls and public Win32 thunks. It
+covers absent/live/repeated cancellation, wrong HWND/ID, window ID zero, NULL
+automatic IDs, high WORD IDs, Pascal/stdcall stack cleanup, register preservation
+and retained posted WM_TIMER. It also runs the companion `.cjs` cancellation
+assertions for owner/lock behavior and noncanonical nonzero BOOL results.
+The historical Win16 SDK describes removing pending WM_TIMER, whereas Win32
+explicitly preserves posted messages. This Win98 compatibility fix preserves
+the existing shared Win32 queue behavior; the older queue description is not
+used as its oracle. No real input capture or external system is involved.

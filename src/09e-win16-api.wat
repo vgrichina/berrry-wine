@@ -13337,7 +13337,9 @@
     (call $handle_KillTimer (local.get $hwnd) (local.get $id)
       (i32.const 0) (i32.const 0) (i32.const 0) (i32.const 0))
     (call $win16_call32_end)
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+    ;; Normalize the full Win32 BOOL before returning the Win16 AX result.
+    (i32.store offset=0 (global.get $reg_base)
+      (i32.ne (i32.load offset=0 (global.get $reg_base)) (i32.const 0)))
     (call $win16_api_return (i32.const 4)))
 
   ;; USER.110 PostMessage(hWnd, wMsg, wParam, lParam).
