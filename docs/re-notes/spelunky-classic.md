@@ -46,6 +46,53 @@ build, browser-thread fatal-report regression and LoadPE caller gate passed.
 This establishes the bounded WPE cave/input route only, with the source and
 earlier-failure limits above.
 
+## Level per-frame cost and the music thread's code cache (2026-12-11)
+
+Evidence: `scratch/runs/20261211T1710Z-spelunky-level/` (`raw/` census,
+`box/` CPU profiles, `browser/` WebKit HUD). Box = Boat x86, 4 vCPU; rtd
+route under `--branch-clock`, gameplay window 28400 → 29400 from a 28400
+snapshot (the benchmark route above).
+
+- **Main thread (tid 0), one window:** 96.8 M block entries, 462.7 M guest
+  instructions; 53.4% of them run in the µop tier, 46.6% threaded. Of the
+  threaded share: poor 34.8%, head-unsupported 31.4% (mostly the Delphi
+  fold heads `System.Move` 0x4030a8, `_CopyRecord` 0x40674c,
+  `_FinalizeRecord`/`_InitializeRecord` 0x4064e8/0x406418, which run
+  natively), live 16.6%. The hottest non-RTL callees are the GML tree walk
+  (0x52786c 5.6%, 0x527530 4.1%, 0x5265a4 4.1%, 0x5277c0 4.0% of insns).
+  Main-thread x87 is only 3.7% of threaded instructions; its largest block
+  is a double→float copy at 0x4a361f (17 × `fld m64; fstp m32`).
+- **Whole-process CPU profile** (V8, both threads, since headless runs them
+  on one JS thread): `$uop_fast` 45%, x87 threaded handlers ~14% (mostly
+  the supersound mixer on tid 2, see the mixer section below), everything
+  else ≤ 1.7% each.
+- **The music thread thrashed its code cache.** tid 2 (`supersound.dll`'s
+  streaming thread, a guest Worker in the browser) outgrows a worker's
+  default 16 page indexes: 1.02 M block decodes and 49 k index-arena-full
+  page evictions since boot, ~850 k decodes per 1000 gameplay batches. With
+  `expandedWorkerCodeCache: true` (page-index layout 2, as heroes3_demo /
+  warcraft3_demo) it is 4.8 k decodes and 2 evictions, `$decode_block` goes
+  from 329 ms to 2 ms of the window's profile (total 24.14 → 23.58 s), and
+  Stats / d3d9 counters are identical (3,718,024 API calls, 540,208 draws,
+  2302 presents). Six rotated rounds of whole-run CPU: base mean 24.53 s,
+  expanded 24.37 s, a base-equal null arm 25.66 s — inside the box's noise;
+  the gain is the deleted re-decode work, and in the browser it lands on
+  the music thread's Worker, not the guest main thread. Now set in the
+  registry.
+- **WebKit (Playwright WebKit 26.0, headless, Linux box, Threads on):** the
+  scripted keys did not leave the title/desert room (`browser/webkit-150.png`),
+  where it ran 12.8 presents/s (≈ 6.4 GM steps/s) at ~1.0 M blocks/s, with
+  no WebGL (d3d9 software raster, `rasterTiles.flushMs` 15 s of 100 s).
+  Not comparable to a Mac Safari session with a GPU; the Chromium arm
+  of the same harness crashed. The 2026-12-08 conclusion stands: the gap
+  is guest CPU (JSC ≈ V8 on the same wasm), and a level still costs about
+  3× what 30 GM steps/s allow.
+- **What is left:** the GML interpreter itself. 70% of expression roots are
+  numeric-only subtrees (census above); a numeric subtree evaluator, or
+  folds for the tree-walk heads listed above, is the remaining lever of
+  the size needed. The µop tier's `poor` verdicts (399 heads, 16% of all
+  main-thread insns) are the other one.
+
 ## WebKit loading: exact LStrCmp fold (2026-12-11, task 3484)
 
 Evidence: `scratch/runs/spelunky-webkit-loading-string-compare-fix-20261211T3484/`.

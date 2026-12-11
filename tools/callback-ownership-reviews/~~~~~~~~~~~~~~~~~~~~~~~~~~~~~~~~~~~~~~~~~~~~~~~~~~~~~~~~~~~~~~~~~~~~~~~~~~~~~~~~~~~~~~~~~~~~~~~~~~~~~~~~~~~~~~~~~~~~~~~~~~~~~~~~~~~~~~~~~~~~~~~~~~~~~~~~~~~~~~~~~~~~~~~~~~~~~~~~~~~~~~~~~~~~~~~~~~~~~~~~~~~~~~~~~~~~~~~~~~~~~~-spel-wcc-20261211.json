@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "710050cd784633829953ced564da02a6869a09e4b5d20494bf0145cb500f3bb3",
+      "sha256": "ed7ab220b18356b283c65adbf1cc068214625deb4ce66b117ab4ff891395738f",
+      "reason": "Review 20261211 spelunky-level: spelunky_classic registers expandedWorkerCodeCache (page-index layout 2, applied once by test/run.js / host.js before any decode). Static registry data only: no callback registration, delivery, guest entry, scheduling or lifetime change."
+    }
+  ]
+}
