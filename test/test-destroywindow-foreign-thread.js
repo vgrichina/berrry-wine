@@ -3,6 +3,7 @@
 // Whole shipped module, public loader-resolved x86 thunks, two independently
 // initialized guest threads sharing memory and the real host window registry.
 // No added WAT exports, forced HWND owners or mocked guest notifications.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -32,7 +33,7 @@ async function run({bytes: suppliedBytes, legacy = true} = {}) {
     extraHostOverrides:{get_ticks:()=>ticks}, beforeInstantiate:(_ctx, host)=>observe(host,1)});
   const {exports:main, memory, renderer} = h;
   const fixture = makeFixture(); new Uint8Array(memory.buffer).set(fixture,main.get_staging());
-  assert(main.load_pe(fixture.length)); main.set_api_log(0);
+  assert(checkLoadPeEntry(main.load_pe(fixture.length))); main.set_api_log(0);
   const ctx = {getMemory:()=>memory.buffer, renderer, resourceJson:h.hostCtx.resourceJson, onExit:()=>{}};
   const imports = createHostImports(ctx); imports.host.memory = memory;
   imports.host.get_ticks = () => ticks; observe(imports.host,2);

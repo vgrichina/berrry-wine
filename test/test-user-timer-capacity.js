@@ -2,6 +2,7 @@
 
 // Full canonical timer capacity contract through loader-relocated far calls and
 // public Win32 GetProcAddress thunks. No extracted USER functions in this proof.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const crypto=require('node:crypto');
@@ -117,7 +118,7 @@ function image(){
   }
   {
     const {exports:e,memory}=await bootRenderHarness({fonts:'none',prebuiltModule:module,extraHostOverrides:{get_ticks:()=>ticks}});
-    const b=makeFixture();new Uint8Array(memory.buffer).set(b,e.get_staging());assert(e.load_pe(b.length));e.set_api_log(0);
+    const b=makeFixture();new Uint8Array(memory.buffer).set(b,e.get_staging());assert(checkLoadPeEntry(e.load_pe(b.length)));e.set_api_log(0);
     const alloc=n=>e.guest_alloc(n)>>>0,wr=(p,v)=>e.guest_write32(p,v>>>0),rd=p=>e.guest_read32(p)>>>0;
     const str=s=>{const b=Buffer.from(s+'\0'),p=alloc(b.length);b.forEach((v,i)=>e.guest_write8(p+i,v));return p;};
     const stack=alloc(16384)+12288;

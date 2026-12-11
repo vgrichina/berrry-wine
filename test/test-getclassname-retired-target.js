@@ -2,6 +2,7 @@
 
 // Win98 emulator guest class-name compatibility. Authored PE/NE guests call
 // public exports/ordinals in the full module. No real input or Windows oracle.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -22,7 +23,7 @@ async function publicPE(module) {
     }});
   const {exports:e,memory,renderer,hostCtx}=f;
   const pe=makeFixture(); new Uint8Array(memory.buffer).set(pe,e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const allocations=[], classes=[], live=new Set(), entries={}, results=[];
   const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);allocations.push(p);return p;};
   const put=(p,b)=>b.forEach((v,i)=>e.guest_write8(p+i,v));

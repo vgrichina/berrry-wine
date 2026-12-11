@@ -1,6 +1,7 @@
 'use strict';
 // Retained display DC visible regions track committed geometry even without repaint.
 // Full canonical module, generated PE, real public USER/GDI thunks and literal geometry.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -17,7 +18,7 @@ async function run(suppliedBytes) {
   });
   const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(fixture.length))); e.set_api_log(0);
   const allocations = [], codeImages = [], guarded = [];
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
   const raw = (p, n) => new Uint8Array(memory.buffer, e.guest_to_wasm(p) >>> 0, n);

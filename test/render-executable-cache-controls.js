@@ -5,7 +5,10 @@
 module.exports = async function executableCacheControls({ inputRoot, loaderRoot } = {}) {
   const fs = require('fs'), path = require('path'), os = require('os'), assert = require('assert');
   const root = inputRoot || path.resolve(__dirname, '..');
-  const temp = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'render-executable-'));
+  // realpath: require.cache keys are real paths, and macOS's TMPDIR
+  // (/var/folders/...) is a symlink into /private/var, so an unresolved temp
+  // root misses every require.cache lookup below.
+  const temp = fs.realpathSync(fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), 'render-executable-')));
   const originalWasm = global.WebAssembly;
   const put = (file, bytes) => {
     const full = path.join(temp, file);

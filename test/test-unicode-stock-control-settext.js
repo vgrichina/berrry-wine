@@ -1,5 +1,6 @@
 'use strict';
 // Public guest USER calls against the full canonical module. Valid allocated buffers only.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict'),fs=require('node:fs'),crypto=require('node:crypto');
 const {MiniPe}=require('./helpers/mini-pe');
 const {bootRenderHarness}=require('./render-helper');
@@ -59,7 +60,7 @@ function fixture(){
     if(onRetire)onRetire(Number(key));return Reflect.deleteProperty(target,key);
   }});
   const {p,bytes:pe}=fixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());
-  assert(e.load_pe(pe.length));e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_api_log(0);
   const addr=n=>typeof n==='string'?p.addr(n):n;
   const rd=n=>e.guest_read32(addr(n))>>>0,wr=(n,v)=>e.guest_write32(addr(n),v>>>0);
   const raw=(a,n)=>new Uint8Array(memory.buffer,e.guest_to_wasm(a)>>>0,n);

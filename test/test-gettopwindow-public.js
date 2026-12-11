@@ -5,6 +5,7 @@
 // or real ProcessDesktop authority/client workers and socket transport.
 // These are two owned guest contexts in one Node process, not OS-process proof
 // or a Windows reference run. No rows(), call(), metadata or order mocks.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -26,7 +27,7 @@ async function guest(module, desktop, sharedRenderer, base) {
   e.set_hwnd_base(desktop ? desktop.hwndBase : base);
   if (desktop) e.set_process_id(desktop.processId);
   const pe = makeFixture(); new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const allocations = [], wrappers = new Map(), entries = {}, live = new Set();
   const alloc = n => {const p=e.guest_alloc(n)>>>0;assert(p);allocations.push(p);return p;};
   const raw = (p,n) => new Uint8Array(memory.buffer,e.guest_to_wasm(p)>>>0,n);

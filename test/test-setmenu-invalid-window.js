@@ -2,6 +2,7 @@
 // Full canonical module and generated PE, loader-resolved x86 Win32 calls.
 // Real host/renderer/menu code; read-only wrappers observe effects. Shared
 // instances model guest threads, without launching host threads.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -58,7 +59,7 @@ async function run({bytes: suppliedBytes} = {}) {
     beforeInstantiate:(_ctx, host) => observe(host)});
   const {exports: main, memory, renderer, canvas} = h;
   const pe = fixture(); new Uint8Array(memory.buffer).set(pe, main.get_staging());
-  assert(main.load_pe(pe.length)); main.set_api_log(0);
+  assert(checkLoadPeEntry(main.load_pe(pe.length))); main.set_api_log(0);
   const ctx = {getMemory: () => memory.buffer, renderer, resourceJson: h.hostCtx.resourceJson, onExit: () => {}};
   const imports = createHostImports(ctx); imports.host.memory = memory; imports.host.get_ticks = () => 0; observe(imports.host);
   const instance = new WebAssembly.Instance(module, imports), worker = instance.exports;

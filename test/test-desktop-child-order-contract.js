@@ -4,6 +4,7 @@
 // child order is independent of authority publication order and renderer ranks.
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getwindow
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindowexa
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { bootRenderHarness } = require('./render-helper');
@@ -27,7 +28,7 @@ async function actor(module, desktop, base) {
   const input = b => { const p = alloc(b.length); put(p, b); return p; };
   const text = s => input(Buffer.from(s + '\0'));
   const pe = makeFixture(); new Uint8Array(f.memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0); e.set_hwnd_base(base);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0); e.set_hwnd_base(base);
   if (desktop) e.set_process_id(desktop.processId);
   const counter = alloc(4); wr(counter, 0);
   const continuation = input([0xff, 0x05, ...u32(counter), 0xc3]);

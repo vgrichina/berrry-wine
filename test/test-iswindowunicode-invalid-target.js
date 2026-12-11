@@ -3,6 +3,7 @@
 // Win98 emulator guest USER validity compatibility. Full production module,
 // loaded PE/NE and public x86 thunks; no real input, Wine or Windows oracle.
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-iswindowunicode
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const crypto=require('node:crypto');
@@ -25,7 +26,7 @@ async function guest(module) {
   const {exports:e,memory,hostCtx:ctx}=f;
   ctx.instance=f.instance;ctx.wasmMemory=memory;
   const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());
-  assert(e.load_pe(pe.length));e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_api_log(0);
   return {...actor(e,memory,ctx.renderer,f.host,trace,f),hooks};
 }
 function actor(e,memory,renderer,host,trace,fixture={}) {

@@ -4,6 +4,7 @@
 // Independent Win32 layouts: WNDCLASS=40, WNDCLASSEX=48 bytes.
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclassinfoa
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getclassinfoexw
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -37,7 +38,7 @@ async function publicPE(module) {
       results.push({label,pass:false,error:error.message});}};
   try {
     const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());
-    assert(e.load_pe(pe.length));e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_api_log(0);
     const stackBase=alloc(16384),stack=stackBase+12288;
     function call(entry,...args) {
       put(stackBase,Buffer.alloc(16384,0xa5));wr(stack,0);

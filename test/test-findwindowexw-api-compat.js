@@ -3,6 +3,7 @@
 // Original guest USER compatibility in the Win98 emulator. Authored PE calls
 // public imports/GetProcAddress thunks; no real input or Windows/Wine oracle.
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-findwindowexw
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const { bootRenderHarness } = require('./render-helper');
@@ -34,7 +35,7 @@ async function actor(module, desktop, base) {
   const input = b => { const p=alloc(b.length); put(p,b); return p; };
   const text = (s,wide=false) => input(Buffer.from(s+'\0',wide?'utf16le':'latin1'));
   const pe=fixture(); new Uint8Array(f.memory.buffer).set(pe,e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0); e.set_hwnd_base(base);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0); e.set_hwnd_base(base);
   if(desktop)e.set_process_id(desktop.processId);
   const counter=alloc(4); wr(counter,0);
   const continuation=input([0xff,0x05,...u32(counter),0xc3]);

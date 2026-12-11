@@ -3,6 +3,7 @@
 // Whole production module, public x86 API thunks, real Create/DestroyWindow
 // and guest WH_GETMESSAGE callback. Only hardware FIFO and clock are seams.
 // No game, private registry mutation, invalid MSG pointer or Windows oracle.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -25,7 +26,7 @@ const u32 = n => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24 & 255];
     }});
   const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture,e.get_staging());
-  assert(e.load_pe(fixture.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(fixture.length))); e.set_api_log(0);
   const alloc = n => {const p=e.guest_alloc(n)>>>0;assert(p);return p;};
   const raw = (p,n) => new Uint8Array(memory.buffer,e.guest_to_wasm(p)>>>0,n);
   const wr = (p,v) => e.guest_write32(p,v>>>0);

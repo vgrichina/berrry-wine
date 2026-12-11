@@ -6,6 +6,7 @@
 // Oracle: surviving public sibling order must agree with the rendered order.
 // No native Win98 order is asserted for the undocumented stale-insertion case.
 // Retained 1346/1406 probe, now maintained with independent relation rows.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -22,7 +23,7 @@ const u32 = v => [v, v >>> 8, v >>> 16, v >>> 24].map(b => b & 255);
   });
   const fixture = makeFixture();
   new Uint8Array(memory.buffer).set(fixture, e.get_staging());
-  assert(e.load_pe(fixture.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(fixture.length))); e.set_api_log(0);
   const allAllocations = [];
   function runCase(mode) {
     console.log('CASE ' + mode);

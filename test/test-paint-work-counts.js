@@ -40,7 +40,10 @@ const extraWat = String.raw`
     (call $test_pw_add (i32.const 0x10004) (i32.const 0x10003) (i32.const 0))
     (call $test_pw_add (i32.const 0x10005) (i32.const 0x10001) (i32.const 0))
     (call $test_pw_add (i32.const 0x10006) (i32.const 0x10005) (i32.const 0))
-    (call $test_pw_add (i32.const 0x10007) (i32.const 0) (i32.const 99)))
+    ;; tid 2: a real non-main thread. Win32 tids are 1..16 (one
+    ;; USER_QUEUE_NEWNESS row each); $paint_flag_store publishes paint newness
+    ;; to the owner's row and traps on an id outside that range.
+    (call $test_pw_add (i32.const 0x10007) (i32.const 0) (i32.const 2)))
   (func (export "test_pw_readd") (param $hwnd i32) (param $parent i32)
     (call $test_pw_add (local.get $hwnd) (local.get $parent) (i32.const 0)))
   (func (export "test_pw_set_nc_count") (param $n i32)

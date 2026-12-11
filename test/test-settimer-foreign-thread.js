@@ -3,6 +3,7 @@
 // Whole canonical module, public loader-resolved calls and independently
 // initialized guest threads sharing memory. Window creation publishes owners;
 // observations never write owner metadata. No host threads or game media.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -23,7 +24,7 @@ async function run({bytes: suppliedBytes} = {}) {
     extraHostOverrides: {get_ticks: clock}});
   const {exports: main, memory, renderer} = h;
   const pe = makeFixture(); new Uint8Array(memory.buffer).set(pe, main.get_staging());
-  assert(main.load_pe(pe.length)); main.set_api_log(0);
+  assert(checkLoadPeEntry(main.load_pe(pe.length))); main.set_api_log(0);
   const ctx = {getMemory: () => memory.buffer, renderer, resourceJson: h.hostCtx.resourceJson, onExit: () => {}};
   const imports = createHostImports(ctx); imports.host.memory = memory; imports.host.get_ticks = clock;
   const instance = new WebAssembly.Instance(module, imports), worker = instance.exports;
@@ -200,7 +201,7 @@ async function run({bytes: suppliedBytes} = {}) {
       otherImports.host.get_ticks = clock;
       const otherInstance = new WebAssembly.Instance(module, otherImports), e = otherInstance.exports;
       otherCtx.exports = e; otherCtx.instance = otherInstance; otherCtx.wasmMemory = otherMemory;
-      new Uint8Array(otherMemory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length)); e.set_api_log(0);
+      new Uint8Array(otherMemory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
       e.set_hwnd_base(0x28001);
       const put = s => {const p = e.guest_alloc(s.length + 1); const b = Buffer.from(s + '\0');
         new Uint8Array(otherMemory.buffer, e.guest_to_wasm(p), b.length).set(b); return p;};

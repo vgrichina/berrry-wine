@@ -5,6 +5,7 @@
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getscrollrange
 // Optional pointers, alias ordering and LastError preservation are retained
 // emulator behavior, not additional Windows contract claims.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -33,7 +34,7 @@ async function run() {
     }});
   try {
     const pe = makeFixture(); new Uint8Array(memory.buffer).set(pe,e.get_staging());
-    assert(e.load_pe(pe.length)); e.set_api_log(0);
+    assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
     const alloc = n => {const p=e.guest_alloc(n)>>>0;assert(p);allocations.push(p);return p;};
     const raw = (p,n) => new Uint8Array(memory.buffer,e.guest_to_wasm(p)>>>0,n);
     const wr = (p,v) => e.guest_write32(p,v>>>0), rd = p => e.guest_read32(p)>>>0;

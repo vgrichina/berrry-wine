@@ -3,6 +3,7 @@
 // Win98 guest dialog/control/message compatibility only. Whole canonical
 // module, loader-resolved public imports, actual x86 CALL/RET and WNDPROCs.
 // Every non-NULL input is allocated, terminated guest storage.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),crypto=require('node:crypto');
 const {bootRenderHarness}=require('./render-helper');
@@ -64,7 +65,7 @@ async function run(){
   beforeInstantiate:(_ctx,host)=>{for(const n of ['set_window_text','invalidate_rect','invalidate_frame']){
    const old=host[n];host[n]=(...a)=>{effects.push([n,...a]);return old(...a);};}}});
  renderer.windows=new Proxy(renderer.windows,{deleteProperty(target,key){if(onRetire)onRetire(Number(key));return Reflect.deleteProperty(target,key);}});
- const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_api_log(0);
+ const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_api_log(0);
  const alloc=n=>{const p=e.guest_alloc(n)>>>0;assert(p);allocations.push(p);return p;};
  const raw=(p,n)=>new Uint8Array(memory.buffer,e.guest_to_wasm(p)>>>0,n);
  const wr=(p,v)=>e.guest_write32(p,v>>>0),rd=p=>e.guest_read32(p)>>>0;

@@ -4,6 +4,7 @@
 // public Win32 thunks and an authored x86 WH_GETMESSAGE observer. No extra
 // exports or production instrumentation. This is deterministic same-thread
 // reentry, not a concurrency, deadlock, or Windows reference experiment.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -74,7 +75,7 @@ function misplacedClock(file, text) {
     prebuiltModule: new WebAssembly.Module(bytes), extraHostOverrides: {get_ticks: clock}}));
   const pe = makeFixture();
   new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const alloc = n => e.guest_alloc(n) >>> 0;
   const wr = (p, v) => e.guest_write32(p, v >>> 0);
   const input = b => {const p = alloc(b.length); b.forEach((v, i) => e.guest_write8(p + i, v)); return p;};

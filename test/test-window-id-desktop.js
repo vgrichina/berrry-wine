@@ -2,6 +2,7 @@
 
 // Win98 GetWindowLongA/W GWL_ID compatibility: full canonical module, public PE imports and
 // two independent Worker/socket desktop clients. No input.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -37,7 +38,7 @@ async function actor(module, desktop, sharedRenderer) {
   hostCtx.instance = f.instance; hostCtx.wasmMemory = memory;
   if (desktop) { e.set_hwnd_base(desktop.hwndBase); e.set_process_id(desktop.processId); }
   const pe = makeFixture(); new Uint8Array(memory.buffer).set(pe, e.get_staging());
-  assert(e.load_pe(pe.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const allocations = [], images = [], entries = {}, live = new Set(), classes = [];
   const alloc = n => { const p = e.guest_alloc(n) >>> 0; assert(p); allocations.push(p); return p; };
   const put = (p, b) => b.forEach((v, i) => e.guest_write8(p + i, v));

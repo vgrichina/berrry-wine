@@ -4,6 +4,7 @@
 // Whole production module, public x86 imports, real registered windows and
 // GetPixel on the actual default-painted window DC. No FlashWindow oracle
 // reads FLASH_TABLE; the table snapshot only detects invalid-handle writes.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('assert');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -55,7 +56,7 @@ function fixture() {
   });
   const { p, image } = fixture();
   new Uint8Array(memory.buffer).set(image, e.get_staging());
-  assert(e.load_pe(image.length)); e.set_api_log(0);
+  assert(checkLoadPeEntry(e.load_pe(image.length))); e.set_api_log(0);
   const allocations = [], windows = [];
   const alloc = n => { const a = e.guest_alloc(n) >>> 0; assert(a); allocations.push(a); return a; };
   const rd = a => e.guest_read32(typeof a === 'string' ? p.addr(a) : a) >>> 0;

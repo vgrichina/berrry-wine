@@ -5,6 +5,7 @@
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-setpropw
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getpropw
 // https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-removepropw
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -34,7 +35,7 @@ async function publicPE(module) {
   const entries={}, results=[];let calls=0,api;
   const equal=(label,actual,expected)=>results.push({label,pass:actual===expected,actual,expected});
   try {
-    const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(e.load_pe(pe.length));e.set_api_log(0);
+    const pe=makeFixture();new Uint8Array(memory.buffer).set(pe,e.get_staging());assert(checkLoadPeEntry(e.load_pe(pe.length)));e.set_api_log(0);
     let stackBase=alloc(16384),stack=stackBase+12288;
     const nested=alloc(16384);
     function nestedCall(fn){

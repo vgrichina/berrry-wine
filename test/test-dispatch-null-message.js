@@ -2,6 +2,7 @@
 
 // Public USER32 calls in a loaded synthetic PE, with real x86 RET 16,
 // nested DispatchMessage and a guest continuation after each dispatch.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -79,7 +80,7 @@ function image() {
   const {exports: e, memory} = await bootRenderHarness({fonts: 'none',
     prebuiltModule: new WebAssembly.Module(bytes), extraHostOverrides: {get_ticks: () => 0x12345678}});
   const {bytes: pe, p} = image();
-  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(e.load_pe(pe.length)); e.set_api_log(0);
+  new Uint8Array(memory.buffer).set(pe, e.get_staging()); assert(checkLoadPeEntry(e.load_pe(pe.length))); e.set_api_log(0);
   const addr = n => typeof n === 'string' ? p.addr(n) : n;
   const rd = n => e.guest_read32(addr(n)) >>> 0, wr = (n, v) => e.guest_write32(addr(n), v >>> 0);
   const stack = (e.guest_alloc(16384) >>> 0) + 12288;

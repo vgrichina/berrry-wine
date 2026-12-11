@@ -3,6 +3,7 @@
 // Whole production module; real PE loader/thunks, independently initialized
 // guest threads, public window creation and guest WNDPROC callbacks. Diagnostic
 // owner/generation getters are read-only controls, never setup or the oracle.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -24,7 +25,7 @@ async function run({bytes: suppliedBytes, legacy = true} = {}) {
     host.get_window_info=(hwnd,prop)=>suppressMirror&&prop===3?0:original(hwnd,prop);};
   wrapMirror(h.host);
   const fixture = makeFixture(); new Uint8Array(memory.buffer).set(fixture,main.get_staging());
-  assert(main.load_pe(fixture.length)); main.set_api_log(0);
+  assert(checkLoadPeEntry(main.load_pe(fixture.length))); main.set_api_log(0);
   const ctx = {getMemory:()=>memory.buffer, renderer, resourceJson:h.hostCtx.resourceJson, onExit:()=>{}};
   const imports = createHostImports(ctx); imports.host.memory = memory;
   mirrorHosts.push(imports.host);wrapMirror(imports.host);
@@ -154,7 +155,7 @@ async function run({bytes: suppliedBytes, legacy = true} = {}) {
     const foreignMemory=new WebAssembly.Memory({initial:8192,maximum:8192,shared:true});
     foreignImports.host.memory=foreignMemory;
     const foreign=new WebAssembly.Instance(module,foreignImports).exports;
-    new Uint8Array(foreignMemory.buffer).set(fixture,foreign.get_staging());assert(foreign.load_pe(fixture.length));
+    new Uint8Array(foreignMemory.buffer).set(fixture,foreign.get_staging());assert(checkLoadPeEntry(foreign.load_pe(fixture.length)));
     foreign.set_api_log(0);
     // Query a real window published by the main process. The querying process
     // has no local window records; it has no authoritative foreign thread ID.

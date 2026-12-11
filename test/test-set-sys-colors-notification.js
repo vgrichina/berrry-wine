@@ -2,6 +2,7 @@
 
 // Guest USER compatibility: canonical module, public imports, actual registered
 // x86 WNDPROCs, and default-painted DC pixels. No Windows VM oracle is implied.
+const { checkLoadPeEntry } = require('../lib/process-boot');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const crypto = require('node:crypto');
@@ -88,7 +89,7 @@ async function run() {
     catch {checks.push({name,pass:false,actual,expected});console.log('FAIL '+name+' '+JSON.stringify({actual,expected}));}
   };
   try {
-    new Uint8Array(memory.buffer).set(image,e.get_staging());assert(e.load_pe(image.length));e.set_api_log(0);
+    new Uint8Array(memory.buffer).set(image,e.get_staging());assert(checkLoadPeEntry(e.load_pe(image.length)));e.set_api_log(0);
     const stackBase=alloc(262144),stack=stackBase+258048;
     function api(name,...args) {
       const body=args.slice().reverse().flatMap(v=>[0x68,...u32(v)]);
