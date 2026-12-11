@@ -4151,6 +4151,11 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
 
   (func $enum_child_finish (param $result i32)
     (local $frame i32)
+    ;; Mode 2 alone uses the otherwise unused thread field as its invocation's
+    ;; foreign snapshot pointer. The existing frame restores an outer list.
+    (if (i32.and (i32.eq (global.get $enum_child_mode) (i32.const 2))
+          (i32.ne (global.get $enum_child_thread) (i32.const 0)))
+      (then (call $heap_free (global.get $enum_child_thread))))
     (local.set $frame (i32.load offset=16 (global.get $reg_base)))
     (global.set $eip (global.get $enum_child_ret))
     (global.set $enum_child_parent (call $gl32 (i32.add (local.get $frame) (i32.const 0))))
@@ -4166,8 +4171,28 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
     (i32.store offset=0 (global.get $reg_base) (local.get $result)))
 
   (func $enum_child_dispatch
-    (local $slot i32) (local $hwnd i32)
+    (local $slot i32) (local $hwnd i32) (local $entry i32)
     (local.set $slot (global.get $enum_child_slot))
+    (block $selected
+    (if (i32.and (i32.eq (global.get $enum_child_mode) (i32.const 2))
+          (i32.ne (global.get $enum_child_thread) (i32.const 0)))
+      (then
+        (block $foreign_found (loop $foreign_scan
+          (if (i32.or
+                (i32.ge_u (local.get $slot) (call $gl32 (global.get $enum_child_thread)))
+                (i32.eqz (call $host_get_window_info
+                  (i32.add (global.get $enum_child_thread) (i32.const 4)) (i32.const 24))))
+            (then (call $enum_child_finish (i32.const 1)) (return)))
+          (local.set $entry (i32.add (global.get $enum_child_thread)
+            (i32.add (i32.const 16) (i32.mul (local.get $slot) (i32.const 12)))))
+          (local.set $hwnd (call $gl32 (local.get $entry)))
+          (br_if $foreign_found
+            (i32.and
+              (i32.ne (call $host_get_window_info (local.get $entry) (i32.const 24)) (i32.const 0))
+              (i32.ne (call $host_is_child (global.get $enum_child_parent) (local.get $hwnd)) (i32.const 0))))
+          (local.set $slot (i32.add (local.get $slot) (i32.const 1)))
+          (br $foreign_scan)))
+        (br $selected)))
     (block $found (loop $scan
       (if (i32.ge_u (local.get $slot) (global.get $MAX_WINDOWS))
         (then
@@ -4191,7 +4216,7 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
                 (then (call $enum_child_is_descendant (local.get $hwnd) (global.get $enum_child_parent)))
                 (else (i32.eqz (call $wnd_get_parent (local.get $hwnd)))))))))
       (local.set $slot (i32.add (local.get $slot) (i32.const 1)))
-      (br $scan)))
+      (br $scan))))
     (global.set $enum_child_slot (local.get $slot))
     (global.set $enum_child_seen (i32.const 1))
     ;; WNDENUMPROC(hwnd, lParam), stdcall — push right to left.
@@ -4242,6 +4267,15 @@ Layout(hdc) -> DWORD — return 0 (LTR layout)
     (global.set $enum_child_mode (local.get $mode))
     (global.set $enum_child_thread (local.get $thread))
     (global.set $enum_child_seen (i32.const 0))
+    ;; Preserve local modes and NULL/retired-parent policy. Only a genuinely
+    ;; foreign live parent needs candidates outside this instance's USER slots.
+    (if (i32.and (i32.eq (local.get $mode) (i32.const 2))
+          (i32.ne (local.get $parent) (i32.const 0)))
+      (then
+        (if (i32.and (i32.eqz (call $wnd_lookup_live (local.get $parent)))
+              (i32.eqz (call $wnd_lookup_retired (local.get $parent))))
+          (then (global.set $enum_child_thread
+            (call $host_get_window_info (local.get $parent) (i32.const 23)))))))
     (call $enum_child_dispatch))
 
   (func $handle_EnumChildWindows (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)

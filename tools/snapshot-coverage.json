@@ -293,6 +293,7 @@
   "lib/host-window.js#keyboardBuffers": "unclassified",
   "lib/host-window.js#local": "unclassified",
   "lib/host-window.js#others": "unclassified",
+  "lib/host-window.js#rows": "transient",
   "lib/host-window.js#recordWindowText": "unclassified",
   "lib/host-window.js#windowLookupContexts": "unclassified",
   "lib/iso9660.js#guestPaths": "unclassified",

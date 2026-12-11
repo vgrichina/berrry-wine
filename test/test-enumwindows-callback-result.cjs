@@ -50,6 +50,15 @@ function closure() {
     (export "payload" (global $enum_child_lparam)) (export "ret" (global $enum_child_ret))
     (func $gl32 (param $p i32) (result i32) (i32.load (local.get $p)))
     (func $gs32 (param $p i32) (param $v i32) (i32.store (local.get $p) (local.get $v)))
+    ;; Foreign desktop imports are outside this local-only extracted fixture.
+    ;; A snapshot request has no foreign rows; allocating/freeing or dispatching
+    ;; one here is a fixture error. Whole-module tests cover those paths.
+    (func $host_get_window_info (param i32 i32) (result i32) (i32.const 0))
+    (func $host_is_child (param i32 i32) (result i32) (unreachable))
+    (func $heap_free (param i32) (unreachable))
+    (func $wnd_lookup_live (param $h i32) (result i32)
+      (i32.ge_s (call $wnd_table_find (local.get $h)) (i32.const 0)))
+    (func $wnd_lookup_retired (param i32) (result i32) (i32.const 0))
     ${functions.map(([, s]) => s).join('\n')}
     (func (export "stride") (result i32) (size-of WndRecord))
     (func (export "route") (param $name_rva i32) ${arm} (unreachable))

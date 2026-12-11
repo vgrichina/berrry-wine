@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_child_dispatch",
+      "baseSHA256": "8a373a65ba499b7e870f45785929955b7a25569d6bd4b89de37f746969cd42ee",
+      "sha256": "4275a36780b008c15228f72d02e4144375b1bd1ffa7678970f0d6bded3b51e99",
+      "reason": "EnumChildWindows foreign-parent mode 2 uses an invocation-owned heap list in its otherwise unused thread field. The existing guest-stack frame saves/restores that pointer across nested local/foreign calls; finish frees the current list on exhaustion and callback FALSE before restoring the outer state. Dispatch revalidates full window generations and child ancestry before the unchanged stdcall WNDENUMPROC frame/EIP target. Local mode 0/1/2 selection, NULL policy, BOOL handling, continuation routing and broader pending ownership remain unchanged. Public x86 two-client tests and existing callback/reentry tests cover these lifetimes."
+    },
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_child_finish",
+      "baseSHA256": "204a1ab8504a91388bc5961e99d2dc344311ea4bada0dedab24ca5e75cef56f7",
+      "sha256": "45ea4c814a7b8137f71ab69e766ff4c1e0ae8ef5b5f5d5bcd25afe755890a466",
+      "reason": "EnumChildWindows foreign-parent mode 2 uses an invocation-owned heap list in its otherwise unused thread field. The existing guest-stack frame saves/restores that pointer across nested local/foreign calls; finish frees the current list on exhaustion and callback FALSE before restoring the outer state. Dispatch revalidates full window generations and child ancestry before the unchanged stdcall WNDENUMPROC frame/EIP target. Local mode 0/1/2 selection, NULL policy, BOOL handling, continuation routing and broader pending ownership remain unchanged. Public x86 two-client tests and existing callback/reentry tests cover these lifetimes."
+    },
+    {
+      "file": "src/09a5b-handlers-window-late.wat",
+      "name": "$enum_window_walk_begin",
+      "baseSHA256": "ceee1f3c56b9b453cb80f960523f96f152151530e1eff65a18cad9d93772d785",
+      "sha256": "f90ba354c906ca73268698454c3beb7075458638695e4bbb255aa9abc34985b5",
+      "reason": "EnumChildWindows foreign-parent mode 2 uses an invocation-owned heap list in its otherwise unused thread field. The existing guest-stack frame saves/restores that pointer across nested local/foreign calls; finish frees the current list on exhaustion and callback FALSE before restoring the outer state. Dispatch revalidates full window generations and child ancestry before the unchanged stdcall WNDENUMPROC frame/EIP target. Local mode 0/1/2 selection, NULL policy, BOOL handling, continuation routing and broader pending ownership remain unchanged. Public x86 two-client tests and existing callback/reentry tests cover these lifetimes."
+    }
+  ]
+}
