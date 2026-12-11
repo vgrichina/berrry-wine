@@ -571,6 +571,14 @@
   ;; visible to apps walking USER z-order.
   (func $handle_GetWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $parent i32) (local $known i32)
+    ;; Teardown retains the local hierarchy and may still publish the HWND.
+    ;; Reject that retired lifetime before either relationship lookup; absent
+    ;; rows, NULL/desktop enumeration and renderer-only windows keep their policy.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     (local.set $known
       (i32.ne (call $wnd_table_find (local.get $arg0)) (i32.const -1)))
     ;; GW_HWNDFIRST(0) / GW_HWNDLAST(1): first/last sibling at same parent.
