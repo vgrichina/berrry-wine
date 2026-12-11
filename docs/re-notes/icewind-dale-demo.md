@@ -1359,3 +1359,59 @@ file, keymap.ini and language.ini only, rather than duplicating the source
 cabinet or installed payload. The 316-byte cabinet INI was not substituted.
 The focused regression passes all 16 combinations (parity/IMUL, interpreter,
 mask zero, R2 only and default mask, each under both clock modes).
+
+### 2026-12-11 original launcher deadline: service-budget diagnosis, no repair
+
+Run `icewind-setup-deadline-20261211T3528` preserves `163acd0aa` and rechecks
+all 56 original source files without downloading or installing anything.
+Tracing/disassembly observes only the emulated installer for compatibility.
+Fresh original `Setup.exe` still reports Error 112; wizard acceptance is unmet.
+The recovered engine was not launched in this assignment.
+
+The original code has one store to its absolute initialization deadline,
+`GetTickCount()+120000` at `0x403002`, and one comparison at `0x4030d1`.
+There is no progress-dependent reset of that deadline. Fresh compiled and
+interpreted executions have **identical 84 selected API records**, including
+timer setup, every observed tick result, successful output writes and teardown.
+A fresh current-build original launch reproduces those same records. The
+deadline is 122281 ms; its final timer check reads 124603 ms. Seventeen
+successful 4096-byte writes have produced 69632 of the engine's 557056 bytes
+before cancellation. The batch report counts 618949 blocks; this report
+excludes loader work outside the ordinary batch accounting and is not the
+whole service ledger.
+
+Five read-only, between-batch samples independently show service-ledger blocks
+equal the actual main instance's cumulative retired-block counter, paused time
+zero, native thread ID 1, and execution-boundary milliseconds exactly
+`floor(blocks/5)`. The default modeled CPU is 5000 blocks/s. Output grows by
+12288 bytes per approximately 100000 retired blocks in these samples. No spin
+park or additional guest thread was observed. The exported 49152-byte partial
+engine matches the retained authentic engine's prefix byte for byte, SHA-256
+`7e7b30520592f425820684861d1e1a1e24ceed689c5f4b6c738415ea295afabf`.
+Only this prefix is qualified; it does not establish full decompression.
+
+These observations identify the CLI service-work budget as the immediate
+limitation, and do not establish inflated UOP charging, scheduler starvation,
+an API failure, or a decompressed-prefix mismatch. They do not establish a
+generic runtime contract defect that can be repaired while preserving the
+specified clock and deadline. No production change, clock/rate/cap adjustment,
+timer suppression, guest patch or fabricated installation was made. This is
+an **incomplete fix assignment**, not original-launcher acceptance. No
+before/after repair regression or Recommended installation is claimed.
+
+The Node 24 locked full build passed; the service-clock suite and all 16
+context-flag checks passed. An additional invalidation-suite attempt invoked
+its automatic build after the SSE worker changed shared source, and stopped
+at the callback producer census; that closed failed scope is retained and is
+not reported as a test pass. The successful full-build module includes an
+earlier concurrent SSE candidate, with exact input hashes retained. The
+unchanged prior module supplies the separately pinned compiled/interpreted
+controls. A first read-only driver waited for a nonexistent readiness line
+and closed without running a batch; its failure is retained separately from
+the successful fresh driver. The selected predeadline image shows preparation;
+the terminal image is an empty desktop after teardown, not a visible error
+dialog. Error 112 is established by the original runtime log.
+
+Recovery, causal assertions, source verification, native receipts and exact
+module identities are retained in the run directory. No gameplay, final
+performance measurement, Windows reference run or benchmark box was used.
