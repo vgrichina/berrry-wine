@@ -6,6 +6,14 @@ Registry id `starcraft_shareware` (`lib/apps.js`) mounts
 early investigations below is a different executable; its addresses and media
 must not be silently substituted for the registered demo.
 
+## Browser default Loading route succeeds (2026-12-11)
+
+The fresh registered browser route on `0611bb602` drained its native asset
+queue and reached the original mission briefing with sound enabled and no
+guest input. See [the bounded browser investigation](starcraft-browser-loading-20261211.md).
+This app-specific browser result does not repair or supersede the distinct
+CLI service-clock diagnosis below; no runtime or calibration change was made.
+
 ## Default Loading: quantified guest audio demand, not host catch-up (2026-12-11)
 
 Run `scratch/runs/starcraft-loading-20261211T2876/` narrows the remaining
