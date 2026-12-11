@@ -782,6 +782,9 @@
         (local.set $len (call $wnd_send_message
           (local.get $arg0) (i32.const 0x000D) (local.get $arg2)
           (select (local.get $tmp) (local.get $arg1) (local.get $tmp))))
+        ;; Incomplete bounded sends retain a live callback. Let the host's
+        ;; quiescent recovery handle it; never free its output or return it.
+        (if (i32.eqz (global.get $wnd_send_completed)) (then (unreachable)))
         (if (local.get $tmp)
           (then
             (local.set $len (call $wide_to_ansi
