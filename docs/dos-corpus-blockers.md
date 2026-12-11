@@ -1648,3 +1648,19 @@ to, COCAHOLC and COMPCODE both `prompt` → `demo`.
 
 Still open on the same gap: SB and keyboard IRQs through the IDT need the
 program's PIC remap base, which is not tracked (DINO, AQUAPHOB, daretro, ACT1).
+
+## Desktop titles, second batch (2026-12-11)
+
+These titles were tried for the desktop and are not registered, or not yet
+reached. They are not part of the sweep corpus.
+
+- **Quake 1.06 shareware**: CWSDPMI does a task switch by far JMP to a TSS
+  selector, and `task-switch.js` has only IDT task gates and NT IRET. The run
+  ends in `386 shutdown: fault delivering #DF`. Behind that, paged mode
+  single-steps at about 0.5 host MIPS. See `docs/re-notes/dos-quake.md`.
+- **Liero 1.33**: reaches its menu and the two-player weapon selection. It
+  reports "BLASTER environment variable error / Using no sound". Gameplay
+  needs both players to choose Done, which was not scripted. Not pursued.
+- **Not yet fetched**: Duke Nukem 1, Descent, Raptor, Jazz Jackrabbit,
+  Arena, Daggerfall, C&C, Red Alert, Beneath a Steel Sky, Lure of the
+  Temptress, Flight of the Amazon Queen, Death Rally, Halloween Harry.

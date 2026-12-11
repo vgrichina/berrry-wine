@@ -647,7 +647,7 @@ class LiveRun {
       this.machine.keyDown(scan, ascii, extended, !!ev.repeat && !modifier, !modifier);
     } else this.machine.pushKey(scan, ascii);
     // A program that stopped for a key can go again now.
-    if (this.machine.blockedOnKey && this.machine.keys.length) {
+    if (this.machine.blockedOnKey && this.machine.keyOnItsWay()) {
       this.machine.blockedOnKey = false;
       if (!this.running && !this.machine.exited) {
         this.running = true;

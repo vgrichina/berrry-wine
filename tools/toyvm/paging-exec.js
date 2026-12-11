@@ -293,7 +293,8 @@ function step(vm, budget = 1000) {
     }, cs, ip,
       e.get_csb() >>> 0, -1, !!e.get_d32(), null, !e.get_vm86());
     if (!d) return false;
-    if ((d.words[0] === H.mov_cr_r || d.words[0] === H.mov_r_cr || d.words[0] === H.clts) &&
+    if ((d.words[0] === H.mov_cr_r || d.words[0] === H.mov_r_cr || d.words[0] === H.clts ||
+         d.words[0] === H.mov_dr_r || d.words[0] === H.mov_r_dr) &&
         (e.get_vm86() || (cs & 3))) throw new DeliveryFault(13, 0);
     if (d.words[0] === H.mov_cr_r && !(d.words[1] & 0x70)) {
       const value = vm.raw(isa.REG16[d.words[1] & 7]);

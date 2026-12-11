@@ -24,6 +24,8 @@
 //   png:FILE     screenshot of what the canvas shows
 //
 // --log prints the machine's log (EXEC, exit codes, mode sets) with guest times.
+// --trace-io=3d4,3d5 prints those ports' accesses (hex, comma-separated) with
+// guest times, from --trace-from=SECONDS on; --trace-io alone prints every port.
 // --exe=NAME runs another program from the same root; --save-files=DIR copies
 // out what the guest wrote; --wav=FILE the sound; --json=FILE everything.
 // --mips=N / --cpu=386|486 run another machine than the entry names.
@@ -42,6 +44,7 @@ const { dosLaunchSpec } = require(path.join(ROOT, 'lib', 'dos-app.js'));
 const live = require('./live');
 const fb = require('./framebuffer');
 const { wavBytes } = require('./audio');
+const { vgaGeometry } = require('./dos');
 
 const argv = process.argv.slice(2);
 const arg = (name, fallback) => {
@@ -169,6 +172,26 @@ async function main() {
   });
   await run.start();
   const s = run.session, m = run.machine;
+  // What the CRTC says at a screenshot (start, stride, split row...): the
+  // first thing to read when a picture is offset, torn or tiled.
+  if (argv.some(a => a === '--trace-io' || a.startsWith('--trace-io='))) {
+    const ports = arg('trace-io', '');
+    const from = Number(arg('trace-from', 0));
+    m.ioPorts = ports ? new Set(ports.split(',').map(p => parseInt(p, 16))) : null;
+    m.ioTrace = line => { if (stamp() >= from) console.log(`[${stamp().toFixed(3)}s] ${line}`); };
+  }
+  // --trace-int[=21,16]: each serviced interrupt (vector, AX in, return
+  // address), from --trace-from on -- where a program waits or what it asked.
+  if (argv.some(a => a === '--trace-int' || a.startsWith('--trace-int='))) {
+    const vecs = arg('trace-int', '') ? new Set(arg('trace-int').split(',').map(v => parseInt(v, 16))) : null;
+    const from = Number(arg('trace-from', 0)), hex = n => n.toString(16);
+    s.hooks.onInt = e => {
+      if ((!vecs || vecs.has(e.vec)) && stamp() >= from) {
+        console.log(`[${stamp().toFixed(3)}s] int ${hex(e.vec)}h ax=${hex(e.before[0])} bx=${hex(e.before[1])} -> ${hex(e.ax)} ret ${hex(e.retCs)}:${hex(e.retIp)}${m.keyRetry || m.blockedOnKey ? ' (blocked on key)' : ''}`);
+      }
+    };
+  }
+  const videoState = () => m.vga && m.vga.bpp ? (({ attr, ...g }) => g)(vgaGeometry(m.vga)) : null;
   // Sound: the same sink shape the page's ring takes, measured instead of
   // played. Peak and RMS per guest second say whether anything was audible.
   const rate = 22050;
@@ -224,7 +247,7 @@ async function main() {
     else if (e.action === 'up') run.keyUp(keyEvent(e.name));
     else if (e.action === 'move') sendPointer(e.x, e.y, pointer.buttons);
     else if (e.action === 'buttons') { pointer.buttons = e.buttons; sendPointer(e.x, e.y, e.buttons); }
-    else if (e.action === 'png') { run.paint(); writePng(e.file, canvas.last); pngs.push({ at: e.at, file: e.file, width: canvas.last.width, height: canvas.last.height }); }
+    else if (e.action === 'png') { run.paint(); writePng(e.file, canvas.last); pngs.push({ at: e.at, file: e.file, width: canvas.last.width, height: canvas.last.height, video: videoState() }); }
   };
   const closeSecond = () => {
     const sq = sumSq - curStart.sq, n = samples - curStart.n;
@@ -249,7 +272,7 @@ async function main() {
         if (ev >= script.length) { stop = 'waiting for a key'; break; }
         virtualOffset += Math.max(0, script[ev].at - now());
         fire(script[ev++]);
-        if (m.keys.length) m.blockedOnKey = false;
+        if (m.keyOnItsWay()) m.blockedOnKey = false;
         continue;
       }
       stop = `stopped: ${s.stuckAt !== null ? 'stuck' : s.protectedTransferStop !== undefined ? 'protected transfer' : 'session done'}`;

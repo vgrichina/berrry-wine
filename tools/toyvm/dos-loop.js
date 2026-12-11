@@ -1534,6 +1534,19 @@ class DosSession {
     if (machine.keyRetry) {
       machine.keyRetry = false;
       setWord('ax', wax);
+      // The BIOS waits with interrupts on (sti), so a scancode still waiting
+      // for its IRQ 1 is delivered here, into the wait. This is the only way it
+      // reaches the queue when the BIOS handler has to run an INT 15h hook
+      // first (Machine.waitForKey). The session's own IRQ rung never fires:
+      // it runs only after a slice of guest code, and the guest is parked on
+      // the stub. The handler's IRET returns to the stub, and the call is
+      // serviced again with the key there.
+      if (!machine.keys.length && machine.keyOnItsWay()) {
+        vm.set('flags', vm.get('flags') | 0x200);
+        const kvec = machine.keyboardIrq();
+        if (kvec) { this.lastKbIrq = this.dispatched; this.raise(kvec, 'kbd'); }
+        else machine.blockedOnKey = true;
+      }
       return;
     }
     // IRET, performed here so the stub is one byte and never executes.
