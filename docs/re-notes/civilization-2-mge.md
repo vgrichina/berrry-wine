@@ -393,3 +393,76 @@ orders remain unqualified. A read-only diagnostic error then closes the
 controller scope; native supervision cleans up without a normal-QUIT claim.
 No retry, new checkpoint or generic fix; preserve 1388 BEST. Media pins pass
 before and after, CPU/FPS are null, and broader release gates remain open.
+
+## Original initial audio contract, 2026-12-11
+
+Run `civilization2-mge-original-audio-20261211T2972` is **Win32 MGE only**.
+Its initial intro PCM already works: no new audio API defect or runtime fix
+is demonstrated. This does not qualify menu music, CD playback, physical
+audibility, tempo, sync, or release readiness.
+
+The original registered `installed/civ2.exe` is still 1,970,688 bytes,
+SHA-256 `f5196e31a6bc1331e503064b38feafc1353141735650079d90f95079edb04c40`.
+All 662 regular fixture files hash unchanged before/after, including the
+original executable, native DLL, codec, config, CUE and all twelve actual
+disc tracks recovered in 1388. Unrelated dangling laptop symlinks are recorded
+and untouched. No new media, drive alias, substitute track, driver bypass,
+volume change or maintained-registry edit is involved.
+
+The actual first device request is numeric MCI open of **`cdaudio`**, not a
+MIDI assumption: the host selects registered drive D: with tracks 1–12. MGE
+sets `MCI_FORMAT_TMSF` (10) and queries `MCI_STATUS_NUMBER_OF_TRACKS` (3).
+The observed CD device stays stopped; there is **no MCI_PLAY and no MIDI
+playback** in the successful bounded scope. MCI initialization success is
+therefore not evidence of music playback.
+
+After the native Heralds prompt's existing selection is accepted with one
+balanced mouse pair, the game reads `D:\civ2\video\opening.avi` from the real
+mixed-mode data track. Its audio format is PCM 22050 Hz, stereo, unsigned
+8-bit. The game opens waveOut with CALLBACK_WINDOW to its main HWND
+`0x10006`. All **123 accepted 8192-byte buffers (1,007,616 bytes)** match the
+corresponding original AVI audio bytes and the passive output tap's SHA-256,
+in order. Buffer 14, for example, has 7,533 nonsilent samples and range
+112–135, hash `1738a8a697e402302744fb644109b120cc525e93edff988d2dc1ed5a2170925e`.
+This establishes actual varying source/output data, rather than API init.
+Voice gain remains 1; the tap reports the original centered pan gains
+0.7071067811865476 / 0.7071067811865475. There are 123 scheduled completions,
+123 accepted completion-pump results, and **116 actual DispatchMessageA
+MM_WOM_DONE (0x3bd) entries** with the correct wave handle and scheduled
+header addresses, followed by refills. These counts do not claim every
+completion was dispatched before the stop.
+
+The output tap is passive and precedes gain application/device rendering.
+The ordinary Node CLI has **no AudioContext**; PCM delivery here does not
+prove that a physical speaker rendered anything. The unchanged defaults are
+1000 blocks/batch and service clock 5000 blocks/s, with the original calendar
+and app registration. At batch 86005 the native title/movie windows exist,
+but the retained canvas is black and the menu has not been reached. Menu/CD
+music remains unproven; there is no missing-original-media blocker and no
+evidence supporting an invented MIDI/CD-driver repair or clock adjustment.
+An actual device/browser observation under unchanged media remains necessary
+for audibility; continuity/tempo/sync require their own measurements.
+
+The loaded module read and WebAssembly.compile both hash
+`92b07e9c316302287fd6cbd248c762a8cb3730016cae55bafa8d11bb8f3aba9f`.
+Its 157 WAT inputs are read from committed main
+`2b3485b0c3049fd06eba8351a502d4cab0cde83f` in memory, excluding concurrent
+foreign WAT edits. Actual post-preload reads match 132 tracked source files;
+22 pngjs dependency reads are separately pinned. This is not a claim of a
+complete compiler/host read closure. Runtime is Node 24.22.1. The source
+commit, actual module observations, relevant foreign diff and observer inputs
+are retained without module/media/source-tree copies.
+
+Two earlier scopes ended exit 1 after authored diagnostic mistakes
+(unsupported `state` command; nonexistent `get_reg_base` export). Both were
+closed with `leaked:false`, excluded from the final qualification, and their
+endpoints were never reused. The longer second scope also does not establish
+whole-intro continuity: its naive sequential raw-AVI comparison matches only
+124 buffers, while later output enters the game's own sample conversion
+code (`0x58d78c`); that observation does not isolate an emulator defect.
+The separate fresh final scope uses only the prompt click, stops at initial
+audio, receives normal QUIT, and exits 0 with `leaked:false`. No city, unit,
+turn, map route, snapshot/replay, performance run, Wine reference or Boat box
+is involved. Box ID/state/expiry/create/delete/stop receipt are all null.
+Run-local source/output, completion and media checks pass. This is a
+documentation-only finding, with no new locked-build or regression claim.
