@@ -1,5 +1,53 @@
 # Crusaders of Might and Magic (demo)
 
+## Default D3D title input blocked by native hover barrier, 2026-12-11
+
+A fresh supervised Node 24.18.1 run on `e62474dd3`, with original media,
+default clock/renderer and focused Yes Enter at 500/501, reproduced title
+105502. Its balanced canvas click at (320,240), down 105512/up 105513, still
+had **both button messages queued at 107523**. This is now a demonstrated
+runtime input blocker, rather than the earlier controller observer failure.
+No native menu, first world or movement was reached.
+
+The move dequeued and entered DispatchMessageA at 105507; WM_NCHITTEST
+dequeued at 105514. The renderer's pending move then had `nativePump:true`,
+`polled:false`, matching live window 0x10005/generation 5, and arrival guest
+time 70570354. At 107523 guest time 72206440 was well beyond the 30 ms hover
+floor, physical buttons were 0 and Enter was released, but WM_LBUTTONDOWN
+and WM_LBUTTONUP remained behind the hover barrier. Rendering continued to
+10602 presentations with zero stale presents. Thus neither missing media,
+render cessation, a held physical button nor insufficient hover time explains
+this click's failure. Button dispatch was not observed.
+
+A bounded existing native USER diagnostic sampled 64 records over ten batches:
+the actual main thread alternates `PeekMessageA(hWnd=0x10005,min=0,max=0,
+PM_NOREMOVE)` with removing `GetMessageA(hWnd=0,min=0,max=0)` when a message
+is available; filtered peeks also return empty. Host input polls return 0
+while the renderer retains the button pair. `renderer-input.js:takeInput`
+requires a native idle acknowledgement for this move;
+`nativeInputPumpIdle` supplies it only after the WAT USER pump calls the
+host idle import. Empty window-filtered peeks deliberately do not call it.
+An earlier unfiltered idle has enabled this native barrier for the window,
+but its current filtered pump cannot finish the pending hover. This identifies
+the incompatible hover/pump contract; it does not justify acknowledging an
+arbitrary filtered query or inventing a guest-state bypass.
+
+Protected Peek/GetMessage/blit and runtime sources remain unchanged. The
+existing `test-disciples2-native-hover-pump.cjs --unit` passes on the loaded
+module and explicitly reproduces this filtered-empty refusal, with unfiltered
+owner exhaustion as its positive control. The source-only CLI input trace
+test also passes. Resolving this contract requires a separately scoped change;
+no fabricated fix, clock change or gameplay claim is published here.
+
+Evidence: `scratch/runs/crusaders-native-20261211T2904/`, including the command
+journal, scalar Map-based thread observations, bounded native USER records,
+hover state, two reviewed title PNGs and supervisor exit 0/leaked false receipt.
+All 158 recorded tracked source reads, 157 build inputs and 356 original media
+hashes pass audit; the load-pinned module is unchanged `04160ae19f0adaf6...`,
+recovered from the retained 2876 module without duplication. Longest ACK 43455 ms
+is below the unchanged 60000 ms deadline. The run quit normally at 107523; all
+tracked and receiver PIDs are absent. Prior failed scopes were never reused.
+
 ## Fresh default D3D title verified, 2026-12-11
 
 On main `fc449be49a9b8c0d6d85c43acb96ad2f6884e6fe`, a fresh Node
