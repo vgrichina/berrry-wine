@@ -1406,7 +1406,9 @@ GetTopWindow(hWnd) — 1 arg stdcall
   ;; hit-testing, painting, and GetWindowLong.
   (func $show_scroll_bar_core (param $hwnd i32) (param $bar i32) (param $show i32) (result i32)
     (local $style i32) (local $new_style i32) (local $bar_bits i32)
-    (if (i32.lt_s (call $wnd_table_find (local.get $hwnd)) (i32.const 0))
+    ;; NULL matches an unused row; retirement may leave a row published.
+    ;; Require a live guest target before visibility, style or paint changes.
+    (if (i32.eqz (call $wnd_lookup_live (local.get $hwnd)))
       (then (return (i32.const 0))))
     (local.set $style (call $wnd_get_style (local.get $hwnd)))
 
