@@ -124,9 +124,9 @@ async function main(module) {
       check(label+' '+suffix+' read only '+index,()=>assert.deepEqual(after,before));
       // Preserve current emulator behavior; no Windows 98 LastError oracle.
       check(label+' '+suffix+' inherited error '+index,()=>assert.equal(last,0x12345678));
-      const foreignClass=(index===-26||index===-10)&&h!==0&&!e.wnd_lookup_live(h)&&!e.wnd_lookup_retired(h);
+      const foreignClass=[-26,-10,-12,-14].includes(index)&&h!==0&&!e.wnd_lookup_live(h)&&!e.wnd_lookup_retired(h);
       check(label+' '+suffix+' exact host policy '+index,()=>assert.deepEqual(effects,
-        foreignClass?[['get_window_info',h|0,index===-10?25:22]]:[]));
+        foreignClass?[['get_window_info',h|0,{'-26':22,'-10':25,'-12':26,'-14':27}[index]]]:[]));
       console.log('OBS '+JSON.stringify({label,h,index,suffix,value,last,retired}));
     }
   }

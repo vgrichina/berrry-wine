@@ -167,7 +167,7 @@ function otherFields(a,h) {
   const values=[-26,-24,-20,-18,-16,-14,-12,-8,-34,0,4].map(index=>
     ['A','W'].map(suffix=>a.api('GetClassLong'+suffix,h,index)));
   assert.equal(a.state(),before,'other class queries read only');
-  assert.deepEqual(trace,[[h>>>0,22],[h>>>0,22]],'only existing foreign STYLE uses its distinct selector'); return values;
+  assert.deepEqual(trace,[22,22,27,27,26,26].map(p=>[h>>>0,p]),'only supported foreign class fields use distinct selectors'); return values;
 }
 async function matrix(a,b,publish,lookup,label) {
   const root=b.create(),isolated=b.create();publish();
