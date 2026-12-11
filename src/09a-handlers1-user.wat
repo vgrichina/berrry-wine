@@ -1226,7 +1226,7 @@
   ;; 101: SetWindowLongA — STUB: unimplemented
   (func $handle_SetWindowLongA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $wndproc i32) (local $thunk_idx i32) (local $thunk_api i32)
-    (local $slot i32) (local $dialog_marked i32)
+    (local $slot i32) (local $dialog_marked i32) (local $owner_pid i32)
     ;; Teardown retains metadata after retirement. Reject that lifetime before
     ;; any setter; live destruction callbacks and absent-HWND policy still pass.
     (if (call $wnd_lookup_retired (local.get $arg0))
@@ -1243,6 +1243,22 @@
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) (return)))
     (if (i32.eq (local.get $arg1) (i32.const -4))   ;; GWL_WNDPROC — subclass
       (then
+        ;; A procedure belongs to this process's address space. A foreign
+        ;; desktop HWND must not acquire a local row through wnd_table_set:
+        ;; that alias would also shadow every later named-field owner query.
+        ;; Other indices retain their own policies; absent host-only targets
+        ;; still follow the existing procedure path.
+        (if (i32.lt_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))
+          (then
+            (local.set $owner_pid
+              (call $host_get_window_info (local.get $arg0) (i32.const 3)))
+            (if (i32.and (i32.ne (local.get $owner_pid) (i32.const 0))
+                  (i32.ne (local.get $owner_pid) (call $current_process_id)))
+              (then
+                (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+                (i32.store offset=16 (global.get $reg_base)
+                  (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+                (return)))))
         (i32.store offset=0 (global.get $reg_base)
           (call $wndproc_public (local.get $arg0) (call $wnd_table_get (local.get $arg0))))  ;; return old wndproc
         ;; Top-level placeholders have no previous guest proc. Native controls,
