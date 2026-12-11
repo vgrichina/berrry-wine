@@ -8945,22 +8945,26 @@
 
   ;; BOOL FlashWindow(HWND hWnd, BOOL bInvert)
   ;; If bInvert is TRUE, toggles the titlebar between active and inactive.
-  ;; If bInvert is FALSE, restores the titlebar to its original state (inactive appearance).
-  ;; Returns TRUE if the window was active before the call.
+  ;; If bInvert is FALSE, restores its normal active or inactive appearance.
+  ;; Returns whether the caption was drawn active before the call.
   (func $handle_FlashWindow (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $slot i32) (local $addr i32) (local $prev i32)
-    (local.set $slot (call $wnd_table_find (local.get $arg0)))
+    ;; Lookup of NULL finds an empty table slot, never a live window.
+    (local.set $slot (i32.const -1))
+    (if (local.get $arg0)
+      (then (local.set $slot (call $wnd_table_find (local.get $arg0)))))
     (if (i32.eq (local.get $slot) (i32.const -1))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
     (local.set $addr (i32.add (global.get $FLASH_TABLE) (local.get $slot)))
-    (local.set $prev (i32.load8_u (local.get $addr)))
+    (local.set $prev (call $caption_drawn_active (local.get $arg0)))
     (if (local.get $arg1)
       (then
         ;; bInvert=TRUE: toggle flash state
-        (i32.store8 (local.get $addr) (i32.xor (local.get $prev) (i32.const 1))))
+        (i32.store8 (local.get $addr)
+          (i32.xor (i32.load8_u (local.get $addr)) (i32.const 1))))
       (else
         ;; bInvert=FALSE: restore to normal (not flashing)
         (i32.store8 (local.get $addr) (i32.const 0))))
