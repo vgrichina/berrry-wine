@@ -1340,6 +1340,13 @@ GetTopWindow(hWnd) — 1 arg stdcall
   ;; 623: SetScrollPos(hwnd, nBar, nPos, bRedraw) → old pos
   (func $handle_SetScrollPos (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $slot i32) (local $base i32) (local $old i32)
+    ;; NULL can match an empty row; retirement can leave a row published.
+    ;; Admit a live guest target before touching bar state or invalidation.
+    (if (i32.eqz (call $wnd_lookup_live (local.get $arg0)))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+        (return)))
     (local.set $slot (call $wnd_table_find (local.get $arg0)))
     (if (i32.ge_s (local.get $slot) (i32.const 0))
       (then
