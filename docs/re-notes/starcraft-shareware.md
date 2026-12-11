@@ -1512,3 +1512,55 @@ workload with no explicit clock (docs/perf-suite.md "Clock"). Evidence:
 `scratch/runs/20261210T1500Z-step-regress/`, route checks under the pin in
 `scratch/runs/20261210T1715Z-clockpin-verify-1125-main/` and
 `scratch/runs/20261210T1730Z-clockpin-verify-1005-1023/`.
+
+## Fresh default browser: one selected Marine responds to one move (2026-12-11)
+
+Run `scratch/runs/starcraft-current-first-mission-input-runtime-fix-20261211T3612/`
+extends the earlier 3064 briefing observation to actual first control. Fresh
+visible Chrome 151 loaded current main `5eab0017968effc77aae9a1376ff7e4bc865a49e`
+with the registered `starcraft_shareware` defaults. Its unchanged
+`ophelia terran1` arguments enter the original mission route directly; no
+main-menu traversal is claimed. The mission card advanced to the briefing,
+Start opened the mission, and the normal Tips dialog was dismissed with OK.
+
+A single ordinary balanced left click selected one **Terran Marine, Private,
+40/40, Kills 0**. One balanced right click on clear ground then moved that
+Marine visibly left: its selected ring/unit shifted from approximately screen
+`(590,426)` to `(543,426)`, while the neighboring Marine and base buildings
+stayed fixed. The same single-unit panel remained visible. The browser stopped
+immediately after the first response capture, 700 ms after the order gesture.
+No battle, arrival, production, economy or further gameplay was attempted.
+This establishes first movement response, without a new runtime defect or
+invented repair. The separate CLI service-clock starvation diagnosis above
+is unchanged.
+
+All eleven original local inputs were present and remained unchanged; nothing
+was downloaded or duplicated. EXE SHA-256 is
+`b2461f58aca73df0af402009f2a33fae85ce57626eb938479effd12e972c1c26`,
+and `stardated.mpq` SHA-256 is
+`499655e14b20b7d63c4d4c34a126eee941dc56fb6be84322cf02cacf4aefebe3`.
+The actual HTTP-fetched module was 2,771,529 bytes, SHA-256
+`27d502876d7cad5e0b6e20cd559df4e534a7f9f515fffe430b42f8e51bc5bbab`;
+its compiler input hashes match the recorded main commit. Fetched JavaScript
+bodies match that commit except the recorded foreign Red Alert-only registry
+diff in `lib/apps.js`; the StarCraft entry was unchanged. Git plus the retained
+diff, compiler facts and fetched module identify the tested closure.
+
+Auto slice, app-default rendering, native browser clock, actual media and
+default audio were preserved. The app ran cooperatively with no guest Worker
+or thread Worker backend, using 512 MiB guest memory and one emulator lock.
+The real 22,050 Hz AudioContext stayed running and advanced; physical
+audibility was not assessed. Only trusted Launch, Start, Tips OK, one selection
+and one move gesture were delivered. There were no guest patches, private-state
+writes, snapshots, clock overrides or capacity changes.
+
+Node 24.18.1 locked full build, `test-guest-clock-source.js`,
+`test-thread-manager.js`, `tools/check-load-pe-callers.js` and run-local identity,
+balanced-input and closure checks passed. No production code or tracked test
+changed, so RED/GREEN repair testing was unnecessary. Selected briefing,
+mission, selection and response images were personally reviewed. Host stop
+acknowledged stopped=true, running=false and released memory; browser, server
+and board watcher closed. Native supervision and the enclosing tool both
+exited 0, with no tracked leaks and all tracked PIDs absent. No Boat box was
+created: box ID/state/expiry/stop receipt are all null. This is bounded
+compatibility evidence, not a performance result.
