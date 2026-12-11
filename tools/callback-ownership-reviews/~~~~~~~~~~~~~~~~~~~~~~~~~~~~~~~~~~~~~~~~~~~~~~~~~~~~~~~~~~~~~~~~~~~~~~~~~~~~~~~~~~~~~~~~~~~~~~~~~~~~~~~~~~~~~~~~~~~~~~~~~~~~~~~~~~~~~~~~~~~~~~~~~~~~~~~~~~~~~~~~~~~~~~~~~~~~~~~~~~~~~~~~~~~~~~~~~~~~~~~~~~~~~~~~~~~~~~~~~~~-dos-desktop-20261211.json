@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "959a82db521cbdf310345021cf8f06489db28d85ae89d5c75c1a9dec58a35f84",
+      "sha256": "97d4a8aaa8b99d41ccaeb7c2d3f665e6e183d381ffc157bdaa54b005d4940735",
+      "reason": "DOS desktop apps: lib/apps.js gains dos: registry entries (data only, incl. DOOM's seeded DEFAULT.CFG text; no callbacks); lib/browser-shell.js routes dos entries to window.wineDos.launch before any wasm host is created, so no guest callback ownership changes"
+    },
+    {
+      "file": "lib/browser-shell.js",
+      "name": "host-file",
+      "baseSHA256": "18e7e91a1f11fc80c19dbadabc0611b8253877058efdbfe433cf33ebd24d3abc",
+      "sha256": "97c7e0817e07ed68700b09b95910b0601e960645d16559877f71c93e6ff5169a",
+      "reason": "DOS desktop apps: lib/apps.js gains dos: registry entries (data only, incl. DOOM's seeded DEFAULT.CFG text; no callbacks); lib/browser-shell.js routes dos entries to window.wineDos.launch before any wasm host is created, so no guest callback ownership changes"
+    }
+  ]
+}

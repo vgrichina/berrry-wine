@@ -995,3 +995,22 @@ portable (GPL-2.0), `https://github.com/HeidiSQL/HeidiSQL/releases/download/10.0
 `e098095364fb1aea95bfd713af1373ab002c667478b3df24d397a49a10bb83a1`;
 `doublecmd/doublecmd.exe` SHA-256
 `609d9609fd6662b4f702c622bb2576bd67154915d1bb1ea0d3433ef30b01aa03`).
+
+## DOS shareware and freeware for the desktop (`dos-games/<slug>/`, local only)
+
+Fetched 2026-12-11 for the DOS-on-desktop work ([docs/dos-on-desktop.md](../../docs/dos-on-desktop.md)).
+Each archive went into its own empty `dos-games/<slug>/` and was unpacked to `game/`.
+All are the rights holders' shareware episodes or freeware releases. They are
+redistributable as the unmodified archive, but none is committed or published
+from here. Each line gives the slug, the archive's SHA-256, its size in bytes,
+and the URL.
+
+- `keen1` `a823802afb03ab3878122370de43ff25dd721df3da2538a4d54951787d63be10` 194029 https://archive.org/download/keen1-sw/keen1.zip (Commander Keen 1 shareware, id/Apogee)
+- `wolf3d` `76ee5e73e7d6341aefff620989bb5f828e9d295982afd5415b62dee7fe54eb64` 670522 https://archive.org/download/wolf3dsw/wolf3dsw.zip (Wolfenstein 3D shareware, id/Apogee)
+- `doom` `cacf0142b31ca1af00796b4a0339e07992ac5f21bc3f81e7532fe1b5e1b486e6` 2450688 https://archive.org/download/doom19s_202607/doom19s.zip (DOOM 1.9 shareware, id; unpacked from its DOOMS installer volumes to `game/DOOMS`)
+- `jill1` `facf6e4b448093514319895e4fd2bd0c466a8763f2b8a882339053fa30560889` 305579 https://archive.org/download/jill1-sw/jill.zip (Jill of the Jungle episode 1 shareware, Epic MegaGames)
+- `scorch` `74cd3c4374fe9092484e8e5f9a55ecb863bae769c4f7a8714f4aa23239820969` 706934 https://archive.org/download/scorch15/scorch15.zip (Scorched Earth 1.5 shareware, Wendell Hicken)
+- `lemmings-demo` `85799eaf5dcfc80ef86900f9aa4567adbc9cc4e60111a96522b84ab2aa3e2d45` 312799 https://archive.org/download/Lemmings_1020/lemmings.zip (Lemmings PC demo, Psygnosis/DMA Design)
+- `tyrian2000` `5f75b877b4a00fdfc7ba728fbaf7150b23508b58d714592e64e245a00cc58a2c` 5331435 https://archive.org/download/Tyrian2000/tyrian2000.zip (Tyrian 2000, freeware since 2004)
+- `epic-pinball` `862505fdff3422116885fc4743ed09601a528bff1e5638ca43aeb043ad91a183` 698825 https://archive.org/download/Epic-pinball-sw1/pinball.zip (Epic Pinball shareware, Epic MegaGames)
+- `omf2097-21` `567bee1b6a71477da6777a8dbdd32bd78833bcdd88242e3df0579c38db889dff` 6844108 https://www.omf2097.com/pub/files/omf/omf21cd.zip (One Must Fall 2097 2.1, freeware since 1999, from the official site; `omf2097.rar` `bc2ce50b8ea282b61e9685e883436e9cb4bcf7bacec0a58f0a685f20289f8a13` 6345106 from the same directory was fetched too, but is not used)

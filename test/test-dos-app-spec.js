@@ -1,0 +1,92 @@
+'use strict';
+
+// DOS programs on the desktop (docs/dos-on-desktop.md): the registry kind,
+// the launch spec the page and the headless driver share, the window's
+// aspect fit, the driver's input script, and the wiring that routes a DOS
+// entry away from the Win32 host. Game files are gitignored, so nothing
+// here needs them.
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+
+const ROOT = path.join(__dirname, '..');
+const { APPS, LOCAL_CANDIDATE_APPS } = require('../lib/apps');
+const { dosLaunchSpec, fitSize } = require('../lib/dos-app');
+const { keyEvent, parseScript } = require('../tools/toyvm/dos-app-run');
+const { physicalKeyFor } = require('../tools/toyvm/live');
+
+// Every DOS entry: exe and files under its root, a spec with relative names.
+const dosIds = Object.keys(APPS).filter(id => APPS[id].dos);
+assert(dosIds.length >= 6, `DOS entries: ${dosIds.join(' ')}`);
+for (const id of dosIds) {
+  const app = APPS[id];
+  assert(id.startsWith('dos_'), `${id}: DOS ids start with dos_`);
+  assert(app.dos.root.startsWith('binaries/dos-games/'), `${id}: root ${app.dos.root}`);
+  const spec = dosLaunchSpec(app);
+  assert.strictEqual(spec.root, app.dos.root);
+  assert(!spec.exe.includes('/') || !spec.exe.startsWith(spec.root), `${id}: exe is relative`);
+  assert.strictEqual(spec.files[0].name, spec.exe, `${id}: the exe is the first file`);
+  assert(spec.files.every(f => f.url === `${spec.root}/${f.name}`), `${id}: names are relative to the root`);
+  assert.strictEqual(new Set(spec.files.map(f => f.name.toLowerCase())).size, spec.files.length, `${id}: no duplicate file`);
+  assert.strictEqual(spec.mips, 10);
+  assert.strictEqual(spec.cpu, 386);
+}
+
+// Listed on the private desktop only where it is registered as DOS.
+const listed = LOCAL_CANDIDATE_APPS.filter(([id]) => id.startsWith('dos_'));
+assert(listed.length >= 5, 'working DOS titles are on the local desktop list');
+for (const [id, title, emoji] of listed) {
+  assert(APPS[id] && APPS[id].dos, `${id}: listed but not a DOS registry entry`);
+  assert(/\(DOS|DOS\)/.test(title) || /DOS/.test(title), `${id}: the title says DOS`);
+  assert(emoji && emoji.length <= 4, `${id}: one emoji`);
+}
+
+// A file outside the root is refused, not fetched from elsewhere.
+assert.throws(() => dosLaunchSpec({ exe: 'a/GAME.EXE', files: ['b/DATA.DAT'], dos: { root: 'a' } }), /outside a/);
+assert.throws(() => dosLaunchSpec({ exe: 'a/GAME.EXE' }), /not a DOS app/);
+// Arguments: the registry's, replaced by an explicit override (?app-args=).
+const one = { exe: 'r/G.EXE', dos: { root: 'r/', args: '/v' } };
+assert.strictEqual(dosLaunchSpec(one).args, '/v');
+assert.strictEqual(dosLaunchSpec(one, { args: '' }).args, '');
+assert.strictEqual(dosLaunchSpec(one).exe, 'G.EXE', 'a trailing slash on the root is dropped');
+
+// 4:3 always; whole multiples of 320x240 in a window, the whole box fullscreen.
+assert.deepStrictEqual(fitSize(800, 600, false), { width: 640, height: 480 });
+assert.deepStrictEqual(fitSize(1000, 500, false), { width: 640, height: 480 });
+assert.deepStrictEqual(fitSize(1000, 500, true), { width: 667, height: 500 });
+assert.deepStrictEqual(fitSize(300, 400, false), { width: 300, height: 225 });
+assert.strictEqual(fitSize(0, 100, false), null);
+
+// The driver's script: key = press and a held release; type = taps; click =
+// move, press, release; unknown actions fail.
+const s = parseScript('2:key:ArrowUp,1:type:ab,3:click:10:20,4:png:x.png');
+assert.deepStrictEqual(s.map(e => e.action), ['down', 'up', 'down', 'up', 'down', 'up', 'move', 'buttons', 'buttons', 'png']);
+assert.strictEqual(s.find(e => e.action === 'up' && e.name === 'ArrowUp').at, 2.25);
+assert.throws(() => parseScript('1:wiggle'), /unknown input action/);
+assert.throws(() => parseScript('soon:key:a'), /bad input time/);
+// Key names become the browser events bindInput sees, which map to scancodes:
+// arrows extended, Ctrl/Alt and F-keys included.
+const key = name => physicalKeyFor(keyEvent(name));
+const expect = { ArrowUp: [0x48, true], ArrowLeft: [0x4B, true], ArrowRight: [0x4D, true], ArrowDown: [0x50, true],
+  ControlLeft: [0x1D, false], ControlRight: [0x1D, true], AltLeft: [0x38, false], F1: [0x3B, false],
+  F10: [0x44, false], F11: [0x57, false], F12: [0x58, false], Enter: [0x1C, false], Escape: [0x01, false],
+  Space: [0x39, false], a: [0x1E, false], KeyZ: [0x2C, false], Digit1: [0x02, false], Home: [0x47, true] };
+for (const [name, [scan, extended]] of Object.entries(expect)) {
+  assert.deepStrictEqual(key(name), { scan, extended }, name);
+}
+
+// The page routes a DOS entry to lib/dos-app.js before any Win32 launch work,
+// and loads that file; the Win32 CLI refuses one with a pointer to the driver.
+const shell = fs.readFileSync(path.join(ROOT, 'lib', 'browser-shell.js'), 'utf8');
+assert(/if \(registryApp\.dos\) \{[\s\S]{0,400}window\.wineDos\.launch\(/.test(shell), 'browser-shell hands DOS entries to wineDos.launch');
+const html = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8');
+assert(/"lib\/apps\.js",\s*"lib\/dos-app\.js"/.test(html), 'index.html loads lib/dos-app.js after lib/apps.js');
+let refused = null;
+try {
+  execFileSync(process.execPath, [path.join(ROOT, 'test', 'run.js'), `--app=${dosIds[0]}`, '--max-seconds=1'], { stdio: 'pipe', timeout: 30000 });
+} catch (e) { refused = String(e.stderr); }
+assert(refused && refused.includes('dos-app-run.js'), `test/run.js refuses a DOS app: ${refused}`);
+
+console.log(`PASS DOS desktop apps: ${dosIds.length} registry entries, launch spec, 4:3 fit, input script, routing`);

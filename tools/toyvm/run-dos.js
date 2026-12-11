@@ -2282,7 +2282,7 @@ async function main() {
     // was written and went back to the cache.
     + (r.volatile && r.volatile[2]
       ? ` (${r.volatile[0]} volatile paragraph(s): ${r.volatile[1]} uncached compiles,`
-        + ` ${r.volatile[4]} without code bits, ${r.volatile[5]} exits linked,`
+        + ` ${r.volatile[4]} without code bits, ${r.volatile[5]} exits linked, ${r.volatile[6] || 0} reused,`
         + ` ${r.volatile[2]} promoted, ${r.volatile[3]} demoted)`
       : '')
     // The widened REP MOVS/STOS: runs that became one memory.copy/fill, the

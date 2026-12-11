@@ -905,6 +905,12 @@ class Machine {
     // the run here instead, which is both closer to a real blocking read and
     // the moment worth photographing.
     this.blockedOnKey = false;
+    // Set with blockedOnKey by a blocking key read that found nothing: the
+    // service is to be run again, not returned from (DosSession.serviceInterrupt).
+    this.keyRetry = false;
+    // The scancode half of an extended key DOS has handed out the 0 of
+    // (dosConChar), waiting for the next character call.
+    this.dosExtScan = null;
     // --trace-io. Null unless the flag is on, and the check is one property
     // read on a path every port access takes.
     this.ioTrace = opts.ioTrace || null;
@@ -1142,7 +1148,24 @@ class Machine {
     // one bit, wrote it and read 0xFF again. Boot values are what a BIOS
     // leaves: IRQ 0,1,2,6 open on the master, the cascade's 8 and 13 on the
     // slave.
-    this.pic = { imr: [0xB8, 0x8F], base: [0x08, 0x70], icw: [0, 0], icw1: [0, 0] };
+    //
+    // ...and each in-service register, because the ISR is the only way
+    // software can tell a hardware interrupt from a CPU exception that shares
+    // its vector. With the master at its BIOS base of 08h, vector 8 is both
+    // IRQ0 and #DF, and a protected-mode host sorts them by sending OCW3 0Bh
+    // and testing the line's ISR bit. DOS/4GW does exactly that at 70:5220:
+    // with the ISR reading 0, DOOM's own timer interrupt (DMX hooks IRQ0) was
+    // taken for a double fault, the kernel unwound it as an error-code frame
+    // one dword too deep, read the dword above the IRET frame as EFLAGS, and
+    // the VM bit in it sent the kernel's next IRETD into virtual-8086 mode.
+    // A line goes in service when the host delivers it (picDeliver) and comes
+    // out on an EOI (OCW2) or when the host's own BIOS stub services it. The
+    // ISR still does not gate delivery: nothing here ever relied on the PIC
+    // holding a line back, and the IRQ schedule is the host's, not the PIC's.
+    this.pic = {
+      imr: [0xB8, 0x8F], base: [0x08, 0x70], icw: [0, 0], icw1: [0, 0],
+      isr: [0, 0], readIsr: [false, false],
+    };
     // The 8253, as three down-counters rather than a number that goes up.
     //
     // Channel 0 is the one that matters: it divides 1.193182 MHz by its latch,
@@ -2640,8 +2663,7 @@ class Machine {
   keyboardIrq() {
     if (!this.keyboard.scanning || this.keyboard.pending) return 0;
     const bios = this.biosKeyboardIntercept();
-    if (!this.hookedVector(0x09) && !bios) return 0;
-    if (bios && (this.pic.imr[0] & 2)) return 0;
+    if (!this.keyboardIrqPath(bios)) return 0;
     if (!this.kbQueue.length && !this.kbFill()) return 0;
     this.kbScan = this.takeKeyboardScan();
     if (bios && this.kbBiosCurrent?.key) {
@@ -2653,6 +2675,13 @@ class Machine {
     if (bios) this.kbBiosFrames.push({ input: this.kbBiosCurrent });
     this.kbFresh = true;
     return 0x09;
+  }
+
+  // Whether queued scancodes go out as IRQ1s (and so a port 60h read only
+  // re-reads the byte the last one delivered).
+  keyboardIrqPath(bios = this.biosKeyboardIntercept()) {
+    if (!this.hookedVector(0x09) && !bios) return false;
+    return !(bios && (this.pic.imr[0] & 2));
   }
 
   biosKeyboardIntercept() {
@@ -2691,6 +2720,10 @@ class Machine {
       return;
     }
     if (up || (input && !input.deliver)) return;
+    // Reached through a program's INT 9 handler chaining to this one: a key
+    // that was not deferred went into the INT 16h queue when it was pressed,
+    // and a second copy would be a second keystroke.
+    if (!frame && input && input.key && !input.deferred) return;
     let ascii;
     if (input?.key?.ah === code) ascii = input.key.al;
     else {
@@ -3395,6 +3428,14 @@ class Machine {
       }
       if (!this.keyboard.scanning || this.keyboard.pending) return this.kbScan;
       if (this.kbFresh) { this.kbFresh = false; this.keyboard.lastByte = this.kbScan; return this.kbScan; }
+      // Only a program the IRQ cannot reach pulls the next byte by reading.
+      // With an INT 9 handler installed, a second read in the same interrupt
+      // is the same byte, as on the hardware, whose controller takes a
+      // millisecond to clock in the next one: Commander Keen's handler reads
+      // 60h and then chains to the BIOS, whose IRQ1 code reads it again, and
+      // that second read used to swallow the E0-prefixed arrow's make code,
+      // so Keen never walked.
+      if (this.keyboardIrqPath()) return this.kbScan;
       if (!this.kbQueue.length && (this.kbReads++ & 0xFFF) === 0) this.kbFill();
       if (this.kbQueue.length) this.keyboard.lastByte = this.kbScan = this.takeKeyboardScan();
       return this.kbScan;
@@ -3419,10 +3460,15 @@ class Machine {
     //
     // 0x22A is the read port, 0x22E its status (bit 7 = a byte is waiting),
     // 0x22C the write port (bit 7 = busy, always clear here).
-    // The 8259 mask registers read back what was written; the command ports
-    // (IRR/ISR) read as nothing pending.
+    // The 8259 mask registers read back what was written; the command port
+    // reads the ISR after OCW3 0Bh and the IRR otherwise. The IRR is not
+    // modelled -- a line is raised at the instant it is delivered, so nothing
+    // is ever seen pending -- and reads 0 as it always did.
     if (port === 0x21 || port === 0xA1) return this.pic.imr[port >> 7];
-    if (port === 0x20 || port === 0xA0) return 0;
+    if (port === 0x20 || port === 0xA0) {
+      const i = port >> 7;
+      return this.pic.readIsr[i] ? this.pic.isr[i] : 0;
+    }
     if (this.sound !== 'none') {
       // The GF1's ports first: it answers only the offsets that are its own
       // (-1 for the rest), and its timer status is folded into the AdLib
@@ -3559,10 +3605,22 @@ class Machine {
     // ICW1 (bit 4 of a command-port write) opens an init sequence, during
     // which the next data-port writes are ICW2 (vector base), ICW3 unless
     // single mode, and ICW4 if ICW1 asked for one; outside of it a data-port
-    // write is the mask register. EOI and the other OCW2/OCW3 commands are
-    // dropped: nothing here has an in-service register to clear.
+    // write is the mask register. OCW2's EOIs clear the in-service register
+    // (a non-specific one the highest-priority bit, i.e. the lowest line; a
+    // specific one the line it names) and OCW3 picks what the command port
+    // reads back. Rotation and special mask mode are not modelled.
     if (port === 0x20 || port === 0xA0) {
-      if (value & 0x10) { const i = port >> 7; this.pic.icw1[i] = value; this.pic.icw[i] = 2; }
+      const i = port >> 7;
+      if (value & 0x10) {
+        this.pic.icw1[i] = value; this.pic.icw[i] = 2;
+        this.pic.isr[i] = 0; this.pic.readIsr[i] = false;
+      } else if (value & 0x08) {
+        if (value & 0x02) this.pic.readIsr[i] = (value & 0x01) !== 0;
+      } else if (value & 0x20) {
+        const isr = this.pic.isr[i];
+        if (value & 0x40) this.pic.isr[i] = isr & ~(1 << (value & 7));
+        else this.pic.isr[i] = isr & (isr - 1);
+      }
       return;
     }
     if (port === 0x21 || port === 0xA1) {
@@ -3955,11 +4013,47 @@ class Machine {
   }
 
   // --- interrupts ----------------------------------------------------------
+  // The PIC line a vector is, as [chip, line], or null.
+  picLine(vec) {
+    // A partial machine (the tests' Object.create(Machine.prototype) DOS
+    // fixtures) has no 8259 at all, so no vector is a PIC line there.
+    if (!this.pic) return null;
+    for (let i = 0; i < 2; i++) {
+      const line = vec - this.pic.base[i];
+      if (line >= 0 && line < 8) return [i, line];
+    }
+    return null;
+  }
+
+  // The host is delivering a hardware interrupt at `vec`: its line goes in
+  // service, and a slave line takes the master's cascade line (IRQ2) with it.
+  // Called only for the rungs that model a device line, never for a trap or
+  // for the BIOS-level INT 1Ch the timer falls back to.
+  picDeliver(vec) {
+    const at = this.picLine(vec);
+    if (!at) return;
+    this.pic.isr[at[0]] |= 1 << at[1];
+    if (at[0] === 1) this.pic.isr[0] |= 1 << 2;
+  }
+
+  // The BIOS's own handler for a hardware line ends with an EOI. Only a bit
+  // that is actually in service is cleared, so a CPU exception sharing the
+  // vector (#GP at 0Dh is IRQ5's) leaves the PIC alone.
+  picBiosEoi(vec) {
+    const at = this.picLine(vec);
+    if (!at || !(this.pic.isr[at[0]] & (1 << at[1]))) return;
+    this.pic.isr[at[0]] &= ~(1 << at[1]);
+    if (at[0] === 1 && !this.pic.isr[1]) this.pic.isr[0] &= ~(1 << 2);
+  }
+
   // Returns true if the interrupt was serviced, false if it is one we do not
   // know -- an unknown one is counted and IRETed, which is what a bare machine
   // with no handler installed effectively does.
   service(vec, r) {
     const ah = (r.get('ax') >> 8) & 0xFF;
+    // A hardware line that reached the host's own vector stub is one the BIOS
+    // would have acknowledged before returning.
+    this.picBiosEoi(vec);
     const ok = this.serviceCall(vec, r);
     // The function, not just the vector. `int 21h x9` says nothing about which
     // DOS call is missing, and the whole point of counting these is to rank the
@@ -4602,6 +4696,16 @@ class Machine {
     }
   }
 
+  // A keystroke as DOS's character calls (AH=01/06/07/08) hand it over: an
+  // extended key -- arrows, F-keys, Alt-letters -- is two calls, a 0 and then
+  // the scancode. Returning only the 0 dropped every arrow: OMF 2097's setup
+  // and any other menu reading AH=07 saw a prefix and never the key.
+  dosConChar(k) {
+    const al = k.al & 0xFF;
+    if ((al === 0 || al === 0xE0) && (k.ah & 0xFF)) { this.dosExtScan = k.ah & 0xFF; return 0; }
+    return al;
+  }
+
   int16(ah, r) {
     if (ah === 0x00 || ah === 0x10) {
       const k = this.keys.shift()
@@ -4610,7 +4714,7 @@ class Machine {
         // run gets past the prompt; a demo that treats any key as "quit" will
         // quit, which is itself the answer to whether it can be benchmarked.
         || (this.autoKeyNext());
-      if (!k) { this.blockedOnKey = true; r.set('ax', 0); return true; }
+      if (!k) { this.blockedOnKey = this.keyRetry = true; return true; }
       this.syncKbBda();
       r.set('ax', ((k.ah & 0xFF) << 8) | (k.al & 0xFF));
       return true;
@@ -5343,9 +5447,20 @@ class Machine {
       // is output, not input; only 0xFF asks for a character and it must report
       // "nothing waiting" through ZF rather than blocking.
       case 0x01: case 0x07: case 0x08: {
+        if (this.dosExtScan !== null) {
+          r.set('ax', (r.get('ax') & 0xFF00) | this.dosExtScan);
+          this.dosExtScan = null;
+          return true;
+        }
         const k = this.keys.shift() || (this.autoKeyNext());
-        if (!k) this.blockedOnKey = true;
-        r.set('ax', (r.get('ax') & 0xFF00) | (k ? k.al & 0xFF : 0));
+        // No key: the call is not answered at all. The session stops with the
+        // guest still on the service stub (keyRetry, DosSession.serviceInterrupt)
+        // and runs the call again once a key is there. Answering AL=0 here was
+        // a wrong answer, not a pause -- 0 is DOS's extended-key prefix, so a
+        // menu reading AH=07 took the NEXT key as an extended scancode: the
+        // Lemmings demo's machine-type menu ignored every key pressed at it.
+        if (!k) { this.blockedOnKey = this.keyRetry = true; return true; }
+        r.set('ax', (r.get('ax') & 0xFF00) | this.dosConChar(k));
         return true;
       }
       case 0x06: {
@@ -5363,10 +5478,16 @@ class Machine {
         // in an 80M-dispatch run and spent the whole demo consuming a keystream
         // instead of drawing. autoKeyPoll is the same screen-settled gate INT
         // 16h AH=01h uses, and reports nothing until the picture stops moving.
+        if (this.dosExtScan !== null) {
+          r.setResultZf(false);
+          r.set('ax', (r.get('ax') & 0xFF00) | this.dosExtScan);
+          this.dosExtScan = null;
+          return true;
+        }
         this.autoKeyPoll();
         const k = this.keys.shift();
         r.setResultZf(!k);
-        r.set('ax', (r.get('ax') & 0xFF00) | (k ? k.al & 0xFF : 0));
+        r.set('ax', (r.get('ax') & 0xFF00) | (k ? this.dosConChar(k) : 0));
         return true;
       }
       case 0x0A: {                              // buffered input, DS:DX
@@ -5384,11 +5505,12 @@ class Machine {
         // that polls here and then reads with AH=08h never sees a key at all
         // unless the poll is allowed to manufacture one.
         this.autoKeyPoll();
-        r.set('ax', (r.get('ax') & 0xFF00) | (this.keys.length ? 0xFF : 0x00));
+        r.set('ax', (r.get('ax') & 0xFF00) | (this.keys.length || this.dosExtScan !== null ? 0xFF : 0x00));
         return true;
       }
       case 0x0C: {                              // flush buffer, then one of the above
         this.keys.length = 0;
+        this.dosExtScan = null;
         return al === 0x01 || al === 0x06 || al === 0x07 || al === 0x08 || al === 0x0A
           ? this.int21(al, 0xFF, r) : true;
       }
