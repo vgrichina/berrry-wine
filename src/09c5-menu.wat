@@ -5402,14 +5402,10 @@
   ;; Integer resources retain the compact tagged handle. A named resource uses
   ;; its guest pointer as the opaque identity so SetMenu can resolve the same
   ;; name instead of silently substituting ordinal 1.
-    ;; Publish provenance only for a resource the public loader can resolve.
-  ;; The compatibility handle encoding and missing-resource return policy stay
-  ;; unchanged; SetMenu never probes an unrecognized candidate as a name.
+  ;; Return NULL on lookup failure; publish provenance only for a resource the
+  ;; public loader can resolve. SetMenu never probes an unknown key as a name.
   (func $menu_load_handle (param $hinst i32) (param $key i32) (param $wide i32) (result i32)
     (local $entry i32)
-    (global.set $last_load_menu_id (local.get $key))
-    (global.set $last_load_menu_hinst (local.get $hinst))
-    (global.set $last_load_menu_wide (local.get $wide))
     (if (global.get $code16)
       (then
         (if (i32.lt_u (local.get $key) (i32.const 0x10000))
@@ -5423,7 +5419,15 @@
             (then (call $find_resource_w (i32.const 4) (local.get $key)))
             (else (call $find_resource (i32.const 4) (local.get $key)))))
         (call $pop_rsrc_ctx)))
-    (if (local.get $entry) (then (call $menu_resource_key_remember (local.get $key))))
+    ;; LoadMenu fails at lookup, before publishing a resource identity or
+    ;; fabricating the lazy handle consumed by the menu materializer.
+    (if (i32.eqz (local.get $entry)) (then (return (i32.const 0))))
+    ;; A miss must also leave the last successful lazy menu's module and
+    ;; encoding available for its later materialization.
+    (global.set $last_load_menu_id (local.get $key))
+    (global.set $last_load_menu_hinst (local.get $hinst))
+    (global.set $last_load_menu_wide (local.get $wide))
+    (call $menu_resource_key_remember (local.get $key))
     (if (result i32) (i32.lt_u (local.get $key) (i32.const 0x10000))
       (then (i32.or (local.get $key) (i32.const 0x00BE0000)))
       (else (local.get $key))))

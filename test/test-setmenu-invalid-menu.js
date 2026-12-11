@@ -268,9 +268,9 @@ async function run({bytes: suppliedBytes} = {}) {
   const recursiveParent=newMenu(),recursiveChild=api(a,'GetSubMenu',recursiveParent,0);
   assert.equal(api(a,'DestroyMenu',recursiveParent),1);
   const missingName=str('MISSING'),missingNamed=api(a,'LoadMenuA',0x400000,missingName);
-  assert.equal(missingNamed,missingName,'existing LoadMenu missing-name handle policy observed');
+  assert.equal(missingNamed,0,'LoadMenu missing-name failure returns NULL');
   const badObject=alloc(1296);raw(badObject,1296).fill(0);watch(badObject,1296);
-  for(const [label,invalid] of [['unknown low',77],['unknown aligned zero low word',0x10000],['unknown zero low word',0x12340000],['destroyed',destroyed],['recursively destroyed child',recursiveChild],['ordinary allocated nonmenu',badObject],['unresolved named LoadMenu',missingNamed]]) {
+  for(const [label,invalid] of [['unknown low',77],['unknown aligned zero low word',0x10000],['unknown zero low word',0x12340000],['destroyed',destroyed],['recursively destroyed child',recursiveChild],['ordinary allocated nonmenu',badObject],['unresolved named resource key',missingName]]) {
     assert.equal(api(a,'IsMenu',invalid),0,'public invalid identity '+label);
     for(const visible of [false,true]) for(const attached of [false,true]) check(label+' attached='+attached+' visible='+visible+' rejected atomically',()=>{
       api(a,'ShowWindow',a.root,visible?5:0);
