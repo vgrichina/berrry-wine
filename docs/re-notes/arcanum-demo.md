@@ -1,5 +1,145 @@
 # Arcanum demo
 
+## Original loading result and protected heap dependency (2026-12-11)
+
+Fresh original loading is now observed on main, rather than refused by the
+historical prepared-file preflight. Both ordinary boots exit at batch **14,941**
+before a menu is observed, following an actual SYSTEMMEMORY surface failure.
+No unowned DirectDraw defect or emulator repair is demonstrated. The next
+source dependency is safe reclamation/ownership of retired carved heap arenas
+in the protected shared heap code; this worker stops at that boundary.
+
+Evidence: `scratch/runs/arcanum-original-loading-20261211T2912/`, especially
+`analysis.json`, `diagnostic/oom-samples.jsonl` and the two terminal excerpts.
+These are Windows 98 emulator compatibility observations of the original demo;
+binary inspection only identifies the guest APIs needed to run it.
+
+### The two prepared extras do not block an original boot
+
+All **35 recovered RAR/MSI files** match the complete October pinset recovered
+read-only from `20261022-arcanum-software-frame-measure/evidence.tar.gz:pins.json`.
+No media is downloaded or copied again. The two missing historical files stay
+missing; no 37-file historical equality is claimed.
+
+The absent `.wine-assembly-browser.json` is a host mounting manifest, consumed
+by `test/run.js:getAssetFiles`, not a guest asset. A newly labeled schema-1
+manifest maps the existing 35 files to their installed C: paths. A run-local
+preload changes only the host entry's manifest location; it supplies no registry
+values, guest patches, INI edits or guest assets. The historical 4,066-byte
+manifest is not reconstructed or represented as recovered.
+
+The EXE's `art\missing.dat` pointer is at `0x58a3f8`. Its cache reader
+`0x417b30` returns false on an absent/invalid cache; `0x417810` then takes the
+enumeration/rebuild path, ending at writer `0x417c00`. The original
+`arcanum1.dat` already contains a compressed 328-byte `art\missing.dat`
+(77 compressed bytes at archive offset 86,736,655). Read-only decompression
+gives SHA-256 `dc18ee03899a1f0d1a56986ef582c8dc4c6aebb44bb7eecf20320bc30bf9c5f0`,
+different from the historical loose file's `d8031a0a…`. Nothing is extracted
+into the installed tree. In both fresh boots, the loose cache read fails
+normally, original archive loading continues, and the guest itself opens the
+loose cache with CREATE_ALWAYS for writing (APIs 3,172 and 14,748). Thus the
+missing historical loose cache is not a mandatory external runtime asset for
+this route. Its exact historical origin/content remains unknown; the game
+regenerates a cache without any fabricated replacement.
+
+### Actual current loading and allocation chain
+
+The Node 24.18.1 locked full build passes. Baseline source HEAD is
+`ba9fec2f641d839b5b7733bc0ed605fb791bc99f`, with an empty relevant source diff;
+all **157 compiler-input hashes** match the retained build facts. Actual
+WebAssembly compilation at load observes the canonical 2,755,340-byte module
+SHA-256 `04160ae19f0adaf6e4857ccc02194f715e2c663bcb67fab97eeb63f7c61c3f34`.
+No old module, checkpoint or capture is restored, and no duplicate module is
+retained. Source pins, facts and diffs supply the recovery recipe.
+
+Both runs use `--app=arcanum_demo --batch-size=50000`, registered cooperative
+execution, service clock/rate defaults, ordinary sound, and **no memory
+override**. Current main's Arcanum entry has **no `bigMemory` flag**, unlike
+the older uncommitted registry WIP described above. The observed default is
+536,870,912 bytes. This is a current registered-default observation, not an
+explicit 512 MiB historical diagnostic profile or a larger-memory result.
+Arcanum nevertheless reserves two weighted emulator slots.
+
+At the first sparse refusal, the read-only diagnostic sees 296 disjoint,
+gapless backing mappings totaling **301,977,600 bytes**, leaving only **12,288
+bytes** in the primary pool. Of the heap records, **285 retired carved sparse
+arenas** have zero live charge and retain **298,844,160 bytes**. None has a
+single free block spanning its complete reservation. An early failed sparse
+attempt is not itself the final fatal guest error.
+
+At the terminal allocation, the same mapping capacity remains occupied.
+There are **254** empty retired carved sparse arenas retaining **266,338,304
+bytes**, with zero single-block release candidates. All arenas charge
+11,289,752 live bytes; sparse arenas charge 9,279,688. These are charged-byte
+and arena observations, not proof that all retained bytes are safely reusable
+by the requesting instance.
+
+The synchronous failure sample reads the actual guest stack and descriptor:
+
+| Field | Current observation |
+| --- | --- |
+| COM receiver / return | `0x08222000` / `0x5193d2` |
+| Descriptor address / size | `0x074ffc18` / 124 bytes |
+| Flags / width / height | 7 / 800 / 600 |
+| Caps | `0x840`, OFFSCREENPLAIN and SYSTEMMEMORY |
+| Other descriptor words | zero |
+| Internal refused aligned heap need | 960,072 bytes |
+| CreateSurface API / HRESULT | 251,038 / `0x8876017c` |
+| Immediate wrapper caller on stack | `0x514644` |
+
+`dx_surface_storage_alloc` selects heap storage for this caps/ownership class:
+960,000 pixel bytes plus 64 guard bytes, then heap alignment/header overhead.
+The actual 1 MiB sparse-envelope refusal and final heap refusal occur at guest
+block `0x5193b6`. The API returns the failure above; the original eventually
+calls `ExitProcess(0)` (API 251,468). Static wrapper code tests the negative
+HRESULT, returns false, and its SYSTEMMEMORY caller has no video retry. The
+complete dynamic caller chain from that wrapper to shutdown remains unknown.
+
+The original trace contains 23 surface creation attempts and actual final
+Release/deletion events, including slots 7 and 8 before the terminal failure.
+The synchronous final census sees 20 live surface objects with distinct pixel
+pointers and their refcounts/ownership flags. It does not expose every private
+free-list link or establish the subsequent owner of every released pixel block.
+No double ownership, missing final release, or incorrect surface-storage free
+is demonstrated. The historical 480,008-byte dividing allocation and
+262,144-visit proof exhaustion are **not re-established** here.
+
+### Exact source boundary and closure
+
+`src/10-helpers.wat:$heap_arena_release_free` deliberately releases only the
+retired **single-block** shape, because carved blocks may still be linked from
+other instances' private lists. `$heap_sparse_alloc` invokes that reclamation
+after a failed commit; `$heap_sparse_rewind` proves ownership only for its
+current arena. Current snapshots demonstrate the retained carved shape and
+backing exhaustion. A safe cross-instance ownership/reclamation solution is
+needed before treating those empty reservations as fresh backing. Those shared
+heap functions are protected by the owner; they are not modified. Aggregate
+empty bytes alone do not prove a reusable affine surface-sized fit. No request
+budget, RAM increase, guest patch, compactor enable, resident binding or guest
+state injection is used.
+
+The diagnostic uses the same canonical module and four synchronous read-only
+samples on the existing OOM import. Heap/map/object table hashes match before
+and after each sample; there are no observer errors. Concurrent authorized
+input work changed two host files before the diagnostic loaded them:
+`lib/guest-rpc.js` and `lib/renderer-input.js`. Their actual read hashes and
+matching recovery diff are retained separately. The baseline has no such
+loaded differences. Later foreign WAT WIP is not in this tested module.
+The host read logger is an observed read set, not a claim of a complete host
+closure: early preload dependencies use before/after source pins instead.
+
+Both guests exit zero with both output EOFs. Their final step requests
+(14,900→15,000 and 14,940→14,945) receive no ACK when the guest exits and remain
+**UNKNOWN**; the controllers/supervisors return one. Both native receipts report
+`leaked:false`, and all tracked/receiver processes are absent. No stale endpoint
+is contacted. Locks and watcher are released at closure. The selected early
+loading PNG is black; it is not menu or gameplay evidence. No deeper play,
+performance, exact capture, Wine, workers or remote box is used. Box ID/state/
+expiry/create/delete/stop receipt are all null. Focused run assertions verify
+the media, loaded module, descriptor, disjoint map census, observer invariance
+and process closure. This is a demonstrated current source dependency, with
+no production code change.
+
 ## First-refusal allocation diagnosis (2026-12-05)
 
 The original loading cause remains unknown. One fresh 512 MiB diagnostic
