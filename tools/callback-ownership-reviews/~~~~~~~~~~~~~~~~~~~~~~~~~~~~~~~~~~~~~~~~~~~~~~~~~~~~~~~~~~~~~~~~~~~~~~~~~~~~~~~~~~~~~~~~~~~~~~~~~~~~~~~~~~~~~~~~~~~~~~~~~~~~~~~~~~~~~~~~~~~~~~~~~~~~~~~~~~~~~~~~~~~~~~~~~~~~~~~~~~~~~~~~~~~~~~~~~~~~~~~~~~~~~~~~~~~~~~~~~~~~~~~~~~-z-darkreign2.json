@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "8ae5567a1b4d7e1b258251e633c543bea2a1032262bc43cdfaa7058d897ec1cb",
+      "sha256": "694fa84ed0254dd2005a9fcf43cb9a08c4303ad309196e8adc8517b92a4b2cf8",
+      "reason": "Dark Reign 2 static CLI CPU-capacity registration only: Miles generates 32.65ms of PCM in about 5756 retired blocks; 500000 blocks/s lets that paid work catch the normal DirectSound cursor. Uses existing service clock and registration selection. No callback implementation, guest memory/EIP, ownership, timer, service ledger, invocation lifetime, renderer, caps or audio API changes; general invocation ownership remains pending. Anchor after upstream DOS batch2 static registration; intermediate hash is DOS+DarkReign only, before Icewind authentic-install mapping."
+    }
+  ]
+}
