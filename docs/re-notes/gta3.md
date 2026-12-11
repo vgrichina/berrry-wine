@@ -836,6 +836,84 @@ split, numbers and next levers in
 Callahan Bridge route and snapshot recipe are `scratch/runs/20261211T0250Z-gta3-perf/scripts/g3route.sh`
 and `g3win.sh`.
 
+### Driving profile after the cache fix (2026-12-11, evidence `scratch/runs/20261211T1800Z-gta3-perf/`)
+
+Window: batches 215000..225000 of a Kuruma driving up Callahan Bridge (Up held), 4 vCPU
+bench box, `--d3d9-gps=null`, guest re-priced to 11M blocks/s (the browser's rate) so game
+and audio time per block match a ~21 fps browser session. Snapshot recipe
+`scripts/g3snap.sh` (boot, New Game, Enter 7200/7660, Up 205100..206000, F 206050..206400
+enters the car, Up from 212000, save 214000); window runner `scripts/g3win.sh`.
+**Each build needs its own snapshot** (the module hash is checked), and a change to the
+guest heap's allocation pattern makes the two runs diverge (81 vs 86 presents in the
+same window), so an instruction-count A/B is not same-work here; per-draw profile
+attribution was used instead.
+
+Split of the CLI process (V8 sampling profile, `scripts/cat-split.js`; % of all samples,
+after the fix below):
+
+| | main thread | cooperative threads |
+|---|---|---|
+| threaded handlers (non-x87) | 17.3% | 1.5% |
+| µop tier (`$th_uop_enter` inclusive) | 15.3% | 2.7% |
+| x87 handlers in the interpreter | 7.4% | |
+| D3D8 front end (`$d3d9_*`/`$d9g_*`) | 4.8% | |
+| hot gate / block end (`$bx_hot_bump`, `$branch_end_at`) | 3.9% | |
+| other Win32 API | 2.2% | 0.4% |
+| µop compiler | ~1.2% | |
+| CLI only: GPS host drain (null executor + snapshot journal) | 10.6% | |
+| CLI only: harness JS, scheduler, GC | 15.1% | 7.6% |
+| CLI only: WaitForSingleObject host JS | 2.1% | 2.6% |
+
+Guest wasm alone (what a browser guest Worker runs): threaded handlers ~33%, µop tier ~29%,
+x87 interpreter ~14%, D3D front end ~9%, hot gate ~7%, Win32 API ~4%.
+
+* **Per thread** (`--handler-hist`): main 108.1M dispatches in the window; the Miles mixer
+  thread (T2, all in mss32) 4.8M, 60% of its block entries in one block
+  (mss32+0x218046b7, the mixer inner loop); the other two threads idle. The mixer's µop
+  census shows 82% repeat compiles (1753 compiles over 314 heads, 68 flushes), but its
+  decode and compile time is ~0.2% of the process: not the spelunky-style
+  `expandedWorkerCodeCache` case.
+* **Main thread dispatch mix**: x87 is 31% of interpreted dispatches (`$th_fpu_reg` 14.7%,
+  `$th_fpu_mem_ro` 14.1%, `$th_fpu_mem` 2.6%), but only ~14% of wasm time: the x87 arms are
+  cheap per op. µop census (main): declined heads are call-shaped (`ret` 1.28M entries,
+  `call` 0.31M, `ret imm` 0.14M, no-backedge); 23.9% repeat compiles.
+* `_getptd` (exe+0x5c4f80, 5 blocks, 5% of block entries, ~22 calls per batch) costs
+  nothing visible: its GetLastError/TlsGetValue/SetLastError are WAT fast paths.
+
+**Fixed: a guest-heap alloc/free per lit draw.** `$d3d_fixed_normal_matrix` (09aj) took
+its 256-byte f64 scratch from `$d3d_render_alloc` on every lit draw; outside a render draw
+scope that is the guest heap, and `$heap_free_impl`'s bounded double-free scan
+(`$heap_arena_find` per step) made the pair the single largest D3D front-end cost. Now the
+guest side keeps one heap block per instance; render-side draws (inside a scope) still use
+the transient stack. Same profile window, both builds:
+
+| inclusive, main thread | before | after |
+|---|---|---|
+| `$d3d9_draw_buffer` per draw | 0.252 ms (603.6 ms / 2397) | **0.139 ms** (352.8 ms / 2531) |
+| `$d9g_light_values` | 165.7 ms | 30.3 ms |
+| `$heap_free_impl` | 165.7 ms | 21.9 ms |
+
+The D3D front end per draw is 45% cheaper; ~3% of the guest Worker's wasm time.
+A first version took the scratch from the render arena's persistent pool instead; that
+maps a 32 MB arena slot from the sparse backing pool on the guest instance, which never
+otherwise claims one, so it was dropped.
+
+Negative / not mine to change:
+* Hot gate (3.9% of the process, ~7% of guest wasm): handed to uop-hottable, whose
+  hot-table/verdict-map A/B was negative (d28cb0aae).
+* CLI only, not in the browser: `callerClockDomain()` (lib/named-event-authority.js) reads
+  `/proc/sys/kernel/random/boot_id` and readlinks `/proc/thread-self/ns/time` on **every**
+  `wait_single` (test/run.js captures the entry eagerly as a default parameter, and
+  guest-rpc `require()`s the module per call): ~4% of a threaded app's CLI CPU on Linux.
+  Capturing only for authority-issued events (as `ThreadManager.waitSingle` already does)
+  would remove it; the clock-scope test stubs `readlinkSync` per call, so memoizing the
+  domain instead changes audited semantics.
+
+Next levers, ranked: fixed T&L cache misses in steady driving (~110 in the window by the
+`fixed-tl` counter, ~1 ms of guest CPU each in `$d9g_shader_emit` + `$d9cl_ps_emit`, plus
+a SHADER record the browser compiles);
+call-shaped µop declines (`ret`/`call`, 1.7M entries); x87 dispatch count.
+
 ### CLI skip-intro (2026-12-10, evidence `scratch/runs/20261210T1945Z-gta3-skip/`)
 
 The registered plan pressed Enter at presents P1..P4, and a plain
