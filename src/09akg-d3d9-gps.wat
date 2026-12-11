@@ -61,7 +61,7 @@
   ;;   8 canonicalizer declined           09af1
   ;;   9 09aj fixed lowering rejected     09aj
   ;;  10 texture not decodable/locked     09ae decode
-  ;;  11 table (pixel) fog                fog table texture from start/end
+  ;;  11 invalid table (pixel) fog mode or nonfinite / degenerate parameters
   ;;  12 texture transform / texgen (or a  09aj rows +64 matrices as CONSTS
   ;;     non-default TEXCOORDINDEX behind a programmable VS with fixed PS);
   ;;     PROJECTED lowers but for COUNT1 and the cases the d9pj block lists
@@ -1192,6 +1192,27 @@
     (store.field GpsRaster fog_mode (local.get $s) (select (global.get $GPS_FOG_VERTEX_ALPHA) (i32.const 0) (local.get $fog)))
     (store.field GpsRaster fill (local.get $s) (i32.const 3))
     (store.field GpsRaster fog_color (local.get $s) (select (call $d9g_rgba (call $d9g_rs (i32.const 34))) (i32.const 0) (local.get $fog)))
+    ;; FOGTABLEMODE takes precedence over vertex fog. We advertise ZFOG,
+    ;; not WFOG: evaluate at each fragment's device Z, never at vertices or
+    ;; through an 8-bit lookup texture (UT2003 uses a 1/65536 depth interval).
+    (if (i32.and (local.get $fog) (i32.ne (call $d9g_rs (i32.const 35)) (i32.const 0))) (then
+      (local.set $p (call $d9g_rs (i32.const 35)))
+      (if (i32.gt_u (local.get $p) (i32.const 3)) (then (return (i32.const 11))))
+      (if (i32.eq (local.get $p) (i32.const 3))
+        (then
+          (store.field GpsRaster fog_mode (local.get $s) (global.get $GPS_FOG_TABLE_LINEAR))
+          (store.field GpsRaster fog_start (local.get $s) (f32.reinterpret_i32 (call $d9g_rs (i32.const 36))))
+          (store.field GpsRaster fog_end (local.get $s) (f32.reinterpret_i32 (call $d9g_rs (i32.const 37))))
+          (if (i32.eqz (i32.and
+                (i32.and (f32.lt (f32.abs (load.field GpsRaster fog_start (local.get $s))) (f32.const inf))
+                         (f32.lt (f32.abs (load.field GpsRaster fog_end (local.get $s))) (f32.const inf)))
+                (f32.ne (load.field GpsRaster fog_start (local.get $s)) (load.field GpsRaster fog_end (local.get $s)))))
+            (then (return (i32.const 11)))))
+        (else
+          (store.field GpsRaster fog_mode (local.get $s) (i32.add (local.get $p) (i32.const 4)))
+          (store.field GpsRaster fog_density (local.get $s) (f32.reinterpret_i32 (call $d9g_rs (i32.const 38))))
+          (if (i32.eqz (f32.lt (f32.abs (load.field GpsRaster fog_density (local.get $s))) (f32.const inf)))
+            (then (return (i32.const 11))))))))
     (local.set $r (i32.add (local.get $m) (i32.const 744)))
     (i32.store (local.get $r) (i32.const 0))
     (i32.store offset=4 (local.get $r) (i32.const 0))
@@ -4430,7 +4451,6 @@
     (local.set $stencil (i32.and (i32.ne (call $d9g_rs (i32.const 52)) (i32.const 0)) (i32.ne (global.get $d9g_ds) (i32.const 0))))
     (if (i32.and (local.get $stencil) (i32.eqz (global.get $d9g_ds_d24))) (then (return (i32.const 18))))
     (local.set $fog (i32.ne (call $d9g_rs (i32.const 28)) (i32.const 0)))
-    (if (i32.and (local.get $fog) (i32.ne (call $d9g_rs (i32.const 35)) (i32.const 0))) (then (return (i32.const 11))))
     ;; Pixel stage: the guest's shader, or the fixed cascade.
     (local.set $guest_ps (i32.load offset=4 (global.get $d9g_pw)))
     (local.set $active (if (result i32) (local.get $guest_ps) (then (i32.const 6)) (else (call $d9g_active_stages))))

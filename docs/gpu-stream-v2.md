@@ -328,7 +328,7 @@ strip); fans are lowered to indexed lists by the producer.
 | 0 | u8 depth_mode (0 off, 1 Z, 2 W: depth from interpolated 1/rhw, 3 D3D W-buffer: w / w_far, needs CAP_WBUFFER), zfunc, zwrite, cull |
 | 4 | u8 blend (0/1), src_rgb, dst_rgb, src_alpha, dst_alpha (D3DBLEND 1–11) |
 | 9 | u8 alpha_func, alpha_ref, colormask (R,G,B,A = 1,2,4,8) |
-| 12 | u8 fog_mode (0 none, 1 vertex alpha, 2 table on W, 3 Z), fog_flags (1 no multiply, 2 no add), fill (D3DFILL; executors take 3 solid), linear (1 = screen-linear varyings) |
+| 12 | u8 fog_mode (0 none, 1 vertex alpha, 2 table on W, 3 Z, 4 D3D LINEAR, 5 D3D EXP, 6 D3D EXP2), fog_flags (1 no multiply, 2 no add), fill (D3DFILL; executors take 3 solid), linear (1 = screen-linear varyings) |
 | 16 | u32 fog_color, u32 fog_table (an A8B8G8R8 64×1 texture id; R is the fog blend), i32 depth_bias (W-depth units, ±65535) |
 | 28 | i32 scissor left, top, right, bottom |
 | 44 | u8 blend_op, blend_op_alpha (D3DBLENDOP 1 add, 2 subtract, 3 revsubtract, 4 min, 5 max; checked only when blend is 1) |
@@ -336,7 +336,18 @@ strip); fans are lowered to indexed lists by the producer.
 | 59 | u8 logic_op: 0 off, else 1 + (GL logic op − GL_CLEAR 0x1500), so 1..16: 1 CLEAR, 2 AND, 3 AND_REVERSE, 4 COPY, 5 AND_INVERTED, 6 NOOP, 7 XOR, 8 OR, 9 NOR, 10 EQUIV, 11 INVERT, 12 OR_REVERSE, 13 COPY_INVERTED, 14 OR_INVERTED, 15 NAND, 16 SET. n = logic_op − 1 is the truth table: result bit = (n >> ((1−s)·2 + (1−d))) & 1. Needs CAP_LOGIC_OP and blend 0 (a logic op replaces blending, as in GL); see "Logic ops" |
 | 60 | f32 z_bias (fraction of the depth range), f32 slope_bias (depth_mode 1 only) |
 | 68 | f32 w_far (depth_mode 3: finite, > 0; otherwise 0) |
-| 72 | 24 reserved bytes, zero |
+| 72 | 12 reserved bytes, zero |
+| 84 | f32 fog_start, fog_end, fog_density (D3D modes 4..6 only) |
+
+D3D table fog uses each fragment's device Z, independently of vertex/range
+fog and depth-test enable. LINEAR retains `clamp((end-z)/(end-start),0,1)`
+of source RGB; EXP retains `clamp(exp(-density*z),0,1)`; EXP2 retains
+`clamp(exp(-(density*z)^2),0,1)`. The rest comes from fog_color. Alpha stays
+unchanged. Alpha test precedes fog; framebuffer blending follows it.
+Mode 4 requires finite distinct start/end; modes 5..6 require finite density.
+Unused parameters, fog_flags and fog_table are zero. No WFOG is advertised
+by D3D8/9: projection/vertex depth is never replaced with camera distance.
+Modes 1..3 retain their existing Glide fog-amount conventions.
 
 Enums are D3D's: compare functions are D3DCMP (1 never … 8 always), blend
 factors D3DBLEND, cull is D3DCULL in render-target pixel space (1 none, 2

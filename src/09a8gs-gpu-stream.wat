@@ -167,6 +167,10 @@
   (global $GPS_FOG_VERTEX_ALPHA i32 (i32.const 1))
   (global $GPS_FOG_TABLE_W i32 (i32.const 2))
   (global $GPS_FOG_Z i32 (i32.const 3))
+  ;; D3D pixel fog from device Z, independently of vertex fog / W depth.
+  (global $GPS_FOG_TABLE_LINEAR i32 (i32.const 4))
+  (global $GPS_FOG_TABLE_EXP i32 (i32.const 5))
+  (global $GPS_FOG_TABLE_EXP2 i32 (i32.const 6))
   (global $GPS_FOGF_NO_MULT i32 (i32.const 1))
   (global $GPS_FOGF_NO_ADD i32 (i32.const 2))
 
@@ -306,7 +310,9 @@
     (field stencil_ref u8) (field stencil_mask u8) (field stencil_wmask u8) (field logic_op u8)
     (field z_bias f32) (field slope_bias f32)
     (field w_far f32)           ;; depth_mode 3 only (else 0): depth = w / w_far
-    (field reserved i32 6))
+    (field reserved i32 3)
+    ;; Modes 4..6 only; ignored parameters are zero. Size stays 96 bytes.
+    (field fog_start f32) (field fog_end f32) (field fog_density f32))
   ;; Followed by count GpsBindEntry.
   (layout GpsBind (field count i32))
   (layout GpsBindEntry (field slot i32) (field texture i32) (field sampler i32))

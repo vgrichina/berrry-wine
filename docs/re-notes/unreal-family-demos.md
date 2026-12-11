@@ -2673,3 +2673,55 @@ build pass (build wall-time warning only); both actual browser scopes exit 0
 with `leaked:false`, while their guest runtime outcome remains failed. The
 extra focused-suite attempt did not launch because all weighted emulator
 slots were occupied; it is not counted as a test pass.
+
+## UT2003 browser table fog implemented (2026-12-11, task 2868)
+
+Fresh ordinary Chromium/SwiftShader reproduces the same EIP `0x118eefec`,
+EAX `0x8876086c`, GPS `0x10b`, reason11/stat27=1 before this fix. The indexed
+draw now starts at index5235 (previously3855); triangle list, min0, num6,
+four primitives, INDEX16, stride40, no guest shaders and the enabled LINEAR
+fog state are unchanged. The interval is exactly `1-1/65536` to `1`, black.
+These read-only guest observations diagnose the emulator's DirectX behavior.
+The before browser's exact module hash was not retained; it is not relabeled
+as the later rebuilt module.
+
+The shared D3D8/9 producer now lowers enabled table fog instead of refusing
+it. Three reserved words in the existing 96-byte RASTER carry float start,
+end and density; three new modes select LINEAR, EXP or EXP2. WebGL evaluates
+the formula at each fragment's device Z. The software stream executor binds
+the existing native table-fog implementation with those same parameters.
+No quantized lookup texture is used for UT2003's narrow interval. Vertex/range
+fog is subordinate, alpha is preserved, alpha test precedes fog and framebuffer
+blending follows it. Invalid/nonfinite parameters remain explicit failures;
+shader-written depth plus table fog remains unsupported pending conformance.
+Capability bits, caller state and the registered renderer are unchanged.
+
+This implements the advertised ZFOG rather than WFOG, following Microsoft's
+[pixel fog](https://learn.microsoft.com/en-us/windows/win32/direct3d9/pixel-fog)
+and [fog formulas](https://learn.microsoft.com/en-us/windows/win32/direct3d9/fog-formulas)
+contracts. It does not change the shader compiler, tile rasterizer, Glide,
+uop tier, input, or message handling. The precise renderer ownership overlap
+was posted before edits under the owner's explicit table-fog assignment.
+
+`test/test-d3d9-gps-table-fog.js` passes 25 real public-COM indexed render
+frames with state roundtrips and 36 RGBA pixels per frame: start3855,
+INDEX16/stride40/min0/num6/prims4, transformed and fixed-T&L vertices, the
+exact narrow interval, nonlinear depth ramps, all formulas, disable, alpha
+discard/blending, and guest VS/PS1.1 combinations without oFog.
+`test/test-d3d9-table-fog-web.js` checks 15 frames and 540 analytic RGBA pixels
+on each real Chromium WebGL1 and WebGL2 executor, plus ten malformed stream
+states. Native GPU-stream software/null, GPS VB/IB/VS and fixed-cascade
+regressions pass. The Node24.18.1 locked full build passes all gates.
+The initial build correctly requested regeneration of the changed internal
+layout baseline; no FROZEN guest layout or gate was changed. Early test-only
+alpha-target and JavaScript syntax mistakes were corrected and retained in logs.
+
+The ordinary registered browser route now reaches the correctly textured
+UT2003 main menu, beyond the previous fatal error. A synchronous failure
+observer reports no failures, zero declines and 2,229 GPU presents; this is
+progress evidence, not an FPS result or gameplay claim. The scope closes
+normally with no tracked processes leaked. Evidence, selected screenshots,
+recovery patch, build identity and final uninstrumented browser check are in
+`scratch/runs/ut2003-tablefog-20261211T2868/`; result.json records publication
+and actual observed CI separately. No game state/INI patches, fallback,
+capture/replay, performance run, worker spawn or remote box was used.

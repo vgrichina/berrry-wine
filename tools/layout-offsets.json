@@ -1409,8 +1409,32 @@
           "name": "reserved",
           "type": "i32",
           "offset": 72,
-          "size": 24,
-          "count": 6,
+          "size": 12,
+          "count": 3,
+          "stride": 4
+        },
+        {
+          "name": "fog_start",
+          "type": "f32",
+          "offset": 84,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "fog_end",
+          "type": "f32",
+          "offset": 88,
+          "size": 4,
+          "count": 1,
+          "stride": 4
+        },
+        {
+          "name": "fog_density",
+          "type": "f32",
+          "offset": 92,
+          "size": 4,
+          "count": 1,
           "stride": 4
         }
       ]
