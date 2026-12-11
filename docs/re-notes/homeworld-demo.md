@@ -195,3 +195,62 @@ guest PID and matching runtime/controller commands were absent afterwards;
 no endpoint was reused and no further guest was launched. No Boat box was
 created. A different worker rebuilt the shared module later; the run records
 the prelaunch identities and subsequent source/module differences explicitly.
+
+## Bounded host close-path investigation (2026-12-11, 3584)
+
+`scratch/runs/homeworld-finish-lifecycle-runtime-fix-20261211T3584/` tests
+the maintained `runControlled` / `native-supervise` path with literal finite
+Node children. This is host lifecycle work only: no Homeworld binary inspection,
+guest launch, state patch, renderer/audio change or additional gameplay.
+All 32 files in the closed 3576 run were hashed before investigation and checked
+unchanged afterwards. Its two 10-byte runtime gzip files fail ordinary
+`gunzipSync` with `Z_BUF_ERROR`; neither was repaired or recompressed. The old
+scope remains **FAILED/UNKNOWN**, with no new receipt or endpoint contact.
+
+The original session record adds a timing limit to the preceding account:
+tool session `33687`, command `exec-596640f1-bbab-4291-a87c-ac2b0060d989`,
+records completion with status 143 at **19:53:35.116 UTC**, duration
+356.536312333 seconds. A successful runtime snapshot reply is timestamped
+19:54:44.993, and the tool call appending `finish:true` is timestamped
+**19:55:07.639**. The worker retrieved the already completed tool result in
+that later call. These are retained session/reply timestamps, not OS signal
+delivery observations. They do not establish finish as the cause of outer143,
+or establish when the controller/guest died. No supervisor receiver identity,
+incoming-signal event, outgoing signal audit or terminal receipt survives for
+3576. Status143 alone does not identify a signal sender, receiver or delivery.
+
+The fresh stub returns from the same file-queue `finish:true` callback, then
+lets the maintained driver send quit. The actual child asynchronously emits
+its matching quit ACK, closes its input, writes distinct final stdout/stderr
+markers and exits. Both marker strings are checked after full gzip
+decompression; actual EOF, compression finish/fsync, child close status,
+controller result, native terminal receipt and outer `runJoined` result are
+checked independently. Cases in `stub-summary.json`:
+
+| Literal child behavior | Observed result |
+|---|---|
+| Ordinary finish/quit | ACK true; child exit0/no signal; both EOF/gzip/fsync; controller/native/outer success; no termination request |
+| Quit ACK followed by exit7 | Both logs finalize; controller/native/outer fail; child exit7 retained |
+| Pending request, native deadline cancellation | Controller records incoming SIGTERM and fails; actual child SIGTERM; both logs finalize; native deadline cause and failure retained |
+| Quit ACK and exit0, descendant keeps both pipes open | Controller deadline fails; forced pipe closure stays EOF=false/gzipFinished=false; native sweeps the owned writer; outer fails |
+
+Every native case has a terminal receipt with `leaked:false`, and tracked
+fixture identities were checked absent or non-running zombies. The fixtures
+have independent 4/5-second self-bounds. Controller limits are 3000 ms total,
+2000 ms ACK and 100 ms grace; inherited-writer total is 600 ms. Native limits
+are 6 seconds runtime / 8 seconds cleanup / 0.5 seconds grace; cancellation
+uses a 0.6-second runtime deadline. The outer join is bounded at 10 seconds.
+The disk guard is `/home`, 1610612736 free bytes. No guest slots or Boat boxes
+were needed. These are functional controls, not performance measurements.
+
+Existing `test/test-bounded-control-driver.cjs`,
+`test/test-native-supervise-lifetime.cjs` and `test/test-native-supervise.js`
+also pass under Node24. No normal-close fault, private-controller finish
+error or causal maintained-source defect was demonstrated; no runtime edit
+or RED/GREEN repair claim is justified, and no new original launch was needed
+to validate a code change. To attribute the old failure, the missing input is
+the execution service's termination audit for session33687 / the command above:
+the actual receiver PID/start identity, signal or termination operation and
+sender identity (`siginfo` or equivalent), around the recorded completion
+time. Node's signal callbacks do not supply sender `siginfo`; a new game run
+cannot reconstruct that lost event.
