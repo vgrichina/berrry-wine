@@ -2111,14 +2111,16 @@ GetTopWindow(hWnd) — 1 arg stdcall
 
   ;; 646: GetWindowThreadProcessId
   (func $handle_GetWindowThreadProcessId (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $pid i32)
+    (local $pid i32) (local $tid i32)
     ;; GetWindowThreadProcessId(hWnd, lpdwProcessId) → threadId
     ;; Renderer-owned top-level enumeration can return an HWND from another
     ;; emulator instance, so ask the shared host window registry first.
     (local.set $pid (call $host_get_window_info (local.get $arg0) (i32.const 3)))
     ;; Headless/minimal hosts may not mirror windows. A HWND in our local USER
     ;; table still belongs to this process.
-    (if (i32.eqz (local.get $pid))
+    ;; wnd_table_find(0) finds an empty slot, not a valid window.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (local.get $pid)))
       (then
         (if (i32.ge_s (call $wnd_table_find (local.get $arg0)) (i32.const 0))
           (then (local.set $pid (call $current_process_id))))))
@@ -2130,7 +2132,12 @@ GetTopWindow(hWnd) — 1 arg stdcall
         (return)))
     (if (local.get $arg1)
       (then (call $gs32 (local.get $arg1) (local.get $pid))))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))  ;; fake thread ID = 1
+    ;; Local creation publishes its thread independently of the caller and
+    ;; WNDPROC. The host registry supplies no authoritative foreign thread ID;
+    ;; retain the historical 1 only when creator metadata is unavailable.
+    (local.set $tid (call $wnd_get_thread (local.get $arg0)))
+    (if (i32.eqz (local.get $tid)) (then (local.set $tid (i32.const 1))))
+    (i32.store offset=0 (global.get $reg_base) (local.get $tid))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
   )
 
