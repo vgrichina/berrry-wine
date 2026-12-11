@@ -5,6 +5,96 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## WebKit loading: exact LStrCmp fold (2026-12-11, task 3484)
+
+Evidence: `scratch/runs/spelunky-webkit-loading-string-compare-fix-20261211T3484/`.
+This supersedes the earlier notes-only loading conclusion below. The emulator
+had no fold for the Delphi System._LStrCmp routine at 0x405d44. Game Maker's
+loading-time name scans call it tens of millions of times. In the actual
+registered original WebKit/WPE 26.0 browser, 41 of 120 runnable PC samples
+landed inside its 162-byte body. Files had arrived, the main yielded zero,
+and its sibling remained explicitly suspended; this was execution work.
+
+The same committed source baseline (17f5119b) and a single-file Delphi fold
+overlay were compiled through the canonical compiler and served at the
+normal module URL. Original media, default Worker/thread/audio/render settings
+and ordinary clock policy were retained. Baseline response SHA-256:
+`b5609c822e4fc5bed7a95c0681d8e506dc1d04741a64fa095d2dcf7803509d88`;
+fold response: `c7f458c9f692cce11026f41ecf5c6b38f5ad41408cd22221beff40016cb389c2`.
+The bounded 150-second baseline was still Loading at 1,372,880,337 retired
+blocks. The candidate reached D3D/intro with 88,867,278 native compare calls
+and no compare fallback. These are shared-box observations, not a final
+loading-time benchmark. Default block-clock work collapses under this fold
+as under existing Delphi folds; the branch-clock work is exact. Do not compare
+the two block totals as equal guest work or as an instruction-count speedup.
+
+Id 29 checks the complete original 162-byte body (FNV-1a 0xdc61e116, no
+masked operands), registers all its bytes for code-write invalidation, and
+uses the existing RET/fallback continuation. It does not depend on a filename
+or app id. The native implementation reproduces EAX/ECX/EDX, preserved GPRs,
+path-specific arithmetic flags and each branch-budget boundary. Embedded NUL
+is data; comparison uses counted lengths and unsigned bytes. Nil and allocated
+zero-length strings differ only as the original routine specifies. Refcounts
+are untouched, including literals and zero/unique/shared references. Reads use
+ordinary gl32, including the original final dword read, rather than assuming
+a contiguous guest-to-Wasm mapping or writing through read-only sources. A
+minimum extent above 64 KiB falls back to keep native work bounded. It retains
+the existing fold contract for below-ESP scratch, faults and interior
+breakpoints, documented in the Delphi fold section below.
+
+The extended `test/test-delphi-fold.js` compares the original interpreter
+against the fold, including ASCII/high bytes, every dword/tail difference,
+prefixes, nil/zero, refcounts, 15,639 small branch-budget cuts, uop on/off,
+sparse allocations, physically split adjacent guest pages and the real shared
+heap authority with writes forbidden. Source/header bytes remain exact.
+Changing a byte before or after decoding invalidates the fold. A separate
+original-body control passes 11,856 invocations in both V8 and WebKit/JSC,
+including six budgets and both uop modes. These are interpreter differential
+controls, not a Windows-reference claim. The new suite fails against the old
+fold implementation because native comparison coverage is absent; the final
+candidate passes, including 1,920 sparse/split/shared/read-only calls and
+code-write invalidation before and after the first decode.
+
+The g2w/shared/split memory paths did not show a wrong translation or a
+string-result bug. Existing assignment/release/Move folds simply did not
+cover this routine. The actual browser reports Wasm tail calls enabled;
+removing repeated interpreted dispatch/flags/stack work is the concrete
+repair. V8 TurboFan and SpiderMonkey Ion disassemblies of d_lstrcmp are
+retained as structural controls (different inlining/code size); neither is
+claimed as JSC machine code or proof of its active optimizing tier.
+
+A bounded WebKit fixed-work diagnostic invokes the same original 128-byte
+counted strings 100,000 times per arm, including NUL and high bytes. All four
+off/on/on/off arms return the same checksum and 7,300,000 branch-clock blocks.
+Own WebKit WebProcess CPU ticks (100 Hz) were 210/40/20/70 ms total USER+SYS;
+these include JavaScript setup and tiering, are coarse and affected by warmup.
+They demonstrate reduced CPU work without changing results; they are not a
+quiet-box benchmark, FPS result or Safari/M1 performance claim.
+
+The final ordinary WebKit/WPE scope uses main `e7ed52e2822634a5f64e5d9ebff14bec3fac60ec` with only
+the final Delphi source overlaid, `?perf`, default settings and the registered
+original media. The response SHA-256 is `72fb2663391bc40ff2eac5e6dfc0c68cdfa965c02f4369878e36df3a79ca45c9`.
+It reaches the full SPELUNKY / START / SCORES title room; the reviewed
+`ordinary2/room-check.png` and `room-after-left.png` show the player moving
+left from about desktop x1218 to x1110 under an ordinary held Left key.
+The key is released and the game is stopped there, without entering a level.
+The outer scope exits zero with leaked=false; guest memory and CPU/render
+Workers, browser and server are released.
+Audio stays enabled; the guest audio Worker is active and sleeping/working
+normally. Audibility was not assessed. The native original also reaches the
+cave intro (1,272 D3D presents), closes cleanly, and keeps its suspended
+sibling; its planned batch-23000 input was not reached, so it supplies no
+input claim.
+
+An earlier instrumented input scope reached the moonlit intro but later
+reported guest Worker 2 not ready within its existing 20-second bound. That
+observation and healthy outer cleanup are retained, not counted as title
+acceptance. The final ordinary scope uses no RPC census or guest-Worker
+Inspector polling and starts that Worker normally. This difference is an
+observation, not a proved diagnosis of the earlier timeout. A preceding
+ordinary harness attempt never launched a guest because its debug-only
+Launch button was hidden; the fresh run invokes the existing launcher.
+
 ## Current browser loading investigation (2026-12-11, task 3188)
 
 Evidence: `scratch/runs/spelunky-browser-loading-stall-20261211T3188/`.

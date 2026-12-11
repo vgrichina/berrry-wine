@@ -551,6 +551,34 @@ ofl('object filter past count', 'n', 0, { insts: [4, 1], cnt: 5 });
 ofl('object filter one instance', 'n', 2, { insts: [7] });
 ofl('object filter from index 2', 'n', 0, { insts: [3, 3, 2, 1, 3], rem: 3 }, { esi: 2 });
 
+// Counted AnsiString comparison: embedded NUL, unsigned high bytes, every
+// dword/tail exit, nil versus an allocated zero-length string, and literals.
+const LCMP = 0x405d44;
+function cmpCase(name, a, b, same = false, refs = [-1, 17]) {
+  CASES.push({ name: 'LStrCmp ' + name, entry: LCMP, want: 'n', keys: [[76], [77], [PARTIAL]],
+    buf: w => { if (a !== null) str(w, BUF + 0x100, refs[0], a); if (b !== null) str(w, BUF + 0x200, refs[1], b); },
+    regs: { eax: a === null ? 0 : BUF + 0x108, edx: same ? BUF + 0x108 : b === null ? 0 : BUF + 0x208, ecx: 0x76543210, ebx: 0x13572468, esi: 0x12344321, edi: 0x23455432 } });
+}
+cmpCase('nil/nil', null, null); cmpCase('nil/zero', null, '');
+cmpCase('zero/nil', '', null); cmpCase('zero/zero', '', '');
+cmpCase('nil/high', null, '\xff'); cmpCase('high/nil', '\xff', null);
+cmpCase('zero refcounts', 'a\0\xff', 'a\0\x80', false, [0, 0]);
+cmpCase('unique refcounts', 'a\0\xff', 'a\0\xff', false, [1, 1]);
+// A valid early difference with a large counted extent must use the guest
+// body rather than enter an unbounded native scan. The first dword suffices.
+CASES.push({ name:'LStrCmp scan bound fallback', entry:LCMP, want:'f', keys:[[76],[77],[PARTIAL]],
+  buf:w=>{str(w,BUF+0x100,-1,'abcd');str(w,BUF+0x200,1,'zbcd');w(BUF+0x104,0x10001);w(BUF+0x204,0x10001);},
+  regs:{eax:BUF+0x108,edx:BUF+0x208,ecx:0x76543210} });
+for (let n = 1; n <= 19; n++) {
+  const a = Array.from({ length:n }, (_, i) => String.fromCharCode([0, 0x7f, 0x80, 0xff, 65][i % 5])).join('');
+  cmpCase(n + ' equal', a, a); cmpCase(n + ' pointer', a, a, true);
+  cmpCase(n + ' prefix<', a, a + '\x80'); cmpCase(n + ' prefix>', a + '\x80', a);
+  for (let k = 0; k < n; k++) {
+    const b = a.slice(0,k) + String.fromCharCode(a.charCodeAt(k) ^ 0xff) + a.slice(k+1);
+    cmpCase(n + ' diff' + k, a, b);
+  }
+}
+
 // withFpu: the x87 state too (the collision scans reproduce it; the FILD
 // Move's scratch registers are not)
 function compare(a, b, withBlocks, withFpu) {
@@ -655,12 +683,75 @@ async function pair(img, label, c, prep, check) {
   if (diffs.length) fails++;
 }
 
+// Exercise the real gl32 routes: disjoint sparse backing and authority-backed
+// shared strings. Source writes during the comparison are forbidden, including
+// refcount/header writes. This also covers a length dword split across pages.
+function compareMemoryCases(off, on) {
+  const authority = require('../lib/shared-heap');
+  const heap = authority.systemOperation(1, 0, 0, 0, 0).value;
+  const shared = authority.systemOperation(3, heap, 8, 128, 0).value + 8;
+  const page = 0x30000000;
+  for (const inst of [off, on]) {
+    const e = inst.e;
+    e.test_virtual_map_commit(page, 0x1000);
+    e.test_virtual_map_commit(0x28000000, 0x3000);
+    e.test_virtual_map_commit(page + 0x1000, 0x1000);
+    if (inst.g2w(page + 0xfff) + 1 === inst.g2w(page + 0x1000)) fail('LStrCmp split fixture backing is contiguous');
+    inst.ctx.sharedHeapOperation = (...args) => authority.systemOperation(...args);
+  }
+  let calls = 0;
+  for (const branch of [0, 1]) for (const tier of [0, 1]) {
+    for (const inst of [off, on]) {
+      inst.e.set_branch_clock(branch); inst.e.set_uop(tier);
+      inst.e.invalidate_code_range(LCMP, 0xa2);
+    }
+    for (const left of [page + 0xff9, page + 0xffd, page + 0x1001, shared]) {
+      for (let len = 0; len < 20; len++) for (const diff of [-1, 0, len - 1]) {
+        const a = Array.from({length:len}, (_,i) => [0, 0x80, 0xff, 65, 127][i % 5]);
+        const b = a.map((v,i) => i === diff ? v ^ 255 : v);
+        const right = BUF + 0x808;
+        let immutable = false, writes = 0, reads = 0;
+        const sharedOp = (op, ...args) => {
+          if (immutable && op !== 10) { writes++; throw Error('LStrCmp wrote its read-only shared source'); }
+          if (immutable) reads++;
+          return authority.systemOperation(op, ...args);
+        };
+        const snapshots = [];
+        for (const inst of [off, on]) {
+          const e = inst.e;
+          inst.ctx.sharedHeapOperation = sharedOp;
+          for (const [p, text] of [[left,a],[right,b]]) {
+            e.guest_write32(p - 8, -1); e.guest_write32(p - 4, len);
+            for (let i=0;i<24;i++) e.guest_write8(p+i, text[i] ?? 0x99);
+          }
+          const source = p => Array.from({length:32},(_,i)=>e.guest_read8(p-8+i));
+          const before = [source(left), source(right)];
+          const n = on.e.delphi_fold_stat(76);
+          immutable = true;
+          const result = call(inst, LCMP, {eax:left, edx:right, ecx:0x76543210, ebx:0x13572468, esi:1234, edi:5678});
+          immutable = false;
+          if (JSON.stringify(before) !== JSON.stringify([source(left),source(right)])) fail('LStrCmp modified source/header bytes');
+          if (inst === on && on.e.delphi_fold_stat(76) !== n+1) fail('LStrCmp memory route silently fell back');
+          snapshots.push(result);
+        }
+        const differences = compare(snapshots[0], snapshots[1], !!branch, false);
+        if (differences.length || writes || (left === shared && !reads)) fail('LStrCmp memory route ' + [branch,tier,left.toString(16),len,diff] + ': ' + differences.join(', '));
+        calls += 2;
+      }
+    }
+  }
+  authority.systemOperation(4, heap, 0, shared-8, 0);
+  console.log('LStrCmp sparse/split/shared/read-only exact: ' + calls + ' calls');
+  for (const inst of [off,on]) { inst.e.set_branch_clock(1); inst.e.set_uop(0); }
+}
+
 async function main() {
   bench.ensureBuilt();
   if (!fs.existsSync(EXE)) { console.log('SKIP: ' + path.relative(ROOT, EXE) + ' absent'); return; }
   const img = peImage(EXE);
   const { off, on } = await casesUnder(img, true);
   everyBudget(off, on, 'branch clock');
+  compareMemoryCases(off, on);
   // the event pass was entered at each of its three heads, and stopped at one
   {
     const st = (k) => on.e.delphi_fold_stat(k);
@@ -674,6 +765,14 @@ async function main() {
   // Its cases still must agree on registers, flags and memory.
   await casesUnder(img, false);
   const byName = (n) => CASES.find((x) => x.name === n);
+
+  for (const after of [false, true]) {
+    await pair(img, 'LStrCmp code write ' + (after ? 'after decode' : 'before decode'), byName('LStrCmp 4 equal'),
+      inst => {
+        if (after) { layoutBuf(inst, byName('LStrCmp 4 equal').buf); call(inst, LCMP, byName('LStrCmp 4 equal').regs); }
+        poke(inst, LCMP + 0x78);
+      }, d => d.native ? 'stale compare fold ran after code change' : '');
+  }
 
   // Another System.Move (one byte of its code changed before any decode):
   // CopyRecord with bytes before its string field cannot vouch for that

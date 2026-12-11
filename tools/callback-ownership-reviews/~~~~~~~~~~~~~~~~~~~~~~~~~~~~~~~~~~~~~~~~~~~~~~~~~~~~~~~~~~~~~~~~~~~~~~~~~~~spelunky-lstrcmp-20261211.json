@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/10-helpers-delphi-fold.wat",
+      "name": "$th_delphi_rtti",
+      "baseSHA256": "b39e9fc8373927e4a0724c740bc96d9ab46cc354d0c58fb5835fef49be101017",
+      "sha256": "b5c3026267a7fc344fae45e8e6f4c4883a5f38c70bb95c0b7420bb79a80cc58b",
+      "reason": "LStrCmp id29 completes inline through the existing following RET, or falls back after PUSH EBX to entry+1 using the existing branch_end path. No new EIP writes, callbacks, retained continuation or run/sync boundaries; all registers/flags are committed only after the branch-clock budget check. Existing helper paths unchanged. Exact original-code differential and per-budget tests cover the extension."
+    }
+  ]
+}

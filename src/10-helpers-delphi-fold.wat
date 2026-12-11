@@ -65,6 +65,8 @@
   (global $dfold_partial (mut i32) (i32.const 0))
   (global $dfold_cas_lost (mut i32) (i32.const 0))
   (global $dfold_smc_drops (mut i32) (i32.const 0))
+  (global $dfold_n29 (mut i32) (i32.const 0))
+  (global $dfold_f29 (mut i32) (i32.const 0))
   (global $dfold_n1 (mut i32) (i32.const 0)) (global $dfold_n2 (mut i32) (i32.const 0))
   (global $dfold_n3 (mut i32) (i32.const 0)) (global $dfold_n4 (mut i32) (i32.const 0))
   (global $dfold_n5 (mut i32) (i32.const 0))
@@ -226,6 +228,7 @@
     (if (i32.eq (local.get $id) (i32.const 27))
       (then (return (i32.or (call $d_in4 (local.get $o) (i32.const 0x08)) (call $d_in4 (local.get $o) (i32.const 0x10))))))
     (i32.const 0))
+  ;; 29 is the exact Delphi System._LStrCmp body, independent of GM names.
   ;; Bodies: 1 _LStrClr, 2 _LStrAsg, 3 _FinalizeRecord, 4 _FinalizeArray,
   ;; 5 _CopyRecord, 6 _InitializeRecord, 7 _InitializeArray, 8 System.Move
   ;; (FILD/FISTP form, with its jump table), 9 System.Move (REP MOVSD form).
@@ -246,6 +249,7 @@
   ;; 3 and 6 share their first dword (the same prologue), so do 5, 11, 12,
   ;; 22, 23 and 25.
   (func $d_len (param $id i32) (result i32)
+    (if (i32.eq (local.get $id) (i32.const 29)) (then (return (i32.const 0xA2))))
     (if (i32.eq (local.get $id) (i32.const 1)) (then (return (i32.const 0x23))))
     (if (i32.eq (local.get $id) (i32.const 2)) (then (return (i32.const 0x43))))
     (if (i32.eq (local.get $id) (i32.const 3)) (then (return (i32.const 0x31))))
@@ -272,6 +276,7 @@
     (if (i32.ge_u (local.get $id) (i32.const 19)) (then (return (i32.const 0x268))))
     (i32.const 0x40))
   (func $d_first (param $id i32) (result i32)
+    (if (i32.eq (local.get $id) (i32.const 29)) (then (return (i32.const 0x89575653))))
     (if (i32.eq (local.get $id) (i32.const 1)) (then (return (i32.const 0xd285108b))))
     (if (i32.eq (local.get $id) (i32.const 2)) (then (return (i32.const 0x2474d285))))
     (if (i32.eq (local.get $id) (i32.const 3)) (then (return (i32.const 0x8a53c931))))
@@ -302,6 +307,7 @@
     (if (i32.ge_u (local.get $id) (i32.const 22)) (then (return (i32.const 0x55575653))))
     (i32.const 0xc6895756))
   (func $d_fnv (param $id i32) (result i32)
+    (if (i32.eq (local.get $id) (i32.const 29)) (then (return (i32.const 0xdc61e116))))
     (if (i32.eq (local.get $id) (i32.const 1)) (then (return (i32.const 0xcacb444e))))
     (if (i32.eq (local.get $id) (i32.const 2)) (then (return (i32.const 0xa1749f54))))
     (if (i32.eq (local.get $id) (i32.const 3)) (then (return (i32.const 0xfa8250b0))))
@@ -356,6 +362,9 @@
     (if (i32.or (global.get $code16) (i32.eqz (global.get $delphi_fold)))
       (then (return (i32.const 0))))
     (local.set $w (call $gl32 (local.get $eip)))
+    ;; LStrCmp is an RTL helper, independent of the Game Maker mask.
+    (if (i32.eq (local.get $w) (i32.const 0x89575653))
+      (then (if (call $d_sig (local.get $eip) (i32.const 29)) (then (return (i32.const 29))))))
     (local.set $id (i32.const 1))
     (loop $l
       ;; 19/20 start with mov eax,[abs32]: their opcode byte alone
@@ -610,6 +619,7 @@
   ;; A body and every callee its native form includes.
   (func $dfold_reg_tree (param $ga i32) (param $id i32) (result i32)
     (local $b i32)
+    (if (i32.eq (local.get $id) (i32.const 29)) (then (return (call $dfold_reg_one (local.get $ga) (local.get $id)))))
     ;; a collision-event head: the whole function, its two reads (with
     ;; their DynArray length) and its box test
     (if (i32.lt_u (i32.sub (local.get $id) (i32.const 19)) (i32.const 3))
@@ -728,7 +738,8 @@
     (call $te_raw (local.get $eip))
     ;; the var scan is a loop inside its function, not a helper: no RET, its
     ;; handler always leaves through $branch_end
-    (if (i32.and (i32.ne (local.get $id) (i32.const 10)) (i32.lt_u (local.get $id) (i32.const 15)))
+    (if (i32.or (i32.eq (local.get $id) (i32.const 29))
+                 (i32.and (i32.ne (local.get $id) (i32.const 10)) (i32.lt_u (local.get $id) (i32.const 15))))
       (then (call $te (i32.const 41) (i32.const 0))))
     (global.set $dfold_cover_end (i32.add (local.get $eip) (call $d_k (local.get $id))))
     (i32.const 1))
@@ -875,7 +886,9 @@
         (if (i32.eq (local.get $id) (i32.const 20)) (then (global.set $gmf_f20 (i32.add (global.get $gmf_f20) (i32.const 1)))))
         (if (i32.eq (local.get $id) (i32.const 21)) (then (global.set $gmf_f21 (i32.add (global.get $gmf_f21) (i32.const 1)))))
         (if (i32.eq (local.get $id) (i32.const 24)) (then (global.set $gmf_f24 (i32.add (global.get $gmf_f24) (i32.const 1)))))
+        (if (i32.eq (local.get $id) (i32.const 29)) (then (global.set $dfold_f29 (i32.add (global.get $dfold_f29) (i32.const 1)))))
         (return)))
+    (if (i32.eq (local.get $id) (i32.const 29)) (then (global.set $dfold_n29 (i32.add (global.get $dfold_n29) (i32.const 1)))))
     (global.set $dfold_native (i32.add (global.get $dfold_native) (i32.const 1)))
     (if (i32.eq (local.get $id) (i32.const 1)) (then (global.set $dfold_n1 (i32.add (global.get $dfold_n1) (i32.const 1)))))
     (if (i32.eq (local.get $id) (i32.const 2)) (then (global.set $dfold_n2 (i32.add (global.get $dfold_n2) (i32.const 1)))))
@@ -1280,6 +1293,120 @@
   (func $d_charge (param $c i32)
     (if (global.get $branch_clock)
       (then (global.set $block_budget (i32.sub (global.get $block_budget) (local.get $c))))))
+
+  ;; RTL _LStrCmp (id 29): exact 162-byte body, including all short branches.
+  ;; Keep its dword reads (including the tail's read past Length), EAX length
+  ;; difference, ECX scratch and final arithmetic flags. Embedded NUL is data.
+  ;; gl32 retains ordinary shared/sparse/split-page read semantics; no affine
+  ;; assumption, refcount access, source write or retained translation cache.
+  ;; Plan in locals before committing anything: a small branch-clock budget
+  ;; falls back after PUSH EBX, just like every other Delphi helper. Cap the
+  ;; scan so a corrupt length cannot monopolize an uninterruptible handler.
+  (func $d_lstrcmp (param $a i32) (param $b i32) (param $c i32) (result i32)
+    (local $d i32) (local $x i32) (local $y i32) (local $n i32)
+    (local $i i32) (local $q i32) (local $cost i32)
+    (local $fa i32) (local $fb i32) (local $bits i32) (local $add i32)
+    (local.set $cost (i32.const 1))
+    (local.set $bits (i32.const 31))
+    (local.set $d (local.get $b))
+    (local.set $fa (local.get $a)) (local.set $fb (local.get $b))
+    (block $done
+      (br_if $done (i32.eq (local.get $a) (local.get $b)))
+      (local.set $cost (i32.const 3))
+      (if (i32.eqz (local.get $a))
+        (then (local.set $d (call $gl32 (i32.sub (local.get $b) (i32.const 4))))
+              (local.set $fb (local.get $d))
+              (local.set $a (i32.sub (local.get $a) (local.get $d))) (br $done)))
+      (local.set $cost (i32.const 4))
+      (if (i32.eqz (local.get $b))
+        (then (local.set $a (call $gl32 (i32.sub (local.get $a) (i32.const 4))))
+              (local.set $fa (local.get $a)) (local.set $fb (i32.const 0)) (br $done)))
+      (local.set $x (call $gl32 (i32.sub (local.get $a) (i32.const 4))))
+      (local.set $d (call $gl32 (i32.sub (local.get $b) (i32.const 4))))
+      (local.set $n (select (local.get $x) (local.get $d) (i32.le_u (local.get $x) (local.get $d))))
+      (if (i32.gt_u (local.get $n) (i32.const 0x10000)) (then (return (i32.const 0))))
+      (local.set $x (i32.sub (local.get $x) (local.get $d)))
+      (local.set $d (local.get $n))
+      (local.set $q (i32.shr_u (local.get $n) (i32.const 2)))
+      (local.set $cost (i32.const 5))
+      (block $tail
+        (loop $words
+          (br_if $tail (i32.eqz (local.get $q)))
+          (local.set $c (call $gl32 (i32.add (local.get $a) (local.get $i))))
+          (local.set $y (call $gl32 (i32.add (local.get $b) (local.get $i))))
+          (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+          (if (i32.ne (local.get $c) (local.get $y))
+            (then
+              ;; Mismatching dword: low byte, high byte, then shifted word.
+              (local.set $a (local.get $x))
+              (local.set $bits (i32.const 7))
+              (local.set $fa (i32.and (local.get $c) (i32.const 255)))
+              (local.set $fb (i32.and (local.get $y) (i32.const 255)))
+              (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+              (br_if $done (i32.ne (local.get $fa) (local.get $fb)))
+              (local.set $fa (i32.and (i32.shr_u (local.get $c) (i32.const 8)) (i32.const 255)))
+              (local.set $fb (i32.and (i32.shr_u (local.get $y) (i32.const 8)) (i32.const 255)))
+              (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+              (br_if $done (i32.ne (local.get $fa) (local.get $fb)))
+              (local.set $c (i32.shr_u (local.get $c) (i32.const 16)))
+              (local.set $y (i32.shr_u (local.get $y) (i32.const 16)))
+              (local.set $fa (i32.and (local.get $c) (i32.const 255)))
+              (local.set $fb (i32.and (local.get $y) (i32.const 255)))
+              (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+              (br_if $done (i32.ne (local.get $fa) (local.get $fb)))
+              (local.set $fa (i32.shr_u (local.get $c) (i32.const 8)))
+              (local.set $fb (i32.shr_u (local.get $y) (i32.const 8)))
+              (br $done)))
+          (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+          (local.set $q (i32.sub (local.get $q) (i32.const 1)))
+          (local.set $i (i32.add (local.get $i) (i32.const 4)))
+          (if (i32.eqz (local.get $q))
+            (then (if (i32.eqz (i32.and (local.get $i) (i32.const 4)))
+                    (then (local.set $cost (i32.add (local.get $cost) (i32.const 1)))))
+                  (br $tail)))
+          (br $words)))
+      (local.set $a (local.get $x))
+      (local.set $d (i32.and (local.get $n) (i32.const 3)))
+      (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+      (block $equal
+        (br_if $equal (i32.eqz (local.get $d)))
+        (local.set $c (call $gl32 (i32.add (local.get $fa) (local.get $i))))
+        (local.set $y (call $gl32 (i32.add (local.get $b) (local.get $i))))
+        (local.set $bits (i32.const 7))
+        (local.set $fa (i32.and (local.get $c) (i32.const 255)))
+        (local.set $fb (i32.and (local.get $y) (i32.const 255)))
+        (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+        (br_if $done (i32.ne (local.get $fa) (local.get $fb)))
+        (local.set $d (i32.sub (local.get $d) (i32.const 1)))
+        (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+        (br_if $equal (i32.eqz (local.get $d)))
+        (local.set $fa (i32.and (i32.shr_u (local.get $c) (i32.const 8)) (i32.const 255)))
+        (local.set $fb (i32.and (i32.shr_u (local.get $y) (i32.const 8)) (i32.const 255)))
+        (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+        (br_if $done (i32.ne (local.get $fa) (local.get $fb)))
+        (local.set $d (i32.sub (local.get $d) (i32.const 1)))
+        (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+        (br_if $equal (i32.eqz (local.get $d)))
+        (local.set $bits (i32.const 31))
+        (local.set $c (i32.and (local.get $c) (i32.const 0xFF0000)))
+        (local.set $fa (local.get $c))
+        (local.set $fb (i32.and (local.get $y) (i32.const 0xFF0000)))
+        (local.set $cost (i32.add (local.get $cost) (i32.const 1)))
+        (br_if $done (i32.ne (local.get $fa) (local.get $fb))))
+      (local.set $fa (local.get $a)) (local.set $fb (local.get $a))
+      (local.set $a (i32.add (local.get $a) (local.get $a)))
+      (local.set $add (i32.const 1)) (local.set $bits (i32.const 31))
+      (local.set $cost (i32.add (local.get $cost) (i32.const 1))))
+    (if (i32.eqz (call $d_can (local.get $cost))) (then (return (i32.const 0))))
+    (call $d_charge (local.get $cost))
+    (i32.store (global.get $reg_base) (local.get $a))
+    (i32.store offset=4 (global.get $reg_base) (local.get $c))
+    (i32.store offset=8 (global.get $reg_base) (local.get $d))
+    (if (local.get $add)
+      (then (call $set_flags_add (local.get $fa) (local.get $fb) (local.get $a)))
+      (else (call $set_flags_sub (local.get $fa) (local.get $fb) (i32.sub (local.get $fa) (local.get $fb)))))
+    (global.set $flag_sign_shift (local.get $bits))
+    (i32.const 1))
 
   ;; ---- call-free guest reads (the GM fold's loops) -------------------------
   ;; The wasm address of the N-byte guest access at GA through a one-page
@@ -2162,6 +2289,11 @@
     ;; every exit that is not a RET resumes at $entry (the GM paths set it)
     (block $resume
     (block $fallback
+      ;; Signature-checked counted byte comparison; no source/refcount stores.
+      (if (i32.eq (local.get $id) (i32.const 29))
+        (then (br_if $fallback (i32.eqz (call $d_lstrcmp (local.get $eax) (local.get $edx) (local.get $ecx))))
+              (call $dfold_tick (local.get $id) (i32.const 0))
+              (dispatch-next)))
       ;; the GM fold ($gmf_run, its own function so this handler stays the
       ;; Delphi paths' size): 0 fall back, 1 done (the RET op follows), 2 not
       ;; this call's (the Delphi path below), else the EIP to resume at
@@ -2461,6 +2593,9 @@
       (then (call $set_flags_sub (local.get $ecx) (i32.const 0) (local.get $ecx))
             (global.set $flag_sign_shift (i32.const 31))
             (local.set $entry (i32.add (local.get $entry) (i32.const 3)))))
+    (if (i32.eq (local.get $id) (i32.const 29))      ;; push ebx
+      (then (call $d_push (i32.load offset=12 (global.get $reg_base)))
+            (local.set $entry (i32.add (local.get $entry) (i32.const 1)))))
     (if (i32.eq (local.get $id) (i32.const 5))      ;; push ebx
       (then (local.set $esp (i32.sub (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))
             (call $gs32 (local.get $esp) (i32.load offset=12 (global.get $reg_base)))
@@ -2581,5 +2716,8 @@
     (if (i32.eq (local.get $k) (i32.const 72)) (then (return (global.get $gmf_n24))))
     (if (i32.eq (local.get $k) (i32.const 73)) (then (return (global.get $gmf_f24))))
     (if (i32.eq (local.get $k) (i32.const 74)) (then (return (global.get $gmf_p24))))
+    ;; 76/77: LStrCmp native/fallback.
+    (if (i32.eq (local.get $k) (i32.const 76)) (then (return (global.get $dfold_n29))))
+    (if (i32.eq (local.get $k) (i32.const 77)) (then (return (global.get $dfold_f29))))
     (if (i32.eq (local.get $k) (i32.const 75)) (then (return (global.get $gmf_otrips))))
     (i32.const 0))
