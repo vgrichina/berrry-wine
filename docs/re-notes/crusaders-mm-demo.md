@@ -46,7 +46,7 @@ also deliberately terminated before taking guest steps. Both native supervisor
 receipts report no tracked leaks. The fresh software run completed through
 109104, after original data reads advanced through the texture ZIP; its sampled
 PC is in the original software DLL's RGB pixel conversion, with two queued
-flips and a white canvas. It was parked upon discovering a new active UT2003
+flips and a blank canvas (the final retained PNG is black). It was parked upon discovering a new active UT2003
 browser task, to serialize execution, then closed with ordinary quit at
 109104 (exit 0, supervisor leaked=false). The DLL prompt is passed, but the
 requested next title/menu or playable state remains unverified. The remaining
