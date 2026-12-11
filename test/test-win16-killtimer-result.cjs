@@ -93,9 +93,9 @@ function fixture(abiResult) {
   write(HANDLES,0x10001); write(HANDLES+4,0x20002); write(HANDLES+8,0x30003);
   const set = (h,id) => { const before=read(SHARED);
     const result=e.set(h,id,55,0x170123);
-    // timer_set_id returns the stored ID, including zero for an HWND timer;
-    // the public SetTimer handler separately converts window success to BOOL.
-    assert.equal(result>>>0,(h||id)?id:0x1001);
+    // The helper now returns public SetTimer status, including nonzero HWND
+    // ID-zero success. Cancellation still uses the original stored ID.
+    assert.equal(result>>>0,h?(id||1):(id||0x1001));
     assert.equal(read(SHARED),before+1,'registration was actually published');
     assert.equal(lock,0); return result; };
   const adapter = (h,id) => {

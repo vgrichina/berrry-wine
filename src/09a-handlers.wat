@@ -115,9 +115,10 @@
     (drop (call $timer_set_id (local.get $hwnd) (local.get $id)
       (local.get $interval) (local.get $callback))))
 
-  ;; Return the allocated ID to SetTimer; internal window-timer callers do not
-  ;; need it. Allocation and publication share the table lock so an automatic
-  ;; ID cannot replace a caller's explicit thread-timer ID.
+  ;; Return SetTimer's result: zero on failure, the allocated thread ID or a
+  ;; nonzero window-timer success value. Stored window IDs still include zero.
+  ;; Allocation and publication share the table lock so an automatic ID cannot
+  ;; replace a caller's explicit thread-timer ID.
   (func $timer_set_id (param $hwnd i32) (param $id i32) (param $interval i32) (param $callback i32) (result i32)
     (local $i i32)
     (local $addr i32)
@@ -174,7 +175,7 @@
               (local.get $owner_tid))
             (i32.atomic.store offset=4 (local.get $addr) (local.get $id))
             (call $lock_wnd_release)
-            (return (local.get $id))
+            (return (select (i32.const 1) (local.get $id) (i32.eqz (local.get $id))))
           )
         )
         ;; Track first free slot (only hwnd=0,id=0 is empty).
@@ -202,10 +203,12 @@
         ;; id is the publication word and is written after the complete entry.
         (i32.atomic.store offset=4 (local.get $addr) (local.get $id))
         (drop (i32.atomic.rmw.add (global.get $TIMER_SHARED) (i32.const 1)))
+        (call $lock_wnd_release)
+        (return (select (i32.const 1) (local.get $id) (i32.eqz (local.get $id))))
       )
     )
     (call $lock_wnd_release)
-    (local.get $id)
+    (i32.const 0)
   )
 
   ;; $timer_kill(hwnd, id) — remove a timer, return 1 if found

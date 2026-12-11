@@ -2830,10 +2830,9 @@
     ;; Resolve automatic IDs under the same lock as table insertion.
     (local.set $tid (call $timer_set_id (local.get $arg0) (local.get $arg1)
       (local.get $arg2) (local.get $arg3)))
-    ;; Window-timer success is boolean; do not turn an ID-zero timer into an
-    ;; apparent failure even though its delivered/stored ID stays zero.
-    (i32.store offset=0 (global.get $reg_base) (select (i32.const 1) (local.get $tid)
-        (i32.and (i32.ne (local.get $arg0) (i32.const 0)) (i32.eqz (local.get $tid)))))
+    ;; The helper distinguishes allocation failure from window ID-zero
+    ;; success while holding the table lock. Propagate that result verbatim.
+    (i32.store offset=0 (global.get $reg_base) (local.get $tid))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)
   )
 

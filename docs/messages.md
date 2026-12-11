@@ -297,3 +297,35 @@ The historical Win16 SDK describes removing pending WM_TIMER, whereas Win32
 explicitly preserves posted messages. This Win98 compatibility fix preserves
 the existing shared Win32 queue behavior; the older queue description is not
 used as its oracle. No real input capture or external system is involved.
+
+## SetTimer capacity and result
+
+The Microsoft [Windows 3.0 SDK SetTimer reference](https://www.pcjs.org/documents/books/mspl13/win/w3sdkr1/#settimer)
+and [Win32 SetTimer reference](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-settimer)
+require zero when no timer can be created. Win32 also permits replacement of an
+existing HWND/ID timer or a matching NULL-HWND timer. Window success is nonzero;
+cancellation and delivered messages still use the original window ID.
+
+`timer_set_id` returns a public-compatible result after publication under the
+existing lock: zero on capacity failure, the thread timer ID on success, or a
+nonzero window success value (one for stored ID zero). `handle_SetTimer`
+propagates it directly. The former unconditional ID return reported success
+without a record; the handler's former zero-to-one conversion also hid HWND
+allocation failure. Neither the i32 helper signature nor the Win16 WORD bridge
+changes. Production callers are `timer_set` (discarded result) and
+`handle_SetTimer`. The KillTimer extraction setup now expects the helper's
+nonzero success value while retaining its stored-ID cancellation assertions.
+
+`test-user-timer-capacity.js` exercises the full canonical module via public
+Win32 thunks and real NE USER.10/12 far calls. It checks full-table failure,
+replacement (including ID zero), record/owner/count preservation, queued
+WM_TIMER, cancellation and slot reuse, plus stack and register preservation.
+Its companion `.cjs` retains all sixteen original capacity/owner/lock checks.
+Independent public ID-zero delivery/cancellation controls validate the setup;
+no capacity assertion was relaxed. Compiled controls restoring the old helper,
+the old handler, or both demonstrate why both result changes are needed.
+Automatic ID candidates may be skipped on failure; no consecutive-ID promise
+is asserted. This preserves current ID allocation/ownership behavior and does
+not implement other modern SetTimer validation or interval rules.
+
+Evidence: `scratch/runs/user-settimer-capacity-20261211T3028/`.
