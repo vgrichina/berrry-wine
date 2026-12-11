@@ -3108,6 +3108,7 @@ class WineAssembly {
         : self.threadManager.waitMultiple(n, ha, wa, t, win32ThreadId());
     };
     h.cs_pump = () => self.threadManager ? self.threadManager.pumpThreadsOnce() : 0;
+    h.cs_released = cs => self.threadManager ? self.threadManager.criticalSectionReleased(cs) : 0;
     // A guest Worker's nested run (11-seh $seh_fault_sync) parked a ReadFile
     // on a lazy file and cannot yield back to us. The WAT only asks from a
     // guest Worker, whose brokered call stays parked until this Promise

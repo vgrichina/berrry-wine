@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "host.js",
+      "name": "host-file",
+      "baseSHA256": "7787c4fdda29559cbf4151ef9e006a30c887840a3e50643e32d5d04bde9f23f7",
+      "sha256": "f08cb802577669d45a9a98db7dc7220ec4ca3bef4b22dabe0689519800a99b13",
+      "reason": "20261211 ra3624 cooperative critical-section final-release handoff. New synchronous cs_released import only inspects active, unsuspended cooperative instances parked on the released mapped section. It neither enters guest code nor changes EIP, ESP, callback identity, ownership, deadlines or wait results. WAT completes the normal stdcall release before yielding its remaining slice, and suppresses handoff inside recursive synchronous message dispatch. Browser/CLI imports delegate to the same bounded scan; threaded Worker backend and hosts without a scheduler return zero. Existing callback entry, completion, restoration, send, retained contexts and teardown are unchanged; general ownership remains pending."
+    },
+    {
+      "file": "lib/host-imports.js",
+      "name": "host-file",
+      "baseSHA256": "8df8679a5ea3815f72e60a09bfa48b3b0d7639767bf746d9d1344cb1826c0367",
+      "sha256": "3991d584f304bf00a80fbae6cf8e632ef5407d33dbea99245983586d875287b0",
+      "reason": "20261211 ra3624 cooperative critical-section final-release handoff. New synchronous cs_released import only inspects active, unsuspended cooperative instances parked on the released mapped section. It neither enters guest code nor changes EIP, ESP, callback identity, ownership, deadlines or wait results. WAT completes the normal stdcall release before yielding its remaining slice, and suppresses handoff inside recursive synchronous message dispatch. Browser/CLI imports delegate to the same bounded scan; threaded Worker backend and hosts without a scheduler return zero. Existing callback entry, completion, restoration, send, retained contexts and teardown are unchanged; general ownership remains pending."
+    },
+    {
+      "file": "lib/thread-manager.js",
+      "name": "host-file",
+      "baseSHA256": "696c8bc9a081dfc85b1f5c818294d5f1d264d0922f878ff049a1b439bd29665a",
+      "sha256": "f1c74d8c8c4c325d77ecc5c0270006ecc2ce2a35b71ea6abf40dd9fdfd696480",
+      "reason": "20261211 ra3624 cooperative critical-section final-release handoff. New synchronous cs_released import only inspects active, unsuspended cooperative instances parked on the released mapped section. It neither enters guest code nor changes EIP, ESP, callback identity, ownership, deadlines or wait results. WAT completes the normal stdcall release before yielding its remaining slice, and suppresses handoff inside recursive synchronous message dispatch. Browser/CLI imports delegate to the same bounded scan; threaded Worker backend and hosts without a scheduler return zero. Existing callback entry, completion, restoration, send, retained contexts and teardown are unchanged; general ownership remains pending."
+    }
+  ]
+}

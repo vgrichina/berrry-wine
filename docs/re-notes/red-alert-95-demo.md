@@ -326,3 +326,56 @@ module SHA-256 was
 `27d502876d7cad5e0b6e20cd559df4e534a7f9f515fffe430b42f8e51bc5bbab`.
 Historical Dec 1/5 runs above remain route references, not defaults or
 current-build acceptance.
+
+## Allied briefing transition: cooperative critical-section handoff (2026-12-11)
+
+Run `red-alert-allied-briefing-runtime-fix-20261211T3624` fixes the remaining
+current-default Normal/Allied transition. The original eight-file CD INSTALL
+closure and EXE hash above remain unchanged; no download or media modification
+was needed. The earlier CPU-capacity fix `e1c57e466` remains in force.
+
+The apparent audio housekeeping loop was returning normally. A one-block
+walk observed both five-record passes finish and return through the sound
+caller to palette fading. The fade waited on timer progress. Meanwhile the
+main thread repeatedly entered and left the same private critical section;
+the multimedia timer thread was parked at EnterCriticalSection. Large
+cooperative slices repeatedly ended while the main owned the section, so the
+worker retried at precisely the wrong phase. Original timers stopped around
+69,000 guest ms while paid service time advanced beyond 121,000. Optimizer
+masks and instrumentation changed scheduling boundaries, explaining their
+apparent benefit without establishing a compiler defect.
+
+A final private LeaveCriticalSection now asks the shared ThreadManager
+whether an active, unsuspended cooperative instance is parked on that mapped
+section. If so, it completes the normal stdcall return and yields the rest of
+its slice. EnterCriticalSection still performs acquisition; no ownership,
+clock, deadline or API result is fabricated. Recursive and invalid releases,
+unrelated sections and preemptive Worker scheduling retain their behavior.
+Synchronous nested message dispatch cannot preserve a yield frame and is
+excluded. Browser and CLI wire the same scheduling hint; no optimizer or game
+address is involved in the implementation.
+
+`test/test-critical-section-handoff.js` loads an authored PE through the
+production loader, uses real thread IDs 1 and 2, parks an actual x86 contender,
+and runs an owner that repeatedly unlocks/relocks inside a 4,000-block slice.
+The baseline fails with owner 1 still holding the section. The fixed module
+returns after the completed Leave with a balanced stack, then the waiter
+acquires and performs exactly one protected increment. Unrelated releases,
+suspended peers, Worker mode, cleared parking and uncontended execution are
+also checked. Existing aligned/packed concurrent ownership, recursion,
+multimedia callback/context/handoff, registered CPU capacity, service-clock,
+AoE II actual-wait/hover and browser-yield controls all pass (14 focused tests,
+plus the new RED/GREEN regression). Node 24 locked full build passes.
+
+Fresh original default proof used Start New Game `(321,223)` at 53100,
+untouched Normal `(499,292)` at 54100, Allied `(260,268)` at 55100, then
+briefing OK `(318,311)` at 85100. At 100100 the snowy battlefield and original
+"Clear the way for the convoy" objective were visible. A single click on the
+Allied vehicle `(252,188)` produced its selection bracket and health bar at
+100300. The run stopped immediately: no movement, attack, construction,
+economy or deeper-play orders. Audio, cooperative threads, software rendering,
+registered service clock and compiler were defaults throughout this proof.
+The controller, game, native supervisor and outer process exited 0 with quit
+ACK, both EOFs, gzip/fsync and no leaks. Two earlier diagnostic observer errors
+are retained as failed, closed scopes; neither was resumed. Historical failed
+scopes and prior evidence remain unchanged.

@@ -5456,6 +5456,7 @@ async function main() {
     : threadManager.waitMultiple(nCount, handlesWA, bWaitAll, timeout, win32ThreadId());
   // The critical-section face of the same problem: see pumpThreadsOnce().
   h.cs_pump = () => threadManager.pumpThreadsOnce();
+  h.cs_released = cs => threadManager.criticalSectionReleased(cs);
   h.create_semaphore = (initialCount, maxCount, nameWa, wide) => {
     const name = readSyncObjectName(memory, nameWa, wide);
     return threadManager.createSemaphore(initialCount, maxCount, name);

@@ -1621,6 +1621,15 @@ nW — STUB: unimplemented
           (else (i32.store offset=12 (local.get $cs) (i32.const 0))))))
     (call $cs_unaligned_unlock (local.get $cs))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+    ;; Yield only after a final release with a runnable cooperative waiter.
+    ;; The normal thunk return must complete first: this is a scheduling point,
+    ;; not a blocked Leave that should be re-entered. A synchronous wndproc
+    ;; cannot preserve its recursive interpreter frame across such a yield.
+    (if (i32.and (i32.le_s (local.get $rec) (i32.const 0))
+                 (i32.eqz (global.get $sync_msg_depth)))
+      (then
+        (if (call $host_cs_released (local.get $cs))
+          (then (global.set $yield_flag (i32.const 1))))))
   )
 
   ;; 333: DeleteCriticalSection(lpCriticalSection)

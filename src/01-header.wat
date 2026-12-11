@@ -56,6 +56,7 @@
   ;; Returns the number of thread slices actually run (0 = nobody to run, or
   ;; we are already inside a worker and must not re-enter one).
   (import "host" "cs_pump" (func $host_cs_pump (result i32)))
+  (import "host" "cs_released" (func $host_cs_released (param i32) (result i32)))
   ;; Fill the lazy-file read this thread parked on (io_wait, yield 12) and
   ;; return 1 once the bytes are in the shared cache, for a nested run that
   ;; cannot yield to the host (11-seh $seh_fault_sync). Only a guest Worker
