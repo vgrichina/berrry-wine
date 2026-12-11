@@ -560,9 +560,13 @@ class LiveRun {
   // blurred one.
   paint() {
     const surface = fb.screenSurface(this.machine);
+    // A graphics frame is converted straight into the canvas's own pixel
+    // array when it is big enough, instead of into a fresh screen-sized array
+    // that is then copied over it.
+    const into = this.imageData ? this.imageData.data : undefined;
     const out = surface.text
       ? fb.rgbaConsole(this.machine.con, this.loadFont())
-      : fb.rgbaFrame(this.vm.mem, this.machine.palette, surface.geom);
+      : fb.rgbaFrame(this.vm.mem, this.machine.palette, surface.geom, into);
     const cv = this.canvas;
     if (cv.width !== out.width || cv.height !== out.height) {
       cv.width = out.width;
@@ -571,7 +575,11 @@ class LiveRun {
     }
     const ctx = cv.getContext('2d');
     if (!this.imageData) this.imageData = ctx.createImageData(out.width, out.height);
-    this.imageData.data.set(out.rgba);
+    // Pixel i is at byte 4i whichever array it went into, so a larger old
+    // buffer (the mode just shrank) contributes its prefix.
+    if (out.rgba !== this.imageData.data) {
+      this.imageData.data.set(out.rgba.subarray(0, out.width * out.height * 4));
+    }
     ctx.putImageData(this.imageData, 0, 0);
     this.onFrame({ text: surface.text, width: out.width, height: out.height });
   }

@@ -397,11 +397,18 @@ function rgbaFrame(mem, palette, video, into) {
     }
     return { width, height, rgba: out };
   }
-  for (let i = 0; i < width * height; i++) {
-    const c = pixels[i], o = i * 4;
-    out[o] = Math.round(palette[c * 3] * 255 / 63);
-    out[o + 1] = Math.round(palette[c * 3 + 1] * 255 / 63);
-    out[o + 2] = Math.round(palette[c * 3 + 2] * 255 / 63);
+  // The 6-bit to 8-bit scaling once per palette entry, not once per channel
+  // per pixel: three Math.round divisions a pixel were 1.5ms of every 320x200
+  // frame, the largest host cost in a DOOM profile once its code cache stopped
+  // thrashing. The table holds exactly the values the per-pixel form computed
+  // (clamped the same way, through a Uint8ClampedArray).
+  const lut = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256 * 3; i++) lut[i] = Math.round(palette[i] * 255 / 63);
+  for (let i = 0, o = 0; i < width * height; i++, o += 4) {
+    const c = pixels[i] * 3;
+    out[o] = lut[c];
+    out[o + 1] = lut[c + 1];
+    out[o + 2] = lut[c + 2];
     out[o + 3] = 255;
   }
   return { width, height, rgba: out };

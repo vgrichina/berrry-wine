@@ -36,8 +36,11 @@ const { execFileSync } = require('child_process');
 const ITER_A = 200;     // patches per phase; two phases share one site
 // Enough drop-and-recompile to pass the arena's recycle threshold several
 // times over: each iteration re-traces ~110 words, and the arena recycles
-// with 256KB of its 1MB left, so ~1800 of these is one recycle.
-const ITER_C = 12000;
+// with a quarter of it left, so ~1800 of these per MB of arena is one
+// recycle. Derived from the arena's size (8MB since DOOM outgrew 1MB), and
+// capped at what CX can count.
+const isa = require('../tools/toyvm/isa');
+const ITER_C = Math.min(0xFFFF, Math.ceil(isa.THREAD_SIZE / 0x100000 * 1800 * 4));
 const NOPS = 100;       // the churn body, sized to stay inside a `loop` rel8
 
 // Print BX as four hex digits and exit. Position-independent (rel8 only).
