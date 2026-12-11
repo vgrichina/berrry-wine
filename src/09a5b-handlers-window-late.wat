@@ -1473,19 +1473,22 @@ GetTopWindow(hWnd) — 1 arg stdcall
 
   ;; 628: SetScrollInfo(hwnd, nBar, lpsi, bRedraw) → pos
   (func $handle_SetScrollInfo (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (local $slot i32) (local $base i32) (local $aux i32) (local $lpsi i32) (local $fMask i32) (local $shared i32)
+    (local $slot i32) (local $base i32) (local $aux i32) (local $lpsi i32) (local $fMask i32) (local $mapped i32)
     (local $smin i32) (local $smax i32) (local $page i32) (local $pos i32) (local $max_pos i32)
     (local $range_size i64)
     (local $style i32) (local $new_style i32) (local $bar_bit i32)
     (local $is_ctl i32) (local $vert i32) (local $scrollable i32) (local $arrows_changed i32)
     (local.set $slot (call $wnd_table_find (local.get $arg0)))
-    ;; HEAP_SHARED has no linear alias. Keep the existing translated path
-    ;; (including NULL/missing-pointer sentinel offsets) for other callers.
-    (local.set $shared (call $shared_heap_address (local.get $arg2)))
-    (if (i32.eqz (local.get $shared))
-      (then (local.set $lpsi (call $g2w (local.get $arg2)))))
+    ;; Read mapped guest fields independently: adjacent guest pages may have
+    ;; disjoint backing, and HEAP_SHARED has no linear alias. Preserve the
+    ;; existing NULL/missing-pointer sentinel-offset path.
+    (local.set $mapped (call $shared_heap_address (local.get $arg2)))
+    (if (i32.eqz (local.get $mapped))
+      (then
+        (local.set $lpsi (call $g2w (local.get $arg2)))
+        (local.set $mapped (i32.ne (local.get $lpsi) (global.get $NULL_SENTINEL)))))
     (local.set $fMask
-      (if (result i32) (local.get $shared)
+      (if (result i32) (local.get $mapped)
         (then (call $gl32 (i32.add (local.get $arg2) (i32.const 4))))
         (else (i32.load offset=4 (local.get $lpsi)))))
     (if (i32.ge_s (local.get $slot) (i32.const 0))
@@ -1505,22 +1508,22 @@ GetTopWindow(hWnd) — 1 arg stdcall
         ;; SIF_RANGE = 0x01
         (if (i32.and (local.get $fMask) (i32.const 1))
           (then
-            (i32.store offset=4 (local.get $base) (if (result i32) (local.get $shared)
+            (i32.store offset=4 (local.get $base) (if (result i32) (local.get $mapped)
               (then (call $gl32 (i32.add (local.get $arg2) (i32.const 8))))
               (else (i32.load offset=8 (local.get $lpsi)))))
-            (i32.store offset=8 (local.get $base) (if (result i32) (local.get $shared)
+            (i32.store offset=8 (local.get $base) (if (result i32) (local.get $mapped)
               (then (call $gl32 (i32.add (local.get $arg2) (i32.const 12))))
               (else (i32.load offset=12 (local.get $lpsi)))))))
         ;; SIF_PAGE = 0x02
         (if (i32.and (local.get $fMask) (i32.const 2))
           (then
-            (i32.store (local.get $aux) (if (result i32) (local.get $shared)
+            (i32.store (local.get $aux) (if (result i32) (local.get $mapped)
               (then (call $gl32 (i32.add (local.get $arg2) (i32.const 16))))
               (else (i32.load offset=16 (local.get $lpsi)))))))
         ;; SIF_POS = 0x04
         (if (i32.and (local.get $fMask) (i32.const 4))
           (then
-            (i32.store (local.get $base) (if (result i32) (local.get $shared)
+            (i32.store (local.get $base) (if (result i32) (local.get $mapped)
               (then (call $gl32 (i32.add (local.get $arg2) (i32.const 20))))
               (else (i32.load offset=20 (local.get $lpsi)))))))
         ;; SIF_TRACKPOS = 0x10. Real SetScrollInfo does not make the thumb
@@ -1528,7 +1531,7 @@ GetTopWindow(hWnd) — 1 arg stdcall
         ;; calls see coherent state.
         (if (i32.and (local.get $fMask) (i32.const 16))
           (then
-            (i32.store offset=4 (local.get $aux) (if (result i32) (local.get $shared)
+            (i32.store offset=4 (local.get $aux) (if (result i32) (local.get $mapped)
               (then (call $gl32 (i32.add (local.get $arg2) (i32.const 24))))
               (else (i32.load offset=24 (local.get $lpsi)))))))
         ;; Clamp the stored position to the Win32 scrollbar range. With a page
