@@ -6302,9 +6302,8 @@
     ;; No message ready. Real GetMessage blocks here; keep the API call live
     ;; and let JS wake/re-enter this handler when input/post/paint/timer work
     ;; becomes available.
-    (if (i32.eqz (i32.or (local.get $arg1)
-          (i32.or (local.get $arg2) (local.get $arg3))))
-      (then (call $host_input_pump_idle (global.get $current_thread_id))))
+    (call $host_input_pump_idle (global.get $current_thread_id)
+      (local.get $arg1) (local.get $arg2) (local.get $arg3))
     (global.set $message_wait_msg_ptr (local.get $msg_ptr))
     (global.set $yield_reason (i32.const 7))
     (global.set $yield_flag (i32.const 1))
@@ -6817,10 +6816,10 @@
     ;; Nothing to deliver. Undo the activity mark $win32_dispatch made for
     ;; PeekMessage: only this proven-empty path is neutral to the clock-spin
     ;; detector. Every successful Peek remains observable work and breaks it.
-    ;; A filtered query says nothing about the rest of this thread's pump.
-    (if (i32.eqz (i32.or (local.get $arg1)
-          (i32.or (local.get $arg2) (local.get $arg3))))
-      (then (call $host_input_pump_idle (global.get $current_thread_id))))
+    ;; A filtered empty query acknowledges only eligible windows and mouse
+    ;; ranges; the host must not treat it as exhaustion of the whole thread.
+    (call $host_input_pump_idle (global.get $current_thread_id)
+      (local.get $arg1) (local.get $arg2) (local.get $arg3))
     ;; The block mark is the clock detector's "this loop is pumping an empty
     ;; queue" evidence for its polling-loop widening ($spin_poll_work_max).
     (if (local.get $spin_activity_marked)

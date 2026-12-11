@@ -29,3 +29,17 @@ GetMessageA in `09a5-handlers-window.wat` delivers messages in a priority-based 
 ## Input injection (test harness)
 
 `test/run.js` supports `--input=BATCH:ACTION:ARGS,...` for keydown/keyup/keypress/click/dblclick/post-cmd/png and more. `BATCH:dump-mem:0xADDR[:LEN]` hexdumps guest memory *at that batch* — reach for it instead of `--dump=`, which only fires at exit, by which time a scratch buffer has usually been freed and reissued and its contents are a picture of whatever moved in afterwards (that reads convincingly as corruption). Output format matches `--dump`, so `tools/dump2png.js` parses either. The renderer's `inputQueue` feeds into `check_input()`. For the full action list, read the `--input` parser in `test/run.js` (search for `kind === 'dump-mem'`; it moves, so don't trust line numbers).
+
+## Native coordinate-hover pump completion
+
+A proven empty GetMessage/PeekMessage query publishes its native thread, HWND
+filter and message range through `input_pump_idle`. The renderer acknowledges
+only live windows in that memory/thread whose WM_MOUSEMOVE is admitted by the
+query. A nonzero HWND includes that window and native WS_CHILD descendants;
+owned top-level popups, siblings and thread-only (-1) queries do not qualify.
+Mouse-excluding ranges cannot finish hover. PM_NOREMOVE emptiness qualifies,
+while a successful repeated peek does not acknowledge exhaustion or remove MSGs.
+The existing pointer generation, window object, process lifetime and hover time
+floor still apply. Worker batching collapses only identical complete scopes;
+CLI observers forward all arguments. `test-disciples2-native-hover-pump.cjs
+--unit` covers real API/callback/button ordering and scoped/lifetime negatives.

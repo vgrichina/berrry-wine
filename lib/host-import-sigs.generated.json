@@ -393,6 +393,9 @@
     },
     "input_pump_idle": {
       "params": [
+        "i32",
+        "i32",
+        "i32",
         "i32"
       ],
       "results": []

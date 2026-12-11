@@ -54,7 +54,7 @@ function closure(overrides={}, {peek=false}={}) {
           ctrl_is_subclassed:[1,1],update_validate_rect:[5,1],peek_spin_step:[0,1],peek_spin_arm:[0,0],
           console_input_target:[2,1],native_user_event:[2,0],input_retarget_stale_capture:[1,0],
           paint_drain_native_control_paints:[0,1],paint_select_next_dirty:[0,1],
-          mm_timer_thread_owned:[0,1],mm_timer_due_slot:[0,1],host_input_pump_idle:[1,0],
+          mm_timer_thread_owned:[0,1],mm_timer_due_slot:[0,1],host_input_pump_idle:[4,0],
           wnd_max_get:[1,1],wnd_min_get:[1,1],client_rect_wh_packed:[1,1],
           paint_flag_clear_hwnd:[1,0],paint_seed_child_paints:[1,1],mm_timer_consume_slot:[1,0],
           hook_dispatch_enter:[1,1],ctrl_style_disabled:[1,1]};

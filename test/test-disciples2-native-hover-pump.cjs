@@ -101,7 +101,17 @@ async function units() {
    if(!remove){assert.equal(take().message[1],id);assert.equal(peek(h).message[1],id);}
    dispatch();assert.equal(dv.getUint32(wa(record+4),true),id);
   }
-  now=100;const empty=take();assert.equal(empty.result,0);assert(!r._pointerMoves[h].polled);
+  // Unrelated windows, mouse-excluding ranges and sibling threads do not
+  // acknowledge this arrival even after its time floor has elapsed.
+  now=100;
+  for(const [hwnd,min,max] of [[h+1,0,0],[h,0x100,0x109],[h,0x201,0x209],[-1,0,0]]) {
+   assert.equal(peek(hwnd,min,max,remove).result,0);
+   assert(!r._pointerMoves[h].polled,JSON.stringify({hwnd,min,max}));
+  }
+  e.set_current_thread_id(4);assert.equal(peek(h).result,0);e.set_current_thread_id(1);
+  assert(!r._pointerMoves[h].polled,'sibling empty cannot finish target hover');
+  assert.equal(r.inputQueue[0].msg,0x201,'negative queries retain exact DOWN');
+  const empty=take();assert.equal(empty.result,0);assert(r._pointerMoves[h].polled);
   if(enabled){
    assert.equal(e.get_user_pump_observation(1),2);
    assert.equal(e.get_user_pump_observation(4),filter==='window'?h:0);
@@ -111,16 +121,31 @@ async function units() {
    assert.equal(e.get_user_pump_observation(10),e.get_user_pump_observation(0));
    assert.equal(e.get_user_pump_observation(12),1);assert.equal(e.get_user_pump_observation(13),0);
   }
-  e.set_current_thread_id(4);assert.equal(peek().result,0);e.set_current_thread_id(1);
-  assert(!r._pointerMoves[h].polled,'sibling empty cannot finish target hover');
-  assert.equal(r.inputQueue[0].msg,0x201,'filtered exhaustion retains exact DOWN');
-  assert.equal(peek().result,0);assert(r._pointerMoves[h].polled);
-  assert.equal(peek().message[1],0x201);dispatch();assert(!r._pointerMoves[h].pending);
-  const result={filter,remove,actualMoveAndHitDispatch:true,filteredRefusal:true,siblingRefusal:true,ordinaryTransition:true,
+  assert.equal(take().message[1],0x201);
+  if(!remove){assert.equal(take().message[1],0x201);assert.equal(peek(h).message[1],0x201);}
+  dispatch();assert.equal(dv.getUint32(wa(record+4),true),0x201);assert(!r._pointerMoves[h].pending);
+  r.inputQueue.push(edge(0x202));assert.equal(take().message[1],0x202);
+  if(!remove){assert.equal(take().message[1],0x202);assert.equal(peek(h).message[1],0x202);}
+  dispatch();assert.equal(dv.getUint32(wa(record+4),true),0x202);
+  const result={filter,remove,actualMoveAndHitDispatch:true,scopedAcknowledgement:true,siblingRefusal:true,balancedButtonDispatch:true,ordinaryTransition:true,
    publicTranscript:transcript};transcript=null;
   if(enabled)assert.deepEqual(result,parity.get(filter+remove));else parity.set(filter+remove,result);
   checks.push({enabled,...result});
  }
+ // A scoped empty acknowledgement does not waive the 30ms hover floor.
+ now=0;r._pointerMoves={};r.inputQueue.push(edge(0x200),edge(0x201));
+ assert.equal(peek(h).message[1],0x200);dispatch();
+ assert.equal(peek(h,0,0,0).result,0);assert(r._pointerMoves[h].polled);
+ now=29;assert.equal(peek(h).result,0);assert.equal(r.inputQueue[0].msg,0x201);
+ now=30;assert.equal(peek(h).message[1],0x201);dispatch();
+ // The blocking API has the same empty-query scope, without manufacturing a
+ // returned MSG or changing the parked API's stack/continuation semantics.
+ r._pointerMoves={};r.inputQueue.push(edge(0x200),edge(0x201));
+ assert.equal(peek(h).message[1],0x200);dispatch();now=100;
+ assert.equal(call('GetMessageA',[msg,h+1,0,0]).yield,7);assert(!r._pointerMoves[h].polled);
+ assert.equal(call('GetMessageA',[msg,h,0x100,0x109]).yield,7);assert(!r._pointerMoves[h].polled);
+ assert.equal(call('GetMessageA',[msg,h,0,0]).yield,7);assert(r._pointerMoves[h].polled);
+ assert.equal(peek(h).message[1],0x201);dispatch();
  // An excluded message stays native-owned even after an unfiltered query;
  // PM_NOREMOVE cannot manufacture exhaustion or discard that message.
  r._pointerMoves={};r.inputQueue.push(edge(0x200));
@@ -168,6 +193,38 @@ async function units() {
   r.nativeInputPumpIdle(mode==='wrongmemory'?new ArrayBuffer(8):memory.buffer,mode==='wrongthread'?4:1);
   assert(!move.polled,mode);checks.push({negative:mode,refused:true});
  }
+ win.visible=true;delete win._lookupProcess;
+ // The optional CLI observer must forward every query scalar while both
+ // dormant and recording; it cannot broaden a scoped acknowledgement.
+ const forwarded=[],observed={nativeInputPumpIdle(...args){forwarded.push(args);}};
+ const trace=require('../lib/cli-public-input-trace').createPublicInputTrace({write(){}});
+ trace.attach({renderer:observed});
+ const query=[memory.buffer,1,h,0x100,0x109];observed.nativeInputPumpIdle(...query);
+ trace.mark('prepare',{nonce:'scope-test',state:'prepared',deadline:Date.now()+1000,binding:{refs:{renderer:observed}}});
+ observed.nativeInputPumpIdle(...query);assert.deepEqual(forwarded,[query,query]);
+ trace.mark('close',{nonce:'scope-test',binding:{refs:{renderer:observed}}});
+ // Authoritative native WS_CHILD ancestry, not renderer parent/owner hints.
+ const child=h+1,grandchild=h+2,sibling=h+3,popup=h+4;
+ for(const handle of [child,grandchild,sibling,popup]) {
+  e.wnd_table_set(handle,proc);e.wnd_set_style_export(handle,0x50000000);
+  r.windows[handle]={hwnd:handle,visible:true,wasm:instance,wasmMemory:memory};
+ }
+ e.test_wnd_set_parent(child,h);e.test_wnd_set_parent(grandchild,child);
+ e.test_wnd_set_parent(sibling,h);e.test_wnd_set_parent(popup,h);
+ e.wnd_set_style_export(popup,0x90000000); // Owned/reparented top-level is not a child.
+ const moves=()=>Object.fromEntries(Object.values(r.windows).map(w=>[w.hwnd,
+  {window:w,nativePump:true,pending:true,polled:false,generation:e.wnd_lookup_generation(w.hwnd)}]));
+ r._pointerMoves=moves();assert.equal(peek(child).result,0);
+ assert(r._pointerMoves[child].polled);assert(r._pointerMoves[grandchild].polled);
+ for(const handle of [h,sibling,popup])assert(!r._pointerMoves[handle].polled,'unrelated window '+handle);
+ r._pointerMoves=moves();assert.equal(peek(h).result,0);
+ for(const handle of [h,child,grandchild,sibling])assert(r._pointerMoves[handle].polled,'eligible descendant '+handle);
+ assert(!r._pointerMoves[popup].polled);
+ // Native retirement is independent of the renderer's publication lifetime.
+ r._pointerMoves=moves();e.wnd_lookup_retire(grandchild);
+ r.nativeInputPumpIdle(memory.buffer,1,h,0,0);assert(!r._pointerMoves[grandchild].polled);
+ checks.push({nativeRetirementRefused:true});
+ checks.push({descendants:true,siblingExcluded:true,ownedPopupExcluded:true,hoverFloorPreserved:true,filteredGetMessage:true});
  clearTimeout(r._buttonHoldTimer);
  return {pass:true,moduleSHA256:require('node:crypto').createHash('sha256').update(bytes).digest('hex'),checks,
   filteredGetMessageWait:get.yield,filteredOutMessageRetained:true,actualCallbackReturn:true,
