@@ -1803,52 +1803,7 @@ if (TRACE_EIP_RANGE !== null) {
 //
 // The change signature omits addresses, so an EIP moving within the same state
 // does not print a line every batch.
-function describeSchedule(instance, threadManager) {
-  const hex = v => '0x' + ((v >>> 0).toString(16));
-  const stateOf = (e, thread) => {
-    if (thread && thread.state !== 'active') return thread.state;
-    if (thread && thread.suspendCount > 0) return 'susp';
-    const yr = e.get_yield_reason ? (e.get_yield_reason() | 0) : 0;
-    if (yr === 1) return `wait(${hex(e.get_wait_handle ? e.get_wait_handle() : 0)})`;
-    if (yr === 2) return 'exited';
-    if (yr === 7) return 'msgwait';
-    if (yr === 8) return 'netwait';
-    if (thread && thread.sleepUntil && Date.now() < thread.sleepUntil) return 'sleep';
-    return 'run';
-  };
-  const parts = [];
-  const sig = [];
-  const mainState = stateOf(instance.exports, null);
-  parts.push(`M:${mainState}@${hex(instance.exports.get_eip())}`);
-  sig.push(`M:${mainState}`);
-  if (threadManager && threadManager.threads) {
-    for (const [, t] of threadManager.threads) {
-      const e = t.instance ? t.instance.exports : null;
-      if (!e) {
-        // Worker-backed (--threads): the registers are in another OS thread, so
-        // the state comes from what its last slice reported. Skipping these would
-        // make a threaded hang look like a system with no threads in it.
-        if (!t.link) continue;
-        const yr = t.lastYield | 0;
-        const st = t.state !== 'active' ? t.state
-          : t.suspendCount > 0 ? 'susp'
-          : yr === 1 ? 'wait'
-          : yr === 2 ? 'exited'
-          : yr === 7 ? 'msgwait'
-          : yr === 8 ? 'netwait'
-          : (t.sleepUntil && Date.now() < t.sleepUntil) ? 'sleep'
-          : t.inFlight ? 'run' : 'idle';
-        parts.push(`T${t.tid}:${st}@${hex(t.lastEip || 0)}`);
-        sig.push(`T${t.tid}:${st}`);
-        continue;
-      }
-      const st = stateOf(e, t);
-      parts.push(`T${t.tid}:${st}@${hex(e.get_eip())}`);
-      sig.push(`T${t.tid}:${st}`);
-    }
-  }
-  return { text: parts.join('  '), sig: sig.join('|') };
-}
+const { createScheduleDiagnostic } = require('../lib/cli-schedule-diagnostic');
 
 function buildHandlerNameList() {
   const names = [];
@@ -8047,7 +8002,7 @@ async function main() {
     return !(mainOwner.optionalCall('is_mm_timer_callback_active') | 0);
   };
 
-  let lastSchedSig = null;
+  const describeSchedule = createScheduleDiagnostic();
   let lastSchedAt = 0;
   const handlerNames = HANDLER_HIST_THREADS.length ? buildHandlerNameList() : [];
   let handlerHistThreadIndex = 0;
@@ -9305,11 +9260,10 @@ async function main() {
       }
     }
     if (TRACE_SCHED) {
-      const sched = describeSchedule(instance, threadManager);
-      if (sched.sig !== lastSchedSig || (batch - lastSchedAt) >= TRACE_SCHED_EVERY) {
-        const held = sched.sig === lastSchedSig ? ` (unchanged for ${batch - lastSchedAt} batches)` : '';
+      const sched = describeSchedule(instance, threadManager, (batch - lastSchedAt) >= TRACE_SCHED_EVERY);
+      if (sched) {
+        const held = !sched.changed ? ` (unchanged for ${batch - lastSchedAt} batches)` : '';
         console.log(`[sched] b=${batch} ${sched.text}${held}`);
-        lastSchedSig = sched.sig;
         lastSchedAt = batch;
       }
     }

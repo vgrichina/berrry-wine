@@ -5,6 +5,42 @@ licence terms: `test/binaries/SOURCES.md`, section "Spelunky Classic v1.1".
 Evidence: `scratch/runs/20261124-spelunky/` and
 `scratch/runs/20261124-spelunky-route/` (title → level 1).
 
+## CLI scheduler diagnostic formatting (2026-12-11, task 2936)
+
+The released 2924 after-profile records 199 self samples in
+`describeSchedule`. Its CLI callsite inspected every batch and eagerly
+formatted the complete text and signature, although only state changes and
+periodic unchanged rows were printed. `lib/cli-schedule-diagnostic.js` now
+compares freshly observed primitive diagnostic fields and formats only rows
+that will print. It retains no guest objects, exports, memory views or state
+used for execution. All yield/wait/EIP reads still occur in their original
+order, including unprinted inspections through service-clock facades. Each
+eligible thread's sleep decision uses the original one Date.now observation;
+formatting never rechecks a deadline. Periodic rows use the latest inspected PC.
+
+Focused tests check exact text/signatures, native and worker state transitions,
+worker in-flight/idle, suspension, thread additions/removals/ID replacement,
+wait-handle changes, deadline crossing, custom clock observations and the
+real service-clock facade's full read/work trace against the former code.
+An explicit oracle confirms zero hex conversions across 100 unprinted wait
+inspections while retaining every EIP read. Four deliberate regressions are
+rejected. The prior register-fold regression and seven other focused files
+pass; the Node 24 locked full build passes with the new helper's required
+read-only census addition.
+
+Evidence: `scratch/runs/spelunky-schedule-formatting-20261211T2936/`.
+The short original default 1000-block/640x480 Loading smoke makes **100000
+inspections and formats six emitted rows**, rather than 100000 full rows.
+All emitted scheduler lines (including periodic latest PCs), guest execution
+and Delphi counters match released 2924 exactly: **18804 API calls**, zero
+presentations, same suspended sibling and same loaded module
+`c68a2157c2fd170488fdbfa549087182bf85c7ec00c5902bfea0f7fb7490e8cd`.
+The supervisor exits 0 with `leaked=false`. This confirms equal loading work
+and progress only; no new first-play/deeper-cave route, capture/replay,
+benchmark box or CPU/FPS/speedup claim. Initial builds stopped at the new
+helper census entry and its missing pending-ownership field; both are fixed
+without changing gate policy.
+
 ## CLI loading register-array removal (2026-12-11, task 2924)
 
 The always-run CLI stuck detector constructed an eight-register array and

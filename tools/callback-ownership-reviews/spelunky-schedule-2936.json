@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "revisions": [],
+  "additions": [
+    {
+      "file": "lib/cli-schedule-diagnostic.js",
+      "name": "host-file",
+      "sha256": "efdb51ee4cf131bd79f0a01dbfd70939c09e80e124330305557e24d92dc98fb2",
+      "kind": "host-entry",
+      "lifetime": "CLI run-local diagnostic inspector; retains primitive diagnostic rows only",
+      "reason": "Extracted scheduler diagnostic reads only: unchanged live yield/wait/EIP calls and ordering, same per-thread sleep clock observation. No guest entry, callback, context write or retained exports/memory/thread objects. State comparison skips formatting of unprinted rows; focused former-implementation oracle verifies service-clock observations.",
+      "ownership": "pending"
+    }
+  ]
+}
