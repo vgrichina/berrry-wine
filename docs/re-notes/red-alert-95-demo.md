@@ -265,3 +265,64 @@ records exact S32290 restore, a southwest vehicle order, and a complete
 10032-guest-ms WARP with 146 presentation events. It diagnoses recorder scan
 overhead and retains the strict engine/canonical outcome in its final evidence;
 CPU remains null and historical incomplete/UNKNOWN scopes remain unchanged.
+
+## Fresh default campaign first movement (2026-12-11)
+
+Run `red-alert-current-first-unit-runtime-fix-20261211T3604` used the original
+registered CD `INSTALL` directory directly. `fetch-fixture --plan` reported
+local-complete; all eight manifest files, their sizes and `c:\\` paths were
+checked, including both MIX files, INI, RESLIB and both IPX DLLs. RA95.EXE
+SHA-256 is `52d282523555cba978a1d90ec739abb5035fdb32e5bc1f63e8225914599f2580`.
+The run retains every media hash and a final unchanged-media check. Nothing
+was downloaded, installed, patched or imported.
+
+The first current-default blocker was paid CPU capacity, before campaign
+input: at the fallback 5,000 blocks/s the title remained unchanged through
+batch 141100. Between 71000 and 81100, 40,400,000 main-thread plus 282,800
+sibling blocks charged 8,136,560 guest ms; only the first of four original
+16/25 ms multimedia timers advanced. The registered CLI capacity is now
+5,000,000 blocks/s. Time still comes from charged work; callback bodies,
+periods, deadlines, audio and thread ownership are unchanged.
+
+`test/test-red-alert-cpu-capacity.js` executes authored x86 work and actual
+WinMM callbacks through the production module. The old capacity produces
+callback counts `[200,0,0,0]` with no not-yet-due interval; the registered
+capacity produces `[10,6,9,9]` and a not-yet-due interval. It also checks
+deadline admission, exactly one callback per dispatch, unchanged periods,
+exact work charging, stable clock reads and cancellation. The same test
+failed before the registry change and passed afterward.
+
+Fresh Normal/Soviet campaign proof, default audio, cooperative threads,
+software renderer, service clock and compiler (no command-line clock or
+capacity override), using full 640x480 displayed coordinates:
+
+| Batch | Ordinary input / observed response |
+|---|---|
+| 33000–53100 | Escape closes the title; main menu appears |
+| 53100 | Start New Game `(321,223)` |
+| 54100 | Accept untouched Normal difficulty `(499,292)` |
+| 55100 | Soviet `(380,268)` |
+| 85100 | Briefing OK `(318,295)` |
+| 97100 | Battlefield; select one infantry unit `(304,276)` |
+| 97300–97500 | One selection bracket; pointer hover at `(337,317)` shows the movement cursor |
+| 97500 | One left click on ground `(337,317)` |
+| 97900 | The unit's selection bracket and health bar translate together by `(+4,+2)` pixels, bracket center `(304,278)` to `(308,280)`; nearby buildings remain fixed; immediate stop |
+
+No attack, construction or economy orders were issued. Scenario background
+units were already active; this is only a first player movement proof, not
+combat or mission qualification. The scripted Allied MCV was never used as
+player movement evidence. The final controller, native supervisor, game and
+outer wait all exited 0 with quit ACK, both log EOFs, gzip/fsync and no leaks.
+
+The fresh Allied route separately stalled after briefing OK in an audio
+housekeeping loop. Diagnostic count instrumentation, uop-off, or some
+optimizer masks let it advance; small authored loop/call reductions passed
+and did not establish a compiler defect. Those scopes and two earlier
+observer failures are retained honestly. No compiler workaround was added,
+and the final Soviet proof used untouched compiler defaults. Current-main
+AoE wait-admission commit `845b35cef` was present in that final run; the
+capacity control isolates this task's registry change. The freshly built
+module SHA-256 was
+`27d502876d7cad5e0b6e20cd559df4e534a7f9f515fffe430b42f8e51bc5bbab`.
+Historical Dec 1/5 runs above remain route references, not defaults or
+current-build acceptance.
