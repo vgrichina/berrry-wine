@@ -39,7 +39,7 @@ const SCAN = {
   Shift: 0x2A, Control: 0x1D, Alt: 0x38,
   ArrowUp: 0x48, ArrowDown: 0x50, ArrowLeft: 0x4B, ArrowRight: 0x4D,
   F1: 0x3B, F2: 0x3C, F3: 0x3D, F4: 0x3E, F5: 0x3F, F6: 0x40,
-  F7: 0x41, F8: 0x42, F9: 0x43, F10: 0x44,
+  F7: 0x41, F8: 0x42, F9: 0x43, F10: 0x44, F11: 0x57, F12: 0x58,
 };
 const LETTERS = 'qwertyuiop[]\r\0asdfghjkl;\'`\0\\zxcvbnm,./';
 const DIGITS = '1234567890-=';
@@ -119,6 +119,9 @@ class LiveRun {
       // several milliseconds on its own and would overshoot the frame.
       slice = 2e5,
       onStatus = () => {}, onFrame = () => {},
+      // Per animation frame: guest ms, paint ms and dispatches run, for a
+      // host that wants to show them (the desktop's perf HUD). Null: skipped.
+      onTick = null,
       // The sweep's screen-reading menu answerer. Off here: there is a person.
       autoKey = false,
       // Which dispatch shell to build. Default is whatever this engine can
@@ -155,6 +158,10 @@ class LiveRun {
       // It reaches the page through programs-index.json, so the tile and the
       // CLI mount the same machine; see tools/toyvm/program-config.js.
       pspSeg = 0, loadSeg = 0,
+      // Where DOS's C: is. In the page that is the bundle's mounted map, which
+      // is rooted at '.'; the headless desktop driver (dos-app-run.js) points
+      // it at the program's directory on disk instead, through real `fs`.
+      fileRoot = '.',
       // The region JIT (tools/toyvm/region-live.js), off by default. On, the
       // run profiles itself, sends the profile to a Worker that picks a hot
       // loop, audits a compiled version of it against the interpreter and
@@ -165,11 +172,16 @@ class LiveRun {
       // `jitBackend` overrides both, which is how a test drives the whole
       // pipeline in-process.
       jit = false, jitUrl = null, jitBackend = null, jitOptions = {},
+      // Files that exist on C: before the program starts but are not part of
+      // the install: a configuration its own SETUP would have written. They
+      // live in the guest's writable layer (tempFiles), exactly as if SETUP
+      // had run, so the program may rewrite them; nothing on the host changes.
+      seedFiles = {},
     } = opts;
     Object.assign(this, {
-      canvas, exe, files, cpu, args, msPerFrame, slice, onStatus, onFrame, autoKey,
+      canvas, exe, files, cpu, args, msPerFrame, slice, onStatus, onFrame, onTick, autoKey,
       variant, mips, paced, audioContext, sound, soundPref, env, card,
-      pspSeg, loadSeg,
+      pspSeg, loadSeg, fileRoot, seedFiles,
       jitWanted: jit, jitUrl, jitBackend, jitOptions,
     });
     this.jit = null;
@@ -233,7 +245,7 @@ class LiveRun {
       soundPref: this.soundPref,
       env: this.env,
       sound: this.card,
-      fileRoot: '.',              // the mounted map IS the directory
+      fileRoot: this.fileRoot,    // the page: the mounted map IS the directory
       log: () => {},
     });
     // Named, because a region install instantiates a SECOND module over this
@@ -285,6 +297,11 @@ class LiveRun {
 
     this.vm = vm;
     this.machine = machine;
+    for (const [name, bytes] of Object.entries(this.seedFiles || {})) {
+      const key = machine.fileKey(name);
+      if (!key) throw new Error(`seed file has no C: path: ${name}`);
+      machine.tempFiles.set(key, { data: Uint8Array.from(bytes), len: bytes.length });
+    }
     // One clock for everything, at the speed asked for. 65536 PIT pulses to a
     // BIOS tick, 18.2 of those to a second.
     const dispatchesPerTick = Math.round(this.speed * 65536 / 1193182);
@@ -506,8 +523,13 @@ class LiveRun {
     // against memory, which is what catches a program that rewrites its own
     // hot loop.
     if (this.jit) this.jit.pump();
+    const guestMs = performance.now() - now;
     this.paint();
     this.frames++;
+    // The desktop's perf HUD reads these (lib/dos-app.js); nothing else does.
+    if (this.onTick !== null) {
+      this.onTick({ guestMs, paintMs: performance.now() - now - guestMs, dispatched: s.dispatched - start });
+    }
     if (s.done) {
       if (this.machine.exited) { this.releaseKeys(); this.releaseMouse(); }
       this.running = false;
@@ -691,6 +713,21 @@ class AudioRing {
   }
 }
 
+// Where a pointer at fractions (fx, fy) of the canvas lands on INT33's grid.
+// INT33's conventional low-resolution grid has 640 horizontal units even for
+// mode 13h's 320 pixels; text uses 640x200 regardless of glyph size. Shared by
+// bindInput and the headless desktop driver (dos-app-run.js), so a scripted
+// click and a real one are the same coordinates.
+function pointerGrid(r, canvas, fx, fy) {
+  const text = r.machine.vga.bpp === 0 && !(r.machine.vesa && r.machine.vesa.mode);
+  const width = text ? 640 : Math.max(640, canvas.width);
+  const height = text ? 200 : canvas.height;
+  if (!(height > 0) || !Number.isFinite(fx) || !Number.isFinite(fy)) return null;
+  const x = Math.max(0, Math.min(width - 1, Math.floor(fx * width)));
+  const y = Math.max(0, Math.min(height - 1, Math.floor(fy * height)));
+  return { x, y, width, height };
+}
+
 // One binding per canvas, disposed with its owner. Resolve the current run on
 // each event: a held gesture belongs to the run where it began, never a retry.
 function bindInput(canvas, getRun, win = globalThis, doc = win.document) {
@@ -721,14 +758,9 @@ function bindInput(canvas, getRun, win = globalThis, doc = win.document) {
     if (doc && (doc.hidden || doc.pointerLockElement)) return;
     const rect = canvas.getBoundingClientRect();
     if (!(rect.width > 0 && rect.height > 0) || !Number.isFinite(e.clientX) || !Number.isFinite(e.clientY)) return;
-    // INT33's conventional low-resolution grid has 640 horizontal units even
-    // for mode 13h's 320 pixels; text uses 640x200 regardless of glyph size.
-    const text = r.machine.vga.bpp === 0 && !(r.machine.vesa && r.machine.vesa.mode);
-    const width = text ? 640 : Math.max(640, canvas.width);
-    const height = text ? 200 : canvas.height;
-    if (!(height > 0)) return;
-    const x = Math.max(0, Math.min(width - 1, Math.floor((e.clientX - rect.left) * width / rect.width)));
-    const y = Math.max(0, Math.min(height - 1, Math.floor((e.clientY - rect.top) * height / rect.height)));
+    const grid = pointerGrid(r, canvas, (e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
+    if (!grid) return;
+    const { x, y, width, height } = grid;
     const sameGrid = last && last.width === width && last.height === height;
     const dx = sameGrid ? x - last.x : 0, dy = sameGrid ? y - last.y : 0;
     // Pointer Events report additional button edges as pointermove, even with
@@ -762,4 +794,4 @@ function bindInput(canvas, getRun, win = globalThis, doc = win.document) {
 
 // Existing embedders retain the old export while actual launchers use bindInput.
 const bindKeyboard = bindInput;
-module.exports = { LiveRun, bindInput, bindKeyboard, scancodeFor, STUB_SEG, isa, hasTailCalls, pickVariant };
+module.exports = { LiveRun, bindInput, bindKeyboard, pointerGrid, scancodeFor, physicalKeyFor, STUB_SEG, isa, hasTailCalls, pickVariant };

@@ -1250,6 +1250,11 @@ const APP_ID = getArg('app', null);
 const APP_ENTRY = (() => {
   if (!APP_ID) return null;
   const entry = APPS[APP_ID];
+  if (entry && entry.dos) {
+    // A DOS program: the toy VM runs it, not this Win32 host.
+    console.error(`--app=${APP_ID} is a DOS program; run it with node tools/toyvm/dos-app-run.js --app=${APP_ID}`);
+    process.exit(1);
+  }
   if (entry) return entry;
   console.error(`unknown --app=${APP_ID}. Known ids:\n  ` +
     Object.keys(APPS).sort().join(' '));

@@ -50,11 +50,15 @@ const VOLATILE_AFTER = 8;
 // ...and how many uncached compiles in a row may find the bytes unchanged
 // before the paragraph goes back to the cache (CodeCache.volatileEntry).
 const VOLATILE_STALE = 256;
+// How many volatile compiles volatileEntry remembers for reuse, in all.
+const VOLATILE_MEMO = 1024;
 
 // The registers checkProgress folds into its "did anything move" hash. Hoisted
 // out of the function because that function runs once per handback, and a
 // program polling the BIOS keyboard from inside its frame loop hands back
 // every seventeen instructions.
+// The raise() sources that are a device line on the 8259s (see picDeliver).
+const PIC_SOURCES = { timer: 1, kbd: 1, sb: 1, gus: 1, retrace: 1 };
 const PROGRESS_REGS = ['ax', 'bx', 'cx', 'dx', 'si', 'di', 'bp', 'sp', 'ds', 'es'];
 const { compileProgram } = require('./compile');
 const { decodeOne, readOperand, OPERAND_SIZE } = require('./decode');
@@ -121,6 +125,9 @@ class CodeCache {
     // volatile paragraph -> the cached programs holding an `end` stub into it
     this.stubProgs = new Map();
     this.volatileCompiles = 0;
+    this.volatileReuses = 0;     // ...of which reused an identical earlier compile
+    this.volMemo = new Map();    // see volatileEntry
+    this.volMemoSize = 0;
     this.volatilePure = 0;       // ...of which ran with their code bits down
     this.volatileLinks = 0;      // exits resolved straight into cached blocks
     this.promotions = 0;
@@ -149,6 +156,7 @@ class CodeCache {
     // many times each has been seen hitting nothing compiled. Learned about the
     // program rather than cached from it, so a flush does not clear them.
     this.benign = new Set();
+    this.benignGen = 0;          // bumped whenever `benign` changes (volatileEntry's memo key)
     this.patchMisses = new Map();
     // Store site -> the [lo, hi] linear range its block last dirtied as a
     // kind-2 break. What benignPatch judges that site's kind-1 breaks by.
@@ -787,16 +795,54 @@ class CodeCache {
       this.volState.set(head, st = { hash, stale: 0, decoded: new Uint8Array(n) });
     }
     const key = keyFor(codeBase, d32, ip32);
-    const prog = compileProgram((lin) => vm.mem[lin], cs, ip, {
-      arenaBase: this.arenaEnd,
-      maxWords: 1000,
-      codeBase, mask, d32, ip32, benign: this.benign, wasmDecoder: this.wasmDecoder,
-      fuse: this.fuse, deadFlags: this.deadFlags, crossFlags: this.crossFlags,
-      traceBlocks: this.traceBlocks, spinLoops: this.spinLoops,
-      regSpec: this.regSpec,
-      volatile: (gip) => this.volPara[((codeBase + gip) & mask) >>> 4] === 1,
-      volatileOnly: true,
-    });
+    // The same bytes compile to the same words. A run that alternates
+    // between a few versions of itself -- Borland's intr(), which writes the
+    // vector into a `push bp; int nn; pop bp; retf` stub in the data segment
+    // and calls it, so Scorched Earth's menu polls INT 33h and INT 21h through
+    // one rewritten paragraph 33,000 times a guest second -- used to pay a
+    // full trace and compile at every entry, and ran at half real time on a
+    // laptop. So a compile is remembered with a copy of exactly the bytes it
+    // read, and reused when those bytes, the entry, and every input to the
+    // compile that can change (the volatile map, the benign set) are the same.
+    // The words are kept unlinked; linking below is redone per entry, so a
+    // cached block dropped since cannot be reached through a stale link.
+    const memoKey = `${key}:${cs}:${mask}:${ip >>> 0}:${this.promotions}:${this.demotions}:${this.benignGen}`;
+    let prog = null;
+    const memo = this.volMemo.get(memoKey);
+    if (memo) {
+      for (const m of memo) {
+        let same = true;
+        for (let r = 0, o = 0; same && r < m.prog.covered.length; r++) {
+          const [from, to] = m.prog.covered[r];
+          for (let b = from; b < to; b++, o++) if (vm.mem[b] !== m.bytes[o]) { same = false; break; }
+        }
+        if (same) { prog = { ...m.prog, words: m.words.slice() }; this.volatileReuses++; break; }
+      }
+    }
+    if (prog === null) {
+      prog = compileProgram((lin) => vm.mem[lin], cs, ip, {
+        arenaBase: this.arenaEnd,
+        maxWords: 1000,
+        codeBase, mask, d32, ip32, benign: this.benign, wasmDecoder: this.wasmDecoder,
+        fuse: this.fuse, deadFlags: this.deadFlags, crossFlags: this.crossFlags,
+        traceBlocks: this.traceBlocks, spinLoops: this.spinLoops,
+        regSpec: this.regSpec,
+        volatile: (gip) => this.volPara[((codeBase + gip) & mask) >>> 4] === 1,
+        volatileOnly: true,
+      });
+      let n = 0;
+      for (const [from, to] of prog.covered) n += to - from;
+      if (n <= 4096) {
+        const bytes = new Uint8Array(n);
+        let o = 0;
+        for (const [from, to] of prog.covered) { bytes.set(vm.mem.subarray(from, to), o); o += to - from; }
+        if (this.volMemoSize >= VOLATILE_MEMO) { this.volMemo.clear(); this.volMemoSize = 0; }
+        const list = this.volMemo.get(memoKey) || [];
+        if (list.length >= 8) list.shift(); else this.volMemoSize++;
+        list.push({ prog, words: prog.words.slice(), bytes });
+        this.volMemo.set(memoKey, list);
+      }
+    }
     // What this compile read is what the next entry's hash covers.
     for (const [from, to] of prog.covered) {
       const hi = Math.min(to, base + st.decoded.length);
@@ -1312,6 +1358,10 @@ class DosSession {
     // cs:gip is the handler and every line would name the same two numbers.
     const cs = this.hooks.onIrq ? this.vm.get('cs') : 0;
     const ip = this.hooks.onIrq ? this.vm.get('gip') : 0;
+    // A device line goes in service at the PIC as it is delivered, so a
+    // handler that asks the ISR whether this vector is its IRQ (rather than
+    // the CPU exception sharing the number) gets the hardware's answer.
+    if (src in PIC_SOURCES) this.machine.picDeliver(vec);
     if (this.vm.exports.get_cr0() < 0) {
       require('./paging-exec').exception(this.vm, vec, 0, this.vm.get('gip'), false, this.vm.get('gip'), true);
     } else this.vm.exports.raise_irq(vec);
@@ -1458,6 +1508,14 @@ class DosSession {
     if (this.hooks.onInt) {
       this.hooks.onInt({ vec, before, ok, retCs: rd(2), retIp: rd(0), ax: vm.get('ax') });
     }
+    // A blocking key read with no key: no IRET. The guest stays on the stub
+    // with the registers it arrived with, the session reports blockedOnKey,
+    // and the next step after a key arrives services the same call again.
+    if (machine.keyRetry) {
+      machine.keyRetry = false;
+      setWord('ax', wax);
+      return;
+    }
     // IRET, performed here so the stub is one byte and never executes.
     vm.set('gip', rd(0));
     vm.set('cs', rd(2));
@@ -1528,7 +1586,7 @@ class DosSession {
         }
       }
       this.cache.flush();
-      this.cache.benign.clear(); this.cache.patchMisses.clear(); this.cache.siteRange.clear();
+      this.cache.benign.clear(); this.cache.benignGen++; this.cache.patchMisses.clear(); this.cache.siteRange.clear();
       this.cache.volPara.fill(0); this.cache.volHits.fill(0); this.cache.volList.length = 0;
       this.cache.volState.clear();
       this.pagingEpoch = epoch; this.pagingActive = paging;
@@ -2457,7 +2515,7 @@ class DosSession {
     const n = (this.cache.patchMisses.get(site) || 0) + 1;
     this.cache.patchMisses.set(site, n);
     if (n === PATCH_MISSES) {
-      this.cache.benign.add(site);
+      this.cache.benign.add(site); this.cache.benignGen++;
       // The compiled copy still carries the cut, so drop it: the block the
       // store sits in has to be re-decoded for the suppression to take effect.
       this.cache.invalidate(cs, ip, csb);
@@ -2489,10 +2547,10 @@ class DosSession {
       regions: this.cache.regions, jtab: this.cache.jtab,
       // Volatile code: [paragraphs volatile now, uncached compiles, promotions,
       // demotions, compiles that ran with their code bits down, exits linked
-      // straight into cached blocks].
+      // straight into cached blocks, compiles reused from an identical one].
       volatile: [this.cache.volList.length, this.cache.volatileCompiles,
         this.cache.promotions, this.cache.demotions,
-        this.cache.volatilePure, this.cache.volatileLinks],
+        this.cache.volatilePure, this.cache.volatileLinks, this.cache.volatileReuses],
       // The widened-REP census: [runs, bytes, declined by reason 0..6, declined bytes].
       rep: this.vm.exports.get_rep_stat
         ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(i => this.vm.exports.get_rep_stat(i) >>> 0)

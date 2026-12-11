@@ -33,6 +33,7 @@ This file is the index. Rules are one line each; the detail lives in the linked 
 | Stop/close, Worker or render-endpoint retirement, memory release | [docs/lifecycle.md](docs/lifecycle.md) |
 | Tracing, breakpoints, watchpoints | [docs/tracing.md](docs/tracing.md) |
 | A specific game | [docs/re-notes/](docs/re-notes/README.md) `<app>.md` |
+| A DOS program on the desktop (toy VM) | [docs/dos-on-desktop.md](docs/dos-on-desktop.md) |
 | Performance work, benchmarks, snapshots | [docs/perf-method.md](docs/perf-method.md), [docs/snapshot.md](docs/snapshot.md) |
 | Browser perf, iPhone | [docs/browser-perf.md](docs/browser-perf.md) |
 | JS libraries, rendering surfaces | [docs/js-libraries.md](docs/js-libraries.md) |
