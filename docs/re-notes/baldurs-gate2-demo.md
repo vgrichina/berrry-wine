@@ -1,5 +1,54 @@
 # Baldur's Gate II demo
 
+## Original New Game reaches first movement (2026-12-11)
+
+Run `bg2-current-main-first-gameplay-blocker-fix-20261211T3492` personally
+verified first player-directed movement from a fresh original New Game on
+committed main `bb1ed98a5ff31f005b0bd92ce0cad9663bdeaa5f`. The maintained
+scoped Git source loader excluded concurrent foreign WIP without changing
+the shared checkout. The canonical compiled module SHA-256 is
+`3ff04f698668e1d42e25ea06a4e42cb83418ff1358efd9c34ec75fc4c07fd79a`.
+Node 24.18.1, the registered `baldurs_gate2_demo` CLI app, 800×600 output,
+100000 blocks/batch and the unchanged default service clock were used.
+
+Missing media was recovered with `tools/fetch-candidate-corpus.js` from the
+seven registered SOURCES parts (647670892 bytes), using the pinned extraction
+chain. All 645 installed size/SHA-256 identities matched the comparison
+inventory. BGMain.exe retains SHA-256
+`944db091d82c6144db8c9a21c085e4504bdc549fca8003c31e309646567bb98b`.
+No imported saves, game patches, guest-memory writes or settings/clock/caps
+overrides were used. Ordinary guest input here implements Win98 game
+compatibility; it does not capture real user input.
+
+The observed route was Single Player → New Game → male Human Fighter,
+Lawful Good → default abilities → six proficiency points → default appearance
+and sound → positively reviewed Name modal → keydown/keyup → Name Done →
+Accept. Held inputs autorepeated, producing a repeated-`a` name and a valid
+five-point Bastard Sword/one-point Long Sword allocation. The opening scene
+and Imoen dialogue completed normally, followed by hero portrait selection,
+an explicit pause/unpause check and keyboard `1` selection/recentering.
+
+`before-movement.png` at batch 11510 shows the hero beside the central cage
+and Imoen. Earlier floor targets showed no displacement; their commands and
+ACKs remain in the journal and are not movement evidence. A brief ordinary
+click on the observed right walkway at (520,355), batch 11940, followed by
+1000 batches produced visible hero displacement to that walkway.
+`after-movement.png` at 12941 shows the hero to the right of the cage while
+Imoen and the cage geometry remain fixed. A lingering name tooltip covers
+his feet, but his displaced upper body is visible. This proves first movement;
+it does not establish why the earlier targets failed or require a click-cadence
+fix. No current emulator fault was found, and no engine change was made.
+
+The canonical quit was acknowledged, the guest exited 0, and both finite
+native-supervise scopes closed with exit 0 and `leaked:false`; the outer
+terminal separately reported 143 and is retained as a launcher discrepancy.
+Node 24 locked full build and the corrected LoadPE caller gate passed. The
+full build included shared WIP; the gameplay module used the committed source
+identity above. Five selected PNGs, original inputs/replies, compressed logs,
+module and recovery/closure receipts are in the run. Stop at this bounded CLI
+first-movement proof: no new browser, combat, deeper gameplay or performance
+claim is made. Historical failures below retain their original scope.
+
 - 2026-12-07 [committed-main family verdict](baldurs-gate-tier-a-current-main-verdict-20261207T1256.md): Node24.22 named-wait startup failure preserved; correct Node24.18.1 reaches initial character generation, then SIGKILL before creation inputs. Current dungeon gameplay/release remains unproved; both allowed scopes closed.
 
 - 2026-12-05 [Minsc reaches an observed dungeon floor destination](bg2-dungeon-onward-gameplay-20261205.md): original S75301 restored; personally observed arrival at the selected open floor spot. No quest, combat, area-transition or timing claim.
