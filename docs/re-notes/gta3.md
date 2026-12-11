@@ -133,7 +133,7 @@ node test/run.js --exe=$G/gta3.exe '--vfs-include=**/*' "${MA[@]}" \
 | Main menu | ~5500 (capture at 6400) | |
 | New game, loading screen | from ~6800 | Enter at 6550 and 6750 ("Start game", then "New game") |
 | Loading bar full; CPathFind preparation | ~62000-70000 | |
-| "Converting textures to optimal format" | ~95000-165000 | |
+| "Converting textures to optimal format" | ~98500-107000 (was ~98600-129700 before D3DFMT_P8; see "Texture conversion") | first launch only, when `models\txd.img` + `DATA\CAPS.DAT` are absent |
 | Title splash while main loads (old deadlock point ~185000 passes) | ~170000-235000 | |
 | Level splash (`loadsc`) | ~250000-285000 | |
 | Intro cutscene, 3D world | from ~290000 | slow: ~120 game-ms per 1000 batches; see "Current state" |
@@ -790,6 +790,82 @@ release lands during loading, long before the menu takes input. The page is
 unchanged: `browserSkipIntro` still drops scripted presses. Test:
 `test/test-skip-intro-dinput.js` (counter, parser, and with the tree
 present a real 3000-batch run that must fire all four and present).
+
+### Texture conversion: we refused D3DFMT_P8 (2026-12-11, evidence `scratch/runs/20261211T0240Z-gta3-tex/`)
+
+**What the screen is.** "Converting textures to optimal format for your
+video card" is RenderWare's `CreateTxdImageForVideoCard`. On the first New
+Game it walks every TXD in `models\gta3.img`, re-creates each raster in a
+format the device accepts (`IDirect3D8::CheckDeviceFormat`), and writes the
+result to `models\txd.img` and `models\txd.dir`, then the device caps to
+`DATA\CAPS.DAT` (`--trace-api=CreateFileA,WriteFile`: those three are
+created, in that order, at the start and end of the window). On later starts
+the game compares `CAPS.DAT` with the live caps and, if they match and
+`txd.img` exists, loads the converted image instead and skips the screen.
+
+**Why it was slow.** GTA III's textures are mostly 8-bit palettized
+(RenderWare PAL8|888 / PAL8|8888 rasters: 6,578 of them, ~72 M texels). We
+refused `D3DFMT_P8` (41), which every card the game targeted supported
+(GeForce 256 through FX, Radeon), so RenderWare expanded all of them to 32
+bits in x86 and wrote a 331,290,624-byte `txd.img`. That is 4x the texel
+work, the guest memory and the bytes written.
+
+**Fix (`D3D8/D3D9: support D3DFMT_P8 textures and device texture palettes`).**
+- P8 is a supported texture format (1 byte per texel). Render-target P8 is
+  still refused.
+- Device texture palettes are real. SetPaletteEntries stores the palette; it
+  had been a silent S_OK stub. GetPaletteEntries, SetCurrentTexturePalette and
+  GetCurrentTexturePalette are implemented; two of them were fail-fast stubs.
+  - Palettes live in a lazily paged directory appended to the D3D program
+    state (+25696, current palette +25700), kept across Reset and freed with
+    the device.
+  - A palette's version word changes only when its entries change.
+- Both executors sample P8 through the pure decoder `$d3d9_tex_decode_p8`.
+  - Texels are opaque, because `D3DPTEXTURECAPS_ALPHAPALETTE` is not
+    advertised. RenderWare therefore still expands the 843 PAL8|8888 (alpha)
+    rasters to 32 bits.
+  - The GPU-stream texture cache keys a P8 upload on the current palette's
+    version (slot +76), so a palette change re-uploads.
+
+**Numbers (box, 4 vCPU, default clock, the same New Game input):**
+
+| | before (`1c8177a2d`) | after |
+|---|---|---|
+| window (txd.img create .. CAPS.DAT create) | b 98,600-129,700, ~30,900 batches | b 98,450-107,050, ~8,400 batches |
+| `txd.img` | 331,290,624 bytes | 120,653,824 bytes |
+| CLI user CPU, run to window end minus run to b 98000 | 35.2 s (to b 130000) | 28.7 s (to b 107200) |
+
+Headless CPU falls less than the batch count because each TXD presents the
+loading screen once (~1,578 presents in both arms), and the CLI rasterizes
+each present in software. The guest x86 work (blocks) falls 3.7x. In the
+browser the presents are WebGL, so the guest work is what the user waits for.
+
+**Second launch.** It needs `txd.img`, `txd.dir` and `CAPS.DAT` to survive.
+In the browser they do not: `lib/vfs-persistence.js` persists only an app's
+`persistFiles` patterns, as whole-file base64 in localStorage (2 MB default
+cap) or IndexedDB. A 121 MB cache does not belong in either without a chunked
+store, so it is not persisted, and every browser launch converts again, now
+3.7x faster.
+
+**The level splash can starve: this is not a P8 regression.** The patched
+build reaches the level splash earlier, in a different audio state. In one
+default-clock run it then sat on the splash from b 250k to 310k, while the
+base reached the bridge at 290k. The cause is the known Miles mixer timer
+(see "Why it is so slow" above):
+- Every PeekMessage returned `WM_TIMER` hwnd 0 / lParam `0xa94b30`.
+- The game's frame branch never ran, so `main.scm` never opened.
+- The main stack was WinMain → DispatchMessageA (`0x582a48`) → mss32.
+
+Boot at `--cpu-blocks-per-second=200000` for any route past loading.
+
+**Gameplay check (P8 build, `--cpu-blocks-per-second=200000`, Enter held
+at 7200 and 7660, software D3D).**
+- The player is controllable on Callahan Bridge by b 205k, with the
+  "Callahan Bridge" title and the RET/F help. The earlier route needed
+  ~225k.
+- Road, buildings, street lights, the player skin, the HUD and the radar
+  all render correctly (`play/play3-wp-205000.png`, `-230000.png`).
+- 2,421 presents with 0 declines and 0 dead executors.
 
 ## Retail install (SafeDisc 2)
 
