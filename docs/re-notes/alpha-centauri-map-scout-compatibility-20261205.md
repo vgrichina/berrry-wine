@@ -29,3 +29,67 @@ Quiet diagnostic save returned actual **S3331**, status done, no last refusal. T
 No emulator behavior changed, no code build/commit claim, no WARP or canonical endpoint qualification, no performance claim, workers, Wine or benchmark boxes. Box ID/state/expiry/create/delete/stop receipt: null. Existing canonical captures and exclusions are preserved. This closes with visible Scout progress and a precise remaining diagnostic blocker, not a published compatibility fix.
 
 Postflight rehashed all 512 media pins and the preserved module successfully. Shared current compiler inputs subsequently differed in `10a-gdi-bitmap.wat` and `10e-gdi-metafile.wat` (another worker's owned work); the original ran the preserved preflight module. All native-receipt tracked owned PIDs were absent and the board watcher was stopped. Detailed closure and disk samples are in `audit-final.json`.
+
+## Fresh producer/gate observation, 2026-12-11 (T3520)
+
+Evidence: `scratch/runs/alpha-centauri-keypad-movement-runtime-fix-20261211T3520/`.
+Fresh Node 24 locked full build from main `f9ea62b678`, module SHA-256
+`fdd15b8f92827e25f0f5e87abeab6a9499a6335116dfa3062f14c9f7b78e483e`.
+All 512 registered media entries were locally present and verified; no fetch.
+Ordinary default clock, batch, threads, audio and media settings were retained
+(screen 1024×768). Launch-configured read-only probes preceded guest execution;
+no historical module, snapshot, guest patch or capability override was used.
+Guest disassembly/input inspection serves only Win98 emulator compatibility.
+
+The observed gate is now more specific than the old jump-table comparison:
+
+- In fresh `ordinary3`, a selected Scout had index 0, mode 1, coordinates
+  **(1,17)**, order 0 and movement spent 0. This is **not** the historical
+  (44,22) state. All compared key sequences retained that same recorded selection/mode/coordinate/order/spent tuple.
+- Bare Num6 down/up reaches the framework's **0x5c0d88** MapVirtualKey(type 2)
+  return with EAX=0x36 and key=0x66. Its nonzero branch skips `0x5c0970`;
+  the direction decoder and `0x51cab0` are not reached. The initially targeted
+  sibling sites 0x5c0c00/0x5c0c4d have zero hits in this state.
+- Queueing explicit WM_CHAR '6' with the keydown does not repair that route:
+  the guest's own `0x5c7ac5..0x5c7ae6` loop calls
+  PeekMessage(hwnd=0x10001, WM_CHAR..WM_CHAR, PM_REMOVE), removes
+  `(WM_CHAR,54,lParam=0x004d0001)`, then returns empty. The WM_CHAR handler
+  is never dispatched. Ordered probe records demonstrate this consumption.
+- ArrowRight returns EAX=0 at 0x5c0d88, calls `0x5c0970(0,39)`, reaches
+  0x50b756 and direction-1 entry 0x50b7d9. Mode=1, selection=0, modifier
+  flags=0, 0x4d9cf0 result=0 and 0x519020 result=0 precede an actual
+  `0x51cab0(0,1,0)` call.
+- A **delayed** WM_CHAR '6', submitted after Num6's keydown handler/cleanup
+  finishes (two ordinary batches), reaches `0x5c0970(54,102)`, the same
+  direction-1 entry and **the same 0x51cab0(0,1,0) call**. Thus producer
+  timing changes guest acceptance; tuple/scan correctness alone was insufficient.
+  Neither this nor ArrowRight changed coordinates/order/spent in the bounded
+  fresh state. These calls are **not movement proof**.
+
+The earlier fresh mouse route remained at the founding tutorial: the renderer's
+native pointer-arrival hold had elapsed but `polled=false`, while native USER
+returned timers continuously; Close down/up stayed queued. No repair is claimed
+for that separate obstruction. A fresh ordinary run used Enter plus its explicit
+WM_CHAR to dismiss the tutorial and expose the comparison above. Screens were
+inspected at Welcome, Quick Start, Planetfall, base naming and tutorial.
+
+NumLock toggle parity was **not established**. No NumLock transition was authored;
+no held modifiers were present. The emulator's current keyboard GetKeyState
+implementation tracks down bits, so absence of a pressed VK_NUMLOCK is not proof
+of a real Windows toggle state. Before changing MapVirtualKey or keypad delivery,
+request a **real Windows VM** run of this same original demo: record initial
+NumLock state and both toggle states, MapVirtualKeyA(102,2)/(102,0), physical
+keypad6 WM_KEYDOWN/WM_CHAR/WM_KEYUP order (including messages removed inside
+0x5c7adc), and resulting selected Scout coordinate/order. Include ArrowRight at
+that identical selection. No Wine or guessed Windows mapping is acceptable.
+
+This is a bounded causal observation, **not a completed compatibility fix** or a
+reproduction of the historical successful arrow move. No emulator code/test
+changed and no RED/GREEN claim. The first preexecution probe-eval error (zero
+batches) and an ordinary1 read-only getter error are retained as failures; their
+scopes were closed before separate fresh runs. All four scopes closed, both
+pipe EOFs observed, supervisor receipts report no leaks and tracked PIDs are
+absent. Build and load-PE caller checks passed. Shared host-JS edits by the
+GetWindowLong worker may have loaded in later scopes; WASM identity is fixed,
+but complete before-load JS hashing was not performed. No deeper turns,
+combat, performance work, capture qualification, snapshots, workers or Boat boxes.
