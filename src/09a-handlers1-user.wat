@@ -2583,9 +2583,8 @@
   ;; what matters, because the program that does this is about to paint its own
   ;; chrome and then read the values straight back out of GetSysColor.
   ;;
-  ;; Windows also broadcasts WM_SYSCOLORCHANGE to every top-level window. We do
-  ;; not, so a window already on screen keeps the pixels it drew with the old
-  ;; palette until something else invalidates it; nothing repaints on its own.
+  ;; Commit the complete input pair before entering any window procedure.
+  ;; Each setter releases its palette/brush lock before notification begins.
   (func $handle_SetSysColors (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $i i32)
     (if (i32.and (i32.ne (local.get $arg1) (i32.const 0))
@@ -2599,9 +2598,89 @@
               (call $gl32 (i32.add (local.get $arg2) (i32.shl (local.get $i) (i32.const 2)))))
             (local.set $i (i32.add (local.get $i) (i32.const 1)))
             (br $each)))))
+    (call $syscolor_notify)
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
   )
+
+  ;; Same-process WM_SYSCOLORCHANGE. The general SendNotify broadcast tests
+  ;; parent==0, which misses owned popups. Snapshot top-level identities like
+  ;; the WM_FONTCHANGE callback broadcast instead: hidden/disabled and owned
+  ;; windows qualify, WS_CHILD and message-only windows do not. This allocation
+  ;; and all loop state belong to this invocation, including during reentry.
+  (func $syscolor_notify
+    (local $snapshot i32) (local $i i32) (local $n i32)
+    (local $p i32) (local $h i32) (local $size i32)
+    (local.set $snapshot (call $heap_alloc
+      (i32.mul (global.get $MAX_WINDOWS) (i32.const 16))))
+    ;; Never silently succeed without notification on allocation failure.
+    (if (i32.eqz (local.get $snapshot)) (then (unreachable)))
+    (block $collected (loop $collect
+      (br_if $collected (i32.ge_u (local.get $i) (global.get $MAX_WINDOWS)))
+      (local.set $h (call $wnd_slot_hwnd (local.get $i)))
+      (if (i32.and
+            (i32.and (i32.ne (local.get $h) (i32.const 0))
+              (i32.eqz (call $wnd_lookup_retired (local.get $h))))
+            (i32.and
+              (i32.eqz (i32.and (call $wnd_get_style (local.get $h)) (i32.const 0x40000000)))
+              (i32.ne (call $wnd_get_parent (local.get $h)) (i32.const -3))))
+        (then
+          (local.set $p (call $g2w (i32.add (local.get $snapshot)
+            (i32.mul (local.get $n) (i32.const 16)))))
+          (i32.store (local.get $p) (local.get $h))
+          (i64.store offset=8 (local.get $p) (call $wnd_lookup_generation (local.get $h)))
+          (local.set $n (i32.add (local.get $n) (i32.const 1)))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $collect)))
+    (local.set $i (i32.const 0))
+    (block $sent (loop $send
+      (br_if $sent (i32.ge_u (local.get $i) (local.get $n)))
+      (local.set $p (call $g2w (i32.add (local.get $snapshot)
+        (i32.mul (local.get $i) (i32.const 16)))))
+      (local.set $h (i32.load (local.get $p)))
+      (if (i32.and
+            (i32.and (i64.ne (i64.load offset=8 (local.get $p)) (i64.const 0))
+              (i32.eqz (call $wnd_lookup_retired (local.get $h))))
+            (i64.eq (i64.load offset=8 (local.get $p))
+              (call $wnd_lookup_generation (local.get $h))))
+        (then
+          ;; Reuse existing damage/erase propagation and deferred NC painting.
+          ;; No registry or palette lock is held across imports or callbacks.
+          (if (call $wnd_is_effectively_visible (local.get $h))
+            (then
+              (local.set $size (call $host_get_window_client_size (local.get $h)))
+              (call $invalidate_rect_core (local.get $h) (i32.const 0) (i32.const 0)
+                (i32.and (local.get $size) (i32.const 0xFFFF))
+                (i32.shr_u (local.get $size) (i32.const 16)) (i32.const 1))
+              (call $nc_flags_set (local.get $h) (i32.const 4))
+              (call $host_invalidate_frame (local.get $h))))
+          (if (i32.ne (call $wnd_get_thread (local.get $h)) (global.get $current_thread_id))
+            (then
+              ;; Retain existing owner-thread queued delivery; do not enter a
+              ;; different thread's procedure on this invocation's CPU/stack.
+              (if (i32.eqz (call $shared_post_queue_enqueue
+                    (local.get $h) (i32.const 0x15) (i32.const 0) (i32.const 0)))
+                (then (unreachable))))
+            (else
+              ;; A mixed PE/NE process can retain a far procedure while the
+              ;; current caller is 32-bit. Keep that recipient on its Pascal
+              ;; pump route, never decode selector:offset as a near address.
+              (if (call $win16_is_far_proc (call $wnd_table_get (local.get $h)))
+                (then
+                  (if (i32.eqz (call $post_queue_push
+                        (local.get $h) (i32.const 0x15) (i32.const 0) (i32.const 0)))
+                    (then (unreachable))))
+                (else
+                  (drop (call $wnd_send_message
+                    (local.get $h) (i32.const 0x15) (i32.const 0) (i32.const 0)))
+                  ;; Host-shadow delivery stays queued by the existing sender.
+                  ;; An incomplete x86 callback is not a successful return.
+                  (if (i32.and (i32.eqz (global.get $wnd_send_completed))
+                        (i32.and (i32.eqz (global.get $code16)) (i32.eqz (global.get $host_shadow))))
+                    (then (unreachable)))))))))
+      (local.set $i (i32.add (local.get $i) (i32.const 1)))
+      (br $send)))
+    (call $heap_free (local.get $snapshot)))
 
   ;; 136: DialogBoxParamA(hInstance, lpTemplate, hWndParent, lpDialogFunc, dwInitParam)
   ;; DialogBoxParamA(hInstance, lpTemplateName, hWndParent, lpDialogFunc, dwInitParam)
