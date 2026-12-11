@@ -106,8 +106,10 @@ swap-chain argument of `GetBackBuffer`. Unsupported methods remain explicit
 failures rather than silent successes.
 
 An authentic `-d3d -window -nosound` run now reaches textured first-person
-gameplay on DM-Antalus. The no-sound flag isolates graphics from the separate
-missing Vorbis `ov_open` import. `test/test-ut2003-vlan-candidate.js` runs the
+gameplay on DM-Antalus. The no-sound flag isolates graphics from audio; the
+historical missing `ov_open` diagnosis is superseded by the original native
+Vorbis and fade-in observations in task 2932 below.
+`test/test-ut2003-vlan-candidate.js` runs the
 game's own non-rendering dedicated-server mode beside a direct-connect client.
 It verifies native UDP in both directions over `vln/1`, waits for D3D device
 creation before taking a PNG, rejects the loading screen and spectator join
@@ -2783,3 +2785,57 @@ endpoints were reused. The successful browser and all owned helper scopes
 close with terminal receipts and no tracked leaks. Publication and actual
 CI results (including the parent fog commit) are recorded separately in the
 run result; queued workflows are not success.
+
+## UT2003 original audio: menu fade timing blocker (2026-12-11, task 2932)
+
+Separately labelled diagnostic launches used `--app=ut2003_demo
+--args="-d3d -window"`, Node 24, software D3D, ordinary service clock and
+200000-block batches. The maintained registry remains `-d3d -window -nosound`;
+all 1781 manifest/EXE media identities, including the existing INIs, were
+preserved. Binary inspection here only identifies Win98 guest compatibility
+requirements. No driver substitution, guest patch, configuration change,
+clock/rate override or deeper match route was used.
+
+The requested `ALAudio.ALAudioSubsystem` loads the original `ALAudio.dll`,
+`DefOpenAL32.dll`, `vorbisfile.dll`, `vorbis.dll` and `ogg.dll`. Original native
+`ov_open` returns 0; 83 observed positive `ov_read` returns contain nonzero
+PCM from `Music/KR-UT2003-Menu.ogg`. Native OpenAL accepts it: 57 post-copy
+`alBufferData` observations contain nonzero data in 65536-byte, 44100 Hz
+buffers; separate export probes observe queue and play calls. Original
+DefOpenAL uses DirectSound: initialization, cooperative level, primary and
+secondary buffer creation, format selection and looping Play succeed. Its
+secondary ring is 32768 bytes, stereo 16-bit, 22050 Hz. This supersedes the
+old missing-`ov_open` explanation; no required DLL is missing in this fixture.
+
+The output remains silent at sampled menu checkpoints. The original guest
+requests `alSourcef(AL_GAIN, 0)` for its queued music source, and the original
+OpenAL mixer computes zero left/right gains. Both guest and JS views of the
+DirectSound ring agree on zero samples. Focus/foreground queries return the
+main window; loss of focus is not demonstrated as the cause.
+
+The precise observed blocker is ALAudio's fade boundary. Original VA
+`10007375..100073cb` computes the viewport-time delta and clamps it to
+`[0.0001, 1.0]`. At `10007c61..10007ca8`, fade state 1 advances elapsed time
+only for a delta **strictly below 1.0**, then multiplies the base gain by
+`elapsed / duration`. The final read-only probe observes the same tuple on
+156 visits at `10007c83`: delta `0x3f800000` (1.0), duration `0x40400000`
+(3.0), elapsed 0, state 1, base gain `0x3dcccccd` (0.1). At `10007d60`,
+the corresponding 156 computed gains are zero. The initial fade therefore
+does not advance at the observed time step. This is a runtime timing
+dependency under the unchanged default 5000-block/s service model, not an
+established missing Win32/DirectSound/OpenAL implementation. Upstream timing
+calibration and browser audio remain unverified; protected clock/calibration
+code was left untouched. No API fix or synthetic regression is justified by
+these observations.
+
+Evidence: `scratch/runs/ut2003-original-audio-20261211T2932/`, especially
+`diagnostic-v7/causal-probes.json` (accepted PCM),
+`diagnostic-v10/causal-probes.json` (original gain caller), and
+`diagnostic-v11/causal-probes.json` (fade fields/computed gain), with native
+supervisor receipts and exact source/media pins. Tested module SHA-256:
+`c68a2157c2fd170488fdbfa549087182bf85c7ec00c5902bfea0f7fb7490e8cd`.
+Early observer/setup failures and one command whose child closed before its
+ACK are retained separately; their endpoints were closed and never reused.
+The final diagnostic quits normally at batch 401 with no tracked leaks.
+The reviewed main menu and accepted upstream PCM do **not** establish
+nonzero DirectSound output or audible playback. Investigation stops here.
