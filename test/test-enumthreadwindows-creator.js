@@ -11,10 +11,10 @@ const {createHostImports} = require('../lib/host-imports');
 const {makeFixture, iat} = require('../tools/kernel32-native-fixture');
 const u32 = n => [n & 255, n >>> 8 & 255, n >>> 16 & 255, n >>> 24 & 255];
 
-async function run({bytes: suppliedBytes} = {}) {
+async function run({bytes: suppliedBytes, report = true} = {}) {
   const file = process.argv.find(a => a.endsWith('.wasm')) || process.env.WINE_TEST_WASM;
   const bytes = suppliedBytes || (file ? fs.readFileSync(file) : require('./compile-src').compileSrcWasm());
-  console.log('module SHA256=' + crypto.createHash('sha256').update(bytes).digest('hex'));
+  if(report)console.log('module SHA256=' + crypto.createHash('sha256').update(bytes).digest('hex'));
   const module = new WebAssembly.Module(bytes), failures = [];
   let onDestroy,onTicks;
   const observe=host=>{const original=host.destroy_window;host.destroy_window=hwnd=>{
@@ -60,7 +60,7 @@ async function run({bytes: suppliedBytes} = {}) {
   for(const a of actors) {
     const user=call(a,rd(iat('GetModuleHandleA')),str('user32.dll'));
     const kernel=call(a,rd(iat('GetModuleHandleA')),str('kernel32.dll'));
-    for(const name of ['GetCurrentThreadId','GetCurrentProcessId','GetTickCount']) {
+    for(const name of ['GetCurrentThreadId','GetCurrentProcessId','GetTickCount','SetLastError','GetLastError']) {
       a.entries[name]=call(a,rd(iat('GetProcAddress')),kernel,str(name));assert(a.entries[name]);
     }
     for(const name of ['CreateWindowExA','RegisterClassA','DestroyWindow','IsWindow',
@@ -89,8 +89,8 @@ async function run({bytes: suppliedBytes} = {}) {
       payloads(){return Array.from({length:rd(data)},(_,i)=>rd(data+1040+i*8));}};
   }
   const checks=[];
-  const check=(name,fn)=>{try{fn();checks.push({name,pass:true});console.log('PASS '+name);}
-    catch(error){checks.push({name,pass:false});failures.push({name,error:error.stack});console.error('FAIL '+name+'\n'+error.stack);}};
+  const check=(name,fn)=>{try{fn();checks.push({name,pass:true});if(report)console.log('PASS '+name);}
+    catch(error){checks.push({name,pass:false});failures.push({name,error:error.stack});if(report)console.error('FAIL '+name+'\n'+error.stack);}};
   const same=(actual,expected)=>assert.deepEqual(actual.slice().sort((x,y)=>x-y),expected.slice().sort((x,y)=>x-y));
   const enumerate=(actor,kind,id,cb,payload=0x87654321)=>kind==='EnumWindows'?
     api(actor,kind,cb.code,payload):api(actor,kind,id,cb.code,payload);
@@ -105,6 +105,35 @@ async function run({bytes: suppliedBytes} = {}) {
     assert.notEqual(a.root,b.root);
   });
   assert.equal(failures.length,0,'independent setup controls');
+  // Microsoft documents nonzero BOOL continuation and FALSE termination;
+  // EnumWindows explicitly lets the callback supply its caller's last error.
+  // Expected membership comes from the independently created windows above.
+  for(const kind of ['EnumWindows','EnumThreadWindows','EnumChildWindows'])
+    for(const value of [1,2,0x80000000,0xffffffff])
+      for(const stop of [0,1,2])check(kind+' opaque BOOL='+value+' FALSE='+stop,()=>{
+        const cb=callback(a,{value,stop}),expected=kind==='EnumWindows'?[...a.tops,...b.tops]:
+          kind==='EnumThreadWindows'?a.tops:[a.child,a.grandchild];
+        const result=enumerate(a,kind,kind==='EnumThreadWindows'?1:a.root,cb,0xffffffff);
+        assert.equal(new Set(cb.seen()).size,cb.seen().length,'no duplicate callbacks');
+        if(stop){assert.equal(cb.seen().length,stop);assert(cb.seen().every(h=>expected.includes(h)));}
+        else same(cb.seen(),expected);
+        assert(cb.payloads().every(v=>v===0xffffffff));
+        if(kind!=='EnumChildWindows')assert.equal(result,stop?0:1);
+      });
+  for(const error of [0,0x12345678,0xffffffff])check('EnumWindows callback supplied last error '+error,()=>{
+    api(a,'SetLastError',0xdeadbeef);
+    const cb=callback(a,{stop:1,action:[0x68,...u32(error),0xb8,...u32(a.entries.SetLastError),0xff,0xd0]});
+    assert.equal(enumerate(a,'EnumWindows',0,cb),0);
+    assert.equal(cb.seen().length,1);assert.equal(api(a,'GetLastError'),error);
+  });
+  check('EnumWindows nested FALSE retains outer BOOL and callback supplied error',()=>{
+    const inner=callback(a,{stop:1,action:[0x68,...u32(0x87654321),0xb8,...u32(a.entries.SetLastError),0xff,0xd0]});
+    const result=alloc(4),action=[0x6a,0,0x68,...u32(inner.code),0xb8,...u32(a.entries.EnumWindows),0xff,0xd0,
+      0xa3,...u32(result),0x68,...u32(0x12345678),0xb8,...u32(a.entries.SetLastError),0xff,0xd0];
+    const outer=callback(a,{stop:1,action});assert.equal(enumerate(a,'EnumWindows',0,outer),0);
+    assert.equal(rd(result),0);assert.equal(inner.seen().length,1);assert.equal(outer.seen().length,1);
+    assert.equal(api(a,'GetLastError'),0x12345678);
+  });
   for(const caller of actors)for(const owner of actors)for(const payload of [0,0x87654321,0xffffffff])
     check('thread creator='+owner.tid+' caller='+caller.tid+' payload='+payload,()=>{
       const cb=callback(caller);assert.equal(enumerate(caller,'EnumThreadWindows',owner.tid,cb,payload),1);
@@ -175,6 +204,24 @@ async function run({bytes: suppliedBytes} = {}) {
     const cb=callback(a,{action});assert.equal(enumerate(a,'EnumThreadWindows',2,cb),1);
     same(cb.seen(),b.tops);assert.equal(rd(result),0);assert.deepEqual(nested.seen(),[]);
   });
+  for(const kind of ['EnumWindows','EnumChildWindows'])check(kind+' destroys future callback target and reuses retired slot on next walk',()=>{
+    const child=kind==='EnumChildWindows',victim=create(a,child?0x40000000:0,child?a.root:0);
+    const slot=Array.from({length:256},(_,i)=>i).find(i=>main.wnd_slot_hwnd(i)===victim);
+    assert.notEqual(slot,undefined);
+    const operation=[0x68,...u32(victim),0xb8,...u32(a.entries.DestroyWindow),0xff,0xd0];
+    const cb=callback(a,{action:data=>[0x83,0x3d,...u32(data),1,0x75,operation.length,...operation]});
+    const expected=child?[a.child,a.grandchild]:[...a.tops,...b.tops];
+    const result=enumerate(a,kind,a.root,cb);same(cb.seen(),expected);
+    if(!child)assert.equal(result,1);
+    assert.equal(api(a,'IsWindow',victim),0);
+    const replacement=create(a,child?0x40000000:0,child?a.root:0);
+    try {assert.equal(main.wnd_slot_hwnd(slot),replacement,'actual slot reuse after walk');
+      assert.notEqual(replacement,victim,'fresh HWND lifetime');
+      const next=callback(a);enumerate(a,kind,a.root,next);same(next.seen(),[...expected,replacement]);
+      const repeat=callback(a);enumerate(a,kind,a.root,repeat);
+      assert.deepEqual(repeat.seen(),next.seen(),'stable order in unchanged fixture, no general Z-order claim');
+    } finally {assert.equal(api(a,'DestroyWindow',replacement),1);}
+  });
   check('callback destroys itself: continuation still visits remaining creator windows',()=>{
     const victim=create(a), cb=callback(a,{action:[0xff,0x74,0x24,4,0xb8,...u32(a.entries.DestroyWindow),0xff,0xd0]});
     // All enumerated windows are owned by this caller. The callback retires
@@ -190,7 +237,11 @@ async function run({bytes: suppliedBytes} = {}) {
       assert.deepEqual(cb.seen(),[]);if(kind!=='EnumChildWindows')assert.equal(result,kind==='EnumThreadWindows'?0:1);
     }});
   const summary={passed:checks.filter(c=>c.pass).length,failed:failures.length,cases:checks,failures};
-  console.log(JSON.stringify(summary));assert.equal(failures.length,0,JSON.stringify(failures,null,2));return summary;
+  h.hostCtx.stopAudio?.();ctx.stopAudio?.();
+  if(report)console.log(JSON.stringify(summary));
+  if(failures.length){const error=new assert.AssertionError({message:JSON.stringify(failures,null,2),actual:failures.length,expected:0});
+    error.summary=summary;throw error;}
+  return summary;
 }
 if(require.main===module)run().catch(error=>{console.error(error.stack||error);process.exitCode=1;});
 module.exports={run};
