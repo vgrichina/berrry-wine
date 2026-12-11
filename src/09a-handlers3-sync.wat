@@ -503,7 +503,12 @@
   ;; 303: GetParent — STUB: unimplemented
   ;; GetParent(hwnd) — 1 arg stdcall, return parent hwnd or 0
   (func $handle_GetParent (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
-    (i32.store offset=0 (global.get $reg_base) (call $wnd_get_parent_api (local.get $arg0)))
+    ;; Retired rows retain hierarchy during teardown; only live targets may
+    ;; answer the public query. Internal hierarchy helpers keep their policy.
+    (i32.store offset=0 (global.get $reg_base)
+      (if (result i32) (call $wnd_lookup_live (local.get $arg0))
+        (then (call $wnd_get_parent_api (local.get $arg0)))
+        (else (i32.const 0))))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
   )
 
