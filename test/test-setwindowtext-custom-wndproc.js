@@ -151,11 +151,15 @@ async function run() {
       reset(p,2);assert.equal(api(send,h,12,0,s),1);assert.equal(rd(p.log),1);read(h,'Initial caption');assert.equal(pub(h).length,1);
       const n=rd(p.log);assert.equal(api(send,h,0x401,0x12345678,s),0);assert.equal(rd(p.log),n,'ordinary message never enters text branch');
     });
-    if(wide)check('A-to-W retains existing SendMessageA opaque-payload limitation',()=>{
+    if(wide)check('A-to-W public sends translate input for the Unicode procedure',()=>{
       const ansi=str('Opaque ANSI');reset(p,0);
       assert.equal(api('SendMessageA',h,12,0,ansi),1);const direct=events(p)[0];
+      assert.notEqual(direct.lp,ansi);assert.equal(direct.before,0x0070004f);assert.equal(direct.after,0x0070004f);
       reset(p,0);assert.equal(api('SetWindowTextA',h,ansi),1);assert.equal(rd(p.log),1);
-      assert.deepEqual(events(p)[0],direct);read(h,'Initial caption');assert.equal(pub(h).length,0);
+      const set=events(p)[0];assert.notEqual(set.lp,ansi);
+      assert.deepEqual([set.hwnd,set.wp,set.before,set.after,set.result,set.caption],
+        [direct.hwnd,direct.wp,direct.before,direct.after,direct.result,direct.caption]);
+      read(h,'Initial caption');assert.equal(pub(h).length,0);
     });
     check(key+' accept owns result without caption mutation',()=>{
       reset(p,0);wr(p.log+20,0x40000001);const before=snapshot(h);

@@ -1342,8 +1342,8 @@
               (i32.eq (call $wnd_get_thread (local.get $arg0))
                       (global.get $current_thread_id)))))
       (then
-        (i32.store (global.get $reg_base) (call $wnd_send_message
-          (local.get $arg0) (i32.const 0x000C) (i32.const 0) (local.get $arg1)))
+        (i32.store (global.get $reg_base) (call $wnd_send_settext_ansi
+          (local.get $arg0) (i32.const 0) (local.get $arg1)))
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))

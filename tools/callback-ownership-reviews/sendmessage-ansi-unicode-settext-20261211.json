@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_SendMessageA",
+      "baseSHA256": "252e1d7dae1d4b169e457e1ad5f548a86b6efdc7116d5bfd0afd522143336863",
+      "sha256": "7efa0d6656860d00875ec96a43c28031de533799a6677af012b0e1e6d4ccf314",
+      "reason": "20261211 current-thread ANSI WM_SETTEXT input conversion review. After unchanged foreign-thread/native/builtin/dialog/Win16 routing, the Unicode guest-proc branch keeps the original public stdcall frame while wnd_send_settext_ansi owns its heap copy in WAT locals. Existing wnd_send_message invocation identity, bounded run and exact stdcall restoration remain authoritative and unchanged. Nested sends allocate independent buffers; completed return frees only the local copy; a bounded incomplete converted send traps before free or partial public return for existing host-quiescent recovery, preserving full callback LRESULT and public ESP; no target/caption access follows callback destruction or replacement. Same-encoding subclasses retain wnd_unicode_get metadata; mixed-encoding subclass metadata and CallWindowProc translation remain outside scope. Native W-to-A path and generic output translation unchanged. Whole canonical public RegisterClassExW/CreateWindowExW/IsWindowUnicode guest x86 proof and controls are retained in run sendmessage-ansi-to-unicode-settext-20261211T3148. General ownership remains pending."
+    }
+  ]
+}

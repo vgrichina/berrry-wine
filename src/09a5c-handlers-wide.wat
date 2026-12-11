@@ -639,6 +639,34 @@
     (i32.and (call $is_wndproc_marker (local.get $proc))
              (i32.ne (local.get $proc) (global.get $WNDPROC_DIALOG))))
 
+  ;; Current-thread WM_SETTEXT into a guest procedure. WINDOW_UNICODE_TABLE
+  ;; is the dispatcher's encoding metadata (also retained by same-encoding
+  ;; subclasses). Keep the converted input in this invocation's WAT locals,
+  ;; across the owned synchronous callback, never in global message scratch.
+  ;; Callers admit the target before entering; NULL remains NULL. The existing
+  ;; converter supplies the emulator's ANSI code-page mapping, not UTF-8.
+  (func $wnd_send_settext_ansi (param $hwnd i32) (param $wParam i32) (param $text i32) (result i32)
+    (local $buf i32) (local $n i32) (local $payload i32) (local $result i32)
+    (local.set $payload (local.get $text))
+    (if (i32.and (i32.ne (local.get $text) (i32.const 0))
+                 (i32.ne (call $wnd_unicode_get (local.get $hwnd)) (i32.const 0)))
+      (then
+        (local.set $n (i32.add (call $guest_strlen (local.get $text)) (i32.const 1)))
+        (local.set $buf (call $heap_alloc (i32.shl (local.get $n) (i32.const 1))))
+        (if (i32.eqz (local.get $buf)) (then (return (i32.const 0))))
+        (drop (call $ansi_to_wide (local.get $text) (local.get $buf) (local.get $n)))
+        (local.set $payload (local.get $buf))))
+    (local.set $result (call $wnd_send_message
+      (local.get $hwnd) (i32.const 0x000C) (local.get $wParam) (local.get $payload)))
+    (if (local.get $buf)
+      (then
+        ;; A bounded incomplete send is not a callback return. Do not release
+        ;; its input or hand a partial result to the public caller; the same
+        ;; host-quiescent recovery as a trapped synchronous callback applies.
+        (if (i32.eqz (global.get $wnd_send_completed)) (then (unreachable)))
+        (call $heap_free (local.get $buf))))
+    (local.get $result))
+
   ;; SendMessageW — the A path owns dispatch. Only the text-bearing messages
   ;; differ, and only when the target is one of our own controls: XP Sound
   ;; Recorder fills its format combo with CB_ADDSTRING of LoadStringW text, and

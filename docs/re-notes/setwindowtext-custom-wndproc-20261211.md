@@ -51,6 +51,13 @@ route preserves that separate limitation, explicitly compared with public
 SendMessageA in the test. Default caption parity for that mismatched A-to-W
 combination is not claimed or silently extended.
 
+Follow-up: the A-to-Unicode WM_SETTEXT input limitation above describes this
+original repair. The [current-thread ANSI input conversion repair](sendmessage-ansi-unicode-settext-20261211.md)
+now translates SendMessageA and SetWindowTextA input for real Unicode guest
+procedures, with independent public proof. Its retained BEFORE evidence keeps
+the original opaque control; the maintained test now requires exact translated
+UTF-16. Other scope limits above remain unchanged.
+
 `test/test-setwindowtext-custom-wndproc.js` compiles the complete canonical
 source by default, or accepts an explicit module. It loads a generated PE,
 resolves public USER exports, calls actual RegisterClassA/W and CreateWindowExA/W,
