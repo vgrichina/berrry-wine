@@ -1298,3 +1298,64 @@ Nothing call-shaped is worth a mechanism here.
 ### Redundant installer ZIP reclaimed (2026-11-01)
 
 The coordinator removed the 645,596,503-byte retained ZIP after freshly verifying its SHA-256 `992b3d9054ff089f40dba40debd0fe902117c1a21f80d7e34678ae3313c9ff80` and comparing all 56 file members byte-for-byte by SHA-256 against the unchanged retained `20261031T2058Z-icewind-install/original-source/` extraction. Installed files and original extraction remain available. Recovery uses `scratch/runs/20261031T2045Z-icewind-recovery/recover-package.py` and [the standalone source ZIP](https://archive.org/download/icewind_dale_eng_demo/icewind_dale_eng_demo.zip), with the pinned hash above. Evidence: `scratch/runs/20261101-coordinator-reviewed-compression/icewind-zip-reclaimed.json`. Free disk rose to 2,674,139,136 bytes; no game execution or new gameplay claim.
+
+### 2026-12-11 original installer: cloned shift/IMUL context corruption
+
+Run `icewind-original-setup-runtime-fix-20261211T3516` starts from the retained
+56 original source files, without downloading the archive again or changing
+any guest instructions, cabinets, KEY/BIF files or configuration. The recovered
+original `_INS5576._MP` remains SHA-256
+`a8657371f03e2e66db951c3dcd3aeb42c576894908ca2eb1b3806aa0404cb083`.
+Guest tracing here establishes required emulator behavior only.
+
+The recovered engine's garbled `_ISUSER.DLL` error was caused by R2 compiler
+metadata corruption, not an established missing DLL prerequisite. The same
+failed optional DLL load occurs on successful interpreted runs. Enabling only
+R2 (`--uop-opt=0x800`) reproduces the error; default optimization with only R2
+disabled reaches Welcome. Restricting translation to the engine head at
+`0x474ca5` reproduces it too. Its heap-tag helper calls a shared byte-parity
+loop through cloned call contexts.
+
+Instruction records reserve +228/+232 for R2 context/callee context. Recipe
+construction still wrote unused 20-byte overflow references at +216 for shifts
+and IMUL, zeroing those fields. The result recipe retained a cloned producer
+name but instruction emission used the guest address after losing its context.
+The consuming branch consequently read another, uninitialized temporary.
+Removing the unused CF/OF reference writes preserves context; actual flag
+consumers already use demand tags 8/9 and need no stored references there.
+
+`test/test-uop-context-flags.js` checks exact numeric parity and signed IMUL
+overflow results, finite return, and that R2 actually clones a context. Before
+the repair, interpreter and optimization-mask-zero return parity `[0,1]`, but
+R2 returns `[1,1]`. After the repair the authentic engine with default
+optimization visibly reaches Welcome, License and Recommended setup, then
+starts writing the actual installed payload. No installed INI is synthesized.
+
+The original launcher still fails separately at the default clock. It sets
+an initialization deadline of `GetTickCount()+120000` at `0x402fb0`.
+Its WM_TIMER path at `0x4030b1` sees that deadline expire during decompression,
+calls the cancellation path, destroys the window, and posts WM_QUIT. The
+progress callback observes WM_QUIT, returns -1, and the launcher stores -11 at
+`0x4107f4` before reporting Error112. ReadFile/WriteFile succeed; disk-full is
+not the demonstrated cause. The repaired build reproduces this launcher
+failure. No clock-rate override or deadline bypass was used, so this is not
+proof that original Setup reaches its wizard end to end. The recovered-engine
+wizard is a separately identified execution. No narration/gameplay claim is
+made by this installer task.
+
+The bounded recovered-engine Recommended run subsequently reached the actual
+**Setup Complete** screen at batch 45000. Ordinary wizard input selected Next,
+accepted License, retained Recommended/CPU/destination/program-folder defaults,
+and answered No to the optional DirectX reinstall prompt. The game launch
+checkbox remained unchecked; Finish was not pressed. This proves the final
+installer screen, not a guest-exit or subsequent game launch.
+
+The guest wrote the missing **449-byte installed `icewind.ini`**, including
+Alias, CacheSize and Hector Type entries, via WritePrivateProfileStringA and
+WritePrivateProfileSectionA. Its SHA-256 is
+`eec07e40a941ea22c9ebf19631250bac021ecc57cdb8b251b3506b2c004be9fb`;
+it contains real CRLF bytes. The suffix/prefix-limited VFS export retains that
+file, keymap.ini and language.ini only, rather than duplicating the source
+cabinet or installed payload. The 316-byte cabinet INI was not substituted.
+The focused regression passes all 16 combinations (parity/IMUL, interpreter,
+mask zero, R2 only and default mask, each under both clock modes).

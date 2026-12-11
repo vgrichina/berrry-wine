@@ -35,8 +35,10 @@
   ;;   +0 a  +4 next  +8 kind  +12 op  +16 w  +20 cc  +24 target  +28 n
   ;;   +32 sw  +36 signed  +40 flags  +44 block  +48 loop position  +52 len
   ;;   +56 op0  +80 op1  +104 op2   (24 bytes each, see $uc_opr)
-  ;;   +128 recipe kind  +132 recipe w  +136 A  +156 B  +176 R  +196 CFV
-  ;;   +216 OFV   (refs, 20 bytes each, see $uc_ref_new)
+  ;;   +128 recipe kind  +132 recipe w  +136 A  +156 B  +176 R
+  ;;     (refs, 20 bytes each, see $uc_ref_new)
+  ;;   +228 R2 context  +232 call callee context. CF/OF use demand tags 8/9,
+  ;;     not stored refs: a 20-byte OF ref at +216 would overwrite contexts.
   ;; Operand: +0 t (0 none, 1 reg, 2 mem, 3 imm)  +4 r | base  +8 part | idx
   ;;   +12 sc  +16 imm | disp  +20 w.  part: 0 d, 1 w, 2 l, 3 h.
   ;; Kinds: 0 unsup 1 alu 2 inc 3 dec 4 test 5 mov 6 lea 7 nop 8 xchg 9 cwde
@@ -1983,10 +1985,6 @@
         (i32.store offset=128 (local.get $R) (i32.const 9))
         (call $uc_ref_set (i32.add (local.get $R) (i32.const 176)) (i32.const 1) (local.get $a)
                           (i32.const 6) (i32.const 0) (i32.const 0))
-        (call $uc_ref_set (i32.add (local.get $R) (i32.const 196)) (i32.const 1) (local.get $a)
-                          (i32.const 8) (i32.const 0) (i32.const 0))
-        (call $uc_ref_set (i32.add (local.get $R) (i32.const 216)) (i32.const 1) (local.get $a)
-                          (i32.const 9) (i32.const 0) (i32.const 0))
         (return)))
     (if (i32.eq (local.get $k) (i32.const 14))
       (then
@@ -1994,8 +1992,6 @@
         (i32.store offset=132 (local.get $R) (i32.const 32))
         (call $uc_ref_set (i32.add (local.get $R) (i32.const 176)) (i32.const 0)
                           (i32.load offset=4 (local.get $O0)) (i32.const 0) (i32.const 0) (i32.const 0))
-        (call $uc_ref_set (i32.add (local.get $R) (i32.const 216)) (i32.const 1) (local.get $a)
-                          (i32.const 9) (i32.const 0) (i32.const 0))
         (return))))
 
   ;; ------------------------------------------------------- the region --
