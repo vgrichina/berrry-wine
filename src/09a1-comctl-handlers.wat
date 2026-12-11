@@ -1595,6 +1595,47 @@
 
   ;; GetWindowTextLengthA(hwnd) → length in chars (no NUL).
   (func $handle_GetWindowTextLengthA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
+    (local $wp i32) (local $ret i32) (local $sp i32) (local $valid i32)
+    ;; Cached captions do not establish a live HWND. Retired guest rows
+    ;; outrank a lingering host publication; host-only targets remain valid.
+    (if (i32.and (i32.ne (local.get $arg0) (i32.const 0))
+                 (i32.eqz (call $wnd_lookup_retired (local.get $arg0))))
+      (then
+        (local.set $valid (call $wnd_lookup_live (local.get $arg0)))
+        (if (i32.eqz (local.get $valid))
+          (then (local.set $valid (call $host_get_window_info
+            (local.get $arg0) (i32.const 4)))))))
+    (if (i32.eqz (local.get $valid))
+      (then
+        (i32.store (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 8)))
+        (return)))
+    ;; Same-process guest procedures (including subclasses and native DLLs)
+    ;; own the answer. Turn this ret+HWND frame into SendMessage's four-arg
+    ;; frame, retaining the original continuation and final ESP. Dispatch and
+    ;; owner-thread delivery then use the existing message path, with no
+    ;; shared query result or post-callback access to a possibly destroyed HWND.
+    ;; The Win16 call32 bridge cannot carry a redirected Win32 frame; retain
+    ;; its existing control/caption behavior. W delegates here: message 14
+    ;; carries no text pointers, so procedure encoding needs no conversion.
+    (local.set $wp (call $wnd_table_get (local.get $arg0)))
+    (if (i32.and (i32.eqz (global.get $code16))
+          (i32.and (i32.ne (local.get $wp) (i32.const 0))
+                   (i32.lt_u (local.get $wp) (global.get $WNDPROC_BUILTIN))))
+      (then
+        (local.set $sp (i32.load offset=16 (global.get $reg_base)))
+        (local.set $ret (call $gl32 (local.get $sp)))
+        (local.set $sp (i32.sub (local.get $sp) (i32.const 12)))
+        (i32.store offset=16 (global.get $reg_base) (local.get $sp))
+        (call $gs32 (local.get $sp) (local.get $ret))
+        (call $gs32 (i32.add (local.get $sp) (i32.const 4)) (local.get $arg0))
+        (call $gs32 (i32.add (local.get $sp) (i32.const 8)) (i32.const 0x000E))
+        (call $gs32 (i32.add (local.get $sp) (i32.const 12)) (i32.const 0))
+        (call $gs32 (i32.add (local.get $sp) (i32.const 16)) (i32.const 0))
+        (call $handle_SendMessageA (local.get $arg0) (i32.const 0x000E)
+          (i32.const 0) (i32.const 0) (i32.const 0) (local.get $name_ptr))
+        (return)))
     (if (call $ctrl_table_get_class (local.get $arg0))
       (then
         (i32.store offset=0 (global.get $reg_base) (call $control_wndproc_dispatch
