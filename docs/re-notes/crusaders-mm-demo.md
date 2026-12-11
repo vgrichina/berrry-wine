@@ -1,5 +1,54 @@
 # Crusaders of Might and Magic (demo)
 
+## Fresh default D3D title verified, 2026-12-11
+
+On main `fc449be49a9b8c0d6d85c43acb96ad2f6884e6fe`, a fresh Node
+24.18.1 registered CLI run reached the actual illustrated **Crusaders of
+Might and Magic Demo title**, personally reviewed at batch 105502. It used
+the original recovered 356-file installation, default clock, batch size and
+headless renderer, and the original **gfx_d3d.dll** selected by focused
+Enter down at 500 / up at 501. No software guest DLL, timing change,
+snapshot, guest patch or automatic dialog answer was used. This is a D3D
+guest / default headless GPS executor observation, not a new browser/WebGL
+or playable-gameplay claim.
+
+A read-only preload hook hashed the exact Wasm buffer returned to the loader:
+SHA-256 `04160ae19f0adaf6e4857ccc02194f715e2c663bcb67fab97eeb63f7c61c3f34`,
+2,755,340 bytes. It also recorded host-source reads as they loaded; all 149
+tracked host-source reads match the recorded main commit. All 157 inputs in
+the matching build facts match that commit, and all 356 installed payload
+hashes still match the released2884 media manifest. The identical module is
+already retained at `scratch/runs/starcraft-loading-20261211T2876/tested.wasm.gz`;
+no duplicate module or media was copied.
+
+Completed control requests distinguish the earlier ACK failure from a guest
+stall: use 10000-batch slices through 55502, then 5000-batch slices through
+105502, each with the unchanged 60000-ms ACK deadline. The longest completed
+request was 45437 ms (100502 -> 105502). Texture ZIP reads advance, the main
+thread executes in `uz.dll` during loading, and the Miles thread alternates
+between runnable and event-wait states. By 105502 the main PC maps to original
+`gfx_d3d.dll:0x10005bea`, the GPS bridge has consumed 40449 records and shown
+8087 presents, with zero stale presents. Thus no post-DLL startup API/resource
+blocker is demonstrated on this main; the prior single 50000-step request's
+UNKNOWN completion remains a controller-limit observation. Its closed scope
+was never reused. The first meaningful-frame boundary was not sampled exactly;
+105502 is the verified title checkpoint.
+
+One subsequent balanced title click was queued at 105512/105513, but by
+105613 the capture still shows the title and cursor, and the trace has not
+proved dispatch of the button pair. Menu access and playable input remain
+unverified. A final read-only observer incorrectly called `.map` on the thread
+collection; that TypeError closed the controller with exit 1 after the saved
+captures (guest close reported 0). The supervisor reports `leaked:false` and
+all tracked/receiver PIDs are absent. An initial stdin-closed, unstepped scope
+was separately terminated (143, `leaked:false`); it was never reused. Both
+failures are retained, and no new guest run followed the title verdict.
+
+Evidence: `scratch/runs/crusaders-postdll-20261211T2896/`, including load-time
+identity records, command/ACK journal, loader/scheduler/display observations,
+two reviewed title captures, source/media audit and terminal supervisor receipts.
+Only this note changed; no runtime fix or new build was necessary.
+
 ## Original media recovered, 2026-12-11
 
 The missing fixture is recoverable from the public 3DO demo archived as
