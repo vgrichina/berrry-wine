@@ -555,7 +555,12 @@
   (func $handle_SetClassLongA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     ;; Teardown retains the class mapping after HWND retirement. Do not let
     ;; that stale target mutate its live siblings' shared class record.
-    (if (call $wnd_lookup_retired (local.get $arg0))
+    ;; class_extra_addr also serves WORD callers. A Win32 LONG must fit wholly
+    ;; inside the existing class-extra stride, without touching the next class.
+    ;; Counts remain metadata; this neither allocates nor resizes extra storage.
+    (if (i32.or (call $wnd_lookup_retired (local.get $arg0))
+          (i32.and (i32.ge_s (local.get $arg1) (i32.const 0))
+            (i32.gt_u (local.get $arg1) (i32.sub (global.get $CLASS_EXTRA_STRIDE) (i32.const 4)))))
       (then
         (i32.store offset=0 (global.get $reg_base) (i32.const 0))
         (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
