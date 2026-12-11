@@ -121,7 +121,9 @@ async function main(module) {
    const last=a.call(a.rd(iat('GetLastError')));
    check(label+' HWND',()=>assert.equal(result,expected>>>0));
    check(label+' no mutation',()=>assert.deepEqual(after,before));
-   check(label+' no host effects',()=>assert.deepEqual(effects,[]));
+   check(label+' read-only foreign query only',()=>assert.deepEqual(effects,
+     parent && !e.wnd_lookup_live(parent) && !e.wnd_lookup_retired(parent)
+       ? [['get_dialog_item',parent|0,id|0]] : []));
    check(label+' inherited LastError',()=>assert.equal(last,0x12345678));
    console.log('OBS '+JSON.stringify({label,parent,id,result,last}));
  }

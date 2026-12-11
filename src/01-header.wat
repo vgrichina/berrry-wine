@@ -219,6 +219,8 @@
   (import "host" "get_window_text_length" (func $host_get_window_text_length (param i32) (result i32)))
   ;; get_window_text_length(hwnd) → length in chars (no NUL).
   (import "host" "get_window_related" (func $host_get_window_related (param i32 i32) (result i32)))
+  ;; Exact read-only child-ID lookup in live USER metadata; full DWORD ID.
+  (import "host" "get_dialog_item" (func $host_get_dialog_item (param i32 i32) (result i32)))
   (import "host" "find_window" (func $host_find_window (param i32 i32 i32 i32 i32) (result i32)))
   ;; find_window(parent, after, classWA, titleWA, wide): shared desktop query;
   ;; strings are in the caller's memory. -1 means no host desktop available.

@@ -1135,6 +1135,12 @@
     ;; makes later APIs like SetWindowTextA report success against a non-window,
     ;; which hides missing-template/control bugs from the app.
     (local.set $result (call $ctrl_find_by_id (local.get $arg0) (local.get $arg1)))
+    ;; Local parent/ID/duplicate selection remains entirely in the helper.
+    ;; A live foreign parent's children belong to another USER table.
+    (if (i32.and (i32.eqz (local.get $result))
+                 (i32.eqz (call $wnd_lookup_live (local.get $arg0))))
+      (then (local.set $result
+        (call $host_get_dialog_item (local.get $arg0) (local.get $arg1)))))
     ;; DestroyWindow retires a control before unlinking its ID record. Keep
     ;; the helper's current ID/duplicate ordering, but never return that HWND.
     (if (call $wnd_lookup_retired (local.get $result))
