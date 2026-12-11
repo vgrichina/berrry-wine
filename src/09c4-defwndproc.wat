@@ -1235,10 +1235,11 @@
           (then (call $wnd_min_set (local.get $hwnd) (i32.const 0)) (return)))
         (call $wnd_max_set (local.get $hwnd) (i32.const 0))
         (return)))
-    ;; SW_SHOWNORMAL / SW_NORMAL (1) and SW_SHOWDEFAULT (10) ask for the normal
-    ;; size and position outright.
+    ;; SW_SHOWNORMAL (1), SW_SHOWNOACTIVATE (4), and resolved default (10)
+    ;; restore normal size. Command 4 differs in activation, not min/max state.
     (if (i32.or (i32.eq (local.get $cmd) (i32.const 1))
-                (i32.eq (local.get $cmd) (i32.const 10)))
+          (i32.or (i32.eq (local.get $cmd) (i32.const 4))
+                  (i32.eq (local.get $cmd) (i32.const 10))))
       (then
         (call $wnd_min_set (local.get $hwnd) (i32.const 0))
         (call $wnd_max_set (local.get $hwnd) (i32.const 0)))))

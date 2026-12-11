@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/renderer.js",
+      "name": "host-file",
+      "baseSHA256": "73578e5497c18999be66490659f832f8b34ac9cb5343bc3e15989c6093689270",
+      "sha256": "499c12b567e346b436b8e971c03ae7e8c0fc0b9bccd48ce9b739b0dbe147f1ac",
+      "reason": "Review 20261211 ShowWindow whole API batch: existing showWindow synchronous state transition only. SW_SHOW/SW_SHOWNA retain an already iconic surface using the same existing minimize path; SW_SHOWNOACTIVATE restores the saved maximized rectangle as SW_SHOWNORMAL does. No guest callback, continuation, registration, memory owner, export, allocation or endpoint lifetime added. Existing invalidation/scheduleRepaint ownership unchanged; no new retained state. Public PE/x86 baseline exposes stale min/max and renderer visibility; whole command/target matrix and existing placement/position/lifecycle controls validate the candidate."
+    }
+  ]
+}
