@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "lib/apps.js",
+      "name": "host-file",
+      "baseSHA256": "d741f53f934dc9c6656499f2ee613ca4d8b072d12557e64e8e610d95301b3f97",
+      "sha256": "bde287a02ce86173521247f35d09312611c2d6c89f11f01368b936dc47286b3d",
+      "reason": "Anachronox CLI-only modeled CPU registration covers measured original 50 ms Miles callback demand. Only the numeric app capacity and its explanatory comment change; callback producers, identities, lifetime and retirement are unchanged."
+    }
+  ]
+}

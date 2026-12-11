@@ -137,3 +137,114 @@ importer, so the imports fell to WAT stubs. ba75c9afb adds the standard-search
 fallback (`dependencyLookups` in lib/process-boot.js). Now anoxsnd.dll and
 mp3dec.asi bind the real mss32.dll and a 60 s run is on "One Moment......"
 loading the game DLLs. Evidence `scratch/runs/20261210T0630Z-corpus-fixes/`.
+
+## Current-main startup blocker (2026-12-11, Anox3620)
+
+Evidence: `scratch/runs/anachronox-opening-dialogue-runtime-fix-20261211T3620/`.
+The initially empty installed fixture was recovered from the original documented
+`win-98-games-a-d.-7z/Win98_Games-A-D.7z` source. The complete 7,169,873,753-byte
+archive matched recorded MD5 `7610b389f075be9f4ea8b521157e87d2` and SHA-1
+`c53417bcc617790d9671ec385c49ee6f018846c9`. Only the Anachronox original media
+was extracted; all 114 nonempty cabinet descriptors passed MD5 checks, and
+97 original game files were restored (installer support excluded). The generated
+96-companion manifest passes its check; fetch-fixture now reports local-complete
+(presence/recorded sizes), with independent hashes retained in this run.
+The large outer archive was removed after verified recovery; original cabinet
+media and a pinned recovery recipe remain. **This is cabinet recovery, not proof
+that the native InstallShield installer works. The installer was not executed.**
+
+Original default startup on main `755feb902e4cd250a2f718b3cad3ba8e6b55c134`
+(module SHA-256 `c4269e9e3d347a18f3b4b1946e0939535d5f27749beb50d0d6f1aae51842d753`,
+all 157 compiler inputs independently matched to that commit) stalls before the
+main menu. The CLI uses maintained software GL, registered service clock at
+5,000 blocks/s, ordinary cooperative threads, and genuine unchanged Miles and
+plugin DLLs. Escape at batch 202000 leaves the black One Moment waiting screen,
+which remains visible through batch 315170. No New Universe or dialogue advance is established.
+
+The main thread drains PeekMessage(PM_NOREMOVE), GetMessage, TranslateMessage
+and DispatchMessage before reaching frame work at anox.exe `0x458e59`.
+Its NULL-HWND USER timer ID 4097 has period 50 ms and original Miles TIMERPROC
+`0x21113680`. Built-in hit counters over the final 100 batches record 67
+callback entries, 67 returns, zero frame-work visits, 408,009 paid main-thread
+blocks and 92,747 guest ms (including sibling work). No multimedia timer
+registration is active then. The callbacks return; sample completion and
+dialogue scheduling are not demonstrated faults.
+
+A run-local authored x86 public SetTimer/PeekMessage/GetMessage/DispatchMessage
+probe, with a 6,000-block callback and the same 50 ms period, reproduces 100
+consecutive callbacks and no empty queue at the registered 5,000 blocks/s.
+Each callback returns exactly once; KillTimer empties the queue, clock reads
+are stable, and every interpreted block is charged. Its desired empty-queue
+assertion is RED, but this is **a capacity regression, not proof of an API
+contract violation**. Existing timer phase/coalescing contracts deliberately
+permit starvation when a callback costs more than its period (also documented
+in gta3.md). No timer change or CPU/clock override was made in that run. It
+stopped awaiting clarification about a registered capacity correction; there
+is no accepted fix or GREEN/original-after claim in that historical run.
+
+The first scope closed after an investigator diagnostic used Object.fromEntries
+on the plain-object module map; this was a harness mistake, not a guest fault.
+A fresh second scope supplied the observations above and closed with quit ACK,
+game/controller/native exit zero, both output EOFs and no leaked processes.
+The enclosing exec subsequently returned 143 for an **unknown reason**, so
+the historical outer scope must not be reported as exit zero. All 97 original
+game files match their restored hashes after both runs.
+
+## Registered startup capacity (2026-12-11, Anox3640)
+
+Evidence: `scratch/runs/anachronox-registered-capacity-startup-fix-20261211T3640/`.
+The owner explicitly authorized an evidence-based registered CPU correction.
+Fresh Node 24 full builds on main `42495fe30` reproduce the earlier overload:
+at the original registered 5,000 blocks/s, startup still shows One Moment at
+batch 315170. The next 100 batches have 68 original Miles callback entries,
+68 returns, zero frame-work visits, 407,499 paid main blocks and 463,225 paid
+aggregate blocks over 92,645 guest ms, with no added idle ms. This bounded
+window averages about 6,812 aggregate blocks per callback, implying roughly
+136,243 blocks/s just for the recurring 50 ms demand. It is an average including
+sibling work and partial callback boundaries, not a worst-case callback bound.
+
+`cliCpuBlocksPerSecond: 500000` gives the unchanged callback and foreground work
+headroom. This is the existing CLI service-capacity registration, not a timer
+fix or an x86 MHz estimate. Every interpreted block remains charged; timer
+periods, deadlines, coalescing, cancellation, callback code and default audio
+are unchanged. There are no command-line clock/rate overrides, startup mappings,
+audio bypasses, guest patches, optimizer flags or loaded snapshots.
+
+The original default software-GL/cooperative run reaches the main menu at
+batch 206140 after ordinary Escape input. New Universe accepts the recentred
+cursor click and opens the Whitendon loading screen. In the actual original
+run, batches 205537..205539 retire another 8,275 aggregate blocks while guest
+time goes from 1958285 to 1958302, still before the unchanged next timer deadline
+1958310. Callback entries/returns remain balanced at 546/546 and frame work has
+advanced to 434. Thus the original guest, as well as an authored probe, has
+useful paid work in a not-yet-due interval.
+
+`test/test-anachronox-registered-capacity.js` loads an authored PE through the
+checked loader and uses public x86 USER thunks with real thread ID 1. Its
+6,000-block callback at the former default returns 100 times without an empty
+queue (RED); with the registered capacity it costs 12 guest ms and the queue
+empties (GREEN). Another 907 paid blocks finish at ms 63 before deadline 100;
+that next deadline still fires, and cancellation and stable reads pass. The
+same final test file is RED against the Git-pinned original registry and GREEN
+against the candidate registry. Thirteen maintained clock/thread/timer/boot/
+LoadPE tests and the locked Node 24 full build pass. The optional legacy
+`test-user-timer-interval.cjs` diagnostic WIP fails its extraction dependency;
+it is retained as a failed diagnostic, not counted as a production regression.
+Its source already declares intentionally unresolved interval assertions.
+
+New Universe reaches Fatima's **“Hi there.”** at batch 427280. Moving the
+virtual cursor upward with `relmousemove:0:-75`, then one centred button
+down/up gesture advances it to **“Welcome to the playable demo of Anachronox.”**
+at batch 428520. The existing click-handler and line-advance counters each
+record exactly one hit. Quit is the next command: no second dialogue response,
+movement or deeper progression. All 97 installed original-file and 10 original
+media pins remain unchanged; the 96-companion manifest passes. Native installer
+execution/validation remains unestablished; cabinet recovery is not installation
+acceptance.
+
+The original-after scope has quit ACK, game/controller/native exit zero, both
+output EOFs and no tracked leak. Its enclosing exec returns 143 for an unknown
+reason, as does one focused-test outer scope whose five tests and native root
+all exit zero. These outer results are preserved explicitly; neither they nor
+the historical Anox3620 outer143 are relabelled as zero. The preliminary
+missing-module harness failure and one slot-admission timeout are also retained.
