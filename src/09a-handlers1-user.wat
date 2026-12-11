@@ -1217,6 +1217,13 @@
   (func $handle_SetWindowLongA (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $wndproc i32) (local $thunk_idx i32) (local $thunk_api i32)
     (local $slot i32) (local $dialog_marked i32)
+    ;; Teardown retains metadata after retirement. Reject that lifetime before
+    ;; any setter; live destruction callbacks and absent-HWND policy still pass.
+    (if (call $wnd_lookup_retired (local.get $arg0))
+      (then
+        (i32.store offset=0 (global.get $reg_base) (i32.const 0))
+        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     ;; SetWindowLongA(hWnd, nIndex, dwNewLong) — nIndex is signed
     ;; GWL_WNDPROC=-4, GWL_USERDATA=-21, GWL_STYLE=-16, GWL_EXSTYLE=-20, GWL_ID=-12
     ;; Also positive indices for dialog extra bytes (DWLP_USER etc.)
