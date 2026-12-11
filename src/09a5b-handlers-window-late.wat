@@ -3234,6 +3234,16 @@ GetTopWindow(hWnd) — 1 arg stdcall
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
         (return)))
+    ;; The selected stock EDIT procedure consumes UTF-16. Deliver the
+    ;; original W input, avoiding a W-to-A-to-W round trip through the A API.
+    (if (call $stock_settext_is_wide (local.get $ctrl))
+      (then
+        (i32.store (global.get $reg_base) (call $wnd_send_message
+          (local.get $ctrl) (i32.const 0x000C) (i32.const 0) (local.get $arg2)))
+        (if (i32.eqz (global.get $wnd_send_completed)) (then (unreachable)))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16)))
+        (return)))
     (if (i32.ge_u (local.get $arg2) (i32.const 0x10000))
       (then
         (local.set $n (i32.add (call $guest_wcslen (local.get $arg2)) (i32.const 1)))

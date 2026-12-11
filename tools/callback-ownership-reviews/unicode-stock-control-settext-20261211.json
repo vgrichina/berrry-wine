@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_SendMessageA",
+      "baseSHA256": "3a27b9336cf8709865291ef58a755c6b6a2358a39aa066f07c26e1e971b4cbd6",
+      "sha256": "a5f3c4e38f3ff737f84b6f09e711448d994014be8438e3fb71246688a58113ff",
+      "reason": "Scoped 20261211 stock SETTEXT encoding review: only current Win32 ANSI input to WAT stock EDIT-family procedures (CTRL_NATIVE, builtin or saved-system-class marker; never an executable guest/native DLL procedure) uses existing invocation-local wnd_send_settext_ansi before builtin dispatch. W entry, guest procedures, other messages, foreign/thread transport and Win16 retain routing. The stock predicate reflects actual procedure encoding, not internal byte storage. Existing helper completion guard, full result, independent nested allocation lifetime and synchronous callback identity/stack guards remain authoritative. No new callback frame or continuation and no target lookup after guest callback. Public canonical generated-PE proof in unicode-stock-control-settext-20261211T3168; general ownership remains pending."
+    }
+  ]
+}

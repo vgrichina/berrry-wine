@@ -350,6 +350,13 @@
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
+    (if (call $stock_settext_is_wide (local.get $arg0))
+      (then
+        (i32.store (global.get $reg_base) (call $control_wndproc_dispatch
+          (local.get $arg0) (i32.const 0x000C) (i32.const 0) (local.get $arg1)))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     (if (i32.ge_u (local.get $arg1) (i32.const 0x10000))
       (then
         (local.set $text_gp (call $heap_alloc
@@ -525,6 +532,11 @@
     (if (i32.and (call $ctrl_is_subclassed (local.get $hwnd))
                  (i32.ne (call $wnd_unicode_get (local.get $hwnd)) (i32.const 0)))
       (then (return (i32.const 0))))
+    ;; Reuse the stock procedure contract already used by CallWindowProcW.
+    ;; Only SETTEXT changes here; other message conversion stays unchanged.
+    (if (i32.eq (local.get $msg) (i32.const 0x000C))
+      (then (return (call $wmsg_narrow_in
+        (local.get $hwnd) (local.get $msg) (i32.const 0) (local.get $lParam)))))
     (local.set $n (i32.add (call $guest_wcslen (local.get $lParam)) (i32.const 1)))
     (local.set $buf (call $heap_alloc (local.get $n)))
     (if (i32.eqz (local.get $buf)) (then (return (i32.const 0))))
@@ -639,6 +651,17 @@
     (i32.and (call $is_wndproc_marker (local.get $proc))
              (i32.ne (local.get $proc) (global.get $WNDPROC_DIALOG))))
 
+  ;; The stock EDIT family consumes text in the window's creation encoding,
+  ;; unlike byte-oriented BUTTON/STATIC. Internal byte storage is not the
+  ;; procedure's message contract. This predicate does not classify native DLLs.
+  (func $stock_settext_is_wide (param $hwnd i32) (result i32)
+    (local $class i32)
+    (local.set $class (call $ctrl_table_get_class (local.get $hwnd)))
+    (i32.and (i32.ne (call $wnd_unicode_get (local.get $hwnd)) (i32.const 0))
+      (i32.or (i32.eq (local.get $class) (i32.const 2))
+        (i32.or (i32.eq (local.get $class) (i32.const 24))
+                (i32.eq (local.get $class) (i32.const 25))))))
+
   ;; Current-thread WM_SETTEXT into a guest procedure. WINDOW_UNICODE_TABLE
   ;; is the dispatcher's encoding metadata (also retained by same-encoding
   ;; subclasses). Keep the converted input in this invocation's WAT locals,
@@ -649,7 +672,10 @@
     (local $buf i32) (local $n i32) (local $payload i32) (local $result i32)
     (local.set $payload (local.get $text))
     (if (i32.and (i32.ne (local.get $text) (i32.const 0))
-                 (i32.ne (call $wnd_unicode_get (local.get $hwnd)) (i32.const 0)))
+                 (i32.and (i32.ne (call $wnd_unicode_get (local.get $hwnd)) (i32.const 0))
+                   (i32.or
+                     (i32.lt_u (call $wnd_table_get (local.get $hwnd)) (global.get $WNDPROC_BUILTIN))
+                     (call $stock_settext_is_wide (local.get $hwnd)))))
       (then
         (local.set $n (i32.add (call $guest_strlen (local.get $text)) (i32.const 1)))
         (local.set $buf (call $heap_alloc (i32.shl (local.get $n) (i32.const 1))))

@@ -1396,6 +1396,16 @@
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
         (return)))
+    ;; ANSI entry must widen only for the stock procedure that consumes WCHARs.
+    (if (i32.and (i32.eqz (global.get $code16))
+          (i32.and (call $is_wndproc_marker (call $wnd_table_get (local.get $arg0)))
+                   (call $stock_settext_is_wide (local.get $arg0))))
+      (then
+        (i32.store (global.get $reg_base) (call $wnd_send_settext_ansi
+          (local.get $arg0) (i32.const 0) (local.get $arg1)))
+        (i32.store offset=16 (global.get $reg_base)
+          (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 12)))
+        (return)))
     (local.set $wa (call $g2w (local.get $arg1)))
     (local.set $len (call $guest_strlen (local.get $arg1)))
     ;; Child controls treat SetWindowText as WM_SETTEXT on their own wndproc.
@@ -1467,10 +1477,14 @@
                 (local.set $wa (call $g2w (local.get $arg2)))
                 (local.set $len (call $strlen (local.get $wa)))))
             (call $title_table_set (local.get $ctrl) (local.get $wa) (local.get $len))))
-        (local.set $result (call $wnd_send_message (local.get $ctrl)
-                (i32.const 0x000C)                    ;; WM_SETTEXT
-                (i32.const 0)
-                (local.get $arg2)))))                 ;; lpString (guest ptr)
+        (if (i32.and (i32.eqz (global.get $code16))
+                     (call $stock_settext_is_wide (local.get $ctrl)))
+          (then
+            (local.set $result (call $wnd_send_settext_ansi
+              (local.get $ctrl) (i32.const 0) (local.get $arg2))))
+          (else
+            (local.set $result (call $wnd_send_message (local.get $ctrl)
+              (i32.const 0x000C) (i32.const 0) (local.get $arg2)))))))
     (i32.store offset=0 (global.get $reg_base) (local.get $result))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 16))) (return)
   )
