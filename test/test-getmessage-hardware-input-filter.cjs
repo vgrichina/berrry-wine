@@ -18,11 +18,11 @@ const groups = {
     'keyboard_hook_begin','keyboard_hook_from_queue','input_confirm_return'],
   'src/09a-handlers.wat': ['shared_post_queue_read','shared_post_queue_peek','shared_post_queue_peek_tid',
     'shared_post_queue_peek_tid_raw','shared_input_queue_peek','shared_post_queue_peek_tid_select','shared_post_queue_peek_tid_token','shared_post_queue_enqueue',
-    'shared_post_queue_enqueue_flags','thread_msg_queue_addr','thread_msg_input_flags_addr',
+    'shared_post_queue_enqueue_flags','shared_post_queue_enqueue_observed','thread_msg_queue_addr','thread_msg_input_flags_addr',
     'shared_post_queue_matches','message_hwnd_matches','menu_post_target_disabled'],
   'src/09c0-window-table.wat': ['wnd_table_get','wnd_table_find','wnd_get_thread','wnd_get_style',
     'wnd_get_parent','wnd_record_addr','wnd_thread_addr','wnd_is_child'],
-  'src/10-helpers.wat': ['post_queue_push_flags','msg_store_input_tail'],
+  'src/10-helpers.wat': ['post_queue_push_flags','post_queue_push_flags_observed','user_queue_retain_input','msg_store_input_tail'],
   'src/09a7d-handlers-shell-file.wat': ['hotkey_match','hotkey_current_modifiers','hotkey_store_message'],
 };
 function closure(overrides={}) {
@@ -50,7 +50,9 @@ function fixture(module) {
   const fifo=[],calls=[],acks=[];
   const read=p=>new DataView(e.memory.buffer).getUint32(p,true);
   const write=(p,v)=>new DataView(e.memory.buffer).setUint32(p,v,true);
-  const disabled=new Set(['vsock_pump','tme_poll','native_user_event','input_retarget_stale_capture',
+  // Observation epochs are outside this isolated selector; the actual
+  // WaitMessage/newness path is exercised by test-waitmessage-new-work.js.
+  const disabled=new Set(['user_queue_observe_posts','user_queue_observe','user_queue_input_arrived','user_queue_post_arrived','vsock_pump','tme_poll','native_user_event','input_retarget_stale_capture',
     'paint_drain_native_control_paints','paint_select_next_dirty','mm_timer_thread_owned',
     'mm_timer_due_slot','timer_check_due_filtered','ctrl_style_disabled','host_input_pump_idle']);
   const impl={gs32:write,gl32:read,g2w:p=>p,

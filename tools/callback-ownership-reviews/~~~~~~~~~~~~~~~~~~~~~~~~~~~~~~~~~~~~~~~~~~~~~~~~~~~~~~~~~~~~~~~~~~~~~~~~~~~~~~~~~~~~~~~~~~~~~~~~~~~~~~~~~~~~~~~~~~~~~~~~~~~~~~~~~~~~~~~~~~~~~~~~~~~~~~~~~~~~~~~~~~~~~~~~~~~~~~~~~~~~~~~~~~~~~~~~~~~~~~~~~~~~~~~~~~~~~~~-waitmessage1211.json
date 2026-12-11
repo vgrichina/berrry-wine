@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "dcfdc36b4a16c00b6d4e5490a3dffd7941ce033d93fd5f8773a754fe399d3638",
+      "sha256": "c159bbeb2e5fe2eddee9566581a08b7eaa3522537958bb17941cb8692a29d065",
+      "reason": "Review 20261211 WaitMessage new-work contract: per-thread shared queue epochs and timer-period observations contain no guest pointers or callback continuations. Peek fetch observes queue state before retrieval and before each actual FIFO scan; retained input keeps its token/flags and observed status, with no change to callback frame ownership. Resume re-enters WaitMessage through its original zero-argument frame rather than completing on stale occupancy, clearing the prior reason-7 flag before entry and preserving any newly yielded callback. GetMessage retains its original HWND/range and invalid-HWND -1/1400 path. Added WaitMessage boundary call is explicit in the census wrapper shape, with the old hash and historical reviews retained. Whole production module public x86 thunks test frame guards, nonvolatile registers, real guest WH_GETMESSAGE posting, nested host reentry/WaitMessage and two shared-memory instances; focused callback/RPC/Win16 and hover tests retain their existing oracles. General invocation ownership remains pending."
+    },
+    {
+      "file": "src/13-exports.wat",
+      "name": "export:resume_message_wait",
+      "baseSHA256": "ba9de4277bf122c5fea667f794072a9b91caf468aa73f83beb1f8efcf659e14a",
+      "sha256": "42898d8a72c9c91fc736c6c1edc6d7dd5e664e40154b9bd8be93ed11391ceb07",
+      "reason": "Review 20261211 WaitMessage new-work contract: per-thread shared queue epochs and timer-period observations contain no guest pointers or callback continuations. Peek fetch observes queue state before retrieval and before each actual FIFO scan; retained input keeps its token/flags and observed status, with no change to callback frame ownership. Resume re-enters WaitMessage through its original zero-argument frame rather than completing on stale occupancy, clearing the prior reason-7 flag before entry and preserving any newly yielded callback. GetMessage retains its original HWND/range and invalid-HWND -1/1400 path. Added WaitMessage boundary call is explicit in the census wrapper shape, with the old hash and historical reviews retained. Whole production module public x86 thunks test frame guards, nonvolatile registers, real guest WH_GETMESSAGE posting, nested host reentry/WaitMessage and two shared-memory instances; focused callback/RPC/Win16 and hover tests retain their existing oracles. General invocation ownership remains pending."
+    }
+  ]
+}

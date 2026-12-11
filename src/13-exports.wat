@@ -2645,8 +2645,9 @@
       (else
         ;; WaitMessage has no output buffer to fill and consumes no message.
         ;; Complete only its zero-argument stdcall frame.
-        (i32.store offset=0 (global.get $reg_base) (i32.const 1))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 4)))))
+        (call $handle_WaitMessage
+          (i32.const 0) (i32.const 0) (i32.const 0)
+          (i32.const 0) (i32.const 0) (i32.const 0))))
     (i32.eqz (global.get $yield_reason)))
   (func (export "get_sync_table") (result i32) (global.get $SYNC_TABLE))
   (func (export "get_yield_flag") (result i32) (global.get $yield_flag))
@@ -3066,6 +3067,9 @@
     (global.set $yield_flag (i32.const 0))
     (global.set $handler_set_eip (i32.const 0)))
   (func $has_pending_message (export "has_pending_message") (result i32)
+    (if (i32.and (i32.eq (global.get $yield_reason) (i32.const 7))
+          (i32.eqz (global.get $message_wait_msg_ptr)))
+      (then (return (call $waitmessage_ready))))
     ;; Move the virtual wire first. A WSAAsyncSelect server parked in
     ;; GetMessage is resumed only when this says yes, and the only thing that
     ;; turns an inbound frame into its FD_ACCEPT/FD_READ message is the

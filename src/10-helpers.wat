@@ -6564,7 +6564,7 @@
   ;; scratch only; failed unions/subtractions leave the complete store intact.
   (func $update_apply_bands (param $hwnd i32) (param $bands i32)
         (param $bands_count i32) (param $mode i32) (result i32)
-    (local $slot i32) (local $p i32) (local $count i32) (local $i i32) (local $q i32)
+    (local $slot i32) (local $p i32) (local $count i32) (local $i i32) (local $q i32) (local $tid i32)
     (local.set $slot (call $wnd_table_find (local.get $hwnd)))
     (if (i32.eq (local.get $slot) (i32.const -1)) (then (return (i32.const 1))))
     (local.set $p (call $update_rect_addr_for_slot (local.get $slot)))
@@ -6595,6 +6595,12 @@
           (local.set $i (i32.add (local.get $i) (i32.const 1)))
           (br $bbox)))))
     (i32.store8 (call $update_flag_addr_for_slot (local.get $slot)) (local.get $count))
+    (if (i32.and (i32.eq (local.get $mode) (i32.const 2))
+                 (i32.ne (local.get $count) (i32.const 0)))
+      (then
+        (local.set $tid (call $wnd_get_thread (local.get $hwnd)))
+        (if (local.get $tid)
+          (then (drop (call $user_queue_arrived (local.get $tid) (i32.const 16)))))))
     (i32.const 1))
 
   ;; Copy and clip input bands into the third existing work buffer. The
@@ -6889,10 +6895,15 @@
   ;; The exchange is atomic because guest threads are separate instances over
   ;; one memory; the old value it returns is the transition that is counted.
   (func $paint_flag_store (param $slot i32) (param $v i32)
-    (local $old i32)
+    (local $old i32) (local $tid i32)
     (local.set $old (i32.atomic.rmw8.xchg_u
       (i32.add (global.get $PAINT_FLAGS) (local.get $slot))
       (local.get $v)))
+    (if (local.get $v)
+      (then
+        (local.set $tid (call $wnd_get_thread (i32.load (call $wnd_record_addr (local.get $slot)))) )
+        (if (local.get $tid)
+          (then (drop (call $user_queue_arrived (local.get $tid) (i32.const 16)))))))
     (if (i32.and (i32.eqz (local.get $old)) (i32.ne (local.get $v) (i32.const 0)))
       (then (drop (i32.atomic.rmw.add (global.get $PAINT_WORK_COUNTS) (i32.const 1)))))
     (if (i32.and (i32.ne (local.get $old) (i32.const 0)) (i32.eqz (local.get $v)))
@@ -7966,12 +7977,17 @@
     (local.get $bad))
 
   (func $nc_flags_set (param $hwnd i32) (param $bits i32)
-    (local $idx i32) (local $addr i32) (local $old i32)
+    (local $idx i32) (local $addr i32) (local $old i32) (local $tid i32)
     (local.set $idx (call $wnd_table_find (local.get $hwnd)))
     (if (i32.eq (local.get $idx) (i32.const -1)) (then (return)))
     (local.set $addr (i32.add (global.get $NC_FLAGS) (i32.mul (local.get $idx) (i32.const 4))))
     (local.set $old (i32.load (local.get $addr)))
     (local.set $old (call $nc_flags_xchg (local.get $addr) (i32.or (local.get $old) (local.get $bits))))
+    (if (i32.and (local.get $bits) (i32.const 5))
+      (then
+        (local.set $tid (call $wnd_get_thread (local.get $hwnd)))
+        (if (local.get $tid)
+          (then (drop (call $user_queue_arrived (local.get $tid) (i32.const 16)))))))
     (if (i32.and (i32.eqz (local.get $old))
                  (i32.ne (i32.load (local.get $addr)) (i32.const 0)))
       (then (global.set $nc_flags_count (i32.add (global.get $nc_flags_count) (i32.const 1))))))
@@ -10416,6 +10432,16 @@
   (func $post_queue_push_flags
         (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32)
         (param $flags i32) (result i32)
+    (call $post_queue_push_flags_observed (local.get $hwnd) (local.get $msg)
+      (local.get $wParam) (local.get $lParam) (local.get $flags) (i32.const 0)))
+  (func $user_queue_retain_input
+        (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32)
+        (param $flags i32) (result i32)
+    (call $post_queue_push_flags_observed (local.get $hwnd) (local.get $msg)
+      (local.get $wParam) (local.get $lParam) (local.get $flags) (i32.const 1)))
+  (func $post_queue_push_flags_observed
+        (param $hwnd i32) (param $msg i32) (param $wParam i32) (param $lParam i32)
+        (param $flags i32) (param $observed i32) (result i32)
     (local $owner i32) (local $ok i32)
     (if (local.get $hwnd)
       (then (local.set $owner (call $wnd_get_thread (local.get $hwnd)))))
@@ -10423,8 +10449,8 @@
     ;; route a message whose live HWND names the actual owning queue.
     (if (i32.and (global.get $host_shadow) (i32.eqz (local.get $owner)))
       (then (return (i32.const 0))))
-    (local.set $ok (call $shared_post_queue_enqueue_flags
-      (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam) (local.get $flags)))
+    (local.set $ok (call $shared_post_queue_enqueue_observed
+      (local.get $hwnd) (local.get $msg) (local.get $wParam) (local.get $lParam) (local.get $flags) (local.get $observed)))
     ;; --trace-win16 shows every posted message going in, which is the other
     ;; half of the dlg-pump/task-loop lines showing them come out. A message
     ;; delivered twice is either pushed twice or popped twice, and only both

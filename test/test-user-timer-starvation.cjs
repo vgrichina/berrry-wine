@@ -7,7 +7,7 @@ const {compile}=require('../tools/watx');
 const source=fs.readFileSync(path.join(__dirname,'../src/09a-handlers.wat'),'utf8');
 function fixture(text=source){
  const funcs=['timer_check_due','timer_check_due_filtered','timer_consume_due_tick','shared_post_queue_matches','message_hwnd_matches'].map(n=>sourceFunction(text,n)).join('\n');
- const sigs=[['host_get_ticks',0,1],['lock_wnd_acquire',0,0],['lock_wnd_release',0,0],['gs32',2,0],['gl32',1,1],['msg_store_input_tail',4,0],['post_queue_push',4,1],['mm_timer_thread_owned',0,1],['mm_timer_due_slot',0,1],['mm_timer_consume_slot',1,0]];
+ const sigs=[['host_get_ticks',0,1],['lock_wnd_acquire',0,0],['lock_wnd_release',0,0],['gs32',2,0],['gl32',1,1],['msg_store_input_tail',4,0],['post_queue_push_flags_observed',6,1],['mm_timer_thread_owned',0,1],['mm_timer_due_slot',0,1],['mm_timer_consume_slot',1,0]];
  const wat=`(func $wnd_is_child (param i32 i32) (result i32) (unreachable))
  (memory 1 1 shared)(export "memory" (memory 0))
  ${sigs.map(([n,p,r])=>`(import "s" "${n}" (func $${n} ${p?`(param ${Array(p).fill('i32').join(' ')})`:''} ${r?'(result i32)':''}))`).join('\n')}
@@ -20,7 +20,7 @@ function fixture(text=source){
  const read=p=>new DataView(e.memory.buffer).getUint32(p,true),write=(p,v)=>new DataView(e.memory.buffer).setUint32(p,v,true);
  e=new WebAssembly.Instance(new WebAssembly.Module(c.wasmBinary),{s:{host_get_ticks:()=>clock,
  lock_wnd_acquire:()=>assert.equal(depth++,0),lock_wnd_release:()=>assert.equal(--depth,0),gs32:write,gl32:read,
- msg_store_input_tail:p=>write(p+16,clock),post_queue_push:(...a)=>{assert.equal(depth,0);queue.push(a);return 1;},
+ msg_store_input_tail:p=>write(p+16,clock),post_queue_push_flags_observed:(...a)=>{assert.equal(depth,0);assert.deepEqual(a.slice(4),[0,1]);queue.push(a.slice(0,4));return 1;},
  mm_timer_thread_owned:()=>1,mm_timer_due_slot:()=>0,mm_timer_consume_slot:()=>assert.fail('unexpected MM timer')}}).exports;
  return {e,queue,read,write,clock:v=>{clock=v>>>0;},advance:v=>{clock=(clock+v)>>>0;},
  row:(i,row,tid=1)=>{row.forEach((v,j)=>write(4096+i*20+j*4,v));write(8208+i*4,tid);},

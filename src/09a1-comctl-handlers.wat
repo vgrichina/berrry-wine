@@ -1206,6 +1206,8 @@
   ;; "changed since last call" latch, so the low word remains clear.
   (func $handle_GetQueueStatus (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $bits i32) (local $msg i32)
+    (call $msgwait_probe_input)
+    (drop (call $user_queue_check_new (local.get $arg0)))
     ;; Posted messages satisfy both QS_POSTMESSAGE and QS_ALLPOSTMESSAGE.
     (if (i32.or
           (i32.gt_u (call $post_queue_total_count) (i32.const 0))

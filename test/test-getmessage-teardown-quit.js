@@ -133,11 +133,27 @@ const extraWat = String.raw`
   assert.strictEqual(e.get_post_queue_count(), 1,
     'WaitMessage wakes without consuming the queued message');
 
-  assert.strictEqual(e.test_call_WaitMessage(), 1,
-    'WaitMessage returns immediately when USER work is already queued');
-  assert.strictEqual(e.get_yield_reason(), 0,
-    'an already-ready queue does not park the thread');
+  // Microsoft WaitMessage remarks: a queue check makes unread work old.
+  // The earlier completion checked this message; it cannot wake a second wait.
+  e.test_call_WaitMessage();
+  assert.strictEqual(e.get_yield_reason(), 7,
+    'a second WaitMessage parks despite the same unread message');
+  assert.strictEqual(e.get_esp(), 0x00300000);
+  assert.strictEqual(e.has_pending_message(), 0,
+    'old queue occupancy cannot make the scheduler ready');
+  assert.strictEqual(e.resume_message_wait(), 0,
+    'spurious resumption keeps the original frame parked');
+  assert.strictEqual(e.get_post_queue_count(), 1);
+  assert.strictEqual(queue.getUint32(4, true), 0x0402);
+  assert.strictEqual(e.test_call_PostThreadMessageA(1, 0x0403), 1,
+    'a genuinely new public post is the positive wake control');
+  assert.strictEqual(e.has_pending_message(), 1);
+  assert.strictEqual(e.resume_message_wait(), 1);
   assert.strictEqual(e.get_esp(), 0x00300004);
+  assert.strictEqual(e.get_post_queue_count(), 2,
+    'both the old and new messages survive the wake');
+  assert.strictEqual(e.resume_message_wait(), 0,
+    'the same wait completes exactly once');
 
   console.log('PASS  GetMessage quit states and WaitMessage browser wake semantics');
 })().catch(error => {

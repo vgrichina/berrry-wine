@@ -9015,7 +9015,8 @@
         "$handle_GetMessageA",
         "$gl32",
         "$gl32",
-        "$gl32"
+        "$gl32",
+        "$handle_WaitMessage"
       ],
       "exports": [
         "resume_message_wait"

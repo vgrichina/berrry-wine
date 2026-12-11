@@ -6010,6 +6010,7 @@
         (i32.store offset=16 (global.get $reg_base)
           (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
         (return)))
+    (call $user_queue_observe)
     (global.set $user_queue_input_flags (i32.const 0))
     (global.set $input_return_token (i32.const 0))
     ;; Move the virtual wire before looking for a message. WSAAsyncSelect is a
@@ -6103,6 +6104,7 @@
     ;; forwarded it or a filter parked it in the shared queue. Do not let a
     ;; newer host edge overtake an older edge admitted by this same filter.
     (if (i32.eqz (global.get $pending_input_packed)) (then
+    (call $user_queue_observe_posts)
     (if (call $shared_input_queue_peek (local.get $msg_ptr)
           (local.get $arg1) (local.get $arg2) (local.get $arg3) (i32.const 1))
       (then
@@ -6132,6 +6134,7 @@
             ;; A retrieval filter scans without deleting messages it skips.
             ;; Cache first and consume only after this event is admitted.
             (global.set $pending_input_packed (local.get $packed))))))
+    (if (local.get $packed) (then (call $user_queue_input_arrived (i32.const 1))))
     (if (global.get $pending_input_token)
       (then (if (i32.eqz (call $host_input_validate (global.get $pending_input_token)))
         (then (local.set $packed (i32.const 0))
@@ -6213,12 +6216,12 @@
             ;; Retain the translated hotkey as such; putting the raw key in
             ;; the posted queue bypasses translation on the next read.
             (if (if (result i32) (local.get $hotkey)
-              (then (call $post_queue_push_flags (local.get $tmp) (i32.const 0x0312)
+              (then (call $user_queue_retain_input (local.get $tmp) (i32.const 0x0312)
                 (call $gl32 (i32.add (local.get $hotkey) (i32.const 8)))
                 (i32.or
                   (call $gl32 (i32.add (local.get $hotkey) (i32.const 12)))
                   (i32.shl (call $gl32 (i32.add (local.get $hotkey) (i32.const 16))) (i32.const 16))) (i32.const 1)))
-              (else (call $post_queue_push_flags
+              (else (call $user_queue_retain_input
                 (local.get $tmp)
                 (i32.and (local.get $packed) (i32.const 0xFFFF))
                 (i32.shr_u (local.get $packed) (i32.const 16))
@@ -6281,6 +6284,7 @@
             (return)))
       )
     )
+    (call $user_queue_observe_posts)
     (if (call $shared_post_queue_peek (local.get $msg_ptr) (local.get $arg1)
           (local.get $arg2) (local.get $arg3) (i32.const 1))
     (then
@@ -6403,6 +6407,7 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)))
     ;; A producer may have posted after the earlier queue check in this handler.
+    (call $user_queue_observe_posts)
     (if (call $shared_post_queue_peek (local.get $msg_ptr) (local.get $arg1)
           (local.get $arg2) (local.get $arg3) (i32.const 1))
     (then
@@ -6505,6 +6510,7 @@
     (local $ret i32)
     (local $hotkey i32)
     (local $spin_activity_marked i32)
+    (call $user_queue_observe)
     (global.set $user_queue_input_flags (i32.const 0))
     (local.set $spin_activity_marked (global.get $spin_peek_activity_marked))
     (global.set $spin_peek_activity_marked (i32.const 0))
@@ -6570,6 +6576,7 @@
     ;; queue (PostMessage) — we approximate this by giving hardware first
     ;; refusal each PeekMessage call.
     (if (i32.eqz (global.get $pending_input_packed)) (then
+    (call $user_queue_observe_posts)
     (if (call $shared_input_queue_peek (local.get $arg0)
           (local.get $arg1) (local.get $arg2) (local.get $arg3)
           (i32.and (local.get $arg4) (i32.const 1)))
@@ -6602,6 +6609,7 @@
             ;; A PeekMessage filter scans without deleting messages it skips.
             ;; Cache first and consume only after this event is admitted.
             (global.set $pending_input_packed (local.get $packed))))))
+    (if (local.get $packed) (then (call $user_queue_input_arrived (i32.const 1))))
     (if (global.get $pending_input_token)
       (then (if (i32.eqz (call $host_input_validate (global.get $pending_input_token)))
         (then (local.set $packed (i32.const 0))
@@ -6642,12 +6650,12 @@
                 ;; cache would let a later forwarded release overtake it.
                 ;; On allocation failure keep the cache and retry it first.
                 (if (if (result i32) (local.get $hotkey)
-                  (then (call $post_queue_push_flags (local.get $tmp) (i32.const 0x0312)
+                  (then (call $user_queue_retain_input (local.get $tmp) (i32.const 0x0312)
                     (call $gl32 (i32.add (local.get $hotkey) (i32.const 8)))
                     (i32.or
                       (call $gl32 (i32.add (local.get $hotkey) (i32.const 12)))
                       (i32.shl (call $gl32 (i32.add (local.get $hotkey) (i32.const 16))) (i32.const 16))) (i32.const 1)))
-                  (else (call $post_queue_push_flags (local.get $tmp)
+                  (else (call $user_queue_retain_input (local.get $tmp)
                     (i32.and (local.get $packed) (i32.const 0xFFFF))
                     (i32.shr_u (local.get $packed) (i32.const 16))
                     (global.get $pending_input_lparam)
@@ -6702,12 +6710,12 @@
             ;; Retain the translated hotkey as such; putting the raw key in
             ;; the posted queue bypasses translation on the next read.
             (if (if (result i32) (local.get $hotkey)
-              (then (call $post_queue_push_flags (local.get $tmp) (i32.const 0x0312)
+              (then (call $user_queue_retain_input (local.get $tmp) (i32.const 0x0312)
                 (call $gl32 (i32.add (local.get $hotkey) (i32.const 8)))
                 (i32.or
                   (call $gl32 (i32.add (local.get $hotkey) (i32.const 12)))
                   (i32.shl (call $gl32 (i32.add (local.get $hotkey) (i32.const 16))) (i32.const 16))) (i32.const 1)))
-              (else (call $post_queue_push_flags
+              (else (call $user_queue_retain_input
                 (local.get $tmp)
                 (i32.and (local.get $packed) (i32.const 0xFFFF))
                 (i32.shr_u (local.get $packed) (i32.const 16))
@@ -6770,6 +6778,7 @@
             (return)))
       )
     )
+    (call $user_queue_observe_posts)
     (if (call $shared_post_queue_peek
           (local.get $arg0) (local.get $arg1)
           (local.get $arg2) (local.get $arg3)

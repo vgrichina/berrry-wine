@@ -1,5 +1,37 @@
 # Message / event handling
 
+## WaitMessage observes new work
+
+[Microsoft WaitMessage](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-waitmessage)
+requires new work after a queue check: an unread message already checked by
+PeekMessage(PM_NOREMOVE) must not repeatedly wake WaitMessage. WaitMessage
+observes without removing work, keeps its four-byte stdcall return frame while
+parked, and rechecks on resume. Scheduler readiness probes do not acknowledge
+work. GetMessage retains its separate occupancy predicate and HWND validation.
+
+USER keeps per-thread shared publication/observation epochs for posted work,
+paint and cached input, plus independent observations of each due timer period.
+PostMessage and PostThreadMessage publish with their payload under LOCK_WND.
+Moving already observed input or a generated timer into the FIFO preserves its
+old status; a compare/exchange prevents that move from acknowledging a newer
+post. Cached input is retained before polling again, preserving FIFO order.
+Queue selectors observe immediately before scanning, so a post from a later
+guest hook stays new. Observation performs no guest callbacks under the lock.
+The state lives in ordinary module memory and needs no snapshot exception.
+
+Get/Peek observe queue work; GetQueueStatus and MsgWait observe the requested
+QS classes. This change leaves existing GetQueueStatus low-word reporting and
+MsgWait readiness behavior intact. Exact filtered-range observation and live
+foreign-thread HWND parity are not established by these tests.
+
+`test-waitmessage-new-work.js` uses the full production module and public x86
+API thunks: stale/new posted work, successive waits, input retention, independent
+timers, overflow ordering, shared-memory threads, hooks, nested waits, quit and
+paint. It checks stack/register/queue retention and positive new-work wakeups.
+An occupancy-only mutation fails the stale-work case; an always-park mutation
+fails the new-work case. Evidence:
+`scratch/runs/crusaders-waitmessage-new-work-20261211T2980/`.
+
 ## Explicit GetMessage HWND errors
 
 GetMessage rejects a nonexistent or destroyed explicit HWND with `-1` and

@@ -17,10 +17,10 @@ const groups = {
   'src/09a5-handlers-window.wat': ['handle_PeekMessageA_fetch'],
   'src/09a-handlers.wat': ['timer_check_due', 'timer_consume_due_tick',
     'message_hwnd_matches', 'shared_post_queue_matches', 'thread_msg_queue_addr',
-    'thread_msg_input_flags_addr', 'shared_post_queue_enqueue', 'shared_post_queue_enqueue_flags',
+    'thread_msg_input_flags_addr', 'shared_post_queue_enqueue', 'shared_post_queue_enqueue_flags','shared_post_queue_enqueue_observed',
     'shared_post_queue_peek', 'shared_post_queue_peek_tid', 'shared_post_queue_peek_tid_raw',
     'shared_input_queue_peek', 'shared_post_queue_peek_tid_select', 'shared_post_queue_peek_tid_token', 'menu_post_target_disabled'],
-  'src/10-helpers.wat': ['msg_store_input_tail', 'post_queue_push', 'post_queue_push_flags'],
+  'src/10-helpers.wat': ['msg_store_input_tail', 'post_queue_push', 'post_queue_push_flags','post_queue_push_flags_observed','user_queue_retain_input'],
   'src/09c0-window-table.wat': ['wnd_is_child'],
 };
 function closure(overrides = {}) {
@@ -51,7 +51,9 @@ function fixture(module) {
   const calls = {};
   const read = p => new DataView(e.memory.buffer).getUint32(p, true);
   const write = (p, v) => new DataView(e.memory.buffer).setUint32(p, v, true);
-  const disabled = new Set(['vsock_pump','tme_poll','native_user_event','host_check_input',
+  // Observation epochs are outside this isolated selector; the actual
+  // WaitMessage/newness path is exercised by test-waitmessage-new-work.js.
+  const disabled=new Set(['user_queue_observe_posts','user_queue_observe','user_queue_input_arrived','user_queue_post_arrived','vsock_pump','tme_poll','native_user_event','host_check_input',
     'host_check_input_token','host_check_input_lparam','input_route_to_owner','keyboard_hook_from_queue',
     'paint_drain_native_control_paints','paint_select_next_dirty','host_input_pump_idle','peek_spin_step',
     'mm_timer_thread_owned','ctrl_style_disabled']);

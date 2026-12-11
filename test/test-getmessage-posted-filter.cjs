@@ -14,7 +14,9 @@ function fixture(module){
  let e,depth=0,late=null,heap=45000;const calls={},idleScopes=[];
  const read=p=>new DataView(e.memory.buffer).getUint32(p,true);
  const write=(p,v)=>new DataView(e.memory.buffer).setUint32(p,v,true);
- const disabled=new Set(['vsock_pump','tme_poll','native_user_event','host_check_input',
+ // Observation epochs are outside this isolated selector; the actual
+  // WaitMessage/newness path is exercised by test-waitmessage-new-work.js.
+  const disabled=new Set(['user_queue_observe_posts','user_queue_observe','user_queue_input_arrived','user_queue_post_arrived','vsock_pump','tme_poll','native_user_event','host_check_input',
  'host_check_input_token','input_route_to_owner','keyboard_hook_from_queue',
  'paint_select_next_dirty','host_input_pump_idle','mm_timer_thread_owned','mm_timer_due_slot']);
  const impl={host_input_pump_idle:(...scope)=>{assert.equal(depth,0);idleScopes.push(scope);},gs32:write,gl32:read,g2w:p=>p,

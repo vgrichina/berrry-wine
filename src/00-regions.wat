@@ -970,6 +970,10 @@
   ;; the main and Worker WASM instances without inventing host device I/O.
   (region.declare $DOS_DEVICE_NAMESPACE (size 0x00002D00) (align 0x00000010)
     (owner "09a0b-handlers-base-late.wat:$dos_device_record"))
+  ;; Per-thread USER new-work observations, retained by ordinary snapshots.
+  (region.declare $USER_QUEUE_NEWNESS (size 0x00004000) (align 0x00000010)
+    (owner "09a5b-handlers-window-late.wat:$user_queue_newness"))
+
   ;; Flat guest page table. One packed i32 per 4KB guest page covers
   ;; the complete 32-bit address space. Keep it outside $DIRECT_WINDOW: these
   ;; are emulator-private PTEs, never bytes a guest pointer may address. The

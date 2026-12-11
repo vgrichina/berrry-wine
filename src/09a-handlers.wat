@@ -671,10 +671,10 @@
         ;; slot that another thread could have killed or replaced meanwhile.
         (if (i32.eq (local.get $consume) (i32.const 2))
           (then
-            (return (call $post_queue_push
+            (return (call $post_queue_push_flags_observed
               (call $gl32 (local.get $msg_ptr)) (i32.const 0x0113)
               (call $gl32 (i32.add (local.get $msg_ptr) (i32.const 8)))
-              (call $gl32 (i32.add (local.get $msg_ptr) (i32.const 12)))))))
+              (call $gl32 (i32.add (local.get $msg_ptr) (i32.const 12))) (i32.const 0) (i32.const 1)))))
         (return (i32.const 1))))
     ;; Check multimedia timers (timeSetEvent) -- unless the winmm timer
     ;; thread owns them, in which case no application thread delivers them.
@@ -752,6 +752,10 @@
       (local.get $wparam) (local.get $lparam) (i32.const 0)))
   (func $shared_post_queue_enqueue_flags (param $hwnd i32) (param $msg i32)
     (param $wparam i32) (param $lparam i32) (param $flags i32) (result i32)
+    (call $shared_post_queue_enqueue_observed (local.get $hwnd) (local.get $msg)
+      (local.get $wparam) (local.get $lparam) (local.get $flags) (i32.const 0)))
+  (func $shared_post_queue_enqueue_observed (param $hwnd i32) (param $msg i32)
+    (param $wparam i32) (param $lparam i32) (param $flags i32) (param $observed i32) (result i32)
     (local $cnt i32) (local $tail i32) (local $slot i32) (local $queue i32) (local $tid i32)
     (local $state i32) (local $state_candidate i32) (local $state_wa i32)
     (local $node i32) (local $node_wa i32)
@@ -822,6 +826,7 @@
               (i32.rem_u (i32.add (local.get $tail) (i32.const 1))
                 (global.get $THREAD_MSG_QUEUE_MAX)))
             (i32.store (local.get $queue) (i32.add (local.get $cnt) (i32.const 1)))
+            (call $user_queue_post_arrived (local.get $tid) (local.get $observed))
             (call $lock_wnd_release)
             (call $heap_free (local.get $state_candidate))
             (call $heap_free (local.get $node))
@@ -839,6 +844,7 @@
         (i32.store offset=4 (local.get $state_wa) (local.get $node))
         (i32.store offset=8 (local.get $state_wa)
           (i32.add (i32.load offset=8 (local.get $state_wa)) (i32.const 1)))
+        (call $user_queue_post_arrived (local.get $tid) (local.get $observed))
         (call $lock_wnd_release)
         (if (local.get $state_candidate)
           (then (call $heap_free (local.get $state_candidate))))
@@ -856,6 +862,7 @@
         (global.get $THREAD_MSG_QUEUE_MAX)))
     ;; Count is the publication word and is written after the payload.
     (i32.store (local.get $queue) (i32.add (local.get $cnt) (i32.const 1)))
+    (call $user_queue_post_arrived (local.get $tid) (local.get $observed))
     (call $lock_wnd_release)
     (i32.const 1)
   )
