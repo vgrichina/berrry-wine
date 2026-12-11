@@ -283,6 +283,15 @@
   ;; Append observation storage without relocating any existing region.
   (region.declare $PENDING_CONTEXT (size 0x00009000) (align 0x00001000)
     (owner "01-header.wat:$PENDING_CONTEXT"))
+  ;; The hotness gate's per-head entry counters (07c $bx_hot_bump): 2048 sets
+  ;; of four tagged ways, {head EIP, epoch<<16 | count}. It replaced 512
+  ;; direct-mapped slots inside $BX_RG_BASE (docs/uop-tier-design.md section
+  ;; 37). Declared here because the map is full past this point: this is the
+  ;; first place in declaration order with a hole it fits, so nothing after it
+  ;; moves.
+  (region.declare $UOP_HOT (size 0x00010000) (align 0x00001000)
+    (stride 0x8 (count 8192))
+    (owner "07c-block-exec.wat:$bx_hot_set"))
 
   ;; WIDENED 0x100000 -> 0x3EE000 (wave 3). The low heap never fitted in 1MB:
   ;; $heap_low_reserve hands out 1MB chunks and stopped only when the next

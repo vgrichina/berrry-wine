@@ -610,12 +610,11 @@
   ;; chain. 64 is twice $REGION_MAX_BLOCKS * 2 edges, i.e. it cannot overflow
   ;; before the block cap does.
   (global $BX_RG_WL_OFF    i32 (i32.const 3600))   ;; 64 words
-  ;; Per-head entry counters, direct-mapped on the head EIP. This is the
-  ;; HOTNESS GATE: discovery is attempted only after a block has been entered
-  ;; through $branch_end $bx_walk_hot_k times, so a cold block that happens to
-  ;; be a branch target costs one table bump and nothing else. 512 slots of
-  ;; {eip, count}.
-  (global $BX_RG_HOT_OFF   i32 (i32.const 4096))   ;; 512 * 2 words
+  ;; Words 4096..5119 held the per-head entry counters (the HOTNESS GATE: a
+  ;; head is tried after $bx_walk_hot_k entries through $branch_end) as 512
+  ;; direct-mapped slots. They moved to their own region, $UOP_HOT, as a
+  ;; tagged 4-way table (docs/uop-tier-design.md section 37). Word 4096 is
+  ;; now that table's epoch ($BX_HOT_EPOCH); 4097..5119 are free.
   ;; Per-head failure memo. A head whose walk declined $bx_walk_memo_max times
   ;; is never attempted again, which is what turns "cost paid once per hot
   ;; head" from an aspiration into a bound: without it the hotness counter
@@ -757,10 +756,11 @@
   ;; must see about 128 entries per N bumps to reach the threshold. The
   ;; clock is bumps, not wall time or batches, so it is deterministic under
   ;; either guest clock. $bx_hot_age_left counts down to the next halving.
-  ;; Only acts with sticky slots on.
+  ;; Only acts with sticky slots on. Section 37 measured 128K: Quake III
+  ;; -1.04% (its QVM heads install), but Quake II +3.6% and StarCraft +1.8%
+  ;; on the perf suite, so the default stays 32K.
   (global $bx_hot_age      (mut i32) (i32.const 0x8000))
   (global $bx_hot_age_left (mut i32) (i32.const 0x8000))
-  (global $bx_hot_halvings (mut i32) (i32.const 0))
   ;; Blocks one walk may visit. This is the discovery COST bound, and it is
   ;; counted in blocks rather than in uops because a block is what costs a
   ;; $decode_block.
@@ -2265,23 +2265,107 @@
         (global.get $uop_enabled)))
     (call $be_gate_refresh))
 
-  (func $bx_hot_slot (param $eip i32) (result i32)
-    (call $bx_rg_word
-      (i32.add (global.get $BX_RG_HOT_OFF)
-        (i32.shl (i32.and (i32.shr_u (local.get $eip) (i32.const 2))
-                          (i32.const 511))
-                 (i32.const 1)))))
+  ;; The table ($UOP_HOT, docs/uop-tier-design.md section 37): 2048 sets of
+  ;; four 8-byte ways, {head EIP, epoch<<16 | count}. The set is a
+  ;; multiplicative hash of the whole EIP, so image code and code generated
+  ;; on the heap (Quake III's QVM JIT, at 0x7b16xxxx) spread over every set
+  ;; instead of meeting on the eleven low bits of the address, and four ways
+  ;; let four heads that do share a set count side by side.
+  ;;
+  ;; The age is lazy. The epoch is a word in shared memory, not a global:
+  ;; the table is shared by every thread's instance, and with a per-instance
+  ;; epoch one thread read another's counts as aged by the difference of the
+  ;; two epochs -- Heroes II's second thread saw the main thread's ways as
+  ;; empty and vice versa (section 37.4). Each instance still counts its own
+  ;; bumps toward the next halving, as each one used to run its own walk over
+  ;; the shared slots. A way's count is
+  ;; halved once per epoch since it was last written, when it is next read
+  ;; (hot-eff). floor(floor(c/2)/2) = c >> 2, so this is exactly the old
+  ;; walk over every slot, without the walk -- except that the epoch is kept
+  ;; in 16 bits, so a way left untouched for exactly 65536+k epochs reads as
+  ;; aged k: a count under the threshold coming back, never a wrong verdict.
+  (global $UOP_HOT i32 (region.addr $UOP_HOT 0))
+  (global $UOP_HOT_SIZE i32 (region.size $UOP_HOT))
+  ;; Word 4096 of $BX_RG_BASE (= $bx_rg_word 4096).
+  (global $BX_HOT_EPOCH i32 (region.addr $BX_RG_BASE 0x4000))
 
-  ;; Halve every hot-table count (the age tick of $bx_hot_bump).
-  (func $bx_hot_halve
-    (local $p i32) (local $e i32)
-    (global.set $bx_hot_halvings (i32.add (global.get $bx_hot_halvings) (i32.const 1)))
-    (local.set $p (i32.add (call $bx_rg_word (global.get $BX_RG_HOT_OFF)) (i32.const 4)))
-    (local.set $e (i32.add (local.get $p) (i32.const 4096)))
-    (loop $l
-      (i32.store (local.get $p) (i32.shr_u (i32.load (local.get $p)) (i32.const 1)))
-      (local.set $p (i32.add (local.get $p) (i32.const 8)))
-      (br_if $l (i32.lt_u (local.get $p) (local.get $e)))))
+  (func $bx_hot_set (param $eip i32) (result i32)
+    (i32.add (global.get $UOP_HOT)
+      (i32.shl (i32.shr_u (i32.mul (local.get $eip) (i32.const 0x9E3779B1))
+                          (i32.const 21))
+               (i32.const 5))))
+
+  ;; A way's word W, its count aged to the current epoch. Macros, not
+  ;; functions: SpiderMonkey Ion left three calls on the bump's hit path
+  ;; (tools/wasm-native.js, section 37). W is read more than once, so pass a
+  ;; local.get.
+  (defmacro (hot-age-d $W)
+    (i32.and (i32.sub (i32.load (global.get $BX_HOT_EPOCH)) (i32.shr_u $W (i32.const 16)))
+             (i32.const 0xFFFF)))
+  (defmacro (hot-eff $W)
+    (select (i32.const 0)
+            (i32.shr_u (i32.and $W (i32.const 0xFFFF)) (hot-age-d $W))
+            (i32.ge_u (hot-age-d $W) (i32.const 16))))
+  ;; Count C (a local.get), stamped with the current epoch.
+  (defmacro (hot-pack $C)
+    (i32.or (i32.shl (i32.load (global.get $BX_HOT_EPOCH)) (i32.const 16))
+            (select $C (i32.const 0xFFFF) (i32.lt_u $C (i32.const 0xFFFF)))))
+
+  ;; The way holding $eip in its set, or 0.
+  (func $bx_hot_find (param $eip i32) (result i32)
+    (local $s i32)
+    (local.set $s (call $bx_hot_set (local.get $eip)))
+    (if (i32.eq (i32.load (local.get $s)) (local.get $eip)) (then (return (local.get $s))))
+    (if (i32.eq (i32.load offset=8 (local.get $s)) (local.get $eip))
+      (then (return (i32.add (local.get $s) (i32.const 8)))))
+    (if (i32.eq (i32.load offset=16 (local.get $s)) (local.get $eip))
+      (then (return (i32.add (local.get $s) (i32.const 16)))))
+    (if (i32.eq (i32.load offset=24 (local.get $s)) (local.get $eip))
+      (then (return (i32.add (local.get $s) (i32.const 24)))))
+    (i32.const 0))
+
+  ;; The set's way with the lowest aged count (the first of equals): what a
+  ;; head that has no way of its own competes with.
+  (func $bx_hot_victim (param $eip i32) (result i32)
+    (local $s i32) (local $v i32) (local $m i32) (local $c i32)
+    (local.set $s (call $bx_hot_set (local.get $eip)))
+    (local.set $v (local.get $s))
+    (local.set $m (i32.load offset=4 (local.get $s)))
+    (local.set $m (hot-eff (local.get $m)))
+    (local.set $c (i32.load offset=12 (local.get $s)))
+    (local.set $c (hot-eff (local.get $c)))
+    (if (i32.lt_u (local.get $c) (local.get $m))
+      (then (local.set $m (local.get $c)) (local.set $v (i32.add (local.get $s) (i32.const 8)))))
+    (local.set $c (i32.load offset=20 (local.get $s)))
+    (local.set $c (hot-eff (local.get $c)))
+    (if (i32.lt_u (local.get $c) (local.get $m))
+      (then (local.set $m (local.get $c)) (local.set $v (i32.add (local.get $s) (i32.const 16)))))
+    (local.set $c (i32.load offset=28 (local.get $s)))
+    (local.set $c (hot-eff (local.get $c)))
+    (if (i32.lt_u (local.get $c) (local.get $m))
+      (then (local.set $v (i32.add (local.get $s) (i32.const 24)))))
+    (local.get $v))
+
+  ;; Put $eip's count at $c now (the CFG walker's re-arm), in its own way or
+  ;; over the set's coldest.
+  (func $bx_hot_arm (param $eip i32) (param $c i32)
+    (local $w i32)
+    (local.set $w (call $bx_hot_find (local.get $eip)))
+    (if (i32.eqz (local.get $w)) (then (local.set $w (call $bx_hot_victim (local.get $eip)))))
+    (i32.store (local.get $w) (local.get $eip))
+    (i32.store offset=4 (local.get $w) (hot-pack (local.get $c))))
+
+  ;; tools/uop-hot-watch-preload.cjs: way K (0..3) of $eip's set, as its EIP
+  ;; and its aged count.
+  (func (export "uop_hot_way_eip") (param $eip i32) (param $k i32) (result i32)
+    (i32.load (i32.add (call $bx_hot_set (local.get $eip))
+                       (i32.shl (i32.and (local.get $k) (i32.const 3)) (i32.const 3)))))
+  (func (export "uop_hot_way_count") (param $eip i32) (param $k i32) (result i32)
+    (local $w i32)
+    (local.set $w
+      (i32.load offset=4 (i32.add (call $bx_hot_set (local.get $eip))
+                                  (i32.shl (i32.and (local.get $k) (i32.const 3)) (i32.const 3)))))
+    (hot-eff (local.get $w)))
 
   (func $bx_hot_bump (param $eip i32)
     (local $s i32) (local $c i32)
@@ -2294,10 +2378,27 @@
         (if (i32.le_s (global.get $bx_hot_age_left) (i32.const 0))
           (then
             (global.set $bx_hot_age_left (global.get $bx_hot_age))
-            (call $bx_hot_halve)))))
-    (local.set $s (call $bx_hot_slot (local.get $eip)))
-    (if (i32.ne (i32.load (local.get $s)) (local.get $eip))
+            (i32.store (global.get $BX_HOT_EPOCH)
+              (i32.add (i32.load (global.get $BX_HOT_EPOCH)) (i32.const 1)))))))
+    ;; $bx_hot_find, inline: the hit path makes no call.
+    (local.set $c (i32.add (global.get $UOP_HOT)
+      (i32.shl (i32.shr_u (i32.mul (local.get $eip) (i32.const 0x9E3779B1)) (i32.const 21))
+               (i32.const 5))))
+    (block $found
+      (local.set $s (local.get $c))
+      (br_if $found (i32.eq (i32.load (local.get $s)) (local.get $eip)))
+      (local.set $s (i32.add (local.get $c) (i32.const 8)))
+      (br_if $found (i32.eq (i32.load (local.get $s)) (local.get $eip)))
+      (local.set $s (i32.add (local.get $c) (i32.const 16)))
+      (br_if $found (i32.eq (i32.load (local.get $s)) (local.get $eip)))
+      (local.set $s (i32.add (local.get $c) (i32.const 24)))
+      (br_if $found (i32.eq (i32.load (local.get $s)) (local.get $eip)))
+      (local.set $s (i32.const 0)))
+    (if (i32.eqz (local.get $s))
       (then
+        (local.set $s (call $bx_hot_victim (local.get $eip)))
+        (local.set $c (i32.load offset=4 (local.get $s)))
+        (local.set $c (hot-eff (local.get $c)))
         ;; Sticky: a foreign entry wears the resident's count down by one and
         ;; only takes the slot at zero. Resetting on sight let a head entered
         ;; one time in eighteen keep a 150K-entry head below the threshold for
@@ -2305,30 +2406,31 @@
         ;; slot with exe+0x41f606 and was never compiled (section 21.5). With
         ;; the decay the hotter of two sharers keeps the slot and reaches the
         ;; threshold; a squatter that went cold is worn out by at most 255
-        ;; entries of its successor.
+        ;; entries of its successor. With four ways it is the set's coldest
+        ;; way that is worn down, so three warm heads in one set are safe.
         (if (i32.and (i32.ne (global.get $bx_hot_sticky) (i32.const 0))
-                     (i32.ne (i32.load offset=4 (local.get $s)) (i32.const 0)))
+                     (i32.ne (local.get $c) (i32.const 0)))
           (then
             (global.set $bx_hot_decays (i32.add (global.get $bx_hot_decays) (i32.const 1)))
             (i32.store offset=4 (local.get $s)
-              (i32.sub (i32.load offset=4 (local.get $s)) (i32.const 1)))
+              (hot-pack (i32.sub (local.get $c) (i32.const 1))))
             (return)))
-        ;; The slot is taken over and its count lost: two heads sharing a
-        ;; slot reset each other and neither ever reaches the threshold.
+        ;; The way is taken over and its count lost.
         ;; Counted so --uop-census can say how often a warm count is lost.
         (global.set $bx_hot_evicts (i32.add (global.get $bx_hot_evicts) (i32.const 1)))
-        (if (i32.ge_u (i32.load offset=4 (local.get $s)) (i32.const 16))
+        (if (i32.ge_u (local.get $c) (i32.const 16))
           (then (global.set $bx_hot_evicts_warm
                   (i32.add (global.get $bx_hot_evicts_warm) (i32.const 1)))))
         (i32.store (local.get $s) (local.get $eip))
-        (i32.store offset=4 (local.get $s) (i32.const 1))
+        (i32.store offset=4 (local.get $s) (hot-pack (i32.const 1)))
         (return)))
-    (local.set $c (i32.add (i32.load offset=4 (local.get $s)) (i32.const 1)))
+    (local.set $c (i32.load offset=4 (local.get $s)))
+    (local.set $c (i32.add (hot-eff (local.get $c)) (i32.const 1)))
     (if (i32.lt_u (local.get $c) (global.get $bx_walk_hot_k))
       (then
-        (i32.store offset=4 (local.get $s) (local.get $c))
+        (i32.store offset=4 (local.get $s) (hot-pack (local.get $c)))
         (return)))
-    (i32.store offset=4 (local.get $s) (i32.const 0))
+    (i32.store offset=4 (local.get $s) (hot-pack (i32.const 0)))
     (global.set $bx_walk_hot_probes
       (i32.add (global.get $bx_walk_hot_probes) (i32.const 1)))
     ;; The micro-op tier (07d) shares this hotness gate and replaces the walk.
@@ -2348,7 +2450,7 @@
   (func (export "set_uop_hot_age") (param $n i32)
     (global.set $bx_hot_age (select (local.get $n) (i32.const 0) (i32.gt_s (local.get $n) (i32.const 0))))
     (global.set $bx_hot_age_left (global.get $bx_hot_age)))
-  (func (export "uop_hot_halvings") (result i32) (global.get $bx_hot_halvings))
+  (func (export "uop_hot_halvings") (result i32) (i32.load (global.get $BX_HOT_EPOCH)))
 
   ;; The per-head failure memo. 256 direct-mapped slots of {head EIP, fails}.
   ;; A head that has declined $bx_walk_memo_max times is never walked again,
@@ -2631,9 +2733,7 @@
     ;; memo exists to make impossible.
     (if (i32.and (global.get $bx_walk_marked) (i32.eqz (local.get $ok)))
       (then
-        (local.set $s (call $bx_hot_slot (local.get $head)))
-        (i32.store (local.get $s) (local.get $head))
-        (i32.store offset=4 (local.get $s)
+        (call $bx_hot_arm (local.get $head)
           (i32.sub (global.get $bx_walk_hot_k) (i32.const 1)))))
     (if (i32.eqz (local.get $ok))
       (then
@@ -2643,9 +2743,7 @@
           (then
             (global.set $bx_walk_reanchors
               (i32.add (global.get $bx_walk_reanchors) (i32.const 1)))
-            (local.set $s (call $bx_hot_slot (local.get $alt)))
-            (i32.store (local.get $s) (local.get $alt))
-            (i32.store offset=4 (local.get $s)
+            (call $bx_hot_arm (local.get $alt)
               (i32.sub (global.get $bx_walk_hot_k) (i32.const 1)))))))
     (call $bx_memo_note (local.get $head) (local.get $ok)))
 

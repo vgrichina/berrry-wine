@@ -5696,3 +5696,234 @@ bx_65zfka6v.
 - **SoftDrv span setup:** compiles under ladder bit 8 but does not pay. The
   span body's x87 service exits (re-notes lever 5) are the larger cost.
 - **`lock` RMW and `shld/shrd` by CL:** weight ≈ 0 in every census here.
+
+## 37. The hot gate: rate, not aliasing; a tagged 4-way table, a 4-way verdict map, a shared epoch (2026-12-10)
+
+Quake III's gameplay window left about 65% of threaded block entries as
+`no-verdict` heads, nearly all of the QVM code Q3 JIT-compiles onto the heap
+(`0x7b16xxxx`) among them. `uop-census.js` said those entries sat "in hot slots
+shared with another listed block", which read as aliasing. It was not, mostly.
+
+Evidence: `scratch/runs/20261210T1950Z-uop-alias/`. Window: q3dm1 batches
+4801–5101 (225 frames), the inputs of `tools/perf-quake3-active.cjs`.
+
+### 37.1 What kept the heads out
+
+- **The census heuristic was wrong.** With 512 direct-mapped slots and ~10.5K
+  listed blocks, *every* block shares its slot with ~20 others, so "in a shared
+  slot" was true of 100% of no-verdict entries. It said nothing.
+- **Measured split of base's 12.97M no-verdict entries** (of 19.98M threaded),
+  by turning each limit off on its own (`--uop-hot-age=0`, the tagged table):
+  - aliasing alone: ≈0.49M (2.5% of threaded entries). The 4-way table by
+    itself takes no-verdict from 64.9% to 62.7%;
+  - the §22 rate gate alone (a head needs ~128 entries per 32K bumps): ≈7.07M;
+  - both together: 11.55M. 1.42M stay below the threshold with neither.
+  - Not causes: SMC (19 code-write kills, 9 flushes, 1 flush-all in the
+    window); cache partitions (never full); heap code is not treated
+    differently from image code anywhere in the gate.
+- **Per head** (`tools/uop-hot-watch-preload.cjs`, one sample per batch):
+  - base: QVM head `0x7b160a5f` owned its legacy slot in 2 of 403 samples
+    (competitors `0x7b6b5a5e`, `0x46fa5c`, `0x41825d`, `0x422a5c`);
+    `0x7b16102e` in 10 of 403;
+  - tagged table, age 32K: `0x7b160a5f` keeps its way in 365 of 403 samples,
+    but its count stays at 0–1. Its bump rate is far below its entry rate:
+    most entries do not bump. Fallthroughs and unchained entries are the
+    likely reason; this was not traced per entry. The 32K halving erases
+    what little it gets. With no age it reaches ~138 and compiles. Exe heads such as
+    `0x458e50` sit at a median count of ~65–77 under the 32K age.
+- So the cause is the *rate*, and aliasing is a minor second. Q3's hot code is
+  flat (4.7K heap blocks, no dominant loop), so few heads clear 128 entries per
+  32K bumps.
+
+### 37.2 Admitting more heads exposes the next limits
+
+| Arm (block clock) | no-verdict | threaded entries | compiles (repeats) | flushes |
+|---|---|---|---|---|
+| base, age 32K | 64.9% | 19.98M | 1650 (11%) | 9 |
+| tagged 4-way, age 32K | 62.5% | 19.96M | 1622 (10.7%) | 9 |
+| tagged, age 128K | 37.1% | 14.76M | 2401 (15.5%) | 10 |
+| tagged, age 512K | 21.0% | 13.30M | 4051 (30.8%) | 12 |
+| tagged, age 0 | 9.5% | 14.92M | 21227 (71%) | 38 (arena full) |
+
+By address, at age 128K vs base:
+
+- exe no-verdict entries: 10.11M → 3.45M;
+- heap no-verdict entries: 2.86M → 2.02M;
+- the QVM heads at `0x7b16xxxx` leave the top-no-verdict list entirely. What
+  remains on the heap is code entered ~10K times per window, spread over
+  ~5.1K blocks.
+
+- **The verdict map aliased.** It had 2048 sets × 2 ways. With a 2-way map,
+  age 512K made 1007 of 1250 repeat compiles; age 0 made 14384 of 15105. A
+  live program evicted from the map keeps running through its enter op, but
+  it recompiles after the next re-decode or flush. 4 ways over the same 32 KB
+  take age 512K's map-caused repeats from 1007 to 343.
+- **Compile cost.** One compile is about 1 ms of `$uc_form_loop` (702 ms in
+  the age-512K window vs 30 ms in base). Above ~128K the tier compiles more
+  than it saves. Age 0 fills the arena (38 flushes) and costs +14.6%.
+
+### 37.3 Change
+
+- **07c hot table:** a new region `$UOP_HOT` (64 KB): 2048 sets × 4 tagged
+  ways of {eip, packed count}. Set = `(eip * 0x9E3779B1) >>> 21`, so heap
+  heads spread over all sets instead of meeting on eleven low address bits.
+  - A miss wears down the coldest way, the same sticky rule as §21.5. A hit
+    adds one.
+  - Ageing is lazy and exact: the word is `epoch << 16 | count`. Reading a
+    way halves its count once per epoch since it was written (`hot-eff`),
+    which equals the old walk over every slot.
+  - The epoch is 16 bits, so a way left untouched for exactly 65536+k
+    epochs reads as aged k. That revives a sub-threshold count; it never
+    gives a wrong verdict.
+  - The hit path makes no call: `hot-eff`/`hot-pack` are macros and the set
+    search is inline in `$bx_hot_bump`. Ion did not inline the helper
+    functions (§37.5).
+  - The table is shared by every thread's instance, as `$BX_RG_BASE`'s
+    was. So the **epoch is shared too**: word 4096 of `$BX_RG_BASE`
+    (`$BX_HOT_EPOCH`), which the old slots freed. Each instance still
+    counts its own bumps toward the next halving, as each one used to run
+    its own halving walk.
+    - The first version kept the epoch in a per-instance global. One
+      thread then read another's counts as aged by the difference of their
+      epochs. Heroes II's second thread saw the main thread's ways as empty,
+      and the reverse.
+    - That cost Heroes II **+8.2% instructions** at age 32K (+12.3% at
+      128K). The extra was all compile work on the second thread: the main
+      instance's window compile volume was identical, 50 compiles and
+      ~331 scans in both arms. The shared epoch brings Heroes II back to
+      −0.03%.
+  - New exports: `uop_hot_way_eip(eip,k)`, `uop_hot_way_count(eip,k)`.
+- **07d verdict map:** 1024 sets × 4 ways in the same 32 KB, with the same
+  multiplicative hash. A full set evicts the way whose program has the fewest
+  enters. Free-way choice: the head's own way, then an empty way, then a
+  dead marker.
+- **The default age stays 0x8000.** 128K is Quake III's best point
+  (−1.04%, §37.4), but on the suite it costs Quake II +3.56% and StarCraft
+  +1.82%. Use `--uop-hot-age=131072` for Quake III. The real fix for Q3 is
+  cheaper compiles, not a different gate (§37.7).
+- **`tools/uop-census.js`:** the shared-slot heuristic now models the new
+  table: a set is contested when it holds more than 4 listed blocks. The
+  verdict-map aliasing count is the 4-way one.
+- Heap and JIT code go through exactly the same gate as image code. A code
+  write still kills programs through the existing SMC path. The hot table
+  holds only counts, so a stale count for rewritten code costs at most one
+  early compile, and that compile is validated like any other.
+
+### 37.4 Measurements (box, x86-64, perf `instructions:u`, `--branch-clock`)
+
+Q3 window, whole process (the software GL renderer is ~86% of CPU in the CLI,
+so emulator deltas are diluted ~8×). All arms have the same `end.png`
+(`7e421d164a276cf9`):
+
+| Arm | reps (G instructions) | mean | Δ | µop enters |
+|---|---|---|---|---|
+| base 5777ab2d5 | 516.17 515.64 515.63 515.76 515.79 | 515.80 | — | 17.21M |
+| tagged + 4-way map, age 32K | 515.44 515.14 | 515.29 | −0.10% (noise) | 17.51M |
+| tagged + 4-way map, age 128K | 510.33 510.51 | 510.42 | **−1.04%** | 19.00M |
+| tagged + 4-way map, age 512K | 546.15 535.05 | 540.60 | +4.8% | 18.92M |
+
+The noise arm is the five base reps: 0.10% spread, against −1.04%.
+
+Perf suite (`tools/perf-suite.js`, 3 reps, instructions in the fixed window,
+baseline 5777ab2d5). A delta counts when it is past max(1%, 2× band):
+
+| workload | age 128K, per-instance epoch (9a15dd79e) | age 128K, shared epoch (4fb8856ab) | **landed: age 32K, shared epoch (86f3acda0)** |
+|---|---|---|---|
+| heroes2 | +12.32% | −0.03% | +0.20% (band 0.08%) |
+| heroes3 | +1.48% | +2.17% | +0.50% (band 6.85%) |
+| jazz2 | +4.55% | +1.29% | −0.94% (band 3.74%) |
+| moorhuhn | +0.50% | +0.51% | −0.17% (band 0.01%) |
+| quake2_soft | +3.39% | +3.56% | −0.95% (band 0.06%) |
+| starcraft | +1.16% | +1.82% | **−1.59%** (band 0.03%) |
+
+Age 32K with the per-instance epoch (`--candidate-args=--uop-hot-age=32768`
+on 9a15dd79e) gave: heroes2 +8.21%, moorhuhn −0.20%, quake2_soft −1.20%,
+starcraft −0.71%. Heroes III and Jazz2 have wide bands (6.9%, 3.7%); their
+instruction counts depend on thread timing, as on main.
+
+Q3 at the landed build (86f3acda0, wasm sha256 ad7548c2…; same box; all
+`end.png` 7e421d16):
+
+- base: 7 reps, 515.63–516.28 G, mean 515.92 G. This is the noise arm,
+  0.13% spread.
+- landed (age 32K): 515.07 and 515.45 G, −0.13% and −0.09%, inside the
+  noise. A third rep read 504.22 G (−2.3%). The same config gave a ~2%
+  low outlier once before (§37.4 history), so it is not counted.
+- landed with `--uop-hot-age=131072`: 510.42 and 511.03 G, **−1.0%**, and
+  19.00M µop enters vs 17.21M.
+
+So at the default the landed change is neutral on Q3 and helps StarCraft
+and Quake II. Q3's gain needs the 128K age, which the suite does not
+accept yet (§37.7).
+
+### 37.5 Native code
+
+Captured with `tools/wasm-native.js` on the box (x86-64): SpiderMonkey
+JavaScript-C163.0 Ion, and V8 16.1.135 TurboFan (`--engine=v8`). Node is
+v24.22.1. Modules: base 26f54dfa…, the first fix 2-way→4-way a00c8c51…,
+landed ad7548c2…. Files are in `disasm/` of the evidence directory. The
+laptop has no ARM64 `objdump`, so ARM64 was not captured.
+
+- **`$bx_hot_bump`, Ion.**
+  - base: 457 B, with calls to `$bx_hot_halve` and `$bx_hot_slot` on
+    every bump.
+  - first fix: 547 B, with calls to `$bx_hot_find`, `$bx_hot_eff` and
+    `$bx_hot_pack` on the hit path. That is why they became macros.
+  - landed: 733 B. The only call before the threshold is
+    `$bx_hot_victim`, on a miss.
+- **`$bx_hot_bump`, TurboFan.** base 3008 B, landed 7040 B: TurboFan
+  inlines the victim scan and the four way-reads. The hot path is the same
+  set-address multiply, ≤4 compare-and-branch steps, one epoch load and the
+  count update. In steady state a bump is rare, because installed heads and
+  settled "never" pages stop bumping. Heroes II's window has ~100K bumps
+  against 43M threaded blocks.
+- **`$branch_end_at` / `$chain_hot_ok`:** unchanged in Ion (985 B,
+  202 B) and TurboFan (3840 B; 320 B landed vs 704 B base). They still
+  call `$bx_hot_bump` out of line.
+- **`$uop_map_get`:** identical size in both engines (Ion 135 B, calling
+  `$uop_map_slot` + `$uop_live`; TurboFan 320 B). The 4-way slot scan
+  is in `$uop_map_slot`, reached once per program entry lookup and not
+  per dispatch.
+
+### 37.6 Tests
+
+- `test/test-uop-compiler.js` case `hot-alias`: two ping-pong loops whose
+  four blocks share legacy slot 1 (the fixture asserts that). Both loops must
+  install.
+  - On 5777ab2d5 it fails with 0 installs and 0 compile attempts.
+  - With the fix: 2 installs.
+- `hot-age` is unchanged: it restores the default, 0x8000.
+- `cc-short-leaf` "no trace was formed" under the branch clock was
+  order-dependent on main: it fails alone (`UOP_CASE=cc-short-leaf`).
+  - The leaf and its calling loop reached the threshold on the same
+    iteration, the loop won, and the leaf was never tried.
+  - In a full run, a count left in the leaf's shared slot by an earlier case
+    was enough to tip it.
+  - The case now calls the leaf twice per iteration. It passes alone and in
+    the full run.
+- Local (laptop) run of the landed tree, all PASS: `test-uop-compiler`,
+  `test-uop-opt`, `test-uop-opt-identity`,
+  `test-same-block-self-modifying-code`, `test-code-write-granularity`,
+  `test-hot-block-counters`, `test-fold-uop-priority`,
+  `test-uop-fast-callfree`, `test-uop-fast-entry-state`,
+  `test-uop-ldx32-window-base`, `test-uop-mmx-image`.
+  - On the box checkout, `ssen-scalar-ss` ("memory differs"),
+    `test-uop-opt` and `test-uop-opt-identity` failed on 5777ab2d5 too,
+    with the same cases. They pass on the laptop, so this is the box
+    environment, not this change.
+
+### 37.7 Left
+
+- **Compile cost is what bounds admission.** One loop formation is
+  ~77 µs of `$uc_form_loop` per scan, and there are about 5–6 scans per
+  attempt: the ladder retries, and most scans fail at `$UC_MAX_SCAN`
+  (600 instructions). Q3's flat QVM code would pay at 128K only if
+  attempts were cheaper. Two ways to get there:
+  - a cheaper failed scan, for example remembering where a head's scan ran
+    out;
+  - an O(n log n) record sort. Today it is an insertion sort, but it runs
+    only after a scan succeeds.
+- **QVM heads whose entries do not bump.** `0x7b160a5f` is the example
+  (§37.1): it is entered far more often than it is bumped. Next, find which
+  entry paths skip `$bx_hot_bump`. Counting those paths would admit these
+  heads without raising the age for everyone.

@@ -196,3 +196,26 @@ tier, so we record it and leave it. Being refused by the tier is not the gap.
 The gap is heads that never get a verdict: 65% of threaded entries, including
 nearly all QVM JIT code. That points at hot-table aliasing, which is a tier
 question, not an idiom question.
+
+**Correction (same day, [uop-tier-design.md §37](../uop-tier-design.md)).**
+The cause was mostly not aliasing.
+
+- "Shared slot" was true of every block. 512 slots held ~10.5K listed
+  blocks, so the census line could not tell anything apart.
+- Measured: a tagged 4-way table removes ≈0.49M of the 12.97M no-verdict
+  entries. The §22 hot-age rate gate (≈128 entries per 32K bumps) holds
+  ≈7.07M of them.
+- QVM heads are entered far more often than they are bumped, so their
+  counts halve away. `0x7b160a5f` keeps its way but stays at a count of 0–1.
+- What landed is the tagged table, a 4-way verdict map and a shared epoch.
+  The default age stays 32K, because 128K costs Quake II +3.6% and
+  StarCraft +1.8% on the suite. At 32K, Q3 is neutral (−0.1%). Run Q3
+  with `--uop-hot-age=131072` to get the following, measured with that
+  flag:
+  - no-verdict falls from 64.9% to 37.1%, and threaded entries from 19.98M
+    to 14.76M;
+  - the `0x7b16xxxx` heads install;
+  - CLI whole-process instructions are −1.04% with `--branch-clock`, against
+    a 0.10% noise band.
+- Age 512K or 0 loses again to compile cost. Evidence:
+  `scratch/runs/20261210T1950Z-uop-alias/`.

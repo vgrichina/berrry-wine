@@ -4730,18 +4730,23 @@
   ;;   +32 work: x86 instructions its exits' WORK ops credited (traces only)
   ;; ===================================================================
 
-  ;; The verdict map is 2048 sets of two {eip, pc} ways. It was direct-mapped
-  ;; once, and on Diablo II's gameplay 14290 of 14362 compiles were a head
-  ;; whose slot had stopped naming it: a declined head sharing a slot with a
-  ;; live program could never record its decline (a marker never evicts a
-  ;; live program), so it recompiled at every hot threshold -- 3046 times for
-  ;; one d2cmp head -- and two live heads on one slot took turns evicting and
-  ;; recompiling each other 219 times apiece.
+  ;; The verdict map is 1024 sets of four {eip, pc} ways (32 bytes a set, the
+  ;; same 32KB as before). It was direct-mapped once, and on Diablo II's
+  ;; gameplay 14290 of 14362 compiles were a head whose slot had stopped
+  ;; naming it: a declined head sharing a slot with a live program could never
+  ;; record its decline (a marker never evicts a live program), so it
+  ;; recompiled at every hot threshold -- 3046 times for one d2cmp head -- and
+  ;; two live heads on one slot took turns evicting and recompiling each other
+  ;; 219 times apiece. Two ways (2048 sets, (eip ^ eip>>12) & 2047) still did
+  ;; that once the hot gate let Quake III's flat profile through: 1007 of its
+  ;; 1250 repeat compiles at hot age 512K, 14384 of 15105 at age 0, were heads
+  ;; whose set held two other live programs (docs/uop-tier-design.md §37).
+  ;; Four ways under a multiplicative hash (the hot table's, 07c $bx_hot_set),
+  ;; so neighbouring heads of one function spread over sets.
   (func $uop_map_set (param $eip i32) (result i32)
     (i32.add (i32.add (global.get $uop_arena) (global.get $uop_map_off))
-      (i32.shl (i32.and (i32.xor (local.get $eip) (i32.shr_u (local.get $eip) (i32.const 12)))
-                        (i32.const 2047))
-               (i32.const 4))))
+      (i32.shl (i32.shr_u (i32.mul (local.get $eip) (i32.const 0x9E3779B1)) (i32.const 22))
+               (i32.const 5))))
 
   ;; The way naming $eip, or 0.
   (func $uop_map_slot (param $eip i32) (result i32)
@@ -4750,6 +4755,10 @@
     (if (i32.eq (i32.load (local.get $s)) (local.get $eip)) (then (return (local.get $s))))
     (if (i32.eq (i32.load offset=8 (local.get $s)) (local.get $eip))
       (then (return (i32.add (local.get $s) (i32.const 8)))))
+    (if (i32.eq (i32.load offset=16 (local.get $s)) (local.get $eip))
+      (then (return (i32.add (local.get $s) (i32.const 16)))))
+    (if (i32.eq (i32.load offset=24 (local.get $s)) (local.get $eip))
+      (then (return (i32.add (local.get $s) (i32.const 24)))))
     (i32.const 0))
 
   ;; $pc's place in the program-start bitmap: the byte's address here (0 when
@@ -4788,23 +4797,23 @@
     (call $uop_live (local.get $pc)))
 
   ;; The way to write $eip's verdict into without evicting a live program:
-  ;; its own way, else an empty or stale one, else a marker's; 0 when both
-  ;; ways hold live programs.
+  ;; its own way, else an empty or stale one, else a marker's (first in way
+  ;; order each time); 0 when all four ways hold live programs.
   (func $uop_map_free_way (param $eip i32) (result i32)
-    (local $s i32)
+    (local $s i32) (local $w i32) (local $m i32)
     (local.set $s (call $uop_map_slot (local.get $eip)))
     (if (local.get $s) (then (return (local.get $s))))
     (local.set $s (call $uop_map_set (local.get $eip)))
-    (if (i32.eqz (call $uop_way_live (local.get $s)))
-      (then (if (i32.ne (i32.load offset=4 (local.get $s)) (i32.const 1))
-        (then (return (local.get $s))))))
-    (if (i32.eqz (call $uop_way_live (i32.add (local.get $s) (i32.const 8))))
-      (then (if (i32.ne (i32.load offset=12 (local.get $s)) (i32.const 1))
-        (then (return (i32.add (local.get $s) (i32.const 8)))))))
-    (if (i32.eqz (call $uop_way_live (local.get $s))) (then (return (local.get $s))))
-    (if (i32.eqz (call $uop_way_live (i32.add (local.get $s) (i32.const 8))))
-      (then (return (i32.add (local.get $s) (i32.const 8)))))
-    (i32.const 0))
+    (local.set $w (local.get $s))
+    (block $d (loop $l
+      (if (i32.eqz (call $uop_way_live (local.get $w)))
+        (then
+          (if (i32.ne (i32.load offset=4 (local.get $w)) (i32.const 1))
+            (then (return (local.get $w))))
+          (if (i32.eqz (local.get $m)) (then (local.set $m (local.get $w))))))
+      (local.set $w (i32.add (local.get $w) (i32.const 8)))
+      (br_if $l (i32.lt_u (local.get $w) (i32.add (local.get $s) (i32.const 32))))))
+    (local.get $m))
 
   ;; The program to enter at $eip, or 0. Asked once per decoded block by
   ;; $decode_block when the tier is on.
@@ -4831,6 +4840,10 @@
   (func (export "set_uop_heads") (param $lo i32) (param $hi i32)
     (global.set $uop_dbg_lo (local.get $lo))
     (global.set $uop_dbg_hi (local.get $hi)))
+  ;; Tests: 1 when a live program is installed at $eip (test-uop-compiler
+  ;; hot-alias asks it per head).
+  (func (export "uop_head_live") (param $eip i32) (result i32)
+    (i32.ne (call $uop_map_get (local.get $eip)) (i32.const 0)))
   (func $uop_try (param $eip i32) (result i32)
     (local $pc i32)
     (if (i32.ne (call $uop_map_get (local.get $eip)) (i32.const 0)) (then (return (i32.const 0))))
@@ -4872,10 +4885,11 @@
     (i32.store (local.get $s) (local.get $eip))
     (i32.store offset=4 (local.get $s) (i32.const 1)))
 
-  ;; With both ways live, the program entered less often gives up its way.
-  ;; It keeps running from the blocks already decoded with its enter op.
+  ;; With all four ways live, the program entered least often gives up its
+  ;; way (the first such on a tie). It keeps running from the blocks already
+  ;; decoded with its enter op.
   (func $uop_install (param $eip i32) (param $pc i32)
-    (local $s i32) (local $b i32)
+    (local $s i32) (local $b i32) (local $w i32) (local $n i32) (local $best i32)
     (i32.store (local.get $pc) (global.get $uop_gen))
     (i32.store offset=4 (local.get $pc) (local.get $eip))
     ;; A program starts here ($uop_live). $pc is always a placement of this
@@ -4888,9 +4902,16 @@
     (if (i32.eqz (local.get $s))
       (then
         (local.set $s (call $uop_map_set (local.get $eip)))
-        (if (i32.gt_u (i32.load offset=16 (i32.load offset=4 (local.get $s)))
-                      (i32.load offset=16 (i32.load offset=12 (local.get $s))))
-          (then (local.set $s (i32.add (local.get $s) (i32.const 8)))))))
+        (local.set $w (local.get $s))
+        (local.set $n (i32.add (local.get $s) (i32.const 32)))
+        (local.set $best (i32.load offset=16 (i32.load offset=4 (local.get $s))))
+        (block $d (loop $l
+          (local.set $w (i32.add (local.get $w) (i32.const 8)))
+          (br_if $d (i32.ge_u (local.get $w) (local.get $n)))
+          (if (i32.lt_u (i32.load offset=16 (i32.load offset=4 (local.get $w))) (local.get $best))
+            (then (local.set $best (i32.load offset=16 (i32.load offset=4 (local.get $w))))
+                  (local.set $s (local.get $w))))
+          (br $l)))))
     (i32.store (local.get $s) (local.get $eip))
     (i32.store offset=4 (local.get $s) (local.get $pc))
     (global.set $uop_installs (i32.add (global.get $uop_installs) (i32.const 1)))

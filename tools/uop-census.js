@@ -268,8 +268,8 @@ say(`installs: ${sum(all, h => h.installs)} over ${installed.length} heads ` +
   `retired poor: ${sum(all, h => h.poor.length)} over ${poorHeads.length} heads   ` +
   `code-write kills: ${sum(all, h => h.writes)}`);
 if (hotTable) {
-  say(`hot table (512 slots, threshold 256 taken-branch entries): ${hotTable.probes} threshold hits, ` +
-    `${hotTable.takeovers} slot takeovers, ${hotTable.warm} of them discarding a count >= 16`);
+  say(`hot table (2048 sets x 4 tagged ways, threshold 256 taken-branch entries): ${hotTable.probes} threshold hits, ` +
+    `${hotTable.takeovers} way takeovers, ${hotTable.warm} of them discarding a count >= 16`);
 }
 const byWhy = {};
 for (const h of all) for (const [w, n] of Object.entries(h.declines)) {
@@ -323,20 +323,21 @@ for (const [w, v] of Object.entries(byWhy).sort((a, b) => b[1].heads - a[1].head
 const recompile = {};
 for (const h of all) if (h.compiles) recompile[Math.min(h.compiles, 10)] = (recompile[Math.min(h.compiles, 10)] || 0) + 1;
 say('compiles per head: ' + Object.entries(recompile).map(([n, c]) => `${n === '10' ? '10+' : n}x=${c}`).join('  '));
-// The verdict map is 2048 two-way sets, and a head only recompiles once its
-// set stopped naming it: other heads installed or were marked there. So a
-// repeat compile on a head that shares its set with another compiled head is
-// map aliasing, not a verdict that changed. `$uop_map_set` is the index.
-const vslot = e => ((e ^ (e >>> 12)) & 2047) >>> 0;
+// The verdict map is 1024 four-way sets, and a head only recompiles once its
+// set stopped naming it: four other heads installed or were marked there. So a
+// repeat compile on a head whose set holds 4+ other compiled heads is map
+// aliasing, not a verdict that changed. `$uop_map_set` is the index.
+const VWAYS = 4;
+const vslot = e => Math.imul(e, 0x9E3779B1) >>> 22;
 const bySlot = new Map();
 for (const h of all) if (h.compiles) bySlot.set(vslot(h.eip), (bySlot.get(vslot(h.eip)) || []).concat([h]));
 let aliasRepeats = 0, aliasSlots = 0;
 for (const hs of bySlot.values()) {
-  if (hs.length < 2) continue;
+  if (hs.length <= VWAYS) continue;
   aliasSlots++;
   aliasRepeats += sum(hs, h => h.compiles - 1);
 }
-say(`verdict-map aliasing: ${aliasSlots} slots hold 2+ compiled heads; ` +
+say(`verdict-map aliasing: ${aliasSlots} sets hold ${VWAYS + 1}+ compiled heads; ` +
   `${aliasRepeats} of ${compiles - distinct} repeat compiles are on those heads`);
 for (const h of all) h.slotMates = (bySlot.get(vslot(h.eip)) || []).filter(o => o !== h);
 
@@ -371,11 +372,15 @@ if (hist) {
   say(`\nhistogram window ${hist.window ? `${hist.window.start}..${hist.window.stop}` : ''}: ` +
     `${total} threaded block entries (top ${hist.blocks.length} blocks listed = ` +
     `${(100 * sum(hist.blocks, b => b[1]) / total).toFixed(1)}%)`);
-  // A block with no verdict either never ended a taken branch (a fallthrough
-  // or a call-return landing: never counted at all), or it shares one of the
-  // 512 hot slots with another hot target and keeps losing its count. The
-  // histogram cannot tell which; it can say how many share a slot.
-  const slot = e => (e >>> 2) & 511;
+  // A block with no verdict either never ended a taken branch (a fallthrough:
+  // never counted at all), or never reached the threshold at the hot gate's
+  // rate (07c $bx_hot_age), or lost its way in its hot set to other targets.
+  // The histogram cannot tell which; it can say how many listed blocks share
+  // the block's set beyond its four ways (07c $bx_hot_set). With the old
+  // 512-slot table every listed block shared a slot with some other one, so
+  // this line once read as "all of it is aliasing" (docs/uop-tier-design.md §37).
+  const HWAYS = 4;
+  const slot = e => Math.imul(e, 0x9E3779B1) >>> 21;
   const slotHits = new Map();
   for (const [hx, hits] of hist.blocks) {
     const e = parseInt(hx, 16) >>> 0;
@@ -386,9 +391,9 @@ if (hist) {
     const e = parseInt(hx, 16) >>> 0;
     if (heads.get(e)) continue;
     noVerdict += hits;
-    if (slotHits.get(slot(e)).length > 1) contested += hits;
+    if (slotHits.get(slot(e)).length > HWAYS) contested += hits;
   }
-  say(`no-verdict entries in a hot slot shared with another listed block: ` +
+  say(`no-verdict entries in a hot set holding more than ${HWAYS} listed blocks: ` +
     `${(100 * contested / total).toFixed(1)}% of the window (of ${(100 * noVerdict / total).toFixed(1)}% no-verdict)`);
   say('entries NOT taken by the tier, by the verdict on that block as a head:');
   for (const [v, n] of Object.entries(byVerdict).sort((a, b) => b[1] - a[1])) {

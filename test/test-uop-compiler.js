@@ -971,10 +971,14 @@ CASES.push(
            L('m'), CALL('t'), [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'), ...CC_TAIL] },
   {
     // a 4-instruction leaf called from a loop: under 0x600000 a trace (floor
-    // 3, it ends in a RET), below the default floor of 8 otherwise
+    // 3, it ends in a RET), below the default floor of 8 otherwise. Called
+    // twice per iteration: with one call the leaf and the loop reach the hot
+    // threshold on the same iteration, the loop wins and the leaf was never
+    // tried -- on main the case passed only in a full run, where an earlier
+    // case had left a count in the leaf's shared slot (section 37).
     name: 'cc-short-leaf', onlyOpt: 0x600800, regs: { ecx: N }, trace: 'branch', head: 'f', dynamicEntry: true,
     code: [JMP('m'), L('f'), [0x03, 0x1E], [0x83, 0xC2, 0x05], [0x31, 0xCA], 0xC3,
-           L('m'), CALL('f'), ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'), [0x31, 0xD2], 0xC3] },
+           L('m'), CALL('f'), CALL('f'), ...CC_F8, [0x83, 0xC6, 0x04], 0x49, J(cc.NZ, 'm'), [0x31, 0xD2], 0xC3] },
 );
 
 // ---- --uop-trace-heads (07e $uc_form_trace) ----
@@ -2508,7 +2512,60 @@ function hotAgeCase(inst, a, nextCode) {
     if (off.halvings !== 0) errs.push(`age 0 halved (${off.halvings})`);
     if (!errs.length) console.log(`hot-age            ok (age1 halvings=${fast.halvings} installs=0; age0 installs=${off.installs})`);
   } finally {
-    e.set_uop_hot_age(0x8000);
+    e.set_uop_hot_age(0x8000); // 07c's default
+    e.set_uop(0);
+  }
+  return errs;
+}
+
+// Two hot loops whose blocks alias in the old 512-slot hot table (07c, slot
+// (eip >> 2) & 511: blocks 0x800 apart share a slot). Each loop ping-pongs
+// between two blocks 0x800 apart -- A: add esi,4; jmp A2 / A2: dec ecx;
+// jnz A -- so every iteration is two taken transfers into ONE legacy slot,
+// alternating. The sticky slot let each entry wear the other's count down,
+// so neither block ever passed 1 and neither loop was compiled. The tagged
+// 4-way table (docs/uop-tier-design.md section 37) counts each block in its
+// own way: one program per loop (at either of its blocks) must install.
+// Loop B sits 0x1000 past loop A, so all four blocks share that one slot.
+function hotAliasCase(inst, a, nextCode) {
+  const { e, mem, g2w } = inst;
+  const errs = [];
+  const body = (pad1, pad2, pad3) => asm([
+    [0xB9, ...d32(3000)],                       // mov ecx, 3000
+    L('a1'), [0x83, 0xC6, 0x04], JMPF('a2'),     // add esi, 4; jmp a2
+    new Array(pad1).fill(0x90),
+    L('a2'), 0x49, JFAR(cc.NZ, 'a1'),           // dec ecx; jnz a1
+    [0xB9, ...d32(3000)], JMPF('b1'),           // mov ecx, 3000; jmp b1
+    new Array(pad2).fill(0x90),
+    L('b1'), [0x83, 0xC7, 0x04], JMPF('b2'),     // add edi, 4; jmp b2
+    new Array(pad3).fill(0x90),
+    L('b2'), 0x49, JFAR(cc.NZ, 'b1'), 0xC3,     // dec ecx; jnz b1; ret
+  ]);
+  const p = body(0, 0, 0), q = body(0x800 - (p.labels.get('a2') - p.labels.get('a1')), 0, 0);
+  const r = body(0x800 - (p.labels.get('a2') - p.labels.get('a1')), 0x1000 - (q.labels.get('b1') - q.labels.get('a1')), 0);
+  const code = body(0x800 - (p.labels.get('a2') - p.labels.get('a1')),
+    0x1000 - (q.labels.get('b1') - q.labels.get('a1')), 0x800 - (r.labels.get('b2') - r.labels.get('b1')));
+  const at = nextCode();
+  for (let i = 0; i < 3; i++) nextCode();     // the code spans four 4 KB slots
+  const h = Object.fromEntries(['a1', 'a2', 'b1', 'b2'].map(k => [k, at + code.labels.get(k)]));
+  const legacy = x => (x >>> 2) & 511;
+  if (new Set(Object.values(h).map(legacy)).size !== 1)
+    return [`fixture: ${Object.values(h).map(x => '0x' + x.toString(16)).join(' ')} do not share a legacy slot`];
+  mem.set(code, g2w(at));
+  e.set_uop(1);
+  e.set_uop_trace_heads(0);
+  e.set_uop_heads(h.a1, h.b2 + 8);
+  try {
+    const i0 = e.uop_stats(2);
+    if (!callAt(inst, a, at, { esi: a.buf, edi: a.buf + 0x10000 })) errs.push('loops did not return');
+    const installs = e.uop_stats(2) - i0;
+    const live = x => e.uop_head_live ? e.uop_head_live(x) : 0;
+    for (const [name, x, y] of [['A', h.a1, h.a2], ['B', h.b1, h.b2]])
+      if (!live(x) && !live(y))
+        errs.push(`loop ${name} (blocks 0x${x.toString(16)}/0x${y.toString(16)}) has no live program (${installs} installs in all)`);
+    if (!errs.length) console.log(`hot-alias          ok (4 blocks on legacy slot ${legacy(h.a1)}, both loops installed, ${installs} installs)`);
+  } finally {
+    e.set_uop_heads(0, 0);
     e.set_uop(0);
   }
   return errs;
@@ -2923,6 +2980,10 @@ async function main() {
   if (!only || only === 'hot-age') {
     const errs = hotAgeCase(inst, a, () => a.code + 0x1000 * slot++);
     if (errs.length) { fails++; console.log(`hot-age            FAIL ${errs.join(', ')}`); }
+  }
+  if (!only || only === 'hot-alias') {
+    const errs = hotAliasCase(inst, a, () => a.code + 0x1000 * slot++);
+    if (errs.length) { fails++; console.log(`hot-alias          FAIL ${errs.join(', ')}`); }
   }
   if (!only || only === 'stale-enter') {
     const errs = staleEnterCase(inst, a, () => a.code + 0x1000 * slot++);
