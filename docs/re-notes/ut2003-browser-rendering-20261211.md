@@ -143,3 +143,44 @@ Evidence and recovery recipes are in
 `scratch/runs/ut2003-browser-fog-rendering-20261211T3184/`.
 No module/media/source-tree archives were retained. No Boat box was created;
 box ID, state, expiry, creation/deletion times and stop receipt are null.
+
+## Player death does not crawl on main (2026-12-11, ut2003-death)
+
+Owner report: "WebGL slows to a crawl when the player is killed". Not
+reproduced on main `d9cb86606` on the M1 (ANGLE Metal, a real GPU, not
+SwiftShader), in five routes: headful Chrome with Threads, WebKit with Threads,
+Chrome cooperative (`?no-threads`), all driven through the agent hub, plus a
+trusted-Playwright-input Chrome Threads A/B. Deaths covered: console
+`suicide`, link-gun and plasma bot kills, a rocket fight, a death lasting more
+than 2 minutes, and three deaths in one session.
+
+The trusted-input A/B uses `god` for the alive phases, then `suicide`, with
+20 s per phase:
+
+| phase | presents/s | kblocks/present | draws/present | upload KB/present |
+|---|---|---|---|---|
+| alive, still | 4.4 | 2215 | 244 | 164 |
+| alive, mouse | 6.1 | 1533 | 152 | 117 |
+| dead, still | 11.4 | 822 | 56 | 123 |
+| dead, mouse | 11.2 | 791 | 53 | 113 |
+| respawned, mouse | 8.2 | 1194 | 76 | 109 |
+
+In every phase the counts were: 0 GPS readbacks, 0 executor `readPixels`
+(readbacks, copyReads, occlusion), 0 GL errors, about one `getError` per 20 s
+(the periodic PRESENT check), and at most one GPS sync. The guest Worker is
+saturated throughout (about 965 ms/s in slices); render drain is 2-10 ms per
+present. Presents/s therefore follow guest work per frame, and the death cam
+(scoreboard plus corpse) is the *cheapest* phase. Nothing in it reads back to
+the CPU: no render-target Lock, GetFrontBuffer or CopyRects readback reached
+the executor.
+
+The shared `:8080` server was then at `e860cf0ab`, non-isolated, which means
+cooperative. That build traps at startup in `$d9g_decline` 11 (LINEAR table
+fog, D3D8 DrawIndexedPrimitive; a2ec9631a fixed it). So a UT2003 session on
+`:8080` before 03:25 PT never reached a death. If the report comes back,
+record the URL, browser, Threads state and build stamp, and the
+`D3D9 GPS/frame: rb` HUD line during the death cam.
+
+`tools/web-hold.js` samples now also carry the executor's readbacks,
+copyReads, occlusionQueries, glErrorChecks/glErrors and per-op record counts.
+Evidence: `scratch/runs/20261211T1100Z-ut2003-death/`.
