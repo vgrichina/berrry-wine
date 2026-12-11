@@ -4894,7 +4894,10 @@
         (call $win16_dynamic_module_release (global.get $win16_task_module))
         (i32.store (call $win16_task_start_slot (global.get $win16_task_slot)) (i32.const 0))
         (global.set $win16_task_module (i32.const 0))
-        (global.set $code16 (i32.const 0))
+        ;; ThreadManager still retires this task's windows after run returns.
+        ;; Keep the execution personality: wnd_send_message must recognize
+        ;; their selector:offset procedures rather than decode them as flat
+        ;; x86 addresses. A retired instance does not resume as a Win32 thread.
         (call $host_exit_thread (i32.and (i32.load offset=0 (global.get $reg_base)) (i32.const 0xFF)))
         (global.set $yield_reason (i32.const 2))
         (global.set $eip (i32.const 0))

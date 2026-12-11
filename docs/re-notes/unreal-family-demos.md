@@ -2866,3 +2866,73 @@ and the missing external reproduction needed before another graphics fix.
 ### Where guest time goes (2026-12-11, ut2003-perf)
 
 See [ut2003-where-time-goes-20261211.md](ut2003-where-time-goes-20261211.md): the guest worker is x86-bound (µop tier ~35%, threaded handlers ~33%, x87 outside the tier 11-15%, hot gate ~7%, D3D8 front end ~1%). PREFETCH/SFENCE as µop-tier NOPs cut the fixed benchmark window by 4.1% instructions:u; the deterministic box route and next levers are there.
+
+## Special Edition: original recovery, NE retirement fix, first control (2026-12-11)
+
+Run `unreal-special-current-first-gameplay-runtime-fix-20261211T3572` recovered the
+registered `unreal_special_demo` from the recorded original 7z: 128609961 bytes,
+SHA-1 `f3f25896a51cbf37dcdb94833198b86f394d8853`, downloaded from
+`https://archive.org/download/unreal-special-edition.-7z/UnrealSpecialEdition.7z`.
+The Dec 5 missing-fixture note describes historical media loss, not a runtime
+failure or an execution restriction for this authorized recovery. The retained
+candidate-root archive and run recovery recipe reproduce the install; temporary
+expanded setup/capture copies are unnecessary after verification.
+
+A fresh original SETUP.EXE run exposed an actual emulator fault. Its launched
+`_ISDEL16` NE task leaves an `InstallSHIELD Delete` window with far WNDPROC
+`014f:0258`. DOS 4Ch cleared `$code16` before ThreadManager called
+`wnd_destroy_thread_windows`, so window retirement decoded that far pointer as a
+flat x86 address and trapped. Preserve the terminating instance's execution
+personality through retirement. Exit status, module/start-slot release, zero EIP
+and termination yield stay intact; no guest bytes or API results are patched.
+`test-win16-exit-window-mode.js` creates the window through the real NE loader
+and relocated USER calls, terminates through DOS 4Ch, and checks safe, idempotent
+retirement without reviving the task. It fails before and passes after the fix.
+
+The original bootstrap then exited 0 and captured the intact 547840-byte
+InstallShield engine. At `--tick-ms-per-batch=5` its decompression completes;
+the initial default-clock attempt instead displayed decompression error 112.
+The engine's ordinary Welcome → license Yes → default C:\UnrealSpecial → default
+components → Next route visibly reached Setup Complete. Finish naturally exited
+0 and exported all 110 installed files (199898167 bytes), including authentic
+10485-byte Unreal.ini and MSVCRT. The controller had expected an explicit quit
+and recorded EOF/UNKNOWN; that scope was closed and never contacted again. Its
+stderr is empty. This is retained as a controller completion failure, not a
+clean controller pass or a guest crash. Earlier bootstrap failures and an
+incidental diagnostic selector-query trap are retained separately.
+
+Installed System/Unreal.exe matches SHA-256
+`5fbc5853a8669a802446ac12e102351053bc6a5ce9f554b03483eb634269f408`.
+Only missing registered files were recovered. The complete generated browser
+inventory maps the installed tree at C:\, matching the registered C:\system
+executable/working directory. The inline INI size record is corrected from the
+old configured copy's 10487 to the authentic installer output's 10485;
+`fetch-fixture --plan` now reports local-complete. This is a presence/size check;
+the run also retains individual installed SHA-256 identities. The installed INI
+was not edited: FirstRun=True, GameRenderDevice and WindowedRenderDevice name
+SoftDrv. No OpenGLDrv, GPU capability override, or fabricated setup state was
+introduced.
+
+A separate fresh registered CLI run used `--no-skip-intro`, the unchanged
+installed INI and SoftDrv. Ordinary OK dismissed Initial Configuration. The
+castle flyby at batch 1400 was startup only. Click/focus, Escape, Enter on Game,
+two Down presses to New Game, Up to Easy, and Enter through Player/Start Game
+entered the prison interior at batch 2010. The HUD reads 12 health in these
+captures; no weapon/100-health claim is inferred from old route text. After an
+idle interval, ordinary Right down/up turned toward the doorway (batch 2220),
+then ordinary Up down/up moved close to it (batch 2260). The selected idle,
+turned and moved PNGs were personally inspected. No map URL, attract demo,
+deeper level or performance result is counted as gameplay. Normal controller
+quit acknowledged successfully, guest exit 0, gzip EOF and native no-leak
+receipt all passed.
+
+Node 24.18.1 locked full builds pass, as do the NE RED/GREEN regression,
+WinExec/decompressed-child, task-argument/MMSYSTEM controls, 22 thread-retirement
+checks and the LoadPE call gate. Original before/after used baseline module
+`7c4477ae03f996c6ea0865f5c08aeba61a5c2497539dfb9b43174d8c6c1c08e5`
+and fixed module
+`8b54e98fe2faed5a807fe0c792d4d94d66b2cd1ffe56432987eb608623d54526`;
+all 157 fixed source input hashes match base `54ecf70c5` plus this NE hunk.
+The final full build also contains the subsequently merged, unrelated raster
+commit `4205c96a0`; its module identity is separately retained, not relabeled as
+the module used in those captures. Evidence is local ignored scratch only.

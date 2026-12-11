@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09e-win16-api.wat",
+      "name": "$win16_dos_int21_core",
+      "baseSHA256": "74b68b5a4622448b787861a562e7c1332b44f2a736891bb677126fb23cb09687",
+      "sha256": "151281e948a20c52c370bc67e1772fe8792b0eedffc30d30aa26cf201ce88203",
+      "reason": "DOS 4Ch retains the launched NE instance execution personality until ThreadManager retires its windows; otherwise selector:offset WNDPROCs are decoded as flat code. Exit status, task unregister, EIP zero and termination yield are unchanged. No new callback boundary or invocation ownership is introduced. Covered by real NE USER window creation and post-termination window retirement regression."
+    }
+  ]
+}
