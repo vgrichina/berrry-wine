@@ -143,10 +143,13 @@ const heads = new Map();
 const head = eip => {
   let h = heads.get(eip);
   if (!h) heads.set(eip, h = { eip, compiles: 0, installs: 0, declines: {}, busy: 0,
-    poor: [], writes: 0, live: null, marker: false, last: null, insns: 0, unsup: new Map() });
+    poor: [], writes: 0, live: null, marker: false, last: null, insns: 0, unsup: new Map(),
+    flushSeq: 0, flushAllSeq: 0, writesAt: 0 });
   return h;
 };
 let flushes = 0, flushAll = 0;
+// Why a head was compiled again: what happened since its previous compile.
+const repeatWhy = {};
 // --uop-opt S1 (0x200): every variant compiled, {head, reg, value, folds, jcc}
 const variants = [];
 // what each flush found: the arena bytes in use (b) and the range count (c)
@@ -156,6 +159,19 @@ for (const r of recs) {
   if (r.k === 1) {
     const h = head(r.a);
     if (r.b === 0xFFFF) { h.busy++; continue; }
+    if (h.compiles) {
+      // a flush-all forgets every verdict; a flush only kills programs (the
+      // map keeps markers); a code-write kill clears the way; otherwise the
+      // verdict's map way was taken by another head of its set
+      const w = flushAll > h.flushAllSeq ? 'flush-all'
+        : h.writes > h.writesAt ? 'code-write kill'
+        : flushes > h.flushSeq && h.last === 'installed' ? 'flush (program dropped)'
+        : h.last === 'installed' ? 'map way lost (live program)'
+        : h.last === 'poor' ? 'map way lost (poor marker)'
+        : 'map way lost (decline marker)';
+      repeatWhy[w] = (repeatWhy[w] || 0) + 1;
+    }
+    h.flushSeq = flushes; h.flushAllSeq = flushAll; h.writesAt = h.writes;
     h.compiles++;
     // d = 1: the install is a --uop-trace-heads region, not a loop
     if (r.b === 0) { h.installs++; h.insns = r.c; if (r.d === 1) h.traces = (h.traces || 0) + 1; } else h.declines[why(r.b)] = (h.declines[why(r.b)] || 0) + 1;
@@ -177,7 +193,8 @@ for (const r of recs) {
   } else if (r.k === 7) {
     head(r.a).marker = true;
   } else if (r.k === 8) {
-    hotTable = { takeovers: r.a, warm: r.b, probes: r.c };
+    // d: the verdict map's set shift | the hot table's << 8 (0 = before both were logged)
+    hotTable = { takeovers: r.a, warm: r.b, probes: r.c, mapShift: (r.d & 0xFF) || 22, hotShift: ((r.d >>> 8) & 0xFF) || 21 };
   } else if (r.k === 9) {
     // an unsupported instruction the scan hit before declining (07e $uc_census_unsup)
     head(r.a).unsup.set(r.c, { sig: r.b, why: r.d });
@@ -268,7 +285,7 @@ say(`installs: ${sum(all, h => h.installs)} over ${installed.length} heads ` +
   `retired poor: ${sum(all, h => h.poor.length)} over ${poorHeads.length} heads   ` +
   `code-write kills: ${sum(all, h => h.writes)}`);
 if (hotTable) {
-  say(`hot table (2048 sets x 4 tagged ways, threshold 256 taken-branch entries): ${hotTable.probes} threshold hits, ` +
+  say(`hot table (${2 ** (32 - hotTable.hotShift)} sets x 4 tagged ways, threshold 256 taken-branch entries): ${hotTable.probes} threshold hits, ` +
     `${hotTable.takeovers} way takeovers, ${hotTable.warm} of them discarding a count >= 16`);
 }
 const byWhy = {};
@@ -320,15 +337,22 @@ for (const [w, v] of Object.entries(byWhy).sort((a, b) => b[1].heads - a[1].head
     }
   }
 }
+if (compiles - distinct) {
+  say('repeat compiles by what happened since the head\'s previous compile: ' +
+    Object.entries(repeatWhy).sort((a, b) => b[1] - a[1]).map(([w, n]) => `${w} ${n}`).join(', '));
+}
 const recompile = {};
 for (const h of all) if (h.compiles) recompile[Math.min(h.compiles, 10)] = (recompile[Math.min(h.compiles, 10)] || 0) + 1;
 say('compiles per head: ' + Object.entries(recompile).map(([n, c]) => `${n === '10' ? '10+' : n}x=${c}`).join('  '));
 // The verdict map is 1024 four-way sets, and a head only recompiles once its
 // set stopped naming it: four other heads installed or were marked there. So a
-// repeat compile on a head whose set holds 4+ other compiled heads is map
-// aliasing, not a verdict that changed. `$uop_map_set` is the index.
+// repeat compile on a head whose set holds 4+ other compiled heads *may* be map
+// aliasing. It only says where the repeats sit: the "repeat compiles by what
+// happened" line above says why (UT2003: 2335 of 2365 follow a flush, and a
+// 4x verdict map moved nothing). `$uop_map_set` is the index.
 const VWAYS = 4;
-const vslot = e => Math.imul(e, 0x9E3779B1) >>> 22;
+const MAP_SHIFT = hotTable ? hotTable.mapShift : 22;
+const vslot = e => Math.imul(e, 0x9E3779B1) >>> MAP_SHIFT;
 const bySlot = new Map();
 for (const h of all) if (h.compiles) bySlot.set(vslot(h.eip), (bySlot.get(vslot(h.eip)) || []).concat([h]));
 let aliasRepeats = 0, aliasSlots = 0;
@@ -338,7 +362,7 @@ for (const hs of bySlot.values()) {
   aliasRepeats += sum(hs, h => h.compiles - 1);
 }
 say(`verdict-map aliasing: ${aliasSlots} sets hold ${VWAYS + 1}+ compiled heads; ` +
-  `${aliasRepeats} of ${compiles - distinct} repeat compiles are on those heads`);
+  `${aliasRepeats} of ${compiles - distinct} repeat compiles are on those heads (where, not why)`);
 for (const h of all) h.slotMates = (bySlot.get(vslot(h.eip)) || []).filter(o => o !== h);
 
 // Poor programs: trips per entry, and where they left.
@@ -380,7 +404,8 @@ if (hist) {
   // 512-slot table every listed block shared a slot with some other one, so
   // this line once read as "all of it is aliasing" (docs/uop-tier-design.md §37).
   const HWAYS = 4;
-  const slot = e => Math.imul(e, 0x9E3779B1) >>> 21;
+  const HOT_SHIFT = hotTable ? hotTable.hotShift : 21;
+  const slot = e => Math.imul(e, 0x9E3779B1) >>> HOT_SHIFT;
   const slotHits = new Map();
   for (const [hx, hits] of hist.blocks) {
     const e = parseInt(hx, 16) >>> 0;

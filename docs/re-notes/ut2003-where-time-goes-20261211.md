@@ -150,13 +150,74 @@ TurboFan disassembly is in `native/pf-uc_decode1.{ion,v8}.txt` against
   here but is known to regress StarCraft.
 - `--uop-sse` / `--uop-sse-native`: neutral on this window.
 
+## Hot table and verdict map: measured, nothing landed (2026-12-11, uop-hottable)
+
+Evidence: `scratch/runs/20261211T1800Z-uop-hottable/` (box TSVs, census heads,
+one patch per arm). Same route and box method as above, base 7ede5c860.
+
+**Why repeats happen.** `tools/uop-census.js` now classifies each repeat
+compile by what happened since the head's previous compile. In the control
+window, 2335 of 2365 repeats (98.7%) follow a **flush that dropped the
+program**. Only 30 are a lost map way (21 live, 8 poor, 1 decline marker).
+There are 15 flushes in batches 1500..1800, each with the 3 MB big arena
+full (p90 2.94 MB in use). The "903 repeats on 5+-head sets" line above shows
+where repeats sit, not why: a 4x verdict map moves it by 1%. The census now
+labels that line "(where, not why)".
+
+**Arms** (`instructions:u`, batches 1500..1800, control 203.556–203.576 G
+over 8 runs, band 0.01%):
+
+| arm | change | UT2003 | StarCraft 4800..5300 | Deus Ex 340000..377000 |
+|---|---|---:|---:|---:|
+| h | hot table 2048→8192 sets (`$UOP_HOT` 256 KB) | −0.71% (2 reps) | −0.16% (2 reps) | −0.20% (1 rep; an earlier pair without `--branch-clock` ran different block counts per arm and is discarded) |
+| vm | verdict map 1024→4096 sets in the big arena | +2.19% | | |
+| vmh | vm + h | −0.14% | | |
+| ln | live head answers "settled", enter op clears no-bump on death (v1) | +2.38% | | |
+| ln2 | ln, keeps the block instead of retiring it | −0.88% | **+2.36%** | |
+| hln2 | h + ln2 | −0.81% | **+2.31%** | |
+| a37 | h + big arena 3 MB→3.44 MB | −0.61% | +0.01% | |
+
+Takeovers drop 2.76 M → 0.60 M with h, but compiles do not move (5506 →
+5514, repeats 43.0% → 43.3%). Repeats do not move with vm or vmh either
+(42.0% / 41.6%), or with ln2 (42.0%).
+
+**Arena-size sweep: the −0.7% is layout chaos.** Changing only the big
+arena's size (no table change) moves UT2003 from −0.65% to +1.79%. Each size
+shifts when the 15 flushes land, so which programs are live at the window's
+end. The h arm, paired with control at the same arena size:
+
+| big arena | control tables | h | h − control |
+|---|---:|---:|---:|
+| 0x2C0000 | +1.79% | +2.62% | +0.83 pp |
+| 0x2D0000 | −0.65% | +1.51% | +2.17 pp |
+| 0x2E0000 | +1.04% | +1.67% | +0.63 pp |
+| 0x2F0000 | +0.58% | −0.39% | −0.97 pp |
+| 0x300000 (shipped) | 0 | −0.71% | −0.71 pp |
+| 0x310000 | +0.65% | −0.37% | −1.02 pp |
+| 0x320000 | +0.85% | +0.60% | −0.25 pp |
+| 0x330000 | +0.41% | +0.17% | −0.24 pp |
+| 0x340000 | +0.62% | +0.22% | −0.40 pp |
+
+The h − control column averages +0.00 pp over nine sizes and ranges from −1.02 to +2.17 pp. So
+the h arm's −0.71% at the shipped size is one draw from that spread, not an
+effect. The same holds for ln2, which also loses 2.3% on StarCraft. **No arm
+lands.** No native disassembly was captured, because no variant is claimed
+as a win.
+
+**What would move it.** The repeats are flush victims, so the lever is the
+arena's eviction policy, not the hot table. A partial or generational flush
+would keep the hot programs and drop the cold ones; today a full arena drops
+every program. The 3 MB→3.44 MB arena alone does not help (a37 is inside the
+sweep spread), and the sweep shows the shipped 3 MB is already near the
+minimum. Any such change must be judged across an arena-size sweep like the
+one above, never at one size.
+
 ## Next levers (by size)
 
-1. **Hot-table thrash and repeat compiles.** 36% of threaded entries are on
-   heads with no verdict, set aliasing causes 2.7 M takeovers, and 42% of
-   compiles are repeats. A bigger or better-hashed hot table, plus a verdict
-   map with more ways, is the cheapest generic lever. Measure it with this
-   route.
+1. **Arena flush policy (was "hot-table thrash").** Measured above: 98.7% of
+   UT2003's repeat compiles follow a whole-arena flush. Bigger hot tables and
+   verdict maps do nothing beyond the ±1 pp arena-layout spread. Partial or
+   generational eviction is the remaining generic lever.
 2. **x87 outside the tier: 11–15%.** `$th_fpu_mem_ro`, `$fpu_exec_mem_plain`
    and the phys80 helpers lead. Threaded `FMUL/FST m32` is not on the
    fpu-direct path.
