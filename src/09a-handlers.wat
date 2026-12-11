@@ -576,6 +576,14 @@
   ;; Generation advances the USER timer period but retains the resulting MSG
   ;; in the queue. KillTimer/SetTimer cannot retract that already generated MSG.
   (func $timer_check_due (param $msg_ptr i32) (param $consume i32) (result i32)
+    (call $timer_check_due_filtered (local.get $msg_ptr) (local.get $consume)
+      (i32.const 0) (i32.const 0) (i32.const 0)))
+
+  ;; Query-scoped selection preserves excluded periods and oldest-due fairness.
+  ;; The two-argument wrapper remains for readiness and Win16 callers.
+  (func $timer_check_due_filtered (param $msg_ptr i32) (param $consume i32)
+      (param $hwnd_filter i32) (param $msg_min i32) (param $msg_max i32) (result i32)
+    (local $hwnd i32) (local $id i32) (local $callback i32)
     (local $i i32)
     (local $addr i32)
     (local $elapsed i32)
@@ -599,9 +607,12 @@
               (i32.or
                 (i32.ne (i32.load (local.get $addr)) (i32.const 0))
                 (i32.ne (i32.atomic.load offset=4 (local.get $addr)) (i32.const 0)))
-              (i32.eq (i32.load (i32.add (global.get $TIMER_SHARED)
-                (i32.add (i32.const 0x10) (i32.mul (local.get $i) (i32.const 4)))))
-                (global.get $current_thread_id)))
+              (i32.and
+                (call $shared_post_queue_matches (i32.load (local.get $addr)) (i32.const 0x0113)
+                  (local.get $hwnd_filter) (local.get $msg_min) (local.get $msg_max))
+                (i32.eq (i32.load (i32.add (global.get $TIMER_SHARED)
+                  (i32.add (i32.const 0x10) (i32.mul (local.get $i) (i32.const 4)))))
+                  (global.get $current_thread_id))))
           (then
             (local.set $elapsed (i32.sub (global.get $tick_count) (i32.load (i32.add (local.get $addr) (i32.const 12)))))
             (if (i32.ge_u (local.get $elapsed) (i32.load (i32.add (local.get $addr) (i32.const 8))))
@@ -642,25 +653,19 @@
         (if (local.get $consume)
           (then (call $timer_consume_due_tick (local.get $addr)
             (i32.sub (global.get $tick_count) (i32.load offset=12 (local.get $addr))))))
-        (call $gs32 (local.get $msg_ptr) (i32.load (local.get $addr)))                          ;; hwnd
-        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0113))            ;; WM_TIMER
-        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.load (i32.add (local.get $addr) (i32.const 4))))   ;; wParam=timerID
-        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.load (i32.add (local.get $addr) (i32.const 16)))) ;; lParam=callback
-        ;; MSG.time participates in application-side queue ordering.
-        ;; SMAC peeks three disjoint ranges into three MSG structs and
-        ;; removes the one with the oldest timestamp. Leaving the tail
-        ;; untouched (the caller initializes it to UINT_MAX) makes a
-        ;; timer found in the second range lose a three-way tie to the
-        ;; empty first struct, so the due timer is never consumed.
-        (call $msg_store_input_tail
-          (local.get $msg_ptr)
-          (i32.load (local.get $addr))
-          (i32.const 0x0113)
-          (i32.load (i32.add (local.get $addr) (i32.const 16))))
-      ))
+        ;; Capture under the lock; guest stores and host clock run after release.
+        (local.set $hwnd (i32.load (local.get $addr)))
+        (local.set $id (i32.load offset=4 (local.get $addr)))
+        (local.set $callback (i32.load offset=16 (local.get $addr)))))
     (call $lock_wnd_release)
     (if (local.get $found)
       (then
+        (call $gs32 (local.get $msg_ptr) (local.get $hwnd))
+        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (i32.const 0x0113))
+        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (local.get $id))
+        (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (local.get $callback))
+        (call $msg_store_input_tail (local.get $msg_ptr) (local.get $hwnd)
+          (i32.const 0x0113) (local.get $callback))
         ;; Enqueue outside LOCK_WND: the shared queue takes the same lock and
         ;; may allocate overflow storage. Use the captured MSG, never reread a
         ;; slot that another thread could have killed or replaced meanwhile.
@@ -674,6 +679,11 @@
     ;; Check multimedia timers (timeSetEvent) -- unless the winmm timer
     ;; thread owns them, in which case no application thread delivers them.
     (if (call $mm_timer_thread_owned) (then (return (i32.const 0))))
+    ;; Internal multimedia callbacks are a separate message range. Never
+    ;; consume one as a fallback for a WM_TIMER-only query.
+    (if (i32.eqz (call $shared_post_queue_matches (i32.const 0) (i32.const 0x7FF0)
+          (local.get $hwnd_filter) (local.get $msg_min) (local.get $msg_max)))
+      (then (return (i32.const 0))))
     (local.set $addr (call $mm_timer_due_slot))
     (if (local.get $addr)
       (then
@@ -863,6 +873,9 @@
   (func $shared_post_queue_matches
         (param $hwnd i32) (param $msg i32) (param $hwnd_filter i32)
         (param $msg_min i32) (param $msg_max i32) (result i32)
+    ;; WM_QUIT is a thread termination request, independent of query scope.
+    (if (i32.eq (local.get $msg) (i32.const 0x0012))
+      (then (return (i32.const 1))))
     (i32.and
       (i32.ne (call $message_hwnd_matches (local.get $hwnd) (local.get $hwnd_filter)) (i32.const 0))
       (i32.or

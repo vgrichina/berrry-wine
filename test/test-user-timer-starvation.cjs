@@ -6,9 +6,10 @@ const {sourceFunction}=require('./wat-source-function');
 const {compile}=require('../tools/watx');
 const source=fs.readFileSync(path.join(__dirname,'../src/09a-handlers.wat'),'utf8');
 function fixture(text=source){
- const funcs=['timer_check_due','timer_consume_due_tick'].map(n=>sourceFunction(text,n)).join('\n');
+ const funcs=['timer_check_due','timer_check_due_filtered','timer_consume_due_tick','shared_post_queue_matches','message_hwnd_matches'].map(n=>sourceFunction(text,n)).join('\n');
  const sigs=[['host_get_ticks',0,1],['lock_wnd_acquire',0,0],['lock_wnd_release',0,0],['gs32',2,0],['gl32',1,1],['msg_store_input_tail',4,0],['post_queue_push',4,1],['mm_timer_thread_owned',0,1],['mm_timer_due_slot',0,1],['mm_timer_consume_slot',1,0]];
- const wat=`(memory 1 1 shared)(export "memory" (memory 0))
+ const wat=`(func $wnd_is_child (param i32 i32) (result i32) (unreachable))
+ (memory 1 1 shared)(export "memory" (memory 0))
  ${sigs.map(([n,p,r])=>`(import "s" "${n}" (func $${n} ${p?`(param ${Array(p).fill('i32').join(' ')})`:''} ${r?'(result i32)':''}))`).join('\n')}
  (global $TIMER_TABLE i32 (i32.const 4096))(global $TIMER_SHARED i32 (i32.const 8192))
  (global $TIMER_MAX i32 (i32.const 16))(global $TIMER_ENTRY_SIZE i32 (i32.const 20))

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "revisions": [
+    {
+      "file": "src/09a5-handlers-window.wat",
+      "name": "$handle_PeekMessageA_fetch",
+      "baseSHA256": "e165e9a9285ec31d47092f859dbb280fff59865d1c7c254aa2606cb578a60060",
+      "sha256": "dcfdc36b4a16c00b6d4e5490a3dffd7941ce033d93fd5f8773a754fe399d3638",
+      "reason": "Review 20261211 demonstrated message filtering: USER timer polling now receives exact HWND/range scope; explicit WM_QUIT bypasses message-range filtering. Existing hook entry, retained token validation, PM_NOREMOVE ownership, stack/return continuation and scoped empty input_pump_idle remain intact. Filtered USER selection and MSG/clock synthesis occur without callbacks under WND lock. Native hover unit lifetime/eligibility negatives, full-module delivery retention, keyboard ordering and focused callback/message regressions validate this change in crusaders-message-filter-20261211T2956. General retained callback ownership remains pending."
+    }
+  ]
+}

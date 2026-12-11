@@ -5980,7 +5980,8 @@
   (func $handle_GetMessageA_fetch (param $arg0 i32) (param $arg1 i32) (param $arg2 i32) (param $arg3 i32) (param $arg4 i32) (param $name_ptr i32)
     (local $tmp i32) (local $msg_ptr i32) (local $packed i32) (local $nc_rect i32)
     (local $ret i32) (local $msg i32)
-    (local $hotkey i32) (local $hotkey_msg i32)
+    (local $hotkey i32)
+    (local $qidx i32) (local $qaddr i32) (local $qmsg i32)
     (global.set $user_queue_input_flags (i32.const 0))
     (global.set $input_return_token (i32.const 0))
     ;; Move the virtual wire before looking for a message. WSAAsyncSelect is a
@@ -6086,18 +6087,23 @@
     (if (i32.ne (global.get $pending_input_packed) (i32.const 0))
       (then
         (call $native_user_event (i32.const 5) (global.get $pending_input_packed))
-        (local.set $packed (global.get $pending_input_packed))
-        (global.set $pending_input_packed (i32.const 0))
-        (call $native_user_event (i32.const 8) (local.get $packed)))
+        ;; Cached event from a previous query. It may have been retained either
+        ;; by PM_NOREMOVE or because an earlier filter did not admit it.
+        (local.set $packed (global.get $pending_input_packed)))
       (else
+        ;; No cache — fetch from JS
         (call $native_user_event (i32.const 3) (i32.const 0))
         (local.set $packed (call $host_check_input))
         (global.set $pending_input_token (call $host_check_input_token))
         (call $native_user_event (i32.const 4) (local.get $packed))
         (if (i32.ne (local.get $packed) (i32.const 0))
           (then
+            ;; Save hwnd and lparam immediately (only valid until next host_check_input)
             (global.set $pending_input_hwnd (call $host_check_input_hwnd (global.get $focus_hwnd)))
-            (global.set $pending_input_lparam (call $host_check_input_lparam))))))
+            (global.set $pending_input_lparam (call $host_check_input_lparam))
+            ;; A retrieval filter scans without deleting messages it skips.
+            ;; Cache first and consume only after this event is admitted.
+            (global.set $pending_input_packed (local.get $packed))))))
     (if (global.get $pending_input_token)
       (then (if (i32.eqz (call $host_input_validate (global.get $pending_input_token)))
         (then (local.set $packed (i32.const 0))
@@ -6105,73 +6111,150 @@
           (global.set $pending_input_token (i32.const 0))))))
     (local.set $packed (call $input_route_to_owner (local.get $packed)))
     (if (i32.ne (local.get $packed) (i32.const 0))
-    (then
-    (local.set $msg (i32.and (local.get $packed) (i32.const 0xFFFF)))
-    (global.set $user_queue_input_flags (i32.const 1))
-    (global.set $input_return_token (global.get $pending_input_token))
-    (call $input_sync_note (local.get $msg) (i32.shr_u (local.get $packed) (i32.const 16)))
-    (local.set $hotkey_msg (local.get $msg))
-    (local.set $hotkey (call $hotkey_match
-      (local.get $hotkey_msg) (i32.shr_u (local.get $packed) (i32.const 16))))
-    (if (local.get $hotkey)
       (then
-        (call $hotkey_store_message (local.get $msg_ptr) (local.get $hotkey))
-        (i32.store offset=0 (global.get $reg_base) (i32.const 1))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
-        (return)))
-    (local.set $tmp (global.get $pending_input_hwnd))
-    (if (i32.eqz (local.get $tmp))
-    (then (local.set $tmp (global.get $main_hwnd))))
-    (local.set $tmp (call $console_input_target (local.get $tmp)
-      (i32.and (local.get $packed) (i32.const 0xFFFF))))
-    (call $gs32 (local.get $msg_ptr) (local.get $tmp))
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4))
-    (i32.and (local.get $packed) (i32.const 0xFFFF)))
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8))
-    (i32.shr_u (local.get $packed) (i32.const 16)))
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12))
-    (global.get $pending_input_lparam))
-    (call $msg_store_input_tail
-      (local.get $msg_ptr)
-      (local.get $tmp)
-      (local.get $msg)
-      (global.get $pending_input_lparam))
-    (if (i32.and
-          (i32.ne (global.get $keyboard_hook_proc) (i32.const 0))
-          (i32.or
-            (i32.or (i32.eq (local.get $msg) (i32.const 0x0100))
-                    (i32.eq (local.get $msg) (i32.const 0x0101)))
-            (i32.or (i32.eq (local.get $msg) (i32.const 0x0104))
-                    (i32.eq (local.get $msg) (i32.const 0x0105)))))
-      (then
-        (local.set $ret (call $gl32 (i32.load offset=16 (global.get $reg_base))))
-        (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
-        (call $keyboard_hook_begin
-          (local.get $ret) (i32.const 0)
-          (i32.shr_u (local.get $packed) (i32.const 16))
-          (global.get $pending_input_lparam) (local.get $msg_ptr))
-        (return)))
-    (i32.store offset=0 (global.get $reg_base) (i32.const 1))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)))
+        (local.set $msg (i32.and (local.get $packed) (i32.const 0xFFFF)))
+        (global.set $user_queue_input_flags (i32.const 1))
+        (local.set $hotkey (call $hotkey_match
+          (local.get $msg) (i32.shr_u (local.get $packed) (i32.const 16))))
+        (if (local.get $hotkey)
+          (then (local.set $msg (i32.const 0x0312))))
+        ;; Resolve the delivery HWND before filtering, using the same window
+        ;; and message predicates as the retained shared-queue path.
+        (local.set $tmp (global.get $pending_input_hwnd))
+        (if (i32.eqz (local.get $tmp))
+          (then (local.set $tmp (global.get $main_hwnd))))
+        (local.set $tmp (call $console_input_target (local.get $tmp) (local.get $msg)))
+        ;; WM_HOTKEY targets the registration, including NULL for a thread
+        ;; hotkey, not the window that originally received the key press.
+        (if (local.get $hotkey)
+          (then (local.set $tmp (call $gl32 (i32.add (local.get $hotkey) (i32.const 4))))))
+        (if (call $shared_post_queue_matches (local.get $tmp) (local.get $msg)
+              (local.get $arg1) (local.get $arg2) (local.get $arg3))
+          (then
+            (call $native_user_event (i32.const 6) (local.get $msg))
+            (global.set $input_return_token (global.get $pending_input_token))
+            (global.set $pending_input_packed (i32.const 0))
+            (call $input_sync_note (i32.and (local.get $packed) (i32.const 0xFFFF))
+              (i32.shr_u (local.get $packed) (i32.const 16)))
+            (call $native_user_event (i32.const 8) (local.get $packed))
+            (if (local.get $hotkey)
+              (then
+                (call $hotkey_store_message (local.get $msg_ptr) (local.get $hotkey))
+                (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+                (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+                (return)))
+            (call $gs32 (local.get $msg_ptr) (local.get $tmp))
+            (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (local.get $msg))
+            (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8))
+              (i32.shr_u (local.get $packed) (i32.const 16)))
+            (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12))
+              (global.get $pending_input_lparam))
+            (call $msg_store_input_tail
+              (local.get $msg_ptr)
+              (local.get $tmp)
+              (local.get $msg)
+              (global.get $pending_input_lparam))
+            (if (i32.and
+                  (i32.ne (global.get $keyboard_hook_proc) (i32.const 0))
+                  (i32.or
+                    (i32.or (i32.eq (local.get $msg) (i32.const 0x0100))
+                            (i32.eq (local.get $msg) (i32.const 0x0101)))
+                    (i32.or (i32.eq (local.get $msg) (i32.const 0x0104))
+                            (i32.eq (local.get $msg) (i32.const 0x0105)))))
+              (then
+                (local.set $ret (call $gl32 (i32.load offset=16 (global.get $reg_base))))
+                (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+                (call $keyboard_hook_begin
+                  (local.get $ret)
+                  (i32.const 0)
+                  (i32.shr_u (local.get $packed) (i32.const 16))
+                  (global.get $pending_input_lparam) (local.get $msg_ptr))
+                (return)))
+            (i32.store offset=0 (global.get $reg_base) (i32.const 1))
+            (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+            (return)
+          )
+          (else
+            (call $native_user_event (i32.const 7) (local.get $msg))
+            ;; host_check_input is a FIFO, while PeekMessage filters scan past
+            ;; nonmatching messages without deleting them. Move this skipped
+            ;; event into the ordinary scanned queue so the next peek can ask
+            ;; the host for a later event; a single cached slot otherwise lets
+            ;; an excluded WM_CHAR permanently hide every following mouse
+            ;; message (Alpha Centauri uses exactly those disjoint filters).
+            ;; Retain the translated hotkey as such; putting the raw key in
+            ;; the posted queue bypasses translation on the next read.
+            (if (if (result i32) (local.get $hotkey)
+              (then (call $post_queue_push_flags (local.get $tmp) (i32.const 0x0312)
+                (call $gl32 (i32.add (local.get $hotkey) (i32.const 8)))
+                (i32.or
+                  (call $gl32 (i32.add (local.get $hotkey) (i32.const 12)))
+                  (i32.shl (call $gl32 (i32.add (local.get $hotkey) (i32.const 16))) (i32.const 16))) (i32.const 1)))
+              (else (call $post_queue_push_flags
+                (local.get $tmp)
+                (i32.and (local.get $packed) (i32.const 0xFFFF))
+                (i32.shr_u (local.get $packed) (i32.const 16))
+                (global.get $pending_input_lparam)
+                (i32.or (i32.const 1) (i32.shl (global.get $pending_input_token) (i32.const 2))))))
+              (then (global.set $pending_input_packed (i32.const 0))))
+          )
+        )
+      )
+    )
+    ;; A rejected input event must not lend its origin to a local post or to
+    ;; a synthetic message selected below. Shared reads supply their own flag.
+    (global.set $user_queue_input_flags (i32.const 0))
+    (global.set $input_return_token (i32.const 0))
     ;; Drain posted message queue BEFORE pending WM_SIZE — apps like Solitaire
     ;; PostMessage(WM_COMMAND, Deal) during WM_CREATE to create game objects,
     ;; and the subsequent WM_SIZE needs those objects to exist for layout.
     (if (i32.gt_u (global.get $post_queue_count) (i32.const 0))
-    (then
-    ;; Dequeue first message (shift queue down)
-    (local.set $tmp (call $post_queue_base))
-    (local.set $msg (i32.load offset=4 (local.get $tmp)))
-    (call $gs32 (local.get $msg_ptr) (i32.load (local.get $tmp)))                        ;; hwnd
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4)) (local.get $msg))           ;; msg
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8)) (i32.load (i32.add (local.get $tmp) (i32.const 8))))  ;; wParam
-    (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12)) (i32.load (i32.add (local.get $tmp) (i32.const 12)))) ;; lParam
-    ;; Remove the inline head and promote the oldest heap overflow node.
-    (drop (call $post_queue_remove_at (i32.const 0)))
-    ;; GetMessage returns zero for WM_QUIT even when it arrived through a
-    ;; posted-message queue rather than PostQuitMessage's process-local flag.
-    (i32.store offset=0 (global.get $reg_base) (i32.ne (local.get $msg) (i32.const 0x0012)))
-    (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)))
-    (if (call $shared_post_queue_read (local.get $msg_ptr) (i32.const 1))
+      (then
+        ;; Find the first queued message admitted by hWnd and the inclusive
+        ;; message range. A mismatched head entry stays queued; WinHelp relies
+        ;; on PeekMessage(..., 0, 0, WM_USER, PM_REMOVE) returning empty while
+        ;; a private message above WM_USER remains pending.
+        (local.set $qidx (i32.const 0))
+        (block $post_scan_done
+          (loop $post_scan
+            (br_if $post_scan_done
+              (i32.ge_u (local.get $qidx) (global.get $post_queue_count)))
+            (local.set $qaddr
+              (i32.add (call $post_queue_base)
+                (i32.mul (local.get $qidx) (i32.const 16))))
+            (local.set $qmsg (i32.load offset=4 (local.get $qaddr)))
+            (br_if $post_scan_done
+              (call $shared_post_queue_matches (i32.load (local.get $qaddr)) (local.get $qmsg)
+                (local.get $arg1) (local.get $arg2) (local.get $arg3)))
+            (local.set $qidx (i32.add (local.get $qidx) (i32.const 1)))
+            (br $post_scan)))
+        (if (i32.lt_u (local.get $qidx) (global.get $post_queue_count))
+          (then
+            (local.set $qaddr
+              (i32.add (call $post_queue_base)
+                (i32.mul (local.get $qidx) (i32.const 16))))
+            (call $gs32 (local.get $msg_ptr) (i32.load (local.get $qaddr)))
+            (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 4))
+              (i32.load offset=4 (local.get $qaddr)))
+            (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 8))
+              (i32.load offset=8 (local.get $qaddr)))
+            (call $gs32 (i32.add (local.get $msg_ptr) (i32.const 12))
+              (i32.load offset=12 (local.get $qaddr)))
+            ;; Posted messages still carry a complete MSG. In particular,
+            ;; callers may compare MSG.time across separate filtered peeks.
+            (call $msg_store_input_tail
+              (local.get $msg_ptr)
+              (i32.load (local.get $qaddr))
+              (i32.load offset=4 (local.get $qaddr))
+              (i32.load offset=12 (local.get $qaddr)))
+            (drop (call $post_queue_remove_at (local.get $qidx)))
+            (i32.store offset=0 (global.get $reg_base) (i32.ne (local.get $qmsg) (i32.const 0x0012)))
+            (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20)))
+            (return)))
+      )
+    )
+    (if (call $shared_post_queue_peek (local.get $msg_ptr) (local.get $arg1)
+          (local.get $arg2) (local.get $arg3) (i32.const 1))
     (then
     (if (call $keyboard_hook_from_queue (local.get $msg_ptr) (i32.const 0) (i32.const 20))
       (then (return)))
@@ -6282,7 +6365,8 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)))
     ;; No paint — deliver WM_TIMER if any timer is due (consume=1 for GetMessage)
-    (if (call $timer_check_due (local.get $msg_ptr) (i32.const 1))
+    (if (call $timer_check_due_filtered (local.get $msg_ptr) (i32.const 1)
+          (local.get $arg1) (local.get $arg2) (local.get $arg3))
     (then
     ;; Do not force a batch boundary here. A draining message pump commonly
     ;; calls PeekMessage immediately after dispatching this timer; advancing
@@ -6291,7 +6375,8 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 20))) (return)))
     ;; A producer may have posted after the earlier queue check in this handler.
-    (if (call $shared_post_queue_read (local.get $msg_ptr) (i32.const 1))
+    (if (call $shared_post_queue_peek (local.get $msg_ptr) (local.get $arg1)
+          (local.get $arg2) (local.get $arg3) (i32.const 1))
     (then
       (if (call $keyboard_hook_from_queue (local.get $msg_ptr) (i32.const 0) (i32.const 20))
         (then (return)))
@@ -6403,18 +6488,12 @@
     ;; never calls GetMessage at all, so a $quit_flag only GetMessageA consumed
     ;; made PostQuitMessage invisible: RollerCoaster Tycoon's Quit Game > Don't
     ;; Save Game posted the quit and then went right on running.
-    ;; Honours the filter range (WM_QUIT is 0x12) and, unlike GetMessageA's
+    ;; WM_QUIT bypasses query filters and, unlike GetMessageA's
     ;; copy, consumes the flag on PM_REMOVE the way the real queue does.
     ;; Only an explicit PostQuitMessage (flag == 2) is delivered here: the
     ;; teardown-synthesized quits (flag == 1) fire during window recreation and
     ;; would kill a healthy app on its very next poll.
-    (if (i32.and
-          (i32.eq (global.get $quit_flag) (i32.const 2))
-          (i32.or
-            (i32.eqz (i32.or (local.get $arg2) (local.get $arg3)))
-            (i32.and
-              (i32.le_u (local.get $arg2) (i32.const 0x0012))
-              (i32.ge_u (local.get $arg3) (i32.const 0x0012)))))
+    (if (i32.eq (global.get $quit_flag) (i32.const 2))
     (then
     (if (i32.and (local.get $arg4) (i32.const 1)) ;; PM_REMOVE
       (then (global.set $quit_flag (i32.const 0))))
@@ -6793,7 +6872,7 @@
     (i32.store offset=0 (global.get $reg_base) (i32.const 1))
     (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))) (return)))))
     ;; No paint — deliver WM_TIMER if any timer is due
-    ;; Pass PM_REMOVE flag (arg4 & 1) as consume param — PM_NOREMOVE peeks without resetting last_tick
+    ;; PM_REMOVE retrieves directly; PM_NOREMOVE generates one retained queued MSG.
     ;; The range test gates the scan (nested if, not i32.and): WAT i32.and
     ;; evaluates both operands, so $timer_check_due used to run -- and with
     ;; PM_REMOVE reset a due timer's last_tick and retire a one-shot
@@ -6807,9 +6886,10 @@
             (i32.and (i32.le_u (local.get $arg2) (i32.const 0x7FF0))
                      (i32.ge_u (local.get $arg3) (i32.const 0x7FF0)))))
       (then
-        (if (call $timer_check_due (local.get $arg0)
+        (if (call $timer_check_due_filtered (local.get $arg0)
               (select (i32.const 1) (i32.const 2)
-                (i32.and (local.get $arg4) (i32.const 1))))
+                (i32.and (local.get $arg4) (i32.const 1)))
+              (local.get $arg1) (local.get $arg2) (local.get $arg3))
           (then
             (i32.store offset=0 (global.get $reg_base) (i32.const 1))
             (i32.store offset=16 (global.get $reg_base) (i32.add (i32.load offset=16 (global.get $reg_base)) (i32.const 24))) (return)))))
