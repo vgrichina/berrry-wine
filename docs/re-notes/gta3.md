@@ -942,6 +942,43 @@ base reached the bridge at 290k. The cause is the known Miles mixer timer
 
 Boot at `--cpu-blocks-per-second=200000` for any route past loading.
 
+**WM_TIMER starvation is the modeled CPU, not timer semantics (2026-12-11,
+evidence `scratch/runs/20261211T1215Z-wmtimer-gta3/`).** Re-measured on main
+`670a6f479` (box, default `--clock=service --cpu-blocks-per-second=5000`,
+same New Game input). The stall reproduces: still on the splash at b 310k;
+over 320k batches the frame branch `0x582a50` ran 683 times against 46,694
+WM_TIMER dispatch returns at `0x582a48`.
+- Per pump iteration, b 262000-263000: 120 PeekMessage calls, all of them
+  WM_TIMER, none empty. Guest time between consecutive peeks is 5,804 ms
+  minimum, 5,818 median, 11,581 p90 (`timeGetTime`, `logs/iter-default.json`).
+- That time is main's own work inside the 50 ms callback. It takes Miles'
+  mutex, then runs ~8 mixer services back to back (each bracketed by
+  `timeGetTime` from `0xa84164`), each ~1,048 guest ms (~5,200 blocks at
+  0.2 ms per block). The mutex is held for ~7.9 guest s per callback.
+- So every callback costs over 100 periods. When it returns, its timer has
+  been due for seconds, and PeekMessage correctly returns the one coalesced
+  WM_TIMER. Windows does the same for a callback slower than its period.
+- **Our USER timer semantics already match Win32/Wine.** One pending
+  WM_TIMER per timer. It is generated only when nothing else is queued.
+  Missed periods coalesce. The next one is due on the timer's own period
+  grid, as with USER's countdown reset at expiry and Wine's `restart_timer`.
+  `test/test-wm-timer-peek-frame.js` pins this: a PeekMessage(PM_REMOVE)
+  pump with 80/130/210 ms frames and a 50 ms timer reaches its frame on
+  every iteration, with no catch-up backlog. A variant that steps
+  `last_tick` by one interval (catch-up) fails it.
+- Restarting the period at retrieval would not help either. The callback
+  alone is about 116x the period, and that restart would bring back the
+  sol16 tick loss (`test-wm-timer-phase.js`).
+- **What fixes it is CPU capacity.** In the same route at
+  `--cpu-blocks-per-second=200000`, the player is on Callahan Bridge with
+  the HUD at b 210k (`png/fast-210000.png`). In b 262000-263000 its pump
+  got 34 WM_TIMERs and 9 empty peeks (frames), 126 guest ms median between
+  peeks (`logs/iter-200k.json`); frames 1,659 vs 3,297 dispatches over the
+  run. The generic lever already
+  exists: `cliCpuBlocksPerSecond` in `lib/apps.js` (Zuma registers 500000),
+  or `--input=B:cpu-rate:N` mid-run. Registering it for gta3 is an app
+  decision, not a timer fix, and has not landed.
+
 **Gameplay check (P8 build, `--cpu-blocks-per-second=200000`, Enter held
 at 7200 and 7660, software D3D).**
 - The player is controllable on Callahan Bridge by b 205k, with the
