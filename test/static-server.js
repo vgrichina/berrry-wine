@@ -39,6 +39,50 @@ function insideRoot(root, candidate) {
   return candidate === root || candidate.startsWith(root + path.sep);
 }
 
+// The main checkout behind a linked git worktree (`.git` is a file naming a
+// gitdir whose `commondir` is the main `.git`), or null for anything else.
+function mainCheckoutOf(root) {
+  try {
+    const dotGit = path.join(root, '.git');
+    if (!fs.lstatSync(dotGit).isFile()) return null;
+    const m = /^gitdir:\s*(.+)$/m.exec(fs.readFileSync(dotGit, 'utf8'));
+    if (!m) return null;
+    const gitDir = path.resolve(root, m[1].trim());
+    const common = path.resolve(gitDir, fs.readFileSync(path.join(gitDir, 'commondir'), 'utf8').trim());
+    return fs.realpathSync(path.dirname(common));
+  } catch (_) {
+    return null;
+  }
+}
+
+// Real directories a request may resolve into, beyond the served root.
+// tools/make-test-worktree.sh fills a worktree's partially tracked corpus
+// (test/binaries, fonts) with one symlink per gitignored entry, each pointing
+// at the same path in the main checkout. An allowed root inside the served
+// worktree therefore also allows its counterpart in the main checkout;
+// otherwise every such link realpaths outside the allowlist and is a 403
+// (notepad.exe in test-worker-guest.js). Roots outside the served tree, and
+// servers not rooted at a worktree, are taken exactly as given.
+const allowedRealRootCache = new Map();
+function allowedRealRoots(rootReal, allowed) {
+  const key = rootReal + '\0' + allowed.join('\0');
+  let roots = allowedRealRootCache.get(key);
+  if (roots) return roots;
+  const main = mainCheckoutOf(rootReal);
+  roots = [];
+  for (const base of allowed) {
+    let real;
+    try { real = fs.realpathSync(base); } catch (_) { continue; }
+    roots.push(real);
+    if (main && insideRoot(rootReal, real)) {
+      const counterpart = path.join(main, path.relative(rootReal, real));
+      try { roots.push(fs.realpathSync(counterpart)); } catch (_) { /* absent in main */ }
+    }
+  }
+  allowedRealRootCache.set(key, roots);
+  return roots;
+}
+
 function mimeType(file, overrides = {}) {
   const ext = path.extname(file).toLowerCase();
   return overrides[ext] || DEFAULT_MIME_TYPES[ext] || 'application/octet-stream';
@@ -68,8 +112,8 @@ async function resolveStaticPath(root, rawUrl, options = {}) {
     // Worktree fixtures can be linked to a shared corpus. Only a test's
     // explicit filesystem allowlist may extend the realpath boundary; URL
     // traversal must still resolve inside the served checkout above.
-    const allowed = options.allowedRealRoots || [];
-    if (!insideRoot(rootReal, real) && !allowed.some(base => insideRoot(fs.realpathSync(base), real)))
+    const allowed = allowedRealRoots(rootReal, options.allowedRealRoots || []);
+    if (!insideRoot(rootReal, real) && !allowed.some(base => insideRoot(base, real)))
       return { status: 403, message: 'forbidden' };
     stat = await fs.promises.stat(real);
   } catch (error) {
